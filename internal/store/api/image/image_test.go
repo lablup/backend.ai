@@ -244,15 +244,15 @@ func TestAliases(t *testing.T) {
 	wantKind(t, err, errcode.NotFound)
 }
 
-// readerOf gives each scope and each entity of its maps the bits it names.
+// readerOf gives each scope of its map the bits it names, and no entity any.
 type readerOf struct {
-	owned, governed map[entity.RuntimeID]rbac.Permission
+	governed map[entity.RuntimeID]rbac.Permission
 }
 
 func (r readerOf) Owned(_ context.Context, _ pgx.Tx, _ requestctx.ActorUser, ids []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error) {
 	out := map[entity.RuntimeID]rbac.Permission{}
 	for _, id := range ids {
-		out[id] = r.owned[id]
+		out[id] = 0
 	}
 	return out, nil
 }
@@ -403,9 +403,9 @@ func TestNotConditionsMatchTheNullColumns(t *testing.T) {
 	}
 }
 
-// runningSession makes a session with a kernel group of the image. The foreign keys are off
+// runningSession makes a session of the project with a kernel group of the image. The foreign keys are off
 // while the rows are inserted.
-func runningSession(t *testing.T, e *imagestoretest.Env, id entity.ImageID) entity.SessionID {
+func runningSession(t *testing.T, e *imagestoretest.Env, id entity.ImageID, project uuid.UUID) entity.SessionID {
 	t.Helper()
 	sid, group := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 	err := pgx.BeginFunc(t.Context(), e.Pool, func(tx pgx.Tx) error {
@@ -415,7 +415,7 @@ func runningSession(t *testing.T, e *imagestoretest.Env, id entity.ImageID) enti
 		}{
 			{`SET LOCAL session_replication_role = replica`, nil},
 			{`INSERT INTO sessions (id, name, session_type, tier, cluster_size, resource_group_id, project_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at)
-			  VALUES ($1, 's-'||$1::text, 'interactive', 0, 1, $2, $3, 'running', 'strict', '{}', 'running', now(), now())`, []any{sid, uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())}},
+			  VALUES ($1, 's-'||$1::text, 'interactive', 0, 1, $2, $3, 'running', 'strict', '{}', 'running', now(), now())`, []any{sid, uuid.Must(uuid.NewV7()), project}},
 			{`INSERT INTO kernel_groups (id, session_id, image_id, role, replica_count) VALUES ($1, $2, $3, 'main', 1)`, []any{group, sid, id.UUID()}},
 		} {
 			if _, err := tx.Exec(t.Context(), st.sql, st.args...); err != nil {
@@ -508,9 +508,9 @@ func TestListSessionsFollowsTheReadOfTheImageAndOfEachSession(t *testing.T) {
 		return p
 	}
 	readableProject, hiddenProject := projectOf(), projectOf()
-	visible := runningSession(t, e, id)
-	hidden := runningSession(t, e, id)
-	runningSession(t, e, other)
+	visible := runningSession(t, e, id, readableProject.UUID)
+	hidden := runningSession(t, e, id, hiddenProject.UUID)
+	runningSession(t, e, other, readableProject.UUID)
 	provision(t, pool, visible.Runtime(), readableProject)
 	provision(t, pool, hidden.Runtime(), hiddenProject)
 

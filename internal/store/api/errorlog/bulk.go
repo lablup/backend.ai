@@ -38,18 +38,9 @@ func (r *logsByID) Items() []entity.ErrorLogID { return r.ids }
 
 func (*logsByID) Targets(entity.ErrorLogID) []entity.RuntimeID { return nil }
 
-// FieldOwners reads the logs of all items in one query and returns the owner user of each.
+// FieldOwners reads the logs of all items in one query and returns the owner of each (ownersOf).
 func (r *logsByID) FieldOwners(ctx context.Context, tx pgx.Tx, items []entity.ErrorLogID) ([]entity.RuntimeID, error) {
-	if err := r.load(ctx, tx, items); err != nil {
-		return nil, err
-	}
-	out := make([]entity.RuntimeID, len(items))
-	for i, id := range items {
-		if l, ok := r.logs[id]; ok && l.UserID != nil {
-			out[i] = l.UserID.Runtime()
-		}
-	}
-	return out, nil
+	return r.s.ownersOf(ctx, tx, items, errcode.Read)
 }
 
 func (r *logsByID) load(ctx context.Context, tx pgx.Tx, ids []entity.ErrorLogID) error {

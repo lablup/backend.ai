@@ -16,10 +16,10 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
-// Get reads an error log. The caller needs the READ of the owner user of the log, and a log with
-// no owner is read by a superadmin or a monitor only (a write of it by a superadmin only); a log that
-// does not exist and one the caller may not read are the same failure for a caller that is not
-// a superadmin. A read records no audit entry.
+// Get reads an error log. The caller needs the READ of the owner user of the log. A log with no
+// owner is read by a superadmin or a monitor only (a write of it by a superadmin only). A log
+// that does not exist and one the caller may not read are the same failure for a caller that is
+// not a superadmin. A read records no audit entry.
 func (s *Store) Get(ctx context.Context, id entity.ErrorLogID) (errorlog.ErrorLog, error) {
 	return pipeline.Read(ctx, s.env, getRead{s: s, id: id})
 }
@@ -138,7 +138,7 @@ func (s *Store) ownerOf(ctx context.Context, tx pgx.Tx, id entity.ErrorLogID, op
 // ownersOf is the owner user of each log of ids, in order: the zero RuntimeID for a log that
 // does not exist. A log with no owner names itself, which no user holds a permission on, so a
 // superadmin passes the gate of a write and a monitor passes that of a read, and no other
-// caller does.
+// caller does. The audit entry of a write names the user, or the log itself.
 func (s *Store) ownersOf(ctx context.Context, tx pgx.Tx, ids []entity.ErrorLogID, op errcode.Operation) ([]entity.RuntimeID, error) {
 	logs, err := s.logsIn(ctx, tx, ids, op)
 	if err != nil {

@@ -410,8 +410,8 @@ func TestUpdateOfALogWithNoOwner(t *testing.T) {
 			t.Fatalf("Update by a %s succeeded", name)
 		}
 		res, err := e.store.PartialBulkUpdate(ctx, []errorlog.BulkUpdateItem{{ID: log.ID, Input: cleared}})
-		if err == nil && len(res.Successes) != 0 {
-			t.Fatalf("PartialBulkUpdate by a %s changed the log: %+v", name, res)
+		if err != nil || len(res.Successes) != 0 || len(res.Failed) != 1 || res.Failed[0].ID != log.ID {
+			t.Fatalf("PartialBulkUpdate by a %s = %+v, %v; want the log in Failed", name, res, err)
 		}
 	}
 	if got, err := e.store.Update(e.ctx, log.ID, cleared); err != nil || !got.IsCleared {
