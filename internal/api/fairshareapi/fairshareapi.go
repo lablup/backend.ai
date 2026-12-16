@@ -5,17 +5,12 @@ package fairshareapi
 import (
 	"context"
 
-	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/fairshare"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
-// ScopedSearchInput is the input of a scoped search: the resource groups to read the fair
-// shares of, and the search.
-type ScopedSearchInput struct {
-	ResourceGroups []entity.ResourceGroupID
-	fairshare.SearchInput
-}
+// ScopedSearchInput is the input of a scoped search.
+type ScopedSearchInput = fairshare.ScopedSearchInput
 
 // DomainOps are the operations of the domain fair share the API calls. The store methods
 // document the permission and the failures of each.

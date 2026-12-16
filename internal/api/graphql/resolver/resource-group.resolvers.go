@@ -327,20 +327,17 @@ func (r *resourceGroupResolver) IdleCheckers(ctx context.Context, obj *gen.Resou
 
 // DomainFairShares is the resolver for the domainFairShares field.
 func (r *resourceGroupResolver) DomainFairShares(ctx context.Context, obj *gen.ResourceGroup, filter *gen.DomainFairShareFilter, orderBy []*gen.DomainFairShareOrderBy, limit *int, offset *int) (*gen.DomainFairSharePage, error) {
-	var zero *gen.DomainFairSharePage
-	return zero, notImplemented("ResourceGroup", "domainFairShares", "DomainFairSharePage")
+	return r.DomainFairSharesOfResourceGroup(ctx, obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // ProjectFairShares is the resolver for the projectFairShares field.
 func (r *resourceGroupResolver) ProjectFairShares(ctx context.Context, obj *gen.ResourceGroup, filter *gen.ProjectFairShareFilter, orderBy []*gen.ProjectFairShareOrderBy, limit *int, offset *int) (*gen.ProjectFairSharePage, error) {
-	var zero *gen.ProjectFairSharePage
-	return zero, notImplemented("ResourceGroup", "projectFairShares", "ProjectFairSharePage")
+	return r.ProjectFairSharesOfResourceGroup(ctx, obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // UserFairShares is the resolver for the userFairShares field.
 func (r *resourceGroupResolver) UserFairShares(ctx context.Context, obj *gen.ResourceGroup, filter *gen.UserFairShareFilter, orderBy []*gen.UserFairShareOrderBy, limit *int, offset *int) (*gen.UserFairSharePage, error) {
-	var zero *gen.UserFairSharePage
-	return zero, notImplemented("ResourceGroup", "userFairShares", "UserFairSharePage")
+	return r.UserFairSharesOfResourceGroup(ctx, obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // DomainUsageBuckets is the resolver for the domainUsageBuckets field.
