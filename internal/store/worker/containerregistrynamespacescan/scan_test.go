@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/registryclient"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/reconcile"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
 	workerscan "github.com/lablup/backend.ai/internal/store/worker/containerregistrynamespacescan"
 	scanmachine "github.com/lablup/backend.ai/internal/worker/machines/containerregistrynamespacescan"
 )
@@ -27,6 +28,22 @@ type fixture struct {
 	scan, namespace uuid.UUID
 	registryName    string
 	server          registryclient.Target
+}
+
+// provisionNode makes the permission graph node of the namespace, as its creation does.
+func provisionNode(t *testing.T, pool *pgxpool.Pool, id entity.ContainerRegistryNamespaceID) {
+	t.Helper()
+	tx, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	if err := graph.New().ProvisionGlobal(t.Context(), tx, id.Runtime()); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // newScan inserts a ready server whose registry_name differs from the host of its URL and namespace and a pending scan of the whole namespace.
@@ -46,6 +63,7 @@ func newScan(t *testing.T, pool *pgxpool.Pool) fixture {
 		registry).Scan(&namespace); err != nil {
 		t.Fatal(err)
 	}
+	provisionNode(t, pool, entity.NewID[entity.ContainerRegistryNamespaceKind](namespace))
 	if err := pool.QueryRow(t.Context(),
 		`INSERT INTO container_registry_namespace_scans (namespace_id, desired_state, state) VALUES ($1, 'succeeded', 'pending') RETURNING id`,
 		namespace).Scan(&scan); err != nil {

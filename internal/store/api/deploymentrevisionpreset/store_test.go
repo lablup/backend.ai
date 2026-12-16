@@ -43,9 +43,12 @@ func TestAdminCreatesAndUserReadsPublicSearch(t *testing.T) {
 	if created.ClusterMode != deploymentrevisionpreset.ClusterSingleNode || created.Defaults.Strategy != deploymentrevisionpreset.StrategyRolling || created.Defaults.ReplicaCount != 1 {
 		t.Fatalf("defaults = %+v", created)
 	}
-	res, err := e.store.PublicSearch(e.user, deploymentrevisionpreset.SearchInput{Filter: nameIs("small")})
+	res, err := e.store.PublicSearch(e.reader, deploymentrevisionpreset.SearchInput{Filter: nameIs("small")})
 	if err != nil || len(res.Items) != 1 || res.Items[0].ID != created.ID || len(res.Items[0].Slots) != 2 || len(res.Items[0].Values) != 2 {
-		t.Fatalf("PublicSearch by a user = %+v, %v", res, err)
+		t.Fatalf("PublicSearch by a reader = %+v, %v", res, err)
+	}
+	if _, err := e.store.PublicSearch(e.user, deploymentrevisionpreset.SearchInput{}); !errors.Is(err, errcode.Forbidden) {
+		t.Fatalf("PublicSearch by a user with no role = %v, want Forbidden", err)
 	}
 	if _, err := e.store.GlobalSearch(e.user, deploymentrevisionpreset.SearchInput{}); !errors.Is(err, errcode.Forbidden) {
 		t.Fatalf("global search by a user = %v, want Forbidden", err)

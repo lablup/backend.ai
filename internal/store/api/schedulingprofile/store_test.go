@@ -150,7 +150,7 @@ func TestReplaceWeightsAndPurge(t *testing.T) {
 
 func TestPurgeIsBlockedWhileTheProfileIsUsedOrDefault(t *testing.T) {
 	e := newEnv(t)
-	used, err := e.store.Create(e.admin, schedulingprofile.CreateInput{Name: "used"})
+	used, err := e.store.Create(e.admin, schedulingprofile.CreateInput{Name: "profile-in-use"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +160,7 @@ func TestPurgeIsBlockedWhileTheProfileIsUsedOrDefault(t *testing.T) {
 	if _, err := e.store.Purge(e.admin, used.ID); !isKind(err, errcode.Conflict) {
 		t.Errorf("purge of a profile a resource group uses = %v, want Conflict", err)
 	}
-	def, err := e.store.Create(e.admin, schedulingprofile.CreateInput{Name: "default"})
+	def, err := e.store.Create(e.admin, schedulingprofile.CreateInput{Name: "profile-made-default"})
 	if err != nil {
 		t.Fatal(err)
 	}
