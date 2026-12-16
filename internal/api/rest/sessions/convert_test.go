@@ -89,3 +89,18 @@ func TestCreateInputRejectsValuesOutsideTheEnums(t *testing.T) {
 		}
 	}
 }
+
+func TestScopesAcceptDomainsAndAggregateScopeNeedsOne(t *testing.T) {
+	id := uuid.Must(uuid.NewV7())
+	ids := []uuid.UUID{id}
+	got, err := scopes(gen.SessionScope{DomainIds: &ids})
+	if err != nil || len(got) != 1 || got[0].Kind != session.ScopeDomain {
+		t.Errorf("domain scope = %+v, %v", got, err)
+	}
+	if _, err := aggregateScope(gen.SessionAggregateScope{DomainId: &id, UserId: &id}); err == nil {
+		t.Error("two ids in one scope are invalid")
+	}
+	if s, err := aggregateScope(gen.SessionAggregateScope{ProjectId: &id}); err != nil || s.Kind != session.ScopeProject {
+		t.Errorf("project scope = %+v, %v", s, err)
+	}
+}

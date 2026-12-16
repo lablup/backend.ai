@@ -62,6 +62,26 @@ RETURNING id, name, session_type, tier, priority, is_preemptible, cluster_mode, 
     desired_state, state, result, started_at, terminated_at, created_at, updated_at,
     project_id, user_id, resource_group_id, session_group_id, replica_id;
 
+-- name: RequestStopSession :one
+UPDATE sessions
+SET desired_state = 'stopped',
+    updated_at = now()
+WHERE id = @id AND state NOT IN ('terminating', 'terminated', 'cancelled') AND desired_state <> 'terminated'
+RETURNING id, name, session_type, tier, priority, is_preemptible, cluster_mode, cluster_size, tag, callback_url,
+    use_sudo, agent_selection_policy, interpolation, batch_timeout_sec, requested_starts_at, network_type, network_id,
+    desired_state, state, result, started_at, terminated_at, created_at, updated_at,
+    project_id, user_id, resource_group_id, session_group_id, replica_id;
+
+-- name: RequestStartSession :one
+UPDATE sessions
+SET desired_state = 'running',
+    updated_at = now()
+WHERE id = @id AND state IN ('stopping', 'stopped') AND desired_state = 'stopped'
+RETURNING id, name, session_type, tier, priority, is_preemptible, cluster_mode, cluster_size, tag, callback_url,
+    use_sudo, agent_selection_policy, interpolation, batch_timeout_sec, requested_starts_at, network_type, network_id,
+    desired_state, state, result, started_at, terminated_at, created_at, updated_at,
+    project_id, user_id, resource_group_id, session_group_id, replica_id;
+
 -- name: CreateKernelGroup :one
 INSERT INTO kernel_groups (session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports)
 VALUES (@session_id, @role, @replica_count, sqlc.narg(image_id), sqlc.narg(image_name), sqlc.narg(architecture), sqlc.narg(shmem),
@@ -323,3 +343,39 @@ JOIN resource_slot_types t ON t.id = ra.resource_slot_type_id
 WHERE k.session_id = ANY(@session_ids::uuid[]) AND k.is_current
 GROUP BY k.session_id, t.slot_name
 ORDER BY k.session_id, t.slot_name;
+
+-- name: ListSessionAgentRelations :many
+SELECT session_id, agent_id
+FROM session_agent_relations
+WHERE session_id = ANY(@session_ids::uuid[])
+ORDER BY session_id, agent_id;
+
+-- name: ListSessionNetworks :many
+SELECT s.id AS session_id, n.id, n.name, n.driver, n.project_id, n.desired_state, n.state, n.created_at, n.updated_at
+FROM sessions s
+JOIN networks n ON n.id = s.network_id
+WHERE s.id = ANY(@session_ids::uuid[]);
+
+-- name: ListSessionReplicas :many
+SELECT s.id AS session_id, r.id, r.deployment_id, r.replica_group_id, r.revision_id, r.state, r.traffic, r.created_at, r.updated_at
+FROM sessions s
+JOIN replicas r ON r.id = s.replica_id
+WHERE s.id = ANY(@session_ids::uuid[]);
+
+-- name: ListSessionAllocations :many
+SELECT k.session_id, s.resource_group_id, ra.id, ra.kernel_id, t.slot_name,
+    ra.requested::text AS requested, ra.prereserved::text AS prereserved, ra.reserved::text AS reserved,
+    (ra.used IS NOT NULL)::boolean AS has_used, coalesce(ra.used::text, '')::text AS used,
+    ra.prereserved_at, ra.reserved_at, ra.used_at, ra.freed_at, ra.created_at
+FROM kernels k
+JOIN sessions s ON s.id = k.session_id
+JOIN resource_allocations ra ON ra.kernel_id = k.id
+JOIN resource_slot_types t ON t.id = ra.resource_slot_type_id
+WHERE k.session_id = ANY(@session_ids::uuid[]) AND k.is_current
+ORDER BY k.session_id, t.slot_name, k.local_rank, ra.id;
+
+-- name: ProjectsOfDomains :many
+SELECT id
+FROM projects
+WHERE domain_id = ANY(@domain_ids::uuid[])
+ORDER BY id;

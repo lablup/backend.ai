@@ -1,6 +1,7 @@
 package sessionstore
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/google/uuid"
@@ -100,3 +101,72 @@ func TestKernelsOfASessionIncludeTheEndedKernel(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// The detail of a session lists its designated agents, and the allocation read lists the
+// allocations of the current kernels with the usage unset.
+func TestDetailsReadsDesignatedAgentsAndAllocations(t *testing.T) {
+	pool := dbtest.New(t)
+	id, agent := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	err := dbtest.InTx(t, pool, func(tx pgx.Tx) error {
+		ctx := t.Context()
+		seedSession(t, tx, id)
+		if _, err := tx.Exec(ctx, `INSERT INTO session_agent_relations (session_id, agent_id) VALUES ($1, $2)`, id, agent); err != nil {
+			t.Fatal(err)
+		}
+		sid := entity.NewID[entity.SessionKind](id)
+		s := &Store{q: sqlgen.New()}
+		got, err := detailsRead{s: s}.Read(ctx, tx, []entity.SessionID{sid}, pipeline.Readable{All: true})
+		if err != nil || len(got) != 1 || len(got[0].DesignatedAgents) != 1 || got[0].DesignatedAgents[0].UUID() != agent {
+			t.Fatalf("designated agents = %+v, %v, want the agent", got, err)
+		}
+		lists, err := allocationsRead{s: s}.Read(ctx, tx, []entity.SessionID{sid}, pipeline.Readable{All: true})
+		if err != nil || len(lists) != 1 || len(lists[0].Allocations) != 1 {
+			t.Fatalf("allocations = %+v, %v, want one", lists, err)
+		}
+		if a := lists[0].Allocations[0]; a.SlotName != "cpu" || a.Used != nil || a.FreedAt != nil {
+			t.Errorf("allocation = %+v, want cpu with no usage and not freed", a)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The stop and the start of the SQL change only the sessions their conditions name: a stop writes
+// desired_state stopped on a running session, and a start of a session that is not stopping or
+// stopped matches no row.
+func TestRequestStopAndStartSession(t *testing.T) {
+	pool := dbtest.New(t)
+	id := uuid.Must(uuid.NewV7())
+	err := dbtest.InTx(t, pool, func(tx pgx.Tx) error {
+		ctx := t.Context()
+		seedSession(t, tx, id)
+		sid := entity.NewID[entity.SessionKind](id)
+		q := sqlgen.New()
+		if _, err := q.RequestStartSession(ctx, tx, sid); !errors.Is(err, pgx.ErrNoRows) {
+			t.Fatalf("start of a pending session = %v, want no row", err)
+		}
+		stopped, err := q.RequestStopSession(ctx, tx, sid)
+		if err != nil || stopped.DesiredState != "stopped" {
+			t.Fatalf("stop = %+v, %v, want desired_state stopped", stopped, err)
+		}
+		if _, err := tx.Exec(ctx, `UPDATE sessions SET state = 'stopped' WHERE id = $1`, id); err != nil {
+			t.Fatal(err)
+		}
+		started, err := q.RequestStartSession(ctx, tx, sid)
+		if err != nil || started.DesiredState != "running" {
+			t.Fatalf("start = %+v, %v, want desired_state running", started, err)
+		}
+		if _, err := tx.Exec(ctx, `UPDATE sessions SET state = 'terminating' WHERE id = $1`, id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := q.RequestStopSession(ctx, tx, sid); !errors.Is(err, pgx.ErrNoRows) {
+			t.Fatalf("stop of a terminating session = %v, want no row", err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

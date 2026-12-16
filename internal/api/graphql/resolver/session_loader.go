@@ -21,9 +21,18 @@ import (
 // loader reads every kernel group or kernel of the parents with one KernelGroupsOf or KernelsOf
 // (the rows of a session are few), and the arguments of the field (filter, order, page) apply in
 // memory to the list of the parent (`session.SelectKernelGroups`, `session.SelectKernels`).
+//
+// The session row, its detail, its network, its replica and its resource allocations are read the
+// same way, by session id, so a field of a list of sessions (the project, the domain, the user,
+// the session group and the others) reads once for all the sessions of the request.
 type sessionLoaders struct {
-	groups  *dataloadgen.Loader[uuid.UUID, []session.KernelGroup]
-	kernels *dataloadgen.Loader[uuid.UUID, []session.Kernel]
+	groups      *dataloadgen.Loader[uuid.UUID, []session.KernelGroup]
+	kernels     *dataloadgen.Loader[uuid.UUID, []session.Kernel]
+	rows        *dataloadgen.Loader[uuid.UUID, session.Session]
+	details     *dataloadgen.Loader[uuid.UUID, session.Detail]
+	networks    *dataloadgen.Loader[uuid.UUID, *session.Network]
+	replicas    *dataloadgen.Loader[uuid.UUID, *session.Replica]
+	allocations *dataloadgen.Loader[uuid.UUID, []session.Allocation]
 }
 
 func newSessionLoaders(r *Resolver, opts ...dataloadgen.Option) *sessionLoaders {
@@ -40,7 +49,53 @@ func newSessionLoaders(r *Resolver, opts ...dataloadgen.Option) *sessionLoaders 
 				return ops.KernelsOf(ctx, ids)
 			}, func(l session.KernelList) (entity.SessionID, []session.Kernel) { return l.SessionID, l.Kernels })
 		}, opts...),
+		rows: dataloadgen.NewLoader(func(ctx context.Context, keys []uuid.UUID) ([]session.Session, []error) {
+			return loadEach(ctx, r, keys, func(ctx context.Context, ops sessionapi.Ops, ids []entity.SessionID) (query.Partial[entity.SessionID, session.Session], error) {
+				return ops.BulkGet(ctx, ids)
+			}, func(s session.Session) (entity.SessionID, session.Session) { return s.ID, s })
+		}, opts...),
+		details: dataloadgen.NewLoader(func(ctx context.Context, keys []uuid.UUID) ([]session.Detail, []error) {
+			return loadEach(ctx, r, keys, func(ctx context.Context, ops sessionapi.Ops, ids []entity.SessionID) (query.Partial[entity.SessionID, session.Detail], error) {
+				return ops.Details(ctx, ids)
+			}, func(d session.Detail) (entity.SessionID, session.Detail) { return d.SessionID, d })
+		}, opts...),
+		networks: dataloadgen.NewLoader(func(ctx context.Context, keys []uuid.UUID) ([]*session.Network, []error) {
+			return loadEach(ctx, r, keys, func(ctx context.Context, ops sessionapi.Ops, ids []entity.SessionID) (query.Partial[entity.SessionID, session.NetworkOf], error) {
+				return ops.NetworksOf(ctx, ids)
+			}, func(l session.NetworkOf) (entity.SessionID, *session.Network) { return l.SessionID, l.Network })
+		}, opts...),
+		replicas: dataloadgen.NewLoader(func(ctx context.Context, keys []uuid.UUID) ([]*session.Replica, []error) {
+			return loadEach(ctx, r, keys, func(ctx context.Context, ops sessionapi.Ops, ids []entity.SessionID) (query.Partial[entity.SessionID, session.ReplicaOf], error) {
+				return ops.ReplicasOf(ctx, ids)
+			}, func(l session.ReplicaOf) (entity.SessionID, *session.Replica) { return l.SessionID, l.Replica })
+		}, opts...),
+		allocations: dataloadgen.NewLoader(func(ctx context.Context, keys []uuid.UUID) ([][]session.Allocation, []error) {
+			return loadNested(ctx, r, keys, func(ctx context.Context, ops sessionapi.Ops, ids []entity.SessionID) (query.Partial[entity.SessionID, session.AllocationList], error) {
+				return ops.AllocationsOf(ctx, ids)
+			}, func(l session.AllocationList) (entity.SessionID, []session.Allocation) {
+				return l.SessionID, l.Allocations
+			})
+		}, opts...),
 	}
+}
+
+// loadEach is the batch function of a loader whose answer for a session is one value: one read
+// for all the keys. A session the read failed for has its error.
+func loadEach[L, T any](ctx context.Context, r *Resolver, keys []uuid.UUID,
+	read func(context.Context, sessionapi.Ops, []entity.SessionID) (query.Partial[entity.SessionID, L], error),
+	split func(L) (entity.SessionID, T),
+) ([]T, []error) {
+	out, errs := loadNested(ctx, r, keys, read, func(l L) (entity.SessionID, []T) {
+		id, v := split(l)
+		return id, []T{v}
+	})
+	vals := make([]T, len(keys))
+	for i, v := range out {
+		if len(v) > 0 {
+			vals[i] = v[0]
+		}
+	}
+	return vals, errs
 }
 
 // loadNested is the batch function of a loader: one read for all the keys.

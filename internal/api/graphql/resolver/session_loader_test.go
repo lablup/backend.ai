@@ -206,3 +206,25 @@ func TestNodesOfSessions(t *testing.T) {
 		t.Errorf("BulkGet %d, want 1", ops.bulk)
 	}
 }
+
+// The link fields of the sessions of one request read the session rows in one BulkGet.
+func TestSessionRowsLoaderBatchesOneRequest(t *testing.T) {
+	ops := &sessionReadOps{}
+	r := &Resolver{Sessions: ops, Options: Options{NodeWait: 100 * time.Millisecond}}
+	ctx := context.WithValue(t.Context(), loadersKey{}, r.newLoaders())
+	var wg sync.WaitGroup
+	for range 3 {
+		id := uuid.Must(uuid.NewV7())
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := r.sessionLoadersOf(ctx).rows.Load(ctx, id); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	if ops.bulk != 1 {
+		t.Errorf("BulkGet reads = %d, want 1", ops.bulk)
+	}
+}

@@ -2,6 +2,7 @@ package session
 
 import (
 	"cmp"
+	"math/big"
 	"slices"
 	"strings"
 	"time"
@@ -263,4 +264,108 @@ func GroupByID(groups []KernelGroup, id entity.KernelGroupID) (KernelGroup, bool
 		return KernelGroup{}, false
 	}
 	return groups[i], true
+}
+
+// AllocationFilter is the filter of the resource allocations of a session.
+type AllocationFilter struct {
+	ID              *query.UUIDFilter
+	KernelID        *query.UUIDFilter
+	ResourceGroupID *query.UUIDFilter
+	SlotName        *query.StringFilter
+	Requested       *query.DecimalFilter
+	Used            *query.DecimalFilter
+	FreedAt         *query.TimeFilter
+}
+
+// AllocationOrderField is a field the resource allocations are sorted by.
+type AllocationOrderField int
+
+// The order fields of the resource allocations.
+const (
+	AllocationOrderCreatedAt AllocationOrderField = iota
+	AllocationOrderSlotName
+	AllocationOrderRequested
+	AllocationOrderUsed
+)
+
+// AllocationQuery is a read of the resource allocations of a session. An empty order keeps the
+// order of the slot name.
+type AllocationQuery struct {
+	Filter AllocationFilter
+	Order  []query.Order[AllocationOrderField]
+	Page   query.Page
+}
+
+// SelectAllocations filters, sorts and pages the resource allocations of a session. A quantity
+// that is not set (used before the kernel starts) fails every positive operator.
+func SelectAllocations(items []Allocation, q AllocationQuery) query.Result[Allocation] {
+	f := q.Filter
+	var kept []Allocation
+	for _, a := range items {
+		if matchUUID(f.ID, a.ID.UUID()) && matchUUID(f.KernelID, a.KernelID.UUID()) && matchUUID(f.ResourceGroupID, a.ResourceGroupID.UUID()) &&
+			matchString(f.SlotName, a.SlotName) && matchDecimal(f.Requested, &a.Requested) && matchDecimal(f.Used, a.Used) &&
+			matchTime(f.FreedAt, a.FreedAt) {
+			kept = append(kept, a)
+		}
+	}
+	slices.SortStableFunc(kept, func(a, b Allocation) int {
+		return cmp.Or(cmp.Compare(a.SlotName, b.SlotName), cmp.Compare(a.KernelID.String(), b.KernelID.String()))
+	})
+	for i := len(q.Order) - 1; i >= 0; i-- {
+		o := q.Order[i]
+		slices.SortStableFunc(kept, func(a, b Allocation) int {
+			var c int
+			switch o.Field {
+			case AllocationOrderCreatedAt:
+				c = a.CreatedAt.Compare(b.CreatedAt)
+			case AllocationOrderSlotName:
+				c = cmp.Compare(a.SlotName, b.SlotName)
+			case AllocationOrderRequested:
+				c = compareDecimal(&a.Requested, &b.Requested)
+			case AllocationOrderUsed:
+				c = compareDecimal(a.Used, b.Used)
+			}
+			return direct(c, o.Direction)
+		})
+	}
+	return pageOf(kept, q.Page)
+}
+
+// compareDecimal orders a quantity that is not set after one that is.
+func compareDecimal(a, b *string) int {
+	switch {
+	case a == nil && b == nil:
+		return 0
+	case a == nil:
+		return 1
+	case b == nil:
+		return -1
+	}
+	return parseDecimal(*a).Cmp(parseDecimal(*b))
+}
+
+func parseDecimal(s string) *big.Rat {
+	r, ok := new(big.Rat).SetString(s)
+	if !ok {
+		return new(big.Rat)
+	}
+	return r
+}
+
+// matchDecimal matches a quantity that may be unset: an unset one fails every operator but not
+// equals.
+func matchDecimal(f *query.DecimalFilter, v *string) bool {
+	if f == nil {
+		return true
+	}
+	if v == nil {
+		return f.Equals == nil && f.GreaterThan == nil && f.GreaterThanOrEqual == nil && f.LessThan == nil && f.LessThanOrEqual == nil
+	}
+	have := parseDecimal(*v)
+	test := func(want *query.Decimal, ok func(c int) bool) bool {
+		return want == nil || ok(have.Cmp(parseDecimal(string(*want))))
+	}
+	return test(f.Equals, func(c int) bool { return c == 0 }) && test(f.NotEquals, func(c int) bool { return c != 0 }) &&
+		test(f.GreaterThan, func(c int) bool { return c > 0 }) && test(f.GreaterThanOrEqual, func(c int) bool { return c >= 0 }) &&
+		test(f.LessThan, func(c int) bool { return c < 0 }) && test(f.LessThanOrEqual, func(c int) bool { return c <= 0 })
 }

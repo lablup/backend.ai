@@ -194,15 +194,81 @@ type SlotTotal struct {
 }
 
 // Detail is what a session response shows besides the row: the domain of its project, the id of
-// its main kernel group, the requested and used slots of its current kernels and the sessions it
-// depends on.
+// its main kernel group, the requested and used slots of its current kernels, the sessions it
+// depends on and the agents it names.
 type Detail struct {
 	SessionID         entity.SessionID
 	DomainID          entity.DomainID
 	MainKernelGroupID entity.KernelGroupID
 	Allocation        []SlotTotal
 	Dependencies      []entity.SessionID
+	DesignatedAgents  []entity.AgentID
 }
+
+// Network is the network row of a persistent session.
+type Network struct {
+	ID        entity.NetworkID
+	Name      string
+	Driver    string
+	ProjectID entity.ProjectID
+	// DesiredState is the purge request, nil while there is none.
+	DesiredState *string
+	State        string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
+// Replica is the replica row a session serves.
+type Replica struct {
+	ID             uuid.UUID
+	DeploymentID   uuid.UUID
+	ReplicaGroupID uuid.UUID
+	RevisionID     *uuid.UUID
+	SessionID      entity.SessionID
+	State          string
+	Traffic        string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
+// Allocation is the quantity one current kernel of a session requested, reserved and used of
+// one resource slot.
+type Allocation struct {
+	ID              entity.ResourceAllocationID
+	KernelID        entity.KernelID
+	SessionID       entity.SessionID
+	ResourceGroupID entity.ResourceGroupID
+	SlotName        string
+	Requested       string
+	Prereserved     string
+	Reserved        string
+	// Used is nil before the kernel starts.
+	Used          *string
+	PrereservedAt *time.Time
+	ReservedAt    *time.Time
+	UsedAt        *time.Time
+	FreedAt       *time.Time
+	CreatedAt     time.Time
+}
+
+// NetworkOf, ReplicaOf and AllocationList hold the rows read for one session.
+type (
+	// NetworkOf is the network of one session, nil when it has none.
+	NetworkOf struct {
+		SessionID entity.SessionID
+		Network   *Network
+	}
+	// ReplicaOf is the replica of one session, nil when it serves none.
+	ReplicaOf struct {
+		SessionID entity.SessionID
+		Replica   *Replica
+	}
+	// AllocationList is the allocations of the current kernels of one session.
+	AllocationList struct {
+		SessionID   entity.SessionID
+		Allocations []Allocation
+	}
+)
 
 // KernelGroupList is the kernel groups of one session, the main group first.
 type KernelGroupList struct {

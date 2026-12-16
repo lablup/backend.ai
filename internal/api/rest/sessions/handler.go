@@ -11,22 +11,35 @@ import (
 	"github.com/lablup/backend.ai/internal/api/rest/sessions/gen"
 	"github.com/lablup/backend.ai/internal/api/sessionapi"
 	"github.com/lablup/backend.ai/internal/api/validate"
+	"github.com/lablup/backend.ai/internal/domain/agent"
+	"github.com/lablup/backend.ai/internal/domain/capability"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/idlechecker"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
 // Handler implements the generated strict server interface of the tag.
 type Handler struct {
-	ops sessionapi.Ops
+	ops    sessionapi.Ops
+	agents capability.Getter[entity.AgentID, agent.Agent]
+	checks sessionapi.SessionCheckLister
+}
+
+// Stores are the stores the handler reads: the sessions, the agents a session is designated to
+// and the idle checks of a session.
+type Stores struct {
+	Sessions     sessionapi.Ops
+	Agents       capability.Getter[entity.AgentID, agent.Agent]
+	IdleCheckers sessionapi.SessionCheckLister
 }
 
 // Mount registers the routes of the tag on mux below baseURL. The strict server checks the
 // request body with v before a handler runs. It is the line the routes of the manager app
 // add for the tag.
-func Mount(mux *http.ServeMux, baseURL string, ops sessionapi.Ops, v *validate.Validator) {
-	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: ops}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
+func Mount(mux *http.ServeMux, baseURL string, st Stores, v *validate.Validator) {
+	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: st.Sessions, agents: st.Agents, checks: st.IdleCheckers}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  problem.RequestError,
 		ResponseErrorHandlerFunc: problem.ResponseError,
 	})
@@ -38,9 +51,6 @@ func Mount(mux *http.ServeMux, baseURL string, ops sessionapi.Ops, v *validate.V
 }
 
 func sessionID(id openapi_types.UUID) entity.SessionID { return entity.NewID[entity.SessionKind](id) }
-
-// unsupported is the error of an operation the API does not answer yet.
-func unsupported(op errcode.Operation, what string) error { return session.NotSupported(op, what) }
 
 // CreateSession creates a session.
 func (h *Handler) CreateSession(ctx context.Context, req gen.CreateSessionRequestObject) (gen.CreateSessionResponseObject, error) {
@@ -147,7 +157,7 @@ func (h *Handler) AdminSearchSessions(ctx context.Context, req gen.AdminSearchSe
 	return gen.AdminSearchSessions200JSONResponse(page), nil
 }
 
-// ScopedSearchSessions reads one page of the sessions of the projects and users of the scope.
+// ScopedSearchSessions reads one page of the sessions of the domains, projects and users of the scope.
 func (h *Handler) ScopedSearchSessions(ctx context.Context, req gen.ScopedSearchSessionsRequestObject) (gen.ScopedSearchSessionsResponseObject, error) {
 	b := req.Body
 	scopes, err := scopes(b.Scope)
@@ -235,39 +245,78 @@ func (h *Handler) SearchKernelsOfSession(ctx context.Context, req gen.SearchKern
 	return gen.SearchKernelsOfSession200JSONResponse(out), nil
 }
 
-// AdminAggregateSessions is not supported yet.
-func (h *Handler) AdminAggregateSessions(context.Context, gen.AdminAggregateSessionsRequestObject) (gen.AdminAggregateSessionsResponseObject, error) {
-	return nil, unsupported(errcode.Search, "the session aggregate")
-}
-
-// ScopedAggregateSessions is not supported yet.
-func (h *Handler) ScopedAggregateSessions(context.Context, gen.ScopedAggregateSessionsRequestObject) (gen.ScopedAggregateSessionsResponseObject, error) {
-	return nil, unsupported(errcode.Search, "the session aggregate")
-}
-
-// ComputeSchedule is not supported yet.
+// ComputeSchedule is the one stub of the tag: the placement is computed in the worker store only,
+// and the answer is 501.
 func (h *Handler) ComputeSchedule(context.Context, gen.ComputeScheduleRequestObject) (gen.ComputeScheduleResponseObject, error) {
-	return nil, unsupported(errcode.Read, "the compute schedule")
+	return nil, errcode.NewEntity(session.Type(), errcode.Read, errcode.NotImplemented).WithMsg("the compute schedule is not supported yet")
 }
 
-// PartialBulkCreateSession is not supported yet.
-func (h *Handler) PartialBulkCreateSession(context.Context, gen.PartialBulkCreateSessionRequestObject) (gen.PartialBulkCreateSessionResponseObject, error) {
-	return nil, unsupported(errcode.Create, "the partial bulk create")
+// StartSession requests the start of a stopped interactive session.
+func (h *Handler) StartSession(ctx context.Context, req gen.StartSessionRequestObject) (gen.StartSessionResponseObject, error) {
+	v, err := h.ops.Start(ctx, sessionID(req.SessionId))
+	if err != nil {
+		return nil, err
+	}
+	out, err := h.response(ctx, v)
+	if err != nil {
+		return nil, err
+	}
+	return gen.StartSession202JSONResponse(out), nil
 }
 
-// SearchSessionIdleChecksOfSession is not supported yet.
-func (h *Handler) SearchSessionIdleChecksOfSession(context.Context, gen.SearchSessionIdleChecksOfSessionRequestObject) (gen.SearchSessionIdleChecksOfSessionResponseObject, error) {
-	return nil, unsupported(errcode.Search, "the idle checks")
+// StopSession requests the stop of an interactive session.
+func (h *Handler) StopSession(ctx context.Context, req gen.StopSessionRequestObject) (gen.StopSessionResponseObject, error) {
+	v, err := h.ops.Stop(ctx, sessionID(req.SessionId))
+	if err != nil {
+		return nil, err
+	}
+	out, err := h.response(ctx, v)
+	if err != nil {
+		return nil, err
+	}
+	return gen.StopSession202JSONResponse(out), nil
 }
 
-// StartSession is not supported yet.
-func (h *Handler) StartSession(context.Context, gen.StartSessionRequestObject) (gen.StartSessionResponseObject, error) {
-	return nil, unsupported(errcode.Update, "start")
+// PartialBulkCreateSession creates each session of the body; a session that fails is in failed.
+func (h *Handler) PartialBulkCreateSession(ctx context.Context, req gen.PartialBulkCreateSessionRequestObject) (gen.PartialBulkCreateSessionResponseObject, error) {
+	items := make([]sessionapi.CreateItem, len(req.Body.Items))
+	for i, it := range req.Body.Items {
+		items[i].Input, items[i].Err = createInput(it)
+	}
+	res, err := sessionapi.PartialBulkCreate(ctx, h.ops, items)
+	if err != nil {
+		return nil, err
+	}
+	out := gen.PartialBulkCreateSessionPayload{Failed: make([]gen.PartialBulkCreateFailure, 0, len(res.Failed))}
+	if out.Successes, err = h.responses(ctx, res.Successes); err != nil {
+		return nil, err
+	}
+	for _, f := range res.Failed {
+		out.Failed = append(out.Failed, gen.PartialBulkCreateFailure{Index: f.ID, Message: failureMessage(f.Err)})
+	}
+	return gen.PartialBulkCreateSession200JSONResponse(out), nil
 }
 
-// StopSession is not supported yet.
-func (h *Handler) StopSession(context.Context, gen.StopSessionRequestObject) (gen.StopSessionResponseObject, error) {
-	return nil, unsupported(errcode.Update, "stop")
+// SearchSessionIdleChecksOfSession reads one page of the idle checks of a session, the path of
+// `Session.idleChecks`.
+func (h *Handler) SearchSessionIdleChecksOfSession(ctx context.Context, req gen.SearchSessionIdleChecksOfSessionRequestObject) (gen.SearchSessionIdleChecksOfSessionResponseObject, error) {
+	var limit, offset *int
+	if b := req.Body; b != nil {
+		limit, offset = b.Limit, b.Offset
+	}
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	res, err := sessionapi.IdleChecksOf(ctx, h.checks, idlechecker.SessionCheckListInput{Sessions: []entity.SessionID{sessionID(req.SessionId)}, Page: page})
+	if err != nil {
+		return nil, err
+	}
+	out := gen.SessionIdleCheckPage{Items: make([]gen.SessionIdleCheck, 0, len(res.Items)), TotalCount: res.Total}
+	for _, c := range res.Items {
+		out.Items = append(out.Items, idleCheckResponse(c))
+	}
+	return gen.SearchSessionIdleChecksOfSession200JSONResponse(out), nil
 }
 
 func (h *Handler) page(ctx context.Context, res query.Result[session.Session]) (gen.SessionPage, error) {

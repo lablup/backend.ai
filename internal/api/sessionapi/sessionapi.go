@@ -8,6 +8,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/capability"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/idlechecker"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
@@ -26,6 +27,14 @@ type Ops interface {
 	Terminate(ctx context.Context, req session.TerminateRequest) (session.Session, error)
 	// PartialBulkTerminate requests the end of each session of items.
 	PartialBulkTerminate(ctx context.Context, items []session.TerminateRequest) (query.Partial[entity.SessionID, session.Session], error)
+	// Stop requests the stop of an interactive session.
+	Stop(ctx context.Context, id entity.SessionID) (session.Session, error)
+	// Start requests the start of a stopped interactive session.
+	Start(ctx context.Context, id entity.SessionID) (session.Session, error)
+	capability.GlobalAggregator[session.AggregateInput]
+	// ScopedAggregates answers the aggregate for each scope, in request order; a scope that
+	// cannot be answered has its reason in Err.
+	ScopedAggregates(ctx context.Context, in session.ScopedAggregateInput) ([]session.ScopedAggregate, error)
 	// Details reads the detail of each session of ids in one read. A session the acting user
 	// cannot read is in Failed.
 	Details(ctx context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.Detail], error)
@@ -37,6 +46,13 @@ type Ops interface {
 	BulkGetKernels(ctx context.Context, ids []entity.KernelID) (query.Partial[entity.KernelID, session.Kernel], error)
 	// BulkGetKernelGroups reads kernel groups by id under the READ of the session of each group.
 	BulkGetKernelGroups(ctx context.Context, ids []entity.KernelGroupID) (query.Partial[entity.KernelGroupID, session.KernelGroup], error)
+	// NetworksOf reads the network of each session of ids in one read.
+	NetworksOf(ctx context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.NetworkOf], error)
+	// ReplicasOf reads the replica of each session of ids in one read.
+	ReplicasOf(ctx context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.ReplicaOf], error)
+	// AllocationsOf reads the resource allocations of the current kernels of each session of ids
+	// in one read.
+	AllocationsOf(ctx context.Context, ids []entity.SessionID) (query.Partial[entity.SessionID, session.AllocationList], error)
 	// KernelGroups reads the kernel groups of a session.
 	KernelGroups(ctx context.Context, id entity.SessionID) ([]session.KernelGroup, error)
 	// Kernels reads the kernels of a session.
@@ -46,6 +62,15 @@ type Ops interface {
 // InvalidInput is the error of a request whose input breaks a rule the schema cannot state.
 func InvalidInput(op errcode.Operation, msg string) error {
 	return errcode.NewEntity(session.Type(), op, errcode.InvalidInput).WithMsg(msg)
+}
+
+// UnsupportedIncludeEmpty is the message of a group with include_empty set, which is not
+// supported yet.
+const UnsupportedIncludeEmpty = "include_empty is not supported"
+
+// InvalidFilter is the error of a filter or a scope the search does not support.
+func InvalidFilter(msg string) error {
+	return errcode.NewEntity(session.Type(), errcode.Search, errcode.InvalidInput).WithMsg(msg)
 }
 
 // DetailsOf reads the detail of each session in one read, by session id. A session that failed
@@ -61,6 +86,60 @@ func DetailsOf(ctx context.Context, ops Ops, ids []entity.SessionID) (map[entity
 	out := make(map[entity.SessionID]session.Detail, len(res.Successes))
 	for _, d := range res.Successes {
 		out[d.SessionID] = d
+	}
+	return out, nil
+}
+
+// CreateItem is one item of a partial bulk create: the input, or Err when the request of the
+// item could not be turned into one.
+type CreateItem struct {
+	Input session.CreateInput
+	Err   error
+}
+
+// PartialBulkCreate creates each item with ops.Create, so an item that names a template is
+// filled with it as a single create is. An item that fails, or that has an Err, is in Failed
+// with its index and does not undo the others.
+func PartialBulkCreate(ctx context.Context, ops Ops, items []CreateItem) (query.Partial[int, session.Session], error) {
+	if len(items) == 0 || len(items) > session.MaxBulkItems {
+		return query.Partial[int, session.Session]{}, InvalidInput(errcode.Create, "a bulk create takes from 1 to 100 items")
+	}
+	var out query.Partial[int, session.Session]
+	for i, it := range items {
+		if it.Err != nil {
+			out.Failed = append(out.Failed, query.Failure[int]{ID: i, Err: it.Err})
+			continue
+		}
+		created, err := ops.Create(ctx, it.Input)
+		if err != nil {
+			out.Failed = append(out.Failed, query.Failure[int]{ID: i, Err: err})
+			continue
+		}
+		out.Successes = append(out.Successes, created)
+	}
+	return out, nil
+}
+
+// SessionCheckLister reads the idle check results of sessions.
+type SessionCheckLister interface {
+	ListSessionChecks(ctx context.Context, in idlechecker.SessionCheckListInput) (idlechecker.SessionCheckLists, error)
+}
+
+// IdleChecksOf reads one page of the idle check results of the one session of in. It is the path
+// of `Session.idleChecks` and of the REST search of the idle checks of a session. in.Skip leaves
+// out the parts of the answer the caller does not read.
+func IdleChecksOf(ctx context.Context, lister SessionCheckLister, in idlechecker.SessionCheckListInput) (query.Result[idlechecker.SessionCheck], error) {
+	res, err := lister.ListSessionChecks(ctx, in)
+	if err != nil {
+		return query.Result[idlechecker.SessionCheck]{}, err
+	}
+	for _, f := range res.Failed {
+		return query.Result[idlechecker.SessionCheck]{}, f.Err
+	}
+	out := query.Result[idlechecker.SessionCheck]{Items: []idlechecker.SessionCheck{}}
+	for _, l := range res.Successes {
+		out.Total = l.Page.Total
+		out.Items = append(out.Items, l.Page.Items...)
 	}
 	return out, nil
 }

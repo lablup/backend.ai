@@ -1227,6 +1227,100 @@ func (q *Queries) ListResourceSlotTypes(ctx context.Context, db DBTX, names []st
 	return items, nil
 }
 
+const listSessionAgentRelations = `-- name: ListSessionAgentRelations :many
+SELECT session_id, agent_id
+FROM session_agent_relations
+WHERE session_id = ANY($1::uuid[])
+ORDER BY session_id, agent_id
+`
+
+func (q *Queries) ListSessionAgentRelations(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]SessionAgentRelation, error) {
+	rows, err := db.Query(ctx, listSessionAgentRelations, sessionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SessionAgentRelation{}
+	for rows.Next() {
+		var i SessionAgentRelation
+		if err := rows.Scan(&i.SessionID, &i.AgentID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSessionAllocations = `-- name: ListSessionAllocations :many
+SELECT k.session_id, s.resource_group_id, ra.id, ra.kernel_id, t.slot_name,
+    ra.requested::text AS requested, ra.prereserved::text AS prereserved, ra.reserved::text AS reserved,
+    (ra.used IS NOT NULL)::boolean AS has_used, coalesce(ra.used::text, '')::text AS used,
+    ra.prereserved_at, ra.reserved_at, ra.used_at, ra.freed_at, ra.created_at
+FROM kernels k
+JOIN sessions s ON s.id = k.session_id
+JOIN resource_allocations ra ON ra.kernel_id = k.id
+JOIN resource_slot_types t ON t.id = ra.resource_slot_type_id
+WHERE k.session_id = ANY($1::uuid[]) AND k.is_current
+ORDER BY k.session_id, t.slot_name, k.local_rank, ra.id
+`
+
+type ListSessionAllocationsRow struct {
+	SessionID       entity.SessionID
+	ResourceGroupID entity.ResourceGroupID
+	ID              uuid.UUID
+	KernelID        uuid.UUID
+	SlotName        string
+	Requested       string
+	Prereserved     string
+	Reserved        string
+	HasUsed         bool
+	Used            string
+	PrereservedAt   pgtype.Timestamptz
+	ReservedAt      pgtype.Timestamptz
+	UsedAt          pgtype.Timestamptz
+	FreedAt         pgtype.Timestamptz
+	CreatedAt       pgtype.Timestamptz
+}
+
+func (q *Queries) ListSessionAllocations(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]ListSessionAllocationsRow, error) {
+	rows, err := db.Query(ctx, listSessionAllocations, sessionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSessionAllocationsRow{}
+	for rows.Next() {
+		var i ListSessionAllocationsRow
+		if err := rows.Scan(
+			&i.SessionID,
+			&i.ResourceGroupID,
+			&i.ID,
+			&i.KernelID,
+			&i.SlotName,
+			&i.Requested,
+			&i.Prereserved,
+			&i.Reserved,
+			&i.HasUsed,
+			&i.Used,
+			&i.PrereservedAt,
+			&i.ReservedAt,
+			&i.UsedAt,
+			&i.FreedAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSessionDependencies = `-- name: ListSessionDependencies :many
 SELECT session_id, depends_on
 FROM session_dependencies
@@ -1276,6 +1370,55 @@ func (q *Queries) ListSessionDomains(ctx context.Context, db DBTX, sessionIds []
 	for rows.Next() {
 		var i ListSessionDomainsRow
 		if err := rows.Scan(&i.ID, &i.DomainID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSessionNetworks = `-- name: ListSessionNetworks :many
+SELECT s.id AS session_id, n.id, n.name, n.driver, n.project_id, n.desired_state, n.state, n.created_at, n.updated_at
+FROM sessions s
+JOIN networks n ON n.id = s.network_id
+WHERE s.id = ANY($1::uuid[])
+`
+
+type ListSessionNetworksRow struct {
+	SessionID    entity.SessionID
+	ID           entity.NetworkID
+	Name         string
+	Driver       string
+	ProjectID    entity.ProjectID
+	DesiredState pgtype.Text
+	State        string
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+}
+
+func (q *Queries) ListSessionNetworks(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]ListSessionNetworksRow, error) {
+	rows, err := db.Query(ctx, listSessionNetworks, sessionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSessionNetworksRow{}
+	for rows.Next() {
+		var i ListSessionNetworksRow
+		if err := rows.Scan(
+			&i.SessionID,
+			&i.ID,
+			&i.Name,
+			&i.Driver,
+			&i.ProjectID,
+			&i.DesiredState,
+			&i.State,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1348,6 +1491,55 @@ func (q *Queries) ListSessionProfileSlots(ctx context.Context, db DBTX, sessionP
 	for rows.Next() {
 		var i ListSessionProfileSlotsRow
 		if err := rows.Scan(&i.SlotName, &i.Quantity); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSessionReplicas = `-- name: ListSessionReplicas :many
+SELECT s.id AS session_id, r.id, r.deployment_id, r.replica_group_id, r.revision_id, r.state, r.traffic, r.created_at, r.updated_at
+FROM sessions s
+JOIN replicas r ON r.id = s.replica_id
+WHERE s.id = ANY($1::uuid[])
+`
+
+type ListSessionReplicasRow struct {
+	SessionID      entity.SessionID
+	ID             uuid.UUID
+	DeploymentID   entity.DeploymentID
+	ReplicaGroupID uuid.UUID
+	RevisionID     uuid.NullUUID
+	State          string
+	Traffic        string
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+}
+
+func (q *Queries) ListSessionReplicas(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]ListSessionReplicasRow, error) {
+	rows, err := db.Query(ctx, listSessionReplicas, sessionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSessionReplicasRow{}
+	for rows.Next() {
+		var i ListSessionReplicasRow
+		if err := rows.Scan(
+			&i.SessionID,
+			&i.ID,
+			&i.DeploymentID,
+			&i.ReplicaGroupID,
+			&i.RevisionID,
+			&i.State,
+			&i.Traffic,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1500,6 +1692,193 @@ func (q *Queries) LookupUnfinishedSessionName(ctx context.Context, db DBTX, arg 
 	var id entity.SessionID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const projectsOfDomains = `-- name: ProjectsOfDomains :many
+SELECT id
+FROM projects
+WHERE domain_id = ANY($1::uuid[])
+ORDER BY id
+`
+
+func (q *Queries) ProjectsOfDomains(ctx context.Context, db DBTX, domainIds []uuid.UUID) ([]entity.ProjectID, error) {
+	rows, err := db.Query(ctx, projectsOfDomains, domainIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.ProjectID{}
+	for rows.Next() {
+		var id entity.ProjectID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const requestStartSession = `-- name: RequestStartSession :one
+UPDATE sessions
+SET desired_state = 'running',
+    updated_at = now()
+WHERE id = $1 AND state IN ('stopping', 'stopped') AND desired_state = 'stopped'
+RETURNING id, name, session_type, tier, priority, is_preemptible, cluster_mode, cluster_size, tag, callback_url,
+    use_sudo, agent_selection_policy, interpolation, batch_timeout_sec, requested_starts_at, network_type, network_id,
+    desired_state, state, result, started_at, terminated_at, created_at, updated_at,
+    project_id, user_id, resource_group_id, session_group_id, replica_id
+`
+
+type RequestStartSessionRow struct {
+	ID                   entity.SessionID
+	Name                 string
+	SessionType          string
+	Tier                 int32
+	Priority             int32
+	IsPreemptible        bool
+	ClusterMode          string
+	ClusterSize          int32
+	Tag                  pgtype.Text
+	CallbackUrl          pgtype.Text
+	UseSudo              bool
+	AgentSelectionPolicy string
+	Interpolation        []byte
+	BatchTimeoutSec      pgtype.Int4
+	RequestedStartsAt    pgtype.Timestamptz
+	NetworkType          pgtype.Text
+	NetworkID            *entity.NetworkID
+	DesiredState         string
+	State                string
+	Result               string
+	StartedAt            pgtype.Timestamptz
+	TerminatedAt         pgtype.Timestamptz
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+	ProjectID            entity.ProjectID
+	UserID               *entity.UserID
+	ResourceGroupID      entity.ResourceGroupID
+	SessionGroupID       *entity.SessionGroupID
+	ReplicaID            uuid.NullUUID
+}
+
+func (q *Queries) RequestStartSession(ctx context.Context, db DBTX, id entity.SessionID) (RequestStartSessionRow, error) {
+	row := db.QueryRow(ctx, requestStartSession, id)
+	var i RequestStartSessionRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.SessionType,
+		&i.Tier,
+		&i.Priority,
+		&i.IsPreemptible,
+		&i.ClusterMode,
+		&i.ClusterSize,
+		&i.Tag,
+		&i.CallbackUrl,
+		&i.UseSudo,
+		&i.AgentSelectionPolicy,
+		&i.Interpolation,
+		&i.BatchTimeoutSec,
+		&i.RequestedStartsAt,
+		&i.NetworkType,
+		&i.NetworkID,
+		&i.DesiredState,
+		&i.State,
+		&i.Result,
+		&i.StartedAt,
+		&i.TerminatedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ProjectID,
+		&i.UserID,
+		&i.ResourceGroupID,
+		&i.SessionGroupID,
+		&i.ReplicaID,
+	)
+	return i, err
+}
+
+const requestStopSession = `-- name: RequestStopSession :one
+UPDATE sessions
+SET desired_state = 'stopped',
+    updated_at = now()
+WHERE id = $1 AND state NOT IN ('terminating', 'terminated', 'cancelled') AND desired_state <> 'terminated'
+RETURNING id, name, session_type, tier, priority, is_preemptible, cluster_mode, cluster_size, tag, callback_url,
+    use_sudo, agent_selection_policy, interpolation, batch_timeout_sec, requested_starts_at, network_type, network_id,
+    desired_state, state, result, started_at, terminated_at, created_at, updated_at,
+    project_id, user_id, resource_group_id, session_group_id, replica_id
+`
+
+type RequestStopSessionRow struct {
+	ID                   entity.SessionID
+	Name                 string
+	SessionType          string
+	Tier                 int32
+	Priority             int32
+	IsPreemptible        bool
+	ClusterMode          string
+	ClusterSize          int32
+	Tag                  pgtype.Text
+	CallbackUrl          pgtype.Text
+	UseSudo              bool
+	AgentSelectionPolicy string
+	Interpolation        []byte
+	BatchTimeoutSec      pgtype.Int4
+	RequestedStartsAt    pgtype.Timestamptz
+	NetworkType          pgtype.Text
+	NetworkID            *entity.NetworkID
+	DesiredState         string
+	State                string
+	Result               string
+	StartedAt            pgtype.Timestamptz
+	TerminatedAt         pgtype.Timestamptz
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+	ProjectID            entity.ProjectID
+	UserID               *entity.UserID
+	ResourceGroupID      entity.ResourceGroupID
+	SessionGroupID       *entity.SessionGroupID
+	ReplicaID            uuid.NullUUID
+}
+
+func (q *Queries) RequestStopSession(ctx context.Context, db DBTX, id entity.SessionID) (RequestStopSessionRow, error) {
+	row := db.QueryRow(ctx, requestStopSession, id)
+	var i RequestStopSessionRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.SessionType,
+		&i.Tier,
+		&i.Priority,
+		&i.IsPreemptible,
+		&i.ClusterMode,
+		&i.ClusterSize,
+		&i.Tag,
+		&i.CallbackUrl,
+		&i.UseSudo,
+		&i.AgentSelectionPolicy,
+		&i.Interpolation,
+		&i.BatchTimeoutSec,
+		&i.RequestedStartsAt,
+		&i.NetworkType,
+		&i.NetworkID,
+		&i.DesiredState,
+		&i.State,
+		&i.Result,
+		&i.StartedAt,
+		&i.TerminatedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ProjectID,
+		&i.UserID,
+		&i.ResourceGroupID,
+		&i.SessionGroupID,
+		&i.ReplicaID,
+	)
+	return i, err
 }
 
 const requestTerminateSession = `-- name: RequestTerminateSession :one

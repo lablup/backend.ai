@@ -8,6 +8,11 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
+type SessionAgentRelation struct {
+	SessionID entity.SessionID
+	AgentID   entity.AgentID
+}
+
 type SessionDependency struct {
 	SessionID entity.SessionID
 	DependsOn entity.SessionID

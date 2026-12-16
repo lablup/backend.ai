@@ -40,7 +40,7 @@ func TestListArgumentsKeepTheirBounds(t *testing.T) {
 		wantCode(t, a.admin(t, query, scopes(0)), "request_validate_bad-request")
 	})
 	t.Run("100 scopes", func(t *testing.T) {
-		wantCode(t, a.admin(t, query, scopes(100)), "graphql_search_not-implemented")
+		wantOK(t, a.admin(t, query, scopes(100)))
 	})
 	t.Run("101 scopes", func(t *testing.T) {
 		wantCode(t, a.admin(t, query, scopes(101)), "request_validate_bad-request")

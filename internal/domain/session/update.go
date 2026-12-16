@@ -111,6 +111,46 @@ func CheckTerminable(cur Session, force bool) bool {
 	return cur.DesiredState != DesiredTerminated || force
 }
 
+// CheckStop reports whether a stop request changes the session: it writes desired_state stopped
+// on an interactive session that is not ending. A request for what is requested already writes
+// nothing and wakes nobody.
+func CheckStop(cur Session) (bool, error) {
+	if err := checkDesiredChangeable(errcode.Update, cur); err != nil {
+		return false, err
+	}
+	return cur.DesiredState != DesiredStopped, nil
+}
+
+// CheckStart reports whether a start request changes the session: it writes desired_state
+// running on an interactive session that is stopping or stopped. A session whose desired state is
+// running already writes nothing and wakes nobody.
+func CheckStart(cur Session) (bool, error) {
+	if err := checkDesiredChangeable(errcode.Update, cur); err != nil {
+		return false, err
+	}
+	if cur.DesiredState == DesiredRunning {
+		return false, nil
+	}
+	if cur.State != StateStopping && cur.State != StateStopped {
+		return false, errcode.NewEntity(Type(), errcode.Update, errcode.Conflict).WithMsg("only a stopping or stopped session starts")
+	}
+	return true, nil
+}
+
+// checkDesiredChangeable rejects what neither a stop nor a start accepts: a session that is not
+// interactive, one that is terminating or finished, and one whose termination is requested.
+func checkDesiredChangeable(op errcode.Operation, cur Session) error {
+	switch {
+	case cur.Kind != KindInteractive:
+		return invalid(op, "only an interactive session stops and starts")
+	case cur.State == StateTerminating || cur.State.Finished():
+		return errcode.NewEntity(Type(), op, errcode.Conflict).WithMsg("the session is terminating or finished")
+	case cur.DesiredState == DesiredTerminated:
+		return errcode.NewEntity(Type(), op, errcode.Conflict).WithMsg("the termination of the session is requested")
+	}
+	return nil
+}
+
 func checkName(op errcode.Operation, name string) error {
 	if n := utf8.RuneCountInString(name); n < 1 || n > MaxNameLength {
 		return invalid(op, fmt.Sprintf("name has %d characters, out of 1 to %d", n, MaxNameLength))
