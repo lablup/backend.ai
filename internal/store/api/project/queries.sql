@@ -86,7 +86,8 @@ SELECT DISTINCT pv.entity_id AS project_id
 FROM virtual_entities uv
 JOIN entity_memberships m ON m.member_entity_id = uv.id
 JOIN virtual_entities pv ON pv.id = m.virtual_entity_id
-WHERE uv.entity_type = 'user' AND uv.entity_id = ANY(@user_ids::uuid[]) AND pv.entity_type = 'project';
+WHERE uv.entity_type = 'user' AND uv.entity_id = ANY(@user_ids::uuid[]) AND pv.entity_type = 'project'
+  AND NOT m.capped;
 
 -- name: ListProjectResourceGroupAssignmentsOf :many
 SELECT project_id, resource_group_id, resource_policy_id, session_profile_id, created_at, updated_at

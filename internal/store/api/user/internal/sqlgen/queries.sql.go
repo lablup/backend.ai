@@ -386,6 +386,7 @@ FROM virtual_entities pv
 JOIN entity_memberships m ON m.virtual_entity_id = pv.id
 JOIN virtual_entities uv ON uv.id = m.member_entity_id
 WHERE pv.entity_type = 'project' AND pv.entity_id = ANY($1::uuid[]) AND uv.entity_type = 'user'
+  AND NOT m.capped
 `
 
 func (q *Queries) ListUsersOfProjects(ctx context.Context, db DBTX, projectIds []uuid.UUID) ([]uuid.UUID, error) {

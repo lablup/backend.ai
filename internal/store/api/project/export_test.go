@@ -13,8 +13,3 @@ func SpecOf(s *Store) (*search.Spec, search.OrderMap[project.OrderField]) { retu
 func DeploymentSpecOf(s *Store) (*search.Spec, search.OrderMap[deployment.OrderField]) {
 	return s.deployments.spec, s.deployments.orders
 }
-
-// NetworkSpecOf exposes the search Spec and the order map of the networks of a project.
-func NetworkSpecOf(s *Store) (*search.Spec, search.OrderMap[project.NetworkOrderField]) {
-	return s.networks.spec, s.networks.orders
-}

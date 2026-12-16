@@ -356,56 +356,6 @@ func projectSearchInput(ctx context.Context, filter project.Filter, orderBy []*g
 	return in, nil
 }
 
-// networkTypeName is the GraphQL type name of a network, the type name of its Relay id.
-const networkTypeName = "Network"
-
-func networkNode(n project.Network) *gen.Network {
-	out := &gen.Network{
-		ID:        compat.EncodeID(networkTypeName, n.ID),
-		EntityID:  n.ID.UUID(),
-		Name:      n.Name,
-		Driver:    n.Driver,
-		ProjectID: n.ProjectID.UUID(),
-		State:     gen.NetworkState(strings.ToUpper(n.State)),
-		CreatedAt: n.CreatedAt,
-		UpdatedAt: n.UpdatedAt,
-	}
-	if n.DesiredState != nil {
-		d := gen.NetworkDesiredState(strings.ToUpper(*n.DesiredState))
-		out.DesiredState = &d
-	}
-	return out
-}
-
-func networkOrders(keys []*gen.NetworkOrderBy) []query.Order[project.NetworkOrderField] {
-	out := make([]query.Order[project.NetworkOrderField], 0, len(keys))
-	for _, k := range keys {
-		switch {
-		case k.CreatedAt != nil:
-			out = append(out, query.Order[project.NetworkOrderField]{Field: project.NetworkOrderCreatedAt, Direction: orderDirection(*k.CreatedAt)})
-		case k.UpdatedAt != nil:
-			out = append(out, query.Order[project.NetworkOrderField]{Field: project.NetworkOrderUpdatedAt, Direction: orderDirection(*k.UpdatedAt)})
-		case k.Name != nil:
-			out = append(out, query.Order[project.NetworkOrderField]{Field: project.NetworkOrderName, Direction: orderDirection(*k.Name)})
-		}
-	}
-	return out
-}
-
-func networkFilter(f *gen.NetworkFilter) project.NetworkFilter {
-	if f == nil {
-		return project.NetworkFilter{}
-	}
-	out := project.NetworkFilter{
-		EntityID: uuidFilter(f.EntityID), Name: stringFilter(f.Name), Driver: stringFilter(f.Driver),
-		CreatedAt: timeFilter(f.CreatedAt), UpdatedAt: timeFilter(f.UpdatedAt),
-	}
-	if s := f.State; s != nil {
-		out.State = enumFilter[gen.NetworkState, string](s.Equals, s.NotEquals, s.In, s.NotIn)
-	}
-	return out
-}
-
 // projectKindFilter converts a filter on the type of a project: MODEL_STORE is model-store.
 func projectKindFilter(equals, notEquals *gen.ProjectType, in, notIn []gen.ProjectType) *query.EnumFilter[project.Kind] {
 	f := enumFilter[gen.ProjectType, project.Kind](equals, notEquals, in, notIn)

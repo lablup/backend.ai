@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/project"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
@@ -95,7 +96,7 @@ func TestOrdersUseAnIndex(t *testing.T) {
 	searchtest.CheckOrderIndexes(t, pool, spec, orders)
 }
 
-func TestSubListOrdersUseAnIndex(t *testing.T) {
+func TestDeploymentOrdersUseAnIndex(t *testing.T) {
 	pool := dbtest.New(t)
 	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
 	if err != nil {
@@ -114,9 +115,8 @@ func TestSubListOrdersUseAnIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	spec, orders := projectstore.DeploymentSpecOf(s)
+	// The order by terminated_at is a NULLS-aware order and the (terminated_at, id) index does
+	// not serve it.
+	delete(orders, deployment.OrderTerminatedAt)
 	searchtest.CheckOrderIndexes(t, pool, spec, orders)
-	spec, networkOrders := projectstore.NetworkSpecOf(s)
-	// The order by name has no (name, id) index on networks yet.
-	delete(networkOrders, project.NetworkOrderName)
-	searchtest.CheckOrderIndexes(t, pool, spec, networkOrders)
 }

@@ -70,7 +70,7 @@ func (h *Handler) CreateUser(ctx context.Context, req gen.CreateUserRequestObjec
 	if err != nil {
 		return nil, err
 	}
-	out, err := h.respond(ctx, u)
+	out, err := h.respond(ctx, u, false)
 	if err != nil {
 		return nil, err
 	}
@@ -83,7 +83,7 @@ func (h *Handler) GetUser(ctx context.Context, req gen.GetUserRequestObject) (ge
 	if err != nil {
 		return nil, err
 	}
-	out, err := h.respond(ctx, u)
+	out, err := h.respond(ctx, u, true)
 	if err != nil {
 		return nil, err
 	}
@@ -131,7 +131,7 @@ func (h *Handler) UpdateUser(ctx context.Context, req gen.UpdateUserRequestObjec
 	if err != nil {
 		return nil, err
 	}
-	out, err := h.respond(ctx, u)
+	out, err := h.respond(ctx, u, false)
 	if err != nil {
 		return nil, err
 	}
@@ -144,7 +144,7 @@ func (h *Handler) DeleteUser(ctx context.Context, req gen.DeleteUserRequestObjec
 	if err != nil {
 		return nil, err
 	}
-	out, err := h.respond(ctx, u)
+	out, err := h.respond(ctx, u, false)
 	if err != nil {
 		return nil, err
 	}
@@ -157,7 +157,7 @@ func (h *Handler) RestoreUser(ctx context.Context, req gen.RestoreUserRequestObj
 	if err != nil {
 		return nil, err
 	}
-	out, err := h.respond(ctx, u)
+	out, err := h.respond(ctx, u, false)
 	if err != nil {
 		return nil, err
 	}
@@ -170,7 +170,7 @@ func (h *Handler) PurgeUser(ctx context.Context, req gen.PurgeUserRequestObject)
 	if err != nil {
 		return nil, err
 	}
-	out, err := h.respond(ctx, u)
+	out, err := h.respond(ctx, u, false)
 	if err != nil {
 		return nil, err
 	}
@@ -257,7 +257,7 @@ func (h *Handler) GetMyUser(ctx context.Context, _ gen.GetMyUserRequestObject) (
 	if err != nil {
 		return nil, err
 	}
-	out, err := h.respond(ctx, u)
+	out, err := h.respond(ctx, u, true)
 	if err != nil {
 		return nil, err
 	}
@@ -314,7 +314,7 @@ func (h *Handler) UpdateMyUser(ctx context.Context, req gen.UpdateMyUserRequestO
 	if err != nil {
 		return nil, err
 	}
-	out, err := h.respond(ctx, u)
+	out, err := h.respond(ctx, u, false)
 	if err != nil {
 		return nil, err
 	}
@@ -325,7 +325,7 @@ func (h *Handler) UpdateMyUser(ctx context.Context, req gen.UpdateMyUserRequestO
 func (h *Handler) GetMyClientIp(ctx context.Context, _ gen.GetMyClientIpRequestObject) (gen.GetMyClientIpResponseObject, error) {
 	ip, ok := requestctx.ClientIPFrom(ctx)
 	if !ok {
-		return nil, errcode.NewEntity(user.Type(), errcode.Read, errcode.Unauthorized)
+		return nil, errcode.NewEntity(user.Type(), errcode.Read, errcode.Internal).WithMsg("the address of the request is unknown")
 	}
 	return gen.GetMyClientIp200JSONResponse(gen.MyClientIp{ClientIp: ip.String()}), nil
 }
@@ -385,7 +385,7 @@ func (h *Handler) AdminSearchUsersCursor(ctx context.Context, req gen.AdminSearc
 	for i, it := range page.Items {
 		users[i] = it.User
 	}
-	nodes, err := h.responses(ctx, users)
+	nodes, err := h.responses(ctx, users, true)
 	if err != nil {
 		return nil, err
 	}
@@ -655,7 +655,7 @@ func response(u user.User) gen.User {
 }
 
 func (h *Handler) payload(ctx context.Context, res query.Partial[entity.UserID, user.User]) (gen.PartialBulkUserPayload, error) {
-	succ, err := h.responses(ctx, res.Successes)
+	succ, err := h.responses(ctx, res.Successes, false)
 	if err != nil {
 		return gen.PartialBulkUserPayload{}, err
 	}
@@ -668,16 +668,16 @@ func (h *Handler) payload(ctx context.Context, res query.Partial[entity.UserID, 
 
 // page converts one page of a search.
 func (h *Handler) page(ctx context.Context, res query.Result[user.User]) (gen.UserPage, error) {
-	items, err := h.responses(ctx, res.Items)
+	items, err := h.responses(ctx, res.Items, true)
 	if err != nil {
 		return gen.UserPage{}, err
 	}
 	return gen.UserPage{Items: items, TotalCount: res.Total}, nil
 }
 
-// respond converts one user with its assignments.
-func (h *Handler) respond(ctx context.Context, u user.User) (gen.User, error) {
-	out, err := h.responses(ctx, []user.User{u})
+// respond converts one user with its assignments. strict is as in responses.
+func (h *Handler) respond(ctx context.Context, u user.User, strict bool) (gen.User, error) {
+	out, err := h.responses(ctx, []user.User{u}, strict)
 	if err != nil {
 		return gen.User{}, err
 	}
@@ -685,8 +685,9 @@ func (h *Handler) respond(ctx context.Context, u user.User) (gen.User, error) {
 }
 
 // responses converts the users with their resource group and storage group assignments, read
-// with one query each for all the users.
-func (h *Handler) responses(ctx context.Context, users []user.User) ([]gen.User, error) {
+// with one query each for all the users. A user whose assignments are not readable is an
+// error when strict (a read) and has empty lists otherwise (a write has done its work).
+func (h *Handler) responses(ctx context.Context, users []user.User, strict bool) ([]gen.User, error) {
 	out := make([]gen.User, len(users))
 	if len(users) == 0 {
 		return out, nil
@@ -703,11 +704,13 @@ func (h *Handler) responses(ctx context.Context, users []user.User) ([]gen.User,
 	if err != nil {
 		return nil, err
 	}
-	for _, f := range resource.Failed {
-		return nil, f.Err
-	}
-	for _, f := range storage.Failed {
-		return nil, f.Err
+	if strict {
+		for _, f := range resource.Failed {
+			return nil, f.Err
+		}
+		for _, f := range storage.Failed {
+			return nil, f.Err
+		}
 	}
 	resourceOf := make(map[entity.UserID][]gen.UserResourceGroupAssignment, len(ids))
 	for _, l := range resource.Successes {

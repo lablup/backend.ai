@@ -86,8 +86,8 @@ func CreateOperation() rbac.ScopeOp {
 	return rbac.ScopeOp{Operation: operation(rbac.PermissionCreate, "create_user", errcode.Create)}
 }
 
-// UpdateMyOperation is the update of the acting user by itself. The gate asks the READ of the
-// user itself.
+// UpdateMyOperation is the update of the acting user by itself. The gate asks the UPDATE of
+// the user itself.
 func UpdateMyOperation() rbac.SingleOp {
-	return rbac.SingleOp{Operation: operation(rbac.PermissionRead, "update_my_user", errcode.Update)}
+	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "update_my_user", errcode.Update)}
 }

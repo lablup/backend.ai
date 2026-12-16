@@ -13,7 +13,7 @@
 //     or the container account, changes a superadmin or a monitor, or gives one of those two
 //     roles (user.CheckRoleChange, user.CheckPolicyAccess).
 //   - UpdateMy changes the full name and the allowed client IPs of the acting user under the
-//     READ of the user itself. A list without the request address is refused unless Force.
+//     UPDATE of the user itself. A list without the request address is refused unless Force.
 //   - ScopedSearch reads the users of the domains, the projects and the roles of the scopes:
 //     the gate is the READ of the scope, and the scope becomes a condition of GlobalSearch's
 //     searcher. GlobalCursorSearch and GlobalAggregate read the users of every domain.

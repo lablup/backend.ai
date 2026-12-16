@@ -75,7 +75,7 @@ func (h *Handler) CreateProject(ctx context.Context, req gen.CreateProjectReques
 	if err != nil {
 		return nil, err
 	}
-	out, err := h.respond(ctx, p)
+	out, err := h.respond(ctx, p, false)
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +88,7 @@ func (h *Handler) GetProject(ctx context.Context, req gen.GetProjectRequestObjec
 	if err != nil {
 		return nil, err
 	}
-	out, err := h.respond(ctx, p)
+	out, err := h.respond(ctx, p, true)
 	if err != nil {
 		return nil, err
 	}
@@ -136,7 +136,7 @@ func (h *Handler) UpdateProject(ctx context.Context, req gen.UpdateProjectReques
 	if err != nil {
 		return nil, err
 	}
-	out, err := h.respond(ctx, p)
+	out, err := h.respond(ctx, p, false)
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +149,7 @@ func (h *Handler) DeleteProject(ctx context.Context, req gen.DeleteProjectReques
 	if err != nil {
 		return nil, err
 	}
-	out, err := h.respond(ctx, p)
+	out, err := h.respond(ctx, p, false)
 	if err != nil {
 		return nil, err
 	}
@@ -162,7 +162,7 @@ func (h *Handler) RestoreProject(ctx context.Context, req gen.RestoreProjectRequ
 	if err != nil {
 		return nil, err
 	}
-	out, err := h.respond(ctx, p)
+	out, err := h.respond(ctx, p, false)
 	if err != nil {
 		return nil, err
 	}
@@ -175,7 +175,7 @@ func (h *Handler) PurgeProject(ctx context.Context, req gen.PurgeProjectRequestO
 	if err != nil {
 		return nil, err
 	}
-	out, err := h.respond(ctx, p)
+	out, err := h.respond(ctx, p, false)
 	if err != nil {
 		return nil, err
 	}
@@ -378,7 +378,7 @@ func (h *Handler) AdminSearchProjectsCursor(ctx context.Context, req gen.AdminSe
 	for i, it := range page.Items {
 		projects[i] = it.Project
 	}
-	nodes, err := h.responses(ctx, projects)
+	nodes, err := h.responses(ctx, projects, true)
 	if err != nil {
 		return nil, err
 	}
@@ -527,7 +527,7 @@ func response(p project.Project) gen.Project {
 }
 
 func (h *Handler) payload(ctx context.Context, res query.Partial[entity.ProjectID, project.Project]) (gen.PartialBulkProjectPayload, error) {
-	succ, err := h.responses(ctx, res.Successes)
+	succ, err := h.responses(ctx, res.Successes, false)
 	if err != nil {
 		return gen.PartialBulkProjectPayload{}, err
 	}
@@ -540,16 +540,16 @@ func (h *Handler) payload(ctx context.Context, res query.Partial[entity.ProjectI
 
 // page converts one page of a search.
 func (h *Handler) page(ctx context.Context, res query.Result[project.Project]) (gen.ProjectPage, error) {
-	items, err := h.responses(ctx, res.Items)
+	items, err := h.responses(ctx, res.Items, true)
 	if err != nil {
 		return gen.ProjectPage{}, err
 	}
 	return gen.ProjectPage{Items: items, TotalCount: res.Total}, nil
 }
 
-// respond converts one project with its assignments.
-func (h *Handler) respond(ctx context.Context, p project.Project) (gen.Project, error) {
-	out, err := h.responses(ctx, []project.Project{p})
+// respond converts one project with its assignments. strict is as in responses.
+func (h *Handler) respond(ctx context.Context, p project.Project, strict bool) (gen.Project, error) {
+	out, err := h.responses(ctx, []project.Project{p}, strict)
 	if err != nil {
 		return gen.Project{}, err
 	}
@@ -557,8 +557,9 @@ func (h *Handler) respond(ctx context.Context, p project.Project) (gen.Project, 
 }
 
 // responses converts the projects with their resource group and storage group assignments,
-// read with one query each for all the projects.
-func (h *Handler) responses(ctx context.Context, projects []project.Project) ([]gen.Project, error) {
+// read with one query each for all the projects. A project whose assignments are not readable
+// is an error when strict (a read) and has empty lists otherwise (a write has done its work).
+func (h *Handler) responses(ctx context.Context, projects []project.Project, strict bool) ([]gen.Project, error) {
 	out := make([]gen.Project, len(projects))
 	if len(projects) == 0 {
 		return out, nil
@@ -575,11 +576,13 @@ func (h *Handler) responses(ctx context.Context, projects []project.Project) ([]
 	if err != nil {
 		return nil, err
 	}
-	for _, f := range resource.Failed {
-		return nil, f.Err
-	}
-	for _, f := range storage.Failed {
-		return nil, f.Err
+	if strict {
+		for _, f := range resource.Failed {
+			return nil, f.Err
+		}
+		for _, f := range storage.Failed {
+			return nil, f.Err
+		}
 	}
 	resourceOf := make(map[entity.ProjectID][]gen.ProjectResourceGroupAssignment, len(ids))
 	for _, l := range resource.Successes {

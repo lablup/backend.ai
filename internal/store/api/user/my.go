@@ -16,7 +16,7 @@ import (
 
 // UpdateMy changes the full name and the allowed client IPs of the acting user. A list of
 // allowed addresses that leaves out the address of the request is InvalidInput unless Force is
-// set. A user whose purge is requested or under way is a conflict.
+// set; with no address of the request the check is skipped. A user whose purge is requested or under way is a conflict.
 func (s *Store) UpdateMy(ctx context.Context, in user.MyUpdateInput) (user.User, error) {
 	acting, ok := requestctx.ActingUser(ctx)
 	if !ok {
@@ -44,13 +44,10 @@ func (w myWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (user
 		return user.User{}, err
 	}
 	if _, set := w.in.AllowedClientIPs.Get(); set && !w.in.Force {
-		client, known := requestctx.ClientIPFrom(ctx)
-		if !known {
-			return user.User{}, errcode.NewEntity(user.Type(), errcode.Update, errcode.InvalidInput).
-				WithMsg("the address of the request is unknown; set force to apply allowedClientIps")
-		}
-		if err := w.in.CheckClientIP(client); err != nil {
-			return user.User{}, err
+		if client, known := requestctx.ClientIPFrom(ctx); known {
+			if err := w.in.CheckClientIP(client); err != nil {
+				return user.User{}, err
+			}
 		}
 	}
 	if in.IsEmpty() {

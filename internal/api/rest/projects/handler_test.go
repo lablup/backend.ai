@@ -64,7 +64,7 @@ func TestResponsesFillBothAssignmentLists(t *testing.T) {
 			{ProjectID: id, Items: []storagegroup.ProjectAssignment{{ProjectID: id, Assignment: storagegroup.Assignment{StorageGroupID: sg}}}},
 		}}},
 	}
-	got, err := h.responses(t.Context(), []project.Project{{ID: id}, {ID: entity.NewID[entity.ProjectKind](uuid.Must(uuid.NewV7()))}})
+	got, err := h.responses(t.Context(), []project.Project{{ID: id}, {ID: entity.NewID[entity.ProjectKind](uuid.Must(uuid.NewV7()))}}, true)
 	if err != nil {
 		t.Fatal(err)
 	}

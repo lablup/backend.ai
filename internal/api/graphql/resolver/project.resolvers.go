@@ -15,6 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/idlechecker"
 	"github.com/lablup/backend.ai/internal/domain/modelcard"
+	"github.com/lablup/backend.ai/internal/domain/network"
 	"github.com/lablup/backend.ai/internal/domain/project"
 	"github.com/lablup/backend.ai/internal/domain/sessiongroup"
 	"github.com/lablup/backend.ai/internal/domain/user"
@@ -250,21 +251,25 @@ func (r *projectResolver) ModelCards(ctx context.Context, obj *gen.Project, filt
 
 // Networks is the resolver for the networks field.
 func (r *projectResolver) Networks(ctx context.Context, obj *gen.Project, filter *gen.NetworkFilter, orderBy []*gen.NetworkOrderBy, limit *int, offset *int) (*gen.NetworkPage, error) {
-	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	ops, err := r.networks()
 	if err != nil {
 		return nil, err
 	}
-	res, err := r.Projects.SearchNetworks(ctx, projectID(obj.EntityID), project.NetworksInput{
-		Filter: networkFilter(filter), Order: networkOrders(orderBy), Page: page, Skip: pageSkip(ctx),
-	})
+	in, err := networkSearchInput(ctx, orderBy, limit, offset)
 	if err != nil {
 		return nil, err
 	}
-	out := &gen.NetworkPage{Items: make([]*gen.Network, 0, len(res.Items)), TotalCount: res.Total}
-	for _, n := range res.Items {
-		out.Items = append(out.Items, networkNode(n))
+	if filter != nil {
+		in.Filter = networkFilterOf(networkFilterParts{
+			entityID: filter.EntityID, projectID: filter.ProjectID, name: filter.Name, driver: filter.Driver,
+			state: filter.State, createdAt: filter.CreatedAt, updatedAt: filter.UpdatedAt,
+		})
 	}
-	return out, nil
+	res, err := ops.ScopedSearch(ctx, []network.Scope{network.ProjectScope(projectID(obj.EntityID))}, in)
+	if err != nil {
+		return nil, err
+	}
+	return networkPage(res), nil
 }
 
 // SessionGroups is the resolver for the sessionGroups field.

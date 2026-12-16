@@ -163,7 +163,7 @@ func (r *queryResolver) User(ctx context.Context, id uuid.UUID) (*gen.User, erro
 func (r *queryResolver) MyUser(ctx context.Context) (*gen.User, error) {
 	acting, ok := requestctx.ActingUser(ctx)
 	if !ok {
-		return nil, errcode.NewEntity(user.Type(), errcode.Read, errcode.Unauthorized)
+		return nil, errcode.NewEntity(user.Type(), errcode.Read, errcode.Internal).WithMsg("the address of the request is unknown")
 	}
 	u, err := r.Users.Get(ctx, acting.ID)
 	if err != nil {

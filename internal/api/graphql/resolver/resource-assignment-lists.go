@@ -87,7 +87,11 @@ func linkedNode[T any](ctx context.Context, r *Resolver, typeName string, id *uu
 	if id == nil {
 		return nil, nil
 	}
-	n, err := r.loadersOf(ctx).nodes[typeName].Load(ctx, nodeKey{First: *id})
+	loader := r.loadersOf(ctx).nodes[typeName]
+	if loader == nil {
+		return nil, nil
+	}
+	n, err := loader.Load(ctx, nodeKey{First: *id})
 	if err != nil {
 		return nil, err
 	}

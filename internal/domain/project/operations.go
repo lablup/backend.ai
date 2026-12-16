@@ -109,12 +109,3 @@ func SearchDeploymentsOperation() rbac.ScopeOp {
 		ActionName: "search_project_deployments", CodeOperation: errcode.Search,
 	}}
 }
-
-// SearchNetworksOperation is the search of the networks of a project: READ of the network type
-// in the project.
-func SearchNetworksOperation() rbac.ScopeOp {
-	return rbac.ScopeOp{Operation: rbac.Operation{
-		EntityType: entity.NetworkKind{}.Type(), Permission: rbac.PermissionRead,
-		ActionName: "search_project_networks", CodeOperation: errcode.Search,
-	}}
-}

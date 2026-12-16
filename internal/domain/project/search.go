@@ -1,8 +1,6 @@
 package project
 
 import (
-	"time"
-
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -166,48 +164,3 @@ type AggregateInput struct {
 	Order   []query.Order[AggregatePart]
 	Limit   *int
 }
-
-// Network is a network of a project as the project reads it.
-type Network struct {
-	ID           entity.NetworkID
-	Name         string
-	Driver       string
-	ProjectID    entity.ProjectID
-	State        string
-	DesiredState *string
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
-}
-
-// NetworkOrderField is a field the search of the networks of a project sorts by.
-type NetworkOrderField int
-
-// The order fields of the network search.
-const (
-	NetworkOrderCreatedAt NetworkOrderField = iota
-	NetworkOrderUpdatedAt
-	NetworkOrderName
-)
-
-// NetworkFilter is the filter of the search of the networks of a project. The conditions that
-// are set apply together.
-type NetworkFilter struct {
-	EntityID  *query.UUIDFilter
-	Name      *query.StringFilter
-	Driver    *query.StringFilter
-	State     *query.EnumFilter[string]
-	CreatedAt *query.TimeFilter
-	UpdatedAt *query.TimeFilter
-}
-
-// NetworksInput is the input of the search of the networks of a project. A search with no
-// state condition returns the ready networks only.
-type NetworksInput struct {
-	Filter NetworkFilter
-	Order  []query.Order[NetworkOrderField]
-	Page   query.Page
-	Skip   query.Skip
-}
-
-// OffsetPage returns Page.
-func (in NetworksInput) OffsetPage() query.Page { return in.Page }

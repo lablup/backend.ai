@@ -10,7 +10,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
-	"github.com/lablup/backend.ai/internal/domain/network"
 	"github.com/lablup/backend.ai/internal/domain/project"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -20,9 +19,9 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
-// The deployments and the networks of a project are rows of tables the project does not own.
-// This store reads them for the lists of the project, with its own spec and scanner of each
-// table; the stores of those entities do not take part.
+// The deployments of a project are rows of a table the project does not own. This store reads
+// them for the list of the project, with its own spec and scanner; the deployment store does
+// not take part.
 
 // deploymentSearch is the spec, the searcher and the orders of the deployments table.
 type deploymentSearch struct {
@@ -210,105 +209,4 @@ func (deploymentScanner) Scan(r search.Row) (deployment.Deployment, error) {
 	d.DesiredState, d.State = deployment.DesiredState(desired), deployment.State(state)
 	d.AgentSelectionPolicy = deployment.AgentSelectionPolicy(policy)
 	return d, nil
-}
-
-// networkSearch is the spec, the searcher and the orders of the networks table.
-type networkSearch struct {
-	spec     *search.Spec
-	searcher *search.Searcher[project.Network]
-	orders   search.OrderMap[project.NetworkOrderField]
-}
-
-func newNetworkSearch() (networkSearch, error) {
-	spec, err := search.NewSpec(search.SpecOptions{
-		Table:     schema.Networks,
-		Entity:    entity.NetworkKind{}.Type(),
-		ID:        schema.NetworksID,
-		CreatedAt: schema.NetworksCreatedAt,
-		Scopes:    map[entity.Type]schema.AnyCol{project.Type(): schema.NetworksProjectID},
-	})
-	if err != nil {
-		return networkSearch{}, err
-	}
-	return networkSearch{
-		spec:     spec,
-		searcher: search.New(spec, networkScanner{}),
-		orders: search.OrderMap[project.NetworkOrderField]{
-			project.NetworkOrderCreatedAt: search.Col(schema.NetworksCreatedAt),
-			project.NetworkOrderUpdatedAt: search.Col(schema.NetworksUpdatedAt),
-			project.NetworkOrderName:      search.Col(schema.NetworksName),
-		},
-	}, nil
-}
-
-// SearchNetworks searches the networks of a project. The caller needs the READ of the networks
-// in the project. A search with no condition on the state returns the ready networks only. A
-// read records no audit entry.
-func (s *Store) SearchNetworks(ctx context.Context, id entity.ProjectID, in project.NetworksInput) (query.Result[project.Network], error) {
-	return pipeline.Read(ctx, s.std.Pipeline, networksRead{s: s, id: id, in: in})
-}
-
-type networksRead struct {
-	s  *Store
-	id entity.ProjectID
-	in project.NetworksInput
-}
-
-func (r networksRead) Requirement() rbac.Requirement {
-	return rbac.ScopeRequirement{Op: project.SearchNetworksOperation(), Scopes: []entity.RuntimeID{r.id.Runtime()}}
-}
-
-func (networksRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
-
-func (r networksRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted) (query.Result[project.Network], error) {
-	n := r.s.networks
-	order, err := search.Resolve(n.spec, n.orders, r.in.Order)
-	if err != nil {
-		return query.Result[project.Network]{}, err
-	}
-	where := networkCond(r.in.Filter)
-	if r.in.Filter.State == nil {
-		where = search.And(where, search.Eq(schema.NetworksState, string(network.StateReady)))
-	}
-	q := search.Query{Where: where, Order: order, Page: r.in.Page, Columns: networkColumns(), Skip: r.in.Skip}
-	return n.searcher.Scoped(ctx, tx, g.Scopes, q)
-}
-
-func networkCond(f project.NetworkFilter) search.Cond {
-	var cs []search.Cond
-	cs = append(cs, uuidConds(schema.NetworksID, f.EntityID, false)...)
-	if f.Name != nil {
-		cs = append(cs, search.Match(schema.NetworksName, *f.Name))
-	}
-	if f.Driver != nil {
-		cs = append(cs, search.Match(schema.NetworksDriver, *f.Driver))
-	}
-	if f.State != nil {
-		cs = append(cs, enumCond(schema.NetworksState, f.State, false))
-	}
-	if f.CreatedAt != nil {
-		cs = append(cs, search.Time(schema.NetworksCreatedAt, *f.CreatedAt))
-	}
-	if f.UpdatedAt != nil {
-		cs = append(cs, search.Time(schema.NetworksUpdatedAt, *f.UpdatedAt))
-	}
-	return search.And(cs...)
-}
-
-func networkColumns() []schema.AnyCol {
-	return []schema.AnyCol{
-		schema.NetworksID, schema.NetworksName, schema.NetworksDriver, schema.NetworksProjectID,
-		schema.NetworksState, schema.NetworksDesiredState, schema.NetworksCreatedAt, schema.NetworksUpdatedAt,
-	}
-}
-
-// networkScanner reads a row of networks.
-type networkScanner struct{}
-
-func (networkScanner) Scan(r search.Row) (project.Network, error) {
-	var n project.Network
-	if err := r.Scan(&n.ID, &n.Name, &n.Driver, &n.ProjectID, &n.State, &n.DesiredState, &n.CreatedAt, &n.UpdatedAt); err != nil {
-		return project.Network{}, err
-	}
-	return n, nil
 }
