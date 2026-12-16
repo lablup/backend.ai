@@ -565,23 +565,23 @@ func assignmentItems(in []*gen.ResourceGroupAssignmentInput) []resourcegroup.Ass
 // group and a storage volume.
 const resourceGroupStorageVolumeTypeName = "ResourceGroupStorageVolume"
 
-func storageVolumeNode(rel resourcegroup.StorageVolumeRelation) *gen.ResourceGroupStorageVolume {
+func resourceGroupStorageVolumeNode(rel resourcegroup.StorageVolumeRelation) *gen.ResourceGroupStorageVolume {
 	return &gen.ResourceGroupStorageVolume{
 		ID:              compat.EncodePairID(resourceGroupStorageVolumeTypeName, rel.ResourceGroupID.UUID(), rel.StorageVolumeID.UUID()),
 		ResourceGroupID: rel.ResourceGroupID.UUID(), StorageVolumeID: rel.StorageVolumeID.UUID(), IsDefault: rel.IsDefault, Enabled: rel.Enabled,
 	}
 }
 
-func storageVolumePair(group, volume uuid.UUID) resourcegroup.StorageVolumePair {
+func resourceGroupStorageVolumePair(group, volume uuid.UUID) resourcegroup.StorageVolumePair {
 	return resourcegroup.StorageVolumePair{ResourceGroupID: resourceGroupID(group), StorageVolumeID: entity.NewID[entity.StorageVolumeKind](volume)}
 }
 
-func (r *Resolver) storageVolumeNodes(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {
+func (r *Resolver) resourceGroupStorageVolumeNodes(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {
 	out := make([]gen.Node, len(keys))
 	var want []resourcegroup.StorageVolumePair
 	for _, k := range keys {
 		if !k.isRow() {
-			want = append(want, storageVolumePair(k.First, k.Second))
+			want = append(want, resourceGroupStorageVolumePair(k.First, k.Second))
 		}
 	}
 	if len(want) == 0 {
@@ -593,66 +593,66 @@ func (r *Resolver) storageVolumeNodes(ctx context.Context, keys []nodeKey) ([]ge
 	}
 	found := make(map[resourcegroup.StorageVolumePair]*gen.ResourceGroupStorageVolume, len(res.Successes))
 	for _, rel := range res.Successes {
-		found[rel.StorageVolumePair] = storageVolumeNode(rel)
+		found[rel.StorageVolumePair] = resourceGroupStorageVolumeNode(rel)
 	}
 	for i, k := range keys {
 		if k.isRow() {
 			continue
 		}
-		if n, ok := found[storageVolumePair(k.First, k.Second)]; ok {
+		if n, ok := found[resourceGroupStorageVolumePair(k.First, k.Second)]; ok {
 			out[i] = n
 		}
 	}
 	return out, nil
 }
 
-func storageVolumePage(res query.Result[resourcegroup.StorageVolumeRelation]) *gen.ResourceGroupStorageVolumePage {
+func resourceGroupStorageVolumePage(res query.Result[resourcegroup.StorageVolumeRelation]) *gen.ResourceGroupStorageVolumePage {
 	out := &gen.ResourceGroupStorageVolumePage{Items: make([]*gen.ResourceGroupStorageVolume, 0, len(res.Items)), TotalCount: res.Total}
 	for _, rel := range res.Items {
-		out.Items = append(out.Items, storageVolumeNode(rel))
+		out.Items = append(out.Items, resourceGroupStorageVolumeNode(rel))
 	}
 	return out
 }
 
-func storageVolumeFilter(f gen.ResourceGroupStorageVolumeFilter) resourcegroup.StorageVolumeFilter {
+func resourceGroupStorageVolumeFilter(f gen.ResourceGroupStorageVolumeFilter) resourcegroup.StorageVolumeFilter {
 	return resourcegroup.StorageVolumeFilter{
 		ResourceGroupID: uuidFilter(f.ResourceGroupID), StorageVolumeID: uuidFilter(f.StorageVolumeID), Enabled: f.Enabled, IsDefault: f.IsDefault,
 	}
 }
 
-func adminStorageVolumeFilter(f gen.AdminResourceGroupStorageVolumeFilter) resourcegroup.StorageVolumeFilter {
-	out := storageVolumeFilter(gen.ResourceGroupStorageVolumeFilter{
+func adminResourceGroupStorageVolumeFilter(f gen.AdminResourceGroupStorageVolumeFilter) resourcegroup.StorageVolumeFilter {
+	out := resourceGroupStorageVolumeFilter(gen.ResourceGroupStorageVolumeFilter{
 		ResourceGroupID: f.ResourceGroupID, StorageVolumeID: f.StorageVolumeID, Enabled: f.Enabled, IsDefault: f.IsDefault,
 	})
-	out.And, out.Or, out.Not = nestedAdminStorageVolumeFilters(f.And), nestedAdminStorageVolumeFilters(f.Or), nestedAdminStorageVolumeFilters(f.Not)
+	out.And, out.Or, out.Not = nestedAdminResourceGroupStorageVolumeFilters(f.And), nestedAdminResourceGroupStorageVolumeFilters(f.Or), nestedAdminResourceGroupStorageVolumeFilters(f.Not)
 	return out
 }
 
-func nestedAdminStorageVolumeFilters(list []*gen.AdminResourceGroupStorageVolumeFilter) []resourcegroup.StorageVolumeFilter {
+func nestedAdminResourceGroupStorageVolumeFilters(list []*gen.AdminResourceGroupStorageVolumeFilter) []resourcegroup.StorageVolumeFilter {
 	if list == nil {
 		return nil
 	}
 	out := make([]resourcegroup.StorageVolumeFilter, len(list))
 	for i, f := range list {
-		out[i] = adminStorageVolumeFilter(*f)
+		out[i] = adminResourceGroupStorageVolumeFilter(*f)
 	}
 	return out
 }
 
-func (r *Resolver) storageVolumeSearch(ctx context.Context, filter *gen.AdminResourceGroupStorageVolumeFilter, limit, offset *int) (*gen.ResourceGroupStorageVolumePage, error) {
+func (r *Resolver) resourceGroupStorageVolumeSearch(ctx context.Context, filter *gen.AdminResourceGroupStorageVolumeFilter, limit, offset *int) (*gen.ResourceGroupStorageVolumePage, error) {
 	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
 	if err != nil {
 		return nil, err
 	}
 	in := resourcegroup.StorageVolumeSearchInput{Page: page, Skip: pageSkip(ctx)}
 	if filter != nil {
-		in.Filter = adminStorageVolumeFilter(*filter)
+		in.Filter = adminResourceGroupStorageVolumeFilter(*filter)
 	}
 	res, err := r.ResourceGroupStorageVolumes.GlobalSearch(ctx, in)
 	if err != nil {
 		return nil, err
 	}
-	return storageVolumePage(res), nil
+	return resourceGroupStorageVolumePage(res), nil
 }
 
 // scopedResourceGroupScopes lists the scopes of a request: the domains, the projects, then the users.
