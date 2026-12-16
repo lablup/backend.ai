@@ -8,7 +8,6 @@ func TestAnUnimplementedFieldAnswersNotImplemented(t *testing.T) {
 	a := newAPI(t)
 	const create = `mutation($i: CreateRetentionPolicyInput!) { adminCreateRetentionPolicy(input: $i) { id } }`
 	const search = `query { adminRetentionPolicies { totalCount } }`
-	const observed = `query { adminTransitionHistories(filter: {category: {in: [STATE, OBSERVED_STATE]}}) { totalCount } }`
 
 	t.Run("a mutation", func(t *testing.T) {
 		wantCode(t, a.admin(t, create, map[string]any{"i": map[string]any{"category": "SESSIONS", "retentionPeriodDays": 30}}), "graphql_create_not-implemented")
@@ -18,9 +17,6 @@ func TestAnUnimplementedFieldAnswersNotImplemented(t *testing.T) {
 	})
 	t.Run("the input is validated first", func(t *testing.T) {
 		wantCode(t, a.admin(t, create, map[string]any{"i": map[string]any{"category": "SESSIONS", "retentionPeriodDays": 0}}), "request_validate_bad-request")
-	})
-	t.Run("the observed_state records of the history", func(t *testing.T) {
-		wantCode(t, a.admin(t, observed, nil), "transition-history_search_not-implemented")
 	})
 	t.Run("the server keeps answering", func(t *testing.T) {
 		wantCode(t, a.admin(t, search, nil), "graphql_search_not-implemented")

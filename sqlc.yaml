@@ -337,6 +337,12 @@ sql:
         <<: *go
         out: internal/store/common/history/internal/sqlgen
   - <<: *store
+    queries: internal/store/api/history/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/api/history/internal/sqlgen
+  - <<: *store
     queries: internal/store/api/writepos/queries.sql
     gen:
       go:
