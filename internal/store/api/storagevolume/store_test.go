@@ -26,6 +26,7 @@ import (
 	storagevolumestore "github.com/lablup/backend.ai/internal/store/api/storagevolume"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 )
 
@@ -46,6 +47,7 @@ func userCtx(role rbac.SystemRole) context.Context {
 
 type env struct {
 	store       *storagevolumestore.Store
+	global      entity.RuntimeID
 	pool        *pgxpool.Pool
 	admin, user context.Context
 }
@@ -67,7 +69,7 @@ func newEnv(t *testing.T) env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return env{store: store, pool: pool, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User)}
+	return env{store: store, global: singletons.Global, pool: pool, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User)}
 }
 
 // inReplica runs fn in a transaction with the foreign keys off: the fixtures of the tables
@@ -205,7 +207,13 @@ func (e env) volume(t *testing.T, name string, group *uuid.UUID) entity.StorageV
 		`INSERT INTO storage_volumes (name, storage_group_id) VALUES ($1, $2) RETURNING id`, name, group).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
-	return entity.NewID[entity.StorageVolumeKind](id)
+	vid := entity.NewID[entity.StorageVolumeKind](id)
+	if err := dbtest.InTx(t, e.pool, func(tx pgx.Tx) error {
+		return graph.New().ProvisionIn(t.Context(), tx, vid.Runtime(), []entity.RuntimeID{e.global})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return vid
 }
 
 func TestGetUpdateAndSearch(t *testing.T) {
