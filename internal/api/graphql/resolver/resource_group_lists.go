@@ -46,7 +46,7 @@ func newResourceGroupLoaders(r *Resolver, nodes *nodeLoader, opts ...dataloadgen
 		domains:  newListLoader(relationListRead(r.ResourceGroupDomains, domainResourceGroupPage), opts...),
 		projects: newListLoader(relationListRead(r.ResourceGroupProjects, projectResourceGroupPage), opts...),
 		users:    newListLoader(relationListRead(r.ResourceGroupUsers, userResourceGroupPage), opts...),
-		volumes:  newListLoader(r.storageVolumeListRead, opts...),
+		volumes:  newListLoader(r.resourceGroupStorageVolumeListRead, opts...),
 		nodes:    nodes,
 	}
 }
@@ -100,9 +100,9 @@ func loadRelationPage[K resourcegroup.ScopeKind, F, Pg any](ctx context.Context,
 	return l.load(ctx, group, name, args)
 }
 
-// storageVolumeListRead reads the page of the storage volumes of each resource group of
+// resourceGroupStorageVolumeListRead reads the page of the storage volumes of each resource group of
 // parents, with one list.
-func (r *Resolver) storageVolumeListRead(ctx context.Context, parents []uuid.UUID, args volumeArgs) (listPages[uuid.UUID, *gen.ResourceGroupStorageVolumePage], error) {
+func (r *Resolver) resourceGroupStorageVolumeListRead(ctx context.Context, parents []uuid.UUID, args volumeArgs) (listPages[uuid.UUID, *gen.ResourceGroupStorageVolumePage], error) {
 	in := resourcegroup.StorageVolumeListInput{Filter: args.Filter, Page: args.Page, Skip: args.Skip}
 	for _, p := range parents {
 		in.ResourceGroups = append(in.ResourceGroups, resourceGroupID(p))
@@ -113,7 +113,7 @@ func (r *Resolver) storageVolumeListRead(ctx context.Context, parents []uuid.UUI
 	}
 	pages := make(map[uuid.UUID]*gen.ResourceGroupStorageVolumePage, len(res.Successes))
 	for _, list := range res.Successes {
-		pages[list.ResourceGroupID.UUID()] = storageVolumePage(list.Page)
+		pages[list.ResourceGroupID.UUID()] = resourceGroupStorageVolumePage(list.Page)
 	}
 	failed := make(map[uuid.UUID]error, len(res.Failed))
 	for _, f := range res.Failed {
@@ -122,9 +122,9 @@ func (r *Resolver) storageVolumeListRead(ctx context.Context, parents []uuid.UUI
 	return listPages[uuid.UUID, *gen.ResourceGroupStorageVolumePage]{Pages: pages, Failed: failed}, nil
 }
 
-// storageVolumePage returns the page of the storage volumes under the resource group, through
+// resourceGroupStorageVolumePage returns the page of the storage volumes under the resource group, through
 // the loader of the request.
-func (l *resourceGroupLoaders) storageVolumePage(ctx context.Context, group uuid.UUID, filter *gen.ResourceGroupStorageVolumeFilter, limit, offset *int) (*gen.ResourceGroupStorageVolumePage, error) {
+func (l *resourceGroupLoaders) resourceGroupStorageVolumePage(ctx context.Context, group uuid.UUID, filter *gen.ResourceGroupStorageVolumeFilter, limit, offset *int) (*gen.ResourceGroupStorageVolumePage, error) {
 	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
 	if err != nil {
 		return nil, err
@@ -141,7 +141,7 @@ func (l *resourceGroupLoaders) storageVolumePage(ctx context.Context, group uuid
 	}
 	args := volumeArgs{Page: page, Skip: skip}
 	if filter != nil {
-		args.Filter = storageVolumeFilter(*filter)
+		args.Filter = resourceGroupStorageVolumeFilter(*filter)
 	}
 	return l.volumes.load(ctx, group, name, args)
 }
