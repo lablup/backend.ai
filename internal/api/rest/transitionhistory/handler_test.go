@@ -258,11 +258,11 @@ func TestSearchesSkipNothing(t *testing.T) {
 	}
 }
 
-// The observed_state records answer the error code the GraphQL search answers.
-func TestObservedStateCategoryIsNotImplemented(t *testing.T) {
+// The observed_state category reaches the filter of the search.
+func TestObservedStateCategoryReachesTheFilter(t *testing.T) {
 	ops := &historyapitest.Fake{}
 	rec := serve(ops, adminPath, `{"filter":{"category":{"in":["state","observed_state"]}}}`)
-	if rec.Code != http.StatusNotImplemented || decode(t, rec)["error_code"] != "transition-history_search_not-implemented" || ops.Global != nil {
+	if rec.Code != http.StatusOK || ops.Global == nil || len(ops.Global.Filter.Category.In) != 2 || ops.Global.Filter.Category.In[1] != history.CategoryObservedState {
 		t.Errorf("status = %d, body %s", rec.Code, rec.Body)
 	}
 }
