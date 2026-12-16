@@ -230,6 +230,8 @@ git show main:docs/manager/graphql-reference/supergraph.graphql > ./supergraph.g
 
 ### PostgreSQL
 
+`install-dev.sh` generates random credentials by default; read the PostgreSQL password from `manager.toml` (`[db] password`). The examples below use the `--no-randomize-credentials` default `develove`.
+
 ```bash
 PGCONTAINER=$(docker compose -f docker-compose.halfstack.current.yml ps -q backendai-half-db)
 

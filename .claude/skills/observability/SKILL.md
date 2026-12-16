@@ -26,7 +26,7 @@ runtime logs and metrics during development. The MCP runs as a resident containe
 
 | Service | URL | Datasource UID | Purpose |
 |---------|-----|----------------|---------|
-| Grafana | http://localhost:3000 (`backend` / `develove`) | none | UI / MCP target |
+| Grafana | http://localhost:3000 (`backend` / `develove`, or the random password in `tmp/randomized-credentials/credentials.env` as `GRAFANA_PASSWORD`) | none | UI / MCP target |
 | Grafana MCP | http://localhost:3001/mcp | none | MCP server Claude connects to |
 | Loki | http://localhost:3100 | `loki_ds_001` | Logs |
 | Prometheus | http://localhost:9090 | `prom_ds_001` | Metrics |
