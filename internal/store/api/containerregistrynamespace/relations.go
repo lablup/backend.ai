@@ -133,7 +133,8 @@ func imageReady(f registrynamespace.ImageFilter, personal search.Cond) search.Co
 }
 
 // personalCond leaves out the customized images the acting user did not create: a committed
-// image stays personally owned. A superadmin and a monitor count them all.
+// image stays personally owned. A superadmin and a monitor count them all. Keep it the same
+// as personalCond of the image store.
 func personalCond(ctx context.Context) search.Cond {
 	u, ok := requestctx.ActingUser(ctx)
 	if !ok || u.Role == rbac.Superadmin || u.Role == rbac.Monitor {

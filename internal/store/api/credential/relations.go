@@ -86,7 +86,11 @@ func (s *Store) matchingNamespaces(ctx context.Context, tx pgx.Tx, f credential.
 		return nil, err
 	}
 	if len(res.Items) > maxNamespaces {
-		return nil, errcode.NewEntity(credential.Type(), errcode.Search, errcode.InvalidInput).WithMsg("the namespace condition names too many namespaces; narrow it")
+		msg := "the namespace condition names too many namespaces; narrow it"
+		if negated {
+			msg = "the every condition counts the namespaces that do not match, and they are too many; narrow it"
+		}
+		return nil, errcode.NewEntity(credential.Type(), errcode.Search, errcode.InvalidInput).WithMsg(msg)
 	}
 	return res.Items, nil
 }

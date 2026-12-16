@@ -145,3 +145,44 @@ func TestServerTypesTakeKnownKinds(t *testing.T) {
 		}
 	}
 }
+
+// The namespace condition of a search names at most 1000 namespaces: one more is invalid.
+func TestTheNamespaceConditionHasALimit(t *testing.T) {
+	e := newEnv(t)
+	scope := newOwnedDomain(t, e)
+	in := basicInput("reaching")
+	in.Scope = &scope
+	v, err := e.store.Create(e.admin, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	registry := insertRegistry(t, e, "harbor2")
+	add := func(from, to int) {
+		t.Helper()
+		if _, err := e.pool.Exec(t.Context(), `INSERT INTO container_registry_namespaces (registry_id, namespace)
+			SELECT $1, 'bulk-' || g FROM generate_series($2::int, $3::int) g`, registry.UUID(), from, to); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.pool.Exec(t.Context(), `INSERT INTO container_registry_credential_namespaces (credential_id, namespace_id)
+			SELECT $1, n.id FROM container_registry_namespaces n WHERE n.registry_id = $2 AND n.namespace = ANY(SELECT 'bulk-' || g FROM generate_series($3::int, $4::int) g)`,
+			v.ID.UUID(), registry.UUID(), from, to); err != nil {
+			t.Fatal(err)
+		}
+	}
+	prefix := "bulk-"
+	search := func() (query.Result[credential.Credential], error) {
+		match := &credential.NamespaceFilter{Namespace: &query.StringFilter{StartsWith: &prefix}}
+		return e.store.ScopedSearch(e.admin, []credential.Scope{scope}, credential.SearchInput{Filter: credential.Filter{Namespaces: &credential.NamespaceRelationFilter{Some: match}}})
+	}
+	add(1, 1000)
+	res, err := search()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantCredentials(t, "1000 namespaces", res, v.ID)
+	add(1001, 1001)
+	_, err = search()
+	if k, ok := errcode.KindOf(err); !ok || k != errcode.InvalidInput {
+		t.Errorf("1001 namespaces: kind = %v (%v), want InvalidInput", k, err)
+	}
+}
