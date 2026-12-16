@@ -211,20 +211,23 @@ func (r *userResolver) ResourcePolicy(ctx context.Context, obj *gen.User) (*gen.
 
 // StoragePolicy is the resolver for the storagePolicy field.
 func (r *userResolver) StoragePolicy(ctx context.Context, obj *gen.User) (*gen.StoragePolicy, error) {
-	var zero *gen.StoragePolicy
-	return zero, notImplemented("User", "storagePolicy", "StoragePolicy")
+	return r.storagePolicyOf(ctx, &obj.StoragePolicyID)
 }
 
 // StorageProfile is the resolver for the storageProfile field.
 func (r *userResolver) StorageProfile(ctx context.Context, obj *gen.User) (*gen.StorageProfile, error) {
-	var zero *gen.StorageProfile
-	return zero, notImplemented("User", "storageProfile", "StorageProfile")
+	return r.storageProfileOf(ctx, obj.StorageProfileID)
 }
 
 // SessionProfile is the resolver for the sessionProfile field.
 func (r *userResolver) SessionProfile(ctx context.Context, obj *gen.User) (*gen.SessionProfile, error) {
 	var zero *gen.SessionProfile
 	return zero, notImplemented("User", "sessionProfile", "SessionProfile")
+}
+
+// StorageGroupAssignments is the resolver for the storageGroupAssignments field.
+func (r *userResolver) StorageGroupAssignments(ctx context.Context, obj *gen.User) ([]*gen.UserStorageGroupAssignment, error) {
+	return r.loadersOf(ctx).storageAssignments.users.load(ctx, obj.EntityID, "", struct{}{})
 }
 
 // Projects is the resolver for the projects field.

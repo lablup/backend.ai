@@ -1,0 +1,186 @@
+package storagepolicy
+
+import (
+	"fmt"
+	"math"
+	"slices"
+	"time"
+	"unicode/utf8"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/patch"
+)
+
+// MaxNameLength is the length limit of a name in characters, the size of the
+// `storage_policies.name` column.
+const MaxNameLength = 256
+
+// MaxVfolderCountValue is the largest maxVfolderCount, the size of the `storage_policies.max_vfolder_count` column.
+const MaxVfolderCountValue = math.MaxInt32
+
+// MaxBulkItems is the number of items a partial bulk operation takes at most.
+const MaxBulkItems = 100
+
+// Permission is an operation a storage policy allows, as the database stores it.
+type Permission string
+
+// The operations a storage policy allows.
+const (
+	PermissionCreateVFolder             Permission = "create-vfolder"
+	PermissionModifyVFolder             Permission = "modify-vfolder"
+	PermissionDeleteVFolder             Permission = "delete-vfolder"
+	PermissionMountInSession            Permission = "mount-in-session"
+	PermissionUploadFile                Permission = "upload-file"
+	PermissionDownloadFile              Permission = "download-file"
+	PermissionInviteOthers              Permission = "invite-others"
+	PermissionSetUserSpecificPermission Permission = "set-user-specific-permission"
+)
+
+// Permissions lists the eight operations.
+func Permissions() []Permission {
+	return []Permission{
+		PermissionCreateVFolder, PermissionModifyVFolder, PermissionDeleteVFolder, PermissionMountInSession,
+		PermissionUploadFile, PermissionDownloadFile, PermissionInviteOthers, PermissionSetUserSpecificPermission,
+	}
+}
+
+// StoragePolicy is a storage policy as the layers exchange it. A nil limit is no limit, and an
+// empty Permissions allows no operation.
+type StoragePolicy struct {
+	ID                entity.StoragePolicyID
+	Name              string
+	MaxVfolderCount   *int
+	MaxQuotaScopeSize *int64
+	Permissions       []Permission
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+}
+
+// Type is the entity type of a storage policy.
+func Type() entity.Type { return entity.StoragePolicyKind{}.Type() }
+
+// CreateInput is the input of a create. A nil limit is no limit and nil Permissions allow
+// no operation.
+type CreateInput struct {
+	Name              string
+	MaxVfolderCount   *int
+	MaxQuotaScopeSize *int64
+	Permissions       []Permission
+}
+
+// Validate checks the input.
+func (in CreateInput) Validate() error {
+	if n := utf8.RuneCountInString(in.Name); n < 1 || n > MaxNameLength {
+		return invalid(errcode.Create, fmt.Sprintf("name has %d characters, not 1 to %d", n, MaxNameLength))
+	}
+	if in.MaxVfolderCount != nil {
+		if err := checkCount(errcode.Create, *in.MaxVfolderCount); err != nil {
+			return err
+		}
+	}
+	if in.MaxQuotaScopeSize != nil {
+		if err := checkLimit(errcode.Create, "maxQuotaScopeSize", *in.MaxQuotaScopeSize); err != nil {
+			return err
+		}
+	}
+	return checkPermissions(errcode.Create, in.Permissions)
+}
+
+// UpdateInput is the input of an update. A field left out stays, and a limit set to null is
+// cleared. The name is not changed. Permissions replaces the list; nil leaves it.
+type UpdateInput struct {
+	MaxVfolderCount   patch.Value[int]
+	MaxQuotaScopeSize patch.Value[int64]
+	Permissions       []Permission
+}
+
+// IsEmpty reports whether the input changes nothing.
+func (in UpdateInput) IsEmpty() bool {
+	return in.MaxVfolderCount.IsOmitted() && in.MaxQuotaScopeSize.IsOmitted() && in.Permissions == nil
+}
+
+// Validate checks the input.
+func (in UpdateInput) Validate() error {
+	if v, ok := in.MaxVfolderCount.Get(); ok {
+		if err := checkCount(errcode.Update, v); err != nil {
+			return err
+		}
+	}
+	if v, ok := in.MaxQuotaScopeSize.Get(); ok {
+		if err := checkLimit(errcode.Update, "maxQuotaScopeSize", v); err != nil {
+			return err
+		}
+	}
+	return checkPermissions(errcode.Update, in.Permissions)
+}
+
+// UpdateItem is one storage policy of a partial bulk update.
+type UpdateItem struct {
+	ID    entity.StoragePolicyID
+	Input UpdateInput
+}
+
+// ItemID returns ID.
+func (it UpdateItem) ItemID() entity.StoragePolicyID { return it.ID }
+
+// ItemInput returns Input.
+func (it UpdateItem) ItemInput() UpdateInput { return it.Input }
+
+func invalid(op errcode.Operation, msg string) error {
+	return errcode.NewEntity(Type(), op, errcode.InvalidInput).WithMsg(msg)
+}
+
+func checkLimit(op errcode.Operation, field string, v int64) error {
+	if v < 0 {
+		return invalid(op, field+" is negative")
+	}
+	return nil
+}
+
+func checkCount(op errcode.Operation, v int) error {
+	if v < 0 || v > MaxVfolderCountValue {
+		return invalid(op, fmt.Sprintf("maxVfolderCount is outside 0 to %d", MaxVfolderCountValue))
+	}
+	return nil
+}
+
+// checkPermissions rejects a value that is not one of the eight and a value named twice.
+func checkPermissions(op errcode.Operation, perms []Permission) error {
+	all := Permissions()
+	for i, p := range perms {
+		if !slices.Contains(all, p) {
+			return invalid(op, fmt.Sprintf("%q is not an operation a storage policy allows", string(p)))
+		}
+		if slices.Contains(perms[:i], p) {
+			return invalid(op, fmt.Sprintf("operation %q is named twice", string(p)))
+		}
+	}
+	return nil
+}
+
+// ValidateBulkIDs checks the ids of a partial bulk operation: at least one, at most
+// MaxBulkItems, and each storage policy once.
+func ValidateBulkIDs(op errcode.Operation, ids []entity.StoragePolicyID) error {
+	switch {
+	case len(ids) == 0:
+		return invalid(op, "no storage policy is named")
+	case len(ids) > MaxBulkItems:
+		return invalid(op, fmt.Sprintf("%d storage policies are named, over the limit %d", len(ids), MaxBulkItems))
+	}
+	seen := make(map[entity.StoragePolicyID]struct{}, len(ids))
+	for _, id := range ids {
+		if _, ok := seen[id]; ok {
+			return invalid(op, fmt.Sprintf("storage policy %s is named twice", id))
+		}
+		seen[id] = struct{}{}
+	}
+	return nil
+}
+
+// PurgeBlocked is the conflict of a purge of a storage policy that a user, a project, a
+// domain or one of their storage group assignments still names.
+func PurgeBlocked() error {
+	return errcode.NewEntity(Type(), errcode.Purge, errcode.Conflict).
+		WithMsg("a user, a project, a domain or a storage group assignment still uses the storage policy")
+}

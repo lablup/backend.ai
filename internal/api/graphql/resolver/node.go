@@ -60,6 +60,9 @@ type requestLoaders struct {
 	labels          *entityLabelListLoader
 	presets         *metricPresetListLoader
 	sessions        *sessionLoaders
+	// storageAssignments are the loaders of `User.storageGroupAssignments` and
+	// `Project.storageGroupAssignments`.
+	storageAssignments *storageAssignmentLoaders
 }
 
 // newLoaders returns the loaders of a request. A loader caches what it read, so it lives as
@@ -80,13 +83,14 @@ func (r *Resolver) newLoaders() *requestLoaders {
 	}
 	r.addNodeLoaders(r, opts, nodes)
 	return &requestLoaders{
-		nodes:           nodes,
-		registries:      newRegistryListLoader(r, opts...),
-		imageAliases:    newListLoader(r.aliasListRead, opts...),
-		namespaceImages: newListLoader(r.namespaceImagesRead, opts...),
-		labels:          newEntityLabelListLoader(r, opts...),
-		presets:         newMetricPresetListLoader(r, opts...),
-		sessions:        newSessionLoaders(r, opts...),
+		nodes:              nodes,
+		registries:         newRegistryListLoader(r, opts...),
+		imageAliases:       newListLoader(r.aliasListRead, opts...),
+		namespaceImages:    newListLoader(r.namespaceImagesRead, opts...),
+		labels:             newEntityLabelListLoader(r, opts...),
+		presets:            newMetricPresetListLoader(r, opts...),
+		sessions:           newSessionLoaders(r, opts...),
+		storageAssignments: newStorageAssignmentLoaders(r, opts...),
 	}
 }
 

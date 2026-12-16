@@ -10,108 +10,169 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/storagegroup"
 )
 
 // StorageGroup is the resolver for the storageGroup field.
 func (r *domainStorageGroupAssignmentResolver) StorageGroup(ctx context.Context, obj *gen.DomainStorageGroupAssignment) (*gen.StorageGroup, error) {
-	var zero *gen.StorageGroup
-	return zero, notImplemented("DomainStorageGroupAssignment", "storageGroup", "StorageGroup")
+	return r.storageGroupOf(ctx, obj.StorageGroupID)
 }
 
 // StoragePolicy is the resolver for the storagePolicy field.
 func (r *domainStorageGroupAssignmentResolver) StoragePolicy(ctx context.Context, obj *gen.DomainStorageGroupAssignment) (*gen.StoragePolicy, error) {
-	var zero *gen.StoragePolicy
-	return zero, notImplemented("DomainStorageGroupAssignment", "storagePolicy", "StoragePolicy")
+	return r.storagePolicyOf(ctx, obj.StoragePolicyID)
 }
 
 // StorageProfile is the resolver for the storageProfile field.
 func (r *domainStorageGroupAssignmentResolver) StorageProfile(ctx context.Context, obj *gen.DomainStorageGroupAssignment) (*gen.StorageProfile, error) {
-	var zero *gen.StorageProfile
-	return zero, notImplemented("DomainStorageGroupAssignment", "storageProfile", "StorageProfile")
+	return r.storageProfileOf(ctx, obj.StorageProfileID)
 }
 
 // AdminCreateStorageGroup is the resolver for the adminCreateStorageGroup field.
 func (r *mutationResolver) AdminCreateStorageGroup(ctx context.Context, input gen.CreateStorageGroupInput) (*gen.StorageGroup, error) {
-	var zero *gen.StorageGroup
-	return zero, notImplemented("Mutation", "adminCreateStorageGroup", "StorageGroup")
+	v, err := r.StorageGroups.Create(ctx, storagegroup.CreateInput{Name: input.Name})
+	if err != nil {
+		return nil, err
+	}
+	return storageGroupNode(v), nil
 }
 
 // UpdateStorageGroup is the resolver for the updateStorageGroup field.
 func (r *mutationResolver) UpdateStorageGroup(ctx context.Context, id uuid.UUID, input gen.UpdateStorageGroupInput) (*gen.StorageGroup, error) {
-	var zero *gen.StorageGroup
-	return zero, notImplemented("Mutation", "updateStorageGroup", "StorageGroup")
+	v, err := r.StorageGroups.Update(ctx, storageGroupID(id), storageGroupUpdateInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return storageGroupNode(v), nil
 }
 
 // PurgeStorageGroup is the resolver for the purgeStorageGroup field.
 func (r *mutationResolver) PurgeStorageGroup(ctx context.Context, id uuid.UUID) (*gen.StorageGroup, error) {
-	var zero *gen.StorageGroup
-	return zero, notImplemented("Mutation", "purgeStorageGroup", "StorageGroup")
+	v, err := r.StorageGroups.Purge(ctx, storageGroupID(id))
+	if err != nil {
+		return nil, err
+	}
+	return storageGroupNode(v), nil
 }
 
 // PartialBulkUpdateStorageGroup is the resolver for the partialBulkUpdateStorageGroup field.
 func (r *mutationResolver) PartialBulkUpdateStorageGroup(ctx context.Context, input gen.PartialBulkUpdateStorageGroupInput) (*gen.PartialBulkStorageGroupPayload, error) {
-	var zero *gen.PartialBulkStorageGroupPayload
-	return zero, notImplemented("Mutation", "partialBulkUpdateStorageGroup", "PartialBulkStorageGroupPayload")
+	items := make([]storagegroup.UpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		items[i] = storagegroup.UpdateItem{ID: storageGroupID(it.ID), Input: storageGroupUpdateInput(*it.Input)}
+	}
+	res, err := r.StorageGroups.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return storageGroupPayload(res), nil
 }
 
 // PartialBulkPurgeStorageGroup is the resolver for the partialBulkPurgeStorageGroup field.
 func (r *mutationResolver) PartialBulkPurgeStorageGroup(ctx context.Context, input gen.PartialBulkPurgeStorageGroupInput) (*gen.PartialBulkStorageGroupPayload, error) {
-	var zero *gen.PartialBulkStorageGroupPayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeStorageGroup", "PartialBulkStorageGroupPayload")
+	res, err := r.StorageGroups.PartialBulkPurge(ctx, storageGroupIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return storageGroupPayload(res), nil
 }
 
 // ReplaceUserStorageGroupAssignments is the resolver for the replaceUserStorageGroupAssignments field.
 func (r *mutationResolver) ReplaceUserStorageGroupAssignments(ctx context.Context, userID uuid.UUID, input gen.ReplaceStorageGroupAssignmentsInput) ([]*gen.UserStorageGroupAssignment, error) {
-	var zero []*gen.UserStorageGroupAssignment
-	return zero, notImplemented("Mutation", "replaceUserStorageGroupAssignments", "UserStorageGroupAssignment")
+	list, err := r.StorageGroups.ReplaceUserAssignments(ctx, entity.NewID[entity.UserKind](userID), storageAssignmentInputs(input.Items))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*gen.UserStorageGroupAssignment, len(list))
+	for i, a := range list {
+		out[i] = userStorageAssignmentNode(a)
+	}
+	return out, nil
 }
 
 // ReplaceProjectStorageGroupAssignments is the resolver for the replaceProjectStorageGroupAssignments field.
 func (r *mutationResolver) ReplaceProjectStorageGroupAssignments(ctx context.Context, projectID uuid.UUID, input gen.ReplaceStorageGroupAssignmentsInput) ([]*gen.ProjectStorageGroupAssignment, error) {
-	var zero []*gen.ProjectStorageGroupAssignment
-	return zero, notImplemented("Mutation", "replaceProjectStorageGroupAssignments", "ProjectStorageGroupAssignment")
+	list, err := r.StorageGroups.ReplaceProjectAssignments(ctx, entity.NewID[entity.ProjectKind](projectID), storageAssignmentInputs(input.Items))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*gen.ProjectStorageGroupAssignment, len(list))
+	for i, a := range list {
+		out[i] = projectStorageAssignmentNode(a)
+	}
+	return out, nil
 }
 
 // ReplaceDomainStorageGroupAssignments is the resolver for the replaceDomainStorageGroupAssignments field.
 func (r *mutationResolver) ReplaceDomainStorageGroupAssignments(ctx context.Context, domainID uuid.UUID, input gen.ReplaceStorageGroupAssignmentsInput) ([]*gen.DomainStorageGroupAssignment, error) {
-	var zero []*gen.DomainStorageGroupAssignment
-	return zero, notImplemented("Mutation", "replaceDomainStorageGroupAssignments", "DomainStorageGroupAssignment")
+	list, err := r.StorageGroups.ReplaceDomainAssignments(ctx, entity.NewID[entity.DomainKind](domainID), storageAssignmentInputs(input.Items))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*gen.DomainStorageGroupAssignment, len(list))
+	for i, a := range list {
+		out[i] = domainStorageAssignmentNode(a)
+	}
+	return out, nil
 }
 
 // StorageGroup is the resolver for the storageGroup field.
 func (r *projectStorageGroupAssignmentResolver) StorageGroup(ctx context.Context, obj *gen.ProjectStorageGroupAssignment) (*gen.StorageGroup, error) {
-	var zero *gen.StorageGroup
-	return zero, notImplemented("ProjectStorageGroupAssignment", "storageGroup", "StorageGroup")
+	return r.storageGroupOf(ctx, obj.StorageGroupID)
 }
 
 // StoragePolicy is the resolver for the storagePolicy field.
 func (r *projectStorageGroupAssignmentResolver) StoragePolicy(ctx context.Context, obj *gen.ProjectStorageGroupAssignment) (*gen.StoragePolicy, error) {
-	var zero *gen.StoragePolicy
-	return zero, notImplemented("ProjectStorageGroupAssignment", "storagePolicy", "StoragePolicy")
+	return r.storagePolicyOf(ctx, obj.StoragePolicyID)
 }
 
 // StorageProfile is the resolver for the storageProfile field.
 func (r *projectStorageGroupAssignmentResolver) StorageProfile(ctx context.Context, obj *gen.ProjectStorageGroupAssignment) (*gen.StorageProfile, error) {
-	var zero *gen.StorageProfile
-	return zero, notImplemented("ProjectStorageGroupAssignment", "storageProfile", "StorageProfile")
+	return r.storageProfileOf(ctx, obj.StorageProfileID)
 }
 
 // StorageGroup is the resolver for the storageGroup field.
 func (r *queryResolver) StorageGroup(ctx context.Context, id uuid.UUID) (*gen.StorageGroup, error) {
-	var zero *gen.StorageGroup
-	return zero, notImplemented("Query", "storageGroup", "StorageGroup")
+	v, err := r.StorageGroups.Get(ctx, storageGroupID(id))
+	if err != nil {
+		return nil, err
+	}
+	return storageGroupNode(v), nil
 }
 
 // AdminStorageGroups is the resolver for the adminStorageGroups field.
 func (r *queryResolver) AdminStorageGroups(ctx context.Context, filter *gen.AdminStorageGroupFilter, orderBy []*gen.StorageGroupOrderBy, limit *int, offset *int) (*gen.StorageGroupPage, error) {
-	var zero *gen.StorageGroupPage
-	return zero, notImplemented("Query", "adminStorageGroups", "StorageGroupPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := storagegroup.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		in.Filter = storageGroupAdminFilter(*filter)
+	}
+	if orderBy != nil {
+		in.Order = storageGroupOrders(orderBy)
+	}
+	res, err := r.StorageGroups.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return storageGroupPage(res), nil
 }
 
 // AdminStorageGroupAggregate is the resolver for the adminStorageGroupAggregate field.
 func (r *queryResolver) AdminStorageGroupAggregate(ctx context.Context, filter *gen.AdminStorageGroupFilter) (*gen.StorageGroupAggregate, error) {
-	var zero *gen.StorageGroupAggregate
-	return zero, notImplemented("Query", "adminStorageGroupAggregate", "StorageGroupAggregate")
+	var in storagegroup.AggregateInput
+	if filter != nil {
+		in.Filter = storageGroupAdminFilter(*filter)
+	}
+	res, err := r.StorageGroups.GlobalAggregate(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return &gen.StorageGroupAggregate{Total: &gen.StorageGroupAggregateValues{Count: int(res.Total.Count)}}, nil
 }
 
 // StorageVolumes is the resolver for the storageVolumes field.
@@ -122,26 +183,22 @@ func (r *storageGroupResolver) StorageVolumes(ctx context.Context, obj *gen.Stor
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *storageGroupResolver) EntityLabels(ctx context.Context, obj *gen.StorageGroup, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("StorageGroup", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, storagegroup.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // StorageGroup is the resolver for the storageGroup field.
 func (r *userStorageGroupAssignmentResolver) StorageGroup(ctx context.Context, obj *gen.UserStorageGroupAssignment) (*gen.StorageGroup, error) {
-	var zero *gen.StorageGroup
-	return zero, notImplemented("UserStorageGroupAssignment", "storageGroup", "StorageGroup")
+	return r.storageGroupOf(ctx, obj.StorageGroupID)
 }
 
 // StoragePolicy is the resolver for the storagePolicy field.
 func (r *userStorageGroupAssignmentResolver) StoragePolicy(ctx context.Context, obj *gen.UserStorageGroupAssignment) (*gen.StoragePolicy, error) {
-	var zero *gen.StoragePolicy
-	return zero, notImplemented("UserStorageGroupAssignment", "storagePolicy", "StoragePolicy")
+	return r.storagePolicyOf(ctx, obj.StoragePolicyID)
 }
 
 // StorageProfile is the resolver for the storageProfile field.
 func (r *userStorageGroupAssignmentResolver) StorageProfile(ctx context.Context, obj *gen.UserStorageGroupAssignment) (*gen.StorageProfile, error) {
-	var zero *gen.StorageProfile
-	return zero, notImplemented("UserStorageGroupAssignment", "storageProfile", "StorageProfile")
+	return r.storageProfileOf(ctx, obj.StorageProfileID)
 }
 
 // DomainStorageGroupAssignment returns gen.DomainStorageGroupAssignmentResolver implementation.
