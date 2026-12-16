@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"slices"
+	"strings"
 )
 
 // MinKeyBytes is the shortest key: 256 bits.
@@ -35,6 +36,28 @@ type Proxy struct {
 type Config struct {
 	Proxies map[string]Proxy `json:"proxies"`
 }
+
+// String hides the key material: it lists the proxies without their keys.
+func (c Config) String() string {
+	names := slices.Sorted(maps.Keys(c.Proxies))
+	parts := make([]string, len(names))
+	for i, n := range names {
+		parts[i] = n + ": " + c.Proxies[n].String()
+	}
+	return "Config{" + strings.Join(parts, ", ") + "}"
+}
+
+// GoString is String.
+func (c Config) GoString() string { return c.String() }
+
+// String hides the key material: it lists the kids only.
+func (p Proxy) String() string {
+	return fmt.Sprintf("Proxy{client_api: %s, volumes: %v, active_kid: %s, kids: %v (keys hidden)}",
+		p.ClientAPI, p.Volumes, p.ActiveKID, slices.Sorted(maps.Keys(p.Keys)))
+}
+
+// GoString is String.
+func (p Proxy) GoString() string { return p.String() }
 
 // LogValue logs the proxies with their addresses, volumes and kids; the key values are hidden.
 func (c Config) LogValue() slog.Value {

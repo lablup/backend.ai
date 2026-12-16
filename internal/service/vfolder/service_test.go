@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -329,6 +330,11 @@ func TestConfigRejectsWhatTheFileGetsWrong(t *testing.T) {
 	slog.New(slog.NewTextHandler(&logged, nil)).Info("config", "proxies", c)
 	if got := logged.String(); strings.Contains(got, key) || !strings.Contains(got, "kids") {
 		t.Errorf("log value = %s", got)
+	}
+	for _, shown := range []string{fmt.Sprint(c), fmt.Sprintf("%v", c.Proxies["p"]), fmt.Sprintf("%+v", c), fmt.Sprintf("%#v", c), fmt.Sprintf("%#v", c.Proxies["p"])} {
+		if strings.Contains(shown, key) {
+			t.Errorf("a formatted value shows the key: %s", shown)
+		}
 	}
 	for name, body := range map[string]string{
 		"unknown key": strings.Replace(good, `"volumes"`, `"volume":["v"],"volumes"`, 1),

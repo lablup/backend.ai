@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
@@ -19,8 +20,10 @@ import (
 // FileTarget decides the grant of a file token for the acting user and returns the volume the
 // files of the vfolder are on. The permission on the vfolder is the UPDATE for a grant that
 // changes files, with the READ besides it for a grant that also reads, and the READ for a
-// grant that only reads. The storage policy of the user, the owner and the domain must hold the
-// permission of each operation on the volume. A vfolder that is not ready, is under a purge
+// grant that only reads. The storage policy of the requesting user, of the domain of the vfolder
+// and of the projects of that domain the user is a member of, with their policies on the storage
+// group of the volume, must hold the permission of each operation on the volume, as in main. The
+// policy of the owner of the vfolder is not read. A vfolder that is not ready, is under a purge
 // request, has no volume or is on a deleted volume is a conflict. It makes no external call and
 // records no audit entry: the token is not stored.
 func (s *Store) FileTarget(ctx context.Context, id entity.VFolderID, grant vfolder.FileGrant) (vfolder.FileTarget, error) {
@@ -61,18 +64,15 @@ func (r fileTargetRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted)
 	}
 	actor, ok := requestctx.ActingUser(ctx)
 	if !ok {
-		return vfolder.FileTarget{}, vfolder.ErrFileVolumeForbidden()
+		return vfolder.FileTarget{}, errcode.NewEntity(vfolder.Type(), code, errcode.Unauthorized)
 	}
-	params := sqlgen.VolumeAllowsParams{ActorID: actor.ID, ProjectID: got.ProjectID, DomainID: got.DomainID}
-	if got.ProjectType == projectTypePersonal && got.ProjectCreatorID != nil {
-		params.OwnerUserID = uuid.NullUUID{UUID: got.ProjectCreatorID.UUID(), Valid: true}
-	}
+	params := sqlgen.FileVolumeAllowsParams{ActorID: actor.ID.UUID(), DomainID: got.DomainID}
 	if got.StorageGroupID != nil {
 		params.GroupID = uuid.NullUUID{UUID: got.StorageGroupID.UUID(), Valid: true}
 	}
 	for _, p := range r.grant.StoragePermissions() {
 		params.Permission = p
-		allowed, err := r.s.q.VolumeAllows(ctx, tx, params)
+		allowed, err := r.s.q.FileVolumeAllows(ctx, tx, params)
 		if err != nil {
 			return vfolder.FileTarget{}, db.TranslateError(err, vfolder.Type(), code)
 		}

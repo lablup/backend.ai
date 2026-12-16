@@ -285,6 +285,47 @@ func (q *Queries) DomainHasCountLimit(ctx context.Context, db DBTX, id entity.Do
 	return limited, err
 }
 
+const fileVolumeAllows = `-- name: FileVolumeAllows :one
+WITH member_project AS (
+    SELECT p.id, p.storage_policy_id
+    FROM virtual_entities uv
+    JOIN entity_memberships m ON m.member_entity_id = uv.id
+    JOIN virtual_entities pv ON pv.id = m.virtual_entity_id
+    JOIN projects p ON p.id = pv.entity_id
+    WHERE uv.entity_type = 'user' AND uv.entity_id = $2 AND pv.entity_type = 'project' AND p.domain_id = $3
+), policy AS (
+    SELECT u.storage_policy_id AS id FROM users u WHERE u.id = $2
+    UNION SELECT d.storage_policy_id FROM domains d WHERE d.id = $3
+    UNION SELECT mp.storage_policy_id FROM member_project mp
+    UNION SELECT a.storage_policy_id FROM user_storage_group_assignments a WHERE a.storage_group_id = $4::uuid AND a.user_id = $2
+    UNION SELECT a.storage_policy_id FROM project_storage_group_assignments a JOIN member_project mp ON mp.id = a.project_id WHERE a.storage_group_id = $4::uuid
+    UNION SELECT a.storage_policy_id FROM domain_storage_group_assignments a WHERE a.storage_group_id = $4::uuid AND a.domain_id = $3
+)
+SELECT COALESCE(bool_or($1::text = ANY(sp.permissions)), false)::bool AS allowed
+FROM policy
+JOIN storage_policies sp ON sp.id = policy.id
+`
+
+type FileVolumeAllowsParams struct {
+	Permission string
+	ActorID    uuid.UUID
+	DomainID   entity.DomainID
+	GroupID    uuid.NullUUID
+}
+
+// Whether a storage policy holds the permission for a file operation of the user: the policy of the user, of the domain of the vfolder and of every project of that domain the user is a member of, and the policy of each of them on the storage group of the volume. The policy of the owner of the vfolder is not read.
+func (q *Queries) FileVolumeAllows(ctx context.Context, db DBTX, arg FileVolumeAllowsParams) (bool, error) {
+	row := db.QueryRow(ctx, fileVolumeAllows,
+		arg.Permission,
+		arg.ActorID,
+		arg.DomainID,
+		arg.GroupID,
+	)
+	var allowed bool
+	err := row.Scan(&allowed)
+	return allowed, err
+}
+
 const forcePurgeVFolder = `-- name: ForcePurgeVFolder :one
 UPDATE vfolders
 SET force_requested_at = now(), updated_at = now()
@@ -339,7 +380,7 @@ func (q *Queries) ForcePurgeVFolder(ctx context.Context, db DBTX, id entity.VFol
 
 const getFileTarget = `-- name: GetFileTarget :one
 SELECT v.state, COALESCE(v.desired_state, '')::text AS desired_state, v.quota_scope_id, COALESCE(sv.name, '')::text AS volume_name,
-    v.project_id, p.domain_id, p.type AS project_type, p.creator_id AS project_creator_id, sv.storage_group_id
+    p.domain_id, sv.storage_group_id
 FROM vfolders v
 JOIN projects p ON p.id = v.project_id
 LEFT JOIN storage_volumes sv ON sv.id = v.storage_volume_id AND sv.state <> 'deleted'
@@ -347,18 +388,15 @@ WHERE v.id = $1
 `
 
 type GetFileTargetRow struct {
-	State            string
-	DesiredState     string
-	QuotaScopeID     string
-	VolumeName       string
-	ProjectID        entity.ProjectID
-	DomainID         entity.DomainID
-	ProjectType      string
-	ProjectCreatorID *entity.UserID
-	StorageGroupID   *entity.StorageGroupID
+	State          string
+	DesiredState   string
+	QuotaScopeID   string
+	VolumeName     string
+	DomainID       entity.DomainID
+	StorageGroupID *entity.StorageGroupID
 }
 
-// The state of a vfolder, the volume its files are on and the placement the storage policy decides on. A vfolder with no volume, or on a deleted volume, has an empty volume name.
+// The state of a vfolder, the volume its files are on, and the domain and the storage group the storage policy decides on. A vfolder with no volume, or on a deleted volume, has an empty volume name.
 func (q *Queries) GetFileTarget(ctx context.Context, db DBTX, id entity.VFolderID) (GetFileTargetRow, error) {
 	row := db.QueryRow(ctx, getFileTarget, id)
 	var i GetFileTargetRow
@@ -367,10 +405,7 @@ func (q *Queries) GetFileTarget(ctx context.Context, db DBTX, id entity.VFolderI
 		&i.DesiredState,
 		&i.QuotaScopeID,
 		&i.VolumeName,
-		&i.ProjectID,
 		&i.DomainID,
-		&i.ProjectType,
-		&i.ProjectCreatorID,
 		&i.StorageGroupID,
 	)
 	return i, err

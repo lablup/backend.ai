@@ -177,3 +177,78 @@ func TestFileTargetRefusesADeletedVolume(t *testing.T) {
 		t.Errorf("a vfolder on a deleted volume: %v, want a conflict", err)
 	}
 }
+
+// virtualOf returns the virtual entity of an entity, made when it does not exist.
+func (w world) virtualOf(t *testing.T, typ string, id uuid.UUID) uuid.UUID {
+	t.Helper()
+	var v uuid.UUID
+	err := w.pool.QueryRow(t.Context(), `SELECT id FROM virtual_entities WHERE entity_type = $1 AND entity_id = $2`, typ, id).Scan(&v)
+	if err == nil {
+		return v
+	}
+	if err := w.pool.QueryRow(t.Context(), `INSERT INTO virtual_entities (entity_type, entity_id) VALUES ($1, $2) RETURNING id`, typ, id).Scan(&v); err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+// joinProject makes the user a member of the project.
+func (w world) joinProject(t *testing.T, user entity.UserID, project entity.ProjectID) {
+	t.Helper()
+	w.exec(t, `INSERT INTO entity_memberships (virtual_entity_id, member_entity_id, capped) VALUES ($1, $2, false)`,
+		w.virtualOf(t, "project", project.UUID()), w.virtualOf(t, "user", user.UUID()))
+}
+
+// allowFilesInProject sets the permissions of the storage policy of the project.
+func (w world) allowFilesInProject(t *testing.T, project entity.ProjectID, perms string) {
+	t.Helper()
+	w.exec(t, `WITH sp AS (INSERT INTO storage_policies (name, permissions) VALUES ('project-'||$2::text, '`+perms+`') RETURNING id)
+		UPDATE projects SET storage_policy_id = (SELECT id FROM sp) WHERE id = $1`, project.UUID(), suffix())
+}
+
+func TestFileTargetReadsThePolicyOfTheRequestingUserNotTheOwner(t *testing.T) {
+	pool := dbtest.New(t)
+	w := newWorld(t, pool)
+	s := newStore(t, pool)
+	_, vol := w.addGroup(t)
+	owner, other := w.addUser(t), w.addUser(t)
+	ownerID := owner.UUID()
+	personal := w.addProject(t, "personal", &ownerID)
+	v, err := s.Create(w.admin, vfolder.CreateInput{Name: "mine-" + suffix(), ProjectID: &personal, StorageVolumeID: volumeID(vol)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.exec(t, `UPDATE vfolders SET state = 'ready' WHERE id = $1`, v.ID.UUID())
+	w.allowFiles(t, owner, "{download-file}")
+	w.grantIn(t, other, personal.Runtime(), rbac.PermissionRead)
+
+	if _, err := s.FileTarget(userCtx(other), v.ID, grantOf(t, "download")); !errors.Is(err, errcode.Forbidden) {
+		t.Errorf("the owner alone holds download-file: %v, want forbidden", err)
+	}
+	w.allowFiles(t, other, "{download-file}")
+	if _, err := s.FileTarget(userCtx(other), v.ID, grantOf(t, "download")); err != nil {
+		t.Errorf("the requesting user holds download-file: %v", err)
+	}
+}
+
+func TestFileTargetReadsThePoliciesOfTheProjectsOfTheUser(t *testing.T) {
+	pool := dbtest.New(t)
+	w := newWorld(t, pool)
+	s := newStore(t, pool)
+	v, _ := w.readyFileVFolder(t, s)
+	user := w.addUser(t)
+	w.grantIn(t, user, w.project.Runtime(), rbac.PermissionRead)
+	elsewhere := w.addProject(t, "general", nil)
+	w.allowFilesInProject(t, elsewhere, "{download-file}")
+
+	if _, err := s.FileTarget(userCtx(user), v.ID, grantOf(t, "download")); !errors.Is(err, errcode.Forbidden) {
+		t.Errorf("a project the user is not a member of: %v, want forbidden", err)
+	}
+	w.joinProject(t, user, elsewhere)
+	if _, err := s.FileTarget(userCtx(user), v.ID, grantOf(t, "download")); err != nil {
+		t.Errorf("the policy of another project of the user: %v", err)
+	}
+	if _, err := s.FileTarget(userCtx(user), v.ID, grantOf(t, "upload")); !errors.Is(err, errcode.Forbidden) {
+		t.Errorf("a permission no policy holds: %v, want forbidden", err)
+	}
+}

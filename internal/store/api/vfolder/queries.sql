@@ -254,10 +254,31 @@ JOIN kernel_groups ON kernel_groups.id = kernel_group_vfolder_mounts.kernel_grou
 WHERE kernel_group_vfolder_mounts.vfolder_id = @vfolder_id;
 
 -- name: GetFileTarget :one
--- The state of a vfolder, the volume its files are on and the placement the storage policy decides on. A vfolder with no volume, or on a deleted volume, has an empty volume name.
+-- The state of a vfolder, the volume its files are on, and the domain and the storage group the storage policy decides on. A vfolder with no volume, or on a deleted volume, has an empty volume name.
 SELECT v.state, COALESCE(v.desired_state, '')::text AS desired_state, v.quota_scope_id, COALESCE(sv.name, '')::text AS volume_name,
-    v.project_id, p.domain_id, p.type AS project_type, p.creator_id AS project_creator_id, sv.storage_group_id
+    p.domain_id, sv.storage_group_id
 FROM vfolders v
 JOIN projects p ON p.id = v.project_id
 LEFT JOIN storage_volumes sv ON sv.id = v.storage_volume_id AND sv.state <> 'deleted'
 WHERE v.id = @id;
+
+-- name: FileVolumeAllows :one
+-- Whether a storage policy holds the permission for a file operation of the user: the policy of the user, of the domain of the vfolder and of every project of that domain the user is a member of, and the policy of each of them on the storage group of the volume. The policy of the owner of the vfolder is not read.
+WITH member_project AS (
+    SELECT p.id, p.storage_policy_id
+    FROM virtual_entities uv
+    JOIN entity_memberships m ON m.member_entity_id = uv.id
+    JOIN virtual_entities pv ON pv.id = m.virtual_entity_id
+    JOIN projects p ON p.id = pv.entity_id
+    WHERE uv.entity_type = 'user' AND uv.entity_id = @actor_id AND pv.entity_type = 'project' AND p.domain_id = @domain_id
+), policy AS (
+    SELECT u.storage_policy_id AS id FROM users u WHERE u.id = @actor_id
+    UNION SELECT d.storage_policy_id FROM domains d WHERE d.id = @domain_id
+    UNION SELECT mp.storage_policy_id FROM member_project mp
+    UNION SELECT a.storage_policy_id FROM user_storage_group_assignments a WHERE a.storage_group_id = sqlc.narg(group_id)::uuid AND a.user_id = @actor_id
+    UNION SELECT a.storage_policy_id FROM project_storage_group_assignments a JOIN member_project mp ON mp.id = a.project_id WHERE a.storage_group_id = sqlc.narg(group_id)::uuid
+    UNION SELECT a.storage_policy_id FROM domain_storage_group_assignments a WHERE a.storage_group_id = sqlc.narg(group_id)::uuid AND a.domain_id = @domain_id
+)
+SELECT COALESCE(bool_or(@permission::text = ANY(sp.permissions)), false)::bool AS allowed
+FROM policy
+JOIN storage_policies sp ON sp.id = policy.id;
