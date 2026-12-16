@@ -9,6 +9,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/reconcile"
+	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
 	workerdeployment "github.com/lablup/backend.ai/internal/store/worker/deployment"
 	deploymentmachine "github.com/lablup/backend.ai/internal/worker/machines/deployment"
 	replicamachine "github.com/lablup/backend.ai/internal/worker/machines/replica"
@@ -32,7 +33,15 @@ func (deploymentSlot) fieldTypes() []entity.Type {
 }
 
 func (deploymentSlot) register(w *reconcile.Worker, d machineDeps) error {
-	store, err := workerdeployment.New(d.pool, d.wake, workerdeployment.Collaborators{Sessions: unwiredSessions{}})
+	collab := workerdeployment.Collaborators{Sessions: unwiredSessions{}}
+	if d.metricStore != nil {
+		metrics, err := metricpresetservice.NewDeploymentMetrics(d.metricStore, metricpresetservice.Options{})
+		if err != nil {
+			return err
+		}
+		collab.Metrics = metrics
+	}
+	store, err := workerdeployment.New(d.pool, d.wake, collab)
 	if err != nil {
 		return err
 	}
@@ -59,7 +68,9 @@ func (deploymentSlot) register(w *reconcile.Worker, d machineDeps) error {
 
 // unwiredSessions is the session creation and termination of the replicas until the worker has
 // functions that run outside the API server: a call fails, and the failure is recorded for the
-// backoff. The route and metric collaborators are not set, so their Actions are not registered.
+// backoff. The route collaborator is not set, so its Actions are not registered; the metric
+// collaborator is set when the worker has a metric store address, and the auto scaling Actions
+// are registered with it.
 type unwiredSessions struct{}
 
 func errSessionsUnwired() error {

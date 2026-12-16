@@ -59,11 +59,19 @@ const (
 // MaxTrafficWeight is the weight of a replica group that takes all the traffic.
 const MaxTrafficWeight int32 = 100
 
+// HealthCheckObjectKind is the external_kind of the runtime object of a replica's health check;
+// its name (external_id) is the replica id. The worker registers it when the session of the
+// replica is made, and its observed_state is the health state of the replica.
+const HealthCheckObjectKind = "health_check"
+
 // Error codes of the transitions the worker records with a failure result.
 const (
 	// CodeDeployingTimeout is the code of a deployment that rolls back because the target
 	// revision was not ready within deploying_timeout_seconds.
 	CodeDeployingTimeout = "deploying_timeout"
+	// CodeMetricUnavailable is the code of a deployment whose auto scaling rule could not read
+	// its metric: the replica count stays.
+	CodeMetricUnavailable = "metric_unavailable"
 	// CodeReplicaRejected is the code of a replica whose session the creation function
 	// refused.
 	CodeReplicaRejected = "session_rejected"

@@ -127,7 +127,7 @@ func replicaCond(f deployment.ReplicaFilter) search.Cond {
 	}
 	if f.HealthState != nil {
 		cs = append(cs, search.Exists(schema.RuntimeObjectsTargetID, search.And(
-			search.Eq(schema.RuntimeObjectsExternalKind, "health_check"), search.Eq(schema.RuntimeObjectsTargetType, "replica"),
+			search.Eq(schema.RuntimeObjectsExternalKind, deployment.HealthCheckObjectKind), search.Eq(schema.RuntimeObjectsTargetType, "replica"),
 			search.Match(schema.RuntimeObjectsObservedState, *f.HealthState))))
 	}
 	if f.ID != nil {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/store/common/history"
+	"github.com/lablup/backend.ai/internal/store/common/runtimeobject"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/deployment/internal/sqlgen"
 )
 
@@ -188,8 +189,15 @@ func (s *Store) create(ctx context.Context, tx pgx.Tx, f sqlgen.GroupScaleFactsR
 	}
 	in.ReplicaID = replica
 	rejected, err := s.createSession(ctx, tx, in)
-	if err != nil || rejected == nil {
+	if err != nil {
 		return out, err
+	}
+	if rejected == nil {
+		key := runtimeobject.ObjectKey{Kind: deployment.HealthCheckObjectKind, ID: id.String()}
+		if _, err := s.objects.Register(ctx, tx, key, replica.Runtime()); err != nil {
+			return created{}, fmt.Errorf("register the health check of the replica %s: %w", id, err)
+		}
+		return out, nil
 	}
 	if _, err := s.q.MoveReplicasToTerminated(ctx, tx, sqlgen.MoveReplicasToTerminatedParams{
 		Ids: []uuid.UUID{id}, FromState: string(deployment.ReplicaCreating)}); err != nil {

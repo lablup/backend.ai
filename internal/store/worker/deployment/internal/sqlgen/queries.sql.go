@@ -34,6 +34,50 @@ func (q *Queries) ApplyAutoScale(ctx context.Context, db DBTX, arg ApplyAutoScal
 	return result.RowsAffected(), nil
 }
 
+const autoScaleMetricPresets = `-- name: AutoScaleMetricPresets :many
+SELECT id, target_type, metric_name, query_template, time_window, filter_labels, group_labels
+FROM metric_presets
+WHERE id = ANY($1::uuid[])
+`
+
+type AutoScaleMetricPresetsRow struct {
+	ID            entity.MetricPresetID
+	TargetType    pgtype.Text
+	MetricName    string
+	QueryTemplate string
+	TimeWindow    pgtype.Text
+	FilterLabels  []string
+	GroupLabels   []string
+}
+
+func (q *Queries) AutoScaleMetricPresets(ctx context.Context, db DBTX, ids []uuid.UUID) ([]AutoScaleMetricPresetsRow, error) {
+	rows, err := db.Query(ctx, autoScaleMetricPresets, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AutoScaleMetricPresetsRow{}
+	for rows.Next() {
+		var i AutoScaleMetricPresetsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TargetType,
+			&i.MetricName,
+			&i.QueryTemplate,
+			&i.TimeWindow,
+			&i.FilterLabels,
+			&i.GroupLabels,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const autoScaleRules = `-- name: AutoScaleRules :many
 SELECT r.id, r.deployment_id, r.metric_preset_id, (r.min_threshold IS NOT NULL)::bool AS has_min, COALESCE(r.min_threshold, 0)::float8 AS min_threshold,
     (r.max_threshold IS NOT NULL)::bool AS has_max, COALESCE(r.max_threshold, 0)::float8 AS max_threshold,

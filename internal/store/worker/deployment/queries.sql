@@ -443,6 +443,11 @@ JOIN deployments d ON d.id = r.deployment_id
 WHERE r.deployment_id = ANY(@deployment_ids::uuid[])
 ORDER BY r.deployment_id, r.created_at, r.id;
 
+-- name: AutoScaleMetricPresets :many
+SELECT id, target_type, metric_name, query_template, time_window, filter_labels, group_labels
+FROM metric_presets
+WHERE id = ANY(@ids::uuid[]);
+
 -- name: ApplyAutoScale :execrows
 UPDATE deployments d
 SET desired_replica_count = @replicas::int, updated_at = now()

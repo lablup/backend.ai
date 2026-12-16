@@ -6,6 +6,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/reconcile"
+	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
 	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 )
 
@@ -40,6 +41,9 @@ type machineDeps struct {
 	// secrets encrypts and decrypts the secret columns: a store with one takes it in its
 	// constructor and builds its columns with secretcol.New(secrets, col).
 	secrets *secret.Pool
+	// metricStore is the Prometheus query API of the auto scaling rules. Nil when none is
+	// configured.
+	metricStore metricpresetservice.MetricStore
 }
 
 // machineSlots returns the slot of every table that has state and desired_state. The list is

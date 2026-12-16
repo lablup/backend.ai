@@ -59,6 +59,13 @@ type Scaled struct {
 	Rejected []ReplicaGroupID
 }
 
+// AutoScaled is what auto scaling did: the deployments whose replica count changed and the
+// deployments whose metric could not be read. The latter keep their count and get a failure row.
+type AutoScaled struct {
+	Changed []entity.DeploymentID
+	Failed  []entity.DeploymentID
+}
+
 // Scan is what the candidate query of an Action takes: the backoff, the targets to skip and the
 // most targets to return.
 type Scan[K entity.Kind] struct {
