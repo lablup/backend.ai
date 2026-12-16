@@ -20,8 +20,6 @@ const (
 	projectFairShareTypeName = "ProjectFairShare"
 	userFairShareTypeName    = "UserFairShare"
 
-	dateLayout = "2006-01-02"
-
 	// userFairShareIDParts is the type name and the three uuids of the id of a user fair share.
 	userFairShareIDParts = 4
 )
