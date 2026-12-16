@@ -10,66 +10,141 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/api/storagepolicyapi"
+	"github.com/lablup/backend.ai/internal/domain/storagepolicy"
 )
 
 // AdminCreateStoragePolicy is the resolver for the adminCreateStoragePolicy field.
 func (r *mutationResolver) AdminCreateStoragePolicy(ctx context.Context, input gen.CreateStoragePolicyInput) (*gen.StoragePolicy, error) {
-	var zero *gen.StoragePolicy
-	return zero, notImplemented("Mutation", "adminCreateStoragePolicy", "StoragePolicy")
+	in, err := storagePolicyCreateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.StoragePolicies.Create(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return storagePolicyNode(v), nil
 }
 
 // UpdateStoragePolicy is the resolver for the updateStoragePolicy field.
 func (r *mutationResolver) UpdateStoragePolicy(ctx context.Context, id uuid.UUID, input gen.UpdateStoragePolicyInput) (*gen.StoragePolicy, error) {
-	var zero *gen.StoragePolicy
-	return zero, notImplemented("Mutation", "updateStoragePolicy", "StoragePolicy")
+	in, err := storagePolicyUpdateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.StoragePolicies.Update(ctx, storagePolicyID(id), in)
+	if err != nil {
+		return nil, err
+	}
+	return storagePolicyNode(v), nil
 }
 
 // PurgeStoragePolicy is the resolver for the purgeStoragePolicy field.
 func (r *mutationResolver) PurgeStoragePolicy(ctx context.Context, id uuid.UUID) (*gen.StoragePolicy, error) {
-	var zero *gen.StoragePolicy
-	return zero, notImplemented("Mutation", "purgeStoragePolicy", "StoragePolicy")
+	v, err := r.StoragePolicies.Purge(ctx, storagePolicyID(id))
+	if err != nil {
+		return nil, err
+	}
+	return storagePolicyNode(v), nil
 }
 
 // PartialBulkUpdateStoragePolicy is the resolver for the partialBulkUpdateStoragePolicy field.
 func (r *mutationResolver) PartialBulkUpdateStoragePolicy(ctx context.Context, input gen.PartialBulkUpdateStoragePolicyInput) (*gen.PartialBulkStoragePolicyPayload, error) {
-	var zero *gen.PartialBulkStoragePolicyPayload
-	return zero, notImplemented("Mutation", "partialBulkUpdateStoragePolicy", "PartialBulkStoragePolicyPayload")
+	items := make([]storagepolicy.UpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		in, err := storagePolicyUpdateInput(*it.Input)
+		if err != nil {
+			return nil, err
+		}
+		items[i] = storagepolicy.UpdateItem{ID: storagePolicyID(it.ID), Input: in}
+	}
+	res, err := r.StoragePolicies.PartialBulkUpdate(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return storagePolicyPayload(res), nil
 }
 
 // PartialBulkPurgeStoragePolicy is the resolver for the partialBulkPurgeStoragePolicy field.
 func (r *mutationResolver) PartialBulkPurgeStoragePolicy(ctx context.Context, input gen.PartialBulkPurgeStoragePolicyInput) (*gen.PartialBulkStoragePolicyPayload, error) {
-	var zero *gen.PartialBulkStoragePolicyPayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeStoragePolicy", "PartialBulkStoragePolicyPayload")
+	res, err := r.StoragePolicies.PartialBulkPurge(ctx, storagePolicyIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return storagePolicyPayload(res), nil
 }
 
 // StoragePolicy is the resolver for the storagePolicy field.
 func (r *queryResolver) StoragePolicy(ctx context.Context, id uuid.UUID) (*gen.StoragePolicy, error) {
-	var zero *gen.StoragePolicy
-	return zero, notImplemented("Query", "storagePolicy", "StoragePolicy")
+	v, err := r.StoragePolicies.Get(ctx, storagePolicyID(id))
+	if err != nil {
+		return nil, err
+	}
+	return storagePolicyNode(v), nil
 }
 
 // AdminStoragePolicies is the resolver for the adminStoragePolicies field.
 func (r *queryResolver) AdminStoragePolicies(ctx context.Context, filter *gen.AdminStoragePolicyFilter, orderBy []*gen.StoragePolicyOrderBy, limit *int, offset *int) (*gen.StoragePolicyPage, error) {
-	var zero *gen.StoragePolicyPage
-	return zero, notImplemented("Query", "adminStoragePolicies", "StoragePolicyPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := storagepolicy.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		in.Filter = storagePolicyAdminFilter(*filter)
+	}
+	if orderBy != nil {
+		in.Order = storagePolicyOrders(orderBy)
+	}
+	res, err := r.StoragePolicies.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return storagePolicyPage(res), nil
 }
 
 // ScopedStoragePolicies is the resolver for the scopedStoragePolicies field.
 func (r *queryResolver) ScopedStoragePolicies(ctx context.Context, scope gen.StoragePolicyScope, filter *gen.ScopedStoragePolicyFilter, orderBy []*gen.StoragePolicyOrderBy, limit *int, offset *int) (*gen.StoragePolicyPage, error) {
-	var zero *gen.StoragePolicyPage
-	return zero, notImplemented("Query", "scopedStoragePolicies", "StoragePolicyPage")
+	scopes, err := storagepolicyapi.Scopes(scope.UserIds, scope.ProjectIds, scope.DomainIds)
+	if err != nil {
+		return nil, err
+	}
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := storagepolicy.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		in.Filter = storagePolicyScopedFilter(*filter)
+	}
+	if orderBy != nil {
+		in.Order = storagePolicyOrders(orderBy)
+	}
+	res, err := r.StoragePolicies.ScopedSearch(ctx, scopes, in)
+	if err != nil {
+		return nil, err
+	}
+	return storagePolicyPage(res), nil
 }
 
 // AdminStoragePolicyAggregate is the resolver for the adminStoragePolicyAggregate field.
 func (r *queryResolver) AdminStoragePolicyAggregate(ctx context.Context, filter *gen.AdminStoragePolicyFilter) (*gen.StoragePolicyAggregate, error) {
-	var zero *gen.StoragePolicyAggregate
-	return zero, notImplemented("Query", "adminStoragePolicyAggregate", "StoragePolicyAggregate")
+	var in storagepolicy.AggregateInput
+	if filter != nil {
+		in.Filter = storagePolicyAdminFilter(*filter)
+	}
+	res, err := r.StoragePolicies.GlobalAggregate(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return &gen.StoragePolicyAggregate{Total: &gen.StoragePolicyAggregateValues{Count: int(res.Total.Count)}}, nil
 }
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *storagePolicyResolver) EntityLabels(ctx context.Context, obj *gen.StoragePolicy, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("StoragePolicy", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, storagepolicy.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // StoragePolicy returns gen.StoragePolicyResolver implementation.

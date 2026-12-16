@@ -1,0 +1,1046 @@
+-- The queries of the worker store of the deployment Machines (deployment, replica group and
+-- replica). A step or an action has one query that serves both its candidates (ids NULL, the
+-- backoff of its phase, a limit) and the check inside the transaction of its transition (the
+-- ids of the batch, no backoff): the state and the condition are literals so the partial indexes
+-- of the state serve them. The backoff reads the last row of the phase after the last state
+-- change of the target.
+
+
+-- name: CurrentDeployments :many
+SELECT d.id, d.state, d.desired_state
+FROM deployments d
+WHERE d.id = ANY(@ids::uuid[]);
+
+-- name: StepBeginDeployingPending :many
+SELECT d.id
+FROM deployments d
+WHERE d.state = 'pending' AND d.desired_state = 'ready' AND d.target_revision_id IS NOT NULL
+    AND (sqlc.narg(ids)::uuid[] IS NULL OR d.id = ANY(sqlc.narg(ids)::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = d.id AND h.target_type = 'deployment' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'begin_deploying')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = d.state AND l.to_state = d.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY d.id
+LIMIT @lim;
+
+-- name: StepBeginDeployingReady :many
+SELECT d.id
+FROM deployments d
+LEFT JOIN replica_groups pg ON pg.id = d.primary_replica_group_id
+WHERE d.state = 'ready' AND d.desired_state = 'ready' AND d.target_revision_id IS NOT NULL
+    AND d.target_revision_id IS DISTINCT FROM pg.current_revision_id
+    AND (sqlc.narg(ids)::uuid[] IS NULL OR d.id = ANY(sqlc.narg(ids)::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = d.id AND h.target_type = 'deployment' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'begin_deploying')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = d.state AND l.to_state = d.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY d.id
+LIMIT @lim;
+
+-- name: StepBeginRollingBack :many
+SELECT d.id
+FROM deployments d
+LEFT JOIN replica_groups pg ON pg.id = d.primary_replica_group_id
+WHERE d.state = 'deploying' AND d.desired_state = 'ready' AND d.target_revision_id IS NOT NULL
+    AND d.target_revision_id IS DISTINCT FROM pg.current_revision_id
+    AND d.state_changed_at + make_interval(secs => d.deploying_timeout_seconds) <= now()
+    AND (sqlc.narg(ids)::uuid[] IS NULL OR d.id = ANY(sqlc.narg(ids)::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = d.id AND h.target_type = 'deployment' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'begin_rolling_back')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = d.state AND l.to_state = d.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY d.id
+LIMIT @lim;
+
+-- name: StepFinishDeploying :many
+SELECT d.id
+FROM deployments d
+LEFT JOIN replica_groups pg ON pg.id = d.primary_replica_group_id
+WHERE d.state = 'deploying' AND d.desired_state = 'ready' AND d.target_revision_id = pg.current_revision_id
+    AND d.target_replica_group_id IS NULL
+    AND NOT EXISTS (SELECT 1 FROM replica_groups o WHERE o.deployment_id = d.id AND o.id IS DISTINCT FROM d.primary_replica_group_id AND o.state <> 'terminated')
+    AND (sqlc.narg(ids)::uuid[] IS NULL OR d.id = ANY(sqlc.narg(ids)::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = d.id AND h.target_type = 'deployment' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'finish_deploying')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = d.state AND l.to_state = d.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY d.id
+LIMIT @lim;
+
+-- name: StepFinishRollingBack :many
+SELECT d.id
+FROM deployments d
+LEFT JOIN replica_groups pg ON pg.id = d.primary_replica_group_id
+WHERE d.state = 'rolling_back' AND d.desired_state = 'ready' AND pg.state = 'ready'
+    AND d.target_replica_group_id IS NULL
+    AND NOT EXISTS (SELECT 1 FROM replica_groups o WHERE o.deployment_id = d.id AND o.id IS DISTINCT FROM d.primary_replica_group_id AND o.state <> 'terminated')
+    AND (sqlc.narg(ids)::uuid[] IS NULL OR d.id = ANY(sqlc.narg(ids)::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = d.id AND h.target_type = 'deployment' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'finish_rolling_back')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = d.state AND l.to_state = d.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY d.id
+LIMIT @lim;
+
+-- name: StepBeginTerminating :many
+SELECT d.id
+FROM deployments d
+WHERE d.state IN ('pending', 'deploying', 'rolling_back', 'ready') AND d.state = @from_state::text
+    AND d.desired_state = 'terminated' AND d.force_requested_at IS NULL
+    AND (sqlc.narg(ids)::uuid[] IS NULL OR d.id = ANY(sqlc.narg(ids)::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = d.id AND h.target_type = 'deployment' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'begin_terminating')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = d.state AND l.to_state = d.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY d.id
+LIMIT @lim;
+
+-- name: StepFinishTerminating :many
+SELECT d.id
+FROM deployments d
+WHERE d.state = 'terminating' AND d.desired_state = 'terminated' AND d.force_requested_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM replica_groups o WHERE o.deployment_id = d.id AND o.state <> 'terminated')
+    AND NOT EXISTS (SELECT 1 FROM runtime_objects ro WHERE ro.target_type = 'deployment' AND ro.target_id = d.id AND ro.external_kind = 'route')
+    AND (sqlc.narg(ids)::uuid[] IS NULL OR d.id = ANY(sqlc.narg(ids)::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = d.id AND h.target_type = 'deployment' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'finish_terminating')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = d.state AND l.to_state = d.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY d.id
+LIMIT @lim;
+
+-- name: StepForce :many
+SELECT d.id
+FROM deployments d
+WHERE d.state IN ('pending', 'deploying', 'rolling_back', 'ready', 'terminating') AND d.state = @from_state::text
+    AND d.desired_state = 'terminated' AND d.force_requested_at IS NOT NULL
+    AND (sqlc.narg(ids)::uuid[] IS NULL OR d.id = ANY(sqlc.narg(ids)::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = d.id AND h.target_type = 'deployment' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'force')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = d.state AND l.to_state = d.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY d.id
+LIMIT @lim;
+
+-- name: LockDeployments :many
+SELECT d.id
+FROM deployments d
+WHERE d.id = ANY(@ids::uuid[]) AND d.state = @from_state::text AND d.desired_state = @desired_state::text
+ORDER BY d.id
+FOR NO KEY UPDATE;
+
+-- name: MoveDeployments :many
+UPDATE deployments d
+SET state = @to_state::text,
+    state_changed_at = now(),
+    updated_at = now(),
+    target_revision_id = CASE
+        WHEN d.state = 'rolling_back' AND @to_state::text = 'ready'
+            THEN (SELECT g.current_revision_id FROM replica_groups g WHERE g.id = d.primary_replica_group_id)
+        ELSE d.target_revision_id
+    END,
+    target_replica_group_id = CASE WHEN @to_state::text IN ('terminating', 'terminated') THEN NULL ELSE d.target_replica_group_id END,
+    primary_replica_group_id = CASE WHEN @to_state::text = 'terminated' THEN NULL ELSE d.primary_replica_group_id END,
+    terminated_at = CASE WHEN @to_state::text = 'terminated' THEN now() ELSE d.terminated_at END
+WHERE d.id = ANY(@ids::uuid[]) AND d.state = @from_state::text
+RETURNING d.id;
+
+-- name: ForceGroups :many
+WITH old AS (
+    SELECT g.id, g.state
+    FROM replica_groups g
+    WHERE g.deployment_id = ANY(@deployment_ids::uuid[]) AND g.state <> 'terminated'
+    ORDER BY g.id
+    FOR NO KEY UPDATE
+)
+UPDATE replica_groups g
+SET state = 'terminated', state_changed_at = now(), updated_at = now(),
+    current_revision_id = NULL, target_revision_id = NULL,
+    desired_current_replica_count = 0, desired_target_replica_count = 0, traffic_weight = 0
+FROM old
+WHERE g.id = old.id
+RETURNING g.id, old.state AS from_state, g.session_group_id;
+
+-- name: ForceReplicas :many
+WITH old AS (
+    SELECT r.id, r.state
+    FROM replicas r
+    WHERE r.deployment_id = ANY(@deployment_ids::uuid[]) AND r.state <> 'terminated'
+    ORDER BY r.id
+    FOR NO KEY UPDATE
+)
+UPDATE replicas r
+SET state = 'terminated', traffic = 'inactive', state_changed_at = now(), updated_at = now()
+FROM old
+WHERE r.id = old.id
+RETURNING r.id, old.state AS from_state;
+
+-- name: UnfinishedSessionsOfReplicas :many
+SELECT s.id
+FROM sessions s
+WHERE s.replica_id = ANY(@replica_ids::uuid[]) AND s.state NOT IN ('terminated', 'cancelled')
+ORDER BY s.id;
+
+-- name: SoftDeleteSessionGroups :exec
+UPDATE session_groups
+SET deleted_at = COALESCE(deleted_at, now()), updated_at = now()
+WHERE id = ANY(@ids::uuid[]);
+
+-- name: PrepareTargets :many
+SELECT d.id, d.target_revision_id, d.project_id, d.owner_id, d.strategy,
+    COALESCE(d.desired_replica_count, d.replica_count)::int AS replicas,
+    pg.id AS primary_group_id, pg.current_revision_id,
+    tg.id AS target_group_id,
+    (d.strategy = 'rolling' OR pg.current_revision_id IS NULL) AS in_place
+FROM deployments d
+LEFT JOIN replica_groups pg ON pg.id = d.primary_replica_group_id
+LEFT JOIN replica_groups tg ON tg.id = d.target_replica_group_id
+WHERE d.state = 'deploying' AND d.desired_state = 'ready' AND d.target_revision_id IS NOT NULL
+    AND (
+        ((d.strategy = 'rolling' OR pg.current_revision_id IS NULL) AND pg.target_revision_id IS NOT NULL
+            AND pg.target_revision_id <> d.target_revision_id)
+        OR (d.strategy <> 'rolling' AND pg.current_revision_id IS NOT NULL
+            AND ((tg.id IS NOT NULL AND COALESCE(tg.target_revision_id, tg.current_revision_id) IS DISTINCT FROM d.target_revision_id)
+                OR (tg.id IS NULL AND d.target_revision_id IS DISTINCT FROM pg.current_revision_id)))
+    )
+    AND (sqlc.narg(ids)::uuid[] IS NULL OR d.id = ANY(sqlc.narg(ids)::uuid[]))
+    AND (sqlc.narg(skip)::uuid[] IS NULL OR NOT d.id = ANY(sqlc.narg(skip)::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = d.id AND h.target_type = 'deployment' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'prepare_target')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = d.state AND l.to_state = d.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY d.id
+LIMIT @lim;
+
+-- name: LockDeploying :many
+SELECT d.id
+FROM deployments d
+WHERE d.id = ANY(@ids::uuid[]) AND d.state = @state::text AND d.desired_state = 'ready'
+ORDER BY d.id
+FOR NO KEY UPDATE;
+
+-- name: RetargetGroup :exec
+UPDATE replica_groups g
+SET target_revision_id = CASE WHEN g.current_revision_id IS NOT DISTINCT FROM @target_revision::uuid THEN NULL ELSE @target_revision::uuid END,
+    desired_current_replica_count = CASE WHEN g.current_revision_id IS NOT DISTINCT FROM @target_revision::uuid THEN @replicas::int ELSE g.desired_current_replica_count END,
+    desired_target_replica_count = 0,
+    state_changed_at = now(), updated_at = now()
+WHERE g.id = @id;
+
+-- name: RestartDeployingClock :exec
+UPDATE deployments
+SET state_changed_at = now(), updated_at = now()
+WHERE id = @id;
+
+-- name: ClearTargetGroup :exec
+UPDATE deployments
+SET target_replica_group_id = NULL, state_changed_at = now(), updated_at = now()
+WHERE id = @id;
+
+-- name: InsertSessionGroup :one
+INSERT INTO session_groups (project_id, owner_user_id, placement_direction, placement_enforcement)
+VALUES (@project_id, @owner_id, 'spread', 'preferred')
+RETURNING id;
+
+-- name: InsertTargetReplicaGroup :one
+INSERT INTO replica_groups (deployment_id, target_revision_id, desired_current_replica_count, desired_target_replica_count,
+    traffic_weight, session_group_id, state, state_changed_at)
+VALUES (@deployment_id, @target_revision_id, 0, @replicas::int, 0, @session_group_id, 'deploying', now())
+RETURNING id;
+
+-- name: SetTargetGroup :exec
+UPDATE deployments
+SET target_replica_group_id = @group_id, state_changed_at = now(), updated_at = now()
+WHERE id = @id;
+
+-- name: TrafficTargets :many
+SELECT d.id, d.strategy, d.strategy_settings, pg.id AS primary_group_id, tg.id AS target_group_id, tg.traffic_weight,
+    extract(epoch FROM now() - tg.state_changed_at)::float8 AS ready_seconds,
+    extract(epoch FROM now() - COALESCE(tg.traffic_weight_changed_at, tg.state_changed_at))::float8 AS change_seconds
+FROM deployments d
+JOIN replica_groups tg ON tg.id = d.target_replica_group_id
+LEFT JOIN replica_groups pg ON pg.id = d.primary_replica_group_id
+WHERE d.state = 'deploying' AND d.desired_state = 'ready' AND tg.state = 'ready'
+    AND (tg.traffic_weight = 100
+        OR (d.strategy = 'canary'
+            AND COALESCE(tg.traffic_weight_changed_at, tg.state_changed_at)
+                + make_interval(secs => COALESCE((d.strategy_settings ->> 'step_interval_seconds')::int, 0)) <= now())
+        OR (d.strategy = 'blue_green' AND COALESCE(d.strategy_settings ->> 'auto_promote', 'false') = 'true'
+            AND tg.state_changed_at
+                + make_interval(secs => COALESCE((d.strategy_settings ->> 'promote_delay_seconds')::int, 0)) <= now()))
+    AND (sqlc.narg(ids)::uuid[] IS NULL OR d.id = ANY(sqlc.narg(ids)::uuid[]))
+    AND (sqlc.narg(skip)::uuid[] IS NULL OR NOT d.id = ANY(sqlc.narg(skip)::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = d.id AND h.target_type = 'deployment' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'shift_traffic')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = d.state AND l.to_state = d.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY d.id
+LIMIT @lim;
+
+-- name: SetGroupWeight :exec
+UPDATE replica_groups
+SET traffic_weight = @weight::int, traffic_weight_changed_at = now(), updated_at = now()
+WHERE id = @id;
+
+-- name: SwitchPrimaryGroup :exec
+UPDATE deployments
+SET primary_replica_group_id = target_replica_group_id, target_replica_group_id = NULL, updated_at = now()
+WHERE id = @id;
+
+-- name: RollbackTargets :many
+SELECT d.id, d.primary_replica_group_id, d.target_replica_group_id
+FROM deployments d
+WHERE d.state = 'rolling_back' AND d.desired_state = 'ready' AND d.target_replica_group_id IS NOT NULL
+    AND (sqlc.narg(ids)::uuid[] IS NULL OR d.id = ANY(sqlc.narg(ids)::uuid[]))
+    AND (sqlc.narg(skip)::uuid[] IS NULL OR NOT d.id = ANY(sqlc.narg(skip)::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = d.id AND h.target_type = 'deployment' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'rollback_traffic')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = d.state AND l.to_state = d.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY d.id
+LIMIT @lim;
+
+-- name: DropTargetGroup :exec
+UPDATE deployments
+SET target_replica_group_id = NULL, updated_at = now()
+WHERE id = @id;
+
+-- name: AutoScaleTargets :many
+SELECT d.id
+FROM deployments d
+JOIN replica_groups pg ON pg.id = d.primary_replica_group_id
+WHERE d.state IN ('ready', 'deploying') AND d.state = @from_state::text AND d.desired_state = 'ready'
+    AND pg.current_revision_id IS NOT NULL
+    AND EXISTS (
+        SELECT 1 FROM deployment_auto_scaling_rules r
+        WHERE r.deployment_id = d.id AND (r.last_triggered_at IS NULL OR r.last_triggered_at + make_interval(secs => r.cooldown_seconds) <= now())
+    )
+    AND (sqlc.narg(ids)::uuid[] IS NULL OR d.id = ANY(sqlc.narg(ids)::uuid[]))
+    AND (sqlc.narg(skip)::uuid[] IS NULL OR NOT d.id = ANY(sqlc.narg(skip)::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = d.id AND h.target_type = 'deployment' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'auto_scale')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = d.state AND l.to_state = d.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY d.id
+LIMIT @lim;
+
+-- name: AutoScaleRules :many
+SELECT r.id, r.deployment_id, r.metric_preset_id, (r.min_threshold IS NOT NULL)::bool AS has_min, COALESCE(r.min_threshold, 0)::float8 AS min_threshold,
+    (r.max_threshold IS NOT NULL)::bool AS has_max, COALESCE(r.max_threshold, 0)::float8 AS max_threshold,
+    r.step_size, r.min_replicas, r.max_replicas,
+    (r.last_triggered_at IS NULL OR r.last_triggered_at + make_interval(secs => r.cooldown_seconds) <= now())::bool AS cooled_down,
+    COALESCE(d.desired_replica_count, d.replica_count)::int AS replicas
+FROM deployment_auto_scaling_rules r
+JOIN deployments d ON d.id = r.deployment_id
+WHERE r.deployment_id = ANY(@deployment_ids::uuid[])
+ORDER BY r.deployment_id, r.created_at, r.id;
+
+-- name: ApplyAutoScale :execrows
+UPDATE deployments d
+SET desired_replica_count = @replicas::int, updated_at = now()
+WHERE d.id = @id AND d.state IN ('ready', 'deploying') AND d.desired_state = 'ready'
+    AND COALESCE(d.desired_replica_count, d.replica_count) = @expected::int;
+
+-- name: TouchAutoScaleRule :exec
+UPDATE deployment_auto_scaling_rules
+SET last_triggered_at = now(), updated_at = now()
+WHERE id = @id;
+
+-- name: RouteTargets :many
+SELECT d.id
+FROM deployments d
+LEFT JOIN runtime_objects ro ON ro.external_kind = 'route' AND ro.external_id = d.id::text
+WHERE d.state IN ('ready', 'deploying', 'rolling_back') AND d.state = @from_state::text
+    AND (
+        ro.id IS NULL OR ro.observed_at IS NULL
+        OR EXISTS (SELECT 1 FROM replica_groups g WHERE g.deployment_id = d.id
+            AND GREATEST(g.traffic_weight_changed_at, g.state_changed_at) > ro.observed_at)
+        OR EXISTS (SELECT 1 FROM replicas r WHERE r.deployment_id = d.id AND r.state_changed_at > ro.observed_at)
+    )
+    AND (sqlc.narg(ids)::uuid[] IS NULL OR d.id = ANY(sqlc.narg(ids)::uuid[]))
+    AND (sqlc.narg(skip)::uuid[] IS NULL OR NOT d.id = ANY(sqlc.narg(skip)::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = d.id AND h.target_type = 'deployment' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'put_route')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = d.state AND l.to_state = d.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY d.id
+LIMIT @lim;
+
+-- name: RouteDeployments :many
+SELECT d.id, d.open_to_public, now()::timestamptz AS snapshot
+FROM deployments d
+WHERE d.id = ANY(@ids::uuid[]) AND d.state IN ('ready', 'deploying', 'rolling_back')
+ORDER BY d.id;
+
+-- name: RouteGroups :many
+SELECT g.deployment_id, g.id, g.traffic_weight
+FROM replica_groups g
+WHERE g.deployment_id = ANY(@deployment_ids::uuid[]) AND g.state <> 'terminated'
+ORDER BY g.deployment_id, g.created_at, g.id;
+
+-- name: RouteReplicas :many
+SELECT r.deployment_id, r.replica_group_id, r.id
+FROM replicas r
+WHERE r.deployment_id = ANY(@deployment_ids::uuid[]) AND r.state = 'running' AND r.traffic = 'active'
+ORDER BY r.deployment_id, r.replica_group_id, r.created_at, r.id;
+
+-- name: MarkRoutePut :exec
+UPDATE runtime_objects
+SET observed_state = 'put', observed_at = @observed_at::timestamptz, observed = @observed::jsonb
+WHERE external_kind = 'route' AND external_id = @external_id::text;
+
+-- name: SetDeploymentURL :exec
+UPDATE deployments
+SET url = @url::text, updated_at = now()
+WHERE id = @id;
+
+-- name: RouteRemovalTargets :many
+SELECT d.id
+FROM deployments d
+WHERE d.state = 'terminating'
+    AND EXISTS (SELECT 1 FROM runtime_objects ro WHERE ro.target_type = 'deployment' AND ro.target_id = d.id AND ro.external_kind = 'route')
+    AND (sqlc.narg(ids)::uuid[] IS NULL OR d.id = ANY(sqlc.narg(ids)::uuid[]))
+    AND (sqlc.narg(skip)::uuid[] IS NULL OR NOT d.id = ANY(sqlc.narg(skip)::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = d.id AND h.target_type = 'deployment' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'delete_route')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = d.state AND l.to_state = d.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY d.id
+LIMIT @lim;
+
+-- name: CurrentReplicaGroups :many
+SELECT g.id, g.state
+FROM replica_groups g
+WHERE g.id = ANY(@ids::uuid[]);
+
+-- name: GroupStepBeginDeploying :many
+SELECT g.id
+FROM replica_groups g
+JOIN deployments d ON d.id = g.deployment_id
+WHERE g.state = 'ready' AND d.primary_replica_group_id = g.id AND d.state = 'deploying' AND d.desired_state = 'ready'
+    AND d.target_revision_id IS NOT NULL AND (d.strategy = 'rolling' OR g.current_revision_id IS NULL)
+    AND g.current_revision_id IS DISTINCT FROM d.target_revision_id AND g.target_revision_id IS NULL
+    AND (sqlc.narg(ids)::uuid[] IS NULL OR g.id = ANY(sqlc.narg(ids)::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = g.id AND h.target_type = 'replica_group' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'begin_deploying')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = g.state AND l.to_state = g.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY g.id
+LIMIT @lim;
+
+-- name: GroupStepFinishDeploying :many
+SELECT g.id
+FROM replica_groups g
+JOIN deployments d ON d.id = g.deployment_id
+WHERE g.state = 'deploying' AND d.state NOT IN ('rolling_back', 'terminating', 'terminated')
+    AND (g.id = d.primary_replica_group_id OR g.id = d.target_replica_group_id) AND (
+        (g.target_revision_id IS NOT NULL AND g.desired_target_replica_count = COALESCE(d.desired_replica_count, d.replica_count) AND g.desired_current_replica_count = 0
+            AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id) = COALESCE(d.desired_replica_count, d.replica_count) AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state = 'running' AND r.traffic = 'active' AND r.revision_id = g.target_revision_id) = COALESCE(d.desired_replica_count, d.replica_count) AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id) = 0)
+        OR (g.target_revision_id IS NULL AND g.desired_current_replica_count = COALESCE(d.desired_replica_count, d.replica_count)
+            AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id) = COALESCE(d.desired_replica_count, d.replica_count) AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state = 'running' AND r.traffic = 'active' AND r.revision_id = g.current_revision_id) = COALESCE(d.desired_replica_count, d.replica_count))
+    )
+    AND (sqlc.narg(ids)::uuid[] IS NULL OR g.id = ANY(sqlc.narg(ids)::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = g.id AND h.target_type = 'replica_group' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'finish_deploying')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = g.state AND l.to_state = g.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY g.id
+LIMIT @lim;
+
+-- name: GroupStepFinishRollingBack :many
+SELECT g.id
+FROM replica_groups g
+JOIN deployments d ON d.id = g.deployment_id
+WHERE g.state = 'deploying' AND d.state = 'rolling_back' AND d.primary_replica_group_id = g.id
+    AND (sqlc.narg(ids)::uuid[] IS NULL OR g.id = ANY(sqlc.narg(ids)::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = g.id AND h.target_type = 'replica_group' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'finish_rolling_back')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = g.state AND l.to_state = g.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY g.id
+LIMIT @lim;
+
+-- name: GroupStepBeginTerminating :many
+SELECT g.id
+FROM replica_groups g
+JOIN deployments d ON d.id = g.deployment_id
+WHERE g.state IN ('deploying', 'ready') AND g.state = @from_state::text
+    AND (d.state IN ('terminating', 'terminated')
+        OR (g.id IS DISTINCT FROM d.primary_replica_group_id AND g.id IS DISTINCT FROM d.target_replica_group_id))
+    AND (sqlc.narg(ids)::uuid[] IS NULL OR g.id = ANY(sqlc.narg(ids)::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = g.id AND h.target_type = 'replica_group' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'begin_terminating')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = g.state AND l.to_state = g.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY g.id
+LIMIT @lim;
+
+-- name: GroupStepFinishTerminating :many
+SELECT g.id
+FROM replica_groups g
+JOIN deployments d ON d.id = g.deployment_id
+WHERE g.state = 'terminating'
+    AND NOT EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.state <> 'terminated')
+    AND (sqlc.narg(ids)::uuid[] IS NULL OR g.id = ANY(sqlc.narg(ids)::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = g.id AND h.target_type = 'replica_group' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'finish_terminating')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = g.state AND l.to_state = g.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY g.id
+LIMIT @lim;
+
+-- name: LockReplicaGroups :many
+SELECT g.id
+FROM replica_groups g
+WHERE g.id = ANY(@ids::uuid[]) AND g.state = @from_state::text
+ORDER BY g.id
+FOR NO KEY UPDATE;
+
+-- name: MoveGroupsToDeploying :many
+UPDATE replica_groups g
+SET state = 'deploying', target_revision_id = d.target_revision_id, state_changed_at = now(), updated_at = now()
+FROM deployments d
+WHERE g.id = ANY(@ids::uuid[]) AND g.state = 'ready' AND d.primary_replica_group_id = g.id
+RETURNING g.id;
+
+-- name: MoveGroupsToReady :many
+UPDATE replica_groups g
+SET state = 'ready',
+    current_revision_id = COALESCE(g.target_revision_id, g.current_revision_id),
+    target_revision_id = NULL,
+    desired_current_replica_count = COALESCE(d.desired_replica_count, d.replica_count),
+    desired_target_replica_count = 0,
+    state_changed_at = now(), updated_at = now()
+FROM deployments d
+WHERE g.id = ANY(@ids::uuid[]) AND g.state = 'deploying' AND d.id = g.deployment_id
+RETURNING g.id;
+
+-- name: MoveGroupsToReadyRolledBack :many
+UPDATE replica_groups g
+SET state = 'ready',
+    target_revision_id = NULL,
+    desired_current_replica_count = CASE WHEN g.current_revision_id IS NULL THEN 0 ELSE COALESCE(d.desired_replica_count, d.replica_count) END,
+    desired_target_replica_count = 0,
+    state_changed_at = now(), updated_at = now()
+FROM deployments d
+WHERE g.id = ANY(@ids::uuid[]) AND g.state = 'deploying' AND d.id = g.deployment_id
+RETURNING g.id;
+
+-- name: MoveGroupsToTerminating :many
+UPDATE replica_groups g
+SET state = 'terminating', desired_current_replica_count = 0, desired_target_replica_count = 0, traffic_weight = 0,
+    state_changed_at = now(), updated_at = now()
+WHERE g.id = ANY(@ids::uuid[]) AND g.state = @from_state::text
+RETURNING g.id;
+
+-- name: MoveGroupsToTerminated :many
+UPDATE replica_groups g
+SET state = 'terminated', current_revision_id = NULL, target_revision_id = NULL,
+    state_changed_at = now(), updated_at = now()
+WHERE g.id = ANY(@ids::uuid[]) AND g.state = 'terminating'
+RETURNING g.id, g.session_group_id;
+
+-- name: GroupStepTargets :many
+SELECT g.id, (g.current_revision_id IS NOT NULL)::bool AS has_current, g.desired_current_replica_count, g.desired_target_replica_count,
+    COALESCE(d.desired_replica_count, d.replica_count)::int AS replicas, d.strategy, d.strategy_settings,
+    (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id)::int AS live_current
+FROM replica_groups g
+JOIN deployments d ON d.id = g.deployment_id
+WHERE g.state = 'deploying' AND g.target_revision_id IS NOT NULL
+    AND NOT (g.desired_current_replica_count = 0 AND g.desired_target_replica_count = COALESCE(d.desired_replica_count, d.replica_count))
+    AND g.desired_current_replica_count = (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id) AND g.desired_target_replica_count = (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id)
+    AND g.desired_target_replica_count = (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state = 'running' AND r.traffic = 'active' AND r.revision_id = g.target_revision_id)
+    AND d.state IN ('deploying')
+    AND (sqlc.narg(ids)::uuid[] IS NULL OR g.id = ANY(sqlc.narg(ids)::uuid[]))
+    AND (sqlc.narg(skip)::uuid[] IS NULL OR NOT g.id = ANY(sqlc.narg(skip)::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = g.id AND h.target_type = 'replica_group' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'step')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = g.state AND l.to_state = g.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY g.id
+LIMIT @lim;
+
+-- name: SetGroupCounts :exec
+UPDATE replica_groups
+SET desired_current_replica_count = @current::int, desired_target_replica_count = @target::int, updated_at = now()
+WHERE id = @id;
+
+-- name: GroupAlignTargets :many
+SELECT g.id, COALESCE(d.desired_replica_count, d.replica_count)::int AS replicas
+FROM replica_groups g
+JOIN deployments d ON d.id = g.deployment_id
+WHERE g.state = 'ready' AND d.primary_replica_group_id = g.id AND d.desired_state = 'ready'
+    AND g.current_revision_id IS NOT NULL
+    AND (g.desired_current_replica_count <> COALESCE(d.desired_replica_count, d.replica_count) OR g.desired_target_replica_count <> 0)
+    AND (sqlc.narg(ids)::uuid[] IS NULL OR g.id = ANY(sqlc.narg(ids)::uuid[]))
+    AND (sqlc.narg(skip)::uuid[] IS NULL OR NOT g.id = ANY(sqlc.narg(skip)::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = g.id AND h.target_type = 'replica_group' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'align')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = g.state AND l.to_state = g.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY g.id
+LIMIT @lim;
+
+-- name: GroupScaleTargets :many
+SELECT g.id
+FROM replica_groups g
+JOIN deployments d ON d.id = g.deployment_id
+WHERE g.state IN ('deploying', 'ready') AND g.state = @from_state::text AND d.desired_state = 'ready'
+    AND (g.id = d.primary_replica_group_id OR g.id = d.target_replica_group_id)
+    AND (
+        ((g.state = 'ready' OR g.target_revision_id IS NULL) AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id) <> g.desired_current_replica_count)
+        OR (g.state = 'deploying' AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id) > g.desired_current_replica_count)
+        OR (g.target_revision_id IS NOT NULL AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id) <> g.desired_target_replica_count)
+    )
+    AND (sqlc.narg(ids)::uuid[] IS NULL OR g.id = ANY(sqlc.narg(ids)::uuid[]))
+    AND (sqlc.narg(skip)::uuid[] IS NULL OR NOT g.id = ANY(sqlc.narg(skip)::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = g.id AND h.target_type = 'replica_group' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'scale')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = g.state AND l.to_state = g.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY g.id
+LIMIT @lim;
+
+-- name: GroupScaleFacts :many
+SELECT g.id, g.deployment_id, g.state, g.current_revision_id, g.target_revision_id,
+    g.desired_current_replica_count, g.desired_target_replica_count, g.session_group_id,
+    d.domain_id, d.project_id, d.owner_id, d.resource_group_id, d.agent_selection_policy,
+    (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id)::int AS live_current, (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id)::int AS live_target
+FROM replica_groups g
+JOIN deployments d ON d.id = g.deployment_id
+WHERE g.id = ANY(@ids::uuid[]) AND g.state = @from_state::text AND d.desired_state = 'ready'
+ORDER BY g.id;
+
+-- name: ScaleVictims :many
+SELECT r.id, r.state
+FROM replicas r
+WHERE r.replica_group_id = @group_id AND r.state IN ('creating', 'running')
+    AND r.revision_id IS NOT DISTINCT FROM sqlc.narg(revision_id)::uuid
+ORDER BY (r.state = 'running'), r.created_at, r.id
+LIMIT @lim;
+
+-- name: StopReplicas :many
+WITH old AS (
+    SELECT r.id, r.state
+    FROM replicas r
+    WHERE r.id = ANY(@ids::uuid[]) AND r.state IN ('creating', 'running')
+    ORDER BY r.id
+    FOR NO KEY UPDATE
+)
+UPDATE replicas r
+SET state = 'terminating', traffic = 'inactive', state_changed_at = now(), updated_at = now()
+FROM old
+WHERE r.id = old.id
+RETURNING r.id, old.state AS from_state;
+
+-- name: InsertReplica :one
+INSERT INTO replicas (deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic)
+VALUES (@deployment_id, @replica_group_id, @revision_id, 'creating', now(), 'inactive')
+RETURNING id;
+
+-- name: ScaleAgents :many
+SELECT a.agent_id
+FROM agent_deployment_relations a
+WHERE a.deployment_id = @deployment_id
+ORDER BY a.agent_id;
+
+-- name: RevisionForSession :one
+SELECT v.id, v.image_id, v.cluster_mode, v.cluster_size, v.environ, v.resource_opts, v.startup_command, v.bootstrap_script,
+    v.callback_url, v.model_vfolder_id, v.model_mount_destination, v.model_mount_subpath, v.model_mount_permission
+FROM deployment_revisions v
+WHERE v.id = @id;
+
+-- name: RevisionSlots :many
+SELECT s.resource_slot_type_id, s.quantity::text AS quantity
+FROM deployment_revision_resource_slots s
+WHERE s.deployment_revision_id = @revision_id
+ORDER BY s.resource_slot_type_id;
+
+-- name: RevisionMounts :many
+SELECT m.vfolder_id, m.mount_destination, m.subpath, m.mount_permission
+FROM deployment_revision_mounts m
+WHERE m.deployment_revision_id = @revision_id
+ORDER BY m.id;
+
+-- name: FailedTargets :many
+SELECT t.id::uuid AS id
+FROM unnest(@ids::uuid[]) AS t(id)
+WHERE EXISTS (
+    SELECT 1
+    FROM (
+        SELECT h.from_state, h.to_state, h.result
+        FROM transition_history h
+        WHERE h.target_id = t.id AND h.target_type = @target_type::text AND h.category = 'state'
+            AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = @phase::text)
+        ORDER BY h.created_at DESC, h.id DESC
+        LIMIT 1
+    ) l
+    WHERE l.result = 'failure' AND l.from_state = @state::text AND l.to_state = @state::text
+)
+ORDER BY t.id;
+
+-- name: CurrentReplicas :many
+SELECT r.id, r.state
+FROM replicas r
+WHERE r.id = ANY(@ids::uuid[]);
+
+-- name: ReplicaStepBeginRunning :many
+SELECT r.id
+FROM replicas r
+WHERE r.state = 'creating' AND EXISTS (SELECT 1 FROM sessions s WHERE s.replica_id = r.id AND s.state = 'running')
+    AND (sqlc.narg(ids)::uuid[] IS NULL OR r.id = ANY(sqlc.narg(ids)::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = r.id AND h.target_type = 'replica' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'begin_running')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = r.state AND l.to_state = r.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY r.id
+LIMIT @lim;
+
+-- name: ReplicaStepFailCreating :many
+SELECT r.id
+FROM replicas r
+WHERE r.state = 'creating' AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.replica_id = r.id AND s.state NOT IN ('terminated', 'cancelled'))
+    AND (sqlc.narg(ids)::uuid[] IS NULL OR r.id = ANY(sqlc.narg(ids)::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = r.id AND h.target_type = 'replica' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'fail_creating')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = r.state AND l.to_state = r.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY r.id
+LIMIT @lim;
+
+-- name: ReplicaStepBeginTerminating :many
+SELECT r.id, NOT (g.state IN ('terminating', 'terminated') OR (r.revision_id IS DISTINCT FROM g.current_revision_id AND r.revision_id IS DISTINCT FROM g.target_revision_id)) AS failed
+FROM replicas r
+JOIN replica_groups g ON g.id = r.replica_group_id
+WHERE r.state IN ('creating', 'running') AND r.state = @from_state::text AND (
+        (r.state = 'creating' AND (g.state IN ('terminating', 'terminated') OR (r.revision_id IS DISTINCT FROM g.current_revision_id AND r.revision_id IS DISTINCT FROM g.target_revision_id))
+            AND EXISTS (SELECT 1 FROM sessions s WHERE s.replica_id = r.id AND s.state NOT IN ('terminated', 'cancelled'))
+            AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.replica_id = r.id AND s.state = 'running'))
+        OR (r.state = 'running' AND ((g.state IN ('terminating', 'terminated') OR (r.revision_id IS DISTINCT FROM g.current_revision_id AND r.revision_id IS DISTINCT FROM g.target_revision_id)) OR (r.state = 'running' AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.replica_id = r.id AND s.state NOT IN ('stopping', 'stopped', 'terminating', 'terminated', 'cancelled'))))))
+    AND (sqlc.narg(ids)::uuid[] IS NULL OR r.id = ANY(sqlc.narg(ids)::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = r.id AND h.target_type = 'replica' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'begin_terminating')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = r.state AND l.to_state = r.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY r.id
+LIMIT @lim;
+
+-- name: ReplicaStepFinishTerminating :many
+SELECT r.id
+FROM replicas r
+WHERE r.state = 'terminating' AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.replica_id = r.id AND s.state NOT IN ('terminated', 'cancelled'))
+    AND (sqlc.narg(ids)::uuid[] IS NULL OR r.id = ANY(sqlc.narg(ids)::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = r.id AND h.target_type = 'replica' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'finish_terminating')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = r.state AND l.to_state = r.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY r.id
+LIMIT @lim;
+
+-- name: LockReplicas :many
+SELECT r.id
+FROM replicas r
+WHERE r.id = ANY(@ids::uuid[]) AND r.state = @from_state::text
+ORDER BY r.id
+FOR NO KEY UPDATE;
+
+-- name: GroupsOfReplicas :many
+SELECT r.id AS replica_id, g.id AS group_id, g.state AS group_state
+FROM replicas r
+JOIN replica_groups g ON g.id = r.replica_group_id
+JOIN deployments d ON d.id = g.deployment_id
+WHERE r.id = ANY(@ids::uuid[]) AND g.state IN ('deploying', 'ready')
+    AND (g.id = d.primary_replica_group_id OR g.id = d.target_replica_group_id)
+ORDER BY g.id, r.id;
+
+-- name: MoveReplicasToRunning :many
+UPDATE replicas r
+SET state = 'running', traffic = 'active', state_changed_at = now(), updated_at = now()
+WHERE r.id = ANY(@ids::uuid[]) AND r.state = 'creating'
+RETURNING r.id;
+
+-- name: MoveReplicasToTerminated :many
+UPDATE replicas r
+SET state = 'terminated', traffic = 'inactive', state_changed_at = now(), updated_at = now()
+WHERE r.id = ANY(@ids::uuid[]) AND r.state = @from_state::text
+RETURNING r.id;
+
+-- name: MoveReplicasToTerminating :many
+UPDATE replicas r
+SET state = 'terminating', traffic = 'inactive', state_changed_at = now(), updated_at = now()
+WHERE r.id = ANY(@ids::uuid[]) AND r.state = @from_state::text
+RETURNING r.id;
+
+-- name: SessionsToTerminate :many
+SELECT r.id, s.id AS session_id
+FROM replicas r
+JOIN sessions s ON s.replica_id = r.id
+WHERE r.id = ANY(@ids::uuid[]) AND r.state = 'terminating'
+    AND s.state NOT IN ('terminating', 'terminated', 'cancelled')
+ORDER BY r.id;
+
+-- name: ReplicaTerminateTargets :many
+SELECT r.id
+FROM replicas r
+LEFT JOIN deployment_revisions v ON v.id = r.revision_id
+WHERE r.state = 'terminating'
+    AND EXISTS (SELECT 1 FROM sessions s WHERE s.replica_id = r.id AND s.state NOT IN ('terminating', 'terminated', 'cancelled'))
+    AND (
+        r.state_changed_at + make_interval(secs => COALESCE(v.termination_grace_period, 0)::float8) <= now()
+        OR EXISTS (
+            SELECT 1 FROM transition_history h
+            WHERE h.target_id = r.id AND h.target_type = 'replica' AND h.category = 'state'
+                AND h.from_state = 'creating' AND h.to_state = 'terminating'
+        )
+    )
+    AND (sqlc.narg(ids)::uuid[] IS NULL OR r.id = ANY(sqlc.narg(ids)::uuid[]))
+    AND (sqlc.narg(skip)::uuid[] IS NULL OR NOT r.id = ANY(sqlc.narg(skip)::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = r.id AND h.target_type = 'replica' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'terminate_session')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = r.state AND l.to_state = r.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY r.id
+LIMIT @lim;

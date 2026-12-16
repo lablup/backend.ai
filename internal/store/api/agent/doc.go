@@ -1,0 +1,30 @@
+// Package agentstore is the store of the agent entity and of its resource field that the API
+// server uses. A method runs one operation as
+// one transaction through internal/store/api/pipeline: the gate decides, the body reads, calls
+// the rule functions of internal/domain/agent and writes, and the audit record of a write
+// commits with it (a read has none). There is no service layer.
+//
+//   - Get, BulkGet, Update, PartialBulkUpdate, Purge and PartialBulkPurge are one line each that
+//     calls internal/store/api/standard with agentRows. An update writes `schedulable` only.
+//     A purge needs the status LOST or TERMINATED and no kernel that refers to the agent; it
+//     deletes the runtime object and its observations with the row, and the resources, the
+//     image relations and the session and deployment designations go with the row.
+//   - Move changes the resource group and the owner scope in one transaction. It refuses an
+//     agent that holds an active kernel, or that an unfinished session or deployment of another
+//     group designates, unless force is set; then those sessions are set to be terminated and
+//     the designations are deleted in the same transaction.
+//   - GlobalSearch is a standard.GlobalSearch with agentRows, a standard.Filler that reads the
+//     status and the resources of the page. ScopedSearch reads the agents of the resource groups
+//     of the scope (a domain, a project or a user reads the groups related to it), and
+//     ListUnderGroups is the list of ResourceGroup.agents. GlobalAggregate counts the agents by
+//     status, resource group, schedulable and architecture.
+//   - InstalledImages and InstalledAgents read agent_image_relations: the image ids of an
+//     agent, and the agents an image is installed on.
+//   - ResourceGlobalSearch, ResourceScopedSearch (the READ of each agent), ResourceGlobalAggregate and
+//     ResourceScopedAggregates read the agent resources. A filter on the slot name, resource group,
+//     status or schedulable takes equals and in, and the aggregate does not group by resource group.
+//   - The report an agent sends is stored by internal/store/worker/agent, not here: it has no
+//     acting user and no gate.
+//
+// It imports internal/domain and internal/store/common and internal/store/api.
+package agentstore

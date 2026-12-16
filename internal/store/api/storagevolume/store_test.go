@@ -1,0 +1,423 @@
+package storagevolumestore_test
+
+import (
+	"context"
+	"errors"
+	"net/netip"
+	"slices"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/domain/patch"
+	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	"github.com/lablup/backend.ai/internal/domain/storagevolume"
+	"github.com/lablup/backend.ai/internal/store/api/audit"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
+	storagevolumestore "github.com/lablup/backend.ai/internal/store/api/storagevolume"
+	"github.com/lablup/backend.ai/internal/store/api/writepos"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/history"
+)
+
+type dropAudit struct{}
+
+func (dropAudit) Record(context.Context, pgx.Tx, audit.Entry) error { return nil }
+
+func actorCtx(role rbac.SystemRole, user entity.UserID, domain entity.DomainID) context.Context {
+	ctx := requestctx.WithRequestID(context.Background(), "request-1")
+	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
+	u := requestctx.ActorUser{ID: user, Role: role, DomainID: domain}
+	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
+}
+
+func userCtx(role rbac.SystemRole) context.Context {
+	return actorCtx(role, entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7())))
+}
+
+type env struct {
+	store       *storagevolumestore.Store
+	pool        *pgxpool.Pool
+	admin, user context.Context
+}
+
+func newEnv(t *testing.T) env {
+	t.Helper()
+	pool := dbtest.New(t)
+	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := storagevolumestore.New(storagevolumestore.Deps{
+		Pools:     db.NewPools(pool, nil, nil, ""),
+		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
+		Audit:     dropAudit{},
+		History:   history.New(),
+		Positions: writepos.New(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return env{store: store, pool: pool, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User)}
+}
+
+// inReplica runs fn in a transaction with the foreign keys off: the fixtures of the tables
+// other entities own need no rows of their parents. The transaction is committed.
+func (e env) inReplica(t *testing.T, fn func(tx pgx.Tx)) {
+	t.Helper()
+	tx, err := e.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
+	if _, err := tx.Exec(t.Context(), `SET LOCAL session_replication_role = replica`); err != nil {
+		t.Fatal(err)
+	}
+	fn(tx)
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func mustExec(t *testing.T, tx pgx.Tx, sql string, args ...any) {
+	t.Helper()
+	if _, err := tx.Exec(t.Context(), sql, args...); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+}
+
+func (e env) group(t *testing.T) uuid.UUID {
+	t.Helper()
+	id := uuid.Must(uuid.NewV7())
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO storage_groups (id, name) VALUES ($1, $2)`, id, id.String()); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func (e env) policy(t *testing.T, permissions ...string) uuid.UUID {
+	t.Helper()
+	id := uuid.Must(uuid.NewV7())
+	if permissions == nil {
+		permissions = []string{}
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO storage_policies (id, name, permissions) VALUES ($1, $2, $3)`, id, id.String(), permissions); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// world is a user in a project of a domain.
+type world struct {
+	user, project, domain uuid.UUID
+}
+
+// worldPolicies are the storage policies of the user, the project and the domain. The user
+// always has one; a nil policy of the project or the domain is null.
+type worldPolicies struct {
+	user            uuid.UUID
+	project, domain *uuid.UUID
+	projectDeleted  bool
+}
+
+func (e env) world(t *testing.T, p worldPolicies) world {
+	t.Helper()
+	w := world{user: uuid.Must(uuid.NewV7()), project: uuid.Must(uuid.NewV7()), domain: uuid.Must(uuid.NewV7())}
+	userNode, projectNode := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	state := "ready"
+	if p.projectDeleted {
+		state = "deleted"
+	}
+	e.inReplica(t, func(tx pgx.Tx) {
+		mustExec(t, tx, `INSERT INTO domains (id, name, state, storage_policy_id) VALUES ($1, 'd-'||gen_random_uuid()::text, 'ready', $2)`, w.domain, p.domain)
+		mustExec(t, tx, `INSERT INTO users (id, username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id)
+			VALUES ($1, 'u-'||gen_random_uuid()::text, gen_random_uuid()::text||'@example.com', $2, 'user', 'p', false, gen_random_uuid(), $3)`, w.user, w.domain, p.user)
+		mustExec(t, tx, `INSERT INTO projects (id, domain_id, name, type, state, deleted_at, total_resource_slots, allowed_vfolder_hosts, resource_policy, storage_policy_id)
+			VALUES ($1, $2, 'g-'||gen_random_uuid()::text, 'general', $3::varchar, CASE WHEN $3::varchar = 'ready' THEN NULL ELSE now() END, '{}', '{}', 'p', $4)`, w.project, w.domain, state, p.project)
+		mustExec(t, tx, `INSERT INTO virtual_entities (id, entity_type, entity_id) VALUES ($1, 'user', $2)`, userNode, w.user)
+		mustExec(t, tx, `INSERT INTO virtual_entities (id, entity_type, entity_id) VALUES ($1, 'project', $2)`, projectNode, w.project)
+		mustExec(t, tx, `INSERT INTO entity_memberships (virtual_entity_id, member_entity_id, capped) VALUES ($1, $2, false)`, projectNode, userNode)
+	})
+	return w
+}
+
+func (w world) ctx() context.Context {
+	return actorCtx(rbac.Superadmin, entity.NewID[entity.UserKind](w.user), entity.NewID[entity.DomainKind](w.domain))
+}
+
+// assignee is the user, the project or the domain that holds a storage group assignment.
+type assignee struct {
+	table, column string
+	id            uuid.UUID
+}
+
+func (w world) asUser() assignee {
+	return assignee{"user_storage_group_assignments", "user_id", w.user}
+}
+
+func (w world) asProject() assignee {
+	return assignee{"project_storage_group_assignments", "project_id", w.project}
+}
+
+func (w world) asDomain() assignee {
+	return assignee{"domain_storage_group_assignments", "domain_id", w.domain}
+}
+
+func (e env) assign(t *testing.T, to assignee, group, policy uuid.UUID) {
+	t.Helper()
+	e.inReplica(t, func(tx pgx.Tx) {
+		mustExec(t, tx, `INSERT INTO `+to.table+` (`+to.column+`, storage_group_id, storage_policy_id) VALUES ($1, $2, $3)`, to.id, group, policy)
+	})
+}
+
+// permissionsByName returns the permissions MyPermissions gives per volume name.
+func (e env) permissionsByName(t *testing.T, w world) map[string][]string {
+	t.Helper()
+	list, err := e.store.MyPermissions(w.ctx())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make(map[string][]string, len(list))
+	for _, item := range list {
+		names := make([]string, len(item.Permissions))
+		for i, p := range item.Permissions {
+			names[i] = p.Name()
+		}
+		slices.Sort(names)
+		got[item.Name] = names
+	}
+	return got
+}
+
+func (e env) volume(t *testing.T, name string, group *uuid.UUID) entity.StorageVolumeID {
+	t.Helper()
+	var id uuid.UUID
+	if err := e.pool.QueryRow(t.Context(),
+		`INSERT INTO storage_volumes (name, storage_group_id) VALUES ($1, $2) RETURNING id`, name, group).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return entity.NewID[entity.StorageVolumeKind](id)
+}
+
+func TestGetUpdateAndSearch(t *testing.T) {
+	e := newEnv(t)
+	s, admin, user := e.store, e.admin, e.user
+	id := e.volume(t, "vol", nil)
+	got, err := s.Get(admin, id)
+	if err != nil || got.Name != "vol" || got.State != lifecycle.StateReady {
+		t.Fatalf("Get() = %+v, %v", got, err)
+	}
+	upd, err := s.Update(admin, id, storagevolume.UpdateInput{
+		StatusStaleAfterSeconds: patch.Set(120),
+		UsageExposure:           patch.Set([]storagevolume.UsageField{storagevolume.UsageUsedBytes}),
+	})
+	if err != nil || int(upd.StatusStaleAfter.Seconds()) != 120 || !slices.Equal(upd.UsageExposure, []storagevolume.UsageField{storagevolume.UsageUsedBytes}) {
+		t.Fatalf("Update() = %+v, %v", upd, err)
+	}
+	if _, err := s.Update(user, id, storagevolume.UpdateInput{StatusStaleAfterSeconds: patch.Set(1)}); err == nil {
+		t.Error("a user with no permission cannot update")
+	}
+	if _, err := s.Update(admin, id, storagevolume.UpdateInput{StatusStaleAfterSeconds: patch.Set(0)}); err == nil {
+		t.Error("a stale after under one second is invalid input")
+	}
+	res, err := s.GlobalSearch(admin, storagevolume.SearchInput{})
+	if err != nil || res.Total != 1 {
+		t.Errorf("GlobalSearch() = %+v, %v", res, err)
+	}
+}
+
+// userWithUpdate is a user who holds UPDATE on every storage volume and is not a superadmin.
+func (e env) userWithUpdate(t *testing.T) context.Context {
+	t.Helper()
+	singletons, err := rbacstore.LoadSingletons(t.Context(), e.pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := e.world(t, worldPolicies{user: e.policy(t)})
+	var role uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO roles (name, source, state, scope_type, scope_id) VALUES ($1, 'custom', 'ready', $2, $3) RETURNING id`,
+		"role-"+uuid.Must(uuid.NewV7()).String(), string(singletons.Global.Type), singletons.Global.UUID).Scan(&role); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`,
+		role, string(storagevolume.Type()), int16(rbac.PermissionUpdate)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, w.user, role); err != nil {
+		t.Fatal(err)
+	}
+	u := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](w.user), Role: rbac.User}
+	ctx := requestctx.WithRequestID(context.Background(), "request-2")
+	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
+	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
+}
+
+func TestStorageGroupChangeNeedsTheSuperadmin(t *testing.T) {
+	e := newEnv(t)
+	user := e.userWithUpdate(t)
+	group := e.group(t)
+	gated, plain := e.volume(t, "gated", nil), e.volume(t, "plain", nil)
+	if _, err := e.store.Update(user, gated, storagevolume.UpdateInput{StorageGroupID: patch.Set(entity.NewID[entity.StorageGroupKind](group))}); !errors.Is(err, errcode.Forbidden) {
+		t.Errorf("a user sets the storage group: %v, want forbidden", err)
+	}
+	if _, err := e.store.Update(user, plain, storagevolume.UpdateInput{StatusStaleAfterSeconds: patch.Set(60)}); err != nil {
+		t.Errorf("a user edits another field: %v", err)
+	}
+	items := []storagevolume.UpdateItem{
+		{ID: gated, Input: storagevolume.UpdateInput{StorageGroupID: patch.Set(entity.NewID[entity.StorageGroupKind](group))}},
+		{ID: plain, Input: storagevolume.UpdateInput{StatusStaleAfterSeconds: patch.Set(90)}},
+	}
+	res, err := e.store.PartialBulkUpdate(user, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Successes) != 1 || res.Successes[0].ID != plain || len(res.Failed) != 1 ||
+		res.Failed[0].ID != gated || !errors.Is(res.Failed[0].Err, errcode.Forbidden) {
+		t.Errorf("bulk update by a user: %+v", res)
+	}
+	if got, err := e.store.Get(e.admin, gated); err != nil || got.StorageGroupID != nil {
+		t.Errorf("after the refusal the storage group = %v, %v, want none", got.StorageGroupID, err)
+	}
+	res, err = e.store.PartialBulkUpdate(e.admin, items)
+	if err != nil || len(res.Successes) != 2 || len(res.Failed) != 0 || res.Successes[0].ID != gated {
+		t.Errorf("bulk update by the superadmin: %+v, %v", res, err)
+	}
+	twice := []storagevolume.UpdateItem{items[0], {ID: gated, Input: storagevolume.UpdateInput{StatusStaleAfterSeconds: patch.Set(30)}}}
+	if _, err := e.store.PartialBulkUpdate(e.admin, twice); !errors.Is(err, errcode.InvalidInput) {
+		t.Errorf("a volume named twice: %v, want invalid input", err)
+	}
+}
+
+func TestSoftDeleteAndRestore(t *testing.T) {
+	e := newEnv(t)
+	s, admin := e.store, e.admin
+	id := e.volume(t, "vol", nil)
+	v, err := s.SoftDelete(admin, id)
+	if err != nil || v.State != lifecycle.StateDeleted || v.DeletedAt == nil {
+		t.Fatalf("SoftDelete() = %+v, %v", v, err)
+	}
+	ready, err := s.GlobalSearch(admin, storagevolume.SearchInput{})
+	if err != nil || ready.Total != 0 {
+		t.Errorf("a search with no state returns the ready volumes: %+v, %v", ready, err)
+	}
+	deleted := storagevolume.Filter{State: &query.EnumFilter[lifecycle.State]{Equals: new(lifecycle.StateDeleted)}}
+	all, err := s.GlobalSearch(admin, storagevolume.SearchInput{Filter: deleted})
+	if err != nil || all.Total != 1 {
+		t.Errorf("a search for the deleted state = %+v, %v", all, err)
+	}
+	r, err := s.Restore(admin, id)
+	if err != nil || r.State != lifecycle.StateReady || r.DeletedAt != nil {
+		t.Fatalf("Restore() = %+v, %v", r, err)
+	}
+	if _, err := s.Get(admin, entity.NewID[entity.StorageVolumeKind](uuid.Must(uuid.NewV7()))); err == nil {
+		t.Error("a volume that does not exist is not found")
+	} else if k, ok := errcode.KindOf(err); !ok || k != errcode.NotFound {
+		t.Errorf("kind = %v, want NotFound", k)
+	}
+}
+
+func TestMyPermissions(t *testing.T) {
+	e := newEnv(t)
+	group, other := e.group(t), e.group(t)
+	policy := e.policy(t, "create-vfolder", "mount-in-session")
+	w := e.world(t, worldPolicies{user: e.policy(t)})
+	inGroup := e.volume(t, "in-group", &group)
+	e.volume(t, "other-group", &other)
+	e.volume(t, "no-group", nil)
+	e.assign(t, w.asUser(), group, policy)
+	list, err := e.store.MyPermissions(w.ctx())
+	if err != nil || len(list) != 1 {
+		t.Fatalf("MyPermissions() = %+v, %v; a volume with no permission is not listed", list, err)
+	}
+	if list[0].VolumeID != inGroup || list[0].Name != "in-group" {
+		t.Errorf("volume = %+v, want the volume of the assigned storage group", list[0])
+	}
+	want := []storagevolume.Permission{storagevolume.PermissionCreate, storagevolume.PermissionMountInSession}
+	got := slices.Clone(list[0].Permissions)
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("permissions = %v, want %v", got, want)
+	}
+}
+
+func TestMyPermissionsFollowTheStoragePolicyOfTheOwners(t *testing.T) {
+	e := newEnv(t)
+	group := e.group(t)
+	read := e.policy(t, "download-file")
+	write := e.policy(t, "upload-file")
+	invite := e.policy(t, "invite-others")
+	cases := []struct {
+		name   string
+		build  func(t *testing.T) world
+		volume *uuid.UUID
+		want   []string
+	}{
+		{"policy of the user", func(t *testing.T) world { return e.world(t, worldPolicies{user: read}) }, nil, []string{"download_file"}},
+		{"policy of the project", func(t *testing.T) world {
+			return e.world(t, worldPolicies{user: e.policy(t), project: &write})
+		}, nil, []string{"upload_file"}},
+		{"policy of the domain", func(t *testing.T) world {
+			return e.world(t, worldPolicies{user: e.policy(t), domain: &invite})
+		}, nil, []string{"invite_others"}},
+		{"policy of a deleted project is not counted", func(t *testing.T) world {
+			return e.world(t, worldPolicies{user: e.policy(t), project: &write, projectDeleted: true})
+		}, nil, nil},
+		{"union of the policies of the user, the project and the domain", func(t *testing.T) world {
+			return e.world(t, worldPolicies{user: read, project: &write, domain: &invite})
+		}, &group, []string{"download_file", "invite_others", "upload_file"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			w := c.build(t)
+			name := "vol-" + uuid.Must(uuid.NewV7()).String()
+			e.volume(t, name, c.volume)
+			got := e.permissionsByName(t, w)[name]
+			if !slices.Equal(got, c.want) {
+				t.Errorf("permissions = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+func TestMyPermissionsFollowTheGroupAssignments(t *testing.T) {
+	e := newEnv(t)
+	group, other := e.group(t), e.group(t)
+	w := e.world(t, worldPolicies{user: e.policy(t)})
+	e.volume(t, "in", &group)
+	e.volume(t, "out", &other)
+	e.assign(t, w.asProject(), group, e.policy(t, "modify-vfolder"))
+	e.assign(t, w.asDomain(), group, e.policy(t, "delete-vfolder"))
+	e.assign(t, w.asUser(), group, e.policy(t, "create-vfolder"))
+	got := e.permissionsByName(t, w)
+	if want := []string{"create", "delete", "modify"}; !slices.Equal(got["in"], want) {
+		t.Errorf("permissions of the volume in the group = %v, want %v", got["in"], want)
+	}
+	if _, ok := got["out"]; ok {
+		t.Errorf("the volume of another group is listed: %v", got["out"])
+	}
+}
+
+func TestMyPermissionsAreEmptyWithoutAssignments(t *testing.T) {
+	e := newEnv(t)
+	e.volume(t, "vol", nil)
+	list, err := e.store.MyPermissions(e.admin)
+	if err != nil || len(list) != 0 {
+		t.Errorf("MyPermissions() = %+v, %v; a user with no assignment has no volume", list, err)
+	}
+}
+
+func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
+	e := newEnv(t)
+	spec, orders := storagevolumestore.SpecOf(e.store)
+	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+}

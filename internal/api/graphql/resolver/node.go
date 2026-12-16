@@ -57,9 +57,17 @@ type requestLoaders struct {
 	// `ContainerRegistryNamespace.images`.
 	imageAliases    *aliasLists
 	namespaceImages *namespaceImageLists
-	labels          *entityLabelListLoader
-	presets         *metricPresetListLoader
-	sessions        *sessionLoaders
+	// storageNamespaces and storageVolumes are the loaders of `ArtifactStorage.namespaces` and
+	// `StorageBackend.storageVolumes`.
+	storageNamespaces *storageNamespaceLists
+	storageVolumes    *storageVolumeLists
+	labels            *entityLabelListLoader
+	presets           *metricPresetListLoader
+	sessions          *sessionLoaders
+	// storageAssignments are the loaders of `User.storageGroupAssignments` and
+	// `Project.storageGroupAssignments`.
+	storageAssignments *storageAssignmentLoaders
+	resourceGroups     *resourceGroupLoaders
 }
 
 // newLoaders returns the loaders of a request. A loader caches what it read, so it lives as
@@ -80,13 +88,17 @@ func (r *Resolver) newLoaders() *requestLoaders {
 	}
 	r.addNodeLoaders(r, opts, nodes)
 	return &requestLoaders{
-		nodes:           nodes,
-		registries:      newRegistryListLoader(r, opts...),
-		imageAliases:    newListLoader(r.aliasListRead, opts...),
-		namespaceImages: newListLoader(r.namespaceImagesRead, opts...),
-		labels:          newEntityLabelListLoader(r, opts...),
-		presets:         newMetricPresetListLoader(r, opts...),
-		sessions:        newSessionLoaders(r, opts...),
+		nodes:              nodes,
+		registries:         newRegistryListLoader(r, opts...),
+		imageAliases:       newListLoader(r.aliasListRead, opts...),
+		namespaceImages:    newListLoader(r.namespaceImagesRead, opts...),
+		storageNamespaces:  newListLoader(r.storageNamespacesRead, opts...),
+		storageVolumes:     newListLoader(r.storageVolumesRead, opts...),
+		labels:             newEntityLabelListLoader(r, opts...),
+		presets:            newMetricPresetListLoader(r, opts...),
+		sessions:           newSessionLoaders(r, opts...),
+		storageAssignments: newStorageAssignmentLoaders(r, opts...),
+		resourceGroups:     newResourceGroupLoaders(r, nodes[resourceGroupTypeName], opts...),
 	}
 }
 

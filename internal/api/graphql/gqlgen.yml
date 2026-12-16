@@ -358,6 +358,8 @@ models:
         resolver: true
       storageProfile:
         resolver: true
+      storageGroupAssignments:
+        resolver: true
       sessionProfile:
         resolver: true
       creator:
@@ -679,6 +681,8 @@ models:
       storagePolicy:
         resolver: true
       storageProfile:
+        resolver: true
+      storageGroupAssignments:
         resolver: true
       sessionProfile:
         resolver: true

@@ -13,6 +13,8 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/registryclient"
 	"github.com/lablup/backend.ai/internal/domain/registrynamespace"
 )
 
@@ -34,6 +36,41 @@ type NamespaceOps interface {
 	capability.GlobalOffsetSearcher[registrynamespace.SearchInput, registrynamespace.Namespace]
 	capability.GlobalAggregator[registrynamespace.AggregateInput]
 	UpdateIsGlobal(ctx context.Context, id entity.ContainerRegistryNamespaceID, in registrynamespace.IsGlobalInput) (registrynamespace.Namespace, error)
+	// IssueWebhookSecret makes a webhook secret and returns it, shown once.
+	IssueWebhookSecret(ctx context.Context, id entity.ContainerRegistryNamespaceID) (registrynamespace.IssuedSecret, error)
+	// GetQuota reads the storage quota of the namespace from the registry.
+	GetQuota(ctx context.Context, id entity.ContainerRegistryNamespaceID) (registryclient.Quota, error)
+	// SetQuota sets the storage quota of the namespace in the registry.
+	SetQuota(ctx context.Context, id entity.ContainerRegistryNamespaceID, limitBytes int64) (registryclient.Quota, error)
+	// DeleteQuota removes the storage quota of the namespace in the registry.
+	DeleteQuota(ctx context.Context, id entity.ContainerRegistryNamespaceID) (registryclient.Quota, error)
+}
+
+// ScanOps are the operations of the scan of a container registry namespace the API calls.
+type ScanOps interface {
+	Get(ctx context.Context, id entity.ContainerRegistryNamespaceScanID) (registrynamespace.Scan, error)
+	// Request asks for a scan and returns its row without waiting for the worker.
+	Request(ctx context.Context, id entity.ContainerRegistryNamespaceID, in registrynamespace.ScanInput) (registrynamespace.Scan, error)
+	// ListByNamespace reads one page of the scans under each namespace of the input in one
+	// read; a namespace the caller may not read is in Failed.
+	ListByNamespace(ctx context.Context, in registrynamespace.ScanListInput) (query.Partial[entity.ContainerRegistryNamespaceID, registrynamespace.ScanList], error)
+	// Receive handles a Harbor webhook. It takes no user: the secret in the input is the proof.
+	Receive(ctx context.Context, in registrynamespace.WebhookInput) error
+}
+
+// ProjectOps are the operations of the relation of projects and container registry namespaces
+// the API calls. A link of a pair related already is a conflict, and an unlink, a change of the
+// default or a read of a pair that is not related is not found.
+type ProjectOps interface {
+	capability.Linker[registrynamespace.ProjectRelation]
+	capability.GlobalOffsetSearcher[registrynamespace.ProjectSearchInput, registrynamespace.ProjectRelation]
+	// UpdateDefault sets or clears the default of a relation.
+	UpdateDefault(ctx context.Context, item registrynamespace.ProjectRelation) (registrynamespace.ProjectRelation, error)
+	// ListByProject reads one page of the relations under each project of the input in one
+	// read; a project the caller may not read is in Failed.
+	ListByProject(ctx context.Context, in registrynamespace.ProjectListInput) (query.Partial[entity.ProjectID, registrynamespace.ProjectList], error)
+	// ListByNamespace reads one page of the relations under each namespace of the input.
+	ListByNamespace(ctx context.Context, in registrynamespace.NamespaceProjectListInput) (query.Partial[entity.ContainerRegistryNamespaceID, registrynamespace.NamespaceProjectList], error)
 }
 
 // UnsupportedIncludeEmpty is the message of an enum group that sets includeEmpty.

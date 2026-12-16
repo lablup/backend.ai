@@ -24,13 +24,20 @@ import (
 
 // Handler implements the generated strict server interface of the tag.
 type Handler struct {
-	ops registryapi.NamespaceOps
+	ops   registryapi.NamespaceOps
+	scans registryapi.ScanOps
+}
+
+// Ops are the operations the routes of the tag call: the namespace and its scans.
+type Ops struct {
+	Namespaces registryapi.NamespaceOps
+	Scans      registryapi.ScanOps
 }
 
 // Mount registers the routes of the tag on mux below baseURL. The strict server checks the
 // request body with v before a handler runs.
-func Mount(mux *http.ServeMux, baseURL string, ops registryapi.NamespaceOps, v *validate.Validator) {
-	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: ops}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
+func Mount(mux *http.ServeMux, baseURL string, ops Ops, v *validate.Validator) {
+	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: ops.Namespaces, scans: ops.Scans}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  problem.RequestError,
 		ResponseErrorHandlerFunc: problem.ResponseError,
 	})
@@ -146,36 +153,6 @@ func (h *Handler) PurgeContainerRegistryNamespace(context.Context, gen.PurgeCont
 	return nil, notImplemented(errcode.Purge)
 }
 
-// DeleteContainerRegistryNamespaceQuota is not implemented.
-func (h *Handler) DeleteContainerRegistryNamespaceQuota(context.Context, gen.DeleteContainerRegistryNamespaceQuotaRequestObject) (gen.DeleteContainerRegistryNamespaceQuotaResponseObject, error) {
-	return nil, notImplemented(errcode.Update)
-}
-
-// GetContainerRegistryNamespaceQuota is not implemented.
-func (h *Handler) GetContainerRegistryNamespaceQuota(context.Context, gen.GetContainerRegistryNamespaceQuotaRequestObject) (gen.GetContainerRegistryNamespaceQuotaResponseObject, error) {
-	return nil, notImplemented(errcode.Read)
-}
-
-// UpdateContainerRegistryNamespaceQuota is not implemented.
-func (h *Handler) UpdateContainerRegistryNamespaceQuota(context.Context, gen.UpdateContainerRegistryNamespaceQuotaRequestObject) (gen.UpdateContainerRegistryNamespaceQuotaResponseObject, error) {
-	return nil, notImplemented(errcode.Update)
-}
-
-// ScanContainerRegistryNamespace is not implemented.
-func (h *Handler) ScanContainerRegistryNamespace(context.Context, gen.ScanContainerRegistryNamespaceRequestObject) (gen.ScanContainerRegistryNamespaceResponseObject, error) {
-	return nil, notImplemented(errcode.Create)
-}
-
-// IssueContainerRegistryNamespaceWebhookSecret is not implemented.
-func (h *Handler) IssueContainerRegistryNamespaceWebhookSecret(context.Context, gen.IssueContainerRegistryNamespaceWebhookSecretRequestObject) (gen.IssueContainerRegistryNamespaceWebhookSecretResponseObject, error) {
-	return nil, notImplemented(errcode.Update)
-}
-
-// ReceiveContainerRegistryNamespaceHarborWebhook is not implemented.
-func (h *Handler) ReceiveContainerRegistryNamespaceHarborWebhook(context.Context, gen.ReceiveContainerRegistryNamespaceHarborWebhookRequestObject) (gen.ReceiveContainerRegistryNamespaceHarborWebhookResponseObject, error) {
-	return nil, notImplemented(errcode.Create)
-}
-
 func notImplemented(op errcode.Operation) error {
 	return errcode.NewEntity(registrynamespace.Type(), op, errcode.NotImplemented).WithMsg("the operation is not implemented")
 }
@@ -237,4 +214,115 @@ func orders(keys []gen.ContainerRegistryNamespaceOrderBy) ([]query.Order[registr
 		}
 	}
 	return out, nil
+}
+
+// GetContainerRegistryNamespaceQuota reads the quota of a namespace from the registry.
+func (h *Handler) GetContainerRegistryNamespaceQuota(ctx context.Context, req gen.GetContainerRegistryNamespaceQuotaRequestObject) (gen.GetContainerRegistryNamespaceQuotaResponseObject, error) {
+	q, err := h.ops.GetQuota(ctx, namespaceID(req.ContainerRegistryNamespaceId))
+	if err != nil {
+		return nil, err
+	}
+	return gen.GetContainerRegistryNamespaceQuota200JSONResponse{LimitBytes: q.LimitBytes}, nil
+}
+
+// UpdateContainerRegistryNamespaceQuota sets the quota of a namespace in the registry.
+func (h *Handler) UpdateContainerRegistryNamespaceQuota(ctx context.Context, req gen.UpdateContainerRegistryNamespaceQuotaRequestObject) (gen.UpdateContainerRegistryNamespaceQuotaResponseObject, error) {
+	q, err := h.ops.SetQuota(ctx, namespaceID(req.ContainerRegistryNamespaceId), req.Body.LimitBytes)
+	if err != nil {
+		return nil, err
+	}
+	return gen.UpdateContainerRegistryNamespaceQuota200JSONResponse{LimitBytes: q.LimitBytes}, nil
+}
+
+// DeleteContainerRegistryNamespaceQuota removes the quota of a namespace in the registry.
+func (h *Handler) DeleteContainerRegistryNamespaceQuota(ctx context.Context, req gen.DeleteContainerRegistryNamespaceQuotaRequestObject) (gen.DeleteContainerRegistryNamespaceQuotaResponseObject, error) {
+	q, err := h.ops.DeleteQuota(ctx, namespaceID(req.ContainerRegistryNamespaceId))
+	if err != nil {
+		return nil, err
+	}
+	return gen.DeleteContainerRegistryNamespaceQuota200JSONResponse{LimitBytes: q.LimitBytes}, nil
+}
+
+// ScanContainerRegistryNamespace asks for a scan and answers the scan row.
+func (h *Handler) ScanContainerRegistryNamespace(ctx context.Context, req gen.ScanContainerRegistryNamespaceRequestObject) (gen.ScanContainerRegistryNamespaceResponseObject, error) {
+	var in registrynamespace.ScanInput
+	if req.Body != nil {
+		in.Reference = req.Body.Reference
+	}
+	v, err := h.scans.Request(ctx, namespaceID(req.ContainerRegistryNamespaceId), in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.ScanContainerRegistryNamespace202JSONResponse(scanResponse(v)), nil
+}
+
+// IssueContainerRegistryNamespaceWebhookSecret makes a webhook secret and answers it once.
+func (h *Handler) IssueContainerRegistryNamespaceWebhookSecret(ctx context.Context, req gen.IssueContainerRegistryNamespaceWebhookSecretRequestObject) (gen.IssueContainerRegistryNamespaceWebhookSecretResponseObject, error) {
+	issued, err := h.ops.IssueWebhookSecret(ctx, namespaceID(req.ContainerRegistryNamespaceId))
+	if err != nil {
+		return nil, err
+	}
+	ns := response(issued.Namespace)
+	return gen.IssueContainerRegistryNamespaceWebhookSecret200JSONResponse{
+		NamespaceId: issued.Namespace.ID.UUID(), Secret: issued.Secret, Namespace: &ns,
+	}, nil
+}
+
+// ReceiveContainerRegistryNamespaceHarborWebhook handles a Harbor webhook. The Authorization
+// header is the webhook secret.
+func (h *Handler) ReceiveContainerRegistryNamespaceHarborWebhook(ctx context.Context, req gen.ReceiveContainerRegistryNamespaceHarborWebhookRequestObject) (gen.ReceiveContainerRegistryNamespaceHarborWebhookResponseObject, error) {
+	in := registrynamespace.WebhookInput{NamespaceID: namespaceID(req.ContainerRegistryNamespaceId)}
+	if req.Params.Authorization != nil {
+		in.Secret = *req.Params.Authorization
+	}
+	if b := req.Body; b != nil {
+		in.Event = webhookEvent(*b)
+	}
+	if err := h.scans.Receive(ctx, in); err != nil {
+		return nil, err
+	}
+	return gen.ReceiveContainerRegistryNamespaceHarborWebhook204Response{}, nil
+}
+
+func webhookEvent(b gen.HarborWebhookEvent) registrynamespace.WebhookEvent {
+	out := registrynamespace.WebhookEvent{Type: b.Type}
+	d := b.EventData
+	if d == nil {
+		return out
+	}
+	if r := d.Repository; r != nil {
+		if r.Namespace != nil {
+			out.Namespace = *r.Namespace
+		}
+		if r.Name != nil {
+			out.Repository = *r.Name
+		}
+	}
+	if d.Resources != nil {
+		for _, res := range *d.Resources {
+			if res.Tag != nil {
+				out.Tags = append(out.Tags, *res.Tag)
+			}
+		}
+	}
+	return out
+}
+
+func scanResponse(v registrynamespace.Scan) gen.ContainerRegistryNamespaceScan {
+	out := gen.ContainerRegistryNamespaceScan{
+		Id:           v.ID.UUID(),
+		NamespaceId:  v.NamespaceID.UUID(),
+		Reference:    v.Reference,
+		ScannedCount: v.ScannedCount,
+		SkippedCount: v.SkippedCount,
+		FailedCount:  v.FailedCount,
+		State:        gen.ContainerRegistryNamespaceScanState(v.State),
+		CreatedAt:    v.CreatedAt,
+		UpdatedAt:    v.UpdatedAt,
+	}
+	if v.DesiredState != registrynamespace.ScanNoRequest {
+		d := gen.ContainerRegistryNamespaceScanDesiredState(v.DesiredState)
+		out.DesiredState = &d
+	}
+	return out
 }

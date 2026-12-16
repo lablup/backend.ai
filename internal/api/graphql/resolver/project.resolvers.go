@@ -12,7 +12,10 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/idlechecker"
 	"github.com/lablup/backend.ai/internal/domain/project"
+	"github.com/lablup/backend.ai/internal/domain/vfolder"
+	"github.com/lablup/backend.ai/internal/domain/vfolderautomount"
 )
 
 // CreateProject is the resolver for the createProject field.
@@ -138,20 +141,23 @@ func (r *projectResolver) ResourcePolicy(ctx context.Context, obj *gen.Project) 
 
 // StoragePolicy is the resolver for the storagePolicy field.
 func (r *projectResolver) StoragePolicy(ctx context.Context, obj *gen.Project) (*gen.StoragePolicy, error) {
-	var zero *gen.StoragePolicy
-	return zero, notImplemented("Project", "storagePolicy", "StoragePolicy")
+	return r.storagePolicyOf(ctx, obj.StoragePolicyID)
 }
 
 // StorageProfile is the resolver for the storageProfile field.
 func (r *projectResolver) StorageProfile(ctx context.Context, obj *gen.Project) (*gen.StorageProfile, error) {
-	var zero *gen.StorageProfile
-	return zero, notImplemented("Project", "storageProfile", "StorageProfile")
+	return r.storageProfileOf(ctx, obj.StorageProfileID)
 }
 
 // SessionProfile is the resolver for the sessionProfile field.
 func (r *projectResolver) SessionProfile(ctx context.Context, obj *gen.Project) (*gen.SessionProfile, error) {
 	var zero *gen.SessionProfile
 	return zero, notImplemented("Project", "sessionProfile", "SessionProfile")
+}
+
+// StorageGroupAssignments is the resolver for the storageGroupAssignments field.
+func (r *projectResolver) StorageGroupAssignments(ctx context.Context, obj *gen.Project) ([]*gen.ProjectStorageGroupAssignment, error) {
+	return r.loadersOf(ctx).storageAssignments.projects.load(ctx, obj.EntityID, "", struct{}{})
 }
 
 // Creator is the resolver for the creator field.
@@ -168,14 +174,12 @@ func (r *projectResolver) Users(ctx context.Context, obj *gen.Project, filter *g
 
 // ContainerRegistries is the resolver for the containerRegistries field.
 func (r *projectResolver) ContainerRegistries(ctx context.Context, obj *gen.Project, filter *gen.ProjectContainerRegistryFilter, limit *int, offset *int) (*gen.ProjectContainerRegistryPage, error) {
-	var zero *gen.ProjectContainerRegistryPage
-	return zero, notImplemented("Project", "containerRegistries", "ProjectContainerRegistryPage")
+	return r.projectRegistryList(ctx, obj.EntityID, filter, limit, offset)
 }
 
 // ResourceGroups is the resolver for the resourceGroups field.
 func (r *projectResolver) ResourceGroups(ctx context.Context, obj *gen.Project, filter *gen.ResourceGroupFilter, orderBy []*gen.ResourceGroupOrderBy, limit *int, offset *int) (*gen.ResourceGroupPage, error) {
-	var zero *gen.ResourceGroupPage
-	return zero, notImplemented("Project", "resourceGroups", "ResourceGroupPage")
+	return r.projectResourceGroups(ctx, obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // Deployments is the resolver for the deployments field.
@@ -186,8 +190,7 @@ func (r *projectResolver) Deployments(ctx context.Context, obj *gen.Project, fil
 
 // IdleCheckers is the resolver for the idleCheckers field.
 func (r *projectResolver) IdleCheckers(ctx context.Context, obj *gen.Project, filter *gen.IdleCheckerBindingFilter, orderBy []*gen.IdleCheckerBindingOrderBy, limit *int, offset *int) (*gen.IdleCheckerBindingPage, error) {
-	var zero *gen.IdleCheckerBindingPage
-	return zero, notImplemented("Project", "idleCheckers", "IdleCheckerBindingPage")
+	return r.bindingsUnder(ctx, idlechecker.ScopeProject, obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // ModelCards is the resolver for the modelCards field.
@@ -210,14 +213,12 @@ func (r *projectResolver) SessionGroups(ctx context.Context, obj *gen.Project, f
 
 // VfolderAutoMounts is the resolver for the vfolderAutoMounts field.
 func (r *projectResolver) VfolderAutoMounts(ctx context.Context, obj *gen.Project, filter *gen.VFolderAutoMountFilter, orderBy []*gen.VFolderAutoMountOrderBy, limit *int, offset *int) (*gen.VFolderAutoMountPage, error) {
-	var zero *gen.VFolderAutoMountPage
-	return zero, notImplemented("Project", "vfolderAutoMounts", "VFolderAutoMountPage")
+	return r.autoMountsOf(ctx, vfolderautomount.Scope{Projects: []entity.ProjectID{projectID(obj.EntityID)}}, filter, orderBy, limit, offset)
 }
 
 // Vfolders is the resolver for the vfolders field.
 func (r *projectResolver) Vfolders(ctx context.Context, obj *gen.Project, filter *gen.VFolderFilter, orderBy []*gen.VFolderOrderBy, limit *int, offset *int) (*gen.VFolderPage, error) {
-	var zero *gen.VFolderPage
-	return zero, notImplemented("Project", "vfolders", "VFolderPage")
+	return r.vfoldersOf(ctx, vfolder.Scope{Projects: []entity.ProjectID{projectID(obj.EntityID)}}, filter, orderBy, limit, offset)
 }
 
 // EntityLabels is the resolver for the entityLabels field.

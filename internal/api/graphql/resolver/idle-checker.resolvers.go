@@ -10,252 +10,537 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/idlecheckerapi"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/idlechecker"
 )
 
 // MetricPreset is the resolver for the metricPreset field.
 func (r *idleCheckerResolver) MetricPreset(ctx context.Context, obj *gen.IdleChecker) (*gen.MetricPreset, error) {
-	var zero *gen.MetricPreset
-	return zero, notImplemented("IdleChecker", "metricPreset", "MetricPreset")
+	if obj.MetricPreset == nil {
+		return nil, nil
+	}
+	loader, ok := r.loadersOf(ctx).nodes[metricPresetTypeName]
+	if !ok {
+		return nil, nil
+	}
+	n, err := loader.Load(ctx, nodeKey{First: obj.MetricPreset.EntityID})
+	if err != nil {
+		return nil, err
+	}
+	preset, _ := n.(*gen.MetricPreset)
+	return preset, nil
 }
 
 // EntityLabels is the resolver for the entityLabels field.
 func (r *idleCheckerResolver) EntityLabels(ctx context.Context, obj *gen.IdleChecker, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	var zero *gen.EntityLabelPage
-	return zero, notImplemented("IdleChecker", "entityLabels", "EntityLabelPage")
+	return r.entityLabelsOf(ctx, idlechecker.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // IdleChecker is the resolver for the idleChecker field.
 func (r *idleCheckerBindingResolver) IdleChecker(ctx context.Context, obj *gen.IdleCheckerBinding) (*gen.IdleChecker, error) {
-	var zero *gen.IdleChecker
-	return zero, notImplemented("IdleCheckerBinding", "idleChecker", "IdleChecker")
+	return r.idleCheckerOf(ctx, obj.IdleChecker)
 }
 
 // AdminCreateIdleChecker is the resolver for the adminCreateIdleChecker field.
 func (r *mutationResolver) AdminCreateIdleChecker(ctx context.Context, input gen.CreateIdleCheckerInput) (*gen.IdleChecker, error) {
-	var zero *gen.IdleChecker
-	return zero, notImplemented("Mutation", "adminCreateIdleChecker", "IdleChecker")
+	in, err := idleCheckerCreateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.IdleCheckers.Create(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return idleCheckerNode(v), nil
 }
 
 // UpdateIdleChecker is the resolver for the updateIdleChecker field.
 func (r *mutationResolver) UpdateIdleChecker(ctx context.Context, id uuid.UUID, input gen.UpdateIdleCheckerInput) (*gen.IdleChecker, error) {
-	var zero *gen.IdleChecker
-	return zero, notImplemented("Mutation", "updateIdleChecker", "IdleChecker")
+	in, err := idleCheckerUpdateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.IdleCheckers.Update(ctx, idleCheckerID(id), in)
+	if err != nil {
+		return nil, err
+	}
+	return idleCheckerNode(v), nil
 }
 
 // PurgeIdleChecker is the resolver for the purgeIdleChecker field.
 func (r *mutationResolver) PurgeIdleChecker(ctx context.Context, id uuid.UUID) (*gen.IdleChecker, error) {
-	var zero *gen.IdleChecker
-	return zero, notImplemented("Mutation", "purgeIdleChecker", "IdleChecker")
+	v, err := r.IdleCheckers.Purge(ctx, idleCheckerID(id))
+	if err != nil {
+		return nil, err
+	}
+	return idleCheckerNode(v), nil
 }
 
 // PartialBulkPurgeIdleChecker is the resolver for the partialBulkPurgeIdleChecker field.
 func (r *mutationResolver) PartialBulkPurgeIdleChecker(ctx context.Context, input gen.PartialBulkPurgeIdleCheckerInput) (*gen.PartialBulkIdleCheckerPayload, error) {
-	var zero *gen.PartialBulkIdleCheckerPayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeIdleChecker", "PartialBulkIdleCheckerPayload")
+	res, err := r.IdleCheckers.PartialBulkPurge(ctx, idleCheckerIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return idleCheckerPayload(res), nil
 }
 
 // ExcludeSessionIdleChecks is the resolver for the excludeSessionIdleChecks field.
 func (r *mutationResolver) ExcludeSessionIdleChecks(ctx context.Context, input gen.ExcludeSessionIdleChecksInput) (*gen.ExcludeSessionIdleChecksPayload, error) {
-	var zero *gen.ExcludeSessionIdleChecksPayload
-	return zero, notImplemented("Mutation", "excludeSessionIdleChecks", "ExcludeSessionIdleChecksPayload")
+	res, err := r.IdleCheckers.ExcludeSessions(ctx, sessionPairs(input.Targets))
+	if err != nil {
+		return nil, err
+	}
+	ok, failed := sessionCheckResult(res)
+	return &gen.ExcludeSessionIdleChecksPayload{Successes: ok, Failed: failed}, nil
 }
 
 // IncludeSessionIdleChecks is the resolver for the includeSessionIdleChecks field.
 func (r *mutationResolver) IncludeSessionIdleChecks(ctx context.Context, input gen.IncludeSessionIdleChecksInput) (*gen.IncludeSessionIdleChecksPayload, error) {
-	var zero *gen.IncludeSessionIdleChecksPayload
-	return zero, notImplemented("Mutation", "includeSessionIdleChecks", "IncludeSessionIdleChecksPayload")
+	res, err := r.IdleCheckers.IncludeSessions(ctx, sessionPairs(input.Targets))
+	if err != nil {
+		return nil, err
+	}
+	ok, failed := sessionCheckResult(res)
+	return &gen.IncludeSessionIdleChecksPayload{Successes: ok, Failed: failed}, nil
 }
 
 // LinkDomainIdleChecker is the resolver for the linkDomainIdleChecker field.
 func (r *mutationResolver) LinkDomainIdleChecker(ctx context.Context, id uuid.UUID, input gen.LinkIdleCheckerInput) (*gen.IdleCheckerBinding, error) {
-	var zero *gen.IdleCheckerBinding
-	return zero, notImplemented("Mutation", "linkDomainIdleChecker", "IdleCheckerBinding")
+	pair := idlechecker.Pair{ScopeType: idlechecker.ScopeDomain, ScopeID: id, IdleCheckerID: idleCheckerID(input.IdleCheckerID)}
+	b, err := r.IdleCheckers.Link(ctx, pair, input.Enabled == nil || *input.Enabled)
+	if err != nil {
+		return nil, err
+	}
+	return bindingNode(b), nil
 }
 
 // UnlinkDomainIdleChecker is the resolver for the unlinkDomainIdleChecker field.
 func (r *mutationResolver) UnlinkDomainIdleChecker(ctx context.Context, id uuid.UUID, input gen.IdleCheckerTargetInput) (*gen.UnlinkedDomainIdleChecker, error) {
-	var zero *gen.UnlinkedDomainIdleChecker
-	return zero, notImplemented("Mutation", "unlinkDomainIdleChecker", "UnlinkedDomainIdleChecker")
+	pair := idlechecker.Pair{ScopeType: idlechecker.ScopeDomain, ScopeID: id, IdleCheckerID: idleCheckerID(input.IdleCheckerID)}
+	if _, err := r.IdleCheckers.Unlink(ctx, pair); err != nil {
+		return nil, err
+	}
+	return &gen.UnlinkedDomainIdleChecker{PurgedID: bindingPurgedID(pair), DomainID: id, IdleCheckerID: input.IdleCheckerID}, nil
 }
 
 // EnableDomainIdleChecker is the resolver for the enableDomainIdleChecker field.
 func (r *mutationResolver) EnableDomainIdleChecker(ctx context.Context, id uuid.UUID, input gen.IdleCheckerTargetInput) (*gen.IdleCheckerBinding, error) {
-	var zero *gen.IdleCheckerBinding
-	return zero, notImplemented("Mutation", "enableDomainIdleChecker", "IdleCheckerBinding")
+	pair := idlechecker.Pair{ScopeType: idlechecker.ScopeDomain, ScopeID: id, IdleCheckerID: idleCheckerID(input.IdleCheckerID)}
+	b, err := r.IdleCheckers.Enable(ctx, pair)
+	if err != nil {
+		return nil, err
+	}
+	return bindingNode(b), nil
 }
 
 // DisableDomainIdleChecker is the resolver for the disableDomainIdleChecker field.
 func (r *mutationResolver) DisableDomainIdleChecker(ctx context.Context, id uuid.UUID, input gen.IdleCheckerTargetInput) (*gen.IdleCheckerBinding, error) {
-	var zero *gen.IdleCheckerBinding
-	return zero, notImplemented("Mutation", "disableDomainIdleChecker", "IdleCheckerBinding")
+	pair := idlechecker.Pair{ScopeType: idlechecker.ScopeDomain, ScopeID: id, IdleCheckerID: idleCheckerID(input.IdleCheckerID)}
+	b, err := r.IdleCheckers.Disable(ctx, pair)
+	if err != nil {
+		return nil, err
+	}
+	return bindingNode(b), nil
 }
 
 // PartialBulkUnlinkDomainIdleChecker is the resolver for the partialBulkUnlinkDomainIdleChecker field.
 func (r *mutationResolver) PartialBulkUnlinkDomainIdleChecker(ctx context.Context, input gen.PartialBulkUnlinkDomainIdleCheckerInput) (*gen.PartialBulkUnlinkDomainIdleCheckerPayload, error) {
-	var zero *gen.PartialBulkUnlinkDomainIdleCheckerPayload
-	return zero, notImplemented("Mutation", "partialBulkUnlinkDomainIdleChecker", "PartialBulkUnlinkDomainIdleCheckerPayload")
+	pairs := make([]idlechecker.Pair, len(input.Items))
+	for i, it := range input.Items {
+		pairs[i] = idlechecker.Pair{ScopeType: idlechecker.ScopeDomain, ScopeID: it.DomainID, IdleCheckerID: idleCheckerID(it.IdleCheckerID)}
+	}
+	res, err := r.IdleCheckers.PartialBulkUnlink(ctx, idlechecker.ScopeDomain, pairs)
+	if err != nil {
+		return nil, err
+	}
+	successes := make([]*gen.UnlinkedDomainIdleChecker, 0, len(res.Successes))
+	for _, b := range res.Successes {
+		pair := idlechecker.Pair{ScopeType: idlechecker.ScopeDomain, ScopeID: b.ScopeID, IdleCheckerID: b.IdleCheckerID}
+		successes = append(successes, &gen.UnlinkedDomainIdleChecker{PurgedID: bindingPurgedID(pair), DomainID: b.ScopeID, IdleCheckerID: b.IdleCheckerID.UUID()})
+	}
+	failed := make([]*gen.DomainIdleCheckerFailure, 0, len(res.Failed))
+	for _, f := range res.Failed {
+		failed = append(failed, &gen.DomainIdleCheckerFailure{DomainID: f.ID.ScopeID, IdleCheckerID: f.ID.IdleCheckerID.UUID(), Message: idlecheckerapi.FailureMessage(f.Err)})
+	}
+	return &gen.PartialBulkUnlinkDomainIdleCheckerPayload{Successes: successes, Failed: failed}, nil
 }
 
 // PartialBulkEnableDomainIdleChecker is the resolver for the partialBulkEnableDomainIdleChecker field.
 func (r *mutationResolver) PartialBulkEnableDomainIdleChecker(ctx context.Context, input gen.PartialBulkEnableDomainIdleCheckerInput) (*gen.PartialBulkEnableDomainIdleCheckerPayload, error) {
-	var zero *gen.PartialBulkEnableDomainIdleCheckerPayload
-	return zero, notImplemented("Mutation", "partialBulkEnableDomainIdleChecker", "PartialBulkEnableDomainIdleCheckerPayload")
+	pairs := make([]idlechecker.Pair, len(input.Items))
+	for i, it := range input.Items {
+		pairs[i] = idlechecker.Pair{ScopeType: idlechecker.ScopeDomain, ScopeID: it.DomainID, IdleCheckerID: idleCheckerID(it.IdleCheckerID)}
+	}
+	res, err := r.IdleCheckers.PartialBulkEnable(ctx, idlechecker.ScopeDomain, pairs)
+	if err != nil {
+		return nil, err
+	}
+	successes := bindingNodes(res)
+	failed := make([]*gen.DomainIdleCheckerFailure, 0, len(res.Failed))
+	for _, f := range res.Failed {
+		failed = append(failed, &gen.DomainIdleCheckerFailure{DomainID: f.ID.ScopeID, IdleCheckerID: f.ID.IdleCheckerID.UUID(), Message: idlecheckerapi.FailureMessage(f.Err)})
+	}
+	return &gen.PartialBulkEnableDomainIdleCheckerPayload{Successes: successes, Failed: failed}, nil
 }
 
 // PartialBulkDisableDomainIdleChecker is the resolver for the partialBulkDisableDomainIdleChecker field.
 func (r *mutationResolver) PartialBulkDisableDomainIdleChecker(ctx context.Context, input gen.PartialBulkDisableDomainIdleCheckerInput) (*gen.PartialBulkDisableDomainIdleCheckerPayload, error) {
-	var zero *gen.PartialBulkDisableDomainIdleCheckerPayload
-	return zero, notImplemented("Mutation", "partialBulkDisableDomainIdleChecker", "PartialBulkDisableDomainIdleCheckerPayload")
+	pairs := make([]idlechecker.Pair, len(input.Items))
+	for i, it := range input.Items {
+		pairs[i] = idlechecker.Pair{ScopeType: idlechecker.ScopeDomain, ScopeID: it.DomainID, IdleCheckerID: idleCheckerID(it.IdleCheckerID)}
+	}
+	res, err := r.IdleCheckers.PartialBulkDisable(ctx, idlechecker.ScopeDomain, pairs)
+	if err != nil {
+		return nil, err
+	}
+	successes := bindingNodes(res)
+	failed := make([]*gen.DomainIdleCheckerFailure, 0, len(res.Failed))
+	for _, f := range res.Failed {
+		failed = append(failed, &gen.DomainIdleCheckerFailure{DomainID: f.ID.ScopeID, IdleCheckerID: f.ID.IdleCheckerID.UUID(), Message: idlecheckerapi.FailureMessage(f.Err)})
+	}
+	return &gen.PartialBulkDisableDomainIdleCheckerPayload{Successes: successes, Failed: failed}, nil
 }
 
 // LinkProjectIdleChecker is the resolver for the linkProjectIdleChecker field.
 func (r *mutationResolver) LinkProjectIdleChecker(ctx context.Context, id uuid.UUID, input gen.LinkIdleCheckerInput) (*gen.IdleCheckerBinding, error) {
-	var zero *gen.IdleCheckerBinding
-	return zero, notImplemented("Mutation", "linkProjectIdleChecker", "IdleCheckerBinding")
+	pair := idlechecker.Pair{ScopeType: idlechecker.ScopeProject, ScopeID: id, IdleCheckerID: idleCheckerID(input.IdleCheckerID)}
+	b, err := r.IdleCheckers.Link(ctx, pair, input.Enabled == nil || *input.Enabled)
+	if err != nil {
+		return nil, err
+	}
+	return bindingNode(b), nil
 }
 
 // UnlinkProjectIdleChecker is the resolver for the unlinkProjectIdleChecker field.
 func (r *mutationResolver) UnlinkProjectIdleChecker(ctx context.Context, id uuid.UUID, input gen.IdleCheckerTargetInput) (*gen.UnlinkedProjectIdleChecker, error) {
-	var zero *gen.UnlinkedProjectIdleChecker
-	return zero, notImplemented("Mutation", "unlinkProjectIdleChecker", "UnlinkedProjectIdleChecker")
+	pair := idlechecker.Pair{ScopeType: idlechecker.ScopeProject, ScopeID: id, IdleCheckerID: idleCheckerID(input.IdleCheckerID)}
+	if _, err := r.IdleCheckers.Unlink(ctx, pair); err != nil {
+		return nil, err
+	}
+	return &gen.UnlinkedProjectIdleChecker{PurgedID: bindingPurgedID(pair), ProjectID: id, IdleCheckerID: input.IdleCheckerID}, nil
 }
 
 // EnableProjectIdleChecker is the resolver for the enableProjectIdleChecker field.
 func (r *mutationResolver) EnableProjectIdleChecker(ctx context.Context, id uuid.UUID, input gen.IdleCheckerTargetInput) (*gen.IdleCheckerBinding, error) {
-	var zero *gen.IdleCheckerBinding
-	return zero, notImplemented("Mutation", "enableProjectIdleChecker", "IdleCheckerBinding")
+	pair := idlechecker.Pair{ScopeType: idlechecker.ScopeProject, ScopeID: id, IdleCheckerID: idleCheckerID(input.IdleCheckerID)}
+	b, err := r.IdleCheckers.Enable(ctx, pair)
+	if err != nil {
+		return nil, err
+	}
+	return bindingNode(b), nil
 }
 
 // DisableProjectIdleChecker is the resolver for the disableProjectIdleChecker field.
 func (r *mutationResolver) DisableProjectIdleChecker(ctx context.Context, id uuid.UUID, input gen.IdleCheckerTargetInput) (*gen.IdleCheckerBinding, error) {
-	var zero *gen.IdleCheckerBinding
-	return zero, notImplemented("Mutation", "disableProjectIdleChecker", "IdleCheckerBinding")
+	pair := idlechecker.Pair{ScopeType: idlechecker.ScopeProject, ScopeID: id, IdleCheckerID: idleCheckerID(input.IdleCheckerID)}
+	b, err := r.IdleCheckers.Disable(ctx, pair)
+	if err != nil {
+		return nil, err
+	}
+	return bindingNode(b), nil
 }
 
 // PartialBulkUnlinkProjectIdleChecker is the resolver for the partialBulkUnlinkProjectIdleChecker field.
 func (r *mutationResolver) PartialBulkUnlinkProjectIdleChecker(ctx context.Context, input gen.PartialBulkUnlinkProjectIdleCheckerInput) (*gen.PartialBulkUnlinkProjectIdleCheckerPayload, error) {
-	var zero *gen.PartialBulkUnlinkProjectIdleCheckerPayload
-	return zero, notImplemented("Mutation", "partialBulkUnlinkProjectIdleChecker", "PartialBulkUnlinkProjectIdleCheckerPayload")
+	pairs := make([]idlechecker.Pair, len(input.Items))
+	for i, it := range input.Items {
+		pairs[i] = idlechecker.Pair{ScopeType: idlechecker.ScopeProject, ScopeID: it.ProjectID, IdleCheckerID: idleCheckerID(it.IdleCheckerID)}
+	}
+	res, err := r.IdleCheckers.PartialBulkUnlink(ctx, idlechecker.ScopeProject, pairs)
+	if err != nil {
+		return nil, err
+	}
+	successes := make([]*gen.UnlinkedProjectIdleChecker, 0, len(res.Successes))
+	for _, b := range res.Successes {
+		pair := idlechecker.Pair{ScopeType: idlechecker.ScopeProject, ScopeID: b.ScopeID, IdleCheckerID: b.IdleCheckerID}
+		successes = append(successes, &gen.UnlinkedProjectIdleChecker{PurgedID: bindingPurgedID(pair), ProjectID: b.ScopeID, IdleCheckerID: b.IdleCheckerID.UUID()})
+	}
+	failed := make([]*gen.ProjectIdleCheckerFailure, 0, len(res.Failed))
+	for _, f := range res.Failed {
+		failed = append(failed, &gen.ProjectIdleCheckerFailure{ProjectID: f.ID.ScopeID, IdleCheckerID: f.ID.IdleCheckerID.UUID(), Message: idlecheckerapi.FailureMessage(f.Err)})
+	}
+	return &gen.PartialBulkUnlinkProjectIdleCheckerPayload{Successes: successes, Failed: failed}, nil
 }
 
 // PartialBulkEnableProjectIdleChecker is the resolver for the partialBulkEnableProjectIdleChecker field.
 func (r *mutationResolver) PartialBulkEnableProjectIdleChecker(ctx context.Context, input gen.PartialBulkEnableProjectIdleCheckerInput) (*gen.PartialBulkEnableProjectIdleCheckerPayload, error) {
-	var zero *gen.PartialBulkEnableProjectIdleCheckerPayload
-	return zero, notImplemented("Mutation", "partialBulkEnableProjectIdleChecker", "PartialBulkEnableProjectIdleCheckerPayload")
+	pairs := make([]idlechecker.Pair, len(input.Items))
+	for i, it := range input.Items {
+		pairs[i] = idlechecker.Pair{ScopeType: idlechecker.ScopeProject, ScopeID: it.ProjectID, IdleCheckerID: idleCheckerID(it.IdleCheckerID)}
+	}
+	res, err := r.IdleCheckers.PartialBulkEnable(ctx, idlechecker.ScopeProject, pairs)
+	if err != nil {
+		return nil, err
+	}
+	successes := bindingNodes(res)
+	failed := make([]*gen.ProjectIdleCheckerFailure, 0, len(res.Failed))
+	for _, f := range res.Failed {
+		failed = append(failed, &gen.ProjectIdleCheckerFailure{ProjectID: f.ID.ScopeID, IdleCheckerID: f.ID.IdleCheckerID.UUID(), Message: idlecheckerapi.FailureMessage(f.Err)})
+	}
+	return &gen.PartialBulkEnableProjectIdleCheckerPayload{Successes: successes, Failed: failed}, nil
 }
 
 // PartialBulkDisableProjectIdleChecker is the resolver for the partialBulkDisableProjectIdleChecker field.
 func (r *mutationResolver) PartialBulkDisableProjectIdleChecker(ctx context.Context, input gen.PartialBulkDisableProjectIdleCheckerInput) (*gen.PartialBulkDisableProjectIdleCheckerPayload, error) {
-	var zero *gen.PartialBulkDisableProjectIdleCheckerPayload
-	return zero, notImplemented("Mutation", "partialBulkDisableProjectIdleChecker", "PartialBulkDisableProjectIdleCheckerPayload")
+	pairs := make([]idlechecker.Pair, len(input.Items))
+	for i, it := range input.Items {
+		pairs[i] = idlechecker.Pair{ScopeType: idlechecker.ScopeProject, ScopeID: it.ProjectID, IdleCheckerID: idleCheckerID(it.IdleCheckerID)}
+	}
+	res, err := r.IdleCheckers.PartialBulkDisable(ctx, idlechecker.ScopeProject, pairs)
+	if err != nil {
+		return nil, err
+	}
+	successes := bindingNodes(res)
+	failed := make([]*gen.ProjectIdleCheckerFailure, 0, len(res.Failed))
+	for _, f := range res.Failed {
+		failed = append(failed, &gen.ProjectIdleCheckerFailure{ProjectID: f.ID.ScopeID, IdleCheckerID: f.ID.IdleCheckerID.UUID(), Message: idlecheckerapi.FailureMessage(f.Err)})
+	}
+	return &gen.PartialBulkDisableProjectIdleCheckerPayload{Successes: successes, Failed: failed}, nil
 }
 
 // LinkResourceGroupIdleChecker is the resolver for the linkResourceGroupIdleChecker field.
 func (r *mutationResolver) LinkResourceGroupIdleChecker(ctx context.Context, id uuid.UUID, input gen.LinkIdleCheckerInput) (*gen.IdleCheckerBinding, error) {
-	var zero *gen.IdleCheckerBinding
-	return zero, notImplemented("Mutation", "linkResourceGroupIdleChecker", "IdleCheckerBinding")
+	pair := idlechecker.Pair{ScopeType: idlechecker.ScopeResourceGroup, ScopeID: id, IdleCheckerID: idleCheckerID(input.IdleCheckerID)}
+	b, err := r.IdleCheckers.Link(ctx, pair, input.Enabled == nil || *input.Enabled)
+	if err != nil {
+		return nil, err
+	}
+	return bindingNode(b), nil
 }
 
 // UnlinkResourceGroupIdleChecker is the resolver for the unlinkResourceGroupIdleChecker field.
 func (r *mutationResolver) UnlinkResourceGroupIdleChecker(ctx context.Context, id uuid.UUID, input gen.IdleCheckerTargetInput) (*gen.UnlinkedResourceGroupIdleChecker, error) {
-	var zero *gen.UnlinkedResourceGroupIdleChecker
-	return zero, notImplemented("Mutation", "unlinkResourceGroupIdleChecker", "UnlinkedResourceGroupIdleChecker")
+	pair := idlechecker.Pair{ScopeType: idlechecker.ScopeResourceGroup, ScopeID: id, IdleCheckerID: idleCheckerID(input.IdleCheckerID)}
+	if _, err := r.IdleCheckers.Unlink(ctx, pair); err != nil {
+		return nil, err
+	}
+	return &gen.UnlinkedResourceGroupIdleChecker{PurgedID: bindingPurgedID(pair), ResourceGroupID: id, IdleCheckerID: input.IdleCheckerID}, nil
 }
 
 // EnableResourceGroupIdleChecker is the resolver for the enableResourceGroupIdleChecker field.
 func (r *mutationResolver) EnableResourceGroupIdleChecker(ctx context.Context, id uuid.UUID, input gen.IdleCheckerTargetInput) (*gen.IdleCheckerBinding, error) {
-	var zero *gen.IdleCheckerBinding
-	return zero, notImplemented("Mutation", "enableResourceGroupIdleChecker", "IdleCheckerBinding")
+	pair := idlechecker.Pair{ScopeType: idlechecker.ScopeResourceGroup, ScopeID: id, IdleCheckerID: idleCheckerID(input.IdleCheckerID)}
+	b, err := r.IdleCheckers.Enable(ctx, pair)
+	if err != nil {
+		return nil, err
+	}
+	return bindingNode(b), nil
 }
 
 // DisableResourceGroupIdleChecker is the resolver for the disableResourceGroupIdleChecker field.
 func (r *mutationResolver) DisableResourceGroupIdleChecker(ctx context.Context, id uuid.UUID, input gen.IdleCheckerTargetInput) (*gen.IdleCheckerBinding, error) {
-	var zero *gen.IdleCheckerBinding
-	return zero, notImplemented("Mutation", "disableResourceGroupIdleChecker", "IdleCheckerBinding")
+	pair := idlechecker.Pair{ScopeType: idlechecker.ScopeResourceGroup, ScopeID: id, IdleCheckerID: idleCheckerID(input.IdleCheckerID)}
+	b, err := r.IdleCheckers.Disable(ctx, pair)
+	if err != nil {
+		return nil, err
+	}
+	return bindingNode(b), nil
 }
 
 // PartialBulkUnlinkResourceGroupIdleChecker is the resolver for the partialBulkUnlinkResourceGroupIdleChecker field.
 func (r *mutationResolver) PartialBulkUnlinkResourceGroupIdleChecker(ctx context.Context, input gen.PartialBulkUnlinkResourceGroupIdleCheckerInput) (*gen.PartialBulkUnlinkResourceGroupIdleCheckerPayload, error) {
-	var zero *gen.PartialBulkUnlinkResourceGroupIdleCheckerPayload
-	return zero, notImplemented("Mutation", "partialBulkUnlinkResourceGroupIdleChecker", "PartialBulkUnlinkResourceGroupIdleCheckerPayload")
+	pairs := make([]idlechecker.Pair, len(input.Items))
+	for i, it := range input.Items {
+		pairs[i] = idlechecker.Pair{ScopeType: idlechecker.ScopeResourceGroup, ScopeID: it.ResourceGroupID, IdleCheckerID: idleCheckerID(it.IdleCheckerID)}
+	}
+	res, err := r.IdleCheckers.PartialBulkUnlink(ctx, idlechecker.ScopeResourceGroup, pairs)
+	if err != nil {
+		return nil, err
+	}
+	successes := make([]*gen.UnlinkedResourceGroupIdleChecker, 0, len(res.Successes))
+	for _, b := range res.Successes {
+		pair := idlechecker.Pair{ScopeType: idlechecker.ScopeResourceGroup, ScopeID: b.ScopeID, IdleCheckerID: b.IdleCheckerID}
+		successes = append(successes, &gen.UnlinkedResourceGroupIdleChecker{PurgedID: bindingPurgedID(pair), ResourceGroupID: b.ScopeID, IdleCheckerID: b.IdleCheckerID.UUID()})
+	}
+	failed := make([]*gen.ResourceGroupIdleCheckerFailure, 0, len(res.Failed))
+	for _, f := range res.Failed {
+		failed = append(failed, &gen.ResourceGroupIdleCheckerFailure{ResourceGroupID: f.ID.ScopeID, IdleCheckerID: f.ID.IdleCheckerID.UUID(), Message: idlecheckerapi.FailureMessage(f.Err)})
+	}
+	return &gen.PartialBulkUnlinkResourceGroupIdleCheckerPayload{Successes: successes, Failed: failed}, nil
 }
 
 // PartialBulkEnableResourceGroupIdleChecker is the resolver for the partialBulkEnableResourceGroupIdleChecker field.
 func (r *mutationResolver) PartialBulkEnableResourceGroupIdleChecker(ctx context.Context, input gen.PartialBulkEnableResourceGroupIdleCheckerInput) (*gen.PartialBulkEnableResourceGroupIdleCheckerPayload, error) {
-	var zero *gen.PartialBulkEnableResourceGroupIdleCheckerPayload
-	return zero, notImplemented("Mutation", "partialBulkEnableResourceGroupIdleChecker", "PartialBulkEnableResourceGroupIdleCheckerPayload")
+	pairs := make([]idlechecker.Pair, len(input.Items))
+	for i, it := range input.Items {
+		pairs[i] = idlechecker.Pair{ScopeType: idlechecker.ScopeResourceGroup, ScopeID: it.ResourceGroupID, IdleCheckerID: idleCheckerID(it.IdleCheckerID)}
+	}
+	res, err := r.IdleCheckers.PartialBulkEnable(ctx, idlechecker.ScopeResourceGroup, pairs)
+	if err != nil {
+		return nil, err
+	}
+	successes := bindingNodes(res)
+	failed := make([]*gen.ResourceGroupIdleCheckerFailure, 0, len(res.Failed))
+	for _, f := range res.Failed {
+		failed = append(failed, &gen.ResourceGroupIdleCheckerFailure{ResourceGroupID: f.ID.ScopeID, IdleCheckerID: f.ID.IdleCheckerID.UUID(), Message: idlecheckerapi.FailureMessage(f.Err)})
+	}
+	return &gen.PartialBulkEnableResourceGroupIdleCheckerPayload{Successes: successes, Failed: failed}, nil
 }
 
 // PartialBulkDisableResourceGroupIdleChecker is the resolver for the partialBulkDisableResourceGroupIdleChecker field.
 func (r *mutationResolver) PartialBulkDisableResourceGroupIdleChecker(ctx context.Context, input gen.PartialBulkDisableResourceGroupIdleCheckerInput) (*gen.PartialBulkDisableResourceGroupIdleCheckerPayload, error) {
-	var zero *gen.PartialBulkDisableResourceGroupIdleCheckerPayload
-	return zero, notImplemented("Mutation", "partialBulkDisableResourceGroupIdleChecker", "PartialBulkDisableResourceGroupIdleCheckerPayload")
+	pairs := make([]idlechecker.Pair, len(input.Items))
+	for i, it := range input.Items {
+		pairs[i] = idlechecker.Pair{ScopeType: idlechecker.ScopeResourceGroup, ScopeID: it.ResourceGroupID, IdleCheckerID: idleCheckerID(it.IdleCheckerID)}
+	}
+	res, err := r.IdleCheckers.PartialBulkDisable(ctx, idlechecker.ScopeResourceGroup, pairs)
+	if err != nil {
+		return nil, err
+	}
+	successes := bindingNodes(res)
+	failed := make([]*gen.ResourceGroupIdleCheckerFailure, 0, len(res.Failed))
+	for _, f := range res.Failed {
+		failed = append(failed, &gen.ResourceGroupIdleCheckerFailure{ResourceGroupID: f.ID.ScopeID, IdleCheckerID: f.ID.IdleCheckerID.UUID(), Message: idlecheckerapi.FailureMessage(f.Err)})
+	}
+	return &gen.PartialBulkDisableResourceGroupIdleCheckerPayload{Successes: successes, Failed: failed}, nil
 }
 
 // LinkUserIdleChecker is the resolver for the linkUserIdleChecker field.
 func (r *mutationResolver) LinkUserIdleChecker(ctx context.Context, id uuid.UUID, input gen.LinkIdleCheckerInput) (*gen.IdleCheckerBinding, error) {
-	var zero *gen.IdleCheckerBinding
-	return zero, notImplemented("Mutation", "linkUserIdleChecker", "IdleCheckerBinding")
+	pair := idlechecker.Pair{ScopeType: idlechecker.ScopeUser, ScopeID: id, IdleCheckerID: idleCheckerID(input.IdleCheckerID)}
+	b, err := r.IdleCheckers.Link(ctx, pair, input.Enabled == nil || *input.Enabled)
+	if err != nil {
+		return nil, err
+	}
+	return bindingNode(b), nil
 }
 
 // UnlinkUserIdleChecker is the resolver for the unlinkUserIdleChecker field.
 func (r *mutationResolver) UnlinkUserIdleChecker(ctx context.Context, id uuid.UUID, input gen.IdleCheckerTargetInput) (*gen.UnlinkedUserIdleChecker, error) {
-	var zero *gen.UnlinkedUserIdleChecker
-	return zero, notImplemented("Mutation", "unlinkUserIdleChecker", "UnlinkedUserIdleChecker")
+	pair := idlechecker.Pair{ScopeType: idlechecker.ScopeUser, ScopeID: id, IdleCheckerID: idleCheckerID(input.IdleCheckerID)}
+	if _, err := r.IdleCheckers.Unlink(ctx, pair); err != nil {
+		return nil, err
+	}
+	return &gen.UnlinkedUserIdleChecker{PurgedID: bindingPurgedID(pair), UserID: id, IdleCheckerID: input.IdleCheckerID}, nil
 }
 
 // EnableUserIdleChecker is the resolver for the enableUserIdleChecker field.
 func (r *mutationResolver) EnableUserIdleChecker(ctx context.Context, id uuid.UUID, input gen.IdleCheckerTargetInput) (*gen.IdleCheckerBinding, error) {
-	var zero *gen.IdleCheckerBinding
-	return zero, notImplemented("Mutation", "enableUserIdleChecker", "IdleCheckerBinding")
+	pair := idlechecker.Pair{ScopeType: idlechecker.ScopeUser, ScopeID: id, IdleCheckerID: idleCheckerID(input.IdleCheckerID)}
+	b, err := r.IdleCheckers.Enable(ctx, pair)
+	if err != nil {
+		return nil, err
+	}
+	return bindingNode(b), nil
 }
 
 // DisableUserIdleChecker is the resolver for the disableUserIdleChecker field.
 func (r *mutationResolver) DisableUserIdleChecker(ctx context.Context, id uuid.UUID, input gen.IdleCheckerTargetInput) (*gen.IdleCheckerBinding, error) {
-	var zero *gen.IdleCheckerBinding
-	return zero, notImplemented("Mutation", "disableUserIdleChecker", "IdleCheckerBinding")
+	pair := idlechecker.Pair{ScopeType: idlechecker.ScopeUser, ScopeID: id, IdleCheckerID: idleCheckerID(input.IdleCheckerID)}
+	b, err := r.IdleCheckers.Disable(ctx, pair)
+	if err != nil {
+		return nil, err
+	}
+	return bindingNode(b), nil
 }
 
 // PartialBulkUnlinkUserIdleChecker is the resolver for the partialBulkUnlinkUserIdleChecker field.
 func (r *mutationResolver) PartialBulkUnlinkUserIdleChecker(ctx context.Context, input gen.PartialBulkUnlinkUserIdleCheckerInput) (*gen.PartialBulkUnlinkUserIdleCheckerPayload, error) {
-	var zero *gen.PartialBulkUnlinkUserIdleCheckerPayload
-	return zero, notImplemented("Mutation", "partialBulkUnlinkUserIdleChecker", "PartialBulkUnlinkUserIdleCheckerPayload")
+	pairs := make([]idlechecker.Pair, len(input.Items))
+	for i, it := range input.Items {
+		pairs[i] = idlechecker.Pair{ScopeType: idlechecker.ScopeUser, ScopeID: it.UserID, IdleCheckerID: idleCheckerID(it.IdleCheckerID)}
+	}
+	res, err := r.IdleCheckers.PartialBulkUnlink(ctx, idlechecker.ScopeUser, pairs)
+	if err != nil {
+		return nil, err
+	}
+	successes := make([]*gen.UnlinkedUserIdleChecker, 0, len(res.Successes))
+	for _, b := range res.Successes {
+		pair := idlechecker.Pair{ScopeType: idlechecker.ScopeUser, ScopeID: b.ScopeID, IdleCheckerID: b.IdleCheckerID}
+		successes = append(successes, &gen.UnlinkedUserIdleChecker{PurgedID: bindingPurgedID(pair), UserID: b.ScopeID, IdleCheckerID: b.IdleCheckerID.UUID()})
+	}
+	failed := make([]*gen.UserIdleCheckerFailure, 0, len(res.Failed))
+	for _, f := range res.Failed {
+		failed = append(failed, &gen.UserIdleCheckerFailure{UserID: f.ID.ScopeID, IdleCheckerID: f.ID.IdleCheckerID.UUID(), Message: idlecheckerapi.FailureMessage(f.Err)})
+	}
+	return &gen.PartialBulkUnlinkUserIdleCheckerPayload{Successes: successes, Failed: failed}, nil
 }
 
 // PartialBulkEnableUserIdleChecker is the resolver for the partialBulkEnableUserIdleChecker field.
 func (r *mutationResolver) PartialBulkEnableUserIdleChecker(ctx context.Context, input gen.PartialBulkEnableUserIdleCheckerInput) (*gen.PartialBulkEnableUserIdleCheckerPayload, error) {
-	var zero *gen.PartialBulkEnableUserIdleCheckerPayload
-	return zero, notImplemented("Mutation", "partialBulkEnableUserIdleChecker", "PartialBulkEnableUserIdleCheckerPayload")
+	pairs := make([]idlechecker.Pair, len(input.Items))
+	for i, it := range input.Items {
+		pairs[i] = idlechecker.Pair{ScopeType: idlechecker.ScopeUser, ScopeID: it.UserID, IdleCheckerID: idleCheckerID(it.IdleCheckerID)}
+	}
+	res, err := r.IdleCheckers.PartialBulkEnable(ctx, idlechecker.ScopeUser, pairs)
+	if err != nil {
+		return nil, err
+	}
+	successes := bindingNodes(res)
+	failed := make([]*gen.UserIdleCheckerFailure, 0, len(res.Failed))
+	for _, f := range res.Failed {
+		failed = append(failed, &gen.UserIdleCheckerFailure{UserID: f.ID.ScopeID, IdleCheckerID: f.ID.IdleCheckerID.UUID(), Message: idlecheckerapi.FailureMessage(f.Err)})
+	}
+	return &gen.PartialBulkEnableUserIdleCheckerPayload{Successes: successes, Failed: failed}, nil
 }
 
 // PartialBulkDisableUserIdleChecker is the resolver for the partialBulkDisableUserIdleChecker field.
 func (r *mutationResolver) PartialBulkDisableUserIdleChecker(ctx context.Context, input gen.PartialBulkDisableUserIdleCheckerInput) (*gen.PartialBulkDisableUserIdleCheckerPayload, error) {
-	var zero *gen.PartialBulkDisableUserIdleCheckerPayload
-	return zero, notImplemented("Mutation", "partialBulkDisableUserIdleChecker", "PartialBulkDisableUserIdleCheckerPayload")
+	pairs := make([]idlechecker.Pair, len(input.Items))
+	for i, it := range input.Items {
+		pairs[i] = idlechecker.Pair{ScopeType: idlechecker.ScopeUser, ScopeID: it.UserID, IdleCheckerID: idleCheckerID(it.IdleCheckerID)}
+	}
+	res, err := r.IdleCheckers.PartialBulkDisable(ctx, idlechecker.ScopeUser, pairs)
+	if err != nil {
+		return nil, err
+	}
+	successes := bindingNodes(res)
+	failed := make([]*gen.UserIdleCheckerFailure, 0, len(res.Failed))
+	for _, f := range res.Failed {
+		failed = append(failed, &gen.UserIdleCheckerFailure{UserID: f.ID.ScopeID, IdleCheckerID: f.ID.IdleCheckerID.UUID(), Message: idlecheckerapi.FailureMessage(f.Err)})
+	}
+	return &gen.PartialBulkDisableUserIdleCheckerPayload{Successes: successes, Failed: failed}, nil
 }
 
 // IdleChecker is the resolver for the idleChecker field.
 func (r *queryResolver) IdleChecker(ctx context.Context, id uuid.UUID) (*gen.IdleChecker, error) {
-	var zero *gen.IdleChecker
-	return zero, notImplemented("Query", "idleChecker", "IdleChecker")
+	v, err := r.IdleCheckers.Get(ctx, idleCheckerID(id))
+	if err != nil {
+		return nil, err
+	}
+	return idleCheckerNode(v), nil
 }
 
 // AdminIdleCheckers is the resolver for the adminIdleCheckers field.
 func (r *queryResolver) AdminIdleCheckers(ctx context.Context, filter *gen.AdminIdleCheckerFilter, orderBy []*gen.IdleCheckerOrderBy, limit *int, offset *int) (*gen.IdleCheckerPage, error) {
-	var zero *gen.IdleCheckerPage
-	return zero, notImplemented("Query", "adminIdleCheckers", "IdleCheckerPage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := idlechecker.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		if in.Filter, err = idleCheckerAdminFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	if orderBy != nil {
+		in.Order = idleCheckerOrders(orderBy)
+	}
+	res, err := r.IdleCheckers.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return idleCheckerPage(res), nil
 }
 
 // IdleCheckerTypes is the resolver for the idleCheckerTypes field.
 func (r *queryResolver) IdleCheckerTypes(ctx context.Context) ([]*gen.IdleCheckerKind, error) {
-	var zero []*gen.IdleCheckerKind
-	return zero, notImplemented("Query", "idleCheckerTypes", "IdleCheckerKind")
+	kinds, err := r.IdleCheckers.Types(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*gen.IdleCheckerKind, 0, len(kinds))
+	for _, k := range kinds {
+		out = append(out, &gen.IdleCheckerKind{Name: string(k.Name), SettingsSchema: k.SettingsSchema})
+	}
+	return out, nil
 }
 
 // IdleChecker is the resolver for the idleChecker field.
 func (r *sessionIdleCheckResolver) IdleChecker(ctx context.Context, obj *gen.SessionIdleCheck) (*gen.IdleChecker, error) {
-	var zero *gen.IdleChecker
-	return zero, notImplemented("SessionIdleCheck", "idleChecker", "IdleChecker")
+	return r.idleCheckerOf(ctx, obj.IdleChecker)
 }
 
 // IdleChecker returns gen.IdleCheckerResolver implementation.

@@ -10,42 +10,80 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/storagenamespace"
 )
 
 // AdminCreateStorageNamespace is the resolver for the adminCreateStorageNamespace field.
 func (r *mutationResolver) AdminCreateStorageNamespace(ctx context.Context, input gen.CreateStorageNamespaceInput) (*gen.StorageNamespace, error) {
-	var zero *gen.StorageNamespace
-	return zero, notImplemented("Mutation", "adminCreateStorageNamespace", "StorageNamespace")
+	v, err := r.StorageNamespaces.Create(ctx, storagenamespace.CreateInput{
+		ArtifactStorageID: artifactStorageID(input.ArtifactStorageID), Namespace: input.Namespace,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return storageNamespaceNode(v), nil
 }
 
 // PurgeStorageNamespace is the resolver for the purgeStorageNamespace field.
 func (r *mutationResolver) PurgeStorageNamespace(ctx context.Context, id uuid.UUID) (*gen.StorageNamespace, error) {
-	var zero *gen.StorageNamespace
-	return zero, notImplemented("Mutation", "purgeStorageNamespace", "StorageNamespace")
+	v, err := r.StorageNamespaces.Purge(ctx, storageNamespaceID(id))
+	if err != nil {
+		return nil, err
+	}
+	return storageNamespaceNode(v), nil
 }
 
 // PartialBulkPurgeStorageNamespace is the resolver for the partialBulkPurgeStorageNamespace field.
 func (r *mutationResolver) PartialBulkPurgeStorageNamespace(ctx context.Context, input gen.PartialBulkPurgeStorageNamespaceInput) (*gen.PartialBulkStorageNamespacePayload, error) {
-	var zero *gen.PartialBulkStorageNamespacePayload
-	return zero, notImplemented("Mutation", "partialBulkPurgeStorageNamespace", "PartialBulkStorageNamespacePayload")
+	res, err := r.StorageNamespaces.PartialBulkPurge(ctx, storageNamespaceIDs(input.Ids))
+	if err != nil {
+		return nil, err
+	}
+	return storageNamespacePayload(res), nil
 }
 
 // StorageNamespace is the resolver for the storageNamespace field.
 func (r *queryResolver) StorageNamespace(ctx context.Context, id uuid.UUID) (*gen.StorageNamespace, error) {
-	var zero *gen.StorageNamespace
-	return zero, notImplemented("Query", "storageNamespace", "StorageNamespace")
+	v, err := r.StorageNamespaces.Get(ctx, storageNamespaceID(id))
+	if err != nil {
+		return nil, err
+	}
+	return storageNamespaceNode(v), nil
 }
 
 // AdminStorageNamespaces is the resolver for the adminStorageNamespaces field.
 func (r *queryResolver) AdminStorageNamespaces(ctx context.Context, filter *gen.AdminStorageNamespaceFilter, orderBy []*gen.StorageNamespaceOrderBy, limit *int, offset *int) (*gen.StorageNamespacePage, error) {
-	var zero *gen.StorageNamespacePage
-	return zero, notImplemented("Query", "adminStorageNamespaces", "StorageNamespacePage")
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := storagenamespace.SearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		in.Filter = adminStorageNamespaceFilter(*filter)
+	}
+	if orderBy != nil {
+		in.Order = storageNamespaceOrders(orderBy)
+	}
+	res, err := r.StorageNamespaces.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return storageNamespacePage(res), nil
 }
 
 // ArtifactStorage is the resolver for the artifactStorage field.
 func (r *storageNamespaceResolver) ArtifactStorage(ctx context.Context, obj *gen.StorageNamespace) (*gen.ArtifactStorage, error) {
-	var zero *gen.ArtifactStorage
-	return zero, notImplemented("StorageNamespace", "artifactStorage", "ArtifactStorage")
+	loader, ok := r.loadersOf(ctx).nodes[artifactStorageTypeName]
+	if !ok {
+		return nil, nil
+	}
+	n, err := loader.Load(ctx, nodeKey{First: obj.ArtifactStorageID})
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.ArtifactStorage)
+	return v, nil
 }
 
 // EntityLabels is the resolver for the entityLabels field.

@@ -287,8 +287,7 @@ func (r *sessionResolver) Kernels(ctx context.Context, obj *gen.Session, filter 
 
 // IdleChecks is the resolver for the idleChecks field.
 func (r *sessionResolver) IdleChecks(ctx context.Context, obj *gen.Session, limit *int, offset *int) (*gen.SessionIdleCheckPage, error) {
-	var zero *gen.SessionIdleCheckPage
-	return zero, notImplemented("Session", "idleChecks", "SessionIdleCheckPage")
+	return r.sessionChecksOf(ctx, obj.EntityID, limit, offset)
 }
 
 // ResourceAllocations is the resolver for the resourceAllocations field.

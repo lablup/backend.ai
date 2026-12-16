@@ -1,8 +1,6 @@
 // Package resourcepresetsrest is the REST side of the resource-presets tag. The OpenAPI source is
 // api/openapi/resource-presets.yaml; go generate bundles it with the shared schemas of
-// api/openapi/components into gen/openapi.yaml and generates gen/. No handler is written and
-// no route is mounted, so every path of the tag answers 404 until the Story of the entity
-// implements the operations (api/AGENTS.md, "Implementing an entity").
+// api/openapi/components into gen/openapi.yaml and generates gen/.
 package resourcepresetsrest
 
 //go:generate go run github.com/lablup/backend.ai/tools/apischema bundle --root ../../../.. --tag resource-presets --out gen/openapi.yaml

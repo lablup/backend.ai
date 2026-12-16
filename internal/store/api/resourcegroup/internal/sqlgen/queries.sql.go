@@ -97,6 +97,60 @@ func (q *Queries) DefaultSchedulingProfileExists(ctx context.Context, db DBTX) (
 	return exists, err
 }
 
+const deleteDomainResourceGroupAssignments = `-- name: DeleteDomainResourceGroupAssignments :exec
+DELETE FROM domain_resource_group_assignments WHERE domain_id = $1
+`
+
+func (q *Queries) DeleteDomainResourceGroupAssignments(ctx context.Context, db DBTX, domainID entity.DomainID) error {
+	_, err := db.Exec(ctx, deleteDomainResourceGroupAssignments, domainID)
+	return err
+}
+
+const deleteDomainResourceGroupRelation = `-- name: DeleteDomainResourceGroupRelation :execrows
+DELETE FROM domain_resource_group_relations
+WHERE domain_id = $1 AND resource_group_id = $2
+`
+
+type DeleteDomainResourceGroupRelationParams struct {
+	DomainID        entity.DomainID
+	ResourceGroupID entity.ResourceGroupID
+}
+
+func (q *Queries) DeleteDomainResourceGroupRelation(ctx context.Context, db DBTX, arg DeleteDomainResourceGroupRelationParams) (int64, error) {
+	result, err := db.Exec(ctx, deleteDomainResourceGroupRelation, arg.DomainID, arg.ResourceGroupID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteProjectResourceGroupAssignments = `-- name: DeleteProjectResourceGroupAssignments :exec
+DELETE FROM project_resource_group_assignments WHERE project_id = $1
+`
+
+func (q *Queries) DeleteProjectResourceGroupAssignments(ctx context.Context, db DBTX, projectID entity.ProjectID) error {
+	_, err := db.Exec(ctx, deleteProjectResourceGroupAssignments, projectID)
+	return err
+}
+
+const deleteProjectResourceGroupRelation = `-- name: DeleteProjectResourceGroupRelation :execrows
+DELETE FROM project_resource_group_relations
+WHERE project_id = $1 AND resource_group_id = $2
+`
+
+type DeleteProjectResourceGroupRelationParams struct {
+	ProjectID       entity.ProjectID
+	ResourceGroupID entity.ResourceGroupID
+}
+
+func (q *Queries) DeleteProjectResourceGroupRelation(ctx context.Context, db DBTX, arg DeleteProjectResourceGroupRelationParams) (int64, error) {
+	result, err := db.Exec(ctx, deleteProjectResourceGroupRelation, arg.ProjectID, arg.ResourceGroupID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteResourceGroup = `-- name: DeleteResourceGroup :execrows
 DELETE FROM resource_groups
 WHERE id = $1
@@ -108,6 +162,70 @@ func (q *Queries) DeleteResourceGroup(ctx context.Context, db DBTX, id entity.Re
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const deleteResourceGroupStorageVolumeRelation = `-- name: DeleteResourceGroupStorageVolumeRelation :execrows
+DELETE FROM resource_group_storage_volume_relations
+WHERE resource_group_id = $1 AND storage_volume_id = $2
+`
+
+type DeleteResourceGroupStorageVolumeRelationParams struct {
+	ResourceGroupID entity.ResourceGroupID
+	StorageVolumeID entity.StorageVolumeID
+}
+
+func (q *Queries) DeleteResourceGroupStorageVolumeRelation(ctx context.Context, db DBTX, arg DeleteResourceGroupStorageVolumeRelationParams) (int64, error) {
+	result, err := db.Exec(ctx, deleteResourceGroupStorageVolumeRelation, arg.ResourceGroupID, arg.StorageVolumeID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteUserResourceGroupAssignments = `-- name: DeleteUserResourceGroupAssignments :exec
+DELETE FROM user_resource_group_assignments WHERE user_id = $1
+`
+
+func (q *Queries) DeleteUserResourceGroupAssignments(ctx context.Context, db DBTX, userID entity.UserID) error {
+	_, err := db.Exec(ctx, deleteUserResourceGroupAssignments, userID)
+	return err
+}
+
+const deleteUserResourceGroupRelation = `-- name: DeleteUserResourceGroupRelation :execrows
+DELETE FROM user_resource_group_relations
+WHERE user_id = $1 AND resource_group_id = $2
+`
+
+type DeleteUserResourceGroupRelationParams struct {
+	UserID          entity.UserID
+	ResourceGroupID entity.ResourceGroupID
+}
+
+func (q *Queries) DeleteUserResourceGroupRelation(ctx context.Context, db DBTX, arg DeleteUserResourceGroupRelationParams) (int64, error) {
+	result, err := db.Exec(ctx, deleteUserResourceGroupRelation, arg.UserID, arg.ResourceGroupID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const domainResourceGroupRelationExists = `-- name: DomainResourceGroupRelationExists :one
+SELECT EXISTS (
+    SELECT 1 FROM domain_resource_group_relations
+    WHERE domain_id = $1 AND resource_group_id = $2
+)
+`
+
+type DomainResourceGroupRelationExistsParams struct {
+	DomainID        entity.DomainID
+	ResourceGroupID entity.ResourceGroupID
+}
+
+func (q *Queries) DomainResourceGroupRelationExists(ctx context.Context, db DBTX, arg DomainResourceGroupRelationExistsParams) (bool, error) {
+	row := db.QueryRow(ctx, domainResourceGroupRelationExists, arg.DomainID, arg.ResourceGroupID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const existingResourceGroups = `-- name: ExistingResourceGroups :many
@@ -132,6 +250,110 @@ func (q *Queries) ExistingResourceGroups(ctx context.Context, db DBTX, ids []uui
 		return nil, err
 	}
 	return items, nil
+}
+
+const existingResourcePolicies = `-- name: ExistingResourcePolicies :many
+SELECT id FROM resource_policies WHERE id = ANY($1::uuid[])
+`
+
+func (q *Queries) ExistingResourcePolicies(ctx context.Context, db DBTX, ids []uuid.UUID) ([]entity.ResourcePolicyID, error) {
+	rows, err := db.Query(ctx, existingResourcePolicies, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.ResourcePolicyID{}
+	for rows.Next() {
+		var id entity.ResourcePolicyID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const existingSessionProfiles = `-- name: ExistingSessionProfiles :many
+SELECT id FROM session_profiles WHERE id = ANY($1::uuid[])
+`
+
+func (q *Queries) ExistingSessionProfiles(ctx context.Context, db DBTX, ids []uuid.UUID) ([]entity.SessionProfileID, error) {
+	rows, err := db.Query(ctx, existingSessionProfiles, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.SessionProfileID{}
+	for rows.Next() {
+		var id entity.SessionProfileID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const existingStorageVolumes = `-- name: ExistingStorageVolumes :many
+SELECT id FROM storage_volumes WHERE id = ANY($1::uuid[])
+`
+
+func (q *Queries) ExistingStorageVolumes(ctx context.Context, db DBTX, ids []uuid.UUID) ([]entity.StorageVolumeID, error) {
+	rows, err := db.Query(ctx, existingStorageVolumes, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.StorageVolumeID{}
+	for rows.Next() {
+		var id entity.StorageVolumeID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getDomainLifecycle = `-- name: GetDomainLifecycle :one
+SELECT state, desired_state FROM domains WHERE id = $1 FOR SHARE
+`
+
+type GetDomainLifecycleRow struct {
+	State        string
+	DesiredState pgtype.Text
+}
+
+func (q *Queries) GetDomainLifecycle(ctx context.Context, db DBTX, id entity.DomainID) (GetDomainLifecycleRow, error) {
+	row := db.QueryRow(ctx, getDomainLifecycle, id)
+	var i GetDomainLifecycleRow
+	err := row.Scan(&i.State, &i.DesiredState)
+	return i, err
+}
+
+const getProjectLifecycle = `-- name: GetProjectLifecycle :one
+SELECT state, desired_state FROM projects WHERE id = $1 FOR SHARE
+`
+
+type GetProjectLifecycleRow struct {
+	State        string
+	DesiredState pgtype.Text
+}
+
+func (q *Queries) GetProjectLifecycle(ctx context.Context, db DBTX, id entity.ProjectID) (GetProjectLifecycleRow, error) {
+	row := db.QueryRow(ctx, getProjectLifecycle, id)
+	var i GetProjectLifecycleRow
+	err := row.Scan(&i.State, &i.DesiredState)
+	return i, err
 }
 
 const getResourceGroup = `-- name: GetResourceGroup :one
@@ -173,6 +395,293 @@ func (q *Queries) GetResourceGroup(ctx context.Context, db DBTX, id entity.Resou
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const getResourceGroupStorageVolumeRelation = `-- name: GetResourceGroupStorageVolumeRelation :one
+SELECT resource_group_id, storage_volume_id, enabled, is_default
+FROM resource_group_storage_volume_relations
+WHERE resource_group_id = $1 AND storage_volume_id = $2
+`
+
+type GetResourceGroupStorageVolumeRelationParams struct {
+	ResourceGroupID entity.ResourceGroupID
+	StorageVolumeID entity.StorageVolumeID
+}
+
+type GetResourceGroupStorageVolumeRelationRow struct {
+	ResourceGroupID entity.ResourceGroupID
+	StorageVolumeID entity.StorageVolumeID
+	Enabled         bool
+	IsDefault       bool
+}
+
+func (q *Queries) GetResourceGroupStorageVolumeRelation(ctx context.Context, db DBTX, arg GetResourceGroupStorageVolumeRelationParams) (GetResourceGroupStorageVolumeRelationRow, error) {
+	row := db.QueryRow(ctx, getResourceGroupStorageVolumeRelation, arg.ResourceGroupID, arg.StorageVolumeID)
+	var i GetResourceGroupStorageVolumeRelationRow
+	err := row.Scan(
+		&i.ResourceGroupID,
+		&i.StorageVolumeID,
+		&i.Enabled,
+		&i.IsDefault,
+	)
+	return i, err
+}
+
+const getUserLifecycle = `-- name: GetUserLifecycle :one
+SELECT state, desired_state FROM users WHERE id = $1 FOR SHARE
+`
+
+type GetUserLifecycleRow struct {
+	State        string
+	DesiredState pgtype.Text
+}
+
+func (q *Queries) GetUserLifecycle(ctx context.Context, db DBTX, id entity.UserID) (GetUserLifecycleRow, error) {
+	row := db.QueryRow(ctx, getUserLifecycle, id)
+	var i GetUserLifecycleRow
+	err := row.Scan(&i.State, &i.DesiredState)
+	return i, err
+}
+
+const insertDomainResourceGroupAssignment = `-- name: InsertDomainResourceGroupAssignment :one
+INSERT INTO domain_resource_group_assignments (domain_id, resource_group_id, resource_policy_id, session_profile_id)
+VALUES ($1, $2, $3, $4)
+RETURNING domain_id, resource_group_id, resource_policy_id, session_profile_id, created_at, updated_at
+`
+
+type InsertDomainResourceGroupAssignmentParams struct {
+	DomainID         entity.DomainID
+	ResourceGroupID  entity.ResourceGroupID
+	ResourcePolicyID *entity.ResourcePolicyID
+	SessionProfileID *entity.SessionProfileID
+}
+
+func (q *Queries) InsertDomainResourceGroupAssignment(ctx context.Context, db DBTX, arg InsertDomainResourceGroupAssignmentParams) (DomainResourceGroupAssignment, error) {
+	row := db.QueryRow(ctx, insertDomainResourceGroupAssignment,
+		arg.DomainID,
+		arg.ResourceGroupID,
+		arg.ResourcePolicyID,
+		arg.SessionProfileID,
+	)
+	var i DomainResourceGroupAssignment
+	err := row.Scan(
+		&i.DomainID,
+		&i.ResourceGroupID,
+		&i.ResourcePolicyID,
+		&i.SessionProfileID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const insertDomainResourceGroupRelation = `-- name: InsertDomainResourceGroupRelation :execrows
+INSERT INTO domain_resource_group_relations (domain_id, resource_group_id)
+VALUES ($1, $2)
+ON CONFLICT DO NOTHING
+`
+
+type InsertDomainResourceGroupRelationParams struct {
+	DomainID        entity.DomainID
+	ResourceGroupID entity.ResourceGroupID
+}
+
+func (q *Queries) InsertDomainResourceGroupRelation(ctx context.Context, db DBTX, arg InsertDomainResourceGroupRelationParams) (int64, error) {
+	result, err := db.Exec(ctx, insertDomainResourceGroupRelation, arg.DomainID, arg.ResourceGroupID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const insertProjectResourceGroupAssignment = `-- name: InsertProjectResourceGroupAssignment :one
+INSERT INTO project_resource_group_assignments (project_id, resource_group_id, resource_policy_id, session_profile_id)
+VALUES ($1, $2, $3, $4)
+RETURNING project_id, resource_group_id, resource_policy_id, session_profile_id, created_at, updated_at
+`
+
+type InsertProjectResourceGroupAssignmentParams struct {
+	ProjectID        entity.ProjectID
+	ResourceGroupID  entity.ResourceGroupID
+	ResourcePolicyID *entity.ResourcePolicyID
+	SessionProfileID *entity.SessionProfileID
+}
+
+func (q *Queries) InsertProjectResourceGroupAssignment(ctx context.Context, db DBTX, arg InsertProjectResourceGroupAssignmentParams) (ProjectResourceGroupAssignment, error) {
+	row := db.QueryRow(ctx, insertProjectResourceGroupAssignment,
+		arg.ProjectID,
+		arg.ResourceGroupID,
+		arg.ResourcePolicyID,
+		arg.SessionProfileID,
+	)
+	var i ProjectResourceGroupAssignment
+	err := row.Scan(
+		&i.ProjectID,
+		&i.ResourceGroupID,
+		&i.ResourcePolicyID,
+		&i.SessionProfileID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const insertProjectResourceGroupRelation = `-- name: InsertProjectResourceGroupRelation :execrows
+INSERT INTO project_resource_group_relations (project_id, resource_group_id)
+VALUES ($1, $2)
+ON CONFLICT DO NOTHING
+`
+
+type InsertProjectResourceGroupRelationParams struct {
+	ProjectID       entity.ProjectID
+	ResourceGroupID entity.ResourceGroupID
+}
+
+func (q *Queries) InsertProjectResourceGroupRelation(ctx context.Context, db DBTX, arg InsertProjectResourceGroupRelationParams) (int64, error) {
+	result, err := db.Exec(ctx, insertProjectResourceGroupRelation, arg.ProjectID, arg.ResourceGroupID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const insertResourceGroupStorageVolumeRelation = `-- name: InsertResourceGroupStorageVolumeRelation :execrows
+INSERT INTO resource_group_storage_volume_relations (resource_group_id, storage_volume_id, is_default)
+VALUES ($1, $2, $3)
+ON CONFLICT (resource_group_id, storage_volume_id) DO NOTHING
+`
+
+type InsertResourceGroupStorageVolumeRelationParams struct {
+	ResourceGroupID entity.ResourceGroupID
+	StorageVolumeID entity.StorageVolumeID
+	IsDefault       bool
+}
+
+func (q *Queries) InsertResourceGroupStorageVolumeRelation(ctx context.Context, db DBTX, arg InsertResourceGroupStorageVolumeRelationParams) (int64, error) {
+	result, err := db.Exec(ctx, insertResourceGroupStorageVolumeRelation, arg.ResourceGroupID, arg.StorageVolumeID, arg.IsDefault)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const insertUserResourceGroupAssignment = `-- name: InsertUserResourceGroupAssignment :one
+INSERT INTO user_resource_group_assignments (user_id, resource_group_id, resource_policy_id, session_profile_id)
+VALUES ($1, $2, $3, $4)
+RETURNING user_id, resource_group_id, resource_policy_id, session_profile_id, created_at, updated_at
+`
+
+type InsertUserResourceGroupAssignmentParams struct {
+	UserID           entity.UserID
+	ResourceGroupID  entity.ResourceGroupID
+	ResourcePolicyID *entity.ResourcePolicyID
+	SessionProfileID *entity.SessionProfileID
+}
+
+func (q *Queries) InsertUserResourceGroupAssignment(ctx context.Context, db DBTX, arg InsertUserResourceGroupAssignmentParams) (UserResourceGroupAssignment, error) {
+	row := db.QueryRow(ctx, insertUserResourceGroupAssignment,
+		arg.UserID,
+		arg.ResourceGroupID,
+		arg.ResourcePolicyID,
+		arg.SessionProfileID,
+	)
+	var i UserResourceGroupAssignment
+	err := row.Scan(
+		&i.UserID,
+		&i.ResourceGroupID,
+		&i.ResourcePolicyID,
+		&i.SessionProfileID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const insertUserResourceGroupRelation = `-- name: InsertUserResourceGroupRelation :execrows
+INSERT INTO user_resource_group_relations (user_id, resource_group_id)
+VALUES ($1, $2)
+ON CONFLICT DO NOTHING
+`
+
+type InsertUserResourceGroupRelationParams struct {
+	UserID          entity.UserID
+	ResourceGroupID entity.ResourceGroupID
+}
+
+func (q *Queries) InsertUserResourceGroupRelation(ctx context.Context, db DBTX, arg InsertUserResourceGroupRelationParams) (int64, error) {
+	result, err := db.Exec(ctx, insertUserResourceGroupRelation, arg.UserID, arg.ResourceGroupID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const listDomainsOfResourceGroups = `-- name: ListDomainsOfResourceGroups :many
+SELECT DISTINCT domain_id
+FROM domain_resource_group_relations
+WHERE resource_group_id = ANY($1::uuid[])
+  AND (cardinality($2::uuid[]) = 0 OR domain_id = ANY($2::uuid[]))
+  AND NOT (domain_id = ANY($3::uuid[]))
+`
+
+type ListDomainsOfResourceGroupsParams struct {
+	ResourceGroupIds []uuid.UUID
+	Included         []uuid.UUID
+	Excluded         []uuid.UUID
+}
+
+func (q *Queries) ListDomainsOfResourceGroups(ctx context.Context, db DBTX, arg ListDomainsOfResourceGroupsParams) ([]entity.DomainID, error) {
+	rows, err := db.Query(ctx, listDomainsOfResourceGroups, arg.ResourceGroupIds, arg.Included, arg.Excluded)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.DomainID{}
+	for rows.Next() {
+		var domain_id entity.DomainID
+		if err := rows.Scan(&domain_id); err != nil {
+			return nil, err
+		}
+		items = append(items, domain_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectsOfResourceGroups = `-- name: ListProjectsOfResourceGroups :many
+SELECT DISTINCT project_id
+FROM project_resource_group_relations
+WHERE resource_group_id = ANY($1::uuid[])
+  AND (cardinality($2::uuid[]) = 0 OR project_id = ANY($2::uuid[]))
+  AND NOT (project_id = ANY($3::uuid[]))
+`
+
+type ListProjectsOfResourceGroupsParams struct {
+	ResourceGroupIds []uuid.UUID
+	Included         []uuid.UUID
+	Excluded         []uuid.UUID
+}
+
+func (q *Queries) ListProjectsOfResourceGroups(ctx context.Context, db DBTX, arg ListProjectsOfResourceGroupsParams) ([]entity.ProjectID, error) {
+	rows, err := db.Query(ctx, listProjectsOfResourceGroups, arg.ResourceGroupIds, arg.Included, arg.Excluded)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.ProjectID{}
+	for rows.Next() {
+		var project_id entity.ProjectID
+		if err := rows.Scan(&project_id); err != nil {
+			return nil, err
+		}
+		items = append(items, project_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listResourceGroupSlots = `-- name: ListResourceGroupSlots :many
@@ -229,6 +738,106 @@ func (q *Queries) ListResourceGroupSlots(ctx context.Context, db DBTX, ids []uui
 	return items, nil
 }
 
+const listStorageVolumesOfResourceGroups = `-- name: ListStorageVolumesOfResourceGroups :many
+SELECT DISTINCT storage_volume_id
+FROM resource_group_storage_volume_relations
+WHERE resource_group_id = ANY($1::uuid[])
+  AND (cardinality($2::uuid[]) = 0 OR storage_volume_id = ANY($2::uuid[]))
+  AND NOT (storage_volume_id = ANY($3::uuid[]))
+`
+
+type ListStorageVolumesOfResourceGroupsParams struct {
+	ResourceGroupIds []uuid.UUID
+	Included         []uuid.UUID
+	Excluded         []uuid.UUID
+}
+
+func (q *Queries) ListStorageVolumesOfResourceGroups(ctx context.Context, db DBTX, arg ListStorageVolumesOfResourceGroupsParams) ([]entity.StorageVolumeID, error) {
+	rows, err := db.Query(ctx, listStorageVolumesOfResourceGroups, arg.ResourceGroupIds, arg.Included, arg.Excluded)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.StorageVolumeID{}
+	for rows.Next() {
+		var storage_volume_id entity.StorageVolumeID
+		if err := rows.Scan(&storage_volume_id); err != nil {
+			return nil, err
+		}
+		items = append(items, storage_volume_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUsersOfResourceGroups = `-- name: ListUsersOfResourceGroups :many
+SELECT DISTINCT user_id
+FROM user_resource_group_relations
+WHERE resource_group_id = ANY($1::uuid[])
+  AND (cardinality($2::uuid[]) = 0 OR user_id = ANY($2::uuid[]))
+  AND NOT (user_id = ANY($3::uuid[]))
+`
+
+type ListUsersOfResourceGroupsParams struct {
+	ResourceGroupIds []uuid.UUID
+	Included         []uuid.UUID
+	Excluded         []uuid.UUID
+}
+
+func (q *Queries) ListUsersOfResourceGroups(ctx context.Context, db DBTX, arg ListUsersOfResourceGroupsParams) ([]entity.UserID, error) {
+	rows, err := db.Query(ctx, listUsersOfResourceGroups, arg.ResourceGroupIds, arg.Included, arg.Excluded)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.UserID{}
+	for rows.Next() {
+		var user_id entity.UserID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockDomainLifecycle = `-- name: LockDomainLifecycle :one
+SELECT state, desired_state FROM domains WHERE id = $1 FOR NO KEY UPDATE
+`
+
+type LockDomainLifecycleRow struct {
+	State        string
+	DesiredState pgtype.Text
+}
+
+func (q *Queries) LockDomainLifecycle(ctx context.Context, db DBTX, id entity.DomainID) (LockDomainLifecycleRow, error) {
+	row := db.QueryRow(ctx, lockDomainLifecycle, id)
+	var i LockDomainLifecycleRow
+	err := row.Scan(&i.State, &i.DesiredState)
+	return i, err
+}
+
+const lockProjectLifecycle = `-- name: LockProjectLifecycle :one
+SELECT state, desired_state FROM projects WHERE id = $1 FOR NO KEY UPDATE
+`
+
+type LockProjectLifecycleRow struct {
+	State        string
+	DesiredState pgtype.Text
+}
+
+func (q *Queries) LockProjectLifecycle(ctx context.Context, db DBTX, id entity.ProjectID) (LockProjectLifecycleRow, error) {
+	row := db.QueryRow(ctx, lockProjectLifecycle, id)
+	var i LockProjectLifecycleRow
+	err := row.Scan(&i.State, &i.DesiredState)
+	return i, err
+}
+
 const lockResourceGroup = `-- name: LockResourceGroup :one
 SELECT id, name, description, is_active, is_public, is_default, use_host_network, scheduling_profile_id, session_profile_id, allowed_session_types, created_at, updated_at
 FROM resource_groups
@@ -269,6 +878,41 @@ func (q *Queries) LockResourceGroup(ctx context.Context, db DBTX, id entity.Reso
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const lockUserLifecycle = `-- name: LockUserLifecycle :one
+SELECT state, desired_state FROM users WHERE id = $1 FOR NO KEY UPDATE
+`
+
+type LockUserLifecycleRow struct {
+	State        string
+	DesiredState pgtype.Text
+}
+
+func (q *Queries) LockUserLifecycle(ctx context.Context, db DBTX, id entity.UserID) (LockUserLifecycleRow, error) {
+	row := db.QueryRow(ctx, lockUserLifecycle, id)
+	var i LockUserLifecycleRow
+	err := row.Scan(&i.State, &i.DesiredState)
+	return i, err
+}
+
+const projectResourceGroupRelationExists = `-- name: ProjectResourceGroupRelationExists :one
+SELECT EXISTS (
+    SELECT 1 FROM project_resource_group_relations
+    WHERE project_id = $1 AND resource_group_id = $2
+)
+`
+
+type ProjectResourceGroupRelationExistsParams struct {
+	ProjectID       entity.ProjectID
+	ResourceGroupID entity.ResourceGroupID
+}
+
+func (q *Queries) ProjectResourceGroupRelationExists(ctx context.Context, db DBTX, arg ProjectResourceGroupRelationExistsParams) (bool, error) {
+	row := db.QueryRow(ctx, projectResourceGroupRelationExists, arg.ProjectID, arg.ResourceGroupID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const resourceGroupInUse = `-- name: ResourceGroupInUse :one
@@ -378,4 +1022,63 @@ func (q *Queries) UpdateResourceGroup(ctx context.Context, db DBTX, arg UpdateRe
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const updateResourceGroupStorageVolumeRelation = `-- name: UpdateResourceGroupStorageVolumeRelation :one
+UPDATE resource_group_storage_volume_relations
+SET is_default = COALESCE($1::boolean, is_default),
+    enabled = COALESCE($2::boolean, enabled),
+    updated_at = CASE WHEN $1::boolean IS NULL AND $2::boolean IS NULL THEN updated_at ELSE now() END
+WHERE resource_group_id = $3 AND storage_volume_id = $4
+RETURNING resource_group_id, storage_volume_id, enabled, is_default
+`
+
+type UpdateResourceGroupStorageVolumeRelationParams struct {
+	IsDefault       pgtype.Bool
+	Enabled         pgtype.Bool
+	ResourceGroupID entity.ResourceGroupID
+	StorageVolumeID entity.StorageVolumeID
+}
+
+type UpdateResourceGroupStorageVolumeRelationRow struct {
+	ResourceGroupID entity.ResourceGroupID
+	StorageVolumeID entity.StorageVolumeID
+	Enabled         bool
+	IsDefault       bool
+}
+
+func (q *Queries) UpdateResourceGroupStorageVolumeRelation(ctx context.Context, db DBTX, arg UpdateResourceGroupStorageVolumeRelationParams) (UpdateResourceGroupStorageVolumeRelationRow, error) {
+	row := db.QueryRow(ctx, updateResourceGroupStorageVolumeRelation,
+		arg.IsDefault,
+		arg.Enabled,
+		arg.ResourceGroupID,
+		arg.StorageVolumeID,
+	)
+	var i UpdateResourceGroupStorageVolumeRelationRow
+	err := row.Scan(
+		&i.ResourceGroupID,
+		&i.StorageVolumeID,
+		&i.Enabled,
+		&i.IsDefault,
+	)
+	return i, err
+}
+
+const userResourceGroupRelationExists = `-- name: UserResourceGroupRelationExists :one
+SELECT EXISTS (
+    SELECT 1 FROM user_resource_group_relations
+    WHERE user_id = $1 AND resource_group_id = $2
+)
+`
+
+type UserResourceGroupRelationExistsParams struct {
+	UserID          entity.UserID
+	ResourceGroupID entity.ResourceGroupID
+}
+
+func (q *Queries) UserResourceGroupRelationExists(ctx context.Context, db DBTX, arg UserResourceGroupRelationExistsParams) (bool, error) {
+	row := db.QueryRow(ctx, userResourceGroupRelationExists, arg.UserID, arg.ResourceGroupID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }

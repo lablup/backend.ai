@@ -11,9 +11,13 @@ import (
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/idlechecker"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/user"
+	"github.com/lablup/backend.ai/internal/domain/vfolder"
+	"github.com/lablup/backend.ai/internal/domain/vfolderautomount"
 )
 
 // CreateUser is the resolver for the createUser field.
@@ -211,20 +215,23 @@ func (r *userResolver) ResourcePolicy(ctx context.Context, obj *gen.User) (*gen.
 
 // StoragePolicy is the resolver for the storagePolicy field.
 func (r *userResolver) StoragePolicy(ctx context.Context, obj *gen.User) (*gen.StoragePolicy, error) {
-	var zero *gen.StoragePolicy
-	return zero, notImplemented("User", "storagePolicy", "StoragePolicy")
+	return r.storagePolicyOf(ctx, &obj.StoragePolicyID)
 }
 
 // StorageProfile is the resolver for the storageProfile field.
 func (r *userResolver) StorageProfile(ctx context.Context, obj *gen.User) (*gen.StorageProfile, error) {
-	var zero *gen.StorageProfile
-	return zero, notImplemented("User", "storageProfile", "StorageProfile")
+	return r.storageProfileOf(ctx, obj.StorageProfileID)
 }
 
 // SessionProfile is the resolver for the sessionProfile field.
 func (r *userResolver) SessionProfile(ctx context.Context, obj *gen.User) (*gen.SessionProfile, error) {
 	var zero *gen.SessionProfile
 	return zero, notImplemented("User", "sessionProfile", "SessionProfile")
+}
+
+// StorageGroupAssignments is the resolver for the storageGroupAssignments field.
+func (r *userResolver) StorageGroupAssignments(ctx context.Context, obj *gen.User) ([]*gen.UserStorageGroupAssignment, error) {
+	return r.loadersOf(ctx).storageAssignments.users.load(ctx, obj.EntityID, "", struct{}{})
 }
 
 // Projects is the resolver for the projects field.
@@ -247,8 +254,7 @@ func (r *userResolver) SSHKeys(ctx context.Context, obj *gen.User, filter *gen.S
 
 // ResourceGroups is the resolver for the resourceGroups field.
 func (r *userResolver) ResourceGroups(ctx context.Context, obj *gen.User, filter *gen.ResourceGroupFilter, orderBy []*gen.ResourceGroupOrderBy, limit *int, offset *int) (*gen.ResourceGroupPage, error) {
-	var zero *gen.ResourceGroupPage
-	return zero, notImplemented("User", "resourceGroups", "ResourceGroupPage")
+	return r.userResourceGroups(ctx, obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // BootstrapScripts is the resolver for the bootstrapScripts field.
@@ -259,20 +265,17 @@ func (r *userResolver) BootstrapScripts(ctx context.Context, obj *gen.User, filt
 
 // IdleCheckers is the resolver for the idleCheckers field.
 func (r *userResolver) IdleCheckers(ctx context.Context, obj *gen.User, filter *gen.IdleCheckerBindingFilter, orderBy []*gen.IdleCheckerBindingOrderBy, limit *int, offset *int) (*gen.IdleCheckerBindingPage, error) {
-	var zero *gen.IdleCheckerBindingPage
-	return zero, notImplemented("User", "idleCheckers", "IdleCheckerBindingPage")
+	return r.bindingsUnder(ctx, idlechecker.ScopeUser, obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // VfolderAutoMounts is the resolver for the vfolderAutoMounts field.
 func (r *userResolver) VfolderAutoMounts(ctx context.Context, obj *gen.User, filter *gen.VFolderAutoMountFilter, orderBy []*gen.VFolderAutoMountOrderBy, limit *int, offset *int) (*gen.VFolderAutoMountPage, error) {
-	var zero *gen.VFolderAutoMountPage
-	return zero, notImplemented("User", "vfolderAutoMounts", "VFolderAutoMountPage")
+	return r.autoMountsOf(ctx, vfolderautomount.Scope{Users: []entity.UserID{userID(obj.EntityID)}}, filter, orderBy, limit, offset)
 }
 
 // Vfolders is the resolver for the vfolders field.
 func (r *userResolver) Vfolders(ctx context.Context, obj *gen.User, filter *gen.VFolderFilter, orderBy []*gen.VFolderOrderBy, limit *int, offset *int) (*gen.VFolderPage, error) {
-	var zero *gen.VFolderPage
-	return zero, notImplemented("User", "vfolders", "VFolderPage")
+	return r.vfoldersOf(ctx, vfolder.Scope{Users: []entity.UserID{userID(obj.EntityID)}}, filter, orderBy, limit, offset)
 }
 
 // EntityLabels is the resolver for the entityLabels field.
