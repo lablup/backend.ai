@@ -94,6 +94,17 @@ const (
 	BindingOrderUpdatedAt
 )
 
+// String returns the name of the order field as the API spells it.
+func (f BindingOrderField) String() string {
+	switch f {
+	case BindingOrderCreatedAt:
+		return "created_at"
+	case BindingOrderUpdatedAt:
+		return "updated_at"
+	}
+	return "unknown"
+}
+
 // ScopeListInput is the input of the list of the bindings under each of several scopes of one
 // type: the filter, the order, the page and the skip apply to each scope on its own.
 type ScopeListInput struct {

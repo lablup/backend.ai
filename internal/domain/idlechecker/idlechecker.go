@@ -165,7 +165,11 @@ func checkPresetFor(op errcode.Operation, typ string, hasPreset bool) error {
 	case typ == TypeUtilization && !hasPreset:
 		return invalid(op, "a utilization idle checker needs a metric preset")
 	case typ != TypeUtilization && hasPreset:
-		return invalid(op, fmt.Sprintf("an idle checker of type %q takes no metric preset", typ))
+		msg := fmt.Sprintf("an idle checker of type %q takes no metric preset", typ)
+		if op == errcode.Update {
+			msg += "; send metricPresetId: null with the type to drop the preset"
+		}
+		return invalid(op, msg)
 	}
 	return nil
 }
@@ -260,6 +264,21 @@ const (
 	OrderName
 	OrderType
 )
+
+// String returns the name of the order field as the API spells it.
+func (f OrderField) String() string {
+	switch f {
+	case OrderCreatedAt:
+		return "created_at"
+	case OrderUpdatedAt:
+		return "updated_at"
+	case OrderName:
+		return "name"
+	case OrderType:
+		return "type"
+	}
+	return "unknown"
+}
 
 // SearchInput is the input of the global search.
 type SearchInput struct {

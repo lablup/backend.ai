@@ -64,12 +64,12 @@ func (r scopeListRead) Empty(parent scopeKey) idlechecker.ScopeList {
 
 func (r scopeListRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted) ([]idlechecker.ScopeList, error) {
 	in := r.in
+	if err := refuseOrders(r.s.bindingOrders, in.Order, errcode.Search); err != nil {
+		return nil, err
+	}
 	order := make([]search.OrderBy, 0, len(in.Order)+1)
 	for _, o := range in.Order {
-		ref, ok := r.s.bindingOrders[o.Field]
-		if !ok {
-			return nil, errcode.NewEntity(idlechecker.Type(), errcode.Search, errcode.InvalidInput).WithMsg(fmt.Sprintf("unknown order field %d", o.Field))
-		}
+		ref := r.s.bindingOrders[o.Field]
 		order = append(order, search.OrderBy{Ref: ref, Direction: o.Direction})
 	}
 	if len(order) == 0 {

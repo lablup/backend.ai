@@ -119,10 +119,9 @@ func New(d Deps) (*Store, error) {
 		orders:          make(search.OrderMap[idlechecker.OrderField]),
 		bindingSpec:     bindingSpec,
 		bindingSearcher: search.New(bindingSpec, bindingScanner{}),
-		bindingOrders: search.OrderMap[idlechecker.BindingOrderField]{
-			idlechecker.BindingOrderCreatedAt: search.Col(schema.IdleCheckerBindingsCreatedAt),
-			idlechecker.BindingOrderUpdatedAt: search.Col(schema.IdleCheckerBindingsUpdatedAt),
-		},
+		// idle_checker_bindings has no index on created_at or updated_at; the list is ordered by
+		// the checker id until a migration adds them.
+		bindingOrders: make(search.OrderMap[idlechecker.BindingOrderField]),
 		checkSpec:     checkSpec,
 		checkSearcher: search.New(checkSpec, checkScanner{}),
 	}

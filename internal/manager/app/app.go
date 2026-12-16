@@ -229,7 +229,7 @@ func (s *Server) Start(ctx context.Context) error {
 	}
 	s.stores, err = newStores(storeDeps{
 		pools: s.pools, gate: s.gate, positions: s.positions, wake: s.wakeup,
-		registries: regs.switchables(), regs: regs, entityExtNotifier: s.entityExtNotifier,
+		registries: regs.switchables(), entityExtNotifier: s.entityExtNotifier,
 		secrets: s.secrets,
 	})
 	if err != nil {
