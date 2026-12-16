@@ -39,6 +39,7 @@ WITH my_projects AS (
     FROM virtual_entities un
     JOIN entity_memberships em ON em.member_entity_id = un.id
     JOIN virtual_entities pn ON pn.id = em.virtual_entity_id AND pn.entity_type = 'project'
+    JOIN projects pr ON pr.id = pn.entity_id AND pr.state = 'ready'
     WHERE un.entity_type = 'user' AND un.entity_id = @user_id
 ),
 applied AS (
@@ -74,4 +75,5 @@ JOIN storage_policies sp ON sp.id = ap.storage_policy_id
 LEFT JOIN LATERAL unnest(sp.permissions) AS perm ON true
 WHERE v.state = 'ready'
 GROUP BY v.id, v.name
+HAVING count(perm) > 0
 ORDER BY v.name, v.id;
