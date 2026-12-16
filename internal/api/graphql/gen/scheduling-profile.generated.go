@@ -221,6 +221,70 @@ func (ec *executionContext) fieldContext_FairShareResourceWeight_weight(_ contex
 	return graphql.NewScalarFieldContext("FairShareResourceWeight", field, false, false, "Decimal")
 }
 
+func (ec *executionContext) _PartialBulkSchedulingProfilePayload_successes(ctx context.Context, field graphql.CollectedField, obj *PartialBulkSchedulingProfilePayload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PartialBulkSchedulingProfilePayload_successes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Successes, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*SchedulingProfile) graphql.Marshaler {
+			return ec.marshalNSchedulingProfile2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSchedulingProfileᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PartialBulkSchedulingProfilePayload_successes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "PartialBulkSchedulingProfilePayload",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_SchedulingProfile(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _PartialBulkSchedulingProfilePayload_failed(ctx context.Context, field graphql.CollectedField, obj *PartialBulkSchedulingProfilePayload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PartialBulkSchedulingProfilePayload_failed(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Failed, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*PartialBulkFailure) graphql.Marshaler {
+			return ec.marshalNPartialBulkFailure2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkFailureᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PartialBulkSchedulingProfilePayload_failed(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "PartialBulkSchedulingProfilePayload",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PartialBulkFailure(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _SchedulerKind_name(ctx context.Context, field graphql.CollectedField, obj *SchedulerKind) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -1668,6 +1732,139 @@ func UnmarshalFairShareResourceWeightInput(ctx context.Context, raw any) (FairSh
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputPartialBulkPurgeSchedulingProfileInput(ctx context.Context, obj any) (PartialBulkPurgeSchedulingProfileInput, error) {
+	var it PartialBulkPurgeSchedulingProfileInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"ids"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "ids":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("ids"))
+			data, err := ec.unmarshalNUUID2ᚕgithubᚗcomᚋgoogleᚋuuidᚐUUIDᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Ids = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalPartialBulkPurgeSchedulingProfileInput unmarshals raw into the PartialBulkPurgeSchedulingProfileInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalPartialBulkPurgeSchedulingProfileInput(ctx context.Context, raw any) (PartialBulkPurgeSchedulingProfileInput, error) {
+	var out PartialBulkPurgeSchedulingProfileInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "PartialBulkPurgeSchedulingProfileInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputPartialBulkUpdateSchedulingProfileInput(ctx context.Context, obj any) (PartialBulkUpdateSchedulingProfileInput, error) {
+	var it PartialBulkUpdateSchedulingProfileInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"items"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "items":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("items"))
+			data, err := ec.unmarshalNPartialBulkUpdateSchedulingProfileItemInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkUpdateSchedulingProfileItemInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Items = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalPartialBulkUpdateSchedulingProfileInput unmarshals raw into the PartialBulkUpdateSchedulingProfileInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalPartialBulkUpdateSchedulingProfileInput(ctx context.Context, raw any) (PartialBulkUpdateSchedulingProfileInput, error) {
+	var out PartialBulkUpdateSchedulingProfileInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "PartialBulkUpdateSchedulingProfileInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputPartialBulkUpdateSchedulingProfileItemInput(ctx context.Context, obj any) (PartialBulkUpdateSchedulingProfileItemInput, error) {
+	var it PartialBulkUpdateSchedulingProfileItemInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"id", "input"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "id":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("id"))
+			data, err := ec.unmarshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ID = data
+		case "input":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("input"))
+			data, err := ec.unmarshalNUpdateSchedulingProfileInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUpdateSchedulingProfileInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Input = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalPartialBulkUpdateSchedulingProfileItemInput unmarshals raw into the PartialBulkUpdateSchedulingProfileItemInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalPartialBulkUpdateSchedulingProfileItemInput(ctx context.Context, raw any) (PartialBulkUpdateSchedulingProfileItemInput, error) {
+	var out PartialBulkUpdateSchedulingProfileItemInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "PartialBulkUpdateSchedulingProfileItemInput", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputReplaceSchedulingProfileFairShareWeightsInput(ctx context.Context, obj any) (ReplaceSchedulingProfileFairShareWeightsInput, error) {
 	var it ReplaceSchedulingProfileFairShareWeightsInput
 	if obj == nil {
@@ -2352,6 +2549,44 @@ func (ec *executionContext) _FairShareResourceWeight(ctx context.Context, sel as
 	return out
 }
 
+var partialBulkSchedulingProfilePayloadImplementors = []string{"PartialBulkSchedulingProfilePayload"}
+
+func (ec *executionContext) _PartialBulkSchedulingProfilePayload(ctx context.Context, sel ast.SelectionSet, obj *PartialBulkSchedulingProfilePayload) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, partialBulkSchedulingProfilePayloadImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("PartialBulkSchedulingProfilePayload")
+		case "successes":
+			out.Values[i] = ec._PartialBulkSchedulingProfilePayload_successes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "failed":
+			out.Values[i] = ec._PartialBulkSchedulingProfilePayload_failed(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var schedulerKindImplementors = []string{"SchedulerKind"}
 
 func (ec *executionContext) _SchedulerKind(ctx context.Context, sel ast.SelectionSet, obj *SchedulerKind) graphql.Marshaler {
@@ -2940,6 +3175,43 @@ func (ec *executionContext) unmarshalNFairShareResourceWeightInput2ᚖgithubᚗc
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) unmarshalNPartialBulkPurgeSchedulingProfileInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkPurgeSchedulingProfileInput(ctx context.Context, v any) (PartialBulkPurgeSchedulingProfileInput, error) {
+	res, err := ec.unmarshalInputPartialBulkPurgeSchedulingProfileInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNPartialBulkSchedulingProfilePayload2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkSchedulingProfilePayload(ctx context.Context, sel ast.SelectionSet, v *PartialBulkSchedulingProfilePayload) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "PartialBulkSchedulingProfilePayload!")
+		return graphql.Null
+	}
+	return ec._PartialBulkSchedulingProfilePayload(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNPartialBulkUpdateSchedulingProfileInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkUpdateSchedulingProfileInput(ctx context.Context, v any) (PartialBulkUpdateSchedulingProfileInput, error) {
+	res, err := ec.unmarshalInputPartialBulkUpdateSchedulingProfileInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNPartialBulkUpdateSchedulingProfileItemInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkUpdateSchedulingProfileItemInputᚄ(ctx context.Context, v any) ([]*PartialBulkUpdateSchedulingProfileItemInput, error) {
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]*PartialBulkUpdateSchedulingProfileItemInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNPartialBulkUpdateSchedulingProfileItemInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkUpdateSchedulingProfileItemInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) unmarshalNPartialBulkUpdateSchedulingProfileItemInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkUpdateSchedulingProfileItemInput(ctx context.Context, v any) (*PartialBulkUpdateSchedulingProfileItemInput, error) {
+	res, err := ec.unmarshalInputPartialBulkUpdateSchedulingProfileItemInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) unmarshalNPreemptionMode2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPreemptionMode(ctx context.Context, v any) (PreemptionMode, error) {
 	var res PreemptionMode
 	err := res.UnmarshalGQL(v)
@@ -3156,6 +3428,11 @@ func (ec *executionContext) marshalNSchedulingProfilePage2ᚖgithubᚗcomᚋlabl
 func (ec *executionContext) unmarshalNUpdateSchedulingProfileInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUpdateSchedulingProfileInput(ctx context.Context, v any) (UpdateSchedulingProfileInput, error) {
 	res, err := ec.unmarshalInputUpdateSchedulingProfileInput(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNUpdateSchedulingProfileInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUpdateSchedulingProfileInput(ctx context.Context, v any) (*UpdateSchedulingProfileInput, error) {
+	res, err := ec.unmarshalInputUpdateSchedulingProfileInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
 func (ec *executionContext) unmarshalOAdminSchedulingProfileFilter2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐAdminSchedulingProfileFilterᚄ(ctx context.Context, v any) ([]*AdminSchedulingProfileFilter, error) {

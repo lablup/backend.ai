@@ -25,7 +25,9 @@ type SessionResolver interface {
 	SessionGroup(ctx context.Context, obj *Session) (*SessionGroup, error)
 	Replica(ctx context.Context, obj *Session) (*Replica, error)
 	DesignatedAgents(ctx context.Context, obj *Session) ([]*Agent, error)
+	DesignatedAgentIds(ctx context.Context, obj *Session) ([]uuid.UUID, error)
 	Dependencies(ctx context.Context, obj *Session) ([]*Session, error)
+	DependencyIds(ctx context.Context, obj *Session) ([]uuid.UUID, error)
 	MainKernelGroup(ctx context.Context, obj *Session) (*KernelGroup, error)
 	KernelGroups(ctx context.Context, obj *Session, filter *KernelGroupFilter, orderBy []*KernelGroupOrderBy, limit *int, offset *int) (*KernelGroupPage, error)
 	Kernels(ctx context.Context, obj *Session, filter *KernelFilter, orderBy []*KernelOrderBy, limit *int, offset *int) (*KernelPage, error)
@@ -1518,6 +1520,29 @@ func (ec *executionContext) fieldContext_Session_designatedAgents(_ context.Cont
 	return fc, nil
 }
 
+func (ec *executionContext) _Session_designatedAgentIds(ctx context.Context, field graphql.CollectedField, obj *Session) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Session_designatedAgentIds(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Session().DesignatedAgentIds(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []uuid.UUID) graphql.Marshaler {
+			return ec.marshalNUUID2ᚕgithubᚗcomᚋgoogleᚋuuidᚐUUIDᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Session_designatedAgentIds(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Session", field, true, true, "UUID")
+}
+
 func (ec *executionContext) _Session_dependencies(ctx context.Context, field graphql.CollectedField, obj *Session) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -1548,6 +1573,29 @@ func (ec *executionContext) fieldContext_Session_dependencies(_ context.Context,
 		},
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _Session_dependencyIds(ctx context.Context, field graphql.CollectedField, obj *Session) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Session_dependencyIds(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Session().DependencyIds(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []uuid.UUID) graphql.Marshaler {
+			return ec.marshalNUUID2ᚕgithubᚗcomᚋgoogleᚋuuidᚐUUIDᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Session_dependencyIds(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Session", field, true, true, "UUID")
 }
 
 func (ec *executionContext) _Session_mainKernelGroup(ctx context.Context, field graphql.CollectedField, obj *Session) (ret graphql.Marshaler) {
@@ -5070,11 +5118,23 @@ func (ec *executionContext) _Session(ctx context.Context, sel ast.SelectionSet, 
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Session_designatedAgents(ctx, field, obj)
 				})
+		case "designatedAgentIds":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Session_designatedAgentIds(ctx, field, obj)
+				})
 		case "dependencies":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Session_dependencies(ctx, field, obj)
+				})
+		case "dependencyIds":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Session_dependencyIds(ctx, field, obj)
 				})
 		case "mainKernelGroup":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,

@@ -14,6 +14,8 @@ import (
 // and the GraphQL to REST comparison read. A field is compared by name, type, default,
 // validate tag and whether it is required.
 
+const refMany = "many"
+
 const (
 	kindInput  = "input"
 	kindObject = "object"
@@ -32,8 +34,9 @@ type shape struct {
 	Default  string
 	Tag      string
 	Required bool
-	// Ref is set on a GraphQL field that is a to-one reference to a Node: `node` for a type
-	// that implements Node, `abstract` for the `Node` interface itself.
+	// Ref is set on a GraphQL field that is a reference to a Node: `node` for a to-one reference
+	// to a type that implements Node, `abstract` for the `Node` interface itself, and `many` for
+	// a list of a type that implements Node, beside the list of its ids.
 	Ref string
 	// Loose skips the required comparison: the id of a reference is null where the reference is.
 	Loose bool
@@ -63,6 +66,8 @@ const purgedID = "purgedId"
 //   - a GraphQL field that is a to-one reference to a Node (`project: Project`) is the REST id of
 //     the target (`project_id`); where the type has the matching `projectId`, that field is the
 //     only one (see refShapes)
+//   - a GraphQL field that is a list of a Node type (`designatedAgents: [Agent!]!`) beside the
+//     list of its ids (`designatedAgentIds`) is not compared: REST has the ids only
 
 // restName is the REST name of a GraphQL field: snake_case, and `AND`, `OR`, `NOT` as they
 // are. entityIsID tells whether the `entityId` of the type is the id of the entity itself
@@ -134,6 +139,9 @@ func gqlShapes(doc *ast.SchemaDocument) map[string]*shapeType {
 				if f.Type.NamedType == "Node" {
 					s.Ref = "abstract"
 				}
+			}
+			if d.Kind == ast.Object && f.Type.Elem != nil && f.Type.Elem.Elem == nil && nodes[f.Type.Elem.NamedType] && hasIDList(d, f.Name) {
+				s.Ref = refMany
 			}
 			t.Fields = append(t.Fields, s)
 		}
@@ -537,7 +545,7 @@ func refNullableProblems(gql map[string]*shapeType) []string {
 	var out []string
 	for _, name := range sortedKeys(gql) {
 		for _, f := range gql[name].Fields {
-			if f.Ref != "" && f.Required && !strings.HasSuffix(f.Type, "Revision") {
+			if f.Ref != "" && f.Ref != refMany && f.Required && !strings.HasSuffix(f.Type, "Revision") {
 				out = append(out, fmt.Sprintf("graphql: %s.%s: a to-one reference to %s is nullable, as the caller may not read the target", name, f.Name, f.Type))
 			}
 		}
@@ -551,6 +559,9 @@ func refNullableProblems(gql map[string]*shapeType) []string {
 // be null follows the reference, so the required flag is not compared.
 func refShapes(f shape, names map[string]bool) []shape {
 	var out []shape
+	if f.Ref == refMany {
+		return nil
+	}
 	if !hasRefID(f.Name, names) {
 		out = append(out, shape{Name: strcase.ToSnake(f.Name) + "_id", Type: "UUID", Loose: true})
 	}
@@ -558,6 +569,21 @@ func refShapes(f shape, names map[string]bool) []shape {
 		out = append(out, shape{Name: strcase.ToSnake(f.Name) + "_type", Type: "String", Loose: true})
 	}
 	return out
+}
+
+// hasIDList reports whether the object has the list of ids that goes with the list field name:
+// `designatedAgentIds` for `designatedAgents`.
+func hasIDList(d *ast.Definition, name string) bool {
+	return d.Fields.ForName(singular(name)+"Ids") != nil
+}
+
+// singular is the name of one element of a list field: `dependencies` is `dependency`, and
+// `designatedAgents` is `designatedAgent`.
+func singular(name string) string {
+	if base, ok := strings.CutSuffix(name, "ies"); ok {
+		return base + "y"
+	}
+	return strings.TrimSuffix(name, "s")
 }
 
 // hasRefID reports whether the type has an id field of the reference `x`: `xId`, `xUserId`

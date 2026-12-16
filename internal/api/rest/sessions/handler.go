@@ -11,8 +11,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/rest/sessions/gen"
 	"github.com/lablup/backend.ai/internal/api/sessionapi"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/domain/agent"
-	"github.com/lablup/backend.ai/internal/domain/capability"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/idlechecker"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -22,15 +20,12 @@ import (
 // Handler implements the generated strict server interface of the tag.
 type Handler struct {
 	ops    sessionapi.Ops
-	agents capability.Getter[entity.AgentID, agent.Agent]
 	checks sessionapi.SessionCheckLister
 }
 
-// Stores are the stores the handler reads: the sessions, the agents a session is designated to
-// and the idle checks of a session.
+// Stores are the stores the handler reads: the sessions and the idle checks of a session.
 type Stores struct {
 	Sessions     sessionapi.Ops
-	Agents       capability.Getter[entity.AgentID, agent.Agent]
 	IdleCheckers sessionapi.SessionCheckLister
 }
 
@@ -38,7 +33,7 @@ type Stores struct {
 // request body with v before a handler runs. It is the line the routes of the manager app
 // add for the tag.
 func Mount(mux *http.ServeMux, baseURL string, st Stores, v *validate.Validator) {
-	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: st.Sessions, agents: st.Agents, checks: st.IdleCheckers}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
+	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: st.Sessions, checks: st.IdleCheckers}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  problem.RequestError,
 		ResponseErrorHandlerFunc: problem.ResponseError,
 	})

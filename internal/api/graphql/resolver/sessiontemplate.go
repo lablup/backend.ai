@@ -81,20 +81,21 @@ func templateValue[G ~string](v G) string {
 // the id; their resolvers read the node of the id.
 func sessionTemplateNode(t sessiontemplate.SessionTemplate) *gen.SessionTemplate {
 	out := &gen.SessionTemplate{
-		ID:               compat.EncodeID(sessionTemplateTypeName, t.ID),
-		EntityID:         t.ID.UUID(),
-		Name:             t.Name,
-		SessionType:      templateEnum[gen.SessionType](t.SessionType),
-		ClusterMode:      templateEnum[gen.ClusterMode](t.ClusterMode),
-		Tag:              t.Tag,
-		State:            gen.SessionTemplateState(strings.ToUpper(string(t.State))),
-		CreatedAt:        t.CreatedAt,
-		UpdatedAt:        t.UpdatedAt,
-		DeletedAt:        t.DeletedAt,
-		User:             &gen.User{EntityID: t.UserID.UUID()},
-		Domain:           &gen.Domain{EntityID: t.DomainID.UUID()},
-		DesignatedAgents: make([]*gen.Agent, len(t.AgentIDs)),
-		KernelGroups:     make([]*gen.SessionTemplateKernelGroup, len(t.KernelGroups)),
+		ID:                 compat.EncodeID(sessionTemplateTypeName, t.ID),
+		EntityID:           t.ID.UUID(),
+		Name:               t.Name,
+		SessionType:        templateEnum[gen.SessionType](t.SessionType),
+		ClusterMode:        templateEnum[gen.ClusterMode](t.ClusterMode),
+		Tag:                t.Tag,
+		State:              gen.SessionTemplateState(strings.ToUpper(string(t.State))),
+		CreatedAt:          t.CreatedAt,
+		UpdatedAt:          t.UpdatedAt,
+		DeletedAt:          t.DeletedAt,
+		User:               &gen.User{EntityID: t.UserID.UUID()},
+		Domain:             &gen.Domain{EntityID: t.DomainID.UUID()},
+		DesignatedAgents:   make([]*gen.Agent, len(t.AgentIDs)),
+		DesignatedAgentIds: make([]uuid.UUID, len(t.AgentIDs)),
+		KernelGroups:       make([]*gen.SessionTemplateKernelGroup, len(t.KernelGroups)),
 	}
 	if t.ProjectID != nil {
 		out.Project = &gen.Project{EntityID: t.ProjectID.UUID()}
@@ -104,6 +105,7 @@ func sessionTemplateNode(t sessiontemplate.SessionTemplate) *gen.SessionTemplate
 	}
 	for i, a := range t.AgentIDs {
 		out.DesignatedAgents[i] = &gen.Agent{EntityID: a.UUID()}
+		out.DesignatedAgentIds[i] = a.UUID()
 	}
 	for i, g := range t.KernelGroups {
 		out.KernelGroups[i] = sessionTemplateKernelGroupNode(t.ID, g)

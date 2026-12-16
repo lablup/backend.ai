@@ -77,149 +77,11 @@ components:
               description: Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
           type: object
       description: 'Filter for the top-level search of a session: the properties of SessionFilter, the relations, and AND, OR, NOT.'
-    Agent:
-      description: A node that runs kernels. One resource group owns it.
-      properties:
-        addr:
-          description: Address the node reports. `null` when the node has none.
-          nullable: true
-          type: string
-        architecture:
-          description: 'CPU architecture of the node: `x86_64` or `aarch64`.'
-          type: string
-        compute_plugins:
-          description: The compute plugins the agent reports.
-          items:
-            $ref: '#/components/schemas/AgentComputePlugin'
-          type: array
-        created_at:
-          description: Time the agent was created.
-          format: date-time
-          type: string
-        first_contact_at:
-          description: Time of the first report.
-          format: date-time
-          nullable: true
-          type: string
-        id:
-          description: UUID of the agent.
-          format: uuid
-          type: string
-        name:
-          description: Name of the agent, unique across the system. Do not read a kind or a cluster out of it.
-          type: string
-        public_host:
-          description: Public host of the node.
-          nullable: true
-          type: string
-        region:
-          description: Region the node reports. `null` when the node has none.
-          nullable: true
-          type: string
-        resource_group_id:
-          description: UUID of the resource group the agent belongs to.
-          format: uuid
-          type: string
-        resources:
-          description: The resource slots of the agent.
-          items:
-            $ref: '#/components/schemas/AgentResource'
-          type: array
-        schedulable:
-          description: Whether new sessions may be placed on the agent. An administrator sets it.
-          type: boolean
-        status:
-          $ref: '#/components/schemas/AgentStatus'
-        updated_at:
-          description: Time the agent was last updated.
-          format: date-time
-          type: string
-        version:
-          description: Version of the program that runs kernels on the node.
-          type: string
-      required:
-        - id
-        - name
-        - resource_group_id
-        - schedulable
-        - status
-        - architecture
-        - version
-        - compute_plugins
-        - resources
-        - created_at
-        - updated_at
-      type: object
-    AgentComputePlugin:
-      description: A compute plugin an agent reports and its value.
-      properties:
-        plugin_name:
-          description: Name of the compute plugin.
-          type: string
-        value:
-          description: The value the agent reports for the plugin, as a JSON string.
-          type: string
-      required:
-        - plugin_name
-        - value
-      type: object
-    AgentResource:
-      description: The capacity and the occupied quantity of one resource slot of an agent.
-      properties:
-        agent_id:
-          description: UUID of the agent.
-          format: uuid
-          type: string
-        capacity:
-          $ref: '#/components/schemas/Decimal'
-        created_at:
-          description: Time the row was created.
-          format: date-time
-          type: string
-        free:
-          $ref: '#/components/schemas/Decimal'
-        id:
-          description: UUID of the agent resource.
-          format: uuid
-          type: string
-        prereserved:
-          $ref: '#/components/schemas/Decimal'
-        reserved:
-          $ref: '#/components/schemas/Decimal'
-        slot_name:
-          description: Name of the resource slot.
-          type: string
-        updated_at:
-          description: Time the row was last updated.
-          format: date-time
-          type: string
-        used:
-          $ref: '#/components/schemas/Decimal'
-      required:
-        - id
-        - agent_id
-        - slot_name
-        - capacity
-        - prereserved
-        - reserved
-        - used
-        - free
-        - created_at
-        - updated_at
-      type: object
     AgentSelectionPolicy:
       description: 'Whether the agents a session names are a hard condition: `STRICT` or `PREFERRED`.'
       enum:
         - strict
         - preferred
-      type: string
-    AgentStatus:
-      description: 'The status of an agent, as the last report left it: `ALIVE`, `LOST` (no report within the heartbeat timeout), `RESTARTING` or `TERMINATED`. Read only.'
-      enum:
-        - alive
-        - lost
-        - restarting
-        - terminated
       type: string
     BinarySizeInfo:
       description: Binary size with both raw bytes and human-readable format.
@@ -1554,15 +1416,17 @@ components:
           description: Time the session was created.
           format: date-time
           type: string
-        dependencies:
-          description: The sessions this session waits for.
+        dependency_ids:
+          description: UUIDs of every session this session waits for, including those the caller may not read.
           items:
-            $ref: '#/components/schemas/Session'
+            format: uuid
+            type: string
           type: array
-        designated_agents:
-          description: The agents the session names.
+        designated_agent_ids:
+          description: UUIDs of every agent the session names, including those the caller may not read.
           items:
-            $ref: '#/components/schemas/Agent'
+            format: uuid
+            type: string
           type: array
         desired_state:
           $ref: '#/components/schemas/SessionDesiredState'
@@ -1675,8 +1539,8 @@ components:
         - created_at
         - updated_at
         - resource_allocation
-        - designated_agents
-        - dependencies
+        - designated_agent_ids
+        - dependency_ids
         - domain_id
         - project_id
         - resource_group_id

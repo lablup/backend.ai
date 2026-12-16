@@ -325,3 +325,29 @@ func TestReplaceKeepsTheShareOfAPolicyAnotherGroupStillNames(t *testing.T) {
 		t.Fatal("the share was taken back while the other group still names the policy")
 	}
 }
+
+func TestDomainAssignmentLists(t *testing.T) {
+	e := newEnv(t)
+	with := domainWithNode(t, e, "d-with")
+	without := domainWithNode(t, e, "d-without")
+	group, err := e.store.Create(e.admin, storagegroup.CreateInput{Name: "g-list"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.ReplaceDomainAssignments(e.admin, with, []storagegroup.AssignmentInput{{StorageGroupID: group.ID}}); err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.store.DomainAssignmentLists(e.admin, []entity.DomainID{with, without})
+	if err != nil || len(res.Failed) != 0 || len(res.Successes) != 2 {
+		t.Fatalf("lists = %+v, %v, want two successes", res, err)
+	}
+	for _, l := range res.Successes {
+		want := 0
+		if l.DomainID == with {
+			want = 1
+		}
+		if len(l.Items) != want {
+			t.Fatalf("domain %v has %d assignments, want %d", l.DomainID, len(l.Items), want)
+		}
+	}
+}

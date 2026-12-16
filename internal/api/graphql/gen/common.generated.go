@@ -39,6 +39,7 @@ type QueryResolver interface {
 	AdminAppConfigFragments(ctx context.Context, filter *AdminAppConfigFragmentFilter, orderBy []*AppConfigFragmentOrderBy, limit *int, offset *int) (*AppConfigFragmentPage, error)
 	ScopedAppConfigFragments(ctx context.Context, scope AppConfigFragmentScope, filter *ScopedAppConfigFragmentFilter, orderBy []*AppConfigFragmentOrderBy, limit *int, offset *int) (*AppConfigFragmentPage, error)
 	MyAppConfigs(ctx context.Context, input GetAppConfigsInput) (*AppConfigList, error)
+	PublicAppConfigs(ctx context.Context, input GetAppConfigsInput) (*AppConfigList, error)
 	AdminArtifactAggregate(ctx context.Context, filter *AdminArtifactFilter, groupBy *ArtifactGroupBy, orderBy []*ArtifactAggregateOrderBy, limit *int) (*ArtifactAggregate, error)
 	Artifact(ctx context.Context, id uuid.UUID) (*Artifact, error)
 	AdminArtifacts(ctx context.Context, filter *AdminArtifactFilter, orderBy []*ArtifactOrderBy, limit *int, offset *int) (*ArtifactPage, error)
@@ -5358,6 +5359,20 @@ func (ec *executionContext) field_Query_project_args(ctx context.Context, rawArg
 	return args, nil
 }
 
+func (ec *executionContext) field_Query_publicAppConfigs_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (GetAppConfigsInput, error) {
+			return ec.unmarshalNGetAppConfigsInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐGetAppConfigsInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg0
+	return args, nil
+}
+
 func (ec *executionContext) field_Query_publicDeploymentRevisionPresets_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -9632,6 +9647,50 @@ func (ec *executionContext) fieldContext_Query_myAppConfigs(ctx context.Context,
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Query_myAppConfigs_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_publicAppConfigs(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_publicAppConfigs(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().PublicAppConfigs(ctx, fc.Args["input"].(GetAppConfigsInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *AppConfigList) graphql.Marshaler {
+			return ec.marshalNAppConfigList2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐAppConfigList(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_publicAppConfigs(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AppConfigList(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_publicAppConfigs_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -22703,6 +22762,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_myAppConfigs(ctx, field)
+				})
+		case "publicAppConfigs":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_publicAppConfigs(ctx, field)
 				})
 		case "adminArtifactAggregate":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,

@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 )
@@ -63,6 +64,18 @@ type UpdateInput struct {
 	InterpolationDelimiters patch.Value[[]Delimiter]
 	Kernel                  *KernelUpdate
 }
+
+// UpdateItem is one profile of a partial bulk update.
+type UpdateItem struct {
+	ID    entity.SessionProfileID
+	Input UpdateInput
+}
+
+// ItemID returns ID.
+func (it UpdateItem) ItemID() entity.SessionProfileID { return it.ID }
+
+// ItemInput returns Input.
+func (it UpdateItem) ItemInput() UpdateInput { return it.Input }
 
 // KernelUpdate is the kernel values of an update.
 type KernelUpdate struct {

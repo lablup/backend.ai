@@ -138,6 +138,58 @@ func TestUpdateAndPurge(t *testing.T) {
 	}
 }
 
+func TestUpdateAndPurgeNeedTheIDPermission(t *testing.T) {
+	e := newEnv(t)
+	v, err := e.store.Create(e.admin, sessionprofile.CreateInput{Name: "guarded"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := "renamed"
+	if _, err := e.store.Update(e.user, v.ID, sessionprofile.UpdateInput{Name: &name}); !isKind(err, errcode.Forbidden) {
+		t.Errorf("update by a user with no permission = %v, want Forbidden", err)
+	}
+	if _, err := e.store.Purge(e.user, v.ID); !isKind(err, errcode.Forbidden) {
+		t.Errorf("purge by a user with no permission = %v, want Forbidden", err)
+	}
+	denied, err := e.store.PartialBulkUpdate(e.user, []sessionprofile.UpdateItem{{ID: v.ID, Input: sessionprofile.UpdateInput{Name: &name}}})
+	if err != nil || len(denied.Successes) != 0 || len(denied.Failed) != 1 || !isKind(denied.Failed[0].Err, errcode.Forbidden) {
+		t.Errorf("partial bulk update by a user with no permission = %+v, %v, want one Forbidden failure", denied, err)
+	}
+	if _, err := e.store.Get(e.admin, v.ID); err != nil {
+		t.Errorf("Get() after the denied writes = %v", err)
+	}
+}
+
+func TestPartialBulkUpdateAndPurge(t *testing.T) {
+	e := newEnv(t)
+	a, err := e.store.Create(e.admin, sessionprofile.CreateInput{Name: "a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := e.store.Create(e.admin, sessionprofile.CreateInput{Name: "b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := "b"
+	res, err := e.store.PartialBulkUpdate(e.admin, []sessionprofile.UpdateItem{
+		{ID: a.ID, Input: sessionprofile.UpdateInput{Name: &name}},
+		{ID: b.ID, Input: sessionprofile.UpdateInput{Name: &name}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Successes) != 1 || res.Successes[0].ID != b.ID || len(res.Failed) != 1 || res.Failed[0].ID != a.ID || !isKind(res.Failed[0].Err, errcode.Conflict) {
+		t.Fatalf("PartialBulkUpdate = %+v, want b updated and a a Conflict failure", res)
+	}
+	purged, err := e.store.PartialBulkPurge(e.admin, []entity.SessionProfileID{a.ID, b.ID})
+	if err != nil || len(purged.Successes) != 2 {
+		t.Fatalf("PartialBulkPurge = %+v, %v", purged, err)
+	}
+	if _, err := e.store.Get(e.admin, a.ID); !isKind(err, errcode.NotFound) {
+		t.Errorf("Get() after the purge = %v, want NotFound", err)
+	}
+}
+
 func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 	e := newEnv(t)
 	spec, orders := sessionprofilestore.SpecOf(e.store)

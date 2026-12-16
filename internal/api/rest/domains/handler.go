@@ -24,13 +24,14 @@ import (
 type Handler struct {
 	ops        domainapi.Ops
 	registries domainapi.RegistryOps
+	storage    domainapi.StorageAssignments
 }
 
 // Mount registers the routes of the tag on mux below baseURL. The strict server checks the
 // request body with v before a handler runs. It is the line the routes of the manager app
 // add for the tag.
 func Mount(mux *http.ServeMux, baseURL string, stores domainapi.Stores, v *validate.Validator) {
-	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: stores.Domains, registries: stores.Registries}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
+	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: stores.Domains, registries: stores.Registries, storage: stores.Storage}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  problem.RequestError,
 		ResponseErrorHandlerFunc: problem.ResponseError,
 	})
@@ -51,7 +52,11 @@ func (h *Handler) AdminCreateDomain(ctx context.Context, req gen.AdminCreateDoma
 	if err != nil {
 		return nil, err
 	}
-	return gen.AdminCreateDomain201JSONResponse(response(d)), nil
+	out, err := h.respond(ctx, d, false)
+	if err != nil {
+		return nil, err
+	}
+	return gen.AdminCreateDomain201JSONResponse(out), nil
 }
 
 // GetDomain reads one domain.
@@ -60,7 +65,11 @@ func (h *Handler) GetDomain(ctx context.Context, req gen.GetDomainRequestObject)
 	if err != nil {
 		return nil, err
 	}
-	return gen.GetDomain200JSONResponse(response(d)), nil
+	out, err := h.respond(ctx, d, true)
+	if err != nil {
+		return nil, err
+	}
+	return gen.GetDomain200JSONResponse(out), nil
 }
 
 // AdminSearchDomains reads one page of domains.
@@ -87,11 +96,11 @@ func (h *Handler) AdminSearchDomains(ctx context.Context, req gen.AdminSearchDom
 	if err != nil {
 		return nil, err
 	}
-	out := gen.DomainPage{Items: make([]gen.Domain, 0, len(res.Items)), TotalCount: res.Total}
-	for _, d := range res.Items {
-		out.Items = append(out.Items, response(d))
+	items, err := h.responses(ctx, res.Items, true)
+	if err != nil {
+		return nil, err
 	}
-	return gen.AdminSearchDomains200JSONResponse(out), nil
+	return gen.AdminSearchDomains200JSONResponse(gen.DomainPage{Items: items, TotalCount: res.Total}), nil
 }
 
 // UpdateDomain changes the fields sent.
@@ -104,7 +113,11 @@ func (h *Handler) UpdateDomain(ctx context.Context, req gen.UpdateDomainRequestO
 	if err != nil {
 		return nil, err
 	}
-	return gen.UpdateDomain200JSONResponse(response(d)), nil
+	out, err := h.respond(ctx, d, false)
+	if err != nil {
+		return nil, err
+	}
+	return gen.UpdateDomain200JSONResponse(out), nil
 }
 
 // DeleteDomain soft deletes a domain.
@@ -113,7 +126,11 @@ func (h *Handler) DeleteDomain(ctx context.Context, req gen.DeleteDomainRequestO
 	if err != nil {
 		return nil, err
 	}
-	return gen.DeleteDomain200JSONResponse(response(d)), nil
+	out, err := h.respond(ctx, d, false)
+	if err != nil {
+		return nil, err
+	}
+	return gen.DeleteDomain200JSONResponse(out), nil
 }
 
 // RestoreDomain restores a soft deleted domain.
@@ -122,7 +139,11 @@ func (h *Handler) RestoreDomain(ctx context.Context, req gen.RestoreDomainReques
 	if err != nil {
 		return nil, err
 	}
-	return gen.RestoreDomain200JSONResponse(response(d)), nil
+	out, err := h.respond(ctx, d, false)
+	if err != nil {
+		return nil, err
+	}
+	return gen.RestoreDomain200JSONResponse(out), nil
 }
 
 // PurgeDomain requests the permanent deletion of a soft deleted domain.
@@ -131,7 +152,11 @@ func (h *Handler) PurgeDomain(ctx context.Context, req gen.PurgeDomainRequestObj
 	if err != nil {
 		return nil, err
 	}
-	return gen.PurgeDomain202JSONResponse(response(d)), nil
+	out, err := h.respond(ctx, d, false)
+	if err != nil {
+		return nil, err
+	}
+	return gen.PurgeDomain202JSONResponse(out), nil
 }
 
 // PartialBulkUpdateDomain updates each domain of the items.
@@ -148,7 +173,11 @@ func (h *Handler) PartialBulkUpdateDomain(ctx context.Context, req gen.PartialBu
 	if err != nil {
 		return nil, err
 	}
-	return gen.PartialBulkUpdateDomain200JSONResponse(payload(res)), nil
+	out, err := h.payload(ctx, res)
+	if err != nil {
+		return nil, err
+	}
+	return gen.PartialBulkUpdateDomain200JSONResponse(out), nil
 }
 
 // PartialBulkDeleteDomain soft deletes each domain of the ids.
@@ -157,7 +186,11 @@ func (h *Handler) PartialBulkDeleteDomain(ctx context.Context, req gen.PartialBu
 	if err != nil {
 		return nil, err
 	}
-	return gen.PartialBulkDeleteDomain200JSONResponse(payload(res)), nil
+	out, err := h.payload(ctx, res)
+	if err != nil {
+		return nil, err
+	}
+	return gen.PartialBulkDeleteDomain200JSONResponse(out), nil
 }
 
 // PartialBulkRestoreDomain restores each domain of the ids.
@@ -166,7 +199,11 @@ func (h *Handler) PartialBulkRestoreDomain(ctx context.Context, req gen.PartialB
 	if err != nil {
 		return nil, err
 	}
-	return gen.PartialBulkRestoreDomain200JSONResponse(payload(res)), nil
+	out, err := h.payload(ctx, res)
+	if err != nil {
+		return nil, err
+	}
+	return gen.PartialBulkRestoreDomain200JSONResponse(out), nil
 }
 
 // PartialBulkPurgeDomain requests the permanent deletion of each domain of the ids.
@@ -175,7 +212,11 @@ func (h *Handler) PartialBulkPurgeDomain(ctx context.Context, req gen.PartialBul
 	if err != nil {
 		return nil, err
 	}
-	return gen.PartialBulkPurgeDomain202JSONResponse(payload(res)), nil
+	out, err := h.payload(ctx, res)
+	if err != nil {
+		return nil, err
+	}
+	return gen.PartialBulkPurgeDomain202JSONResponse(out), nil
 }
 
 // LinkDomainContainerRegistry relates one domain and one container registry.
@@ -277,13 +318,14 @@ func updateInput(b gen.UpdateDomainInput, op errcode.Operation) (domain.UpdateIn
 
 func response(d domain.Domain) gen.Domain {
 	out := gen.Domain{
-		Id:          d.ID.UUID(),
-		Name:        string(d.Name),
-		Description: d.Description,
-		IsDefault:   d.IsDefault,
-		State:       gen.DomainState(d.State),
-		CreatedAt:   d.CreatedAt,
-		UpdatedAt:   d.UpdatedAt,
+		Id:               d.ID.UUID(),
+		Name:             string(d.Name),
+		Description:      d.Description,
+		IsDefault:        d.IsDefault,
+		ResourcePolicyId: optID(d.ResourcePolicyID),
+		State:            gen.DomainState(d.State),
+		CreatedAt:        d.CreatedAt,
+		UpdatedAt:        d.UpdatedAt,
 	}
 	if d.DesiredState != lifecycle.NoRequest {
 		s := gen.DomainDesiredState(d.DesiredState)
@@ -292,18 +334,68 @@ func response(d domain.Domain) gen.Domain {
 	return out
 }
 
-func payload(res query.Partial[entity.DomainID, domain.Domain]) gen.PartialBulkDomainPayload {
-	out := gen.PartialBulkDomainPayload{
-		Successes: make([]gen.Domain, 0, len(res.Successes)),
-		Failed:    make([]gen.PartialBulkFailure, 0, len(res.Failed)),
-	}
-	for _, d := range res.Successes {
-		out.Successes = append(out.Successes, response(d))
+func (h *Handler) payload(ctx context.Context, res query.Partial[entity.DomainID, domain.Domain]) (gen.PartialBulkDomainPayload, error) {
+	out := gen.PartialBulkDomainPayload{Failed: make([]gen.PartialBulkFailure, 0, len(res.Failed))}
+	var err error
+	if out.Successes, err = h.responses(ctx, res.Successes, false); err != nil {
+		return out, err
 	}
 	for _, f := range res.Failed {
 		out.Failed = append(out.Failed, gen.PartialBulkFailure{Id: f.ID.UUID(), Message: domainapi.FailureMessage(f.Err)})
 	}
-	return out
+	return out, nil
+}
+
+// respond converts one domain with its storage group assignments. strict is as in responses.
+func (h *Handler) respond(ctx context.Context, d domain.Domain, strict bool) (gen.Domain, error) {
+	out, err := h.responses(ctx, []domain.Domain{d}, strict)
+	if err != nil {
+		return gen.Domain{}, err
+	}
+	return out[0], nil
+}
+
+// responses converts the domains with their storage group assignments, read with one query
+// for all the domains. A domain whose assignments are not readable is an error when strict (a
+// read) and has an empty list otherwise (a write has done its work).
+func (h *Handler) responses(ctx context.Context, domains []domain.Domain, strict bool) ([]gen.Domain, error) {
+	out := make([]gen.Domain, len(domains))
+	if len(domains) == 0 {
+		return out, nil
+	}
+	ids := make([]entity.DomainID, len(domains))
+	for i, d := range domains {
+		ids[i] = d.ID
+	}
+	storage, err := h.storage.DomainAssignmentLists(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	if strict {
+		for _, f := range storage.Failed {
+			return nil, f.Err
+		}
+	}
+	storageOf := make(map[entity.DomainID][]gen.DomainStorageGroupAssignment, len(ids))
+	for _, l := range storage.Successes {
+		items := make([]gen.DomainStorageGroupAssignment, len(l.Items))
+		for i, a := range l.Items {
+			items[i] = gen.DomainStorageGroupAssignment{
+				DomainId: a.DomainID.UUID(), StorageGroupId: a.StorageGroupID.UUID(),
+				StoragePolicyId: optID(a.StoragePolicyID), StorageProfileId: optID(a.StorageProfileID),
+				CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt,
+			}
+		}
+		storageOf[l.DomainID] = items
+	}
+	for i, d := range domains {
+		out[i] = response(d)
+		out[i].StorageGroupAssignments = storageOf[d.ID]
+		if out[i].StorageGroupAssignments == nil {
+			out[i].StorageGroupAssignments = []gen.DomainStorageGroupAssignment{}
+		}
+	}
+	return out, nil
 }
 
 // orders converts the order keys. The request validation guarantees one property per key;
@@ -341,6 +433,9 @@ func globalFilter(f gen.AdminDomainFilter) (domain.Filter, error) {
 		return domain.Filter{}, err
 	}
 	out.ContainerRegistries = registryRelationFilter(f.ContainerRegistries)
+	if f.Labels != nil {
+		out.Labels = restfilter.Labels(labelRelationInput(*f.Labels))
+	}
 	if out.And, err = nested(f.AND); err != nil {
 		return domain.Filter{}, err
 	}
@@ -385,4 +480,12 @@ func baseFilter(f gen.DomainFilter) (domain.Filter, error) {
 	out.CreatedAt = restfilter.DateTime((*restfilter.DateTimeInput)(f.CreatedAt))
 	out.UpdatedAt = restfilter.DateTime((*restfilter.DateTimeInput)(f.UpdatedAt))
 	return out, nil
+}
+
+func optID[K entity.Kind](id *entity.ID[K]) *openapi_types.UUID {
+	if id == nil {
+		return nil
+	}
+	v := id.UUID()
+	return &v
 }

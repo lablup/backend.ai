@@ -72,6 +72,70 @@ func (ec *executionContext) field_SessionProfile_entityLabels_args(ctx context.C
 
 // region    **************************** field.gotpl *****************************
 
+func (ec *executionContext) _PartialBulkSessionProfilePayload_successes(ctx context.Context, field graphql.CollectedField, obj *PartialBulkSessionProfilePayload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PartialBulkSessionProfilePayload_successes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Successes, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*SessionProfile) graphql.Marshaler {
+			return ec.marshalNSessionProfile2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionProfileᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PartialBulkSessionProfilePayload_successes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "PartialBulkSessionProfilePayload",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_SessionProfile(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _PartialBulkSessionProfilePayload_failed(ctx context.Context, field graphql.CollectedField, obj *PartialBulkSessionProfilePayload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PartialBulkSessionProfilePayload_failed(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Failed, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*PartialBulkFailure) graphql.Marshaler {
+			return ec.marshalNPartialBulkFailure2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkFailureᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PartialBulkSessionProfilePayload_failed(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "PartialBulkSessionProfilePayload",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PartialBulkFailure(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _SessionProfile_id(ctx context.Context, field graphql.CollectedField, obj *SessionProfile) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -1071,6 +1135,139 @@ func UnmarshalCreateSessionProfileInput(ctx context.Context, raw any) (CreateSes
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputPartialBulkPurgeSessionProfileInput(ctx context.Context, obj any) (PartialBulkPurgeSessionProfileInput, error) {
+	var it PartialBulkPurgeSessionProfileInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"ids"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "ids":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("ids"))
+			data, err := ec.unmarshalNUUID2ᚕgithubᚗcomᚋgoogleᚋuuidᚐUUIDᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Ids = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalPartialBulkPurgeSessionProfileInput unmarshals raw into the PartialBulkPurgeSessionProfileInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalPartialBulkPurgeSessionProfileInput(ctx context.Context, raw any) (PartialBulkPurgeSessionProfileInput, error) {
+	var out PartialBulkPurgeSessionProfileInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "PartialBulkPurgeSessionProfileInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputPartialBulkUpdateSessionProfileInput(ctx context.Context, obj any) (PartialBulkUpdateSessionProfileInput, error) {
+	var it PartialBulkUpdateSessionProfileInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"items"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "items":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("items"))
+			data, err := ec.unmarshalNPartialBulkUpdateSessionProfileItemInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkUpdateSessionProfileItemInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Items = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalPartialBulkUpdateSessionProfileInput unmarshals raw into the PartialBulkUpdateSessionProfileInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalPartialBulkUpdateSessionProfileInput(ctx context.Context, raw any) (PartialBulkUpdateSessionProfileInput, error) {
+	var out PartialBulkUpdateSessionProfileInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "PartialBulkUpdateSessionProfileInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputPartialBulkUpdateSessionProfileItemInput(ctx context.Context, obj any) (PartialBulkUpdateSessionProfileItemInput, error) {
+	var it PartialBulkUpdateSessionProfileItemInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"id", "input"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "id":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("id"))
+			data, err := ec.unmarshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ID = data
+		case "input":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("input"))
+			data, err := ec.unmarshalNUpdateSessionProfileInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUpdateSessionProfileInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Input = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalPartialBulkUpdateSessionProfileItemInput unmarshals raw into the PartialBulkUpdateSessionProfileItemInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalPartialBulkUpdateSessionProfileItemInput(ctx context.Context, raw any) (PartialBulkUpdateSessionProfileItemInput, error) {
+	var out PartialBulkUpdateSessionProfileItemInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "PartialBulkUpdateSessionProfileItemInput", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputScopedSessionProfileFilter(ctx context.Context, obj any) (ScopedSessionProfileFilter, error) {
 	var it ScopedSessionProfileFilter
 	if obj == nil {
@@ -1688,6 +1885,44 @@ func UnmarshalUpdateSessionProfileKernelInput(ctx context.Context, raw any) (Upd
 
 // region    **************************** object.gotpl ****************************
 
+var partialBulkSessionProfilePayloadImplementors = []string{"PartialBulkSessionProfilePayload"}
+
+func (ec *executionContext) _PartialBulkSessionProfilePayload(ctx context.Context, sel ast.SelectionSet, obj *PartialBulkSessionProfilePayload) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, partialBulkSessionProfilePayloadImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("PartialBulkSessionProfilePayload")
+		case "successes":
+			out.Values[i] = ec._PartialBulkSessionProfilePayload_successes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "failed":
+			out.Values[i] = ec._PartialBulkSessionProfilePayload_failed(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var sessionProfileImplementors = []string{"SessionProfile", "Node"}
 
 func (ec *executionContext) _SessionProfile(ctx context.Context, sel ast.SelectionSet, obj *SessionProfile) graphql.Marshaler {
@@ -2028,6 +2263,43 @@ func (ec *executionContext) unmarshalNCreateSessionProfileInput2githubᚗcomᚋl
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) unmarshalNPartialBulkPurgeSessionProfileInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkPurgeSessionProfileInput(ctx context.Context, v any) (PartialBulkPurgeSessionProfileInput, error) {
+	res, err := ec.unmarshalInputPartialBulkPurgeSessionProfileInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNPartialBulkSessionProfilePayload2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkSessionProfilePayload(ctx context.Context, sel ast.SelectionSet, v *PartialBulkSessionProfilePayload) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "PartialBulkSessionProfilePayload!")
+		return graphql.Null
+	}
+	return ec._PartialBulkSessionProfilePayload(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNPartialBulkUpdateSessionProfileInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkUpdateSessionProfileInput(ctx context.Context, v any) (PartialBulkUpdateSessionProfileInput, error) {
+	res, err := ec.unmarshalInputPartialBulkUpdateSessionProfileInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNPartialBulkUpdateSessionProfileItemInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkUpdateSessionProfileItemInputᚄ(ctx context.Context, v any) ([]*PartialBulkUpdateSessionProfileItemInput, error) {
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]*PartialBulkUpdateSessionProfileItemInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNPartialBulkUpdateSessionProfileItemInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkUpdateSessionProfileItemInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) unmarshalNPartialBulkUpdateSessionProfileItemInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkUpdateSessionProfileItemInput(ctx context.Context, v any) (*PartialBulkUpdateSessionProfileItemInput, error) {
+	res, err := ec.unmarshalInputPartialBulkUpdateSessionProfileItemInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) unmarshalNScopedSessionProfileFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐScopedSessionProfileFilter(ctx context.Context, v any) (*ScopedSessionProfileFilter, error) {
 	res, err := ec.unmarshalInputScopedSessionProfileFilter(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
@@ -2131,6 +2403,11 @@ func (ec *executionContext) unmarshalNSessionProfileScope2githubᚗcomᚋlablup�
 func (ec *executionContext) unmarshalNUpdateSessionProfileInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUpdateSessionProfileInput(ctx context.Context, v any) (UpdateSessionProfileInput, error) {
 	res, err := ec.unmarshalInputUpdateSessionProfileInput(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNUpdateSessionProfileInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUpdateSessionProfileInput(ctx context.Context, v any) (*UpdateSessionProfileInput, error) {
+	res, err := ec.unmarshalInputUpdateSessionProfileInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
 func (ec *executionContext) unmarshalOAdminSessionProfileFilter2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐAdminSessionProfileFilterᚄ(ctx context.Context, v any) ([]*AdminSessionProfileFilter, error) {

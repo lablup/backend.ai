@@ -39,9 +39,29 @@ type Domain implements Node {
   """
   updatedAt: DateTime!
   """
+  UUID of the resource policy, the limit over all resource groups. `null` is no limit.
+  """
+  resourcePolicyId: UUID
+  """
+  The resource policy of the domain. `null` when the domain has none or the caller may not read it.
+  """
+  resourcePolicy: ResourcePolicy
+  """
+  The storage policy and the storage profile of the domain for each storage group. A storage group the caller may not read is left out.
+  """
+  storageGroupAssignments: [DomainStorageGroupAssignment!]!
+  """
   Added in 27.01.0. The container registries related to the domain, as the relations. A relation whose container registry the caller may not read is left out. `filter` selects relations; with no `limit` the page has 10 relations. The order is the container registry id; the relation has no field to order by.
   """
   containerRegistries(filter: DomainContainerRegistryFilter = null, limit: Int = null, offset: Int = null): DomainContainerRegistryPage!
+  """
+  Added in 27.01.0. The idle checkers bound to the domain. `filter` selects bindings; with no `limit` the page has 10 bindings.
+  """
+  idleCheckers(filter: IdleCheckerBindingFilter = null, orderBy: [IdleCheckerBindingOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IdleCheckerBindingPage!
+  """
+  Added in 27.01.0. The labels of the domain. `filter` selects labels; with no `limit` the page has 10 labels.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -123,7 +143,7 @@ input DomainFilter {
 }
 
 """
-Added in 27.01.0. Filter for the top-level domain search: the fields of `DomainFilter`, `containerRegistries`, and `AND`, `OR`, `NOT`.
+Added in 27.01.0. Filter for the top-level domain search: the fields of `DomainFilter`, `containerRegistries`, `labels`, and `AND`, `OR`, `NOT`.
 """
 input AdminDomainFilter {
   name: StringFilter = null
@@ -140,6 +160,10 @@ input AdminDomainFilter {
   The relations to container registries. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
   """
   containerRegistries: DomainContainerRegistryRelationFilter = null
+  """
+  The labels of the domain.
+  """
+  labels: EntityLabelRelationFilter = null
   """
   All of these conditions apply. At least one condition.
   """

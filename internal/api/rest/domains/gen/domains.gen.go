@@ -97,7 +97,7 @@ func (e OrderDirection) Valid() bool {
 
 // AdminAggregateDomainsInput The filter, the group fields, the order and the group limit of the domain aggregate.
 type AdminAggregateDomainsInput struct {
-	// Filter Filter for the top-level domain search: the properties of DomainFilter, container_registries, and AND, OR, NOT.
+	// Filter Filter for the top-level domain search: the properties of DomainFilter, container_registries, labels, and AND, OR, NOT.
 	Filter *AdminDomainFilter `json:"filter,omitempty"`
 
 	// GroupBy The fields the domain aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning, and the keys are in the fixed order state, desired_state, created_at, updated_at.
@@ -132,7 +132,7 @@ type AdminDomainContainerRegistryFilter struct {
 	DomainId *UUIDFilter `json:"domain_id,omitempty"`
 }
 
-// AdminDomainFilter Filter for the top-level domain search: the properties of DomainFilter, container_registries, and AND, OR, NOT.
+// AdminDomainFilter Filter for the top-level domain search: the properties of DomainFilter, container_registries, labels, and AND, OR, NOT.
 type AdminDomainFilter struct {
 	// AND All of these conditions apply. At least one condition.
 	AND *[]AdminDomainFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
@@ -164,6 +164,9 @@ type AdminDomainFilter struct {
 	// Provides UUID matching with equals/not_equals and in/not_in operations.
 	Id *UUIDFilter `json:"id,omitempty"`
 
+	// Labels Condition on the labels of a parent. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected as invalid input.
+	Labels *EntityLabelRelationFilter `json:"labels,omitempty"`
+
 	// Name Comprehensive string field filter supporting multiple match operations.
 	//
 	// Provides flexible string matching with four operation types (equals, contains,
@@ -192,7 +195,7 @@ type AdminSearchDomainContainerRegistriesInput struct {
 
 // AdminSearchDomainsInput The filter, the order and the page of the domain search. The page arguments are those of PageInput.
 type AdminSearchDomainsInput struct {
-	// Filter Filter for the top-level domain search: the properties of DomainFilter, container_registries, and AND, OR, NOT.
+	// Filter Filter for the top-level domain search: the properties of DomainFilter, container_registries, labels, and AND, OR, NOT.
 	Filter *AdminDomainFilter `json:"filter,omitempty"`
 
 	// Limit The number of rows of the page.
@@ -285,8 +288,14 @@ type Domain struct {
 	// Name Domain name, unique across the system.
 	Name string `json:"name"`
 
+	// ResourcePolicyId UUID of the resource policy, the limit over all resource groups. null is no limit.
+	ResourcePolicyId *openapi_types.UUID `json:"resource_policy_id"`
+
 	// State The state of a domain: ready (kept), deleted (soft deleted, restorable) or purging (cleanup in progress, set by the worker; the domain is gone when node returns nothing). A soft delete and a restore change it between ready and deleted.
 	State DomainState `json:"state"`
+
+	// StorageGroupAssignments The storage policy and the storage profile of the domain for each storage group. A storage group the caller may not read is left out.
+	StorageGroupAssignments []DomainStorageGroupAssignment `json:"storage_group_assignments"`
 
 	// UpdatedAt Time the domain was last updated.
 	UpdatedAt time.Time `json:"updated_at"`
@@ -547,6 +556,82 @@ type DomainStateEnumFilter struct {
 
 	// NotIn At least one value.
 	NotIn *[]DomainState `json:"not_in,omitempty" validate:"omitnil,min=1"`
+}
+
+// DomainStorageGroupAssignment The storage policy and the storage profile of one domain in one storage group. The pair of domain and storage group is the key.
+type DomainStorageGroupAssignment struct {
+	// CreatedAt Time the domain assignment was created.
+	CreatedAt time.Time `json:"created_at"`
+
+	// DomainId UUID of the domain.
+	DomainId openapi_types.UUID `json:"domain_id"`
+
+	// StorageGroupId UUID of the storage group.
+	StorageGroupId openapi_types.UUID `json:"storage_group_id"`
+
+	// StoragePolicyId UUID of the storage policy.
+	StoragePolicyId *openapi_types.UUID `json:"storage_policy_id"`
+
+	// StorageProfileId UUID of the storage profile.
+	StorageProfileId *openapi_types.UUID `json:"storage_profile_id"`
+
+	// UpdatedAt Time the domain assignment was last updated.
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// EntityLabelFilter Filter on the fields of a label. The conditions that are set apply together.
+type EntityLabelFilter struct {
+	// CreatedAt Filter for datetime fields supporting range and equality operations.
+	CreatedAt *DateTimeFilter `json:"created_at,omitempty"`
+
+	// EntityId Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	EntityId *UUIDFilter `json:"entity_id,omitempty"`
+
+	// EntityType Comprehensive string field filter supporting multiple match operations.
+	//
+	// Provides flexible string matching with four operation types (equals, contains,
+	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+	// and negated variants for complete filtering control.
+	EntityType *StringFilter `json:"entity_type,omitempty"`
+
+	// Id Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	Id *UUIDFilter `json:"id,omitempty"`
+
+	// Key Comprehensive string field filter supporting multiple match operations.
+	//
+	// Provides flexible string matching with four operation types (equals, contains,
+	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+	// and negated variants for complete filtering control.
+	Key *StringFilter `json:"key,omitempty"`
+
+	// UpdatedAt Filter for datetime fields supporting range and equality operations.
+	UpdatedAt *DateTimeFilter `json:"updated_at,omitempty"`
+
+	// Value Comprehensive string field filter supporting multiple match operations.
+	//
+	// Provides flexible string matching with four operation types (equals, contains,
+	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+	// and negated variants for complete filtering control.
+	Value *StringFilter `json:"value,omitempty"`
+}
+
+// EntityLabelRelationFilter Condition on the labels of a parent. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected as invalid input.
+type EntityLabelRelationFilter struct {
+	// Every Filter on the fields of a label. The conditions that are set apply together.
+	Every *EntityLabelFilter `json:"every,omitempty"`
+
+	// Exists true for a parent with labels, false for a parent with none.
+	Exists *bool `json:"exists,omitempty"`
+
+	// None Filter on the fields of a label. The conditions that are set apply together.
+	None *EntityLabelFilter `json:"none,omitempty"`
+
+	// Some Filter on the fields of a label. The conditions that are set apply together.
+	Some *EntityLabelFilter `json:"some,omitempty"`
 }
 
 // EnumGroup Group an aggregate by an enum field.

@@ -82,8 +82,11 @@ components:
                 validate: omitnil,min=1,dive
             container_registries:
               $ref: '#/components/schemas/DomainContainerRegistryRelationFilter'
+            labels:
+              $ref: '#/components/schemas/EntityLabelRelationFilter'
+              description: The labels of the domain.
           type: object
-      description: 'Filter for the top-level domain search: the properties of DomainFilter, container_registries, and AND, OR, NOT.'
+      description: 'Filter for the top-level domain search: the properties of DomainFilter, container_registries, labels, and AND, OR, NOT.'
     AdminSearchDomainContainerRegistriesInput:
       allOf:
         - $ref: '#/components/schemas/PageInput'
@@ -249,8 +252,18 @@ components:
         name:
           description: Domain name, unique across the system.
           type: string
+        resource_policy_id:
+          description: UUID of the resource policy, the limit over all resource groups. null is no limit.
+          format: uuid
+          nullable: true
+          type: string
         state:
           $ref: '#/components/schemas/DomainState'
+        storage_group_assignments:
+          description: The storage policy and the storage profile of the domain for each storage group. A storage group the caller may not read is left out.
+          items:
+            $ref: '#/components/schemas/DomainStorageGroupAssignment'
+          type: array
         updated_at:
           description: Time the domain was last updated.
           format: date-time
@@ -262,6 +275,7 @@ components:
         - state
         - created_at
         - updated_at
+        - storage_group_assignments
       type: object
     DomainAggregate:
       description: The answer of the domain aggregate.
@@ -618,6 +632,75 @@ components:
           type: array
           x-oapi-codegen-extra-tags:
             validate: omitnil,min=1
+      type: object
+    DomainStorageGroupAssignment:
+      description: The storage policy and the storage profile of one domain in one storage group. The pair of domain and storage group is the key.
+      properties:
+        created_at:
+          description: Time the domain assignment was created.
+          format: date-time
+          type: string
+        domain_id:
+          description: UUID of the domain.
+          format: uuid
+          type: string
+        storage_group_id:
+          description: UUID of the storage group.
+          format: uuid
+          type: string
+        storage_policy_id:
+          description: UUID of the storage policy.
+          format: uuid
+          nullable: true
+          type: string
+        storage_profile_id:
+          description: UUID of the storage profile.
+          format: uuid
+          nullable: true
+          type: string
+        updated_at:
+          description: Time the domain assignment was last updated.
+          format: date-time
+          type: string
+      required:
+        - domain_id
+        - storage_group_id
+        - created_at
+        - updated_at
+      type: object
+    EntityLabelFilter:
+      description: Filter on the fields of a label. The conditions that are set apply together.
+      properties:
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        entity_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        entity_type:
+          $ref: '#/components/schemas/StringFilter'
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        key:
+          $ref: '#/components/schemas/StringFilter'
+        updated_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        value:
+          $ref: '#/components/schemas/StringFilter'
+      type: object
+    EntityLabelRelationFilter:
+      description: Condition on the labels of a parent. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected as invalid input.
+      properties:
+        every:
+          $ref: '#/components/schemas/EntityLabelFilter'
+          description: Every labels of the parent matches. A parent with none satisfies it; use exists to ask for one.
+        exists:
+          description: true for a parent with labels, false for a parent with none.
+          type: boolean
+        none:
+          $ref: '#/components/schemas/EntityLabelFilter'
+          description: No labels of the parent matches.
+        some:
+          $ref: '#/components/schemas/EntityLabelFilter'
+          description: The parent has labels that matches.
       type: object
     EnumGroup:
       description: Group an aggregate by an enum field.

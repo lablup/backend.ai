@@ -107,13 +107,14 @@ func New(d Deps) (*Store, error) {
 // toDomain converts a row of a query. The row types of the queries have the same fields.
 func toDomain(r sqlgen.GetDomainRow) domain.Domain {
 	d := domain.Domain{
-		ID:           r.ID,
-		Name:         r.Name,
-		IsDefault:    r.IsDefault,
-		DesiredState: lifecycle.DesiredState(r.DesiredState.String),
-		State:        lifecycle.State(r.State),
-		CreatedAt:    r.CreatedAt.Time,
-		UpdatedAt:    r.UpdatedAt.Time,
+		ID:               r.ID,
+		Name:             r.Name,
+		IsDefault:        r.IsDefault,
+		ResourcePolicyID: r.ResourcePolicyID,
+		DesiredState:     lifecycle.DesiredState(r.DesiredState.String),
+		State:            lifecycle.State(r.State),
+		CreatedAt:        r.CreatedAt.Time,
+		UpdatedAt:        r.UpdatedAt.Time,
 	}
 	if r.Description.Valid {
 		desc := r.Description.String
@@ -125,7 +126,7 @@ func toDomain(r sqlgen.GetDomainRow) domain.Domain {
 // searchColumns are the columns domainScanner reads, in order.
 func searchColumns() []schema.AnyCol {
 	return []schema.AnyCol{
-		schema.DomainsID, schema.DomainsName, schema.DomainsDescription, schema.DomainsIsDefault,
+		schema.DomainsID, schema.DomainsName, schema.DomainsDescription, schema.DomainsIsDefault, schema.DomainsResourcePolicyID,
 		schema.DomainsDesiredState, schema.DomainsState, schema.DomainsCreatedAt, schema.DomainsUpdatedAt,
 	}
 }
@@ -137,7 +138,7 @@ func (domainScanner) Scan(r search.Row) (domain.Domain, error) {
 	var d domain.Domain
 	var desired *string
 	var state string
-	if err := r.Scan(&d.ID, &d.Name, &d.Description, &d.IsDefault, &desired, &state, &d.CreatedAt, &d.UpdatedAt); err != nil {
+	if err := r.Scan(&d.ID, &d.Name, &d.Description, &d.IsDefault, &d.ResourcePolicyID, &desired, &state, &d.CreatedAt, &d.UpdatedAt); err != nil {
 		return domain.Domain{}, err
 	}
 	if desired != nil {

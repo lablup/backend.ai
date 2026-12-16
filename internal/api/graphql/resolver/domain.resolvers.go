@@ -15,11 +15,32 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/idlechecker"
 )
+
+// ResourcePolicy is the resolver for the resourcePolicy field.
+func (r *domainResolver) ResourcePolicy(ctx context.Context, obj *gen.Domain) (*gen.ResourcePolicy, error) {
+	return userLinkedNode[gen.ResourcePolicy](ctx, r.Resolver, resourcePolicyTypeName, obj.ResourcePolicyID)
+}
+
+// StorageGroupAssignments is the resolver for the storageGroupAssignments field.
+func (r *domainResolver) StorageGroupAssignments(ctx context.Context, obj *gen.Domain) ([]*gen.DomainStorageGroupAssignment, error) {
+	return r.loadersOf(ctx).storageAssignments.domains.load(ctx, obj.EntityID, "", struct{}{})
+}
 
 // ContainerRegistries is the resolver for the containerRegistries field.
 func (r *domainResolver) ContainerRegistries(ctx context.Context, obj *gen.Domain, filter *gen.DomainContainerRegistryFilter, limit *int, offset *int) (*gen.DomainContainerRegistryPage, error) {
 	return registryListPage(ctx, r.loadersOf(ctx).registries, obj.EntityID, filter, limit, offset, pageSkip(ctx))
+}
+
+// IdleCheckers is the resolver for the idleCheckers field.
+func (r *domainResolver) IdleCheckers(ctx context.Context, obj *gen.Domain, filter *gen.IdleCheckerBindingFilter, orderBy []*gen.IdleCheckerBindingOrderBy, limit *int, offset *int) (*gen.IdleCheckerBindingPage, error) {
+	return r.bindingsUnder(ctx, idlechecker.ScopeDomain, obj.EntityID, filter, orderBy, limit, offset)
+}
+
+// EntityLabels is the resolver for the entityLabels field.
+func (r *domainResolver) EntityLabels(ctx context.Context, obj *gen.Domain, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
+	return r.entityLabelsOf(ctx, domain.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // AdminCreateDomain is the resolver for the adminCreateDomain field.

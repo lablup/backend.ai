@@ -13,16 +13,15 @@ import (
 )
 
 // Ops are the operations of the scheduling profile the API calls. The store methods document
-// the permission and the failures of each. A scheduling profile has no partial bulk update or
-// purge.
+// the permission and the failures of each.
 type Ops interface {
 	capability.Creator[schedulingprofile.CreateInput, schedulingprofile.Profile]
 	capability.Getter[entity.SchedulingProfileID, schedulingprofile.Profile]
 	capability.GlobalOffsetSearcher[schedulingprofile.SearchInput, schedulingprofile.Profile]
 	capability.GlobalAggregator[schedulingprofile.AggregateInput]
-	Update(ctx context.Context, id entity.SchedulingProfileID, in schedulingprofile.UpdateInput) (schedulingprofile.Profile, error)
+	capability.Updater[entity.SchedulingProfileID, schedulingprofile.UpdateInput, schedulingprofile.UpdateItem, schedulingprofile.Profile]
 	ReplaceWeights(ctx context.Context, id entity.SchedulingProfileID, in schedulingprofile.ReplaceWeightsInput) (schedulingprofile.Profile, error)
-	Purge(ctx context.Context, id entity.SchedulingProfileID) (schedulingprofile.Profile, error)
+	capability.Purger[entity.SchedulingProfileID, schedulingprofile.Profile]
 	// ListSchedulers and ListAgentSelectors describe the kinds a profile may name.
 	ListSchedulers(ctx context.Context) ([]entityext.Description, error)
 	ListAgentSelectors(ctx context.Context) ([]entityext.Description, error)

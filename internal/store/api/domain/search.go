@@ -87,6 +87,9 @@ func (s *Store) filterCond(f domain.Filter) search.Cond {
 	if f.ContainerRegistries != nil {
 		cs = append(cs, registryRelationCond(*f.ContainerRegistries))
 	}
+	if f.Labels != nil {
+		cs = append(cs, search.Labels(domain.Type(), *f.Labels))
+	}
 	if f.And != nil {
 		cs = append(cs, search.And(s.filterConds(f.And)...))
 	}

@@ -117,3 +117,9 @@ SELECT project_id, storage_group_id, storage_policy_id, storage_profile_id, crea
 FROM project_storage_group_assignments
 WHERE project_id = ANY(@ids::uuid[])
 ORDER BY project_id, storage_group_id;
+
+-- name: ListDomainStorageGroupAssignmentsOf :many
+SELECT domain_id, storage_group_id, storage_policy_id, storage_profile_id, created_at, updated_at
+FROM domain_storage_group_assignments
+WHERE domain_id = ANY(@ids::uuid[])
+ORDER BY domain_id, storage_group_id;

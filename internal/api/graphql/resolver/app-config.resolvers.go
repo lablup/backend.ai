@@ -7,7 +7,6 @@ package resolver
 
 import (
 	"context"
-	"encoding/json"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 )
@@ -18,9 +17,14 @@ func (r *queryResolver) MyAppConfigs(ctx context.Context, input gen.GetAppConfig
 	if err != nil {
 		return nil, err
 	}
-	out := &gen.AppConfigList{Items: make([]*gen.AppConfig, len(res))}
-	for i, m := range res {
-		out.Items[i] = &gen.AppConfig{Name: m.Name, Settings: json.RawMessage(m.Settings)}
+	return appConfigList(res), nil
+}
+
+// PublicAppConfigs is the resolver for the publicAppConfigs field.
+func (r *queryResolver) PublicAppConfigs(ctx context.Context, input gen.GetAppConfigsInput) (*gen.AppConfigList, error) {
+	res, err := r.AppConfigs.ReadPublic(ctx, input.Names)
+	if err != nil {
+		return nil, err
 	}
-	return out, nil
+	return appConfigList(res), nil
 }
