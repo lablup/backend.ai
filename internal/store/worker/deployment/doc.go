@@ -17,12 +17,15 @@
 //     deployment that no rule scaled and that had such a rule keeps its count and gets a failure
 //     row (code metric_unavailable, the message of the error with no cause as the reason).
 //   - The metric store is marked down by a failure to reach it only: no request, no answer
-//     (a timeout too), a 5xx other than 503, or no store configured. The rest of the pass is
+//     (a timeout too), a 5xx other than 503 (501 too), or no store configured. The rest of the pass is
 //     then not asked: a rule that would have been asked fails with the same reason, a rule with a
 //     missing preset or a preset with no target type fails with its own, and a deployment an
 //     earlier rule already scaled is not touched. A refused query (4xx), an answer too large or
 //     not readable, an error status and a 503 (the query timeout of Prometheus) fail that rule
-//     only. A timeout can be a store that is down or one heavy query; the pass treats it as
+//     only. A timeout while the body is read is an answer that cannot be read: it fails that rule
+//     only. A 4xx that is a setting error (401, 403, 404) fails that rule only, and each pass
+//     asks again after the backoff.
+//   - A timeout can be a store that is down or one heavy query; the pass treats it as
 //     the store being down.
 //   - A replica gets its health_check object (the replica id as its name) when its session is
 //     made. Nothing deletes the object yet: the purge of a replica must call

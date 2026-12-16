@@ -444,7 +444,7 @@ type scalePlan struct {
 }
 
 // metricReader reads the metric of the rules of one pass. After a failure of the metric store
-// itself (an Internal error) it does not call the store again: the rest of the pass fails with
+// itself (MetricFailure.StoreDown) it does not call the store again: the rest of the pass fails with
 // the same reason.
 type metricReader struct {
 	metrics Metrics
@@ -462,6 +462,7 @@ func (m *metricReader) value(ctx context.Context, r sqlgen.AutoScaleRulesRow) de
 		return deployment.MetricReading{Failure: &deployment.MetricFailure{Reason: "the metric preset of the rule does not exist"}}
 	}
 	if _, err := preset.ScopedAccess(metricpreset.Scope{Kind: metricpreset.ScopeDeployment, ID: r.DeploymentID.UUID()}); err != nil {
+		slog.WarnContext(ctx, "auto scaling metric preset does not serve a deployment", "deployment_id", r.DeploymentID, "rule_id", r.ID, "preset_id", r.MetricPresetID, "error", err)
 		reason := "the metric preset of the rule does not serve a deployment"
 		if e, ok := err.(*errcode.Error); ok && e.Msg != "" {
 			reason = e.Msg

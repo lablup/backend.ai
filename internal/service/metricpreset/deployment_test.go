@@ -7,9 +7,12 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
+	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/metricpreset"
@@ -190,5 +193,40 @@ func TestDeploymentMetricsReadsAnHTTPMetricStore(t *testing.T) {
 	}
 	if !strings.Contains(form, id.UUID().String()) {
 		t.Fatalf("the query %q does not name the deployment", form)
+	}
+}
+
+func TestTheReasonIsCutAtACharacterAndHasNoControlCharacter(t *testing.T) {
+	long := strings.Repeat("x", metricpresetservice.MaxReasonLength-1) + "\u20ac"
+	err := errcode.NewEntity(metricpreset.Type(), errcode.Read, errcode.InvalidInput).WithMsg(long)
+	got := newDeploymentMetrics(t, &metricpresettest.Fake{Err: err}).Value(t.Context(), sessionPreset(), newDeploymentID())
+	if got.Failure == nil || !utf8.ValidString(got.Failure.Reason) || len(got.Failure.Reason) > metricpresetservice.MaxReasonLength {
+		t.Fatalf("reason = %+v", got.Failure)
+	}
+	ctl := errcode.NewEntity(metricpreset.Type(), errcode.Read, errcode.InvalidInput).WithMsg("a\x00b\nc")
+	got = newDeploymentMetrics(t, &metricpresettest.Fake{Err: ctl}).Value(t.Context(), sessionPreset(), newDeploymentID())
+	if got.Failure == nil || got.Failure.Reason != "abc" {
+		t.Fatalf("reason = %+v", got.Failure)
+	}
+}
+
+func TestAStoreDownErrorIsAnsweredAsAnUpstreamError(t *testing.T) {
+	status := func(handler http.HandlerFunc) (int, string) {
+		server := httptest.NewServer(handler)
+		t.Cleanup(server.Close)
+		prometheus, err := metricpresetservice.NewPrometheus(metricpresetservice.PrometheusOptions{BaseURL: server.URL})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = prometheus.Instant(t.Context(), "up", time.Now())
+		code, body := problem.Of(err)
+		return code, body.ErrorCode
+	}
+	upstreamStatus, upstreamCode := status(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(503) })
+	downStatus, downCode := status(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(500) })
+	_, unconfigured := metricpresetservice.Unconfigured{}.Instant(t.Context(), "up", time.Now())
+	unconfiguredStatus, unconfiguredBody := problem.Of(unconfigured)
+	if downStatus != upstreamStatus || downCode != upstreamCode || unconfiguredStatus != upstreamStatus || unconfiguredBody.ErrorCode != upstreamCode {
+		t.Fatalf("upstream %d %s, down %d %s, unconfigured %d %s", upstreamStatus, upstreamCode, downStatus, downCode, unconfiguredStatus, unconfiguredBody.ErrorCode)
 	}
 }

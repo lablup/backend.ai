@@ -121,7 +121,7 @@ func (p *Prometheus) call(ctx context.Context, path string, form url.Values) (me
 	case resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusUnprocessableEntity:
 		return metricpreset.Result{}, invalid("the metric store refused the query: " + a.Error)
 	case resp.StatusCode != http.StatusOK:
-		if resp.StatusCode > http.StatusServiceUnavailable || resp.StatusCode == http.StatusInternalServerError || resp.StatusCode == http.StatusBadGateway {
+		if resp.StatusCode >= http.StatusInternalServerError && resp.StatusCode != http.StatusServiceUnavailable {
 			return metricpreset.Result{}, storeDown("the metric store answered "+resp.Status, nil)
 		}
 		return metricpreset.Result{}, upstream("the metric store answered "+resp.Status, nil)

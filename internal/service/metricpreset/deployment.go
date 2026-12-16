@@ -7,6 +7,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -67,9 +68,17 @@ func failureOf(err error) *deployment.MetricFailure {
 		e, f.StoreDown = down.inner, true
 	}
 	if e != nil && e.Msg != "" {
-		f.Reason = cutReason(e.Msg)
+		f.Reason = cutReason(strings.Map(dropControl, e.Msg))
 	}
 	return f
+}
+
+// dropControl removes a control character (NUL included): the reason is stored as text.
+func dropControl(r rune) rune {
+	if unicode.IsControl(r) {
+		return -1
+	}
+	return r
 }
 
 func cutReason(s string) string {
