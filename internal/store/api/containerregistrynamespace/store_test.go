@@ -44,6 +44,13 @@ func (a *auditLog) Record(_ context.Context, _ pgx.Tx, e audit.Entry) error {
 	return nil
 }
 
+// reset forgets the entries so far, so a test counts the ones its own steps write.
+func (a *auditLog) reset() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.entries = nil
+}
+
 func (a *auditLog) actions() []string {
 	a.mu.Lock()
 	defer a.mu.Unlock()

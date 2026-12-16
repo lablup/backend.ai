@@ -44,6 +44,7 @@ func TestIssueWebhookSecretErrors(t *testing.T) {
 func TestQuotaTargetNamesTheRegistryNamespace(t *testing.T) {
 	e := newEnv(t)
 	ns := e.newNamespace(t, "a.example.com")
+	e.audits.reset()
 	target, err := e.store.QuotaTarget(e.admin, ns)
 	if err != nil || target.Type != "harbor2" || target.URL != "https://a.example.com" || target.Namespace != "library" {
 		t.Fatalf("QuotaTarget() = %+v, %v", target, err)
@@ -59,15 +60,18 @@ func TestQuotaTargetNamesTheRegistryNamespace(t *testing.T) {
 func TestChangeQuotaIsAuditedAndRefusesAPurgedNamespace(t *testing.T) {
 	e := newEnv(t)
 	ns := e.newNamespace(t, "a.example.com")
+	e.audits.reset()
 	if _, err := e.store.ChangeQuota(e.user, ns, registrynamespace.QuotaChange{LimitBytes: 1}); err == nil {
 		t.Error("a user with no UPDATE changed a quota")
 	}
+	refused := len(e.audits.actions())
+	e.audits.reset()
 	target, err := e.store.ChangeQuota(e.admin, ns, registrynamespace.QuotaChange{LimitBytes: 1024})
 	if err != nil || target.Namespace != "library" {
 		t.Fatalf("ChangeQuota() = %+v, %v", target, err)
 	}
 	if got := e.audits.actions(); len(got) != 1 {
-		t.Fatalf("audit entries = %v, want one", got)
+		t.Fatalf("audit entries of the change = %v, want one (the refused attempt wrote %d)", got, refused)
 	}
 	if _, err := e.store.ChangeQuota(e.admin, ns, registrynamespace.QuotaChange{Delete: true}); err != nil {
 		t.Fatalf("ChangeQuota(delete) = %v", err)
