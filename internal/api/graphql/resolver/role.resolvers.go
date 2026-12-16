@@ -9,7 +9,6 @@ import (
 	"context"
 
 	"github.com/google/uuid"
-
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/domain/entity"
