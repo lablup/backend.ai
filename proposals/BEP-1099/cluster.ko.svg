@@ -20,7 +20,7 @@
 <text class="m" x="274" y="158">Deployment, Service</text>
 <text class="m" x="274" y="176">ResourceClaim(Template)</text>
 <text class="m" x="274" y="194">HTTPRoute, SecurityPolicy</text>
-<text class="m" x="274" y="212">Workload, Secret</text>
+<text class="m" x="274" y="212">PodGroup, Secret</text>
 <rect class="box" x="60" y="160" width="180" height="88" rx="10"/>
 <text class="t" x="74" y="182">조회</text>
 <text class="m" x="74" y="202">pods/log, ReplicaSet</text>
@@ -41,7 +41,7 @@
 <text class="m" x="54" y="396">volume 마다 RWX PVC(NFS 는 numeric id), 전용 노드 pool 의 taint, PSS baseline namespace</text>
 <rect class="ext" x="490" y="200" width="230" height="70" rx="10"/>
 <text class="t" x="504" y="222">켜야 하는 기능</text>
-<text class="m" x="504" y="242">Workload API(beta)</text>
+<text class="m" x="504" y="242">PodGroup API(beta)</text>
 <text class="m" x="504" y="260">gang 배치(kube-scheduler)</text>
 <path class="ac" d="M240 108 L260 108"/>
 <polygon class="ah" points="254,102 254,114 260,108"/>
@@ -49,5 +49,5 @@
 <polygon class="al" points="144,154 156,154 150,160"/>
 <path class="ac" d="M220 80 L220 66 L605 66 L605 80"/>
 <polygon class="ah" points="599,74 611,74 605,80"/>
-<text class="s" x="20" y="468" text-anchor="start">클러스터 범위 권한은 조회만 둠. Workload API 가 없으면 단일 커널 세션만. nodes/stats 는 Collector 를 켠 경우만(BEP-1097)</text>
+<text class="s" x="20" y="468" text-anchor="start">클러스터 범위 권한은 조회만 둠. PodGroup API 가 없으면 단일 커널 세션만. nodes/stats 는 Collector 를 켠 경우만(BEP-1097)</text>
 </svg>

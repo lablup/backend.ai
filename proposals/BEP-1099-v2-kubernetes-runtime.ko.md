@@ -66,9 +66,9 @@ session, kernel, network Machine 의 Step 은 DB 의 값(관측, 요청, `state_
 
 | Action | Kubernetes 구현 |
 |---|---|
-| `prepare_kernels`(session `preparing`) | `PrepareKernel`(kernel spec 전체를 받음): registry 의 pull Secret, 가속기의 ResourceClaim, 여러 커널 세션의 Workload(세션 id 이름), environ 과 bootstrap script 의 Secret 을 Pod 보다 먼저 관리 label(세션 id, 커널 id)로 생성. mount 할 PVC 가 모두 `Bound` 이고 객체가 모두 있으면 관측 `prepared`. 이미지 pull 은 kubelet 이 하고, sokovan 의 노드는 선호 조건이라 미리 pull 하지 않음. bare-metal 은 이미지 pull |
+| `prepare_kernels`(session `preparing`) | `PrepareKernel`(kernel spec 전체를 받음): registry 의 pull Secret, 가속기의 ResourceClaim, 여러 커널 세션의 PodGroup(세션 id 이름, gang `minCount` 는 커널 수), environ 과 bootstrap script 의 Secret 을 Pod 보다 먼저 관리 label(세션 id, 커널 id)로 생성. mount 할 PVC 가 모두 `Bound` 이고 객체가 모두 있으면 관측 `prepared`. 이미지 pull 은 kubelet 이 하고, sokovan 의 노드는 선호 조건이라 미리 pull 하지 않음. bare-metal 은 이미지 pull |
 | `create_kernels`(session `creating`) | `CreateKernel`: 준비한 객체를 참조하는 interactive 의 Pod, batch 의 Job(`backoffLimit: 0`)을 커널 id 이름으로 생성하고 `AlreadyExists` 는 성공. project `.local` 을 mount 하는 세션은 사용자 디렉터리 row 가 `ready` 인 경우만 요청 |
-| `terminate_kernels`(session `stopping`, `terminating`) | `TerminateKernel`: 커널의 Pod 나 Job, environ Secret, ResourceClaim 을 이름으로 삭제하고 없으면 성공. 세션 단위 Action 이라 호출마다 세션 id 이름의 Workload 도 삭제하고, 없으면 성공. Pod 생성 전의 준비 실패와 종료도 같은 요청으로 정리. 유예가 지나면 `gracePeriodSeconds=0`. 노드가 정지를 확인하기 전에는 mount 사용 중 |
+| `terminate_kernels`(session `stopping`, `terminating`) | `TerminateKernel`: 커널의 Pod 나 Job, environ Secret, ResourceClaim 을 이름으로 삭제하고 없으면 성공. 세션 단위 Action 이라 호출마다 세션 id 이름의 PodGroup 도 삭제하고, 없으면 성공. Pod 생성 전의 준비 실패와 종료도 같은 요청으로 정리. 유예가 지나면 `gracePeriodSeconds=0`. 노드가 정지를 확인하기 전에는 mount 사용 중 |
 | `observe`(kernel) | `Observe` 는 watch 가 만든 cache 에서 답하고, Manager worker 를 다시 시작하거나 lease 가 옮겨간 후에는 관리 label 의 list 로 다시 맞춤. `preparing` 인 커널은 Pod 가 아니라 준비한 객체와 PVC 의 `Bound` 로 `prepared` 나 준비 대기 사유를 답함. Pod Ready 는 `running`, 끝난 컨테이너는 종료 코드와 관계없이 `terminated`(종료 코드는 `ExitCode`), `creating` 이후 Pod 가 없으면 `absent`. `failed` 는 Kubernetes 구현이 포기한 경우(spec 거부)만. `absent` 는 observe Action 이 `running`, `terminating` 에서 `terminated` 로 기록하고 `creating` 에서는 버림. 대기 사유(`ErrImagePull`, `ImagePullBackOff`, `CreateContainerConfigError`, 배치 불가)는 관측 값 안에 남김. entrypoint 의 시작 거부는 `terminated` 이고 사유(대상 경로와 종류)를 관측에 남김. `creating` 에서 Pod 가 삭제되면 시작 대기 시간 초과로 `fail`. replica 의 `health_check` 는 Pod 의 Ready condition |
 | `create_network`, `purge_network` | `CreateNetwork`, `PurgeNetwork`: `n-<network id>` 이름의 headless Service(`publishNotReadyAddresses`). 커널 Pod 의 `subdomain` 으로 이름 해석 |
 | 요청 row | Manager api 가 기록. 앱 시작, 정지는 `pods/exec` 로 entrypoint 명령, 커널 로그는 `pods/log` 를 크기 상한 안에서 저장. 결과는 요청 row 에 쓰고 client 가 조회 |
@@ -87,7 +87,7 @@ session, kernel, network Machine 의 Step 은 DB 의 값(관측, 요청, `state_
 
 ![세션 생성 흐름](BEP-1099/session-flow.ko.svg)
 
-api 가 세션과 커널 row 를 기록하면 session Machine 의 `create_kernels` 가 vfolder row 의 상대 경로로 커널 요청을 채우고, Storage Proxy 는 호출하지 않습니다. Kubernetes 구현은 `PrepareKernel` 이 만든 객체를 참조해 아래 대응으로 Pod spec 을 조립하고, 여러 커널 세션은 Workload API 로 gang 배치합니다. kubelet 이 PVC 를 붙이고 kernel entrypoint 가 시작해 readiness 를 통과하면 watch 가 기록한 관측으로 kernel 의 `run` Step 이 전이합니다.
+api 가 세션과 커널 row 를 기록하면 session Machine 의 `create_kernels` 가 vfolder row 의 상대 경로로 커널 요청을 채우고, Storage Proxy 는 호출하지 않습니다. Kubernetes 구현은 `PrepareKernel` 이 만든 객체를 참조해 아래 대응으로 Pod spec 을 조립하고, 여러 커널 세션은 Pod 가 `schedulingGroup` 으로 PodGroup 에 속해 gang 배치됩니다. kubelet 이 PVC 를 붙이고 kernel entrypoint 가 시작해 readiness 를 통과하면 watch 가 기록한 관측으로 kernel 의 `run` Step 이 전이합니다.
 
 | kernel spec | Pod spec |
 |---|---|
@@ -119,7 +119,7 @@ chart 는 namespace, ServiceAccount, 아래 권한과 켠 경우 Collector(BEP-1
 
 | 요구 | 내용 |
 |---|---|
-| Kubernetes | 1.37 이상. 여러 커널 세션은 Workload API 와 kube-scheduler 의 gang 배치를 켬 |
+| Kubernetes | 1.37 이상. 여러 커널 세션은 PodGroup API(`scheduling.k8s.io/v1beta1`, feature gate `GenericWorkload`)와 kube-scheduler 의 gang 배치를 켬 |
 | DRA | `resource.k8s.io/v1` 과 제조사 DRA driver, 없으면 device plugin(BEP-1091) |
 | 앱 접근 | Gateway API CRD 와 Envoy Gateway, Gateway 객체(BEP-1092). ext_authz 의 컴포넌트 토큰은 Manager worker 가 발급해 Secret, SecurityPolicy 에 쓰고 교체 |
 | storage | volume 마다 ReadWriteMany PVC. NFS 는 numeric id |
@@ -129,7 +129,7 @@ chart 는 namespace, ServiceAccount, 아래 권한과 켠 경우 Collector(BEP-1
 
 | 권한 | 대상 |
 |---|---|
-| namespace 범위, 조회와 변경 | pods, pods/exec, pods/status(readinessGates), jobs, deployments, services, resourceclaims, resourceclaimtemplates, workloads, httproutes, securitypolicies, secrets. `deletecollection` 은 secrets 제외 |
+| namespace 범위, 조회와 변경 | pods, pods/exec, pods/status(readinessGates), jobs, deployments, services, resourceclaims, resourceclaimtemplates, podgroups, httproutes, securitypolicies, secrets. `deletecollection` 은 secrets 제외 |
 | namespace 범위, 조회 | pods/log, replicasets, persistentvolumeclaims, events, gateways |
 | 클러스터 범위, 조회 | nodes, resourceslices, deviceclasses |
 
@@ -157,5 +157,5 @@ chart 는 namespace, ServiceAccount, 아래 권한과 켠 경우 Collector(BEP-1
 - BEP-1084 v2 전체 아키텍처, BEP-1087 v2 worker, BEP-1089 gateway 와 node agent 계약
 - BEP-1090 kernel entrypoint, BEP-1091 가속기 plugin, BEP-1092 앱 접근
 - BEP-1100 v2 Storage Proxy, BEP-1079 VXLAN overlay 클러스터 네트워크
-- Kubernetes 문서: Workload API, Dynamic Resource Allocation, Gateway API
+- Kubernetes 문서: PodGroup API, Dynamic Resource Allocation, Gateway API
 - Kubernetes 문서: Pod Security Standards, subPath, CSIDriver `fsGroupPolicy`

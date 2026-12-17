@@ -30,7 +30,7 @@
 <text class="s" x="208" y="192" text-anchor="start">PrepareKernel(kernel spec)</text>
 <path class="ac" d="M320 234 L440 234"/>
 <polygon class="ah" points="434,228 434,240 440,234"/>
-<text class="s" x="328" y="228" text-anchor="start">create Secret, ResourceClaim, Workload</text>
+<text class="s" x="328" y="228" text-anchor="start">create Secret, ResourceClaim, PodGroup</text>
 <path class="ln" d="M440 270 L320 270"/>
 <polygon class="al" points="326,264 326,276 320,270"/>
 <text class="s" x="328" y="264" text-anchor="start">watch: objects, PVC Bound</text>

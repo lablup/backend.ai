@@ -75,9 +75,9 @@ The Steps of the session, kernel and network Machines read only DB values (obser
 
 | Action | Kubernetes implementation |
 |---|---|
-| `prepare_kernels` (session `preparing`) | `PrepareKernel` (takes the whole kernel spec): creates the pull Secret of the registry, the ResourceClaim of accelerators, the Workload of a multi-kernel session (named by the session id) and the Secret of environ and bootstrap script before the Pod, with the management labels (session id, kernel id). Observed `prepared` when every PVC to mount is `Bound` and every object exists. kubelet pulls the image; the node sokovan chose is only a preference, so nothing is pre-pulled. On bare metal, the image pull |
+| `prepare_kernels` (session `preparing`) | `PrepareKernel` (takes the whole kernel spec): creates the pull Secret of the registry, the ResourceClaim of accelerators, the PodGroup of a multi-kernel session (named by the session id, gang `minCount` set to the kernel count) and the Secret of environ and bootstrap script before the Pod, with the management labels (session id, kernel id). Observed `prepared` when every PVC to mount is `Bound` and every object exists. kubelet pulls the image; the node sokovan chose is only a preference, so nothing is pre-pulled. On bare metal, the image pull |
 | `create_kernels` (session `creating`) | `CreateKernel`: creates a Pod for interactive and a Job (`backoffLimit: 0`) for batch under the kernel id, referring to the prepared objects; `AlreadyExists` is success. A session that mounts the project `.local` is requested only when its user directory row is `ready` |
-| `terminate_kernels` (session `stopping`, `terminating`) | `TerminateKernel`: deletes the kernel's Pod or Job, environ Secret and ResourceClaim by name, success when absent. As a session-level Action, every call also deletes the Workload named by the session id, success when absent. The same request cleans up a preparation failure or a termination before the Pod exists. After the grace period, `gracePeriodSeconds=0`. The mount is in use until the node confirms the stop |
+| `terminate_kernels` (session `stopping`, `terminating`) | `TerminateKernel`: deletes the kernel's Pod or Job, environ Secret and ResourceClaim by name, success when absent. As a session-level Action, every call also deletes the PodGroup named by the session id, success when absent. The same request cleans up a preparation failure or a termination before the Pod exists. After the grace period, `gracePeriodSeconds=0`. The mount is in use until the node confirms the stop |
 | `observe` (kernel) | `Observe` answers from the cache the watch builds, and after a Manager worker restart or a lease move a list by the management label resynchronizes. For a kernel in `preparing`, it answers `prepared` or a preparation wait reason from the prepared objects and the PVC `Bound` status, not from a Pod. Pod Ready is `running`; a finished container is `terminated` whatever its exit code (the code goes to `ExitCode`); no Pod from `creating` on is `absent`. `failed` only when the Kubernetes implementation gave up (spec rejected). The observe Action records `absent` as `terminated` in `running` and `terminating` and drops it in `creating`. Wait reasons (`ErrImagePull`, `ImagePullBackOff`, `CreateContainerConfigError`, unschedulable) stay in the observation. A start refusal of the entrypoint is `terminated` with its reason (target path and kind) in the observation. A Pod deleted in `creating` ends in `fail` by the start timeout. The `health_check` of a replica is the Pod's Ready condition |
 | `create_network`, `purge_network` | `CreateNetwork`, `PurgeNetwork`: a headless Service named `n-<network id>` (`publishNotReadyAddresses`). Names resolve through the `subdomain` of the kernel Pod |
 | Request rows | Recorded by the Manager api. App start and stop run an entrypoint command through `pods/exec`; kernel logs store `pods/log` within a size limit. The result is written to the request row and the client reads it |
@@ -96,7 +96,7 @@ The Steps of the session, kernel and network Machines read only DB values (obser
 
 ![Session creation flow](BEP-1099/session-flow.svg)
 
-When the api records the session and kernel rows, `create_kernels` of the session Machine fills the kernel request with the relative path of the vfolder row, without calling the Storage Proxy. The Kubernetes implementation builds the Pod spec by the mapping below, referring to the objects `PrepareKernel` created, and multi-kernel sessions are gang-scheduled through the Workload API. When kubelet attaches the PVC and the kernel entrypoint starts and passes readiness, the kernel's `run` Step transitions on the observation the watch recorded.
+When the api records the session and kernel rows, `create_kernels` of the session Machine fills the kernel request with the relative path of the vfolder row, without calling the Storage Proxy. The Kubernetes implementation builds the Pod spec by the mapping below, referring to the objects `PrepareKernel` created, and the Pods of a multi-kernel session join its PodGroup through `schedulingGroup` and are gang-scheduled. When kubelet attaches the PVC and the kernel entrypoint starts and passes readiness, the kernel's `run` Step transitions on the observation the watch recorded.
 
 | Kernel spec | Pod spec |
 |---|---|
@@ -128,7 +128,7 @@ The chart installs the namespace, the ServiceAccount, the permissions below and,
 
 | Requirement | Content |
 |---|---|
-| Kubernetes | 1.37 or later. Multi-kernel sessions enable the Workload API and gang scheduling in kube-scheduler |
+| Kubernetes | 1.37 or later. Multi-kernel sessions enable the PodGroup API (`scheduling.k8s.io/v1beta1`, feature gate `GenericWorkload`) and gang scheduling in kube-scheduler |
 | DRA | `resource.k8s.io/v1` and the vendor DRA driver, otherwise a device plugin (BEP-1091) |
 | App access | Gateway API CRDs, Envoy Gateway and a Gateway object (BEP-1092). The Manager worker issues the component token of ext_authz, writes it to a Secret and a SecurityPolicy, and rotates it |
 | Storage | A ReadWriteMany PVC per volume. NFS with numeric ids |
@@ -138,7 +138,7 @@ The chart installs the namespace, the ServiceAccount, the permissions below and,
 
 | Permission | Resources |
 |---|---|
-| Namespace-scoped, read and write | pods, pods/exec, pods/status (readinessGates), jobs, deployments, services, resourceclaims, resourceclaimtemplates, workloads, httproutes, securitypolicies, secrets. `deletecollection` except secrets |
+| Namespace-scoped, read and write | pods, pods/exec, pods/status (readinessGates), jobs, deployments, services, resourceclaims, resourceclaimtemplates, podgroups, httproutes, securitypolicies, secrets. `deletecollection` except secrets |
 | Namespace-scoped, read | pods/log, replicasets, persistentvolumeclaims, events, gateways |
 | Cluster-scoped, read | nodes, resourceslices, deviceclasses |
 
@@ -166,5 +166,5 @@ The chart installs the namespace, the ServiceAccount, the permissions below and,
 - BEP-1084 v2 architecture, BEP-1087 v2 worker, BEP-1089 gateway and node agent contract
 - BEP-1090 kernel entrypoint, BEP-1091 accelerator plugins, BEP-1092 app access
 - BEP-1100 v2 Storage Proxy, BEP-1079 VXLAN overlay cluster network
-- Kubernetes docs: Workload API, Dynamic Resource Allocation, Gateway API
+- Kubernetes docs: PodGroup API, Dynamic Resource Allocation, Gateway API
 - Kubernetes docs: Pod Security Standards, subPath, CSIDriver `fsGroupPolicy`
