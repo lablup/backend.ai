@@ -392,12 +392,17 @@ func TestPurgeOfADeepTreeIsLinearInTheDepth(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	var reads atomic.Int64
+	v.SetAfterRead(func() { reads.Add(1) })
 	started := time.Now()
 	if err := v.PurgeFolder(context.Background(), volume.Purge{VFolder: vf(2), Path: rel(2)}); err != nil {
 		t.Fatalf("PurgeFolder() = %v", err)
 	}
-	if took := time.Since(started); took > 10*time.Second {
+	if took := time.Since(started); took > 30*time.Second {
 		t.Errorf("the purge of %d levels took %s", levels, took)
+	}
+	if got, limit := reads.Load(), int64(4*levels+100); got > limit {
+		t.Errorf("%d reads of directories for %d levels, want at most %d", got, levels, limit)
 	}
 	if _, err := os.Lstat(top); !os.IsNotExist(err) {
 		t.Errorf("the vfolder remains: %v", err)
@@ -455,13 +460,18 @@ func TestPurgeOfAWideTreeIsLinearInTheEntries(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	var reads atomic.Int64
+	v.SetAfterRead(func() { reads.Add(1) })
 	started := time.Now()
 	if err := v.PurgeFolder(context.Background(), volume.Purge{VFolder: vf(2), Path: rel(2)}); err != nil {
 		t.Fatalf("PurgeFolder() = %v", err)
 	}
-	t.Logf("purge took %s", time.Since(started))
 	if took := time.Since(started); took > time.Minute {
 		t.Errorf("the purge of %d directories and %d files took %s", n, n, took)
+	}
+	// A directory takes two reads (its entries, then the end) and a batch holds 256 entries.
+	if got, limit := reads.Load(), int64(3*n+2*(2*n)/256+100); got > limit {
+		t.Errorf("%d reads of directories for %d directories and %d files, want at most %d", got, n, n, limit)
 	}
 	if _, err := os.Lstat(top); !os.IsNotExist(err) {
 		t.Errorf("the vfolder remains: %v", err)
@@ -500,6 +510,31 @@ func TestACancelledPurgeLeavesPurgeDirectoriesThatTheNextPurgeRemoves(t *testing
 	}
 	if err := v.PurgeFolder(context.Background(), volume.Purge{VFolder: vf(2), Path: rel(2)}); err != nil {
 		t.Fatalf("the next purge: %v", err)
+	}
+	if _, err := os.Lstat(top); !os.IsNotExist(err) {
+		t.Errorf("the vfolder remains: %v", err)
+	}
+}
+
+func TestPurgeEmptiesADirectoryThatCannotBeMovedInPlace(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root moves a directory it cannot write to")
+	}
+	v, root := newVFS(t, nil)
+	create(t, v, 2)
+	top := filepath.Join(root, rel(2))
+	stuck := filepath.Join(top, "a", "s")
+	write(t, filepath.Join(top, "a", "file"), "x")
+	if err := os.MkdirAll(stuck, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(top, "b", "file"), "x")
+	if err := os.Chmod(stuck, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(stuck, 0o755) })
+	if err := v.PurgeFolder(context.Background(), volume.Purge{VFolder: vf(2), Path: rel(2)}); err != nil {
+		t.Fatalf("PurgeFolder() = %v", err)
 	}
 	if _, err := os.Lstat(top); !os.IsNotExist(err) {
 		t.Errorf("the vfolder remains: %v", err)

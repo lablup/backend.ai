@@ -19,7 +19,7 @@ const (
 )
 
 // removeTree removes the directory name and everything below it, however deep and wide. It assumes
-// that no directory of the tree is a mount point. It holds the root of the tree and the directory it
+// that no directory inside the vfolder is a mount point; a directory that is busy fails the purge. It holds the root of the tree and the directory it
 // reads (os.Root opens the components of a longer path one at a time, so one more descriptor is open
 // for an instant). A link is removed, not followed. A name that does not exist is not an error.
 //
@@ -28,7 +28,9 @@ const (
 // earlier round or an earlier purge left. To drain a directory, a pass reads it once, removes its
 // entries that are not directories and moves each of its subdirectories to a name directly below the
 // root of the tree, so every path a pass opens is at most two components long; the directory is then
-// empty and is removed, and the moved subdirectories are drained the same way. Each entry is read,
+// empty and is removed, and the moved subdirectories are drained the same way. A subdirectory that
+// cannot be moved stays where it is and is drained after its parent is closed, then the parent is
+// tried again, so no directory is open while another is drained. Each entry is read,
 // moved and removed once: the work is linear in the entries and the directories. What a concurrent
 // writer adds, or a listing misses, is found by the next round, and the round that finds no directory
 // removes the tree. Rounds in a row that remove nothing fail with CodePurgeStalled.
@@ -61,10 +63,11 @@ func (v *VFS) removeTree(ctx context.Context, name string) error {
 	s := stall{max: v.maxStall}
 	for {
 		var removed int
-		dirs, err := v.sweep(ctx, r, sweepJob{dir: ".", removed: &removed})
+		found, err := v.sweep(ctx, r, sweepJob{dir: ".", removed: &removed})
 		if err != nil {
 			return err
 		}
+		dirs := found.dirs
 		for _, d := range dirs {
 			if err := v.drain(ctx, r, d, &removed); err != nil {
 				return err
@@ -76,7 +79,7 @@ func (v *VFS) removeTree(ctx context.Context, name string) error {
 				return nil
 			case isNotEmpty(err):
 			default:
-				return internalFailure("remove "+name, err)
+				return removeFailure(name, err)
 			}
 		}
 		if err := s.note(removed, name); err != nil {
@@ -86,27 +89,64 @@ func (v *VFS) removeTree(ctx context.Context, name string) error {
 }
 
 // drain empties the directory top of the tree r, removes it, and does the same to the directories
-// it moved out. top is a path of at most two components, except for a directory that could not be moved.
+// it moved out, one at a time. A path is at most two components long, except for a directory that
+// could not be moved and is drained in place below its parent.
 func (v *VFS) drain(ctx context.Context, r *os.Root, top string, removed *int) error {
-	pending := []string{top}
+	pending := []drainItem{{path: top}}
 	for len(pending) > 0 {
-		d := pending[len(pending)-1]
+		item := pending[len(pending)-1]
 		pending = pending[:len(pending)-1]
-		moved, err := v.sweep(ctx, r, sweepJob{dir: d, detach: true, removed: removed})
+		found, err := v.sweep(ctx, r, sweepJob{dir: item.path, detach: true, removed: removed})
 		if err != nil {
 			return err
 		}
-		pending = append(pending, moved...)
-		switch err := r.Remove(d); {
+		moved, stuck := found.dirs, found.stuck
+		if len(stuck) > 0 && !item.retry {
+			// The parent is tried again after the directories that stayed in it.
+			pending = append(pending, drainItem{path: item.path, retry: true})
+		}
+		for _, p := range stuck {
+			pending = append(pending, drainItem{path: p})
+		}
+		for _, p := range moved {
+			pending = append(pending, drainItem{path: p})
+		}
+		if len(stuck) > 0 && !item.retry {
+			continue
+		}
+		switch err := r.Remove(item.path); {
 		case err == nil:
 			*removed++
 		case isNotExist(err), isNotEmpty(err):
 			// Gone, or it got an entry meanwhile: the next round finds what is left.
 		default:
-			return internalFailure("remove "+d, err)
+			return removeFailure(item.path, err)
 		}
 	}
 	return nil
+}
+
+// drainItem is a directory to drain. retry marks a directory whose subdirectories that could not be
+// moved have been drained, so it is only removed.
+type drainItem struct {
+	path  string
+	retry bool
+}
+
+// removeFailure is the Failure of a directory that cannot be removed. A busy directory is a mount
+// point or in use, which a purge does not handle.
+func removeFailure(p string, err error) error {
+	if isBusy(err) {
+		return Fail(storageproxy.CodeInternal, p+" is busy: a mount point inside a vfolder is not supported", err)
+	}
+	return internalFailure("remove "+p, err)
+}
+
+// sweepResult is the subdirectories a sweep found: the ones it moved (or, without detach, listed)
+// and the ones that could not be moved.
+type sweepResult struct {
+	dirs  []string
+	stuck []string
 }
 
 // sweepJob is a pass over the directory dir of the tree. With detach it moves every subdirectory to
@@ -118,21 +158,25 @@ type sweepJob struct {
 }
 
 // sweep reads the directory once to the end and removes its entries that are not directories. It
-// returns the subdirectories: their new names when they were moved, their names otherwise. A
-// directory that is gone has none. It stops with the error of ctx between two batches.
-func (v *VFS) sweep(ctx context.Context, r *os.Root, j sweepJob) ([]string, error) {
+// returns the subdirectories: with detach, the new names of the ones it moved and the paths of the
+// ones that could not be moved; without it, their names. A directory that is gone has none. It stops
+// with the error of ctx between two batches. The directory is closed when sweep returns.
+func (v *VFS) sweep(ctx context.Context, r *os.Root, j sweepJob) (sweepResult, error) {
 	d, err := r.Open(j.dir)
 	if err != nil {
 		if isNotExist(err) {
-			return nil, nil
+			return sweepResult{}, nil
 		}
-		return nil, internalFailure("open "+j.dir, err)
+		return sweepResult{}, internalFailure("open "+j.dir, err)
 	}
 	defer func() { _ = d.Close() }()
 	var dirs, stuck []string
 	for {
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return sweepResult{}, err
+		}
+		if v.afterRead != nil {
+			v.afterRead()
 		}
 		entries, err := d.ReadDir(removeBatch)
 		for _, e := range entries {
@@ -142,14 +186,14 @@ func (v *VFS) sweep(ctx context.Context, r *os.Root, j sweepJob) ([]string, erro
 				if err := r.Remove(p); err == nil {
 					*j.removed++
 				} else if !isNotExist(err) {
-					return nil, internalFailure("remove "+p, err)
+					return sweepResult{}, internalFailure("remove "+p, err)
 				}
 			case !j.detach:
 				dirs = append(dirs, e.Name())
 			default:
 				moved, err := v.detach(r, p, j.removed)
 				if err != nil {
-					return nil, err
+					return sweepResult{}, err
 				}
 				switch {
 				case moved == p:
@@ -162,23 +206,20 @@ func (v *VFS) sweep(ctx context.Context, r *os.Root, j sweepJob) ([]string, erro
 		switch {
 		case err == nil:
 		case isEOF(err):
-			// A directory that could not be moved is emptied in place.
-			for _, p := range stuck {
-				if err := v.drain(ctx, r, p, j.removed); err != nil {
-					return nil, err
-				}
-			}
-			return dirs, nil
+			return sweepResult{dirs: dirs, stuck: stuck}, nil
 		default:
-			return nil, internalFailure("read "+j.dir, err)
+			return sweepResult{}, internalFailure("read "+j.dir, err)
 		}
 	}
 }
 
 // detach moves the directory p to a name directly below the root of the tree and returns the new
-// name. When the file system refuses the move, such as for a directory the process cannot write to,
-// it returns p, and the caller empties the directory in place. It returns "" for an entry that is
-// gone, or that is not a directory any more: what replaced the directory is removed, not followed.
+// name. Moving a directory to another parent needs write permission on the directory itself, so a
+// directory the process cannot write to (an empty one with mode 0555, for example) is refused, as
+// are a move across file systems and a busy directory. Then detach returns p and the caller
+// empties the directory in place. Any other failure of the move is an error. It returns "" for an
+// entry that is gone, or that is not a directory any more: what replaced the directory is removed,
+// not followed.
 func (v *VFS) detach(r *os.Root, p string, removed *int) (string, error) {
 	if v.beforeDetach != nil {
 		v.beforeDetach(p)
@@ -192,7 +233,10 @@ func (v *VFS) detach(r *os.Root, p string, removed *int) (string, error) {
 		if isNotExist(err) {
 			return "", nil
 		}
-		// The move failed, so the directory stays where it is. The caller empties it there.
+		if !isCannotMove(err) {
+			return "", internalFailure("move "+p, err)
+		}
+		// The move was refused, so the directory stays where it is. The caller empties it there.
 		return p, nil
 	}
 	info, err := r.Lstat(to)

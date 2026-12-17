@@ -20,7 +20,7 @@ func (s *stall) note(progress int, name string) error {
 		return nil
 	}
 	if s.rounds++; s.rounds > s.max {
-		return Fail(storageproxy.CodePurgeStalled, fmt.Sprintf("%s did not shrink in %d rounds: is a directory of it a mount point?", name, s.rounds), nil)
+		return Fail(storageproxy.CodePurgeStalled, fmt.Sprintf("%s did not shrink in %d rounds in a row", name, s.rounds), nil)
 	}
 	return nil
 }

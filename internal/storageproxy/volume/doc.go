@@ -36,7 +36,8 @@
 // no width limit: it reads each directory once, removes the files, moves every subdirectory to a
 // `.purge-*` name directly below the vfolder and then removes the emptied directory, so its work is
 // linear in the entries and the directories and it holds a bounded number of descriptors. A purge
-// assumes that no directory of the vfolder is a mount point; rounds in a row that remove nothing,
+// assumes that no directory inside the vfolder is a mount point (a busy directory fails it as
+// internal); rounds in a row that remove nothing,
 // VFSOptions.MaxStallRounds of them, fail it with storageproxy.CodePurgeStalled. A purge that was
 // cancelled leaves `.purge-*` directories in the vfolder, which the next purge removes.
 //

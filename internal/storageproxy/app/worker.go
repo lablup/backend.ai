@@ -49,8 +49,8 @@ type WorkerOptions struct {
 	APIUID int
 	// APIGID is the group of the `requests/` directory. A negative value leaves it.
 	APIGID int
-	// MaxDepth is how many directories deep a vfolder may nest for a clone, a purge and the usage.
-	// Zero means the vfs default.
+	// MaxDepth is how many directories deep below a vfolder a clone and the usage go. A purge has no
+	// limit. Zero means the vfs default.
 	MaxDepth int
 	// MaxStallRounds is how many rounds in a row a purge may remove nothing before it fails. Zero means
 	// the vfs default.
