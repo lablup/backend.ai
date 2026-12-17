@@ -42,10 +42,23 @@ WHERE storage_proxy_attempts.attempt < EXCLUDED.attempt;
 
 -- name: SaveAttempt :execrows
 -- Updates the state of the attempt the row holds. The expiry, which the request was signed with,
--- never changes. A row of another attempt is not touched.
+-- never changes, a dead mark is never cleared, and the failures and the next time never go down, so
+-- an update made from an older read cannot undo a newer one. A row of another attempt is not touched.
 UPDATE storage_proxy_attempts a
-SET dead = @dead, unconfirmed = @unconfirmed, failures = @failures, next_at = sqlc.narg(next_at), updated_at = now()
+SET dead = a.dead OR @dead::boolean, unconfirmed = a.unconfirmed AND @unconfirmed::boolean,
+    failures = GREATEST(a.failures, @failures::integer), next_at = GREATEST(a.next_at, sqlc.narg(next_at)::timestamptz),
+    updated_at = now()
 FROM runtime_objects o
 WHERE a.runtime_object_id = o.id
   AND o.external_kind = @external_kind AND o.external_id = @external_id
   AND a.attempt = @attempt;
+
+-- name: ConfirmAttempt :execrows
+-- Marks the attempt answered by the Storage Proxy. A dead attempt is left as it is, so a confirmation
+-- made from an older read does not undo the dead mark.
+UPDATE storage_proxy_attempts a
+SET unconfirmed = false, updated_at = now()
+FROM runtime_objects o
+WHERE a.runtime_object_id = o.id
+  AND o.external_kind = @external_kind AND o.external_id = @external_id
+  AND a.attempt = @attempt AND NOT a.dead;

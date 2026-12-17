@@ -166,10 +166,11 @@ func (a cloneFolder) Apply(ctx context.Context, rows []Row) ([]reconcile.Result,
 }
 
 // purgeFolder asks the Storage Proxy to delete the folder of a purging vfolder. A vfolder with
-// no recorded relative path has no folder when its create or clone never succeeded (a failed
-// create), so the operation succeeds with no request. When a create or clone succeeded on a volume
-// a Storage Proxy serves and the path is missing (Work.PathMissing), it is an error, retried with a
-// failure row, since the folder exists at a path nobody recorded (requestOf).
+// no recorded relative path has no folder when its create or clone failed with a code other than
+// CodePathMissing, so the operation succeeds with no request. When a create or clone succeeded, or
+// failed with CodePathMissing, on a volume a Storage Proxy serves and the path is missing
+// (Work.PathMissing), it is an error, retried with a failure row, since the folder exists at a path
+// nobody recorded (requestOf).
 type purgeFolder struct {
 	store Store
 	proxy StorageProxy

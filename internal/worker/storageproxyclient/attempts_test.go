@@ -310,3 +310,37 @@ func TestMemoryAttemptsStartsOnlyANewerAttemptAndKeepsTheExpiryOnSave(t *testing
 		t.Error("SaveAttempt of an unknown operation: want an error")
 	}
 }
+
+func TestAStaleConfirmOrUpdateDoesNotUndoADeadMarkOrTheFailures(t *testing.T) {
+	m := &storageproxyclient.MemoryAttempts{}
+	at := time.Unix(1_800_000_000, 0)
+	next := at.Add(time.Minute)
+	if won, err := m.StartAttempt(t.Context(), "op", vfolder.Attempt{Number: 1, ExpiresAt: at, Unconfirmed: true}); err != nil || !won {
+		t.Fatalf("StartAttempt = %v, %v", won, err)
+	}
+	// The attempt is marked dead after a failed state, then a Client that read it before confirms it.
+	dead := vfolder.Attempt{Number: 1, ExpiresAt: at, Dead: true, Unconfirmed: true, Failures: 2, NextAt: next}
+	if err := m.SaveAttempt(t.Context(), "op", dead); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.ConfirmAttempt(t.Context(), "op", 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.SaveAttempt(t.Context(), "op", vfolder.Attempt{Number: 1, ExpiresAt: at, Unconfirmed: true}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := m.Attempts(t.Context(), []string{"op"})
+	if a := got["op"]; !a.Dead || a.Failures != 2 || !a.NextAt.Equal(next) || !a.Unconfirmed {
+		t.Errorf("stored = %+v, want dead, 2 failures and the next time kept, and the confirmation of a dead attempt ignored", a)
+	}
+	// A live attempt is confirmed.
+	if won, _ := m.StartAttempt(t.Context(), "op", vfolder.Attempt{Number: 2, ExpiresAt: at, Unconfirmed: true}); !won {
+		t.Fatal("StartAttempt of attempt 2: want to win")
+	}
+	if err := m.ConfirmAttempt(t.Context(), "op", 2); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := m.Attempts(t.Context(), []string{"op"}); got["op"].Unconfirmed {
+		t.Errorf("stored = %+v, want attempt 2 confirmed", got["op"])
+	}
+}

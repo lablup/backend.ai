@@ -13,7 +13,8 @@
 // the operation asked, this Storage Proxy and the volume of its query, signed with a worker key. A
 // state that does not verify is the Err of its own Listing, never a report; so is the failure of one
 // Storage Proxy for its operations. A state of an attempt older than the one saved is left out, and a
-// state of a newer attempt is adopted. A succeeded create or clone with no relative path is a failed
+// state of a newer attempt, requested by another Client, is adopted and saved with an estimated expiry
+// (now plus the request ttl). A succeeded create or clone with no relative path is a failed
 // status with vfolder.CodePathMissing, not an error to retry.
 //
 // Attempts. The attempt state of an operation (vfolder.Attempt: the number, the expiry of the
@@ -42,9 +43,11 @@
 // A running attempt whose worker lost its lease is not dead to the Client: it relies on the Storage
 // Proxy worker to write the failed state with `interrupted`, which the next attempt then follows.
 //
-// While an attempt is not dead, a request of the operation sends the same bytes again, with the
-// expiry saved (the expiry is estimated only for a new attempt), and a 409 on the file name is taken
-// as the request existing: the attempt does not advance. An attempt the Storage Proxy has not
+// While an attempt is not dead, a request of the operation sends the same request again, with the
+// expiry saved (the expiry is estimated only for a new attempt). The bytes are the same while the
+// signing key version is: after the version changes, the resend has other bytes, and the Storage
+// Proxy answers 409 on the file name, which is taken as the request existing: the attempt does not
+// advance. An attempt the Storage Proxy has not
 // answered (a lost answer, a network error) is Unconfirmed: the poll returns a Listing to Resend
 // until it is answered. A Listing to Resend is requested again by the Machine.
 //

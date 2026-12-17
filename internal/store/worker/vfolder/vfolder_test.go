@@ -265,6 +265,15 @@ func TestLoadSaysThePathIsMissingOnlyWhenACreateOrCloneSucceeded(t *testing.T) {
 	if !missing(made) {
 		t.Error("a succeeded create with no recorded path: want the path missing")
 	}
+
+	// The Storage Proxy made the folder and reported no path: the create failed with CodePathMissing.
+	nopath := newVFolder(t, pool, shape{state: "creating"})
+	if err := s.Observe(ctx, vfolder.OperationCreateFolder, map[entity.VFolderID]vfolder.Status{nopath: {State: vfolder.ObservedFailed, Code: vfolder.CodePathMissing}}); err != nil {
+		t.Fatal(err)
+	}
+	if !missing(nopath) {
+		t.Error("a create that failed with relative_path_missing: want the path missing, the folder exists")
+	}
 }
 
 func TestThePurgeOperationDoesNotRecordAPath(t *testing.T) {

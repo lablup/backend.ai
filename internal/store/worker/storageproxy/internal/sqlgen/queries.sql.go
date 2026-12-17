@@ -64,6 +64,31 @@ func (q *Queries) Attempts(ctx context.Context, db DBTX, arg AttemptsParams) ([]
 	return items, nil
 }
 
+const confirmAttempt = `-- name: ConfirmAttempt :execrows
+UPDATE storage_proxy_attempts a
+SET unconfirmed = false, updated_at = now()
+FROM runtime_objects o
+WHERE a.runtime_object_id = o.id
+  AND o.external_kind = $1 AND o.external_id = $2
+  AND a.attempt = $3 AND NOT a.dead
+`
+
+type ConfirmAttemptParams struct {
+	ExternalKind string
+	ExternalID   string
+	Attempt      int32
+}
+
+// Marks the attempt answered by the Storage Proxy. A dead attempt is left as it is, so a confirmation
+// made from an older read does not undo the dead mark.
+func (q *Queries) ConfirmAttempt(ctx context.Context, db DBTX, arg ConfirmAttemptParams) (int64, error) {
+	result, err := db.Exec(ctx, confirmAttempt, arg.ExternalKind, arg.ExternalID, arg.Attempt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const insertWorkerKey = `-- name: InsertWorkerKey :execrows
 INSERT INTO storage_proxy_worker_keys (storage_proxy_id, version, encrypted_key)
 VALUES ($1, $2, $3)
@@ -87,7 +112,9 @@ func (q *Queries) InsertWorkerKey(ctx context.Context, db DBTX, arg InsertWorker
 
 const saveAttempt = `-- name: SaveAttempt :execrows
 UPDATE storage_proxy_attempts a
-SET dead = $1, unconfirmed = $2, failures = $3, next_at = $4, updated_at = now()
+SET dead = a.dead OR $1::boolean, unconfirmed = a.unconfirmed AND $2::boolean,
+    failures = GREATEST(a.failures, $3::integer), next_at = GREATEST(a.next_at, $4::timestamptz),
+    updated_at = now()
 FROM runtime_objects o
 WHERE a.runtime_object_id = o.id
   AND o.external_kind = $5 AND o.external_id = $6
@@ -105,7 +132,8 @@ type SaveAttemptParams struct {
 }
 
 // Updates the state of the attempt the row holds. The expiry, which the request was signed with,
-// never changes. A row of another attempt is not touched.
+// never changes, a dead mark is never cleared, and the failures and the next time never go down, so
+// an update made from an older read cannot undo a newer one. A row of another attempt is not touched.
 func (q *Queries) SaveAttempt(ctx context.Context, db DBTX, arg SaveAttemptParams) (int64, error) {
 	result, err := db.Exec(ctx, saveAttempt,
 		arg.Dead,

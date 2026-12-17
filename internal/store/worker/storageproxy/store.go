@@ -150,8 +150,9 @@ func (s *Store) StartAttempt(ctx context.Context, id string, a vfolder.Attempt) 
 }
 
 // SaveAttempt updates the state of the attempt the row holds: the dead mark, the confirmation, the
-// failures and the next time. The expiry never changes. A row of another attempt is kept as it is and
-// is not an error. It is an error when the operation has no attempt state.
+// failures and the next time. The expiry never changes, a dead mark is never cleared and the failures
+// and the next time never go down, so an update made from an older read cannot undo a newer one. A
+// row of another attempt is kept as it is and is not an error. It is an error when the operation has no attempt state.
 func (s *Store) SaveAttempt(ctx context.Context, id string, a vfolder.Attempt) error {
 	n, err := s.q.SaveAttempt(ctx, s.pool, sqlgen.SaveAttemptParams{
 		Dead: a.Dead, Unconfirmed: a.Unconfirmed, Failures: int32(a.Failures), NextAt: nextAt(a),
@@ -164,6 +165,19 @@ func (s *Store) SaveAttempt(ctx context.Context, id string, a vfolder.Attempt) e
 		return nil
 	}
 	return s.registered(ctx, id, a.Number)
+}
+
+// ConfirmAttempt marks the attempt answered by the Storage Proxy. A dead attempt, and a row of
+// another attempt, are left as they are. It is an error when the operation has no attempt state.
+func (s *Store) ConfirmAttempt(ctx context.Context, id string, attempt int) error {
+	n, err := s.q.ConfirmAttempt(ctx, s.pool, sqlgen.ConfirmAttemptParams{ExternalKind: vfolder.ObjectKind, ExternalID: id, Attempt: int32(attempt)})
+	if err != nil {
+		return fmt.Errorf("confirm the attempt %d of %s: %w", attempt, id, err)
+	}
+	if n == 1 {
+		return nil
+	}
+	return s.registered(ctx, id, attempt)
 }
 
 // registered is an error when the operation has no attempt state, which is the case of an operation

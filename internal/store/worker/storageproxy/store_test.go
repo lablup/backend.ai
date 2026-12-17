@@ -239,6 +239,44 @@ func TestAttemptsAreStartedOnceAndSavedWithoutChangingTheExpiry(t *testing.T) {
 	}
 }
 
+func TestAStaleConfirmOrUpdateDoesNotUndoADeadMarkOrTheFailures(t *testing.T) {
+	db := dbtest.New(t)
+	s := newStore(t, db, kekV1)
+	id := "create_folder:" + uuid.Must(uuid.NewV7()).String()
+	registerOperation(t, db, id)
+	expires := time.Now().Add(30 * time.Minute).Truncate(time.Second)
+	next := expires.Add(time.Minute)
+	if won, err := s.StartAttempt(t.Context(), id, vfolder.Attempt{Number: 1, ExpiresAt: expires, Unconfirmed: true}); err != nil || !won {
+		t.Fatalf("StartAttempt = %v, %v", won, err)
+	}
+	if err := s.SaveAttempt(t.Context(), id, vfolder.Attempt{Number: 1, Dead: true, Unconfirmed: true, Failures: 2, NextAt: next}); err != nil {
+		t.Fatal(err)
+	}
+	// A Client that read the row before the dead mark confirms it and saves an older state.
+	if err := s.ConfirmAttempt(t.Context(), id, 1); err != nil {
+		t.Fatalf("ConfirmAttempt of a dead attempt: %v", err)
+	}
+	if err := s.SaveAttempt(t.Context(), id, vfolder.Attempt{Number: 1, Unconfirmed: true}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Attempts(t.Context(), []string{id})
+	if err != nil || !got[id].Dead || got[id].Failures != 2 || !got[id].NextAt.Equal(next) || !got[id].Unconfirmed {
+		t.Fatalf("Attempts = %+v, %v, want dead, 2 failures and the next time kept, and still unconfirmed", got, err)
+	}
+
+	live := "create_folder:" + uuid.Must(uuid.NewV7()).String()
+	registerOperation(t, db, live)
+	if _, err := s.StartAttempt(t.Context(), live, vfolder.Attempt{Number: 1, ExpiresAt: expires, Unconfirmed: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ConfirmAttempt(t.Context(), live, 1); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Attempts(t.Context(), []string{live}); err != nil || got[live].Unconfirmed || !got[live].ExpiresAt.Equal(expires) {
+		t.Errorf("Attempts = %+v, %v, want the attempt confirmed with its expiry", got, err)
+	}
+}
+
 func TestAnAttemptOfAnOperationThatIsNotRegisteredIsAnErrorAndGoesWithTheRuntimeObject(t *testing.T) {
 	db := dbtest.New(t)
 	s := newStore(t, db, kekV1)

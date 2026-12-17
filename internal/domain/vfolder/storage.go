@@ -65,8 +65,8 @@ type Listing struct {
 // it. Number is the latest attempt and ExpiresAt the expiry of its request. Dead is set when the
 // attempt will not run (it failed in a way the next attempt fixes, or its request expired unrun), and
 // the next request is the next attempt. Unconfirmed is set until the Storage Proxy has answered the
-// request (202, or 409 for a request it already holds). Failures counts the failed states in a row
-// that the next attempt fixes, and NextAt is the earliest time of the next attempt (zero for none).
+// request (202, or 409 for a request it already holds). Failures counts the failed states of the operation
+// that the next attempt fixes (it never goes down), and NextAt is the earliest time of the next attempt (zero for none).
 type Attempt struct {
 	Number      int
 	ExpiresAt   time.Time
@@ -116,8 +116,9 @@ type CloneRequest struct {
 // source_vfolder_id, which the database sets to null when the source row is deleted: a vfolder
 // whose source is purged before its clone ends is no longer a Clone, and the poll follows its
 // create operation, which the vfolder never requested. PathMissing is true when a create or clone
-// operation of the vfolder is recorded as succeeded and the relative path is not: a folder exists at
-// a path nobody recorded. A vfolder whose create or clone never succeeded has no folder and no path.
+// operation of the vfolder is recorded as succeeded, or as failed with CodePathMissing (the Storage
+// Proxy made the folder and reported no path), and the relative path is not recorded: a folder exists
+// at a path nobody recorded. A vfolder whose create or clone failed with another code made no folder.
 type Work struct {
 	ID                entity.VFolderID
 	Clone             bool

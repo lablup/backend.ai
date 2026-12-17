@@ -123,14 +123,17 @@ type KeySource interface {
 //     of two Clients that plan one attempt only one wins. On false the Client reads the state and goes
 //     on with the stored attempt and its expiry.
 //   - SaveAttempt updates the state of the attempt the store holds: the dead mark, the confirmation,
-//     the failures and the next time. It never changes the expiry, and leaves the state of another
-//     attempt as it is.
+//     the failures and the next time. It never changes the expiry, never clears a dead mark, never
+//     lowers the failures or the next time, and leaves the state of another attempt as it is.
+//   - ConfirmAttempt marks the attempt answered. It leaves a dead attempt as it is, so a
+//     confirmation made from an older read does not undo the dead mark.
 //
 // Both are an error for an operation the store does not know.
 type AttemptStore interface {
 	Attempts(ctx context.Context, ids []string) (map[string]vfolder.Attempt, error)
 	StartAttempt(ctx context.Context, id string, a vfolder.Attempt) (bool, error)
 	SaveAttempt(ctx context.Context, id string, a vfolder.Attempt) error
+	ConfirmAttempt(ctx context.Context, id string, attempt int) error
 }
 
 // MemoryAttempts is an AttemptStore in memory, for the tests. Its state does not survive the
@@ -176,8 +179,28 @@ func (m *MemoryAttempts) SaveAttempt(_ context.Context, id string, a vfolder.Att
 		return fmt.Errorf("the operation %s has no attempt state", id)
 	}
 	if old.Number == a.Number {
-		a.ExpiresAt = old.ExpiresAt
-		m.rows[id] = a
+		old.Dead = old.Dead || a.Dead
+		old.Unconfirmed = old.Unconfirmed && a.Unconfirmed
+		old.Failures = max(old.Failures, a.Failures)
+		if a.NextAt.After(old.NextAt) {
+			old.NextAt = a.NextAt
+		}
+		m.rows[id] = old
+	}
+	return nil
+}
+
+// ConfirmAttempt marks the attempt answered, unless it is dead.
+func (m *MemoryAttempts) ConfirmAttempt(_ context.Context, id string, attempt int) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	old, ok := m.rows[id]
+	if !ok {
+		return fmt.Errorf("the operation %s has no attempt state", id)
+	}
+	if old.Number == attempt && !old.Dead {
+		old.Unconfirmed = false
+		m.rows[id] = old
 	}
 	return nil
 }
@@ -428,6 +451,13 @@ func (c *Client) load(ctx context.Context, ids []string) (map[string]vfolder.Att
 	return m, nil
 }
 
+func (c *Client) confirm(ctx context.Context, id string, attempt int) error {
+	if err := c.opts.Attempts.ConfirmAttempt(ctx, id, attempt); err != nil {
+		return fmt.Errorf("confirm the attempt of the storage operation %s: %w", id, err)
+	}
+	return nil
+}
+
 func (c *Client) save(ctx context.Context, id string, a vfolder.Attempt) error {
 	if err := c.opts.Attempts.SaveAttempt(ctx, id, a); err != nil {
 		return fmt.Errorf("save the attempt of the storage operation %s: %w", id, err)
@@ -460,12 +490,12 @@ func (c *Client) submit(ctx context.Context, t *target, path string, r storagepr
 	}
 	sent := cur
 	if s.fresh {
-		var stored bool
-		sent, stored, err = c.start(ctx, r.OperationID, vfolder.Attempt{Number: s.attempt, ExpiresAt: c.expiry(), Unconfirmed: true, Failures: s.failures})
+		var send bool
+		sent, send, err = c.start(ctx, r.OperationID, vfolder.Attempt{Number: s.attempt, ExpiresAt: c.expiry(), Unconfirmed: true, Failures: s.failures})
 		if err != nil {
 			return vfolder.Status{}, err
 		}
-		if !stored {
+		if !send {
 			return vfolder.Status{ID: r.OperationID, State: vfolder.ObservedRunning}, nil
 		}
 	}
@@ -495,8 +525,7 @@ func (c *Client) submit(ctx context.Context, t *target, path string, r storagepr
 		return c.confirmed(ctx, r.OperationID, sent)
 	case res.status == http.StatusBadRequest:
 		// The same request is refused again, so it is not asked again.
-		sent.Unconfirmed = false
-		if err := c.save(ctx, r.OperationID, sent); err != nil {
+		if err := c.confirm(ctx, r.OperationID, sent.Number); err != nil {
 			return vfolder.Status{}, err
 		}
 		return refused(r.OperationID, CodeRejected, res.failure(t, name).Error()), nil
@@ -522,8 +551,8 @@ func (c *Client) start(ctx context.Context, id string, a vfolder.Attempt) (vfold
 	if err != nil {
 		return vfolder.Attempt{}, false, err
 	}
-	stored := rows[id]
-	return stored, stored.Number >= a.Number && !stored.Dead && stored.Unconfirmed, nil
+	held := rows[id]
+	return held, held.Number >= a.Number && !held.Dead && held.Unconfirmed, nil
 }
 
 // keep saves the attempt state judge decided: the first state of a newer attempt when the state held
@@ -532,6 +561,8 @@ func (c *Client) keep(ctx context.Context, id string, held attemptOf, next vfold
 	if held.found && held.Number == next.Number {
 		return c.save(ctx, id, next)
 	}
+	// A lost start is harmless here: the store holds the same or a newer attempt of another Client,
+	// which the next poll reads, and judge decided nothing that must be written over it.
 	if _, err := c.opts.Attempts.StartAttempt(ctx, id, next); err != nil {
 		return fmt.Errorf("save the attempt of the storage operation %s: %w", id, err)
 	}
@@ -541,8 +572,7 @@ func (c *Client) keep(ctx context.Context, id string, held attemptOf, next vfold
 // confirmed saves that the Storage Proxy has the request of the attempt, and returns running.
 func (c *Client) confirmed(ctx context.Context, id string, a vfolder.Attempt) (vfolder.Status, error) {
 	if a.Unconfirmed {
-		a.Unconfirmed = false
-		if err := c.save(ctx, id, a); err != nil {
+		if err := c.confirm(ctx, id, a.Number); err != nil {
 			return vfolder.Status{}, err
 		}
 	}
@@ -739,7 +769,8 @@ type readInput struct {
 // signature is made with a worker key. It also returns the heartbeat of the Storage Proxy worker.
 // An error is the failure of the whole answer. A state that does not verify is the error of its own
 // operation. A state of an older attempt than the one saved is left out; a state of a newer attempt
-// is the one of an attempt requested before the saved state was written, and is adopted.
+// was requested by another Client and is adopted: judge saves it with an estimated expiry (now plus
+// the request ttl), since the expiry it was signed with is not known.
 func (c *Client) read(ctx context.Context, t *target, in readInput) (answer, error) {
 	ids := make([]string, 0, len(in.queries))
 	volumes := make(map[string]string, len(in.queries))
@@ -863,8 +894,14 @@ func (c *Client) judge(v *verified, a attemptOf, beat time.Time) outcome {
 			cur.Dead, cur.Unconfirmed = true, false
 			return outcome{status: v.status, report: true, next: &cur}
 		}
-		if cur.Dead || cur.Unconfirmed || cur.Failures != 0 || !a.found || a.Number != v.attempt {
-			cur.Dead, cur.Unconfirmed, cur.Failures, cur.NextAt = false, false, 0, time.Time{}
+		switch {
+		case !a.found || a.Number != v.attempt:
+			// The attempt was requested by another Client: it is saved as running, with an estimated
+			// expiry, and with no failures of its own.
+			cur.Failures = 0
+			return outcome{status: v.status, report: true, next: &cur}
+		case cur.Unconfirmed && !cur.Dead:
+			cur.Unconfirmed = false
 			return outcome{status: v.status, report: true, next: &cur}
 		}
 		return outcome{status: v.status, report: true}

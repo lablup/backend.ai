@@ -12,8 +12,8 @@
 // attempt will not run, so the poll makes the request of the operation again and records the status
 // it gets. finish_create moves a vfolder on a volume a Storage Proxy serves only once it has a
 // relative path. A purge of a vfolder with no relative path has no folder, and succeeds with no
-// request, when its create or clone never succeeded (a failed create) or the volume has no Storage
-// Proxy (the fake). When a create or clone succeeded on a volume a Storage Proxy serves and the path
-// is missing (Work.PathMissing), it is an error (Retry with a failure row), since the folder exists
-// at a path nobody recorded.
+// request, when its create or clone failed with a code other than CodePathMissing, or the volume has
+// no Storage Proxy (the fake). When a create or clone succeeded, or failed with CodePathMissing, on a
+// volume a Storage Proxy serves and the path is missing (Work.PathMissing), it is an error (Retry
+// with a failure row), since the folder exists at a path nobody recorded.
 package vfoldermachine

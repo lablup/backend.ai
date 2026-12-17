@@ -503,7 +503,7 @@ SELECT v.id, v.quota_scope_id, v.storage_volume_id, sv.name AS volume_name, v.re
         SELECT 1 FROM runtime_objects o
         WHERE o.external_kind = 'storage_operation'
             AND o.external_id IN ('create_folder:' || v.id::text, 'clone_folder:' || v.id::text)
-            AND o.observed_state = 'succeeded'
+            AND (o.observed_state = 'succeeded' OR (o.observed_state = 'failed' AND o.observed ->> 'code' = 'relative_path_missing'))
     )) AS path_missing
 FROM vfolders v
 JOIN projects p ON p.id = v.project_id
