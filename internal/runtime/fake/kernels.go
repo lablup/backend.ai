@@ -15,6 +15,7 @@ type kernel struct {
 	state    session.ObservedState
 	agent    entity.AgentID
 	exitCode *int32
+	waitFor  string
 }
 
 // Kernels is the fake runtime of kernels. Build it with NewKernels.
@@ -26,6 +27,9 @@ type Kernels struct {
 	reject   map[string]session.Reply
 	runOn    map[string]entity.AgentID
 	failNext error
+	// holdPrepare is the reason kernels wait in preparation: set, PrepareKernel takes the request
+	// and the kernel is never reported prepared.
+	holdPrepare string
 }
 
 // NewKernels returns an empty runtime.
@@ -36,8 +40,8 @@ func NewKernels() *Kernels {
 	}
 }
 
-// PrepareImage records the kernel as prepared on the agent of the request.
-func (k *Kernels) PrepareImage(_ context.Context, r session.ImageRequest) (session.Reply, error) {
+// PrepareKernel records the kernel as prepared on the agent of the request.
+func (k *Kernels) PrepareKernel(_ context.Context, r session.KernelRequest) (session.Reply, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if err := k.takeFailure(); err != nil {
@@ -47,6 +51,10 @@ func (k *Kernels) PrepareImage(_ context.Context, r session.ImageRequest) (sessi
 		return reply, nil
 	}
 	if _, ok := k.kernels[r.Name]; !ok {
+		if k.holdPrepare != "" {
+			k.kernels[r.Name] = kernel{state: session.ObservedAbsent, agent: r.AgentID, waitFor: k.holdPrepare}
+			return session.Reply{}, nil
+		}
 		k.kernels[r.Name] = kernel{state: session.ObservedPrepared, agent: r.AgentID}
 	}
 	return session.Reply{}, nil
@@ -76,8 +84,8 @@ func (k *Kernels) CreateKernel(_ context.Context, r session.KernelRequest) (sess
 	return session.Reply{}, nil
 }
 
-// DeleteKernel ends the kernel with exit code 0. A kernel the runtime does not know is left out.
-func (k *Kernels) DeleteKernel(_ context.Context, name string) error {
+// TerminateKernel ends the kernel with exit code 0. A kernel the runtime does not know is left out.
+func (k *Kernels) TerminateKernel(_ context.Context, name string) error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if err := k.takeFailure(); err != nil {
@@ -108,7 +116,7 @@ func (k *Kernels) Observe(_ context.Context, names []string) ([]session.KernelRe
 			continue
 		}
 		agent := cur.agent
-		out = append(out, session.KernelReport{Name: n, State: cur.state, AgentID: &agent, ExitCode: cur.exitCode, At: now})
+		out = append(out, session.KernelReport{Name: n, State: cur.state, AgentID: &agent, ExitCode: cur.exitCode, WaitReason: cur.waitFor, At: now})
 	}
 	return out, nil
 }
@@ -125,6 +133,15 @@ func (k *Kernels) FailNext(err error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	k.failNext = err
+}
+
+// HoldPrepare makes PrepareKernel take the request of every kernel and never report it
+// prepared: the kernel waits with reason, as a runtime whose image pull does not finish. An
+// empty reason ends the hold for the kernels prepared from then on.
+func (k *Kernels) HoldPrepare(reason string) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.holdPrepare = reason
 }
 
 // Reject makes the requests for the kernel name answer with reply, whose Rejected is true.

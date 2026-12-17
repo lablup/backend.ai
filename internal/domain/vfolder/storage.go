@@ -17,7 +17,7 @@ type Operation string
 const (
 	OperationCreateFolder Operation = "create"
 	OperationCloneFolder  Operation = "clone"
-	OperationDeleteFolder Operation = "delete"
+	OperationPurgeFolder  Operation = "delete"
 )
 
 // OperationID returns the ID of the operation on the vfolder, which the Storage Proxy takes as

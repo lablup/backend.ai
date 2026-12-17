@@ -32,7 +32,7 @@ type Store interface {
 // named by its id.
 type Runtime interface {
 	CreateNetwork(ctx context.Context, r network.Request) (network.Reply, error)
-	DeleteNetwork(ctx context.Context, name string) error
+	PurgeNetwork(ctx context.Context, name string) error
 	// Observe returns the report of each network of names; a network the runtime does not know
 	// has the state absent.
 	Observe(ctx context.Context, names []string) ([]network.Report, error)
@@ -57,7 +57,7 @@ func New(store Store, rt Runtime) (*Machine, error) {
 	if rt != nil {
 		m.actions = []reconcile.Action[network.State, network.DesiredState]{
 			action{store: store, rt: rt, phase: network.PhaseCreateObject, state: network.StateCreating},
-			action{store: store, rt: rt, phase: network.PhaseDeleteObject, state: network.StatePurging},
+			action{store: store, rt: rt, phase: network.PhasePurgeObject, state: network.StatePurging},
 		}
 	}
 	return m, nil
@@ -214,7 +214,7 @@ func (a action) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, erro
 			if err != nil {
 				ans.Err = err.Error()
 			}
-		} else if err := a.rt.DeleteNetwork(ctx, r.ID.UUID().String()); err != nil {
+		} else if err := a.rt.PurgeNetwork(ctx, r.ID.UUID().String()); err != nil {
 			ans.Err = err.Error()
 		}
 		answers = append(answers, ans)
@@ -260,7 +260,7 @@ func (a action) record(ctx context.Context, reports []network.Report) ([]entity.
 	var keep []network.Report
 	for _, r := range reports {
 		if r.State == network.ObservedAbsent {
-			if a.phase != network.PhaseDeleteObject {
+			if a.phase != network.PhasePurgeObject {
 				continue
 			}
 			r.State = network.ObservedDeleted

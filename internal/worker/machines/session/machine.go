@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/session"
@@ -21,16 +22,16 @@ type KernelRow = worker.Row[session.KernelState, session.KernelDesired]
 type Store interface {
 	Current(ctx context.Context, ids []entity.SessionID) ([]Row, error)
 	Candidates(ctx context.Context, t session.Transition, sc session.Scan) ([]entity.SessionID, error)
-	Apply(ctx context.Context, t session.Transition, ids []entity.SessionID) (session.Outcome, error)
+	Apply(ctx context.Context, t session.Transition, ids []entity.SessionID, waitTimeout time.Duration) (session.Outcome, error)
 
 	CurrentKernels(ctx context.Context, ids []entity.KernelID) ([]KernelRow, error)
 	KernelCandidates(ctx context.Context, t session.KernelTransition, sc session.Scan) ([]entity.KernelID, error)
 	ApplyKernel(ctx context.Context, t session.KernelTransition, ids []entity.KernelID) (session.KernelOutcome, error)
 
 	ActionCandidates(ctx context.Context, a session.ActionScan) ([]entity.SessionID, error)
-	ImageRequests(ctx context.Context, ids []entity.SessionID) ([]session.ImageRequest, error)
+	PrepareRequests(ctx context.Context, ids []entity.SessionID) ([]session.KernelRequest, error)
 	KernelRequests(ctx context.Context, ids []entity.SessionID) ([]session.KernelRequest, error)
-	DeleteRequests(ctx context.Context, ids []entity.SessionID) ([]session.KernelRef, error)
+	TerminateRequests(ctx context.Context, ids []entity.SessionID) ([]session.KernelRef, error)
 	RecordAnswers(ctx context.Context, a session.Answers) (session.ActionOutcome, error)
 	ObserveCandidates(ctx context.Context, o session.ObserveScan) ([]entity.KernelID, error)
 	RecordObservations(ctx context.Context, reports []session.KernelReport) ([]entity.KernelID, error)
@@ -39,12 +40,23 @@ type Store interface {
 // Runtime is the runtime that runs the kernels. Every request is idempotent: a kernel is named
 // by its id, so asking again for what exists has no effect.
 type Runtime interface {
-	PrepareImage(ctx context.Context, r session.ImageRequest) (session.Reply, error)
+	PrepareKernel(ctx context.Context, r session.KernelRequest) (session.Reply, error)
 	CreateKernel(ctx context.Context, r session.KernelRequest) (session.Reply, error)
-	DeleteKernel(ctx context.Context, name string) error
+	TerminateKernel(ctx context.Context, name string) error
 	// Observe returns the report of each kernel of names; a kernel the runtime does not know
 	// has the state absent.
 	Observe(ctx context.Context, names []string) ([]session.KernelReport, error)
+}
+
+// DefaultWaitTimeout is how long a session may stay in preparing or creating before `fail`
+// moves it to terminating.
+const DefaultWaitTimeout = 10 * time.Minute
+
+// Options tunes the Machine.
+type Options struct {
+	// WaitTimeout is how long a session may stay in preparing or creating, counted from the
+	// time of its last state change, before `fail` moves it. Zero means DefaultWaitTimeout.
+	WaitTimeout time.Duration
 }
 
 // Machine is the Machine of the session. Build it with New.
@@ -55,13 +67,19 @@ type Machine struct {
 }
 
 // New returns the Machine on store. actions are the Actions it runs, none without a runtime.
-func New(store Store, actions ...reconcile.Action[session.State, session.DesiredState]) (*Machine, error) {
+func New(store Store, opts Options, actions ...reconcile.Action[session.State, session.DesiredState]) (*Machine, error) {
 	if store == nil {
 		return nil, errors.New("session machine: store is required")
 	}
+	if opts.WaitTimeout < 0 {
+		return nil, errors.New("session machine: wait timeout must not be negative")
+	}
+	if opts.WaitTimeout == 0 {
+		opts.WaitTimeout = DefaultWaitTimeout
+	}
 	m := &Machine{store: store, actions: actions}
 	for _, t := range session.Transitions() {
-		m.steps = append(m.steps, step{store: store, t: t})
+		m.steps = append(m.steps, step{store: store, t: t, waitTimeout: opts.WaitTimeout})
 	}
 	return m, nil
 }
@@ -108,14 +126,15 @@ func sessionRuntimeIDs(ids []entity.SessionID) []entity.RuntimeID {
 
 // step is one transition of a session.
 type step struct {
-	store Store
-	t     session.Transition
+	store       Store
+	t           session.Transition
+	waitTimeout time.Duration
 }
 
 func (s step) Transition() session.Transition { return s.t }
 
 func (s step) Candidates(ctx context.Context, b reconcile.Backoff, limit int) ([]entity.RuntimeID, error) {
-	ids, err := s.store.Candidates(ctx, s.t, session.Scan{Base: b.Base, Maximum: b.Max, Limit: limit})
+	ids, err := s.store.Candidates(ctx, s.t, session.Scan{Base: b.Base, Maximum: b.Max, Limit: limit, WaitTimeout: s.waitTimeout})
 	if err != nil {
 		return nil, err
 	}
@@ -133,7 +152,7 @@ func (s step) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, error)
 	if err != nil {
 		return nil, err
 	}
-	out, err := s.store.Apply(ctx, s.t, list)
+	out, err := s.store.Apply(ctx, s.t, list, s.waitTimeout)
 	if err != nil {
 		return nil, err
 	}

@@ -34,20 +34,20 @@ func (s *Store) ActionCandidates(ctx context.Context, a session.ActionScan) ([]e
 	var ids []entity.SessionID
 	var err error
 	switch {
-	case a.Phase == session.PhasePrepareImages:
-		ids, err = s.q.PrepareImagesCandidates(ctx, s.pool, sqlgen.PrepareImagesCandidatesParams{
+	case a.Phase == session.PhasePrepareKernels:
+		ids, err = s.q.PrepareKernelsCandidates(ctx, s.pool, sqlgen.PrepareKernelsCandidatesParams{
 			Skip: sk, Phase: phaseOf(a.Phase), BaseSeconds: bs, MaxSeconds: ms, MaxExponent: maxExponent, Lim: lim(a.Limit),
 		})
 	case a.Phase == session.PhaseCreateKernels:
 		ids, err = s.q.CreateKernelsCandidates(ctx, s.pool, sqlgen.CreateKernelsCandidatesParams{
 			Skip: sk, Phase: phaseOf(a.Phase), BaseSeconds: bs, MaxSeconds: ms, MaxExponent: maxExponent, Lim: lim(a.Limit),
 		})
-	case a.Phase == session.PhaseDeleteKernels && a.State == session.StateStopping:
-		ids, err = s.q.DeleteStoppingKernelsCandidates(ctx, s.pool, sqlgen.DeleteStoppingKernelsCandidatesParams{
+	case a.Phase == session.PhaseTerminateKernels && a.State == session.StateStopping:
+		ids, err = s.q.TerminateStoppingKernelsCandidates(ctx, s.pool, sqlgen.TerminateStoppingKernelsCandidatesParams{
 			Skip: sk, Phase: phaseOf(a.Phase), BaseSeconds: bs, MaxSeconds: ms, MaxExponent: maxExponent, Lim: lim(a.Limit),
 		})
-	case a.Phase == session.PhaseDeleteKernels && a.State == session.StateTerminating:
-		ids, err = s.q.DeleteTerminatingKernelsCandidates(ctx, s.pool, sqlgen.DeleteTerminatingKernelsCandidatesParams{
+	case a.Phase == session.PhaseTerminateKernels && a.State == session.StateTerminating:
+		ids, err = s.q.TerminateTerminatingKernelsCandidates(ctx, s.pool, sqlgen.TerminateTerminatingKernelsCandidatesParams{
 			Skip: sk, Phase: phaseOf(a.Phase), BaseSeconds: bs, MaxSeconds: ms, MaxExponent: maxExponent, Lim: lim(a.Limit),
 		})
 	default:
@@ -59,25 +59,19 @@ func (s *Store) ActionCandidates(ctx context.Context, a session.ActionScan) ([]e
 	return ids, nil
 }
 
-// ImageRequests returns the image requests of the kernels of the sessions that wait for their
-// image, and registers the runtime object of each kernel in the same transaction.
-func (s *Store) ImageRequests(ctx context.Context, ids []entity.SessionID) ([]session.ImageRequest, error) {
-	var out []session.ImageRequest
+// PrepareRequests returns the kernel specs of the kernels of the sessions that wait for their
+// preparation, and registers the runtime object of each kernel in the same transaction.
+func (s *Store) PrepareRequests(ctx context.Context, ids []entity.SessionID) ([]session.KernelRequest, error) {
+	var out []session.KernelRequest
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		rows, err := s.q.PreparingRequests(ctx, tx, sessionUUIDs(ids))
+		var err error
+		out, err = s.kernelSpecs(ctx, tx, specScan{ids: ids, state: session.KernelPreparing, hidden: allObserved()})
 		if err != nil {
-			return fmt.Errorf("read the kernels to prepare: %w", err)
+			return err
 		}
-		kernels := make([]uuid.UUID, 0, len(rows))
-		for _, r := range rows {
-			kernels = append(kernels, r.ID)
-			if r.AgentID == nil {
-				continue
-			}
-			out = append(out, session.ImageRequest{
-				Name: kernelName(r.ID), Kernel: entity.NewFieldID[entity.KernelKind](r.ID), SessionID: r.SessionID,
-				AgentID: *r.AgentID, Image: r.Image, Architecture: r.Architecture,
-			})
+		kernels := make([]uuid.UUID, 0, len(out))
+		for _, r := range out {
+			kernels = append(kernels, r.Kernel.UUID())
 		}
 		if err := s.q.RegisterKernelObjects(ctx, tx, kernels); err != nil {
 			return fmt.Errorf("register the runtime objects: %w", err)
@@ -85,17 +79,46 @@ func (s *Store) ImageRequests(ctx context.Context, ids []entity.SessionID) ([]se
 		return nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("read the image requests: %w", err)
+		return nil, fmt.Errorf("read the kernel specs to prepare: %w", err)
 	}
 	return out, nil
 }
 
-// KernelRequests returns the creation requests of the kernels of the sessions that wait for
-// their creation.
+// KernelRequests returns the kernel specs of the kernels of the sessions that wait for their
+// creation, with no report that they run.
 func (s *Store) KernelRequests(ctx context.Context, ids []entity.SessionID) ([]session.KernelRequest, error) {
-	rows, err := s.q.CreatingRequests(ctx, s.pool, sessionUUIDs(ids))
+	out, err := s.kernelSpecs(ctx, s.pool, specScan{
+		ids: ids, state: session.KernelCreating,
+		hidden: []string{string(session.ObservedRunning), string(session.ObservedTerminated), string(session.ObservedFailed)},
+	})
 	if err != nil {
-		return nil, fmt.Errorf("read the kernels to create: %w", err)
+		return nil, fmt.Errorf("read the kernel specs to create: %w", err)
+	}
+	return out, nil
+}
+
+// allObserved returns every observed state, which hides the kernel that has a report.
+func allObserved() []string {
+	return []string{
+		string(session.ObservedPrepared), string(session.ObservedRunning), string(session.ObservedTerminated),
+		string(session.ObservedFailed), string(session.ObservedAbsent),
+	}
+}
+
+// specScan selects the kernels of the sessions ids in state, leaving out those whose observed
+// state is in hidden.
+type specScan struct {
+	ids    []entity.SessionID
+	state  session.KernelState
+	hidden []string
+}
+
+// kernelSpecs reads the kernel specs the scan selects. DataGID and the path of a mount in its
+// volume are left empty: no column holds them yet.
+func (s *Store) kernelSpecs(ctx context.Context, db sqlgen.DBTX, sc specScan) ([]session.KernelRequest, error) {
+	rows, err := s.q.KernelSpecs(ctx, db, sqlgen.KernelSpecsParams{SessionIds: sessionUUIDs(sc.ids), State: string(sc.state), HiddenStates: sc.hidden})
+	if err != nil {
+		return nil, fmt.Errorf("read the kernels: %w", err)
 	}
 	kernels := make([]uuid.UUID, 0, len(rows))
 	groups := make([]uuid.UUID, 0, len(rows))
@@ -103,15 +126,15 @@ func (s *Store) KernelRequests(ctx context.Context, ids []entity.SessionID) ([]s
 		kernels = append(kernels, r.ID)
 		groups = append(groups, r.KernelGroupID)
 	}
-	slots, err := s.q.KernelSlots(ctx, s.pool, kernels)
+	slots, err := s.q.KernelSlots(ctx, db, kernels)
 	if err != nil {
 		return nil, fmt.Errorf("read the resource slots: %w", err)
 	}
-	environ, err := s.q.KernelGroupEnviron(ctx, s.pool, groups)
+	environ, err := s.q.KernelGroupEnviron(ctx, db, groups)
 	if err != nil {
 		return nil, fmt.Errorf("read the environment: %w", err)
 	}
-	mounts, err := s.q.KernelGroupMounts(ctx, s.pool, groups)
+	mounts, err := s.q.KernelGroupMounts(ctx, db, groups)
 	if err != nil {
 		return nil, fmt.Errorf("read the mounts: %w", err)
 	}
@@ -129,7 +152,7 @@ func (s *Store) KernelRequests(ctx context.Context, ids []entity.SessionID) ([]s
 	mountsOf := map[uuid.UUID][]session.KernelMount{}
 	for _, r := range mounts {
 		mountsOf[r.KernelGroupID] = append(mountsOf[r.KernelGroupID], session.KernelMount{
-			VFolderID: r.VfolderID, Subpath: r.Subpath, Destination: r.MountDestination, Permission: r.MountPerm,
+			VFolderID: r.VfolderID, VolumeID: r.StorageVolumeID, Subpath: r.Subpath, Destination: r.MountDestination, Permission: r.MountPerm,
 		})
 	}
 	out := make([]session.KernelRequest, 0, len(rows))
@@ -145,6 +168,10 @@ func (s *Store) KernelRequests(ctx context.Context, ids []entity.SessionID) ([]s
 			ClusterMode: session.ClusterMode(r.ClusterMode), ClusterSize: r.ClusterSize, ClusterRole: r.Role,
 			ClusterIdx: r.ClusterIdx, LocalRank: r.LocalRank, ClusterHostname: r.ClusterHostname,
 			NetworkID: r.NetworkID, UseSudo: r.UseSudo,
+		}
+		if r.RegistryID != uuid.Nil {
+			id := entity.NewID[entity.ContainerRegistryKind](r.RegistryID)
+			req.RegistryID = &id
 		}
 		if r.Shmem.Valid {
 			req.Shmem = &r.Shmem.Int64
@@ -170,9 +197,9 @@ func (s *Store) KernelRequests(ctx context.Context, ids []entity.SessionID) ([]s
 	return out, nil
 }
 
-// DeleteRequests returns the kernels of the sessions whose deletion the runtime has not
+// TerminateRequests returns the kernels of the sessions whose deletion the runtime has not
 // reported.
-func (s *Store) DeleteRequests(ctx context.Context, ids []entity.SessionID) ([]session.KernelRef, error) {
+func (s *Store) TerminateRequests(ctx context.Context, ids []entity.SessionID) ([]session.KernelRef, error) {
 	rows, err := s.q.DeletingKernels(ctx, s.pool, sessionUUIDs(ids))
 	if err != nil {
 		return nil, fmt.Errorf("read the kernels to delete: %w", err)
@@ -278,7 +305,7 @@ func (s *Store) RecordObservations(ctx context.Context, reports []session.Kernel
 	var changed []entity.KernelID
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		for _, r := range reports {
-			obs := session.KernelObserved{ExitCode: r.ExitCode}
+			obs := session.KernelObserved{ExitCode: r.ExitCode, WaitReason: r.WaitReason}
 			if r.AgentID != nil {
 				obs.AgentID = r.AgentID.UUID().String()
 			}

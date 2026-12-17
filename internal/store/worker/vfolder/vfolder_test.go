@@ -161,7 +161,7 @@ func TestPurgeWaitsForTheDeleteOfTheFolder(t *testing.T) {
 	if err != nil || len(res.Purged) != 0 || len(res.Waiting) != 1 {
 		t.Fatalf("purge before the delete = %+v, %v", res, err)
 	}
-	if err := s.Observe(ctx, vfolder.OperationDeleteFolder, map[entity.VFolderID]vfolder.Status{id: {State: vfolder.ObservedSucceeded}}); err != nil {
+	if err := s.Observe(ctx, vfolder.OperationPurgeFolder, map[entity.VFolderID]vfolder.Status{id: {State: vfolder.ObservedSucceeded}}); err != nil {
 		t.Fatal(err)
 	}
 	if res, err = s.Purge(ctx, []entity.VFolderID{id}); err != nil || len(res.Purged) != 1 {

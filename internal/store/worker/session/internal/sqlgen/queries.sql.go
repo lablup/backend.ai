@@ -118,11 +118,19 @@ const anyKernelFailed = `-- name: AnyKernelFailed :many
 SELECT s.id
 FROM sessions s
 WHERE s.id = ANY($1::uuid[]) AND NOT EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current AND k.state = 'terminated')
-    AND EXISTS (SELECT 1 FROM kernels k JOIN runtime_objects o ON o.target_type = 'kernel' AND o.target_id = k.id WHERE k.session_id = s.id AND k.is_current AND o.observed_state = 'failed')
+    AND (
+        EXISTS (SELECT 1 FROM kernels k JOIN runtime_objects o ON o.target_type = 'kernel' AND o.target_id = k.id WHERE k.session_id = s.id AND k.is_current AND o.observed_state = 'failed')
+        OR ($2::float8 > 0 AND s.state_changed_at + $2::float8 * interval '1 second' < now())
+    )
 `
 
-func (q *Queries) AnyKernelFailed(ctx context.Context, db DBTX, ids []uuid.UUID) ([]entity.SessionID, error) {
-	rows, err := db.Query(ctx, anyKernelFailed, ids)
+type AnyKernelFailedParams struct {
+	Ids                []uuid.UUID
+	WaitTimeoutSeconds float64
+}
+
+func (q *Queries) AnyKernelFailed(ctx context.Context, db DBTX, arg AnyKernelFailedParams) ([]entity.SessionID, error) {
+	rows, err := db.Query(ctx, anyKernelFailed, arg.Ids, arg.WaitTimeoutSeconds)
 	if err != nil {
 		return nil, err
 	}
@@ -146,38 +154,44 @@ SELECT s.id
 FROM sessions s
 WHERE s.state = $1 AND s.desired_state = $2
     AND s.force_requested_at IS NULL AND NOT EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current AND k.state = 'terminated')
-        AND EXISTS (SELECT 1 FROM kernels k JOIN runtime_objects o ON o.target_type = 'kernel' AND o.target_id = k.id WHERE k.session_id = s.id AND k.is_current AND o.observed_state = 'failed')
+        AND (
+            EXISTS (SELECT 1 FROM kernels k JOIN runtime_objects o ON o.target_type = 'kernel' AND o.target_id = k.id WHERE k.session_id = s.id AND k.is_current AND o.observed_state = 'failed')
+            OR ($3::float8 > 0 AND s.state_changed_at + $3::float8 * interval '1 second' < now())
+        )
     AND NOT EXISTS (
         SELECT 1
         FROM (
             SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
             FROM transition_history h
             WHERE h.target_id = s.id AND h.target_type = 'session' AND h.category = 'state'
-                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = $3)
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = $4)
             ORDER BY h.created_at DESC, h.id DESC
             LIMIT 1
         ) l
         WHERE l.result = 'failure' AND l.from_state = s.state AND l.to_state = s.state
-            AND l.updated_at + LEAST($4::float8 * power(2, LEAST(l.attempts - 1, $5::int)), $6::float8) * interval '1 second' > now()
+            AND l.updated_at + LEAST($5::float8 * power(2, LEAST(l.attempts - 1, $6::int)), $7::float8) * interval '1 second' > now()
     )
 ORDER BY s.id
-LIMIT $7
+LIMIT $8
 `
 
 type AnyKernelFailedCandidatesParams struct {
-	FromState    string
-	DesiredState string
-	Phase        pgtype.Text
-	BaseSeconds  float64
-	MaxExponent  int32
-	MaxSeconds   float64
-	Lim          int32
+	FromState          string
+	DesiredState       string
+	WaitTimeoutSeconds float64
+	Phase              pgtype.Text
+	BaseSeconds        float64
+	MaxExponent        int32
+	MaxSeconds         float64
+	Lim                int32
 }
 
+// A session with a kernel observed failed, or in preparing or creating for longer than the wait timeout (zero: no timeout).
 func (q *Queries) AnyKernelFailedCandidates(ctx context.Context, db DBTX, arg AnyKernelFailedCandidatesParams) ([]entity.SessionID, error) {
 	rows, err := db.Query(ctx, anyKernelFailedCandidates,
 		arg.FromState,
 		arg.DesiredState,
+		arg.WaitTimeoutSeconds,
 		arg.Phase,
 		arg.BaseSeconds,
 		arg.MaxExponent,
@@ -470,96 +484,6 @@ func (q *Queries) CreateKernelsCandidates(ctx context.Context, db DBTX, arg Crea
 	return items, nil
 }
 
-const creatingRequests = `-- name: CreatingRequests :many
-SELECT k.id, k.session_id, k.agent_id, k.cluster_idx, k.local_rank, k.cluster_hostname, k.uid, k.main_gid, k.supplementary_gids,
-    g.id AS kernel_group_id, g.role, g.replica_count, g.shmem, g.preopen_ports, g.bootstrap_script, g.startup_command,
-    COALESCE(g.image_name, i.name, '')::text AS image, COALESCE(g.architecture, i.architecture, '')::text AS architecture,
-    s.name AS session_name, s.cluster_mode, s.cluster_size, s.use_sudo, s.network_type, s.network_id
-FROM kernels k
-JOIN kernel_groups g ON g.id = k.kernel_group_id
-JOIN sessions s ON s.id = k.session_id
-LEFT JOIN images i ON i.id = g.image_id
-WHERE k.session_id = ANY($1::uuid[]) AND k.is_current AND k.state = 'creating' AND k.agent_id IS NOT NULL
-    AND NOT EXISTS (
-        SELECT 1 FROM runtime_objects o
-        WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state IN ('running', 'terminated', 'failed')
-    )
-ORDER BY k.session_id, k.local_rank, k.id
-`
-
-type CreatingRequestsRow struct {
-	ID                uuid.UUID
-	SessionID         entity.SessionID
-	AgentID           *entity.AgentID
-	ClusterIdx        int32
-	LocalRank         int32
-	ClusterHostname   string
-	Uid               pgtype.Int4
-	MainGid           pgtype.Int4
-	SupplementaryGids []int32
-	KernelGroupID     uuid.UUID
-	Role              string
-	ReplicaCount      int32
-	Shmem             pgtype.Int8
-	PreopenPorts      []int32
-	BootstrapScript   pgtype.Text
-	StartupCommand    pgtype.Text
-	Image             string
-	Architecture      string
-	SessionName       string
-	ClusterMode       string
-	ClusterSize       int32
-	UseSudo           bool
-	NetworkType       pgtype.Text
-	NetworkID         *entity.NetworkID
-}
-
-// The kernels of the sessions that wait for the creation, with no report that they run.
-func (q *Queries) CreatingRequests(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]CreatingRequestsRow, error) {
-	rows, err := db.Query(ctx, creatingRequests, sessionIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []CreatingRequestsRow{}
-	for rows.Next() {
-		var i CreatingRequestsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.SessionID,
-			&i.AgentID,
-			&i.ClusterIdx,
-			&i.LocalRank,
-			&i.ClusterHostname,
-			&i.Uid,
-			&i.MainGid,
-			&i.SupplementaryGids,
-			&i.KernelGroupID,
-			&i.Role,
-			&i.ReplicaCount,
-			&i.Shmem,
-			&i.PreopenPorts,
-			&i.BootstrapScript,
-			&i.StartupCommand,
-			&i.Image,
-			&i.Architecture,
-			&i.SessionName,
-			&i.ClusterMode,
-			&i.ClusterSize,
-			&i.UseSudo,
-			&i.NetworkType,
-			&i.NetworkID,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const current = `-- name: Current :many
 SELECT s.id, s.state, s.desired_state
 FROM sessions s
@@ -585,124 +509,6 @@ func (q *Queries) Current(ctx context.Context, db DBTX, ids []uuid.UUID) ([]Curr
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const deleteStoppingKernelsCandidates = `-- name: DeleteStoppingKernelsCandidates :many
-SELECT s.id
-FROM sessions s
-WHERE s.state = 'stopping' AND NOT (s.id = ANY($1::uuid[]))
-    AND EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current AND k.state = 'terminating'
-        AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state = 'terminated'))
-    AND NOT EXISTS (
-        SELECT 1
-        FROM (
-            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
-            FROM transition_history h
-            WHERE h.target_id = s.id AND h.target_type = 'session' AND h.category = 'state'
-                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = $2)
-            ORDER BY h.created_at DESC, h.id DESC
-            LIMIT 1
-        ) l
-        WHERE l.result = 'failure' AND l.from_state = s.state AND l.to_state = s.state
-            AND l.updated_at + LEAST($3::float8 * power(2, LEAST(l.attempts - 1, $4::int)), $5::float8) * interval '1 second' > now()
-    )
-ORDER BY s.id
-LIMIT $6
-`
-
-type DeleteStoppingKernelsCandidatesParams struct {
-	Skip        []uuid.UUID
-	Phase       pgtype.Text
-	BaseSeconds float64
-	MaxExponent int32
-	MaxSeconds  float64
-	Lim         int32
-}
-
-func (q *Queries) DeleteStoppingKernelsCandidates(ctx context.Context, db DBTX, arg DeleteStoppingKernelsCandidatesParams) ([]entity.SessionID, error) {
-	rows, err := db.Query(ctx, deleteStoppingKernelsCandidates,
-		arg.Skip,
-		arg.Phase,
-		arg.BaseSeconds,
-		arg.MaxExponent,
-		arg.MaxSeconds,
-		arg.Lim,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []entity.SessionID{}
-	for rows.Next() {
-		var id entity.SessionID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const deleteTerminatingKernelsCandidates = `-- name: DeleteTerminatingKernelsCandidates :many
-SELECT s.id
-FROM sessions s
-WHERE s.state = 'terminating' AND NOT (s.id = ANY($1::uuid[]))
-    AND EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current AND k.state = 'terminating'
-        AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state = 'terminated'))
-    AND NOT EXISTS (
-        SELECT 1
-        FROM (
-            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
-            FROM transition_history h
-            WHERE h.target_id = s.id AND h.target_type = 'session' AND h.category = 'state'
-                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = $2)
-            ORDER BY h.created_at DESC, h.id DESC
-            LIMIT 1
-        ) l
-        WHERE l.result = 'failure' AND l.from_state = s.state AND l.to_state = s.state
-            AND l.updated_at + LEAST($3::float8 * power(2, LEAST(l.attempts - 1, $4::int)), $5::float8) * interval '1 second' > now()
-    )
-ORDER BY s.id
-LIMIT $6
-`
-
-type DeleteTerminatingKernelsCandidatesParams struct {
-	Skip        []uuid.UUID
-	Phase       pgtype.Text
-	BaseSeconds float64
-	MaxExponent int32
-	MaxSeconds  float64
-	Lim         int32
-}
-
-func (q *Queries) DeleteTerminatingKernelsCandidates(ctx context.Context, db DBTX, arg DeleteTerminatingKernelsCandidatesParams) ([]entity.SessionID, error) {
-	rows, err := db.Query(ctx, deleteTerminatingKernelsCandidates,
-		arg.Skip,
-		arg.Phase,
-		arg.BaseSeconds,
-		arg.MaxExponent,
-		arg.MaxSeconds,
-		arg.Lim,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []entity.SessionID{}
-	for rows.Next() {
-		var id entity.SessionID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -1377,8 +1183,9 @@ func (q *Queries) KernelGroupEnviron(ctx context.Context, db DBTX, groupIds []uu
 }
 
 const kernelGroupMounts = `-- name: KernelGroupMounts :many
-SELECT m.kernel_group_id, m.vfolder_id, m.subpath, m.mount_destination, m.mount_perm
+SELECT m.kernel_group_id, m.vfolder_id, v.storage_volume_id, m.subpath, m.mount_destination, m.mount_perm
 FROM kernel_group_vfolder_mounts m
+JOIN vfolders v ON v.id = m.vfolder_id
 WHERE m.kernel_group_id = ANY($1::uuid[])
 ORDER BY m.kernel_group_id, m.mount_destination
 `
@@ -1386,6 +1193,7 @@ ORDER BY m.kernel_group_id, m.mount_destination
 type KernelGroupMountsRow struct {
 	KernelGroupID    uuid.UUID
 	VfolderID        entity.VFolderID
+	StorageVolumeID  *entity.StorageVolumeID
 	Subpath          string
 	MountDestination string
 	MountPerm        string
@@ -1403,6 +1211,7 @@ func (q *Queries) KernelGroupMounts(ctx context.Context, db DBTX, groupIds []uui
 		if err := rows.Scan(
 			&i.KernelGroupID,
 			&i.VfolderID,
+			&i.StorageVolumeID,
 			&i.Subpath,
 			&i.MountDestination,
 			&i.MountPerm,
@@ -1441,6 +1250,107 @@ func (q *Queries) KernelSlots(ctx context.Context, db DBTX, kernelIds []uuid.UUI
 	for rows.Next() {
 		var i KernelSlotsRow
 		if err := rows.Scan(&i.KernelID, &i.SlotName, &i.Quantity); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const kernelSpecs = `-- name: KernelSpecs :many
+SELECT k.id, k.session_id, k.agent_id, k.cluster_idx, k.local_rank, k.cluster_hostname, k.uid, k.main_gid, k.supplementary_gids,
+    g.id AS kernel_group_id, g.role, g.replica_count, g.shmem, g.preopen_ports, g.bootstrap_script, g.startup_command,
+    COALESCE(g.image_name, i.name, '')::text AS image, COALESCE(g.architecture, i.architecture, '')::text AS architecture,
+    COALESCE(n.registry_id, '00000000-0000-0000-0000-000000000000')::uuid AS registry_id,
+    s.name AS session_name, s.cluster_mode, s.cluster_size, s.use_sudo, s.network_type, s.network_id
+FROM kernels k
+JOIN kernel_groups g ON g.id = k.kernel_group_id
+JOIN sessions s ON s.id = k.session_id
+LEFT JOIN images i ON i.id = g.image_id
+LEFT JOIN container_registry_namespaces n ON n.id = i.namespace_id
+WHERE k.session_id = ANY($1::uuid[]) AND k.is_current AND k.state = $2 AND k.agent_id IS NOT NULL
+    AND NOT EXISTS (
+        SELECT 1 FROM runtime_objects o
+        WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state = ANY($3::text[])
+    )
+ORDER BY k.session_id, k.local_rank, k.id
+`
+
+type KernelSpecsParams struct {
+	SessionIds   []uuid.UUID
+	State        string
+	HiddenStates []string
+}
+
+type KernelSpecsRow struct {
+	ID                uuid.UUID
+	SessionID         entity.SessionID
+	AgentID           *entity.AgentID
+	ClusterIdx        int32
+	LocalRank         int32
+	ClusterHostname   string
+	Uid               pgtype.Int4
+	MainGid           pgtype.Int4
+	SupplementaryGids []int32
+	KernelGroupID     uuid.UUID
+	Role              string
+	ReplicaCount      int32
+	Shmem             pgtype.Int8
+	PreopenPorts      []int32
+	BootstrapScript   pgtype.Text
+	StartupCommand    pgtype.Text
+	Image             string
+	Architecture      string
+	RegistryID        uuid.UUID
+	SessionName       string
+	ClusterMode       string
+	ClusterSize       int32
+	UseSudo           bool
+	NetworkType       pgtype.Text
+	NetworkID         *entity.NetworkID
+}
+
+// The kernels of the sessions whose kernel is in @state with an agent, that the runtime has no
+// report of in @hidden_states.
+func (q *Queries) KernelSpecs(ctx context.Context, db DBTX, arg KernelSpecsParams) ([]KernelSpecsRow, error) {
+	rows, err := db.Query(ctx, kernelSpecs, arg.SessionIds, arg.State, arg.HiddenStates)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []KernelSpecsRow{}
+	for rows.Next() {
+		var i KernelSpecsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SessionID,
+			&i.AgentID,
+			&i.ClusterIdx,
+			&i.LocalRank,
+			&i.ClusterHostname,
+			&i.Uid,
+			&i.MainGid,
+			&i.SupplementaryGids,
+			&i.KernelGroupID,
+			&i.Role,
+			&i.ReplicaCount,
+			&i.Shmem,
+			&i.PreopenPorts,
+			&i.BootstrapScript,
+			&i.StartupCommand,
+			&i.Image,
+			&i.Architecture,
+			&i.RegistryID,
+			&i.SessionName,
+			&i.ClusterMode,
+			&i.ClusterSize,
+			&i.UseSudo,
+			&i.NetworkType,
+			&i.NetworkID,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1959,7 +1869,7 @@ func (q *Queries) ObservedKernels(ctx context.Context, db DBTX, arg ObservedKern
 	return items, nil
 }
 
-const prepareImagesCandidates = `-- name: PrepareImagesCandidates :many
+const prepareKernelsCandidates = `-- name: PrepareKernelsCandidates :many
 SELECT s.id
 FROM sessions s
 WHERE s.state = 'preparing' AND NOT (s.id = ANY($1::uuid[]))
@@ -1982,7 +1892,7 @@ ORDER BY s.id
 LIMIT $6
 `
 
-type PrepareImagesCandidatesParams struct {
+type PrepareKernelsCandidatesParams struct {
 	Skip        []uuid.UUID
 	Phase       pgtype.Text
 	BaseSeconds float64
@@ -1991,8 +1901,8 @@ type PrepareImagesCandidatesParams struct {
 	Lim         int32
 }
 
-func (q *Queries) PrepareImagesCandidates(ctx context.Context, db DBTX, arg PrepareImagesCandidatesParams) ([]entity.SessionID, error) {
-	rows, err := db.Query(ctx, prepareImagesCandidates,
+func (q *Queries) PrepareKernelsCandidates(ctx context.Context, db DBTX, arg PrepareKernelsCandidatesParams) ([]entity.SessionID, error) {
+	rows, err := db.Query(ctx, prepareKernelsCandidates,
 		arg.Skip,
 		arg.Phase,
 		arg.BaseSeconds,
@@ -2011,54 +1921,6 @@ func (q *Queries) PrepareImagesCandidates(ctx context.Context, db DBTX, arg Prep
 			return nil, err
 		}
 		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const preparingRequests = `-- name: PreparingRequests :many
-SELECT k.id, k.session_id, k.agent_id, COALESCE(g.image_name, i.name, '')::text AS image, COALESCE(g.architecture, i.architecture, '')::text AS architecture
-FROM kernels k
-JOIN kernel_groups g ON g.id = k.kernel_group_id
-LEFT JOIN images i ON i.id = g.image_id
-WHERE k.session_id = ANY($1::uuid[]) AND k.is_current AND k.state = 'preparing' AND k.agent_id IS NOT NULL
-    AND NOT EXISTS (
-        SELECT 1 FROM runtime_objects o
-        WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state IS NOT NULL
-    )
-ORDER BY k.session_id, k.local_rank, k.id
-`
-
-type PreparingRequestsRow struct {
-	ID           uuid.UUID
-	SessionID    entity.SessionID
-	AgentID      *entity.AgentID
-	Image        string
-	Architecture string
-}
-
-// The kernels of the sessions that wait for the image, with no report of the runtime yet.
-func (q *Queries) PreparingRequests(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]PreparingRequestsRow, error) {
-	rows, err := db.Query(ctx, preparingRequests, sessionIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []PreparingRequestsRow{}
-	for rows.Next() {
-		var i PreparingRequestsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.SessionID,
-			&i.AgentID,
-			&i.Image,
-			&i.Architecture,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -2553,6 +2415,124 @@ func (q *Queries) SessionKernels(ctx context.Context, db DBTX, sessionIds []uuid
 	return items, nil
 }
 
+const terminateStoppingKernelsCandidates = `-- name: TerminateStoppingKernelsCandidates :many
+SELECT s.id
+FROM sessions s
+WHERE s.state = 'stopping' AND NOT (s.id = ANY($1::uuid[]))
+    AND EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current AND k.state = 'terminating'
+        AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state = 'terminated'))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = s.id AND h.target_type = 'session' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = $2)
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = s.state AND l.to_state = s.state
+            AND l.updated_at + LEAST($3::float8 * power(2, LEAST(l.attempts - 1, $4::int)), $5::float8) * interval '1 second' > now()
+    )
+ORDER BY s.id
+LIMIT $6
+`
+
+type TerminateStoppingKernelsCandidatesParams struct {
+	Skip        []uuid.UUID
+	Phase       pgtype.Text
+	BaseSeconds float64
+	MaxExponent int32
+	MaxSeconds  float64
+	Lim         int32
+}
+
+func (q *Queries) TerminateStoppingKernelsCandidates(ctx context.Context, db DBTX, arg TerminateStoppingKernelsCandidatesParams) ([]entity.SessionID, error) {
+	rows, err := db.Query(ctx, terminateStoppingKernelsCandidates,
+		arg.Skip,
+		arg.Phase,
+		arg.BaseSeconds,
+		arg.MaxExponent,
+		arg.MaxSeconds,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.SessionID{}
+	for rows.Next() {
+		var id entity.SessionID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const terminateTerminatingKernelsCandidates = `-- name: TerminateTerminatingKernelsCandidates :many
+SELECT s.id
+FROM sessions s
+WHERE s.state = 'terminating' AND NOT (s.id = ANY($1::uuid[]))
+    AND EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current AND k.state = 'terminating'
+        AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state = 'terminated'))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = s.id AND h.target_type = 'session' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = $2)
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = s.state AND l.to_state = s.state
+            AND l.updated_at + LEAST($3::float8 * power(2, LEAST(l.attempts - 1, $4::int)), $5::float8) * interval '1 second' > now()
+    )
+ORDER BY s.id
+LIMIT $6
+`
+
+type TerminateTerminatingKernelsCandidatesParams struct {
+	Skip        []uuid.UUID
+	Phase       pgtype.Text
+	BaseSeconds float64
+	MaxExponent int32
+	MaxSeconds  float64
+	Lim         int32
+}
+
+func (q *Queries) TerminateTerminatingKernelsCandidates(ctx context.Context, db DBTX, arg TerminateTerminatingKernelsCandidatesParams) ([]entity.SessionID, error) {
+	rows, err := db.Query(ctx, terminateTerminatingKernelsCandidates,
+		arg.Skip,
+		arg.Phase,
+		arg.BaseSeconds,
+		arg.MaxExponent,
+		arg.MaxSeconds,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.SessionID{}
+	for rows.Next() {
+		var id entity.SessionID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const unknownAgentKernels = `-- name: UnknownAgentKernels :many
 SELECT k.id
 FROM kernels k
@@ -2673,4 +2653,39 @@ func (q *Queries) UserExceeds(ctx context.Context, db DBTX, arg UserExceedsParam
 	var exceeded bool
 	err := row.Scan(&exceeded)
 	return exceeded, err
+}
+
+const waitReasons = `-- name: WaitReasons :many
+SELECT k.session_id, COALESCE(o.observed->>'wait_reason', '')::text AS wait_reason
+FROM kernels k
+JOIN runtime_objects o ON o.target_type = 'kernel' AND o.target_id = k.id
+WHERE k.session_id = ANY($1::uuid[]) AND k.is_current AND COALESCE(o.observed->>'wait_reason', '') <> ''
+ORDER BY k.session_id, k.local_rank, k.id
+`
+
+type WaitReasonsRow struct {
+	SessionID  entity.SessionID
+	WaitReason string
+}
+
+// The reason a kernel waits in preparation or in start, for the history row of a session that
+// failed by the wait timeout.
+func (q *Queries) WaitReasons(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]WaitReasonsRow, error) {
+	rows, err := db.Query(ctx, waitReasons, sessionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WaitReasonsRow{}
+	for rows.Next() {
+		var i WaitReasonsRow
+		if err := rows.Scan(&i.SessionID, &i.WaitReason); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

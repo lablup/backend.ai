@@ -282,7 +282,7 @@ func (s *Store) ActionCandidates(ctx context.Context, a network.ActionScan) ([]e
 		ids, err = s.q.CreateCandidates(ctx, s.pool, sqlgen.CreateCandidatesParams{
 			Skip: uuids(a.Skip), Phase: p, BaseSeconds: bs, MaxSeconds: ms, MaxExponent: maxExponent, Lim: lim(a.Limit),
 		})
-	case network.PhaseDeleteObject:
+	case network.PhasePurgeObject:
 		ids, err = s.q.DeleteCandidates(ctx, s.pool, sqlgen.DeleteCandidatesParams{
 			Skip: uuids(a.Skip), Phase: p, BaseSeconds: bs, MaxSeconds: ms, MaxExponent: maxExponent, Lim: lim(a.Limit),
 		})

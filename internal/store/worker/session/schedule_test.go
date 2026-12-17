@@ -58,7 +58,7 @@ func schedule(t *testing.T, s *workersession.Store, ids ...uuid.UUID) session.Ou
 	for _, id := range ids {
 		list = append(list, sid(id))
 	}
-	out, err := s.Apply(workerCtx(t), scheduleTransition(t), list)
+	out, err := s.Apply(workerCtx(t), scheduleTransition(t), list, 0)
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
 	}

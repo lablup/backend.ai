@@ -193,11 +193,15 @@ ORDER BY s.id
 LIMIT @lim;
 
 -- name: AnyKernelFailedCandidates :many
+-- A session with a kernel observed failed, or in preparing or creating for longer than the wait timeout (zero: no timeout).
 SELECT s.id
 FROM sessions s
 WHERE s.state = @from_state AND s.desired_state = @desired_state
     AND s.force_requested_at IS NULL AND NOT EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current AND k.state = 'terminated')
-        AND EXISTS (SELECT 1 FROM kernels k JOIN runtime_objects o ON o.target_type = 'kernel' AND o.target_id = k.id WHERE k.session_id = s.id AND k.is_current AND o.observed_state = 'failed')
+        AND (
+            EXISTS (SELECT 1 FROM kernels k JOIN runtime_objects o ON o.target_type = 'kernel' AND o.target_id = k.id WHERE k.session_id = s.id AND k.is_current AND o.observed_state = 'failed')
+            OR (sqlc.arg(wait_timeout_seconds)::float8 > 0 AND s.state_changed_at + sqlc.arg(wait_timeout_seconds)::float8 * interval '1 second' < now())
+        )
     AND NOT EXISTS (
         SELECT 1
         FROM (
@@ -287,7 +291,10 @@ WHERE s.id = ANY(@ids::uuid[]) AND EXISTS (SELECT 1 FROM kernels k WHERE k.sessi
 SELECT s.id
 FROM sessions s
 WHERE s.id = ANY(@ids::uuid[]) AND NOT EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current AND k.state = 'terminated')
-    AND EXISTS (SELECT 1 FROM kernels k JOIN runtime_objects o ON o.target_type = 'kernel' AND o.target_id = k.id WHERE k.session_id = s.id AND k.is_current AND o.observed_state = 'failed');
+    AND (
+        EXISTS (SELECT 1 FROM kernels k JOIN runtime_objects o ON o.target_type = 'kernel' AND o.target_id = k.id WHERE k.session_id = s.id AND k.is_current AND o.observed_state = 'failed')
+        OR (sqlc.arg(wait_timeout_seconds)::float8 > 0 AND s.state_changed_at + sqlc.arg(wait_timeout_seconds)::float8 * interval '1 second' < now())
+    );
 
 -- name: ExpiredBatch :many
 SELECT s.id
@@ -371,6 +378,15 @@ SELECT k.session_id, COALESCE(o.observed->>'error_code', '')::text AS error_code
 FROM kernels k
 JOIN runtime_objects o ON o.target_type = 'kernel' AND o.target_id = k.id
 WHERE k.session_id = ANY(@session_ids::uuid[]) AND k.is_current AND o.observed_state = 'failed'
+ORDER BY k.session_id, k.local_rank, k.id;
+
+-- name: WaitReasons :many
+-- The reason a kernel waits in preparation or in start, for the history row of a session that
+-- failed by the wait timeout.
+SELECT k.session_id, COALESCE(o.observed->>'wait_reason', '')::text AS wait_reason
+FROM kernels k
+JOIN runtime_objects o ON o.target_type = 'kernel' AND o.target_id = k.id
+WHERE k.session_id = ANY(@session_ids::uuid[]) AND k.is_current AND COALESCE(o.observed->>'wait_reason', '') <> ''
 ORDER BY k.session_id, k.local_rank, k.id;
 
 -- name: FreeAllocations :exec
@@ -652,33 +668,23 @@ FROM (
 ) t
 JOIN resource_allocations a ON a.kernel_id = t.old_id;
 
--- name: PreparingRequests :many
--- The kernels of the sessions that wait for the image, with no report of the runtime yet.
-SELECT k.id, k.session_id, k.agent_id, COALESCE(g.image_name, i.name, '')::text AS image, COALESCE(g.architecture, i.architecture, '')::text AS architecture
-FROM kernels k
-JOIN kernel_groups g ON g.id = k.kernel_group_id
-LEFT JOIN images i ON i.id = g.image_id
-WHERE k.session_id = ANY(@session_ids::uuid[]) AND k.is_current AND k.state = 'preparing' AND k.agent_id IS NOT NULL
-    AND NOT EXISTS (
-        SELECT 1 FROM runtime_objects o
-        WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state IS NOT NULL
-    )
-ORDER BY k.session_id, k.local_rank, k.id;
-
--- name: CreatingRequests :many
--- The kernels of the sessions that wait for the creation, with no report that they run.
+-- name: KernelSpecs :many
+-- The kernels of the sessions whose kernel is in @state with an agent, that the runtime has no
+-- report of in @hidden_states.
 SELECT k.id, k.session_id, k.agent_id, k.cluster_idx, k.local_rank, k.cluster_hostname, k.uid, k.main_gid, k.supplementary_gids,
     g.id AS kernel_group_id, g.role, g.replica_count, g.shmem, g.preopen_ports, g.bootstrap_script, g.startup_command,
     COALESCE(g.image_name, i.name, '')::text AS image, COALESCE(g.architecture, i.architecture, '')::text AS architecture,
+    COALESCE(n.registry_id, '00000000-0000-0000-0000-000000000000')::uuid AS registry_id,
     s.name AS session_name, s.cluster_mode, s.cluster_size, s.use_sudo, s.network_type, s.network_id
 FROM kernels k
 JOIN kernel_groups g ON g.id = k.kernel_group_id
 JOIN sessions s ON s.id = k.session_id
 LEFT JOIN images i ON i.id = g.image_id
-WHERE k.session_id = ANY(@session_ids::uuid[]) AND k.is_current AND k.state = 'creating' AND k.agent_id IS NOT NULL
+LEFT JOIN container_registry_namespaces n ON n.id = i.namespace_id
+WHERE k.session_id = ANY(@session_ids::uuid[]) AND k.is_current AND k.state = @state AND k.agent_id IS NOT NULL
     AND NOT EXISTS (
         SELECT 1 FROM runtime_objects o
-        WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state IN ('running', 'terminated', 'failed')
+        WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state = ANY(@hidden_states::text[])
     )
 ORDER BY k.session_id, k.local_rank, k.id;
 
@@ -696,8 +702,9 @@ WHERE e.kernel_group_id = ANY(@group_ids::uuid[])
 ORDER BY e.kernel_group_id, e.key;
 
 -- name: KernelGroupMounts :many
-SELECT m.kernel_group_id, m.vfolder_id, m.subpath, m.mount_destination, m.mount_perm
+SELECT m.kernel_group_id, m.vfolder_id, v.storage_volume_id, m.subpath, m.mount_destination, m.mount_perm
 FROM kernel_group_vfolder_mounts m
+JOIN vfolders v ON v.id = m.vfolder_id
 WHERE m.kernel_group_id = ANY(@group_ids::uuid[])
 ORDER BY m.kernel_group_id, m.mount_destination;
 
@@ -711,7 +718,7 @@ WHERE k.session_id = ANY(@session_ids::uuid[]) AND k.is_current AND k.state = 't
     )
 ORDER BY k.session_id, k.id;
 
--- name: PrepareImagesCandidates :many
+-- name: PrepareKernelsCandidates :many
 SELECT s.id
 FROM sessions s
 WHERE s.state = 'preparing' AND NOT (s.id = ANY(@skip::uuid[]))
@@ -755,7 +762,7 @@ WHERE s.state = 'creating' AND NOT (s.id = ANY(@skip::uuid[]))
 ORDER BY s.id
 LIMIT @lim;
 
--- name: DeleteStoppingKernelsCandidates :many
+-- name: TerminateStoppingKernelsCandidates :many
 SELECT s.id
 FROM sessions s
 WHERE s.state = 'stopping' AND NOT (s.id = ANY(@skip::uuid[]))
@@ -777,7 +784,7 @@ WHERE s.state = 'stopping' AND NOT (s.id = ANY(@skip::uuid[]))
 ORDER BY s.id
 LIMIT @lim;
 
--- name: DeleteTerminatingKernelsCandidates :many
+-- name: TerminateTerminatingKernelsCandidates :many
 SELECT s.id
 FROM sessions s
 WHERE s.state = 'terminating' AND NOT (s.id = ANY(@skip::uuid[]))

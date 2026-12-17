@@ -38,8 +38,8 @@ func (n *Networks) CreateNetwork(_ context.Context, r network.Request) (network.
 	return network.Reply{}, nil
 }
 
-// DeleteNetwork deletes the network of the name.
-func (n *Networks) DeleteNetwork(_ context.Context, name string) error {
+// PurgeNetwork deletes the network of the name.
+func (n *Networks) PurgeNetwork(_ context.Context, name string) error {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if err := n.takeFailure(); err != nil {

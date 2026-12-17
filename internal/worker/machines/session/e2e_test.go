@@ -3,6 +3,7 @@ package sessionmachine_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -59,6 +60,12 @@ func newEnv(t *testing.T) *env {
 // ends. A second start with the same holder after stop is a restart of the worker.
 func (e *env) start(rt sessionmachine.Runtime) (stop func()) {
 	e.t.Helper()
+	return e.startWith(rt, sessionmachine.Options{})
+}
+
+// startWith is start with the options of the session Machine.
+func (e *env) startWith(rt sessionmachine.Runtime, so sessionmachine.Options) (stop func()) {
+	e.t.Helper()
 	leases, err := leasestore.New(e.pool)
 	if err != nil {
 		e.t.Fatal(err)
@@ -88,7 +95,7 @@ func (e *env) start(rt sessionmachine.Runtime) (stop func()) {
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	ses, err := sessionmachine.New(store, set.Sessions...)
+	ses, err := sessionmachine.New(store, so, set.Sessions...)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -279,10 +286,32 @@ func TestAKernelThatDisappearsEndsTheSessionAndFreesTheAgent(t *testing.T) {
 	}
 }
 
+// A kernel the runtime never reports prepared ends its session in terminated after the wait
+// timeout, and the history row of the failure has the reason.
+func TestASessionThatNeverGetsPreparedFailsAfterTheWaitTimeout(t *testing.T) {
+	e := newEnv(t)
+	e.AddAgent(agentAID(), e.GroupA, 8)
+	id, _ := e.AddSession(e.GroupA, "never prepared")
+	rt := fake.NewKernels()
+	rt.HoldPrepare("ImagePullBackOff")
+	e.startWith(rt, sessionmachine.Options{WaitTimeout: time.Second})
+	e.waitState(id, "terminated")
+	var code, message string
+	err := e.pool.QueryRow(t.Context(), `SELECT error_code, message FROM transition_history
+		WHERE target_type = 'session' AND target_id = $1 AND category = 'state' AND result = 'failure' AND phase = 'fail'
+		ORDER BY created_at DESC, id DESC LIMIT 1`, id).Scan(&code, &message)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code != "prepare_timeout" || !strings.Contains(message, "ImagePullBackOff") {
+		t.Fatalf("failure = %s %q, want prepare_timeout with the wait reason", code, message)
+	}
+}
+
 // unreachable is a runtime no call reaches.
 type unreachable struct{}
 
-func (unreachable) PrepareImage(context.Context, session.ImageRequest) (session.Reply, error) {
+func (unreachable) PrepareKernel(context.Context, session.KernelRequest) (session.Reply, error) {
 	return session.Reply{}, errors.New("unreachable")
 }
 
@@ -290,7 +319,7 @@ func (unreachable) CreateKernel(context.Context, session.KernelRequest) (session
 	return session.Reply{}, errors.New("unreachable")
 }
 
-func (unreachable) DeleteKernel(context.Context, string) error { return errors.New("unreachable") }
+func (unreachable) TerminateKernel(context.Context, string) error { return errors.New("unreachable") }
 
 func (unreachable) Observe(context.Context, []string) ([]session.KernelReport, error) {
 	return nil, errors.New("unreachable")

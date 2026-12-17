@@ -22,10 +22,10 @@ func Actions(store Store, rt Runtime) (ActionSet, error) {
 		return ActionSet{}, errors.New("session actions: store and runtime are required")
 	}
 	sessions := []reconcile.Action[session.State, session.DesiredState]{
-		requestAction{store: store, rt: rt, phase: session.PhasePrepareImages, state: session.StatePreparing},
+		requestAction{store: store, rt: rt, phase: session.PhasePrepareKernels, state: session.StatePreparing},
 		requestAction{store: store, rt: rt, phase: session.PhaseCreateKernels, state: session.StateCreating},
-		requestAction{store: store, rt: rt, phase: session.PhaseDeleteKernels, state: session.StateStopping},
-		requestAction{store: store, rt: rt, phase: session.PhaseDeleteKernels, state: session.StateTerminating},
+		requestAction{store: store, rt: rt, phase: session.PhaseTerminateKernels, state: session.StateStopping},
+		requestAction{store: store, rt: rt, phase: session.PhaseTerminateKernels, state: session.StateTerminating},
 	}
 	var kernels []reconcile.Action[session.KernelState, session.KernelDesired]
 	for _, st := range []session.KernelState{session.KernelPreparing, session.KernelCreating, session.KernelRunning, session.KernelTerminating} {
@@ -102,14 +102,14 @@ func (a requestAction) Apply(ctx context.Context, rows []Row) ([]reconcile.Resul
 // ask sends the requests of the phase to the runtime, one for each kernel.
 func (a requestAction) ask(ctx context.Context, ids []entity.SessionID) ([]session.Answer, error) {
 	switch a.phase {
-	case session.PhasePrepareImages:
-		reqs, err := a.store.ImageRequests(ctx, ids)
+	case session.PhasePrepareKernels:
+		reqs, err := a.store.PrepareRequests(ctx, ids)
 		if err != nil {
 			return nil, err
 		}
 		out := make([]session.Answer, 0, len(reqs))
 		for _, r := range reqs {
-			reply, err := a.rt.PrepareImage(ctx, r)
+			reply, err := a.rt.PrepareKernel(ctx, r)
 			out = append(out, answer(session.KernelRef{Kernel: r.Kernel, SessionID: r.SessionID}, reply, err))
 		}
 		return out, nil
@@ -125,13 +125,13 @@ func (a requestAction) ask(ctx context.Context, ids []entity.SessionID) ([]sessi
 		}
 		return out, nil
 	default:
-		refs, err := a.store.DeleteRequests(ctx, ids)
+		refs, err := a.store.TerminateRequests(ctx, ids)
 		if err != nil {
 			return nil, err
 		}
 		out := make([]session.Answer, 0, len(refs))
 		for _, r := range refs {
-			out = append(out, answer(r, session.Reply{}, a.rt.DeleteKernel(ctx, r.Kernel.String())))
+			out = append(out, answer(r, session.Reply{}, a.rt.TerminateKernel(ctx, r.Kernel.String())))
 		}
 		return out, nil
 	}
@@ -169,7 +169,8 @@ func (a observeAction) Candidates(ctx context.Context, b reconcile.Backoff, skip
 
 // Apply records the report of each kernel. A kernel the runtime does not know is observed as
 // terminated when it is running or terminating, and left alone otherwise: the runtime may not
-// have taken the request yet. It returns Applied for a kernel whose observed state changed and
+// have taken the request yet. An absent report with a wait reason is recorded as it is, so the
+// reason the kernel waits stays in the observation. It returns Applied for a kernel whose observed state changed and
 // Done for any other.
 func (a observeAction) Apply(ctx context.Context, rows []KernelRow) ([]reconcile.Result, error) {
 	names := make([]string, 0, len(rows))
@@ -183,7 +184,7 @@ func (a observeAction) Apply(ctx context.Context, rows []KernelRow) ([]reconcile
 	now := time.Now()
 	var record []session.KernelReport
 	for _, r := range reports {
-		if r.State == session.ObservedAbsent {
+		if r.State == session.ObservedAbsent && r.WaitReason == "" {
 			if a.state != session.KernelRunning && a.state != session.KernelTerminating {
 				continue
 			}

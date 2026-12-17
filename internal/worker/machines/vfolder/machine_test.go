@@ -41,7 +41,7 @@ func (f *fakeStore) CloneFolderCandidates(context.Context, time.Duration, time.D
 	return nil, nil
 }
 
-func (f *fakeStore) DeleteFolderCandidates(context.Context, time.Duration, time.Duration, int) ([]entity.VFolderID, error) {
+func (f *fakeStore) PurgeFolderCandidates(context.Context, time.Duration, time.Duration, int) ([]entity.VFolderID, error) {
 	return nil, nil
 }
 
@@ -219,7 +219,7 @@ func TestCloneFolderFailsWithoutASource(t *testing.T) {
 	}
 }
 
-func TestDeleteFolderRetriesAFailedDelete(t *testing.T) {
+func TestPurgeFolderRetriesAFailedDelete(t *testing.T) {
 	id := newID()
 	s := &fakeStore{work: []vfolder.Work{work(id)}}
 	proxy := vfoldermachine.NewFake()
@@ -228,7 +228,7 @@ func TestDeleteFolderRetriesAFailedDelete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := action(t, m, vfolder.PhaseDeleteFolder).Apply(t.Context(), rows(lifecycle.StatePurging, lifecycle.DesiredPurged, id))
+	res, err := action(t, m, vfolder.PhasePurgeFolder).Apply(t.Context(), rows(lifecycle.StatePurging, lifecycle.DesiredPurged, id))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,12 +322,12 @@ func TestFakeAnswersAgainAfterAFailedStatus(t *testing.T) {
 	id := newID()
 	fake := vfoldermachine.NewFake()
 	fake.Reply = func(string) vfolder.Status { return vfolder.Status{State: vfolder.ObservedFailed, Code: "busy"} }
-	req := vfolder.FolderRequest{OperationID: vfolder.OperationID(vfolder.OperationDeleteFolder, id)}
-	if st, err := fake.DeleteFolder(t.Context(), req); err != nil || st.State != vfolder.ObservedFailed {
+	req := vfolder.FolderRequest{OperationID: vfolder.OperationID(vfolder.OperationPurgeFolder, id)}
+	if st, err := fake.PurgeFolder(t.Context(), req); err != nil || st.State != vfolder.ObservedFailed {
 		t.Fatalf("first request = %+v, %v, want failed", st, err)
 	}
 	fake.Reply = nil
-	if st, err := fake.DeleteFolder(t.Context(), req); err != nil || st.State != vfolder.ObservedSucceeded {
+	if st, err := fake.PurgeFolder(t.Context(), req); err != nil || st.State != vfolder.ObservedSucceeded {
 		t.Errorf("request after a failure = %+v, %v, want succeeded", st, err)
 	}
 }
