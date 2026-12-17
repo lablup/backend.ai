@@ -12,7 +12,7 @@
 <path class="ln" d="M210 98.0 L240 98.0"/>
 <polygon class="al" points="234,92.0 234,104.0 240,98.0"/>
 <rect class="box" x="240" y="60" width="320" height="76" rx="10"/>
-<text class="m" x="256" y="84.0" text-anchor="start">observe → Observe(커널 이름)</text>
+<text class="m" x="256" y="84.0" text-anchor="start">observe → Observe(커널 이름): 조회</text>
 <text class="m" x="256" y="102.0" text-anchor="start">  preparing, creating, running,</text>
 <text class="m" x="256" y="120.0" text-anchor="start">  terminating</text>
 <rect class="ext" x="620" y="60" width="170" height="76" rx="10"/>

@@ -71,15 +71,15 @@ Rejected: a pull model where an agent in the cluster connects to the Manager fir
 
 ![Handling of request rows](BEP-1099/requests-rows.svg)
 
-The Steps of the session, kernel and network Machines read only DB values (observations, requests, `state_changed_at`) to transition, and the Actions call `Runtime` or read observations per state without changing the state (BEP-1087). The Kubernetes implementation requests idempotently under a name derived from the target id, and the Step reads the result from the observation recorded by the watch, not from the response. The runtime decides neither states nor timeouts; it only translates the Pod status into the common observation values.
+The Steps of the session, kernel and network Machines read only DB values (observations, requests, `state_changed_at`) to transition, and the Actions call `Runtime` or read observations per state without changing the state (BEP-1087). The runtime requests are `PrepareKernel`, `CreateKernel`, `TerminateKernel` and, for networks, `CreateNetwork`, `PurgeNetwork`; delete is used only for the soft delete of the API. `Observe` is not a request but a read that returns the current report of each kernel (state, actual node, exit code, reason); the Action `observe` records it in the observation column and Steps read it, while the runtime requests idempotently under a name derived from the target id and decides neither states nor timeouts.
 
 | Action | Kubernetes implementation |
 |---|---|
-| `prepare_images` (session `preparing`) | `PrepareImage` accepts without a kube request and records the kernel as observed `prepared`. kubelet pulls |
-| `create_kernels` (session `creating`) | `CreateKernel`: creates a Pod for interactive and a Job (`backoffLimit: 0`) for batch under the kernel id; `AlreadyExists` is success. A session that mounts the project `.local` is requested only when its user directory row is `ready` |
-| `delete_kernels` (session `stopping`, `terminating`) | `DeleteKernel`: deletes by name, success when absent. After the grace period, `gracePeriodSeconds=0`. The mount is in use until the node confirms the stop |
-| `observe` (kernel) | List by the management label; normally the watch records. Pod Ready is `running`; a finished container is `terminated` whatever its exit code (the code goes to `ExitCode`); no Pod is `absent`. `failed` only when the Kubernetes implementation gave up (spec rejected). The observe Action records `absent` as `terminated` in `running` and `terminating` and drops it in `creating`. Wait reasons (`ErrImagePull`, `ImagePullBackOff`, `CreateContainerConfigError`, unschedulable, PVC not `Bound`) stay in the observation. A start refusal of the entrypoint is `terminated` with its reason (target path and kind) in the observation. A Pod deleted in `creating` ends in `fail` by the start timeout. The `health_check` of a replica is the Pod's Ready condition |
-| `create_network`, `delete_network` | A headless Service named `n-<network id>` (`publishNotReadyAddresses`). Names resolve through the `subdomain` of the kernel Pod |
+| `prepare_kernels` (session `preparing`) | `PrepareKernel` (takes the whole kernel spec): creates the pull Secret of the registry, the ResourceClaim of accelerators, the Workload of a multi-kernel session (named by the session id) and the Secret of environ and bootstrap script before the Pod. Observed `prepared` when every PVC to mount is `Bound` and every object exists. kubelet pulls the image; the node sokovan chose is only a preference, so nothing is pre-pulled. On bare metal, the image pull |
+| `create_kernels` (session `creating`) | `CreateKernel`: creates a Pod for interactive and a Job (`backoffLimit: 0`) for batch under the kernel id, referring to the prepared objects; `AlreadyExists` is success. A session that mounts the project `.local` is requested only when its user directory row is `ready` |
+| `terminate_kernels` (session `stopping`, `terminating`) | `TerminateKernel`: deletes by name, success when absent. After the grace period, `gracePeriodSeconds=0`. The mount is in use until the node confirms the stop |
+| `observe` (kernel) | `Observe` answers from the cache the watch builds, and after a Manager worker restart or a lease move a list by the management label resynchronizes. Pod Ready is `running`; a finished container is `terminated` whatever its exit code (the code goes to `ExitCode`); no Pod is `absent`. `failed` only when the Kubernetes implementation gave up (spec rejected). The observe Action records `absent` as `terminated` in `running` and `terminating` and drops it in `creating`. Wait reasons (`ErrImagePull`, `ImagePullBackOff`, `CreateContainerConfigError`, unschedulable, PVC not `Bound`) stay in the observation. A start refusal of the entrypoint is `terminated` with its reason (target path and kind) in the observation. A Pod deleted in `creating` ends in `fail` by the start timeout. The `health_check` of a replica is the Pod's Ready condition |
+| `create_network`, `purge_network` | `CreateNetwork`, `PurgeNetwork`: a headless Service named `n-<network id>` (`publishNotReadyAddresses`). Names resolve through the `subdomain` of the kernel Pod |
 | Request rows | Recorded by the Manager api. App start and stop run an entrypoint command through `pods/exec`; kernel logs store `pods/log` within a size limit. The result is written to the request row and the client reads it |
 | Errors | Connection failure, 5xx, 429, ResourceQuota exceeded and resourceVersion conflict are errors to retry (Go `error`). Spec rejection and permission denial are rejections to give up on (`Reply.Rejected`) |
 
@@ -88,7 +88,7 @@ The Steps of the session, kernel and network Machines read only DB values (obser
 | kernel `prepared`, `run` | Observed `prepared`, `running` |
 | kernel `self_terminate` | Observed `terminated` in `creating`, `running` |
 | kernel `terminate` | Observed `terminated` in `terminating` |
-| session `fail` | In `preparing`, `creating`: observed `failed`, start wait timeout (by `state_changed_at`), user directory row `failed`. The wait reason is read from the observation and kept in the history |
+| session `fail` | In `preparing`, `creating`: observed `failed`, preparation and start wait timeout (by `state_changed_at`), user directory row `failed`. The wait reason is read from the observation and kept in the history |
 | session `kernel_terminated` | One kernel ended by itself. When the start refusal reason is a target mismatch of the user directory, the same transaction sets that row back to `creating` (BEP-1100) |
 | network `ready`, `fail` | Observation of the headless Service, rejection |
 
@@ -96,12 +96,12 @@ The Steps of the session, kernel and network Machines read only DB values (obser
 
 ![Session creation flow](BEP-1099/session-flow.svg)
 
-When the api records the session and kernel rows, `create_kernels` of the session Machine fills the kernel request with the relative path of the vfolder row, without calling the Storage Proxy. The Kubernetes implementation builds the Pod spec by the mapping below, and multi-kernel sessions are gang-scheduled through the Workload API. When kubelet attaches the PVC and the kernel entrypoint starts and passes readiness, the kernel's `run` Step transitions on the observation the watch recorded.
+When the api records the session and kernel rows, `create_kernels` of the session Machine fills the kernel request with the relative path of the vfolder row, without calling the Storage Proxy. The Kubernetes implementation builds the Pod spec by the mapping below, referring to the objects `PrepareKernel` created, and multi-kernel sessions are gang-scheduled through the Workload API. When kubelet attaches the PVC and the kernel entrypoint starts and passes readiness, the kernel's `run` Step transitions on the observation the watch recorded.
 
 | Kernel spec | Pod spec |
 |---|---|
 | Name, session | The Pod name is the kernel id; a Job's Pod has the kernel id as `hostname`. The management labels carry the session id, kernel id and kernel group role. `restartPolicy: Never` |
-| Image, architecture | Container image, `kubernetes.io/arch` nodeSelector. The kernel spec gains a reference to the registry credential; one pull Secret per registry under a separate label, which the Manager worker rotates and deletes |
+| Image, architecture | Container image, `kubernetes.io/arch` nodeSelector. The kernel spec gains a reference to the registry credential; one pull Secret per registry, created by `PrepareKernel` under a separate label, which the Manager worker rotates and deletes |
 | Node | The `AgentID` of the kernel spec (the node sokovan chose) is a preferred nodeAffinity. The actual node is the agent id of the observed Pod, `<cluster ref>_<node name>` |
 | Resource slots | CPU and memory with requests = limits (shmem included). Accelerator slots are a ResourceClaim of a device class (BEP-1091) |
 | vfolder mount | The kernel spec gains the volume id, the relative path in the volume and the data gid. The volume's PVC is a volume and `subPath` is the relative path. Read-only is `volumeMounts[].readOnly` |
@@ -111,7 +111,7 @@ When the api records the session and kernel rows, `create_kernels` of the sessio
 | vfolder mount | Rule |
 |---|---|
 | PVC name | `bai-volume-<volume id>`. The administrator prepares it ReadWriteMany in the kernel namespace, and the PVC root is the volume root |
-| PVC status | When not `Bound`, the Pod waits for scheduling and the reason stays in the observation. A timeout is the session's `fail` (`volume_unavailable`) |
+| PVC status | Checked by `PrepareKernel`. When not `Bound`, the kernel is not observed `prepared` and the reason stays. A timeout is the session's `fail` (`volume_unavailable`) |
 | Target check | kubelet creates a missing `subPath` as root. The kernel entrypoint checks the owner and mode of the target (data gid 2775 for the vfolder root, user uid 0700 for the user directory) and refuses to start when they differ; the refusal reason stays in the observation |
 | Subpath | `subPath` only for the vfolder root and the user directory. The user directory is under a directory owned by the Storage Proxy worker, outside the vfolder (BEP-1100). A subpath set by the user is `Rejected` |
 | In-use check | Decided by the mount rows of unfinished kernels (BEP-1087 deletion lifecycle). Kubernetes objects are not consulted |
@@ -145,7 +145,7 @@ The chart installs the namespace, the ServiceAccount, the permissions below and,
 ## Impact
 
 - BEP-1084: changes the api tunnel and the connection table, adds the headless Service and the ResourceClaim.
-- BEP-1087: changes direct requests and watch, the lease `term` write condition and the session `fail` conditions.
+- BEP-1087: changes the runtime request names, watch, the lease `term` write condition, the session `fail` conditions.
 - BEP-1089: removes the cluster gateway, the api tunnel relay and the cluster join token.
 - BEP-1090: app start and stop through `pods/exec`, no Pod port or token, the mount target check.
 - BEP-1086, BEP-1092: adds kernel log requests; the Manager worker records the Envoy token and HTTPRoute.
@@ -154,9 +154,9 @@ The chart installs the namespace, the ServiceAccount, the permissions below and,
 
 ## Implementation Order
 
-1. Kernel spec: node, mount path and data gid, registry credential, session `fail` conditions
+1. Runtime interface: renamed requests, kernel spec mount, data gid, registry credential
 2. Cluster registration: kube API address, ServiceAccount credential (BEP-1093), the chart with these permissions
-3. Kubernetes implementation: `PrepareImage`, building Pod, Job and headless Service, error classification
+3. Kubernetes implementation: `PrepareKernel`, building Pod, Job and headless Service, error classification
 4. Observation: watch by the Manager worker that holds the environment lease, common observation values, resync by list
 5. App access check: ext_authz from Envoy Gateway to the Manager and the token header (`Backend` resource and the like)
 6. Session run on Kubernetes: a session with a vfolder from creation to termination

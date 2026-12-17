@@ -21,7 +21,7 @@
 <path class="ln" d="M210 170.0 L240 170.0"/>
 <polygon class="al" points="234,164.0 234,176.0 240,170.0"/>
 <rect class="box" x="240" y="146" width="320" height="48" rx="10"/>
-<text class="m" x="256" y="174.0" text-anchor="start">delete_kernels → DeleteKernel</text>
+<text class="m" x="256" y="174.0" text-anchor="start">terminate_kernels → TerminateKernel</text>
 <rect class="ext" x="620" y="60" width="170" height="134" rx="10"/>
 <text class="t" x="705.0" y="123.0" text-anchor="middle">runtime</text>
 <text class="s" x="705.0" y="141.0" text-anchor="middle">kube-apiserver, node agent</text>

@@ -42,7 +42,7 @@
 <path class="ac" d="M895 134 L895 240"/>
 <polygon class="ah" points="889,234 901,234 895,240"/>
 <text class="h" x="885" y="172" text-anchor="end">purge</text>
-<text class="s" x="885" y="188" text-anchor="end">삭제 작업 succeeded,</text>
+<text class="s" x="885" y="188" text-anchor="end">purge 작업 succeeded,</text>
 <text class="s" x="885" y="204" text-anchor="end">사용 중인 커널, 클론 없음</text>
 <text class="s" x="40" y="300" text-anchor="start">Storage Proxy 에 연결하지 못한 요청은 같은 상태에서 Retry. ready, failed 의 purge 요청도 begin_purge</text>
 <rect class="zone" x="20" y="340" width="960" height="150" rx="12"/>

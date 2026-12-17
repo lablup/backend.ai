@@ -34,7 +34,7 @@
 <text class="s" x="334" y="274" text-anchor="start">build the Pod spec</text>
 <path class="ac" d="M320 306 L440 306"/>
 <polygon class="ah" points="434,300 434,312 440,306"/>
-<text class="s" x="328" y="300" text-anchor="start">create Pod, Workload</text>
+<text class="s" x="328" y="300" text-anchor="start">create Pod</text>
 <rect class="acc" x="434" y="330" width="12" height="22" rx="3"/>
 <text class="s" x="426" y="346" text-anchor="end">schedule, PVC mount, entrypoint start</text>
 <path class="ln" d="M440 378 L320 378"/>

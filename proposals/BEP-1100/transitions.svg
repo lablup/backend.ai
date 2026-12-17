@@ -42,7 +42,7 @@
 <path class="ac" d="M895 134 L895 240"/>
 <polygon class="ah" points="889,234 901,234 895,240"/>
 <text class="h" x="885" y="172" text-anchor="end">purge</text>
-<text class="s" x="885" y="188" text-anchor="end">delete operation succeeded,</text>
+<text class="s" x="885" y="188" text-anchor="end">purge operation succeeded,</text>
 <text class="s" x="885" y="204" text-anchor="end">no kernel using it, no clone</text>
 <text class="s" x="40" y="300" text-anchor="start">A request that cannot reach the Storage Proxy retries in the same state. A purge request in ready, failed also takes begin_purge</text>
 <rect class="zone" x="20" y="340" width="960" height="150" rx="12"/>

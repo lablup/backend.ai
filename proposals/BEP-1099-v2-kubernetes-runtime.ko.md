@@ -62,15 +62,15 @@ Manager api 는 사용자, 컴포넌트, Envoy(ext_authz)의 요청을 받고 �
 
 ![요청 row 의 처리](BEP-1099/requests-rows.ko.svg)
 
-session, kernel, network Machine 의 Step 은 DB 의 값(관측, 요청, `state_changed_at`)만 읽어 전이하고, Action 은 상태마다 `Runtime` 에 요청하거나 관측을 읽으며 state 를 변경하지 않습니다(BEP-1087). Kubernetes 구현은 대상 id 로 정한 이름으로 멱등하게 요청하고, 결과는 응답이 아니라 watch 가 기록한 관측으로 Step 이 읽습니다. runtime 은 상태와 시간 초과를 정하지 않고 Pod 의 상태를 공통 관측 값으로 옮기기만 합니다.
+session, kernel, network Machine 의 Step 은 DB 의 값(관측, 요청, `state_changed_at`)만 읽어 전이하고, Action 은 상태마다 `Runtime` 에 요청하거나 관측을 읽으며 state 를 변경하지 않습니다(BEP-1087). runtime 의 요청은 `PrepareKernel`, `CreateKernel`, `TerminateKernel` 과 network 의 `CreateNetwork`, `PurgeNetwork` 이고, delete 는 API 의 soft delete 에만 씁니다. `Observe` 는 요청이 아니라 커널마다 현재 보고(상태, 실제 노드, 종료 코드, 사유)를 돌려주는 조회이고, Action `observe` 가 그 보고를 관측 column 에 기록하면 Step 이 읽으며, runtime 은 대상 id 로 정한 이름으로 멱등하게 요청하고 상태와 시간 초과를 정하지 않습니다.
 
 | Action | Kubernetes 구현 |
 |---|---|
-| `prepare_images`(session `preparing`) | `PrepareImage` 는 kube 요청 없이 수락하고 커널을 관측 `prepared` 로 기록. pull 은 kubelet |
-| `create_kernels`(session `creating`) | `CreateKernel`: interactive 는 Pod, batch 는 Job(`backoffLimit: 0`)을 커널 id 이름으로 생성하고 `AlreadyExists` 는 성공. project `.local` 을 mount 하는 세션은 사용자 디렉터리 row 가 `ready` 인 경우만 요청 |
-| `delete_kernels`(session `stopping`, `terminating`) | `DeleteKernel`: 이름으로 삭제, 없으면 성공. 유예가 지나면 `gracePeriodSeconds=0`. 노드가 정지를 확인하기 전에는 mount 사용 중 |
-| `observe`(kernel) | 관리 label 로 list, 평소에는 watch 가 기록. Pod Ready 는 `running`, 끝난 컨테이너는 종료 코드와 관계없이 `terminated`(종료 코드는 `ExitCode`), Pod 가 없으면 `absent`. `failed` 는 Kubernetes 구현이 포기한 경우(spec 거부)만. `absent` 는 observe Action 이 `running`, `terminating` 에서 `terminated` 로 기록하고 `creating` 에서는 버림. 대기 사유(`ErrImagePull`, `ImagePullBackOff`, `CreateContainerConfigError`, 배치 불가, PVC 가 `Bound` 아님)는 관측 값 안에 남김. entrypoint 의 시작 거부는 `terminated` 이고 사유(대상 경로와 종류)를 관측에 남김. `creating` 에서 Pod 가 삭제되면 시작 대기 시간 초과로 `fail`. replica 의 `health_check` 는 Pod 의 Ready condition |
-| `create_network`, `delete_network` | `n-<network id>` 이름의 headless Service(`publishNotReadyAddresses`). 커널 Pod 의 `subdomain` 으로 이름 해석 |
+| `prepare_kernels`(session `preparing`) | `PrepareKernel`(kernel spec 전체를 받음): registry 의 pull Secret, 가속기의 ResourceClaim, 여러 커널 세션의 Workload(세션 id 이름), environ 과 bootstrap script 의 Secret 을 Pod 보다 먼저 생성. mount 할 PVC 가 모두 `Bound` 이고 객체가 모두 있으면 관측 `prepared`. 이미지 pull 은 kubelet 이 하고, sokovan 의 노드는 선호 조건이라 미리 pull 하지 않음. bare-metal 은 이미지 pull |
+| `create_kernels`(session `creating`) | `CreateKernel`: 준비한 객체를 참조하는 interactive 의 Pod, batch 의 Job(`backoffLimit: 0`)을 커널 id 이름으로 생성하고 `AlreadyExists` 는 성공. project `.local` 을 mount 하는 세션은 사용자 디렉터리 row 가 `ready` 인 경우만 요청 |
+| `terminate_kernels`(session `stopping`, `terminating`) | `TerminateKernel`: 이름으로 삭제, 없으면 성공. 유예가 지나면 `gracePeriodSeconds=0`. 노드가 정지를 확인하기 전에는 mount 사용 중 |
+| `observe`(kernel) | `Observe` 는 watch 가 만든 cache 에서 답하고, Manager worker 를 다시 시작하거나 lease 가 옮겨간 후에는 관리 label 의 list 로 다시 맞춤. Pod Ready 는 `running`, 끝난 컨테이너는 종료 코드와 관계없이 `terminated`(종료 코드는 `ExitCode`), Pod 가 없으면 `absent`. `failed` 는 Kubernetes 구현이 포기한 경우(spec 거부)만. `absent` 는 observe Action 이 `running`, `terminating` 에서 `terminated` 로 기록하고 `creating` 에서는 버림. 대기 사유(`ErrImagePull`, `ImagePullBackOff`, `CreateContainerConfigError`, 배치 불가, PVC 가 `Bound` 아님)는 관측 값 안에 남김. entrypoint 의 시작 거부는 `terminated` 이고 사유(대상 경로와 종류)를 관측에 남김. `creating` 에서 Pod 가 삭제되면 시작 대기 시간 초과로 `fail`. replica 의 `health_check` 는 Pod 의 Ready condition |
+| `create_network`, `purge_network` | `CreateNetwork`, `PurgeNetwork`: `n-<network id>` 이름의 headless Service(`publishNotReadyAddresses`). 커널 Pod 의 `subdomain` 으로 이름 해석 |
 | 요청 row | Manager api 가 기록. 앱 시작, 정지는 `pods/exec` 로 entrypoint 명령, 커널 로그는 `pods/log` 를 크기 상한 안에서 저장. 결과는 요청 row 에 쓰고 client 가 조회 |
 | 오류 | 연결 실패, 5xx, 429, ResourceQuota 초과, resourceVersion 충돌은 다시 시도할 오류(Go `error`). spec 거부와 권한 거부는 포기할 거절(`Reply.Rejected`) |
 
@@ -79,7 +79,7 @@ session, kernel, network Machine 의 Step 은 DB 의 값(관측, 요청, `state_
 | kernel `prepared`, `run` | 관측 `prepared`, `running` |
 | kernel `self_terminate` | `creating`, `running` 에서 관측 `terminated` |
 | kernel `terminate` | `terminating` 에서 관측 `terminated` |
-| session `fail` | `preparing`, `creating` 에서 관측 `failed`, 시작 대기의 시간 초과(`state_changed_at` 기준), 사용자 디렉터리 row 의 `failed`. 대기 사유는 관측에서 읽어 history 에 남김 |
+| session `fail` | `preparing`, `creating` 에서 관측 `failed`, 준비와 시작 대기의 시간 초과(`state_changed_at` 기준), 사용자 디렉터리 row 의 `failed`. 대기 사유는 관측에서 읽어 history 에 남김 |
 | session `kernel_terminated` | 커널 하나가 스스로 끝남. 시작 거부 사유가 사용자 디렉터리의 대상 불일치면 같은 transaction 에서 그 row 를 `creating` 으로 되돌림(BEP-1100) |
 | network `ready`, `fail` | headless Service 의 관측, 거절 |
 
@@ -87,12 +87,12 @@ session, kernel, network Machine 의 Step 은 DB 의 값(관측, 요청, `state_
 
 ![세션 생성 흐름](BEP-1099/session-flow.ko.svg)
 
-api 가 세션과 커널 row 를 기록하면 session Machine 의 `create_kernels` 가 vfolder row 의 상대 경로로 커널 요청을 채우고, Storage Proxy 는 호출하지 않습니다. Kubernetes 구현은 아래 대응으로 Pod spec 을 조립하고, 여러 커널 세션은 Workload API 로 gang 배치합니다. kubelet 이 PVC 를 붙이고 kernel entrypoint 가 시작해 readiness 를 통과하면 watch 가 기록한 관측으로 kernel 의 `run` Step 이 전이합니다.
+api 가 세션과 커널 row 를 기록하면 session Machine 의 `create_kernels` 가 vfolder row 의 상대 경로로 커널 요청을 채우고, Storage Proxy 는 호출하지 않습니다. Kubernetes 구현은 `PrepareKernel` 이 만든 객체를 참조해 아래 대응으로 Pod spec 을 조립하고, 여러 커널 세션은 Workload API 로 gang 배치합니다. kubelet 이 PVC 를 붙이고 kernel entrypoint 가 시작해 readiness 를 통과하면 watch 가 기록한 관측으로 kernel 의 `run` Step 이 전이합니다.
 
 | kernel spec | Pod spec |
 |---|---|
 | 이름, 세션 | Pod 이름은 커널 id, Job 의 Pod 는 `hostname` 이 커널 id. 관리 label 에 세션 id, 커널 id, 커널 그룹 역할. `restartPolicy: Never` |
-| 이미지, 아키텍처 | container image, `kubernetes.io/arch` nodeSelector. kernel spec 에 registry 자격 증명의 참조를 추가하고, registry 마다 pull Secret 을 별도 label 로 두어 Manager worker 가 교체, 삭제 |
+| 이미지, 아키텍처 | container image, `kubernetes.io/arch` nodeSelector. kernel spec 에 registry 자격 증명의 참조를 추가하고, registry 마다 pull Secret 을 `PrepareKernel` 이 만들고 별도 label 로 두어 Manager worker 가 교체, 삭제 |
 | 노드 | kernel spec 의 `AgentID`(sokovan 이 고른 노드)는 preferred nodeAffinity. 실제 노드는 관측한 Pod 의 agent id `<클러스터 참조>_<노드 이름>` |
 | 자원 slot | CPU, 메모리는 requests = limits(shmem 포함). 가속기 slot 은 device class 의 ResourceClaim(BEP-1091) |
 | vfolder mount | kernel spec 에 volume id, volume 안 상대 경로, data gid 를 추가. volume 의 PVC 를 volume 으로 두고 `subPath` 는 상대 경로. 읽기 전용은 `volumeMounts[].readOnly` |
@@ -102,7 +102,7 @@ api 가 세션과 커널 row 를 기록하면 session Machine 의 `create_kernel
 | vfolder mount | 규칙 |
 |---|---|
 | PVC 이름 | `bai-volume-<volume id>`. 관리자가 커널 namespace 에 ReadWriteMany 로 준비하고 PVC 의 root 는 volume root |
-| PVC 상태 | `Bound` 가 아니면 Pod 는 배치를 기다리고 사유가 관측에 남음. 시간 초과는 session 의 `fail`(`volume_unavailable`) |
+| PVC 상태 | `PrepareKernel` 이 확인. `Bound` 가 아니면 관측 `prepared` 가 되지 않고 사유가 남음. 시간 초과는 session 의 `fail`(`volume_unavailable`) |
 | 대상 확인 | kubelet 은 없는 `subPath` 를 root 로 만듦. kernel entrypoint 가 대상의 소유자와 mode(vfolder root 는 data gid 2775, 사용자 디렉터리는 사용자 uid 0700)를 확인하고 다르면 시작을 거부하며, 거부 사유는 관측에 남음 |
 | 하위 경로 | `subPath` 는 vfolder root 와 사용자 디렉터리만. 사용자 디렉터리는 vfolder 밖의 Storage Proxy worker 소유 디렉터리 아래(BEP-1100). 사용자가 정한 하위 경로는 `Rejected` |
 | 사용 중 판정 | 끝나지 않은 커널의 mount row 로 판정(BEP-1087 삭제 수명). Kubernetes 객체를 보지 않음 |
@@ -136,7 +136,7 @@ chart 는 namespace, ServiceAccount, 아래 권한과 켠 경우 Collector(BEP-1
 ## 영향
 
 - BEP-1084: api 터널과 연결표를 변경하고 headless Service, ResourceClaim 을 추가합니다.
-- BEP-1087: 직접 요청과 watch, lease `term` 의 쓰기 조건, session `fail` 조건을 수정합니다.
+- BEP-1087: runtime 요청 이름, watch, lease `term` 의 쓰기 조건, session `fail` 조건을 수정합니다.
 - BEP-1089: cluster gateway, api 터널 중계, 클러스터 가입 토큰을 삭제합니다.
 - BEP-1090: 앱 시작, 정지를 `pods/exec` 로 받고 Pod 포트와 토큰을 없애며 mount 대상을 확인합니다.
 - BEP-1086, BEP-1092: 커널 로그 요청을 추가하고 Envoy 토큰과 HTTPRoute 를 Manager worker 가 기록합니다.
@@ -145,9 +145,9 @@ chart 는 namespace, ServiceAccount, 아래 권한과 켠 경우 Collector(BEP-1
 
 ## 구현 순서
 
-1. kernel spec: 노드, mount 경로와 data gid, registry 자격 증명, session `fail` 조건
+1. runtime interface: 요청 이름 변경, kernel spec 의 mount, data gid, registry 자격 증명
 2. 클러스터 등록: kube API 주소와 ServiceAccount 자격 증명(BEP-1093), 이 BEP 의 권한을 담은 chart
-3. Kubernetes 구현: `PrepareImage`, Pod, Job, headless Service 조립, 오류 분류
+3. Kubernetes 구현: `PrepareKernel`, Pod, Job, headless Service 조립, 오류 분류
 4. 관측: 환경 lease 를 가진 Manager worker 의 watch, 공통 관측 값, 목록 조회로 다시 맞춤
 5. 앱 접근 확인: Envoy Gateway 에서 Manager 로 가는 ext_authz 와 토큰 header(`Backend` 자원 등)
 6. Kubernetes 에서 세션 실행 확인: vfolder 를 붙인 세션의 생성부터 종료까지

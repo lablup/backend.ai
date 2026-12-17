@@ -12,9 +12,9 @@
 <path class="ln" d="M210 98.0 L240 98.0"/>
 <polygon class="al" points="234,92.0 234,104.0 240,98.0"/>
 <rect class="box" x="240" y="60" width="320" height="76" rx="10"/>
-<text class="m" x="256" y="84.0" text-anchor="start">prepare_images → PrepareImage</text>
-<text class="m" x="256" y="102.0" text-anchor="start">  kube 요청 없이 커널을 prepared 로</text>
-<text class="m" x="256" y="120.0" text-anchor="start">  기록. pull 은 kubelet</text>
+<text class="m" x="256" y="84.0" text-anchor="start">prepare_kernels → PrepareKernel</text>
+<text class="m" x="256" y="102.0" text-anchor="start">  pull Secret, ResourceClaim, Workload</text>
+<text class="m" x="256" y="120.0" text-anchor="start">  생성, PVC Bound 확인</text>
 <rect class="acc" x="40" y="146" width="170" height="76" rx="10"/>
 <text class="t" x="125.0" y="180.0" text-anchor="middle">session</text>
 <text class="s" x="125.0" y="198.0" text-anchor="middle">creating</text>
@@ -30,7 +30,7 @@
 <path class="ln" d="M210 256.0 L240 256.0"/>
 <polygon class="al" points="234,250.0 234,262.0 240,256.0"/>
 <rect class="box" x="240" y="232" width="320" height="48" rx="10"/>
-<text class="m" x="256" y="260.0" text-anchor="start">delete_kernels → DeleteKernel</text>
+<text class="m" x="256" y="260.0" text-anchor="start">terminate_kernels → TerminateKernel</text>
 <rect class="ext" x="620" y="60" width="170" height="220" rx="10"/>
 <text class="t" x="705.0" y="166.0" text-anchor="middle">Kubernetes 구현</text>
 <text class="s" x="705.0" y="184.0" text-anchor="middle">Manager worker 안</text>

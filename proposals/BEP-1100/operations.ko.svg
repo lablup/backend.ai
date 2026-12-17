@@ -21,8 +21,8 @@
 <path class="ln" d="M210 175.0 L240 175.0"/>
 <polygon class="al" points="234,169.0 234,181.0 240,175.0"/>
 <rect class="box" x="240" y="146" width="320" height="58" rx="10"/>
-<text class="m" x="256" y="170.0" text-anchor="start">delete_folder → DeleteFolder</text>
-<text class="m" x="256" y="188.0" text-anchor="start">poll_delete → ListOperations</text>
+<text class="m" x="256" y="170.0" text-anchor="start">purge_folder → PurgeFolder</text>
+<text class="m" x="256" y="188.0" text-anchor="start">poll_purge → ListOperations</text>
 <rect class="acc" x="40" y="214" width="170" height="76" rx="10"/>
 <text class="t" x="125.0" y="248.0" text-anchor="middle">사용자 디렉터리</text>
 <text class="s" x="125.0" y="266.0" text-anchor="middle">creating</text>

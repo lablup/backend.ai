@@ -20,7 +20,7 @@
 <path class="ln" d="M210 152.0 L240 152.0"/>
 <polygon class="al" points="234,146.0 234,158.0 240,152.0"/>
 <rect class="box" x="240" y="128" width="320" height="48" rx="10"/>
-<text class="m" x="256" y="156.0" text-anchor="start">delete_network → DeleteNetwork</text>
+<text class="m" x="256" y="156.0" text-anchor="start">purge_network → PurgeNetwork</text>
 <rect class="ext" x="620" y="60" width="170" height="116" rx="10"/>
 <text class="t" x="705.0" y="114.0" text-anchor="middle">Kubernetes impl.</text>
 <text class="s" x="705.0" y="132.0" text-anchor="middle">inside the Manager worker</text>
