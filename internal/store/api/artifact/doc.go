@@ -6,7 +6,9 @@
 //   - Get, BulkGet, Update, PartialBulkUpdate, SoftDelete, Restore, PartialBulkSoftDelete,
 //     PartialBulkRestore and GlobalSearch are one line each that calls
 //     internal/store/api/standard with artifactRows. A search with no condition on `state`
-//     returns the ready artifacts only.
+//     returns the ready artifacts only. The filter takes a relation condition on the registry
+//     (to-one) and on the revisions, and a `settings` condition of the registry in it on the
+//     query keys the entity extensions declare.
 //   - Purge and PartialBulkPurge delete the row in the request (standard.PurgeNow). An artifact
 //     that is not soft deleted, or has a revision that is not scanned or has a request, is a
 //     conflict. The revisions go with the row.

@@ -36,7 +36,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | 여러 부모 아래의 목록에서 하위 종류의 권한을 부모마다 그 scope 에서 판정하는 경우는 `ScopeEachRequirement` 다. 허용되지 않은 부모의 목록은 비고 다른 부모는 실패하지 않는다. `ScopeRequirement` 는 하나라도 거부되면 전체가 거부된다 | `internal/domain/rbac/requirement.go`, `internal/store/api/pipeline/operation.go` (`ReadScopeEach`) |
 | 부모 아래 목록과 관계 필터의 하위 조건이 받은 부모 id 필드(`RolePresetId`, `RoleId`, `VfolderId`)는 버리지 않고 join 조건과 AND 로 적용한다 | `internal/store/api/rolepreset/search.go`, `internal/store/api/role/search.go`, `internal/store/api/vfolder/search.go` |
 | 부모 아래 session 목록의 부모 scope 판정과 session 별 판정이 다르면(session 은 project 나 user 에 속한다) 부모 READ 와 session 별 READ 를 `ReadNested` 로 판정하고 읽을 수 있는 session 으로 page 를 자른다. total 은 읽을 수 있는 session 만 센다 | `internal/store/api/resourcegroup/sessions.go` |
-| to-one relation filter(`channel`, `domain`, `category`, `rolePreset`, `registry`, `definition`)는 검색 틀에 부모 조건 primitive 가 없어 잘못된 입력으로 거부한다 | `internal/api/rest/notificationrules/filter.go`, `internal/api/rest/artifacts/filter.go`, `internal/api/rest/roles/filter.go` |
+| to-one relation filter(`channel`, `domain`, `category`, `rolePreset`, `definition`)는 검색 틀에 부모 조건 primitive 가 없어 잘못된 입력으로 거부한다 | `internal/api/rest/notificationrules/filter.go`, `internal/api/rest/roles/filter.go` |
 
 ## relation 동작은 이름과 권한을 정해 두었다
 

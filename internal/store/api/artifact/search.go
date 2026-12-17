@@ -29,7 +29,7 @@ func (s *Store) GlobalSearch(ctx context.Context, in artifact.SearchInput) (quer
 
 // withDefaultState adds the condition state = ready to a filter that names no state.
 func (s *Store) withDefaultState(f artifact.Filter) search.Cond {
-	where := filterCond(f)
+	where := s.filterCond(f)
 	if f.HasState() {
 		return where
 	}
@@ -37,7 +37,7 @@ func (s *Store) withDefaultState(f artifact.Filter) search.Cond {
 }
 
 // filterCond turns a filter into a condition: the conditions that are set apply together.
-func filterCond(f artifact.Filter) search.Cond {
+func (s *Store) filterCond(f artifact.Filter) search.Cond {
 	var cs []search.Cond
 	if f.EntityID != nil {
 		cs = append(cs, uuidCond(schema.ArtifactsID, *f.EntityID, entity.NewID[entity.ArtifactKind]))
@@ -72,22 +72,28 @@ func filterCond(f artifact.Filter) search.Cond {
 	if f.Labels != nil {
 		cs = append(cs, search.Labels(artifact.Type(), *f.Labels))
 	}
+	if f.Registry != nil {
+		cs = append(cs, s.registryRelation().Cond(*f.Registry))
+	}
+	if f.Revisions != nil {
+		cs = append(cs, revisionRelation().Cond(*f.Revisions))
+	}
 	if f.And != nil {
-		cs = append(cs, search.And(filterConds(f.And)...))
+		cs = append(cs, search.And(s.filterConds(f.And)...))
 	}
 	if f.Or != nil {
-		cs = append(cs, search.Or(filterConds(f.Or)...))
+		cs = append(cs, search.Or(s.filterConds(f.Or)...))
 	}
 	if f.Not != nil {
-		cs = append(cs, search.Not(search.Or(filterConds(f.Not)...)))
+		cs = append(cs, search.Not(search.Or(s.filterConds(f.Not)...)))
 	}
 	return search.And(cs...)
 }
 
-func filterConds(fs []artifact.Filter) []search.Cond {
+func (s *Store) filterConds(fs []artifact.Filter) []search.Cond {
 	out := make([]search.Cond, len(fs))
 	for i, f := range fs {
-		out[i] = filterCond(f)
+		out[i] = s.filterCond(f)
 	}
 	return out
 }

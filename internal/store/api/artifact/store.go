@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/artifact"
+	"github.com/lablup/backend.ai/internal/domain/artifactregistry"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/store/api/artifact/internal/sqlgen"
@@ -42,6 +43,8 @@ type Store struct {
 	spec     *search.Spec
 	searcher *search.Searcher[artifact.Artifact]
 	orders   search.OrderMap[artifact.OrderField]
+	// queryKeys are the settings keys of a registry a search takes an equality condition on.
+	queryKeys *artifactregistry.Extensions
 }
 
 // New returns the Store. It builds the sqlc queries and the searcher of the table.
@@ -71,12 +74,17 @@ func New(d Deps) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	queryKeys, err := artifactregistry.NewExtensions()
+	if err != nil {
+		return nil, err
+	}
 	env := pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}
 	s := &Store{
-		std:      standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup, Graph: d.Graph},
-		q:        sqlgen.New(),
-		spec:     spec,
-		searcher: search.New(spec, artifactScanner{}),
+		queryKeys: queryKeys,
+		std:       standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup, Graph: d.Graph},
+		q:         sqlgen.New(),
+		spec:      spec,
+		searcher:  search.New(spec, artifactScanner{}),
 		orders: search.OrderMap[artifact.OrderField]{
 			artifact.OrderCreatedAt: search.Col(schema.ArtifactsCreatedAt),
 			artifact.OrderUpdatedAt: search.Col(schema.ArtifactsUpdatedAt),
