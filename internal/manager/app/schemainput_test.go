@@ -31,7 +31,7 @@ import (
 	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
 	vfolderservice "github.com/lablup/backend.ai/internal/service/vfolder"
 	entityextstore "github.com/lablup/backend.ai/internal/store/api/entityext"
-	"github.com/lablup/backend.ai/internal/store/api/pipeline"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline/checktx"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -42,14 +42,19 @@ import (
 // and of the REST API, one at a time, through the handlers of the manager as the routes
 // assemble them, and checks that the field is accepted.
 //
-// The stores have no database: a request that the conversion of the resolver or the handler
-// accepts reaches a store and fails there (a panic of the missing pool, or an error), and a
-// request that they reject answers a bad request with the error code of its entity. The test
-// runs under `go test -short`.
+// Each request runs under checktx.With: the pipeline opens no transaction and makes no gate
+// decision, and a statement fails with checktx.Err. A request that the resolver or the handler
+// rejects, or that the store rejects while it builds the search statement, answers a bad request
+// with the error code of its entity. A request that is accepted reaches the search statement
+// (checktx.Reached) and fails with checktx.Err. A request that fails with checktx.Err before the
+// search statement ran a statement of its own first, and fails the test. The test runs under
+// `go test -short`.
 //
 // A field the API rejects today is in schemaInputExclusions, grouped by entity. The test fails
 // for a rejected field that is not in the list, and for a listed field that is accepted: take
-// it out of the list when the entity accepts it.
+// it out of the list when the entity accepts it. A field the test has no valid value for is in
+// schemaInputSampleGaps, and an operation whose store cannot be taken as far as the search
+// statement without a database is in readsBeforeCheck.
 
 const (
 	adminGQLPath = apiPrefix + "/admin/gql"
@@ -112,10 +117,7 @@ func noDBHandler(t *testing.T) (*ast.Schema, http.Handler) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkOnly := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h.ServeHTTP(w, r.WithContext(pipeline.CheckOnly(r.Context())))
-	})
-	return gen.NewExecutableSchema(gen.Config{Resolvers: root}).Schema(), checkOnly
+	return gen.NewExecutableSchema(gen.Config{Resolvers: root}).Schema(), h
 }
 
 type verdict int
@@ -152,7 +154,7 @@ func newCollector() *collector {
 func (c *collector) add(key string, o outcome) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if slices.Contains(readsBeforeCheck(), o.where) {
+	if readsBeforeCheck()[o.where] != "" {
 		return
 	}
 	switch o.verdict {
@@ -188,25 +190,21 @@ func isInputType(t *inType) bool {
 	return t.kind == kindObject && (strings.HasSuffix(t.name, "Filter") || strings.HasSuffix(t.name, "OrderBy"))
 }
 
-// readsBeforeCheck lists the operations whose store reads the database before the pipeline read
-// (the personal project of the acting user), so a request fails there without a database and the
-// filter is never reached. The cells of these operations are checked by their store test.
-func readsBeforeCheck() []string {
-	return []string{"Query.myVFolders", "POST /v2/vfolders/my/search"}
-}
-
 // checkOnlyCode is the error code of a read that ran no statement: the request passed every
 // check up to the first statement.
 func checkOnlyCode() string {
-	_, body := problem.Of(pipeline.ErrCheckOnly())
+	_, body := problem.Of(checktx.Err())
 	return body.ErrorCode
 }
 
-// classify turns the error code and message of a response into a verdict. An empty code is no
-// error.
-func classify(code, msg string) verdict {
+// classify turns the error code of a response into a verdict. An empty code is no error.
+// reached tells whether the request built a search statement.
+func classify(code string, reached bool) verdict {
 	switch {
 	case code == "" || code == checkOnlyCode():
+		if !reached {
+			return unexpected
+		}
 		return accepted
 	case strings.HasSuffix(code, "_bad-request") && strings.HasPrefix(code, "request_"):
 		return invalidSample
@@ -340,7 +338,8 @@ func sendGraphQL(t *testing.T, h http.Handler, q string, vars map[string]any) ou
 	if err != nil {
 		t.Fatal(err)
 	}
-	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, adminGQLPath, bytes.NewReader(body))
+	ctx, mark := checktx.With(context.Background())
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, adminGQLPath, bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -355,22 +354,16 @@ func sendGraphQL(t *testing.T, h http.Handler, q string, vars map[string]any) ou
 	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
 		return outcome{verdict: unexpected, msg: "body is not JSON: " + rec.Body.String()}
 	}
-	if len(out.Errors) == 0 {
-		return outcome{}
-	}
-	e := out.Errors[0]
-	code := e.Extensions.Code
-	if code == "" {
-		code = "graphql"
-	}
-	msg := code + ": " + e.Message
-	if v := classify(code, e.Message); v != accepted {
-		if v == invalidSample || v == unexpected {
-			msg += "\nrequest " + string(body)
+	code, msg := "", ""
+	if len(out.Errors) > 0 {
+		e := out.Errors[0]
+		code = e.Extensions.Code
+		if code == "" {
+			code = "graphql"
 		}
-		return outcome{verdict: v, msg: msg}
+		msg = code + ": " + e.Message
 	}
-	return outcome{}
+	return outcomeOf(classify(code, mark.Reached()), msg, body)
 }
 
 // restOutcomes runs the cells of the filter and order_by of every JSON POST body of the API.
@@ -458,22 +451,29 @@ func sendREST(t *testing.T, h http.Handler, path string, doc map[string]any) out
 		t.Fatal(err)
 	}
 	url := apiPrefix + regexp.MustCompile(`\{[^}]+\}`).ReplaceAllString(path, sampleUUID)
-	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, url, bytes.NewReader(body))
+	ctx, mark := checktx.With(context.Background())
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
-	if rec.Code < http.StatusBadRequest {
-		return outcome{}
-	}
 	var problem struct {
 		Code string `json:"error_code"`
 		Msg  string `json:"msg"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &problem); err != nil {
-		return outcome{verdict: unexpected, msg: "body is not JSON: " + rec.Body.String()}
+	if rec.Code >= http.StatusBadRequest {
+		if err := json.Unmarshal(rec.Body.Bytes(), &problem); err != nil {
+			return outcome{verdict: unexpected, msg: "body is not JSON: " + rec.Body.String()}
+		}
 	}
-	msg := problem.Code + ": " + problem.Msg
-	v := classify(problem.Code, problem.Msg)
+	return outcomeOf(classify(problem.Code, mark.Reached()), problem.Code+": "+problem.Msg, body)
+}
+
+// outcomeOf is the outcome of a request; a sample the validation refused and an unexpected
+// failure carry the request.
+func outcomeOf(v verdict, msg string, body []byte) outcome {
+	if v == unexpected {
+		msg = "failed before a search statement was built, or with an unexpected error: " + msg
+	}
 	if v == invalidSample || v == unexpected {
 		msg += "\nrequest " + string(body)
 	}
@@ -509,6 +509,9 @@ func TestSchemaInputsAreAccepted(t *testing.T) {
 	var listed []string
 	for _, list := range schemaInputExclusions() {
 		listed = append(listed, list...)
+	}
+	for k := range schemaInputSampleGaps() {
+		listed = append(listed, k)
 	}
 	keys := make([]string, 0, len(col.cells))
 	for k := range col.cells {

@@ -132,7 +132,7 @@ type cell struct {
 // the object in turn. includeEmpty is left out: the schema reserves it and rejects it.
 // variants are the values of t to try: each value of an enum (an enum filter may refuse a value
 // such as NONE that its schema lists), the list of each value of a list of enums, else one sample.
-func variants(t *inType) []any {
+func variants(t *inType, field string) []any {
 	switch {
 	case t.kind == kindEnum:
 		out := make([]any, len(t.values))
@@ -142,10 +142,17 @@ func variants(t *inType) []any {
 		return out
 	case t.kind == kindList && t.elem.kind == kindEnum:
 		var out []any
-		for _, v := range variants(t.elem) {
+		for _, v := range variants(t.elem, field) {
 			out = append(out, []any{v})
 		}
 		return out
+	}
+	if field == "runtimeVersion" || field == "runtime_version" {
+		// A runtime version is a version such as 1.2.3.
+		if t.kind == kindList {
+			return []any{[]any{"1.2.3"}}
+		}
+		return []any{"1.2.3"}
 	}
 	return []any{sample(t, 1)}
 }
@@ -171,14 +178,14 @@ func cells(t *inType, stack []string) []cell {
 		switch {
 		case ft.kind != kindObject:
 			var vals []map[string]any
-			for _, v := range variants(ft) {
+			for _, v := range variants(ft, name) {
 				vals = append(vals, map[string]any{name: wrap(v)})
 			}
 			out = append(out, cell{[]string{name}, vals})
 		case operatorFilter(ft):
 			for _, op := range ft.fields {
 				var vals []map[string]any
-				for _, v := range variants(op.typ) {
+				for _, v := range variants(op.typ, name) {
 					vals = append(vals, map[string]any{name: wrap(map[string]any{op.name: v})})
 				}
 				out = append(out, cell{[]string{name, op.name}, vals})

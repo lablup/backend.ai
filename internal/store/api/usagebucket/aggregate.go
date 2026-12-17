@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lablup/backend.ai/internal/store/api/pipeline/checktx"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
@@ -51,6 +53,7 @@ func (r aggregateRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) 
 	if err != nil {
 		return query.AggregateResult{}, err
 	}
+	checktx.Reached(ctx)
 	rows, err := tx.Query(ctx, st.sql, st.args)
 	if err != nil {
 		return query.AggregateResult{}, db.TranslateSearchError(err, r.s.kind.Type())

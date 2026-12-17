@@ -172,6 +172,9 @@ func networkFilterOf(p networkFilterParts) network.Filter {
 func networkAdminFilter(f gen.AdminNetworkFilter) (network.Filter, error) {
 	out := networkFilterOf(networkFilterParts{f.EntityID, f.ProjectID, f.Name, f.Driver, f.State, f.CreatedAt, f.UpdatedAt, f.Labels})
 	nest := func(list []*gen.AdminNetworkFilter) ([]network.Filter, error) {
+		if len(list) == 0 {
+			return nil, nil
+		}
 		res := make([]network.Filter, len(list))
 		for i, c := range list {
 			var err error
@@ -195,6 +198,9 @@ func networkAdminFilter(f gen.AdminNetworkFilter) (network.Filter, error) {
 func networkScopedFilter(f gen.ScopedNetworkFilter) (network.Filter, error) {
 	out := networkFilterOf(networkFilterParts{f.EntityID, f.ProjectID, f.Name, f.Driver, f.State, f.CreatedAt, f.UpdatedAt, f.Labels})
 	nest := func(list []*gen.ScopedNetworkFilter) ([]network.Filter, error) {
+		if len(list) == 0 {
+			return nil, nil
+		}
 		res := make([]network.Filter, len(list))
 		for i, c := range list {
 			var err error

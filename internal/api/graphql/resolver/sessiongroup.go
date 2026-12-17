@@ -174,6 +174,9 @@ func sessionGroupAdminFilter(f gen.AdminSessionGroupFilter) (sessiongroup.Filter
 		return out, err
 	}
 	nest := func(list []*gen.AdminSessionGroupFilter) ([]sessiongroup.Filter, error) {
+		if len(list) == 0 {
+			return nil, nil
+		}
 		res := make([]sessiongroup.Filter, len(list))
 		for i, c := range list {
 			var err error
@@ -199,6 +202,9 @@ func sessionGroupScopedFilter(f gen.ScopedSessionGroupFilter) (sessiongroup.Filt
 		return out, err
 	}
 	nest := func(list []*gen.ScopedSessionGroupFilter) ([]sessiongroup.Filter, error) {
+		if len(list) == 0 {
+			return nil, nil
+		}
 		res := make([]sessiongroup.Filter, len(list))
 		for i, c := range list {
 			var err error

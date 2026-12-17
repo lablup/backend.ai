@@ -3,7 +3,7 @@ package app
 // userExclusions lists the fields of the User filter and order inputs that the API rejects today.
 // Why the API rejects them:
 //
-//	the filters on domain, projects, roles, labels, the container account, the TOTP state and needPasswordChange a
+//	the filters on domain, projects, roles, labels, the container account, the TOTP state and needPasswordChange are not supported
 func userExclusions() []string {
 	return []string{
 		"gql AdminUserFilter.containerMainGid",

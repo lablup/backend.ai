@@ -8,11 +8,7 @@ func agentExclusions() []string {
 	return []string{
 		"gql AdminAgentFilter.kernels",
 		"gql AdminAgentFilter.sessions",
-		"gql ScopedAgentFilter.kernels",
-		"gql ScopedAgentFilter.sessions",
 		"rest AdminAgentFilter.kernels",
 		"rest AdminAgentFilter.sessions",
-		"rest ScopedAgentFilter.kernels",
-		"rest ScopedAgentFilter.sessions",
 	}
 }

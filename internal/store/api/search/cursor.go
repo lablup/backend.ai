@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lablup/backend.ai/internal/store/api/pipeline/checktx"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
@@ -102,6 +104,7 @@ func (r *Searcher[T]) ScopedCursor(ctx context.Context, db DB, scopes []entity.R
 }
 
 func (r *Searcher[T]) fetchCursor(ctx context.Context, db DB, st statement) (CursorResult[T], error) {
+	checktx.Reached(ctx)
 	var res CursorResult[T]
 	if st.skipItems && st.skipCursors {
 		return res, nil

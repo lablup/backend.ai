@@ -458,7 +458,7 @@ func (c Cond) sql(b *builder, sc condScope) (string, error) {
 			return "", sc.invalid("Exists inside Exists is not supported")
 		}
 		if sc.key == "" {
-			return "", sc.invalid("Exists needs a Spec with one id or key column")
+			return "", sc.invalid("Exists needs the id column of the table: a Spec with one id or key column, or Link.ID inside a relation")
 		}
 		out := "EXISTS (SELECT 1 FROM " + tableIdent(c.table) + " WHERE " +
 			ident(c.table, c.join) + " = " + sc.ref(sc.key)

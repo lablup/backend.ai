@@ -165,6 +165,9 @@ func bootstrapScriptFilterOf(fieldID *gen.UUIDFilter, isDefault *bool, createdAt
 func bootstrapScriptScopedFilter(f gen.ScopedBootstrapScriptFilter) bootstrapscript.Filter {
 	out := bootstrapScriptFilterOf(f.FieldID, f.IsDefault, f.CreatedAt)
 	nest := func(list []*gen.ScopedBootstrapScriptFilter) []bootstrapscript.Filter {
+		if len(list) == 0 {
+			return nil
+		}
 		res := make([]bootstrapscript.Filter, len(list))
 		for i, c := range list {
 			res[i] = bootstrapScriptScopedFilter(*c)

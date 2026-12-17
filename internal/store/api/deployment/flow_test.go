@@ -262,13 +262,18 @@ func TestUpdateWakesTheWorkerWhenTheEffectiveCountChanges(t *testing.T) {
 	}
 }
 
-func TestSearchOfAReplicaRelationWithASessionFilterIsInvalid(t *testing.T) {
+func TestSearchOfAReplicaRelationWithASessionFilterMatchesTheSessionsOfTheReplicas(t *testing.T) {
 	e := newEnv(t)
 	e.insert(t, fixture{name: "web"})
 	session := uuid.Must(uuid.NewV7())
 	f := deployment.Filter{Replicas: &query.Relation[deployment.ReplicaFilter]{Some: &deployment.ReplicaFilter{SessionID: &query.UUIDFilter{Equals: &session}}}}
-	_, err := e.store.GlobalSearch(e.admin, deployment.SearchInput{Filter: f})
-	wantKind(t, err, errcode.InvalidInput)
+	res, err := e.store.GlobalSearch(e.admin, deployment.SearchInput{Filter: f})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Total != 0 {
+		t.Fatalf("total = %d, want 0: no replica has the session", res.Total)
+	}
 }
 
 func TestListSessionsOfADeploymentHasTheSessionsOfItsReplicas(t *testing.T) {

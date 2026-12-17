@@ -73,13 +73,13 @@ func filterCond(f deployment.Filter) search.Cond {
 		cs = append(cs, search.Labels(deployment.Type(), *f.Labels))
 	}
 	if f.Revisions != nil {
-		cs = append(cs, deploymentRelation(revisionCond, schema.DeploymentRevisionsDeploymentID).Cond(*f.Revisions))
+		cs = append(cs, deploymentRelation(revisionCond, schema.DeploymentRevisionsDeploymentID, nil).Cond(*f.Revisions))
 	}
 	if f.Replicas != nil {
-		cs = append(cs, deploymentRelation(replicaCond, schema.ReplicasDeploymentID).Cond(*f.Replicas))
+		cs = append(cs, deploymentRelation(replicaCond, schema.ReplicasDeploymentID, schema.ReplicasID).Cond(*f.Replicas))
 	}
 	if f.Agents != nil {
-		cs = append(cs, deploymentRelation(agentCond, schema.AgentDeploymentRelationsDeploymentID).Cond(*f.Agents))
+		cs = append(cs, deploymentRelation(agentCond, schema.AgentDeploymentRelationsDeploymentID, nil).Cond(*f.Agents))
 	}
 	if f.And != nil {
 		cs = append(cs, search.And(filterConds(f.And)...))
@@ -191,9 +191,10 @@ func nullableTime(col schema.Col[time.Time], f query.TimeFilter) search.Cond {
 }
 
 // deploymentRelation registers a to-many relation of the deployment: the child rows whose
-// column join equals the id of the deployment.
-func deploymentRelation[F any](cond func(F) search.Cond, join schema.AnyCol) search.Relation[F] {
-	return search.NewRelation(cond, search.Link{Child: join, Parent: schema.DeploymentsID})
+// column join equals the id of the deployment. id is the id column of the child table when the
+// condition of a child row reads rows of another table through it (the sessions of a replica).
+func deploymentRelation[F any](cond func(F) search.Cond, join, id schema.AnyCol) search.Relation[F] {
+	return search.NewRelation(cond, search.Link{Child: join, Parent: schema.DeploymentsID, ID: id})
 }
 
 // agentCond is the condition of a filter on the link of an agent.

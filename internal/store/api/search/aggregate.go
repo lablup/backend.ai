@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lablup/backend.ai/internal/store/api/pipeline/checktx"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -143,6 +145,7 @@ func (s *Spec) Aggregate(ctx context.Context, db DB, q AggregateQuery) (query.Ag
 	if err != nil {
 		return query.AggregateResult{}, err
 	}
+	checktx.Reached(ctx)
 	rows, err := db.Query(ctx, st.sql, st.args...)
 	if err != nil {
 		return query.AggregateResult{}, s.translate(err)

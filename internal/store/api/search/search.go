@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/lablup/backend.ai/internal/store/api/pipeline/checktx"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
@@ -337,6 +339,7 @@ func nullsLast(r Ref) string {
 }
 
 func (r *Searcher[T]) run(ctx context.Context, conn DB, st statement) (query.Result[T], error) {
+	checktx.Reached(ctx)
 	res := query.Result[T]{Items: []T{}}
 	switch {
 	case st.skipItems && st.skipTotal:
