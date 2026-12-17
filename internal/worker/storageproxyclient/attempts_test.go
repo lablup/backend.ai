@@ -344,3 +344,49 @@ func TestAStaleConfirmOrUpdateDoesNotUndoADeadMarkOrTheFailures(t *testing.T) {
 		t.Errorf("stored = %+v, want attempt 2 confirmed", got["op"])
 	}
 }
+
+func TestARunningStateOfTheSameAttemptKeepsItsFailuresAndAnAdoptedOneInheritsThem(t *testing.T) {
+	e := newEnv(t)
+	req := createRequest(newID())
+	wantRunning(t, mustCreate(t, e.client, req), nil)
+	e.fail(req.OperationID, 1, "interrupted")
+	e.list(e.client, req.OperationID)
+	e.clock.advance(defaultRetryBase)
+	wantRunning(t, mustCreate(t, e.client, req), nil)
+	if got := e.saved(req.OperationID); got.Number != 2 || got.Failures != 1 {
+		t.Fatalf("saved after attempt 2 = %+v, want attempt 2 with the 1 failure inherited", got)
+	}
+
+	e.server.SetState(e.server.Signer, e.server.State(req.OperationID, 2, storageproxy.StateRunning))
+	if listed := e.list(e.client, req.OperationID); len(listed) != 1 || listed[0].Status.State != vfolder.ObservedRunning {
+		t.Fatalf("running = %+v", listed)
+	}
+	if got := e.saved(req.OperationID); got.Failures != 1 || got.Dead || got.Unconfirmed {
+		t.Errorf("saved after a running state = %+v, want the failure kept", got)
+	}
+
+	// A state of an attempt another Client requested is adopted with the failures inherited.
+	e.server.SetState(e.server.Signer, e.server.State(req.OperationID, 3, storageproxy.StateRunning))
+	e.list(e.client, req.OperationID)
+	if got := e.saved(req.OperationID); got.Number != 3 || got.Failures != 1 {
+		t.Errorf("saved after the adoption = %+v, want attempt 3 with the failure inherited", got)
+	}
+}
+
+func TestARunningStateOfADeadAttemptLeavesItDead(t *testing.T) {
+	e := newEnv(t)
+	req := createRequest(newID())
+	wantRunning(t, mustCreate(t, e.client, req), nil)
+	e.fail(req.OperationID, 1, "interrupted")
+	e.list(e.client, req.OperationID)
+	if got := e.saved(req.OperationID); !got.Dead || got.Failures != 1 {
+		t.Fatalf("saved after the failure = %+v, want dead with 1 failure", got)
+	}
+	e.server.SetState(e.server.Signer, e.server.State(req.OperationID, 1, storageproxy.StateRunning))
+	if listed := e.list(e.client, req.OperationID); len(listed) != 1 || listed[0].Status.State != vfolder.ObservedRunning {
+		t.Fatalf("running = %+v", listed)
+	}
+	if got := e.saved(req.OperationID); !got.Dead || got.Failures != 1 {
+		t.Errorf("saved after a running state of a dead attempt = %+v, want it still dead", got)
+	}
+}

@@ -528,7 +528,7 @@ type LoadOperationsRow struct {
 	PathMissing           pgtype.Bool
 }
 
-// The folder of each vfolder of ids, whether its create or clone succeeded and left no relative path, the folder of its source, and the limit of the quota scope of the owner (the policy of the user of a personal project, else of the project).
+// The folder of each vfolder of ids, whether its create or clone succeeded (or failed with relative_path_missing: the folder exists) and left no relative path, the folder of its source, and the limit of the quota scope of the owner (the policy of the user of a personal project, else of the project).
 func (q *Queries) LoadOperations(ctx context.Context, db DBTX, ids []uuid.UUID) ([]LoadOperationsRow, error) {
 	rows, err := db.Query(ctx, loadOperations, ids)
 	if err != nil {

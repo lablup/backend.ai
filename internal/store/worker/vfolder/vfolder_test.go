@@ -233,7 +233,7 @@ func TestASucceededCloneRecordsThePathAndLoadsTheSourcePath(t *testing.T) {
 	}
 }
 
-func TestLoadSaysThePathIsMissingOnlyWhenACreateOrCloneSucceeded(t *testing.T) {
+func TestLoadSaysThePathIsMissingWhenAFolderWasMadeAndNoPathIsRecorded(t *testing.T) {
 	pool := dbtest.New(t)
 	s := newStore(t, pool)
 	failed := newVFolder(t, pool, shape{state: "creating"})

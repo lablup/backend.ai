@@ -223,7 +223,7 @@ DELETE FROM vfolders
 WHERE id = @id AND state = 'purging';
 
 -- name: LoadOperations :many
--- The folder of each vfolder of ids, whether its create or clone succeeded and left no relative path, the folder of its source, and the limit of the quota scope of the owner (the policy of the user of a personal project, else of the project).
+-- The folder of each vfolder of ids, whether its create or clone succeeded (or failed with relative_path_missing: the folder exists) and left no relative path, the folder of its source, and the limit of the quota scope of the owner (the policy of the user of a personal project, else of the project).
 SELECT v.id, v.quota_scope_id, v.storage_volume_id, sv.name AS volume_name, v.relative_path,
     v.source_vfolder_id, src.quota_scope_id AS source_quota_scope_id, src.storage_volume_id AS source_storage_volume_id, ssv.name AS source_volume_name, src.relative_path AS source_relative_path,
     COALESCE((

@@ -43,24 +43,16 @@ const (
 	pathListOperations = "/v1/operations/search"
 )
 
-// The error codes of a failed state that the next attempt fixes, as the Storage Proxy worker writes
-// them: it did not hold the key version of the request, was interrupted, or ran a newer request
-// instead. Any other code is a final answer. They are the client's own until the Storage Proxy
-// contract in `domain/storageproxy` defines the codes; then the client uses those.
-const (
-	codeUnknownKeyVersion = "unknown_key_version"
-	codeInterrupted       = "interrupted"
-	codeSuperseded        = "superseded"
-)
-
 // CodeRejected is the code of the failed status of a request the Storage Proxy api refuses with a
 // 400: the same request is refused again, so it is not asked again.
 const CodeRejected = "request_rejected"
 
-// transient reports whether a failed state with the code is followed by a new attempt.
+// transient reports whether a failed state with the code is followed by a new attempt: the Storage
+// Proxy worker did not hold the key version of the request, was interrupted, or ran a newer request
+// instead. Any other code is a final answer.
 func transient(code string) bool {
 	switch code {
-	case codeUnknownKeyVersion, codeInterrupted, codeSuperseded:
+	case storageproxy.CodeUnknownKeyVersion, storageproxy.CodeInterrupted, storageproxy.CodeSuperseded:
 		return true
 	}
 	return false
@@ -233,7 +225,7 @@ type Options struct {
 	// it runs is never one the Client has taken as left unrun.
 	HeartbeatMargin time.Duration
 	// RetryBase and RetryMax bound the wait before the next attempt after a failed state the next
-	// attempt fixes: RetryBase after the first, doubled for each failure in a row, at most RetryMax.
+	// attempt fixes: RetryBase after the first, doubled for each failure of the operation (the count never goes down), at most RetryMax.
 	// Zero means 30s and 10m.
 	RetryBase time.Duration
 	RetryMax  time.Duration
@@ -561,8 +553,8 @@ func (c *Client) keep(ctx context.Context, id string, held attemptOf, next vfold
 	if held.found && held.Number == next.Number {
 		return c.save(ctx, id, next)
 	}
-	// A lost start is harmless here: the store holds the same or a newer attempt of another Client,
-	// which the next poll reads, and judge decided nothing that must be written over it.
+	// A lost start is harmless: the store holds the same or a newer attempt of another Client, and the
+	// next poll judges the same state again against it.
 	if _, err := c.opts.Attempts.StartAttempt(ctx, id, next); err != nil {
 		return fmt.Errorf("save the attempt of the storage operation %s: %w", id, err)
 	}
@@ -617,6 +609,11 @@ func (c *Client) plan(ctx context.Context, t *target, in planInput) (start, erro
 		}
 		a = attemptOf{*out.next, true}
 	}
+	if out.confirm {
+		if err := c.confirm(ctx, in.q.ID, a.Number); err != nil {
+			return start{}, err
+		}
+	}
 	switch {
 	case out.report:
 		st := out.status
@@ -642,7 +639,7 @@ func (c *Client) expiry() time.Time {
 	return time.Unix(c.opts.Now().Unix()/step*step+int64(c.opts.RequestTTL/time.Second), 0)
 }
 
-// backoff is the wait after the failures-th failed state in a row: RetryBase, doubled for each
+// backoff is the wait after the failures-th failed state of the operation (the count never goes down): RetryBase, doubled for each
 // failure before it, at most RetryMax.
 func (c *Client) backoff(failures int) time.Duration {
 	d := c.opts.RetryBase
@@ -723,6 +720,12 @@ func (c *Client) listChunk(ctx context.Context, t *target, set keySet, queries [
 				continue
 			}
 			cur = *o.next
+		}
+		if o.confirm {
+			if err := c.confirm(ctx, q.ID, cur.Number); err != nil {
+				out = append(out, vfolder.Listing{ID: q.ID, Err: err})
+				continue
+			}
 		}
 		switch {
 		case o.resend:
@@ -852,7 +855,9 @@ type outcome struct {
 	status vfolder.Status
 	report bool
 	resend bool
-	next   *vfolder.Attempt
+	// confirm is set when the attempt held is answered: the caller calls ConfirmAttempt.
+	confirm bool
+	next    *vfolder.Attempt
 }
 
 // judge decides what the state v of an operation (nil when none), its attempt state and the
@@ -863,8 +868,9 @@ type outcome struct {
 //   - A failed state with a code the next attempt fixes makes the attempt dead and counts a failure;
 //     the next attempt is not before the backoff of the failures, and the operation is to be
 //     requested again.
-//   - A running state is reported, and its attempt, newer than the one saved or not, becomes the
-//     saved one, confirmed and with no failures.
+//   - A running state is reported. The same attempt keeps its failures, and a dead attempt stays dead;
+//     it is only confirmed (confirm). An attempt that is not the saved one was requested by another
+//     Client: it is saved with an estimated expiry and the failures inherited.
 //   - With no state: an operation with no attempt state, a dead attempt and an attempt not yet
 //     confirmed are requested again. An attempt whose request has expired is dead when the heartbeat
 //     is later than the expiry by the margin, so the Storage Proxy worker was alive and left it
@@ -896,13 +902,11 @@ func (c *Client) judge(v *verified, a attemptOf, beat time.Time) outcome {
 		}
 		switch {
 		case !a.found || a.Number != v.attempt:
-			// The attempt was requested by another Client: it is saved as running, with an estimated
-			// expiry, and with no failures of its own.
-			cur.Failures = 0
+			// The attempt was requested by another Client: it is saved with an estimated expiry and the
+			// failures inherited.
 			return outcome{status: v.status, report: true, next: &cur}
 		case cur.Unconfirmed && !cur.Dead:
-			cur.Unconfirmed = false
-			return outcome{status: v.status, report: true, next: &cur}
+			return outcome{status: v.status, report: true, confirm: true}
 		}
 		return outcome{status: v.status, report: true}
 	}

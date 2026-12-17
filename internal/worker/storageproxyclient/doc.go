@@ -18,7 +18,7 @@
 // status with vfolder.CodePathMissing, not an error to retry.
 //
 // Attempts. The attempt state of an operation (vfolder.Attempt: the number, the expiry of the
-// request, a dead mark, whether the Storage Proxy has answered, the failures in a row and the next
+// request, a dead mark, whether the Storage Proxy has answered, the failures of the operation, which never go down, and the next
 // time) is kept in the AttemptStore, which the app backs with the database. It is written before the
 // request is sent, so a restart resumes from it and never starts again from attempt 1 next to a newer
 // attempt; an operation with no state was never requested. The store is the only memory: the Client
@@ -31,7 +31,7 @@
 // The next attempt is requested only when the attempt is dead:
 //   - the state is failed with a code the next attempt fixes (unknown_key_version, interrupted,
 //     superseded: what the Storage Proxy worker writes). It is dead at once, and the next attempt is
-//     not before the backoff: RetryBase after the first failure in a row, doubled each time, at most
+//     not before the backoff: RetryBase after the first failure, doubled each time, at most
 //     RetryMax. Any other code is final: it is reported, and a request made after it takes the next
 //     attempt;
 //   - the request is gone: it has expired, no state claims it, and the heartbeat of the Storage
