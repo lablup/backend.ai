@@ -12,7 +12,7 @@ import (
 
 // This file is an error boundary (.golangci.yml): the one place of the package that tells errors
 // apart with errors.Is. The other files ask isNotExist, isExist, isPermission, isNotEmpty, isEOF,
-// isWouldBlock, isTooDeep, isCannotMove and isBusy.
+// isWouldBlock, isTooDeep, isCannotMove, isMountBoundary and isBusy.
 
 // Failure is an error with the error code of a failed state.
 type Failure struct {
@@ -54,10 +54,14 @@ func isTooDeep(err error) bool {
 	return errors.As(err, &f) && f.Code == storageproxy.CodeTooDeep
 }
 
-// isCannotMove reports whether err says that a directory cannot be moved where it is: the
-// permission is denied, the target is on another file system or the directory is busy.
-func isCannotMove(err error) bool {
-	return errors.Is(err, fs.ErrPermission) || errors.Is(err, syscall.EXDEV) || errors.Is(err, syscall.EBUSY)
+// isCannotMove reports whether err says that the permission to move a directory is denied
+// (EACCES or EPERM).
+func isCannotMove(err error) bool { return errors.Is(err, fs.ErrPermission) }
+
+// isMountBoundary reports whether err says that a directory is on another file system (EXDEV) or
+// busy (EBUSY), as a mount point is.
+func isMountBoundary(err error) bool {
+	return errors.Is(err, syscall.EXDEV) || errors.Is(err, syscall.EBUSY)
 }
 
 // isBusy reports whether err says that a directory is in use, as a mount point is.

@@ -393,7 +393,7 @@ func TestPurgeOfADeepTreeIsLinearInTheDepth(t *testing.T) {
 		}
 	}
 	var reads atomic.Int64
-	v.SetAfterRead(func() { reads.Add(1) })
+	v.SetBeforeRead(func(string) { reads.Add(1) })
 	started := time.Now()
 	if err := v.PurgeFolder(context.Background(), volume.Purge{VFolder: vf(2), Path: rel(2)}); err != nil {
 		t.Fatalf("PurgeFolder() = %v", err)
@@ -461,7 +461,7 @@ func TestPurgeOfAWideTreeIsLinearInTheEntries(t *testing.T) {
 		}
 	}
 	var reads atomic.Int64
-	v.SetAfterRead(func() { reads.Add(1) })
+	v.SetBeforeRead(func(string) { reads.Add(1) })
 	started := time.Now()
 	if err := v.PurgeFolder(context.Background(), volume.Purge{VFolder: vf(2), Path: rel(2)}); err != nil {
 		t.Fatalf("PurgeFolder() = %v", err)
@@ -533,10 +533,29 @@ func TestPurgeEmptiesADirectoryThatCannotBeMovedInPlace(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(stuck, 0o755) })
+	var reads []string
+	v.SetBeforeRead(func(dir string) { reads = append(reads, dir) })
+	var detached []string
+	v.SetBeforeDetach(func(p string) { detached = append(detached, p) })
 	if err := v.PurgeFolder(context.Background(), volume.Purge{VFolder: vf(2), Path: rel(2)}); err != nil {
 		t.Fatalf("PurgeFolder() = %v", err)
 	}
 	if _, err := os.Lstat(top); !os.IsNotExist(err) {
 		t.Errorf("the vfolder remains: %v", err)
+	}
+	if len(detached) != 1 || detached[0] != "a/s" {
+		t.Errorf("the purge tried to move %v, want only a/s", detached)
+	}
+	// The parent is read first (its entries, then the end of the list), then the empty stuck
+	// directory in place (one read), then the parent once more, now empty (one read), and removed.
+	var order []string
+	for _, d := range reads {
+		if d == "a" || d == "a/s" {
+			order = append(order, d)
+		}
+	}
+	want := []string{"a", "a", "a/s", "a"}
+	if strings.Join(order, " ") != strings.Join(want, " ") {
+		t.Errorf("reads of a and a/s = %v, want %v", order, want)
 	}
 }

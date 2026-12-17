@@ -8,5 +8,5 @@ func (v *VFS) SetBeforeCopy(f func(path string)) { v.hook = f }
 // moves the directory.
 func (v *VFS) SetBeforeDetach(f func(path string)) { v.beforeDetach = f }
 
-// SetAfterRead sets the function a purge calls before each read of a directory.
-func (v *VFS) SetAfterRead(f func()) { v.afterRead = f }
+// SetBeforeRead sets the function a purge calls with the path of a directory before each read of it.
+func (v *VFS) SetBeforeRead(f func(dir string)) { v.beforeRead = f }

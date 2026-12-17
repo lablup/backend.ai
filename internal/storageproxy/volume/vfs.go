@@ -78,8 +78,9 @@ type VFS struct {
 	// hook is called by a clone with the path of an entry of the source, after lstat and before the
 	// entry is opened. Tests set it.
 	hook func(path string)
-	// afterRead is called by a purge before each read of a directory. Tests set it.
-	afterRead func()
+	// beforeRead is called by a purge with the path of a directory, before each read of it. Tests set
+	// it.
+	beforeRead func(dir string)
 	// beforeDetach is called by a purge with the path of a directory it found, before it moves it.
 	// Tests set it.
 	beforeDetach func(path string)

@@ -60,7 +60,7 @@ linters:
         # internal/storageproxy/app: the same for the Storage Proxy binaries.
         # internal/storageproxy/executor/failure.go: tells why a request failed its verification, why an operation failed and a missing file.
         # internal/storageproxy/volume/failure.go: tells a missing, an existing, a forbidden, a non-empty and a locked file, the end of a
-        # directory and a too deep vfolder apart.
+        # directory, a too deep vfolder, a refused move, and a directory on another file system or busy apart.
         # internal/storageproxy/server/failure.go: tells a missing state file apart.
         path: ^internal/(store/common/db|store/api/pipeline|api/rest/problem|api/middleware|api/graphql/resolver|domain/errcode|routine|dbtest|manager/app|worker/app|storageproxy/app)/[^/]+$|^internal/storageproxy/(executor|volume|server)/failure\.go$
       # The API server (internal/api, internal/manager, internal/store/api) reaches the database
