@@ -54,7 +54,7 @@ func (e env) newRegistry(t *testing.T, name, typ, settings string) entity.Artifa
 func (e env) newArtifact(t *testing.T, registry entity.ArtifactRegistryID, name string, state lifecycle.State) {
 	t.Helper()
 	if _, err := e.pool.Exec(t.Context(),
-		`INSERT INTO artifacts (type, name, registry_id, readonly, state, deleted_at) VALUES ('model', $1, $2, false, $3, CASE WHEN $3 = 'deleted' THEN now() END)`,
+		`INSERT INTO artifacts (type, name, registry_id, readonly, state, deleted_at) VALUES ('model', $1, $2, false, $3::varchar, CASE WHEN $3::varchar = 'deleted' THEN now() END)`,
 		name, registry.UUID(), string(state)); err != nil {
 		t.Fatal(err)
 	}
