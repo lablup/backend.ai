@@ -617,7 +617,7 @@ func TestRolePresetRelationFilter(t *testing.T) {
 
 	// A deleted preset is not related unless a filter names the state, and a mode that names it
 	// does not lift the ready limit of another mode.
-	if _, err := e.pool.Exec(t.Context(), `UPDATE role_presets SET state = 'deleted' WHERE id = $1`, presetA.UUID()); err != nil {
+	if _, err := e.pool.Exec(t.Context(), `UPDATE role_presets SET state = 'deleted', deleted_at = now() WHERE id = $1`, presetA.UUID()); err != nil {
 		t.Fatal(err)
 	}
 	if got := ids(role.Filter{RolePreset: &role.PresetRelation{Some: &role.PresetFilter{EntityID: byA}}}); got[rolesA[0]] {

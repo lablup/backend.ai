@@ -330,7 +330,7 @@ func TestRelationFiltersReadyAndEmptySets(t *testing.T) {
 	free := e.create(t, "free")
 	e.userOf(t, used)
 	goneUser := e.userOf(t, gone)
-	if _, err := e.pool.Exec(t.Context(), `UPDATE users SET state = 'deleted' WHERE id = $1`, goneUser.UUID()); err != nil {
+	if _, err := e.pool.Exec(t.Context(), `UPDATE users SET state = 'deleted', deleted_at = now() WHERE id = $1`, goneUser.UUID()); err != nil {
 		t.Fatal(err)
 	}
 	ids := func(f resourcepolicy.Filter) map[entity.ResourcePolicyID]bool {
