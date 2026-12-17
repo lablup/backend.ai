@@ -779,11 +779,16 @@ const sessionIDsOnResourceGroups = `-- name: SessionIDsOnResourceGroups :many
 SELECT DISTINCT k.session_id
 FROM kernels k
 JOIN agents a ON a.id = k.agent_id
-WHERE a.resource_group_id = ANY($1::uuid[])
+WHERE a.resource_group_id = ANY($1::uuid[]) AND (k.is_current OR NOT $2::boolean)
 `
 
-func (q *Queries) SessionIDsOnResourceGroups(ctx context.Context, db DBTX, resourceGroupIds []uuid.UUID) ([]entity.SessionID, error) {
-	rows, err := db.Query(ctx, sessionIDsOnResourceGroups, resourceGroupIds)
+type SessionIDsOnResourceGroupsParams struct {
+	ResourceGroupIds []uuid.UUID
+	CurrentOnly      bool
+}
+
+func (q *Queries) SessionIDsOnResourceGroups(ctx context.Context, db DBTX, arg SessionIDsOnResourceGroupsParams) ([]entity.SessionID, error) {
+	rows, err := db.Query(ctx, sessionIDsOnResourceGroups, arg.ResourceGroupIds, arg.CurrentOnly)
 	if err != nil {
 		return nil, err
 	}

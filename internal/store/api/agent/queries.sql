@@ -165,4 +165,4 @@ WHERE id = ANY(@ids::uuid[]);
 SELECT DISTINCT k.session_id
 FROM kernels k
 JOIN agents a ON a.id = k.agent_id
-WHERE a.resource_group_id = ANY(@resource_group_ids::uuid[]);
+WHERE a.resource_group_id = ANY(@resource_group_ids::uuid[]) AND (k.is_current OR NOT @current_only::boolean);

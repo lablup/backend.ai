@@ -51,6 +51,11 @@ func (h *Handler) SearchSessionsOfAgent(ctx context.Context, req gen.SearchSessi
 func invalidSessionSearch(msg string) error { return sessionapi.InvalidInput(errcode.Search, msg) }
 
 func sessionFilter(f gen.SessionFilter) (session.Filter, error) {
+	return sessionFilterWith(f, invalidSessionSearch)
+}
+
+// sessionFilterWith converts a session filter; invalid makes the error of an unknown enum value.
+func sessionFilterWith(f gen.SessionFilter, invalid func(string) error) (session.Filter, error) {
 	out := session.Filter{
 		EntityID: restfilter.UUID((*restfilter.UUIDInput)(f.Id)), IsPreemptible: f.IsPreemptible,
 		NetworkID: restfilter.UUID((*restfilter.UUIDInput)(f.NetworkId)), ProjectID: restfilter.UUID((*restfilter.UUIDInput)(f.ProjectId)),
@@ -67,27 +72,27 @@ func sessionFilter(f gen.SessionFilter) (session.Filter, error) {
 	}
 	var err error
 	if s := f.SessionType; s != nil {
-		if out.Kind, err = restfilter.EnumFilter[gen.SessionType, session.Kind](invalidSessionSearch, (*restfilter.EnumInput[gen.SessionType])(s)); err != nil {
+		if out.Kind, err = restfilter.EnumFilter[gen.SessionType, session.Kind](invalid, (*restfilter.EnumInput[gen.SessionType])(s)); err != nil {
 			return out, err
 		}
 	}
 	if s := f.State; s != nil {
-		if out.State, err = restfilter.EnumFilter[gen.SessionState, session.State](invalidSessionSearch, (*restfilter.EnumInput[gen.SessionState])(s)); err != nil {
+		if out.State, err = restfilter.EnumFilter[gen.SessionState, session.State](invalid, (*restfilter.EnumInput[gen.SessionState])(s)); err != nil {
 			return out, err
 		}
 	}
 	if s := f.DesiredState; s != nil {
-		if out.DesiredState, err = restfilter.EnumFilter[gen.SessionDesiredState, session.DesiredState](invalidSessionSearch, (*restfilter.EnumInput[gen.SessionDesiredState])(s)); err != nil {
+		if out.DesiredState, err = restfilter.EnumFilter[gen.SessionDesiredState, session.DesiredState](invalid, (*restfilter.EnumInput[gen.SessionDesiredState])(s)); err != nil {
 			return out, err
 		}
 	}
 	if s := f.Result; s != nil {
-		if out.Result, err = restfilter.EnumFilter[gen.SessionResult, session.Result](invalidSessionSearch, (*restfilter.EnumInput[gen.SessionResult])(s)); err != nil {
+		if out.Result, err = restfilter.EnumFilter[gen.SessionResult, session.Result](invalid, (*restfilter.EnumInput[gen.SessionResult])(s)); err != nil {
 			return out, err
 		}
 	}
 	if s := f.NetworkType; s != nil {
-		if out.NetworkType, err = restfilter.EnumFilter[gen.SessionNetworkType, session.NetworkType](invalidSessionSearch, (*restfilter.EnumInput[gen.SessionNetworkType])(s)); err != nil {
+		if out.NetworkType, err = restfilter.EnumFilter[gen.SessionNetworkType, session.NetworkType](invalid, (*restfilter.EnumInput[gen.SessionNetworkType])(s)); err != nil {
 			return out, err
 		}
 	}

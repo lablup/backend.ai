@@ -245,6 +245,21 @@ func (r readable) cond() search.Cond {
 	return search.In(schema.SessionsID, r.ids)
 }
 
+// hasSessions reports whether the filter, or a filter nested in it, has a sessions filter.
+func hasSessions(f sessiongroup.Filter) bool {
+	if f.Sessions != nil {
+		return true
+	}
+	for _, list := range [][]sessiongroup.Filter{f.And, f.Or, f.Not} {
+		for _, n := range list {
+			if hasSessions(n) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // readableSessions decides the READ of the sessions of the groups in the scopes (the project and
 // user scopes of the search). A user that passes every decision reads all of them.
 func (s *Store) readableSessions(ctx context.Context, tx pgx.Tx, scopes []entity.RuntimeID) (readable, error) {

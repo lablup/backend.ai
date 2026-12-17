@@ -1,6 +1,7 @@
 package agentsrest
 
 import (
+	"github.com/lablup/backend.ai/internal/api/agentapi"
 	"github.com/lablup/backend.ai/internal/api/kernelapi"
 	"github.com/lablup/backend.ai/internal/api/rest/agents/gen"
 	"github.com/lablup/backend.ai/internal/api/restfilter"
@@ -51,48 +52,47 @@ func kernelRelation(f *gen.KernelRelationFilter) (*query.Relation[agent.KernelFi
 	return relationOf(relationIn[gen.KernelFilter](*f), relatedKernelFilter)
 }
 
+// relatedSessionFilter converts the filter on the fields of a related session. The enum values
+// stay the stored strings, and an unknown one is an error of the agent.
 func relatedSessionFilter(f gen.SessionFilter) (agent.SessionFilter, error) {
-	out := agent.SessionFilter{
-		EntityID: restfilter.UUID((*restfilter.UUIDInput)(f.Id)), IsPreemptible: f.IsPreemptible,
-		NetworkID: restfilter.UUID((*restfilter.UUIDInput)(f.NetworkId)), ProjectID: restfilter.UUID((*restfilter.UUIDInput)(f.ProjectId)),
-		UserID: restfilter.UUID((*restfilter.UUIDInput)(f.UserId)), ResourceGroupID: restfilter.UUID((*restfilter.UUIDInput)(f.ResourceGroupId)),
-		SessionGroupID: restfilter.UUID((*restfilter.UUIDInput)(f.SessionGroupId)), ReplicaID: restfilter.UUID((*restfilter.UUIDInput)(f.ReplicaId)),
-		RequestedStartsAt: restfilter.DateTime((*restfilter.DateTimeInput)(f.RequestedStartsAt)),
-		StartedAt:         restfilter.DateTime((*restfilter.DateTimeInput)(f.StartedAt)),
-		TerminatedAt:      restfilter.DateTime((*restfilter.DateTimeInput)(f.TerminatedAt)),
-		CreatedAt:         restfilter.DateTime((*restfilter.DateTimeInput)(f.CreatedAt)),
-		UpdatedAt:         restfilter.DateTime((*restfilter.DateTimeInput)(f.UpdatedAt)),
-		Name:              restfilter.String((*restfilter.StringInput)(f.Name)), Tag: restfilter.String((*restfilter.StringInput)(f.Tag)),
-		Tier: restfilter.Int((*restfilter.IntInput)(f.Tier)), Priority: restfilter.Int((*restfilter.IntInput)(f.Priority)),
-		ClusterSize: restfilter.Int((*restfilter.IntInput)(f.ClusterSize)), BatchTimeoutSec: restfilter.Int((*restfilter.IntInput)(f.BatchTimeoutSec)),
+	out, err := sessionFilterWith(f, agentapi.InvalidFilter)
+	if err != nil {
+		return agent.SessionFilter{}, err
 	}
-	var err error
-	if s := f.SessionType; s != nil {
-		if out.Kind, err = restfilter.EnumFilter[gen.SessionType, string](invalidSessionSearch, (*restfilter.EnumInput[gen.SessionType])(s)); err != nil {
-			return out, err
+	return agent.SessionFilter{
+		EntityID: out.EntityID, Name: out.Name, Kind: enumString(out.Kind), IsPreemptible: out.IsPreemptible, Tag: out.Tag,
+		State: enumString(out.State), DesiredState: enumString(out.DesiredState), Result: enumString(out.Result),
+		NetworkType: enumString(out.NetworkType), NetworkID: out.NetworkID, ProjectID: out.ProjectID, UserID: out.UserID,
+		ResourceGroupID: out.ResourceGroupID, SessionGroupID: out.SessionGroupID, ReplicaID: out.ReplicaID,
+		RequestedStartsAt: out.RequestedStartsAt, StartedAt: out.StartedAt, TerminatedAt: out.TerminatedAt,
+		CreatedAt: out.CreatedAt, UpdatedAt: out.UpdatedAt, Tier: out.Tier, Priority: out.Priority,
+		ClusterSize: out.ClusterSize, BatchTimeoutSec: out.BatchTimeoutSec,
+	}, nil
+}
+
+// enumString turns an enum filter into the filter of the stored strings.
+func enumString[T ~string](f *query.EnumFilter[T]) *query.EnumFilter[string] {
+	if f == nil {
+		return nil
+	}
+	conv := func(vs []T) []string {
+		if vs == nil {
+			return nil
 		}
-	}
-	if s := f.State; s != nil {
-		if out.State, err = restfilter.EnumFilter[gen.SessionState, string](invalidSessionSearch, (*restfilter.EnumInput[gen.SessionState])(s)); err != nil {
-			return out, err
+		out := make([]string, len(vs))
+		for i, v := range vs {
+			out[i] = string(v)
 		}
+		return out
 	}
-	if s := f.DesiredState; s != nil {
-		if out.DesiredState, err = restfilter.EnumFilter[gen.SessionDesiredState, string](invalidSessionSearch, (*restfilter.EnumInput[gen.SessionDesiredState])(s)); err != nil {
-			return out, err
+	one := func(v *T) *string {
+		if v == nil {
+			return nil
 		}
+		s := string(*v)
+		return &s
 	}
-	if s := f.Result; s != nil {
-		if out.Result, err = restfilter.EnumFilter[gen.SessionResult, string](invalidSessionSearch, (*restfilter.EnumInput[gen.SessionResult])(s)); err != nil {
-			return out, err
-		}
-	}
-	if s := f.NetworkType; s != nil {
-		if out.NetworkType, err = restfilter.EnumFilter[gen.SessionNetworkType, string](invalidSessionSearch, (*restfilter.EnumInput[gen.SessionNetworkType])(s)); err != nil {
-			return out, err
-		}
-	}
-	return out, nil
+	return &query.EnumFilter[string]{Equals: one(f.Equals), NotEquals: one(f.NotEquals), In: conv(f.In), NotIn: conv(f.NotIn)}
 }
 
 // relatedKernelFilter converts the filter on the fields of a related kernel.

@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/store/api/agent/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
@@ -31,15 +32,54 @@ func (r readable) cond() search.Cond {
 	return search.In(schema.KernelsSessionID, r.ids)
 }
 
+// relationRefused is the reason a search that has no scope to decide the sessions refuses the
+// sessions and kernels filter.
+const relationRefused = "the sessions and kernels filter is not supported by this search"
+
+// hasRelation reports whether the filter, or a filter nested in it, has a sessions or kernels filter.
+func hasRelation(f agent.Filter) bool {
+	if f.Sessions != nil || f.Kernels != nil {
+		return true
+	}
+	for _, list := range [][]agent.Filter{f.And, f.Or, f.Not} {
+		for _, n := range list {
+			if hasRelation(n) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// currentKernelsOnly reports whether no mode of a kernels filter in f names a state, so the
+// relations read the current kernels only.
+func currentKernelsOnly(f agent.Filter) bool {
+	if f.Kernels != nil {
+		for _, m := range []*agent.KernelFilter{f.Kernels.Some, f.Kernels.Every, f.Kernels.None} {
+			if m != nil && m.State != nil {
+				return false
+			}
+		}
+	}
+	for _, list := range [][]agent.Filter{f.And, f.Or, f.Not} {
+		for _, n := range list {
+			if !currentKernelsOnly(n) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // readableSessions decides the READ of the sessions that have a kernel on an agent of the
 // resource groups. A user that passes every decision reads all of them.
-func (s *Store) readableSessions(ctx context.Context, tx pgx.Tx, groups []entity.ResourceGroupID) (readable, error) {
+func (s *Store) readableSessions(ctx context.Context, tx pgx.Tx, groups []entity.ResourceGroupID, currentOnly bool) (readable, error) {
 	op := agent.RelatedSessionsOperation()
 	all, err := s.std.Pipeline.Gate.Unrestricted(ctx, op.Operation)
 	if err != nil || all {
 		return readable{}, err
 	}
-	ids, err := s.q.SessionIDsOnResourceGroups(ctx, tx, agent.IDs(groups))
+	ids, err := s.q.SessionIDsOnResourceGroups(ctx, tx, sqlgen.SessionIDsOnResourceGroupsParams{ResourceGroupIds: agent.IDs(groups), CurrentOnly: currentOnly})
 	if err != nil {
 		return readable{}, db.TranslateError(err, agent.Type(), errcode.Search)
 	}

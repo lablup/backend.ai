@@ -601,7 +601,7 @@ func TestKernelRelationDefaultsTheStateForEachMode(t *testing.T) {
 	}
 	a := e.agentByName(t, "agent-1")
 	old := e.holdBy(t, a.ID, true)
-	if _, err := e.pool.Exec(t.Context(), `UPDATE kernels SET is_current = false, state = 'terminated' WHERE session_id = $1`, old); err != nil {
+	if _, err := e.pool.Exec(t.Context(), `UPDATE kernels SET is_current = false, state = 'terminated', terminated_at = now() WHERE session_id = $1`, old); err != nil {
 		t.Fatal(err)
 	}
 	count := func(r query.Relation[agent.KernelFilter]) int {

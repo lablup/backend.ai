@@ -57,9 +57,11 @@ func (r scopedRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (qu
 	if len(scopes) == 0 {
 		return query.Result[sessiongroup.SessionGroup]{Items: []sessiongroup.SessionGroup{}}, nil
 	}
-	rd, err := r.s.readableSessions(ctx, tx, scopes)
-	if err != nil {
-		return query.Result[sessiongroup.SessionGroup]{}, err
+	var rd readable
+	if hasSessions(r.in.Filter) {
+		if rd, err = r.s.readableSessions(ctx, tx, scopes); err != nil {
+			return query.Result[sessiongroup.SessionGroup]{}, err
+		}
 	}
 	q, err := r.s.searchQueryFor(r.in, rd)
 	if err != nil {

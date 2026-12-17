@@ -105,7 +105,7 @@ type AdminAgentFilter struct {
 	Region          *StringFilter          `json:"region,omitempty"`
 	// Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
 	Labels *EntityLabelRelationFilter `json:"labels,omitempty"`
-	// The sessions that have a kernel on the agent.
+	// The sessions that have a current kernel on the agent.
 	Sessions *SessionRelationFilter `json:"sessions,omitempty"`
 	// The kernels on the agent.
 	Kernels *KernelRelationFilter `json:"kernels,omitempty"`
@@ -12880,9 +12880,9 @@ type ScopedAgentFilter struct {
 	Region          *StringFilter          `json:"region,omitempty"`
 	// Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
 	Labels *EntityLabelRelationFilter `json:"labels,omitempty"`
-	// The sessions that have a kernel on the agent.
+	// The sessions that have a current kernel on the agent. A session the caller may not read is not related, so `none`, `every` and `exists: false` also match an entity whose only sessions are unreadable.
 	Sessions *SessionRelationFilter `json:"sessions,omitempty"`
-	// The kernels on the agent.
+	// The kernels on the agent. A kernel of a session the caller may not read is not related, so `none`, `every` and `exists: false` also match an agent whose only kernels are unreadable.
 	Kernels *KernelRelationFilter `json:"kernels,omitempty"`
 	// All of these conditions apply. At least one condition.
 	And []*ScopedAgentFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
@@ -13618,7 +13618,7 @@ type ScopedSessionGroupFilter struct {
 	DeletedAt            *DateTimeFilter                             `json:"deletedAt,omitempty"`
 	// Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
 	Labels *EntityLabelRelationFilter `json:"labels,omitempty"`
-	// The sessions of the group.
+	// The sessions of the group. A session the caller may not read is not related, so `none`, `every` and `exists: false` also match an entity whose only sessions are unreadable.
 	Sessions *SessionRelationFilter `json:"sessions,omitempty"`
 	// All of these conditions apply. At least one condition.
 	And []*ScopedSessionGroupFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`

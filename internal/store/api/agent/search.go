@@ -68,9 +68,11 @@ func (r scopedSearchRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Grante
 	if err != nil {
 		return query.Result[agent.Agent]{}, err
 	}
-	rd, err := r.s.readableSessions(ctx, tx, groups)
-	if err != nil {
-		return query.Result[agent.Agent]{}, err
+	var rd readable
+	if hasRelation(r.in.Filter) {
+		if rd, err = r.s.readableSessions(ctx, tx, groups, currentKernelsOnly(r.in.Filter)); err != nil {
+			return query.Result[agent.Agent]{}, err
+		}
 	}
 	q, err := r.s.searchQueryFor(r.in, rd)
 	if err != nil {
@@ -177,6 +179,9 @@ func (r groupListRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted) 
 			return nil, errcode.NewEntity(agent.Type(), errcode.Search, errcode.Internal).Wrap(err)
 		}
 		parents[i] = id
+	}
+	if hasRelation(r.in.Filter) {
+		return nil, invalidSearch(relationRefused)
 	}
 	q, err := s.searchQuery(r.in.SearchInput)
 	if err != nil {
@@ -349,7 +354,7 @@ func idCond[K entity.Kind](col schema.Col[entity.ID[K]], f query.UUIDFilter) sea
 }
 
 // GlobalAggregate counts the agents of the whole table, in total and for each group (a
-// superadmin or a monitor, the gate of GlobalSearch). The filter is that of GlobalSearch, so
+// superadmin or a monitor, the gate of GlobalSearch, so the relation filters read every row). The filter is that of GlobalSearch, so
 // the count of the total is the total of a search with the same filter.
 func (s *Store) GlobalAggregate(ctx context.Context, in agent.AggregateInput) (query.AggregateResult, error) {
 	return pipeline.Read(ctx, s.std.Pipeline, aggregateRead{s: s, in: in})
