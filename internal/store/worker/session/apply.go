@@ -3,6 +3,7 @@ package workersession
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -16,18 +17,22 @@ import (
 
 // The error code of a transition that moved with a failure result.
 const (
-	codeBatchTimeout = "batch_timeout"
-	codeRuntime      = "runtime_failed"
+	codeBatchTimeout   = "batch_timeout"
+	codeRuntime        = "runtime_failed"
+	codePrepareTimeout = "prepare_timeout"
+	codeStartTimeout   = "start_timeout"
 )
 
 // Apply applies t to the sessions of ids in one transaction: it locks the rows in the From of t
 // with its Desired, reads the condition of the transition, moves the sessions, their kernels,
 // the allocations and the agents, and writes the history rows of the moves. A session that is
 // not in the From of t, or does not meet its condition, is neither moved nor waiting.
-func (s *Store) Apply(ctx context.Context, t session.Transition, ids []entity.SessionID) (session.Outcome, error) {
+// waitTimeout is the time a session may stay in preparing or creating before `fail` moves it;
+// zero turns it off.
+func (s *Store) Apply(ctx context.Context, t session.Transition, ids []entity.SessionID, waitTimeout time.Duration) (session.Outcome, error) {
 	var out session.Outcome
 	err := s.inTx(ctx, func(tx pgx.Tx) ([]entity.Type, error) {
-		a := &applying{s: s, tx: tx, t: t}
+		a := &applying{s: s, tx: tx, t: t, waitTimeout: waitTimeout}
 		var err error
 		out, err = a.run(ctx, ids)
 		if err != nil {
@@ -53,10 +58,12 @@ func (s *Store) Apply(ctx context.Context, t session.Transition, ids []entity.Se
 
 // applying is one Apply: its transaction and the history rows it collects.
 type applying struct {
-	s       *Store
-	tx      pgx.Tx
-	t       session.Transition
-	changes history.Changes
+	s  *Store
+	tx pgx.Tx
+	t  session.Transition
+	// waitTimeout is the wait timeout of the transition `fail`. Zero turns it off.
+	waitTimeout time.Duration
+	changes     history.Changes
 	// kernels is true when a kernel changed state, so the Machine of the kernel is woken.
 	kernels bool
 	// reasons are the failure reasons of the sessions that moved with a failure result.
@@ -118,7 +125,7 @@ func (a *applying) satisfied(ctx context.Context, locked []sqlgen.LockSessionsRo
 	case session.PhaseKernelTerminated:
 		met, err = a.s.q.AnyKernelTerminated(ctx, a.tx, ids)
 	case session.PhaseFail:
-		met, err = a.s.q.AnyKernelFailed(ctx, a.tx, ids)
+		met, err = a.s.q.AnyKernelFailed(ctx, a.tx, sqlgen.AnyKernelFailedParams{Ids: ids, WaitTimeoutSeconds: a.waitTimeout.Seconds()})
 	case session.PhaseExpireBatch:
 		met, err = a.s.q.ExpiredBatch(ctx, a.tx, ids)
 	case session.PhaseExpireIdle:
@@ -234,14 +241,13 @@ func (a *applying) setReason(id entity.SessionID, r reason) {
 	a.reasons[id] = r
 }
 
-// failReasons reads the reason the runtime gave up on the kernels of the sessions.
+// failReasons reads why the sessions fail: the reason the runtime gave up on a kernel, or, for a
+// session without such a kernel, that it stayed in its state past the wait timeout, with the
+// reason a kernel waits.
 func (a *applying) failReasons(ctx context.Context, ids []entity.SessionID) error {
 	rows, err := a.s.q.FailedReasons(ctx, a.tx, sessionUUIDs(ids))
 	if err != nil {
 		return fmt.Errorf("read the failure reasons of the kernels: %w", err)
-	}
-	for _, id := range ids {
-		a.setReason(id, reason{code: codeRuntime, message: "the runtime gave up on a kernel"})
 	}
 	seen := map[entity.SessionID]bool{}
 	for _, r := range rows {
@@ -254,6 +260,30 @@ func (a *applying) failReasons(ctx context.Context, ids []entity.SessionID) erro
 			code = codeRuntime
 		}
 		a.setReason(r.SessionID, reason{code: code, message: r.Message})
+	}
+	waits, err := a.s.q.WaitReasons(ctx, a.tx, sessionUUIDs(ids))
+	if err != nil {
+		return fmt.Errorf("read the wait reasons of the kernels: %w", err)
+	}
+	waitOf := map[entity.SessionID]string{}
+	for _, w := range waits {
+		if _, ok := waitOf[w.SessionID]; !ok {
+			waitOf[w.SessionID] = w.WaitReason
+		}
+	}
+	code := codePrepareTimeout
+	if a.t.From == session.StateCreating {
+		code = codeStartTimeout
+	}
+	for _, id := range ids {
+		if seen[id] {
+			continue
+		}
+		msg := fmt.Sprintf("the session stayed in %s for longer than %s", a.t.From, a.waitTimeout)
+		if w := waitOf[id]; w != "" {
+			msg += ": " + w
+		}
+		a.setReason(id, reason{code: code, message: msg})
 	}
 	return nil
 }

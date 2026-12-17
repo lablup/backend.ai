@@ -30,9 +30,9 @@ const (
 
 // The phases of the Actions of a session.
 const (
-	PhasePrepareImages = "prepare_images"
-	PhaseCreateKernels = "create_kernels"
-	PhaseDeleteKernels = "delete_kernels"
+	PhasePrepareKernels   = "prepare_kernels"
+	PhaseCreateKernels    = "create_kernels"
+	PhaseTerminateKernels = "terminate_kernels"
 )
 
 // Transition is a transition of a session.
@@ -158,12 +158,16 @@ type KernelOutcome struct {
 	Moved []entity.KernelID
 }
 
-// Scan is what a candidate query is asked: the backoff of a failure row and the most rows to
-// return.
+// Scan is what a candidate query is asked: the backoff of a failure row, the most rows to
+// return and, for the transition `fail`, how long a session may stay in preparing or creating
+// before it fails (zero turns the timeout off).
 type Scan struct {
 	Base    time.Duration
 	Maximum time.Duration
 	Limit   int
+	// WaitTimeout is the wait timeout of the transition `fail`. Zero turns the timeout off in
+	// the store; the Machine fills it from Options.WaitTimeout, where zero means the default.
+	WaitTimeout time.Duration
 }
 
 // ActionScan is the scan of an Action of a session in State, which leaves out Skip.

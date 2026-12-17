@@ -1,6 +1,8 @@
 package app
 
 import (
+	"time"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -39,6 +41,8 @@ type machineDeps struct {
 	// wake marks the Machine of another type to run after the commit of a write.
 	wake *wakeup.Notifier
 	opts reconcile.Options
+	// sessionWait is the wait timeout of the session Machine; zero takes its default.
+	sessionWait time.Duration
 	// secrets encrypts and decrypts the secret columns: a store with one takes it in its
 	// constructor and builds its columns with secretcol.New(secrets, col).
 	secrets *secret.Pool

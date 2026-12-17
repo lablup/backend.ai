@@ -47,7 +47,7 @@ WHERE v.state = 'creating' AND v.source_vfolder_id IS NOT NULL
 ORDER BY v.id
 LIMIT @lim;
 
--- name: DeleteFolderCandidates :many
+-- name: PurgeFolderCandidates :many
 -- A purging vfolder on a volume whose delete operation is not running or done, and that no clone in progress copies and that no kernel mounts unless the purge is forced.
 SELECT v.id
 FROM vfolders v
@@ -64,7 +64,7 @@ WHERE v.state = 'purging' AND v.unmanaged_path IS NULL
             SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
             FROM transition_history h
             WHERE h.target_id = v.id AND h.target_type = 'vfolder' AND h.category = 'state'
-                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'delete_folder')
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'purge_folder')
             ORDER BY h.created_at DESC, h.id DESC
             LIMIT 1
         ) l

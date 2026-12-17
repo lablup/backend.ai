@@ -278,66 +278,6 @@ func (q *Queries) Current(ctx context.Context, db DBTX, ids []uuid.UUID) ([]Curr
 	return items, nil
 }
 
-const deleteFolderCandidates = `-- name: DeleteFolderCandidates :many
-SELECT v.id
-FROM vfolders v
-WHERE v.state = 'purging' AND v.unmanaged_path IS NULL
-    AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'delete:' || v.id::text AND o.observed_state IN ('running', 'succeeded'))
-    AND NOT EXISTS (SELECT 1 FROM vfolders c WHERE c.source_vfolder_id = v.id AND c.state = 'creating')
-    AND (v.force_requested_at IS NOT NULL OR NOT EXISTS (
-            SELECT 1 FROM kernel_group_vfolder_mounts m
-            JOIN kernels k ON k.kernel_group_id = m.kernel_group_id
-            WHERE m.vfolder_id = v.id AND k.state NOT IN ('terminated', 'cancelled')))
-    AND NOT EXISTS (
-        SELECT 1
-        FROM (
-            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
-            FROM transition_history h
-            WHERE h.target_id = v.id AND h.target_type = 'vfolder' AND h.category = 'state'
-                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'delete_folder')
-            ORDER BY h.created_at DESC, h.id DESC
-            LIMIT 1
-        ) l
-        WHERE l.result = 'failure' AND l.from_state = v.state AND l.to_state = v.state
-            AND l.updated_at + LEAST($1::float8 * power(2, LEAST(l.attempts - 1, $2::int)), $3::float8) * interval '1 second' > now()
-    )
-ORDER BY v.id
-LIMIT $4
-`
-
-type DeleteFolderCandidatesParams struct {
-	BaseSeconds float64
-	MaxExponent int32
-	MaxSeconds  float64
-	Lim         int32
-}
-
-// A purging vfolder on a volume whose delete operation is not running or done, and that no clone in progress copies and that no kernel mounts unless the purge is forced.
-func (q *Queries) DeleteFolderCandidates(ctx context.Context, db DBTX, arg DeleteFolderCandidatesParams) ([]entity.VFolderID, error) {
-	rows, err := db.Query(ctx, deleteFolderCandidates,
-		arg.BaseSeconds,
-		arg.MaxExponent,
-		arg.MaxSeconds,
-		arg.Lim,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []entity.VFolderID{}
-	for rows.Next() {
-		var id entity.VFolderID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const deleteVFolder = `-- name: DeleteVFolder :execrows
 DELETE FROM vfolders
 WHERE id = $1 AND state = 'purging'
@@ -675,6 +615,66 @@ type PurgeCandidatesParams struct {
 // A purging vfolder whose delete operation succeeded (an unmanaged one needs none), that no clone in progress copies and that no kernel mounts unless the purge is forced.
 func (q *Queries) PurgeCandidates(ctx context.Context, db DBTX, arg PurgeCandidatesParams) ([]entity.VFolderID, error) {
 	rows, err := db.Query(ctx, purgeCandidates,
+		arg.BaseSeconds,
+		arg.MaxExponent,
+		arg.MaxSeconds,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.VFolderID{}
+	for rows.Next() {
+		var id entity.VFolderID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const purgeFolderCandidates = `-- name: PurgeFolderCandidates :many
+SELECT v.id
+FROM vfolders v
+WHERE v.state = 'purging' AND v.unmanaged_path IS NULL
+    AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'delete:' || v.id::text AND o.observed_state IN ('running', 'succeeded'))
+    AND NOT EXISTS (SELECT 1 FROM vfolders c WHERE c.source_vfolder_id = v.id AND c.state = 'creating')
+    AND (v.force_requested_at IS NOT NULL OR NOT EXISTS (
+            SELECT 1 FROM kernel_group_vfolder_mounts m
+            JOIN kernels k ON k.kernel_group_id = m.kernel_group_id
+            WHERE m.vfolder_id = v.id AND k.state NOT IN ('terminated', 'cancelled')))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = v.id AND h.target_type = 'vfolder' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'purge_folder')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = v.state AND l.to_state = v.state
+            AND l.updated_at + LEAST($1::float8 * power(2, LEAST(l.attempts - 1, $2::int)), $3::float8) * interval '1 second' > now()
+    )
+ORDER BY v.id
+LIMIT $4
+`
+
+type PurgeFolderCandidatesParams struct {
+	BaseSeconds float64
+	MaxExponent int32
+	MaxSeconds  float64
+	Lim         int32
+}
+
+// A purging vfolder on a volume whose delete operation is not running or done, and that no clone in progress copies and that no kernel mounts unless the purge is forced.
+func (q *Queries) PurgeFolderCandidates(ctx context.Context, db DBTX, arg PurgeFolderCandidatesParams) ([]entity.VFolderID, error) {
+	rows, err := db.Query(ctx, purgeFolderCandidates,
 		arg.BaseSeconds,
 		arg.MaxExponent,
 		arg.MaxSeconds,

@@ -148,18 +148,18 @@ func (a cloneFolder) Apply(ctx context.Context, rows []Row) ([]reconcile.Result,
 		})
 }
 
-// deleteFolder asks the Storage Proxy to delete the folder of a purging vfolder.
-type deleteFolder struct {
+// purgeFolder asks the Storage Proxy to delete the folder of a purging vfolder.
+type purgeFolder struct {
 	store Store
 	proxy StorageProxy
 }
 
-func (deleteFolder) Phase() string { return vfolder.PhaseDeleteFolder }
+func (purgeFolder) Phase() string { return vfolder.PhasePurgeFolder }
 
-func (deleteFolder) State() lifecycle.State { return lifecycle.StatePurging }
+func (purgeFolder) State() lifecycle.State { return lifecycle.StatePurging }
 
-func (a deleteFolder) Candidates(ctx context.Context, b reconcile.Backoff, skip []entity.RuntimeID, limit int) ([]entity.RuntimeID, error) {
-	ids, err := a.store.DeleteFolderCandidates(ctx, b.Base, b.Max, limit+len(skip))
+func (a purgeFolder) Candidates(ctx context.Context, b reconcile.Backoff, skip []entity.RuntimeID, limit int) ([]entity.RuntimeID, error) {
+	ids, err := a.store.PurgeFolderCandidates(ctx, b.Base, b.Max, limit+len(skip))
 	if err != nil {
 		return nil, err
 	}
@@ -167,11 +167,11 @@ func (a deleteFolder) Candidates(ctx context.Context, b reconcile.Backoff, skip 
 }
 
 // Apply has the results of createFolder.Apply, and Retry for a delete that failed.
-func (a deleteFolder) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, error) {
-	return requester{store: a.store, op: vfolder.OperationDeleteFolder, state: lifecycle.StatePurging, phase: vfolder.PhaseDeleteFolder, retryFailed: true}.run(ctx, rows,
+func (a purgeFolder) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, error) {
+	return requester{store: a.store, op: vfolder.OperationPurgeFolder, state: lifecycle.StatePurging, phase: vfolder.PhasePurgeFolder, retryFailed: true}.run(ctx, rows,
 		func(ctx context.Context, w vfolder.Work) (vfolder.Status, error) {
-			return a.proxy.DeleteFolder(ctx, vfolder.FolderRequest{
-				OperationID: vfolder.OperationID(vfolder.OperationDeleteFolder, w.ID), Folder: w.Folder,
+			return a.proxy.PurgeFolder(ctx, vfolder.FolderRequest{
+				OperationID: vfolder.OperationID(vfolder.OperationPurgeFolder, w.ID), Folder: w.Folder,
 			})
 		})
 }

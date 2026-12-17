@@ -21,7 +21,7 @@ type Store interface {
 	Current(ctx context.Context, ids []entity.VFolderID) ([]Row, error)
 	CreateFolderCandidates(ctx context.Context, base, maximum time.Duration, limit int) ([]entity.VFolderID, error)
 	CloneFolderCandidates(ctx context.Context, base, maximum time.Duration, limit int) ([]entity.VFolderID, error)
-	DeleteFolderCandidates(ctx context.Context, base, maximum time.Duration, limit int) ([]entity.VFolderID, error)
+	PurgeFolderCandidates(ctx context.Context, base, maximum time.Duration, limit int) ([]entity.VFolderID, error)
 	RunningCandidates(ctx context.Context, state lifecycle.State, limit int) ([]entity.VFolderID, error)
 	FinishCreateCandidates(ctx context.Context, base, maximum time.Duration, limit int) ([]entity.VFolderID, error)
 	FailCreateCandidates(ctx context.Context, base, maximum time.Duration, limit int) ([]entity.VFolderID, error)
@@ -44,7 +44,7 @@ type Store interface {
 type StorageProxy interface {
 	CreateFolder(ctx context.Context, req vfolder.FolderRequest) (vfolder.Status, error)
 	CloneFolder(ctx context.Context, req vfolder.CloneRequest) (vfolder.Status, error)
-	DeleteFolder(ctx context.Context, req vfolder.FolderRequest) (vfolder.Status, error)
+	PurgeFolder(ctx context.Context, req vfolder.FolderRequest) (vfolder.Status, error)
 	// ListOperations returns the status of each operation of ids that the Storage Proxy knows.
 	ListOperations(ctx context.Context, ids []string) ([]vfolder.Status, error)
 }
@@ -52,7 +52,7 @@ type StorageProxy interface {
 // The phases of the Actions that poll a running operation.
 const (
 	phasePollCreate = "poll_create"
-	phasePollDelete = "poll_delete"
+	phasePollPurge  = "poll_purge"
 )
 
 // Machine is the Machine of the vfolder. Build it with New.
@@ -89,9 +89,9 @@ func New(store Store, proxy StorageProxy) (*Machine, error) {
 	m.actions = []reconcile.Action[lifecycle.State, lifecycle.DesiredState]{
 		createFolder{store: store, proxy: proxy},
 		cloneFolder{store: store, proxy: proxy},
-		deleteFolder{store: store, proxy: proxy},
+		purgeFolder{store: store, proxy: proxy},
 		poll{store: store, proxy: proxy, phase: phasePollCreate, state: vfolder.StateCreating, ops: []vfolder.Operation{vfolder.OperationCreateFolder, vfolder.OperationCloneFolder}},
-		poll{store: store, proxy: proxy, phase: phasePollDelete, state: lifecycle.StatePurging, ops: []vfolder.Operation{vfolder.OperationDeleteFolder}},
+		poll{store: store, proxy: proxy, phase: phasePollPurge, state: lifecycle.StatePurging, ops: []vfolder.Operation{vfolder.OperationPurgeFolder}},
 	}
 	return m, nil
 }
@@ -114,8 +114,8 @@ func (m *Machine) Steps() []reconcile.Step[lifecycle.State, lifecycle.DesiredSta
 	return m.steps
 }
 
-// Actions returns the Actions create_folder, clone_folder, delete_folder, poll_create and
-// poll_delete.
+// Actions returns the Actions create_folder, clone_folder, purge_folder, poll_create and
+// poll_purge.
 func (m *Machine) Actions() []reconcile.Action[lifecycle.State, lifecycle.DesiredState] {
 	return m.actions
 }

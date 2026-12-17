@@ -2,16 +2,21 @@
 // runs one operation of `store/worker/session` for rows and decides the result of each row from
 // the facts the operation returns: a moved session is Done, a session that waits for a resource
 // limit or for room on an agent is Wait, any other is Stale. A kernel Step moves a kernel when
-// the runtime reported what the transition reads.
+// the runtime reported what the transition reads. The transition `fail` also moves a session that
+// stayed in preparing or creating for longer than Options.WaitTimeout since its last state
+// change; the history row of the failure holds the reason (`prepare_timeout`, `start_timeout`)
+// with the wait reason of the kernel.
 //
 // The Actions start the external operations through Runtime and record the answers:
 //
-//   - prepare_images (preparing), create_kernels (creating) and delete_kernels (stopping,
-//     terminating) of a session. An answer that gives up on a kernel is observed as failed and
-//     the Action returns Applied; a failed call is a failure row and Retry.
+//   - prepare_kernels (preparing, `PrepareKernel` takes the whole kernel spec), create_kernels
+//     (creating) and terminate_kernels (stopping, terminating) of a session. An
+//     answer that gives up on a kernel is observed as failed and the Action returns Applied; a
+//     failed call is a failure row and Retry.
 //   - observe of a kernel (preparing, creating, running, terminating) reads the report of the
 //     runtime. Applied when an observed state changed, Done otherwise. A running or terminating
-//     kernel the runtime does not know is observed as terminated.
+//     kernel the runtime does not know is observed as terminated. In preparing and creating, an
+//     absent report is recorded only when it carries a wait reason.
 //
 // Without a Runtime the Machines have no Actions: the reports come from the API.
 package sessionmachine

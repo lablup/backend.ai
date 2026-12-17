@@ -31,7 +31,7 @@ type fakeStore struct {
 	outcome  session.Outcome
 	kernels  session.KernelOutcome
 	answers  session.ActionOutcome
-	images   []session.ImageRequest
+	images   []session.KernelRequest
 	requests []session.KernelRequest
 	refs     []session.KernelRef
 	changed  []entity.KernelID
@@ -39,17 +39,21 @@ type fakeStore struct {
 
 	recorded session.Answers
 	reports  []session.KernelReport
+	scan     session.Scan
+	applied  time.Duration
 }
 
 func (f *fakeStore) Current(context.Context, []entity.SessionID) ([]sessionmachine.Row, error) {
 	return nil, f.err
 }
 
-func (f *fakeStore) Candidates(context.Context, session.Transition, session.Scan) ([]entity.SessionID, error) {
+func (f *fakeStore) Candidates(_ context.Context, _ session.Transition, sc session.Scan) ([]entity.SessionID, error) {
+	f.scan = sc
 	return nil, f.err
 }
 
-func (f *fakeStore) Apply(context.Context, session.Transition, []entity.SessionID) (session.Outcome, error) {
+func (f *fakeStore) Apply(_ context.Context, _ session.Transition, _ []entity.SessionID, waitTimeout time.Duration) (session.Outcome, error) {
+	f.applied = waitTimeout
 	return f.outcome, f.err
 }
 
@@ -69,7 +73,7 @@ func (f *fakeStore) ActionCandidates(context.Context, session.ActionScan) ([]ent
 	return nil, f.err
 }
 
-func (f *fakeStore) ImageRequests(context.Context, []entity.SessionID) ([]session.ImageRequest, error) {
+func (f *fakeStore) PrepareRequests(context.Context, []entity.SessionID) ([]session.KernelRequest, error) {
 	return f.images, f.err
 }
 
@@ -77,7 +81,7 @@ func (f *fakeStore) KernelRequests(context.Context, []entity.SessionID) ([]sessi
 	return f.requests, f.err
 }
 
-func (f *fakeStore) DeleteRequests(context.Context, []entity.SessionID) ([]session.KernelRef, error) {
+func (f *fakeStore) TerminateRequests(context.Context, []entity.SessionID) ([]session.KernelRef, error) {
 	return f.refs, f.err
 }
 
@@ -103,7 +107,7 @@ type fakeRuntime struct {
 	asked   int
 }
 
-func (r *fakeRuntime) PrepareImage(context.Context, session.ImageRequest) (session.Reply, error) {
+func (r *fakeRuntime) PrepareKernel(context.Context, session.KernelRequest) (session.Reply, error) {
 	r.asked++
 	return r.reply, r.err
 }
@@ -113,7 +117,7 @@ func (r *fakeRuntime) CreateKernel(context.Context, session.KernelRequest) (sess
 	return r.reply, r.err
 }
 
-func (r *fakeRuntime) DeleteKernel(context.Context, string) error {
+func (r *fakeRuntime) TerminateKernel(context.Context, string) error {
 	r.asked++
 	return r.err
 }
@@ -150,7 +154,7 @@ func stepOf(t *testing.T, m *sessionmachine.Machine, phase string, from session.
 }
 
 func TestMachineHasAStepForEachTransition(t *testing.T) {
-	m, err := sessionmachine.New(&fakeStore{})
+	m, err := sessionmachine.New(&fakeStore{}, sessionmachine.Options{})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -170,7 +174,7 @@ func TestMachineHasAStepForEachTransition(t *testing.T) {
 }
 
 func TestNewRejectsANilStore(t *testing.T) {
-	if _, err := sessionmachine.New(nil); err == nil {
+	if _, err := sessionmachine.New(nil, sessionmachine.Options{}); err == nil {
 		t.Fatal("New(nil) = nil error")
 	}
 	if _, err := sessionmachine.NewKernel(nil); err == nil {
@@ -178,10 +182,74 @@ func TestNewRejectsANilStore(t *testing.T) {
 	}
 }
 
+func TestStepsPassTheWaitTimeoutOfTheOptionsOrItsDefault(t *testing.T) {
+	for _, c := range []struct {
+		opts sessionmachine.Options
+		want time.Duration
+	}{{sessionmachine.Options{}, sessionmachine.DefaultWaitTimeout}, {sessionmachine.Options{WaitTimeout: time.Minute}, time.Minute}} {
+		s := &fakeStore{}
+		m, err := sessionmachine.New(s, c.opts)
+		if err != nil {
+			t.Fatalf("New: %v", err)
+		}
+		fail := stepOf(t, m, session.PhaseFail, session.StatePreparing)
+		if _, err := fail.Candidates(context.Background(), reconcile.Backoff{}, 1); err != nil {
+			t.Fatalf("Candidates: %v", err)
+		}
+		if s.scan.WaitTimeout != c.want {
+			t.Fatalf("scan wait timeout = %s, want %s", s.scan.WaitTimeout, c.want)
+		}
+		if _, err := fail.Apply(context.Background(), sessionRows(session.StatePreparing, newSession())); err != nil {
+			t.Fatalf("Apply: %v", err)
+		}
+		if s.applied != c.want {
+			t.Fatalf("apply wait timeout = %s, want %s", s.applied, c.want)
+		}
+	}
+}
+
+func TestNewRejectsANegativeWaitTimeout(t *testing.T) {
+	if _, err := sessionmachine.New(&fakeStore{}, sessionmachine.Options{WaitTimeout: -time.Second}); err == nil {
+		t.Fatal("New with a negative wait timeout = nil error")
+	}
+}
+
+func TestObserveKeepsAnAbsentReportWithAWaitReasonOnlyWhileWaiting(t *testing.T) {
+	for _, c := range []struct {
+		state session.KernelState
+		want  session.ObservedState
+	}{
+		{session.KernelPreparing, session.ObservedAbsent},
+		{session.KernelCreating, session.ObservedAbsent},
+		{session.KernelRunning, session.ObservedTerminated},
+		{session.KernelTerminating, session.ObservedTerminated},
+	} {
+		k := newKernel()
+		s := &fakeStore{changed: []entity.KernelID{k}}
+		rt := &fakeRuntime{reports: []session.KernelReport{{Name: k.String(), State: session.ObservedAbsent, WaitReason: "ImagePullBackOff", At: time.Now()}}}
+		set, err := sessionmachine.Actions(s, rt)
+		if err != nil {
+			t.Fatalf("Actions: %v", err)
+		}
+		for _, a := range set.Kernels {
+			if a.State() != c.state {
+				continue
+			}
+			rows := []sessionmachine.KernelRow{{ID: entity.RuntimeID{Type: kernelType(), UUID: k.UUID()}, State: c.state}}
+			if _, err := a.Apply(context.Background(), rows); err != nil {
+				t.Fatalf("%s: Apply: %v", c.state, err)
+			}
+		}
+		if len(s.reports) != 1 || s.reports[0].State != c.want {
+			t.Fatalf("%s: recorded = %+v, want one report in state %s", c.state, s.reports, c.want)
+		}
+	}
+}
+
 func TestScheduleIsDoneForAPlacedSessionWaitForAWaitingOneAndStaleForTheOthers(t *testing.T) {
 	placed, waiting, gone := newSession(), newSession(), newSession()
 	s := &fakeStore{outcome: session.Outcome{Moved: []entity.SessionID{placed}, Waiting: []entity.SessionID{waiting}}}
-	m, err := sessionmachine.New(s)
+	m, err := sessionmachine.New(s, sessionmachine.Options{})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -198,7 +266,7 @@ func TestScheduleIsDoneForAPlacedSessionWaitForAWaitingOneAndStaleForTheOthers(t
 
 func TestStepPassesTheErrorOfTheStore(t *testing.T) {
 	boom := errors.New("boom")
-	m, err := sessionmachine.New(&fakeStore{err: boom})
+	m, err := sessionmachine.New(&fakeStore{err: boom}, sessionmachine.Options{})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -281,7 +349,7 @@ func TestACallThatFailsIsRecordedAsAnError(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Actions: %v", err)
 	}
-	_, err = actionOf(t, set, session.PhaseDeleteKernels, session.StateTerminating).Apply(context.Background(), sessionRows(session.StateTerminating, id))
+	_, err = actionOf(t, set, session.PhaseTerminateKernels, session.StateTerminating).Apply(context.Background(), sessionRows(session.StateTerminating, id))
 	if err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
@@ -351,7 +419,7 @@ func TestTheMachinesRegisterWithTheirActions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Actions: %v", err)
 	}
-	ses, err := sessionmachine.New(s, set.Sessions...)
+	ses, err := sessionmachine.New(s, sessionmachine.Options{}, set.Sessions...)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

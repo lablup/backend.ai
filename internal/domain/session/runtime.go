@@ -14,8 +14,9 @@ const KernelObjectKind = "kernel"
 // observed_state.
 type ObservedState string
 
-// The observed states of a kernel. Absent is not stored: the runtime does not know the
-// kernel.
+// The observed states of a kernel. Absent means the runtime does not know the kernel. In running
+// and terminating, the observe Action stores it as terminated. In preparing and creating, it
+// stores absent only when the report carries a wait reason, and drops it otherwise.
 const (
 	ObservedPrepared   ObservedState = "prepared"
 	ObservedRunning    ObservedState = "running"
@@ -30,6 +31,9 @@ type KernelObserved struct {
 	ExitCode  *int32 `json:"exit_code,omitempty"`
 	ErrorCode string `json:"error_code,omitempty"`
 	Message   string `json:"message,omitempty"`
+	// WaitReason is why the kernel waits in preparation or in start (`ImagePullBackOff`, an
+	// unbound volume). Which wait it is follows from the state of the session.
+	WaitReason string `json:"wait_reason,omitempty"`
 }
 
 // Reply is the answer of the runtime to a request it accepted for handling. Rejected means
@@ -41,26 +45,22 @@ type Reply struct {
 	Message  string
 }
 
-// ImageRequest asks an agent to prepare the image of a kernel.
-type ImageRequest struct {
-	Name         string
-	Kernel       entity.KernelID
-	SessionID    entity.SessionID
-	AgentID      entity.AgentID
-	Image        string
-	Architecture string
-}
-
-// KernelMount is a vfolder mount of a kernel.
+// KernelMount is a vfolder mount of a kernel. VolumeID and VolumePath name where the vfolder is:
+// the storage volume and the path relative to its root. VolumeID is nil for a vfolder that is
+// on no managed volume, and VolumePath is empty until the vfolder relative path is recorded.
 type KernelMount struct {
 	VFolderID   entity.VFolderID
+	VolumeID    *entity.StorageVolumeID
+	VolumePath  string
 	Subpath     string
 	Destination string
 	Permission  string
 }
 
-// KernelRequest asks an agent to create a kernel. Name is the id of the kernel, so a
-// repeated request names the same kernel.
+// KernelRequest is the spec of a kernel the runtime prepares (`PrepareKernel`) and creates
+// (`CreateKernel`). Name is the id of the kernel, so a repeated request names the same kernel.
+// RegistryID is the container registry of the image, whose credential the runtime pulls with.
+// DataGID is the group of the files of the vfolders, nil until the runtime config provides it.
 type KernelRequest struct {
 	Name             string
 	Kernel           entity.KernelID
@@ -69,6 +69,7 @@ type KernelRequest struct {
 	AgentID          entity.AgentID
 	Image            string
 	Architecture     string
+	RegistryID       *entity.ContainerRegistryID
 	Resources        []Slot
 	Shmem            *int64
 	Environ          map[string]string
@@ -76,6 +77,7 @@ type KernelRequest struct {
 	PreopenPorts     []int32
 	UID              *int32
 	MainGID          *int32
+	DataGID          *int32
 	SupplementaryGID []int32
 	ClusterMode      ClusterMode
 	ClusterSize      int32
@@ -96,7 +98,9 @@ type KernelReport struct {
 	State    ObservedState
 	AgentID  *entity.AgentID
 	ExitCode *int32
-	At       time.Time
+	// WaitReason is the reason the kernel waits in preparation or in start.
+	WaitReason string
+	At         time.Time
 }
 
 // KernelRef names a kernel and the session it belongs to.

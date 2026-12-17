@@ -88,10 +88,10 @@ func (s *Store) CloneFolderCandidates(ctx context.Context, base, maximum time.Du
 	return ids, nil
 }
 
-// DeleteFolderCandidates returns at most limit purging vfolders whose delete operation is not
+// PurgeFolderCandidates returns at most limit purging vfolders whose delete operation is not
 // running or done, with the backoff of CreateFolderCandidates.
-func (s *Store) DeleteFolderCandidates(ctx context.Context, base, maximum time.Duration, limit int) ([]entity.VFolderID, error) {
-	ids, err := s.q.DeleteFolderCandidates(ctx, s.pool, sqlgen.DeleteFolderCandidatesParams{
+func (s *Store) PurgeFolderCandidates(ctx context.Context, base, maximum time.Duration, limit int) ([]entity.VFolderID, error) {
+	ids, err := s.q.PurgeFolderCandidates(ctx, s.pool, sqlgen.PurgeFolderCandidatesParams{
 		BaseSeconds: base.Seconds(), MaxSeconds: maximum.Seconds(), MaxExponent: maxExponent, Lim: lim(limit),
 	})
 	if err != nil {

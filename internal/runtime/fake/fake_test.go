@@ -63,6 +63,28 @@ func TestAKilledKernelReportsItsExitCodeAndADisappearedOneIsAbsent(t *testing.T)
 	}
 }
 
+func TestHoldPrepareNeverReportsThePreparedState(t *testing.T) {
+	k := fake.NewKernels()
+	k.HoldPrepare("image pull held")
+	if reply, err := k.PrepareKernel(t.Context(), session.KernelRequest{Name: "k1", AgentID: agent()}); err != nil || reply.Rejected {
+		t.Fatalf("reply = %+v, %v, want the request taken", reply, err)
+	}
+	got, err := k.Observe(t.Context(), []string{"k1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got[0].State == session.ObservedPrepared || got[0].WaitReason != "image pull held" {
+		t.Fatalf("report = %+v, want a kernel that waits with the reason and is not prepared", got[0])
+	}
+	k.HoldPrepare("")
+	if _, err := k.PrepareKernel(t.Context(), session.KernelRequest{Name: "k2", AgentID: agent()}); err != nil {
+		t.Fatal(err)
+	}
+	if k.State("k2") != session.ObservedPrepared {
+		t.Fatalf("state = %s, want prepared once the hold ends", k.State("k2"))
+	}
+}
+
 func TestRejectAndFailNext(t *testing.T) {
 	k := fake.NewKernels()
 	k.Reject("k1", "bad", "no")
@@ -71,10 +93,10 @@ func TestRejectAndFailNext(t *testing.T) {
 		t.Fatalf("reply = %+v, %v, want a rejection", reply, err)
 	}
 	k.FailNext(errors.New("down"))
-	if err := k.DeleteKernel(t.Context(), "k1"); err == nil {
-		t.Fatal("DeleteKernel after FailNext = nil, want the error")
+	if err := k.TerminateKernel(t.Context(), "k1"); err == nil {
+		t.Fatal("TerminateKernel after FailNext = nil, want the error")
 	}
-	if err := k.DeleteKernel(t.Context(), "k1"); err != nil {
+	if err := k.TerminateKernel(t.Context(), "k1"); err != nil {
 		t.Fatalf("the failure is for one call: %v", err)
 	}
 }
@@ -90,7 +112,7 @@ func TestANetworkIsCreatedAndDeleted(t *testing.T) {
 	if got[0].State != network.ObservedCreated {
 		t.Fatalf("state = %s, want created", got[0].State)
 	}
-	if err := n.DeleteNetwork(t.Context(), name); err != nil {
+	if err := n.PurgeNetwork(t.Context(), name); err != nil {
 		t.Fatal(err)
 	}
 	got, _ = n.Observe(t.Context(), []string{name})

@@ -13,7 +13,7 @@ const (
 	PhasePurge        = "purge"
 	PhaseCreateFolder = "create_folder"
 	PhaseCloneFolder  = "clone_folder"
-	PhaseDeleteFolder = "delete_folder"
+	PhasePurgeFolder  = "purge_folder"
 )
 
 // Transitions returns the transitions of a vfolder the worker applies. A creating vfolder

@@ -37,6 +37,7 @@ func TestOptionsCompleteErrors(t *testing.T) {
 			Postgres:        db.Options{URL: unreachableURL},
 			ShutdownTimeout: -time.Second,
 		}},
+		{name: "negative session wait timeout", opts: app.Options{Postgres: db.Options{URL: unreachableURL}, SessionWaitTimeout: -time.Second}},
 		{name: "negative lease ttl", opts: app.Options{Postgres: db.Options{URL: unreachableURL}, LeaseTTL: -time.Second}},
 		{name: "negative acquire delay", opts: app.Options{Postgres: db.Options{URL: unreachableURL}, AcquireDelay: -time.Second}},
 		{name: "negative machine workers", opts: app.Options{Postgres: db.Options{URL: unreachableURL}, Machine: reconcile.Options{Workers: -1}}},

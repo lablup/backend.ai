@@ -48,8 +48,8 @@ func (f *Fake) CloneFolder(_ context.Context, req vfolder.CloneRequest) (vfolder
 	return f.answer(req.OperationID), nil
 }
 
-// DeleteFolder records the operation and returns its status.
-func (f *Fake) DeleteFolder(_ context.Context, req vfolder.FolderRequest) (vfolder.Status, error) {
+// PurgeFolder records the operation and returns its status.
+func (f *Fake) PurgeFolder(_ context.Context, req vfolder.FolderRequest) (vfolder.Status, error) {
 	return f.answer(req.OperationID), nil
 }
 

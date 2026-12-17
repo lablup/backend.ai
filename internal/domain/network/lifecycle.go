@@ -42,7 +42,7 @@ const (
 	PhaseBeginPurge   = "begin_purge"
 	PhasePurge        = "purge"
 	PhaseCreateObject = "create_network"
-	PhaseDeleteObject = "delete_network"
+	PhasePurgeObject  = "purge_network"
 	PhaseObserve      = "observe"
 )
 

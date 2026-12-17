@@ -75,7 +75,7 @@ func (r *fakeRuntime) CreateNetwork(context.Context, network.Request) (network.R
 	return r.reply, r.err
 }
 
-func (r *fakeRuntime) DeleteNetwork(context.Context, string) error { return r.err }
+func (r *fakeRuntime) PurgeNetwork(context.Context, string) error { return r.err }
 
 func (r *fakeRuntime) Observe(context.Context, []string) ([]network.Report, error) {
 	return r.reports, nil
@@ -184,7 +184,7 @@ func TestDeleteActionRecordsAnAbsentNetworkAsDeleted(t *testing.T) {
 		t.Fatalf("New: %v", err)
 	}
 	for _, a := range m.Actions() {
-		if a.Phase() != network.PhaseDeleteObject {
+		if a.Phase() != network.PhasePurgeObject {
 			continue
 		}
 		got, err := a.Apply(context.Background(), rows(network.StatePurging, network.DesiredPurged, id))

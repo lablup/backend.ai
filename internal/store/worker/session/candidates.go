@@ -95,6 +95,7 @@ func anyFailedParams(t session.Transition, sc session.Scan) sqlgen.AnyKernelFail
 	return sqlgen.AnyKernelFailedCandidatesParams{
 		FromState: string(t.From), DesiredState: string(t.Desired), Phase: phaseOf(t.Phase),
 		BaseSeconds: sc.Base.Seconds(), MaxSeconds: sc.Maximum.Seconds(), MaxExponent: maxExponent, Lim: lim(sc.Limit),
+		WaitTimeoutSeconds: sc.WaitTimeout.Seconds(),
 	}
 }
 

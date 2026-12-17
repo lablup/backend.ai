@@ -3,6 +3,9 @@ package sessionmachine_test
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -59,6 +62,12 @@ func newEnv(t *testing.T) *env {
 // ends. A second start with the same holder after stop is a restart of the worker.
 func (e *env) start(rt sessionmachine.Runtime) (stop func()) {
 	e.t.Helper()
+	return e.startWith(rt, sessionmachine.Options{})
+}
+
+// startWith is start with the options of the session Machine.
+func (e *env) startWith(rt sessionmachine.Runtime, so sessionmachine.Options) (stop func()) {
+	e.t.Helper()
 	leases, err := leasestore.New(e.pool)
 	if err != nil {
 		e.t.Fatal(err)
@@ -88,7 +97,7 @@ func (e *env) start(rt sessionmachine.Runtime) (stop func()) {
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	ses, err := sessionmachine.New(store, set.Sessions...)
+	ses, err := sessionmachine.New(store, so, set.Sessions...)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -191,12 +200,51 @@ func equal(a, b []string) bool {
 	return true
 }
 
-// A session goes from pending to running with the fake runtime, with a history row for each state.
+// flaky is the fake runtime whose first prepare request and first terminate request fail, so the
+// history gets a row for the phase of each.
+type flaky struct {
+	*fake.Kernels
+	prepared   atomic.Bool
+	terminated atomic.Bool
+}
+
+func (f *flaky) PrepareKernel(ctx context.Context, r session.KernelRequest) (session.Reply, error) {
+	if !f.prepared.Swap(true) {
+		return session.Reply{}, errors.New("the first prepare fails")
+	}
+	return f.Kernels.PrepareKernel(ctx, r)
+}
+
+func (f *flaky) TerminateKernel(ctx context.Context, name string) error {
+	if !f.terminated.Swap(true) {
+		return errors.New("the first terminate fails")
+	}
+	return f.Kernels.TerminateKernel(ctx, name)
+}
+
+// phases returns the phases of the history rows of the session.
+func (e *env) phases(id uuid.UUID) []string {
+	e.t.Helper()
+	rows, err := e.pool.Query(e.t.Context(), `SELECT DISTINCT phase FROM transition_history
+		WHERE target_type = 'session' AND target_id = $1 AND phase IS NOT NULL ORDER BY phase`, id)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return got
+}
+
+// A session goes from pending to running with the fake runtime, with a history row for each
+// state, and from running to terminated after the desired state terminated. The history rows of
+// the Actions carry the phases prepare_kernels and terminate_kernels.
 func TestASessionRunsOnTheFakeRuntime(t *testing.T) {
 	e := newEnv(t)
 	e.AddAgent(agentAID(), e.GroupA, 8)
 	id, kernel := e.AddSession(e.GroupA, "run")
-	rt := fake.NewKernels()
+	rt := &flaky{Kernels: fake.NewKernels()}
 	e.start(rt)
 	e.waitState(id, "running")
 	want := []string{"preparing", "creating", "running"}
@@ -208,6 +256,14 @@ func TestASessionRunsOnTheFakeRuntime(t *testing.T) {
 	}
 	if n := rt.Creates(kernel.String()); n != 1 {
 		t.Fatalf("create requests = %d, want 1", n)
+	}
+	e.setDesired(id, "terminated", false)
+	e.waitState(id, "terminated")
+	phases := e.phases(id)
+	for _, p := range []string{session.PhasePrepareKernels, session.PhaseTerminateKernels} {
+		if !slices.Contains(phases, p) {
+			t.Fatalf("history phases = %v, want %s among them", phases, p)
+		}
 	}
 }
 
@@ -279,10 +335,32 @@ func TestAKernelThatDisappearsEndsTheSessionAndFreesTheAgent(t *testing.T) {
 	}
 }
 
+// A kernel the runtime never reports prepared ends its session in terminated after the wait
+// timeout, and the history row of the failure has the reason.
+func TestASessionThatNeverGetsPreparedFailsAfterTheWaitTimeout(t *testing.T) {
+	e := newEnv(t)
+	e.AddAgent(agentAID(), e.GroupA, 8)
+	id, _ := e.AddSession(e.GroupA, "never prepared")
+	rt := fake.NewKernels()
+	rt.HoldPrepare("ImagePullBackOff")
+	e.startWith(rt, sessionmachine.Options{WaitTimeout: time.Second})
+	e.waitState(id, "terminated")
+	var code, message string
+	err := e.pool.QueryRow(t.Context(), `SELECT error_code, message FROM transition_history
+		WHERE target_type = 'session' AND target_id = $1 AND category = 'state' AND result = 'failure' AND phase = 'fail'
+		ORDER BY created_at DESC, id DESC LIMIT 1`, id).Scan(&code, &message)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code != "prepare_timeout" || !strings.Contains(message, "ImagePullBackOff") {
+		t.Fatalf("failure = %s %q, want prepare_timeout with the wait reason", code, message)
+	}
+}
+
 // unreachable is a runtime no call reaches.
 type unreachable struct{}
 
-func (unreachable) PrepareImage(context.Context, session.ImageRequest) (session.Reply, error) {
+func (unreachable) PrepareKernel(context.Context, session.KernelRequest) (session.Reply, error) {
 	return session.Reply{}, errors.New("unreachable")
 }
 
@@ -290,7 +368,7 @@ func (unreachable) CreateKernel(context.Context, session.KernelRequest) (session
 	return session.Reply{}, errors.New("unreachable")
 }
 
-func (unreachable) DeleteKernel(context.Context, string) error { return errors.New("unreachable") }
+func (unreachable) TerminateKernel(context.Context, string) error { return errors.New("unreachable") }
 
 func (unreachable) Observe(context.Context, []string) ([]session.KernelReport, error) {
 	return nil, errors.New("unreachable")

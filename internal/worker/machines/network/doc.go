@@ -6,7 +6,7 @@
 //   - begin_purge: a moved network is Done, one an unfinished session names is Wait.
 //   - purge: a deleted network is Done, one a session names is Wait, any other Stale.
 //
-// The Actions create_network (creating) and delete_network (purging) ask the runtime and record
+// The Actions create_network (creating) and purge_network (purging) ask the runtime and record
 // its report: Applied when the report changed an observed state or the runtime gave up, Retry
 // when the call failed, Done otherwise. Without a Runtime the Machine has no Actions.
 package networkmachine
