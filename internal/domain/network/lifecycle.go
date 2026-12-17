@@ -93,16 +93,19 @@ type Reply struct {
 	Message  string
 }
 
-// Request asks the runtime to create or delete the network of a name. EnvironmentID is the
-// execution environment of the agents of the kernels that use the network, nil when they are on
-// agents no environment reported or none is placed yet. Mixed is true when those agents belong
-// to more than one environment: no runtime can hold such a network, so the create is rejected.
+// Request asks the runtime to create the network of a name. EnvironmentID is the execution
+// environment that holds the network: the stored one, or at create the environment of the agents
+// of the kernels that use it. It is nil for a network no environment holds, which the default
+// runtime serves. Mixed is true when those agents belong to more than one environment: no runtime
+// can hold such a network, so the create is rejected. Pending is true while a kernel that uses
+// the network has no agent, so its environment is not known yet.
 type Request struct {
 	Name          string
 	Driver        string
 	ID            entity.NetworkID
 	EnvironmentID *entity.ExecutionEnvironmentID
 	Mixed         bool
+	Pending       bool
 }
 
 // Target names a network in a runtime and the execution environment whose runtime holds it.
@@ -114,6 +117,10 @@ type Target struct {
 // CodeMixedEnvironments is the code of the rejection of a network whose kernels are placed in
 // more than one execution environment.
 const CodeMixedEnvironments = "mixed_execution_environments"
+
+// CodeWaitingForPlacement is the code of the wait of a create until every kernel that uses the
+// network has an agent.
+const CodeWaitingForPlacement = "waiting_for_placement"
 
 // Report is what the runtime knows of a network.
 type Report struct {
@@ -135,6 +142,8 @@ type Answer struct {
 	ID    entity.NetworkID
 	Reply Reply
 	Err   string
+	// Code is the error code recorded with Err; empty is the code of an unavailable runtime.
+	Code string
 }
 
 // ActionOutcome is what recording the answers did: the networks whose request failed and is

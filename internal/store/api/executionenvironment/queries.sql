@@ -44,10 +44,6 @@ WHERE id = @id;
 -- An agent the environment reported, with the kernels placed on it, keeps the environment.
 SELECT EXISTS (SELECT 1 FROM agents x WHERE x.execution_environment_id = @id);
 
--- name: DeleteExecutionEnvironmentLease :exec
--- The lease row of a purged environment: nobody holds it any more.
-DELETE FROM leases WHERE name = @name;
-
 -- name: GetCredentialType :one
 SELECT type
 FROM credentials

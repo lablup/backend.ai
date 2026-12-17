@@ -858,6 +858,7 @@ const (
 	NetworksCreatedAt                                                  Col[time.Time]                           = "networks.created_at"
 	NetworksDesiredState                                               Col[string]                              = "networks.desired_state"
 	NetworksDriver                                                     Col[string]                              = "networks.driver"
+	NetworksExecutionEnvironmentID                                     Col[entity.ExecutionEnvironmentID]       = "networks.execution_environment_id"
 	NetworksID                                                         Col[entity.NetworkID]                    = "networks.id"
 	NetworksName                                                       Col[string]                              = "networks.name"
 	NetworksProjectID                                                  Col[entity.ProjectID]                    = "networks.project_id"

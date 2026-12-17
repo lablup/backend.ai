@@ -17,10 +17,19 @@ type Source interface {
 	List(ctx context.Context) ([]executionenvironment.Registration, error)
 }
 
+// LeasePruner deletes the leases of the environments that no longer exist. The lease store
+// implements it (`store/worker/lease`); it deletes only the expired lease of an environment whose
+// row is gone.
+type LeasePruner interface {
+	DeleteRemovedEnvironmentLeases(ctx context.Context, prefix string) (int, error)
+}
+
 // SyncOptions tunes the Syncer.
 type SyncOptions struct {
 	// Interval is the time between two reads of the registered environments.
 	Interval time.Duration
+	// Leases deletes the lease rows of removed environments after each read. Nil keeps them.
+	Leases LeasePruner
 }
 
 // Validate checks the options.
@@ -75,5 +84,11 @@ func (s *Syncer) Sync(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return s.reg.Sync(ctx, regs)
+	err = s.reg.Sync(ctx, regs)
+	if s.opts.Leases != nil {
+		if _, pruneErr := s.opts.Leases.DeleteRemovedEnvironmentLeases(ctx, executionenvironment.LeasePrefix); pruneErr != nil {
+			err = errors.Join(err, pruneErr)
+		}
+	}
+	return err
 }

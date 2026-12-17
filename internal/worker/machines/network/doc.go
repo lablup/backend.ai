@@ -9,7 +9,10 @@
 // The Actions create_network (creating) and purge_network (purging) ask the runtime and record
 // its report: Applied when the report changed an observed state or the runtime gave up, Retry
 // when the call failed, Done otherwise. The Runtime takes the environment of the network
-// (`network.Request.EnvironmentID`, `network.Target`), which the store derives from the agents of
-// the kernels of its sessions. A network of sessions in more than one environment is answered
-// `Rejected` with `network.CodeMixedEnvironments` on create and read as deleted on purge. Without a Runtime the Machine has no Actions.
+// (`network.Request.EnvironmentID`, `network.Target`). The store derives it from the agents of the
+// kernels when the network is created and stores it on the network row; purge and observe read
+// the stored one. A create waits (Retry, `network.CodeWaitingForPlacement`) until every kernel of
+// the sessions that name the network has an agent, and a network of sessions in more than one
+// environment is answered `Rejected` with `network.CodeMixedEnvironments`. Without a Runtime the
+// Machine has no Actions.
 package networkmachine

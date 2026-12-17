@@ -45,11 +45,25 @@ func TestCreateKeepsTheDataGidAndTheResourceGroup(t *testing.T) {
 }
 
 func TestUpdateKeepsTheClearOfTheDataGid(t *testing.T) {
-	in := updateInput(gen.UpdateExecutionEnvironmentInput{DataGid: patch.Null[int](), NodePoolLabel: patch.Set("pool")})
+	in, err := updateInput(gen.UpdateExecutionEnvironmentInput{DataGid: patch.Null[int](), NodePoolLabel: patch.Set("pool")})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !in.DataGID.IsNull() || in.NodePoolLabel.IsOmitted() {
 		t.Fatalf("update input = %+v, want the data gid cleared and the label set", in)
 	}
-	if left := updateInput(gen.UpdateExecutionEnvironmentInput{}); !left.DataGID.IsOmitted() || !left.CABundle.IsOmitted() {
+	if left, err := updateInput(gen.UpdateExecutionEnvironmentInput{}); err != nil || !left.DataGID.IsOmitted() || !left.CABundle.IsOmitted() {
 		t.Fatalf("a field left out = %+v, want it omitted", left)
+	}
+}
+
+func TestUpdateRejectsADataGidOutOfRange(t *testing.T) {
+	for _, v := range []int{-1, 2147483648, 1 << 40} {
+		if _, err := updateInput(gen.UpdateExecutionEnvironmentInput{DataGid: patch.Set(v)}); err == nil {
+			t.Errorf("data gid %d was accepted", v)
+		}
+	}
+	if in, err := updateInput(gen.UpdateExecutionEnvironmentInput{DataGid: patch.Set(2147483647)}); err != nil || in.DataGID.IsOmitted() {
+		t.Fatalf("the largest data gid = %+v, %v, want it set", in, err)
 	}
 }

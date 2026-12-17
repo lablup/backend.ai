@@ -12,6 +12,7 @@
 //   - Get, BulkGet, Update, PartialBulkUpdate and GlobalSearch are one line each that calls
 //     internal/store/api/standard with executionEnvironmentRows.
 //   - Purge and PartialBulkPurge delete the row in the request (row.Purge, which tears the
-//     graph node down) and the lease row of the environment. An environment that an agent
-//     still names is a conflict (the FK is RESTRICT).
+//     graph node down). An environment that an agent or a network still names is a conflict
+//     (the FK is RESTRICT). The lease row is the worker's table: the worker deletes it once
+//     the environment is gone (store/worker/lease).
 package executionenvironmentstore

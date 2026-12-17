@@ -103,25 +103,42 @@ func parse(kind string, rawSettings, rawSecret []byte) (login, error) {
 	}
 	switch kind {
 	case credential.KindBasic:
+		if sec.Password == "" {
+			return login{}, errors.New("the password of the basic credential is empty")
+		}
 		return login{Username: st.Username, Password: sec.Password}, nil
 	case credential.KindToken:
 		user := st.Username
 		if user == "" {
 			user = tokenUser
 		}
+		if sec.Token == "" {
+			return login{}, errors.New("the token of the token credential is empty")
+		}
 		return login{Username: user, Password: sec.Token}, nil
 	}
 	return login{}, fmt.Errorf("the credential kind %q is not a login", kind)
 }
 
-// hostOf returns the host of the URL of a registry, the key of its entry in a Docker config.
+// dockerHubHost is the host of the Docker Hub registry URL, and dockerHubKey the key the kubelet
+// matches for an image of `docker.io`.
+const (
+	dockerHubHost = "registry-1.docker.io"
+	dockerHubKey  = "https://index.docker.io/v1/"
+)
+
+// hostOf returns the key of the entry of a registry in a Docker config: the host of its URL, and
+// for Docker Hub the key the kubelet matches for `docker.io` images.
 func hostOf(raw string) (string, error) {
 	u, err := url.Parse(raw)
 	if err != nil {
 		return "", fmt.Errorf("parse the URL: %w", err)
 	}
-	if u.Host == "" {
+	switch u.Host {
+	case "":
 		return raw, nil
+	case dockerHubHost:
+		return dockerHubKey, nil
 	}
 	return u.Host, nil
 }

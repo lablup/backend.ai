@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -35,8 +36,8 @@ func New(pool *pgxpool.Pool, secrets *secret.Pool) (*Store, error) {
 }
 
 // List returns every execution environment in the order of its id, with the material of a ready
-// credential. A credential that does not
-// decrypt is an error that names the environment.
+// credential. An environment whose credential does not decrypt is left out of the list and
+// logged, so the others are still built.
 func (s *Store) List(ctx context.Context) ([]executionenvironment.Registration, error) {
 	rows, err := s.q.ListRegistrations(ctx, s.pool)
 	if err != nil {
@@ -67,7 +68,8 @@ func (s *Store) List(ctx context.Context) ([]executionenvironment.Registration, 
 		if r.CredentialID != nil && r.CredentialKind.Valid {
 			plain, err := s.secret.Decrypt(ctx, r.CredentialSecret.String)
 			if err != nil {
-				return nil, fmt.Errorf("decrypt the credential of the execution environment %s: %w", r.Name, err)
+				slog.ErrorContext(ctx, "decrypt the credential of the execution environment failed; the environment is left out", "environment", r.Name, "error", err)
+				continue
 			}
 			reg.Credential = &executionenvironment.CredentialMaterial{Kind: r.CredentialKind.String, Settings: r.CredentialSettings, Secret: []byte(plain)}
 		}

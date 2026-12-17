@@ -153,7 +153,7 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[executio
 func (updateSpec) Guards() []row.Guard { return nil }
 
 // purgeSpec is the row.Purger of an execution environment. An environment that agents name is a
-// conflict. The lease row of the environment goes with it.
+// conflict. The lease row is the worker's: it deletes it once the environment is gone.
 type purgeSpec struct {
 	q  *sqlgen.Queries
 	id entity.ExecutionEnvironmentID
@@ -164,13 +164,7 @@ func (p purgeSpec) Purge(ctx context.Context, tx pgx.Tx) (bool, error) {
 	if err != nil {
 		return false, db.TranslateError(err, executionenvironment.Type(), errcode.Purge)
 	}
-	if n == 0 {
-		return false, nil
-	}
-	if err := p.q.DeleteExecutionEnvironmentLease(ctx, tx, executionenvironment.LeaseName(p.id)); err != nil {
-		return false, db.TranslateError(err, executionenvironment.Type(), errcode.Purge)
-	}
-	return true, nil
+	return n > 0, nil
 }
 
 func (p purgeSpec) Target() entity.RuntimeID { return p.id.Runtime() }

@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/restfilter"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -40,6 +41,10 @@ func Mount(mux *http.ServeMux, baseURL string, ops executionenvironmentapi.Ops, 
 // AdminCreateExecutionEnvironment registers an execution environment.
 func (h *Handler) AdminCreateExecutionEnvironment(ctx context.Context, req gen.AdminCreateExecutionEnvironmentRequestObject) (gen.AdminCreateExecutionEnvironmentResponseObject, error) {
 	b := req.Body
+	dataGID, err := gid(errcode.Create, b.DataGid)
+	if err != nil {
+		return nil, err
+	}
 	v, err := h.ops.Create(ctx, executionenvironment.CreateInput{
 		Name:            b.Name,
 		Kind:            executionenvironment.Kind(b.Kind),
@@ -48,7 +53,7 @@ func (h *Handler) AdminCreateExecutionEnvironment(ctx context.Context, req gen.A
 		CredentialID:    credentialID(b.CredentialId),
 		Namespace:       b.Namespace,
 		ResourceGroupID: entity.NewID[entity.ResourceGroupKind](b.ResourceGroupId),
-		DataGID:         gid(b.DataGid),
+		DataGID:         dataGID,
 		NodePoolLabel:   b.NodePoolLabel,
 	})
 	if err != nil {
@@ -95,7 +100,11 @@ func (h *Handler) AdminSearchExecutionEnvironments(ctx context.Context, req gen.
 
 // UpdateExecutionEnvironment changes the fields sent.
 func (h *Handler) UpdateExecutionEnvironment(ctx context.Context, req gen.UpdateExecutionEnvironmentRequestObject) (gen.UpdateExecutionEnvironmentResponseObject, error) {
-	v, err := h.ops.Update(ctx, environmentID(req.ExecutionEnvironmentId), updateInput(*req.Body))
+	in, err := updateInput(*req.Body)
+	if err != nil {
+		return nil, err
+	}
+	v, err := h.ops.Update(ctx, environmentID(req.ExecutionEnvironmentId), in)
 	if err != nil {
 		return nil, err
 	}
@@ -123,40 +132,51 @@ func credentialID(id *openapi_types.UUID) *entity.CredentialID {
 	return &v
 }
 
-func gid(v *int) *int32 {
+func gid(op errcode.Operation, v *int) (*int32, error) {
 	if v == nil {
-		return nil
+		return nil, nil
 	}
-	g := int32(*v)
-	return &g
+	g, err := executionenvironment.DataGID(op, *v)
+	if err != nil {
+		return nil, err
+	}
+	return &g, nil
 }
 
-func gidPatch(v patch.Value[int]) patch.Value[int32] {
+func gidPatch(v patch.Value[int]) (patch.Value[int32], error) {
 	g, ok := v.Get()
 	switch {
 	case ok:
-		return patch.Set(int32(g))
+		n, err := executionenvironment.DataGID(errcode.Update, g)
+		if err != nil {
+			return patch.Omit[int32](), err
+		}
+		return patch.Set(n), nil
 	case v.IsNull():
-		return patch.Null[int32]()
+		return patch.Null[int32](), nil
 	default:
-		return patch.Omit[int32]()
+		return patch.Omit[int32](), nil
 	}
 }
 
-func updateInput(b gen.UpdateExecutionEnvironmentInput) executionenvironment.UpdateInput {
+func updateInput(b gen.UpdateExecutionEnvironmentInput) (executionenvironment.UpdateInput, error) {
+	dataGID, err := gidPatch(b.DataGid)
+	if err != nil {
+		return executionenvironment.UpdateInput{}, err
+	}
 	in := executionenvironment.UpdateInput{
 		APIAddress:    b.ApiAddress,
 		CABundle:      b.CaBundle,
 		CredentialID:  credentialID(b.CredentialId),
 		Namespace:     b.Namespace,
-		DataGID:       gidPatch(b.DataGid),
+		DataGID:       dataGID,
 		NodePoolLabel: b.NodePoolLabel,
 	}
 	if b.ResourceGroupId != nil {
 		g := entity.NewID[entity.ResourceGroupKind](*b.ResourceGroupId)
 		in.ResourceGroupID = &g
 	}
-	return in
+	return in, nil
 }
 
 func response(v executionenvironment.ExecutionEnvironment) gen.ExecutionEnvironment {

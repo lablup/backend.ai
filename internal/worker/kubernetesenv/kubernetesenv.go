@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/lablup/backend.ai/internal/domain/agent"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -67,7 +68,7 @@ func (f Factory) Build(ctx context.Context, reg executionenvironment.Registratio
 	if err != nil {
 		return nil, fmt.Errorf("build the runtime of the execution environment %s: %w", reg.Name, err)
 	}
-	return &env{rt: rt}, nil
+	return newEnv(rt), nil
 }
 
 // tokenOf reads the token of the credential of the registration.
@@ -111,6 +112,16 @@ func (d directory) AgentID(ctx context.Context, node string) (entity.AgentID, bo
 // env is the Environment of a Kubernetes runtime.
 type env struct {
 	rt *kubernetes.Runtime
+	// closed ends when Close is called; the watch routines run under it.
+	closed  context.Context
+	close   context.CancelFunc
+	running sync.WaitGroup
+}
+
+func newEnv(rt *kubernetes.Runtime) *env {
+	e := &env{rt: rt}
+	e.closed, e.close = context.WithCancel(context.Background())
+	return e
 }
 
 func (e *env) Kernels() environment.KernelRuntime   { return e.rt.Kernels() }
@@ -118,9 +129,33 @@ func (e *env) Networks() environment.NetworkRuntime { return e.rt.Networks() }
 
 func (e *env) Nodes(ctx context.Context) ([]agent.Report, error) { return e.rt.Nodes(ctx) }
 
-// Routine is the watch routine that fills the cache the runtime answers Observe from.
-func (e *env) Routine() routine.Routine { return e.rt.Routine() }
+// Synced reports whether the cache of the runtime has listed the cluster.
+func (e *env) Synced() bool { return e.rt.Synced() }
 
-// Close releases nothing: the watch routine ends with the job that runs it and the client holds
-// no connection that needs closing.
-func (*env) Close() error { return nil }
+// Routine is the watch routine that fills the cache the runtime answers Observe from. Close
+// stops it.
+func (e *env) Routine() routine.Routine { return watch{e: e} }
+
+// Close stops the watch routines that run and waits for them, so the informers of the runtime
+// end before the environment is replaced.
+func (e *env) Close() error {
+	e.close()
+	e.running.Wait()
+	return nil
+}
+
+// watch runs the watch routine of the runtime; it ends when its context ends or the environment
+// is closed.
+type watch struct{ e *env }
+
+func (watch) Name() string { return "kubernetes watch" }
+
+func (w watch) Run(ctx context.Context) error {
+	w.e.running.Add(1)
+	defer w.e.running.Done()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stop := context.AfterFunc(w.e.closed, cancel)
+	defer stop()
+	return w.e.rt.Routine().Run(ctx)
+}

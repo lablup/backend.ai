@@ -2,6 +2,7 @@ package executionenvironment
 
 import (
 	"fmt"
+	"math"
 	"net/url"
 	"strings"
 	"time"
@@ -71,13 +72,14 @@ func Type() entity.Type { return entity.ExecutionEnvironmentKind{}.Type() }
 
 // LeaseName is the name of the lease of an environment in the `leases` table: the worker that
 // holds it runs the watch and the node report of the environment.
-func LeaseName(id entity.ExecutionEnvironmentID) string { return leasePrefix + id.String() }
+func LeaseName(id entity.ExecutionEnvironmentID) string { return LeasePrefix + id.String() }
 
-const leasePrefix = "execution_environment:"
+// LeasePrefix starts the lease name of every environment.
+const LeasePrefix = "execution_environment:"
 
 // ParseLeaseName returns the environment a lease name of LeaseName names.
 func ParseLeaseName(name string) (entity.ExecutionEnvironmentID, error) {
-	text, ok := strings.CutPrefix(name, leasePrefix)
+	text, ok := strings.CutPrefix(name, LeasePrefix)
 	if !ok {
 		return entity.ExecutionEnvironmentID{}, fmt.Errorf("%q is not the lease of an execution environment", name)
 	}
@@ -175,6 +177,18 @@ func optional(v string, set bool) *string {
 		return nil
 	}
 	return &v
+}
+
+// MaxDataGID is the largest group id of the files of the vfolders.
+const MaxDataGID = math.MaxInt32
+
+// DataGID converts the data gid of a request, an int, to the stored int32. A value out of 0 to
+// MaxDataGID is an invalid input; the conversion is checked before it can wrap.
+func DataGID(op errcode.Operation, v int) (int32, error) {
+	if v < 0 || v > MaxDataGID {
+		return 0, invalid(op, fmt.Sprintf("data_gid is 0 to %d", MaxDataGID))
+	}
+	return int32(v), nil
 }
 
 func invalid(op errcode.Operation, msg string) error {

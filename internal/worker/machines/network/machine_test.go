@@ -69,15 +69,24 @@ type fakeRuntime struct {
 	reply   network.Reply
 	err     error
 	reports []network.Report
+
+	created []network.Request
+	purged  []network.Target
+	asked   []network.Target
 }
 
-func (r *fakeRuntime) CreateNetwork(context.Context, network.Request) (network.Reply, error) {
+func (r *fakeRuntime) CreateNetwork(_ context.Context, req network.Request) (network.Reply, error) {
+	r.created = append(r.created, req)
 	return r.reply, r.err
 }
 
-func (r *fakeRuntime) PurgeNetwork(context.Context, network.Target) error { return r.err }
+func (r *fakeRuntime) PurgeNetwork(_ context.Context, t network.Target) error {
+	r.purged = append(r.purged, t)
+	return r.err
+}
 
-func (r *fakeRuntime) Observe(context.Context, []network.Target) ([]network.Report, error) {
+func (r *fakeRuntime) Observe(_ context.Context, targets []network.Target) ([]network.Report, error) {
+	r.asked = append(r.asked, targets...)
 	return r.reports, nil
 }
 
@@ -215,5 +224,82 @@ func TestAFailedCallIsRecordedAsAnError(t *testing.T) {
 	}
 	if len(s.recorded.List) != 1 || s.recorded.List[0].Err != "unreachable" {
 		t.Fatalf("recorded %+v, want one answer with the error", s.recorded.List)
+	}
+}
+
+func createAction(t *testing.T, m *networkmachine.Machine) reconcile.Action[network.State, network.DesiredState] {
+	t.Helper()
+	for _, a := range m.Actions() {
+		if a.Phase() == network.PhaseCreateObject {
+			return a
+		}
+	}
+	t.Fatal("no create action")
+	return nil
+}
+
+func TestACreateOfNetworkWhoseKernelsAreInMoreThanOneEnvironmentIsRejected(t *testing.T) {
+	id := newNetwork()
+	s := &fakeStore{reqs: []network.Request{{ID: id, Mixed: true}}}
+	rt := &fakeRuntime{}
+	m, err := networkmachine.New(s, rt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := createAction(t, m).Apply(context.Background(), rows(network.StateCreating, network.NoRequest, id)); err != nil {
+		t.Fatal(err)
+	}
+	if len(rt.created) != 0 {
+		t.Fatal("the runtime was asked to create a network of mixed environments")
+	}
+	if len(s.recorded.List) != 1 || !s.recorded.List[0].Reply.Rejected || s.recorded.List[0].Reply.Code != network.CodeMixedEnvironments {
+		t.Fatalf("recorded %+v, want a rejection with the mixed code", s.recorded.List)
+	}
+}
+
+func TestACreateWaitsWithAReasonUntilEveryKernelHasAnAgent(t *testing.T) {
+	id := newNetwork()
+	s := &fakeStore{reqs: []network.Request{{ID: id, Pending: true}}, answers: network.ActionOutcome{Retry: []entity.NetworkID{id}}}
+	rt := &fakeRuntime{}
+	m, err := networkmachine.New(s, rt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := createAction(t, m).Apply(context.Background(), rows(network.StateCreating, network.NoRequest, id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rt.created) != 0 || len(rt.asked) != 0 {
+		t.Fatal("the runtime was asked about a network whose environment is not known")
+	}
+	if len(s.recorded.List) != 1 || s.recorded.List[0].Code != network.CodeWaitingForPlacement || s.recorded.List[0].Err == "" {
+		t.Fatalf("recorded %+v, want a wait with its reason", s.recorded.List)
+	}
+	if got[0].Kind != reconcile.Retry {
+		t.Fatalf("result = %s, want retry", got[0].Kind)
+	}
+}
+
+func TestAPurgeAndAnObservationUseTheStoredEnvironment(t *testing.T) {
+	id := newNetwork()
+	env := entity.NewID[entity.ExecutionEnvironmentKind](uuid.Must(uuid.NewV7()))
+	s := &fakeStore{reqs: []network.Request{{ID: id, EnvironmentID: &env}}}
+	rt := &fakeRuntime{}
+	m, err := networkmachine.New(s, rt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range m.Actions() {
+		if a.Phase() == network.PhasePurgeObject {
+			if _, err := a.Apply(context.Background(), rows(network.StatePurging, network.DesiredPurged, id)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if len(rt.purged) != 1 || rt.purged[0].EnvironmentID == nil || *rt.purged[0].EnvironmentID != env {
+		t.Fatalf("purged %+v, want the stored environment", rt.purged)
+	}
+	if len(rt.asked) != 1 || rt.asked[0].EnvironmentID == nil || *rt.asked[0].EnvironmentID != env {
+		t.Fatalf("observed %+v, want the stored environment", rt.asked)
 	}
 }

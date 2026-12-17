@@ -397,6 +397,33 @@ func TestObserveTurnsAMissingRunningKernelIntoTerminatedAndLeavesACreatingOne(t 
 	}
 }
 
+func TestAKernelLeftOutOfTheObservationIsNeverRecordedAsTerminated(t *testing.T) {
+	for _, state := range []session.KernelState{session.KernelRunning, session.KernelTerminating, session.KernelCreating} {
+		k := newKernel()
+		s := &fakeStore{}
+		rt := &fakeRuntime{}
+		set, err := sessionmachine.Actions(s, rt)
+		if err != nil {
+			t.Fatalf("Actions: %v", err)
+		}
+		for _, a := range set.Kernels {
+			if a.State() != state {
+				continue
+			}
+			got, err := a.Apply(context.Background(), []sessionmachine.KernelRow{{ID: entity.RuntimeID{Type: kernelType(), UUID: k.UUID()}, State: state}})
+			if err != nil {
+				t.Fatalf("%s: Apply: %v", state, err)
+			}
+			if len(s.reports) != 0 {
+				t.Fatalf("%s: recorded %+v, want nothing for a kernel the runtime did not answer for", state, s.reports)
+			}
+			if got[0].Kind != reconcile.Done {
+				t.Fatalf("%s: result %s, want done", state, got[0].Kind)
+			}
+		}
+	}
+}
+
 // noLeases, noFailures and nowClock satisfy the worker's dependencies for a registration test.
 type noLeases struct{}
 

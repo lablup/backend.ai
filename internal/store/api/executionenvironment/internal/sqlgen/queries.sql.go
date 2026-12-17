@@ -61,16 +61,6 @@ func (q *Queries) CreateExecutionEnvironment(ctx context.Context, db DBTX, arg C
 	return i, err
 }
 
-const deleteExecutionEnvironmentLease = `-- name: DeleteExecutionEnvironmentLease :exec
-DELETE FROM leases WHERE name = $1
-`
-
-// The lease row of a purged environment: nobody holds it any more.
-func (q *Queries) DeleteExecutionEnvironmentLease(ctx context.Context, db DBTX, name string) error {
-	_, err := db.Exec(ctx, deleteExecutionEnvironmentLease, name)
-	return err
-}
-
 const executionEnvironmentInUse = `-- name: ExecutionEnvironmentInUse :one
 SELECT EXISTS (SELECT 1 FROM agents x WHERE x.execution_environment_id = $1)
 `

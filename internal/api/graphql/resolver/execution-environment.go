@@ -8,6 +8,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/compat"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -29,12 +30,15 @@ func executionEnvironmentCredentialID(id *uuid.UUID) *entity.CredentialID {
 	return &v
 }
 
-func executionEnvironmentGID(v *int) *int32 {
+func executionEnvironmentGID(op errcode.Operation, v *int) (*int32, error) {
 	if v == nil {
-		return nil
+		return nil, nil
 	}
-	g := int32(*v)
-	return &g
+	g, err := executionenvironment.DataGID(op, *v)
+	if err != nil {
+		return nil, err
+	}
+	return &g, nil
 }
 
 func executionEnvironmentNode(v executionenvironment.ExecutionEnvironment) *gen.ExecutionEnvironment {
@@ -70,7 +74,11 @@ func executionEnvironmentPage(res query.Result[executionenvironment.ExecutionEnv
 	return out
 }
 
-func executionEnvironmentCreateInput(in gen.CreateExecutionEnvironmentInput) executionenvironment.CreateInput {
+func executionEnvironmentCreateInput(in gen.CreateExecutionEnvironmentInput) (executionenvironment.CreateInput, error) {
+	dataGID, err := executionEnvironmentGID(errcode.Create, in.DataGid)
+	if err != nil {
+		return executionenvironment.CreateInput{}, err
+	}
 	return executionenvironment.CreateInput{
 		Name:            in.Name,
 		Kind:            executionenvironment.Kind(in.Kind),
@@ -79,14 +87,15 @@ func executionEnvironmentCreateInput(in gen.CreateExecutionEnvironmentInput) exe
 		CredentialID:    executionEnvironmentCredentialID(in.CredentialID),
 		Namespace:       in.Namespace,
 		ResourceGroupID: entity.NewID[entity.ResourceGroupKind](in.ResourceGroupID),
-		DataGID:         executionEnvironmentGID(in.DataGid),
+		DataGID:         dataGID,
 		NodePoolLabel:   in.NodePoolLabel,
-	}
+	}, nil
 }
 
 // executionEnvironmentUpdateInput converts an update input. A field that is nil or left out is
-// omitted; the CA bundle, the data gid and the node pool label sent as null are cleared.
-func executionEnvironmentUpdateInput(in gen.UpdateExecutionEnvironmentInput) executionenvironment.UpdateInput {
+// omitted; the CA bundle, the data gid and the node pool label sent as null are cleared. A data
+// gid out of range is an error.
+func executionEnvironmentUpdateInput(in gen.UpdateExecutionEnvironmentInput) (executionenvironment.UpdateInput, error) {
 	out := executionenvironment.UpdateInput{
 		APIAddress:   in.APIAddress,
 		CredentialID: executionEnvironmentCredentialID(in.CredentialID),
@@ -96,20 +105,28 @@ func executionEnvironmentUpdateInput(in gen.UpdateExecutionEnvironmentInput) exe
 		g := entity.NewID[entity.ResourceGroupKind](*in.ResourceGroupID)
 		out.ResourceGroupID = &g
 	}
-	out.DataGID = executionEnvironmentGIDPatch(in.DataGid.ValueOK())
+	dataGID, err := executionEnvironmentGIDPatch(in.DataGid.ValueOK())
+	if err != nil {
+		return executionenvironment.UpdateInput{}, err
+	}
+	out.DataGID = dataGID
 	out.CABundle = executionEnvironmentClearable(in.CaBundle.ValueOK())
 	out.NodePoolLabel = executionEnvironmentClearable(in.NodePoolLabel.ValueOK())
-	return out
+	return out, nil
 }
 
-func executionEnvironmentGIDPatch(v *int, sent bool) patch.Value[int32] {
+func executionEnvironmentGIDPatch(v *int, sent bool) (patch.Value[int32], error) {
 	switch {
 	case !sent:
-		return patch.Omit[int32]()
+		return patch.Omit[int32](), nil
 	case v == nil:
-		return patch.Null[int32]()
+		return patch.Null[int32](), nil
 	default:
-		return patch.Set(int32(*v))
+		g, err := executionenvironment.DataGID(errcode.Update, *v)
+		if err != nil {
+			return patch.Omit[int32](), err
+		}
+		return patch.Set(g), nil
 	}
 }
 

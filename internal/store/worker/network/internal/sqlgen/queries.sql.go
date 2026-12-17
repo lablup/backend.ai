@@ -383,17 +383,21 @@ func (q *Queries) MoveNetworks(ctx context.Context, db DBTX, arg MoveNetworksPar
 }
 
 const networksOf = `-- name: NetworksOf :many
-SELECT n.id, n.name, n.driver,
+SELECT n.id, n.name, n.driver, n.execution_environment_id AS stored_environment_id,
+    (SELECT count(*)
+        FROM sessions s
+        JOIN kernels k ON k.session_id = s.id AND k.is_current
+        WHERE s.network_id = n.id AND s.state NOT IN ('terminated', 'cancelled') AND k.agent_id IS NULL)::int AS unplaced,
     (SELECT count(DISTINCT COALESCE(a.execution_environment_id::text, ''))
         FROM sessions s
         JOIN kernels k ON k.session_id = s.id AND k.is_current
         JOIN agents a ON a.id = k.agent_id
-        WHERE s.network_id = n.id)::int AS environments,
+        WHERE s.network_id = n.id AND s.state NOT IN ('terminated', 'cancelled'))::int AS environments,
     (SELECT a.execution_environment_id
         FROM sessions s
         JOIN kernels k ON k.session_id = s.id AND k.is_current
         JOIN agents a ON a.id = k.agent_id
-        WHERE s.network_id = n.id AND a.execution_environment_id IS NOT NULL
+        WHERE s.network_id = n.id AND s.state NOT IN ('terminated', 'cancelled') AND a.execution_environment_id IS NOT NULL
         ORDER BY a.execution_environment_id
         LIMIT 1) AS environment_id
 FROM networks n
@@ -401,16 +405,19 @@ WHERE n.id = ANY($1::uuid[])
 `
 
 type NetworksOfRow struct {
-	ID            entity.NetworkID
-	Name          string
-	Driver        string
-	Environments  int32
-	EnvironmentID *entity.ExecutionEnvironmentID
+	ID                  entity.NetworkID
+	Name                string
+	Driver              string
+	StoredEnvironmentID *entity.ExecutionEnvironmentID
+	Unplaced            int32
+	Environments        int32
+	EnvironmentID       *entity.ExecutionEnvironmentID
 }
 
-// The networks of ids with the execution environments of the agents of the kernels of the sessions
-// that name them: how many there are (an agent no environment reported counts as one) and the id
-// of the first. A kernel with no agent yet counts for none.
+// The networks of ids with the environment each is stored in, and what the kernels of the
+// unfinished sessions that name it tell: how many kernels have no agent yet, how many execution
+// environments their agents belong to (an agent no environment reported counts as one) and the
+// id of the first.
 func (q *Queries) NetworksOf(ctx context.Context, db DBTX, ids []uuid.UUID) ([]NetworksOfRow, error) {
 	rows, err := db.Query(ctx, networksOf, ids)
 	if err != nil {
@@ -424,6 +431,8 @@ func (q *Queries) NetworksOf(ctx context.Context, db DBTX, ids []uuid.UUID) ([]N
 			&i.ID,
 			&i.Name,
 			&i.Driver,
+			&i.StoredEnvironmentID,
+			&i.Unplaced,
 			&i.Environments,
 			&i.EnvironmentID,
 		); err != nil {
@@ -531,6 +540,23 @@ func (q *Queries) ObservedNetworks(ctx context.Context, db DBTX, arg ObservedNet
 		return nil, err
 	}
 	return items, nil
+}
+
+const pinNetworkEnvironment = `-- name: PinNetworkEnvironment :exec
+UPDATE networks
+SET execution_environment_id = $1
+WHERE id = $2 AND execution_environment_id IS NULL
+`
+
+type PinNetworkEnvironmentParams struct {
+	EnvironmentID *entity.ExecutionEnvironmentID
+	ID            entity.NetworkID
+}
+
+// Stores the environment that holds a network, once.
+func (q *Queries) PinNetworkEnvironment(ctx context.Context, db DBTX, arg PinNetworkEnvironmentParams) error {
+	_, err := db.Exec(ctx, pinNetworkEnvironment, arg.EnvironmentID, arg.ID)
+	return err
 }
 
 const purgeCandidates = `-- name: PurgeCandidates :many

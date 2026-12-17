@@ -29,7 +29,11 @@ func (r *executionEnvironmentResolver) ResourceGroup(ctx context.Context, obj *g
 
 // AdminCreateExecutionEnvironment is the resolver for the adminCreateExecutionEnvironment field.
 func (r *mutationResolver) AdminCreateExecutionEnvironment(ctx context.Context, input gen.CreateExecutionEnvironmentInput) (*gen.ExecutionEnvironment, error) {
-	v, err := r.ExecutionEnvironments.Create(ctx, executionEnvironmentCreateInput(input))
+	in, err := executionEnvironmentCreateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.ExecutionEnvironments.Create(ctx, in)
 	if err != nil {
 		return nil, err
 	}
@@ -38,7 +42,11 @@ func (r *mutationResolver) AdminCreateExecutionEnvironment(ctx context.Context, 
 
 // UpdateExecutionEnvironment is the resolver for the updateExecutionEnvironment field.
 func (r *mutationResolver) UpdateExecutionEnvironment(ctx context.Context, id uuid.UUID, input gen.UpdateExecutionEnvironmentInput) (*gen.ExecutionEnvironment, error) {
-	v, err := r.ExecutionEnvironments.Update(ctx, executionEnvironmentID(id), executionEnvironmentUpdateInput(input))
+	in, err := executionEnvironmentUpdateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.ExecutionEnvironments.Update(ctx, executionEnvironmentID(id), in)
 	if err != nil {
 		return nil, err
 	}

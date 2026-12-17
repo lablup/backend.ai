@@ -209,16 +209,14 @@ func (a action) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, erro
 	}
 	answers := make([]network.Answer, 0, len(reqs))
 	targets := make([]network.Target, 0, len(reqs))
-	var local []network.Report
 	for _, r := range reqs {
 		ans := network.Answer{ID: r.ID}
 		target := network.Target{Name: r.ID.UUID().String(), EnvironmentID: r.EnvironmentID}
 		switch {
 		case r.Mixed && a.phase == network.PhaseCreateObject:
 			ans.Reply = network.Reply{Rejected: true, Code: network.CodeMixedEnvironments, Message: "the kernels that use the network are placed in more than one execution environment"}
-		case r.Mixed:
-			// No runtime holds a network of mixed environments: it was never created.
-			local = append(local, network.Report{Name: target.Name, State: network.ObservedDeleted})
+		case r.Pending && a.phase == network.PhaseCreateObject:
+			ans.Err, ans.Code = "waiting for every kernel that uses the network to get an agent", network.CodeWaitingForPlacement
 		case a.phase == network.PhaseCreateObject:
 			reply, err := a.rt.CreateNetwork(ctx, r)
 			ans.Reply = reply
@@ -242,7 +240,7 @@ func (a action) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, erro
 	if err != nil {
 		return nil, err
 	}
-	changed, err := a.record(ctx, append(reports, local...))
+	changed, err := a.record(ctx, reports)
 	if err != nil {
 		return nil, err
 	}

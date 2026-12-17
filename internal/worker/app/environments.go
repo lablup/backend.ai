@@ -1,7 +1,6 @@
 package app
 
 import (
-	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -13,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/reconcile"
 	workeragent "github.com/lablup/backend.ai/internal/store/worker/agent"
 	workerexecutionenvironment "github.com/lablup/backend.ai/internal/store/worker/executionenvironment"
+	leasestore "github.com/lablup/backend.ai/internal/store/worker/lease"
 	workerregistrycredential "github.com/lablup/backend.ai/internal/store/worker/registrycredential"
 	"github.com/lablup/backend.ai/internal/worker/environment"
 	"github.com/lablup/backend.ai/internal/worker/kubernetesenv"
@@ -29,8 +29,10 @@ const (
 // Without it the worker has no runtime and the Machines of the sessions and networks run no
 // Actions.
 type EnvironmentsOptions struct {
-	// Default is the Environment of a kernel on an agent no execution environment reported. It
-	// is required.
+	// Default is the Environment of a kernel or a network no execution environment holds. It is
+	// optional: without it such a kernel or network is left out of Observe and its Create and
+	// Terminate fail with an error to retry, so a kernel is never read as gone. Only a worker that
+	// must run kernels on agents of no environment (a fake one in a test) sets it.
 	Default environment.Environment
 	// Factories build the Environment of the registered environments, one for each kind, besides
 	// the Kubernetes factory the worker builds on its stores (`worker/kubernetesenv`). A factory
@@ -62,9 +64,6 @@ type environments struct {
 func (o *EnvironmentsOptions) complete() (*environments, error) {
 	if o == nil {
 		return nil, nil
-	}
-	if o.Default == nil {
-		return nil, errors.New("environments: the default environment is required")
 	}
 	factories := o.Factories
 	if o.AllowFake {
@@ -113,6 +112,11 @@ func (e *environments) register(w *reconcile.Worker, pool *pgxpool.Pool, secrets
 	if err != nil {
 		return nil, fmt.Errorf("environments: %w", err)
 	}
+	leases, err := leasestore.New(pool)
+	if err != nil {
+		return nil, err
+	}
+	e.sync.Leases = leases
 	syncer, err := environment.NewSyncer(source, e.registry, reconcile.SystemClock{}, e.sync)
 	if err != nil {
 		return nil, err

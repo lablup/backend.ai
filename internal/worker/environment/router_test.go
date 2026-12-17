@@ -315,3 +315,53 @@ func TestAFakeEnvironmentNeedsAFactoryOfItsKind(t *testing.T) {
 		t.Fatal("a fake environment was built with no fake factory")
 	}
 }
+
+func TestWithNoDefaultAKernelOfNoEnvironmentFailsToStartAndIsLeftOutOfObserve(t *testing.T) {
+	reg, err := environment.NewRegistry(environment.Options{Concurrency: 2}, nil, environment.FakeFactory{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := newID()
+	if err := reg.Sync(t.Context(), []executionenvironment.Registration{registration(id, "env-a", entity.ResourceGroupID{})}); err != nil {
+		t.Fatal(err)
+	}
+	router := environment.NewSessionRouter(reg)
+	if _, err := router.CreateKernel(t.Context(), request("k", nil)); !errors.Is(err, environment.ErrNoDefault) {
+		t.Fatalf("CreateKernel with no environment = %v, want ErrNoDefault", err)
+	}
+	if err := router.TerminateKernel(t.Context(), target("k", nil)); !errors.Is(err, environment.ErrNoDefault) {
+		t.Fatalf("TerminateKernel with no environment = %v, want ErrNoDefault", err)
+	}
+	if _, err := router.PrepareKernel(t.Context(), request("k", &id)); err != nil {
+		t.Fatal(err)
+	}
+	reports, err := router.Observe(t.Context(), []session.KernelTarget{target("k", &id), target("orphan", nil)})
+	if err != nil || len(reports) != 1 || reports[0].Name != "k" {
+		t.Fatalf("Observe = %+v, %v, want only the kernel of the environment: the other is not absent", reports, err)
+	}
+	networks := environment.NewNetworkRouter(reg)
+	if _, err := networks.CreateNetwork(t.Context(), network.Request{ID: entity.NewID[entity.NetworkKind](uuid.Must(uuid.NewV7()))}); !errors.Is(err, environment.ErrNoDefault) {
+		t.Fatalf("CreateNetwork with no environment = %v, want ErrNoDefault", err)
+	}
+	if reports, err := networks.Observe(t.Context(), []network.Target{{Name: "n"}}); err != nil || len(reports) != 0 {
+		t.Fatalf("network Observe = %+v, %v, want nothing", reports, err)
+	}
+}
+
+func TestAnEnvironmentThatIsNotSyncedIsLeftOutOfObserveWithoutAnError(t *testing.T) {
+	f := fakeRegistry(t, 4)
+	router := environment.NewSessionRouter(f.reg)
+	start(t, router, "kernel-a", &f.aID)
+	start(t, router, "kernel-b", &f.bID)
+	f.a.SetSynced(false)
+
+	reports, err := router.Observe(t.Context(), []session.KernelTarget{target("kernel-a", &f.aID), target("kernel-b", &f.bID)})
+	if err != nil || len(reports) != 1 || reports[0].Name != "kernel-b" {
+		t.Fatalf("Observe = %+v, %v, want the answer of the synced environment only", reports, err)
+	}
+	f.b.SetSynced(false)
+	reports, err = router.Observe(t.Context(), []session.KernelTarget{target("kernel-a", &f.aID), target("kernel-b", &f.bID)})
+	if err != nil || len(reports) != 0 {
+		t.Fatalf("Observe with no synced environment = %+v, %v, want an empty answer and no error", reports, err)
+	}
+}

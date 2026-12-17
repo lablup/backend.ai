@@ -61,6 +61,10 @@ type Watcher interface {
 	// Routine returns the routine that fills the cache. It returns when its context ends and may
 	// run again afterwards.
 	Routine() routine.Routine
+	// Synced reports whether the cache has been filled, so that the environment can answer. Until
+	// then the router leaves the kernels and networks of the environment out of an Observe, and
+	// the node report waits.
+	Synced() bool
 }
 
 // Factory builds the Environment of the registered environments of one kind. The Kubernetes
@@ -107,13 +111,11 @@ type Registry struct {
 }
 
 // NewRegistry returns a Registry with no registered environment. def is the Environment of a
-// request that names none; the registry does not close it.
+// request that names none; the registry does not close it. It may be nil: a worker with no
+// default environment leaves such a request to fail with an error to retry, and out of Observe.
 func NewRegistry(opts Options, def Environment, factories ...Factory) (*Registry, error) {
 	if err := opts.Validate(); err != nil {
 		return nil, err
-	}
-	if def == nil {
-		return nil, errors.New("environment registry: the default environment is required")
 	}
 	byKind := make(map[executionenvironment.Kind]Factory, len(factories))
 	for _, f := range factories {
@@ -122,10 +124,11 @@ func NewRegistry(opts Options, def Environment, factories ...Factory) (*Registry
 		}
 		byKind[f.Kind()] = f
 	}
-	return &Registry{
-		opts: opts, factories: byKind, def: newEntry(opts, executionenvironment.Registration{}, def),
-		entries: map[entity.ExecutionEnvironmentID]*entry{},
-	}, nil
+	r := &Registry{opts: opts, factories: byKind, entries: map[entity.ExecutionEnvironmentID]*entry{}}
+	if def != nil {
+		r.def = newEntry(opts, executionenvironment.Registration{}, def)
+	}
+	return r, nil
 }
 
 func newEntry(o Options, reg executionenvironment.Registration, env Environment) *entry {
@@ -233,10 +236,18 @@ func (r *Registry) Lookup(id entity.ExecutionEnvironmentID) (Registered, bool) {
 	return Registered{Registration: e.reg, Env: e.env}, true
 }
 
+// ErrNoDefault is the error of a request that names no environment in a worker with no default
+// one. It is retried: the environment is known once a kernel has an agent that an environment
+// reported, or the worker has a default.
+var ErrNoDefault = errors.New("no default execution environment is configured in this worker")
+
 // target returns the entry a request names, the default one for nil. An environment that is not
 // registered, or not built yet, is an error to retry.
 func (r *Registry) target(id *entity.ExecutionEnvironmentID) (*entry, error) {
 	if id == nil {
+		if r.def == nil {
+			return nil, ErrNoDefault
+		}
 		return r.def, nil
 	}
 	e, ok := r.snapshot()[*id]

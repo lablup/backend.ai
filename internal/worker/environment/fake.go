@@ -7,6 +7,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/agent"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
+	"github.com/lablup/backend.ai/internal/routine"
 	"github.com/lablup/backend.ai/internal/runtime/fake"
 )
 
@@ -25,10 +26,11 @@ type FakeEnvironment struct {
 	// Network is the fake runtime of the networks.
 	Network *fake.Networks
 
-	mu    sync.Mutex
-	name  string
-	nodes []agent.Report
-	fail  error
+	mu       sync.Mutex
+	name     string
+	unsynced bool
+	nodes    []agent.Report
+	fail     error
 }
 
 // NewFakeEnvironment returns a fake environment of the name, which has one node named `local`
@@ -82,6 +84,34 @@ func (e *FakeEnvironment) FailNodes(err error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.fail = err
+}
+
+// Routine returns a routine that runs until its context ends: the cache of a fake environment is
+// its memory.
+func (e *FakeEnvironment) Routine() routine.Routine { return idle{} }
+
+// Synced reports whether the environment can answer; SetSynced(false) starts the phase before
+// the first listing of a cluster.
+func (e *FakeEnvironment) Synced() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return !e.unsynced
+}
+
+// SetSynced sets whether the environment is synced.
+func (e *FakeEnvironment) SetSynced(synced bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.unsynced = !synced
+}
+
+type idle struct{}
+
+func (idle) Name() string { return "fake environment" }
+
+func (idle) Run(ctx context.Context) error {
+	<-ctx.Done()
+	return nil
 }
 
 // FakeFactory builds a FakeEnvironment for an environment of the kind fake.

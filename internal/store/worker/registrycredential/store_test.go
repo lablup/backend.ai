@@ -82,3 +82,30 @@ func TestDockerConfigJSONHoldsTheLoginOfTheRegistryUnderItsHost(t *testing.T) {
 		t.Fatalf("a basic login does not come first: %+v", e)
 	}
 }
+
+func TestTheHostOfDockerHubIsTheKeyTheKubeletMatchesAndAnEmptySecretIsAnError(t *testing.T) {
+	pool := dbtest.New(t)
+	s := newStore(t, pool)
+	hub := registry(t, pool, "hub", "https://registry-1.docker.io")
+	login(t, pool, hub, credential{"basic", `{"username":"u"}`, `{"password":"p"}`})
+	got, ok, err := s.DockerConfigJSON(t.Context(), entity.NewID[entity.ContainerRegistryKind](hub))
+	if err != nil || !ok {
+		t.Fatalf("DockerConfigJSON = %v, %v", ok, err)
+	}
+	var cfg struct {
+		Auths map[string]struct{ Username string } `json:"auths"`
+	}
+	if err := json.Unmarshal(got, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := cfg.Auths["https://index.docker.io/v1/"]; !ok || len(cfg.Auths) != 1 {
+		t.Fatalf("auths = %+v, want the key of docker.io", cfg.Auths)
+	}
+	for _, c := range []credential{{"basic", `{"username":"u"}`, `{"password":""}`}, {"token", `{}`, `{"token":""}`}} {
+		empty := registry(t, pool, "empty-"+c.kind, "https://empty-"+c.kind+".example.com")
+		login(t, pool, empty, c)
+		if _, ok, err := s.DockerConfigJSON(t.Context(), entity.NewID[entity.ContainerRegistryKind](empty)); err == nil || ok {
+			t.Errorf("%s with an empty secret = %v, %v, want an error", c.kind, ok, err)
+		}
+	}
+}

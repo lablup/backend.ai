@@ -1,6 +1,7 @@
 package workernetwork
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -295,8 +296,10 @@ func (s *Store) ActionCandidates(ctx context.Context, a network.ActionScan) ([]e
 	return ids, nil
 }
 
-// Requests returns the requests of the networks of ids. With register it also registers the
-// runtime object of each network in the same transaction.
+// Requests returns the requests of the networks of ids. With register (the create) it also
+// registers the runtime object of each network and, for a network with no stored environment
+// whose kernels are all placed in one, stores that environment in the same transaction. Without
+// it (the purge) the environment is the stored one and the kernels are not read.
 func (s *Store) Requests(ctx context.Context, ids []entity.NetworkID, register bool) ([]network.Request, error) {
 	var out []network.Request
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -305,7 +308,16 @@ func (s *Store) Requests(ctx context.Context, ids []entity.NetworkID, register b
 			return fmt.Errorf("read the networks: %w", err)
 		}
 		for _, r := range rows {
-			out = append(out, network.Request{ID: r.ID, Name: r.Name, Driver: r.Driver, EnvironmentID: r.EnvironmentID, Mixed: r.Environments > 1})
+			req := network.Request{ID: r.ID, Name: r.Name, Driver: r.Driver, EnvironmentID: r.StoredEnvironmentID}
+			if register && r.StoredEnvironmentID == nil {
+				req.Pending, req.Mixed, req.EnvironmentID = r.Unplaced > 0, r.Environments > 1, r.EnvironmentID
+				if !req.Pending && !req.Mixed && req.EnvironmentID != nil {
+					if err := s.q.PinNetworkEnvironment(ctx, tx, sqlgen.PinNetworkEnvironmentParams{ID: r.ID, EnvironmentID: req.EnvironmentID}); err != nil {
+						return fmt.Errorf("store the environment of the network %s: %w", r.ID, err)
+					}
+				}
+			}
+			out = append(out, req)
 		}
 		if register {
 			return s.q.RegisterObjects(ctx, tx, uuids(ids))
@@ -334,7 +346,7 @@ func (s *Store) RecordAnswers(ctx context.Context, a network.Answers) (network.A
 				failed[a.ID] = true
 				out.Retry = append(out.Retry, a.ID)
 				changes.Failures = append(changes.Failures, history.Failure{
-					Target: a.ID.Runtime(), State: lifecycle.State(state), Phase: phase, ErrorCode: codeRuntimeUnavailable, Message: a.Err,
+					Target: a.ID.Runtime(), State: lifecycle.State(state), Phase: phase, ErrorCode: cmp.Or(a.Code, codeRuntimeUnavailable), Message: a.Err,
 				})
 			case a.Reply.Rejected:
 				body, err := json.Marshal(network.Observed{ErrorCode: a.Reply.Code, Message: a.Reply.Message})

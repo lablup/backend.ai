@@ -6,5 +6,8 @@
 //     returns false while the lease has not expired, the same holder included.
 //   - Renew extends the lease while its holder and term are unchanged.
 //   - Release keeps the row and sets expires_at to now, on the condition of the holder and
-//     the term. A row is never deleted, so the term only grows.
+//     the term. A row stays, so the term of a lease only grows.
+//   - DeleteRemovedEnvironmentLeases deletes the expired lease of an execution environment that
+//     no longer exists, so the table does not keep the names of removed environments. It reads
+//     the environments in the same statement.
 package leasestore

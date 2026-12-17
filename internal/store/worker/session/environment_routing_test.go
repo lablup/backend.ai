@@ -24,29 +24,47 @@ func environmentOf(t *testing.T, e *sessiontest.Env, name string) entity.Executi
 	return entity.NewID[entity.ExecutionEnvironmentKind](id)
 }
 
-// Two environments with an agent and a session each: the kernel specs carry the environment of the
-// agent of the kernel, and the router sends each kernel only to the runtime of its environment.
-func TestKernelSpecsCarryTheEnvironmentOfTheAgentAndTheRouterSendsEachKernelThere(t *testing.T) {
+// onAgent is the agent a kernel runs on: the environment it reported (nil: none) and the state.
+type onAgent struct {
+	env   *entity.ExecutionEnvironmentID
+	state string
+}
+
+// placed runs the kernel of the session on an agent of the environment (nil: an agent no environment
+// reported) in the state, and returns the agent.
+func placed(e *sessiontest.Env, session, kernel uuid.UUID, on onAgent) {
+	e.T.Helper()
+	agent := uuid.Must(uuid.NewV7())
+	e.AddAgent(agent, e.GroupA, 4)
+	e.Tx(func(tx pgx.Tx) {
+		if on.env != nil {
+			e.Exec(tx, `UPDATE agents SET execution_environment_id = @env WHERE id = @id`, pgx.NamedArgs{"env": on.env.UUID(), "id": agent})
+		}
+		e.Exec(tx, `UPDATE sessions SET state = @state WHERE id = @s`, pgx.NamedArgs{"state": on.state, "s": session})
+		e.Exec(tx, `UPDATE kernels SET state = @state, agent_id = @a WHERE id = @k`, pgx.NamedArgs{"state": on.state, "a": agent, "k": kernel})
+	})
+}
+
+// Two environments with an agent and a session each, a session on an agent no environment reported
+// and a kernel with no agent: the kernel specs, the termination requests and the targets carry the
+// environment of the agent of each kernel, and the router sends each kernel only to its environment.
+func TestTheStoreReadsTheEnvironmentOfTheAgentOfEachKernelAndTheRouterSendsEachKernelThere(t *testing.T) {
 	e := sessiontest.New(t, dbtest.New(t))
 	envA, envB := environmentOf(t, e, "env-a"), environmentOf(t, e, "env-b")
-	agentOfA, agentOfB := agentA(), agentB()
-	e.AddAgent(agentOfA, e.GroupA, 4)
-	e.AddAgent(agentOfB, e.GroupA, 4)
-	e.Tx(func(tx pgx.Tx) {
-		e.Exec(tx, `UPDATE agents SET execution_environment_id = @env WHERE id = @id`, pgx.NamedArgs{"env": envA.UUID(), "id": agentOfA})
-		e.Exec(tx, `UPDATE agents SET execution_environment_id = @env WHERE id = @id`, pgx.NamedArgs{"env": envB.UUID(), "id": agentOfB})
-	})
 	sessionA, kernelA := e.AddSession(e.GroupA, "on-a")
 	sessionB, kernelB := e.AddSession(e.GroupA, "on-b")
+	sessionN, kernelN := e.AddSession(e.GroupA, "on-none")
+	sessionU, kernelU := e.AddSession(e.GroupA, "unplaced")
+	placed(e, sessionA, kernelA, onAgent{&envA, "creating"})
+	placed(e, sessionB, kernelB, onAgent{&envB, "creating"})
+	placed(e, sessionN, kernelN, onAgent{nil, "creating"})
 	e.Tx(func(tx pgx.Tx) {
-		for _, p := range []struct{ session, kernel, agent uuid.UUID }{{sessionA, kernelA, agentOfA}, {sessionB, kernelB, agentOfB}} {
-			e.Exec(tx, `UPDATE sessions SET state = 'creating' WHERE id = @s`, pgx.NamedArgs{"s": p.session})
-			e.Exec(tx, `UPDATE kernels SET state = 'creating', agent_id = @a WHERE id = @k`, pgx.NamedArgs{"a": p.agent, "k": p.kernel})
-		}
+		e.Exec(tx, `UPDATE sessions SET state = 'creating' WHERE id = @s`, pgx.NamedArgs{"s": sessionU})
+		e.Exec(tx, `UPDATE kernels SET state = 'creating' WHERE id = @k`, pgx.NamedArgs{"k": kernelU})
 	})
 
 	store := newStore(t, e)
-	specs, err := store.KernelRequests(t.Context(), []entity.SessionID{sid(sessionA), sid(sessionB)})
+	specs, err := store.KernelRequests(t.Context(), []entity.SessionID{sid(sessionA), sid(sessionB), sid(sessionN), sid(sessionU)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,8 +72,14 @@ func TestKernelSpecsCarryTheEnvironmentOfTheAgentAndTheRouterSendsEachKernelTher
 	for _, s := range specs {
 		got[s.Name] = s.EnvironmentID
 	}
+	if len(specs) != 3 {
+		t.Fatalf("specs = %d, want the 3 kernels that have an agent (not the one with none)", len(specs))
+	}
 	if got[kernelA.String()] == nil || *got[kernelA.String()] != envA || got[kernelB.String()] == nil || *got[kernelB.String()] != envB {
 		t.Fatalf("environments of the specs = %v, want %s for %s and %s for %s", got, envA.UUID(), kernelA, envB.UUID(), kernelB)
+	}
+	if env, ok := got[kernelN.String()]; !ok || env != nil {
+		t.Fatalf("the kernel on an agent no environment reported has the environment %v, want none", env)
 	}
 
 	reg, err := environment.NewRegistry(environment.Options{Concurrency: 2}, environment.NewFakeEnvironment("default"), environment.FakeFactory{})
@@ -82,11 +106,22 @@ func TestKernelSpecsCarryTheEnvironmentOfTheAgentAndTheRouterSendsEachKernelTher
 		t.Fatal("a kernel was created in a runtime other than the one of its environment")
 	}
 
-	targets, err := store.KernelTargets(t.Context(), []entity.KernelID{entity.NewFieldID[entity.KernelKind](kernelA), entity.NewFieldID[entity.KernelKind](kernelB)})
+	kernels := []entity.KernelID{entity.NewFieldID[entity.KernelKind](kernelA), entity.NewFieldID[entity.KernelKind](kernelB), entity.NewFieldID[entity.KernelKind](kernelU)}
+	targets, err := store.KernelTargets(t.Context(), kernels)
 	if err != nil {
 		t.Fatal(err)
 	}
-	reports, err := router.Observe(t.Context(), targets)
+	byName := map[string]*entity.ExecutionEnvironmentID{}
+	for _, tg := range targets {
+		byName[tg.Name] = tg.EnvironmentID
+	}
+	if len(targets) != 3 || byName[kernelA.String()] == nil || *byName[kernelA.String()] != envA || byName[kernelB.String()] == nil || *byName[kernelB.String()] != envB {
+		t.Fatalf("targets = %+v, want one for each kernel with its environment", targets)
+	}
+	if env, ok := byName[kernelU.String()]; !ok || env != nil {
+		t.Fatalf("the kernel with no agent has the environment %v, want none", env)
+	}
+	reports, err := router.Observe(t.Context(), targets[:2])
 	if err != nil || len(reports) != 2 {
 		t.Fatalf("Observe = %+v, %v", reports, err)
 	}
@@ -95,12 +130,29 @@ func TestKernelSpecsCarryTheEnvironmentOfTheAgentAndTheRouterSendsEachKernelTher
 			t.Errorf("state of %s = %s, want running", r.Name, r.State)
 		}
 	}
+}
 
-	refs, err := store.TerminateRequests(t.Context(), []entity.SessionID{sid(sessionA)})
-	if err != nil {
-		t.Fatal(err)
+func TestTerminateRequestsCarryTheEnvironmentOfTheKernelsOfTheTerminatingSessions(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	envA := environmentOf(t, e, "env-a")
+	sessionA, kernelA := e.AddSession(e.GroupA, "on-a")
+	sessionN, kernelN := e.AddSession(e.GroupA, "on-none")
+	placed(e, sessionA, kernelA, onAgent{&envA, "terminating"})
+	placed(e, sessionN, kernelN, onAgent{nil, "terminating"})
+	refs, err := newStore(t, e).TerminateRequests(t.Context(), []entity.SessionID{sid(sessionA), sid(sessionN)})
+	if err != nil || len(refs) != 2 {
+		t.Fatalf("TerminateRequests = %+v, %v, want the two terminating kernels", refs, err)
 	}
-	if len(refs) != 1 || refs[0].EnvironmentID == nil || *refs[0].EnvironmentID != envA {
-		t.Fatalf("terminate refs = %+v, want the kernel of environment %s", refs, envA.UUID())
+	for _, r := range refs {
+		switch r.SessionID {
+		case sid(sessionA):
+			if r.EnvironmentID == nil || *r.EnvironmentID != envA {
+				t.Errorf("the kernel on the agent of %s has the environment %v", envA.UUID(), r.EnvironmentID)
+			}
+		case sid(sessionN):
+			if r.EnvironmentID != nil {
+				t.Errorf("the kernel on an agent no environment reported has the environment %v", r.EnvironmentID)
+			}
+		}
 	}
 }

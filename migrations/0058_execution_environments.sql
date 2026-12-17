@@ -1,7 +1,7 @@
 -- The execution environments the worker runs sessions on (BEP-1099): a registered Kubernetes cluster
 -- or a fake runtime. The credential entity holds the token of the cluster; the row names it. An
 -- agent reported by an environment names that environment, and an environment that agents name
--- cannot be deleted.
+-- cannot be deleted. The same holds for a network that an environment holds.
 
 -- +goose Up
 
@@ -38,3 +38,9 @@ CREATE INDEX ix_execution_environments_updated_at ON public.execution_environmen
 ALTER TABLE public.agents ADD COLUMN execution_environment_id uuid;
 ALTER TABLE public.agents ADD CONSTRAINT fk_agents_execution_environment_id_execution_environments FOREIGN KEY (execution_environment_id) REFERENCES public.execution_environments(id) ON DELETE RESTRICT;
 CREATE INDEX ix_agents_execution_environment_id ON public.agents USING btree (execution_environment_id);
+
+-- The environment whose runtime holds the network, set when the network is created in it. A
+-- network made before this column has none.
+ALTER TABLE public.networks ADD COLUMN execution_environment_id uuid;
+ALTER TABLE public.networks ADD CONSTRAINT fk_networks_execution_environment_id_execution_environments FOREIGN KEY (execution_environment_id) REFERENCES public.execution_environments(id) ON DELETE RESTRICT;
+CREATE INDEX ix_networks_execution_environment_id ON public.networks USING btree (execution_environment_id);

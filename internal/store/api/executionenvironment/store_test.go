@@ -202,23 +202,3 @@ func TestAnEnvironmentThatAnAgentNamesCannotBePurged(t *testing.T) {
 		t.Fatalf("purge without an agent = %v", err)
 	}
 }
-
-func TestPurgeDeletesTheLeaseRowOfTheEnvironment(t *testing.T) {
-	e := newEnv(t)
-	group := e.resourceGroup(t, "g")
-	created, err := e.store.Create(e.admin, executionenvironment.CreateInput{Name: "leased", Kind: executionenvironment.KindFake, ResourceGroupID: group})
-	if err != nil {
-		t.Fatal(err)
-	}
-	lease := executionenvironment.LeaseName(created.ID)
-	if _, err := e.pool.Exec(t.Context(), `INSERT INTO leases (name, holder, term, expires_at) VALUES ($1, 'worker-1', 1, now() + interval '1 minute')`, lease); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.store.Purge(e.admin, created.ID); err != nil {
-		t.Fatal(err)
-	}
-	var n int
-	if err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM leases WHERE name = $1`, lease).Scan(&n); err != nil || n != 0 {
-		t.Fatalf("lease rows after the purge = %d, %v, want 0", n, err)
-	}
-}

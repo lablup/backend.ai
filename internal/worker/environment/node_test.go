@@ -241,3 +241,56 @@ func (watchFactory) Kind() executionenvironment.Kind { return executionenvironme
 func (f watchFactory) Build(context.Context, executionenvironment.Registration) (environment.Environment, error) {
 	return f.env, nil
 }
+
+// tickClock fires After when the test sends on ticks.
+type tickClock struct{ ticks chan time.Time }
+
+func (tickClock) Now() time.Time                         { return time.Unix(0, 0) }
+func (c tickClock) After(time.Duration) <-chan time.Time { return c.ticks }
+
+func TestTheJobWaitsForAnEnvironmentToBeSyncedAndKeepsTheWatchRunning(t *testing.T) {
+	f := fakeRegistry(t, 4)
+	f.a.SetSynced(false)
+	rep := &termReporter{}
+	ticks := make(chan time.Time)
+	nodes, err := environment.NewNodeReport(f.reg, rep, tickClock{ticks: ticks}, environment.NodeOptions{Interval: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		done <- nodes.Job(worker.Lease{Name: executionenvironment.LeaseName(f.aID), Holder: "w", Term: 1}).Run(ctx)
+	}()
+	ticks <- time.Now()
+	ticks <- time.Now()
+	if stored := reportCount(rep); stored != 0 {
+		t.Fatalf("reports before the environment is synced = %d, want 0", stored)
+	}
+	select {
+	case err := <-done:
+		t.Fatalf("the job ended with %v while the environment was not synced", err)
+	default:
+	}
+	f.a.SetSynced(true)
+	ticks <- time.Now()
+	ticks <- time.Now()
+	if reportCount(rep) == 0 {
+		t.Fatal("no node was reported after the environment was synced")
+	}
+	if err := stopJob(cancel, done); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func reportCount(r *termReporter) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.reports)
+}
+
+func stopJob(cancel context.CancelFunc, done <-chan error) error {
+	func() { defer cancel() }()
+	return <-done
+}

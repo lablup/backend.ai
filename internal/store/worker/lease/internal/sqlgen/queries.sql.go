@@ -33,6 +33,22 @@ func (q *Queries) AcquireLease(ctx context.Context, db DBTX, arg AcquireLeasePar
 	return term, err
 }
 
+const deleteRemovedEnvironmentLeases = `-- name: DeleteRemovedEnvironmentLeases :execrows
+DELETE FROM leases l
+WHERE l.name LIKE $1::text || '%'
+    AND l.expires_at <= now()
+    AND NOT EXISTS (SELECT 1 FROM execution_environments e WHERE $1::text || e.id::text = l.name)
+`
+
+// The expired leases of the execution environments that no longer exist.
+func (q *Queries) DeleteRemovedEnvironmentLeases(ctx context.Context, db DBTX, prefix string) (int64, error) {
+	result, err := db.Exec(ctx, deleteRemovedEnvironmentLeases, prefix)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const releaseLease = `-- name: ReleaseLease :exec
 UPDATE leases
 SET expires_at = now()
