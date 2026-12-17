@@ -1,0 +1,33 @@
+// Package kubernetes is the runtime of kernels and networks on a Kubernetes cluster, driven by
+// the kube API alone (BEP-1099). New builds a Runtime; its Kernels implement the Runtime of
+// the session Machine, and its Networks the Runtime of the network Machine.
+//
+// Requests are idempotent by name: a kernel is named by its id, a network by its id, and a
+// request that finds its object with the same spec succeeds. An object that exists with another
+// spec is a rejection. A request fails with an error to retry on a connection failure, a 5xx, a
+// 429, a conflict or an exceeded ResourceQuota, and is Rejected on Invalid, Forbidden and
+// BadRequest.
+//
+// Objects of a kernel, all with the management labels (session id, kernel id, object kind):
+//
+//   - PrepareKernel: the pull Secret of the registry (shared by the kernels of the registry, never
+//     replaced), a ResourceClaim for the accelerator slots, a PodGroup named by the session id for
+//     a session of several kernels (gang minCount = the kernel count), and last the environ
+//     Secret `env-<kernel id>`, which holds the environ and the bootstrap script and records the
+//     objects the kernel needs.
+//   - CreateKernel: a Pod for an interactive kernel, a Job (backoffLimit 0) for a batch kernel
+//     (a kernel with a startup command), both named by the kernel id.
+//   - TerminateKernel: deletes the Pod, the Job, the ResourceClaim, the PodGroup of the session
+//     and the environ Secret last. An absent object is success.
+//
+// Observe answers from a cache that the routine of Runtime.Routine fills with informers on the
+// management labels (and on every PVC of the namespace, which the administrator prepares). It
+// fails with an error to retry until the cache is synchronized. The runtime writes no DB:
+// Runtime.Observations returns every observation for the caller that records them.
+//
+// The container receives the fields of the kernel request that the kernel entrypoint reads as
+// the plain variables BACKENDAI_KERNEL_ID, BACKENDAI_SESSION_ID, BACKENDAI_CLUSTER_*,
+// BACKENDAI_UID, BACKENDAI_GID, BACKENDAI_DATA_GID, BACKENDAI_ADDITIONAL_GIDS,
+// BACKENDAI_USE_SUDO, BACKENDAI_PREOPEN_PORTS and BACKENDAI_STARTUP_COMMAND, and the user
+// environ by reference to the environ Secret.
+package kubernetes

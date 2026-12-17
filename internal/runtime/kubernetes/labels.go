@@ -1,0 +1,39 @@
+package kubernetes
+
+// The labels and annotations of the objects the runtime creates.
+const (
+	LabelManaged   = "backend.ai/managed"
+	LabelKind      = "backend.ai/object-kind"
+	LabelSession   = "backend.ai/session-id"
+	LabelKernel    = "backend.ai/kernel-id"
+	LabelRole      = "backend.ai/kernel-role"
+	LabelNetwork   = "backend.ai/network-id"
+	LabelRegistry  = "backend.ai/registry-id"
+	AnnotationHash = "backend.ai/spec-hash"
+	// AnnotationPrepared is the JSON of the objects an environ Secret stands for.
+	AnnotationPrepared = "backend.ai/prepared"
+)
+
+// The values of LabelKind.
+const (
+	KindEnviron   = "environ"
+	KindPullKey   = "pull-secret"
+	KindClaim     = "resource-claim"
+	KindPodGroup  = "pod-group"
+	KindPod       = "pod"
+	KindJob       = "job"
+	KindNetwork   = "network"
+	containerName = "kernel"
+)
+
+// The codes of a rejection.
+const (
+	CodeInvalid       = "invalid"
+	CodeForbidden     = "forbidden"
+	CodeSpecConflict  = "spec_conflict"
+	CodeBadMount      = "bad_mount"
+	CodeBadResource   = "bad_resource"
+	CodeNoPodGroupAPI = "no_pod_group_api"
+)
+
+const managedSelector = LabelManaged + "=true"

@@ -1,0 +1,139 @@
+package kubernetes
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/client-go/kubernetes"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+)
+
+// TokenSource gives the bearer token of the ServiceAccount of the cluster. It is called on every
+// request, so a source that rotates an expiring token returns the current one.
+type TokenSource interface {
+	Token(ctx context.Context) (string, error)
+}
+
+// AgentDirectory maps the agents of the scheduler to the nodes of the cluster. The agent of a
+// node is named `<environment name>_<node name>`; its id is the one the agent row has.
+type AgentDirectory interface {
+	// NodeName returns the node of the agent, false for an agent that is not a node of the cluster.
+	NodeName(ctx context.Context, id entity.AgentID) (string, bool, error)
+	// AgentID returns the agent of the node, false for a node that no agent row has.
+	AgentID(ctx context.Context, node string) (entity.AgentID, bool, error)
+}
+
+// RegistryCredentials gives the credential a Pod pulls the image of a registry with.
+type RegistryCredentials interface {
+	// DockerConfigJSON returns the `.dockerconfigjson` of the registry, false for a registry
+	// that needs no credential.
+	DockerConfigJSON(ctx context.Context, id entity.ContainerRegistryID) ([]byte, bool, error)
+}
+
+// Options tunes the runtime. A zero field has the default in its comment.
+type Options struct {
+	// Client is the kube API client. When it is nil, Address, CAData and Token build one.
+	Client kubernetes.Interface
+	// Address is the URL of kube-apiserver.
+	Address string
+	// CAData is the PEM of the certificate authority of kube-apiserver. Empty uses the system roots.
+	CAData []byte
+	// Token gives the bearer token of the requests.
+	Token TokenSource
+
+	// Namespace is the kernel namespace. Default "backend-ai".
+	Namespace string
+	// EnvironmentName is the name of the cluster in the names of its agents. Default "kubernetes".
+	EnvironmentName string
+	// ResourceGroup is the resource group the agents of the nodes first register in. Default "default".
+	ResourceGroup string
+	// VolumePVCPrefix is put before the id of a volume in the name of its PVC. Default "bai-volume-".
+	VolumePVCPrefix string
+	// DataGID is the group of the files of the vfolders when the kernel request has none. Zero is none.
+	DataGID int32
+	// KernelServiceAccount is the ServiceAccount of a kernel Pod. Empty is the default one of the namespace.
+	KernelServiceAccount string
+
+	// NodePoolLabel and NodePoolValue are the label of the nodes of the dedicated pool. The
+	// kernel Pods select it and Nodes reports only these nodes. Default "backend.ai/node-pool" and "kernel".
+	NodePoolLabel string
+	NodePoolValue string
+	// NodePoolToleration is the toleration of the taint of the pool. Default the taint
+	// NodePoolLabel=NodePoolValue:NoSchedule.
+	NodePoolToleration *corev1.Toleration
+
+	// DeviceClasses maps an accelerator slot name to the DeviceClass of its ResourceClaim.
+	// Default {"cuda.device": "gpu.nvidia.com"}.
+	DeviceClasses map[string]string
+	// GPUDriver is the DRA driver whose ResourceSlices give the cuda.device capacity of a node. Default "gpu.nvidia.com".
+	GPUDriver string
+
+	// EntrypointImage is the image whose initContainer copies the kernel entrypoint to
+	// EntrypointDir. Empty starts the image's own command and sets no readiness probe.
+	EntrypointImage string
+	// EntrypointDir is where the entrypoint is mounted. Default "/opt/backend.ai/entrypoint".
+	EntrypointDir string
+	// BootstrapDir is where the bootstrap script of the kernel is mounted as bootstrap.sh. Default "/etc/backend.ai/bootstrap".
+	BootstrapDir string
+	// ReadinessPort is the port the readiness probe of the kernel opens. Default 2000.
+	ReadinessPort int32
+
+	// DisablePodGroups is for a cluster without the PodGroup API: it accepts only single-kernel sessions.
+	DisablePodGroups bool
+	// ConcurrencyLimit is the most kube API write requests in flight. Default 8.
+	ConcurrencyLimit int
+	// ResyncPeriod is the resync period of the informers. Default 10 minutes.
+	ResyncPeriod time.Duration
+	// Directory maps agents to nodes. Nil places no preference and reports no agent of a kernel.
+	Directory AgentDirectory
+	// Registries gives registry credentials. Nil creates no pull Secret.
+	Registries RegistryCredentials
+	// Now is the clock. Default time.Now.
+	Now func() time.Time
+}
+
+func (o Options) withDefaults() (Options, error) {
+	if o.Client == nil && o.Address == "" {
+		return o, errors.New("kubernetes runtime: no client and no address")
+	}
+	o.Namespace = orDefault(o.Namespace, "backend-ai")
+	o.EnvironmentName = orDefault(o.EnvironmentName, "kubernetes")
+	o.ResourceGroup = orDefault(o.ResourceGroup, "default")
+	o.VolumePVCPrefix = orDefault(o.VolumePVCPrefix, "bai-volume-")
+	o.NodePoolLabel = orDefault(o.NodePoolLabel, "backend.ai/node-pool")
+	o.NodePoolValue = orDefault(o.NodePoolValue, "kernel")
+	o.GPUDriver = orDefault(o.GPUDriver, "gpu.nvidia.com")
+	o.EntrypointDir = orDefault(o.EntrypointDir, "/opt/backend.ai/entrypoint")
+	if o.NodePoolToleration == nil {
+		o.NodePoolToleration = &corev1.Toleration{
+			Key: o.NodePoolLabel, Operator: corev1.TolerationOpEqual, Value: o.NodePoolValue, Effect: corev1.TaintEffectNoSchedule,
+		}
+	}
+	if o.DeviceClasses == nil {
+		o.DeviceClasses = map[string]string{"cuda.device": "gpu.nvidia.com"}
+	}
+	o.BootstrapDir = orDefault(o.BootstrapDir, "/etc/backend.ai/bootstrap")
+	if o.ReadinessPort == 0 {
+		o.ReadinessPort = 2000
+	}
+	if o.ConcurrencyLimit <= 0 {
+		o.ConcurrencyLimit = 8
+	}
+	if o.ResyncPeriod <= 0 {
+		o.ResyncPeriod = 10 * time.Minute
+	}
+	if o.Now == nil {
+		o.Now = time.Now
+	}
+	return o, nil
+}
+
+func orDefault(v, def string) string {
+	if v == "" {
+		return def
+	}
+	return v
+}
