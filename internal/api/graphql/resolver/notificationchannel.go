@@ -149,6 +149,9 @@ func notificationChannelUpdateInput(in gen.UpdateNotificationChannelInput) (noti
 }
 
 func notificationChannelOrders(keys []*gen.NotificationChannelOrderBy) []query.Order[notificationchannel.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[notificationchannel.OrderField], 0, len(keys))
 	for _, k := range keys {
 		for _, e := range []struct {

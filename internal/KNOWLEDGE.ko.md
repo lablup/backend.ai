@@ -87,7 +87,6 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | main 의 `allowed_docker_registries` 는 domain 과 registry relation 테이블로 옮긴다 | `migrations/0001_initial_schema.sql` |
 | main 의 `dotfiles` 는 `auto_generated_files` 로 옮긴다 | `migrations/0001_initial_schema.sql` |
 | main 의 `is_active` 와 `status` 는 `state` 와 `deleted_at` 으로 옮긴다 | `proposals/BEP-1086-v2-api.ko.md` |
-| container registry namespace aggregate 는 `is_global` 그룹과 정렬을 잘못된 입력으로 거부한다. `search` 에 boolean 그룹이 없다 | `internal/api/rest/containerregistrynamespaces/filter.go`, `internal/api/graphql/resolver/container_registry_namespace.go` |
 | container registry 서버의 종류가 settings 키와 namespace 를 정한다. gitlab 은 `api_endpoint` 가 필수이고 ecr 은 `region` 을 허용하며 그 밖의 종류는 키가 없다. local 은 빈 namespace 만 있고 나머지 종류는 비어 있지 않은 namespace 가 필요하며, github 은 namespace settings `owner_kind`(users 또는 orgs)가 필수다. 검사는 `domain/containerregistry` 에 있고 서버와 namespace 의 생성, 수정에서 실행하며, `entityext.Registry`, `containerRegistryTypes`, `credentialTypes` 는 만들지 않았다 | `internal/domain/containerregistry/kinds.go`, `proposals/BEP-1096` |
 | seed 의 ecr credential 은 명세대로 `aws_key` 하나이고 seed 의 local namespace 는 빈 문자열이다. migration 0029 는 password 가 있는 ecr row 에 basic credential 도 만들고 local row 의 `project` 를 그대로 작성한다 | `seeds/templates/credential/aws-ecr.yaml`, `migrations/0029_container_registry_split.sql` |
 | `total_resource_slots` 와 `allowed_vfolder_hosts` 는 나중에 resource policy 로 옮긴다. DB 에는 두고 API 로 노출하지 않는다 | `migrations/0001_initial_schema.sql`(`domains`) |

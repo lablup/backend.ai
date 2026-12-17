@@ -234,6 +234,9 @@ func schedulingProfileUpdateInput(in gen.UpdateSchedulingProfileInput) (scheduli
 }
 
 func schedulingProfileOrders(keys []*gen.SchedulingProfileOrderBy) []query.Order[schedulingprofile.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[schedulingprofile.OrderField], 0, len(keys))
 	for _, k := range keys {
 		switch {
@@ -297,6 +300,9 @@ func schedulingProfileGroups(g *gen.SchedulingProfileGroupBy) []query.Group[sche
 }
 
 func schedulingProfileAggregateOrders(keys []*gen.SchedulingProfileAggregateOrderBy) []query.Order[schedulingprofile.AggregatePart] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[schedulingprofile.AggregatePart], 0, len(keys))
 	for _, k := range keys {
 		switch {

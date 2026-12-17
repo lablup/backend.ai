@@ -107,6 +107,9 @@ func agentUpdateInput(in gen.UpdateAgentInput) agent.UpdateInput {
 }
 
 func agentOrders(keys []*gen.AgentOrderBy) []query.Order[agent.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[agent.OrderField], 0, len(keys))
 	for _, k := range keys {
 		switch {
@@ -243,6 +246,9 @@ func agentGroups(g *gen.AgentGroupBy) (groups []query.Group[agent.GroupField], w
 }
 
 func agentAggregateOrders(keys []*gen.AgentAggregateOrderBy) []query.Order[agent.AggregatePart] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[agent.AggregatePart], 0, len(keys))
 	for _, k := range keys {
 		for _, e := range []struct {

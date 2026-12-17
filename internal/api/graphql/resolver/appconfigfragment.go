@@ -82,6 +82,9 @@ func appConfigFragmentScope(s gen.AppConfigFragmentScope) appconfig.FragmentScop
 }
 
 func appConfigFragmentOrders(keys []*gen.AppConfigFragmentOrderBy) []query.Order[appconfig.FragmentOrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[appconfig.FragmentOrderField], 0, len(keys))
 	for _, k := range keys {
 		if k.CreatedAt != nil {

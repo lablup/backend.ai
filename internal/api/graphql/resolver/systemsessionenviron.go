@@ -122,6 +122,9 @@ func (r *Resolver) systemSessionEnvironNodes(ctx context.Context, keys []nodeKey
 }
 
 func systemSessionEnvironOrders(keys []*gen.SystemSessionEnvironOrderBy) []query.Order[systemsessionenviron.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[systemsessionenviron.OrderField], 0, len(keys))
 	add := func(d *gen.OrderDirection, f systemsessionenviron.OrderField) {
 		if d != nil {

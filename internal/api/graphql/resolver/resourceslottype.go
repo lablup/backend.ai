@@ -133,6 +133,9 @@ func resourceSlotTypeUpdateInput(in gen.UpdateResourceSlotTypeInput) resourceslo
 }
 
 func resourceSlotTypeOrders(keys []*gen.ResourceSlotTypeOrderBy) []query.Order[resourceslottype.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[resourceslottype.OrderField], 0, len(keys))
 	for _, k := range keys {
 		switch {
@@ -165,6 +168,9 @@ func resourceSlotTypeGroups(g *gen.ResourceSlotTypeGroupBy) ([]query.Group[resou
 }
 
 func resourceSlotTypeAggregateOrders(keys []*gen.ResourceSlotTypeAggregateOrderBy) []query.Order[resourceslottype.AggregatePart] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[resourceslottype.AggregatePart], 0, len(keys))
 	for _, k := range keys {
 		switch {

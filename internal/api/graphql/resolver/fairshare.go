@@ -53,6 +53,9 @@ func nestFairShareFilters[T any](list []*T, conv func(T) fairshare.Filter) []fai
 }
 
 func fairShareOrders(keys []orderKey) []query.Order[fairshare.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[fairshare.OrderField], 0, len(keys))
 	for _, k := range keys {
 		switch {

@@ -129,6 +129,9 @@ func autoMountUpdateInput(in gen.UpdateVFolderAutoMountInput) (vfolderautomount.
 }
 
 func autoMountOrders(keys []*gen.VFolderAutoMountOrderBy) []query.Order[vfolderautomount.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[vfolderautomount.OrderField], 0, len(keys))
 	for _, k := range keys {
 		switch {

@@ -156,6 +156,9 @@ func credentialUpdateInput(in gen.UpdateCredentialInput) (credential.UpdateInput
 }
 
 func credentialOrders(keys []*gen.CredentialOrderBy) []query.Order[credential.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[credential.OrderField], 0, len(keys))
 	for _, k := range keys {
 		for _, e := range []struct {

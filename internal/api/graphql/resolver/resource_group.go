@@ -234,6 +234,9 @@ func resourceGroupSessionTypes(in []gen.SessionType) []resourcegroup.SessionType
 }
 
 func resourceGroupOrders(keys []*gen.ResourceGroupOrderBy) []query.Order[resourcegroup.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[resourcegroup.OrderField], 0, len(keys))
 	for _, k := range keys {
 		switch {
@@ -264,6 +267,9 @@ func resourceGroupGroups(g *gen.ResourceGroupGroupBy) ([]query.Group[resourcegro
 }
 
 func resourceGroupAggregateOrders(keys []*gen.ResourceGroupAggregateOrderBy) ([]query.Order[resourcegroup.AggregatePart], error) {
+	if keys == nil {
+		return nil, nil
+	}
 	out := make([]query.Order[resourcegroup.AggregatePart], 0, len(keys))
 	for _, k := range keys {
 		switch {

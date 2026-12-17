@@ -60,6 +60,9 @@ func appConfigAllowListItemUpdateInput(in gen.UpdateAppConfigAllowListItemInput)
 }
 
 func appConfigAllowListItemOrders(keys []*gen.AppConfigAllowListItemOrderBy) []query.Order[appconfig.AllowListItemOrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[appconfig.AllowListItemOrderField], 0, len(keys))
 	for _, k := range keys {
 		if k.CreatedAt != nil {

@@ -208,6 +208,8 @@ func aggregateGroups(in []query.Group[registrynamespace.GroupField]) ([]search.G
 		switch g.Field {
 		case registrynamespace.GroupRegistryID:
 			out[i] = search.IDGroup(schema.ContainerRegistryNamespacesRegistryID)
+		case registrynamespace.GroupIsGlobal:
+			out[i] = search.BoolGroup(schema.ContainerRegistryNamespacesIsGlobal)
 		case registrynamespace.GroupState:
 			out[i] = search.TextGroup(schema.ContainerRegistryNamespacesState)
 		default:
@@ -227,6 +229,12 @@ func aggregateOrder(in registrynamespace.AggregateInput) ([]query.AggregateOrder
 		switch o.Field {
 		case registrynamespace.PartRegistryID:
 			idx, err := groupKeyIndex(in.GroupBy, registrynamespace.GroupRegistryID)
+			if err != nil {
+				return nil, err
+			}
+			ao.By, ao.Index = query.ByKey, idx
+		case registrynamespace.PartIsGlobal:
+			idx, err := groupKeyIndex(in.GroupBy, registrynamespace.GroupIsGlobal)
 			if err != nil {
 				return nil, err
 			}

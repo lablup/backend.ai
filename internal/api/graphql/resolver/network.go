@@ -117,6 +117,9 @@ func (r *Resolver) networkNodes(ctx context.Context, keys []nodeKey) ([]gen.Node
 }
 
 func networkOrders(keys []*gen.NetworkOrderBy) []query.Order[network.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[network.OrderField], 0, len(keys))
 	for _, k := range keys {
 		if k.Name != nil {

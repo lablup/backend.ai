@@ -232,6 +232,37 @@ func TestSearchReturnsTheReadyNamespacesByDefault(t *testing.T) {
 	}
 }
 
+func TestAggregateGroupsAndOrdersByIsGlobal(t *testing.T) {
+	e := newEnv(t)
+	s, admin := e.store, e.admin
+	srv := e.newServer(t, "cr.example.com")
+	for _, n := range []string{"a", "b", "c"} {
+		v, err := s.Create(admin, registrynamespace.CreateInput{RegistryID: srv, Namespace: n})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n == "c" {
+			if _, err := s.UpdateIsGlobal(admin, v.ID, registrynamespace.IsGlobalInput{IsGlobal: false}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	id := srv.UUID()
+	agg, err := s.GlobalAggregate(admin, registrynamespace.AggregateInput{
+		Filter:  registrynamespace.Filter{RegistryID: &query.UUIDFilter{Equals: &id}},
+		GroupBy: []query.Group[registrynamespace.GroupField]{{Field: registrynamespace.GroupIsGlobal}},
+		Order:   []query.Order[registrynamespace.AggregatePart]{{Field: registrynamespace.PartIsGlobal, Direction: query.Desc}},
+	})
+	if err != nil || len(agg.Groups) != 2 {
+		t.Fatalf("GlobalAggregate() = %+v, %v", agg, err)
+	}
+	first, second := agg.Groups[0], agg.Groups[1]
+	if first.Keys[0].Bool == nil || !*first.Keys[0].Bool || first.Values.Count != 2 ||
+		second.Keys[0].Bool == nil || *second.Keys[0].Bool || second.Values.Count != 1 {
+		t.Errorf("groups = %+v", agg.Groups)
+	}
+}
+
 func TestCreateUnderAPurgingServerIsAConflict(t *testing.T) {
 	e := newEnv(t)
 	srv := e.newServer(t, "cr.example.com")

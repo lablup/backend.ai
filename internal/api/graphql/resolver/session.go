@@ -184,6 +184,9 @@ func sessionUpdateInput(in gen.UpdateSessionInput) session.UpdateInput {
 }
 
 func sessionOrders(keys []*gen.SessionOrderBy) []query.Order[session.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[session.OrderField], 0, len(keys))
 	add := func(d *gen.OrderDirection, f session.OrderField) {
 		if d != nil {
@@ -400,6 +403,9 @@ func sessionGroups(g *gen.SessionGroupBy) ([]query.Group[session.GroupField], er
 }
 
 func sessionAggregateOrders(keys []*gen.SessionAggregateOrderBy) []query.Order[session.AggregatePart] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[session.AggregatePart], 0, len(keys))
 	for _, k := range keys {
 		for _, e := range []struct {

@@ -151,6 +151,9 @@ func idleCheckerUpdateInput(in gen.UpdateIdleCheckerInput) (idlechecker.UpdateIn
 }
 
 func idleCheckerOrders(keys []*gen.IdleCheckerOrderBy) []query.Order[idlechecker.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[idlechecker.OrderField], 0, len(keys))
 	for _, k := range keys {
 		for _, e := range []struct {
@@ -280,6 +283,9 @@ func bindingPurgedID(p idlechecker.Pair) string {
 }
 
 func bindingOrders(keys []*gen.IdleCheckerBindingOrderBy) []query.Order[idlechecker.BindingOrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[idlechecker.BindingOrderField], 0, len(keys))
 	for _, k := range keys {
 		if k.CreatedAt != nil {

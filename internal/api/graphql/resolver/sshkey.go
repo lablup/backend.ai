@@ -50,6 +50,9 @@ func sshKeyPage(res query.Result[sshkey.SSHKey]) *gen.SSHKeyPage {
 }
 
 func sshKeyOrders(keys []*gen.SSHKeyOrderBy) []query.Order[sshkey.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[sshkey.OrderField], 0, len(keys))
 	for _, k := range keys {
 		switch {

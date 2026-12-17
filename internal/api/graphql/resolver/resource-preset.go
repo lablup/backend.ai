@@ -98,6 +98,9 @@ func resourcePresetUpdateInput(in gen.UpdateResourcePresetInput) resourcepreset.
 }
 
 func resourcePresetOrders(keys []*gen.ResourcePresetOrderBy) []query.Order[resourcepreset.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[resourcepreset.OrderField], 0, len(keys))
 	for _, k := range keys {
 		switch {
@@ -166,6 +169,9 @@ func resourcePresetGroups(g *gen.ResourcePresetGroupBy) ([]query.Group[resourcep
 }
 
 func resourcePresetAggregateOrders(keys []*gen.ResourcePresetAggregateOrderBy) []query.Order[resourcepreset.AggregatePart] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[resourcepreset.AggregatePart], 0, len(keys))
 	for _, k := range keys {
 		switch {

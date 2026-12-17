@@ -79,6 +79,9 @@ func storageNamespacePayload(res query.Partial[entity.StorageNamespaceID, storag
 }
 
 func storageNamespaceOrders(keys []*gen.StorageNamespaceOrderBy) []query.Order[storagenamespace.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[storagenamespace.OrderField], 0, len(keys))
 	for _, k := range keys {
 		for _, e := range []struct {

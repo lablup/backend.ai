@@ -80,6 +80,9 @@ func metricPresetCategoryUpdateInput(in gen.UpdateMetricPresetCategoryInput) met
 }
 
 func metricPresetCategoryOrders(keys []*gen.MetricPresetCategoryOrderBy) []query.Order[metricpresetcategory.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[metricpresetcategory.OrderField], 0, len(keys))
 	for _, k := range keys {
 		switch {

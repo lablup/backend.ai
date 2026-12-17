@@ -253,6 +253,9 @@ func runtimeVariantPresetUpdateInput(in gen.UpdateRuntimeVariantPresetInput) (ru
 }
 
 func runtimeVariantOrders(keys []*gen.RuntimeVariantOrderBy) []query.Order[runtimevariant.VariantOrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[runtimevariant.VariantOrderField], 0, len(keys))
 	for _, k := range keys {
 		for _, e := range []struct {
@@ -271,6 +274,9 @@ func runtimeVariantOrders(keys []*gen.RuntimeVariantOrderBy) []query.Order[runti
 }
 
 func runtimeVariantPresetOrders(keys []*gen.RuntimeVariantPresetOrderBy) []query.Order[runtimevariant.PresetOrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[runtimevariant.PresetOrderField], 0, len(keys))
 	for _, k := range keys {
 		for _, e := range []struct {

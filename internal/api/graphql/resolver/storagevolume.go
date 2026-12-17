@@ -125,6 +125,9 @@ func storageVolumeUpdateInput(in gen.UpdateStorageVolumeInput) storagevolume.Upd
 }
 
 func storageVolumeOrders(keys []*gen.StorageVolumeOrderBy) []query.Order[storagevolume.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[storagevolume.OrderField], 0, len(keys))
 	for _, k := range keys {
 		for _, e := range []struct {
@@ -212,6 +215,9 @@ func storageVolumeGroups(g *gen.StorageVolumeGroupBy) ([]storagevolume.Group, er
 }
 
 func storageVolumeAggregateOrders(keys []*gen.StorageVolumeAggregateOrderBy) []query.Order[storagevolume.AggregatePart] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[storagevolume.AggregatePart], 0, len(keys))
 	for _, k := range keys {
 		for _, e := range []struct {

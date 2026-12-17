@@ -48,6 +48,9 @@ func appConfigDefinitionPayload(res query.Partial[entity.AppConfigDefinitionID, 
 }
 
 func appConfigDefinitionOrders(keys []*gen.AppConfigDefinitionOrderBy) []query.Order[appconfig.DefinitionOrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[appconfig.DefinitionOrderField], 0, len(keys))
 	for _, k := range keys {
 		switch {

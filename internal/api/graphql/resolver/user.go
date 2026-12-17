@@ -288,6 +288,9 @@ func optionalID[K entity.Kind](v *uuid.UUID, ok bool) patch.Value[entity.ID[K]] 
 }
 
 func userOrders(keys []*gen.UserOrderBy) []query.Order[user.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[user.OrderField], 0, len(keys))
 	for _, k := range keys {
 		switch {

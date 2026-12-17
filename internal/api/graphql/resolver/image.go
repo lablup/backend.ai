@@ -173,6 +173,9 @@ func imageUpdateInput(in gen.UpdateImageInput) image.UpdateInput {
 
 // imageOrders converts the order keys. The input validation guarantees one field per key.
 func imageOrders(keys []*gen.ImageOrderBy) []query.Order[image.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[image.OrderField], 0, len(keys))
 	for _, k := range keys {
 		for _, e := range []struct {
@@ -356,6 +359,9 @@ func includeEmpty(g *gen.EnumGroup) *bool {
 }
 
 func imageAggregateOrders(keys []*gen.ImageAggregateOrderBy) []query.Order[image.AggregatePart] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[image.AggregatePart], 0, len(keys))
 	for _, k := range keys {
 		for _, e := range []struct {
