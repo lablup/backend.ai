@@ -1,49 +1,57 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 536" width="760" height="536" role="img" aria-label="세션 생성 흐름">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 608" width="760" height="608" role="img" aria-label="세션 생성 흐름">
 <style>
 .bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}.zone{fill:none;stroke:#cbd5e1;stroke-width:1.2;stroke-dasharray:6 4}
 .t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}.m{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;fill:#0f172a}
 .ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
 @media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.zone{stroke:#334155}.t,.m{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
 </style>
-<rect class="bg" width="760" height="536" rx="12"/>
+<rect class="bg" width="760" height="608" rx="12"/>
 <rect class="box" x="25" y="20" width="110" height="40" rx="10"/>
 <text class="t" x="80.0" y="45.0" text-anchor="middle">Manager api</text>
-<path class="ln" d="M80 60 L80 486"/>
+<path class="ln" d="M80 60 L80 558"/>
 <rect class="acc" x="145" y="20" width="110" height="40" rx="10"/>
 <text class="t" x="200.0" y="45.0" text-anchor="middle">session Machine</text>
-<path class="ln" d="M200 60 L200 486"/>
+<path class="ln" d="M200 60 L200 558"/>
 <rect class="box" x="265" y="20" width="110" height="40" rx="10"/>
 <text class="t" x="320.0" y="45.0" text-anchor="middle">Kubernetes 구현</text>
-<path class="ln" d="M320 60 L320 486"/>
+<path class="ln" d="M320 60 L320 558"/>
 <rect class="box" x="385" y="20" width="110" height="40" rx="10"/>
 <text class="t" x="440.0" y="45.0" text-anchor="middle">kube-apiserver</text>
-<path class="ln" d="M440 60 L440 486"/>
+<path class="ln" d="M440 60 L440 558"/>
 <rect class="acc" x="74" y="78" width="12" height="22" rx="3"/>
 <text class="s" x="94" y="94" text-anchor="start">세션, 커널 row 기록, NOTIFY</text>
 <path class="ln" d="M80 126 L200 126"/>
 <polygon class="al" points="194,120 194,132 200,126"/>
 <text class="s" x="88" y="120" text-anchor="start">Postgres NOTIFY 로 깨어남</text>
 <rect class="acc" x="194" y="150" width="12" height="22" rx="3"/>
-<text class="s" x="214" y="166" text-anchor="start">creating 으로 전이, runtime_objects row</text>
-<rect class="acc" x="194" y="186" width="12" height="22" rx="3"/>
-<text class="s" x="214" y="202" text-anchor="start">vfolder row 의 상대 경로, 사용자 디렉터리 row 의 ready</text>
-<path class="ac" d="M200 234 L320 234"/>
-<polygon class="ah" points="314,228 314,240 320,234"/>
-<text class="s" x="208" y="228" text-anchor="start">CreateKernel(kernel spec)</text>
-<rect class="acc" x="314" y="258" width="12" height="22" rx="3"/>
-<text class="s" x="334" y="274" text-anchor="start">Pod spec 조립</text>
-<path class="ac" d="M320 306 L440 306"/>
-<polygon class="ah" points="434,300 434,312 440,306"/>
-<text class="s" x="328" y="300" text-anchor="start">Pod 생성</text>
-<rect class="acc" x="434" y="330" width="12" height="22" rx="3"/>
-<text class="s" x="426" y="346" text-anchor="end">배치, PVC mount, entrypoint 시작</text>
-<path class="ln" d="M440 378 L320 378"/>
-<polygon class="al" points="326,372 326,384 320,378"/>
-<text class="s" x="328" y="372" text-anchor="start">watch: Pod Ready</text>
-<rect class="acc" x="314" y="402" width="12" height="22" rx="3"/>
-<text class="s" x="334" y="418" text-anchor="start">관측 table 기록, NOTIFY</text>
-<path class="ln" d="M320 450 L200 450"/>
-<polygon class="al" points="206,444 206,456 200,450"/>
-<text class="s" x="208" y="444" text-anchor="start">kernel 의 Step 이 running, session 의 run</text>
-<text class="s" x="20" y="516" text-anchor="start">session Machine 과 Kubernetes 구현은 같은 Manager worker 프로세스. Storage Proxy 는 호출하지 않음</text>
+<text class="s" x="214" y="166" text-anchor="start">preparing: prepare_kernels</text>
+<path class="ac" d="M200 198 L320 198"/>
+<polygon class="ah" points="314,192 314,204 320,198"/>
+<text class="s" x="208" y="192" text-anchor="start">PrepareKernel(kernel spec)</text>
+<path class="ac" d="M320 234 L440 234"/>
+<polygon class="ah" points="434,228 434,240 440,234"/>
+<text class="s" x="328" y="228" text-anchor="start">Secret, ResourceClaim, Workload 생성</text>
+<path class="ln" d="M440 270 L320 270"/>
+<polygon class="al" points="326,264 326,276 320,270"/>
+<text class="s" x="328" y="264" text-anchor="start">watch: 객체, PVC Bound</text>
+<path class="ln" d="M320 306 L200 306"/>
+<polygon class="al" points="206,300 206,312 200,306"/>
+<text class="s" x="208" y="300" text-anchor="start">관측 prepared → create 로 creating</text>
+<rect class="acc" x="194" y="330" width="12" height="22" rx="3"/>
+<text class="s" x="214" y="346" text-anchor="start">vfolder row 의 상대 경로, 사용자 디렉터리 row 의 ready</text>
+<path class="ac" d="M200 378 L320 378"/>
+<polygon class="ah" points="314,372 314,384 320,378"/>
+<text class="s" x="208" y="372" text-anchor="start">CreateKernel(kernel spec)</text>
+<path class="ac" d="M320 414 L440 414"/>
+<polygon class="ah" points="434,408 434,420 440,414"/>
+<text class="s" x="328" y="408" text-anchor="start">Pod 생성(준비한 객체 참조)</text>
+<rect class="acc" x="434" y="438" width="12" height="22" rx="3"/>
+<text class="s" x="426" y="454" text-anchor="end">배치, PVC mount, entrypoint 시작</text>
+<path class="ln" d="M440 486 L320 486"/>
+<polygon class="al" points="326,480 326,492 320,486"/>
+<text class="s" x="328" y="480" text-anchor="start">watch: Pod Ready</text>
+<path class="ln" d="M320 522 L200 522"/>
+<polygon class="al" points="206,516 206,528 200,522"/>
+<text class="s" x="208" y="516" text-anchor="start">관측 running → kernel 의 run, session 의 run</text>
+<text class="s" x="20" y="588" text-anchor="start">session Machine 과 Kubernetes 구현은 같은 Manager worker 프로세스. Storage Proxy 는 호출하지 않음</text>
 </svg>

@@ -14,7 +14,7 @@
 <rect class="box" x="240" y="60" width="320" height="76" rx="10"/>
 <text class="m" x="256" y="84.0" text-anchor="start">prepare_kernels → PrepareKernel</text>
 <text class="m" x="256" y="102.0" text-anchor="start">  pull Secret, ResourceClaim, Workload</text>
-<text class="m" x="256" y="120.0" text-anchor="start">  created, PVC Bound checked</text>
+<text class="m" x="256" y="120.0" text-anchor="start">  environ Secret created, PVC Bound checked</text>
 <rect class="acc" x="40" y="146" width="170" height="76" rx="10"/>
 <text class="t" x="125.0" y="180.0" text-anchor="middle">session</text>
 <text class="s" x="125.0" y="198.0" text-anchor="middle">creating</text>

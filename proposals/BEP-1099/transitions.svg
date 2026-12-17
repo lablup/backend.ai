@@ -50,5 +50,5 @@
 <text class="s" x="850" y="342" text-anchor="middle">observed terminated</text>
 <text class="s" x="30" y="380" text-anchor="start">Steps read only DB values (observation, request, state_changed_at); the runtime decides no state and no timeout</text>
 <text class="s" x="30" y="402" text-anchor="start">observe records absent as terminated in running, terminating. Exit code in ExitCode; failed means the runtime gave up</text>
-<text class="s" x="30" y="424" text-anchor="start">Start waits (image pull, PVC not Bound, unschedulable) leave a reason in the observation; a timeout is the session fail (→ terminating)</text>
+<text class="s" x="30" y="424" text-anchor="start">Preparation waits (PVC not Bound) and start waits (image pull, unschedulable) leave a reason in the observation; a timeout is the session fail</text>
 </svg>
