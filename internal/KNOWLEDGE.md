@@ -197,6 +197,7 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 |---|---|
 | The scoped search of a fair share lists every target (domains in `ready`, projects that are not deleted, user and project member pairs) joined with the stored rows of the resource group. The search frame cannot join from the target table, so filter, order and page run in Go (`fairshare.Select*`). The cross join reads every target before the page is cut, so the cost grows with the targets. The member pairs come from `entity_memberships`, `virtual_entities` and `scope_bindings` | `internal/domain/fairshare/select.go` |
 | A usage bucket field row has no FK to its resource group. Rows of a purged resource group are readable only through the global READ, and the gate of the bulk and node reads is the owner resource group | `internal/store/api/usagebucket` |
+| The order by `period_start` of a usage bucket is served by `(period_start, id)` on each of the three tables, and the usage bucket test checks the whole order map with `searchtest.CheckOrderIndexes` | `internal/store/api/usagebucket/store_test.go` |
 | The aggregate of the search frame measures a column of the Spec table only. The usage bucket aggregate, which measures a child table (the usage in the slot table), builds its own `GROUPING SETS` statement | `internal/store/api/usagebucket/aggregate.go`, `internal/store/api/search/aggregate.go` |
 
 ## User and project search

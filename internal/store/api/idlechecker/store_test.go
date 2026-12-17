@@ -401,10 +401,10 @@ func TestGlobalSearch(t *testing.T) {
 	}
 }
 
-// idle_checkers has no index on the columns of an order, so the order map is empty until a
-// migration adds them; the check passes for the fields that remain.
 func TestOrderFieldsAreIndexed(t *testing.T) {
 	e := newEnv(t)
 	spec, orders := idlecheckerstore.SpecOf(e.store)
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+	bindingSpec, bindingOrders := idlecheckerstore.BindingSpecOf(e.store)
+	searchtest.CheckOrderIndexes(t, e.pool, bindingSpec, bindingOrders)
 }

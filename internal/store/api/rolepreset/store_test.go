@@ -3,9 +3,7 @@ package rolepresetstore_test
 import (
 	"context"
 	"errors"
-	"maps"
 	"net/netip"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -225,16 +223,16 @@ func TestAPermissionAddedToAPresetReachesTheUsersOfItsRoles(t *testing.T) {
 func TestEveryServedOrderHasAnIndex(t *testing.T) {
 	e := newEnv(t)
 	spec, orders := rolepresetstore.SpecOf(e.presets)
-	orders = maps.Clone(orders)
-	delete(orders, rolepreset.OrderName)
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
 }
 
-func TestAnOrderNoIndexServesIsRefusedWithItsName(t *testing.T) {
+func TestAnOrderByNameIsServed(t *testing.T) {
 	e := newEnv(t)
-	_, err := e.presets.GlobalSearch(e.admin, rolepreset.SearchInput{Order: []query.Order[rolepreset.OrderField]{{Field: rolepreset.OrderName}}})
-	if !errors.Is(err, errcode.InvalidInput) || !strings.Contains(err.Error(), "name") {
-		t.Fatalf("err = %v, want an invalid input that names the field", err)
+	for _, dir := range []query.Direction{query.Asc, query.Desc} {
+		_, err := e.presets.GlobalSearch(e.admin, rolepreset.SearchInput{Order: []query.Order[rolepreset.OrderField]{{Field: rolepreset.OrderName, Direction: dir}}})
+		if err != nil {
+			t.Fatalf("order by name direction %d: %v", dir, err)
+		}
 	}
 }
 

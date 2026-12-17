@@ -21,6 +21,8 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	fairsharestore "github.com/lablup/backend.ai/internal/store/api/fairshare"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/search"
+	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
@@ -293,4 +295,16 @@ func sameNumber(got query.Decimal, want string) bool {
 	a, ok := new(big.Rat).SetString(string(got))
 	b, _ := new(big.Rat).SetString(want)
 	return ok && a.Cmp(b) == 0
+}
+
+func TestGlobalOrdersHaveAnIndex(t *testing.T) {
+	e := newEnv(t)
+	for name, of := range map[string]func(*fairsharestore.Store) (*search.Spec, search.OrderMap[fairshare.OrderField]){
+		"domain": fairsharestore.DomainSpecOf, "project": fairsharestore.ProjectSpecOf, "user": fairsharestore.UserSpecOf,
+	} {
+		t.Run(name, func(t *testing.T) {
+			spec, orders := of(e.store)
+			searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+		})
+	}
 }

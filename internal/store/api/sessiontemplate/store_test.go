@@ -260,8 +260,6 @@ func TestScopedSearchAndMySearchReadTheTemplatesOfTheScopes(t *testing.T) {
 func TestOrdersUseAnIndex(t *testing.T) {
 	e := newEnv(t)
 	spec, orders := sessiontemplatestore.SpecOf(e.store)
-	// The order by name has an index on (name) only, not on (name, id) the order ends with.
-	delete(orders, sessiontemplate.OrderName)
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
 }
 

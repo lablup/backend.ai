@@ -243,12 +243,8 @@ func TestAKeyThatCannotBeParsedIsInvalidInput(t *testing.T) {
 	}
 }
 
-// The orders of ssh_keypairs have no index (created_at, id) or (updated_at): every order is left
-// out until a migration adds them.
 func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 	pool := dbtest.New(t)
 	spec, orders := sshkeystore.SpecOf(newStore(t, pool))
-	delete(orders, sshkey.OrderCreatedAt)
-	delete(orders, sshkey.OrderUpdatedAt)
 	searchtest.CheckOrderIndexes(t, pool, spec, orders)
 }

@@ -3,9 +3,7 @@ package rolestore_test
 import (
 	"context"
 	"errors"
-	"maps"
 	"net/netip"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -328,16 +326,18 @@ func TestAUserHoldingADeletedRoleGetsNoPermissionOfIt(t *testing.T) {
 func TestEveryServedOrderHasAnIndex(t *testing.T) {
 	e := newEnv(t)
 	spec, orders := rolestore.SpecOf(e.roles)
-	orders = maps.Clone(orders)
-	delete(orders, role.OrderName)
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+	userSpec, userOrders := rolestore.UserSpecOf(e.roles)
+	searchtest.CheckOrderIndexes(t, e.pool, userSpec, userOrders)
 }
 
-func TestAnOrderNoIndexServesIsRefusedWithItsName(t *testing.T) {
+func TestAnOrderByNameIsServed(t *testing.T) {
 	e := newEnv(t)
-	_, err := e.roles.GlobalSearch(e.admin, role.SearchInput{Order: []query.Order[role.OrderField]{{Field: role.OrderName}}})
-	if !errors.Is(err, errcode.InvalidInput) || !strings.Contains(err.Error(), "name") {
-		t.Fatalf("err = %v, want an invalid input that names the field", err)
+	for _, dir := range []query.Direction{query.Asc, query.Desc} {
+		_, err := e.roles.GlobalSearch(e.admin, role.SearchInput{Order: []query.Order[role.OrderField]{{Field: role.OrderName, Direction: dir}}})
+		if err != nil {
+			t.Fatalf("order by name direction %d: %v", dir, err)
+		}
 	}
 }
 

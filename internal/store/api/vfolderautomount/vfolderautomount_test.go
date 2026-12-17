@@ -250,8 +250,5 @@ func TestOrdersUseAnIndex(t *testing.T) {
 	pool := dbtest.New(t)
 	s := newStore(t, pool)
 	spec, orders := vfolderautomountstore.SpecOf(s)
-	// The orders by deleted_at and mount_destination have no (column, id) index yet.
-	delete(orders, vfolderautomount.OrderDeletedAt)
-	delete(orders, vfolderautomount.OrderMountDestination)
 	searchtest.CheckOrderIndexes(t, pool, spec, orders)
 }

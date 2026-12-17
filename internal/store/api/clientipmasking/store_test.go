@@ -2,7 +2,6 @@ package clientipmaskingstore_test
 
 import (
 	"errors"
-	"maps"
 	"testing"
 
 	clientipmaskingstore "github.com/lablup/backend.ai/internal/store/api/clientipmasking"
@@ -91,11 +90,6 @@ func TestSearchAndBulkPurge(t *testing.T) {
 
 func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 	e := newEnv(t)
-	spec, all := clientipmaskingstore.SpecOf(e.store)
-	orders := maps.Clone(all)
-	// These orders have no (column, id) index yet; the follow-up migration adds it and the
-	// lines are removed.
-	delete(orders, clientipmasking.OrderCreatedAt)
-	delete(orders, clientipmasking.OrderUpdatedAt)
+	spec, orders := clientipmaskingstore.SpecOf(e.store)
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
 }

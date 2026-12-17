@@ -2,7 +2,6 @@ package agentstore_test
 
 import (
 	"errors"
-	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -17,7 +16,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	agentstore "github.com/lablup/backend.ai/internal/store/api/agent"
-	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/session/sessionstoretest"
 )
@@ -193,18 +191,10 @@ func TestOrderIndexes(t *testing.T) {
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
 }
 
-// resourceOrdersWithIndex drops the orders no index serves. The slot name is a column of the
-// joined resource_slot_types, so the sort cannot use an index of agent_resources.
-func resourceOrdersWithIndex(orders search.OrderMap[agent.ResourceOrderField]) search.OrderMap[agent.ResourceOrderField] {
-	out := maps.Clone(orders)
-	delete(out, agent.ResourceOrderSlotName)
-	return out
-}
-
 func TestResourceOrderIndexes(t *testing.T) {
 	e := newEnv(t)
 	spec, orders := agentstore.ResourceSpecOf(e.store)
-	searchtest.CheckOrderIndexes(t, e.pool, spec, resourceOrdersWithIndex(orders))
+	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
 }
 
 // holdBy inserts an unfinished session of the default resource group that holds the agent: by a

@@ -2,7 +2,6 @@ package storagepolicystore_test
 
 import (
 	"errors"
-	"maps"
 	"testing"
 
 	"github.com/google/uuid"
@@ -162,7 +161,5 @@ func TestScopedSearchReadsThePoliciesOfAScope(t *testing.T) {
 func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 	e := newEnv(t)
 	spec, orders := storagepolicystore.SpecOf(e.store)
-	byName := maps.Clone(orders)
-	delete(byName, storagepolicy.OrderCreatedAt) // created_at has no index yet
-	searchtest.CheckOrderIndexes(t, e.pool, spec, byName)
+	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
 }
