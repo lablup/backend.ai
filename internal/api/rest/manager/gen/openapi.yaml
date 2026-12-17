@@ -1,0 +1,33 @@
+components:
+  schemas:
+    ManagerVersion:
+      description: The version of the manager that answers. It is not a node.
+      properties:
+        commit:
+          description: The commit the binary was built from. unknown when the build does not know it.
+          type: string
+        version:
+          description: The release version the binary was built with. devel for a binary built without one.
+          type: string
+      required:
+        - version
+        - commit
+      type: object
+info:
+  title: manager
+  version: "0"
+openapi: 3.0.3
+paths:
+  /v2/manager/version:
+    get:
+      operationId: getManagerVersion
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagerVersion'
+          description: The version and the commit of the manager.
+      summary: Read the version and the commit of the manager. The request needs no login and reads no database.
+      tags:
+        - manager

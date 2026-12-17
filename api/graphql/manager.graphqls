@@ -1,0 +1,20 @@
+"""
+Added in 27.01.0. The version of the manager that answers. It is not a node.
+"""
+type ManagerVersion {
+  """
+  The release version the binary was built with. `devel` for a binary built without one.
+  """
+  version: String!
+  """
+  The commit the binary was built from. `unknown` when the build does not know it.
+  """
+  commit: String!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Read the version and the commit of the manager. It reads no database. The GraphQL endpoint needs a logged-in caller; a client before the login reads the same values with `GET /v2/manager/version`.
+  """
+  managerVersion: ManagerVersion!
+}

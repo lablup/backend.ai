@@ -134,6 +134,7 @@ type QueryResolver interface {
 	AdminLoginSessions(ctx context.Context, filter *AdminLoginSessionFilter, orderBy []*LoginSessionOrderBy, limit *int, offset *int) (*LoginSessionPage, error)
 	ScopedLoginSessions(ctx context.Context, scope LoginSessionScope, filter *ScopedLoginSessionFilter, orderBy []*LoginSessionOrderBy, limit *int, offset *int) (*LoginSessionPage, error)
 	MyLoginSessions(ctx context.Context, filter *ScopedLoginSessionFilter, orderBy []*LoginSessionOrderBy, limit *int, offset *int) (*LoginSessionPage, error)
+	ManagerVersion(ctx context.Context) (*ManagerVersion, error)
 	MetricPreset(ctx context.Context, id uuid.UUID) (*MetricPreset, error)
 	AdminMetricPresets(ctx context.Context, filter *AdminMetricPresetFilter, orderBy []*MetricPresetOrderBy, limit *int, offset *int) (*MetricPresetPage, error)
 	PublicMetricPresets(ctx context.Context, filter *MetricPresetFilter, orderBy []*MetricPresetOrderBy, limit *int, offset *int) (*MetricPresetPage, error)
@@ -13761,6 +13762,38 @@ func (ec *executionContext) fieldContext_Query_myLoginSessions(ctx context.Conte
 	return fc, nil
 }
 
+func (ec *executionContext) _Query_managerVersion(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_managerVersion(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().ManagerVersion(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *ManagerVersion) graphql.Marshaler {
+			return ec.marshalNManagerVersion2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐManagerVersion(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_managerVersion(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ManagerVersion(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Query_metricPreset(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -23332,6 +23365,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_myLoginSessions(ctx, field)
+				})
+		case "managerVersion":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_managerVersion(ctx, field)
 				})
 		case "metricPreset":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,

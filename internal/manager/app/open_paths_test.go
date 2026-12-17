@@ -3,10 +3,12 @@ package app
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/validate"
+	"github.com/lablup/backend.ai/internal/domain/buildinfo"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	domainstore "github.com/lablup/backend.ai/internal/store/api/domain"
@@ -62,5 +64,31 @@ func TestNewHandlerServesAnOpenPathWithoutAuthentication(t *testing.T) {
 		if rec.Code != c.want {
 			t.Errorf("%s %s = %d, want %d", c.method, c.path, rec.Code, c.want)
 		}
+	}
+}
+
+func TestNewHandlerServesTheManagerVersionWithoutLogin(t *testing.T) {
+	st := stores{
+		domain:    &domainstore.Store{},
+		history:   &historystore.Store{},
+		entityExt: &entityextstore.Store{},
+		storage:   &storagegroupstore.Store{},
+		slots:     []slot{&managerSlot{info: buildinfo.Info{Version: "v2-1.2.3", Commit: "abc123"}}},
+	}
+	h, err := newHandler(st, denyAll{}, nil, resolver.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v2/manager/version", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"version":"v2-1.2.3"`) || !strings.Contains(rec.Body.String(), `"commit":"abc123"`) {
+		t.Fatalf("GET version = %d %s, want 200 with the version and the commit", rec.Code, rec.Body)
+	}
+	rec = httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, graphQLPath, strings.NewReader(`{"query":"{ managerVersion { version commit } }"}`))
+	req.Header.Set("Content-Type", "application/json")
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("GraphQL without login = %d, want 401", rec.Code)
 	}
 }
