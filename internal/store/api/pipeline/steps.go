@@ -142,6 +142,10 @@ type readTx struct {
 }
 
 func (s readTx) around(ctx context.Context, c *call, next chain) error {
+	if checkOnly(ctx) {
+		c.tx = checkTx{}
+		return next.run(ctx, c)
+	}
 	opts := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
 	var pool *pgxpool.Pool
 	if s.anonymous {
@@ -212,6 +216,10 @@ func (s gateStep) decideReferences(ctx context.Context, c *call, err error) erro
 }
 
 func (s gateStep) around(ctx context.Context, c *call, next chain) error {
+	if checkOnly(ctx) {
+		c.granted = checkGranted(s.req)
+		return next.run(ctx, c)
+	}
 	g, err := c.decide(ctx, s.req)
 	err = s.decideReferences(ctx, c, err)
 	if err != nil {

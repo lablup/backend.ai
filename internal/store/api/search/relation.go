@@ -1,8 +1,6 @@
 package search
 
 import (
-	"strconv"
-
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
@@ -16,12 +14,15 @@ import (
 //
 // Where is a condition on the columns of the table of the step (the entity type of a
 // virtual_entities row). Each step reads its table under its own alias, so a path may pass the
-// same table twice (project, virtual_entities, entity_memberships, virtual_entities, users). The
-// table of a step differs from the table of the step before it.
+// same table twice (project, virtual_entities, entity_memberships, virtual_entities, users), or
+// the Spec table again (a to-one relation of an entity to its own table).
 type Link struct {
 	Child  schema.AnyCol
 	Parent schema.AnyCol
 	Where  Cond
+	// ID is the id column of the table of the step. A condition under the step may use Exists
+	// or Labels (the labels of the row) when it is set; without it they are invalid.
+	ID schema.AnyCol
 }
 
 // Reach matches the rows from which the chain of links reaches a row that matches where: one
@@ -37,8 +38,12 @@ func Reach(links []Link, where Cond) Cond {
 		if l.Child == nil || l.Parent == nil {
 			return Invalid("a link needs a child and a parent column")
 		}
+		var id schema.Column
+		if l.ID != nil {
+			id = l.ID.Name()
+		}
 		out = Cond{
-			kind: condExists, chain: true, alias: "r" + strconv.Itoa(i+1),
+			kind: condExists, chain: true, id: id,
 			table: l.Child.Table(), join: l.Child.Name(),
 			parentTable: l.Parent.Table(), parent: l.Parent.Name(),
 			subs: []Cond{And(l.Where, out)},

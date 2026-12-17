@@ -73,6 +73,14 @@ func (groupScanner) Scan(r search.Row) (uuid.UUID, error) {
 	return id, err
 }
 
+type idScanner struct{}
+
+func (idScanner) Scan(r search.Row) (uuid.UUID, error) {
+	var id uuid.UUID
+	err := r.Scan(&id)
+	return id, err
+}
+
 func groupQuery(w search.Cond) search.Query {
 	return search.Query{Where: w, Columns: []schema.AnyCol{colGroupID, colGroupName}}
 }
@@ -125,7 +133,6 @@ func TestRelationInvalid(t *testing.T) {
 		"none without cond":  tagsRelation().Cond(query.Relation[labelFilter]{None: &labelFilter{}}),
 		"no link":            search.Reach(nil, search.Cond{}),
 		"nil column":         search.Reach([]search.Link{{Child: colTagItem}}, search.Cond{}),
-		"self link":          search.Reach([]search.Link{{Child: colGroup, Parent: colID}}, search.Cond{}),
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -279,6 +286,11 @@ func TestSelfJoinRelationRows(t *testing.T) {
 		}
 	}
 	// group 1 holds users 1 and 2, group 2 holds user 5, group 3 none.
+	// group 3 has a membership row whose member is a project entity (group 2, whose id is also the
+	// id of user 2): only the entity type of Link.Where keeps it out.
+	if _, err := pool.Exec(ctx, `INSERT INTO search_mem VALUES ($1, $2)`, uid(303), uid(302)); err != nil {
+		t.Fatal(err)
+	}
 	for _, m := range [][2]int{{1, 1}, {1, 2}, {2, 5}} {
 		if _, err := pool.Exec(ctx, `INSERT INTO search_mem VALUES ($1, $2)`, uid(300+m[0]), uid(400+m[1])); err != nil {
 			t.Fatal(err)
@@ -314,4 +326,119 @@ func TestSelfJoinRelationRows(t *testing.T) {
 			t.Errorf("users = %v, want [2 1]", got)
 		}
 	})
+}
+
+// A relation inside the condition of a relation: each EXISTS has its own alias, so the inner
+// one does not shadow the row of the outer one.
+func itemsOfGroupWithTag() search.Relation[labelFilter] {
+	return search.NewRelation(func(f labelFilter) search.Cond {
+		return tagsRelation().Cond(query.Relation[labelFilter]{Some: &f})
+	}, search.Link{Child: colGroup, Parent: colGroupID, ID: colID})
+}
+
+func TestRelationInsideRelation(t *testing.T) {
+	red := "red"
+	f := query.Relation[labelFilter]{Some: &labelFilter{Label: &red}}
+	st, err := groupSpec(t).Statement(groupQuery(itemsOfGroupWithTag().Cond(f)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `EXISTS (SELECT 1 FROM "search_items" AS "r1" WHERE "r1"."group_id" = "search_groups"."id" AND ` +
+		`EXISTS (SELECT 1 FROM "search_tags" AS "r2" WHERE "r2"."item_id" = "r1"."id" AND "r2"."label" = $1))`
+	if !strings.Contains(st.SQL, want) {
+		t.Errorf("sql = %s, want it to hold %s", st.SQL, want)
+	}
+	t.Run("rows", func(t *testing.T) {
+		pool := seed(t)
+		res, err := search.New(groupSpec(t), groupScanner{}).Global(t.Context(), pool, groupQuery(itemsOfGroupWithTag().Cond(f)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := groupOrdinals(res.Items); !slices.Equal(got, []int{1, 3}) {
+			t.Errorf("groups = %v, want [1 3]", got)
+		}
+		every := query.Relation[labelFilter]{Every: &labelFilter{Label: &red}}
+		none := query.Relation[labelFilter]{None: &labelFilter{Label: &red}}
+		for name, c := range map[string]struct {
+			f    query.Relation[labelFilter]
+			want []int
+		}{"every": {every, []int{}}, "none": {none, []int{2}}} {
+			res, err := search.New(groupSpec(t), groupScanner{}).Global(t.Context(), pool, groupQuery(itemsOfGroupWithTag().Cond(c.f)))
+			if err != nil {
+				t.Fatal(name, err)
+			}
+			if got := groupOrdinals(res.Items); !slices.Equal(got, c.want) {
+				t.Errorf("%s: groups = %v, want %v", name, got, c.want)
+			}
+		}
+	})
+}
+
+// The labels of the row of a relation, and a to-one relation to the table of the Spec, are valid
+// conditions.
+func TestRelationConditionsKeepWorking(t *testing.T) {
+	labels := func(f labelFilter) search.Cond {
+		return search.Labels("item", query.EntityLabelRelationFilter{Exists: new(true)})
+	}
+	rel := search.NewRelation(labels, search.Link{Child: colGroup, Parent: colGroupID, ID: colID})
+	st, err := groupSpec(t).Statement(groupQuery(rel.Cond(query.Relation[labelFilter]{Some: &labelFilter{Label: new("x")}})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `"r1"."group_id" = "search_groups"."id" AND EXISTS (SELECT 1 FROM "entity_labels" WHERE "entity_labels"."entity_id" = "r1"."id" AND`
+	if !strings.Contains(st.SQL, want) {
+		t.Errorf("sql = %s, want it to hold %s", st.SQL, want)
+	}
+	noID := search.NewRelation(labels, search.Link{Child: colGroup, Parent: colGroupID})
+	_, err = groupSpec(t).Statement(groupQuery(noID.Cond(query.Relation[labelFilter]{Some: &labelFilter{Label: new("x")}})))
+	wantKind(t, err, errcode.InvalidInput)
+
+	self := search.Reach([]search.Link{{Child: colID, Parent: colOwner}}, search.Eq(colRank, 1))
+	sql, _ := whereSQL(t, self)
+	if want := `EXISTS (SELECT 1 FROM "search_items" AS "r1" WHERE "r1"."id" = "search_items"."owner_id" AND "r1"."rank" = $1)`; sql != want {
+		t.Errorf("sql = %s, want %s", sql, want)
+	}
+}
+
+// A to-one relation whose foreign key is NULL: some is false and every is true.
+func TestToOneRelationWithANullKey(t *testing.T) {
+	pool := seed(t)
+	ctx := t.Context()
+	for _, q := range []string{
+		`CREATE TABLE search_nul (id uuid PRIMARY KEY, group_id uuid REFERENCES search_groups (id))`,
+		`INSERT INTO search_nul VALUES ('` + uid(1).String() + `', '` + uid(1).String() + `'), ('` + uid(2).String() + `', NULL)`,
+	} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const (
+		nul      schema.Table          = "search_nul"
+		colNulID schema.Col[uuid.UUID] = "search_nul.id"
+		colNulGr schema.Col[uuid.UUID] = "search_nul.group_id"
+	)
+	spec, err := search.NewSpec(search.SpecOptions{Table: nul, Entity: itemEntity, Key: []schema.AnyCol{colNulID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rel := search.NewRelation(groupCond, search.Link{Child: colGroupID, Parent: colNulGr})
+	alpha := "alpha"
+	for name, c := range map[string]struct {
+		f    query.Relation[groupFilter]
+		want []int
+	}{
+		"some":  {query.Relation[groupFilter]{Some: &groupFilter{Name: &alpha}}, []int{1}},
+		"every": {query.Relation[groupFilter]{Every: &groupFilter{Name: &alpha}}, []int{1, 2}},
+		"none":  {query.Relation[groupFilter]{None: &groupFilter{Name: &alpha}}, []int{2}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res, err := search.New(spec, idScanner{}).Global(ctx, pool, search.Query{Where: rel.Cond(c.f), Columns: []schema.AnyCol{colNulID}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := groupOrdinals(res.Items); !slices.Equal(got, c.want) {
+				t.Errorf("rows = %v, want %v", got, c.want)
+			}
+		})
+	}
 }

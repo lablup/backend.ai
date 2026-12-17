@@ -59,9 +59,9 @@ type Cond struct {
 
 	// A chained Exists (Reach) joins the child column to a column of the table before it.
 	chain       bool
-	alias       string
 	parentTable schema.Table
 	parent      schema.Column
+	id          schema.Column // chained Exists: the id column of the child table, for Exists and Labels inside
 }
 
 func invalidCond(msg string) Cond { return Cond{msg: msg} }
@@ -375,7 +375,16 @@ func (sc condScope) invalid(format string, args ...any) error {
 	return errcode.NewEntity(sc.entity, errcode.Search, errcode.InvalidInput).WithMsg(fmt.Sprintf(format, args...))
 }
 
-type builder struct{ args []any }
+type builder struct {
+	args    []any
+	aliases int
+}
+
+// alias returns a table alias no other of the statement has.
+func (b *builder) alias() string {
+	b.aliases++
+	return "r" + strconv.Itoa(b.aliases)
+}
 
 func (b *builder) arg(v any) string {
 	b.args = append(b.args, v)
@@ -452,7 +461,7 @@ func (c Cond) sql(b *builder, sc condScope) (string, error) {
 			return "", sc.invalid("Exists needs a Spec with one id or key column")
 		}
 		out := "EXISTS (SELECT 1 FROM " + tableIdent(c.table) + " WHERE " +
-			ident(c.table, c.join) + " = " + ident(sc.table, sc.key)
+			ident(c.table, c.join) + " = " + sc.ref(sc.key)
 		where, err := c.subs[0].sql(b, condScope{table: c.table, nested: true, entity: sc.entity})
 		if err != nil {
 			return "", err
@@ -471,12 +480,10 @@ func (c Cond) chainSQL(b *builder, sc condScope) (string, error) {
 	if c.parentTable != sc.table {
 		return "", foreignColumn(c.parentTable, c.parent, sc.table)
 	}
-	if c.table == sc.table {
-		return "", sc.invalid("a link joins the table %s to itself", sc.table)
-	}
-	out := "EXISTS (SELECT 1 FROM " + tableIdent(c.table) + " AS " + tableIdent(schema.Table(c.alias)) + " WHERE " +
-		ident(schema.Table(c.alias), c.join) + " = " + sc.ref(c.parent)
-	where, err := c.subs[0].sql(b, condScope{table: c.table, alias: c.alias, nested: true, entity: sc.entity})
+	alias := b.alias()
+	out := "EXISTS (SELECT 1 FROM " + tableIdent(c.table) + " AS " + tableIdent(schema.Table(alias)) + " WHERE " +
+		ident(schema.Table(alias), c.join) + " = " + sc.ref(c.parent)
+	where, err := c.subs[0].sql(b, condScope{table: c.table, alias: alias, key: c.id, entity: sc.entity})
 	if err != nil {
 		return "", err
 	}
