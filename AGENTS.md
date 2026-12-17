@@ -25,6 +25,7 @@ Work in the order below. Move to the next step once the step's exit condition ho
 | `tools/<name>/` | A development tool. A `main` package of the root module, run with `go run ./tools/<name>` |
 | `internal/` | Packages used only inside the module |
 | `api/` | API definitions. The existing API contract files are in `api/legacy/{graphql,rest,appproxy}/` |
+| `deploy/k8s/` | Install manifests of the Kubernetes cluster requirements (BEP-1099); `scripts/k8s-local.sh` applies them to a local kind cluster |
 | `migrations/` | SQL migration files |
 | `sqlc.yaml` | sqlc configuration. `go generate` runs it; see `internal/AGENTS.md` |
 | `tests/integration/` | Integration tests |

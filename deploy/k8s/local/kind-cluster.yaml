@@ -1,0 +1,14 @@
+# kind cluster config of scripts/k8s-local.sh. __HOST_DIR__ is replaced by the host
+# directory that holds the volume roots.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+featureGates:
+  # Workload API and gang scheduling of kube-scheduler (Kubernetes 1.37, beta, off by default).
+  GenericWorkload: true
+runtimeConfig:
+  scheduling.k8s.io/v1beta1: "true"
+nodes:
+  - role: control-plane
+    extraMounts:
+      - hostPath: __HOST_DIR__
+        containerPath: /var/bai/volumes
