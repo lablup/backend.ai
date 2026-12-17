@@ -2117,7 +2117,7 @@ class DeploymentDBSource:
                                 resolved_args.append(vp.key)
                         else:
                             resolved_args.append(vp.key)
-                            resolved_args.append(pv.value)
+                            resolved_args.append(ResolvedPresetValues.unquote_arg(vp.key, pv.value))
                 resolved_presets = ResolvedPresetValues(
                     environ=resolved_environ, args=resolved_args
                 )
