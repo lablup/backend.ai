@@ -158,7 +158,7 @@ components:
             description: Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
           sessions:
             $ref: '#/components/schemas/SessionRelationFilter'
-            description: 'The sessions of the group. A session the caller may not read is not related, so `none`, `every` and `exists: false` also match an entity whose only sessions are unreadable.'
+            description: 'The sessions of the group. A session the caller may not read is not related, so `none`, `every` and `exists: false` also match a session group whose only sessions are unreadable.'
         type: object
       description: 'Filter for the scoped search of a session group: the properties of SessionGroupFilter, the relations, and AND, OR, NOT.'
     SessionGroup:

@@ -353,9 +353,10 @@ func idCond[K entity.Kind](col schema.Col[entity.ID[K]], f query.UUIDFilter) sea
 	return search.And(cs...)
 }
 
-// GlobalAggregate counts the agents of the whole table, in total and for each group (a
-// superadmin or a monitor, the gate of GlobalSearch, so the relation filters read every row). The filter is that of GlobalSearch, so
-// the count of the total is the total of a search with the same filter.
+// GlobalAggregate counts the agents of the whole table, in total and for each group. Its
+// requirement is a GlobalRequirement, so the caller is not restricted and the relation filters
+// read every row. The filter is that of GlobalSearch, so the count of the total is the total of
+// a search with the same filter.
 func (s *Store) GlobalAggregate(ctx context.Context, in agent.AggregateInput) (query.AggregateResult, error) {
 	return pipeline.Read(ctx, s.std.Pipeline, aggregateRead{s: s, in: in})
 }

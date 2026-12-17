@@ -13618,7 +13618,7 @@ type ScopedSessionGroupFilter struct {
 	DeletedAt            *DateTimeFilter                             `json:"deletedAt,omitempty"`
 	// Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
 	Labels *EntityLabelRelationFilter `json:"labels,omitempty"`
-	// The sessions of the group. A session the caller may not read is not related, so `none`, `every` and `exists: false` also match an entity whose only sessions are unreadable.
+	// The sessions of the group. A session the caller may not read is not related, so `none`, `every` and `exists: false` also match a session group whose only sessions are unreadable.
 	Sessions *SessionRelationFilter `json:"sessions,omitempty"`
 	// All of these conditions apply. At least one condition.
 	And []*ScopedSessionGroupFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`

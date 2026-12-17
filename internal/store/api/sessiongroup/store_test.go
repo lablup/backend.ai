@@ -290,8 +290,9 @@ func TestSearchGroupsByTheirSessions(t *testing.T) {
 }
 
 // A scoped search reads the sessions of a group only among those the caller may read: a session
-// the user may not read never matches, and its group counts as a group with no session. The
-// empty set also satisfies `every`.
+// the user may not read never matches, and a group with only such sessions counts as a group with
+// no session, so `exists: false` and `every` match it. The group that has a readable session
+// is another group.
 func TestScopedSearchReadsOnlyReadableSessions(t *testing.T) {
 	e := newEnv(t)
 	g := e.create(t)
@@ -308,7 +309,8 @@ func TestScopedSearchReadsOnlyReadableSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.grantOwner(t, rbac.PermissionRead)
-	e.readableSession(t, g, "readable")
+	readableGroup := e.create(t)
+	e.readableSession(t, readableGroup, "readable")
 	name, none := "in-group", false
 	other, readable := "other", "readable"
 	cases := []struct {
@@ -318,8 +320,8 @@ func TestScopedSearchReadsOnlyReadableSessions(t *testing.T) {
 	}{
 		{"some of the unreadable one", query.Relation[sessiongroup.SessionFilter]{Some: &sessiongroup.SessionFilter{Name: &query.StringFilter{Equals: &name}}}, 1, 0},
 		{"some of the readable one", query.Relation[sessiongroup.SessionFilter]{Some: &sessiongroup.SessionFilter{Name: &query.StringFilter{Equals: &readable}}}, 1, 1},
-		{"exists false", query.Relation[sessiongroup.SessionFilter]{Exists: &none}, 0, 0},
-		{"every of another name", query.Relation[sessiongroup.SessionFilter]{Every: &sessiongroup.SessionFilter{Name: &query.StringFilter{Equals: &other}}}, 0, 0},
+		{"exists false", query.Relation[sessiongroup.SessionFilter]{Exists: &none}, 0, 1},
+		{"every of another name", query.Relation[sessiongroup.SessionFilter]{Every: &sessiongroup.SessionFilter{Name: &query.StringFilter{Equals: &other}}}, 0, 1},
 	}
 	for _, c := range cases {
 		f := sessiongroup.Filter{Sessions: &c.r}

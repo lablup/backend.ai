@@ -546,6 +546,9 @@ func TestScopedSearchRelationsReadOnlyReadableSessions(t *testing.T) {
 	onB := f.Session(sessionstoretest.SessionSpec{Project: project, User: user, Group: e.group})
 	f.Kernel(sessionstoretest.KernelSpec{Session: onA, Agent: &a.ID})
 	f.Kernel(sessionstoretest.KernelSpec{Session: onB, Agent: &b.ID})
+	// A session of the user's agent-1 whose only kernel is an earlier, terminated run.
+	earlier := f.Session(sessionstoretest.SessionSpec{Project: project, User: user, Group: e.group})
+	f.Kernel(sessionstoretest.KernelSpec{Session: earlier, Agent: &a.ID, State: "terminated", Earlier: true})
 	// The user reads the agents of the group and the sessions on agent-1 only.
 	f.Grant(user, e.group.Runtime(), entity.AgentKind{}.Type(), rbac.PermissionRead)
 	f.Grant(user, a.ID.Runtime(), entity.SessionKind{}.Type(), rbac.PermissionRead)
@@ -570,11 +573,16 @@ func TestScopedSearchRelationsReadOnlyReadableSessions(t *testing.T) {
 	onlyB := &agent.SessionFilter{EntityID: &query.UUIDFilter{Equals: &idB}}
 	kernelOfB := &agent.KernelFilter{SessionID: &query.UUIDFilter{Equals: &idB}}
 	none := false
+	idEarlier, terminated := earlier.UUID(), "terminated"
+	earlierKernel := &agent.KernelFilter{SessionID: &query.UUIDFilter{Equals: &idEarlier}}
+	earlierTerminated := &agent.KernelFilter{SessionID: &query.UUIDFilter{Equals: &idEarlier}, State: &query.EnumFilter[string]{Equals: &terminated}}
 	cases := []struct {
 		name        string
 		f           agent.Filter
 		admin, user []string
 	}{
+		{"kernels some naming the terminated state", kernelsOf(query.Relation[agent.KernelFilter]{Some: earlierTerminated}), []string{"agent-1"}, []string{"agent-1"}},
+		{"kernels some of an earlier kernel without a state", kernelsOf(query.Relation[agent.KernelFilter]{Some: earlierKernel}), nil, nil},
 		{"sessions some", sessionsOf(query.Relation[agent.SessionFilter]{Some: onlyB}), []string{"agent-2"}, nil},
 		{"sessions none", sessionsOf(query.Relation[agent.SessionFilter]{None: onlyB}), []string{"agent-1", "agent-3"}, []string{"agent-1", "agent-2", "agent-3"}},
 		{"sessions every", sessionsOf(query.Relation[agent.SessionFilter]{Every: onlyB}), []string{"agent-2", "agent-3"}, []string{"agent-2", "agent-3"}},

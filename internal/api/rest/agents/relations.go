@@ -2,7 +2,6 @@ package agentsrest
 
 import (
 	"github.com/lablup/backend.ai/internal/api/agentapi"
-	"github.com/lablup/backend.ai/internal/api/kernelapi"
 	"github.com/lablup/backend.ai/internal/api/rest/agents/gen"
 	"github.com/lablup/backend.ai/internal/api/restfilter"
 	"github.com/lablup/backend.ai/internal/domain/agent"
@@ -105,12 +104,12 @@ func relatedKernelFilter(f gen.KernelFilter) (agent.KernelFilter, error) {
 	}
 	var err error
 	if f.State != nil {
-		if out.State, err = restfilter.EnumFilter[gen.KernelState, string](kernelapi.InvalidFilter, (*restfilter.EnumInput[gen.KernelState])(f.State)); err != nil {
+		if out.State, err = restfilter.EnumFilter[gen.KernelState, string](agentapi.InvalidFilter, (*restfilter.EnumInput[gen.KernelState])(f.State)); err != nil {
 			return out, err
 		}
 	}
 	if f.Result != nil {
-		out.Result, err = restfilter.EnumFilter[gen.SessionResult, string](kernelapi.InvalidFilter, (*restfilter.EnumInput[gen.SessionResult])(f.Result))
+		out.Result, err = restfilter.EnumFilter[gen.SessionResult, string](agentapi.InvalidFilter, (*restfilter.EnumInput[gen.SessionResult])(f.Result))
 	}
 	return out, err
 }

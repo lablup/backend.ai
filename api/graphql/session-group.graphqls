@@ -188,7 +188,7 @@ input ScopedSessionGroupFilter {
   """
   labels: EntityLabelRelationFilter = null
   """
-  The sessions of the group. A session the caller may not read is not related, so `none`, `every` and `exists: false` also match an entity whose only sessions are unreadable.
+  The sessions of the group. A session the caller may not read is not related, so `none`, `every` and `exists: false` also match a session group whose only sessions are unreadable.
   """
   sessions: SessionRelationFilter = null
   """
