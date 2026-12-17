@@ -22,15 +22,15 @@ import (
 )
 
 const (
-	defaultTimeout          = 10 * time.Second
-	defaultRequestTTL       = 30 * time.Minute
-	defaultExpiryStep       = 10 * time.Minute
-	defaultKeyRefresh       = time.Minute
-	defaultHeartbeatEvery   = 30 * time.Second
-	defaultRetryBase        = 30 * time.Second
-	defaultRetryMax         = 10 * time.Minute
-	heartbeatMarginFactor   = 2
-	defaultMaxResponseBytes = 8 << 20
+	defaultTimeout           = 10 * time.Second
+	defaultRequestTTL        = 30 * time.Minute
+	defaultExpiryStep        = 10 * time.Minute
+	defaultKeyRefresh        = time.Minute
+	defaultHeartbeatInterval = 30 * time.Second
+	defaultRetryBase         = 30 * time.Second
+	defaultRetryMax          = 10 * time.Minute
+	heartbeatMarginFactor    = 2
+	defaultMaxResponseBytes  = 8 << 20
 
 	// maxListOperations is the number of operation ids a listOperations call takes at most (the
 	// Storage Proxy api contract).
@@ -45,7 +45,8 @@ const (
 
 // The error codes of a failed state that the next attempt fixes, as the Storage Proxy worker writes
 // them: it did not hold the key version of the request, was interrupted, or ran a newer request
-// instead (the error codes of the failed state in BEP-1100). Any other code is a final answer.
+// instead. Any other code is a final answer. They are the client's own until the Storage Proxy
+// contract in `domain/storageproxy` defines the codes; then the client uses those.
 const (
 	codeUnknownKeyVersion = "unknown_key_version"
 	codeInterrupted       = "interrupted"
@@ -114,15 +115,26 @@ type KeySource interface {
 }
 
 // AttemptStore keeps the attempt state of the operations (vfolder.Attempt), so a restart resumes
-// from it. Attempts returns the state of the ids that have one. SaveAttempt writes it, keeps a newer
-// attempt it holds, and is an error for an operation the store does not know.
+// from it, and so do the other Clients on the same database.
+//
+//   - Attempts returns the state of the ids that have one.
+//   - StartAttempt writes the first state of an attempt, with its expiry. It wins, and returns true,
+//     only when the operation has no state or the state is of an older attempt (N when a is N+1), so
+//     of two Clients that plan one attempt only one wins. On false the Client reads the state and goes
+//     on with the stored attempt and its expiry.
+//   - SaveAttempt updates the state of the attempt the store holds: the dead mark, the confirmation,
+//     the failures and the next time. It never changes the expiry, and leaves the state of another
+//     attempt as it is.
+//
+// Both are an error for an operation the store does not know.
 type AttemptStore interface {
 	Attempts(ctx context.Context, ids []string) (map[string]vfolder.Attempt, error)
+	StartAttempt(ctx context.Context, id string, a vfolder.Attempt) (bool, error)
 	SaveAttempt(ctx context.Context, id string, a vfolder.Attempt) error
 }
 
-// MemoryAttempts is an AttemptStore in memory, for the tests and for a worker with no database. Its
-// state does not survive the process.
+// MemoryAttempts is an AttemptStore in memory, for the tests. Its state does not survive the
+// process.
 type MemoryAttempts struct {
 	mu   sync.Mutex
 	rows map[string]vfolder.Attempt
@@ -141,14 +153,30 @@ func (m *MemoryAttempts) Attempts(_ context.Context, ids []string) (map[string]v
 	return out, nil
 }
 
-// SaveAttempt writes the state, unless the one held is of a newer attempt.
-func (m *MemoryAttempts) SaveAttempt(_ context.Context, id string, a vfolder.Attempt) error {
+// StartAttempt writes the state when the one held is of an older attempt, or none.
+func (m *MemoryAttempts) StartAttempt(_ context.Context, id string, a vfolder.Attempt) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.rows == nil {
 		m.rows = map[string]vfolder.Attempt{}
 	}
-	if old, ok := m.rows[id]; !ok || old.Number <= a.Number {
+	if old, ok := m.rows[id]; ok && old.Number >= a.Number {
+		return false, nil
+	}
+	m.rows[id] = a
+	return true, nil
+}
+
+// SaveAttempt updates the state of the attempt held, keeping its expiry.
+func (m *MemoryAttempts) SaveAttempt(_ context.Context, id string, a vfolder.Attempt) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	old, ok := m.rows[id]
+	if !ok {
+		return fmt.Errorf("the operation %s has no attempt state", id)
+	}
+	if old.Number == a.Number {
+		a.ExpiresAt = old.ExpiresAt
 		m.rows[id] = a
 	}
 	return nil
@@ -172,13 +200,14 @@ type Options struct {
 	KeyRefresh time.Duration
 	// MaxResponseBytes is the size of the largest response read. Zero means 8 MiB.
 	MaxResponseBytes int64
-	// Attempts keeps the attempt state of the operations. Nil is MemoryAttempts: a restart then
-	// forgets the attempts, and an attempt sent before it can be sent again.
+	// Attempts keeps the attempt state of the operations. New requires it.
 	Attempts AttemptStore
 	// HeartbeatInterval is how often the Storage Proxy worker updates its heartbeat. Zero means 30s.
 	HeartbeatInterval time.Duration
 	// HeartbeatMargin is how far past the expiry of an unrun request the heartbeat must be before
-	// the request is taken as left unrun. Zero means two HeartbeatIntervals.
+	// the request is taken as left unrun. Zero means two HeartbeatIntervals; it is at least one.
+	// The Storage Proxy worker must check the expiry again after it claims a request, so a request
+	// it runs is never one the Client has taken as left unrun.
 	HeartbeatMargin time.Duration
 	// RetryBase and RetryMax bound the wait before the next attempt after a failed state the next
 	// attempt fixes: RetryBase after the first, doubled for each failure in a row, at most RetryMax.
@@ -201,13 +230,10 @@ func (o Options) Complete() (Options, error) {
 	o.ExpiryStep = cmp.Or(o.ExpiryStep, defaultExpiryStep)
 	o.KeyRefresh = cmp.Or(o.KeyRefresh, defaultKeyRefresh)
 	o.MaxResponseBytes = cmp.Or(o.MaxResponseBytes, defaultMaxResponseBytes)
-	o.HeartbeatInterval = cmp.Or(o.HeartbeatInterval, defaultHeartbeatEvery)
+	o.HeartbeatInterval = cmp.Or(o.HeartbeatInterval, defaultHeartbeatInterval)
 	o.HeartbeatMargin = cmp.Or(o.HeartbeatMargin, heartbeatMarginFactor*o.HeartbeatInterval)
 	o.RetryBase = cmp.Or(o.RetryBase, defaultRetryBase)
 	o.RetryMax = cmp.Or(o.RetryMax, defaultRetryMax)
-	if o.Attempts == nil {
-		o.Attempts = &MemoryAttempts{}
-	}
 	if o.Now == nil {
 		o.Now = time.Now
 	}
@@ -221,8 +247,10 @@ func (o Options) Complete() (Options, error) {
 		return Options{}, fmt.Errorf("storage proxy: request ttl %s is not at least twice the expiry step %s, in whole seconds", o.RequestTTL, o.ExpiryStep)
 	case o.RequestTTL > o.Contract.MaxRequestTTL:
 		return Options{}, fmt.Errorf("storage proxy: request ttl %s is over the longest ttl %s", o.RequestTTL, o.Contract.MaxRequestTTL)
-	case o.HeartbeatInterval < 0 || o.HeartbeatMargin < 0 || o.RetryBase < 0 || o.RetryMax < o.RetryBase:
-		return Options{}, errors.New("storage proxy: the heartbeat interval and margin and the retry base must not be negative, and the retry max is at least the base")
+	case o.HeartbeatInterval < 0 || o.RetryBase < 0 || o.RetryMax < o.RetryBase:
+		return Options{}, errors.New("storage proxy: the heartbeat interval and the retry base must not be negative, and the retry max is at least the base")
+	case o.HeartbeatMargin < o.HeartbeatInterval:
+		return Options{}, fmt.Errorf("storage proxy: the heartbeat margin %s is less than the heartbeat interval %s", o.HeartbeatMargin, o.HeartbeatInterval)
 	case o.KeyRefresh < 0 || o.MaxResponseBytes < 1:
 		return Options{}, errors.New("storage proxy: key refresh and max response bytes must be positive")
 	}
@@ -247,7 +275,6 @@ type Client struct {
 	byVolume map[string]*target
 	keys     KeySource
 	opts     Options
-	attempts AttemptStore
 }
 
 // target is one Storage Proxy and the keys it holds.
@@ -291,11 +318,14 @@ func New(configs []Config, keys KeySource, opts Options) (*Client, error) {
 	if len(configs) == 0 {
 		return nil, errors.New("storage proxy: no Storage Proxy is configured")
 	}
+	if opts.Attempts == nil {
+		return nil, errors.New("storage proxy: the attempt store is required")
+	}
 	opts, err := opts.Complete()
 	if err != nil {
 		return nil, err
 	}
-	c := &Client{byVolume: map[string]*target{}, keys: keys, opts: opts, attempts: opts.Attempts}
+	c := &Client{byVolume: map[string]*target{}, keys: keys, opts: opts}
 	for _, cfg := range configs {
 		if err := cfg.Validate(); err != nil {
 			return nil, err
@@ -391,7 +421,7 @@ type attemptOf struct {
 }
 
 func (c *Client) load(ctx context.Context, ids []string) (map[string]vfolder.Attempt, error) {
-	m, err := c.attempts.Attempts(ctx, ids)
+	m, err := c.opts.Attempts.Attempts(ctx, ids)
 	if err != nil {
 		return nil, fmt.Errorf("read the attempts of the storage operations: %w", err)
 	}
@@ -399,7 +429,7 @@ func (c *Client) load(ctx context.Context, ids []string) (map[string]vfolder.Att
 }
 
 func (c *Client) save(ctx context.Context, id string, a vfolder.Attempt) error {
-	if err := c.attempts.SaveAttempt(ctx, id, a); err != nil {
+	if err := c.opts.Attempts.SaveAttempt(ctx, id, a); err != nil {
 		return fmt.Errorf("save the attempt of the storage operation %s: %w", id, err)
 	}
 	return nil
@@ -430,9 +460,13 @@ func (c *Client) submit(ctx context.Context, t *target, path string, r storagepr
 	}
 	sent := cur
 	if s.fresh {
-		sent = vfolder.Attempt{Number: s.attempt, ExpiresAt: c.expiry(), Unconfirmed: true, Failures: s.failures}
-		if err := c.save(ctx, r.OperationID, sent); err != nil {
+		var stored bool
+		sent, stored, err = c.start(ctx, r.OperationID, vfolder.Attempt{Number: s.attempt, ExpiresAt: c.expiry(), Unconfirmed: true, Failures: s.failures})
+		if err != nil {
 			return vfolder.Status{}, err
+		}
+		if !stored {
+			return vfolder.Status{ID: r.OperationID, State: vfolder.ObservedRunning}, nil
 		}
 	}
 	r.Attempt, r.ExpiresAt = sent.Number, sent.ExpiresAt.Unix()
@@ -467,9 +501,41 @@ func (c *Client) submit(ctx context.Context, t *target, path string, r storagepr
 		}
 		return refused(r.OperationID, CodeRejected, res.failure(t, name).Error()), nil
 	case res.status == http.StatusNotFound:
-		return vfolder.Status{}, fmt.Errorf("%w; the volume %q is not owned by the Storage Proxy %s, check its config", res.failure(t, name), r.Volume, t.cfg.Name)
+		return vfolder.Status{}, fmt.Errorf("%w; check that the Storage Proxy %s serves the volume %q", res.failure(t, name), t.cfg.Name, r.Volume)
 	}
 	return vfolder.Status{}, res.failure(t, name)
+}
+
+// start saves the first state of the attempt a before its request goes out. When another Client
+// started the attempt first, the stored attempt is the one to send, with its expiry, so the request
+// is the same bytes whoever sends it. The result is the attempt to send, and false when there is
+// nothing to send: the stored attempt is confirmed, or dead.
+func (c *Client) start(ctx context.Context, id string, a vfolder.Attempt) (vfolder.Attempt, bool, error) {
+	won, err := c.opts.Attempts.StartAttempt(ctx, id, a)
+	if err != nil {
+		return vfolder.Attempt{}, false, fmt.Errorf("save the attempt of the storage operation %s: %w", id, err)
+	}
+	if won {
+		return a, true, nil
+	}
+	rows, err := c.load(ctx, []string{id})
+	if err != nil {
+		return vfolder.Attempt{}, false, err
+	}
+	stored := rows[id]
+	return stored, stored.Number >= a.Number && !stored.Dead && stored.Unconfirmed, nil
+}
+
+// keep saves the attempt state judge decided: the first state of a newer attempt when the state held
+// is of another attempt or none, else an update of the attempt held.
+func (c *Client) keep(ctx context.Context, id string, held attemptOf, next vfolder.Attempt) error {
+	if held.found && held.Number == next.Number {
+		return c.save(ctx, id, next)
+	}
+	if _, err := c.opts.Attempts.StartAttempt(ctx, id, next); err != nil {
+		return fmt.Errorf("save the attempt of the storage operation %s: %w", id, err)
+	}
+	return nil
 }
 
 // confirmed saves that the Storage Proxy has the request of the attempt, and returns running.
@@ -516,7 +582,7 @@ func (c *Client) plan(ctx context.Context, t *target, in planInput) (start, erro
 	}
 	out := c.judge(r.v, a, ans.beat)
 	if out.next != nil {
-		if err := c.save(ctx, in.q.ID, *out.next); err != nil {
+		if err := c.keep(ctx, in.q.ID, a, *out.next); err != nil {
 			return start{}, err
 		}
 		a = attemptOf{*out.next, true}
@@ -622,7 +688,7 @@ func (c *Client) listChunk(ctx context.Context, t *target, set keySet, queries [
 		cur, found := rows[q.ID]
 		o := c.judge(r.v, attemptOf{cur, found}, ans.beat)
 		if o.next != nil {
-			if err := c.save(ctx, q.ID, *o.next); err != nil {
+			if err := c.keep(ctx, q.ID, attemptOf{cur, found}, *o.next); err != nil {
 				out = append(out, vfolder.Listing{ID: q.ID, Err: err})
 				continue
 			}

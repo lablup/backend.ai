@@ -32,8 +32,8 @@ func requestOf(proxy StorageProxy, op vfolder.Operation) request {
 			})
 		case vfolder.OperationPurgeFolder:
 			if w.Folder.RelativePath == "" {
-				if paths, ok := proxy.(pathRequirer); ok && paths.Serves(w.Folder.VolumeName) {
-					return vfolder.Status{}, fmt.Errorf("the vfolder %s has no relative path on the volume %q, which a Storage Proxy serves: its folder cannot be purged", w.ID, w.Folder.VolumeName)
+				if paths, ok := proxy.(pathRequirer); ok && w.PathMissing && paths.Serves(w.Folder.VolumeName) {
+					return vfolder.Status{}, fmt.Errorf("the folder of the vfolder %s was made on the volume %q, which a Storage Proxy serves, and its relative path is not recorded: it cannot be purged", w.ID, w.Folder.VolumeName)
 				}
 				return vfolder.Status{ID: id, State: vfolder.ObservedSucceeded}, nil
 			}
@@ -166,9 +166,10 @@ func (a cloneFolder) Apply(ctx context.Context, rows []Row) ([]reconcile.Result,
 }
 
 // purgeFolder asks the Storage Proxy to delete the folder of a purging vfolder. A vfolder with
-// no recorded relative path on a volume with no Storage Proxy (the fake) has no folder, so the
-// operation succeeds with no request. On a volume a Storage Proxy serves it is an error, retried
-// with a failure row, since the folder exists at a path nobody recorded (requestOf).
+// no recorded relative path has no folder when its create or clone never succeeded (a failed
+// create), so the operation succeeds with no request. When a create or clone succeeded on a volume
+// a Storage Proxy serves and the path is missing (Work.PathMissing), it is an error, retried with a
+// failure row, since the folder exists at a path nobody recorded (requestOf).
 type purgeFolder struct {
 	store Store
 	proxy StorageProxy

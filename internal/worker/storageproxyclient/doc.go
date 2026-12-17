@@ -21,7 +21,11 @@
 // time) is kept in the AttemptStore, which the app backs with the database. It is written before the
 // request is sent, so a restart resumes from it and never starts again from attempt 1 next to a newer
 // attempt; an operation with no state was never requested. The store is the only memory: the Client
-// reads it for each call. An older attempt never replaces a newer one in it.
+// reads it for each call, and New requires it. The first state of an attempt is written with
+// StartAttempt, a compare-and-set that wins only when the stored attempt is older (N when this is N+1),
+// so of two Clients that plan one attempt only one writes its expiry: the other reads the row and sends
+// the stored attempt with its stored expiry (the same bytes), or sends nothing when that attempt is
+// confirmed or dead. Later updates of the attempt (SaveAttempt) never change the expiry.
 //
 // The next attempt is requested only when the attempt is dead:
 //   - the state is failed with a code the next attempt fixes (unknown_key_version, interrupted,
@@ -30,8 +34,13 @@
 //     RetryMax. Any other code is final: it is reported, and a request made after it takes the next
 //     attempt;
 //   - the request is gone: it has expired, no state claims it, and the heartbeat of the Storage
-//     Proxy worker is later than the expiry by HeartbeatMargin (two HeartbeatIntervals), so the
-//     worker was alive after it and did not run it. A worker that is down keeps the operation waiting.
+//     Proxy worker is later than the expiry by HeartbeatMargin (two HeartbeatIntervals, at least
+//     one), so the worker was alive after it and did not run it. A worker that is down keeps the
+//     operation waiting. The Storage Proxy worker must check the expiry again after it claims a
+//     request, so a request it runs is never one the Client has taken as left unrun.
+//
+// A running attempt whose worker lost its lease is not dead to the Client: it relies on the Storage
+// Proxy worker to write the failed state with `interrupted`, which the next attempt then follows.
 //
 // While an attempt is not dead, a request of the operation sends the same bytes again, with the
 // expiry saved (the expiry is estimated only for a new attempt), and a 409 on the file name is taken

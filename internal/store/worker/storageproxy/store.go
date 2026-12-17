@@ -123,15 +123,39 @@ func (s *Store) Attempts(ctx context.Context, ids []string) (map[string]vfolder.
 	return out, nil
 }
 
-// SaveAttempt writes the attempt state of the operation. A stored attempt newer than a is kept and
-// a is dropped. It is an error when the operation has no runtime object: the operation is registered
-// before it is requested.
+func nextAt(a vfolder.Attempt) pgtype.Timestamptz {
+	return pgtype.Timestamptz{Time: a.NextAt, Valid: !a.NextAt.IsZero()}
+}
+
+// StartAttempt writes the first state of an attempt, with its expiry. It wins, and returns true, when
+// the operation has no attempt state or the one it has is of an older attempt (N when a is N+1); then
+// of two writers of one attempt only one wins. It returns false when the stored attempt is a or newer:
+// the caller reads the row and goes on with the expiry stored. It is an error when the operation has no
+// runtime object: the operation is registered before it is requested.
+func (s *Store) StartAttempt(ctx context.Context, id string, a vfolder.Attempt) (bool, error) {
+	n, err := s.q.StartAttempt(ctx, s.pool, sqlgen.StartAttemptParams{
+		Attempt: int32(a.Number), ExpiresAt: pgtype.Timestamptz{Time: a.ExpiresAt, Valid: true}, Dead: a.Dead,
+		Unconfirmed: a.Unconfirmed, Failures: int32(a.Failures), NextAt: nextAt(a), ExternalKind: vfolder.ObjectKind, ExternalID: id,
+	})
+	if err != nil {
+		return false, fmt.Errorf("start the attempt %d of %s: %w", a.Number, id, err)
+	}
+	if n == 1 {
+		return true, nil
+	}
+	if err := s.registered(ctx, id, a.Number); err != nil {
+		return false, err
+	}
+	return false, nil
+}
+
+// SaveAttempt updates the state of the attempt the row holds: the dead mark, the confirmation, the
+// failures and the next time. The expiry never changes. A row of another attempt is kept as it is and
+// is not an error. It is an error when the operation has no attempt state.
 func (s *Store) SaveAttempt(ctx context.Context, id string, a vfolder.Attempt) error {
 	n, err := s.q.SaveAttempt(ctx, s.pool, sqlgen.SaveAttemptParams{
-		Attempt: int32(a.Number), ExpiresAt: pgtype.Timestamptz{Time: a.ExpiresAt, Valid: true},
-		Dead: a.Dead, Unconfirmed: a.Unconfirmed, Failures: int32(a.Failures),
-		NextAt:       pgtype.Timestamptz{Time: a.NextAt, Valid: !a.NextAt.IsZero()},
-		ExternalKind: vfolder.ObjectKind, ExternalID: id,
+		Dead: a.Dead, Unconfirmed: a.Unconfirmed, Failures: int32(a.Failures), NextAt: nextAt(a),
+		ExternalKind: vfolder.ObjectKind, ExternalID: id, Attempt: int32(a.Number),
 	})
 	if err != nil {
 		return fmt.Errorf("save the attempt %d of %s: %w", a.Number, id, err)
@@ -139,12 +163,18 @@ func (s *Store) SaveAttempt(ctx context.Context, id string, a vfolder.Attempt) e
 	if n == 1 {
 		return nil
 	}
+	return s.registered(ctx, id, a.Number)
+}
+
+// registered is an error when the operation has no attempt state, which is the case of an operation
+// that is not registered.
+func (s *Store) registered(ctx context.Context, id string, attempt int) error {
 	kept, err := s.Attempts(ctx, []string{id})
 	if err != nil {
 		return err
 	}
 	if _, ok := kept[id]; !ok {
-		return fmt.Errorf("save the attempt %d of %s: the operation is not registered", a.Number, id)
+		return fmt.Errorf("write the attempt %d of %s: the operation has no attempt state, or is not registered", attempt, id)
 	}
 	return nil
 }

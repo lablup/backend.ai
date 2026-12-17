@@ -57,7 +57,7 @@ func newProxyEnv(t *testing.T) *proxyEnv {
 	e.server.SetClock(func() time.Time { return e.now })
 	e.client, err = storageproxyclient.New([]storageproxyclient.Config{{
 		ID: e.server.ID, Name: "sp", URL: e.server.URL, Token: clienttest.Token, RequesterUID: 1000, Volumes: []string{clienttest.Volume},
-	}}, keySource{[]storageproxy.Key{key}}, storageproxyclient.Options{Now: func() time.Time { return e.now }})
+	}}, keySource{[]storageproxy.Key{key}}, storageproxyclient.Options{Now: func() time.Time { return e.now }, Attempts: &storageproxyclient.MemoryAttempts{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,10 +280,12 @@ func TestMachineFinishCreateNeedsThePathOnAVolumeAStorageProxyServes(t *testing.
 	}
 }
 
-func TestMachinePurgeWithNoPathOnAVolumeAStorageProxyServesIsAnError(t *testing.T) {
+func TestMachinePurgeOfAFolderWhoseSucceededPathIsMissingIsAnError(t *testing.T) {
 	e := newProxyEnv(t)
 	id := newID()
-	s := &fakeStore{work: []vfolder.Work{proxyWork(id)}}
+	w := proxyWork(id)
+	w.PathMissing = true
+	s := &fakeStore{work: []vfolder.Work{w}}
 	m, err := vfoldermachine.New(s, e.client)
 	if err != nil {
 		t.Fatal(err)
@@ -291,12 +293,43 @@ func TestMachinePurgeWithNoPathOnAVolumeAStorageProxyServesIsAnError(t *testing.
 	purging := rows(vfolder.StateCreating, lifecycle.NoRequest, id)
 	res, err := action(t, m, vfolder.PhasePurgeFolder).Apply(t.Context(), purging)
 	if err != nil || !slices.Equal(kinds(res), []reconcile.ResultKind{reconcile.Retry}) {
-		t.Fatalf("purge with no path: results = %v, %v, want retry", kinds(res), err)
+		t.Fatalf("purge with a missing path: results = %v, %v, want retry", kinds(res), err)
 	}
 	if len(s.failures) != 1 || s.failures[0].Code != vfolder.CodeStorageUnavailable {
 		t.Errorf("failures = %+v, want one failure row", s.failures)
 	}
 	if len(s.observed) != 0 || len(e.server.Seen()) != 0 {
 		t.Errorf("observed = %+v, requests = %+v, want neither: no request and no success", s.observed, e.server.Seen())
+	}
+}
+
+func TestMachinePurgeOfAFailedCreateOnAProxyVolumeNeedsNoRequest(t *testing.T) {
+	e := newProxyEnv(t)
+	id := newID()
+	s := &fakeStore{work: []vfolder.Work{proxyWork(id)}}
+	m, err := vfoldermachine.New(s, e.client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	creating := rows(vfolder.StateCreating, lifecycle.NoRequest, id)
+	if _, err := action(t, m, vfolder.PhaseCreateFolder).Apply(t.Context(), creating); err != nil {
+		t.Fatal(err)
+	}
+	failed := e.server.State(vfolder.OperationID(vfolder.OperationCreateFolder, id), 1, storageproxy.StateFailed)
+	failed.ErrorCode = "quota_exceeded"
+	e.server.SetState(e.server.Signer, failed)
+	if res, err := action(t, m, "poll_create").Apply(t.Context(), creating); err != nil || !slices.Equal(kinds(res), []reconcile.ResultKind{reconcile.Applied}) || s.observed[id].State != vfolder.ObservedFailed {
+		t.Fatalf("poll: results = %v, observed = %+v, %v, want the create failed", kinds(res), s.observed, err)
+	}
+
+	// The create never succeeded: the vfolder has no folder, no path and no path to be missing.
+	s.observed = nil
+	purging := rows(vfolder.StateCreating, lifecycle.NoRequest, id)
+	res, err := action(t, m, vfolder.PhasePurgeFolder).Apply(t.Context(), purging)
+	if err != nil || !slices.Equal(kinds(res), []reconcile.ResultKind{reconcile.Applied}) || s.observed[id].State != vfolder.ObservedSucceeded {
+		t.Fatalf("purge of a failed create: results = %v, observed = %+v, %v, want applied as succeeded", kinds(res), s.observed, err)
+	}
+	if seen := e.server.Seen(); len(seen) != 1 {
+		t.Errorf("requests = %+v, want only the create", seen)
 	}
 }

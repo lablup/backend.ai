@@ -86,7 +86,10 @@ func (e *env) newClient() *storageproxyclient.Client {
 // newClientWith is newClient with the options, whose clock and attempt state are the test's.
 func (e *env) newClientWith(opts storageproxyclient.Options) *storageproxyclient.Client {
 	e.t.Helper()
-	opts.Now, opts.Attempts = e.clock.Now, e.attempts
+	if opts.Now == nil {
+		opts.Now = e.clock.Now
+	}
+	opts.Attempts = e.attempts
 	c, err := storageproxyclient.New([]storageproxyclient.Config{{
 		ID: e.server.ID, Name: "sp", URL: e.server.URL, Token: clienttest.Token, RequesterUID: 1000, Volumes: []string{clienttest.Volume},
 	}}, e.keys, opts)
@@ -563,7 +566,7 @@ func TestAVolumeTheStorageProxyDoesNotOwnIsAnErrorToRetry(t *testing.T) {
 	e := newEnv(t)
 	e.server.SetReject(404)
 	_, err := e.client.CreateFolder(t.Context(), createRequest(newID()))
-	if err == nil || !strings.Contains(err.Error(), "not owned") {
+	if err == nil || !strings.Contains(err.Error(), "check that the Storage Proxy") {
 		t.Errorf("CreateFolder refused with 404 error = %v, want a configuration error", err)
 	}
 }
@@ -600,7 +603,7 @@ func TestTheKeysAreReadAgainAfterTheRefreshTimeAndKeptWhenTheReadFails(t *testin
 	e := newEnv(t)
 	c, err := storageproxyclient.New([]storageproxyclient.Config{{
 		ID: e.server.ID, Name: "sp", URL: e.server.URL, Token: clienttest.Token, RequesterUID: 1000, Volumes: []string{clienttest.Volume},
-	}}, e.keys, storageproxyclient.Options{Now: e.clock.Now, KeyRefresh: time.Minute})
+	}}, e.keys, storageproxyclient.Options{Now: e.clock.Now, KeyRefresh: time.Minute, Attempts: e.attempts})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -639,7 +642,7 @@ func TestTheKeysAreReadAgainAfterTheRefreshTimeAndKeptWhenTheReadFails(t *testin
 	// A Client that has never read the keys has nothing to fall back on.
 	fresh, err := storageproxyclient.New([]storageproxyclient.Config{{
 		ID: e.server.ID, Name: "sp", URL: e.server.URL, Token: clienttest.Token, RequesterUID: 1000, Volumes: []string{clienttest.Volume},
-	}}, e.keys, storageproxyclient.Options{Now: e.clock.Now})
+	}}, e.keys, storageproxyclient.Options{Now: e.clock.Now, Attempts: e.attempts})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -663,19 +666,24 @@ func TestNewChecksTheConfig(t *testing.T) {
 		opts    storageproxyclient.Options
 		ok      bool
 	}{
-		"good":                  {[]storageproxyclient.Config{good}, keys, storageproxyclient.Options{}, true},
-		"no proxy":              {nil, keys, storageproxyclient.Options{}, false},
-		"no key source":         {[]storageproxyclient.Config{good}, nil, storageproxyclient.Options{}, false},
-		"no id":                 {[]storageproxyclient.Config{with(func(c *storageproxyclient.Config) { c.ID = uuid.Nil })}, keys, storageproxyclient.Options{}, false},
-		"a relative url":        {[]storageproxyclient.Config{with(func(c *storageproxyclient.Config) { c.URL = "sp.example.com" })}, keys, storageproxyclient.Options{}, false},
-		"no token":              {[]storageproxyclient.Config{with(func(c *storageproxyclient.Config) { c.Token = "" })}, keys, storageproxyclient.Options{}, false},
-		"uid 0":                 {[]storageproxyclient.Config{with(func(c *storageproxyclient.Config) { c.RequesterUID = 0 })}, keys, storageproxyclient.Options{}, false},
-		"no volume":             {[]storageproxyclient.Config{with(func(c *storageproxyclient.Config) { c.Volumes = nil })}, keys, storageproxyclient.Options{}, false},
-		"a volume of two":       {[]storageproxyclient.Config{good, with(func(c *storageproxyclient.Config) { c.Name = "b" })}, keys, storageproxyclient.Options{}, false},
-		"a ttl over the limit":  {[]storageproxyclient.Config{good}, keys, storageproxyclient.Options{RequestTTL: 2 * time.Hour}, false},
-		"a ttl under the steps": {[]storageproxyclient.Config{good}, keys, storageproxyclient.Options{RequestTTL: 15 * time.Minute}, false},
+		"good":                        {[]storageproxyclient.Config{good}, keys, storageproxyclient.Options{}, true},
+		"no proxy":                    {nil, keys, storageproxyclient.Options{}, false},
+		"no key source":               {[]storageproxyclient.Config{good}, nil, storageproxyclient.Options{}, false},
+		"no id":                       {[]storageproxyclient.Config{with(func(c *storageproxyclient.Config) { c.ID = uuid.Nil })}, keys, storageproxyclient.Options{}, false},
+		"a relative url":              {[]storageproxyclient.Config{with(func(c *storageproxyclient.Config) { c.URL = "sp.example.com" })}, keys, storageproxyclient.Options{}, false},
+		"no token":                    {[]storageproxyclient.Config{with(func(c *storageproxyclient.Config) { c.Token = "" })}, keys, storageproxyclient.Options{}, false},
+		"uid 0":                       {[]storageproxyclient.Config{with(func(c *storageproxyclient.Config) { c.RequesterUID = 0 })}, keys, storageproxyclient.Options{}, false},
+		"no volume":                   {[]storageproxyclient.Config{with(func(c *storageproxyclient.Config) { c.Volumes = nil })}, keys, storageproxyclient.Options{}, false},
+		"a volume of two":             {[]storageproxyclient.Config{good, with(func(c *storageproxyclient.Config) { c.Name = "b" })}, keys, storageproxyclient.Options{}, false},
+		"a ttl over the limit":        {[]storageproxyclient.Config{good}, keys, storageproxyclient.Options{RequestTTL: 2 * time.Hour}, false},
+		"no attempt store":            {[]storageproxyclient.Config{good}, keys, storageproxyclient.Options{}, false},
+		"a margin under the interval": {[]storageproxyclient.Config{good}, keys, storageproxyclient.Options{HeartbeatInterval: time.Minute, HeartbeatMargin: 30 * time.Second}, false},
+		"a ttl under the steps":       {[]storageproxyclient.Config{good}, keys, storageproxyclient.Options{RequestTTL: 15 * time.Minute}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
+			if name != "no attempt store" {
+				tc.opts.Attempts = &storageproxyclient.MemoryAttempts{}
+			}
 			_, err := storageproxyclient.New(tc.configs, tc.keys, tc.opts)
 			if (err == nil) != tc.ok {
 				t.Errorf("New error = %v, want ok = %v", err, tc.ok)

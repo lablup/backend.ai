@@ -9,7 +9,10 @@
 //     value that does not decrypt are errors, and no key of the set is returned then.
 //   - InsertWorkerKey encrypts a key under the write provider of the pool and stores it. It is for
 //     the registration of a Storage Proxy and for the tests; the worker reads only.
-//   - Attempts and SaveAttempt keep the attempt state of the Storage Proxy requests (vfolder.Attempt)
-//     in `storage_proxy_attempts`, one row per operation, on its runtime object. A row of a newer
-//     attempt is never replaced by an older one, and an operation with no runtime object is an error.
+//   - Attempts, StartAttempt and SaveAttempt keep the attempt state of the Storage Proxy requests
+//     (vfolder.Attempt) in `storage_proxy_attempts`, one row per operation, on its runtime object.
+//     StartAttempt writes the first state of an attempt and wins only when the row is of an older
+//     attempt or there is none, so of two writers only one wins; SaveAttempt updates the state of
+//     the attempt the row holds and never changes its expiry. An operation with no runtime object is
+//     an error.
 package workerstorageproxy

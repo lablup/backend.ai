@@ -115,10 +115,13 @@ type CloneRequest struct {
 // made from a source, whether or not the folder of the source is known (Source). Clone follows
 // source_vfolder_id, which the database sets to null when the source row is deleted: a vfolder
 // whose source is purged before its clone ends is no longer a Clone, and the poll follows its
-// create operation, which the vfolder never requested.
+// create operation, which the vfolder never requested. PathMissing is true when a create or clone
+// operation of the vfolder is recorded as succeeded and the relative path is not: a folder exists at
+// a path nobody recorded. A vfolder whose create or clone never succeeded has no folder and no path.
 type Work struct {
 	ID                entity.VFolderID
 	Clone             bool
+	PathMissing       bool
 	Folder            Folder
 	Source            *Folder
 	MaxQuotaScopeSize int64
