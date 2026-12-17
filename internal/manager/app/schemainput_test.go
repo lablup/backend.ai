@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -21,6 +23,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
+	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/secret"
@@ -28,6 +31,7 @@ import (
 	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
 	vfolderservice "github.com/lablup/backend.ai/internal/service/vfolder"
 	entityextstore "github.com/lablup/backend.ai/internal/store/api/entityext"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -63,7 +67,9 @@ func (superadminAuth) Authenticate(*http.Request) (requestctx.ActorUser, error) 
 // and the GraphQL schema as Start does, and returns the schema and the handler.
 func noDBHandler(t *testing.T) (*ast.Schema, http.Handler) {
 	t.Helper()
+	previous := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
 	var closed *pgxpool.Pool
 	wk, err := wakeup.New(closed, wakeup.Options{})
 	if err != nil {
@@ -106,27 +112,59 @@ func noDBHandler(t *testing.T) (*ast.Schema, http.Handler) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return gen.NewExecutableSchema(gen.Config{Resolvers: root}).Schema(), h
+	checkOnly := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.ServeHTTP(w, r.WithContext(pipeline.CheckOnly(r.Context())))
+	})
+	return gen.NewExecutableSchema(gen.Config{Resolvers: root}).Schema(), checkOnly
 }
 
-// outcome is what one cell did: rejected with msg, or accepted.
+type verdict int
+
+const (
+	accepted verdict = iota
+	rejected
+	// invalidSample is a request the input validation refused: the sample is wrong.
+	invalidSample
+	// unexpected is any other failure, a GraphQL document error, not-implemented and not-found
+	// included: only the missing database is an expected failure.
+	unexpected
+)
+
+// outcome is what one cell did.
 type outcome struct {
-	rejected bool
-	msg      string
-	where    string
-	// bad is the message of the input validation when the sample itself was invalid.
-	bad string
+	verdict verdict
+	msg     string
+	where   string
 }
 
-// result records the outcome of every cell, by key. A cell is rejected when any request that
-// carries it is rejected.
-type result map[string]outcome
+// collector records the outcome of every cell, by key, and the requests that went wrong. A cell
+// is rejected when any request that carries it is rejected.
+type collector struct {
+	mu     sync.Mutex
+	cells  map[string]outcome
+	broken map[string]string
+}
 
-func (r result) add(key string, o outcome) {
-	if cur, ok := r[key]; ok && cur.rejected {
+func newCollector() *collector {
+	return &collector{cells: map[string]outcome{}, broken: map[string]string{}}
+}
+
+func (c *collector) add(key string, o outcome) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if slices.Contains(readsBeforeCheck(), o.where) {
 		return
 	}
-	r[key] = o
+	switch o.verdict {
+	case invalidSample, unexpected:
+		c.broken[o.where+" "+o.msg[:min(len(o.msg), 120)]] = o.msg
+		return
+	case accepted, rejected:
+	}
+	if cur, ok := c.cells[key]; ok && cur.verdict == rejected {
+		return
+	}
+	c.cells[key] = o
 }
 
 // entityOf is the entity of a filter or order type: its name without the Admin, Scoped and My
@@ -150,32 +188,62 @@ func isInputType(t *inType) bool {
 	return t.kind == kindObject && (strings.HasSuffix(t.name, "Filter") || strings.HasSuffix(t.name, "OrderBy"))
 }
 
-// graphqlOutcomes runs the cells of every filter and order argument of the fields of Query.
-func graphqlOutcomes(t *testing.T, schema *ast.Schema, h http.Handler) result {
+// readsBeforeCheck lists the operations whose store reads the database before the pipeline read
+// (the personal project of the acting user), so a request fails there without a database and the
+// filter is never reached. The cells of these operations are checked by their store test.
+func readsBeforeCheck() []string {
+	return []string{"Query.myVFolders", "POST /v2/vfolders/my/search"}
+}
+
+// checkOnlyCode is the error code of a read that ran no statement: the request passed every
+// check up to the first statement.
+func checkOnlyCode() string {
+	_, body := problem.Of(pipeline.ErrCheckOnly())
+	return body.ErrorCode
+}
+
+// classify turns the error code and message of a response into a verdict. An empty code is no
+// error.
+func classify(code, msg string) verdict {
+	switch {
+	case code == "" || code == checkOnlyCode():
+		return accepted
+	case strings.HasSuffix(code, "_bad-request") && strings.HasPrefix(code, "request_"):
+		return invalidSample
+	case strings.HasSuffix(code, "_bad-request"):
+		return rejected
+	}
+	return unexpected
+}
+
+// graphqlOutcomes runs the cells of every filter and order argument of the fields of Query. The
+// fields run in parallel.
+func graphqlOutcomes(t *testing.T, schema *ast.Schema, h http.Handler, col *collector) {
 	t.Helper()
 	g := gqlTypes{schema: schema, memo: map[string]*inType{}}
-	res := result{}
-	for _, f := range schema.Query.Fields {
-		if strings.HasPrefix(f.Name, "__") {
-			continue
-		}
-		for _, arg := range f.Arguments {
-			at := g.typ(arg.Type)
-			elem := at
-			isList := at.kind == kindList
-			if isList {
-				elem = at.elem
-			}
-			if !isInputType(elem) {
+	t.Run("graphql", func(t *testing.T) {
+		for _, f := range schema.Query.Fields {
+			if strings.HasPrefix(f.Name, "__") {
 				continue
 			}
-			for _, c := range cells(elem, nil) {
+			for _, arg := range f.Arguments {
+				at := g.typ(arg.Type)
+				elem, isList := at, at.kind == kindList
+				if isList {
+					elem = at.elem
+				}
+				if !isInputType(elem) {
+					continue
+				}
+				cs := cells(elem, nil)
+				others := map[string]any{}
 				decls := []string{"$" + arg.Name + ": " + arg.Type.String()}
 				args := []string{arg.Name + ": $" + arg.Name}
 				for _, other := range f.Arguments {
 					if other.Name == arg.Name || !other.Type.NonNull || other.DefaultValue != nil {
 						continue
 					}
+					others[other.Name] = sample(g.typ(other.Type), 0)
 					decls = append(decls, "$"+other.Name+": "+other.Type.String())
 					args = append(args, other.Name+": $"+other.Name)
 				}
@@ -184,34 +252,69 @@ func graphqlOutcomes(t *testing.T, schema *ast.Schema, h http.Handler) result {
 					q += " { __typename }"
 				}
 				q += " }"
-				o := firstAccepted(c.vals, func(val map[string]any) outcome {
-					var value any = val
-					if isList {
-						value = []any{val}
-					}
-					vars := map[string]any{arg.Name: value}
-					for _, other := range f.Arguments {
-						if other.Name != arg.Name && other.Type.NonNull && other.DefaultValue == nil {
-							vars[other.Name] = sample(g.typ(other.Type), 0)
+				groupBy, hasGroupBy := f.Arguments.ForName("groupBy"), strings.HasSuffix(elem.name, "AggregateOrderBy")
+				hasGroupBy = hasGroupBy && groupBy != nil
+				var groupType *inType
+				if hasGroupBy {
+					groupType = g.typ(groupBy.Type)
+				}
+				t.Run(f.Name+"."+arg.Name, func(t *testing.T) {
+					t.Parallel()
+					for _, c := range cs {
+						query := q
+						group := groupVars(groupType, c.path)
+						if group != nil {
+							query = strings.Replace(query, "query(", "query($groupBy: "+groupBy.Type.String()+", ", 1)
+							query = strings.Replace(query, f.Name+"(", f.Name+"(groupBy: $groupBy, ", 1)
 						}
+						o := firstAccepted(c.vals, func(val map[string]any) outcome {
+							var value any = val
+							if isList {
+								value = []any{val}
+							}
+							vars := map[string]any{arg.Name: value}
+							maps.Copy(vars, others)
+							if group != nil {
+								vars["groupBy"] = group
+							}
+							return runGraphQL(t, h, query, vars)
+						})
+						o.where = "Query." + f.Name
+						col.add(cellKey("gql", elem.name, c.path), o)
 					}
-					return runGraphQL(t, h, q, vars)
 				})
-				o.where = "Query." + f.Name
-				res.add(cellKey("gql", elem.name, c.path), o)
 			}
 		}
-	}
-	return res
+	})
 }
 
-// runGraphQL sends one request. An error whose code is a bad request of an entity is a
-// rejection; a bad request of the request itself (the code of the input validation) means the
-// sample is wrong and fails the test.
+// groupVars is the group by of an aggregate that groups by the field an order key of the cell
+// names: an order by a group key is rejected for a field that is not in the group by. It is nil
+// when the group by type has no such field.
+func groupVars(groupBy *inType, path []string) map[string]any {
+	if groupBy == nil || len(path) == 0 {
+		return nil
+	}
+	f, ok := groupBy.field(path[0])
+	if !ok {
+		return nil
+	}
+	v := sample(f.typ, 1)
+	if sf, ok := f.typ.field("string"); ok && f.typ.name == "ToManyGroup" {
+		v = map[string]any{"string": sample(sf.typ, 1)}
+	}
+	if m, ok := v.(map[string]any); ok {
+		delete(m, "includeEmpty")
+		delete(m, "include_empty")
+	}
+	return map[string]any{path[0]: v}
+}
+
+// runGraphQL sends one request. An aggregate that needs a createdAt condition gets one.
 func runGraphQL(t *testing.T, h http.Handler, q string, vars map[string]any) outcome {
 	t.Helper()
 	o := sendGraphQL(t, h, q, vars)
-	if o.rejected && strings.Contains(o.msg, createdAtRule) {
+	if o.verdict == rejected && strings.Contains(o.msg, createdAtRule) {
 		withCreatedAt(vars, "createdAt")
 		o = sendGraphQL(t, h, q, vars)
 	}
@@ -250,22 +353,28 @@ func sendGraphQL(t *testing.T, h http.Handler, q string, vars map[string]any) ou
 		} `json:"errors"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
-		t.Fatalf("body %q is not JSON: %v", rec.Body.String(), err)
+		return outcome{verdict: unexpected, msg: "body is not JSON: " + rec.Body.String()}
 	}
-	for _, e := range out.Errors {
-		if !strings.HasSuffix(e.Extensions.Code, "_bad-request") {
-			continue
+	if len(out.Errors) == 0 {
+		return outcome{}
+	}
+	e := out.Errors[0]
+	code := e.Extensions.Code
+	if code == "" {
+		code = "graphql"
+	}
+	msg := code + ": " + e.Message
+	if v := classify(code, e.Message); v != accepted {
+		if v == invalidSample || v == unexpected {
+			msg += "\nrequest " + string(body)
 		}
-		if strings.HasPrefix(e.Extensions.Code, "request_") || e.Extensions.Code == "" {
-			return outcome{bad: e.Extensions.Code + " " + e.Message + "\nrequest " + string(body)}
-		}
-		return outcome{rejected: true, msg: e.Message}
+		return outcome{verdict: v, msg: msg}
 	}
 	return outcome{}
 }
 
 // restOutcomes runs the cells of the filter and order_by of every JSON POST body of the API.
-func restOutcomes(t *testing.T, h http.Handler) result {
+func restOutcomes(t *testing.T, h http.Handler, col *collector) {
 	t.Helper()
 	raw, err := os.ReadFile(openAPIPath)
 	if err != nil {
@@ -278,55 +387,64 @@ func restOutcomes(t *testing.T, h http.Handler) result {
 	schemas := doc["components"].(map[string]any)["schemas"].(map[string]any)
 	r := restTypes{schemas: schemas, memo: map[string]*inType{}}
 	paths := doc["paths"].(map[string]any)
-	res := result{}
-	for _, p := range sortedKeys(paths) {
-		post, ok := paths[p].(map[string]any)["post"].(map[string]any)
-		if !ok {
-			continue
-		}
-		rb, ok := post["requestBody"].(map[string]any)
-		if !ok {
-			continue
-		}
-		js, ok := rb["content"].(map[string]any)["application/json"].(map[string]any)
-		if !ok {
-			continue
-		}
-		body := r.typ(js["schema"].(map[string]any))
-		for _, f := range body.fields {
-			ft, isList := f.typ, false
-			if ft.kind == kindList {
-				ft, isList = ft.elem, true
-			}
-			if !isInputType(ft) {
+	t.Run("rest", func(t *testing.T) {
+		for _, p := range sortedKeys(paths) {
+			post, ok := paths[p].(map[string]any)["post"].(map[string]any)
+			if !ok {
 				continue
 			}
-			for _, c := range cells(ft, nil) {
-				o := firstAccepted(c.vals, func(val map[string]any) outcome {
-					var value any = val
-					if isList {
-						value = []any{val}
+			rb, ok := post["requestBody"].(map[string]any)
+			if !ok {
+				continue
+			}
+			js, ok := rb["content"].(map[string]any)["application/json"].(map[string]any)
+			if !ok {
+				continue
+			}
+			body := r.typ(js["schema"].(map[string]any))
+			for _, f := range body.fields {
+				ft, isList := f.typ, false
+				if ft.kind == kindList {
+					ft, isList = ft.elem, true
+				}
+				if !isInputType(ft) {
+					continue
+				}
+				cs := cells(ft, nil)
+				t.Run(p+"."+f.name, func(t *testing.T) {
+					t.Parallel()
+					for _, c := range cs {
+						o := firstAccepted(c.vals, func(val map[string]any) outcome {
+							var value any = val
+							if isList {
+								value = []any{val}
+							}
+							doc := map[string]any{f.name: value}
+							if gb, ok := body.field("group_by"); ok {
+								if group := groupVars(gb.typ, c.path); group != nil && strings.HasSuffix(ft.name, "AggregateOrderBy") {
+									doc["group_by"] = group
+								}
+							}
+							for _, other := range body.fields {
+								if other.required && other.name != f.name {
+									doc[other.name] = sample(other.typ, 0)
+								}
+							}
+							return runREST(t, h, p, doc)
+						})
+						o.where = "POST " + p
+						col.add(cellKey("rest", ft.name, c.path), o)
 					}
-					doc := map[string]any{f.name: value}
-					for _, other := range body.fields {
-						if other.required && other.name != f.name {
-							doc[other.name] = sample(other.typ, 0)
-						}
-					}
-					return runREST(t, h, p, doc)
 				})
-				o.where = "POST " + p
-				res.add(cellKey("rest", ft.name, c.path), o)
 			}
 		}
-	}
-	return res
+	})
 }
 
 func runREST(t *testing.T, h http.Handler, path string, doc map[string]any) outcome {
 	t.Helper()
 	o := sendREST(t, h, path, doc)
-	if o.rejected && strings.Contains(o.msg, createdAtRule) {
+	if o.verdict == rejected && strings.Contains(o.msg, createdAtRule) {
 		withCreatedAt(doc, "created_at")
 		o = sendREST(t, h, path, doc)
 	}
@@ -344,7 +462,7 @@ func sendREST(t *testing.T, h http.Handler, path string, doc map[string]any) out
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusBadRequest {
+	if rec.Code < http.StatusBadRequest {
 		return outcome{}
 	}
 	var problem struct {
@@ -352,12 +470,14 @@ func sendREST(t *testing.T, h http.Handler, path string, doc map[string]any) out
 		Msg  string `json:"msg"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &problem); err != nil {
-		t.Fatalf("body %q is not JSON: %v", rec.Body.String(), err)
+		return outcome{verdict: unexpected, msg: "body is not JSON: " + rec.Body.String()}
 	}
-	if strings.HasPrefix(problem.Code, "request_") || problem.Code == "" {
-		return outcome{bad: problem.Code + " " + problem.Msg + "\nrequest " + string(body)}
+	msg := problem.Code + ": " + problem.Msg
+	v := classify(problem.Code, problem.Msg)
+	if v == invalidSample || v == unexpected {
+		msg += "\nrequest " + string(body)
 	}
-	return outcome{rejected: true, msg: problem.Msg}
+	return outcome{verdict: v, msg: msg}
 }
 
 // firstAccepted sends the values in turn and returns the outcome of the first one that is not
@@ -366,7 +486,7 @@ func firstAccepted(vals []map[string]any, send func(map[string]any) outcome) out
 	var o outcome
 	for _, v := range vals {
 		o = send(v)
-		if !o.rejected {
+		if o.verdict != rejected {
 			return o
 		}
 	}
@@ -380,38 +500,34 @@ func covered(listed, key string) bool {
 
 func TestSchemaInputsAreAccepted(t *testing.T) {
 	schema, h := noDBHandler(t)
-	got := graphqlOutcomes(t, schema, h)
-	for k, v := range restOutcomes(t, h) {
-		got[k] = v
+	col := newCollector()
+	graphqlOutcomes(t, schema, h, col)
+	restOutcomes(t, h, col)
+	for k, msg := range col.broken {
+		t.Errorf("unexpected failure of %s: %s", k, msg)
 	}
 	var listed []string
 	for _, list := range schemaInputExclusions() {
 		listed = append(listed, list...)
 	}
-	keys := make([]string, 0, len(got))
-	for k := range got {
+	keys := make([]string, 0, len(col.cells))
+	for k := range col.cells {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	badSeen := map[string]bool{}
-	accepted := map[string][]string{}
+	acceptedUnder := map[string][]string{}
 	for _, k := range keys {
-		o := got[k]
+		o := col.cells[k]
 		by := slices.IndexFunc(listed, func(l string) bool { return covered(l, k) })
 		switch {
-		case o.bad != "":
-			if !badSeen[o.where] {
-				badSeen[o.where] = true
-				t.Errorf("the sample of %s is not valid: %s", o.where, o.bad)
-			}
-		case o.rejected && by < 0:
+		case o.verdict == rejected && by < 0:
 			t.Errorf("%s is rejected (%s: %s): fix the entity, or list the field in schemaInputExclusions", k, o.where, o.msg)
-		case !o.rejected && by >= 0:
-			accepted[listed[by]] = append(accepted[listed[by]], k)
+		case o.verdict == accepted && by >= 0:
+			acceptedUnder[listed[by]] = append(acceptedUnder[listed[by]], k)
 		}
 	}
 	for _, l := range listed {
-		if cs := accepted[l]; len(cs) > 0 {
+		if cs := acceptedUnder[l]; len(cs) > 0 {
 			t.Errorf("%s is listed in schemaInputExclusions but %d of its fields are accepted, such as %s: take it out, or list the fields that are rejected", l, len(cs), cs[0])
 		}
 		if !slices.ContainsFunc(keys, func(k string) bool { return covered(l, k) }) {

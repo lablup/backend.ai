@@ -86,7 +86,7 @@ func sample(t *inType, depth int) any {
 		return "2026-01-01"
 	case "decimal":
 		return "1"
-	case "int", "integer", "int32", "int64":
+	case "int", "integer", "int32", "int64", "bigint":
 		return 1
 	case "float", "number", "double":
 		return 1.5
@@ -130,6 +130,26 @@ type cell struct {
 // is a cell; an object field is walked and the cells below it carry its name; a field that
 // holds the type of its own object (AND, OR, NOT) is one cell whose values hold each field of
 // the object in turn. includeEmpty is left out: the schema reserves it and rejects it.
+// variants are the values of t to try: each value of an enum (an enum filter may refuse a value
+// such as NONE that its schema lists), the list of each value of a list of enums, else one sample.
+func variants(t *inType) []any {
+	switch {
+	case t.kind == kindEnum:
+		out := make([]any, len(t.values))
+		for i, v := range t.values {
+			out[i] = v
+		}
+		return out
+	case t.kind == kindList && t.elem.kind == kindEnum:
+		var out []any
+		for _, v := range variants(t.elem) {
+			out = append(out, []any{v})
+		}
+		return out
+	}
+	return []any{sample(t, 1)}
+}
+
 func cells(t *inType, stack []string) []cell {
 	var out []cell
 	for _, f := range t.fields {
@@ -150,9 +170,19 @@ func cells(t *inType, stack []string) []cell {
 		name := f.name
 		switch {
 		case ft.kind != kindObject:
-			out = append(out, cell{[]string{name}, []map[string]any{{name: wrap(sample(ft, 1))}}})
+			var vals []map[string]any
+			for _, v := range variants(ft) {
+				vals = append(vals, map[string]any{name: wrap(v)})
+			}
+			out = append(out, cell{[]string{name}, vals})
 		case operatorFilter(ft):
-			out = append(out, cell{[]string{name}, []map[string]any{{name: wrap(operatorSample(ft))}}})
+			for _, op := range ft.fields {
+				var vals []map[string]any
+				for _, v := range variants(op.typ) {
+					vals = append(vals, map[string]any{name: wrap(map[string]any{op.name: v})})
+				}
+				out = append(out, cell{[]string{name, op.name}, vals})
+			}
 		case ft.name == t.name || slices.Contains(stack, ft.name):
 			var vals []map[string]any
 			for _, l := range leaves(t) {
