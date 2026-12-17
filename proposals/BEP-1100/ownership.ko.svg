@@ -17,25 +17,25 @@
 <rect class="zone" x="400" y="20" width="340" height="170" rx="12"/>
 <text class="h" x="414" y="40">Storage Proxy</text>
 <rect class="acc" x="420" y="52" width="300" height="48" rx="10"/>
-<text class="t" x="570.0" y="72.0" text-anchor="middle">api</text>
-<text class="s" x="570.0" y="90.0" text-anchor="middle">실행 uid, data gid, capability 없음</text>
+<text class="t" x="570.0" y="72.0" text-anchor="middle">Storage Proxy api</text>
+<text class="s" x="570.0" y="90.0" text-anchor="middle">api uid, data gid, capability 없음</text>
 <rect class="acc" x="420" y="132" width="300" height="46" rx="10"/>
-<text class="t" x="570.0" y="151.0" text-anchor="middle">worker</text>
-<text class="s" x="570.0" y="169.0" text-anchor="middle">CAP_SETUID, CAP_SETGID, Landlock</text>
+<text class="t" x="570.0" y="151.0" text-anchor="middle">Storage Proxy worker</text>
+<text class="s" x="570.0" y="169.0" text-anchor="middle">listener 없음, CAP_SETUID, CAP_SETGID, Landlock</text>
 <rect class="box" x="20" y="220" width="720" height="56" rx="10"/>
-<text class="t" x="380.0" y="244.0" text-anchor="middle">vfolder root: 실행 uid, data gid, 2775</text>
+<text class="t" x="380.0" y="244.0" text-anchor="middle">vfolder root: Storage Proxy worker uid, data gid, 2775</text>
 <text class="s" x="380.0" y="262.0" text-anchor="middle">조상 0755, 모든 경로는 openat2(RESOLVE_BENEATH, NO_SYMLINKS, NO_XDEV)</text>
 <rect class="box" x="20" y="300" width="720" height="106" rx="10"/>
-<text class="t" x="34" y="322">worker 의 purge</text>
+<text class="t" x="34" y="322">Storage Proxy worker 의 purge</text>
 <text class="m" x="34" y="342">1. 위에서 아래로 걷기, 권한 없는 디렉터리를 만남</text>
 <text class="m" x="34" y="360">2. 그 소유자 uid 의 일회성 자식 프로세스가 u+rwx,g+rwx 로 엶</text>
-<text class="m" x="34" y="378">3. 삭제는 worker 가 unlinkat. sticky 디렉터리 안은 항목 소유자의 자식 프로세스</text>
+<text class="m" x="34" y="378">3. 삭제는 Storage Proxy worker 가 unlinkat. sticky 디렉터리 안은 항목 소유자의 자식 프로세스</text>
 <text class="m" x="34" y="396">4. uid 0 과 허용 범위 밖 uid 는 작업 failed, 운영자 처리</text>
 <path class="ln" d="M190 174 L190 220"/>
 <polygon class="al" points="184,214 196,214 190,220"/>
-<path class="ac" d="M440 100 L440 132"/>
-<polygon class="ah" points="434,126 446,126 440,132"/>
-<text class="s" x="450" y="121" text-anchor="start">EACCES, 큰 삭제</text>
+<path class="ln" d="M440 100 L440 132"/>
+<polygon class="al" points="434,126 446,126 440,132"/>
+<text class="s" x="450" y="121" text-anchor="start">.bai/ 요청 파일(호출 아님)</text>
 <path class="ln" d="M570 178 L570 220"/>
 <polygon class="al" points="564,214 576,214 570,220"/>
 <text class="s" x="20" y="456" text-anchor="start">자식 프로세스는 Credential 로 uid 를 정하고 capability 가 없음. thread fsuid 전환은 쓰지 않음</text>

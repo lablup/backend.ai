@@ -11,24 +11,25 @@
 <rect class="zone" x="40" y="50" width="430" height="270" rx="12"/>
 <text class="h" x="54" y="70">Backend.AI namespace</text>
 <rect class="acc" x="60" y="80" width="180" height="56" rx="10"/>
-<text class="t" x="150.0" y="104.0" text-anchor="middle">cluster gateway</text>
-<text class="s" x="150.0" y="122.0" text-anchor="middle">ServiceAccount 로 요청</text>
-<rect class="box" x="260" y="80" width="190" height="124" rx="10"/>
+<text class="t" x="150.0" y="104.0" text-anchor="middle">ServiceAccount</text>
+<text class="s" x="150.0" y="122.0" text-anchor="middle">Manager worker 의 자격 증명</text>
+<rect class="box" x="260" y="80" width="190" height="142" rx="10"/>
 <text class="t" x="274" y="102">조회와 변경</text>
-<text class="m" x="274" y="122">Pod, Job, Deployment</text>
-<text class="m" x="274" y="140">Service, Workload</text>
-<text class="m" x="274" y="158">ResourceClaim(Template)</text>
-<text class="m" x="274" y="176">HTTPRoute, SecurityPolicy</text>
-<text class="m" x="274" y="194">Secret</text>
+<text class="m" x="274" y="122">Pod, pods/exec</text>
+<text class="m" x="274" y="140">pods/status, Job</text>
+<text class="m" x="274" y="158">Deployment, Service</text>
+<text class="m" x="274" y="176">ResourceClaim(Template)</text>
+<text class="m" x="274" y="194">HTTPRoute, SecurityPolicy</text>
+<text class="m" x="274" y="212">Workload, Secret</text>
 <rect class="box" x="60" y="160" width="180" height="88" rx="10"/>
 <text class="t" x="74" y="182">조회</text>
 <text class="m" x="74" y="202">pods/log, ReplicaSet</text>
 <text class="m" x="74" y="220">PVC bai-volume-*</text>
 <text class="m" x="74" y="238">Event, Gateway</text>
-<rect class="box" x="260" y="230" width="190" height="70" rx="10"/>
-<text class="t" x="274" y="252">chart 가 설치</text>
-<text class="m" x="274" y="272">ServiceAccount</text>
-<text class="m" x="274" y="290">Role, ClusterRole</text>
+<rect class="box" x="260" y="236" width="190" height="70" rx="10"/>
+<text class="t" x="274" y="258">chart 가 설치</text>
+<text class="m" x="274" y="278">namespace, ServiceAccount</text>
+<text class="m" x="274" y="296">Role, ClusterRole</text>
 <rect class="box" x="490" y="80" width="230" height="88" rx="10"/>
 <text class="t" x="504" y="102">클러스터 범위 조회</text>
 <text class="m" x="504" y="122">Node</text>
@@ -37,7 +38,7 @@
 <rect class="ext" x="40" y="336" width="680" height="70" rx="10"/>
 <text class="t" x="54" y="358">설치 전에 있어야 함</text>
 <text class="m" x="54" y="378">Gateway API CRD, Envoy Gateway, Gateway 객체, DRA driver(없으면 device plugin)</text>
-<text class="m" x="54" y="396">volume 마다 RWX PVC(fsGroupPolicy: None), 전용 노드 pool 의 taint, PSS baseline namespace</text>
+<text class="m" x="54" y="396">volume 마다 RWX PVC(NFS 는 numeric id), 전용 노드 pool 의 taint, PSS baseline namespace</text>
 <rect class="ext" x="490" y="200" width="230" height="70" rx="10"/>
 <text class="t" x="504" y="222">켜야 하는 기능</text>
 <text class="m" x="504" y="242">Workload API(beta)</text>

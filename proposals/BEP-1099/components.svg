@@ -1,62 +1,48 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 520" width="760" height="520" role="img" aria-label="Components and call direction">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 480" width="760" height="480" role="img" aria-label="Components and call direction">
 <style>
 .bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}.zone{fill:none;stroke:#cbd5e1;stroke-width:1.2;stroke-dasharray:6 4}
 .t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}.m{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;fill:#0f172a}
 .ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
 @media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.zone{stroke:#334155}.t,.m{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
 </style>
-<rect class="bg" width="760" height="520" rx="12"/>
+<rect class="bg" width="760" height="480" rx="12"/>
 <rect class="zone" x="20" y="20" width="330" height="250" rx="12"/>
 <text class="h" x="34" y="40">Manager network</text>
-<rect class="zone" x="390" y="20" width="350" height="400" rx="12"/>
+<rect class="zone" x="390" y="20" width="350" height="380" rx="12"/>
 <text class="h" x="404" y="40">Kubernetes cluster (may be remote)</text>
-<rect class="zone" x="20" y="300" width="330" height="120" rx="12"/>
-<text class="h" x="34" y="320">next to the storage</text>
+<rect class="zone" x="20" y="300" width="330" height="100" rx="12"/>
+<text class="h" x="34" y="320">host next to the storage</text>
 <rect class="acc" x="40" y="50" width="290" height="64" rx="10"/>
-<text class="t" x="185.0" y="78.0" text-anchor="middle">worker</text>
-<text class="s" x="185.0" y="96.0" text-anchor="middle">reconcilers, Kubernetes implementation</text>
+<text class="t" x="185.0" y="78.0" text-anchor="middle">Manager worker</text>
+<text class="s" x="185.0" y="96.0" text-anchor="middle">session, kernel, network Machine, Kubernetes impl.</text>
 <rect class="box" x="40" y="180" width="290" height="56" rx="10"/>
 <text class="t" x="185.0" y="204.0" text-anchor="middle">Manager api</text>
-<text class="s" x="185.0" y="222.0" text-anchor="middle">tunnel end and relay, report records</text>
-<rect class="box" x="40" y="340" width="290" height="56" rx="10"/>
-<text class="t" x="185.0" y="364.0" text-anchor="middle">Storage Proxy worker</text>
-<text class="s" x="185.0" y="382.0" text-anchor="middle">mount paths (BEP-1100)</text>
-<rect class="ext" x="410" y="170" width="310" height="56" rx="10"/>
-<text class="t" x="565.0" y="194.0" text-anchor="middle">cluster gateway</text>
-<text class="s" x="565.0" y="212.0" text-anchor="middle">stateless, one per cluster</text>
+<text class="s" x="185.0" y="222.0" text-anchor="middle">user requests, ext_authz</text>
+<rect class="box" x="40" y="330" width="290" height="56" rx="10"/>
+<text class="t" x="185.0" y="354.0" text-anchor="middle">Storage Proxy api</text>
+<text class="s" x="185.0" y="372.0" text-anchor="middle">operations of the vfolder Machine (BEP-1100)</text>
 <rect class="ext" x="410" y="50" width="310" height="56" rx="10"/>
 <text class="t" x="565.0" y="74.0" text-anchor="middle">kube-apiserver</text>
 <text class="s" x="565.0" y="92.0" text-anchor="middle">kube-scheduler, kubelet</text>
-<rect class="ext" x="410" y="280" width="310" height="64" rx="10"/>
-<text class="t" x="565.0" y="308.0" text-anchor="middle">Kernel Pod</text>
-<text class="s" x="565.0" y="326.0" text-anchor="middle">kernel entrypoint, vfolder mount</text>
-<rect class="ext" x="410" y="370" width="310" height="40" rx="10"/>
-<text class="t" x="565.0" y="395.0" text-anchor="middle">storage (one PVC per volume)</text>
-<path class="ac" d="M140 114 L140 180"/>
-<polygon class="ah" points="134,174 146,174 140,180"/>
-<text class="s" x="148" y="152" text-anchor="start">internal HTTP</text>
-<path class="ac" d="M330 202 L410 202"/>
-<polygon class="ah" points="404,196 404,208 410,202"/>
-<path class="ln" d="M410 214 L330 214"/>
-<polygon class="al" points="336,208 336,220 330,214"/>
-<text class="s" x="336" y="194" text-anchor="start">tunnel request</text>
-<text class="s" x="336" y="230" text-anchor="start">watch report</text>
-<path class="ac" d="M565 170 L565 106"/>
-<polygon class="ah" points="559,112 571,112 565,106"/>
-<text class="s" x="573" y="142" text-anchor="start">kube API, watch</text>
-<path class="ln" d="M660 226 L660 280"/>
-<polygon class="al" points="654,274 666,274 660,280"/>
-<text class="s" x="668" y="258" text-anchor="start">entrypoint port</text>
-<path class="ln" d="M720 78 L735 78 L735 312 L720 312"/>
-<polygon class="al" points="726,306 726,318 720,312"/>
-<path class="ln" d="M480 344 L480 370"/>
-<polygon class="al" points="474,364 486,364 480,370"/>
-<text class="s" x="488" y="362" text-anchor="start">PVC</text>
-<path class="ac" d="M80 340 L80 236"/>
-<polygon class="ah" points="74,242 86,242 80,236"/>
-<text class="s" x="88" y="290" text-anchor="start">tunnel (component token)</text>
-<path class="ln" d="M330 380 L370 380 L370 395 L410 395"/>
-<polygon class="al" points="404,389 404,401 410,395"/>
-<text class="s" x="20" y="452" text-anchor="start">The cluster gateway opens the tunnel to the api. The worker connects to neither kube-apiserver nor the cluster gateway</text>
-<text class="s" x="20" y="474" text-anchor="start">Bold line: request. Gray line: report and data path</text>
+<rect class="ext" x="410" y="190" width="310" height="64" rx="10"/>
+<text class="t" x="565.0" y="218.0" text-anchor="middle">kernel Pod</text>
+<text class="s" x="565.0" y="236.0" text-anchor="middle">kernel entrypoint, vfolder mount</text>
+<rect class="ext" x="410" y="330" width="310" height="40" rx="10"/>
+<text class="t" x="565.0" y="355.0" text-anchor="middle">storage (a PVC per volume)</text>
+<path class="ac" d="M330 78 L410 78"/>
+<polygon class="ah" points="404,72 404,84 410,78"/>
+<text class="s" x="338" y="70" text-anchor="start">kube API, watch</text>
+<path class="ln" d="M565 106 L565 190"/>
+<polygon class="al" points="559,184 571,184 565,190"/>
+<text class="s" x="573" y="152" text-anchor="start">runs Pods, pods/exec</text>
+<path class="ln" d="M480 254 L480 330"/>
+<polygon class="al" points="474,324 486,324 480,330"/>
+<text class="s" x="488" y="296" text-anchor="start">PVC</text>
+<path class="ac" d="M40 100 L28 100 L28 358 L40 358"/>
+<polygon class="ah" points="34,352 34,364 40,358"/>
+<text class="s" x="36" y="288" text-anchor="start">vfolder Machine</text>
+<path class="ln" d="M330 350 L410 350"/>
+<polygon class="al" points="404,344 404,356 410,350"/>
+<text class="s" x="20" y="432" text-anchor="start">The Manager worker only opens connections, the api only accepts them. No Backend.AI component in the cluster</text>
+<text class="s" x="20" y="454" text-anchor="start">Bold line: request, grey line: execution and data path</text>
 </svg>

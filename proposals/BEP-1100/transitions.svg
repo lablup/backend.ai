@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 560" width="1000" height="560" role="img" aria-label="vfolder and user directory state transitions">
+<style>
+.bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}.zone{fill:none;stroke:#cbd5e1;stroke-width:1.2;stroke-dasharray:6 4}
+.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}.m{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;fill:#0f172a}
+.ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.zone{stroke:#334155}.t,.m{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
+</style>
+<rect class="bg" width="1000" height="560" rx="12"/>
+<rect class="zone" x="20" y="20" width="960" height="300" rx="12"/>
+<text class="h" x="34" y="40">vfolder: Steps of the vfolder Machine and the api's delete, restore</text>
+<rect class="acc" x="40" y="90" width="130" height="44" rx="10"/>
+<text class="t" x="105.0" y="117.0" text-anchor="middle">creating</text>
+<rect class="acc" x="330" y="90" width="130" height="44" rx="10"/>
+<text class="t" x="395.0" y="117.0" text-anchor="middle">ready</text>
+<rect class="acc" x="330" y="240" width="130" height="44" rx="10"/>
+<text class="t" x="395.0" y="267.0" text-anchor="middle">failed</text>
+<rect class="acc" x="600" y="90" width="130" height="44" rx="10"/>
+<text class="t" x="665.0" y="117.0" text-anchor="middle">deleted</text>
+<rect class="acc" x="830" y="90" width="130" height="44" rx="10"/>
+<text class="t" x="895.0" y="117.0" text-anchor="middle">purging</text>
+<rect class="ext" x="830" y="240" width="130" height="44" rx="10"/>
+<text class="t" x="895.0" y="258.0" text-anchor="middle">row removed</text>
+<text class="s" x="895.0" y="276.0" text-anchor="middle">purged in history</text>
+<path class="ac" d="M170 112 L330 112"/>
+<polygon class="ah" points="324,106 324,118 330,112"/>
+<text class="h" x="250" y="64" text-anchor="middle">finish_create</text>
+<text class="s" x="250" y="80" text-anchor="middle">succeeded observed</text>
+<path class="ac" d="M105 134 L105 262 L330 262"/>
+<polygon class="ah" points="324,256 324,268 330,262"/>
+<text class="h" x="220" y="232" text-anchor="middle">fail_create</text>
+<text class="s" x="220" y="248" text-anchor="middle">failed observed</text>
+<path class="ln" d="M460 112 L600 112"/>
+<polygon class="al" points="594,106 594,118 600,112"/>
+<text class="s" x="530" y="80" text-anchor="middle">api delete</text>
+<path class="ln" d="M460 262 L665 262 L665 134"/>
+<polygon class="al" points="659,140 671,140 665,134"/>
+<text class="s" x="570" y="248" text-anchor="middle">api delete</text>
+<path class="ac" d="M730 112 L830 112"/>
+<polygon class="ah" points="824,106 824,118 830,112"/>
+<text class="h" x="780" y="64" text-anchor="middle">begin_purge</text>
+<text class="s" x="780" y="80" text-anchor="middle">purge requested</text>
+<path class="ac" d="M895 134 L895 240"/>
+<polygon class="ah" points="889,234 901,234 895,240"/>
+<text class="h" x="885" y="172" text-anchor="end">purge</text>
+<text class="s" x="885" y="188" text-anchor="end">delete operation succeeded,</text>
+<text class="s" x="885" y="204" text-anchor="end">no kernel using it, no clone</text>
+<text class="s" x="40" y="300" text-anchor="start">A request that cannot reach the Storage Proxy retries in the same state. A purge request in ready, failed also takes begin_purge</text>
+<rect class="zone" x="20" y="340" width="960" height="150" rx="12"/>
+<text class="h" x="34" y="360">user directory: a field row of the vfolder per user of a project .local</text>
+<rect class="acc" x="40" y="380" width="130" height="44" rx="10"/>
+<text class="t" x="105.0" y="407.0" text-anchor="middle">creating</text>
+<rect class="acc" x="330" y="380" width="130" height="44" rx="10"/>
+<text class="t" x="395.0" y="407.0" text-anchor="middle">ready</text>
+<rect class="acc" x="600" y="380" width="130" height="44" rx="10"/>
+<text class="t" x="665.0" y="407.0" text-anchor="middle">failed</text>
+<path class="ac" d="M170 402 L330 402"/>
+<polygon class="ah" points="324,396 324,408 330,402"/>
+<text class="s" x="250" y="392" text-anchor="middle">succeeded observed</text>
+<path class="ac" d="M105 424 L105 452 L665 452 L665 424"/>
+<polygon class="ah" points="659,430 671,430 665,424"/>
+<text class="s" x="400" y="474" text-anchor="middle">failed observed</text>
+<text class="s" x="760" y="396" text-anchor="start">the api, on a session create request,</text>
+<text class="s" x="760" y="412" text-anchor="start">writes it if missing, reset if failed.</text>
+<text class="s" x="760" y="428" text-anchor="start">The vfolder purge deletes it too</text>
+<text class="s" x="30" y="520" text-anchor="start">Steps read only DB values and change state. Purple: Manager worker, grey: api. restore returns to the value before deleted</text>
+<text class="s" x="30" y="542" text-anchor="start">Operation status (running, succeeded, failed) is an observation of the storage operation, not a vfolder state</text>
+</svg>

@@ -32,7 +32,7 @@
 <text class="s" x="88" y="192" text-anchor="start">POST(토큰): 업로드 생성</text>
 <path class="ac" d="M320 234 L440 234"/>
 <polygon class="ah" points="434,228 434,240 440,234"/>
-<text class="s" x="328" y="228" text-anchor="start">.bai/uploads/&lt;id&gt; staging 생성</text>
+<text class="s" x="328" y="228" text-anchor="start">같은 quota scope 의 staging 생성</text>
 <path class="ac" d="M80 270 L320 270"/>
 <polygon class="ah" points="314,264 314,276 320,270"/>
 <text class="s" x="88" y="264" text-anchor="start">PATCH(Upload-Offset)</text>
