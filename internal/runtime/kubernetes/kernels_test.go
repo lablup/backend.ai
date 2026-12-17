@@ -1,0 +1,419 @@
+package kubernetes_test
+
+import (
+	"slices"
+	"testing"
+
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/runtime/kubernetes"
+	sessionmachine "github.com/lablup/backend.ai/internal/worker/machines/session"
+)
+
+func int32p(v int32) *int32 { return &v }
+
+func withMounts(volume entity.StorageVolumeID, paths ...string) kernelOpt {
+	return func(r *session.KernelRequest) {
+		for i, p := range paths {
+			r.Mounts = append(r.Mounts, session.KernelMount{
+				VFolderID: newID[entity.VFolderKind](), VolumeID: &volume, VolumePath: p,
+				Destination: []string{"/home/work/a", "/home/work/b"}[i], Permission: []string{"rw", "ro"}[i],
+			})
+		}
+	}
+}
+
+func prepareAndCreate(t *testing.T, e *env, req session.KernelRequest) {
+	t.Helper()
+	k := e.rt.Kernels()
+	for name, call := range map[string]func() (session.Reply, error){
+		"PrepareKernel": func() (session.Reply, error) { return k.PrepareKernel(t.Context(), req) },
+		"CreateKernel":  func() (session.Reply, error) { return k.CreateKernel(t.Context(), req) },
+	} {
+		if reply, err := call(); err != nil || reply.Rejected {
+			t.Fatalf("%s = %+v, %v, want accepted", name, reply, err)
+		}
+	}
+}
+
+func TestThePodFollowsTheSpecMapping(t *testing.T) {
+	e := newEnv(t, func(o *kubernetes.Options) {
+		o.DataGID = 2000
+		o.KernelServiceAccount = "kernel"
+		o.EntrypointImage = "cr.example/entrypoint:1"
+	})
+	agent := e.dir.add("node-a")
+	volume := newID[entity.StorageVolumeKind]()
+	group := newID[entity.NetworkKind]()
+	registry := newID[entity.ContainerRegistryKind]()
+	req := newKernel(agent, withMounts(volume, "vf/one", "vf/two"), func(r *session.KernelRequest) {
+		shm := int64(256 << 20)
+		r.Shmem, r.NetworkID, r.RegistryID, r.PreopenPorts = &shm, &group, &registry, []int32{8080}
+		r.Resources = append(r.Resources, session.Slot{SlotName: "cuda.device", Quantity: "2"})
+		r.ClusterSize, r.UID, r.MainGID, r.DataGID = 2, int32p(1000), int32p(1000), int32p(3000)
+		script := "echo hi"
+		r.BootstrapScript = &script
+	})
+	prepareAndCreate(t, e, req)
+
+	pod, err := e.client.CoreV1().Pods(testNamespace).Get(t.Context(), req.Kernel.String(), metav1.GetOptions{})
+	if err != nil {
+		t.Fatalf("the pod is not created: %v", err)
+	}
+	pvc := "bai-volume-" + volume.String()
+	if got := pod.Spec.SecurityContext; got.FSGroup != nil || !slices.Equal(got.SupplementalGroups, []int64{3000}) {
+		t.Fatalf("pod security context = %+v, want supplemental group 3000 and no fsGroup", got)
+	}
+	c := pod.Spec.Containers[0]
+	wantMounts := map[string]corev1.VolumeMount{
+		"/home/work/a": {Name: pvc, MountPath: "/home/work/a", SubPath: "vf/one"},
+		"/home/work/b": {Name: pvc, MountPath: "/home/work/b", SubPath: "vf/two", ReadOnly: true},
+	}
+	for _, m := range c.VolumeMounts {
+		if want, ok := wantMounts[m.MountPath]; ok {
+			if m.Name != want.Name || m.SubPath != want.SubPath || m.ReadOnly != want.ReadOnly {
+				t.Errorf("mount %s = %+v, want %+v", m.MountPath, m, want)
+			}
+			delete(wantMounts, m.MountPath)
+		}
+	}
+	if len(wantMounts) != 0 {
+		t.Errorf("vfolder mounts missing: %+v", wantMounts)
+	}
+	if n := countPVCVolumes(pod, pvc); n != 1 {
+		t.Errorf("the PVC %s is %d volumes, want 1", pvc, n)
+	}
+	assertAffinity(t, pod, "node-a")
+	assertEnvSecretRef(t, c, "FOO", "env-"+req.Kernel.String())
+	if got := c.Resources.Limits.Memory().Value(); got != 1073741824+256<<20 {
+		t.Errorf("memory limit = %d, want mem plus shmem", got)
+	}
+	if !c.Resources.Requests.Cpu().Equal(*c.Resources.Limits.Cpu()) || c.Resources.Limits.Cpu().Value() != 2 {
+		t.Errorf("cpu requests %v limits %v, want equal and 2", c.Resources.Requests.Cpu(), c.Resources.Limits.Cpu())
+	}
+	if len(c.Resources.Claims) != 1 || pod.Spec.ResourceClaims[0].ResourceClaimName == nil {
+		t.Errorf("resource claims = %+v / %+v, want one claim of the devices", c.Resources.Claims, pod.Spec.ResourceClaims)
+	}
+	if pod.Spec.SchedulingGroup == nil || *pod.Spec.SchedulingGroup.PodGroupName != req.SessionID.String() {
+		t.Errorf("scheduling group = %+v, want the pod group of the session", pod.Spec.SchedulingGroup)
+	}
+	if pod.Spec.Subdomain != "n-"+group.String() || pod.Spec.Hostname != "main1" || pod.Spec.RestartPolicy != corev1.RestartPolicyNever {
+		t.Errorf("subdomain %q hostname %q restart %q", pod.Spec.Subdomain, pod.Spec.Hostname, pod.Spec.RestartPolicy)
+	}
+	if pod.Spec.AutomountServiceAccountToken == nil || *pod.Spec.AutomountServiceAccountToken || pod.Spec.EnableServiceLinks == nil || *pod.Spec.EnableServiceLinks {
+		t.Errorf("the pod mounts a service account token or service links")
+	}
+	if pod.Spec.ServiceAccountName != "kernel" || len(pod.Spec.Tolerations) != 1 || len(pod.Spec.InitContainers) != 1 || c.ReadinessProbe == nil {
+		t.Errorf("service account %q, tolerations %v, init containers %d, readiness %v", pod.Spec.ServiceAccountName, pod.Spec.Tolerations, len(pod.Spec.InitContainers), c.ReadinessProbe)
+	}
+	if pod.Spec.NodeSelector["kubernetes.io/arch"] != "amd64" || pod.Spec.NodeSelector["backend.ai/node-pool"] != "kernel" {
+		t.Errorf("node selector = %v", pod.Spec.NodeSelector)
+	}
+	if len(pod.Spec.ImagePullSecrets) != 1 || pod.Spec.ImagePullSecrets[0].Name != "pull-"+registry.String() {
+		t.Errorf("image pull secrets = %v", pod.Spec.ImagePullSecrets)
+	}
+	for _, l := range []string{kubernetes.LabelManaged, kubernetes.LabelSession, kubernetes.LabelKernel, kubernetes.LabelNetwork} {
+		if pod.Labels[l] == "" {
+			t.Errorf("the pod has no label %s", l)
+		}
+	}
+}
+
+func countPVCVolumes(pod *corev1.Pod, claim string) int {
+	n := 0
+	for _, v := range pod.Spec.Volumes {
+		if v.PersistentVolumeClaim != nil && v.PersistentVolumeClaim.ClaimName == claim {
+			n++
+		}
+	}
+	return n
+}
+
+func assertAffinity(t *testing.T, pod *corev1.Pod, node string) {
+	t.Helper()
+	aff := pod.Spec.Affinity
+	if aff == nil || aff.NodeAffinity == nil || len(aff.NodeAffinity.PreferredDuringSchedulingIgnoredDuringExecution) != 1 {
+		t.Fatalf("affinity = %+v, want one preferred node term", aff)
+	}
+	if aff.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution != nil {
+		t.Errorf("the node of the agent is required, want preferred")
+	}
+	term := aff.NodeAffinity.PreferredDuringSchedulingIgnoredDuringExecution[0].Preference
+	if len(term.MatchFields) != 1 || !slices.Equal(term.MatchFields[0].Values, []string{node}) {
+		t.Errorf("preferred term = %+v, want node %s", term, node)
+	}
+}
+
+func assertEnvSecretRef(t *testing.T, c corev1.Container, key, secret string) {
+	t.Helper()
+	for _, v := range c.Env {
+		if v.Name == key {
+			if v.ValueFrom == nil || v.ValueFrom.SecretKeyRef == nil || v.ValueFrom.SecretKeyRef.Name != secret || v.ValueFrom.SecretKeyRef.Key != key {
+				t.Errorf("env %s = %+v, want a reference to the secret %s", key, v, secret)
+			}
+			return
+		}
+	}
+	t.Errorf("env %s is missing", key)
+}
+
+func TestPrepareCreatesTheObjectsOfTheSession(t *testing.T) {
+	e := newEnv(t, nil)
+	registry := newID[entity.ContainerRegistryKind]()
+	req := newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) {
+		r.ClusterSize, r.RegistryID = 3, &registry
+		r.Resources = append(r.Resources, session.Slot{SlotName: "cuda.device", Quantity: "1"})
+	})
+	k := e.rt.Kernels()
+	if reply, err := k.PrepareKernel(t.Context(), req); err != nil || reply.Rejected {
+		t.Fatalf("PrepareKernel = %+v, %v", reply, err)
+	}
+	ns := testNamespace
+	group, err := e.client.SchedulingV1beta1().PodGroups(ns).Get(t.Context(), req.SessionID.String(), metav1.GetOptions{})
+	if err != nil || group.Spec.SchedulingPolicy.Gang == nil || group.Spec.SchedulingPolicy.Gang.MinCount != 3 {
+		t.Fatalf("pod group = %+v, %v, want a gang of minCount 3 named by the session id", group, err)
+	}
+	claim, err := e.client.ResourceV1().ResourceClaims(ns).Get(t.Context(), "claim-"+req.Kernel.String(), metav1.GetOptions{})
+	if err != nil || len(claim.Spec.Devices.Requests) != 1 || claim.Spec.Devices.Requests[0].Exactly.DeviceClassName != "gpu.nvidia.com" || claim.Spec.Devices.Requests[0].Exactly.Count != 1 {
+		t.Fatalf("resource claim = %+v, %v, want one gpu.nvidia.com device", claim, err)
+	}
+	secrets, err := e.client.CoreV1().Secrets(ns).List(t.Context(), metav1.ListOptions{})
+	if err != nil || len(secrets.Items) != 2 {
+		t.Fatalf("secrets = %d, %v, want the pull secret and the environ secret", len(secrets.Items), err)
+	}
+	env, err := e.client.CoreV1().Secrets(ns).Get(t.Context(), "env-"+req.Kernel.String(), metav1.GetOptions{})
+	if err != nil || string(env.Data["FOO"]) != "bar" || env.Labels[kubernetes.LabelSession] != req.SessionID.String() {
+		t.Fatalf("environ secret = %+v, %v", env, err)
+	}
+}
+
+func TestARepeatedRequestAddsNoObject(t *testing.T) {
+	e := newEnv(t, nil)
+	volume := newID[entity.StorageVolumeKind]()
+	req := newKernel(e.dir.add("node-a"), withMounts(volume, "vf/one", "vf/two"), func(r *session.KernelRequest) { r.ClusterSize = 2 })
+	prepareAndCreate(t, e, req)
+	count := func() int {
+		n := 0
+		for _, objs := range [][]metav1.Object{podObjects(t, e), secretObjects(t, e), groupObjects(t, e)} {
+			n += len(objs)
+		}
+		return n
+	}
+	before := count()
+	prepareAndCreate(t, e, req)
+	if after := count(); after != before || before != 3 {
+		t.Fatalf("objects before %d, after %d, want 3 (pod, environ secret, pod group) both times", before, after)
+	}
+}
+
+func podObjects(t *testing.T, e *env) []metav1.Object {
+	t.Helper()
+	l, err := e.client.CoreV1().Pods(testNamespace).List(t.Context(), metav1.ListOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []metav1.Object
+	for i := range l.Items {
+		out = append(out, &l.Items[i])
+	}
+	return out
+}
+
+func secretObjects(t *testing.T, e *env) []metav1.Object {
+	t.Helper()
+	l, err := e.client.CoreV1().Secrets(testNamespace).List(t.Context(), metav1.ListOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []metav1.Object
+	for i := range l.Items {
+		out = append(out, &l.Items[i])
+	}
+	return out
+}
+
+func groupObjects(t *testing.T, e *env) []metav1.Object {
+	t.Helper()
+	l, err := e.client.SchedulingV1beta1().PodGroups(testNamespace).List(t.Context(), metav1.ListOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []metav1.Object
+	for i := range l.Items {
+		out = append(out, &l.Items[i])
+	}
+	return out
+}
+
+func TestTheSecondKernelOfASessionSharesThePodGroup(t *testing.T) {
+	e := newEnv(t, nil)
+	a := newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) { r.ClusterSize = 2 })
+	b := newKernel(e.dir.add("node-b"), func(r *session.KernelRequest) { r.ClusterSize = 2; r.SessionID = a.SessionID })
+	for _, req := range []session.KernelRequest{a, b} {
+		if reply, err := e.rt.Kernels().PrepareKernel(t.Context(), req); err != nil || reply.Rejected {
+			t.Fatalf("PrepareKernel = %+v, %v", reply, err)
+		}
+	}
+	if n := len(groupObjects(t, e)); n != 1 {
+		t.Fatalf("pod groups = %d, want the one of the session", n)
+	}
+}
+
+func TestABatchKernelIsAJobWithoutRetry(t *testing.T) {
+	e := newEnv(t, nil)
+	req := newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) { cmd := "python main.py"; r.StartupCommand = &cmd })
+	prepareAndCreate(t, e, req)
+	job, err := e.client.BatchV1().Jobs(testNamespace).Get(t.Context(), req.Kernel.String(), metav1.GetOptions{})
+	if err != nil {
+		t.Fatalf("the job is not created: %v", err)
+	}
+	if job.Spec.BackoffLimit == nil || *job.Spec.BackoffLimit != 0 {
+		t.Errorf("backoffLimit = %v, want 0", job.Spec.BackoffLimit)
+	}
+	tpl := job.Spec.Template
+	if tpl.Labels[kubernetes.LabelKernel] != req.Kernel.String() || tpl.Spec.Hostname != "main1" {
+		t.Errorf("template labels %v hostname %q", tpl.Labels, tpl.Spec.Hostname)
+	}
+	if n := len(podObjects(t, e)); n != 0 {
+		t.Errorf("a batch kernel made %d pods directly, want none", n)
+	}
+}
+
+func TestRejectedMounts(t *testing.T) {
+	volume := newID[entity.StorageVolumeKind]()
+	tests := map[string]kernelOpt{
+		"no volume": func(r *session.KernelRequest) { r.Mounts = []session.KernelMount{{Destination: "/a", VolumePath: "x"}} },
+		"user subpath": func(r *session.KernelRequest) {
+			r.Mounts = []session.KernelMount{{VolumeID: &volume, VolumePath: "x", Subpath: "sub", Destination: "/a"}}
+		},
+		"no path": func(r *session.KernelRequest) {
+			r.Mounts = []session.KernelMount{{VolumeID: &volume, Destination: "/a"}}
+		},
+		"escape": func(r *session.KernelRequest) {
+			r.Mounts = []session.KernelMount{{VolumeID: &volume, VolumePath: "../x", Destination: "/a"}}
+		},
+		"relative": func(r *session.KernelRequest) {
+			r.Mounts = []session.KernelMount{{VolumeID: &volume, VolumePath: "x", Destination: "a"}}
+		},
+		"slot": func(r *session.KernelRequest) { r.Resources = []session.Slot{{SlotName: "cuda.mem", Quantity: "1"}} },
+		"fraction": func(r *session.KernelRequest) {
+			r.Resources = []session.Slot{{SlotName: "cuda.device", Quantity: "0.5"}}
+		},
+		"environ key": func(r *session.KernelRequest) { r.Environ = map[string]string{"a=b": "x"} },
+	}
+	for name, opt := range tests {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t, nil)
+			req := newKernel(e.dir.add("node-a"), opt)
+			for call, f := range map[string]func() (session.Reply, error){
+				"prepare": func() (session.Reply, error) { return e.rt.Kernels().PrepareKernel(t.Context(), req) },
+				"create":  func() (session.Reply, error) { return e.rt.Kernels().CreateKernel(t.Context(), req) },
+			} {
+				if reply, err := f(); err != nil || !reply.Rejected {
+					t.Errorf("%s = %+v, %v, want Rejected", call, reply, err)
+				}
+			}
+			if n := e.creates(); n != 0 {
+				t.Errorf("a rejected request made %d create calls", n)
+			}
+		})
+	}
+}
+
+func TestAGangNeedsThePodGroupAPI(t *testing.T) {
+	e := newEnv(t, func(o *kubernetes.Options) { o.DisablePodGroups = true })
+	one := newKernel(e.dir.add("node-a"))
+	two := newKernel(e.dir.add("node-b"), func(r *session.KernelRequest) { r.ClusterSize = 2 })
+	if reply, err := e.rt.Kernels().PrepareKernel(t.Context(), one); err != nil || reply.Rejected {
+		t.Errorf("single kernel = %+v, %v, want accepted", reply, err)
+	}
+	if reply, err := e.rt.Kernels().PrepareKernel(t.Context(), two); err != nil || !reply.Rejected || reply.Code != kubernetes.CodeNoPodGroupAPI {
+		t.Errorf("multi kernel = %+v, %v, want Rejected %s", reply, err, kubernetes.CodeNoPodGroupAPI)
+	}
+}
+
+func TestTerminateDeletesEveryPreparedObject(t *testing.T) {
+	e := newEnv(t, nil)
+	registry := newID[entity.ContainerRegistryKind]()
+	req := newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) {
+		r.ClusterSize, r.RegistryID = 2, &registry
+		r.Resources = append(r.Resources, session.Slot{SlotName: "cuda.device", Quantity: "1"})
+	})
+	if _, err := e.rt.Kernels().PrepareKernel(t.Context(), req); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := e.rt.Kernels().TerminateKernel(t.Context(), req.Name); err != nil {
+			t.Fatalf("TerminateKernel: %v", err)
+		}
+	}
+	ns := testNamespace
+	if claims, _ := e.client.ResourceV1().ResourceClaims(ns).List(t.Context(), metav1.ListOptions{}); len(claims.Items) != 0 {
+		t.Errorf("resource claims left: %d", len(claims.Items))
+	}
+	if n := len(groupObjects(t, e)); n != 0 {
+		t.Errorf("pod groups left: %d", n)
+	}
+	secrets := secretObjects(t, e)
+	if len(secrets) != 1 || secrets[0].GetName() != "pull-"+registry.String() {
+		t.Errorf("secrets left = %v, want only the pull secret of the registry", secrets)
+	}
+}
+
+func TestTerminateDeletesThePodAndTheJob(t *testing.T) {
+	e := newEnv(t, nil)
+	pod := newKernel(e.dir.add("node-a"))
+	batch := newKernel(e.dir.add("node-b"), func(r *session.KernelRequest) { cmd := "true"; r.StartupCommand = &cmd })
+	prepareAndCreate(t, e, pod)
+	prepareAndCreate(t, e, batch)
+	for _, r := range []session.KernelRequest{pod, batch} {
+		if err := e.rt.Kernels().TerminateKernel(t.Context(), r.Name); err != nil {
+			t.Fatalf("TerminateKernel: %v", err)
+		}
+	}
+	jobs, _ := e.client.BatchV1().Jobs(testNamespace).List(t.Context(), metav1.ListOptions{})
+	if len(jobs.Items) != 0 || len(podObjects(t, e)) != 0 || len(secretObjects(t, e)) != 0 {
+		t.Errorf("left: %d jobs, %d pods, %d secrets", len(jobs.Items), len(podObjects(t, e)), len(secretObjects(t, e)))
+	}
+}
+
+func TestTerminateOfAnUnknownKernelSucceeds(t *testing.T) {
+	e := newEnv(t, nil)
+	if err := e.rt.Kernels().TerminateKernel(t.Context(), newKernel(e.dir.add("n")).Name); err != nil {
+		t.Fatalf("TerminateKernel = %v, want success for a kernel with no object", err)
+	}
+}
+
+func TestAPodPastItsGracePeriodIsDeletedWithZeroGrace(t *testing.T) {
+	past := metav1.NewTime(testNow().Add(-1))
+	req := newKernel(entity.AgentID{})
+	stuck := &corev1.Pod{ObjectMeta: objectMeta("stuck", map[string]string{kubernetes.LabelKernel: req.Name})}
+	stuck.DeletionTimestamp = &past
+	fresh := &corev1.Pod{ObjectMeta: objectMeta("fresh", map[string]string{kubernetes.LabelKernel: req.Name})}
+	future := metav1.NewTime(testNow().Add(3600e9))
+	fresh.DeletionTimestamp = &future
+	e := newEnv(t, func(o *kubernetes.Options) { o.Now = testNow }, stuck, fresh)
+	if err := e.rt.Kernels().TerminateKernel(t.Context(), req.Name); err != nil {
+		t.Fatal(err)
+	}
+	grace := map[string]*int64{}
+	for _, d := range e.deletes() {
+		if d.GetResource().Resource == "pods" {
+			grace[d.GetName()] = d.GetDeleteOptions().GracePeriodSeconds
+		}
+	}
+	if g := grace["stuck"]; g == nil || *g != 0 {
+		t.Errorf("grace of the pod past its deadline = %v, want 0", g)
+	}
+	if g, ok := grace["fresh"]; !ok || g != nil {
+		t.Errorf("grace of the pod within its deadline = %v (deleted %v), want the default", g, ok)
+	}
+}
+
+func TestTheRuntimesFitTheMachines(t *testing.T) {
+	e := newEnv(t, nil)
+	var _ sessionmachine.Runtime = e.rt.Kernels()
+}
