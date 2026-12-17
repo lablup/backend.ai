@@ -76,10 +76,6 @@ type Stores struct {
 	UserAssignments    AssignmentOps[entity.UserKind]
 }
 
-// UnsupportedRelationFilter is the message of a filter on the relations of a resource group
-// (domains, projects, users, sessions, deployments), which are not supported yet.
-const UnsupportedRelationFilter = "the filters on domains, projects, users, sessions and deployments are not supported"
-
 // InvalidInput is the error of a request whose input breaks a rule the schema cannot state.
 func InvalidInput(op errcode.Operation, msg string) error {
 	return errcode.NewEntity(resourcegroup.Type(), op, errcode.InvalidInput).WithMsg(msg)

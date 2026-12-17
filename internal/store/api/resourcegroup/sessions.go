@@ -154,6 +154,19 @@ func (r sessionListRead) Read(ctx context.Context, tx pgx.Tx, parents []entity.R
 	return out, nil
 }
 
+// sessionRelationCond is the condition of the filter of the sessions of a resource group.
+func sessionRelationCond(f resourcegroup.SessionFilter) search.Cond {
+	return sessionFilterCond(session.Filter{
+		EntityID: f.EntityID, Name: f.Name, Kind: enumOf[session.Kind](f.Kind), IsPreemptible: f.IsPreemptible, Tag: f.Tag,
+		State: enumOf[session.State](f.State), DesiredState: enumOf[session.DesiredState](f.DesiredState),
+		Result: enumOf[session.Result](f.Result), NetworkType: enumOf[session.NetworkType](f.NetworkType),
+		NetworkID: f.NetworkID, ProjectID: f.ProjectID, UserID: f.UserID, ResourceGroupID: f.ResourceGroupID,
+		SessionGroupID: f.SessionGroupID, ReplicaID: f.ReplicaID, RequestedStartsAt: f.RequestedStartsAt,
+		StartedAt: f.StartedAt, TerminatedAt: f.TerminatedAt, CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt,
+		Tier: f.Tier, Priority: f.Priority, ClusterSize: f.ClusterSize, BatchTimeoutSec: f.BatchTimeoutSec,
+	})
+}
+
 // sessionFilterCond turns a session filter into a condition: the conditions that are set
 // apply together. Keep it the same as filterCond of internal/store/api/session/search.go.
 func sessionFilterCond(f session.Filter) search.Cond {

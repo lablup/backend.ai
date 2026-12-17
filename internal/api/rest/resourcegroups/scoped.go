@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/lablup/backend.ai/internal/api/pageinput"
-	"github.com/lablup/backend.ai/internal/api/resourcegroupapi"
 	"github.com/lablup/backend.ai/internal/api/rest/resourcegroups/gen"
 	"github.com/lablup/backend.ai/internal/api/restfilter"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -63,9 +62,6 @@ func scopes(s gen.ResourceGroupScope) []resourcegroup.Scope {
 }
 
 func scopedFilter(f gen.ScopedResourceGroupFilter) (resourcegroup.Filter, error) {
-	if f.Domains != nil || f.Projects != nil || f.Users != nil || f.Sessions != nil || f.Deployments != nil {
-		return resourcegroup.Filter{}, resourcegroupapi.InvalidFilter(resourcegroupapi.UnsupportedRelationFilter)
-	}
 	out := resourcegroup.Filter{
 		EntityID: restfilter.UUID((*restfilter.UUIDInput)(f.Id)), IsActive: f.IsActive, IsPublic: f.IsPublic, IsDefault: f.IsDefault,
 		SchedulingProfileID: restfilter.UUID((*restfilter.UUIDInput)(f.SchedulingProfileId)), SessionProfileID: restfilter.UUID((*restfilter.UUIDInput)(f.SessionProfileId)),
@@ -74,6 +70,9 @@ func scopedFilter(f gen.ScopedResourceGroupFilter) (resourcegroup.Filter, error)
 		Labels: labels(f.Labels),
 	}
 	var err error
+	if err = setRelations(&out, relationFilters{f.Domains, f.Projects, f.Users, f.Sessions, f.Deployments}); err != nil {
+		return out, err
+	}
 	if out.And, err = nestedScoped(f.AND); err != nil {
 		return out, err
 	}

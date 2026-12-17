@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/graphql/scalar"
 	"github.com/lablup/backend.ai/internal/api/resourcegroupapi"
+	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -309,9 +310,6 @@ func resourceGroupAggregate(groups []query.Group[resourcegroup.GroupField], res 
 }
 
 func resourceGroupFilter(f gen.AdminResourceGroupFilter) (resourcegroup.Filter, error) {
-	if f.Domains != nil || f.Projects != nil || f.Users != nil || f.Sessions != nil || f.Deployments != nil {
-		return resourcegroup.Filter{}, resourcegroupapi.InvalidFilter(resourcegroupapi.UnsupportedRelationFilter)
-	}
 	out := resourcegroup.Filter{
 		EntityID: uuidFilter(f.EntityID), IsActive: f.IsActive, IsPublic: f.IsPublic, IsDefault: f.IsDefault,
 		SchedulingProfileID: uuidFilter(f.SchedulingProfileID), SessionProfileID: uuidFilter(f.SessionProfileID),
@@ -321,6 +319,9 @@ func resourceGroupFilter(f gen.AdminResourceGroupFilter) (resourcegroup.Filter, 
 	out.Name = stringFilter(f.Name)
 	out.Description = stringFilter(f.Description)
 	out.Labels = entityLabelRelationFilter(f.Labels)
+	if err = resourceGroupRelations(&out, f.Domains, f.Projects, f.Users, f.Sessions, f.Deployments); err != nil {
+		return out, err
+	}
 	if out.And, err = nestedResourceGroupFilters(f.And); err != nil {
 		return out, err
 	}
@@ -331,6 +332,96 @@ func resourceGroupFilter(f gen.AdminResourceGroupFilter) (resourcegroup.Filter, 
 		return out, err
 	}
 	return out, nil
+}
+
+// resourceGroupRelations sets the filters on the domains, projects, users, sessions and
+// deployments of the resource group. A filter that is not set stays nil.
+func resourceGroupRelations(out *resourcegroup.Filter, domains *gen.DomainResourceGroupRelationFilter, projects *gen.ProjectResourceGroupRelationFilter, users *gen.UserResourceGroupRelationFilter, sessions *gen.SessionRelationFilter, deployments *gen.DeploymentRelationFilter) error {
+	var err error
+	if d := domains; d != nil {
+		if out.Domains, err = deploymentRelation(d.Some, d.Every, d.None, d.Exists, func(v gen.DomainResourceGroupFilter) (resourcegroup.RelationFilter[entity.DomainKind], error) {
+			return domainResourceGroupFilter(v), nil
+		}); err != nil {
+			return err
+		}
+	}
+	if p := projects; p != nil {
+		if out.Projects, err = deploymentRelation(p.Some, p.Every, p.None, p.Exists, func(v gen.ProjectResourceGroupFilter) (resourcegroup.RelationFilter[entity.ProjectKind], error) {
+			return projectResourceGroupFilter(v), nil
+		}); err != nil {
+			return err
+		}
+	}
+	if u := users; u != nil {
+		if out.Users, err = deploymentRelation(u.Some, u.Every, u.None, u.Exists, func(v gen.UserResourceGroupFilter) (resourcegroup.RelationFilter[entity.UserKind], error) {
+			return userResourceGroupFilter(v), nil
+		}); err != nil {
+			return err
+		}
+	}
+	if s := sessions; s != nil {
+		if out.Sessions, err = deploymentRelation(s.Some, s.Every, s.None, s.Exists, resourceGroupSessionFilter); err != nil {
+			return err
+		}
+	}
+	if d := deployments; d != nil {
+		if out.Deployments, err = deploymentRelation(d.Some, d.Every, d.None, d.Exists, func(v gen.DeploymentFilter) (resourcegroup.DeploymentFilter, error) {
+			return resourceGroupDeploymentFilter(baseDeploymentFilter(v)), nil
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// resourceGroupSessionFilter converts the filter of the sessions of a resource group.
+func resourceGroupSessionFilter(f gen.SessionFilter) (resourcegroup.SessionFilter, error) {
+	v, err := nestedSessionFilter(f)
+	if err != nil {
+		return resourcegroup.SessionFilter{}, err
+	}
+	return resourcegroup.SessionFilter{
+		EntityID: v.EntityID, Name: v.Name, Kind: enumString(v.Kind), IsPreemptible: v.IsPreemptible, Tag: v.Tag,
+		State: enumString(v.State), DesiredState: enumString(v.DesiredState), Result: enumString(v.Result),
+		NetworkType: enumString(v.NetworkType), NetworkID: v.NetworkID, ProjectID: v.ProjectID, UserID: v.UserID,
+		ResourceGroupID: v.ResourceGroupID, SessionGroupID: v.SessionGroupID, ReplicaID: v.ReplicaID,
+		RequestedStartsAt: v.RequestedStartsAt, StartedAt: v.StartedAt, TerminatedAt: v.TerminatedAt,
+		CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt, Tier: v.Tier, Priority: v.Priority,
+		ClusterSize: v.ClusterSize, BatchTimeoutSec: v.BatchTimeoutSec,
+	}, nil
+}
+
+// resourceGroupDeploymentFilter converts the filter of the deployments of a resource group.
+func resourceGroupDeploymentFilter(v deployment.Filter) resourcegroup.DeploymentFilter {
+	return resourcegroup.DeploymentFilter{
+		EntityID: v.EntityID, Name: v.Name, DomainID: v.DomainID, ProjectID: v.ProjectID, ResourceGroupID: v.ResourceGroupID,
+		CreatorID: v.CreatorID, OwnerID: v.OwnerID, DesiredState: enumString(v.DesiredState), State: enumString(v.State),
+		Strategy: v.Strategy, OpenToPublic: v.OpenToPublic, URL: v.URL, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
+		TerminatedAt: v.TerminatedAt, Tags: v.Tags, ReplicaCount: v.ReplicaCount, DesiredReplicaCount: v.DesiredReplicaCount,
+	}
+}
+
+// enumString is the enum filter f with the values as strings. A nil filter is nil.
+func enumString[T ~string](f *query.EnumFilter[T]) *query.EnumFilter[string] {
+	if f == nil {
+		return nil
+	}
+	out := &query.EnumFilter[string]{}
+	if f.Equals != nil {
+		v := string(*f.Equals)
+		out.Equals = &v
+	}
+	if f.NotEquals != nil {
+		v := string(*f.NotEquals)
+		out.NotEquals = &v
+	}
+	for _, v := range f.In {
+		out.In = append(out.In, string(v))
+	}
+	for _, v := range f.NotIn {
+		out.NotIn = append(out.NotIn, string(v))
+	}
+	return out
 }
 
 func nestedResourceGroupFilters(list []*gen.AdminResourceGroupFilter) ([]resourcegroup.Filter, error) {

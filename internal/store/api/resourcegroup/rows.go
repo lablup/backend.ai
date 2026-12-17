@@ -73,9 +73,13 @@ func (r resourceGroupRows) Searcher() *search.Searcher[resourcegroup.ResourceGro
 }
 
 func (r resourceGroupRows) SearchQuery(in resourcegroup.SearchInput) (search.Query, error) {
+	return r.searchQuery(in, readableRelated{})
+}
+
+func (r resourceGroupRows) searchQuery(in resourcegroup.SearchInput, related readableRelated) (search.Query, error) {
 	order, err := search.Resolve(r.s.spec, r.s.orders, in.Order)
 	if err != nil {
 		return search.Query{}, err
 	}
-	return search.Query{Where: filterCond(in.Filter), Order: order, Page: in.Page, Columns: searchColumns(), Skip: in.Skip}, nil
+	return search.Query{Where: filterCondIn(in.Filter, related), Order: order, Page: in.Page, Columns: searchColumns(), Skip: in.Skip}, nil
 }

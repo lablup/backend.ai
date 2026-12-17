@@ -32,6 +32,13 @@ func AggregateOperation() rbac.GlobalOp {
 	return rbac.GlobalOp{Operation: operation(rbac.PermissionRead, "aggregate_resource_groups", errcode.Search)}
 }
 
+// FilterRelatedOperation is the READ of the sessions and deployments that a filter of the
+// scoped search of resource groups reads: one the acting user may not read does not count for
+// the filter.
+func FilterRelatedOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "filter_resource_groups", errcode.Search)}
+}
+
 // UpdateOperation is the update of one resource group.
 func UpdateOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "update_resource_group", errcode.Update)}

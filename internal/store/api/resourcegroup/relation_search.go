@@ -121,31 +121,44 @@ func (r *RelationStore[K]) columns() []schema.AnyCol {
 // filterCond turns a filter of the relations into a condition: the conditions that are set
 // apply together.
 func (r *RelationStore[K]) filterCond(f resourcegroup.RelationFilter[K]) search.Cond {
+	return relationCond(r.scope, r.group, f)
+}
+
+// relationCond turns a filter on the relation table with the columns scope and group into a
+// condition: the conditions that are set apply together.
+func relationCond[K resourcegroup.ScopeKind](scope schema.Col[entity.ID[K]], group schema.Col[entity.ResourceGroupID], f resourcegroup.RelationFilter[K]) search.Cond {
 	var cs []search.Cond
 	if f.ScopeID != nil {
-		cs = append(cs, uuidCond(r.scope, *f.ScopeID))
+		cs = append(cs, uuidCond(scope, *f.ScopeID))
 	}
 	if f.ResourceGroupID != nil {
-		cs = append(cs, uuidCond(r.group, *f.ResourceGroupID))
+		cs = append(cs, uuidCond(group, *f.ResourceGroupID))
+	}
+	nested := func(fs []resourcegroup.RelationFilter[K]) []search.Cond {
+		out := make([]search.Cond, len(fs))
+		for i, n := range fs {
+			out[i] = relationCond(scope, group, n)
+		}
+		return out
 	}
 	if f.And != nil {
-		cs = append(cs, search.And(r.filterConds(f.And)...))
+		cs = append(cs, search.And(nested(f.And)...))
 	}
 	if f.Or != nil {
-		cs = append(cs, search.Or(r.filterConds(f.Or)...))
+		cs = append(cs, search.Or(nested(f.Or)...))
 	}
 	if f.Not != nil {
-		cs = append(cs, search.Not(search.Or(r.filterConds(f.Not)...)))
+		cs = append(cs, search.Not(search.Or(nested(f.Not)...)))
 	}
 	return search.And(cs...)
 }
 
-func (r *RelationStore[K]) filterConds(fs []resourcegroup.RelationFilter[K]) []search.Cond {
-	out := make([]search.Cond, len(fs))
-	for i, f := range fs {
-		out[i] = r.filterCond(f)
-	}
-	return out
+// scopeRelation registers the relation of a resource group to the scopes of the kind of t: the
+// rows of the relation table of the group.
+func scopeRelation[K resourcegroup.ScopeKind](t relationTable[K]) search.Relation[resourcegroup.RelationFilter[K]] {
+	return search.NewRelation(func(f resourcegroup.RelationFilter[K]) search.Cond {
+		return relationCond(t.scope, t.group, f)
+	}, search.Link{Child: t.group, Parent: schema.ResourceGroupsID})
 }
 
 // relationScanner reads a row of a relation table.

@@ -150,9 +150,27 @@ func TestScopedSearchRejectsAnEmptyScope(t *testing.T) {
 	}
 }
 
-func TestScopedSearchRejectsARelationFilter(t *testing.T) {
+func TestScopedSearchConvertsTheRelationFilters(t *testing.T) {
 	mux, f := newAPI(t)
-	body := `{"scope":{"domain_ids":["` + uuid.Must(uuid.NewV7()).String() + `"]},"filter":{"domains":{"exists":true}}}`
+	body := `{"scope":{"domain_ids":["` + uuid.Must(uuid.NewV7()).String() + `"]},"filter":{"domains":{"exists":true},"sessions":{"some":{"name":{"equals":"s1"}}},"deployments":{"none":{"state":{"equals":"ready"}}}}}`
+	if status, b := post(t, mux, "/resource-groups/scoped/search", body); status != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %v", status, b)
+	}
+	fl := f.ScopedIn.Filter
+	if fl.Domains == nil || fl.Domains.Exists == nil || !*fl.Domains.Exists {
+		t.Errorf("domains = %+v", fl.Domains)
+	}
+	if fl.Sessions == nil || fl.Sessions.Some == nil || fl.Sessions.Some.Name == nil {
+		t.Errorf("sessions = %+v", fl.Sessions)
+	}
+	if fl.Deployments == nil || fl.Deployments.None == nil || fl.Deployments.None.State == nil {
+		t.Errorf("deployments = %+v", fl.Deployments)
+	}
+}
+
+func TestScopedSearchRejectsAnUnknownEnumInARelationFilter(t *testing.T) {
+	mux, f := newAPI(t)
+	body := `{"scope":{"domain_ids":["` + uuid.Must(uuid.NewV7()).String() + `"]},"filter":{"deployments":{"some":{"state":{"equals":"NOPE"}}}}}`
 	if status, _ := post(t, mux, "/resource-groups/scoped/search", body); status != http.StatusBadRequest {
 		t.Errorf("status = %d, want 400", status)
 	}

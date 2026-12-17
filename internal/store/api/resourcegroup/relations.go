@@ -65,6 +65,24 @@ type relationTable[K resourcegroup.ScopeKind] struct {
 	group schema.Col[entity.ResourceGroupID]
 }
 
+func domainRelationTable() relationTable[entity.DomainKind] {
+	return relationTable[entity.DomainKind]{
+		table: schema.DomainResourceGroupRelations, scope: schema.DomainResourceGroupRelationsDomainID, group: schema.DomainResourceGroupRelationsResourceGroupID,
+	}
+}
+
+func projectRelationTable() relationTable[entity.ProjectKind] {
+	return relationTable[entity.ProjectKind]{
+		table: schema.ProjectResourceGroupRelations, scope: schema.ProjectResourceGroupRelationsProjectID, group: schema.ProjectResourceGroupRelationsResourceGroupID,
+	}
+}
+
+func userRelationTable() relationTable[entity.UserKind] {
+	return relationTable[entity.UserKind]{
+		table: schema.UserResourceGroupRelations, scope: schema.UserResourceGroupRelationsUserID, group: schema.UserResourceGroupRelationsResourceGroupID,
+	}
+}
+
 // newRelationStore builds the store of the relation table t.
 func newRelationStore[K resourcegroup.ScopeKind](s *Store, sql relationSQL[K], t relationTable[K]) (*RelationStore[K], error) {
 	spec, err := search.NewSpec(search.SpecOptions{

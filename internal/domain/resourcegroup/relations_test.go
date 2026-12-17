@@ -71,6 +71,7 @@ func TestRelationOperations(t *testing.T) {
 		{resourcegroup.UpdateStorageVolumeOperation().Operation, rbac.PermissionUpdate, "update_resource_group_storage_volume", errcode.Update},
 		{resourcegroup.EnableStorageVolumeOperation().Operation, rbac.PermissionSoftDelete, "enable_resource_group_storage_volume", errcode.Update},
 		{resourcegroup.ScopedSearchOperation().Operation, rbac.PermissionRead, "search_resource_groups", errcode.Search},
+		{resourcegroup.FilterRelatedOperation().Operation, rbac.PermissionRead, "filter_resource_groups", errcode.Search},
 	}
 	for _, c := range cases {
 		if c.op.Permission != c.perm || c.op.ActionName != c.name || c.op.CodeOperation != c.code || c.op.EntityType != resourcegroup.Type() {

@@ -428,9 +428,6 @@ func groupKey(groups []query.Group[resourcegroup.GroupField], keys []query.Group
 }
 
 func filter(f gen.AdminResourceGroupFilter) (resourcegroup.Filter, error) {
-	if f.Domains != nil || f.Projects != nil || f.Users != nil || f.Sessions != nil || f.Deployments != nil {
-		return resourcegroup.Filter{}, resourcegroupapi.InvalidFilter(resourcegroupapi.UnsupportedRelationFilter)
-	}
 	out := resourcegroup.Filter{
 		EntityID: restfilter.UUID((*restfilter.UUIDInput)(f.Id)), IsActive: f.IsActive, IsPublic: f.IsPublic, IsDefault: f.IsDefault,
 		SchedulingProfileID: restfilter.UUID((*restfilter.UUIDInput)(f.SchedulingProfileId)), SessionProfileID: restfilter.UUID((*restfilter.UUIDInput)(f.SessionProfileId)),
@@ -440,6 +437,9 @@ func filter(f gen.AdminResourceGroupFilter) (resourcegroup.Filter, error) {
 	out.Name = restfilter.String((*restfilter.StringInput)(f.Name))
 	out.Description = restfilter.String((*restfilter.StringInput)(f.Description))
 	out.Labels = labels(f.Labels)
+	if err = setRelations(&out, relationFilters{f.Domains, f.Projects, f.Users, f.Sessions, f.Deployments}); err != nil {
+		return out, err
+	}
 	if out.And, err = nested(f.AND); err != nil {
 		return out, err
 	}

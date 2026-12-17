@@ -14,7 +14,14 @@ func underSessionSearchInput(ctx context.Context, filter *gen.SessionFilter, ord
 	if err != nil || filter == nil {
 		return in, err
 	}
-	in.Filter, err = sessionFilter(gen.AdminSessionFilter{
+	in.Filter, err = nestedSessionFilter(*filter)
+	return in, err
+}
+
+// nestedSessionFilter converts the filter of a session of a relation or of an entity: it has no
+// relation conditions, so it reads as the admin filter with none set.
+func nestedSessionFilter(filter gen.SessionFilter) (session.Filter, error) {
+	return sessionFilter(gen.AdminSessionFilter{
 		EntityID: filter.EntityID, Name: filter.Name, SessionType: filter.SessionType, Tier: filter.Tier,
 		Priority: filter.Priority, IsPreemptible: filter.IsPreemptible, ClusterSize: filter.ClusterSize, Tag: filter.Tag,
 		State: filter.State, DesiredState: filter.DesiredState, Result: filter.Result, NetworkType: filter.NetworkType,
@@ -23,5 +30,4 @@ func underSessionSearchInput(ctx context.Context, filter *gen.SessionFilter, ord
 		BatchTimeoutSec: filter.BatchTimeoutSec, RequestedStartsAt: filter.RequestedStartsAt, StartedAt: filter.StartedAt,
 		TerminatedAt: filter.TerminatedAt, CreatedAt: filter.CreatedAt, UpdatedAt: filter.UpdatedAt,
 	})
-	return in, err
 }

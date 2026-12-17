@@ -1,6 +1,7 @@
 package resourcegroup
 
 import (
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
@@ -17,6 +18,14 @@ type Filter struct {
 	SessionProfileID    *query.UUIDFilter
 	CreatedAt           *query.TimeFilter
 	Labels              *query.EntityLabelRelationFilter
+	// Domains, Projects and Users filter the relations of the resource group to the scopes
+	// of the kind. Sessions and Deployments filter the sessions and the deployments that run
+	// in the resource group.
+	Domains     *query.Relation[RelationFilter[entity.DomainKind]]
+	Projects    *query.Relation[RelationFilter[entity.ProjectKind]]
+	Users       *query.Relation[RelationFilter[entity.UserKind]]
+	Sessions    *query.Relation[SessionFilter]
+	Deployments *query.Relation[DeploymentFilter]
 
 	And []Filter
 	Or  []Filter
