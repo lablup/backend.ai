@@ -292,6 +292,9 @@ type fields struct {
 	State       *gen.SessionTemplateStateEnumFilter
 	CreatedAt   *gen.DateTimeFilter
 	UpdatedAt   *gen.DateTimeFilter
+
+	Labels       *gen.EntityLabelRelationFilter
+	KernelGroups *gen.SessionTemplateKernelGroupRelationFilter
 }
 
 func (f fields) filter() (sessiontemplate.Filter, error) {
@@ -302,6 +305,10 @@ func (f fields) filter() (sessiontemplate.Filter, error) {
 		UserID:    restfilter.UUID((*restfilter.UUIDInput)(f.UserId)),
 		CreatedAt: restfilter.DateTime((*restfilter.DateTimeInput)(f.CreatedAt)),
 		UpdatedAt: restfilter.DateTime((*restfilter.DateTimeInput)(f.UpdatedAt)),
+		Labels:    labels(f.Labels),
+	}
+	if k := f.KernelGroups; k != nil {
+		out.KernelGroups = kernelGroupRelation(k)
 	}
 	if s := f.SessionType; s != nil {
 		e, err := restfilter.EnumFilter[gen.SessionType, string](sessiontemplateapi.InvalidFilter, (*restfilter.EnumInput[gen.SessionType])(s))
@@ -317,24 +324,11 @@ func (f fields) filter() (sessiontemplate.Filter, error) {
 	return out, err
 }
 
-// unsupportedFilter is the error of a filter on a relation of a template, which the search
-// does not read.
-func unsupportedFilter(kernelGroups *gen.SessionTemplateKernelGroupRelationFilter, labels *gen.EntityLabelRelationFilter) error {
-	if kernelGroups != nil || labels != nil {
-		return sessiontemplateapi.InvalidFilter("the filters on kernel_groups and labels are not supported")
-	}
-	return nil
-}
-
-// adminFilter converts the filter of the admin search. A filter of a relation is rejected
-// rather than ignored.
+// adminFilter converts the filter of the admin search.
 func adminFilter(f gen.AdminSessionTemplateFilter) (sessiontemplate.Filter, error) {
-	if err := unsupportedFilter(f.KernelGroups, f.Labels); err != nil {
-		return sessiontemplate.Filter{}, err
-	}
 	out, err := fields{
 		Id: f.Id, Name: f.Name, SessionType: f.SessionType, ProjectId: f.ProjectId, UserId: f.UserId,
-		State: f.State, CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt,
+		State: f.State, CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt, Labels: f.Labels, KernelGroups: f.KernelGroups,
 	}.filter()
 	if err != nil {
 		return out, err
@@ -350,12 +344,9 @@ func adminFilter(f gen.AdminSessionTemplateFilter) (sessiontemplate.Filter, erro
 }
 
 func scopedFilter(f gen.ScopedSessionTemplateFilter) (sessiontemplate.Filter, error) {
-	if err := unsupportedFilter(f.KernelGroups, f.Labels); err != nil {
-		return sessiontemplate.Filter{}, err
-	}
 	out, err := fields{
 		Id: f.Id, Name: f.Name, SessionType: f.SessionType, ProjectId: f.ProjectId, UserId: f.UserId,
-		State: f.State, CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt,
+		State: f.State, CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt, Labels: f.Labels, KernelGroups: f.KernelGroups,
 	}.filter()
 	if err != nil {
 		return out, err
@@ -383,4 +374,39 @@ func nested[F any](list *[]F, convert func(F) (sessiontemplate.Filter, error)) (
 		out[i] = c
 	}
 	return out, nil
+}
+
+// labels converts the labels filter of the generated type to the filter of the search.
+func labels(f *gen.EntityLabelRelationFilter) *query.EntityLabelRelationFilter {
+	if f == nil {
+		return nil
+	}
+	one := func(l *gen.EntityLabelFilter) *restfilter.LabelInput {
+		if l == nil {
+			return nil
+		}
+		return &restfilter.LabelInput{
+			CreatedAt:  (*restfilter.DateTimeInput)(l.CreatedAt),
+			EntityID:   (*restfilter.UUIDInput)(l.EntityId),
+			EntityType: (*restfilter.StringInput)(l.EntityType),
+			ID:         (*restfilter.UUIDInput)(l.Id),
+			Key:        (*restfilter.StringInput)(l.Key),
+			UpdatedAt:  (*restfilter.DateTimeInput)(l.UpdatedAt),
+			Value:      (*restfilter.StringInput)(l.Value),
+		}
+	}
+	return restfilter.Labels(&restfilter.LabelRelationInput{Every: one(f.Every), Exists: f.Exists, None: one(f.None), Some: one(f.Some)})
+}
+
+// kernelGroupRelation converts the filter on the kernel groups of a template.
+func kernelGroupRelation(f *gen.SessionTemplateKernelGroupRelationFilter) *query.Relation[sessiontemplate.KernelGroupFilter] {
+	one := func(k *gen.SessionTemplateKernelGroupFilter) *sessiontemplate.KernelGroupFilter {
+		if k == nil {
+			return nil
+		}
+		return &sessiontemplate.KernelGroupFilter{
+			FieldID: restfilter.UUID((*restfilter.UUIDInput)(k.Id)), Role: restfilter.String((*restfilter.StringInput)(k.Role)),
+		}
+	}
+	return &query.Relation[sessiontemplate.KernelGroupFilter]{Some: one(f.Some), Every: one(f.Every), None: one(f.None), Exists: f.Exists}
 }

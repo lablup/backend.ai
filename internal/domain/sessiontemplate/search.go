@@ -19,9 +19,21 @@ type Filter struct {
 	CreatedAt   *query.TimeFilter
 	UpdatedAt   *query.TimeFilter
 
+	// Labels and KernelGroups are the conditions on the labels and the kernel groups of the
+	// template.
+	Labels       *query.EntityLabelRelationFilter
+	KernelGroups *query.Relation[KernelGroupFilter]
+
 	And []Filter
 	Or  []Filter
 	Not []Filter
+}
+
+// KernelGroupFilter is the condition on a kernel group of a template. The conditions that are
+// set apply together.
+type KernelGroupFilter struct {
+	FieldID *query.UUIDFilter
+	Role    *query.StringFilter
 }
 
 // OrderField is a field the search sorts by.

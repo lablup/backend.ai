@@ -55,11 +55,25 @@ func TestAMountNeedsItsDestinationAndMountsSomething(t *testing.T) {
 	}
 }
 
-func TestAFilterOnARelationIsRefused(t *testing.T) {
-	_, err := adminFilter(gen.AdminSessionTemplateFilter{KernelGroups: &gen.SessionTemplateKernelGroupRelationFilter{Exists: ptr(true)}})
-	require.ErrorIs(t, err, errcode.InvalidInput)
-	_, err = scopedFilter(gen.ScopedSessionTemplateFilter{Labels: &gen.EntityLabelRelationFilter{Exists: ptr(true)}})
-	require.ErrorIs(t, err, errcode.InvalidInput)
+func TestAFilterOnARelationIsConverted(t *testing.T) {
+	role := gen.StringFilter{Equals: ptr("worker")}
+	f, err := adminFilter(gen.AdminSessionTemplateFilter{KernelGroups: &gen.SessionTemplateKernelGroupRelationFilter{
+		Some: &gen.SessionTemplateKernelGroupFilter{Role: &role}, Exists: ptr(true),
+	}})
+	require.NoError(t, err)
+	require.NotNil(t, f.KernelGroups)
+	require.NotNil(t, f.KernelGroups.Some)
+	require.Equal(t, "worker", *f.KernelGroups.Some.Role.Equals)
+	require.Nil(t, f.KernelGroups.None)
+	require.True(t, *f.KernelGroups.Exists)
+	require.Nil(t, f.Labels)
+
+	key := gen.StringFilter{Equals: ptr("env")}
+	f, err = scopedFilter(gen.ScopedSessionTemplateFilter{Labels: &gen.EntityLabelRelationFilter{Some: &gen.EntityLabelFilter{Key: &key}}})
+	require.NoError(t, err)
+	require.NotNil(t, f.Labels)
+	require.Equal(t, "env", *f.Labels.Some.Key.Equals)
+	require.Nil(t, f.KernelGroups)
 }
 
 func TestUpdateOfAgentsDistinguishesEmptyFromLeftOut(t *testing.T) {

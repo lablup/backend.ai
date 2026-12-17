@@ -194,8 +194,10 @@ func metricPresetAdminFilter(f gen.AdminMetricPresetFilter) (metricpreset.Filter
 	if err != nil {
 		return out, err
 	}
-	if f.Category != nil {
-		return out, metricpresetapi.InvalidFilter("the category filter of a preset is not supported")
+	if c := f.Category; c != nil {
+		if out.Category, err = deploymentRelation(c.Some, c.Every, c.None, c.Exists, metricPresetCategoryOfPresetFilter); err != nil {
+			return out, err
+		}
 	}
 	out.Labels = entityLabelRelationFilter(f.Labels)
 	if out.And, err = metricPresetNestedFilters(f.And); err != nil {
@@ -251,4 +253,12 @@ func (r *Resolver) metricPresetNodes(ctx context.Context, keys []nodeKey) ([]gen
 		}
 	}
 	return out, nil
+}
+
+// metricPresetCategoryOfPresetFilter converts the filter of the category of a metric preset.
+func metricPresetCategoryOfPresetFilter(f gen.MetricPresetCategoryFilter) (metricpreset.CategoryFilter, error) {
+	return metricpreset.CategoryFilter{
+		EntityID: uuidFilter(f.EntityID), Name: stringFilter(f.Name),
+		CreatedAt: timeFilter(f.CreatedAt), UpdatedAt: timeFilter(f.UpdatedAt),
+	}, nil
 }

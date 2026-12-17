@@ -51,6 +51,7 @@ type DefinitionFilter struct {
 	Name      *query.StringFilter
 	CreatedAt *query.TimeFilter
 	UpdatedAt *query.TimeFilter
+	Labels    *query.EntityLabelRelationFilter
 
 	And []DefinitionFilter
 	Or  []DefinitionFilter

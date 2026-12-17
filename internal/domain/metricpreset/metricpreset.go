@@ -320,12 +320,23 @@ type Filter struct {
 	CreatedAt  *query.TimeFilter
 	UpdatedAt  *query.TimeFilter
 
-	// Labels is the condition on the labels of the metric preset.
-	Labels *query.EntityLabelRelationFilter
+	// Labels and Category are the conditions on the labels and the category of the metric
+	// preset.
+	Labels   *query.EntityLabelRelationFilter
+	Category *query.Relation[CategoryFilter]
 
 	And []Filter
 	Or  []Filter
 	Not []Filter
+}
+
+// CategoryFilter is the condition on the category of a metric preset. The conditions that are
+// set apply together.
+type CategoryFilter struct {
+	EntityID  *query.UUIDFilter
+	Name      *query.StringFilter
+	CreatedAt *query.TimeFilter
+	UpdatedAt *query.TimeFilter
 }
 
 // OrderField is a field the search sorts by.

@@ -24,6 +24,9 @@ func definitionFilterCond(f appconfig.DefinitionFilter) search.Cond {
 	if f.UpdatedAt != nil {
 		cs = append(cs, search.Time(schema.AppConfigDefinitionsUpdatedAt, *f.UpdatedAt))
 	}
+	if f.Labels != nil {
+		cs = append(cs, search.Labels(appconfig.DefinitionType(), *f.Labels))
+	}
 	if len(f.And) > 0 {
 		cs = append(cs, search.And(definitionFilterConds(f.And)...))
 	}
@@ -91,6 +94,9 @@ func allowListFilterCond(f appconfig.AllowListItemFilter) search.Cond {
 	if f.UpdatedAt != nil {
 		cs = append(cs, search.Time(schema.AppConfigAllowListUpdatedAt, *f.UpdatedAt))
 	}
+	if f.Labels != nil {
+		cs = append(cs, search.Labels(appconfig.AllowListItemType(), *f.Labels))
+	}
 	if len(f.And) > 0 {
 		cs = append(cs, search.And(allowListFilterConds(f.And)...))
 	}
@@ -130,6 +136,12 @@ func fragmentFilterCond(f appconfig.FragmentFilter) search.Cond {
 	}
 	if f.UpdatedAt != nil {
 		cs = append(cs, search.Time(schema.AppConfigFragmentsUpdatedAt, *f.UpdatedAt))
+	}
+	if f.Labels != nil {
+		cs = append(cs, search.Labels(appconfig.FragmentType(), *f.Labels))
+	}
+	if f.Definition != nil {
+		cs = append(cs, definitionRelation().Cond(*f.Definition))
 	}
 	if len(f.And) > 0 {
 		cs = append(cs, search.And(fragmentFilterConds(f.And)...))
@@ -199,4 +211,12 @@ func enumCond(col schema.Col[string], f query.EnumFilter[appconfig.ScopeType]) s
 		cs = append(cs, search.Not(anyOf(f.NotIn)))
 	}
 	return search.And(cs...)
+}
+
+// definitionRelation registers the definition of a fragment: the to-one relation from the
+// definition id of the fragment to the definition row, whose conditions read its labels.
+func definitionRelation() search.Relation[appconfig.DefinitionFilter] {
+	return search.NewRelation(definitionFilterCond, search.Link{
+		Child: schema.AppConfigDefinitionsID, Parent: schema.AppConfigFragmentsDefinitionID, ID: schema.AppConfigDefinitionsID,
+	})
 }

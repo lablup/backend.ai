@@ -169,13 +169,17 @@ func notificationRuleFilter(f gen.NotificationRuleFilter) notificationrule.Filte
 }
 
 func adminNotificationRuleFilter(f gen.AdminNotificationRuleFilter) (notificationrule.Filter, error) {
-	if f.Channel != nil {
-		return notificationrule.Filter{}, notificationruleapi.InvalidFilter(notificationruleapi.UnsupportedChannelFilter)
-	}
 	out := notificationrule.Filter{
 		EntityID: uuidFilter(f.EntityID), Name: stringFilter(f.Name), RuleType: stringFilter(f.RuleType),
 		ChannelID: uuidFilter(f.ChannelID), Enabled: f.Enabled,
 		CreatedAt: timeFilter(f.CreatedAt), UpdatedAt: timeFilter(f.UpdatedAt), Labels: entityLabelRelationFilter(f.Labels),
+	}
+	if c := f.Channel; c != nil {
+		rel, err := deploymentRelation(c.Some, c.Every, c.None, c.Exists, notificationRuleChannelFilter)
+		if err != nil {
+			return out, err
+		}
+		out.Channel = rel
 	}
 	for _, m := range []struct {
 		dst *[]notificationrule.Filter
@@ -243,4 +247,12 @@ func (r *Resolver) notificationRuleNodes(ctx context.Context, keys []nodeKey) ([
 		}
 	}
 	return out, nil
+}
+
+// notificationRuleChannelFilter converts the filter of the channel of a rule.
+func notificationRuleChannelFilter(f gen.NotificationChannelFilter) (notificationrule.ChannelFilter, error) {
+	return notificationrule.ChannelFilter{
+		EntityID: uuidFilter(f.EntityID), Name: stringFilter(f.Name), Type: stringFilter(f.Type), Enabled: f.Enabled,
+		CreatedAt: timeFilter(f.CreatedAt), UpdatedAt: timeFilter(f.UpdatedAt),
+	}, nil
 }

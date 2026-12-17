@@ -153,10 +153,8 @@ func orders(keys []gen.AppConfigDefinitionOrderBy) ([]query.Order[appconfig.Defi
 }
 
 func globalFilter(f gen.AdminAppConfigDefinitionFilter) (appconfig.DefinitionFilter, error) {
-	if f.Labels != nil {
-		return appconfig.DefinitionFilter{}, appconfigapi.InvalidFilter(appconfig.DefinitionType(), appconfigapi.UnsupportedLabels)
-	}
 	var out appconfig.DefinitionFilter
+	out.Labels = labels(f.Labels)
 	var err error
 	out.Name = restfilter.String((*restfilter.StringInput)(f.Name))
 	out.EntityID = restfilter.UUID((*restfilter.UUIDInput)(f.Id))

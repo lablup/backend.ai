@@ -52,6 +52,9 @@ func filterCond(f notificationrule.Filter) search.Cond {
 	if f.Labels != nil {
 		cs = append(cs, search.Labels(notificationrule.Type(), *f.Labels))
 	}
+	if f.Channel != nil {
+		cs = append(cs, channelRelation().Cond(*f.Channel))
+	}
 	if f.And != nil {
 		cs = append(cs, search.And(allConds(f.And, filterCond)...))
 	}
@@ -60,6 +63,36 @@ func filterCond(f notificationrule.Filter) search.Cond {
 	}
 	if f.Not != nil {
 		cs = append(cs, search.Not(search.Or(allConds(f.Not, filterCond)...)))
+	}
+	return search.And(cs...)
+}
+
+// channelRelation registers the channel of a rule: the to-one relation from the channel id of
+// the rule to the channel row.
+func channelRelation() search.Relation[notificationrule.ChannelFilter] {
+	return search.NewRelation(channelCond, search.Link{Child: schema.NotificationChannelsID, Parent: schema.NotificationRulesChannelID})
+}
+
+// channelCond turns a filter on the channel of a rule into a condition.
+func channelCond(f notificationrule.ChannelFilter) search.Cond {
+	var cs []search.Cond
+	if f.EntityID != nil {
+		cs = append(cs, idCond(schema.NotificationChannelsID, *f.EntityID, false))
+	}
+	if f.Name != nil {
+		cs = append(cs, search.Match(schema.NotificationChannelsName, *f.Name))
+	}
+	if f.Type != nil {
+		cs = append(cs, search.Match(schema.NotificationChannelsType, *f.Type))
+	}
+	if f.Enabled != nil {
+		cs = append(cs, search.Eq(schema.NotificationChannelsEnabled, *f.Enabled))
+	}
+	if f.CreatedAt != nil {
+		cs = append(cs, search.Time(schema.NotificationChannelsCreatedAt, *f.CreatedAt))
+	}
+	if f.UpdatedAt != nil {
+		cs = append(cs, search.Time(schema.NotificationChannelsUpdatedAt, *f.UpdatedAt))
 	}
 	return search.And(cs...)
 }

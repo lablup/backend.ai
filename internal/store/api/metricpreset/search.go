@@ -83,6 +83,9 @@ func filterCond(f metricpreset.Filter) search.Cond {
 	if f.Labels != nil {
 		cs = append(cs, search.Labels(metricpreset.Type(), *f.Labels))
 	}
+	if f.Category != nil {
+		cs = append(cs, categoryRelation().Cond(*f.Category))
+	}
 	if f.And != nil {
 		cs = append(cs, search.And(filterConds(f.And)...))
 	}
@@ -91,6 +94,57 @@ func filterCond(f metricpreset.Filter) search.Cond {
 	}
 	if f.Not != nil {
 		cs = append(cs, search.Not(search.Or(filterConds(f.Not)...)))
+	}
+	return search.And(cs...)
+}
+
+// categoryRelation registers the category of a preset: the to-one relation from the category id
+// of the preset to the category row. A preset with no category has no related row.
+func categoryRelation() search.Relation[metricpreset.CategoryFilter] {
+	return search.NewRelation(categoryFilterCond, search.Link{Child: schema.MetricPresetCategoriesID, Parent: schema.MetricPresetsCategoryID})
+}
+
+// categoryFilterCond turns a filter on the category of a preset into a condition.
+func categoryFilterCond(f metricpreset.CategoryFilter) search.Cond {
+	var cs []search.Cond
+	if f.EntityID != nil {
+		cs = append(cs, categoryIDCond(*f.EntityID))
+	}
+	if f.Name != nil {
+		cs = append(cs, search.Match(schema.MetricPresetCategoriesName, *f.Name))
+	}
+	if f.CreatedAt != nil {
+		cs = append(cs, search.Time(schema.MetricPresetCategoriesCreatedAt, *f.CreatedAt))
+	}
+	if f.UpdatedAt != nil {
+		cs = append(cs, search.Time(schema.MetricPresetCategoriesUpdatedAt, *f.UpdatedAt))
+	}
+	return search.And(cs...)
+}
+
+// categoryIDCond turns a UUID filter on the id of a category row into a condition.
+func categoryIDCond(f query.UUIDFilter) search.Cond {
+	col := schema.MetricPresetCategoriesID
+	id := entity.NewID[entity.MetricPresetCategoryKind]
+	anyOf := func(ids []uuid.UUID) search.Cond {
+		out := make([]search.Cond, len(ids))
+		for i, v := range ids {
+			out[i] = search.Eq(col, id(v))
+		}
+		return search.Or(out...)
+	}
+	var cs []search.Cond
+	if f.Equals != nil {
+		cs = append(cs, search.Eq(col, id(*f.Equals)))
+	}
+	if f.NotEquals != nil {
+		cs = append(cs, search.Not(search.Eq(col, id(*f.NotEquals))))
+	}
+	if f.In != nil {
+		cs = append(cs, anyOf(f.In))
+	}
+	if f.NotIn != nil {
+		cs = append(cs, search.Not(anyOf(f.NotIn)))
 	}
 	return search.And(cs...)
 }

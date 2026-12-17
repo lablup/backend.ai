@@ -64,10 +64,8 @@ func appConfigDefinitionOrders(keys []*gen.AppConfigDefinitionOrderBy) []query.O
 }
 
 func appConfigDefinitionFilter(f gen.AdminAppConfigDefinitionFilter) (appconfig.DefinitionFilter, error) {
-	if f.Labels != nil {
-		return appconfig.DefinitionFilter{}, appconfigapi.InvalidFilter(appconfig.DefinitionType(), appconfigapi.UnsupportedLabels)
-	}
 	var out appconfig.DefinitionFilter
+	out.Labels = entityLabelRelationFilter(f.Labels)
 	var err error
 	out.Name = stringFilter(f.Name)
 	out.EntityID = uuidFilter(f.EntityID)

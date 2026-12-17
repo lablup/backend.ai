@@ -324,12 +324,23 @@ type sessionTemplateFields struct {
 	State       *gen.SessionTemplateStateEnumFilter
 	CreatedAt   *gen.DateTimeFilter
 	UpdatedAt   *gen.DateTimeFilter
+
+	Labels       *gen.EntityLabelRelationFilter
+	KernelGroups *gen.SessionTemplateKernelGroupRelationFilter
 }
 
-func (f sessionTemplateFields) filter() sessiontemplate.Filter {
+func (f sessionTemplateFields) filter() (sessiontemplate.Filter, error) {
 	out := sessiontemplate.Filter{
 		EntityID: uuidFilter(f.EntityID), Name: stringFilter(f.Name), ProjectID: uuidFilter(f.ProjectID), UserID: uuidFilter(f.UserID),
 		CreatedAt: timeFilter(f.CreatedAt), UpdatedAt: timeFilter(f.UpdatedAt),
+		Labels: entityLabelRelationFilter(f.Labels),
+	}
+	if k := f.KernelGroups; k != nil {
+		rel, err := deploymentRelation(k.Some, k.Every, k.None, k.Exists, sessionTemplateKernelGroupFilter)
+		if err != nil {
+			return out, err
+		}
+		out.KernelGroups = rel
 	}
 	if s := f.SessionType; s != nil {
 		e := enumFilter[gen.SessionType, string](s.Equals, s.NotEquals, s.In, s.NotIn)
@@ -338,29 +349,23 @@ func (f sessionTemplateFields) filter() sessiontemplate.Filter {
 	if s := f.State; s != nil {
 		out.State = enumFilter[gen.SessionTemplateState, lifecycle.State](s.Equals, s.NotEquals, s.In, s.NotIn)
 	}
-	return out
+	return out, nil
 }
 
-// unsupportedTemplateFilter is the error of a filter on a relation of a template, which the
-// search does not read.
-func unsupportedTemplateFilter(kernelGroups *gen.SessionTemplateKernelGroupRelationFilter, labels *gen.EntityLabelRelationFilter) error {
-	if kernelGroups != nil || labels != nil {
-		return sessiontemplateapi.InvalidFilter("the filters on kernelGroups and labels are not supported")
-	}
-	return nil
+// sessionTemplateKernelGroupFilter converts the filter of a kernel group of a template.
+func sessionTemplateKernelGroupFilter(f gen.SessionTemplateKernelGroupFilter) (sessiontemplate.KernelGroupFilter, error) {
+	return sessiontemplate.KernelGroupFilter{FieldID: uuidFilter(f.FieldID), Role: stringFilter(f.Role)}, nil
 }
 
-// adminSessionTemplateFilter converts the filter of the admin search. A filter of a relation
-// is rejected rather than ignored.
+// adminSessionTemplateFilter converts the filter of the admin search.
 func adminSessionTemplateFilter(f gen.AdminSessionTemplateFilter) (sessiontemplate.Filter, error) {
-	if err := unsupportedTemplateFilter(f.KernelGroups, f.Labels); err != nil {
-		return sessiontemplate.Filter{}, err
-	}
-	out := sessionTemplateFields{
+	out, err := sessionTemplateFields{
 		EntityID: f.EntityID, Name: f.Name, SessionType: f.SessionType, ProjectID: f.ProjectID, UserID: f.UserID,
-		State: f.State, CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt,
+		State: f.State, CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt, Labels: f.Labels, KernelGroups: f.KernelGroups,
 	}.filter()
-	var err error
+	if err != nil {
+		return out, err
+	}
 	if out.And, err = nestedTemplateFilters(f.And, adminSessionTemplateFilter); err != nil {
 		return out, err
 	}
@@ -372,14 +377,13 @@ func adminSessionTemplateFilter(f gen.AdminSessionTemplateFilter) (sessiontempla
 }
 
 func scopedSessionTemplateFilter(f gen.ScopedSessionTemplateFilter) (sessiontemplate.Filter, error) {
-	if err := unsupportedTemplateFilter(f.KernelGroups, f.Labels); err != nil {
-		return sessiontemplate.Filter{}, err
-	}
-	out := sessionTemplateFields{
+	out, err := sessionTemplateFields{
 		EntityID: f.EntityID, Name: f.Name, SessionType: f.SessionType, ProjectID: f.ProjectID, UserID: f.UserID,
-		State: f.State, CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt,
+		State: f.State, CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt, Labels: f.Labels, KernelGroups: f.KernelGroups,
 	}.filter()
-	var err error
+	if err != nil {
+		return out, err
+	}
 	if out.And, err = nestedTemplateFilters(f.And, scopedSessionTemplateFilter); err != nil {
 		return out, err
 	}
