@@ -246,7 +246,7 @@ func (v *Verifier) VerifyState(data []byte, want ExpectedState) (OperationState,
 		return OperationState{}, fmt.Errorf("%w: file %s holds %s", ErrNameMismatch, FileName(name.OperationID, name.Attempt), FileName(s.OperationID, s.Attempt))
 	}
 	if s.StorageProxyID != want.StorageProxyID || s.Volume != want.Volume {
-		return OperationState{}, fmt.Errorf("%w: state of %s on %q", ErrTargetMismatch, s.StorageProxyID, s.Volume)
+		return OperationState{}, fmt.Errorf("%w: state of %s on %q, expected %s on %q", ErrTargetMismatch, s.StorageProxyID, s.Volume, want.StorageProxyID, want.Volume)
 	}
 	return s.OperationState, nil
 }

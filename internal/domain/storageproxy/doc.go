@@ -34,7 +34,7 @@
 //   - Other bytes under a file name that exists are a conflict (409, NewRequestConflict).
 //   - A new attempt number is a new file and is accepted.
 //   - A storage proxy id that is not the one of the Storage Proxy is a conflict with its own
-//     error code (409, NewProxyIDMismatch).
+//     error code (409, NewTargetMismatch).
 //
 // The caller reads a file through io.LimitReader(r, Parser.MaxFileSize()+1) and passes the bytes.
 // The package does not read or write a file, open a connection or read the clock: the

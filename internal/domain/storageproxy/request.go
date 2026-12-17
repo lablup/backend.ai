@@ -74,14 +74,12 @@ func Operations() []Operation {
 //   - VFolderID is the vfolder of the operation.
 //   - QuotaScopeID is the quota scope that holds the new vfolder or user directory, `user:<id>`
 //     or `project:<id>` (ParseQuotaScopeID).
-
 //   - CloneSource is the path of the source vfolder, relative to the volume root.
 //   - Limit is the size limit of the quota scope in bytes. Zero means no limit.
 //   - Path is the path the operation works on, relative to the volume root: the vfolder to
 //     purge, or the user directory `<vfolder path>.users/<user id>` to create.
 //   - RequesterUID is the uid that owns the created directory. It is not zero.
-
-// - ExpiresAt is the time after which the request is not run, in Unix seconds.
+//   - ExpiresAt is the time after which the request is not run, in Unix seconds.
 type Request struct {
 	OperationID    string           `json:"operation_id"`
 	Operation      Operation        `json:"operation"`
@@ -415,18 +413,30 @@ func userDirectoryUser(p string) (uuid.UUID, error) {
 	return id, nil
 }
 
+// The kinds of a quota scope.
+const (
+	QuotaScopeUser    = "user"
+	QuotaScopeProject = "project"
+)
+
+// QuotaScope is a parsed quota scope id: the kind and the id of the user or the project.
+type QuotaScope struct {
+	Kind string
+	ID   uuid.UUID
+}
+
 // ParseQuotaScopeID checks a quota scope id, `user:<id>` or `project:<id>` with a lower case id,
-// and returns the id.
-func ParseQuotaScopeID(s string) (uuid.UUID, error) {
+// and returns its kind and id.
+func ParseQuotaScopeID(s string) (QuotaScope, error) {
 	kind, id, ok := strings.Cut(s, ":")
-	if !ok || (kind != "user" && kind != "project") {
-		return uuid.Nil, fmt.Errorf("%w: quota scope id %q is not user:<id> or project:<id>", ErrInvalid, s)
+	if !ok || (kind != QuotaScopeUser && kind != QuotaScopeProject) {
+		return QuotaScope{}, fmt.Errorf("%w: quota scope id %q is not user:<id> or project:<id>", ErrInvalid, s)
 	}
 	u, err := parseCanonicalUUID(id)
 	if err != nil {
-		return uuid.Nil, fmt.Errorf("%w: quota scope id %q: %w", ErrInvalid, s, err)
+		return QuotaScope{}, fmt.Errorf("%w: quota scope id %q: %w", ErrInvalid, s, err)
 	}
-	return u, nil
+	return QuotaScope{Kind: kind, ID: u}, nil
 }
 
 // canonicalJSON is the JSON of v with no space and no HTML escape.

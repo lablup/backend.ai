@@ -757,7 +757,7 @@ func TestStateIsOfTheRequestedTarget(t *testing.T) {
 
 func TestQuotaScopeID(t *testing.T) {
 	for _, good := range []string{"user:" + userU().String(), "project:" + scope().String()} {
-		if _, err := storageproxy.ParseQuotaScopeID(good); err != nil {
+		if q, err := storageproxy.ParseQuotaScopeID(good); err != nil || q.Kind == "" || q.ID == uuid.Nil || !strings.HasPrefix(good, q.Kind+":"+q.ID.String()) {
 			t.Errorf("%q: %v", good, err)
 		}
 	}
@@ -776,7 +776,7 @@ func TestErrorCodes(t *testing.T) {
 	if got := storageproxy.NewRequestConflict().Code(); got != "storage-proxy-request_create_conflict" {
 		t.Errorf("got %s", got)
 	}
-	if got := storageproxy.NewProxyIDMismatch().Code(); got != "storage-proxy-id_create_conflict" {
+	if got := storageproxy.NewTargetMismatch().Code(); got != "storage-proxy-target_create_conflict" {
 		t.Errorf("got %s", got)
 	}
 }

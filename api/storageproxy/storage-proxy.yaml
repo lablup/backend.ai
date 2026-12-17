@@ -236,6 +236,7 @@ components:
         error_code:
           description: Set on a failed attempt.
           maxLength: 64
+          pattern: ^[A-Za-z0-9_.:-]+$
           type: string
         hmac:
           description: Lower case hex HMAC-SHA256 of the normalized state with the worker key, under the state context.
@@ -255,6 +256,9 @@ components:
           type: string
         volume:
           description: The volume the state is of.
+          maxLength: 64
+          minLength: 1
+          pattern: ^[A-Za-z0-9_-]+$
           type: string
         relative_path:
           description: The path of the vfolder a succeeded create or clone made, relative to the volume root.
@@ -370,7 +374,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The request file of the same name has other bytes (error_code storage-proxy-request_create_conflict), or storage_proxy_id is not this Storage Proxy (error_code storage-proxy-id_create_conflict).
+          description: The request file of the same name has other bytes (error_code storage-proxy-request_create_conflict), or storage_proxy_id is not this Storage Proxy (error_code storage-proxy-target_create_conflict).
       summary: Request the creation of a vfolder.
       tags:
       - storage-proxy
@@ -420,7 +424,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The request file of the same name has other bytes (error_code storage-proxy-request_create_conflict), or storage_proxy_id is not this Storage Proxy (error_code storage-proxy-id_create_conflict).
+          description: The request file of the same name has other bytes (error_code storage-proxy-request_create_conflict), or storage_proxy_id is not this Storage Proxy (error_code storage-proxy-target_create_conflict).
       summary: Request the copy of a vfolder into a new one.
       tags:
       - storage-proxy
@@ -470,7 +474,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The request file of the same name has other bytes (error_code storage-proxy-request_create_conflict), or storage_proxy_id is not this Storage Proxy (error_code storage-proxy-id_create_conflict).
+          description: The request file of the same name has other bytes (error_code storage-proxy-request_create_conflict), or storage_proxy_id is not this Storage Proxy (error_code storage-proxy-target_create_conflict).
       summary: Request the deletion of a vfolder.
       tags:
       - storage-proxy
@@ -583,7 +587,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The request file of the same name has other bytes (error_code storage-proxy-request_create_conflict), or storage_proxy_id is not this Storage Proxy (error_code storage-proxy-id_create_conflict).
+          description: The request file of the same name has other bytes (error_code storage-proxy-request_create_conflict), or storage_proxy_id is not this Storage Proxy (error_code storage-proxy-target_create_conflict).
       summary: Request the computation of the usage of a volume.
       tags:
       - storage-proxy
@@ -633,7 +637,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The request file of the same name has other bytes (error_code storage-proxy-request_create_conflict), or storage_proxy_id is not this Storage Proxy (error_code storage-proxy-id_create_conflict).
+          description: The request file of the same name has other bytes (error_code storage-proxy-request_create_conflict), or storage_proxy_id is not this Storage Proxy (error_code storage-proxy-target_create_conflict).
       summary: Request the creation of the directory of a user in a vfolder.
       tags:
       - storage-proxy
