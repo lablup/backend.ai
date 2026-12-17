@@ -119,6 +119,19 @@ func TestScopedFragmentSearchByDefinitionIgnoresTheDefinitionsTheCallerCannotRea
 	if err != nil || len(res.Items) != 1 {
 		t.Fatalf("none = %+v, %v; want the fragment: no readable definition matches", res, err)
 	}
+	// The same holds for the relation inside NOT and OR.
+	res, err = e.fragments.ScopedSearch(ctx, in(appconfig.FragmentFilter{Not: []appconfig.FragmentFilter{some}}))
+	if err != nil || len(res.Items) != 1 {
+		t.Fatalf("not some = %+v, %v; want the fragment: the unreadable definition does not match", res, err)
+	}
+	res, err = e.fragments.ScopedSearch(ctx, in(appconfig.FragmentFilter{Or: []appconfig.FragmentFilter{some, {ScopeID: &query.UUIDFilter{Equals: &scope}}}}))
+	if err != nil || len(res.Items) != 1 {
+		t.Fatalf("or some = %+v, %v; want the fragment only through the other branch", res, err)
+	}
+	res, err = e.fragments.ScopedSearch(ctx, in(appconfig.FragmentFilter{Or: []appconfig.FragmentFilter{some}}))
+	if err != nil || len(res.Items) != 0 {
+		t.Fatalf("or of some alone = %+v, %v; want no fragment", res, err)
+	}
 	// A superadmin reads every definition.
 	res, err = e.fragments.ScopedSearch(e.admin, in(some))
 	if err != nil || len(res.Items) != 1 {

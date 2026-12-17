@@ -12943,7 +12943,7 @@ type ScopedAppConfigFragmentFilter struct {
 	Or []*ScopedAppConfigFragmentFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
 	// None of these conditions applies. At least one condition.
 	Not []*ScopedAppConfigFragmentFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
-	// The definition of the fragment.
+	// The definition of the fragment. Only the definitions the caller may read are seen.
 	Definition *AppConfigDefinitionRelationFilter `json:"definition,omitempty"`
 }
 

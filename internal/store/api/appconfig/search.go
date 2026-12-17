@@ -217,7 +217,8 @@ func enumCond(col schema.Col[string], f query.EnumFilter[appconfig.ScopeType]) s
 
 // definitionRelation registers the definition of a fragment: the to-one relation from the
 // definition id of the fragment to the definition row. A non-nil readable limits the related
-// rows to those definitions.
+// rows to those definitions. The link has no ID: the labels of the related definition are not
+// a condition of the fragment search.
 func definitionRelation(readable *[]entity.AppConfigDefinitionID) search.Relation[appconfig.DefinitionFilter] {
 	link := search.Link{Child: schema.AppConfigDefinitionsID, Parent: schema.AppConfigFragmentsDefinitionID}
 	if readable != nil {

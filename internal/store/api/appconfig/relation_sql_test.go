@@ -1,10 +1,10 @@
 package appconfigstore
 
 import (
-	"github.com/google/uuid"
-
 	"strings"
 	"testing"
+
+	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/appconfig"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -57,7 +57,7 @@ func TestFragmentDefinitionRelationKeepsTheReadableDefinitions(t *testing.T) {
 	sql := fragmentSQL(t, appconfig.FragmentFilter{Definition: &query.Relation[appconfig.DefinitionFilter]{
 		Some: &appconfig.DefinitionFilter{Name: &query.StringFilter{Equals: &name}},
 	}}, &[]entity.AppConfigDefinitionID{id})
-	if !strings.Contains(sql, `"app_config_definitions"."id" IN`) && !strings.Contains(sql, `"id" = ANY`) {
-		t.Errorf("sql = %s, want the related definitions limited to the readable ones", sql)
+	if want := `EXISTS (SELECT 1 FROM "app_config_definitions" AS "r1" WHERE "r1"."id" = "app_config_fragments"."definition_id" AND ("r1"."id" = ANY($1) AND ("r1"."name" = $2)))`; !strings.Contains(sql, want) {
+		t.Errorf("sql = %s, want it to hold %s", sql, want)
 	}
 }

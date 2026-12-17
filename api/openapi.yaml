@@ -24810,7 +24810,7 @@ components:
               type: array
             definition:
               $ref: '#/components/schemas/AppConfigDefinitionRelationFilter'
-              description: The definition of the fragment.
+              description: The definition of the fragment. Only the definitions the caller may read are seen.
             labels:
               $ref: '#/components/schemas/EntityLabelRelationFilter'
           type: object
