@@ -55,6 +55,8 @@ __all__ = (
 )
 
 PREFIX = "rocm"
+KFD_PATH = Path("/dev/kfd")
+DRI_PATH = Path("/dev/dri")
 
 log = StructuredLogger(logging.getLogger("ai.backend.accelerator.rocm"))
 
@@ -137,17 +139,19 @@ class ROCmPlugin(AbstractComputePlugin):
             serial = librocm_smi.get_serial_number(dev_id)
             sku = librocm_smi.get_gpu_sku(dev_id)
 
+            xcd = ROCmXCD(
+                DeviceId(str(dev_id)),
+                pci_bus_id,
+                raw_info["totalGlobalMem"],
+                raw_info["multiProcessorCount"],
+                # Minors are not contiguous: a GPU may reserve some for its partitions.
+                render_minor=librocm_smi.get_render_minor(dev_id),
+                numa_node=node,
+            )
+
             if serial in devices_by_serial:
                 dev_info = devices_by_serial[serial]
-                dev_info.xcds.append(
-                    ROCmXCD(
-                        DeviceId(str(dev_id)),
-                        pci_bus_id,
-                        raw_info["totalGlobalMem"],
-                        raw_info["multiProcessorCount"],
-                        numa_node=node,
-                    )
-                )
+                dev_info.xcds.append(xcd)
                 dev_info.memory_size += raw_info["totalGlobalMem"]
                 dev_info.processing_units += raw_info["multiProcessorCount"]
             else:
@@ -155,15 +159,7 @@ class ROCmPlugin(AbstractComputePlugin):
                     device_id=DeviceId(serial),
                     hw_location=pci_bus_id,
                     numa_node=node,
-                    xcds=[
-                        ROCmXCD(
-                            DeviceId(str(dev_id)),
-                            pci_bus_id,
-                            raw_info["totalGlobalMem"],
-                            raw_info["multiProcessorCount"],
-                            numa_node=node,
-                        )
-                    ],
+                    xcds=[xcd],
                     memory_size=raw_info["totalGlobalMem"],
                     # TODO: Find way to fetch multiProcessorCount without using HIP
                     processing_units=raw_info["multiProcessorCount"],
@@ -271,7 +267,7 @@ class ROCmPlugin(AbstractComputePlugin):
                         mem_used, mem_total = librocm_smi.get_memory_info(dev_idx)
                         gpu_util = librocm_smi.get_gpu_utilization(dev_idx)
 
-                        device_stats_by_device_filename[f"/dev/dri/renderD{128 + dev_idx}"] = {
+                        device_stats_by_device_filename[xcd.render_node] = {
                             "util": gpu_util,
                             "mem_used": mem_used,
                             "mem_total": mem_total,
@@ -371,8 +367,8 @@ class ROCmPlugin(AbstractComputePlugin):
                 "Devices": [
                     *[
                         {
-                            "PathOnHost": f"/dev/dri/renderD{128 + int(xcd.device_id)}",
-                            "PathInContainer": f"/dev/dri/renderD{128 + int(xcd.device_id)}",
+                            "PathOnHost": xcd.render_node,
+                            "PathInContainer": xcd.render_node,
                             "CgroupPermissions": "mrw",
                         }
                         for xcd in assigned_xcds
@@ -385,7 +381,8 @@ class ROCmPlugin(AbstractComputePlugin):
                 ],
                 # "Privileged": True,
                 **({"SecurityOpt": ["seccomp=unconfined"]} if self._seccomp_unconfined else {}),
-                "GroupAdd": ["video", "render"],
+                # By number, since the image may lack the group names.
+                "GroupAdd": [str(gid) for gid in self.get_additional_gids()],
             },
         }
 
@@ -470,8 +467,9 @@ class ROCmPlugin(AbstractComputePlugin):
     async def cleanup(self) -> None:
         librocm_smi.shutdown()
 
-    async def list_additional_gids(self) -> list[int]:
-        return [44, 109]
+    def get_additional_gids(self) -> list[int]:
+        nodes = [KFD_PATH, *DRI_PATH.glob("renderD*")]
+        return sorted({node.stat().st_gid for node in nodes})
 
     async def update_plugin_config(self, new_plugin_config: Mapping[str, Any]) -> None:
         pass
