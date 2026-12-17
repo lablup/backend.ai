@@ -79,6 +79,12 @@ func filterCond(f sessiontemplate.Filter) search.Cond {
 	if f.UpdatedAt != nil {
 		cs = append(cs, search.Time(schema.SessionTemplatesUpdatedAt, *f.UpdatedAt))
 	}
+	if f.Labels != nil {
+		cs = append(cs, search.Labels(sessiontemplate.Type(), *f.Labels))
+	}
+	if f.KernelGroups != nil {
+		cs = append(cs, kernelGroupRelation().Cond(*f.KernelGroups))
+	}
 	if f.And != nil {
 		cs = append(cs, search.And(filterConds(f.And)...))
 	}
@@ -87,6 +93,49 @@ func filterCond(f sessiontemplate.Filter) search.Cond {
 	}
 	if f.Not != nil {
 		cs = append(cs, search.Not(search.Or(filterConds(f.Not)...)))
+	}
+	return search.And(cs...)
+}
+
+// kernelGroupRelation registers the kernel groups of a template: the child rows whose template
+// id equals the id of the template.
+func kernelGroupRelation() search.Relation[sessiontemplate.KernelGroupFilter] {
+	return search.NewRelation(kernelGroupCond, search.Link{Child: schema.SessionTemplateKernelGroupsSessionTemplateID, Parent: schema.SessionTemplatesID})
+}
+
+// kernelGroupCond turns a filter on a kernel group into a condition.
+func kernelGroupCond(f sessiontemplate.KernelGroupFilter) search.Cond {
+	var cs []search.Cond
+	if f.FieldID != nil {
+		cs = append(cs, rawUUIDCond(schema.SessionTemplateKernelGroupsID, *f.FieldID))
+	}
+	if f.Role != nil {
+		cs = append(cs, search.Match(schema.SessionTemplateKernelGroupsRole, *f.Role))
+	}
+	return search.And(cs...)
+}
+
+// rawUUIDCond turns a UUID filter on a plain uuid column that is never NULL into a condition.
+func rawUUIDCond(col schema.Col[uuid.UUID], f query.UUIDFilter) search.Cond {
+	anyOf := func(ids []uuid.UUID) search.Cond {
+		out := make([]search.Cond, len(ids))
+		for i, id := range ids {
+			out[i] = search.Eq(col, id)
+		}
+		return search.Or(out...)
+	}
+	var cs []search.Cond
+	if f.Equals != nil {
+		cs = append(cs, search.Eq(col, *f.Equals))
+	}
+	if f.NotEquals != nil {
+		cs = append(cs, search.Not(search.Eq(col, *f.NotEquals)))
+	}
+	if f.In != nil {
+		cs = append(cs, anyOf(f.In))
+	}
+	if f.NotIn != nil {
+		cs = append(cs, search.Not(anyOf(f.NotIn)))
 	}
 	return search.And(cs...)
 }

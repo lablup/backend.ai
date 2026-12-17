@@ -75,9 +75,13 @@ func TestReportTwiceKeepsTheLastReport(t *testing.T) {
 	if got.Status != agent.StatusAlive || len(got.Resources) != 2 || got.Resources[0].Capacity != "8" || got.Resources[1].Capacity != "16" {
 		t.Fatalf("agent = %+v", got)
 	}
-	ids, err := e.store.InstalledImages(e.admin, got.ID)
-	if err != nil || len(ids) != 1 || ids[0] != second {
-		t.Fatalf("InstalledImages = %v, %v, want [%v]", ids, err, second)
+	rows, err := e.pool.Query(t.Context(), `SELECT image_id FROM agent_image_relations WHERE agent_id = $1`, got.ID.UUID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil || len(ids) != 1 || ids[0] != second.UUID() {
+		t.Fatalf("installed images = %v, %v, want [%v]", ids, err, second)
 	}
 }
 

@@ -16,33 +16,6 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
-// InstalledImages returns the ids of the images installed on an agent, the newest report
-// first. The caller reads the images through the image Ops, which apply the gate of the image
-// read, so an image the acting user may not read is not in the list. It needs the READ of
-// the agent. A read records no audit entry.
-func (s *Store) InstalledImages(ctx context.Context, id entity.AgentID) ([]entity.ImageID, error) {
-	return pipeline.Read(ctx, s.std.Pipeline, installedImagesRead{s: s, id: id})
-}
-
-type installedImagesRead struct {
-	s  *Store
-	id entity.AgentID
-}
-
-func (r installedImagesRead) Requirement() rbac.Requirement {
-	return rbac.SingleRequirement{Op: agent.InstalledImagesOperation(), ID: r.id.Runtime()}
-}
-
-func (installedImagesRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
-
-func (r installedImagesRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) ([]entity.ImageID, error) {
-	ids, err := r.s.q.ListAgentImageIDs(ctx, tx, r.id)
-	if err != nil {
-		return nil, db.TranslateError(err, agent.Type(), errcode.Search)
-	}
-	return ids, nil
-}
-
 // InstalledAgents returns one page of the agents an image is installed on. It needs the
 // permission of the global agent search, so only a superadmin or a monitor reads it. A read
 // records no audit entry.

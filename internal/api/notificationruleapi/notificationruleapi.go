@@ -34,9 +34,6 @@ type Ops interface {
 	Types(ctx context.Context) ([]notificationrule.TypeInfo, error)
 }
 
-// UnsupportedChannelFilter is the message of a rule filter that sets the channel condition.
-const UnsupportedChannelFilter = "the channel condition of a rule filter is not supported: filter on channelId"
-
 // InvalidFilter is the error of a filter operator the search does not support.
 func InvalidFilter(msg string) error {
 	return errcode.NewEntity(notificationrule.Type(), errcode.Search, errcode.InvalidInput).WithMsg(msg)

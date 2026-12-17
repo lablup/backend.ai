@@ -1,20 +1,16 @@
 package notificationrulesrest
 
 import (
-	"github.com/lablup/backend.ai/internal/api/notificationruleapi"
 	"github.com/lablup/backend.ai/internal/api/rest/notificationrules/gen"
 	"github.com/lablup/backend.ai/internal/api/restfilter"
 	"github.com/lablup/backend.ai/internal/domain/notificationrule"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
-// globalFilter converts the filter of the search. A condition on the channel is refused.
+// globalFilter converts the filter of the search.
 func globalFilter(f gen.AdminNotificationRuleFilter) (notificationrule.Filter, error) {
 	var out notificationrule.Filter
 	var err error
-	if f.Channel != nil {
-		return out, notificationruleapi.InvalidFilter(notificationruleapi.UnsupportedChannelFilter)
-	}
 	out.EntityID = restfilter.UUID((*restfilter.UUIDInput)(f.Id))
 	out.Name = restfilter.String((*restfilter.StringInput)(f.Name))
 	out.RuleType = restfilter.String((*restfilter.StringInput)(f.RuleType))
@@ -22,6 +18,7 @@ func globalFilter(f gen.AdminNotificationRuleFilter) (notificationrule.Filter, e
 	out.Enabled = f.Enabled
 	out.CreatedAt, out.UpdatedAt = restfilter.DateTime((*restfilter.DateTimeInput)(f.CreatedAt)), restfilter.DateTime((*restfilter.DateTimeInput)(f.UpdatedAt))
 	out.Labels = labelRelation(f.Labels)
+	out.Channel = channelRelation(f.Channel)
 	if out.And, err = nested(f.AND); err != nil {
 		return out, err
 	}
@@ -72,4 +69,22 @@ func labelInput(f *gen.EntityLabelFilter) *restfilter.LabelInput {
 		UpdatedAt:  (*restfilter.DateTimeInput)(f.UpdatedAt),
 		Value:      (*restfilter.StringInput)(f.Value),
 	}
+}
+
+// channelRelation converts the filter on the channel of a rule.
+func channelRelation(f *gen.NotificationChannelRelationFilter) *query.Relation[notificationrule.ChannelFilter] {
+	if f == nil {
+		return nil
+	}
+	one := func(c *gen.NotificationChannelFilter) *notificationrule.ChannelFilter {
+		if c == nil {
+			return nil
+		}
+		return &notificationrule.ChannelFilter{
+			EntityID: restfilter.UUID((*restfilter.UUIDInput)(c.Id)), Name: restfilter.String((*restfilter.StringInput)(c.Name)),
+			Type: restfilter.String((*restfilter.StringInput)(c.Type)), Enabled: c.Enabled,
+			CreatedAt: restfilter.DateTime((*restfilter.DateTimeInput)(c.CreatedAt)), UpdatedAt: restfilter.DateTime((*restfilter.DateTimeInput)(c.UpdatedAt)),
+		}
+	}
+	return &query.Relation[notificationrule.ChannelFilter]{Some: one(f.Some), Every: one(f.Every), None: one(f.None), Exists: f.Exists}
 }

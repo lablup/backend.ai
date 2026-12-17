@@ -99,16 +99,22 @@ type fragmentFilterParts struct {
 	entityID, definitionID, scopeID *gen.UUIDFilter
 	scopeType                       *gen.AppConfigScopeTypeEnumFilter
 	createdAt, updatedAt            *gen.DateTimeFilter
-	unsupported                     bool
+	labels                          *gen.EntityLabelRelationFilter
+	definition                      *gen.AppConfigDefinitionRelationFilter
 }
 
 func appConfigFragmentFilterOf(p fragmentFilterParts) (appconfig.FragmentFilter, error) {
-	if p.unsupported {
-		return appconfig.FragmentFilter{}, appconfigapi.InvalidFilter(appconfig.FragmentType(), appconfigapi.UnsupportedFragmentRelations)
-	}
 	out := appconfig.FragmentFilter{
 		EntityID: uuidFilter(p.entityID), DefinitionID: uuidFilter(p.definitionID), ScopeID: uuidFilter(p.scopeID),
 		CreatedAt: timeFilter(p.createdAt), UpdatedAt: timeFilter(p.updatedAt),
+		Labels: entityLabelRelationFilter(p.labels),
+	}
+	if d := p.definition; d != nil {
+		rel, err := deploymentRelation(d.Some, d.Every, d.None, d.Exists, appConfigDefinitionNestedFilter)
+		if err != nil {
+			return out, err
+		}
+		out.Definition = rel
 	}
 	if s := p.scopeType; s != nil {
 		out.ScopeType = enumFilter[gen.AppConfigScopeType, appconfig.ScopeType](s.Equals, s.NotEquals, s.In, s.NotIn)
@@ -117,7 +123,7 @@ func appConfigFragmentFilterOf(p fragmentFilterParts) (appconfig.FragmentFilter,
 }
 
 func appConfigFragmentAdminFilter(f gen.AdminAppConfigFragmentFilter) (appconfig.FragmentFilter, error) {
-	out, err := appConfigFragmentFilterOf(fragmentFilterParts{f.EntityID, f.DefinitionID, f.ScopeID, f.ScopeType, f.CreatedAt, f.UpdatedAt, f.Labels != nil || f.Definition != nil})
+	out, err := appConfigFragmentFilterOf(fragmentFilterParts{f.EntityID, f.DefinitionID, f.ScopeID, f.ScopeType, f.CreatedAt, f.UpdatedAt, f.Labels, f.Definition})
 	if err != nil {
 		return out, err
 	}
@@ -145,7 +151,7 @@ func appConfigFragmentAdminFilter(f gen.AdminAppConfigFragmentFilter) (appconfig
 }
 
 func appConfigFragmentScopedFilter(f gen.ScopedAppConfigFragmentFilter) (appconfig.FragmentFilter, error) {
-	out, err := appConfigFragmentFilterOf(fragmentFilterParts{f.EntityID, f.DefinitionID, f.ScopeID, f.ScopeType, f.CreatedAt, f.UpdatedAt, f.Labels != nil || f.Definition != nil})
+	out, err := appConfigFragmentFilterOf(fragmentFilterParts{f.EntityID, f.DefinitionID, f.ScopeID, f.ScopeType, f.CreatedAt, f.UpdatedAt, f.Labels, f.Definition})
 	if err != nil {
 		return out, err
 	}
@@ -212,3 +218,11 @@ func (e *appConfigFragmentResolvers) addNodeLoaders(r *Resolver, opts []dataload
 
 // UseAppConfigFragments sets the Ops of the resolvers; the slot calls it in connect.
 func (r *Resolver) UseAppConfigFragments(ops appconfigapi.FragmentOps) { r.AppConfigFragments = ops }
+
+// appConfigDefinitionNestedFilter converts the filter of the definition of a fragment.
+func appConfigDefinitionNestedFilter(f gen.AppConfigDefinitionFilter) (appconfig.DefinitionFilter, error) {
+	return appconfig.DefinitionFilter{
+		EntityID: uuidFilter(f.EntityID), Name: stringFilter(f.Name),
+		CreatedAt: timeFilter(f.CreatedAt), UpdatedAt: timeFilter(f.UpdatedAt),
+	}, nil
+}

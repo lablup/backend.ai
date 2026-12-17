@@ -10,8 +10,7 @@ import (
 )
 
 // Filter is the filter of the search. The conditions that are set apply together, and And,
-// Or and Not nest filters. A condition on the channel of a rule is not offered: the search has
-// no condition on the parent of a row, and the API layers refuse it.
+// Or and Not nest filters.
 type Filter struct {
 	EntityID  *query.UUIDFilter
 	Name      *query.StringFilter
@@ -21,12 +20,24 @@ type Filter struct {
 	CreatedAt *query.TimeFilter
 	UpdatedAt *query.TimeFilter
 
-	// Labels is the condition on the labels of the rule.
-	Labels *query.EntityLabelRelationFilter
+	// Labels and Channel are the conditions on the labels and the channel of the rule.
+	Labels  *query.EntityLabelRelationFilter
+	Channel *query.Relation[ChannelFilter]
 
 	And []Filter
 	Or  []Filter
 	Not []Filter
+}
+
+// ChannelFilter is the condition on the channel of a rule. The conditions that are set apply
+// together.
+type ChannelFilter struct {
+	EntityID  *query.UUIDFilter
+	Name      *query.StringFilter
+	Type      *query.StringFilter
+	Enabled   *bool
+	CreatedAt *query.TimeFilter
+	UpdatedAt *query.TimeFilter
 }
 
 // OrderField is a field the search sorts by.

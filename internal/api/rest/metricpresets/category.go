@@ -177,7 +177,7 @@ func categoryAdminFilter(f gen.AdminMetricPresetCategoryFilter) (metricpresetcat
 		return out, err
 	}
 	if f.Presets != nil {
-		return out, metricpresetcategoryapi.InvalidFilter("the presets filter of a category is not supported")
+		out.Presets = presetRelation(f.Presets)
 	}
 	if f.Labels != nil {
 		out.Labels = restfilter.Labels(labelRelationInput(*f.Labels))
@@ -213,4 +213,20 @@ func categoryBaseFilter(f gen.MetricPresetCategoryFilter) (metricpresetcategory.
 	out.EntityID = restfilter.UUID((*restfilter.UUIDInput)(f.Id))
 	out.CreatedAt, out.UpdatedAt = restfilter.DateTime((*restfilter.DateTimeInput)(f.CreatedAt)), restfilter.DateTime((*restfilter.DateTimeInput)(f.UpdatedAt))
 	return out, nil
+}
+
+// presetRelation converts the filter on the metric presets of a category.
+func presetRelation(f *gen.MetricPresetRelationFilter) *query.Relation[metricpresetcategory.PresetFilter] {
+	one := func(p *gen.MetricPresetFilter) *metricpresetcategory.PresetFilter {
+		if p == nil {
+			return nil
+		}
+		return &metricpresetcategory.PresetFilter{
+			EntityID: restfilter.UUID((*restfilter.UUIDInput)(p.Id)), Name: restfilter.String((*restfilter.StringInput)(p.Name)),
+			MetricName: restfilter.String((*restfilter.StringInput)(p.MetricName)),
+			CategoryID: restfilter.UUID((*restfilter.UUIDInput)(p.CategoryId)),
+			CreatedAt:  restfilter.DateTime((*restfilter.DateTimeInput)(p.CreatedAt)), UpdatedAt: restfilter.DateTime((*restfilter.DateTimeInput)(p.UpdatedAt)),
+		}
+	}
+	return &query.Relation[metricpresetcategory.PresetFilter]{Some: one(f.Some), Every: one(f.Every), None: one(f.None), Exists: f.Exists}
 }

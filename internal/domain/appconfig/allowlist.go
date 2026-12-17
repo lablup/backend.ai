@@ -107,6 +107,7 @@ type AllowListItemFilter struct {
 	Rank         *query.IntFilter
 	CreatedAt    *query.TimeFilter
 	UpdatedAt    *query.TimeFilter
+	Labels       *query.EntityLabelRelationFilter
 
 	And []AllowListItemFilter
 	Or  []AllowListItemFilter

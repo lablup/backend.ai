@@ -264,11 +264,12 @@ type filterParts struct {
 	id, definitionID, scopeID *gen.UUIDFilter
 	scopeType                 *gen.AppConfigScopeTypeEnumFilter
 	createdAt, updatedAt      *gen.DateTimeFilter
-	unsupported               bool
+	labels                    *gen.EntityLabelRelationFilter
+	definition                *gen.AppConfigDefinitionRelationFilter
 }
 
 func adminFilter(f gen.AdminAppConfigFragmentFilter) (appconfig.FragmentFilter, error) {
-	out, err := filterOf(filterParts{f.Id, f.DefinitionId, f.ScopeId, f.ScopeType, f.CreatedAt, f.UpdatedAt, f.Labels != nil || f.Definition != nil})
+	out, err := filterOf(filterParts{f.Id, f.DefinitionId, f.ScopeId, f.ScopeType, f.CreatedAt, f.UpdatedAt, f.Labels, f.Definition})
 	if err != nil {
 		return out, err
 	}
@@ -283,7 +284,7 @@ func adminFilter(f gen.AdminAppConfigFragmentFilter) (appconfig.FragmentFilter, 
 }
 
 func scopedFilter(f gen.ScopedAppConfigFragmentFilter) (appconfig.FragmentFilter, error) {
-	out, err := filterOf(filterParts{f.Id, f.DefinitionId, f.ScopeId, f.ScopeType, f.CreatedAt, f.UpdatedAt, f.Labels != nil || f.Definition != nil})
+	out, err := filterOf(filterParts{f.Id, f.DefinitionId, f.ScopeId, f.ScopeType, f.CreatedAt, f.UpdatedAt, f.Labels, f.Definition})
 	if err != nil {
 		return out, err
 	}
@@ -328,12 +329,13 @@ func nestedScoped(list *[]gen.ScopedAppConfigFragmentFilter) ([]appconfig.Fragme
 }
 
 func filterOf(p filterParts) (appconfig.FragmentFilter, error) {
-	if p.unsupported {
-		return appconfig.FragmentFilter{}, appconfigapi.InvalidFilter(appconfig.FragmentType(), appconfigapi.UnsupportedFragmentRelations)
-	}
 	out := appconfig.FragmentFilter{
 		EntityID: restfilter.UUID((*restfilter.UUIDInput)(p.id)), DefinitionID: restfilter.UUID((*restfilter.UUIDInput)(p.definitionID)), ScopeID: restfilter.UUID((*restfilter.UUIDInput)(p.scopeID)),
 		CreatedAt: restfilter.DateTime((*restfilter.DateTimeInput)(p.createdAt)), UpdatedAt: restfilter.DateTime((*restfilter.DateTimeInput)(p.updatedAt)),
+		Labels: labels(p.labels),
+	}
+	if d := p.definition; d != nil {
+		out.Definition = definitionRelation(d)
 	}
 	var err error
 	if out.ScopeType, err = restfilter.EnumFilter[gen.AppConfigScopeType, appconfig.ScopeType](invalid, (*restfilter.EnumInput[gen.AppConfigScopeType])(p.scopeType)); err != nil {
@@ -346,3 +348,17 @@ func filterOf(p filterParts) (appconfig.FragmentFilter, error) {
 func rawJSON(b []byte) gen.JSON { return json.RawMessage(b) }
 
 func invalid(msg string) error { return appconfigapi.InvalidFilter(appconfig.FragmentType(), msg) }
+
+// definitionRelation converts the filter on the definition of a fragment.
+func definitionRelation(f *gen.AppConfigDefinitionRelationFilter) *query.Relation[appconfig.DefinitionFilter] {
+	one := func(d *gen.AppConfigDefinitionFilter) *appconfig.DefinitionFilter {
+		if d == nil {
+			return nil
+		}
+		return &appconfig.DefinitionFilter{
+			EntityID: restfilter.UUID((*restfilter.UUIDInput)(d.Id)), Name: restfilter.String((*restfilter.StringInput)(d.Name)),
+			CreatedAt: restfilter.DateTime((*restfilter.DateTimeInput)(d.CreatedAt)), UpdatedAt: restfilter.DateTime((*restfilter.DateTimeInput)(d.UpdatedAt)),
+		}
+	}
+	return &query.Relation[appconfig.DefinitionFilter]{Some: one(f.Some), Every: one(f.Every), None: one(f.None), Exists: f.Exists}
+}

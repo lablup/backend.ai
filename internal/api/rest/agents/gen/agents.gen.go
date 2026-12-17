@@ -1982,7 +1982,7 @@ type ServerInterface interface {
 	// UpdateAgent Update an agent. Only `schedulable` can be written. Needs the update permission of the agent.
 	// (PATCH /v2/agents/{agent_id})
 	UpdateAgent(w http.ResponseWriter, r *http.Request, agentId openapi_types.UUID)
-	// SearchImagesOfAgent Search the images on the node of the agent. The caller needs the read permission of the agent and of each image.
+	// SearchImagesOfAgent Search the images on the node of the agent. Without a condition on `state`, only the ready images are returned. The caller needs the read permission of the agent and of each image.
 	// (POST /v2/agents/{agent_id}/installed-images/search)
 	SearchImagesOfAgent(w http.ResponseWriter, r *http.Request, agentId openapi_types.UUID)
 	// SearchKernelsOfAgent Search the kernels on the agent. Without a condition on state, only the current kernels are returned. The caller needs the read permission of the agent and of the session of each kernel.
@@ -3094,7 +3094,7 @@ type StrictServerInterface interface {
 	// UpdateAgent Update an agent. Only `schedulable` can be written. Needs the update permission of the agent.
 	// (PATCH /v2/agents/{agent_id})
 	UpdateAgent(ctx context.Context, request UpdateAgentRequestObject) (UpdateAgentResponseObject, error)
-	// SearchImagesOfAgent Search the images on the node of the agent. The caller needs the read permission of the agent and of each image.
+	// SearchImagesOfAgent Search the images on the node of the agent. Without a condition on `state`, only the ready images are returned. The caller needs the read permission of the agent and of each image.
 	// (POST /v2/agents/{agent_id}/installed-images/search)
 	SearchImagesOfAgent(ctx context.Context, request SearchImagesOfAgentRequestObject) (SearchImagesOfAgentResponseObject, error)
 	// SearchKernelsOfAgent Search the kernels on the agent. Without a condition on state, only the current kernels are returned. The caller needs the read permission of the agent and of the session of each kernel.

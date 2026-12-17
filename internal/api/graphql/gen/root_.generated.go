@@ -30413,7 +30413,7 @@ input ScopedAppConfigFragmentFilter {
   """
   NOT: [ScopedAppConfigFragmentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
   """
-  The definition of the fragment.
+  The definition of the fragment. Only the definitions the caller may read are seen.
   """
   definition: AppConfigDefinitionRelationFilter = null
 }

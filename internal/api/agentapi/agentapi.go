@@ -33,8 +33,6 @@ type Ops interface {
 	SearchSessions(ctx context.Context, agents []entity.AgentID, in session.SearchInput) (query.Result[session.Session], error)
 	// PurgeImages records the request to delete images from the disk of an agent (a superadmin).
 	PurgeImages(ctx context.Context, in agent.PurgeImagesInput) (agent.Agent, error)
-	// InstalledImages returns the ids of the images installed on an agent.
-	InstalledImages(ctx context.Context, id entity.AgentID) ([]entity.ImageID, error)
 	// InstalledAgents returns one page of the agents an image is installed on.
 	InstalledAgents(ctx context.Context, image entity.ImageID, page query.Page) (query.Result[agent.Agent], error)
 	// ResourceGlobalSearch searches the agent resources of every agent.
@@ -68,7 +66,6 @@ const (
 	UnsupportedResourceGroup = "grouping the agent resources by resource group is not supported"
 
 	UnsupportedRelationFilter = "filtering the agents by their sessions or kernels is not supported"
-	UnsupportedImageQuery     = "the installed images take no filter or order"
 )
 
 // FailureMessage is the reason of an item of a partial bulk operation that failed: the

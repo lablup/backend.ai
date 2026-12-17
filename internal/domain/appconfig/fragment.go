@@ -174,6 +174,8 @@ type FragmentFilter struct {
 	ScopeID      *query.UUIDFilter
 	CreatedAt    *query.TimeFilter
 	UpdatedAt    *query.TimeFilter
+	Labels       *query.EntityLabelRelationFilter
+	Definition   *query.Relation[DefinitionFilter]
 
 	And []FragmentFilter
 	Or  []FragmentFilter

@@ -214,6 +214,33 @@ func (q *Queries) InsertImageLimits(ctx context.Context, db DBTX, arg InsertImag
 	return result.RowsAffected(), nil
 }
 
+const listAgentImageIDs = `-- name: ListAgentImageIDs :many
+SELECT image_id
+FROM agent_image_relations
+WHERE agent_id = $1
+ORDER BY image_id
+`
+
+func (q *Queries) ListAgentImageIDs(ctx context.Context, db DBTX, agentID entity.AgentID) ([]entity.ImageID, error) {
+	rows, err := db.Query(ctx, listAgentImageIDs, agentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.ImageID{}
+	for rows.Next() {
+		var image_id entity.ImageID
+		if err := rows.Scan(&image_id); err != nil {
+			return nil, err
+		}
+		items = append(items, image_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listImageLimits = `-- name: ListImageLimits :many
 SELECT l.image_id, t.slot_name, COALESCE(trim_scale(l.min)::text, '')::text AS min, COALESCE(trim_scale(l.max)::text, '')::text AS max
 FROM image_resource_limits l

@@ -27,6 +27,8 @@ type Ops interface {
 	capability.GlobalAggregator[image.AggregateInput]
 	// PublicSearch searches the images of the public namespaces.
 	PublicSearch(ctx context.Context, in image.SearchInput) (query.Result[image.Image], error)
+	// SearchInstalled searches the images installed on an agent: it needs the READ of the agent.
+	SearchInstalled(ctx context.Context, id entity.AgentID, in image.SearchInput) (query.Result[image.Image], error)
 	// ListUnderNamespaces reads one page of the images under each namespace of the input; the
 	// list of a namespace the caller may not read is empty.
 	ListUnderNamespaces(ctx context.Context, in image.NamespaceListInput) ([]image.NamespaceList, error)

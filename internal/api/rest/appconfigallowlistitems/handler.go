@@ -203,10 +203,8 @@ func orders(keys []gen.AppConfigAllowListItemOrderBy) ([]query.Order[appconfig.A
 }
 
 func globalFilter(f gen.AdminAppConfigAllowListItemFilter) (appconfig.AllowListItemFilter, error) {
-	if f.Labels != nil {
-		return appconfig.AllowListItemFilter{}, appconfigapi.InvalidFilter(appconfig.AllowListItemType(), appconfigapi.UnsupportedLabels)
-	}
 	var out appconfig.AllowListItemFilter
+	out.Labels = labels(f.Labels)
 	out.EntityID, out.DefinitionID = restfilter.UUID((*restfilter.UUIDInput)(f.Id)), restfilter.UUID((*restfilter.UUIDInput)(f.DefinitionId))
 	out.CreatedAt, out.UpdatedAt = restfilter.DateTime((*restfilter.DateTimeInput)(f.CreatedAt)), restfilter.DateTime((*restfilter.DateTimeInput)(f.UpdatedAt))
 	var err error

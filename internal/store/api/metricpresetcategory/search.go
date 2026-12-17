@@ -78,6 +78,9 @@ func filterCond(f metricpresetcategory.Filter) search.Cond {
 	if f.Labels != nil {
 		cs = append(cs, search.Labels(metricpresetcategory.Type(), *f.Labels))
 	}
+	if f.Presets != nil {
+		cs = append(cs, presetRelation().Cond(*f.Presets))
+	}
 	if f.And != nil {
 		cs = append(cs, search.And(filterConds(f.And)...))
 	}
@@ -86,6 +89,91 @@ func filterCond(f metricpresetcategory.Filter) search.Cond {
 	}
 	if f.Not != nil {
 		cs = append(cs, search.Not(search.Or(filterConds(f.Not)...)))
+	}
+	return search.And(cs...)
+}
+
+// presetRelation registers the metric presets of a category: the child rows whose category id
+// equals the id of the category.
+func presetRelation() search.Relation[metricpresetcategory.PresetFilter] {
+	return search.NewRelation(presetFilterCond, search.Link{Child: schema.MetricPresetsCategoryID, Parent: schema.MetricPresetCategoriesID})
+}
+
+// presetFilterCond turns a filter on a metric preset of a category into a condition.
+func presetFilterCond(f metricpresetcategory.PresetFilter) search.Cond {
+	var cs []search.Cond
+	if f.EntityID != nil {
+		cs = append(cs, presetIDCond(*f.EntityID))
+	}
+	if f.Name != nil {
+		cs = append(cs, search.Match(schema.MetricPresetsName, *f.Name))
+	}
+	if f.MetricName != nil {
+		cs = append(cs, search.Match(schema.MetricPresetsMetricName, *f.MetricName))
+	}
+	if f.CategoryID != nil {
+		cs = append(cs, categoryIDCond(*f.CategoryID))
+	}
+	if f.CreatedAt != nil {
+		cs = append(cs, search.Time(schema.MetricPresetsCreatedAt, *f.CreatedAt))
+	}
+	if f.UpdatedAt != nil {
+		cs = append(cs, search.Time(schema.MetricPresetsUpdatedAt, *f.UpdatedAt))
+	}
+	return search.And(cs...)
+}
+
+// presetIDCond turns a UUID filter on the id of a metric preset row into a condition.
+func presetIDCond(f query.UUIDFilter) search.Cond {
+	col := schema.MetricPresetsID
+	id := entity.NewID[entity.MetricPresetKind]
+	anyOf := func(ids []uuid.UUID) search.Cond {
+		out := make([]search.Cond, len(ids))
+		for i, v := range ids {
+			out[i] = search.Eq(col, id(v))
+		}
+		return search.Or(out...)
+	}
+	var cs []search.Cond
+	if f.Equals != nil {
+		cs = append(cs, search.Eq(col, id(*f.Equals)))
+	}
+	if f.NotEquals != nil {
+		cs = append(cs, search.Not(search.Eq(col, id(*f.NotEquals))))
+	}
+	if f.In != nil {
+		cs = append(cs, anyOf(f.In))
+	}
+	if f.NotIn != nil {
+		cs = append(cs, search.Not(anyOf(f.NotIn)))
+	}
+	return search.And(cs...)
+}
+
+// categoryIDCond turns a UUID filter on the category id of a metric preset row into a
+// condition. A not operator matches the presets with no category.
+func categoryIDCond(f query.UUIDFilter) search.Cond {
+	col := schema.MetricPresetsCategoryID
+	id := entity.NewID[entity.MetricPresetCategoryKind]
+	anyOf := func(ids []uuid.UUID) search.Cond {
+		out := make([]search.Cond, len(ids))
+		for i, v := range ids {
+			out[i] = search.Eq(col, id(v))
+		}
+		return search.Or(out...)
+	}
+	var cs []search.Cond
+	if f.Equals != nil {
+		cs = append(cs, search.Eq(col, id(*f.Equals)))
+	}
+	if f.NotEquals != nil {
+		cs = append(cs, search.NotOrNull(col, search.Eq(col, id(*f.NotEquals))))
+	}
+	if f.In != nil {
+		cs = append(cs, anyOf(f.In))
+	}
+	if f.NotIn != nil {
+		cs = append(cs, search.NotOrNull(col, anyOf(f.NotIn)))
 	}
 	return search.And(cs...)
 }

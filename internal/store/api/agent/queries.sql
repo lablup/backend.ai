@@ -49,12 +49,6 @@ JOIN resource_slot_types rst ON rst.id = ar.resource_slot_type_id
 WHERE ar.agent_id = ANY(@agent_ids::uuid[])
 ORDER BY ar.agent_id, rst.rank, rst.slot_name;
 
--- name: ListAgentImageIDs :many
-SELECT image_id
-FROM agent_image_relations
-WHERE agent_id = @agent_id
-ORDER BY observed_at DESC, image_id;
-
 -- name: ListImageAgentIDs :many
 SELECT agent_id
 FROM agent_image_relations

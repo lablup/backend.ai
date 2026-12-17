@@ -82,10 +82,8 @@ func adminAllowListItemFilter(f gen.AppConfigAllowListItemFilter) gen.AdminAppCo
 }
 
 func appConfigAllowListItemFilter(f gen.AdminAppConfigAllowListItemFilter) (appconfig.AllowListItemFilter, error) {
-	if f.Labels != nil {
-		return appconfig.AllowListItemFilter{}, appconfigapi.InvalidFilter(appconfig.AllowListItemType(), appconfigapi.UnsupportedLabels)
-	}
 	var out appconfig.AllowListItemFilter
+	out.Labels = entityLabelRelationFilter(f.Labels)
 	out.EntityID, out.DefinitionID = uuidFilter(f.EntityID), uuidFilter(f.DefinitionID)
 	out.CreatedAt, out.UpdatedAt = timeFilter(f.CreatedAt), timeFilter(f.UpdatedAt)
 	if s := f.ScopeType; s != nil {

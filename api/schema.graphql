@@ -21973,7 +21973,7 @@ input ScopedAppConfigFragmentFilter {
   """
   NOT: [ScopedAppConfigFragmentFilter!] = null
   """
-  The definition of the fragment.
+  The definition of the fragment. Only the definitions the caller may read are seen.
   """
   definition: AppConfigDefinitionRelationFilter = null
 }

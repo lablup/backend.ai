@@ -21,6 +21,10 @@
 //     statement. A filter with no `state` returns the ready images only. They leave out the
 //     customized images the acting user did not create; a superadmin and a monitor read them
 //     all.
+//   - SearchInstalled is the search of the images installed on an agent (`agent_image_relations`),
+//     a pipeline.Read after the READ of the agent. It filters and orders as GlobalSearch does,
+//     leaves out the images the acting user may not read (the decision of BulkGet) and, as
+//     the search does, returns the ready images only for a filter with no `state`.
 //   - ListUnderNamespaces is the list of ContainerRegistryNamespace.images: each namespace is
 //     decided as a scope on its own, and the list of a refused namespace is empty.
 //   - ListAliases is a pipeline.ReadNested: one page of the aliases under each image in one
