@@ -66,6 +66,21 @@ func (s *Store) filterCond(f user.Filter) search.Cond {
 	if f.EmailVerified != nil {
 		cs = append(cs, search.Eq(schema.UsersEmailVerified, *f.EmailVerified))
 	}
+	if f.NeedPasswordChange != nil {
+		cs = append(cs, search.Eq(schema.UsersNeedPasswordChange, *f.NeedPasswordChange))
+	}
+	if f.TOTPActivated != nil {
+		cs = append(cs, search.Eq(schema.UsersTotpActivated, *f.TOTPActivated))
+	}
+	if f.TOTPActivatedAt != nil {
+		cs = append(cs, nullableTime(schema.UsersTotpActivatedAt, *f.TOTPActivatedAt))
+	}
+	if f.ContainerUID != nil {
+		cs = append(cs, nullableInt(schema.UsersContainerUid, *f.ContainerUID))
+	}
+	if f.ContainerMainGid != nil {
+		cs = append(cs, nullableInt(schema.UsersContainerMainGid, *f.ContainerMainGid))
+	}
 	if f.State != nil {
 		cs = append(cs, enumCond(schema.UsersState, f.State, false))
 	}
@@ -77,6 +92,18 @@ func (s *Store) filterCond(f user.Filter) search.Cond {
 	}
 	if f.UpdatedAt != nil {
 		cs = append(cs, search.Time(schema.UsersUpdatedAt, *f.UpdatedAt))
+	}
+	if f.Domain != nil {
+		cs = append(cs, domainRelation().Cond(*f.Domain))
+	}
+	if f.Projects != nil {
+		cs = append(cs, projectsRelation().Cond(*f.Projects))
+	}
+	if f.Roles != nil {
+		cs = append(cs, rolesRelation().Cond(*f.Roles))
+	}
+	if f.Labels != nil {
+		cs = append(cs, search.Labels(user.Type(), *f.Labels))
 	}
 	if f.And != nil {
 		cs = append(cs, search.And(s.filterConds(f.And)...))

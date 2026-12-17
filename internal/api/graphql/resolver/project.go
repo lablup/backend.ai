@@ -8,11 +8,9 @@ import (
 	"github.com/vikstrous/dataloadgen"
 
 	"github.com/lablup/backend.ai/internal/api/compat"
-	"github.com/lablup/backend.ai/internal/api/deploymentapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/api/projectapi"
-	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/project"
@@ -164,22 +162,85 @@ func projectFieldsFilter(f projectFilterFields) project.Filter {
 	return out
 }
 
-// errUnsupportedProjectFilter is the error of a project filter on a relation of a project,
-// which project.Filter has no counterpart for. A request that sets one is rejected rather than
-// ignored.
-func errUnsupportedProjectFilter() error {
-	return projectapi.InvalidFilter("the filters on domain, users, containerRegistries and labels are not supported")
+// projectRelationFilters sets the relation filters of a project filter on out.
+func projectRelationFilters(out *project.Filter, domain *gen.DomainRelationFilter, users *gen.UserRelationFilter, registries *gen.ProjectContainerRegistryRelationFilter, labels *gen.EntityLabelRelationFilter) {
+	if r := domain; r != nil {
+		out.Domain, _ = deploymentRelation(r.Some, r.Every, r.None, r.Exists, func(v gen.DomainFilter) (project.DomainFilter, error) {
+			state, desired := domainEnumFilters(v)
+			return project.DomainFilter{
+				EntityID: uuidFilter(v.EntityID), Name: stringFilter(v.Name), Description: stringFilter(v.Description),
+				State: state, DesiredState: desired, CreatedAt: timeFilter(v.CreatedAt), UpdatedAt: timeFilter(v.UpdatedAt),
+			}, nil
+		})
+	}
+	if r := users; r != nil {
+		out.Users, _ = deploymentRelation(r.Some, r.Every, r.None, r.Exists, func(v gen.UserFilter) (project.UserFilter, error) {
+			return projectUserFilter(v), nil
+		})
+	}
+	if r := registries; r != nil {
+		out.ContainerRegistries, _ = deploymentRelation(r.Some, r.Every, r.None, r.Exists, func(v gen.ProjectContainerRegistryFilter) (project.RegistryFilter, error) {
+			return project.RegistryFilter{ProjectID: uuidFilter(v.ProjectID), NamespaceID: uuidFilter(v.NamespaceID), IsDefault: v.IsDefault}, nil
+		})
+	}
+	out.Labels = entityLabelRelationFilter(labels)
+}
+
+// projectUserFilter converts the filter of a user of a project.
+func projectUserFilter(v gen.UserFilter) project.UserFilter {
+	enums := userEnumFilters(v)
+	return project.UserFilter{
+		EntityID: uuidFilter(v.EntityID), Username: stringFilter(v.Username), Email: stringFilter(v.Email), FullName: stringFilter(v.FullName),
+		Description: stringFilter(v.Description), IntegrationName: stringFilter(v.IntegrationName), DomainID: uuidFilter(v.DomainID),
+		ResourcePolicyID: uuidFilter(v.ResourcePolicyID), StoragePolicyID: uuidFilter(v.StoragePolicyID),
+		StorageProfileID: uuidFilter(v.StorageProfileID), SessionProfileID: uuidFilter(v.SessionProfileID),
+		Role: enums.Role, State: enums.State, DesiredState: enums.Desired,
+		IsActive: v.IsActive, EmailVerified: v.EmailVerified, NeedPasswordChange: v.NeedPasswordChange, TOTPActivated: v.TotpActivated,
+		TOTPActivatedAt: timeFilter(v.TotpActivatedAt), ContainerUID: intFilter(v.ContainerUID), ContainerMainGid: intFilter(v.ContainerMainGid),
+		CreatedAt: timeFilter(v.CreatedAt), UpdatedAt: timeFilter(v.UpdatedAt),
+	}
+}
+
+// domainEnumFilters converts the state filters of a domain filter.
+func domainEnumFilters(v gen.DomainFilter) (state *query.EnumFilter[lifecycle.State], desired *query.EnumFilter[lifecycle.DesiredState]) {
+	if s := v.State; s != nil {
+		state = enumFilter[gen.DomainState, lifecycle.State](s.Equals, s.NotEquals, s.In, s.NotIn)
+	}
+	if s := v.DesiredState; s != nil {
+		desired = enumFilter[gen.DomainDesiredState, lifecycle.DesiredState](s.Equals, s.NotEquals, s.In, s.NotIn)
+	}
+	return state, desired
+}
+
+// userEnums are the enum filters of a user filter. Role is the string of the user role.
+type userEnums struct {
+	Role    *query.EnumFilter[string]
+	State   *query.EnumFilter[lifecycle.State]
+	Desired *query.EnumFilter[lifecycle.DesiredState]
+}
+
+// userEnumFilters converts the enum filters of a user filter.
+func userEnumFilters(v gen.UserFilter) userEnums {
+	var out userEnums
+	if s := v.Role; s != nil {
+		out.Role = enumFilter[gen.UserRole, string](s.Equals, s.NotEquals, s.In, s.NotIn)
+	}
+	if s := v.State; s != nil {
+		out.State = enumFilter[gen.UserState, lifecycle.State](s.Equals, s.NotEquals, s.In, s.NotIn)
+	}
+	if s := v.DesiredState; s != nil {
+		out.Desired = enumFilter[gen.UserDesiredState, lifecycle.DesiredState](s.Equals, s.NotEquals, s.In, s.NotIn)
+	}
+	return out
 }
 
 // globalProjectFilter converts the filter of the admin search.
 func globalProjectFilter(f gen.AdminProjectFilter) (project.Filter, error) {
-	if f.Domain != nil || f.Users != nil || f.ContainerRegistries != nil || f.Labels != nil {
-		return project.Filter{}, errUnsupportedProjectFilter()
-	}
 	out := projectFieldsFilter(projectFilterFields{
 		f.EntityID, f.DomainID, f.ResourcePolicyID, f.StoragePolicyID, f.StorageProfileID, f.SessionProfileID, f.CreatorID,
 		f.Name, f.Description, f.IntegrationName, f.Type, f.State, f.DesiredState, f.CreatedAt, f.UpdatedAt,
 	})
+	projectRelationFilters(&out, f.Domain, f.Users, f.ContainerRegistries, f.Labels)
 	var err error
 	if out.And, err = nestedProjectFilters(f.And); err != nil {
 		return project.Filter{}, err
@@ -195,13 +256,11 @@ func globalProjectFilter(f gen.AdminProjectFilter) (project.Filter, error) {
 
 // scopedProjectFilter converts the filter of the scoped and the my search.
 func scopedProjectFilter(f gen.ScopedProjectFilter) (project.Filter, error) {
-	if f.Domain != nil || f.Users != nil || f.ContainerRegistries != nil || f.Labels != nil {
-		return project.Filter{}, errUnsupportedProjectFilter()
-	}
 	out := projectFieldsFilter(projectFilterFields{
 		f.EntityID, f.DomainID, f.ResourcePolicyID, f.StoragePolicyID, f.StorageProfileID, f.SessionProfileID, f.CreatorID,
 		f.Name, f.Description, f.IntegrationName, f.Type, f.State, f.DesiredState, f.CreatedAt, f.UpdatedAt,
 	})
+	projectRelationFilters(&out, f.Domain, f.Users, f.ContainerRegistries, f.Labels)
 	for _, n := range []struct {
 		dst  *[]project.Filter
 		list []*gen.ScopedProjectFilter
@@ -431,20 +490,4 @@ func userUUIDs(ids []entity.UserID) []uuid.UUID {
 		out[i] = id.UUID()
 	}
 	return out
-}
-
-// projectDeploymentFilter converts the filter of the deployments under a project. A field the
-// search does not support is rejected rather than ignored.
-func projectDeploymentFilter(f gen.DeploymentFilter) (deployment.Filter, error) {
-	for _, u := range []struct {
-		name string
-		set  bool
-	}{
-		{"tags", f.Tags != nil}, {"replicaCount", f.ReplicaCount != nil}, {"desiredReplicaCount", f.DesiredReplicaCount != nil},
-	} {
-		if u.set {
-			return deployment.Filter{}, projectapi.InvalidFilter(deploymentapi.UnsupportedFilter(u.name))
-		}
-	}
-	return baseDeploymentFilter(f), nil
 }

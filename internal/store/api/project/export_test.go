@@ -13,3 +13,9 @@ func SpecOf(s *Store) (*search.Spec, search.OrderMap[project.OrderField]) { retu
 func DeploymentSpecOf(s *Store) (*search.Spec, search.OrderMap[deployment.OrderField]) {
 	return s.deployments.spec, s.deployments.orders
 }
+
+// FilterCond exposes the condition of a project filter to the tests.
+func FilterCond(f project.Filter) search.Cond { return (&Store{}).filterCond(f) }
+
+// DeploymentCond exposes the condition of a filter of the deployments of a project.
+func DeploymentCond(f deployment.Filter) search.Cond { return deploymentCond(f) }

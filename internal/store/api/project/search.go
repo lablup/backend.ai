@@ -72,6 +72,18 @@ func (s *Store) filterCond(f project.Filter) search.Cond {
 	if f.UpdatedAt != nil {
 		cs = append(cs, search.Time(schema.ProjectsUpdatedAt, *f.UpdatedAt))
 	}
+	if f.Domain != nil {
+		cs = append(cs, domainRelation().Cond(*f.Domain))
+	}
+	if f.Users != nil {
+		cs = append(cs, usersRelation().Cond(*f.Users))
+	}
+	if f.ContainerRegistries != nil {
+		cs = append(cs, registriesRelation().Cond(*f.ContainerRegistries))
+	}
+	if f.Labels != nil {
+		cs = append(cs, search.Labels(project.Type(), *f.Labels))
+	}
 	if f.And != nil {
 		cs = append(cs, search.And(s.filterConds(f.And)...))
 	}

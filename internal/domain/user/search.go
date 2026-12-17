@@ -28,9 +28,64 @@ type Filter struct {
 	CreatedAt        *query.TimeFilter
 	UpdatedAt        *query.TimeFilter
 
+	NeedPasswordChange *bool
+	TOTPActivated      *bool
+	TOTPActivatedAt    *query.TimeFilter
+	ContainerUID       *query.IntFilter
+	ContainerMainGid   *query.IntFilter
+
+	// Domain, Projects and Roles are the conditions on the related rows of the user, Labels
+	// the condition on its labels.
+	Domain   *query.Relation[DomainFilter]
+	Projects *query.Relation[ProjectFilter]
+	Roles    *query.Relation[RoleFilter]
+	Labels   *query.EntityLabelRelationFilter
+
 	And []Filter
 	Or  []Filter
 	Not []Filter
+}
+
+// DomainFilter is the condition on the domain of a user. The conditions that are set apply
+// together.
+type DomainFilter struct {
+	EntityID     *query.UUIDFilter
+	Name         *query.StringFilter
+	Description  *query.StringFilter
+	State        *query.EnumFilter[lifecycle.State]
+	DesiredState *query.EnumFilter[lifecycle.DesiredState]
+	CreatedAt    *query.TimeFilter
+	UpdatedAt    *query.TimeFilter
+}
+
+// ProjectFilter is the condition on a project of a user. The conditions that are set apply
+// together. The project type is the string of the project entity: this package does not
+// import it.
+type ProjectFilter struct {
+	EntityID         *query.UUIDFilter
+	Name             *query.StringFilter
+	Description      *query.StringFilter
+	IntegrationName  *query.StringFilter
+	Type             *query.EnumFilter[string]
+	DomainID         *query.UUIDFilter
+	ResourcePolicyID *query.UUIDFilter
+	StoragePolicyID  *query.UUIDFilter
+	StorageProfileID *query.UUIDFilter
+	SessionProfileID *query.UUIDFilter
+	CreatorID        *query.UUIDFilter
+	State            *query.EnumFilter[lifecycle.State]
+	DesiredState     *query.EnumFilter[lifecycle.DesiredState]
+	CreatedAt        *query.TimeFilter
+	UpdatedAt        *query.TimeFilter
+}
+
+// RoleFilter is the condition on a role granted to a user. The conditions that are set apply
+// together.
+type RoleFilter struct {
+	RoleID    *query.UUIDFilter
+	UserID    *query.UUIDFilter
+	GrantedBy *query.UUIDFilter
+	GrantedAt *query.TimeFilter
 }
 
 // HasState reports whether the filter or a filter nested in it names State. A search with no

@@ -133,6 +133,15 @@ func deploymentCond(f deployment.Filter) search.Cond {
 	if f.URL != nil {
 		cs = append(cs, search.MatchNullable(schema.DeploymentsURL, *f.URL))
 	}
+	if f.Tags != nil {
+		cs = append(cs, search.ArrayAny(schema.DeploymentsTags, *f.Tags))
+	}
+	if f.ReplicaCount != nil {
+		cs = append(cs, search.Int(schema.DeploymentsReplicaCount, *f.ReplicaCount))
+	}
+	if f.DesiredReplicaCount != nil {
+		cs = append(cs, search.Int(schema.DeploymentsDesiredReplicaCount, *f.DesiredReplicaCount))
+	}
 	if f.CreatedAt != nil {
 		cs = append(cs, search.Time(schema.DeploymentsCreatedAt, *f.CreatedAt))
 	}
