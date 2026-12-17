@@ -23,10 +23,18 @@
 //	go test -tags integration -count=1 -v -run Kubernetes ./tests/integration/
 //	BAI_K8S_CLUSTER=bai-it scripts/k8s-local.sh down
 //
-// BAI_K8S_IMAGE is an image the cluster holds that keeps running without arguments (it defaults
-// to registry.k8s.io/pause:3.10, which the cluster pulls); the multi-kernel test needs nslookup
-// in it and BAI_K8S_KUBECONFIG with kubectl. The tests skip without BAI_K8S_API_SERVER,
-// BAI_K8S_CA_CERT_BASE64 and BAI_K8S_TOKEN.
+// BAI_K8S_IMAGE is the kernel image of the sessions. The image:
+//
+//   - is one the cluster holds or can pull (`kind load docker-image`); the default is
+//     registry.k8s.io/pause:3.10;
+//   - is built for the architecture of the node, which the tests read from the node;
+//   - keeps running with no arguments and exits on SIGTERM, since no kernel entrypoint
+//     (BEP-1090) runs and a process that ignores SIGTERM makes the termination wait out the grace
+//     period;
+//   - has nslookup for the multi-kernel test, which also needs BAI_K8S_KUBECONFIG and kubectl and
+//     skips with the default image.
+//
+// The tests skip without BAI_K8S_API_SERVER, BAI_K8S_CA_CERT_BASE64 and BAI_K8S_TOKEN.
 package integration
 
 import (

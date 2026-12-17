@@ -159,17 +159,21 @@ func kubeArch(a string) string {
 		return "amd64"
 	case "aarch64":
 		return "arm64"
+	case "x86":
+		return "386"
 	}
 	return a
 }
 
-// backendArch is the name of a kubernetes.io/arch architecture in Backend.AI (images, agents).
-func backendArch(a string) string {
+// BackendArch is the name of a kubernetes.io/arch architecture in Backend.AI (images, agents).
+func BackendArch(a string) string {
 	switch a {
 	case "amd64":
 		return "x86_64"
 	case "arm64":
 		return "aarch64"
+	case "386":
+		return "x86"
 	}
 	return a
 }

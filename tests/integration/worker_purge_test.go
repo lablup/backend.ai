@@ -83,16 +83,11 @@ func (a managerAuth) Authenticate(r *http.Request) (requestctx.ActorUser, error)
 // domains.
 func startManager(t *testing.T, pool *pgxpool.Pool) string {
 	t.Helper()
-	return startManagerAPI(t, pool) + "/domains"
+	return startManagerWith(t, pool, managerAuth{admin: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))}) + "/domains"
 }
 
-// startManagerAPI runs the manager on the database of pool and returns the URL of its v2 API.
-func startManagerAPI(t *testing.T, pool *pgxpool.Pool) string {
-	t.Helper()
-	return startManagerWith(t, pool, managerAuth{admin: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))})
-}
-
-// startManagerWith is startManagerAPI with the given authenticator.
+// startManagerWith runs the manager on the database of pool with the authenticator and returns
+// the URL of its v2 API.
 func startManagerWith(t *testing.T, pool *pgxpool.Pool, auth middleware.Authenticator) string {
 	t.Helper()
 	c, err := managerapp.Options{
@@ -167,13 +162,13 @@ func requestPurge(t *testing.T, domains, name string) string {
 	return one
 }
 
-// waitUntil checks cond until it holds or waitFor passes.
-func waitUntil(t *testing.T, what string, cond func() bool) {
+// waitUntil checks cond until it holds or timeout passes.
+func waitUntil(t *testing.T, what string, timeout time.Duration, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(waitFor)
+	deadline := time.Now().Add(timeout)
 	for !cond() {
 		if time.Now().After(deadline) {
-			t.Fatalf("%s did not happen within %s", what, waitFor)
+			t.Fatalf("%s did not happen within %s", what, timeout)
 		}
 		select {
 		case <-t.Context().Done():
@@ -205,10 +200,10 @@ func TestTheWorkerPurgesADomainOnTheWakeUpOfThePurgeRequest(t *testing.T) {
 	pool := dbtest.New(t)
 	domains := startManager(t, pool)
 	startWorker(t, pool, "worker-1")
-	waitUntil(t, "the lease of the domain", func() bool { return leaseHolder(t, pool) == "worker-1" })
+	waitUntil(t, "the lease of the domain", waitFor, func() bool { return leaseHolder(t, pool) == "worker-1" })
 
 	one := requestPurge(t, domains, "gone")
-	waitUntil(t, "the purge of the domain", gone(t, one))
+	waitUntil(t, "the purge of the domain", waitFor, gone(t, one))
 }
 
 func TestAnotherWorkerTakesOverWhenTheHolderOfTheLeaseStops(t *testing.T) {
@@ -219,13 +214,13 @@ func TestAnotherWorkerTakesOverWhenTheHolderOfTheLeaseStops(t *testing.T) {
 		"worker-2": startWorker(t, pool, "worker-2"),
 	}
 	var first string
-	waitUntil(t, "the lease of the domain", func() bool { first = leaseHolder(t, pool); return first != "" })
-	waitUntil(t, "the purge by "+first, gone(t, requestPurge(t, domains, "first")))
+	waitUntil(t, "the lease of the domain", waitFor, func() bool { first = leaseHolder(t, pool); return first != "" })
+	waitUntil(t, "the purge by "+first, waitFor, gone(t, requestPurge(t, domains, "first")))
 
 	if err := workers[first].Stop(t.Context()); err != nil {
 		t.Fatalf("stop %s: %v", first, err)
 	}
 	var second string
-	waitUntil(t, "the takeover of the lease", func() bool { second = leaseHolder(t, pool); return second != "" && second != first })
-	waitUntil(t, "the purge by "+second, gone(t, requestPurge(t, domains, "second")))
+	waitUntil(t, "the takeover of the lease", waitFor, func() bool { second = leaseHolder(t, pool); return second != "" && second != first })
+	waitUntil(t, "the purge by "+second, waitFor, gone(t, requestPurge(t, domains, "second")))
 }

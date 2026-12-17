@@ -43,7 +43,7 @@ On a merge commit `pre-commit.sh` skips the document check: the pull request CI 
 
 | Script | What it does | Called by |
 |---|---|---|
-| `k8s-local.sh` | `up` creates a local kind cluster (Kubernetes 1.37, Workload API and gang scheduling) and installs `deploy/k8s/` (kernel namespace, ServiceAccount, Role and ClusterRole of BEP-1099, a ReadWriteMany volume on a host directory). `down` deletes the cluster, its kubeconfig and the volume directory it made (a directory with other files is kept). `env` prints the kube API address, the CA certificate and a ServiceAccount token | a person, to run the v2 Kubernetes runtime locally |
+| `k8s-local.sh` | `up` creates a local kind cluster (Kubernetes 1.37, Workload API and gang scheduling) and installs `deploy/k8s/` (kernel namespace, ServiceAccount, Role and ClusterRole of BEP-1099, a ReadWriteMany volume on a host directory) and labels the node `backend.ai/node-pool=kernel`, the node pool label of the runtime. `down` deletes the cluster, its kubeconfig and the volume directory it made (a directory with other files is kept). `env` prints the kube API address, the CA certificate and a ServiceAccount token | a person, to run the v2 Kubernetes runtime locally |
 
 ## Pull-request CI
 

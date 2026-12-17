@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"os"
 	"os/exec"
@@ -20,6 +19,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
@@ -30,6 +30,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/reconcile"
+	kubernetesruntime "github.com/lablup/backend.ai/internal/runtime/kubernetes"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	workerapp "github.com/lablup/backend.ai/internal/worker/app"
 )
@@ -63,7 +64,9 @@ const (
 // cluster is the access to the local Kubernetes cluster.
 type cluster struct {
 	api, ca, token, image string
-	kube                  kubernetes.Interface
+	// arch is the Backend.AI name of the architecture of the nodes of the pool.
+	arch string
+	kube kubernetes.Interface
 }
 
 func clusterFromEnv(t *testing.T) cluster {
@@ -86,6 +89,12 @@ func clusterFromEnv(t *testing.T) cluster {
 	if err != nil {
 		t.Fatal(err)
 	}
+	label, value, _ := strings.Cut(k8sNodePool, "=")
+	nodes, err := c.kube.CoreV1().Nodes().List(t.Context(), metav1.ListOptions{LabelSelector: label + "=" + value})
+	if err != nil || len(nodes.Items) == 0 {
+		t.Fatalf("list the nodes of the pool %s: %v (%d nodes)", k8sNodePool, err, len(nodes.Items))
+	}
+	c.arch = kubernetesruntime.BackendArch(nodes.Items[0].Status.NodeInfo.Architecture)
 	return c
 }
 
@@ -168,7 +177,6 @@ func idOf(t *testing.T, m map[string]any) string {
 func newWorld(t *testing.T) *world {
 	t.Helper()
 	c := clusterFromEnv(t)
-	slog.SetLogLoggerLevel(slog.Level(-8))
 	pool := dbtest.New(t)
 	auth := &switchAuth{}
 	auth.set(entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())))
@@ -215,8 +223,8 @@ func (w *world) addImage(name string) string {
 			return err
 		}
 		_, err = tx.Exec(w.t.Context(), `INSERT INTO images (id, name, image, tag, registry, namespace_id, architecture, config_digest, size_bytes, type, labels)
-			VALUES (@id, @name, @name, 'x', 'r', gen_random_uuid(), 'aarch64', repeat('a', 72), 1, 'COMPUTE', '{}')`,
-			pgx.NamedArgs{"id": id, "name": name})
+			VALUES (@id, @name, @name, 'x', 'r', gen_random_uuid(), @arch, repeat('a', 72), 1, 'COMPUTE', '{}')`,
+			pgx.NamedArgs{"id": id, "name": name, "arch": w.cluster.arch})
 		return err
 	})
 	if err != nil {
@@ -225,37 +233,26 @@ func (w *world) addImage(name string) string {
 	return id.String()
 }
 
-// waitState polls the entity at path until its state is want.
+// waitState waits until the entity at path has the state want.
 func (w *world) waitState(path, want string) {
 	w.t.Helper()
 	var last map[string]any
-	deadline := time.Now().Add(k8sWait)
-	for time.Now().Before(deadline) {
+	waitUntil(w.t, path+" to be "+want, k8sWait, func() bool {
 		_, last = call(w.t, http.MethodGet, w.api+path, "")
-		if last["state"] == want {
-			return
-		}
-		time.Sleep(time.Second)
-	}
-	w.t.Fatalf("%s did not become %s: %v", path, want, last)
+		return last["state"] == want
+	})
 }
 
-// waitSession polls the session until its state is one of want.
+// waitSession waits until the state of the session is one of want and returns the session.
 func (w *world) waitSession(id string, want ...string) map[string]any {
 	w.t.Helper()
 	var last map[string]any
-	deadline := time.Now().Add(k8sWait)
-	for time.Now().Before(deadline) {
+	waitUntil(w.t, "session "+id+" to be one of "+strings.Join(want, ", "), k8sWait, func() bool {
 		_, last = call(w.t, http.MethodGet, w.api+"/sessions/"+id, "")
-		for _, s := range want {
-			if last["state"] == s {
-				return last
-			}
-		}
-		time.Sleep(time.Second)
-	}
-	w.t.Fatalf("session %s did not reach %v: state %v", id, want, last["state"])
-	return nil
+		state, _ := last["state"].(string)
+		return slices.Contains(want, state)
+	})
+	return last
 }
 
 // sessionBody is the body of a session of the given name, image and number of kernels.
@@ -264,8 +261,8 @@ func (w *world) sessionBody(name, image string, kernels int) string {
 		w.project, w.user, name, image, kernels)
 }
 
-// objects returns the names of the Pods, Secrets, Services and Jobs of the session in the
-// kernel namespace, by the management label.
+// objects returns the names of the Pods and Secrets of the session in the kernel namespace, by
+// the management label. The Service belongs to the network, not to the session.
 func (w *world) objects(session string) []string {
 	w.t.Helper()
 	sel := metav1.ListOptions{LabelSelector: "backend.ai/session-id=" + session}
@@ -288,15 +285,47 @@ func (w *world) objects(session string) []string {
 	return out
 }
 
+// cleanupSession deletes what a failed test leaves of the session in the cluster, by the
+// management label.
+func (w *world) cleanupSession(id string) {
+	w.t.Cleanup(func() {
+		ctx := context.WithoutCancel(w.t.Context())
+		sel := metav1.ListOptions{LabelSelector: "backend.ai/session-id=" + id}
+		core := w.cluster.kube.CoreV1()
+		_ = core.Pods(k8sNamespace).DeleteCollection(ctx, metav1.DeleteOptions{}, sel)
+		if secrets, err := core.Secrets(k8sNamespace).List(ctx, sel); err == nil {
+			for _, o := range secrets.Items {
+				_ = core.Secrets(k8sNamespace).Delete(ctx, o.Name, metav1.DeleteOptions{})
+			}
+		}
+		if services, err := core.Services(k8sNamespace).List(ctx, sel); err == nil {
+			for _, o := range services.Items {
+				_ = core.Services(k8sNamespace).Delete(ctx, o.Name, metav1.DeleteOptions{})
+			}
+		}
+	})
+}
+
+// requireExec skips the test unless a command can run in a kernel: kubectl, the kubeconfig
+// scripts/k8s-local.sh writes (BAI_K8S_KUBECONFIG) and an image that has nslookup, not the
+// default pause image.
+func requireExec(t *testing.T) {
+	t.Helper()
+	if os.Getenv(envK8sKubeconfig) == "" {
+		t.Skipf("%s is not set", envK8sKubeconfig)
+	}
+	if _, err := exec.LookPath("kubectl"); err != nil {
+		t.Skip("kubectl is not on the PATH")
+	}
+	if img := os.Getenv(envK8sImage); img == "" || img == defaultK8sImage {
+		t.Skipf("%s must name an image with nslookup, not the default %s", envK8sImage, defaultK8sImage)
+	}
+}
+
 // exec runs a command in the container of a kernel Pod with kubectl and returns its output.
-// The test skips without BAI_K8S_KUBECONFIG, the kubeconfig scripts/k8s-local.sh writes.
 func (w *world) exec(pod string, cmd ...string) (string, error) {
 	w.t.Helper()
-	kubeconfig := os.Getenv(envK8sKubeconfig)
-	if kubeconfig == "" {
-		w.t.Skipf("%s is not set", envK8sKubeconfig)
-	}
-	args := append([]string{"--kubeconfig", kubeconfig, "-n", k8sNamespace, "exec", pod, "-c", "kernel", "--"}, cmd...)
+	args := append([]string{"--kubeconfig", os.Getenv(envK8sKubeconfig), "-n", k8sNamespace, "exec", pod, "-c", "kernel", "--"}, cmd...)
 	out, err := exec.CommandContext(w.t.Context(), "kubectl", args...).CombinedOutput()
 	return string(out), err
 }
@@ -304,6 +333,7 @@ func (w *world) exec(pod string, cmd ...string) (string, error) {
 func TestKubernetesSessionRunsAndTerminates(t *testing.T) {
 	w := newWorld(t)
 	id := idOf(t, w.send(http.MethodPost, "/sessions", w.sessionBody("one", w.image, 1), http.StatusCreated))
+	w.cleanupSession(id)
 	w.waitSession(id, "running")
 	if got := w.objects(id); len(got) == 0 || !slices.ContainsFunc(got, func(o string) bool { return strings.HasPrefix(o, "pod/") }) {
 		t.Fatalf("objects of the running session = %v, want a kernel Pod", got)
@@ -314,11 +344,17 @@ func TestKubernetesSessionRunsAndTerminates(t *testing.T) {
 }
 
 func TestKubernetesKernelsOfASessionReachEachOtherByTheServiceName(t *testing.T) {
+	requireExec(t)
 	w := newWorld(t)
 	network := idOf(t, w.send(http.MethodPost, "/networks", fmt.Sprintf(`{"project_id":%q,"name":"net"}`, w.project), http.StatusAccepted))
 	w.waitState("/networks/"+network, "ready")
 	body := strings.Replace(w.sessionBody("multi", w.image, 2), `{"project_id"`, fmt.Sprintf(`{"network_id":%q,"project_id"`, network), 1)
 	id := idOf(t, w.send(http.MethodPost, "/sessions", body, http.StatusCreated))
+	w.cleanupSession(id)
+	service := "n-" + network
+	t.Cleanup(func() {
+		_ = w.cluster.kube.CoreV1().Services(k8sNamespace).Delete(context.WithoutCancel(t.Context()), service, metav1.DeleteOptions{})
+	})
 	w.waitSession(id, "running")
 	pods, err := w.cluster.kube.CoreV1().Pods(k8sNamespace).List(t.Context(), metav1.ListOptions{LabelSelector: "backend.ai/session-id=" + id})
 	if err != nil {
@@ -335,26 +371,28 @@ func TestKubernetesKernelsOfASessionReachEachOtherByTheServiceName(t *testing.T)
 	// subdomain of the Pods resolves.
 	peer := b.Spec.Hostname + "." + b.Spec.Subdomain + "." + k8sNamespace + ".svc.cluster.local"
 	var out string
-	waitFor := time.Now().Add(k8sWait)
-	for time.Now().Before(waitFor) {
+	waitUntil(t, "the peer to resolve", k8sWait, func() bool {
 		out, err = w.exec(a.Name, "nslookup", peer)
-		if err == nil && strings.Contains(out, b.Status.PodIP) {
-			break
-		}
-		time.Sleep(2 * time.Second)
-	}
+		return err == nil && strings.Contains(out, b.Status.PodIP)
+	})
 	if err != nil || !strings.Contains(out, b.Status.PodIP) {
 		t.Fatalf("nslookup %s from %s: %v\n%s\nwant the address %s", peer, a.Name, err, out, b.Status.PodIP)
 	}
 	w.send(http.MethodPost, "/sessions/"+id+"/terminate", `{}`, http.StatusAccepted)
 	w.waitSession(id, "terminated")
 	w.waitUntilNone(id)
+	w.send(http.MethodPost, "/networks/"+network+"/purge", "", http.StatusAccepted)
+	waitUntil(t, "the headless Service to be deleted", k8sWait, func() bool {
+		_, err := w.cluster.kube.CoreV1().Services(k8sNamespace).Get(t.Context(), service, metav1.GetOptions{})
+		return apierrors.IsNotFound(err)
+	})
 }
 
 func TestKubernetesSessionOfAnImageThatCannotBePulledEnds(t *testing.T) {
 	w := newWorld(t)
 	bad := w.addImage("registry.k8s.io/pause:no-such-tag")
 	id := idOf(t, w.send(http.MethodPost, "/sessions", w.sessionBody("bad", bad, 1), http.StatusCreated))
+	w.cleanupSession(id)
 	got := w.waitSession(id, "terminated", "cancelled")
 	if got["result"] != "failure" {
 		t.Errorf("result = %v, want failure", got["result"])
@@ -371,12 +409,8 @@ func TestKubernetesSessionOfAnImageThatCannotBePulledEnds(t *testing.T) {
 func (w *world) waitUntilNone(session string) {
 	w.t.Helper()
 	var left []string
-	deadline := time.Now().Add(k8sWait)
-	for time.Now().Before(deadline) {
-		if left = w.objects(session); len(left) == 0 {
-			return
-		}
-		time.Sleep(time.Second)
-	}
-	w.t.Fatalf("objects left after the termination: %v", left)
+	waitUntil(w.t, "the objects of the session to be deleted", k8sWait, func() bool {
+		left = w.objects(session)
+		return len(left) == 0
+	})
 }
