@@ -22,6 +22,8 @@ from ai.backend.manager.data.session.creation import ResolvedPresetValues
         ("{{ messages[0]['content'] }}", "{{ messages[0]['content'] }}"),
         ('"a" "b"', '"a" "b"'),
         ("'unclosed", "'unclosed"),
+        (""" '{"enable_thinking": false}'\n""", '{"enable_thinking": false}'),
+        (" My Custom Model\n", " My Custom Model\n"),
     ],
 )
 def test_unquote_arg(value: str, expected: str) -> None:

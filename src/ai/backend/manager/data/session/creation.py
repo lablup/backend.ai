@@ -57,12 +57,13 @@ class ResolvedPresetValues:
 
         Only a value wholly wrapped in quotes, or starting with its own flag, is parsed.
         """
-        pasted = value.startswith((f"{key} ", f"{key}="))
-        wrapped = len(value) >= 2 and value[0] == value[-1] and value[0] in "'\""
+        text = value.strip()
+        pasted = text.startswith((f"{key} ", f"{key}="))
+        wrapped = len(text) >= 2 and text[0] == text[-1] and text[0] in "'\""
         if not (pasted or wrapped):
             return value
         try:
-            tokens = shlex.split(value)
+            tokens = shlex.split(text)
         except ValueError:
             return value
         match tokens:
