@@ -1,16 +1,13 @@
 kind: role_preset
 version: 1
 items:
-  - id: 01993d56-bb39-7d13-a84b-b6a84fc8b7fd
-    name: public_member
-    scope_type: global
-    scope: public
+  - name: public_member
+    scope_type: public
     auto_assign: true
 
     permissions:
       agent:                            []
       agent_metric:                     []
-      app_config:                       []
       app_config_allow_list:            []
       app_config_definition:            []
       app_config_fragment:              [read]
@@ -24,7 +21,6 @@ items:
       deployment_preset:                [read]
       domain:                           []
       entity_share:                     []
-      global:                           []
       idle_checker:                     []
       image:                            [read]
       login_client_type:                [read]
@@ -44,14 +40,11 @@ items:
       role_preset:                      []
       runtime_variant:                  [read]
       runtime_variant_preset:           [read]
-      scope_admin:                      []
-      service_catalog:                  []
       session:                          []
       session_metric:                   []
       session_group:                    []
       session_template:                 []
       storage_backend:                  []
-      storage_backend_type:             []
       storage_namespace:                []
       storage_policy:                   []
       storage_volume:                   []
