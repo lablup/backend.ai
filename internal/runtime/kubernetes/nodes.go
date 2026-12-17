@@ -41,7 +41,7 @@ func (r *Runtime) Nodes(_ context.Context) ([]agent.Report, error) {
 		cpu, mem := n.Status.Allocatable[corev1.ResourceCPU], n.Status.Allocatable[corev1.ResourceMemory]
 		out = append(out, agent.Report{
 			Name: r.opts.EnvironmentName + "_" + n.Name, ObservedAt: now, Status: agent.StatusAlive,
-			ResourceGroup: r.opts.ResourceGroup, Architecture: n.Status.NodeInfo.Architecture, Version: n.Status.NodeInfo.KubeletVersion,
+			ResourceGroup: r.opts.ResourceGroup, Architecture: BackendArch(n.Status.NodeInfo.Architecture), Version: n.Status.NodeInfo.KubeletVersion,
 			Capacities: []agent.Capacity{
 				{SlotName: slotCPU, Capacity: strconv.FormatFloat(float64(cpu.MilliValue())/milliPerCore, 'f', -1, 64)},
 				{SlotName: slotMem, Capacity: strconv.FormatInt(mem.Value(), 10)},

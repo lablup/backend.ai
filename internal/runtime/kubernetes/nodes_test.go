@@ -80,7 +80,7 @@ func TestNodesReportsReadySchedulableNodesOfThePool(t *testing.T) {
 		if err := r.Validate(); err != nil {
 			t.Errorf("report %s is invalid: %v", r.Name, err)
 		}
-		if r.Status != agent.StatusAlive || r.Architecture != "amd64" || r.Version != "v1.37.0" {
+		if r.Status != agent.StatusAlive || r.Architecture != "x86_64" || r.Version != "v1.37.0" {
 			t.Errorf("report = %+v", r)
 		}
 	}

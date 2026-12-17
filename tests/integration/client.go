@@ -6,6 +6,35 @@
 // database skips without TEST_DATABASE_URL.
 //
 // Run: INTEGRATION_ENDPOINT=http://127.0.0.1:8091 TEST_DATABASE_URL=<postgres URL> go test -tags integration -count=1 -v ./tests/integration/...
+//
+// The Kubernetes session tests (kubernetes_session_test.go) run the manager and the worker in
+// the test process on a local kind cluster (BEP-1099). They register the cluster as an execution
+// environment through the API and run sessions on it:
+//
+//	BAI_K8S_CLUSTER=bai-it scripts/k8s-local.sh up
+//	docker build -t bai-it/sleeper:1 <dir with a Dockerfile of the two lines below>
+//	  FROM busybox:1.37
+//	  CMD ["sh","-c","trap \"exit 0\" TERM; sleep 3600 & wait"]
+//	kind load docker-image bai-it/sleeper:1 --name bai-it
+//	eval "$(BAI_K8S_CLUSTER=bai-it scripts/k8s-local.sh env | sed 's/^/export /')"
+//	BAI_K8S_IMAGE=bai-it/sleeper:1 \
+//	BAI_K8S_KUBECONFIG=${XDG_CACHE_HOME:-$HOME/.cache}/bai-local-k8s/bai-it/kubeconfig \
+//	TEST_DATABASE_URL=<postgres URL> \
+//	go test -tags integration -count=1 -v -run Kubernetes ./tests/integration/
+//	BAI_K8S_CLUSTER=bai-it scripts/k8s-local.sh down
+//
+// BAI_K8S_IMAGE is the kernel image of the sessions. The image:
+//
+//   - is one the cluster holds or can pull (`kind load docker-image`); the default is
+//     registry.k8s.io/pause:3.10;
+//   - is built for the architecture of the node, which the tests read from the node;
+//   - keeps running with no arguments and exits on SIGTERM, since no kernel entrypoint
+//     (BEP-1090) runs and a process that ignores SIGTERM makes the termination wait out the grace
+//     period;
+//   - has nslookup for the multi-kernel test, which also needs BAI_K8S_KUBECONFIG and kubectl and
+//     skips with the default image.
+//
+// The tests skip without BAI_K8S_API_SERVER, BAI_K8S_CA_CERT_BASE64 and BAI_K8S_TOKEN.
 package integration
 
 import (
