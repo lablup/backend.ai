@@ -8,13 +8,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/lablup/backend.ai/internal/store/api/pipeline/checktx"
-
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline/checktx"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 

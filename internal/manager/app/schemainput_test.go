@@ -50,11 +50,17 @@ import (
 // search statement ran a statement of its own first, and fails the test. The test runs under
 // `go test -short`.
 //
+// The check stops at the first search statement of a request: a store that builds a second
+// search frame after the first (the history search builds the statement of the scope of a record
+// and then its own) has the later conditions unchecked.
+//
 // A field the API rejects today is in schemaInputExclusions, grouped by entity. The test fails
 // for a rejected field that is not in the list, and for a listed field that is accepted: take
 // it out of the list when the entity accepts it. A field the test has no valid value for is in
 // schemaInputSampleGaps, and an operation whose store cannot be taken as far as the search
-// statement without a database is in readsBeforeCheck.
+// statement without a database is in readsBeforeCheck: the results of such an operation that end
+// with checktx.Err before the mark are skipped, and an accepted or rejected result is judged like
+// any other.
 
 const (
 	adminGQLPath = apiPrefix + "/admin/gql"
@@ -127,6 +133,8 @@ const (
 	rejected
 	// invalidSample is a request the input validation refused: the sample is wrong.
 	invalidSample
+	// unreached is a request that failed with checktx.Err before it built a search statement.
+	unreached
 	// unexpected is any other failure, a GraphQL document error, not-implemented and not-found
 	// included: only the missing database is an expected failure.
 	unexpected
@@ -135,6 +143,8 @@ const (
 // outcome is what one cell did.
 type outcome struct {
 	verdict verdict
+	// reached is whether the request built a search statement.
+	reached bool
 	msg     string
 	where   string
 }
@@ -142,23 +152,28 @@ type outcome struct {
 // collector records the outcome of every cell, by key, and the requests that went wrong. A cell
 // is rejected when any request that carries it is rejected.
 type collector struct {
-	mu     sync.Mutex
-	cells  map[string]outcome
-	broken map[string]string
+	mu    sync.Mutex
+	cells map[string]outcome
+	// skipped are the cells of an operation of readsBeforeCheck that no request judged.
+	skipped map[string]bool
+	broken  map[string]string
 }
 
 func newCollector() *collector {
-	return &collector{cells: map[string]outcome{}, broken: map[string]string{}}
+	return &collector{cells: map[string]outcome{}, skipped: map[string]bool{}, broken: map[string]string{}}
 }
 
 func (c *collector) add(key string, o outcome) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if readsBeforeCheck()[o.where] != "" {
+	// An operation of readsBeforeCheck is skipped for a request that ended before its search
+	// statement; an accepted or a rejected request is judged like any other.
+	if !o.reached && (o.verdict == unreached || o.verdict == unexpected) && readsBeforeCheck()[o.where] != "" {
+		c.skipped[key] = true
 		return
 	}
 	switch o.verdict {
-	case invalidSample, unexpected:
+	case unreached, invalidSample, unexpected:
 		c.broken[o.where+" "+o.msg[:min(len(o.msg), 120)]] = o.msg
 		return
 	case accepted, rejected:
@@ -203,7 +218,7 @@ func classify(code string, reached bool) verdict {
 	switch {
 	case code == "" || code == checkOnlyCode():
 		if !reached {
-			return unexpected
+			return unreached
 		}
 		return accepted
 	case strings.HasSuffix(code, "_bad-request") && strings.HasPrefix(code, "request_"):
@@ -247,7 +262,7 @@ func graphqlOutcomes(t *testing.T, schema *ast.Schema, h http.Handler, col *coll
 				}
 				q := "query(" + strings.Join(decls, ", ") + ") { " + f.Name + "(" + strings.Join(args, ", ") + ")"
 				if def := schema.Types[f.Type.Name()]; def != nil && (def.Kind == ast.Object || def.Kind == ast.Interface || def.Kind == ast.Union) {
-					q += " { __typename }"
+					q += " { __typename" + errorSelection(def) + " }"
 				}
 				q += " }"
 				groupBy, hasGroupBy := f.Arguments.ForName("groupBy"), strings.HasSuffix(elem.name, "AggregateOrderBy")
@@ -350,11 +365,12 @@ func sendGraphQL(t *testing.T, h http.Handler, q string, vars map[string]any) ou
 				Code string `json:"code"`
 			} `json:"extensions"`
 		} `json:"errors"`
+		Data json.RawMessage `json:"data"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
 		return outcome{verdict: unexpected, msg: "body is not JSON: " + rec.Body.String()}
 	}
-	code, msg := "", ""
+	code, msg := itemCode(out.Data)
 	if len(out.Errors) > 0 {
 		e := out.Errors[0]
 		code = e.Extensions.Code
@@ -363,7 +379,7 @@ func sendGraphQL(t *testing.T, h http.Handler, q string, vars map[string]any) ou
 		}
 		msg = code + ": " + e.Message
 	}
-	return outcomeOf(classify(code, mark.Reached()), msg, body)
+	return outcomeOf(classify(code, mark.Reached()), msg, body, mark)
 }
 
 // restOutcomes runs the cells of the filter and order_by of every JSON POST body of the API.
@@ -465,19 +481,78 @@ func sendREST(t *testing.T, h http.Handler, path string, doc map[string]any) out
 			return outcome{verdict: unexpected, msg: "body is not JSON: " + rec.Body.String()}
 		}
 	}
-	return outcomeOf(classify(problem.Code, mark.Reached()), problem.Code+": "+problem.Msg, body)
+	code, msg := problem.Code, problem.Code+": "+problem.Msg
+	if rec.Code < http.StatusBadRequest {
+		code, msg = itemCode(rec.Body.Bytes())
+	}
+	return outcomeOf(classify(code, mark.Reached()), msg, body, mark)
+}
+
+// errorSelection is the selection of the `error` field of a type that has one: a scoped aggregate
+// answers the failure of a scope as the error of its item in a successful response.
+func errorSelection(def *ast.Definition) string {
+	if def != nil && def.Fields.ForName("error") != nil {
+		return " error"
+	}
+	return ""
+}
+
+// itemCode finds the first `error` of an item of a successful response and returns the code and
+// message to judge. The message of an internal error is masked, so it is the code of the
+// check-only error (the request ran no statement); any other message is a rejection that the
+// item carries as a bad request.
+func itemCode(raw []byte) (string, string) {
+	var v any
+	if json.Unmarshal(raw, &v) != nil {
+		return "", ""
+	}
+	msg := firstItemError(v, 0)
+	switch msg {
+	case "":
+		return "", ""
+	case internalErrorMessage:
+		return checkOnlyCode(), msg
+	}
+	return "item_search_bad-request", "item_search_bad-request: " + msg
+}
+
+// internalErrorMessage is the message an item error carries for an error with no public message.
+const internalErrorMessage = "Internal Server Error"
+
+func firstItemError(v any, depth int) string {
+	if depth > 4 {
+		return ""
+	}
+	switch v := v.(type) {
+	case map[string]any:
+		if e, ok := v["error"].(string); ok && e != "" {
+			return e
+		}
+		for _, k := range sortedKeys(v) {
+			if e := firstItemError(v[k], depth+1); e != "" {
+				return e
+			}
+		}
+	case []any:
+		for _, x := range v {
+			if e := firstItemError(x, depth+1); e != "" {
+				return e
+			}
+		}
+	}
+	return ""
 }
 
 // outcomeOf is the outcome of a request; a sample the validation refused and an unexpected
 // failure carry the request.
-func outcomeOf(v verdict, msg string, body []byte) outcome {
-	if v == unexpected {
-		msg = "failed before a search statement was built, or with an unexpected error: " + msg
+func outcomeOf(v verdict, msg string, body []byte, mark *checktx.Mark) outcome {
+	if v == unreached {
+		msg = "failed before a search statement was built: " + msg
 	}
-	if v == invalidSample || v == unexpected {
+	if v == invalidSample || v == unexpected || v == unreached {
 		msg += "\nrequest " + string(body)
 	}
-	return outcome{verdict: v, msg: msg}
+	return outcome{verdict: v, msg: msg, reached: mark.Reached()}
 }
 
 // firstAccepted sends the values in turn and returns the outcome of the first one that is not

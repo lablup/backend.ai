@@ -119,7 +119,8 @@ func groupCond(f deployment.GroupFilter) search.Cond {
 }
 
 // replicaCond turns a replica filter into a condition. A filter on the session or the health
-// state names a column of another table: it is rejected, not dropped.
+// state reads another table with Exists on the id of the replica: inside a relation of the
+// deployment filter that is the Link.ID of the replica link (deploymentRelation).
 func replicaCond(f deployment.ReplicaFilter) search.Cond {
 	var cs []search.Cond
 	if f.SessionID != nil {

@@ -6,7 +6,7 @@ package app
 func readsBeforeCheck() map[string]string {
 	const (
 		statement       = "the store runs a statement of its own (the scopes or a parent row) before it builds the search statement"
-		answers         = "the store answers before it builds the search statement"
+		answers         = "the error of a scope is the error of its item in a 200 response, raised before the search statement"
 		personalProject = "the store reads the personal project of the acting user before the pipeline read"
 	)
 	return map[string]string{

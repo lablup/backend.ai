@@ -8,6 +8,7 @@ package app
 func schemaInputExclusions() map[string][]string {
 	return map[string][]string{
 		"Agent":                  agentExclusions(),
+		"AgentResource":          agentResourceExclusions(),
 		"AppConfigAllowListItem": appConfigAllowListItemExclusions(),
 		"AppConfigDefinition":    appConfigDefinitionExclusions(),
 		"AppConfigFragment":      appConfigFragmentExclusions(),

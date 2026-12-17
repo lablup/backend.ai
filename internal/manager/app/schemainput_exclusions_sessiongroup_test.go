@@ -7,6 +7,8 @@ package app
 func sessionGroupExclusions() []string {
 	return []string{
 		"gql AdminSessionGroupFilter.sessions",
+		"gql ScopedSessionGroupFilter.sessions",
 		"rest AdminSessionGroupFilter.sessions",
+		"rest ScopedSessionGroupFilter.sessions",
 	}
 }
