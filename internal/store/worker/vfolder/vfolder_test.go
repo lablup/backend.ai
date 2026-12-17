@@ -168,3 +168,101 @@ func TestPurgeWaitsForTheDeleteOfTheFolder(t *testing.T) {
 		t.Fatalf("purge after the delete = %+v, %v", res, err)
 	}
 }
+
+func relativePathOf(t *testing.T, pool *pgxpool.Pool, id entity.VFolderID) *string {
+	t.Helper()
+	var p *string
+	if err := pool.QueryRow(t.Context(), `SELECT relative_path FROM vfolders WHERE id = $1`, id.UUID()).Scan(&p); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestASucceededCreateRecordsTheRelativePath(t *testing.T) {
+	pool := dbtest.New(t)
+	s := newStore(t, pool)
+	id := newVFolder(t, pool, shape{state: "creating"})
+	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
+
+	if err := s.Observe(ctx, vfolder.OperationCreateFolder, map[entity.VFolderID]vfolder.Status{id: {State: vfolder.ObservedRunning}}); err != nil {
+		t.Fatal(err)
+	}
+	if p := relativePathOf(t, pool, id); p != nil {
+		t.Fatalf("path after a running report = %q, want none", *p)
+	}
+	if err := s.Observe(ctx, vfolder.OperationCreateFolder, map[entity.VFolderID]vfolder.Status{id: {State: vfolder.ObservedSucceeded, RelativePath: "ab/cd/folder"}}); err != nil {
+		t.Fatal(err)
+	}
+	if p := relativePathOf(t, pool, id); p == nil || *p != "ab/cd/folder" {
+		t.Fatalf("path after the success = %v, want ab/cd/folder", p)
+	}
+	// A later report does not replace the path, and a failed report records none.
+	if err := s.Observe(ctx, vfolder.OperationCreateFolder, map[entity.VFolderID]vfolder.Status{id: {State: vfolder.ObservedSucceeded, RelativePath: "other/path"}}); err != nil {
+		t.Fatal(err)
+	}
+	if p := relativePathOf(t, pool, id); p == nil || *p != "ab/cd/folder" {
+		t.Errorf("path after a second report = %v, want ab/cd/folder", p)
+	}
+	works, err := s.Load(ctx, []entity.VFolderID{id})
+	if err != nil || len(works) != 1 || works[0].Folder.RelativePath != "ab/cd/folder" {
+		t.Errorf("Load = %+v, %v, want the recorded path", works, err)
+	}
+}
+
+func TestASucceededCloneRecordsThePathAndLoadsTheSourcePath(t *testing.T) {
+	pool := dbtest.New(t)
+	s := newStore(t, pool)
+	src := newVFolder(t, pool, shape{state: "ready"})
+	id := newVFolder(t, pool, shape{state: "creating"})
+	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
+	if _, err := pool.Exec(t.Context(), `UPDATE vfolders SET relative_path = 'src/path' WHERE id = $1`, src.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE vfolders SET source_vfolder_id = $1 WHERE id = $2`, src.UUID(), id.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	works, err := s.Load(ctx, []entity.VFolderID{id})
+	if err != nil || len(works) != 1 || works[0].Source == nil || works[0].Source.RelativePath != "src/path" || works[0].Folder.RelativePath != "" {
+		t.Fatalf("Load = %+v, %v, want the source path and none for the clone", works, err)
+	}
+	if err := s.Observe(ctx, vfolder.OperationCloneFolder, map[entity.VFolderID]vfolder.Status{id: {State: vfolder.ObservedSucceeded, RelativePath: "clone/path"}}); err != nil {
+		t.Fatal(err)
+	}
+	if p := relativePathOf(t, pool, id); p == nil || *p != "clone/path" {
+		t.Errorf("path = %v, want clone/path", p)
+	}
+}
+
+func TestThePurgeOperationDoesNotRecordAPath(t *testing.T) {
+	pool := dbtest.New(t)
+	s := newStore(t, pool)
+	id := newVFolder(t, pool, shape{state: "creating"})
+	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
+	if err := s.Observe(ctx, vfolder.OperationPurgeFolder, map[entity.VFolderID]vfolder.Status{id: {State: vfolder.ObservedSucceeded, RelativePath: "x/y"}}); err != nil {
+		t.Fatal(err)
+	}
+	if p := relativePathOf(t, pool, id); p != nil {
+		t.Errorf("path = %q, want none", *p)
+	}
+}
+
+func TestTheOperationKeysAreTheContractNames(t *testing.T) {
+	pool := dbtest.New(t)
+	s := newStore(t, pool)
+	id := newVFolder(t, pool, shape{state: "creating"})
+	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
+	if err := s.Observe(ctx, vfolder.OperationCreateFolder, map[entity.VFolderID]vfolder.Status{id: {State: vfolder.ObservedRunning}}); err != nil {
+		t.Fatal(err)
+	}
+	var key string
+	if err := pool.QueryRow(t.Context(), `SELECT external_id FROM runtime_objects WHERE external_kind = 'storage_operation' AND target_id = $1`, id.UUID()).Scan(&key); err != nil || key != "create_folder:"+id.UUID().String() {
+		t.Fatalf("key = %q, %v", key, err)
+	}
+	ids, err := s.RunningCandidates(ctx, vfolder.StateCreating, 10)
+	if err != nil || len(ids) != 1 || ids[0] != id {
+		t.Errorf("RunningCandidates = %v, %v, want the vfolder of the running operation", ids, err)
+	}
+	if ids, err = s.CreateFolderCandidates(ctx, time.Second, time.Minute, 10); err != nil || len(ids) != 0 {
+		t.Errorf("CreateFolderCandidates = %v, %v, want none after a report", ids, err)
+	}
+}

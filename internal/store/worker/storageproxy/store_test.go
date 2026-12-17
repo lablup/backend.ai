@@ -1,0 +1,150 @@
+package workerstorageproxy_test
+
+import (
+	"bytes"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/domain/secret"
+	"github.com/lablup/backend.ai/internal/domain/storageproxy"
+	workerstorageproxy "github.com/lablup/backend.ai/internal/store/worker/storageproxy"
+)
+
+const (
+	kekV1 = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+	kekV2 = "HR4fICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw="
+)
+
+func newPool(t *testing.T, kek string) *secret.Pool {
+	t.Helper()
+	p, err := secret.NewConfigProvider(secret.ConfigProviderOptions{ActiveKeyID: "k", Keys: map[string]string{"k": kek}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool, err := secret.NewPool([]secret.KeyProvider{p}, secret.ProviderConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pool
+}
+
+func newStore(t *testing.T, db *pgxpool.Pool, kek string) *workerstorageproxy.Store {
+	t.Helper()
+	s, err := workerstorageproxy.New(db, newPool(t, kek))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestWorkerKeysAreStoredEncryptedAndReadByVersion(t *testing.T) {
+	db := dbtest.New(t)
+	s := newStore(t, db, kekV1)
+	proxy := uuid.Must(uuid.NewV7())
+	raw1, raw2 := bytes.Repeat([]byte{1}, 32), bytes.Repeat([]byte{2}, 40)
+	for version, raw := range map[int32][]byte{2: raw2, 1: raw1} {
+		if ok, err := s.InsertWorkerKey(t.Context(), proxy, version, raw); err != nil || !ok {
+			t.Fatalf("InsertWorkerKey(%d) = %v, %v", version, ok, err)
+		}
+	}
+	if ok, err := s.InsertWorkerKey(t.Context(), proxy, 1, bytes.Repeat([]byte{9}, 32)); err != nil || ok {
+		t.Fatalf("InsertWorkerKey of an existing version = %v, %v, want false", ok, err)
+	}
+
+	var stored string
+	if err := db.QueryRow(t.Context(), `SELECT encrypted_key FROM storage_proxy_worker_keys WHERE storage_proxy_id = $1 AND version = 1`, proxy).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := secret.ParseValue(stored); err != nil {
+		t.Fatal(err)
+	} else if _, ok := v.Encrypted(); !ok {
+		t.Fatalf("stored value %q is not in the encrypted form", stored)
+	}
+
+	keys, err := s.WorkerKeys(t.Context(), proxy)
+	if err != nil || len(keys) != 2 || keys[0].Version() != 1 || keys[1].Version() != 2 {
+		t.Fatalf("WorkerKeys = %+v, %v, want versions 1 and 2", keys, err)
+	}
+	// The keys read are the keys stored: a state signed with the original key verifies.
+	orig1, err := storageproxy.NewKey(1, raw1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := storageproxy.SignState(orig1, storageproxy.OperationState{
+		OperationID: "create_folder:" + uuid.Must(uuid.NewV7()).String(), Attempt: 1, StorageProxyID: proxy, Volume: "v", State: storageproxy.StateRunning,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := storageproxy.NewVerifier(keys, storageproxy.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := st.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := v.VerifyState(data, storageproxy.ExpectedState{FileID: storageproxy.FileID{OperationID: st.OperationID, Attempt: 1}, StorageProxyID: proxy, Volume: "v"}); err != nil {
+		t.Errorf("VerifyState with the keys read: %v", err)
+	}
+
+	if other, err := s.WorkerKeys(t.Context(), uuid.Must(uuid.NewV7())); err != nil || len(other) != 0 {
+		t.Errorf("WorkerKeys of another Storage Proxy = %v, %v, want none", other, err)
+	}
+}
+
+func TestWorkerKeysFailWithAnotherKeyEncryptionKey(t *testing.T) {
+	db := dbtest.New(t)
+	proxy := uuid.Must(uuid.NewV7())
+	if _, err := newStore(t, db, kekV1).InsertWorkerKey(t.Context(), proxy, 1, bytes.Repeat([]byte{1}, 32)); err != nil {
+		t.Fatal(err)
+	}
+	if keys, err := newStore(t, db, kekV2).WorkerKeys(t.Context(), proxy); err == nil || len(keys) != 0 {
+		t.Errorf("WorkerKeys under another key encryption key = %v, %v, want an error and no key", keys, err)
+	}
+}
+
+func TestWorkerKeysFailForAKeyTooShort(t *testing.T) {
+	db := dbtest.New(t)
+	s := newStore(t, db, kekV1)
+	proxy := uuid.Must(uuid.NewV7())
+	if _, err := s.InsertWorkerKey(t.Context(), proxy, 1, []byte("short")); err != nil {
+		t.Fatal(err)
+	}
+	if keys, err := s.WorkerKeys(t.Context(), proxy); err == nil || len(keys) != 0 {
+		t.Errorf("WorkerKeys of a short key = %v, %v, want an error", keys, err)
+	}
+}
+
+func TestThePlaintextFormIsRefusedByTheTable(t *testing.T) {
+	db := dbtest.New(t)
+	proxy := uuid.Must(uuid.NewV7())
+	if _, err := db.Exec(t.Context(), `INSERT INTO storage_proxy_worker_keys (storage_proxy_id, version, encrypted_key) VALUES ($1, 1, 'AAAA')`, proxy); err == nil {
+		t.Error("a key in the plaintext form was inserted")
+	}
+	if _, err := db.Exec(t.Context(), `INSERT INTO storage_proxy_worker_keys (storage_proxy_id, version, encrypted_key) VALUES ($1, 0, 'bai-enc:x')`, proxy); err == nil {
+		t.Error("a key of version 0 was inserted")
+	}
+}
+
+func TestNoPrivilegeOnTheTableIsGrantedToPublic(t *testing.T) {
+	db := dbtest.New(t)
+	var public int
+	err := db.QueryRow(t.Context(), `SELECT count(*) FROM pg_class c, aclexplode(c.relacl) a WHERE c.oid = 'public.storage_proxy_worker_keys'::regclass AND a.grantee = 0`).Scan(&public)
+	if err != nil || public != 0 {
+		t.Errorf("privileges of PUBLIC on storage_proxy_worker_keys = %d, %v, want none", public, err)
+	}
+}
+
+func TestNewChecksItsArguments(t *testing.T) {
+	if _, err := workerstorageproxy.New(nil, newPool(t, kekV1)); err == nil {
+		t.Error("New without a pool: want an error")
+	}
+	db := dbtest.New(t)
+	if _, err := workerstorageproxy.New(db, nil); err == nil {
+		t.Error("New without a secret pool: want an error")
+	}
+}
