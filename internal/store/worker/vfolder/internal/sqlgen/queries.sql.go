@@ -498,7 +498,13 @@ SELECT v.id, v.quota_scope_id, v.storage_volume_id, sv.name AS volume_name, v.re
         WHERE sp.id = CASE WHEN p.type = 'personal'
             THEN (SELECT u.storage_policy_id FROM users u WHERE u.id = p.creator_id)
             ELSE p.storage_policy_id END
-    ), 0)::bigint AS max_quota_scope_size
+    ), 0)::bigint AS max_quota_scope_size,
+    (v.relative_path IS NULL AND EXISTS (
+        SELECT 1 FROM runtime_objects o
+        WHERE o.external_kind = 'storage_operation'
+            AND o.external_id IN ('create_folder:' || v.id::text, 'clone_folder:' || v.id::text)
+            AND o.observed_state = 'succeeded'
+    )) AS path_missing
 FROM vfolders v
 JOIN projects p ON p.id = v.project_id
 LEFT JOIN storage_volumes sv ON sv.id = v.storage_volume_id
@@ -519,9 +525,10 @@ type LoadOperationsRow struct {
 	SourceVolumeName      pgtype.Text
 	SourceRelativePath    pgtype.Text
 	MaxQuotaScopeSize     int64
+	PathMissing           pgtype.Bool
 }
 
-// The folder of each vfolder of ids, the folder of its source, and the limit of the quota scope of the owner (the policy of the user of a personal project, else of the project).
+// The folder of each vfolder of ids, whether its create or clone succeeded and left no relative path, the folder of its source, and the limit of the quota scope of the owner (the policy of the user of a personal project, else of the project).
 func (q *Queries) LoadOperations(ctx context.Context, db DBTX, ids []uuid.UUID) ([]LoadOperationsRow, error) {
 	rows, err := db.Query(ctx, loadOperations, ids)
 	if err != nil {
@@ -543,6 +550,7 @@ func (q *Queries) LoadOperations(ctx context.Context, db DBTX, ids []uuid.UUID) 
 			&i.SourceVolumeName,
 			&i.SourceRelativePath,
 			&i.MaxQuotaScopeSize,
+			&i.PathMissing,
 		); err != nil {
 			return nil, err
 		}

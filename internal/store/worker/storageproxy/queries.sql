@@ -26,9 +26,10 @@ JOIN runtime_objects o ON o.id = a.runtime_object_id
 WHERE o.external_kind = @external_kind
   AND o.external_id = ANY(@external_ids::text[]);
 
--- name: SaveAttempt :execrows
--- Writes the attempt state of the operation. A row of a newer attempt stays as it is, so an older
--- result never replaces it. No row is written when the operation has no runtime object.
+-- name: StartAttempt :execrows
+-- Writes the first state of an attempt: it is written when the operation has no row or its row is
+-- of an older attempt (N when this is N+1), so of two writers of one attempt only one wins. No row
+-- is written when the operation has no runtime object.
 INSERT INTO storage_proxy_attempts (runtime_object_id, attempt, expires_at, dead, unconfirmed, failures, next_at)
 SELECT o.id, @attempt, @expires_at, @dead, @unconfirmed, @failures, sqlc.narg(next_at)
 FROM runtime_objects o
@@ -37,4 +38,14 @@ ON CONFLICT (runtime_object_id) DO UPDATE
 SET attempt = EXCLUDED.attempt, expires_at = EXCLUDED.expires_at, dead = EXCLUDED.dead,
     unconfirmed = EXCLUDED.unconfirmed, failures = EXCLUDED.failures, next_at = EXCLUDED.next_at,
     updated_at = now()
-WHERE storage_proxy_attempts.attempt <= EXCLUDED.attempt;
+WHERE storage_proxy_attempts.attempt < EXCLUDED.attempt;
+
+-- name: SaveAttempt :execrows
+-- Updates the state of the attempt the row holds. The expiry, which the request was signed with,
+-- never changes. A row of another attempt is not touched.
+UPDATE storage_proxy_attempts a
+SET dead = @dead, unconfirmed = @unconfirmed, failures = @failures, next_at = sqlc.narg(next_at), updated_at = now()
+FROM runtime_objects o
+WHERE a.runtime_object_id = o.id
+  AND o.external_kind = @external_kind AND o.external_id = @external_id
+  AND a.attempt = @attempt;

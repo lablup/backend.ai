@@ -86,6 +86,43 @@ func (q *Queries) InsertWorkerKey(ctx context.Context, db DBTX, arg InsertWorker
 }
 
 const saveAttempt = `-- name: SaveAttempt :execrows
+UPDATE storage_proxy_attempts a
+SET dead = $1, unconfirmed = $2, failures = $3, next_at = $4, updated_at = now()
+FROM runtime_objects o
+WHERE a.runtime_object_id = o.id
+  AND o.external_kind = $5 AND o.external_id = $6
+  AND a.attempt = $7
+`
+
+type SaveAttemptParams struct {
+	Dead         bool
+	Unconfirmed  bool
+	Failures     int32
+	NextAt       pgtype.Timestamptz
+	ExternalKind string
+	ExternalID   string
+	Attempt      int32
+}
+
+// Updates the state of the attempt the row holds. The expiry, which the request was signed with,
+// never changes. A row of another attempt is not touched.
+func (q *Queries) SaveAttempt(ctx context.Context, db DBTX, arg SaveAttemptParams) (int64, error) {
+	result, err := db.Exec(ctx, saveAttempt,
+		arg.Dead,
+		arg.Unconfirmed,
+		arg.Failures,
+		arg.NextAt,
+		arg.ExternalKind,
+		arg.ExternalID,
+		arg.Attempt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const startAttempt = `-- name: StartAttempt :execrows
 INSERT INTO storage_proxy_attempts (runtime_object_id, attempt, expires_at, dead, unconfirmed, failures, next_at)
 SELECT o.id, $1, $2, $3, $4, $5, $6
 FROM runtime_objects o
@@ -94,10 +131,10 @@ ON CONFLICT (runtime_object_id) DO UPDATE
 SET attempt = EXCLUDED.attempt, expires_at = EXCLUDED.expires_at, dead = EXCLUDED.dead,
     unconfirmed = EXCLUDED.unconfirmed, failures = EXCLUDED.failures, next_at = EXCLUDED.next_at,
     updated_at = now()
-WHERE storage_proxy_attempts.attempt <= EXCLUDED.attempt
+WHERE storage_proxy_attempts.attempt < EXCLUDED.attempt
 `
 
-type SaveAttemptParams struct {
+type StartAttemptParams struct {
 	Attempt      int32
 	ExpiresAt    pgtype.Timestamptz
 	Dead         bool
@@ -108,10 +145,11 @@ type SaveAttemptParams struct {
 	ExternalID   string
 }
 
-// Writes the attempt state of the operation. A row of a newer attempt stays as it is, so an older
-// result never replaces it. No row is written when the operation has no runtime object.
-func (q *Queries) SaveAttempt(ctx context.Context, db DBTX, arg SaveAttemptParams) (int64, error) {
-	result, err := db.Exec(ctx, saveAttempt,
+// Writes the first state of an attempt: it is written when the operation has no row or its row is
+// of an older attempt (N when this is N+1), so of two writers of one attempt only one wins. No row
+// is written when the operation has no runtime object.
+func (q *Queries) StartAttempt(ctx context.Context, db DBTX, arg StartAttemptParams) (int64, error) {
+	result, err := db.Exec(ctx, startAttempt,
 		arg.Attempt,
 		arg.ExpiresAt,
 		arg.Dead,
