@@ -137,7 +137,7 @@ func (s *Store) Apply(ctx context.Context, t network.Transition, ids []entity.Ne
 			}
 			for _, id := range late {
 				met = append(met, id)
-				reasons[id] = network.Observed{ErrorCode: network.CodeCreateTimeout, Message: fmt.Sprintf("the network stayed in creating for longer than %s", createTimeout)}
+				reasons[id] = network.Observed{ErrorCode: network.CodeCreateTimeout, Message: fmt.Sprintf("the first create attempt was more than %s ago", createTimeout)}
 			}
 		case network.PhaseBeginPurge:
 			split, err := s.unreferenced(ctx, tx, locked)

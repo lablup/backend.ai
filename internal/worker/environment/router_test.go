@@ -624,7 +624,9 @@ func TestWithOnlyPlaceholdersACreateWaits(t *testing.T) {
 	}
 	bad := registration(newID(), "env-broken", entity.ResourceGroupID{})
 	bad.Unavailable = "decrypt failed"
-	_ = reg.Sync(t.Context(), []executionenvironment.Registration{bad})
+	if err := reg.Sync(t.Context(), []executionenvironment.Registration{bad}); err == nil {
+		t.Fatal("an unavailable environment was not reported")
+	}
 	router := environment.NewNetworkRouter(reg)
 	if _, err := router.CreateNetwork(t.Context(), network.Request{ID: newNetworkID()}); !errors.Is(err, environment.ErrNoEnvironment) {
 		t.Fatalf("create = %v, want ErrNoEnvironment", err)

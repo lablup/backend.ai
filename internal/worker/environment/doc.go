@@ -28,7 +28,10 @@
 //     Machine runs on a ready network, creates it again in the environments that report it absent
 //     (an environment added later, a deleted Service) and never moves the network out of ready. A
 //     worker with no built environment and no default runtime makes the create wait
-//     (`ErrNoEnvironment`) and a purge done. Before the first load (`Registry.Loaded`) the network
+//     (`ErrNoEnvironment`, also when every registered environment is a placeholder; a purge then
+//     waits for them) and a purge done when no environment is registered. A network waits with
+//     the create timeout counted from its runtime object, so a worker that was down past the
+//     timeout can time out a network whose object exists. Before the first load (`Registry.Loaded`) the network
 //     Machine runs no Action.
 //   - The default runtime is optional (`NewRegistry` takes a nil one). A kernel call that names no
 //     environment, in a worker with no default runtime, fails with `ErrNoDefault`, an error to
@@ -47,8 +50,8 @@
 //     environment that replaces it.
 //   - Until the cache is shared, the worker must run on one server for each environment: the
 //     kernel and network Machines that observe an environment and the lease of that environment
-//     must be on the same server. Another server does not run the routine, so its `Observe` leaves the
-//     environment out until it holds the lease, and `Options.UnsyncedWarnAfter` makes it log a
+//     must be on the same server. Another server does not run the routine, so its `Observe`
+//     leaves the environment out until it holds the lease, and `Options.UnsyncedWarnAfter` makes it log a
 //     warning when that lasts. Sharing the cache is a follow-up.
 //   - The node report runs only on the server that holds the lease of the environment
 //     (`executionenvironment.LeaseName`). It writes through `agent.EnvironmentWrite` with the

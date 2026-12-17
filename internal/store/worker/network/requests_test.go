@@ -64,6 +64,12 @@ func TestRequestsCarryTheNetworkAndOnlyTheCreateRegistersItsRuntimeObject(t *tes
 	if objects() != 1 {
 		t.Fatal("the create did not register the runtime object")
 	}
+	var age float64
+	err = pool.QueryRow(t.Context(), `SELECT extract(epoch FROM now() - to_timestamp(('x' || substr(replace(id::text, '-', ''), 1, 12))::bit(48)::bigint / 1000.0))
+		FROM runtime_objects WHERE external_kind = 'network' AND external_id = $1`, id.UUID().String()).Scan(&age)
+	if err != nil || age < -5 || age > 5 {
+		t.Fatalf("the time of the object id is %.1fs before now (%v), want within a few seconds: the timeout reads it", age, err)
+	}
 }
 
 func TestRepairCandidatesAreTheReadyNetworksThatNoPurgeEnds(t *testing.T) {

@@ -341,7 +341,7 @@ func TestACreateThatFailsInOneEnvironmentIsRecordedAsAnErrorAndNotReady(t *testi
 	}
 }
 
-func TestAnActionSkipsWithStaleBeforeTheRegistryIsLoaded(t *testing.T) {
+func TestAnActionWaitsBeforeTheRegistryIsLoaded(t *testing.T) {
 	id := newNetwork()
 	s := &fakeStore{reqs: []network.Request{{ID: id}}}
 	m, err := networkmachine.New(s, &fakeRuntime{notLoaded: true}, networkmachine.Options{})
@@ -353,8 +353,8 @@ func TestAnActionSkipsWithStaleBeforeTheRegistryIsLoaded(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got[0].Kind != reconcile.Stale || len(s.recorded.List) != 0 {
-			t.Fatalf("%s: result %s, recorded %+v, want stale and no failure row", phase, got[0].Kind, s.recorded.List)
+		if got[0].Kind != reconcile.Wait || len(s.recorded.List) != 0 {
+			t.Fatalf("%s: result %s, recorded %+v, want wait and no failure row", phase, got[0].Kind, s.recorded.List)
 		}
 	}
 }
@@ -498,5 +498,22 @@ func TestPurgeIsDoneWhenEveryBuiltEnvironmentReportsAbsent(t *testing.T) {
 	}
 	if len(s.reports) != 1 || s.reports[0].State != network.ObservedDeleted {
 		t.Fatalf("recorded %+v, want one deleted report", s.reports)
+	}
+}
+
+func TestAFailedCreateRecordsNoCreatedReport(t *testing.T) {
+	id := newNetwork()
+	rt := &fakeRuntime{err: errors.New("one environment is down"), reports: []network.Report{{Name: id.UUID().String(), State: network.ObservedCreated}}}
+	s := &fakeStore{reqs: []network.Request{{ID: id}}, answers: network.ActionOutcome{Retry: []entity.NetworkID{id}}}
+	m, err := networkmachine.New(s, rt, networkmachine.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := actionOf(t, m, network.PhaseCreateObject).Apply(context.Background(), rows(network.StateCreating, network.NoRequest, id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.reports) != 0 || len(rt.asked) != 0 || got[0].Kind != reconcile.Retry {
+		t.Fatalf("recorded %+v after asking %v, result %s, want no report and a retry", s.reports, rt.asked, got[0].Kind)
 	}
 }

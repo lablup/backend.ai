@@ -31,11 +31,12 @@ type Store interface {
 // Runtime is the runtime that runs the networks. Every request is idempotent: a network is
 // named by its id. A network is made in every execution environment of the worker: the runtime
 // sends CreateNetwork and PurgeNetwork to each environment it has built, and Observe returns one
-// report for a network that sums the environments up (created when every environment has it,
-// absent when none has it, partial otherwise).
+// report for a network that sums the environments that answered up (created when every one has it
+// and at least one does, absent when every registered environment reports it absent, partial
+// otherwise).
 type Runtime interface {
 	// Loaded reports whether the runtime knows its environments. Before that an Action skips its
-	// rows with Stale, so that a restart records no failure row.
+	// rows with Wait, so that a restart records no failure row.
 	Loaded() bool
 	CreateNetwork(ctx context.Context, r network.Request) (network.Reply, error)
 	PurgeNetwork(ctx context.Context, t network.Target) error
@@ -228,11 +229,11 @@ func (a action) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, erro
 		ids = append(ids, r.ID)
 	}
 	if !a.rt.Loaded() {
-		stale := make([]reconcile.Result, len(rows))
-		for i := range stale {
-			stale[i] = reconcile.Result{Kind: reconcile.Stale}
+		waits := make([]reconcile.Result, len(rows))
+		for i := range waits {
+			waits[i] = reconcile.Result{Kind: reconcile.Wait}
 		}
-		return stale, nil
+		return waits, nil
 	}
 	list, err := networkIDs(ids)
 	if err != nil {
@@ -252,9 +253,12 @@ func (a action) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, erro
 			reply, err := a.rt.CreateNetwork(ctx, r)
 			ans.Reply = reply
 			if err != nil {
+				// A failed environment may lack the network, so no report is recorded: the
+				// failure row retries and the next round decides again.
 				ans.Err = err.Error()
+			} else {
+				targets = append(targets, target)
 			}
-			targets = append(targets, target)
 		case network.PhasePurgeObject:
 			if err := a.rt.PurgeNetwork(ctx, target); err != nil {
 				ans.Err = err.Error()
@@ -278,7 +282,7 @@ func (a action) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, erro
 		return nil, err
 	}
 	var changed []entity.NetworkID
-	if a.phase != network.PhaseRepairObject {
+	if a.phase != network.PhaseRepairObject && len(targets) > 0 {
 		reports, err := a.rt.Observe(ctx, targets)
 		if err != nil {
 			return nil, err

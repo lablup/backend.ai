@@ -74,8 +74,9 @@ func (s *SessionRouter) Observe(ctx context.Context, targets []session.KernelTar
 }
 
 // NetworkRouter is the network Runtime of the worker. A network is made in every execution
-// environment, so each call goes to every environment the registry has built, and to the default
-// runtime when there is one. Build it with NewNetworkRouter.
+// environment, so each call goes to every registered environment, and to the default runtime when
+// there is one. An environment with no runtime (unavailable, or failed to build) is not asked for
+// a create, and a purge waits for it. Build it with NewNetworkRouter.
 type NetworkRouter struct {
 	reg *Registry
 }
@@ -189,12 +190,12 @@ func (n *NetworkRouter) PurgeNetwork(ctx context.Context, t network.Target) erro
 // Observe asks every environment for the networks of targets and returns one report for each:
 // created when every environment that answered has it and at least one does (the others are left
 // to the repair), absent when every environment answers absent (which is also the report with no
-// environment to ask), partial when some answering one lacks it, failed when one reports it failed. A report of
-// deleted or partial from one environment counts as absent there. Before the first load of the
-// registered environments it returns nothing: no network is read as absent. An
-// environment that cannot answer (not synced, not built, or its call failed) is left out of the sum:
-// it does not block a created report, and it keeps a network from being read as absent. It fails when a call failed
-// and no environment answered.
+// environment to ask), partial when some answering one lacks it, failed when one reports it
+// failed. A report of deleted or partial from one environment counts as absent there. Before the
+// first load of the registered environments it returns nothing: no network is read as absent. An
+// environment that cannot answer (not synced, not built, or its call failed) is left out of the
+// sum: it does not block a created report, and it keeps a network from being read as absent. It
+// fails when a call failed and no environment answered.
 func (n *NetworkRouter) Observe(ctx context.Context, targets []network.Target) ([]network.Report, error) {
 	if !n.reg.loaded.Load() {
 		return nil, nil
