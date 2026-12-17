@@ -102,9 +102,9 @@ func (e env) user(t *testing.T, d entity.DomainID) uuid.UUID {
 	return id
 }
 
-// projectOf inserts a ready project of the domain, with its node in the permission graph, and
-// makes the user a member of it through their nodes. It returns the name and the id of the
-// project.
+// projectOf inserts a ready project of the domain and makes the user a member of it through
+// their nodes in the permission graph, both provisioned in the domain. It returns the name and
+// the id of the project.
 func (e env) projectOf(t *testing.T, d entity.DomainID, member uuid.UUID) (string, uuid.UUID) {
 	t.Helper()
 	policy := "pp" + suffix()
@@ -118,21 +118,25 @@ func (e env) projectOf(t *testing.T, d entity.DomainID, member uuid.UUID) (strin
 	if err != nil {
 		t.Fatal(err)
 	}
+	err = pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+		w := graph.New()
+		if err := w.ProvisionIn(t.Context(), tx, entity.NewID[entity.ProjectKind](id).Runtime(), []entity.RuntimeID{d.Runtime()}); err != nil {
+			return err
+		}
+		return w.ProvisionIn(t.Context(), tx, entity.NewID[entity.UserKind](member).Runtime(), []entity.RuntimeID{d.Runtime()})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	node := func(typ string, id uuid.UUID) uuid.UUID {
 		var n uuid.UUID
-		if err := e.pool.QueryRow(t.Context(), `INSERT INTO virtual_entities (entity_type, entity_id) VALUES ($1, $2) RETURNING id`, typ, id).Scan(&n); err != nil {
+		if err := e.pool.QueryRow(t.Context(), `SELECT id FROM virtual_entities WHERE entity_type = $1 AND entity_id = $2`, typ, id).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n
 	}
 	p, u := node("project", id), node("user", member)
-	if _, err := e.pool.Exec(t.Context(), `INSERT INTO entity_memberships (virtual_entity_id, member_entity_id, capped) VALUES ($1, $2, false)`, p, u); err != nil {
-		t.Fatal(err)
-	}
-	err = pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
-		return graph.New().ProvisionIn(t.Context(), tx, entity.NewID[entity.ProjectKind](id).Runtime(), []entity.RuntimeID{d.Runtime()})
-	})
-	if err != nil {
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO entity_memberships (virtual_entity_id, member_entity_id, capped) VALUES ($1, $2, false) ON CONFLICT DO NOTHING`, p, u); err != nil {
 		t.Fatal(err)
 	}
 	return name, id
@@ -243,7 +247,7 @@ func TestProjectsRelationReadsTheReadyProjectsByDefault(t *testing.T) {
 	member, gone, loner := e.user(t, d), e.user(t, d), e.user(t, d)
 	live, _ := e.projectOf(t, d, member)
 	removed, removedID := e.projectOf(t, d, gone)
-	if _, err := e.pool.Exec(t.Context(), `UPDATE projects SET state = 'deleted' WHERE id = $1`, removedID); err != nil {
+	if _, err := e.pool.Exec(t.Context(), `UPDATE projects SET state = 'deleted', deleted_at = now() WHERE id = $1`, removedID); err != nil {
 		t.Fatal(err)
 	}
 	deleted := lifecycle.StateDeleted

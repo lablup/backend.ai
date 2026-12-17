@@ -168,7 +168,8 @@ func newRelationEnv(t *testing.T) relationEnv {
 	return relationEnv{pool: pool, s: s}
 }
 
-// project inserts a ready project of the domain and returns its id.
+// project inserts a ready project of the domain, with its node in the permission graph owned by
+// the domain, and returns its id.
 func (e relationEnv) project(t *testing.T, d entity.DomainID) uuid.UUID {
 	t.Helper()
 	policy := "pp" + suffix()
@@ -178,6 +179,12 @@ func (e relationEnv) project(t *testing.T, d entity.DomainID) uuid.UUID {
 	var id uuid.UUID
 	err := e.pool.QueryRow(t.Context(), `INSERT INTO projects (domain_id, name, type, state, total_resource_slots, allowed_vfolder_hosts, resource_policy)
 		VALUES ($1, 'p-'||$2::text, 'general', 'ready', '{}', '{}', $3) RETURNING id`, d.UUID(), suffix(), policy).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+		return graph.New().ProvisionIn(t.Context(), tx, entity.NewID[entity.ProjectKind](id).Runtime(), []entity.RuntimeID{d.Runtime()})
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,9 +201,10 @@ func (e relationEnv) user(t *testing.T, d entity.DomainID) (uuid.UUID, string) {
 		t.Fatal(err)
 	}
 	var id uuid.UUID
-	err := e.pool.QueryRow(t.Context(), `INSERT INTO users (username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id, state)
-		SELECT $1::text, $1::text||'@example.com', $2, 'user', $1::text, false, rp.id, sp.id, 'ready'
-		FROM (SELECT id FROM resource_policies LIMIT 1) rp, (SELECT id FROM storage_policies LIMIT 1) sp RETURNING id`, name, d.UUID()).Scan(&id)
+	err := e.pool.QueryRow(t.Context(), `WITH rp AS (INSERT INTO resource_policies (name, default_for_unspecified) VALUES (gen_random_uuid()::text, 'UNLIMITED') RETURNING id),
+		sp AS (INSERT INTO storage_policies (name) VALUES (gen_random_uuid()::text) RETURNING id)
+		INSERT INTO users (username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id, state)
+		SELECT $1::text, $1::text||'@example.com', $2, 'user', $1::text, false, rp.id, sp.id, 'ready' FROM rp, sp RETURNING id`, name, d.UUID()).Scan(&id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,12 +217,12 @@ func (e relationEnv) user(t *testing.T, d entity.DomainID) (uuid.UUID, string) {
 	return id, name + "@example.com"
 }
 
-// join makes the user a member of the project through their nodes.
+// join makes the user a member of the project through their nodes, which exist already.
 func (e relationEnv) join(t *testing.T, projectID, userID uuid.UUID) {
 	t.Helper()
 	node := func(typ string, id uuid.UUID) uuid.UUID {
 		var n uuid.UUID
-		err := e.pool.QueryRow(t.Context(), `INSERT INTO virtual_entities (entity_type, entity_id) VALUES ($1, $2) RETURNING id`, typ, id).Scan(&n)
+		err := e.pool.QueryRow(t.Context(), `SELECT id FROM virtual_entities WHERE entity_type = $1 AND entity_id = $2`, typ, id).Scan(&n)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -311,7 +319,7 @@ func TestUsersRelationReadsTheReadyUsersByDefault(t *testing.T) {
 	live, gone := e.project(t, d), e.project(t, d)
 	alive, aliveEmail := e.user(t, d)
 	deleted, deletedEmail := e.user(t, d)
-	if _, err := e.pool.Exec(t.Context(), `UPDATE users SET state = 'deleted' WHERE id = $1`, deleted); err != nil {
+	if _, err := e.pool.Exec(t.Context(), `UPDATE users SET state = 'deleted', deleted_at = now() WHERE id = $1`, deleted); err != nil {
 		t.Fatal(err)
 	}
 	e.join(t, live, alive)
