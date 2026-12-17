@@ -19,3 +19,8 @@ func FilterCond(f project.Filter) search.Cond { return (&Store{}).filterCond(f) 
 
 // DeploymentCond exposes the condition of a filter of the deployments of a project.
 func DeploymentCond(f deployment.Filter) search.Cond { return deploymentCond(f) }
+
+// UsersOfScopeCond exposes the condition that lists the users of the projects in scope.
+func UsersOfScopeCond(scope search.Cond) search.Cond {
+	return search.Reach(usersOfScope(scope), search.Cond{})
+}

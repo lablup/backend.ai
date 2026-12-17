@@ -1,16 +1,21 @@
 package userstore_test
 
 import (
+	"context"
 	"strings"
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/user"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	userstore "github.com/lablup/backend.ai/internal/store/api/user"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
@@ -34,7 +39,7 @@ func TestRelationFiltersBuildTheirStatements(t *testing.T) {
 	}{
 		"projects none": {
 			user.Filter{Projects: &query.Relation[user.ProjectFilter]{None: &user.ProjectFilter{Name: &query.StringFilter{Equals: &name}}}},
-			[]string{"NOT (EXISTS", `"virtual_entities"`, `"entity_memberships"`, `"projects"`},
+			[]string{"NOT (EXISTS", `"virtual_entities"`, `"entity_memberships"`, `"projects"`, `"state" = `},
 		},
 		"roles exists": {
 			user.Filter{Roles: &query.Relation[user.RoleFilter]{Exists: &yes}},
@@ -97,9 +102,10 @@ func (e env) user(t *testing.T, d entity.DomainID) uuid.UUID {
 	return id
 }
 
-// projectOf inserts a ready project of the domain and makes the user a member of it through
-// their nodes. It returns the name of the project.
-func (e env) projectOf(t *testing.T, d entity.DomainID, member uuid.UUID) string {
+// projectOf inserts a ready project of the domain, with its node in the permission graph, and
+// makes the user a member of it through their nodes. It returns the name and the id of the
+// project.
+func (e env) projectOf(t *testing.T, d entity.DomainID, member uuid.UUID) (string, uuid.UUID) {
 	t.Helper()
 	policy := "pp" + suffix()
 	if _, err := e.pool.Exec(t.Context(), `INSERT INTO project_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_network_count) VALUES ($1, 0, 0, 0)`, policy); err != nil {
@@ -123,7 +129,13 @@ func (e env) projectOf(t *testing.T, d entity.DomainID, member uuid.UUID) string
 	if _, err := e.pool.Exec(t.Context(), `INSERT INTO entity_memberships (virtual_entity_id, member_entity_id, capped) VALUES ($1, $2, false)`, p, u); err != nil {
 		t.Fatal(err)
 	}
-	return name
+	err = pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+		return graph.New().ProvisionIn(t.Context(), tx, entity.NewID[entity.ProjectKind](id).Runtime(), []entity.RuntimeID{d.Runtime()})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return name, id
 }
 
 // search returns the ids of the users of the domain that match the filter.
@@ -162,7 +174,7 @@ func TestSearchByTheProjectsOfAUser(t *testing.T) {
 	e := newEnv(t)
 	d := newDomain(t, e.pool)
 	member, other := e.user(t, d), e.user(t, d)
-	name := e.projectOf(t, d, member)
+	name, _ := e.projectOf(t, d, member)
 	byName := &user.ProjectFilter{Name: &query.StringFilter{Equals: &name}}
 	for label, c := range map[string]struct {
 		rel  query.Relation[user.ProjectFilter]
@@ -216,5 +228,125 @@ func TestSearchByNeedPasswordChange(t *testing.T) {
 	no := false
 	if got := e.search(t, d, user.Filter{NeedPasswordChange: &no}); !sameIDs(got, other) {
 		t.Errorf("needPasswordChange false: users %v, want %v", got, other)
+	}
+}
+
+func nameIs(name string) *user.ProjectFilter {
+	return &user.ProjectFilter{Name: &query.StringFilter{Equals: &name}}
+}
+
+// The projects of a relation are the ready ones unless the mode names a state; exists counts
+// the ready ones only. every holds for a user with no project and for one whose projects all match.
+func TestProjectsRelationReadsTheReadyProjectsByDefault(t *testing.T) {
+	e := newEnv(t)
+	d := newDomain(t, e.pool)
+	member, gone, loner := e.user(t, d), e.user(t, d), e.user(t, d)
+	live, _ := e.projectOf(t, d, member)
+	removed, removedID := e.projectOf(t, d, gone)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE projects SET state = 'deleted' WHERE id = $1`, removedID); err != nil {
+		t.Fatal(err)
+	}
+	deleted := lifecycle.StateDeleted
+	byState := &user.ProjectFilter{Name: nameIs(removed).Name, State: &query.EnumFilter[lifecycle.State]{Equals: &deleted}}
+	for label, c := range map[string]struct {
+		rel  query.Relation[user.ProjectFilter]
+		want []uuid.UUID
+	}{
+		"some leaves the deleted project out": {query.Relation[user.ProjectFilter]{Some: nameIs(removed)}, nil},
+		"some with a state reads it":          {query.Relation[user.ProjectFilter]{Some: byState}, []uuid.UUID{gone}},
+		"exists true counts the ready only":   {query.Relation[user.ProjectFilter]{Exists: ptr(true)}, []uuid.UUID{member}},
+		"exists false":                        {query.Relation[user.ProjectFilter]{Exists: ptr(false)}, []uuid.UUID{gone, loner}},
+		"some with a state and exists true":   {query.Relation[user.ProjectFilter]{Some: byState, Exists: ptr(true)}, nil},
+		"every on the ready project":          {query.Relation[user.ProjectFilter]{Every: nameIs(live)}, []uuid.UUID{member, gone, loner}},
+		"every on a project nobody is in":     {query.Relation[user.ProjectFilter]{Every: nameIs(removed)}, []uuid.UUID{gone, loner}},
+	} {
+		rel := c.rel
+		if got := e.search(t, d, user.Filter{Projects: &rel}); !sameIDs(got, c.want...) {
+			t.Errorf("%s: users %v, want %v", label, got, c.want)
+		}
+	}
+}
+
+// actor inserts a user that holds the READ of the users of the domain and the READ of the
+// projects in readable, and returns the context of its requests.
+func (e env) actor(t *testing.T, d entity.DomainID, readable ...uuid.UUID) context.Context {
+	t.Helper()
+	id := e.user(t, d)
+	grant := func(scopeType string, scopeID uuid.UUID, typ string) {
+		var role uuid.UUID
+		err := e.pool.QueryRow(t.Context(), `INSERT INTO roles (name, source, state, scope_type, scope_id) VALUES ('r-'||$1::text, 'custom', 'ready', $2, $3) RETURNING id`,
+			suffix(), scopeType, scopeID).Scan(&role)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.pool.Exec(t.Context(), `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`, role, typ, int16(rbac.PermissionRead)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.pool.Exec(t.Context(), `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, id, role); err != nil {
+			t.Fatal(err)
+		}
+	}
+	grant("domain", d.UUID(), "user")
+	for _, p := range readable {
+		grant("project", p, "project")
+	}
+	return actorCtx(entity.NewID[entity.UserKind](id), rbac.User)
+}
+
+// A scoped search reads the projects of a user the acting user may read only: a project the
+// actor may not read neither matches a filter nor hides a user from none.
+func TestScopedSearchLimitsTheProjectsOfTheRelationToTheReadableOnes(t *testing.T) {
+	e := newEnv(t)
+	d := newDomain(t, e.pool)
+	inSeen, inSecret := e.user(t, d), e.user(t, d)
+	seen, seenID := e.projectOf(t, d, inSeen)
+	secret, _ := e.projectOf(t, d, inSecret)
+	ctx := e.actor(t, d, seenID)
+	for label, c := range map[string]struct {
+		rel  query.Relation[user.ProjectFilter]
+		want []uuid.UUID
+	}{
+		"some of a readable project":     {query.Relation[user.ProjectFilter]{Some: nameIs(seen)}, []uuid.UUID{inSeen}},
+		"some of a project not readable": {query.Relation[user.ProjectFilter]{Some: nameIs(secret)}, nil},
+		"none of a project not readable": {query.Relation[user.ProjectFilter]{None: nameIs(secret)}, []uuid.UUID{inSeen, inSecret}},
+		"exists true":                    {query.Relation[user.ProjectFilter]{Exists: ptr(true)}, []uuid.UUID{inSeen}},
+	} {
+		rel := c.rel
+		res, err := e.store.ScopedSearch(ctx, []user.Scope{user.DomainScope(d)}, user.SearchInput{Filter: user.Filter{Projects: &rel}})
+		if err != nil {
+			t.Fatalf("%s: %v", label, err)
+		}
+		got := make([]uuid.UUID, 0, len(res.Items))
+		for _, u := range res.Items {
+			if u.ID.UUID() == inSeen || u.ID.UUID() == inSecret {
+				got = append(got, u.ID.UUID())
+			}
+		}
+		if !sameIDs(got, c.want...) {
+			t.Errorf("%s: users %v, want %v", label, got, c.want)
+		}
+	}
+	if got := e.search(t, d, user.Filter{Projects: &query.Relation[user.ProjectFilter]{Some: nameIs(secret)}}); !sameIDs(got, inSecret) {
+		t.Errorf("admin some of the hidden project: users %v, want %v", got, inSecret)
+	}
+}
+
+// A not operator on a column that may be NULL returns the NULL rows; equals does not.
+func TestContainerAccountFilterReadsTheNullRows(t *testing.T) {
+	e := newEnv(t)
+	d := newDomain(t, e.pool)
+	unset, set := e.user(t, d), e.user(t, d)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE users SET container_main_gid = 1000 WHERE id = $1`, set); err != nil {
+		t.Fatal(err)
+	}
+	gid := int64(1000)
+	if got := e.search(t, d, user.Filter{ContainerMainGid: &query.IntFilter{NotEquals: &gid}}); !sameIDs(got, unset) {
+		t.Errorf("notEquals: users %v, want the NULL user %v", got, unset)
+	}
+	if got := e.search(t, d, user.Filter{ContainerMainGid: &query.IntFilter{NotIn: []int64{gid}}}); !sameIDs(got, unset) {
+		t.Errorf("notIn: users %v, want the NULL user %v", got, unset)
+	}
+	if got := e.search(t, d, user.Filter{ContainerMainGid: &query.IntFilter{Equals: &gid}}); !sameIDs(got, set) {
+		t.Errorf("equals: users %v, want %v", got, set)
 	}
 }

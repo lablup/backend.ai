@@ -6,35 +6,129 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/user"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
-// domainRelation is the relation of a user to its domain, a to-one relation.
-func domainRelation() search.Relation[user.DomainFilter] {
-	return search.NewRelation(domainCond, search.Link{Child: schema.DomainsID, Parent: schema.UsersDomainID})
+// relationLimits are the conditions that keep the related rows the acting user may read, one
+// for each relation of a user. The zero Cond is no limit, as in the admin search.
+type relationLimits struct {
+	domain   search.Cond
+	projects search.Cond
+	roles    search.Cond
 }
 
-// projectsRelation is the relation of a user to its projects: the node of the user, the
+// mode is the condition of one mode of a relation filter and the condition every related row has to meet.
+type mode struct{ match, rows search.Cond }
+
+// stateRelation is a relation of a user with the rules of a related row that has a state:
+// some, every and none keep the ready rows unless the filter of the mode names a state, and
+// exists counts the ready rows only. limit is the condition on the related row that keeps the
+// rows the acting user may read; it applies to every mode.
+type stateRelation[F any] struct {
+	links    []search.Link
+	conds    func(F) []search.Cond
+	hasState func(F) bool
+	state    schema.Col[string]
+	limit    search.Cond
+}
+
+// Cond turns the filter of a relation into a condition on the user. A mode with no
+// condition, and a filter that sets no mode, are invalid.
+func (r stateRelation[F]) Cond(f query.Relation[F]) search.Cond {
+	// one returns the condition of a mode and the condition every related row has to meet.
+	one := func(m F) (mode, bool) {
+		cs := r.conds(m)
+		if len(cs) == 0 {
+			return mode{}, false
+		}
+		var ready search.Cond
+		if r.state != "" && !r.hasState(m) {
+			ready = search.Eq(r.state, string(lifecycle.StateReady))
+		}
+		return mode{match: search.And(cs...), rows: search.And(ready, r.limit)}, true
+	}
+	invalid := search.Invalid("some, every and none of a relation filter need at least one condition")
+	var cs []search.Cond
+	if f.Some != nil {
+		m, ok := one(*f.Some)
+		if !ok {
+			return invalid
+		}
+		cs = append(cs, search.Reach(r.links, search.And(m.match, m.rows)))
+	}
+	if f.None != nil {
+		m, ok := one(*f.None)
+		if !ok {
+			return invalid
+		}
+		cs = append(cs, search.Not(search.Reach(r.links, search.And(m.match, m.rows))))
+	}
+	if f.Every != nil {
+		m, ok := one(*f.Every)
+		if !ok {
+			return invalid
+		}
+		cs = append(cs, search.Not(search.Reach(r.links, search.And(search.Not(m.match), m.rows))))
+	}
+	if f.Exists != nil {
+		var ready search.Cond
+		if r.state != "" {
+			ready = search.Eq(r.state, string(lifecycle.StateReady))
+		}
+		has := search.Reach(r.links, search.And(ready, r.limit))
+		if !*f.Exists {
+			has = search.Not(has)
+		}
+		cs = append(cs, has)
+	}
+	if len(cs) == 0 {
+		return search.Invalid("a relation filter needs one of some, every, none and exists")
+	}
+	return search.And(cs...)
+}
+
+// userProjectLinks are the links from a user to its projects: the node of the user, the
 // memberships that hold it and the node of each project, then the project.
-func projectsRelation() search.Relation[user.ProjectFilter] {
-	return search.NewRelation(projectCond,
-		search.Link{Child: schema.VirtualEntitiesEntityID, Parent: schema.UsersID, Where: search.Eq(schema.VirtualEntitiesEntityType, string(user.Type()))},
-		search.Link{Child: schema.EntityMembershipsMemberEntityID, Parent: schema.VirtualEntitiesID},
-		search.Link{Child: schema.VirtualEntitiesID, Parent: schema.EntityMembershipsVirtualEntityID, Where: search.Eq(schema.VirtualEntitiesEntityType, string(entity.ProjectKind{}.Type()))},
-		search.Link{Child: schema.ProjectsID, Parent: schema.VirtualEntitiesEntityID},
-	)
+func userProjectLinks() []search.Link {
+	return []search.Link{
+		{Child: schema.VirtualEntitiesEntityID, Parent: schema.UsersID, Where: search.Eq(schema.VirtualEntitiesEntityType, string(user.Type()))},
+		{Child: schema.EntityMembershipsMemberEntityID, Parent: schema.VirtualEntitiesID},
+		{Child: schema.VirtualEntitiesID, Parent: schema.EntityMembershipsVirtualEntityID, Where: search.Eq(schema.VirtualEntitiesEntityType, string(entity.ProjectKind{}.Type()))},
+		{Child: schema.ProjectsID, Parent: schema.VirtualEntitiesEntityID},
+	}
 }
 
-// rolesRelation is the relation of a user to the roles granted to it.
-func rolesRelation() search.Relation[user.RoleFilter] {
-	return search.NewRelation(roleCond, search.Link{Child: schema.RoleUserRelationsUserID, Parent: schema.UsersID})
+// domainRelation is the relation of a user to its domain, a to-one relation.
+func domainRelation(lim relationLimits) stateRelation[user.DomainFilter] {
+	return stateRelation[user.DomainFilter]{
+		links: []search.Link{{Child: schema.DomainsID, Parent: schema.UsersDomainID}}, conds: domainConds,
+		hasState: func(f user.DomainFilter) bool { return f.State != nil }, state: schema.DomainsState, limit: lim.domain,
+	}
 }
 
-// domainCond is the condition of a filter on the columns of the domains.
-func domainCond(f user.DomainFilter) search.Cond {
+// projectsRelation is the relation of a user to its projects.
+func projectsRelation(lim relationLimits) stateRelation[user.ProjectFilter] {
+	return stateRelation[user.ProjectFilter]{
+		links: userProjectLinks(), conds: projectConds,
+		hasState: func(f user.ProjectFilter) bool { return f.State != nil }, state: schema.ProjectsState, limit: lim.projects,
+	}
+}
+
+// rolesRelation is the relation of a user to the roles granted to it. The relation has no
+// state.
+func rolesRelation(lim relationLimits) stateRelation[user.RoleFilter] {
+	return stateRelation[user.RoleFilter]{
+		links: []search.Link{{Child: schema.RoleUserRelationsUserID, Parent: schema.UsersID}},
+		conds: roleConds, limit: lim.roles,
+	}
+}
+
+// domainConds are the conditions of a filter on the columns of the domains.
+func domainConds(f user.DomainFilter) []search.Cond {
 	var cs []search.Cond
 	cs = append(cs, uuidConds(schema.DomainsID, f.EntityID, false)...)
 	if f.Name != nil {
@@ -55,11 +149,11 @@ func domainCond(f user.DomainFilter) search.Cond {
 	if f.UpdatedAt != nil {
 		cs = append(cs, search.Time(schema.DomainsUpdatedAt, *f.UpdatedAt))
 	}
-	return search.And(cs...)
+	return cs
 }
 
-// projectCond is the condition of a filter on the columns of the projects.
-func projectCond(f user.ProjectFilter) search.Cond {
+// projectConds are the conditions of a filter on the columns of the projects.
+func projectConds(f user.ProjectFilter) []search.Cond {
 	var cs []search.Cond
 	for _, m := range []struct {
 		col      schema.Col[string]
@@ -99,11 +193,11 @@ func projectCond(f user.ProjectFilter) search.Cond {
 	if f.UpdatedAt != nil {
 		cs = append(cs, search.Time(schema.ProjectsUpdatedAt, *f.UpdatedAt))
 	}
-	return search.And(cs...)
+	return cs
 }
 
-// roleCond is the condition of a filter on the columns of the role grants.
-func roleCond(f user.RoleFilter) search.Cond {
+// roleConds are the conditions of a filter on the columns of the role grants.
+func roleConds(f user.RoleFilter) []search.Cond {
 	var cs []search.Cond
 	cs = append(cs, uuidConds(schema.RoleUserRelationsRoleID, f.RoleID, false)...)
 	cs = append(cs, uuidConds(schema.RoleUserRelationsUserID, f.UserID, false)...)
@@ -111,7 +205,7 @@ func roleCond(f user.RoleFilter) search.Cond {
 	if f.GrantedAt != nil {
 		cs = append(cs, search.Time(schema.RoleUserRelationsGrantedAt, *f.GrantedAt))
 	}
-	return search.And(cs...)
+	return cs
 }
 
 // plainUUIDConds turns a UUID filter on a uuid column that has no typed id into conditions.

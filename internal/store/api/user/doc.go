@@ -14,12 +14,17 @@
 //   - Get, BulkGet, Update, PartialBulkUpdate, SoftDelete, Restore, Purge, their partial bulk
 //     forms and GlobalSearch are one line each that calls internal/store/api/standard with
 //     userRows. GlobalSearch returns the ready users when the filter names no state.
-//   - The filter of a search takes the relations of a user as search.Relation conditions
-//     (relations.go): domain (to-one), projects (the node of the user, its memberships, the
-//     node of the project, the project), roles and labels. The conditions on the related rows
-//     name no state: a deleted project or domain is a related row. The container account and
-//     the TOTP state are plain column conditions; a not operator on a column that may be NULL
-//     matches the NULL rows too.
+//   - The filter of a search takes the relations of a user as conditions of relations.go:
+//     domain (to-one), projects (the node of the user, its memberships, the node of the
+//     project, the project), roles and labels. The related projects and domains are the ready
+//     ones unless the filter of the mode names a state (some, every and none), and exists
+//     counts the ready ones only. roles has no state. The container account and the TOTP
+//     state are plain column conditions; a not operator on a column that may be NULL matches
+//     the NULL rows too.
+//   - ScopedSearch limits the related rows of a relation filter to the ones the acting user
+//     may read (readable.go): the projects, domains and roles of the users of the search are
+//     listed, and the READ gate keeps the readable ones. A superadmin and a monitor have no
+//     limit, and the global search has none.
 //   - An update by a user who is not a superadmin is refused when it sets a policy, a profile
 //     or the container account, changes a superadmin or a monitor, or gives one of those two
 //     roles (user.CheckRoleChange, user.CheckPolicyAccess).

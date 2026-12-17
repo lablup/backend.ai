@@ -47,6 +47,8 @@ type Store struct {
 	orders   search.OrderMap[project.OrderField]
 	// deployments reads the rows of the deployments table that belong to a project.
 	deployments deploymentSearch
+	// candidates list the related rows of a scoped search.
+	candidates candidates
 }
 
 // New returns the Store. It builds the sqlc queries and the searcher of the table.
@@ -80,6 +82,10 @@ func New(d Deps) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	cands, err := newCandidates()
+	if err != nil {
+		return nil, err
+	}
 	env := pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}
 	s := &Store{
 		std:      standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup},
@@ -95,6 +101,7 @@ func New(d Deps) (*Store, error) {
 			project.OrderName:      search.Col(schema.ProjectsName),
 		},
 		deployments: deployments,
+		candidates:  cands,
 	}
 	s.rows = projectRows{s: s}
 	return s, nil

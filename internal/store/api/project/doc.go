@@ -11,10 +11,15 @@
 //   - Get, BulkGet, Update, PartialBulkUpdate, SoftDelete, Restore, Purge, their partial bulk
 //     forms and GlobalSearch are one line each that calls internal/store/api/standard with
 //     projectRows. GlobalSearch returns the ready projects when the filter names no state.
-//   - The filter of a search takes the relations of a project as search.Relation conditions
-//     (relations.go): domain (to-one), users (the node of the project, its memberships, the
-//     node of the member, the user), containerRegistries and labels. The conditions on the
-//     related rows name no state: a deleted user or domain is a related row.
+//   - The filter of a search takes the relations of a project as conditions of
+//     relations.go: domain (to-one), users (the node of the project, its memberships, the
+//     node of the member, the user), containerRegistries and labels. The related users and
+//     domains are the ready ones unless the filter of the mode names a state (some, every
+//     and none), and exists counts the ready ones only. containerRegistries has no state.
+//   - ScopedSearch and MySearch limit the related rows of a relation filter to the ones the
+//     acting user may read (readable.go): the users, domains and namespaces of the projects of
+//     the search are listed, and the READ gate keeps the readable ones. A superadmin and a
+//     monitor have no limit, and the global search has none.
 //   - A soft delete of a personal project and a purge request of a personal project that has
 //     an owner are conflicts. The statements refuse them and the guards name the conflict.
 //   - Join and Leave are pipeline.Join and pipeline.Leave on a MembershipChange. Admit reads

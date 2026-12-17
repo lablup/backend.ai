@@ -344,27 +344,35 @@ func userFieldsFilter(f userFilterFields) user.Filter {
 }
 
 // userRelationFilters sets the relation filters of a user filter on out.
-func userRelationFilters(out *user.Filter, domain *gen.DomainRelationFilter, projects *gen.ProjectRelationFilter, roles *gen.RoleUserRelationFilter, labels *gen.EntityLabelRelationFilter) {
+func userRelationFilters(out *user.Filter, domain *gen.DomainRelationFilter, projects *gen.ProjectRelationFilter, roles *gen.RoleUserRelationFilter, labels *gen.EntityLabelRelationFilter) error {
+	var err error
 	if r := domain; r != nil {
-		out.Domain, _ = deploymentRelation(r.Some, r.Every, r.None, r.Exists, func(v gen.DomainFilter) (user.DomainFilter, error) {
+		if out.Domain, err = deploymentRelation(r.Some, r.Every, r.None, r.Exists, func(v gen.DomainFilter) (user.DomainFilter, error) {
 			state, desired := domainEnumFilters(v)
 			return user.DomainFilter{
 				EntityID: uuidFilter(v.EntityID), Name: stringFilter(v.Name), Description: stringFilter(v.Description),
 				State: state, DesiredState: desired, CreatedAt: timeFilter(v.CreatedAt), UpdatedAt: timeFilter(v.UpdatedAt),
 			}, nil
-		})
+		}); err != nil {
+			return err
+		}
 	}
 	if r := projects; r != nil {
-		out.Projects, _ = deploymentRelation(r.Some, r.Every, r.None, r.Exists, func(v gen.ProjectFilter) (user.ProjectFilter, error) {
+		if out.Projects, err = deploymentRelation(r.Some, r.Every, r.None, r.Exists, func(v gen.ProjectFilter) (user.ProjectFilter, error) {
 			return userProjectFilter(v), nil
-		})
+		}); err != nil {
+			return err
+		}
 	}
 	if r := roles; r != nil {
-		out.Roles, _ = deploymentRelation(r.Some, r.Every, r.None, r.Exists, func(v gen.RoleUserFilter) (user.RoleFilter, error) {
+		if out.Roles, err = deploymentRelation(r.Some, r.Every, r.None, r.Exists, func(v gen.RoleUserFilter) (user.RoleFilter, error) {
 			return user.RoleFilter{RoleID: uuidFilter(v.RoleID), UserID: uuidFilter(v.UserID), GrantedBy: uuidFilter(v.GrantedBy), GrantedAt: timeFilter(v.GrantedAt)}, nil
-		})
+		}); err != nil {
+			return err
+		}
 	}
 	out.Labels = entityLabelRelationFilter(labels)
+	return nil
 }
 
 // userProjectFilter converts the filter of a project of a user. The type is the string of the
@@ -411,7 +419,9 @@ func globalUserFilter(f gen.AdminUserFilter) (user.Filter, error) {
 		f.Username, f.Email, f.FullName, f.Description, f.IntegrationName, f.Role, f.State, f.DesiredState,
 		f.IsActive, f.EmailVerified, f.NeedPasswordChange, f.TotpActivated, f.TotpActivatedAt, f.CreatedAt, f.UpdatedAt, f.ContainerUID, f.ContainerMainGid,
 	})
-	userRelationFilters(&out, f.Domain, f.Projects, f.Roles, f.Labels)
+	if err := userRelationFilters(&out, f.Domain, f.Projects, f.Roles, f.Labels); err != nil {
+		return user.Filter{}, err
+	}
 	var err error
 	if out.And, err = nestedUserFilters(f.And); err != nil {
 		return user.Filter{}, err
@@ -447,7 +457,9 @@ func scopedUserFilter(f gen.ScopedUserFilter) (user.Filter, error) {
 		f.Username, f.Email, f.FullName, f.Description, f.IntegrationName, f.Role, f.State, f.DesiredState,
 		f.IsActive, f.EmailVerified, f.NeedPasswordChange, f.TotpActivated, f.TotpActivatedAt, f.CreatedAt, f.UpdatedAt, f.ContainerUID, f.ContainerMainGid,
 	})
-	userRelationFilters(&out, f.Domain, f.Projects, f.Roles, f.Labels)
+	if err := userRelationFilters(&out, f.Domain, f.Projects, f.Roles, f.Labels); err != nil {
+		return user.Filter{}, err
+	}
 	for _, n := range []struct {
 		dst  *[]user.Filter
 		list []*gen.ScopedUserFilter

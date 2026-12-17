@@ -163,27 +163,35 @@ func projectFieldsFilter(f projectFilterFields) project.Filter {
 }
 
 // projectRelationFilters sets the relation filters of a project filter on out.
-func projectRelationFilters(out *project.Filter, domain *gen.DomainRelationFilter, users *gen.UserRelationFilter, registries *gen.ProjectContainerRegistryRelationFilter, labels *gen.EntityLabelRelationFilter) {
+func projectRelationFilters(out *project.Filter, domain *gen.DomainRelationFilter, users *gen.UserRelationFilter, registries *gen.ProjectContainerRegistryRelationFilter, labels *gen.EntityLabelRelationFilter) error {
+	var err error
 	if r := domain; r != nil {
-		out.Domain, _ = deploymentRelation(r.Some, r.Every, r.None, r.Exists, func(v gen.DomainFilter) (project.DomainFilter, error) {
+		if out.Domain, err = deploymentRelation(r.Some, r.Every, r.None, r.Exists, func(v gen.DomainFilter) (project.DomainFilter, error) {
 			state, desired := domainEnumFilters(v)
 			return project.DomainFilter{
 				EntityID: uuidFilter(v.EntityID), Name: stringFilter(v.Name), Description: stringFilter(v.Description),
 				State: state, DesiredState: desired, CreatedAt: timeFilter(v.CreatedAt), UpdatedAt: timeFilter(v.UpdatedAt),
 			}, nil
-		})
+		}); err != nil {
+			return err
+		}
 	}
 	if r := users; r != nil {
-		out.Users, _ = deploymentRelation(r.Some, r.Every, r.None, r.Exists, func(v gen.UserFilter) (project.UserFilter, error) {
+		if out.Users, err = deploymentRelation(r.Some, r.Every, r.None, r.Exists, func(v gen.UserFilter) (project.UserFilter, error) {
 			return projectUserFilter(v), nil
-		})
+		}); err != nil {
+			return err
+		}
 	}
 	if r := registries; r != nil {
-		out.ContainerRegistries, _ = deploymentRelation(r.Some, r.Every, r.None, r.Exists, func(v gen.ProjectContainerRegistryFilter) (project.RegistryFilter, error) {
+		if out.ContainerRegistries, err = deploymentRelation(r.Some, r.Every, r.None, r.Exists, func(v gen.ProjectContainerRegistryFilter) (project.RegistryFilter, error) {
 			return project.RegistryFilter{ProjectID: uuidFilter(v.ProjectID), NamespaceID: uuidFilter(v.NamespaceID), IsDefault: v.IsDefault}, nil
-		})
+		}); err != nil {
+			return err
+		}
 	}
 	out.Labels = entityLabelRelationFilter(labels)
+	return nil
 }
 
 // projectUserFilter converts the filter of a user of a project.
@@ -240,7 +248,9 @@ func globalProjectFilter(f gen.AdminProjectFilter) (project.Filter, error) {
 		f.EntityID, f.DomainID, f.ResourcePolicyID, f.StoragePolicyID, f.StorageProfileID, f.SessionProfileID, f.CreatorID,
 		f.Name, f.Description, f.IntegrationName, f.Type, f.State, f.DesiredState, f.CreatedAt, f.UpdatedAt,
 	})
-	projectRelationFilters(&out, f.Domain, f.Users, f.ContainerRegistries, f.Labels)
+	if err := projectRelationFilters(&out, f.Domain, f.Users, f.ContainerRegistries, f.Labels); err != nil {
+		return project.Filter{}, err
+	}
 	var err error
 	if out.And, err = nestedProjectFilters(f.And); err != nil {
 		return project.Filter{}, err
@@ -260,7 +270,9 @@ func scopedProjectFilter(f gen.ScopedProjectFilter) (project.Filter, error) {
 		f.EntityID, f.DomainID, f.ResourcePolicyID, f.StoragePolicyID, f.StorageProfileID, f.SessionProfileID, f.CreatorID,
 		f.Name, f.Description, f.IntegrationName, f.Type, f.State, f.DesiredState, f.CreatedAt, f.UpdatedAt,
 	})
-	projectRelationFilters(&out, f.Domain, f.Users, f.ContainerRegistries, f.Labels)
+	if err := projectRelationFilters(&out, f.Domain, f.Users, f.ContainerRegistries, f.Labels); err != nil {
+		return project.Filter{}, err
+	}
 	for _, n := range []struct {
 		dst  *[]project.Filter
 		list []*gen.ScopedProjectFilter

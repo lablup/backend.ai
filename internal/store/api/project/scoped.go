@@ -64,7 +64,11 @@ func (r scopedRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (qu
 	if err != nil {
 		return query.Result[project.Project]{}, err
 	}
-	in.Where = search.And(scope, in.Where)
+	lim, err := r.s.limitsOf(ctx, tx, r.in.Filter, scope)
+	if err != nil {
+		return query.Result[project.Project]{}, err
+	}
+	in.Where = search.And(scope, r.s.withDefaultStateLimited(r.in.Filter, lim))
 	return r.s.searcher.Global(ctx, tx, in)
 }
 
