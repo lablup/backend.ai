@@ -12,6 +12,58 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const attempts = `-- name: Attempts :many
+SELECT o.external_id, a.attempt, a.expires_at, a.dead, a.unconfirmed, a.failures, a.next_at
+FROM storage_proxy_attempts a
+JOIN runtime_objects o ON o.id = a.runtime_object_id
+WHERE o.external_kind = $1
+  AND o.external_id = ANY($2::text[])
+`
+
+type AttemptsParams struct {
+	ExternalKind string
+	ExternalIds  []string
+}
+
+type AttemptsRow struct {
+	ExternalID  string
+	Attempt     int32
+	ExpiresAt   pgtype.Timestamptz
+	Dead        bool
+	Unconfirmed bool
+	Failures    int32
+	NextAt      pgtype.Timestamptz
+}
+
+// The attempt state of the operations of a kind, by the external id of their runtime objects.
+func (q *Queries) Attempts(ctx context.Context, db DBTX, arg AttemptsParams) ([]AttemptsRow, error) {
+	rows, err := db.Query(ctx, attempts, arg.ExternalKind, arg.ExternalIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AttemptsRow{}
+	for rows.Next() {
+		var i AttemptsRow
+		if err := rows.Scan(
+			&i.ExternalID,
+			&i.Attempt,
+			&i.ExpiresAt,
+			&i.Dead,
+			&i.Unconfirmed,
+			&i.Failures,
+			&i.NextAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertWorkerKey = `-- name: InsertWorkerKey :execrows
 INSERT INTO storage_proxy_worker_keys (storage_proxy_id, version, encrypted_key)
 VALUES ($1, $2, $3)
@@ -27,6 +79,48 @@ type InsertWorkerKeyParams struct {
 // A version that exists stays as it is.
 func (q *Queries) InsertWorkerKey(ctx context.Context, db DBTX, arg InsertWorkerKeyParams) (int64, error) {
 	result, err := db.Exec(ctx, insertWorkerKey, arg.StorageProxyID, arg.Version, arg.EncryptedKey)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const saveAttempt = `-- name: SaveAttempt :execrows
+INSERT INTO storage_proxy_attempts (runtime_object_id, attempt, expires_at, dead, unconfirmed, failures, next_at)
+SELECT o.id, $1, $2, $3, $4, $5, $6
+FROM runtime_objects o
+WHERE o.external_kind = $7 AND o.external_id = $8
+ON CONFLICT (runtime_object_id) DO UPDATE
+SET attempt = EXCLUDED.attempt, expires_at = EXCLUDED.expires_at, dead = EXCLUDED.dead,
+    unconfirmed = EXCLUDED.unconfirmed, failures = EXCLUDED.failures, next_at = EXCLUDED.next_at,
+    updated_at = now()
+WHERE storage_proxy_attempts.attempt <= EXCLUDED.attempt
+`
+
+type SaveAttemptParams struct {
+	Attempt      int32
+	ExpiresAt    pgtype.Timestamptz
+	Dead         bool
+	Unconfirmed  bool
+	Failures     int32
+	NextAt       pgtype.Timestamptz
+	ExternalKind string
+	ExternalID   string
+}
+
+// Writes the attempt state of the operation. A row of a newer attempt stays as it is, so an older
+// result never replaces it. No row is written when the operation has no runtime object.
+func (q *Queries) SaveAttempt(ctx context.Context, db DBTX, arg SaveAttemptParams) (int64, error) {
+	result, err := db.Exec(ctx, saveAttempt,
+		arg.Attempt,
+		arg.ExpiresAt,
+		arg.Dead,
+		arg.Unconfirmed,
+		arg.Failures,
+		arg.NextAt,
+		arg.ExternalKind,
+		arg.ExternalID,
+	)
 	if err != nil {
 		return 0, err
 	}
