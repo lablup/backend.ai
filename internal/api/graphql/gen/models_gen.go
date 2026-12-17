@@ -7447,6 +7447,14 @@ type LoginSessionStatusEnumFilter struct {
 	NotIn []LoginSessionStatus `json:"notIn,omitempty" validate:"omitnil,min=1"`
 }
 
+// Added in 27.01.0. The version of the manager that answers. It is not a node.
+type ManagerVersion struct {
+	// The release version the binary was built with. `devel` for a binary built without one.
+	Version string `json:"version"`
+	// The commit the binary was built from. `unknown` when the build does not know it.
+	Commit string `json:"commit"`
+}
+
 // Added in 27.01.0. A PromQL template an administrator stores. A user runs it for a scope the user may read.
 type MetricPreset struct {
 	// The Globally Unique ID of this object

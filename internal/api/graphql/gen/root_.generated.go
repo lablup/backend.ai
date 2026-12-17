@@ -1657,6 +1657,11 @@ type ComplexityRoot struct {
 		TotalCount func(childComplexity int) int
 	}
 
+	ManagerVersion struct {
+		Commit  func(childComplexity int) int
+		Version func(childComplexity int) int
+	}
+
 	MetricPreset struct {
 		Category      func(childComplexity int) int
 		CategoryID    func(childComplexity int) int
@@ -3195,6 +3200,7 @@ type ComplexityRoot struct {
 		Image                                    func(childComplexity int, id uuid.UUID) int
 		Kernel                                   func(childComplexity int, id uuid.UUID) int
 		LoginClientType                          func(childComplexity int, id uuid.UUID) int
+		ManagerVersion                           func(childComplexity int) int
 		MetricPreset                             func(childComplexity int, id uuid.UUID) int
 		MetricPresetCategory                     func(childComplexity int, id uuid.UUID) int
 		ModelCard                                func(childComplexity int, id uuid.UUID) int
@@ -11046,6 +11052,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.LoginSessionPage.TotalCount(childComplexity), true
+
+	case "ManagerVersion.commit":
+		if e.ComplexityRoot.ManagerVersion.Commit == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ManagerVersion.Commit(childComplexity), true
+	case "ManagerVersion.version":
+		if e.ComplexityRoot.ManagerVersion.Version == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ManagerVersion.Version(childComplexity), true
 
 	case "MetricPreset.category":
 		if e.ComplexityRoot.MetricPreset.Category == nil {
@@ -20627,6 +20646,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.LoginClientType(childComplexity, args["id"].(uuid.UUID)), true
+	case "Query.managerVersion":
+		if e.ComplexityRoot.Query.ManagerVersion == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.ManagerVersion(childComplexity), true
 	case "Query.metricPreset":
 		if e.ComplexityRoot.Query.MetricPreset == nil {
 			break
@@ -43434,6 +43459,27 @@ extend type Mutation {
   unblockUserLogin(id: UUID!): User!
 }
 `, BuiltIn: false},
+	{Name: "../../../../api/graphql/manager.graphqls", Input: `"""
+Added in 27.01.0. The version of the manager that answers. It is not a node.
+"""
+type ManagerVersion {
+  """
+  The release version the binary was built with. ` + "`" + `devel` + "`" + ` for a binary built without one.
+  """
+  version: String!
+  """
+  The commit the binary was built from. ` + "`" + `unknown` + "`" + ` when the build does not know it.
+  """
+  commit: String!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Read the version and the commit of the manager. It reads no database. The GraphQL endpoint needs a logged-in caller; a client before the login reads the same values with ` + "`" + `GET /v2/manager/version` + "`" + `.
+  """
+  managerVersion: ManagerVersion!
+}
+`, BuiltIn: false},
 	{Name: "../../../../api/graphql/metric_preset.graphqls", Input: `"""
 Added in 27.01.0. What a metric preset reads: ` + "`" + `SESSION` + "`" + ` (the metrics of sessions, such as the use of a container or the metrics of a model service) or ` + "`" + `AGENT` + "`" + ` (the metrics of nodes). A preset with no target type runs only as a whole-system query.
 """
@@ -64908,6 +64954,16 @@ func (ec *executionContext) childFields_LoginSessionPage(ctx context.Context, fi
 		return ec.fieldContext_LoginSessionPage_totalCount(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type LoginSessionPage", field.Name)
+}
+
+func (ec *executionContext) childFields_ManagerVersion(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "version":
+		return ec.fieldContext_ManagerVersion_version(ctx, field)
+	case "commit":
+		return ec.fieldContext_ManagerVersion_commit(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ManagerVersion", field.Name)
 }
 
 func (ec *executionContext) childFields_MetricPreset(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

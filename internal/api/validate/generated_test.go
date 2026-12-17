@@ -50,6 +50,7 @@ import (
 	loginclienttypesgen "github.com/lablup/backend.ai/internal/api/rest/loginclienttypes/gen"
 	loginhistorygen "github.com/lablup/backend.ai/internal/api/rest/loginhistory/gen"
 	loginsessionsgen "github.com/lablup/backend.ai/internal/api/rest/loginsessions/gen"
+	managergen "github.com/lablup/backend.ai/internal/api/rest/manager/gen"
 	metricpresetsgen "github.com/lablup/backend.ai/internal/api/rest/metricpresets/gen"
 	modelcardsgen "github.com/lablup/backend.ai/internal/api/rest/modelcards/gen"
 	networksgen "github.com/lablup/backend.ai/internal/api/rest/networks/gen"
@@ -128,6 +129,7 @@ func restServers() map[string]reflect.Type {
 		"loginclienttypes":                reflect.TypeFor[loginclienttypesgen.StrictServerInterface](),
 		"loginhistory":                    reflect.TypeFor[loginhistorygen.StrictServerInterface](),
 		"loginsessions":                   reflect.TypeFor[loginsessionsgen.StrictServerInterface](),
+		"manager":                         reflect.TypeFor[managergen.StrictServerInterface](),
 		"metricpresets":                   reflect.TypeFor[metricpresetsgen.StrictServerInterface](),
 		"modelcards":                      reflect.TypeFor[modelcardsgen.StrictServerInterface](),
 		"networks":                        reflect.TypeFor[networksgen.StrictServerInterface](),

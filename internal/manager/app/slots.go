@@ -7,6 +7,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/validate"
+	"github.com/lablup/backend.ai/internal/domain/buildinfo"
 )
 
 // slot is the place of one entity in the manager: the store it builds, the REST tag it mounts
@@ -153,6 +154,7 @@ func newSlots() []slot {
 		&loginClientTypeSlot{},
 		&loginHistorySlot{},
 		&loginSessionSlot{},
+		&managerSlot{info: buildinfo.Read()},
 		&metricPresetSlot{},
 		&modelCardSlot{},
 		&networkSlot{},
