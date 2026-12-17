@@ -26,6 +26,10 @@ const (
 	defaultRequestTTL       = 30 * time.Minute
 	defaultExpiryStep       = 10 * time.Minute
 	defaultKeyRefresh       = time.Minute
+	defaultHeartbeatEvery   = 30 * time.Second
+	defaultRetryBase        = 30 * time.Second
+	defaultRetryMax         = 10 * time.Minute
+	heartbeatMarginFactor   = 2
 	defaultMaxResponseBytes = 8 << 20
 
 	// maxListOperations is the number of operation ids a listOperations call takes at most (the
@@ -39,25 +43,23 @@ const (
 	pathListOperations = "/v1/operations/search"
 )
 
-// The error codes of a failed state that the next attempt can fix: the Storage Proxy worker did
-// not hold the key version of the request, was interrupted, ran a newer request instead, or could
-// not reach the storage (the error codes of the failed state in BEP-1100). Any other code is a
-// final answer.
+// The error codes of a failed state that the next attempt fixes, as the Storage Proxy worker writes
+// them: it did not hold the key version of the request, was interrupted, or ran a newer request
+// instead (the error codes of the failed state in BEP-1100). Any other code is a final answer.
 const (
-	CodeUnknownKeyVersion  = "unknown_key_version"
-	CodeInterrupted        = "interrupted"
-	CodeSuperseded         = "superseded"
-	CodeStorageUnavailable = "storage_unavailable"
+	codeUnknownKeyVersion = "unknown_key_version"
+	codeInterrupted       = "interrupted"
+	codeSuperseded        = "superseded"
 )
 
 // CodeRejected is the code of the failed status of a request the Storage Proxy api refuses with a
-// 400 or a 404: the same request is refused again, so it is not asked again.
+// 400: the same request is refused again, so it is not asked again.
 const CodeRejected = "request_rejected"
 
 // transient reports whether a failed state with the code is followed by a new attempt.
 func transient(code string) bool {
 	switch code {
-	case CodeUnknownKeyVersion, CodeInterrupted, CodeSuperseded, CodeStorageUnavailable:
+	case codeUnknownKeyVersion, codeInterrupted, codeSuperseded:
 		return true
 	}
 	return false
@@ -111,6 +113,47 @@ type KeySource interface {
 	WorkerKeys(ctx context.Context, proxy uuid.UUID) ([]storageproxy.Key, error)
 }
 
+// AttemptStore keeps the attempt state of the operations (vfolder.Attempt), so a restart resumes
+// from it. Attempts returns the state of the ids that have one. SaveAttempt writes it, keeps a newer
+// attempt it holds, and is an error for an operation the store does not know.
+type AttemptStore interface {
+	Attempts(ctx context.Context, ids []string) (map[string]vfolder.Attempt, error)
+	SaveAttempt(ctx context.Context, id string, a vfolder.Attempt) error
+}
+
+// MemoryAttempts is an AttemptStore in memory, for the tests and for a worker with no database. Its
+// state does not survive the process.
+type MemoryAttempts struct {
+	mu   sync.Mutex
+	rows map[string]vfolder.Attempt
+}
+
+// Attempts returns the state of the ids that have one.
+func (m *MemoryAttempts) Attempts(_ context.Context, ids []string) (map[string]vfolder.Attempt, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make(map[string]vfolder.Attempt, len(ids))
+	for _, id := range ids {
+		if a, ok := m.rows[id]; ok {
+			out[id] = a
+		}
+	}
+	return out, nil
+}
+
+// SaveAttempt writes the state, unless the one held is of a newer attempt.
+func (m *MemoryAttempts) SaveAttempt(_ context.Context, id string, a vfolder.Attempt) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.rows == nil {
+		m.rows = map[string]vfolder.Attempt{}
+	}
+	if old, ok := m.rows[id]; !ok || old.Number <= a.Number {
+		m.rows[id] = a
+	}
+	return nil
+}
+
 // Options tune the Client. A zero field takes its default.
 type Options struct {
 	// HTTPClient sends the requests. Nil is a client with Timeout.
@@ -129,6 +172,19 @@ type Options struct {
 	KeyRefresh time.Duration
 	// MaxResponseBytes is the size of the largest response read. Zero means 8 MiB.
 	MaxResponseBytes int64
+	// Attempts keeps the attempt state of the operations. Nil is MemoryAttempts: a restart then
+	// forgets the attempts, and an attempt sent before it can be sent again.
+	Attempts AttemptStore
+	// HeartbeatInterval is how often the Storage Proxy worker updates its heartbeat. Zero means 30s.
+	HeartbeatInterval time.Duration
+	// HeartbeatMargin is how far past the expiry of an unrun request the heartbeat must be before
+	// the request is taken as left unrun. Zero means two HeartbeatIntervals.
+	HeartbeatMargin time.Duration
+	// RetryBase and RetryMax bound the wait before the next attempt after a failed state the next
+	// attempt fixes: RetryBase after the first, doubled for each failure in a row, at most RetryMax.
+	// Zero means 30s and 10m.
+	RetryBase time.Duration
+	RetryMax  time.Duration
 	// Contract is the checks of the Storage Proxy files (the longest request ttl, the largest file).
 	Contract storageproxy.Options
 }
@@ -145,6 +201,13 @@ func (o Options) Complete() (Options, error) {
 	o.ExpiryStep = cmp.Or(o.ExpiryStep, defaultExpiryStep)
 	o.KeyRefresh = cmp.Or(o.KeyRefresh, defaultKeyRefresh)
 	o.MaxResponseBytes = cmp.Or(o.MaxResponseBytes, defaultMaxResponseBytes)
+	o.HeartbeatInterval = cmp.Or(o.HeartbeatInterval, defaultHeartbeatEvery)
+	o.HeartbeatMargin = cmp.Or(o.HeartbeatMargin, heartbeatMarginFactor*o.HeartbeatInterval)
+	o.RetryBase = cmp.Or(o.RetryBase, defaultRetryBase)
+	o.RetryMax = cmp.Or(o.RetryMax, defaultRetryMax)
+	if o.Attempts == nil {
+		o.Attempts = &MemoryAttempts{}
+	}
 	if o.Now == nil {
 		o.Now = time.Now
 	}
@@ -158,6 +221,8 @@ func (o Options) Complete() (Options, error) {
 		return Options{}, fmt.Errorf("storage proxy: request ttl %s is not at least twice the expiry step %s, in whole seconds", o.RequestTTL, o.ExpiryStep)
 	case o.RequestTTL > o.Contract.MaxRequestTTL:
 		return Options{}, fmt.Errorf("storage proxy: request ttl %s is over the longest ttl %s", o.RequestTTL, o.Contract.MaxRequestTTL)
+	case o.HeartbeatInterval < 0 || o.HeartbeatMargin < 0 || o.RetryBase < 0 || o.RetryMax < o.RetryBase:
+		return Options{}, errors.New("storage proxy: the heartbeat interval and margin and the retry base must not be negative, and the retry max is at least the base")
 	case o.KeyRefresh < 0 || o.MaxResponseBytes < 1:
 		return Options{}, errors.New("storage proxy: key refresh and max response bytes must be positive")
 	}
@@ -171,19 +236,18 @@ func (o Options) Complete() (Options, error) {
 // its own operation, never a report. A volume no configured Storage Proxy serves is an error.
 // Build it with New.
 //
-// The Client numbers the attempts of an operation. An attempt is requested again only when the
-// Storage Proxy has reported it failed with a code the next attempt fixes, or when its request is
-// gone: it has expired, nothing claimed it, and the heartbeat of the Storage Proxy worker is later
-// than the expiry, so the worker was alive and did not run it. While an attempt is not known to be
-// dead, a request of the operation sends the same bytes again, and a Storage Proxy that holds other
-// bytes under the name is taken as holding the request.
+// The Client numbers the attempts of an operation and keeps them in the AttemptStore, written
+// before the request is sent. An attempt is requested again only when the Storage Proxy has reported
+// it failed with a code the next attempt fixes (after a backoff), or when its request is gone: it has
+// expired, nothing claimed it, and the heartbeat of the Storage Proxy worker is later than the
+// expiry by HeartbeatMargin, so the worker was alive and did not run it. While an attempt is not
+// known to be dead, a request of the operation sends the same bytes again, with the expiry saved, and
+// a Storage Proxy that holds other bytes under the name is taken as holding the request.
 type Client struct {
 	byVolume map[string]*target
 	keys     KeySource
 	opts     Options
-
-	mu  sync.Mutex
-	ops map[string]operation
+	attempts AttemptStore
 }
 
 // target is one Storage Proxy and the keys it holds.
@@ -202,9 +266,13 @@ func (t *target) cached() (keySet, time.Time) {
 	return t.set, t.at
 }
 
+// store keeps the keys read at at, unless the keys held were read later.
 func (t *target) store(set keySet, at time.Time) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if at.Before(t.at) {
+		return
+	}
 	t.set, t.at = set, at
 }
 
@@ -213,15 +281,6 @@ func (t *target) store(set keySet, at time.Time) {
 type keySet struct {
 	signer   storageproxy.Key
 	verifier *storageproxy.Verifier
-}
-
-// operation is what the Client remembers of an operation it requested: the latest attempt, the
-// expiry of its request in unix seconds, and whether it is known dead (the next request is the
-// next attempt).
-type operation struct {
-	attempt int
-	expires int64
-	dead    bool
 }
 
 // New returns the Client of the Storage Proxies in configs. A volume belongs to one of them.
@@ -236,7 +295,7 @@ func New(configs []Config, keys KeySource, opts Options) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &Client{byVolume: map[string]*target{}, keys: keys, opts: opts, ops: map[string]operation{}}
+	c := &Client{byVolume: map[string]*target{}, keys: keys, opts: opts, attempts: opts.Attempts}
 	for _, cfg := range configs {
 		if err := cfg.Validate(); err != nil {
 			return nil, err
@@ -315,40 +374,68 @@ func refused(id, code, msg string) vfolder.Status {
 	return vfolder.Status{ID: id, State: vfolder.ObservedFailed, Code: code, Message: msg}
 }
 
-// start is where a request begins: the attempt to send and the expiry to send it with (0 for a
-// new request, whose expiry is cut from now), or the status of an operation the Storage Proxy
-// already reports, which is not requested again.
+// start is where a request begins: the attempt to send and the expiry to send it with, whether the
+// attempt is new, or the status of an operation the Storage Proxy already reports, or a wait.
 type start struct {
-	attempt int
-	expires int64
-	known   *vfolder.Status
+	attempt  int
+	fresh    bool
+	failures int
+	known    *vfolder.Status
+	wait     bool
+}
+
+// attemptOf is the attempt state of an operation: the row, and whether there is one.
+type attemptOf struct {
+	vfolder.Attempt
+	found bool
+}
+
+func (c *Client) load(ctx context.Context, ids []string) (map[string]vfolder.Attempt, error) {
+	m, err := c.attempts.Attempts(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("read the attempts of the storage operations: %w", err)
+	}
+	return m, nil
+}
+
+func (c *Client) save(ctx context.Context, id string, a vfolder.Attempt) error {
+	if err := c.attempts.SaveAttempt(ctx, id, a); err != nil {
+		return fmt.Errorf("save the attempt of the storage operation %s: %w", id, err)
+	}
+	return nil
 }
 
 // submit signs the request and sends it, for the attempt plan names. The attempt and its expiry
-// are remembered before the request goes out, so a request whose answer is lost is sent again with
-// the same bytes. A Storage Proxy that holds other bytes under the name holds this request.
+// are saved before the request goes out, so a restart, and a request whose answer is lost, send the
+// same bytes again. A Storage Proxy that holds other bytes under the name holds this request.
 func (c *Client) submit(ctx context.Context, t *target, path string, r storageproxy.Request) (vfolder.Status, error) {
 	set, err := c.keySet(ctx, t)
 	if err != nil {
 		return vfolder.Status{}, err
 	}
-	s, err := c.plan(ctx, t, set, vfolder.OperationQuery{ID: r.OperationID, Volume: r.Volume})
+	rows, err := c.load(ctx, []string{r.OperationID})
 	if err != nil {
 		return vfolder.Status{}, err
 	}
-	if s.known != nil {
+	cur, found := rows[r.OperationID]
+	s, err := c.plan(ctx, t, planInput{set: set, q: vfolder.OperationQuery{ID: r.OperationID, Volume: r.Volume}, cur: attemptOf{cur, found}})
+	if err != nil {
+		return vfolder.Status{}, err
+	}
+	switch {
+	case s.known != nil:
 		return *s.known, nil
-	}
-	fresh := s.expires == 0
-	if fresh {
-		s.expires = c.expiry()
-	}
-	if c.opts.Now().Unix() >= s.expires {
-		// The request is expired and the Storage Proxy worker has not shown it is back: there is
-		// nothing to send until the poll finds the request gone.
+	case s.wait:
 		return vfolder.Status{ID: r.OperationID, State: vfolder.ObservedRunning}, nil
 	}
-	r.Attempt, r.ExpiresAt = s.attempt, s.expires
+	sent := cur
+	if s.fresh {
+		sent = vfolder.Attempt{Number: s.attempt, ExpiresAt: c.expiry(), Unconfirmed: true, Failures: s.failures}
+		if err := c.save(ctx, r.OperationID, sent); err != nil {
+			return vfolder.Status{}, err
+		}
+	}
+	r.Attempt, r.ExpiresAt = sent.Number, sent.ExpiresAt.Unix()
 	name := storageproxy.FileName(r.OperationID, r.Attempt)
 	signed, err := storageproxy.Sign(set.signer, r)
 	if err != nil {
@@ -358,7 +445,6 @@ func (c *Client) submit(ctx context.Context, t *target, path string, r storagepr
 	if err != nil {
 		return vfolder.Status{}, fmt.Errorf("encode the request %s: %w", name, err)
 	}
-	c.remember(r.OperationID, operation{attempt: r.Attempt, expires: r.ExpiresAt})
 	res, err := c.call(ctx, t, path, body)
 	if err != nil {
 		return vfolder.Status{}, err
@@ -368,85 +454,106 @@ func (c *Client) submit(ctx context.Context, t *target, path string, r storagepr
 		if err := res.checkAccepted(t, r.OperationID, r.Attempt); err != nil {
 			return vfolder.Status{}, err
 		}
-		return vfolder.Status{ID: r.OperationID, State: vfolder.ObservedRunning}, nil
+		return c.confirmed(ctx, r.OperationID, sent)
 	case res.status == http.StatusConflict && res.problem.code == storageproxy.NewRequestConflict().Code():
-		// The name holds a request with other bytes: an earlier request of this attempt, whose
-		// expiry is not known. It runs, or its state shows, so the attempt does not advance.
-		c.remember(r.OperationID, operation{attempt: r.Attempt, expires: c.opts.Now().Add(c.opts.RequestTTL).Unix()})
-		return vfolder.Status{ID: r.OperationID, State: vfolder.ObservedRunning}, nil
-	case res.status == http.StatusBadRequest || res.status == http.StatusNotFound:
-		c.forget(r.OperationID)
+		// The name holds a request with other bytes: an earlier request of this attempt. It runs, or
+		// its state shows, so the attempt does not advance and the expiry stays the one saved.
+		return c.confirmed(ctx, r.OperationID, sent)
+	case res.status == http.StatusBadRequest:
+		// The same request is refused again, so it is not asked again.
+		sent.Unconfirmed = false
+		if err := c.save(ctx, r.OperationID, sent); err != nil {
+			return vfolder.Status{}, err
+		}
 		return refused(r.OperationID, CodeRejected, res.failure(t, name).Error()), nil
+	case res.status == http.StatusNotFound:
+		return vfolder.Status{}, fmt.Errorf("%w; the volume %q is not owned by the Storage Proxy %s, check its config", res.failure(t, name), r.Volume, t.cfg.Name)
 	}
 	return vfolder.Status{}, res.failure(t, name)
 }
 
-// plan decides where the request of an operation begins. An attempt known dead is followed by the
-// next one; a live attempt whose request has not expired is sent again as it was. Otherwise the
-// Storage Proxy is asked, and its state of the operation decides: a running or succeeded state is
-// the answer, a failed state the Storage Proxy fixes by a new attempt is followed by one, a final
-// failure is returned as it is and the next request after it takes the next attempt, and no state
-// begins with the first attempt, or continues the attempt of the memory.
-func (c *Client) plan(ctx context.Context, t *target, set keySet, q vfolder.OperationQuery) (start, error) {
-	op, known := c.recall(q.ID)
-	switch {
-	case known && op.dead:
-		return start{attempt: op.attempt + 1}, nil
-	case known && c.opts.Now().Unix() < op.expires:
-		return start{attempt: op.attempt, expires: op.expires}, nil
+// confirmed saves that the Storage Proxy has the request of the attempt, and returns running.
+func (c *Client) confirmed(ctx context.Context, id string, a vfolder.Attempt) (vfolder.Status, error) {
+	if a.Unconfirmed {
+		a.Unconfirmed = false
+		if err := c.save(ctx, id, a); err != nil {
+			return vfolder.Status{}, err
+		}
 	}
-	ans, err := c.read(ctx, t, set, []vfolder.OperationQuery{q})
+	return vfolder.Status{ID: id, State: vfolder.ObservedRunning}, nil
+}
+
+// planInput is what plan decides on: the keys, the operation and its attempt state.
+type planInput struct {
+	set keySet
+	q   vfolder.OperationQuery
+	cur attemptOf
+}
+
+// plan decides where the request of an operation begins. An operation with no attempt state was
+// never requested (the state is saved before the first request): it begins with the first attempt.
+// An attempt known dead is followed by the next one, after its backoff. A live attempt whose request
+// has not expired is sent again as it was. Otherwise the Storage Proxy is asked, and its state of
+// the operation decides, as judge says.
+func (c *Client) plan(ctx context.Context, t *target, in planInput) (start, error) {
+	now := c.opts.Now()
+	a := in.cur
+	switch {
+	case !a.found:
+		return start{attempt: 1, fresh: true}, nil
+	case a.Dead:
+		return c.after(a.Attempt, now), nil
+	case now.Before(a.ExpiresAt):
+		return start{attempt: a.Number}, nil
+	}
+	ans, err := c.read(ctx, t, readInput{set: in.set, queries: []vfolder.OperationQuery{in.q}, known: map[string]vfolder.Attempt{in.q.ID: a.Attempt}})
 	if err != nil {
 		return start{}, err
 	}
-	r := ans.found[q.ID]
+	r := ans.found[in.q.ID]
 	if r.err != nil {
 		return start{}, r.err
 	}
-	out := c.judge(q.ID, r.v, ans.beat)
-	switch {
-	case out.resend:
-		next := 1
-		if op, ok := c.recall(q.ID); ok {
-			next = op.attempt + 1
+	out := c.judge(r.v, a, ans.beat)
+	if out.next != nil {
+		if err := c.save(ctx, in.q.ID, *out.next); err != nil {
+			return start{}, err
 		}
-		return start{attempt: next}, nil
+		a = attemptOf{*out.next, true}
+	}
+	switch {
 	case out.report:
 		st := out.status
-		if st.State == vfolder.ObservedFailed {
-			c.remember(q.ID, operation{attempt: r.v.attempt, dead: true})
-		} else {
-			c.forget(q.ID)
-		}
 		return start{known: &st}, nil
+	case out.resend:
+		return c.after(a.Attempt, now), nil
 	}
-	// The attempt of the memory has expired with no state and the worker is not back: wait.
-	return start{attempt: op.attempt, expires: op.expires}, nil
+	return start{wait: true}, nil
+}
+
+// after is the start that follows the dead attempt a: the next attempt, or a wait until its
+// backoff has passed.
+func (c *Client) after(a vfolder.Attempt, now time.Time) start {
+	if now.Before(a.NextAt) {
+		return start{wait: true}
+	}
+	return start{attempt: a.Number + 1, fresh: true, failures: a.Failures}
 }
 
 // expiry is the expiry of a request made now, cut to the expiry step.
-func (c *Client) expiry() int64 {
+func (c *Client) expiry() time.Time {
 	step := int64(c.opts.ExpiryStep / time.Second)
-	return c.opts.Now().Unix()/step*step + int64(c.opts.RequestTTL/time.Second)
+	return time.Unix(c.opts.Now().Unix()/step*step+int64(c.opts.RequestTTL/time.Second), 0)
 }
 
-func (c *Client) remember(id string, op operation) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.ops[id] = op
-}
-
-func (c *Client) forget(id string) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	delete(c.ops, id)
-}
-
-func (c *Client) recall(id string) (operation, bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	op, ok := c.ops[id]
-	return op, ok
+// backoff is the wait after the failures-th failed state in a row: RetryBase, doubled for each
+// failure before it, at most RetryMax.
+func (c *Client) backoff(failures int) time.Duration {
+	d := c.opts.RetryBase
+	for i := 1; i < failures && d < c.opts.RetryMax; i++ {
+		d *= 2
+	}
+	return min(d, c.opts.RetryMax)
 }
 
 // ListOperations reads the states of the operations of queries, from the Storage Proxy that
@@ -489,12 +596,22 @@ func failedAll(queries []vfolder.OperationQuery, err error) []vfolder.Listing {
 	return out
 }
 
-// listChunk asks one Storage Proxy about the operations of queries, and judges each state.
+// listChunk asks one Storage Proxy about the operations of queries, and judges each state with the
+// attempt state of the operation. The state judge says to keep is saved.
 func (c *Client) listChunk(ctx context.Context, t *target, set keySet, queries []vfolder.OperationQuery) []vfolder.Listing {
-	ans, err := c.read(ctx, t, set, queries)
+	ids := make([]string, 0, len(queries))
+	for _, q := range queries {
+		ids = append(ids, q.ID)
+	}
+	rows, err := c.load(ctx, ids)
 	if err != nil {
 		return failedAll(queries, err)
 	}
+	ans, err := c.read(ctx, t, readInput{set: set, queries: queries, known: rows})
+	if err != nil {
+		return failedAll(queries, err)
+	}
+	now := c.opts.Now()
 	out := make([]vfolder.Listing, 0, len(queries))
 	for _, q := range queries {
 		r := ans.found[q.ID]
@@ -502,14 +619,22 @@ func (c *Client) listChunk(ctx context.Context, t *target, set keySet, queries [
 			out = append(out, vfolder.Listing{ID: q.ID, Err: r.err})
 			continue
 		}
-		o := c.judge(q.ID, r.v, ans.beat)
+		cur, found := rows[q.ID]
+		o := c.judge(r.v, attemptOf{cur, found}, ans.beat)
+		if o.next != nil {
+			if err := c.save(ctx, q.ID, *o.next); err != nil {
+				out = append(out, vfolder.Listing{ID: q.ID, Err: err})
+				continue
+			}
+			cur = *o.next
+		}
 		switch {
 		case o.resend:
+			if now.Before(cur.NextAt) {
+				continue
+			}
 			out = append(out, vfolder.Listing{ID: q.ID, Resend: true})
 		case o.report:
-			if o.final {
-				c.forget(q.ID)
-			}
 			out = append(out, vfolder.Listing{ID: q.ID, Status: o.status})
 		}
 	}
@@ -520,7 +645,6 @@ func (c *Client) listChunk(ctx context.Context, t *target, set keySet, queries [
 type verified struct {
 	status  vfolder.Status
 	attempt int
-	failed  bool
 }
 
 // reading is what a read found for one operation: a verified state, none (absent, or of an older
@@ -537,17 +661,23 @@ type answer struct {
 	beat  time.Time
 }
 
-// read asks one Storage Proxy for the states of the operations of queries and verifies each: the
+// readInput is what a read asks: the keys, the operations, and their attempt state.
+type readInput struct {
+	set     keySet
+	queries []vfolder.OperationQuery
+	known   map[string]vfolder.Attempt
+}
+
+// read asks one Storage Proxy for the states of the operations of in.queries and verifies each: the
 // state is of the operation asked, of this Storage Proxy and of the volume of its query, and its
 // signature is made with a worker key. It also returns the heartbeat of the Storage Proxy worker.
 // An error is the failure of the whole answer. A state that does not verify is the error of its own
-// operation. A state of an older attempt than the one remembered is not reported yet and is left
-// out; a state of a newer attempt is the one of an attempt requested before the memory was lost, and
-// is adopted.
-func (c *Client) read(ctx context.Context, t *target, set keySet, queries []vfolder.OperationQuery) (answer, error) {
-	ids := make([]string, 0, len(queries))
-	volumes := make(map[string]string, len(queries))
-	for _, q := range queries {
+// operation. A state of an older attempt than the one saved is left out; a state of a newer attempt
+// is the one of an attempt requested before the saved state was written, and is adopted.
+func (c *Client) read(ctx context.Context, t *target, in readInput) (answer, error) {
+	ids := make([]string, 0, len(in.queries))
+	volumes := make(map[string]string, len(in.queries))
+	for _, q := range in.queries {
 		ids = append(ids, q.ID)
 		volumes[q.ID] = q.Volume
 	}
@@ -574,7 +704,7 @@ func (c *Client) read(ctx context.Context, t *target, set keySet, queries []vfol
 	if list.Heartbeat.UpdatedAt.IsZero() {
 		return answer{}, fmt.Errorf("the list of operations of the Storage Proxy %s has no heartbeat", t.cfg.Name)
 	}
-	found := make(map[string]reading, len(queries))
+	found := make(map[string]reading, len(in.queries))
 	for _, raw := range list.Operations {
 		var head struct {
 			OperationID string `json:"operation_id"`
@@ -590,83 +720,102 @@ func (c *Client) read(ctx context.Context, t *target, set keySet, queries []vfol
 			found[head.OperationID] = reading{err: fmt.Errorf("the Storage Proxy %s returned two states of %s", t.cfg.Name, head.OperationID)}
 			continue
 		}
-		found[head.OperationID] = c.verify(t, set, raw, vfolder.OperationQuery{ID: head.OperationID, Volume: volume})
+		found[head.OperationID] = c.verify(t, in, raw, vfolder.OperationQuery{ID: head.OperationID, Volume: volume})
 	}
 	return answer{found: found, beat: list.Heartbeat.UpdatedAt}, nil
 }
 
-func (c *Client) verify(t *target, set keySet, raw []byte, q vfolder.OperationQuery) reading {
+func (c *Client) verify(t *target, in readInput, raw []byte, q vfolder.OperationQuery) reading {
 	id, volume := q.ID, q.Volume
-	peek, err := set.verifier.ParseState(raw)
+	peek, err := in.set.verifier.ParseState(raw)
 	if err != nil {
 		return reading{err: fmt.Errorf("the state of %s of the Storage Proxy %s: %w", id, t.cfg.Name, err)}
 	}
-	st, err := set.verifier.VerifyState(raw, storageproxy.ExpectedState{
+	st, err := in.set.verifier.VerifyState(raw, storageproxy.ExpectedState{
 		FileID:         storageproxy.FileID{OperationID: id, Attempt: peek.Attempt},
 		StorageProxyID: t.cfg.ID, Volume: volume,
 	})
 	if err != nil {
 		return reading{err: fmt.Errorf("the state of %s of the Storage Proxy %s: %w", id, t.cfg.Name, err)}
 	}
-	if last, ok := c.recall(id); ok && st.Attempt < last.attempt {
+	if last, ok := in.known[id]; ok && st.Attempt < last.Number {
 		return reading{}
 	}
 	status, err := statusOf(st)
 	if err != nil {
 		return reading{err: err}
 	}
-	return reading{v: &verified{status: status, attempt: st.Attempt, failed: st.State == storageproxy.StateFailed}}
+	return reading{v: &verified{status: status, attempt: st.Attempt}}
 }
 
-// outcome is what the state of an operation, with the memory and the heartbeat, comes to: a status
-// to report (final when the operation is over), or a request of the next attempt, or nothing.
+// outcome is what the state of an operation, with its attempt state and the heartbeat, comes to: a
+// status to report, or a request of the next attempt, or nothing. next is the attempt state to
+// save, when it changes.
 type outcome struct {
 	status vfolder.Status
 	report bool
-	final  bool
 	resend bool
+	next   *vfolder.Attempt
 }
 
-// judge decides what the state v of the operation id (nil when none) and the heartbeat mean, and
-// updates the memory. A running state is reported and its attempt remembered. A succeeded state,
-// and a failed state with a code the next attempt does not fix, are reported as final. A failed
-// state with a code it fixes makes the attempt dead, and the operation is to be requested again.
-// With no state, the request is asked again when nothing is known of the operation (the memory is
-// lost) or its attempt is dead, and when the request of the attempt has expired and the heartbeat
-// is later than the expiry, so the Storage Proxy worker was alive and left it unrun.
-func (c *Client) judge(id string, v *verified, beat time.Time) outcome {
-	op, known := c.recall(id)
+// judge decides what the state v of an operation (nil when none), its attempt state and the
+// heartbeat mean. It saves nothing; the caller saves next.
+//
+//   - A succeeded state is reported, and a failed state with a code the next attempt does not fix is
+//     reported and makes the attempt dead, so the request made after it takes the next attempt.
+//   - A failed state with a code the next attempt fixes makes the attempt dead and counts a failure;
+//     the next attempt is not before the backoff of the failures, and the operation is to be
+//     requested again.
+//   - A running state is reported, and its attempt, newer than the one saved or not, becomes the
+//     saved one, confirmed and with no failures.
+//   - With no state: an operation with no attempt state, a dead attempt and an attempt not yet
+//     confirmed are requested again. An attempt whose request has expired is dead when the heartbeat
+//     is later than the expiry by the margin, so the Storage Proxy worker was alive and left it
+//     unrun; before that it is waited for.
+func (c *Client) judge(v *verified, a attemptOf, beat time.Time) outcome {
+	now := c.opts.Now()
 	if v != nil {
-		switch {
-		case !v.failed && v.status.State == vfolder.ObservedSucceeded:
-			return outcome{status: v.status, report: true, final: true}
-		case !v.failed:
-			expires := op.expires
-			if !known || op.attempt != v.attempt {
-				expires = c.opts.Now().Add(c.opts.RequestTTL).Unix()
-			}
-			c.remember(id, operation{attempt: v.attempt, expires: expires})
-			return outcome{status: v.status, report: true}
-		case transient(v.status.Code):
-			c.remember(id, operation{attempt: v.attempt, dead: true})
-			return outcome{resend: true}
+		cur := a.Attempt
+		if !a.found || a.Number != v.attempt {
+			cur = vfolder.Attempt{Number: v.attempt, ExpiresAt: now.Add(c.opts.RequestTTL), Failures: cur.Failures}
 		}
-		return outcome{status: v.status, report: true, final: true}
+		switch {
+		case v.status.State == vfolder.ObservedSucceeded:
+			return outcome{status: v.status, report: true}
+		case v.status.State == vfolder.ObservedFailed && transient(v.status.Code):
+			if !cur.Dead {
+				cur.Dead, cur.Unconfirmed = true, false
+				cur.Failures++
+				cur.NextAt = now.Add(c.backoff(cur.Failures))
+				return outcome{resend: true, next: &cur}
+			}
+			return outcome{resend: true}
+		case v.status.State == vfolder.ObservedFailed:
+			if cur.Dead {
+				return outcome{status: v.status, report: true}
+			}
+			cur.Dead, cur.Unconfirmed = true, false
+			return outcome{status: v.status, report: true, next: &cur}
+		}
+		if cur.Dead || cur.Unconfirmed || cur.Failures != 0 || !a.found || a.Number != v.attempt {
+			cur.Dead, cur.Unconfirmed, cur.Failures, cur.NextAt = false, false, 0, time.Time{}
+			return outcome{status: v.status, report: true, next: &cur}
+		}
+		return outcome{status: v.status, report: true}
 	}
 	switch {
-	case !known:
+	case !a.found, a.Dead, a.Unconfirmed && now.Before(a.ExpiresAt):
 		return outcome{resend: true}
-	case op.dead:
-		return outcome{resend: true}
-	case c.opts.Now().Unix() >= op.expires && beat.Unix() >= op.expires:
-		c.remember(id, operation{attempt: op.attempt, dead: true})
-		return outcome{resend: true}
+	case !now.Before(a.ExpiresAt) && !beat.Before(a.ExpiresAt.Add(c.opts.HeartbeatMargin)):
+		a.Dead = true
+		return outcome{resend: true, next: &a.Attempt}
 	}
 	return outcome{}
 }
 
 // statusOf converts a verified state to the status of the Machine. A succeeded create or clone
-// has the relative path of the folder.
+// has the relative path of the folder; with none, it is a failed status with vfolder.CodePathMissing,
+// so the operation ends and the folder is not mounted at an unknown path.
 func statusOf(st storageproxy.OperationState) (vfolder.Status, error) {
 	out := vfolder.Status{ID: st.OperationID, Code: st.ErrorCode, Message: st.Message, RelativePath: st.RelativePath}
 	switch st.State {
@@ -679,7 +828,8 @@ func statusOf(st storageproxy.OperationState) (vfolder.Status, error) {
 			return vfolder.Status{}, err
 		}
 		if parts.Operation != storageproxy.OperationPurgeFolder && st.RelativePath == "" {
-			return vfolder.Status{}, fmt.Errorf("the state of %s succeeded with no relative path", st.OperationID)
+			return vfolder.Status{ID: st.OperationID, State: vfolder.ObservedFailed, Code: vfolder.CodePathMissing,
+				Message: "the Storage Proxy reported the folder made with no relative path"}, nil
 		}
 	case storageproxy.StateFailed:
 		out.State = vfolder.ObservedFailed
@@ -693,17 +843,20 @@ func statusOf(st storageproxy.OperationState) (vfolder.Status, error) {
 // the lock of the target. A read that fails leaves the keys read before in use.
 func (c *Client) keySet(ctx context.Context, t *target) (keySet, error) {
 	cur, at := t.cached()
-	if cur.verifier != nil && c.opts.Now().Sub(at) < c.opts.KeyRefresh {
+	began := c.opts.Now()
+	if cur.verifier != nil && began.Sub(at) < c.opts.KeyRefresh {
 		return cur, nil
 	}
 	fresh, err := c.loadKeys(ctx, t)
 	if err != nil {
 		if cur.verifier != nil {
+			// The keys in use stay, and the next read waits KeyRefresh from now.
+			t.store(cur, began)
 			return cur, nil
 		}
 		return keySet{}, err
 	}
-	t.store(fresh, c.opts.Now())
+	t.store(fresh, began)
 	return fresh, nil
 }
 

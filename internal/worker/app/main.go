@@ -113,6 +113,10 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	fs.DurationVar(&o.StorageProxyClient.Timeout, "storage-proxy-timeout", 0, "time limit of a call to a Storage Proxy (default 10s)")
 	fs.DurationVar(&o.StorageProxyClient.RequestTTL, "storage-proxy-request-ttl", 0, "how long a request to a Storage Proxy lives (default 30m)")
 	fs.DurationVar(&o.StorageProxyClient.KeyRefresh, "storage-proxy-key-refresh", 0, "how long the worker keys are used before they are read again (default 1m)")
+	fs.DurationVar(&o.StorageProxyClient.HeartbeatInterval, "storage-proxy-heartbeat-interval", 0, "how often a Storage Proxy worker updates its heartbeat (default 30s)")
+	fs.DurationVar(&o.StorageProxyClient.HeartbeatMargin, "storage-proxy-heartbeat-margin", 0, "how far past the expiry of an unrun request the heartbeat must be before the request is requested again (default two heartbeat intervals)")
+	fs.DurationVar(&o.StorageProxyClient.RetryBase, "storage-proxy-retry-base", 0, "the wait before the next attempt after a failed state the next attempt fixes, doubled for each failure in a row (default 30s)")
+	fs.DurationVar(&o.StorageProxyClient.RetryMax, "storage-proxy-retry-max", 0, "the longest wait before the next attempt (default 10m)")
 	if err := fs.Parse(args); err != nil {
 		return Options{}, err
 	}

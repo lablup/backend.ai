@@ -61,7 +61,7 @@ linters:
         # internal/domain/errcode: defines the error type and its Is, As helpers.
         # internal/routine: cancellation handling.
         # internal/dbtest: test support that probes the database.
-        # internal/manager/app, internal/worker/app: server shutdown and flag.ErrHelp at the process edge.
+        # internal/manager/app, internal/worker/app: server shutdown, flag.ErrHelp at the process edge and config parsing (io.EOF at the end of a config file).
         # internal/storageproxy/app: the same for the Storage Proxy binaries.
         # internal/storageproxy/executor/failure.go: tells why a request failed its verification, why an operation failed and a missing file.
         # internal/storageproxy/volume/failure.go: tells a missing, an existing, a forbidden, a non-empty and a locked file, the end of a

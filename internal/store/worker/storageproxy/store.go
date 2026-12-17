@@ -8,10 +8,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/domain/storageproxy"
+	"github.com/lablup/backend.ai/internal/domain/vfolder"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/storageproxy/internal/sqlgen"
@@ -103,4 +105,46 @@ func (s *Store) InsertWorkerKey(ctx context.Context, proxy uuid.UUID, version in
 		return false, fmt.Errorf("store the worker key %d of the storage proxy %s: %w", version, proxy, err)
 	}
 	return n == 1, nil
+}
+
+// Attempts returns the attempt state of the operations of ids that have one.
+func (s *Store) Attempts(ctx context.Context, ids []string) (map[string]vfolder.Attempt, error) {
+	rows, err := s.q.Attempts(ctx, s.pool, sqlgen.AttemptsParams{ExternalKind: vfolder.ObjectKind, ExternalIds: ids})
+	if err != nil {
+		return nil, fmt.Errorf("read the attempts of %d operations: %w", len(ids), err)
+	}
+	out := make(map[string]vfolder.Attempt, len(rows))
+	for _, r := range rows {
+		out[r.ExternalID] = vfolder.Attempt{
+			Number: int(r.Attempt), ExpiresAt: r.ExpiresAt.Time, Dead: r.Dead, Unconfirmed: r.Unconfirmed,
+			Failures: int(r.Failures), NextAt: r.NextAt.Time,
+		}
+	}
+	return out, nil
+}
+
+// SaveAttempt writes the attempt state of the operation. A stored attempt newer than a is kept and
+// a is dropped. It is an error when the operation has no runtime object: the operation is registered
+// before it is requested.
+func (s *Store) SaveAttempt(ctx context.Context, id string, a vfolder.Attempt) error {
+	n, err := s.q.SaveAttempt(ctx, s.pool, sqlgen.SaveAttemptParams{
+		Attempt: int32(a.Number), ExpiresAt: pgtype.Timestamptz{Time: a.ExpiresAt, Valid: true},
+		Dead: a.Dead, Unconfirmed: a.Unconfirmed, Failures: int32(a.Failures),
+		NextAt:       pgtype.Timestamptz{Time: a.NextAt, Valid: !a.NextAt.IsZero()},
+		ExternalKind: vfolder.ObjectKind, ExternalID: id,
+	})
+	if err != nil {
+		return fmt.Errorf("save the attempt %d of %s: %w", a.Number, id, err)
+	}
+	if n == 1 {
+		return nil
+	}
+	kept, err := s.Attempts(ctx, []string{id})
+	if err != nil {
+		return err
+	}
+	if _, ok := kept[id]; !ok {
+		return fmt.Errorf("save the attempt %d of %s: the operation is not registered", a.Number, id)
+	}
+	return nil
 }

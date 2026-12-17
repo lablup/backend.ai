@@ -18,7 +18,10 @@ import (
 	"github.com/lablup/backend.ai/internal/worker/storageproxyclient/clienttest"
 )
 
-const testPath = "ab/cd/folder"
+const (
+	testPath         = "ab/cd/folder"
+	defaultRetryBase = 30 * time.Second
+)
 
 func newID() entity.VFolderID { return entity.NewID[entity.VFolderKind](uuid.Must(uuid.NewV7())) }
 
@@ -60,24 +63,33 @@ type env struct {
 	server *clienttest.Server
 	keys   *staticKeys
 	clock  *clock
-	client *storageproxyclient.Client
+	// attempts is the attempt state in the database: every Client of the test shares it.
+	attempts *storageproxyclient.MemoryAttempts
+	client   *storageproxyclient.Client
 }
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	k1, k2 := mustKey(t, 1, 'a'), mustKey(t, 2, 'b')
-	e := &env{t: t, server: clienttest.New(t, k1, k2), keys: &staticKeys{keys: []storageproxy.Key{k1, k2}}, clock: &clock{now: time.Unix(1_800_000_000, 0)}}
+	e := &env{t: t, server: clienttest.New(t, k1, k2), keys: &staticKeys{keys: []storageproxy.Key{k1, k2}}, clock: &clock{now: time.Unix(1_800_000_000, 0)}, attempts: &storageproxyclient.MemoryAttempts{}}
 	e.server.SetClock(e.clock.Now)
 	e.client = e.newClient()
 	return e
 }
 
-// newClient returns a Client with no memory of the operations, as after a restart.
+// newClient returns a new Client on the attempt state of the test, as after a restart.
 func (e *env) newClient() *storageproxyclient.Client {
 	e.t.Helper()
+	return e.newClientWith(storageproxyclient.Options{})
+}
+
+// newClientWith is newClient with the options, whose clock and attempt state are the test's.
+func (e *env) newClientWith(opts storageproxyclient.Options) *storageproxyclient.Client {
+	e.t.Helper()
+	opts.Now, opts.Attempts = e.clock.Now, e.attempts
 	c, err := storageproxyclient.New([]storageproxyclient.Config{{
 		ID: e.server.ID, Name: "sp", URL: e.server.URL, Token: clienttest.Token, RequesterUID: 1000, Volumes: []string{clienttest.Volume},
-	}}, e.keys, storageproxyclient.Options{Now: e.clock.Now})
+	}}, e.keys, opts)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -260,18 +272,18 @@ func TestABadStateFailsOnlyItsOwnOperation(t *testing.T) {
 	}
 }
 
-func TestASucceededCreateWithoutAPathIsAnError(t *testing.T) {
+func TestASucceededCreateWithoutAPathFailsTheOperation(t *testing.T) {
 	e := newEnv(t)
 	req := createRequest(newID())
 	if _, err := e.client.CreateFolder(t.Context(), req); err != nil {
 		t.Fatal(err)
 	}
 	e.server.SetState(e.server.Signer, e.server.State(req.OperationID, 1, storageproxy.StateSucceeded))
-	if listed := e.list(e.client, req.OperationID); len(listed) != 1 || listed[0].Err == nil {
-		t.Errorf("ListOperations = %+v, want an error", listed)
+	listed := e.list(e.client, req.OperationID)
+	if len(listed) != 1 || listed[0].Err != nil || listed[0].Resend || listed[0].Status.State != vfolder.ObservedFailed || listed[0].Status.Code != vfolder.CodePathMissing {
+		t.Errorf("ListOperations = %+v, want the operation failed with %s, not an error to retry", listed, vfolder.CodePathMissing)
 	}
 }
-
 func TestAStateOfANewerAttemptIsAdoptedAndOlderOnesAreSkipped(t *testing.T) {
 	e := newEnv(t)
 	req := createRequest(newID())
@@ -347,29 +359,28 @@ func TestALostAnswerIsFollowedByTheSameBytesInALaterStep(t *testing.T) {
 	}
 }
 
-func TestARestartBetweenTheAnswerAndTheStateDoesNotRequestTheNextAttempt(t *testing.T) {
+func TestARestartBetweenTheAnswerAndTheStateResumesTheSavedAttempt(t *testing.T) {
 	e := newEnv(t)
 	req := createRequest(newID())
 	wantRunning(t, mustCreate(t, e.client, req), nil)
+	first := e.server.File(storageproxy.FileName(req.OperationID, 1))
 
 	restarted := e.newClient()
 	e.clock.advance(15 * time.Minute)
-	// With no state and no memory, the poll asks for the request again.
-	listed := e.list(restarted, req.OperationID)
-	if len(listed) != 1 || !listed[0].Resend {
-		t.Fatalf("ListOperations after a restart = %+v, want a resend", listed)
+	// The saved attempt is confirmed and its request has not expired: nothing is asked again.
+	if listed := e.list(restarted, req.OperationID); len(listed) != 0 {
+		t.Fatalf("ListOperations after a restart = %+v, want none", listed)
 	}
-	// The request of attempt 1 exists with other bytes (another expiry): it is taken as the request.
+	// A request of the operation sends the same bytes, with the expiry saved.
 	wantRunning(t, mustCreate(t, restarted, req), nil)
+	if got := e.server.File(storageproxy.FileName(req.OperationID, 1)); !bytes.Equal(got, first) {
+		t.Error("the request file changed after a restart")
+	}
 	if e.server.HasFile(storageproxy.FileName(req.OperationID, 2)) {
 		t.Error("attempt 2 exists after a restart: the next attempt was requested while attempt 1 runs")
 	}
 	if seen := e.server.Seen(); len(seen) != 1 {
 		t.Errorf("requests = %+v, want the one request of attempt 1", seen)
-	}
-	// It is not asked again, and the state that follows is reported.
-	if listed := e.list(restarted, req.OperationID); len(listed) != 0 {
-		t.Errorf("ListOperations after the request is back = %+v, want none", listed)
 	}
 	e.server.SetState(e.server.Signer, e.server.State(req.OperationID, 1, storageproxy.StateRunning))
 	if listed := e.list(restarted, req.OperationID); len(listed) != 1 || listed[0].Status.State != vfolder.ObservedRunning {
@@ -380,16 +391,24 @@ func TestARestartBetweenTheAnswerAndTheStateDoesNotRequestTheNextAttempt(t *test
 		t.Errorf("succeeded = %+v", listed)
 	}
 }
-
-func TestATransientFailureIsFollowedByTheNextAttempt(t *testing.T) {
-	for _, code := range []string{storageproxyclient.CodeUnknownKeyVersion, storageproxyclient.CodeInterrupted, storageproxyclient.CodeSuperseded, storageproxyclient.CodeStorageUnavailable} {
+func TestATransientFailureIsFollowedByTheNextAttemptAfterTheBackoff(t *testing.T) {
+	for _, code := range []string{"unknown_key_version", "interrupted", "superseded"} {
 		t.Run(code, func(t *testing.T) {
 			e := newEnv(t)
 			req := createRequest(newID())
 			wantRunning(t, mustCreate(t, e.client, req), nil)
 			e.fail(req.OperationID, 1, code)
+			// Within the backoff the failed attempt is waited out: no resend, no new attempt.
+			if listed := e.list(e.client, req.OperationID); len(listed) != 0 {
+				t.Fatalf("ListOperations within the backoff = %+v, want none", listed)
+			}
+			wantRunning(t, mustCreate(t, e.client, req), nil)
+			if seen := e.server.Seen(); len(seen) != 1 {
+				t.Fatalf("requests = %+v, want no new attempt within the backoff", seen)
+			}
+			e.clock.advance(defaultRetryBase)
 			if listed := e.list(e.client, req.OperationID); len(listed) != 1 || !listed[0].Resend || listed[0].Status.State != "" {
-				t.Fatalf("ListOperations = %+v, want a resend and no failed status", listed)
+				t.Fatalf("ListOperations after the backoff = %+v, want a resend and no failed status", listed)
 			}
 			wantRunning(t, mustCreate(t, e.client, req), nil)
 			if seen := e.server.Seen(); len(seen) != 2 || seen[1].Attempt != 2 {
@@ -406,8 +425,7 @@ func TestATransientFailureIsFollowedByTheNextAttempt(t *testing.T) {
 		})
 	}
 }
-
-func TestAFinalFailureIsReturnedAsItIsAndTheRequesterDecidesToRetry(t *testing.T) {
+func TestAFinalFailureIsReportedOnceAndTheRequestAfterItTakesTheNextAttempt(t *testing.T) {
 	e := newEnv(t)
 	req := purgeRequest(newID())
 	wantRunning(t, mustCreate2(t, e.client, req), nil)
@@ -415,23 +433,34 @@ func TestAFinalFailureIsReturnedAsItIsAndTheRequesterDecidesToRetry(t *testing.T
 	if listed := e.list(e.client, req.OperationID); len(listed) != 1 || listed[0].Resend || listed[0].Status.State != vfolder.ObservedFailed {
 		t.Fatalf("ListOperations = %+v, want a final failure", listed)
 	}
+	if seen := e.server.Seen(); len(seen) != 1 {
+		t.Fatalf("requests = %+v, want none after the first", seen)
+	}
+	// The requester asks again after its backoff, also after a restart: the next attempt is requested.
+	wantRunning(t, mustCreate2(t, e.newClient(), req), nil)
+	if seen := e.server.Seen(); len(seen) != 2 || seen[1].Attempt != 2 || seen[1].Operation != storageproxy.OperationPurgeFolder || seen[1].Path != testPath || seen[1].RequesterUID != 0 {
+		t.Errorf("requests = %+v, want the purge again with attempt 2 and the path", seen)
+	}
+}
 
-	// After a restart the failed state is the answer: no request is made on its own.
-	restarted := e.newClient()
-	st, err := restarted.PurgeFolder(t.Context(), req)
+func TestAFinalFailureOfAnExpiredAttemptIsReturnedAsItIs(t *testing.T) {
+	e := newEnv(t)
+	req := purgeRequest(newID())
+	wantRunning(t, mustCreate2(t, e.client, req), nil)
+	e.fail(req.OperationID, 1, "busy")
+	e.clock.advance(time.Hour)
+	st, err := e.newClient().PurgeFolder(t.Context(), req)
 	if err != nil || st.State != vfolder.ObservedFailed || st.Code != "busy" {
 		t.Fatalf("PurgeFolder with a failed state = %+v, %v, want it returned as it is", st, err)
 	}
 	if seen := e.server.Seen(); len(seen) != 1 {
 		t.Fatalf("requests = %+v, want none after the first", seen)
 	}
-	// The requester asks again after its backoff: now the next attempt is requested.
-	wantRunning(t, mustCreate2(t, restarted, req), nil)
-	if seen := e.server.Seen(); len(seen) != 2 || seen[1].Attempt != 2 || seen[1].Operation != storageproxy.OperationPurgeFolder || seen[1].Path != testPath || seen[1].RequesterUID != 0 {
-		t.Errorf("requests = %+v, want the purge again with attempt 2 and the path", seen)
+	wantRunning(t, mustCreate2(t, e.newClient(), req), nil)
+	if seen := e.server.Seen(); len(seen) != 2 || seen[1].Attempt != 2 {
+		t.Errorf("requests = %+v, want attempt 2 after the answer", seen)
 	}
 }
-
 func mustCreate2(t *testing.T, c *storageproxyclient.Client, req vfolder.FolderRequest) vfolder.Status {
 	t.Helper()
 	st, err := c.PurgeFolder(t.Context(), req)
@@ -441,29 +470,19 @@ func mustCreate2(t *testing.T, c *storageproxyclient.Client, req vfolder.FolderR
 	return st
 }
 
-func TestAfterARestartTheStorageProxyIsAskedFirst(t *testing.T) {
+func TestAnOperationWithNoSavedAttemptBeginsWithTheFirstAttempt(t *testing.T) {
 	e := newEnv(t)
 	req := createRequest(newID())
-
-	e.server.SetState(e.server.Signer, e.server.State(req.OperationID, 3, storageproxy.StateRunning))
+	// The attempt state is saved before the first request, so none means no request was made.
 	wantRunning(t, mustCreate(t, e.newClient(), req), nil)
-	if seen := e.server.Seen(); len(seen) != 0 {
-		t.Fatalf("requests = %+v, want none: the operation is running", seen)
+	if seen := e.server.Seen(); len(seen) != 1 || seen[0].Attempt != 1 {
+		t.Fatalf("requests = %+v, want one request of attempt 1", seen)
 	}
-
-	e.fail(req.OperationID, 3, storageproxyclient.CodeStorageUnavailable)
-	wantRunning(t, mustCreate(t, e.newClient(), req), nil)
-	if seen := e.server.Seen(); len(seen) != 1 || seen[0].Attempt != 4 {
-		t.Errorf("requests = %+v, want one request of attempt 4", seen)
-	}
-
-	e.succeed(req.OperationID, 4)
-	st := mustCreate(t, e.newClient(), req)
-	if st.State != vfolder.ObservedSucceeded || st.RelativePath != testPath {
-		t.Errorf("CreateFolder with a succeeded state = %+v", st)
+	saved, err := e.attempts.Attempts(t.Context(), []string{req.OperationID})
+	if err != nil || saved[req.OperationID].Number != 1 || saved[req.OperationID].Unconfirmed {
+		t.Errorf("saved = %+v, %v, want attempt 1, confirmed", saved, err)
 	}
 }
-
 func TestARequestThatNothingClaimedIsRequestedAgainOnceTheWorkerIsBack(t *testing.T) {
 	e := newEnv(t)
 	req := createRequest(newID())
@@ -532,16 +551,22 @@ func TestACloneIsRequestedWithTheSourcePath(t *testing.T) {
 }
 
 func TestARequestThatIsRefusedIsNotAskedAgain(t *testing.T) {
-	for _, status := range []int{400, 404} {
-		e := newEnv(t)
-		e.server.SetReject(status)
-		st, err := e.client.CreateFolder(t.Context(), createRequest(newID()))
-		if err != nil || st.State != vfolder.ObservedFailed || st.Code != storageproxyclient.CodeRejected {
-			t.Errorf("CreateFolder refused with %d = %+v, %v, want a failed status with a code", status, st, err)
-		}
+	e := newEnv(t)
+	e.server.SetReject(400)
+	st, err := e.client.CreateFolder(t.Context(), createRequest(newID()))
+	if err != nil || st.State != vfolder.ObservedFailed || st.Code != storageproxyclient.CodeRejected {
+		t.Errorf("CreateFolder refused with 400 = %+v, %v, want a failed status with a code", st, err)
 	}
 }
 
+func TestAVolumeTheStorageProxyDoesNotOwnIsAnErrorToRetry(t *testing.T) {
+	e := newEnv(t)
+	e.server.SetReject(404)
+	_, err := e.client.CreateFolder(t.Context(), createRequest(newID()))
+	if err == nil || !strings.Contains(err.Error(), "not owned") {
+		t.Errorf("CreateFolder refused with 404 error = %v, want a configuration error", err)
+	}
+}
 func TestErrorsKeepTheToken(t *testing.T) {
 	e := newEnv(t)
 	e.server.SetDown(true)
@@ -603,6 +628,13 @@ func TestTheKeysAreReadAgainAfterTheRefreshTimeAndKeptWhenTheReadFails(t *testin
 	}
 	if e.keys.calls != 3 {
 		t.Errorf("key reads = %d, want 3: the read is tried again", e.keys.calls)
+	}
+	// A read that failed is not tried again before the refresh time.
+	if _, err := c.CreateFolder(t.Context(), createRequest(newID())); err != nil {
+		t.Fatal(err)
+	}
+	if e.keys.calls != 3 {
+		t.Errorf("key reads = %d, want 3: a failed read waits for the refresh time", e.keys.calls)
 	}
 	// A Client that has never read the keys has nothing to fall back on.
 	fresh, err := storageproxyclient.New([]storageproxyclient.Config{{

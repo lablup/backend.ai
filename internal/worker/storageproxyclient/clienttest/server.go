@@ -1,7 +1,8 @@
 // Package clienttest is a Storage Proxy api for the tests of the Storage Proxy client and of the
 // Machine that uses it. It checks the component token and verifies every request with the worker
 // keys as the Storage Proxy worker does, keeps the request files by name, and answers the states
-// and the heartbeat the test sets.
+// and the heartbeat the test sets. As the Storage Proxy worker does, it deletes a request file that
+// has expired, judged by its clock, when no state claims it (SetState).
 package clienttest
 
 import (
@@ -45,6 +46,8 @@ type Server struct {
 	now      func() time.Time
 	beat     time.Time
 	files    map[string][]byte
+	expires  map[string]int64
+	claimed  map[string]bool
 	requests []storageproxy.Request
 	states   map[string][]byte
 }
@@ -60,7 +63,7 @@ func New(t *testing.T, keys ...storageproxy.Key) *Server {
 	s := &Server{
 		ID: uuid.Must(uuid.NewV7()), Signer: keys[len(keys)-1], t: t, verifier: v,
 		now:   func() time.Time { return time.Unix(1_800_000_000, 0) },
-		files: map[string][]byte{}, states: map[string][]byte{},
+		files: map[string][]byte{}, states: map[string][]byte{}, expires: map[string]int64{}, claimed: map[string]bool{},
 	}
 	srv := httptest.NewServer(http.HandlerFunc(s.serve))
 	t.Cleanup(srv.Close)
@@ -155,6 +158,18 @@ func (s *Server) SetState(key storageproxy.Key, st storageproxy.OperationState) 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.states[st.OperationID] = raw
+	s.claimed[storageproxy.FileName(st.OperationID, st.Attempt)] = true
+}
+
+// expire deletes the request files that have expired and that no state claims.
+func (s *Server) expire() {
+	now := s.now().Unix()
+	for name, at := range s.expires {
+		if at <= now && !s.claimed[name] {
+			delete(s.files, name)
+			delete(s.expires, name)
+		}
+	}
 }
 
 func problem(w http.ResponseWriter, status int, code string) {
@@ -178,6 +193,7 @@ func (s *Server) heartbeat() storageproxy.Heartbeat {
 func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.expire()
 	if s.down {
 		problem(w, http.StatusServiceUnavailable, "storage-proxy-service_read_unavailable")
 		return
@@ -222,6 +238,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		s.files[name] = body
+		s.expires[name] = req.ExpiresAt
 		s.requests = append(s.requests, req)
 	}
 	if s.dropNext {

@@ -11,7 +11,8 @@
 //
 // The vfolder Machine asks the Storage Proxies of `-storage-proxies-file` through the client of
 // `worker/storageproxyclient`, which New builds with the worker keys of the database (decrypted with
-// the key encryption keys of `-storage-proxy-key-encryption-file`) and injects; with none configured
+// the key encryption keys of `-storage-proxy-key-encryption-file`) and the attempt state of its
+// requests, kept in the database too, and injects; with none configured
 // it uses the fake. `worker storage-proxy-key put --proxy <id> --version <n> --key-file <path>`
 // stores a worker key (the key in base64) encrypted with the same key encryption file, and
 // `worker storage-proxy-key list [--proxy <id>]` prints the versions, never a key (StorageProxyKeyMain).

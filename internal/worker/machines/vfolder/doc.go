@@ -11,6 +11,7 @@
 // of that operation alone (a failure row and Retry; the other vfolders go on), or Resend: the
 // attempt will not run, so the poll makes the request of the operation again and records the status
 // it gets. finish_create moves a vfolder on a volume a Storage Proxy serves only once it has a
-// relative path. A purge of a vfolder with no relative path has no folder and succeeds with no
-// request.
+// relative path. A purge of a vfolder with no relative path on a volume with no Storage Proxy (the
+// fake) has no folder and succeeds with no request; on a volume a Storage Proxy serves it is an
+// error (Retry with a failure row), since the folder exists at a path nobody recorded.
 package vfoldermachine

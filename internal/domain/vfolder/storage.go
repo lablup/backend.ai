@@ -60,6 +60,22 @@ type Listing struct {
 	Err    error
 }
 
+// Attempt is the attempt state of the Storage Proxy request of an operation, which the Manager
+// worker keeps in the database. It is written before the request is sent, so a restart resumes from
+// it. Number is the latest attempt and ExpiresAt the expiry of its request. Dead is set when the
+// attempt will not run (it failed in a way the next attempt fixes, or its request expired unrun), and
+// the next request is the next attempt. Unconfirmed is set until the Storage Proxy has answered the
+// request (202, or 409 for a request it already holds). Failures counts the failed states in a row
+// that the next attempt fixes, and NextAt is the earliest time of the next attempt (zero for none).
+type Attempt struct {
+	Number      int
+	ExpiresAt   time.Time
+	Dead        bool
+	Unconfirmed bool
+	Failures    int
+	NextAt      time.Time
+}
+
 // OperationQuery names an operation to ask the Storage Proxy about and the volume it runs on.
 type OperationQuery struct {
 	ID     string
@@ -96,7 +112,10 @@ type CloneRequest struct {
 
 // Work is what the worker needs to request the storage operation of a vfolder: its folder, the
 // folder of its source for a clone, and the limit of its quota scope. Clone is true for a vfolder
-// made from a source, whether or not the folder of the source is known (Source).
+// made from a source, whether or not the folder of the source is known (Source). Clone follows
+// source_vfolder_id, which the database sets to null when the source row is deleted: a vfolder
+// whose source is purged before its clone ends is no longer a Clone, and the poll follows its
+// create operation, which the vfolder never requested.
 type Work struct {
 	ID                entity.VFolderID
 	Clone             bool

@@ -221,9 +221,15 @@ func TestMachineATransientFailureIsRequestedAgainAndNotFailed(t *testing.T) {
 	}
 	s.observed = nil
 	failed := e.server.State(vfolder.OperationID(vfolder.OperationCreateFolder, id), 1, storageproxy.StateFailed)
-	failed.ErrorCode = storageproxyclient.CodeInterrupted
+	failed.ErrorCode = "interrupted"
 	e.server.SetState(e.server.Signer, failed)
+	// The failed attempt is waited out for its backoff: no failed report, no new request.
 	res, err := action(t, m, "poll_create").Apply(t.Context(), creating)
+	if err != nil || !slices.Equal(kinds(res), []reconcile.ResultKind{reconcile.Done}) || s.observed != nil || len(e.server.Seen()) != 1 {
+		t.Fatalf("poll within the backoff: results = %v, observed = %+v, %v, want done, no failed report and no request", kinds(res), s.observed, err)
+	}
+	e.now = e.now.Add(time.Minute)
+	res, err = action(t, m, "poll_create").Apply(t.Context(), creating)
 	if err != nil || !slices.Equal(kinds(res), []reconcile.ResultKind{reconcile.Done}) || s.observed != nil {
 		t.Fatalf("poll: results = %v, observed = %+v, %v, want done and no failed report", kinds(res), s.observed, err)
 	}
@@ -271,5 +277,26 @@ func TestMachineFinishCreateNeedsThePathOnAVolumeAStorageProxyServes(t *testing.
 	}
 	if res, err := step(t, fake, vfolder.PhaseFinishCreate, vfolder.StateCreating).Apply(t.Context(), creating); err != nil || !slices.Equal(kinds(res), []reconcile.ResultKind{reconcile.Done}) {
 		t.Errorf("finish_create on the fake: results = %v, %v, want done", kinds(res), err)
+	}
+}
+
+func TestMachinePurgeWithNoPathOnAVolumeAStorageProxyServesIsAnError(t *testing.T) {
+	e := newProxyEnv(t)
+	id := newID()
+	s := &fakeStore{work: []vfolder.Work{proxyWork(id)}}
+	m, err := vfoldermachine.New(s, e.client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	purging := rows(vfolder.StateCreating, lifecycle.NoRequest, id)
+	res, err := action(t, m, vfolder.PhasePurgeFolder).Apply(t.Context(), purging)
+	if err != nil || !slices.Equal(kinds(res), []reconcile.ResultKind{reconcile.Retry}) {
+		t.Fatalf("purge with no path: results = %v, %v, want retry", kinds(res), err)
+	}
+	if len(s.failures) != 1 || s.failures[0].Code != vfolder.CodeStorageUnavailable {
+		t.Errorf("failures = %+v, want one failure row", s.failures)
+	}
+	if len(s.observed) != 0 || len(e.server.Seen()) != 0 {
+		t.Errorf("observed = %+v, requests = %+v, want neither: no request and no success", s.observed, e.server.Seen())
 	}
 }
