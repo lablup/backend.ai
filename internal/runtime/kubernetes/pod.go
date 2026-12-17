@@ -1,0 +1,290 @@
+package kubernetes
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strconv"
+
+	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/intstr"
+
+	"github.com/lablup/backend.ai/internal/domain/session"
+)
+
+const (
+	devicesClaim   = "devices"
+	shmVolume      = "shm"
+	entrypointVol  = "entrypoint"
+	bootstrapVol   = "bootstrap"
+	bootstrapKey   = "bootstrap.sh"
+	shmPath        = "/dev/shm"
+	nodeNameField  = "metadata.name"
+	archLabel      = "kubernetes.io/arch"
+	initName       = "entrypoint"
+	entrypointFile = "entrypoint"
+)
+
+// kernelLabels are the management labels of the objects of a kernel.
+func kernelLabels(req session.KernelRequest, kind string) map[string]string {
+	l := map[string]string{
+		LabelManaged: "true", LabelKind: kind,
+		LabelSession: req.SessionID.String(), LabelKernel: req.Kernel.String(),
+	}
+	if role, ok := labelValue(req.ClusterRole); ok {
+		l[LabelRole] = role
+	}
+	if req.NetworkID != nil {
+		l[LabelNetwork] = req.NetworkID.String()
+	}
+	return l
+}
+
+// isBatch reports whether the kernel runs as a Job: it has a startup command.
+func isBatch(req session.KernelRequest) bool {
+	return req.StartupCommand != nil && *req.StartupCommand != ""
+}
+
+// pod returns the Pod of the kernel. hasPull is whether a pull Secret of the registry exists.
+func (r *Runtime) pod(ctx context.Context, req session.KernelRequest, p plan, hasPull bool) (*corev1.Pod, error) {
+	spec := r.podSpec(req, p, hasPull)
+	pod := &corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{Name: req.Kernel.String(), Namespace: r.opts.Namespace, Labels: kernelLabels(req, KindPod)},
+		Spec:       spec,
+	}
+	pod, err := stamp(pod)
+	if err != nil {
+		return nil, err
+	}
+	pod.Spec.Affinity, err = r.affinity(ctx, req)
+	return pod, err
+}
+
+// job returns the Job of a batch kernel.
+func (r *Runtime) job(ctx context.Context, req session.KernelRequest, p plan, hasPull bool) (*batchv1.Job, error) {
+	spec := r.podSpec(req, p, hasPull)
+	var one, none int32 = 1, 0
+	job := &batchv1.Job{
+		ObjectMeta: metav1.ObjectMeta{Name: req.Kernel.String(), Namespace: r.opts.Namespace, Labels: kernelLabels(req, KindJob)},
+		Spec: batchv1.JobSpec{
+			Completions: &one, Parallelism: &one, BackoffLimit: &none,
+			Template: corev1.PodTemplateSpec{
+				ObjectMeta: metav1.ObjectMeta{Labels: kernelLabels(req, KindPod)},
+				Spec:       spec,
+			},
+		},
+	}
+	job, err := stamp(job)
+	if err != nil {
+		return nil, err
+	}
+	job.Spec.Template.Spec.Affinity, err = r.affinity(ctx, req)
+	return job, err
+}
+
+func (r *Runtime) podSpec(req session.KernelRequest, p plan, hasPull bool) corev1.PodSpec {
+	o := r.opts
+	hostname := req.ClusterHostname
+	if hostname == "" {
+		hostname = req.Kernel.String()
+	}
+	f := false
+	spec := corev1.PodSpec{
+		RestartPolicy:                corev1.RestartPolicyNever,
+		AutomountServiceAccountToken: &f,
+		EnableServiceLinks:           &f,
+		ServiceAccountName:           o.KernelServiceAccount,
+		Hostname:                     hostname,
+		NodeSelector:                 map[string]string{o.NodePoolLabel: o.NodePoolValue},
+		Tolerations:                  []corev1.Toleration{*o.NodePoolToleration},
+		SecurityContext:              &corev1.PodSecurityContext{SupplementalGroups: r.dataGroups(req)},
+	}
+	if req.Architecture != "" {
+		spec.NodeSelector[archLabel] = kubeArch(req.Architecture)
+	}
+	if req.NetworkID != nil {
+		spec.Subdomain = serviceName(req.NetworkID.String())
+	}
+	if hasPull && req.RegistryID != nil {
+		spec.ImagePullSecrets = []corev1.LocalObjectReference{{Name: pullName(req.RegistryID.String())}}
+	}
+	if p.gang {
+		name := req.SessionID.String()
+		spec.SchedulingGroup = &corev1.PodSchedulingGroup{PodGroupName: &name}
+	}
+	if len(p.devices) > 0 {
+		claim := claimName(req.Kernel.String())
+		spec.ResourceClaims = []corev1.PodResourceClaim{{Name: devicesClaim, ResourceClaimName: &claim}}
+	}
+	c := r.container(req, p)
+	spec.Volumes = r.volumes(req, p)
+	if o.EntrypointImage != "" {
+		spec.InitContainers = []corev1.Container{{
+			Name: initName, Image: o.EntrypointImage,
+			Command:      []string{"cp", "-r", "/entrypoint/.", o.EntrypointDir},
+			Resources:    *o.EntrypointResources.DeepCopy(),
+			VolumeMounts: []corev1.VolumeMount{{Name: entrypointVol, MountPath: o.EntrypointDir}},
+		}}
+	}
+	spec.Containers = []corev1.Container{c}
+	return spec
+}
+
+// dataGID returns the group of the files of the vfolders of the kernel: the one of the request,
+// else Options.DataGID. It is false for a kernel with no vfolder or no group.
+func (r *Runtime) dataGID(req session.KernelRequest) (int32, bool) {
+	gid := r.opts.DataGID
+	if req.DataGID != nil {
+		gid = *req.DataGID
+	}
+	return gid, gid != 0 && len(req.Mounts) > 0
+}
+
+// dataGroups returns the supplemental groups of the Pod: the data gid of the vfolders.
+func (r *Runtime) dataGroups(req session.KernelRequest) []int64 {
+	if gid, ok := r.dataGID(req); ok {
+		return []int64{int64(gid)}
+	}
+	return nil
+}
+
+// affinity prefers the node of the agent sokovan chose.
+func (r *Runtime) affinity(ctx context.Context, req session.KernelRequest) (*corev1.Affinity, error) {
+	if r.opts.Directory == nil {
+		return nil, nil
+	}
+	node, ok, err := r.opts.Directory.NodeName(ctx, req.AgentID)
+	if err != nil {
+		return nil, fmt.Errorf("find the node of the agent %s: %w", req.AgentID, err)
+	}
+	if !ok {
+		return nil, nil
+	}
+	return &corev1.Affinity{NodeAffinity: &corev1.NodeAffinity{
+		PreferredDuringSchedulingIgnoredDuringExecution: []corev1.PreferredSchedulingTerm{{
+			Weight: r.opts.AffinityWeight,
+			Preference: corev1.NodeSelectorTerm{MatchFields: []corev1.NodeSelectorRequirement{{
+				Key: nodeNameField, Operator: corev1.NodeSelectorOpIn, Values: []string{node},
+			}}},
+		}},
+	}}, nil
+}
+
+func (r *Runtime) volumes(req session.KernelRequest, p plan) []corev1.Volume {
+	var out []corev1.Volume
+	for _, pvc := range p.pvcs() {
+		out = append(out, corev1.Volume{Name: pvc, VolumeSource: corev1.VolumeSource{
+			PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: pvc},
+		}})
+	}
+	if p.shmem != nil {
+		out = append(out, corev1.Volume{Name: shmVolume, VolumeSource: corev1.VolumeSource{
+			EmptyDir: &corev1.EmptyDirVolumeSource{Medium: corev1.StorageMediumMemory, SizeLimit: p.shmem},
+		}})
+	}
+	if req.BootstrapScript != nil {
+		out = append(out, corev1.Volume{Name: bootstrapVol, VolumeSource: corev1.VolumeSource{
+			Secret: &corev1.SecretVolumeSource{
+				SecretName: environName(req.Kernel.String()),
+				Items:      []corev1.KeyToPath{{Key: bootstrapKey, Path: bootstrapKey}},
+			},
+		}})
+	}
+	if r.opts.EntrypointImage != "" {
+		out = append(out, corev1.Volume{Name: entrypointVol, VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}})
+	}
+	return out
+}
+
+func (r *Runtime) container(req session.KernelRequest, p plan) corev1.Container {
+	o := r.opts
+	root := int64(0)
+	c := corev1.Container{
+		Name: containerName, Image: req.Image, ImagePullPolicy: corev1.PullIfNotPresent,
+		Env:                      r.env(req),
+		SecurityContext:          &corev1.SecurityContext{RunAsUser: &root},
+		TerminationMessagePolicy: corev1.TerminationMessageFallbackToLogsOnError,
+	}
+	for _, m := range p.mounts {
+		c.VolumeMounts = append(c.VolumeMounts, corev1.VolumeMount{Name: m.pvc, MountPath: m.dest, SubPath: m.subPath, ReadOnly: m.readOnly})
+	}
+	if p.shmem != nil {
+		c.VolumeMounts = append(c.VolumeMounts, corev1.VolumeMount{Name: shmVolume, MountPath: shmPath})
+	}
+	if req.BootstrapScript != nil {
+		c.VolumeMounts = append(c.VolumeMounts, corev1.VolumeMount{Name: bootstrapVol, MountPath: o.BootstrapDir, ReadOnly: true})
+	}
+	for _, port := range req.PreopenPorts {
+		c.Ports = append(c.Ports, corev1.ContainerPort{ContainerPort: port})
+	}
+	res := corev1.ResourceRequirements{}
+	if p.cpu != nil || p.mem != nil {
+		res.Limits = make(corev1.ResourceList)
+		if p.cpu != nil {
+			res.Limits[corev1.ResourceCPU] = *p.cpu
+		}
+		if p.mem != nil {
+			res.Limits[corev1.ResourceMemory] = *p.mem
+		}
+		res.Requests = res.Limits.DeepCopy()
+	}
+	if len(p.devices) > 0 {
+		res.Claims = []corev1.ResourceClaim{{Name: devicesClaim}}
+	}
+	c.Resources = res
+	if o.EntrypointImage != "" {
+		c.Command = []string{o.EntrypointDir + "/" + entrypointFile}
+		c.VolumeMounts = append(c.VolumeMounts, corev1.VolumeMount{Name: entrypointVol, MountPath: o.EntrypointDir})
+		c.ReadinessProbe = &corev1.Probe{ProbeHandler: corev1.ProbeHandler{
+			TCPSocket: &corev1.TCPSocketAction{Port: intstr.FromInt32(o.ReadinessPort)},
+		}}
+	}
+	return c
+}
+
+// env returns the environment of the container: the user environ by reference to the environ
+// Secret, then the variables the kernel entrypoint reads.
+func (r *Runtime) env(req session.KernelRequest) []corev1.EnvVar {
+	var out []corev1.EnvVar
+	secret := environName(req.Kernel.String())
+	keys := make([]string, 0, len(req.Environ))
+	for k := range req.Environ {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	for _, k := range keys {
+		out = append(out, corev1.EnvVar{Name: k, ValueFrom: &corev1.EnvVarSource{
+			SecretKeyRef: &corev1.SecretKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: secret}, Key: k},
+		}})
+	}
+	dataGIDText := ""
+	if gid, ok := r.dataGID(req); ok {
+		dataGIDText = strconv.Itoa(int(gid))
+	}
+	plain := [][2]string{
+		{"BACKENDAI_KERNEL_ID", req.Kernel.String()},
+		{"BACKENDAI_SESSION_ID", req.SessionID.String()},
+		{"BACKENDAI_CLUSTER_SIZE", strconv.Itoa(int(req.ClusterSize))},
+		{"BACKENDAI_CLUSTER_ROLE", req.ClusterRole},
+		{"BACKENDAI_CLUSTER_IDX", strconv.Itoa(int(req.ClusterIdx))},
+		{"BACKENDAI_CLUSTER_LOCAL_RANK", strconv.Itoa(int(req.LocalRank))},
+		{"BACKENDAI_CLUSTER_HOST", req.ClusterHostname},
+		{"BACKENDAI_UID", intText(req.UID)},
+		{"BACKENDAI_GID", intText(req.MainGID)},
+		{"BACKENDAI_DATA_GID", dataGIDText},
+		{"BACKENDAI_ADDITIONAL_GIDS", joinInts(req.SupplementaryGID)},
+		{"BACKENDAI_USE_SUDO", strconv.FormatBool(req.UseSudo)},
+		{"BACKENDAI_PREOPEN_PORTS", joinInts(req.PreopenPorts)},
+	}
+	if req.StartupCommand != nil {
+		plain = append(plain, [2]string{"BACKENDAI_STARTUP_COMMAND", *req.StartupCommand})
+	}
+	for _, kv := range plain {
+		if kv[1] != "" {
+			out = append(out, corev1.EnvVar{Name: kv[0], Value: kv[1]})
+		}
+	}
+	return out
+}

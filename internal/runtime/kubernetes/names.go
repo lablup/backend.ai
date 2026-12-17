@@ -1,0 +1,14 @@
+package kubernetes
+
+// environName is the name of the environ Secret of a kernel.
+func environName(kernel string) string { return "env-" + kernel }
+
+// claimName is the name of the ResourceClaim of a kernel.
+func claimName(kernel string) string { return "claim-" + kernel }
+
+// pullName is the name of the pull Secret of a registry.
+func pullName(registry string) string { return "pull-" + registry }
+
+// serviceName is the name of the headless Service of a network. It starts with a letter, which
+// a Service name needs and an id may not.
+func serviceName(network string) string { return "n-" + network }
