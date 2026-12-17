@@ -260,6 +260,11 @@ func TestTheJobWaitsForAnEnvironmentToBeSyncedAndKeepsTheWatchRunning(t *testing
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	done := make(chan error, 1)
+	t.Cleanup(func() {
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	})
 	go func() {
 		done <- nodes.Job(worker.Lease{Name: executionenvironment.LeaseName(f.aID), Holder: "w", Term: 1}).Run(ctx)
 	}()
@@ -279,18 +284,10 @@ func TestTheJobWaitsForAnEnvironmentToBeSyncedAndKeepsTheWatchRunning(t *testing
 	if reportCount(rep) == 0 {
 		t.Fatal("no node was reported after the environment was synced")
 	}
-	if err := stopJob(cancel, done); err != nil {
-		t.Fatal(err)
-	}
 }
 
 func reportCount(r *termReporter) int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return len(r.reports)
-}
-
-func stopJob(cancel context.CancelFunc, done <-chan error) error {
-	func() { defer cancel() }()
-	return <-done
 }

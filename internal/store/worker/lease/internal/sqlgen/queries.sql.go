@@ -35,7 +35,7 @@ func (q *Queries) AcquireLease(ctx context.Context, db DBTX, arg AcquireLeasePar
 
 const deleteRemovedEnvironmentLeases = `-- name: DeleteRemovedEnvironmentLeases :execrows
 DELETE FROM leases l
-WHERE l.name LIKE $1::text || '%'
+WHERE starts_with(l.name, $1::text)
     AND l.expires_at <= now()
     AND NOT EXISTS (SELECT 1 FROM execution_environments e WHERE $1::text || e.id::text = l.name)
 `

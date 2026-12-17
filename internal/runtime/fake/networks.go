@@ -94,9 +94,8 @@ func (n *Networks) Reject(name, code, message string) {
 	n.reject[name] = network.Reply{Rejected: true, Code: code, Message: message}
 }
 
-// TargetedNetworks is Networks as the Runtime of the network Machine, whose calls name the
-// execution environment of each network. The fake has one runtime, so it takes the name of the
-// target and ignores the environment.
+// TargetedNetworks is Networks as the Runtime of the network Machine, whose calls take a Target.
+// The fake has one runtime, so it takes the name of the target.
 type TargetedNetworks struct{ *Networks }
 
 // NewTargetedNetworks returns an empty runtime.
@@ -114,4 +113,17 @@ func (n TargetedNetworks) Observe(ctx context.Context, targets []network.Target)
 		names[i] = t.Name
 	}
 	return n.Networks.Observe(ctx, names)
+}
+
+// RepairNetwork creates the network again when the runtime lacks it.
+func (n TargetedNetworks) RepairNetwork(ctx context.Context, r network.Request) error {
+	reports, err := n.Networks.Observe(ctx, []string{r.ID.UUID().String()})
+	if err != nil {
+		return err
+	}
+	if len(reports) == 1 && reports[0].State != network.ObservedAbsent {
+		return nil
+	}
+	_, err = n.CreateNetwork(ctx, r)
+	return err
 }

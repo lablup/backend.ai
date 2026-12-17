@@ -36,8 +36,8 @@ func New(pool *pgxpool.Pool, secrets *secret.Pool) (*Store, error) {
 }
 
 // List returns every execution environment in the order of its id, with the material of a ready
-// credential. An environment whose credential does not decrypt is left out of the list and
-// logged, so the others are still built.
+// credential. An environment whose credential does not decrypt is listed with `Unavailable` set
+// and logged, so the others are still built and the registry keeps what it has of that one.
 func (s *Store) List(ctx context.Context) ([]executionenvironment.Registration, error) {
 	rows, err := s.q.ListRegistrations(ctx, s.pool)
 	if err != nil {
@@ -68,7 +68,9 @@ func (s *Store) List(ctx context.Context) ([]executionenvironment.Registration, 
 		if r.CredentialID != nil && r.CredentialKind.Valid {
 			plain, err := s.secret.Decrypt(ctx, r.CredentialSecret.String)
 			if err != nil {
-				slog.ErrorContext(ctx, "decrypt the credential of the execution environment failed; the environment is left out", "environment", r.Name, "error", err)
+				slog.ErrorContext(ctx, "decrypt the credential of the execution environment failed", "environment", r.Name, "error", err)
+				reg.Unavailable = "the credential does not decrypt"
+				out = append(out, reg)
 				continue
 			}
 			reg.Credential = &executionenvironment.CredentialMaterial{Kind: r.CredentialKind.String, Settings: r.CredentialSettings, Secret: []byte(plain)}

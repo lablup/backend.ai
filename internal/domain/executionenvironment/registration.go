@@ -17,6 +17,10 @@ type Registration struct {
 	// CredentialUpdatedAt is the time the credential was last changed, zero for none. A change
 	// of the credential builds the runtime again.
 	CredentialUpdatedAt time.Time
+	// Unavailable is why the row could not be loaded (its credential did not decrypt), empty when
+	// it was. The registry keeps the runtime it has built from an earlier load and builds no new
+	// one.
+	Unavailable string
 }
 
 // CredentialMaterial is the kind, the settings and the decrypted secret of a credential. A

@@ -22,6 +22,7 @@ const (
 	defaultEnvironmentSyncInterval = 30 * time.Second
 	defaultEnvironmentNodeInterval = 15 * time.Second
 	defaultEnvironmentConcurrency  = 16
+	defaultUnsyncedWarnAfter       = 5 * time.Minute
 	environmentSetName             = "execution environments"
 )
 
@@ -48,6 +49,9 @@ type EnvironmentsOptions struct {
 	NodeInterval time.Duration
 	// Concurrency is the number of calls one environment takes at the same time. Zero means 16.
 	Concurrency int
+	// UnsyncedWarnAfter is how long an environment may stay unsynced before an Observe logs a
+	// warning. Zero means 5m.
+	UnsyncedWarnAfter time.Duration
 }
 
 // environments is the completed form of EnvironmentsOptions.
@@ -56,6 +60,7 @@ type environments struct {
 	registry    *environment.Registry
 	def         environment.Environment
 	concurrency int
+	unsynced    time.Duration
 	sync        environment.SyncOptions
 	node        environment.NodeOptions
 	factories   []environment.Factory
@@ -72,6 +77,7 @@ func (o *EnvironmentsOptions) complete() (*environments, error) {
 	e := &environments{
 		def:         o.Default,
 		concurrency: orDefault(o.Concurrency, defaultEnvironmentConcurrency),
+		unsynced:    orDefault(o.UnsyncedWarnAfter, defaultUnsyncedWarnAfter),
 		factories:   factories,
 		sync:        environment.SyncOptions{Interval: orDefault(o.SyncInterval, defaultEnvironmentSyncInterval)},
 		node:        environment.NodeOptions{Interval: orDefault(o.NodeInterval, defaultEnvironmentNodeInterval)},
@@ -108,7 +114,7 @@ func (e *environments) register(w *reconcile.Worker, pool *pgxpool.Pool, secrets
 	if !slices.ContainsFunc(factories, func(f environment.Factory) bool { return f.Kind() == executionenvironment.KindKubernetes }) {
 		factories = append(factories[:len(factories):len(factories)], kubernetesenv.Factory{Agents: agents, Registries: registries})
 	}
-	e.registry, err = environment.NewRegistry(environment.Options{Concurrency: e.concurrency}, e.def, factories...)
+	e.registry, err = environment.NewRegistry(environment.Options{Concurrency: e.concurrency, UnsyncedWarnAfter: e.unsynced}, e.def, factories...)
 	if err != nil {
 		return nil, fmt.Errorf("environments: %w", err)
 	}

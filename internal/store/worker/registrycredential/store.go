@@ -120,12 +120,9 @@ func parse(kind string, rawSettings, rawSecret []byte) (login, error) {
 	return login{}, fmt.Errorf("the credential kind %q is not a login", kind)
 }
 
-// dockerHubHost is the host of the Docker Hub registry URL, and dockerHubKey the key the kubelet
-// matches for an image of `docker.io`.
-const (
-	dockerHubHost = "registry-1.docker.io"
-	dockerHubKey  = "https://index.docker.io/v1/"
-)
+// dockerHubKey is the key the kubelet matches for an image of `docker.io`, and the hosts that
+// name Docker Hub are the ones that map to it.
+const dockerHubKey = "https://index.docker.io/v1/"
 
 // hostOf returns the key of the entry of a registry in a Docker config: the host of its URL, and
 // for Docker Hub the key the kubelet matches for `docker.io` images.
@@ -137,7 +134,7 @@ func hostOf(raw string) (string, error) {
 	switch u.Host {
 	case "":
 		return raw, nil
-	case dockerHubHost:
+	case "registry-1.docker.io", "index.docker.io", "docker.io":
 		return dockerHubKey, nil
 	}
 	return u.Host, nil

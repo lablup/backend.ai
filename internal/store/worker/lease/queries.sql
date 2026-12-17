@@ -21,6 +21,6 @@ WHERE name = @name AND holder = @holder AND term = @term;
 -- name: DeleteRemovedEnvironmentLeases :execrows
 -- The expired leases of the execution environments that no longer exist.
 DELETE FROM leases l
-WHERE l.name LIKE @prefix::text || '%'
+WHERE starts_with(l.name, @prefix::text)
     AND l.expires_at <= now()
     AND NOT EXISTS (SELECT 1 FROM execution_environments e WHERE @prefix::text || e.id::text = l.name);

@@ -112,16 +112,14 @@ func (d directory) AgentID(ctx context.Context, node string) (entity.AgentID, bo
 // env is the Environment of a Kubernetes runtime.
 type env struct {
 	rt *kubernetes.Runtime
-	// closed ends when Close is called; the watch routines run under it.
-	closed  context.Context
-	close   context.CancelFunc
-	running sync.WaitGroup
+
+	mu     sync.Mutex
+	closed bool
+	groups map[*routine.Group]struct{}
 }
 
 func newEnv(rt *kubernetes.Runtime) *env {
-	e := &env{rt: rt}
-	e.closed, e.close = context.WithCancel(context.Background())
-	return e
+	return &env{rt: rt, groups: map[*routine.Group]struct{}{}}
 }
 
 func (e *env) Kernels() environment.KernelRuntime   { return e.rt.Kernels() }
@@ -137,25 +135,54 @@ func (e *env) Synced() bool { return e.rt.Synced() }
 func (e *env) Routine() routine.Routine { return watch{e: e} }
 
 // Close stops the watch routines that run and waits for them, so the informers of the runtime
-// end before the environment is replaced.
+// end before the environment is replaced. A routine that starts after Close returns at once.
 func (e *env) Close() error {
-	e.close()
-	e.running.Wait()
+	for g := range e.detach() {
+		g.Stop()
+		_ = g.Wait()
+	}
 	return nil
 }
 
-// watch runs the watch routine of the runtime; it ends when its context ends or the environment
-// is closed.
+// detach marks the environment closed and returns the groups that run.
+func (e *env) detach() map[*routine.Group]struct{} {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.closed = true
+	groups := e.groups
+	e.groups = map[*routine.Group]struct{}{}
+	return groups
+}
+
+// begin starts the routine of the runtime in a group, nil when the environment is closed.
+func (e *env) begin(ctx context.Context) *routine.Group {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.closed {
+		return nil
+	}
+	g, _ := routine.NewGroup(ctx)
+	g.Go(e.rt.Routine())
+	e.groups[g] = struct{}{}
+	return g
+}
+
+func (e *env) end(g *routine.Group) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	delete(e.groups, g)
+}
+
+// watch runs the watch routine of the runtime in a group that Close stops.
 type watch struct{ e *env }
 
 func (watch) Name() string { return "kubernetes watch" }
 
 func (w watch) Run(ctx context.Context) error {
-	w.e.running.Add(1)
-	defer w.e.running.Done()
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	stop := context.AfterFunc(w.e.closed, cancel)
-	defer stop()
-	return w.e.rt.Routine().Run(ctx)
+	g := w.e.begin(ctx)
+	if g == nil {
+		return nil
+	}
+	defer w.e.end(g)
+	return g.Wait()
 }

@@ -4,25 +4,33 @@
 // routers that give the session and network Machines one Runtime that dispatches by
 // environment, and the node report the lease holder of an environment runs.
 //
-//   - Every call is routed by environment; nothing is broadcast. The session Machine
-//     Runtime takes `session.KernelTarget` (the kernel name and its environment) and the
-//     network Machine Runtime takes `network.Target` and `network.Request.EnvironmentID`, which
-//     the stores fill: from the agent of the kernel, and for a network from the environment
-//     stored on its row. The inner runtimes (`KernelRuntime`, `NetworkRuntime`) stay name-based.
-//   - The default runtime is optional (`NewRegistry` takes a nil one). A request that names no
+//   - A kernel call is routed by environment; nothing is broadcast. The session Machine Runtime
+//     takes `session.KernelTarget` (the kernel name and its environment), which the store fills
+//     from the agent of the kernel. The inner runtimes (`KernelRuntime`, `NetworkRuntime`) stay
+//     name-based.
+//   - A network is made in every environment, because a network is a project entity that exists
+//     before any session or kernel (a session attaches only a ready network). `CreateNetwork` and
+//     `PurgeNetwork` go to every built environment and to the default runtime when there is one, in
+//     parallel and within the limit of each environment. The result of each environment is
+//     independent: one that fails or is not synced does not stop the others, and the next call asks
+//     every environment again (a create is idempotent). `Observe` sums the environments up in one
+//     report: created when every one has the network, absent when none has it, partial when some
+//     have it, failed when one says so; an environment that cannot answer leaves the network
+//     without a report. The network is ready once every built environment has created it, and it is
+//     deleted once every built environment reports it absent. An environment that is not built does
+//     not block either, and what it holds stays there (a follow-up). `RepairNetwork`, which the
+//     network Machine runs on a ready network, creates it again in the environments that report it
+//     absent (an environment added later, a deleted Service) and never moves the network out of
+//     ready. A worker with no built environment and no default runtime makes the create wait
+//     (`ErrNoEnvironment`) and a purge done.
+//   - The default runtime is optional (`NewRegistry` takes a nil one). A kernel call that names no
 //     environment, in a worker with no default runtime, fails with `ErrNoDefault`, an error to
-//     retry, and `Observe` leaves such a kernel or network out of the answer, so it is never read
-//     as gone.
-//   - The router groups the targets of `Observe` by environment and calls each runtime with its
+//     retry, and `Observe` leaves such a kernel out of the answer, so it is never read as gone.
+//   - The router groups the kernels of `Observe` by environment and calls each runtime with its
 //     own, in parallel. A group is left out of the answer, so its kernels are never taken for
 //     absent, when its environment is not registered, is not built yet, has no default runtime to
 //     answer, is a `Watcher` that is not synced (`Synced`), or fails. `Observe` fails only when
 //     a call failed and no group answered.
-//   - A session whose kernels span more than one environment cannot get a network: the network
-//     Machine answers `Rejected` with `network.CodeMixedEnvironments`. A network is created only
-//     when every kernel of its session has an agent, and the environment is then stored on the
-//     network row; until then the create is retried with `network.CodeWaitingForPlacement`.
-//     Purge and Observe use the stored environment.
 //   - Each environment has a limit of concurrent calls (`Options.Concurrency`); a call waits
 //     for a slot until its context ends.
 //   - An Environment that is a `Watcher` has a routine that fills a cache (the Kubernetes runtime
@@ -30,20 +38,23 @@
 //     report job runs the routine on the server that holds the lease of the environment, keeps it
 //     running while the environment is not synced (the report waits), and runs it again for the
 //     environment that replaces it.
-//   - The kernel Machine that observes an environment and the lease of that environment must be on
-//     the same server: another server does not run the routine, so its `Observe` of that
-//     environment is left out until it holds the lease. A deployment with more than one worker
-//     server needs the cache to be shared; that is a follow-up.
+//   - Until the cache is shared, the worker must run on one server for each environment: the
+//     kernel Machine that observes an environment and the lease of that environment must be on the
+//     same server. Another server does not run the routine, so its `Observe` leaves the
+//     environment out until it holds the lease, and `Options.UnsyncedWarnAfter` makes it log a
+//     warning when that lasts. Sharing the cache is a follow-up.
 //   - The node report runs only on the server that holds the lease of the environment
 //     (`executionenvironment.LeaseName`). It writes through `agent.EnvironmentWrite` with the
 //     term of the lease it was built for, so a write under an old term is rejected.
 //   - The Syncer deletes the expired lease rows of the environments that no longer exist
 //     (`SyncOptions.Leases`, the lease store); the api store does not touch `leases`.
 //
-// The Registry compares the `updated_at` of the row and of the credential to see a change,
-// drops the credential material after the build, and calls `Environment.Close` when an
-// environment is replaced or removed. The fake kind is built only when the worker allows it
-// (`Options.Environments.AllowFake`).
+// The Registry compares the `updated_at` of the row and of the credential to see a change and
+// drops the credential material after the build. Only the removal of a row closes a runtime
+// (`Environment.Close`), and one that a new build replaces: a row that cannot be loaded
+// (`Registration.Unavailable`) or built keeps the runtime it has. The fake kind is built only when
+// the worker allows it (`Options.Environments.AllowFake`).
 //
-// It imports `internal/domain` and `internal/reconcile`, and no machine, store or DB driver.
+// It imports `internal/domain`, `internal/reconcile`, `internal/routine` and the fake runtime,
+// and no machine, store or DB driver.
 package environment

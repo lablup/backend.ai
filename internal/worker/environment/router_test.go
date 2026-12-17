@@ -1,8 +1,11 @@
 package environment_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -163,36 +166,162 @@ func TestOneFailingEnvironmentDoesNotChangeTheAnswerOfTheOthers(t *testing.T) {
 	}
 }
 
-func TestNetworksAreRoutedByTheirEnvironment(t *testing.T) {
+func newNetworkID() entity.NetworkID {
+	return entity.NewID[entity.NetworkKind](uuid.Must(uuid.NewV7()))
+}
+
+func observedOf(t *testing.T, router *environment.NetworkRouter, name string) network.ObservedState {
+	t.Helper()
+	reports, err := router.Observe(t.Context(), []network.Target{{Name: name}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reports) == 0 {
+		return ""
+	}
+	return reports[0].State
+}
+
+func TestANetworkIsCreatedInEveryEnvironmentAndTheDefaultAndPurgedFromThem(t *testing.T) {
 	f := fakeRegistry(t, 4)
 	router := environment.NewNetworkRouter(f.reg)
-	idA := entity.NewID[entity.NetworkKind](uuid.Must(uuid.NewV7()))
-	idDefault := entity.NewID[entity.NetworkKind](uuid.Must(uuid.NewV7()))
-	if _, err := router.CreateNetwork(t.Context(), network.Request{ID: idA, EnvironmentID: &f.aID}); err != nil {
+	id := newNetworkID()
+	name := id.UUID().String()
+	if _, err := router.CreateNetwork(t.Context(), network.Request{ID: id}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := router.CreateNetwork(t.Context(), network.Request{ID: idDefault}); err != nil {
-		t.Fatal(err)
-	}
-	nameA, nameDefault := idA.UUID().String(), idDefault.UUID().String()
-	if f.a.Network.Creates(nameA) != 1 || f.def.Network.Creates(nameA) != 0 || f.def.Network.Creates(nameDefault) != 1 || f.a.Network.Creates(nameDefault) != 0 {
-		t.Fatal("a network was created in a runtime other than the one of its environment")
-	}
-	reports, err := router.Observe(t.Context(), []network.Target{{Name: nameA, EnvironmentID: &f.aID}, {Name: nameDefault}})
-	if err != nil || len(reports) != 2 {
-		t.Fatalf("Observe = %+v, %v", reports, err)
-	}
-	for _, r := range reports {
-		if r.State != network.ObservedCreated {
-			t.Errorf("state of %s = %v, want created", r.Name, r.State)
+	for label, env := range map[string]*environment.FakeEnvironment{"a": f.a, "b": f.b, "default": f.def} {
+		if got := env.Network.Creates(name); got != 1 {
+			t.Errorf("creates in %s = %d, want 1", label, got)
 		}
 	}
-	if err := router.PurgeNetwork(t.Context(), network.Target{Name: nameA, EnvironmentID: &f.aID}); err != nil {
+	if got := observedOf(t, router, name); got != network.ObservedCreated {
+		t.Fatalf("state = %q, want created", got)
+	}
+	if err := router.PurgeNetwork(t.Context(), network.Target{Name: name}); err != nil {
 		t.Fatal(err)
 	}
-	missing := newID()
-	if _, err := router.CreateNetwork(t.Context(), network.Request{ID: idA, EnvironmentID: &missing}); err == nil {
-		t.Fatal("a network of an unregistered environment was created")
+	if got := observedOf(t, router, name); got != network.ObservedAbsent {
+		t.Fatalf("state after the purge = %q, want absent", got)
+	}
+}
+
+func TestACreateThatFailsInOneEnvironmentStillCreatesInTheOthersAndIsRetriedAlone(t *testing.T) {
+	f := fakeRegistry(t, 4)
+	router := environment.NewNetworkRouter(f.reg)
+	id := newNetworkID()
+	name := id.UUID().String()
+	f.b.Network.FailNext(errors.New("unreachable"))
+	if _, err := router.CreateNetwork(t.Context(), network.Request{ID: id}); err == nil {
+		t.Fatal("a create that failed in one environment succeeded")
+	}
+	if f.a.Network.Creates(name) != 1 || f.def.Network.Creates(name) != 1 {
+		t.Fatal("the other environments were not asked")
+	}
+	if got := observedOf(t, router, name); got != network.ObservedPartial {
+		t.Fatalf("state = %q, want partial: one environment has no network", got)
+	}
+	if _, err := router.CreateNetwork(t.Context(), network.Request{ID: id}); err != nil {
+		t.Fatal(err)
+	}
+	if got := observedOf(t, router, name); got != network.ObservedCreated {
+		t.Fatalf("state after the retry = %q, want created", got)
+	}
+}
+
+func TestARejectionOfOneEnvironmentIsTheReply(t *testing.T) {
+	f := fakeRegistry(t, 4)
+	router := environment.NewNetworkRouter(f.reg)
+	id := newNetworkID()
+	f.a.Network.Reject(id.UUID().String(), "bad_driver", "no such driver")
+	reply, err := router.CreateNetwork(t.Context(), network.Request{ID: id})
+	if err != nil || !reply.Rejected || reply.Code != "bad_driver" {
+		t.Fatalf("reply = %+v, %v, want the rejection", reply, err)
+	}
+}
+
+func TestAnEnvironmentThatCannotAnswerLeavesTheNetworkWithoutAReport(t *testing.T) {
+	f := fakeRegistry(t, 4)
+	router := environment.NewNetworkRouter(f.reg)
+	id := newNetworkID()
+	name := id.UUID().String()
+	if _, err := router.CreateNetwork(t.Context(), network.Request{ID: id}); err != nil {
+		t.Fatal(err)
+	}
+	f.a.SetSynced(false)
+	if got := observedOf(t, router, name); got != "" {
+		t.Fatalf("state with an environment not synced = %q, want no report", got)
+	}
+	if err := router.PurgeNetwork(t.Context(), network.Target{Name: name}); err != nil {
+		t.Fatal(err)
+	}
+	if got := observedOf(t, router, name); got != network.ObservedPartial {
+		t.Fatalf("state after a purge with an environment not synced = %q, want partial: it must not read as deleted", got)
+	}
+}
+
+func TestAPurgeIsNotBlockedByAnEnvironmentThatIsNotBuilt(t *testing.T) {
+	f := fakeRegistry(t, 4)
+	router := environment.NewNetworkRouter(f.reg)
+	id := newNetworkID()
+	name := id.UUID().String()
+	if _, err := router.CreateNetwork(t.Context(), network.Request{ID: id}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.reg.Sync(t.Context(), []executionenvironment.Registration{registration(f.aID, "env-a", f.groupID)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := router.PurgeNetwork(t.Context(), network.Target{Name: name}); err != nil {
+		t.Fatal(err)
+	}
+	if got := observedOf(t, router, name); got != network.ObservedAbsent {
+		t.Fatalf("state = %q, want absent: the removed environment does not block", got)
+	}
+}
+
+func TestWithNoEnvironmentAndNoDefaultACreateWaitsAndAPurgeIsDone(t *testing.T) {
+	reg, err := environment.NewRegistry(environment.Options{Concurrency: 2}, nil, environment.FakeFactory{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	router := environment.NewNetworkRouter(reg)
+	id := newNetworkID()
+	if _, err := router.CreateNetwork(t.Context(), network.Request{ID: id}); !errors.Is(err, environment.ErrNoEnvironment) {
+		t.Fatalf("CreateNetwork = %v, want ErrNoEnvironment", err)
+	}
+	if err := router.PurgeNetwork(t.Context(), network.Target{Name: id.UUID().String()}); err != nil {
+		t.Fatal(err)
+	}
+	if got := observedOf(t, router, id.UUID().String()); got != network.ObservedAbsent {
+		t.Fatalf("state = %q, want absent", got)
+	}
+}
+
+func TestAnUnsyncedEnvironmentWarnsAfterTheThreshold(t *testing.T) {
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	defer slog.SetDefault(prev)
+
+	f := fakeRegistry(t, 4)
+	reg, err := environment.NewRegistry(environment.Options{Concurrency: 2, UnsyncedWarnAfter: time.Nanosecond}, nil, environment.FakeFactory{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.Sync(t.Context(), []executionenvironment.Registration{registration(f.aID, "env-a", f.groupID)}); err != nil {
+		t.Fatal(err)
+	}
+	found, _ := reg.Lookup(f.aID)
+	found.Env.(*environment.FakeEnvironment).SetSynced(false)
+	router := environment.NewSessionRouter(reg)
+	targets := []session.KernelTarget{target("k", &f.aID)}
+	for range 2 {
+		if _, err := router.Observe(t.Context(), targets); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !strings.Contains(logs.String(), "stayed unsynced") {
+		t.Fatalf("no warning in the log: %q", logs.String())
 	}
 }
 
@@ -338,13 +467,6 @@ func TestWithNoDefaultAKernelOfNoEnvironmentFailsToStartAndIsLeftOutOfObserve(t 
 	reports, err := router.Observe(t.Context(), []session.KernelTarget{target("k", &id), target("orphan", nil)})
 	if err != nil || len(reports) != 1 || reports[0].Name != "k" {
 		t.Fatalf("Observe = %+v, %v, want only the kernel of the environment: the other is not absent", reports, err)
-	}
-	networks := environment.NewNetworkRouter(reg)
-	if _, err := networks.CreateNetwork(t.Context(), network.Request{ID: entity.NewID[entity.NetworkKind](uuid.Must(uuid.NewV7()))}); !errors.Is(err, environment.ErrNoDefault) {
-		t.Fatalf("CreateNetwork with no environment = %v, want ErrNoDefault", err)
-	}
-	if reports, err := networks.Observe(t.Context(), []network.Target{{Name: "n"}}); err != nil || len(reports) != 0 {
-		t.Fatalf("network Observe = %+v, %v, want nothing", reports, err)
 	}
 }
 

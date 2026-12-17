@@ -2,148 +2,86 @@ package workernetwork_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/network"
 	workernetwork "github.com/lablup/backend.ai/internal/store/worker/network"
-	"github.com/lablup/backend.ai/internal/store/worker/session/sessiontest"
 )
 
-func id() uuid.UUID { return uuid.Must(uuid.NewV7()) }
-
-type fixture struct {
-	e       *sessiontest.Env
-	store   *workernetwork.Store
-	network uuid.UUID
-}
-
-// newFixture returns a network in `creating` that a session names, with the agents given: each
-// agent is of the environment of the same index (a nil one reported no environment) and runs one
-// kernel of the session. A nil agent leaves the kernel with no agent.
-func newFixture(t *testing.T, e *sessiontest.Env, stored *uuid.UUID, agents ...*uuid.UUID) fixture {
+func addNetwork(t *testing.T, pool *pgxpool.Pool, state string, desired *string) entity.NetworkID {
 	t.Helper()
-	store, err := workernetwork.New(e.Pool)
+	id := uuid.Must(uuid.NewV7())
+	err := dbtest.InTx(t, pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(t.Context(), `SET LOCAL session_replication_role = replica`); err != nil {
+			return err
+		}
+		_, err := tx.Exec(t.Context(), `INSERT INTO networks (id, name, driver, project_id, state, desired_state, state_changed_at)
+			VALUES ($1, $2, 'bridge', $3, $4, $5, now())`, id, "net-"+id.String(), uuid.Must(uuid.NewV7()), state, desired)
+		return err
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := fixture{e: e, store: store, network: id()}
-	session, first := e.AddSession(e.GroupA, "with-network")
-	e.Tx(func(tx pgx.Tx) {
-		e.Exec(tx, `INSERT INTO networks (id, name, driver, project_id, state, state_changed_at, execution_environment_id)
-			VALUES (@n, @name, 'bridge', @project, 'creating', now(), @env)`,
-			pgx.NamedArgs{"n": f.network, "name": "net-" + f.network.String(), "project": e.Project, "env": stored})
-		e.Exec(tx, `UPDATE sessions SET network_id = @n WHERE id = @s`, pgx.NamedArgs{"n": f.network, "s": session})
-	})
-	kernels := []uuid.UUID{first}
-	for i := 1; i < len(agents); i++ {
-		kernels = append(kernels, e.AddKernel(session, i+1))
-	}
-	for i, env := range agents {
-		if env == nil {
-			continue
-		}
-		agent := id()
-		e.AddAgent(agent, e.GroupA, 4)
-		e.Tx(func(tx pgx.Tx) {
-			e.Exec(tx, `UPDATE agents SET execution_environment_id = @env WHERE id = @a`, pgx.NamedArgs{"env": *env, "a": agent})
-			e.Exec(tx, `UPDATE kernels SET agent_id = @a WHERE id = @k`, pgx.NamedArgs{"a": agent, "k": kernels[i]})
-		})
-	}
-	return f
+	return entity.NewID[entity.NetworkKind](id)
 }
 
-func (f fixture) stored(t *testing.T) *uuid.UUID {
+func newStore(t *testing.T) (*workernetwork.Store, *pgxpool.Pool) {
 	t.Helper()
-	var env *uuid.UUID
-	if err := f.e.Pool.QueryRow(t.Context(), `SELECT execution_environment_id FROM networks WHERE id = $1`, f.network).Scan(&env); err != nil {
+	pool := dbtest.New(t)
+	s, err := workernetwork.New(pool)
+	if err != nil {
 		t.Fatal(err)
 	}
-	return env
+	return s, pool
 }
 
-// asked is what Requests returns for the network, with the environment as a UUID.
-type asked struct {
-	env     *uuid.UUID
-	mixed   bool
-	pending bool
-}
-
-func (f fixture) request(t *testing.T, create bool) asked {
-	t.Helper()
-	reqs, err := f.store.Requests(t.Context(), []entity.NetworkID{entity.NewID[entity.NetworkKind](f.network)}, create)
-	if err != nil || len(reqs) != 1 {
+func TestRequestsCarryTheNetworkAndOnlyTheCreateRegistersItsRuntimeObject(t *testing.T) {
+	s, pool := newStore(t)
+	id := addNetwork(t, pool, "creating", nil)
+	objects := func() int {
+		var n int
+		if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM runtime_objects WHERE external_kind = 'network' AND external_id = $1`, id.UUID().String()).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	reqs, err := s.Requests(t.Context(), []entity.NetworkID{id}, false)
+	if err != nil || len(reqs) != 1 || reqs[0].ID != id || reqs[0].Driver != "bridge" || reqs[0].Name != "net-"+id.UUID().String() {
 		t.Fatalf("Requests = %+v, %v", reqs, err)
 	}
-	out := asked{mixed: reqs[0].Mixed, pending: reqs[0].Pending}
-	if reqs[0].EnvironmentID != nil {
-		v := reqs[0].EnvironmentID.UUID()
-		out.env = &v
+	if objects() != 0 {
+		t.Fatal("a read without register stored a runtime object")
 	}
-	return out
-}
-
-func environment(t *testing.T, e *sessiontest.Env, name string) uuid.UUID {
-	t.Helper()
-	var env uuid.UUID
-	if err := e.Pool.QueryRow(t.Context(), `INSERT INTO execution_environments (name, kind, resource_group_id) VALUES ($1, 'fake', $2) RETURNING id`, name, e.GroupA).Scan(&env); err != nil {
+	if _, err := s.Requests(t.Context(), []entity.NetworkID{id}, true); err != nil {
 		t.Fatal(err)
 	}
-	return env
-}
-
-func TestACreateStoresTheEnvironmentOfTheKernelsAndAPurgeReadsTheStoredOne(t *testing.T) {
-	e := sessiontest.New(t, dbtest.New(t))
-	envA := environment(t, e, "env-a")
-	f := newFixture(t, e, nil, &envA, &envA)
-	if got := f.request(t, false); got != (asked{}) {
-		t.Fatalf("a purge request = %+v, want no environment: the kernels are not read", got)
-	}
-	if f.stored(t) != nil {
-		t.Fatal("a purge request stored an environment")
-	}
-	if got := f.request(t, true); got.env == nil || *got.env != envA || got.mixed || got.pending {
-		t.Fatalf("a create request = %+v, want the environment %s", got, envA)
-	}
-	if got := f.stored(t); got == nil || *got != envA {
-		t.Fatalf("stored = %v, want %s", got, envA)
-	}
-	if got := f.request(t, false); got.env == nil || *got.env != envA {
-		t.Fatalf("a purge request after the create = %+v, want the stored environment", got)
+	if objects() != 1 {
+		t.Fatal("the create did not register the runtime object")
 	}
 }
 
-func TestACreateWithKernelsInTwoEnvironmentsIsMixedAndStoresNothing(t *testing.T) {
-	e := sessiontest.New(t, dbtest.New(t))
-	envA, envB := environment(t, e, "env-a"), environment(t, e, "env-b")
-	f := newFixture(t, e, nil, &envA, &envB)
-	if got := f.request(t, true); !got.mixed || got.pending {
-		t.Fatalf("request = %+v, want mixed", got)
+func TestRepairCandidatesAreTheReadyNetworksThatNoPurgeEnds(t *testing.T) {
+	s, pool := newStore(t)
+	purged := "purged"
+	ready := addNetwork(t, pool, "ready", nil)
+	endingReady := addNetwork(t, pool, "ready", &purged)
+	creating := addNetwork(t, pool, "creating", nil)
+	scan := network.ActionScan{Scan: network.Scan{Base: time.Second, Maximum: time.Minute, Limit: 10}, Phase: network.PhaseRepairObject}
+	got, err := s.ActionCandidates(t.Context(), scan)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if f.stored(t) != nil {
-		t.Fatal("a mixed network stored an environment")
+	if len(got) != 1 || got[0] != ready {
+		t.Fatalf("candidates = %v, want only %s (not %s that ends, nor %s that is creating)", got, ready, endingReady, creating)
 	}
-}
-
-func TestACreateWaitsWhileAKernelHasNoAgent(t *testing.T) {
-	e := sessiontest.New(t, dbtest.New(t))
-	envA := environment(t, e, "env-a")
-	f := newFixture(t, e, nil, &envA, nil)
-	if got := f.request(t, true); got.mixed || !got.pending {
-		t.Fatalf("request = %+v, want pending", got)
-	}
-	if f.stored(t) != nil {
-		t.Fatal("a pending network stored an environment")
-	}
-}
-
-func TestAStoredEnvironmentWinsOverTheKernels(t *testing.T) {
-	e := sessiontest.New(t, dbtest.New(t))
-	envA, envB := environment(t, e, "env-a"), environment(t, e, "env-b")
-	f := newFixture(t, e, &envA, &envB)
-	if got := f.request(t, true); got.env == nil || *got.env != envA || got.mixed || got.pending {
-		t.Fatalf("request = %+v, want the stored environment %s", got, envA)
+	scan.Skip = []entity.NetworkID{ready}
+	if got, err := s.ActionCandidates(t.Context(), scan); err != nil || len(got) != 0 {
+		t.Fatalf("candidates with the network skipped = %v, %v, want none", got, err)
 	}
 }

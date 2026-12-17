@@ -6,13 +6,14 @@
 //   - begin_purge: a moved network is Done, one an unfinished session names is Wait.
 //   - purge: a deleted network is Done, one a session names is Wait, any other Stale.
 //
-// The Actions create_network (creating) and purge_network (purging) ask the runtime and record
-// its report: Applied when the report changed an observed state or the runtime gave up, Retry
-// when the call failed, Done otherwise. The Runtime takes the environment of the network
-// (`network.Request.EnvironmentID`, `network.Target`). The store derives it from the agents of the
-// kernels when the network is created and stores it on the network row; purge and observe read
-// the stored one. A create waits (Retry, `network.CodeWaitingForPlacement`) until every kernel of
-// the sessions that name the network has an agent, and a network of sessions in more than one
-// environment is answered `Rejected` with `network.CodeMixedEnvironments`. Without a Runtime the
-// Machine has no Actions.
+// The Actions create_network (creating), purge_network (purging) and repair_network (ready) ask
+// the runtime and record its report: Applied when the report changed an observed state or the
+// runtime gave up, Retry when the call failed, Done otherwise. A network is made in every
+// execution environment of the worker, so the report is the sum of the environments (created
+// when every one has it, absent when none has it, partial otherwise): a create is ready once
+// every built environment created it, a purge is done once every built one reports it absent, and a
+// partial report is not stored. With no environment and no default runtime a create fails with the
+// reason, so the network waits. repair_network asks the runtime to create the network again where
+// an environment reports it absent, records nothing and never moves the network out of ready.
+// Without a Runtime the Machine has no Actions.
 package networkmachine

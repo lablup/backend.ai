@@ -383,41 +383,17 @@ func (q *Queries) MoveNetworks(ctx context.Context, db DBTX, arg MoveNetworksPar
 }
 
 const networksOf = `-- name: NetworksOf :many
-SELECT n.id, n.name, n.driver, n.execution_environment_id AS stored_environment_id,
-    (SELECT count(*)
-        FROM sessions s
-        JOIN kernels k ON k.session_id = s.id AND k.is_current
-        WHERE s.network_id = n.id AND s.state NOT IN ('terminated', 'cancelled') AND k.agent_id IS NULL)::int AS unplaced,
-    (SELECT count(DISTINCT COALESCE(a.execution_environment_id::text, ''))
-        FROM sessions s
-        JOIN kernels k ON k.session_id = s.id AND k.is_current
-        JOIN agents a ON a.id = k.agent_id
-        WHERE s.network_id = n.id AND s.state NOT IN ('terminated', 'cancelled'))::int AS environments,
-    (SELECT a.execution_environment_id
-        FROM sessions s
-        JOIN kernels k ON k.session_id = s.id AND k.is_current
-        JOIN agents a ON a.id = k.agent_id
-        WHERE s.network_id = n.id AND s.state NOT IN ('terminated', 'cancelled') AND a.execution_environment_id IS NOT NULL
-        ORDER BY a.execution_environment_id
-        LIMIT 1) AS environment_id
+SELECT n.id, n.name, n.driver
 FROM networks n
 WHERE n.id = ANY($1::uuid[])
 `
 
 type NetworksOfRow struct {
-	ID                  entity.NetworkID
-	Name                string
-	Driver              string
-	StoredEnvironmentID *entity.ExecutionEnvironmentID
-	Unplaced            int32
-	Environments        int32
-	EnvironmentID       *entity.ExecutionEnvironmentID
+	ID     entity.NetworkID
+	Name   string
+	Driver string
 }
 
-// The networks of ids with the environment each is stored in, and what the kernels of the
-// unfinished sessions that name it tell: how many kernels have no agent yet, how many execution
-// environments their agents belong to (an agent no environment reported counts as one) and the
-// id of the first.
 func (q *Queries) NetworksOf(ctx context.Context, db DBTX, ids []uuid.UUID) ([]NetworksOfRow, error) {
 	rows, err := db.Query(ctx, networksOf, ids)
 	if err != nil {
@@ -427,15 +403,7 @@ func (q *Queries) NetworksOf(ctx context.Context, db DBTX, ids []uuid.UUID) ([]N
 	items := []NetworksOfRow{}
 	for rows.Next() {
 		var i NetworksOfRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Name,
-			&i.Driver,
-			&i.StoredEnvironmentID,
-			&i.Unplaced,
-			&i.Environments,
-			&i.EnvironmentID,
-		); err != nil {
+		if err := rows.Scan(&i.ID, &i.Name, &i.Driver); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -542,23 +510,6 @@ func (q *Queries) ObservedNetworks(ctx context.Context, db DBTX, arg ObservedNet
 	return items, nil
 }
 
-const pinNetworkEnvironment = `-- name: PinNetworkEnvironment :exec
-UPDATE networks
-SET execution_environment_id = $1
-WHERE id = $2 AND execution_environment_id IS NULL
-`
-
-type PinNetworkEnvironmentParams struct {
-	EnvironmentID *entity.ExecutionEnvironmentID
-	ID            entity.NetworkID
-}
-
-// Stores the environment that holds a network, once.
-func (q *Queries) PinNetworkEnvironment(ctx context.Context, db DBTX, arg PinNetworkEnvironmentParams) error {
-	_, err := db.Exec(ctx, pinNetworkEnvironment, arg.EnvironmentID, arg.ID)
-	return err
-}
-
 const purgeCandidates = `-- name: PurgeCandidates :many
 SELECT n.id
 FROM networks n
@@ -654,4 +605,63 @@ ON CONFLICT (external_kind, external_id) DO NOTHING
 func (q *Queries) RegisterObjects(ctx context.Context, db DBTX, ids []uuid.UUID) error {
 	_, err := db.Exec(ctx, registerObjects, ids)
 	return err
+}
+
+const repairCandidates = `-- name: RepairCandidates :many
+SELECT n.id
+FROM networks n
+WHERE n.state = 'ready' AND n.desired_state IS NULL AND NOT (n.id = ANY($1::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = n.id AND h.target_type = 'network' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = $2)
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = n.state AND l.to_state = n.state
+            AND l.updated_at + LEAST($3::float8 * power(2, LEAST(l.attempts - 1, $4::int)), $5::float8) * interval '1 second' > now()
+    )
+ORDER BY n.id
+LIMIT $6
+`
+
+type RepairCandidatesParams struct {
+	Skip        []uuid.UUID
+	Phase       pgtype.Text
+	BaseSeconds float64
+	MaxExponent int32
+	MaxSeconds  float64
+	Lim         int32
+}
+
+// The ready networks that the Action has not checked within the poll interval and that no purge
+// request ends.
+func (q *Queries) RepairCandidates(ctx context.Context, db DBTX, arg RepairCandidatesParams) ([]entity.NetworkID, error) {
+	rows, err := db.Query(ctx, repairCandidates,
+		arg.Skip,
+		arg.Phase,
+		arg.BaseSeconds,
+		arg.MaxExponent,
+		arg.MaxSeconds,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.NetworkID{}
+	for rows.Next() {
+		var id entity.NetworkID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

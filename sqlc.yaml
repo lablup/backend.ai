@@ -161,7 +161,6 @@ sql:
           - {column: model_cards.id, go_type: *model_card_id}
           - {column: model_cards.project_id, go_type: *project_id}
           - {column: model_cards.vfolder_id, go_type: *v_folder_id}
-          - {column: networks.execution_environment_id, go_type: *execution_environment_id_ptr}
           - {column: networks.id, go_type: &network_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: NetworkID}}
           - {column: networks.project_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ProjectID}}
           - {column: notification_channels.created_by, go_type: *user_id_ptr}

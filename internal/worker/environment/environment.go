@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/agent"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -82,12 +84,19 @@ type Factory interface {
 type Options struct {
 	// Concurrency is the number of calls one environment takes at the same time.
 	Concurrency int
+	// UnsyncedWarnAfter is how long an environment may stay unsynced before an Observe that
+	// leaves its kernels out logs a warning. A worker on another server than the holder of the
+	// lease of the environment stays unsynced. Zero turns the warning off.
+	UnsyncedWarnAfter time.Duration
 }
 
 // Validate checks the options.
 func (o Options) Validate() error {
 	if o.Concurrency <= 0 {
 		return fmt.Errorf("environment concurrency must be positive: %d", o.Concurrency)
+	}
+	if o.UnsyncedWarnAfter < 0 {
+		return fmt.Errorf("environment unsynced warning time must not be negative: %s", o.UnsyncedWarnAfter)
 	}
 	return nil
 }
@@ -97,6 +106,17 @@ type entry struct {
 	reg   executionenvironment.Registration
 	env   Environment
 	slots chan struct{}
+	// unsyncedSince is the time of the first Observe that found the environment not synced, in
+	// Unix nanoseconds, zero while it is synced.
+	unsyncedSince atomic.Int64
+}
+
+// label names the environment in a log and an error.
+func (e *entry) label() string {
+	if e.reg.Name == "" {
+		return "default"
+	}
+	return e.reg.Name
 }
 
 // Registry holds the Environment of every registered execution environment and the default
@@ -143,26 +163,40 @@ func (e *entry) unchanged(reg executionenvironment.Registration) bool {
 
 // Sync makes the registry hold the environments of regs: it builds the runtime of one that is
 // new or whose row or credential changed since it was built (`updated_at`), and drops one that is
-// not listed. The runtime it replaces or drops is closed. An environment that fails to build is
-// left out, with the others built, and the error names it. The registry keeps no credential
-// material.
+// not listed. Only the removal of the row from the database closes a runtime, and one that a new
+// build replaces. An environment that cannot be loaded or built keeps the runtime it has, with
+// the others built, and the error names it. The registry keeps no credential material.
 func (r *Registry) Sync(ctx context.Context, regs []executionenvironment.Registration) error {
 	var errs []error
 	next := make(map[entity.ExecutionEnvironmentID]*entry, len(regs))
 	current := r.snapshot()
 	for _, reg := range regs {
-		if cur, ok := current[reg.ID]; ok && cur.unchanged(reg) {
+		cur, built := current[reg.ID]
+		switch {
+		case built && cur.unchanged(reg):
 			next[reg.ID] = cur
+			continue
+		case reg.Unavailable != "":
+			if built {
+				next[reg.ID] = cur
+			}
+			errs = append(errs, fmt.Errorf("execution environment %s: %s", reg.Name, reg.Unavailable))
 			continue
 		}
 		f, ok := r.factories[reg.Kind]
 		if !ok {
+			if built {
+				next[reg.ID] = cur
+			}
 			errs = append(errs, fmt.Errorf("execution environment %s: no factory builds the kind %q", reg.Name, reg.Kind))
 			continue
 		}
 		env, err := f.Build(ctx, reg)
 		reg.Credential = nil
 		if err != nil {
+			if built {
+				next[reg.ID] = cur
+			}
 			errs = append(errs, fmt.Errorf("execution environment %s: %w", reg.Name, err))
 			continue
 		}
@@ -240,6 +274,39 @@ func (r *Registry) Lookup(id entity.ExecutionEnvironmentID) (Registered, bool) {
 // one. It is retried: the environment is known once a kernel has an agent that an environment
 // reported, or the worker has a default.
 var ErrNoDefault = errors.New("no default execution environment is configured in this worker")
+
+// all returns the built environments in the order of their names, and the default runtime last.
+func (r *Registry) all() []*entry {
+	entries := r.snapshot()
+	out := make([]*entry, 0, len(entries)+1)
+	for _, e := range entries {
+		out = append(out, e)
+	}
+	slices.SortFunc(out, func(a, b *entry) int { return strings.Compare(a.reg.Name, b.reg.Name) })
+	if r.def != nil {
+		out = append(out, r.def)
+	}
+	return out
+}
+
+// answers reports whether the environment can answer an Observe: it is not a Watcher, or its
+// cache is filled. It logs a warning once the environment has stayed unsynced longer than
+// Options.UnsyncedWarnAfter.
+func (r *Registry) answers(ctx context.Context, e *entry) bool {
+	if synced(e.env) {
+		e.unsyncedSince.Store(0)
+		return true
+	}
+	now := time.Now().UnixNano()
+	if !e.unsyncedSince.CompareAndSwap(0, now) {
+		since := time.Duration(now - e.unsyncedSince.Load())
+		if r.opts.UnsyncedWarnAfter > 0 && since > r.opts.UnsyncedWarnAfter {
+			slog.WarnContext(ctx, "the execution environment has stayed unsynced; its kernels and networks are left out of the observation (the worker that runs the kernel Machine must hold the lease of the environment)",
+				"environment", e.label(), "unsynced_for", since.Round(time.Second))
+		}
+	}
+	return false
+}
 
 // target returns the entry a request names, the default one for nil. An environment that is not
 // registered, or not built yet, is an error to retry.

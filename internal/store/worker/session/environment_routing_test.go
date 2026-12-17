@@ -14,11 +14,18 @@ import (
 	"github.com/lablup/backend.ai/internal/worker/environment"
 )
 
-// environmentOf inserts an execution environment of the group and returns its id.
+// environmentOf inserts an execution environment with a resource group of its own and returns its
+// id. The resource group row comes first: the environment refers to it by a foreign key.
 func environmentOf(t *testing.T, e *sessiontest.Env, name string) entity.ExecutionEnvironmentID {
 	t.Helper()
-	var id uuid.UUID
-	if err := e.Pool.QueryRow(t.Context(), `INSERT INTO execution_environments (name, kind, resource_group_id) VALUES ($1, 'fake', $2) RETURNING id`, name, e.GroupA).Scan(&id); err != nil {
+	var profile, group, id uuid.UUID
+	if err := e.Pool.QueryRow(t.Context(), `INSERT INTO scheduling_profiles (name, scheduler, handler_options) VALUES ($1, 'fifo', '{}') RETURNING id`, "sp-"+name).Scan(&profile); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Pool.QueryRow(t.Context(), `INSERT INTO resource_groups (name, is_default, scheduling_profile_id) VALUES ($1, false, $2) RETURNING id`, "rg-"+name, profile).Scan(&group); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Pool.QueryRow(t.Context(), `INSERT INTO execution_environments (name, kind, resource_group_id) VALUES ($1, 'fake', $2) RETURNING id`, name, group).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	return entity.NewID[entity.ExecutionEnvironmentKind](id)
@@ -121,7 +128,13 @@ func TestTheStoreReadsTheEnvironmentOfTheAgentOfEachKernelAndTheRouterSendsEachK
 	if env, ok := byName[kernelU.String()]; !ok || env != nil {
 		t.Fatalf("the kernel with no agent has the environment %v, want none", env)
 	}
-	reports, err := router.Observe(t.Context(), targets[:2])
+	var observed []session.KernelTarget
+	for _, tg := range targets {
+		if tg.Name == kernelA.String() || tg.Name == kernelB.String() {
+			observed = append(observed, tg)
+		}
+	}
+	reports, err := router.Observe(t.Context(), observed)
 	if err != nil || len(reports) != 2 {
 		t.Fatalf("Observe = %+v, %v", reports, err)
 	}
