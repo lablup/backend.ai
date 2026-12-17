@@ -198,9 +198,7 @@ func (r *projectResolver) Users(ctx context.Context, obj *gen.Project, filter *g
 	}
 	in := user.SearchInput{Page: page, Skip: pageSkip(ctx), Order: userOrders(orderBy)}
 	if filter != nil {
-		if in.Filter, err = baseUserFilter(*filter); err != nil {
-			return nil, err
-		}
+		in.Filter = baseUserFilter(*filter)
 	}
 	res, err := r.Resolver.Users.ScopedSearch(ctx, []user.Scope{user.ProjectScope(projectID(obj.EntityID))}, in)
 	if err != nil {
@@ -227,9 +225,7 @@ func (r *projectResolver) Deployments(ctx context.Context, obj *gen.Project, fil
 	}
 	in := deployment.SearchInput{Page: page, Skip: pageSkip(ctx), Order: deploymentOrders(orderBy)}
 	if filter != nil {
-		if in.Filter, err = projectDeploymentFilter(*filter); err != nil {
-			return nil, err
-		}
+		in.Filter = baseDeploymentFilter(*filter)
 	}
 	res, err := r.Projects.SearchDeployments(ctx, projectID(obj.EntityID), in)
 	if err != nil {

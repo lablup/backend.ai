@@ -824,16 +824,13 @@ func orders(keys []gen.UserOrderBy) ([]query.Order[user.OrderField], error) {
 	return out, nil
 }
 
-// globalFilter converts the filter of the admin search. The filters on the relations of a
-// user (domain, projects, roles, labels) and on the container account and the TOTP state have
-// no counterpart in user.Filter, so a request that sets one is rejected rather than ignored.
+// globalFilter converts the filter of the admin search.
 func globalFilter(f gen.AdminUserFilter) (user.Filter, error) {
-	if f.Domain != nil || f.Projects != nil || f.Roles != nil || f.Labels != nil || f.ContainerUid != nil ||
-		f.ContainerMainGid != nil || f.TotpActivated != nil || f.TotpActivatedAt != nil || f.NeedPasswordChange != nil {
-		return user.Filter{}, userapi.InvalidFilter("the filters on domain, projects, roles, labels, the container account, the TOTP state and needPasswordChange are not supported")
-	}
 	out, err := baseFilter(f)
 	if err != nil {
+		return user.Filter{}, err
+	}
+	if err = relationFilters(&out, f); err != nil {
 		return user.Filter{}, err
 	}
 	if out.And, err = nested(f.AND); err != nil {
@@ -875,6 +872,9 @@ func baseFilter(f gen.AdminUserFilter) (user.Filter, error) {
 	out.ResourcePolicyID, out.StoragePolicyID = restfilter.UUID((*restfilter.UUIDInput)(f.ResourcePolicyId)), restfilter.UUID((*restfilter.UUIDInput)(f.StoragePolicyId))
 	out.StorageProfileID, out.SessionProfileID = restfilter.UUID((*restfilter.UUIDInput)(f.StorageProfileId)), restfilter.UUID((*restfilter.UUIDInput)(f.SessionProfileId))
 	out.IsActive, out.EmailVerified = f.IsActive, f.EmailVerified
+	out.NeedPasswordChange, out.TOTPActivated = f.NeedPasswordChange, f.TotpActivated
+	out.TOTPActivatedAt = restfilter.DateTime((*restfilter.DateTimeInput)(f.TotpActivatedAt))
+	out.ContainerUID, out.ContainerMainGid = restfilter.Int((*restfilter.IntInput)(f.ContainerUid)), restfilter.Int((*restfilter.IntInput)(f.ContainerMainGid))
 	if out.Role, err = restfilter.EnumFilter[gen.UserRole, user.Role](userapi.InvalidFilter, (*restfilter.EnumInput[gen.UserRole])(f.Role)); err != nil {
 		return out, err
 	}

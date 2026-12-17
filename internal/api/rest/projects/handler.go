@@ -663,15 +663,13 @@ func orders(keys []gen.ProjectOrderBy) ([]query.Order[project.OrderField], error
 	return out, nil
 }
 
-// globalFilter converts the filter of the admin search. The filters on the relations of a
-// project (domain, users, containerRegistries, labels) have no counterpart in
-// project.Filter, so a request that sets one is rejected rather than ignored.
+// globalFilter converts the filter of the admin search.
 func globalFilter(f gen.AdminProjectFilter) (project.Filter, error) {
-	if f.Domain != nil || f.Users != nil || f.ContainerRegistries != nil || f.Labels != nil {
-		return project.Filter{}, projectapi.InvalidFilter("the filters on domain, users, containerRegistries and labels are not supported")
-	}
 	out, err := baseFilter(f)
 	if err != nil {
+		return project.Filter{}, err
+	}
+	if err = relationFilters(&out, f); err != nil {
 		return project.Filter{}, err
 	}
 	if out.And, err = nested(f.AND); err != nil {

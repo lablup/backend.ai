@@ -25,9 +25,64 @@ type Filter struct {
 	CreatedAt        *query.TimeFilter
 	UpdatedAt        *query.TimeFilter
 
+	// Domain, Users and ContainerRegistries are the conditions on the related rows of the
+	// project, Labels the condition on its labels.
+	Domain              *query.Relation[DomainFilter]
+	Users               *query.Relation[UserFilter]
+	ContainerRegistries *query.Relation[RegistryFilter]
+	Labels              *query.EntityLabelRelationFilter
+
 	And []Filter
 	Or  []Filter
 	Not []Filter
+}
+
+// DomainFilter is the condition on the domain of a project. The conditions that are set apply
+// together.
+type DomainFilter struct {
+	EntityID     *query.UUIDFilter
+	Name         *query.StringFilter
+	Description  *query.StringFilter
+	State        *query.EnumFilter[lifecycle.State]
+	DesiredState *query.EnumFilter[lifecycle.DesiredState]
+	CreatedAt    *query.TimeFilter
+	UpdatedAt    *query.TimeFilter
+}
+
+// UserFilter is the condition on a user of a project. The conditions that are set apply
+// together. The user states are the strings of the user entity: this package does not import it.
+type UserFilter struct {
+	EntityID           *query.UUIDFilter
+	Username           *query.StringFilter
+	Email              *query.StringFilter
+	FullName           *query.StringFilter
+	Description        *query.StringFilter
+	IntegrationName    *query.StringFilter
+	DomainID           *query.UUIDFilter
+	ResourcePolicyID   *query.UUIDFilter
+	StoragePolicyID    *query.UUIDFilter
+	StorageProfileID   *query.UUIDFilter
+	SessionProfileID   *query.UUIDFilter
+	Role               *query.EnumFilter[string]
+	State              *query.EnumFilter[lifecycle.State]
+	DesiredState       *query.EnumFilter[lifecycle.DesiredState]
+	IsActive           *bool
+	EmailVerified      *bool
+	NeedPasswordChange *bool
+	TOTPActivated      *bool
+	TOTPActivatedAt    *query.TimeFilter
+	ContainerUID       *query.IntFilter
+	ContainerMainGid   *query.IntFilter
+	CreatedAt          *query.TimeFilter
+	UpdatedAt          *query.TimeFilter
+}
+
+// RegistryFilter is the condition on a relation between a project and a container registry
+// namespace. The conditions that are set apply together.
+type RegistryFilter struct {
+	ProjectID   *query.UUIDFilter
+	NamespaceID *query.UUIDFilter
+	IsDefault   *bool
 }
 
 // HasState reports whether the filter or a filter nested in it names State. A search with no

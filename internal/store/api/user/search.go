@@ -24,7 +24,13 @@ func (s *Store) GlobalSearch(ctx context.Context, in user.SearchInput) (query.Re
 
 // withDefaultState adds the condition state = ready to a filter that names no state.
 func (s *Store) withDefaultState(f user.Filter) search.Cond {
-	where := s.filterCond(f)
+	return s.withDefaultStateLimited(f, relationLimits{})
+}
+
+// withDefaultStateLimited is withDefaultState with the relation conditions of the filter
+// limited to the related rows the acting user may read.
+func (s *Store) withDefaultStateLimited(f user.Filter, lim relationLimits) search.Cond {
+	where := s.filterCondLimited(f, lim)
 	if f.HasState() {
 		return where
 	}
@@ -33,6 +39,12 @@ func (s *Store) withDefaultState(f user.Filter) search.Cond {
 
 // filterCond turns a filter into a condition: the conditions that are set apply together.
 func (s *Store) filterCond(f user.Filter) search.Cond {
+	return s.filterCondLimited(f, relationLimits{})
+}
+
+// filterCondLimited is filterCond with the relation conditions limited to the related rows
+// lim keeps.
+func (s *Store) filterCondLimited(f user.Filter, lim relationLimits) search.Cond {
 	var cs []search.Cond
 	for _, m := range []struct {
 		col      schema.Col[string]
@@ -66,6 +78,21 @@ func (s *Store) filterCond(f user.Filter) search.Cond {
 	if f.EmailVerified != nil {
 		cs = append(cs, search.Eq(schema.UsersEmailVerified, *f.EmailVerified))
 	}
+	if f.NeedPasswordChange != nil {
+		cs = append(cs, search.Eq(schema.UsersNeedPasswordChange, *f.NeedPasswordChange))
+	}
+	if f.TOTPActivated != nil {
+		cs = append(cs, search.Eq(schema.UsersTotpActivated, *f.TOTPActivated))
+	}
+	if f.TOTPActivatedAt != nil {
+		cs = append(cs, nullableTime(schema.UsersTotpActivatedAt, *f.TOTPActivatedAt))
+	}
+	if f.ContainerUID != nil {
+		cs = append(cs, nullableInt(schema.UsersContainerUid, *f.ContainerUID))
+	}
+	if f.ContainerMainGid != nil {
+		cs = append(cs, nullableInt(schema.UsersContainerMainGid, *f.ContainerMainGid))
+	}
 	if f.State != nil {
 		cs = append(cs, enumCond(schema.UsersState, f.State, false))
 	}
@@ -78,22 +105,34 @@ func (s *Store) filterCond(f user.Filter) search.Cond {
 	if f.UpdatedAt != nil {
 		cs = append(cs, search.Time(schema.UsersUpdatedAt, *f.UpdatedAt))
 	}
+	if f.Domain != nil {
+		cs = append(cs, domainRelation(lim).Cond(*f.Domain))
+	}
+	if f.Projects != nil {
+		cs = append(cs, projectsRelation(lim).Cond(*f.Projects))
+	}
+	if f.Roles != nil {
+		cs = append(cs, rolesRelation(lim).Cond(*f.Roles))
+	}
+	if f.Labels != nil {
+		cs = append(cs, search.Labels(user.Type(), *f.Labels))
+	}
 	if f.And != nil {
-		cs = append(cs, search.And(s.filterConds(f.And)...))
+		cs = append(cs, search.And(s.filterConds(f.And, lim)...))
 	}
 	if f.Or != nil {
-		cs = append(cs, search.Or(s.filterConds(f.Or)...))
+		cs = append(cs, search.Or(s.filterConds(f.Or, lim)...))
 	}
 	if f.Not != nil {
-		cs = append(cs, search.Not(search.Or(s.filterConds(f.Not)...)))
+		cs = append(cs, search.Not(search.Or(s.filterConds(f.Not, lim)...)))
 	}
 	return search.And(cs...)
 }
 
-func (s *Store) filterConds(fs []user.Filter) []search.Cond {
+func (s *Store) filterConds(fs []user.Filter, lim relationLimits) []search.Cond {
 	out := make([]search.Cond, len(fs))
 	for i, f := range fs {
-		out[i] = s.filterCond(f)
+		out[i] = s.filterCondLimited(f, lim)
 	}
 	return out
 }

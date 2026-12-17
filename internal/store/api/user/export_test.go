@@ -10,3 +10,6 @@ func HashWithSalt(plain string, salt []byte) (string, error) { return hashWithSa
 
 // SpecOf exposes the search Spec and the order map to the tests.
 func SpecOf(s *Store) (*search.Spec, search.OrderMap[user.OrderField]) { return s.spec, s.orders }
+
+// FilterCond exposes the condition of a user filter to the tests.
+func FilterCond(f user.Filter) search.Cond { return (&Store{}).filterCond(f) }

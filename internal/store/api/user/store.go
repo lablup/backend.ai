@@ -54,6 +54,8 @@ type Store struct {
 	spec     *search.Spec
 	searcher *search.Searcher[user.User]
 	orders   search.OrderMap[user.OrderField]
+	// candidates list the related rows of a scoped search.
+	candidates candidates
 }
 
 // New returns the Store. It builds the sqlc queries and the searcher of the table.
@@ -85,19 +87,24 @@ func New(d Deps) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	cands, err := newCandidates()
+	if err != nil {
+		return nil, err
+	}
 	env := pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}
 	s := &Store{
-		std:      standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup},
-		global:   d.Gate.GlobalID(),
-		public:   d.Gate.PublicID(),
-		gate:     d.Gate,
-		graph:    d.Graph,
-		roster:   pipeline.NewRoster(d.Graph),
-		history:  d.History,
-		hasher:   d.Hasher,
-		q:        sqlgen.New(),
-		spec:     spec,
-		searcher: search.New(spec, userScanner{}),
+		std:        standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup},
+		global:     d.Gate.GlobalID(),
+		public:     d.Gate.PublicID(),
+		gate:       d.Gate,
+		graph:      d.Graph,
+		roster:     pipeline.NewRoster(d.Graph),
+		history:    d.History,
+		hasher:     d.Hasher,
+		q:          sqlgen.New(),
+		spec:       spec,
+		searcher:   search.New(spec, userScanner{}),
+		candidates: cands,
 		orders: search.OrderMap[user.OrderField]{
 			user.OrderCreatedAt: search.Col(schema.UsersCreatedAt),
 			user.OrderUpdatedAt: search.Col(schema.UsersUpdatedAt),

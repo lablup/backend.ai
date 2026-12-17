@@ -314,8 +314,9 @@ type userFilterFields struct {
 	Role                                                                                      *gen.UserRoleEnumFilter
 	State                                                                                     *gen.UserStateEnumFilter
 	DesiredState                                                                              *gen.UserDesiredStateEnumFilter
-	IsActive, EmailVerified                                                                   *bool
-	CreatedAt, UpdatedAt                                                                      *gen.DateTimeFilter
+	IsActive, EmailVerified, NeedPasswordChange, TotpActivated                                *bool
+	TotpActivatedAt, CreatedAt, UpdatedAt                                                     *gen.DateTimeFilter
+	ContainerUID, ContainerMainGid                                                            *gen.IntFilter
 }
 
 // userFieldsFilter converts the shared fields of a user filter.
@@ -327,6 +328,8 @@ func userFieldsFilter(f userFilterFields) user.Filter {
 	out.ResourcePolicyID, out.StoragePolicyID = uuidFilter(f.ResourcePolicyID), uuidFilter(f.StoragePolicyID)
 	out.StorageProfileID, out.SessionProfileID = uuidFilter(f.StorageProfileID), uuidFilter(f.SessionProfileID)
 	out.IsActive, out.EmailVerified = f.IsActive, f.EmailVerified
+	out.NeedPasswordChange, out.TOTPActivated, out.TOTPActivatedAt = f.NeedPasswordChange, f.TotpActivated, timeFilter(f.TotpActivatedAt)
+	out.ContainerUID, out.ContainerMainGid = intFilter(f.ContainerUID), intFilter(f.ContainerMainGid)
 	if s := f.Role; s != nil {
 		out.Role = enumFilter[gen.UserRole, user.Role](s.Equals, s.NotEquals, s.In, s.NotIn)
 	}
@@ -340,24 +343,85 @@ func userFieldsFilter(f userFilterFields) user.Filter {
 	return out
 }
 
-// errUnsupportedUserFilter is the error of a user filter on a field that user.Filter has no
-// counterpart for: the relations of a user, the container account and the TOTP state. A
-// request that sets one is rejected rather than ignored.
-func errUnsupportedUserFilter() error {
-	return userapi.InvalidFilter("the filters on domain, projects, roles, labels, the container account, the TOTP state and needPasswordChange are not supported")
+// userRelationFilters sets the relation filters of a user filter on out.
+func userRelationFilters(out *user.Filter, domain *gen.DomainRelationFilter, projects *gen.ProjectRelationFilter, roles *gen.RoleUserRelationFilter, labels *gen.EntityLabelRelationFilter) error {
+	var err error
+	if r := domain; r != nil {
+		if out.Domain, err = deploymentRelation(r.Some, r.Every, r.None, r.Exists, func(v gen.DomainFilter) (user.DomainFilter, error) {
+			state, desired := domainEnumFilters(v)
+			return user.DomainFilter{
+				EntityID: uuidFilter(v.EntityID), Name: stringFilter(v.Name), Description: stringFilter(v.Description),
+				State: state, DesiredState: desired, CreatedAt: timeFilter(v.CreatedAt), UpdatedAt: timeFilter(v.UpdatedAt),
+			}, nil
+		}); err != nil {
+			return err
+		}
+	}
+	if r := projects; r != nil {
+		if out.Projects, err = deploymentRelation(r.Some, r.Every, r.None, r.Exists, func(v gen.ProjectFilter) (user.ProjectFilter, error) {
+			return userProjectFilter(v), nil
+		}); err != nil {
+			return err
+		}
+	}
+	if r := roles; r != nil {
+		if out.Roles, err = deploymentRelation(r.Some, r.Every, r.None, r.Exists, func(v gen.RoleUserFilter) (user.RoleFilter, error) {
+			return user.RoleFilter{RoleID: uuidFilter(v.RoleID), UserID: uuidFilter(v.UserID), GrantedBy: uuidFilter(v.GrantedBy), GrantedAt: timeFilter(v.GrantedAt)}, nil
+		}); err != nil {
+			return err
+		}
+	}
+	out.Labels = entityLabelRelationFilter(labels)
+	return nil
+}
+
+// userProjectFilter converts the filter of a project of a user. The type is the string of the
+// project type, with a dash where the GraphQL value has an underscore.
+func userProjectFilter(v gen.ProjectFilter) user.ProjectFilter {
+	out := user.ProjectFilter{
+		EntityID: uuidFilter(v.EntityID), Name: stringFilter(v.Name), Description: stringFilter(v.Description),
+		IntegrationName: stringFilter(v.IntegrationName), DomainID: uuidFilter(v.DomainID),
+		ResourcePolicyID: uuidFilter(v.ResourcePolicyID), StoragePolicyID: uuidFilter(v.StoragePolicyID),
+		StorageProfileID: uuidFilter(v.StorageProfileID), SessionProfileID: uuidFilter(v.SessionProfileID),
+		CreatorID: uuidFilter(v.CreatorID), CreatedAt: timeFilter(v.CreatedAt), UpdatedAt: timeFilter(v.UpdatedAt),
+	}
+	if s := v.Type; s != nil {
+		k := projectKindFilter(s.Equals, s.NotEquals, s.In, s.NotIn)
+		out.Type = &query.EnumFilter[string]{}
+		if k.Equals != nil {
+			v := string(*k.Equals)
+			out.Type.Equals = &v
+		}
+		if k.NotEquals != nil {
+			v := string(*k.NotEquals)
+			out.Type.NotEquals = &v
+		}
+		for _, x := range k.In {
+			out.Type.In = append(out.Type.In, string(x))
+		}
+		for _, x := range k.NotIn {
+			out.Type.NotIn = append(out.Type.NotIn, string(x))
+		}
+	}
+	if s := v.State; s != nil {
+		out.State = enumFilter[gen.ProjectState, lifecycle.State](s.Equals, s.NotEquals, s.In, s.NotIn)
+	}
+	if s := v.DesiredState; s != nil {
+		out.DesiredState = enumFilter[gen.ProjectDesiredState, lifecycle.DesiredState](s.Equals, s.NotEquals, s.In, s.NotIn)
+	}
+	return out
 }
 
 // globalUserFilter converts the filter of the admin search.
 func globalUserFilter(f gen.AdminUserFilter) (user.Filter, error) {
-	if f.Domain != nil || f.Projects != nil || f.Roles != nil || f.Labels != nil || f.ContainerUID != nil ||
-		f.ContainerMainGid != nil || f.TotpActivated != nil || f.TotpActivatedAt != nil || f.NeedPasswordChange != nil {
-		return user.Filter{}, errUnsupportedUserFilter()
-	}
 	out := userFieldsFilter(userFilterFields{
 		f.EntityID, f.DomainID, f.ResourcePolicyID, f.StoragePolicyID, f.StorageProfileID, f.SessionProfileID,
 		f.Username, f.Email, f.FullName, f.Description, f.IntegrationName, f.Role, f.State, f.DesiredState,
-		f.IsActive, f.EmailVerified, f.CreatedAt, f.UpdatedAt,
+		f.IsActive, f.EmailVerified, f.NeedPasswordChange, f.TotpActivated, f.TotpActivatedAt, f.CreatedAt, f.UpdatedAt, f.ContainerUID, f.ContainerMainGid,
 	})
+	if err := userRelationFilters(&out, f.Domain, f.Projects, f.Roles, f.Labels); err != nil {
+		return user.Filter{}, err
+	}
 	var err error
 	if out.And, err = nestedUserFilters(f.And); err != nil {
 		return user.Filter{}, err
@@ -388,15 +452,14 @@ func nestedUserFilters(list []*gen.AdminUserFilter) ([]user.Filter, error) {
 
 // scopedUserFilter converts the filter of the scoped search.
 func scopedUserFilter(f gen.ScopedUserFilter) (user.Filter, error) {
-	if f.Domain != nil || f.Projects != nil || f.Roles != nil || f.Labels != nil || f.ContainerUID != nil ||
-		f.ContainerMainGid != nil || f.TotpActivated != nil || f.TotpActivatedAt != nil || f.NeedPasswordChange != nil {
-		return user.Filter{}, errUnsupportedUserFilter()
-	}
 	out := userFieldsFilter(userFilterFields{
 		f.EntityID, f.DomainID, f.ResourcePolicyID, f.StoragePolicyID, f.StorageProfileID, f.SessionProfileID,
 		f.Username, f.Email, f.FullName, f.Description, f.IntegrationName, f.Role, f.State, f.DesiredState,
-		f.IsActive, f.EmailVerified, f.CreatedAt, f.UpdatedAt,
+		f.IsActive, f.EmailVerified, f.NeedPasswordChange, f.TotpActivated, f.TotpActivatedAt, f.CreatedAt, f.UpdatedAt, f.ContainerUID, f.ContainerMainGid,
 	})
+	if err := userRelationFilters(&out, f.Domain, f.Projects, f.Roles, f.Labels); err != nil {
+		return user.Filter{}, err
+	}
 	for _, n := range []struct {
 		dst  *[]user.Filter
 		list []*gen.ScopedUserFilter
@@ -413,15 +476,12 @@ func scopedUserFilter(f gen.ScopedUserFilter) (user.Filter, error) {
 }
 
 // baseUserFilter converts the filter of the users under a parent (Project.users).
-func baseUserFilter(f gen.UserFilter) (user.Filter, error) {
-	if f.ContainerUID != nil || f.ContainerMainGid != nil || f.TotpActivated != nil || f.TotpActivatedAt != nil || f.NeedPasswordChange != nil {
-		return user.Filter{}, errUnsupportedUserFilter()
-	}
+func baseUserFilter(f gen.UserFilter) user.Filter {
 	return userFieldsFilter(userFilterFields{
 		f.EntityID, f.DomainID, f.ResourcePolicyID, f.StoragePolicyID, f.StorageProfileID, f.SessionProfileID,
 		f.Username, f.Email, f.FullName, f.Description, f.IntegrationName, f.Role, f.State, f.DesiredState,
-		f.IsActive, f.EmailVerified, f.CreatedAt, f.UpdatedAt,
-	}), nil
+		f.IsActive, f.EmailVerified, f.NeedPasswordChange, f.TotpActivated, f.TotpActivatedAt, f.CreatedAt, f.UpdatedAt, f.ContainerUID, f.ContainerMainGid,
+	})
 }
 
 // userScopes turns a scope argument into the scopes of a search.
