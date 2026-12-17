@@ -228,6 +228,7 @@ func TestScopedSearchIgnoresTheSessionsTheUserMayNotRead(t *testing.T) {
 	e.sessionIn(t, sessionSeed{"a1", 0, shared, a})
 	e.sessionIn(t, sessionSeed{"b1", 0, shared, b})
 	e.deploymentIn(t, "b-deploy", onlyOther, b)
+	e.deploymentIn(t, "a-deploy", mine, a)
 	user := e.addUserID(t)
 	project := entity.ProjectKind{}.Type()
 	e.userWithRole(t, user.UUID(), roleGrant{ScopeType: project, ScopeID: a.UUID(), On: resourcegroup.Type(), Perm: rbac.PermissionRead})
@@ -261,10 +262,22 @@ func TestScopedSearchIgnoresTheSessionsTheUserMayNotRead(t *testing.T) {
 		t.Errorf("member, sessions every a1 = %v, want all three: the other session does not count", got)
 	}
 	deployments := resourcegroup.Filter{Deployments: &query.Relation[resourcegroup.DeploymentFilter]{Exists: new(true)}}
-	if got := search(ctx, deployments); len(got) != 0 {
-		t.Errorf("member, deployments exists = %v, want none", got)
+	if got := search(ctx, deployments); len(got) != 1 || got[0] != mine.ID {
+		t.Errorf("member, deployments exists = %v, want only %v: the deployment of the other project is not readable", got, mine.ID)
 	}
-	if got := search(e.admin, deployments); len(got) != 1 || got[0] != onlyOther.ID {
-		t.Errorf("superadmin, deployments exists = %v, want %v", got, onlyOther.ID)
+	if got := search(e.admin, deployments); len(got) != 2 || slices.Contains(got, shared.ID) {
+		t.Errorf("superadmin, deployments exists = %v, want %v and %v", got, onlyOther.ID, mine.ID)
+	}
+	nested := resourcegroup.Filter{Or: []resourcegroup.Filter{b1}}
+	if got := search(ctx, nested); len(got) != 0 {
+		t.Errorf("member, OR of sessions some b1 = %v, want none: the limit holds in a nested filter", got)
+	}
+	none := named("b1")
+	noB1 := resourcegroup.Filter{Sessions: &query.Relation[resourcegroup.SessionFilter]{None: &none}}
+	if got := search(ctx, noB1); len(got) != 3 {
+		t.Errorf("member, sessions none b1 = %v, want all three: the session b1 is not readable", got)
+	}
+	if got := search(e.admin, noB1); len(got) != 2 || slices.Contains(got, shared.ID) {
+		t.Errorf("superadmin, sessions none b1 = %v, want all but %v", got, shared.ID)
 	}
 }

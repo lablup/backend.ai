@@ -13,13 +13,6 @@ func ListSessionsOperation() rbac.BulkOp {
 	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "list_resource_group_sessions", errcode.Search)}
 }
 
-// RelatedReadOperation is the READ of the sessions and deployments that a filter of the scoped
-// search of resource groups reads: a session or a deployment the acting user may not read does
-// not count for the filter.
-func RelatedReadOperation() rbac.BulkOp {
-	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "search_resource_group_by_related", errcode.Search)}
-}
-
 // SessionLists is the answer of the list of the sessions under several resource groups: one
 // page for each resource group the acting user may read, and the groups it may not in Failed.
 type SessionLists = query.Partial[entity.ResourceGroupID, SessionList]

@@ -141,7 +141,7 @@ func uuidConds[K entity.Kind](col schema.Col[entity.ID[K]], ids []uuid.UUID) []s
 }
 
 // GlobalAggregate computes the values of the resource groups of the whole table, in total and
-// for each group (a superadmin or a monitor, the gate of GlobalSearch). The filter is that of
+// for each group (the gate of GlobalSearch: a superadmin, a monitor, or a user with the READ of the type in the global scope). The filter is that of
 // GlobalSearch, so the count of the total is the total of a search with the same filter.
 func (s *Store) GlobalAggregate(ctx context.Context, in resourcegroup.AggregateInput) (query.AggregateResult, error) {
 	return pipeline.Read(ctx, s.std.Pipeline, aggregateRead{s: s, in: in})

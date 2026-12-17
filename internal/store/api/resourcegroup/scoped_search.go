@@ -62,7 +62,7 @@ func (s *Store) readableRelated(ctx context.Context, tx pgx.Tx, scopes []entity.
 	if !readsSessions(f) && !readsDeployments(f) {
 		return readableRelated{}, nil
 	}
-	op := resourcegroup.RelatedReadOperation()
+	op := resourcegroup.FilterRelatedOperation()
 	all, err := s.std.Pipeline.Gate.Unrestricted(ctx, op.Operation)
 	if err != nil || all {
 		return readableRelated{}, err
