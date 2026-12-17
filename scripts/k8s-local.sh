@@ -22,7 +22,7 @@
 #
 # Kernel images: the cluster cannot pull a local image. Load it into the node
 # before a session uses it:
-#   kind load docker-image <image> --name bai-local
+#   kind load docker-image <image> --name <cluster name>
 #
 # Environment variables:
 #   BAI_K8S_CLUSTER     cluster name (default bai-local)
@@ -32,8 +32,10 @@
 #   BAI_K8S_VOLUME_DIR  absolute host directory of the volume roots
 #                       (default <state dir>/volumes, <state dir> is
 #                       ${XDG_CACHE_HOME:-$HOME/.cache}/bai-local-k8s/<cluster name>).
-#                       `up` marks it with the file .bai-local-k8s; `down` deletes
-#                       only a directory with that marker.
+#                       `up` marks a new or empty directory with the file .bai-local-k8s
+#                       and refuses any other directory. `down` deletes only the volume
+#                       directories of this script, the marker and the empty directory.
+#                       `/`, $HOME, its parent, the cache root and symlinks are refused.
 #   BAI_K8S_TOKEN_TTL   lifetime of the token `env` prints (default 1h)
 set -euo pipefail
 
@@ -50,6 +52,10 @@ state_dir=$cache_root/$cluster
 kubeconfig=$state_dir/kubeconfig
 default_volume_dir=$state_dir/volumes
 volume_dir=${BAI_K8S_VOLUME_DIR:-$default_volume_dir}
+if [ "$volume_dir" != / ]; then
+	volume_dir=${volume_dir%/}
+fi
+work=
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 manifests=$script_dir/../deploy/k8s
@@ -80,15 +86,23 @@ validate() {
 	[[ $cluster =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$ ]] || die "BAI_K8S_CLUSTER must be a DNS label: $cluster"
 	[[ $volume_id =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || die "BAI_K8S_VOLUME_ID must be a lowercase UUID: $volume_id"
 	[[ $volume_dir == /* ]] || die "BAI_K8S_VOLUME_DIR must be an absolute path: $volume_dir"
-	[[ $volume_dir != *[\|\&\\]* ]] || die "BAI_K8S_VOLUME_DIR must not contain | & or backslash: $volume_dir"
+	[[ $volume_dir != *[\|\&\\]* && $volume_dir != *": "* && $volume_dir != *" #"* && $volume_dir != *$'\n'* ]] ||
+		die "BAI_K8S_VOLUME_DIR must not contain | & backslash, ': ', ' #' or a newline: $volume_dir"
 }
 
-# unsafe_dir returns 0 when the directory must never be deleted.
+# unsafe_dir returns 0 when the directory must never be used or deleted.
+# It fails closed: a path it cannot resolve is unsafe.
 unsafe_dir() {
-	local real home_real
-	real=$(realpath "$1")
-	home_real=$(realpath "$HOME")
-	[ "$real" = / ] || [ "$real" = "$home_real" ] || [ "$1" = / ] || [ "$1" = "$HOME" ]
+	local dir=${1%/} real refused
+	[ -n "$dir" ] || return 0
+	[ ! -L "$dir" ] || return 0
+	real=$(realpath "$dir" 2>/dev/null) || return 0
+	for refused in / /Users /home "$HOME" "$(dirname "$HOME")" "$cache_root" "$state_dir"; do
+		[ "$dir" != "$refused" ] || return 0
+		[ "$real" != "$refused" ] || return 0
+		[ "$real" != "$(realpath "$refused" 2>/dev/null)" ] || return 0
+	done
+	return 1
 }
 
 up() {
@@ -97,14 +111,18 @@ up() {
 	require kubectl
 	validate
 	if cluster_exists; then
-		die "cluster $cluster already exists"
+		die "cluster $cluster already exists; run $0 down first"
 	fi
+	[ ! -L "$volume_dir" ] || die "BAI_K8S_VOLUME_DIR is a symlink: $volume_dir"
+	mkdir -p "$volume_dir"
 	if unsafe_dir "$volume_dir"; then
 		die "refusing BAI_K8S_VOLUME_DIR: $volume_dir"
 	fi
-
+	if [ ! -f "$volume_dir/$marker" ]; then
+		[ -z "$(ls -A "$volume_dir")" ] || die "BAI_K8S_VOLUME_DIR is not empty and not created by this script: $volume_dir"
+		touch "$volume_dir/$marker"
+	fi
 	mkdir -p "$state_dir" "$volume_dir/$volume_id"
-	touch "$volume_dir/$marker"
 	chmod 0777 "$volume_dir/$volume_id"
 
 	work=$(mktemp -d)
@@ -120,24 +138,45 @@ up() {
 	echo "cluster $cluster is up. Print the Manager worker settings with: $0 env"
 }
 
+# remove_volume_dir deletes the volume directories this script made, the marker and
+# the directory itself. A file it does not know keeps the directory (rmdir fails).
+remove_volume_dir() {
+	local entry
+	[ -d "$volume_dir" ] || return 0
+	if [ ! -f "$volume_dir/$marker" ] || unsafe_dir "$volume_dir"; then
+		echo "not deleting $volume_dir: no $marker marker or unsafe path" >&2
+		return 0
+	fi
+	for entry in "$volume_dir"/*; do
+		if [ -d "$entry" ] && [ ! -L "$entry" ] && [[ $(basename "$entry") =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]; then
+			rm -rf "$entry"
+		fi
+	done
+	if [ "$(ls -A "$volume_dir")" = "$marker" ]; then
+		rm -f "$volume_dir/$marker"
+		rmdir "$volume_dir"
+	else
+		echo "kept $volume_dir: it holds files this script did not create" >&2
+	fi
+}
+
 down() {
 	require kind
+	validate
 	if cluster_exists; then
 		kind delete cluster --name "$cluster" --kubeconfig "$kubeconfig"
 	fi
 	rm -f "$kubeconfig"
-	if [ -d "$volume_dir" ] && [ -f "$volume_dir/$marker" ] && [[ $volume_dir == /* ]] && ! unsafe_dir "$volume_dir"; then
-		rm -rf "$volume_dir"
-	elif [ -d "$volume_dir" ]; then
-		echo "not deleting $volume_dir: no $marker marker or unsafe path" >&2
-	fi
+	remove_volume_dir
+	rmdir "$state_dir" 2>/dev/null || true
 	if [ "$volume_dir" = "$default_volume_dir" ]; then
-		rmdir "$state_dir" "$cache_root" 2>/dev/null || true
+		rmdir "$cache_root" 2>/dev/null || true
 	fi
 }
 
 print_env() {
 	require kubectl
+	validate
 	[ -f "$kubeconfig" ] || die "cluster $cluster is not up (no $kubeconfig)"
 	local server ca token
 	server=$(kc config view --minify -o jsonpath='{.clusters[0].cluster.server}')

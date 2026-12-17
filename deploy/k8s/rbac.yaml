@@ -9,9 +9,11 @@ rules:
   - apiGroups: [""]
     resources: [pods, services]
     verbs: [get, list, watch, create, update, patch, delete, deletecollection]
+  # pods/exec: run the app start and stop commands in a kernel.
   - apiGroups: [""]
     resources: [pods/exec]
     verbs: [create, get]
+  # pods/status: the Kubernetes runtime writes readiness gate conditions (BEP-1099).
   - apiGroups: [""]
     resources: [pods/status]
     verbs: [get, update, patch]
@@ -39,6 +41,7 @@ rules:
   - apiGroups: [""]
     resources: [persistentvolumeclaims, events]
     verbs: [get, list, watch]
+  # pods/log: read only.
   - apiGroups: [""]
     resources: [pods/log]
     verbs: [get]
