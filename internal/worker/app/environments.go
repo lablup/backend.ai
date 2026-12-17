@@ -3,15 +3,19 @@ package app
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/reconcile"
 	workeragent "github.com/lablup/backend.ai/internal/store/worker/agent"
 	workerexecutionenvironment "github.com/lablup/backend.ai/internal/store/worker/executionenvironment"
+	workerregistrycredential "github.com/lablup/backend.ai/internal/store/worker/registrycredential"
 	"github.com/lablup/backend.ai/internal/worker/environment"
+	"github.com/lablup/backend.ai/internal/worker/kubernetesenv"
 )
 
 const (
@@ -28,7 +32,9 @@ type EnvironmentsOptions struct {
 	// Default is the Environment of a kernel on an agent no execution environment reported. It
 	// is required.
 	Default environment.Environment
-	// Factories build the Environment of the registered environments, one for each kind.
+	// Factories build the Environment of the registered environments, one for each kind, besides
+	// the Kubernetes factory the worker builds on its stores (`worker/kubernetesenv`). A factory
+	// of the kind kubernetes given here replaces it.
 	Factories []environment.Factory
 	// AllowFake adds the factory of the fake kind (`environment.FakeFactory`), whose environments
 	// keep their kernels in memory. Tests and local runs set it; a worker without it leaves an
@@ -44,10 +50,13 @@ type EnvironmentsOptions struct {
 
 // environments is the completed form of EnvironmentsOptions.
 type environments struct {
-	registry  *environment.Registry
-	sync      environment.SyncOptions
-	node      environment.NodeOptions
-	factories []environment.Factory
+	// registry is built by register, which has the stores the Kubernetes factory reads.
+	registry    *environment.Registry
+	def         environment.Environment
+	concurrency int
+	sync        environment.SyncOptions
+	node        environment.NodeOptions
+	factories   []environment.Factory
 }
 
 func (o *EnvironmentsOptions) complete() (*environments, error) {
@@ -61,16 +70,12 @@ func (o *EnvironmentsOptions) complete() (*environments, error) {
 	if o.AllowFake {
 		factories = append(factories[:len(factories):len(factories)], environment.FakeFactory{})
 	}
-	opts := environment.Options{Concurrency: orDefault(o.Concurrency, defaultEnvironmentConcurrency)}
-	reg, err := environment.NewRegistry(opts, o.Default, factories...)
-	if err != nil {
-		return nil, fmt.Errorf("environments: %w", err)
-	}
 	e := &environments{
-		registry:  reg,
-		factories: factories,
-		sync:      environment.SyncOptions{Interval: orDefault(o.SyncInterval, defaultEnvironmentSyncInterval)},
-		node:      environment.NodeOptions{Interval: orDefault(o.NodeInterval, defaultEnvironmentNodeInterval)},
+		def:         o.Default,
+		concurrency: orDefault(o.Concurrency, defaultEnvironmentConcurrency),
+		factories:   factories,
+		sync:        environment.SyncOptions{Interval: orDefault(o.SyncInterval, defaultEnvironmentSyncInterval)},
+		node:        environment.NodeOptions{Interval: orDefault(o.NodeInterval, defaultEnvironmentNodeInterval)},
 	}
 	if err := e.sync.Validate(); err != nil {
 		return nil, err
@@ -95,6 +100,18 @@ func (e *environments) register(w *reconcile.Worker, pool *pgxpool.Pool, secrets
 	agents, err := workeragent.New(pool)
 	if err != nil {
 		return nil, err
+	}
+	registries, err := workerregistrycredential.New(pool, secrets)
+	if err != nil {
+		return nil, err
+	}
+	factories := e.factories
+	if !slices.ContainsFunc(factories, func(f environment.Factory) bool { return f.Kind() == executionenvironment.KindKubernetes }) {
+		factories = append(factories[:len(factories):len(factories)], kubernetesenv.Factory{Agents: agents, Registries: registries})
+	}
+	e.registry, err = environment.NewRegistry(environment.Options{Concurrency: e.concurrency}, e.def, factories...)
+	if err != nil {
+		return nil, fmt.Errorf("environments: %w", err)
 	}
 	syncer, err := environment.NewSyncer(source, e.registry, reconcile.SystemClock{}, e.sync)
 	if err != nil {

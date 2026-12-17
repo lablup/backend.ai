@@ -79,16 +79,19 @@ type nodeJob struct {
 
 func (j *nodeJob) Name() string { return "node report " + j.lease.Name }
 
-// Run reports the nodes at once and every interval. It returns the error of a failed read or
-// write: the lease is held by another holder or lost, or the environment cannot be read, and
-// the lease routine starts the job again while it holds the lease.
+// Run reports the nodes at once and every interval until ctx ends. It also runs the Routine of
+// the environment when it is a Watcher, and runs it again on the environment that replaces it.
+// It returns the error of a failed read: the environment cannot be read, and the lease routine
+// starts the job again while it holds the lease.
 func (j *nodeJob) Run(ctx context.Context) error {
 	id, err := environmentOfLease(j.lease.Name)
 	if err != nil {
 		return err
 	}
+	w := &watch{}
+	defer w.stop()
 	for {
-		if err := j.report(ctx, id); err != nil {
+		if err := j.report(ctx, id, w); err != nil {
 			return err
 		}
 		select {
@@ -99,28 +102,68 @@ func (j *nodeJob) Run(ctx context.Context) error {
 	}
 }
 
+// watch runs the routine of the Watcher the job serves, one at a time.
+type watch struct {
+	env Environment
+	g   *routine.Group
+}
+
+// follow runs the routine of env when it is not the one running, and stops the one of the
+// environment it replaces.
+func (w *watch) follow(ctx context.Context, env Environment) {
+	if w.env == env {
+		select {
+		case <-w.g.Done():
+			// The routine returned: start it again with the next interval.
+		default:
+			return
+		}
+	}
+	w.stop()
+	wr, ok := env.(Watcher)
+	if !ok {
+		return
+	}
+	g, _ := routine.NewGroup(ctx)
+	g.Go(wr.Routine())
+	w.env, w.g = env, g
+}
+
+func (w *watch) stop() {
+	g := w.g
+	w.env, w.g = nil, nil
+	if g == nil {
+		return
+	}
+	g.Stop()
+	if err := g.Wait(); err != nil {
+		slog.Warn("the routine of an execution environment failed", "error", err)
+	}
+}
+
 // report reads the nodes of the environment and writes each under the lease. A node that fails is
 // logged and the others are still reported: a lost lease fails every node, and the lease routine
 // stops the job. A node that is not named after the environment is left out.
-func (j *nodeJob) report(ctx context.Context, id entity.ExecutionEnvironmentID) error {
+func (j *nodeJob) report(ctx context.Context, id entity.ExecutionEnvironmentID, w *watch) error {
 	found, ok := j.n.reg.Lookup(id)
 	if !ok {
 		return fmt.Errorf("the execution environment %s is not registered in this worker", id)
 	}
 	reg, env := found.Registration, found.Env
+	w.follow(ctx, env)
 	reports, err := env.Nodes(ctx)
 	if err != nil {
 		return fmt.Errorf("read the nodes of the execution environment %s: %w", reg.Name, err)
 	}
 	prefix := executionenvironment.ClusterAgentName(reg.Name, "")
-	w := agent.EnvironmentWrite{Environment: id, Lease: j.lease, ResourceGroup: reg.ResourceGroupID}
+	write := agent.EnvironmentWrite{Environment: id, Lease: j.lease, ResourceGroup: reg.ResourceGroupID}
 	for _, r := range reports {
 		if !strings.HasPrefix(r.Name, prefix) {
 			slog.WarnContext(ctx, "a node is not named after its execution environment", "environment", reg.Name, "node", r.Name)
 			continue
 		}
 		r.ResourceGroup = ""
-		if _, err := j.n.reporter.ReportFromEnvironment(ctx, w, r); err != nil {
+		if _, err := j.n.reporter.ReportFromEnvironment(ctx, write, r); err != nil {
 			slog.WarnContext(ctx, "report the node failed", "environment", reg.Name, "node", r.Name, "lease_term", j.lease.Term, "error", err)
 		}
 	}

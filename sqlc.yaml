@@ -695,6 +695,8 @@ sql:
   - {<<: *store, queries: internal/store/worker/containerregistrynamespacescan/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/containerregistrynamespacescan/internal/sqlgen}}}
   # worker containerregistrynamespace
   - {<<: *store, queries: internal/store/worker/containerregistrynamespace/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/containerregistrynamespace/internal/sqlgen}}}
+  # worker registrycredential
+  - {<<: *store, queries: internal/store/worker/registrycredential/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/registrycredential/internal/sqlgen}}}
   # worker executionenvironment
   - {<<: *store, queries: internal/store/worker/executionenvironment/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/executionenvironment/internal/sqlgen}}}
   # worker credential

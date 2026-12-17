@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/domain/network"
 	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/routine"
 )
 
 // KernelRuntime is the runtime of the kernels of one execution environment. Every request is
@@ -51,6 +52,15 @@ type Environment interface {
 	// calls it when the environment is replaced or removed, and no call is made on the runtime
 	// afterwards.
 	Close() error
+}
+
+// Watcher is implemented by an Environment that keeps a cache a routine fills, such as the
+// Kubernetes runtime. The server that holds the lease of the environment runs the routine next to
+// the node report, for as long as it holds the lease and the environment stays registered.
+type Watcher interface {
+	// Routine returns the routine that fills the cache. It returns when its context ends and may
+	// run again afterwards.
+	Routine() routine.Routine
 }
 
 // Factory builds the Environment of the registered environments of one kind. The Kubernetes

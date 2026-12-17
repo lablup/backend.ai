@@ -74,6 +74,51 @@ func (q *Queries) DeleteVacantAgentResources(ctx context.Context, db DBTX, arg D
 	return err
 }
 
+const environmentAgentID = `-- name: EnvironmentAgentID :one
+SELECT a.id
+FROM agents a
+JOIN execution_environments e ON e.id = a.execution_environment_id
+WHERE e.id = $1 AND a.name = e.name || '_' || $2::text
+`
+
+type EnvironmentAgentIDParams struct {
+	EnvironmentID entity.ExecutionEnvironmentID
+	Node          string
+}
+
+// The agent that stands for the node of the environment, named `<environment>_<node>`.
+func (q *Queries) EnvironmentAgentID(ctx context.Context, db DBTX, arg EnvironmentAgentIDParams) (entity.AgentID, error) {
+	row := db.QueryRow(ctx, environmentAgentID, arg.EnvironmentID, arg.Node)
+	var id entity.AgentID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const environmentNodeName = `-- name: EnvironmentNodeName :one
+SELECT a.name AS agent_name, e.name AS environment_name
+FROM agents a
+JOIN execution_environments e ON e.id = a.execution_environment_id
+WHERE a.id = $1 AND e.id = $2
+`
+
+type EnvironmentNodeNameParams struct {
+	ID            entity.AgentID
+	EnvironmentID entity.ExecutionEnvironmentID
+}
+
+type EnvironmentNodeNameRow struct {
+	AgentName       string
+	EnvironmentName string
+}
+
+// The name of the agent of the environment, with the name of the environment.
+func (q *Queries) EnvironmentNodeName(ctx context.Context, db DBTX, arg EnvironmentNodeNameParams) (EnvironmentNodeNameRow, error) {
+	row := db.QueryRow(ctx, environmentNodeName, arg.ID, arg.EnvironmentID)
+	var i EnvironmentNodeNameRow
+	err := row.Scan(&i.AgentName, &i.EnvironmentName)
+	return i, err
+}
+
 const findImageIDs = `-- name: FindImageIDs :many
 SELECT id, name, architecture
 FROM images

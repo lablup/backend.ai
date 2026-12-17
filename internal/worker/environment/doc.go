@@ -18,6 +18,11 @@
 //     its kernels have an agent goes to the default runtime.
 //   - Each environment has a limit of concurrent calls (`Options.Concurrency`); a call waits
 //     for a slot until its context ends.
+//   - An Environment that is a `Watcher` has a routine that fills a cache (the Kubernetes runtime
+//     answers `Observe` from it). The node report job runs it on the server that holds the lease
+//     of the environment, and runs it again for the environment that replaces it. Another server
+//     does not run it, so its `Observe` of that environment fails with an error to retry until it
+//     holds the lease.
 //   - The node report runs only on the server that holds the lease of the environment
 //     (`executionenvironment.LeaseName`). It writes through `agent.EnvironmentWrite` with the
 //     term of the lease it was built for, so a write under an old term is refused.

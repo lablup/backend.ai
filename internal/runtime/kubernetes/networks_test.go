@@ -9,7 +9,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/network"
-	networkmachine "github.com/lablup/backend.ai/internal/worker/machines/network"
+	"github.com/lablup/backend.ai/internal/worker/environment"
 )
 
 func newJob(name string, labels map[string]string) *batchv1.Job {
@@ -72,5 +72,5 @@ func TestNetworkErrorsAreSplit(t *testing.T) {
 
 func TestTheNetworkRuntimeFitsTheMachine(t *testing.T) {
 	e := newEnv(t, nil)
-	var _ networkmachine.Runtime = e.rt.Networks()
+	var _ environment.NetworkRuntime = e.rt.Networks()
 }

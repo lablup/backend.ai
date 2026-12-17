@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/domain/worker"
+	"github.com/lablup/backend.ai/internal/routine"
 	"github.com/lablup/backend.ai/internal/worker/environment"
 )
 
@@ -178,4 +179,65 @@ func TestSyncLeavesOutAnEnvironmentThatFailsToBuild(t *testing.T) {
 	if _, ok := f.reg.Lookup(id); ok {
 		t.Fatal("an environment that failed to build is registered")
 	}
+}
+
+// watched is a FakeEnvironment that is a Watcher.
+type watched struct {
+	*environment.FakeEnvironment
+	started chan struct{}
+	stopped chan struct{}
+}
+
+func (w watched) Routine() routine.Routine {
+	return watchRoutine{started: w.started, stopped: w.stopped}
+}
+
+type watchRoutine struct{ started, stopped chan struct{} }
+
+func (watchRoutine) Name() string { return "watch" }
+
+func (r watchRoutine) Run(ctx context.Context) error {
+	r.started <- struct{}{}
+	<-ctx.Done()
+	close(r.stopped)
+	return nil
+}
+
+func TestTheRoutineOfAWatcherRunsWithTheNodeReportAndStopsWithIt(t *testing.T) {
+	id := newID()
+	w := watched{FakeEnvironment: environment.NewFakeEnvironment("env-w"), started: make(chan struct{}, 1), stopped: make(chan struct{})}
+	reg, err := environment.NewRegistry(environment.Options{Concurrency: 1}, environment.NewFakeEnvironment("default"), watchFactory{env: w})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.Sync(t.Context(), []executionenvironment.Registration{registration(id, "env-w", entity.ResourceGroupID{})}); err != nil {
+		t.Fatal(err)
+	}
+	nodes, err := environment.NewNodeReport(reg, &termReporter{}, stepClock{}, environment.NodeOptions{Interval: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+	if err := nodes.Job(worker.Lease{Name: executionenvironment.LeaseName(id), Holder: "w", Term: 1}).Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-w.started:
+	default:
+		t.Fatal("the routine of the environment did not run")
+	}
+	select {
+	case <-w.stopped:
+	default:
+		t.Fatal("the routine of the environment still runs after the job ended")
+	}
+}
+
+type watchFactory struct{ env environment.Environment }
+
+func (watchFactory) Kind() executionenvironment.Kind { return executionenvironment.KindFake }
+
+func (f watchFactory) Build(context.Context, executionenvironment.Registration) (environment.Environment, error) {
+	return f.env, nil
 }

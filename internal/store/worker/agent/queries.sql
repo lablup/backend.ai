@@ -118,3 +118,17 @@ WHERE id = @id AND execution_environment_id IS DISTINCT FROM @environment_id;
 UPDATE agents
 SET resource_group_id = @resource_group_id, updated_at = now()
 WHERE id = @id;
+
+-- name: EnvironmentNodeName :one
+-- The name of the agent of the environment, with the name of the environment.
+SELECT a.name AS agent_name, e.name AS environment_name
+FROM agents a
+JOIN execution_environments e ON e.id = a.execution_environment_id
+WHERE a.id = @id AND e.id = @environment_id;
+
+-- name: EnvironmentAgentID :one
+-- The agent that stands for the node of the environment, named `<environment>_<node>`.
+SELECT a.id
+FROM agents a
+JOIN execution_environments e ON e.id = a.execution_environment_id
+WHERE e.id = @environment_id AND a.name = e.name || '_' || @node::text;

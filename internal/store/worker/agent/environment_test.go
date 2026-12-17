@@ -172,3 +172,27 @@ func TestAChangedResourceGroupOfTheEnvironmentMovesItsAgents(t *testing.T) {
 		t.Fatalf("agent group = %s, want %s", group, other.UUID())
 	}
 }
+
+func TestTheDirectoryMapsAnAgentToItsNodeInsideItsEnvironmentOnly(t *testing.T) {
+	f := newEnvironment(t)
+	l, _ := f.acquire(t, "worker-1")
+	rep := f.report(time.Now())
+	if _, err := f.agents.ReportFromEnvironment(t.Context(), f.write(l), rep); err != nil {
+		t.Fatal(err)
+	}
+	id, ok, err := f.agents.AgentID(t.Context(), f.id, "node-1")
+	if err != nil || !ok {
+		t.Fatalf("AgentID = %v, %v, %v", id, ok, err)
+	}
+	node, ok, err := f.agents.NodeName(t.Context(), f.id, id)
+	if err != nil || !ok || node != "node-1" {
+		t.Fatalf("NodeName = %q, %v, %v, want node-1", node, ok, err)
+	}
+	if _, ok, err := f.agents.AgentID(t.Context(), f.id, "node-2"); err != nil || ok {
+		t.Fatalf("AgentID of a node no agent has = %v, %v", ok, err)
+	}
+	other := entity.NewID[entity.ExecutionEnvironmentKind](uuid.Must(uuid.NewV7()))
+	if _, ok, err := f.agents.NodeName(t.Context(), other, id); err != nil || ok {
+		t.Fatalf("NodeName in another environment = %v, %v, want false", ok, err)
+	}
+}
