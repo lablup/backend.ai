@@ -263,6 +263,56 @@ func TestSearchAndAggregate(t *testing.T) {
 	}
 }
 
+// The users and domains filters read the rows that name a policy: exists false finds the policies
+// nothing uses, some finds those a matching row uses.
+func TestRelationFilters(t *testing.T) {
+	e := newEnv(t)
+	e.slotTypes(t, "cpu")
+	byUser := e.create(t, "by-user")
+	byDomain := e.create(t, "by-domain")
+	free := e.create(t, "free")
+	userID := e.userOf(t, byUser)
+	domainID := e.domainOf(t, byDomain)
+	ids := func(f resourcepolicy.Filter) map[entity.ResourcePolicyID]bool {
+		res, err := e.store.GlobalSearch(e.admin, resourcepolicy.SearchInput{Filter: f})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[entity.ResourcePolicyID]bool{}
+		for _, p := range res.Items {
+			out[p.ID] = true
+		}
+		return out
+	}
+	idEq := func(id uuid.UUID) *query.UUIDFilter { return &query.UUIDFilter{Equals: &id} }
+	noUsers := ids(resourcepolicy.Filter{Users: &query.Relation[resourcepolicy.UserFilter]{Exists: new(false)}})
+	if !noUsers[free.ID] || !noUsers[byDomain.ID] || noUsers[byUser.ID] {
+		t.Errorf("users exists false = %v, want the policies no user uses", noUsers)
+	}
+	someUser := ids(resourcepolicy.Filter{Users: &query.Relation[resourcepolicy.UserFilter]{Some: &resourcepolicy.UserFilter{EntityID: idEq(userID.UUID())}}})
+	if len(someUser) != 1 || !someUser[byUser.ID] {
+		t.Errorf("users some = %v, want the policy of the user", someUser)
+	}
+	noDomains := ids(resourcepolicy.Filter{Domains: &query.Relation[resourcepolicy.DomainFilter]{Exists: new(false)}})
+	if !noDomains[free.ID] || !noDomains[byUser.ID] || noDomains[byDomain.ID] {
+		t.Errorf("domains exists false = %v, want the policies no domain uses", noDomains)
+	}
+	someDomain := ids(resourcepolicy.Filter{Domains: &query.Relation[resourcepolicy.DomainFilter]{Some: &resourcepolicy.DomainFilter{EntityID: idEq(domainID.UUID())}}})
+	if len(someDomain) != 1 || !someDomain[byDomain.ID] {
+		t.Errorf("domains some = %v, want the policy of the domain", someDomain)
+	}
+	unused := ids(resourcepolicy.Filter{
+		Users:   &query.Relation[resourcepolicy.UserFilter]{Exists: new(false)},
+		Domains: &query.Relation[resourcepolicy.DomainFilter]{Exists: new(false)},
+	})
+	if !unused[free.ID] || unused[byUser.ID] || unused[byDomain.ID] {
+		t.Errorf("unused = %v, want the policy nothing uses", unused)
+	}
+	if _, err := e.store.GlobalSearch(e.admin, resourcepolicy.SearchInput{Filter: resourcepolicy.Filter{Users: &query.Relation[resourcepolicy.UserFilter]{Some: &resourcepolicy.UserFilter{}}}}); !errors.Is(err, errcode.InvalidInput) {
+		t.Errorf("an empty some = %v, want InvalidInput", err)
+	}
+}
+
 func TestScopedSearch(t *testing.T) {
 	e := newEnv(t)
 	e.slotTypes(t, "cpu")

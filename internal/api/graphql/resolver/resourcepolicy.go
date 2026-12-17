@@ -2,6 +2,7 @@ package resolver
 
 import (
 	"context"
+	"strings"
 
 	"github.com/99designs/gqlgen/graphql"
 	"github.com/google/uuid"
@@ -12,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/scalar"
 	"github.com/lablup/backend.ai/internal/api/resourcepolicyapi"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/resourcepolicy"
@@ -282,9 +284,6 @@ func resourcePolicyBaseFilter(f resourcePolicyFields) resourcepolicy.Filter {
 }
 
 func resourcePolicyAdminFilter(f gen.AdminResourcePolicyFilter) (resourcepolicy.Filter, error) {
-	if f.Users != nil || f.Projects != nil || f.Domains != nil {
-		return resourcepolicy.Filter{}, resourcepolicyapi.InvalidFilter(resourcepolicyapi.UnsupportedRelationFilter)
-	}
 	out := resourcePolicyBaseFilter(resourcePolicyFields{
 		EntityID: f.EntityID, Name: f.Name, CreatedAt: f.CreatedAt, MaxConcurrentSessions: f.MaxConcurrentSessions,
 		MaxConcurrentSftpSessions: f.MaxConcurrentSftpSessions, MaxContainersPerSession: f.MaxContainersPerSession,
@@ -294,6 +293,9 @@ func resourcePolicyAdminFilter(f gen.AdminResourcePolicyFilter) (resourcepolicy.
 		MaxNetworkCount: f.MaxNetworkCount, AllowSudo: f.AllowSudo, Labels: f.Labels,
 	})
 	var err error
+	if err = setPolicyRelations(&out, f.Users, f.Projects, f.Domains); err != nil {
+		return out, err
+	}
 	if out.And, err = nestedResourcePolicyFilters(f.And, resourcePolicyAdminFilter); err != nil {
 		return out, err
 	}
@@ -305,9 +307,6 @@ func resourcePolicyAdminFilter(f gen.AdminResourcePolicyFilter) (resourcepolicy.
 }
 
 func resourcePolicyScopedFilter(f gen.ScopedResourcePolicyFilter) (resourcepolicy.Filter, error) {
-	if f.Users != nil || f.Projects != nil || f.Domains != nil {
-		return resourcepolicy.Filter{}, resourcepolicyapi.InvalidFilter(resourcepolicyapi.UnsupportedRelationFilter)
-	}
 	out := resourcePolicyBaseFilter(resourcePolicyFields{
 		EntityID: f.EntityID, Name: f.Name, CreatedAt: f.CreatedAt, MaxConcurrentSessions: f.MaxConcurrentSessions,
 		MaxConcurrentSftpSessions: f.MaxConcurrentSftpSessions, MaxContainersPerSession: f.MaxContainersPerSession,
@@ -317,6 +316,9 @@ func resourcePolicyScopedFilter(f gen.ScopedResourcePolicyFilter) (resourcepolic
 		MaxNetworkCount: f.MaxNetworkCount, AllowSudo: f.AllowSudo, Labels: f.Labels,
 	})
 	var err error
+	if err = setPolicyRelations(&out, f.Users, f.Projects, f.Domains); err != nil {
+		return out, err
+	}
 	if out.And, err = nestedResourcePolicyFilters(f.And, resourcePolicyScopedFilter); err != nil {
 		return out, err
 	}
@@ -325,6 +327,123 @@ func resourcePolicyScopedFilter(f gen.ScopedResourcePolicyFilter) (resourcepolic
 	}
 	out.Not, err = nestedResourcePolicyFilters(f.Not, resourcePolicyScopedFilter)
 	return out, err
+}
+
+// setPolicyRelations converts the filters on the users, projects and domains that use a policy
+// onto out.
+func setPolicyRelations(out *resourcepolicy.Filter, u *gen.UserRelationFilter, p *gen.ProjectRelationFilter, d *gen.DomainRelationFilter) error {
+	if u != nil {
+		if err := rejectUserFields(u.Some, u.Every, u.None); err != nil {
+			return err
+		}
+		out.Users = relationOf(u.Exists, u.Some, u.Every, u.None, policyUserFilter)
+	}
+	if p != nil {
+		out.Projects = relationOf(p.Exists, p.Some, p.Every, p.None, policyProjectFilter)
+	}
+	if d != nil {
+		out.Domains = relationOf(d.Exists, d.Some, d.Every, d.None, policyDomainFilter)
+	}
+	return nil
+}
+
+// rejectUserFields rejects a filter on a user field that the filter of a policy has no counterpart for.
+func rejectUserFields(fs ...*gen.UserFilter) error {
+	for _, f := range fs {
+		if f != nil && (f.ContainerUID != nil || f.ContainerMainGid != nil || f.TotpActivated != nil || f.TotpActivatedAt != nil || f.NeedPasswordChange != nil) {
+			return resourcepolicyapi.InvalidFilter("the filters on the container account, the TOTP state and needPasswordChange of a user are not supported")
+		}
+	}
+	return nil
+}
+
+func policyUserFilter(f gen.UserFilter) resourcepolicy.UserFilter {
+	out := resourcepolicy.UserFilter{
+		EntityID: uuidFilter(f.EntityID), Username: stringFilter(f.Username), Email: stringFilter(f.Email), FullName: stringFilter(f.FullName),
+		Description: stringFilter(f.Description), IntegrationName: stringFilter(f.IntegrationName), DomainID: uuidFilter(f.DomainID),
+		ResourcePolicyID: uuidFilter(f.ResourcePolicyID), StoragePolicyID: uuidFilter(f.StoragePolicyID),
+		StorageProfileID: uuidFilter(f.StorageProfileID), SessionProfileID: uuidFilter(f.SessionProfileID),
+		IsActive: f.IsActive, EmailVerified: f.EmailVerified, CreatedAt: timeFilter(f.CreatedAt), UpdatedAt: timeFilter(f.UpdatedAt),
+	}
+	if s := f.Role; s != nil {
+		out.Role = enumFilter[gen.UserRole, resourcepolicy.UserRole](s.Equals, s.NotEquals, s.In, s.NotIn)
+	}
+	if s := f.State; s != nil {
+		out.State = enumFilter[gen.UserState, lifecycle.State](s.Equals, s.NotEquals, s.In, s.NotIn)
+	}
+	if s := f.DesiredState; s != nil {
+		out.DesiredState = enumFilter[gen.UserDesiredState, lifecycle.DesiredState](s.Equals, s.NotEquals, s.In, s.NotIn)
+	}
+	return out
+}
+
+func policyProjectFilter(f gen.ProjectFilter) resourcepolicy.ProjectFilter {
+	out := resourcepolicy.ProjectFilter{
+		EntityID: uuidFilter(f.EntityID), Name: stringFilter(f.Name), Description: stringFilter(f.Description), IntegrationName: stringFilter(f.IntegrationName),
+		DomainID: uuidFilter(f.DomainID), CreatorID: uuidFilter(f.CreatorID), ResourcePolicyID: uuidFilter(f.ResourcePolicyID),
+		StoragePolicyID: uuidFilter(f.StoragePolicyID), StorageProfileID: uuidFilter(f.StorageProfileID), SessionProfileID: uuidFilter(f.SessionProfileID),
+		CreatedAt: timeFilter(f.CreatedAt), UpdatedAt: timeFilter(f.UpdatedAt),
+	}
+	if s := f.Type; s != nil {
+		// The enum is MODEL_STORE and the stored type is model-store.
+		out.Type = enumFilter[gen.ProjectType, resourcepolicy.ProjectKind](s.Equals, s.NotEquals, s.In, s.NotIn)
+		kindNames(out.Type)
+	}
+	if s := f.State; s != nil {
+		out.State = enumFilter[gen.ProjectState, lifecycle.State](s.Equals, s.NotEquals, s.In, s.NotIn)
+	}
+	if s := f.DesiredState; s != nil {
+		out.DesiredState = enumFilter[gen.ProjectDesiredState, lifecycle.DesiredState](s.Equals, s.NotEquals, s.In, s.NotIn)
+	}
+	return out
+}
+
+func policyDomainFilter(f gen.DomainFilter) resourcepolicy.DomainFilter {
+	out := resourcepolicy.DomainFilter{
+		EntityID: uuidFilter(f.EntityID), Name: stringFilter(f.Name), Description: stringFilter(f.Description),
+		CreatedAt: timeFilter(f.CreatedAt), UpdatedAt: timeFilter(f.UpdatedAt),
+	}
+	if s := f.State; s != nil {
+		out.State = enumFilter[gen.DomainState, lifecycle.State](s.Equals, s.NotEquals, s.In, s.NotIn)
+	}
+	if s := f.DesiredState; s != nil {
+		out.DesiredState = enumFilter[gen.DomainDesiredState, lifecycle.DesiredState](s.Equals, s.NotEquals, s.In, s.NotIn)
+	}
+	return out
+}
+
+// kindNames changes the MODEL_STORE of the enum to the model-store of the stored type.
+func kindNames(f *query.EnumFilter[resourcepolicy.ProjectKind]) {
+	fix := func(k resourcepolicy.ProjectKind) resourcepolicy.ProjectKind {
+		return resourcepolicy.ProjectKind(strings.ReplaceAll(string(k), "_", "-"))
+	}
+	if f.Equals != nil {
+		v := fix(*f.Equals)
+		f.Equals = &v
+	}
+	if f.NotEquals != nil {
+		v := fix(*f.NotEquals)
+		f.NotEquals = &v
+	}
+	for i := range f.In {
+		f.In[i] = fix(f.In[i])
+	}
+	for i := range f.NotIn {
+		f.NotIn[i] = fix(f.NotIn[i])
+	}
+}
+
+// relationOf converts a relation filter: the filters of its some, every and none, and exists. A
+// nil filter of a mode is nil.
+func relationOf[G, D any](exists *bool, some, every, none *G, conv func(G) D) *query.Relation[D] {
+	one := func(f *G) *D {
+		if f == nil {
+			return nil
+		}
+		out := conv(*f)
+		return &out
+	}
+	return &query.Relation[D]{Some: one(some), Every: one(every), None: one(none), Exists: exists}
 }
 
 func nestedResourcePolicyFilters[F any](list []*F, convert func(F) (resourcepolicy.Filter, error)) ([]resourcepolicy.Filter, error) {

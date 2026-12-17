@@ -570,3 +570,47 @@ func TestSearchPermissionsRelationKeepsTheRoleID(t *testing.T) {
 		t.Errorf("the role id of another role = %v, want no role", got)
 	}
 }
+
+// The rolePreset filter reads the preset a role was made from: some names the roles of the
+// preset, none the others, exists false the roles made from no preset.
+func TestRolePresetRelationFilter(t *testing.T) {
+	e := newEnv(t)
+	d1, d2 := e.domain(t), e.domain(t)
+	presetA, rolesA := e.presetWithRoles(t, d1, d2)
+	_, rolesB := e.presetWithRoles(t, d1)
+	custom, err := e.roles.Create(e.admin, role.CreateInput{Name: "custom-" + suffix(), Scope: role.OwnerScope{ID: d1.Runtime()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := func(f role.Filter) map[entity.RoleID]bool {
+		res, err := e.roles.GlobalSearch(e.admin, role.SearchInput{Filter: f})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[entity.RoleID]bool{}
+		for _, r := range res.Items {
+			out[r.ID] = true
+		}
+		return out
+	}
+	byA := &query.UUIDFilter{Equals: new(presetA.UUID())}
+	some := ids(role.Filter{RolePreset: &role.PresetRelation{Some: &role.PresetFilter{EntityID: byA}}})
+	if len(some) != len(rolesA) || !some[rolesA[0]] || !some[rolesA[1]] {
+		t.Errorf("some = %v, want the roles of the preset %v", some, rolesA)
+	}
+	none := ids(role.Filter{RolePreset: &role.PresetRelation{None: &role.PresetFilter{EntityID: byA}}})
+	if none[rolesA[0]] || none[rolesA[1]] || !none[rolesB[0]] || !none[custom.ID] {
+		t.Errorf("none = %v, want every role but those of the preset", none)
+	}
+	every := ids(role.Filter{RolePreset: &role.PresetRelation{Every: &role.PresetFilter{EntityID: byA}}})
+	if !every[rolesA[0]] || every[rolesB[0]] || !every[custom.ID] {
+		t.Errorf("every = %v, want the roles of the preset and the roles with no preset", every)
+	}
+	noPreset := ids(role.Filter{RolePreset: &role.PresetRelation{Exists: new(false)}})
+	if !noPreset[custom.ID] || noPreset[rolesA[0]] || noPreset[rolesB[0]] {
+		t.Errorf("exists false = %v, want the roles made from no preset", noPreset)
+	}
+	if _, err := e.roles.GlobalSearch(e.admin, role.SearchInput{Filter: role.Filter{RolePreset: &role.PresetRelation{Some: &role.PresetFilter{}}}}); !errors.Is(err, errcode.InvalidInput) {
+		t.Errorf("an empty some = %v, want InvalidInput", err)
+	}
+}

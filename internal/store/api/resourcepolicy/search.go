@@ -120,6 +120,15 @@ func filterCond(f resourcepolicy.Filter) search.Cond {
 	if f.Labels != nil {
 		cs = append(cs, search.Labels(resourcepolicy.Type(), *f.Labels))
 	}
+	if f.Users != nil {
+		cs = append(cs, policyRelation(userCond, schema.UsersResourcePolicyID).Cond(*f.Users))
+	}
+	if f.Projects != nil {
+		cs = append(cs, policyRelation(projectCond, schema.ProjectsResourcePolicyID).Cond(*f.Projects))
+	}
+	if f.Domains != nil {
+		cs = append(cs, policyRelation(domainCond, schema.DomainsResourcePolicyID).Cond(*f.Domains))
+	}
 	if f.And != nil {
 		cs = append(cs, search.And(filterConds(f.And)...))
 	}

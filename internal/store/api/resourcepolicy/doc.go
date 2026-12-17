@@ -15,4 +15,8 @@
 //     user, a project or a domain that names the policy refuses it through its RESTRICT
 //     foreign key, and db.TranslateError turns that into a conflict.
 //   - GlobalAggregate counts the rows that match the filter.
+//   - The users, projects and domains filters are relations of the policy (search.NewRelation
+//     over the resource_policy_id column of the table). The condition of one related row is
+//     FilterCond of the store of that entity, which adds no default state: a row of any state
+//     counts.
 package resourcepolicystore

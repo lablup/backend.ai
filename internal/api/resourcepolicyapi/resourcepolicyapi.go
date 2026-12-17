@@ -25,10 +25,6 @@ type Ops interface {
 	capability.GlobalAggregator[resourcepolicy.AggregateInput]
 }
 
-// UnsupportedRelationFilter is the message of a filter on the users, projects and domains of a
-// resource policy, which is not supported yet.
-const UnsupportedRelationFilter = "the filters on users, projects and domains are not supported"
-
 // InvalidFilter is the error of a filter operator the search does not support.
 func InvalidFilter(msg string) error {
 	return errcode.NewEntity(resourcepolicy.Type(), errcode.Search, errcode.InvalidInput).WithMsg(msg)

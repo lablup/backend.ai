@@ -367,9 +367,6 @@ func baseFilter(f gen.ResourcePolicyFilter) resourcepolicy.Filter {
 }
 
 func adminFilter(f gen.AdminResourcePolicyFilter) (resourcepolicy.Filter, error) {
-	if f.Users != nil || f.Projects != nil || f.Domains != nil {
-		return resourcepolicy.Filter{}, resourcepolicyapi.InvalidFilter(resourcepolicyapi.UnsupportedRelationFilter)
-	}
 	out := baseFilter(gen.ResourcePolicyFilter{
 		AllowSudo: f.AllowSudo, ContainerUidMax: f.ContainerUidMax, ContainerUidMin: f.ContainerUidMin, CreatedAt: f.CreatedAt, Id: f.Id,
 		MaxConcurrentLogins: f.MaxConcurrentLogins, MaxConcurrentSessions: f.MaxConcurrentSessions,
@@ -380,6 +377,9 @@ func adminFilter(f gen.AdminResourcePolicyFilter) (resourcepolicy.Filter, error)
 	})
 	out.Labels = labels(f.Labels)
 	var err error
+	if err = relationFilters(&out, f.Users, f.Projects, f.Domains); err != nil {
+		return out, err
+	}
 	if out.And, err = nested(f.AND, adminFilter); err != nil {
 		return out, err
 	}
@@ -391,9 +391,6 @@ func adminFilter(f gen.AdminResourcePolicyFilter) (resourcepolicy.Filter, error)
 }
 
 func scopedFilter(f gen.ScopedResourcePolicyFilter) (resourcepolicy.Filter, error) {
-	if f.Users != nil || f.Projects != nil || f.Domains != nil {
-		return resourcepolicy.Filter{}, resourcepolicyapi.InvalidFilter(resourcepolicyapi.UnsupportedRelationFilter)
-	}
 	out := baseFilter(gen.ResourcePolicyFilter{
 		AllowSudo: f.AllowSudo, ContainerUidMax: f.ContainerUidMax, ContainerUidMin: f.ContainerUidMin, CreatedAt: f.CreatedAt, Id: f.Id,
 		MaxConcurrentLogins: f.MaxConcurrentLogins, MaxConcurrentSessions: f.MaxConcurrentSessions,
@@ -404,6 +401,9 @@ func scopedFilter(f gen.ScopedResourcePolicyFilter) (resourcepolicy.Filter, erro
 	})
 	out.Labels = labels(f.Labels)
 	var err error
+	if err = relationFilters(&out, f.Users, f.Projects, f.Domains); err != nil {
+		return out, err
+	}
 	if out.And, err = nested(f.AND, scopedFilter); err != nil {
 		return out, err
 	}

@@ -337,6 +337,12 @@ type Filter struct {
 	AllowSudo *bool
 	Labels    *query.EntityLabelRelationFilter
 
+	// Users, Projects and Domains are the conditions on the users, projects and domains that
+	// use the policy.
+	Users    *query.Relation[UserFilter]
+	Projects *query.Relation[ProjectFilter]
+	Domains  *query.Relation[DomainFilter]
+
 	And []Filter
 	Or  []Filter
 	Not []Filter

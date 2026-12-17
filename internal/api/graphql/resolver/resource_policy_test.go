@@ -82,7 +82,7 @@ func TestUpdatePolicyKeepsOmittedNullAndSet(t *testing.T) {
 	}
 }
 
-func TestPolicySearchConvertsTheFilterAndRejectsRelations(t *testing.T) {
+func TestPolicySearchConvertsTheFilterAndTheRelations(t *testing.T) {
 	policies, slots := resourcepolicyapitest.New(), resourceslottypeapitest.New()
 	r := postPolicies(t, policies, slots, `query { adminResourcePolicies(filter: {name: {startsWith: "d"}, maxTier: {notEquals: 2}}, limit: 5, orderBy: [{name: ASC}]) { totalCount items { name } } }`)
 	if len(r.Errors) != 0 {
@@ -93,9 +93,15 @@ func TestPolicySearchConvertsTheFilterAndRejectsRelations(t *testing.T) {
 		*in.Page.Limit != 5 || len(in.Order) != 1 || in.Order[0].Field != resourcepolicy.OrderName {
 		t.Errorf("input = %+v", in)
 	}
-	r = postPolicies(t, policies, slots, `query { adminResourcePolicies(filter: {users: {exists: true}}) { totalCount } }`)
-	if len(r.Errors) != 1 || r.Errors[0].Extensions["code"] != "resource-policy_search_bad-request" {
-		t.Errorf("errors = %+v, want one invalid input", r.Errors)
+	r = postPolicies(t, policies, slots, `query { adminResourcePolicies(filter: {users: {exists: false}, domains: {some: {name: {equals: "d"}}}}) { totalCount } }`)
+	if len(r.Errors) != 0 {
+		t.Fatalf("errors = %+v", r.Errors)
+	}
+	if users := policies.Searched.Filter.Users; users == nil || users.Exists == nil || *users.Exists {
+		t.Errorf("users = %+v, want exists false", users)
+	}
+	if domains := policies.Searched.Filter.Domains; domains == nil || domains.Some == nil || *domains.Some.Name.Equals != "d" {
+		t.Errorf("domains = %+v, want some name d", domains)
 	}
 }
 

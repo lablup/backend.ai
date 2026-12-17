@@ -268,7 +268,7 @@ func filterCond(f role.Filter) search.Cond {
 		add(permissionRelationCond(*f.Permissions))
 	}
 	if f.RolePreset != nil {
-		add(search.Invalid("a filter on the role preset of a role is not supported"))
+		add(presetRelationCond(*f.RolePreset))
 	}
 	if f.And != nil {
 		add(search.And(filterConds(f.And)...))
@@ -288,6 +288,43 @@ func filterConds(fs []role.Filter) []search.Cond {
 		out[i] = filterCond(f)
 	}
 	return out
+}
+
+// presetRelationCond is the condition of a role search on the role preset the role was made from.
+func presetRelationCond(r role.PresetRelation) search.Cond {
+	link := search.Link{Child: schema.RolePresetsID, Parent: schema.RolesRolePresetID}
+	return search.NewRelation(presetCond, link).Cond(query.Relation[role.PresetFilter](r))
+}
+
+// presetCond turns a filter on a role preset into a condition on the columns of role_presets. It adds
+// no default state: a preset of any state counts.
+func presetCond(f role.PresetFilter) search.Cond {
+	var cs []search.Cond
+	add := func(c ...search.Cond) { cs = append(cs, c...) }
+	add(uuidConds(schema.RolePresetsID, f.EntityID)...)
+	if f.Name != nil {
+		add(search.Match(schema.RolePresetsName, *f.Name))
+	}
+	if f.ScopeType != nil {
+		add(search.Match(schema.RolePresetsScopeType, *f.ScopeType))
+	}
+	add(plainUUIDConds(schema.RolePresetsScopeID, f.ScopeID)...)
+	if f.AutoAssign != nil {
+		add(search.Eq(schema.RolePresetsAutoAssign, *f.AutoAssign))
+	}
+	if f.AutoAssignToOwner != nil {
+		add(search.Eq(schema.RolePresetsAutoAssignToOwner, *f.AutoAssignToOwner))
+	}
+	if f.State != nil {
+		add(enumCond(schema.RolePresetsState, f.State))
+	}
+	if f.CreatedAt != nil {
+		add(search.Time(schema.RolePresetsCreatedAt, *f.CreatedAt))
+	}
+	if f.UpdatedAt != nil {
+		add(search.Time(schema.RolePresetsUpdatedAt, *f.UpdatedAt))
+	}
+	return search.And(cs...)
 }
 
 // permissionRelationCond is the condition of a role search on the permissions of the role.

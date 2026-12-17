@@ -26,8 +26,8 @@ func adminFilter(f gen.AdminRoleFilter) (role.Filter, error) {
 	if out.Permissions, err = permissionRelation(f.Permissions); err != nil {
 		return role.Filter{}, err
 	}
-	if f.RolePreset != nil {
-		return role.Filter{}, roleapi.InvalidFilter(roleapi.UnsupportedRelationFilter)
+	if out.RolePreset, err = presetRelation(f.RolePreset); err != nil {
+		return role.Filter{}, err
 	}
 	for _, e := range []struct {
 		in  *[]gen.AdminRoleFilter
@@ -60,8 +60,8 @@ func scopedFilter(f gen.ScopedRoleFilter) (role.Filter, error) {
 	if out.Permissions, err = permissionRelation(f.Permissions); err != nil {
 		return role.Filter{}, err
 	}
-	if f.RolePreset != nil {
-		return role.Filter{}, roleapi.InvalidFilter(roleapi.UnsupportedRelationFilter)
+	if out.RolePreset, err = presetRelation(f.RolePreset); err != nil {
+		return role.Filter{}, err
 	}
 	for _, e := range []struct {
 		in  *[]gen.ScopedRoleFilter
@@ -126,6 +126,39 @@ func labelInput(f *gen.EntityLabelFilter) *restfilter.LabelInput {
 		UpdatedAt:  (*restfilter.DateTimeInput)(f.UpdatedAt),
 		Value:      (*restfilter.StringInput)(f.Value),
 	}
+}
+
+func presetRelation(f *gen.RolePresetRelationFilter) (*role.PresetRelation, error) {
+	if f == nil {
+		return nil, nil
+	}
+	conv := func(in *gen.RolePresetFilter) (*role.PresetFilter, error) {
+		if in == nil {
+			return nil, nil
+		}
+		state, err := restfilter.EnumFilter[gen.RolePresetState, lifecycle.State](roleapi.InvalidFilter, (*restfilter.EnumInput[gen.RolePresetState])(in.State))
+		if err != nil {
+			return nil, err
+		}
+		return &role.PresetFilter{
+			EntityID: restfilter.UUID((*restfilter.UUIDInput)(in.Id)), Name: restfilter.String((*restfilter.StringInput)(in.Name)),
+			ScopeType: restfilter.String((*restfilter.StringInput)(in.ScopeType)), ScopeID: restfilter.UUID((*restfilter.UUIDInput)(in.ScopeId)),
+			AutoAssign: in.AutoAssign, AutoAssignToOwner: in.AutoAssignToOwner, State: state,
+			CreatedAt: restfilter.DateTime((*restfilter.DateTimeInput)(in.CreatedAt)), UpdatedAt: restfilter.DateTime((*restfilter.DateTimeInput)(in.UpdatedAt)),
+		}, nil
+	}
+	out := role.PresetRelation{Exists: f.Exists}
+	var err error
+	if out.Some, err = conv(f.Some); err != nil {
+		return nil, err
+	}
+	if out.Every, err = conv(f.Every); err != nil {
+		return nil, err
+	}
+	if out.None, err = conv(f.None); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 func userFilterOf(f gen.RoleUserFilter) role.UserFilter {
