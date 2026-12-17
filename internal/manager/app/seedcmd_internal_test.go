@@ -128,7 +128,7 @@ func TestSeedCommandAppliesTheRolePresetsAndRunsAgainUnchanged(t *testing.T) {
 	if presets != 6 || perms == 0 {
 		t.Fatalf("presets = %d, permission presets = %d", presets, perms)
 	}
-	if n := count(`SELECT count(*) FROM roles r JOIN role_presets p ON p.id = r.role_preset_id WHERE p.scope_type = 'public' AND r.auto_assign`); n != 1 {
+	if n := count(`SELECT count(*) FROM roles r JOIN role_presets p ON p.id = r.role_preset_id WHERE p.scope_type = 'global' AND p.scope_id IS NOT NULL AND r.auto_assign`); n != 1 {
 		t.Fatalf("public roles = %d, want 1", n)
 	}
 	out.Reset()
@@ -140,5 +140,43 @@ func TestSeedCommandAppliesTheRolePresetsAndRunsAgainUnchanged(t *testing.T) {
 	}
 	if count(`SELECT count(*) FROM role_presets`) != presets || count(`SELECT count(*) FROM role_permission_presets`) != perms {
 		t.Fatal("a second run changed the rows")
+	}
+}
+
+func TestSeedCommandReadsTheDirectoryAfterTheFlagsAndRejectsExtraArguments(t *testing.T) {
+	var out, errOut bytes.Buffer
+	p := seedProcess{getenv: noEnv, stdout: &out, stderr: &errOut}
+	if code := runSeed(t.Context(), []string{"apply", "-h"}, p); code != 0 || !strings.Contains(errOut.String(), seedUsage) {
+		t.Fatalf("-h = %d, stderr = %q, want 0 with the usage", code, errOut.String())
+	}
+	errOut.Reset()
+	if code := runSeed(t.Context(), []string{"apply", "-postgres-url", "postgres://x", "a", "b"}, p); code != 2 || !strings.Contains(errOut.String(), "unexpected arguments") {
+		t.Fatalf("two directories = %d, stderr = %q", code, errOut.String())
+	}
+	errOut.Reset()
+	dir := t.TempDir()
+	if code := runSeed(t.Context(), []string{"apply", dir, "-postgres-url", "postgres://x", "other"}, p); code != 2 || !strings.Contains(errOut.String(), "unexpected arguments") {
+		t.Fatalf("directory before and after = %d, stderr = %q", code, errOut.String())
+	}
+	errOut.Reset()
+	if code := runSeed(t.Context(), []string{"apply", "-postgres-url", "postgres://x", dir}, p); code != 1 || !strings.Contains(errOut.String(), dir) {
+		t.Fatalf("directory after the flags = %d, stderr = %q, want it read (no .yaml file there)", code, errOut.String())
+	}
+}
+
+// A preset that fails the checks of a create stops the command before the database is opened.
+func TestSeedCommandChecksEveryPresetBeforeItOpensTheDatabase(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "role_preset"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := "kind: role_preset\nversion: 1\nitems:\n  - name: a\n    scope_type: domain\n  - name: b\n    scope_type: domain\n    permissions:\n      agent: [read, read]\n"
+	if err := os.WriteFile(filepath.Join(dir, "role_preset", "a.yaml"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut bytes.Buffer
+	code := runSeed(t.Context(), []string{"apply", dir, "-postgres-url", "postgres://nobody@127.0.0.1:1/none"}, seedProcess{getenv: noEnv, stdout: &out, stderr: &errOut})
+	if code != 1 || !strings.Contains(errOut.String(), "role_preset b") || !strings.Contains(errOut.String(), "twice") || out.Len() != 0 {
+		t.Fatalf("code = %d, stdout = %q, stderr = %q", code, out.String(), errOut.String())
 	}
 }

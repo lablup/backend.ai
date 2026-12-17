@@ -2,7 +2,9 @@ package rolepresetstore
 
 import (
 	"context"
+	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -37,18 +39,14 @@ type seedWrite struct {
 }
 
 func (w seedWrite) Write(ctx context.Context, tx pgx.Tx) (rolepreset.SeedResult, error) {
-	if err := w.in.Validate(); err != nil {
+	if err := ValidateSeed(w.in); err != nil {
 		return rolepreset.SeedResult{}, err
 	}
-	items := slices.Compact(sortedItems(w.in.Permissions))
+	items := sortedItems(w.in.Permissions)
 	lists := slices.Collect(slices.Chunk(items, permission.MaxItems))
-	for _, list := range lists {
-		if err := permission.ValidateItems(errcode.Create, toItems(list), 0); err != nil {
-			return rolepreset.SeedResult{}, err
-		}
-	}
+	scopeType, scopeID := w.s.storedScope(w.in.ScopeType)
 	cur, found, err := db.Optional(w.s.q.LockRolePresetByName(ctx, tx, sqlgen.LockRolePresetByNameParams{
-		Name: w.in.Name, ScopeType: string(w.in.ScopeType),
+		Name: w.in.Name, ScopeType: scopeType, ScopeID: scopeID,
 	}))
 	if err != nil {
 		return rolepreset.SeedResult{}, db.TranslateError(err, rolepreset.Type(), errcode.Create)
@@ -130,7 +128,7 @@ func (w seedWrite) fieldChange(before rolepreset.RolePreset) rolepreset.UpdateIn
 // result reads the preset after the seed into res, and makes the role of a public preset when it
 // has none.
 func (w seedWrite) result(ctx context.Context, tx pgx.Tx, res rolepreset.SeedResult) (rolepreset.SeedResult, error) {
-	if res.Preset.ScopeType == rolepreset.PublicScopeType {
+	if w.s.isPublic(res.Preset) {
 		ps := graph.PresetScope{Preset: res.Preset.ID, Scope: w.s.public}
 		if err := w.s.std.Graph.ProvisionPresetRole(ctx, tx, ps, graph.RoleTemplate{ScopeName: publicScopeName}); err != nil {
 			return rolepreset.SeedResult{}, err
@@ -148,13 +146,32 @@ func (w seedWrite) result(ctx context.Context, tx pgx.Tx, res rolepreset.SeedRes
 func sortedItems(items []rolepreset.PermissionItem) []rolepreset.PermissionItem {
 	out := slices.Clone(items)
 	slices.SortFunc(out, func(a, b rolepreset.PermissionItem) int {
-		if a.EntityType != b.EntityType {
-			if a.EntityType < b.EntityType {
-				return -1
-			}
-			return 1
+		if c := strings.Compare(a.EntityType, b.EntityType); c != 0 {
+			return c
 		}
 		return int(a.Bit) - int(b.Bit)
 	})
 	return out
+}
+
+// ValidateSeed checks a preset of a seed file with the checks of a create: the fields, no pair
+// named twice, and each list of permission.MaxItems pairs in the matrix. The permissions of a
+// seed may be more than one request takes.
+func ValidateSeed(in rolepreset.CreateInput) error {
+	if err := in.Validate(); err != nil {
+		return err
+	}
+	items := sortedItems(in.Permissions)
+	for i := 1; i < len(items); i++ {
+		if items[i] == items[i-1] {
+			return errcode.NewEntity(rolepreset.Type(), errcode.Create, errcode.InvalidInput).
+				WithMsg(fmt.Sprintf("%q and operation %d are named twice", items[i].EntityType, items[i].Bit))
+		}
+	}
+	for list := range slices.Chunk(items, permission.MaxItems) {
+		if err := permission.ValidateItems(errcode.Create, toItems(list), 0); err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -56,10 +56,9 @@ type PresetScope struct {
 	Scope  entity.RuntimeID
 }
 
-// ProvisionPresetRole creates the role of one active preset in the scope, whatever the scope
-// type of the preset is, unless the scope holds a role of the preset already. A preset of the
-// public scope type calls for a role in the public singleton, whose entity type is global, so
-// ProvisionPresetRoles never finds it. The scope needs a node. A preset that is not active is a
+// ProvisionPresetRole creates the role of one active preset in the scope, unless the scope
+// holds a role of the preset already. A create of a preset for the public singleton, which
+// exists before the preset, calls it. The scope needs a node. A preset that is not active is a
 // miss.
 func (w *Writer) ProvisionPresetRole(ctx context.Context, tx pgx.Tx, ps PresetScope, t RoleTemplate) error {
 	id := ps.Scope

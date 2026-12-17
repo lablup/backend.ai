@@ -66,17 +66,28 @@ func runSeed(ctx context.Context, args []string, p seedProcess) int {
 		_, _ = fmt.Fprintln(stderr, seedUsage)
 		return 2
 	}
-	dir, flags := defaultSeedDir, args[1:]
+	dir, flags := "", args[1:]
 	if len(flags) > 0 && !strings.HasPrefix(flags[0], "-") {
 		dir, flags = flags[0], flags[1:]
 	}
-	opts, err := parseOptions(flags, p.getenv, stderr)
+	parsed, err := parseOptionsRest(flags, p.getenv, stderr, seedUsage)
 	if errors.Is(err, flag.ErrHelp) {
 		return 0
 	}
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "seed: invalid options: %v\n", err)
 		return 2
+	}
+	opts, rest := parsed.options, parsed.rest
+	if len(rest) > 1 || (len(rest) == 1 && dir != "") {
+		_, _ = fmt.Fprintf(stderr, "seed: unexpected arguments %q\n%s\n", rest, seedUsage)
+		return 2
+	}
+	if len(rest) == 1 {
+		dir = rest[0]
+	}
+	if dir == "" {
+		dir = defaultSeedDir
 	}
 	c, err := opts.Complete()
 	if err != nil {
@@ -87,6 +98,12 @@ func runSeed(ctx context.Context, args []string, p seedProcess) int {
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "seed: %v\n", err)
 		return 1
+	}
+	for _, in := range presets {
+		if err := rolepresetstore.ValidateSeed(in); err != nil {
+			_, _ = fmt.Fprintf(stderr, "seed: role_preset %s: %v\n", in.Name, err)
+			return 1
+		}
 	}
 	pools, err := db.OpenPools(ctx, c.postgres)
 	if err != nil {

@@ -3,6 +3,7 @@ package rolepresetstore
 import (
 	"context"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -27,8 +28,9 @@ type createSpec struct {
 }
 
 func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (rolepreset.RolePreset, error) {
+	scopeType, scopeID := c.s.storedScope(c.in.ScopeType)
 	p := sqlgen.CreateRolePresetParams{
-		Name: c.in.Name, ScopeType: string(c.in.ScopeType), AutoAssign: c.in.AutoAssign, AutoAssignToOwner: c.in.AutoAssignToOwner,
+		Name: c.in.Name, ScopeType: scopeType, ScopeID: scopeID, AutoAssign: c.in.AutoAssign, AutoAssignToOwner: c.in.AutoAssignToOwner,
 	}
 	if c.in.RoleNameTemplate != nil {
 		p.RoleNameTemplate = pgtype.Text{String: *c.in.RoleNameTemplate, Valid: true}
@@ -44,7 +46,7 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (rolepreset.RolePrese
 			return rolepreset.RolePreset{}, db.TranslateError(err, rolepreset.Type(), errcode.Create)
 		}
 	}
-	if c.in.ScopeType == rolepreset.PublicScopeType {
+	if c.s.isPublic(toPreset(sqlgen.GetRolePresetRow(created))) {
 		ps := graph.PresetScope{Preset: created.ID, Scope: c.s.public}
 		if err := c.s.std.Graph.ProvisionPresetRole(ctx, tx, ps, graph.RoleTemplate{ScopeName: publicScopeName}); err != nil {
 			return rolepreset.RolePreset{}, err
@@ -182,3 +184,17 @@ func (p purgeSpec) Target() entity.RuntimeID { return p.id.Runtime() }
 func (purgeSpec) Guards() []row.Guard { return nil }
 
 func (purgeSpec) Conflicts() []row.Conflict { return nil }
+
+// storedScope is the scope type and the scope id a preset is stored with. A preset of the scope
+// type public is stored the way main stores it: the type of the public singleton (global) and its id.
+func (s *Store) storedScope(t entity.Type) (string, uuid.NullUUID) {
+	if t == rolepreset.PublicScopeType {
+		return string(s.public.Type), uuid.NullUUID{UUID: s.public.UUID, Valid: true}
+	}
+	return string(t), uuid.NullUUID{}
+}
+
+// isPublic reports whether the preset is made for the public singleton.
+func (s *Store) isPublic(p rolepreset.RolePreset) bool {
+	return p.ScopeType == s.public.Type && p.ScopeID != nil && *p.ScopeID == s.public.UUID
+}

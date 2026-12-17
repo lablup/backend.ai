@@ -196,3 +196,49 @@ func TestPublicPresetMakesTheRoleOfThePublicScope(t *testing.T) {
 		t.Fatalf("READ of the metric presets in the public scope: %v", err)
 	}
 }
+
+// A public preset is stored as main stores it, with the type global and the id of the public
+// singleton. A seed finds the row a migration left in that shape and makes no second preset and
+// no second role, and a template change keeps the name public.
+func TestSeedFindsThePublicPresetInTheShapeOfMain(t *testing.T) {
+	e := newEnv(t)
+	public := e.gate.PublicID()
+	name := "public-main-" + suffix()
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO role_presets (name, scope_type, scope_id, auto_assign) VALUES ($1, $2, $3, false)`,
+		name, string(public.Type), public.UUID); err != nil {
+		t.Fatal(err)
+	}
+	in := rolepreset.CreateInput{Name: name, ScopeType: rolepreset.PublicScopeType, AutoAssign: true,
+		Permissions: []rolepreset.PermissionItem{{EntityType: "metric_preset", Bit: rbac.PermissionRead}}}
+	for range 2 {
+		res, err := e.presets.Seed(t.Context(), in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Created || res.Preset.ScopeType != public.Type || res.Preset.ScopeID == nil || *res.Preset.ScopeID != public.UUID || !res.Preset.AutoAssign {
+			t.Fatalf("seed = %+v, want the row of main updated", res)
+		}
+	}
+	var presets, roles int
+	if err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM role_presets WHERE name = $1`, name).Scan(&presets); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM roles r JOIN role_presets p ON p.id = r.role_preset_id WHERE p.name = $1`, name).Scan(&roles); err != nil {
+		t.Fatal(err)
+	}
+	if presets != 1 || roles != 1 {
+		t.Fatalf("presets = %d, roles = %d, want 1 and 1", presets, roles)
+	}
+	tmpl := "{{ scope.name }}-members"
+	in.RoleNameTemplate = &tmpl
+	if _, err := e.presets.Seed(t.Context(), in); err != nil {
+		t.Fatal(err)
+	}
+	var roleName string
+	if err := e.pool.QueryRow(t.Context(), `SELECT r.name FROM roles r JOIN role_presets p ON p.id = r.role_preset_id WHERE p.name = $1`, name).Scan(&roleName); err != nil {
+		t.Fatal(err)
+	}
+	if roleName != "public-members" {
+		t.Fatalf("role name = %q, want public-members", roleName)
+	}
+}

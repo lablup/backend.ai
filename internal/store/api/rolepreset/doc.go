@@ -4,7 +4,8 @@
 //
 //   - Create is a row.Create spec in the global scope: the preset, its permission presets and its
 //     graph node, in one transaction. It makes no role in a scope that exists already, except for
-//     a preset of the scope type public, which makes its role in the public singleton
+//     a preset of the scope type public. It is stored with the type global and the id of the
+//     public singleton, as main stores it, and makes its role in the public singleton
 //     (graph.Writer.ProvisionPresetRole).
 //   - Seed makes the preset of a seed file, or makes the one that exists equal to it, with the
 //     checks of Create and the permissions in lists of permission.MaxItems. It runs as the worker

@@ -15,10 +15,11 @@ WHERE id = @id
 FOR UPDATE;
 
 -- name: LockRolePresetByName :one
--- The preset of a name that is not made for one scope, of any state.
+-- The preset of a name, a scope type and a scope id (NULL for every scope of the type), of any state.
 SELECT id, name, role_name_template, scope_type, scope_id, auto_assign, auto_assign_to_owner, state, created_at, updated_at
 FROM role_presets
-WHERE name = @name AND scope_type = @scope_type AND scope_id IS NULL
+WHERE name = @name AND scope_type = @scope_type
+    AND (scope_id = sqlc.narg(scope_id) OR (scope_id IS NULL AND sqlc.narg(scope_id) IS NULL))
 FOR UPDATE;
 
 -- name: UpdateRolePreset :one
@@ -81,11 +82,12 @@ DELETE FROM role_permission_presets WHERE id = @id;
 -- name: ListDerivedRoles :many
 -- A batch of the roles made from a preset after a role id, with the name of their scope.
 SELECT r.id, r.scope_type, r.scope_id,
-    COALESCE(d.name, p.name, u.username, '')::text AS scope_name
+    COALESCE(d.name, p.name, u.username, g.name, '')::text AS scope_name
 FROM roles r
 LEFT JOIN domains d ON r.scope_type = 'domain' AND d.id = r.scope_id
 LEFT JOIN projects p ON r.scope_type = 'project' AND p.id = r.scope_id
 LEFT JOIN users u ON r.scope_type = 'user' AND u.id = r.scope_id
+LEFT JOIN global_entities g ON r.scope_type = 'global' AND g.id = r.scope_id
 WHERE r.role_preset_id = @role_preset_id AND r.id > @after
 ORDER BY r.id
 LIMIT @batch;
