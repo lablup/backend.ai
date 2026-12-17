@@ -338,12 +338,16 @@ func TestStateFile(t *testing.T) {
 		if !ok {
 			t.Fatalf("no sample for %s", st)
 		}
-		data, err := s.Encode()
+		signed, err := storageproxy.SignState(testKey(t, 1), s)
 		if err != nil {
 			t.Fatalf("%s: %v", st, err)
 		}
+		data, err := signed.Encode()
+		if err != nil {
+			t.Fatal(err)
+		}
 		got, err := o.ParseState(data)
-		if err != nil || got != s {
+		if err != nil || got != signed {
 			t.Fatalf("%s: got %+v %v", st, got, err)
 		}
 	}
@@ -361,6 +365,9 @@ func TestStateFile(t *testing.T) {
 	}
 	if _, err := o.ParseState([]byte(`{"operation_id":"a","attempt":1,"state":"running","extra":1}`)); err == nil {
 		t.Error("an unknown field was accepted")
+	}
+	if _, err := storageproxy.SignState(testKey(t, 1), storageproxy.OperationState{}); !errors.Is(err, storageproxy.ErrInvalid) {
+		t.Errorf("an empty state was signed: %v", err)
 	}
 }
 
@@ -417,4 +424,104 @@ func TestParseRequestNeedsNoKey(t *testing.T) {
 	if _, err := o.ParseRequest([]byte(strings.Replace(body, `"vol1"`, `""`, 1))); !errors.Is(err, storageproxy.ErrInvalid) {
 		t.Fatalf("a body with no volume: %v", err)
 	}
+}
+
+func signedStateFile(t *testing.T, key storageproxy.Key, s storageproxy.OperationState) []byte {
+	t.Helper()
+	signed, err := storageproxy.SignState(key, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := signed.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func TestStateVerification(t *testing.T) {
+	key := testKey(t, 1)
+	v := verifier(t, key)
+	succeeded := storageproxy.OperationState{
+		OperationID: "create_folder:a", Attempt: 1, State: storageproxy.StateSucceeded, RelativePath: "ab/cd/x",
+	}
+	failed := storageproxy.OperationState{
+		OperationID: "create_folder:a", Attempt: 1, State: storageproxy.StateFailed, ErrorCode: "quota_exceeded", Message: "no space",
+	}
+	for name, s := range map[string]storageproxy.OperationState{"succeeded": succeeded, "failed": failed} {
+		got, err := v.VerifyState(signedStateFile(t, key, s))
+		if err != nil || got != s {
+			t.Fatalf("%s: got %+v %v", name, got, err)
+		}
+	}
+
+	// Every field of a state, set to another well formed value with the HMAC left, fails.
+	data := signedStateFile(t, key, succeeded)
+	var m map[string]any
+	if err := json.Unmarshal(data, &m); err != nil {
+		t.Fatal(err)
+	}
+	changes := map[string]any{
+		"operation_id":  "create_folder:b",
+		"attempt":       2,
+		"state":         string(storageproxy.StateFailed),
+		"relative_path": "ab/cd/y",
+		"error_code":    "x",
+		"message":       "x",
+		"hmac":          strings.Repeat("0", 64),
+	}
+	for name, value := range changes {
+		tampered := map[string]any{}
+		for k, x := range m {
+			tampered[k] = x
+		}
+		tampered[name] = value
+		body, err := json.Marshal(tampered)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := v.VerifyState(body)
+		if err == nil || got.State == storageproxy.StateSucceeded {
+			t.Errorf("changing %s was accepted: %+v", name, got)
+		}
+	}
+
+	t.Run("another key", func(t *testing.T) {
+		if _, err := verifier(t, testKey(t, 2)).VerifyState(data); !errors.Is(err, storageproxy.ErrBadSignature) {
+			t.Fatalf("got %v", err)
+		}
+	})
+	t.Run("a request signature is not a state signature", func(t *testing.T) {
+		req, err := storageproxy.Sign(key, requests()[storageproxy.OperationRefreshUsage])
+		if err != nil {
+			t.Fatal(err)
+		}
+		forged := `{"operation_id":"x","attempt":1,"state":"succeeded","relative_path":"ab/cd/x","error_code":"","message":"","hmac":"` + req.HMAC + `"}`
+		if _, err := v.VerifyState([]byte(forged)); !errors.Is(err, storageproxy.ErrBadSignature) {
+			t.Fatalf("got %v", err)
+		}
+	})
+	t.Run("no signature", func(t *testing.T) {
+		body := `{"operation_id":"create_folder:a","attempt":1,"state":"succeeded","relative_path":"ab/cd/x","error_code":"","message":""}`
+		if _, err := v.VerifyState([]byte(body)); !errors.Is(err, storageproxy.ErrBadSignature) {
+			t.Fatalf("got %v", err)
+		}
+	})
+	t.Run("the api passes the state through", func(t *testing.T) {
+		o, err := storageproxy.Options{}.Complete()
+		if err != nil {
+			t.Fatal(err)
+		}
+		parsed, err := o.ParseState(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		again, err := parsed.Encode()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := v.VerifyState(again); err != nil {
+			t.Fatalf("a passed through state: %v", err)
+		}
+	})
 }

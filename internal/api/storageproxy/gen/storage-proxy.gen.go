@@ -272,12 +272,15 @@ type OperationRequestBase struct {
 	Volume string `json:"volume" validate:"min=1,max=64"`
 }
 
-// OperationState The state file of an operation attempt.
+// OperationState The state file of an operation attempt, as the Storage Proxy worker wrote it. The Storage Proxy api passes it through unchanged; the Manager worker verifies the HMAC and treats a state with a wrong HMAC as unreadable.
 type OperationState struct {
 	Attempt int `json:"attempt"`
 
 	// ErrorCode Set on a failed attempt.
 	ErrorCode *string `json:"error_code,omitempty"`
+
+	// Hmac Hex HMAC-SHA256 of the normalized state with the worker key, under the state context.
+	Hmac string `json:"hmac"`
 
 	// Message Set on a failed attempt.
 	Message     *string `json:"message,omitempty"`

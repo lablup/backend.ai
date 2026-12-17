@@ -21,7 +21,8 @@ var (
 const (
 	minKeyLen = 32
 	// macContext starts the signed bytes, so the same key signs nothing else the same way.
-	macContext = "bai-storage-proxy-request-v1\n"
+	macContext      = "bai-storage-proxy-request-v1\n"
+	stateMacContext = "bai-storage-proxy-state-v1\n"
 
 	defaultMaxFileSize = 64 << 10
 	minMaxFileSize     = 1 << 10
@@ -60,19 +61,31 @@ func (o Options) Complete() (Options, error) {
 	return o, nil
 }
 
-// mac is the HMAC-SHA256 of the context and the canonical form of the request.
-func (k Key) mac(r Request) ([]byte, error) {
+// sum is the HMAC-SHA256 of the context and the canonical body.
+func (k Key) sum(context string, body []byte) ([]byte, error) {
 	if len(k.b) < minKeyLen {
 		return nil, fmt.Errorf("%w: worker key is not set", ErrInvalid)
 	}
+	m := hmac.New(sha256.New, k.b)
+	m.Write([]byte(context))
+	m.Write(body)
+	return m.Sum(nil), nil
+}
+
+func (k Key) mac(r Request) ([]byte, error) {
 	body, err := r.Canonical()
 	if err != nil {
 		return nil, err
 	}
-	m := hmac.New(sha256.New, k.b)
-	m.Write([]byte(macContext))
-	m.Write(body)
-	return m.Sum(nil), nil
+	return k.sum(macContext, body)
+}
+
+func (k Key) macState(s OperationState) ([]byte, error) {
+	body, err := s.Canonical()
+	if err != nil {
+		return nil, err
+	}
+	return k.sum(stateMacContext, body)
 }
 
 // Sign validates the request and returns it with the HMAC of its canonical form, in hex.
@@ -158,4 +171,24 @@ func (v *Verifier) Verify(data []byte, now time.Time) (Request, error) {
 		return Request{}, fmt.Errorf("%w: expired at %d", ErrExpired, s.ExpiresAt)
 	}
 	return s.Request, nil
+}
+
+// VerifyState parses the content of a state file in strict JSON, validates the state and
+// compares the HMAC in constant time. A state with a wrong HMAC is an error, so the caller
+// never reads `succeeded` from a file the Storage Proxy worker did not write. The state has no
+// expiry.
+func (v *Verifier) VerifyState(data []byte) (OperationState, error) {
+	s, err := v.opts.ParseState(data)
+	if err != nil {
+		return OperationState{}, err
+	}
+	want, err := v.key.macState(s.OperationState)
+	if err != nil {
+		return OperationState{}, err
+	}
+	got, err := hex.DecodeString(s.HMAC)
+	if err != nil || !hmac.Equal(got, want) {
+		return OperationState{}, ErrBadSignature
+	}
+	return s.OperationState, nil
 }

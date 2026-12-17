@@ -1,6 +1,8 @@
 package storageproxy
 
 import (
+	"bytes"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"time"
@@ -66,22 +68,54 @@ func (s OperationState) Validate() error {
 	return nil
 }
 
-// Encode returns the content of the state file.
-func (s OperationState) Encode() ([]byte, error) {
+// Canonical returns the normalized body that the HMAC of the state covers: the JSON of every
+// field in the order of OperationState, with no space and no HTML escape.
+func (s OperationState) Canonical() ([]byte, error) {
 	if err := s.Validate(); err != nil {
 		return nil, err
 	}
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(s); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
+}
+
+// SignedState is the content of a state file: the state and the HMAC of its canonical form,
+// in hex, made with the worker key under its own context, so a request signature is not a
+// state signature.
+type SignedState struct {
+	OperationState
+	HMAC string `json:"hmac"`
+}
+
+// SignState validates the state and returns it with its HMAC. The Storage Proxy worker signs
+// every state file it writes.
+func SignState(key Key, s OperationState) (SignedState, error) {
+	sum, err := key.macState(s)
+	if err != nil {
+		return SignedState{}, err
+	}
+	return SignedState{OperationState: s, HMAC: hex.EncodeToString(sum)}, nil
+}
+
+// Encode returns the content of the state file.
+func (s SignedState) Encode() ([]byte, error) {
 	return json.Marshal(s)
 }
 
-// ParseState parses the content of a state file in strict JSON and validates it.
-func (o Options) ParseState(data []byte) (OperationState, error) {
-	var s OperationState
+// ParseState parses the content of a state file in strict JSON and validates the state. It
+// does not check the HMAC: the Storage Proxy api, which has no key, passes the state through
+// unchanged, and Verifier.VerifyState checks it.
+func (o Options) ParseState(data []byte) (SignedState, error) {
+	var s SignedState
 	if err := decodeStrict(o, data, &s); err != nil {
-		return OperationState{}, err
+		return SignedState{}, err
 	}
 	if err := s.Validate(); err != nil {
-		return OperationState{}, err
+		return SignedState{}, err
 	}
 	return s, nil
 }

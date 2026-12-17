@@ -195,12 +195,15 @@ components:
       - hmac
       type: object
     OperationState:
-      description: The state file of an operation attempt.
+      description: The state file of an operation attempt, as the Storage Proxy worker wrote it. The Storage Proxy api passes it through unchanged; the Manager worker verifies the HMAC and treats a state with a wrong HMAC as unreadable.
       properties:
         attempt:
           type: integer
         error_code:
           description: Set on a failed attempt.
+          type: string
+        hmac:
+          description: Hex HMAC-SHA256 of the normalized state with the worker key, under the state context.
           type: string
         message:
           description: Set on a failed attempt.
@@ -220,6 +223,7 @@ components:
       - operation_id
       - attempt
       - state
+      - hmac
       type: object
     PurgeFolderRequest:
       allOf:
