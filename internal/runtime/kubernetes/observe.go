@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 	batchv1 "k8s.io/api/batch/v1"
@@ -86,16 +87,21 @@ func (r *Runtime) podReport(ctx context.Context, rep session.KernelReport, pod *
 	return rep, nil
 }
 
-// terminationReason is the reason of a finished container, with the message the entrypoint
-// wrote (a start refusal names the target path and kind) when there is one.
+// maxWaitReason is the longest reason a report carries.
+const maxWaitReason = 512
+
+// terminationReason is the reason of a finished container. A normal completion has the reason
+// only. Another end has the message the entrypoint wrote too (a start refusal names the target
+// path and kind). It is cut to maxWaitReason bytes.
 func terminationReason(t *corev1.ContainerStateTerminated) string {
-	switch {
-	case t.Reason == "":
-		return t.Message
-	case t.Message == "":
-		return t.Reason
+	reason := t.Reason
+	if t.ExitCode != 0 && t.Message != "" {
+		reason = strings.TrimPrefix(reason+": "+t.Message, ": ")
 	}
-	return t.Reason + ": " + t.Message
+	if len(reason) > maxWaitReason {
+		reason = strings.ToValidUTF8(reason[:maxWaitReason], "")
+	}
+	return reason
 }
 
 func jobReport(rep session.KernelReport, job *batchv1.Job) session.KernelReport {

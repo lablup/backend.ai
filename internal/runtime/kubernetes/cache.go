@@ -6,13 +6,13 @@ import (
 	"slices"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
-	resourcev1 "k8s.io/api/resource/v1"
-	schedulingv1beta1 "k8s.io/api/scheduling/v1beta1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/client-go/informers"
 	"k8s.io/client-go/kubernetes"
@@ -21,6 +21,8 @@ import (
 	resourcelisters "k8s.io/client-go/listers/resource/v1"
 	schedulinglisters "k8s.io/client-go/listers/scheduling/v1beta1"
 	kcache "k8s.io/client-go/tools/cache"
+
+	"github.com/lablup/backend.ai/internal/runtime/kubernetes/informer"
 )
 
 const (
@@ -73,15 +75,23 @@ func (c *cache) readyChan() <-chan struct{} {
 	return c.ready
 }
 
+// markReady closes the ready channel, unless an overlapping run has closed it.
 func (c *cache) markReady() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	close(c.ready)
+	select {
+	case <-c.ready:
+	default:
+		close(c.ready)
+	}
 }
 
-// reset forgets the run: the listers go and the next run gets a new ready channel.
-func (c *cache) reset() {
-	c.cur.Store(nil)
+// reset forgets the run whose listers are l: they go and the next run gets a new ready channel.
+// A run that was replaced by a run that started later changes nothing.
+func (c *cache) reset(l *listers) {
+	if !c.cur.CompareAndSwap(l, nil) {
+		return
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	select {
@@ -110,7 +120,9 @@ func (c *cache) build() (*run, error) {
 	o := c.opts
 	managed := informers.WithTweakListOptions(func(opts *metav1.ListOptions) { opts.LabelSelector = managedSelector })
 	pool := informers.WithTweakListOptions(func(opts *metav1.ListOptions) { opts.LabelSelector = o.NodePoolLabel + "=" + o.NodePoolValue })
-	driver := informers.WithTweakListOptions(func(opts *metav1.ListOptions) { opts.FieldSelector = "spec.driver=" + o.GPUDriver })
+	driver := informers.WithTweakListOptions(func(opts *metav1.ListOptions) {
+		opts.FieldSelector = fields.OneTermEqualSelector("spec.driver", o.GPUDriver).String()
+	})
 	ns := informers.WithNamespace(o.Namespace)
 	namespaced := informers.NewSharedInformerFactoryWithOptions(c.client, o.ResyncPeriod, ns, managed)
 	pvcs := informers.NewSharedInformerFactoryWithOptions(c.client, o.ResyncPeriod, ns)
@@ -129,7 +141,7 @@ func (c *cache) build() (*run, error) {
 		r.l.groups = namespaced.Scheduling().V1beta1().PodGroups().Lister()
 	}
 	for _, inf := range infs {
-		if err := inf.SetTransform(transform); err != nil {
+		if err := inf.SetTransform(informer.Transform); err != nil {
 			return nil, fmt.Errorf("set the transform of an informer: %w", err)
 		}
 	}
@@ -141,61 +153,33 @@ func (c *cache) build() (*run, error) {
 	return r, nil
 }
 
-// transform drops what the runtime does not read before an object enters the cache: the managed
-// fields of every object, the data of a Secret, the spec of everything but the node of a Pod, the
-// capacity of the devices of a ResourceSlice and the images of a Node.
-func transform(obj any) (any, error) {
-	switch o := obj.(type) {
-	case *corev1.Pod:
-		return &corev1.Pod{ObjectMeta: slim(o.ObjectMeta), Spec: corev1.PodSpec{NodeName: o.Spec.NodeName}, Status: o.Status}, nil
-	case *corev1.Secret:
-		return &corev1.Secret{ObjectMeta: slim(o.ObjectMeta), Type: o.Type}, nil
-	case *corev1.Service:
-		return &corev1.Service{ObjectMeta: slim(o.ObjectMeta)}, nil
-	case *corev1.PersistentVolumeClaim:
-		return &corev1.PersistentVolumeClaim{ObjectMeta: slim(o.ObjectMeta), Status: corev1.PersistentVolumeClaimStatus{Phase: o.Status.Phase}}, nil
-	case *corev1.Node:
-		return &corev1.Node{
-			ObjectMeta: slim(o.ObjectMeta), Spec: corev1.NodeSpec{Unschedulable: o.Spec.Unschedulable},
-			Status: corev1.NodeStatus{Conditions: o.Status.Conditions, Allocatable: o.Status.Allocatable, NodeInfo: o.Status.NodeInfo},
-		}, nil
-	case *batchv1.Job:
-		return &batchv1.Job{ObjectMeta: slim(o.ObjectMeta), Status: o.Status}, nil
-	case *resourcev1.ResourceClaim:
-		return &resourcev1.ResourceClaim{ObjectMeta: slim(o.ObjectMeta)}, nil
-	case *schedulingv1beta1.PodGroup:
-		return &schedulingv1beta1.PodGroup{ObjectMeta: slim(o.ObjectMeta)}, nil
-	case *resourcev1.ResourceSlice:
-		devices := make([]resourcev1.Device, len(o.Spec.Devices))
-		for i, d := range o.Spec.Devices {
-			devices[i] = resourcev1.Device{Name: d.Name}
-		}
-		return &resourcev1.ResourceSlice{ObjectMeta: slim(o.ObjectMeta), Spec: resourcev1.ResourceSliceSpec{Driver: o.Spec.Driver, NodeName: o.Spec.NodeName, Devices: devices}}, nil
-	}
-	return obj, nil
-}
-
-func slim(m metav1.ObjectMeta) metav1.ObjectMeta {
-	m.ManagedFields = nil
-	return m
-}
-
 // checkAPIs fails when the cluster does not serve the PodGroup API the runtime was told to use.
-func (c *cache) checkAPIs() error {
+// Only a group version the cluster says it does not have fails; another discovery error is
+// tried again after Options.DiscoveryRetry until ctx ends, and then it is not an error.
+func (c *cache) checkAPIs(ctx context.Context) error {
 	if c.opts.DisablePodGroups {
 		return nil
 	}
 	const hint = "enable the PodGroup API and its feature gate, or set DisablePodGroups"
-	list, err := c.client.Discovery().ServerResourcesForGroupVersion(podGroupAPI)
-	if err != nil {
-		return fmt.Errorf("the cluster does not serve %s (%s): %w", podGroupAPI, hint, err)
-	}
-	for _, r := range list.APIResources {
-		if r.Name == podGroupResource {
+	for {
+		list, err := c.client.Discovery().ServerResourcesForGroupVersion(podGroupAPI)
+		switch {
+		case err == nil:
+			for _, r := range list.APIResources {
+				if r.Name == podGroupResource {
+					return nil
+				}
+			}
+			return fmt.Errorf("the cluster serves %s but not %s (%s)", podGroupAPI, podGroupResource, hint)
+		case apierrors.IsNotFound(err):
+			return fmt.Errorf("the cluster does not serve %s (%s): %w", podGroupAPI, hint, err)
+		}
+		select {
+		case <-ctx.Done():
 			return nil
+		case <-time.After(c.opts.DiscoveryRetry):
 		}
 	}
-	return fmt.Errorf("the cluster serves %s but not %s (%s)", podGroupAPI, podGroupResource, hint)
 }
 
 // watcher is the routine that runs the informers.
@@ -207,7 +191,7 @@ func (watcher) Name() string { return "kubernetes-watch" }
 // listed, and returns when ctx ends. It can run again after it returned.
 func (w watcher) Run(ctx context.Context) error {
 	c := w.c
-	if err := c.checkAPIs(); err != nil {
+	if err := c.checkAPIs(ctx); err != nil {
 		return err
 	}
 	r, err := c.build()
@@ -215,7 +199,7 @@ func (w watcher) Run(ctx context.Context) error {
 		return err
 	}
 	defer r.shutdown()
-	defer c.reset()
+	defer c.reset(r.l)
 	for _, f := range r.factories {
 		f.Start(ctx.Done())
 	}

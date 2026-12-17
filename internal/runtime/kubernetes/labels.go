@@ -2,14 +2,17 @@ package kubernetes
 
 // The labels and annotations of the objects the runtime creates.
 const (
-	LabelManaged   = "backend.ai/managed"
-	LabelKind      = "backend.ai/object-kind"
-	LabelSession   = "backend.ai/session-id"
-	LabelKernel    = "backend.ai/kernel-id"
-	LabelRole      = "backend.ai/kernel-role"
-	LabelNetwork   = "backend.ai/network-id"
-	LabelRegistry  = "backend.ai/registry-id"
-	AnnotationHash = "backend.ai/spec-hash"
+	LabelManaged  = "backend.ai/managed"
+	LabelKind     = "backend.ai/object-kind"
+	LabelSession  = "backend.ai/session-id"
+	LabelKernel   = "backend.ai/kernel-id"
+	LabelRole     = "backend.ai/kernel-role"
+	LabelNetwork  = "backend.ai/network-id"
+	LabelRegistry = "backend.ai/registry-id"
+	// LabelKernelPrefix is put before the id of a kernel to make the label a PodGroup carries for
+	// each kernel of its session.
+	LabelKernelPrefix = "backend.ai/kernel-"
+	AnnotationHash    = "backend.ai/spec-hash"
 	// AnnotationPrepared is the JSON of the objects an environ Secret stands for.
 	AnnotationPrepared = "backend.ai/prepared"
 	// AnnotationCreated marks an environ Secret whose Pod or Job CreateKernel has asked for.

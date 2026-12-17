@@ -94,6 +94,9 @@ func (r *Runtime) prepare(ctx context.Context, req session.KernelRequest) error 
 		if err := ensure(ctx, r.limit, r.client.SchedulingV1beta1().PodGroups(ns), group); err != nil {
 			return err
 		}
+		if err := r.labelGroup(ctx, group.Name, kernel); err != nil {
+			return err
+		}
 	}
 	env, err := r.environ(req, rec)
 	if err != nil {
@@ -154,6 +157,23 @@ func (r *Runtime) environ(req session.KernelRequest, rec prepared) (*corev1.Secr
 	return stamp(secret)
 }
 
+// labelGroup adds the label of the kernel to the PodGroup of its session, after the hash of the
+// group was taken, so the session of a kernel is found from the group when no other object of
+// the kernel is left.
+func (r *Runtime) labelGroup(ctx context.Context, group, kernel string) error {
+	release, err := r.limit.acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	patch := []byte(`{"metadata":{"labels":{"` + LabelKernelPrefix + kernel + `":"true"}}}`)
+	_, err = r.client.SchedulingV1beta1().PodGroups(r.opts.Namespace).Patch(ctx, group, types.MergePatchType, patch, metav1.PatchOptions{})
+	if err != nil {
+		return classifyCreate(err)
+	}
+	return nil
+}
+
 // CreateKernel creates the Pod of an interactive kernel or the Job of a batch kernel, which
 // refers to the objects PrepareKernel created.
 func (k *Kernels) CreateKernel(ctx context.Context, req session.KernelRequest) (session.Reply, error) {
@@ -201,7 +221,7 @@ func (r *Runtime) markCreated(ctx context.Context, kernel string) error {
 	patch := []byte(`{"metadata":{"annotations":{"` + AnnotationCreated + `":"true"}}}`)
 	_, err = r.client.CoreV1().Secrets(r.opts.Namespace).Patch(ctx, environName(kernel), types.MergePatchType, patch, metav1.PatchOptions{})
 	if apierrors.IsNotFound(err) {
-		return fmt.Errorf("the environ secret of the kernel %s is not there; prepare it first: %w", kernel, err)
+		return rejected(CodeNotFound, "the environ secret of the kernel "+kernel+" is not there; prepare it first")
 	}
 	if err != nil {
 		return classify(err)
@@ -270,10 +290,20 @@ func (r *Runtime) sessionOf(ctx context.Context, name string, pods *corev1.PodLi
 		return claim.Labels[LabelSession], nil
 	}
 	job, ok, err := find[*batchv1.Job](ctx, r.limit, r.client.BatchV1().Jobs(ns), name)
-	if err != nil || !ok {
+	if err != nil {
 		return "", err
 	}
-	return job.Labels[LabelSession], nil
+	if ok && job.Labels[LabelSession] != "" {
+		return job.Labels[LabelSession], nil
+	}
+	if r.opts.DisablePodGroups {
+		return "", nil
+	}
+	groups, err := list[*schedulingv1beta1.PodGroupList](ctx, r.limit, r.client.SchedulingV1beta1().PodGroups(ns), LabelKernelPrefix+name)
+	if err != nil || len(groups.Items) == 0 {
+		return "", err
+	}
+	return groups.Items[0].Name, nil
 }
 
 // deletePods deletes the Pods of the kernel: the Pod named by it and the Pod of its Job.

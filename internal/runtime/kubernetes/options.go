@@ -3,6 +3,7 @@ package kubernetes
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -67,13 +68,15 @@ type Options struct {
 	NodePoolToleration *corev1.Toleration
 
 	// DeviceClasses maps an accelerator slot name to the DeviceClass of its ResourceClaim.
-	// Default {GPUSlot: GPUDriver}.
+	// Default {GPUSlot: GPUDeviceClass}.
 	DeviceClasses map[string]string
 	// GPUSlot is the slot whose capacity Nodes reports from the ResourceSlices of GPUDriver. Default "cuda.device".
 	GPUSlot string
+	// GPUDeviceClass is the DeviceClass of the GPUSlot in the default DeviceClasses. Default "gpu.nvidia.com".
+	GPUDeviceClass string
 	// GPUDriver is the DRA driver whose ResourceSlices give the GPUSlot capacity of a node. Default "gpu.nvidia.com".
 	GPUDriver string
-	// AffinityWeight is the weight of the preferred node of the agent. Default 100.
+	// AffinityWeight is the weight of the preferred node of the agent, 1 to 100. Default 100.
 	AffinityWeight int32
 	// EntrypointResources are the requests and limits of the initContainer that copies the
 	// entrypoint. Default 50m CPU and 32Mi memory.
@@ -89,6 +92,9 @@ type Options struct {
 	// ReadinessPort is the port the readiness probe of the kernel opens. Default 2000.
 	ReadinessPort int32
 
+	// DiscoveryRetry is how long the watch routine waits before it asks the cluster again which
+	// APIs it serves, after an answer that is not "not found". Default 5 seconds.
+	DiscoveryRetry time.Duration
 	// DisablePodGroups is for a cluster without the PodGroup API: it accepts only single-kernel sessions.
 	DisablePodGroups bool
 	// ConcurrencyLimit is the most kube API write requests in flight. Default 8.
@@ -103,6 +109,12 @@ type Options struct {
 	// Now is the clock. Default time.Now.
 	Now func() time.Time
 }
+
+// maxAffinityWeight is the largest weight of a preferred scheduling term.
+const maxAffinityWeight = 100
+
+// defaultDiscoveryRetry is the default of Options.DiscoveryRetry.
+const defaultDiscoveryRetry = 5 * time.Second
 
 func (o Options) withDefaults() (Options, error) {
 	if o.Client == nil && o.Address == "" {
@@ -122,11 +134,18 @@ func (o Options) withDefaults() (Options, error) {
 		}
 	}
 	o.GPUSlot = orDefault(o.GPUSlot, "cuda.device")
+	o.GPUDeviceClass = orDefault(o.GPUDeviceClass, "gpu.nvidia.com")
 	if o.DeviceClasses == nil {
-		o.DeviceClasses = map[string]string{o.GPUSlot: o.GPUDriver}
+		o.DeviceClasses = map[string]string{o.GPUSlot: o.GPUDeviceClass}
 	}
 	if o.AffinityWeight == 0 {
-		o.AffinityWeight = 100
+		o.AffinityWeight = maxAffinityWeight
+	}
+	if o.AffinityWeight < 1 || o.AffinityWeight > maxAffinityWeight {
+		return o, fmt.Errorf("kubernetes runtime: the affinity weight %d is not between 1 and %d", o.AffinityWeight, maxAffinityWeight)
+	}
+	if o.DiscoveryRetry <= 0 {
+		o.DiscoveryRetry = defaultDiscoveryRetry
 	}
 	if o.EntrypointResources == nil {
 		l := make(corev1.ResourceList)
