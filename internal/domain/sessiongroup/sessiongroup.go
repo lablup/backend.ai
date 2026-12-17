@@ -135,6 +135,35 @@ func PurgeBlocked() error {
 	return errcode.NewEntity(Type(), errcode.Purge, errcode.Conflict).WithMsg("a replica group owns the session group")
 }
 
+// SessionFilter is the filter of the related sessions: the fields of the session search that a
+// relation reads, with the enum conditions in the stored values (lower case).
+type SessionFilter struct {
+	EntityID          *query.UUIDFilter
+	Name              *query.StringFilter
+	Kind              *query.EnumFilter[string]
+	IsPreemptible     *bool
+	Tag               *query.StringFilter
+	State             *query.EnumFilter[string]
+	DesiredState      *query.EnumFilter[string]
+	Result            *query.EnumFilter[string]
+	NetworkType       *query.EnumFilter[string]
+	NetworkID         *query.UUIDFilter
+	ProjectID         *query.UUIDFilter
+	UserID            *query.UUIDFilter
+	ResourceGroupID   *query.UUIDFilter
+	SessionGroupID    *query.UUIDFilter
+	ReplicaID         *query.UUIDFilter
+	RequestedStartsAt *query.TimeFilter
+	StartedAt         *query.TimeFilter
+	TerminatedAt      *query.TimeFilter
+	CreatedAt         *query.TimeFilter
+	UpdatedAt         *query.TimeFilter
+	Tier              *query.IntFilter
+	Priority          *query.IntFilter
+	ClusterSize       *query.IntFilter
+	BatchTimeoutSec   *query.IntFilter
+}
+
 // Filter is the filter of the session group search. The conditions that are set apply
 // together, and And, Or and Not nest filters.
 type Filter struct {
@@ -147,6 +176,8 @@ type Filter struct {
 	UpdatedAt   *query.TimeFilter
 	DeletedAt   *query.TimeFilter
 	Labels      *query.EntityLabelRelationFilter
+	// Sessions are the sessions of the group.
+	Sessions *query.Relation[SessionFilter]
 
 	And []Filter
 	Or  []Filter

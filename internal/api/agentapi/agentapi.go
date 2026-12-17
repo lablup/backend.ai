@@ -64,8 +64,6 @@ func InvalidFilter(msg string) error {
 const (
 	UnsupportedIncludeEmpty  = "includeEmpty of a group is not supported"
 	UnsupportedResourceGroup = "grouping the agent resources by resource group is not supported"
-
-	UnsupportedRelationFilter = "filtering the agents by their sessions or kernels is not supported"
 )
 
 // FailureMessage is the reason of an item of a partial bulk operation that failed: the

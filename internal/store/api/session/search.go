@@ -190,6 +190,12 @@ func (s *Store) filterCond(f session.Filter) search.Cond {
 	if f.Labels != nil {
 		add(search.Labels(session.Type(), *f.Labels))
 	}
+	if f.KernelGroupEnviron != nil {
+		add(kernelGroupRelation(kernelGroupEnvironCond, schema.KernelGroupEnvironKernelGroupID).Cond(*f.KernelGroupEnviron))
+	}
+	if f.KernelGroupResourceSlots != nil {
+		add(kernelGroupRelation(kernelGroupSlotCond, schema.KernelGroupResourceSlotsKernelGroupID).Cond(*f.KernelGroupResourceSlots))
+	}
 	if f.And != nil {
 		add(search.And(s.filterConds(f.And)...))
 	}

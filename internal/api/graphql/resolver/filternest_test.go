@@ -76,3 +76,53 @@ func TestFilterWithoutNestedListsKeepsThemNil(t *testing.T) {
 		}
 	})
 }
+
+// A relation filter of an agent, a session and a session group reaches the domain filter, and
+// the filter without one leaves it nil.
+func TestRelationFiltersReachTheDomainFilter(t *testing.T) {
+	exists := false
+	key := "LANG"
+	state := gen.SessionState("RUNNING")
+	t.Run("agent", func(t *testing.T) {
+		f, err := agentAdminFilter(gen.AdminAgentFilter{
+			Sessions: &gen.SessionRelationFilter{Some: &gen.SessionFilter{State: &gen.SessionStateEnumFilter{Equals: &state}}},
+			Kernels:  &gen.KernelRelationFilter{Exists: &exists},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if f.Sessions == nil || f.Sessions.Some == nil || f.Sessions.Some.State == nil || *f.Sessions.Some.State.Equals != "running" {
+			t.Errorf("sessions = %+v, want some with the state running", f.Sessions)
+		}
+		if f.Kernels == nil || f.Kernels.Exists == nil || *f.Kernels.Exists {
+			t.Errorf("kernels = %+v, want exists false", f.Kernels)
+		}
+		empty, err := agentAdminFilter(gen.AdminAgentFilter{})
+		if err != nil || empty.Sessions != nil || empty.Kernels != nil {
+			t.Errorf("empty filter = %+v, %v, want no relation", empty, err)
+		}
+	})
+	t.Run("session", func(t *testing.T) {
+		f, err := sessionFilter(gen.AdminSessionFilter{
+			KernelGroupEnviron: &gen.KernelGroupEnvironRelationFilter{Some: &gen.KernelGroupEnvironFilter{Key: &gen.StringFilter{Equals: &key}}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if f.KernelGroupEnviron == nil || f.KernelGroupEnviron.Some == nil || *f.KernelGroupEnviron.Some.Key.Equals != key {
+			t.Errorf("kernel group environ = %+v, want some with the key", f.KernelGroupEnviron)
+		}
+		if f.KernelGroupResourceSlots != nil {
+			t.Errorf("kernel group resource slots = %+v, want nil", f.KernelGroupResourceSlots)
+		}
+	})
+	t.Run("session group", func(t *testing.T) {
+		f, err := sessionGroupAdminFilter(gen.AdminSessionGroupFilter{Sessions: &gen.SessionRelationFilter{Exists: &exists}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if f.Sessions == nil || f.Sessions.Exists == nil || *f.Sessions.Exists {
+			t.Errorf("sessions = %+v, want exists false", f.Sessions)
+		}
+	})
+}

@@ -462,9 +462,6 @@ func baseFilter(f gen.AgentFilter) (agent.Filter, error) {
 }
 
 func adminFilter(f gen.AdminAgentFilter) (agent.Filter, error) {
-	if f.Sessions != nil || f.Kernels != nil {
-		return agent.Filter{}, agentapi.InvalidFilter(agentapi.UnsupportedRelationFilter)
-	}
 	out, err := baseFilter(gen.AgentFilter{
 		Architecture: f.Architecture, Id: f.Id, Name: f.Name, Region: f.Region, ResourceGroupId: f.ResourceGroupId,
 		Schedulable: f.Schedulable, Status: f.Status,
@@ -474,6 +471,12 @@ func adminFilter(f gen.AdminAgentFilter) (agent.Filter, error) {
 	}
 	if f.Labels != nil {
 		out.Labels = restfilter.Labels(labelRelationInput(*f.Labels))
+	}
+	if out.Sessions, err = sessionRelation(f.Sessions); err != nil {
+		return out, err
+	}
+	if out.Kernels, err = kernelRelation(f.Kernels); err != nil {
+		return out, err
 	}
 	if out.And, err = adminNested(f.AND); err != nil {
 		return out, err
@@ -501,9 +504,6 @@ func adminNested(list *[]gen.AdminAgentFilter) ([]agent.Filter, error) {
 }
 
 func scopedFilter(f gen.ScopedAgentFilter) (agent.Filter, error) {
-	if f.Sessions != nil || f.Kernels != nil {
-		return agent.Filter{}, agentapi.InvalidFilter(agentapi.UnsupportedRelationFilter)
-	}
 	out, err := baseFilter(gen.AgentFilter{
 		Architecture: f.Architecture, Id: f.Id, Name: f.Name, Region: f.Region, ResourceGroupId: f.ResourceGroupId,
 		Schedulable: f.Schedulable, Status: f.Status,
@@ -513,6 +513,12 @@ func scopedFilter(f gen.ScopedAgentFilter) (agent.Filter, error) {
 	}
 	if f.Labels != nil {
 		out.Labels = restfilter.Labels(labelRelationInput(*f.Labels))
+	}
+	if out.Sessions, err = sessionRelation(f.Sessions); err != nil {
+		return out, err
+	}
+	if out.Kernels, err = kernelRelation(f.Kernels); err != nil {
+		return out, err
 	}
 	if out.And, err = scopedNested(f.AND); err != nil {
 		return out, err

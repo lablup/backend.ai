@@ -36,7 +36,7 @@ components:
               description: Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
             sessions:
               $ref: '#/components/schemas/SessionRelationFilter'
-              description: The sessions that have a kernel on the agent.
+              description: The sessions that have a current kernel on the agent.
           type: object
       description: 'Filter for the top-level search of an agent: the properties of AgentFilter, the relations, and AND, OR, NOT.'
     AdminAggregateAgentsInput:
@@ -1308,13 +1308,13 @@ components:
                 validate: omitnil,min=1,dive
             kernels:
               $ref: '#/components/schemas/KernelRelationFilter'
-              description: The kernels on the agent.
+              description: 'The kernels on the agent. A kernel of a session the caller may not read is not related, so `none`, `every` and `exists: false` also match an agent whose only kernels are unreadable.'
             labels:
               $ref: '#/components/schemas/EntityLabelRelationFilter'
               description: Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
             sessions:
               $ref: '#/components/schemas/SessionRelationFilter'
-              description: The sessions that have a kernel on the agent.
+              description: 'The sessions that have a current kernel on the agent. A session the caller may not read is not related, so `none`, `every` and `exists: false` also match an agent whose only sessions are unreadable.'
           type: object
       description: 'Filter for the scoped search of an agent: the properties of AgentFilter, the relations, and AND, OR, NOT.'
     ScopedSearchAgentsInput:

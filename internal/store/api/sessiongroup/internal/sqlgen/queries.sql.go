@@ -216,6 +216,38 @@ func (q *Queries) SessionGroupOwned(ctx context.Context, db DBTX, id entity.Sess
 	return owned, err
 }
 
+const sessionIDsOfScopes = `-- name: SessionIDsOfScopes :many
+SELECT s.id
+FROM sessions s
+JOIN session_groups g ON g.id = s.session_group_id
+WHERE g.project_id = ANY($1::uuid[]) OR g.owner_user_id = ANY($2::uuid[])
+`
+
+type SessionIDsOfScopesParams struct {
+	ProjectIds []uuid.UUID
+	UserIds    []uuid.UUID
+}
+
+func (q *Queries) SessionIDsOfScopes(ctx context.Context, db DBTX, arg SessionIDsOfScopesParams) ([]entity.SessionID, error) {
+	rows, err := db.Query(ctx, sessionIDsOfScopes, arg.ProjectIds, arg.UserIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.SessionID{}
+	for rows.Next() {
+		var id entity.SessionID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateSessionGroup = `-- name: UpdateSessionGroup :one
 UPDATE session_groups AS g
 SET placement_direction = COALESCE($1::varchar, g.placement_direction),

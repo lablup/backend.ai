@@ -1,6 +1,7 @@
 package agentstore_test
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
@@ -473,5 +474,173 @@ func TestSearchSessionsOfAnAgentThroughTheGraph(t *testing.T) {
 	}
 	if _, err := e.store.SearchSessions(ctx, []entity.AgentID{a.ID, b.ID}, session.SearchInput{}); !errors.Is(err, errcode.Forbidden) {
 		t.Fatalf("SearchSessions(both) with a role in one agent = %v, want Forbidden", err)
+	}
+}
+
+// An agent is found by its kernels and by the sessions of its kernels.
+func TestSearchAgentsByTheirKernelsAndSessions(t *testing.T) {
+	e := newEnv(t)
+	for _, name := range []string{"agent-1", "agent-2", "agent-3"} {
+		if _, err := e.reporter.Report(t.Context(), report(name, epoch())); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, b := e.agentByName(t, "agent-1"), e.agentByName(t, "agent-2")
+	onA, onB := e.holdBy(t, a.ID, true), e.holdBy(t, b.ID, true)
+	names := func(f agent.Filter) []string {
+		t.Helper()
+		res, err := e.store.GlobalSearch(e.admin, agent.SearchInput{Filter: f})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, it := range res.Items {
+			out = append(out, it.Name)
+		}
+		slices.Sort(out)
+		return out
+	}
+	running, none := "running", false
+	cases := []struct {
+		name string
+		f    agent.Filter
+		want []string
+	}{
+		{"kernels some of a session", agent.Filter{Kernels: &query.Relation[agent.KernelFilter]{
+			Some: &agent.KernelFilter{SessionID: &query.UUIDFilter{Equals: &onA}}}}, []string{"agent-1"}},
+		{"kernels some in a state", agent.Filter{Kernels: &query.Relation[agent.KernelFilter]{
+			Some: &agent.KernelFilter{State: &query.EnumFilter[string]{Equals: &running}}}}, []string{"agent-1", "agent-2"}},
+		{"kernels exists false", agent.Filter{Kernels: &query.Relation[agent.KernelFilter]{Exists: &none}}, []string{"agent-3"}},
+		{"sessions some by id", agent.Filter{Sessions: &query.Relation[agent.SessionFilter]{
+			Some: &agent.SessionFilter{EntityID: &query.UUIDFilter{Equals: &onB}}}}, []string{"agent-2"}},
+		{"sessions some in a state", agent.Filter{Sessions: &query.Relation[agent.SessionFilter]{
+			Some: &agent.SessionFilter{State: &query.EnumFilter[string]{Equals: &running}}}}, []string{"agent-1", "agent-2"}},
+		{"sessions none by id", agent.Filter{Sessions: &query.Relation[agent.SessionFilter]{
+			None: &agent.SessionFilter{EntityID: &query.UUIDFilter{Equals: &onB}}}}, []string{"agent-1", "agent-3"}},
+		{"sessions exists false", agent.Filter{Sessions: &query.Relation[agent.SessionFilter]{Exists: &none}}, []string{"agent-3"}},
+	}
+	for _, c := range cases {
+		if got := names(c.f); !slices.Equal(got, c.want) {
+			t.Errorf("%s = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// A scoped search reads the sessions and kernels of the relations only among those the caller may
+// read: a session of another user never matches, and an agent whose only match is unreadable
+// satisfies `every` and `none` as an agent with no session. A mode that names a state also reads
+// the kernel of an earlier run (`earlier`, not current) of a readable session.
+func TestScopedSearchRelationsReadOnlyReadableSessions(t *testing.T) {
+	e := newEnv(t)
+	for _, name := range []string{"agent-1", "agent-2", "agent-3"} {
+		if _, err := e.reporter.Report(t.Context(), report(name, epoch())); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, b := e.agentByName(t, "agent-1"), e.agentByName(t, "agent-2")
+	f := sessionstoretest.NewFixture(t, e.pool)
+	f.Provision(a.ID.Runtime())
+	f.Provision(b.ID.Runtime())
+	domain := f.Domain()
+	project, user := f.Project(domain), f.User(domain)
+	onA := f.Session(sessionstoretest.SessionSpec{Project: project, User: user, Group: e.group})
+	otherProject := f.Project(domain)
+	onB := f.Session(sessionstoretest.SessionSpec{Project: otherProject, User: user, Group: e.group})
+	f.Kernel(sessionstoretest.KernelSpec{Session: onA, Agent: &a.ID})
+	f.Kernel(sessionstoretest.KernelSpec{Session: onB, Agent: &b.ID})
+	// A session of the user's agent-1 whose only kernel is an earlier, terminated run.
+	earlier := f.Session(sessionstoretest.SessionSpec{Project: project, User: user, Group: e.group})
+	f.Kernel(sessionstoretest.KernelSpec{Session: earlier, Agent: &a.ID, State: "terminated", Earlier: true})
+	// The user reads the agents of the group and the sessions of the first project: onA and the
+	// earlier session. onB is in another project.
+	f.Grant(user, e.group.Runtime(), entity.AgentKind{}.Type(), rbac.PermissionRead)
+	f.Grant(user, project.Runtime(), entity.SessionKind{}.Type(), rbac.PermissionRead)
+	ctx := sessionstoretest.Actor(user, rbac.User)
+	scope := agent.Scope{ResourceGroups: []entity.ResourceGroupID{e.group}}
+	names := func(ctx context.Context, f agent.Filter) []string {
+		t.Helper()
+		res, err := e.store.ScopedSearch(ctx, scope, agent.SearchInput{Filter: f})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, it := range res.Items {
+			out = append(out, it.Name)
+		}
+		slices.Sort(out)
+		return out
+	}
+	idB := onB.UUID()
+	sessionsOf := func(r query.Relation[agent.SessionFilter]) agent.Filter { return agent.Filter{Sessions: &r} }
+	kernelsOf := func(r query.Relation[agent.KernelFilter]) agent.Filter { return agent.Filter{Kernels: &r} }
+	onlyB := &agent.SessionFilter{EntityID: &query.UUIDFilter{Equals: &idB}}
+	kernelOfB := &agent.KernelFilter{SessionID: &query.UUIDFilter{Equals: &idB}}
+	none := false
+	idEarlier, terminated := earlier.UUID(), "terminated"
+	earlierKernel := &agent.KernelFilter{SessionID: &query.UUIDFilter{Equals: &idEarlier}}
+	earlierTerminated := &agent.KernelFilter{SessionID: &query.UUIDFilter{Equals: &idEarlier}, State: &query.EnumFilter[string]{Equals: &terminated}}
+	cases := []struct {
+		name        string
+		f           agent.Filter
+		admin, user []string
+	}{
+		{"kernels some naming the terminated state", kernelsOf(query.Relation[agent.KernelFilter]{Some: earlierTerminated}), []string{"agent-1"}, []string{"agent-1"}},
+		{"kernels some of an earlier kernel without a state", kernelsOf(query.Relation[agent.KernelFilter]{Some: earlierKernel}), nil, nil},
+		{"sessions some", sessionsOf(query.Relation[agent.SessionFilter]{Some: onlyB}), []string{"agent-2"}, nil},
+		{"sessions none", sessionsOf(query.Relation[agent.SessionFilter]{None: onlyB}), []string{"agent-1", "agent-3"}, []string{"agent-1", "agent-2", "agent-3"}},
+		{"sessions every", sessionsOf(query.Relation[agent.SessionFilter]{Every: onlyB}), []string{"agent-2", "agent-3"}, []string{"agent-2", "agent-3"}},
+		{"sessions exists false", sessionsOf(query.Relation[agent.SessionFilter]{Exists: &none}), []string{"agent-3"}, []string{"agent-2", "agent-3"}},
+		{"kernels some", kernelsOf(query.Relation[agent.KernelFilter]{Some: kernelOfB}), []string{"agent-2"}, nil},
+		{"kernels every", kernelsOf(query.Relation[agent.KernelFilter]{Every: kernelOfB}), []string{"agent-2", "agent-3"}, []string{"agent-2", "agent-3"}},
+	}
+	for _, c := range cases {
+		if got := names(e.admin, c.f); !slices.Equal(got, c.admin) {
+			t.Errorf("%s as a superadmin = %v, want %v", c.name, got, c.admin)
+		}
+		if got := names(ctx, c.f); !slices.Equal(got, c.user) {
+			t.Errorf("%s as the user = %v, want %v", c.name, got, c.user)
+		}
+	}
+}
+
+// Each of some, every and none that names no state reads the current kernels only, and a mode
+// that names a state reads every kernel, whatever the other modes do.
+func TestKernelRelationDefaultsTheStateForEachMode(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.reporter.Report(t.Context(), report("agent-1", epoch())); err != nil {
+		t.Fatal(err)
+	}
+	a := e.agentByName(t, "agent-1")
+	old := e.holdBy(t, a.ID, true)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE kernels SET is_current = false, state = 'terminated', terminated_at = now() WHERE session_id = $1`, old); err != nil {
+		t.Fatal(err)
+	}
+	count := func(r query.Relation[agent.KernelFilter]) int {
+		t.Helper()
+		res, err := e.store.GlobalSearch(e.admin, agent.SearchInput{Filter: agent.Filter{Kernels: &r}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(res.Items)
+	}
+	terminated := "terminated"
+	ofOld := &agent.KernelFilter{SessionID: &query.UUIDFilter{Equals: &old}}
+	inState := &agent.KernelFilter{State: &query.EnumFilter[string]{Equals: &terminated}}
+	yes := true
+	cases := []struct {
+		name string
+		r    query.Relation[agent.KernelFilter]
+		want int
+	}{
+		{"some without a state skips the old kernel", query.Relation[agent.KernelFilter]{Some: ofOld}, 0},
+		{"some with a state reads it", query.Relation[agent.KernelFilter]{Some: inState}, 1},
+		{"exists skips it", query.Relation[agent.KernelFilter]{Exists: &yes}, 0},
+		{"none without a state skips it while some with a state reads it", query.Relation[agent.KernelFilter]{Some: inState, None: ofOld}, 1},
+		{"every without a state skips it", query.Relation[agent.KernelFilter]{Every: &agent.KernelFilter{SessionID: &query.UUIDFilter{NotEquals: &old}}}, 1},
+	}
+	for _, c := range cases {
+		if got := count(c.r); got != c.want {
+			t.Errorf("%s = %d agents, want %d", c.name, got, c.want)
+		}
 	}
 }

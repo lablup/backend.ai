@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/sessiongroup"
@@ -238,4 +239,132 @@ func TestOrdersUseAnIndex(t *testing.T) {
 	e.create(t)
 	spec, orders := sessiongroupstore.SpecOf(e.store)
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+}
+
+// A session group is found by its sessions: the groups with a matching session, and exists false
+// for the groups with none.
+func TestSearchGroupsByTheirSessions(t *testing.T) {
+	e := newEnv(t)
+	with, without := e.create(t), e.create(t)
+	session := uuid.Must(uuid.NewV7())
+	err := pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(t.Context(), `SET LOCAL session_replication_role = replica`); err != nil {
+			return err
+		}
+		_, err := tx.Exec(t.Context(), `INSERT INTO sessions (id, name, session_type, tier, priority, cluster_size, resource_group_id, project_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at, session_group_id)
+			VALUES ($1, 'in-group', 'interactive', 0, 0, 1, $2, $3, 'running', 'strict', '{}', 'running', now(), now(), $4)`,
+			session, uuid.Must(uuid.NewV7()), e.project.UUID(), with.ID.UUID())
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := func(f sessiongroup.Filter) []entity.SessionGroupID {
+		t.Helper()
+		f.ProjectID = &query.UUIDFilter{Equals: new(e.project.UUID())}
+		res, err := e.store.GlobalSearch(e.admin, sessiongroup.SearchInput{Filter: f})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := make([]entity.SessionGroupID, len(res.Items))
+		for i, it := range res.Items {
+			out[i] = it.ID
+		}
+		return out
+	}
+	name, running, none := "in-group", "running", false
+	if got := ids(sessiongroup.Filter{Sessions: &query.Relation[sessiongroup.SessionFilter]{
+		Some: &sessiongroup.SessionFilter{Name: &query.StringFilter{Equals: &name}, State: &query.EnumFilter[string]{Equals: &running}},
+	}}); len(got) != 1 || got[0] != with.ID {
+		t.Errorf("sessions some = %v, want the group with the session", got)
+	}
+	if got := ids(sessiongroup.Filter{Sessions: &query.Relation[sessiongroup.SessionFilter]{Exists: &none}}); len(got) != 1 || got[0] != without.ID {
+		t.Errorf("sessions exists false = %v, want the group with no session", got)
+	}
+	other := "other"
+	if got := ids(sessiongroup.Filter{Sessions: &query.Relation[sessiongroup.SessionFilter]{
+		Every: &sessiongroup.SessionFilter{Name: &query.StringFilter{Equals: &other}},
+	}}); len(got) != 1 || got[0] != without.ID {
+		t.Errorf("sessions every = %v, want only the group with no session (the empty set satisfies every)", got)
+	}
+}
+
+// A scoped search reads the sessions of a group only among those the caller may read: a session
+// the user may not read never matches, and a group with only such sessions counts as a group with
+// no session, so `exists: false` and `every` match it. The group that has a readable session
+// is another group.
+func TestScopedSearchReadsOnlyReadableSessions(t *testing.T) {
+	e := newEnv(t)
+	g := e.create(t)
+	err := pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(t.Context(), `SET LOCAL session_replication_role = replica`); err != nil {
+			return err
+		}
+		_, err := tx.Exec(t.Context(), `INSERT INTO sessions (id, name, session_type, tier, priority, cluster_size, resource_group_id, project_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at, session_group_id)
+			VALUES (gen_random_uuid(), 'in-group', 'interactive', 0, 0, 1, gen_random_uuid(), $1, 'running', 'strict', '{}', 'running', now(), now(), $2)`,
+			e.project.UUID(), g.ID.UUID())
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.grantOwner(t, rbac.PermissionRead)
+	readableGroup := e.create(t)
+	e.readableSession(t, readableGroup, "readable")
+	name, none := "in-group", false
+	other, readable := "other", "readable"
+	cases := []struct {
+		name        string
+		r           query.Relation[sessiongroup.SessionFilter]
+		admin, user int
+	}{
+		{"some of the unreadable one", query.Relation[sessiongroup.SessionFilter]{Some: &sessiongroup.SessionFilter{Name: &query.StringFilter{Equals: &name}}}, 1, 0},
+		{"some of the readable one", query.Relation[sessiongroup.SessionFilter]{Some: &sessiongroup.SessionFilter{Name: &query.StringFilter{Equals: &readable}}}, 1, 1},
+		{"exists false", query.Relation[sessiongroup.SessionFilter]{Exists: &none}, 0, 1},
+		{"every of another name", query.Relation[sessiongroup.SessionFilter]{Every: &sessiongroup.SessionFilter{Name: &query.StringFilter{Equals: &other}}}, 0, 1},
+	}
+	for _, c := range cases {
+		f := sessiongroup.Filter{Sessions: &c.r}
+		scopes := []sessiongroup.Scope{sessiongroup.UserScope(e.user)}
+		res, err := e.store.ScopedSearch(e.admin, scopes, sessiongroup.SearchInput{Filter: f})
+		if err != nil || len(res.Items) != c.admin {
+			t.Errorf("%s as a superadmin = %d groups, %v, want %d", c.name, len(res.Items), err, c.admin)
+		}
+		res, err = e.store.ScopedSearch(e.ownerCtx(), scopes, sessiongroup.SearchInput{Filter: f})
+		if err != nil || len(res.Items) != c.user {
+			t.Errorf("%s as the owner = %d groups, %v, want %d", c.name, len(res.Items), err, c.user)
+		}
+	}
+}
+
+// readableSession adds a session to the group that the user may read: the user has the read
+// permission on the session itself.
+func (e *env) readableSession(t *testing.T, g sessiongroup.SessionGroup, name string) {
+	t.Helper()
+	var id uuid.UUID
+	err := pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(t.Context(), `SET LOCAL session_replication_role = replica`); err != nil {
+			return err
+		}
+		if err := tx.QueryRow(t.Context(), `INSERT INTO sessions (id, name, session_type, tier, priority, cluster_size, resource_group_id, project_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at, session_group_id)
+			VALUES (gen_random_uuid(), $3, 'interactive', 0, 0, 1, gen_random_uuid(), $1, 'running', 'strict', '{}', 'running', now(), now(), $2) RETURNING id`,
+			e.project.UUID(), g.ID.UUID(), name).Scan(&id); err != nil {
+			return err
+		}
+		return graph.New().ProvisionIn(t.Context(), tx, entity.NewID[entity.SessionKind](id).Runtime(), []entity.RuntimeID{e.project.Runtime()})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var role uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO roles (name, source, state, scope_type, scope_id)
+		VALUES ('session-'||gen_random_uuid()::text, 'custom', 'ready', 'session', $1) RETURNING id`, id).Scan(&role); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, 'session', $2, true)`, role, int16(rbac.PermissionRead)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, e.user.UUID(), role); err != nil {
+		t.Fatal(err)
+	}
 }

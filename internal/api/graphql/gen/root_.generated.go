@@ -29579,7 +29579,7 @@ input AdminAgentFilter {
   """
   labels: EntityLabelRelationFilter = null
   """
-  The sessions that have a kernel on the agent.
+  The sessions that have a current kernel on the agent.
   """
   sessions: SessionRelationFilter = null
   """
@@ -29616,11 +29616,11 @@ input ScopedAgentFilter {
   """
   labels: EntityLabelRelationFilter = null
   """
-  The sessions that have a kernel on the agent.
+  The sessions that have a current kernel on the agent. A session the caller may not read is not related, so ` + "`" + `none` + "`" + `, ` + "`" + `every` + "`" + ` and ` + "`" + `exists: false` + "`" + ` also match an agent whose only sessions are unreadable.
   """
   sessions: SessionRelationFilter = null
   """
-  The kernels on the agent.
+  The kernels on the agent. A kernel of a session the caller may not read is not related, so ` + "`" + `none` + "`" + `, ` + "`" + `every` + "`" + ` and ` + "`" + `exists: false` + "`" + ` also match an agent whose only kernels are unreadable.
   """
   kernels: KernelRelationFilter = null
   """
@@ -54151,7 +54151,7 @@ input ScopedSessionGroupFilter {
   """
   labels: EntityLabelRelationFilter = null
   """
-  The sessions of the group.
+  The sessions of the group. A session the caller may not read is not related, so ` + "`" + `none` + "`" + `, ` + "`" + `every` + "`" + ` and ` + "`" + `exists: false` + "`" + ` also match a session group whose only sessions are unreadable.
   """
   sessions: SessionRelationFilter = null
   """

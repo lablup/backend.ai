@@ -90,6 +90,14 @@ func SearchSessionsOperation() rbac.ScopeOp {
 	}}
 }
 
+// RelatedSessionsOperation is the READ of the sessions that the sessions and kernels filter of a
+// scoped agent search reads.
+func RelatedSessionsOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: rbac.Operation{
+		EntityType: entity.SessionKind{}.Type(), Permission: rbac.PermissionRead, ActionName: "filter_agents_by_sessions", CodeOperation: errcode.Search,
+	}}
+}
+
 func operation(p rbac.Permission, action string, code errcode.Operation) rbac.Operation {
 	return rbac.Operation{EntityType: Type(), Permission: p, ActionName: action, CodeOperation: code}
 }

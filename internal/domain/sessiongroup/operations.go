@@ -1,6 +1,7 @@
 package sessiongroup
 
 import (
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
@@ -45,6 +46,14 @@ func PurgeOperation() rbac.SingleOp {
 // PartialBulkPurgeOperation is the partial bulk purge.
 func PartialBulkPurgeOperation() rbac.BulkOp {
 	return rbac.BulkOp{Operation: operation(rbac.PermissionHardDelete, "partial_bulk_purge_session_groups", errcode.Purge)}
+}
+
+// RelatedSessionsOperation is the READ of the sessions that the sessions filter of a scoped
+// session group search reads.
+func RelatedSessionsOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: rbac.Operation{
+		EntityType: entity.SessionKind{}.Type(), Permission: rbac.PermissionRead, ActionName: "filter_session_groups_by_sessions", CodeOperation: errcode.Search,
+	}}
 }
 
 func operation(p rbac.Permission, action string, code errcode.Operation) rbac.Operation {

@@ -140,15 +140,18 @@ func agentBaseFilter(f gen.AgentFilter) agent.Filter {
 }
 
 func agentAdminFilter(f gen.AdminAgentFilter) (agent.Filter, error) {
-	if f.Sessions != nil || f.Kernels != nil {
-		return agent.Filter{}, agentapi.InvalidFilter(agentapi.UnsupportedRelationFilter)
-	}
 	out := agentBaseFilter(gen.AgentFilter{
 		EntityID: f.EntityID, Name: f.Name, Status: f.Status, Schedulable: f.Schedulable,
 		ResourceGroupID: f.ResourceGroupID, Architecture: f.Architecture, Region: f.Region,
 	})
 	out.Labels = entityLabelRelationFilter(f.Labels)
 	var err error
+	if out.Sessions, err = agentSessionRelationFilter(f.Sessions); err != nil {
+		return out, err
+	}
+	if out.Kernels, err = agentKernelRelationFilter(f.Kernels); err != nil {
+		return out, err
+	}
 	if out.And, err = nestedAgentAdminFilters(f.And); err != nil {
 		return out, err
 	}
@@ -175,15 +178,18 @@ func nestedAgentAdminFilters(list []*gen.AdminAgentFilter) ([]agent.Filter, erro
 }
 
 func agentScopedFilter(f gen.ScopedAgentFilter) (agent.Filter, error) {
-	if f.Sessions != nil || f.Kernels != nil {
-		return agent.Filter{}, agentapi.InvalidFilter(agentapi.UnsupportedRelationFilter)
-	}
 	out := agentBaseFilter(gen.AgentFilter{
 		EntityID: f.EntityID, Name: f.Name, Status: f.Status, Schedulable: f.Schedulable,
 		ResourceGroupID: f.ResourceGroupID, Architecture: f.Architecture, Region: f.Region,
 	})
 	out.Labels = entityLabelRelationFilter(f.Labels)
 	var err error
+	if out.Sessions, err = agentSessionRelationFilter(f.Sessions); err != nil {
+		return out, err
+	}
+	if out.Kernels, err = agentKernelRelationFilter(f.Kernels); err != nil {
+		return out, err
+	}
 	if out.And, err = nestedAgentScopedFilters(f.And); err != nil {
 		return out, err
 	}

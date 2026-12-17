@@ -18,10 +18,56 @@ type Filter struct {
 	Architecture    *query.StringFilter
 	Region          *query.StringFilter
 	Labels          *query.EntityLabelRelationFilter
+	// Sessions are the sessions that have a current kernel on the agent, Kernels the kernels on it.
+	Sessions *query.Relation[SessionFilter]
+	Kernels  *query.Relation[KernelFilter]
 
 	And []Filter
 	Or  []Filter
 	Not []Filter
+}
+
+// SessionFilter is the filter of the related sessions: the fields of the session search that a
+// relation reads, with the enum conditions in the stored values (lower case).
+type SessionFilter struct {
+	EntityID          *query.UUIDFilter
+	Name              *query.StringFilter
+	Kind              *query.EnumFilter[string]
+	IsPreemptible     *bool
+	Tag               *query.StringFilter
+	State             *query.EnumFilter[string]
+	DesiredState      *query.EnumFilter[string]
+	Result            *query.EnumFilter[string]
+	NetworkType       *query.EnumFilter[string]
+	NetworkID         *query.UUIDFilter
+	ProjectID         *query.UUIDFilter
+	UserID            *query.UUIDFilter
+	ResourceGroupID   *query.UUIDFilter
+	SessionGroupID    *query.UUIDFilter
+	ReplicaID         *query.UUIDFilter
+	RequestedStartsAt *query.TimeFilter
+	StartedAt         *query.TimeFilter
+	TerminatedAt      *query.TimeFilter
+	CreatedAt         *query.TimeFilter
+	UpdatedAt         *query.TimeFilter
+	Tier              *query.IntFilter
+	Priority          *query.IntFilter
+	ClusterSize       *query.IntFilter
+	BatchTimeoutSec   *query.IntFilter
+}
+
+// KernelFilter is the filter of the related kernels. State and Result hold the stored values
+// (lower case). Without a condition on the state, the relation reads the current kernels only.
+type KernelFilter struct {
+	ID            *query.UUIDFilter
+	SessionID     *query.UUIDFilter
+	KernelGroupID *query.UUIDFilter
+	AgentID       *query.UUIDFilter
+	State         *query.EnumFilter[string]
+	Result        *query.EnumFilter[string]
+	CreatedAt     *query.TimeFilter
+	StartedAt     *query.TimeFilter
+	TerminatedAt  *query.TimeFilter
 }
 
 // OrderField is a field the agent search sorts by.

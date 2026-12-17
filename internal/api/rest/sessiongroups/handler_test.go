@@ -2,14 +2,12 @@ package sessiongroupsrest
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/api/rest/sessiongroups/gen"
 	"github.com/lablup/backend.ai/internal/api/sessiongroupapi"
-	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/sessiongroup"
 )
@@ -24,10 +22,20 @@ func (c *captureOps) ScopedSearch(_ context.Context, scopes []sessiongroup.Scope
 	return r, nil
 }
 
-func TestSessionsFilterIsRejected(t *testing.T) {
-	_, err := adminFilter(gen.AdminSessionGroupFilter{Sessions: &gen.SessionRelationFilter{}})
-	if !errors.Is(err, errcode.InvalidInput) {
-		t.Fatalf("a sessions filter: %v, want invalid input", err)
+func TestSessionsFilterReachesTheDomainFilter(t *testing.T) {
+	running := gen.SessionStateRunning
+	f, err := adminFilter(gen.AdminSessionGroupFilter{Sessions: &gen.SessionRelationFilter{
+		Some: &gen.SessionFilter{State: &gen.SessionStateEnumFilter{Equals: &running}},
+	}})
+	if err != nil || f.Sessions == nil || f.Sessions.Some == nil || *f.Sessions.Some.State.Equals != "running" {
+		t.Fatalf("a sessions filter: %+v, %v, want some in the state running", f.Sessions, err)
+	}
+	f, err = scopedFilter(gen.ScopedSessionGroupFilter{Sessions: &gen.SessionRelationFilter{Exists: new(false)}})
+	if err != nil || f.Sessions == nil || *f.Sessions.Exists {
+		t.Fatalf("a sessions exists filter: %+v, %v", f.Sessions, err)
+	}
+	if f, err = adminFilter(gen.AdminSessionGroupFilter{}); err != nil || f.Sessions != nil {
+		t.Fatalf("no sessions filter: %+v, %v, want nil", f.Sessions, err)
 	}
 }
 

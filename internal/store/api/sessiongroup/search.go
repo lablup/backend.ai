@@ -50,16 +50,22 @@ func (r scopedRead) Requirement() rbac.Requirement {
 func (scopedRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r scopedRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (query.Result[sessiongroup.SessionGroup], error) {
-	q, err := r.s.searchQuery(r.in)
-	if err != nil {
-		return query.Result[sessiongroup.SessionGroup]{}, err
-	}
 	scopes, err := r.s.columnScopes(ctx, tx, r.scopes)
 	if err != nil {
 		return query.Result[sessiongroup.SessionGroup]{}, err
 	}
 	if len(scopes) == 0 {
 		return query.Result[sessiongroup.SessionGroup]{Items: []sessiongroup.SessionGroup{}}, nil
+	}
+	var rd readable
+	if hasSessions(r.in.Filter) {
+		if rd, err = r.s.readableSessions(ctx, tx, scopes); err != nil {
+			return query.Result[sessiongroup.SessionGroup]{}, err
+		}
+	}
+	q, err := r.s.searchQueryFor(r.in, rd)
+	if err != nil {
+		return query.Result[sessiongroup.SessionGroup]{}, err
 	}
 	q.Where = search.And(q.Where, search.Not(search.Exists(schema.ReplicaGroupsSessionGroupID, search.Cond{})))
 	res, err := r.s.searcher.Scoped(ctx, tx, scopes, q)
@@ -95,15 +101,23 @@ func (s *Store) columnScopes(ctx context.Context, tx pgx.Tx, scopes []sessiongro
 }
 
 func (s *Store) searchQuery(in sessiongroup.SearchInput) (search.Query, error) {
+	return s.searchQueryFor(in, readable{})
+}
+
+// searchQueryFor is searchQuery with the sessions that the relations of the filter may read.
+func (s *Store) searchQueryFor(in sessiongroup.SearchInput, r readable) (search.Query, error) {
 	order, err := search.Resolve(s.spec, s.orders, in.Order)
 	if err != nil {
 		return search.Query{}, err
 	}
-	return search.Query{Where: filterCond(in.Filter), Order: order, Page: in.Page, Columns: searchColumns(), Skip: in.Skip}, nil
+	return search.Query{Where: filterCondOf(in.Filter, r), Order: order, Page: in.Page, Columns: searchColumns(), Skip: in.Skip}, nil
 }
 
 // filterCond turns a filter into a condition: the conditions that are set apply together.
-func filterCond(f sessiongroup.Filter) search.Cond {
+func filterCond(f sessiongroup.Filter) search.Cond { return filterCondOf(f, readable{}) }
+
+// filterCondOf is filterCond with the sessions that the relations of the filter may read.
+func filterCondOf(f sessiongroup.Filter, r readable) search.Cond {
 	var cs []search.Cond
 	if f.EntityID != nil {
 		cs = append(cs, uuidCond(schema.SessionGroupsID, *f.EntityID))
@@ -132,22 +146,25 @@ func filterCond(f sessiongroup.Filter) search.Cond {
 	if f.Labels != nil {
 		cs = append(cs, search.Labels(sessiongroup.Type(), *f.Labels))
 	}
+	if f.Sessions != nil {
+		cs = append(cs, sessionRelation(r).Cond(*f.Sessions))
+	}
 	if f.And != nil {
-		cs = append(cs, search.And(filterConds(f.And)...))
+		cs = append(cs, search.And(filterConds(f.And, r)...))
 	}
 	if f.Or != nil {
-		cs = append(cs, search.Or(filterConds(f.Or)...))
+		cs = append(cs, search.Or(filterConds(f.Or, r)...))
 	}
 	if f.Not != nil {
-		cs = append(cs, search.Not(search.Or(filterConds(f.Not)...)))
+		cs = append(cs, search.Not(search.Or(filterConds(f.Not, r)...)))
 	}
 	return search.And(cs...)
 }
 
-func filterConds(fs []sessiongroup.Filter) []search.Cond {
+func filterConds(fs []sessiongroup.Filter, r readable) []search.Cond {
 	out := make([]search.Cond, len(fs))
 	for i, f := range fs {
-		out[i] = filterCond(f)
+		out[i] = filterCondOf(f, r)
 	}
 	return out
 }
