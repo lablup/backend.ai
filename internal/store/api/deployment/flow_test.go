@@ -266,7 +266,7 @@ func TestSearchOfAReplicaRelationWithASessionFilterIsInvalid(t *testing.T) {
 	e := newEnv(t)
 	e.insert(t, fixture{name: "web"})
 	session := uuid.Must(uuid.NewV7())
-	f := deployment.Filter{Replicas: &deployment.Relation[deployment.ReplicaFilter]{Some: &deployment.ReplicaFilter{SessionID: &query.UUIDFilter{Equals: &session}}}}
+	f := deployment.Filter{Replicas: &query.Relation[deployment.ReplicaFilter]{Some: &deployment.ReplicaFilter{SessionID: &query.UUIDFilter{Equals: &session}}}}
 	_, err := e.store.GlobalSearch(e.admin, deployment.SearchInput{Filter: f})
 	wantKind(t, err, errcode.InvalidInput)
 }

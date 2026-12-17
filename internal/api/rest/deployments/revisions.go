@@ -276,11 +276,11 @@ func nestedList[I, O any](list *[]I, conv func(I) (O, error)) ([]O, error) {
 }
 
 // revisionRelation converts a filter on the revisions of a deployment.
-func revisionRelation(f *gen.DeploymentRevisionRelationFilter) (*deployment.Relation[deployment.RevisionFilter], error) {
+func revisionRelation(f *gen.DeploymentRevisionRelationFilter) (*query.Relation[deployment.RevisionFilter], error) {
 	if f == nil {
 		return nil, nil
 	}
-	out := &deployment.Relation[deployment.RevisionFilter]{Exists: f.Exists}
+	out := &query.Relation[deployment.RevisionFilter]{Exists: f.Exists}
 	for _, e := range []struct {
 		in  *gen.DeploymentRevisionFilter
 		out **deployment.RevisionFilter

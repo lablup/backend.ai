@@ -25,17 +25,14 @@ type Filter struct {
 	ReplicaCount        *query.IntFilter
 	DesiredReplicaCount *query.IntFilter
 	Labels              *query.EntityLabelRelationFilter
-	Revisions           *Relation[RevisionFilter]
-	Replicas            *Relation[ReplicaFilter]
-	Agents              *Relation[AgentFilter]
+	Revisions           *query.Relation[RevisionFilter]
+	Replicas            *query.Relation[ReplicaFilter]
+	Agents              *query.Relation[AgentFilter]
 
 	And []Filter
 	Or  []Filter
 	Not []Filter
 }
-
-// Relation is query.Relation, the filter on a to-many relation of a deployment.
-type Relation[F any] = query.Relation[F]
 
 // OrderField is a field the deployment search sorts by.
 type OrderField int

@@ -526,8 +526,8 @@ func deploymentNested[I, O any](list []*I, conv func(I) (O, error)) ([]O, error)
 }
 
 // deploymentRelation converts a relation filter: conv converts the filter of one mode.
-func deploymentRelation[I, O any](some, every, none *I, exists *bool, conv func(I) (O, error)) (*deployment.Relation[O], error) {
-	out := &deployment.Relation[O]{Exists: exists}
+func deploymentRelation[I, O any](some, every, none *I, exists *bool, conv func(I) (O, error)) (*query.Relation[O], error) {
+	out := &query.Relation[O]{Exists: exists}
 	for _, e := range []struct {
 		in  *I
 		out **O
