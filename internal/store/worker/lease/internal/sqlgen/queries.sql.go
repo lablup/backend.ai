@@ -37,10 +37,11 @@ const deleteRemovedEnvironmentLeases = `-- name: DeleteRemovedEnvironmentLeases 
 DELETE FROM leases l
 WHERE starts_with(l.name, $1::text)
     AND l.expires_at <= now()
-    AND NOT EXISTS (SELECT 1 FROM execution_environments e WHERE $1::text || e.id::text = l.name)
+    AND NOT EXISTS (SELECT 1 FROM execution_environments e WHERE e.id = CASE WHEN starts_with(l.name, $1::text) THEN substr(l.name, length($1::text) + 1)::uuid END)
 `
 
-// The expired leases of the execution environments that no longer exist.
+// The expired leases of the execution environments that no longer exist. The name of a lease with
+// the prefix ends with the id of the environment, which the primary key serves.
 func (q *Queries) DeleteRemovedEnvironmentLeases(ctx context.Context, db DBTX, prefix string) (int64, error) {
 	result, err := db.Exec(ctx, deleteRemovedEnvironmentLeases, prefix)
 	if err != nil {

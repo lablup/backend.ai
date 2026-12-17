@@ -19,8 +19,9 @@ SET expires_at = now()
 WHERE name = @name AND holder = @holder AND term = @term;
 
 -- name: DeleteRemovedEnvironmentLeases :execrows
--- The expired leases of the execution environments that no longer exist.
+-- The expired leases of the execution environments that no longer exist. The name of a lease with
+-- the prefix ends with the id of the environment, which the primary key serves.
 DELETE FROM leases l
 WHERE starts_with(l.name, @prefix::text)
     AND l.expires_at <= now()
-    AND NOT EXISTS (SELECT 1 FROM execution_environments e WHERE @prefix::text || e.id::text = l.name);
+    AND NOT EXISTS (SELECT 1 FROM execution_environments e WHERE e.id = CASE WHEN starts_with(l.name, @prefix::text) THEN substr(l.name, length(@prefix::text) + 1)::uuid END);
