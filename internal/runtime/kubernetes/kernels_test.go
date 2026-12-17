@@ -9,6 +9,8 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
+	k8sfake "k8s.io/client-go/kubernetes/fake"
+
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/runtime/kubernetes"
@@ -518,8 +520,8 @@ func TestTheEntrypointInitContainerHasResources(t *testing.T) {
 func TestCreateNeedsThePreparedSecret(t *testing.T) {
 	e := newEnv(t, nil)
 	req := newKernel(e.dir.add("node-a"))
-	if reply, err := e.rt.Kernels().CreateKernel(t.Context(), req); err == nil || reply.Rejected {
-		t.Fatalf("CreateKernel before PrepareKernel = %+v, %v, want an error to retry", reply, err)
+	if reply, err := e.rt.Kernels().CreateKernel(t.Context(), req); err != nil || !reply.Rejected || reply.Code != kubernetes.CodeNotFound {
+		t.Fatalf("CreateKernel before PrepareKernel = %+v, %v, want Rejected %s", reply, err, kubernetes.CodeNotFound)
 	}
 }
 
@@ -529,4 +531,61 @@ type rotating struct{ n int }
 func (r *rotating) DockerConfigJSON(context.Context, entity.ContainerRegistryID) ([]byte, bool, error) {
 	r.n++
 	return []byte(`{"auths":{"v` + strconv.Itoa(r.n) + `":{}}}`), true, nil
+}
+
+func TestTerminateFindsTheSessionFromThePodGroupWhenNothingElseIsLeft(t *testing.T) {
+	e := newEnv(t, nil)
+	req := newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) { r.ClusterSize = 2 })
+	other := newKernel(e.dir.add("node-b"), func(r *session.KernelRequest) { r.ClusterSize = 2 })
+	other.SessionID = newID[entity.SessionKind]()
+	for _, r := range []session.KernelRequest{req, other} {
+		if _, err := e.rt.Kernels().PrepareKernel(t.Context(), r); err != nil {
+			t.Fatal(err)
+		}
+		// the environ secret was rejected after the pod group was created
+		if err := e.client.CoreV1().Secrets(testNamespace).Delete(t.Context(), "env-"+r.Name, metav1.DeleteOptions{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := e.rt.Kernels().TerminateKernel(t.Context(), req.Name); err != nil {
+		t.Fatal(err)
+	}
+	groups := groupObjects(t, e)
+	if len(groups) != 1 || groups[0].GetName() != other.SessionID.String() {
+		t.Errorf("pod groups left = %v, want only the group of the other session", groups)
+	}
+}
+
+func TestAKernelOfTheSameSessionJoinsTheGroupWithoutAConflict(t *testing.T) {
+	e := newEnv(t, nil)
+	a := newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) { r.ClusterSize = 2 })
+	b := newKernel(e.dir.add("node-b"), func(r *session.KernelRequest) { r.ClusterSize = 2; r.SessionID = a.SessionID })
+	for _, r := range []session.KernelRequest{a, b} {
+		if reply, err := e.rt.Kernels().PrepareKernel(t.Context(), r); err != nil || reply.Rejected {
+			t.Fatalf("PrepareKernel = %+v, %v", reply, err)
+		}
+	}
+	group, err := e.client.SchedulingV1beta1().PodGroups(testNamespace).Get(t.Context(), a.SessionID.String(), metav1.GetOptions{})
+	if err != nil || group.Labels[kubernetes.LabelKernelPrefix+a.Name] == "" || group.Labels[kubernetes.LabelKernelPrefix+b.Name] == "" {
+		t.Fatalf("pod group labels = %v, %v, want a label for each kernel", group.Labels, err)
+	}
+}
+
+func TestOptionsAreChecked(t *testing.T) {
+	for _, w := range []int32{-1, 101} {
+		if _, err := kubernetes.New(t.Context(), kubernetes.Options{Client: k8sfake.NewClientset(), AffinityWeight: w}); err == nil {
+			t.Errorf("affinity weight %d was accepted", w)
+		}
+	}
+	e := newEnv(t, func(o *kubernetes.Options) { o.GPUDeviceClass = "gpu.example.com" })
+	req := newKernel(e.dir.add("n"), func(r *session.KernelRequest) {
+		r.Resources = append(r.Resources, session.Slot{SlotName: "cuda.device", Quantity: "1"})
+	})
+	if _, err := e.rt.Kernels().PrepareKernel(t.Context(), req); err != nil {
+		t.Fatal(err)
+	}
+	claim, err := e.client.ResourceV1().ResourceClaims(testNamespace).Get(t.Context(), "claim-"+req.Name, metav1.GetOptions{})
+	if err != nil || claim.Spec.Devices.Requests[0].Exactly.DeviceClassName != "gpu.example.com" {
+		t.Fatalf("claim = %+v, %v, want the device class of the option", claim, err)
+	}
 }

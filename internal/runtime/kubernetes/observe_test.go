@@ -2,7 +2,10 @@ package kubernetes_test
 
 import (
 	"context"
+	"net/http"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -301,4 +304,29 @@ func TestTheRoutineFailsWhenTheClusterHasNoPodGroupAPI(t *testing.T) {
 	off := newEnv(t, func(o *kubernetes.Options) { o.DisablePodGroups = true })
 	off.client.Resources = nil
 	off.start(t)
+}
+
+func TestTheRoutineWaitsOutADiscoveryErrorThatIsNotNotFound(t *testing.T) {
+	asked := make(chan struct{})
+	var once sync.Once
+	var count atomic.Int32
+	e := newRemoteEnv(t, func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/apis/scheduling.k8s.io") {
+			if count.Add(1) == 2 {
+				once.Do(func() { close(asked) })
+			}
+		}
+		statusHandler(500, metav1.StatusReasonInternalError, "boom")(w, r)
+	}, func(o *kubernetes.Options) { o.DiscoveryRetry = time.Millisecond })
+	g, ctx := routine.NewGroup(t.Context())
+	g.Go(e.rt.Routine())
+	select {
+	case <-asked:
+	case <-ctx.Done():
+		t.Fatal("the routine gave up after one discovery error")
+	}
+	g.Stop()
+	if err := g.Wait(); err != nil {
+		t.Fatalf("Run = %v, want no error when the context ends while discovery fails", err)
+	}
 }

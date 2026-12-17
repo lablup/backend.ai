@@ -41,9 +41,6 @@ func TestKubeAPIErrorsAreRejectedOrRetried(t *testing.T) {
 				"prepare": func() (session.Reply, error) { return e.rt.Kernels().PrepareKernel(t.Context(), req) },
 				"create":  func() (session.Reply, error) { return e.rt.Kernels().CreateKernel(t.Context(), req) },
 			} {
-				if tc.code == 404 && call == "create" {
-					continue // CreateKernel first patches the environ Secret, whose absence is an error to retry
-				}
 				reply, err := f()
 				switch {
 				case tc.rejected && (err != nil || !reply.Rejected || reply.Code != tc.wantCode):
@@ -92,6 +89,11 @@ func TestDeleteOfAnAbsentObjectIsSuccessAndAServerErrorIsRetried(t *testing.T) {
 		if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/pods") {
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`{"kind":"PodList","apiVersion":"v1","items":[]}`))
+			return
+		}
+		if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/podgroups") {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"kind":"PodGroupList","apiVersion":"scheduling.k8s.io/v1beta1","items":[]}`))
 			return
 		}
 		notFound(w, r)
