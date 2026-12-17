@@ -163,10 +163,17 @@ func (q *Queries) GrantRoleUser(ctx context.Context, db DBTX, arg GrantRoleUserP
 
 const listPresetsOfScopes = `-- name: ListPresetsOfScopes :many
 SELECT DISTINCT role_preset_id FROM roles WHERE role_preset_id IS NOT NULL AND scope_id = ANY($1::uuid[])
+ORDER BY role_preset_id LIMIT $3::int OFFSET $2::int
 `
 
-func (q *Queries) ListPresetsOfScopes(ctx context.Context, db DBTX, scopeIds []uuid.UUID) ([]*entity.RolePresetID, error) {
-	rows, err := db.Query(ctx, listPresetsOfScopes, scopeIds)
+type ListPresetsOfScopesParams struct {
+	ScopeIds   []uuid.UUID
+	PageOffset int32
+	PageLimit  int32
+}
+
+func (q *Queries) ListPresetsOfScopes(ctx context.Context, db DBTX, arg ListPresetsOfScopesParams) ([]*entity.RolePresetID, error) {
+	rows, err := db.Query(ctx, listPresetsOfScopes, arg.ScopeIds, arg.PageOffset, arg.PageLimit)
 	if err != nil {
 		return nil, err
 	}

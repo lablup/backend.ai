@@ -89,7 +89,9 @@ func (s *Store) relatedLimitOf(ctx context.Context, tx pgx.Tx, f resourcepolicy.
 	var err error
 	if use.users {
 		lim.users, err = readableRelated(ctx, rd, resourcepolicy.FilterByUsersOperation(), func() ([]entity.UserID, error) {
-			return s.q.ListUsersOfScopePolicies(ctx, tx, sqlgen.ListUsersOfScopePoliciesParams{UserIds: in.users, ProjectIds: in.projects, DomainIds: in.domains})
+			return pages(func(limit, offset int32) ([]entity.UserID, error) {
+				return s.q.ListUsersOfScopePolicies(ctx, tx, sqlgen.ListUsersOfScopePoliciesParams{UserIds: in.users, ProjectIds: in.projects, DomainIds: in.domains, PageLimit: limit, PageOffset: offset})
+			})
 		})
 		if err != nil {
 			return nil, err
@@ -97,7 +99,9 @@ func (s *Store) relatedLimitOf(ctx context.Context, tx pgx.Tx, f resourcepolicy.
 	}
 	if use.projects {
 		lim.projects, err = readableRelated(ctx, rd, resourcepolicy.FilterByProjectsOperation(), func() ([]entity.ProjectID, error) {
-			return s.q.ListProjectsOfScopePolicies(ctx, tx, sqlgen.ListProjectsOfScopePoliciesParams{UserIds: in.users, ProjectIds: in.projects, DomainIds: in.domains})
+			return pages(func(limit, offset int32) ([]entity.ProjectID, error) {
+				return s.q.ListProjectsOfScopePolicies(ctx, tx, sqlgen.ListProjectsOfScopePoliciesParams{UserIds: in.users, ProjectIds: in.projects, DomainIds: in.domains, PageLimit: limit, PageOffset: offset})
+			})
 		})
 		if err != nil {
 			return nil, err
@@ -105,7 +109,9 @@ func (s *Store) relatedLimitOf(ctx context.Context, tx pgx.Tx, f resourcepolicy.
 	}
 	if use.domains {
 		lim.domains, err = readableRelated(ctx, rd, resourcepolicy.FilterByDomainsOperation(), func() ([]entity.DomainID, error) {
-			return s.q.ListDomainsOfScopePolicies(ctx, tx, sqlgen.ListDomainsOfScopePoliciesParams{UserIds: in.users, ProjectIds: in.projects, DomainIds: in.domains})
+			return pages(func(limit, offset int32) ([]entity.DomainID, error) {
+				return s.q.ListDomainsOfScopePolicies(ctx, tx, sqlgen.ListDomainsOfScopePoliciesParams{UserIds: in.users, ProjectIds: in.projects, DomainIds: in.domains, PageLimit: limit, PageOffset: offset})
+			})
 		})
 		if err != nil {
 			return nil, err
@@ -118,6 +124,25 @@ func (s *Store) relatedLimitOf(ctx context.Context, tx pgx.Tx, f resourcepolicy.
 type gateRead struct {
 	tx   pgx.Tx
 	gate *rbacstore.Gate
+}
+
+// candidatePage is the number of ids one statement reads when the candidate rows are listed; a
+// page shorter than it is the last one, so no statement counts the rows.
+const candidatePage = 1000
+
+// pages reads a list page by page.
+func pages[T any](read func(limit, offset int32) ([]T, error)) ([]T, error) {
+	var out []T
+	for offset := int32(0); ; offset += candidatePage {
+		got, err := read(candidatePage, offset)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, got...)
+		if len(got) < candidatePage {
+			return out, nil
+		}
+	}
 }
 
 // readableRelated returns the ids among those found that the acting user may read (op), or nil

@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/role"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
+	sqlgen "github.com/lablup/backend.ai/internal/store/api/role/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/standard"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -294,6 +295,10 @@ func filterConds(fs []role.Filter, lim *presetLimit) []search.Cond {
 	return out
 }
 
+// candidatePage is the number of ids one statement reads when the candidate presets are listed;
+// a page shorter than it is the last one, so no statement counts the rows.
+const candidatePage = 1000
+
 // presetLimit is the role presets a scoped search may relate: the ones the acting user may read.
 // A nil *presetLimit relates every preset.
 type presetLimit struct{ readable []entity.RolePresetID }
@@ -348,14 +353,19 @@ func (s *Store) presetLimitOf(ctx context.Context, tx pgx.Tx, f role.Filter, sco
 	for i, sc := range scopes {
 		ids[i] = sc.UUID
 	}
-	found, err := s.q.ListPresetsOfScopes(ctx, tx, ids)
-	if err != nil {
-		return nil, db.TranslateError(err, role.Type(), errcode.Search)
-	}
-	candidates := make([]entity.RuntimeID, 0, len(found))
-	for _, id := range found {
-		if id != nil {
-			candidates = append(candidates, id.Runtime())
+	var candidates []entity.RuntimeID
+	for offset := int32(0); ; offset += candidatePage {
+		found, err := s.q.ListPresetsOfScopes(ctx, tx, sqlgen.ListPresetsOfScopesParams{ScopeIds: ids, PageLimit: candidatePage, PageOffset: offset})
+		if err != nil {
+			return nil, db.TranslateError(err, role.Type(), errcode.Search)
+		}
+		for _, id := range found {
+			if id != nil {
+				candidates = append(candidates, id.Runtime())
+			}
+		}
+		if len(found) < candidatePage {
+			break
 		}
 	}
 	decision, err := gate.Bulk(ctx, tx, op, candidates)

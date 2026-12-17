@@ -390,16 +390,21 @@ func (e *env) projectOf(t *testing.T, p resourcepolicy.ResourcePolicy) entity.Pr
 	return entity.NewID[entity.ProjectKind](id)
 }
 
-// provision gives each entity its node in the permission graph, as the create of the entity does.
+// provision gives each entity its node in the permission graph, owned and governed by the global
+// scope, so that a role of the global scope reaches it (rbac SelectGrantedBits).
 func (e *env) provision(t *testing.T, ids ...entity.RuntimeID) {
 	t.Helper()
+	singletons, err := rbacstore.LoadSingletons(t.Context(), e.pool)
+	if err != nil {
+		t.Fatal(err)
+	}
 	tx, err := e.pool.Begin(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(t.Context()) }()
 	for _, id := range ids {
-		if err := graph.New().ProvisionGlobal(t.Context(), tx, id); err != nil {
+		if err := graph.New().ProvisionIn(t.Context(), tx, id, []entity.RuntimeID{singletons.Global}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -408,8 +413,9 @@ func (e *env) provision(t *testing.T, ids ...entity.RuntimeID) {
 	}
 }
 
-// reader makes a user that holds READ on the entity types in the global scope and returns its
-// context.
+// reader makes a user that holds READ on the entity types through a role of the global scope and
+// returns its context. The role reaches the entities provisioned in the global scope (provision),
+// and it governs the scopes provisioned there too.
 func (e *env) reader(t *testing.T, types ...entity.Type) context.Context {
 	t.Helper()
 	ctx := t.Context()

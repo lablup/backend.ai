@@ -227,16 +227,25 @@ SELECT id FROM domains WHERE resource_policy_id IN (
     SELECT resource_policy_id FROM users WHERE id = ANY($1::uuid[])
     UNION SELECT resource_policy_id FROM projects WHERE id = ANY($2::uuid[])
     UNION SELECT resource_policy_id FROM domains WHERE id = ANY($3::uuid[]))
+ORDER BY id LIMIT $5::int OFFSET $4::int
 `
 
 type ListDomainsOfScopePoliciesParams struct {
 	UserIds    []uuid.UUID
 	ProjectIds []uuid.UUID
 	DomainIds  []uuid.UUID
+	PageOffset int32
+	PageLimit  int32
 }
 
 func (q *Queries) ListDomainsOfScopePolicies(ctx context.Context, db DBTX, arg ListDomainsOfScopePoliciesParams) ([]entity.DomainID, error) {
-	rows, err := db.Query(ctx, listDomainsOfScopePolicies, arg.UserIds, arg.ProjectIds, arg.DomainIds)
+	rows, err := db.Query(ctx, listDomainsOfScopePolicies,
+		arg.UserIds,
+		arg.ProjectIds,
+		arg.DomainIds,
+		arg.PageOffset,
+		arg.PageLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -260,16 +269,25 @@ SELECT id FROM projects WHERE resource_policy_id IN (
     SELECT resource_policy_id FROM users WHERE id = ANY($1::uuid[])
     UNION SELECT resource_policy_id FROM projects WHERE id = ANY($2::uuid[])
     UNION SELECT resource_policy_id FROM domains WHERE id = ANY($3::uuid[]))
+ORDER BY id LIMIT $5::int OFFSET $4::int
 `
 
 type ListProjectsOfScopePoliciesParams struct {
 	UserIds    []uuid.UUID
 	ProjectIds []uuid.UUID
 	DomainIds  []uuid.UUID
+	PageOffset int32
+	PageLimit  int32
 }
 
 func (q *Queries) ListProjectsOfScopePolicies(ctx context.Context, db DBTX, arg ListProjectsOfScopePoliciesParams) ([]entity.ProjectID, error) {
-	rows, err := db.Query(ctx, listProjectsOfScopePolicies, arg.UserIds, arg.ProjectIds, arg.DomainIds)
+	rows, err := db.Query(ctx, listProjectsOfScopePolicies,
+		arg.UserIds,
+		arg.ProjectIds,
+		arg.DomainIds,
+		arg.PageOffset,
+		arg.PageLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -338,16 +356,25 @@ SELECT id FROM users WHERE resource_policy_id IN (
     SELECT resource_policy_id FROM users WHERE id = ANY($1::uuid[])
     UNION SELECT resource_policy_id FROM projects WHERE id = ANY($2::uuid[])
     UNION SELECT resource_policy_id FROM domains WHERE id = ANY($3::uuid[]))
+ORDER BY id LIMIT $5::int OFFSET $4::int
 `
 
 type ListUsersOfScopePoliciesParams struct {
 	UserIds    []uuid.UUID
 	ProjectIds []uuid.UUID
 	DomainIds  []uuid.UUID
+	PageOffset int32
+	PageLimit  int32
 }
 
 func (q *Queries) ListUsersOfScopePolicies(ctx context.Context, db DBTX, arg ListUsersOfScopePoliciesParams) ([]entity.UserID, error) {
-	rows, err := db.Query(ctx, listUsersOfScopePolicies, arg.UserIds, arg.ProjectIds, arg.DomainIds)
+	rows, err := db.Query(ctx, listUsersOfScopePolicies,
+		arg.UserIds,
+		arg.ProjectIds,
+		arg.DomainIds,
+		arg.PageOffset,
+		arg.PageLimit,
+	)
 	if err != nil {
 		return nil, err
 	}

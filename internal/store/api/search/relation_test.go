@@ -517,3 +517,15 @@ func TestRelationDefaultCondition(t *testing.T) {
 		}
 	})
 }
+
+// A default condition that is not empty sits beside the negated condition of every, inside the
+// NOT EXISTS: the rows counted are the related rows that meet the default and do not match.
+func TestRelationDefaultConditionOfEvery(t *testing.T) {
+	red := "red"
+	rel := tagsRelation().WithDefault(func(labelFilter) search.Cond { return search.Eq(colLabel, "base") })
+	sql, args := whereSQL(t, rel.Cond(query.Relation[labelFilter]{Every: &labelFilter{Label: &red}}))
+	want := `NOT (EXISTS (SELECT 1 FROM "search_tags" AS "r1" WHERE "r1"."item_id" = "search_items"."id" AND (NOT ("r1"."label" = $1) AND "r1"."label" = $2)))`
+	if sql != want || !slices.Equal(args, []any{"red", "base"}) {
+		t.Errorf("sql = %s %v, want %s [red base]", sql, args, want)
+	}
+}

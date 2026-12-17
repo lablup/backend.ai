@@ -107,16 +107,19 @@ SELECT EXISTS (SELECT 1 FROM users x WHERE x.resource_policy_id = @id)
 SELECT id FROM users WHERE resource_policy_id IN (
     SELECT resource_policy_id FROM users WHERE id = ANY(@user_ids::uuid[])
     UNION SELECT resource_policy_id FROM projects WHERE id = ANY(@project_ids::uuid[])
-    UNION SELECT resource_policy_id FROM domains WHERE id = ANY(@domain_ids::uuid[]));
+    UNION SELECT resource_policy_id FROM domains WHERE id = ANY(@domain_ids::uuid[]))
+ORDER BY id LIMIT sqlc.arg(page_limit)::int OFFSET sqlc.arg(page_offset)::int;
 
 -- name: ListProjectsOfScopePolicies :many
 SELECT id FROM projects WHERE resource_policy_id IN (
     SELECT resource_policy_id FROM users WHERE id = ANY(@user_ids::uuid[])
     UNION SELECT resource_policy_id FROM projects WHERE id = ANY(@project_ids::uuid[])
-    UNION SELECT resource_policy_id FROM domains WHERE id = ANY(@domain_ids::uuid[]));
+    UNION SELECT resource_policy_id FROM domains WHERE id = ANY(@domain_ids::uuid[]))
+ORDER BY id LIMIT sqlc.arg(page_limit)::int OFFSET sqlc.arg(page_offset)::int;
 
 -- name: ListDomainsOfScopePolicies :many
 SELECT id FROM domains WHERE resource_policy_id IN (
     SELECT resource_policy_id FROM users WHERE id = ANY(@user_ids::uuid[])
     UNION SELECT resource_policy_id FROM projects WHERE id = ANY(@project_ids::uuid[])
-    UNION SELECT resource_policy_id FROM domains WHERE id = ANY(@domain_ids::uuid[]));
+    UNION SELECT resource_policy_id FROM domains WHERE id = ANY(@domain_ids::uuid[]))
+ORDER BY id LIMIT sqlc.arg(page_limit)::int OFFSET sqlc.arg(page_offset)::int;
