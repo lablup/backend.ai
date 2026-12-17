@@ -25,8 +25,21 @@ func (s *Store) GlobalSearch(ctx context.Context, in resourcegroup.SearchInput) 
 	return standard.GlobalSearch(ctx, s.std, s.rows, in)
 }
 
+// readableRelated limits the sessions and the deployments a relation filter reads to the ones
+// the acting user may read. The zero value limits nothing.
+type readableRelated struct {
+	limited     bool
+	sessions    []entity.SessionID
+	deployments []entity.DeploymentID
+}
+
 // filterCond turns a filter into a condition: the conditions that are set apply together.
-func filterCond(f resourcegroup.Filter) search.Cond {
+func filterCond(f resourcegroup.Filter) search.Cond { return filterCondIn(f, readableRelated{}) }
+
+// filterCondIn is filterCond with the sessions and deployments of the relation filters limited
+// to those of related. A row that is not readable is not a related row: it makes no `some` or
+// `exists` match and no `every` or `none` miss.
+func filterCondIn(f resourcegroup.Filter, related readableRelated) search.Cond {
 	var cs []search.Cond
 	if f.EntityID != nil {
 		cs = append(cs, uuidCond(schema.ResourceGroupsID, *f.EntityID))
@@ -68,29 +81,35 @@ func filterCond(f resourcegroup.Filter) search.Cond {
 		cs = append(cs, scopeRelation(userRelationTable()).Cond(*f.Users))
 	}
 	if f.Sessions != nil {
-		cs = append(cs, search.NewRelation(sessionRelationCond,
-			search.Link{Child: schema.SessionsResourceGroupID, Parent: schema.ResourceGroupsID, ID: schema.SessionsID}).Cond(*f.Sessions))
+		link := search.Link{Child: schema.SessionsResourceGroupID, Parent: schema.ResourceGroupsID, ID: schema.SessionsID}
+		if related.limited {
+			link.Where = search.In(schema.SessionsID, related.sessions)
+		}
+		cs = append(cs, search.NewRelation(sessionRelationCond, link).Cond(*f.Sessions))
 	}
 	if f.Deployments != nil {
-		cs = append(cs, search.NewRelation(deploymentRelationCond,
-			search.Link{Child: schema.DeploymentsResourceGroupID, Parent: schema.ResourceGroupsID, ID: schema.DeploymentsID}).Cond(*f.Deployments))
+		link := search.Link{Child: schema.DeploymentsResourceGroupID, Parent: schema.ResourceGroupsID, ID: schema.DeploymentsID}
+		if related.limited {
+			link.Where = search.In(schema.DeploymentsID, related.deployments)
+		}
+		cs = append(cs, search.NewRelation(deploymentRelationCond, link).Cond(*f.Deployments))
 	}
 	if f.And != nil {
-		cs = append(cs, search.And(filterConds(f.And)...))
+		cs = append(cs, search.And(filterConds(f.And, related)...))
 	}
 	if f.Or != nil {
-		cs = append(cs, search.Or(filterConds(f.Or)...))
+		cs = append(cs, search.Or(filterConds(f.Or, related)...))
 	}
 	if f.Not != nil {
-		cs = append(cs, search.Not(search.Or(filterConds(f.Not)...)))
+		cs = append(cs, search.Not(search.Or(filterConds(f.Not, related)...)))
 	}
 	return search.And(cs...)
 }
 
-func filterConds(fs []resourcegroup.Filter) []search.Cond {
+func filterConds(fs []resourcegroup.Filter, related readableRelated) []search.Cond {
 	out := make([]search.Cond, len(fs))
 	for i, f := range fs {
-		out[i] = filterCond(f)
+		out[i] = filterCondIn(f, related)
 	}
 	return out
 }

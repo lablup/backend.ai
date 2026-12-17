@@ -339,19 +339,25 @@ func resourceGroupFilter(f gen.AdminResourceGroupFilter) (resourcegroup.Filter, 
 func resourceGroupRelations(out *resourcegroup.Filter, domains *gen.DomainResourceGroupRelationFilter, projects *gen.ProjectResourceGroupRelationFilter, users *gen.UserResourceGroupRelationFilter, sessions *gen.SessionRelationFilter, deployments *gen.DeploymentRelationFilter) error {
 	var err error
 	if d := domains; d != nil {
-		out.Domains, _ = deploymentRelation(d.Some, d.Every, d.None, d.Exists, func(v gen.DomainResourceGroupFilter) (resourcegroup.RelationFilter[entity.DomainKind], error) {
+		if out.Domains, err = deploymentRelation(d.Some, d.Every, d.None, d.Exists, func(v gen.DomainResourceGroupFilter) (resourcegroup.RelationFilter[entity.DomainKind], error) {
 			return domainResourceGroupFilter(v), nil
-		})
+		}); err != nil {
+			return err
+		}
 	}
 	if p := projects; p != nil {
-		out.Projects, _ = deploymentRelation(p.Some, p.Every, p.None, p.Exists, func(v gen.ProjectResourceGroupFilter) (resourcegroup.RelationFilter[entity.ProjectKind], error) {
+		if out.Projects, err = deploymentRelation(p.Some, p.Every, p.None, p.Exists, func(v gen.ProjectResourceGroupFilter) (resourcegroup.RelationFilter[entity.ProjectKind], error) {
 			return projectResourceGroupFilter(v), nil
-		})
+		}); err != nil {
+			return err
+		}
 	}
 	if u := users; u != nil {
-		out.Users, _ = deploymentRelation(u.Some, u.Every, u.None, u.Exists, func(v gen.UserResourceGroupFilter) (resourcegroup.RelationFilter[entity.UserKind], error) {
+		if out.Users, err = deploymentRelation(u.Some, u.Every, u.None, u.Exists, func(v gen.UserResourceGroupFilter) (resourcegroup.RelationFilter[entity.UserKind], error) {
 			return userResourceGroupFilter(v), nil
-		})
+		}); err != nil {
+			return err
+		}
 	}
 	if s := sessions; s != nil {
 		if out.Sessions, err = deploymentRelation(s.Some, s.Every, s.None, s.Exists, resourceGroupSessionFilter); err != nil {
@@ -359,9 +365,11 @@ func resourceGroupRelations(out *resourcegroup.Filter, domains *gen.DomainResour
 		}
 	}
 	if d := deployments; d != nil {
-		out.Deployments, _ = deploymentRelation(d.Some, d.Every, d.None, d.Exists, func(v gen.DeploymentFilter) (resourcegroup.DeploymentFilter, error) {
+		if out.Deployments, err = deploymentRelation(d.Some, d.Every, d.None, d.Exists, func(v gen.DeploymentFilter) (resourcegroup.DeploymentFilter, error) {
 			return resourceGroupDeploymentFilter(baseDeploymentFilter(v)), nil
-		})
+		}); err != nil {
+			return err
+		}
 	}
 	return nil
 }

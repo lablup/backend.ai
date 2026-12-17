@@ -9,9 +9,9 @@ import (
 )
 
 // deploymentFilterCond turns a deployment filter into a condition: the conditions that are set
-// apply together. The filter of the relations of a deployment is not read, as the filter of the
-// deployments of a resource group has none. Keep it the same as filterCond of
-// internal/store/api/deployment/search.go.
+// apply together. It reads the fields of resourcegroup.DeploymentFilter only: no labels, no
+// And, Or or Not and no filter on the relations of a deployment, which that filter does not
+// have. Keep it the same as filterCond of internal/store/api/deployment/search.go.
 func deploymentFilterCond(f deployment.Filter) search.Cond {
 	var cs []search.Cond
 	add := func(c search.Cond) { cs = append(cs, c) }
@@ -69,25 +69,6 @@ func deploymentFilterCond(f deployment.Filter) search.Cond {
 	if f.DesiredReplicaCount != nil {
 		add(search.Int(schema.DeploymentsDesiredReplicaCount, *f.DesiredReplicaCount))
 	}
-	if f.Labels != nil {
-		add(search.Labels(deployment.Type(), *f.Labels))
-	}
-	nested := func(list []deployment.Filter) []search.Cond {
-		out := make([]search.Cond, len(list))
-		for i, n := range list {
-			out[i] = deploymentFilterCond(n)
-		}
-		return out
-	}
-	if f.And != nil {
-		add(search.And(nested(f.And)...))
-	}
-	if f.Or != nil {
-		add(search.Or(nested(f.Or)...))
-	}
-	if f.Not != nil {
-		add(search.Not(search.Or(nested(f.Not)...)))
-	}
 	return search.And(cs...)
 }
 
@@ -102,7 +83,8 @@ func deploymentRelationCond(f resourcegroup.DeploymentFilter) search.Cond {
 	})
 }
 
-// enumOf is the enum filter f of the type T. A nil filter is nil.
+// enumOf is the enum filter f of the type T. A nil filter is nil. The values are not checked
+// against T: the API layer has checked them, and a value that is not a member of T matches no row.
 func enumOf[T ~string](f *query.EnumFilter[string]) *query.EnumFilter[T] {
 	if f == nil {
 		return nil

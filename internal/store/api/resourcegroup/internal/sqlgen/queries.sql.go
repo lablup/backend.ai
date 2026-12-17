@@ -616,6 +616,42 @@ func (q *Queries) InsertUserResourceGroupRelation(ctx context.Context, db DBTX, 
 	return result.RowsAffected(), nil
 }
 
+const listDeploymentIDsOfScopedGroups = `-- name: ListDeploymentIDsOfScopedGroups :many
+SELECT id FROM deployments WHERE resource_group_id IN (
+  SELECT resource_group_id FROM domain_resource_group_relations WHERE domain_id = ANY($1::uuid[])
+  UNION
+  SELECT resource_group_id FROM project_resource_group_relations WHERE project_id = ANY($2::uuid[])
+  UNION
+  SELECT resource_group_id FROM user_resource_group_relations WHERE user_id = ANY($3::uuid[])
+)
+`
+
+type ListDeploymentIDsOfScopedGroupsParams struct {
+	DomainIds  []uuid.UUID
+	ProjectIds []uuid.UUID
+	UserIds    []uuid.UUID
+}
+
+func (q *Queries) ListDeploymentIDsOfScopedGroups(ctx context.Context, db DBTX, arg ListDeploymentIDsOfScopedGroupsParams) ([]entity.DeploymentID, error) {
+	rows, err := db.Query(ctx, listDeploymentIDsOfScopedGroups, arg.DomainIds, arg.ProjectIds, arg.UserIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.DeploymentID{}
+	for rows.Next() {
+		var id entity.DeploymentID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDomainsOfResourceGroups = `-- name: ListDomainsOfResourceGroups :many
 SELECT DISTINCT domain_id
 FROM domain_resource_group_relations
@@ -744,6 +780,42 @@ SELECT id FROM sessions WHERE resource_group_id = ANY($1::uuid[])
 
 func (q *Queries) ListSessionIDsOfResourceGroups(ctx context.Context, db DBTX, resourceGroupIds []uuid.UUID) ([]entity.SessionID, error) {
 	rows, err := db.Query(ctx, listSessionIDsOfResourceGroups, resourceGroupIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.SessionID{}
+	for rows.Next() {
+		var id entity.SessionID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSessionIDsOfScopedGroups = `-- name: ListSessionIDsOfScopedGroups :many
+SELECT id FROM sessions WHERE resource_group_id IN (
+  SELECT resource_group_id FROM domain_resource_group_relations WHERE domain_id = ANY($1::uuid[])
+  UNION
+  SELECT resource_group_id FROM project_resource_group_relations WHERE project_id = ANY($2::uuid[])
+  UNION
+  SELECT resource_group_id FROM user_resource_group_relations WHERE user_id = ANY($3::uuid[])
+)
+`
+
+type ListSessionIDsOfScopedGroupsParams struct {
+	DomainIds  []uuid.UUID
+	ProjectIds []uuid.UUID
+	UserIds    []uuid.UUID
+}
+
+func (q *Queries) ListSessionIDsOfScopedGroups(ctx context.Context, db DBTX, arg ListSessionIDsOfScopedGroupsParams) ([]entity.SessionID, error) {
+	rows, err := db.Query(ctx, listSessionIDsOfScopedGroups, arg.DomainIds, arg.ProjectIds, arg.UserIds)
 	if err != nil {
 		return nil, err
 	}

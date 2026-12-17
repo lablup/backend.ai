@@ -3,13 +3,16 @@ package resourcegroupstore
 import (
 	"context"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
+	"github.com/lablup/backend.ai/internal/store/api/resourcegroup/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
@@ -41,9 +44,111 @@ func (r scopedSearchRead) Requirement() rbac.Requirement {
 func (scopedSearchRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r scopedSearchRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted) (query.Result[resourcegroup.ResourceGroup], error) {
-	q, err := r.s.rows.SearchQuery(r.in)
+	related, err := r.s.readableRelated(ctx, tx, g.Scopes, r.in.Filter)
+	if err != nil {
+		return query.Result[resourcegroup.ResourceGroup]{}, err
+	}
+	q, err := r.s.rows.searchQuery(r.in, related)
 	if err != nil {
 		return query.Result[resourcegroup.ResourceGroup]{}, err
 	}
 	return r.s.searcher.Scoped(ctx, tx, g.Scopes, q)
+}
+
+// readableRelated reads the sessions and the deployments of the resource groups of the scopes
+// that the acting user may read, when the filter reads them. The acting user who passes every
+// decision reads all of them, and the filter is not limited.
+func (s *Store) readableRelated(ctx context.Context, tx pgx.Tx, scopes []entity.RuntimeID, f resourcegroup.Filter) (readableRelated, error) {
+	if !readsSessions(f) && !readsDeployments(f) {
+		return readableRelated{}, nil
+	}
+	op := resourcegroup.RelatedReadOperation()
+	all, err := s.std.Pipeline.Gate.Unrestricted(ctx, op.Operation)
+	if err != nil || all {
+		return readableRelated{}, err
+	}
+	arg := sqlgen.ListSessionIDsOfScopedGroupsParams{DomainIds: []uuid.UUID{}, ProjectIds: []uuid.UUID{}, UserIds: []uuid.UUID{}}
+	for _, sc := range scopes {
+		switch sc.Type {
+		case entity.DomainKind{}.Type():
+			arg.DomainIds = append(arg.DomainIds, sc.UUID)
+		case entity.ProjectKind{}.Type():
+			arg.ProjectIds = append(arg.ProjectIds, sc.UUID)
+		case entity.UserKind{}.Type():
+			arg.UserIds = append(arg.UserIds, sc.UUID)
+		}
+	}
+	gate := relatedGate{s: s, op: op}
+	out := readableRelated{limited: true}
+	if readsSessions(f) {
+		ids, err := s.q.ListSessionIDsOfScopedGroups(ctx, tx, arg)
+		if err != nil {
+			return readableRelated{}, db.TranslateError(err, resourcegroup.Type(), errcode.Search)
+		}
+		if out.sessions, err = readable[entity.SessionKind](ctx, tx, gate, ids); err != nil {
+			return readableRelated{}, err
+		}
+	}
+	if readsDeployments(f) {
+		ids, err := s.q.ListDeploymentIDsOfScopedGroups(ctx, tx, sqlgen.ListDeploymentIDsOfScopedGroupsParams(arg))
+		if err != nil {
+			return readableRelated{}, db.TranslateError(err, resourcegroup.Type(), errcode.Search)
+		}
+		if out.deployments, err = readable[entity.DeploymentKind](ctx, tx, gate, ids); err != nil {
+			return readableRelated{}, err
+		}
+	}
+	return out, nil
+}
+
+// relatedGate is the decision of the READ of the related rows.
+type relatedGate struct {
+	s  *Store
+	op rbac.BulkOp
+}
+
+// readable returns the ids the acting user may read. The gate decides each of them.
+func readable[K entity.Kind](ctx context.Context, tx pgx.Tx, g relatedGate, ids []entity.ID[K]) ([]entity.ID[K], error) {
+	if len(ids) == 0 {
+		return ids, nil
+	}
+	targets := make([]entity.RuntimeID, len(ids))
+	for i, id := range ids {
+		targets[i] = id.Runtime()
+	}
+	decision, err := g.s.std.Pipeline.Gate.Bulk(ctx, tx, g.op, targets)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]entity.ID[K], 0, len(decision.Allowed))
+	for _, rt := range decision.Allowed {
+		id, err := entity.As[K](rt)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, nil
+}
+
+// readsSessions tells whether the filter, nested filters included, has a filter on the sessions.
+func readsSessions(f resourcegroup.Filter) bool {
+	return f.Sessions != nil || anyFilter(f, readsSessions)
+}
+
+// readsDeployments tells whether the filter, nested filters included, has a filter on the
+// deployments.
+func readsDeployments(f resourcegroup.Filter) bool {
+	return f.Deployments != nil || anyFilter(f, readsDeployments)
+}
+
+func anyFilter(f resourcegroup.Filter, is func(resourcegroup.Filter) bool) bool {
+	for _, list := range [][]resourcegroup.Filter{f.And, f.Or, f.Not} {
+		for _, n := range list {
+			if is(n) {
+				return true
+			}
+		}
+	}
+	return false
 }

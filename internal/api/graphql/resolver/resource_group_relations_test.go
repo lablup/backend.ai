@@ -215,3 +215,25 @@ func TestRelationNodesResolveByPairID(t *testing.T) {
 		t.Errorf("node = %+v", got)
 	}
 }
+
+func TestAdminResourceGroupsConvertsTheRelationFilters(t *testing.T) {
+	f := resourcegroupapitest.New()
+	project := uuid.Must(uuid.NewV7())
+	r := postResourceGroup(t, f, `{ adminResourceGroups(filter: {
+		projects: {some: {projectId: {equals: "`+project.String()+`"}}},
+		sessions: {every: {state: {equals: RUNNING}}},
+		deployments: {none: {state: {in: [READY, PENDING]}}}
+	}) { totalCount } }`)
+	notNull(t, r, "adminResourceGroups")
+	fl := f.Searched.Filter
+	if fl.Projects == nil || fl.Projects.Some == nil || fl.Projects.Some.ScopeID == nil || *fl.Projects.Some.ScopeID.Equals != project {
+		t.Errorf("projects = %+v", fl.Projects)
+	}
+	if fl.Sessions == nil || fl.Sessions.Every == nil || fl.Sessions.Every.State == nil || *fl.Sessions.Every.State.Equals != "running" {
+		t.Errorf("sessions = %+v, want the state running", fl.Sessions)
+	}
+	if fl.Deployments == nil || fl.Deployments.None == nil || fl.Deployments.None.State == nil ||
+		len(fl.Deployments.None.State.In) != 2 || fl.Deployments.None.State.In[0] != "ready" {
+		t.Errorf("deployments = %+v, want the states ready and pending", fl.Deployments)
+	}
+}

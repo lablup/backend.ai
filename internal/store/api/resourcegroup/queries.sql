@@ -201,6 +201,24 @@ WHERE resource_group_id = ANY(@resource_group_ids::uuid[])
 -- name: ListSessionIDsOfResourceGroups :many
 SELECT id FROM sessions WHERE resource_group_id = ANY(@resource_group_ids::uuid[]);
 
+-- name: ListSessionIDsOfScopedGroups :many
+SELECT id FROM sessions WHERE resource_group_id IN (
+  SELECT resource_group_id FROM domain_resource_group_relations WHERE domain_id = ANY(@domain_ids::uuid[])
+  UNION
+  SELECT resource_group_id FROM project_resource_group_relations WHERE project_id = ANY(@project_ids::uuid[])
+  UNION
+  SELECT resource_group_id FROM user_resource_group_relations WHERE user_id = ANY(@user_ids::uuid[])
+);
+
+-- name: ListDeploymentIDsOfScopedGroups :many
+SELECT id FROM deployments WHERE resource_group_id IN (
+  SELECT resource_group_id FROM domain_resource_group_relations WHERE domain_id = ANY(@domain_ids::uuid[])
+  UNION
+  SELECT resource_group_id FROM project_resource_group_relations WHERE project_id = ANY(@project_ids::uuid[])
+  UNION
+  SELECT resource_group_id FROM user_resource_group_relations WHERE user_id = ANY(@user_ids::uuid[])
+);
+
 -- name: ExistingResourcePolicies :many
 SELECT id FROM resource_policies WHERE id = ANY(@ids::uuid[]);
 

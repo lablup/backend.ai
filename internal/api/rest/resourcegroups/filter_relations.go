@@ -23,25 +23,31 @@ type relationFilters struct {
 func setRelations(out *resourcegroup.Filter, r relationFilters) error {
 	var err error
 	if d := r.domains; d != nil {
-		out.Domains, _ = relation(query.Relation[gen.DomainResourceGroupFilter]{Some: d.Some, Every: d.Every, None: d.None, Exists: d.Exists}, func(v gen.DomainResourceGroupFilter) (resourcegroup.RelationFilter[entity.DomainKind], error) {
+		if out.Domains, err = relation(query.Relation[gen.DomainResourceGroupFilter]{Some: d.Some, Every: d.Every, None: d.None, Exists: d.Exists}, func(v gen.DomainResourceGroupFilter) (resourcegroup.RelationFilter[entity.DomainKind], error) {
 			return resourcegroup.RelationFilter[entity.DomainKind]{
 				ScopeID: restfilter.UUID((*restfilter.UUIDInput)(v.DomainId)), ResourceGroupID: restfilter.UUID((*restfilter.UUIDInput)(v.ResourceGroupId)),
 			}, nil
-		})
+		}); err != nil {
+			return err
+		}
 	}
 	if p := r.projects; p != nil {
-		out.Projects, _ = relation(query.Relation[gen.ProjectResourceGroupFilter]{Some: p.Some, Every: p.Every, None: p.None, Exists: p.Exists}, func(v gen.ProjectResourceGroupFilter) (resourcegroup.RelationFilter[entity.ProjectKind], error) {
+		if out.Projects, err = relation(query.Relation[gen.ProjectResourceGroupFilter]{Some: p.Some, Every: p.Every, None: p.None, Exists: p.Exists}, func(v gen.ProjectResourceGroupFilter) (resourcegroup.RelationFilter[entity.ProjectKind], error) {
 			return resourcegroup.RelationFilter[entity.ProjectKind]{
 				ScopeID: restfilter.UUID((*restfilter.UUIDInput)(v.ProjectId)), ResourceGroupID: restfilter.UUID((*restfilter.UUIDInput)(v.ResourceGroupId)),
 			}, nil
-		})
+		}); err != nil {
+			return err
+		}
 	}
 	if u := r.users; u != nil {
-		out.Users, _ = relation(query.Relation[gen.UserResourceGroupFilter]{Some: u.Some, Every: u.Every, None: u.None, Exists: u.Exists}, func(v gen.UserResourceGroupFilter) (resourcegroup.RelationFilter[entity.UserKind], error) {
+		if out.Users, err = relation(query.Relation[gen.UserResourceGroupFilter]{Some: u.Some, Every: u.Every, None: u.None, Exists: u.Exists}, func(v gen.UserResourceGroupFilter) (resourcegroup.RelationFilter[entity.UserKind], error) {
 			return resourcegroup.RelationFilter[entity.UserKind]{
 				ScopeID: restfilter.UUID((*restfilter.UUIDInput)(v.UserId)), ResourceGroupID: restfilter.UUID((*restfilter.UUIDInput)(v.ResourceGroupId)),
 			}, nil
-		})
+		}); err != nil {
+			return err
+		}
 	}
 	if s := r.sessions; s != nil {
 		if out.Sessions, err = relation(query.Relation[gen.SessionFilter]{Some: s.Some, Every: s.Every, None: s.None, Exists: s.Exists}, sessionFilter); err != nil {
