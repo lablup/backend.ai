@@ -25,6 +25,7 @@ import (
 	workerhistory "github.com/lablup/backend.ai/internal/store/worker/history"
 	leasestore "github.com/lablup/backend.ai/internal/store/worker/lease"
 	listenstore "github.com/lablup/backend.ai/internal/store/worker/listen"
+	"github.com/lablup/backend.ai/internal/worker/environment"
 	"github.com/lablup/backend.ai/internal/worker/historyimport"
 	notificationjob "github.com/lablup/backend.ai/internal/worker/notification"
 	retentionjob "github.com/lablup/backend.ai/internal/worker/retention"
@@ -114,6 +115,9 @@ type Options struct {
 	// deployments read their metric from, such as http://prometheus:9090. Empty makes every
 	// read fail as not configured.
 	MetricStoreURL string
+	// Environments configures the runtimes of the sessions and the networks. Nil leaves the
+	// Machines of the sessions and networks with no Actions.
+	Environments *EnvironmentsOptions
 }
 
 // Completed is the validated form of Options. Build it with Options.Complete.
@@ -135,6 +139,7 @@ type Completed struct {
 	storageProxies  []storageproxyclient.Config
 	storageProxy    storageproxyclient.Options
 	proxyKeys       *secret.Pool
+	environments    *environments
 }
 
 // Complete fills the defaults and validates the options.
@@ -204,7 +209,12 @@ func (o Options) Complete() (Completed, error) {
 		}
 		metricStore = prometheus
 	}
+	envs, err := o.Environments.complete()
+	if err != nil {
+		return Completed{}, err
+	}
 	c := Completed{
+		environments:    envs,
 		metricStore:     metricStore,
 		secrets:         secrets,
 		storageProxies:  o.StorageProxies.configs(),
@@ -307,7 +317,7 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := registerMachines(rec, machineDeps{
+	deps := machineDeps{
 		pool:        pool,
 		wake:        wake,
 		opts:        c.machine,
@@ -317,7 +327,18 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 		registry:    registry,
 
 		storageProxy: storageProxy,
-	}); err != nil {
+	}
+	var runtimes []routine.Routine
+	if c.environments != nil {
+		syncer, err := c.environments.register(rec, pool, c.secrets)
+		if err != nil {
+			return nil, err
+		}
+		deps.kernels = environment.NewSessionRouter(c.environments.registry)
+		deps.networks = environment.NewNetworkRouter(c.environments.registry)
+		runtimes = append(runtimes, syncer)
+	}
+	if err := registerMachines(rec, deps); err != nil {
 		return nil, err
 	}
 	if err := registerAgentLost(rec, pool, c.agentLost); err != nil {
@@ -333,7 +354,7 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Worker{pool: pool, runtimes: []routine.Routine{imports}, reconcilers: []routine.Routine{listener, rec, wakeupSender{notifier: wake}}, rec: rec}, nil
+	return &Worker{pool: pool, runtimes: append(runtimes, imports), reconcilers: []routine.Routine{listener, rec, wakeupSender{notifier: wake}}, rec: rec}, nil
 }
 
 // Start runs every reconciler and runtime in its own routine and returns. Every change

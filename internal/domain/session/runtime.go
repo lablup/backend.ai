@@ -62,12 +62,15 @@ type KernelMount struct {
 // (`CreateKernel`). Name is the id of the kernel, so a repeated request names the same kernel.
 // RegistryID is the container registry of the image, whose credential the runtime pulls with.
 // DataGID is the group of the files of the vfolders, nil until the runtime config provides it.
+// EnvironmentID is the execution environment of the agent the kernel is placed on, nil for an
+// agent no environment reported: the worker sends the request to the runtime of that environment.
 type KernelRequest struct {
 	Name             string
 	Kernel           entity.KernelID
 	SessionID        entity.SessionID
 	SessionName      string
 	AgentID          entity.AgentID
+	EnvironmentID    *entity.ExecutionEnvironmentID
 	Image            string
 	Architecture     string
 	RegistryID       *entity.ContainerRegistryID

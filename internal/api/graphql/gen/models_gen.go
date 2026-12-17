@@ -609,6 +609,22 @@ type AdminErrorLogFilter struct {
 	Not []*AdminErrorLogFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
 }
 
+// Added in 27.01.0. Filter for the top-level execution environment search: the fields of `ExecutionEnvironmentFilter` and `AND`, `OR`, `NOT`.
+type AdminExecutionEnvironmentFilter struct {
+	EntityID  *UUIDFilter     `json:"entityId,omitempty"`
+	Name      *StringFilter   `json:"name,omitempty"`
+	Kind      *StringFilter   `json:"kind,omitempty"`
+	Namespace *StringFilter   `json:"namespace,omitempty"`
+	CreatedAt *DateTimeFilter `json:"createdAt,omitempty"`
+	UpdatedAt *DateTimeFilter `json:"updatedAt,omitempty"`
+	// All of these conditions apply. At least one condition.
+	And []*AdminExecutionEnvironmentFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
+	// At least one of these conditions applies. At least one condition.
+	Or []*AdminExecutionEnvironmentFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
+	// None of these conditions applies. At least one condition.
+	Not []*AdminExecutionEnvironmentFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
+}
+
 // Added in 27.01.0. Filter for the top-level search of an idle checker: the fields of `IdleCheckerFilter`, the relations, and `AND`, `OR`, `NOT`.
 type AdminIdleCheckerFilter struct {
 	EntityID  *UUIDFilter     `json:"entityId,omitempty"`
@@ -4022,6 +4038,28 @@ type CreateErrorLogInput struct {
 	Traceback *string `json:"traceback,omitempty" validate:"omitnil,max=65536"`
 }
 
+// Added in 27.01.0. Input for registering an execution environment.
+type CreateExecutionEnvironmentInput struct {
+	// Name, a DNS label of 1 to 63 characters, unique. A taken name answers a conflict.
+	Name string `json:"name" validate:"min=1,max=63"`
+	// Kind of the environment: `kubernetes` or `fake`.
+	Kind string `json:"kind" validate:"oneof=kubernetes fake"`
+	// Address of the kube API, an https URL of at most 2048 characters. A `kubernetes` environment needs it.
+	APIAddress *string `json:"apiAddress,omitempty" validate:"omitnil,max=2048"`
+	// PEM bundle of the CA certificates that sign the kube API certificate, at most 65536 bytes.
+	CaBundle *string `json:"caBundle,omitempty" validate:"omitnil,max=65536"`
+	// UUID of the credential that holds the token of the cluster. A `kubernetes` environment needs it.
+	CredentialID *uuid.UUID `json:"credentialId,omitempty"`
+	// Kubernetes namespace of the kernels, a DNS label. A `kubernetes` environment needs it.
+	Namespace *string `json:"namespace,omitempty" validate:"omitnil,min=1,max=63"`
+	// UUID of the resource group the agents of its nodes join.
+	ResourceGroupID uuid.UUID `json:"resourceGroupId" validate:"required"`
+	// Group id of the files of the vfolders on the cluster.
+	DataGid *int `json:"dataGid,omitempty" validate:"omitnil,min=0"`
+	// Label that selects the nodes of the node pool the kernels run on, 1 to 253 characters.
+	NodePoolLabel *string `json:"nodePoolLabel,omitempty" validate:"omitnil,min=1,max=253"`
+}
+
 // Added in 27.01.0. Input for creating an idle checker.
 type CreateIdleCheckerInput struct {
 	// Name of the idle checker. 1 to 128 characters.
@@ -6275,6 +6313,66 @@ type ExecuteMetricPresetInput struct {
 	GroupLabels []string `json:"groupLabels,omitempty"`
 	// Time window, in the Prometheus duration format.
 	TimeWindow *string `json:"timeWindow,omitempty" validate:"omitnil,max=32"`
+}
+
+// Added in 27.01.0. An environment the worker runs sessions on: a registered Kubernetes cluster, or a fake runtime for tests and local runs. A superadmin manages it. The token of the cluster is held by the credential entity named by `credentialId` and is never returned.
+type ExecutionEnvironment struct {
+	// The Globally Unique ID of this object
+	ID string `json:"id"`
+	// UUID of the execution environment.
+	EntityID uuid.UUID `json:"entityId"`
+	// Name of the environment, a DNS label of 1 to 63 characters, unique. The agents of its nodes are named `<name>_<node name>`.
+	Name string `json:"name"`
+	// Kind of the environment: `kubernetes` or `fake`.
+	Kind string `json:"kind"`
+	// Address of the kube API, an https URL. Null for a `fake` environment.
+	APIAddress *string `json:"apiAddress,omitempty"`
+	// PEM bundle of the CA certificates that sign the kube API certificate. Null uses the system roots.
+	CaBundle *string `json:"caBundle,omitempty"`
+	// UUID of the credential that holds the token of the cluster. The token is not part of the answer.
+	CredentialID *uuid.UUID `json:"credentialId,omitempty"`
+	// Kubernetes namespace of the kernels. Null for a `fake` environment.
+	Namespace *string `json:"namespace,omitempty"`
+	// UUID of the resource group the agents of its nodes join.
+	ResourceGroupID uuid.UUID `json:"resourceGroupId"`
+	// Group id of the files of the vfolders on the cluster.
+	DataGid *int `json:"dataGid,omitempty"`
+	// Label that selects the nodes of the node pool the kernels run on.
+	NodePoolLabel *string `json:"nodePoolLabel,omitempty"`
+	// Time the execution environment was created.
+	CreatedAt time.Time `json:"createdAt"`
+	// Time the execution environment was last updated.
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+func (ExecutionEnvironment) IsNode() {}
+
+// The Globally Unique ID of this object
+func (this ExecutionEnvironment) GetID() string { return this.ID }
+
+// Added in 27.01.0. Filter on the fields of an execution environment. The conditions that are set apply together.
+type ExecutionEnvironmentFilter struct {
+	EntityID  *UUIDFilter     `json:"entityId,omitempty"`
+	Name      *StringFilter   `json:"name,omitempty"`
+	Kind      *StringFilter   `json:"kind,omitempty"`
+	Namespace *StringFilter   `json:"namespace,omitempty"`
+	CreatedAt *DateTimeFilter `json:"createdAt,omitempty"`
+	UpdatedAt *DateTimeFilter `json:"updatedAt,omitempty"`
+}
+
+// Added in 27.01.0. Order of the execution environment search. Set exactly one field. In a list of these, the list order is the priority.
+type ExecutionEnvironmentOrderBy struct {
+	Name      *OrderDirection `json:"name,omitempty" validate:"required_without_all=CreatedAt UpdatedAt,excluded_with=CreatedAt UpdatedAt"`
+	CreatedAt *OrderDirection `json:"createdAt,omitempty" validate:"required_without_all=Name UpdatedAt,excluded_with=Name UpdatedAt"`
+	UpdatedAt *OrderDirection `json:"updatedAt,omitempty" validate:"required_without_all=Name CreatedAt,excluded_with=Name CreatedAt"`
+}
+
+// Added in 27.01.0. One page of execution environments.
+type ExecutionEnvironmentPage struct {
+	// The execution environments of the page.
+	Items []*ExecutionEnvironment `json:"items"`
+	// Number of execution environments that match the filter, not only those of the page.
+	TotalCount int `json:"totalCount"`
 }
 
 // Added in 27.01.0. The result the worker calculated for a fair share.
@@ -15852,6 +15950,26 @@ type UpdateDomainInput struct {
 type UpdateErrorLogInput struct {
 	// Whether the log is cleared from the list.
 	IsCleared bool `json:"isCleared"`
+}
+
+// Added in 27.01.0. Input for updating an execution environment. A field left out stays as it is. The CA bundle and the node pool label are cleared by `null`; the other fields cannot be cleared, and the kind does not change.
+type UpdateExecutionEnvironmentInput struct {
+	// New name, a DNS label of 1 to 63 characters, unique. A taken name answers a conflict.
+	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=63"`
+	// New address of the kube API, an https URL of at most 2048 characters.
+	APIAddress *string `json:"apiAddress,omitempty" validate:"omitnil,max=2048"`
+	// PEM bundle of the CA certificates, at most 65536 bytes.
+	CaBundle graphql.Omittable[*string] `json:"caBundle,omitempty"`
+	// UUID of the credential that holds the token of the cluster.
+	CredentialID *uuid.UUID `json:"credentialId,omitempty"`
+	// Kubernetes namespace of the kernels, a DNS label.
+	Namespace *string `json:"namespace,omitempty" validate:"omitnil,min=1,max=63"`
+	// UUID of the resource group the agents of its nodes join.
+	ResourceGroupID *uuid.UUID `json:"resourceGroupId,omitempty"`
+	// Group id of the files of the vfolders on the cluster.
+	DataGid *int `json:"dataGid,omitempty" validate:"omitnil,min=0"`
+	// Label that selects the nodes of the node pool the kernels run on.
+	NodePoolLabel graphql.Omittable[*string] `json:"nodePoolLabel,omitempty"`
 }
 
 // Added in 27.01.0. Input for updating an idle checker. A field left out stays as it is. A new `type` needs `settings` too.

@@ -5,7 +5,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/worker"
 )
 
 // MaxReportImages is the number of images one report carries.
@@ -57,6 +59,9 @@ type Report struct {
 	// is reserved or used on it. Nil leaves the capacities alone.
 	Capacities []Capacity
 	Images     *ImageList
+	// ResourceVersion is the resourceVersion of the node object an execution environment
+	// observed. It is stored with the agent when the report is applied. Empty stores none.
+	ResourceVersion string
 }
 
 // Validate checks the report.
@@ -89,4 +94,28 @@ type ReportResult struct {
 	Applied bool
 	// StatusChanged is true when the report changed the status of the agent.
 	StatusChanged bool
+}
+
+// EnvironmentWrite is the right of an execution environment to write the report of a node: the
+// environment and the lease it runs under. The write is refused when the lease is not held with that term, so a worker that lost the lease of the
+// environment writes nothing.
+type EnvironmentWrite struct {
+	Environment entity.ExecutionEnvironmentID
+	Lease       worker.Lease
+	// Expected is the resourceVersion the agent holds before the write. Nil does not check it.
+	// The write is refused when the agent holds another one.
+	Expected *string
+}
+
+// StaleLease is the conflict of a write under a lease that is not held with its term any more.
+func StaleLease(lease worker.Lease) error {
+	return errcode.NewEntity(Type(), errcode.Update, errcode.Conflict).
+		WithMsg(fmt.Sprintf("the lease %s is not held with the term %d by %s", lease.Name, lease.Term, lease.Holder))
+}
+
+// VersionMoved is the conflict of a write that expected another resourceVersion than the one the
+// agent holds.
+func VersionMoved(name string) error {
+	return errcode.NewEntity(Type(), errcode.Update, errcode.Conflict).
+		WithMsg(fmt.Sprintf("the resourceVersion of the agent %s is not the one the write expected", name))
 }

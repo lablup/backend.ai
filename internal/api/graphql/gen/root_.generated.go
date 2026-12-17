@@ -1319,6 +1319,27 @@ type ComplexityRoot struct {
 		Successes func(childComplexity int) int
 	}
 
+	ExecutionEnvironment struct {
+		APIAddress      func(childComplexity int) int
+		CaBundle        func(childComplexity int) int
+		CreatedAt       func(childComplexity int) int
+		CredentialID    func(childComplexity int) int
+		DataGid         func(childComplexity int) int
+		EntityID        func(childComplexity int) int
+		ID              func(childComplexity int) int
+		Kind            func(childComplexity int) int
+		Name            func(childComplexity int) int
+		Namespace       func(childComplexity int) int
+		NodePoolLabel   func(childComplexity int) int
+		ResourceGroupID func(childComplexity int) int
+		UpdatedAt       func(childComplexity int) int
+	}
+
+	ExecutionEnvironmentPage struct {
+		Items      func(childComplexity int) int
+		TotalCount func(childComplexity int) int
+	}
+
 	FairShareCalculationSnapshot struct {
 		AverageDailyDecayedUsage func(childComplexity int) int
 		FairShareFactor          func(childComplexity int) int
@@ -1788,6 +1809,7 @@ type ComplexityRoot struct {
 		AdminCreateContainerRegistryNamespace        func(childComplexity int, input CreateContainerRegistryNamespaceInput) int
 		AdminCreateDeploymentRevisionPreset          func(childComplexity int, input CreateDeploymentRevisionPresetInput) int
 		AdminCreateDomain                            func(childComplexity int, input CreateDomainInput) int
+		AdminCreateExecutionEnvironment              func(childComplexity int, input CreateExecutionEnvironmentInput) int
 		AdminCreateIdleChecker                       func(childComplexity int, input CreateIdleCheckerInput) int
 		AdminCreateLoginClientType                   func(childComplexity int, input CreateLoginClientTypeInput) int
 		AdminCreateMetricPreset                      func(childComplexity int, input CreateMetricPresetInput) int
@@ -2056,6 +2078,7 @@ type ComplexityRoot struct {
 		PurgeDeploymentRevisionPreset                func(childComplexity int, id uuid.UUID) int
 		PurgeDomain                                  func(childComplexity int, id uuid.UUID) int
 		PurgeEntityLabel                             func(childComplexity int, id uuid.UUID) int
+		PurgeExecutionEnvironment                    func(childComplexity int, id uuid.UUID) int
 		PurgeIdleChecker                             func(childComplexity int, id uuid.UUID) int
 		PurgeImage                                   func(childComplexity int, id uuid.UUID) int
 		PurgeLoginClientType                         func(childComplexity int, id uuid.UUID) int
@@ -2161,6 +2184,7 @@ type ComplexityRoot struct {
 		UpdateDeploymentRevisionPreset               func(childComplexity int, id uuid.UUID, input UpdateDeploymentRevisionPresetInput) int
 		UpdateDomain                                 func(childComplexity int, id uuid.UUID, input UpdateDomainInput) int
 		UpdateErrorLog                               func(childComplexity int, id uuid.UUID, input UpdateErrorLogInput) int
+		UpdateExecutionEnvironment                   func(childComplexity int, id uuid.UUID, input UpdateExecutionEnvironmentInput) int
 		UpdateIdleChecker                            func(childComplexity int, id uuid.UUID, input UpdateIdleCheckerInput) int
 		UpdateImage                                  func(childComplexity int, id uuid.UUID, input UpdateImageInput) int
 		UpdateLoginClientType                        func(childComplexity int, id uuid.UUID, input UpdateLoginClientTypeInput) int
@@ -3086,6 +3110,7 @@ type ComplexityRoot struct {
 		AdminDomains                             func(childComplexity int, filter *AdminDomainFilter, orderBy []*DomainOrderBy, limit *int, offset *int) int
 		AdminEffectiveResourceLimits             func(childComplexity int, input AdminEffectiveResourceLimitsInput) int
 		AdminErrorLogs                           func(childComplexity int, filter *AdminErrorLogFilter, orderBy []*ErrorLogOrderBy, limit *int, offset *int) int
+		AdminExecutionEnvironments               func(childComplexity int, filter *AdminExecutionEnvironmentFilter, orderBy []*ExecutionEnvironmentOrderBy, limit *int, offset *int) int
 		AdminIdleCheckers                        func(childComplexity int, filter *AdminIdleCheckerFilter, orderBy []*IdleCheckerOrderBy, limit *int, offset *int) int
 		AdminImageAggregate                      func(childComplexity int, filter *AdminImageFilter, groupBy *ImageGroupBy, orderBy []*ImageAggregateOrderBy, limit *int) int
 		AdminImages                              func(childComplexity int, filter *AdminImageFilter, orderBy []*ImageOrderBy, limit *int, offset *int) int
@@ -3195,6 +3220,7 @@ type ComplexityRoot struct {
 		EntityShare                              func(childComplexity int, id uuid.UUID) int
 		EntityTypes                              func(childComplexity int) int
 		ErrorLog                                 func(childComplexity int, id uuid.UUID) int
+		ExecutionEnvironment                     func(childComplexity int, id uuid.UUID) int
 		IdleChecker                              func(childComplexity int, id uuid.UUID) int
 		IdleCheckerTypes                         func(childComplexity int) int
 		Image                                    func(childComplexity int, id uuid.UUID) int
@@ -9701,6 +9727,98 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.ExcludeSessionIdleChecksPayload.Successes(childComplexity), true
 
+	case "ExecutionEnvironment.apiAddress":
+		if e.ComplexityRoot.ExecutionEnvironment.APIAddress == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ExecutionEnvironment.APIAddress(childComplexity), true
+	case "ExecutionEnvironment.caBundle":
+		if e.ComplexityRoot.ExecutionEnvironment.CaBundle == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ExecutionEnvironment.CaBundle(childComplexity), true
+	case "ExecutionEnvironment.createdAt":
+		if e.ComplexityRoot.ExecutionEnvironment.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ExecutionEnvironment.CreatedAt(childComplexity), true
+	case "ExecutionEnvironment.credentialId":
+		if e.ComplexityRoot.ExecutionEnvironment.CredentialID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ExecutionEnvironment.CredentialID(childComplexity), true
+	case "ExecutionEnvironment.dataGid":
+		if e.ComplexityRoot.ExecutionEnvironment.DataGid == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ExecutionEnvironment.DataGid(childComplexity), true
+	case "ExecutionEnvironment.entityId":
+		if e.ComplexityRoot.ExecutionEnvironment.EntityID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ExecutionEnvironment.EntityID(childComplexity), true
+	case "ExecutionEnvironment.id":
+		if e.ComplexityRoot.ExecutionEnvironment.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ExecutionEnvironment.ID(childComplexity), true
+	case "ExecutionEnvironment.kind":
+		if e.ComplexityRoot.ExecutionEnvironment.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ExecutionEnvironment.Kind(childComplexity), true
+	case "ExecutionEnvironment.name":
+		if e.ComplexityRoot.ExecutionEnvironment.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ExecutionEnvironment.Name(childComplexity), true
+	case "ExecutionEnvironment.namespace":
+		if e.ComplexityRoot.ExecutionEnvironment.Namespace == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ExecutionEnvironment.Namespace(childComplexity), true
+	case "ExecutionEnvironment.nodePoolLabel":
+		if e.ComplexityRoot.ExecutionEnvironment.NodePoolLabel == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ExecutionEnvironment.NodePoolLabel(childComplexity), true
+	case "ExecutionEnvironment.resourceGroupId":
+		if e.ComplexityRoot.ExecutionEnvironment.ResourceGroupID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ExecutionEnvironment.ResourceGroupID(childComplexity), true
+	case "ExecutionEnvironment.updatedAt":
+		if e.ComplexityRoot.ExecutionEnvironment.UpdatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ExecutionEnvironment.UpdatedAt(childComplexity), true
+
+	case "ExecutionEnvironmentPage.items":
+		if e.ComplexityRoot.ExecutionEnvironmentPage.Items == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ExecutionEnvironmentPage.Items(childComplexity), true
+	case "ExecutionEnvironmentPage.totalCount":
+		if e.ComplexityRoot.ExecutionEnvironmentPage.TotalCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ExecutionEnvironmentPage.TotalCount(childComplexity), true
+
 	case "FairShareCalculationSnapshot.averageDailyDecayedUsage":
 		if e.ComplexityRoot.FairShareCalculationSnapshot.AverageDailyDecayedUsage == nil {
 			break
@@ -11717,6 +11835,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.AdminCreateDomain(childComplexity, args["input"].(CreateDomainInput)), true
+	case "Mutation.adminCreateExecutionEnvironment":
+		if e.ComplexityRoot.Mutation.AdminCreateExecutionEnvironment == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_adminCreateExecutionEnvironment_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.AdminCreateExecutionEnvironment(childComplexity, args["input"].(CreateExecutionEnvironmentInput)), true
 	case "Mutation.adminCreateIdleChecker":
 		if e.ComplexityRoot.Mutation.AdminCreateIdleChecker == nil {
 			break
@@ -14665,6 +14794,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PurgeEntityLabel(childComplexity, args["id"].(uuid.UUID)), true
+	case "Mutation.purgeExecutionEnvironment":
+		if e.ComplexityRoot.Mutation.PurgeExecutionEnvironment == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_purgeExecutionEnvironment_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PurgeExecutionEnvironment(childComplexity, args["id"].(uuid.UUID)), true
 	case "Mutation.purgeIdleChecker":
 		if e.ComplexityRoot.Mutation.PurgeIdleChecker == nil {
 			break
@@ -15820,6 +15960,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UpdateErrorLog(childComplexity, args["id"].(uuid.UUID), args["input"].(UpdateErrorLogInput)), true
+	case "Mutation.updateExecutionEnvironment":
+		if e.ComplexityRoot.Mutation.UpdateExecutionEnvironment == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_updateExecutionEnvironment_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpdateExecutionEnvironment(childComplexity, args["id"].(uuid.UUID), args["input"].(UpdateExecutionEnvironmentInput)), true
 	case "Mutation.updateIdleChecker":
 		if e.ComplexityRoot.Mutation.UpdateIdleChecker == nil {
 			break
@@ -19431,6 +19582,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.AdminErrorLogs(childComplexity, args["filter"].(*AdminErrorLogFilter), args["orderBy"].([]*ErrorLogOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "Query.adminExecutionEnvironments":
+		if e.ComplexityRoot.Query.AdminExecutionEnvironments == nil {
+			break
+		}
+
+		args, err := ec.field_Query_adminExecutionEnvironments_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.AdminExecutionEnvironments(childComplexity, args["filter"].(*AdminExecutionEnvironmentFilter), args["orderBy"].([]*ExecutionEnvironmentOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Query.adminIdleCheckers":
 		if e.ComplexityRoot.Query.AdminIdleCheckers == nil {
 			break
@@ -20595,6 +20757,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.ErrorLog(childComplexity, args["id"].(uuid.UUID)), true
+	case "Query.executionEnvironment":
+		if e.ComplexityRoot.Query.ExecutionEnvironment == nil {
+			break
+		}
+
+		args, err := ec.field_Query_executionEnvironment_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.ExecutionEnvironment(childComplexity, args["id"].(uuid.UUID)), true
 	case "Query.idleChecker":
 		if e.ComplexityRoot.Query.IdleChecker == nil {
 			break
@@ -28112,6 +28285,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("AdminDomainUsageBucketFilter", ec.unmarshalInputAdminDomainUsageBucketFilter),
 			graphql.NewInputUnmarshaler("AdminEffectiveResourceLimitsInput", ec.unmarshalInputAdminEffectiveResourceLimitsInput),
 			graphql.NewInputUnmarshaler("AdminErrorLogFilter", ec.unmarshalInputAdminErrorLogFilter),
+			graphql.NewInputUnmarshaler("AdminExecutionEnvironmentFilter", ec.unmarshalInputAdminExecutionEnvironmentFilter),
 			graphql.NewInputUnmarshaler("AdminIdleCheckerFilter", ec.unmarshalInputAdminIdleCheckerFilter),
 			graphql.NewInputUnmarshaler("AdminImageFilter", ec.unmarshalInputAdminImageFilter),
 			graphql.NewInputUnmarshaler("AdminKernelFilter", ec.unmarshalInputAdminKernelFilter),
@@ -28275,6 +28449,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("CreateDomainInput", ec.unmarshalInputCreateDomainInput),
 			graphql.NewInputUnmarshaler("CreateEntityShareInput", ec.unmarshalInputCreateEntityShareInput),
 			graphql.NewInputUnmarshaler("CreateErrorLogInput", ec.unmarshalInputCreateErrorLogInput),
+			graphql.NewInputUnmarshaler("CreateExecutionEnvironmentInput", ec.unmarshalInputCreateExecutionEnvironmentInput),
 			graphql.NewInputUnmarshaler("CreateIdleCheckerInput", ec.unmarshalInputCreateIdleCheckerInput),
 			graphql.NewInputUnmarshaler("CreateLoginClientTypeInput", ec.unmarshalInputCreateLoginClientTypeInput),
 			graphql.NewInputUnmarshaler("CreateMetricPresetCategoryInput", ec.unmarshalInputCreateMetricPresetCategoryInput),
@@ -28379,6 +28554,8 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("ErrorLogSeverityEnumFilter", ec.unmarshalInputErrorLogSeverityEnumFilter),
 			graphql.NewInputUnmarshaler("ExcludeSessionIdleChecksInput", ec.unmarshalInputExcludeSessionIdleChecksInput),
 			graphql.NewInputUnmarshaler("ExecuteMetricPresetInput", ec.unmarshalInputExecuteMetricPresetInput),
+			graphql.NewInputUnmarshaler("ExecutionEnvironmentFilter", ec.unmarshalInputExecutionEnvironmentFilter),
+			graphql.NewInputUnmarshaler("ExecutionEnvironmentOrderBy", ec.unmarshalInputExecutionEnvironmentOrderBy),
 			graphql.NewInputUnmarshaler("FairShareResourceWeightInput", ec.unmarshalInputFairShareResourceWeightInput),
 			graphql.NewInputUnmarshaler("GetAppConfigsInput", ec.unmarshalInputGetAppConfigsInput),
 			graphql.NewInputUnmarshaler("HeldPermissionQueryInput", ec.unmarshalInputHeldPermissionQueryInput),
@@ -28910,6 +29087,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("UpdateDeploymentRevisionPresetInput", ec.unmarshalInputUpdateDeploymentRevisionPresetInput),
 			graphql.NewInputUnmarshaler("UpdateDomainInput", ec.unmarshalInputUpdateDomainInput),
 			graphql.NewInputUnmarshaler("UpdateErrorLogInput", ec.unmarshalInputUpdateErrorLogInput),
+			graphql.NewInputUnmarshaler("UpdateExecutionEnvironmentInput", ec.unmarshalInputUpdateExecutionEnvironmentInput),
 			graphql.NewInputUnmarshaler("UpdateIdleCheckerInput", ec.unmarshalInputUpdateIdleCheckerInput),
 			graphql.NewInputUnmarshaler("UpdateImageInput", ec.unmarshalInputUpdateImageInput),
 			graphql.NewInputUnmarshaler("UpdateLoginClientTypeInput", ec.unmarshalInputUpdateLoginClientTypeInput),
@@ -39294,6 +39472,229 @@ extend type Mutation {
   Added in 27.01.0. Clear or restore several error logs. Each item is answered for separately.
   """
   partialBulkUpdateErrorLog(input: PartialBulkUpdateErrorLogInput!): PartialBulkErrorLogPayload!
+}
+`, BuiltIn: false},
+	{Name: "../../../../api/graphql/execution-environment.graphqls", Input: `"""
+Added in 27.01.0. An environment the worker runs sessions on: a registered Kubernetes cluster, or a fake runtime for tests and local runs. A superadmin manages it. The token of the cluster is held by the credential entity named by ` + "`" + `credentialId` + "`" + ` and is never returned.
+"""
+type ExecutionEnvironment implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the execution environment.
+  """
+  entityId: UUID!
+  """
+  Name of the environment, a DNS label of 1 to 63 characters, unique. The agents of its nodes are named ` + "`" + `<name>_<node name>` + "`" + `.
+  """
+  name: String!
+  """
+  Kind of the environment: ` + "`" + `kubernetes` + "`" + ` or ` + "`" + `fake` + "`" + `.
+  """
+  kind: String!
+  """
+  Address of the kube API, an https URL. Null for a ` + "`" + `fake` + "`" + ` environment.
+  """
+  apiAddress: String
+  """
+  PEM bundle of the CA certificates that sign the kube API certificate. Null uses the system roots.
+  """
+  caBundle: String
+  """
+  UUID of the credential that holds the token of the cluster. The token is not part of the answer.
+  """
+  credentialId: UUID
+  """
+  Kubernetes namespace of the kernels. Null for a ` + "`" + `fake` + "`" + ` environment.
+  """
+  namespace: String
+  """
+  UUID of the resource group the agents of its nodes join.
+  """
+  resourceGroupId: UUID!
+  """
+  Group id of the files of the vfolders on the cluster.
+  """
+  dataGid: Int
+  """
+  Label that selects the nodes of the node pool the kernels run on.
+  """
+  nodePoolLabel: String
+  """
+  Time the execution environment was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the execution environment was last updated.
+  """
+  updatedAt: DateTime!
+}
+
+"""
+Added in 27.01.0. One page of execution environments.
+"""
+type ExecutionEnvironmentPage {
+  """
+  The execution environments of the page.
+  """
+  items: [ExecutionEnvironment!]!
+  """
+  Number of execution environments that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of an execution environment. The conditions that are set apply together.
+"""
+input ExecutionEnvironmentFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  kind: StringFilter = null
+  namespace: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level execution environment search: the fields of ` + "`" + `ExecutionEnvironmentFilter` + "`" + ` and ` + "`" + `AND` + "`" + `, ` + "`" + `OR` + "`" + `, ` + "`" + `NOT` + "`" + `.
+"""
+input AdminExecutionEnvironmentFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  kind: StringFilter = null
+  namespace: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminExecutionEnvironmentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminExecutionEnvironmentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminExecutionEnvironmentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the execution environment search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input ExecutionEnvironmentOrderBy @oneOf {
+  name: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt UpdatedAt,excluded_with=CreatedAt UpdatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name UpdatedAt,excluded_with=Name UpdatedAt")
+  updatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name CreatedAt,excluded_with=Name CreatedAt")
+}
+
+"""
+Added in 27.01.0. Input for registering an execution environment.
+"""
+input CreateExecutionEnvironmentInput {
+  """
+  Name, a DNS label of 1 to 63 characters, unique. A taken name answers a conflict.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=63")
+  """
+  Kind of the environment: ` + "`" + `kubernetes` + "`" + ` or ` + "`" + `fake` + "`" + `.
+  """
+  kind: String! @goTag(key: "validate", value: "oneof=kubernetes fake")
+  """
+  Address of the kube API, an https URL of at most 2048 characters. A ` + "`" + `kubernetes` + "`" + ` environment needs it.
+  """
+  apiAddress: String = null @goTag(key: "validate", value: "omitnil,max=2048")
+  """
+  PEM bundle of the CA certificates that sign the kube API certificate, at most 65536 bytes.
+  """
+  caBundle: String = null @goTag(key: "validate", value: "omitnil,max=65536")
+  """
+  UUID of the credential that holds the token of the cluster. A ` + "`" + `kubernetes` + "`" + ` environment needs it.
+  """
+  credentialId: UUID = null
+  """
+  Kubernetes namespace of the kernels, a DNS label. A ` + "`" + `kubernetes` + "`" + ` environment needs it.
+  """
+  namespace: String = null @goTag(key: "validate", value: "omitnil,min=1,max=63")
+  """
+  UUID of the resource group the agents of its nodes join.
+  """
+  resourceGroupId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Group id of the files of the vfolders on the cluster.
+  """
+  dataGid: Int = null @goTag(key: "validate", value: "omitnil,min=0")
+  """
+  Label that selects the nodes of the node pool the kernels run on, 1 to 253 characters.
+  """
+  nodePoolLabel: String = null @goTag(key: "validate", value: "omitnil,min=1,max=253")
+}
+
+"""
+Added in 27.01.0. Input for updating an execution environment. A field left out stays as it is. The CA bundle and the node pool label are cleared by ` + "`" + `null` + "`" + `; the other fields cannot be cleared, and the kind does not change.
+"""
+input UpdateExecutionEnvironmentInput {
+  """
+  New name, a DNS label of 1 to 63 characters, unique. A taken name answers a conflict.
+  """
+  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=63")
+  """
+  New address of the kube API, an https URL of at most 2048 characters.
+  """
+  apiAddress: String = null @goTag(key: "validate", value: "omitnil,max=2048")
+  """
+  PEM bundle of the CA certificates, at most 65536 bytes.
+  """
+  caBundle: String = null @goField(omittable: true)
+  """
+  UUID of the credential that holds the token of the cluster.
+  """
+  credentialId: UUID = null
+  """
+  Kubernetes namespace of the kernels, a DNS label.
+  """
+  namespace: String = null @goTag(key: "validate", value: "omitnil,min=1,max=63")
+  """
+  UUID of the resource group the agents of its nodes join.
+  """
+  resourceGroupId: UUID = null
+  """
+  Group id of the files of the vfolders on the cluster.
+  """
+  dataGid: Int = null @goTag(key: "validate", value: "omitnil,min=0")
+  """
+  Label that selects the nodes of the node pool the kernels run on.
+  """
+  nodePoolLabel: String = null @goField(omittable: true)
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get an execution environment by its UUID. The caller needs the read permission on the execution environment.
+  """
+  executionEnvironment(id: UUID!): ExecutionEnvironment
+  """
+  Added in 27.01.0. Search execution environments (a superadmin, a monitor, or a role with the global read of execution environments). With no ` + "`" + `limit` + "`" + ` the page has 10 rows. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; leaving it out is the default order.
+  """
+  adminExecutionEnvironments(filter: AdminExecutionEnvironmentFilter = null, orderBy: [ExecutionEnvironmentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ExecutionEnvironmentPage!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Register an execution environment (a superadmin, or a role with the global create permission).
+  """
+  adminCreateExecutionEnvironment(input: CreateExecutionEnvironmentInput!): ExecutionEnvironment!
+  """
+  Added in 27.01.0. Update an execution environment. Only the fields sent are changed.
+  """
+  updateExecutionEnvironment(id: UUID!, input: UpdateExecutionEnvironmentInput!): ExecutionEnvironment!
+  """
+  Added in 27.01.0. Delete an execution environment. The request deletes the row itself and does not wait for a worker.
+  """
+  purgeExecutionEnvironment(id: UUID!): ExecutionEnvironment!
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/fair-share.graphqls", Input: `"""
@@ -64278,6 +64679,48 @@ func (ec *executionContext) childFields_ExcludeSessionIdleChecksPayload(ctx cont
 		return ec.fieldContext_ExcludeSessionIdleChecksPayload_failed(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type ExcludeSessionIdleChecksPayload", field.Name)
+}
+
+func (ec *executionContext) childFields_ExecutionEnvironment(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_ExecutionEnvironment_id(ctx, field)
+	case "entityId":
+		return ec.fieldContext_ExecutionEnvironment_entityId(ctx, field)
+	case "name":
+		return ec.fieldContext_ExecutionEnvironment_name(ctx, field)
+	case "kind":
+		return ec.fieldContext_ExecutionEnvironment_kind(ctx, field)
+	case "apiAddress":
+		return ec.fieldContext_ExecutionEnvironment_apiAddress(ctx, field)
+	case "caBundle":
+		return ec.fieldContext_ExecutionEnvironment_caBundle(ctx, field)
+	case "credentialId":
+		return ec.fieldContext_ExecutionEnvironment_credentialId(ctx, field)
+	case "namespace":
+		return ec.fieldContext_ExecutionEnvironment_namespace(ctx, field)
+	case "resourceGroupId":
+		return ec.fieldContext_ExecutionEnvironment_resourceGroupId(ctx, field)
+	case "dataGid":
+		return ec.fieldContext_ExecutionEnvironment_dataGid(ctx, field)
+	case "nodePoolLabel":
+		return ec.fieldContext_ExecutionEnvironment_nodePoolLabel(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_ExecutionEnvironment_createdAt(ctx, field)
+	case "updatedAt":
+		return ec.fieldContext_ExecutionEnvironment_updatedAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ExecutionEnvironment", field.Name)
+}
+
+func (ec *executionContext) childFields_ExecutionEnvironmentPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "items":
+		return ec.fieldContext_ExecutionEnvironmentPage_items(ctx, field)
+	case "totalCount":
+		return ec.fieldContext_ExecutionEnvironmentPage_totalCount(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ExecutionEnvironmentPage", field.Name)
 }
 
 func (ec *executionContext) childFields_FairShareCalculationSnapshot(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

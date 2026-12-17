@@ -12,6 +12,8 @@ import (
 	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
 	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 	vfoldermachine "github.com/lablup/backend.ai/internal/worker/machines/vfolder"
+	networkmachine "github.com/lablup/backend.ai/internal/worker/machines/network"
+	sessionmachine "github.com/lablup/backend.ai/internal/worker/machines/session"
 )
 
 // machineSlot is the place of the Machine of one table that has state and desired_state. A
@@ -55,6 +57,10 @@ type machineDeps struct {
 	// storageProxy asks the Storage Proxies for the folders of the vfolder Machine. Nil is the fake
 	// one.
 	storageProxy vfoldermachine.StorageProxy
+	// kernels and networks are the runtimes of the session and network Machines. Nil leaves
+	// the Machine with no Actions.
+	kernels  sessionmachine.Runtime
+	networks networkmachine.Runtime
 }
 
 // machineSlots returns the slot of every table that has state and desired_state. The list is

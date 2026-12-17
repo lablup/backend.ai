@@ -20,6 +20,7 @@ type Worker struct {
 	deps    Deps
 	types   []typeRunners
 	jobs    []leasedJob
+	sets    []LeasedSet
 	slots   atomic.Int64
 	started atomic.Bool
 }
@@ -111,6 +112,9 @@ func (w *Worker) Run(ctx context.Context) error {
 	}
 	for _, j := range w.jobs {
 		g.Go(&leasedRoutine{claim: w.claim(j.name), job: j.job})
+	}
+	for _, set := range w.sets {
+		g.Go(&leasedSetRoutine{set: set, w: w})
 	}
 	g.Go(dispatcher{notes: w.deps.Notifications, sessions: sessions})
 	return g.Wait()

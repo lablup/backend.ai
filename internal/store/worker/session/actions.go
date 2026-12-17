@@ -168,7 +168,7 @@ func (s *Store) kernelSpecs(ctx context.Context, db sqlgen.DBTX, sc specScan) ([
 			PreopenPorts: r.PreopenPorts, SupplementaryGID: r.SupplementaryGids,
 			ClusterMode: session.ClusterMode(r.ClusterMode), ClusterSize: r.ClusterSize, ClusterRole: r.Role,
 			ClusterIdx: r.ClusterIdx, LocalRank: r.LocalRank, ClusterHostname: r.ClusterHostname,
-			NetworkID: r.NetworkID, UseSudo: r.UseSudo,
+			NetworkID: r.NetworkID, UseSudo: r.UseSudo, EnvironmentID: r.ExecutionEnvironmentID,
 		}
 		if r.RegistryID != uuid.Nil {
 			id := entity.NewID[entity.ContainerRegistryKind](r.RegistryID)

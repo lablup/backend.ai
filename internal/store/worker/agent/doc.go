@@ -6,6 +6,10 @@
 //     graph node), a later one updates the observed columns, the capacities and the images when
 //     it is newer than the stored observation. It never changes the resource group or
 //     `schedulable`, and an older report changes nothing.
+//   - ReportFromEnvironment is Report for a node an execution environment observed. It sets the
+//     environment and the resourceVersion of the agent, and writes only while the lease of the
+//     environment is held with the term of the write (and, when the write names one, while the
+//     agent holds the resourceVersion it expects).
 //   - MarkLost sets the observed state of the runtime objects of agents that are alive or
 //     restarting and whose last report is older than a time to `lost`, and adds the change to
 //     the observation history. It does not move `observed_at`, so a later report of the agent is

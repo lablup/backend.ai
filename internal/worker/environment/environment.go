@@ -1,0 +1,202 @@
+package environment
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/lablup/backend.ai/internal/domain/agent"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
+	networkmachine "github.com/lablup/backend.ai/internal/worker/machines/network"
+	sessionmachine "github.com/lablup/backend.ai/internal/worker/machines/session"
+)
+
+// Environment is the runtime of one execution environment: the runtimes of its kernels and of
+// its networks, and the nodes it has.
+type Environment interface {
+	// Kernels is the runtime of the kernels.
+	Kernels() sessionmachine.Runtime
+	// Networks is the runtime of the networks.
+	Networks() networkmachine.Runtime
+	// Nodes returns what the environment knows of its nodes now, a report for each. The name of
+	// a report is `executionenvironment.ClusterAgentName` of the environment and the node.
+	Nodes(ctx context.Context) ([]agent.Report, error)
+}
+
+// Factory builds the Environment of the registered environments of one kind. The Kubernetes
+// factory of `internal/runtime/kubernetes` and the fake one implement it.
+type Factory interface {
+	// Kind is the kind of environment the factory builds.
+	Kind() executionenvironment.Kind
+	// Build builds the Environment of a registered environment. It makes no call that waits for
+	// the cluster.
+	Build(ctx context.Context, reg executionenvironment.Registration) (Environment, error)
+}
+
+// Options tunes the Registry.
+type Options struct {
+	// Concurrency is the number of calls one environment takes at the same time.
+	Concurrency int
+}
+
+// Validate checks the options.
+func (o Options) Validate() error {
+	if o.Concurrency <= 0 {
+		return fmt.Errorf("environment concurrency must be positive: %d", o.Concurrency)
+	}
+	return nil
+}
+
+// entry is a runtime built from a registration.
+type entry struct {
+	reg   executionenvironment.Registration
+	env   Environment
+	slots chan struct{}
+}
+
+// Registry holds the Environment of every registered execution environment and the default
+// one. Build it with NewRegistry and keep it up to date with Sync.
+type Registry struct {
+	opts      Options
+	factories map[executionenvironment.Kind]Factory
+	def       *entry
+
+	mu      sync.RWMutex
+	entries map[entity.ExecutionEnvironmentID]*entry
+}
+
+// NewRegistry returns a Registry with no registered environment. def is the Environment of a
+// request that names none.
+func NewRegistry(opts Options, def Environment, factories ...Factory) (*Registry, error) {
+	if err := opts.Validate(); err != nil {
+		return nil, err
+	}
+	if def == nil {
+		return nil, errors.New("environment registry: the default environment is required")
+	}
+	byKind := make(map[executionenvironment.Kind]Factory, len(factories))
+	for _, f := range factories {
+		if _, ok := byKind[f.Kind()]; ok {
+			return nil, fmt.Errorf("environment registry: two factories build the kind %q", f.Kind())
+		}
+		byKind[f.Kind()] = f
+	}
+	return &Registry{
+		opts: opts, factories: byKind, def: newEntry(opts, executionenvironment.Registration{}, def),
+		entries: map[entity.ExecutionEnvironmentID]*entry{},
+	}, nil
+}
+
+func newEntry(o Options, reg executionenvironment.Registration, env Environment) *entry {
+	return &entry{reg: reg, env: env, slots: make(chan struct{}, o.Concurrency)}
+}
+
+// Sync makes the registry hold the environments of regs: it builds the runtime of one that is
+// new or changed since it was built (its `updated_at`), and drops one that is not listed. An
+// environment that fails to build is left out, with the others built, and the error names it.
+func (r *Registry) Sync(ctx context.Context, regs []executionenvironment.Registration) error {
+	var errs []error
+	next := make(map[entity.ExecutionEnvironmentID]*entry, len(regs))
+	current := r.snapshot()
+	for _, reg := range regs {
+		if cur, ok := current[reg.ID]; ok && cur.reg.UpdatedAt.Equal(reg.UpdatedAt) {
+			next[reg.ID] = cur
+			continue
+		}
+		f, ok := r.factories[reg.Kind]
+		if !ok {
+			errs = append(errs, fmt.Errorf("execution environment %s: no factory builds the kind %q", reg.Name, reg.Kind))
+			continue
+		}
+		env, err := f.Build(ctx, reg)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("execution environment %s: %w", reg.Name, err))
+			continue
+		}
+		next[reg.ID] = newEntry(r.opts, reg, env)
+	}
+	r.replace(next)
+	return errors.Join(errs...)
+}
+
+func (r *Registry) snapshot() map[entity.ExecutionEnvironmentID]*entry {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.entries
+}
+
+func (r *Registry) replace(next map[entity.ExecutionEnvironmentID]*entry) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.entries = next
+}
+
+// IDs returns the ids of the registered environments in order.
+func (r *Registry) IDs() []entity.ExecutionEnvironmentID {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]entity.ExecutionEnvironmentID, 0, len(r.entries))
+	for id := range r.entries {
+		out = append(out, id)
+	}
+	slices.SortFunc(out, func(a, b entity.ExecutionEnvironmentID) int { return strings.Compare(a.String(), b.String()) })
+	return out
+}
+
+// Registered is a registered environment and the Environment built from it.
+type Registered struct {
+	Registration executionenvironment.Registration
+	Env          Environment
+}
+
+// Lookup returns the registered environment, and false when it is not registered.
+func (r *Registry) Lookup(id entity.ExecutionEnvironmentID) (Registered, bool) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	e, ok := r.entries[id]
+	if !ok {
+		return Registered{}, false
+	}
+	return Registered{Registration: e.reg, Env: e.env}, true
+}
+
+// target returns the entry a request names, the default one for nil.
+func (r *Registry) target(id *entity.ExecutionEnvironmentID) (*entry, error) {
+	if id == nil {
+		return r.def, nil
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	e, ok := r.entries[*id]
+	if !ok {
+		return nil, fmt.Errorf("the execution environment %s is not registered in this worker", id)
+	}
+	return e, nil
+}
+
+// all returns the default entry and the registered ones.
+func (r *Registry) all() []*entry {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]*entry, 0, len(r.entries)+1)
+	out = append(out, r.def)
+	for _, e := range r.entries {
+		out = append(out, e)
+	}
+	return out
+}
+
+// do runs call once the environment has a free slot. It waits for the slot until ctx ends.
+func (e *entry) do(ctx context.Context, call func() error) error {
+	select {
+	case e.slots <- struct{}{}:
+	case <-ctx.Done():
+		return fmt.Errorf("wait for a call slot of the execution environment: %w", ctx.Err())
+	}
+	defer func() { <-e.slots }()
+	return call()
+}

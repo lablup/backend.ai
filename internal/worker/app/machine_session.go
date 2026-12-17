@@ -8,7 +8,8 @@ import (
 )
 
 // sessionMachine is the slot of the Machine of `sessions`. It registers the Machine of the
-// session and the one of its kernels, which have no Actions until a runtime is configured.
+// session and the one of its kernels, which have no Actions without a runtime
+// (`machineDeps.kernels`).
 func sessionMachine() machineSlot { return sessionMachineSlot{} }
 
 type sessionMachineSlot struct{}
@@ -28,14 +29,20 @@ func (sessionMachineSlot) register(w *reconcile.Worker, d machineDeps) error {
 	if err != nil {
 		return err
 	}
-	ses, err := sessionmachine.New(sessions, sessionmachine.Options{WaitTimeout: d.sessionWait})
+	var actions sessionmachine.ActionSet
+	if d.kernels != nil {
+		if actions, err = sessionmachine.Actions(sessions, d.kernels); err != nil {
+			return err
+		}
+	}
+	ses, err := sessionmachine.New(sessions, sessionmachine.Options{WaitTimeout: d.sessionWait}, actions.Sessions...)
 	if err != nil {
 		return err
 	}
 	if err := reconcile.Register(w, ses, d.opts); err != nil {
 		return err
 	}
-	ker, err := sessionmachine.NewKernel(sessions)
+	ker, err := sessionmachine.NewKernel(sessions, actions.Kernels...)
 	if err != nil {
 		return err
 	}

@@ -13,6 +13,17 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
+const agentResourceVersion = `-- name: AgentResourceVersion :one
+SELECT resource_version FROM agents WHERE name = $1
+`
+
+func (q *Queries) AgentResourceVersion(ctx context.Context, db DBTX, name string) (pgtype.Text, error) {
+	row := db.QueryRow(ctx, agentResourceVersion, name)
+	var resource_version pgtype.Text
+	err := row.Scan(&resource_version)
+	return resource_version, err
+}
+
 const defaultResourceGroupID = `-- name: DefaultResourceGroupID :one
 SELECT id FROM resource_groups WHERE is_default LIMIT 1
 `
@@ -291,6 +302,27 @@ func (q *Queries) ListPendingImagePurges(ctx context.Context, db DBTX, arg ListP
 	return items, nil
 }
 
+const lockEnvironmentLease = `-- name: LockEnvironmentLease :one
+SELECT term FROM leases
+WHERE name = $1 AND holder = $2 AND term = $3 AND expires_at > now()
+FOR SHARE
+`
+
+type LockEnvironmentLeaseParams struct {
+	Name   string
+	Holder string
+	Term   int64
+}
+
+// The row of the lease when this holder holds it with this term and it has not expired. The
+// shared lock keeps the lease from being acquired by another holder until the write commits.
+func (q *Queries) LockEnvironmentLease(ctx context.Context, db DBTX, arg LockEnvironmentLeaseParams) (int64, error) {
+	row := db.QueryRow(ctx, lockEnvironmentLease, arg.Name, arg.Holder, arg.Term)
+	var term int64
+	err := row.Scan(&term)
+	return term, err
+}
+
 const markLostAgents = `-- name: MarkLostAgents :many
 WITH stale AS (
     SELECT id FROM runtime_objects
@@ -346,6 +378,23 @@ func (q *Queries) ResourceGroupIDByName(ctx context.Context, db DBTX, name strin
 	var id entity.ResourceGroupID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const setAgentEnvironment = `-- name: SetAgentEnvironment :exec
+UPDATE agents
+SET execution_environment_id = $1, resource_version = $2
+WHERE id = $3
+`
+
+type SetAgentEnvironmentParams struct {
+	EnvironmentID   *entity.ExecutionEnvironmentID
+	ResourceVersion pgtype.Text
+	ID              entity.AgentID
+}
+
+func (q *Queries) SetAgentEnvironment(ctx context.Context, db DBTX, arg SetAgentEnvironmentParams) error {
+	_, err := db.Exec(ctx, setAgentEnvironment, arg.EnvironmentID, arg.ResourceVersion, arg.ID)
+	return err
 }
 
 const setImagePurgeImageErrors = `-- name: SetImagePurgeImageErrors :exec

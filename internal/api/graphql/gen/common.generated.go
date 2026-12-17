@@ -103,6 +103,8 @@ type QueryResolver interface {
 	ErrorLog(ctx context.Context, id uuid.UUID) (*ErrorLog, error)
 	AdminErrorLogs(ctx context.Context, filter *AdminErrorLogFilter, orderBy []*ErrorLogOrderBy, limit *int, offset *int) (*ErrorLogPage, error)
 	ScopedErrorLogs(ctx context.Context, scope ErrorLogScope, filter *ScopedErrorLogFilter, orderBy []*ErrorLogOrderBy, limit *int, offset *int) (*ErrorLogPage, error)
+	ExecutionEnvironment(ctx context.Context, id uuid.UUID) (*ExecutionEnvironment, error)
+	AdminExecutionEnvironments(ctx context.Context, filter *AdminExecutionEnvironmentFilter, orderBy []*ExecutionEnvironmentOrderBy, limit *int, offset *int) (*ExecutionEnvironmentPage, error)
 	AdminDomainFairShares(ctx context.Context, filter *AdminDomainFairShareFilter, orderBy []*DomainFairShareOrderBy, limit *int, offset *int) (*DomainFairSharePage, error)
 	ScopedDomainFairShares(ctx context.Context, scope DomainFairShareScope, filter *ScopedDomainFairShareFilter, orderBy []*DomainFairShareOrderBy, limit *int, offset *int) (*DomainFairSharePage, error)
 	AdminProjectFairShares(ctx context.Context, filter *AdminProjectFairShareFilter, orderBy []*ProjectFairShareOrderBy, limit *int, offset *int) (*ProjectFairSharePage, error)
@@ -1602,6 +1604,44 @@ func (ec *executionContext) field_Query_adminErrorLogs_args(ctx context.Context,
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "orderBy",
 		func(ctx context.Context, v any) ([]*ErrorLogOrderBy, error) {
 			return ec.unmarshalOErrorLogOrderBy2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐErrorLogOrderByᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["orderBy"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "limit",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["limit"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "offset",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["offset"] = arg3
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_adminExecutionEnvironments_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "filter",
+		func(ctx context.Context, v any) (*AdminExecutionEnvironmentFilter, error) {
+			return ec.unmarshalOAdminExecutionEnvironmentFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐAdminExecutionEnvironmentFilter(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["filter"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "orderBy",
+		func(ctx context.Context, v any) ([]*ExecutionEnvironmentOrderBy, error) {
+			return ec.unmarshalOExecutionEnvironmentOrderBy2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐExecutionEnvironmentOrderByᚄ(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -4673,6 +4713,20 @@ func (ec *executionContext) field_Query_entityShare_args(ctx context.Context, ra
 }
 
 func (ec *executionContext) field_Query_errorLog_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (uuid.UUID, error) {
+			return ec.unmarshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_executionEnvironment_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
@@ -12404,6 +12458,94 @@ func (ec *executionContext) fieldContext_Query_scopedErrorLogs(ctx context.Conte
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Query_scopedErrorLogs_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_executionEnvironment(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_executionEnvironment(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().ExecutionEnvironment(ctx, fc.Args["id"].(uuid.UUID))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *ExecutionEnvironment) graphql.Marshaler {
+			return ec.marshalOExecutionEnvironment2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐExecutionEnvironment(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Query_executionEnvironment(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ExecutionEnvironment(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_executionEnvironment_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_adminExecutionEnvironments(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_adminExecutionEnvironments(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().AdminExecutionEnvironments(ctx, fc.Args["filter"].(*AdminExecutionEnvironmentFilter), fc.Args["orderBy"].([]*ExecutionEnvironmentOrderBy), fc.Args["limit"].(*int), fc.Args["offset"].(*int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *ExecutionEnvironmentPage) graphql.Marshaler {
+			return ec.marshalNExecutionEnvironmentPage2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐExecutionEnvironmentPage(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_adminExecutionEnvironments(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ExecutionEnvironmentPage(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_adminExecutionEnvironments_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -22122,6 +22264,13 @@ func (ec *executionContext) _Node(ctx context.Context, sel ast.SelectionSet, obj
 			return graphql.Null
 		}
 		return ec._IdleChecker(ctx, sel, obj)
+	case ExecutionEnvironment:
+		return ec._ExecutionEnvironment(ctx, sel, &obj)
+	case *ExecutionEnvironment:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._ExecutionEnvironment(ctx, sel, obj)
 	case ErrorLog:
 		return ec._ErrorLog(ctx, sel, &obj)
 	case *ErrorLog:
@@ -23179,6 +23328,18 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_scopedErrorLogs(ctx, field)
+				})
+		case "executionEnvironment":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_executionEnvironment(ctx, field)
+				})
+		case "adminExecutionEnvironments":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_adminExecutionEnvironments(ctx, field)
 				})
 		case "adminDomainFairShares":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,

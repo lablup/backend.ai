@@ -157,5 +157,12 @@
 //     lease is acquired, renewed and released the same way, and a return or a panic of the job
 //     while the lease is held starts it again at the next check. The name differs from the
 //     other routine names and from the entity types of the Machines. Call it before Run.
+//   - RegisterLeasedSet(LeasedSet) adds a set of jobs whose leases are not known when the Worker
+//     is built, such as one lease for each registered execution environment. Every Interval it
+//     calls Names, and for each name it holds or tries to hold that lease as RegisterRoutine does.
+//     While it holds the lease it runs the job Job builds from the lease it acquired, so the job
+//     knows the term and can condition its writes on it. A name that Names no longer lists is
+//     stopped and its lease released; a name that is the name of a Machine type or a routine is
+//     refused. Call it before Run.
 //   - Time comes from Deps.Clock (SystemClock in production).
 package reconcile

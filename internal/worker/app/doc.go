@@ -17,6 +17,12 @@
 // stores a worker key (the key in base64) encrypted with the same key encryption file, and
 // `worker storage-proxy-key list [--proxy <id>]` prints the versions, never a key (StorageProxyKeyMain).
 //
+// With `Options.Environments` the worker also builds the runtimes of the sessions and networks
+// (BEP-1099, `worker/environment`): a Registry of the execution environments kept up to date by a
+// runtime routine, the session and network routers the Machines of the sessions and networks run
+// their Actions on, and a leased set that reports the nodes of each environment under the lease
+// of that environment. Without it the Machines run no Actions.
+//
 // It may import the implementation packages and internal/assembly. It does not import
 // internal/manager or a service store.
 package app

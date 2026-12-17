@@ -1231,9 +1231,11 @@ SELECT k.id, k.session_id, k.agent_id, k.cluster_idx, k.local_rank, k.cluster_ho
     g.id AS kernel_group_id, g.role, g.replica_count, g.shmem, g.preopen_ports, g.bootstrap_script, g.startup_command,
     COALESCE(g.image_name, i.name, '')::text AS image, COALESCE(g.architecture, i.architecture, '')::text AS architecture,
     COALESCE(n.registry_id, '00000000-0000-0000-0000-000000000000')::uuid AS registry_id,
-    s.name AS session_name, s.cluster_mode, s.cluster_size, s.use_sudo, s.network_type, s.network_id
+    s.name AS session_name, s.cluster_mode, s.cluster_size, s.use_sudo, s.network_type, s.network_id,
+    a.execution_environment_id
 FROM kernels k
 JOIN kernel_groups g ON g.id = k.kernel_group_id
+LEFT JOIN agents a ON a.id = k.agent_id
 JOIN sessions s ON s.id = k.session_id
 LEFT JOIN images i ON i.id = g.image_id
 LEFT JOIN container_registry_namespaces n ON n.id = i.namespace_id
@@ -1252,31 +1254,32 @@ type KernelSpecsParams struct {
 }
 
 type KernelSpecsRow struct {
-	ID                uuid.UUID
-	SessionID         entity.SessionID
-	AgentID           *entity.AgentID
-	ClusterIdx        int32
-	LocalRank         int32
-	ClusterHostname   string
-	Uid               pgtype.Int4
-	MainGid           pgtype.Int4
-	SupplementaryGids []int32
-	KernelGroupID     uuid.UUID
-	Role              string
-	ReplicaCount      int32
-	Shmem             pgtype.Int8
-	PreopenPorts      []int32
-	BootstrapScript   pgtype.Text
-	StartupCommand    pgtype.Text
-	Image             string
-	Architecture      string
-	RegistryID        uuid.UUID
-	SessionName       string
-	ClusterMode       string
-	ClusterSize       int32
-	UseSudo           bool
-	NetworkType       pgtype.Text
-	NetworkID         *entity.NetworkID
+	ID                     uuid.UUID
+	SessionID              entity.SessionID
+	AgentID                *entity.AgentID
+	ClusterIdx             int32
+	LocalRank              int32
+	ClusterHostname        string
+	Uid                    pgtype.Int4
+	MainGid                pgtype.Int4
+	SupplementaryGids      []int32
+	KernelGroupID          uuid.UUID
+	Role                   string
+	ReplicaCount           int32
+	Shmem                  pgtype.Int8
+	PreopenPorts           []int32
+	BootstrapScript        pgtype.Text
+	StartupCommand         pgtype.Text
+	Image                  string
+	Architecture           string
+	RegistryID             uuid.UUID
+	SessionName            string
+	ClusterMode            string
+	ClusterSize            int32
+	UseSudo                bool
+	NetworkType            pgtype.Text
+	NetworkID              *entity.NetworkID
+	ExecutionEnvironmentID *entity.ExecutionEnvironmentID
 }
 
 // The kernels of the sessions whose kernel is in @state with an agent, that the runtime has no
@@ -1316,6 +1319,7 @@ func (q *Queries) KernelSpecs(ctx context.Context, db DBTX, arg KernelSpecsParam
 			&i.UseSudo,
 			&i.NetworkType,
 			&i.NetworkID,
+			&i.ExecutionEnvironmentID,
 		); err != nil {
 			return nil, err
 		}

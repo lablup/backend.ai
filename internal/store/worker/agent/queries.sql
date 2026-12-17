@@ -101,3 +101,18 @@ UPDATE agent_image_purge_images i
 SET error = t.error
 FROM jsonb_to_recordset(@errors::jsonb) AS t(ordinal int, error text)
 WHERE i.purge_id = @purge_id AND i.ordinal = t.ordinal AND t.error <> '';
+
+-- name: LockEnvironmentLease :one
+-- The row of the lease when this holder holds it with this term and it has not expired. The
+-- shared lock keeps the lease from being acquired by another holder until the write commits.
+SELECT term FROM leases
+WHERE name = @name AND holder = @holder AND term = @term AND expires_at > now()
+FOR SHARE;
+
+-- name: AgentResourceVersion :one
+SELECT resource_version FROM agents WHERE name = @name;
+
+-- name: SetAgentEnvironment :exec
+UPDATE agents
+SET execution_environment_id = @environment_id, resource_version = sqlc.narg(resource_version)
+WHERE id = @id;
