@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 278" width="1060" height="278" role="img" aria-label="Requests of the network Machine">
+<style>
+.bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}.zone{fill:none;stroke:#cbd5e1;stroke-width:1.2;stroke-dasharray:6 4}
+.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}.m{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;fill:#0f172a}
+.ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.zone{stroke:#334155}.t,.m{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
+</style>
+<rect class="bg" width="1060" height="278" rx="12"/>
+<rect class="acc" x="40" y="60" width="170" height="58" rx="10"/>
+<text class="t" x="125.0" y="85.0" text-anchor="middle">network</text>
+<text class="s" x="125.0" y="103.0" text-anchor="middle">creating</text>
+<path class="ln" d="M210 89.0 L240 89.0"/>
+<polygon class="al" points="234,83.0 234,95.0 240,89.0"/>
+<rect class="box" x="240" y="60" width="320" height="58" rx="10"/>
+<text class="m" x="256" y="84.0" text-anchor="start">create_network → CreateNetwork</text>
+<text class="m" x="256" y="102.0" text-anchor="start">  headless Service n-&lt;network id&gt;</text>
+<rect class="acc" x="40" y="128" width="170" height="48" rx="10"/>
+<text class="t" x="125.0" y="148.0" text-anchor="middle">network</text>
+<text class="s" x="125.0" y="166.0" text-anchor="middle">purging</text>
+<path class="ln" d="M210 152.0 L240 152.0"/>
+<polygon class="al" points="234,146.0 234,158.0 240,152.0"/>
+<rect class="box" x="240" y="128" width="320" height="48" rx="10"/>
+<text class="m" x="256" y="156.0" text-anchor="start">purge_network → PurgeNetwork</text>
+<rect class="ext" x="620" y="60" width="170" height="116" rx="10"/>
+<text class="t" x="705.0" y="114.0" text-anchor="middle">Kubernetes impl.</text>
+<text class="s" x="705.0" y="132.0" text-anchor="middle">inside the Manager worker</text>
+<path class="ac" d="M560 89.0 L620 89.0"/>
+<polygon class="ah" points="614,83.0 614,95.0 620,89.0"/>
+<path class="ac" d="M560 152.0 L620 152.0"/>
+<polygon class="ah" points="614,146.0 614,158.0 620,152.0"/>
+<rect class="ext" x="850" y="60" width="170" height="116" rx="10"/>
+<text class="t" x="935.0" y="123.0" text-anchor="middle">kube-apiserver</text>
+<path class="ac" d="M790 118.0 L850 118.0"/>
+<polygon class="ah" points="844,112.0 844,124.0 850,118.0"/>
+<text class="s" x="820" y="110.0" text-anchor="middle">request</text>
+<rect class="box" x="240" y="186" width="320" height="40" rx="10"/>
+<text class="t" x="400.0" y="211.0" text-anchor="middle">observation → network Steps (ready, fail, purge)</text>
+<path class="ln" d="M705 176 L705 206 L560 206"/>
+<polygon class="al" points="566,200 566,212 560,206"/>
+<text class="s" x="713" y="200" text-anchor="start">observation</text>
+<rect class="zone" x="20" y="20" width="1040" height="216" rx="12"/>
+<text class="h" x="34" y="40">network Machine (Manager worker)</text>
+<text class="s" x="20" y="260" text-anchor="start">Purple arrow: the side that opens the connection → the receiver, grey: reply and observation</text>
+</svg>

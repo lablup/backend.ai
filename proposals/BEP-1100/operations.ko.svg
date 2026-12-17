@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 392" width="1060" height="392" role="img" aria-label="vfolder Machine 의 요청">
+<style>
+.bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}.zone{fill:none;stroke:#cbd5e1;stroke-width:1.2;stroke-dasharray:6 4}
+.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}.m{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;fill:#0f172a}
+.ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.zone{stroke:#334155}.t,.m{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
+</style>
+<rect class="bg" width="1060" height="392" rx="12"/>
+<rect class="acc" x="40" y="60" width="170" height="76" rx="10"/>
+<text class="t" x="125.0" y="94.0" text-anchor="middle">vfolder</text>
+<text class="s" x="125.0" y="112.0" text-anchor="middle">creating</text>
+<path class="ln" d="M210 98.0 L240 98.0"/>
+<polygon class="al" points="234,92.0 234,104.0 240,98.0"/>
+<rect class="box" x="240" y="60" width="320" height="76" rx="10"/>
+<text class="m" x="256" y="84.0" text-anchor="start">create_folder → CreateFolder</text>
+<text class="m" x="256" y="102.0" text-anchor="start">clone_folder → CloneFolder</text>
+<text class="m" x="256" y="120.0" text-anchor="start">poll_create → ListOperations</text>
+<rect class="acc" x="40" y="146" width="170" height="58" rx="10"/>
+<text class="t" x="125.0" y="171.0" text-anchor="middle">vfolder</text>
+<text class="s" x="125.0" y="189.0" text-anchor="middle">purging</text>
+<path class="ln" d="M210 175.0 L240 175.0"/>
+<polygon class="al" points="234,169.0 234,181.0 240,175.0"/>
+<rect class="box" x="240" y="146" width="320" height="58" rx="10"/>
+<text class="m" x="256" y="170.0" text-anchor="start">purge_folder → PurgeFolder</text>
+<text class="m" x="256" y="188.0" text-anchor="start">poll_purge → ListOperations</text>
+<rect class="acc" x="40" y="214" width="170" height="76" rx="10"/>
+<text class="t" x="125.0" y="248.0" text-anchor="middle">사용자 디렉터리</text>
+<text class="s" x="125.0" y="266.0" text-anchor="middle">creating</text>
+<path class="ln" d="M210 252.0 L240 252.0"/>
+<polygon class="al" points="234,246.0 234,258.0 240,252.0"/>
+<rect class="box" x="240" y="214" width="320" height="76" rx="10"/>
+<text class="m" x="256" y="238.0" text-anchor="start">create_user_directory</text>
+<text class="m" x="256" y="256.0" text-anchor="start">  → CreateUserDirectory</text>
+<text class="m" x="256" y="274.0" text-anchor="start">poll_user_directory → ListOperations</text>
+<rect class="ext" x="620" y="60" width="170" height="230" rx="10"/>
+<text class="t" x="705.0" y="171.0" text-anchor="middle">Storage Proxy api</text>
+<text class="s" x="705.0" y="189.0" text-anchor="middle">작업 접수, 상태 응답</text>
+<path class="ac" d="M560 98.0 L620 98.0"/>
+<polygon class="ah" points="614,92.0 614,104.0 620,98.0"/>
+<path class="ac" d="M560 175.0 L620 175.0"/>
+<polygon class="ah" points="614,169.0 614,181.0 620,175.0"/>
+<path class="ac" d="M560 252.0 L620 252.0"/>
+<polygon class="ah" points="614,246.0 614,258.0 620,252.0"/>
+<rect class="ext" x="850" y="60" width="170" height="230" rx="10"/>
+<text class="t" x="935.0" y="171.0" text-anchor="middle">Storage Proxy worker</text>
+<text class="s" x="935.0" y="189.0" text-anchor="middle">실행</text>
+<path class="ln" d="M790 175.0 L850 175.0"/>
+<polygon class="al" points="844,169.0 844,181.0 850,175.0"/>
+<text class="s" x="820" y="167.0" text-anchor="middle">.bai/</text>
+<rect class="box" x="240" y="300" width="320" height="40" rx="10"/>
+<text class="t" x="400.0" y="325.0" text-anchor="middle">관측 기록 → Step 이 전이(finish_create, finish, fail 등)</text>
+<path class="ln" d="M705 290 L705 320 L560 320"/>
+<polygon class="al" points="566,314 566,326 560,320"/>
+<text class="s" x="713" y="314" text-anchor="start">응답</text>
+<rect class="zone" x="20" y="20" width="1020" height="330" rx="12"/>
+<text class="h" x="34" y="40">vfolder Machine, 사용자 디렉터리 Machine (Manager worker)</text>
+<text class="s" x="20" y="374" text-anchor="start">보라색 화살표는 연결을 여는 쪽 → 받는 쪽, 회색은 파일 전달과 응답</text>
+</svg>

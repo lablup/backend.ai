@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 490" width="760" height="490" role="img" aria-label="클러스터에 필요한 구성 요소와 권한">
+<style>
+.bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}.zone{fill:none;stroke:#cbd5e1;stroke-width:1.2;stroke-dasharray:6 4}
+.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}.m{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;fill:#0f172a}
+.ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.zone{stroke:#334155}.t,.m{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
+</style>
+<rect class="bg" width="760" height="490" rx="12"/>
+<rect class="zone" x="20" y="20" width="720" height="420" rx="12"/>
+<text class="h" x="34" y="40">Kubernetes 클러스터 1.37 이상</text>
+<rect class="zone" x="40" y="50" width="430" height="270" rx="12"/>
+<text class="h" x="54" y="70">Backend.AI namespace</text>
+<rect class="acc" x="60" y="80" width="180" height="56" rx="10"/>
+<text class="t" x="150.0" y="104.0" text-anchor="middle">ServiceAccount</text>
+<text class="s" x="150.0" y="122.0" text-anchor="middle">Manager worker 의 자격 증명</text>
+<rect class="box" x="260" y="80" width="190" height="142" rx="10"/>
+<text class="t" x="274" y="102">조회와 변경</text>
+<text class="m" x="274" y="122">Pod, pods/exec</text>
+<text class="m" x="274" y="140">pods/status, Job</text>
+<text class="m" x="274" y="158">Deployment, Service</text>
+<text class="m" x="274" y="176">ResourceClaim(Template)</text>
+<text class="m" x="274" y="194">HTTPRoute, SecurityPolicy</text>
+<text class="m" x="274" y="212">PodGroup, Secret</text>
+<rect class="box" x="60" y="160" width="180" height="88" rx="10"/>
+<text class="t" x="74" y="182">조회</text>
+<text class="m" x="74" y="202">pods/log, ReplicaSet</text>
+<text class="m" x="74" y="220">PVC bai-volume-*</text>
+<text class="m" x="74" y="238">Event, Gateway</text>
+<rect class="box" x="260" y="236" width="190" height="70" rx="10"/>
+<text class="t" x="274" y="258">chart 가 설치</text>
+<text class="m" x="274" y="278">namespace, ServiceAccount</text>
+<text class="m" x="274" y="296">Role, ClusterRole</text>
+<rect class="box" x="490" y="80" width="230" height="88" rx="10"/>
+<text class="t" x="504" y="102">클러스터 범위 조회</text>
+<text class="m" x="504" y="122">Node</text>
+<text class="m" x="504" y="140">ResourceSlice</text>
+<text class="m" x="504" y="158">DeviceClass</text>
+<rect class="ext" x="40" y="336" width="680" height="70" rx="10"/>
+<text class="t" x="54" y="358">설치 전에 있어야 함</text>
+<text class="m" x="54" y="378">Gateway API CRD, Envoy Gateway, Gateway 객체, DRA driver(없으면 device plugin)</text>
+<text class="m" x="54" y="396">volume 마다 RWX PVC(NFS 는 numeric id), 전용 노드 pool 의 taint, PSS baseline namespace</text>
+<rect class="ext" x="490" y="200" width="230" height="70" rx="10"/>
+<text class="t" x="504" y="222">켜야 하는 기능</text>
+<text class="m" x="504" y="242">PodGroup API(beta)</text>
+<text class="m" x="504" y="260">gang 배치(kube-scheduler)</text>
+<path class="ac" d="M240 108 L260 108"/>
+<polygon class="ah" points="254,102 254,114 260,108"/>
+<path class="ln" d="M150 136 L150 160"/>
+<polygon class="al" points="144,154 156,154 150,160"/>
+<path class="ac" d="M220 80 L220 66 L605 66 L605 80"/>
+<polygon class="ah" points="599,74 611,74 605,80"/>
+<text class="s" x="20" y="468" text-anchor="start">클러스터 범위 권한은 조회만 둠. PodGroup API 가 없으면 단일 커널 세션만. nodes/stats 는 Collector 를 켠 경우만(BEP-1097)</text>
+</svg>

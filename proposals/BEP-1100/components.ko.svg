@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 640" width="820" height="640" role="img" aria-label="Storage Proxy 의 구성 요소와 연결 방향">
+<style>
+.bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}.zone{fill:none;stroke:#cbd5e1;stroke-width:1.2;stroke-dasharray:6 4}
+.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}.m{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;fill:#0f172a}
+.ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.zone{stroke:#334155}.t,.m{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
+</style>
+<rect class="bg" width="820" height="640" rx="12"/>
+<rect class="zone" x="20" y="20" width="360" height="190" rx="12"/>
+<text class="h" x="34" y="40">Manager 네트워크</text>
+<rect class="box" x="40" y="50" width="320" height="56" rx="10"/>
+<text class="t" x="200.0" y="74.0" text-anchor="middle">Manager api</text>
+<text class="s" x="200.0" y="92.0" text-anchor="middle">권한 판정, 파일 토큰 서명</text>
+<rect class="acc" x="40" y="136" width="320" height="56" rx="10"/>
+<text class="t" x="200.0" y="160.0" text-anchor="middle">Manager worker</text>
+<text class="s" x="200.0" y="178.0" text-anchor="middle">vfolder Machine</text>
+<rect class="ext" x="480" y="40" width="320" height="56" rx="10"/>
+<text class="t" x="640.0" y="64.0" text-anchor="middle">client</text>
+<text class="s" x="640.0" y="82.0" text-anchor="middle">WebUI, CLI, SDK</text>
+<rect class="zone" x="20" y="270" width="560" height="260" rx="12"/>
+<text class="h" x="34" y="290">storage 옆(호스트 또는 별도 namespace 의 Pod)</text>
+<rect class="acc" x="320" y="310" width="240" height="64" rx="10"/>
+<text class="t" x="440.0" y="338.0" text-anchor="middle">Storage Proxy api</text>
+<text class="s" x="440.0" y="356.0" text-anchor="middle">권한 없음, 두 listener</text>
+<rect class="acc" x="40" y="310" width="200" height="64" rx="10"/>
+<text class="t" x="140.0" y="338.0" text-anchor="middle">Storage Proxy worker</text>
+<text class="s" x="140.0" y="356.0" text-anchor="middle">들어오는 연결 없음, 권한 작업</text>
+<rect class="box" x="40" y="440" width="520" height="64" rx="10"/>
+<text class="t" x="300.0" y="459.0" text-anchor="middle">.bai/ (volume 안 관리 디렉터리)</text>
+<text class="s" x="300.0" y="477.0" text-anchor="middle">requests: api 가 쓰고 worker 가 읽음</text>
+<text class="s" x="300.0" y="495.0" text-anchor="middle">state: worker 가 쓰고 api 가 읽음</text>
+<rect class="zone" x="610" y="310" width="190" height="220" rx="12"/>
+<text class="h" x="624" y="330">커널 실행 환경</text>
+<rect class="ext" x="630" y="350" width="150" height="56" rx="10"/>
+<text class="t" x="705.0" y="374.0" text-anchor="middle">커널</text>
+<text class="s" x="705.0" y="392.0" text-anchor="middle">bind 또는 PVC</text>
+<rect class="ext" x="20" y="560" width="780" height="40" rx="10"/>
+<text class="t" x="410.0" y="585.0" text-anchor="middle">storage(NFS, CephFS 등)</text>
+<path class="ac" d="M480 62 L360 62"/>
+<polygon class="ah" points="366,56 366,68 360,62"/>
+<text class="s" x="420" y="54" text-anchor="middle">토큰 발급</text>
+<path class="ac" d="M520 96 L520 310"/>
+<polygon class="ah" points="514,304 526,304 520,310"/>
+<text class="s" x="528" y="180" text-anchor="start">파일 요청(파일 토큰)</text>
+<path class="ac" d="M340 192 L340 310"/>
+<polygon class="ah" points="334,304 346,304 340,310"/>
+<text class="s" x="332" y="240" text-anchor="end">작업 요청, 상태 조회(HMAC)</text>
+<path class="ac" d="M440 310 L440 92 L360 92"/>
+<polygon class="ah" points="366,86 366,98 360,92"/>
+<text class="s" x="448" y="230" text-anchor="start">등록,</text>
+<text class="s" x="448" y="246" text-anchor="start">토큰 키</text>
+<path class="ln" d="M400 374 L400 440"/>
+<polygon class="al" points="394,434 406,434 400,440"/>
+<text class="s" x="392" y="412" text-anchor="end">요청 쓰기</text>
+<path class="ln" d="M480 440 L480 374"/>
+<polygon class="al" points="474,380 486,380 480,374"/>
+<text class="s" x="488" y="412" text-anchor="start">상태 읽기</text>
+<path class="ln" d="M100 440 L100 374"/>
+<polygon class="al" points="94,380 106,380 100,374"/>
+<text class="s" x="108" y="412" text-anchor="start">요청 읽기</text>
+<path class="ln" d="M180 374 L180 440"/>
+<polygon class="al" points="174,434 186,434 180,440"/>
+<text class="s" x="188" y="412" text-anchor="start">상태 쓰기</text>
+<path class="ln" d="M300 504 L300 560"/>
+<polygon class="al" points="294,554 306,554 300,560"/>
+<path class="ln" d="M705 406 L705 560"/>
+<polygon class="al" points="699,554 711,554 705,560"/>
+<text class="s" x="713" y="490" text-anchor="start">mount</text>
+<text class="s" x="20" y="622" text-anchor="start">보라색 화살표는 연결을 여는 쪽 → 받는 쪽, 회색은 파일 읽기와 쓰기. Manager api 는 Storage Proxy 에 요청하지 않음</text>
+</svg>
