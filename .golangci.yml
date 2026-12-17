@@ -57,9 +57,9 @@ linters:
         # internal/routine: cancellation handling.
         # internal/dbtest: test support that probes the database.
         # internal/manager/app, internal/worker/app: server shutdown and flag.ErrHelp at the process edge.
-        # internal/storageproxy/app: the same for the Storage Proxy binaries. internal/storageproxy/executor:
-        # tells why a request failed its verification (expired, wrong HMAC, ttl) and a coded failure of the volume.
-        path: ^internal/(store/common/db|store/api/pipeline|api/rest/problem|api/middleware|api/graphql/resolver|domain/errcode|routine|dbtest|manager/app|worker/app|storageproxy/app|storageproxy/executor)/[^/]+$
+        # internal/storageproxy/app: the same for the Storage Proxy binaries.
+        # internal/storageproxy/executor/failure.go: tells why a request failed its verification and why an operation failed.
+        path: ^internal/(store/common/db|store/api/pipeline|api/rest/problem|api/middleware|api/graphql/resolver|domain/errcode|routine|dbtest|manager/app|worker/app|storageproxy/app)/[^/]+$|^internal/storageproxy/executor/failure\.go$
       # The API server (internal/api, internal/manager, internal/store/api) reaches the database
       # only through store/api/pipeline. Code outside the API server, test files and the test
       # support packages (a directory ending in `test`) are out of the rule.
@@ -172,6 +172,25 @@ linters:
           allow:
             - $gostd
             - github.com/lablup/backend.ai/internal/storageproxy/app
+        storage-proxy-packages:
+          files:
+            - ${base-path}/internal/storageproxy/server/**
+            - ${base-path}/internal/storageproxy/executor/**
+            - ${base-path}/internal/storageproxy/volume/**
+            - "!$test"
+          deny:
+            - pkg: github.com/lablup/backend.ai/internal/routine
+              desc: only storageproxy/app starts goroutines
+            - pkg: github.com/lablup/backend.ai/internal/store
+              desc: the Storage Proxy has no database
+            - pkg: github.com/lablup/backend.ai/internal/manager
+              desc: the Storage Proxy does not import the manager
+            - pkg: github.com/lablup/backend.ai/internal/worker
+              desc: the Storage Proxy does not import the Manager worker
+            - pkg: github.com/jackc/pgx
+              desc: the Storage Proxy has no database driver
+            - pkg: database/sql
+              desc: the Storage Proxy has no database driver
         manager-app:
           files:
             - ${base-path}/internal/manager/app/**

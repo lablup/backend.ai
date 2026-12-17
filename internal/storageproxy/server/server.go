@@ -8,8 +8,11 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"os"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -28,9 +31,13 @@ import (
 const (
 	volumeDomain errcode.ErrorDomain = "storage-proxy-volume"
 	tokenDomain  errcode.ErrorDomain = "storage-proxy-token"
-	fileDomain   errcode.ErrorDomain = "storage-proxy-request"
 	bearerPrefix                     = "Bearer "
 	minTokenLen                      = 16
+	// indexSettle is how long after the last change of the state directory an index of it is trusted:
+	// a file system with a coarse modification time shows two changes in one tick as one.
+	indexSettle = 2 * time.Second
+	// writeTries is how many times a request file that vanishes after it was found is written again.
+	writeTries = 3
 )
 
 // Options are the settings of the Storage Proxy api.
@@ -43,8 +50,10 @@ type Options struct {
 	Token string
 	// Files are the limits of a request file: MaxFileSize and MaxRequestTTL.
 	Files storageproxy.Options
-	// Now is the clock. Nil means time.Now.
+	// Now is the clock of the state index. Nil means time.Now.
 	Now func() time.Time
+	// Log is the logger. Nil means slog.Default.
+	Log *slog.Logger
 }
 
 // Handler implements the generated strict server interface.
@@ -55,6 +64,20 @@ type Handler struct {
 	token   [sha256.Size]byte
 	parser  *storageproxy.Parser
 	now     func() time.Time
+	log     *slog.Logger
+	beats   map[string]*atomic.Pointer[time.Time]
+
+	mu       sync.Mutex
+	index    map[string]stateIndex
+	finished map[string]gen.OperationState
+}
+
+// stateIndex is the latest state file of each operation id of a volume, as the state directory
+// held it at modTime, and when it was read.
+type stateIndex struct {
+	modTime time.Time
+	builtAt time.Time
+	latest  map[string]stateFile
 }
 
 // New returns the Handler. It checks the options.
@@ -75,13 +98,21 @@ func New(o Options) (*Handler, error) {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	h := &Handler{id: o.StorageProxyID, volumes: map[string]string{}, token: sha256.Sum256([]byte(o.Token)), parser: parser, now: o.Now}
+	if o.Log == nil {
+		o.Log = slog.Default()
+	}
+	h := &Handler{
+		id: o.StorageProxyID, volumes: map[string]string{}, token: sha256.Sum256([]byte(o.Token)), parser: parser,
+		now: o.Now, log: o.Log, beats: map[string]*atomic.Pointer[time.Time]{},
+		index: map[string]stateIndex{}, finished: map[string]gen.OperationState{},
+	}
 	for _, v := range o.Volumes {
 		if _, dup := h.volumes[v.Name]; dup || v.Name == "" || v.Root == "" {
 			return nil, fmt.Errorf("storage proxy api: volume %q is repeated or has no root", v.Name)
 		}
 		h.volumes[v.Name] = v.Root
 		h.names = append(h.names, v.Name)
+		h.beats[v.Name] = &atomic.Pointer[time.Time]{}
 	}
 	sort.Strings(h.names)
 	return h, nil
@@ -95,7 +126,7 @@ func (h *Handler) Routes() http.Handler {
 		ResponseErrorHandlerFunc: problem.ResponseError,
 	})
 	routes := gen.HandlerWithOptions(strict, gen.StdHTTPServerOptions{ErrorHandlerFunc: problem.RequestError})
-	return middleware.Chain(middleware.RequestID, middleware.Log, middleware.Recover, h.authenticate)(routes)
+	return middleware.Chain(middleware.RequestID, middleware.Log, middleware.Recover, h.authenticate, h.limitBody)(routes)
 }
 
 // authenticate answers 401 to a request without the component token.
@@ -111,12 +142,21 @@ func (h *Handler) authenticate(next http.Handler) http.Handler {
 	})
 }
 
+// limitBody stops reading a request body after MaxFileSize+1 bytes, so a body is never held whole
+// when it is larger than a request file may be.
+func (h *Handler) limitBody(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, int64(h.parser.MaxFileSize())+1)
+		next.ServeHTTP(w, r)
+	})
+}
+
 func invalid(err error) error {
-	return errcode.NewSystem(fileDomain, errcode.Create, errcode.InvalidInput).WithMsg(err.Error()).Wrap(err)
+	return errcode.NewSystem(storageproxy.RequestErrorDomain, errcode.Create, errcode.InvalidInput).WithMsg(err.Error()).Wrap(err)
 }
 
 func internal(op errcode.Operation, err error) error {
-	return errcode.NewSystem(fileDomain, op, errcode.Internal).Wrap(err)
+	return errcode.NewSystem(storageproxy.RequestErrorDomain, op, errcode.Internal).Wrap(err)
 }
 
 // accept writes the request file of a request that passed the form checks.
@@ -141,37 +181,66 @@ func (h *Handler) accept(s storageproxy.SignedRequest, err error) (gen.Operation
 	if err := h.write(root, storageproxy.FileName(s.OperationID, s.Attempt), data); err != nil {
 		return gen.OperationAccepted{}, err
 	}
-	return gen.OperationAccepted{OperationId: s.OperationID, Attempt: s.Attempt, Heartbeat: gen.Heartbeat{UpdatedAt: h.heartbeat(root)}}, nil
+	return gen.OperationAccepted{OperationId: s.OperationID, Attempt: s.Attempt, Heartbeat: gen.Heartbeat{UpdatedAt: h.beat(s.Volume)}}, nil
 }
 
 // write leaves the request file name with the bytes data. A file of that name that exists with
-// the same bytes is the same request; with other bytes it is a conflict.
+// the same bytes is the same request; with other bytes it is a conflict. A file that the worker
+// deleted between the two steps is written again.
 func (h *Handler) write(root, name string, data []byte) error {
 	dir, err := volume.OpenDir(root, volume.RequestsDir)
 	if err != nil {
 		return internal(errcode.Create, err)
 	}
 	defer func() { _ = dir.Close() }()
-	created, err := volume.PublishExclusive(dir, name, data)
-	if err != nil {
-		return internal(errcode.Create, err)
-	}
-	if created {
+	for range writeTries {
+		created, err := volume.PublishExclusive(dir, name, data)
+		if err != nil {
+			return internal(errcode.Create, err)
+		}
+		if created {
+			return nil
+		}
+		existing, err := volume.ReadFile(dir, name, h.parser.MaxFileSize())
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return internal(errcode.Create, err)
+		}
+		if !bytes.Equal(existing.Data, data) {
+			return storageproxy.NewRequestConflict().WithMsg("a request file of this name has other content")
+		}
 		return nil
 	}
-	existing, err := volume.ReadFile(dir, name, h.parser.MaxFileSize())
-	if err != nil {
-		return internal(errcode.Create, err)
-	}
-	if !bytes.Equal(existing.Data, data) {
-		return storageproxy.NewRequestConflict().WithMsg("a request file of this name has other content")
-	}
-	return nil
+	return storageproxy.NewRequestConflict().WithMsg("a request file of this name keeps changing")
 }
 
-// heartbeat reads the heartbeat file of the volume at root. It is the Unix epoch when the file is
-// missing or invalid.
-func (h *Handler) heartbeat(root string) time.Time {
+// Volumes returns the names of the volumes.
+func (h *Handler) Volumes() []string { return h.names }
+
+// RefreshHeartbeat reads the heartbeat file of the volume into the value the responses hold. A
+// routine calls it for each volume, so a response never reads a file and a volume that hangs does
+// not hold the answer of another.
+func (h *Handler) RefreshHeartbeat(name string) {
+	root, ok := h.volumes[name]
+	if !ok {
+		return
+	}
+	t := h.readHeartbeat(root)
+	h.beats[name].Store(&t)
+}
+
+// beat is the last heartbeat read of the volume. It is the Unix epoch before the first read and
+// when the file is missing or invalid.
+func (h *Handler) beat(name string) time.Time {
+	if t := h.beats[name].Load(); t != nil {
+		return *t
+	}
+	return time.Unix(0, 0).UTC()
+}
+
+func (h *Handler) readHeartbeat(root string) time.Time {
 	never := time.Unix(0, 0).UTC()
 	dir, err := volume.OpenManagement(root)
 	if err != nil {
@@ -190,10 +259,10 @@ func (h *Handler) heartbeat(root string) time.Time {
 }
 
 // oldestHeartbeat is the oldest heartbeat of the volumes.
-func (h *Handler) oldestHeartbeat() gen.Heartbeat {
+func (h *Handler) oldestHeartbeat(volumes []string) gen.Heartbeat {
 	var oldest time.Time
-	for i, name := range h.names {
-		if t := h.heartbeat(h.volumes[name]); i == 0 || t.Before(oldest) {
+	for i, name := range volumes {
+		if t := h.beat(name); i == 0 || t.Before(oldest) {
 			oldest = t
 		}
 	}
@@ -247,10 +316,12 @@ func (h *Handler) RefreshUsage(_ context.Context, r gen.RefreshUsageRequestObjec
 
 // GetHeartbeat answers the heartbeat of the Storage Proxy worker.
 func (h *Handler) GetHeartbeat(context.Context, gen.GetHeartbeatRequestObject) (gen.GetHeartbeatResponseObject, error) {
-	return gen.GetHeartbeat200JSONResponse(h.oldestHeartbeat()), nil
+	return gen.GetHeartbeat200JSONResponse(h.oldestHeartbeat(h.names)), nil
 }
 
 // ListOperations answers the state of the latest attempt of each operation id the volumes know.
+// The heartbeat is the oldest of the volumes the answered states are in, or of every volume when
+// there is none.
 func (h *Handler) ListOperations(_ context.Context, r gen.ListOperationsRequestObject) (gen.ListOperationsResponseObject, error) {
 	ids, err := storageproxyapi.OperationIDs(*r.Body)
 	if err != nil {
@@ -260,56 +331,129 @@ func (h *Handler) ListOperations(_ context.Context, r gen.ListOperationsRequestO
 	if err != nil {
 		return nil, err
 	}
-	out := gen.ListOperationsResponse{Operations: []gen.OperationState{}, Heartbeat: h.oldestHeartbeat()}
+	out := gen.ListOperationsResponse{Operations: []gen.OperationState{}}
 	seen := map[string]struct{}{}
+	var volumes []string
 	for _, id := range ids {
 		if _, dup := seen[id]; dup {
 			continue
 		}
 		seen[id] = struct{}{}
-		if s, ok := h.readState(latest[id]); ok {
+		f, ok := latest[id]
+		if !ok {
+			continue
+		}
+		if s, ok := h.readState(f); ok {
 			out.Operations = append(out.Operations, s)
+			volumes = append(volumes, f.volume)
 		}
 	}
+	if len(volumes) == 0 {
+		volumes = h.names
+	}
+	out.Heartbeat = h.oldestHeartbeat(volumes)
 	return gen.ListOperations200JSONResponse(out), nil
 }
 
 // stateFile is the state file of the latest attempt of an operation, and the volume it is in.
 type stateFile struct {
+	volume  string
 	root    string
 	name    string
 	attempt int
 }
 
-// latestStates lists the state directories of the volumes and returns the latest attempt of each
-// operation id.
+// latestStates returns the latest attempt of each operation id of the volumes.
 func (h *Handler) latestStates() (map[string]stateFile, error) {
 	latest := map[string]stateFile{}
 	for _, name := range h.names {
-		root := h.volumes[name]
-		files, err := listState(root)
+		idx, err := h.volumeIndex(name)
 		if err != nil {
 			return nil, internal(errcode.Read, err)
 		}
-		for _, f := range files {
-			id, err := storageproxy.ParseFileName(f)
-			if err != nil {
-				continue
-			}
-			if cur, ok := latest[id.OperationID]; !ok || id.Attempt > cur.attempt {
-				latest[id.OperationID] = stateFile{root: root, name: f, attempt: id.Attempt}
+		for op, f := range idx {
+			if cur, ok := latest[op]; !ok || f.attempt > cur.attempt {
+				latest[op] = f
 			}
 		}
 	}
 	return latest, nil
 }
 
-func listState(root string) ([]string, error) {
+// volumeIndex returns the latest state file of each operation id of the volume. It lists the state
+// directory only when the directory changed since the last listing, or changed too lately for
+// that listing to be trusted.
+func (h *Handler) volumeIndex(name string) (map[string]stateFile, error) {
+	root := h.volumes[name]
 	dir, err := volume.OpenDir(root, volume.StateDir)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = dir.Close() }()
+	info, err := dir.Stat(".")
+	if err != nil {
+		return nil, err
+	}
+	cached, ok := h.cachedIndex(name)
+	if ok && cached.modTime.Equal(info.ModTime()) && cached.builtAt.Sub(cached.modTime) > indexSettle {
+		return cached.latest, nil
+	}
+	files, err := listRegular(dir)
+	if err != nil {
+		return nil, err
+	}
+	latest := map[string]stateFile{}
+	for _, f := range files {
+		id, err := storageproxy.ParseFileName(f)
+		if err != nil {
+			continue
+		}
+		if cur, ok := latest[id.OperationID]; !ok || id.Attempt > cur.attempt {
+			latest[id.OperationID] = stateFile{volume: name, root: root, name: f, attempt: id.Attempt}
+		}
+	}
+	h.store(name, stateIndex{modTime: info.ModTime(), builtAt: h.now(), latest: latest})
+	return latest, nil
+}
+
+func (h *Handler) cachedIndex(name string) (stateIndex, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	idx, ok := h.index[name]
+	return idx, ok
+}
+
+func (h *Handler) cachedState(key string) (gen.OperationState, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	s, ok := h.finished[key]
+	return s, ok
+}
+
+func (h *Handler) keepState(key string, s gen.OperationState) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.finished[key] = s
+}
+
+// store keeps the index of a volume and forgets the finished states that are not in it.
+func (h *Handler) store(name string, idx stateIndex) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.index[name] = idx
+	live := map[string]struct{}{}
+	for _, f := range idx.latest {
+		live[name+"/"+f.name] = struct{}{}
+	}
+	prefix := name + "/"
+	for k := range h.finished {
+		if _, ok := live[k]; !ok && strings.HasPrefix(k, prefix) {
+			delete(h.finished, k)
+		}
+	}
+}
+
+func listRegular(dir *os.Root) ([]string, error) {
 	d, err := dir.Open(".")
 	if err != nil {
 		return nil, err
@@ -329,28 +473,35 @@ func listState(root string) ([]string, error) {
 }
 
 // readState reads and parses a state file. A file that cannot be read or does not parse is logged
-// and left out, as an unknown operation is.
+// and left out, as an unknown operation is. A state that is not `running` does not change, so it is
+// kept.
 func (h *Handler) readState(f stateFile) (gen.OperationState, bool) {
-	if f.name == "" {
-		return gen.OperationState{}, false
+	key := f.volume + "/" + f.name
+	cached, ok := h.cachedState(key)
+	if ok {
+		return cached, true
 	}
 	dir, err := volume.OpenDir(f.root, volume.StateDir)
 	if err != nil {
-		slog.Warn("storage proxy api: state directory", "error", err)
+		h.log.Warn("storage proxy api: state directory", "error", err)
 		return gen.OperationState{}, false
 	}
 	defer func() { _ = dir.Close() }()
 	file, err := volume.ReadFile(dir, f.name, h.parser.MaxFileSize())
 	if err != nil {
-		slog.Warn("storage proxy api: state file", "state", f.name, "error", err)
+		h.log.Warn("storage proxy api: state file", "state", f.name, "error", err)
 		return gen.OperationState{}, false
 	}
 	s, err := h.parser.ParseState(file.Data)
 	if err != nil {
-		slog.Warn("storage proxy api: state file", "state", f.name, "error", err)
+		h.log.Warn("storage proxy api: state file", "state", f.name, "error", err)
 		return gen.OperationState{}, false
 	}
-	return stateOf(s), true
+	out := stateOf(s)
+	if s.State != storageproxy.StateRunning {
+		h.keepState(key, out)
+	}
+	return out, true
 }
 
 func optional(s string) *string {

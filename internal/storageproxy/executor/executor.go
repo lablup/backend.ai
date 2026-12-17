@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"sort"
@@ -21,8 +22,10 @@ import (
 )
 
 const (
-	defaultRetention = 48 * time.Hour
-	maxMessageBytes  = 1024
+	// tempMaxAge is how old a temporary file is when Cleanup deletes it.
+	tempMaxAge = time.Hour
+	// maxInvalid bounds the names of the request files that are ignored.
+	maxInvalid = 1024
 )
 
 // Options are the settings of the Executor of one volume.
@@ -41,21 +44,21 @@ type Options struct {
 	APIUID int
 	// APIGID is the group of the `requests/` directory. A negative value leaves it.
 	APIGID int
-	// Retention is how long a state file and its request file stay after the last change. Zero
-	// means 48h. It is longer than Files.MaxRequestTTL.
+	// Retention is how long a state file and its request file stay after the last change. It is
+	// longer than Files.MaxRequestTTL.
 	Retention time.Duration
+	// ShutdownTimeout is how long a running operation may go on after the context of Run ends.
+	// An operation that is not done by then is cancelled and gets a failed state, interrupted.
+	ShutdownTimeout time.Duration
 	// Now is the clock. Nil means time.Now.
 	Now func() time.Time
 	// Log is the logger. Nil means slog.Default.
 	Log *slog.Logger
 }
 
-// Job is a request file to run.
+// Job is a request file to run: its name, `<operation id>.<attempt>`.
 type Job struct {
-	// Name is the file name, `<operation id>.<attempt>`.
 	Name string
-	// Superseded is set for a `refresh_usage` request that a later request of the volume replaces.
-	Superseded bool
 }
 
 // Executor runs the requests of one volume.
@@ -70,12 +73,27 @@ type Executor struct {
 	apiUID    int
 	apiGID    int
 	retention time.Duration
+	grace     time.Duration
 	now       func() time.Time
 	log       *slog.Logger
 
-	mu      sync.Mutex
-	active  map[string]struct{}
-	invalid map[string]struct{}
+	mu sync.Mutex
+	// active holds the names a Scan returned and no Run finished.
+	active map[string]struct{}
+	// done holds the names that have a state file, so a Scan does not look for it again. Cleanup
+	// removes the names it deletes.
+	done map[string]struct{}
+	// invalid holds the request files that are ignored, with their modification time: a file that
+	// changes is read again.
+	invalid map[string]time.Time
+	// usage is the latest `refresh_usage` request that passed the verification.
+	usage usageMark
+}
+
+type usageMark struct {
+	set     bool
+	at      time.Time
+	attempt int
 }
 
 // New returns the Executor of a volume. It checks the options.
@@ -91,8 +109,8 @@ func New(o Options) (*Executor, error) {
 	if err != nil {
 		return nil, err
 	}
-	if o.Retention == 0 {
-		o.Retention = defaultRetention
+	if o.ShutdownTimeout < 0 {
+		return nil, errors.New("executor: shutdown timeout is negative")
 	}
 	if o.Retention <= files.MaxRequestTTL {
 		return nil, fmt.Errorf("executor: retention %s is not longer than the request ttl %s", o.Retention, files.MaxRequestTTL)
@@ -114,8 +132,8 @@ func New(o Options) (*Executor, error) {
 	return &Executor{
 		id: o.StorageProxyID, vol: o.Volume, backend: o.Backend, verifier: verifier, signKey: sign,
 		versions: versions, maxSize: files.MaxFileSize, apiUID: o.APIUID, apiGID: o.APIGID,
-		retention: o.Retention, now: o.Now, log: o.Log.With("volume", o.Volume.Name),
-		active: map[string]struct{}{}, invalid: map[string]struct{}{},
+		retention: o.Retention, grace: o.ShutdownTimeout, now: o.Now, log: o.Log.With("volume", o.Volume.Name),
+		active: map[string]struct{}{}, done: map[string]struct{}{}, invalid: map[string]time.Time{},
 	}, nil
 }
 
@@ -139,13 +157,14 @@ func (e *Executor) Heartbeat() error {
 }
 
 type candidate struct {
-	name string
-	id   storageproxy.FileID
-	at   time.Time
+	name    string
+	attempt int
+	at      time.Time
 }
 
-// Scan returns the request files to run: the ones with no state file that no Run handles. The
-// jobs are in the order of the file names.
+// Scan returns the request files to run: the ones with no state file that no Run handles. The jobs
+// are in the order of the file names, and the `refresh_usage` ones follow, the latest first, so a
+// verified latest request supersedes the older ones.
 func (e *Executor) Scan() ([]Job, error) {
 	requests, err := volume.OpenDir(e.vol.Root, volume.RequestsDir)
 	if err != nil {
@@ -157,72 +176,87 @@ func (e *Executor) Scan() ([]Job, error) {
 		return nil, err
 	}
 	defer func() { _ = state.Close() }()
-	names, err := listNames(requests)
+	entries, err := listEntries(requests)
 	if err != nil {
 		return nil, err
 	}
-	var jobs []Job
-	latest := map[string]candidate{}
-	var usage []candidate
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	for _, name := range names {
+	var jobs []Job
+	var usage []candidate
+	for _, en := range entries {
+		name := en.Name()
 		id, err := storageproxy.ParseFileName(name)
-		if err != nil {
-			continue
-		}
-		if _, busy := e.active[name]; busy {
-			continue
-		}
-		if _, err := state.Lstat(name); err == nil {
+		if err != nil || e.skip(name, en, state) {
 			continue
 		}
 		if parts, err := storageproxy.ParseOperationID(id.OperationID); err == nil && parts.Operation == storageproxy.OperationRefreshUsage {
-			c := candidate{name: name, id: id, at: parts.RequestedAt}
-			usage = append(usage, c)
-			if best, ok := latest[parts.Volume]; !ok || later(c, best) {
-				latest[parts.Volume] = c
-			}
+			usage = append(usage, candidate{name: name, attempt: id.Attempt, at: parts.RequestedAt})
 			continue
 		}
 		jobs = append(jobs, Job{Name: name})
 	}
+	sort.Slice(usage, func(i, j int) bool {
+		if !usage[i].at.Equal(usage[j].at) {
+			return usage[i].at.After(usage[j].at)
+		}
+		return usage[i].attempt > usage[j].attempt
+	})
 	for _, c := range usage {
-		parts, _ := storageproxy.ParseOperationID(c.id.OperationID)
-		jobs = append(jobs, Job{Name: c.name, Superseded: latest[parts.Volume].name != c.name})
+		jobs = append(jobs, Job{Name: c.name})
 	}
-	sort.Slice(jobs, func(i, j int) bool { return jobs[i].Name < jobs[j].Name })
 	for _, j := range jobs {
 		e.active[j.Name] = struct{}{}
 	}
 	return jobs, nil
 }
 
-func later(a, b candidate) bool {
-	if !a.at.Equal(b.at) {
-		return a.at.After(b.at)
+// skip reports whether the request file is not to be run now: it is handled, it has a state file
+// (the name is remembered) or it is ignored and has not changed. e.mu is held.
+func (e *Executor) skip(name string, en fs.DirEntry, state *os.Root) bool {
+	if _, busy := e.active[name]; busy {
+		return true
 	}
-	return a.id.Attempt > b.id.Attempt
+	if _, ok := e.done[name]; ok {
+		return true
+	}
+	if seen, bad := e.invalid[name]; bad {
+		if info, err := en.Info(); err == nil && info.ModTime().Equal(seen) {
+			return true
+		}
+		delete(e.invalid, name)
+	}
+	if _, err := state.Lstat(name); err == nil {
+		e.done[name] = struct{}{}
+		return true
+	}
+	return false
 }
 
-func listNames(dir *os.Root) ([]string, error) {
+// readAll lists every entry of dir.
+func readAll(dir *os.Root) ([]fs.DirEntry, error) {
 	d, err := dir.Open(".")
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = d.Close() }()
-	entries, err := d.ReadDir(-1)
+	return d.ReadDir(-1)
+}
+
+// listEntries lists the regular files of dir in the order of their names.
+func listEntries(dir *os.Root) ([]fs.DirEntry, error) {
+	entries, err := readAll(dir)
 	if err != nil {
 		return nil, err
 	}
-	names := make([]string, 0, len(entries))
+	out := entries[:0]
 	for _, en := range entries {
-		if en.Type().IsRegular() {
-			names = append(names, en.Name())
+		if en.Type().IsRegular() && !strings.HasPrefix(en.Name(), volume.TempPrefix) {
+			out = append(out, en)
 		}
 	}
-	sort.Strings(names)
-	return names, nil
+	sort.Slice(out, func(i, j int) bool { return out[i].Name() < out[j].Name() })
+	return out, nil
 }
 
 func (e *Executor) release(name string) {
@@ -244,7 +278,8 @@ func (e *Executor) RunOnce(ctx context.Context) error {
 	return nil
 }
 
-// Run handles one request file and logs what it cannot report as a state.
+// Run handles one request file and logs what it cannot report as a state. When ctx ends while the
+// operation runs, the operation goes on for the shutdown timeout and then ends as interrupted.
 func (e *Executor) Run(ctx context.Context, j Job) {
 	defer e.release(j.Name)
 	if err := e.run(ctx, j); err != nil {
@@ -269,36 +304,34 @@ func (e *Executor) run(ctx context.Context, j Job) error {
 	defer func() { _ = state.Close() }()
 	file, err := volume.ReadFile(requests, j.Name, e.maxSize)
 	if err != nil {
-		e.reject(j.Name, err)
+		e.reject(requests, j.Name, err)
 		return nil
 	}
 	if e.apiUID >= 0 && file.UID != uint32(e.apiUID) {
-		e.reject(j.Name, fmt.Errorf("owner uid %d is not the api uid %d", file.UID, e.apiUID))
+		e.reject(requests, j.Name, fmt.Errorf("owner uid %d is not the api uid %d", file.UID, e.apiUID))
 		return nil
 	}
 	parsed, err := e.verifier.ParseRequest(file.Data)
 	if err != nil {
-		e.reject(j.Name, err)
+		e.reject(requests, j.Name, err)
 		return nil
 	}
 	if parsed.OperationID != id.OperationID || parsed.Attempt != id.Attempt {
-		e.reject(j.Name, storageproxy.ErrNameMismatch)
+		e.reject(requests, j.Name, storageproxy.ErrNameMismatch)
 		return nil
 	}
 	v := e.verify(file.Data, id, parsed.KeyVersion)
 	if v.code == codeExpired {
 		return requests.Remove(j.Name)
 	}
-	if v.code == "" && j.Superseded {
-		v.code, v.msg = volume.CodeSuperseded, "a later refresh of the volume replaces this one"
+	if v.code == "" && !e.latestUsage(v.req) {
+		v.code, v.msg = storageproxy.CodeSuperseded, "a later refresh of the volume replaces this one"
 	}
 	if v.code != "" {
 		return e.publishFailed(state, id, v.code, v.msg)
 	}
 	return e.execute(ctx, state, id, v.req)
 }
-
-const codeExpired = "expired"
 
 // verdict is the result of the verification of a request: the request, or the error code and the
 // message of what it fails. An empty code means the request is to be run.
@@ -310,40 +343,62 @@ type verdict struct {
 
 func (e *Executor) verify(data []byte, id storageproxy.FileID, version int) verdict {
 	if _, ok := e.versions[version]; !ok {
-		return verdict{code: volume.CodeUnknownKeyVersion, msg: fmt.Sprintf("the worker has no key of version %d", version)}
+		return verdict{code: storageproxy.CodeUnknownKeyVersion, msg: fmt.Sprintf("the worker has no key of version %d", version)}
 	}
 	req, err := e.verifier.Verify(data, id, e.now())
 	switch {
-	case errors.Is(err, storageproxy.ErrExpired):
-		return verdict{code: codeExpired}
-	case errors.Is(err, storageproxy.ErrBadSignature):
-		return verdict{code: volume.CodeBadSignature, msg: "the HMAC of the request does not match"}
-	case errors.Is(err, storageproxy.ErrTTLTooLong):
-		return verdict{code: volume.CodeTTLTooLong, msg: err.Error()}
 	case err != nil:
-		return verdict{code: volume.CodeInternal, msg: err.Error()}
+		code, msg := verifyFailure(err)
+		return verdict{code: code, msg: msg}
 	case req.StorageProxyID != e.id:
-		return verdict{code: volume.CodeTargetMismatch, msg: "the request is for another Storage Proxy"}
+		return verdict{code: storageproxy.CodeTargetMismatch, msg: "the request is for another Storage Proxy"}
 	case req.Volume != e.vol.Name:
-		return verdict{code: volume.CodeVolumeMismatch, msg: fmt.Sprintf("the request is for volume %q", req.Volume)}
+		return verdict{code: storageproxy.CodeVolumeMismatch, msg: fmt.Sprintf("the request is for volume %q", req.Volume)}
 	}
 	return verdict{req: req}
 }
 
-// reject logs a request file that cannot be reported as a state, once.
-func (e *Executor) reject(name string, err error) {
-	if !e.firstRejection(name) {
+// latestUsage reports whether a verified request is not a `refresh_usage` that an earlier verified
+// one of a later time replaced. It keeps the latest verified `refresh_usage` request.
+func (e *Executor) latestUsage(req storageproxy.Request) bool {
+	if req.Operation != storageproxy.OperationRefreshUsage {
+		return true
+	}
+	parts, err := storageproxy.ParseOperationID(req.OperationID)
+	if err != nil {
+		return true
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	m := e.usage
+	if m.set && (parts.RequestedAt.Before(m.at) || (parts.RequestedAt.Equal(m.at) && req.Attempt < m.attempt)) {
+		return false
+	}
+	e.usage = usageMark{set: true, at: parts.RequestedAt, attempt: req.Attempt}
+	return true
+}
+
+// reject logs a request file that cannot be reported as a state, once, and ignores it until it changes.
+func (e *Executor) reject(requests *os.Root, name string, err error) {
+	var mod time.Time
+	if info, lerr := requests.Lstat(name); lerr == nil {
+		mod = info.ModTime()
+	}
+	if e.firstRejection(name, mod) {
 		e.log.Warn("storage proxy worker: request file ignored", "request", name, "error", err)
 	}
 }
 
-// firstRejection records the file name and reports whether it is new.
-func (e *Executor) firstRejection(name string) bool {
+// firstRejection records the file and reports whether it is new or changed.
+func (e *Executor) firstRejection(name string, mod time.Time) bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	_, seen := e.invalid[name]
-	e.invalid[name] = struct{}{}
-	return !seen
+	seen, known := e.invalid[name]
+	if !known && len(e.invalid) >= maxInvalid {
+		clear(e.invalid)
+	}
+	e.invalid[name] = mod
+	return !known || !seen.Equal(mod)
 }
 
 func (e *Executor) state(id storageproxy.FileID, s storageproxy.State) storageproxy.OperationState {
@@ -367,12 +422,18 @@ func (e *Executor) publishFailed(dir *os.Root, id storageproxy.FileID, code, msg
 	if err != nil {
 		return err
 	}
-	name := storageproxy.FileName(id.OperationID, id.Attempt)
-	_, err = volume.PublishExclusive(dir, name, data)
+	_, err = volume.PublishExclusive(dir, storageproxy.FileName(id.OperationID, id.Attempt), data)
 	return err
 }
 
+// execute claims the request with the state `running`, runs it and replaces the state with the
+// result. The operation has the context of Run until it ends; then it has the shutdown timeout to
+// finish, and is cancelled after it. A claimed request never stays `running` by a stop of the
+// worker: it is `succeeded`, `failed`, or `failed` with the code interrupted.
 func (e *Executor) execute(ctx context.Context, dir *os.Root, id storageproxy.FileID, req storageproxy.Request) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	name := storageproxy.FileName(id.OperationID, id.Attempt)
 	running, err := e.encode(e.state(id, storageproxy.StateRunning))
 	if err != nil {
@@ -382,15 +443,17 @@ func (e *Executor) execute(ctx context.Context, dir *os.Root, id storageproxy.Fi
 	if err != nil || !claimed {
 		return err
 	}
-	rel, runErr := e.dispatch(ctx, req)
-	if ctx.Err() != nil {
-		return ctx.Err()
-	}
+	opCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancel()
+	stop := context.AfterFunc(ctx, func() { time.AfterFunc(e.grace, cancel) })
+	defer func() { _ = stop() }()
+	rel, runErr := e.dispatch(opCtx, req)
 	s := e.state(id, storageproxy.StateSucceeded)
 	s.RelativePath = rel
 	if runErr != nil {
 		s = e.state(id, storageproxy.StateFailed)
-		s.ErrorCode, s.Message = failureOf(runErr)
+		code, msg := runFailure(runErr)
+		s.ErrorCode, s.Message = code, clean(msg)
 	}
 	data, err := e.encode(s)
 	if err != nil {
@@ -399,15 +462,7 @@ func (e *Executor) execute(ctx context.Context, dir *os.Root, id storageproxy.Fi
 	return volume.Replace(dir, name, data)
 }
 
-func failureOf(err error) (string, string) {
-	var f *volume.Failure
-	if errors.As(err, &f) {
-		return f.Code, clean(f.Error())
-	}
-	return volume.CodeInternal, clean(err.Error())
-}
-
-// clean makes a message that a state accepts: valid text of at most maxMessageBytes bytes.
+// clean makes a message that a state accepts: valid text of at most MaxMessageLen bytes.
 func clean(s string) string {
 	s = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
@@ -415,8 +470,8 @@ func clean(s string) string {
 		}
 		return r
 	}, strings.ToValidUTF8(s, "?"))
-	if len(s) > maxMessageBytes {
-		s = s[:maxMessageBytes]
+	if len(s) > storageproxy.MaxMessageLen {
+		s = s[:storageproxy.MaxMessageLen]
 		for !utf8.ValidString(s) {
 			s = s[:len(s)-1]
 		}
@@ -433,7 +488,7 @@ func (e *Executor) dispatch(ctx context.Context, req storageproxy.Request) (stri
 	case storageproxy.OperationCreateFolder, storageproxy.OperationCloneFolder, storageproxy.OperationCreateUserDirectory:
 		scope, err := storageproxy.ParseQuotaScopeID(req.QuotaScopeID)
 		if err != nil {
-			return "", volume.Fail(volume.CodeInvalidPath, "quota scope", err)
+			return "", volume.Fail(storageproxy.CodeInvalidPath, "quota scope", err)
 		}
 		return e.dispatchScoped(ctx, req, scope)
 	}
@@ -446,7 +501,7 @@ func (e *Executor) dispatchScoped(ctx context.Context, req storageproxy.Request,
 	case storageproxy.OperationCreateFolder:
 		return e.backend.CreateFolder(ctx, folder)
 	case storageproxy.OperationCloneFolder:
-		return e.backend.CloneFolder(ctx, volume.Clone{Folder: folder, Source: req.CloneSource})
+		return e.backend.CloneFolder(ctx, volume.Clone{Folder: folder, Source: req.CloneSource, Attempt: req.Attempt})
 	case storageproxy.OperationCreateUserDirectory:
 		return "", e.backend.CreateUserDirectory(ctx, volume.UserDirectory{
 			Scope: scope, VFolder: req.VFolderID, Path: req.Path, UID: req.RequesterUID,
@@ -457,8 +512,9 @@ func (e *Executor) dispatchScoped(ctx context.Context, req storageproxy.Request,
 }
 
 // Cleanup deletes the request files and the state files that are older than the retention. It
-// deletes a request file before its state file. A request file with no state file that is older
-// than the retention, and a temporary file, are deleted too.
+// deletes a request file before its state file, and keeps the state file when it cannot delete
+// the request file, so a request is never run twice. A request file with no state file that is
+// older than the retention, and a temporary file older than an hour, are deleted too.
 func (e *Executor) Cleanup() error {
 	requests, err := volume.OpenDir(e.vol.Root, volume.RequestsDir)
 	if err != nil {
@@ -470,11 +526,14 @@ func (e *Executor) Cleanup() error {
 		return err
 	}
 	defer func() { _ = state.Close() }()
-	cutoff := e.now().Add(-e.retention)
-	if err := e.cleanRequests(requests, state, cutoff); err != nil {
+	now := e.now()
+	if err := e.cleanTemps(now.Add(-tempMaxAge), requests, state); err != nil {
 		return err
 	}
-	return e.cleanStates(requests, state, cutoff)
+	if err := e.cleanRequests(requests, state, now.Add(-e.retention)); err != nil {
+		return err
+	}
+	return e.cleanStates(requests, state, now.Add(-e.retention))
 }
 
 func old(dir *os.Root, name string, cutoff time.Time) bool {
@@ -482,16 +541,44 @@ func old(dir *os.Root, name string, cutoff time.Time) bool {
 	return err == nil && info.ModTime().Before(cutoff)
 }
 
-func (e *Executor) cleanRequests(requests, state *os.Root, cutoff time.Time) error {
-	names, err := listNames(requests)
+// cleanTemps deletes the temporary files older than cutoff in the directories and in the usage
+// and management directories.
+func (e *Executor) cleanTemps(cutoff time.Time, dirs ...*os.Root) error {
+	usage, err := volume.OpenDir(e.vol.Root, volume.UsageDir)
 	if err != nil {
 		return err
 	}
-	for _, name := range names {
-		if !strings.HasPrefix(name, volume.TempPrefix) {
-			if _, err := state.Lstat(name); err == nil {
-				continue
+	defer func() { _ = usage.Close() }()
+	mgmt, err := volume.OpenManagement(e.vol.Root)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = mgmt.Close() }()
+	for _, dir := range append(dirs, usage, mgmt) {
+		entries, err := readAll(dir)
+		if err != nil {
+			return err
+		}
+		for _, en := range entries {
+			if en.Type().IsRegular() && strings.HasPrefix(en.Name(), volume.TempPrefix) && old(dir, en.Name(), cutoff) {
+				if err := dir.Remove(en.Name()); err != nil && !os.IsNotExist(err) {
+					return err
+				}
 			}
+		}
+	}
+	return nil
+}
+
+func (e *Executor) cleanRequests(requests, state *os.Root, cutoff time.Time) error {
+	entries, err := listEntries(requests)
+	if err != nil {
+		return err
+	}
+	for _, en := range entries {
+		name := en.Name()
+		if _, err := state.Lstat(name); err == nil {
+			continue
 		}
 		if old(requests, name, cutoff) {
 			if err := requests.Remove(name); err != nil && !os.IsNotExist(err) {
@@ -503,22 +590,28 @@ func (e *Executor) cleanRequests(requests, state *os.Root, cutoff time.Time) err
 }
 
 func (e *Executor) cleanStates(requests, state *os.Root, cutoff time.Time) error {
-	names, err := listNames(state)
+	entries, err := listEntries(state)
 	if err != nil {
 		return err
 	}
-	for _, name := range names {
+	for _, en := range entries {
+		name := en.Name()
 		if !old(state, name, cutoff) {
 			continue
 		}
-		if !strings.HasPrefix(name, volume.TempPrefix) {
-			if err := requests.Remove(name); err != nil && !os.IsNotExist(err) {
-				return err
-			}
+		if err := requests.Remove(name); err != nil && !os.IsNotExist(err) {
+			return err
 		}
 		if err := state.Remove(name); err != nil && !os.IsNotExist(err) {
 			return err
 		}
+		e.forget(name)
 	}
 	return nil
+}
+
+func (e *Executor) forget(name string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	delete(e.done, name)
 }

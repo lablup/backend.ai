@@ -34,6 +34,7 @@ type stack struct {
 	root   string
 	key    storageproxy.Key
 	api    *httptest.Server
+	a      *app.API
 	worker *app.Worker
 }
 
@@ -65,7 +66,7 @@ func newStack(t *testing.T) *stack {
 	}
 	srv := httptest.NewServer(a.Handler())
 	t.Cleanup(srv.Close)
-	return &stack{t: t, root: root, key: key, api: srv, worker: w}
+	return &stack{t: t, root: root, key: key, api: srv, a: a, worker: w}
 }
 
 func (s *stack) post(path string, v any) (int, []byte) {
@@ -191,7 +192,8 @@ func TestCreateAndPurgeThroughTheApiAndTheWorker(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(s.root, want)); !os.IsNotExist(err) {
 		t.Errorf("the folder remains: %v", err)
 	}
-	// The pass wrote the heartbeat the api answers with.
+	// The pass wrote the heartbeat the api answers with once it reads it.
+	s.a.RefreshHeartbeats()
 	code, body := s.post("/v1/operations/search", map[string]any{"operation_ids": []string{purge.OperationID}})
 	if code != http.StatusOK || bytes.Contains(body, []byte("1970-01-01")) {
 		t.Errorf("heartbeat missing from %s", body)
@@ -210,8 +212,8 @@ func TestRequestWithAWrongHMACThroughTheApiIsNotRun(t *testing.T) {
 	}
 	s.pass()
 	st := s.operation(create.OperationID, 1)
-	if st == nil || st.State != storageproxy.StateFailed || st.ErrorCode != volume.CodeBadSignature {
-		t.Fatalf("state = %+v, want failed with %s", st, volume.CodeBadSignature)
+	if st == nil || st.State != storageproxy.StateFailed || st.ErrorCode != storageproxy.CodeBadSignature {
+		t.Fatalf("state = %+v, want failed with %s", st, storageproxy.CodeBadSignature)
 	}
 	if _, err := os.Lstat(filepath.Join(s.root, "user")); !os.IsNotExist(err) {
 		t.Errorf("the request was run: %v", err)

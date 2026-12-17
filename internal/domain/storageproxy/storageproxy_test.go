@@ -780,3 +780,23 @@ func TestErrorCodes(t *testing.T) {
 		t.Errorf("got %s", got)
 	}
 }
+
+func TestErrorCodesAreValidInAFailedState(t *testing.T) {
+	for _, code := range []string{
+		storageproxy.CodeInvalidPath, storageproxy.CodePathConflict, storageproxy.CodeSourceNotFound,
+		storageproxy.CodeVFolderNotFound, storageproxy.CodeOwnerMismatch, storageproxy.CodePermissionDenied,
+		storageproxy.CodeUnsupportedFile, storageproxy.CodeChanged, storageproxy.CodeInternal,
+		storageproxy.CodeBadSignature, storageproxy.CodeUnknownKeyVersion, storageproxy.CodeTTLTooLong,
+		storageproxy.CodeTargetMismatch, storageproxy.CodeVolumeMismatch, storageproxy.CodeSuperseded,
+		storageproxy.CodeInterrupted,
+	} {
+		s := storageproxy.OperationState{
+			OperationID: "refresh_usage:vol1:2027-01-15T08:00:00Z", Attempt: 1, KeyVersion: 1,
+			StorageProxyID: uuid.UUID{1}, Volume: "vol1", State: storageproxy.StateFailed, ErrorCode: code,
+			Message: strings.Repeat("m", storageproxy.MaxMessageLen),
+		}
+		if err := s.Validate(); err != nil {
+			t.Errorf("%s: %v", code, err)
+		}
+	}
+}

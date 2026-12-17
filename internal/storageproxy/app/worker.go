@@ -20,6 +20,7 @@ const (
 	defaultScanInterval      = time.Second
 	defaultHeartbeatInterval = 5 * time.Second
 	defaultCleanupInterval   = 10 * time.Minute
+	defaultRetention         = 48 * time.Hour
 	minInterval              = 10 * time.Millisecond
 )
 
@@ -57,6 +58,8 @@ type WorkerOptions struct {
 	CleanupInterval time.Duration
 	// Retention is how long a finished request and its state file stay. Zero means 48h.
 	Retention time.Duration
+	// ShutdownTimeout is how long a running operation may go on after the stop. Zero means 30s.
+	ShutdownTimeout time.Duration
 	// Now is the clock. Nil means time.Now.
 	Now func() time.Time
 	// Log is the logger. Nil means slog.Default.
@@ -79,6 +82,7 @@ func (o WorkerOptions) Complete() (WorkerOptions, error) {
 		{"scan interval", &o.ScanInterval, defaultScanInterval},
 		{"heartbeat interval", &o.HeartbeatInterval, defaultHeartbeatInterval},
 		{"cleanup interval", &o.CleanupInterval, defaultCleanupInterval},
+		{"shutdown timeout", &o.ShutdownTimeout, defaultShutdownTimeout},
 	} {
 		if *p.v == 0 {
 			*p.v = p.def
@@ -86,6 +90,9 @@ func (o WorkerOptions) Complete() (WorkerOptions, error) {
 		if *p.v < minInterval {
 			return o, fmt.Errorf("%s must be at least %s: %s", p.name, minInterval, *p.v)
 		}
+	}
+	if o.Retention == 0 {
+		o.Retention = defaultRetention
 	}
 	if o.DataGID < 0 {
 		return o, fmt.Errorf("data gid must not be negative: %d", o.DataGID)
@@ -138,7 +145,8 @@ func NewWorker(o WorkerOptions) (*Worker, error) {
 		w.backends = append(w.backends, b)
 		e, err := executor.New(executor.Options{
 			StorageProxyID: o.StorageProxyID, Volume: v.Location, Backend: b, Keys: o.Keys, Files: o.Files,
-			APIUID: o.APIUID, APIGID: o.APIGID, Retention: o.Retention, Now: o.Now, Log: o.Log,
+			APIUID: o.APIUID, APIGID: o.APIGID, Retention: o.Retention, ShutdownTimeout: o.ShutdownTimeout,
+			Now: o.Now, Log: o.Log,
 		})
 		if err == nil {
 			err = e.Init()
@@ -201,12 +209,14 @@ func (w *Worker) Run(ctx context.Context) error {
 	defer func() { _ = w.Close() }()
 	g, _ := routine.NewGroup(ctx)
 	tasks := make(chan task)
-	g.Go(scanner{execs: w.execs, tasks: tasks, interval: w.scan, log: w.log})
+	for _, e := range w.execs {
+		g.Go(scanner{exec: e, tasks: tasks, interval: w.scan, log: w.log})
+		g.Go(ticker{name: "heartbeat", interval: w.heartbeat, log: w.log, work: e.Heartbeat})
+		g.Go(ticker{name: "cleanup", interval: w.cleanup, log: w.log, work: e.Cleanup})
+	}
 	for range w.concurrency {
 		g.Go(runner{tasks: tasks})
 	}
-	g.Go(ticker{name: "heartbeat", interval: w.heartbeat, log: w.log, work: func() error { return eachExec(w.execs, (*executor.Executor).Heartbeat) }})
-	g.Go(ticker{name: "cleanup", interval: w.cleanup, log: w.log, work: func() error { return eachExec(w.execs, (*executor.Executor).Cleanup) }})
 	return g.Wait()
 }
 
@@ -220,9 +230,10 @@ func eachExec(execs []*executor.Executor, f func(*executor.Executor) error) erro
 	return first
 }
 
-// scanner lists the requests of every volume and hands them to the runners.
+// scanner lists the requests of one volume and hands them to the runners. A volume that hangs
+// holds its own scanner and nothing else.
 type scanner struct {
-	execs    []*executor.Executor
+	exec     *executor.Executor
 	tasks    chan<- task
 	interval time.Duration
 	log      *slog.Logger
@@ -234,18 +245,15 @@ func (s scanner) Run(ctx context.Context) error {
 	t := time.NewTicker(s.interval)
 	defer t.Stop()
 	for {
-		for _, e := range s.execs {
-			jobs, err := e.Scan()
-			if err != nil {
-				s.log.Error("storage proxy worker: scan failed", "error", err)
-				continue
-			}
-			for _, j := range jobs {
-				select {
-				case s.tasks <- task{exec: e, job: j}:
-				case <-ctx.Done():
-					return ctx.Err()
-				}
+		jobs, err := s.exec.Scan()
+		if err != nil {
+			s.log.Error("storage proxy worker: scan failed", "error", err)
+		}
+		for _, j := range jobs {
+			select {
+			case s.tasks <- task{exec: s.exec, job: j}:
+			case <-ctx.Done():
+				return ctx.Err()
 			}
 		}
 		select {

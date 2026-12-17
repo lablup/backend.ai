@@ -59,6 +59,7 @@ func newEnv(t *testing.T) *env {
 		Keys:           []storageproxy.Key{e.key},
 		APIUID:         -1,
 		APIGID:         -1,
+		Retention:      48 * time.Hour,
 		Now:            func() time.Time { return *e.clock },
 	})
 	if err != nil {
@@ -334,8 +335,8 @@ func TestPurgeRefusesAPathThatIsNotAVFolder(t *testing.T) {
 	name := e.submit(e.key, purgeReq(2, "project/"+id(9).String()))
 	e.run()
 	s := e.mustState(name, storageproxy.StateFailed)
-	if s.ErrorCode != volume.CodeInvalidPath {
-		t.Errorf("error code = %q, want %q", s.ErrorCode, volume.CodeInvalidPath)
+	if s.ErrorCode != storageproxy.CodeInvalidPath {
+		t.Errorf("error code = %q, want %q", s.ErrorCode, storageproxy.CodeInvalidPath)
 	}
 	if _, err := os.Lstat(filepath.Join(e.root, folderPath(2))); err != nil {
 		t.Errorf("the vfolder was deleted: %v", err)
@@ -367,8 +368,8 @@ func TestUserDirectoryOwnerMismatchFails(t *testing.T) {
 	name := e.submit(e.key, other)
 	e.run()
 	s := e.mustState(name, storageproxy.StateFailed)
-	if s.ErrorCode != volume.CodeOwnerMismatch {
-		t.Errorf("error code = %q, want %q", s.ErrorCode, volume.CodeOwnerMismatch)
+	if s.ErrorCode != storageproxy.CodeOwnerMismatch {
+		t.Errorf("error code = %q, want %q", s.ErrorCode, storageproxy.CodeOwnerMismatch)
 	}
 }
 
@@ -409,8 +410,8 @@ func TestCloneFolderCopiesTheTree(t *testing.T) {
 	missing.CloneSource = folderPath(7)
 	bad := e.submit(e.key, missing)
 	e.run()
-	if f := e.mustState(bad, storageproxy.StateFailed); f.ErrorCode != volume.CodeSourceNotFound {
-		t.Errorf("error code = %q, want %q", f.ErrorCode, volume.CodeSourceNotFound)
+	if f := e.mustState(bad, storageproxy.StateFailed); f.ErrorCode != storageproxy.CodeSourceNotFound {
+		t.Errorf("error code = %q, want %q", f.ErrorCode, storageproxy.CodeSourceNotFound)
 	}
 }
 
@@ -430,8 +431,8 @@ func TestRequestWithABadHMACIsNotRun(t *testing.T) {
 	name := e.put(signed)
 	e.run()
 	s := e.mustState(name, storageproxy.StateFailed)
-	if s.ErrorCode != volume.CodeBadSignature {
-		t.Errorf("error code = %q, want %q", s.ErrorCode, volume.CodeBadSignature)
+	if s.ErrorCode != storageproxy.CodeBadSignature {
+		t.Errorf("error code = %q, want %q", s.ErrorCode, storageproxy.CodeBadSignature)
 	}
 	if _, err := os.Lstat(filepath.Join(e.root, "project")); !os.IsNotExist(err) {
 		t.Errorf("a request with a wrong HMAC was run: %v", err)
@@ -450,14 +451,14 @@ func TestRequestOfAnotherKeyIsNotRun(t *testing.T) {
 	// A key version the worker does not hold.
 	name := e.submit(key(t, 2, 'b'), createReq(2, 1))
 	e.run()
-	if s := e.mustState(name, storageproxy.StateFailed); s.ErrorCode != volume.CodeUnknownKeyVersion {
-		t.Errorf("error code = %q, want %q", s.ErrorCode, volume.CodeUnknownKeyVersion)
+	if s := e.mustState(name, storageproxy.StateFailed); s.ErrorCode != storageproxy.CodeUnknownKeyVersion {
+		t.Errorf("error code = %q, want %q", s.ErrorCode, storageproxy.CodeUnknownKeyVersion)
 	}
 	// The same version with another secret.
 	forged := e.submit(key(t, 1, 'c'), createReq(3, 1))
 	e.run()
-	if s := e.mustState(forged, storageproxy.StateFailed); s.ErrorCode != volume.CodeBadSignature {
-		t.Errorf("error code = %q, want %q", s.ErrorCode, volume.CodeBadSignature)
+	if s := e.mustState(forged, storageproxy.StateFailed); s.ErrorCode != storageproxy.CodeBadSignature {
+		t.Errorf("error code = %q, want %q", s.ErrorCode, storageproxy.CodeBadSignature)
 	}
 	if _, err := os.Lstat(filepath.Join(e.root, "project")); !os.IsNotExist(err) {
 		t.Errorf("a request of another key was run: %v", err)
@@ -473,11 +474,11 @@ func TestRequestForAnotherTargetIsNotRun(t *testing.T) {
 	elsewhere.Volume = "vol2"
 	second := e.submit(e.key, elsewhere)
 	e.run()
-	if s := e.mustState(name, storageproxy.StateFailed); s.ErrorCode != volume.CodeTargetMismatch {
-		t.Errorf("error code = %q, want %q", s.ErrorCode, volume.CodeTargetMismatch)
+	if s := e.mustState(name, storageproxy.StateFailed); s.ErrorCode != storageproxy.CodeTargetMismatch {
+		t.Errorf("error code = %q, want %q", s.ErrorCode, storageproxy.CodeTargetMismatch)
 	}
-	if s := e.mustState(second, storageproxy.StateFailed); s.ErrorCode != volume.CodeVolumeMismatch {
-		t.Errorf("error code = %q, want %q", s.ErrorCode, volume.CodeVolumeMismatch)
+	if s := e.mustState(second, storageproxy.StateFailed); s.ErrorCode != storageproxy.CodeVolumeMismatch {
+		t.Errorf("error code = %q, want %q", s.ErrorCode, storageproxy.CodeVolumeMismatch)
 	}
 	if _, err := os.Lstat(filepath.Join(e.root, "project")); !os.IsNotExist(err) {
 		t.Errorf("a request for another target was run: %v", err)
@@ -549,8 +550,8 @@ func TestOnlyTheLatestUsageRefreshRuns(t *testing.T) {
 	older := refresh("2027-01-15T08:00:00Z")
 	latest := refresh("2027-01-15T08:05:00Z")
 	e.run()
-	if s := e.mustState(older, storageproxy.StateFailed); s.ErrorCode != volume.CodeSuperseded {
-		t.Errorf("error code = %q, want %q", s.ErrorCode, volume.CodeSuperseded)
+	if s := e.mustState(older, storageproxy.StateFailed); s.ErrorCode != storageproxy.CodeSuperseded {
+		t.Errorf("error code = %q, want %q", s.ErrorCode, storageproxy.CodeSuperseded)
 	}
 	e.mustState(latest, storageproxy.StateSucceeded)
 	f, err := volume.ReadFile(e.dir(volume.UsageDir), "usage.json", 1<<16)

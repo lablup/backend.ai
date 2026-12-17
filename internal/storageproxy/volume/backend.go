@@ -9,24 +9,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/storageproxy"
 )
 
-// The error codes of a Failure, which the Storage Proxy worker writes to the failed state.
-const (
-	CodeInvalidPath       = "invalid_path"
-	CodePathConflict      = "path_conflict"
-	CodeSourceNotFound    = "source_not_found"
-	CodeVFolderNotFound   = "vfolder_not_found"
-	CodeOwnerMismatch     = "owner_mismatch"
-	CodePermissionDenied  = "permission_denied"
-	CodeUnsupportedFile   = "unsupported_file"
-	CodeInternal          = "internal"
-	CodeBadSignature      = "bad_signature"
-	CodeUnknownKeyVersion = "unknown_key_version"
-	CodeTTLTooLong        = "ttl_too_long"
-	CodeTargetMismatch    = "target_mismatch"
-	CodeVolumeMismatch    = "volume_mismatch"
-	CodeSuperseded        = "superseded"
-)
-
 // Failure is an error with the error code of a failed state.
 type Failure struct {
 	Code string
@@ -64,6 +46,8 @@ type Clone struct {
 	Folder
 	// Source is the path of the source vfolder, relative to the volume root.
 	Source string
+	// Attempt is the number of the attempt. Each attempt copies into a directory of its own.
+	Attempt int
 }
 
 // Purge is the input of the deletion of a vfolder.

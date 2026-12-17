@@ -16,8 +16,11 @@
 // constant time. BEP-1089 defines no verification of a component token in Go yet, so the token is
 // one value of the Storage Proxy config.
 //
-// The heartbeat of a response is the file `.bai/heartbeat` of the volume the response is about; a
-// response about no volume (the state of an operation, the heartbeat query) holds the oldest of
-// the volumes, so a stopped worker of any volume shows. A volume with no readable heartbeat file
-// has the Unix epoch.
+// The heartbeat of a response is the file `.bai/heartbeat` of the volume the response is about; the
+// state of operations holds the oldest of the volumes the answered states are in, and the heartbeat
+// query the oldest of all, so a stopped worker shows. A response never reads the heartbeat file:
+// RefreshHeartbeat reads one volume into a value, and the app runs it for each volume on a timer, so a
+// volume that hangs does not hold the answers of the others. A volume with no readable heartbeat
+// file, or not read yet, has the Unix epoch. The state directory is listed again only when it changed,
+// and the states that are not `running` are kept once parsed. A request body over MaxFileSize is refused.
 package server

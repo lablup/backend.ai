@@ -18,6 +18,12 @@
 // A Backend returns a *Failure for an error the caller reports as the error code of a failed state;
 // any other error is reported as an internal failure.
 //
+// Operations on the same vfolder run one at a time inside the process. A clone copies into a directory
+// of its own for each attempt, `<vfolder path>.partial-<attempt>`, which the purge of the vfolder
+// deletes too. A clone reads the source through handles opened relative to their parent and checks them
+// with os.SameFile, so a link swapped in during the copy is not followed; a link of the source is
+// copied as a link.
+//
 // The vfs backend places a vfolder at `<kind>/<scope id>/<vfolder id>`, with `<kind>` `user` or
 // `project`. A backend for CephFS and others implements Backend and is chosen by the volume config.
 package volume

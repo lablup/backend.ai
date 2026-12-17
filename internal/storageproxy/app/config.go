@@ -72,6 +72,7 @@ type WorkerFile struct {
 	HeartbeatInterval Duration `json:"heartbeat_interval"`
 	CleanupInterval   Duration `json:"cleanup_interval"`
 	Retention         Duration `json:"retention"`
+	ShutdownTimeout   Duration `json:"shutdown_timeout"`
 }
 
 // File is the config file of the Storage Proxy.
@@ -201,5 +202,6 @@ func (f File) WorkerOptions() (WorkerOptions, error) {
 		HeartbeatInterval: time.Duration(w.HeartbeatInterval),
 		CleanupInterval:   time.Duration(w.CleanupInterval),
 		Retention:         time.Duration(w.Retention),
+		ShutdownTimeout:   time.Duration(w.ShutdownTimeout),
 	}, nil
 }

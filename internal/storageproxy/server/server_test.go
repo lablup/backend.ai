@@ -32,6 +32,7 @@ type env struct {
 	t    *testing.T
 	root string
 	h    http.Handler
+	srv  *server.Handler
 	key  storageproxy.Key
 	now  time.Time
 }
@@ -54,7 +55,7 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &env{t: t, root: root, h: h.Routes(), key: k, now: time.Now()}
+	return &env{t: t, root: root, h: h.Routes(), srv: h, key: k, now: time.Now()}
 }
 
 func (e *env) call(method, path, auth string, body []byte) *httptest.ResponseRecorder {
@@ -335,6 +336,7 @@ func TestListOperationsPassesTheLatestStateThrough(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(e.root, ".bai", "heartbeat"), data, 0o644); err != nil {
 		t.Fatal(err)
 	}
+	e.srv.RefreshHeartbeat(volumeName)
 	unknown := "purge_folder:" + id(6).String()
 	w := e.post("/v1/operations/search", map[string]any{"operation_ids": []string{op, unknown}})
 	if w.Code != http.StatusOK {
@@ -374,5 +376,74 @@ func TestListOperationsPassesTheLatestStateThrough(t *testing.T) {
 	hw := e.call(http.MethodGet, "/v1/heartbeat", "Bearer "+token, nil)
 	if hw.Code != http.StatusOK || !strings.Contains(hw.Body.String(), "2027-01-15T08:00:00Z") {
 		t.Errorf("heartbeat: status = %d, body %s", hw.Code, hw.Body)
+	}
+}
+
+func TestMissingManagementDirectoryIsAnInternalError(t *testing.T) {
+	e := newEnv(t)
+	if err := os.RemoveAll(filepath.Join(e.root, ".bai")); err != nil {
+		t.Fatal(err)
+	}
+	if w := e.post("/v1/folders", e.request(1, nil)); w.Code != http.StatusInternalServerError {
+		t.Errorf("status = %d, body %s, want 500", w.Code, w.Body)
+	}
+	if w := e.post("/v1/operations/search", map[string]any{"operation_ids": []string{"create_folder:" + id(2).String()}}); w.Code != http.StatusInternalServerError {
+		t.Errorf("search status = %d, body %s, want 500", w.Code, w.Body)
+	}
+}
+
+func TestBodyOverTheLimitIsRefused(t *testing.T) {
+	e := newEnv(t)
+	body := bytes.Repeat([]byte(" "), 70<<10)
+	body = append(body, []byte("{}")...)
+	if w := e.call(http.MethodPost, "/v1/folders", "Bearer "+token, body); w.Code != http.StatusBadRequest {
+		t.Errorf("status = %d, body %s, want 400", w.Code, w.Body)
+	}
+}
+
+func TestHeartbeatOfTheAnsweredVolumesOnly(t *testing.T) {
+	stale, fresh := t.TempDir(), t.TempDir()
+	for _, r := range []string{stale, fresh} {
+		if err := volume.InitManagement(r, -1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	k, err := storageproxy.NewKey(1, bytes.Repeat([]byte{'k'}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := server.New(server.Options{
+		StorageProxyID: id(1), Token: token,
+		Volumes: []volume.Location{{Name: "stale", Root: stale}, {Name: "fresh", Root: fresh}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	beat := func(root string, t0 time.Time) {
+		data, _ := json.Marshal(storageproxy.Heartbeat{UpdatedAt: t0})
+		if err := os.WriteFile(filepath.Join(root, ".bai", "heartbeat"), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old, recent := time.Unix(1_700_000_000, 0).UTC(), time.Unix(1_800_000_000, 0).UTC()
+	beat(stale, old)
+	beat(fresh, recent)
+	h.RefreshHeartbeat("stale")
+	h.RefreshHeartbeat("fresh")
+	op := "create_folder:" + id(2).String()
+	st := storageproxy.OperationState{OperationID: op, Attempt: 1, StorageProxyID: id(1), Volume: "fresh", State: storageproxy.StateSucceeded, RelativePath: "user/x/y"}
+	signed, _ := storageproxy.SignState(k, st)
+	data, _ := signed.Encode()
+	if err := os.WriteFile(filepath.Join(fresh, ".bai", "state", storageproxy.FileName(op, 1)), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e := &env{t: t, h: h.Routes()}
+	w := e.post("/v1/operations/search", map[string]any{"operation_ids": []string{op}})
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"updated_at":"2027-01-15T08:00:00Z"`) {
+		t.Errorf("state in the fresh volume: status %d, body %s, want the fresh heartbeat", w.Code, w.Body)
+	}
+	w = e.call(http.MethodGet, "/v1/heartbeat", "Bearer "+token, nil)
+	if !strings.Contains(w.Body.String(), "2023-11-14") {
+		t.Errorf("heartbeat query = %s, want the oldest volume", w.Body)
 	}
 }
