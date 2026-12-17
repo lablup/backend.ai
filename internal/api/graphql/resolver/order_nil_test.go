@@ -28,7 +28,8 @@ func TestAnEmptyOrderByIsNotTheDefaultOrder(t *testing.T) {
 // An omitted orderBy gives a nil order in every search, aggregate and nested list, and an empty
 // one stays an empty list.
 func TestEveryOrdersFunctionReadsAnOmittedOrderByAsNil(t *testing.T) {
-	if entityLabelOrders(nil) != nil || fairShareOrders(nil) != nil || projectOrders(nil) != nil ||
+	if entityLabelOrders(nil) != nil || fairShareOrders(nil) != nil || fairShareOrders(domainOrderKeys(nil)) != nil ||
+		fairShareOrders(projectOrderKeys(nil)) != nil || fairShareOrders(userOrderKeys(nil)) != nil || projectOrders(nil) != nil ||
 		userOrders(nil) != nil || deploymentOrders(nil) != nil || artifactOrders(nil) != nil ||
 		artifactRegistryOrders(nil) != nil || containerRegistryOrders(nil) != nil ||
 		containerRegistryNamespaceOrders(nil) != nil || credentialOrders(nil) != nil ||

@@ -102,6 +102,9 @@ func projectScopedFilter(f gen.ScopedProjectFairShareFilter) fairshare.Filter {
 }
 
 func projectOrderKeys(list []*gen.ProjectFairShareOrderBy) []orderKey {
+	if list == nil {
+		return nil
+	}
 	out := make([]orderKey, 0, len(list))
 	for _, o := range list {
 		out = append(out, orderKey{factor: o.FairShareFactor, createdAt: o.CreatedAt})

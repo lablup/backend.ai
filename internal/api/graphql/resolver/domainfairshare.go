@@ -102,6 +102,9 @@ func domainScopedFilter(f gen.ScopedDomainFairShareFilter) fairshare.Filter {
 }
 
 func domainOrderKeys(list []*gen.DomainFairShareOrderBy) []orderKey {
+	if list == nil {
+		return nil
+	}
 	out := make([]orderKey, 0, len(list))
 	for _, o := range list {
 		out = append(out, orderKey{factor: o.FairShareFactor, createdAt: o.CreatedAt})

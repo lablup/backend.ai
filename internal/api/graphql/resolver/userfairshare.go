@@ -121,6 +121,9 @@ func userScopedFilter(f gen.ScopedUserFairShareFilter) fairshare.Filter {
 }
 
 func userOrderKeys(list []*gen.UserFairShareOrderBy) []orderKey {
+	if list == nil {
+		return nil
+	}
 	out := make([]orderKey, 0, len(list))
 	for _, o := range list {
 		out = append(out, orderKey{factor: o.FairShareFactor, createdAt: o.CreatedAt})
