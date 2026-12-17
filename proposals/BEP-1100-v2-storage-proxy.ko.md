@@ -85,7 +85,7 @@ vfolder Machine 의 Step 은 DB 의 값(관측, purge 요청)만 읽어 전이�
 | 요청 | 이름 `<작업 id>.<시도 번호>`, exclusive create. HMAC 은 정규화한 요청 본문 전체(작업 종류, vfolder id, quota scope, 클론 원본, 한도, 경로, 요청자 uid, 시도 번호, 만료, Storage Proxy id)를 묶음. 만료는 상태 파일의 보관 기간보다 짧음. `failed` 나 lease 가 끊긴 작업의 다시 요청은 Manager worker 가 다음 시도 번호로 함 |
 | 검증 | Storage Proxy worker 가 `O_NOFOLLOW`, 일반 파일, 소유자 api uid, 크기 상한, 엄격한 JSON, HMAC, 만료를 확인한 뒤 실행 |
 | claim | `state/<작업 id>.<시도 번호>` 의 exclusive create 로 Storage Proxy worker 하나만 실행. `running` 은 lease 를 갱신하고 시각은 `utimes(NULL)` 후 다시 읽은 NFS 서버의 mtime. 시도마다 임시 대상에 기록하고 claim 을 다시 확인한 뒤 rename 으로 확정. claim 직후 요청 만료를 다시 확인하여 만료된 요청은 실행하지 않고 상태를 오류 코드 `expired` 의 `failed` 로 변경하며 다음 시도가 이어받음. volume 하나는 Storage Proxy worker 하나가 맡고 `.bai/worker.lock` 에 exclusive `flock` 을 잡으며 두 번째 worker 는 기동 때 실패. NFSv3 는 NLM 이 필요(`nolock`, `local_lock` 금지)하고 NFSv4 는 lease 가 만료되면 잠금을 잃음 |
-| 지연, 쌓임 | Storage Proxy worker 가 `requests/` 를 주기적으로 읽고 동시 실행 수 상한(`Options`) 안에서 실행. 만료가 지난 요청은 실행하지 않고 삭제. Manager worker 는 같은 작업 id 의 끝나지 않은 작업이 있으면 새 시도를 요청하지 않음. NFS attribute cache 때문에 Storage Proxy api 와 worker 는 같은 호스트에 둠 |
+| 지연, 쌓임 | Storage Proxy worker 가 `requests/` 를 주기적으로 읽고 동시 실행 수 상한(`Options`) 안에서 실행. claim 전에 만료가 지난 요청은 실행하지 않고 삭제. Manager worker 는 같은 작업 id 의 끝나지 않은 작업이 있으면 새 시도를 요청하지 않음. NFS attribute cache 때문에 Storage Proxy api 와 worker 는 같은 호스트에 둠 |
 | 정리 | 끝난 요청과 상태 파일은 Manager 가 기록한 뒤 보관 기간이 지나면 Storage Proxy worker 가 삭제 |
 
 기각한 대안: Storage Proxy api 와 worker 사이 unix socket. Storage Proxy worker 에 들어오는 경로가 생기고 요청 상태가 메모리에 있습니다.

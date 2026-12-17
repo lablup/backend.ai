@@ -9,8 +9,9 @@ import (
 	"github.com/lablup/backend.ai/internal/storageproxy/volume"
 )
 
-// codeExpired is the code of a request that is deleted, not reported.
-const codeExpired = "expired"
+// deleteExpired marks a request that expired before its claim: it is deleted, not reported. It is
+// not an error code of a state.
+const deleteExpired = "delete_expired"
 
 // This file is the one place of the executor that tells errors apart with errors.Is and
 // errors.As (the error boundary of .golangci.yml): why a request failed its verification, why
@@ -20,7 +21,7 @@ const codeExpired = "expired"
 func verifyFailure(err error) (code, msg string) {
 	switch {
 	case errors.Is(err, storageproxy.ErrExpired):
-		return codeExpired, ""
+		return deleteExpired, ""
 	case errors.Is(err, storageproxy.ErrBadSignature):
 		return storageproxy.CodeBadSignature, "the HMAC of the request does not match"
 	case errors.Is(err, storageproxy.ErrTTLTooLong):

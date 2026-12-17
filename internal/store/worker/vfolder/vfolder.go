@@ -1,6 +1,6 @@
-// Package workervfolder is the store of the worker of the vfolder: the Storage Proxy requests,
-// the reports they get, and the transitions the reports cause. It imports internal/domain and
-// internal/store/common.
+// Package workervfolder is the store of the worker of the vfolder and of its user directories: the
+// Storage Proxy requests, the reports they get, and the transitions the reports cause. It imports
+// internal/domain and internal/store/common.
 package workervfolder
 
 import (
@@ -372,7 +372,15 @@ func (p purger) Purge(ctx context.Context, tx pgx.Tx) (bool, error) {
 			return false, err
 		}
 	}
-	if _, err := p.s.objects.PurgeTargets(ctx, tx, []entity.RuntimeID{p.id.Runtime()}); err != nil {
+	directories, err := p.s.q.UserDirectoryIDs(ctx, tx, []uuid.UUID{p.id.UUID()})
+	if err != nil {
+		return false, fmt.Errorf("read the user directories of the vfolder %s: %w", p.id, err)
+	}
+	targets := []entity.RuntimeID{p.id.Runtime()}
+	for _, d := range directories {
+		targets = append(targets, directoryTarget(d))
+	}
+	if _, err := p.s.objects.PurgeTargets(ctx, tx, targets); err != nil {
 		return false, fmt.Errorf("delete the storage operations of the vfolder %s: %w", p.id, err)
 	}
 	n, err := p.s.q.DeleteVFolder(ctx, tx, p.id)

@@ -346,7 +346,7 @@ func (e *Executor) run(stop, op context.Context, j Job) error {
 		return nil
 	}
 	v := e.verify(file.Data, id, parsed.KeyVersion)
-	if v.code == codeExpired {
+	if v.code == deleteExpired {
 		return requests.Remove(j.Name)
 	}
 	if v.code == "" && !e.latestUsage(v.req) {

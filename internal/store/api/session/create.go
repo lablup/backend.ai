@@ -15,6 +15,8 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/domain/storageproxy"
+	"github.com/lablup/backend.ai/internal/domain/vfolder"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/session/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -34,6 +36,7 @@ func (s *Store) Create(ctx context.Context, in session.CreateInput) (session.Ses
 		return session.Session{}, err
 	}
 	s.std.Wakeup.Notify(session.Type())
+	s.std.Wakeup.Notify(vfolder.UserDirectoryType())
 	return out, nil
 }
 
@@ -85,7 +88,7 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 	if err != nil {
 		return session.Session{}, err
 	}
-	return row.Create(ctx, w.s.graph, tx, createSpec{s: w.s, in: w.in, c: c, kernels: new([]uuid.UUID)})
+	return row.Create(ctx, w.s.graph, tx, createSpec{s: w.s, in: w.in, c: c, kernels: new([]uuid.UUID), directories: new([]history.StateChange)})
 }
 
 // createSpec is the row.EntityCreator of a session. Record writes the first desired state and
@@ -96,6 +99,8 @@ type createSpec struct {
 	c  created
 	// kernels collects the ids of the kernels Insert makes, for the first history rows.
 	kernels *[]uuid.UUID
+	// directories collects the history rows of the user directories Insert makes or resets.
+	directories *[]history.StateChange
 }
 
 func (sp createSpec) Insert(ctx context.Context, tx pgx.Tx) (session.Session, error) {
@@ -140,6 +145,9 @@ func (sp createSpec) Insert(ctx context.Context, tx pgx.Tx) (session.Session, er
 	if err := sp.insertGroups(ctx, tx, out.ID); err != nil {
 		return session.Session{}, err
 	}
+	if err := sp.recordUserDirectories(ctx, tx, out.ID); err != nil {
+		return session.Session{}, err
+	}
 	if len(sp.in.Dependencies) > 0 {
 		ids := make([]uuid.UUID, len(sp.in.Dependencies))
 		for i, d := range sp.in.Dependencies {
@@ -159,6 +167,50 @@ func (sp createSpec) Insert(ctx context.Context, tx pgx.Tx) (session.Session, er
 		}
 	}
 	return out, nil
+}
+
+// recordUserDirectories records the directory of the owner of the session in each `.local` vfolder
+// of a project the session mounts that is ready (BEP-1100): a missing row as creating, and a failed
+// row not caused by another owner as creating again (`reset`). The earlier operation of a reset row
+// is forgotten, so the worker requests the next attempt. The rows go to the history in Record.
+func (sp createSpec) recordUserDirectories(ctx context.Context, tx pgx.Tx, id entity.SessionID) error {
+	wrap := func(err error) error { return db.TranslateError(err, session.Type(), errcode.Create) }
+	q := sp.s.q
+	made, err := q.RecordUserDirectories(ctx, tx, sqlgen.RecordUserDirectoriesParams{UserID: sp.c.userID.UUID(), SessionID: id})
+	if err != nil {
+		return wrap(err)
+	}
+	reset, err := q.ResetUserDirectories(ctx, tx, sqlgen.ResetUserDirectoriesParams{
+		UserID: sp.c.userID.UUID(), OwnerMismatch: storageproxy.CodeOwnerMismatch, SessionID: id,
+	})
+	if err != nil {
+		return wrap(err)
+	}
+	if len(reset) > 0 {
+		ids := make([]uuid.UUID, 0, len(reset))
+		for _, d := range reset {
+			ids = append(ids, d.UUID())
+		}
+		if err := q.ForgetUserDirectoryOperations(ctx, tx, ids); err != nil {
+			return wrap(err)
+		}
+		if err := q.EndUserDirectoryAttempts(ctx, tx, ids); err != nil {
+			return wrap(err)
+		}
+	}
+	for _, d := range made {
+		*sp.directories = append(*sp.directories, history.StateChange{Target: directoryTarget(d), To: vfolder.StateCreating})
+	}
+	for _, d := range reset {
+		*sp.directories = append(*sp.directories, history.StateChange{
+			Target: directoryTarget(d), From: vfolder.StateFailed, To: vfolder.StateCreating, Phase: vfolder.PhaseResetUserDirectory,
+		})
+	}
+	return nil
+}
+
+func directoryTarget(id entity.UserDirectoryID) entity.RuntimeID {
+	return entity.RuntimeID{Type: id.FieldType(), UUID: id.UUID()}
 }
 
 // insertGroups writes the kernel groups of the plan with their environment, slots and mounts,
@@ -278,6 +330,7 @@ func (sp createSpec) Record(ctx context.Context, tx pgx.Tx, v session.Session) e
 		id := entity.NewFieldID[entity.KernelKind](k)
 		states = append(states, history.StateChange{Target: entity.RuntimeID{Type: id.FieldType(), UUID: k}, To: lifecycle.State("pending")})
 	}
+	states = append(states, *sp.directories...)
 	return sp.s.history.Record(ctx, tx, history.Changes{States: states})
 }
 
