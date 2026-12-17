@@ -139,7 +139,7 @@ func TestPurgeAnswersWithoutReadingTheResources(t *testing.T) {
 	}
 }
 
-func TestRelationFiltersAreRejected(t *testing.T) {
+func TestRelationFiltersAreConverted(t *testing.T) {
 	mux, f := newAPI(t)
 	for _, rel := range []string{"domains", "projects", "users", "sessions", "deployments"} {
 		filter := `{"` + rel + `":{"exists":true}}`
@@ -148,26 +148,16 @@ func TestRelationFiltersAreRejected(t *testing.T) {
 			"/aggregate": `{"filter":` + filter + `}`,
 			"/search#or": `{"filter":{"OR":[` + filter + `]}}`,
 		} {
-			if status, _ := do(mux, http.MethodPost, strings.TrimSuffix(path, "#or"), body); status != http.StatusBadRequest {
-				t.Errorf("%s on %s: status = %d, want 400", rel, path, status)
+			if status, _ := do(mux, http.MethodPost, strings.TrimSuffix(path, "#or"), body); status != http.StatusOK {
+				t.Errorf("%s on %s: status = %d, want 200", rel, path, status)
 			}
 		}
 	}
-	if f.Searched.Filter.EntityID != nil {
-		t.Errorf("a rejected filter reached the store: %+v", f.Searched)
+	if status, _ := do(mux, http.MethodPost, "/search", `{"filter":{"OR":[{"deployments":{"exists":true}}]}}`); status != http.StatusOK {
+		t.Fatalf("status = %d, want 200", status)
 	}
-}
-
-func TestRelationFiltersAreRejectedUnderNotAndAnd(t *testing.T) {
-	mux, _ := newAPI(t)
-	rel := `{"users":{"exists":true}}`
-	for path, body := range map[string]string{
-		"/search":    `{"filter":{"NOT":[` + rel + `]}}`,
-		"/aggregate": `{"filter":{"AND":[{"is_active":true},{"AND":[` + rel + `]}]}}`,
-	} {
-		if status, _ := do(mux, http.MethodPost, path, body); status != http.StatusBadRequest {
-			t.Errorf("%s: status = %d, want 400", path, status)
-		}
+	if len(f.Searched.Filter.Or) != 1 || f.Searched.Filter.Or[0].Deployments == nil || f.Searched.Filter.Or[0].Deployments.Exists == nil {
+		t.Errorf("the nested filter lost its relation: %+v", f.Searched.Filter)
 	}
 }
 

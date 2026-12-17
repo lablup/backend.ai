@@ -14,6 +14,10 @@
 //   - Purge and PartialBulkPurge call standard.PurgeNow and standard.PartialBulkPurgeNow, which
 //     delete the row at once. A resource group that an agent, a session, a deployment, a
 //     deployment revision or a session template names is a conflict. The resource group has no state.
+//   - The filter reads the relations of the resource group with search.Relation: domains,
+//     projects and users over their relation tables, sessions and deployments over their
+//     resource_group_id column. The filter of a session or a deployment is the one of its
+//     store, copied (sessionFilterCond, deploymentFilterCond) without the filters of its relations.
 //   - GlobalAggregate computes the values in total and by group (search.Spec.Aggregate).
 //   - Info reads the resources of resource groups from their alive agents (pipeline.ReadBulk).
 //   - ScopedSearch searches the resource groups of the domains, projects and users named

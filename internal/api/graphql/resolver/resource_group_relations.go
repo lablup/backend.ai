@@ -650,12 +650,8 @@ func scopedResourceGroupScopes(s gen.ResourceGroupScope) []resourcegroup.Scope {
 	return out
 }
 
-// scopedResourceGroupFilter converts the filter of the scoped search. A filter on a relation
-// is not supported.
+// scopedResourceGroupFilter converts the filter of the scoped search.
 func scopedResourceGroupFilter(f gen.ScopedResourceGroupFilter) (resourcegroup.Filter, error) {
-	if f.Domains != nil || f.Projects != nil || f.Users != nil || f.Sessions != nil || f.Deployments != nil {
-		return resourcegroup.Filter{}, resourcegroupapi.InvalidFilter(resourcegroupapi.UnsupportedRelationFilter)
-	}
 	out := resourcegroup.Filter{
 		EntityID: uuidFilter(f.EntityID), IsActive: f.IsActive, IsPublic: f.IsPublic, IsDefault: f.IsDefault,
 		SchedulingProfileID: uuidFilter(f.SchedulingProfileID), SessionProfileID: uuidFilter(f.SessionProfileID),
@@ -663,6 +659,9 @@ func scopedResourceGroupFilter(f gen.ScopedResourceGroupFilter) (resourcegroup.F
 		Labels: entityLabelRelationFilter(f.Labels),
 	}
 	var err error
+	if err = resourceGroupRelations(&out, f.Domains, f.Projects, f.Users, f.Sessions, f.Deployments); err != nil {
+		return out, err
+	}
 	if out.And, err = nestedScopedResourceGroupFilters(f.And); err != nil {
 		return out, err
 	}

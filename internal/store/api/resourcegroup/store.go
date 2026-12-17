@@ -119,16 +119,13 @@ func New(d Deps) (*Store, error) {
 // buildRelations builds the stores of the relations and of the assignments.
 func (s *Store) buildRelations() error {
 	var err error
-	if s.domains, err = newRelationStore[entity.DomainKind](s, domainSQL{q: s.q}, relationTable[entity.DomainKind]{
-		table: schema.DomainResourceGroupRelations, scope: schema.DomainResourceGroupRelationsDomainID, group: schema.DomainResourceGroupRelationsResourceGroupID}); err != nil {
+	if s.domains, err = newRelationStore[entity.DomainKind](s, domainSQL{q: s.q}, domainRelationTable()); err != nil {
 		return err
 	}
-	if s.projects, err = newRelationStore[entity.ProjectKind](s, projectSQL{q: s.q}, relationTable[entity.ProjectKind]{
-		table: schema.ProjectResourceGroupRelations, scope: schema.ProjectResourceGroupRelationsProjectID, group: schema.ProjectResourceGroupRelationsResourceGroupID}); err != nil {
+	if s.projects, err = newRelationStore[entity.ProjectKind](s, projectSQL{q: s.q}, projectRelationTable()); err != nil {
 		return err
 	}
-	if s.users, err = newRelationStore[entity.UserKind](s, userSQL{q: s.q}, relationTable[entity.UserKind]{
-		table: schema.UserResourceGroupRelations, scope: schema.UserResourceGroupRelationsUserID, group: schema.UserResourceGroupRelationsResourceGroupID}); err != nil {
+	if s.users, err = newRelationStore[entity.UserKind](s, userSQL{q: s.q}, userRelationTable()); err != nil {
 		return err
 	}
 	if s.volumes, err = newStorageVolumeStore(s); err != nil {

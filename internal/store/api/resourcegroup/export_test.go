@@ -15,3 +15,6 @@ func SpecOf(s *Store) (*search.Spec, search.OrderMap[resourcegroup.OrderField]) 
 func SessionSpecOf(s *Store) (*search.Spec, search.OrderMap[session.OrderField]) {
 	return s.sessions.spec, s.sessions.orders
 }
+
+// FilterCond exposes the condition of a filter to the tests.
+func FilterCond(f resourcegroup.Filter) search.Cond { return filterCond(f) }

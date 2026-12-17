@@ -107,11 +107,19 @@ func TestScopedResourceGroupsConvertsTheScopes(t *testing.T) {
 	}
 }
 
-func TestScopedResourceGroupsRejectsARelationFilter(t *testing.T) {
+func TestScopedResourceGroupsConvertsTheRelationFilters(t *testing.T) {
 	f := resourcegroupapitest.New()
-	r := postResourceGroup(t, f, `{ scopedResourceGroups(scope: {domainIds: ["`+uuid.Must(uuid.NewV7()).String()+`"]}, filter: {domains: {exists: true}}) { totalCount } }`)
-	if len(r.Errors) != 1 || len(f.Scoped) != 0 {
-		t.Errorf("errors = %+v, scoped = %+v", r.Errors, f.Scoped)
+	r := postResourceGroup(t, f, `{ scopedResourceGroups(scope: {domainIds: ["`+uuid.Must(uuid.NewV7()).String()+`"]}, filter: {domains: {exists: true}, sessions: {some: {name: {equals: "s1"}}}, deployments: {none: {name: {equals: "d1"}}}}) { totalCount } }`)
+	notNull(t, r, "scopedResourceGroups")
+	fl := f.ScopedIn.Filter
+	if fl.Domains == nil || fl.Domains.Exists == nil || !*fl.Domains.Exists {
+		t.Errorf("domains = %+v", fl.Domains)
+	}
+	if fl.Sessions == nil || fl.Sessions.Some == nil || fl.Sessions.Some.Name == nil {
+		t.Errorf("sessions = %+v", fl.Sessions)
+	}
+	if fl.Deployments == nil || fl.Deployments.None == nil || fl.Deployments.None.Name == nil {
+		t.Errorf("deployments = %+v", fl.Deployments)
 	}
 }
 

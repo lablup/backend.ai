@@ -58,6 +58,23 @@ func filterCond(f resourcegroup.Filter) search.Cond {
 	if f.Labels != nil {
 		cs = append(cs, search.Labels(resourcegroup.Type(), *f.Labels))
 	}
+	if f.Domains != nil {
+		cs = append(cs, scopeRelation(domainRelationTable()).Cond(*f.Domains))
+	}
+	if f.Projects != nil {
+		cs = append(cs, scopeRelation(projectRelationTable()).Cond(*f.Projects))
+	}
+	if f.Users != nil {
+		cs = append(cs, scopeRelation(userRelationTable()).Cond(*f.Users))
+	}
+	if f.Sessions != nil {
+		cs = append(cs, search.NewRelation(sessionRelationCond,
+			search.Link{Child: schema.SessionsResourceGroupID, Parent: schema.ResourceGroupsID, ID: schema.SessionsID}).Cond(*f.Sessions))
+	}
+	if f.Deployments != nil {
+		cs = append(cs, search.NewRelation(deploymentRelationCond,
+			search.Link{Child: schema.DeploymentsResourceGroupID, Parent: schema.ResourceGroupsID, ID: schema.DeploymentsID}).Cond(*f.Deployments))
+	}
 	if f.And != nil {
 		cs = append(cs, search.And(filterConds(f.And)...))
 	}
