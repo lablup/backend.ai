@@ -123,14 +123,17 @@ type CloneFolderRequest struct {
 	// ExpiresAt The time after which the Storage Proxy worker does not run the request, in Unix seconds.
 	ExpiresAt int64 `json:"expires_at" validate:"min=1"`
 
-	// Hmac Hex HMAC-SHA256 of the normalized request body with the worker key.
+	// Hmac Lower case hex HMAC-SHA256 of the normalized request body with the worker key.
 	Hmac string `json:"hmac" validate:"min=64,max=64"`
+
+	// KeyVersion The version of the worker key that signed the request. Part of the signed body, so a key set can rotate.
+	KeyVersion int `json:"key_version" validate:"min=1,max=1048576"`
 
 	// Limit The size limit of the quota scope in bytes. Leave it out or 0 for no limit.
 	Limit     *QuotaLimit                 `json:"limit,omitempty"`
 	Operation CloneFolderRequestOperation `json:"operation"`
 
-	// OperationId The idempotency key of the operation: 1 to 128 characters of letters, digits, `_`, `:` and `-`, such as `create_folder:<vfolder id>`.
+	// OperationId The idempotency key: `<operation>:<vfolder id>`, `create_user_directory:<vfolder id>:<user id>` or `refresh_usage:<volume>:<time as 2006-01-02T15:04:05Z>`, at most 128 characters. ids are lower case.
 	OperationId  string             `json:"operation_id" validate:"min=1,max=128"`
 	QuotaScopeId openapi_types.UUID `json:"quota_scope_id" validate:"required"`
 
@@ -141,7 +144,7 @@ type CloneFolderRequest struct {
 	StorageProxyId openapi_types.UUID `json:"storage_proxy_id" validate:"required"`
 	VfolderId      openapi_types.UUID `json:"vfolder_id" validate:"required"`
 
-	// Volume The volume the operation runs on.
+	// Volume The volume the operation runs on. ASCII letters, digits, `_` and `-`.
 	Volume string `json:"volume" validate:"min=1,max=64"`
 }
 
@@ -156,14 +159,17 @@ type CreateFolderRequest struct {
 	// ExpiresAt The time after which the Storage Proxy worker does not run the request, in Unix seconds.
 	ExpiresAt int64 `json:"expires_at" validate:"min=1"`
 
-	// Hmac Hex HMAC-SHA256 of the normalized request body with the worker key.
+	// Hmac Lower case hex HMAC-SHA256 of the normalized request body with the worker key.
 	Hmac string `json:"hmac" validate:"min=64,max=64"`
+
+	// KeyVersion The version of the worker key that signed the request. Part of the signed body, so a key set can rotate.
+	KeyVersion int `json:"key_version" validate:"min=1,max=1048576"`
 
 	// Limit The size limit of the quota scope in bytes. Leave it out or 0 for no limit.
 	Limit     *QuotaLimit                  `json:"limit,omitempty"`
 	Operation CreateFolderRequestOperation `json:"operation"`
 
-	// OperationId The idempotency key of the operation: 1 to 128 characters of letters, digits, `_`, `:` and `-`, such as `create_folder:<vfolder id>`.
+	// OperationId The idempotency key: `<operation>:<vfolder id>`, `create_user_directory:<vfolder id>:<user id>` or `refresh_usage:<volume>:<time as 2006-01-02T15:04:05Z>`, at most 128 characters. ids are lower case.
 	OperationId  string             `json:"operation_id" validate:"min=1,max=128"`
 	QuotaScopeId openapi_types.UUID `json:"quota_scope_id" validate:"required"`
 
@@ -174,7 +180,7 @@ type CreateFolderRequest struct {
 	StorageProxyId openapi_types.UUID `json:"storage_proxy_id" validate:"required"`
 	VfolderId      openapi_types.UUID `json:"vfolder_id" validate:"required"`
 
-	// Volume The volume the operation runs on.
+	// Volume The volume the operation runs on. ASCII letters, digits, `_` and `-`.
 	Volume string `json:"volume" validate:"min=1,max=64"`
 }
 
@@ -189,11 +195,14 @@ type CreateUserDirectoryRequest struct {
 	// ExpiresAt The time after which the Storage Proxy worker does not run the request, in Unix seconds.
 	ExpiresAt int64 `json:"expires_at" validate:"min=1"`
 
-	// Hmac Hex HMAC-SHA256 of the normalized request body with the worker key.
-	Hmac      string                              `json:"hmac" validate:"min=64,max=64"`
-	Operation CreateUserDirectoryRequestOperation `json:"operation"`
+	// Hmac Lower case hex HMAC-SHA256 of the normalized request body with the worker key.
+	Hmac string `json:"hmac" validate:"min=64,max=64"`
 
-	// OperationId The idempotency key of the operation: 1 to 128 characters of letters, digits, `_`, `:` and `-`, such as `create_folder:<vfolder id>`.
+	// KeyVersion The version of the worker key that signed the request. Part of the signed body, so a key set can rotate.
+	KeyVersion int                                 `json:"key_version" validate:"min=1,max=1048576"`
+	Operation  CreateUserDirectoryRequestOperation `json:"operation"`
+
+	// OperationId The idempotency key: `<operation>:<vfolder id>`, `create_user_directory:<vfolder id>:<user id>` or `refresh_usage:<volume>:<time as 2006-01-02T15:04:05Z>`, at most 128 characters. ids are lower case.
 	OperationId string `json:"operation_id" validate:"min=1,max=128"`
 
 	// Path The user directory to create, `<vfolder path>.users/<user id>`, relative to the volume root.
@@ -207,7 +216,7 @@ type CreateUserDirectoryRequest struct {
 	StorageProxyId openapi_types.UUID `json:"storage_proxy_id" validate:"required"`
 	VfolderId      openapi_types.UUID `json:"vfolder_id" validate:"required"`
 
-	// Volume The volume the operation runs on.
+	// Volume The volume the operation runs on. ASCII letters, digits, `_` and `-`.
 	Volume string `json:"volume" validate:"min=1,max=64"`
 }
 
@@ -233,7 +242,7 @@ type Heartbeat struct {
 
 // ListOperationsRequest The operation ids to read the state of.
 type ListOperationsRequest struct {
-	OperationIds []string `json:"operation_ids" validate:"min=1,max=100"`
+	OperationIds []string `json:"operation_ids" validate:"min=1,max=100,dive,min=1,max=128"`
 }
 
 // ListOperationsResponse defines model for ListOperationsResponse.
@@ -245,10 +254,13 @@ type ListOperationsResponse struct {
 	Operations []OperationState `json:"operations"`
 }
 
-// OperationAccepted The request is a file in `.bai/requests/`. A request that is already there under the same name is accepted again with no change.
+// OperationAccepted The request is a file in `.bai/requests/`. A request that is already there under the same name with the same bytes is accepted again with no change. The heartbeat is the one of the Storage Proxy worker, so the Manager worker sees a stopped worker.
 type OperationAccepted struct {
-	Attempt     int    `json:"attempt"`
-	OperationId string `json:"operation_id"`
+	Attempt int `json:"attempt"`
+
+	// Heartbeat The time the Storage Proxy worker last updated its heartbeat file.
+	Heartbeat   Heartbeat `json:"heartbeat"`
+	OperationId string    `json:"operation_id"`
 }
 
 // OperationRequestBase The fields every operation request has. The HMAC covers the normalized form of the whole body, with the worker key. The signer writes every field of the contract; a field the operation does not use is its zero value and may be left out. The Storage Proxy api checks the body (no HMAC check, it has no key) and writes the request file from the parsed request.
@@ -259,28 +271,34 @@ type OperationRequestBase struct {
 	// ExpiresAt The time after which the Storage Proxy worker does not run the request, in Unix seconds.
 	ExpiresAt int64 `json:"expires_at" validate:"min=1"`
 
-	// Hmac Hex HMAC-SHA256 of the normalized request body with the worker key.
+	// Hmac Lower case hex HMAC-SHA256 of the normalized request body with the worker key.
 	Hmac string `json:"hmac" validate:"min=64,max=64"`
 
-	// OperationId The idempotency key of the operation: 1 to 128 characters of letters, digits, `_`, `:` and `-`, such as `create_folder:<vfolder id>`.
+	// KeyVersion The version of the worker key that signed the request. Part of the signed body, so a key set can rotate.
+	KeyVersion int `json:"key_version" validate:"min=1,max=1048576"`
+
+	// OperationId The idempotency key: `<operation>:<vfolder id>`, `create_user_directory:<vfolder id>:<user id>` or `refresh_usage:<volume>:<time as 2006-01-02T15:04:05Z>`, at most 128 characters. ids are lower case.
 	OperationId string `json:"operation_id" validate:"min=1,max=128"`
 
 	// StorageProxyId The Storage Proxy that runs the request.
 	StorageProxyId openapi_types.UUID `json:"storage_proxy_id" validate:"required"`
 
-	// Volume The volume the operation runs on.
+	// Volume The volume the operation runs on. ASCII letters, digits, `_` and `-`.
 	Volume string `json:"volume" validate:"min=1,max=64"`
 }
 
-// OperationState The state file of an operation attempt, as the Storage Proxy worker wrote it. The Storage Proxy api passes it through unchanged; the Manager worker verifies the HMAC and treats a state with a wrong HMAC as unreadable.
+// OperationState The state file of an operation attempt, as the Storage Proxy worker signed it. The Storage Proxy api passes it through unchanged; the Manager worker verifies the HMAC and treats a state with a wrong HMAC as unreadable.
 type OperationState struct {
 	Attempt int `json:"attempt"`
 
 	// ErrorCode Set on a failed attempt.
 	ErrorCode *string `json:"error_code,omitempty"`
 
-	// Hmac Hex HMAC-SHA256 of the normalized state with the worker key, under the state context.
+	// Hmac Lower case hex HMAC-SHA256 of the normalized state with the worker key, under the state context.
 	Hmac string `json:"hmac"`
+
+	// KeyVersion The version of the worker key that signed the state.
+	KeyVersion int `json:"key_version"`
 
 	// Message Set on a failed attempt.
 	Message     *string `json:"message,omitempty"`
@@ -326,11 +344,14 @@ type PurgeFolderRequest struct {
 	// ExpiresAt The time after which the Storage Proxy worker does not run the request, in Unix seconds.
 	ExpiresAt int64 `json:"expires_at" validate:"min=1"`
 
-	// Hmac Hex HMAC-SHA256 of the normalized request body with the worker key.
-	Hmac      string                      `json:"hmac" validate:"min=64,max=64"`
-	Operation PurgeFolderRequestOperation `json:"operation"`
+	// Hmac Lower case hex HMAC-SHA256 of the normalized request body with the worker key.
+	Hmac string `json:"hmac" validate:"min=64,max=64"`
 
-	// OperationId The idempotency key of the operation: 1 to 128 characters of letters, digits, `_`, `:` and `-`, such as `create_folder:<vfolder id>`.
+	// KeyVersion The version of the worker key that signed the request. Part of the signed body, so a key set can rotate.
+	KeyVersion int                         `json:"key_version" validate:"min=1,max=1048576"`
+	Operation  PurgeFolderRequestOperation `json:"operation"`
+
+	// OperationId The idempotency key: `<operation>:<vfolder id>`, `create_user_directory:<vfolder id>:<user id>` or `refresh_usage:<volume>:<time as 2006-01-02T15:04:05Z>`, at most 128 characters. ids are lower case.
 	OperationId string `json:"operation_id" validate:"min=1,max=128"`
 
 	// Path The vfolder to delete, relative to the volume root. Its user directories are deleted too.
@@ -340,7 +361,7 @@ type PurgeFolderRequest struct {
 	StorageProxyId openapi_types.UUID `json:"storage_proxy_id" validate:"required"`
 	VfolderId      openapi_types.UUID `json:"vfolder_id" validate:"required"`
 
-	// Volume The volume the operation runs on.
+	// Volume The volume the operation runs on. ASCII letters, digits, `_` and `-`.
 	Volume string `json:"volume" validate:"min=1,max=64"`
 }
 
@@ -358,17 +379,20 @@ type RefreshUsageRequest struct {
 	// ExpiresAt The time after which the Storage Proxy worker does not run the request, in Unix seconds.
 	ExpiresAt int64 `json:"expires_at" validate:"min=1"`
 
-	// Hmac Hex HMAC-SHA256 of the normalized request body with the worker key.
-	Hmac      string                       `json:"hmac" validate:"min=64,max=64"`
-	Operation RefreshUsageRequestOperation `json:"operation"`
+	// Hmac Lower case hex HMAC-SHA256 of the normalized request body with the worker key.
+	Hmac string `json:"hmac" validate:"min=64,max=64"`
 
-	// OperationId The idempotency key of the operation: 1 to 128 characters of letters, digits, `_`, `:` and `-`, such as `create_folder:<vfolder id>`.
+	// KeyVersion The version of the worker key that signed the request. Part of the signed body, so a key set can rotate.
+	KeyVersion int                          `json:"key_version" validate:"min=1,max=1048576"`
+	Operation  RefreshUsageRequestOperation `json:"operation"`
+
+	// OperationId The idempotency key: `<operation>:<vfolder id>`, `create_user_directory:<vfolder id>:<user id>` or `refresh_usage:<volume>:<time as 2006-01-02T15:04:05Z>`, at most 128 characters. ids are lower case.
 	OperationId string `json:"operation_id" validate:"min=1,max=128"`
 
 	// StorageProxyId The Storage Proxy that runs the request.
 	StorageProxyId openapi_types.UUID `json:"storage_proxy_id" validate:"required"`
 
-	// Volume The volume the operation runs on.
+	// Volume The volume the operation runs on. ASCII letters, digits, `_` and `-`.
 	Volume string `json:"volume" validate:"min=1,max=64"`
 }
 
@@ -695,6 +719,76 @@ func (response CreateFolder400ApplicationProblemPlusJSONResponse) VisitCreateFol
 	return err
 }
 
+type CreateFolder401ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateFolder401ApplicationProblemPlusJSONResponse) VisitCreateFolderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateFolder403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateFolder403ApplicationProblemPlusJSONResponse) VisitCreateFolderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateFolder404ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateFolder404ApplicationProblemPlusJSONResponse) VisitCreateFolderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateFolder409ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateFolder409ApplicationProblemPlusJSONResponse) VisitCreateFolderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateFolder421ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateFolder421ApplicationProblemPlusJSONResponse) VisitCreateFolderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(421)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CloneFolderRequestObject struct {
 	Body *CloneFolderJSONRequestBody
 }
@@ -727,6 +821,76 @@ func (response CloneFolder400ApplicationProblemPlusJSONResponse) VisitCloneFolde
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CloneFolder401ApplicationProblemPlusJSONResponse Problem
+
+func (response CloneFolder401ApplicationProblemPlusJSONResponse) VisitCloneFolderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CloneFolder403ApplicationProblemPlusJSONResponse Problem
+
+func (response CloneFolder403ApplicationProblemPlusJSONResponse) VisitCloneFolderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CloneFolder404ApplicationProblemPlusJSONResponse Problem
+
+func (response CloneFolder404ApplicationProblemPlusJSONResponse) VisitCloneFolderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CloneFolder409ApplicationProblemPlusJSONResponse Problem
+
+func (response CloneFolder409ApplicationProblemPlusJSONResponse) VisitCloneFolderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CloneFolder421ApplicationProblemPlusJSONResponse Problem
+
+func (response CloneFolder421ApplicationProblemPlusJSONResponse) VisitCloneFolderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(421)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -767,6 +931,76 @@ func (response PurgeFolder400ApplicationProblemPlusJSONResponse) VisitPurgeFolde
 	return err
 }
 
+type PurgeFolder401ApplicationProblemPlusJSONResponse Problem
+
+func (response PurgeFolder401ApplicationProblemPlusJSONResponse) VisitPurgeFolderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeFolder403ApplicationProblemPlusJSONResponse Problem
+
+func (response PurgeFolder403ApplicationProblemPlusJSONResponse) VisitPurgeFolderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeFolder404ApplicationProblemPlusJSONResponse Problem
+
+func (response PurgeFolder404ApplicationProblemPlusJSONResponse) VisitPurgeFolderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeFolder409ApplicationProblemPlusJSONResponse Problem
+
+func (response PurgeFolder409ApplicationProblemPlusJSONResponse) VisitPurgeFolderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeFolder421ApplicationProblemPlusJSONResponse Problem
+
+func (response PurgeFolder421ApplicationProblemPlusJSONResponse) VisitPurgeFolderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(421)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetHeartbeatRequestObject struct {
 }
 
@@ -784,6 +1018,34 @@ func (response GetHeartbeat200JSONResponse) VisitGetHeartbeatResponse(w http.Res
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHeartbeat401ApplicationProblemPlusJSONResponse Problem
+
+func (response GetHeartbeat401ApplicationProblemPlusJSONResponse) VisitGetHeartbeatResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHeartbeat403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetHeartbeat403ApplicationProblemPlusJSONResponse) VisitGetHeartbeatResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -824,6 +1086,34 @@ func (response ListOperations400ApplicationProblemPlusJSONResponse) VisitListOpe
 	return err
 }
 
+type ListOperations401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListOperations401ApplicationProblemPlusJSONResponse) VisitListOperationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOperations403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListOperations403ApplicationProblemPlusJSONResponse) VisitListOperationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RefreshUsageRequestObject struct {
 	Body *RefreshUsageJSONRequestBody
 }
@@ -860,6 +1150,76 @@ func (response RefreshUsage400ApplicationProblemPlusJSONResponse) VisitRefreshUs
 	return err
 }
 
+type RefreshUsage401ApplicationProblemPlusJSONResponse Problem
+
+func (response RefreshUsage401ApplicationProblemPlusJSONResponse) VisitRefreshUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshUsage403ApplicationProblemPlusJSONResponse Problem
+
+func (response RefreshUsage403ApplicationProblemPlusJSONResponse) VisitRefreshUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshUsage404ApplicationProblemPlusJSONResponse Problem
+
+func (response RefreshUsage404ApplicationProblemPlusJSONResponse) VisitRefreshUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshUsage409ApplicationProblemPlusJSONResponse Problem
+
+func (response RefreshUsage409ApplicationProblemPlusJSONResponse) VisitRefreshUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshUsage421ApplicationProblemPlusJSONResponse Problem
+
+func (response RefreshUsage421ApplicationProblemPlusJSONResponse) VisitRefreshUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(421)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreateUserDirectoryRequestObject struct {
 	Body *CreateUserDirectoryJSONRequestBody
 }
@@ -892,6 +1252,76 @@ func (response CreateUserDirectory400ApplicationProblemPlusJSONResponse) VisitCr
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateUserDirectory401ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateUserDirectory401ApplicationProblemPlusJSONResponse) VisitCreateUserDirectoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateUserDirectory403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateUserDirectory403ApplicationProblemPlusJSONResponse) VisitCreateUserDirectoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateUserDirectory404ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateUserDirectory404ApplicationProblemPlusJSONResponse) VisitCreateUserDirectoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateUserDirectory409ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateUserDirectory409ApplicationProblemPlusJSONResponse) VisitCreateUserDirectoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateUserDirectory421ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateUserDirectory421ApplicationProblemPlusJSONResponse) VisitCreateUserDirectoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(421)
 	_, err := buf.WriteTo(w)
 	return err
 }

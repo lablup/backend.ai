@@ -14,40 +14,57 @@ import (
 // Errors of the verification, wrapped with the reason. ErrInvalid covers a body that is not
 // a request.
 var (
-	ErrBadSignature = errors.New("storage proxy: request signature does not match")
+	ErrBadSignature = errors.New("storage proxy: signature does not match")
 	ErrExpired      = errors.New("storage proxy: request expired")
+	ErrNameMismatch = errors.New("storage proxy: file name does not match the content")
 )
 
 const (
 	minKeyLen = 32
-	// macContext starts the signed bytes, so the same key signs nothing else the same way.
+	// The contexts start the signed bytes, so a request signature is not a state signature.
 	macContext      = "bai-storage-proxy-request-v1\n"
 	stateMacContext = "bai-storage-proxy-state-v1\n"
 
-	defaultMaxFileSize = 64 << 10
-	minMaxFileSize     = 1 << 10
-	maxMaxFileSize     = 4 << 20
+	defaultMaxFileSize   = 64 << 10
+	minMaxFileSize       = 1 << 10
+	maxMaxFileSize       = 4 << 20
+	defaultMaxRequestTTL = time.Hour
+	minMaxRequestTTL     = time.Minute
+	maxMaxRequestTTL     = 24 * time.Hour
 )
 
-// Key is the worker key: the symmetric key that the Manager worker signs with and the
-// Storage Proxy worker verifies with.
+// Key is a worker key: the symmetric key that the Manager worker signs requests with and the
+// Storage Proxy worker verifies with, and the other way round for the state files. It has a
+// version, which the signed body carries so a verifier holding several keys picks one.
 type Key struct {
-	b []byte
+	version int
+	b       []byte
 }
 
-// NewKey copies b into a Key. It has at least 32 bytes.
-func NewKey(b []byte) (Key, error) {
+// NewKey copies b into a Key of the version. The version is 1 or more and b has at least 32 bytes.
+func NewKey(version int, b []byte) (Key, error) {
+	if version < 1 || version > maxKeyVersion {
+		return Key{}, fmt.Errorf("%w: key version %d is not 1 to %d", ErrInvalid, version, maxKeyVersion)
+	}
 	if len(b) < minKeyLen {
 		return Key{}, fmt.Errorf("%w: worker key has %d bytes, at least %d", ErrInvalid, len(b), minKeyLen)
 	}
-	return Key{b: bytes.Clone(b)}, nil
+	return Key{version: version, b: bytes.Clone(b)}, nil
 }
 
-// Options tune the parse of a file.
+// Version is the version of the key.
+func (k Key) Version() int { return k.version }
+
+// Options tune the parse and the verification of the files. Build a Parser or a Verifier from
+// them; both check them with Complete.
 type Options struct {
 	// MaxFileSize is the size in bytes of the largest request, state or heartbeat file. Zero
-	// means 64 KiB; it is 1 KiB to 4 MiB.
+	// means 64 KiB; it is 1 KiB to 4 MiB. The caller reads a file through
+	// io.LimitReader(r, MaxFileSize+1), so a longer file is not read whole and fails the size check.
 	MaxFileSize int
+	// MaxRequestTTL is the longest time a request lives: Verify rejects an expiry later than
+	// now plus it. Zero means 1h; it is 1m to 24h.
+	MaxRequestTTL time.Duration
 }
 
 // Complete fills the defaults and checks the options.
@@ -55,46 +72,64 @@ func (o Options) Complete() (Options, error) {
 	if o.MaxFileSize == 0 {
 		o.MaxFileSize = defaultMaxFileSize
 	}
+	if o.MaxRequestTTL == 0 {
+		o.MaxRequestTTL = defaultMaxRequestTTL
+	}
 	if o.MaxFileSize < minMaxFileSize || o.MaxFileSize > maxMaxFileSize {
 		return Options{}, fmt.Errorf("%w: max file size %d is not %d to %d", ErrInvalid, o.MaxFileSize, minMaxFileSize, maxMaxFileSize)
+	}
+	if o.MaxRequestTTL < minMaxRequestTTL || o.MaxRequestTTL > maxMaxRequestTTL {
+		return Options{}, fmt.Errorf("%w: max request ttl %s is not %s to %s", ErrInvalid, o.MaxRequestTTL, minMaxRequestTTL, maxMaxRequestTTL)
 	}
 	return o, nil
 }
 
-// sum is the HMAC-SHA256 of the context and the canonical body.
-func (k Key) sum(context string, body []byte) ([]byte, error) {
-	if len(k.b) < minKeyLen {
-		return nil, fmt.Errorf("%w: worker key is not set", ErrInvalid)
-	}
+// sum is the HMAC-SHA256 of the context and the canonical body, in lower case hex.
+func (k Key) sum(context string, body []byte) string {
 	m := hmac.New(sha256.New, k.b)
 	m.Write([]byte(context))
 	m.Write(body)
-	return m.Sum(nil), nil
+	return hex.EncodeToString(m.Sum(nil))
 }
 
-func (k Key) mac(r Request) ([]byte, error) {
+func (k Key) check() error {
+	if len(k.b) < minKeyLen {
+		return fmt.Errorf("%w: worker key is not set", ErrInvalid)
+	}
+	return nil
+}
+
+func (k Key) macRequest(r Request) (string, error) {
+	if err := k.check(); err != nil {
+		return "", err
+	}
 	body, err := r.Canonical()
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	return k.sum(macContext, body)
+	return k.sum(macContext, body), nil
 }
 
-func (k Key) macState(s OperationState) ([]byte, error) {
+func (k Key) macState(s OperationState) (string, error) {
+	if err := k.check(); err != nil {
+		return "", err
+	}
 	body, err := s.Canonical()
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	return k.sum(stateMacContext, body)
+	return k.sum(stateMacContext, body), nil
 }
 
-// Sign validates the request and returns it with the HMAC of its canonical form, in hex.
+// Sign sets the key version of the request, validates it and returns it with the HMAC of its
+// canonical form.
 func Sign(key Key, r Request) (SignedRequest, error) {
-	sum, err := key.mac(r)
+	r.KeyVersion = key.version
+	sum, err := key.macRequest(r)
 	if err != nil {
 		return SignedRequest{}, err
 	}
-	return SignedRequest{Request: r, HMAC: hex.EncodeToString(sum)}, nil
+	return SignedRequest{Request: r, HMAC: sum}, nil
 }
 
 // Encode returns the content of the request file.
@@ -102,93 +137,100 @@ func (s SignedRequest) Encode() ([]byte, error) {
 	return json.Marshal(s)
 }
 
-// decodeStrict decodes one JSON value of at most o.MaxFileSize bytes into v. An unknown
-// field, a second value and trailing data are errors.
-func decodeStrict[T any](o Options, data []byte, v *T) error {
-	if len(data) == 0 || len(data) > o.MaxFileSize {
-		return fmt.Errorf("%w: file size %d is not 1 to %d", ErrInvalid, len(data), o.MaxFileSize)
-	}
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(v); err != nil {
-		return fmt.Errorf("%w: %w", ErrInvalid, err)
-	}
-	if len(bytes.TrimSpace(data[dec.InputOffset():])) > 0 {
-		return fmt.Errorf("%w: data after the JSON value", ErrInvalid)
-	}
-	return nil
-}
-
-// ParseRequest parses the content of a request file in strict JSON and validates the request.
-// It does not check the HMAC or the expiry: the Storage Proxy api, which has no key, uses it
-// to take a body and write the request file with Encode.
-func (o Options) ParseRequest(data []byte) (SignedRequest, error) {
-	var s SignedRequest
-	if err := decodeStrict(o, data, &s); err != nil {
-		return SignedRequest{}, err
-	}
-	if err := s.Validate(); err != nil {
-		return SignedRequest{}, err
-	}
-	return s, nil
-}
-
-// Verifier checks the request files with the worker key.
+// Verifier checks the request files and the state files with the worker keys. It holds every
+// key version that is still accepted.
 type Verifier struct {
-	key  Key
-	opts Options
+	*Parser
+	keys map[int]Key
 }
 
-// NewVerifier returns a Verifier. opts is checked with Options.Complete.
-func NewVerifier(key Key, opts Options) (*Verifier, error) {
-	if len(key.b) < minKeyLen {
-		return nil, fmt.Errorf("%w: worker key is not set", ErrInvalid)
-	}
-	opts, err := opts.Complete()
+// NewVerifier returns a Verifier for the keys, one per version. opts is checked with
+// Options.Complete.
+func NewVerifier(keys []Key, opts Options) (*Verifier, error) {
+	p, err := NewParser(opts)
 	if err != nil {
 		return nil, err
 	}
-	return &Verifier{key: key, opts: opts}, nil
+	if len(keys) == 0 {
+		return nil, fmt.Errorf("%w: no worker key", ErrInvalid)
+	}
+	byVersion := make(map[int]Key, len(keys))
+	for _, k := range keys {
+		if err := k.check(); err != nil {
+			return nil, err
+		}
+		if _, dup := byVersion[k.version]; dup {
+			return nil, fmt.Errorf("%w: worker key version %d twice", ErrInvalid, k.version)
+		}
+		byVersion[k.version] = k
+	}
+	return &Verifier{Parser: p, keys: byVersion}, nil
 }
 
-// Verify parses the content of a request file in strict JSON, validates the request,
-// compares the HMAC in constant time and then checks the expiry against now. It returns
-// the request that is safe to run.
-func (v *Verifier) Verify(data []byte, now time.Time) (Request, error) {
-	s, err := v.opts.ParseRequest(data)
+func (v *Verifier) key(version int) (Key, error) {
+	k, ok := v.keys[version]
+	if !ok {
+		return Key{}, fmt.Errorf("%w: key version %d", ErrBadSignature, version)
+	}
+	return k, nil
+}
+
+// Verify parses the content of the request file in strict JSON, validates the request, finds
+// the key of its version, compares the HMAC in constant time, checks that the file name is
+// the one of the signed operation id and attempt, and then checks the expiry against now: it
+// is not past and not later than now plus MaxRequestTTL. It returns the request that is safe
+// to run.
+func (v *Verifier) Verify(data []byte, name FileID, now time.Time) (Request, error) {
+	s, err := v.ParseRequest(data)
 	if err != nil {
 		return Request{}, err
 	}
-	want, err := v.key.mac(s.Request)
+	key, err := v.key(s.KeyVersion)
 	if err != nil {
 		return Request{}, err
 	}
-	got, err := hex.DecodeString(s.HMAC)
-	if err != nil || !hmac.Equal(got, want) {
+	want, err := key.macRequest(s.Request)
+	if err != nil {
+		return Request{}, err
+	}
+	if !hmac.Equal([]byte(s.HMAC), []byte(want)) {
 		return Request{}, ErrBadSignature
+	}
+	if name.OperationID != s.OperationID || name.Attempt != s.Attempt {
+		return Request{}, fmt.Errorf("%w: file %s holds %s", ErrNameMismatch, FileName(name.OperationID, name.Attempt), FileName(s.OperationID, s.Attempt))
 	}
 	if now.Unix() >= s.ExpiresAt {
 		return Request{}, fmt.Errorf("%w: expired at %d", ErrExpired, s.ExpiresAt)
 	}
+	if s.ExpiresAt > now.Add(v.opts.MaxRequestTTL).Unix() {
+		return Request{}, fmt.Errorf("%w: expires at %d, later than %s from now", ErrInvalid, s.ExpiresAt, v.opts.MaxRequestTTL)
+	}
 	return s.Request, nil
 }
 
-// VerifyState parses the content of a state file in strict JSON, validates the state and
-// compares the HMAC in constant time. A state with a wrong HMAC is an error, so the caller
-// never reads `succeeded` from a file the Storage Proxy worker did not write. The state has no
-// expiry.
-func (v *Verifier) VerifyState(data []byte) (OperationState, error) {
-	s, err := v.opts.ParseState(data)
+// VerifyState parses the content of a state file in strict JSON, validates the state, finds
+// the key of its version, compares the HMAC in constant time and checks that the file name is
+// the one of the signed operation id and attempt. A state with a wrong HMAC is an error, so
+// the caller never reads `succeeded` from a file the Storage Proxy worker did not write. The
+// state has no expiry.
+func (v *Verifier) VerifyState(data []byte, name FileID) (OperationState, error) {
+	s, err := v.ParseState(data)
 	if err != nil {
 		return OperationState{}, err
 	}
-	want, err := v.key.macState(s.OperationState)
+	key, err := v.key(s.KeyVersion)
 	if err != nil {
 		return OperationState{}, err
 	}
-	got, err := hex.DecodeString(s.HMAC)
-	if err != nil || !hmac.Equal(got, want) {
+	want, err := key.macState(s.OperationState)
+	if err != nil {
+		return OperationState{}, err
+	}
+	if !hmac.Equal([]byte(s.HMAC), []byte(want)) {
 		return OperationState{}, ErrBadSignature
+	}
+	if name.OperationID != s.OperationID || name.Attempt != s.Attempt {
+		return OperationState{}, fmt.Errorf("%w: file %s holds %s", ErrNameMismatch, FileName(name.OperationID, name.Attempt), FileName(s.OperationID, s.Attempt))
 	}
 	return s.OperationState, nil
 }

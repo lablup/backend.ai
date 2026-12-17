@@ -7,57 +7,154 @@ import (
 
 	"github.com/google/uuid"
 
+	storageproxyapi "github.com/lablup/backend.ai/internal/api/storageproxy"
 	"github.com/lablup/backend.ai/internal/api/storageproxy/gen"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/storageproxy"
 )
 
-// The request file the Manager worker writes is the body of the OpenAPI request: the
-// fields the schema of an operation names carry the same values in the file.
-func TestRequestFileMatchesSchema(t *testing.T) {
-	key, err := storageproxy.NewKey(make([]byte, 32))
+func id(n byte) uuid.UUID {
+	return uuid.UUID{0, 0, 0, 0, 0, 0, 0x70, 0, 0x80, 0, 0, 0, 0, 0, 0, n}
+}
+
+func samples() []storageproxy.Request {
+	vf := entity.NewID[entity.VFolderKind](id(2))
+	base := storageproxy.Request{
+		Attempt: 3, StorageProxyID: id(1), Volume: "vol1", ExpiresAt: time.Unix(1_800_000_060, 0).Unix(),
+	}
+	with := func(op storageproxy.Operation, opID string, edit func(*storageproxy.Request)) storageproxy.Request {
+		r := base
+		r.Operation, r.OperationID = op, opID
+		edit(&r)
+		return r
+	}
+	return []storageproxy.Request{
+		with(storageproxy.OperationCreateFolder, "create_folder:"+id(2).String(), func(r *storageproxy.Request) {
+			r.VFolderID, r.QuotaScopeID, r.Limit, r.RequesterUID = vf, id(3), 7, 1000
+		}),
+		with(storageproxy.OperationCloneFolder, "clone_folder:"+id(2).String(), func(r *storageproxy.Request) {
+			r.VFolderID, r.QuotaScopeID, r.CloneSource, r.RequesterUID = vf, id(3), "a/b", 1000
+		}),
+		with(storageproxy.OperationPurgeFolder, "purge_folder:"+id(2).String(), func(r *storageproxy.Request) {
+			r.VFolderID, r.Path = vf, "a/b"
+		}),
+		with(storageproxy.OperationCreateUserDirectory, "create_user_directory:"+id(2).String()+":"+id(4).String(), func(r *storageproxy.Request) {
+			r.VFolderID, r.QuotaScopeID, r.Path, r.RequesterUID = vf, id(3), "a/b.users/"+id(4).String(), 2000
+		}),
+		with(storageproxy.OperationRefreshUsage, "refresh_usage:vol1:2027-01-15T08:00:00Z", func(*storageproxy.Request) {}),
+	}
+}
+
+// convert decodes the request file as the OpenAPI body of its operation, as the Storage Proxy
+// api does, and converts it back to the signed request.
+func convert(t *testing.T, r storageproxy.Request, data []byte) (storageproxy.SignedRequest, error) {
+	t.Helper()
+	switch r.Operation {
+	case storageproxy.OperationCreateFolder:
+		var b gen.CreateFolderRequest
+		decode(t, data, &b)
+		return storageproxyapi.CreateFolderRequest(b)
+	case storageproxy.OperationCloneFolder:
+		var b gen.CloneFolderRequest
+		decode(t, data, &b)
+		return storageproxyapi.CloneFolderRequest(b)
+	case storageproxy.OperationPurgeFolder:
+		var b gen.PurgeFolderRequest
+		decode(t, data, &b)
+		return storageproxyapi.PurgeFolderRequest(b)
+	case storageproxy.OperationCreateUserDirectory:
+		var b gen.CreateUserDirectoryRequest
+		decode(t, data, &b)
+		return storageproxyapi.CreateUserDirectoryRequest(b)
+	case storageproxy.OperationRefreshUsage:
+		var b gen.RefreshUsageRequest
+		decode(t, data, &b)
+		return storageproxyapi.RefreshUsageRequest(b)
+	}
+	t.Fatalf("no conversion for %s", r.Operation)
+	return storageproxy.SignedRequest{}, nil
+}
+
+func decode[T any](t *testing.T, data []byte, v *T) {
+	t.Helper()
+	if err := json.Unmarshal(data, v); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The request the Manager worker signs goes through the generated type of its operation, the
+// conversion and Encode, and the Storage Proxy worker verifies the file that comes out.
+func TestGeneratedTypeToVerify(t *testing.T) {
+	key, err := storageproxy.NewKey(1, make([]byte, 32))
 	if err != nil {
 		t.Fatal(err)
 	}
-	id := uuid.MustParse("00000000-0000-7000-8000-000000000001")
-	expires := time.Unix(1_800_000_060, 0).Unix()
-	base := storageproxy.Request{
-		OperationID: "op:1", Attempt: 3, StorageProxyID: id, Volume: "vol1", ExpiresAt: expires,
+	v, err := storageproxy.NewVerifier([]storageproxy.Key{key}, storageproxy.Options{})
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, op := range storageproxy.Operations() {
-		r := base
-		r.Operation = op
-		switch op {
-		case storageproxy.OperationCreateFolder:
-			r.VFolderID, r.QuotaScopeID, r.Limit = id, id, 7
-		case storageproxy.OperationCloneFolder:
-			r.VFolderID, r.QuotaScopeID, r.CloneSource = id, id, "a/b"
-		case storageproxy.OperationPurgeFolder:
-			r.VFolderID, r.Path = id, "a/b"
-		case storageproxy.OperationCreateUserDirectory:
-			r.VFolderID, r.QuotaScopeID, r.Path = id, id, "a/b.users/"+id.String()
-		case storageproxy.OperationRefreshUsage:
-		}
-		s, err := storageproxy.Sign(key, r)
+	now := time.Unix(1_800_000_000, 0)
+	covered := make(map[storageproxy.Operation]bool)
+	for _, r := range samples() {
+		signed, err := storageproxy.Sign(key, r)
 		if err != nil {
-			t.Fatalf("%s: %v", op, err)
+			t.Fatalf("%s: %v", r.Operation, err)
 		}
-		data, err := s.Encode()
+		sent, err := signed.Encode()
 		if err != nil {
 			t.Fatal(err)
 		}
-		var got gen.OperationRequestBase
-		if err := json.Unmarshal(data, &got); err != nil {
-			t.Fatalf("%s: %v", op, err)
+		converted, err := convert(t, r, sent)
+		if err != nil {
+			t.Fatalf("%s: %v", r.Operation, err)
 		}
-		if got.OperationId != r.OperationID || got.Attempt != r.Attempt || got.ExpiresAt != r.ExpiresAt ||
-			got.Volume != r.Volume || got.Hmac != s.HMAC || uuid.UUID(got.StorageProxyId) != id {
-			t.Errorf("%s: common fields differ: %+v", op, got)
+		file, err := converted.Encode()
+		if err != nil {
+			t.Fatal(err)
 		}
-		var named struct {
-			Operation string `json:"operation"`
+		got, err := v.Verify(file, storageproxy.FileID{OperationID: r.OperationID, Attempt: r.Attempt}, now)
+		if err != nil {
+			t.Fatalf("%s: %v", r.Operation, err)
 		}
-		if err := json.Unmarshal(data, &named); err != nil || named.Operation != string(op) {
-			t.Errorf("%s: operation is %q", op, named.Operation)
+		want := r
+		want.KeyVersion = 1
+		if got != want {
+			t.Errorf("%s: got %+v, want %+v", r.Operation, got, want)
 		}
+		covered[r.Operation] = true
+	}
+	for _, op := range storageproxy.Operations() {
+		if !covered[op] {
+			t.Errorf("%s has no conversion test", op)
+		}
+	}
+}
+
+func TestConversionRejectsAnInvalidBody(t *testing.T) {
+	over := int64(1) << 33
+	for name, b := range map[string]gen.CreateFolderRequest{
+		"uid over 32 bits": {
+			OperationId: "create_folder:" + id(2).String(), Attempt: 1, KeyVersion: 1, StorageProxyId: id(1), Volume: "vol1",
+			VfolderId: id(2), QuotaScopeId: id(3), ExpiresAt: 1, RequesterUid: &over,
+		},
+		"operation id of another vfolder": {
+			OperationId: "create_folder:" + id(5).String(), Attempt: 1, KeyVersion: 1, StorageProxyId: id(1), Volume: "vol1",
+			VfolderId: id(2), QuotaScopeId: id(3), ExpiresAt: 1,
+		},
+	} {
+		if _, err := storageproxyapi.CreateFolderRequest(b); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestOperationIDs(t *testing.T) {
+	good := gen.ListOperationsRequest{OperationIds: []string{"create_folder:" + id(2).String(), "refresh_usage:vol1:2027-01-15T08:00:00Z"}}
+	if got, err := storageproxyapi.OperationIDs(good); err != nil || len(got) != 2 {
+		t.Fatalf("got %v %v", got, err)
+	}
+	bad := gen.ListOperationsRequest{OperationIds: []string{"create_folder:" + id(2).String(), "create_folder:x"}}
+	if _, err := storageproxyapi.OperationIDs(bad); err == nil {
+		t.Error("an invalid id was accepted")
 	}
 }
