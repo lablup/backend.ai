@@ -8,6 +8,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
+// The migrations add presets without a category; the tests read only the presets they create.
 func TestSearchByTheCategoryOfThePreset(t *testing.T) {
 	e := newEnv(t)
 	category := e.category(t, "gpu")
@@ -29,9 +30,11 @@ func TestSearchByTheCategoryOfThePreset(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		out := make([]string, len(res.Items))
-		for i, v := range res.Items {
-			out[i] = v.Name
+		var out []string
+		for _, v := range res.Items {
+			if v.Name == "with" || v.Name == "without" {
+				out = append(out, v.Name)
+			}
 		}
 		return out
 	}
@@ -68,7 +71,10 @@ func TestEveryOnTheCategoryMatchesThePresetsWithoutACategory(t *testing.T) {
 	}
 	got := map[string]bool{}
 	for _, v := range res.Items {
-		got[v.Name] = true
+		switch v.Name {
+		case "without", "gpu", "cpu":
+			got[v.Name] = true
+		}
 	}
 	if len(got) != 2 || !got["without"] || !got["gpu"] {
 		t.Fatalf("every = %v, want the preset without a category and the one of gpu", got)

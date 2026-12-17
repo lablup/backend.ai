@@ -10,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
 func eqString(s string) *query.StringFilter { return &query.StringFilter{Equals: &s} }
@@ -21,6 +22,28 @@ func (e *env) label(t *testing.T, typ string, id uuid.UUID) {
 		`INSERT INTO entity_labels (entity_type, entity_id, key, value) VALUES ($1, $2, 'env', 'prod')`, typ, id); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// newUser inserts a user, which the role of the user refers to.
+func (e *env) newUser(t *testing.T) entity.UserID {
+	t.Helper()
+	name := "u-" + uuid.Must(uuid.NewV7()).String()
+	var domainID uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO domains (name, state) VALUES ($1, 'ready') RETURNING id`, name).Scan(&domainID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO user_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_session_count_per_model_session, max_customized_image_count)
+		VALUES ($1::text, 0, 0, 0, 0)`, name); err != nil {
+		t.Fatal(err)
+	}
+	var id uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `WITH rp AS (INSERT INTO resource_policies (name, default_for_unspecified) VALUES (gen_random_uuid()::text, 'UNLIMITED') RETURNING id),
+		sp AS (INSERT INTO storage_policies (name) VALUES (gen_random_uuid()::text) RETURNING id)
+		INSERT INTO users (username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id)
+		SELECT $1::text, $1::text||'@example.com', $2, 'user', $1::text, false, rp.id, sp.id FROM rp, sp RETURNING id`, name, domainID).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return entity.NewID[entity.UserKind](id)
 }
 
 func withLabel() *query.EntityLabelRelationFilter {
@@ -73,8 +96,20 @@ func TestScopedFragmentSearchByDefinitionIgnoresTheDefinitionsTheCallerCannotRea
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := e.allow.Create(e.admin, appconfig.AllowListItemCreateInput{DefinitionID: def.ID, ScopeType: appconfig.ScopeDomain}); err != nil {
+		t.Fatal(err)
+	}
 	scope := uuid.Must(uuid.NewV7())
-	if _, err := e.pool.Exec(t.Context(), `INSERT INTO virtual_entities (entity_type, entity_id) VALUES ($1, $2)`, string(appconfig.ScopeDomain), scope); err != nil {
+	// The scope has a node that governs itself: the role of the scope reaches the scope through it.
+	tx, err := e.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	if err := graph.New().ProvisionGlobal(t.Context(), tx, entity.NewID[entity.DomainKind](scope).Runtime()); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.pool.Exec(t.Context(),
@@ -83,7 +118,7 @@ func TestScopedFragmentSearchByDefinitionIgnoresTheDefinitionsTheCallerCannotRea
 		t.Fatal(err)
 	}
 	// The user reads the fragments of the scope and no definition.
-	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
+	user := e.newUser(t)
 	var role uuid.UUID
 	if err := e.pool.QueryRow(t.Context(),
 		`INSERT INTO roles (name, source, state, scope_type, scope_id) VALUES ($1, 'custom', 'ready', $2, $3) RETURNING id`,
