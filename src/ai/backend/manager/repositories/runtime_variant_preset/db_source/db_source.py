@@ -7,6 +7,7 @@ from uuid import UUID
 
 import sqlalchemy as sa
 
+from ai.backend.common.data.entity.runtime_variant import RuntimeVariantID
 from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.data.runtime_variant_preset.types import RuntimeVariantPresetData
 from ai.backend.manager.errors.resource import RuntimeVariantPresetNotFound
@@ -39,6 +40,18 @@ class RuntimeVariantPresetDBSource:
         async with self._db.begin_readonly_session_read_committed() as session:
             stmt = sa.select(RuntimeVariantPresetRow).where(
                 RuntimeVariantPresetRow.id.in_(preset_ids)
+            )
+            rows = (await session.execute(stmt)).scalars().all()
+            return [RuntimeVariantPresetSearchableFields.own.to_data(row) for row in rows]
+
+    async def get_by_runtime_variant(
+        self, runtime_variant_id: RuntimeVariantID
+    ) -> list[RuntimeVariantPresetData]:
+        async with self._db.begin_readonly_session_read_committed() as session:
+            stmt = (
+                sa.select(RuntimeVariantPresetRow)
+                .where(RuntimeVariantPresetRow.runtime_variant == runtime_variant_id)
+                .order_by(RuntimeVariantPresetRow.rank)
             )
             rows = (await session.execute(stmt)).scalars().all()
             return [RuntimeVariantPresetSearchableFields.own.to_data(row) for row in rows]

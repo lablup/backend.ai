@@ -6565,6 +6565,50 @@
         "title": "CreateDeploymentInput",
         "type": "object"
       },
+      "EstimateDeploymentMemoryInput": {
+        "description": "Input of the deployment memory estimate: the deployment information and its revision.",
+        "properties": {
+          "project_id": {
+            "description": "Project ID the deployment is created in.",
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "resource_group_name": {
+            "description": "Resource group the replicas run in.",
+            "title": "Resource Group Name",
+            "type": "string"
+          },
+          "designated_agent_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "UUIDs of the agents the route sessions are placed on. Each must belong to the resource group.",
+            "title": "Designated Agent Ids"
+          },
+          "revision": {
+            "$ref": "#/components/schemas/CreateRevisionInput",
+            "description": "The revision to estimate, the same input as deployment creation."
+          }
+        },
+        "required": [
+          "project_id",
+          "resource_group_name",
+          "revision"
+        ],
+        "title": "EstimateDeploymentMemoryInput",
+        "type": "object"
+      },
       "DeploymentFilter": {
         "description": "Filter for deployments.",
         "properties": {
@@ -56068,6 +56112,35 @@
         },
         "parameters": [],
         "description": "Create a new deployment.\n\n**Preconditions:**\n* User privilege required.\n"
+      }
+    },
+    "/v2/deployments/estimate-memory": {
+      "post": {
+        "operationId": "v2/deployments.estimate_memory",
+        "tags": [
+          "v2/deployments"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EstimateDeploymentMemoryInput"
+              }
+            }
+          }
+        },
+        "parameters": [],
+        "description": "Estimate the memory a deployment revision needs, before it is created.\n\n**Preconditions:**\n* User privilege required.\n"
       }
     },
     "/v2/deployments/search": {
