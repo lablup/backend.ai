@@ -48,11 +48,11 @@ const (
 const CodeRejected = "request_rejected"
 
 // transient reports whether a failed state with the code is followed by a new attempt: the Storage
-// Proxy worker did not hold the key version of the request, was interrupted, or ran a newer request
-// instead. Any other code is a final answer.
+// Proxy worker did not hold the key version of the request, was interrupted, ran a newer request
+// instead, or found the request expired after it claimed it. Any other code is a final answer.
 func transient(code string) bool {
 	switch code {
-	case storageproxy.CodeUnknownKeyVersion, storageproxy.CodeInterrupted, storageproxy.CodeSuperseded:
+	case storageproxy.CodeUnknownKeyVersion, storageproxy.CodeInterrupted, storageproxy.CodeSuperseded, storageproxy.CodeExpired:
 		return true
 	}
 	return false

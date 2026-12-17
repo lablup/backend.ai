@@ -43,4 +43,7 @@ const (
 	CodeSuperseded = "superseded"
 	// CodeInterrupted: the worker stopped before the operation finished.
 	CodeInterrupted = "interrupted"
+	// CodeExpired: the request expired between its verification and its claim, so the worker did not
+	// run it. The next attempt follows.
+	CodeExpired = "expired"
 )

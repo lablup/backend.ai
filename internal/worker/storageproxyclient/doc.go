@@ -30,15 +30,16 @@
 //
 // The next attempt is requested only when the attempt is dead:
 //   - the state is failed with a code the next attempt fixes (unknown_key_version, interrupted,
-//     superseded: what the Storage Proxy worker writes). It is dead at once, and the next attempt is
+//     superseded, expired: what the Storage Proxy worker writes). It is dead at once, and the next attempt is
 //     not before the backoff: RetryBase after the first failure, doubled each time, at most
 //     RetryMax. Any other code is final: it is reported, and a request made after it takes the next
 //     attempt;
 //   - the request is gone: it has expired, no state claims it, and the heartbeat of the Storage
 //     Proxy worker is later than the expiry by HeartbeatMargin (two HeartbeatIntervals, at least
 //     one), so the worker was alive after it and did not run it. A worker that is down keeps the
-//     operation waiting. The Storage Proxy worker must check the expiry again after it claims a
-//     request, so a request it runs is never one the Client has taken as left unrun.
+//     operation waiting. The Storage Proxy worker checks the expiry again after it claims a
+//     request and writes `failed` with `expired` for one past it, so a request it runs is never one
+//     the Client has taken as left unrun.
 //
 // A running attempt whose worker lost its lease is not dead to the Client: it relies on the Storage
 // Proxy worker to write the failed state with `interrupted`, which the next attempt then follows.

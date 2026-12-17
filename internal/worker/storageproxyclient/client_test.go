@@ -395,7 +395,7 @@ func TestARestartBetweenTheAnswerAndTheStateResumesTheSavedAttempt(t *testing.T)
 	}
 }
 func TestATransientFailureIsFollowedByTheNextAttemptAfterTheBackoff(t *testing.T) {
-	for _, code := range []string{"unknown_key_version", "interrupted", "superseded"} {
+	for _, code := range []string{"unknown_key_version", "interrupted", "superseded", "expired"} {
 		t.Run(code, func(t *testing.T) {
 			e := newEnv(t)
 			req := createRequest(newID())
