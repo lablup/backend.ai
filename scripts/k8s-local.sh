@@ -34,7 +34,7 @@
 #                       ${XDG_CACHE_HOME:-$HOME/.cache}/bai-local-k8s/<cluster name>).
 #                       `up` marks a new or empty directory with the file .bai-local-k8s
 #                       and refuses any other directory. `down` deletes only the volume
-#                       directories of this script, the marker and the empty directory.
+#                       directory of the volume id, the marker and the empty directory.
 #                       `/`, $HOME, its parent, the cache root and symlinks are refused.
 #   BAI_K8S_TOKEN_TTL   lifetime of the token `env` prints (default 1h)
 set -euo pipefail
@@ -106,6 +106,7 @@ unsafe_dir() {
 }
 
 up() {
+	local entries
 	require docker
 	require kind
 	require kubectl
@@ -119,7 +120,8 @@ up() {
 		die "refusing BAI_K8S_VOLUME_DIR: $volume_dir"
 	fi
 	if [ ! -f "$volume_dir/$marker" ]; then
-		[ -z "$(ls -A "$volume_dir")" ] || die "BAI_K8S_VOLUME_DIR is not empty and not created by this script: $volume_dir"
+		entries=$(ls -A "$volume_dir") || die "cannot list BAI_K8S_VOLUME_DIR: $volume_dir"
+		[ -z "$entries" ] || die "BAI_K8S_VOLUME_DIR is not empty and not created by this script: $volume_dir"
 		touch "$volume_dir/$marker"
 	fi
 	mkdir -p "$state_dir" "$volume_dir/$volume_id"
@@ -138,21 +140,21 @@ up() {
 	echo "cluster $cluster is up. Print the Manager worker settings with: $0 env"
 }
 
-# remove_volume_dir deletes the volume directories this script made, the marker and
+# remove_volume_dir deletes the volume directory of the volume id, the marker and
 # the directory itself. A file it does not know keeps the directory (rmdir fails).
 remove_volume_dir() {
-	local entry
+	local entry entries
 	[ -d "$volume_dir" ] || return 0
 	if [ ! -f "$volume_dir/$marker" ] || unsafe_dir "$volume_dir"; then
 		echo "not deleting $volume_dir: no $marker marker or unsafe path" >&2
 		return 0
 	fi
-	for entry in "$volume_dir"/*; do
-		if [ -d "$entry" ] && [ ! -L "$entry" ] && [[ $(basename "$entry") =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]; then
-			rm -rf "$entry"
-		fi
-	done
-	if [ "$(ls -A "$volume_dir")" = "$marker" ]; then
+	entry=$volume_dir/$volume_id
+	if [ -d "$entry" ] && [ ! -L "$entry" ]; then
+		rm -rf "$entry"
+	fi
+	entries=$(ls -A "$volume_dir") || die "cannot list $volume_dir"
+	if [ "$entries" = "$marker" ]; then
 		rm -f "$volume_dir/$marker"
 		rmdir "$volume_dir"
 	else
