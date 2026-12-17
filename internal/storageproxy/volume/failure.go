@@ -53,6 +53,11 @@ func isTooDeep(err error) bool {
 	return errors.As(err, &f) && f.Code == storageproxy.CodeTooDeep
 }
 
+// isNotEmpty reports whether err says that a directory is not empty.
+func isNotEmpty(err error) bool {
+	return errors.Is(err, syscall.ENOTEMPTY) || errors.Is(err, syscall.EEXIST)
+}
+
 // isEOF reports whether err says that a directory has no more entries.
 func isEOF(err error) bool { return errors.Is(err, io.EOF) }
 

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -69,6 +70,12 @@ type VFS struct {
 	// hook is called by a clone with the path of an entry of the source, after lstat and before the
 	// entry is opened. Tests set it.
 	hook func(path string)
+	// beforeDetach is called by a purge with the path of a directory it found, before it moves it.
+	// Tests set it.
+	beforeDetach func(path string)
+	// warned holds the vfolders the usage logged as too deep.
+	warnMu sync.Mutex
+	warned map[string]struct{}
 
 	locks keyedLock
 }
@@ -499,99 +506,6 @@ func (v *VFS) purge(ctx context.Context, folder string) error {
 	return nil
 }
 
-// removeBatch is how many entries of a directory removeTree reads at once.
-const removeBatch = 256
-
-// removeTree removes the directory name and everything below it, however deep. It holds at most two
-// descriptors: the root of the tree and the directory it reads. It goes down one directory at a
-// time, removes the entries that are not directories and the directories that are empty, and goes
-// back up. A link is removed, not followed. A name that does not exist is not an error.
-func (v *VFS) removeTree(ctx context.Context, name string) error {
-	info, err := v.root.Lstat(name)
-	if err != nil {
-		if isNotExist(err) {
-			return nil
-		}
-		return internalFailure("read "+name, err)
-	}
-	if !info.IsDir() {
-		if err := v.root.Remove(name); err != nil {
-			return internalFailure("remove "+name, err)
-		}
-		return nil
-	}
-	r, err := v.root.OpenRoot(name)
-	if err != nil {
-		return internalFailure("open "+name, err)
-	}
-	defer func() { _ = r.Close() }()
-	if opened, err := r.Stat("."); err != nil || !os.SameFile(info, opened) {
-		return Fail(storageproxy.CodeChanged, name+" changed while it was removed", err)
-	}
-	cur := "."
-	for cur != "" {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		sub, err := clearFiles(r, cur)
-		if err != nil {
-			return internalFailure("remove below "+name, err)
-		}
-		switch {
-		case sub != "":
-			cur = path.Join(cur, sub)
-		case cur == ".":
-			cur = ""
-		default:
-			if err := r.Remove(cur); err != nil {
-				return internalFailure("remove "+path.Join(name, cur), err)
-			}
-			cur = path.Dir(cur)
-		}
-	}
-	if err := v.root.Remove(name); err != nil {
-		return internalFailure("remove "+name, err)
-	}
-	return nil
-}
-
-// clearFiles removes the entries of the directory dir of r that are not directories, one batch at
-// a time, and returns the name of a subdirectory, or "" when the directory has none left.
-func clearFiles(r *os.Root, dir string) (string, error) {
-	for {
-		sub, more, err := clearBatch(r, dir)
-		if err != nil || sub != "" || !more {
-			return sub, err
-		}
-	}
-}
-
-// clearBatch reads the first entries of dir and removes the ones that are not directories. It
-// returns the first directory it saw, and whether the batch was full, so the directory may hold more.
-func clearBatch(r *os.Root, dir string) (sub string, more bool, err error) {
-	d, err := r.Open(dir)
-	if err != nil {
-		return "", false, err
-	}
-	defer func() { _ = d.Close() }()
-	entries, err := d.ReadDir(removeBatch)
-	if err != nil && !isEOF(err) {
-		return "", false, err
-	}
-	for _, e := range entries {
-		if e.IsDir() {
-			if sub == "" {
-				sub = e.Name()
-			}
-			continue
-		}
-		if err := r.Remove(path.Join(dir, e.Name())); err != nil && !isNotExist(err) {
-			return "", false, err
-		}
-	}
-	return sub, len(entries) == removeBatch, nil
-}
-
 // partials lists the temporary copies of the vfolder.
 func (v *VFS) partials(folder string) ([]string, error) {
 	parent, base := path.Split(folder)
@@ -771,8 +685,8 @@ func (v *VFS) scopeSize(ctx context.Context, dir string) (int64, error) {
 }
 
 // entrySize is the size of an entry of a quota scope directory: a file, or a vfolder with what is
-// below it. A vfolder that is deeper than the limit counts for nothing and is logged, so it does
-// not fail the usage of the volume.
+// below it. A vfolder that is deeper than the limit counts for what was summed before the walk
+// reached the limit, and is logged once, so it does not fail the usage of the volume.
 func (v *VFS) entrySize(ctx context.Context, r *os.Root, fi fs.FileInfo) (int64, error) {
 	if !fi.IsDir() {
 		if fi.Mode().IsRegular() {
@@ -792,10 +706,31 @@ func (v *VFS) entrySize(ctx context.Context, r *os.Root, fi fs.FileInfo) (int64,
 		}
 	})
 	if isTooDeep(err) {
-		v.log.Warn("vfs usage: a vfolder is deeper than the limit and is not counted", "volume", v.name, "vfolder", fi.Name(), "max_depth", v.maxDepth)
-		return 0, nil
+		v.warnTooDeep(fi.Name())
+		return total, nil
 	}
 	return total, err
+}
+
+// warnTooDeep logs a vfolder that is deeper than the limit, once for each vfolder.
+func (v *VFS) warnTooDeep(vfolder string) {
+	if v.firstWarning(vfolder) {
+		v.log.Warn("vfs usage: a vfolder is deeper than the limit and is counted up to it", "volume", v.name, "vfolder", vfolder, "max_depth", v.maxDepth)
+	}
+}
+
+// firstWarning records the vfolder and reports whether it is new.
+func (v *VFS) firstWarning(vfolder string) bool {
+	v.warnMu.Lock()
+	defer v.warnMu.Unlock()
+	if v.warned == nil {
+		v.warned = map[string]struct{}{}
+	}
+	if _, seen := v.warned[vfolder]; seen {
+		return false
+	}
+	v.warned[vfolder] = struct{}{}
+	return true
 }
 
 // level is a directory of a walk: the opened directory, what lstat read of it, and how many

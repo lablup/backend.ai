@@ -87,7 +87,6 @@ type API struct {
 	shutdownTimeout time.Duration
 	readHeader      time.Duration
 	poll            time.Duration
-	log             *slog.Logger
 }
 
 // NewAPI checks the options and builds the handler.
@@ -103,7 +102,7 @@ func NewAPI(o APIOptions) (*API, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &API{handler: h, listenAddr: o.ListenAddr, shutdownTimeout: o.ShutdownTimeout, readHeader: o.ReadHeaderTimeout, poll: o.HeartbeatPoll, log: o.Log}, nil
+	return &API{handler: h, listenAddr: o.ListenAddr, shutdownTimeout: o.ShutdownTimeout, readHeader: o.ReadHeaderTimeout, poll: o.HeartbeatPoll}, nil
 }
 
 // Handler returns the HTTP handler of the server.
@@ -124,7 +123,7 @@ func (a *API) Serve(ctx context.Context, ln net.Listener) error {
 	}
 	g.Go(serveRoutine{srv: srv, ln: ln})
 	g.Go(shutdownRoutine{srv: srv, timeout: a.shutdownTimeout})
-	return wait(g, group, a.shutdownTimeout)
+	return wait(group, g, a.shutdownTimeout)
 }
 
 // RefreshHeartbeats reads the heartbeat file of every volume once. Serve does it on a timer.

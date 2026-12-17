@@ -589,7 +589,7 @@ func (e *Executor) cleanTemps(cutoff time.Time, dirs ...*os.Root) error {
 		}
 		for _, en := range entries {
 			if en.Type().IsRegular() && strings.HasPrefix(en.Name(), volume.TempPrefix) && old(dir, en.Name(), cutoff) {
-				if err := dir.Remove(en.Name()); err != nil && !os.IsNotExist(err) {
+				if err := dir.Remove(en.Name()); err != nil && !isNotExist(err) {
 					return err
 				}
 			}
@@ -609,7 +609,7 @@ func (e *Executor) cleanRequests(requests, state *os.Root, cutoff time.Time) err
 			continue
 		}
 		if old(requests, name, cutoff) {
-			if err := requests.Remove(name); err != nil && !os.IsNotExist(err) {
+			if err := requests.Remove(name); err != nil && !isNotExist(err) {
 				return err
 			}
 		}
@@ -627,10 +627,10 @@ func (e *Executor) cleanStates(requests, state *os.Root, cutoff time.Time) error
 		if !old(state, name, cutoff) {
 			continue
 		}
-		if err := requests.Remove(name); err != nil && !os.IsNotExist(err) {
+		if err := requests.Remove(name); err != nil && !isNotExist(err) {
 			return err
 		}
-		if err := state.Remove(name); err != nil && !os.IsNotExist(err) {
+		if err := state.Remove(name); err != nil && !isNotExist(err) {
 			return err
 		}
 		e.forget(name)

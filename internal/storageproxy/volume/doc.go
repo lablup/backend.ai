@@ -32,8 +32,9 @@
 // copied as a link. A clone does not read what the data group cannot read by its group permission,
 // whatever capability the process has. A clone goes at most VFSOptions.MaxDepth directories deep
 // below a vfolder and fails with storageproxy.CodeTooDeep beyond; the usage leaves such a vfolder out
-// and logs it. A purge has no depth limit: it removes a tree one directory at a time and holds at most
-// two descriptors.
+// and logs it, counting what was summed before the walk reached the limit. A purge has no depth limit: it
+// moves each subdirectory it empties to a name directly below the vfolder, so its work is linear in the
+// depth, and it holds a bounded number of descriptors.
 //
 // A clone that is cancelled or whose process died leaves its `.partial-<attempt>` directory until the
 // next clone of the vfolder or the purge of it, which remove every copy of the vfolder.

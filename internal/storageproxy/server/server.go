@@ -236,7 +236,7 @@ func (h *Handler) write(root, name string, data []byte) error {
 			return nil
 		}
 		existing, err := volume.ReadFile(dir, name, h.parser.MaxFileSize())
-		if os.IsNotExist(err) {
+		if isNotExist(err) {
 			continue
 		}
 		if err != nil {

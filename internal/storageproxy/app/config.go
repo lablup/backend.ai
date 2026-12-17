@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -216,4 +217,33 @@ func (f File) WorkerOptions() (WorkerOptions, error) {
 		Retention:         time.Duration(w.Retention),
 		ShutdownTimeout:   time.Duration(w.ShutdownTimeout),
 	}, nil
+}
+
+// sameRoot returns an error when two volumes have the same root or one root is inside another:
+// one lock would serve a volume twice and the volumes would share their requests and their files.
+func sameRoot(vols []volume.Location) error {
+	roots := make([]string, len(vols))
+	for i, v := range vols {
+		resolved, err := filepath.EvalSymlinks(v.Root)
+		if err != nil {
+			continue
+		}
+		abs, err := filepath.Abs(resolved)
+		if err != nil {
+			continue
+		}
+		roots[i] = abs
+		for j := range i {
+			if roots[j] != "" && (within(roots[j], abs) || within(abs, roots[j])) {
+				return fmt.Errorf("volumes %q and %q have roots that are the same or nested: %q and %q", vols[j].Name, v.Name, vols[j].Root, v.Root)
+			}
+		}
+	}
+	return nil
+}
+
+// within reports whether path is dir or below it.
+func within(dir, path string) bool {
+	rel, err := filepath.Rel(dir, path)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }

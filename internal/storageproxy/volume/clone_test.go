@@ -252,8 +252,8 @@ func TestPurgeRemovesTheTemporaryCopiesAndDoesNotFollowALink(t *testing.T) {
 	if err := v.PurgeFolder(context.Background(), volume.Purge{VFolder: vf(2), Path: rel(2)}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Lstat(filepath.Join(outside, "keep")); err != nil {
-		t.Errorf("the purge followed a link: %v", err)
+	if got, err := os.ReadFile(filepath.Join(outside, "keep")); err != nil || string(got) != "keep" {
+		t.Errorf("the purge followed a link: %q (%v)", got, err)
 	}
 	if l := leftovers(t, root); len(l) != 1 || l[0] != id(4).String()+".partial-1" {
 		t.Errorf("leftovers = %v, want only the copy of another vfolder", l)

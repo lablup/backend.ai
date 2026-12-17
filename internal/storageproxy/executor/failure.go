@@ -3,6 +3,7 @@ package executor
 import (
 	"context"
 	"errors"
+	"io/fs"
 
 	"github.com/lablup/backend.ai/internal/domain/storageproxy"
 	"github.com/lablup/backend.ai/internal/storageproxy/volume"
@@ -40,3 +41,6 @@ func runFailure(err error) (code, msg string) {
 	}
 	return storageproxy.CodeInternal, err.Error()
 }
+
+// isNotExist reports whether err says that a file does not exist.
+func isNotExist(err error) bool { return errors.Is(err, fs.ErrNotExist) }

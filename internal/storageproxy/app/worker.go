@@ -244,7 +244,7 @@ func (w *Worker) Run(ctx context.Context) error {
 		}
 	}
 	g.Go(deadline{grace: w.grace, idle: idle, cancel: cancelOps})
-	return wait(g, group, w.grace)
+	return wait(group, g, w.grace)
 }
 
 // pool counts the runners that have not ended and closes idle when none is left.

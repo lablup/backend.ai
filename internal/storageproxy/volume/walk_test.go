@@ -7,8 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -138,11 +141,16 @@ func TestCloneOfAFileLargerThanTheChunk(t *testing.T) {
 // deepVFS is a volume that allows nesting of two directories.
 func deepVFS(t *testing.T) (*volume.VFS, string) {
 	t.Helper()
+	return deepVFSWithLog(t, nil)
+}
+
+func deepVFSWithLog(t *testing.T, log *slog.Logger) (*volume.VFS, string) {
+	t.Helper()
 	root := t.TempDir()
 	if err := volume.InitManagement(root, -1); err != nil {
 		t.Fatal(err)
 	}
-	v, err := volume.NewVFS(volume.VFSOptions{Name: "vol1", Root: root, DataGID: os.Getgid(), MaxDepth: 2})
+	v, err := volume.NewVFS(volume.VFSOptions{Name: "vol1", Root: root, DataGID: os.Getgid(), MaxDepth: 2, Log: log})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,14 +170,18 @@ func TestDeepVFolderFailsAClone(t *testing.T) {
 	}
 }
 
-func TestUsageSkipsAVFolderThatIsTooDeep(t *testing.T) {
-	v, root := deepVFS(t)
+func TestUsageCountsAVFolderThatIsTooDeepUpToTheLimit(t *testing.T) {
+	var logs bytes.Buffer
+	v, root := deepVFSWithLog(t, slog.New(slog.NewTextHandler(&logs, nil)))
 	create(t, v, 2)
 	create(t, v, 3)
 	write(t, filepath.Join(root, rel(2), "a", "b", "c", "d", "file"), "xxxxxxxx")
+	write(t, filepath.Join(root, rel(2), "top"), "12345")
 	write(t, filepath.Join(root, rel(3), "small"), "xyz")
-	if err := v.RefreshUsage(context.Background()); err != nil {
-		t.Fatalf("RefreshUsage() = %v, want the deep vfolder skipped", err)
+	for range 2 {
+		if err := v.RefreshUsage(context.Background()); err != nil {
+			t.Fatalf("RefreshUsage() = %v, want the deep vfolder counted up to the limit", err)
+		}
 	}
 	data, err := os.ReadFile(filepath.Join(root, ".bai", "usage", "usage.json"))
 	if err != nil {
@@ -179,8 +191,13 @@ func TestUsageSkipsAVFolderThatIsTooDeep(t *testing.T) {
 	if err := json.Unmarshal(data, &u); err != nil {
 		t.Fatal(err)
 	}
-	if got := u.Scopes["project:"+id(9).String()]; got != 3 {
-		t.Errorf("usage of the scope = %d, want 3 (the deep vfolder is not counted)", got)
+	// The small vfolder is 3 bytes. The deep one adds what was counted before the walk reached the
+	// limit: at most the 5 bytes of its top file, never the 8 bytes below the limit.
+	if got := u.Scopes["project:"+id(9).String()]; got < 3 || got > 3+5 {
+		t.Errorf("usage of the scope = %d, want 3 to 8", got)
+	}
+	if got := strings.Count(logs.String(), "deeper than the limit"); got != 1 {
+		t.Errorf("%d warnings for the deep vfolder over two refreshes, want 1: %s", got, logs.String())
 	}
 }
 
@@ -204,7 +221,9 @@ func TestPurgeRemovesATreeOfAnyDepth(t *testing.T) {
 			}
 			write(t, filepath.Join(dir, "file"), "x")
 			write(t, filepath.Join(dir, "..", "side", "file"), "x")
-			if err := os.Symlink(t.TempDir(), filepath.Join(dir, "link")); err != nil {
+			outside := t.TempDir()
+			write(t, filepath.Join(outside, "keep"), "keep")
+			if err := os.Symlink(outside, filepath.Join(dir, "link")); err != nil {
 				t.Fatal(err)
 			}
 			if err := v.PurgeFolder(context.Background(), volume.Purge{VFolder: vf(2), Path: rel(2)}); err != nil {
@@ -212,6 +231,9 @@ func TestPurgeRemovesATreeOfAnyDepth(t *testing.T) {
 			}
 			if _, err := os.Lstat(filepath.Join(root, rel(2))); !os.IsNotExist(err) {
 				t.Errorf("the vfolder remains: %v", err)
+			}
+			if got, err := os.ReadFile(filepath.Join(outside, "keep")); err != nil || string(got) != "keep" {
+				t.Errorf("the target of a link was changed: %q (%v)", got, err)
 			}
 		})
 	}
@@ -295,5 +317,123 @@ func TestWaitForAVFolderEndsWithTheContext(t *testing.T) {
 	close(release)
 	if err := <-done; err != nil {
 		t.Errorf("clone = %v", err)
+	}
+}
+
+// countdown is a context that reports Canceled from its n+1th call of Err.
+type countdown struct {
+	context.Context
+	left  atomic.Int32
+	calls atomic.Int32
+}
+
+func (c *countdown) Err() error {
+	c.calls.Add(1)
+	if c.left.Add(-1) < 0 {
+		return context.Canceled
+	}
+	return nil
+}
+
+func TestPurgeStopsBetweenBatchesWhenTheContextEnds(t *testing.T) {
+	v, root := newVFS(t, nil)
+	create(t, v, 2)
+	top := filepath.Join(root, rel(2))
+	const files = 3000
+	for i := range files {
+		write(t, filepath.Join(top, fmt.Sprintf("f%d", i)), "x")
+	}
+	ctx := &countdown{Context: context.Background()}
+	ctx.left.Store(3)
+	err := v.PurgeFolder(ctx, volume.Purge{VFolder: vf(2), Path: rel(2)})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("PurgeFolder() = %v, want context.Canceled", err)
+	}
+	if calls := ctx.calls.Load(); calls > 6 {
+		t.Errorf("Err was called %d times, the purge did not stop at the first cancelled batch", calls)
+	}
+	entries, err := os.ReadDir(top)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) == 0 || len(entries) >= files {
+		t.Errorf("%d entries remain, want some removed and some left", len(entries))
+	}
+	if err := v.PurgeFolder(context.Background(), volume.Purge{VFolder: vf(2), Path: rel(2)}); err != nil {
+		t.Fatalf("the next purge: %v", err)
+	}
+	if _, err := os.Lstat(top); !os.IsNotExist(err) {
+		t.Errorf("the vfolder remains: %v", err)
+	}
+}
+
+func TestPurgeOfADeepTreeIsLinearInTheDepth(t *testing.T) {
+	v, root := newVFS(t, nil)
+	create(t, v, 2)
+	top := filepath.Join(root, rel(2))
+	// Nest by moving the tree one level down at a time: no path of the test is long.
+	tree, err := os.OpenRoot(top)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeNow(tree)
+	const levels = 2000
+	if err := tree.Mkdir("t0", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := tree.WriteFile("t0/file", []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= levels; i++ {
+		if err := tree.Mkdir(fmt.Sprintf("t%d", i), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := tree.Rename(fmt.Sprintf("t%d", i-1), fmt.Sprintf("t%d/d", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	started := time.Now()
+	if err := v.PurgeFolder(context.Background(), volume.Purge{VFolder: vf(2), Path: rel(2)}); err != nil {
+		t.Fatalf("PurgeFolder() = %v", err)
+	}
+	if took := time.Since(started); took > 10*time.Second {
+		t.Errorf("the purge of %d levels took %s", levels, took)
+	}
+	if _, err := os.Lstat(top); !os.IsNotExist(err) {
+		t.Errorf("the vfolder remains: %v", err)
+	}
+}
+
+func TestPurgeDoesNotFollowADirectorySwappedForALink(t *testing.T) {
+	v, root := newVFS(t, nil)
+	create(t, v, 2)
+	top := filepath.Join(root, rel(2))
+	write(t, filepath.Join(top, "a", "b", "file"), "x")
+	outside := t.TempDir()
+	write(t, filepath.Join(outside, "keep"), "keep")
+	swapped := false
+	v.SetBeforeDetach(func(p string) {
+		if p != "a/b" {
+			return
+		}
+		swapped = true
+		if err := os.RemoveAll(filepath.Join(top, "a", "b")); err != nil {
+			t.Error(err)
+		}
+		if err := os.Symlink(outside, filepath.Join(top, "a", "b")); err != nil {
+			t.Error(err)
+		}
+	})
+	if err := v.PurgeFolder(context.Background(), volume.Purge{VFolder: vf(2), Path: rel(2)}); err != nil {
+		t.Fatalf("PurgeFolder() = %v", err)
+	}
+	if !swapped {
+		t.Fatal("the hook did not run")
+	}
+	if got, err := os.ReadFile(filepath.Join(outside, "keep")); err != nil || string(got) != "keep" {
+		t.Errorf("the directory the link points to was changed: %q (%v)", got, err)
+	}
+	if _, err := os.Lstat(top); !os.IsNotExist(err) {
+		t.Errorf("the vfolder remains: %v", err)
 	}
 }
