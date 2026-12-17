@@ -273,11 +273,12 @@ FROM vfolder_user_directories d
 WHERE d.id = ANY(@ids::uuid[]);
 
 -- name: CreateUserDirectoryCandidates :many
--- A creating user directory in a ready vfolder whose operation has no first report: the request is made again until the Storage Proxy reports.
+-- A creating user directory whose operation has no first report, in a ready vfolder or with the operation registered: the request is made again until the Storage Proxy reports.
 SELECT d.id
 FROM vfolder_user_directories d
-JOIN vfolders v ON v.id = d.vfolder_id AND v.state = 'ready'
+JOIN vfolders v ON v.id = d.vfolder_id
 WHERE d.state = 'creating'
+    AND (v.state = 'ready' OR EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text))
     AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text AND o.observed_state IS NOT NULL)
     AND NOT EXISTS (
         SELECT 1
@@ -327,14 +328,14 @@ ORDER BY d.id
 LIMIT @lim;
 
 -- name: FailUserDirectoryCandidates :many
--- A creating user directory whose operation reported failed, or whose vfolder is not ready or being created and has no report: no request will be made.
+-- A creating user directory whose operation reported failed, or whose vfolder failed or is being purged and whose operation is not registered: no request is made. A deleted vfolder can be restored, so its row waits.
 SELECT d.id
 FROM vfolder_user_directories d
 JOIN vfolders v ON v.id = d.vfolder_id
 WHERE d.state = 'creating'
     AND (
         EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text AND o.observed_state = 'failed')
-        OR (v.state NOT IN ('creating', 'ready') AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text AND o.observed_state IS NOT NULL)))
+        OR (v.state IN ('failed', 'purging') AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text)))
     AND NOT EXISTS (
         SELECT 1
         FROM (
@@ -359,21 +360,21 @@ WHERE d.id = ANY(@ids::uuid[]) AND d.state = 'creating'
 RETURNING d.id;
 
 -- name: FailUserDirectories :many
--- The code of the report is the failure code of the row, and vfolder_failed when the vfolder cannot take the directory.
+-- The code of the report is the failure code of the row, and vfolder_failed when the vfolder cannot take the directory. The CTE does not lock: the update applies only to a row still creating, so two overlapping fails move it once.
 WITH r AS (
     SELECT d.id, o.observed_state, o.observed
     FROM vfolder_user_directories d
     JOIN vfolders v ON v.id = d.vfolder_id
     LEFT JOIN runtime_objects o ON o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text
     WHERE d.id = ANY(@ids::uuid[]) AND d.state = 'creating'
-        AND (o.observed_state = 'failed' OR (v.state NOT IN ('creating', 'ready') AND o.observed_state IS NULL))
+        AND (o.observed_state = 'failed' OR (v.state IN ('failed', 'purging') AND o.id IS NULL))
 )
 UPDATE vfolder_user_directories d
 SET state = 'failed',
     failure_code = CASE WHEN r.observed_state = 'failed' THEN NULLIF(left(COALESCE(r.observed ->> 'code', ''), 64), '') ELSE @vfolder_failed::text END,
     updated_at = now()
 FROM r
-WHERE d.id = r.id
+WHERE d.id = r.id AND d.state = 'creating'
 RETURNING d.id, (CASE WHEN r.observed_state = 'failed' THEN r.observed ELSE jsonb_build_object('code', @vfolder_failed::text, 'message', 'the vfolder is not available for the directory') END)::jsonb AS observed;
 
 -- name: LoadUserDirectories :many

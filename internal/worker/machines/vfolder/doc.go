@@ -22,8 +22,9 @@
 // Storage Proxy for `CreateUserDirectory` (a user with no container uid is a failed status with the
 // code vfolder.CodeUIDMissing and no request), poll_user_directory reads a running operation again,
 // and the Steps finish and fail move a creating row to ready or failed on the report, or to failed
-// with vfolder.CodeVFolderFailed when its vfolder is not ready or being created and has no report.
-// The API records the row as creating on a session create request, whatever the state of the vfolder,
-// and the request waits for a ready one; the vfolder purge, and the delete of its folder, wait while
-// a row is creating.
+// with vfolder.CodeVFolderFailed when its vfolder failed or is being purged and the operation is
+// not registered (a deleted vfolder can be restored, so its row waits). The API records the row as
+// creating on a session create request, whatever the state of the vfolder, and the request waits
+// for a ready vfolder or an operation already registered; the vfolder purge, and the delete of its
+// folder, wait while a row is creating.
 package vfoldermachine

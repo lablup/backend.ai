@@ -1,6 +1,7 @@
 package workervfolder_test
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -180,31 +181,52 @@ func TestThePurgeWaitsForAUserDirectoryThatIsCreating(t *testing.T) {
 	}
 }
 
-// A creating user directory in a vfolder that is not ready has no request to wait for: it fails
-// with vfolder_failed and is no candidate of create.
-func TestAUserDirectoryOfAVFolderThatIsNotReadyFailsWithNoRequest(t *testing.T) {
+// A creating user directory of a vfolder that failed or is being purged, with no registered
+// operation, has no request to wait for: it fails with vfolder_failed. A deleted vfolder can be
+// restored, so its row waits; a registered operation is not failed by the vfolder (the create
+// Action requests it until it reports); a creating vfolder waits for the folder.
+func TestAUserDirectoryOfAVFolderThatCannotTakeItFailsWithNoRequest(t *testing.T) {
 	pool := dbtest.New(t)
 	s := newStore(t, pool)
 	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
-	failed := newVFolder(t, pool, shape{state: "failed"})
-	creating := newVFolder(t, pool, shape{state: "creating"})
 	user := newUser(t, pool, 1000)
-	onFailed, onCreating := newDirectory(t, pool, failed, user), newDirectory(t, pool, creating, user)
+	failed := newDirectory(t, pool, newVFolder(t, pool, shape{state: "failed"}), user)
+	purging := newDirectory(t, pool, newVFolder(t, pool, shape{state: "purging", desired: "purged"}), user)
+	deleted := newDirectory(t, pool, newVFolder(t, pool, shape{state: "deleted"}), user)
+	creating := newDirectory(t, pool, newVFolder(t, pool, shape{state: "creating"}), user)
+	registeredFolder := newVFolder(t, pool, shape{state: "failed"})
+	registered := newDirectory(t, pool, registeredFolder, user)
+	if _, err := pool.Exec(t.Context(), `INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id) VALUES ('storage_operation', $1, 'user_directory', $2)`,
+		"create_user_directory:"+registeredFolder.String()+":"+user.String(), registered.UUID()); err != nil {
+		t.Fatal(err)
+	}
 
-	if ids, err := s.CreateUserDirectoryCandidates(ctx, time.Second, time.Minute, 10); err != nil || len(ids) != 0 {
-		t.Fatalf("create candidates = %v, %v, want none: neither vfolder is ready", ids, err)
+	// Only the registered operation is requested while its vfolder is not ready.
+	create, err := s.CreateUserDirectoryCandidates(ctx, time.Second, time.Minute, 10)
+	if err != nil || len(create) != 1 || create[0] != registered {
+		t.Fatalf("create candidates = %v, %v, want the registered operation only", create, err)
 	}
 	ids, err := s.FailUserDirectoryCandidates(ctx, time.Second, time.Minute, 10)
-	if err != nil || len(ids) != 1 || ids[0] != onFailed {
-		t.Fatalf("fail candidates = %v, %v, want the directory of the failed vfolder only", ids, err)
+	if err != nil || len(ids) != 2 || !slices.Contains(ids, failed) || !slices.Contains(ids, purging) {
+		t.Fatalf("fail candidates = %v, %v, want the directories of the failed and the purging vfolder", ids, err)
 	}
-	if moved, err := s.FailUserDirectories(ctx, []entity.UserDirectoryID{onFailed, onCreating}); err != nil || len(moved) != 1 || moved[0] != onFailed {
-		t.Fatalf("fail = %v, %v, want the directory of the failed vfolder only", moved, err)
+	all := []entity.UserDirectoryID{failed, purging, deleted, creating, registered}
+	moved, err := s.FailUserDirectories(ctx, all)
+	if err != nil || len(moved) != 2 || !slices.Contains(moved, failed) || !slices.Contains(moved, purging) {
+		t.Fatalf("fail = %v, %v, want the two directories with no registered operation", moved, err)
 	}
-	if st, code := directoryStateOf(t, pool, onFailed); st != "failed" || code != vfolder.CodeVFolderFailed {
-		t.Errorf("the row is %s with %q, want failed with %s", st, code, vfolder.CodeVFolderFailed)
+	for _, d := range []entity.UserDirectoryID{failed, purging} {
+		if st, code := directoryStateOf(t, pool, d); st != "failed" || code != vfolder.CodeVFolderFailed {
+			t.Errorf("the row is %s with %q, want failed with %s", st, code, vfolder.CodeVFolderFailed)
+		}
 	}
-	if st, _ := directoryStateOf(t, pool, onCreating); st != "creating" {
-		t.Errorf("the row of a creating vfolder is %s, want creating", st)
+	for _, d := range []entity.UserDirectoryID{deleted, creating, registered} {
+		if st, _ := directoryStateOf(t, pool, d); st != "creating" {
+			t.Errorf("the row of %s is %s, want creating", d, st)
+		}
+	}
+	// A second fail of the same rows moves nothing: the update applies to a creating row only.
+	if again, err := s.FailUserDirectories(ctx, all); err != nil || len(again) != 0 {
+		t.Errorf("fail again = %v, %v, want none", again, err)
 	}
 }

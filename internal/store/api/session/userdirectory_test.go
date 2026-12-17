@@ -1,8 +1,8 @@
 package sessionstore
 
 import (
-	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -17,6 +17,12 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
+)
+
+// lockWait is how long a test waits for a blocked transaction, and lockPoll the pause between checks.
+const (
+	lockWait = 10 * time.Second
+	lockPoll = 10 * time.Millisecond
 )
 
 type directoryEnv struct {
@@ -47,18 +53,29 @@ func newDirectoryEnv(t *testing.T) *directoryEnv {
 	return e
 }
 
-// record runs the user directory part of a session create and returns the history rows it collects.
+// record runs the user directory part of a session create in its own transaction and returns the
+// history rows it collects.
 func (e *directoryEnv) record(t *testing.T) []history.StateChange {
 	t.Helper()
 	var changes []history.StateChange
-	sp := createSpec{s: e.s, c: created{userID: entity.NewID[entity.UserKind](e.User)}, directories: &changes}
 	err := pgx.BeginFunc(t.Context(), e.Pool, func(tx pgx.Tx) error {
-		return sp.recordUserDirectories(t.Context(), tx, entity.NewID[entity.SessionKind](e.session))
+		var err error
+		changes, err = e.recordIn(t, tx)
+		return err
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return changes
+}
+
+// recordIn runs the user directory part of a session create in tx.
+func (e *directoryEnv) recordIn(t *testing.T, tx pgx.Tx) ([]history.StateChange, error) {
+	t.Helper()
+	var changes []history.StateChange
+	sp := createSpec{s: e.s, c: created{userID: entity.NewID[entity.UserKind](e.User)}, directories: &changes}
+	err := sp.recordUserDirectories(t.Context(), tx, entity.NewID[entity.SessionKind](e.session))
+	return changes, err
 }
 
 func (e *directoryEnv) state(t *testing.T) string {
@@ -179,32 +196,67 @@ func TestCreateDoesNotResetAFailureOfTheVFolder(t *testing.T) {
 	}
 }
 
-// Two creates of one user at once reset the failed row once: the second waits for the lock of the
-// row, sees it creating and leaves it.
+// Two creates of one user that overlap reset the failed row once: the second waits for the lock of
+// the row the first holds, sees it creating after the first commits and leaves it.
 func TestTwoConcurrentCreatesResetAFailedUserDirectoryOnce(t *testing.T) {
 	e := newDirectoryEnv(t)
 	e.record(t)
 	e.fail(t, "quota")
-	var (
-		wg      sync.WaitGroup
-		mu      sync.Mutex
-		changes int
-	)
-	for range 2 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			got := e.record(t)
-			mu.Lock()
-			defer mu.Unlock()
-			changes += len(got)
-		}()
+
+	first, err := e.Pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
 	}
-	wg.Wait()
-	if changes != 1 {
-		t.Fatalf("reset history rows = %d, want 1", changes)
+	defer func() { _ = first.Rollback(t.Context()) }()
+	resetByFirst, err := e.recordIn(t, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var (
+		resetBySecond []history.StateChange
+		secondErr     error
+		done          = make(chan struct{})
+	)
+	go func() {
+		defer close(done)
+		secondErr = pgx.BeginFunc(t.Context(), e.Pool, func(tx pgx.Tx) error {
+			var err error
+			resetBySecond, err = e.recordIn(t, tx)
+			return err
+		})
+	}()
+	e.waitForLock(t)
+	if err := first.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	<-done
+	if secondErr != nil {
+		t.Fatal(secondErr)
+	}
+	if len(resetByFirst) != 1 || len(resetBySecond) != 0 {
+		t.Fatalf("reset history rows = %d and %d, want 1 and 0", len(resetByFirst), len(resetBySecond))
 	}
 	if got := e.state(t); got != "creating" {
 		t.Errorf("state = %s, want creating", got)
 	}
+}
+
+// waitForLock returns once a backend of the database waits for a lock: the second create is
+// blocked behind the first.
+func (e *directoryEnv) waitForLock(t *testing.T) {
+	t.Helper()
+	deadline := time.Now().Add(lockWait)
+	for time.Now().Before(deadline) {
+		var n int
+		err := e.Pool.QueryRow(t.Context(), `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n > 0 {
+			return
+		}
+		time.Sleep(lockPoll)
+	}
+	t.Fatal("the second create did not wait for the lock of the row")
 }
