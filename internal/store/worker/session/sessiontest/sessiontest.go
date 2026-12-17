@@ -260,3 +260,43 @@ func (e *Env) SetUserPolicy(policy uuid.UUID) {
 		e.Exec(tx, `UPDATE users SET resource_policy_id = @p2 WHERE id = @p1`, pgx.NamedArgs{"p1": e.User, "p2": policy})
 	})
 }
+
+// AddLocalMount mounts a new ready vfolder named `.local` of the project (a general project, not
+// a personal one) in the kernel group of the session, and returns the vfolder.
+func (e *Env) AddLocalMount(sessionID uuid.UUID) uuid.UUID {
+	e.T.Helper()
+	vfolderID := uuid.Must(uuid.NewV7())
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `INSERT INTO vfolders (id, name, project_id, quota_scope_id, default_mount_permission, state)
+			VALUES (@p1, '.local', @p2, 'project:' || @p2::uuid::text, 'rw', 'ready')`, pgx.NamedArgs{"p1": vfolderID, "p2": e.Project})
+		e.Exec(tx, `INSERT INTO kernel_group_vfolder_mounts (kernel_group_id, vfolder_id, subpath, mount_destination, mount_perm)
+			SELECT g.id, @p1, '', '/home/work/.local', 'rw' FROM kernel_groups g WHERE g.session_id = @p2`, pgx.NamedArgs{"p1": vfolderID, "p2": sessionID})
+	})
+	return vfolderID
+}
+
+// AddUserDirectory adds the row of the user directory of the user of the Env in the vfolder, in the
+// state, and the runtime object of its operation in the observed state with the body as what it
+// observed; an empty observed state adds no object.
+func (e *Env) AddUserDirectory(vfolderID uuid.UUID, state, observed, body string) {
+	e.T.Helper()
+	id := uuid.Must(uuid.NewV7())
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `INSERT INTO vfolder_user_directories (id, vfolder_id, user_id, state) VALUES (@p1, @p2, @p3, @p4)`,
+			pgx.NamedArgs{"p1": id, "p2": vfolderID, "p3": e.User, "p4": state})
+		if observed == "" {
+			return
+		}
+		e.Exec(tx, `INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id, observed_state, observed_at, observed)
+			VALUES ('storage_operation', 'create_user_directory:' || @p1::uuid::text || ':' || @p2::uuid::text, 'user_directory', @p3, @p4, now(), @p5::jsonb)`,
+			pgx.NamedArgs{"p1": vfolderID, "p2": e.User, "p3": id, "p4": observed, "p5": body})
+	})
+}
+
+// SetUserDirectoryState sets the state of the user directory of the user of the Env in the vfolder.
+func (e *Env) SetUserDirectoryState(vfolderID uuid.UUID, state string) {
+	e.T.Helper()
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `UPDATE vfolder_user_directories SET state = @p3 WHERE vfolder_id = @p1 AND user_id = @p2`, pgx.NamedArgs{"p1": vfolderID, "p2": e.User, "p3": state})
+	})
+}

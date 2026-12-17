@@ -1,0 +1,168 @@
+package workervfolder_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	"github.com/lablup/backend.ai/internal/domain/vfolder"
+)
+
+// newUser makes a user with the container uid; the foreign keys of its row are not checked.
+func newUser(t *testing.T, pool *pgxpool.Pool, uid int) uuid.UUID {
+	t.Helper()
+	id := uuid.Must(uuid.NewV7())
+	err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(t.Context(), `SET LOCAL session_replication_role = replica`); err != nil {
+			return err
+		}
+		_, err := tx.Exec(t.Context(), `INSERT INTO users (id, username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id, container_uid)
+			VALUES ($1, 'u-' || $1::text, $1::text || '@example.com', gen_random_uuid(), 'user', 'p', false, gen_random_uuid(), gen_random_uuid(), NULLIF($2, 0))`, id, uid)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// newDirectory adds a creating user directory row of the user in the vfolder.
+func newDirectory(t *testing.T, pool *pgxpool.Pool, id entity.VFolderID, user uuid.UUID) entity.UserDirectoryID {
+	t.Helper()
+	var dir uuid.UUID
+	if err := pool.QueryRow(t.Context(), `INSERT INTO vfolder_user_directories (vfolder_id, user_id, state) VALUES ($1, $2, 'creating') RETURNING id`, id.UUID(), user).Scan(&dir); err != nil {
+		t.Fatal(err)
+	}
+	return entity.NewFieldID[entity.UserDirectoryKind](dir)
+}
+
+func directoryStateOf(t *testing.T, pool *pgxpool.Pool, id entity.UserDirectoryID) (state, code string) {
+	t.Helper()
+	if err := pool.QueryRow(t.Context(), `SELECT state, COALESCE(failure_code, '') FROM vfolder_user_directories WHERE id = $1`, id.UUID()).Scan(&state, &code); err != nil {
+		t.Fatal(err)
+	}
+	return state, code
+}
+
+func TestLoadUserDirectoriesReadsTheFolderAndTheUIDOfTheUser(t *testing.T) {
+	pool := dbtest.New(t)
+	s := newStore(t, pool)
+	id := newVFolder(t, pool, shape{state: "ready"})
+	if _, err := pool.Exec(t.Context(), `UPDATE vfolders SET relative_path = 'ab/cd/folder' WHERE id = $1`, id.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	withUID, noUID := newUser(t, pool, 2001), newUser(t, pool, 0)
+	a, b := newDirectory(t, pool, id, withUID), newDirectory(t, pool, id, noUID)
+
+	got, err := s.LoadUserDirectories(t.Context(), []entity.UserDirectoryID{a, b})
+	if err != nil || len(got) != 2 {
+		t.Fatalf("load = %+v, %v, want two", got, err)
+	}
+	for _, w := range got {
+		want := uint32(2001)
+		if w.ID == b {
+			want = 0
+		}
+		if w.UID != want || w.Folder.RelativePath != "ab/cd/folder" || w.Folder.VFolderID != id || w.Folder.VolumeName == "" {
+			t.Errorf("work = %+v, want the uid %d and the folder of the vfolder", w, want)
+		}
+	}
+}
+
+// A creating row with no report is a candidate of create; after a succeeded report it is a candidate
+// of finish and moves to ready, and the report of a failure moves it to failed with its code.
+func TestTheReportOfAUserDirectoryMovesItAndTheFailureKeepsItsCode(t *testing.T) {
+	pool := dbtest.New(t)
+	s := newStore(t, pool)
+	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
+	id := newVFolder(t, pool, shape{state: "ready"})
+	ok, bad := newDirectory(t, pool, id, newUser(t, pool, 1000)), newDirectory(t, pool, id, newUser(t, pool, 1001))
+
+	create, err := s.CreateUserDirectoryCandidates(ctx, time.Second, time.Minute, 10)
+	if err != nil || len(create) != 2 {
+		t.Fatalf("create candidates = %v, %v, want both", create, err)
+	}
+	works, err := s.LoadUserDirectories(ctx, create)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reports []vfolder.UserDirectoryReport
+	for _, w := range works {
+		st := vfolder.Status{State: vfolder.ObservedSucceeded}
+		if w.ID == bad {
+			st = vfolder.Status{State: vfolder.ObservedFailed, Code: "owner_mismatch", Message: "another uid"}
+		}
+		reports = append(reports, vfolder.UserDirectoryReport{Work: w, Status: st})
+	}
+	if err := s.ObserveUserDirectories(ctx, reports); err != nil {
+		t.Fatal(err)
+	}
+	if again, err := s.CreateUserDirectoryCandidates(ctx, time.Second, time.Minute, 10); err != nil || len(again) != 0 {
+		t.Fatalf("create candidates after the reports = %v, %v, want none", again, err)
+	}
+
+	finish, err := s.FinishUserDirectoryCandidates(ctx, time.Second, time.Minute, 10)
+	if err != nil || len(finish) != 1 || finish[0] != ok {
+		t.Fatalf("finish candidates = %v, %v, want the succeeded one", finish, err)
+	}
+	if moved, err := s.FinishUserDirectories(ctx, finish); err != nil || len(moved) != 1 {
+		t.Fatalf("finish = %v, %v", moved, err)
+	}
+	fail, err := s.FailUserDirectoryCandidates(ctx, time.Second, time.Minute, 10)
+	if err != nil || len(fail) != 1 || fail[0] != bad {
+		t.Fatalf("fail candidates = %v, %v, want the failed one", fail, err)
+	}
+	if moved, err := s.FailUserDirectories(ctx, fail); err != nil || len(moved) != 1 {
+		t.Fatalf("fail = %v, %v", moved, err)
+	}
+	if st, _ := directoryStateOf(t, pool, ok); st != "ready" {
+		t.Errorf("the succeeded row is %s, want ready", st)
+	}
+	if st, code := directoryStateOf(t, pool, bad); st != "failed" || code != "owner_mismatch" {
+		t.Errorf("the failed row is %s with %q, want failed with owner_mismatch", st, code)
+	}
+	var msg string
+	err = pool.QueryRow(t.Context(), `SELECT message FROM transition_history WHERE target_id = $1 AND to_state = 'failed' AND target_type = 'user_directory'`, bad.UUID()).Scan(&msg)
+	if err != nil || msg != "another uid" {
+		t.Errorf("history message = %q, %v, want the message of the report", msg, err)
+	}
+}
+
+// The purge of a vfolder waits for a user directory that is creating, and deletes the
+// runtime objects of its user directories.
+func TestPurgeWaitsForAUserDirectoryThatIsCreating(t *testing.T) {
+	pool := dbtest.New(t)
+	s := newStore(t, pool)
+	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
+	id := newVFolder(t, pool, shape{"deleted", "purged", true})
+	dir := newDirectory(t, pool, id, newUser(t, pool, 1000))
+
+	if ids, err := s.BeginPurgeCandidates(ctx, "deleted", vfolder.Backoff{Base: time.Second, Max: time.Minute}, 10); err != nil || len(ids) != 0 {
+		t.Fatalf("begin candidates = %v, %v, want none while a user directory is creating", ids, err)
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE vfolder_user_directories SET state = 'failed' WHERE id = $1`, dir.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	if ids, err := s.BeginPurgeCandidates(ctx, "deleted", vfolder.Backoff{Base: time.Second, Max: time.Minute}, 10); err != nil || len(ids) != 1 {
+		t.Fatalf("begin candidates = %v, %v, want the vfolder once the row is not creating", ids, err)
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE vfolders SET state = 'purging' WHERE id = $1`, id.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id) VALUES ('storage_operation', 'x', 'user_directory', $1)`, dir.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := s.Purge(ctx, []entity.VFolderID{id}); err != nil || len(res.Purged) != 1 {
+		t.Fatalf("purge = %+v, %v", res, err)
+	}
+	var n int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM runtime_objects WHERE target_id = $1`, dir.UUID()).Scan(&n); err != nil || n != 0 {
+		t.Errorf("runtime objects of the user directory = %d, %v, want none", n, err)
+	}
+}
