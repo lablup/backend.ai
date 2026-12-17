@@ -114,14 +114,18 @@ func New(d Deps) (*Store, error) {
 		lister:   d.Lister,
 		spec:     spec,
 		searcher: search.New(spec, scanner{}),
-		// idle_checkers has no index on name, type, created_at or updated_at, so no order field
-		// is offered until a migration adds them.
-		orders:          make(search.OrderMap[idlechecker.OrderField]),
+		orders: search.OrderMap[idlechecker.OrderField]{
+			idlechecker.OrderCreatedAt: search.Col(schema.IdleCheckersCreatedAt),
+			idlechecker.OrderUpdatedAt: search.Col(schema.IdleCheckersUpdatedAt),
+			idlechecker.OrderName:      search.Col(schema.IdleCheckersName),
+			idlechecker.OrderType:      search.Col(schema.IdleCheckersType),
+		},
 		bindingSpec:     bindingSpec,
 		bindingSearcher: search.New(bindingSpec, bindingScanner{}),
-		// idle_checker_bindings has no index on created_at or updated_at; the list is ordered by
-		// the checker id until a migration adds them.
-		bindingOrders: make(search.OrderMap[idlechecker.BindingOrderField]),
+		bindingOrders: search.OrderMap[idlechecker.BindingOrderField]{
+			idlechecker.BindingOrderCreatedAt: search.Col(schema.IdleCheckerBindingsCreatedAt),
+			idlechecker.BindingOrderUpdatedAt: search.Col(schema.IdleCheckerBindingsUpdatedAt),
+		},
 		checkSpec:     checkSpec,
 		checkSearcher: search.New(checkSpec, checkScanner{}),
 	}

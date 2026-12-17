@@ -79,7 +79,6 @@ func New(d Deps) (*Store, error) {
 		q:        sqlgen.New(),
 		spec:     spec,
 		searcher: search.New(spec, ruleScanner{}),
-		// The rules have no index on name or updated_at: the table is small.
 		orders: search.OrderMap[notificationrule.OrderField]{
 			notificationrule.OrderCreatedAt: search.Col(schema.NotificationRulesCreatedAt),
 			notificationrule.OrderUpdatedAt: search.Col(schema.NotificationRulesUpdatedAt),

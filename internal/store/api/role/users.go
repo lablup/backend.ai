@@ -292,9 +292,6 @@ func (r userScopedRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted)
 }
 
 func (s *Store) userQuery(in role.UserSearchInput) (search.Query, error) {
-	if len(in.Order) > 0 {
-		return search.Query{}, errcode.NewEntity(role.Type(), errcode.Search, errcode.InvalidInput).WithMsg("order by granted_at is not served: no index serves it")
-	}
 	order, err := search.Resolve(s.userSpec, s.userOrders, in.Order)
 	if err != nil {
 		return search.Query{}, err

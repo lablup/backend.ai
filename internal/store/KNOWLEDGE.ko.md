@@ -95,7 +95,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 - 종류 column 에 unique key 가 있는 table(`client_ip_masking_policies.target_type`)의 두 번째 create 는 `db.TranslateError` 로 Conflict 가 된다.
 - 다른 row 의 변경과 경쟁하면 안 되는 쓰기는 그 row 를 `FOR KEY SHARE`(label 대상의 `virtual_entities` node) 나 `FOR UPDATE`(target type 과 label 을 검사하기 전의 metric preset row) 로 읽는다.
 - audit writer 와 login history 를 기록하는 store 는 같은 트랜잭션 안에서 masking 정책을 읽어 `client_ip` 를 마스킹한 값으로 기록한다(`clientipmasking.MaskWrite`). 검색도 읽는 트랜잭션 안에서 같은 정책으로 주소를 다시 마스킹하므로, 정책을 더 엄격하게 변경한 경우에만 이미 저장된 기록에도 적용된다.
-- 모든 id 의 owner 가 없는 bulk get 은 `ReadBulk` 를 호출하지 않고 id 마다 Forbidden 실패로 답한다(`ReadBulk` 는 빈 item 목록을 거부한다). 정렬을 제공하는 entity 의 store 테스트는 `searchtest.CheckOrderIndexes` 를 호출한다. 이 검사는 Seq Scan 만 보므로 `(column, id)` index 가 없는 정렬(`metric_presets` 의 name 과 `updated_at`, `metric_preset_categories` 의 `updated_at`, `client_ip_masking_policies` 의 `created_at` 과 `updated_at`)은 후속 migration 대상이고, 그때까지 테스트는 order map 의 복제본에서 그 정렬을 뺀다.
+- 모든 id 의 owner 가 없는 bulk get 은 `ReadBulk` 를 호출하지 않고 id 마다 Forbidden 실패로 답한다(`ReadBulk` 는 빈 item 목록을 거부한다). 정렬을 제공하는 entity 의 store 테스트는 `searchtest.CheckOrderIndexes` 를 order map 전체에 호출하고 뺀 정렬이 없다. 이 검사는 Seq Scan 만 보며, `0057_order_indexes.sql` 이 모든 정렬 field 에 `(column, id)` index 를 두고, 양방향에서 NULL 을 뒤로 보내는 nullable column 에는 `(column DESC NULLS LAST, id DESC)` 도 둔다.
 - `retention_policies.retention_period` 는 `make_interval(days => ...)` 로 일 단위로 쓰는 interval 이다. store 는 interval 의 month, day, microsecond 로 일 수를 읽는다.
 - label 에 쓰는 동작은 owner 를 이름으로 가리키므로 store 가 gate 가 판정하기 전에 primary 에서 label 의 owner 를 읽고, 본문이 그 row 를 다시 확인한다.
 - audit log 읽기는 `ReadStandbyPermissionOnly` 로 선언하고, 쪽의 scope 는 쪽을 읽은 뒤 statement 하나로 읽는다.
@@ -111,7 +111,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 - session 응답의 domain, main kernel group, allocation, 의존 세션은 `Details` 가 목록 전체에 대해 한 번에 읽는다. REST 의 `dependencies` 는 읽을 수 있는 의존 세션만 `BulkGet` 으로 한 번 더 읽어 채우고, `designated_agents` 는 agent 엔티티의 읽기가 없어 비어 있다. GraphQL 의 `Session.kernelGroups`, `kernels`, `mainKernelGroup`, `KernelGroup.kernels` 는 요청 안의 부모를 모아 `KernelGroupsOf`, `CurrentKernelsOf` 로 한 번에 읽는다.
 - session 의 kernel group 과 kernel 은 session 의 READ 로 한 번에 읽고, filter, 정렬, page 는 `domain/session` 의 `SelectKernelGroups`, `SelectKernels` 가 메모리에서 한다.
 - session REST 응답의 `domain_id`, `main_kernel_group_id`, `resource_allocation` 은 store 의 `Detail` 한 번으로 읽는다. `designated_agents` 는 읽는 store 가 없어 빈 목록이다.
-- session 목록 정렬 field 중 `tier`, `priority`, `state`, `requested_starts_at` 는 `sessions` 에 index 가 없다. 나머지는 index 를 탄다(`TestSearchOrdersAreServedByAnIndex`). kernel 목록 필터의 `sessionId` 는 부모 session 의 kernel 에 적용한다.
+- session 목록의 모든 정렬 field 는 `sessions` 의 index 가 처리한다(`TestSearchOrdersAreServedByAnIndex`). kernel 목록 필터의 `sessionId` 는 부모 session 의 kernel 에 적용한다.
 - session create 의 kernel 은 `cluster_idx` 를 role 안에서 1 부터 매기고 hostname 은 `<role><cluster_idx>` 이다(main 의 `expand_kernel_groups_rule` 과 같다). 이름 없는 mount 의 도착 경로는 `/home/work/<vfolder 이름>` 이다.
 - session 의 kernel 목록은 rerun 으로 끝난 kernel 까지 읽고, `state` 조건이 없으면 현재 kernel 만 남긴다(`SelectKernels`).
 - kernel 과 kernel group 은 `BulkGetKernels`, `BulkGetKernelGroups` 가 id 로 읽는다. `rbac.BulkFieldOwners` 와 `FieldOwners` 로 소유 session 을 transaction 안에서 찾아 그 session 의 READ 로 gate 한다. 다른 사용자의 session 에 속한 id 와 없는 id 는 같은 실패다. `Kernel`, `KernelGroup` node 로더와 REST `GetKernel` 이 이것을 쓴다.
@@ -207,7 +207,7 @@ type ScopedOffsetSearcher[S query.Scope, In query.OffsetInput, T any] interface 
 - soft delete 가 없는 entity 는 `standard.Lifetime` 을 구현하지 않습니다.
 - soft delete 가 없는 entity 의 종료 요청은 `standard` 에 그 함수가 생길 때까지 deployment 만의 임시 예외입니다. store 의 `pipeline.Writer` 타입이 `desired_state` 를 쓰고 history 기록과 wakeup 을 직접 호출합니다. `standard` 에 함수가 생기면 그 함수를 호출하도록 교체합니다.
 - 정렬 field 가 NULL 가능 컬럼이면 `search.NullableCol` 로 매핑합니다. `search.Col` 로 매핑하면 내림차순에서 NULL 행이 앞에 옵니다.
-- store 테스트는 `searchtest.CheckOrderIndexes` 로 정렬 field 마다 index 를 확인합니다. index 가 아직 없는 field 는 테스트에서 빼고 필요한 index 를 후속으로 적습니다.
+- store 테스트는 `searchtest.CheckOrderIndexes` 로 정렬 field 마다 index 를 확인하고 뺀 field 가 없습니다. 새 정렬 field 는 migration 으로 index 를 함께 추가합니다.
 
 ## entity 는 행 interface 한 벌을 구현한다
 
@@ -237,7 +237,7 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - soft delete 가 없는 entity(container registry 서버)는 `Lifetime` 없이 `Rows`, `Edit`, `Searchable` 만 구현합니다. 이 entity 의 purge 요청은 `standard` 에 함수가 없어 store 가 아직 제공하지 않습니다.
 - 상태가 있는 부모 아래의 자식 row(서버 아래의 container registry namespace)를 생성할 때는 `row.Precondition` 이 부모를 공유 잠금으로 읽는다. 부모가 없으면 not found 이고, purge 가 요청되었거나 진행 중이면 conflict 다.
 - 다른 row 의 값(namespace 의 서버 종류)이 필요한 검사는 생성에서는 `row.Precondition` 에서, 수정에서는 `row.Updater` 의 `Update` 에서 같은 트랜잭션으로 그 row 를 읽어 실행한다.
-- `searchtest.CheckOrderIndexes` 는 entity store 의 정렬 field 를 검사한다. index 가 없는 field(container registry 서버의 `url` 정렬)는 migration 이 index 를 추가할 때까지 검사하는 map 에서 뺀다. 뺀 것은 `container_registries(url, id)` index 를 추가하면 되돌린다.
+- `searchtest.CheckOrderIndexes` 는 entity store 의 정렬 field 를 검사한다. container registry 서버의 `url` 정렬은 `container_registries(url, id)` index 가 처리한다.
 - purge 요청이 있는 entity 의 기본 검색(filter 에 state 가 없으면 `state = ready`)은 `desired_state` 가 `purged` 이고 `state` 가 `ready` 인 row 도 반환한다. worker 가 `purging` 으로 변경하면 결과에서 빠진다.
 - 사용자와 project 는 상태가 있어 domain 처럼 delete 하고 worker 가 purge 합니다. 개인 project 의 delete 와, 소유자가 있는 개인 project 의 purge 요청은 update 문이 거부하는 conflict 입니다. user store 는 `Deps` 로 `user.PasswordHasher` 를 받고(`PBKDF2Hasher`: Python manager 와 같은 `pbkdf2_sha256$<rounds>$<salt>$<hash>`, 600000 rounds, 32바이트 salt, hex), 비밀번호 없이 만든 사용자는 `users.password` 를 NULL 로 씁니다. 사용자 create 는 같은 transaction 에서 그 사용자의 개인 project(`project.PersonalName`, project 의 기본 정책)도 만듭니다.
 - store 패키지는 함수 타입 필드, 함수 인자, 함수 literal 을 쓰지 않습니다. 이 모듈 밖 함수의 인자만 예외입니다 (`pgx.BeginFunc`, `pgx.CollectRows`).
