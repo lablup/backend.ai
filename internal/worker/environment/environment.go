@@ -109,6 +109,8 @@ type entry struct {
 	// unsyncedSince is the time of the first Observe that found the environment not synced, in
 	// Unix nanoseconds, zero while it is synced.
 	unsyncedSince atomic.Int64
+	// warnedAt is the time of the last unsynced warning, in Unix nanoseconds.
+	warnedAt atomic.Int64
 }
 
 // label names the environment in a log and an error.
@@ -128,7 +130,14 @@ type Registry struct {
 
 	mu      sync.RWMutex
 	entries map[entity.ExecutionEnvironmentID]*entry
+	// loaded is set by the first Sync, which follows the first successful read of the registered
+	// environments. Until then the registry does not know what is built, so it answers nothing.
+	loaded atomic.Bool
 }
+
+// ErrNotLoaded is the error of a call made before the registered environments were read for the
+// first time. The call is retried; nothing is read as absent or deleted.
+var ErrNotLoaded = errors.New("the registered execution environments are not loaded yet")
 
 // NewRegistry returns a Registry with no registered environment. def is the Environment of a
 // request that names none; the registry does not close it. It may be nil: a worker with no
@@ -167,6 +176,7 @@ func (e *entry) unchanged(reg executionenvironment.Registration) bool {
 // build replaces. An environment that cannot be loaded or built keeps the runtime it has, with
 // the others built, and the error names it. The registry keeps no credential material.
 func (r *Registry) Sync(ctx context.Context, regs []executionenvironment.Registration) error {
+	defer r.loaded.Store(true)
 	var errs []error
 	next := make(map[entity.ExecutionEnvironmentID]*entry, len(regs))
 	current := r.snapshot()
@@ -205,7 +215,7 @@ func (r *Registry) Sync(ctx context.Context, regs []executionenvironment.Registr
 	r.replace(next)
 	for id, old := range current {
 		if now, ok := next[id]; !ok || now != old {
-			closeEntry(ctx, old)
+			old.shutdown(ctx)
 		}
 	}
 	return errors.Join(errs...)
@@ -216,11 +226,12 @@ func (r *Registry) Close(ctx context.Context) {
 	old := r.snapshot()
 	r.replace(map[entity.ExecutionEnvironmentID]*entry{})
 	for _, e := range old {
-		closeEntry(ctx, e)
+		e.shutdown(ctx)
 	}
 }
 
-func closeEntry(ctx context.Context, e *entry) {
+// shutdown closes the runtime of the entry.
+func (e *entry) shutdown(ctx context.Context) {
 	defer func() {
 		if err := e.env.Close(); err != nil {
 			slog.WarnContext(ctx, "close the execution environment failed", "environment", e.reg.Name, "error", err)
@@ -300,8 +311,10 @@ func (r *Registry) answers(ctx context.Context, e *entry) bool {
 	now := time.Now().UnixNano()
 	if !e.unsyncedSince.CompareAndSwap(0, now) {
 		since := time.Duration(now - e.unsyncedSince.Load())
-		if r.opts.UnsyncedWarnAfter > 0 && since > r.opts.UnsyncedWarnAfter {
-			slog.WarnContext(ctx, "the execution environment has stayed unsynced; its kernels and networks are left out of the observation (the worker that runs the kernel Machine must hold the lease of the environment)",
+		last := e.warnedAt.Load()
+		if r.opts.UnsyncedWarnAfter > 0 && since > r.opts.UnsyncedWarnAfter &&
+			time.Duration(now-last) >= r.opts.UnsyncedWarnAfter && e.warnedAt.CompareAndSwap(last, now) {
+			slog.WarnContext(ctx, "the execution environment has stayed unsynced; its kernels and networks are left out of the observation (the worker that runs the kernel and network Machines must hold the lease of the environment)",
 				"environment", e.label(), "unsynced_for", since.Round(time.Second))
 		}
 	}
@@ -311,6 +324,9 @@ func (r *Registry) answers(ctx context.Context, e *entry) bool {
 // target returns the entry a request names, the default one for nil. An environment that is not
 // registered, or not built yet, is an error to retry.
 func (r *Registry) target(id *entity.ExecutionEnvironmentID) (*entry, error) {
+	if !r.loaded.Load() {
+		return nil, ErrNotLoaded
+	}
 	if id == nil {
 		if r.def == nil {
 			return nil, ErrNoDefault

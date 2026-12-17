@@ -129,7 +129,9 @@ LIMIT @lim;
 
 -- name: RepairCandidates :many
 -- The ready networks that the Action has not checked within the poll interval and that no purge
--- request ends.
+-- request ends. Every ready network is a candidate in each poll interval, so the cost grows with
+-- the number of networks: the batch limit and the interval bound it, and the check is one Observe
+-- call for each environment of the batch.
 SELECT n.id
 FROM networks n
 WHERE n.state = 'ready' AND n.desired_state IS NULL AND NOT (n.id = ANY(@skip::uuid[]))
@@ -190,3 +192,22 @@ FROM transition_history h
 WHERE h.target_type = 'network' AND h.target_id = ANY(@ids::uuid[]) AND h.category = 'state'
     AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = @phase)
 ORDER BY h.target_id, h.created_at DESC, h.id DESC;
+
+-- name: TimedOutCandidates :many
+-- A creating network that stayed in the state for longer than the timeout and whose runtime
+-- object has no final report.
+SELECT n.id
+FROM networks n
+WHERE n.state = 'creating' AND n.desired_state IS NULL
+    AND n.state_changed_at < now() - sqlc.arg(timeout_seconds)::float8 * interval '1 second'
+    AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'network' AND o.external_id = n.id::text AND o.observed_state IN ('created', 'failed'))
+ORDER BY n.id
+LIMIT @lim;
+
+-- name: TimedOutNetworks :many
+-- The networks of ids that meet the condition of TimedOutCandidates.
+SELECT n.id
+FROM networks n
+WHERE n.id = ANY(@ids::uuid[]) AND n.state = 'creating' AND n.desired_state IS NULL
+    AND n.state_changed_at < now() - sqlc.arg(timeout_seconds)::float8 * interval '1 second'
+    AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'network' AND o.external_id = n.id::text AND o.observed_state IN ('created', 'failed'));

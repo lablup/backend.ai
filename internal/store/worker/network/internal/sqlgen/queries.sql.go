@@ -638,7 +638,9 @@ type RepairCandidatesParams struct {
 }
 
 // The ready networks that the Action has not checked within the poll interval and that no purge
-// request ends.
+// request ends. Every ready network is a candidate in each poll interval, so the cost grows with
+// the number of networks: the batch limit and the interval bound it, and the check is one Observe
+// call for each environment of the batch.
 func (q *Queries) RepairCandidates(ctx context.Context, db DBTX, arg RepairCandidatesParams) ([]entity.NetworkID, error) {
 	rows, err := db.Query(ctx, repairCandidates,
 		arg.Skip,
@@ -648,6 +650,77 @@ func (q *Queries) RepairCandidates(ctx context.Context, db DBTX, arg RepairCandi
 		arg.MaxSeconds,
 		arg.Lim,
 	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.NetworkID{}
+	for rows.Next() {
+		var id entity.NetworkID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const timedOutCandidates = `-- name: TimedOutCandidates :many
+SELECT n.id
+FROM networks n
+WHERE n.state = 'creating' AND n.desired_state IS NULL
+    AND n.state_changed_at < now() - $1::float8 * interval '1 second'
+    AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'network' AND o.external_id = n.id::text AND o.observed_state IN ('created', 'failed'))
+ORDER BY n.id
+LIMIT $2
+`
+
+type TimedOutCandidatesParams struct {
+	TimeoutSeconds float64
+	Lim            int32
+}
+
+// A creating network that stayed in the state for longer than the timeout and whose runtime
+// object has no final report.
+func (q *Queries) TimedOutCandidates(ctx context.Context, db DBTX, arg TimedOutCandidatesParams) ([]entity.NetworkID, error) {
+	rows, err := db.Query(ctx, timedOutCandidates, arg.TimeoutSeconds, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.NetworkID{}
+	for rows.Next() {
+		var id entity.NetworkID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const timedOutNetworks = `-- name: TimedOutNetworks :many
+SELECT n.id
+FROM networks n
+WHERE n.id = ANY($1::uuid[]) AND n.state = 'creating' AND n.desired_state IS NULL
+    AND n.state_changed_at < now() - $2::float8 * interval '1 second'
+    AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'network' AND o.external_id = n.id::text AND o.observed_state IN ('created', 'failed'))
+`
+
+type TimedOutNetworksParams struct {
+	Ids            []uuid.UUID
+	TimeoutSeconds float64
+}
+
+// The networks of ids that meet the condition of TimedOutCandidates.
+func (q *Queries) TimedOutNetworks(ctx context.Context, db DBTX, arg TimedOutNetworksParams) ([]entity.NetworkID, error) {
+	rows, err := db.Query(ctx, timedOutNetworks, arg.Ids, arg.TimeoutSeconds)
 	if err != nil {
 		return nil, err
 	}

@@ -26,7 +26,7 @@
 // is left out of Observe and fails to start with an error to retry; a network is made in every built environment. `AllowFake` adds the factory of the fake kind and
 // is off by default. The flags `-environments` and `-environments-allow-fake` (env `BACKEND_AI_ENVIRONMENTS`,
 // `BACKEND_AI_ENVIRONMENTS_ALLOW_FAKE`) set them; the latter also gives the worker a fake default environment. Until the cache of an
-// environment is shared, the worker runs on one server for each environment: the kernel Machine and the lease of the environment must be on the same server for Observe to answer (`worker/environment`). The sync routine also deletes the expired lease rows of removed
+// environment is shared, the worker runs on one server for each environment: the kernel and network Machines and the lease of the environment must be on the same server for Observe to answer (`worker/environment`). The sync routine also deletes the expired lease rows of removed
 // environments. Without `Environments` the Machines run no Actions.
 //
 // It may import the implementation packages and internal/assembly. It does not import

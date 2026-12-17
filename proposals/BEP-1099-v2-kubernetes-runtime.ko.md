@@ -62,7 +62,7 @@ Manager api 는 사용자, 컴포넌트, Envoy(ext_authz)의 요청을 받고 �
 
 ![요청 row 의 처리](BEP-1099/requests-rows.ko.svg)
 
-session, kernel, network Machine 의 Step 은 DB 의 값(관측, 요청, `state_changed_at`)만 읽어 전이하고, Action 은 상태마다 `Runtime` 에 요청하거나 관측을 읽으며 state 를 변경하지 않습니다(BEP-1087). runtime 의 요청은 `PrepareKernel`, `CreateKernel`, `TerminateKernel` 과 network 의 `CreateNetwork`, `PurgeNetwork` 이고, delete 는 API 의 soft delete 에만 씁니다. `Observe` 는 요청이 아니라 커널마다 현재 보고(상태, 실제 노드, 종료 코드, 사유)를 돌려주는 조회이고, Action `observe` 가 그 보고를 관측 column 에 기록하면 Step 이 읽으며, runtime 은 대상 id 로 정한 이름으로 멱등하게 요청하고 상태와 시간 초과를 정하지 않습니다.
+session, kernel, network Machine 의 Step 은 DB 의 값(관측, 요청, `state_changed_at`)만 읽어 전이하고, Action 은 상태마다 `Runtime` 에 요청하거나 관측을 읽으며 state 를 변경하지 않습니다(BEP-1087). runtime 의 요청은 `PrepareKernel`, `CreateKernel`, `TerminateKernel` 과 network 의 `CreateNetwork`, `PurgeNetwork`, `RepairNetwork` 이고(network 는 모든 환경에 만들며, 환경과 기본 runtime 이 모두 없는 경우 생성은 사유와 함께 기다리고 삭제는 완료됩니다), delete 는 API 의 soft delete 에만 씁니다. `Observe` 는 요청이 아니라 커널마다 현재 보고(상태, 실제 노드, 종료 코드, 사유)를 돌려주는 조회이고, Action `observe` 가 그 보고를 관측 column 에 기록하면 Step 이 읽으며, runtime 은 대상 id 로 정한 이름으로 멱등하게 요청하고 상태와 시간 초과를 정하지 않습니다.
 
 | Action | Kubernetes 구현 |
 |---|---|
@@ -70,7 +70,7 @@ session, kernel, network Machine 의 Step 은 DB 의 값(관측, 요청, `state_
 | `create_kernels`(session `creating`) | `CreateKernel`: 준비한 객체를 참조하는 interactive 의 Pod, batch 의 Job(`backoffLimit: 0`)을 커널 id 이름으로 생성하고 `AlreadyExists` 는 성공. project `.local` 을 mount 하는 세션은 사용자 디렉터리 row 가 `ready` 인 경우만 요청 |
 | `terminate_kernels`(session `stopping`, `terminating`) | `TerminateKernel`: 커널의 Pod 나 Job, environ Secret, ResourceClaim 을 이름으로 삭제하고 없으면 성공. 세션 단위 Action 이라 호출마다 세션 id 이름의 PodGroup 도 삭제하고, 없으면 성공. Pod 생성 전의 준비 실패와 종료도 같은 요청으로 정리. 유예가 지나면 `gracePeriodSeconds=0`. 노드가 정지를 확인하기 전에는 mount 사용 중 |
 | `observe`(kernel) | `Observe` 는 watch 가 만든 cache 에서 답하고, Manager worker 를 다시 시작하거나 lease 가 옮겨간 후에는 관리 label 의 list 로 다시 맞춤. `preparing` 인 커널은 Pod 가 아니라 준비한 객체와 PVC 의 `Bound` 로 `prepared` 나 준비 대기 사유를 답함. Pod Ready 는 `running`, 끝난 컨테이너는 종료 코드와 관계없이 `terminated`(종료 코드는 `ExitCode`), `creating` 이후 Pod 가 없으면 `absent`. `failed` 는 Kubernetes 구현이 포기한 경우(spec 거부)만. `absent` 는 observe Action 이 `running`, `terminating` 에서 `terminated` 로 기록하고 `creating` 에서는 버림. 대기 사유(`ErrImagePull`, `ImagePullBackOff`, `CreateContainerConfigError`, 배치 불가)는 관측 값 안에 남김. entrypoint 의 시작 거부는 `terminated` 이고 사유(대상 경로와 종류)를 관측에 남김. `creating` 에서 Pod 가 삭제되면 시작 대기 시간 초과로 `fail`. replica 의 `health_check` 는 Pod 의 Ready condition |
-| `create_network`, `purge_network`, `repair_network` | `CreateNetwork`, `PurgeNetwork`: `n-<network id>` 이름의 headless Service(`publishNotReadyAddresses`). 커널 Pod 의 `subdomain` 으로 이름 해석. network 는 커널보다 먼저 있는 project entity 이므로 worker 는 등록된 모든 실행 환경(설정한 경우 기본 runtime 포함)에 만듭니다. 만든 모든 환경이 관측하면 `ready` 가 되고, 모든 환경이 없다고 보고하면 삭제됩니다. 만들지 않은 환경은 삭제를 차단하지 않고, 그 환경에 남은 것은 그대로 둡니다. `ready` 의 Action `repair_network` 는 없다고 보고하는 환경(나중에 추가한 환경, 삭제된 Service)에 network 를 다시 만들고 network 의 `ready` 상태를 변경하지 않습니다 |
+| `create_network`, `purge_network`, `repair_network` | `CreateNetwork`, `PurgeNetwork`: `n-<network id>` 이름의 headless Service(`publishNotReadyAddresses`). 커널 Pod 의 `subdomain` 으로 이름 해석. network 는 커널보다 먼저 있는 project entity 이므로 worker 는 등록된 모든 실행 환경(설정한 경우 기본 runtime 포함)에 만듭니다. runtime 을 만든 모든 환경이 관측하면 `ready` 가 되고, 만든 모든 환경이 없다고 보고하면 삭제됩니다. 만들지 않은 환경은 삭제를 차단하지 않고, 그 환경에 남은 것은 그대로 두며 정리는 후속입니다. 생성할 때 어느 환경이든 거절하면 network 는 실패합니다. `creating` 이 생성 시간 초과(기본 10분)보다 길면 사유 `create_timeout` 으로 실패합니다. `purging` 에는 시간 초과가 없고, 만든 클러스터에 닿지 않으면 삭제가 그대로 기다리며 운영자가 그 환경을 고치거나 삭제합니다. `ready` 의 Action `repair_network` 는 없다고 보고하는 환경(나중에 추가한 환경, 삭제된 Service)에 network 를 다시 만들고 network 의 `ready` 상태를 변경하지 않습니다. repair 에서 거절하면 코드와 함께 실패 행으로 남기고 상태는 `ready` 로 두며, 반복은 실패 backoff 가 벌립니다 |
 | 요청 row | Manager api 가 기록. 앱 시작, 정지는 `pods/exec` 로 entrypoint 명령, 커널 로그는 `pods/log` 를 크기 상한 안에서 저장. 결과는 요청 row 에 쓰고 client 가 조회 |
 | 오류 | 연결 실패, 5xx, 429, ResourceQuota 초과, resourceVersion 충돌은 다시 시도할 오류(Go `error`). spec 거부와 권한 거부는 포기할 거절(`Reply.Rejected`) |
 
@@ -81,7 +81,7 @@ session, kernel, network Machine 의 Step 은 DB 의 값(관측, 요청, `state_
 | kernel `terminate` | `terminating` 에서 관측 `terminated` |
 | session `fail` | `preparing`, `creating` 에서 관측 `failed`, 준비와 시작 대기의 시간 초과(`state_changed_at` 기준), 사용자 디렉터리 row 의 `failed`. 대기 사유는 관측에서 읽어 history 에 남김 |
 | session `kernel_terminated` | 커널 하나가 스스로 끝남. 시작 거부 사유가 사용자 디렉터리의 대상 불일치면 같은 transaction 에서 그 row 를 `creating` 으로 되돌림(BEP-1100) |
-| network `ready`, `fail` | headless Service 의 관측, 거절 |
+| network `ready`, `fail`, `timeout` | headless Service 의 관측, 거절, 생성 시간 초과(`state_changed_at` 기준) |
 
 ### Pod spec 과 vfolder mount
 

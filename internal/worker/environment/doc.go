@@ -39,8 +39,8 @@
 //     running while the environment is not synced (the report waits), and runs it again for the
 //     environment that replaces it.
 //   - Until the cache is shared, the worker must run on one server for each environment: the
-//     kernel Machine that observes an environment and the lease of that environment must be on the
-//     same server. Another server does not run the routine, so its `Observe` leaves the
+//     kernel and network Machines that observe an environment and the lease of that environment
+//     must be on the same server. Another server does not run the routine, so its `Observe` leaves the
 //     environment out until it holds the lease, and `Options.UnsyncedWarnAfter` makes it log a
 //     warning when that lasts. Sharing the cache is a follow-up.
 //   - The node report runs only on the server that holds the lease of the environment

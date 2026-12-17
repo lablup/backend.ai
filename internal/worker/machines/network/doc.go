@@ -10,10 +10,13 @@
 // the runtime and record its report: Applied when the report changed an observed state or the
 // runtime gave up, Retry when the call failed, Done otherwise. A network is made in every
 // execution environment of the worker, so the report is the sum of the environments (created
-// when every one has it, absent when none has it, partial otherwise): a create is ready once
+// when every one has it, absent when none has it, failed when one failed, partial otherwise): a create is ready once
 // every built environment created it, a purge is done once every built one reports it absent, and a
 // partial report is not stored. With no environment and no default runtime a create fails with the
 // reason, so the network waits. repair_network asks the runtime to create the network again where
-// an environment reports it absent, records nothing and never moves the network out of ready.
+// an environment reports it absent and never moves the network out of ready; a rejection is a
+// failure row with its code, and the failure backoff spaces out the repeats. The transition
+// timeout fails a network that stayed in creating for longer than Options.CreateTimeout (10
+// minutes by default) with the code create_timeout. A purging network has no timeout.
 // Without a Runtime the Machine has no Actions.
 package networkmachine

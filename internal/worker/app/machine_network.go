@@ -24,7 +24,7 @@ func (networkMachineSlot) register(w *reconcile.Worker, d machineDeps) error {
 	if err != nil {
 		return err
 	}
-	m, err := networkmachine.New(networks, d.networks)
+	m, err := networkmachine.New(networks, d.networks, networkmachine.Options{CreateTimeout: d.networkCreate})
 	if err != nil {
 		return err
 	}

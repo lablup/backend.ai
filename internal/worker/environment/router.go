@@ -92,6 +92,9 @@ var ErrNoEnvironment = errors.New("no execution environment is built in this wor
 // when one did, and the next call asks every environment again. A rejection of one environment
 // is the reply.
 func (n *NetworkRouter) CreateNetwork(ctx context.Context, r network.Request) (network.Reply, error) {
+	if !n.reg.loaded.Load() {
+		return network.Reply{}, ErrNotLoaded
+	}
 	entries := n.reg.all()
 	if len(entries) == 0 {
 		return network.Reply{}, ErrNoEnvironment
@@ -118,14 +121,18 @@ func (n *NetworkRouter) CreateNetwork(ctx context.Context, r network.Request) (n
 }
 
 // RepairNetwork creates the network in the environments that report it absent, in parallel. An
-// environment that cannot answer is left alone.
-func (n *NetworkRouter) RepairNetwork(ctx context.Context, r network.Request) error {
+// environment that cannot answer is left alone. A rejection of one environment is the reply.
+func (n *NetworkRouter) RepairNetwork(ctx context.Context, r network.Request) (network.Reply, error) {
+	if !n.reg.loaded.Load() {
+		return network.Reply{}, ErrNotLoaded
+	}
 	name := r.ID.UUID().String()
-	calls := fanOut(ctx, n.reg.all(), func(e *entry) (struct{}, bool, error) {
+	calls := fanOut(ctx, n.reg.all(), func(e *entry) (network.Reply, bool, error) {
 		if !n.reg.answers(ctx, e) {
-			return struct{}{}, false, nil
+			return network.Reply{}, false, nil
 		}
-		return struct{}{}, true, e.do(ctx, func() error {
+		var reply network.Reply
+		err := e.do(ctx, func() error {
 			reports, err := e.env.Networks().Observe(ctx, []string{name})
 			if err != nil {
 				return err
@@ -133,22 +140,29 @@ func (n *NetworkRouter) RepairNetwork(ctx context.Context, r network.Request) er
 			if i := slices.IndexFunc(reports, func(rep network.Report) bool { return rep.Name == name }); i >= 0 && reports[i].State != network.ObservedAbsent {
 				return nil
 			}
-			_, err = e.env.Networks().CreateNetwork(ctx, r)
+			reply, err = e.env.Networks().CreateNetwork(ctx, r)
 			return err
 		})
+		return reply, true, err
 	})
 	var errs []error
 	for _, c := range calls {
-		if c.err != nil {
+		switch {
+		case c.err != nil:
 			errs = append(errs, fmt.Errorf("execution environment %s: %w", c.e.label(), c.err))
+		case c.out.Rejected:
+			return c.out, nil
 		}
 	}
-	return errors.Join(errs...)
+	return network.Reply{}, errors.Join(errs...)
 }
 
 // PurgeNetwork deletes the network in every environment. An environment that is not built is not
 // asked and does not block; what it holds stays there.
 func (n *NetworkRouter) PurgeNetwork(ctx context.Context, t network.Target) error {
+	if !n.reg.loaded.Load() {
+		return ErrNotLoaded
+	}
 	calls := fanOut(ctx, n.reg.all(), func(e *entry) (struct{}, bool, error) {
 		return struct{}{}, true, e.do(ctx, func() error { return e.env.Networks().PurgeNetwork(ctx, t.Name) })
 	})
@@ -163,11 +177,16 @@ func (n *NetworkRouter) PurgeNetwork(ctx context.Context, t network.Target) erro
 
 // Observe asks every environment for the networks of targets and returns one report for each:
 // created when every environment has it, absent when none has it (which is also the report with no
-// environment to ask), partial when some have it, failed when one reports it failed. An
+// environment to ask), partial when some have it, failed when one reports it failed. A report of
+// deleted or partial from one environment counts as absent there. Before the first load of the
+// registered environments it returns nothing: no network is read as absent. An
 // environment that cannot answer (not synced, or its call failed) leaves the network without a
 // report unless the others already settle it as failed or partial. It fails when a call failed
 // and no environment answered.
 func (n *NetworkRouter) Observe(ctx context.Context, targets []network.Target) ([]network.Report, error) {
+	if !n.reg.loaded.Load() {
+		return nil, nil
+	}
 	names := make([]string, len(targets))
 	for i, t := range targets {
 		names[i] = t.Name
@@ -219,12 +238,12 @@ func sumNetworkReports(names []string, calls []*call[[]network.Report]) []networ
 				continue
 			}
 			switch r := c.out[i]; r.State {
-			case network.ObservedAbsent:
+			case network.ObservedAbsent, network.ObservedDeleted, network.ObservedPartial:
 				absent++
 			case network.ObservedFailed:
 				failed++
 				sum = r
-			case network.ObservedCreated, network.ObservedDeleted, network.ObservedPartial:
+			case network.ObservedCreated:
 				created++
 				if sum.Options == nil {
 					sum.Options = r.Options
@@ -319,6 +338,9 @@ func groupFor[T any](groups map[string]*group[T], order *[]*group[T], env *entit
 // default one, and a Watcher that is not synced yet. A group whose call failed is logged and left
 // out too. It returns an error when a call failed and no group answered.
 func observeGroups[T any](ctx context.Context, reg *Registry, groups []*group[T], call func(*entry, []string) ([]T, error)) ([]T, error) {
+	if !reg.loaded.Load() {
+		return nil, nil
+	}
 	g, _ := routine.NewGroup(ctx)
 	for _, grp := range groups {
 		g.Go(&observeJob[T]{reg: reg, group: grp, call: call})

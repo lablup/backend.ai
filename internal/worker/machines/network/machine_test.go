@@ -28,6 +28,7 @@ type fakeStore struct {
 	changed []entity.NetworkID
 	err     error
 
+	timeout   time.Duration
 	recorded  network.Answers
 	registers bool
 	reports   []network.Report
@@ -41,7 +42,8 @@ func (f *fakeStore) Candidates(context.Context, network.Transition, network.Scan
 	return nil, f.err
 }
 
-func (f *fakeStore) Apply(context.Context, network.Transition, []entity.NetworkID) (network.Outcome, error) {
+func (f *fakeStore) Apply(_ context.Context, _ network.Transition, _ []entity.NetworkID, timeout time.Duration) (network.Outcome, error) {
+	f.timeout = timeout
 	return f.outcome, f.err
 }
 
@@ -88,7 +90,9 @@ func (r *fakeRuntime) PurgeNetwork(_ context.Context, t network.Target) error {
 	return r.err
 }
 
-func (r *fakeRuntime) RepairNetwork(context.Context, network.Request) error { return r.err }
+func (r *fakeRuntime) RepairNetwork(context.Context, network.Request) (network.Reply, error) {
+	return r.reply, r.err
+}
 
 func (r *fakeRuntime) Observe(_ context.Context, targets []network.Target) ([]network.Report, error) {
 	r.asked = append(r.asked, targets...)
@@ -123,7 +127,7 @@ func stepOf(t *testing.T, m *networkmachine.Machine, phase string, from network.
 }
 
 func TestMachineHasAStepForEachTransitionAndNoActionsWithoutARuntime(t *testing.T) {
-	m, err := networkmachine.New(&fakeStore{}, nil)
+	m, err := networkmachine.New(&fakeStore{}, nil, networkmachine.Options{})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -140,14 +144,14 @@ func TestMachineHasAStepForEachTransitionAndNoActionsWithoutARuntime(t *testing.
 	if len(m.Actions()) != 0 {
 		t.Fatalf("actions = %d, want 0 without a runtime", len(m.Actions()))
 	}
-	if _, err := networkmachine.New(nil, nil); err == nil {
+	if _, err := networkmachine.New(nil, nil, networkmachine.Options{}); err == nil {
 		t.Fatal("New(nil) = nil error")
 	}
 }
 
 func TestBeginPurgeIsWaitForANetworkThatASessionNames(t *testing.T) {
 	free, named, gone := newNetwork(), newNetwork(), newNetwork()
-	m, err := networkmachine.New(&fakeStore{outcome: network.Outcome{Moved: []entity.NetworkID{free}, Waiting: []entity.NetworkID{named}}}, nil)
+	m, err := networkmachine.New(&fakeStore{outcome: network.Outcome{Moved: []entity.NetworkID{free}, Waiting: []entity.NetworkID{named}}}, nil, networkmachine.Options{})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -167,7 +171,7 @@ func TestCreateActionRegistersAndMapsTheAnswers(t *testing.T) {
 		reqs:    []network.Request{{ID: ok}, {ID: retry}, {ID: rejected}},
 		answers: network.ActionOutcome{Retry: []entity.NetworkID{retry}, Applied: []entity.NetworkID{rejected}},
 	}
-	m, err := networkmachine.New(s, &fakeRuntime{})
+	m, err := networkmachine.New(s, &fakeRuntime{}, networkmachine.Options{})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -193,7 +197,7 @@ func TestCreateActionRegistersAndMapsTheAnswers(t *testing.T) {
 func TestDeleteActionRecordsAnAbsentNetworkAsDeleted(t *testing.T) {
 	id := newNetwork()
 	s := &fakeStore{reqs: []network.Request{{ID: id}}, changed: []entity.NetworkID{id}}
-	m, err := networkmachine.New(s, &fakeRuntime{reports: []network.Report{{Name: id.UUID().String(), State: network.ObservedAbsent}}})
+	m, err := networkmachine.New(s, &fakeRuntime{reports: []network.Report{{Name: id.UUID().String(), State: network.ObservedAbsent}}}, networkmachine.Options{})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -220,7 +224,7 @@ func TestDeleteActionRecordsAnAbsentNetworkAsDeleted(t *testing.T) {
 func TestAFailedCallIsRecordedAsAnError(t *testing.T) {
 	id := newNetwork()
 	s := &fakeStore{reqs: []network.Request{{ID: id}}}
-	m, err := networkmachine.New(s, &fakeRuntime{err: errors.New("unreachable")})
+	m, err := networkmachine.New(s, &fakeRuntime{err: errors.New("unreachable")}, networkmachine.Options{})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -281,7 +285,7 @@ func TestCreateFansOutToEveryEnvironmentAndTheDefaultAndRecordsTheSumAsCreated(t
 	id := newNetwork()
 	router, envs := newRouter(t, true)
 	s := &fakeStore{reqs: []network.Request{{ID: id}}, changed: []entity.NetworkID{id}}
-	m, err := networkmachine.New(s, router)
+	m, err := networkmachine.New(s, router, networkmachine.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -307,7 +311,7 @@ func TestACreateThatFailsInOneEnvironmentIsRecordedAsAnErrorAndNotReady(t *testi
 	router, envs := newRouter(t, true)
 	envs[1].Network.FailNext(errors.New("unreachable"))
 	s := &fakeStore{reqs: []network.Request{{ID: id}}, answers: network.ActionOutcome{Retry: []entity.NetworkID{id}}}
-	m, err := networkmachine.New(s, router)
+	m, err := networkmachine.New(s, router, networkmachine.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -341,7 +345,7 @@ func TestWithNoEnvironmentAndNoDefaultACreateWaitsWithAReason(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &fakeStore{reqs: []network.Request{{ID: id}}, answers: network.ActionOutcome{Retry: []entity.NetworkID{id}}}
-	m, err := networkmachine.New(s, environment.NewNetworkRouter(reg))
+	m, err := networkmachine.New(s, environment.NewNetworkRouter(reg), networkmachine.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -358,7 +362,7 @@ func TestRepairCreatesTheNetworkWhereAnEnvironmentLacksItAndNeverLeavesReady(t *
 	id := newNetwork()
 	router, envs := newRouter(t, false)
 	s := &fakeStore{reqs: []network.Request{{ID: id}}}
-	m, err := networkmachine.New(s, router)
+	m, err := networkmachine.New(s, router, networkmachine.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -393,20 +397,62 @@ func TestRepairCreatesTheNetworkWhereAnEnvironmentLacksItAndNeverLeavesReady(t *
 	}
 }
 
-func TestRepairOfARejectedCreateDoesNotMoveTheNetworkOutOfReady(t *testing.T) {
+func TestRepairOfARejectedCreateIsAFailureRowWithItsCodeAndKeepsReady(t *testing.T) {
 	id := newNetwork()
 	router, envs := newRouter(t, false)
 	envs[1].Network.Reject(id.UUID().String(), "bad", "rejected")
-	s := &fakeStore{reqs: []network.Request{{ID: id}}}
-	m, err := networkmachine.New(s, router)
+	s := &fakeStore{reqs: []network.Request{{ID: id}}, answers: network.ActionOutcome{Retry: []entity.NetworkID{id}}}
+	m, err := networkmachine.New(s, router, networkmachine.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := actionOf(t, m, network.PhaseRepairObject).Apply(context.Background(), rows(network.StateReady, network.NoRequest, id)); err != nil {
+	got, err := actionOf(t, m, network.PhaseRepairObject).Apply(context.Background(), rows(network.StateReady, network.NoRequest, id))
+	if err != nil {
 		t.Fatal(err)
 	}
-	if len(s.recorded.List) != 1 || s.recorded.List[0].Reply.Rejected || len(s.reports) != 0 {
-		t.Fatalf("recorded %+v and %+v: a rejection in ready must not be recorded", s.recorded.List, s.reports)
+	if len(s.recorded.List) != 1 || s.recorded.List[0].Reply.Rejected || s.recorded.List[0].Err == "" || s.recorded.List[0].Code != "bad" || len(s.reports) != 0 {
+		t.Fatalf("recorded %+v and %+v, want one failure with the code and no report", s.recorded.List, s.reports)
+	}
+	if got[0].Kind != reconcile.Retry {
+		t.Fatalf("result = %s, want retry (the failure backoff spaces it out)", got[0].Kind)
+	}
+}
+
+func TestACreateRejectedByAnEnvironmentFailsTheNetwork(t *testing.T) {
+	id := newNetwork()
+	router, envs := newRouter(t, false)
+	envs[0].Network.Reject(id.UUID().String(), "bad", "rejected")
+	s := &fakeStore{reqs: []network.Request{{ID: id}}, answers: network.ActionOutcome{Applied: []entity.NetworkID{id}}}
+	m, err := networkmachine.New(s, router, networkmachine.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := actionOf(t, m, network.PhaseCreateObject).Apply(context.Background(), rows(network.StateCreating, network.NoRequest, id)); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.recorded.List) != 1 || !s.recorded.List[0].Reply.Rejected || s.recorded.List[0].Reply.Code != "bad" {
+		t.Fatalf("recorded %+v, want the rejection", s.recorded.List)
+	}
+}
+
+func TestTheCreateTimeoutReachesTheStoreAndDefaultsToTenMinutes(t *testing.T) {
+	for _, c := range []struct{ set, want time.Duration }{{0, networkmachine.DefaultCreateTimeout}, {time.Minute, time.Minute}} {
+		s := &fakeStore{outcome: network.Outcome{}}
+		m, err := networkmachine.New(s, nil, networkmachine.Options{CreateTimeout: c.set})
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := newNetwork()
+		step := stepOf(t, m, network.PhaseTimeout, network.StateCreating)
+		if _, err := step.Apply(context.Background(), rows(network.StateCreating, network.NoRequest, id)); err != nil {
+			t.Fatal(err)
+		}
+		if s.timeout != c.want {
+			t.Fatalf("timeout = %s, want %s", s.timeout, c.want)
+		}
+	}
+	if _, err := networkmachine.New(&fakeStore{}, nil, networkmachine.Options{CreateTimeout: -1}); err == nil {
+		t.Fatal("a negative create timeout was accepted")
 	}
 }
 
@@ -419,7 +465,7 @@ func TestPurgeIsDoneWhenEveryBuiltEnvironmentReportsAbsent(t *testing.T) {
 		}
 	}
 	s := &fakeStore{reqs: []network.Request{{ID: id}}, changed: []entity.NetworkID{id}}
-	m, err := networkmachine.New(s, router)
+	m, err := networkmachine.New(s, router, networkmachine.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

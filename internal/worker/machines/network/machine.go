@@ -19,7 +19,7 @@ type Row = worker.Row[network.State, network.DesiredState]
 type Store interface {
 	Current(ctx context.Context, ids []entity.NetworkID) ([]Row, error)
 	Candidates(ctx context.Context, t network.Transition, sc network.Scan) ([]entity.NetworkID, error)
-	Apply(ctx context.Context, t network.Transition, ids []entity.NetworkID) (network.Outcome, error)
+	Apply(ctx context.Context, t network.Transition, ids []entity.NetworkID, createTimeout time.Duration) (network.Outcome, error)
 	Purge(ctx context.Context, ids []entity.NetworkID) (network.Outcome, error)
 
 	ActionCandidates(ctx context.Context, a network.ActionScan) ([]entity.NetworkID, error)
@@ -37,8 +37,8 @@ type Runtime interface {
 	CreateNetwork(ctx context.Context, r network.Request) (network.Reply, error)
 	PurgeNetwork(ctx context.Context, t network.Target) error
 	// RepairNetwork creates the network in every environment that does not have it, and does
-	// nothing for the others.
-	RepairNetwork(ctx context.Context, r network.Request) error
+	// nothing for the others. A rejection of an environment is the reply.
+	RepairNetwork(ctx context.Context, r network.Request) (network.Reply, error)
 	// Observe returns the report of each network of targets; a network the runtime knows
 	// nothing of has the state absent. A network the runtime cannot answer for (an environment
 	// is not ready) is left out of the answer, and is not absent.
@@ -52,14 +52,32 @@ type Machine struct {
 	actions []reconcile.Action[network.State, network.DesiredState]
 }
 
+// DefaultCreateTimeout is how long a network may stay in creating before `timeout` fails it.
+const DefaultCreateTimeout = 10 * time.Minute
+
+// Options tunes the Machine.
+type Options struct {
+	// CreateTimeout is how long a network may stay in creating, counted from the time of its last
+	// state change, before it fails with the code `create_timeout`. Zero means
+	// DefaultCreateTimeout. A purging network has no timeout: a built environment that cannot be
+	// reached holds the purge until it is fixed or removed.
+	CreateTimeout time.Duration
+}
+
 // New returns the Machine on store. With a runtime it also runs the Actions.
-func New(store Store, rt Runtime) (*Machine, error) {
+func New(store Store, rt Runtime, opts Options) (*Machine, error) {
 	if store == nil {
 		return nil, errors.New("network machine: store is required")
 	}
+	if opts.CreateTimeout < 0 {
+		return nil, errors.New("network machine: create timeout must not be negative")
+	}
+	if opts.CreateTimeout == 0 {
+		opts.CreateTimeout = DefaultCreateTimeout
+	}
 	m := &Machine{store: store}
 	for _, t := range network.Transitions() {
-		m.steps = append(m.steps, step{store: store, t: t})
+		m.steps = append(m.steps, step{store: store, t: t, createTimeout: opts.CreateTimeout})
 	}
 	if rt != nil {
 		m.actions = []reconcile.Action[network.State, network.DesiredState]{
@@ -126,14 +144,15 @@ func has(set map[entity.RuntimeID]struct{}, id entity.RuntimeID) bool {
 
 // step is one transition of a network.
 type step struct {
-	store Store
-	t     network.Transition
+	store         Store
+	t             network.Transition
+	createTimeout time.Duration
 }
 
 func (s step) Transition() network.Transition { return s.t }
 
 func (s step) Candidates(ctx context.Context, b reconcile.Backoff, limit int) ([]entity.RuntimeID, error) {
-	ids, err := s.store.Candidates(ctx, s.t, network.Scan{Base: b.Base, Maximum: b.Max, Limit: limit})
+	ids, err := s.store.Candidates(ctx, s.t, network.Scan{Base: b.Base, Maximum: b.Max, Limit: limit, CreateTimeout: s.createTimeout})
 	if err != nil {
 		return nil, err
 	}
@@ -155,7 +174,7 @@ func (s step) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, error)
 	if s.t.Removes {
 		out, err = s.store.Purge(ctx, list)
 	} else {
-		out, err = s.store.Apply(ctx, s.t, list)
+		out, err = s.store.Apply(ctx, s.t, list, s.createTimeout)
 	}
 	if err != nil {
 		return nil, err
@@ -175,7 +194,8 @@ func (s step) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, error)
 	return res, nil
 }
 
-// action asks the runtime to create or delete the networks in state, and records its report.
+// action asks the runtime to create, delete or repair the networks in state, and records its
+// answer and, except for the repair, its report.
 type action struct {
 	store Store
 	rt    Runtime
@@ -231,8 +251,14 @@ func (a action) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, erro
 			}
 			targets = append(targets, target)
 		default:
-			if err := a.repair(ctx, r); err != nil {
+			// A repair records no report, so a network in ready stays there. An error or a
+			// rejection is a failure row with its code, which the failure backoff spaces out.
+			reply, err := a.rt.RepairNetwork(ctx, r)
+			switch {
+			case err != nil:
 				ans.Err = err.Error()
+			case reply.Rejected:
+				ans.Err, ans.Code = fmt.Sprintf("the runtime rejected the network: %s", reply.Message), reply.Code
 			}
 		}
 		answers = append(answers, ans)
@@ -270,12 +296,6 @@ func (a action) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, erro
 		res = append(res, reconcile.Result{Kind: kind})
 	}
 	return res, nil
-}
-
-// repair creates the network again where an execution environment lacks it. It records nothing,
-// so a network in ready stays in ready whatever the runtime answers.
-func (a action) repair(ctx context.Context, r network.Request) error {
-	return a.rt.RepairNetwork(ctx, r)
 }
 
 // record stores the reports. A network absent from every environment is deleted when the Action

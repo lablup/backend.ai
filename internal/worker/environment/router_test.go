@@ -284,6 +284,9 @@ func TestWithNoEnvironmentAndNoDefaultACreateWaitsAndAPurgeIsDone(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := reg.Sync(t.Context(), nil); err != nil {
+		t.Fatal(err)
+	}
 	router := environment.NewNetworkRouter(reg)
 	id := newNetworkID()
 	if _, err := router.CreateNetwork(t.Context(), network.Request{ID: id}); !errors.Is(err, environment.ErrNoEnvironment) {
@@ -351,6 +354,9 @@ func TestACallWaitsForASlotUntilItsContextEnds(t *testing.T) {
 	def := blockingEnvironment{FakeEnvironment: inner, kernels: blockingKernels{Kernels: inner.Kernel, entered: make(chan struct{}), release: make(chan struct{})}}
 	reg, err := environment.NewRegistry(environment.Options{Concurrency: 1}, def)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.Sync(t.Context(), nil); err != nil {
 		t.Fatal(err)
 	}
 	router := environment.NewSessionRouter(reg)
@@ -485,5 +491,86 @@ func TestAnEnvironmentThatIsNotSyncedIsLeftOutOfObserveWithoutAnError(t *testing
 	reports, err = router.Observe(t.Context(), []session.KernelTarget{target("kernel-a", &f.aID), target("kernel-b", &f.bID)})
 	if err != nil || len(reports) != 0 {
 		t.Fatalf("Observe with no synced environment = %+v, %v, want an empty answer and no error", reports, err)
+	}
+}
+
+func TestBeforeTheFirstLoadNothingIsAnsweredAndNothingIsAbsentOrDeleted(t *testing.T) {
+	def := environment.NewFakeEnvironment("default")
+	reg, err := environment.NewRegistry(environment.Options{Concurrency: 2}, def, environment.FakeFactory{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	networks := environment.NewNetworkRouter(reg)
+	kernels := environment.NewSessionRouter(reg)
+	id := newNetworkID()
+	name := id.UUID().String()
+	if err := networks.PurgeNetwork(t.Context(), network.Target{Name: name}); !errors.Is(err, environment.ErrNotLoaded) {
+		t.Fatalf("PurgeNetwork before the first load = %v, want ErrNotLoaded", err)
+	}
+	if _, err := networks.CreateNetwork(t.Context(), network.Request{ID: id}); !errors.Is(err, environment.ErrNotLoaded) {
+		t.Fatalf("CreateNetwork before the first load = %v, want ErrNotLoaded", err)
+	}
+	if _, err := networks.RepairNetwork(t.Context(), network.Request{ID: id}); !errors.Is(err, environment.ErrNotLoaded) {
+		t.Fatalf("RepairNetwork before the first load = %v, want ErrNotLoaded", err)
+	}
+	if reports, err := networks.Observe(t.Context(), []network.Target{{Name: name}}); err != nil || len(reports) != 0 {
+		t.Fatalf("network Observe before the first load = %+v, %v, want no report: not absent", reports, err)
+	}
+	if _, err := kernels.CreateKernel(t.Context(), request("k", nil)); !errors.Is(err, environment.ErrNotLoaded) {
+		t.Fatalf("CreateKernel before the first load = %v, want ErrNotLoaded", err)
+	}
+	if err := kernels.TerminateKernel(t.Context(), target("k", nil)); !errors.Is(err, environment.ErrNotLoaded) {
+		t.Fatalf("TerminateKernel before the first load = %v, want ErrNotLoaded", err)
+	}
+	if reports, err := kernels.Observe(t.Context(), []session.KernelTarget{target("k", nil)}); err != nil || len(reports) != 0 {
+		t.Fatalf("kernel Observe before the first load = %+v, %v, want no report: not absent", reports, err)
+	}
+	if def.Network.Creates(name) != 0 {
+		t.Fatal("a runtime was asked before the first load")
+	}
+}
+
+// failingSource lists the environments until failing is set.
+type failingSource struct {
+	regs    []executionenvironment.Registration
+	failing bool
+}
+
+func (s *failingSource) List(context.Context) ([]executionenvironment.Registration, error) {
+	if s.failing {
+		return nil, errors.New("database unreachable")
+	}
+	return s.regs, nil
+}
+
+func TestAFailedLoadKeepsTheLastLoadedSetAndTheFirstFailedLoadAnswersNothing(t *testing.T) {
+	f := fakeRegistry(t, 4)
+	src := &failingSource{failing: true, regs: []executionenvironment.Registration{registration(f.aID, "env-a", f.groupID)}}
+	reg, err := environment.NewRegistry(environment.Options{Concurrency: 2}, nil, environment.FakeFactory{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	syncer, err := environment.NewSyncer(src, reg, stepClock{}, environment.SyncOptions{Interval: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	router := environment.NewNetworkRouter(reg)
+	name := newNetworkID().UUID().String()
+	if err := syncer.Sync(t.Context()); err == nil {
+		t.Fatal("a failed load was not reported")
+	}
+	if err := router.PurgeNetwork(t.Context(), network.Target{Name: name}); !errors.Is(err, environment.ErrNotLoaded) {
+		t.Fatalf("PurgeNetwork after a failed first load = %v, want ErrNotLoaded", err)
+	}
+	src.failing = false
+	if err := syncer.Sync(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	src.failing = true
+	if err := syncer.Sync(t.Context()); err == nil {
+		t.Fatal("a failed load was not reported")
+	}
+	if _, ok := reg.Lookup(f.aID); !ok {
+		t.Fatal("a failed load dropped the last loaded set")
 	}
 }

@@ -66,7 +66,7 @@ func start(t *testing.T, pool *pgxpool.Pool, rt networkmachine.Runtime) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := networkmachine.New(store, rt)
+	m, err := networkmachine.New(store, rt, networkmachine.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

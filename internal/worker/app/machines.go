@@ -11,9 +11,9 @@ import (
 	"github.com/lablup/backend.ai/internal/reconcile"
 	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
 	"github.com/lablup/backend.ai/internal/store/common/wakeup"
-	vfoldermachine "github.com/lablup/backend.ai/internal/worker/machines/vfolder"
 	networkmachine "github.com/lablup/backend.ai/internal/worker/machines/network"
 	sessionmachine "github.com/lablup/backend.ai/internal/worker/machines/session"
+	vfoldermachine "github.com/lablup/backend.ai/internal/worker/machines/vfolder"
 )
 
 // machineSlot is the place of the Machine of one table that has state and desired_state. A
@@ -46,6 +46,8 @@ type machineDeps struct {
 	opts reconcile.Options
 	// sessionWait is the wait timeout of the session Machine; zero takes its default.
 	sessionWait time.Duration
+	// networkCreate is the create timeout of the network Machine; zero takes its default.
+	networkCreate time.Duration
 	// secrets encrypts and decrypts the secret columns: a store with one takes it in its
 	// constructor and builds its columns with secretcol.New(secrets, col).
 	secrets *secret.Pool

@@ -116,14 +116,13 @@ func (n TargetedNetworks) Observe(ctx context.Context, targets []network.Target)
 }
 
 // RepairNetwork creates the network again when the runtime lacks it.
-func (n TargetedNetworks) RepairNetwork(ctx context.Context, r network.Request) error {
+func (n TargetedNetworks) RepairNetwork(ctx context.Context, r network.Request) (network.Reply, error) {
 	reports, err := n.Networks.Observe(ctx, []string{r.ID.UUID().String()})
 	if err != nil {
-		return err
+		return network.Reply{}, err
 	}
 	if len(reports) == 1 && reports[0].State != network.ObservedAbsent {
-		return nil
+		return network.Reply{}, nil
 	}
-	_, err = n.CreateNetwork(ctx, r)
-	return err
+	return n.CreateNetwork(ctx, r)
 }

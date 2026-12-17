@@ -1,6 +1,7 @@
 package workernetwork
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -77,6 +78,8 @@ func (s *Store) Candidates(ctx context.Context, t network.Transition, sc network
 		ids, err = s.observedCandidates(ctx, network.ObservedCreated, phase, sc)
 	case network.PhaseFail:
 		ids, err = s.observedCandidates(ctx, network.ObservedFailed, phase, sc)
+	case network.PhaseTimeout:
+		ids, err = s.q.TimedOutCandidates(ctx, s.pool, sqlgen.TimedOutCandidatesParams{TimeoutSeconds: sc.CreateTimeout.Seconds(), Lim: lim(sc.Limit)})
 	case network.PhaseBeginPurge:
 		ids, err = s.q.BeginPurgeCandidates(ctx, s.pool, sqlgen.BeginPurgeCandidatesParams{
 			FromState: string(t.From), Phase: phase, BaseSeconds: bs, MaxSeconds: ms, MaxExponent: maxExponent, Lim: lim(sc.Limit),
@@ -103,7 +106,7 @@ func (s *Store) observedCandidates(ctx context.Context, observed network.Observe
 // Apply applies a transition other than the purge to the networks of ids in one transaction:
 // it locks the networks in the From of t, keeps the ones that meet the condition, moves them and
 // records the moves.
-func (s *Store) Apply(ctx context.Context, t network.Transition, ids []entity.NetworkID) (network.Outcome, error) {
+func (s *Store) Apply(ctx context.Context, t network.Transition, ids []entity.NetworkID, createTimeout time.Duration) (network.Outcome, error) {
 	var out network.Outcome
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		locked, err := s.q.LockNetworks(ctx, tx, sqlgen.LockNetworksParams{Ids: uuids(ids), FromState: string(t.From), DesiredState: string(t.Desired)})
@@ -127,6 +130,15 @@ func (s *Store) Apply(ctx context.Context, t network.Transition, ids []entity.Ne
 				met = append(met, r.id)
 				reasons[r.id] = r.report
 			}
+		case network.PhaseTimeout:
+			late, err := s.q.TimedOutNetworks(ctx, tx, sqlgen.TimedOutNetworksParams{Ids: uuids(locked), TimeoutSeconds: createTimeout.Seconds()})
+			if err != nil {
+				return fmt.Errorf("find the networks that timed out: %w", err)
+			}
+			for _, id := range late {
+				met = append(met, id)
+				reasons[id] = network.Observed{ErrorCode: network.CodeCreateTimeout, Message: fmt.Sprintf("the network stayed in creating for longer than %s", createTimeout)}
+			}
 		case network.PhaseBeginPurge:
 			split, err := s.unreferenced(ctx, tx, locked)
 			if err != nil {
@@ -144,7 +156,7 @@ func (s *Store) Apply(ctx context.Context, t network.Transition, ids []entity.Ne
 		}
 		for _, id := range out.Moved {
 			c := history.StateChange{Target: id.Runtime(), From: lifecycle.State(t.From), To: lifecycle.State(t.To)}
-			if r, ok := reasons[id]; ok && t.Phase == network.PhaseFail {
+			if r, ok := reasons[id]; ok && (t.Phase == network.PhaseFail || t.Phase == network.PhaseTimeout) {
 				c.Result, c.Phase, c.ErrorCode, c.Message = history.ResultFailure, t.Phase, r.ErrorCode, r.Message
 			}
 			changes.States = append(changes.States, c)
@@ -338,7 +350,7 @@ func (s *Store) RecordAnswers(ctx context.Context, a network.Answers) (network.A
 				failed[a.ID] = true
 				out.Retry = append(out.Retry, a.ID)
 				changes.Failures = append(changes.Failures, history.Failure{
-					Target: a.ID.Runtime(), State: lifecycle.State(state), Phase: phase, ErrorCode: codeRuntimeUnavailable, Message: a.Err,
+					Target: a.ID.Runtime(), State: lifecycle.State(state), Phase: phase, ErrorCode: cmp.Or(a.Code, codeRuntimeUnavailable), Message: a.Err,
 				})
 			case a.Reply.Rejected:
 				body, err := json.Marshal(network.Observed{ErrorCode: a.Reply.Code, Message: a.Reply.Message})

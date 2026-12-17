@@ -39,6 +39,7 @@ const (
 const (
 	PhaseReady        = "ready"
 	PhaseFail         = "fail"
+	PhaseTimeout      = "timeout"
 	PhaseBeginPurge   = "begin_purge"
 	PhasePurge        = "purge"
 	PhaseCreateObject = "create_network"
@@ -82,6 +83,7 @@ func Transitions() []Transition {
 	return []Transition{
 		{Phase: PhaseReady, From: StateCreating, Desired: NoRequest, To: StateReady},
 		{Phase: PhaseFail, From: StateCreating, Desired: NoRequest, To: StateFailed},
+		{Phase: PhaseTimeout, From: StateCreating, Desired: NoRequest, To: StateFailed},
 		{Phase: PhaseBeginPurge, From: StateCreating, Desired: DesiredPurged, To: StatePurging},
 		{Phase: PhaseBeginPurge, From: StateReady, Desired: DesiredPurged, To: StatePurging},
 		{Phase: PhaseBeginPurge, From: StateFailed, Desired: DesiredPurged, To: StatePurging},
@@ -130,6 +132,8 @@ type Answer struct {
 	ID    entity.NetworkID
 	Reply Reply
 	Err   string
+	// Code is the error code recorded with Err; empty is the code of an unavailable runtime.
+	Code string
 }
 
 // ActionOutcome is what recording the answers did: the networks whose request failed and is
@@ -139,12 +143,17 @@ type ActionOutcome struct {
 	Applied []entity.NetworkID
 }
 
-// Scan is what a candidate query is asked: the backoff of a failure row and the most rows to
-// return.
+// CodeCreateTimeout is the error code of a network that stayed in creating for longer than the
+// create timeout.
+const CodeCreateTimeout = "create_timeout"
+
+// Scan is what a candidate query is asked: the backoff of a failure row, the most rows to return
+// and the create timeout of the transition timeout.
 type Scan struct {
-	Base    time.Duration
-	Maximum time.Duration
-	Limit   int
+	Base          time.Duration
+	Maximum       time.Duration
+	Limit         int
+	CreateTimeout time.Duration
 }
 
 // ActionScan is the scan of an Action, which leaves out Skip.
