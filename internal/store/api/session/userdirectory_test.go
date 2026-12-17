@@ -1,6 +1,8 @@
 package sessionstore
 
 import (
+	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -226,11 +228,15 @@ func TestTwoConcurrentCreatesResetAFailedUserDirectoryOnce(t *testing.T) {
 			return err
 		})
 	}()
-	e.waitForLock(t)
-	if err := first.Commit(t.Context()); err != nil {
-		t.Fatal(err)
-	}
+	waitErr := e.waitForLock(t)
+	commitErr := endTx(t.Context(), first, waitErr == nil)
 	<-done
+	if waitErr != nil {
+		t.Fatal(waitErr)
+	}
+	if commitErr != nil {
+		t.Fatal(commitErr)
+	}
 	if secondErr != nil {
 		t.Fatal(secondErr)
 	}
@@ -242,21 +248,32 @@ func TestTwoConcurrentCreatesResetAFailedUserDirectoryOnce(t *testing.T) {
 	}
 }
 
-// waitForLock returns once a backend of the database waits for a lock: the second create is
-// blocked behind the first.
-func (e *directoryEnv) waitForLock(t *testing.T) {
+// endTx commits tx, or rolls it back when commit is false, so the transaction waiting behind it
+// goes on.
+func endTx(ctx context.Context, tx pgx.Tx, commit bool) error {
+	defer func() { _ = tx.Rollback(ctx) }()
+	if commit {
+		return tx.Commit(ctx)
+	}
+	return nil
+}
+
+// waitForLock returns nil once a backend of the database waits for a lock: the second create is
+// blocked behind the first. It returns an error when none does in time, so the caller can release
+// the lock and wait for the goroutine before the test ends.
+func (e *directoryEnv) waitForLock(t *testing.T) error {
 	t.Helper()
 	deadline := time.Now().Add(lockWait)
 	for time.Now().Before(deadline) {
 		var n int
 		err := e.Pool.QueryRow(t.Context(), `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&n)
 		if err != nil {
-			t.Fatal(err)
+			return err
 		}
 		if n > 0 {
-			return
+			return nil
 		}
 		time.Sleep(lockPoll)
 	}
-	t.Fatal("the second create did not wait for the lock of the row")
+	return errors.New("the second create did not wait for the lock of the row")
 }

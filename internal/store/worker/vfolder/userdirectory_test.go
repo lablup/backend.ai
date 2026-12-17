@@ -230,3 +230,38 @@ func TestAUserDirectoryOfAVFolderThatCannotTakeItFailsWithNoRequest(t *testing.T
 		t.Errorf("fail again = %v, %v, want none", again, err)
 	}
 }
+
+// The registration and the fail of a user directory serialize on the row. Whichever comes first
+// decides: a row the fail moved is not registered (and so not requested), and a registered
+// operation is not failed by the vfolder.
+func TestTheRegistrationAndTheFailOfAUserDirectoryExcludeEachOther(t *testing.T) {
+	pool := dbtest.New(t)
+	s := newStore(t, pool)
+	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
+	user := newUser(t, pool, 1000)
+	failFirst := newDirectory(t, pool, newVFolder(t, pool, shape{state: "failed"}), user)
+	registerFirst := newDirectory(t, pool, newVFolder(t, pool, shape{state: "failed"}), user)
+	works, err := s.LoadUserDirectories(ctx, []entity.UserDirectoryID{failFirst, registerFirst})
+	if err != nil || len(works) != 2 {
+		t.Fatalf("load = %+v, %v, want two", works, err)
+	}
+	byID := map[entity.UserDirectoryID]vfolder.UserDirectoryWork{works[0].ID: works[0], works[1].ID: works[1]}
+
+	if moved, err := s.FailUserDirectories(ctx, []entity.UserDirectoryID{failFirst}); err != nil || len(moved) != 1 {
+		t.Fatalf("fail = %v, %v, want the row moved", moved, err)
+	}
+	registered, err := s.RegisterUserDirectories(ctx, []vfolder.UserDirectoryWork{byID[failFirst], byID[registerFirst]})
+	if err != nil || len(registered) != 1 || registered[0].ID != registerFirst {
+		t.Fatalf("register = %+v, %v, want the row that is still creating only", registered, err)
+	}
+	var n int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM runtime_objects WHERE target_id = $1`, failFirst.UUID()).Scan(&n); err != nil || n != 0 {
+		t.Errorf("runtime objects of the failed row = %d, %v, want none", n, err)
+	}
+	if moved, err := s.FailUserDirectories(ctx, []entity.UserDirectoryID{registerFirst}); err != nil || len(moved) != 0 {
+		t.Fatalf("fail after the registration = %v, %v, want none", moved, err)
+	}
+	if st, _ := directoryStateOf(t, pool, registerFirst); st != "creating" {
+		t.Errorf("the registered row is %s, want creating", st)
+	}
+}

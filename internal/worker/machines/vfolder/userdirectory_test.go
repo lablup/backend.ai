@@ -36,6 +36,8 @@ type fakeDirectoryStore struct {
 	failures   []vfolder.UserDirectoryFailure
 	failPhase  string
 	moved      []entity.UserDirectoryID
+	// notCreating are the rows a fail moved before the registration.
+	notCreating map[entity.UserDirectoryID]bool
 }
 
 func (f *fakeDirectoryStore) CurrentUserDirectories(context.Context, []entity.UserDirectoryID) ([]vfoldermachine.Row, error) {
@@ -62,9 +64,15 @@ func (f *fakeDirectoryStore) LoadUserDirectories(context.Context, []entity.UserD
 	return f.work, nil
 }
 
-func (f *fakeDirectoryStore) RegisterUserDirectories(_ context.Context, works []vfolder.UserDirectoryWork) error {
-	f.registered = append(f.registered, works...)
-	return nil
+func (f *fakeDirectoryStore) RegisterUserDirectories(_ context.Context, works []vfolder.UserDirectoryWork) ([]vfolder.UserDirectoryWork, error) {
+	var out []vfolder.UserDirectoryWork
+	for _, w := range works {
+		if !f.notCreating[w.ID] {
+			out = append(out, w)
+		}
+	}
+	f.registered = append(f.registered, out...)
+	return out, nil
 }
 
 func (f *fakeDirectoryStore) ObserveUserDirectories(_ context.Context, reports []vfolder.UserDirectoryReport) error {
@@ -309,5 +317,26 @@ func TestTheUserDirectoryMachineRefusesARowOfAnotherType(t *testing.T) {
 	}
 	if _, err := m.Current(t.Context(), []entity.RuntimeID{newID().Runtime()}); err == nil {
 		t.Error("Current of a vfolder: want an error")
+	}
+}
+
+// A work whose row a fail moved before the registration is not requested.
+func TestCreateUserDirectoryDoesNotRequestARowThatWasMoved(t *testing.T) {
+	id := newDirectoryID()
+	s := &fakeDirectoryStore{work: []vfolder.UserDirectoryWork{directoryWork(id, 2001)}, notCreating: map[entity.UserDirectoryID]bool{id: true}}
+	proxy := &directoryProxy{Fake: vfoldermachine.NewFake()}
+	m, err := vfoldermachine.NewUserDirectory(s, proxy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := directoryAction(t, m, vfolder.PhaseCreateUserDirectory).Apply(t.Context(), directoryRows(vfolder.StateCreating, id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := kinds(res); !slices.Equal(got, []reconcile.ResultKind{reconcile.Stale}) {
+		t.Errorf("results = %v, want stale", got)
+	}
+	if len(proxy.asked) != 0 || len(s.reports) != 0 {
+		t.Errorf("requests = %+v, reports = %+v, want none", proxy.asked, s.reports)
 	}
 }

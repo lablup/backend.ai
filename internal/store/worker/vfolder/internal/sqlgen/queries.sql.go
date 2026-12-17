@@ -472,6 +472,7 @@ WITH r AS (
     LEFT JOIN runtime_objects o ON o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text
     WHERE d.id = ANY($2::uuid[]) AND d.state = 'creating'
         AND (o.observed_state = 'failed' OR (v.state IN ('failed', 'purging') AND o.id IS NULL))
+    FOR UPDATE OF d
 )
 UPDATE vfolder_user_directories d
 SET state = 'failed',
@@ -492,7 +493,7 @@ type FailUserDirectoriesRow struct {
 	Observed []byte
 }
 
-// The code of the report is the failure code of the row, and vfolder_failed when the vfolder cannot take the directory. The CTE does not lock: the update applies only to a row still creating, so two overlapping fails move it once.
+// The code of the report is the failure code of the row, and vfolder_failed when the vfolder cannot take the directory. The caller locks the rows first (LockCreatingUserDirectories), so a registration in progress is seen and two overlapping fails move a row once; the update applies only to a row still creating.
 func (q *Queries) FailUserDirectories(ctx context.Context, db DBTX, arg FailUserDirectoriesParams) ([]FailUserDirectoriesRow, error) {
 	rows, err := db.Query(ctx, failUserDirectories, arg.VfolderFailed, arg.Ids)
 	if err != nil {
@@ -858,6 +859,35 @@ func (q *Queries) LoadUserDirectories(ctx context.Context, db DBTX, ids []uuid.U
 	return items, nil
 }
 
+const lockCreatingUserDirectories = `-- name: LockCreatingUserDirectories :many
+SELECT d.id
+FROM vfolder_user_directories d
+WHERE d.id = ANY($1::uuid[]) AND d.state = 'creating'
+ORDER BY d.id
+FOR UPDATE
+`
+
+// Locks the creating user directories of ids for update, in id order, before a fail looks at their operations.
+func (q *Queries) LockCreatingUserDirectories(ctx context.Context, db DBTX, ids []uuid.UUID) ([]entity.UserDirectoryID, error) {
+	rows, err := db.Query(ctx, lockCreatingUserDirectories, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.UserDirectoryID{}
+	for rows.Next() {
+		var id entity.UserDirectoryID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockPurging = `-- name: LockPurging :many
 SELECT v.id
 FROM vfolders v
@@ -1078,6 +1108,35 @@ LIMIT $1
 // A creating user directory whose operation reported running: its report is asked again.
 func (q *Queries) RunningUserDirectoryCandidates(ctx context.Context, db DBTX, lim int32) ([]entity.UserDirectoryID, error) {
 	rows, err := db.Query(ctx, runningUserDirectoryCandidates, lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.UserDirectoryID{}
+	for rows.Next() {
+		var id entity.UserDirectoryID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const shareCreatingUserDirectories = `-- name: ShareCreatingUserDirectories :many
+SELECT d.id
+FROM vfolder_user_directories d
+WHERE d.id = ANY($1::uuid[]) AND d.state = 'creating'
+ORDER BY d.id
+FOR SHARE
+`
+
+// Locks the creating user directories of ids against a fail, which locks them for update: a row the fail moved first is not returned, and a fail waits for the registration of the operation.
+func (q *Queries) ShareCreatingUserDirectories(ctx context.Context, db DBTX, ids []uuid.UUID) ([]entity.UserDirectoryID, error) {
+	rows, err := db.Query(ctx, shareCreatingUserDirectories, ids)
 	if err != nil {
 		return nil, err
 	}

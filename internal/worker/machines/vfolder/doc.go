@@ -18,13 +18,18 @@
 // it is an error (Retry with a failure row), since the folder exists at a path nobody recorded.
 //
 // The user directory, a field of the vfolder per user of the project `.local`, has its own Machine
-// (NewUserDirectory) like the kernel of a session. Its Action create_user_directory asks the
-// Storage Proxy for `CreateUserDirectory` (a user with no container uid is a failed status with the
-// code vfolder.CodeUIDMissing and no request), poll_user_directory reads a running operation again,
-// and the Steps finish and fail move a creating row to ready or failed on the report, or to failed
-// with vfolder.CodeVFolderFailed when its vfolder failed or is being purged and the operation is
-// not registered (a deleted vfolder can be restored, so its row waits). The API records the row as
-// creating on a session create request, whatever the state of the vfolder, and the request waits
-// for a ready vfolder or an operation already registered; the vfolder purge, and the delete of its
-// folder, wait while a row is creating.
+// (NewUserDirectory) like the kernel of a session. Its Action create_user_directory registers the
+// operation of each row still creating, under a share lock of the row, and asks the Storage Proxy
+// for `CreateUserDirectory` for the rows it registered (a user with no container uid is a failed
+// status with the code vfolder.CodeUIDMissing and no request). poll_user_directory reads a running
+// operation again. The Steps finish and fail move a creating row to ready or failed on the report.
+// The fail also moves a row to failed with vfolder.CodeVFolderFailed when its vfolder failed or is
+// being purged and the operation is not registered; it locks the row for update first, so it and
+// the registration exclude each other. A deleted vfolder can be restored, so its row waits.
+//
+// The API records the row as creating on a session create request, whatever the state of the
+// vfolder, and the request waits for a ready vfolder or an operation already registered. The
+// vfolder purge, and the delete of its folder, wait while a row is creating. A registered operation
+// of a purging vfolder is requested until the Storage Proxy answers, so while it does not answer
+// the row stays creating and the purge keeps waiting.
 package vfoldermachine

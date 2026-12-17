@@ -93,18 +93,43 @@ func (s *Store) LoadUserDirectories(ctx context.Context, ids []entity.UserDirect
 	return out, nil
 }
 
-// RegisterUserDirectories registers the operation of each work, in one transaction, when it is
-// not registered. The request to the Storage Proxy follows the commit.
-func (s *Store) RegisterUserDirectories(ctx context.Context, works []vfolder.UserDirectoryWork) error {
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+// RegisterUserDirectories registers the operation of each work whose user directory is still
+// creating, in one transaction that holds the rows locked for share, and returns those works. A
+// fail locks the rows for update, so it either moved a row first (the work is not returned) or
+// waits for the registration and then sees the operation. The request to the Storage Proxy follows
+// the commit.
+func (s *Store) RegisterUserDirectories(ctx context.Context, works []vfolder.UserDirectoryWork) ([]vfolder.UserDirectoryWork, error) {
+	ids := make([]uuid.UUID, 0, len(works))
+	for _, w := range works {
+		ids = append(ids, w.ID.UUID())
+	}
+	var out []vfolder.UserDirectoryWork
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		creating, err := s.q.ShareCreatingUserDirectories(ctx, tx, ids)
+		if err != nil {
+			return fmt.Errorf("lock the creating user directories: %w", err)
+		}
+		held := make(map[uuid.UUID]bool, len(creating))
+		for _, id := range creating {
+			held[id.UUID()] = true
+		}
+		out = out[:0]
 		for _, w := range works {
+			if !held[w.ID.UUID()] {
+				continue
+			}
 			key := runtimeobject.ObjectKey{Kind: vfolder.ObjectKind, ID: w.OperationID()}
 			if _, err := s.objects.Register(ctx, tx, key, w.Runtime()); err != nil {
 				return fmt.Errorf("register the operation %s: %w", key.ID, err)
 			}
+			out = append(out, w)
 		}
 		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // ObserveUserDirectories registers the operation of each report and records its status as the
@@ -171,6 +196,11 @@ func (s *Store) FinishUserDirectories(ctx context.Context, ids []entity.UserDire
 func (s *Store) FailUserDirectories(ctx context.Context, ids []entity.UserDirectoryID) ([]entity.UserDirectoryID, error) {
 	var moved []entity.UserDirectoryID
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		// The rows are locked in a statement of their own, so the statement that reads their
+		// operations starts after a registration in progress has committed.
+		if _, err := s.q.LockCreatingUserDirectories(ctx, tx, directoryUUIDs(ids)); err != nil {
+			return fmt.Errorf("lock the user directories to fail: %w", err)
+		}
 		rows, err := s.q.FailUserDirectories(ctx, tx, sqlgen.FailUserDirectoriesParams{Ids: directoryUUIDs(ids), VfolderFailed: vfolder.CodeVFolderFailed})
 		if err != nil {
 			return fmt.Errorf("fail the user directories: %w", err)

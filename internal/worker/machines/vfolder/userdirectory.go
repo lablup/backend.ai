@@ -21,7 +21,7 @@ type UserDirectoryStore interface {
 	FinishUserDirectoryCandidates(ctx context.Context, base, maximum time.Duration, limit int) ([]entity.UserDirectoryID, error)
 	FailUserDirectoryCandidates(ctx context.Context, base, maximum time.Duration, limit int) ([]entity.UserDirectoryID, error)
 	LoadUserDirectories(ctx context.Context, ids []entity.UserDirectoryID) ([]vfolder.UserDirectoryWork, error)
-	RegisterUserDirectories(ctx context.Context, works []vfolder.UserDirectoryWork) error
+	RegisterUserDirectories(ctx context.Context, works []vfolder.UserDirectoryWork) ([]vfolder.UserDirectoryWork, error)
 	ObserveUserDirectories(ctx context.Context, reports []vfolder.UserDirectoryReport) error
 	RecordUserDirectoryFailures(ctx context.Context, phase string, failures []vfolder.UserDirectoryFailure) error
 	FinishUserDirectories(ctx context.Context, ids []entity.UserDirectoryID) ([]entity.UserDirectoryID, error)
@@ -240,8 +240,9 @@ func (a createUserDirectory) Candidates(ctx context.Context, b reconcile.Backoff
 }
 
 // Apply returns Done for a request that is running, Applied for one that reported, Retry for one
-// that failed to reach the Storage Proxy and Stale for a user directory that is not creating. The
-// operation is registered, and the registration committed, before the request.
+// that failed to reach the Storage Proxy and Stale for a user directory that is not creating, or
+// that a fail moved before the registration. The operation is registered, and the registration
+// committed, before the request, and only a registered work is requested.
 func (a createUserDirectory) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, error) {
 	ids, err := directoryRowIDs(rows)
 	if err != nil {
@@ -251,7 +252,8 @@ func (a createUserDirectory) Apply(ctx context.Context, rows []Row) ([]reconcile
 	if err != nil {
 		return nil, err
 	}
-	if err := a.store.RegisterUserDirectories(ctx, works); err != nil {
+	works, err = a.store.RegisterUserDirectories(ctx, works)
+	if err != nil {
 		return nil, err
 	}
 	byID := make(map[entity.UserDirectoryID]vfolder.UserDirectoryWork, len(works))
