@@ -2,7 +2,6 @@ package kubernetes_test
 
 import (
 	"context"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/routine"
 	"github.com/lablup/backend.ai/internal/runtime/kubernetes"
 )
 
@@ -108,9 +108,9 @@ func TestPodStatesMapToObservedStates(t *testing.T) {
 		reason string
 	}{
 		"ready":         {corev1.PodStatus{Phase: corev1.PodRunning, Conditions: ready, ContainerStatuses: containerStatus(corev1.ContainerState{Running: &corev1.ContainerStateRunning{}})}, session.ObservedRunning, nil, ""},
-		"exit 1":        {corev1.PodStatus{Phase: corev1.PodFailed, ContainerStatuses: containerStatus(corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: 1, Reason: "Error"}})}, session.ObservedTerminated, int32p(1), ""},
+		"exit 1":        {corev1.PodStatus{Phase: corev1.PodFailed, ContainerStatuses: containerStatus(corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: 1, Reason: "Error"}})}, session.ObservedTerminated, int32p(1), "Error"},
 		"exit 0":        {corev1.PodStatus{Phase: corev1.PodSucceeded, ContainerStatuses: containerStatus(corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: 0}})}, session.ObservedTerminated, int32p(0), ""},
-		"start refusal": {corev1.PodStatus{Phase: corev1.PodFailed, ContainerStatuses: containerStatus(corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: 3, Message: "target_mismatch: /home/work/a is a directory of uid 0"}})}, session.ObservedTerminated, int32p(3), "target_mismatch: /home/work/a is a directory of uid 0"},
+		"start refusal": {corev1.PodStatus{Phase: corev1.PodFailed, ContainerStatuses: containerStatus(corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: 3, Reason: "StartRefused", Message: "target_mismatch: /home/work/a is a directory of uid 0"}})}, session.ObservedTerminated, int32p(3), "StartRefused: target_mismatch: /home/work/a is a directory of uid 0"},
 		"image pull":    {corev1.PodStatus{Phase: corev1.PodPending, ContainerStatuses: containerStatus(corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{Reason: "ImagePullBackOff"}})}, session.ObservedPrepared, nil, "ImagePullBackOff"},
 		"config error":  {corev1.PodStatus{Phase: corev1.PodPending, ContainerStatuses: containerStatus(corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{Reason: "CreateContainerConfigError"}})}, session.ObservedPrepared, nil, "CreateContainerConfigError"},
 		"unschedulable": {corev1.PodStatus{Phase: corev1.PodPending, Conditions: []corev1.PodCondition{{Type: corev1.PodScheduled, Status: corev1.ConditionFalse, Reason: "Unschedulable"}}}, session.ObservedPrepared, nil, "Unschedulable"},
@@ -182,11 +182,14 @@ func TestObserveSeesTheChangeTheWatchDelivers(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
+	tick := time.NewTicker(time.Millisecond)
+	defer tick.Stop()
 	for observeOne(t, e, req.Name).State != session.ObservedRunning {
-		if ctx.Err() != nil {
+		select {
+		case <-ctx.Done():
 			t.Fatal("the cache never saw the pod become ready")
+		case <-tick.C:
 		}
-		runtime.Gosched()
 	}
 }
 
@@ -228,4 +231,74 @@ func TestObservationsListEveryManagedKernelAndNetwork(t *testing.T) {
 	if len(obs.Networks) != 1 || obs.Networks[0].Name != netID.String() {
 		t.Errorf("network observations = %+v", obs.Networks)
 	}
+}
+
+// A Pod deleted after the kernel ran, and a cache that has not seen the Pod right after
+// CreateKernel, are the same state of the cache: the environ Secret says the Pod was asked for
+// and there is no Pod. The kernel is absent, with no wait reason, so the observe Action ends it
+// in running and drops the report in creating.
+func TestAKernelWhosePodIsGoneIsAbsentNotPrepared(t *testing.T) {
+	e := newEnv(t, nil)
+	req := newKernel(e.dir.add("node-a"))
+	prepareAndCreate(t, e, req)
+	if err := e.client.CoreV1().Pods(testNamespace).Delete(t.Context(), req.Name, metav1.DeleteOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	e.start(t)
+	got := observeOne(t, e, req.Name)
+	if got.State != session.ObservedAbsent || got.WaitReason != "" {
+		t.Fatalf("report = %+v, want absent with no wait reason", got)
+	}
+}
+
+func TestAKernelNotYetCreatedIsStillPrepared(t *testing.T) {
+	e := newEnv(t, nil)
+	req := newKernel(e.dir.add("node-a"))
+	if _, err := e.rt.Kernels().PrepareKernel(t.Context(), req); err != nil {
+		t.Fatal(err)
+	}
+	e.start(t)
+	if got := observeOne(t, e, req.Name); got.State != session.ObservedPrepared {
+		t.Fatalf("report = %+v, want prepared before CreateKernel", got)
+	}
+}
+
+func TestTheWatchRoutineRunsAgainAfterItStopped(t *testing.T) {
+	req := newKernel(entity.AgentID{})
+	e := newEnv(t, nil, kernelPod(req, "node-a", corev1.PodStatus{Phase: corev1.PodPending}))
+	for run := range 2 {
+		g, ctx := routine.NewGroup(t.Context())
+		g.Go(e.rt.Routine())
+		select {
+		case <-e.rt.Ready():
+		case <-ctx.Done():
+			t.Fatalf("run %d: the cache did not sync", run)
+		}
+		if got := observeOne(t, e, req.Name); got.State != session.ObservedPrepared {
+			t.Fatalf("run %d: report = %+v, want prepared", run, got)
+		}
+		g.Stop()
+		if err := g.Wait(); err != nil {
+			t.Fatalf("run %d: %v", run, err)
+		}
+		if e.rt.Synced() {
+			t.Fatalf("run %d: the cache is still synced after the routine stopped", run)
+		}
+		if _, err := e.rt.Kernels().Observe(t.Context(), []string{req.Name}); err == nil {
+			t.Fatalf("run %d: Observe succeeded with no routine", run)
+		}
+	}
+}
+
+func TestTheRoutineFailsWhenTheClusterHasNoPodGroupAPI(t *testing.T) {
+	e := newEnv(t, nil)
+	e.client.Resources = nil
+	g, _ := routine.NewGroup(t.Context())
+	g.Go(e.rt.Routine())
+	if err := g.Wait(); err == nil || !strings.Contains(err.Error(), "scheduling.k8s.io/v1beta1") {
+		t.Fatalf("Run = %v, want an error that names the PodGroup API", err)
+	}
+	off := newEnv(t, func(o *kubernetes.Options) { o.DisablePodGroups = true })
+	off.client.Resources = nil
+	off.start(t)
 }

@@ -20,6 +20,8 @@ func TestKubeAPIErrorsAreRejectedOrRetried(t *testing.T) {
 		rejected bool
 		wantCode string
 	}{
+		"not found":    {404, metav1.StatusReasonNotFound, "namespace not found", true, kubernetes.CodeNotFound},
+		"too large":    {413, metav1.StatusReasonRequestEntityTooLarge, "secret too large", true, kubernetes.CodeTooLarge},
 		"invalid":      {422, metav1.StatusReasonInvalid, "spec invalid", true, kubernetes.CodeInvalid},
 		"bad request":  {400, metav1.StatusReasonBadRequest, "bad", true, kubernetes.CodeInvalid},
 		"forbidden":    {403, metav1.StatusReasonForbidden, "denied", true, kubernetes.CodeForbidden},
@@ -39,6 +41,9 @@ func TestKubeAPIErrorsAreRejectedOrRetried(t *testing.T) {
 				"prepare": func() (session.Reply, error) { return e.rt.Kernels().PrepareKernel(t.Context(), req) },
 				"create":  func() (session.Reply, error) { return e.rt.Kernels().CreateKernel(t.Context(), req) },
 			} {
+				if tc.code == 404 && call == "create" {
+					continue // CreateKernel first patches the environ Secret, whose absence is an error to retry
+				}
 				reply, err := f()
 				switch {
 				case tc.rejected && (err != nil || !reply.Rejected || reply.Code != tc.wantCode):
@@ -72,9 +77,7 @@ func TestAConnectionFailureIsRetried(t *testing.T) {
 func TestAnObjectWithAnotherSpecIsRejected(t *testing.T) {
 	e := newEnv(t, nil)
 	req := newKernel(e.dir.add("node-a"))
-	if reply, err := e.rt.Kernels().CreateKernel(t.Context(), req); err != nil || reply.Rejected {
-		t.Fatal(reply, err)
-	}
+	prepareAndCreate(t, e, req)
 	other := req
 	other.Image = "cr.example/other:1"
 	reply, err := e.rt.Kernels().CreateKernel(t.Context(), other)

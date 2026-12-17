@@ -69,6 +69,9 @@ type env struct {
 func newEnv(t *testing.T, mod func(*kubernetes.Options), objs ...k8sruntime.Object) *env {
 	t.Helper()
 	client := k8sfake.NewClientset(objs...)
+	client.Resources = []*metav1.APIResourceList{{
+		GroupVersion: "scheduling.k8s.io/v1beta1", APIResources: []metav1.APIResource{{Name: "podgroups"}},
+	}}
 	dir := newDirectory()
 	o := kubernetes.Options{Client: client, Namespace: testNamespace, Directory: dir, Registries: registries{}}
 	if mod != nil {

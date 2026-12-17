@@ -1,7 +1,9 @@
 package kubernetes_test
 
 import (
+	"context"
 	"slices"
+	"strconv"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
@@ -29,13 +31,11 @@ func withMounts(volume entity.StorageVolumeID, paths ...string) kernelOpt {
 func prepareAndCreate(t *testing.T, e *env, req session.KernelRequest) {
 	t.Helper()
 	k := e.rt.Kernels()
-	for name, call := range map[string]func() (session.Reply, error){
-		"PrepareKernel": func() (session.Reply, error) { return k.PrepareKernel(t.Context(), req) },
-		"CreateKernel":  func() (session.Reply, error) { return k.CreateKernel(t.Context(), req) },
-	} {
-		if reply, err := call(); err != nil || reply.Rejected {
-			t.Fatalf("%s = %+v, %v, want accepted", name, reply, err)
-		}
+	if reply, err := k.PrepareKernel(t.Context(), req); err != nil || reply.Rejected {
+		t.Fatalf("PrepareKernel = %+v, %v, want accepted", reply, err)
+	}
+	if reply, err := k.CreateKernel(t.Context(), req); err != nil || reply.Rejected {
+		t.Fatalf("CreateKernel = %+v, %v, want accepted", reply, err)
 	}
 }
 
@@ -193,19 +193,30 @@ func TestPrepareCreatesTheObjectsOfTheSession(t *testing.T) {
 func TestARepeatedRequestAddsNoObject(t *testing.T) {
 	e := newEnv(t, nil)
 	volume := newID[entity.StorageVolumeKind]()
-	req := newKernel(e.dir.add("node-a"), withMounts(volume, "vf/one", "vf/two"), func(r *session.KernelRequest) { r.ClusterSize = 2 })
-	prepareAndCreate(t, e, req)
-	count := func() int {
-		n := 0
-		for _, objs := range [][]metav1.Object{podObjects(t, e), secretObjects(t, e), groupObjects(t, e)} {
-			n += len(objs)
+	pod := newKernel(e.dir.add("node-a"), withMounts(volume, "vf/one", "vf/two"), func(r *session.KernelRequest) {
+		r.ClusterSize = 2
+		r.Resources = append(r.Resources, session.Slot{SlotName: "cuda.device", Quantity: "1"})
+	})
+	batch := newKernel(e.dir.add("node-b"), func(r *session.KernelRequest) { cmd := "true"; r.StartupCommand = &cmd })
+	count := func() map[string]int {
+		claims, _ := e.client.ResourceV1().ResourceClaims(testNamespace).List(t.Context(), metav1.ListOptions{})
+		jobs, _ := e.client.BatchV1().Jobs(testNamespace).List(t.Context(), metav1.ListOptions{})
+		return map[string]int{
+			"pods": len(podObjects(t, e)), "secrets": len(secretObjects(t, e)), "groups": len(groupObjects(t, e)),
+			"claims": len(claims.Items), "jobs": len(jobs.Items),
 		}
-		return n
 	}
+	prepareAndCreate(t, e, pod)
+	prepareAndCreate(t, e, batch)
 	before := count()
-	prepareAndCreate(t, e, req)
-	if after := count(); after != before || before != 3 {
-		t.Fatalf("objects before %d, after %d, want 3 (pod, environ secret, pod group) both times", before, after)
+	prepareAndCreate(t, e, pod)
+	prepareAndCreate(t, e, batch)
+	after := count()
+	want := map[string]int{"pods": 1, "secrets": 2, "groups": 1, "claims": 1, "jobs": 1}
+	for k, n := range want {
+		if before[k] != n || after[k] != n {
+			t.Errorf("%s: before %d, after %d, want %d both times", k, before[k], after[k], n)
+		}
 	}
 }
 
@@ -416,4 +427,106 @@ func TestAPodPastItsGracePeriodIsDeletedWithZeroGrace(t *testing.T) {
 func TestTheRuntimesFitTheMachines(t *testing.T) {
 	e := newEnv(t, nil)
 	var _ sessionmachine.Runtime = e.rt.Kernels()
+}
+
+func TestTerminateFindsTheSessionWithoutTheEnvironSecret(t *testing.T) {
+	e := newEnv(t, nil)
+	req := newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) {
+		r.ClusterSize = 2
+		r.Resources = append(r.Resources, session.Slot{SlotName: "cuda.device", Quantity: "1"})
+	})
+	if _, err := e.rt.Kernels().PrepareKernel(t.Context(), req); err != nil {
+		t.Fatal(err)
+	}
+	// the preparation failed after the claim and the group and before the environ Secret
+	if err := e.client.CoreV1().Secrets(testNamespace).Delete(t.Context(), "env-"+req.Name, metav1.DeleteOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.rt.Kernels().TerminateKernel(t.Context(), req.Name); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(groupObjects(t, e)); n != 0 {
+		t.Errorf("pod groups left: %d, want the group of the session found by the claim label", n)
+	}
+	if claims, _ := e.client.ResourceV1().ResourceClaims(testNamespace).List(t.Context(), metav1.ListOptions{}); len(claims.Items) != 0 {
+		t.Errorf("claims left: %d", len(claims.Items))
+	}
+}
+
+func TestAChangedCredentialUpdatesThePullSecret(t *testing.T) {
+	e := newEnv(t, func(o *kubernetes.Options) { o.Registries = &rotating{} })
+	registry := newID[entity.ContainerRegistryKind]()
+	for range 2 {
+		req := newKernel(e.dir.add("node"), func(r *session.KernelRequest) { r.RegistryID = &registry })
+		if reply, err := e.rt.Kernels().PrepareKernel(t.Context(), req); err != nil || reply.Rejected {
+			t.Fatalf("PrepareKernel = %+v, %v", reply, err)
+		}
+	}
+	secret, err := e.client.CoreV1().Secrets(testNamespace).Get(t.Context(), "pull-"+registry.String(), metav1.GetOptions{})
+	if err != nil || string(secret.Data[corev1.DockerConfigJsonKey]) != `{"auths":{"v2":{}}}` {
+		t.Fatalf("pull secret = %+v, %v, want the second credential", secret, err)
+	}
+}
+
+func TestTheAgentOfAKernelIsNotPartOfItsSpec(t *testing.T) {
+	e := newEnv(t, nil)
+	req := newKernel(e.dir.add("node-a"))
+	prepareAndCreate(t, e, req)
+	moved := req
+	moved.AgentID = e.dir.add("node-b")
+	if reply, err := e.rt.Kernels().CreateKernel(t.Context(), moved); err != nil || reply.Rejected {
+		t.Fatalf("CreateKernel on another preferred node = %+v, %v, want success", reply, err)
+	}
+}
+
+func TestTheDataGIDIsTheSameInTheGroupsAndTheEnvironment(t *testing.T) {
+	for name, tc := range map[string]struct {
+		opt  int32
+		req  *int32
+		want string
+	}{"request": {2000, int32p(3000), "3000"}, "options": {2000, nil, "2000"}, "none": {0, nil, ""}} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t, func(o *kubernetes.Options) { o.DataGID = tc.opt })
+			req := newKernel(e.dir.add("node-a"), withMounts(newID[entity.StorageVolumeKind](), "vf/one", "vf/two"), func(r *session.KernelRequest) { r.DataGID = tc.req })
+			prepareAndCreate(t, e, req)
+			pod, _ := e.client.CoreV1().Pods(testNamespace).Get(t.Context(), req.Name, metav1.GetOptions{})
+			got := ""
+			for _, v := range pod.Spec.Containers[0].Env {
+				if v.Name == "BACKENDAI_DATA_GID" {
+					got = v.Value
+				}
+			}
+			groups := pod.Spec.SecurityContext.SupplementalGroups
+			if got != tc.want || (tc.want == "") != (len(groups) == 0) || (tc.want != "" && strconv.FormatInt(groups[0], 10) != tc.want) {
+				t.Errorf("env %q, supplemental groups %v, want %q in both", got, groups, tc.want)
+			}
+		})
+	}
+}
+
+func TestTheEntrypointInitContainerHasResources(t *testing.T) {
+	e := newEnv(t, func(o *kubernetes.Options) { o.EntrypointImage = "cr.example/entrypoint:1" })
+	req := newKernel(e.dir.add("node-a"))
+	prepareAndCreate(t, e, req)
+	pod, _ := e.client.CoreV1().Pods(testNamespace).Get(t.Context(), req.Name, metav1.GetOptions{})
+	init := pod.Spec.InitContainers[0]
+	if init.Resources.Limits.Cpu().IsZero() || init.Resources.Limits.Memory().IsZero() || init.Resources.Requests.Cpu().IsZero() {
+		t.Errorf("init container resources = %+v, want requests and limits", init.Resources)
+	}
+}
+
+func TestCreateNeedsThePreparedSecret(t *testing.T) {
+	e := newEnv(t, nil)
+	req := newKernel(e.dir.add("node-a"))
+	if reply, err := e.rt.Kernels().CreateKernel(t.Context(), req); err == nil || reply.Rejected {
+		t.Fatalf("CreateKernel before PrepareKernel = %+v, %v, want an error to retry", reply, err)
+	}
+}
+
+// rotating gives another credential each time it is asked.
+type rotating struct{ n int }
+
+func (r *rotating) DockerConfigJSON(context.Context, entity.ContainerRegistryID) ([]byte, bool, error) {
+	r.n++
+	return []byte(`{"auths":{"v` + strconv.Itoa(r.n) + `":{}}}`), true, nil
 }
