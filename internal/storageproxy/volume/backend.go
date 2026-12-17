@@ -2,34 +2,11 @@ package volume
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/storageproxy"
 )
-
-// Failure is an error with the error code of a failed state.
-type Failure struct {
-	Code string
-	Msg  string
-	Err  error
-}
-
-func (f *Failure) Error() string {
-	if f.Err != nil {
-		return fmt.Sprintf("%s: %s: %v", f.Code, f.Msg, f.Err)
-	}
-	return fmt.Sprintf("%s: %s", f.Code, f.Msg)
-}
-
-// Unwrap returns the cause.
-func (f *Failure) Unwrap() error { return f.Err }
-
-// Fail returns a Failure of the code with the message and the cause.
-func Fail(code, msg string, cause error) error {
-	return &Failure{Code: code, Msg: msg, Err: cause}
-}
 
 // Folder is the input of the creation of a vfolder.
 type Folder struct {

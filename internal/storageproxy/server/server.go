@@ -29,13 +29,14 @@ import (
 )
 
 const (
-	volumeDomain errcode.ErrorDomain = "storage-proxy-volume"
-	tokenDomain  errcode.ErrorDomain = "storage-proxy-token"
-	bearerPrefix                     = "Bearer "
-	minTokenLen                      = 16
-	// indexSettle is how long after the last change of the state directory an index of it is trusted:
-	// a file system with a coarse modification time shows two changes in one tick as one.
-	indexSettle = 2 * time.Second
+	volumeDomain       errcode.ErrorDomain = "storage-proxy-volume"
+	tokenDomain        errcode.ErrorDomain = "storage-proxy-token"
+	bearerPrefix                           = "Bearer "
+	minTokenLen                            = 16
+	defaultIndexSettle                     = 2 * time.Second
+	defaultIndexMaxAge                     = 30 * time.Second
+	defaultListBody                        = 1 << 20
+	listPathSuffix                         = "/operations/search"
 	// writeTries is how many times a request file that vanishes after it was found is written again.
 	writeTries = 3
 )
@@ -50,6 +51,17 @@ type Options struct {
 	Token string
 	// Files are the limits of a request file: MaxFileSize and MaxRequestTTL.
 	Files storageproxy.Options
+	// IndexSettle is how long after a modification time of the state directory was first seen the
+	// listing of the directory may be reused: a file system with a coarse modification time shows
+	// two changes in one tick as one, so a listing made within IndexSettle of the first sight is
+	// made again. Zero means 2s.
+	IndexSettle time.Duration
+	// IndexMaxAge is the longest a listing of the state directory is reused, whatever the
+	// modification time says. Zero means 30s.
+	IndexMaxAge time.Duration
+	// MaxListBody is the size limit of the body of listOperations, in bytes. The other requests are
+	// limited by Files.MaxFileSize. Zero means 1 MiB.
+	MaxListBody int
 	// Now is the clock of the state index. Nil means time.Now.
 	Now func() time.Time
 	// Log is the logger. Nil means slog.Default.
@@ -64,6 +76,9 @@ type Handler struct {
 	token   [sha256.Size]byte
 	parser  *storageproxy.Parser
 	now     func() time.Time
+	settle  time.Duration
+	maxAge  time.Duration
+	listMax int64
 	log     *slog.Logger
 	beats   map[string]*atomic.Pointer[time.Time]
 
@@ -73,11 +88,13 @@ type Handler struct {
 }
 
 // stateIndex is the latest state file of each operation id of a volume, as the state directory
-// held it at modTime, and when it was read.
+// held it at modTime. firstSeen is when this server first saw that modTime and builtAt is when
+// the directory was listed; both are local times.
 type stateIndex struct {
-	modTime time.Time
-	builtAt time.Time
-	latest  map[string]stateFile
+	modTime   time.Time
+	firstSeen time.Time
+	builtAt   time.Time
+	latest    map[string]stateFile
 }
 
 // New returns the Handler. It checks the options.
@@ -95,6 +112,18 @@ func New(o Options) (*Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	if o.IndexSettle < 0 || o.IndexMaxAge < 0 || o.MaxListBody < 0 {
+		return nil, fmt.Errorf("storage proxy api: the index settle time, the index max age and the list body limit must not be negative")
+	}
+	if o.IndexSettle == 0 {
+		o.IndexSettle = defaultIndexSettle
+	}
+	if o.IndexMaxAge == 0 {
+		o.IndexMaxAge = defaultIndexMaxAge
+	}
+	if o.MaxListBody == 0 {
+		o.MaxListBody = defaultListBody
+	}
 	if o.Now == nil {
 		o.Now = time.Now
 	}
@@ -103,7 +132,7 @@ func New(o Options) (*Handler, error) {
 	}
 	h := &Handler{
 		id: o.StorageProxyID, volumes: map[string]string{}, token: sha256.Sum256([]byte(o.Token)), parser: parser,
-		now: o.Now, log: o.Log, beats: map[string]*atomic.Pointer[time.Time]{},
+		now: o.Now, settle: o.IndexSettle, maxAge: o.IndexMaxAge, listMax: int64(o.MaxListBody), log: o.Log, beats: map[string]*atomic.Pointer[time.Time]{},
 		index: map[string]stateIndex{}, finished: map[string]gen.OperationState{},
 	}
 	for _, v := range o.Volumes {
@@ -143,10 +172,15 @@ func (h *Handler) authenticate(next http.Handler) http.Handler {
 }
 
 // limitBody stops reading a request body after MaxFileSize+1 bytes, so a body is never held whole
-// when it is larger than a request file may be.
+// when it is larger than a request file may be. The body of listOperations is not a request file
+// and has its own limit.
 func (h *Handler) limitBody(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, int64(h.parser.MaxFileSize())+1)
+		limit := int64(h.parser.MaxFileSize()) + 1
+		if strings.HasSuffix(r.URL.Path, listPathSuffix) {
+			limit = h.listMax
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		next.ServeHTTP(w, r)
 	})
 }
@@ -202,7 +236,7 @@ func (h *Handler) write(root, name string, data []byte) error {
 			return nil
 		}
 		existing, err := volume.ReadFile(dir, name, h.parser.MaxFileSize())
-		if os.IsNotExist(err) {
+		if volume.IsNotExist(err) {
 			continue
 		}
 		if err != nil {
@@ -394,9 +428,14 @@ func (h *Handler) volumeIndex(name string) (map[string]stateFile, error) {
 	if err != nil {
 		return nil, err
 	}
+	now := h.now()
 	cached, ok := h.cachedIndex(name)
-	if ok && cached.modTime.Equal(info.ModTime()) && cached.builtAt.Sub(cached.modTime) > indexSettle {
-		return cached.latest, nil
+	firstSeen := now
+	if ok && cached.modTime.Equal(info.ModTime()) {
+		firstSeen = cached.firstSeen
+		if cached.builtAt.Sub(firstSeen) > h.settle && now.Sub(cached.builtAt) < h.maxAge {
+			return cached.latest, nil
+		}
 	}
 	files, err := listRegular(dir)
 	if err != nil {
@@ -412,7 +451,7 @@ func (h *Handler) volumeIndex(name string) (map[string]stateFile, error) {
 			latest[id.OperationID] = stateFile{volume: name, root: root, name: f, attempt: id.Attempt}
 		}
 	}
-	h.store(name, stateIndex{modTime: info.ModTime(), builtAt: h.now(), latest: latest})
+	h.store(name, stateIndex{modTime: info.ModTime(), firstSeen: firstSeen, builtAt: now, latest: latest})
 	return latest, nil
 }
 

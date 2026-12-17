@@ -10,6 +10,9 @@
 //   - `state/`: the state files. Only the worker writes them.
 //   - `usage/`: the usage file of the volume.
 //   - `heartbeat`: the heartbeat file the worker updates.
+//   - `worker.lock`: the file the worker holds an exclusive lock (flock) on. One worker process serves
+//     a volume, because the claim of a request and the order of operations on a vfolder hold inside
+//     one process; LockWorker fails for a second worker, so it fails at startup.
 //
 // A file is published whole: written to a `.tmp-` name in its directory and linked (exclusive) or
 // renamed (replace) to its name, so a reader never sees half of one. A name that starts with `.tmp-`
@@ -22,7 +25,9 @@
 // of its own for each attempt, `<vfolder path>.partial-<attempt>`, which the purge of the vfolder
 // deletes too. A clone reads the source through handles opened relative to their parent and checks them
 // with os.SameFile, so a link swapped in during the copy is not followed; a link of the source is
-// copied as a link.
+// copied as a link. A clone does not read what the data group cannot read by its group permission,
+// whatever capability the process has. A walk of a clone, a purge and the usage goes at most
+// VFSOptions.MaxDepth directories deep below a vfolder and fails with storageproxy.CodeTooDeep beyond.
 //
 // The vfs backend places a vfolder at `<kind>/<scope id>/<vfolder id>`, with `<kind>` `user` or
 // `project`. A backend for CephFS and others implements Backend and is chosen by the volume config.

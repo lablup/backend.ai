@@ -394,10 +394,83 @@ func TestMissingManagementDirectoryIsAnInternalError(t *testing.T) {
 
 func TestBodyOverTheLimitIsRefused(t *testing.T) {
 	e := newEnv(t)
-	body := bytes.Repeat([]byte(" "), 70<<10)
-	body = append(body, []byte("{}")...)
-	if w := e.call(http.MethodPost, "/v1/folders", "Bearer "+token, body); w.Code != http.StatusBadRequest {
-		t.Errorf("status = %d, body %s, want 400", w.Code, w.Body)
+	valid, err := json.Marshal(e.request(1, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const limit = 64 << 10
+	fits := append(bytes.Repeat([]byte(" "), limit-len(valid)), valid...)
+	if w := e.call(http.MethodPost, "/v1/folders", "Bearer "+token, fits); w.Code != http.StatusAccepted {
+		t.Fatalf("a valid request of the limit: status = %d, body %s, want 202", w.Code, w.Body)
+	}
+	over := append(bytes.Repeat([]byte(" "), limit+2-len(valid)), valid...)
+	if w := e.call(http.MethodPost, "/v1/folders", "Bearer "+token, over); w.Code != http.StatusBadRequest {
+		t.Errorf("a valid request over the limit: status = %d, body %s, want 400", w.Code, w.Body)
+	}
+}
+
+func TestListOperationsHasItsOwnBodyLimit(t *testing.T) {
+	e := newEnv(t)
+	body, err := json.Marshal(map[string]any{"operation_ids": []string{"create_folder:" + id(2).String()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	padded := append(bytes.Repeat([]byte(" "), 100<<10), body...)
+	if w := e.call(http.MethodPost, "/v1/operations/search", "Bearer "+token, padded); w.Code != http.StatusOK {
+		t.Errorf("a list body over the file limit: status = %d, body %s, want 200", w.Code, w.Body)
+	}
+	padded = append(bytes.Repeat([]byte(" "), 2<<20), body...)
+	if w := e.call(http.MethodPost, "/v1/operations/search", "Bearer "+token, padded); w.Code != http.StatusBadRequest {
+		t.Errorf("a list body over its limit: status = %d, body %s, want 400", w.Code, w.Body)
+	}
+}
+
+func TestAStateFileWithTheSameModTimeIsFoundAfterTheMaxAge(t *testing.T) {
+	root := t.TempDir()
+	if err := volume.InitManagement(root, -1); err != nil {
+		t.Fatal(err)
+	}
+	k, err := storageproxy.NewKey(1, bytes.Repeat([]byte{'k'}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	clock := time.Now()
+	h, err := server.New(server.Options{
+		StorageProxyID: id(1), Token: token, Volumes: []volume.Location{{Name: volumeName, Root: root}},
+		IndexSettle: time.Second, IndexMaxAge: time.Minute, Now: func() time.Time { return clock },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &env{t: t, root: root, h: h.Routes(), srv: h, key: k}
+	stateDir := filepath.Join(root, ".bai", "state")
+	pinned := time.Now().Add(-time.Hour)
+	pin := func() {
+		if err := os.Chtimes(stateDir, pinned, pinned); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pin()
+	op := "create_folder:" + id(2).String()
+	list := func() string {
+		w := e.post("/v1/operations/search", map[string]any{"operation_ids": []string{op}})
+		if w.Code != http.StatusOK {
+			t.Fatalf("status = %d, body %s", w.Code, w.Body)
+		}
+		return w.Body.String()
+	}
+	list()
+	clock = clock.Add(5 * time.Second)
+	list()
+	writeState(t, e, storageproxy.OperationState{OperationID: op, Attempt: 1, StorageProxyID: id(1), Volume: volumeName, State: storageproxy.StateSucceeded, RelativePath: "user/x/y"})
+	pin()
+	clock = clock.Add(5 * time.Second)
+	if got := list(); strings.Contains(got, `"state":"succeeded"`) {
+		t.Fatalf("the listing was made again inside the max age: %s", got)
+	}
+	clock = clock.Add(2 * time.Minute)
+	if got := list(); !strings.Contains(got, `"state":"succeeded"`) {
+		t.Errorf("the state file is not found after the max age: %s", got)
 	}
 }
 

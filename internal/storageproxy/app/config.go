@@ -54,6 +54,8 @@ type APIFile struct {
 	ListenAddr         string   `json:"listen_addr"`
 	ComponentTokenFile string   `json:"component_token_file"`
 	ShutdownTimeout    Duration `json:"shutdown_timeout"`
+	// HeartbeatPoll is the time between two reads of a heartbeat file, at least 100ms. Zero means 1s.
+	HeartbeatPoll Duration `json:"heartbeat_poll"`
 }
 
 // WorkerFile is the section of the Storage Proxy worker of the config file.
@@ -67,6 +69,7 @@ type WorkerFile struct {
 	// APIGID is the group of the `requests/` directory. Absent leaves it.
 	APIGID            *int     `json:"api_gid"`
 	KeySetFile        string   `json:"key_set_file"`
+	MaxDepth          int      `json:"max_depth"`
 	Concurrency       int      `json:"concurrency"`
 	ScanInterval      Duration `json:"scan_interval"`
 	HeartbeatInterval Duration `json:"heartbeat_interval"`
@@ -128,6 +131,7 @@ func (f File) APIOptions() (APIOptions, error) {
 		Files:           f.files(),
 		ListenAddr:      f.API.ListenAddr,
 		ShutdownTimeout: time.Duration(f.API.ShutdownTimeout),
+		HeartbeatPoll:   time.Duration(f.API.HeartbeatPoll),
 	}, nil
 }
 
@@ -197,6 +201,7 @@ func (f File) WorkerOptions() (WorkerOptions, error) {
 		ExpectedUID:       orNegative(w.UID),
 		APIUID:            orNegative(w.APIUID),
 		APIGID:            orNegative(w.APIGID),
+		MaxDepth:          w.MaxDepth,
 		Concurrency:       w.Concurrency,
 		ScanInterval:      time.Duration(w.ScanInterval),
 		HeartbeatInterval: time.Duration(w.HeartbeatInterval),

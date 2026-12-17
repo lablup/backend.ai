@@ -22,6 +22,8 @@ const (
 	CodeUnsupportedFile = "unsupported_file"
 	// CodeChanged: a file changed while the operation read it, so the operation stopped.
 	CodeChanged = "changed_during_copy"
+	// CodeTooDeep: a vfolder has directories nested deeper than the worker walks.
+	CodeTooDeep = "too_deep"
 	// CodeInternal: any other failure.
 	CodeInternal = "internal"
 	// CodeBadSignature: the HMAC of the request does not match.

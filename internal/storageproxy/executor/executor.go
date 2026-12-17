@@ -47,9 +47,6 @@ type Options struct {
 	// Retention is how long a state file and its request file stay after the last change. It is
 	// longer than Files.MaxRequestTTL.
 	Retention time.Duration
-	// ShutdownTimeout is how long a running operation may go on after the context of Run ends.
-	// An operation that is not done by then is cancelled and gets a failed state, interrupted.
-	ShutdownTimeout time.Duration
 	// Now is the clock. Nil means time.Now.
 	Now func() time.Time
 	// Log is the logger. Nil means slog.Default.
@@ -73,7 +70,6 @@ type Executor struct {
 	apiUID    int
 	apiGID    int
 	retention time.Duration
-	grace     time.Duration
 	now       func() time.Time
 	log       *slog.Logger
 
@@ -88,6 +84,8 @@ type Executor struct {
 	invalid map[string]time.Time
 	// usage is the latest `refresh_usage` request that passed the verification.
 	usage usageMark
+	// lock is the lock on the volume that Init takes.
+	lock *os.File
 }
 
 type usageMark struct {
@@ -109,9 +107,6 @@ func New(o Options) (*Executor, error) {
 	if err != nil {
 		return nil, err
 	}
-	if o.ShutdownTimeout < 0 {
-		return nil, errors.New("executor: shutdown timeout is negative")
-	}
 	if o.Retention <= files.MaxRequestTTL {
 		return nil, fmt.Errorf("executor: retention %s is not longer than the request ttl %s", o.Retention, files.MaxRequestTTL)
 	}
@@ -132,14 +127,31 @@ func New(o Options) (*Executor, error) {
 	return &Executor{
 		id: o.StorageProxyID, vol: o.Volume, backend: o.Backend, verifier: verifier, signKey: sign,
 		versions: versions, maxSize: files.MaxFileSize, apiUID: o.APIUID, apiGID: o.APIGID,
-		retention: o.Retention, grace: o.ShutdownTimeout, now: o.Now, log: o.Log.With("volume", o.Volume.Name),
+		retention: o.Retention, now: o.Now, log: o.Log.With("volume", o.Volume.Name),
 		active: map[string]struct{}{}, done: map[string]struct{}{}, invalid: map[string]time.Time{},
 	}, nil
 }
 
-// Init creates the management directory of the volume.
+// Init creates the management directory of the volume and takes the lock that keeps another worker
+// off the volume. It fails when another worker holds the lock. Close releases it.
 func (e *Executor) Init() error {
-	return volume.InitManagement(e.vol.Root, e.apiGID)
+	if err := volume.InitManagement(e.vol.Root, e.apiGID); err != nil {
+		return err
+	}
+	lock, err := volume.LockWorker(e.vol.Root)
+	if err != nil {
+		return err
+	}
+	e.lock = lock
+	return nil
+}
+
+// Close releases the lock of the volume.
+func (e *Executor) Close() error {
+	if e.lock == nil {
+		return nil
+	}
+	return e.lock.Close()
 }
 
 // Heartbeat updates the heartbeat file.
@@ -265,29 +277,42 @@ func (e *Executor) release(name string) {
 	delete(e.active, name)
 }
 
-// RunOnce scans the volume and runs every job in order. It is Scan and Run for a caller that does
-// not run jobs concurrently.
+// RunOnce scans the volume and runs every job in order, with ctx as the stop and as the context of
+// the operations. It is Scan and Run for a caller that does not run jobs concurrently. After the
+// stop it runs no more job and logs one line.
 func (e *Executor) RunOnce(ctx context.Context) error {
 	jobs, err := e.Scan()
 	if err != nil {
 		return err
 	}
-	for _, j := range jobs {
-		e.Run(ctx, j)
+	for i, j := range jobs {
+		if ctx.Err() != nil {
+			for _, rest := range jobs[i:] {
+				e.release(rest.Name)
+			}
+			e.log.Info("storage proxy worker: stopped with requests not run", "requests", len(jobs)-i)
+			return nil
+		}
+		e.Run(ctx, ctx, j)
 	}
 	return nil
 }
 
-// Run handles one request file and logs what it cannot report as a state. When ctx ends while the
-// operation runs, the operation goes on for the shutdown timeout and then ends as interrupted.
-func (e *Executor) Run(ctx context.Context, j Job) {
+// Run handles one request file and logs what it cannot report as a state. stop is the stop of the
+// worker: after it Run claims no request. op is the context of the operation. The caller ends it
+// some time after the stop, and an operation that it ends gets the failed state `interrupted`; a
+// claimed request never stays `running` because the worker stopped.
+func (e *Executor) Run(stop, op context.Context, j Job) {
 	defer e.release(j.Name)
-	if err := e.run(ctx, j); err != nil {
+	if stop.Err() != nil {
+		return
+	}
+	if err := e.run(stop, op, j); err != nil {
 		e.log.Error("storage proxy worker: request not finished", "request", j.Name, "error", err)
 	}
 }
 
-func (e *Executor) run(ctx context.Context, j Job) error {
+func (e *Executor) run(stop, op context.Context, j Job) error {
 	id, err := storageproxy.ParseFileName(j.Name)
 	if err != nil {
 		return err
@@ -330,7 +355,7 @@ func (e *Executor) run(ctx context.Context, j Job) error {
 	if v.code != "" {
 		return e.publishFailed(state, id, v.code, v.msg)
 	}
-	return e.execute(ctx, state, id, v.req)
+	return e.execute(stop, op, claim{state: state, id: id, req: v.req})
 }
 
 // verdict is the result of the verification of a request: the request, or the error code and the
@@ -426,12 +451,19 @@ func (e *Executor) publishFailed(dir *os.Root, id storageproxy.FileID, code, msg
 	return err
 }
 
-// execute claims the request with the state `running`, runs it and replaces the state with the
-// result. The operation has the context of Run until it ends; then it has the shutdown timeout to
-// finish, and is cancelled after it. A claimed request never stays `running` by a stop of the
-// worker: it is `succeeded`, `failed`, or `failed` with the code interrupted.
-func (e *Executor) execute(ctx context.Context, dir *os.Root, id storageproxy.FileID, req storageproxy.Request) error {
-	if err := ctx.Err(); err != nil {
+// claim is a verified request to run: its file id, and the state directory it is claimed in.
+type claim struct {
+	state *os.Root
+	id    storageproxy.FileID
+	req   storageproxy.Request
+}
+
+// execute claims the request with the state `running`, runs it with op and replaces the state with
+// the result. A claimed request never stays `running` by a stop of the worker: it is `succeeded`,
+// `failed`, or `failed` with the code interrupted.
+func (e *Executor) execute(stop, op context.Context, c claim) error {
+	dir, id, req := c.state, c.id, c.req
+	if err := stop.Err(); err != nil {
 		return err
 	}
 	name := storageproxy.FileName(id.OperationID, id.Attempt)
@@ -443,11 +475,7 @@ func (e *Executor) execute(ctx context.Context, dir *os.Root, id storageproxy.Fi
 	if err != nil || !claimed {
 		return err
 	}
-	opCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	defer cancel()
-	stop := context.AfterFunc(ctx, func() { time.AfterFunc(e.grace, cancel) })
-	defer func() { _ = stop() }()
-	rel, runErr := e.dispatch(opCtx, req)
+	rel, runErr := e.dispatch(op, req)
 	s := e.state(id, storageproxy.StateSucceeded)
 	s.RelativePath = rel
 	if runErr != nil {
@@ -561,7 +589,7 @@ func (e *Executor) cleanTemps(cutoff time.Time, dirs ...*os.Root) error {
 		}
 		for _, en := range entries {
 			if en.Type().IsRegular() && strings.HasPrefix(en.Name(), volume.TempPrefix) && old(dir, en.Name(), cutoff) {
-				if err := dir.Remove(en.Name()); err != nil && !os.IsNotExist(err) {
+				if err := dir.Remove(en.Name()); err != nil && !volume.IsNotExist(err) {
 					return err
 				}
 			}
@@ -581,7 +609,7 @@ func (e *Executor) cleanRequests(requests, state *os.Root, cutoff time.Time) err
 			continue
 		}
 		if old(requests, name, cutoff) {
-			if err := requests.Remove(name); err != nil && !os.IsNotExist(err) {
+			if err := requests.Remove(name); err != nil && !volume.IsNotExist(err) {
 				return err
 			}
 		}
@@ -599,10 +627,10 @@ func (e *Executor) cleanStates(requests, state *os.Root, cutoff time.Time) error
 		if !old(state, name, cutoff) {
 			continue
 		}
-		if err := requests.Remove(name); err != nil && !os.IsNotExist(err) {
+		if err := requests.Remove(name); err != nil && !volume.IsNotExist(err) {
 			return err
 		}
-		if err := state.Remove(name); err != nil && !os.IsNotExist(err) {
+		if err := state.Remove(name); err != nil && !volume.IsNotExist(err) {
 			return err
 		}
 		e.forget(name)

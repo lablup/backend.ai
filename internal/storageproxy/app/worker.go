@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -48,7 +49,11 @@ type WorkerOptions struct {
 	APIUID int
 	// APIGID is the group of the `requests/` directory. A negative value leaves it.
 	APIGID int
-	// Concurrency is how many requests run at once, over every volume. Zero means 4.
+	// MaxDepth is how many directories deep a vfolder may nest for a clone, a purge and the usage.
+	// Zero means the vfs default.
+	MaxDepth int
+	// Concurrency is how many requests run at once on each volume. Every volume has its own pool,
+	// so a volume that hangs holds only its own runners. Zero means 4.
 	Concurrency int
 	// ScanInterval is the time between two scans of `requests/`. Zero means 1s.
 	ScanInterval time.Duration
@@ -64,6 +69,9 @@ type WorkerOptions struct {
 	Now func() time.Time
 	// Log is the logger. Nil means slog.Default.
 	Log *slog.Logger
+
+	// backend replaces newBackend. Tests set it.
+	backend func(v VolumeOptions, o WorkerOptions) (volume.Backend, error)
 }
 
 // Complete fills the defaults and checks the options.
@@ -111,6 +119,7 @@ type Worker struct {
 	execs       []*executor.Executor
 	backends    []volume.Backend
 	concurrency int
+	grace       time.Duration
 	scan        time.Duration
 	heartbeat   time.Duration
 	cleanup     time.Duration
@@ -128,7 +137,7 @@ func NewWorker(o WorkerOptions) (*Worker, error) {
 		return nil, fmt.Errorf("the worker runs as uid %d, not the configured %d", os.Geteuid(), o.ExpectedUID)
 	}
 	w := &Worker{
-		concurrency: o.Concurrency, scan: o.ScanInterval, heartbeat: o.HeartbeatInterval,
+		concurrency: o.Concurrency, grace: o.ShutdownTimeout, scan: o.ScanInterval, heartbeat: o.HeartbeatInterval,
 		cleanup: o.CleanupInterval, log: o.Log,
 	}
 	ok := false
@@ -138,15 +147,18 @@ func NewWorker(o WorkerOptions) (*Worker, error) {
 		}
 	}()
 	for _, v := range o.Volumes {
-		b, err := newBackend(v, o)
+		open := newBackend
+		if o.backend != nil {
+			open = o.backend
+		}
+		b, err := open(v, o)
 		if err != nil {
 			return nil, err
 		}
 		w.backends = append(w.backends, b)
 		e, err := executor.New(executor.Options{
 			StorageProxyID: o.StorageProxyID, Volume: v.Location, Backend: b, Keys: o.Keys, Files: o.Files,
-			APIUID: o.APIUID, APIGID: o.APIGID, Retention: o.Retention, ShutdownTimeout: o.ShutdownTimeout,
-			Now: o.Now, Log: o.Log,
+			APIUID: o.APIUID, APIGID: o.APIGID, Retention: o.Retention, Now: o.Now, Log: o.Log,
 		})
 		if err == nil {
 			err = e.Init()
@@ -163,13 +175,20 @@ func NewWorker(o WorkerOptions) (*Worker, error) {
 func newBackend(v VolumeOptions, o WorkerOptions) (volume.Backend, error) {
 	switch v.Backend {
 	case "", BackendVFS:
-		return volume.NewVFS(volume.VFSOptions{Name: v.Name, Root: v.Root, DataGID: o.DataGID, Now: o.Now})
+		return volume.NewVFS(volume.VFSOptions{Name: v.Name, Root: v.Root, DataGID: o.DataGID, MaxDepth: o.MaxDepth, Now: o.Now})
 	}
 	return nil, fmt.Errorf("volume %q: unknown backend %q", v.Name, v.Backend)
 }
 
-// Close releases the volumes. Run calls it when it ends.
+// Close releases the volumes and their locks. Run calls it when it ends.
 func (w *Worker) Close() (err error) {
+	for _, e := range w.execs {
+		defer func() {
+			if cerr := e.Close(); cerr != nil && err == nil {
+				err = cerr
+			}
+		}()
+	}
 	for _, b := range w.backends {
 		defer func() {
 			if cerr := b.Close(); cerr != nil && err == nil {
@@ -197,27 +216,65 @@ func (w *Worker) Pass(ctx context.Context) error {
 // Executors returns the Executor of each volume, in the order of the options.
 func (w *Worker) Executors() []*executor.Executor { return w.execs }
 
-// task is a job of one volume.
-type task struct {
-	exec *executor.Executor
-	job  executor.Job
-}
-
 // Run works until ctx ends: it scans, runs, writes the heartbeat and cleans up. It returns the
-// first error of a routine.
+// first error of a routine. After the stop it claims no request, and an operation that runs has
+// the shutdown timeout to finish; a later one is cancelled and gets the state `interrupted`.
 func (w *Worker) Run(ctx context.Context) error {
 	defer func() { _ = w.Close() }()
 	g, _ := routine.NewGroup(ctx)
-	tasks := make(chan task)
+	op, cancelOps := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancelOps()
+	idle := make(chan struct{})
+	pool := &pool{left: int32(len(w.execs) * w.concurrency), idle: idle}
 	for _, e := range w.execs {
+		tasks := make(chan executor.Job)
 		g.Go(scanner{exec: e, tasks: tasks, interval: w.scan, log: w.log})
 		g.Go(ticker{name: "heartbeat", interval: w.heartbeat, log: w.log, work: e.Heartbeat})
 		g.Go(ticker{name: "cleanup", interval: w.cleanup, log: w.log, work: e.Cleanup})
+		for range w.concurrency {
+			g.Go(runner{exec: e, tasks: tasks, op: op, pool: pool})
+		}
 	}
-	for range w.concurrency {
-		g.Go(runner{tasks: tasks})
-	}
+	g.Go(deadline{grace: w.grace, idle: idle, cancel: cancelOps})
 	return g.Wait()
+}
+
+// pool counts the runners that have not ended and closes idle when none is left.
+type pool struct {
+	left int32
+	idle chan struct{}
+}
+
+func (p *pool) done() {
+	if atomic.AddInt32(&p.left, -1) == 0 {
+		close(p.idle)
+	}
+}
+
+// deadline ends the context of the operations the shutdown timeout after the stop, or when every
+// runner has ended, whichever is first.
+type deadline struct {
+	grace  time.Duration
+	idle   <-chan struct{}
+	cancel context.CancelFunc
+}
+
+func (deadline) Name() string { return "storage-proxy-shutdown" }
+
+func (d deadline) Run(ctx context.Context) error {
+	defer d.cancel()
+	select {
+	case <-ctx.Done():
+	case <-d.idle:
+		return nil
+	}
+	timer := time.NewTimer(d.grace)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+	case <-d.idle:
+	}
+	return nil
 }
 
 func eachExec(execs []*executor.Executor, f func(*executor.Executor) error) error {
@@ -234,7 +291,7 @@ func eachExec(execs []*executor.Executor, f func(*executor.Executor) error) erro
 // holds its own scanner and nothing else.
 type scanner struct {
 	exec     *executor.Executor
-	tasks    chan<- task
+	tasks    chan<- executor.Job
 	interval time.Duration
 	log      *slog.Logger
 }
@@ -251,7 +308,7 @@ func (s scanner) Run(ctx context.Context) error {
 		}
 		for _, j := range jobs {
 			select {
-			case s.tasks <- task{exec: s.exec, job: j}:
+			case s.tasks <- j:
 			case <-ctx.Done():
 				return ctx.Err()
 			}
@@ -264,18 +321,22 @@ func (s scanner) Run(ctx context.Context) error {
 	}
 }
 
-// runner runs the jobs one by one.
+// runner runs the jobs of one volume one by one. op is the context of the operations.
 type runner struct {
-	tasks <-chan task
+	exec  *executor.Executor
+	tasks <-chan executor.Job
+	op    context.Context
+	pool  *pool
 }
 
 func (runner) Name() string { return "storage-proxy-runner" }
 
 func (r runner) Run(ctx context.Context) error {
+	defer r.pool.done()
 	for {
 		select {
-		case t := <-r.tasks:
-			t.exec.Run(ctx, t.job)
+		case j := <-r.tasks:
+			r.exec.Run(ctx, r.op, j)
 		case <-ctx.Done():
 			return ctx.Err()
 		}

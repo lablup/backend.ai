@@ -5,14 +5,20 @@
 //     listener of the config, with no worker key and no write outside `.bai/requests/`.
 //   - MainWorker is `cmd/storage-proxy-worker`: the Storage Proxy worker with no listening port. For
 //     each volume a scanner routine lists the requests, a heartbeat routine writes the heartbeat file
-//     and a cleanup routine deletes the old files, so a volume that hangs holds only its own routines.
-//     `Concurrency` runner routines run the requests of every volume (internal/storageproxy/executor).
+//     and a cleanup routine deletes the old files, and `Concurrency` runner routines run the requests
+//     of the volume (internal/storageproxy/executor). Every volume has its own routines and its own
+//     runners, so a volume that hangs holds only them.
 //     The api has a routine for each volume that reads its heartbeat file, so a response never waits
 //     for a file. Every routine starts through internal/routine.
 //
-// On a stop, the worker lets a running operation go on for `ShutdownTimeout`. An operation that is
-// not done by then is cancelled and its state is `failed` with the code `interrupted`; a claimed
-// request is never left `running` by a stop.
+// On a stop, the worker claims no more request and lets a running operation go on for
+// `ShutdownTimeout`. A routine of the app ends the context of the operations then; an operation that
+// is not done is cancelled and its state is `failed` with the code `interrupted`, so a claimed request
+// is never left `running` by a stop. The api stops within its shutdown timeout even when a heartbeat
+// read hangs on a volume.
+//
+// One worker process serves a volume: it holds an exclusive lock on `.bai/worker.lock` and a second
+// worker fails at startup.
 //
 // Both read one JSON config file (`-config`, or the environment variable
 // BACKEND_AI_STORAGE_PROXY_CONFIG), which holds the Storage Proxy id, the volumes (name, root and
@@ -22,9 +28,16 @@
 // the key set.
 //
 // The worker needs these Linux capabilities, besides the uid of the config: CAP_CHOWN (the group of a
-// vfolder and the owner of a user directory), CAP_DAC_OVERRIDE and CAP_FOWNER (to purge and to set the mode
-// of a directory that a user made unreadable, such as a 0700 user directory with content). Without
-// them a purge of such a directory fails as `permission_denied`. The api needs none.
+// vfolder and the owner of a user directory), CAP_DAC_OVERRIDE and CAP_FOWNER (to purge and to set the
+// mode of a directory that a user made unreadable, such as a 0700 user directory with content). Without
+// them a purge of such a directory fails as `permission_denied`. A clone does not use CAP_DAC_OVERRIDE
+// to read: a file or a directory that the data group cannot read by its group permission is
+// `permission_denied`. The api needs no capability.
+//
+// A capability acts on a local file system. An NFS server ignores the capabilities of the client and
+// checks the uid and the gid of the request, so on an NFS volume the export must give the worker's uid
+// the rights the capabilities give (root squash off for that uid, or the uid as the owner of the vfolders
+// and of the user directories); the same holds for the group change of a vfolder.
 //
 // The api does not register itself in the Manager `service_catalog`: the Manager API has no
 // registration endpoint yet (BEP-1089).

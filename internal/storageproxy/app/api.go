@@ -22,6 +22,7 @@ const (
 	defaultReadHeaderTimeout = 10 * time.Second
 	defaultShutdownTimeout   = 30 * time.Second
 	defaultHeartbeatPoll     = time.Second
+	minHeartbeatPoll         = 100 * time.Millisecond
 )
 
 // APIOptions are the settings of the Storage Proxy api. Complete fills the defaults and checks them.
@@ -38,8 +39,12 @@ type APIOptions struct {
 	ShutdownTimeout time.Duration
 	// ReadHeaderTimeout limits reading a request header. Zero means 10s.
 	ReadHeaderTimeout time.Duration
-	// HeartbeatPoll is the time between two reads of a heartbeat file. Zero means 1s.
+	// HeartbeatPoll is the time between two reads of a heartbeat file, at least 100ms. Zero means 1s.
 	HeartbeatPoll time.Duration
+	// IndexSettle, IndexMaxAge and MaxListBody are the settings of the same names of server.Options.
+	IndexSettle time.Duration
+	IndexMaxAge time.Duration
+	MaxListBody int
 	// Now is the clock. Nil means time.Now.
 	Now func() time.Time
 	// Log is the logger. Nil means slog.Default.
@@ -60,11 +65,11 @@ func (o APIOptions) Complete() (APIOptions, error) {
 	if o.ShutdownTimeout == 0 {
 		o.ShutdownTimeout = defaultShutdownTimeout
 	}
-	if o.HeartbeatPoll < 0 {
-		return o, fmt.Errorf("heartbeat poll must not be negative")
-	}
 	if o.HeartbeatPoll == 0 {
 		o.HeartbeatPoll = defaultHeartbeatPoll
+	}
+	if o.HeartbeatPoll < minHeartbeatPoll {
+		return o, fmt.Errorf("heartbeat poll must be at least %s: %s", minHeartbeatPoll, o.HeartbeatPoll)
 	}
 	if o.ReadHeaderTimeout == 0 {
 		o.ReadHeaderTimeout = defaultReadHeaderTimeout
@@ -79,6 +84,7 @@ type API struct {
 	shutdownTimeout time.Duration
 	readHeader      time.Duration
 	poll            time.Duration
+	log             *slog.Logger
 }
 
 // NewAPI checks the options and builds the handler.
@@ -88,12 +94,13 @@ func NewAPI(o APIOptions) (*API, error) {
 		return nil, err
 	}
 	h, err := server.New(server.Options{
-		StorageProxyID: o.StorageProxyID, Volumes: o.Volumes, Token: o.Token, Files: o.Files, Now: o.Now, Log: o.Log,
+		StorageProxyID: o.StorageProxyID, Volumes: o.Volumes, Token: o.Token, Files: o.Files,
+		IndexSettle: o.IndexSettle, IndexMaxAge: o.IndexMaxAge, MaxListBody: o.MaxListBody, Now: o.Now, Log: o.Log,
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &API{handler: h, listenAddr: o.ListenAddr, shutdownTimeout: o.ShutdownTimeout, readHeader: o.ReadHeaderTimeout, poll: o.HeartbeatPoll}, nil
+	return &API{handler: h, listenAddr: o.ListenAddr, shutdownTimeout: o.ShutdownTimeout, readHeader: o.ReadHeaderTimeout, poll: o.HeartbeatPoll, log: o.Log}, nil
 }
 
 // Handler returns the HTTP handler of the server.
@@ -114,7 +121,29 @@ func (a *API) Serve(ctx context.Context, ln net.Listener) error {
 	}
 	g.Go(serveRoutine{srv: srv, ln: ln})
 	g.Go(shutdownRoutine{srv: srv, timeout: a.shutdownTimeout})
-	return g.Wait()
+	return a.wait(ctx, g)
+}
+
+// wait returns when the routines are done. After the stop it waits for them at most the shutdown
+// timeout plus a second: a heartbeat read that hangs on a volume does not keep the server up.
+func (a *API) wait(ctx context.Context, g *routine.Group) error {
+	select {
+	case <-g.Done():
+		return g.Wait()
+	case <-ctx.Done():
+	}
+	stop, cancel := context.WithTimeout(context.WithoutCancel(ctx), a.shutdownTimeout+time.Second)
+	defer cancel()
+	err := g.WaitContext(stop)
+	if errors.Is(err, context.DeadlineExceeded) {
+		log := a.log
+		if log == nil {
+			log = slog.Default()
+		}
+		log.Warn("storage proxy api: a routine did not stop, a volume may hang")
+		return nil
+	}
+	return err
 }
 
 // RefreshHeartbeats reads the heartbeat file of every volume once. Serve does it on a timer.

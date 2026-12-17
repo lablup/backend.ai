@@ -28,10 +28,11 @@ func newVFS(t *testing.T, hook func(string)) (*volume.VFS, string) {
 	if err := volume.InitManagement(root, -1); err != nil {
 		t.Fatal(err)
 	}
-	v, err := volume.NewVFS(volume.VFSOptions{Name: "vol1", Root: root, DataGID: os.Getgid(), BeforeCopy: hook})
+	v, err := volume.NewVFS(volume.VFSOptions{Name: "vol1", Root: root, DataGID: os.Getgid()})
 	if err != nil {
 		t.Fatal(err)
 	}
+	v.SetBeforeCopy(hook)
 	t.Cleanup(func() { _ = v.Close() })
 	return v, root
 }

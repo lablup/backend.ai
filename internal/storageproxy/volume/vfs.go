@@ -23,11 +23,15 @@ const (
 	userDirMode  = os.FileMode(0o700)
 	groupRW      = os.FileMode(0o060)
 	groupRWX     = os.FileMode(0o070)
+	groupR       = os.FileMode(0o040)
+	groupRX      = os.FileMode(0o050)
 	usersSuffix  = ".users"
 	partialInfix = ".partial-"
 	usageFile    = "usage.json"
 	pathParts    = 3
-	copyChunk    = 32 << 10
+	copyChunk    = 16 << 20
+	// defaultMaxDepth is the depth of directories a walk goes down when VFSOptions.MaxDepth is 0.
+	defaultMaxDepth = 64
 )
 
 // VFSOptions are the settings of a vfs volume.
@@ -41,10 +45,9 @@ type VFSOptions struct {
 	DataGID int
 	// Now is the clock of the usage file. Nil means time.Now.
 	Now func() time.Time
-	// BeforeCopy is called by CloneFolder with the path of an entry of the source, relative to the
-	// source, after the entry was read with lstat and before it is opened. It is for tests that
-	// change the entry at that point.
-	BeforeCopy func(path string)
+	// MaxDepth is how many directories deep below a vfolder a clone, a purge and the usage go.
+	// A deeper one fails with CodeTooDeep. Zero means 64.
+	MaxDepth int
 }
 
 // VFS is the Backend of a plain directory tree, with no quota. A vfolder is the directory
@@ -56,6 +59,10 @@ type VFS struct {
 	root *os.Root
 	gid  int
 	now  func() time.Time
+	// maxDepth bounds the walks.
+	maxDepth int
+	// hook is called by a clone with the path of an entry of the source, after lstat and before the
+	// entry is opened. Tests set it.
 	hook func(path string)
 
 	locks keyedLock
@@ -66,6 +73,9 @@ func NewVFS(o VFSOptions) (*VFS, error) {
 	if o.Name == "" {
 		return nil, fmt.Errorf("vfs volume has no name")
 	}
+	if o.MaxDepth < 0 {
+		return nil, fmt.Errorf("vfs volume %q has a negative depth limit", o.Name)
+	}
 	r, err := os.OpenRoot(o.Root)
 	if err != nil {
 		return nil, fmt.Errorf("open the root of volume %q: %w", o.Name, err)
@@ -74,7 +84,11 @@ func NewVFS(o VFSOptions) (*VFS, error) {
 	if now == nil {
 		now = time.Now
 	}
-	return &VFS{name: o.Name, root: r, gid: o.DataGID, now: now, hook: o.BeforeCopy}, nil
+	depth := o.MaxDepth
+	if depth == 0 {
+		depth = defaultMaxDepth
+	}
+	return &VFS{name: o.Name, root: r, gid: o.DataGID, now: now, maxDepth: depth}, nil
 }
 
 // Close releases the volume root.
@@ -110,19 +124,12 @@ func checkFolderPath(p string, vf fmt.Stringer) error {
 	return nil
 }
 
-func internalFailure(op string, err error) error {
-	if os.IsPermission(err) {
-		return Fail(storageproxy.CodePermissionDenied, op, err)
-	}
-	return Fail(storageproxy.CodeInternal, op, err)
-}
-
 // ensureScope makes the parents of the vfolder path, 0755, and sets the mode of the ones that exist.
 func (v *VFS) ensureScope(folder string) error {
 	kind, rest, _ := strings.Cut(folder, "/")
 	scope := kind + "/" + strings.SplitN(rest, "/", 2)[0]
 	for _, dir := range []string{kind, scope} {
-		if err := v.root.Mkdir(dir, 0o700); err != nil && !os.IsExist(err) {
+		if err := v.root.Mkdir(dir, 0o700); err != nil && !IsExist(err) {
 			return internalFailure("make "+dir, err)
 		}
 		info, err := v.root.Lstat(dir)
@@ -157,7 +164,7 @@ func (v *VFS) setFolder(name string, mode os.FileMode) error {
 // makeFolder makes the directory name, or checks the one that exists, and sets its group and mode.
 func (v *VFS) makeFolder(name string) error {
 	if err := v.root.Mkdir(name, 0o700); err != nil {
-		if !os.IsExist(err) {
+		if !IsExist(err) {
 			return internalFailure("make "+name, err)
 		}
 		info, err := v.root.Lstat(name)
@@ -178,7 +185,7 @@ func (v *VFS) CreateFolder(ctx context.Context, in Folder) (string, error) {
 		return "", err
 	}
 	folder := folderPath(in.Scope, in.VFolder)
-	err := v.locks.do(folder, func() error {
+	err := v.locks.do(ctx, folder, func() error {
 		if err := v.ensureScope(folder); err != nil {
 			return err
 		}
@@ -200,7 +207,7 @@ func (v *VFS) CloneFolder(ctx context.Context, in Clone) (string, error) {
 		return "", err
 	}
 	folder := folderPath(in.Scope, in.VFolder)
-	err := v.locks.do(folder, func() error { return v.clone(ctx, in, folder) })
+	err := v.locks.do(ctx, folder, func() error { return v.clone(ctx, in, folder) })
 	if err != nil {
 		return "", err
 	}
@@ -208,12 +215,15 @@ func (v *VFS) CloneFolder(ctx context.Context, in Clone) (string, error) {
 }
 
 func (v *VFS) clone(ctx context.Context, in Clone, folder string) error {
+	if err := v.removePartials(ctx, folder); err != nil {
+		return err
+	}
 	if _, err := v.root.Lstat(folder); err == nil {
 		return nil
 	}
 	src, err := v.root.Lstat(in.Source)
 	if err != nil {
-		if os.IsNotExist(err) {
+		if IsNotExist(err) {
 			return Fail(storageproxy.CodeSourceNotFound, "the source "+in.Source+" does not exist", err)
 		}
 		return internalFailure("read the source", err)
@@ -225,20 +235,44 @@ func (v *VFS) clone(ctx context.Context, in Clone, folder string) error {
 		return err
 	}
 	tmp := fmt.Sprintf("%s%s%d", folder, partialInfix, in.Attempt)
-	if err := v.root.RemoveAll(tmp); err != nil {
-		return internalFailure("remove "+tmp, err)
-	}
 	if err := v.copyInto(ctx, in.Source, src, tmp); err != nil {
-		_ = v.root.RemoveAll(tmp)
+		v.dropPartial(ctx, tmp)
 		return err
 	}
 	if err := v.setFolder(tmp, folderMode); err != nil {
-		_ = v.root.RemoveAll(tmp)
+		v.dropPartial(ctx, tmp)
 		return err
 	}
 	if err := v.root.Rename(tmp, folder); err != nil {
-		_ = v.root.RemoveAll(tmp)
+		v.dropPartial(ctx, tmp)
 		return internalFailure("rename "+tmp, err)
+	}
+	// The copy is done: remove what is left, so a failure of this ends nothing.
+	_ = v.removePartials(ctx, folder)
+	return nil
+}
+
+// dropPartial removes the temporary copy tmp of a clone that failed. A clone that was cancelled
+// leaves it to the next attempt or to the purge of the vfolder, which remove every copy.
+func (v *VFS) dropPartial(ctx context.Context, tmp string) {
+	if ctx.Err() == nil {
+		_ = v.root.RemoveAll(tmp)
+	}
+}
+
+// removePartials removes every temporary copy of the vfolder, whichever attempt made it.
+func (v *VFS) removePartials(ctx context.Context, folder string) error {
+	partials, err := v.partials(folder)
+	if err != nil {
+		return err
+	}
+	for _, p := range partials {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := v.root.RemoveAll(p); err != nil {
+			return internalFailure("remove "+p, err)
+		}
 	}
 	return nil
 }
@@ -255,11 +289,18 @@ func (v *VFS) copyInto(ctx context.Context, source string, info fs.FileInfo, tmp
 	if err := v.root.Mkdir(tmp, 0o700); err != nil {
 		return internalFailure("make "+tmp, err)
 	}
+	made, err := v.root.Lstat(tmp)
+	if err != nil {
+		return internalFailure("read "+tmp, err)
+	}
 	dst, err := v.root.OpenRoot(tmp)
 	if err != nil {
 		return internalFailure("open "+tmp, err)
 	}
 	defer func() { _ = dst.Close() }()
+	if err := sameDir(dst, made); err != nil {
+		return err
+	}
 	return v.copyDir(ctx, pair{src: src, dst: dst}, "")
 }
 
@@ -312,8 +353,14 @@ func (v *VFS) copyEntry(ctx context.Context, p pair, rel string) error {
 	}
 	switch {
 	case info.IsDir():
+		if err := v.checkRead(rel, info, groupRX); err != nil {
+			return err
+		}
 		return v.copySubdir(ctx, p, rel, info)
 	case info.Mode().IsRegular():
+		if err := v.checkRead(rel, info, groupR); err != nil {
+			return err
+		}
 		return v.copyFile(ctx, p, name, info)
 	case info.Mode()&fs.ModeSymlink != 0:
 		target, err := p.src.Readlink(name)
@@ -329,7 +376,25 @@ func (v *VFS) copyEntry(ctx context.Context, p pair, rel string) error {
 	}
 }
 
+// checkRead fails with permission_denied for an entry the data group cannot read by its group
+// permission. The worker may hold CAP_DAC_OVERRIDE, which would read it all the same, and a clone
+// must not copy what the group of the vfolder cannot read.
+func (v *VFS) checkRead(rel string, info fs.FileInfo, need os.FileMode) error {
+	if info.Mode().Perm()&need != need {
+		return Fail(storageproxy.CodePermissionDenied, rel+" cannot be read by its group", nil)
+	}
+	if v.gid >= 0 {
+		if _, gid := Owner(info); int(gid) != v.gid {
+			return Fail(storageproxy.CodePermissionDenied, rel+" is not of the group of the volume", nil)
+		}
+	}
+	return nil
+}
+
 func (v *VFS) copySubdir(ctx context.Context, p pair, rel string, info fs.FileInfo) error {
+	if depth := strings.Count(rel, "/") + 1; depth > v.maxDepth {
+		return Fail(storageproxy.CodeTooDeep, fmt.Sprintf("%s is deeper than %d directories", rel, v.maxDepth), nil)
+	}
 	name := path.Base(rel)
 	s, err := p.src.OpenRoot(name)
 	if err != nil {
@@ -379,22 +444,15 @@ func (v *VFS) copyFile(ctx context.Context, p pair, name string, info fs.FileInf
 		return internalFailure("make "+name, err)
 	}
 	defer func() { _ = out.Close() }()
-	buf := make([]byte, copyChunk)
-	for {
+	for done := false; !done; {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		n, rerr := in.Read(buf)
-		if n > 0 {
-			if _, werr := out.Write(buf[:n]); werr != nil {
-				return internalFailure("copy "+name, werr)
-			}
-		}
-		if rerr == io.EOF {
-			break
-		}
-		if rerr != nil {
-			return internalFailure("copy "+name, rerr)
+		n, err := io.CopyN(out, in, copyChunk)
+		if n < copyChunk && err == io.EOF {
+			done = true
+		} else if err != nil {
+			return internalFailure("copy "+name, err)
 		}
 	}
 	if v.gid >= 0 {
@@ -416,10 +474,16 @@ func (v *VFS) PurgeFolder(ctx context.Context, in Purge) error {
 	if err := checkFolderPath(in.Path, in.VFolder); err != nil {
 		return err
 	}
-	return v.locks.do(in.Path, func() error { return v.purge(ctx, in.Path) })
+	return v.locks.do(ctx, in.Path, func() error { return v.purge(ctx, in.Path) })
 }
 
 func (v *VFS) purge(ctx context.Context, folder string) error {
+	if err := v.checkDepth(ctx, folder); err != nil {
+		return err
+	}
+	if err := v.checkDepth(ctx, folder+usersSuffix); err != nil {
+		return err
+	}
 	partials, err := v.partials(folder)
 	if err != nil {
 		return err
@@ -435,12 +499,27 @@ func (v *VFS) purge(ctx context.Context, folder string) error {
 	return nil
 }
 
+// checkDepth fails with CodeTooDeep when the directory name nests deeper than the limit. A
+// directory that does not exist is fine.
+func (v *VFS) checkDepth(ctx context.Context, name string) error {
+	info, err := v.root.Lstat(name)
+	if err != nil || !info.IsDir() {
+		return nil
+	}
+	r, err := v.root.OpenRoot(name)
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = r.Close() }()
+	return v.walk(ctx, level{root: r, info: info}, func(fs.FileInfo) {})
+}
+
 // partials lists the temporary copies of the vfolder.
 func (v *VFS) partials(folder string) ([]string, error) {
 	parent, base := path.Split(folder)
 	entries, err := v.readDir(strings.TrimSuffix(parent, "/"))
 	if err != nil {
-		if os.IsNotExist(err) {
+		if IsNotExist(err) {
 			return nil, nil
 		}
 		return nil, internalFailure("read "+parent, err)
@@ -481,7 +560,7 @@ func (v *VFS) CreateUserDirectory(ctx context.Context, in UserDirectory) error {
 	if !ok || folder != folderPath(in.Scope, in.VFolder) {
 		return Fail(storageproxy.CodeInvalidPath, fmt.Sprintf("path %q is not %s%s/<user id> of the vfolder and the quota scope", in.Path, folderPath(in.Scope, in.VFolder), usersSuffix), nil)
 	}
-	return v.locks.do(folder, func() error {
+	return v.locks.do(ctx, folder, func() error {
 		info, err := v.root.Lstat(folder)
 		if err != nil || !info.IsDir() {
 			return Fail(storageproxy.CodeVFolderNotFound, "the vfolder "+folder+" does not exist", err)
@@ -495,7 +574,7 @@ func (v *VFS) CreateUserDirectory(ctx context.Context, in UserDirectory) error {
 
 func (v *VFS) makeParent(name string) error {
 	err := v.root.Mkdir(name, 0o700)
-	if err != nil && !os.IsExist(err) {
+	if err != nil && !IsExist(err) {
 		return internalFailure("make "+name, err)
 	}
 	if err := v.root.Chmod(name, scopeDirMode); err != nil {
@@ -520,7 +599,7 @@ func (v *VFS) makeUserDirectory(in UserDirectory) error {
 		}
 		return nil
 	}
-	if !os.IsExist(err) {
+	if !IsExist(err) {
 		return internalFailure("make "+in.Path, err)
 	}
 	info, err := v.root.Lstat(in.Path)
@@ -549,7 +628,7 @@ func (v *VFS) RefreshUsage(ctx context.Context) error {
 	for _, kind := range []string{storageproxy.QuotaScopeUser, storageproxy.QuotaScopeProject} {
 		scopes, err := v.readDir(kind)
 		if err != nil {
-			if os.IsNotExist(err) {
+			if IsNotExist(err) {
 				continue
 			}
 			return internalFailure("read "+kind, err)
@@ -587,50 +666,66 @@ func (v *VFS) scopeSize(ctx context.Context, dir string) (int64, error) {
 		return 0, nil
 	}
 	defer func() { _ = r.Close() }()
-	return sizeOf(ctx, r, info)
+	var total int64
+	// The vfolders are the directories below the quota scope: they are depth 0.
+	err = v.walk(ctx, level{root: r, info: info, depth: -1}, func(fi fs.FileInfo) {
+		if fi.Mode().IsRegular() {
+			total += fi.Size()
+		}
+	})
+	return total, err
 }
 
-// sizeOf sums the regular files below the directory r, that info describes.
-func sizeOf(ctx context.Context, r *os.Root, info fs.FileInfo) (int64, error) {
-	if opened, err := r.Stat("."); err != nil || !os.SameFile(info, opened) {
-		return 0, nil
+// level is a directory of a walk: the opened directory, what lstat read of it, and how many
+// directories are above it.
+type level struct {
+	root  *os.Root
+	info  fs.FileInfo
+	depth int
+}
+
+// walk calls visit with the lstat result of every entry that is not a directory below l, and goes
+// into the directories. It does not follow a link. A directory that cannot be read counts for
+// nothing, and one that is deeper than the limit is CodeTooDeep.
+func (v *VFS) walk(ctx context.Context, l level, visit func(fs.FileInfo)) error {
+	if l.depth > v.maxDepth {
+		return Fail(storageproxy.CodeTooDeep, fmt.Sprintf("a directory is deeper than %d directories", v.maxDepth), nil)
 	}
-	d, err := r.Open(".")
+	if opened, err := l.root.Stat("."); err != nil || !os.SameFile(l.info, opened) {
+		return nil
+	}
+	d, err := l.root.Open(".")
 	if err != nil {
-		return 0, nil
+		return nil
 	}
 	entries, err := readAndClose(d)
 	if err != nil {
-		return 0, nil
+		return nil
 	}
-	var total int64
 	for _, e := range entries {
 		if err := ctx.Err(); err != nil {
-			return 0, err
+			return err
 		}
-		fi, err := r.Lstat(e.Name())
+		fi, err := l.root.Lstat(e.Name())
 		if err != nil {
 			continue
 		}
-		switch {
-		case fi.Mode().IsRegular():
-			total += fi.Size()
-		case fi.IsDir():
-			sub, err := sizeOfDir(ctx, r, e.Name(), fi)
-			if err != nil {
-				return 0, err
-			}
-			total += sub
+		if !fi.IsDir() {
+			visit(fi)
+			continue
+		}
+		if err := v.walkDir(ctx, l, fi, visit); err != nil {
+			return err
 		}
 	}
-	return total, nil
+	return nil
 }
 
-func sizeOfDir(ctx context.Context, r *os.Root, name string, info fs.FileInfo) (int64, error) {
-	sub, err := r.OpenRoot(name)
+func (v *VFS) walkDir(ctx context.Context, parent level, fi fs.FileInfo, visit func(fs.FileInfo)) error {
+	sub, err := parent.root.OpenRoot(fi.Name())
 	if err != nil {
-		return 0, nil
+		return nil
 	}
 	defer func() { _ = sub.Close() }()
-	return sizeOf(ctx, sub, info)
+	return v.walk(ctx, level{root: sub, info: fi, depth: parent.depth + 1}, visit)
 }

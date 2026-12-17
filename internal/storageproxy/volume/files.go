@@ -17,6 +17,8 @@ const (
 	StateDir      = "state"
 	UsageDir      = "usage"
 	HeartbeatFile = "heartbeat"
+	// LockFile is the file of `.bai` the worker of the volume holds a lock on.
+	LockFile = "worker.lock"
 	// TempPrefix starts the name of a file that is being written. It is not a request or a state file.
 	TempPrefix = ".tmp-"
 )
@@ -79,10 +81,39 @@ func InitManagement(root string, apiGID int) error {
 	return nil
 }
 
+// LockWorker takes the exclusive lock of the volume at root, which makes the worker the only one
+// that runs its operations. It fails when another process holds the lock. The lock is held until
+// the returned file is closed or the process ends.
+func LockWorker(root string) (*os.File, error) {
+	m, err := OpenManagement(root)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = m.Close() }()
+	f, err := m.OpenFile(LockFile, os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	locked := false
+	defer func() {
+		if !locked {
+			_ = f.Close()
+		}
+	}()
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		if isWouldBlock(err) {
+			return nil, fmt.Errorf("another worker holds the lock of the volume at %s", root)
+		}
+		return nil, err
+	}
+	locked = true
+	return f, nil
+}
+
 // ensureDir creates the directory name if it is missing, then sets the group (when gid is not
 // negative) and the mode, which the umask does not change.
 func ensureDir(r *os.Root, name string, mode os.FileMode, gid int) error {
-	if err := r.Mkdir(name, 0o700); err != nil && !os.IsExist(err) {
+	if err := r.Mkdir(name, 0o700); err != nil && !IsExist(err) {
 		return fmt.Errorf("make %s: %w", name, err)
 	}
 	info, err := r.Lstat(name)
@@ -130,7 +161,7 @@ func PublishExclusive(dir *os.Root, name string, data []byte) (bool, error) {
 	}
 	defer func() { _ = dir.Remove(tmp) }()
 	if err := dir.Link(tmp, name); err != nil {
-		if os.IsExist(err) {
+		if IsExist(err) {
 			return false, nil
 		}
 		return false, err
