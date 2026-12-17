@@ -72,6 +72,9 @@ func loginHistoryConnection(p loginhistory.CursorPage, skip query.Skip) *gen.Log
 }
 
 func loginHistoryOrders(keys []*gen.LoginHistoryOrderBy) []query.Order[loginhistory.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[loginhistory.OrderField], 0, len(keys))
 	for _, k := range keys {
 		if k.CreatedAt != nil {
@@ -154,6 +157,9 @@ func loginHistoryGroups(g *gen.LoginHistoryGroupBy) ([]query.Group[loginhistory.
 }
 
 func loginHistoryAggregateOrders(keys []*gen.LoginHistoryAggregateOrderBy) []query.Order[loginhistory.AggregatePart] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[loginhistory.AggregatePart], 0, len(keys))
 	for _, k := range keys {
 		for _, e := range []struct {

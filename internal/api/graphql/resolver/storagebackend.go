@@ -71,6 +71,9 @@ func storageBackendTypeNode(v storagebackend.BackendType) *gen.StorageBackendTyp
 }
 
 func storageBackendOrders[K any](keys []K, dirs func(K) [3]*gen.OrderDirection) []query.Order[storagebackend.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[storagebackend.OrderField], 0, len(keys))
 	for _, k := range keys {
 		d := dirs(k)

@@ -139,6 +139,9 @@ func notificationRuleUpdateInput(in gen.UpdateNotificationRuleInput) notificatio
 }
 
 func notificationRuleOrders(keys []*gen.NotificationRuleOrderBy) []query.Order[notificationrule.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[notificationrule.OrderField], 0, len(keys))
 	for _, k := range keys {
 		for _, e := range []struct {

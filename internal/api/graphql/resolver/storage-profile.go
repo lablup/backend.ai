@@ -127,6 +127,9 @@ func storageProfilePage(res query.Result[storageprofile.StorageProfile]) *gen.St
 }
 
 func storageProfileOrders(keys []*gen.StorageProfileOrderBy) []query.Order[storageprofile.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[storageprofile.OrderField], 0, len(keys))
 	for _, k := range keys {
 		switch {

@@ -45,17 +45,17 @@ func (h *Handler) AdminAggregateContainerRegistryNamespaces(ctx context.Context,
 }
 
 // aggregateGroups returns the group fields a request sets, in the fixed order registry_id,
-// state. A group by is_global is not supported.
+// is_global, state.
 func aggregateGroups(g *gen.ContainerRegistryNamespaceGroupBy) ([]query.Group[registrynamespace.GroupField], error) {
 	if g == nil {
 		return nil, nil
 	}
-	if g.IsGlobal != nil {
-		return nil, registryapi.NamespaceInvalidFilter("a group by is_global is not supported")
-	}
 	var out []query.Group[registrynamespace.GroupField]
 	if g.RegistryId != nil {
 		out = append(out, query.Group[registrynamespace.GroupField]{Field: registrynamespace.GroupRegistryID})
+	}
+	if g.IsGlobal != nil {
+		out = append(out, query.Group[registrynamespace.GroupField]{Field: registrynamespace.GroupIsGlobal})
 	}
 	if g.State != nil {
 		if g.State.IncludeEmpty != nil && *g.State.IncludeEmpty {
@@ -69,14 +69,11 @@ func aggregateGroups(g *gen.ContainerRegistryNamespaceGroupBy) ([]query.Group[re
 func aggregateOrders(keys []gen.ContainerRegistryNamespaceAggregateOrderBy) ([]query.Order[registrynamespace.AggregatePart], error) {
 	out := make([]query.Order[registrynamespace.AggregatePart], 0, len(keys))
 	for _, k := range keys {
-		if k.IsGlobal != nil {
-			return nil, registryapi.NamespaceInvalidFilter("an order by is_global is not supported")
-		}
 		for _, e := range []struct {
 			part registrynamespace.AggregatePart
 			dir  *gen.OrderDirection
 		}{
-			{registrynamespace.PartRegistryID, k.RegistryId}, {registrynamespace.PartState, k.State}, {registrynamespace.PartCount, k.Count},
+			{registrynamespace.PartRegistryID, k.RegistryId}, {registrynamespace.PartIsGlobal, k.IsGlobal}, {registrynamespace.PartState, k.State}, {registrynamespace.PartCount, k.Count},
 		} {
 			if e.dir == nil {
 				continue
@@ -110,6 +107,11 @@ func groupKey(groups []query.Group[registrynamespace.GroupField], keys []query.G
 		switch g.Field {
 		case registrynamespace.GroupRegistryID:
 			out.RegistryId = uuidKey(keys[i])
+		case registrynamespace.GroupIsGlobal:
+			out.IsGlobal = patch.Null[bool]()
+			if keys[i].Bool != nil {
+				out.IsGlobal = patch.Set(*keys[i].Bool)
+			}
 		case registrynamespace.GroupState:
 			out.State = textKey(keys[i])
 		}

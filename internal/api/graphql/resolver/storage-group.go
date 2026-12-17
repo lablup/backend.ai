@@ -70,6 +70,9 @@ func storageGroupPage(res query.Result[storagegroup.StorageGroup]) *gen.StorageG
 }
 
 func storageGroupOrders(keys []*gen.StorageGroupOrderBy) []query.Order[storagegroup.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[storagegroup.OrderField], 0, len(keys))
 	for _, k := range keys {
 		switch {

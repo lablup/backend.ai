@@ -72,6 +72,9 @@ func artifactUpdateInput(in gen.UpdateArtifactInput) artifact.UpdateInput {
 }
 
 func artifactOrders(keys []*gen.ArtifactOrderBy) []query.Order[artifact.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[artifact.OrderField], 0, len(keys))
 	for _, k := range keys {
 		for _, e := range []struct {
@@ -197,6 +200,9 @@ func enumGroupEmpty(g *gen.EnumGroup) *bool {
 }
 
 func artifactAggregateOrders(keys []*gen.ArtifactAggregateOrderBy) []query.Order[artifact.AggregatePart] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[artifact.AggregatePart], 0, len(keys))
 	for _, k := range keys {
 		for _, e := range []struct {

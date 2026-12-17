@@ -70,6 +70,9 @@ func errorLogCreateInput(in gen.CreateErrorLogInput) (errorlog.CreateInput, erro
 }
 
 func errorLogOrders(keys []*gen.ErrorLogOrderBy) []query.Order[errorlog.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[errorlog.OrderField], 0, len(keys))
 	for _, k := range keys {
 		if k.CreatedAt != nil {

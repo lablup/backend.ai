@@ -143,6 +143,9 @@ func deploymentUpdateInput(in gen.UpdateDeploymentInput) (deployment.UpdateInput
 }
 
 func deploymentOrders(keys []*gen.DeploymentOrderBy) []query.Order[deployment.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[deployment.OrderField], 0, len(keys))
 	for _, k := range keys {
 		for _, e := range []struct {

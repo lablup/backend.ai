@@ -179,6 +179,9 @@ func vfolderPurgeOptions(cascade, force *bool) vfolder.PurgeOptions {
 }
 
 func vfolderOrders(keys []*gen.VFolderOrderBy) []query.Order[vfolder.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[vfolder.OrderField], 0, len(keys))
 	for _, k := range keys {
 		for _, e := range []struct {
@@ -393,6 +396,9 @@ func vfolderGroups(g *gen.VFolderGroupBy) ([]query.Group[vfolder.GroupField], er
 }
 
 func vfolderAggregateOrders(keys []*gen.VFolderAggregateOrderBy) []query.Order[vfolder.AggregatePart] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[vfolder.AggregatePart], 0, len(keys))
 	for _, k := range keys {
 		for _, e := range []struct {

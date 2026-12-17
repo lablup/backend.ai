@@ -68,6 +68,9 @@ func entitySharePage(res query.Result[entityshare.EntityShare]) *gen.EntityShare
 }
 
 func entityShareOrders(keys []*gen.EntityShareOrderBy) []query.Order[entityshare.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[entityshare.OrderField], 0, len(keys))
 	for _, k := range keys {
 		switch {

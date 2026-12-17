@@ -86,6 +86,9 @@ func domainUpdateInput(in gen.UpdateDomainInput) (domain.UpdateInput, error) {
 
 // domainOrders converts the order keys. The input validation guarantees one field per key.
 func domainOrders(keys []*gen.DomainOrderBy) []query.Order[domain.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[domain.OrderField], 0, len(keys))
 	for _, k := range keys {
 		switch {
@@ -293,6 +296,9 @@ func aggregateInterval(i gen.AggregateInterval) query.Interval {
 }
 
 func domainAggregateOrders(keys []*gen.DomainAggregateOrderBy) []query.Order[domain.AggregatePart] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[domain.AggregatePart], 0, len(keys))
 	for _, k := range keys {
 		for _, e := range []struct {

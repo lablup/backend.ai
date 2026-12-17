@@ -82,6 +82,9 @@ func retentionPolicyUpdateInput(in gen.UpdateRetentionPolicyInput) retentionpoli
 }
 
 func retentionPolicyOrders(keys []*gen.RetentionPolicyOrderBy) []query.Order[retentionpolicy.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[retentionpolicy.OrderField], 0, len(keys))
 	for _, k := range keys {
 		switch {

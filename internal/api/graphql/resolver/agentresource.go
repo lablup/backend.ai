@@ -29,6 +29,9 @@ func agentResourcePage(res query.Result[agent.Resource]) *gen.AgentResourcePage 
 }
 
 func agentResourceOrders(keys []*gen.AgentResourceOrderBy) []query.Order[agent.ResourceOrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[agent.ResourceOrderField], 0, len(keys))
 	for _, k := range keys {
 		if k.SlotName != nil {
@@ -136,6 +139,9 @@ func agentResourceAggregateOrders(keys []*gen.AgentResourceAggregateOrderBy) []q
 	}
 	measure := func(m agent.ResourceMeasure, by query.AggregateBy) agent.ResourceAggregatePart {
 		return agent.ResourceAggregatePart{Measure: &m, By: by}
+	}
+	if keys == nil {
+		return nil
 	}
 	out := make([]query.Order[agent.ResourceAggregatePart], 0, len(keys))
 	for _, k := range keys {

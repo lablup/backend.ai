@@ -184,6 +184,9 @@ func auditLogGroups(g *gen.AuditLogGroupBy) ([]auditlog.Group, error) {
 }
 
 func auditLogAggregateOrders(keys []*gen.AuditLogAggregateOrderBy) []query.Order[auditlog.AggregatePart] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[auditlog.AggregatePart], 0, len(keys))
 	for _, k := range keys {
 		for _, e := range []struct {

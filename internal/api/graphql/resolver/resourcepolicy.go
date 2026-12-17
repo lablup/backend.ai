@@ -219,6 +219,9 @@ func resourcePolicyUpdateInput(in gen.UpdateResourcePolicyInput) resourcepolicy.
 }
 
 func resourcePolicyOrders(keys []*gen.ResourcePolicyOrderBy) []query.Order[resourcepolicy.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[resourcepolicy.OrderField], 0, len(keys))
 	for _, k := range keys {
 		switch {

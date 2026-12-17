@@ -58,6 +58,9 @@ func loginSessionPage(res query.Result[loginsession.LoginSession]) *gen.LoginSes
 }
 
 func loginSessionOrders(keys []*gen.LoginSessionOrderBy) []query.Order[loginsession.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[loginsession.OrderField], 0, len(keys))
 	for _, k := range keys {
 		if k.CreatedAt != nil {

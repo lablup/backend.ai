@@ -266,6 +266,9 @@ func deploymentRevisionPresetUpdateInput(in gen.UpdateDeploymentRevisionPresetIn
 }
 
 func deploymentRevisionPresetOrders(keys []*gen.DeploymentRevisionPresetOrderBy) []query.Order[deploymentrevisionpreset.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[deploymentrevisionpreset.OrderField], 0, len(keys))
 	for _, k := range keys {
 		switch {

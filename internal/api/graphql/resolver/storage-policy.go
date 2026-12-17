@@ -124,6 +124,9 @@ func storagePolicyPage(res query.Result[storagepolicy.StoragePolicy]) *gen.Stora
 }
 
 func storagePolicyOrders(keys []*gen.StoragePolicyOrderBy) []query.Order[storagepolicy.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[storagepolicy.OrderField], 0, len(keys))
 	for _, k := range keys {
 		switch {

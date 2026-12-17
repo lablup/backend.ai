@@ -236,9 +236,6 @@ func deploymentGroups(g *gen.DeploymentGroupBy) ([]query.Group[deployment.GroupF
 		out = append(out, query.Group[deployment.GroupField]{Field: e.field})
 	}
 	if g.Strategy != nil {
-		if g.Strategy.IncludeNull != nil && *g.Strategy.IncludeNull {
-			return nil, deploymentapi.InvalidFilter("include_null is not supported")
-		}
 		out = append(out, query.Group[deployment.GroupField]{Field: deployment.GroupByStrategy})
 	}
 	if g.CreatedAt != nil {
@@ -249,6 +246,9 @@ func deploymentGroups(g *gen.DeploymentGroupBy) ([]query.Group[deployment.GroupF
 }
 
 func deploymentAggregateOrders(keys []*gen.DeploymentAggregateOrderBy) []query.Order[deployment.AggregatePart] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[deployment.AggregatePart], 0, len(keys))
 	for _, k := range keys {
 		for _, e := range []struct {

@@ -86,6 +86,9 @@ func artifactRevisionImportInput(in gen.ImportArtifactRevisionInput) artifactrev
 }
 
 func artifactRevisionOrders(keys []*gen.ArtifactRevisionOrderBy) []query.Order[artifactrevision.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[artifactrevision.OrderField], 0, len(keys))
 	for _, k := range keys {
 		for _, e := range []struct {

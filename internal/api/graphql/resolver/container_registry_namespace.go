@@ -62,6 +62,9 @@ func containerRegistryNamespaceUpdateInput(in gen.UpdateContainerRegistryNamespa
 }
 
 func containerRegistryNamespaceOrders(keys []*gen.ContainerRegistryNamespaceOrderBy) []query.Order[registrynamespace.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[registrynamespace.OrderField], 0, len(keys))
 	for _, k := range keys {
 		for _, e := range []struct {
@@ -124,17 +127,17 @@ func nestedContainerRegistryNamespaceFilters(list []*gen.AdminContainerRegistryN
 }
 
 // containerRegistryNamespaceGroups returns the group fields a request sets, in the fixed
-// order registryId, state. A group by isGlobal is not supported.
+// order registryId, isGlobal, state.
 func containerRegistryNamespaceGroups(g *gen.ContainerRegistryNamespaceGroupBy) ([]query.Group[registrynamespace.GroupField], error) {
 	if g == nil {
 		return nil, nil
 	}
-	if g.IsGlobal != nil {
-		return nil, registryapi.NamespaceInvalidFilter("a group by isGlobal is not supported")
-	}
 	var out []query.Group[registrynamespace.GroupField]
 	if g.RegistryID != nil {
 		out = append(out, query.Group[registrynamespace.GroupField]{Field: registrynamespace.GroupRegistryID})
+	}
+	if g.IsGlobal != nil {
+		out = append(out, query.Group[registrynamespace.GroupField]{Field: registrynamespace.GroupIsGlobal})
 	}
 	if g.State != nil {
 		if g.State.IncludeEmpty != nil && *g.State.IncludeEmpty {
@@ -146,16 +149,16 @@ func containerRegistryNamespaceGroups(g *gen.ContainerRegistryNamespaceGroupBy) 
 }
 
 func containerRegistryNamespaceAggregateOrders(keys []*gen.ContainerRegistryNamespaceAggregateOrderBy) ([]query.Order[registrynamespace.AggregatePart], error) {
+	if keys == nil {
+		return nil, nil
+	}
 	out := make([]query.Order[registrynamespace.AggregatePart], 0, len(keys))
 	for _, k := range keys {
-		if k.IsGlobal != nil {
-			return nil, registryapi.NamespaceInvalidFilter("an order by isGlobal is not supported")
-		}
 		for _, e := range []struct {
 			part registrynamespace.AggregatePart
 			dir  *gen.OrderDirection
 		}{
-			{registrynamespace.PartRegistryID, k.RegistryID}, {registrynamespace.PartState, k.State}, {registrynamespace.PartCount, k.Count},
+			{registrynamespace.PartRegistryID, k.RegistryID}, {registrynamespace.PartIsGlobal, k.IsGlobal}, {registrynamespace.PartState, k.State}, {registrynamespace.PartCount, k.Count},
 		} {
 			if e.dir != nil {
 				out = append(out, query.Order[registrynamespace.AggregatePart]{Field: e.part, Direction: orderDirection(*e.dir)})
@@ -176,6 +179,8 @@ func containerRegistryNamespaceAggregate(groups []query.Group[registrynamespace.
 			switch f.Field {
 			case registrynamespace.GroupRegistryID:
 				key.RegistryID = g.Keys[i].UUID
+			case registrynamespace.GroupIsGlobal:
+				key.IsGlobal = g.Keys[i].Bool
 			case registrynamespace.GroupState:
 				if t := g.Keys[i].Text; t != nil {
 					s := gen.ContainerRegistryNamespaceState(strings.ToUpper(*t))

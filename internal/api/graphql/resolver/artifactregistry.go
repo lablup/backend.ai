@@ -136,6 +136,9 @@ func artifactRegistryUpdateInput(in gen.UpdateArtifactRegistryInput) (artifactre
 }
 
 func artifactRegistryOrders(keys []*gen.ArtifactRegistryOrderBy) []query.Order[artifactregistry.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[artifactregistry.OrderField], 0, len(keys))
 	for _, k := range keys {
 		for _, e := range []struct {
@@ -192,6 +195,9 @@ func nestedArtifactRegistryFilters(list []*gen.AdminArtifactRegistryFilter) ([]a
 }
 
 func artifactRegistryAggregateOrders(keys []*gen.ArtifactRegistryAggregateOrderBy) []query.Order[artifactregistry.AggregatePart] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[artifactregistry.AggregatePart], 0, len(keys))
 	for _, k := range keys {
 		for _, e := range []struct {

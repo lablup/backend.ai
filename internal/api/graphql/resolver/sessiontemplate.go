@@ -273,6 +273,9 @@ func sessionTemplateMount(op errcode.Operation, m *gen.SessionTemplateVFolderMou
 }
 
 func sessionTemplateOrders(keys []*gen.SessionTemplateOrderBy) []query.Order[sessiontemplate.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[sessiontemplate.OrderField], 0, len(keys))
 	for _, k := range keys {
 		switch {

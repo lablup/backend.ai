@@ -80,6 +80,9 @@ func loginClientTypeUpdateInput(in gen.UpdateLoginClientTypeInput) loginclientty
 }
 
 func loginClientTypeOrders(keys []*gen.LoginClientTypeOrderBy) []query.Order[loginclienttype.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[loginclienttype.OrderField], 0, len(keys))
 	for _, k := range keys {
 		switch {

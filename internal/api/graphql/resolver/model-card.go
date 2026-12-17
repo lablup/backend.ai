@@ -153,6 +153,9 @@ func modelCardScopes(s gen.ModelCardScope) []modelcard.Scope {
 }
 
 func modelCardOrders(keys []*gen.ModelCardOrderBy) []query.Order[modelcard.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[modelcard.OrderField], 0, len(keys))
 	for _, k := range keys {
 		switch {

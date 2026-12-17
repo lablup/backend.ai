@@ -114,6 +114,9 @@ func prefixPatch(v graphql.Omittable[*int]) patch.Value[int] {
 }
 
 func clientIPMaskingPolicyOrders(keys []*gen.ClientIPMaskingPolicyOrderBy) []query.Order[clientipmasking.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[clientipmasking.OrderField], 0, len(keys))
 	for _, k := range keys {
 		switch {

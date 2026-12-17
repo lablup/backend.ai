@@ -281,6 +281,9 @@ func sessionProfileUpdateInput(in gen.UpdateSessionProfileInput) (sessionprofile
 }
 
 func sessionProfileOrders(keys []*gen.SessionProfileOrderBy) []query.Order[sessionprofile.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[sessionprofile.OrderField], 0, len(keys))
 	for _, k := range keys {
 		switch {

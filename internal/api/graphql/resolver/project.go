@@ -116,6 +116,9 @@ func projectUpdateInput(in gen.UpdateProjectInput) project.UpdateInput {
 }
 
 func projectOrders(keys []*gen.ProjectOrderBy) []query.Order[project.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[project.OrderField], 0, len(keys))
 	for _, k := range keys {
 		switch {

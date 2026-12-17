@@ -113,6 +113,9 @@ func (r *Resolver) sessionGroupNodes(ctx context.Context, keys []nodeKey) ([]gen
 }
 
 func sessionGroupOrders(keys []*gen.SessionGroupOrderBy) []query.Order[sessiongroup.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[sessiongroup.OrderField], 0, len(keys))
 	for _, k := range keys {
 		if k.CreatedAt != nil {

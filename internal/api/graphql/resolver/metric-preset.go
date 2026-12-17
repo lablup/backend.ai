@@ -158,6 +158,9 @@ func nullable(v *string) patch.Value[string] {
 }
 
 func metricPresetOrders(keys []*gen.MetricPresetOrderBy) []query.Order[metricpreset.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[metricpreset.OrderField], 0, len(keys))
 	for _, k := range keys {
 		for _, e := range []struct {

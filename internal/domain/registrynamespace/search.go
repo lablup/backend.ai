@@ -143,6 +143,7 @@ type GroupField int
 // The group fields.
 const (
 	GroupRegistryID GroupField = iota
+	GroupIsGlobal
 	GroupState
 )
 
@@ -153,6 +154,7 @@ type AggregatePart int
 // The parts an aggregate orders by.
 const (
 	PartRegistryID AggregatePart = iota
+	PartIsGlobal
 	PartState
 	PartCount
 )

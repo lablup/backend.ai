@@ -238,9 +238,6 @@ func aggregateGroups(g *gen.DeploymentGroupBy) ([]query.Group[deployment.GroupFi
 		out = append(out, query.Group[deployment.GroupField]{Field: e.field})
 	}
 	if g.Strategy != nil {
-		if g.Strategy.IncludeNull != nil && *g.Strategy.IncludeNull {
-			return nil, deploymentapi.InvalidFilter("include_null is not supported")
-		}
 		out = append(out, query.Group[deployment.GroupField]{Field: deployment.GroupByStrategy})
 	}
 	if g.CreatedAt != nil {

@@ -47,6 +47,9 @@ func entityLabelSetInput(t *gen.EntityLabelTargetInput, key, value string) entit
 }
 
 func entityLabelOrders(keys []*gen.EntityLabelOrderBy) []query.Order[entitylabel.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[entitylabel.OrderField], 0, len(keys))
 	for _, k := range keys {
 		switch {

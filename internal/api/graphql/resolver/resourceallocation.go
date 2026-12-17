@@ -146,6 +146,9 @@ func resourceAllocationAggregateOrders(keys []*gen.ResourceAllocationAggregateOr
 	measure := func(m resourceallocation.Measure, by query.AggregateBy) resourceallocation.AggregatePart {
 		return resourceallocation.AggregatePart{Measure: &m, By: by}
 	}
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[resourceallocation.AggregatePart], 0, len(keys))
 	for _, k := range keys {
 		for _, e := range []struct {

@@ -128,6 +128,9 @@ func artifactStorageUpdateInput(in gen.UpdateArtifactStorageInput) (artifactstor
 }
 
 func artifactStorageOrders(keys []*gen.ArtifactStorageOrderBy) []query.Order[artifactstorage.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[artifactstorage.OrderField], 0, len(keys))
 	for _, k := range keys {
 		for _, e := range []struct {
@@ -244,6 +247,9 @@ func artifactStorageGroups(g *gen.ArtifactStorageGroupBy) []query.Group[artifact
 }
 
 func artifactStorageAggregateOrders(keys []*gen.ArtifactStorageAggregateOrderBy) []query.Order[artifactstorage.AggregatePart] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[artifactstorage.AggregatePart], 0, len(keys))
 	for _, k := range keys {
 		for _, e := range []struct {

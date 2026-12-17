@@ -82,6 +82,9 @@ func containerRegistryUpdateInput(in gen.UpdateContainerRegistryInput) (containe
 }
 
 func containerRegistryOrders(keys []*gen.ContainerRegistryOrderBy) []query.Order[containerregistry.OrderField] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[containerregistry.OrderField], 0, len(keys))
 	for _, k := range keys {
 		for _, e := range []struct {
@@ -173,6 +176,9 @@ func containerRegistryGroups(g *gen.ContainerRegistryGroupBy) ([]query.Group[con
 }
 
 func containerRegistryAggregateOrders(keys []*gen.ContainerRegistryAggregateOrderBy) []query.Order[containerregistry.AggregatePart] {
+	if keys == nil {
+		return nil
+	}
 	out := make([]query.Order[containerregistry.AggregatePart], 0, len(keys))
 	for _, k := range keys {
 		for _, e := range []struct {
