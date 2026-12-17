@@ -108,6 +108,13 @@ func (o WorkerOptions) Complete() (WorkerOptions, error) {
 	if len(o.Volumes) == 0 {
 		return o, fmt.Errorf("no volume")
 	}
+	locations := make([]volume.Location, len(o.Volumes))
+	for i, v := range o.Volumes {
+		locations[i] = v.Location
+	}
+	if err := sameRoot(locations); err != nil {
+		return o, err
+	}
 	if o.Log == nil {
 		o.Log = slog.Default()
 	}
@@ -175,7 +182,7 @@ func NewWorker(o WorkerOptions) (*Worker, error) {
 func newBackend(v VolumeOptions, o WorkerOptions) (volume.Backend, error) {
 	switch v.Backend {
 	case "", BackendVFS:
-		return volume.NewVFS(volume.VFSOptions{Name: v.Name, Root: v.Root, DataGID: o.DataGID, MaxDepth: o.MaxDepth, Now: o.Now})
+		return volume.NewVFS(volume.VFSOptions{Name: v.Name, Root: v.Root, DataGID: o.DataGID, MaxDepth: o.MaxDepth, Now: o.Now, Log: o.Log})
 	}
 	return nil, fmt.Errorf("volume %q: unknown backend %q", v.Name, v.Backend)
 }
@@ -221,11 +228,12 @@ func (w *Worker) Executors() []*executor.Executor { return w.execs }
 // the shutdown timeout to finish; a later one is cancelled and gets the state `interrupted`.
 func (w *Worker) Run(ctx context.Context) error {
 	defer func() { _ = w.Close() }()
-	g, _ := routine.NewGroup(ctx)
+	g, group := routine.NewGroup(ctx)
 	op, cancelOps := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancelOps()
 	idle := make(chan struct{})
-	pool := &pool{left: int32(len(w.execs) * w.concurrency), idle: idle}
+	pool := &pool{idle: idle}
+	pool.left.Store(int32(len(w.execs) * w.concurrency))
 	for _, e := range w.execs {
 		tasks := make(chan executor.Job)
 		g.Go(scanner{exec: e, tasks: tasks, interval: w.scan, log: w.log})
@@ -236,17 +244,17 @@ func (w *Worker) Run(ctx context.Context) error {
 		}
 	}
 	g.Go(deadline{grace: w.grace, idle: idle, cancel: cancelOps})
-	return g.Wait()
+	return wait(g, group, w.grace)
 }
 
 // pool counts the runners that have not ended and closes idle when none is left.
 type pool struct {
-	left int32
+	left atomic.Int32
 	idle chan struct{}
 }
 
 func (p *pool) done() {
-	if atomic.AddInt32(&p.left, -1) == 0 {
+	if p.left.Add(-1) == 0 {
 		close(p.idle)
 	}
 }

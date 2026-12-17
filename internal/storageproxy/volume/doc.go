@@ -12,7 +12,11 @@
 //   - `heartbeat`: the heartbeat file the worker updates.
 //   - `worker.lock`: the file the worker holds an exclusive lock (flock) on. One worker process serves
 //     a volume, because the claim of a request and the order of operations on a vfolder hold inside
-//     one process; LockWorker fails for a second worker, so it fails at startup.
+//     one process; LockWorker fails for a second worker at once, so it fails at startup and does not
+//     wait. On NFS the lock needs a working lock service: NFSv3 needs NLM (no `nolock` mount option, no
+//     `local_lock`, which would lock inside one client only), and with NFSv4 the server drops the lock
+//     when the lease of the client expires, so a worker that lost its connection may be joined by a
+//     second one. Run one worker per volume.
 //
 // A file is published whole: written to a `.tmp-` name in its directory and linked (exclusive) or
 // renamed (replace) to its name, so a reader never sees half of one. A name that starts with `.tmp-`
@@ -26,8 +30,13 @@
 // deletes too. A clone reads the source through handles opened relative to their parent and checks them
 // with os.SameFile, so a link swapped in during the copy is not followed; a link of the source is
 // copied as a link. A clone does not read what the data group cannot read by its group permission,
-// whatever capability the process has. A walk of a clone, a purge and the usage goes at most
-// VFSOptions.MaxDepth directories deep below a vfolder and fails with storageproxy.CodeTooDeep beyond.
+// whatever capability the process has. A clone goes at most VFSOptions.MaxDepth directories deep
+// below a vfolder and fails with storageproxy.CodeTooDeep beyond; the usage leaves such a vfolder out
+// and logs it. A purge has no depth limit: it removes a tree one directory at a time and holds at most
+// two descriptors.
+//
+// A clone that is cancelled or whose process died leaves its `.partial-<attempt>` directory until the
+// next clone of the vfolder or the purge of it, which remove every copy of the vfolder.
 //
 // The vfs backend places a vfolder at `<kind>/<scope id>/<vfolder id>`, with `<kind>` `user` or
 // `project`. A backend for CephFS and others implements Backend and is chosen by the volume config.

@@ -113,7 +113,7 @@ func LockWorker(root string) (*os.File, error) {
 // ensureDir creates the directory name if it is missing, then sets the group (when gid is not
 // negative) and the mode, which the umask does not change.
 func ensureDir(r *os.Root, name string, mode os.FileMode, gid int) error {
-	if err := r.Mkdir(name, 0o700); err != nil && !IsExist(err) {
+	if err := r.Mkdir(name, 0o700); err != nil && !isExist(err) {
 		return fmt.Errorf("make %s: %w", name, err)
 	}
 	info, err := r.Lstat(name)
@@ -161,7 +161,7 @@ func PublishExclusive(dir *os.Root, name string, data []byte) (bool, error) {
 	}
 	defer func() { _ = dir.Remove(tmp) }()
 	if err := dir.Link(tmp, name); err != nil {
-		if IsExist(err) {
+		if isExist(err) {
 			return false, nil
 		}
 		return false, err

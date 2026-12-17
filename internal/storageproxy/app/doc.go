@@ -18,7 +18,12 @@
 // read hangs on a volume.
 //
 // One worker process serves a volume: it holds an exclusive lock on `.bai/worker.lock` and a second
-// worker fails at startup.
+// worker fails at startup instead of waiting. On NFS the lock needs a lock service: NFSv3 needs NLM
+// (no `nolock` and no `local_lock` mount option), and with NFSv4 the lock is lost when the lease
+// expires. A volume is configured once: two volumes with the same root are refused.
+//
+// A binary that is stopped waits for its routines the shutdown timeout plus a second; a routine that
+// has not returned then, because a volume hangs, fails the process with a non-zero exit.
 //
 // Both read one JSON config file (`-config`, or the environment variable
 // BACKEND_AI_STORAGE_PROXY_CONFIG), which holds the Storage Proxy id, the volumes (name, root and

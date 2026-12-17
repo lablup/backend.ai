@@ -59,6 +59,9 @@ func (o APIOptions) Complete() (APIOptions, error) {
 	if _, _, err := net.SplitHostPort(o.ListenAddr); err != nil {
 		return o, fmt.Errorf("listen addr %q: %w", o.ListenAddr, err)
 	}
+	if err := sameRoot(o.Volumes); err != nil {
+		return o, err
+	}
 	if o.ShutdownTimeout < 0 || o.ReadHeaderTimeout < 0 {
 		return o, fmt.Errorf("a timeout must not be negative")
 	}
@@ -114,36 +117,14 @@ func (a *API) ShutdownTimeout() time.Duration { return a.shutdownTimeout }
 
 // Serve serves on ln until ctx ends, then shuts the server down within the shutdown timeout.
 func (a *API) Serve(ctx context.Context, ln net.Listener) error {
-	g, _ := routine.NewGroup(ctx)
+	g, group := routine.NewGroup(ctx)
 	srv := &http.Server{Handler: a.Handler(), ReadHeaderTimeout: a.readHeader}
 	for _, name := range a.handler.Volumes() {
 		g.Go(beatRoutine{h: a.handler, volume: name, poll: a.poll})
 	}
 	g.Go(serveRoutine{srv: srv, ln: ln})
 	g.Go(shutdownRoutine{srv: srv, timeout: a.shutdownTimeout})
-	return a.wait(ctx, g)
-}
-
-// wait returns when the routines are done. After the stop it waits for them at most the shutdown
-// timeout plus a second: a heartbeat read that hangs on a volume does not keep the server up.
-func (a *API) wait(ctx context.Context, g *routine.Group) error {
-	select {
-	case <-g.Done():
-		return g.Wait()
-	case <-ctx.Done():
-	}
-	stop, cancel := context.WithTimeout(context.WithoutCancel(ctx), a.shutdownTimeout+time.Second)
-	defer cancel()
-	err := g.WaitContext(stop)
-	if errors.Is(err, context.DeadlineExceeded) {
-		log := a.log
-		if log == nil {
-			log = slog.Default()
-		}
-		log.Warn("storage proxy api: a routine did not stop, a volume may hang")
-		return nil
-	}
-	return err
+	return wait(g, group, a.shutdownTimeout)
 }
 
 // RefreshHeartbeats reads the heartbeat file of every volume once. Serve does it on a timer.

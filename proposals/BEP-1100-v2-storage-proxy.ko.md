@@ -71,7 +71,7 @@ vfolder Machine 의 Step 은 DB 의 값(관측, purge 요청)만 읽어 전이�
 
 | Step, Action | 규칙 |
 |---|---|
-| `create_folder`, `clone_folder`, `purge_folder` | Action. `CreateFolder`, `CloneFolder`, `PurgeFolder` 를 요청. delete 는 API 의 soft delete 에만 씀. 작업 id `<작업>:<vfolder id>` 로 멱등. vfolder 경로는 Storage Proxy worker 가 정하고 생성과 클론의 `succeeded` 가 상대 경로를 가짐 |
+| `create_folder`, `clone_folder`, `purge_folder` | Action. `CreateFolder`, `CloneFolder`, `PurgeFolder` 를 요청. delete 는 API 의 soft delete 에만 씀. 작업 id `<작업>:<vfolder id>` 로 멱등. vfolder 경로는 Storage Proxy worker 가 정하고 생성과 클론의 `succeeded` 가 상대 경로를 가짐. group 읽기가 없는 항목이 하나라도 있으면 클론 전체가 `permission_denied` 로 실패하고, 사용자가 `RepairGroupAccess` 로 권한을 복구한 뒤 다시 요청 |
 | `poll_create`, `poll_purge` | Action. `running` 인 작업을 `ListOperations` 로 다시 조회해 관측에 기록. 모르는 id 는 응답에 없음 |
 | `finish_create`, `fail_create`, `begin_purge`, `purge` | Step. 작업의 관측과 purge 요청으로 전이. Storage Proxy 에 연결하지 못한 요청은 같은 상태에서 다시 시도 |
 | 사용자 디렉터리 row | project `.local` 의 사용자마다 vfolder 의 field 이고 kernel 처럼 field 의 Machine 이 맡음. api 가 세션 생성 요청에서 vfolder 가 `ready` 인 경우 같은 transaction 에서 row 가 없으면 `creating` 으로, 소유자 불일치가 아닌 `failed` 면 전이 `reset` 으로 `creating` 으로 기록. Action `create_user_directory`, `poll_user_directory` 가 `CreateUserDirectory` 를 요청하고 Step `finish`, `fail` 이 관측으로 `ready`, `failed`. `CreateUserDirectory` 는 디렉터리가 있으면 mode 를 검사해 맞추고, 소유자가 다르면(uid 변경) `failed` 이며 운영자가 처리. `reset`(`failed`, `ready` → `creating`)은 api 와 session 의 `kernel_terminated` 가 쓰고, 되돌린 row 는 다음 시도 번호로 요청. vfolder 의 `purge` 는 끝나지 않은 사용자 디렉터리 작업이 없을 때 전이. 경로는 `<vfolder 경로>.users/<사용자 id>`(상위는 Storage Proxy worker 소유 0755, 같은 quota scope), 사용자 uid, 0700. vfolder 의 `PurgeFolder` 가 함께 삭제하고 `CloneFolder` 는 복사하지 않음. project 를 떠난 사용자의 디렉터리도 vfolder 삭제까지 남음 |
@@ -84,7 +84,7 @@ vfolder Machine 의 Step 은 DB 의 값(관측, purge 요청)만 읽어 전이�
 | 디렉터리 | `.bai/` 와 `requests/` 는 Storage Proxy worker 소유. `requests/` 는 api 전용 gid, 1770 이라 Storage Proxy api 가 만들고 Storage Proxy worker 가 지움. `state/` 는 Storage Proxy worker 만 씀. volume 이 가득 차도 삭제를 요청하도록 `.bai/` 의 공간을 backend 마다 확보(XFS project quota, CephFS quota, NFS 는 운영자) |
 | 요청 | 이름 `<작업 id>.<시도 번호>`, exclusive create. HMAC 은 정규화한 요청 본문 전체(작업 종류, vfolder id, quota scope, 클론 원본, 한도, 경로, 요청자 uid, 시도 번호, 만료, Storage Proxy id)를 묶음. 만료는 상태 파일의 보관 기간보다 짧음. `failed` 나 lease 가 끊긴 작업의 다시 요청은 Manager worker 가 다음 시도 번호로 함 |
 | 검증 | Storage Proxy worker 가 `O_NOFOLLOW`, 일반 파일, 소유자 api uid, 크기 상한, 엄격한 JSON, HMAC, 만료를 확인한 뒤 실행 |
-| claim | `state/<작업 id>.<시도 번호>` 의 exclusive create 로 Storage Proxy worker 하나만 실행. `running` 은 lease 를 갱신하고 시각은 `utimes(NULL)` 후 다시 읽은 NFS 서버의 mtime. 시도마다 임시 대상에 쓰고 claim 을 다시 확인한 뒤 rename 으로 확정 |
+| claim | `state/<작업 id>.<시도 번호>` 의 exclusive create 로 Storage Proxy worker 하나만 실행. `running` 은 lease 를 갱신하고 시각은 `utimes(NULL)` 후 다시 읽은 NFS 서버의 mtime. 시도마다 임시 대상에 쓰고 claim 을 다시 확인한 뒤 rename 으로 확정. volume 하나는 Storage Proxy worker 하나가 맡고 `.bai/worker.lock` 에 exclusive `flock` 을 잡으며 두 번째 worker 는 기동 때 실패. NFSv3 는 NLM 이 필요(`nolock`, `local_lock` 금지)하고 NFSv4 는 lease 가 만료되면 잠금을 잃음 |
 | 지연, 쌓임 | Storage Proxy worker 가 `requests/` 를 주기적으로 읽고 동시 실행 수 상한(`Options`) 안에서 실행. 만료가 지난 요청은 실행하지 않고 삭제. Manager worker 는 같은 작업 id 의 끝나지 않은 작업이 있으면 새 시도를 요청하지 않음. NFS attribute cache 때문에 Storage Proxy api 와 worker 는 같은 호스트에 둠 |
 | 정리 | 끝난 요청과 상태 파일은 Manager 가 기록한 뒤 보관 기간이 지나면 Storage Proxy worker 가 삭제 |
 

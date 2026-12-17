@@ -3,7 +3,9 @@ package volume_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -76,7 +78,7 @@ func TestACancelledCloneLeavesItsCopyAndTheNextAttemptRemovesIt(t *testing.T) {
 	if got := leftovers(t, root); len(got) != 1 {
 		t.Fatalf("leftovers = %v, want the copy of the cancelled attempt", got)
 	}
-	if _, err := os.Lstat(filepath.Join(root, rel(3))); !volume.IsNotExist(err) {
+	if _, err := os.Lstat(filepath.Join(root, rel(3))); !os.IsNotExist(err) {
 		t.Errorf("a cancelled clone made the vfolder: %v", err)
 	}
 	if err := clone(v, 2, 3, 2); err != nil {
@@ -110,7 +112,7 @@ func TestCloneRefusesWhatTheGroupCannotRead(t *testing.T) {
 			if got := code(clone(v, 2, 3, 1)); got != storageproxy.CodePermissionDenied {
 				t.Errorf("code = %q, want %q", got, storageproxy.CodePermissionDenied)
 			}
-			if _, err := os.Lstat(filepath.Join(root, rel(3))); !volume.IsNotExist(err) {
+			if _, err := os.Lstat(filepath.Join(root, rel(3))); !os.IsNotExist(err) {
 				t.Errorf("the vfolder exists after the refusal: %v", err)
 			}
 		})
@@ -148,7 +150,7 @@ func deepVFS(t *testing.T) (*volume.VFS, string) {
 	return v, root
 }
 
-func TestDeepVFolderFailsWithTooDeep(t *testing.T) {
+func TestDeepVFolderFailsAClone(t *testing.T) {
 	v, root := deepVFS(t)
 	create(t, v, 2)
 	write(t, filepath.Join(root, rel(2), "a", "b", "c", "d", "file"), "x")
@@ -158,15 +160,78 @@ func TestDeepVFolderFailsWithTooDeep(t *testing.T) {
 	if got := leftovers(t, root); len(got) != 0 {
 		t.Errorf("leftovers = %v", got)
 	}
-	err := v.PurgeFolder(context.Background(), volume.Purge{VFolder: vf(2), Path: rel(2)})
-	if got := code(err); got != storageproxy.CodeTooDeep {
-		t.Errorf("purge code = %q, want %q", got, storageproxy.CodeTooDeep)
+}
+
+func TestUsageSkipsAVFolderThatIsTooDeep(t *testing.T) {
+	v, root := deepVFS(t)
+	create(t, v, 2)
+	create(t, v, 3)
+	write(t, filepath.Join(root, rel(2), "a", "b", "c", "d", "file"), "xxxxxxxx")
+	write(t, filepath.Join(root, rel(3), "small"), "xyz")
+	if err := v.RefreshUsage(context.Background()); err != nil {
+		t.Fatalf("RefreshUsage() = %v, want the deep vfolder skipped", err)
 	}
-	if _, err := os.Lstat(filepath.Join(root, rel(2))); err != nil {
-		t.Errorf("a vfolder that is too deep was partly removed: %v", err)
+	data, err := os.ReadFile(filepath.Join(root, ".bai", "usage", "usage.json"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got := code(v.RefreshUsage(context.Background())); got != storageproxy.CodeTooDeep {
-		t.Errorf("usage code = %q, want %q", got, storageproxy.CodeTooDeep)
+	var u volume.Usage
+	if err := json.Unmarshal(data, &u); err != nil {
+		t.Fatal(err)
+	}
+	if got := u.Scopes["project:"+id(9).String()]; got != 3 {
+		t.Errorf("usage of the scope = %d, want 3 (the deep vfolder is not counted)", got)
+	}
+}
+
+func TestPurgeRemovesATreeOfAnyDepth(t *testing.T) {
+	cases := map[string]int{"default limit": 0, "limit of two": 2}
+	for name, depth := range cases {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			if err := volume.InitManagement(root, -1); err != nil {
+				t.Fatal(err)
+			}
+			v, err := volume.NewVFS(volume.VFSOptions{Name: "vol1", Root: root, DataGID: os.Getgid(), MaxDepth: depth})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer closeNow(v)
+			create(t, v, 2)
+			dir := filepath.Join(root, rel(2))
+			for range 100 {
+				dir = filepath.Join(dir, "d")
+			}
+			write(t, filepath.Join(dir, "file"), "x")
+			write(t, filepath.Join(dir, "..", "side", "file"), "x")
+			if err := os.Symlink(t.TempDir(), filepath.Join(dir, "link")); err != nil {
+				t.Fatal(err)
+			}
+			if err := v.PurgeFolder(context.Background(), volume.Purge{VFolder: vf(2), Path: rel(2)}); err != nil {
+				t.Fatalf("PurgeFolder() = %v", err)
+			}
+			if _, err := os.Lstat(filepath.Join(root, rel(2))); !os.IsNotExist(err) {
+				t.Errorf("the vfolder remains: %v", err)
+			}
+		})
+	}
+}
+
+func TestPurgeOfADirectoryWithMoreEntriesThanABatch(t *testing.T) {
+	v, root := newVFS(t, nil)
+	create(t, v, 2)
+	top := filepath.Join(root, rel(2))
+	for i := range 600 {
+		write(t, filepath.Join(top, fmt.Sprintf("f%d", i)), "x")
+	}
+	for i := range 300 {
+		write(t, filepath.Join(top, fmt.Sprintf("d%d", i), "f"), "x")
+	}
+	if err := v.PurgeFolder(context.Background(), volume.Purge{VFolder: vf(2), Path: rel(2)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(top); !os.IsNotExist(err) {
+		t.Errorf("the vfolder remains: %v", err)
 	}
 }
 

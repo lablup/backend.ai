@@ -56,6 +56,10 @@ type APIFile struct {
 	ShutdownTimeout    Duration `json:"shutdown_timeout"`
 	// HeartbeatPoll is the time between two reads of a heartbeat file, at least 100ms. Zero means 1s.
 	HeartbeatPoll Duration `json:"heartbeat_poll"`
+	// IndexSettle, IndexMaxAge and MaxListBody are the settings of the same names of the api. Zero means the default.
+	IndexSettle Duration `json:"index_settle"`
+	IndexMaxAge Duration `json:"index_max_age"`
+	MaxListBody int      `json:"max_list_body"`
 }
 
 // WorkerFile is the section of the Storage Proxy worker of the config file.
@@ -132,6 +136,9 @@ func (f File) APIOptions() (APIOptions, error) {
 		ListenAddr:      f.API.ListenAddr,
 		ShutdownTimeout: time.Duration(f.API.ShutdownTimeout),
 		HeartbeatPoll:   time.Duration(f.API.HeartbeatPoll),
+		IndexSettle:     time.Duration(f.API.IndexSettle),
+		IndexMaxAge:     time.Duration(f.API.IndexMaxAge),
+		MaxListBody:     f.API.MaxListBody,
 	}, nil
 }
 
