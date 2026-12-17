@@ -2,7 +2,6 @@ package metricpresetstore_test
 
 import (
 	"errors"
-	"maps"
 	"math"
 	"testing"
 
@@ -254,12 +253,7 @@ func ptr[T any](v T) *T { return &v }
 
 func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 	e := newEnv(t)
-	spec, all := metricpresetstore.SpecOf(e.store)
-	orders := maps.Clone(all)
-	// These orders have no (column, id) index yet; the follow-up migration adds it and the
-	// lines are removed.
-	delete(orders, metricpreset.OrderUpdatedAt)
-	delete(orders, metricpreset.OrderName)
+	spec, orders := metricpresetstore.SpecOf(e.store)
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
 }
 

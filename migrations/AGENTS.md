@@ -89,6 +89,11 @@ Five files (`*_users_projects.sql`, `*_roles_permissions.sql`, `*_login_sessions
 - A migration that renames the entity type of a node does not update the node: shares refer to it by type and id with no `ON UPDATE`. It adds the node of the new type, moves the edges, shares, roles, labels and fields to it, and deletes the old node (`0047_metric_presets.sql`).
 - `0051_deployments.sql` keeps `deployment_history`, `replica_group_history` and `route_history`: the worker copies their rows into `transition_history` and a later release drops them. It keeps `replicas.session` and does not touch `sessions`: the session migration fills `sessions.replica_id`, and `0052_replica_sessions.sql` drops `replicas.session`. `0053_idle_checker_metric_presets.sql` converts the labels of the idle checkers that name a metric preset, and renames the key `agent_id` of a filter label to `backendai_agent_id` with the id of the agent as its value.
 
+## Order indexes
+
+- An order field of a search has an index that serves it, and `searchtest.CheckOrderIndexes` checks every store: an order field that had none gets `ix_<table>_<column>` on `(<column>, id)`. A nullable column that sorts NULL last in both directions also has `ix_<table>_<column>_desc` on `(<column> DESC NULLS LAST, id DESC)`. A table with no `id` column ends the index with its key (`role_user_relations`, `idle_checker_bindings`).
+- `0057_order_indexes.sql` adds the indexes of the orders that had none, and drops the single column index of the same name that the new one replaces. Apply it with the manager and the worker stopped: building an index on a large table (`sessions`, `kernels`) blocks its writes. An order that an index of another shape already serves keeps it (`sessions.name` on `(name)`, `entity_labels` on `(key, value)`). The version orders of `runtime_variant_presets` sort the text, so their indexes are `ix_runtime_variant_presets_<column>_text` and do not replace the numeric `(major, minor, patch)` indexes.
+
 ## Entity extension settings
 
 An entity row that selects an entity extension by name (BEP-1096, `internal/domain/entityext/AGENTS.md`) takes these columns:

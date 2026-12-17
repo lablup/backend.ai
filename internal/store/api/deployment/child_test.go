@@ -13,12 +13,6 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 )
 
-// The child orders without an index are left out: the created_at and the expires_at of the
-// tokens, the created_at and the updated_at of the rules. They need an index on (created_at, id)
-// of deployment_access_tokens and of deployment_auto_scaling_rules, on (updated_at, id) of
-// deployment_auto_scaling_rules, and on (expires_at DESC NULLS LAST, id DESC) of
-// deployment_access_tokens (expires_at is nullable, and ix_deployment_access_tokens_expires_at
-// is on expires_at alone, in the default null order).
 func TestChildOrdersAreServedByAnIndex(t *testing.T) {
 	e := newEnv(t)
 	t.Run("revisions", func(t *testing.T) {
@@ -35,14 +29,14 @@ func TestChildOrdersAreServedByAnIndex(t *testing.T) {
 	})
 	t.Run("tokens", func(t *testing.T) {
 		spec, orders := deploymentstore.TokenSpecOf(e.store)
-		delete(orders, deployment.OrderTokenCreatedAt)
-		delete(orders, deployment.OrderTokenExpiresAt)
+		searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+	})
+	t.Run("agents", func(t *testing.T) {
+		spec, orders := deploymentstore.AgentSpecOf(e.store)
 		searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
 	})
 	t.Run("rules", func(t *testing.T) {
 		spec, orders := deploymentstore.RuleSpecOf(e.store)
-		delete(orders, deployment.OrderRuleCreatedAt)
-		delete(orders, deployment.OrderRuleUpdatedAt)
 		searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
 	})
 }

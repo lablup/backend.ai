@@ -1,7 +1,6 @@
 package deploymentstore
 
 import (
-	"maps"
 	"testing"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
@@ -32,6 +31,11 @@ func RuleSpecOf(s *Store) (*search.Spec, search.OrderMap[deployment.RuleOrder]) 
 	return s.ruleSpec, s.ruleOrders
 }
 
+// AgentSpecOf exposes the search Spec and the order map of the agents to the tests.
+func AgentSpecOf(s *Store) (*search.Spec, search.OrderMap[deployment.AgentOrder]) {
+	return s.agentSpec, s.agentOrders
+}
+
 func GroupSpecOf(s *Store) (*search.Spec, search.OrderMap[deployment.GroupOrder]) {
 	return s.groupSpec, s.groupOrders
 }
@@ -41,12 +45,7 @@ func ReplicaSpecOf(s *Store) (*search.Spec, search.OrderMap[deployment.ReplicaOr
 }
 
 // SessionSpecOf exposes the search Spec and the order map of the sessions the store lists under
-// a deployment, without the orders on sessions columns that have no index yet: tier, priority,
-// state and requested_starts_at.
+// a deployment.
 func SessionSpecOf(s *Store) (*search.Spec, search.OrderMap[session.OrderField]) {
-	m := maps.Clone(s.sessionOrders)
-	for _, f := range []session.OrderField{session.OrderTier, session.OrderPriority, session.OrderState, session.OrderRequestedStartsAt} {
-		delete(m, f)
-	}
-	return s.sessionSpec, m
+	return s.sessionSpec, s.sessionOrders
 }

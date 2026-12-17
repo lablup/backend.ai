@@ -294,11 +294,9 @@ func TestMySearchFindsTheSharesOfTheSharerAndTheRecipient(t *testing.T) {
 	}
 }
 
-// entity_shares has an index on (created_at, id) only: the order by updated_at is left out.
 func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 	f := newFixture(t)
 	spec, orders := entitysharestore.SpecOf(f.store)
-	delete(orders, entityshare.OrderUpdatedAt)
 	searchtest.CheckOrderIndexes(t, f.pool, spec, orders)
 }
 

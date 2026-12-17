@@ -414,10 +414,8 @@ func TestAggregateNeedsTheGlobalReadAndAValidInput(t *testing.T) {
 	}
 }
 
-// The created_at order has an index; the period_start order is served by the index of the
-// resource group and the period start, so it is not checked here.
 func TestOrdersUseAnIndex(t *testing.T) {
 	eachKind(t, func(t *testing.T, e *env) {
-		searchtest.CheckOrderIndexes(t, e.pool, usagebucketstore.SpecOf(e.store), usagebucketstore.CreatedAtOrder(e.store))
+		searchtest.CheckOrderIndexes(t, e.pool, usagebucketstore.SpecOf(e.store), usagebucketstore.OrderOf(e.store))
 	})
 }

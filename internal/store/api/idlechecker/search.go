@@ -2,7 +2,6 @@ package idlecheckerstore
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/google/uuid"
 
@@ -24,28 +23,11 @@ func (s *Store) GlobalSearch(ctx context.Context, in idlechecker.SearchInput) (q
 }
 
 func (s *Store) searchQuery(in idlechecker.SearchInput) (search.Query, error) {
-	if err := refuseOrders(s.orders, in.Order, errcode.Search); err != nil {
-		return search.Query{}, err
-	}
 	order, err := search.Resolve(s.spec, s.orders, in.Order)
 	if err != nil {
 		return search.Query{}, err
 	}
 	return search.Query{Where: filterCond(in.Filter), Order: order, Page: in.Page, Columns: searchColumns(), Skip: in.Skip}, nil
-}
-
-// refuseOrders refuses an order field the map does not offer and says why.
-func refuseOrders[F interface {
-	comparable
-	fmt.Stringer
-}](m search.OrderMap[F], in []query.Order[F], op errcode.Operation) error {
-	for _, o := range in {
-		if _, ok := m[o.Field]; !ok {
-			return errcode.NewEntity(idlechecker.Type(), op, errcode.InvalidInput).
-				WithMsg(fmt.Sprintf("ordering by %s is not supported", o.Field))
-		}
-	}
-	return nil
 }
 
 // filterCond turns a filter into a condition: the conditions that are set apply together.

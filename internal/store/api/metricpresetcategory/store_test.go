@@ -2,7 +2,6 @@ package metricpresetcategorystore_test
 
 import (
 	"errors"
-	"maps"
 	"testing"
 
 	metricpresetcategorystore "github.com/lablup/backend.ai/internal/store/api/metricpresetcategory"
@@ -105,10 +104,6 @@ func TestSearchAndBulk(t *testing.T) {
 
 func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 	e := newEnv(t)
-	spec, all := metricpresetcategorystore.SpecOf(e.store)
-	orders := maps.Clone(all)
-	// These orders have no (column, id) index yet; the follow-up migration adds it and the
-	// lines are removed.
-	delete(orders, metricpresetcategory.OrderUpdatedAt)
+	spec, orders := metricpresetcategorystore.SpecOf(e.store)
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
 }

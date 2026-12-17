@@ -2,6 +2,7 @@ package idlecheckerstore_test
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -401,10 +402,74 @@ func TestGlobalSearch(t *testing.T) {
 	}
 }
 
-// idle_checkers has no index on the columns of an order, so the order map is empty until a
-// migration adds them; the check passes for the fields that remain.
 func TestOrderFieldsAreIndexed(t *testing.T) {
 	e := newEnv(t)
 	spec, orders := idlecheckerstore.SpecOf(e.store)
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+	bindingSpec, bindingOrders := idlecheckerstore.BindingSpecOf(e.store)
+	searchtest.CheckOrderIndexes(t, e.pool, bindingSpec, bindingOrders)
+}
+
+func TestCheckersComeInTheOrderOfTheirFields(t *testing.T) {
+	e := newEnv(t)
+	for _, n := range []string{"b", "c", "a"} {
+		e.create(t, "ord-"+n)
+	}
+	prefix := "ord-"
+	byName := func(dir query.Direction) []string {
+		res, err := e.store.GlobalSearch(e.admin, idlechecker.SearchInput{
+			Filter: idlechecker.Filter{Name: &query.StringFilter{StartsWith: &prefix}},
+			Order:  []query.Order[idlechecker.OrderField]{{Field: idlechecker.OrderName, Direction: dir}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, c := range res.Items {
+			out = append(out, c.Name)
+		}
+		return out
+	}
+	if got := byName(query.Asc); !slices.Equal(got, []string{"ord-a", "ord-b", "ord-c"}) {
+		t.Errorf("by name ascending = %v", got)
+	}
+	if got := byName(query.Desc); !slices.Equal(got, []string{"ord-c", "ord-b", "ord-a"}) {
+		t.Errorf("by name descending = %v", got)
+	}
+	// Created in the order b, c, a.
+	res, err := e.store.GlobalSearch(e.admin, idlechecker.SearchInput{
+		Filter: idlechecker.Filter{Name: &query.StringFilter{StartsWith: &prefix}},
+		Order:  []query.Order[idlechecker.OrderField]{{Field: idlechecker.OrderCreatedAt, Direction: query.Asc}},
+	})
+	if err != nil || len(res.Items) != 3 || res.Items[0].Name != "ord-b" || res.Items[2].Name != "ord-a" {
+		t.Errorf("by created_at ascending = %+v, %v", res, err)
+	}
+}
+
+func TestBindingsComeInTheOrderTheyWereCreated(t *testing.T) {
+	e := newEnv(t)
+	project := e.scope(t, idlechecker.ScopeProject)
+	checkers := []idlechecker.IdleChecker{e.create(t, "x"), e.create(t, "y"), e.create(t, "z")}
+	for _, c := range checkers {
+		if _, err := e.store.Link(e.admin, pair(idlechecker.ScopeProject, project, c), true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for dir, want := range map[query.Direction][]entity.IdleCheckerID{
+		query.Asc:  {checkers[0].ID, checkers[1].ID, checkers[2].ID},
+		query.Desc: {checkers[2].ID, checkers[1].ID, checkers[0].ID},
+	} {
+		lists, err := e.store.ListUnderScopes(e.admin, idlechecker.ScopeListInput{
+			ScopeType: idlechecker.ScopeProject, Scopes: []uuid.UUID{project},
+			Order: []query.Order[idlechecker.BindingOrderField]{{Field: idlechecker.BindingOrderCreatedAt, Direction: dir}},
+		})
+		if err != nil || len(lists) != 1 || len(lists[0].Page.Items) != len(want) {
+			t.Fatalf("direction %d: %+v, %v", dir, lists, err)
+		}
+		for i, id := range want {
+			if lists[0].Page.Items[i].IdleCheckerID != id {
+				t.Errorf("direction %d: item %d = %v, want %v", dir, i, lists[0].Page.Items[i].IdleCheckerID, id)
+			}
+		}
+	}
 }

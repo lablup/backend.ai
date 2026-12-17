@@ -3,9 +3,7 @@ package rolestore_test
 import (
 	"context"
 	"errors"
-	"maps"
 	"net/netip"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -328,16 +326,65 @@ func TestAUserHoldingADeletedRoleGetsNoPermissionOfIt(t *testing.T) {
 func TestEveryServedOrderHasAnIndex(t *testing.T) {
 	e := newEnv(t)
 	spec, orders := rolestore.SpecOf(e.roles)
-	orders = maps.Clone(orders)
-	delete(orders, role.OrderName)
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+	userSpec, userOrders := rolestore.UserSpecOf(e.roles)
+	searchtest.CheckOrderIndexes(t, e.pool, userSpec, userOrders)
 }
 
-func TestAnOrderNoIndexServesIsRefusedWithItsName(t *testing.T) {
+func TestRolesComeInTheOrderOfTheirNames(t *testing.T) {
 	e := newEnv(t)
-	_, err := e.roles.GlobalSearch(e.admin, role.SearchInput{Order: []query.Order[role.OrderField]{{Field: role.OrderName}}})
-	if !errors.Is(err, errcode.InvalidInput) || !strings.Contains(err.Error(), "name") {
-		t.Fatalf("err = %v, want an invalid input that names the field", err)
+	d := e.domain(t)
+	prefix := "ord-" + suffix() + "-"
+	for _, n := range []string{"b", "c", "a"} {
+		if _, err := e.roles.Create(e.admin, role.CreateInput{Name: prefix + n, Scope: role.OwnerScope{ID: d.Runtime()}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for dir, want := range map[query.Direction][]string{query.Asc: {"a", "b", "c"}, query.Desc: {"c", "b", "a"}} {
+		res, err := e.roles.GlobalSearch(e.admin, role.SearchInput{
+			Filter: role.Filter{Name: &query.StringFilter{StartsWith: &prefix}},
+			Order:  []query.Order[role.OrderField]{{Field: role.OrderName, Direction: dir}},
+		})
+		if err != nil || len(res.Items) != len(want) {
+			t.Fatalf("direction %d: %+v, %v", dir, res, err)
+		}
+		for i, n := range want {
+			if res.Items[i].Name != prefix+n {
+				t.Errorf("direction %d: item %d = %s, want %s", dir, i, res.Items[i].Name, prefix+n)
+			}
+		}
+	}
+}
+
+func TestRoleUsersComeInTheOrderTheyWereGranted(t *testing.T) {
+	e := newEnv(t)
+	d := e.domain(t)
+	r, err := e.roles.Create(e.admin, role.CreateInput{Name: "granted-" + suffix(), Scope: role.OwnerScope{ID: d.Runtime()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	users := []entity.UserID{e.user(t, d), e.user(t, d), e.user(t, d)}
+	for _, u := range users {
+		if _, err := e.roles.Users().Link(e.admin, role.UserPair{RoleID: r.ID, UserID: u}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for dir, want := range map[query.Direction][]entity.UserID{
+		query.Asc:  {users[0], users[1], users[2]},
+		query.Desc: {users[2], users[1], users[0]},
+	} {
+		res, err := e.roles.Users().GlobalSearch(e.admin, role.UserSearchInput{
+			Filter: role.UserFilter{RoleID: &query.UUIDFilter{Equals: new(r.ID.UUID())}},
+			Order:  []query.Order[role.UserOrderField]{{Field: role.OrderGrantedAt, Direction: dir}},
+		})
+		if err != nil || len(res.Items) != len(want) {
+			t.Fatalf("direction %d: %+v, %v", dir, res, err)
+		}
+		for i, u := range want {
+			if res.Items[i].UserID != u {
+				t.Errorf("direction %d: item %d = %v, want %v", dir, i, res.Items[i].UserID, u)
+			}
+		}
 	}
 }
 

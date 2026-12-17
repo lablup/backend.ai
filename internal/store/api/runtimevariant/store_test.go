@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"testing"
 
 	"github.com/google/uuid"
@@ -373,12 +372,8 @@ func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 	e := newEnv(t)
 	spec, all := runtimevariantstore.VariantSpecOf(e.variants)
 	searchtest.CheckOrderIndexes(t, e.pool, spec, all)
-	pspec, pall := runtimevariantstore.PresetSpecOf(e.presets)
-	orders := maps.Clone(pall)
-	// The version orders sort the version text and have no index.
-	delete(orders, runtimevariant.PresetOrderAddedVersion)
-	delete(orders, runtimevariant.PresetOrderDeprecatedVersion)
-	searchtest.CheckOrderIndexes(t, e.pool, pspec, orders)
+	pspec, porders := runtimevariantstore.PresetSpecOf(e.presets)
+	searchtest.CheckOrderIndexes(t, e.pool, pspec, porders)
 }
 
 // dropForeignKeys drops the foreign keys of the table that do not point at the runtime variants,

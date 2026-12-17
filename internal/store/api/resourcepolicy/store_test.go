@@ -2,7 +2,6 @@ package resourcepolicystore_test
 
 import (
 	"errors"
-	"maps"
 	"strings"
 	"testing"
 
@@ -304,9 +303,6 @@ func TestBulk(t *testing.T) {
 
 func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 	e := newEnv(t)
-	spec, all := resourcepolicystore.SpecOf(e.store)
-	orders := maps.Clone(all)
-	// resource_policies has no (created_at, id) index yet; a follow-up migration adds it and the line is removed.
-	delete(orders, resourcepolicy.OrderCreatedAt)
+	spec, orders := resourcepolicystore.SpecOf(e.store)
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
 }

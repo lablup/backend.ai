@@ -359,10 +359,8 @@ func TestTerminate(t *testing.T) {
 	})
 }
 
-// Every order has an index but terminatedAt, which a later migration adds.
 func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 	e := newEnv(t)
 	spec, orders := deploymentstore.SpecOf(e.store)
-	delete(orders, deployment.OrderTerminatedAt)
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
 }

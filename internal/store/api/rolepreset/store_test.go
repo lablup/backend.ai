@@ -3,9 +3,7 @@ package rolepresetstore_test
 import (
 	"context"
 	"errors"
-	"maps"
 	"net/netip"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -225,16 +223,30 @@ func TestAPermissionAddedToAPresetReachesTheUsersOfItsRoles(t *testing.T) {
 func TestEveryServedOrderHasAnIndex(t *testing.T) {
 	e := newEnv(t)
 	spec, orders := rolepresetstore.SpecOf(e.presets)
-	orders = maps.Clone(orders)
-	delete(orders, rolepreset.OrderName)
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
 }
 
-func TestAnOrderNoIndexServesIsRefusedWithItsName(t *testing.T) {
+func TestPresetsComeInTheOrderOfTheirNames(t *testing.T) {
 	e := newEnv(t)
-	_, err := e.presets.GlobalSearch(e.admin, rolepreset.SearchInput{Order: []query.Order[rolepreset.OrderField]{{Field: rolepreset.OrderName}}})
-	if !errors.Is(err, errcode.InvalidInput) || !strings.Contains(err.Error(), "name") {
-		t.Fatalf("err = %v, want an invalid input that names the field", err)
+	prefix := "ord-" + suffix() + "-"
+	for _, n := range []string{"b", "c", "a"} {
+		if _, err := e.presets.Create(e.admin, rolepreset.CreateInput{Name: prefix + n, ScopeType: entity.DomainKind{}.Type()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for dir, want := range map[query.Direction][]string{query.Asc: {"a", "b", "c"}, query.Desc: {"c", "b", "a"}} {
+		res, err := e.presets.GlobalSearch(e.admin, rolepreset.SearchInput{
+			Filter: rolepreset.Filter{Name: &query.StringFilter{StartsWith: &prefix}},
+			Order:  []query.Order[rolepreset.OrderField]{{Field: rolepreset.OrderName, Direction: dir}},
+		})
+		if err != nil || len(res.Items) != len(want) {
+			t.Fatalf("direction %d: %+v, %v", dir, res, err)
+		}
+		for i, n := range want {
+			if res.Items[i].Name != prefix+n {
+				t.Errorf("direction %d: item %d = %s, want %s", dir, i, res.Items[i].Name, prefix+n)
+			}
+		}
 	}
 }
 

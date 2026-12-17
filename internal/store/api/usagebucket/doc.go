@@ -11,8 +11,8 @@
 //     (rbac.BulkFieldOwners). A bucket that does not exist and one the caller may not read are
 //     the same failure for a caller that is not a superadmin.
 //   - A bucket carries the usage and the capacity of its slots, read with the page.
-//   - The order is period_start DESC by default. period_start has no index of its own: the
-//     order by it is served by (resource_group_id, period_start) in a scoped search only.
+//   - The order is period_start DESC by default. The index (period_start, id) of each table serves
+//     the order by it in a global search, and (resource_group_id, period_start) in a scoped search.
 //
 // Every read declares ReadStandbyPermissionOnly (BEP-1094) and records no audit entry.
 package usagebucketstore

@@ -23,6 +23,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	entitylabelstore "github.com/lablup/backend.ai/internal/store/api/entitylabel"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
@@ -350,6 +351,12 @@ func (d *explainDB) Query(ctx context.Context, sql string, args ...any) (pgx.Row
 
 func (d *explainDB) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
 	return d.tx.QueryRow(ctx, sql, args...)
+}
+
+func TestEveryOrderHasAnIndex(t *testing.T) {
+	e := newEnv(t)
+	spec, orders := entitylabelstore.SpecOf(e.store)
+	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
 }
 
 // The statements that List runs (the page and, for an offset past the labels, the count) read

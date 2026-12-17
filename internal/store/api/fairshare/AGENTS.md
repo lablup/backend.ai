@@ -9,4 +9,4 @@ The fair share of a domain, a project and a user in a resource group is a field 
 | Scoped filter | `fairshare.Select*` filters, orders and pages the targets in memory; the narrowing in `targets` only reduces what is read |
 | Global filter | `search.Spec` has no column of a joined table, so the `domainId` filter of a project is resolved to project ids (`ListProjectsOfDomains`) |
 | Upsert | A target that does not exist is `NotFound`; a user who is not a member of the project is `InvalidInput`. `AtomicBulkUpsert` is one transaction |
-| Order index | The global order by `created_at` or `fair_share_factor` has no index, so `searchtest.CheckOrderIndexes` is not applied |
+| Order index | The global order by `created_at` or `fair_share_factor` has the index `(created_at, id)` or `(fair_share_factor, id)` on each of the three tables. `TestGlobalOrdersHaveAnIndex` checks them with `searchtest.CheckOrderIndexes` |

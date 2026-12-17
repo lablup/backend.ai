@@ -101,7 +101,6 @@ func New(d Deps) (*Store, error) {
 		q:        sqlgen.New(),
 		spec:     spec,
 		searcher: search.New(spec, channelScanner{}),
-		// The channels have no index on name or updated_at: the table is small.
 		orders: search.OrderMap[notificationchannel.OrderField]{
 			notificationchannel.OrderCreatedAt: search.Col(schema.NotificationChannelsCreatedAt),
 			notificationchannel.OrderUpdatedAt: search.Col(schema.NotificationChannelsUpdatedAt),

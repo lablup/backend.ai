@@ -114,7 +114,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 |---|---|
 | `resourceInfo` 는 요청마다 살아 있는 agent 의 `agent_resources` 에서 읽는다: capacity, used, free, `maxPerNode` 모두 살아 있고 schedulable 인 agent 만 센다(main 의 `get_resource_group_usage` 와 같다): free 는 capacity 에서 used 를 뺀 값이고 `maxPerNode` 는 agent 하나의 capacity 에서 used 를 뺀 값 중 가장 큰 값이다. 예약 slot 은 빼지 않는다. 없는 id 는 첫 item 이 요청 id 를 한 번에 확인해 NotFound 로 `Failed` 에 담는다. superadmin 과 monitor 는 gate 를 통과하기 때문이다 | `internal/store/api/resourcegroup/info.go` |
 | 쓰기 응답은 요청한 사용자가 resource 를 읽을 권한이 없는 resource group(Forbidden)에만 빈 `resourceInfo` 로 응답한다. 읽기에는 READ 가 필요하고 쓰기는 이미 commit 됐기 때문이다. 다른 오류와 호출 전체의 오류는 그대로 반환하고, bulk 는 읽을 수 있는 group 의 값을 유지한다. GraphQL 은 Forbidden 을 errors 에 싣는다 | `internal/api/rest/resourcegroups/handler.go`, `internal/api/graphql/resolver/resource_group.go` |
-| 자원 그룹 검색의 정렬 field(`created_at`, `name`)는 index 가 처리하고 `searchtest.CheckOrderIndexes` 가 검사한다 | `internal/store/api/resourcegroup/store_test.go` |
+| 자원 그룹 검색과 그 아래 session 목록의 정렬 field(`created_at`, `name` 등)는 index 가 처리하고 `searchtest.CheckOrderIndexes` 가 검사한다 | `internal/store/api/resourcegroup/store_test.go` |
 | purge 충돌 검사의 deployment revision 시험은 선행 행 없이 revision 행만 넣는다 | `internal/store/api/resourcegroup/store_test.go` |
 | aggregate 는 `scheduling_profile_id`, `is_active`, `is_public` 로 묶는다(boolean 은 `search.BoolGroup`) | `internal/store/api/resourcegroup/search.go` |
 | purge 의 session template 참조 검사는 `session_templates.resource_group_id` 에 index 가 없어 `sqlc-vet-disable` 표시를 단 별도 query 이다. `state='deleted'` 인 template 도 purge 를 거부한다 | `internal/store/api/resourcegroup/queries.sql` |
@@ -151,6 +151,8 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 |---|---|
 | fair share 의 scoped search 는 대상 전체(`ready` 인 domain, 삭제되지 않은 project, user 와 project 의 member 쌍)를 자원 그룹의 저장된 row 와 합쳐 읽는다. 검색 틀은 대상 table 에서 join 하지 못해 filter, 정렬, page 를 Go(`fairshare.Select*`)에서 한다. cross join 이 대상 전체를 읽은 뒤 page 를 자르므로 대상이 늘수록 읽는 양이 늘어난다. member 쌍은 `entity_memberships`, `virtual_entities`, `scope_bindings` 에서 구한다 | `internal/domain/fairshare/select.go` |
 | usage bucket 의 field row 는 자원 그룹으로 가는 FK 가 없다. purge 된 자원 그룹의 row 는 전역 READ 로만 읽고, bulk 와 node 읽기의 gate 는 소유 자원 그룹이다 | `internal/store/api/usagebucket` |
+| usage bucket 의 `period_start` 정렬은 세 table 의 `(period_start, id)` index 가 처리하고, usage bucket 테스트는 `searchtest.CheckOrderIndexes` 로 order map 전체를 검사한다 | `internal/store/api/usagebucket/store_test.go` |
+| role, role preset, role user, idle checker store 는 스키마의 모든 정렬 field 를 처리하고, 테스트는 index 뿐 아니라 결과 순서도 검사한다 | `internal/store/api/role/store_test.go` |
 | 검색 틀의 aggregate 는 Spec table 의 column 만 잰다. 자식 table(slot table 의 사용량)을 재는 usage bucket aggregate 는 `GROUPING SETS` 문장을 직접 만든다 | `internal/store/api/usagebucket/aggregate.go`, `internal/store/api/search/aggregate.go` |
 
 ## user 와 project 검색
