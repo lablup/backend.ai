@@ -8601,7 +8601,7 @@ components:
           description: Template of the role name. Only {{ scope.id }}, {{ scope.name }} and {{ scope.type }} are allowed, and a template that makes an empty name is rejected.
           type: string
         scope_type:
-          description: 'Type of the scope the preset makes roles for: domain, project or user.'
+          description: 'Type of the scope the preset makes roles for: domain, project, user or public. A public preset makes its role in the public scope when it is created.'
           minLength: 1
           type: string
       required:
@@ -23498,7 +23498,7 @@ components:
           nullable: true
           type: string
         scope_type:
-          description: 'Type of the scope the preset makes roles for: domain, project, user or global.'
+          description: 'Type of the scope the preset makes roles for: domain, project, user, public or global.'
           type: string
         state:
           $ref: '#/components/schemas/RolePresetState'

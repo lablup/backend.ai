@@ -46,3 +46,19 @@ func TestRoleName(t *testing.T) {
 		t.Errorf("name of a blank template = %q", got)
 	}
 }
+
+func TestCreateInputScopeType(t *testing.T) {
+	for scope, ok := range map[entity.Type]bool{
+		"domain": true, "project": true, "user": true, rolepreset.PublicScopeType: true,
+		"global": false, "": false, "agent": false,
+	} {
+		err := rolepreset.CreateInput{Name: "p", ScopeType: scope}.Validate()
+		if (err == nil) != ok {
+			t.Errorf("scope type %q: err = %v, want ok = %v", scope, err, ok)
+		}
+	}
+	err := rolepreset.CreateInput{Name: "p", ScopeType: rolepreset.PublicScopeType, AutoAssignToOwner: true}.Validate()
+	if err == nil {
+		t.Error("autoAssignToOwner on a public preset is accepted")
+	}
+}

@@ -364,6 +364,50 @@ func (q *Queries) LockRolePreset(ctx context.Context, db DBTX, id entity.RolePre
 	return i, err
 }
 
+const lockRolePresetByName = `-- name: LockRolePresetByName :one
+SELECT id, name, role_name_template, scope_type, scope_id, auto_assign, auto_assign_to_owner, state, created_at, updated_at
+FROM role_presets
+WHERE name = $1 AND scope_type = $2 AND scope_id IS NULL
+FOR UPDATE
+`
+
+type LockRolePresetByNameParams struct {
+	Name      string
+	ScopeType string
+}
+
+type LockRolePresetByNameRow struct {
+	ID                entity.RolePresetID
+	Name              string
+	RoleNameTemplate  pgtype.Text
+	ScopeType         string
+	ScopeID           uuid.NullUUID
+	AutoAssign        bool
+	AutoAssignToOwner bool
+	State             string
+	CreatedAt         pgtype.Timestamptz
+	UpdatedAt         pgtype.Timestamptz
+}
+
+// The preset of a name that is not made for one scope, of any state.
+func (q *Queries) LockRolePresetByName(ctx context.Context, db DBTX, arg LockRolePresetByNameParams) (LockRolePresetByNameRow, error) {
+	row := db.QueryRow(ctx, lockRolePresetByName, arg.Name, arg.ScopeType)
+	var i LockRolePresetByNameRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.RoleNameTemplate,
+		&i.ScopeType,
+		&i.ScopeID,
+		&i.AutoAssign,
+		&i.AutoAssignToOwner,
+		&i.State,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const renameRoles = `-- name: RenameRoles :exec
 UPDATE roles r
 SET name = n.name, updated_at = now()

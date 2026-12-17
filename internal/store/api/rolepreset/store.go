@@ -37,6 +37,7 @@ type Store struct {
 	rows     presetRows
 	q        *sqlgen.Queries
 	global   entity.RuntimeID
+	public   entity.RuntimeID
 	spec     *search.Spec
 	searcher *search.Searcher[rolepreset.RolePreset]
 	orders   search.OrderMap[rolepreset.OrderField]
@@ -86,6 +87,7 @@ func New(d Deps) (*Store, error) {
 		std:      standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup, Graph: d.Graph},
 		q:        sqlgen.New(),
 		global:   d.Gate.GlobalID(),
+		public:   d.Gate.PublicID(),
 		spec:     spec,
 		searcher: search.New(spec, presetScanner{}),
 		orders: search.OrderMap[rolepreset.OrderField]{

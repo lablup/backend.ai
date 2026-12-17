@@ -51249,7 +51249,7 @@ type RolePreset implements Node {
   """
   name: String!
   """
-  Type of the scope the preset makes roles for: ` + "`" + `domain` + "`" + `, ` + "`" + `project` + "`" + `, ` + "`" + `user` + "`" + ` or ` + "`" + `global` + "`" + `.
+  Type of the scope the preset makes roles for: ` + "`" + `domain` + "`" + `, ` + "`" + `project` + "`" + `, ` + "`" + `user` + "`" + `, ` + "`" + `public` + "`" + ` or ` + "`" + `global` + "`" + `.
   """
   scopeType: String!
   """
@@ -51469,7 +51469,7 @@ input CreateRolePresetInput {
   """
   name: String! @goTag(key: "validate", value: "min=1,max=64")
   """
-  Type of the scope the preset makes roles for: ` + "`" + `domain` + "`" + `, ` + "`" + `project` + "`" + ` or ` + "`" + `user` + "`" + `.
+  Type of the scope the preset makes roles for: ` + "`" + `domain` + "`" + `, ` + "`" + `project` + "`" + `, ` + "`" + `user` + "`" + ` or ` + "`" + `public` + "`" + `. A ` + "`" + `public` + "`" + ` preset makes its role in the public scope when it is created.
   """
   scopeType: String! @goTag(key: "validate", value: "min=1")
   """

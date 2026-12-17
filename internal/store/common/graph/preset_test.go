@@ -242,3 +242,40 @@ func TestProvisionPresetRolesTwiceIsConflict(t *testing.T) {
 		t.Fatalf("got %v, want Conflict (uq_roles_preset_scope)", err)
 	}
 }
+
+// ProvisionPresetRole makes the role of a preset whose scope type is not the type of the scope,
+// with the permissions of the preset, once: a second call and a soft deleted preset make no role.
+func TestProvisionPresetRoleMakesTheRoleOnceWhateverTheScopeType(t *testing.T) {
+	pool := newPool(t)
+	scope := domainID()
+	preset := addPreset(t, pool, presetSpec{name: "public_member", scopeType: "public", autoAssign: true, perms: map[string][]int16{"domain": {1}}})
+	deleted := addPreset(t, pool, presetSpec{name: "deleted", scopeType: "public"})
+	if _, err := pool.Exec(t.Context(), `UPDATE role_presets SET state = 'deleted', deleted_at = now() WHERE id = $1`, deleted); err != nil {
+		t.Fatal(err)
+	}
+	if err := inTx(t, pool, func(tx pgx.Tx) error { return graph.New().ProvisionGlobal(t.Context(), tx, scope) }); err != nil {
+		t.Fatal(err)
+	}
+	provision := func(id uuid.UUID) error {
+		return inTx(t, pool, func(tx pgx.Tx) error {
+			ps := graph.PresetScope{Preset: entity.RolePresetID(entity.NewID[entity.RolePresetKind](id)), Scope: scope}
+			return graph.New().ProvisionPresetRole(t.Context(), tx, ps, graph.RoleTemplate{ScopeName: "public"})
+		})
+	}
+	for range 2 {
+		if err := provision(preset); err != nil {
+			t.Fatal(err)
+		}
+	}
+	roles := rolesOf(t, pool)
+	if len(roles) != 1 || !roles[0].autoAssign || roles[0].scopeType != string(scope.Type) || roles[0].scopeID != scope.UUID ||
+		roles[0].presetID == nil || *roles[0].presetID != preset {
+		t.Fatalf("roles = %+v, want one auto assigned role of the preset in the scope", roles)
+	}
+	if n := queryOne[int](t, pool, `SELECT count(*) FROM permissions WHERE role_id = $1`, roles[0].id); n != 1 {
+		t.Errorf("permissions = %d, want 1", n)
+	}
+	if err := provision(deleted); !errors.Is(err, errcode.NotFound) {
+		t.Errorf("a soft deleted preset: got %v, want NotFound", err)
+	}
+}

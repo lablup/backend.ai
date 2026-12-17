@@ -162,7 +162,7 @@ type CreateRolePresetInput struct {
 	// RoleNameTemplate Template of the role name. Only {{ scope.id }}, {{ scope.name }} and {{ scope.type }} are allowed, and a template that makes an empty name is rejected.
 	RoleNameTemplate *string `json:"role_name_template,omitempty"`
 
-	// ScopeType Type of the scope the preset makes roles for: domain, project or user.
+	// ScopeType Type of the scope the preset makes roles for: domain, project, user or public. A public preset makes its role in the public scope when it is created.
 	ScopeType string `json:"scope_type" validate:"min=1"`
 }
 
@@ -489,7 +489,7 @@ type RolePreset struct {
 	// ScopeId UUID of the one scope the preset makes a role for. null for every scope of the type.
 	ScopeId *openapi_types.UUID `json:"scope_id"`
 
-	// ScopeType Type of the scope the preset makes roles for: domain, project, user or global.
+	// ScopeType Type of the scope the preset makes roles for: domain, project, user, public or global.
 	ScopeType string `json:"scope_type"`
 
 	// State The state of a role preset: READY or DELETED (soft deleted, restorable). A deleted preset makes no role for a new scope, and the roles made from it stay.

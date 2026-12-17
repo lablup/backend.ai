@@ -14,6 +14,13 @@ FROM role_presets
 WHERE id = @id
 FOR UPDATE;
 
+-- name: LockRolePresetByName :one
+-- The preset of a name that is not made for one scope, of any state.
+SELECT id, name, role_name_template, scope_type, scope_id, auto_assign, auto_assign_to_owner, state, created_at, updated_at
+FROM role_presets
+WHERE name = @name AND scope_type = @scope_type AND scope_id IS NULL
+FOR UPDATE;
+
 -- name: UpdateRolePreset :one
 UPDATE role_presets
 SET name = COALESCE(sqlc.narg(name)::varchar, name),

@@ -178,34 +178,8 @@ func (w replaceWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) 
 	if w.expected != nil && !w.expected.Equal(cur.UpdatedAt.Time) {
 		return rolepreset.RolePreset{}, rolepreset.Stale()
 	}
-	have, err := w.s.q.ListRolePresetPermissions(ctx, tx, []uuid.UUID{w.id.UUID()})
-	if err != nil {
-		return rolepreset.RolePreset{}, db.TranslateError(err, rolepreset.Type(), errcode.Update)
-	}
-	want := make(map[rolepreset.PermissionItem]struct{}, len(w.items))
-	for _, it := range w.items {
-		want[it] = struct{}{}
-	}
-	held := make(map[rolepreset.PermissionItem]struct{}, len(have))
-	for _, h := range have {
-		item := rolepreset.PermissionItem{EntityType: h.EntityType, Bit: rbacBit(h.Permission)}
-		held[item] = struct{}{}
-		if _, ok := want[item]; ok {
-			continue
-		}
-		if _, err := w.s.q.DeleteRolePresetPermission(ctx, tx, h.ID); err != nil {
-			return rolepreset.RolePreset{}, db.TranslateError(err, rolepreset.Type(), errcode.Update)
-		}
-	}
-	for _, it := range w.items {
-		if _, ok := held[it]; ok {
-			continue
-		}
-		if _, err := w.s.q.InsertRolePresetPermission(ctx, tx, sqlgen.InsertRolePresetPermissionParams{
-			RolePresetID: w.id, EntityType: it.EntityType, Permission: int16(it.Bit),
-		}); err != nil {
-			return rolepreset.RolePreset{}, db.TranslateError(err, rolepreset.Type(), errcode.Update)
-		}
+	if _, err := w.s.syncPermissions(ctx, tx, w.id, w.items); err != nil {
+		return rolepreset.RolePreset{}, err
 	}
 	if err := w.s.afterChange(ctx, tx, w.id); err != nil {
 		return rolepreset.RolePreset{}, err
@@ -215,6 +189,44 @@ func (w replaceWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) 
 		return rolepreset.RolePreset{}, db.TranslateError(err, rolepreset.Type(), errcode.Update)
 	}
 	return toPreset(after), nil
+}
+
+// syncPermissions makes the permission presets of the locked preset equal to items and reports
+// whether it changed any. A pair the preset holds is left as it is.
+func (s *Store) syncPermissions(ctx context.Context, tx pgx.Tx, id entity.RolePresetID, items []rolepreset.PermissionItem) (bool, error) {
+	have, err := s.q.ListRolePresetPermissions(ctx, tx, []uuid.UUID{id.UUID()})
+	if err != nil {
+		return false, db.TranslateError(err, rolepreset.Type(), errcode.Update)
+	}
+	want := make(map[rolepreset.PermissionItem]struct{}, len(items))
+	for _, it := range items {
+		want[it] = struct{}{}
+	}
+	changed := false
+	held := make(map[rolepreset.PermissionItem]struct{}, len(have))
+	for _, h := range have {
+		item := rolepreset.PermissionItem{EntityType: h.EntityType, Bit: rbacBit(h.Permission)}
+		held[item] = struct{}{}
+		if _, ok := want[item]; ok {
+			continue
+		}
+		if _, err := s.q.DeleteRolePresetPermission(ctx, tx, h.ID); err != nil {
+			return false, db.TranslateError(err, rolepreset.Type(), errcode.Update)
+		}
+		changed = true
+	}
+	for _, it := range items {
+		if _, ok := held[it]; ok {
+			continue
+		}
+		if _, err := s.q.InsertRolePresetPermission(ctx, tx, sqlgen.InsertRolePresetPermissionParams{
+			RolePresetID: id, EntityType: it.EntityType, Permission: int16(it.Bit),
+		}); err != nil {
+			return false, db.TranslateError(err, rolepreset.Type(), errcode.Update)
+		}
+		changed = true
+	}
+	return changed, nil
 }
 
 // SearchPermissions searches the permission presets of the presets in scopes. The caller needs

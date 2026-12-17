@@ -23,6 +23,10 @@
 // is built first) and lists requests that skip authentication in openPaths ("<METHOD> /api/..."). A store with a secret column takes it through storeDeps.secrets
 // (secretcol.New(d.secrets, col)).
 //
+// `manager seed apply [dir]` (seedcmd.go, SeedMain) is a command beside the server, like
+// `manager secrets`: it loads the files of <dir>/role_preset (default seeds/manager) with
+// rolepresetstore.Store.Seed and builds only that store, from the same flags as the server.
+//
 // routes.go registers the REST tags and the GraphQL endpoint under /api; a path no
 // registration covers answers 404. The write positions middleware reads the positions of
 // the acting user on the primary pool, and only when a standby is configured.

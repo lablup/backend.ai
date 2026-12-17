@@ -12,8 +12,12 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rolepreset"
 	"github.com/lablup/backend.ai/internal/store/api/rolepreset/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/row"
 )
+
+// publicScopeName is the name the role name template of a public preset renders for the scope.
+const publicScopeName = "public"
 
 // createSpec is the row.EntityCreator of a role preset: the row, its permission presets and its
 // node, created in the global scope.
@@ -38,6 +42,12 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (rolepreset.RolePrese
 			RolePresetID: created.ID, EntityType: it.EntityType, Permission: int16(it.Bit),
 		}); err != nil {
 			return rolepreset.RolePreset{}, db.TranslateError(err, rolepreset.Type(), errcode.Create)
+		}
+	}
+	if c.in.ScopeType == rolepreset.PublicScopeType {
+		ps := graph.PresetScope{Preset: created.ID, Scope: c.s.public}
+		if err := c.s.std.Graph.ProvisionPresetRole(ctx, tx, ps, graph.RoleTemplate{ScopeName: publicScopeName}); err != nil {
+			return rolepreset.RolePreset{}, err
 		}
 	}
 	return toPreset(sqlgen.GetRolePresetRow(created)), nil
