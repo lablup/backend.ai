@@ -14,9 +14,9 @@ const KernelObjectKind = "kernel"
 // observed_state.
 type ObservedState string
 
-// The observed states of a kernel. Absent means the runtime does not know the kernel: the
-// observe Action stores it as terminated in running and terminating, and in preparing and
-// creating only when it carries a wait reason.
+// The observed states of a kernel. Absent means the runtime does not know the kernel. In running
+// and terminating, the observe Action stores it as terminated. In preparing and creating, it
+// stores absent only when the report carries a wait reason, and drops it otherwise.
 const (
 	ObservedPrepared   ObservedState = "prepared"
 	ObservedRunning    ObservedState = "running"
@@ -47,7 +47,7 @@ type Reply struct {
 
 // KernelMount is a vfolder mount of a kernel. VolumeID and VolumePath name where the vfolder is:
 // the storage volume and the path relative to its root. VolumeID is nil for a vfolder that is
-// on no managed volume, and VolumePath is empty until the vfolder row holds its relative path.
+// on no managed volume, and VolumePath is empty until the vfolder relative path is recorded.
 type KernelMount struct {
 	VFolderID   entity.VFolderID
 	VolumeID    *entity.StorageVolumeID
@@ -59,8 +59,8 @@ type KernelMount struct {
 
 // KernelRequest is the spec of a kernel the runtime prepares (`PrepareKernel`) and creates
 // (`CreateKernel`). Name is the id of the kernel, so a repeated request names the same kernel.
-// RegistryID is the container registry of the image, whose credential the runtime pulls with;
-// DataGID is the group of the files of the vfolders.
+// RegistryID is the container registry of the image, whose credential the runtime pulls with.
+// DataGID is the group of the files of the vfolders, nil until the runtime config provides it.
 type KernelRequest struct {
 	Name             string
 	Kernel           entity.KernelID

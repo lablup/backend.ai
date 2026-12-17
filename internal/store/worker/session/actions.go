@@ -113,8 +113,8 @@ type specScan struct {
 	hidden []string
 }
 
-// kernelSpecs reads the kernel specs the scan selects. VolumePath is filled by BAI-2454 (the
-// relative path of the vfolder) and DataGID by BAI-2449 (from the runtime config).
+// kernelSpecs reads the kernel specs the scan selects. VolumePath is empty until the vfolder
+// relative path is recorded, and DataGID is nil until the runtime config provides it.
 func (s *Store) kernelSpecs(ctx context.Context, db sqlgen.DBTX, sc specScan) ([]session.KernelRequest, error) {
 	rows, err := s.q.KernelSpecs(ctx, db, sqlgen.KernelSpecsParams{SessionIds: sessionUUIDs(sc.ids), State: string(sc.state), HiddenStates: sc.hidden})
 	if err != nil {

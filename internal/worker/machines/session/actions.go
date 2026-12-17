@@ -170,8 +170,8 @@ func (a observeAction) Candidates(ctx context.Context, b reconcile.Backoff, skip
 // Apply records the report of each kernel. A kernel the runtime does not know is observed as
 // terminated when it is running or terminating, and left alone otherwise: the runtime may not
 // have taken the request yet. In preparing and creating, an absent report with a wait reason is
-// recorded as it is, so the reason the kernel waits stays in the observation. It returns Applied for a kernel whose observed state changed and
-// Done for any other.
+// recorded as it is, so the reason the kernel waits stays in the observation. It returns Applied
+// for a kernel whose observed state changed and Done for any other.
 func (a observeAction) Apply(ctx context.Context, rows []KernelRow) ([]reconcile.Result, error) {
 	names := make([]string, 0, len(rows))
 	for _, r := range rows {
@@ -189,7 +189,7 @@ func (a observeAction) Apply(ctx context.Context, rows []KernelRow) ([]reconcile
 			switch {
 			case waiting && r.WaitReason != "":
 			case a.state == session.KernelRunning || a.state == session.KernelTerminating:
-				r.State, r.At = session.ObservedTerminated, now
+				r.State, r.At, r.WaitReason = session.ObservedTerminated, now, ""
 			default:
 				continue
 			}

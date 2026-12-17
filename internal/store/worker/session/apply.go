@@ -61,7 +61,7 @@ type applying struct {
 	s  *Store
 	tx pgx.Tx
 	t  session.Transition
-	// waitTimeout is the wait timeout of the transition `fail`.
+	// waitTimeout is the wait timeout of the transition `fail`. Zero turns it off.
 	waitTimeout time.Duration
 	changes     history.Changes
 	// kernels is true when a kernel changed state, so the Machine of the kernel is woken.

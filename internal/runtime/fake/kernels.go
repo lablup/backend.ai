@@ -20,13 +20,13 @@ type kernel struct {
 
 // Kernels is the fake runtime of kernels. Build it with NewKernels.
 type Kernels struct {
-	mu       sync.Mutex
-	kernels  map[string]kernel
-	creates  map[string]int
-	deletes  map[string]int
-	reject   map[string]session.Reply
-	runOn    map[string]entity.AgentID
-	failNext error
+	mu         sync.Mutex
+	kernels    map[string]kernel
+	creates    map[string]int
+	terminates map[string]int
+	reject     map[string]session.Reply
+	runOn      map[string]entity.AgentID
+	failNext   error
 	// holdPrepare is the reason kernels wait in preparation: set, PrepareKernel takes the request
 	// and the kernel is never reported prepared.
 	holdPrepare string
@@ -35,7 +35,7 @@ type Kernels struct {
 // NewKernels returns an empty runtime.
 func NewKernels() *Kernels {
 	return &Kernels{
-		kernels: map[string]kernel{}, creates: map[string]int{}, deletes: map[string]int{},
+		kernels: map[string]kernel{}, creates: map[string]int{}, terminates: map[string]int{},
 		reject: map[string]session.Reply{}, runOn: map[string]entity.AgentID{},
 	}
 }
@@ -92,7 +92,7 @@ func (k *Kernels) TerminateKernel(_ context.Context, name string) error {
 	if err := k.takeFailure(); err != nil {
 		return err
 	}
-	k.deletes[name]++
+	k.terminates[name]++
 	if cur, ok := k.kernels[name]; ok && cur.state != session.ObservedTerminated {
 		zero := int32(0)
 		cur.state, cur.exitCode = session.ObservedTerminated, &zero
@@ -186,11 +186,11 @@ func (k *Kernels) Creates(name string) int {
 	return k.creates[name]
 }
 
-// Deletes returns the number of delete requests the runtime got for the kernel.
-func (k *Kernels) Deletes(name string) int {
+// Terminates returns the number of terminate requests the runtime got for the kernel.
+func (k *Kernels) Terminates(name string) int {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	return k.deletes[name]
+	return k.terminates[name]
 }
 
 // State returns the state of the kernel, absent when the runtime does not know it.
