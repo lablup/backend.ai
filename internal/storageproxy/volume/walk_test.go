@@ -437,3 +437,71 @@ func TestPurgeDoesNotFollowADirectorySwappedForALink(t *testing.T) {
 		t.Errorf("the vfolder remains: %v", err)
 	}
 }
+
+func TestPurgeOfAWideTreeIsLinearInTheEntries(t *testing.T) {
+	v, root := newVFS(t, nil)
+	create(t, v, 2)
+	top := filepath.Join(root, rel(2))
+	wide := filepath.Join(top, "w")
+	if err := os.Mkdir(wide, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const n = 20000
+	for i := range n {
+		if err := os.Mkdir(filepath.Join(wide, fmt.Sprintf("d%d", i)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(wide, fmt.Sprintf("f%d", i)), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	started := time.Now()
+	if err := v.PurgeFolder(context.Background(), volume.Purge{VFolder: vf(2), Path: rel(2)}); err != nil {
+		t.Fatalf("PurgeFolder() = %v", err)
+	}
+	t.Logf("purge took %s", time.Since(started))
+	if took := time.Since(started); took > time.Minute {
+		t.Errorf("the purge of %d directories and %d files took %s", n, n, took)
+	}
+	if _, err := os.Lstat(top); !os.IsNotExist(err) {
+		t.Errorf("the vfolder remains: %v", err)
+	}
+}
+
+func TestACancelledPurgeLeavesPurgeDirectoriesThatTheNextPurgeRemoves(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	stop := canceller{cancel: cancel}
+	v, root := newVFS(t, nil)
+	create(t, v, 2)
+	top := filepath.Join(root, rel(2))
+	write(t, filepath.Join(top, "a", "b", "c", "file"), "x")
+	v.SetBeforeDetach(func(p string) {
+		if p == "a/b" {
+			stop.cancel()
+		}
+	})
+	err := v.PurgeFolder(ctx, volume.Purge{VFolder: vf(2), Path: rel(2)})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("PurgeFolder() = %v, want context.Canceled", err)
+	}
+	entries, err := os.ReadDir(top)
+	if err != nil {
+		t.Fatal(err)
+	}
+	left := 0
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), ".purge-") {
+			left++
+		}
+	}
+	if left == 0 {
+		t.Fatalf("no .purge-* directory is left after the cancel: %v", entries)
+	}
+	if err := v.PurgeFolder(context.Background(), volume.Purge{VFolder: vf(2), Path: rel(2)}); err != nil {
+		t.Fatalf("the next purge: %v", err)
+	}
+	if _, err := os.Lstat(top); !os.IsNotExist(err) {
+		t.Errorf("the vfolder remains: %v", err)
+	}
+}

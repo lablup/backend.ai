@@ -52,6 +52,9 @@ type WorkerOptions struct {
 	// MaxDepth is how many directories deep a vfolder may nest for a clone, a purge and the usage.
 	// Zero means the vfs default.
 	MaxDepth int
+	// MaxStallRounds is how many rounds in a row a purge may remove nothing before it fails. Zero means
+	// the vfs default.
+	MaxStallRounds int
 	// Concurrency is how many requests run at once on each volume. Every volume has its own pool,
 	// so a volume that hangs holds only its own runners. Zero means 4.
 	Concurrency int
@@ -182,7 +185,7 @@ func NewWorker(o WorkerOptions) (*Worker, error) {
 func newBackend(v VolumeOptions, o WorkerOptions) (volume.Backend, error) {
 	switch v.Backend {
 	case "", BackendVFS:
-		return volume.NewVFS(volume.VFSOptions{Name: v.Name, Root: v.Root, DataGID: o.DataGID, MaxDepth: o.MaxDepth, Now: o.Now, Log: o.Log})
+		return volume.NewVFS(volume.VFSOptions{Name: v.Name, Root: v.Root, DataGID: o.DataGID, MaxDepth: o.MaxDepth, MaxStallRounds: o.MaxStallRounds, Now: o.Now, Log: o.Log})
 	}
 	return nil, fmt.Errorf("volume %q: unknown backend %q", v.Name, v.Backend)
 }

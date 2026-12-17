@@ -75,6 +75,7 @@ type WorkerFile struct {
 	APIGID            *int     `json:"api_gid"`
 	KeySetFile        string   `json:"key_set_file"`
 	MaxDepth          int      `json:"max_depth"`
+	MaxStallRounds    int      `json:"max_stall_rounds"`
 	Concurrency       int      `json:"concurrency"`
 	ScanInterval      Duration `json:"scan_interval"`
 	HeartbeatInterval Duration `json:"heartbeat_interval"`
@@ -210,6 +211,7 @@ func (f File) WorkerOptions() (WorkerOptions, error) {
 		APIUID:            orNegative(w.APIUID),
 		APIGID:            orNegative(w.APIGID),
 		MaxDepth:          w.MaxDepth,
+		MaxStallRounds:    w.MaxStallRounds,
 		Concurrency:       w.Concurrency,
 		ScanInterval:      time.Duration(w.ScanInterval),
 		HeartbeatInterval: time.Duration(w.HeartbeatInterval),

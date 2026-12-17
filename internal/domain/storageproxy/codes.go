@@ -24,6 +24,9 @@ const (
 	CodeChanged = "changed_during_copy"
 	// CodeTooDeep: a vfolder has directories nested deeper than the worker walks.
 	CodeTooDeep = "too_deep"
+	// CodePurgeStalled: a purge made no progress for several rounds, as it does when a directory of the
+	// vfolder is a mount point or the file system keeps entries the worker cannot list.
+	CodePurgeStalled = "purge_stalled"
 	// CodeInternal: any other failure.
 	CodeInternal = "internal"
 	// CodeBadSignature: the HMAC of the request does not match.

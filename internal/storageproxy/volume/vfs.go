@@ -34,6 +34,9 @@ const (
 	copyChunk    = 16 << 20
 	// defaultMaxDepth is the depth of directories a walk goes down when VFSOptions.MaxDepth is 0.
 	defaultMaxDepth = 64
+	// defaultMaxStallRounds is the number of rounds without progress a purge stands when
+	// VFSOptions.MaxStallRounds is 0.
+	defaultMaxStallRounds = 3
 )
 
 // VFSOptions are the settings of a vfs volume.
@@ -48,9 +51,12 @@ type VFSOptions struct {
 	// Now is the clock of the usage file. Nil means time.Now.
 	Now func() time.Time
 	// MaxDepth is how many directories deep below a vfolder a clone and the usage go. A deeper
-	// vfolder fails a clone with CodeTooDeep and is left out of the usage. A purge has no limit.
-	// Zero means 64.
+	// vfolder fails a clone with CodeTooDeep, and the usage counts it up to the limit. A purge has no
+	// limit. Zero means 64.
 	MaxDepth int
+	// MaxStallRounds is how many rounds in a row a purge may make no progress before it fails with
+	// CodePurgeStalled. Zero means 3.
+	MaxStallRounds int
 	// Log is the logger. Nil means slog.Default.
 	Log *slog.Logger
 }
@@ -66,6 +72,8 @@ type VFS struct {
 	now  func() time.Time
 	// maxDepth bounds the walks.
 	maxDepth int
+	// maxStall bounds the rounds of a purge that make no progress.
+	maxStall int
 	log      *slog.Logger
 	// hook is called by a clone with the path of an entry of the source, after lstat and before the
 	// entry is opened. Tests set it.
@@ -73,8 +81,9 @@ type VFS struct {
 	// beforeDetach is called by a purge with the path of a directory it found, before it moves it.
 	// Tests set it.
 	beforeDetach func(path string)
-	// warned holds the vfolders the usage logged as too deep.
+	// warnMu guards warned.
 	warnMu sync.Mutex
+	// warned holds the vfolders the usage logged as too deep, by directory name.
 	warned map[string]struct{}
 
 	locks keyedLock
@@ -85,8 +94,8 @@ func NewVFS(o VFSOptions) (*VFS, error) {
 	if o.Name == "" {
 		return nil, fmt.Errorf("vfs volume has no name")
 	}
-	if o.MaxDepth < 0 {
-		return nil, fmt.Errorf("vfs volume %q has a negative depth limit", o.Name)
+	if o.MaxDepth < 0 || o.MaxStallRounds < 0 {
+		return nil, fmt.Errorf("vfs volume %q has a negative depth or stall limit", o.Name)
 	}
 	r, err := os.OpenRoot(o.Root)
 	if err != nil {
@@ -104,7 +113,11 @@ func NewVFS(o VFSOptions) (*VFS, error) {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &VFS{name: o.Name, root: r, gid: o.DataGID, now: now, maxDepth: depth, log: log}, nil
+	stall := o.MaxStallRounds
+	if stall == 0 {
+		stall = defaultMaxStallRounds
+	}
+	return &VFS{name: o.Name, root: r, gid: o.DataGID, now: now, maxDepth: depth, maxStall: stall, log: log}, nil
 }
 
 // Close releases the volume root.
@@ -490,7 +503,11 @@ func (v *VFS) PurgeFolder(ctx context.Context, in Purge) error {
 	if err := checkFolderPath(in.Path, in.VFolder); err != nil {
 		return err
 	}
-	return v.locks.do(ctx, in.Path, func() error { return v.purge(ctx, in.Path) })
+	err := v.locks.do(ctx, in.Path, func() error { return v.purge(ctx, in.Path) })
+	if err == nil {
+		v.forgetWarning(in.VFolder.String())
+	}
+	return err
 }
 
 func (v *VFS) purge(ctx context.Context, folder string) error {
@@ -717,6 +734,13 @@ func (v *VFS) warnTooDeep(vfolder string) {
 	if v.firstWarning(vfolder) {
 		v.log.Warn("vfs usage: a vfolder is deeper than the limit and is counted up to it", "volume", v.name, "vfolder", vfolder, "max_depth", v.maxDepth)
 	}
+}
+
+// forgetWarning drops the record of a vfolder, so a vfolder that is purged does not stay in the map.
+func (v *VFS) forgetWarning(vfolder string) {
+	v.warnMu.Lock()
+	defer v.warnMu.Unlock()
+	delete(v.warned, vfolder)
 }
 
 // firstWarning records the vfolder and reports whether it is new.

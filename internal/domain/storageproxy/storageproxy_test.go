@@ -790,6 +790,7 @@ func TestErrorCodesAreValidInAFailedState(t *testing.T) {
 		storageproxy.CodeTargetMismatch, storageproxy.CodeVolumeMismatch, storageproxy.CodeSuperseded,
 		storageproxy.CodeInterrupted,
 		storageproxy.CodeTooDeep,
+		storageproxy.CodePurgeStalled,
 	} {
 		s := storageproxy.OperationState{
 			OperationID: "refresh_usage:vol1:2027-01-15T08:00:00Z", Attempt: 1, KeyVersion: 1,

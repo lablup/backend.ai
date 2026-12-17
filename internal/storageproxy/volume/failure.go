@@ -11,7 +11,8 @@ import (
 )
 
 // This file is an error boundary (.golangci.yml): the one place of the package that tells errors
-// apart with errors.Is. The other files ask isNotExist, isExist and isPermission.
+// apart with errors.Is. The other files ask isNotExist, isExist, isPermission, isNotEmpty, isEOF,
+// isWouldBlock and isTooDeep.
 
 // Failure is an error with the error code of a failed state.
 type Failure struct {

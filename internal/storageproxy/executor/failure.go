@@ -13,8 +13,8 @@ import (
 const codeExpired = "expired"
 
 // This file is the one place of the executor that tells errors apart with errors.Is and
-// errors.As (the error boundary of .golangci.yml): why a request failed its verification, and why
-// an operation failed.
+// errors.As (the error boundary of .golangci.yml): why a request failed its verification, why
+// an operation failed, and whether a file is missing.
 
 // verifyFailure returns the error code and the message of a request that failed Verify.
 func verifyFailure(err error) (code, msg string) {
