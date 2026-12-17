@@ -2,6 +2,8 @@ package storageproxyapi_test
 
 import (
 	"encoding/json"
+	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -30,16 +32,16 @@ func samples() []storageproxy.Request {
 	}
 	return []storageproxy.Request{
 		with(storageproxy.OperationCreateFolder, "create_folder:"+id(2).String(), func(r *storageproxy.Request) {
-			r.VFolderID, r.QuotaScopeID, r.Limit, r.RequesterUID = vf, id(3), 7, 1000
+			r.VFolderID, r.QuotaScopeID, r.Limit, r.RequesterUID = vf, "project:"+id(3).String(), 7, 1000
 		}),
 		with(storageproxy.OperationCloneFolder, "clone_folder:"+id(2).String(), func(r *storageproxy.Request) {
-			r.VFolderID, r.QuotaScopeID, r.CloneSource, r.RequesterUID = vf, id(3), "a/b", 1000
+			r.VFolderID, r.QuotaScopeID, r.CloneSource, r.RequesterUID = vf, "user:"+id(3).String(), "a/b", 1000
 		}),
 		with(storageproxy.OperationPurgeFolder, "purge_folder:"+id(2).String(), func(r *storageproxy.Request) {
 			r.VFolderID, r.Path = vf, "a/b"
 		}),
 		with(storageproxy.OperationCreateUserDirectory, "create_user_directory:"+id(2).String()+":"+id(4).String(), func(r *storageproxy.Request) {
-			r.VFolderID, r.QuotaScopeID, r.Path, r.RequesterUID = vf, id(3), "a/b.users/"+id(4).String(), 2000
+			r.VFolderID, r.QuotaScopeID, r.Path, r.RequesterUID = vf, "project:"+id(3).String(), "a/b.users/"+id(4).String(), 2000
 		}),
 		with(storageproxy.OperationRefreshUsage, "refresh_usage:vol1:2027-01-15T08:00:00Z", func(*storageproxy.Request) {}),
 	}
@@ -132,19 +134,34 @@ func TestGeneratedTypeToVerify(t *testing.T) {
 
 func TestConversionRejectsAnInvalidBody(t *testing.T) {
 	over := int64(1) << 33
-	for name, b := range map[string]gen.CreateFolderRequest{
-		"uid over 32 bits": {
-			OperationId: "create_folder:" + id(2).String(), Attempt: 1, KeyVersion: 1, StorageProxyId: id(1), Volume: "vol1",
-			VfolderId: id(2), QuotaScopeId: id(3), ExpiresAt: 1, RequesterUid: &over,
-		},
-		"operation id of another vfolder": {
-			OperationId: "create_folder:" + id(5).String(), Attempt: 1, KeyVersion: 1, StorageProxyId: id(1), Volume: "vol1",
-			VfolderId: id(2), QuotaScopeId: id(3), ExpiresAt: 1,
-		},
-	} {
-		if _, err := storageproxyapi.CreateFolderRequest(b); err == nil {
-			t.Errorf("%s: accepted", name)
+	base := gen.CreateFolderRequest{
+		Operation: gen.CreateFolder, OperationId: "create_folder:" + id(2).String(), Attempt: 1, KeyVersion: 1,
+		StorageProxyId: id(1), Volume: "vol1", VfolderId: id(2), QuotaScopeId: "project:" + id(3).String(),
+		ExpiresAt: 1, RequesterUid: 1000, Hmac: strings.Repeat("a", 64),
+	}
+	if _, err := storageproxyapi.CreateFolderRequest(base); err != nil {
+		t.Fatalf("the base body: %v", err)
+	}
+	cases := map[string]func(*gen.CreateFolderRequest){
+		"uid over 32 bits":                func(b *gen.CreateFolderRequest) { b.RequesterUid = over },
+		"no uid":                          func(b *gen.CreateFolderRequest) { b.RequesterUid = 0 },
+		"operation id of another vfolder": func(b *gen.CreateFolderRequest) { b.OperationId = "create_folder:" + id(5).String() },
+		"quota scope as a bare id":        func(b *gen.CreateFolderRequest) { b.QuotaScopeId = id(3).String() },
+		"operation of another path":       func(b *gen.CreateFolderRequest) { b.Operation = "purge_folder" },
+	}
+	for name, edit := range cases {
+		b := base
+		edit(&b)
+		if _, err := storageproxyapi.CreateFolderRequest(b); !errors.Is(err, storageproxy.ErrInvalid) {
+			t.Errorf("%s: got %v", name, err)
 		}
+	}
+}
+
+func TestHeartbeat(t *testing.T) {
+	at := time.Unix(1_800_000_000, 0).UTC()
+	if got := storageproxyapi.Heartbeat(storageproxy.Heartbeat{UpdatedAt: at}); !got.UpdatedAt.Equal(at) {
+		t.Fatalf("got %v", got.UpdatedAt)
 	}
 }
 

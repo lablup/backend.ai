@@ -72,13 +72,16 @@ func Operations() []Operation {
 //   - StorageProxyID is the Storage Proxy that runs the request.
 //   - Volume is the volume the operation runs on.
 //   - VFolderID is the vfolder of the operation.
-//   - QuotaScopeID is the quota scope that holds the new vfolder or user directory.
+//   - QuotaScopeID is the quota scope that holds the new vfolder or user directory, `user:<id>`
+//     or `project:<id>` (ParseQuotaScopeID).
+
 //   - CloneSource is the path of the source vfolder, relative to the volume root.
 //   - Limit is the size limit of the quota scope in bytes. Zero means no limit.
 //   - Path is the path the operation works on, relative to the volume root: the vfolder to
 //     purge, or the user directory `<vfolder path>.users/<user id>` to create.
-//   - RequesterUID is the uid that owns the created directory.
-//   - ExpiresAt is the time after which the request is not run, in Unix seconds.
+//   - RequesterUID is the uid that owns the created directory. It is not zero.
+
+// - ExpiresAt is the time after which the request is not run, in Unix seconds.
 type Request struct {
 	OperationID    string           `json:"operation_id"`
 	Operation      Operation        `json:"operation"`
@@ -87,7 +90,7 @@ type Request struct {
 	StorageProxyID uuid.UUID        `json:"storage_proxy_id"`
 	Volume         string           `json:"volume"`
 	VFolderID      entity.VFolderID `json:"vfolder_id"`
-	QuotaScopeID   uuid.UUID        `json:"quota_scope_id"`
+	QuotaScopeID   string           `json:"quota_scope_id"`
 	CloneSource    string           `json:"clone_source"`
 	Limit          int64            `json:"limit"`
 	Path           string           `json:"path"`
@@ -218,20 +221,19 @@ func ruleOf(op Operation) (fieldRule, bool) {
 	switch op {
 	case OperationCreateFolder:
 		return fieldRule{
-			required: fieldVolume | fieldVFolder | fieldQuotaScope,
-			optional: fieldLimit | fieldRequesterUID,
+			required: fieldVolume | fieldVFolder | fieldQuotaScope | fieldRequesterUID,
+			optional: fieldLimit,
 		}, true
 	case OperationCloneFolder:
 		return fieldRule{
-			required: fieldVolume | fieldVFolder | fieldQuotaScope | fieldCloneSource,
-			optional: fieldLimit | fieldRequesterUID,
+			required: fieldVolume | fieldVFolder | fieldQuotaScope | fieldCloneSource | fieldRequesterUID,
+			optional: fieldLimit,
 		}, true
 	case OperationPurgeFolder:
 		return fieldRule{required: fieldVolume | fieldVFolder | fieldPath}, true
 	case OperationCreateUserDirectory:
 		return fieldRule{
-			required: fieldVolume | fieldVFolder | fieldQuotaScope | fieldPath,
-			optional: fieldRequesterUID,
+			required: fieldVolume | fieldVFolder | fieldQuotaScope | fieldPath | fieldRequesterUID,
 		}, true
 	case OperationRefreshUsage:
 		return fieldRule{required: fieldVolume}, true
@@ -247,7 +249,7 @@ func (r Request) present() field {
 	}{
 		{r.Volume != "", fieldVolume},
 		{!r.VFolderID.IsZero(), fieldVFolder},
-		{r.QuotaScopeID != uuid.Nil, fieldQuotaScope},
+		{r.QuotaScopeID != "", fieldQuotaScope},
 		{r.CloneSource != "", fieldCloneSource},
 		{r.Limit != 0, fieldLimit},
 		{r.Path != "", fieldPath},
@@ -295,6 +297,11 @@ func (r Request) Validate() error {
 	}
 	if extra := present &^ (rule.required | rule.optional); extra != 0 {
 		return fmt.Errorf("%w: %s does not take %s", ErrInvalid, r.Operation, fieldNames(extra))
+	}
+	if r.QuotaScopeID != "" {
+		if _, err := ParseQuotaScopeID(r.QuotaScopeID); err != nil {
+			return err
+		}
 	}
 	if r.Volume != "" {
 		if err := validateVolume(r.Volume); err != nil {
@@ -388,7 +395,7 @@ func ValidateRelativePath(p string) error {
 		return fmt.Errorf("%w: path %q", ErrInvalid, p)
 	}
 	for i, seg := range strings.Split(p, "/") {
-		if seg == "" || seg == "." || seg == ".." || (i == 0 && seg == ManagementDir) {
+		if seg == "" || seg == "." || seg == ".." || (i == 0 && strings.EqualFold(seg, ManagementDir)) {
 			return fmt.Errorf("%w: path %q", ErrInvalid, p)
 		}
 	}
@@ -406,6 +413,20 @@ func userDirectoryUser(p string) (uuid.UUID, error) {
 		return uuid.Nil, fmt.Errorf("%w: user directory path %q does not end with a user id", ErrInvalid, p)
 	}
 	return id, nil
+}
+
+// ParseQuotaScopeID checks a quota scope id, `user:<id>` or `project:<id>` with a lower case id,
+// and returns the id.
+func ParseQuotaScopeID(s string) (uuid.UUID, error) {
+	kind, id, ok := strings.Cut(s, ":")
+	if !ok || (kind != "user" && kind != "project") {
+		return uuid.Nil, fmt.Errorf("%w: quota scope id %q is not user:<id> or project:<id>", ErrInvalid, s)
+	}
+	u, err := parseCanonicalUUID(id)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("%w: quota scope id %q: %w", ErrInvalid, s, err)
+	}
+	return u, nil
 }
 
 // canonicalJSON is the JSON of v with no space and no HTML escape.

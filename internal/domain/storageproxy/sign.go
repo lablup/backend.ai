@@ -9,14 +9,18 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 // Errors of the verification, wrapped with the reason. ErrInvalid covers a body that is not
 // a request.
 var (
-	ErrBadSignature = errors.New("storage proxy: signature does not match")
-	ErrExpired      = errors.New("storage proxy: request expired")
-	ErrNameMismatch = errors.New("storage proxy: file name does not match the content")
+	ErrBadSignature   = errors.New("storage proxy: signature does not match")
+	ErrExpired        = errors.New("storage proxy: request expired")
+	ErrNameMismatch   = errors.New("storage proxy: file name does not match the content")
+	ErrTTLTooLong     = errors.New("storage proxy: request expiry is later than the longest ttl")
+	ErrTargetMismatch = errors.New("storage proxy: state is not of the expected Storage Proxy and volume")
 )
 
 const (
@@ -203,17 +207,26 @@ func (v *Verifier) Verify(data []byte, name FileID, now time.Time) (Request, err
 		return Request{}, fmt.Errorf("%w: expired at %d", ErrExpired, s.ExpiresAt)
 	}
 	if s.ExpiresAt > now.Add(v.opts.MaxRequestTTL).Unix() {
-		return Request{}, fmt.Errorf("%w: expires at %d, later than %s from now", ErrInvalid, s.ExpiresAt, v.opts.MaxRequestTTL)
+		return Request{}, fmt.Errorf("%w: expires at %d, later than %s from now", ErrTTLTooLong, s.ExpiresAt, v.opts.MaxRequestTTL)
 	}
 	return s.Request, nil
 }
 
+// ExpectedState is what the Manager worker requested: the file id of the request, and the
+// Storage Proxy and the volume it was for. VerifyState rejects a state of anything else.
+type ExpectedState struct {
+	FileID
+	StorageProxyID uuid.UUID
+	Volume         string
+}
+
 // VerifyState parses the content of a state file in strict JSON, validates the state, finds
-// the key of its version, compares the HMAC in constant time and checks that the file name is
-// the one of the signed operation id and attempt. A state with a wrong HMAC is an error, so
-// the caller never reads `succeeded` from a file the Storage Proxy worker did not write. The
-// state has no expiry.
-func (v *Verifier) VerifyState(data []byte, name FileID) (OperationState, error) {
+// the key of its version, compares the HMAC in constant time and checks that the operation id,
+// the attempt, the storage proxy id and the volume are the expected ones, which the Manager
+// requested. A state with a wrong HMAC is an error, so the caller never reads `succeeded` from
+// a file the Storage Proxy worker did not write. The state has no expiry.
+func (v *Verifier) VerifyState(data []byte, want ExpectedState) (OperationState, error) {
+	name := want.FileID
 	s, err := v.ParseState(data)
 	if err != nil {
 		return OperationState{}, err
@@ -222,15 +235,18 @@ func (v *Verifier) VerifyState(data []byte, name FileID) (OperationState, error)
 	if err != nil {
 		return OperationState{}, err
 	}
-	want, err := key.macState(s.OperationState)
+	sum, err := key.macState(s.OperationState)
 	if err != nil {
 		return OperationState{}, err
 	}
-	if !hmac.Equal([]byte(s.HMAC), []byte(want)) {
+	if !hmac.Equal([]byte(s.HMAC), []byte(sum)) {
 		return OperationState{}, ErrBadSignature
 	}
 	if name.OperationID != s.OperationID || name.Attempt != s.Attempt {
 		return OperationState{}, fmt.Errorf("%w: file %s holds %s", ErrNameMismatch, FileName(name.OperationID, name.Attempt), FileName(s.OperationID, s.Attempt))
+	}
+	if s.StorageProxyID != want.StorageProxyID || s.Volume != want.Volume {
+		return OperationState{}, fmt.Errorf("%w: state of %s on %q", ErrTargetMismatch, s.StorageProxyID, s.Volume)
 	}
 	return s.OperationState, nil
 }

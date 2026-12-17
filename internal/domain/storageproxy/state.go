@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 // State is the state of an operation attempt.
@@ -27,13 +29,15 @@ func States() []State {
 // RelativePath is the path of the vfolder a succeeded create or clone made, relative to the
 // volume root. ErrorCode and Message are set on a failed attempt.
 type OperationState struct {
-	OperationID  string `json:"operation_id"`
-	Attempt      int    `json:"attempt"`
-	KeyVersion   int    `json:"key_version"`
-	State        State  `json:"state"`
-	RelativePath string `json:"relative_path"`
-	ErrorCode    string `json:"error_code"`
-	Message      string `json:"message"`
+	OperationID    string    `json:"operation_id"`
+	Attempt        int       `json:"attempt"`
+	KeyVersion     int       `json:"key_version"`
+	StorageProxyID uuid.UUID `json:"storage_proxy_id"`
+	Volume         string    `json:"volume"`
+	State          State     `json:"state"`
+	RelativePath   string    `json:"relative_path"`
+	ErrorCode      string    `json:"error_code"`
+	Message        string    `json:"message"`
 }
 
 // Validate checks the state and the fields it carries.
@@ -46,6 +50,12 @@ func (s OperationState) Validate() error {
 	}
 	if s.KeyVersion < 1 || s.KeyVersion > maxKeyVersion {
 		return fmt.Errorf("%w: key version %d is not 1 to %d", ErrInvalid, s.KeyVersion, maxKeyVersion)
+	}
+	if s.StorageProxyID == uuid.Nil {
+		return fmt.Errorf("%w: storage proxy id is empty", ErrInvalid)
+	}
+	if err := validateVolume(s.Volume); err != nil {
+		return fmt.Errorf("%w: %w", ErrInvalid, err)
 	}
 	if s.RelativePath != "" {
 		if err := ValidateRelativePath(s.RelativePath); err != nil {
@@ -112,13 +122,8 @@ func (s SignedState) Encode() ([]byte, error) {
 	return json.Marshal(s)
 }
 
-// Heartbeat is the content of the heartbeat file the Storage Proxy worker updates. UpdatedAt
-// is in Unix seconds.
+// Heartbeat is the content of the heartbeat file the Storage Proxy worker updates, and the
+// `updated_at` of the api response: an RFC 3339 time.
 type Heartbeat struct {
-	UpdatedAt int64 `json:"updated_at"`
-}
-
-// Time is the time of the last update.
-func (h Heartbeat) Time() time.Time {
-	return time.Unix(h.UpdatedAt, 0).UTC()
+	UpdatedAt time.Time `json:"updated_at"`
 }

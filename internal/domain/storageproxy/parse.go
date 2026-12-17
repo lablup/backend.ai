@@ -2,6 +2,7 @@ package storageproxy
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 )
@@ -43,6 +44,19 @@ func decodeStrict[T any](limit int, data []byte, v *T) error {
 	return nil
 }
 
+// validateHMAC checks 64 lower case hex characters.
+func validateHMAC(s string) error {
+	if len(s) != 2*sha256.Size {
+		return fmt.Errorf("%w: hmac is not %d lower case hex characters", ErrInvalid, 2*sha256.Size)
+	}
+	for i := range len(s) {
+		if c := s[i]; (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return fmt.Errorf("%w: hmac is not %d lower case hex characters", ErrInvalid, 2*sha256.Size)
+		}
+	}
+	return nil
+}
+
 // ParseRequest parses the content of a request file in strict JSON and validates the request.
 func (p *Parser) ParseRequest(data []byte) (SignedRequest, error) {
 	var s SignedRequest
@@ -50,6 +64,9 @@ func (p *Parser) ParseRequest(data []byte) (SignedRequest, error) {
 		return SignedRequest{}, err
 	}
 	if err := s.Validate(); err != nil {
+		return SignedRequest{}, err
+	}
+	if err := validateHMAC(s.HMAC); err != nil {
 		return SignedRequest{}, err
 	}
 	return s, nil
@@ -64,6 +81,9 @@ func (p *Parser) ParseState(data []byte) (SignedState, error) {
 	if err := s.Validate(); err != nil {
 		return SignedState{}, err
 	}
+	if err := validateHMAC(s.HMAC); err != nil {
+		return SignedState{}, err
+	}
 	return s, nil
 }
 
@@ -73,8 +93,8 @@ func (p *Parser) ParseHeartbeat(data []byte) (Heartbeat, error) {
 	if err := decodeStrict(p.opts.MaxFileSize, data, &h); err != nil {
 		return Heartbeat{}, err
 	}
-	if h.UpdatedAt <= 0 {
-		return Heartbeat{}, fmt.Errorf("%w: updated at %d is not positive", ErrInvalid, h.UpdatedAt)
+	if h.UpdatedAt.IsZero() || h.UpdatedAt.Unix() <= 0 {
+		return Heartbeat{}, fmt.Errorf("%w: updated at %v is not set", ErrInvalid, h.UpdatedAt)
 	}
 	return h, nil
 }

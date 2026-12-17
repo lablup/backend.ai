@@ -17,6 +17,7 @@ func proxyID() uuid.UUID  { return uuid.MustParse("00000000-0000-7000-8000-00000
 func vfolderU() uuid.UUID { return uuid.MustParse("00000000-0000-7000-8000-000000000002") }
 func scope() uuid.UUID    { return uuid.MustParse("00000000-0000-7000-8000-000000000003") }
 func userU() uuid.UUID    { return uuid.MustParse("00000000-0000-7000-8000-000000000004") }
+func scopeID() string     { return "project:" + scope().String() }
 func signedAt() time.Time { return time.Unix(1_800_000_000, 0) }
 func vfolder() entity.VFolderID {
 	return entity.NewID[entity.VFolderKind](vfolderU())
@@ -40,12 +41,12 @@ func requests() map[storageproxy.Operation]storageproxy.Request {
 	return map[storageproxy.Operation]storageproxy.Request{
 		storageproxy.OperationCreateFolder: {
 			OperationID: "create_folder:" + vfolderU().String(), Operation: storageproxy.OperationCreateFolder,
-			Attempt: 1, KeyVersion: 1, StorageProxyID: proxyID(), Volume: "vol1", VFolderID: vfolder(), QuotaScopeID: scope(),
+			Attempt: 1, KeyVersion: 1, StorageProxyID: proxyID(), Volume: "vol1", VFolderID: vfolder(), QuotaScopeID: scopeID(),
 			Limit: 1 << 30, RequesterUID: 1000, ExpiresAt: expires,
 		},
 		storageproxy.OperationCloneFolder: {
 			OperationID: "clone_folder:" + vfolderU().String(), Operation: storageproxy.OperationCloneFolder,
-			Attempt: 2, KeyVersion: 1, StorageProxyID: proxyID(), Volume: "vol1", VFolderID: vfolder(), QuotaScopeID: scope(),
+			Attempt: 2, KeyVersion: 1, StorageProxyID: proxyID(), Volume: "vol1", VFolderID: vfolder(), QuotaScopeID: scopeID(),
 			CloneSource: "ab/cd/source", Limit: 1 << 30, RequesterUID: 1000, ExpiresAt: expires,
 		},
 		storageproxy.OperationPurgeFolder: {
@@ -56,7 +57,7 @@ func requests() map[storageproxy.Operation]storageproxy.Request {
 		storageproxy.OperationCreateUserDirectory: {
 			OperationID: "create_user_directory:" + vfolderU().String() + ":" + userU().String(),
 			Operation:   storageproxy.OperationCreateUserDirectory,
-			Attempt:     1, KeyVersion: 1, StorageProxyID: proxyID(), Volume: "vol1", VFolderID: vfolder(), QuotaScopeID: scope(),
+			Attempt:     1, KeyVersion: 1, StorageProxyID: proxyID(), Volume: "vol1", VFolderID: vfolder(), QuotaScopeID: scopeID(),
 			Path: "ab/cd/target.users/" + userU().String(), RequesterUID: 2000, ExpiresAt: expires,
 		},
 		storageproxy.OperationRefreshUsage: {
@@ -136,7 +137,7 @@ func TestTamperedFieldFailsVerification(t *testing.T) {
 			"storage_proxy_id": other.String(),
 			"volume":           "vol2",
 			"vfolder_id":       other.String(),
-			"quota_scope_id":   other.String(),
+			"quota_scope_id":   "user:" + other.String(),
 			"clone_source":     "ab/other",
 			"limit":            r.Limit + 1,
 			"path":             "ab/other",
@@ -191,12 +192,18 @@ func TestFileNameIsBoundToTheContent(t *testing.T) {
 		}
 	}
 
-	st := storageproxy.OperationState{OperationID: r.OperationID, Attempt: 1, State: storageproxy.StateSucceeded, RelativePath: "ab/cd/x"}
+	st := storageproxy.OperationState{
+		OperationID: r.OperationID, Attempt: 1, StorageProxyID: proxyID(), Volume: "vol1",
+		State: storageproxy.StateSucceeded, RelativePath: "ab/cd/x",
+	}
 	stateData := signedStateFile(t, key, st)
-	if _, err := v.VerifyState(stateData, storageproxy.FileID{OperationID: r.OperationID, Attempt: 2}); !errors.Is(err, storageproxy.ErrNameMismatch) {
+	want := expected(st)
+	want.Attempt = 2
+	if _, err := v.VerifyState(stateData, want); !errors.Is(err, storageproxy.ErrNameMismatch) {
 		t.Errorf("state under attempt 2: got %v", err)
 	}
-	if _, err := v.VerifyState(stateData, storageproxy.FileID{OperationID: r.OperationID, Attempt: 1}); err != nil {
+	want = expected(st)
+	if _, err := v.VerifyState(stateData, want); err != nil {
 		t.Errorf("state under its own name: %v", err)
 	}
 }
@@ -213,6 +220,7 @@ func TestSignatureErrors(t *testing.T) {
 	})
 	for name, edit := range map[string]func(string) string{
 		"upper case hex":  strings.ToUpper,
+		"all zero":        func(s string) string { return strings.Repeat("0", len(s)) },
 		"not hex":         func(string) string { return "zz" },
 		"truncated":       func(s string) string { return s[:len(s)-2] },
 		"empty":           func(string) string { return "" },
@@ -228,7 +236,7 @@ func TestSignatureErrors(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := verifier(t, key).Verify(data, fileID(r), signedAt()); !errors.Is(err, storageproxy.ErrBadSignature) {
+			if _, err := verifier(t, key).Verify(data, fileID(r), signedAt()); !errors.Is(err, wantErr(name)) {
 				t.Fatalf("got %v", err)
 			}
 		})
@@ -296,12 +304,12 @@ func TestMaxRequestTTL(t *testing.T) {
 		t.Fatalf("the longest ttl: %v", err)
 	}
 	x, data = at(10*time.Minute + time.Second)
-	if _, err := v.Verify(data, fileID(x), signedAt()); !errors.Is(err, storageproxy.ErrInvalid) {
+	if _, err := v.Verify(data, fileID(x), signedAt()); !errors.Is(err, storageproxy.ErrTTLTooLong) {
 		t.Fatalf("a ttl over the limit: %v", err)
 	}
 	// The default is one hour.
 	x, data = at(time.Hour + time.Second)
-	if _, err := verifier(t, key).Verify(data, fileID(x), signedAt()); !errors.Is(err, storageproxy.ErrInvalid) {
+	if _, err := verifier(t, key).Verify(data, fileID(x), signedAt()); !errors.Is(err, storageproxy.ErrTTLTooLong) {
 		t.Fatalf("a ttl over the default: %v", err)
 	}
 }
@@ -311,7 +319,7 @@ func TestCanonicalIsStable(t *testing.T) {
 	want := "{\"operation_id\":\"clone_folder:00000000-0000-7000-8000-000000000002\",\"operation\":\"clone_folder\"," +
 		"\"attempt\":2,\"key_version\":1," +
 		"\"storage_proxy_id\":\"00000000-0000-7000-8000-000000000001\",\"volume\":\"vol1\"," +
-		"\"vfolder_id\":\"00000000-0000-7000-8000-000000000002\",\"quota_scope_id\":\"00000000-0000-7000-8000-000000000003\"," +
+		"\"vfolder_id\":\"00000000-0000-7000-8000-000000000002\",\"quota_scope_id\":\"project:00000000-0000-7000-8000-000000000003\"," +
 		"\"clone_source\":\"ab/cd/source\",\"limit\":1073741824,\"path\":\"\",\"requester_uid\":1000,\"expires_at\":1800000060}"
 	got, err := r.Canonical()
 	if err != nil {
@@ -419,6 +427,12 @@ func TestSignRejectsInvalidRequests(t *testing.T) {
 		edit(&r)
 		cases[name] = r
 	}
+	add("create without a requester uid", storageproxy.OperationCreateFolder, func(r *storageproxy.Request) { r.RequesterUID = 0 })
+	add("clone without a requester uid", storageproxy.OperationCloneFolder, func(r *storageproxy.Request) { r.RequesterUID = 0 })
+	add("user directory without a requester uid", storageproxy.OperationCreateUserDirectory, func(r *storageproxy.Request) { r.RequesterUID = 0 })
+	add("quota scope as a bare id", storageproxy.OperationCreateFolder, func(r *storageproxy.Request) { r.QuotaScopeID = scope().String() })
+	add("quota scope of a group", storageproxy.OperationCreateFolder, func(r *storageproxy.Request) { r.QuotaScopeID = "group:" + scope().String() })
+	add("management directory in upper case", storageproxy.OperationPurgeFolder, func(r *storageproxy.Request) { r.Path = ".BAI/requests" })
 	add("no volume", storageproxy.OperationCreateFolder, func(r *storageproxy.Request) { r.Volume = "" })
 	add("no vfolder", storageproxy.OperationPurgeFolder, func(r *storageproxy.Request) { r.VFolderID = entity.VFolderID{} })
 	add("clone without source", storageproxy.OperationCloneFolder, func(r *storageproxy.Request) { r.CloneSource = "" })
@@ -524,9 +538,9 @@ func signedStateFile(t *testing.T, key storageproxy.Key, s storageproxy.Operatio
 func states() map[storageproxy.State]storageproxy.OperationState {
 	id := "create_folder:" + vfolderU().String()
 	return map[storageproxy.State]storageproxy.OperationState{
-		storageproxy.StateRunning:   {OperationID: id, Attempt: 1, State: storageproxy.StateRunning},
-		storageproxy.StateSucceeded: {OperationID: id, Attempt: 1, State: storageproxy.StateSucceeded, RelativePath: "ab/cd/x"},
-		storageproxy.StateFailed:    {OperationID: id, Attempt: 2, State: storageproxy.StateFailed, ErrorCode: "quota_exceeded", Message: "no space"},
+		storageproxy.StateRunning:   {OperationID: id, Attempt: 1, StorageProxyID: proxyID(), Volume: "vol1", State: storageproxy.StateRunning},
+		storageproxy.StateSucceeded: {OperationID: id, Attempt: 1, StorageProxyID: proxyID(), Volume: "vol1", State: storageproxy.StateSucceeded, RelativePath: "ab/cd/x"},
+		storageproxy.StateFailed:    {OperationID: id, Attempt: 2, StorageProxyID: proxyID(), Volume: "vol1", State: storageproxy.StateFailed, ErrorCode: "quota_exceeded", Message: "no space"},
 	}
 }
 
@@ -547,7 +561,7 @@ func TestStateFile(t *testing.T) {
 		if err != nil || parsed.State != st {
 			t.Fatalf("%s: got %+v %v", st, parsed, err)
 		}
-		got, err := v.VerifyState(data, storageproxy.FileID{OperationID: s.OperationID, Attempt: s.Attempt})
+		got, err := v.VerifyState(data, expected(s))
 		s.KeyVersion = 1
 		if err != nil || got != s {
 			t.Fatalf("%s: got %+v %v", st, got, err)
@@ -555,19 +569,19 @@ func TestStateFile(t *testing.T) {
 	}
 	id := "create_folder:" + vfolderU().String()
 	for name, s := range map[string]storageproxy.OperationState{
-		"unknown state":         {OperationID: id, Attempt: 1, KeyVersion: 1, State: "done"},
-		"running with a path":   {OperationID: id, Attempt: 1, KeyVersion: 1, State: storageproxy.StateRunning, RelativePath: "a"},
-		"failed without code":   {OperationID: id, Attempt: 1, KeyVersion: 1, State: storageproxy.StateFailed},
-		"succeeded with error":  {OperationID: id, Attempt: 1, KeyVersion: 1, State: storageproxy.StateSucceeded, ErrorCode: "x"},
-		"path traversal":        {OperationID: id, Attempt: 1, KeyVersion: 1, State: storageproxy.StateSucceeded, RelativePath: "../x"},
-		"management directory":  {OperationID: id, Attempt: 1, KeyVersion: 1, State: storageproxy.StateSucceeded, RelativePath: ".bai/x"},
-		"attempt zero":          {OperationID: id, KeyVersion: 1, State: storageproxy.StateRunning},
-		"bad operation id":      {OperationID: "a", Attempt: 1, KeyVersion: 1, State: storageproxy.StateRunning},
+		"unknown state":         {OperationID: id, Attempt: 1, KeyVersion: 1, StorageProxyID: proxyID(), Volume: "vol1", State: "done"},
+		"running with a path":   {OperationID: id, Attempt: 1, KeyVersion: 1, StorageProxyID: proxyID(), Volume: "vol1", State: storageproxy.StateRunning, RelativePath: "a"},
+		"failed without code":   {OperationID: id, Attempt: 1, KeyVersion: 1, StorageProxyID: proxyID(), Volume: "vol1", State: storageproxy.StateFailed},
+		"succeeded with error":  {OperationID: id, Attempt: 1, KeyVersion: 1, StorageProxyID: proxyID(), Volume: "vol1", State: storageproxy.StateSucceeded, ErrorCode: "x"},
+		"path traversal":        {OperationID: id, Attempt: 1, KeyVersion: 1, StorageProxyID: proxyID(), Volume: "vol1", State: storageproxy.StateSucceeded, RelativePath: "../x"},
+		"management directory":  {OperationID: id, Attempt: 1, KeyVersion: 1, StorageProxyID: proxyID(), Volume: "vol1", State: storageproxy.StateSucceeded, RelativePath: ".bai/x"},
+		"attempt zero":          {OperationID: id, KeyVersion: 1, StorageProxyID: proxyID(), Volume: "vol1", State: storageproxy.StateRunning},
+		"bad operation id":      {OperationID: "a", Attempt: 1, KeyVersion: 1, StorageProxyID: proxyID(), Volume: "vol1", State: storageproxy.StateRunning},
 		"no key version":        {OperationID: id, Attempt: 1, State: storageproxy.StateRunning},
-		"message with newline":  {OperationID: id, Attempt: 1, KeyVersion: 1, State: storageproxy.StateFailed, ErrorCode: "x", Message: "a\nb"},
-		"message not utf-8":     {OperationID: id, Attempt: 1, KeyVersion: 1, State: storageproxy.StateFailed, ErrorCode: "x", Message: "a\xffb"},
-		"message too long":      {OperationID: id, Attempt: 1, KeyVersion: 1, State: storageproxy.StateFailed, ErrorCode: "x", Message: strings.Repeat("a", 5000)},
-		"error code with space": {OperationID: id, Attempt: 1, KeyVersion: 1, State: storageproxy.StateFailed, ErrorCode: "a b"},
+		"message with newline":  {OperationID: id, Attempt: 1, KeyVersion: 1, StorageProxyID: proxyID(), Volume: "vol1", State: storageproxy.StateFailed, ErrorCode: "x", Message: "a\nb"},
+		"message not utf-8":     {OperationID: id, Attempt: 1, KeyVersion: 1, StorageProxyID: proxyID(), Volume: "vol1", State: storageproxy.StateFailed, ErrorCode: "x", Message: "a\xffb"},
+		"message too long":      {OperationID: id, Attempt: 1, KeyVersion: 1, StorageProxyID: proxyID(), Volume: "vol1", State: storageproxy.StateFailed, ErrorCode: "x", Message: strings.Repeat("a", 5000)},
+		"error code with space": {OperationID: id, Attempt: 1, KeyVersion: 1, StorageProxyID: proxyID(), Volume: "vol1", State: storageproxy.StateFailed, ErrorCode: "a b"},
 	} {
 		if err := s.Validate(); !errors.Is(err, storageproxy.ErrInvalid) {
 			t.Errorf("%s: got %v", name, err)
@@ -589,7 +603,7 @@ func TestStateVerification(t *testing.T) {
 		t.Fatal(err)
 	}
 	succeeded := states()[storageproxy.StateSucceeded]
-	name := storageproxy.FileID{OperationID: succeeded.OperationID, Attempt: succeeded.Attempt}
+	name := expected(succeeded)
 	data := signedStateFile(t, key, succeeded)
 
 	// Every field of a state, set to another value with the HMAC left, is not read.
@@ -598,14 +612,16 @@ func TestStateVerification(t *testing.T) {
 		t.Fatal(err)
 	}
 	changes := map[string]any{
-		"operation_id":  "create_folder:" + scope().String(),
-		"attempt":       2,
-		"key_version":   2,
-		"state":         string(storageproxy.StateFailed),
-		"relative_path": "ab/cd/y",
-		"error_code":    "x",
-		"message":       "x",
-		"hmac":          strings.Repeat("0", 64),
+		"operation_id":     "create_folder:" + scope().String(),
+		"attempt":          2,
+		"key_version":      2,
+		"storage_proxy_id": scope().String(),
+		"volume":           "vol2",
+		"state":            string(storageproxy.StateFailed),
+		"relative_path":    "ab/cd/y",
+		"error_code":       "x",
+		"message":          "x",
+		"hmac":             strings.Repeat("0", 64),
 	}
 	for field, value := range changes {
 		tampered := map[string]any{}
@@ -641,14 +657,14 @@ func TestStateVerification(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		forged := `{"operation_id":"` + succeeded.OperationID + `","attempt":1,"key_version":1,"state":"succeeded","relative_path":"ab/cd/x","error_code":"","message":"","hmac":"` + req.HMAC + `"}`
+		forged := `{"operation_id":"` + succeeded.OperationID + `","attempt":1,"key_version":1,"storage_proxy_id":"` + proxyID().String() + `","volume":"vol1","state":"succeeded","relative_path":"ab/cd/x","error_code":"","message":"","hmac":"` + req.HMAC + `"}`
 		if _, err := v.VerifyState([]byte(forged), name); !errors.Is(err, storageproxy.ErrBadSignature) {
 			t.Fatalf("got %v", err)
 		}
 	})
 	t.Run("no signature", func(t *testing.T) {
-		body := `{"operation_id":"` + succeeded.OperationID + `","attempt":1,"key_version":1,"state":"succeeded","relative_path":"ab/cd/x","error_code":"","message":""}`
-		if _, err := v.VerifyState([]byte(body), name); !errors.Is(err, storageproxy.ErrBadSignature) {
+		body := `{"operation_id":"` + succeeded.OperationID + `","attempt":1,"key_version":1,"storage_proxy_id":"` + proxyID().String() + `","volume":"vol1","state":"succeeded","relative_path":"ab/cd/x","error_code":"","message":""}`
+		if _, err := v.VerifyState([]byte(body), name); !errors.Is(err, storageproxy.ErrInvalid) {
 			t.Fatalf("got %v", err)
 		}
 	})
@@ -672,11 +688,11 @@ func TestHeartbeat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := p.ParseHeartbeat([]byte(`{"updated_at":1800000000}`))
-	if err != nil || !h.Time().Equal(signedAt()) {
+	h, err := p.ParseHeartbeat([]byte(`{"updated_at":"2027-01-15T08:00:00Z"}`))
+	if err != nil || !h.UpdatedAt.Equal(signedAt()) {
 		t.Fatalf("got %+v %v", h, err)
 	}
-	for _, bad := range []string{`{}`, `{"updated_at":0}`, `{"updated_at":1,"x":2}`, `1`} {
+	for _, bad := range []string{`{}`, `{"updated_at":null}`, `{"updated_at":0}`, `{"updated_at":"1970-01-01T00:00:00Z"}`, `{"updated_at":"2027-01-15T08:00:00Z","x":2}`, `1`} {
 		if _, err := p.ParseHeartbeat([]byte(bad)); err == nil {
 			t.Errorf("%s: accepted", bad)
 		}
@@ -698,5 +714,69 @@ func TestOptions(t *testing.T) {
 		if _, err := storageproxy.NewVerifier([]storageproxy.Key{testKey(t, 1, 1)}, o); err == nil {
 			t.Errorf("%+v: verifier accepted", o)
 		}
+	}
+}
+
+// wantErr is the error of a damaged HMAC: a well formed one that does not match is a bad
+// signature, and one that is not 64 lower case hex characters is an invalid file.
+func wantErr(name string) error {
+	if name == "all zero" {
+		return storageproxy.ErrBadSignature
+	}
+	return storageproxy.ErrInvalid
+}
+
+func expected(s storageproxy.OperationState) storageproxy.ExpectedState {
+	return storageproxy.ExpectedState{
+		FileID:         storageproxy.FileID{OperationID: s.OperationID, Attempt: s.Attempt},
+		StorageProxyID: s.StorageProxyID,
+		Volume:         s.Volume,
+	}
+}
+
+func TestStateIsOfTheRequestedTarget(t *testing.T) {
+	key := testKey(t, 1, 1)
+	v := verifier(t, key)
+	s := states()[storageproxy.StateSucceeded]
+	data := signedStateFile(t, key, s)
+	want := expected(s)
+	if _, err := v.VerifyState(data, want); err != nil {
+		t.Fatal(err)
+	}
+	other := want
+	other.StorageProxyID = scope()
+	if _, err := v.VerifyState(data, other); !errors.Is(err, storageproxy.ErrTargetMismatch) {
+		t.Errorf("another storage proxy: %v", err)
+	}
+	other = want
+	other.Volume = "vol2"
+	if _, err := v.VerifyState(data, other); !errors.Is(err, storageproxy.ErrTargetMismatch) {
+		t.Errorf("another volume: %v", err)
+	}
+}
+
+func TestQuotaScopeID(t *testing.T) {
+	for _, good := range []string{"user:" + userU().String(), "project:" + scope().String()} {
+		if _, err := storageproxy.ParseQuotaScopeID(good); err != nil {
+			t.Errorf("%q: %v", good, err)
+		}
+	}
+	for _, bad := range []string{
+		"", scope().String(), "group:" + scope().String(), "user:", "user:x", "User:" + scope().String(),
+		"project:00000000-0000-7000-8000-00000000000A", "project:" + scope().String() + "x", ":" + scope().String(),
+		"user:00000000-0000-0000-0000-000000000000",
+	} {
+		if _, err := storageproxy.ParseQuotaScopeID(bad); !errors.Is(err, storageproxy.ErrInvalid) {
+			t.Errorf("%q: got %v", bad, err)
+		}
+	}
+}
+
+func TestErrorCodes(t *testing.T) {
+	if got := storageproxy.NewRequestConflict().Code(); got != "storage-proxy-request_create_conflict" {
+		t.Errorf("got %s", got)
+	}
+	if got := storageproxy.NewProxyIDMismatch().Code(); got != "storage-proxy-id_create_conflict" {
+		t.Errorf("got %s", got)
 	}
 }

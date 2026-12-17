@@ -4,25 +4,43 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/google/uuid"
+
 	"github.com/lablup/backend.ai/internal/api/storageproxy/gen"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/storageproxy"
 )
 
-// signed is the part of a request body every operation has.
-func signed(op storageproxy.Operation, body gen.OperationRequestBase) storageproxy.SignedRequest {
+// head is the part of a request body every operation has, and the operation the body names.
+type head struct {
+	operation      string
+	operationID    string
+	attempt        int
+	keyVersion     int
+	storageProxyID uuid.UUID
+	volume         string
+	expiresAt      int64
+	hmac           string
+}
+
+// signed returns the request of the operation a path serves, with the fields of head. It
+// rejects a body whose operation is not that of the path.
+func (h head) signed(op storageproxy.Operation) (storageproxy.SignedRequest, error) {
+	if h.operation != string(op) {
+		return storageproxy.SignedRequest{}, fmt.Errorf("%w: operation %q on the path of %s", storageproxy.ErrInvalid, h.operation, op)
+	}
 	return storageproxy.SignedRequest{
 		Request: storageproxy.Request{
-			OperationID:    body.OperationId,
+			OperationID:    h.operationID,
 			Operation:      op,
-			Attempt:        body.Attempt,
-			KeyVersion:     body.KeyVersion,
-			StorageProxyID: body.StorageProxyId,
-			Volume:         body.Volume,
-			ExpiresAt:      body.ExpiresAt,
+			Attempt:        h.attempt,
+			KeyVersion:     h.keyVersion,
+			StorageProxyID: h.storageProxyID,
+			Volume:         h.volume,
+			ExpiresAt:      h.expiresAt,
 		},
-		HMAC: body.Hmac,
-	}
+		HMAC: h.hmac,
+	}, nil
 }
 
 func finish(s storageproxy.SignedRequest) (storageproxy.SignedRequest, error) {
@@ -32,14 +50,11 @@ func finish(s storageproxy.SignedRequest) (storageproxy.SignedRequest, error) {
 	return s, nil
 }
 
-func uid(v *gen.RequesterUID) (uint32, error) {
-	if v == nil {
-		return 0, nil
+func uid(v gen.RequesterUID) (uint32, error) {
+	if v < 0 || v > math.MaxUint32 {
+		return 0, fmt.Errorf("%w: requester uid %d", storageproxy.ErrInvalid, v)
 	}
-	if *v < 0 || *v > math.MaxUint32 {
-		return 0, fmt.Errorf("%w: requester uid %d", storageproxy.ErrInvalid, *v)
-	}
-	return uint32(*v), nil
+	return uint32(v), nil
 }
 
 func limit(v *gen.QuotaLimit) int64 {
@@ -52,11 +67,12 @@ func limit(v *gen.QuotaLimit) int64 {
 // CreateFolderRequest converts the body of createFolder to the signed request that goes to
 // the request file. It validates the request, not the HMAC.
 func CreateFolderRequest(b gen.CreateFolderRequest) (storageproxy.SignedRequest, error) {
-	s := signed(storageproxy.OperationCreateFolder, gen.OperationRequestBase{
-		Attempt: b.Attempt, ExpiresAt: b.ExpiresAt, Hmac: b.Hmac, KeyVersion: b.KeyVersion,
-		OperationId: b.OperationId, StorageProxyId: b.StorageProxyId, Volume: b.Volume,
-	})
-	var err error
+	s, err := head{
+		string(b.Operation), b.OperationId, b.Attempt, b.KeyVersion, b.StorageProxyId, b.Volume, b.ExpiresAt, b.Hmac,
+	}.signed(storageproxy.OperationCreateFolder)
+	if err != nil {
+		return s, err
+	}
 	if s.RequesterUID, err = uid(b.RequesterUid); err != nil {
 		return storageproxy.SignedRequest{}, err
 	}
@@ -68,11 +84,12 @@ func CreateFolderRequest(b gen.CreateFolderRequest) (storageproxy.SignedRequest,
 
 // CloneFolderRequest converts the body of cloneFolder, as CreateFolderRequest.
 func CloneFolderRequest(b gen.CloneFolderRequest) (storageproxy.SignedRequest, error) {
-	s := signed(storageproxy.OperationCloneFolder, gen.OperationRequestBase{
-		Attempt: b.Attempt, ExpiresAt: b.ExpiresAt, Hmac: b.Hmac, KeyVersion: b.KeyVersion,
-		OperationId: b.OperationId, StorageProxyId: b.StorageProxyId, Volume: b.Volume,
-	})
-	var err error
+	s, err := head{
+		string(b.Operation), b.OperationId, b.Attempt, b.KeyVersion, b.StorageProxyId, b.Volume, b.ExpiresAt, b.Hmac,
+	}.signed(storageproxy.OperationCloneFolder)
+	if err != nil {
+		return s, err
+	}
 	if s.RequesterUID, err = uid(b.RequesterUid); err != nil {
 		return storageproxy.SignedRequest{}, err
 	}
@@ -85,10 +102,12 @@ func CloneFolderRequest(b gen.CloneFolderRequest) (storageproxy.SignedRequest, e
 
 // PurgeFolderRequest converts the body of purgeFolder, as CreateFolderRequest.
 func PurgeFolderRequest(b gen.PurgeFolderRequest) (storageproxy.SignedRequest, error) {
-	s := signed(storageproxy.OperationPurgeFolder, gen.OperationRequestBase{
-		Attempt: b.Attempt, ExpiresAt: b.ExpiresAt, Hmac: b.Hmac, KeyVersion: b.KeyVersion,
-		OperationId: b.OperationId, StorageProxyId: b.StorageProxyId, Volume: b.Volume,
-	})
+	s, err := head{
+		string(b.Operation), b.OperationId, b.Attempt, b.KeyVersion, b.StorageProxyId, b.Volume, b.ExpiresAt, b.Hmac,
+	}.signed(storageproxy.OperationPurgeFolder)
+	if err != nil {
+		return s, err
+	}
 	s.VFolderID = entity.NewID[entity.VFolderKind](b.VfolderId)
 	s.Path = b.Path
 	return finish(s)
@@ -96,11 +115,12 @@ func PurgeFolderRequest(b gen.PurgeFolderRequest) (storageproxy.SignedRequest, e
 
 // CreateUserDirectoryRequest converts the body of createUserDirectory, as CreateFolderRequest.
 func CreateUserDirectoryRequest(b gen.CreateUserDirectoryRequest) (storageproxy.SignedRequest, error) {
-	s := signed(storageproxy.OperationCreateUserDirectory, gen.OperationRequestBase{
-		Attempt: b.Attempt, ExpiresAt: b.ExpiresAt, Hmac: b.Hmac, KeyVersion: b.KeyVersion,
-		OperationId: b.OperationId, StorageProxyId: b.StorageProxyId, Volume: b.Volume,
-	})
-	var err error
+	s, err := head{
+		string(b.Operation), b.OperationId, b.Attempt, b.KeyVersion, b.StorageProxyId, b.Volume, b.ExpiresAt, b.Hmac,
+	}.signed(storageproxy.OperationCreateUserDirectory)
+	if err != nil {
+		return s, err
+	}
 	if s.RequesterUID, err = uid(b.RequesterUid); err != nil {
 		return storageproxy.SignedRequest{}, err
 	}
@@ -112,10 +132,13 @@ func CreateUserDirectoryRequest(b gen.CreateUserDirectoryRequest) (storageproxy.
 
 // RefreshUsageRequest converts the body of refreshUsage, as CreateFolderRequest.
 func RefreshUsageRequest(b gen.RefreshUsageRequest) (storageproxy.SignedRequest, error) {
-	return finish(signed(storageproxy.OperationRefreshUsage, gen.OperationRequestBase{
-		Attempt: b.Attempt, ExpiresAt: b.ExpiresAt, Hmac: b.Hmac, KeyVersion: b.KeyVersion,
-		OperationId: b.OperationId, StorageProxyId: b.StorageProxyId, Volume: b.Volume,
-	}))
+	s, err := head{
+		string(b.Operation), b.OperationId, b.Attempt, b.KeyVersion, b.StorageProxyId, b.Volume, b.ExpiresAt, b.Hmac,
+	}.signed(storageproxy.OperationRefreshUsage)
+	if err != nil {
+		return s, err
+	}
+	return finish(s)
 }
 
 // OperationIDs checks the format of every operation id of the body of listOperations with
@@ -127,4 +150,9 @@ func OperationIDs(b gen.ListOperationsRequest) ([]string, error) {
 		}
 	}
 	return b.OperationIds, nil
+}
+
+// Heartbeat converts the heartbeat file to the response field: both are an RFC 3339 time.
+func Heartbeat(h storageproxy.Heartbeat) gen.Heartbeat {
+	return gen.Heartbeat{UpdatedAt: h.UpdatedAt}
 }

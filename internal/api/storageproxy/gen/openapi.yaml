@@ -17,10 +17,13 @@ components:
                 - clone_folder
               type: string
             quota_scope_id:
-              format: uuid
+              description: The quota scope, `user:<id>` or `project:<id>` with a lower case id.
+              maxLength: 44
+              minLength: 1
+              pattern: ^(user|project):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
               type: string
               x-oapi-codegen-extra-tags:
-                validate: required
+                validate: min=1,max=44
             requester_uid:
               $ref: '#/components/schemas/RequesterUID'
             vfolder_id:
@@ -33,6 +36,7 @@ components:
             - vfolder_id
             - quota_scope_id
             - clone_source
+            - requester_uid
           type: object
       description: Copy a vfolder into a new one. The Storage Proxy worker decides the path of the new vfolder; a succeeded attempt carries it as relative_path.
     CreateFolderRequest:
@@ -46,10 +50,13 @@ components:
                 - create_folder
               type: string
             quota_scope_id:
-              format: uuid
+              description: The quota scope, `user:<id>` or `project:<id>` with a lower case id.
+              maxLength: 44
+              minLength: 1
+              pattern: ^(user|project):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
               type: string
               x-oapi-codegen-extra-tags:
-                validate: required
+                validate: min=1,max=44
             requester_uid:
               $ref: '#/components/schemas/RequesterUID'
             vfolder_id:
@@ -61,6 +68,7 @@ components:
             - operation
             - vfolder_id
             - quota_scope_id
+            - requester_uid
           type: object
       description: Create a vfolder. The Storage Proxy worker decides the path; a succeeded attempt carries it as relative_path.
     CreateUserDirectoryRequest:
@@ -78,10 +86,13 @@ components:
               pattern: ^[^/\\\x00-\x1f\x7f][^\\\x00-\x1f\x7f]*$
               type: string
             quota_scope_id:
-              format: uuid
+              description: The quota scope, `user:<id>` or `project:<id>` with a lower case id.
+              maxLength: 44
+              minLength: 1
+              pattern: ^(user|project):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
               type: string
               x-oapi-codegen-extra-tags:
-                validate: required
+                validate: min=1,max=44
             requester_uid:
               $ref: '#/components/schemas/RequesterUID'
             vfolder_id:
@@ -94,6 +105,7 @@ components:
             - vfolder_id
             - quota_scope_id
             - path
+            - requester_uid
           type: object
       description: Create the directory of a user in a vfolder, or check and fix the mode of an existing one. requester_uid is the uid of the user.
     FieldError:
@@ -235,6 +247,7 @@ components:
           type: integer
         error_code:
           description: Set on a failed attempt.
+          maxLength: 64
           type: string
         hmac:
           description: Lower case hex HMAC-SHA256 of the normalized state with the worker key, under the state context.
@@ -244,6 +257,7 @@ components:
           type: integer
         message:
           description: Set on a failed attempt.
+          maxLength: 4096
           type: string
         operation_id:
           type: string
@@ -257,10 +271,19 @@ components:
             - succeeded
             - failed
           type: string
+        storage_proxy_id:
+          description: The Storage Proxy the state is of.
+          format: uuid
+          type: string
+        volume:
+          description: The volume the state is of.
+          type: string
       required:
         - operation_id
         - attempt
         - key_version
+        - storage_proxy_id
+        - volume
         - state
         - hmac
       type: object
@@ -336,12 +359,12 @@ components:
           required:
             - operation
           type: object
-      description: Compute the usage of the volume per quota scope. The operation id is `refresh_usage:<volume id>:<request time>`. The Storage Proxy worker runs only the latest of several requests for a volume.
+      description: Compute the usage of the volume per quota scope. The operation id is `refresh_usage:<volume>:<request time>`, with the volume name. The Storage Proxy worker runs only the latest of several requests for a volume.
     RequesterUID:
-      description: The uid that owns the created directory. Leave it out or 0 and the Storage Proxy worker fails the operation.
+      description: The uid that owns the created directory. It is not zero.
       format: int64
       maximum: 4294967295
-      minimum: 0
+      minimum: 1
       type: integer
 info:
   title: storage-proxy
@@ -350,7 +373,7 @@ openapi: 3.0.3
 paths:
   /v1/folders:
     post:
-      description: Authenticated with a component token. The Storage Proxy api checks the form of the body, with no HMAC check (it has no key), and writes the request file `.bai/requests/<operation_id>.<attempt>` with an exclusive create. The same file name with the same bytes is accepted again (202). The same file name with other bytes is 409. A request whose operation has a state file is never run again (409); a retry is a new attempt number.
+      description: 'Authenticated with a component token. The Storage Proxy api checks the form of the body, with no HMAC check (it has no key), and writes the request file `.bai/requests/<operation_id>.<attempt>` with an exclusive create. The unit is the file name. The same bytes under a name that exists are accepted again (202), even when the operation has a state file, and the operation is not run again. Other bytes under that name are 409. A new attempt number is a new file and is accepted. A key version the Storage Proxy worker does not hold is not rejected here: the worker reports it as a failed state.'
       operationId: createFolder
       requestBody:
         content:
@@ -364,13 +387,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OperationAccepted'
-          description: The request is a file in the requests directory, new or the same bytes as before, with the heartbeat of the Storage Proxy worker.
+          description: The request file exists with these bytes, new or already there, with the heartbeat of the Storage Proxy worker.
         "400":
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: A field broke an input rule, or the HMAC key version is unknown to the Storage Proxy.
+          description: A field broke an input rule.
         "401":
           content:
             application/problem+json:
@@ -394,19 +417,13 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: A request file of the same name has other bytes, or the operation already has a state file.
-        "421":
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: storage_proxy_id is not this Storage Proxy.
+          description: The request file of the same name has other bytes (error_code storage-proxy-request_create_conflict), or storage_proxy_id is not this Storage Proxy (error_code storage-proxy-id_create_conflict).
       summary: Request the creation of a vfolder.
       tags:
         - storage-proxy
   /v1/folders/clone:
     post:
-      description: Authenticated with a component token. The Storage Proxy api checks the form of the body, with no HMAC check (it has no key), and writes the request file `.bai/requests/<operation_id>.<attempt>` with an exclusive create. The same file name with the same bytes is accepted again (202). The same file name with other bytes is 409. A request whose operation has a state file is never run again (409); a retry is a new attempt number.
+      description: 'Authenticated with a component token. The Storage Proxy api checks the form of the body, with no HMAC check (it has no key), and writes the request file `.bai/requests/<operation_id>.<attempt>` with an exclusive create. The unit is the file name. The same bytes under a name that exists are accepted again (202), even when the operation has a state file, and the operation is not run again. Other bytes under that name are 409. A new attempt number is a new file and is accepted. A key version the Storage Proxy worker does not hold is not rejected here: the worker reports it as a failed state.'
       operationId: cloneFolder
       requestBody:
         content:
@@ -420,13 +437,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OperationAccepted'
-          description: The request is a file in the requests directory, new or the same bytes as before, with the heartbeat of the Storage Proxy worker.
+          description: The request file exists with these bytes, new or already there, with the heartbeat of the Storage Proxy worker.
         "400":
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: A field broke an input rule, or the HMAC key version is unknown to the Storage Proxy.
+          description: A field broke an input rule.
         "401":
           content:
             application/problem+json:
@@ -450,19 +467,13 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: A request file of the same name has other bytes, or the operation already has a state file.
-        "421":
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: storage_proxy_id is not this Storage Proxy.
+          description: The request file of the same name has other bytes (error_code storage-proxy-request_create_conflict), or storage_proxy_id is not this Storage Proxy (error_code storage-proxy-id_create_conflict).
       summary: Request the copy of a vfolder into a new one.
       tags:
         - storage-proxy
   /v1/folders/purge:
     post:
-      description: Authenticated with a component token. The Storage Proxy api checks the form of the body, with no HMAC check (it has no key), and writes the request file `.bai/requests/<operation_id>.<attempt>` with an exclusive create. The same file name with the same bytes is accepted again (202). The same file name with other bytes is 409. A request whose operation has a state file is never run again (409); a retry is a new attempt number.
+      description: 'Authenticated with a component token. The Storage Proxy api checks the form of the body, with no HMAC check (it has no key), and writes the request file `.bai/requests/<operation_id>.<attempt>` with an exclusive create. The unit is the file name. The same bytes under a name that exists are accepted again (202), even when the operation has a state file, and the operation is not run again. Other bytes under that name are 409. A new attempt number is a new file and is accepted. A key version the Storage Proxy worker does not hold is not rejected here: the worker reports it as a failed state.'
       operationId: purgeFolder
       requestBody:
         content:
@@ -476,13 +487,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OperationAccepted'
-          description: The request is a file in the requests directory, new or the same bytes as before, with the heartbeat of the Storage Proxy worker.
+          description: The request file exists with these bytes, new or already there, with the heartbeat of the Storage Proxy worker.
         "400":
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: A field broke an input rule, or the HMAC key version is unknown to the Storage Proxy.
+          description: A field broke an input rule.
         "401":
           content:
             application/problem+json:
@@ -506,13 +517,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: A request file of the same name has other bytes, or the operation already has a state file.
-        "421":
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: storage_proxy_id is not this Storage Proxy.
+          description: The request file of the same name has other bytes (error_code storage-proxy-request_create_conflict), or storage_proxy_id is not this Storage Proxy (error_code storage-proxy-id_create_conflict).
       summary: Request the deletion of a vfolder.
       tags:
         - storage-proxy
@@ -543,7 +548,7 @@ paths:
         - storage-proxy
   /v1/operations/search:
     post:
-      description: A query, with no request file and no HMAC. The Manager worker runs it to record the state of the operations it requested and to see the heartbeat. Each state is passed through as the Storage Proxy worker signed it; the Manager worker verifies it.
+      description: A query, with no request file and no HMAC. The Manager worker runs it to record the state of the operations it requested and to see the heartbeat. Each state is passed through as the Storage Proxy worker signed it; the Manager worker verifies it against what it requested.
       operationId: listOperations
       requestBody:
         content:
@@ -581,7 +586,7 @@ paths:
         - storage-proxy
   /v1/usage/refresh:
     post:
-      description: Authenticated with a component token. The Storage Proxy api checks the form of the body, with no HMAC check (it has no key), and writes the request file `.bai/requests/<operation_id>.<attempt>` with an exclusive create. The same file name with the same bytes is accepted again (202). The same file name with other bytes is 409. A request whose operation has a state file is never run again (409); a retry is a new attempt number.
+      description: 'Authenticated with a component token. The Storage Proxy api checks the form of the body, with no HMAC check (it has no key), and writes the request file `.bai/requests/<operation_id>.<attempt>` with an exclusive create. The unit is the file name. The same bytes under a name that exists are accepted again (202), even when the operation has a state file, and the operation is not run again. Other bytes under that name are 409. A new attempt number is a new file and is accepted. A key version the Storage Proxy worker does not hold is not rejected here: the worker reports it as a failed state.'
       operationId: refreshUsage
       requestBody:
         content:
@@ -595,13 +600,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OperationAccepted'
-          description: The request is a file in the requests directory, new or the same bytes as before, with the heartbeat of the Storage Proxy worker.
+          description: The request file exists with these bytes, new or already there, with the heartbeat of the Storage Proxy worker.
         "400":
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: A field broke an input rule, or the HMAC key version is unknown to the Storage Proxy.
+          description: A field broke an input rule.
         "401":
           content:
             application/problem+json:
@@ -625,19 +630,13 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: A request file of the same name has other bytes, or the operation already has a state file.
-        "421":
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: storage_proxy_id is not this Storage Proxy.
+          description: The request file of the same name has other bytes (error_code storage-proxy-request_create_conflict), or storage_proxy_id is not this Storage Proxy (error_code storage-proxy-id_create_conflict).
       summary: Request the computation of the usage of a volume.
       tags:
         - storage-proxy
   /v1/user-directories:
     post:
-      description: Authenticated with a component token. The Storage Proxy api checks the form of the body, with no HMAC check (it has no key), and writes the request file `.bai/requests/<operation_id>.<attempt>` with an exclusive create. The same file name with the same bytes is accepted again (202). The same file name with other bytes is 409. A request whose operation has a state file is never run again (409); a retry is a new attempt number.
+      description: 'Authenticated with a component token. The Storage Proxy api checks the form of the body, with no HMAC check (it has no key), and writes the request file `.bai/requests/<operation_id>.<attempt>` with an exclusive create. The unit is the file name. The same bytes under a name that exists are accepted again (202), even when the operation has a state file, and the operation is not run again. Other bytes under that name are 409. A new attempt number is a new file and is accepted. A key version the Storage Proxy worker does not hold is not rejected here: the worker reports it as a failed state.'
       operationId: createUserDirectory
       requestBody:
         content:
@@ -651,13 +650,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OperationAccepted'
-          description: The request is a file in the requests directory, new or the same bytes as before, with the heartbeat of the Storage Proxy worker.
+          description: The request file exists with these bytes, new or already there, with the heartbeat of the Storage Proxy worker.
         "400":
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: A field broke an input rule, or the HMAC key version is unknown to the Storage Proxy.
+          description: A field broke an input rule.
         "401":
           content:
             application/problem+json:
@@ -681,13 +680,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: A request file of the same name has other bytes, or the operation already has a state file.
-        "421":
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: storage_proxy_id is not this Storage Proxy.
+          description: The request file of the same name has other bytes (error_code storage-proxy-request_create_conflict), or storage_proxy_id is not this Storage Proxy (error_code storage-proxy-id_create_conflict).
       summary: Request the creation of the directory of a user in a vfolder.
       tags:
         - storage-proxy

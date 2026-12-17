@@ -134,11 +134,13 @@ type CloneFolderRequest struct {
 	Operation CloneFolderRequestOperation `json:"operation"`
 
 	// OperationId The idempotency key: `<operation>:<vfolder id>`, `create_user_directory:<vfolder id>:<user id>` or `refresh_usage:<volume>:<time as 2006-01-02T15:04:05Z>`, at most 128 characters. ids are lower case.
-	OperationId  string             `json:"operation_id" validate:"min=1,max=128"`
-	QuotaScopeId openapi_types.UUID `json:"quota_scope_id" validate:"required"`
+	OperationId string `json:"operation_id" validate:"min=1,max=128"`
 
-	// RequesterUid The uid that owns the created directory. Leave it out or 0 and the Storage Proxy worker fails the operation.
-	RequesterUid *RequesterUID `json:"requester_uid,omitempty"`
+	// QuotaScopeId The quota scope, `user:<id>` or `project:<id>` with a lower case id.
+	QuotaScopeId string `json:"quota_scope_id" validate:"min=1,max=44"`
+
+	// RequesterUid The uid that owns the created directory. It is not zero.
+	RequesterUid RequesterUID `json:"requester_uid"`
 
 	// StorageProxyId The Storage Proxy that runs the request.
 	StorageProxyId openapi_types.UUID `json:"storage_proxy_id" validate:"required"`
@@ -170,11 +172,13 @@ type CreateFolderRequest struct {
 	Operation CreateFolderRequestOperation `json:"operation"`
 
 	// OperationId The idempotency key: `<operation>:<vfolder id>`, `create_user_directory:<vfolder id>:<user id>` or `refresh_usage:<volume>:<time as 2006-01-02T15:04:05Z>`, at most 128 characters. ids are lower case.
-	OperationId  string             `json:"operation_id" validate:"min=1,max=128"`
-	QuotaScopeId openapi_types.UUID `json:"quota_scope_id" validate:"required"`
+	OperationId string `json:"operation_id" validate:"min=1,max=128"`
 
-	// RequesterUid The uid that owns the created directory. Leave it out or 0 and the Storage Proxy worker fails the operation.
-	RequesterUid *RequesterUID `json:"requester_uid,omitempty"`
+	// QuotaScopeId The quota scope, `user:<id>` or `project:<id>` with a lower case id.
+	QuotaScopeId string `json:"quota_scope_id" validate:"min=1,max=44"`
+
+	// RequesterUid The uid that owns the created directory. It is not zero.
+	RequesterUid RequesterUID `json:"requester_uid"`
 
 	// StorageProxyId The Storage Proxy that runs the request.
 	StorageProxyId openapi_types.UUID `json:"storage_proxy_id" validate:"required"`
@@ -206,11 +210,13 @@ type CreateUserDirectoryRequest struct {
 	OperationId string `json:"operation_id" validate:"min=1,max=128"`
 
 	// Path The user directory to create, `<vfolder path>.users/<user id>`, relative to the volume root.
-	Path         string             `json:"path"`
-	QuotaScopeId openapi_types.UUID `json:"quota_scope_id" validate:"required"`
+	Path string `json:"path"`
 
-	// RequesterUid The uid that owns the created directory. Leave it out or 0 and the Storage Proxy worker fails the operation.
-	RequesterUid *RequesterUID `json:"requester_uid,omitempty"`
+	// QuotaScopeId The quota scope, `user:<id>` or `project:<id>` with a lower case id.
+	QuotaScopeId string `json:"quota_scope_id" validate:"min=1,max=44"`
+
+	// RequesterUid The uid that owns the created directory. It is not zero.
+	RequesterUid RequesterUID `json:"requester_uid"`
 
 	// StorageProxyId The Storage Proxy that runs the request.
 	StorageProxyId openapi_types.UUID `json:"storage_proxy_id" validate:"required"`
@@ -307,6 +313,12 @@ type OperationState struct {
 	// RelativePath The path of the vfolder a succeeded create or clone made, relative to the volume root.
 	RelativePath *string             `json:"relative_path,omitempty"`
 	State        OperationStateState `json:"state"`
+
+	// StorageProxyId The Storage Proxy the state is of.
+	StorageProxyId openapi_types.UUID `json:"storage_proxy_id"`
+
+	// Volume The volume the state is of.
+	Volume string `json:"volume"`
 }
 
 // OperationStateState defines model for OperationState.State.
@@ -371,7 +383,7 @@ type PurgeFolderRequestOperation string
 // QuotaLimit The size limit of the quota scope in bytes. Leave it out or 0 for no limit.
 type QuotaLimit = int64
 
-// RefreshUsageRequest Compute the usage of the volume per quota scope. The operation id is `refresh_usage:<volume id>:<request time>`. The Storage Proxy worker runs only the latest of several requests for a volume.
+// RefreshUsageRequest Compute the usage of the volume per quota scope. The operation id is `refresh_usage:<volume>:<request time>`, with the volume name. The Storage Proxy worker runs only the latest of several requests for a volume.
 type RefreshUsageRequest struct {
 	// Attempt The number of the try, starting at 1. The request file is named `<operation_id>.<attempt>`.
 	Attempt int `json:"attempt" validate:"min=1,max=1048576"`
@@ -399,7 +411,7 @@ type RefreshUsageRequest struct {
 // RefreshUsageRequestOperation defines model for RefreshUsageRequest.Operation.
 type RefreshUsageRequestOperation string
 
-// RequesterUID The uid that owns the created directory. Leave it out or 0 and the Storage Proxy worker fails the operation.
+// RequesterUID The uid that owns the created directory. It is not zero.
 type RequesterUID = int64
 
 // CreateFolderJSONRequestBody defines body for CreateFolder for application/json ContentType.
@@ -775,20 +787,6 @@ func (response CreateFolder409ApplicationProblemPlusJSONResponse) VisitCreateFol
 	return err
 }
 
-type CreateFolder421ApplicationProblemPlusJSONResponse Problem
-
-func (response CreateFolder421ApplicationProblemPlusJSONResponse) VisitCreateFolderResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(421)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type CloneFolderRequestObject struct {
 	Body *CloneFolderJSONRequestBody
 }
@@ -881,20 +879,6 @@ func (response CloneFolder409ApplicationProblemPlusJSONResponse) VisitCloneFolde
 	return err
 }
 
-type CloneFolder421ApplicationProblemPlusJSONResponse Problem
-
-func (response CloneFolder421ApplicationProblemPlusJSONResponse) VisitCloneFolderResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(421)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type PurgeFolderRequestObject struct {
 	Body *PurgeFolderJSONRequestBody
 }
@@ -983,20 +967,6 @@ func (response PurgeFolder409ApplicationProblemPlusJSONResponse) VisitPurgeFolde
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(409)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PurgeFolder421ApplicationProblemPlusJSONResponse Problem
-
-func (response PurgeFolder421ApplicationProblemPlusJSONResponse) VisitPurgeFolderResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(421)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1206,20 +1176,6 @@ func (response RefreshUsage409ApplicationProblemPlusJSONResponse) VisitRefreshUs
 	return err
 }
 
-type RefreshUsage421ApplicationProblemPlusJSONResponse Problem
-
-func (response RefreshUsage421ApplicationProblemPlusJSONResponse) VisitRefreshUsageResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(421)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type CreateUserDirectoryRequestObject struct {
 	Body *CreateUserDirectoryJSONRequestBody
 }
@@ -1308,20 +1264,6 @@ func (response CreateUserDirectory409ApplicationProblemPlusJSONResponse) VisitCr
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(409)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type CreateUserDirectory421ApplicationProblemPlusJSONResponse Problem
-
-func (response CreateUserDirectory421ApplicationProblemPlusJSONResponse) VisitCreateUserDirectoryResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(421)
 	_, err := buf.WriteTo(w)
 	return err
 }
