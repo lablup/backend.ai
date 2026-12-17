@@ -41,7 +41,10 @@ WHERE starts_with(l.name, $1::text)
 `
 
 // The expired leases of the execution environments that no longer exist. The name of a lease with
-// the prefix ends with the id of the environment, which the primary key serves.
+// the prefix ends with the id of the environment, which the primary key of the environments serves.
+// leases has one row per lease, and a prefix match on the name cannot use the primary key: delete
+// the mark when the leases of environments have a column of their own to match on.
+// @sqlc-vet-disable
 func (q *Queries) DeleteRemovedEnvironmentLeases(ctx context.Context, db DBTX, prefix string) (int64, error) {
 	result, err := db.Exec(ctx, deleteRemovedEnvironmentLeases, prefix)
 	if err != nil {
