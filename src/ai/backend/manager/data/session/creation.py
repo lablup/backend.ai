@@ -5,6 +5,7 @@ consumed by the sokovan scheduling controller. They live in ``data/`` so
 neither side has to import the other's package.
 """
 
+import shlex
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
@@ -49,6 +50,30 @@ class ResolvedPresetValues:
 
     environ: dict[str, str]
     args: list[str]
+
+    @staticmethod
+    def unquote_arg(key: str, value: str) -> str:
+        """Drop the shell quoting of a value copied from a command line.
+
+        Only a value wholly wrapped in quotes, or starting with its own flag, is parsed.
+        """
+        pasted = value.startswith((f"{key} ", f"{key}="))
+        wrapped = len(value) >= 2 and value[0] == value[-1] and value[0] in "'\""
+        if not (pasted or wrapped):
+            return value
+        try:
+            tokens = shlex.split(value)
+        except ValueError:
+            return value
+        match tokens:
+            case [token] if wrapped:
+                return token
+            case [flag, token] if pasted and flag == key:
+                return token
+            case [token] if pasted and token.startswith(f"{key}="):
+                return token.removeprefix(f"{key}=")
+            case _:
+                return value
 
 
 @dataclass
