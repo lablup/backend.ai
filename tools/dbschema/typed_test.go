@@ -34,6 +34,7 @@ func typedRoots() typedColumns {
 		"domains.id":                       {Import: entityImport, Type: "DomainID"},
 		"domains.name":                     {Import: entityImport, Type: "DomainName"},
 		"entity_shares.id":                 {Import: entityImport, Type: "EntityShareID"},
+		"execution_environments.id":        {Import: entityImport, Type: "ExecutionEnvironmentID"},
 		"idle_checkers.id":                 {Import: entityImport, Type: "IdleCheckerID"},
 		"images.id":                        {Import: entityImport, Type: "ImageID"},
 		"login_client_types.id":            {Import: entityImport, Type: "LoginClientTypeID"},

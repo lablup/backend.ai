@@ -1,0 +1,157 @@
+package executionenvironmentstore_test
+
+import (
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
+	"github.com/lablup/backend.ai/internal/domain/patch"
+	executionenvironmentstore "github.com/lablup/backend.ai/internal/store/api/executionenvironment"
+	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
+)
+
+const tokenSecret = "s3cr3t-token-value"
+
+func TestKubernetesEnvironmentShowsTheReferenceAndNeverTheToken(t *testing.T) {
+	e := newEnv(t)
+	group := e.resourceGroup(t, "k8s")
+	cred := e.credential(t, "cluster-a-token", tokenSecret)
+	address, namespace, bundle := "https://kube.example.com:6443", "backend-ai", "-----BEGIN CERTIFICATE-----"
+	created, err := e.store.Create(e.admin, executionenvironment.CreateInput{
+		Name: "cluster-a", Kind: executionenvironment.KindKubernetes, APIAddress: &address, CABundle: &bundle,
+		CredentialID: &cred, Namespace: &namespace, ResourceGroupID: group,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.store.Get(e.admin, created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.APIAddress == nil || *got.APIAddress != address || got.CredentialID == nil || *got.CredentialID != cred || got.ResourceGroupID != group {
+		t.Fatalf("Get = %+v, want the address and the credential reference", got)
+	}
+	for _, v := range []any{created, got} {
+		raw, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(raw), tokenSecret) {
+			t.Fatalf("the token is in %s", raw)
+		}
+	}
+	res, err := e.store.GlobalSearch(e.admin, executionenvironment.SearchInput{})
+	if err != nil || len(res.Items) != 1 {
+		t.Fatalf("GlobalSearch = %+v, %v", res, err)
+	}
+	raw, _ := json.Marshal(res)
+	if strings.Contains(string(raw), tokenSecret) {
+		t.Fatalf("the token is in the search result %s", raw)
+	}
+}
+
+func TestKubernetesNeedsAddressCredentialAndNamespace(t *testing.T) {
+	e := newEnv(t)
+	group := e.resourceGroup(t, "k8s")
+	if _, err := e.store.Create(e.admin, executionenvironment.CreateInput{Name: "bare", Kind: executionenvironment.KindKubernetes, ResourceGroupID: group}); !errors.Is(err, errcode.InvalidInput) {
+		t.Fatalf("a kubernetes environment with no address = %v, want InvalidInput", err)
+	}
+}
+
+func TestCreateGetUpdatePurge(t *testing.T) {
+	e := newEnv(t)
+	group := e.resourceGroup(t, "fake-group")
+	label := "pool=gpu"
+	created, err := e.store.Create(e.admin, executionenvironment.CreateInput{Name: "local", Kind: executionenvironment.KindFake, ResourceGroupID: group, NodePoolLabel: &label})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created.Name != "local" || created.Kind != executionenvironment.KindFake || created.NodePoolLabel == nil || *created.NodePoolLabel != label {
+		t.Fatalf("created = %+v", created)
+	}
+	updated, err := e.store.Update(e.admin, created.ID, executionenvironment.UpdateInput{Name: strPtr("local2"), NodePoolLabel: patch.Null[string]()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.Name != "local2" || updated.NodePoolLabel != nil || !updated.UpdatedAt.After(created.UpdatedAt) {
+		t.Fatalf("updated = %+v", updated)
+	}
+	purged, err := e.store.Purge(e.admin, created.ID)
+	if err != nil || purged.ID != created.ID {
+		t.Fatalf("Purge = %+v, %v", purged, err)
+	}
+	if _, err := e.store.Get(e.admin, created.ID); !errors.Is(err, errcode.NotFound) {
+		t.Fatalf("Get after the purge = %v, want NotFound", err)
+	}
+	var nodes int
+	if err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM virtual_entities WHERE entity_type = 'execution_environment' AND entity_id = $1`, created.ID.UUID()).Scan(&nodes); err != nil || nodes != 0 {
+		t.Fatalf("graph node after the purge: %d, %v", nodes, err)
+	}
+}
+
+func TestNameConflict(t *testing.T) {
+	e := newEnv(t)
+	group := e.resourceGroup(t, "g")
+	in := executionenvironment.CreateInput{Name: "cli", Kind: executionenvironment.KindFake, ResourceGroupID: group}
+	if _, err := e.store.Create(e.admin, in); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Create(e.admin, in); !errors.Is(err, errcode.Conflict) {
+		t.Fatalf("a taken name = %v, want Conflict", err)
+	}
+	in.Name = "cli2"
+	other, err := e.store.Create(e.admin, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Update(e.admin, other.ID, executionenvironment.UpdateInput{Name: strPtr("cli")}); !errors.Is(err, errcode.Conflict) {
+		t.Fatalf("an update to a taken name = %v, want Conflict", err)
+	}
+}
+
+func TestUserIsRefused(t *testing.T) {
+	e := newEnv(t)
+	group := e.resourceGroup(t, "g")
+	if _, err := e.store.Create(e.user, executionenvironment.CreateInput{Name: "x", Kind: executionenvironment.KindFake, ResourceGroupID: group}); !errors.Is(err, errcode.Forbidden) {
+		t.Fatalf("create by a user = %v, want Forbidden", err)
+	}
+	if _, err := e.store.GlobalSearch(e.user, executionenvironment.SearchInput{}); !errors.Is(err, errcode.Forbidden) {
+		t.Fatalf("global search by a user = %v, want Forbidden", err)
+	}
+}
+
+func TestSearchAndBulk(t *testing.T) {
+	e := newEnv(t)
+	group := e.resourceGroup(t, "g")
+	ids := make(map[string]executionenvironment.ExecutionEnvironment)
+	for _, n := range []string{"a", "b", "c"} {
+		v, err := e.store.Create(e.admin, executionenvironment.CreateInput{Name: n, Kind: executionenvironment.KindFake, ResourceGroupID: group})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids[n] = v
+	}
+	res, err := e.store.GlobalSearch(e.admin, executionenvironment.SearchInput{Filter: executionenvironment.Filter{Name: stringEq("b")}})
+	if err != nil || len(res.Items) != 1 || res.Items[0].Name != "b" {
+		t.Fatalf("GlobalSearch = %+v, %v", res, err)
+	}
+	purged, err := e.store.PartialBulkPurge(e.admin, []executionenvironmentID{ids["a"].ID, ids["c"].ID})
+	if err != nil || len(purged.Successes) != 2 || len(purged.Failed) != 0 {
+		t.Fatalf("PartialBulkPurge = %+v, %v", purged, err)
+	}
+	again, err := e.store.PartialBulkPurge(e.admin, []executionenvironmentID{ids["a"].ID})
+	if err != nil || len(again.Failed) != 1 || !errors.Is(again.Failed[0].Err, errcode.NotFound) {
+		t.Fatalf("purge of a purged row = %+v, %v", again, err)
+	}
+}
+
+func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
+	e := newEnv(t)
+	spec, orders := executionenvironmentstore.SpecOf(e.store)
+	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+}
+
+func strPtr(s string) *string { return &s }
