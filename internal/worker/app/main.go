@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"syscall"
 
 	"github.com/lablup/backend.ai/internal/store/common/secretcol"
+	"github.com/lablup/backend.ai/internal/worker/environment"
 )
 
 // Main runs the worker for cmd/worker and returns the exit code. It reads the flags
@@ -107,6 +109,16 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	fs.BoolVar(&o.HistoryImport.Off, "history-import-off", false, "do not copy the old scheduling histories into transition_history at start-up")
 	fs.DurationVar(&o.HistoryImport.Period, "history-import-period", 0, "how far back the old scheduling histories are copied (default 4320h)")
 	fs.StringVar(&o.MetricStoreURL, "metric-store-url", getenv("BACKEND_AI_METRIC_STORE_URL"), "Prometheus query API address the auto scaling rules read (env BACKEND_AI_METRIC_STORE_URL)")
+	envOn, err := boolEnv(getenv, "BACKEND_AI_ENVIRONMENTS")
+	if err != nil {
+		return Options{}, err
+	}
+	envFake, err := boolEnv(getenv, "BACKEND_AI_ENVIRONMENTS_ALLOW_FAKE")
+	if err != nil {
+		return Options{}, err
+	}
+	environments := fs.Bool("environments", envOn, "run the sessions and the networks on the registered execution environments (env BACKEND_AI_ENVIRONMENTS)")
+	allowFake := fs.Bool("environments-allow-fake", envFake, "with -environments, build the environments of the fake kind and give the kernels of no environment a fake one, which keep their kernels in memory (env BACKEND_AI_ENVIRONMENTS_ALLOW_FAKE)")
 	secretFile := fs.String("secret-encryption-file", getenv("BACKEND_AI_SECRET_ENCRYPTION_FILE"), "JSON file of the secret-encryption section (env BACKEND_AI_SECRET_ENCRYPTION_FILE)")
 	proxiesFile := fs.String("storage-proxies-file", getenv("BACKEND_AI_STORAGE_PROXIES_FILE"), "JSON file of the Storage Proxies the vfolder Machine asks (env BACKEND_AI_STORAGE_PROXIES_FILE)")
 	proxyKeyFile := fs.String("storage-proxy-key-encryption-file", getenv("BACKEND_AI_STORAGE_PROXY_KEY_ENCRYPTION_FILE"), "JSON file of the key encryption keys of the worker keys, in the format of the secret-encryption section (env BACKEND_AI_STORAGE_PROXY_KEY_ENCRYPTION_FILE)")
@@ -134,6 +146,15 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 		}
 		o.StorageProxyKeyEncryption = c
 	}
+	if *allowFake && !*environments {
+		return Options{}, errors.New("-environments-allow-fake needs -environments")
+	}
+	if *environments {
+		o.Environments = &EnvironmentsOptions{AllowFake: *allowFake}
+		if *allowFake {
+			o.Environments.Default = environment.NewFakeEnvironment("default")
+		}
+	}
 	if *secretFile != "" {
 		c, err := secretcol.ReadConfig(*secretFile)
 		if err != nil {
@@ -142,4 +163,17 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 		o.SecretEncryption = c
 	}
 	return o, nil
+}
+
+// boolEnv reads the boolean environment variable name; an unset one is false.
+func boolEnv(getenv func(string) string, name string) (bool, error) {
+	v := getenv(name)
+	if v == "" {
+		return false, nil
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		return false, fmt.Errorf("%s: %w", name, err)
+	}
+	return b, nil
 }

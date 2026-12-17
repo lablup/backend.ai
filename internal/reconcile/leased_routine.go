@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"runtime/debug"
 
+	"github.com/lablup/backend.ai/internal/domain/worker"
 	"github.com/lablup/backend.ai/internal/routine"
 )
 
@@ -22,9 +23,14 @@ import (
 type leasedRoutine struct {
 	claim *leaseClaim
 	job   routine.Routine
+	// build makes the job of the lease just acquired, which job replaces when it is set. The
+	// job it returns sees the lease it was built for, and a lease acquired again builds a new job.
+	build func(worker.Lease) routine.Routine
 
 	// active runs the job, nil when the job does not run.
 	active *routine.Group
+	// running is the job active runs.
+	running routine.Routine
 }
 
 // Name names the routine by its lease.
@@ -40,7 +46,7 @@ func (r *leasedRoutine) Run(ctx context.Context) error {
 			return nil
 		case <-r.jobDone():
 			// The job returned or panicked under the held lease; the next round starts it again.
-			slog.ErrorContext(ctx, "job returned while the lease is held", "lease", r.claim.name, "job", r.job.Name())
+			slog.ErrorContext(ctx, "job returned while the lease is held", "lease", r.claim.name, "job", r.running.Name())
 			r.stopJob(ctx)
 		case <-r.claim.clock.After(r.claim.ttl / 3):
 			r.recoveredRound(ctx)
@@ -70,9 +76,13 @@ func (r *leasedRoutine) round(ctx context.Context) {
 	held := r.claim.hold(ctx)
 	switch {
 	case held && r.active == nil:
+		job := r.job
+		if r.build != nil {
+			job = r.build(*r.claim.held)
+		}
 		g, _ := routine.NewGroup(ctx)
-		g.Go(r.job)
-		r.active = g
+		g.Go(job)
+		r.active, r.running = g, job
 	case !held && r.active != nil:
 		r.stopJob(ctx)
 	}

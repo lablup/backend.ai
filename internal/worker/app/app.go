@@ -25,6 +25,7 @@ import (
 	workerhistory "github.com/lablup/backend.ai/internal/store/worker/history"
 	leasestore "github.com/lablup/backend.ai/internal/store/worker/lease"
 	listenstore "github.com/lablup/backend.ai/internal/store/worker/listen"
+	"github.com/lablup/backend.ai/internal/worker/environment"
 	"github.com/lablup/backend.ai/internal/worker/historyimport"
 	notificationjob "github.com/lablup/backend.ai/internal/worker/notification"
 	retentionjob "github.com/lablup/backend.ai/internal/worker/retention"
@@ -75,6 +76,9 @@ type Options struct {
 	// SessionWaitTimeout is how long a session may stay in preparing or creating before it
 	// fails. Zero means the default of the session Machine (10m).
 	SessionWaitTimeout time.Duration
+	// NetworkCreateTimeout is how long a network may stay in creating before it fails with the
+	// code create_timeout. Zero means the default of the network Machine (10m).
+	NetworkCreateTimeout time.Duration
 	// AgentHeartbeatTimeout is how long an agent may stay silent before it is LOST. Zero means 1m.
 	AgentHeartbeatTimeout time.Duration
 	// AgentCheckInterval is the time between two checks of the agent heartbeats. Zero means 10s.
@@ -114,6 +118,9 @@ type Options struct {
 	// deployments read their metric from, such as http://prometheus:9090. Empty makes every
 	// read fail as not configured.
 	MetricStoreURL string
+	// Environments configures the runtimes of the sessions and the networks. Nil leaves the
+	// Machines of the sessions and networks with no Actions.
+	Environments *EnvironmentsOptions
 }
 
 // Completed is the validated form of Options. Build it with Options.Complete.
@@ -123,6 +130,7 @@ type Completed struct {
 	reconcile       reconcile.Config
 	machine         reconcile.Options
 	sessionWait     time.Duration
+	networkCreate   time.Duration
 	listen          listenstore.Options
 	secrets         *secret.Pool
 	agentLost       agentlost.Options
@@ -135,6 +143,7 @@ type Completed struct {
 	storageProxies  []storageproxyclient.Config
 	storageProxy    storageproxyclient.Options
 	proxyKeys       *secret.Pool
+	environments    *environments
 }
 
 // Complete fills the defaults and validates the options.
@@ -144,6 +153,9 @@ func (o Options) Complete() (Completed, error) {
 	}
 	if o.ShutdownTimeout == 0 {
 		o.ShutdownTimeout = defaultShutdownTimeout
+	}
+	if o.NetworkCreateTimeout < 0 {
+		return Completed{}, fmt.Errorf("network create timeout must not be negative: %s", o.NetworkCreateTimeout)
 	}
 	if o.SessionWaitTimeout < 0 {
 		return Completed{}, fmt.Errorf("session wait timeout must not be negative: %s", o.SessionWaitTimeout)
@@ -204,7 +216,12 @@ func (o Options) Complete() (Completed, error) {
 		}
 		metricStore = prometheus
 	}
+	envs, err := o.Environments.complete()
+	if err != nil {
+		return Completed{}, err
+	}
 	c := Completed{
+		environments:    envs,
 		metricStore:     metricStore,
 		secrets:         secrets,
 		storageProxies:  o.StorageProxies.configs(),
@@ -230,8 +247,9 @@ func (o Options) Complete() (Completed, error) {
 			PollInterval: cmp.Or(o.Machine.PollInterval, defaultPollInterval),
 			ScanGap:      cmp.Or(o.Machine.ScanGap, defaultScanGap),
 		},
-		sessionWait: o.SessionWaitTimeout,
-		listen:      o.Listen,
+		sessionWait:   o.SessionWaitTimeout,
+		networkCreate: o.NetworkCreateTimeout,
+		listen:        o.Listen,
 		agentLost: agentlost.Options{
 			HeartbeatTimeout: cmp.Or(o.AgentHeartbeatTimeout, defaultAgentHeartbeatTimeout),
 			CheckInterval:    cmp.Or(o.AgentCheckInterval, defaultAgentCheckInterval),
@@ -253,10 +271,11 @@ func (o Options) Complete() (Completed, error) {
 
 // Worker is the worker: a connection pool and the loops of its reconcilers and runtimes.
 type Worker struct {
-	pool        *pgxpool.Pool
-	reconcilers []routine.Routine
-	runtimes    []routine.Routine
-	rec         *reconcile.Worker
+	pool         *pgxpool.Pool
+	reconcilers  []routine.Routine
+	runtimes     []routine.Routine
+	rec          *reconcile.Worker
+	environments *environment.Registry
 
 	mu      sync.Mutex
 	group   *routine.Group
@@ -307,17 +326,30 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := registerMachines(rec, machineDeps{
-		pool:        pool,
-		wake:        wake,
-		opts:        c.machine,
-		sessionWait: c.sessionWait,
-		secrets:     c.secrets,
-		metricStore: c.metricStore,
-		registry:    registry,
-
-		storageProxy: storageProxy,
-	}); err != nil {
+	deps := machineDeps{
+		pool:          pool,
+		wake:          wake,
+		opts:          c.machine,
+		sessionWait:   c.sessionWait,
+		networkCreate: c.networkCreate,
+		secrets:       c.secrets,
+		metricStore:   c.metricStore,
+		registry:      registry,
+		storageProxy:  storageProxy,
+	}
+	var runtimes []routine.Routine
+	var envRegistry *environment.Registry
+	if c.environments != nil {
+		syncer, err := c.environments.register(rec, pool, c.secrets)
+		if err != nil {
+			return nil, err
+		}
+		deps.kernels = environment.NewSessionRouter(c.environments.registry)
+		deps.networks = environment.NewNetworkRouter(c.environments.registry)
+		runtimes = append(runtimes, syncer)
+		envRegistry = c.environments.registry
+	}
+	if err := registerMachines(rec, deps); err != nil {
 		return nil, err
 	}
 	if err := registerAgentLost(rec, pool, c.agentLost); err != nil {
@@ -333,7 +365,7 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Worker{pool: pool, runtimes: []routine.Routine{imports}, reconcilers: []routine.Routine{listener, rec, wakeupSender{notifier: wake}}, rec: rec}, nil
+	return &Worker{pool: pool, runtimes: append(runtimes, imports), reconcilers: []routine.Routine{listener, rec, wakeupSender{notifier: wake}}, rec: rec, environments: envRegistry}, nil
 }
 
 // Start runs every reconciler and runtime in its own routine and returns. Every change
@@ -399,7 +431,11 @@ func (w *Worker) Stop(ctx context.Context) error {
 	}
 
 	group.Stop()
-	return group.WaitContext(ctx)
+	err := group.WaitContext(ctx)
+	if w.environments != nil {
+		w.environments.Close(ctx)
+	}
+	return err
 }
 
 // wakeupSender sends the marks of the wake-up notifier until ctx ends.

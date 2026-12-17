@@ -131,7 +131,7 @@ func (a requestAction) ask(ctx context.Context, ids []entity.SessionID) ([]sessi
 		}
 		out := make([]session.Answer, 0, len(refs))
 		for _, r := range refs {
-			out = append(out, answer(r, session.Reply{}, a.rt.TerminateKernel(ctx, r.Kernel.String())))
+			out = append(out, answer(r, session.Reply{}, a.rt.TerminateKernel(ctx, session.KernelTarget{Name: r.Kernel.String(), EnvironmentID: r.EnvironmentID})))
 		}
 		return out, nil
 	}
@@ -173,11 +173,19 @@ func (a observeAction) Candidates(ctx context.Context, b reconcile.Backoff, skip
 // recorded as it is, so the reason the kernel waits stays in the observation. It returns Applied
 // for a kernel whose observed state changed and Done for any other.
 func (a observeAction) Apply(ctx context.Context, rows []KernelRow) ([]reconcile.Result, error) {
-	names := make([]string, 0, len(rows))
+	ids := make([]entity.RuntimeID, 0, len(rows))
 	for _, r := range rows {
-		names = append(names, r.ID.UUID.String())
+		ids = append(ids, r.ID)
 	}
-	reports, err := a.rt.Observe(ctx, names)
+	kernels, err := kernelIDs(ids)
+	if err != nil {
+		return nil, err
+	}
+	targets, err := a.store.KernelTargets(ctx, kernels)
+	if err != nil {
+		return nil, err
+	}
+	reports, err := a.rt.Observe(ctx, targets)
 	if err != nil {
 		return nil, err
 	}

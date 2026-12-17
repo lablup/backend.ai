@@ -37,13 +37,15 @@ func (s *Store) Report(ctx context.Context, r agent.Report) (agent.ReportResult,
 	var res agent.ReportResult
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var err error
-		res, err = s.report(ctx, tx, r)
+		res, err = s.report(ctx, tx, r, nil)
 		return err
 	})
 	return res, err
 }
 
-func (s *Store) report(ctx context.Context, tx pgx.Tx, r agent.Report) (agent.ReportResult, error) {
+// report stores r. group is the resource group of a new agent, nil to resolve the one the report
+// names.
+func (s *Store) report(ctx context.Context, tx pgx.Tx, r agent.Report, group *entity.ResourceGroupID) (agent.ReportResult, error) {
 	var res agent.ReportResult
 	cur, found, err := db.Optional(s.q.GetAgentByName(ctx, tx, r.Name))
 	if err != nil {
@@ -53,7 +55,7 @@ func (s *Store) report(ctx context.Context, tx pgx.Tx, r agent.Report) (agent.Re
 	if found {
 		id = cur.ID
 	} else {
-		if id, res.Registered, err = s.register(ctx, tx, r); err != nil {
+		if id, res.Registered, err = s.register(ctx, tx, r, group); err != nil {
 			return res, err
 		}
 	}
@@ -90,9 +92,11 @@ func (s *Store) report(ctx context.Context, tx pgx.Tx, r agent.Report) (agent.Re
 // report names none, and registers its runtime object and its graph node. A report of the same
 // name that registered the agent first wins: the insert waits for it and does nothing, and
 // the agent is read again (registered is false).
-func (s *Store) register(ctx context.Context, tx pgx.Tx, r agent.Report) (id entity.AgentID, registered bool, err error) {
-	group, err := s.reportGroup(ctx, tx, r.ResourceGroup)
-	if err != nil {
+func (s *Store) register(ctx context.Context, tx pgx.Tx, r agent.Report, given *entity.ResourceGroupID) (id entity.AgentID, registered bool, err error) {
+	var group entity.ResourceGroupID
+	if given != nil {
+		group = *given
+	} else if group, err = s.reportGroup(ctx, tx, r.ResourceGroup); err != nil {
 		return entity.AgentID{}, false, err
 	}
 	plugins, err := encodePlugins(r.ComputePlugins)

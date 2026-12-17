@@ -14,7 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/runtime/kubernetes"
-	sessionmachine "github.com/lablup/backend.ai/internal/worker/machines/session"
+	"github.com/lablup/backend.ai/internal/worker/environment"
 )
 
 func int32p(v int32) *int32 { return &v }
@@ -428,7 +428,7 @@ func TestAPodPastItsGracePeriodIsDeletedWithZeroGrace(t *testing.T) {
 
 func TestTheRuntimesFitTheMachines(t *testing.T) {
 	e := newEnv(t, nil)
-	var _ sessionmachine.Runtime = e.rt.Kernels()
+	var _ environment.KernelRuntime = e.rt.Kernels()
 }
 
 func TestTerminateFindsTheSessionWithoutTheEnvironSecret(t *testing.T) {

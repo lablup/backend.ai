@@ -74,6 +74,51 @@ func (q *Queries) DeleteVacantAgentResources(ctx context.Context, db DBTX, arg D
 	return err
 }
 
+const environmentAgentID = `-- name: EnvironmentAgentID :one
+SELECT a.id
+FROM agents a
+JOIN execution_environments e ON e.id = a.execution_environment_id
+WHERE e.id = $1 AND a.name = e.name || '_' || $2::text
+`
+
+type EnvironmentAgentIDParams struct {
+	EnvironmentID entity.ExecutionEnvironmentID
+	Node          string
+}
+
+// The agent that stands for the node of the environment, named `<environment>_<node>`.
+func (q *Queries) EnvironmentAgentID(ctx context.Context, db DBTX, arg EnvironmentAgentIDParams) (entity.AgentID, error) {
+	row := db.QueryRow(ctx, environmentAgentID, arg.EnvironmentID, arg.Node)
+	var id entity.AgentID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const environmentNodeName = `-- name: EnvironmentNodeName :one
+SELECT a.name AS agent_name, e.name AS environment_name
+FROM agents a
+JOIN execution_environments e ON e.id = a.execution_environment_id
+WHERE a.id = $1 AND e.id = $2
+`
+
+type EnvironmentNodeNameParams struct {
+	ID            entity.AgentID
+	EnvironmentID entity.ExecutionEnvironmentID
+}
+
+type EnvironmentNodeNameRow struct {
+	AgentName       string
+	EnvironmentName string
+}
+
+// The name of the agent of the environment, with the name of the environment.
+func (q *Queries) EnvironmentNodeName(ctx context.Context, db DBTX, arg EnvironmentNodeNameParams) (EnvironmentNodeNameRow, error) {
+	row := db.QueryRow(ctx, environmentNodeName, arg.ID, arg.EnvironmentID)
+	var i EnvironmentNodeNameRow
+	err := row.Scan(&i.AgentName, &i.EnvironmentName)
+	return i, err
+}
+
 const findImageIDs = `-- name: FindImageIDs :many
 SELECT id, name, architecture
 FROM images
@@ -291,6 +336,27 @@ func (q *Queries) ListPendingImagePurges(ctx context.Context, db DBTX, arg ListP
 	return items, nil
 }
 
+const lockEnvironmentLease = `-- name: LockEnvironmentLease :one
+SELECT term FROM leases
+WHERE name = $1 AND holder = $2 AND term = $3 AND expires_at > now()
+FOR SHARE
+`
+
+type LockEnvironmentLeaseParams struct {
+	Name   string
+	Holder string
+	Term   int64
+}
+
+// The row of the lease when this holder holds it with this term and it has not expired. The
+// shared lock keeps the lease from being acquired by another holder until the write commits.
+func (q *Queries) LockEnvironmentLease(ctx context.Context, db DBTX, arg LockEnvironmentLeaseParams) (int64, error) {
+	row := db.QueryRow(ctx, lockEnvironmentLease, arg.Name, arg.Holder, arg.Term)
+	var term int64
+	err := row.Scan(&term)
+	return term, err
+}
+
 const markLostAgents = `-- name: MarkLostAgents :many
 WITH stale AS (
     SELECT id FROM runtime_objects
@@ -337,6 +403,22 @@ func (q *Queries) MarkLostAgents(ctx context.Context, db DBTX, arg MarkLostAgent
 	return items, nil
 }
 
+const moveAgentToGroup = `-- name: MoveAgentToGroup :exec
+UPDATE agents
+SET resource_group_id = $1, updated_at = now()
+WHERE id = $2
+`
+
+type MoveAgentToGroupParams struct {
+	ResourceGroupID entity.ResourceGroupID
+	ID              entity.AgentID
+}
+
+func (q *Queries) MoveAgentToGroup(ctx context.Context, db DBTX, arg MoveAgentToGroupParams) error {
+	_, err := db.Exec(ctx, moveAgentToGroup, arg.ResourceGroupID, arg.ID)
+	return err
+}
+
 const resourceGroupIDByName = `-- name: ResourceGroupIDByName :one
 SELECT id FROM resource_groups WHERE name = $1
 `
@@ -346,6 +428,22 @@ func (q *Queries) ResourceGroupIDByName(ctx context.Context, db DBTX, name strin
 	var id entity.ResourceGroupID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const setAgentEnvironment = `-- name: SetAgentEnvironment :exec
+UPDATE agents
+SET execution_environment_id = $1
+WHERE id = $2 AND execution_environment_id IS DISTINCT FROM $1
+`
+
+type SetAgentEnvironmentParams struct {
+	EnvironmentID *entity.ExecutionEnvironmentID
+	ID            entity.AgentID
+}
+
+func (q *Queries) SetAgentEnvironment(ctx context.Context, db DBTX, arg SetAgentEnvironmentParams) error {
+	_, err := db.Exec(ctx, setAgentEnvironment, arg.EnvironmentID, arg.ID)
+	return err
 }
 
 const setImagePurgeImageErrors = `-- name: SetImagePurgeImageErrors :exec

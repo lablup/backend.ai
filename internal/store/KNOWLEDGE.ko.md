@@ -101,6 +101,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 - audit log 읽기는 `ReadStandbyPermissionOnly` 로 선언하고, 쪽의 scope 는 쪽을 읽은 뒤 statement 하나로 읽는다.
 - category 아래 preset 목록은 `pipeline.ReadNested` 이다. 부모의 gate 는 category 의 READ, 끝의 gate 는 preset 의 READ 이고, 읽을 수 없는 preset 을 뺀 뒤에 쪽을 자른다.
 - `sqlc.yaml` 은 storage, vfolder, artifact table 의 FK column 을 참조하는 table 의 entity 타입으로 정한다. `tools/dbschema` 가 검사한다.
+- 실행 환경 table(`execution_environments`)과 `agents.execution_environment_id` 는 `sqlc.yaml` override 로 `entity.ExecutionEnvironmentID` 타입이다. `agents.execution_environment_id` 는 nullable 이라 포인터이다.
 - migration 테스트는 migration 앞 schema 모양으로 row 를 넣고 나머지를 적용해 결과를 읽는다. 변환할 수 없는 row 가 있으면 migration 이 그 row 목록과 함께 멈춘다(`internal/store/common/migrate`). 테스트는 main 모양의 row 를 세션 영역의 첫 migration 앞(`migrationsBefore`)에 넣고 그 뒤 migration 을 모두 적용한다. 세션 테스트는 마지막 세션 migration 에서 멈추므로 뒤 영역이 그 seed 를 읽지 않는다.
 - 두 엔티티만 잇는 table 은 두 id 를 primary key 로 쓰고 `id` column 이 없다(`image_resource_limits`, `agent_deployment_relations`).
 - row 를 변환하는 migration 은 변환할 수 없는 row 를 먼저 찾아 그 개수와 최대 20개의 이름과 함께 멈추고, 명세가 버리라고 한 row 는 개수를 `NOTICE` 로 남기고 버리며, 그 node 와 label, 공유, 그 row 가 scope 인 role 도 함께 삭제한다.
@@ -267,7 +268,7 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - row 를 삭제하는 전이는 묶음의 row 를 잠근 후, 그 다음 문장에서 하위를 다시 읽고, 남은 row 마다 `common/row.Purge` 로 삭제합니다. 잠금을 기다리는 동안 커밋된 하위는 다음 문장의 새 snapshot 에 보입니다. 같은 문장에서 읽으면 보이지 않아 CASCADE 로 하위가 함께 삭제될 수 있습니다.
 - 실패 내용은 Step 이 사실마다 정해 store 동작에 전달하고, store 는 전이하지 못한 row 에 그 내용을 붙여 씁니다. 실패 row 의 `from_state` 와 `to_state` 는 모두 시도할 때의 state 입니다. 하위를 기다리는 row 처럼 실패가 아닌 대기에는 아무것도 쓰지 않습니다(Step 의 결과 `Wait`).
 - Step 이 커밋하지 못한 경우(error, panic)와 잘못된 결과를 반환한 경우만 Reconciler 가 `store/worker/history` 로 별도 트랜잭션에서 묶음의 실패를 한 번에 남깁니다. Reconciler 는 `domain/worker.FailureRecord`(대상과 실패)를 전달하고, 기록에 조건은 없습니다.
-- worker 의 store 쓰기는 lease term 을 확인하지 않습니다. `domain/worker.Lease` 의 term 은 `Renew` 와 `Release` 의 조건으로만 씁니다.
+- worker 의 store 쓰기는 lease term 을 확인하지 않습니다. 예외는 `store/worker/agent` 의 `ReportFromEnvironment` 로, 트랜잭션에서 lease row 를 `FOR SHARE` 로 읽고 다른 term 이나 holder 의 쓰기를 거부합니다. `agents.execution_environment_id` 는 `ON DELETE RESTRICT` 라서 agent 가 이름을 지은 환경은 purge 할 수 없습니다. `store/worker/lease` 의 `DeleteRemovedEnvironmentLeases` 는 lease 이름에서 환경 id 를 뽑아 `NOT EXISTS` 가 `execution_environments` 의 primary key 를 사용하게 합니다. lease 이름의 접두사 비교는 `leases` 를 훑으므로 쿼리에 `@sqlc-vet-disable` 을 표시했습니다.
 - actor 는 진입점(API 인증 미들웨어, worker)이 context 에 넣고, history 는 context 에서 읽습니다. context 에 actor 가 없으면 에러입니다.
 - API 서버의 history 조회(`store/api/history`)는 `transition_history` 와 함께 `runtime_observations` 를 읽어 최신 순으로 합칩니다. 관측은 category `observed_state` 의 기록이며, `to_state` 는 관측한 state, `from_state` 는 같은 외부 객체의 앞 관측의 state 이고 actor 는 없습니다. actor 나 `from_state` 조건은 관측을 제외합니다. offset 쪽은 두 table 을 쪽의 끝까지 읽으므로 `Options.MaxOffset` 이 offset 을 제한합니다. category 조건이 한 table 만 고르면 그 table 만 읽습니다. cursor 쪽은 두 table 의 항목을 `(created_at, id)` 의 최신 순으로 정렬합니다.
 - session template(`store/api/sessiontemplate`)은 desired state 가 없으므로 purge 가 행을 바로 삭제하고(`standard.PurgeNow`), soft delete 된 template 만 purge 합니다. kernel group, 환경 변수, resource slot, mount 는 자식 table 의 행이며 update 가 전체를 변경합니다.

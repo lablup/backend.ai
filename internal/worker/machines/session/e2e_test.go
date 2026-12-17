@@ -203,7 +203,7 @@ func equal(a, b []string) bool {
 // flaky is the fake runtime whose first prepare request and first terminate request fail, so the
 // history gets a row for the phase of each.
 type flaky struct {
-	*fake.Kernels
+	fake.TargetedKernels
 	prepared   atomic.Bool
 	terminated atomic.Bool
 }
@@ -212,14 +212,14 @@ func (f *flaky) PrepareKernel(ctx context.Context, r session.KernelRequest) (ses
 	if !f.prepared.Swap(true) {
 		return session.Reply{}, errors.New("the first prepare fails")
 	}
-	return f.Kernels.PrepareKernel(ctx, r)
+	return f.TargetedKernels.PrepareKernel(ctx, r)
 }
 
-func (f *flaky) TerminateKernel(ctx context.Context, name string) error {
+func (f *flaky) TerminateKernel(ctx context.Context, t session.KernelTarget) error {
 	if !f.terminated.Swap(true) {
 		return errors.New("the first terminate fails")
 	}
-	return f.Kernels.TerminateKernel(ctx, name)
+	return f.TargetedKernels.TerminateKernel(ctx, t)
 }
 
 // phases returns the phases of the history rows of the session.
@@ -244,7 +244,7 @@ func TestASessionRunsOnTheFakeRuntime(t *testing.T) {
 	e := newEnv(t)
 	e.AddAgent(agentAID(), e.GroupA, 8)
 	id, kernel := e.AddSession(e.GroupA, "run")
-	rt := &flaky{Kernels: fake.NewKernels()}
+	rt := &flaky{TargetedKernels: fake.NewTargetedKernels()}
 	e.start(rt)
 	e.waitState(id, "running")
 	want := []string{"preparing", "creating", "running"}
@@ -276,7 +276,7 @@ func TestALimitBlocksOneResourceGroupOnly(t *testing.T) {
 	e.AddAgent(agentBID(), e.GroupB, 8)
 	e.LimitUser(e.GroupA, 1)
 	first, _ := e.AddSession(e.GroupA, "first")
-	rt := fake.NewKernels()
+	rt := fake.NewTargetedKernels()
 	e.start(rt)
 	e.waitState(first, "running")
 
@@ -300,7 +300,7 @@ func TestAKernelOnAnotherAgentMovesTheOccupancy(t *testing.T) {
 	e.AddAgent(agentAID(), e.GroupA, 8)
 	e.AddAgent(agentBID(), e.GroupA, 8)
 	id, kernel := e.AddSession(e.GroupA, "moved")
-	rt := fake.NewKernels()
+	rt := fake.NewTargetedKernels()
 	rt.RunOn(kernel.String(), entity.NewID[entity.AgentKind](agentBID()))
 	e.start(rt)
 	e.waitState(id, "running")
@@ -325,7 +325,7 @@ func TestAKernelThatDisappearsEndsTheSessionAndFreesTheAgent(t *testing.T) {
 	e := newEnv(t)
 	e.AddAgent(agentAID(), e.GroupA, 8)
 	id, kernel := e.AddSession(e.GroupA, "gone")
-	rt := fake.NewKernels()
+	rt := fake.NewTargetedKernels()
 	e.start(rt)
 	e.waitState(id, "running")
 	rt.Disappear(kernel.String())
@@ -341,7 +341,7 @@ func TestASessionThatNeverGetsPreparedFailsAfterTheWaitTimeout(t *testing.T) {
 	e := newEnv(t)
 	e.AddAgent(agentAID(), e.GroupA, 8)
 	id, _ := e.AddSession(e.GroupA, "never prepared")
-	rt := fake.NewKernels()
+	rt := fake.NewTargetedKernels()
 	rt.HoldPrepare("ImagePullBackOff")
 	e.startWith(rt, sessionmachine.Options{WaitTimeout: time.Second})
 	e.waitState(id, "terminated")
@@ -368,9 +368,11 @@ func (unreachable) CreateKernel(context.Context, session.KernelRequest) (session
 	return session.Reply{}, errors.New("unreachable")
 }
 
-func (unreachable) TerminateKernel(context.Context, string) error { return errors.New("unreachable") }
+func (unreachable) TerminateKernel(context.Context, session.KernelTarget) error {
+	return errors.New("unreachable")
+}
 
-func (unreachable) Observe(context.Context, []string) ([]session.KernelReport, error) {
+func (unreachable) Observe(context.Context, []session.KernelTarget) ([]session.KernelReport, error) {
 	return nil, errors.New("unreachable")
 }
 
@@ -398,7 +400,7 @@ func TestARestartedWorkerContinuesWithoutDuplicatingTheKernel(t *testing.T) {
 	e := newEnv(t)
 	e.AddAgent(agentAID(), e.GroupA, 8)
 	id, kernel := e.AddSession(e.GroupA, "restart")
-	rt := fake.NewKernels()
+	rt := fake.NewTargetedKernels()
 	stop := e.start(rt)
 	e.waitUntil("the runtime to get the create request", func() bool { return rt.Creates(kernel.String()) > 0 })
 	stop()

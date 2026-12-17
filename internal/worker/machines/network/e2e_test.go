@@ -66,7 +66,7 @@ func start(t *testing.T, pool *pgxpool.Pool, rt networkmachine.Runtime) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := networkmachine.New(store, rt)
+	m, err := networkmachine.New(store, rt, networkmachine.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +128,7 @@ func stateOf(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) string {
 func TestACreatingNetworkBecomesReady(t *testing.T) {
 	pool := dbtest.New(t)
 	id := addNetwork(t, pool, "creating", nil)
-	rt := fake.NewNetworks()
+	rt := fake.NewTargetedNetworks()
 	start(t, pool, rt)
 	waitUntil(t, "the network to be ready", func() bool { return stateOf(t, pool, id) == "ready" })
 }
@@ -137,7 +137,7 @@ func TestACreatingNetworkBecomesReady(t *testing.T) {
 func TestARejectedNetworkFails(t *testing.T) {
 	pool := dbtest.New(t)
 	id := addNetwork(t, pool, "creating", nil)
-	rt := fake.NewNetworks()
+	rt := fake.NewTargetedNetworks()
 	rt.Reject(id.String(), "driver_unknown", "no such driver")
 	start(t, pool, rt)
 	waitUntil(t, "the network to fail", func() bool { return stateOf(t, pool, id) == "failed" })
@@ -167,7 +167,7 @@ func TestAPurgedNetworkWaitsForItsSessions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rt := fake.NewNetworks()
+	rt := fake.NewTargetedNetworks()
 	start(t, pool, rt)
 	time.Sleep(10 * checkEvery)
 	if got := stateOf(t, pool, id); got != "ready" {

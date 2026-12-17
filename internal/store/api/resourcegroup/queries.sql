@@ -55,7 +55,8 @@ WHERE id = @id;
 SELECT EXISTS (SELECT 1 FROM agents x WHERE x.resource_group_id = @id)
     OR EXISTS (SELECT 1 FROM sessions x WHERE x.resource_group_id = @id)
     OR EXISTS (SELECT 1 FROM deployments x WHERE x.resource_group_id = @id)
-    OR EXISTS (SELECT 1 FROM deployment_revisions x WHERE x.resource_group_id = @id);
+    OR EXISTS (SELECT 1 FROM deployment_revisions x WHERE x.resource_group_id = @id)
+    OR EXISTS (SELECT 1 FROM execution_environments x WHERE x.resource_group_id = @id);
 
 -- name: ResourceGroupUsedBySessionTemplate :one
 -- Remove the sqlc-vet-disable mark when session_templates(resource_group_id) has an index.

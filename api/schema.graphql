@@ -936,6 +936,30 @@ input AdminErrorLogFilter {
 }
 
 """
+Added in 27.01.0. Filter for the top-level execution environment search: the fields of `ExecutionEnvironmentFilter` and `AND`, `OR`, `NOT`.
+"""
+input AdminExecutionEnvironmentFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  kind: StringFilter = null
+  namespace: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminExecutionEnvironmentFilter!] = null
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminExecutionEnvironmentFilter!] = null
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminExecutionEnvironmentFilter!] = null
+}
+
+"""
 Added in 27.01.0. Filter for the top-level search of an idle checker: the fields of `IdleCheckerFilter`, the relations, and `AND`, `OR`, `NOT`.
 """
 input AdminIdleCheckerFilter {
@@ -6634,6 +6658,48 @@ input CreateErrorLogInput {
 }
 
 """
+Added in 27.01.0. Input for registering an execution environment.
+"""
+input CreateExecutionEnvironmentInput {
+  """
+  Name, a DNS label of 1 to 63 characters, unique. A taken name answers a conflict.
+  """
+  name: String!
+  """
+  Kind of the environment: `kubernetes` or `fake`.
+  """
+  kind: String!
+  """
+  Address of the kube API, an https URL of at most 2048 characters. A `kubernetes` environment needs it.
+  """
+  apiAddress: String = null
+  """
+  PEM bundle of the CA certificates that sign the kube API certificate, at most 65536 bytes.
+  """
+  caBundle: String = null
+  """
+  UUID of the credential that holds the token of the cluster. A `kubernetes` environment needs it.
+  """
+  credentialId: UUID = null
+  """
+  Kubernetes namespace of the kernels, a DNS label. A `kubernetes` environment needs it.
+  """
+  namespace: String = null
+  """
+  UUID of the resource group the agents of its nodes join.
+  """
+  resourceGroupId: UUID!
+  """
+  Group id of the files of the vfolders on the cluster.
+  """
+  dataGid: Int = null
+  """
+  Label that selects the nodes of the node pool the kernels run on, 1 to 253 characters.
+  """
+  nodePoolLabel: String = null
+}
+
+"""
 Added in 27.01.0. Input for creating an idle checker.
 """
 input CreateIdleCheckerInput {
@@ -10554,6 +10620,107 @@ input ExecuteMetricPresetInput {
   Time window, in the Prometheus duration format.
   """
   timeWindow: String = null
+}
+
+"""
+Added in 27.01.0. An environment the worker runs sessions on: a registered Kubernetes cluster, or a fake runtime for tests and local runs. A superadmin manages it. The token of the cluster is held by the credential entity named by `credentialId` and is never returned.
+"""
+type ExecutionEnvironment implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the execution environment.
+  """
+  entityId: UUID!
+  """
+  Name of the environment, a DNS label of 1 to 63 characters, unique. The agents of its nodes are named `<name>_<node name>`.
+  """
+  name: String!
+  """
+  Kind of the environment: `kubernetes` or `fake`.
+  """
+  kind: String!
+  """
+  Address of the kube API, an https URL. Null for a `fake` environment.
+  """
+  apiAddress: String
+  """
+  PEM bundle of the CA certificates that sign the kube API certificate. Null uses the system roots.
+  """
+  caBundle: String
+  """
+  UUID of the credential that holds the token of the cluster. The token is not part of the answer.
+  """
+  credentialId: UUID
+  """
+  Kubernetes namespace of the kernels. Null for a `fake` environment.
+  """
+  namespace: String
+  """
+  UUID of the resource group the agents of its nodes join.
+  """
+  resourceGroupId: UUID!
+  """
+  Group id of the files of the vfolders on the cluster.
+  """
+  dataGid: Int
+  """
+  Label that selects the nodes of the node pool the kernels run on.
+  """
+  nodePoolLabel: String
+  """
+  Time the execution environment was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the execution environment was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The credential that holds the token of the cluster. `null` where the environment has none or the caller may not read it. No secret value is returned.
+  """
+  credential: Credential
+  """
+  The resource group the agents of its nodes join. `null` where the caller may not read it.
+  """
+  resourceGroup: ResourceGroup
+}
+
+"""
+Added in 27.01.0. Filter on the fields of an execution environment. The conditions that are set apply together.
+"""
+input ExecutionEnvironmentFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  kind: StringFilter = null
+  namespace: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Order of the execution environment search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input ExecutionEnvironmentOrderBy @oneOf {
+  name: OrderDirection = null
+  createdAt: OrderDirection = null
+  updatedAt: OrderDirection = null
+}
+
+"""
+Added in 27.01.0. One page of execution environments.
+"""
+type ExecutionEnvironmentPage {
+  """
+  The execution environments of the page.
+  """
+  items: [ExecutionEnvironment!]!
+  """
+  Number of execution environments that match the filter, not only those of the page.
+  """
+  totalCount: Int!
 }
 
 """
@@ -26848,6 +27015,40 @@ input UpdateErrorLogInput {
 }
 
 """
+Added in 27.01.0. Input for updating an execution environment. A field left out stays as it is. The CA bundle, the data gid and the node pool label are cleared by `null`; the other fields cannot be cleared. The name and the kind do not change.
+"""
+input UpdateExecutionEnvironmentInput {
+  """
+  New address of the kube API, an https URL of at most 2048 characters.
+  """
+  apiAddress: String = null
+  """
+  PEM bundle of the CA certificates, at most 65536 bytes.
+  """
+  caBundle: String = null
+  """
+  UUID of the credential that holds the token of the cluster.
+  """
+  credentialId: UUID = null
+  """
+  Kubernetes namespace of the kernels, a DNS label.
+  """
+  namespace: String = null
+  """
+  UUID of the resource group the agents of its nodes join.
+  """
+  resourceGroupId: UUID = null
+  """
+  Group id of the files of the vfolders on the cluster, 0 to 2147483647. `null` clears it.
+  """
+  dataGid: Int = null
+  """
+  Label that selects the nodes of the node pool the kernels run on.
+  """
+  nodePoolLabel: String = null
+}
+
+"""
 Added in 27.01.0. Input for updating an idle checker. A field left out stays as it is. A new `type` needs `settings` too.
 """
 input UpdateIdleCheckerInput {
@@ -30095,6 +30296,21 @@ extend type Mutation {
 
 extend type Mutation {
   """
+  Added in 27.01.0. Register an execution environment (a superadmin, or a role with the global create permission).
+  """
+  adminCreateExecutionEnvironment(input: CreateExecutionEnvironmentInput!): ExecutionEnvironment!
+  """
+  Added in 27.01.0. Update an execution environment. Only the fields sent are changed.
+  """
+  updateExecutionEnvironment(id: UUID!, input: UpdateExecutionEnvironmentInput!): ExecutionEnvironment!
+  """
+  Added in 27.01.0. Delete an execution environment. The request deletes the row itself and does not wait for a worker. An environment that agents still name answers a conflict.
+  """
+  purgeExecutionEnvironment(id: UUID!): ExecutionEnvironment!
+}
+
+extend type Mutation {
+  """
   Added in 27.01.0. Set the weight of a domain in a resource group. The row is created if it does not exist. The permission is the update permission on the resource group.
   """
   upsertDomainFairShareWeight(input: UpsertDomainFairShareWeightInput!): DomainFairShare!
@@ -31799,6 +32015,17 @@ extend type Query {
   Added in 27.01.0. Search the error logs of a user. With no condition on `isCleared`, only the logs that are not cleared are returned. The caller needs the read permission on the user. With no `limit` the page has 10 rows.
   """
   scopedErrorLogs(scope: ErrorLogScope!, filter: ScopedErrorLogFilter = null, orderBy: [ErrorLogOrderBy!] = null, limit: Int = null, offset: Int = null): ErrorLogPage!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get an execution environment by its UUID. The caller needs the read permission on the execution environment.
+  """
+  executionEnvironment(id: UUID!): ExecutionEnvironment
+  """
+  Added in 27.01.0. Search execution environments (a superadmin, a monitor, or a role with the global read of execution environments). With no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first; leaving it out is the default order.
+  """
+  adminExecutionEnvironments(filter: AdminExecutionEnvironmentFilter = null, orderBy: [ExecutionEnvironmentOrderBy!] = null, limit: Int = null, offset: Int = null): ExecutionEnvironmentPage!
 }
 
 extend type Query {

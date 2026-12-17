@@ -1,0 +1,17 @@
+// Package kubernetesenv builds the Environment of an execution environment of the kind
+// `kubernetes` from its registered row, on the runtime of `runtime/kubernetes`.
+//
+//   - Factory reads the address, the CA bundle, the namespace, the data gid and the node pool
+//     label of the row, and the token of its credential (a credential of the kind `token`). The
+//     registry drops the credential material after Build, so the token source keeps the token.
+//   - The node pool label is `key` or `key=value`; without a value the runtime's default value
+//     applies.
+//   - The runtime finds the agent of a node and the node of an agent through an AgentDirectory of
+//     the worker store, bound to the environment: an agent is named `<environment>_<node>`. A
+//     registry credential comes from the worker store (`store/worker/registrycredential`).
+//   - The Environment implements `environment.Watcher`: the routine that fills the cache of the
+//     runtime runs on the server that holds the lease of the environment, next to its node
+//     report.
+//
+// It imports no DB driver: the stores are reached through the two interfaces below.
+package kubernetesenv

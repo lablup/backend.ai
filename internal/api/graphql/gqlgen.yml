@@ -78,6 +78,12 @@ models:
     fields:
       artifact:
         resolver: true
+  ExecutionEnvironment:
+    fields:
+      credential:
+        resolver: true
+      resourceGroup:
+        resolver: true
   ArtifactStorage:
     fields:
       credential:

@@ -147,6 +147,7 @@ func newSlots() []slot {
 		&entityLabelSlot{},
 		&entityShareSlot{},
 		&errorLogSlot{},
+		&executionEnvironmentSlot{},
 		&idleCheckerSlot{},
 		&imageSlot{},
 		&kernelGroupSlot{},

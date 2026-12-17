@@ -62,12 +62,15 @@ type KernelMount struct {
 // (`CreateKernel`). Name is the id of the kernel, so a repeated request names the same kernel.
 // RegistryID is the container registry of the image, whose credential the runtime pulls with.
 // DataGID is the group of the files of the vfolders, nil until the runtime config provides it.
+// EnvironmentID is the execution environment of the agent the kernel is placed on, nil for an
+// agent no environment reported: the worker sends the request to the runtime of that environment.
 type KernelRequest struct {
 	Name             string
 	Kernel           entity.KernelID
 	SessionID        entity.SessionID
 	SessionName      string
 	AgentID          entity.AgentID
+	EnvironmentID    *entity.ExecutionEnvironmentID
 	Image            string
 	Architecture     string
 	RegistryID       *entity.ContainerRegistryID
@@ -104,10 +107,20 @@ type KernelReport struct {
 	At         time.Time
 }
 
-// KernelRef names a kernel and the session it belongs to.
+// KernelRef names a kernel and the session it belongs to. EnvironmentID is the execution
+// environment of the agent the kernel is placed on, nil for an agent no environment reported.
 type KernelRef struct {
-	Kernel    entity.KernelID
-	SessionID entity.SessionID
+	Kernel        entity.KernelID
+	SessionID     entity.SessionID
+	EnvironmentID *entity.ExecutionEnvironmentID
+}
+
+// KernelTarget names a kernel in a runtime and the execution environment whose runtime holds
+// it. The runtime of the worker routes every call that is not a request of the kernel (a
+// terminate, an observe) by EnvironmentID; nil is the default runtime.
+type KernelTarget struct {
+	Name          string
+	EnvironmentID *entity.ExecutionEnvironmentID
 }
 
 // Answer is what the runtime answered to the request of one kernel: nothing when it took the

@@ -420,6 +420,40 @@ linters:
               desc: the Storage Proxy client does not import the DB driver
             - pkg: database/sql
               desc: the Storage Proxy client does not import the SQL packages
+        worker-environment:
+          list-mode: lax
+          files:
+            - ${base-path}/internal/worker/environment/**
+            - "!$test"
+          allow:
+            - github.com/lablup/backend.ai/internal/domain
+            - github.com/lablup/backend.ai/internal/reconcile$
+            - github.com/lablup/backend.ai/internal/routine$
+            - github.com/lablup/backend.ai/internal/runtime/fake$
+          deny:
+            - pkg: github.com/lablup/backend.ai/internal
+              desc: worker/environment imports only domain, reconcile, routine and the fake runtime; it reaches the stores through the interfaces it defines
+            - pkg: github.com/jackc/pgx
+              desc: worker/environment does not import the DB driver
+            - pkg: database/sql
+              desc: worker/environment does not import the SQL packages
+        worker-kubernetesenv:
+          list-mode: lax
+          files:
+            - ${base-path}/internal/worker/kubernetesenv/**
+            - "!$test"
+          allow:
+            - github.com/lablup/backend.ai/internal/domain
+            - github.com/lablup/backend.ai/internal/routine$
+            - github.com/lablup/backend.ai/internal/runtime/kubernetes$
+            - github.com/lablup/backend.ai/internal/worker/environment$
+          deny:
+            - pkg: github.com/lablup/backend.ai/internal
+              desc: worker/kubernetesenv imports only domain, routine, the Kubernetes runtime and worker/environment; it reaches the stores through the interfaces it defines
+            - pkg: github.com/jackc/pgx
+              desc: worker/kubernetesenv does not import the DB driver
+            - pkg: database/sql
+              desc: worker/kubernetesenv does not import the SQL packages
         contract:
           list-mode: lax
           files:

@@ -38,6 +38,7 @@ sql:
           - {column: agent_image_relations.image_id, go_type: &image_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: ImageID}}
           - {column: agent_resources.agent_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: AgentID}}
           - {column: agent_resources.resource_slot_type_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceSlotTypeID}}
+          - {column: agents.execution_environment_id, go_type: &execution_environment_id_ptr {import: github.com/lablup/backend.ai/internal/domain/entity, type: ExecutionEnvironmentID, pointer: true}}
           - {column: agents.id, go_type: *agent_id}
           - {column: agents.resource_group_id, go_type: &resource_group_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceGroupID}}
           - {column: app_config_allow_list.definition_id, go_type: &app_config_definition_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: AppConfigDefinitionID}}
@@ -122,6 +123,9 @@ sql:
           - {column: entity_shares.id, go_type: &entity_share_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: EntityShareID}}
           - {column: entity_shares.sharer_user_id, go_type: *user_id_ptr}
           - {column: error_logs.user_id, go_type: *user_id_ptr}
+          - {column: execution_environments.credential_id, go_type: *credential_id_ptr}
+          - {column: execution_environments.id, go_type: &execution_environment_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: ExecutionEnvironmentID}}
+          - {column: execution_environments.resource_group_id, go_type: *resource_group_id}
           - {column: idle_checker_bindings.idle_checker_id, go_type: &idle_checker_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: IdleCheckerID}}
           - {column: idle_checkers.id, go_type: *idle_checker_id}
           - {column: idle_checkers.metric_preset_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: MetricPresetID, pointer: true}}
@@ -380,6 +384,12 @@ sql:
       go:
         <<: *go
         out: internal/store/api/image/internal/sqlgen
+  - <<: *store
+    queries: internal/store/api/executionenvironment/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/api/executionenvironment/internal/sqlgen
   - <<: *store
     queries: internal/store/api/loginclienttype/queries.sql
     gen:
@@ -685,6 +695,10 @@ sql:
   - {<<: *store, queries: internal/store/worker/containerregistrynamespacescan/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/containerregistrynamespacescan/internal/sqlgen}}}
   # worker containerregistrynamespace
   - {<<: *store, queries: internal/store/worker/containerregistrynamespace/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/containerregistrynamespace/internal/sqlgen}}}
+  # worker registrycredential
+  - {<<: *store, queries: internal/store/worker/registrycredential/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/registrycredential/internal/sqlgen}}}
+  # worker executionenvironment
+  - {<<: *store, queries: internal/store/worker/executionenvironment/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/executionenvironment/internal/sqlgen}}}
   # worker credential
   - {<<: *store, queries: internal/store/worker/credential/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/credential/internal/sqlgen}}}
   # worker deployment

@@ -1,0 +1,89 @@
+package workerexecutionenvironment
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
+	"github.com/lablup/backend.ai/internal/domain/secret"
+	"github.com/lablup/backend.ai/internal/store/common/schema"
+	"github.com/lablup/backend.ai/internal/store/common/secretcol"
+	"github.com/lablup/backend.ai/internal/store/worker/executionenvironment/internal/sqlgen"
+)
+
+// Store reads the execution environments. Build it with New.
+type Store struct {
+	pool   *pgxpool.Pool
+	q      *sqlgen.Queries
+	secret *secretcol.Column
+}
+
+// New returns a Store on the primary pool. secrets decrypts the secret of the credentials.
+func New(pool *pgxpool.Pool, secrets *secret.Pool) (*Store, error) {
+	if pool == nil {
+		return nil, errors.New("worker execution environment store: pool is required")
+	}
+	col, err := secretcol.New(secrets, schema.CredentialsSecret)
+	if err != nil {
+		return nil, fmt.Errorf("worker execution environment store: %w", err)
+	}
+	return &Store{pool: pool, q: sqlgen.New(), secret: col}, nil
+}
+
+// List returns every execution environment in the order of its id, with the material of a ready
+// credential. An environment whose credential does not decrypt is listed with `Unavailable` set
+// and logged, so the others are still built and the registry keeps what it has of that one.
+func (s *Store) List(ctx context.Context) ([]executionenvironment.Registration, error) {
+	rows, err := s.q.ListRegistrations(ctx, s.pool)
+	if err != nil {
+		return nil, fmt.Errorf("read the execution environments: %w", err)
+	}
+	out := make([]executionenvironment.Registration, 0, len(rows))
+	for _, r := range rows {
+		reg := executionenvironment.Registration{
+			ExecutionEnvironment: executionenvironment.ExecutionEnvironment{
+				ID:              r.ID,
+				Name:            r.Name,
+				Kind:            executionenvironment.Kind(r.Kind),
+				APIAddress:      textPtr(r.ApiAddress),
+				CABundle:        textPtr(r.CaBundle),
+				CredentialID:    r.CredentialID,
+				Namespace:       textPtr(r.Namespace),
+				ResourceGroupID: r.ResourceGroupID,
+				NodePoolLabel:   textPtr(r.NodePoolLabel),
+				CreatedAt:       r.CreatedAt.Time,
+				UpdatedAt:       r.UpdatedAt.Time,
+			},
+		}
+		reg.CredentialUpdatedAt = r.CredentialUpdatedAt.Time
+		if r.DataGid.Valid {
+			gid := r.DataGid.Int32
+			reg.DataGID = &gid
+		}
+		if r.CredentialID != nil && r.CredentialKind.Valid {
+			plain, err := s.secret.Decrypt(ctx, r.CredentialSecret.String)
+			if err != nil {
+				slog.ErrorContext(ctx, "decrypt the credential of the execution environment failed", "environment", r.Name, "error", err)
+				reg.Unavailable = "the credential does not decrypt"
+				out = append(out, reg)
+				continue
+			}
+			reg.Credential = &executionenvironment.CredentialMaterial{Kind: r.CredentialKind.String, Settings: r.CredentialSettings, Secret: []byte(plain)}
+		}
+		out = append(out, reg)
+	}
+	return out, nil
+}
+
+func textPtr(t pgtype.Text) *string {
+	if !t.Valid {
+		return nil
+	}
+	s := t.String
+	return &s
+}

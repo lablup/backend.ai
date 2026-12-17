@@ -19,7 +19,7 @@ type Row = worker.Row[network.State, network.DesiredState]
 type Store interface {
 	Current(ctx context.Context, ids []entity.NetworkID) ([]Row, error)
 	Candidates(ctx context.Context, t network.Transition, sc network.Scan) ([]entity.NetworkID, error)
-	Apply(ctx context.Context, t network.Transition, ids []entity.NetworkID) (network.Outcome, error)
+	Apply(ctx context.Context, t network.Transition, ids []entity.NetworkID, createTimeout time.Duration) (network.Outcome, error)
 	Purge(ctx context.Context, ids []entity.NetworkID) (network.Outcome, error)
 
 	ActionCandidates(ctx context.Context, a network.ActionScan) ([]entity.NetworkID, error)
@@ -29,13 +29,24 @@ type Store interface {
 }
 
 // Runtime is the runtime that runs the networks. Every request is idempotent: a network is
-// named by its id.
+// named by its id. A network is made in every execution environment of the worker: the runtime
+// sends CreateNetwork and PurgeNetwork to each environment it has built, and Observe returns one
+// report for a network that sums the environments that answered up (created when every one has it
+// and at least one does, absent when every registered environment reports it absent, partial
+// otherwise).
 type Runtime interface {
+	// Loaded reports whether the runtime knows its environments. Before that an Action skips its
+	// rows with Wait, so that a restart records no failure row.
+	Loaded() bool
 	CreateNetwork(ctx context.Context, r network.Request) (network.Reply, error)
-	PurgeNetwork(ctx context.Context, name string) error
-	// Observe returns the report of each network of names; a network the runtime does not know
-	// has the state absent.
-	Observe(ctx context.Context, names []string) ([]network.Report, error)
+	PurgeNetwork(ctx context.Context, t network.Target) error
+	// RepairNetwork creates the network in every environment that does not have it, and does
+	// nothing for the others. A rejection of an environment is the reply.
+	RepairNetwork(ctx context.Context, r network.Request) (network.Reply, error)
+	// Observe returns the report of each network of targets; a network the runtime knows
+	// nothing of has the state absent. A network the runtime cannot answer for (an environment
+	// is not ready) is left out of the answer, and is not absent.
+	Observe(ctx context.Context, targets []network.Target) ([]network.Report, error)
 }
 
 // Machine is the Machine of the network. Build it with New.
@@ -45,19 +56,38 @@ type Machine struct {
 	actions []reconcile.Action[network.State, network.DesiredState]
 }
 
+// DefaultCreateTimeout is how long a network may stay in creating before `timeout` fails it.
+const DefaultCreateTimeout = 10 * time.Minute
+
+// Options tunes the Machine.
+type Options struct {
+	// CreateTimeout is how long a network may stay in creating, counted from the time of its last
+	// state change, before it fails with the code `create_timeout`. Zero means
+	// DefaultCreateTimeout. A purging network has no timeout: a built environment that cannot be
+	// reached holds the purge until it is fixed or removed.
+	CreateTimeout time.Duration
+}
+
 // New returns the Machine on store. With a runtime it also runs the Actions.
-func New(store Store, rt Runtime) (*Machine, error) {
+func New(store Store, rt Runtime, opts Options) (*Machine, error) {
 	if store == nil {
 		return nil, errors.New("network machine: store is required")
 	}
+	if opts.CreateTimeout < 0 {
+		return nil, errors.New("network machine: create timeout must not be negative")
+	}
+	if opts.CreateTimeout == 0 {
+		opts.CreateTimeout = DefaultCreateTimeout
+	}
 	m := &Machine{store: store}
 	for _, t := range network.Transitions() {
-		m.steps = append(m.steps, step{store: store, t: t})
+		m.steps = append(m.steps, step{store: store, t: t, createTimeout: opts.CreateTimeout})
 	}
 	if rt != nil {
 		m.actions = []reconcile.Action[network.State, network.DesiredState]{
 			action{store: store, rt: rt, phase: network.PhaseCreateObject, state: network.StateCreating},
 			action{store: store, rt: rt, phase: network.PhasePurgeObject, state: network.StatePurging},
+			action{store: store, rt: rt, phase: network.PhaseRepairObject, state: network.StateReady},
 		}
 	}
 	return m, nil
@@ -118,14 +148,15 @@ func has(set map[entity.RuntimeID]struct{}, id entity.RuntimeID) bool {
 
 // step is one transition of a network.
 type step struct {
-	store Store
-	t     network.Transition
+	store         Store
+	t             network.Transition
+	createTimeout time.Duration
 }
 
 func (s step) Transition() network.Transition { return s.t }
 
 func (s step) Candidates(ctx context.Context, b reconcile.Backoff, limit int) ([]entity.RuntimeID, error) {
-	ids, err := s.store.Candidates(ctx, s.t, network.Scan{Base: b.Base, Maximum: b.Max, Limit: limit})
+	ids, err := s.store.Candidates(ctx, s.t, network.Scan{Base: b.Base, Maximum: b.Max, Limit: limit, CreateTimeout: s.createTimeout})
 	if err != nil {
 		return nil, err
 	}
@@ -147,7 +178,7 @@ func (s step) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, error)
 	if s.t.Removes {
 		out, err = s.store.Purge(ctx, list)
 	} else {
-		out, err = s.store.Apply(ctx, s.t, list)
+		out, err = s.store.Apply(ctx, s.t, list, s.createTimeout)
 	}
 	if err != nil {
 		return nil, err
@@ -167,7 +198,8 @@ func (s step) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, error)
 	return res, nil
 }
 
-// action asks the runtime to create or delete the networks in state, and records its report.
+// action asks the runtime to create, delete or repair the networks in state, and records its
+// answer and, except for the repair, its report.
 type action struct {
 	store Store
 	rt    Runtime
@@ -196,6 +228,13 @@ func (a action) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, erro
 	for _, r := range rows {
 		ids = append(ids, r.ID)
 	}
+	if !a.rt.Loaded() {
+		waits := make([]reconcile.Result, len(rows))
+		for i := range waits {
+			waits[i] = reconcile.Result{Kind: reconcile.Wait}
+		}
+		return waits, nil
+	}
 	list, err := networkIDs(ids)
 	if err != nil {
 		return nil, err
@@ -205,32 +244,52 @@ func (a action) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, erro
 		return nil, err
 	}
 	answers := make([]network.Answer, 0, len(reqs))
-	names := make([]string, 0, len(reqs))
+	targets := make([]network.Target, 0, len(reqs))
 	for _, r := range reqs {
 		ans := network.Answer{ID: r.ID}
-		if a.phase == network.PhaseCreateObject {
+		target := network.Target{Name: r.ID.UUID().String()}
+		switch a.phase {
+		case network.PhaseCreateObject:
 			reply, err := a.rt.CreateNetwork(ctx, r)
 			ans.Reply = reply
 			if err != nil {
+				// A failed environment may lack the network, so no report is recorded: the
+				// failure row retries and the next round decides again.
+				ans.Err = err.Error()
+			} else {
+				targets = append(targets, target)
+			}
+		case network.PhasePurgeObject:
+			if err := a.rt.PurgeNetwork(ctx, target); err != nil {
 				ans.Err = err.Error()
 			}
-		} else if err := a.rt.PurgeNetwork(ctx, r.ID.UUID().String()); err != nil {
-			ans.Err = err.Error()
+			targets = append(targets, target)
+		default:
+			// A repair records no report, so a network in ready stays there. An error or a
+			// rejection is a failure row with its code, which the failure backoff spaces out.
+			reply, err := a.rt.RepairNetwork(ctx, r)
+			switch {
+			case err != nil:
+				ans.Err = err.Error()
+			case reply.Rejected:
+				ans.Err, ans.Code = fmt.Sprintf("the runtime rejected the network: %s", reply.Message), reply.Code
+			}
 		}
 		answers = append(answers, ans)
-		names = append(names, r.ID.UUID().String())
 	}
 	out, err := a.store.RecordAnswers(ctx, network.Answers{Phase: a.phase, State: a.state, IDs: list, List: answers})
 	if err != nil {
 		return nil, err
 	}
-	reports, err := a.rt.Observe(ctx, names)
-	if err != nil {
-		return nil, err
-	}
-	changed, err := a.record(ctx, reports)
-	if err != nil {
-		return nil, err
+	var changed []entity.NetworkID
+	if a.phase != network.PhaseRepairObject && len(targets) > 0 {
+		reports, err := a.rt.Observe(ctx, targets)
+		if err != nil {
+			return nil, err
+		}
+		if changed, err = a.record(ctx, reports); err != nil {
+			return nil, err
+		}
 	}
 	asked, retry := make(map[entity.RuntimeID]struct{}, len(reqs)), idSet(out.Retry)
 	for _, r := range reqs {
@@ -253,17 +312,22 @@ func (a action) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, erro
 	return res, nil
 }
 
-// record stores the reports. A network the runtime does not know is deleted when the Action
-// deletes, and left alone otherwise: the runtime may not have taken the request yet.
+// record stores the reports. A network absent from every environment is deleted when the Action
+// deletes, and left alone otherwise: the runtime may not have taken the request yet. A partial
+// report is not stored: some environments have the network and others do not.
 func (a action) record(ctx context.Context, reports []network.Report) ([]entity.NetworkID, error) {
 	now := time.Now()
 	var keep []network.Report
 	for _, r := range reports {
-		if r.State == network.ObservedAbsent {
+		switch r.State {
+		case network.ObservedPartial:
+			continue
+		case network.ObservedAbsent:
 			if a.phase != network.PhasePurgeObject {
 				continue
 			}
 			r.State = network.ObservedDeleted
+		case network.ObservedCreated, network.ObservedDeleted, network.ObservedFailed:
 		}
 		keep = append(keep, r)
 	}

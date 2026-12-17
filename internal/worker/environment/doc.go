@@ -1,0 +1,70 @@
+// Package environment holds what the worker needs to run sessions on more than one execution
+// environment (BEP-1099): the Environment that a runtime of one environment implements, the
+// Factory that builds it from the registered row, the Registry of the runtimes built, the
+// routers that give the session and network Machines one Runtime that dispatches by
+// environment, and the node report the lease holder of an environment runs.
+//
+//   - A kernel call is routed by environment; nothing is broadcast. The session Machine Runtime
+//     takes `session.KernelTarget` (the kernel name and its environment), which the store fills
+//     from the agent of the kernel. The inner runtimes (`KernelRuntime`, `NetworkRuntime`) stay
+//     name-based.
+//   - A network is made in every environment, because a network is a project entity that exists
+//     before any session or kernel (a session attaches only a ready network). `CreateNetwork` and
+//     `PurgeNetwork` go to every environment and to the default runtime when there is one, in
+//     parallel and within the limit of each environment. The result of each environment is
+//     independent: one that fails or is not synced does not stop the others, and the next call asks
+//     every environment again (a create is idempotent). `Observe` sums the environments that
+//     answered up in one report: created when every one has the network, absent when every one
+//     reports it absent and none is missing, partial when some have it, failed when one says so.
+//     The network is ready once every environment that answered has created it and at least one
+//     has; an environment that did not answer is left to the repair. The purge is strict: the
+//     network is deleted only once every registered environment reports it absent.
+//   - A registered environment that is unavailable (its credential cannot be decrypted) or failed
+//     to build is kept in the registry as a placeholder with no runtime. The router knows it
+//     exists: it is not asked for a create, it fails a purge call so the purge waits until the
+//     environment is fixed or removed, and it leaves the network without an absent report. A
+//     kernel of it fails with an error to retry. An environment removed from the registry does not
+//     block, and what it holds stays there (a follow-up). `RepairNetwork`, which the network
+//     Machine runs on a ready network, creates it again in the environments that report it absent
+//     (an environment added later, a deleted Service) and never moves the network out of ready. A
+//     worker with no built environment and no default runtime makes the create wait
+//     (`ErrNoEnvironment`, also when every registered environment is a placeholder; a purge then
+//     waits for them) and a purge done when no environment is registered. A network waits with
+//     the create timeout counted from its runtime object, so a worker that was down past the
+//     timeout can time out a network whose object exists. Before the first load (`Registry.Loaded`) the network
+//     Machine runs no Action.
+//   - The default runtime is optional (`NewRegistry` takes a nil one). A kernel call that names no
+//     environment, in a worker with no default runtime, fails with `ErrNoDefault`, an error to
+//     retry, and `Observe` leaves such a kernel out of the answer, so it is never read as gone.
+//   - The router groups the kernels of `Observe` by environment and calls each runtime with its
+//     own, in parallel. A group is left out of the answer, so its kernels are never taken for
+//     absent, when its environment is not registered, is not built yet, has no default runtime to
+//     answer, is a `Watcher` that is not synced (`Synced`), or fails. `Observe` fails only when
+//     a call failed and no group answered.
+//   - Each environment has a limit of concurrent calls (`Options.Concurrency`); a call waits
+//     for a slot until its context ends.
+//   - An Environment that is a `Watcher` has a routine that fills a cache (the Kubernetes runtime
+//     answers `Observe` from it) and `Synced`, which is false until the cache is filled. The node
+//     report job runs the routine on the server that holds the lease of the environment, keeps it
+//     running while the environment is not synced (the report waits), and runs it again for the
+//     environment that replaces it.
+//   - Until the cache is shared, the worker must run on one server for each environment: the
+//     kernel and network Machines that observe an environment and the lease of that environment
+//     must be on the same server. Another server does not run the routine, so its `Observe`
+//     leaves the environment out until it holds the lease, and `Options.UnsyncedWarnAfter` makes it log a
+//     warning when that lasts. Sharing the cache is a follow-up.
+//   - The node report runs only on the server that holds the lease of the environment
+//     (`executionenvironment.LeaseName`). It writes through `agent.EnvironmentWrite` with the
+//     term of the lease it was built for, so a write under an old term is rejected.
+//   - The Syncer deletes the expired lease rows of the environments that no longer exist
+//     (`SyncOptions.Leases`, the lease store); the api store does not touch `leases`.
+//
+// The Registry compares the `updated_at` of the row and of the credential to see a change and
+// drops the credential material after the build. Only the removal of a row closes a runtime
+// (`Environment.Close`), and one that a new build replaces: a row that cannot be loaded
+// (`Registration.Unavailable`) or built keeps the runtime it has. The fake kind is built only when
+// the worker allows it (`Options.Environments.AllowFake`).
+//
+// It imports `internal/domain`, `internal/reconcile`, `internal/routine` and the fake runtime,
+// and no machine, store or DB driver.
+package environment

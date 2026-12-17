@@ -1113,6 +1113,41 @@ func (q *Queries) KernelCurrent(ctx context.Context, db DBTX, ids []uuid.UUID) (
 	return items, nil
 }
 
+const kernelEnvironments = `-- name: KernelEnvironments :many
+SELECT k.id, a.execution_environment_id
+FROM kernels k
+LEFT JOIN agents a ON a.id = k.agent_id
+WHERE k.id = ANY($1::uuid[])
+ORDER BY k.id
+`
+
+type KernelEnvironmentsRow struct {
+	ID                     uuid.UUID
+	ExecutionEnvironmentID *entity.ExecutionEnvironmentID
+}
+
+// The execution environment of the agent of each kernel of ids; a kernel with no agent or an
+// agent no environment reported has none.
+func (q *Queries) KernelEnvironments(ctx context.Context, db DBTX, ids []uuid.UUID) ([]KernelEnvironmentsRow, error) {
+	rows, err := db.Query(ctx, kernelEnvironments, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []KernelEnvironmentsRow{}
+	for rows.Next() {
+		var i KernelEnvironmentsRow
+		if err := rows.Scan(&i.ID, &i.ExecutionEnvironmentID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const kernelGroupEnviron = `-- name: KernelGroupEnviron :many
 SELECT e.kernel_group_id, e.key, e.value
 FROM kernel_group_environ e
@@ -1231,9 +1266,11 @@ SELECT k.id, k.session_id, k.agent_id, k.cluster_idx, k.local_rank, k.cluster_ho
     g.id AS kernel_group_id, g.role, g.replica_count, g.shmem, g.preopen_ports, g.bootstrap_script, g.startup_command,
     COALESCE(g.image_name, i.name, '')::text AS image, COALESCE(g.architecture, i.architecture, '')::text AS architecture,
     COALESCE(n.registry_id, '00000000-0000-0000-0000-000000000000')::uuid AS registry_id,
-    s.name AS session_name, s.cluster_mode, s.cluster_size, s.use_sudo, s.network_type, s.network_id
+    s.name AS session_name, s.cluster_mode, s.cluster_size, s.use_sudo, s.network_type, s.network_id,
+    a.execution_environment_id
 FROM kernels k
 JOIN kernel_groups g ON g.id = k.kernel_group_id
+LEFT JOIN agents a ON a.id = k.agent_id
 JOIN sessions s ON s.id = k.session_id
 LEFT JOIN images i ON i.id = g.image_id
 LEFT JOIN container_registry_namespaces n ON n.id = i.namespace_id
@@ -1252,31 +1289,32 @@ type KernelSpecsParams struct {
 }
 
 type KernelSpecsRow struct {
-	ID                uuid.UUID
-	SessionID         entity.SessionID
-	AgentID           *entity.AgentID
-	ClusterIdx        int32
-	LocalRank         int32
-	ClusterHostname   string
-	Uid               pgtype.Int4
-	MainGid           pgtype.Int4
-	SupplementaryGids []int32
-	KernelGroupID     uuid.UUID
-	Role              string
-	ReplicaCount      int32
-	Shmem             pgtype.Int8
-	PreopenPorts      []int32
-	BootstrapScript   pgtype.Text
-	StartupCommand    pgtype.Text
-	Image             string
-	Architecture      string
-	RegistryID        uuid.UUID
-	SessionName       string
-	ClusterMode       string
-	ClusterSize       int32
-	UseSudo           bool
-	NetworkType       pgtype.Text
-	NetworkID         *entity.NetworkID
+	ID                     uuid.UUID
+	SessionID              entity.SessionID
+	AgentID                *entity.AgentID
+	ClusterIdx             int32
+	LocalRank              int32
+	ClusterHostname        string
+	Uid                    pgtype.Int4
+	MainGid                pgtype.Int4
+	SupplementaryGids      []int32
+	KernelGroupID          uuid.UUID
+	Role                   string
+	ReplicaCount           int32
+	Shmem                  pgtype.Int8
+	PreopenPorts           []int32
+	BootstrapScript        pgtype.Text
+	StartupCommand         pgtype.Text
+	Image                  string
+	Architecture           string
+	RegistryID             uuid.UUID
+	SessionName            string
+	ClusterMode            string
+	ClusterSize            int32
+	UseSudo                bool
+	NetworkType            pgtype.Text
+	NetworkID              *entity.NetworkID
+	ExecutionEnvironmentID *entity.ExecutionEnvironmentID
 }
 
 // The kernels of the sessions whose kernel is in @state with an agent, that the runtime has no
@@ -1316,6 +1354,7 @@ func (q *Queries) KernelSpecs(ctx context.Context, db DBTX, arg KernelSpecsParam
 			&i.UseSudo,
 			&i.NetworkType,
 			&i.NetworkID,
+			&i.ExecutionEnvironmentID,
 		); err != nil {
 			return nil, err
 		}
@@ -2500,8 +2539,9 @@ func (q *Queries) TerminateTerminatingKernelsCandidates(ctx context.Context, db 
 }
 
 const terminatingKernels = `-- name: TerminatingKernels :many
-SELECT k.id, k.session_id
+SELECT k.id, k.session_id, a.execution_environment_id
 FROM kernels k
+LEFT JOIN agents a ON a.id = k.agent_id
 WHERE k.session_id = ANY($1::uuid[]) AND k.is_current AND k.state = 'terminating'
     AND NOT EXISTS (
         SELECT 1 FROM runtime_objects o
@@ -2511,8 +2551,9 @@ ORDER BY k.session_id, k.id
 `
 
 type TerminatingKernelsRow struct {
-	ID        uuid.UUID
-	SessionID entity.SessionID
+	ID                     uuid.UUID
+	SessionID              entity.SessionID
+	ExecutionEnvironmentID *entity.ExecutionEnvironmentID
 }
 
 func (q *Queries) TerminatingKernels(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]TerminatingKernelsRow, error) {
@@ -2524,7 +2565,7 @@ func (q *Queries) TerminatingKernels(ctx context.Context, db DBTX, sessionIds []
 	items := []TerminatingKernelsRow{}
 	for rows.Next() {
 		var i TerminatingKernelsRow
-		if err := rows.Scan(&i.ID, &i.SessionID); err != nil {
+		if err := rows.Scan(&i.ID, &i.SessionID, &i.ExecutionEnvironmentID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

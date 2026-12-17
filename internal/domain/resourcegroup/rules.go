@@ -154,8 +154,8 @@ func ValidateBulkIDs(op errcode.Operation, ids []entity.ResourceGroupID) error {
 }
 
 // PurgeBlocked is the conflict of a purge of a resource group that agents, sessions, kernels,
-// deployments, deployment revisions or session templates still name.
+// deployments, deployment revisions, execution environments or session templates still name.
 func PurgeBlocked() error {
 	return errcode.NewEntity(Type(), errcode.Purge, errcode.Conflict).
-		WithMsg("an agent, a session, a deployment, a deployment revision or a session template still uses the resource group")
+		WithMsg("an agent, a session, a deployment, a deployment revision, an execution environment or a session template still uses the resource group")
 }

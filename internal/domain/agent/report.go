@@ -5,7 +5,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/worker"
 )
 
 // MaxReportImages is the number of images one report carries.
@@ -89,4 +91,20 @@ type ReportResult struct {
 	Applied bool
 	// StatusChanged is true when the report changed the status of the agent.
 	StatusChanged bool
+}
+
+// EnvironmentWrite is the right of an execution environment to write the report of a node: the
+// environment, the lease it runs under and the resource group of the environment. The write is
+// refused when the lease is not held with that term, so a worker that lost the lease of the
+// environment writes nothing. The report names no resource group: the environment decides it.
+type EnvironmentWrite struct {
+	Environment   entity.ExecutionEnvironmentID
+	Lease         worker.Lease
+	ResourceGroup entity.ResourceGroupID
+}
+
+// StaleLease is the conflict of a write under a lease that is not held with its term any more.
+func StaleLease(lease worker.Lease) error {
+	return errcode.NewEntity(Type(), errcode.Update, errcode.Conflict).
+		WithMsg(fmt.Sprintf("the lease %s is not held with the term %d by %s", lease.Name, lease.Term, lease.Holder))
 }

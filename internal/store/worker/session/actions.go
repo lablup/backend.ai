@@ -168,7 +168,7 @@ func (s *Store) kernelSpecs(ctx context.Context, db sqlgen.DBTX, sc specScan) ([
 			PreopenPorts: r.PreopenPorts, SupplementaryGID: r.SupplementaryGids,
 			ClusterMode: session.ClusterMode(r.ClusterMode), ClusterSize: r.ClusterSize, ClusterRole: r.Role,
 			ClusterIdx: r.ClusterIdx, LocalRank: r.LocalRank, ClusterHostname: r.ClusterHostname,
-			NetworkID: r.NetworkID, UseSudo: r.UseSudo,
+			NetworkID: r.NetworkID, UseSudo: r.UseSudo, EnvironmentID: r.ExecutionEnvironmentID,
 		}
 		if r.RegistryID != uuid.Nil {
 			id := entity.NewID[entity.ContainerRegistryKind](r.RegistryID)
@@ -207,7 +207,7 @@ func (s *Store) TerminateRequests(ctx context.Context, ids []entity.SessionID) (
 	}
 	out := make([]session.KernelRef, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, session.KernelRef{Kernel: entity.NewFieldID[entity.KernelKind](r.ID), SessionID: r.SessionID})
+		out = append(out, session.KernelRef{Kernel: entity.NewFieldID[entity.KernelKind](r.ID), SessionID: r.SessionID, EnvironmentID: r.ExecutionEnvironmentID})
 	}
 	return out, nil
 }
@@ -330,4 +330,18 @@ func (s *Store) RecordObservations(ctx context.Context, reports []session.Kernel
 		return nil, fmt.Errorf("record the observations: %w", err)
 	}
 	return changed, nil
+}
+
+// KernelTargets returns the target of each kernel of ids that exists: its name in the runtime and
+// the execution environment of its agent.
+func (s *Store) KernelTargets(ctx context.Context, ids []entity.KernelID) ([]session.KernelTarget, error) {
+	rows, err := s.q.KernelEnvironments(ctx, s.pool, kernelUUIDs(ids))
+	if err != nil {
+		return nil, fmt.Errorf("read the environments of the kernels: %w", err)
+	}
+	out := make([]session.KernelTarget, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, session.KernelTarget{Name: r.ID.String(), EnvironmentID: r.ExecutionEnvironmentID})
+	}
+	return out, nil
 }

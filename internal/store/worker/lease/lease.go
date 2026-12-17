@@ -60,3 +60,14 @@ func (s *Store) Release(ctx context.Context, l worker.Lease) error {
 	}
 	return nil
 }
+
+// DeleteRemovedEnvironmentLeases deletes the expired leases whose name is prefix followed by the
+// id of an execution environment that no longer exists, and returns how many. A lease that is
+// held, or whose environment exists, stays.
+func (s *Store) DeleteRemovedEnvironmentLeases(ctx context.Context, prefix string) (int, error) {
+	n, err := s.q.DeleteRemovedEnvironmentLeases(ctx, s.pool, prefix)
+	if err != nil {
+		return 0, fmt.Errorf("delete the leases of removed execution environments: %w", err)
+	}
+	return int(n), nil
+}

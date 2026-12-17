@@ -33,6 +33,26 @@ func (q *Queries) AcquireLease(ctx context.Context, db DBTX, arg AcquireLeasePar
 	return term, err
 }
 
+const deleteRemovedEnvironmentLeases = `-- name: DeleteRemovedEnvironmentLeases :execrows
+DELETE FROM leases l
+WHERE starts_with(l.name, $1::text)
+    AND l.expires_at <= now()
+    AND NOT EXISTS (SELECT 1 FROM execution_environments e WHERE e.id = CASE WHEN starts_with(l.name, $1::text) THEN substr(l.name, length($1::text) + 1)::uuid END)
+`
+
+// The expired leases of the execution environments that no longer exist. The name of a lease with
+// the prefix ends with the id of the environment, which the primary key of the environments serves.
+// leases has one row per lease, and a prefix match on the name cannot use the primary key: delete
+// the mark when the leases of environments have a column of their own to match on.
+// @sqlc-vet-disable
+func (q *Queries) DeleteRemovedEnvironmentLeases(ctx context.Context, db DBTX, prefix string) (int64, error) {
+	result, err := db.Exec(ctx, deleteRemovedEnvironmentLeases, prefix)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const releaseLease = `-- name: ReleaseLease :exec
 UPDATE leases
 SET expires_at = now()

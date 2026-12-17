@@ -101,3 +101,34 @@ UPDATE agent_image_purge_images i
 SET error = t.error
 FROM jsonb_to_recordset(@errors::jsonb) AS t(ordinal int, error text)
 WHERE i.purge_id = @purge_id AND i.ordinal = t.ordinal AND t.error <> '';
+
+-- name: LockEnvironmentLease :one
+-- The row of the lease when this holder holds it with this term and it has not expired. The
+-- shared lock keeps the lease from being acquired by another holder until the write commits.
+SELECT term FROM leases
+WHERE name = @name AND holder = @holder AND term = @term AND expires_at > now()
+FOR SHARE;
+
+-- name: SetAgentEnvironment :exec
+UPDATE agents
+SET execution_environment_id = @environment_id
+WHERE id = @id AND execution_environment_id IS DISTINCT FROM @environment_id;
+
+-- name: MoveAgentToGroup :exec
+UPDATE agents
+SET resource_group_id = @resource_group_id, updated_at = now()
+WHERE id = @id;
+
+-- name: EnvironmentNodeName :one
+-- The name of the agent of the environment, with the name of the environment.
+SELECT a.name AS agent_name, e.name AS environment_name
+FROM agents a
+JOIN execution_environments e ON e.id = a.execution_environment_id
+WHERE a.id = @id AND e.id = @environment_id;
+
+-- name: EnvironmentAgentID :one
+-- The agent that stands for the node of the environment, named `<environment>_<node>`.
+SELECT a.id
+FROM agents a
+JOIN execution_environments e ON e.id = a.execution_environment_id
+WHERE e.id = @environment_id AND a.name = e.name || '_' || @node::text;

@@ -93,3 +93,39 @@ func (n *Networks) Reject(name, code, message string) {
 	defer n.mu.Unlock()
 	n.reject[name] = network.Reply{Rejected: true, Code: code, Message: message}
 }
+
+// TargetedNetworks is Networks as the Runtime of the network Machine, whose calls take a Target.
+// The fake has one runtime, so it takes the name of the target.
+type TargetedNetworks struct{ *Networks }
+
+// NewTargetedNetworks returns an empty runtime.
+func NewTargetedNetworks() TargetedNetworks { return TargetedNetworks{NewNetworks()} }
+
+// Loaded reports true: the fake has one runtime and nothing to load.
+func (n TargetedNetworks) Loaded() bool { return true }
+
+// PurgeNetwork deletes the network of the target.
+func (n TargetedNetworks) PurgeNetwork(ctx context.Context, t network.Target) error {
+	return n.Networks.PurgeNetwork(ctx, t.Name)
+}
+
+// Observe returns the report of each network of targets.
+func (n TargetedNetworks) Observe(ctx context.Context, targets []network.Target) ([]network.Report, error) {
+	names := make([]string, len(targets))
+	for i, t := range targets {
+		names[i] = t.Name
+	}
+	return n.Networks.Observe(ctx, names)
+}
+
+// RepairNetwork creates the network again when the runtime lacks it.
+func (n TargetedNetworks) RepairNetwork(ctx context.Context, r network.Request) (network.Reply, error) {
+	reports, err := n.Networks.Observe(ctx, []string{r.ID.UUID().String()})
+	if err != nil {
+		return network.Reply{}, err
+	}
+	if len(reports) == 1 && reports[0].State != network.ObservedAbsent {
+		return network.Reply{}, nil
+	}
+	return n.CreateNetwork(ctx, r)
+}

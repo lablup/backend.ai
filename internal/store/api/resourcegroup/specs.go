@@ -136,15 +136,15 @@ func (purgeSpec) Guards() []row.Guard { return nil }
 
 func (p purgeSpec) Conflicts() []row.Conflict { return []row.Conflict{inUse(p)} }
 
-// inUse holds while an agent, a session, a deployment, a deployment revision or a session
-// template names the resource group.
+// inUse holds while an agent, a session, a deployment, a deployment revision, an execution
+// environment or a session template names the resource group.
 type inUse struct {
 	q  *sqlgen.Queries
 	id entity.ResourceGroupID
 }
 
 func (c inUse) Exists(ctx context.Context, tx pgx.Tx) (bool, error) {
-	used, err := c.q.ResourceGroupInUse(ctx, tx, &c.id)
+	used, err := c.q.ResourceGroupInUse(ctx, tx, c.id)
 	if err != nil {
 		return false, db.TranslateError(err, resourcegroup.Type(), errcode.Purge)
 	}

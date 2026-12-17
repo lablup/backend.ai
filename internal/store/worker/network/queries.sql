@@ -127,6 +127,30 @@ WHERE n.state = 'creating' AND n.desired_state IS NULL AND NOT (n.id = ANY(@skip
 ORDER BY n.id
 LIMIT @lim;
 
+-- name: RepairCandidates :many
+-- The ready networks that the Action has not checked within the poll interval and that no purge
+-- request ends. Every ready network is a candidate in each poll interval, so the cost grows with
+-- the number of networks: the batch limit and the interval bound it, and the check is one Observe
+-- call for each environment of the batch.
+SELECT n.id
+FROM networks n
+WHERE n.state = 'ready' AND n.desired_state IS NULL AND NOT (n.id = ANY(@skip::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = n.id AND h.target_type = 'network' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = @phase)
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = n.state AND l.to_state = n.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY n.id
+LIMIT @lim;
+
 -- name: DeleteCandidates :many
 -- The purging networks whose runtime object is not deleted yet.
 SELECT n.id
@@ -168,3 +192,26 @@ FROM transition_history h
 WHERE h.target_type = 'network' AND h.target_id = ANY(@ids::uuid[]) AND h.category = 'state'
     AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = @phase)
 ORDER BY h.target_id, h.created_at DESC, h.id DESC;
+
+-- name: TimedOutCandidates :many
+-- A creating network whose runtime object was registered (the first create attempt) longer ago
+-- than the timeout and has no final report. The time of the registration is the timestamp of the
+-- version 7 id of the object. A network with no object, such as one created while the worker was
+-- down or had not loaded its environments, never times out.
+SELECT n.id
+FROM networks n
+JOIN runtime_objects o ON o.external_kind = 'network' AND o.external_id = n.id::text
+WHERE n.state = 'creating' AND n.desired_state IS NULL
+    AND o.observed_state IS DISTINCT FROM 'created' AND o.observed_state IS DISTINCT FROM 'failed'
+    AND to_timestamp(('x' || substr(replace(o.id::text, '-', ''), 1, 12))::bit(48)::bigint / 1000.0) < now() - sqlc.arg(timeout_seconds)::float8 * interval '1 second'
+ORDER BY n.id
+LIMIT @lim;
+
+-- name: TimedOutNetworks :many
+-- The networks of ids that meet the condition of TimedOutCandidates.
+SELECT n.id
+FROM networks n
+JOIN runtime_objects o ON o.external_kind = 'network' AND o.external_id = n.id::text
+WHERE n.id = ANY(@ids::uuid[]) AND n.state = 'creating' AND n.desired_state IS NULL
+    AND o.observed_state IS DISTINCT FROM 'created' AND o.observed_state IS DISTINCT FROM 'failed'
+    AND to_timestamp(('x' || substr(replace(o.id::text, '-', ''), 1, 12))::bit(48)::bigint / 1000.0) < now() - sqlc.arg(timeout_seconds)::float8 * interval '1 second';

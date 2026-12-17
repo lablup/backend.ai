@@ -34,6 +34,7 @@ type fakeStore struct {
 	images   []session.KernelRequest
 	requests []session.KernelRequest
 	refs     []session.KernelRef
+	targets  []session.KernelTarget
 	changed  []entity.KernelID
 	err      error
 
@@ -85,6 +86,10 @@ func (f *fakeStore) TerminateRequests(context.Context, []entity.SessionID) ([]se
 	return f.refs, f.err
 }
 
+func (f *fakeStore) KernelTargets(context.Context, []entity.KernelID) ([]session.KernelTarget, error) {
+	return f.targets, f.err
+}
+
 func (f *fakeStore) RecordAnswers(_ context.Context, a session.Answers) (session.ActionOutcome, error) {
 	f.recorded = a
 	return f.answers, f.err
@@ -117,12 +122,12 @@ func (r *fakeRuntime) CreateKernel(context.Context, session.KernelRequest) (sess
 	return r.reply, r.err
 }
 
-func (r *fakeRuntime) TerminateKernel(context.Context, string) error {
+func (r *fakeRuntime) TerminateKernel(context.Context, session.KernelTarget) error {
 	r.asked++
 	return r.err
 }
 
-func (r *fakeRuntime) Observe(context.Context, []string) ([]session.KernelReport, error) {
+func (r *fakeRuntime) Observe(context.Context, []session.KernelTarget) ([]session.KernelReport, error) {
 	return r.reports, r.err
 }
 
@@ -387,6 +392,33 @@ func TestObserveTurnsAMissingRunningKernelIntoTerminatedAndLeavesACreatingOne(t 
 			}
 			if got[0].Kind != reconcile.Applied {
 				t.Fatalf("%s: result %s, want applied (the store says the state changed)", c.state, got[0].Kind)
+			}
+		}
+	}
+}
+
+func TestAKernelLeftOutOfTheObservationIsNeverRecordedAsTerminated(t *testing.T) {
+	for _, state := range []session.KernelState{session.KernelRunning, session.KernelTerminating, session.KernelCreating} {
+		k := newKernel()
+		s := &fakeStore{}
+		rt := &fakeRuntime{}
+		set, err := sessionmachine.Actions(s, rt)
+		if err != nil {
+			t.Fatalf("Actions: %v", err)
+		}
+		for _, a := range set.Kernels {
+			if a.State() != state {
+				continue
+			}
+			got, err := a.Apply(context.Background(), []sessionmachine.KernelRow{{ID: entity.RuntimeID{Type: kernelType(), UUID: k.UUID()}, State: state}})
+			if err != nil {
+				t.Fatalf("%s: Apply: %v", state, err)
+			}
+			if len(s.reports) != 0 {
+				t.Fatalf("%s: recorded %+v, want nothing for a kernel the runtime did not answer for", state, s.reports)
+			}
+			if got[0].Kind != reconcile.Done {
+				t.Fatalf("%s: result %s, want done", state, got[0].Kind)
 			}
 		}
 	}

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
@@ -141,5 +142,48 @@ func TestReleaseLetsTheNextAcquireRaiseTheTerm(t *testing.T) {
 	next, ok := acquire(t, s, "worker-1")
 	if !ok || next.Term != l.Term+1 {
 		t.Fatalf("acquired %+v, %v after release; want term %d", next, ok, l.Term+1)
+	}
+}
+
+func TestDeleteRemovedEnvironmentLeasesDeletesOnlyTheExpiredLeaseOfAnEnvironmentThatIsGone(t *testing.T) {
+	s, pool := newStore(t)
+	var profile, group, env uuid.UUID
+	if err := pool.QueryRow(t.Context(), `INSERT INTO scheduling_profiles (name, scheduler, handler_options) VALUES ('sp', 'fifo', '{}') RETURNING id`).Scan(&profile); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(t.Context(), `INSERT INTO resource_groups (name, is_default, scheduling_profile_id) VALUES ('rg', false, $1) RETURNING id`, profile).Scan(&group); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(t.Context(), `INSERT INTO execution_environments (name, kind, resource_group_id) VALUES ('env', 'fake', $1) RETURNING id`, group).Scan(&env); err != nil {
+		t.Fatal(err)
+	}
+	const prefix = "execution_environment:"
+	names := map[string]string{
+		"existing": prefix + env.String(),
+		"removed":  prefix + uuid.Must(uuid.NewV7()).String(),
+		"held":     prefix + uuid.Must(uuid.NewV7()).String(),
+		"other":    "global",
+	}
+	for key, name := range names {
+		expires := "now() - interval '1 minute'"
+		if key == "held" {
+			expires = "now() + interval '1 minute'"
+		}
+		if _, err := pool.Exec(t.Context(), `INSERT INTO leases (name, holder, term, expires_at) VALUES ($1, 'w', 1, `+expires+`)`, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	n, err := s.DeleteRemovedEnvironmentLeases(t.Context(), prefix)
+	if err != nil || n != 1 {
+		t.Fatalf("deleted = %d, %v, want 1", n, err)
+	}
+	for key, name := range names {
+		var count int
+		if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM leases WHERE name = $1`, name).Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		if want := map[bool]int{true: 0, false: 1}[key == "removed"]; count != want {
+			t.Errorf("lease %s: %d rows, want %d", key, count, want)
+		}
 	}
 }

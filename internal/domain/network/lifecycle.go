@@ -39,10 +39,12 @@ const (
 const (
 	PhaseReady        = "ready"
 	PhaseFail         = "fail"
+	PhaseTimeout      = "timeout"
 	PhaseBeginPurge   = "begin_purge"
 	PhasePurge        = "purge"
 	PhaseCreateObject = "create_network"
 	PhasePurgeObject  = "purge_network"
+	PhaseRepairObject = "repair_network"
 	PhaseObserve      = "observe"
 )
 
@@ -60,6 +62,9 @@ const (
 	ObservedDeleted ObservedState = "deleted"
 	ObservedFailed  ObservedState = "failed"
 	ObservedAbsent  ObservedState = "absent"
+	// ObservedPartial is the report of a network that some of the execution environments have and
+	// others do not. It is made by the router of the worker and is not stored.
+	ObservedPartial ObservedState = "partial"
 )
 
 // Observed is the JSON of the `observed` column of the runtime object of a network.
@@ -78,6 +83,7 @@ func Transitions() []Transition {
 	return []Transition{
 		{Phase: PhaseReady, From: StateCreating, Desired: NoRequest, To: StateReady},
 		{Phase: PhaseFail, From: StateCreating, Desired: NoRequest, To: StateFailed},
+		{Phase: PhaseTimeout, From: StateCreating, Desired: NoRequest, To: StateFailed},
 		{Phase: PhaseBeginPurge, From: StateCreating, Desired: DesiredPurged, To: StatePurging},
 		{Phase: PhaseBeginPurge, From: StateReady, Desired: DesiredPurged, To: StatePurging},
 		{Phase: PhaseBeginPurge, From: StateFailed, Desired: DesiredPurged, To: StatePurging},
@@ -93,11 +99,17 @@ type Reply struct {
 	Message  string
 }
 
-// Request asks the runtime to create or delete the network of a name.
+// Request asks the runtime to create the network of a name. The runtime of the worker makes the
+// network in every execution environment it has built.
 type Request struct {
 	Name   string
 	Driver string
 	ID     entity.NetworkID
+}
+
+// Target names a network in the runtime.
+type Target struct {
+	Name string
 }
 
 // Report is what the runtime knows of a network.
@@ -120,6 +132,8 @@ type Answer struct {
 	ID    entity.NetworkID
 	Reply Reply
 	Err   string
+	// Code is the error code recorded with Err; empty is the code of an unavailable runtime.
+	Code string
 }
 
 // ActionOutcome is what recording the answers did: the networks whose request failed and is
@@ -129,12 +143,17 @@ type ActionOutcome struct {
 	Applied []entity.NetworkID
 }
 
-// Scan is what a candidate query is asked: the backoff of a failure row and the most rows to
-// return.
+// CodeCreateTimeout is the error code of a network that stayed in creating for longer than the
+// create timeout.
+const CodeCreateTimeout = "create_timeout"
+
+// Scan is what a candidate query is asked: the backoff of a failure row, the most rows to return
+// and the create timeout of the transition timeout.
 type Scan struct {
-	Base    time.Duration
-	Maximum time.Duration
-	Limit   int
+	Base          time.Duration
+	Maximum       time.Duration
+	Limit         int
+	CreateTimeout time.Duration
 }
 
 // ActionScan is the scan of an Action, which leaves out Skip.

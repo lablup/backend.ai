@@ -17,6 +17,23 @@
 // stores a worker key (the key in base64) encrypted with the same key encryption file, and
 // `worker storage-proxy-key list [--proxy <id>]` prints the versions, never a key (StorageProxyKeyMain).
 //
+// With `Options.Environments` the worker also builds the runtimes of the sessions and networks
+// (BEP-1099, `worker/environment`): a Registry of the execution environments kept up to date by a
+// runtime routine, the session and network routers the Machines of the sessions and networks run
+// their Actions on, and a leased set that reports the nodes of each environment under the lease
+// of that environment. The Kubernetes factory (`worker/kubernetesenv`) is always registered,
+// built on the agent and registry credential stores of the worker. `Options.Environments.Default`
+// is optional: without it a kernel that no environment holds is left out of Observe and fails to
+// start with an error to retry; a network is made in every registered environment. `AllowFake`
+// adds the factory of the fake kind and is off by default. The flags `-environments` and
+// `-environments-allow-fake` (env `BACKEND_AI_ENVIRONMENTS`,
+// `BACKEND_AI_ENVIRONMENTS_ALLOW_FAKE`) set them; the latter also gives the worker a fake default
+// environment. Until the cache of an environment is shared, the worker runs on one server for
+// each environment: the kernel and network Machines and the lease of the environment must be on
+// the same server for Observe to answer (`worker/environment`). The sync routine also deletes the
+// expired lease rows of removed
+// environments. Without `Environments` the Machines run no Actions.
+//
 // It may import the implementation packages and internal/assembly. It does not import
 // internal/manager or a service store.
 package app
