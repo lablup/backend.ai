@@ -52,7 +52,11 @@ func (r scopedRead) Requirement() rbac.Requirement {
 func (scopedRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r scopedRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted) (query.Result[resourcepolicy.ResourcePolicy], error) {
-	q, err := r.s.searchQuery(r.in)
+	lim, err := r.s.relatedLimitOf(ctx, tx, r.in.Filter, g.Scopes)
+	if err != nil {
+		return query.Result[resourcepolicy.ResourcePolicy]{}, err
+	}
+	q, err := r.s.searchQuery(r.in, lim)
 	if err != nil {
 		return query.Result[resourcepolicy.ResourcePolicy]{}, err
 	}
@@ -66,12 +70,12 @@ func (r scopedRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted) (qu
 	return res, nil
 }
 
-func (s *Store) searchQuery(in resourcepolicy.SearchInput) (search.Query, error) {
+func (s *Store) searchQuery(in resourcepolicy.SearchInput, lim *relatedLimit) (search.Query, error) {
 	order, err := search.Resolve(s.spec, s.orders, in.Order)
 	if err != nil {
 		return search.Query{}, err
 	}
-	return search.Query{Where: filterCond(in.Filter), Order: order, Page: in.Page, Columns: searchColumns(), Skip: in.Skip}, nil
+	return search.Query{Where: filterCond(in.Filter, lim), Order: order, Page: in.Page, Columns: searchColumns(), Skip: in.Skip}, nil
 }
 
 // intFilters pairs the integer filters of a Filter with their columns. Every column may be NULL.
@@ -98,7 +102,7 @@ func intFilters(f resourcepolicy.Filter) []struct {
 }
 
 // filterCond turns a filter into a condition: the conditions that are set apply together.
-func filterCond(f resourcepolicy.Filter) search.Cond {
+func filterCond(f resourcepolicy.Filter, lim *relatedLimit) search.Cond {
 	var cs []search.Cond
 	if f.EntityID != nil {
 		cs = append(cs, uuidCond(schema.ResourcePoliciesID, *f.EntityID))
@@ -120,22 +124,31 @@ func filterCond(f resourcepolicy.Filter) search.Cond {
 	if f.Labels != nil {
 		cs = append(cs, search.Labels(resourcepolicy.Type(), *f.Labels))
 	}
+	if f.Users != nil {
+		cs = append(cs, usersRelation(lim.usersOf(), *f.Users))
+	}
+	if f.Projects != nil {
+		cs = append(cs, projectsRelation(lim.projectsOf(), *f.Projects))
+	}
+	if f.Domains != nil {
+		cs = append(cs, domainsRelation(lim.domainsOf(), *f.Domains))
+	}
 	if f.And != nil {
-		cs = append(cs, search.And(filterConds(f.And)...))
+		cs = append(cs, search.And(filterConds(f.And, lim)...))
 	}
 	if f.Or != nil {
-		cs = append(cs, search.Or(filterConds(f.Or)...))
+		cs = append(cs, search.Or(filterConds(f.Or, lim)...))
 	}
 	if f.Not != nil {
-		cs = append(cs, search.Not(search.Or(filterConds(f.Not)...)))
+		cs = append(cs, search.Not(search.Or(filterConds(f.Not, lim)...)))
 	}
 	return search.And(cs...)
 }
 
-func filterConds(fs []resourcepolicy.Filter) []search.Cond {
+func filterConds(fs []resourcepolicy.Filter, lim *relatedLimit) []search.Cond {
 	out := make([]search.Cond, len(fs))
 	for i, f := range fs {
-		out[i] = filterCond(f)
+		out[i] = filterCond(f, lim)
 	}
 	return out
 }
@@ -253,5 +266,5 @@ func (aggregateRead) Requirement() rbac.Requirement {
 func (aggregateRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r aggregateRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (query.AggregateResult, error) {
-	return r.s.spec.Aggregate(ctx, tx, search.AggregateQuery{Where: filterCond(r.in.Filter)})
+	return r.s.spec.Aggregate(ctx, tx, search.AggregateQuery{Where: filterCond(r.in.Filter, nil)})
 }

@@ -222,6 +222,90 @@ func (q *Queries) InsertResourcePolicySlot(ctx context.Context, db DBTX, arg Ins
 	return result.RowsAffected(), nil
 }
 
+const listDomainsOfScopePolicies = `-- name: ListDomainsOfScopePolicies :many
+SELECT id FROM domains WHERE resource_policy_id IN (
+    SELECT resource_policy_id FROM users WHERE id = ANY($1::uuid[])
+    UNION SELECT resource_policy_id FROM projects WHERE id = ANY($2::uuid[])
+    UNION SELECT resource_policy_id FROM domains WHERE id = ANY($3::uuid[]))
+ORDER BY id LIMIT $5::int OFFSET $4::int
+`
+
+type ListDomainsOfScopePoliciesParams struct {
+	UserIds    []uuid.UUID
+	ProjectIds []uuid.UUID
+	DomainIds  []uuid.UUID
+	PageOffset int32
+	PageLimit  int32
+}
+
+func (q *Queries) ListDomainsOfScopePolicies(ctx context.Context, db DBTX, arg ListDomainsOfScopePoliciesParams) ([]entity.DomainID, error) {
+	rows, err := db.Query(ctx, listDomainsOfScopePolicies,
+		arg.UserIds,
+		arg.ProjectIds,
+		arg.DomainIds,
+		arg.PageOffset,
+		arg.PageLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.DomainID{}
+	for rows.Next() {
+		var id entity.DomainID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectsOfScopePolicies = `-- name: ListProjectsOfScopePolicies :many
+SELECT id FROM projects WHERE resource_policy_id IN (
+    SELECT resource_policy_id FROM users WHERE id = ANY($1::uuid[])
+    UNION SELECT resource_policy_id FROM projects WHERE id = ANY($2::uuid[])
+    UNION SELECT resource_policy_id FROM domains WHERE id = ANY($3::uuid[]))
+ORDER BY id LIMIT $5::int OFFSET $4::int
+`
+
+type ListProjectsOfScopePoliciesParams struct {
+	UserIds    []uuid.UUID
+	ProjectIds []uuid.UUID
+	DomainIds  []uuid.UUID
+	PageOffset int32
+	PageLimit  int32
+}
+
+func (q *Queries) ListProjectsOfScopePolicies(ctx context.Context, db DBTX, arg ListProjectsOfScopePoliciesParams) ([]entity.ProjectID, error) {
+	rows, err := db.Query(ctx, listProjectsOfScopePolicies,
+		arg.UserIds,
+		arg.ProjectIds,
+		arg.DomainIds,
+		arg.PageOffset,
+		arg.PageLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.ProjectID{}
+	for rows.Next() {
+		var id entity.ProjectID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listResourcePolicySlots = `-- name: ListResourcePolicySlots :many
 SELECT s.resource_policy_id, t.slot_name, s.limit_type,
     COALESCE(trim_scale(s.quantity)::text, '')::text AS quantity, (s.quantity IS NULL)::boolean AS unlimited
@@ -260,6 +344,48 @@ func (q *Queries) ListResourcePolicySlots(ctx context.Context, db DBTX, ids []uu
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUsersOfScopePolicies = `-- name: ListUsersOfScopePolicies :many
+SELECT id FROM users WHERE resource_policy_id IN (
+    SELECT resource_policy_id FROM users WHERE id = ANY($1::uuid[])
+    UNION SELECT resource_policy_id FROM projects WHERE id = ANY($2::uuid[])
+    UNION SELECT resource_policy_id FROM domains WHERE id = ANY($3::uuid[]))
+ORDER BY id LIMIT $5::int OFFSET $4::int
+`
+
+type ListUsersOfScopePoliciesParams struct {
+	UserIds    []uuid.UUID
+	ProjectIds []uuid.UUID
+	DomainIds  []uuid.UUID
+	PageOffset int32
+	PageLimit  int32
+}
+
+func (q *Queries) ListUsersOfScopePolicies(ctx context.Context, db DBTX, arg ListUsersOfScopePoliciesParams) ([]entity.UserID, error) {
+	rows, err := db.Query(ctx, listUsersOfScopePolicies,
+		arg.UserIds,
+		arg.ProjectIds,
+		arg.DomainIds,
+		arg.PageOffset,
+		arg.PageLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.UserID{}
+	for rows.Next() {
+		var id entity.UserID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

@@ -15,4 +15,13 @@
 //     user, a project or a domain that names the policy refuses it through its RESTRICT
 //     foreign key, and db.TranslateError turns that into a conflict.
 //   - GlobalAggregate counts the rows that match the filter.
+//   - The users, projects and domains filters are relations of the policy (search.NewRelation over
+//     the resource_policy_id column of the table). The related rows are not owned by the policy:
+//     each is read with its own READ. A scoped search whose filter uses a relation (nested
+//     filters included) limits the related rows to the ones the acting user may read (Gate.
+//     Unrestricted, Gate.Bulk over the users, projects or domains of the policies of the scopes),
+//     and a row it may not read is no row. GlobalSearch and GlobalAggregate are gated by the
+//     global READ of the policy (GlobalRequirement: a superadmin, a monitor, or a role with that
+//     READ) and do not limit the related rows. Each of some, every and none relates only the ready
+//     rows unless its own filter names a state, and exists counts the ready rows.
 package resourcepolicystore

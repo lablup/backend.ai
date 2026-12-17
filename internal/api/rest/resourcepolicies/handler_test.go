@@ -96,10 +96,38 @@ func TestSearchConvertsTheFilter(t *testing.T) {
 	}
 }
 
-func TestSearchRejectsTheRelationFilters(t *testing.T) {
-	mux, _ := newAPI(t)
-	if status, _ := do(mux, http.MethodPost, "/search", `{"filter":{"users":{"exists":true}}}`); status != http.StatusBadRequest {
-		t.Errorf("status = %d, want 400", status)
+func TestSearchConvertsTheRelationFilters(t *testing.T) {
+	mux, f := newAPI(t)
+	body := `{"filter":{"users":{"exists":false},"projects":{"some":{"name":{"equals":"p"},"type":{"equals":"model_store"}}},"domains":{"none":{"name":{"equals":"d"}}}}}`
+	if status, resp := do(mux, http.MethodPost, "/search", body); status != http.StatusOK {
+		t.Fatalf("status = %d, body = %v", status, resp)
+	}
+	in := f.Searched.Filter
+	if in.Users == nil || in.Users.Exists == nil || *in.Users.Exists || in.Users.Some != nil {
+		t.Errorf("users = %+v, want exists false", in.Users)
+	}
+	if in.Projects == nil || in.Projects.Some == nil || *in.Projects.Some.Name.Equals != "p" || *in.Projects.Some.Type.Equals != "model-store" {
+		t.Errorf("projects = %+v, want some name p, type model-store", in.Projects)
+	}
+	if in.Domains == nil || in.Domains.None == nil || *in.Domains.None.Name.Equals != "d" {
+		t.Errorf("domains = %+v, want none name d", in.Domains)
+	}
+	if status, _ := do(mux, http.MethodPost, "/scoped/search", `{"scope":{"domain_ids":["0197a000-0000-7000-8000-000000000002"]},"filter":{"users":{"exists":true}}}`); status != http.StatusOK {
+		t.Errorf("scoped status = %d, want 200", status)
+	}
+	if f.Searched.Filter.Users == nil {
+		t.Errorf("the scoped filter dropped the users filter")
+	}
+}
+
+func TestSearchConvertsTheUserAccountFields(t *testing.T) {
+	mux, f := newAPI(t)
+	if status, _ := do(mux, http.MethodPost, "/search", `{"filter":{"users":{"some":{"container_uid":{"equals":1},"totp_activated":true,"need_password_change":false}}}}`); status != http.StatusOK {
+		t.Fatalf("status = %d, want 200", status)
+	}
+	u := f.Searched.Filter.Users.Some
+	if u == nil || *u.ContainerUID.Equals != 1 || !*u.TotpActivated || *u.NeedPasswordChange {
+		t.Errorf("users some = %+v", u)
 	}
 }
 

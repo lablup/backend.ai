@@ -1,7 +1,9 @@
 package resourcepolicystore_test
 
 import (
+	"context"
 	"errors"
+	"net/netip"
 	"strings"
 	"testing"
 
@@ -9,11 +11,16 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/resourcepolicy"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	resourcepolicystore "github.com/lablup/backend.ai/internal/store/api/resourcepolicy"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
 func ptr[T any](v T) *T { return &v }
@@ -260,6 +267,274 @@ func TestSearchAndAggregate(t *testing.T) {
 	}
 	if _, err := e.store.GlobalAggregate(e.user, resourcepolicy.AggregateInput{}); !errors.Is(err, errcode.Forbidden) {
 		t.Fatalf("aggregate by a user = %v, want Forbidden", err)
+	}
+}
+
+// The users and domains filters read the rows that name a policy: exists false finds the policies
+// nothing uses, some finds those a matching row uses.
+func TestRelationFilters(t *testing.T) {
+	e := newEnv(t)
+	e.slotTypes(t, "cpu")
+	byUser := e.create(t, "by-user")
+	byDomain := e.create(t, "by-domain")
+	free := e.create(t, "free")
+	userID := e.userOf(t, byUser)
+	domainID := e.domainOf(t, byDomain)
+	ids := func(f resourcepolicy.Filter) map[entity.ResourcePolicyID]bool {
+		res, err := e.store.GlobalSearch(e.admin, resourcepolicy.SearchInput{Filter: f})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[entity.ResourcePolicyID]bool{}
+		for _, p := range res.Items {
+			out[p.ID] = true
+		}
+		return out
+	}
+	idEq := func(id uuid.UUID) *query.UUIDFilter { return &query.UUIDFilter{Equals: &id} }
+	noUsers := ids(resourcepolicy.Filter{Users: &query.Relation[resourcepolicy.UserFilter]{Exists: new(false)}})
+	if !noUsers[free.ID] || !noUsers[byDomain.ID] || noUsers[byUser.ID] {
+		t.Errorf("users exists false = %v, want the policies no user uses", noUsers)
+	}
+	someUser := ids(resourcepolicy.Filter{Users: &query.Relation[resourcepolicy.UserFilter]{Some: &resourcepolicy.UserFilter{EntityID: idEq(userID.UUID())}}})
+	if len(someUser) != 1 || !someUser[byUser.ID] {
+		t.Errorf("users some = %v, want the policy of the user", someUser)
+	}
+	noDomains := ids(resourcepolicy.Filter{Domains: &query.Relation[resourcepolicy.DomainFilter]{Exists: new(false)}})
+	if !noDomains[free.ID] || !noDomains[byUser.ID] || noDomains[byDomain.ID] {
+		t.Errorf("domains exists false = %v, want the policies no domain uses", noDomains)
+	}
+	someDomain := ids(resourcepolicy.Filter{Domains: &query.Relation[resourcepolicy.DomainFilter]{Some: &resourcepolicy.DomainFilter{EntityID: idEq(domainID.UUID())}}})
+	if len(someDomain) != 1 || !someDomain[byDomain.ID] {
+		t.Errorf("domains some = %v, want the policy of the domain", someDomain)
+	}
+	unused := ids(resourcepolicy.Filter{
+		Users:   &query.Relation[resourcepolicy.UserFilter]{Exists: new(false)},
+		Domains: &query.Relation[resourcepolicy.DomainFilter]{Exists: new(false)},
+	})
+	if !unused[free.ID] || unused[byUser.ID] || unused[byDomain.ID] {
+		t.Errorf("unused = %v, want the policy nothing uses", unused)
+	}
+	if _, err := e.store.GlobalSearch(e.admin, resourcepolicy.SearchInput{Filter: resourcepolicy.Filter{Users: &query.Relation[resourcepolicy.UserFilter]{Some: &resourcepolicy.UserFilter{}}}}); !errors.Is(err, errcode.InvalidInput) {
+		t.Errorf("an empty some = %v, want InvalidInput", err)
+	}
+}
+
+// every holds for a policy no user uses, a deleted user is not related unless a filter names the
+// state, and a mode that names a state does not lift the ready limit of another mode.
+func TestRelationFiltersReadyAndEmptySets(t *testing.T) {
+	e := newEnv(t)
+	e.slotTypes(t, "cpu")
+	used := e.create(t, "used")
+	gone := e.create(t, "gone")
+	free := e.create(t, "free")
+	e.userOf(t, used)
+	goneUser := e.userOf(t, gone)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE users SET state = 'deleted' WHERE id = $1`, goneUser.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	ids := func(f resourcepolicy.Filter) map[entity.ResourcePolicyID]bool {
+		res, err := e.store.GlobalSearch(e.admin, resourcepolicy.SearchInput{Filter: f})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[entity.ResourcePolicyID]bool{}
+		for _, p := range res.Items {
+			out[p.ID] = true
+		}
+		return out
+	}
+	nobody := &resourcepolicy.UserFilter{Username: stringEq("nobody")}
+	every := ids(resourcepolicy.Filter{Users: &query.Relation[resourcepolicy.UserFilter]{Every: nobody}})
+	if !every[free.ID] || !every[gone.ID] || every[used.ID] {
+		t.Errorf("every = %v, want the policies with no ready user (every holds for an empty set)", every)
+	}
+	noUsers := ids(resourcepolicy.Filter{Users: &query.Relation[resourcepolicy.UserFilter]{Exists: new(false)}})
+	if !noUsers[gone.ID] || !noUsers[free.ID] || noUsers[used.ID] {
+		t.Errorf("exists false = %v, a deleted user must not count", noUsers)
+	}
+	idEq := &query.UUIDFilter{Equals: new(goneUser.UUID())}
+	some := ids(resourcepolicy.Filter{Users: &query.Relation[resourcepolicy.UserFilter]{Some: &resourcepolicy.UserFilter{EntityID: idEq}}})
+	if some[gone.ID] {
+		t.Errorf("some = %v, a deleted user must not match when no state is named", some)
+	}
+	deleted := lifecycle.State("deleted")
+	withState := ids(resourcepolicy.Filter{Users: &query.Relation[resourcepolicy.UserFilter]{Some: &resourcepolicy.UserFilter{
+		EntityID: idEq, State: &query.EnumFilter[lifecycle.State]{Equals: &deleted},
+	}}})
+	if len(withState) != 1 || !withState[gone.ID] {
+		t.Errorf("some with state = %v, want the policy of the deleted user", withState)
+	}
+	mixed := ids(resourcepolicy.Filter{Users: &query.Relation[resourcepolicy.UserFilter]{
+		Some: &resourcepolicy.UserFilter{EntityID: idEq, State: &query.EnumFilter[lifecycle.State]{Equals: &deleted}},
+		None: &resourcepolicy.UserFilter{EntityID: idEq},
+	}})
+	if len(mixed) != 1 || !mixed[gone.ID] {
+		t.Errorf("mixed = %v, want none to keep its ready limit while some names the state", mixed)
+	}
+}
+
+// projectOf makes a project that names the policy and returns its id.
+func (e *env) projectOf(t *testing.T, p resourcepolicy.ResourcePolicy) entity.ProjectID {
+	t.Helper()
+	ctx := t.Context()
+	policy := "pp-" + uuid.Must(uuid.NewV7()).String()
+	if _, err := e.pool.Exec(ctx, `INSERT INTO project_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_network_count) VALUES ($1, 0, 0, 0)`, policy); err != nil {
+		t.Fatal(err)
+	}
+	var id uuid.UUID
+	if err := e.pool.QueryRow(ctx, `INSERT INTO projects (domain_id, name, type, state, total_resource_slots, allowed_vfolder_hosts, resource_policy, resource_policy_id)
+		SELECT d.id, 'p-'||gen_random_uuid()::text, 'general', 'ready', '{}', '{}', $1, $2 FROM (SELECT id FROM domains LIMIT 1) d RETURNING id`, policy, p.ID.UUID()).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return entity.NewID[entity.ProjectKind](id)
+}
+
+// provision gives each entity its node in the permission graph, owned and governed by the global
+// scope, so that a role of the global scope reaches it (rbac SelectGrantedBits).
+func (e *env) provision(t *testing.T, ids ...entity.RuntimeID) {
+	t.Helper()
+	singletons, err := rbacstore.LoadSingletons(t.Context(), e.pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := e.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	for _, id := range ids {
+		if err := graph.New().ProvisionIn(t.Context(), tx, id, []entity.RuntimeID{singletons.Global}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// reader makes a user that holds READ on the entity types through a role of the global scope and
+// returns its context. The role reaches the entities provisioned in the global scope (provision),
+// and it governs the scopes provisioned there too.
+func (e *env) reader(t *testing.T, types ...entity.Type) context.Context {
+	t.Helper()
+	ctx := t.Context()
+	var userID uuid.UUID
+	name := "reader-" + uuid.Must(uuid.NewV7()).String()
+	if _, err := e.pool.Exec(ctx, `INSERT INTO domains (name, state) VALUES ($1, 'ready')`, name); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `INSERT INTO user_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_session_count_per_model_session, max_customized_image_count)
+		VALUES ($1::text, 0, 0, 0, 0)`, name); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.pool.QueryRow(ctx, `WITH sp AS (INSERT INTO storage_policies (name) VALUES (gen_random_uuid()::text) RETURNING id)
+		INSERT INTO users (username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id)
+		SELECT $1::text, $1::text||'@example.com', (SELECT id FROM domains WHERE name = $1), 'user', $1::text, false, rp.id, sp.id
+		FROM sp, (SELECT id FROM resource_policies LIMIT 1) rp RETURNING id`, name).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	singletons, err := rbacstore.LoadSingletons(ctx, e.pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.provision(t, entity.NewID[entity.UserKind](userID).Runtime())
+	var roleID uuid.UUID
+	if err := e.pool.QueryRow(ctx, `INSERT INTO roles (name, source, state, scope_type, scope_id) VALUES ($1, 'custom', 'ready', $2, $3) RETURNING id`,
+		"role-"+name, string(singletons.Global.Type), singletons.Global.UUID).Scan(&roleID); err != nil {
+		t.Fatal(err)
+	}
+	for _, typ := range types {
+		if _, err := e.pool.Exec(ctx, `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`, roleID, string(typ), int16(rbac.PermissionRead)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := e.pool.Exec(ctx, `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, userID, roleID); err != nil {
+		t.Fatal(err)
+	}
+	c := requestctx.WithRequestID(context.Background(), "request-3")
+	c = requestctx.WithClientIP(c, netip.MustParseAddr("192.0.2.1"))
+	u := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](userID), Role: rbac.User}
+	return requestctx.WithActor(c, requestctx.UserActor(u, u))
+}
+
+// A scoped search relates only the rows the caller may read: a user, a project or a domain it may
+// not read is no row, in a nested filter too, and the filter is not rejected.
+func TestScopedRelationFiltersSeeOnlyTheRowsTheCallerMayRead(t *testing.T) {
+	e := newEnv(t)
+	e.slotTypes(t, "cpu")
+	p := e.create(t, "shared")
+	d := e.domainOf(t, p)
+	u := e.userOf(t, p)
+	pr := e.projectOf(t, p)
+	e.provision(t, d.Runtime(), u.Runtime(), pr.Runtime())
+	scope := resourcepolicy.DomainScope(d)
+	policyType := resourcepolicy.Type()
+
+	cases := []struct {
+		name    string
+		filter  resourcepolicy.Filter
+		related entity.Type
+	}{
+		{"users", resourcepolicy.Filter{Users: &query.Relation[resourcepolicy.UserFilter]{Exists: ptr(true)}}, entity.UserKind{}.Type()},
+		{"projects", resourcepolicy.Filter{Projects: &query.Relation[resourcepolicy.ProjectFilter]{Exists: ptr(true)}}, entity.ProjectKind{}.Type()},
+		{"domains", resourcepolicy.Filter{Domains: &query.Relation[resourcepolicy.DomainFilter]{Exists: ptr(true)}}, entity.DomainKind{}.Type()},
+		{"nested", resourcepolicy.Filter{Or: []resourcepolicy.Filter{{Users: &query.Relation[resourcepolicy.UserFilter]{Exists: ptr(true)}}}}, entity.UserKind{}.Type()},
+	}
+	all := []entity.Type{policyType, entity.UserKind{}.Type(), entity.ProjectKind{}.Type(), entity.DomainKind{}.Type()}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			search := func(ctx context.Context) []resourcepolicy.ResourcePolicy {
+				res, err := e.store.ScopedSearch(ctx, []resourcepolicy.Scope{scope}, resourcepolicy.SearchInput{Filter: tc.filter})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return res.Items
+			}
+			var without []entity.Type
+			for _, typ := range all {
+				if typ != tc.related {
+					without = append(without, typ)
+				}
+			}
+			if got := search(e.reader(t, without...)); len(got) != 0 {
+				t.Errorf("without the READ of the related rows = %+v, want none: they are no rows", got)
+			}
+			if got := search(e.reader(t, all...)); len(got) != 1 || got[0].ID != p.ID {
+				t.Errorf("with the READ of the related rows = %+v, want the policy", got)
+			}
+		})
+	}
+}
+
+// The projects filter finds the policy named by a project and leaves out the policy no project names.
+func TestProjectsRelationFilter(t *testing.T) {
+	e := newEnv(t)
+	e.slotTypes(t, "cpu")
+	used, unused := e.create(t, "used"), e.create(t, "unused")
+	e.domainOf(t, used)
+	e.projectOf(t, used)
+	ids := func(f resourcepolicy.Filter) map[entity.ResourcePolicyID]bool {
+		res, err := e.store.GlobalSearch(e.admin, resourcepolicy.SearchInput{Filter: f})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[entity.ResourcePolicyID]bool{}
+		for _, v := range res.Items {
+			out[v.ID] = true
+		}
+		return out
+	}
+	if got := ids(resourcepolicy.Filter{Projects: &query.Relation[resourcepolicy.ProjectFilter]{Exists: ptr(true)}}); !got[used.ID] || got[unused.ID] {
+		t.Errorf("exists true = %v, want the used policy only", got)
+	}
+	if got := ids(resourcepolicy.Filter{Projects: &query.Relation[resourcepolicy.ProjectFilter]{Exists: ptr(false)}}); got[used.ID] || !got[unused.ID] {
+		t.Errorf("exists false = %v, want the unused policy only", got)
+	}
+	general := resourcepolicy.ProjectKind("general")
+	some := &query.Relation[resourcepolicy.ProjectFilter]{Some: &resourcepolicy.ProjectFilter{Type: &query.EnumFilter[resourcepolicy.ProjectKind]{Equals: &general}}}
+	if got := ids(resourcepolicy.Filter{Projects: some}); !got[used.ID] || got[unused.ID] {
+		t.Errorf("some general = %v, want the used policy only", got)
 	}
 }
 

@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
@@ -568,5 +569,124 @@ func TestSearchPermissionsRelationKeepsTheRoleID(t *testing.T) {
 	}
 	if got := search(other.ID); len(got) != 0 {
 		t.Errorf("the role id of another role = %v, want no role", got)
+	}
+}
+
+// The rolePreset filter reads the preset a role was made from: some names the roles of the
+// preset, none the others, exists false the roles made from no preset.
+func TestRolePresetRelationFilter(t *testing.T) {
+	e := newEnv(t)
+	d1, d2 := e.domain(t), e.domain(t)
+	presetA, rolesA := e.presetWithRoles(t, d1, d2)
+	_, rolesB := e.presetWithRoles(t, d1)
+	custom, err := e.roles.Create(e.admin, role.CreateInput{Name: "custom-" + suffix(), Scope: role.OwnerScope{ID: d1.Runtime()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := func(f role.Filter) map[entity.RoleID]bool {
+		res, err := e.roles.GlobalSearch(e.admin, role.SearchInput{Filter: f})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[entity.RoleID]bool{}
+		for _, r := range res.Items {
+			out[r.ID] = true
+		}
+		return out
+	}
+	byA := &query.UUIDFilter{Equals: new(presetA.UUID())}
+	some := ids(role.Filter{RolePreset: &role.PresetRelation{Some: &role.PresetFilter{EntityID: byA}}})
+	if len(some) != len(rolesA) || !some[rolesA[0]] || !some[rolesA[1]] {
+		t.Errorf("some = %v, want the roles of the preset %v", some, rolesA)
+	}
+	none := ids(role.Filter{RolePreset: &role.PresetRelation{None: &role.PresetFilter{EntityID: byA}}})
+	if none[rolesA[0]] || none[rolesA[1]] || !none[rolesB[0]] || !none[custom.ID] {
+		t.Errorf("none = %v, want every role but those of the preset", none)
+	}
+	every := ids(role.Filter{RolePreset: &role.PresetRelation{Every: &role.PresetFilter{EntityID: byA}}})
+	if !every[rolesA[0]] || every[rolesB[0]] || !every[custom.ID] {
+		t.Errorf("every = %v, want the roles of the preset and the roles with no preset", every)
+	}
+	noPreset := ids(role.Filter{RolePreset: &role.PresetRelation{Exists: new(false)}})
+	if !noPreset[custom.ID] || noPreset[rolesA[0]] || noPreset[rolesB[0]] {
+		t.Errorf("exists false = %v, want the roles made from no preset", noPreset)
+	}
+	if _, err := e.roles.GlobalSearch(e.admin, role.SearchInput{Filter: role.Filter{RolePreset: &role.PresetRelation{Some: &role.PresetFilter{}}}}); !errors.Is(err, errcode.InvalidInput) {
+		t.Errorf("an empty some = %v, want InvalidInput", err)
+	}
+
+	// A deleted preset is not related unless a filter names the state, and a mode that names it
+	// does not lift the ready limit of another mode.
+	if _, err := e.pool.Exec(t.Context(), `UPDATE role_presets SET state = 'deleted' WHERE id = $1`, presetA.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	if got := ids(role.Filter{RolePreset: &role.PresetRelation{Some: &role.PresetFilter{EntityID: byA}}}); got[rolesA[0]] {
+		t.Errorf("some on a deleted preset = %v, want none of its roles", got)
+	}
+	if got := ids(role.Filter{RolePreset: &role.PresetRelation{Exists: new(false)}}); !got[rolesA[0]] || !got[custom.ID] {
+		t.Errorf("exists false = %v, want the roles of the deleted preset and of no preset", got)
+	}
+	deleted := lifecycle.State("deleted")
+	named := &query.EnumFilter[lifecycle.State]{Equals: &deleted}
+	if got := ids(role.Filter{RolePreset: &role.PresetRelation{Some: &role.PresetFilter{EntityID: byA, State: named}}}); !got[rolesA[0]] || got[rolesB[0]] {
+		t.Errorf("some with the state = %v, want the roles of the deleted preset", got)
+	}
+	mixed := ids(role.Filter{RolePreset: &role.PresetRelation{
+		Some: &role.PresetFilter{EntityID: byA, State: named},
+		None: &role.PresetFilter{EntityID: byA},
+	}})
+	if !mixed[rolesA[0]] {
+		t.Errorf("mixed = %v, want none to keep its ready limit while some names the state", mixed)
+	}
+}
+
+// A scoped search relates only the role presets the caller may read: a preset it may not read is
+// no preset, and the filter is not rejected. The same holds inside a nested Or.
+func TestScopedRolePresetRelationSeesOnlyTheReadablePresets(t *testing.T) {
+	e := newEnv(t)
+	d := e.domain(t)
+	u := e.user(t, d)
+	_, derived := e.presetWithRoles(t, d)
+	custom, err := e.roles.Create(e.admin, role.CreateInput{Name: "custom-" + suffix(), Scope: role.OwnerScope{ID: d.Runtime()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.grant(t, u, d.Runtime(), string(role.Type()))
+	ctx := userCtx(u)
+	scope := []role.Scope{{ID: d.Runtime()}}
+	ids := func(f role.Filter) map[entity.RoleID]bool {
+		res, err := e.roles.ScopedSearch(ctx, scope, role.SearchInput{Filter: f})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[entity.RoleID]bool{}
+		for _, r := range res.Items {
+			out[r.ID] = true
+		}
+		return out
+	}
+	hasPreset := role.Filter{RolePreset: &role.PresetRelation{Exists: new(true)}}
+	noPreset := role.Filter{RolePreset: &role.PresetRelation{Exists: new(false)}}
+	nested := role.Filter{Or: []role.Filter{hasPreset}}
+
+	if got := ids(hasPreset); len(got) != 0 {
+		t.Errorf("exists true before the READ of the preset = %v, want none: the preset is no preset", got)
+	}
+	if got := ids(nested); len(got) != 0 {
+		t.Errorf("nested exists true before the READ of the preset = %v, want none", got)
+	}
+	if got := ids(noPreset); !got[derived[0]] || !got[custom.ID] {
+		t.Errorf("exists false before the READ of the preset = %v, want every role of the scope", got)
+	}
+
+	e.grant(t, u, e.global, string(entity.RolePresetKind{}.Type()))
+	if got := ids(hasPreset); !got[derived[0]] || got[custom.ID] {
+		t.Errorf("exists true after the READ of the preset = %v, want the role made from the preset", got)
+	}
+	if got := ids(nested); !got[derived[0]] || got[custom.ID] {
+		t.Errorf("nested exists true after the READ of the preset = %v, want the role made from the preset", got)
+	}
+	if got := ids(noPreset); got[derived[0]] || !got[custom.ID] {
+		t.Errorf("exists false after the READ of the preset = %v, want the role made from no preset", got)
 	}
 }

@@ -57,12 +57,23 @@ func Reach(links []Link, where Cond) Cond {
 type Relation[F any] struct {
 	links []Link
 	cond  func(F) Cond
+	def   func(F) Cond
 }
 
 // NewRelation registers a relation: the links from the Spec table to the related table and the
 // function that turns a filter on the related rows into a condition on its columns.
 func NewRelation[F any](cond func(F) Cond, links ...Link) Relation[F] {
 	return Relation[F]{links: links, cond: cond}
+}
+
+// WithDefault returns the relation with a default condition on the related rows: def(f) is the
+// condition every related row of the mode with the filter f meets besides f itself (rows with
+// state ready unless f names a state). Each of some, every and none asks def with its own filter,
+// so a mode that names a state does not lift the condition of another, and exists asks def with
+// the zero filter. A zero Cond is no condition. Without it the relation has no default.
+func (r Relation[F]) WithDefault(def func(F) Cond) Relation[F] {
+	r.def = def
+	return r
 }
 
 // Cond turns the filter of a relation into a condition: some is a Reach, none its negation,
@@ -77,18 +88,28 @@ func (r Relation[F]) Cond(f query.Relation[F]) Cond {
 		}
 		return c
 	}
+	def := func(m *F) Cond {
+		if r.def == nil {
+			return Cond{}
+		}
+		if m == nil {
+			var zero F
+			return r.def(zero)
+		}
+		return r.def(*m)
+	}
 	var cs []Cond
 	if f.Some != nil {
-		cs = append(cs, Reach(r.links, one(f.Some)))
+		cs = append(cs, Reach(r.links, And(one(f.Some), def(f.Some))))
 	}
 	if f.None != nil {
-		cs = append(cs, Not(Reach(r.links, one(f.None))))
+		cs = append(cs, Not(Reach(r.links, And(one(f.None), def(f.None)))))
 	}
 	if f.Every != nil {
-		cs = append(cs, Not(Reach(r.links, Not(one(f.Every)))))
+		cs = append(cs, Not(Reach(r.links, And(Not(one(f.Every)), def(f.Every)))))
 	}
 	if f.Exists != nil {
-		has := Reach(r.links, Cond{})
+		has := Reach(r.links, def(nil))
 		if !*f.Exists {
 			has = Not(has)
 		}

@@ -70,3 +70,7 @@ WHERE user_id = @user_id AND role_id = @role_id;
 
 -- name: ListRolesOfPresets :many
 SELECT id FROM roles WHERE role_preset_id = ANY(@preset_ids::uuid[]);
+
+-- name: ListPresetsOfScopes :many
+SELECT DISTINCT role_preset_id FROM roles WHERE role_preset_id IS NOT NULL AND scope_id = ANY(@scope_ids::uuid[])
+ORDER BY role_preset_id LIMIT sqlc.arg(page_limit)::int OFFSET sqlc.arg(page_offset)::int;

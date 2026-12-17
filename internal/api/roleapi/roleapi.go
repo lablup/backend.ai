@@ -52,10 +52,6 @@ type Stores struct {
 	Users UserOps
 }
 
-// UnsupportedRelationFilter is the message of a filter on the role preset of a role, which is
-// not supported yet.
-const UnsupportedRelationFilter = "the filter on the role preset of a role is not supported"
-
 // InvalidInput is the error of a request whose input breaks a rule the schema cannot state.
 func InvalidInput(op errcode.Operation, msg string) error {
 	return errcode.NewEntity(role.Type(), op, errcode.InvalidInput).WithMsg(msg)

@@ -150,6 +150,7 @@ type roleFilterFields struct {
 	UpdatedAt    *gen.DateTimeFilter
 	Users        *gen.RoleUserRelationFilter
 	Permissions  *gen.PermissionRelationFilter
+	RolePreset   *gen.RolePresetRelationFilter
 }
 
 func roleBaseFilter(f roleFilterFields) role.Filter {
@@ -157,7 +158,7 @@ func roleBaseFilter(f roleFilterFields) role.Filter {
 		EntityID: uuidFilter(f.EntityID), Name: stringFilter(f.Name), Description: stringFilter(f.Description),
 		AutoAssign: f.AutoAssign, ScopeType: stringFilter(f.ScopeType), ScopeID: uuidFilter(f.ScopeID),
 		RolePresetID: uuidFilter(f.RolePresetID), CreatedAt: timeFilter(f.CreatedAt), UpdatedAt: timeFilter(f.UpdatedAt),
-		Users: roleUserRelation(f.Users), Permissions: permissionRelation(f.Permissions),
+		Users: roleUserRelation(f.Users), Permissions: permissionRelation(f.Permissions), RolePreset: rolePresetRelation(f.RolePreset),
 	}
 	if f.Source != nil {
 		out.Source = enumFilter[gen.RoleSource, role.Source](f.Source.Equals, f.Source.NotEquals, f.Source.In, f.Source.NotIn)
@@ -169,12 +170,9 @@ func roleBaseFilter(f roleFilterFields) role.Filter {
 }
 
 func adminRoleFilter(f gen.AdminRoleFilter) (role.Filter, error) {
-	if f.RolePreset != nil {
-		return role.Filter{}, roleapi.InvalidFilter(roleapi.UnsupportedRelationFilter)
-	}
 	out := roleBaseFilter(roleFilterFields{
 		f.EntityID, f.Name, f.Description, f.Source, f.State, f.AutoAssign, f.ScopeType, f.ScopeID,
-		f.RolePresetID, f.CreatedAt, f.UpdatedAt, f.Users, f.Permissions,
+		f.RolePresetID, f.CreatedAt, f.UpdatedAt, f.Users, f.Permissions, f.RolePreset,
 	})
 	out.Labels = entityLabelRelationFilter(f.Labels)
 	var err error
@@ -191,12 +189,9 @@ func adminRoleFilter(f gen.AdminRoleFilter) (role.Filter, error) {
 }
 
 func scopedRoleFilter(f gen.ScopedRoleFilter) (role.Filter, error) {
-	if f.RolePreset != nil {
-		return role.Filter{}, roleapi.InvalidFilter(roleapi.UnsupportedRelationFilter)
-	}
 	out := roleBaseFilter(roleFilterFields{
 		f.EntityID, f.Name, f.Description, f.Source, f.State, f.AutoAssign, f.ScopeType, f.ScopeID,
-		f.RolePresetID, f.CreatedAt, f.UpdatedAt, f.Users, f.Permissions,
+		f.RolePresetID, f.CreatedAt, f.UpdatedAt, f.Users, f.Permissions, f.RolePreset,
 	})
 	out.Labels = entityLabelRelationFilter(f.Labels)
 	var err error
@@ -225,6 +220,27 @@ func nestedRoleFilters[F any](list []*F, conv func(F) (role.Filter, error)) ([]r
 		out[i] = c
 	}
 	return out, nil
+}
+
+func rolePresetFilter(f *gen.RolePresetFilter) *role.PresetFilter {
+	if f == nil {
+		return nil
+	}
+	out := role.PresetFilter{
+		EntityID: uuidFilter(f.EntityID), Name: stringFilter(f.Name), ScopeType: stringFilter(f.ScopeType), ScopeID: uuidFilter(f.ScopeID),
+		AutoAssign: f.AutoAssign, AutoAssignToOwner: f.AutoAssignToOwner, CreatedAt: timeFilter(f.CreatedAt), UpdatedAt: timeFilter(f.UpdatedAt),
+	}
+	if f.State != nil {
+		out.State = enumFilter[gen.RolePresetState, lifecycle.State](f.State.Equals, f.State.NotEquals, f.State.In, f.State.NotIn)
+	}
+	return &out
+}
+
+func rolePresetRelation(f *gen.RolePresetRelationFilter) *role.PresetRelation {
+	if f == nil {
+		return nil
+	}
+	return &role.PresetRelation{Some: rolePresetFilter(f.Some), Every: rolePresetFilter(f.Every), None: rolePresetFilter(f.None), Exists: f.Exists}
 }
 
 func roleUserFilter(f *gen.RoleUserFilter) role.UserFilter {

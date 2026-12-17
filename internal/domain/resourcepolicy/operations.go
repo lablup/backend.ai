@@ -1,6 +1,7 @@
 package resourcepolicy
 
 import (
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
@@ -56,6 +57,33 @@ func PartialBulkUpdateOperation() rbac.BulkOp {
 // PartialBulkPurgeOperation is the partial bulk purge.
 func PartialBulkPurgeOperation() rbac.BulkOp {
 	return rbac.BulkOp{Operation: operation(rbac.PermissionHardDelete, "partial_bulk_purge_resource_policies", errcode.Purge)}
+}
+
+// FilterByUsersOperation is the read of the users a scoped search relates through its users
+// filter: READ of each user.
+func FilterByUsersOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: rbac.Operation{
+		EntityType: entity.UserKind{}.Type(), Permission: rbac.PermissionRead,
+		ActionName: "filter_resource_policies_by_users", CodeOperation: errcode.Search,
+	}}
+}
+
+// FilterByProjectsOperation is the read of the projects a scoped search relates through its
+// projects filter: READ of each project.
+func FilterByProjectsOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: rbac.Operation{
+		EntityType: entity.ProjectKind{}.Type(), Permission: rbac.PermissionRead,
+		ActionName: "filter_resource_policies_by_projects", CodeOperation: errcode.Search,
+	}}
+}
+
+// FilterByDomainsOperation is the read of the domains a scoped search relates through its
+// domains filter: READ of each domain.
+func FilterByDomainsOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: rbac.Operation{
+		EntityType: entity.DomainKind{}.Type(), Permission: rbac.PermissionRead,
+		ActionName: "filter_resource_policies_by_domains", CodeOperation: errcode.Search,
+	}}
 }
 
 func operation(p rbac.Permission, action string, code errcode.Operation) rbac.Operation {

@@ -57,7 +57,7 @@ func (r presetListRead) Targets(ctx context.Context, tx pgx.Tx, parents []entity
 
 func (r presetListRead) Read(ctx context.Context, tx pgx.Tx, parents []entity.RolePresetID, readable pipeline.Readable) ([]role.PresetRoles, error) {
 	s := r.s
-	q, err := s.searchQuery(role.SearchInput{Filter: r.in.Filter, Order: r.in.Order, Page: r.in.Page, Skip: r.in.Skip})
+	q, err := s.searchQuery(role.SearchInput{Filter: r.in.Filter, Order: r.in.Order, Page: r.in.Page, Skip: r.in.Skip}, nil)
 	if err != nil {
 		return nil, err
 	}
