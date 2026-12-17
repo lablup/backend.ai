@@ -74,7 +74,7 @@ func (policyRows) SearchOp() rbac.GlobalOp { return resourcepolicy.SearchOperati
 func (r policyRows) Searcher() *search.Searcher[resourcepolicy.ResourcePolicy] { return r.s.searcher }
 
 func (r policyRows) SearchQuery(in resourcepolicy.SearchInput) (search.Query, error) {
-	return r.s.searchQuery(in)
+	return r.s.searchQuery(in, nil)
 }
 
 func (r policyRows) Fill(ctx context.Context, tx pgx.Tx, items []resourcepolicy.ResourcePolicy) error {

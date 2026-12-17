@@ -2,6 +2,7 @@ package rolestore
 
 import (
 	"context"
+	"reflect"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -291,13 +292,48 @@ func filterConds(fs []role.Filter) []search.Cond {
 }
 
 // presetRelationCond is the condition of a role search on the role preset the role was made from.
+// Each mode limits the preset to a ready one unless its own filter names a state, and exists
+// counts the ready presets. A mode that names a state does not lift the limit of another mode.
 func presetRelationCond(r role.PresetRelation) search.Cond {
-	link := search.Link{Child: schema.RolePresetsID, Parent: schema.RolesRolePresetID}
-	return search.NewRelation(presetCond, link).Cond(query.Relation[role.PresetFilter](r))
+	links := []search.Link{{Child: schema.RolePresetsID, Parent: schema.RolesRolePresetID}}
+	mode := func(f role.PresetFilter, negate bool) search.Cond {
+		if reflect.ValueOf(f).IsZero() {
+			return search.Invalid("some, every and none of a relation filter need at least one condition")
+		}
+		c := presetCond(f)
+		if negate {
+			c = search.Not(c)
+		}
+		ready := search.Cond{}
+		if f.State == nil {
+			ready = search.Eq(schema.RolePresetsState, string(lifecycle.StateReady))
+		}
+		return search.Reach(links, search.And(c, ready))
+	}
+	var cs []search.Cond
+	if r.Some != nil {
+		cs = append(cs, mode(*r.Some, false))
+	}
+	if r.None != nil {
+		cs = append(cs, search.Not(mode(*r.None, false)))
+	}
+	if r.Every != nil {
+		cs = append(cs, search.Not(mode(*r.Every, true)))
+	}
+	if r.Exists != nil {
+		has := search.Reach(links, search.Eq(schema.RolePresetsState, string(lifecycle.StateReady)))
+		if !*r.Exists {
+			has = search.Not(has)
+		}
+		cs = append(cs, has)
+	}
+	if len(cs) == 0 {
+		return search.Invalid("a relation filter needs one of some, every, none and exists")
+	}
+	return search.And(cs...)
 }
 
-// presetCond turns a filter on a role preset into a condition on the columns of role_presets. It adds
-// no default state: a preset of any state counts.
+// presetCond turns a filter on a role preset into a condition on the columns of role_presets.
 func presetCond(f role.PresetFilter) search.Cond {
 	var cs []search.Cond
 	add := func(c ...search.Cond) { cs = append(cs, c...) }

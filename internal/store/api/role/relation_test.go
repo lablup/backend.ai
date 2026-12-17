@@ -36,11 +36,11 @@ func TestRolePresetRelationSQL(t *testing.T) {
 		want string
 	}{
 		{"some", role.PresetRelation{Some: &role.PresetFilter{Name: &query.StringFilter{Equals: &name}}},
-			`EXISTS (SELECT 1 FROM "role_presets" AS "r1" WHERE "r1"."id" = "roles"."role_preset_id" AND ("r1"."name" = $1))`},
+			`EXISTS (SELECT 1 FROM "role_presets" AS "r1" WHERE "r1"."id" = "roles"."role_preset_id" AND (("r1"."name" = $1) AND "r1"."state" = $2))`},
 		{"exists", role.PresetRelation{Exists: &yes},
-			`EXISTS (SELECT 1 FROM "role_presets" AS "r1" WHERE "r1"."id" = "roles"."role_preset_id")`},
+			`EXISTS (SELECT 1 FROM "role_presets" AS "r1" WHERE "r1"."id" = "roles"."role_preset_id" AND "r1"."state" = $1)`},
 		{"not exists", role.PresetRelation{Exists: &no},
-			`NOT (EXISTS (SELECT 1 FROM "role_presets" AS "r1" WHERE "r1"."id" = "roles"."role_preset_id"))`},
+			`NOT (EXISTS (SELECT 1 FROM "role_presets" AS "r1" WHERE "r1"."id" = "roles"."role_preset_id" AND "r1"."state" = $1))`},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

@@ -6,7 +6,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
-	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
 
 func TestResourcePolicyFilterAppliesTheRelations(t *testing.T) {
@@ -37,10 +36,13 @@ func TestResourcePolicyFilterAppliesTheRelations(t *testing.T) {
 	require.Nil(t, none.Domains)
 }
 
-func TestResourcePolicyFilterRejectsAUserFieldWithoutACounterpart(t *testing.T) {
+func TestResourcePolicyFilterAppliesTheUserAccountFields(t *testing.T) {
 	uid := &gen.IntFilter{Equals: new(1)}
-	_, err := resourcePolicyAdminFilter(gen.AdminResourcePolicyFilter{
-		Users: &gen.UserRelationFilter{Some: &gen.UserFilter{ContainerUID: uid}},
+	out, err := resourcePolicyAdminFilter(gen.AdminResourcePolicyFilter{
+		Users: &gen.UserRelationFilter{Some: &gen.UserFilter{ContainerUID: uid, TotpActivated: new(true), NeedPasswordChange: new(false)}},
 	})
-	require.ErrorIs(t, err, errcode.InvalidInput)
+	require.NoError(t, err)
+	require.Equal(t, 1, int(*out.Users.Some.ContainerUID.Equals))
+	require.True(t, *out.Users.Some.TotpActivated)
+	require.False(t, *out.Users.Some.NeedPasswordChange)
 }

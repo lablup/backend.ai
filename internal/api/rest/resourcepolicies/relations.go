@@ -66,12 +66,8 @@ func relationMode[G, D any](f *G, conv func(G) (D, error)) (*D, error) {
 	return &out, nil
 }
 
-// userFilter converts the filter of the users of a policy. The container account and the TOTP
-// state have no counterpart in user.Filter, so a request that sets one is rejected.
+// userFilter converts the filter of the users of a policy.
 func userFilter(f gen.UserFilter) (resourcepolicy.UserFilter, error) {
-	if f.ContainerUid != nil || f.ContainerMainGid != nil || f.TotpActivated != nil || f.TotpActivatedAt != nil || f.NeedPasswordChange != nil {
-		return resourcepolicy.UserFilter{}, resourcepolicyapi.InvalidFilter("the filters on the container account, the TOTP state and needPasswordChange of a user are not supported")
-	}
 	var out resourcepolicy.UserFilter
 	var err error
 	out.Username, out.Email = restfilter.String((*restfilter.StringInput)(f.Username)), restfilter.String((*restfilter.StringInput)(f.Email))
@@ -81,6 +77,10 @@ func userFilter(f gen.UserFilter) (resourcepolicy.UserFilter, error) {
 	out.ResourcePolicyID, out.StoragePolicyID = restfilter.UUID((*restfilter.UUIDInput)(f.ResourcePolicyId)), restfilter.UUID((*restfilter.UUIDInput)(f.StoragePolicyId))
 	out.StorageProfileID, out.SessionProfileID = restfilter.UUID((*restfilter.UUIDInput)(f.StorageProfileId)), restfilter.UUID((*restfilter.UUIDInput)(f.SessionProfileId))
 	out.IsActive, out.EmailVerified = f.IsActive, f.EmailVerified
+	out.ContainerUID = restfilter.Int((*restfilter.IntInput)(f.ContainerUid))
+	out.ContainerMainGid = restfilter.Int((*restfilter.IntInput)(f.ContainerMainGid))
+	out.TotpActivated, out.NeedPasswordChange = f.TotpActivated, f.NeedPasswordChange
+	out.TotpActivatedAt = restfilter.DateTime((*restfilter.DateTimeInput)(f.TotpActivatedAt))
 	if out.Role, err = restfilter.EnumFilter[gen.UserRole, resourcepolicy.UserRole](resourcepolicyapi.InvalidFilter, (*restfilter.EnumInput[gen.UserRole])(f.Role)); err != nil {
 		return out, err
 	}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/resourcepolicy"
@@ -310,6 +311,84 @@ func TestRelationFilters(t *testing.T) {
 	}
 	if _, err := e.store.GlobalSearch(e.admin, resourcepolicy.SearchInput{Filter: resourcepolicy.Filter{Users: &query.Relation[resourcepolicy.UserFilter]{Some: &resourcepolicy.UserFilter{}}}}); !errors.Is(err, errcode.InvalidInput) {
 		t.Errorf("an empty some = %v, want InvalidInput", err)
+	}
+}
+
+// every holds for a policy no user uses, a deleted user is not related unless a filter names the
+// state, and a mode that names a state does not lift the ready limit of another mode.
+func TestRelationFiltersReadyAndEmptySets(t *testing.T) {
+	e := newEnv(t)
+	e.slotTypes(t, "cpu")
+	used := e.create(t, "used")
+	gone := e.create(t, "gone")
+	free := e.create(t, "free")
+	e.userOf(t, used)
+	goneUser := e.userOf(t, gone)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE users SET state = 'deleted' WHERE id = $1`, goneUser.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	ids := func(f resourcepolicy.Filter) map[entity.ResourcePolicyID]bool {
+		res, err := e.store.GlobalSearch(e.admin, resourcepolicy.SearchInput{Filter: f})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[entity.ResourcePolicyID]bool{}
+		for _, p := range res.Items {
+			out[p.ID] = true
+		}
+		return out
+	}
+	nobody := &resourcepolicy.UserFilter{Username: stringEq("nobody")}
+	every := ids(resourcepolicy.Filter{Users: &query.Relation[resourcepolicy.UserFilter]{Every: nobody}})
+	if !every[free.ID] || !every[gone.ID] || every[used.ID] {
+		t.Errorf("every = %v, want the policies with no ready user (every holds for an empty set)", every)
+	}
+	noUsers := ids(resourcepolicy.Filter{Users: &query.Relation[resourcepolicy.UserFilter]{Exists: new(false)}})
+	if !noUsers[gone.ID] || !noUsers[free.ID] || noUsers[used.ID] {
+		t.Errorf("exists false = %v, a deleted user must not count", noUsers)
+	}
+	idEq := &query.UUIDFilter{Equals: new(goneUser.UUID())}
+	some := ids(resourcepolicy.Filter{Users: &query.Relation[resourcepolicy.UserFilter]{Some: &resourcepolicy.UserFilter{EntityID: idEq}}})
+	if some[gone.ID] {
+		t.Errorf("some = %v, a deleted user must not match when no state is named", some)
+	}
+	deleted := lifecycle.State("deleted")
+	withState := ids(resourcepolicy.Filter{Users: &query.Relation[resourcepolicy.UserFilter]{Some: &resourcepolicy.UserFilter{
+		EntityID: idEq, State: &query.EnumFilter[lifecycle.State]{Equals: &deleted},
+	}}})
+	if len(withState) != 1 || !withState[gone.ID] {
+		t.Errorf("some with state = %v, want the policy of the deleted user", withState)
+	}
+	mixed := ids(resourcepolicy.Filter{Users: &query.Relation[resourcepolicy.UserFilter]{
+		Some: &resourcepolicy.UserFilter{EntityID: idEq, State: &query.EnumFilter[lifecycle.State]{Equals: &deleted}},
+		None: &resourcepolicy.UserFilter{EntityID: idEq},
+	}})
+	if len(mixed) != 1 || !mixed[gone.ID] {
+		t.Errorf("mixed = %v, want none to keep its ready limit while some names the state", mixed)
+	}
+}
+
+// A scoped search relates only the rows of its scopes: a user outside them is not seen.
+func TestScopedRelationFiltersSeeOnlyTheRowsOfTheScopes(t *testing.T) {
+	e := newEnv(t)
+	e.slotTypes(t, "cpu")
+	p := e.create(t, "shared")
+	scope := resourcepolicy.DomainScope(e.domainOf(t, p))
+	e.userOf(t, p)
+	search := func(exists bool) []resourcepolicy.ResourcePolicy {
+		res, err := e.store.ScopedSearch(e.admin, []resourcepolicy.Scope{scope}, resourcepolicy.SearchInput{
+			Filter: resourcepolicy.Filter{Users: &query.Relation[resourcepolicy.UserFilter]{Exists: &exists}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.Items
+	}
+	if got := search(true); len(got) != 0 {
+		t.Errorf("users exists true = %+v, want none: the user is outside the scope", got)
+	}
+	if got := search(false); len(got) != 1 || got[0].ID != p.ID {
+		t.Errorf("users exists false = %+v, want the policy: no user of the scope", got)
 	}
 }
 

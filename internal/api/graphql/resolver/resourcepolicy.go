@@ -333,9 +333,6 @@ func resourcePolicyScopedFilter(f gen.ScopedResourcePolicyFilter) (resourcepolic
 // onto out.
 func setPolicyRelations(out *resourcepolicy.Filter, u *gen.UserRelationFilter, p *gen.ProjectRelationFilter, d *gen.DomainRelationFilter) error {
 	if u != nil {
-		if err := rejectUserFields(u.Some, u.Every, u.None); err != nil {
-			return err
-		}
 		out.Users = relationOf(u.Exists, u.Some, u.Every, u.None, policyUserFilter)
 	}
 	if p != nil {
@@ -347,16 +344,6 @@ func setPolicyRelations(out *resourcepolicy.Filter, u *gen.UserRelationFilter, p
 	return nil
 }
 
-// rejectUserFields rejects a filter on a user field that the filter of a policy has no counterpart for.
-func rejectUserFields(fs ...*gen.UserFilter) error {
-	for _, f := range fs {
-		if f != nil && (f.ContainerUID != nil || f.ContainerMainGid != nil || f.TotpActivated != nil || f.TotpActivatedAt != nil || f.NeedPasswordChange != nil) {
-			return resourcepolicyapi.InvalidFilter("the filters on the container account, the TOTP state and needPasswordChange of a user are not supported")
-		}
-	}
-	return nil
-}
-
 func policyUserFilter(f gen.UserFilter) resourcepolicy.UserFilter {
 	out := resourcepolicy.UserFilter{
 		EntityID: uuidFilter(f.EntityID), Username: stringFilter(f.Username), Email: stringFilter(f.Email), FullName: stringFilter(f.FullName),
@@ -364,6 +351,8 @@ func policyUserFilter(f gen.UserFilter) resourcepolicy.UserFilter {
 		ResourcePolicyID: uuidFilter(f.ResourcePolicyID), StoragePolicyID: uuidFilter(f.StoragePolicyID),
 		StorageProfileID: uuidFilter(f.StorageProfileID), SessionProfileID: uuidFilter(f.SessionProfileID),
 		IsActive: f.IsActive, EmailVerified: f.EmailVerified, CreatedAt: timeFilter(f.CreatedAt), UpdatedAt: timeFilter(f.UpdatedAt),
+		ContainerUID: intFilter(f.ContainerUID), ContainerMainGid: intFilter(f.ContainerMainGid), TotpActivated: f.TotpActivated,
+		TotpActivatedAt: timeFilter(f.TotpActivatedAt), NeedPasswordChange: f.NeedPasswordChange,
 	}
 	if s := f.Role; s != nil {
 		out.Role = enumFilter[gen.UserRole, resourcepolicy.UserRole](s.Equals, s.NotEquals, s.In, s.NotIn)

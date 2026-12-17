@@ -34,6 +34,12 @@ type UserFilter struct {
 	EmailVerified    *bool
 	CreatedAt        *query.TimeFilter
 	UpdatedAt        *query.TimeFilter
+
+	ContainerUID       *query.IntFilter
+	ContainerMainGid   *query.IntFilter
+	TotpActivated      *bool
+	TotpActivatedAt    *query.TimeFilter
+	NeedPasswordChange *bool
 }
 
 // ProjectFilter is the filter on the fields of a project that uses a policy. The conditions

@@ -16,8 +16,10 @@
 //     membership of a project is changed by a join and a leave of the project only. A role of a
 //     project is granted to a user the project holds (graph.Writer.Reached).
 //   - GlobalAggregate and GlobalCursorSearch read the roles of the whole table.
-//   - The rolePreset filter is a to-one relation to role_presets (search.NewRelation). It adds
-//     no default state: a preset of any state counts.
+//   - The rolePreset filter is a to-one relation to role_presets (search.Reach). It reads the
+//     preset with the permission on the role, which the search already requires. Each of some,
+//     every and none relates only a ready preset unless its own filter names a state, and exists
+//     counts the ready presets.
 //
 // It imports internal/domain and internal/store/common and internal/store/api.
 package rolestore

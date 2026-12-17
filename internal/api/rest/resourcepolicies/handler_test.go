@@ -120,10 +120,14 @@ func TestSearchConvertsTheRelationFilters(t *testing.T) {
 	}
 }
 
-func TestSearchRejectsAUserFilterWithoutACounterpart(t *testing.T) {
-	mux, _ := newAPI(t)
-	if status, _ := do(mux, http.MethodPost, "/search", `{"filter":{"users":{"some":{"container_uid":{"equals":1}}}}}`); status != http.StatusBadRequest {
-		t.Errorf("status = %d, want 400", status)
+func TestSearchConvertsTheUserAccountFields(t *testing.T) {
+	mux, f := newAPI(t)
+	if status, _ := do(mux, http.MethodPost, "/search", `{"filter":{"users":{"some":{"container_uid":{"equals":1},"totp_activated":true,"need_password_change":false}}}}`); status != http.StatusOK {
+		t.Fatalf("status = %d, want 200", status)
+	}
+	u := f.Searched.Filter.Users.Some
+	if u == nil || *u.ContainerUID.Equals != 1 || !*u.TotpActivated || *u.NeedPasswordChange {
+		t.Errorf("users some = %+v", u)
 	}
 }
 

@@ -4,6 +4,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/resourcepolicy"
 	"github.com/lablup/backend.ai/internal/store/api/search"
@@ -26,7 +30,7 @@ func policySpec(t *testing.T) *search.Spec {
 
 func statement(t *testing.T, f resourcepolicy.Filter) (search.Statement, error) {
 	t.Helper()
-	return policySpec(t).Statement(search.Query{Where: filterCond(f), Columns: []schema.AnyCol{schema.ResourcePoliciesID}})
+	return policySpec(t).Statement(search.Query{Where: filterCond(f, nil), Columns: []schema.AnyCol{schema.ResourcePoliciesID}})
 }
 
 func TestPolicyRelationSQL(t *testing.T) {
@@ -38,13 +42,13 @@ func TestPolicyRelationSQL(t *testing.T) {
 		want   string
 	}{
 		{"users some", resourcepolicy.Filter{Users: &query.Relation[resourcepolicy.UserFilter]{Some: &resourcepolicy.UserFilter{Username: &query.StringFilter{Equals: &name}}}},
-			`EXISTS (SELECT 1 FROM "users" AS "r1" WHERE "r1"."resource_policy_id" = "resource_policies"."id" AND ("r1"."username" = $1))`},
+			`EXISTS (SELECT 1 FROM "users" AS "r1" WHERE "r1"."resource_policy_id" = "resource_policies"."id" AND (("r1"."username" = $1) AND "r1"."state" = $2))`},
 		{"users not exists", resourcepolicy.Filter{Users: &query.Relation[resourcepolicy.UserFilter]{Exists: &no}},
-			`NOT (EXISTS (SELECT 1 FROM "users" AS "r1" WHERE "r1"."resource_policy_id" = "resource_policies"."id"))`},
+			`NOT (EXISTS (SELECT 1 FROM "users" AS "r1" WHERE "r1"."resource_policy_id" = "resource_policies"."id" AND "r1"."state" = $1))`},
 		{"projects some", resourcepolicy.Filter{Projects: &query.Relation[resourcepolicy.ProjectFilter]{Some: &resourcepolicy.ProjectFilter{Name: &query.StringFilter{Equals: &name}}}},
-			`EXISTS (SELECT 1 FROM "projects" AS "r1" WHERE "r1"."resource_policy_id" = "resource_policies"."id" AND ("r1"."name" = $1))`},
+			`EXISTS (SELECT 1 FROM "projects" AS "r1" WHERE "r1"."resource_policy_id" = "resource_policies"."id" AND (("r1"."name" = $1) AND "r1"."state" = $2))`},
 		{"domains none", resourcepolicy.Filter{Domains: &query.Relation[resourcepolicy.DomainFilter]{None: &resourcepolicy.DomainFilter{Name: &query.StringFilter{Equals: &name}}}},
-			`NOT (EXISTS (SELECT 1 FROM "domains" AS "r1" WHERE "r1"."resource_policy_id" = "resource_policies"."id" AND ("r1"."name" = $1)))`},
+			`NOT (EXISTS (SELECT 1 FROM "domains" AS "r1" WHERE "r1"."resource_policy_id" = "resource_policies"."id" AND (("r1"."name" = $1) AND "r1"."state" = $2)))`},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -71,5 +75,36 @@ func TestPolicyRelationRejectsAnEmptyFilter(t *testing.T) {
 				t.Fatal("want an error")
 			}
 		})
+	}
+}
+
+func TestPolicyRelationLimitsTheRowsToTheGrantedScopes(t *testing.T) {
+	no := false
+	f := resourcepolicy.Filter{Users: &query.Relation[resourcepolicy.UserFilter]{Exists: &no}}
+	scopes := []entity.RuntimeID{entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())).Runtime()}
+	st, err := policySpec(t).Statement(search.Query{Where: filterCond(f, limitOf(scopes)), Columns: []schema.AnyCol{schema.ResourcePoliciesID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `"r1"."id" = ANY(`
+	if !strings.Contains(st.SQL, want) {
+		t.Errorf("sql = %s, want it to hold %s", st.SQL, want)
+	}
+}
+
+func TestPolicyRelationKeepsTheLimitOfAModeThatNamesNoState(t *testing.T) {
+	deleted := lifecycle.State("deleted")
+	state := &query.EnumFilter[lifecycle.State]{Equals: &deleted}
+	name := "a"
+	f := resourcepolicy.Filter{Users: &query.Relation[resourcepolicy.UserFilter]{
+		Some: &resourcepolicy.UserFilter{State: state},
+		None: &resourcepolicy.UserFilter{Username: &query.StringFilter{Equals: &name}},
+	}}
+	st, err := statement(t, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(st.SQL, `"r1"."state" =`); n < 2 {
+		t.Errorf("sql = %s, want the state of the some filter and the ready limit of the none filter", st.SQL)
 	}
 }

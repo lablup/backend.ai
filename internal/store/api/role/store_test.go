@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
@@ -612,5 +613,29 @@ func TestRolePresetRelationFilter(t *testing.T) {
 	}
 	if _, err := e.roles.GlobalSearch(e.admin, role.SearchInput{Filter: role.Filter{RolePreset: &role.PresetRelation{Some: &role.PresetFilter{}}}}); !errors.Is(err, errcode.InvalidInput) {
 		t.Errorf("an empty some = %v, want InvalidInput", err)
+	}
+
+	// A deleted preset is not related unless a filter names the state, and a mode that names it
+	// does not lift the ready limit of another mode.
+	if _, err := e.pool.Exec(t.Context(), `UPDATE role_presets SET state = 'deleted' WHERE id = $1`, presetA.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	if got := ids(role.Filter{RolePreset: &role.PresetRelation{Some: &role.PresetFilter{EntityID: byA}}}); got[rolesA[0]] {
+		t.Errorf("some on a deleted preset = %v, want none of its roles", got)
+	}
+	if got := ids(role.Filter{RolePreset: &role.PresetRelation{Exists: new(false)}}); !got[rolesA[0]] || !got[custom.ID] {
+		t.Errorf("exists false = %v, want the roles of the deleted preset and of no preset", got)
+	}
+	deleted := lifecycle.State("deleted")
+	named := &query.EnumFilter[lifecycle.State]{Equals: &deleted}
+	if got := ids(role.Filter{RolePreset: &role.PresetRelation{Some: &role.PresetFilter{EntityID: byA, State: named}}}); !got[rolesA[0]] || got[rolesB[0]] {
+		t.Errorf("some with the state = %v, want the roles of the deleted preset", got)
+	}
+	mixed := ids(role.Filter{RolePreset: &role.PresetRelation{
+		Some: &role.PresetFilter{EntityID: byA, State: named},
+		None: &role.PresetFilter{EntityID: byA},
+	}})
+	if !mixed[rolesA[0]] {
+		t.Errorf("mixed = %v, want none to keep its ready limit while some names the state", mixed)
 	}
 }
