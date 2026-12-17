@@ -12,13 +12,16 @@
 //     file is never run again. After the stop of the worker Run claims no request. The
 //     caller of Run ends the context of the operation some time after the stop; an operation that is
 //     cancelled gets the state `failed` with the code interrupted (storageproxy.CodeInterrupted).
-//     No claimed request stays `running`.
+//     No claimed request stays `running`. The expiry is checked again right after the claim: a request
+//     that expired between its verification and its claim is not run, and its state is replaced by
+//     `failed` with the code expired (storageproxy.CodeExpired), which the next attempt follows.
 //   - Init takes an exclusive lock on `.bai/worker.lock` of the volume, so one worker serves a volume.
 //   - A request that is not run is reported or logged by how far it got. A request that is not valid
 //     JSON of the contract, or whose name is not its operation id and attempt, is logged once and
 //     left. A request with a key version the worker does not hold, a wrong HMAC, an expiry later than
 //     the longest ttl, another Storage Proxy or another volume gets a `failed` state with an error
-//     code, signed with the current (highest) key. An expired request is deleted.
+//     code, signed with the current (highest) key. An expired request is deleted
+//     before its claim, and reported as `expired` after it.
 //   - Heartbeat updates the heartbeat file, and Cleanup deletes the request and state files older than
 //     the retention, the request file before the state file, so a request is never run twice.
 //

@@ -12,7 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/worker/session/sessiontest"
 )
 
-// KernelRequests fills the registry of the image and the volume of a mount.
+// KernelRequests fills the registry of the image and the volume and the relative path of a mount.
 func TestKernelRequestsFillTheRegistryAndTheVolumeOfAMount(t *testing.T) {
 	e := sessiontest.New(t, dbtest.New(t))
 	id, kernel := e.AddSession(e.GroupA, "spec")
@@ -30,13 +30,20 @@ func TestKernelRequestsFillTheRegistryAndTheVolumeOfAMount(t *testing.T) {
 		t.Fatal(err)
 	}
 	vfolder = uuid.Must(uuid.NewV7())
+	unrecorded := uuid.Must(uuid.NewV7())
 	e.Tx(func(tx pgx.Tx) {
-		e.Exec(tx, `INSERT INTO vfolders (id, name, project_id, storage_volume_id, quota_scope_id, default_mount_permission, state)
-			VALUES (@vfolder, 'v', @project, @volume, 'project:' || @project::text, 'rw', 'ready')`,
+		e.Exec(tx, `INSERT INTO vfolders (id, name, project_id, storage_volume_id, quota_scope_id, default_mount_permission, state, relative_path)
+			VALUES (@vfolder, 'v', @project, @volume, 'project:' || @project::text, 'rw', 'ready', 'ab/cd/data')`,
 			pgx.NamedArgs{"vfolder": vfolder, "project": e.Project, "volume": volume})
+		e.Exec(tx, `INSERT INTO vfolders (id, name, project_id, storage_volume_id, quota_scope_id, default_mount_permission, state)
+			VALUES (@vfolder, 'w', @project, @volume, 'project:' || @project::text, 'rw', 'ready')`,
+			pgx.NamedArgs{"vfolder": unrecorded, "project": e.Project, "volume": volume})
 		e.Exec(tx, `INSERT INTO kernel_group_vfolder_mounts (kernel_group_id, vfolder_id, subpath, mount_destination, mount_perm)
 			SELECT id, @vfolder, '.', '/home/work/data', 'rw' FROM kernel_groups WHERE session_id = @session`,
 			pgx.NamedArgs{"vfolder": vfolder, "session": id})
+		e.Exec(tx, `INSERT INTO kernel_group_vfolder_mounts (kernel_group_id, vfolder_id, subpath, mount_destination, mount_perm)
+			SELECT id, @vfolder, '.', '/home/work/other', 'ro' FROM kernel_groups WHERE session_id = @session`,
+			pgx.NamedArgs{"vfolder": unrecorded, "session": id})
 	})
 	got, err := newStore(t, e).KernelRequests(ctx, []entity.SessionID{sid(id)})
 	if err != nil {
@@ -45,7 +52,14 @@ func TestKernelRequestsFillTheRegistryAndTheVolumeOfAMount(t *testing.T) {
 	if len(got) != 1 || got[0].RegistryID == nil || got[0].RegistryID.UUID() != registry {
 		t.Fatalf("requests = %+v, want one with the registry %s", got, registry)
 	}
-	if len(got[0].Mounts) != 1 || got[0].Mounts[0].VolumeID == nil || got[0].Mounts[0].VolumeID.UUID() != volume {
-		t.Fatalf("mounts = %+v, want one on the volume %s", got[0].Mounts, volume)
+	mounts := got[0].Mounts
+	if len(mounts) != 2 || mounts[0].VolumeID == nil || mounts[0].VolumeID.UUID() != volume || mounts[1].VolumeID == nil || mounts[1].VolumeID.UUID() != volume {
+		t.Fatalf("mounts = %+v, want two on the volume %s", mounts, volume)
+	}
+	if mounts[0].Destination != "/home/work/data" || mounts[0].VolumePath != "ab/cd/data" {
+		t.Errorf("mount with a recorded path = %+v, want the path ab/cd/data", mounts[0])
+	}
+	if mounts[1].Destination != "/home/work/other" || mounts[1].VolumePath != "" {
+		t.Errorf("mount with no recorded path = %+v, want an empty path", mounts[1])
 	}
 }

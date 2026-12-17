@@ -451,6 +451,17 @@ func (e *Executor) publishFailed(dir *os.Root, id storageproxy.FileID, code, msg
 	return err
 }
 
+// replaceFailed replaces the claimed state of the request with a signed failed state.
+func (e *Executor) replaceFailed(dir *os.Root, id storageproxy.FileID, code, msg string) error {
+	s := e.state(id, storageproxy.StateFailed)
+	s.ErrorCode, s.Message = code, clean(msg)
+	data, err := e.encode(s)
+	if err != nil {
+		return err
+	}
+	return volume.Replace(dir, storageproxy.FileName(id.OperationID, id.Attempt), data)
+}
+
 // claim is a verified request to run: its file id, and the state directory it is claimed in.
 type claim struct {
 	state *os.Root
@@ -474,6 +485,12 @@ func (e *Executor) execute(stop, op context.Context, c claim) error {
 	claimed, err := volume.PublishExclusive(dir, name, running)
 	if err != nil || !claimed {
 		return err
+	}
+	// The expiry is checked again after the claim: a request that expired between its verification
+	// and its claim is not run, and the Manager worker, which takes a request past its expiry as
+	// left unrun, can follow it with the next attempt.
+	if e.now().Unix() >= req.ExpiresAt {
+		return e.replaceFailed(dir, id, storageproxy.CodeExpired, "the request expired before the worker ran it")
 	}
 	rel, runErr := e.dispatch(op, req)
 	s := e.state(id, storageproxy.StateSucceeded)

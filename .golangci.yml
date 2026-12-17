@@ -61,7 +61,7 @@ linters:
         # internal/domain/errcode: defines the error type and its Is, As helpers.
         # internal/routine: cancellation handling.
         # internal/dbtest: test support that probes the database.
-        # internal/manager/app, internal/worker/app: server shutdown and flag.ErrHelp at the process edge.
+        # internal/manager/app, internal/worker/app: server shutdown, flag.ErrHelp at the process edge and config parsing (io.EOF at the end of a config file).
         # internal/storageproxy/app: the same for the Storage Proxy binaries.
         # internal/storageproxy/executor/failure.go: tells why a request failed its verification, why an operation failed and a missing file.
         # internal/storageproxy/volume/failure.go: tells a missing, an existing, a forbidden, a non-empty and a locked file, the end of a
@@ -404,6 +404,22 @@ linters:
               desc: a machine does not import the DB driver
             - pkg: database/sql
               desc: a machine does not import the SQL packages
+        worker-storageproxyclient:
+          list-mode: lax
+          files:
+            - ${base-path}/internal/worker/storageproxyclient/**
+            - "!$test"
+          deny:
+            - pkg: github.com/lablup/backend.ai/internal/store
+              desc: the Storage Proxy client reads the worker keys through the key source interface it defines
+            - pkg: github.com/lablup/backend.ai/internal/reconcile
+              desc: the Storage Proxy client does not import reconcile or a machine; the machine defines the interface it uses
+            - pkg: github.com/lablup/backend.ai/internal/worker/machines
+              desc: the Storage Proxy client does not import reconcile or a machine; the machine defines the interface it uses
+            - pkg: github.com/jackc/pgx
+              desc: the Storage Proxy client does not import the DB driver
+            - pkg: database/sql
+              desc: the Storage Proxy client does not import the SQL packages
         contract:
           list-mode: lax
           files:

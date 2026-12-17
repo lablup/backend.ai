@@ -1,4 +1,19 @@
 // Package vfoldermachine is the Machine of the vfolder. Its Actions ask the Storage Proxy to make,
 // copy and delete the folder of a vfolder and to report a running operation again, and its Steps
 // move the vfolder by the report: creating to ready or failed, then the purge.
+//
+// The Machine defines the StorageProxy interface and the fake one. The client of the Storage Proxy
+// api is `worker/storageproxyclient`, which the app injects; with no Storage Proxy configured the
+// app injects the Fake.
+//
+// poll_create and poll_purge ask StorageProxy.ListOperations for the operation each running vfolder
+// has (its create, its clone or its purge). A Listing carries the status of the operation, or the Err
+// of that operation alone (a failure row and Retry; the other vfolders go on), or Resend: the
+// attempt will not run, so the poll makes the request of the operation again and records the status
+// it gets. finish_create moves a vfolder on a volume a Storage Proxy serves only once it has a
+// relative path. A purge of a vfolder with no relative path has no folder, and succeeds with no
+// request, when its create or clone failed with a code other than CodePathMissing, or the volume has
+// no Storage Proxy (the fake). When a create or clone succeeded, or failed with CodePathMissing, on a
+// volume a Storage Proxy serves and the path is missing (Work.PathMissing), it is an error (Retry
+// with a failure row), since the folder exists at a path nobody recorded.
 package vfoldermachine

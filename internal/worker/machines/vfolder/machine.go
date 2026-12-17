@@ -45,8 +45,17 @@ type StorageProxy interface {
 	CreateFolder(ctx context.Context, req vfolder.FolderRequest) (vfolder.Status, error)
 	CloneFolder(ctx context.Context, req vfolder.CloneRequest) (vfolder.Status, error)
 	PurgeFolder(ctx context.Context, req vfolder.FolderRequest) (vfolder.Status, error)
-	// ListOperations returns the status of each operation of ids that the Storage Proxy knows.
-	ListOperations(ctx context.Context, ids []string) ([]vfolder.Status, error)
+	// ListOperations returns a Listing for each operation of queries that has something to say: its
+	// status, a Resend, or the Err of its own report. An operation the Storage Proxy has no report
+	// of, and that is still to be waited for, is left out. A failure of one Storage Proxy or one
+	// report is the Err of its operations, not of the call.
+	ListOperations(ctx context.Context, queries []vfolder.OperationQuery) ([]vfolder.Listing, error)
+}
+
+// pathRequirer is a StorageProxy that serves some volumes with a Storage Proxy: the folder of a
+// vfolder on such a volume has a relative path once it is made.
+type pathRequirer interface {
+	Serves(volume string) bool
 }
 
 // The phases of the Actions that poll a running operation.
@@ -72,10 +81,11 @@ func New(store Store, proxy StorageProxy) (*Machine, error) {
 		return nil, errors.New("vfolder machine: proxy is required")
 	}
 	m := &Machine{store: store, proxy: proxy}
+	paths, _ := proxy.(pathRequirer)
 	for _, t := range vfolder.Transitions() {
 		switch t.Phase {
 		case vfolder.PhaseFinishCreate:
-			m.steps = append(m.steps, finishCreate{store: store, t: t})
+			m.steps = append(m.steps, finishCreate{store: store, t: t, paths: paths})
 		case vfolder.PhaseFailCreate:
 			m.steps = append(m.steps, failCreate{store: store, t: t})
 		case vfolder.PhaseBeginPurge:

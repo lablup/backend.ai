@@ -53,14 +53,14 @@ func (f *Fake) PurgeFolder(_ context.Context, req vfolder.FolderRequest) (vfolde
 	return f.answer(req.OperationID), nil
 }
 
-// ListOperations returns the status of each operation of ids that was requested.
-func (f *Fake) ListOperations(_ context.Context, ids []string) ([]vfolder.Status, error) {
+// ListOperations returns the status of each operation of queries that was requested.
+func (f *Fake) ListOperations(_ context.Context, queries []vfolder.OperationQuery) ([]vfolder.Listing, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	out := make([]vfolder.Status, 0, len(ids))
-	for _, id := range ids {
-		if st, ok := f.done[id]; ok {
-			out = append(out, st)
+	out := make([]vfolder.Listing, 0, len(queries))
+	for _, q := range queries {
+		if st, ok := f.done[q.ID]; ok {
+			out = append(out, vfolder.Listing{ID: q.ID, Status: st})
 		}
 	}
 	return out, nil

@@ -221,7 +221,9 @@ func TestCloneFolderFailsWithoutASource(t *testing.T) {
 
 func TestPurgeFolderRetriesAFailedDelete(t *testing.T) {
 	id := newID()
-	s := &fakeStore{work: []vfolder.Work{work(id)}}
+	w := work(id)
+	w.Folder.RelativePath = "ab/cd/folder"
+	s := &fakeStore{work: []vfolder.Work{w}}
 	proxy := vfoldermachine.NewFake()
 	proxy.Reply = func(string) vfolder.Status { return vfolder.Status{State: vfolder.ObservedFailed, Code: "busy"} }
 	m, err := vfoldermachine.New(s, proxy)
@@ -237,9 +239,26 @@ func TestPurgeFolderRetriesAFailedDelete(t *testing.T) {
 	}
 }
 
+func TestPurgeFolderSucceedsWithNoRequestWhenThereIsNoFolder(t *testing.T) {
+	id := newID()
+	s := &fakeStore{work: []vfolder.Work{work(id)}}
+	proxy := vfoldermachine.NewFake()
+	proxy.Reply = func(string) vfolder.Status { return vfolder.Status{State: vfolder.ObservedFailed, Code: "busy"} }
+	m, err := vfoldermachine.New(s, proxy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := action(t, m, vfolder.PhasePurgeFolder).Apply(t.Context(), rows(lifecycle.StatePurging, lifecycle.DesiredPurged, id)); err != nil {
+		t.Fatal(err)
+	}
+	if st := s.observed[id]; st.State != vfolder.ObservedSucceeded || s.op != vfolder.OperationPurgeFolder {
+		t.Errorf("observed = %+v (%s), want succeeded with no request", st, s.op)
+	}
+}
+
 func TestPollRecordsAReportThatLeftRunning(t *testing.T) {
 	id := newID()
-	s := &fakeStore{}
+	s := &fakeStore{work: []vfolder.Work{work(id)}}
 	proxy := vfoldermachine.NewFake()
 	calls := 0
 	proxy.Reply = func(string) vfolder.Status {

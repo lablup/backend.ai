@@ -788,7 +788,7 @@ func TestErrorCodesAreValidInAFailedState(t *testing.T) {
 		storageproxy.CodeUnsupportedFile, storageproxy.CodeChanged, storageproxy.CodeInternal,
 		storageproxy.CodeBadSignature, storageproxy.CodeUnknownKeyVersion, storageproxy.CodeTTLTooLong,
 		storageproxy.CodeTargetMismatch, storageproxy.CodeVolumeMismatch, storageproxy.CodeSuperseded,
-		storageproxy.CodeInterrupted,
+		storageproxy.CodeInterrupted, storageproxy.CodeExpired,
 		storageproxy.CodeTooDeep,
 		storageproxy.CodePurgeStalled,
 	} {

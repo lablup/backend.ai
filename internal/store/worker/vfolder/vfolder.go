@@ -163,12 +163,12 @@ func (s *Store) Load(ctx context.Context, ids []entity.VFolderID) ([]vfolder.Wor
 	}
 	out := make([]vfolder.Work, 0, len(rows))
 	for _, r := range rows {
-		w := vfolder.Work{ID: r.ID, MaxQuotaScopeSize: r.MaxQuotaScopeSize, Folder: vfolder.Folder{QuotaScopeID: r.QuotaScopeID, VolumeName: r.VolumeName.String, VFolderID: r.ID}}
+		w := vfolder.Work{ID: r.ID, Clone: r.SourceVfolderID != nil, PathMissing: r.PathMissing.Bool, MaxQuotaScopeSize: r.MaxQuotaScopeSize, Folder: vfolder.Folder{QuotaScopeID: r.QuotaScopeID, VolumeName: r.VolumeName.String, VFolderID: r.ID, RelativePath: r.RelativePath.String}}
 		if r.StorageVolumeID != nil {
 			w.Folder.VolumeID = *r.StorageVolumeID
 		}
 		if r.SourceVfolderID != nil && r.SourceStorageVolumeID != nil {
-			src := vfolder.Folder{VolumeID: *r.SourceStorageVolumeID, VolumeName: r.SourceVolumeName.String, QuotaScopeID: r.SourceQuotaScopeID.String, VFolderID: *r.SourceVfolderID}
+			src := vfolder.Folder{VolumeID: *r.SourceStorageVolumeID, VolumeName: r.SourceVolumeName.String, QuotaScopeID: r.SourceQuotaScopeID.String, VFolderID: *r.SourceVfolderID, RelativePath: r.SourceRelativePath.String}
 			w.Source = &src
 		}
 		out = append(out, w)
@@ -191,7 +191,8 @@ func (s *Store) Register(ctx context.Context, op vfolder.Operation, ids []entity
 }
 
 // Observe registers the operation of each status and records the status as its report, in one
-// transaction.
+// transaction. The relative path of a succeeded create or clone is recorded on the vfolder in the
+// same transaction.
 func (s *Store) Observe(ctx context.Context, op vfolder.Operation, statuses map[entity.VFolderID]vfolder.Status) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		for id, st := range statuses {
@@ -208,6 +209,11 @@ func (s *Store) Observe(ctx context.Context, op vfolder.Operation, statuses map[
 			}
 			if _, err := s.objects.Record(ctx, tx, runtimeobject.Report{Key: key, State: string(st.State), At: s.now(), Observed: observed}); err != nil {
 				return fmt.Errorf("record the report of %s: %w", key.ID, err)
+			}
+			if st.State == vfolder.ObservedSucceeded && st.RelativePath != "" && op != vfolder.OperationPurgeFolder {
+				if _, err := s.q.RecordRelativePath(ctx, tx, sqlgen.RecordRelativePathParams{ID: id, RelativePath: st.RelativePath}); err != nil {
+					return fmt.Errorf("record the relative path of the vfolder %s: %w", id, err)
+				}
 			}
 		}
 		return nil

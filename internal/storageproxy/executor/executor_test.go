@@ -38,6 +38,11 @@ type env struct {
 	key   storageproxy.Key
 	now   time.Time
 	clock *time.Time
+
+	// The Executor clock reads crossTo from its crossAt-th reading on (0 for never): a clock that
+	// passes a time between two readings of one run.
+	calls, crossAt int
+	crossTo        time.Time
 }
 
 // newEnv makes a temp volume and the Executor of it with a fixed clock.
@@ -60,7 +65,13 @@ func newEnv(t *testing.T) *env {
 		APIUID:         -1,
 		APIGID:         -1,
 		Retention:      48 * time.Hour,
-		Now:            func() time.Time { return *e.clock },
+		Now: func() time.Time {
+			e.calls++
+			if e.crossAt > 0 && e.calls >= e.crossAt {
+				return e.crossTo
+			}
+			return *e.clock
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -500,6 +511,30 @@ func TestExpiredRequestIsDeleted(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(e.root, "project")); !os.IsNotExist(err) {
 		t.Errorf("an expired request was run: %v", err)
+	}
+}
+
+func TestRequestThatExpiresBetweenTheVerificationAndTheClaimIsNotRun(t *testing.T) {
+	e := newEnv(t)
+	r := createReq(2, 1)
+	r.ExpiresAt = e.now.Add(time.Minute).Unix()
+	name := e.submit(e.key, r)
+	// The first reading of the clock is the verification: the request is valid then. The next one,
+	// after the claim, is past the expiry.
+	e.calls, e.crossAt, e.crossTo = 0, 2, e.now.Add(2*time.Minute)
+	e.run()
+	s := e.mustState(name, storageproxy.StateFailed)
+	if s.ErrorCode != storageproxy.CodeExpired {
+		t.Errorf("error code = %q, want %q", s.ErrorCode, storageproxy.CodeExpired)
+	}
+	if _, err := os.Lstat(filepath.Join(e.root, "project")); !os.IsNotExist(err) {
+		t.Errorf("a request that expired after its verification was run: %v", err)
+	}
+	// The state is final: the request is not claimed again.
+	e.crossAt = 0
+	e.run()
+	if again := e.mustState(name, storageproxy.StateFailed); again.ErrorCode != storageproxy.CodeExpired {
+		t.Errorf("state after another run = %+v, want it kept", again)
 	}
 }
 

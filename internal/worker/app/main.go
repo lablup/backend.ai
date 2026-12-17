@@ -56,6 +56,7 @@ func run(ctx context.Context, args []string, p process) int {
 		return 2
 	}
 	log.Info("worker: secret encryption", "secret-encryption", opts.SecretEncryption)
+	log.Info("worker: storage proxies", "storage-proxies", opts.StorageProxies, "key-encryption", opts.StorageProxyKeyEncryption)
 	w, err := New(ctx, c)
 	if err != nil {
 		log.Error("worker: start failed", "error", err)
@@ -107,8 +108,31 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	fs.DurationVar(&o.HistoryImport.Period, "history-import-period", 0, "how far back the old scheduling histories are copied (default 4320h)")
 	fs.StringVar(&o.MetricStoreURL, "metric-store-url", getenv("BACKEND_AI_METRIC_STORE_URL"), "Prometheus query API address the auto scaling rules read (env BACKEND_AI_METRIC_STORE_URL)")
 	secretFile := fs.String("secret-encryption-file", getenv("BACKEND_AI_SECRET_ENCRYPTION_FILE"), "JSON file of the secret-encryption section (env BACKEND_AI_SECRET_ENCRYPTION_FILE)")
+	proxiesFile := fs.String("storage-proxies-file", getenv("BACKEND_AI_STORAGE_PROXIES_FILE"), "JSON file of the Storage Proxies the vfolder Machine asks (env BACKEND_AI_STORAGE_PROXIES_FILE)")
+	proxyKeyFile := fs.String("storage-proxy-key-encryption-file", getenv("BACKEND_AI_STORAGE_PROXY_KEY_ENCRYPTION_FILE"), "JSON file of the key encryption keys of the worker keys, in the format of the secret-encryption section (env BACKEND_AI_STORAGE_PROXY_KEY_ENCRYPTION_FILE)")
+	fs.DurationVar(&o.StorageProxyClient.Timeout, "storage-proxy-timeout", 0, "time limit of a call to a Storage Proxy (default 10s)")
+	fs.DurationVar(&o.StorageProxyClient.RequestTTL, "storage-proxy-request-ttl", 0, "how long a request to a Storage Proxy lives (default 30m)")
+	fs.DurationVar(&o.StorageProxyClient.KeyRefresh, "storage-proxy-key-refresh", 0, "how long the worker keys are used before they are read again (default 1m)")
+	fs.DurationVar(&o.StorageProxyClient.HeartbeatInterval, "storage-proxy-heartbeat-interval", 0, "how often a Storage Proxy worker updates its heartbeat (default 30s)")
+	fs.DurationVar(&o.StorageProxyClient.HeartbeatMargin, "storage-proxy-heartbeat-margin", 0, "how far past the expiry of an unrun request the heartbeat must be before the request is requested again (default two heartbeat intervals)")
+	fs.DurationVar(&o.StorageProxyClient.RetryBase, "storage-proxy-retry-base", 0, "the wait before the next attempt after a failed state the next attempt fixes, doubled for each failure in a row (default 30s)")
+	fs.DurationVar(&o.StorageProxyClient.RetryMax, "storage-proxy-retry-max", 0, "the longest wait before the next attempt (default 10m)")
 	if err := fs.Parse(args); err != nil {
 		return Options{}, err
+	}
+	if *proxiesFile != "" {
+		c, err := ReadStorageProxies(*proxiesFile)
+		if err != nil {
+			return Options{}, err
+		}
+		o.StorageProxies = c
+	}
+	if *proxyKeyFile != "" {
+		c, err := secretcol.ReadConfig(*proxyKeyFile)
+		if err != nil {
+			return Options{}, err
+		}
+		o.StorageProxyKeyEncryption = c
 	}
 	if *secretFile != "" {
 		c, err := secretcol.ReadConfig(*secretFile)

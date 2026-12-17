@@ -74,3 +74,14 @@ func SecretPool(c Completed) *secret.Pool { return c.secrets }
 func ParseOptions(args []string) (Options, error) {
 	return parseOptions(args, func(string) string { return "" }, io.Discard)
 }
+
+// KeyIO is what RunStorageProxyKey takes from the operating system.
+type KeyIO struct {
+	Getenv         func(string) string
+	Stdout, Stderr io.Writer
+}
+
+// RunStorageProxyKey is runStorageProxyKey for the tests.
+func RunStorageProxyKey(ctx context.Context, args []string, p KeyIO) int {
+	return runStorageProxyKey(ctx, args, keyProcess{getenv: p.Getenv, stdout: p.Stdout, stderr: p.Stderr})
+}

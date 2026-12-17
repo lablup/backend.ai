@@ -13,12 +13,12 @@ const ObjectKind = "storage_operation"
 // Operation is what the Storage Proxy does for a vfolder.
 type Operation string
 
-// The operations. The ID of an operation is its kind and the vfolder: create:<id>.
+// The operations, named as the Storage Proxy operations (`internal/domain/storageproxy`). The ID
+// of an operation is its kind and the vfolder: create_folder:<id>.
 const (
-	OperationCreateFolder Operation = "create"
-	OperationCloneFolder  Operation = "clone"
-	// OperationPurgeFolder keeps the value "delete" because it is part of stored operation keys.
-	OperationPurgeFolder Operation = "delete"
+	OperationCreateFolder Operation = "create_folder"
+	OperationCloneFolder  Operation = "clone_folder"
+	OperationPurgeFolder  Operation = "purge_folder"
 )
 
 // OperationID returns the ID of the operation on the vfolder, which the Storage Proxy takes as
@@ -38,20 +38,58 @@ const (
 )
 
 // Status is one report of an operation. Code and Message describe a failure. A request the
-// Storage Proxy refuses for good is reported as failed.
+// Storage Proxy refuses for good is reported as failed. RelativePath is the path of the folder,
+// relative to the volume root, that a succeeded create or clone made; it is empty for the others.
 type Status struct {
-	ID      string
-	State   Observed
-	Code    string
-	Message string
+	ID           string
+	State        Observed
+	Code         string
+	Message      string
+	RelativePath string
 }
 
-// Folder is the folder of a vfolder on a storage volume.
+// Listing is what ListOperations says of one operation: a Status, or Resend when the attempt the
+// Storage Proxy holds will not produce one (it failed in a way a new attempt can fix, or its request
+// is gone) and the operation is to be requested again, or Err when the answer for the operation
+// cannot be used (the Storage Proxy did not answer, or the state it returned does not verify). An
+// Err concerns only its operation.
+type Listing struct {
+	ID     string
+	Status Status
+	Resend bool
+	Err    error
+}
+
+// Attempt is the attempt state of the Storage Proxy request of an operation, which the Manager
+// worker keeps in the database. It is written before the request is sent, so a restart resumes from
+// it. Number is the latest attempt and ExpiresAt the expiry of its request. Dead is set when the
+// attempt will not run (it failed in a way the next attempt fixes, or its request expired unrun), and
+// the next request is the next attempt. Unconfirmed is set until the Storage Proxy has answered the
+// request (202, or 409 for a request it already holds). Failures counts the failed states of the operation
+// that the next attempt fixes (it never goes down), and NextAt is the earliest time of the next attempt (zero for none).
+type Attempt struct {
+	Number      int
+	ExpiresAt   time.Time
+	Dead        bool
+	Unconfirmed bool
+	Failures    int
+	NextAt      time.Time
+}
+
+// OperationQuery names an operation to ask the Storage Proxy about and the volume it runs on.
+type OperationQuery struct {
+	ID     string
+	Volume string
+}
+
+// Folder is the folder of a vfolder on a storage volume. RelativePath is the path the Storage
+// Proxy reported when it made the folder, relative to the volume root; it is empty before.
 type Folder struct {
 	VolumeID     entity.StorageVolumeID
 	VolumeName   string
 	QuotaScopeID string
 	VFolderID    entity.VFolderID
+	RelativePath string
 }
 
 // FolderRequest is a request to make or delete a folder. MaxQuotaScopeSize is the limit of
@@ -73,9 +111,18 @@ type CloneRequest struct {
 }
 
 // Work is what the worker needs to request the storage operation of a vfolder: its folder, the
-// folder of its source for a clone, and the limit of its quota scope.
+// folder of its source for a clone, and the limit of its quota scope. Clone is true for a vfolder
+// made from a source, whether or not the folder of the source is known (Source). Clone follows
+// source_vfolder_id, which the database sets to null when the source row is deleted: a vfolder
+// whose source is purged before its clone ends is no longer a Clone, and the poll follows its
+// create operation, which the vfolder never requested. PathMissing is true when a create or clone
+// operation of the vfolder is recorded as succeeded, or as failed with CodePathMissing (the Storage
+// Proxy made the folder and reported no path), and the relative path is not recorded: a folder exists
+// at a path nobody recorded. A vfolder whose create or clone failed with another code made no folder.
 type Work struct {
 	ID                entity.VFolderID
+	Clone             bool
+	PathMissing       bool
 	Folder            Folder
 	Source            *Folder
 	MaxQuotaScopeSize int64
@@ -97,10 +144,14 @@ type Failure struct {
 	Message string
 }
 
-// The error codes of the failure rows the worker writes.
+// The error codes of the failure rows the worker writes, and of the failed statuses it reports
+// without asking the Storage Proxy.
 const (
 	CodeStorageUnavailable = "storage_unavailable"
 	CodeModelCard          = "model_card"
+	CodeSourcePathMissing  = "source_path_missing"
+	CodeCloneAcrossVolume  = "clone_across_volumes"
+	CodePathMissing        = "relative_path_missing"
 )
 
 // Backoff is the wait after a failed attempt: it starts at Base, doubles for each attempt and
