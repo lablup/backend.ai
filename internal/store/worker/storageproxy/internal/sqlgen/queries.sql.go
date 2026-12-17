@@ -9,6 +9,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const insertWorkerKey = `-- name: InsertWorkerKey :execrows
@@ -30,6 +31,40 @@ func (q *Queries) InsertWorkerKey(ctx context.Context, db DBTX, arg InsertWorker
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const workerKeyVersions = `-- name: WorkerKeyVersions :many
+SELECT k.storage_proxy_id, k.version, k.created_at
+FROM storage_proxy_worker_keys k
+WHERE ($1::uuid IS NULL OR k.storage_proxy_id = $1::uuid)
+ORDER BY k.storage_proxy_id, k.version
+`
+
+type WorkerKeyVersionsRow struct {
+	StorageProxyID uuid.UUID
+	Version        int32
+	CreatedAt      pgtype.Timestamptz
+}
+
+// The versions of the worker keys, with no key: all of them, or the ones of a Storage Proxy.
+func (q *Queries) WorkerKeyVersions(ctx context.Context, db DBTX, storageProxyID uuid.NullUUID) ([]WorkerKeyVersionsRow, error) {
+	rows, err := db.Query(ctx, workerKeyVersions, storageProxyID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WorkerKeyVersionsRow{}
+	for rows.Next() {
+		var i WorkerKeyVersionsRow
+		if err := rows.Scan(&i.StorageProxyID, &i.Version, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const workerKeys = `-- name: WorkerKeys :many
