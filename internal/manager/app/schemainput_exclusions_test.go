@@ -88,10 +88,6 @@ func schemaInputExclusions() map[string][]string {
 			"gql AdminContainerRegistryFilter.settings",
 			"rest AdminContainerRegistryFilter.settings",
 		},
-		"ContainerRegistryNamespace": {
-			"gql ContainerRegistryNamespaceAggregateOrderBy.isGlobal",
-			"rest ContainerRegistryNamespaceAggregateOrderBy.is_global",
-		},
 		"Image": {
 			"rest ImageFilter",
 			"rest ImageOrderBy",
