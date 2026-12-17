@@ -21,6 +21,12 @@ const (
 	codeRuntime        = "runtime_failed"
 	codePrepareTimeout = "prepare_timeout"
 	codeStartTimeout   = "start_timeout"
+	// codeUserDirectory is the error code of a session that fails because the user directory of its
+	// user failed and the report carried no code.
+	codeUserDirectory = "user_directory_failed"
+	// waitUserDirectory is the wait reason of a session that waits for the user directory of its
+	// user, which the history row of a start timeout names.
+	waitUserDirectory = "waiting_for_user_directory"
 )
 
 // Apply applies t to the sessions of ids in one transaction: it locks the rows in the From of t
@@ -241,9 +247,9 @@ func (a *applying) setReason(id entity.SessionID, r reason) {
 	a.reasons[id] = r
 }
 
-// failReasons reads why the sessions fail: the reason the runtime gave up on a kernel, or, for a
-// session without such a kernel, that it stayed in its state past the wait timeout, with the
-// reason a kernel waits.
+// failReasons reads why the sessions fail: the reason the runtime gave up on a kernel, else the
+// reason the user directory of the user failed in a vfolder the session mounts, or, for a session
+// with neither, that it stayed in its state past the wait timeout, with the reason a kernel waits.
 func (a *applying) failReasons(ctx context.Context, ids []entity.SessionID) error {
 	rows, err := a.s.q.FailedReasons(ctx, a.tx, sessionUUIDs(ids))
 	if err != nil {
@@ -261,6 +267,25 @@ func (a *applying) failReasons(ctx context.Context, ids []entity.SessionID) erro
 		}
 		a.setReason(r.SessionID, reason{code: code, message: r.Message})
 	}
+	directories, err := a.s.q.UserDirectoryFailedReasons(ctx, a.tx, sessionUUIDs(ids))
+	if err != nil {
+		return fmt.Errorf("read the failure reasons of the user directories: %w", err)
+	}
+	for _, r := range directories {
+		if seen[r.SessionID] {
+			continue
+		}
+		seen[r.SessionID] = true
+		code := r.ErrorCode
+		if code == "" {
+			code = codeUserDirectory
+		}
+		msg := fmt.Sprintf("the user directory in the vfolder %s failed", r.VfolderID)
+		if r.Message != "" {
+			msg += ": " + r.Message
+		}
+		a.setReason(r.SessionID, reason{code: code, message: msg})
+	}
 	waits, err := a.s.q.WaitReasons(ctx, a.tx, sessionUUIDs(ids))
 	if err != nil {
 		return fmt.Errorf("read the wait reasons of the kernels: %w", err)
@@ -269,6 +294,15 @@ func (a *applying) failReasons(ctx context.Context, ids []entity.SessionID) erro
 	for _, w := range waits {
 		if _, ok := waitOf[w.SessionID]; !ok {
 			waitOf[w.SessionID] = w.WaitReason
+		}
+	}
+	directoryWaits, err := a.s.q.UserDirectoryWaits(ctx, a.tx, sessionUUIDs(ids))
+	if err != nil {
+		return fmt.Errorf("read the user directories the sessions wait for: %w", err)
+	}
+	for _, w := range directoryWaits {
+		if waitOf[w.SessionID] == "" {
+			waitOf[w.SessionID] = fmt.Sprintf("%s: the user directory in the vfolder %s", waitUserDirectory, w.VfolderID)
 		}
 	}
 	code := codePrepareTimeout

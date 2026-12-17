@@ -108,6 +108,7 @@ WHERE v.id = ANY($1::uuid[])
     AND (
         (v.unmanaged_path IS NULL AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'purge_folder:' || v.id::text AND o.observed_state = 'succeeded'))
         OR EXISTS (SELECT 1 FROM vfolders c WHERE c.source_vfolder_id = v.id AND c.state = 'creating')
+        OR EXISTS (SELECT 1 FROM vfolder_user_directories d WHERE d.vfolder_id = v.id AND d.state = 'creating')
         OR (v.force_requested_at IS NULL AND EXISTS (
             SELECT 1 FROM kernel_group_vfolder_mounts m
             JOIN kernels k ON k.kernel_group_id = m.kernel_group_id
@@ -115,7 +116,7 @@ WHERE v.id = ANY($1::uuid[])
     )
 `
 
-// The locked vfolders that wait: a clone in progress copies one, a kernel mounts one (unless the purge is forced), or the delete operation has not succeeded.
+// The locked vfolders that wait: a clone in progress copies one, a user directory operation is unfinished, a kernel mounts one (unless the purge is forced), or the delete operation has not succeeded.
 func (q *Queries) Blocked(ctx context.Context, db DBTX, ids []uuid.UUID) ([]entity.VFolderID, error) {
 	rows, err := db.Query(ctx, blocked, ids)
 	if err != nil {
@@ -235,6 +236,63 @@ func (q *Queries) CreateFolderCandidates(ctx context.Context, db DBTX, arg Creat
 	items := []entity.VFolderID{}
 	for rows.Next() {
 		var id entity.VFolderID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const createUserDirectoryCandidates = `-- name: CreateUserDirectoryCandidates :many
+SELECT d.id
+FROM vfolder_user_directories d
+JOIN vfolders v ON v.id = d.vfolder_id
+WHERE d.state = 'creating'
+    AND (v.state = 'ready' OR EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text))
+    AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text AND o.observed_state IS NOT NULL)
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = d.id AND h.target_type = 'user_directory' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'create_user_directory')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = d.state AND l.to_state = d.state
+            AND l.updated_at + LEAST($1::float8 * power(2, LEAST(l.attempts - 1, $2::int)), $3::float8) * interval '1 second' > now()
+    )
+ORDER BY d.id
+LIMIT $4
+`
+
+type CreateUserDirectoryCandidatesParams struct {
+	BaseSeconds float64
+	MaxExponent int32
+	MaxSeconds  float64
+	Lim         int32
+}
+
+// A creating user directory whose operation has no first report, in a ready vfolder or with the operation registered: the request is made again until the Storage Proxy reports.
+func (q *Queries) CreateUserDirectoryCandidates(ctx context.Context, db DBTX, arg CreateUserDirectoryCandidatesParams) ([]entity.UserDirectoryID, error) {
+	rows, err := db.Query(ctx, createUserDirectoryCandidates,
+		arg.BaseSeconds,
+		arg.MaxExponent,
+		arg.MaxSeconds,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.UserDirectoryID{}
+	for rows.Next() {
+		var id entity.UserDirectoryID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
@@ -406,6 +464,114 @@ func (q *Queries) FailCreateCandidates(ctx context.Context, db DBTX, arg FailCre
 	return items, nil
 }
 
+const failUserDirectories = `-- name: FailUserDirectories :many
+WITH r AS (
+    SELECT d.id, o.observed_state, o.observed
+    FROM vfolder_user_directories d
+    JOIN vfolders v ON v.id = d.vfolder_id
+    LEFT JOIN runtime_objects o ON o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text
+    WHERE d.id = ANY($2::uuid[]) AND d.state = 'creating'
+        AND (o.observed_state = 'failed' OR (v.state IN ('failed', 'purging') AND o.id IS NULL))
+    FOR UPDATE OF d
+)
+UPDATE vfolder_user_directories d
+SET state = 'failed',
+    failure_code = CASE WHEN r.observed_state = 'failed' THEN NULLIF(left(COALESCE(r.observed ->> 'code', ''), 64), '') ELSE $1::text END,
+    updated_at = now()
+FROM r
+WHERE d.id = r.id AND d.state = 'creating'
+RETURNING d.id, (CASE WHEN r.observed_state = 'failed' THEN r.observed ELSE jsonb_build_object('code', $1::text, 'message', 'the vfolder is not available for the directory') END)::jsonb AS observed
+`
+
+type FailUserDirectoriesParams struct {
+	VfolderFailed string
+	Ids           []uuid.UUID
+}
+
+type FailUserDirectoriesRow struct {
+	ID       entity.UserDirectoryID
+	Observed []byte
+}
+
+// The code of the report is the failure code of the row, and vfolder_failed when the vfolder cannot take the directory. The caller locks the rows first (LockCreatingUserDirectories), so a registration in progress is seen and two overlapping fails move a row once; the update applies only to a row still creating.
+func (q *Queries) FailUserDirectories(ctx context.Context, db DBTX, arg FailUserDirectoriesParams) ([]FailUserDirectoriesRow, error) {
+	rows, err := db.Query(ctx, failUserDirectories, arg.VfolderFailed, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FailUserDirectoriesRow{}
+	for rows.Next() {
+		var i FailUserDirectoriesRow
+		if err := rows.Scan(&i.ID, &i.Observed); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const failUserDirectoryCandidates = `-- name: FailUserDirectoryCandidates :many
+SELECT d.id
+FROM vfolder_user_directories d
+JOIN vfolders v ON v.id = d.vfolder_id
+WHERE d.state = 'creating'
+    AND (
+        EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text AND o.observed_state = 'failed')
+        OR (v.state IN ('failed', 'purging') AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text)))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = d.id AND h.target_type = 'user_directory' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'fail')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = d.state AND l.to_state = d.state
+            AND l.updated_at + LEAST($1::float8 * power(2, LEAST(l.attempts - 1, $2::int)), $3::float8) * interval '1 second' > now()
+    )
+ORDER BY d.id
+LIMIT $4
+`
+
+type FailUserDirectoryCandidatesParams struct {
+	BaseSeconds float64
+	MaxExponent int32
+	MaxSeconds  float64
+	Lim         int32
+}
+
+// A creating user directory whose operation reported failed, or whose vfolder failed or is being purged and whose operation is not registered: no request is made. A deleted vfolder can be restored, so its row waits.
+func (q *Queries) FailUserDirectoryCandidates(ctx context.Context, db DBTX, arg FailUserDirectoryCandidatesParams) ([]entity.UserDirectoryID, error) {
+	rows, err := db.Query(ctx, failUserDirectoryCandidates,
+		arg.BaseSeconds,
+		arg.MaxExponent,
+		arg.MaxSeconds,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.UserDirectoryID{}
+	for rows.Next() {
+		var id entity.UserDirectoryID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const finishCreate = `-- name: FinishCreate :many
 UPDATE vfolders v
 SET state = 'ready', updated_at = now()
@@ -478,6 +644,89 @@ func (q *Queries) FinishCreateCandidates(ctx context.Context, db DBTX, arg Finis
 	items := []entity.VFolderID{}
 	for rows.Next() {
 		var id entity.VFolderID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const finishUserDirectories = `-- name: FinishUserDirectories :many
+UPDATE vfolder_user_directories d
+SET state = 'ready', failure_code = NULL, updated_at = now()
+WHERE d.id = ANY($1::uuid[]) AND d.state = 'creating'
+    AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text AND o.observed_state = 'succeeded')
+RETURNING d.id
+`
+
+func (q *Queries) FinishUserDirectories(ctx context.Context, db DBTX, ids []uuid.UUID) ([]entity.UserDirectoryID, error) {
+	rows, err := db.Query(ctx, finishUserDirectories, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.UserDirectoryID{}
+	for rows.Next() {
+		var id entity.UserDirectoryID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const finishUserDirectoryCandidates = `-- name: FinishUserDirectoryCandidates :many
+SELECT d.id
+FROM vfolder_user_directories d
+WHERE d.state = 'creating'
+    AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text AND o.observed_state = 'succeeded')
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = d.id AND h.target_type = 'user_directory' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'finish')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = d.state AND l.to_state = d.state
+            AND l.updated_at + LEAST($1::float8 * power(2, LEAST(l.attempts - 1, $2::int)), $3::float8) * interval '1 second' > now()
+    )
+ORDER BY d.id
+LIMIT $4
+`
+
+type FinishUserDirectoryCandidatesParams struct {
+	BaseSeconds float64
+	MaxExponent int32
+	MaxSeconds  float64
+	Lim         int32
+}
+
+// A creating user directory whose operation reported succeeded.
+func (q *Queries) FinishUserDirectoryCandidates(ctx context.Context, db DBTX, arg FinishUserDirectoryCandidatesParams) ([]entity.UserDirectoryID, error) {
+	rows, err := db.Query(ctx, finishUserDirectoryCandidates,
+		arg.BaseSeconds,
+		arg.MaxExponent,
+		arg.MaxSeconds,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.UserDirectoryID{}
+	for rows.Next() {
+		var id entity.UserDirectoryID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
@@ -562,6 +811,83 @@ func (q *Queries) LoadOperations(ctx context.Context, db DBTX, ids []uuid.UUID) 
 	return items, nil
 }
 
+const loadUserDirectories = `-- name: LoadUserDirectories :many
+SELECT d.id, d.user_id, d.vfolder_id, v.quota_scope_id, sv.name AS volume_name, v.relative_path, COALESCE(u.container_uid, 0)::bigint AS uid
+FROM vfolder_user_directories d
+JOIN vfolders v ON v.id = d.vfolder_id
+JOIN users u ON u.id = d.user_id
+LEFT JOIN storage_volumes sv ON sv.id = v.storage_volume_id
+WHERE d.id = ANY($1::uuid[])
+`
+
+type LoadUserDirectoriesRow struct {
+	ID           entity.UserDirectoryID
+	UserID       entity.UserID
+	VfolderID    entity.VFolderID
+	QuotaScopeID string
+	VolumeName   pgtype.Text
+	RelativePath pgtype.Text
+	Uid          int64
+}
+
+// The folder of the vfolder of each user directory of ids and the container uid of its user (0 when it has none).
+func (q *Queries) LoadUserDirectories(ctx context.Context, db DBTX, ids []uuid.UUID) ([]LoadUserDirectoriesRow, error) {
+	rows, err := db.Query(ctx, loadUserDirectories, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LoadUserDirectoriesRow{}
+	for rows.Next() {
+		var i LoadUserDirectoriesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.VfolderID,
+			&i.QuotaScopeID,
+			&i.VolumeName,
+			&i.RelativePath,
+			&i.Uid,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockCreatingUserDirectories = `-- name: LockCreatingUserDirectories :many
+SELECT d.id
+FROM vfolder_user_directories d
+WHERE d.id = ANY($1::uuid[]) AND d.state = 'creating'
+ORDER BY d.id
+FOR UPDATE
+`
+
+// Locks the creating user directories of ids for update, in id order, before a fail looks at their operations.
+func (q *Queries) LockCreatingUserDirectories(ctx context.Context, db DBTX, ids []uuid.UUID) ([]entity.UserDirectoryID, error) {
+	rows, err := db.Query(ctx, lockCreatingUserDirectories, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.UserDirectoryID{}
+	for rows.Next() {
+		var id entity.UserDirectoryID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockPurging = `-- name: LockPurging :many
 SELECT v.id
 FROM vfolders v
@@ -596,6 +922,7 @@ FROM vfolders v
 WHERE v.desired_state = 'purged' AND v.state = 'purging'
     AND (v.unmanaged_path IS NOT NULL OR EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'purge_folder:' || v.id::text AND o.observed_state = 'succeeded'))
     AND NOT EXISTS (SELECT 1 FROM vfolders c WHERE c.source_vfolder_id = v.id AND c.state = 'creating')
+    AND NOT EXISTS (SELECT 1 FROM vfolder_user_directories d WHERE d.vfolder_id = v.id AND d.state = 'creating')
     AND (v.force_requested_at IS NOT NULL OR NOT EXISTS (
             SELECT 1 FROM kernel_group_vfolder_mounts m
             JOIN kernels k ON k.kernel_group_id = m.kernel_group_id
@@ -624,7 +951,7 @@ type PurgeCandidatesParams struct {
 	Lim         int32
 }
 
-// A purging vfolder whose delete operation succeeded (an unmanaged one needs none), that no clone in progress copies and that no kernel mounts unless the purge is forced.
+// A purging vfolder whose delete operation succeeded (an unmanaged one needs none), that no clone in progress copies, that has no unfinished user directory operation and that no kernel mounts unless the purge is forced.
 func (q *Queries) PurgeCandidates(ctx context.Context, db DBTX, arg PurgeCandidatesParams) ([]entity.VFolderID, error) {
 	rows, err := db.Query(ctx, purgeCandidates,
 		arg.BaseSeconds,
@@ -656,6 +983,7 @@ FROM vfolders v
 WHERE v.state = 'purging' AND v.unmanaged_path IS NULL
     AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'purge_folder:' || v.id::text AND o.observed_state IN ('running', 'succeeded'))
     AND NOT EXISTS (SELECT 1 FROM vfolders c WHERE c.source_vfolder_id = v.id AND c.state = 'creating')
+    AND NOT EXISTS (SELECT 1 FROM vfolder_user_directories d WHERE d.vfolder_id = v.id AND d.state = 'creating')
     AND (v.force_requested_at IS NOT NULL OR NOT EXISTS (
             SELECT 1 FROM kernel_group_vfolder_mounts m
             JOIN kernels k ON k.kernel_group_id = m.kernel_group_id
@@ -684,7 +1012,7 @@ type PurgeFolderCandidatesParams struct {
 	Lim         int32
 }
 
-// A purging vfolder on a volume whose delete operation is not running or done, and that no clone in progress copies and that no kernel mounts unless the purge is forced.
+// A purging vfolder on a volume whose delete operation is not running or done, and that no clone in progress copies, no user directory in creation is made in, and that no kernel mounts unless the purge is forced.
 func (q *Queries) PurgeFolderCandidates(ctx context.Context, db DBTX, arg PurgeFolderCandidatesParams) ([]entity.VFolderID, error) {
 	rows, err := db.Query(ctx, purgeFolderCandidates,
 		arg.BaseSeconds,
@@ -757,6 +1085,123 @@ func (q *Queries) RunningCandidates(ctx context.Context, db DBTX, arg RunningCan
 	items := []entity.VFolderID{}
 	for rows.Next() {
 		var id entity.VFolderID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const runningUserDirectoryCandidates = `-- name: RunningUserDirectoryCandidates :many
+SELECT d.id
+FROM vfolder_user_directories d
+WHERE d.state = 'creating'
+    AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text AND o.observed_state = 'running')
+ORDER BY d.id
+LIMIT $1
+`
+
+// A creating user directory whose operation reported running: its report is asked again.
+func (q *Queries) RunningUserDirectoryCandidates(ctx context.Context, db DBTX, lim int32) ([]entity.UserDirectoryID, error) {
+	rows, err := db.Query(ctx, runningUserDirectoryCandidates, lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.UserDirectoryID{}
+	for rows.Next() {
+		var id entity.UserDirectoryID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const shareCreatingUserDirectories = `-- name: ShareCreatingUserDirectories :many
+SELECT d.id
+FROM vfolder_user_directories d
+WHERE d.id = ANY($1::uuid[]) AND d.state = 'creating'
+ORDER BY d.id
+FOR SHARE
+`
+
+// Locks the creating user directories of ids against a fail, which locks them for update: a row the fail moved first is not returned, and a fail waits for the registration of the operation.
+func (q *Queries) ShareCreatingUserDirectories(ctx context.Context, db DBTX, ids []uuid.UUID) ([]entity.UserDirectoryID, error) {
+	rows, err := db.Query(ctx, shareCreatingUserDirectories, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.UserDirectoryID{}
+	for rows.Next() {
+		var id entity.UserDirectoryID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const userDirectoryCurrent = `-- name: UserDirectoryCurrent :many
+SELECT d.id, d.state
+FROM vfolder_user_directories d
+WHERE d.id = ANY($1::uuid[])
+`
+
+type UserDirectoryCurrentRow struct {
+	ID    entity.UserDirectoryID
+	State string
+}
+
+func (q *Queries) UserDirectoryCurrent(ctx context.Context, db DBTX, ids []uuid.UUID) ([]UserDirectoryCurrentRow, error) {
+	rows, err := db.Query(ctx, userDirectoryCurrent, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []UserDirectoryCurrentRow{}
+	for rows.Next() {
+		var i UserDirectoryCurrentRow
+		if err := rows.Scan(&i.ID, &i.State); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const userDirectoryIDs = `-- name: UserDirectoryIDs :many
+SELECT d.id
+FROM vfolder_user_directories d
+WHERE d.vfolder_id = ANY($1::uuid[])
+`
+
+// The user directories of the vfolders of ids.
+func (q *Queries) UserDirectoryIDs(ctx context.Context, db DBTX, ids []uuid.UUID) ([]entity.UserDirectoryID, error) {
+	rows, err := db.Query(ctx, userDirectoryIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.UserDirectoryID{}
+	for rows.Next() {
+		var id entity.UserDirectoryID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}

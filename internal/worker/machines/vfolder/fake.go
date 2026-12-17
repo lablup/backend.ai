@@ -53,6 +53,11 @@ func (f *Fake) PurgeFolder(_ context.Context, req vfolder.FolderRequest) (vfolde
 	return f.answer(req.OperationID), nil
 }
 
+// CreateUserDirectory records the operation and returns its status.
+func (f *Fake) CreateUserDirectory(_ context.Context, req vfolder.UserDirectoryRequest) (vfolder.Status, error) {
+	return f.answer(req.OperationID), nil
+}
+
 // ListOperations returns the status of each operation of queries that was requested.
 func (f *Fake) ListOperations(_ context.Context, queries []vfolder.OperationQuery) ([]vfolder.Listing, error) {
 	f.mu.Lock()

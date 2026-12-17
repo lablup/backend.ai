@@ -13,7 +13,9 @@
 // `worker/storageproxyclient`, which New builds with the worker keys of the database (decrypted with
 // the key encryption keys of `-storage-proxy-key-encryption-file`) and the attempt state of its
 // requests, kept in the database too, and injects; with none configured
-// it uses the fake. `worker storage-proxy-key put --proxy <id> --version <n> --key-file <path>`
+// it uses the fake. The user directory Machine (`vfolder_user_directories`, a field of the vfolder)
+// runs beside it on the same client.
+// `worker storage-proxy-key put --proxy <id> --version <n> --key-file <path>`
 // stores a worker key (the key in base64) encrypted with the same key encryption file, and
 // `worker storage-proxy-key list [--proxy <id>]` prints the versions, never a key (StorageProxyKeyMain).
 //

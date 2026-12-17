@@ -400,6 +400,12 @@ func ValidateRelativePath(p string) error {
 	return nil
 }
 
+// UserDirectoryPath returns the path of the directory of the user in the vfolder at folder, both
+// relative to the volume root: `<folder>.users/<user id>`.
+func UserDirectoryPath(folder string, user uuid.UUID) string {
+	return folder + userDirectorySfx + "/" + user.String()
+}
+
 // userDirectoryUser returns the user id of `<vfolder path>.users/<user id>`.
 func userDirectoryUser(p string) (uuid.UUID, error) {
 	i := strings.LastIndexByte(p, '/')

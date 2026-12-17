@@ -305,6 +305,9 @@ sql:
           - {column: vfolder_auto_mounts.project_id, go_type: *project_id_ptr}
           - {column: vfolder_auto_mounts.user_id, go_type: *user_id_ptr}
           - {column: vfolder_auto_mounts.vfolder_id, go_type: *v_folder_id}
+          - {column: vfolder_user_directories.id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: UserDirectoryID}}
+          - {column: vfolder_user_directories.user_id, go_type: *user_id}
+          - {column: vfolder_user_directories.vfolder_id, go_type: *v_folder_id}
           - {column: vfolder_user_mount_policies.user_id, go_type: *user_id}
           - {column: vfolder_user_mount_policies.vfolder_id, go_type: *v_folder_id}
           - {column: vfolders.creator_id, go_type: *user_id_ptr}

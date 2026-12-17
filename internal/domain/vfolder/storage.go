@@ -19,12 +19,21 @@ const (
 	OperationCreateFolder Operation = "create_folder"
 	OperationCloneFolder  Operation = "clone_folder"
 	OperationPurgeFolder  Operation = "purge_folder"
+	// OperationCreateUserDirectory is the creation of the directory of a user in a vfolder. Its ID is
+	// create_user_directory:<vfolder id>:<user id>.
+	OperationCreateUserDirectory Operation = "create_user_directory"
 )
 
 // OperationID returns the ID of the operation on the vfolder, which the Storage Proxy takes as
 // the key of the request: a request made twice with one ID is one operation.
 func OperationID(op Operation, id entity.VFolderID) string {
 	return fmt.Sprintf("%s:%s", op, id)
+}
+
+// UserDirectoryOperationID returns the ID of the creation of the directory of the user in the
+// vfolder.
+func UserDirectoryOperationID(id entity.VFolderID, user entity.UserID) string {
+	return fmt.Sprintf("%s:%s:%s", OperationCreateUserDirectory, id, user)
 }
 
 // Observed is the state of a storage operation as the Storage Proxy reports it.
@@ -152,6 +161,13 @@ const (
 	CodeSourcePathMissing  = "source_path_missing"
 	CodeCloneAcrossVolume  = "clone_across_volumes"
 	CodePathMissing        = "relative_path_missing"
+	// CodeFolderPathMissing: the vfolder of a user directory has no recorded relative path.
+	CodeFolderPathMissing = "folder_path_missing"
+	// CodeUIDMissing: the user of a user directory has no container uid.
+	CodeUIDMissing = "uid_missing"
+	// CodeVFolderFailed: the vfolder of a user directory is not available (failed or deleted)
+	// and no request was made.
+	CodeVFolderFailed = "vfolder_failed"
 )
 
 // Backoff is the wait after a failed attempt: it starts at Base, doubles for each attempt and

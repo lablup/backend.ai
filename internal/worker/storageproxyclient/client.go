@@ -40,6 +40,7 @@ const (
 	pathCreateFolder   = "/v1/folders"
 	pathCloneFolder    = "/v1/folders/clone"
 	pathPurgeFolder    = "/v1/folders/purge"
+	pathUserDirectory  = "/v1/user-directories"
 	pathListOperations = "/v1/operations/search"
 )
 
@@ -110,13 +111,14 @@ type KeySource interface {
 // from it, and so do the other Clients on the same database.
 //
 //   - Attempts returns the state of the ids that have one.
-//   - StartAttempt writes the first state of an attempt, with its expiry. It wins, and returns true,
-//     only when the operation has no state or the state is of an older attempt (N when a is N+1), so
-//     of two Clients that plan one attempt only one wins. On false the Client reads the state and goes
-//     on with the stored attempt and its expiry.
-//   - SaveAttempt updates the state of the attempt the store holds: the dead mark, the confirmation,
-//     the failures and the next time. It never changes the expiry, never clears a dead mark, never
-//     lowers the failures or the next time, and leaves the state of another attempt as it is.
+//   - StartAttempt writes the first state of an attempt, with its expiry. It wins, and returns
+//     true, only when the operation has no state or the state is of an older attempt (N when a is
+//     N+1), so of two Clients that plan one attempt only one wins. On false the Client reads the
+//     state and goes on with the stored attempt and its expiry.
+//   - SaveAttempt updates the state of the attempt the store holds: the dead mark, the
+//     confirmation, the failures and the next time. It never changes the expiry, never clears a
+//     dead mark, never lowers the failures or the next time, and leaves the state of another
+//     attempt as it is.
 //   - ConfirmAttempt marks the attempt answered. It leaves a dead attempt as it is, so a
 //     confirmation made from an older read does not undo the dead mark.
 //
@@ -221,12 +223,13 @@ type Options struct {
 	HeartbeatInterval time.Duration
 	// HeartbeatMargin is how far past the expiry of an unrun request the heartbeat must be before
 	// the request is taken as left unrun. Zero means two HeartbeatIntervals; it is at least one.
-	// The Storage Proxy worker must check the expiry again after it claims a request, so a request
-	// it runs is never one the Client has taken as left unrun.
+	// The Storage Proxy worker checks the expiry again after it claims a request and writes
+	// `expired` for one past it, so a request it runs is never one the Client has taken as left
+	// unrun.
 	HeartbeatMargin time.Duration
 	// RetryBase and RetryMax bound the wait before the next attempt after a failed state the next
-	// attempt fixes: RetryBase after the first, doubled for each failure of the operation (the count never goes down), at most RetryMax.
-	// Zero means 30s and 10m.
+	// attempt fixes: RetryBase after the first, doubled for each failure of the operation (the count
+	// never goes down), at most RetryMax. Zero means 30s and 10m.
 	RetryBase time.Duration
 	RetryMax  time.Duration
 	// Contract is the checks of the Storage Proxy files (the longest request ttl, the largest file).
@@ -273,19 +276,19 @@ func (o Options) Complete() (Options, error) {
 }
 
 // Client is the StorageProxy of the vfolder Machine that asks the Storage Proxy api: it signs each
-// operation request with the worker key of the Storage Proxy and sends it with the component
-// token, and it reads the states of the operations and verifies each with the worker keys. A state
-// whose signature, operation id, Storage Proxy or volume is not the expected one is the error of
-// its own operation, never a report. A volume no configured Storage Proxy serves is an error.
-// Build it with New.
+// operation request with the worker key of the Storage Proxy and sends it with the component token,
+// and it reads the states of the operations and verifies each with the worker keys. A state whose
+// signature, operation id, Storage Proxy or volume is not the expected one is the error of its own
+// operation, never a report. A volume no configured Storage Proxy serves is an error. Build it with
+// New.
 //
 // The Client numbers the attempts of an operation and keeps them in the AttemptStore, written
-// before the request is sent. An attempt is requested again only when the Storage Proxy has reported
-// it failed with a code the next attempt fixes (after a backoff), or when its request is gone: it has
-// expired, nothing claimed it, and the heartbeat of the Storage Proxy worker is later than the
-// expiry by HeartbeatMargin, so the worker was alive and did not run it. While an attempt is not
-// known to be dead, a request of the operation sends the same bytes again, with the expiry saved, and
-// a Storage Proxy that holds other bytes under the name is taken as holding the request.
+// before the request is sent. An attempt is requested again only when the Storage Proxy has
+// reported it failed with a code the next attempt fixes (after a backoff), or when its request is
+// gone: it has expired, nothing claimed it, and the heartbeat of the Storage Proxy worker is later
+// than the expiry by HeartbeatMargin, so the worker was alive and did not run it. While an attempt
+// is not known to be dead, a request of the operation sends the same bytes again, with the expiry
+// saved, and a Storage Proxy that holds other bytes under the name is taken as holding the request.
 type Client struct {
 	byVolume map[string]*target
 	keys     KeySource
@@ -415,6 +418,23 @@ func (c *Client) PurgeFolder(ctx context.Context, req vfolder.FolderRequest) (vf
 	})
 }
 
+// CreateUserDirectory requests the creation of the directory of the user in the folder of the
+// vfolder. A folder with no recorded path is reported as failed with no request.
+func (c *Client) CreateUserDirectory(ctx context.Context, req vfolder.UserDirectoryRequest) (vfolder.Status, error) {
+	t, err := c.target(req.Folder.VolumeName)
+	if err != nil {
+		return vfolder.Status{}, err
+	}
+	if req.Folder.RelativePath == "" {
+		return refused(req.OperationID, vfolder.CodeFolderPathMissing, "the vfolder has no recorded path"), nil
+	}
+	return c.submit(ctx, t, pathUserDirectory, storageproxy.Request{
+		OperationID: req.OperationID, Operation: storageproxy.OperationCreateUserDirectory, StorageProxyID: t.cfg.ID,
+		Volume: req.Folder.VolumeName, VFolderID: req.Folder.VFolderID, QuotaScopeID: req.Folder.QuotaScopeID,
+		Path: storageproxy.UserDirectoryPath(req.Folder.RelativePath, req.UserID.UUID()), RequesterUID: req.UID,
+	})
+}
+
 func refused(id, code, msg string) vfolder.Status {
 	return vfolder.Status{ID: id, State: vfolder.ObservedFailed, Code: code, Message: msg}
 }
@@ -516,8 +536,10 @@ func (c *Client) submit(ctx context.Context, t *target, path string, r storagepr
 		// its state shows, so the attempt does not advance and the expiry stays the one saved.
 		return c.confirmed(ctx, r.OperationID, sent)
 	case res.status == http.StatusBadRequest:
-		// The same request is refused again, so it is not asked again.
-		if err := c.confirm(ctx, r.OperationID, sent.Number); err != nil {
+		// The same request is refused again, so the attempt is dead, as for a final failed state: a
+		// request made after the owner resets the operation is the next attempt.
+		sent.Dead, sent.Unconfirmed = true, false
+		if err := c.save(ctx, r.OperationID, sent); err != nil {
 			return vfolder.Status{}, err
 		}
 		return refused(r.OperationID, CodeRejected, res.failure(t, name).Error()), nil
@@ -547,8 +569,8 @@ func (c *Client) start(ctx context.Context, id string, a vfolder.Attempt) (vfold
 	return held, held.Number >= a.Number && !held.Dead && held.Unconfirmed, nil
 }
 
-// keep saves the attempt state judge decided: the first state of a newer attempt when the state held
-// is of another attempt or none, else an update of the attempt held.
+// keep saves the attempt state judge decided: the first state of a newer attempt when the state
+// held is of another attempt or none, else an update of the attempt held.
 func (c *Client) keep(ctx context.Context, id string, held attemptOf, next vfolder.Attempt) error {
 	if held.found && held.Number == next.Number {
 		return c.save(ctx, id, next)
@@ -580,9 +602,9 @@ type planInput struct {
 
 // plan decides where the request of an operation begins. An operation with no attempt state was
 // never requested (the state is saved before the first request): it begins with the first attempt.
-// An attempt known dead is followed by the next one, after its backoff. A live attempt whose request
-// has not expired is sent again as it was. Otherwise the Storage Proxy is asked, and its state of
-// the operation decides, as judge says.
+// An attempt known dead is followed by the next one, after its backoff. A live attempt whose
+// request has not expired is sent again as it was. Otherwise the Storage Proxy is asked, and its
+// state of the operation decides, as judge says.
 func (c *Client) plan(ctx context.Context, t *target, in planInput) (start, error) {
 	now := c.opts.Now()
 	a := in.cur
@@ -639,8 +661,8 @@ func (c *Client) expiry() time.Time {
 	return time.Unix(c.opts.Now().Unix()/step*step+int64(c.opts.RequestTTL/time.Second), 0)
 }
 
-// backoff is the wait after the failures-th failed state of the operation (the count never goes down): RetryBase, doubled for each
-// failure before it, at most RetryMax.
+// backoff is the wait after the failures-th failed state of the operation (the count never goes
+// down): RetryBase, doubled for each failure before it, at most RetryMax.
 func (c *Client) backoff(failures int) time.Duration {
 	d := c.opts.RetryBase
 	for i := 1; i < failures && d < c.opts.RetryMax; i++ {
@@ -863,18 +885,18 @@ type outcome struct {
 // judge decides what the state v of an operation (nil when none), its attempt state and the
 // heartbeat mean. It saves nothing; the caller saves next.
 //
-//   - A succeeded state is reported, and a failed state with a code the next attempt does not fix is
-//     reported and makes the attempt dead, so the request made after it takes the next attempt.
-//   - A failed state with a code the next attempt fixes makes the attempt dead and counts a failure;
-//     the next attempt is not before the backoff of the failures, and the operation is to be
-//     requested again.
-//   - A running state is reported. The same attempt keeps its failures, and a dead attempt stays dead;
-//     it is only confirmed (confirm). An attempt that is not the saved one was requested by another
-//     Client: it is saved with an estimated expiry and the failures inherited.
+//   - A succeeded state is reported, and a failed state with a code the next attempt does not fix
+//     is reported and makes the attempt dead, so the request made after it takes the next attempt.
+//   - A failed state with a code the next attempt fixes makes the attempt dead and counts a
+//     failure; the next attempt is not before the backoff of the failures, and the operation is to
+//     be requested again.
+//   - A running state is reported. The same attempt keeps its failures, and a dead attempt stays
+//     dead; it is only confirmed (confirm). An attempt that is not the saved one was requested by
+//     another Client: it is saved with an estimated expiry and the failures inherited.
 //   - With no state: an operation with no attempt state, a dead attempt and an attempt not yet
-//     confirmed are requested again. An attempt whose request has expired is dead when the heartbeat
-//     is later than the expiry by the margin, so the Storage Proxy worker was alive and left it
-//     unrun; before that it is waited for.
+//     confirmed are requested again. An attempt whose request has expired is dead when the
+//     heartbeat is later than the expiry by the margin, so the Storage Proxy worker was alive and
+//     left it unrun; before that it is waited for.
 func (c *Client) judge(v *verified, a attemptOf, beat time.Time) outcome {
 	now := c.opts.Now()
 	if v != nil {
@@ -920,9 +942,9 @@ func (c *Client) judge(v *verified, a attemptOf, beat time.Time) outcome {
 	return outcome{}
 }
 
-// statusOf converts a verified state to the status of the Machine. A succeeded create or clone
-// has the relative path of the folder; with none, it is a failed status with vfolder.CodePathMissing,
-// so the operation ends and the folder is not mounted at an unknown path.
+// statusOf converts a verified state to the status of the Machine. A succeeded create or clone of a
+// folder has the relative path of the folder; with none, it is a failed status with
+// vfolder.CodePathMissing, so the operation ends and the folder is not mounted at an unknown path.
 func statusOf(st storageproxy.OperationState) (vfolder.Status, error) {
 	out := vfolder.Status{ID: st.OperationID, Code: st.ErrorCode, Message: st.Message, RelativePath: st.RelativePath}
 	switch st.State {
@@ -934,7 +956,7 @@ func statusOf(st storageproxy.OperationState) (vfolder.Status, error) {
 		if err != nil {
 			return vfolder.Status{}, err
 		}
-		if parts.Operation != storageproxy.OperationPurgeFolder && st.RelativePath == "" {
+		if (parts.Operation == storageproxy.OperationCreateFolder || parts.Operation == storageproxy.OperationCloneFolder) && st.RelativePath == "" {
 			return vfolder.Status{ID: st.OperationID, State: vfolder.ObservedFailed, Code: vfolder.CodePathMissing,
 				Message: "the Storage Proxy reported the folder made with no relative path"}, nil
 		}

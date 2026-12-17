@@ -11,8 +11,9 @@ import (
 	"github.com/lablup/backend.ai/internal/worker/storageproxyclient"
 )
 
-// vFolderMachine is the slot of the Machine of `vfolders`. Its Storage Proxy is the client of the
-// configured Storage Proxies (newStorageProxy), or the fake one when none is configured.
+// vFolderMachine is the slot of the Machine of `vfolders` and of the Machine of its user directories
+// (a field). Its Storage Proxy is the client of the configured Storage Proxies (newStorageProxy), or
+// the fake one when none is configured.
 func vFolderMachine() machineSlot { return vFolderMachineSlot{} }
 
 type vFolderMachineSlot struct{}
@@ -22,6 +23,10 @@ func (vFolderMachineSlot) table() string { return "vfolders" }
 func (vFolderMachineSlot) entityType() entity.Type { return entity.VFolderKind{}.Type() }
 
 func (vFolderMachineSlot) built() bool { return true }
+
+func (vFolderMachineSlot) fieldTypes() []entity.Type {
+	return []entity.Type{entity.UserDirectoryKind{}.FieldType()}
+}
 
 func (vFolderMachineSlot) register(w *reconcile.Worker, d machineDeps) error {
 	vfolders, err := workervfolder.New(d.pool)
@@ -36,7 +41,14 @@ func (vFolderMachineSlot) register(w *reconcile.Worker, d machineDeps) error {
 	if err != nil {
 		return err
 	}
-	return reconcile.Register(w, machine, d.opts)
+	if err := reconcile.Register(w, machine, d.opts); err != nil {
+		return err
+	}
+	directories, err := vfoldermachine.NewUserDirectory(vfolders, proxy)
+	if err != nil {
+		return err
+	}
+	return reconcile.Register(w, directories, d.opts)
 }
 
 // newStorageProxy returns the client of the Storage Proxies of the config, which reads the worker

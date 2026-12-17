@@ -153,10 +153,16 @@ func TestOperationNamesAreTheContractNames(t *testing.T) {
 		vfolder.OperationCreateFolder: storageproxy.OperationCreateFolder,
 		vfolder.OperationCloneFolder:  storageproxy.OperationCloneFolder,
 		vfolder.OperationPurgeFolder:  storageproxy.OperationPurgeFolder,
+		// A user directory has the ids of the vfolder and the user: see UserDirectoryOperationID.
+		vfolder.OperationCreateUserDirectory: storageproxy.OperationCreateUserDirectory,
 	} {
-		parts, err := storageproxy.ParseOperationID(vfolder.OperationID(op, id))
+		opID := vfolder.OperationID(op, id)
+		if op == vfolder.OperationCreateUserDirectory {
+			opID = vfolder.UserDirectoryOperationID(id, entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())))
+		}
+		parts, err := storageproxy.ParseOperationID(opID)
 		if err != nil || parts.Operation != want || parts.VFolderID != id {
-			t.Errorf("ParseOperationID(%s) = %+v, %v, want %s of %s", vfolder.OperationID(op, id), parts, err, want, id)
+			t.Errorf("ParseOperationID(%s) = %+v, %v, want %s of %s", opID, parts, err, want, id)
 		}
 	}
 }
@@ -562,6 +568,30 @@ func TestARequestThatIsRefusedIsNotAskedAgain(t *testing.T) {
 	}
 }
 
+// The attempt of a refused request is dead, so the request made after a reset of the operation is
+// the next attempt, not the refused bytes again.
+func TestTheAttemptOfARefusedRequestIsDeadAndTheNextRequestIsTheNextAttempt(t *testing.T) {
+	e := newEnv(t)
+	id := newID()
+	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
+	req := userDirectoryRequest(id, user)
+	e.server.SetReject(400)
+	st, err := e.client.CreateUserDirectory(t.Context(), req)
+	if err != nil || st.State != vfolder.ObservedFailed || st.Code != storageproxyclient.CodeRejected {
+		t.Fatalf("CreateUserDirectory refused with 400 = %+v, %v, want a failed status", st, err)
+	}
+	rows, err := e.attempts.Attempts(t.Context(), []string{req.OperationID})
+	if err != nil || !rows[req.OperationID].Dead || rows[req.OperationID].Number != 1 {
+		t.Fatalf("attempt after the refusal = %+v, %v, want attempt 1 dead", rows[req.OperationID], err)
+	}
+	e.server.SetReject(0)
+	st, err = e.client.CreateUserDirectory(t.Context(), req)
+	wantRunning(t, st, err)
+	if seen := e.server.Seen(); len(seen) != 1 || seen[0].Attempt != 2 {
+		t.Fatalf("requests = %+v, want one request, attempt 2", seen)
+	}
+}
+
 func TestAVolumeTheStorageProxyDoesNotOwnIsAnErrorToRetry(t *testing.T) {
 	e := newEnv(t)
 	e.server.SetReject(404)
@@ -689,5 +719,76 @@ func TestNewChecksTheConfig(t *testing.T) {
 				t.Errorf("New error = %v, want ok = %v", err, tc.ok)
 			}
 		})
+	}
+}
+
+func userDirectoryRequest(id entity.VFolderID, user entity.UserID) vfolder.UserDirectoryRequest {
+	f := folder(id)
+	f.RelativePath = testPath
+	return vfolder.UserDirectoryRequest{OperationID: vfolder.UserDirectoryOperationID(id, user), Folder: f, UserID: user, UID: 2001}
+}
+
+func TestCreateUserDirectorySignsTheRequestAndReportsTheStateWithNoPath(t *testing.T) {
+	e := newEnv(t)
+	id := newID()
+	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
+	req := userDirectoryRequest(id, user)
+
+	st, err := e.client.CreateUserDirectory(t.Context(), req)
+	wantRunning(t, st, err)
+	seen := e.server.Seen()
+	if len(seen) != 1 {
+		t.Fatalf("requests = %d, want 1", len(seen))
+	}
+	got := seen[0]
+	if got.Operation != storageproxy.OperationCreateUserDirectory || got.OperationID != "create_user_directory:"+id.String()+":"+user.String() ||
+		got.VFolderID != id || got.QuotaScopeID != req.Folder.QuotaScopeID || got.RequesterUID != 2001 || got.Path != testPath+".users/"+user.String() {
+		t.Errorf("request = %+v", got)
+	}
+
+	// The state of a user directory has no relative path, and is still a success.
+	e.server.SetState(e.server.Signer, e.server.State(req.OperationID, 1, storageproxy.StateSucceeded))
+	listed := e.list(e.client, req.OperationID)
+	if len(listed) != 1 || listed[0].Err != nil || listed[0].Status.State != vfolder.ObservedSucceeded {
+		t.Errorf("succeeded: %+v, want a succeeded status", listed)
+	}
+}
+
+func TestCreateUserDirectoryOfAFolderWithNoPathIsRefusedWithNoRequest(t *testing.T) {
+	e := newEnv(t)
+	id := newID()
+	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
+	req := userDirectoryRequest(id, user)
+	req.Folder.RelativePath = ""
+
+	st, err := e.client.CreateUserDirectory(t.Context(), req)
+	if err != nil || st.State != vfolder.ObservedFailed || st.Code != vfolder.CodeFolderPathMissing {
+		t.Fatalf("status = %+v, %v, want failed with %s", st, err, vfolder.CodeFolderPathMissing)
+	}
+	if n := len(e.server.Seen()); n != 0 {
+		t.Errorf("requests = %d, want none", n)
+	}
+}
+
+func TestAFinalFailedUserDirectoryIsRequestedAgainWithTheNextAttemptOnceItsAttemptIsDead(t *testing.T) {
+	e := newEnv(t)
+	id := newID()
+	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
+	req := userDirectoryRequest(id, user)
+	if st, err := e.client.CreateUserDirectory(t.Context(), req); err != nil {
+		t.Fatalf("CreateUserDirectory = %+v, %v", st, err)
+	}
+	e.fail(req.OperationID, 1, storageproxy.CodeOwnerMismatch)
+	listed := e.list(e.client, req.OperationID)
+	if len(listed) != 1 || listed[0].Status.State != vfolder.ObservedFailed || listed[0].Status.Code != storageproxy.CodeOwnerMismatch || listed[0].Resend {
+		t.Fatalf("failed: %+v, want a final failed status with owner_mismatch", listed)
+	}
+	// Reading the final failed state marked the attempt dead: the request after a reset is the next
+	// attempt.
+	st, err := e.client.CreateUserDirectory(t.Context(), req)
+	wantRunning(t, st, err)
+	seen := e.server.Seen()
+	if len(seen) != 2 || seen[1].Attempt != 2 {
+		t.Fatalf("requests = %+v, want the second to be attempt 2", seen)
 	}
 }

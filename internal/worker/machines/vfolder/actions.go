@@ -38,6 +38,8 @@ func requestOf(proxy StorageProxy, op vfolder.Operation) request {
 				return vfolder.Status{ID: id, State: vfolder.ObservedSucceeded}, nil
 			}
 			return proxy.PurgeFolder(ctx, vfolder.FolderRequest{OperationID: id, Folder: w.Folder})
+		case vfolder.OperationCreateUserDirectory:
+			return vfolder.Status{}, fmt.Errorf("vfolder machine: the operation %s is of a user directory, not of a vfolder", op)
 		}
 		return vfolder.Status{}, fmt.Errorf("vfolder machine: no request for the operation %s", op)
 	}

@@ -120,6 +120,7 @@ FROM sessions s
 WHERE s.id = ANY($1::uuid[]) AND NOT EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current AND k.state = 'terminated')
     AND (
         EXISTS (SELECT 1 FROM kernels k JOIN runtime_objects o ON o.target_type = 'kernel' AND o.target_id = k.id WHERE k.session_id = s.id AND k.is_current AND o.observed_state = 'failed')
+        OR EXISTS (SELECT 1 FROM kernel_groups g JOIN kernel_group_vfolder_mounts m ON m.kernel_group_id = g.id JOIN vfolder_user_directories d ON d.vfolder_id = m.vfolder_id AND d.user_id = s.user_id WHERE g.session_id = s.id AND d.state = 'failed')
         OR ($2::float8 > 0 AND s.state_changed_at + $2::float8 * interval '1 second' < now())
     )
 `
@@ -156,6 +157,7 @@ WHERE s.state = $1 AND s.desired_state = $2
     AND s.force_requested_at IS NULL AND NOT EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current AND k.state = 'terminated')
         AND (
             EXISTS (SELECT 1 FROM kernels k JOIN runtime_objects o ON o.target_type = 'kernel' AND o.target_id = k.id WHERE k.session_id = s.id AND k.is_current AND o.observed_state = 'failed')
+            OR EXISTS (SELECT 1 FROM kernel_groups g JOIN kernel_group_vfolder_mounts m ON m.kernel_group_id = g.id JOIN vfolder_user_directories d ON d.vfolder_id = m.vfolder_id AND d.user_id = s.user_id WHERE g.session_id = s.id AND d.state = 'failed')
             OR ($3::float8 > 0 AND s.state_changed_at + $3::float8 * interval '1 second' < now())
         )
     AND NOT EXISTS (
@@ -186,7 +188,7 @@ type AnyKernelFailedCandidatesParams struct {
 	Lim                int32
 }
 
-// A session with a kernel observed failed, or in preparing or creating for longer than the wait timeout (zero: no timeout).
+// A session with a kernel observed failed, a user directory of its user in a vfolder it mounts failed, or in preparing or creating for longer than the wait timeout (zero: no timeout).
 func (q *Queries) AnyKernelFailedCandidates(ctx context.Context, db DBTX, arg AnyKernelFailedCandidatesParams) ([]entity.SessionID, error) {
 	rows, err := db.Query(ctx, anyKernelFailedCandidates,
 		arg.FromState,
@@ -429,6 +431,14 @@ const createKernelsCandidates = `-- name: CreateKernelsCandidates :many
 SELECT s.id
 FROM sessions s
 WHERE s.state = 'creating' AND NOT (s.id = ANY($1::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM kernel_groups g
+        JOIN kernel_group_vfolder_mounts m ON m.kernel_group_id = g.id
+        JOIN vfolders v ON v.id = m.vfolder_id AND v.name = '.local'
+        JOIN projects p ON p.id = v.project_id AND p.type <> 'personal'
+        WHERE g.session_id = s.id
+            AND NOT EXISTS (SELECT 1 FROM vfolder_user_directories d WHERE d.vfolder_id = v.id AND d.user_id = s.user_id AND d.state = 'ready'))
     AND EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current AND k.state = 'creating' AND k.agent_id IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state IN ('running', 'terminated', 'failed')))
     AND NOT EXISTS (
@@ -457,6 +467,7 @@ type CreateKernelsCandidatesParams struct {
 	Lim         int32
 }
 
+// A creating session whose kernels are not requested yet, and that mounts no `.local` vfolder of a project whose user directory of the user is not ready.
 func (q *Queries) CreateKernelsCandidates(ctx context.Context, db DBTX, arg CreateKernelsCandidatesParams) ([]entity.SessionID, error) {
 	rows, err := db.Query(ctx, createKernelsCandidates,
 		arg.Skip,
@@ -2630,6 +2641,86 @@ func (q *Queries) UnobservedKernels(ctx context.Context, db DBTX, ids []uuid.UUI
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const userDirectoryFailedReasons = `-- name: UserDirectoryFailedReasons :many
+SELECT g.session_id, d.vfolder_id, COALESCE(o.observed->>'code', d.failure_code, '')::text AS error_code, COALESCE(o.observed->>'message', '')::text AS message
+FROM sessions s
+JOIN kernel_groups g ON g.session_id = s.id
+JOIN kernel_group_vfolder_mounts m ON m.kernel_group_id = g.id
+JOIN vfolder_user_directories d ON d.vfolder_id = m.vfolder_id AND d.user_id = s.user_id AND d.state = 'failed'
+LEFT JOIN runtime_objects o ON o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text
+WHERE s.id = ANY($1::uuid[])
+ORDER BY g.session_id, d.vfolder_id
+`
+
+type UserDirectoryFailedReasonsRow struct {
+	SessionID entity.SessionID
+	VfolderID entity.VFolderID
+	ErrorCode string
+	Message   string
+}
+
+// The reason the user directory of the user of a session failed in a vfolder the session mounts, for the history row of the session.
+func (q *Queries) UserDirectoryFailedReasons(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]UserDirectoryFailedReasonsRow, error) {
+	rows, err := db.Query(ctx, userDirectoryFailedReasons, sessionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []UserDirectoryFailedReasonsRow{}
+	for rows.Next() {
+		var i UserDirectoryFailedReasonsRow
+		if err := rows.Scan(
+			&i.SessionID,
+			&i.VfolderID,
+			&i.ErrorCode,
+			&i.Message,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const userDirectoryWaits = `-- name: UserDirectoryWaits :many
+SELECT DISTINCT g.session_id, d.vfolder_id
+FROM sessions s
+JOIN kernel_groups g ON g.session_id = s.id
+JOIN kernel_group_vfolder_mounts m ON m.kernel_group_id = g.id
+JOIN vfolder_user_directories d ON d.vfolder_id = m.vfolder_id AND d.user_id = s.user_id AND d.state = 'creating'
+WHERE s.id = ANY($1::uuid[])
+ORDER BY g.session_id, d.vfolder_id
+`
+
+type UserDirectoryWaitsRow struct {
+	SessionID entity.SessionID
+	VfolderID entity.VFolderID
+}
+
+// The vfolders whose user directory the user of a session waits for, for the history row of a session that failed by the wait timeout.
+func (q *Queries) UserDirectoryWaits(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]UserDirectoryWaitsRow, error) {
+	rows, err := db.Query(ctx, userDirectoryWaits, sessionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []UserDirectoryWaitsRow{}
+	for rows.Next() {
+		var i UserDirectoryWaitsRow
+		if err := rows.Scan(&i.SessionID, &i.VfolderID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

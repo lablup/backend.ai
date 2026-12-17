@@ -193,13 +193,14 @@ ORDER BY s.id
 LIMIT @lim;
 
 -- name: AnyKernelFailedCandidates :many
--- A session with a kernel observed failed, or in preparing or creating for longer than the wait timeout (zero: no timeout).
+-- A session with a kernel observed failed, a user directory of its user in a vfolder it mounts failed, or in preparing or creating for longer than the wait timeout (zero: no timeout).
 SELECT s.id
 FROM sessions s
 WHERE s.state = @from_state AND s.desired_state = @desired_state
     AND s.force_requested_at IS NULL AND NOT EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current AND k.state = 'terminated')
         AND (
             EXISTS (SELECT 1 FROM kernels k JOIN runtime_objects o ON o.target_type = 'kernel' AND o.target_id = k.id WHERE k.session_id = s.id AND k.is_current AND o.observed_state = 'failed')
+            OR EXISTS (SELECT 1 FROM kernel_groups g JOIN kernel_group_vfolder_mounts m ON m.kernel_group_id = g.id JOIN vfolder_user_directories d ON d.vfolder_id = m.vfolder_id AND d.user_id = s.user_id WHERE g.session_id = s.id AND d.state = 'failed')
             OR (sqlc.arg(wait_timeout_seconds)::float8 > 0 AND s.state_changed_at + sqlc.arg(wait_timeout_seconds)::float8 * interval '1 second' < now())
         )
     AND NOT EXISTS (
@@ -293,6 +294,7 @@ FROM sessions s
 WHERE s.id = ANY(@ids::uuid[]) AND NOT EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current AND k.state = 'terminated')
     AND (
         EXISTS (SELECT 1 FROM kernels k JOIN runtime_objects o ON o.target_type = 'kernel' AND o.target_id = k.id WHERE k.session_id = s.id AND k.is_current AND o.observed_state = 'failed')
+        OR EXISTS (SELECT 1 FROM kernel_groups g JOIN kernel_group_vfolder_mounts m ON m.kernel_group_id = g.id JOIN vfolder_user_directories d ON d.vfolder_id = m.vfolder_id AND d.user_id = s.user_id WHERE g.session_id = s.id AND d.state = 'failed')
         OR (sqlc.arg(wait_timeout_seconds)::float8 > 0 AND s.state_changed_at + sqlc.arg(wait_timeout_seconds)::float8 * interval '1 second' < now())
     );
 
@@ -379,6 +381,27 @@ FROM kernels k
 JOIN runtime_objects o ON o.target_type = 'kernel' AND o.target_id = k.id
 WHERE k.session_id = ANY(@session_ids::uuid[]) AND k.is_current AND o.observed_state = 'failed'
 ORDER BY k.session_id, k.local_rank, k.id;
+
+-- name: UserDirectoryFailedReasons :many
+-- The reason the user directory of the user of a session failed in a vfolder the session mounts, for the history row of the session.
+SELECT g.session_id, d.vfolder_id, COALESCE(o.observed->>'code', d.failure_code, '')::text AS error_code, COALESCE(o.observed->>'message', '')::text AS message
+FROM sessions s
+JOIN kernel_groups g ON g.session_id = s.id
+JOIN kernel_group_vfolder_mounts m ON m.kernel_group_id = g.id
+JOIN vfolder_user_directories d ON d.vfolder_id = m.vfolder_id AND d.user_id = s.user_id AND d.state = 'failed'
+LEFT JOIN runtime_objects o ON o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text
+WHERE s.id = ANY(@session_ids::uuid[])
+ORDER BY g.session_id, d.vfolder_id;
+
+-- name: UserDirectoryWaits :many
+-- The vfolders whose user directory the user of a session waits for, for the history row of a session that failed by the wait timeout.
+SELECT DISTINCT g.session_id, d.vfolder_id
+FROM sessions s
+JOIN kernel_groups g ON g.session_id = s.id
+JOIN kernel_group_vfolder_mounts m ON m.kernel_group_id = g.id
+JOIN vfolder_user_directories d ON d.vfolder_id = m.vfolder_id AND d.user_id = s.user_id AND d.state = 'creating'
+WHERE s.id = ANY(@session_ids::uuid[])
+ORDER BY g.session_id, d.vfolder_id;
 
 -- name: WaitReasons :many
 -- The reason a kernel waits in preparation or in start, for the history row of a session that
@@ -753,9 +776,18 @@ ORDER BY s.id
 LIMIT @lim;
 
 -- name: CreateKernelsCandidates :many
+-- A creating session whose kernels are not requested yet, and that mounts no `.local` vfolder of a project whose user directory of the user is not ready.
 SELECT s.id
 FROM sessions s
 WHERE s.state = 'creating' AND NOT (s.id = ANY(@skip::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM kernel_groups g
+        JOIN kernel_group_vfolder_mounts m ON m.kernel_group_id = g.id
+        JOIN vfolders v ON v.id = m.vfolder_id AND v.name = '.local'
+        JOIN projects p ON p.id = v.project_id AND p.type <> 'personal'
+        WHERE g.session_id = s.id
+            AND NOT EXISTS (SELECT 1 FROM vfolder_user_directories d WHERE d.vfolder_id = v.id AND d.user_id = s.user_id AND d.state = 'ready'))
     AND EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current AND k.state = 'creating' AND k.agent_id IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state IN ('running', 'terminated', 'failed')))
     AND NOT EXISTS (

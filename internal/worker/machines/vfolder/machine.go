@@ -45,6 +45,8 @@ type StorageProxy interface {
 	CreateFolder(ctx context.Context, req vfolder.FolderRequest) (vfolder.Status, error)
 	CloneFolder(ctx context.Context, req vfolder.CloneRequest) (vfolder.Status, error)
 	PurgeFolder(ctx context.Context, req vfolder.FolderRequest) (vfolder.Status, error)
+	// CreateUserDirectory requests the directory of a user in a vfolder.
+	CreateUserDirectory(ctx context.Context, req vfolder.UserDirectoryRequest) (vfolder.Status, error)
 	// ListOperations returns a Listing for each operation of queries that has something to say: its
 	// status, a Resend, or the Err of its own report. An operation the Storage Proxy has no report
 	// of, and that is still to be waited for, is left out. A failure of one Storage Proxy or one
