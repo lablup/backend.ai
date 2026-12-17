@@ -115,7 +115,7 @@ api 가 세션과 커널 row 를 기록하면 session Machine 의 `create_kernel
 
 ![클러스터에 필요한 구성 요소와 권한](BEP-1099/cluster.ko.svg)
 
-chart 는 namespace, ServiceAccount, 아래 권한과 켠 경우 Collector(BEP-1097)를 설치하고, 나머지 구성 요소는 설치 전에 클러스터에 있어야 합니다. 권한은 Manager worker 가 그 ServiceAccount 로 보내는 요청과 watch 에 필요한 만큼이고, 클러스터 범위 권한은 조회만 둡니다. 커널 namespace 는 Pod Security baseline 이고, Workload API 가 없는 클러스터는 단일 커널 세션만 capability 로 받습니다.
+chart 는 namespace, ServiceAccount, 아래 권한과 켠 경우 Collector(BEP-1097)를 설치하고, 나머지 구성 요소는 설치 전에 클러스터에 있어야 합니다. 권한은 Manager worker 가 그 ServiceAccount 로 보내는 요청과 watch 에 필요한 만큼이고, 클러스터 범위 권한은 조회만 둡니다. 커널 namespace 는 Pod Security baseline 이고, PodGroup API 가 없는 클러스터는 단일 커널 세션만 capability 로 받습니다.
 
 | 요구 | 내용 |
 |---|---|

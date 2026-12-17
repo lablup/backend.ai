@@ -124,7 +124,7 @@ Rejected: hostPath (the Python Kubernetes agent approach). Every node needs a st
 
 ![Components and permissions a cluster needs](BEP-1099/cluster.svg)
 
-The chart installs the namespace, the ServiceAccount, the permissions below and, when enabled, the Collector (BEP-1097); the other components must be in the cluster before installation. The permissions cover the requests and watches the Manager worker sends with that ServiceAccount, and cluster-scoped permissions are read-only. The kernel namespace is Pod Security baseline, and a cluster without the Workload API accepts only single-kernel sessions as a capability.
+The chart installs the namespace, the ServiceAccount, the permissions below and, when enabled, the Collector (BEP-1097); the other components must be in the cluster before installation. The permissions cover the requests and watches the Manager worker sends with that ServiceAccount, and cluster-scoped permissions are read-only. The kernel namespace is Pod Security baseline, and a cluster without the PodGroup API accepts only single-kernel sessions as a capability.
 
 | Requirement | Content |
 |---|---|
