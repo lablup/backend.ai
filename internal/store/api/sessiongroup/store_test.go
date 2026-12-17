@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/sessiongroup"
@@ -238,4 +239,46 @@ func TestOrdersUseAnIndex(t *testing.T) {
 	e.create(t)
 	spec, orders := sessiongroupstore.SpecOf(e.store)
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+}
+
+// A session group is found by its sessions: the groups with a matching session, and exists false
+// for the groups with none.
+func TestSearchGroupsByTheirSessions(t *testing.T) {
+	e := newEnv(t)
+	with, without := e.create(t), e.create(t)
+	session := uuid.Must(uuid.NewV7())
+	err := pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(t.Context(), `SET LOCAL session_replication_role = replica`); err != nil {
+			return err
+		}
+		_, err := tx.Exec(t.Context(), `INSERT INTO sessions (id, name, session_type, tier, priority, cluster_size, resource_group_id, project_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at, session_group_id)
+			VALUES ($1, 'in-group', 'interactive', 0, 0, 1, $2, $3, 'running', 'strict', '{}', 'running', now(), now(), $4)`,
+			session, uuid.Must(uuid.NewV7()), e.project.UUID(), with.ID.UUID())
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := func(f sessiongroup.Filter) []entity.SessionGroupID {
+		t.Helper()
+		f.ProjectID = &query.UUIDFilter{Equals: new(e.project.UUID())}
+		res, err := e.store.GlobalSearch(e.admin, sessiongroup.SearchInput{Filter: f})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := make([]entity.SessionGroupID, len(res.Items))
+		for i, it := range res.Items {
+			out[i] = it.ID
+		}
+		return out
+	}
+	name, running, none := "in-group", "running", false
+	if got := ids(sessiongroup.Filter{Sessions: &query.Relation[sessiongroup.SessionFilter]{
+		Some: &sessiongroup.SessionFilter{Name: &query.StringFilter{Equals: &name}, State: &query.EnumFilter[string]{Equals: &running}},
+	}}); len(got) != 1 || got[0] != with.ID {
+		t.Errorf("sessions some = %v, want the group with the session", got)
+	}
+	if got := ids(sessiongroup.Filter{Sessions: &query.Relation[sessiongroup.SessionFilter]{Exists: &none}}); len(got) != 1 || got[0] != without.ID {
+		t.Errorf("sessions exists false = %v, want the group with no session", got)
+	}
 }

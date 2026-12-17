@@ -223,12 +223,8 @@ func sessionScopes(s gen.SessionScope) ([]session.Scope, error) {
 	return out, nil
 }
 
-// sessionFilter converts the filter of a search. A filter of a kernel group relation, which the
-// search does not read, is a 400 and not ignored.
+// sessionFilter converts the filter of a search.
 func sessionFilter(f gen.AdminSessionFilter) (session.Filter, error) {
-	if f.KernelGroupEnviron != nil || f.KernelGroupResourceSlots != nil {
-		return session.Filter{}, sessionapi.InvalidFilter("a filter on the environ or the resource slots of the kernel groups is not supported")
-	}
 	out := session.Filter{
 		EntityID: uuidFilter(f.EntityID), IsPreemptible: f.IsPreemptible, NetworkID: uuidFilter(f.NetworkID),
 		ProjectID: uuidFilter(f.ProjectID), UserID: uuidFilter(f.UserID), ResourceGroupID: uuidFilter(f.ResourceGroupID),
@@ -241,6 +237,12 @@ func sessionFilter(f gen.AdminSessionFilter) (session.Filter, error) {
 	}
 	out.Name, out.Tag = stringFilter(f.Name), stringFilter(f.Tag)
 	var err error
+	if out.KernelGroupEnviron, err = kernelGroupEnvironRelationFilter(f.KernelGroupEnviron); err != nil {
+		return out, err
+	}
+	if out.KernelGroupResourceSlots, err = kernelGroupResourceSlotRelationFilter(f.KernelGroupResourceSlots); err != nil {
+		return out, err
+	}
 	if s := f.SessionType; s != nil {
 		out.Kind = enumFilter[gen.SessionType, session.Kind](s.Equals, s.NotEquals, s.In, s.NotIn)
 	}

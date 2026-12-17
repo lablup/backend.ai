@@ -475,3 +475,52 @@ func TestSearchSessionsOfAnAgentThroughTheGraph(t *testing.T) {
 		t.Fatalf("SearchSessions(both) with a role in one agent = %v, want Forbidden", err)
 	}
 }
+
+// An agent is found by its kernels and by the sessions of its kernels.
+func TestSearchAgentsByTheirKernelsAndSessions(t *testing.T) {
+	e := newEnv(t)
+	for _, name := range []string{"agent-1", "agent-2", "agent-3"} {
+		if _, err := e.reporter.Report(t.Context(), report(name, epoch())); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, b := e.agentByName(t, "agent-1"), e.agentByName(t, "agent-2")
+	onA, onB := e.holdBy(t, a.ID, true), e.holdBy(t, b.ID, true)
+	names := func(f agent.Filter) []string {
+		t.Helper()
+		res, err := e.store.GlobalSearch(e.admin, agent.SearchInput{Filter: f})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, it := range res.Items {
+			out = append(out, it.Name)
+		}
+		slices.Sort(out)
+		return out
+	}
+	running, none := "running", false
+	cases := []struct {
+		name string
+		f    agent.Filter
+		want []string
+	}{
+		{"kernels some of a session", agent.Filter{Kernels: &query.Relation[agent.KernelFilter]{
+			Some: &agent.KernelFilter{SessionID: &query.UUIDFilter{Equals: &onA}}}}, []string{"agent-1"}},
+		{"kernels some in a state", agent.Filter{Kernels: &query.Relation[agent.KernelFilter]{
+			Some: &agent.KernelFilter{State: &query.EnumFilter[string]{Equals: &running}}}}, []string{"agent-1", "agent-2"}},
+		{"kernels exists false", agent.Filter{Kernels: &query.Relation[agent.KernelFilter]{Exists: &none}}, []string{"agent-3"}},
+		{"sessions some by id", agent.Filter{Sessions: &query.Relation[agent.SessionFilter]{
+			Some: &agent.SessionFilter{EntityID: &query.UUIDFilter{Equals: &onB}}}}, []string{"agent-2"}},
+		{"sessions some in a state", agent.Filter{Sessions: &query.Relation[agent.SessionFilter]{
+			Some: &agent.SessionFilter{State: &query.EnumFilter[string]{Equals: &running}}}}, []string{"agent-1", "agent-2"}},
+		{"sessions none by id", agent.Filter{Sessions: &query.Relation[agent.SessionFilter]{
+			None: &agent.SessionFilter{EntityID: &query.UUIDFilter{Equals: &onB}}}}, []string{"agent-1", "agent-3"}},
+		{"sessions exists false", agent.Filter{Sessions: &query.Relation[agent.SessionFilter]{Exists: &none}}, []string{"agent-3"}},
+	}
+	for _, c := range cases {
+		if got := names(c.f); !slices.Equal(got, c.want) {
+			t.Errorf("%s = %v, want %v", c.name, got, c.want)
+		}
+	}
+}

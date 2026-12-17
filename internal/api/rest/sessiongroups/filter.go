@@ -21,9 +21,6 @@ type filterParts struct {
 }
 
 func filterOf(p filterParts) (sessiongroup.Filter, error) {
-	if p.sessions != nil {
-		return sessiongroup.Filter{}, invalid(sessiongroupapi.UnsupportedSessionsFilter)
-	}
 	out := sessiongroup.Filter{
 		EntityID: restfilter.UUID((*restfilter.UUIDInput)(p.id)), ProjectID: restfilter.UUID((*restfilter.UUIDInput)(p.projectID)),
 		OwnerUserID: restfilter.UUID((*restfilter.UUIDInput)(p.ownerUserID)),
@@ -32,6 +29,9 @@ func filterOf(p filterParts) (sessiongroup.Filter, error) {
 		DeletedAt:   restfilter.DateTime((*restfilter.DateTimeInput)(p.deletedAt)),
 	}
 	var err error
+	if out.Sessions, err = sessionRelation(p.sessions); err != nil {
+		return out, err
+	}
 	if out.Direction, err = restfilter.EnumFilter[gen.SessionGroupPlacementDirection, sessiongroup.Direction](invalid, (*restfilter.EnumInput[gen.SessionGroupPlacementDirection])(p.direction)); err != nil {
 		return out, err
 	}

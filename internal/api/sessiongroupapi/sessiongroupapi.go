@@ -29,9 +29,6 @@ func InvalidFilter(msg string) error {
 	return errcode.NewEntity(sessiongroup.Type(), errcode.Search, errcode.InvalidInput).WithMsg(msg)
 }
 
-// UnsupportedSessionsFilter is the message of a filter on the sessions of a group.
-const UnsupportedSessionsFilter = "the sessions filter of a session group is not supported"
-
 // Scopes turns the id lists of a scope into the scopes of a search. At least one id is
 // needed, and an id is of one list.
 func Scopes(domains, projects, users []entity.RuntimeID) ([]sessiongroup.Scope, error) {

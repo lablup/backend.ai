@@ -252,6 +252,12 @@ func filterCond(f agent.Filter) search.Cond {
 	if f.Labels != nil {
 		cs = append(cs, search.Labels(agent.Type(), *f.Labels))
 	}
+	if f.Sessions != nil {
+		cs = append(cs, sessionRelation().Cond(*f.Sessions))
+	}
+	if f.Kernels != nil {
+		cs = append(cs, kernelRelation(*f.Kernels).Cond(*f.Kernels))
+	}
 	if f.And != nil {
 		cs = append(cs, search.And(filterConds(f.And)...))
 	}

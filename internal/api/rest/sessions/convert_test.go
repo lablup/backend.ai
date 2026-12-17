@@ -27,8 +27,14 @@ func TestFilterConvertsIntegerLabelAndListFilters(t *testing.T) {
 	if out.Labels == nil || out.Labels.Some == nil || out.Labels.Some.Key == nil {
 		t.Errorf("labels = %+v", out.Labels)
 	}
-	if _, err := filter(gen.AdminSessionFilter{KernelGroupEnviron: &gen.KernelGroupEnvironRelationFilter{}}); err == nil {
-		t.Error("a kernel group filter is not supported")
+	key := gen.StringFilter{Equals: new("LANG")}
+	out, err = filter(gen.AdminSessionFilter{KernelGroupEnviron: &gen.KernelGroupEnvironRelationFilter{Some: &gen.KernelGroupEnvironFilter{Key: &key}}})
+	if err != nil || out.KernelGroupEnviron == nil || out.KernelGroupEnviron.Some == nil || *out.KernelGroupEnviron.Some.Key.Equals != "LANG" {
+		t.Errorf("kernel group environ = %+v, %v", out.KernelGroupEnviron, err)
+	}
+	out, err = filter(gen.AdminSessionFilter{KernelGroupResourceSlots: &gen.KernelGroupResourceSlotRelationFilter{Exists: new(false)}})
+	if err != nil || out.KernelGroupResourceSlots == nil || *out.KernelGroupResourceSlots.Exists {
+		t.Errorf("kernel group resource slots = %+v, %v", out.KernelGroupResourceSlots, err)
 	}
 	state := gen.SessionStatePending
 	out, err = scopedFilter(gen.ScopedSessionFilter{State: &gen.SessionStateEnumFilter{Equals: &state}})

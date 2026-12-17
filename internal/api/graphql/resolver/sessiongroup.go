@@ -151,13 +151,14 @@ type sessionGroupFilterParts struct {
 }
 
 func sessionGroupFilterOf(p sessionGroupFilterParts) (sessiongroup.Filter, error) {
-	if p.sessions != nil {
-		return sessiongroup.Filter{}, sessiongroupapi.InvalidFilter(sessiongroupapi.UnsupportedSessionsFilter)
-	}
 	out := sessiongroup.Filter{
 		EntityID: uuidFilter(p.entityID), ProjectID: uuidFilter(p.projectID), OwnerUserID: uuidFilter(p.ownerUserID),
 		CreatedAt: timeFilter(p.createdAt), UpdatedAt: timeFilter(p.updatedAt), DeletedAt: timeFilter(p.deletedAt),
 		Labels: entityLabelRelationFilter(p.labels),
+	}
+	var err error
+	if out.Sessions, err = sessionGroupSessionRelationFilter(p.sessions); err != nil {
+		return out, err
 	}
 	if f := p.direction; f != nil {
 		out.Direction = enumFilter[gen.SessionGroupPlacementDirection, sessiongroup.Direction](f.Equals, f.NotEquals, f.In, f.NotIn)

@@ -34,10 +34,28 @@ type Filter struct {
 	ClusterSize       *query.IntFilter
 	BatchTimeoutSec   *query.IntFilter
 	Labels            *query.EntityLabelRelationFilter
+	// KernelGroupEnviron and KernelGroupResourceSlots read the kernel groups of the session.
+	KernelGroupEnviron       *query.Relation[KernelGroupEnvironFilter]
+	KernelGroupResourceSlots *query.Relation[KernelGroupResourceSlotFilter]
 
 	And []Filter
 	Or  []Filter
 	Not []Filter
+}
+
+// KernelGroupEnvironFilter is the filter of the environment variables of the kernel groups of a
+// session.
+type KernelGroupEnvironFilter struct {
+	ID  *query.UUIDFilter
+	Key *query.StringFilter
+}
+
+// KernelGroupResourceSlotFilter is the filter of the resource slots of the kernel groups of a
+// session.
+type KernelGroupResourceSlotFilter struct {
+	ID       *query.UUIDFilter
+	SlotName *query.StringFilter
+	Quantity *query.DecimalFilter
 }
 
 // OrderField is a field the session search sorts by.
