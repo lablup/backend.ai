@@ -33,6 +33,9 @@ type Deps struct {
 	Positions *writepos.Recorder
 	// Wakeup is told after the commit of a request that a reconciler has to act on.
 	Wakeup standard.Waker
+	// Extensions are the entity extensions of the registry types, whose query keys a registry
+	// condition of a search names.
+	Extensions *artifactregistry.Extensions
 }
 
 // Store runs the operations of the artifact. Build it with New.
@@ -64,6 +67,8 @@ func New(d Deps) (*Store, error) {
 		return nil, errors.New("artifact store: Positions is required")
 	case d.Wakeup == nil:
 		return nil, errors.New("artifact store: Wakeup is required")
+	case d.Extensions == nil:
+		return nil, errors.New("artifact store: Extensions is required")
 	}
 	spec, err := search.NewSpec(search.SpecOptions{
 		Table:     schema.Artifacts,
@@ -74,13 +79,9 @@ func New(d Deps) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	queryKeys, err := artifactregistry.NewExtensions()
-	if err != nil {
-		return nil, err
-	}
 	env := pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}
 	s := &Store{
-		queryKeys: queryKeys,
+		queryKeys: d.Extensions,
 		std:       standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup, Graph: d.Graph},
 		q:         sqlgen.New(),
 		spec:      spec,

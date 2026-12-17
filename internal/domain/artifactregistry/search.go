@@ -29,8 +29,8 @@ type Filter struct {
 }
 
 // ArtifactFilter is the condition on an artifact of a registry. The conditions that are set
-// apply together. A relation with no condition on State in some, every or none reads the
-// ready artifacts only.
+// apply together. Each of some, every and none with no condition on State reads the ready
+// artifacts only, and exists counts the ready artifacts.
 type ArtifactFilter struct {
 	EntityID           *query.UUIDFilter
 	Type               *query.EnumFilter[string]

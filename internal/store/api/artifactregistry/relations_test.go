@@ -96,3 +96,37 @@ func TestSearchFiltersOnTheArtifactsOfARegistry(t *testing.T) {
 		State: &query.EnumFilter[lifecycle.State]{Equals: new(lifecycle.StateDeleted)},
 	}}}), deleted)
 }
+
+func TestEveryArtifactOfARegistryCountsTheReadyOnes(t *testing.T) {
+	e := newEnv(t)
+	ok, bad, deletedOnly, empty := e.newRegistry(t, "all-llama", artifactregistry.Huggingface, `{}`),
+		e.newRegistry(t, "has-other", artifactregistry.Huggingface, `{}`),
+		e.newRegistry(t, "only-deleted", artifactregistry.Huggingface, `{}`),
+		e.newRegistry(t, "empty", artifactregistry.Huggingface, `{}`)
+	e.newArtifact(t, ok, "llama", lifecycle.StateReady)
+	e.newArtifact(t, bad, "llama", lifecycle.StateReady)
+	e.newArtifact(t, bad, "gemma", lifecycle.StateReady)
+	e.newArtifact(t, deletedOnly, "gemma", lifecycle.StateDeleted)
+	llama := "llama"
+	every := &query.Relation[artifactregistry.ArtifactFilter]{Every: &artifactregistry.ArtifactFilter{Name: &query.StringFilter{Equals: &llama}}}
+	wantRegistries(t, "every", e.search(t, artifactregistry.Filter{Artifacts: every}), ok, deletedOnly, empty)
+}
+
+func TestArtifactModesOfARegistryDecideTheirOwnDefaultState(t *testing.T) {
+	e := newEnv(t)
+	both := e.newRegistry(t, "both", artifactregistry.Huggingface, `{}`)
+	onlyDeleted := e.newRegistry(t, "only-deleted", artifactregistry.Huggingface, `{}`)
+	other := e.newRegistry(t, "other", artifactregistry.Huggingface, `{}`)
+	e.newArtifact(t, both, "a", lifecycle.StateDeleted)
+	e.newArtifact(t, both, "b", lifecycle.StateReady)
+	e.newArtifact(t, onlyDeleted, "a", lifecycle.StateDeleted)
+	e.newArtifact(t, other, "x", lifecycle.StateReady)
+	x := "x"
+	mixed := &query.Relation[artifactregistry.ArtifactFilter]{
+		Some: &artifactregistry.ArtifactFilter{State: &query.EnumFilter[lifecycle.State]{Equals: new(lifecycle.StateDeleted)}},
+		None: &artifactregistry.ArtifactFilter{Name: &query.StringFilter{Equals: &x}},
+	}
+	wantRegistries(t, "some deleted, none named x", e.search(t, artifactregistry.Filter{Artifacts: mixed}), both, onlyDeleted)
+	yes := true
+	wantRegistries(t, "exists counts the ready", e.search(t, artifactregistry.Filter{Artifacts: &query.Relation[artifactregistry.ArtifactFilter]{Exists: &yes}}), both, other)
+}

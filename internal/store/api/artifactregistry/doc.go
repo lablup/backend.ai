@@ -12,7 +12,9 @@
 //     the row in the request, and a registry that has artifacts is a conflict. The filter
 //     takes a `settings` condition on the query keys the entity extensions declare and a
 //     relation condition on the artifacts, which are the ready ones unless the condition names
-//     a state.
+//     a state in that mode.
+//     A relation condition is read with the permission of the registry, as the search is; it
+//     checks no permission on the artifacts.
 //   - GlobalAggregate computes the registries in total and by group with the gate and the
 //     filter of GlobalSearch.
 //   - RequestScan adds a scan row, a field of the registry, and wakes the scan Machine.

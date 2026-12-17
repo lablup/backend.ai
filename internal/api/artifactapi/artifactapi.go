@@ -108,17 +108,17 @@ func FailureMessage(err error) string {
 
 // SettingsConds converts the `settings` condition of a registry filter, a JSON object such as
 // `{"api_version": "v2"}`, to equality conditions on query keys in key order. A value that is
-// not a string, a boolean or an integer, and an empty object, are invalid.
-func SettingsConds(raw json.RawMessage) ([]entityext.KeyValue, error) {
+// not a string, a boolean or an integer, and an empty object, are invalid, made by invalid.
+func SettingsConds(raw json.RawMessage, invalid func(string) error) ([]entityext.KeyValue, error) {
 	var obj map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &obj); err != nil || len(obj) == 0 {
-		return nil, RegistryInvalidFilter("settings of a filter must be an object with at least one key")
+		return nil, invalid("settings of a filter must be an object with at least one key")
 	}
 	out := make([]entityext.KeyValue, 0, len(obj))
 	for _, k := range slices.Sorted(maps.Keys(obj)) {
 		v, err := queryValue(obj[k])
 		if err != nil {
-			return nil, RegistryInvalidFilter("settings key " + strconv.Quote(k) + " must be a string, an integer or a boolean")
+			return nil, invalid("settings key " + strconv.Quote(k) + " must be a string, an integer or a boolean")
 		}
 		out = append(out, entityext.KeyValue{Key: k, Value: v})
 	}

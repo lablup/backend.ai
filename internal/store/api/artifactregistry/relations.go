@@ -13,19 +13,52 @@ import (
 // settingsColumn is the `settings` column as the search of the query keys names it.
 const settingsColumn schema.Col[entityext.Settings] = "artifact_registries.settings"
 
-// artifactRelation registers the to-many relation of the registry to its artifacts. Without a
-// condition on the state in some, every or none, the related artifacts are the ready ones, as
-// in the search of the artifacts.
-func artifactRelation(r query.Relation[artifactregistry.ArtifactFilter]) search.Relation[artifactregistry.ArtifactFilter] {
-	link := search.Link{Child: schema.ArtifactsRegistryID, Parent: schema.ArtifactRegistriesID}
-	named := false
-	for _, f := range []*artifactregistry.ArtifactFilter{r.Some, r.Every, r.None} {
-		named = named || (f != nil && f.State != nil)
+// artifactReady limits the artifacts of a filter that names no state to the ready ones.
+func artifactReady(f artifactregistry.ArtifactFilter) search.Cond {
+	if f.State != nil {
+		return search.Cond{}
 	}
-	if !named {
-		link.Where = search.Eq(schema.ArtifactsState, string(lifecycle.StateReady))
+	return search.Eq(schema.ArtifactsState, string(lifecycle.StateReady))
+}
+
+// artifactRelationCond turns the condition of a registry search on its artifacts into a
+// condition on the registry: some is an Exists, none its negation, every the negation of an
+// Exists of the artifacts that do not match, so a registry with no artifact satisfies it, and
+// exists tells whether there is a ready artifact at all. Each mode counts the ready artifacts
+// unless its filter names a state.
+func artifactRelationCond(r query.Relation[artifactregistry.ArtifactFilter]) search.Cond {
+	join := schema.ArtifactsRegistryID
+	var cs []search.Cond
+	if r.Some != nil {
+		cs = append(cs, search.Exists(join, search.And(artifactChildCond(*r.Some), artifactReady(*r.Some))))
 	}
-	return search.NewRelation(artifactCond, link)
+	if r.None != nil {
+		cs = append(cs, search.Not(search.Exists(join, search.And(artifactChildCond(*r.None), artifactReady(*r.None)))))
+	}
+	if r.Every != nil {
+		cs = append(cs, search.Not(search.Exists(join, search.And(search.Not(artifactChildCond(*r.Every)), artifactReady(*r.Every)))))
+	}
+	if r.Exists != nil {
+		has := search.Exists(join, search.Eq(schema.ArtifactsState, string(lifecycle.StateReady)))
+		if !*r.Exists {
+			has = search.Not(has)
+		}
+		cs = append(cs, has)
+	}
+	if len(cs) == 0 {
+		return search.Invalid("a relation filter needs one of some, every, none and exists")
+	}
+	return search.And(cs...)
+}
+
+// artifactChildCond is the condition of a matching mode on the artifacts. A mode with no
+// condition is invalid.
+func artifactChildCond(f artifactregistry.ArtifactFilter) search.Cond {
+	c := artifactCond(f)
+	if f == (artifactregistry.ArtifactFilter{}) {
+		return search.Invalid("some, every and none of a relation filter need at least one condition")
+	}
+	return c
 }
 
 // artifactCond is the condition of a filter on an artifact of a registry.

@@ -27,7 +27,7 @@ func globalFilter(f gen.AdminArtifactRegistryFilter) (artifactregistry.Filter, e
 		if err != nil {
 			return out, artifactapi.RegistryInvalidFilter("settings is not valid JSON")
 		}
-		if out.Settings, err = artifactapi.SettingsConds(raw); err != nil {
+		if out.Settings, err = artifactapi.SettingsConds(raw, artifactapi.RegistryInvalidFilter); err != nil {
 			return out, err
 		}
 	}

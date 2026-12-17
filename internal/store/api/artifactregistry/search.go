@@ -60,7 +60,7 @@ func (s *Store) filterCond(f artifactregistry.Filter) search.Cond {
 		cs = append(cs, search.Labels(artifactregistry.Type(), *f.Labels))
 	}
 	if f.Artifacts != nil {
-		cs = append(cs, artifactRelation(*f.Artifacts).Cond(*f.Artifacts))
+		cs = append(cs, artifactRelationCond(*f.Artifacts))
 	}
 	if f.And != nil {
 		cs = append(cs, search.And(s.filterConds(f.And)...))

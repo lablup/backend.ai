@@ -133,9 +133,9 @@ func registryFilter(f gen.ArtifactRegistryFilter) (artifact.RegistryFilter, erro
 	if f.Settings != nil {
 		raw, err := json.Marshal(*f.Settings)
 		if err != nil {
-			return out, artifactapi.RegistryInvalidFilter("settings is not valid JSON")
+			return out, artifactapi.ArtifactInvalidFilter("settings is not valid JSON")
 		}
-		if out.Settings, err = artifactapi.SettingsConds(raw); err != nil {
+		if out.Settings, err = artifactapi.SettingsConds(raw, artifactapi.ArtifactInvalidFilter); err != nil {
 			return out, err
 		}
 	}

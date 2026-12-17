@@ -11,6 +11,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/artifact"
+	"github.com/lablup/backend.ai/internal/domain/artifactregistry"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
@@ -55,14 +56,19 @@ func newEnv(t *testing.T) env {
 	if err != nil {
 		t.Fatal(err)
 	}
+	exts, err := artifactregistry.NewExtensions()
+	if err != nil {
+		t.Fatal(err)
+	}
 	store, err := artifactstore.New(artifactstore.Deps{
-		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit:     dropAudit{},
-		Graph:     graph.New(),
-		History:   history.New(),
-		Positions: writepos.New(),
-		Wakeup:    dropWake{},
+		Extensions: exts,
+		Pools:      db.NewPools(pool, nil, nil, ""),
+		Gate:       rbacstore.NewGate(rbacstore.NewReader(), singletons),
+		Audit:      dropAudit{},
+		Graph:      graph.New(),
+		History:    history.New(),
+		Positions:  writepos.New(),
+		Wakeup:     dropWake{},
 	})
 	if err != nil {
 		t.Fatal(err)

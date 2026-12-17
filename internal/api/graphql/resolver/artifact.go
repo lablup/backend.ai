@@ -314,7 +314,7 @@ func artifactRegistryRelationFilter(f gen.ArtifactRegistryFilter) (artifact.Regi
 		CredentialID: uuidFilter(f.CredentialID), CreatedAt: timeFilter(f.CreatedAt), UpdatedAt: timeFilter(f.UpdatedAt),
 	}
 	var err error
-	if out.Settings, err = artifactRegistrySettingsConds(f.Settings); err != nil {
+	if out.Settings, err = artifactRegistrySettingsConds(f.Settings, artifactapi.ArtifactInvalidFilter); err != nil {
 		return artifact.RegistryFilter{}, err
 	}
 	return out, nil
@@ -322,15 +322,15 @@ func artifactRegistryRelationFilter(f gen.ArtifactRegistryFilter) (artifact.Regi
 
 // artifactRegistrySettingsConds converts the `settings` condition of a registry filter, nil
 // for none.
-func artifactRegistrySettingsConds(v any) ([]entityext.KeyValue, error) {
+func artifactRegistrySettingsConds(v any, invalid func(string) error) ([]entityext.KeyValue, error) {
 	if v == nil {
 		return nil, nil
 	}
 	raw, err := json.Marshal(v)
 	if err != nil {
-		return nil, artifactapi.RegistryInvalidFilter("settings is not valid JSON")
+		return nil, invalid("settings is not valid JSON")
 	}
-	return artifactapi.SettingsConds(raw)
+	return artifactapi.SettingsConds(raw, invalid)
 }
 
 // artifactRevisionRelationFilter converts the filter on a revision of an artifact.

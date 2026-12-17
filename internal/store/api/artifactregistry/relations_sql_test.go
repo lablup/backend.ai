@@ -13,27 +13,42 @@ import (
 
 func TestArtifactsRelationBecomesExists(t *testing.T) {
 	name := "x"
-	some := artifactregistry.Filter{Artifacts: &query.Relation[artifactregistry.ArtifactFilter]{Some: &artifactregistry.ArtifactFilter{Name: &query.StringFilter{Equals: &name}}}}
-	st, err := artifactregistrystore.SearchSQL(some)
-	sql := st.SQL
-	if err != nil {
-		t.Fatal(err)
+	deleted := &artifactregistry.ArtifactFilter{State: &query.EnumFilter[lifecycle.State]{Equals: new(lifecycle.StateDeleted)}}
+	for _, c := range []struct {
+		what      string
+		r         query.Relation[artifactregistry.ArtifactFilter]
+		wantReady int
+		wantState int
+	}{
+		{"some by name is ready only", query.Relation[artifactregistry.ArtifactFilter]{Some: &artifactregistry.ArtifactFilter{Name: &query.StringFilter{Equals: &name}}}, 1, 0},
+		{"some by state is not limited", query.Relation[artifactregistry.ArtifactFilter]{Some: deleted}, 0, 1},
+		{"mixed", query.Relation[artifactregistry.ArtifactFilter]{Some: deleted, None: &artifactregistry.ArtifactFilter{Name: &query.StringFilter{Equals: &name}}}, 1, 1},
+		{"exists is ready only", query.Relation[artifactregistry.ArtifactFilter]{Exists: new(true)}, 1, 0},
+	} {
+		st, err := artifactregistrystore.SearchSQL(artifactregistry.Filter{Artifacts: &c.r})
+		if err != nil {
+			t.Fatalf("%s: %v", c.what, err)
+		}
+		if !strings.Contains(st.SQL, `EXISTS (SELECT 1 FROM "artifacts"`) {
+			t.Errorf("%s: sql = %s, want an EXISTS on the artifacts", c.what, st.SQL)
+		}
+		if got := countArg(st.Args, "ready"); got != c.wantReady {
+			t.Errorf("%s: %d ready conditions, want %d (%v)", c.what, got, c.wantReady, st.Args)
+		}
+		if got := countArg(st.Args, "deleted"); got != c.wantState {
+			t.Errorf("%s: %d deleted conditions, want %d (%v)", c.what, got, c.wantState, st.Args)
+		}
 	}
-	want := `EXISTS (SELECT 1 FROM "artifacts" AS "r1" WHERE "r1"."registry_id" = "artifact_registries"."id" AND `
-	if !strings.Contains(sql, want) || !strings.Contains(sql, `"r1"."state"`) {
-		t.Errorf("sql = %s, want it to hold %s and the default state", sql, want)
+}
+
+func countArg(args []any, v string) int {
+	n := 0
+	for _, a := range args {
+		if a == v {
+			n++
+		}
 	}
-	named := artifactregistry.Filter{Artifacts: &query.Relation[artifactregistry.ArtifactFilter]{Some: &artifactregistry.ArtifactFilter{
-		State: &query.EnumFilter[lifecycle.State]{Equals: new(lifecycle.StateDeleted)},
-	}}}
-	st, err = artifactregistrystore.SearchSQL(named)
-	sql, args := st.SQL, st.Args
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Count(sql, `"r1"."state"`) != 2 || args[0] != "deleted" {
-		t.Errorf("args = %v, sql = %s, want the deleted state in place of the default", args, sql)
-	}
+	return n
 }
 
 func TestSettingsFilterBecomesContainment(t *testing.T) {

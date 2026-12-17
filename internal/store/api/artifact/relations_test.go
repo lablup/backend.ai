@@ -53,12 +53,18 @@ func TestSearchFiltersOnTheRevisionsOfAnArtifact(t *testing.T) {
 func TestSearchFiltersOnTheRegistryOfAnArtifact(t *testing.T) {
 	e := newEnv(t)
 	a, b := e.seed(t, "reg-a"), e.seed(t, "reg-b")
-	name := func(n string) *query.Relation[artifact.RegistryFilter] {
-		return &query.Relation[artifact.RegistryFilter]{Some: &artifact.RegistryFilter{Name: &query.StringFilter{Equals: &n}}}
+	rel := func(r query.Relation[artifact.RegistryFilter]) artifact.Filter { return artifact.Filter{Registry: &r} }
+	name := func(n string) *artifact.RegistryFilter {
+		return &artifact.RegistryFilter{Name: &query.StringFilter{Equals: &n}}
 	}
-	wantArtifacts(t, "some", e.search(t, artifact.Filter{Registry: name("reg-a")}), a)
-	wantArtifacts(t, "another", e.search(t, artifact.Filter{Registry: name("reg-b")}), b)
-	wantArtifacts(t, "unknown", e.search(t, artifact.Filter{Registry: name("reg-c")}))
+	yes, no := true, false
+	wantArtifacts(t, "some", e.search(t, rel(query.Relation[artifact.RegistryFilter]{Some: name("reg-a")})), a)
+	wantArtifacts(t, "another", e.search(t, rel(query.Relation[artifact.RegistryFilter]{Some: name("reg-b")})), b)
+	wantArtifacts(t, "unknown", e.search(t, rel(query.Relation[artifact.RegistryFilter]{Some: name("reg-c")})))
+	wantArtifacts(t, "none", e.search(t, rel(query.Relation[artifact.RegistryFilter]{None: name("reg-a")})), b)
+	wantArtifacts(t, "every", e.search(t, rel(query.Relation[artifact.RegistryFilter]{Every: name("reg-a")})), a)
+	wantArtifacts(t, "exists", e.search(t, rel(query.Relation[artifact.RegistryFilter]{Exists: &yes})), a, b)
+	wantArtifacts(t, "does not exist", e.search(t, rel(query.Relation[artifact.RegistryFilter]{Exists: &no})))
 }
 
 func TestSearchFiltersOnTheSettingsOfTheRegistryOfAnArtifact(t *testing.T) {

@@ -161,7 +161,7 @@ func artifactRegistryOrders(keys []*gen.ArtifactRegistryOrderBy) []query.Order[a
 func adminArtifactRegistryFilter(f gen.AdminArtifactRegistryFilter) (artifactregistry.Filter, error) {
 	var out artifactregistry.Filter
 	var err error
-	if out.Settings, err = artifactRegistrySettingsConds(f.Settings); err != nil {
+	if out.Settings, err = artifactRegistrySettingsConds(f.Settings, artifactapi.RegistryInvalidFilter); err != nil {
 		return out, err
 	}
 	if r := f.Artifacts; r != nil {

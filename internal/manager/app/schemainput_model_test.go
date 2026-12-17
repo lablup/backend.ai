@@ -156,7 +156,8 @@ func variants(t *inType, field string) []any {
 	}
 	if field == "settings" && t.kind == kindScalar {
 		// The settings of a filter are equality conditions on a query key an entity extension
-		// declares: api_version of the reservoir artifact registry.
+		// declares. Only the artifact registry (reservoir, api_version) takes it here: the settings of
+		// the artifact storage and the container registry stay in schemaInputSampleGaps.
 		return []any{map[string]any{"api_version": "v2"}}
 	}
 	return []any{sample(t, 1)}
