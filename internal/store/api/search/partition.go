@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline/checktx"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
@@ -105,6 +106,7 @@ func Partitioned[T any, K TypedID](ctx context.Context, r *Searcher[T], db DB, p
 	sqlText := "SELECT " + outerSel + " FROM (SELECT " + inner + " FROM " + s.fromSQL(keys) + whereSQL + ") AS w" +
 		" WHERE " + rowNumber + " > " + b.arg(st.offset) + " AND " + rowNumber + " <= " + b.arg(st.offset+st.limit+1) +
 		" ORDER BY " + partOut + ", " + rowNumber
+	checktx.Reached(ctx)
 	rows, err := db.Query(ctx, sqlText, b.args...)
 	if err != nil {
 		return nil, s.translate(err)

@@ -468,11 +468,11 @@ func replicaFilter(f gen.AdminReplicaFilter) (deployment.ReplicaFilter, error) {
 }
 
 // replicaRelation converts a filter on the replicas of a deployment.
-func replicaRelation(f *gen.ReplicaRelationFilter) (*deployment.Relation[deployment.ReplicaFilter], error) {
+func replicaRelation(f *gen.ReplicaRelationFilter) (*query.Relation[deployment.ReplicaFilter], error) {
 	if f == nil {
 		return nil, nil
 	}
-	out := &deployment.Relation[deployment.ReplicaFilter]{Exists: f.Exists}
+	out := &query.Relation[deployment.ReplicaFilter]{Exists: f.Exists}
 	for _, e := range []struct {
 		in  *gen.ReplicaFilter
 		out **deployment.ReplicaFilter
@@ -490,7 +490,7 @@ func replicaRelation(f *gen.ReplicaRelationFilter) (*deployment.Relation[deploym
 }
 
 // agentRelation converts a filter on the agents linked to a deployment.
-func agentRelation(f *gen.DeploymentAgentRelationFilter) *deployment.Relation[deployment.AgentFilter] {
+func agentRelation(f *gen.DeploymentAgentRelationFilter) *query.Relation[deployment.AgentFilter] {
 	if f == nil {
 		return nil
 	}
@@ -500,7 +500,7 @@ func agentRelation(f *gen.DeploymentAgentRelationFilter) *deployment.Relation[de
 		}
 		return &deployment.AgentFilter{AgentID: uuidIn(a.AgentId), DeploymentID: uuidIn(a.DeploymentId)}
 	}
-	return &deployment.Relation[deployment.AgentFilter]{Some: one(f.Some), Every: one(f.Every), None: one(f.None), Exists: f.Exists}
+	return &query.Relation[deployment.AgentFilter]{Some: one(f.Some), Every: one(f.Every), None: one(f.None), Exists: f.Exists}
 }
 
 func labelRelationInput(f gen.EntityLabelRelationFilter) *restfilter.LabelRelationInput {

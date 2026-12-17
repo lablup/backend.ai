@@ -262,13 +262,45 @@ func TestUpdateWakesTheWorkerWhenTheEffectiveCountChanges(t *testing.T) {
 	}
 }
 
-func TestSearchOfAReplicaRelationWithASessionFilterIsInvalid(t *testing.T) {
+func TestSearchOfAReplicaRelationWithASessionFilterMatchesTheSessionsOfTheReplicas(t *testing.T) {
 	e := newEnv(t)
 	e.insert(t, fixture{name: "web"})
 	session := uuid.Must(uuid.NewV7())
-	f := deployment.Filter{Replicas: &deployment.Relation[deployment.ReplicaFilter]{Some: &deployment.ReplicaFilter{SessionID: &query.UUIDFilter{Equals: &session}}}}
-	_, err := e.store.GlobalSearch(e.admin, deployment.SearchInput{Filter: f})
-	wantKind(t, err, errcode.InvalidInput)
+	f := deployment.Filter{Replicas: &query.Relation[deployment.ReplicaFilter]{Some: &deployment.ReplicaFilter{SessionID: &query.UUIDFilter{Equals: &session}}}}
+	res, err := e.store.GlobalSearch(e.admin, deployment.SearchInput{Filter: f})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Total != 0 {
+		t.Fatalf("total = %d, want 0: no replica has the session", res.Total)
+	}
+}
+
+// A deployment filter on the replicas reads the session and the health state of a replica: only
+// the deployment whose replica has the session, or the healthy health state, is found.
+func TestSearchOfAReplicaRelationFindsTheReplicaOfTheSessionAndTheHealthState(t *testing.T) {
+	e := newEnv(t)
+	id := e.insert(t, fixture{name: "web"})
+	other := e.insert(t, fixture{name: "other"})
+	session := e.sessionOfUser(t, sessionSeed{dep: id, project: e.project})
+	e.sessionOfUser(t, sessionSeed{dep: other, project: e.project})
+	e.exec(t, `INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id, observed_state)
+		SELECT 'health_check', 'hc-'||r.id::text, 'replica', r.id, 'healthy' FROM replicas r JOIN sessions s ON s.replica_id = r.id WHERE s.id = $1`, session.UUID())
+	sessionID, healthy := session.UUID(), "healthy"
+	for name, f := range map[string]deployment.ReplicaFilter{
+		"session":      {SessionID: &query.UUIDFilter{Equals: &sessionID}},
+		"health state": {HealthState: &query.StringFilter{Equals: &healthy}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res, err := e.store.GlobalSearch(e.admin, deployment.SearchInput{Filter: deployment.Filter{Replicas: &query.Relation[deployment.ReplicaFilter]{Some: &f}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.Total != 1 || len(res.Items) != 1 || res.Items[0].ID != id {
+				t.Fatalf("deployments = %+v, want only the deployment of the replica", res)
+			}
+		})
+	}
 }
 
 func TestListSessionsOfADeploymentHasTheSessionsOfItsReplicas(t *testing.T) {

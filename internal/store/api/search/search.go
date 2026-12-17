@@ -12,6 +12,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline/checktx"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
@@ -337,6 +338,7 @@ func nullsLast(r Ref) string {
 }
 
 func (r *Searcher[T]) run(ctx context.Context, conn DB, st statement) (query.Result[T], error) {
+	checktx.Reached(ctx)
 	res := query.Result[T]{Items: []T{}}
 	switch {
 	case st.skipItems && st.skipTotal:

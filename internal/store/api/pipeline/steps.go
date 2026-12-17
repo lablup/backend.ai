@@ -10,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline/checktx"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
@@ -125,6 +126,9 @@ func (position) around(ctx context.Context, c *call, next chain) error {
 type writeTx struct{}
 
 func (writeTx) around(ctx context.Context, c *call, next chain) error {
+	if checktx.Active(ctx) {
+		return checktx.Err()
+	}
 	opts := pgx.TxOptions{IsoLevel: pgx.ReadCommitted}
 	return pgx.BeginTxFunc(ctx, c.env.Pools.Primary(), opts, func(tx pgx.Tx) error {
 		c.tx = tx
@@ -142,6 +146,10 @@ type readTx struct {
 }
 
 func (s readTx) around(ctx context.Context, c *call, next chain) error {
+	if checktx.Active(ctx) {
+		c.tx = checktx.Tx{}
+		return next.run(ctx, c)
+	}
 	opts := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
 	var pool *pgxpool.Pool
 	if s.anonymous {
@@ -201,6 +209,14 @@ type gateStep struct {
 	refs []rbac.Requirement
 }
 
+// checkGranted is what the gate grants a read under checktx: the scopes of the requirement.
+func checkGranted(req rbac.Requirement) Granted {
+	if s, ok := req.(rbac.ScopeRequirement); ok {
+		return Granted{Scopes: s.Scopes}
+	}
+	return Granted{}
+}
+
 // decideReferences decides each reference after a main requirement that passed (err is nil).
 func (s gateStep) decideReferences(ctx context.Context, c *call, err error) error {
 	c.reference = true
@@ -212,6 +228,10 @@ func (s gateStep) decideReferences(ctx context.Context, c *call, err error) erro
 }
 
 func (s gateStep) around(ctx context.Context, c *call, next chain) error {
+	if checktx.IsTx(c.tx) {
+		c.granted = checkGranted(s.req)
+		return next.run(ctx, c)
+	}
 	g, err := c.decide(ctx, s.req)
 	err = s.decideReferences(ctx, c, err)
 	if err != nil {

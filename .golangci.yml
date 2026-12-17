@@ -42,6 +42,11 @@ linters:
           - forbidigo
         text: error boundaries
         path: _test\.go$
+      # checktx.With makes a request run no statement: a test file only.
+      - linters:
+          - forbidigo
+        text: only in a test
+        path: _test\.go$
       - linters:
           - forbidigo
         text: error boundaries
@@ -108,6 +113,9 @@ linters:
         - pattern: ^errcode\.KindOf$
           pkg: ^github.com/lablup/backend.ai/internal/domain/errcode$
           msg: errcode.KindOf only in the error boundaries; wrap and return the error
+        - pattern: ^checktx\.With$
+          pkg: ^github.com/lablup/backend.ai/internal/store/api/pipeline/checktx$
+          msg: checktx.With only in a test; a request path never runs check-only
         - pattern: ^pgx\.(BeginFunc|BeginTxFunc)$
           pkg: ^github.com/jackc/pgx/v5$
           msg: the API server reaches the database only through store/api/pipeline

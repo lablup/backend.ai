@@ -13,6 +13,8 @@ import (
 // no subdirectory) of non-test code that may use `any` where an external API requires it.
 //
 //   - internal/store/api/search: the arguments and the scan targets of pgx.
+//   - internal/store/api/pipeline/checktx: the methods of the transaction of a check-only read take the
+//     arguments of pgx as `any`.
 //   - internal/api/graphql/resolver: the extensions map of a gqlgen error and its recover function.
 //   - internal/api/graphql/scalar: gqlgen passes the input of a custom scalar to `UnmarshalGQL` as `any`.
 //   - internal/api/validate: validator takes the input as `any`, and the strict server middleware
@@ -24,6 +26,7 @@ import (
 func anyBoundaries() []string {
 	return []string{
 		"internal/store/api/search",
+		"internal/store/api/pipeline/checktx",
 		"internal/api/graphql/resolver",
 		"internal/api/graphql/scalar",
 		"internal/api/validate",

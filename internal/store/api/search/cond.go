@@ -56,6 +56,12 @@ type Cond struct {
 	subs  []Cond
 	join  schema.Column // Exists: the column of the child table (table) that equals the row id
 	msg   string        // set when the request built an invalid condition
+
+	// A chained Exists (Reach) joins the child column to a column of the table before it.
+	chain       bool
+	parentTable schema.Table
+	parent      schema.Column
+	id          schema.Column // chained Exists: the id column of the child table, for Exists and Labels inside
 }
 
 func invalidCond(msg string) Cond { return Cond{msg: msg} }
@@ -353,14 +359,32 @@ type condScope struct {
 	table  schema.Table
 	key    schema.Column // id column of the table, joined by Exists
 	nested bool
+	alias  string      // the alias of the table inside a chained Exists; empty is the table name
 	entity entity.Type // the entity type of the bad-request error of an invalid condition
+}
+
+// ref writes a column of the table of the scope, by its alias inside a chained Exists.
+func (sc condScope) ref(col schema.Column) string {
+	if sc.alias != "" {
+		return ident(schema.Table(sc.alias), col)
+	}
+	return ident(sc.table, col)
 }
 
 func (sc condScope) invalid(format string, args ...any) error {
 	return errcode.NewEntity(sc.entity, errcode.Search, errcode.InvalidInput).WithMsg(fmt.Sprintf(format, args...))
 }
 
-type builder struct{ args []any }
+type builder struct {
+	args    []any
+	aliases int
+}
+
+// alias returns a table alias no other of the statement has.
+func (b *builder) alias() string {
+	b.aliases++
+	return "r" + strconv.Itoa(b.aliases)
+}
 
 func (b *builder) arg(v any) string {
 	b.args = append(b.args, v)
@@ -384,28 +408,28 @@ func (c Cond) sql(b *builder, sc condScope) (string, error) {
 	case condNone:
 		return "", nil
 	case condEq:
-		return ident(sc.table, c.col) + " = " + b.arg(c.val), nil
+		return sc.ref(c.col) + " = " + b.arg(c.val), nil
 	case condIn:
-		return ident(sc.table, c.col) + " = ANY(" + b.arg(c.val) + ")", nil
+		return sc.ref(c.col) + " = ANY(" + b.arg(c.val) + ")", nil
 	case condContains:
-		return ident(sc.table, c.col) + " @> " + b.arg(c.val) + "::jsonb", nil
+		return sc.ref(c.col) + " @> " + b.arg(c.val) + "::jsonb", nil
 	case condIsNull:
-		return ident(sc.table, c.col) + " IS NULL", nil
+		return sc.ref(c.col) + " IS NULL", nil
 	case condInt:
-		return intSQL(b, ident(sc.table, c.col), c.num), nil
+		return intSQL(b, sc.ref(c.col), c.num), nil
 	case condNumeric:
-		return numericSQL(b, ident(sc.table, c.col), c.dec), nil
+		return numericSQL(b, sc.ref(c.col), c.dec), nil
 	case condArrayAny:
-		return "EXISTS (SELECT 1 FROM unnest(" + ident(sc.table, c.col) + ") AS _e(v) WHERE " +
+		return "EXISTS (SELECT 1 FROM unnest(" + sc.ref(c.col) + ") AS _e(v) WHERE " +
 			matchSQL(b, "_e.v", c.str) + ")", nil
 	case condArrayAll:
-		return ident(sc.table, c.col) + " @> " + b.arg(c.val), nil
+		return sc.ref(c.col) + " @> " + b.arg(c.val), nil
 	case condArrayOverlap:
-		return ident(sc.table, c.col) + " && " + b.arg(c.val), nil
+		return sc.ref(c.col) + " && " + b.arg(c.val), nil
 	case condMatch:
-		return matchSQL(b, ident(sc.table, c.col), c.str), nil
+		return matchSQL(b, sc.ref(c.col), c.str), nil
 	case condTime:
-		return timeSQL(b, ident(sc.table, c.col), c.tm), nil
+		return timeSQL(b, sc.ref(c.col), c.tm), nil
 	case condAnd, condOr:
 		sep := " AND "
 		if c.kind == condOr {
@@ -427,14 +451,17 @@ func (c Cond) sql(b *builder, sc condScope) (string, error) {
 		}
 		return "NOT (" + p + ")", nil
 	case condExists:
+		if c.chain {
+			return c.chainSQL(b, sc)
+		}
 		if sc.nested {
 			return "", sc.invalid("Exists inside Exists is not supported")
 		}
 		if sc.key == "" {
-			return "", sc.invalid("Exists needs a Spec with one id or key column")
+			return "", sc.invalid("Exists needs the id column of the table: a Spec with one id or key column, or Link.ID inside a relation")
 		}
 		out := "EXISTS (SELECT 1 FROM " + tableIdent(c.table) + " WHERE " +
-			ident(c.table, c.join) + " = " + ident(sc.table, sc.key)
+			ident(c.table, c.join) + " = " + sc.ref(sc.key)
 		where, err := c.subs[0].sql(b, condScope{table: c.table, nested: true, entity: sc.entity})
 		if err != nil {
 			return "", err
@@ -445,6 +472,25 @@ func (c Cond) sql(b *builder, sc condScope) (string, error) {
 		return out + ")", nil
 	}
 	return "", sc.invalid("unknown condition")
+}
+
+// chainSQL writes a chained Exists: the child row whose join column equals the column of the
+// table before it, and where holds on the child row.
+func (c Cond) chainSQL(b *builder, sc condScope) (string, error) {
+	if c.parentTable != sc.table {
+		return "", foreignColumn(c.parentTable, c.parent, sc.table)
+	}
+	alias := b.alias()
+	out := "EXISTS (SELECT 1 FROM " + tableIdent(c.table) + " AS " + tableIdent(schema.Table(alias)) + " WHERE " +
+		ident(schema.Table(alias), c.join) + " = " + sc.ref(c.parent)
+	where, err := c.subs[0].sql(b, condScope{table: c.table, alias: alias, key: c.id, entity: sc.entity})
+	if err != nil {
+		return "", err
+	}
+	if where != "" {
+		out += " AND " + where
+	}
+	return out + ")", nil
 }
 
 // timeSQL writes the operators of a TimeFilter in a fixed order.

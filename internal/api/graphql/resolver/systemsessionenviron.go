@@ -190,6 +190,9 @@ func systemSessionEnvironPublicFilter(f gen.SystemSessionEnvironFilter) systemse
 func systemSessionEnvironAdminFilter(f gen.AdminSystemSessionEnvironFilter) systemsessionenviron.Filter {
 	out := systemSessionEnvironFilterOf(systemSessionEnvironFilterParts{f.EntityID, f.ScopeID, f.Key, f.ValueSource, f.ScopeType, f.State, f.CreatedAt, f.UpdatedAt, f.DeletedAt, f.Labels})
 	nest := func(list []*gen.AdminSystemSessionEnvironFilter) []systemsessionenviron.Filter {
+		if len(list) == 0 {
+			return nil
+		}
 		res := make([]systemsessionenviron.Filter, len(list))
 		for i, c := range list {
 			res[i] = systemSessionEnvironAdminFilter(*c)
@@ -203,6 +206,9 @@ func systemSessionEnvironAdminFilter(f gen.AdminSystemSessionEnvironFilter) syst
 func systemSessionEnvironScopedFilter(f gen.ScopedSystemSessionEnvironFilter) systemsessionenviron.Filter {
 	out := systemSessionEnvironFilterOf(systemSessionEnvironFilterParts{f.EntityID, f.ScopeID, f.Key, f.ValueSource, f.ScopeType, f.State, f.CreatedAt, f.UpdatedAt, f.DeletedAt, f.Labels})
 	nest := func(list []*gen.ScopedSystemSessionEnvironFilter) []systemsessionenviron.Filter {
+		if len(list) == 0 {
+			return nil
+		}
 		res := make([]systemsessionenviron.Filter, len(list))
 		for i, c := range list {
 			res[i] = systemSessionEnvironScopedFilter(*c)

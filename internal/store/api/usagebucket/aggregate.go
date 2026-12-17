@@ -15,6 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/usagebucket"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline/checktx"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
@@ -51,6 +52,7 @@ func (r aggregateRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) 
 	if err != nil {
 		return query.AggregateResult{}, err
 	}
+	checktx.Reached(ctx)
 	rows, err := tx.Query(ctx, st.sql, st.args)
 	if err != nil {
 		return query.AggregateResult{}, db.TranslateSearchError(err, r.s.kind.Type())

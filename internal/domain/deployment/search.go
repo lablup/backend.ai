@@ -25,22 +25,13 @@ type Filter struct {
 	ReplicaCount        *query.IntFilter
 	DesiredReplicaCount *query.IntFilter
 	Labels              *query.EntityLabelRelationFilter
-	Revisions           *Relation[RevisionFilter]
-	Replicas            *Relation[ReplicaFilter]
-	Agents              *Relation[AgentFilter]
+	Revisions           *query.Relation[RevisionFilter]
+	Replicas            *query.Relation[ReplicaFilter]
+	Agents              *query.Relation[AgentFilter]
 
 	And []Filter
 	Or  []Filter
 	Not []Filter
-}
-
-// Relation is a filter on the rows of a to-many relation: some, every and none match the rows
-// with a condition, exists whether there is a row at all.
-type Relation[F any] struct {
-	Some   *F
-	Every  *F
-	None   *F
-	Exists *bool
 }
 
 // OrderField is a field the deployment search sorts by.
