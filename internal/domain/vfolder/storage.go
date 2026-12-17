@@ -165,6 +165,9 @@ const (
 	CodeFolderPathMissing = "folder_path_missing"
 	// CodeUIDMissing: the user of a user directory has no container uid.
 	CodeUIDMissing = "uid_missing"
+	// CodeVFolderFailed: the vfolder of a user directory is not available (failed or deleted)
+	// and no request was made.
+	CodeVFolderFailed = "vfolder_failed"
 )
 
 // Backoff is the wait after a failed attempt: it starts at Base, doubles for each attempt and

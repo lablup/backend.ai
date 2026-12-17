@@ -2649,7 +2649,7 @@ func (q *Queries) UnobservedKernels(ctx context.Context, db DBTX, ids []uuid.UUI
 }
 
 const userDirectoryFailedReasons = `-- name: UserDirectoryFailedReasons :many
-SELECT g.session_id, d.vfolder_id, COALESCE(o.observed->>'code', '')::text AS error_code, COALESCE(o.observed->>'message', '')::text AS message
+SELECT g.session_id, d.vfolder_id, COALESCE(o.observed->>'code', d.failure_code, '')::text AS error_code, COALESCE(o.observed->>'message', '')::text AS message
 FROM sessions s
 JOIN kernel_groups g ON g.session_id = s.id
 JOIN kernel_group_vfolder_mounts m ON m.kernel_group_id = g.id
@@ -2682,6 +2682,42 @@ func (q *Queries) UserDirectoryFailedReasons(ctx context.Context, db DBTX, sessi
 			&i.ErrorCode,
 			&i.Message,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const userDirectoryWaits = `-- name: UserDirectoryWaits :many
+SELECT DISTINCT g.session_id, d.vfolder_id
+FROM sessions s
+JOIN kernel_groups g ON g.session_id = s.id
+JOIN kernel_group_vfolder_mounts m ON m.kernel_group_id = g.id
+JOIN vfolder_user_directories d ON d.vfolder_id = m.vfolder_id AND d.user_id = s.user_id AND d.state = 'creating'
+WHERE s.id = ANY($1::uuid[])
+ORDER BY g.session_id, d.vfolder_id
+`
+
+type UserDirectoryWaitsRow struct {
+	SessionID entity.SessionID
+	VfolderID entity.VFolderID
+}
+
+// The vfolders whose user directory the user of a session waits for, for the history row of a session that failed by the wait timeout.
+func (q *Queries) UserDirectoryWaits(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]UserDirectoryWaitsRow, error) {
+	rows, err := db.Query(ctx, userDirectoryWaits, sessionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []UserDirectoryWaitsRow{}
+	for rows.Next() {
+		var i UserDirectoryWaitsRow
+		if err := rows.Scan(&i.SessionID, &i.VfolderID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

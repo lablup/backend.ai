@@ -568,6 +568,30 @@ func TestARequestThatIsRefusedIsNotAskedAgain(t *testing.T) {
 	}
 }
 
+// The attempt of a refused request is dead, so the request made after a reset of the operation is
+// the next attempt, not the refused bytes again.
+func TestTheAttemptOfARefusedRequestIsDeadAndTheNextRequestIsTheNextAttempt(t *testing.T) {
+	e := newEnv(t)
+	id := newID()
+	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
+	req := userDirectoryRequest(id, user)
+	e.server.SetReject(400)
+	st, err := e.client.CreateUserDirectory(t.Context(), req)
+	if err != nil || st.State != vfolder.ObservedFailed || st.Code != storageproxyclient.CodeRejected {
+		t.Fatalf("CreateUserDirectory refused with 400 = %+v, %v, want a failed status", st, err)
+	}
+	rows, err := e.attempts.Attempts(t.Context(), []string{req.OperationID})
+	if err != nil || !rows[req.OperationID].Dead || rows[req.OperationID].Number != 1 {
+		t.Fatalf("attempt after the refusal = %+v, %v, want attempt 1 dead", rows[req.OperationID], err)
+	}
+	e.server.SetReject(0)
+	st, err = e.client.CreateUserDirectory(t.Context(), req)
+	wantRunning(t, st, err)
+	if seen := e.server.Seen(); len(seen) != 1 || seen[0].Attempt != 2 {
+		t.Fatalf("requests = %+v, want one request, attempt 2", seen)
+	}
+}
+
 func TestAVolumeTheStorageProxyDoesNotOwnIsAnErrorToRetry(t *testing.T) {
 	e := newEnv(t)
 	e.server.SetReject(404)
@@ -759,10 +783,8 @@ func TestAFinalFailedUserDirectoryIsRequestedAgainWithTheNextAttemptOnceItsAttem
 	if len(listed) != 1 || listed[0].Status.State != vfolder.ObservedFailed || listed[0].Status.Code != storageproxy.CodeOwnerMismatch || listed[0].Resend {
 		t.Fatalf("failed: %+v, want a final failed status with owner_mismatch", listed)
 	}
-	// The API marks the attempt of a reset user directory dead: the next request is the next attempt.
-	if err := e.attempts.SaveAttempt(t.Context(), req.OperationID, vfolder.Attempt{Number: 1, Dead: true}); err != nil {
-		t.Fatal(err)
-	}
+	// Reading the final failed state marked the attempt dead: the request after a reset is the next
+	// attempt.
 	st, err := e.client.CreateUserDirectory(t.Context(), req)
 	wantRunning(t, st, err)
 	seen := e.server.Seen()

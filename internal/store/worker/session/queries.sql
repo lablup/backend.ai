@@ -384,12 +384,22 @@ ORDER BY k.session_id, k.local_rank, k.id;
 
 -- name: UserDirectoryFailedReasons :many
 -- The reason the user directory of the user of a session failed in a vfolder the session mounts, for the history row of the session.
-SELECT g.session_id, d.vfolder_id, COALESCE(o.observed->>'code', '')::text AS error_code, COALESCE(o.observed->>'message', '')::text AS message
+SELECT g.session_id, d.vfolder_id, COALESCE(o.observed->>'code', d.failure_code, '')::text AS error_code, COALESCE(o.observed->>'message', '')::text AS message
 FROM sessions s
 JOIN kernel_groups g ON g.session_id = s.id
 JOIN kernel_group_vfolder_mounts m ON m.kernel_group_id = g.id
 JOIN vfolder_user_directories d ON d.vfolder_id = m.vfolder_id AND d.user_id = s.user_id AND d.state = 'failed'
 LEFT JOIN runtime_objects o ON o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text
+WHERE s.id = ANY(@session_ids::uuid[])
+ORDER BY g.session_id, d.vfolder_id;
+
+-- name: UserDirectoryWaits :many
+-- The vfolders whose user directory the user of a session waits for, for the history row of a session that failed by the wait timeout.
+SELECT DISTINCT g.session_id, d.vfolder_id
+FROM sessions s
+JOIN kernel_groups g ON g.session_id = s.id
+JOIN kernel_group_vfolder_mounts m ON m.kernel_group_id = g.id
+JOIN vfolder_user_directories d ON d.vfolder_id = m.vfolder_id AND d.user_id = s.user_id AND d.state = 'creating'
 WHERE s.id = ANY(@session_ids::uuid[])
 ORDER BY g.session_id, d.vfolder_id;
 

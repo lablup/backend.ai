@@ -20,14 +20,14 @@ const (
 	PhaseFailUserDirectory   = "fail"
 	PhaseCreateUserDirectory = "create_user_directory"
 	PhasePollUserDirectory   = "poll_user_directory"
-	// PhaseResetUserDirectory is the phase of the history row of a user directory the API sets back
-	// to creating.
+	// PhaseResetUserDirectory is the phase of the history row of a failed user directory the API
+	// sets back to creating.
 	PhaseResetUserDirectory = "reset"
 )
 
 // UserDirectoryTransitions returns the transitions of a user directory the worker applies: a
 // creating directory goes to ready or to failed once the Storage Proxy reports. The transition
-// `reset` (failed or ready to creating) is written by the API.
+// `reset` (failed to creating) is written by the API.
 func UserDirectoryTransitions() []worker.Transition[lifecycle.State, lifecycle.DesiredState] {
 	return []worker.Transition[lifecycle.State, lifecycle.DesiredState]{
 		{Phase: PhaseFinishUserDirectory, From: StateCreating, Desired: lifecycle.NoRequest, To: lifecycle.StateReady},

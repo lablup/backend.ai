@@ -1,6 +1,7 @@
 package sessionstore
 
 import (
+	"sync"
 	"testing"
 
 	"github.com/google/uuid"
@@ -9,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/storageproxy"
+	"github.com/lablup/backend.ai/internal/domain/vfolder"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/session/sessionstoretest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -69,26 +71,21 @@ func (e *directoryEnv) state(t *testing.T) string {
 }
 
 // fail marks the row failed with the code, with the runtime object of its operation observed
-// failed and a live attempt.
-func (e *directoryEnv) fail(t *testing.T, code string) (attemptDead func() bool) {
+// failed, and returns a function that reads the observed state of the object.
+func (e *directoryEnv) fail(t *testing.T, code string) (observed func() *string) {
 	t.Helper()
 	var id uuid.UUID
 	e.Scan(t, &id, `UPDATE vfolder_user_directories SET state = 'failed', failure_code = @p3 WHERE vfolder_id = @p1 AND user_id = @p2 RETURNING id`,
 		pgx.NamedArgs{"p1": e.vfolder, "p2": e.User, "p3": code})
-	var object uuid.UUID
-	e.Scan(t, &object, `INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id, observed_state, observed_at, observed)
-		VALUES ('storage_operation', 'create_user_directory:x:y', 'user_directory', @p1, 'failed', now(), '{"code": "x"}') RETURNING id`, pgx.NamedArgs{"p1": id})
-	e.Exec(t, `INSERT INTO storage_proxy_attempts (runtime_object_id, attempt, expires_at) VALUES (@p1, 1, now())`, pgx.NamedArgs{"p1": object})
-	return func() bool {
-		var dead bool
-		var observed *string
-		if err := e.Pool.QueryRow(t.Context(), `SELECT a.dead, o.observed_state FROM storage_proxy_attempts a JOIN runtime_objects o ON o.id = a.runtime_object_id WHERE o.id = $1`, object).Scan(&dead, &observed); err != nil {
+	external := "create_user_directory:" + e.vfolder.String() + ":" + e.User.String()
+	e.Exec(t, `INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id, observed_state, observed_at, observed)
+		VALUES ('storage_operation', @p1, 'user_directory', @p2, 'failed', now(), '{"code": "quota"}')`, pgx.NamedArgs{"p1": external, "p2": id})
+	return func() *string {
+		var state *string
+		if err := e.Pool.QueryRow(t.Context(), `SELECT observed_state FROM runtime_objects WHERE external_kind = 'storage_operation' AND external_id = $1`, external).Scan(&state); err != nil {
 			t.Fatal(err)
 		}
-		if dead && observed != nil {
-			t.Errorf("the observation of a reset operation is %q, want none", *observed)
-		}
-		return dead
+		return state
 	}
 }
 
@@ -107,10 +104,9 @@ func TestCreateRecordsTheUserDirectoryOfTheLocalVFolderOnce(t *testing.T) {
 	}
 }
 
-// A vfolder that is not ready, is not named `.local`, or belongs to a personal project gets no row.
+// A vfolder that is not named `.local`, or belongs to a personal project gets no row.
 func TestCreateRecordsNoUserDirectoryForAnotherVFolder(t *testing.T) {
 	for name, sql := range map[string]string{
-		"not ready":  `UPDATE vfolders SET state = 'creating' WHERE id = @p1`,
 		"renamed":    `UPDATE vfolders SET name = 'data' WHERE id = @p1`,
 		"a personal": `UPDATE projects SET type = 'personal' WHERE id = (SELECT project_id FROM vfolders WHERE id = @p1)`,
 	} {
@@ -128,12 +124,13 @@ func TestCreateRecordsNoUserDirectoryForAnotherVFolder(t *testing.T) {
 	}
 }
 
-// A failed row goes back to creating (`reset`): its observation is cleared and the attempt of
-// its operation is dead, so the worker requests the next attempt.
+// A failed row goes back to creating (`reset`) and the observation of its operation is cleared.
+// The API does not write the attempt state: the Storage Proxy client marked the attempt dead when
+// it read the final failed state.
 func TestCreateResetsAFailedUserDirectory(t *testing.T) {
 	e := newDirectoryEnv(t)
 	e.record(t)
-	dead := e.fail(t, "quota")
+	observed := e.fail(t, "quota")
 	changes := e.record(t)
 	if len(changes) != 1 || changes[0].From != "failed" || changes[0].To != "creating" || changes[0].Phase != "reset" {
 		t.Fatalf("history = %+v, want one reset from failed to creating", changes)
@@ -141,8 +138,8 @@ func TestCreateResetsAFailedUserDirectory(t *testing.T) {
 	if got := e.state(t); got != "creating" {
 		t.Errorf("state = %s, want creating", got)
 	}
-	if !dead() {
-		t.Error("the attempt of the earlier operation is alive, want dead")
+	if got := observed(); got != nil {
+		t.Errorf("observation of the earlier operation = %q, want none", *got)
 	}
 }
 
@@ -151,11 +148,63 @@ func TestCreateResetsAFailedUserDirectory(t *testing.T) {
 func TestCreateDoesNotResetAnOwnerMismatch(t *testing.T) {
 	e := newDirectoryEnv(t)
 	e.record(t)
-	dead := e.fail(t, storageproxy.CodeOwnerMismatch)
+	observed := e.fail(t, storageproxy.CodeOwnerMismatch)
 	if changes := e.record(t); len(changes) != 0 {
 		t.Fatalf("history = %+v, want none", changes)
 	}
-	if got := e.state(t); got != "failed" || dead() {
-		t.Errorf("state = %s, want failed with the attempt alive", got)
+	if got := e.state(t); got != "failed" || observed() == nil {
+		t.Errorf("state = %s, want failed with its observation kept", got)
+	}
+}
+
+// A row is recorded whatever the state of the vfolder: the worker waits for a ready vfolder.
+func TestCreateRecordsTheUserDirectoryOfAVFolderThatIsStillCreating(t *testing.T) {
+	e := newDirectoryEnv(t)
+	e.Exec(t, `UPDATE vfolders SET state = 'creating' WHERE id = @p1`, pgx.NamedArgs{"p1": e.vfolder})
+	if changes := e.record(t); len(changes) != 1 || changes[0].To != "creating" {
+		t.Fatalf("history = %+v, want one change to creating", changes)
+	}
+}
+
+// A failure that no new request changes is not reset.
+func TestCreateDoesNotResetAFailureOfTheVFolder(t *testing.T) {
+	e := newDirectoryEnv(t)
+	e.record(t)
+	e.fail(t, vfolder.CodeVFolderFailed)
+	if changes := e.record(t); len(changes) != 0 {
+		t.Fatalf("history = %+v, want none", changes)
+	}
+	if got := e.state(t); got != "failed" {
+		t.Errorf("state = %s, want failed", got)
+	}
+}
+
+// Two creates of one user at once reset the failed row once: the second waits for the lock of the
+// row, sees it creating and leaves it.
+func TestTwoConcurrentCreatesResetAFailedUserDirectoryOnce(t *testing.T) {
+	e := newDirectoryEnv(t)
+	e.record(t)
+	e.fail(t, "quota")
+	var (
+		wg      sync.WaitGroup
+		mu      sync.Mutex
+		changes int
+	)
+	for range 2 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			got := e.record(t)
+			mu.Lock()
+			defer mu.Unlock()
+			changes += len(got)
+		}()
+	}
+	wg.Wait()
+	if changes != 1 {
+		t.Fatalf("reset history rows = %d, want 1", changes)
+	}
+	if got := e.state(t); got != "creating" {
+		t.Errorf("state = %s, want creating", got)
 	}
 }

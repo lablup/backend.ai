@@ -21,7 +21,9 @@
 // (NewUserDirectory) like the kernel of a session. Its Action create_user_directory asks the
 // Storage Proxy for `CreateUserDirectory` (a user with no container uid is a failed status with the
 // code vfolder.CodeUIDMissing and no request), poll_user_directory reads a running operation again,
-// and the Steps finish and fail move a creating row to ready or failed on the report. The API
-// records the row as creating on a session create request; the vfolder purge waits while a row is
-// creating.
+// and the Steps finish and fail move a creating row to ready or failed on the report, or to failed
+// with vfolder.CodeVFolderFailed when its vfolder is not ready or being created and has no report.
+// The API records the row as creating on a session create request, whatever the state of the vfolder,
+// and the request waits for a ready one; the vfolder purge, and the delete of its folder, wait while
+// a row is creating.
 package vfoldermachine

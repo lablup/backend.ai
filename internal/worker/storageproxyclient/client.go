@@ -536,8 +536,10 @@ func (c *Client) submit(ctx context.Context, t *target, path string, r storagepr
 		// its state shows, so the attempt does not advance and the expiry stays the one saved.
 		return c.confirmed(ctx, r.OperationID, sent)
 	case res.status == http.StatusBadRequest:
-		// The same request is refused again, so it is not asked again.
-		if err := c.confirm(ctx, r.OperationID, sent.Number); err != nil {
+		// The same request is refused again, so the attempt is dead, as for a final failed state: a
+		// request made after the owner resets the operation is the next attempt.
+		sent.Dead, sent.Unconfirmed = true, false
+		if err := c.save(ctx, r.OperationID, sent); err != nil {
 			return vfolder.Status{}, err
 		}
 		return refused(r.OperationID, CodeRejected, res.failure(t, name).Error()), nil
@@ -941,8 +943,8 @@ func (c *Client) judge(v *verified, a attemptOf, beat time.Time) outcome {
 }
 
 // statusOf converts a verified state to the status of the Machine. A succeeded create or clone of a
-// folder has the relative path of the folder; with none, it is a failed status with vfolder.CodePathMissing,
-// so the operation ends and the folder is not mounted at an unknown path.
+// folder has the relative path of the folder; with none, it is a failed status with
+// vfolder.CodePathMissing, so the operation ends and the folder is not mounted at an unknown path.
 func statusOf(st storageproxy.OperationState) (vfolder.Status, error) {
 	out := vfolder.Status{ID: st.OperationID, Code: st.ErrorCode, Message: st.Message, RelativePath: st.RelativePath}
 	switch st.State {

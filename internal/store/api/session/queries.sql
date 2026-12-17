@@ -373,43 +373,43 @@ JOIN resource_slot_types t ON t.id = r.resource_slot_type_id
 WHERE r.agent_id = ANY(@agent_ids::uuid[]);
 
 -- name: RecordUserDirectories :many
--- The user directories of the user in the `.local` vfolders of projects the session mounts that are ready: a missing one is made creating. It returns the rows it made.
+-- The user directories of the user in the `.local` vfolders of projects the session mounts: a missing one is made creating, whatever the state of the vfolder. It returns the rows it made.
 INSERT INTO vfolder_user_directories (vfolder_id, user_id, state)
 SELECT DISTINCT v.id, @user_id::uuid, 'creating'
 FROM kernel_groups g
 JOIN kernel_group_vfolder_mounts m ON m.kernel_group_id = g.id
-JOIN vfolders v ON v.id = m.vfolder_id AND v.name = '.local' AND v.state = 'ready'
+JOIN vfolders v ON v.id = m.vfolder_id AND v.name = '.local'
 JOIN projects p ON p.id = v.project_id AND p.type <> 'personal'
 WHERE g.session_id = @session_id
 ON CONFLICT (vfolder_id, user_id) DO NOTHING
 RETURNING id;
 
 -- name: ResetUserDirectories :many
--- The failed user directories of the user in the `.local` vfolders of projects the session mounts that are ready, except one the Storage Proxy reported as another owner (the operator handles it), are set back to creating. It returns the rows it reset.
+-- The failed user directories of the user in the `.local` vfolders of projects the session mounts, except one whose code is in final_codes (another owner, the vfolder failed: nothing a new request changes), are set back to creating. The rows are locked in id order first, so two creates of one user reset a row once. It returns the rows it reset.
+WITH targets AS (
+    SELECT d.id
+    FROM vfolder_user_directories d
+    WHERE d.user_id = @user_id::uuid AND d.state = 'failed' AND COALESCE(d.failure_code, '') <> ALL(@final_codes::text[])
+        AND d.vfolder_id IN (
+            SELECT v.id
+            FROM kernel_groups g
+            JOIN kernel_group_vfolder_mounts m ON m.kernel_group_id = g.id
+            JOIN vfolders v ON v.id = m.vfolder_id AND v.name = '.local'
+            JOIN projects p ON p.id = v.project_id AND p.type <> 'personal'
+            WHERE g.session_id = @session_id)
+    ORDER BY d.id
+    FOR UPDATE OF d
+)
 UPDATE vfolder_user_directories d
 SET state = 'creating', failure_code = NULL, updated_at = now()
-WHERE d.user_id = @user_id::uuid AND d.state = 'failed' AND d.failure_code IS DISTINCT FROM @owner_mismatch::text
-    AND d.vfolder_id IN (
-        SELECT v.id
-        FROM kernel_groups g
-        JOIN kernel_group_vfolder_mounts m ON m.kernel_group_id = g.id
-        JOIN vfolders v ON v.id = m.vfolder_id AND v.name = '.local' AND v.state = 'ready'
-        JOIN projects p ON p.id = v.project_id AND p.type <> 'personal'
-        WHERE g.session_id = @session_id)
+FROM targets t
+WHERE d.id = t.id AND d.state = 'failed'
 RETURNING d.id;
 
 -- name: ForgetUserDirectoryOperations :exec
--- The report of the earlier operation of a reset user directory is not the report of the next one: the observation is cleared.
+-- The report of the earlier operation of a reset user directory is not the report of the next one: the observation is cleared. The attempt state is the Storage Proxy client's: it is dead once the final failed state was read.
 UPDATE runtime_objects o
 SET observed_state = NULL, observed_at = NULL, observed = '{}'
 FROM vfolder_user_directories d
 WHERE d.id = ANY(@ids::uuid[])
-    AND o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text;
-
--- name: EndUserDirectoryAttempts :exec
--- The attempt of the earlier operation of a reset user directory is dead, so the Storage Proxy client requests the next attempt.
-UPDATE storage_proxy_attempts a
-SET dead = true, updated_at = now()
-FROM runtime_objects o, vfolder_user_directories d
-WHERE d.id = ANY(@ids::uuid[]) AND a.runtime_object_id = o.id
     AND o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text;

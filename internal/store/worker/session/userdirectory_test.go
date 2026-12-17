@@ -133,3 +133,26 @@ func TestAFailedUserDirectoryOfAnotherUserDoesNotFailTheSession(t *testing.T) {
 		t.Fatalf("candidates = %v, %v, want none", got, err)
 	}
 }
+
+// A session that waits past the timeout for a creating user directory fails with start_timeout,
+// and the history row names the user directory it waited for.
+func TestAStartTimeoutNamesTheUserDirectoryTheSessionWaitsFor(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	id, kernel := e.AddSession(e.GroupA, "waits")
+	waiting(t, e, stay{session: id, kernel: kernel, state: "creating", age: time.Hour})
+	vfolder := e.AddLocalMount(id)
+	e.AddUserDirectory(vfolder, "creating", "", "")
+	s := newStore(t, e)
+	tr := failTransition(t, session.StateCreating)
+	got, err := s.Candidates(t.Context(), tr, session.Scan{Base: time.Second, Maximum: time.Minute, Limit: 10, WaitTimeout: time.Minute})
+	if err != nil || len(got) != 1 {
+		t.Fatalf("candidates = %v, %v, want the session", got, err)
+	}
+	if out, err := s.Apply(workerCtx(t), tr, got, time.Minute); err != nil || len(out.Moved) != 1 {
+		t.Fatalf("apply = %v, %v", out.Moved, err)
+	}
+	code, message := failureOf(t, e, id)
+	if code != "start_timeout" || !strings.Contains(message, "waiting_for_user_directory") || !strings.Contains(message, vfolder.String()) {
+		t.Errorf("failure = %s %q, want start_timeout naming the user directory", code, message)
+	}
+}

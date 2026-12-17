@@ -31,12 +31,15 @@ import (
 // scope of the project, and in the scope of the user when the request names another user.
 // A limit of the running sessions is not checked here: the session waits in pending.
 func (s *Store) Create(ctx context.Context, in session.CreateInput) (session.Session, error) {
-	out, err := pipeline.Write(ctx, s.std.Pipeline, createWrite{s: s, in: in})
+	directories := new([]history.StateChange)
+	out, err := pipeline.Write(ctx, s.std.Pipeline, createWrite{s: s, in: in, directories: directories})
 	if err != nil {
 		return session.Session{}, err
 	}
 	s.std.Wakeup.Notify(session.Type())
-	s.std.Wakeup.Notify(vfolder.UserDirectoryType())
+	if len(*directories) > 0 {
+		s.std.Wakeup.Notify(vfolder.UserDirectoryType())
+	}
 	return out, nil
 }
 
@@ -44,6 +47,8 @@ func (s *Store) Create(ctx context.Context, in session.CreateInput) (session.Ses
 type createWrite struct {
 	s  *Store
 	in session.CreateInput
+	// directories collects the user directories the write makes or resets.
+	directories *[]history.StateChange
 }
 
 func (w createWrite) Requirement() rbac.Requirement {
@@ -88,7 +93,7 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 	if err != nil {
 		return session.Session{}, err
 	}
-	return row.Create(ctx, w.s.graph, tx, createSpec{s: w.s, in: w.in, c: c, kernels: new([]uuid.UUID), directories: new([]history.StateChange)})
+	return row.Create(ctx, w.s.graph, tx, createSpec{s: w.s, in: w.in, c: c, kernels: new([]uuid.UUID), directories: w.directories})
 }
 
 // createSpec is the row.EntityCreator of a session. Record writes the first desired state and
@@ -170,9 +175,10 @@ func (sp createSpec) Insert(ctx context.Context, tx pgx.Tx) (session.Session, er
 }
 
 // recordUserDirectories records the directory of the owner of the session in each `.local` vfolder
-// of a project the session mounts that is ready (BEP-1100): a missing row as creating, and a failed
-// row not caused by another owner as creating again (`reset`). The earlier operation of a reset row
-// is forgotten, so the worker requests the next attempt. The rows go to the history in Record.
+// of a project the session mounts (BEP-1100): a missing row as creating, and a failed row that a
+// new request can change as creating again (`reset`). The observation of the earlier operation of a
+// reset row is cleared, so the worker requests the next attempt. The rows go to the history in
+// Record.
 func (sp createSpec) recordUserDirectories(ctx context.Context, tx pgx.Tx, id entity.SessionID) error {
 	wrap := func(err error) error { return db.TranslateError(err, session.Type(), errcode.Create) }
 	q := sp.s.q
@@ -181,7 +187,7 @@ func (sp createSpec) recordUserDirectories(ctx context.Context, tx pgx.Tx, id en
 		return wrap(err)
 	}
 	reset, err := q.ResetUserDirectories(ctx, tx, sqlgen.ResetUserDirectoriesParams{
-		UserID: sp.c.userID.UUID(), OwnerMismatch: storageproxy.CodeOwnerMismatch, SessionID: id,
+		UserID: sp.c.userID.UUID(), FinalCodes: []string{storageproxy.CodeOwnerMismatch, vfolder.CodeVFolderFailed}, SessionID: id,
 	})
 	if err != nil {
 		return wrap(err)
@@ -192,9 +198,6 @@ func (sp createSpec) recordUserDirectories(ctx context.Context, tx pgx.Tx, id en
 			ids = append(ids, d.UUID())
 		}
 		if err := q.ForgetUserDirectoryOperations(ctx, tx, ids); err != nil {
-			return wrap(err)
-		}
-		if err := q.EndUserDirectoryAttempts(ctx, tx, ids); err != nil {
 			return wrap(err)
 		}
 	}

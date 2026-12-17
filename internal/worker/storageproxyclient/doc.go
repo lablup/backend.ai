@@ -6,8 +6,9 @@
 // the highest version of the worker keys of the Storage Proxy (`domain/storageproxy`) and send it
 // with the component token. A volume no configured Storage Proxy serves is an error. The api
 // answers 202 with the operation id, the attempt and the heartbeat of the Storage Proxy worker, and
-// the client checks all three. A 400 is a failed status with CodeRejected, which is not asked
-// again. A 404 (the Storage Proxy does not own the volume) is an error, retried by the requester:
+// the client checks all three. A 400 is a failed status with CodeRejected and its attempt is dead,
+// as for a final failed state: a request made after the owner reset the operation is the next
+// attempt. A 404 (the Storage Proxy does not own the volume) is an error, retried by the requester:
 // it is a configuration to fix.
 //
 // States. ListOperations reads the states through listOperations and verifies each with

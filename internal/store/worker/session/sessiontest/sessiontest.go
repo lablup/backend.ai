@@ -261,14 +261,17 @@ func (e *Env) SetUserPolicy(policy uuid.UUID) {
 	})
 }
 
-// AddLocalMount mounts a new ready vfolder named `.local` of the project (a general project, not
-// a personal one) in the kernel group of the session, and returns the vfolder.
+// AddLocalMount mounts a new ready vfolder named `.local`, on a new storage volume, of the project
+// (a general project, not a personal one) in the kernel group of the session, and returns the
+// vfolder.
 func (e *Env) AddLocalMount(sessionID uuid.UUID) uuid.UUID {
 	e.T.Helper()
 	vfolderID := uuid.Must(uuid.NewV7())
 	e.Tx(func(tx pgx.Tx) {
-		e.Exec(tx, `INSERT INTO vfolders (id, name, project_id, quota_scope_id, default_mount_permission, state)
-			VALUES (@p1, '.local', @p2, 'project:' || @p2::uuid::text, 'rw', 'ready')`, pgx.NamedArgs{"p1": vfolderID, "p2": e.Project})
+		volume := uuid.Must(uuid.NewV7())
+		e.Exec(tx, `INSERT INTO storage_volumes (id, name) VALUES (@p1, @p2)`, pgx.NamedArgs{"p1": volume, "p2": "v-" + volume.String()})
+		e.Exec(tx, `INSERT INTO vfolders (id, name, project_id, quota_scope_id, default_mount_permission, storage_volume_id, state)
+			VALUES (@p1, '.local', @p2, 'project:' || @p2::uuid::text, 'rw', @p3, 'ready')`, pgx.NamedArgs{"p1": vfolderID, "p2": e.Project, "p3": volume})
 		e.Exec(tx, `INSERT INTO kernel_group_vfolder_mounts (kernel_group_id, vfolder_id, subpath, mount_destination, mount_perm)
 			SELECT g.id, @p1, '', '/home/work/.local', 'rw' FROM kernel_groups g WHERE g.session_id = @p2`, pgx.NamedArgs{"p1": vfolderID, "p2": sessionID})
 	})

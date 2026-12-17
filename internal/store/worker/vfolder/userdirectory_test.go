@@ -134,35 +134,77 @@ func TestTheReportOfAUserDirectoryMovesItAndTheFailureKeepsItsCode(t *testing.T)
 	}
 }
 
-// The purge of a vfolder waits for a user directory that is creating, and deletes the
-// runtime objects of its user directories.
-func TestPurgeWaitsForAUserDirectoryThatIsCreating(t *testing.T) {
+// The queries of the purge leave a vfolder alone while a user directory of it is creating:
+// PurgeFolderCandidates (the delete of the folder), PurgeCandidates and Blocked (the purge itself,
+// through Purge). Purge also deletes the runtime objects of the user directories.
+func TestThePurgeWaitsForAUserDirectoryThatIsCreating(t *testing.T) {
 	pool := dbtest.New(t)
 	s := newStore(t, pool)
 	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
-	id := newVFolder(t, pool, shape{"deleted", "purged", true})
-	dir := newDirectory(t, pool, id, newUser(t, pool, 1000))
+	managed := newVFolder(t, pool, shape{state: "purging", desired: "purged"})
+	unmanaged := newVFolder(t, pool, shape{"purging", "purged", true})
+	user := newUser(t, pool, 1000)
+	dirOfManaged, dir := newDirectory(t, pool, managed, user), newDirectory(t, pool, unmanaged, user)
 
-	if ids, err := s.BeginPurgeCandidates(ctx, "deleted", vfolder.Backoff{Base: time.Second, Max: time.Minute}, 10); err != nil || len(ids) != 0 {
-		t.Fatalf("begin candidates = %v, %v, want none while a user directory is creating", ids, err)
+	folders, err := s.PurgeFolderCandidates(ctx, time.Second, time.Minute, 10)
+	if err != nil || len(folders) != 0 {
+		t.Fatalf("delete candidates while creating = %v, %v, want none", folders, err)
 	}
-	if _, err := pool.Exec(t.Context(), `UPDATE vfolder_user_directories SET state = 'failed' WHERE id = $1`, dir.UUID()); err != nil {
-		t.Fatal(err)
+	if ids, err := s.PurgeCandidates(ctx, time.Second, time.Minute, 10); err != nil || len(ids) != 0 {
+		t.Fatalf("purge candidates while creating = %v, %v, want none", ids, err)
 	}
-	if ids, err := s.BeginPurgeCandidates(ctx, "deleted", vfolder.Backoff{Base: time.Second, Max: time.Minute}, 10); err != nil || len(ids) != 1 {
-		t.Fatalf("begin candidates = %v, %v, want the vfolder once the row is not creating", ids, err)
+	if res, err := s.Purge(ctx, []entity.VFolderID{unmanaged}); err != nil || len(res.Purged) != 0 || len(res.Waiting) != 1 {
+		t.Fatalf("purge while creating = %+v, %v, want it to wait (Blocked)", res, err)
 	}
-	if _, err := pool.Exec(t.Context(), `UPDATE vfolders SET state = 'purging' WHERE id = $1`, id.UUID()); err != nil {
-		t.Fatal(err)
+
+	for _, d := range []entity.UserDirectoryID{dirOfManaged, dir} {
+		if _, err := pool.Exec(t.Context(), `UPDATE vfolder_user_directories SET state = 'ready' WHERE id = $1`, d.UUID()); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if _, err := pool.Exec(t.Context(), `INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id) VALUES ('storage_operation', 'x', 'user_directory', $1)`, dir.UUID()); err != nil {
 		t.Fatal(err)
 	}
-	if res, err := s.Purge(ctx, []entity.VFolderID{id}); err != nil || len(res.Purged) != 1 {
+	if folders, err = s.PurgeFolderCandidates(ctx, time.Second, time.Minute, 10); err != nil || len(folders) != 1 || folders[0] != managed {
+		t.Fatalf("delete candidates after the directory is ready = %v, %v, want the managed vfolder", folders, err)
+	}
+	if ids, err := s.PurgeCandidates(ctx, time.Second, time.Minute, 10); err != nil || len(ids) != 1 || ids[0] != unmanaged {
+		t.Fatalf("purge candidates after the directory is ready = %v, %v, want the unmanaged vfolder", ids, err)
+	}
+	if res, err := s.Purge(ctx, []entity.VFolderID{unmanaged}); err != nil || len(res.Purged) != 1 {
 		t.Fatalf("purge = %+v, %v", res, err)
 	}
 	var n int
 	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM runtime_objects WHERE target_id = $1`, dir.UUID()).Scan(&n); err != nil || n != 0 {
 		t.Errorf("runtime objects of the user directory = %d, %v, want none", n, err)
+	}
+}
+
+// A creating user directory in a vfolder that is not ready has no request to wait for: it fails
+// with vfolder_failed and is no candidate of create.
+func TestAUserDirectoryOfAVFolderThatIsNotReadyFailsWithNoRequest(t *testing.T) {
+	pool := dbtest.New(t)
+	s := newStore(t, pool)
+	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
+	failed := newVFolder(t, pool, shape{state: "failed"})
+	creating := newVFolder(t, pool, shape{state: "creating"})
+	user := newUser(t, pool, 1000)
+	onFailed, onCreating := newDirectory(t, pool, failed, user), newDirectory(t, pool, creating, user)
+
+	if ids, err := s.CreateUserDirectoryCandidates(ctx, time.Second, time.Minute, 10); err != nil || len(ids) != 0 {
+		t.Fatalf("create candidates = %v, %v, want none: neither vfolder is ready", ids, err)
+	}
+	ids, err := s.FailUserDirectoryCandidates(ctx, time.Second, time.Minute, 10)
+	if err != nil || len(ids) != 1 || ids[0] != onFailed {
+		t.Fatalf("fail candidates = %v, %v, want the directory of the failed vfolder only", ids, err)
+	}
+	if moved, err := s.FailUserDirectories(ctx, []entity.UserDirectoryID{onFailed, onCreating}); err != nil || len(moved) != 1 || moved[0] != onFailed {
+		t.Fatalf("fail = %v, %v, want the directory of the failed vfolder only", moved, err)
+	}
+	if st, code := directoryStateOf(t, pool, onFailed); st != "failed" || code != vfolder.CodeVFolderFailed {
+		t.Errorf("the row is %s with %q, want failed with %s", st, code, vfolder.CodeVFolderFailed)
+	}
+	if st, _ := directoryStateOf(t, pool, onCreating); st != "creating" {
+		t.Errorf("the row of a creating vfolder is %s, want creating", st)
 	}
 }

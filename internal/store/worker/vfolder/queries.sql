@@ -48,12 +48,13 @@ ORDER BY v.id
 LIMIT @lim;
 
 -- name: PurgeFolderCandidates :many
--- A purging vfolder on a volume whose delete operation is not running or done, and that no clone in progress copies and that no kernel mounts unless the purge is forced.
+-- A purging vfolder on a volume whose delete operation is not running or done, and that no clone in progress copies, no user directory in creation is made in, and that no kernel mounts unless the purge is forced.
 SELECT v.id
 FROM vfolders v
 WHERE v.state = 'purging' AND v.unmanaged_path IS NULL
     AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'purge_folder:' || v.id::text AND o.observed_state IN ('running', 'succeeded'))
     AND NOT EXISTS (SELECT 1 FROM vfolders c WHERE c.source_vfolder_id = v.id AND c.state = 'creating')
+    AND NOT EXISTS (SELECT 1 FROM vfolder_user_directories d WHERE d.vfolder_id = v.id AND d.state = 'creating')
     AND (v.force_requested_at IS NOT NULL OR NOT EXISTS (
             SELECT 1 FROM kernel_group_vfolder_mounts m
             JOIN kernels k ON k.kernel_group_id = m.kernel_group_id
@@ -272,9 +273,10 @@ FROM vfolder_user_directories d
 WHERE d.id = ANY(@ids::uuid[]);
 
 -- name: CreateUserDirectoryCandidates :many
--- A creating user directory whose operation has no first report: the request is made again until the Storage Proxy reports.
+-- A creating user directory in a ready vfolder whose operation has no first report: the request is made again until the Storage Proxy reports.
 SELECT d.id
 FROM vfolder_user_directories d
+JOIN vfolders v ON v.id = d.vfolder_id AND v.state = 'ready'
 WHERE d.state = 'creating'
     AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text AND o.observed_state IS NOT NULL)
     AND NOT EXISTS (
@@ -325,11 +327,14 @@ ORDER BY d.id
 LIMIT @lim;
 
 -- name: FailUserDirectoryCandidates :many
--- A creating user directory whose operation reported failed.
+-- A creating user directory whose operation reported failed, or whose vfolder is not ready or being created and has no report: no request will be made.
 SELECT d.id
 FROM vfolder_user_directories d
+JOIN vfolders v ON v.id = d.vfolder_id
 WHERE d.state = 'creating'
-    AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text AND o.observed_state = 'failed')
+    AND (
+        EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text AND o.observed_state = 'failed')
+        OR (v.state NOT IN ('creating', 'ready') AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text AND o.observed_state IS NOT NULL)))
     AND NOT EXISTS (
         SELECT 1
         FROM (
@@ -354,12 +359,22 @@ WHERE d.id = ANY(@ids::uuid[]) AND d.state = 'creating'
 RETURNING d.id;
 
 -- name: FailUserDirectories :many
+-- The code of the report is the failure code of the row, and vfolder_failed when the vfolder cannot take the directory.
+WITH r AS (
+    SELECT d.id, o.observed_state, o.observed
+    FROM vfolder_user_directories d
+    JOIN vfolders v ON v.id = d.vfolder_id
+    LEFT JOIN runtime_objects o ON o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text
+    WHERE d.id = ANY(@ids::uuid[]) AND d.state = 'creating'
+        AND (o.observed_state = 'failed' OR (v.state NOT IN ('creating', 'ready') AND o.observed_state IS NULL))
+)
 UPDATE vfolder_user_directories d
-SET state = 'failed', failure_code = NULLIF(left(COALESCE(o.observed ->> 'code', ''), 64), ''), updated_at = now()
-FROM runtime_objects o
-WHERE d.id = ANY(@ids::uuid[]) AND d.state = 'creating'
-    AND o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text AND o.observed_state = 'failed'
-RETURNING d.id, o.observed;
+SET state = 'failed',
+    failure_code = CASE WHEN r.observed_state = 'failed' THEN NULLIF(left(COALESCE(r.observed ->> 'code', ''), 64), '') ELSE @vfolder_failed::text END,
+    updated_at = now()
+FROM r
+WHERE d.id = r.id
+RETURNING d.id, (CASE WHEN r.observed_state = 'failed' THEN r.observed ELSE jsonb_build_object('code', @vfolder_failed::text, 'message', 'the vfolder is not available for the directory') END)::jsonb AS observed;
 
 -- name: LoadUserDirectories :many
 -- The folder of the vfolder of each user directory of ids and the container uid of its user (0 when it has none).

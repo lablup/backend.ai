@@ -171,7 +171,7 @@ func (s *Store) FinishUserDirectories(ctx context.Context, ids []entity.UserDire
 func (s *Store) FailUserDirectories(ctx context.Context, ids []entity.UserDirectoryID) ([]entity.UserDirectoryID, error) {
 	var moved []entity.UserDirectoryID
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		rows, err := s.q.FailUserDirectories(ctx, tx, directoryUUIDs(ids))
+		rows, err := s.q.FailUserDirectories(ctx, tx, sqlgen.FailUserDirectoriesParams{Ids: directoryUUIDs(ids), VfolderFailed: vfolder.CodeVFolderFailed})
 		if err != nil {
 			return fmt.Errorf("fail the user directories: %w", err)
 		}

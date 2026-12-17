@@ -24,6 +24,9 @@ const (
 	// codeUserDirectory is the error code of a session that fails because the user directory of its
 	// user failed and the report carried no code.
 	codeUserDirectory = "user_directory_failed"
+	// waitUserDirectory is the wait reason of a session that waits for the user directory of its
+	// user, which the history row of a start timeout names.
+	waitUserDirectory = "waiting_for_user_directory"
 )
 
 // Apply applies t to the sessions of ids in one transaction: it locks the rows in the From of t
@@ -291,6 +294,15 @@ func (a *applying) failReasons(ctx context.Context, ids []entity.SessionID) erro
 	for _, w := range waits {
 		if _, ok := waitOf[w.SessionID]; !ok {
 			waitOf[w.SessionID] = w.WaitReason
+		}
+	}
+	directoryWaits, err := a.s.q.UserDirectoryWaits(ctx, a.tx, sessionUUIDs(ids))
+	if err != nil {
+		return fmt.Errorf("read the user directories the sessions wait for: %w", err)
+	}
+	for _, w := range directoryWaits {
+		if waitOf[w.SessionID] == "" {
+			waitOf[w.SessionID] = fmt.Sprintf("%s: the user directory in the vfolder %s", waitUserDirectory, w.VfolderID)
 		}
 	}
 	code := codePrepareTimeout
