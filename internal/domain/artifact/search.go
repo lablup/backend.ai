@@ -2,6 +2,7 @@ package artifact
 
 import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
@@ -21,10 +22,44 @@ type Filter struct {
 	UpdatedAt          *query.TimeFilter
 	// Labels is the condition on the labels of the artifact.
 	Labels *query.EntityLabelRelationFilter
+	// Registry is the condition on the registry of the artifact, Revisions on its revisions.
+	Registry  *query.Relation[RegistryFilter]
+	Revisions *query.Relation[RevisionFilter]
 
 	And []Filter
 	Or  []Filter
 	Not []Filter
+}
+
+// RegistryFilter is the condition on the registry of an artifact. The conditions that are set
+// apply together.
+type RegistryFilter struct {
+	EntityID *query.UUIDFilter
+	Name     *query.StringFilter
+	Type     *query.StringFilter
+	URL      *query.StringFilter
+	// Settings are equality conditions on the query keys of the entity extensions.
+	Settings     []entityext.KeyValue
+	CredentialID *query.UUIDFilter
+	CreatedAt    *query.TimeFilter
+	UpdatedAt    *query.TimeFilter
+}
+
+// RevisionFilter is the condition on a revision of an artifact. The conditions that are set
+// apply together.
+type RevisionFilter struct {
+	FieldID            *query.UUIDFilter
+	ArtifactID         *query.UUIDFilter
+	Version            *query.StringFilter
+	SizeBytes          *query.IntFilter
+	DesiredState       *query.EnumFilter[string]
+	State              *query.EnumFilter[string]
+	RemoteState        *query.EnumFilter[string]
+	StorageNamespaceID *query.UUIDFilter
+	TargetVFolderID    *query.UUIDFilter
+	CreatedAt          *query.TimeFilter
+	UpdatedAt          *query.TimeFilter
+	SourceUpdatedAt    *query.TimeFilter
 }
 
 // HasState reports whether the filter or a filter nested in it names State. A search with no

@@ -8,6 +8,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/artifactregistry"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -25,9 +26,7 @@ func (s *Store) GlobalSearch(ctx context.Context, in artifactregistry.SearchInpu
 	return standard.GlobalSearch(ctx, s.std, s.rows, in)
 }
 
-// filterCond turns a filter into a condition: the conditions that are set apply together. A
-// settings condition needs the settings column typed as entityext.Settings, so the filter
-// rejects it.
+// filterCond turns a filter into a condition: the conditions that are set apply together.
 func (s *Store) filterCond(f artifactregistry.Filter) search.Cond {
 	var cs []search.Cond
 	if f.EntityID != nil {
@@ -43,7 +42,10 @@ func (s *Store) filterCond(f artifactregistry.Filter) search.Cond {
 		cs = append(cs, search.Match(schema.ArtifactRegistriesURL, *f.URL))
 	}
 	if len(f.Settings) > 0 {
-		cs = append(cs, search.Invalid("a condition on settings is not supported"))
+		cs = append(cs, search.SettingsContains(
+			search.SettingsColumns{Name: schema.ArtifactRegistriesType, Settings: settingsColumn},
+			search.SettingsFilter{Keys: s.exts, Name: typeNameOf(f.Type), Conds: f.Settings},
+		))
 	}
 	if f.CredentialID != nil {
 		cs = append(cs, uuidCond(schema.ArtifactRegistriesCredentialID, *f.CredentialID, entity.NewID[entity.CredentialKind]))
@@ -57,6 +59,9 @@ func (s *Store) filterCond(f artifactregistry.Filter) search.Cond {
 	if f.Labels != nil {
 		cs = append(cs, search.Labels(artifactregistry.Type(), *f.Labels))
 	}
+	if f.Artifacts != nil {
+		cs = append(cs, artifactRelationCond(*f.Artifacts))
+	}
 	if f.And != nil {
 		cs = append(cs, search.And(s.filterConds(f.And)...))
 	}
@@ -67,6 +72,19 @@ func (s *Store) filterCond(f artifactregistry.Filter) search.Cond {
 		cs = append(cs, search.Not(search.Or(s.filterConds(f.Not)...)))
 	}
 	return search.And(cs...)
+}
+
+// typeNameOf is the entity extension name an equality condition on the type names, nil when
+// the filter has none.
+func typeNameOf(f *query.StringFilter) *entityext.Name {
+	if f == nil || f.Equals == nil {
+		return nil
+	}
+	n, err := entityext.ParseName(*f.Equals)
+	if err != nil {
+		return nil
+	}
+	return &n
 }
 
 func (s *Store) filterConds(fs []artifactregistry.Filter) []search.Cond {

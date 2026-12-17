@@ -2,6 +2,7 @@ package artifactregistry
 
 import (
 	"github.com/lablup/backend.ai/internal/domain/entityext"
+	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
@@ -19,10 +20,28 @@ type Filter struct {
 	UpdatedAt    *query.TimeFilter
 	// Labels is the condition on the labels of the registry.
 	Labels *query.EntityLabelRelationFilter
+	// Artifacts is the condition on the artifacts of the registry.
+	Artifacts *query.Relation[ArtifactFilter]
 
 	And []Filter
 	Or  []Filter
 	Not []Filter
+}
+
+// ArtifactFilter is the condition on an artifact of a registry. The conditions that are set
+// apply together. Each of some, every and none with no condition on State reads the ready
+// artifacts only, and exists counts the ready artifacts.
+type ArtifactFilter struct {
+	EntityID           *query.UUIDFilter
+	Type               *query.EnumFilter[string]
+	Name               *query.StringFilter
+	RegistryID         *query.UUIDFilter
+	SourceRegistryType *query.StringFilter
+	Readonly           *bool
+	State              *query.EnumFilter[lifecycle.State]
+	ScannedAt          *query.TimeFilter
+	CreatedAt          *query.TimeFilter
+	UpdatedAt          *query.TimeFilter
 }
 
 // OrderField is a field the search sorts by.

@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/artifactapi"
 	"github.com/lablup/backend.ai/internal/api/compat"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/domain/artifact"
 	"github.com/lablup/backend.ai/internal/domain/artifactregistry"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
@@ -156,14 +157,18 @@ func artifactRegistryOrders(keys []*gen.ArtifactRegistryOrderBy) []query.Order[a
 	return out
 }
 
-// adminArtifactRegistryFilter converts the filter of the search. The settings and artifacts
-// conditions are not supported and are rejected rather than ignored.
+// adminArtifactRegistryFilter converts the filter of the search.
 func adminArtifactRegistryFilter(f gen.AdminArtifactRegistryFilter) (artifactregistry.Filter, error) {
-	if f.Settings != nil || f.Artifacts != nil {
-		return artifactregistry.Filter{}, artifactapi.RegistryInvalidFilter(artifactapi.UnsupportedRelation)
-	}
 	var out artifactregistry.Filter
 	var err error
+	if out.Settings, err = artifactRegistrySettingsConds(f.Settings, artifactapi.RegistryInvalidFilter); err != nil {
+		return out, err
+	}
+	if r := f.Artifacts; r != nil {
+		out.Artifacts, _ = deploymentRelation(r.Some, r.Every, r.None, r.Exists, func(v gen.ArtifactFilter) (artifactregistry.ArtifactFilter, error) {
+			return registryArtifactFilter(nestedArtifactFilter(v)), nil
+		})
+	}
 	out.Name, out.URL, out.Type = stringFilter(f.Name), stringFilter(f.URL), stringFilter(f.Type)
 	out.EntityID, out.CredentialID = uuidFilter(f.EntityID), uuidFilter(f.CredentialID)
 	out.CreatedAt, out.UpdatedAt = timeFilter(f.CreatedAt), timeFilter(f.UpdatedAt)
@@ -331,4 +336,12 @@ func (r *Resolver) artifactRegistryScanNodes(ctx context.Context, keys []nodeKey
 		}
 	}
 	return out, nil
+}
+
+// registryArtifactFilter converts the filter on an artifact of a registry.
+func registryArtifactFilter(f artifact.Filter) artifactregistry.ArtifactFilter {
+	return artifactregistry.ArtifactFilter{
+		EntityID: f.EntityID, Type: f.Type, Name: f.Name, RegistryID: f.RegistryID, SourceRegistryType: f.SourceRegistryType,
+		Readonly: f.Readonly, State: f.State, ScannedAt: f.ScannedAt, CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt,
+	}
 }

@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/artifact"
+	"github.com/lablup/backend.ai/internal/domain/artifactregistry"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/store/api/artifact/internal/sqlgen"
@@ -32,6 +33,9 @@ type Deps struct {
 	Positions *writepos.Recorder
 	// Wakeup is told after the commit of a request that a reconciler has to act on.
 	Wakeup standard.Waker
+	// Extensions are the entity extensions of the registry types, whose query keys a registry
+	// condition of a search names.
+	Extensions *artifactregistry.Extensions
 }
 
 // Store runs the operations of the artifact. Build it with New.
@@ -42,6 +46,8 @@ type Store struct {
 	spec     *search.Spec
 	searcher *search.Searcher[artifact.Artifact]
 	orders   search.OrderMap[artifact.OrderField]
+	// queryKeys are the settings keys of a registry a search takes an equality condition on.
+	queryKeys *artifactregistry.Extensions
 }
 
 // New returns the Store. It builds the sqlc queries and the searcher of the table.
@@ -61,6 +67,8 @@ func New(d Deps) (*Store, error) {
 		return nil, errors.New("artifact store: Positions is required")
 	case d.Wakeup == nil:
 		return nil, errors.New("artifact store: Wakeup is required")
+	case d.Extensions == nil:
+		return nil, errors.New("artifact store: Extensions is required")
 	}
 	spec, err := search.NewSpec(search.SpecOptions{
 		Table:     schema.Artifacts,
@@ -73,10 +81,11 @@ func New(d Deps) (*Store, error) {
 	}
 	env := pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}
 	s := &Store{
-		std:      standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup, Graph: d.Graph},
-		q:        sqlgen.New(),
-		spec:     spec,
-		searcher: search.New(spec, artifactScanner{}),
+		queryKeys: d.Extensions,
+		std:       standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup, Graph: d.Graph},
+		q:         sqlgen.New(),
+		spec:      spec,
+		searcher:  search.New(spec, artifactScanner{}),
 		orders: search.OrderMap[artifact.OrderField]{
 			artifact.OrderCreatedAt: search.Col(schema.ArtifactsCreatedAt),
 			artifact.OrderUpdatedAt: search.Col(schema.ArtifactsUpdatedAt),

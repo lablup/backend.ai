@@ -12,7 +12,9 @@ import (
 	"github.com/lablup/backend.ai/internal/api/compat"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/domain/artifact"
+	"github.com/lablup/backend.ai/internal/domain/artifactrevision"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -128,17 +130,23 @@ func nestedArtifactFilter(f gen.ArtifactFilter) artifact.Filter {
 	})
 }
 
-// adminArtifactFilter converts the filter of the search. The registry and revisions
-// conditions are not supported and are rejected rather than ignored.
+// adminArtifactFilter converts the filter of the search.
 func adminArtifactFilter(f gen.AdminArtifactFilter) (artifact.Filter, error) {
-	if f.Registry != nil || f.Revisions != nil {
-		return artifact.Filter{}, artifactapi.ArtifactInvalidFilter(artifactapi.UnsupportedRelation)
-	}
 	out := artifactFilterOf(artifactFields{
 		f.EntityID, f.Type, f.Name, f.RegistryID, f.SourceRegistryType, f.Readonly, f.State, f.ScannedAt, f.CreatedAt, f.UpdatedAt,
 	})
 	out.Labels = entityLabelRelationFilter(f.Labels)
 	var err error
+	if r := f.Registry; r != nil {
+		if out.Registry, err = deploymentRelation(r.Some, r.Every, r.None, r.Exists, artifactRegistryRelationFilter); err != nil {
+			return artifact.Filter{}, err
+		}
+	}
+	if r := f.Revisions; r != nil {
+		out.Revisions, _ = deploymentRelation(r.Some, r.Every, r.None, r.Exists, func(v gen.ArtifactRevisionFilter) (artifact.RevisionFilter, error) {
+			return artifactRevisionRelationFilter(nestedArtifactRevisionFilter(v)), nil
+		})
+	}
 	for _, n := range []struct {
 		dst  *[]artifact.Filter
 		list []*gen.AdminArtifactFilter
@@ -297,4 +305,61 @@ func (r *Resolver) artifactNodes(ctx context.Context, keys []nodeKey) ([]gen.Nod
 		}
 	}
 	return out, nil
+}
+
+// artifactRegistryRelationFilter converts the filter on the registry of an artifact.
+func artifactRegistryRelationFilter(f gen.ArtifactRegistryFilter) (artifact.RegistryFilter, error) {
+	out := artifact.RegistryFilter{
+		EntityID: uuidFilter(f.EntityID), Name: stringFilter(f.Name), Type: stringFilter(f.Type), URL: stringFilter(f.URL),
+		CredentialID: uuidFilter(f.CredentialID), CreatedAt: timeFilter(f.CreatedAt), UpdatedAt: timeFilter(f.UpdatedAt),
+	}
+	var err error
+	if out.Settings, err = artifactRegistrySettingsConds(f.Settings, artifactapi.ArtifactInvalidFilter); err != nil {
+		return artifact.RegistryFilter{}, err
+	}
+	return out, nil
+}
+
+// artifactRegistrySettingsConds converts the `settings` condition of a registry filter, nil
+// for none.
+func artifactRegistrySettingsConds(v any, invalid func(string) error) ([]entityext.KeyValue, error) {
+	if v == nil {
+		return nil, nil
+	}
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return nil, invalid("settings is not valid JSON")
+	}
+	return artifactapi.SettingsConds(raw, invalid)
+}
+
+// artifactRevisionRelationFilter converts the filter on a revision of an artifact.
+func artifactRevisionRelationFilter(f artifactrevision.Filter) artifact.RevisionFilter {
+	return artifact.RevisionFilter{
+		FieldID: f.FieldID, ArtifactID: f.ArtifactID, Version: f.Version, SizeBytes: f.SizeBytes,
+		DesiredState: stringEnum(f.DesiredState), State: stringEnum(f.State), RemoteState: stringEnum(f.RemoteState),
+		StorageNamespaceID: f.StorageNamespaceID, TargetVFolderID: f.TargetVFolderID,
+		CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt, SourceUpdatedAt: f.SourceUpdatedAt,
+	}
+}
+
+// stringEnum turns the enum filter of a revision into one of plain strings.
+func stringEnum[T ~string](f *query.EnumFilter[T]) *query.EnumFilter[string] {
+	if f == nil {
+		return nil
+	}
+	out := &query.EnumFilter[string]{}
+	if f.Equals != nil {
+		out.Equals = new(string(*f.Equals))
+	}
+	if f.NotEquals != nil {
+		out.NotEquals = new(string(*f.NotEquals))
+	}
+	for _, v := range f.In {
+		out.In = append(out.In, string(v))
+	}
+	for _, v := range f.NotIn {
+		out.NotIn = append(out.NotIn, string(v))
+	}
+	return out
 }
