@@ -3,13 +3,16 @@ package workerstorageproxy_test
 import (
 	"bytes"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/domain/storageproxy"
+	"github.com/lablup/backend.ai/internal/domain/vfolder"
 	workerstorageproxy "github.com/lablup/backend.ai/internal/store/worker/storageproxy"
 )
 
@@ -168,5 +171,80 @@ func TestWorkerKeyVersionsListsOnlyVersions(t *testing.T) {
 	all, err := s.WorkerKeyVersions(t.Context(), uuid.Nil)
 	if err != nil || len(all) < 3 {
 		t.Errorf("WorkerKeyVersions(all) = %+v, %v, want at least the three rows", all, err)
+	}
+}
+
+func registerOperation(t *testing.T, db *pgxpool.Pool, id string) uuid.UUID {
+	t.Helper()
+	target := uuid.Must(uuid.NewV7())
+	if _, err := db.Exec(t.Context(),
+		`INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id) VALUES ($1, $2, $3, $4)`,
+		vfolder.ObjectKind, id, string(entity.VFolderKind{}.Type()), target); err != nil {
+		t.Fatal(err)
+	}
+	return target
+}
+
+func TestAttemptsAreSavedOnTheRuntimeObjectAndANewerOneIsKept(t *testing.T) {
+	db := dbtest.New(t)
+	s := newStore(t, db, kekV1)
+	id := "create_folder:" + uuid.Must(uuid.NewV7()).String()
+	other := "create_folder:" + uuid.Must(uuid.NewV7()).String()
+	registerOperation(t, db, id)
+
+	if got, err := s.Attempts(t.Context(), []string{id, other}); err != nil || len(got) != 0 {
+		t.Fatalf("Attempts before a save = %+v, %v, want none", got, err)
+	}
+	expires := time.Now().Add(30 * time.Minute).Truncate(time.Second)
+	next := expires.Add(time.Minute)
+	want := vfolder.Attempt{Number: 1, ExpiresAt: expires, Unconfirmed: true}
+	if err := s.SaveAttempt(t.Context(), id, want); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Attempts(t.Context(), []string{id, other})
+	if err != nil || len(got) != 1 || got[id].Number != 1 || !got[id].ExpiresAt.Equal(expires) || !got[id].Unconfirmed || !got[id].NextAt.IsZero() {
+		t.Fatalf("Attempts = %+v, %v, want %+v", got, err, want)
+	}
+
+	dead := vfolder.Attempt{Number: 2, ExpiresAt: expires, Dead: true, Failures: 2, NextAt: next}
+	if err := s.SaveAttempt(t.Context(), id, dead); err != nil {
+		t.Fatal(err)
+	}
+	// An older attempt does not replace the newer one, and it is not an error.
+	if err := s.SaveAttempt(t.Context(), id, want); err != nil {
+		t.Fatalf("SaveAttempt of an older attempt: %v", err)
+	}
+	got, err = s.Attempts(t.Context(), []string{id})
+	if err != nil || got[id].Number != 2 || !got[id].Dead || got[id].Failures != 2 || !got[id].NextAt.Equal(next) {
+		t.Fatalf("Attempts after an older save = %+v, %v, want attempt 2", got, err)
+	}
+	// The same attempt is updated.
+	dead.Dead, dead.NextAt = false, time.Time{}
+	if err := s.SaveAttempt(t.Context(), id, dead); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Attempts(t.Context(), []string{id}); err != nil || got[id].Dead || !got[id].NextAt.IsZero() {
+		t.Fatalf("Attempts after an update = %+v, %v, want no dead mark and no next time", got, err)
+	}
+}
+
+func TestAnAttemptOfAnOperationThatIsNotRegisteredIsAnErrorAndGoesWithTheRuntimeObject(t *testing.T) {
+	db := dbtest.New(t)
+	s := newStore(t, db, kekV1)
+	id := "create_folder:" + uuid.Must(uuid.NewV7()).String()
+	if err := s.SaveAttempt(t.Context(), id, vfolder.Attempt{Number: 1, ExpiresAt: time.Now().Add(time.Hour)}); err == nil {
+		t.Fatal("SaveAttempt of an operation with no runtime object: want an error")
+	}
+
+	registerOperation(t, db, id)
+	if err := s.SaveAttempt(t.Context(), id, vfolder.Attempt{Number: 1, ExpiresAt: time.Now().Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(t.Context(), `DELETE FROM runtime_objects WHERE external_kind = $1 AND external_id = $2`, vfolder.ObjectKind, id); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := db.QueryRow(t.Context(), `SELECT count(*) FROM storage_proxy_attempts`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("rows of storage_proxy_attempts after the runtime object is deleted = %d, %v, want 0", n, err)
 	}
 }
