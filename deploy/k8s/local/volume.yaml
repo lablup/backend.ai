@@ -1,0 +1,32 @@
+# Local volume: a hostPath directory of the kind node, for local use only.
+# __VOLUME_ID__ is replaced by the volume id. The node directory
+# /var/bai/volumes is the host directory mounted by kind-cluster.yaml.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: bai-volume-__VOLUME_ID__
+spec:
+  capacity:
+    storage: 10Gi
+  accessModes: [ReadWriteMany]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef:
+    namespace: bai-kernel
+    name: bai-volume-__VOLUME_ID__
+  hostPath:
+    path: /var/bai/volumes/__VOLUME_ID__
+    type: DirectoryOrCreate
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: bai-volume-__VOLUME_ID__
+  namespace: bai-kernel
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: ""
+  volumeName: bai-volume-__VOLUME_ID__
+  resources:
+    requests:
+      storage: 10Gi

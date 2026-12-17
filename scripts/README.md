@@ -39,6 +39,12 @@ On a merge commit `pre-commit.sh` skips the document check: the pull request CI 
 |---|---|---|
 | `check-webui-relay.sh` | Compiles the WebUI queries (`--ref`, default `v2`) with the WebUI's `relay-compiler` against the schema `go run ./tools/apischema relay-schema` writes | a person, when a schema changes (`api/AGENTS.md`) |
 
+## Local development
+
+| Script | What it does | Called by |
+|---|---|---|
+| `k8s-local.sh` | `up` creates a local kind cluster (Kubernetes 1.37, Workload API and gang scheduling) and installs `deploy/k8s/` (kernel namespace, ServiceAccount, Role and ClusterRole of BEP-1099, a ReadWriteMany volume on a host directory). `down` deletes the cluster and the host directory. `env` prints the kube API address, the CA certificate and a ServiceAccount token | a person, to run the v2 Kubernetes runtime locally |
+
 ## Pull-request CI
 
 | Script | What it does | Called by |
