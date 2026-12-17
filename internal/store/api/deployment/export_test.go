@@ -31,9 +31,11 @@ func RuleSpecOf(s *Store) (*search.Spec, search.OrderMap[deployment.RuleOrder]) 
 	return s.ruleSpec, s.ruleOrders
 }
 
+// AgentSpecOf exposes the search Spec and the order map of the agents to the tests.
 func AgentSpecOf(s *Store) (*search.Spec, search.OrderMap[deployment.AgentOrder]) {
 	return s.agentSpec, s.agentOrders
 }
+
 func GroupSpecOf(s *Store) (*search.Spec, search.OrderMap[deployment.GroupOrder]) {
 	return s.groupSpec, s.groupOrders
 }

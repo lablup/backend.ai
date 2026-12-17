@@ -3,6 +3,9 @@
 -- column that sorts NULL last in both directions also has (<column> DESC NULLS LAST, id DESC). An index on
 -- the column alone, which an order index replaces, is dropped first.
 
+-- Apply it with the manager and the worker stopped: building an index on a large table (sessions,
+-- kernels) blocks the writes to it.
+
 -- +goose Up
 
 CREATE INDEX ix_storage_profiles_created_at ON public.storage_profiles USING btree (created_at, id);
@@ -79,6 +82,20 @@ CREATE INDEX ix_idle_checkers_type ON public.idle_checkers USING btree (type, id
 CREATE INDEX ix_idle_checkers_created_at ON public.idle_checkers USING btree (created_at, id);
 CREATE INDEX ix_idle_checkers_updated_at ON public.idle_checkers USING btree (updated_at, id);
 
+DROP INDEX public.ix_kernels_terminated_at;
+CREATE INDEX ix_kernels_terminated_at ON public.kernels USING btree (terminated_at, id);
+DROP INDEX public.ix_vfolders_deleted_at;
+CREATE INDEX ix_vfolders_deleted_at ON public.vfolders USING btree (deleted_at, id);
+DROP INDEX public.ix_agents_first_contact_at;
+CREATE INDEX ix_agents_first_contact_at ON public.agents USING btree (first_contact_at, id);
+DROP INDEX public.ix_agents_created_at;
+CREATE INDEX ix_agents_created_at ON public.agents USING btree (created_at, id);
+DROP INDEX public.ix_deployment_access_tokens_expires_at;
+CREATE INDEX ix_deployment_access_tokens_expires_at ON public.deployment_access_tokens USING btree (expires_at, id);
+DROP INDEX public.ix_resource_allocations_created_at;
+CREATE INDEX ix_resource_allocations_created_at ON public.resource_allocations USING btree (created_at, id);
+CREATE INDEX ix_entity_labels_key ON public.entity_labels USING btree (key, id);
+
 CREATE INDEX ix_vfolder_auto_mounts_deleted_at_desc ON public.vfolder_auto_mounts USING btree (deleted_at DESC NULLS LAST, id DESC);
 CREATE INDEX ix_storage_volumes_deleted_at_desc ON public.storage_volumes USING btree (deleted_at DESC NULLS LAST, id DESC);
 CREATE INDEX ix_vfolders_deleted_at_desc ON public.vfolders USING btree (deleted_at DESC NULLS LAST, id DESC);
@@ -89,6 +106,8 @@ CREATE INDEX ix_deployment_access_tokens_expires_at_desc ON public.deployment_ac
 CREATE INDEX ix_runtime_variant_presets_added_version_text_desc ON public.runtime_variant_presets USING btree (added_version DESC NULLS LAST, id DESC);
 CREATE INDEX ix_runtime_variant_presets_deprecated_version_text_desc ON public.runtime_variant_presets USING btree (deprecated_version DESC NULLS LAST, id DESC);
 CREATE INDEX ix_resource_allocations_used_desc ON public.resource_allocations USING btree (used DESC NULLS LAST, id DESC);
+CREATE INDEX ix_sessions_started_at_desc ON public.sessions USING btree (started_at DESC NULLS LAST, id DESC);
+CREATE INDEX ix_sessions_terminated_at_desc ON public.sessions USING btree (terminated_at DESC NULLS LAST, id DESC);
 CREATE INDEX ix_sessions_requested_starts_at_desc ON public.sessions USING btree (requested_starts_at DESC NULLS LAST, id DESC);
 
 -- role_user_relations and idle_checker_bindings have no id column: the key ends the order.

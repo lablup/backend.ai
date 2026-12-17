@@ -91,8 +91,8 @@ Five files (`*_users_projects.sql`, `*_roles_permissions.sql`, `*_login_sessions
 
 ## Order indexes
 
-- An order field of a search has the index `ix_<table>_<column>` on `(<column>, id)`, and `searchtest.CheckOrderIndexes` checks it for every store. A nullable column that sorts NULL last in both directions also has `ix_<table>_<column>_desc` on `(<column> DESC NULLS LAST, id DESC)`. A table with no `id` column ends the index with its key (`role_user_relations`, `idle_checker_bindings`).
-- `0057_order_indexes.sql` adds the indexes of the orders that had none, and drops the single column index of the same name that the new one replaces. The version orders of `runtime_variant_presets` sort the text, so their indexes are `ix_runtime_variant_presets_<column>_text` and do not replace the numeric `(major, minor, patch)` indexes.
+- An order field of a search has an index that serves it, and `searchtest.CheckOrderIndexes` checks every store: an order field that had none gets `ix_<table>_<column>` on `(<column>, id)`. A nullable column that sorts NULL last in both directions also has `ix_<table>_<column>_desc` on `(<column> DESC NULLS LAST, id DESC)`. A table with no `id` column ends the index with its key (`role_user_relations`, `idle_checker_bindings`).
+- `0057_order_indexes.sql` adds the indexes of the orders that had none, and drops the single column index of the same name that the new one replaces. Apply it with the manager and the worker stopped: building an index on a large table (`sessions`, `kernels`) blocks its writes. An order that an index of another shape already serves keeps it (`sessions.name` on `(name)`, `entity_labels` on `(key, value)`). The version orders of `runtime_variant_presets` sort the text, so their indexes are `ix_runtime_variant_presets_<column>_text` and do not replace the numeric `(major, minor, patch)` indexes.
 
 ## Entity extension settings
 

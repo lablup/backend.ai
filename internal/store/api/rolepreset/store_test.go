@@ -226,12 +226,26 @@ func TestEveryServedOrderHasAnIndex(t *testing.T) {
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
 }
 
-func TestAnOrderByNameIsServed(t *testing.T) {
+func TestPresetsComeInTheOrderOfTheirNames(t *testing.T) {
 	e := newEnv(t)
-	for _, dir := range []query.Direction{query.Asc, query.Desc} {
-		_, err := e.presets.GlobalSearch(e.admin, rolepreset.SearchInput{Order: []query.Order[rolepreset.OrderField]{{Field: rolepreset.OrderName, Direction: dir}}})
-		if err != nil {
-			t.Fatalf("order by name direction %d: %v", dir, err)
+	prefix := "ord-" + suffix() + "-"
+	for _, n := range []string{"b", "c", "a"} {
+		if _, err := e.presets.Create(e.admin, rolepreset.CreateInput{Name: prefix + n, ScopeType: entity.DomainKind{}.Type()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for dir, want := range map[query.Direction][]string{query.Asc: {"a", "b", "c"}, query.Desc: {"c", "b", "a"}} {
+		res, err := e.presets.GlobalSearch(e.admin, rolepreset.SearchInput{
+			Filter: rolepreset.Filter{Name: &query.StringFilter{StartsWith: &prefix}},
+			Order:  []query.Order[rolepreset.OrderField]{{Field: rolepreset.OrderName, Direction: dir}},
+		})
+		if err != nil || len(res.Items) != len(want) {
+			t.Fatalf("direction %d: %+v, %v", dir, res, err)
+		}
+		for i, n := range want {
+			if res.Items[i].Name != prefix+n {
+				t.Errorf("direction %d: item %d = %s, want %s", dir, i, res.Items[i].Name, prefix+n)
+			}
 		}
 	}
 }

@@ -16,7 +16,7 @@ SELECT r.id
 FROM virtual_entities v
 JOIN entity_memberships m ON m.virtual_entity_id = v.id
 JOIN scope_bindings s ON s.virtual_entity_id = m.member_entity_id
-JOIN roles r ON r.name = v.entity_type
+JOIN roles r ON r.description = v.entity_type
 WHERE v.id = @id;
 
 -- name: GoodDeepIndexed :many
