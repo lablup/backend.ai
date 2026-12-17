@@ -17,6 +17,7 @@ import (
 //   - internal/api/graphql/scalar: gqlgen passes the input of a custom scalar to `UnmarshalGQL` as `any`.
 //   - internal/api/validate: validator takes the input as `any`, and the strict server middleware
 //     of oapi-codegen and the field middleware of gqlgen pass the request and the arguments as `any`.
+//   - internal/runtime/kubernetes: a client-go informer transform takes and returns the object as `any`.
 //
 // No directory of `internal/domain`, `store/api/<entity>`,
 // `store/worker/<entity>` or an entity api package is listed.
@@ -26,6 +27,7 @@ func anyBoundaries() []string {
 		"internal/api/graphql/resolver",
 		"internal/api/graphql/scalar",
 		"internal/api/validate",
+		"internal/runtime/kubernetes",
 	}
 }
 

@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"fmt"
 
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	resourcev1 "k8s.io/api/resource/v1"
 	schedulingv1beta1 "k8s.io/api/scheduling/v1beta1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
@@ -65,7 +67,11 @@ func (r *Runtime) prepare(ctx context.Context, req session.KernelRequest) error 
 			Type: corev1.SecretTypeDockerConfigJson,
 			Data: map[string][]byte{corev1.DockerConfigJsonKey: data},
 		}
-		if err := ensure(ctx, r.limit, r.client.CoreV1().Secrets(ns), secret); err != nil {
+		secret, err = stamp(secret)
+		if err != nil {
+			return err
+		}
+		if err := upsert(ctx, r.limit, r.client.CoreV1().Secrets(ns), secret); err != nil {
 			return err
 		}
 	}
@@ -169,13 +175,38 @@ func (r *Runtime) create(ctx context.Context, req session.KernelRequest) error {
 		if err != nil {
 			return err
 		}
+		if err := r.markCreated(ctx, req.Kernel.String()); err != nil {
+			return err
+		}
 		return ensure(ctx, r.limit, r.client.BatchV1().Jobs(ns), job)
 	}
 	pod, err := r.pod(ctx, req, p, hasPull)
 	if err != nil {
 		return err
 	}
+	if err := r.markCreated(ctx, req.Kernel.String()); err != nil {
+		return err
+	}
 	return ensure(ctx, r.limit, r.client.CoreV1().Pods(ns), pod)
+}
+
+// markCreated records on the environ Secret that the Pod or Job of the kernel is being asked
+// for, before it is. From then on a kernel with no Pod and no Job is gone, not prepared.
+func (r *Runtime) markCreated(ctx context.Context, kernel string) error {
+	release, err := r.limit.acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	patch := []byte(`{"metadata":{"annotations":{"` + AnnotationCreated + `":"true"}}}`)
+	_, err = r.client.CoreV1().Secrets(r.opts.Namespace).Patch(ctx, environName(kernel), types.MergePatchType, patch, metav1.PatchOptions{})
+	if apierrors.IsNotFound(err) {
+		return fmt.Errorf("the environ secret of the kernel %s is not there; prepare it first: %w", kernel, err)
+	}
+	if err != nil {
+		return classify(err)
+	}
+	return nil
 }
 
 // TerminateKernel deletes the Pod or the Job, the ResourceClaim and the PodGroup of the session
@@ -185,18 +216,15 @@ func (r *Runtime) create(ctx context.Context, req session.KernelRequest) error {
 func (k *Kernels) TerminateKernel(ctx context.Context, name string) error {
 	r := k.rt
 	ns := r.opts.Namespace
-	environ, err := r.client.CoreV1().Secrets(ns).Get(ctx, environName(name), metav1.GetOptions{})
-	if err != nil && !apierrors.IsNotFound(err) {
-		return classify(err)
+	pods, err := list[*corev1.PodList](ctx, r.limit, r.client.CoreV1().Pods(ns), LabelKernel+"="+name)
+	if err != nil {
+		return err
 	}
-	sessionID := ""
-	if err == nil {
-		var rec prepared
-		if err := json.Unmarshal([]byte(environ.Annotations[AnnotationPrepared]), &rec); err == nil {
-			sessionID = rec.Session
-		}
+	sessionID, err := r.sessionOf(ctx, name, pods)
+	if err != nil {
+		return err
 	}
-	if err := r.deletePods(ctx, name); err != nil {
+	if err := r.deletePods(ctx, pods); err != nil {
 		return err
 	}
 	background := metav1.DeletePropagationBackground
@@ -214,14 +242,44 @@ func (k *Kernels) TerminateKernel(ctx context.Context, name string) error {
 	return remove(ctx, r.limit, drop(r.client.CoreV1().Secrets(ns), environName(name)))
 }
 
-// deletePods deletes the Pods of the kernel: the Pod named by it and the Pod of its Job.
-func (r *Runtime) deletePods(ctx context.Context, name string) error {
+// sessionOf finds the session of a kernel: from its environ Secret, else from the session label
+// of what remains of it (a Pod, a ResourceClaim, a Job), so that the cleanup of a preparation
+// that failed before the Secret still reaches the PodGroup. It is empty when nothing is left.
+func (r *Runtime) sessionOf(ctx context.Context, name string, pods *corev1.PodList) (string, error) {
 	ns := r.opts.Namespace
-	list, err := r.client.CoreV1().Pods(ns).List(ctx, metav1.ListOptions{LabelSelector: LabelKernel + "=" + name})
+	env, ok, err := find[*corev1.Secret](ctx, r.limit, r.client.CoreV1().Secrets(ns), environName(name))
 	if err != nil {
-		return classify(err)
+		return "", err
 	}
-	for _, pod := range list.Items {
+	if ok {
+		var rec prepared
+		if json.Unmarshal([]byte(env.Annotations[AnnotationPrepared]), &rec) == nil && rec.Session != "" {
+			return rec.Session, nil
+		}
+	}
+	for _, p := range pods.Items {
+		if id := p.Labels[LabelSession]; id != "" {
+			return id, nil
+		}
+	}
+	claim, ok, err := find[*resourcev1.ResourceClaim](ctx, r.limit, r.client.ResourceV1().ResourceClaims(ns), claimName(name))
+	if err != nil {
+		return "", err
+	}
+	if ok && claim.Labels[LabelSession] != "" {
+		return claim.Labels[LabelSession], nil
+	}
+	job, ok, err := find[*batchv1.Job](ctx, r.limit, r.client.BatchV1().Jobs(ns), name)
+	if err != nil || !ok {
+		return "", err
+	}
+	return job.Labels[LabelSession], nil
+}
+
+// deletePods deletes the Pods of the kernel: the Pod named by it and the Pod of its Job.
+func (r *Runtime) deletePods(ctx context.Context, pods *corev1.PodList) error {
+	ns := r.opts.Namespace
+	for _, pod := range pods.Items {
 		var opts metav1.DeleteOptions
 		if t := pod.DeletionTimestamp; t != nil && !r.opts.Now().Before(t.Time) {
 			zero := int64(0)

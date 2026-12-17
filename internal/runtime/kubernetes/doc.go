@@ -16,14 +16,19 @@
 //     Secret `env-<kernel id>`, which holds the environ and the bootstrap script and records the
 //     objects the kernel needs.
 //   - CreateKernel: a Pod for an interactive kernel, a Job (backoffLimit 0) for a batch kernel
-//     (a kernel with a startup command), both named by the kernel id.
+//     (a kernel with a startup command), both named by the kernel id. It first marks the environ
+//     Secret as created, so a kernel whose Pod or Job is gone is observed absent, not prepared.
 //   - TerminateKernel: deletes the Pod, the Job, the ResourceClaim, the PodGroup of the session
 //     and the environ Secret last. An absent object is success.
 //
 // Observe answers from a cache that the routine of Runtime.Routine fills with informers on the
-// management labels (and on every PVC of the namespace, which the administrator prepares). It
-// fails with an error to retry until the cache is synchronized. The runtime writes no DB:
-// Runtime.Observations returns every observation for the caller that records them.
+// management labels (and on every PVC of the namespace, which the administrator prepares), which
+// keep only the fields the runtime reads and never the data of a Secret. It fails with an error to
+// retry until the cache is synchronized. Every run of the routine builds new informers and lists
+// again, so the routine of Runtime.Routine can run again after it stopped, as after a lease loss.
+// It fails at once when the cluster does not serve the PodGroup API and DisablePodGroups is not
+// set. The runtime writes no DB: Runtime.Observations returns every observation for the caller
+// that records them.
 //
 // The container receives the fields of the kernel request that the kernel entrypoint reads as
 // the plain variables BACKENDAI_KERNEL_ID, BACKENDAI_SESSION_ID, BACKENDAI_CLUSTER_*,

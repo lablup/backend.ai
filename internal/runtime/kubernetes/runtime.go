@@ -20,7 +20,7 @@ type Runtime struct {
 }
 
 // New returns the runtime of the cluster of the options. It makes no request: the cache fills
-// when the routine of Routine runs.
+// when the routine of Routine runs, and the context is the one of the caller that builds it.
 func New(_ context.Context, o Options) (*Runtime, error) {
 	o, err := o.withDefaults()
 	if err != nil {
@@ -47,10 +47,11 @@ func (r *Runtime) Networks() *Networks { return &Networks{rt: r} }
 func (r *Runtime) Routine() routine.Routine { return watcher{c: r.cache} }
 
 // Synced reports whether the cache has listed the cluster, so that Observe answers.
-func (r *Runtime) Synced() bool { return r.cache.synced.Load() }
+func (r *Runtime) Synced() bool { return r.cache.cur.Load() != nil }
 
-// Ready is closed when the cache has listed the cluster for the first time.
-func (r *Runtime) Ready() <-chan struct{} { return r.cache.ready }
+// Ready returns a channel that is closed when the current run of the watch routine has listed
+// the cluster. After the routine stops and runs again, Ready returns the channel of the new run.
+func (r *Runtime) Ready() <-chan struct{} { return r.cache.readyChan() }
 
 // Observations is every observation the cache holds of the managed objects.
 type Observations struct {
@@ -61,14 +62,23 @@ type Observations struct {
 // Observations returns the observation of every kernel and network the cache knows. It fails
 // with an error to retry before the cache is synchronized.
 func (r *Runtime) Observations(ctx context.Context) (Observations, error) {
-	if !r.Synced() {
-		return Observations{}, ErrNotSynced
-	}
-	kernels, err := r.kernelReports(ctx, r.cache.kernelNames())
+	l, err := r.cache.view()
 	if err != nil {
 		return Observations{}, err
 	}
-	return Observations{Kernels: kernels, Networks: r.networkReports(r.cache.networkNames())}, nil
+	kernelNames, err := l.kernelNames(r.cache.ns)
+	if err != nil {
+		return Observations{}, err
+	}
+	networkNames, err := l.networkNames(r.cache.ns)
+	if err != nil {
+		return Observations{}, err
+	}
+	kernels, err := r.kernelReports(ctx, l, kernelNames)
+	if err != nil {
+		return Observations{}, err
+	}
+	return Observations{Kernels: kernels, Networks: r.networkReports(l, networkNames)}, nil
 }
 
 // ErrNotSynced is the error of a read before the cache has listed the cluster; it is retried.

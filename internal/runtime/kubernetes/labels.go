@@ -12,6 +12,8 @@ const (
 	AnnotationHash = "backend.ai/spec-hash"
 	// AnnotationPrepared is the JSON of the objects an environ Secret stands for.
 	AnnotationPrepared = "backend.ai/prepared"
+	// AnnotationCreated marks an environ Secret whose Pod or Job CreateKernel has asked for.
+	AnnotationCreated = "backend.ai/created"
 )
 
 // The values of LabelKind.
@@ -34,6 +36,8 @@ const (
 	CodeBadMount      = "bad_mount"
 	CodeBadResource   = "bad_resource"
 	CodeNoPodGroupAPI = "no_pod_group_api"
+	CodeNotFound      = "not_found"
+	CodeTooLarge      = "too_large"
 )
 
 const managedSelector = LabelManaged + "=true"

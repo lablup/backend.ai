@@ -12,21 +12,23 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/agent"
 )
 
-const slotCUDA = "cuda.device"
+// milliPerCore is the milli-CPUs of a core.
+const milliPerCore = 1000
 
 // Nodes returns one report per Ready, schedulable node of the dedicated pool, named
 // `<environment name>_<node name>`. The capacities are the allocatable CPU (cores) and memory
 // (bytes) of the node and the devices of the DRA ResourceSlices of the GPU driver on it. It
 // fails with an error to retry until the cache is synchronized.
 func (r *Runtime) Nodes(_ context.Context) ([]agent.Report, error) {
-	if !r.Synced() {
-		return nil, ErrNotSynced
+	l, err := r.cache.view()
+	if err != nil {
+		return nil, err
 	}
-	nodes, err := r.cache.nodes.List(labels.SelectorFromSet(labels.Set{r.opts.NodePoolLabel: r.opts.NodePoolValue}))
+	nodes, err := l.nodes.List(labels.SelectorFromSet(labels.Set{r.opts.NodePoolLabel: r.opts.NodePoolValue}))
 	if err != nil {
 		return nil, fmt.Errorf("list the nodes: %w", err)
 	}
-	gpus, err := r.gpuCounts()
+	gpus, err := r.gpuCounts(l)
 	if err != nil {
 		return nil, err
 	}
@@ -41,9 +43,9 @@ func (r *Runtime) Nodes(_ context.Context) ([]agent.Report, error) {
 			Name: r.opts.EnvironmentName + "_" + n.Name, ObservedAt: now, Status: agent.StatusAlive,
 			ResourceGroup: r.opts.ResourceGroup, Architecture: n.Status.NodeInfo.Architecture, Version: n.Status.NodeInfo.KubeletVersion,
 			Capacities: []agent.Capacity{
-				{SlotName: slotCPU, Capacity: strconv.FormatFloat(float64(cpu.MilliValue())/1000, 'f', -1, 64)},
+				{SlotName: slotCPU, Capacity: strconv.FormatFloat(float64(cpu.MilliValue())/milliPerCore, 'f', -1, 64)},
 				{SlotName: slotMem, Capacity: strconv.FormatInt(mem.Value(), 10)},
-				{SlotName: slotCUDA, Capacity: strconv.Itoa(gpus[n.Name])},
+				{SlotName: r.opts.GPUSlot, Capacity: strconv.Itoa(gpus[n.Name])},
 			},
 		})
 	}
@@ -60,8 +62,8 @@ func (r *Runtime) Nodes(_ context.Context) ([]agent.Report, error) {
 }
 
 // gpuCounts counts the devices of the ResourceSlices of the GPU driver by node.
-func (r *Runtime) gpuCounts() (map[string]int, error) {
-	slicesOf, err := r.cache.slices.List(labels.Everything())
+func (r *Runtime) gpuCounts(l *listers) (map[string]int, error) {
+	slicesOf, err := l.slices.List(labels.Everything())
 	if err != nil {
 		return nil, fmt.Errorf("list the resource slices: %w", err)
 	}

@@ -21,7 +21,6 @@ const (
 	bootstrapVol   = "bootstrap"
 	bootstrapKey   = "bootstrap.sh"
 	shmPath        = "/dev/shm"
-	prefersWeight  = 100
 	nodeNameField  = "metadata.name"
 	archLabel      = "kubernetes.io/arch"
 	initName       = "entrypoint"
@@ -50,23 +49,22 @@ func isBatch(req session.KernelRequest) bool {
 
 // pod returns the Pod of the kernel. hasPull is whether a pull Secret of the registry exists.
 func (r *Runtime) pod(ctx context.Context, req session.KernelRequest, p plan, hasPull bool) (*corev1.Pod, error) {
-	spec, err := r.podSpec(ctx, req, p, hasPull)
-	if err != nil {
-		return nil, err
-	}
+	spec := r.podSpec(req, p, hasPull)
 	pod := &corev1.Pod{
 		ObjectMeta: metav1.ObjectMeta{Name: req.Kernel.String(), Namespace: r.opts.Namespace, Labels: kernelLabels(req, KindPod)},
 		Spec:       spec,
 	}
-	return stamp(pod)
+	pod, err := stamp(pod)
+	if err != nil {
+		return nil, err
+	}
+	pod.Spec.Affinity, err = r.affinity(ctx, req)
+	return pod, err
 }
 
 // job returns the Job of a batch kernel.
 func (r *Runtime) job(ctx context.Context, req session.KernelRequest, p plan, hasPull bool) (*batchv1.Job, error) {
-	spec, err := r.podSpec(ctx, req, p, hasPull)
-	if err != nil {
-		return nil, err
-	}
+	spec := r.podSpec(req, p, hasPull)
 	var one, none int32 = 1, 0
 	job := &batchv1.Job{
 		ObjectMeta: metav1.ObjectMeta{Name: req.Kernel.String(), Namespace: r.opts.Namespace, Labels: kernelLabels(req, KindJob)},
@@ -78,10 +76,15 @@ func (r *Runtime) job(ctx context.Context, req session.KernelRequest, p plan, ha
 			},
 		},
 	}
-	return stamp(job)
+	job, err := stamp(job)
+	if err != nil {
+		return nil, err
+	}
+	job.Spec.Template.Spec.Affinity, err = r.affinity(ctx, req)
+	return job, err
 }
 
-func (r *Runtime) podSpec(ctx context.Context, req session.KernelRequest, p plan, hasPull bool) (corev1.PodSpec, error) {
+func (r *Runtime) podSpec(req session.KernelRequest, p plan, hasPull bool) corev1.PodSpec {
 	o := r.opts
 	hostname := req.ClusterHostname
 	if hostname == "" {
@@ -107,11 +110,6 @@ func (r *Runtime) podSpec(ctx context.Context, req session.KernelRequest, p plan
 	if hasPull && req.RegistryID != nil {
 		spec.ImagePullSecrets = []corev1.LocalObjectReference{{Name: pullName(req.RegistryID.String())}}
 	}
-	aff, err := r.affinity(ctx, req)
-	if err != nil {
-		return spec, err
-	}
-	spec.Affinity = aff
 	if p.gang {
 		name := req.SessionID.String()
 		spec.SchedulingGroup = &corev1.PodSchedulingGroup{PodGroupName: &name}
@@ -126,23 +124,30 @@ func (r *Runtime) podSpec(ctx context.Context, req session.KernelRequest, p plan
 		spec.InitContainers = []corev1.Container{{
 			Name: initName, Image: o.EntrypointImage,
 			Command:      []string{"cp", "-r", "/entrypoint/.", o.EntrypointDir},
+			Resources:    *o.EntrypointResources.DeepCopy(),
 			VolumeMounts: []corev1.VolumeMount{{Name: entrypointVol, MountPath: o.EntrypointDir}},
 		}}
 	}
 	spec.Containers = []corev1.Container{c}
-	return spec, nil
+	return spec
 }
 
-// dataGroups returns the supplemental groups of the Pod: the data gid of the vfolders.
-func (r *Runtime) dataGroups(req session.KernelRequest) []int64 {
+// dataGID returns the group of the files of the vfolders of the kernel: the one of the request,
+// else Options.DataGID. It is false for a kernel with no vfolder or no group.
+func (r *Runtime) dataGID(req session.KernelRequest) (int32, bool) {
 	gid := r.opts.DataGID
 	if req.DataGID != nil {
 		gid = *req.DataGID
 	}
-	if gid == 0 || len(req.Mounts) == 0 {
-		return nil
+	return gid, gid != 0 && len(req.Mounts) > 0
+}
+
+// dataGroups returns the supplemental groups of the Pod: the data gid of the vfolders.
+func (r *Runtime) dataGroups(req session.KernelRequest) []int64 {
+	if gid, ok := r.dataGID(req); ok {
+		return []int64{int64(gid)}
 	}
-	return []int64{int64(gid)}
+	return nil
 }
 
 // affinity prefers the node of the agent sokovan chose.
@@ -159,7 +164,7 @@ func (r *Runtime) affinity(ctx context.Context, req session.KernelRequest) (*cor
 	}
 	return &corev1.Affinity{NodeAffinity: &corev1.NodeAffinity{
 		PreferredDuringSchedulingIgnoredDuringExecution: []corev1.PreferredSchedulingTerm{{
-			Weight: prefersWeight,
+			Weight: r.opts.AffinityWeight,
 			Preference: corev1.NodeSelectorTerm{MatchFields: []corev1.NodeSelectorRequirement{{
 				Key: nodeNameField, Operator: corev1.NodeSelectorOpIn, Values: []string{node},
 			}}},
@@ -254,6 +259,10 @@ func (r *Runtime) env(req session.KernelRequest) []corev1.EnvVar {
 			SecretKeyRef: &corev1.SecretKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: secret}, Key: k},
 		}})
 	}
+	dataGIDText := ""
+	if gid, ok := r.dataGID(req); ok {
+		dataGIDText = strconv.Itoa(int(gid))
+	}
 	plain := [][2]string{
 		{"BACKENDAI_KERNEL_ID", req.Kernel.String()},
 		{"BACKENDAI_SESSION_ID", req.SessionID.String()},
@@ -264,7 +273,7 @@ func (r *Runtime) env(req session.KernelRequest) []corev1.EnvVar {
 		{"BACKENDAI_CLUSTER_HOST", req.ClusterHostname},
 		{"BACKENDAI_UID", intText(req.UID)},
 		{"BACKENDAI_GID", intText(req.MainGID)},
-		{"BACKENDAI_DATA_GID", intText(req.DataGID)},
+		{"BACKENDAI_DATA_GID", dataGIDText},
 		{"BACKENDAI_ADDITIONAL_GIDS", joinInts(req.SupplementaryGID)},
 		{"BACKENDAI_USE_SUDO", strconv.FormatBool(req.UseSudo)},
 		{"BACKENDAI_PREOPEN_PORTS", joinInts(req.PreopenPorts)},

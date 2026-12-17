@@ -15,8 +15,10 @@ import (
 )
 
 const (
-	slotCPU = "cpu"
-	slotMem = "mem"
+	// maxEnvKeyLen is the longest key a Secret holds.
+	maxEnvKeyLen = 253
+	slotCPU      = "cpu"
+	slotMem      = "mem"
 )
 
 // device is an accelerator slot of a kernel.
@@ -56,7 +58,7 @@ func (p plan) pvcs() []string {
 
 // environKey is a key a Secret may hold, and a name an environment variable may have.
 func environKey(k string) bool {
-	return len(k) <= 253 && len(validation.IsEnvVarName(k)) == 0
+	return len(k) <= maxEnvKeyLen && len(validation.IsEnvVarName(k)) == 0
 }
 
 // resolve checks the request and returns its plan, or the rejection.

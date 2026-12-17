@@ -15,7 +15,9 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
-// rejectedError is a request the runtime gives up on. It is returned as it is, never wrapped.
+// rejectedError is a request the runtime gives up on. kernelReply and networkReply tell it from an
+// error to retry by a type assertion, not errors.As, so a function between the kube API call and
+// them returns it as it is and wraps only an error to retry.
 type rejectedError struct {
 	code    string
 	message string
@@ -27,16 +29,34 @@ func rejected(code, message string) *rejectedError {
 	return &rejectedError{code: code, message: message}
 }
 
-// classify turns an error of the kube API into a rejection (Invalid, BadRequest, Forbidden) or
-// an error to retry (everything else, an exceeded quota and a conflict included).
+// classify turns an error of the kube API into a rejection (Invalid, BadRequest, Forbidden,
+// 413) or an error to retry (everything else, an exceeded quota and a conflict included).
 func classify(err error) error {
 	switch {
 	case apierrors.IsInvalid(err), apierrors.IsBadRequest(err):
 		return &rejectedError{code: CodeInvalid, message: err.Error()}
-	case apierrors.IsForbidden(err) && !strings.Contains(err.Error(), "exceeded quota"):
+	case apierrors.IsRequestEntityTooLargeError(err):
+		return &rejectedError{code: CodeTooLarge, message: err.Error()}
+	case apierrors.IsForbidden(err) && !exceededQuota(err):
 		return &rejectedError{code: CodeForbidden, message: err.Error()}
 	}
 	return fmt.Errorf("kube API: %w", err)
+}
+
+// classifyCreate is classify for a create: a NotFound there is a missing API or namespace, which
+// a retry does not fix.
+func classifyCreate(err error) error {
+	if apierrors.IsNotFound(err) {
+		return &rejectedError{code: CodeNotFound, message: err.Error()}
+	}
+	return classify(err)
+}
+
+// exceededQuota reports whether a Forbidden is a ResourceQuota that has no room. The admission
+// plugin sets no cause, so the message of the Status is what tells it.
+func exceededQuota(err error) bool {
+	st, ok := err.(apierrors.APIStatus)
+	return ok && strings.Contains(st.Status().Message, "exceeded quota")
 }
 
 // kernelReply splits err into the reply of a kernel request and the error to retry.
@@ -112,7 +132,7 @@ func ensure[T metav1.Object, C writer[T]](ctx context.Context, l limiter, c C, o
 		return nil
 	}
 	if !apierrors.IsAlreadyExists(err) {
-		return classify(err)
+		return classifyCreate(err)
 	}
 	cur, err := c.Get(ctx, obj.GetName(), metav1.GetOptions{})
 	if err != nil {
@@ -123,6 +143,84 @@ func ensure[T metav1.Object, C writer[T]](ctx context.Context, l limiter, c C, o
 		return nil
 	}
 	return rejected(CodeSpecConflict, obj.GetName()+" already exists with another spec")
+}
+
+// updater is the part of a typed client that creates, reads and replaces an object.
+type updater[T metav1.Object] interface {
+	writer[T]
+	Update(ctx context.Context, obj T, opts metav1.UpdateOptions) (T, error)
+}
+
+// upsert creates the object, or replaces the one that exists when its hash differs, as for a
+// credential that was rotated.
+func upsert[T metav1.Object, C updater[T]](ctx context.Context, l limiter, c C, obj T) error {
+	release, err := l.acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	_, err = c.Create(ctx, obj, metav1.CreateOptions{})
+	if err == nil {
+		return nil
+	}
+	if !apierrors.IsAlreadyExists(err) {
+		return classifyCreate(err)
+	}
+	cur, err := c.Get(ctx, obj.GetName(), metav1.GetOptions{})
+	if err != nil {
+		return classify(err)
+	}
+	if cur.GetAnnotations()[AnnotationHash] == obj.GetAnnotations()[AnnotationHash] {
+		return nil
+	}
+	obj.SetResourceVersion(cur.GetResourceVersion())
+	if _, err := c.Update(ctx, obj, metav1.UpdateOptions{}); err != nil {
+		return classify(err)
+	}
+	return nil
+}
+
+// getter is the part of a typed client that reads an object.
+type getter[T metav1.Object] interface {
+	Get(ctx context.Context, name string, opts metav1.GetOptions) (T, error)
+}
+
+// find reads the object. ok is false when it is absent.
+func find[T metav1.Object, C getter[T]](ctx context.Context, l limiter, c C, name string) (T, bool, error) {
+	var zero T
+	release, err := l.acquire(ctx)
+	if err != nil {
+		return zero, false, err
+	}
+	defer release()
+	obj, err := c.Get(ctx, name, metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return zero, false, nil
+	}
+	if err != nil {
+		return zero, false, classify(err)
+	}
+	return obj, true, nil
+}
+
+// lister is the part of a typed client that lists objects.
+type lister[L any] interface {
+	List(ctx context.Context, opts metav1.ListOptions) (L, error)
+}
+
+// list lists the objects of the selector.
+func list[L any, C lister[L]](ctx context.Context, l limiter, c C, selector string) (L, error) {
+	var zero L
+	release, err := l.acquire(ctx)
+	if err != nil {
+		return zero, err
+	}
+	defer release()
+	out, err := c.List(ctx, metav1.ListOptions{LabelSelector: selector})
+	if err != nil {
+		return zero, classify(err)
+	}
+	return out, nil
 }
 
 // eraser is the part of a typed client that deletes an object.

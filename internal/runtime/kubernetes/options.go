@@ -6,6 +6,7 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/client-go/kubernetes"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -66,10 +67,17 @@ type Options struct {
 	NodePoolToleration *corev1.Toleration
 
 	// DeviceClasses maps an accelerator slot name to the DeviceClass of its ResourceClaim.
-	// Default {"cuda.device": "gpu.nvidia.com"}.
+	// Default {GPUSlot: GPUDriver}.
 	DeviceClasses map[string]string
-	// GPUDriver is the DRA driver whose ResourceSlices give the cuda.device capacity of a node. Default "gpu.nvidia.com".
+	// GPUSlot is the slot whose capacity Nodes reports from the ResourceSlices of GPUDriver. Default "cuda.device".
+	GPUSlot string
+	// GPUDriver is the DRA driver whose ResourceSlices give the GPUSlot capacity of a node. Default "gpu.nvidia.com".
 	GPUDriver string
+	// AffinityWeight is the weight of the preferred node of the agent. Default 100.
+	AffinityWeight int32
+	// EntrypointResources are the requests and limits of the initContainer that copies the
+	// entrypoint. Default 50m CPU and 32Mi memory.
+	EntrypointResources *corev1.ResourceRequirements
 
 	// EntrypointImage is the image whose initContainer copies the kernel entrypoint to
 	// EntrypointDir. Empty starts the image's own command and sets no readiness probe.
@@ -85,7 +93,8 @@ type Options struct {
 	DisablePodGroups bool
 	// ConcurrencyLimit is the most kube API write requests in flight. Default 8.
 	ConcurrencyLimit int
-	// ResyncPeriod is the resync period of the informers. Default 10 minutes.
+	// ResyncPeriod is the resync period of the informers. Zero is no periodic resync; a list
+	// resynchronizes the cache when the watch routine starts.
 	ResyncPeriod time.Duration
 	// Directory maps agents to nodes. Nil places no preference and reports no agent of a kernel.
 	Directory AgentDirectory
@@ -112,8 +121,18 @@ func (o Options) withDefaults() (Options, error) {
 			Key: o.NodePoolLabel, Operator: corev1.TolerationOpEqual, Value: o.NodePoolValue, Effect: corev1.TaintEffectNoSchedule,
 		}
 	}
+	o.GPUSlot = orDefault(o.GPUSlot, "cuda.device")
 	if o.DeviceClasses == nil {
-		o.DeviceClasses = map[string]string{"cuda.device": "gpu.nvidia.com"}
+		o.DeviceClasses = map[string]string{o.GPUSlot: o.GPUDriver}
+	}
+	if o.AffinityWeight == 0 {
+		o.AffinityWeight = 100
+	}
+	if o.EntrypointResources == nil {
+		l := make(corev1.ResourceList)
+		l[corev1.ResourceCPU] = resource.MustParse("50m")
+		l[corev1.ResourceMemory] = resource.MustParse("32Mi")
+		o.EntrypointResources = &corev1.ResourceRequirements{Requests: l, Limits: l.DeepCopy()}
 	}
 	o.BootstrapDir = orDefault(o.BootstrapDir, "/etc/backend.ai/bootstrap")
 	if o.ReadinessPort == 0 {
@@ -122,9 +141,7 @@ func (o Options) withDefaults() (Options, error) {
 	if o.ConcurrencyLimit <= 0 {
 		o.ConcurrencyLimit = 8
 	}
-	if o.ResyncPeriod <= 0 {
-		o.ResyncPeriod = 10 * time.Minute
-	}
+	o.ResyncPeriod = max(o.ResyncPeriod, 0)
 	if o.Now == nil {
 		o.Now = time.Now
 	}

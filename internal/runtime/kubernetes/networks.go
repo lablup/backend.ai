@@ -41,17 +41,18 @@ func (n *Networks) PurgeNetwork(ctx context.Context, name string) error {
 
 // Observe returns the report of each network of names, from the cache.
 func (n *Networks) Observe(_ context.Context, names []string) ([]network.Report, error) {
-	if !n.rt.Synced() {
-		return nil, ErrNotSynced
+	l, err := n.rt.cache.view()
+	if err != nil {
+		return nil, err
 	}
-	return n.rt.networkReports(names), nil
+	return n.rt.networkReports(l, names), nil
 }
 
-func (r *Runtime) networkReports(names []string) []network.Report {
+func (r *Runtime) networkReports(l *listers, names []string) []network.Report {
 	out := make([]network.Report, 0, len(names))
 	for _, name := range names {
 		state := network.ObservedAbsent
-		if _, err := r.cache.svcs.Services(r.cache.ns).Get(serviceName(name)); err == nil {
+		if _, err := l.svcs.Services(r.cache.ns).Get(serviceName(name)); err == nil {
 			state = network.ObservedCreated
 		}
 		out = append(out, network.Report{Name: name, State: state})

@@ -1,6 +1,7 @@
 package kubernetes
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -16,16 +17,17 @@ import (
 // Observe returns the report of each kernel of names, from the cache. It fails with an error to
 // retry until the cache is synchronized.
 func (k *Kernels) Observe(ctx context.Context, names []string) ([]session.KernelReport, error) {
-	if !k.rt.Synced() {
-		return nil, ErrNotSynced
+	l, err := k.rt.cache.view()
+	if err != nil {
+		return nil, err
 	}
-	return k.rt.kernelReports(ctx, names)
+	return k.rt.kernelReports(ctx, l, names)
 }
 
-func (r *Runtime) kernelReports(ctx context.Context, names []string) ([]session.KernelReport, error) {
+func (r *Runtime) kernelReports(ctx context.Context, l *listers, names []string) ([]session.KernelReport, error) {
 	out := make([]session.KernelReport, 0, len(names))
 	for _, name := range names {
-		rep, err := r.kernelReport(ctx, name)
+		rep, err := r.kernelReport(ctx, l, name)
 		if err != nil {
 			return nil, err
 		}
@@ -37,23 +39,23 @@ func (r *Runtime) kernelReports(ctx context.Context, names []string) ([]session.
 // kernelReport maps the objects of a kernel to its observed state. The Pod decides when there is
 // one. Before it, the kernel is prepared when its objects exist and its PVCs are bound, and
 // absent otherwise, with the reason when something is missing.
-func (r *Runtime) kernelReport(ctx context.Context, name string) (session.KernelReport, error) {
+func (r *Runtime) kernelReport(ctx context.Context, l *listers, name string) (session.KernelReport, error) {
 	rep := session.KernelReport{Name: name, State: session.ObservedAbsent, At: r.opts.Now()}
-	pods, err := r.cache.podsOf(name)
+	pods, err := l.podsOf(r.cache.ns, name)
 	if err != nil {
 		return rep, err
 	}
 	if len(pods) > 0 {
 		return r.podReport(ctx, rep, pods[0])
 	}
-	job, err := r.cache.jobOf(name)
+	job, err := l.jobOf(r.cache.ns, name)
 	if err != nil {
 		return rep, fmt.Errorf("read the job of the kernel %s: %w", name, err)
 	}
 	if job != nil {
 		return jobReport(rep, job), nil
 	}
-	return r.preparedReport(ctx, rep)
+	return r.preparedReport(l, rep)
 }
 
 // podReport maps the Pod of a kernel. Ready is running, a finished container is terminated with
@@ -73,15 +75,27 @@ func (r *Runtime) podReport(ctx context.Context, rep session.KernelReport, pod *
 	case main != nil && main.State.Terminated != nil:
 		t := main.State.Terminated
 		code := t.ExitCode
-		rep.State, rep.ExitCode, rep.WaitReason = session.ObservedTerminated, &code, t.Message
+		rep.State, rep.ExitCode, rep.WaitReason = session.ObservedTerminated, &code, terminationReason(t)
 	case pod.Status.Phase == corev1.PodSucceeded || pod.Status.Phase == corev1.PodFailed:
-		rep.State, rep.WaitReason = session.ObservedTerminated, pod.Status.Reason
+		rep.State, rep.WaitReason = session.ObservedTerminated, cmp.Or(pod.Status.Reason, waitReason(pod))
 	case podReady(pod):
 		rep.State = session.ObservedRunning
 	default:
 		rep.State, rep.WaitReason = session.ObservedPrepared, waitReason(pod)
 	}
 	return rep, nil
+}
+
+// terminationReason is the reason of a finished container, with the message the entrypoint
+// wrote (a start refusal names the target path and kind) when there is one.
+func terminationReason(t *corev1.ContainerStateTerminated) string {
+	switch {
+	case t.Reason == "":
+		return t.Message
+	case t.Message == "":
+		return t.Reason
+	}
+	return t.Reason + ": " + t.Message
 }
 
 func jobReport(rep session.KernelReport, job *batchv1.Job) session.KernelReport {
@@ -146,23 +160,28 @@ func waitReason(pod *corev1.Pod) string {
 
 // preparedReport answers for a kernel with no Pod: it is prepared when its environ Secret and
 // the objects the Secret records exist and every PVC is Bound.
-func (r *Runtime) preparedReport(ctx context.Context, rep session.KernelReport) (session.KernelReport, error) {
-	c := r.cache
-	secret, err := c.secrets.Secrets(c.ns).Get(environName(rep.Name))
+func (r *Runtime) preparedReport(l *listers, rep session.KernelReport) (session.KernelReport, error) {
+	ns := r.cache.ns
+	secret, err := l.secrets.Secrets(ns).Get(environName(rep.Name))
 	if err != nil {
 		return rep, ignoreNotFound(err)
+	}
+	if secret.Annotations[AnnotationCreated] != "" {
+		// CreateKernel asked for the Pod or Job and neither is there: it ended and was deleted, or
+		// the cache has not seen it yet. Either way the kernel is not prepared any more.
+		return rep, nil
 	}
 	var rec prepared
 	if err := json.Unmarshal([]byte(secret.Annotations[AnnotationPrepared]), &rec); err != nil {
 		rep.WaitReason = "invalid_prepared_record"
 		return rep, nil
 	}
-	if reason := r.missing(rec); reason != "" {
+	if reason := r.missing(l, rec); reason != "" {
 		rep.WaitReason = reason
 		return rep, nil
 	}
 	for _, pvc := range rec.PVCs {
-		obj, err := c.pvcs.PersistentVolumeClaims(c.ns).Get(pvc)
+		obj, err := l.pvcs.PersistentVolumeClaims(ns).Get(pvc)
 		switch {
 		case err != nil && ignoreNotFound(err) != nil:
 			return rep, fmt.Errorf("read the PVC %s: %w", pvc, err)
@@ -182,20 +201,20 @@ func (r *Runtime) preparedReport(ctx context.Context, rep session.KernelReport) 
 }
 
 // missing returns the reason of the first object the record lists that the cache does not hold.
-func (r *Runtime) missing(rec prepared) string {
-	c := r.cache
+func (r *Runtime) missing(l *listers, rec prepared) string {
+	ns := r.cache.ns
 	if rec.PullKey != "" {
-		if _, err := c.secrets.Secrets(c.ns).Get(rec.PullKey); err != nil {
+		if _, err := l.secrets.Secrets(ns).Get(rec.PullKey); err != nil {
 			return "missing: " + rec.PullKey
 		}
 	}
 	if rec.Claim != "" {
-		if _, err := c.claims.ResourceClaims(c.ns).Get(rec.Claim); err != nil {
+		if _, err := l.claims.ResourceClaims(ns).Get(rec.Claim); err != nil {
 			return "missing: " + rec.Claim
 		}
 	}
-	if rec.PodGroup != "" && c.groups != nil {
-		if _, err := c.groups.PodGroups(c.ns).Get(rec.PodGroup); err != nil {
+	if rec.PodGroup != "" && l.groups != nil {
+		if _, err := l.groups.PodGroups(ns).Get(rec.PodGroup); err != nil {
 			return "missing: " + rec.PodGroup
 		}
 	}
