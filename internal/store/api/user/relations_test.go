@@ -252,13 +252,13 @@ func TestProjectsRelationReadsTheReadyProjectsByDefault(t *testing.T) {
 		rel  query.Relation[user.ProjectFilter]
 		want []uuid.UUID
 	}{
-		"some leaves the deleted project out": {query.Relation[user.ProjectFilter]{Some: nameIs(removed)}, nil},
-		"some with a state reads it":          {query.Relation[user.ProjectFilter]{Some: byState}, []uuid.UUID{gone}},
-		"exists true counts the ready only":   {query.Relation[user.ProjectFilter]{Exists: ptr(true)}, []uuid.UUID{member}},
-		"exists false":                        {query.Relation[user.ProjectFilter]{Exists: ptr(false)}, []uuid.UUID{gone, loner}},
-		"some with a state and exists true":   {query.Relation[user.ProjectFilter]{Some: byState, Exists: ptr(true)}, nil},
-		"every on the ready project":          {query.Relation[user.ProjectFilter]{Every: nameIs(live)}, []uuid.UUID{member, gone, loner}},
-		"every on a project nobody is in":     {query.Relation[user.ProjectFilter]{Every: nameIs(removed)}, []uuid.UUID{gone, loner}},
+		"some leaves the deleted project out":      {query.Relation[user.ProjectFilter]{Some: nameIs(removed)}, nil},
+		"some with a state reads it":               {query.Relation[user.ProjectFilter]{Some: byState}, []uuid.UUID{gone}},
+		"exists true counts the ready only":        {query.Relation[user.ProjectFilter]{Exists: ptr(true)}, []uuid.UUID{member}},
+		"exists false":                             {query.Relation[user.ProjectFilter]{Exists: ptr(false)}, []uuid.UUID{gone, loner}},
+		"some with a state and exists true":        {query.Relation[user.ProjectFilter]{Some: byState, Exists: ptr(true)}, nil},
+		"every on the ready project":               {query.Relation[user.ProjectFilter]{Every: nameIs(live)}, []uuid.UUID{member, gone, loner}},
+		"every on the name of the deleted project": {query.Relation[user.ProjectFilter]{Every: nameIs(removed)}, []uuid.UUID{gone, loner}},
 	} {
 		rel := c.rel
 		if got := e.search(t, d, user.Filter{Projects: &rel}); !sameIDs(got, c.want...) {
@@ -310,6 +310,8 @@ func TestScopedSearchLimitsTheProjectsOfTheRelationToTheReadableOnes(t *testing.
 		"some of a project not readable": {query.Relation[user.ProjectFilter]{Some: nameIs(secret)}, nil},
 		"none of a project not readable": {query.Relation[user.ProjectFilter]{None: nameIs(secret)}, []uuid.UUID{inSeen, inSecret}},
 		"exists true":                    {query.Relation[user.ProjectFilter]{Exists: ptr(true)}, []uuid.UUID{inSeen}},
+		"exists false":                   {query.Relation[user.ProjectFilter]{Exists: ptr(false)}, []uuid.UUID{inSecret}},
+		"every of the readable project":  {query.Relation[user.ProjectFilter]{Every: nameIs(seen)}, []uuid.UUID{inSeen, inSecret}},
 	} {
 		rel := c.rel
 		res, err := e.store.ScopedSearch(ctx, []user.Scope{user.DomainScope(d)}, user.SearchInput{Filter: user.Filter{Projects: &rel}})
@@ -328,6 +330,29 @@ func TestScopedSearchLimitsTheProjectsOfTheRelationToTheReadableOnes(t *testing.
 	}
 	if got := e.search(t, d, user.Filter{Projects: &query.Relation[user.ProjectFilter]{Some: nameIs(secret)}}); !sameIDs(got, inSecret) {
 		t.Errorf("admin some of the hidden project: users %v, want %v", got, inSecret)
+	}
+	// An Or branch on a project the actor may not read matches no user.
+	or := user.Filter{Or: []user.Filter{{Projects: &query.Relation[user.ProjectFilter]{Some: nameIs(secret)}}}}
+	res, err := e.store.ScopedSearch(ctx, []user.Scope{user.DomainScope(d)}, user.SearchInput{Filter: or})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range res.Items {
+		if u.ID.UUID() == inSecret {
+			t.Errorf("or of the hidden project matched the user %v", inSecret)
+		}
+	}
+	// A superadmin reads every project, so nothing is limited.
+	res, err = e.store.ScopedSearch(adminCtx(), []user.Scope{user.DomainScope(d)}, user.SearchInput{Filter: user.Filter{Projects: &query.Relation[user.ProjectFilter]{Some: nameIs(secret)}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, u := range res.Items {
+		found = found || u.ID.UUID() == inSecret
+	}
+	if !found {
+		t.Errorf("superadmin some of the hidden project did not match the user %v", inSecret)
 	}
 }
 

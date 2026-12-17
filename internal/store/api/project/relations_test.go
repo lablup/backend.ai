@@ -402,4 +402,21 @@ func TestScopedSearchLimitsTheUsersOfTheRelationToTheReadableOnes(t *testing.T) 
 	if got := e.search(t, d, project.Filter{Users: &query.Relation[project.UserFilter]{Some: emailIs(secretEmail)}}); !sameIDs(got, hidden) {
 		t.Errorf("admin some of the hidden user: projects %v, want %v", got, hidden)
 	}
+	// An Or branch on a user the actor may not read matches no project.
+	or := project.Filter{Or: []project.Filter{{Users: &query.Relation[project.UserFilter]{Some: emailIs(secretEmail)}}}}
+	res, err := e.s.ScopedSearch(ctx, []project.Scope{project.DomainScope(d)}, project.SearchInput{Filter: or})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := projectIDs(res.Items); slices.Contains(got, hidden) {
+		t.Errorf("or of the hidden user matched the project %v", hidden)
+	}
+	// A superadmin reads every user, so nothing is limited.
+	res, err = e.s.ScopedSearch(adminCtx(), []project.Scope{project.DomainScope(d)}, project.SearchInput{Filter: project.Filter{Users: &query.Relation[project.UserFilter]{Some: emailIs(secretEmail)}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := projectIDs(res.Items); !slices.Contains(got, hidden) {
+		t.Errorf("superadmin some of the hidden user did not match the project %v", hidden)
+	}
 }

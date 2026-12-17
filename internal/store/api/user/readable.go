@@ -45,20 +45,21 @@ func newIDSearcher(table schema.Table, typ entity.Type, id, createdAt schema.Any
 	return idSearcher{searcher: search.New[uuid.UUID](spec, idScanner{}), id: id}, nil
 }
 
-// list returns the ids of the rows that match where, page by page.
+// list returns the ids of the rows that match where, page by page; a page shorter than the
+// limit is the last one, so no page counts the rows.
 func (s idSearcher) list(ctx context.Context, tx pgx.Tx, where search.Cond) ([]uuid.UUID, error) {
 	var out []uuid.UUID
 	limit := candidatePage
 	for {
 		offset := len(out)
 		res, err := s.searcher.Global(ctx, tx, search.Query{
-			Where: where, Page: query.Page{Limit: &limit, Offset: &offset}, Columns: []schema.AnyCol{s.id},
+			Where: where, Page: query.Page{Limit: &limit, Offset: &offset}, Columns: []schema.AnyCol{s.id}, Skip: query.Skip{Total: true},
 		})
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, res.Items...)
-		if len(res.Items) == 0 || len(out) >= res.Total {
+		if len(res.Items) < limit {
 			return out, nil
 		}
 	}
