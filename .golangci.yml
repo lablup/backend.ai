@@ -404,6 +404,22 @@ linters:
               desc: a machine does not import the DB driver
             - pkg: database/sql
               desc: a machine does not import the SQL packages
+        worker-storageproxyclient:
+          list-mode: lax
+          files:
+            - ${base-path}/internal/worker/storageproxyclient/**
+            - "!$test"
+          deny:
+            - pkg: github.com/lablup/backend.ai/internal/store
+              desc: the Storage Proxy client reads the worker keys through the key source interface it defines
+            - pkg: github.com/lablup/backend.ai/internal/reconcile
+              desc: the Storage Proxy client does not import reconcile or a machine; the machine defines the interface it uses
+            - pkg: github.com/lablup/backend.ai/internal/worker/machines
+              desc: the Storage Proxy client does not import reconcile or a machine; the machine defines the interface it uses
+            - pkg: github.com/jackc/pgx
+              desc: the Storage Proxy client does not import the DB driver
+            - pkg: database/sql
+              desc: the Storage Proxy client does not import the SQL packages
         contract:
           list-mode: lax
           files:

@@ -48,6 +48,18 @@ type Status struct {
 	RelativePath string
 }
 
+// Listing is what ListOperations says of one operation: a Status, or Resend when the attempt the
+// Storage Proxy holds will not produce one (it failed in a way a new attempt can fix, or its request
+// is gone) and the operation is to be requested again, or Err when the answer for the operation
+// cannot be used (the Storage Proxy did not answer, or the state it returned does not verify). An
+// Err concerns only its operation.
+type Listing struct {
+	ID     string
+	Status Status
+	Resend bool
+	Err    error
+}
+
 // OperationQuery names an operation to ask the Storage Proxy about and the volume it runs on.
 type OperationQuery struct {
 	ID     string
@@ -83,9 +95,11 @@ type CloneRequest struct {
 }
 
 // Work is what the worker needs to request the storage operation of a vfolder: its folder, the
-// folder of its source for a clone, and the limit of its quota scope.
+// folder of its source for a clone, and the limit of its quota scope. Clone is true for a vfolder
+// made from a source, whether or not the folder of the source is known (Source).
 type Work struct {
 	ID                entity.VFolderID
+	Clone             bool
 	Folder            Folder
 	Source            *Folder
 	MaxQuotaScopeSize int64
@@ -107,10 +121,14 @@ type Failure struct {
 	Message string
 }
 
-// The error codes of the failure rows the worker writes.
+// The error codes of the failure rows the worker writes, and of the failed statuses it reports
+// without asking the Storage Proxy.
 const (
 	CodeStorageUnavailable = "storage_unavailable"
 	CodeModelCard          = "model_card"
+	CodeSourcePathMissing  = "source_path_missing"
+	CodeCloneAcrossVolume  = "clone_across_volumes"
+	CodePathMissing        = "relative_path_missing"
 )
 
 // Backoff is the wait after a failed attempt: it starts at Base, doubles for each attempt and

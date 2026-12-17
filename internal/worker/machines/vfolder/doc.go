@@ -2,18 +2,15 @@
 // copy and delete the folder of a vfolder and to report a running operation again, and its Steps
 // move the vfolder by the report: creating to ready or failed, then the purge.
 //
-// Proxy is the StorageProxy that asks the Storage Proxy api (BEP-1100). It signs each operation
-// request with the highest version of the worker keys of the Storage Proxy
-// (internal/domain/storageproxy) and sends it with the component token. It reads the states
-// through listOperations and verifies each with VerifyState: the expected state is the attempt it
-// requested, the storage proxy id of its config and the volume of the vfolder, so a state with a
-// wrong signature, operation id, attempt, Storage Proxy or volume is an error and never a report.
-// An answer that other bytes exist under the file name takes the next attempt number, and so does
-// a request after a failed attempt. The expiry of a request is cut to a step, so a request made
-// again in the same step has the same bytes and is accepted again. A Storage Proxy that does not
-// answer is an error, which the Machine records as a failure row and asks again after the backoff.
-// Mux sends the volumes a Proxy serves to it and the others to the Fake. The Proxy imports only
-// domain/storageproxy: the generated client of internal/api/storageproxy is not used, because a
-// machine imports only domain and reconcile, and the states are verified over the bytes the
-// Storage Proxy sent.
+// The Machine defines the StorageProxy interface and the fake one. The client of the Storage Proxy
+// api is `worker/storageproxyclient`, which the app injects; with no Storage Proxy configured the
+// app injects the Fake.
+//
+// poll_create and poll_purge ask StorageProxy.ListOperations for the operation each running vfolder
+// has (its create, its clone or its purge). A Listing carries the status of the operation, or the Err
+// of that operation alone (a failure row and Retry; the other vfolders go on), or Resend: the
+// attempt will not run, so the poll makes the request of the operation again and records the status
+// it gets. finish_create moves a vfolder on a volume a Storage Proxy serves only once it has a
+// relative path. A purge of a vfolder with no relative path has no folder and succeeds with no
+// request.
 package vfoldermachine

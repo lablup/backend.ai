@@ -13,7 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
-	vfoldermachine "github.com/lablup/backend.ai/internal/worker/machines/vfolder"
+	"github.com/lablup/backend.ai/internal/worker/storageproxyclient"
 )
 
 // StorageProxyEntry is one Storage Proxy as the config of the worker names it.
@@ -66,18 +66,18 @@ func ReadStorageProxies(file string) (StorageProxies, error) {
 	if err := dec.Decode(&c); err != nil {
 		return StorageProxies{}, fmt.Errorf("parse the storage proxies config %s: %w", file, err)
 	}
-	if _, err := dec.Token(); err != io.EOF {
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return StorageProxies{}, fmt.Errorf("parse the storage proxies config %s: %w", file, errors.New("text after the JSON value"))
 	}
 	return c, nil
 }
 
 // configs returns the proxies in the order of their names.
-func (c StorageProxies) configs() []vfoldermachine.ProxyConfig {
-	out := make([]vfoldermachine.ProxyConfig, 0, len(c.Proxies))
+func (c StorageProxies) configs() []storageproxyclient.Config {
+	out := make([]storageproxyclient.Config, 0, len(c.Proxies))
 	for _, name := range slices.Sorted(maps.Keys(c.Proxies)) {
 		p := c.Proxies[name]
-		out = append(out, vfoldermachine.ProxyConfig{
+		out = append(out, storageproxyclient.Config{
 			ID: p.ID, Name: name, URL: p.API, Token: p.ComponentToken, RequesterUID: p.RequesterUID, Volumes: p.Volumes,
 		})
 	}

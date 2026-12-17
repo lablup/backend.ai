@@ -16,6 +16,7 @@ type transition = worker.Transition[lifecycle.State, lifecycle.DesiredState]
 type finishCreate struct {
 	store Store
 	t     transition
+	paths pathRequirer
 }
 
 func (s finishCreate) Transition() transition { return s.t }
@@ -28,17 +29,69 @@ func (s finishCreate) Candidates(ctx context.Context, b reconcile.Backoff, limit
 	return runtimeIDs(ids), nil
 }
 
-// Apply returns Done for a moved vfolder and Stale for any other.
+// Apply returns Done for a moved vfolder and Stale for any other. A vfolder on a volume that a
+// Storage Proxy serves is not moved while it has no relative path: it is Retry, with a failure
+// row.
 func (s finishCreate) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, error) {
 	ids, err := rowIDs(rows)
 	if err != nil {
 		return nil, err
 	}
-	moved, err := s.store.FinishCreate(ctx, ids)
+	pathless, err := s.pathless(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
-	return results(rows, moved), nil
+	var ready []entity.VFolderID
+	for _, id := range ids {
+		if _, no := pathless[id]; !no {
+			ready = append(ready, id)
+		}
+	}
+	moved, err := s.store.FinishCreate(ctx, ready)
+	if err != nil {
+		return nil, err
+	}
+	if len(pathless) > 0 {
+		failures := make([]vfolder.Failure, 0, len(pathless))
+		for _, id := range ids {
+			if _, no := pathless[id]; no {
+				failures = append(failures, vfolder.Failure{ID: id, Code: vfolder.CodePathMissing, Message: "the folder operation succeeded but the vfolder has no relative path"})
+			}
+		}
+		if err := s.store.RecordFailures(ctx, vfolder.StateCreating, vfolder.PhaseFinishCreate, failures); err != nil {
+			return nil, err
+		}
+	}
+	out := results(rows, moved)
+	for i, r := range rows {
+		id, err := entity.As[entity.VFolderKind](r.ID)
+		if err != nil {
+			return nil, err
+		}
+		if _, no := pathless[id]; no {
+			out[i] = reconcile.Result{Kind: reconcile.Retry}
+		}
+	}
+	return out, nil
+}
+
+// pathless returns the vfolders of ids on a volume a Storage Proxy serves that have no relative
+// path.
+func (s finishCreate) pathless(ctx context.Context, ids []entity.VFolderID) (map[entity.VFolderID]struct{}, error) {
+	if s.paths == nil {
+		return nil, nil
+	}
+	works, err := s.store.Load(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := map[entity.VFolderID]struct{}{}
+	for _, w := range works {
+		if w.Folder.RelativePath == "" && s.paths.Serves(w.Folder.VolumeName) {
+			out[w.ID] = struct{}{}
+		}
+	}
+	return out, nil
 }
 
 // failCreate moves a creating vfolder whose folder operation failed to failed, with the reason

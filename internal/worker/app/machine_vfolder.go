@@ -1,15 +1,18 @@
 package app
 
 import (
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/reconcile"
 	workerstorageproxy "github.com/lablup/backend.ai/internal/store/worker/storageproxy"
 	workervfolder "github.com/lablup/backend.ai/internal/store/worker/vfolder"
 	vfoldermachine "github.com/lablup/backend.ai/internal/worker/machines/vfolder"
+	"github.com/lablup/backend.ai/internal/worker/storageproxyclient"
 )
 
-// vFolderMachine is the slot of the Machine of `vfolders`. A volume that a configured Storage
-// Proxy serves goes to it; the other volumes keep the fake Storage Proxy.
+// vFolderMachine is the slot of the Machine of `vfolders`. Its Storage Proxy is the client of the
+// configured Storage Proxies (newStorageProxy), or the fake one when none is configured.
 func vFolderMachine() machineSlot { return vFolderMachineSlot{} }
 
 type vFolderMachineSlot struct{}
@@ -25,21 +28,26 @@ func (vFolderMachineSlot) register(w *reconcile.Worker, d machineDeps) error {
 	if err != nil {
 		return err
 	}
-	var proxy vfoldermachine.StorageProxy = vfoldermachine.NewFake()
-	if len(d.storageProxies) > 0 {
-		keys, err := workerstorageproxy.New(d.pool, d.proxyKeys)
-		if err != nil {
-			return err
-		}
-		served, err := vfoldermachine.NewProxy(d.storageProxies, keys, vfoldermachine.ProxyOptions{})
-		if err != nil {
-			return err
-		}
-		proxy = vfoldermachine.Mux{Proxy: served, Fallback: proxy}
+	proxy := d.storageProxy
+	if proxy == nil {
+		proxy = vfoldermachine.NewFake()
 	}
 	machine, err := vfoldermachine.New(vfolders, proxy)
 	if err != nil {
 		return err
 	}
 	return reconcile.Register(w, machine, d.opts)
+}
+
+// newStorageProxy returns the client of the Storage Proxies of the config, which reads the worker
+// keys from the database, or nil when none is configured.
+func newStorageProxy(pool *pgxpool.Pool, c Completed) (vfoldermachine.StorageProxy, error) {
+	if len(c.storageProxies) == 0 {
+		return nil, nil
+	}
+	keys, err := workerstorageproxy.New(pool, c.proxyKeys)
+	if err != nil {
+		return nil, err
+	}
+	return storageproxyclient.New(c.storageProxies, keys, c.storageProxy)
 }

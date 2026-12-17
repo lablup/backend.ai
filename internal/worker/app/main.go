@@ -110,6 +110,9 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	secretFile := fs.String("secret-encryption-file", getenv("BACKEND_AI_SECRET_ENCRYPTION_FILE"), "JSON file of the secret-encryption section (env BACKEND_AI_SECRET_ENCRYPTION_FILE)")
 	proxiesFile := fs.String("storage-proxies-file", getenv("BACKEND_AI_STORAGE_PROXIES_FILE"), "JSON file of the Storage Proxies the vfolder Machine asks (env BACKEND_AI_STORAGE_PROXIES_FILE)")
 	proxyKeyFile := fs.String("storage-proxy-key-encryption-file", getenv("BACKEND_AI_STORAGE_PROXY_KEY_ENCRYPTION_FILE"), "JSON file of the key encryption keys of the worker keys, in the format of the secret-encryption section (env BACKEND_AI_STORAGE_PROXY_KEY_ENCRYPTION_FILE)")
+	fs.DurationVar(&o.StorageProxyClient.Timeout, "storage-proxy-timeout", 0, "time limit of a call to a Storage Proxy (default 10s)")
+	fs.DurationVar(&o.StorageProxyClient.RequestTTL, "storage-proxy-request-ttl", 0, "how long a request to a Storage Proxy lives (default 30m)")
+	fs.DurationVar(&o.StorageProxyClient.KeyRefresh, "storage-proxy-key-refresh", 0, "how long the worker keys are used before they are read again (default 1m)")
 	if err := fs.Parse(args); err != nil {
 		return Options{}, err
 	}

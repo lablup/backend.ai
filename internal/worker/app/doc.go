@@ -9,6 +9,13 @@
 // runtime is the copy of the old scheduling histories (historyimport.go), which runs once at start-up and ends. Start runs each one until Stop, with the worker as the actor of every change. When
 // a loop fails, the others end and Done closes; Main then stops and exits with 1.
 //
+// The vfolder Machine asks the Storage Proxies of `-storage-proxies-file` through the client of
+// `worker/storageproxyclient`, which New builds with the worker keys of the database (decrypted with
+// the key encryption keys of `-storage-proxy-key-encryption-file`) and injects; with none configured
+// it uses the fake. `worker storage-proxy-key put --proxy <id> --version <n> --key-file <path>`
+// stores a worker key (the key in base64) encrypted with the same key encryption file, and
+// `worker storage-proxy-key list [--proxy <id>]` prints the versions, never a key (StorageProxyKeyMain).
+//
 // It may import the implementation packages and internal/assembly. It does not import
 // internal/manager or a service store.
 package app

@@ -163,7 +163,7 @@ func (s *Store) Load(ctx context.Context, ids []entity.VFolderID) ([]vfolder.Wor
 	}
 	out := make([]vfolder.Work, 0, len(rows))
 	for _, r := range rows {
-		w := vfolder.Work{ID: r.ID, MaxQuotaScopeSize: r.MaxQuotaScopeSize, Folder: vfolder.Folder{QuotaScopeID: r.QuotaScopeID, VolumeName: r.VolumeName.String, VFolderID: r.ID, RelativePath: r.RelativePath.String}}
+		w := vfolder.Work{ID: r.ID, Clone: r.SourceVfolderID != nil, MaxQuotaScopeSize: r.MaxQuotaScopeSize, Folder: vfolder.Folder{QuotaScopeID: r.QuotaScopeID, VolumeName: r.VolumeName.String, VFolderID: r.ID, RelativePath: r.RelativePath.String}}
 		if r.StorageVolumeID != nil {
 			w.Folder.VolumeID = *r.StorageVolumeID
 		}

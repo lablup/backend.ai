@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -66,6 +67,28 @@ func (s *Store) WorkerKeys(ctx context.Context, proxy uuid.UUID) ([]storageproxy
 		keys = append(keys, k)
 	}
 	return keys, nil
+}
+
+// KeyVersion is a version of a worker key, with no key.
+type KeyVersion struct {
+	StorageProxyID uuid.UUID
+	Version        int32
+	CreatedAt      time.Time
+}
+
+// WorkerKeyVersions returns the versions of the worker keys of the Storage Proxy, or of every
+// Storage Proxy when proxy is uuid.Nil, and never a key.
+func (s *Store) WorkerKeyVersions(ctx context.Context, proxy uuid.UUID) ([]KeyVersion, error) {
+	filter := uuid.NullUUID{UUID: proxy, Valid: proxy != uuid.Nil}
+	rows, err := s.q.WorkerKeyVersions(ctx, s.pool, filter)
+	if err != nil {
+		return nil, fmt.Errorf("read the versions of the worker keys: %w", err)
+	}
+	out := make([]KeyVersion, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, KeyVersion{StorageProxyID: r.StorageProxyID, Version: r.Version, CreatedAt: r.CreatedAt.Time})
+	}
+	return out, nil
 }
 
 // InsertWorkerKey stores the key of the version, base64 encoded and encrypted under the write
