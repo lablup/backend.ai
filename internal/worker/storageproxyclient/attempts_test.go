@@ -184,6 +184,10 @@ type failingAttempts struct {
 	storageproxyclient.MemoryAttempts
 }
 
+func (*failingAttempts) StartAttempt(context.Context, string, vfolder.Attempt) (bool, error) {
+	return false, errors.New("the operation is not registered")
+}
+
 func (*failingAttempts) SaveAttempt(context.Context, string, vfolder.Attempt) error {
 	return errors.New("the operation is not registered")
 }
@@ -204,15 +208,105 @@ func TestNoRequestIsSentWhenTheAttemptCannotBeSaved(t *testing.T) {
 	}
 }
 
-func TestMemoryAttemptsKeepsTheNewerAttempt(t *testing.T) {
-	m := &storageproxyclient.MemoryAttempts{}
-	for _, n := range []int{2, 1} {
-		if err := m.SaveAttempt(t.Context(), "op", vfolder.Attempt{Number: n}); err != nil {
-			t.Fatal(err)
+// racingAttempts runs before once, just before the first StartAttempt: another Client writes first.
+type racingAttempts struct {
+	*storageproxyclient.MemoryAttempts
+	before func()
+}
+
+func (r *racingAttempts) StartAttempt(ctx context.Context, id string, a vfolder.Attempt) (bool, error) {
+	if f := r.before; f != nil {
+		r.before = nil
+		f()
+	}
+	return r.MemoryAttempts.StartAttempt(ctx, id, a)
+}
+
+// racers are the two Clients of a test, on one attempt store.
+type racers struct {
+	e    *env
+	a, b *storageproxyclient.Client
+	req  vfolder.FolderRequest
+	race *racingAttempts
+}
+
+// twoClients returns two Clients on one attempt store whose clocks are in different expiry steps,
+// and the operation of a request whose attempt 1 is dead, so both plan attempt 2.
+func twoClients(t *testing.T) racers {
+	t.Helper()
+	e := newEnv(t)
+	req := createRequest(newID())
+	wantRunning(t, mustCreate(t, e.client, req), nil)
+	e.clock.advance(2 * time.Hour)
+	if listed := e.list(e.client, req.OperationID); len(listed) != 1 || !listed[0].Resend {
+		t.Fatalf("ListOperations = %+v, want a resend", listed)
+	}
+	race := &racingAttempts{MemoryAttempts: e.attempts}
+	later := func() time.Time { return e.clock.now.Add(20 * time.Minute) }
+	b, err := storageproxyclient.New([]storageproxyclient.Config{{
+		ID: e.server.ID, Name: "sp", URL: e.server.URL, Token: clienttest.Token, RequesterUID: 1000, Volumes: []string{clienttest.Volume},
+	}}, e.keys, storageproxyclient.Options{Now: later, Attempts: race})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return racers{e: e, a: e.client, b: b, req: req, race: race}
+}
+
+func TestTwoClientsPlanningTheSameAttemptSendOneExpiry(t *testing.T) {
+	r := twoClients(t)
+	e, a, b, req, race := r.e, r.a, r.b, r.req, r.race
+	// The first Client answers nothing, so its attempt stays unconfirmed when the second one loses.
+	race.before = func() {
+		e.server.DropNextAnswer()
+		if _, err := a.CreateFolder(t.Context(), req); err == nil {
+			t.Error("CreateFolder with a lost answer: want an error")
 		}
 	}
-	got, err := m.Attempts(t.Context(), []string{"op", "none"})
-	if err != nil || len(got) != 1 || got["op"].Number != 2 {
-		t.Errorf("Attempts = %+v, %v, want attempt 2 only", got, err)
+	wantRunning(t, mustCreate(t, b, req), nil)
+	seen := e.server.Seen()
+	if len(seen) != 2 || seen[1].Attempt != 2 {
+		t.Fatalf("requests = %+v, want attempt 1 and one request of attempt 2", seen)
+	}
+	stored := e.saved(req.OperationID)
+	if stored.Number != 2 || stored.Unconfirmed || stored.ExpiresAt.Unix() != seen[1].ExpiresAt {
+		t.Errorf("stored = %+v, want attempt 2 confirmed with the expiry sent %d", stored, seen[1].ExpiresAt)
+	}
+}
+
+func TestTheClientThatLostTheStartDoesNothingForAConfirmedAttempt(t *testing.T) {
+	r := twoClients(t)
+	e, a, b, req, race := r.e, r.a, r.b, r.req, r.race
+	race.before = func() { wantRunning(t, mustCreate(t, a, req), nil) }
+	wantRunning(t, mustCreate(t, b, req), nil)
+	if seen := e.server.Seen(); len(seen) != 2 || seen[1].Attempt != 2 {
+		t.Fatalf("requests = %+v, want one request of attempt 2", seen)
+	}
+	if got := e.saved(req.OperationID); got.Number != 2 || got.Unconfirmed {
+		t.Errorf("stored = %+v, want attempt 2 confirmed", got)
+	}
+}
+
+func TestMemoryAttemptsStartsOnlyANewerAttemptAndKeepsTheExpiryOnSave(t *testing.T) {
+	m := &storageproxyclient.MemoryAttempts{}
+	at := time.Unix(1_800_000_000, 0)
+	win := func(n int, expires time.Time) bool {
+		ok, err := m.StartAttempt(t.Context(), "op", vfolder.Attempt{Number: n, ExpiresAt: expires})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if !win(1, at) || win(1, at.Add(time.Hour)) || !win(2, at.Add(time.Minute)) || win(2, at.Add(2*time.Minute)) {
+		t.Fatal("StartAttempt: want the first writer of each attempt to win and no other")
+	}
+	if err := m.SaveAttempt(t.Context(), "op", vfolder.Attempt{Number: 2, ExpiresAt: at.Add(time.Hour), Dead: true}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := m.Attempts(t.Context(), []string{"op"})
+	if !got["op"].Dead || !got["op"].ExpiresAt.Equal(at.Add(time.Minute)) {
+		t.Errorf("stored = %+v, want dead with the first expiry", got["op"])
+	}
+	if err := m.SaveAttempt(t.Context(), "none", vfolder.Attempt{Number: 1}); err == nil {
+		t.Error("SaveAttempt of an unknown operation: want an error")
 	}
 }

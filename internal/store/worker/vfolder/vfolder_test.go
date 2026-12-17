@@ -233,6 +233,40 @@ func TestASucceededCloneRecordsThePathAndLoadsTheSourcePath(t *testing.T) {
 	}
 }
 
+func TestLoadSaysThePathIsMissingOnlyWhenACreateOrCloneSucceeded(t *testing.T) {
+	pool := dbtest.New(t)
+	s := newStore(t, pool)
+	failed := newVFolder(t, pool, shape{state: "creating"})
+	made := newVFolder(t, pool, shape{state: "creating"})
+	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
+	if err := s.Observe(ctx, vfolder.OperationCreateFolder, map[entity.VFolderID]vfolder.Status{failed: {State: vfolder.ObservedFailed, Code: "quota"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Observe(ctx, vfolder.OperationCreateFolder, map[entity.VFolderID]vfolder.Status{made: {State: vfolder.ObservedSucceeded, RelativePath: "ab/cd/folder"}}); err != nil {
+		t.Fatal(err)
+	}
+	missing := func(id entity.VFolderID) bool {
+		t.Helper()
+		works, err := s.Load(ctx, []entity.VFolderID{id})
+		if err != nil || len(works) != 1 {
+			t.Fatalf("Load = %+v, %v", works, err)
+		}
+		return works[0].PathMissing
+	}
+	if missing(failed) {
+		t.Error("a vfolder whose create failed has no path to be missing")
+	}
+	if missing(made) {
+		t.Error("a vfolder with its recorded path has none missing")
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE vfolders SET relative_path = NULL WHERE id = $1`, made.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	if !missing(made) {
+		t.Error("a succeeded create with no recorded path: want the path missing")
+	}
+}
+
 func TestThePurgeOperationDoesNotRecordAPath(t *testing.T) {
 	pool := dbtest.New(t)
 	s := newStore(t, pool)

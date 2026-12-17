@@ -185,7 +185,7 @@ func registerOperation(t *testing.T, db *pgxpool.Pool, id string) uuid.UUID {
 	return target
 }
 
-func TestAttemptsAreSavedOnTheRuntimeObjectAndANewerOneIsKept(t *testing.T) {
+func TestAttemptsAreStartedOnceAndSavedWithoutChangingTheExpiry(t *testing.T) {
 	db := dbtest.New(t)
 	s := newStore(t, db, kekV1)
 	id := "create_folder:" + uuid.Must(uuid.NewV7()).String()
@@ -193,38 +193,49 @@ func TestAttemptsAreSavedOnTheRuntimeObjectAndANewerOneIsKept(t *testing.T) {
 	registerOperation(t, db, id)
 
 	if got, err := s.Attempts(t.Context(), []string{id, other}); err != nil || len(got) != 0 {
-		t.Fatalf("Attempts before a save = %+v, %v, want none", got, err)
+		t.Fatalf("Attempts before a start = %+v, %v, want none", got, err)
 	}
 	expires := time.Now().Add(30 * time.Minute).Truncate(time.Second)
-	next := expires.Add(time.Minute)
-	want := vfolder.Attempt{Number: 1, ExpiresAt: expires, Unconfirmed: true}
-	if err := s.SaveAttempt(t.Context(), id, want); err != nil {
-		t.Fatal(err)
+	later := expires.Add(10 * time.Minute)
+	start := func(n int, at time.Time) bool {
+		t.Helper()
+		won, err := s.StartAttempt(t.Context(), id, vfolder.Attempt{Number: n, ExpiresAt: at, Unconfirmed: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return won
+	}
+	if !start(1, expires) {
+		t.Fatal("StartAttempt of the first attempt: want to win")
+	}
+	// Two Clients plan attempt 2 with expiries in different steps: only the first wins.
+	if !start(2, expires) || start(2, later) || start(1, later) {
+		t.Fatal("StartAttempt: want the first writer of attempt 2 to win, and no writer of attempt 2 or 1 after it")
 	}
 	got, err := s.Attempts(t.Context(), []string{id, other})
-	if err != nil || len(got) != 1 || got[id].Number != 1 || !got[id].ExpiresAt.Equal(expires) || !got[id].Unconfirmed || !got[id].NextAt.IsZero() {
-		t.Fatalf("Attempts = %+v, %v, want %+v", got, err, want)
+	if err != nil || len(got) != 1 || got[id].Number != 2 || !got[id].ExpiresAt.Equal(expires) || !got[id].Unconfirmed {
+		t.Fatalf("Attempts = %+v, %v, want attempt 2 with the first expiry", got, err)
 	}
 
-	dead := vfolder.Attempt{Number: 2, ExpiresAt: expires, Dead: true, Failures: 2, NextAt: next}
+	next := later.Add(time.Minute)
+	dead := vfolder.Attempt{Number: 2, ExpiresAt: later, Dead: true, Failures: 2, NextAt: next}
 	if err := s.SaveAttempt(t.Context(), id, dead); err != nil {
 		t.Fatal(err)
 	}
-	// An older attempt does not replace the newer one, and it is not an error.
-	if err := s.SaveAttempt(t.Context(), id, want); err != nil {
+	// A save of another attempt leaves the row as it is, and is not an error.
+	if err := s.SaveAttempt(t.Context(), id, vfolder.Attempt{Number: 1, ExpiresAt: later}); err != nil {
 		t.Fatalf("SaveAttempt of an older attempt: %v", err)
 	}
 	got, err = s.Attempts(t.Context(), []string{id})
-	if err != nil || got[id].Number != 2 || !got[id].Dead || got[id].Failures != 2 || !got[id].NextAt.Equal(next) {
-		t.Fatalf("Attempts after an older save = %+v, %v, want attempt 2", got, err)
+	if err != nil || got[id].Number != 2 || !got[id].Dead || got[id].Failures != 2 || !got[id].NextAt.Equal(next) || !got[id].ExpiresAt.Equal(expires) {
+		t.Fatalf("Attempts after the saves = %+v, %v, want attempt 2, dead, with the first expiry", got, err)
 	}
-	// The same attempt is updated.
 	dead.Dead, dead.NextAt = false, time.Time{}
 	if err := s.SaveAttempt(t.Context(), id, dead); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := s.Attempts(t.Context(), []string{id}); err != nil || got[id].Dead || !got[id].NextAt.IsZero() {
-		t.Fatalf("Attempts after an update = %+v, %v, want no dead mark and no next time", got, err)
+	if got, err := s.Attempts(t.Context(), []string{id}); err != nil || got[id].Dead || !got[id].NextAt.IsZero() || !got[id].ExpiresAt.Equal(expires) {
+		t.Fatalf("Attempts after an update = %+v, %v, want no dead mark and the first expiry", got, err)
 	}
 }
 
@@ -232,13 +243,16 @@ func TestAnAttemptOfAnOperationThatIsNotRegisteredIsAnErrorAndGoesWithTheRuntime
 	db := dbtest.New(t)
 	s := newStore(t, db, kekV1)
 	id := "create_folder:" + uuid.Must(uuid.NewV7()).String()
+	if won, err := s.StartAttempt(t.Context(), id, vfolder.Attempt{Number: 1, ExpiresAt: time.Now().Add(time.Hour)}); err == nil || won {
+		t.Fatalf("StartAttempt of an operation with no runtime object = %v, %v, want an error", won, err)
+	}
 	if err := s.SaveAttempt(t.Context(), id, vfolder.Attempt{Number: 1, ExpiresAt: time.Now().Add(time.Hour)}); err == nil {
 		t.Fatal("SaveAttempt of an operation with no runtime object: want an error")
 	}
 
 	registerOperation(t, db, id)
-	if err := s.SaveAttempt(t.Context(), id, vfolder.Attempt{Number: 1, ExpiresAt: time.Now().Add(time.Hour)}); err != nil {
-		t.Fatal(err)
+	if won, err := s.StartAttempt(t.Context(), id, vfolder.Attempt{Number: 1, ExpiresAt: time.Now().Add(time.Hour)}); err != nil || !won {
+		t.Fatalf("StartAttempt = %v, %v, want to win", won, err)
 	}
 	if _, err := db.Exec(t.Context(), `DELETE FROM runtime_objects WHERE external_kind = $1 AND external_id = $2`, vfolder.ObjectKind, id); err != nil {
 		t.Fatal(err)
