@@ -222,7 +222,7 @@ func TestASucceededCloneRecordsThePathAndLoadsTheSourcePath(t *testing.T) {
 		t.Fatal(err)
 	}
 	works, err := s.Load(ctx, []entity.VFolderID{id})
-	if err != nil || len(works) != 1 || works[0].Source == nil || works[0].Source.RelativePath != "src/path" || works[0].Folder.RelativePath != "" {
+	if err != nil || len(works) != 1 || works[0].Source == nil || !works[0].Clone || works[0].Source.RelativePath != "src/path" || works[0].Folder.RelativePath != "" {
 		t.Fatalf("Load = %+v, %v, want the source path and none for the clone", works, err)
 	}
 	if err := s.Observe(ctx, vfolder.OperationCloneFolder, map[entity.VFolderID]vfolder.Status{id: {State: vfolder.ObservedSucceeded, RelativePath: "clone/path"}}); err != nil {

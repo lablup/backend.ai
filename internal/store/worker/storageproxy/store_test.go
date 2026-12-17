@@ -148,3 +148,25 @@ func TestNewChecksItsArguments(t *testing.T) {
 		t.Error("New without a secret pool: want an error")
 	}
 }
+
+func TestWorkerKeyVersionsListsOnlyVersions(t *testing.T) {
+	db := dbtest.New(t)
+	s := newStore(t, db, kekV1)
+	a, b := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	for _, k := range []struct {
+		proxy   uuid.UUID
+		version int32
+	}{{a, 2}, {a, 1}, {b, 1}} {
+		if ok, err := s.InsertWorkerKey(t.Context(), k.proxy, k.version, bytes.Repeat([]byte{7}, 32)); err != nil || !ok {
+			t.Fatalf("InsertWorkerKey(%s, %d) = %v, %v", k.proxy, k.version, ok, err)
+		}
+	}
+	one, err := s.WorkerKeyVersions(t.Context(), a)
+	if err != nil || len(one) != 2 || one[0].Version != 1 || one[1].Version != 2 || one[0].StorageProxyID != a || one[0].CreatedAt.IsZero() {
+		t.Fatalf("WorkerKeyVersions(a) = %+v, %v, want versions 1 and 2 of a", one, err)
+	}
+	all, err := s.WorkerKeyVersions(t.Context(), uuid.Nil)
+	if err != nil || len(all) < 3 {
+		t.Errorf("WorkerKeyVersions(all) = %+v, %v, want at least the three rows", all, err)
+	}
+}

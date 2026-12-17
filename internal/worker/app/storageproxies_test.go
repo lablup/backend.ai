@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -121,5 +122,50 @@ func TestWorkerStartsAndStopsWithAStorageProxy(t *testing.T) {
 	}
 	if err := w.Stop(t.Context()); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestStorageProxyClientFlags(t *testing.T) {
+	o, err := app.ParseOptions([]string{"-storage-proxy-timeout", "3s", "-storage-proxy-request-ttl", "20m", "-storage-proxy-key-refresh", "30s"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := o.StorageProxyClient; got.Timeout != 3*time.Second || got.RequestTTL != 20*time.Minute || got.KeyRefresh != 30*time.Second {
+		t.Errorf("StorageProxyClient = %+v", got)
+	}
+	o.Postgres = db.Options{URL: unreachableURL}
+	o.StorageProxyClient.RequestTTL = 5 * time.Minute
+	if _, err := o.Complete(); err == nil {
+		t.Error("a request ttl under twice the expiry step: want an error")
+	}
+}
+
+func TestStorageProxyKeyCommandChecksItsArguments(t *testing.T) {
+	keyFile := writeFile(t, "key.b64", base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{5}, 32)))
+	shortKey := writeFile(t, "short.b64", base64.StdEncoding.EncodeToString([]byte("short")))
+	notBase64 := writeFile(t, "bad.b64", "***")
+	proxy := uuid.Must(uuid.NewV7()).String()
+	for name, args := range map[string][]string{
+		"no subcommand":      nil,
+		"another subcommand": {"get"},
+		"no proxy":           {"put", "--version", "1", "--key-file", keyFile},
+		"a bad proxy":        {"put", "--proxy", "x", "--version", "1", "--key-file", keyFile},
+		"no version":         {"put", "--proxy", proxy, "--key-file", keyFile},
+		"no key file":        {"put", "--proxy", proxy, "--version", "1"},
+		"a missing file":     {"put", "--proxy", proxy, "--version", "1", "--key-file", filepath.Join(t.TempDir(), "none")},
+		"not base64":         {"put", "--proxy", proxy, "--version", "1", "--key-file", notBase64},
+		"a short key":        {"put", "--proxy", proxy, "--version", "1", "--key-file", shortKey},
+		"no database":        {"put", "--proxy", proxy, "--version", "1", "--key-file", keyFile},
+		"list a bad proxy":   {"list", "--proxy", "x"},
+		"list no database":   {"list"},
+		"an unknown flag":    {"list", "--key", "x"},
+	} {
+		var stdout, stderr bytes.Buffer
+		if code := app.RunStorageProxyKey(t.Context(), args, app.KeyIO{Getenv: func(string) string { return "" }, Stdout: &stdout, Stderr: &stderr}); code != 2 {
+			t.Errorf("%s: exit code = %d, want 2 (stderr: %s)", name, code, stderr.String())
+		}
+		if stdout.Len() != 0 || strings.Contains(stderr.String(), base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{5}, 32))) {
+			t.Errorf("%s: stdout = %q, stderr = %q, want no output and no key", name, stdout.String(), stderr.String())
+		}
 	}
 }
