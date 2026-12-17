@@ -57,7 +57,9 @@ linters:
         # internal/routine: cancellation handling.
         # internal/dbtest: test support that probes the database.
         # internal/manager/app, internal/worker/app: server shutdown and flag.ErrHelp at the process edge.
-        path: ^internal/(store/common/db|store/api/pipeline|api/rest/problem|api/middleware|api/graphql/resolver|domain/errcode|routine|dbtest|manager/app|worker/app)/[^/]+$
+        # internal/storageproxy/app: the same for the Storage Proxy binaries. internal/storageproxy/executor:
+        # tells why a request failed its verification (expired, wrong HMAC, ttl) and a coded failure of the volume.
+        path: ^internal/(store/common/db|store/api/pipeline|api/rest/problem|api/middleware|api/graphql/resolver|domain/errcode|routine|dbtest|manager/app|worker/app|storageproxy/app|storageproxy/executor)/[^/]+$
       # The API server (internal/api, internal/manager, internal/store/api) reaches the database
       # only through store/api/pipeline. Code outside the API server, test files and the test
       # support packages (a directory ending in `test`) are out of the rule.
@@ -156,6 +158,20 @@ linters:
           allow:
             - $gostd
             - github.com/lablup/backend.ai/internal/worker/app
+        cmd-storage-proxy-api:
+          list-mode: original
+          files:
+            - ${base-path}/cmd/storage-proxy-api/**
+          allow:
+            - $gostd
+            - github.com/lablup/backend.ai/internal/storageproxy/app
+        cmd-storage-proxy-worker:
+          list-mode: original
+          files:
+            - ${base-path}/cmd/storage-proxy-worker/**
+          allow:
+            - $gostd
+            - github.com/lablup/backend.ai/internal/storageproxy/app
         manager-app:
           files:
             - ${base-path}/internal/manager/app/**
