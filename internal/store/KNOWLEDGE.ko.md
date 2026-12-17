@@ -49,7 +49,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 | `store/api/<entity>` | entity store. entity 마다 패키지 하나 | `manager/app` |
 | `store/api/standard` | BEP-1086 표준 동작의 공통 구현 | `store/api/<entity>` |
 | `store/api/pipeline` | read, write middleware. `checktx.With` 는 read 가 DB 없이 입력만 만들고 검사하게 하며 한 요청의 첫 검색 statement 까지만 본다 | `standard`, `store/api/<entity>` |
-| `store/api/search` | 조건 조회, 집계. 조건은 `Int`, `Numeric`, `ArrayAny`, `NotOrNull` 등, scope 는 column 이나 다른 table 을 거치는 `ScopeLinks`, 집계 묶음은 `BoolGroup` 등. 관계 필터(`query.Relation`: `some`, `every`, `none`, `exists`)는 store 마다 변환을 복사하지 않고 `Link` 로 등록한 `search.Relation` 이 to-many, 두 단계, to-one, 같은 table 을 두 번 지나는 경로(link 마다 table alias)를 조건으로 만든다. `Match` 는 enum column 에 쓰지 않고, NULL 허용 column 은 `MatchNullable` 을 쓴다 | `standard`, `store/api/<entity>` |
+| `store/api/search` | 조건 조회, 집계. 조건은 `Int`, `Numeric`, `ArrayAny`, `NotOrNull` 등, scope 는 column 이나 다른 table 을 거치는 `ScopeLinks`, 집계 묶음은 `BoolGroup` 등. 관계 필터(`query.Relation`: `some`, `every`, `none`, `exists`)는 store 마다 변환을 복사하지 않고 `Link` 로 등록한 `search.Relation` 이 to-many, 두 단계, to-one, 같은 table 을 두 번 지나는 경로(link 마다 table alias)를 조건으로 만든다. `WithDefault` 는 `some`, `every`, `none`(그 모드의 필터로 정함)과 `exists` 마다 관련 row 의 기본 조건을 더한다. `Match` 는 enum column 에 쓰지 않고, NULL 허용 column 은 `MatchNullable` 을 쓴다 | `standard`, `store/api/<entity>` |
 | `store/api/rbac`, `audit`, `writepos` | gate, audit 기록, write position | `pipeline` |
 | `store/api/entityext` | entity extension 의 활성 상태, 그 NOTIFY 와 다시 읽기 | `manager/app` |
 | `store/worker/<entity>` | worker store | `worker/app` |

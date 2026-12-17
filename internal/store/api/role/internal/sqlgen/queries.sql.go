@@ -161,6 +161,30 @@ func (q *Queries) GrantRoleUser(ctx context.Context, db DBTX, arg GrantRoleUserP
 	return granted_at, err
 }
 
+const listPresetsOfScopes = `-- name: ListPresetsOfScopes :many
+SELECT DISTINCT role_preset_id FROM roles WHERE role_preset_id IS NOT NULL AND scope_id = ANY($1::uuid[])
+`
+
+func (q *Queries) ListPresetsOfScopes(ctx context.Context, db DBTX, scopeIds []uuid.UUID) ([]*entity.RolePresetID, error) {
+	rows, err := db.Query(ctx, listPresetsOfScopes, scopeIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []*entity.RolePresetID{}
+	for rows.Next() {
+		var role_preset_id *entity.RolePresetID
+		if err := rows.Scan(&role_preset_id); err != nil {
+			return nil, err
+		}
+		items = append(items, role_preset_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRolesOfPresets = `-- name: ListRolesOfPresets :many
 SELECT id FROM roles WHERE role_preset_id = ANY($1::uuid[])
 `

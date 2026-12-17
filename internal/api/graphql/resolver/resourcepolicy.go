@@ -293,9 +293,7 @@ func resourcePolicyAdminFilter(f gen.AdminResourcePolicyFilter) (resourcepolicy.
 		MaxNetworkCount: f.MaxNetworkCount, AllowSudo: f.AllowSudo, Labels: f.Labels,
 	})
 	var err error
-	if err = setPolicyRelations(&out, f.Users, f.Projects, f.Domains); err != nil {
-		return out, err
-	}
+	setPolicyRelations(&out, f.Users, f.Projects, f.Domains)
 	if out.And, err = nestedResourcePolicyFilters(f.And, resourcePolicyAdminFilter); err != nil {
 		return out, err
 	}
@@ -316,9 +314,7 @@ func resourcePolicyScopedFilter(f gen.ScopedResourcePolicyFilter) (resourcepolic
 		MaxNetworkCount: f.MaxNetworkCount, AllowSudo: f.AllowSudo, Labels: f.Labels,
 	})
 	var err error
-	if err = setPolicyRelations(&out, f.Users, f.Projects, f.Domains); err != nil {
-		return out, err
-	}
+	setPolicyRelations(&out, f.Users, f.Projects, f.Domains)
 	if out.And, err = nestedResourcePolicyFilters(f.And, resourcePolicyScopedFilter); err != nil {
 		return out, err
 	}
@@ -331,7 +327,7 @@ func resourcePolicyScopedFilter(f gen.ScopedResourcePolicyFilter) (resourcepolic
 
 // setPolicyRelations converts the filters on the users, projects and domains that use a policy
 // onto out.
-func setPolicyRelations(out *resourcepolicy.Filter, u *gen.UserRelationFilter, p *gen.ProjectRelationFilter, d *gen.DomainRelationFilter) error {
+func setPolicyRelations(out *resourcepolicy.Filter, u *gen.UserRelationFilter, p *gen.ProjectRelationFilter, d *gen.DomainRelationFilter) {
 	if u != nil {
 		out.Users = relationOf(u.Exists, u.Some, u.Every, u.None, policyUserFilter)
 	}
@@ -341,7 +337,6 @@ func setPolicyRelations(out *resourcepolicy.Filter, u *gen.UserRelationFilter, p
 	if d != nil {
 		out.Domains = relationOf(d.Exists, d.Some, d.Every, d.None, policyDomainFilter)
 	}
-	return nil
 }
 
 func policyUserFilter(f gen.UserFilter) resourcepolicy.UserFilter {

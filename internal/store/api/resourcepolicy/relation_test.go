@@ -78,17 +78,28 @@ func TestPolicyRelationRejectsAnEmptyFilter(t *testing.T) {
 	}
 }
 
-func TestPolicyRelationLimitsTheRowsToTheGrantedScopes(t *testing.T) {
+func TestPolicyRelationLimitsTheRowsToTheReadableIDs(t *testing.T) {
 	no := false
 	f := resourcepolicy.Filter{Users: &query.Relation[resourcepolicy.UserFilter]{Exists: &no}}
-	scopes := []entity.RuntimeID{entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())).Runtime()}
-	st, err := policySpec(t).Statement(search.Query{Where: filterCond(f, limitOf(scopes)), Columns: []schema.AnyCol{schema.ResourcePoliciesID}})
+	readable := []entity.UserID{entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))}
+	st, err := policySpec(t).Statement(search.Query{Where: filterCond(f, &relatedLimit{users: &readable}), Columns: []schema.AnyCol{schema.ResourcePoliciesID}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := `"r1"."id" = ANY(`
 	if !strings.Contains(st.SQL, want) {
 		t.Errorf("sql = %s, want it to hold %s", st.SQL, want)
+	}
+}
+
+func TestUsedRelationsLooksIntoNestedFilters(t *testing.T) {
+	yes := true
+	nested := resourcepolicy.Filter{Or: []resourcepolicy.Filter{{Not: []resourcepolicy.Filter{{Projects: &query.Relation[resourcepolicy.ProjectFilter]{Exists: &yes}}}}}}
+	if got := usedRelations(nested); got != (relationUse{projects: true}) {
+		t.Errorf("used = %+v, want projects only", got)
+	}
+	if got := usedRelations(resourcepolicy.Filter{}); got != (relationUse{}) {
+		t.Errorf("used = %+v, want none", got)
 	}
 }
 

@@ -52,7 +52,11 @@ func (r scopedRead) Requirement() rbac.Requirement {
 func (scopedRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r scopedRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted) (query.Result[resourcepolicy.ResourcePolicy], error) {
-	q, err := r.s.searchQuery(r.in, limitOf(g.Scopes))
+	lim, err := r.s.relatedLimitOf(ctx, tx, r.in.Filter, g.Scopes)
+	if err != nil {
+		return query.Result[resourcepolicy.ResourcePolicy]{}, err
+	}
+	q, err := r.s.searchQuery(r.in, lim)
 	if err != nil {
 		return query.Result[resourcepolicy.ResourcePolicy]{}, err
 	}
@@ -66,7 +70,7 @@ func (r scopedRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted) (qu
 	return res, nil
 }
 
-func (s *Store) searchQuery(in resourcepolicy.SearchInput, lim *scopeLimit) (search.Query, error) {
+func (s *Store) searchQuery(in resourcepolicy.SearchInput, lim *relatedLimit) (search.Query, error) {
 	order, err := search.Resolve(s.spec, s.orders, in.Order)
 	if err != nil {
 		return search.Query{}, err
@@ -98,7 +102,7 @@ func intFilters(f resourcepolicy.Filter) []struct {
 }
 
 // filterCond turns a filter into a condition: the conditions that are set apply together.
-func filterCond(f resourcepolicy.Filter, lim *scopeLimit) search.Cond {
+func filterCond(f resourcepolicy.Filter, lim *relatedLimit) search.Cond {
 	var cs []search.Cond
 	if f.EntityID != nil {
 		cs = append(cs, uuidCond(schema.ResourcePoliciesID, *f.EntityID))
@@ -121,13 +125,13 @@ func filterCond(f resourcepolicy.Filter, lim *scopeLimit) search.Cond {
 		cs = append(cs, search.Labels(resourcepolicy.Type(), *f.Labels))
 	}
 	if f.Users != nil {
-		cs = append(cs, usersRelation(lim, *f.Users))
+		cs = append(cs, usersRelation(lim.usersOf(), *f.Users))
 	}
 	if f.Projects != nil {
-		cs = append(cs, projectsRelation(lim, *f.Projects))
+		cs = append(cs, projectsRelation(lim.projectsOf(), *f.Projects))
 	}
 	if f.Domains != nil {
-		cs = append(cs, domainsRelation(lim, *f.Domains))
+		cs = append(cs, domainsRelation(lim.domainsOf(), *f.Domains))
 	}
 	if f.And != nil {
 		cs = append(cs, search.And(filterConds(f.And, lim)...))
@@ -141,7 +145,7 @@ func filterCond(f resourcepolicy.Filter, lim *scopeLimit) search.Cond {
 	return search.And(cs...)
 }
 
-func filterConds(fs []resourcepolicy.Filter, lim *scopeLimit) []search.Cond {
+func filterConds(fs []resourcepolicy.Filter, lim *relatedLimit) []search.Cond {
 	out := make([]search.Cond, len(fs))
 	for i, f := range fs {
 		out[i] = filterCond(f, lim)

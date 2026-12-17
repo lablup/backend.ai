@@ -44,7 +44,7 @@ func TestRolePresetRelationSQL(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			st, err := spec.Statement(search.Query{Where: filterCond(role.Filter{RolePreset: &tc.rel}), Columns: []schema.AnyCol{schema.RolesID}})
+			st, err := spec.Statement(search.Query{Where: filterCond(role.Filter{RolePreset: &tc.rel}, nil), Columns: []schema.AnyCol{schema.RolesID}})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -64,7 +64,7 @@ func TestRolePresetRelationRejectsAnEmptyFilter(t *testing.T) {
 		"empty none":  {None: &role.PresetFilter{}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := spec.Statement(search.Query{Where: filterCond(role.Filter{RolePreset: &rel}), Columns: []schema.AnyCol{schema.RolesID}})
+			_, err := spec.Statement(search.Query{Where: filterCond(role.Filter{RolePreset: &rel}, nil), Columns: []schema.AnyCol{schema.RolesID}})
 			if err == nil {
 				t.Fatal("want an error")
 			}

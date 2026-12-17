@@ -98,5 +98,5 @@ func (roleRows) SearchOp() rbac.GlobalOp { return role.SearchOperation() }
 func (r roleRows) Searcher() *search.Searcher[role.Role] { return r.s.searcher }
 
 func (r roleRows) SearchQuery(in role.SearchInput) (search.Query, error) {
-	return r.s.searchQuery(in)
+	return r.s.searchQuery(in, nil)
 }

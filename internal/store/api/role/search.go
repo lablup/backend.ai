@@ -2,7 +2,6 @@ package rolestore
 
 import (
 	"context"
-	"reflect"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -52,19 +51,23 @@ func (r scopedRead) Requirement() rbac.Requirement {
 func (scopedRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r scopedRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted) (query.Result[role.Role], error) {
-	q, err := r.s.searchQuery(r.in)
+	lim, err := r.s.presetLimitOf(ctx, tx, r.in.Filter, g.Scopes)
+	if err != nil {
+		return query.Result[role.Role]{}, err
+	}
+	q, err := r.s.searchQuery(r.in, lim)
 	if err != nil {
 		return query.Result[role.Role]{}, err
 	}
 	return r.s.searcher.Scoped(ctx, tx, g.Scopes, q)
 }
 
-func (s *Store) searchQuery(in role.SearchInput) (search.Query, error) {
+func (s *Store) searchQuery(in role.SearchInput, lim *presetLimit) (search.Query, error) {
 	order, err := search.Resolve(s.spec, s.orders, in.Order)
 	if err != nil {
 		return search.Query{}, err
 	}
-	return search.Query{Where: s.withDefaultState(in.Filter), Order: order, Page: in.Page, Columns: searchColumns(), Skip: in.Skip}, nil
+	return search.Query{Where: s.withDefaultState(in.Filter, lim), Order: order, Page: in.Page, Columns: searchColumns(), Skip: in.Skip}, nil
 }
 
 // GlobalCursorSearch reads the roles after a cursor, newest first. The gate is the global READ
@@ -86,7 +89,7 @@ func (cursorRead) Requirement() rbac.Requirement {
 func (cursorRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r cursorRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (role.CursorPage, error) {
-	q := search.CursorQuery{Where: r.s.withDefaultState(r.in.Filter), Limit: r.in.First, Columns: searchColumns()}
+	q := search.CursorQuery{Where: r.s.withDefaultState(r.in.Filter, nil), Limit: r.in.First, Columns: searchColumns()}
 	if r.in.After != nil {
 		c, err := r.s.spec.ParseCursor(*r.in.After)
 		if err != nil {
@@ -137,7 +140,7 @@ func (r aggregateRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) 
 		return query.AggregateResult{}, err
 	}
 	return r.s.spec.Aggregate(ctx, tx, search.AggregateQuery{
-		Where: r.s.withDefaultState(r.in.Filter), Groups: groups, Order: order, Limit: r.in.Limit,
+		Where: r.s.withDefaultState(r.in.Filter, nil), Groups: groups, Order: order, Limit: r.in.Limit,
 	})
 }
 
@@ -220,8 +223,8 @@ func partGroup(p role.AggregatePart) role.GroupField {
 }
 
 // withDefaultState adds the condition state = ready to a filter that names no state.
-func (s *Store) withDefaultState(f role.Filter) search.Cond {
-	where := filterCond(f)
+func (s *Store) withDefaultState(f role.Filter, lim *presetLimit) search.Cond {
+	where := filterCond(f, lim)
 	if f.HasState() {
 		return where
 	}
@@ -229,7 +232,7 @@ func (s *Store) withDefaultState(f role.Filter) search.Cond {
 }
 
 // filterCond turns a filter into a condition: the conditions that are set apply together.
-func filterCond(f role.Filter) search.Cond {
+func filterCond(f role.Filter, lim *presetLimit) search.Cond {
 	var cs []search.Cond
 	add := func(c ...search.Cond) { cs = append(cs, c...) }
 	add(uuidConds(schema.RolesID, f.EntityID)...)
@@ -269,68 +272,105 @@ func filterCond(f role.Filter) search.Cond {
 		add(permissionRelationCond(*f.Permissions))
 	}
 	if f.RolePreset != nil {
-		add(presetRelationCond(*f.RolePreset))
+		add(presetRelationCond(*f.RolePreset, lim))
 	}
 	if f.And != nil {
-		add(search.And(filterConds(f.And)...))
+		add(search.And(filterConds(f.And, lim)...))
 	}
 	if f.Or != nil {
-		add(search.Or(filterConds(f.Or)...))
+		add(search.Or(filterConds(f.Or, lim)...))
 	}
 	if f.Not != nil {
-		add(search.Not(search.Or(filterConds(f.Not)...)))
+		add(search.Not(search.Or(filterConds(f.Not, lim)...)))
 	}
 	return search.And(cs...)
 }
 
-func filterConds(fs []role.Filter) []search.Cond {
+func filterConds(fs []role.Filter, lim *presetLimit) []search.Cond {
 	out := make([]search.Cond, len(fs))
 	for i, f := range fs {
-		out[i] = filterCond(f)
+		out[i] = filterCond(f, lim)
 	}
 	return out
 }
 
+// presetLimit is the role presets a scoped search may relate: the ones the acting user may read.
+// A nil *presetLimit relates every preset.
+type presetLimit struct{ readable []entity.RolePresetID }
+
 // presetRelationCond is the condition of a role search on the role preset the role was made from.
-// Each mode limits the preset to a ready one unless its own filter names a state, and exists
-// counts the ready presets. A mode that names a state does not lift the limit of another mode.
-func presetRelationCond(r role.PresetRelation) search.Cond {
-	links := []search.Link{{Child: schema.RolePresetsID, Parent: schema.RolesRolePresetID}}
-	mode := func(f role.PresetFilter, negate bool) search.Cond {
-		if reflect.ValueOf(f).IsZero() {
-			return search.Invalid("some, every and none of a relation filter need at least one condition")
+// Each of some, every and none relates only a ready preset unless its own filter names a state,
+// and exists counts the ready presets. A preset the acting user may not read is no preset.
+func presetRelationCond(r role.PresetRelation, lim *presetLimit) search.Cond {
+	link := search.Link{Child: schema.RolePresetsID, Parent: schema.RolesRolePresetID}
+	if lim != nil {
+		link.Where = search.In(schema.RolePresetsID, lim.readable)
+	}
+	ready := func(f role.PresetFilter) search.Cond {
+		if f.State != nil {
+			return search.Cond{}
 		}
-		c := presetCond(f)
-		if negate {
-			c = search.Not(c)
+		return search.Eq(schema.RolePresetsState, string(lifecycle.StateReady))
+	}
+	return search.NewRelation(presetCond, link).WithDefault(ready).Cond(query.Relation[role.PresetFilter](r))
+}
+
+// usesPreset reports whether the filter, or a filter nested in it, filters by the role preset.
+func usesPreset(f role.Filter) bool {
+	if f.RolePreset != nil {
+		return true
+	}
+	for _, list := range [][]role.Filter{f.And, f.Or, f.Not} {
+		for _, n := range list {
+			if usesPreset(n) {
+				return true
+			}
 		}
-		ready := search.Cond{}
-		if f.State == nil {
-			ready = search.Eq(schema.RolePresetsState, string(lifecycle.StateReady))
+	}
+	return false
+}
+
+// presetLimitOf decides the presets a scoped search relates. The role preset is not owned by the
+// role: it is read with READ of the preset, so a filter that uses it sees the presets of the
+// roles of the scopes that the acting user may read, and none of the others. A filter that does
+// not use it reads nothing, and a user that passes every decision is not limited.
+func (s *Store) presetLimitOf(ctx context.Context, tx pgx.Tx, f role.Filter, scopes []entity.RuntimeID) (*presetLimit, error) {
+	if !usesPreset(f) {
+		return nil, nil
+	}
+	op := role.ListByPresetOperation()
+	gate := s.std.Pipeline.Gate
+	all, err := gate.Unrestricted(ctx, op.Operation)
+	if err != nil || all {
+		return nil, err
+	}
+	ids := make([]uuid.UUID, len(scopes))
+	for i, sc := range scopes {
+		ids[i] = sc.UUID
+	}
+	found, err := s.q.ListPresetsOfScopes(ctx, tx, ids)
+	if err != nil {
+		return nil, db.TranslateError(err, role.Type(), errcode.Search)
+	}
+	candidates := make([]entity.RuntimeID, 0, len(found))
+	for _, id := range found {
+		if id != nil {
+			candidates = append(candidates, id.Runtime())
 		}
-		return search.Reach(links, search.And(c, ready))
 	}
-	var cs []search.Cond
-	if r.Some != nil {
-		cs = append(cs, mode(*r.Some, false))
+	decision, err := gate.Bulk(ctx, tx, op, candidates)
+	if err != nil {
+		return nil, err
 	}
-	if r.None != nil {
-		cs = append(cs, search.Not(mode(*r.None, false)))
-	}
-	if r.Every != nil {
-		cs = append(cs, search.Not(mode(*r.Every, true)))
-	}
-	if r.Exists != nil {
-		has := search.Reach(links, search.Eq(schema.RolePresetsState, string(lifecycle.StateReady)))
-		if !*r.Exists {
-			has = search.Not(has)
+	lim := &presetLimit{readable: make([]entity.RolePresetID, 0, len(decision.Allowed))}
+	for _, id := range decision.Allowed {
+		v, err := entity.As[entity.RolePresetKind](id)
+		if err != nil {
+			return nil, err
 		}
-		cs = append(cs, has)
+		lim.readable = append(lim.readable, v)
 	}
-	if len(cs) == 0 {
-		return search.Invalid("a relation filter needs one of some, every, none and exists")
-	}
-	return search.And(cs...)
+	return lim, nil
 }
 
 // presetCond turns a filter on a role preset into a condition on the columns of role_presets.

@@ -442,3 +442,78 @@ func TestToOneRelationWithANullKey(t *testing.T) {
 		})
 	}
 }
+
+// withDefault is the default condition of the tests: a filter that names no label is limited to
+// the label "base".
+func withDefault(f labelFilter) search.Cond {
+	if f.Label != nil {
+		return search.Cond{}
+	}
+	return search.Eq(colLabel, "base")
+}
+
+func TestRelationDefaultCondition(t *testing.T) {
+	red, yes, no := "red", true, false
+	rel := tagsRelation().WithDefault(withDefault)
+	tests := []struct {
+		name string
+		f    query.Relation[labelFilter]
+		want string
+		args []any
+	}{
+		{"an empty filter is invalid whatever the default is", query.Relation[labelFilter]{Some: &labelFilter{}},
+			"", nil},
+		{"some that names a label has none", query.Relation[labelFilter]{Some: &labelFilter{Label: &red}},
+			`EXISTS (SELECT 1 FROM "search_tags" AS "r1" WHERE "r1"."item_id" = "search_items"."id" AND "r1"."label" = $1)`, []any{"red"}},
+		{"exists counts the default", query.Relation[labelFilter]{Exists: &yes},
+			`EXISTS (SELECT 1 FROM "search_tags" AS "r1" WHERE "r1"."item_id" = "search_items"."id" AND "r1"."label" = $1)`, []any{"base"}},
+		{"not exists", query.Relation[labelFilter]{Exists: &no},
+			`NOT (EXISTS (SELECT 1 FROM "search_tags" AS "r1" WHERE "r1"."item_id" = "search_items"."id" AND "r1"."label" = $1))`, []any{"base"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.want == "" {
+				// A filter with no condition is invalid whatever the default is.
+				if _, err := groupSpec(t).Statement(search.Query{Where: rel.Cond(tc.f)}); err == nil {
+					t.Fatal("want an error for an empty filter")
+				}
+				return
+			}
+			sql, args := whereSQL(t, rel.Cond(tc.f))
+			if sql != tc.want || !slices.Equal(args, tc.args) {
+				t.Errorf("sql = %s %v, want %s %v", sql, args, tc.want, tc.args)
+			}
+		})
+	}
+	t.Run("a mode that names a label does not lift the default of another", func(t *testing.T) {
+		other := "blue"
+		rel := search.NewRelation(func(f labelFilter) search.Cond {
+			if f.Label == nil {
+				return search.Cond{}
+			}
+			return search.Eq(colLabel, *f.Label)
+		}, search.Link{Child: colTagItem, Parent: colID}).WithDefault(func(f labelFilter) search.Cond {
+			if f.Label != nil && *f.Label == "red" {
+				return search.Cond{}
+			}
+			return search.Eq(colLabel, "base")
+		})
+		sql, args := whereSQL(t, rel.Cond(query.Relation[labelFilter]{Some: &labelFilter{Label: &red}, None: &labelFilter{Label: &other}}))
+		if !slices.Equal(args, []any{"red", "blue", "base"}) {
+			t.Errorf("sql = %s %v, want the default on the none mode only", sql, args)
+		}
+	})
+	t.Run("every reads the default of its own filter", func(t *testing.T) {
+		sql, _ := whereSQL(t, rel.Cond(query.Relation[labelFilter]{Every: &labelFilter{Label: &red}}))
+		want := `NOT (EXISTS (SELECT 1 FROM "search_tags" AS "r1" WHERE "r1"."item_id" = "search_items"."id" AND NOT ("r1"."label" = $1)))`
+		if sql != want {
+			t.Errorf("sql = %s, want %s", sql, want)
+		}
+	})
+	t.Run("no default is the plain relation", func(t *testing.T) {
+		plain, _ := whereSQL(t, tagsRelation().Cond(query.Relation[labelFilter]{Exists: &yes}))
+		if want := `EXISTS (SELECT 1 FROM "search_tags" AS "r1" WHERE "r1"."item_id" = "search_items"."id")`; plain != want {
+			t.Errorf("sql = %s, want %s", plain, want)
+		}
+	})
+}

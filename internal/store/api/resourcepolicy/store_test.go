@@ -1,7 +1,9 @@
 package resourcepolicystore_test
 
 import (
+	"context"
 	"errors"
+	"net/netip"
 	"strings"
 	"testing"
 
@@ -12,9 +14,13 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/resourcepolicy"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	resourcepolicystore "github.com/lablup/backend.ai/internal/store/api/resourcepolicy"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
 func ptr[T any](v T) *T { return &v }
@@ -368,27 +374,161 @@ func TestRelationFiltersReadyAndEmptySets(t *testing.T) {
 	}
 }
 
-// A scoped search relates only the rows of its scopes: a user outside them is not seen.
-func TestScopedRelationFiltersSeeOnlyTheRowsOfTheScopes(t *testing.T) {
+// projectOf makes a project that names the policy and returns its id.
+func (e *env) projectOf(t *testing.T, p resourcepolicy.ResourcePolicy) entity.ProjectID {
+	t.Helper()
+	ctx := t.Context()
+	policy := "pp-" + uuid.Must(uuid.NewV7()).String()
+	if _, err := e.pool.Exec(ctx, `INSERT INTO project_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_network_count) VALUES ($1, 0, 0, 0)`, policy); err != nil {
+		t.Fatal(err)
+	}
+	var id uuid.UUID
+	if err := e.pool.QueryRow(ctx, `INSERT INTO projects (domain_id, name, type, state, total_resource_slots, allowed_vfolder_hosts, resource_policy, resource_policy_id)
+		SELECT d.id, 'p-'||gen_random_uuid()::text, 'general', 'ready', '{}', '{}', $1, $2 FROM (SELECT id FROM domains LIMIT 1) d RETURNING id`, policy, p.ID.UUID()).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return entity.NewID[entity.ProjectKind](id)
+}
+
+// provision gives each entity its node in the permission graph, as the create of the entity does.
+func (e *env) provision(t *testing.T, ids ...entity.RuntimeID) {
+	t.Helper()
+	tx, err := e.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	for _, id := range ids {
+		if err := graph.New().ProvisionGlobal(t.Context(), tx, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// reader makes a user that holds READ on the entity types in the global scope and returns its
+// context.
+func (e *env) reader(t *testing.T, types ...entity.Type) context.Context {
+	t.Helper()
+	ctx := t.Context()
+	var userID uuid.UUID
+	name := "reader-" + uuid.Must(uuid.NewV7()).String()
+	if _, err := e.pool.Exec(ctx, `INSERT INTO domains (name, state) VALUES ($1, 'ready')`, name); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `INSERT INTO user_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_session_count_per_model_session, max_customized_image_count)
+		VALUES ($1::text, 0, 0, 0, 0)`, name); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.pool.QueryRow(ctx, `WITH sp AS (INSERT INTO storage_policies (name) VALUES (gen_random_uuid()::text) RETURNING id)
+		INSERT INTO users (username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id)
+		SELECT $1::text, $1::text||'@example.com', (SELECT id FROM domains WHERE name = $1), 'user', $1::text, false, rp.id, sp.id
+		FROM sp, (SELECT id FROM resource_policies LIMIT 1) rp RETURNING id`, name).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	singletons, err := rbacstore.LoadSingletons(ctx, e.pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.provision(t, entity.NewID[entity.UserKind](userID).Runtime())
+	var roleID uuid.UUID
+	if err := e.pool.QueryRow(ctx, `INSERT INTO roles (name, source, state, scope_type, scope_id) VALUES ($1, 'custom', 'ready', $2, $3) RETURNING id`,
+		"role-"+name, string(singletons.Global.Type), singletons.Global.UUID).Scan(&roleID); err != nil {
+		t.Fatal(err)
+	}
+	for _, typ := range types {
+		if _, err := e.pool.Exec(ctx, `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`, roleID, string(typ), int16(rbac.PermissionRead)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := e.pool.Exec(ctx, `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, userID, roleID); err != nil {
+		t.Fatal(err)
+	}
+	c := requestctx.WithRequestID(context.Background(), "request-3")
+	c = requestctx.WithClientIP(c, netip.MustParseAddr("192.0.2.1"))
+	u := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](userID), Role: rbac.User}
+	return requestctx.WithActor(c, requestctx.UserActor(u, u))
+}
+
+// A scoped search relates only the rows the caller may read: a user, a project or a domain it may
+// not read is no row, in a nested filter too, and the filter is not rejected.
+func TestScopedRelationFiltersSeeOnlyTheRowsTheCallerMayRead(t *testing.T) {
 	e := newEnv(t)
 	e.slotTypes(t, "cpu")
 	p := e.create(t, "shared")
-	scope := resourcepolicy.DomainScope(e.domainOf(t, p))
-	e.userOf(t, p)
-	search := func(exists bool) []resourcepolicy.ResourcePolicy {
-		res, err := e.store.ScopedSearch(e.admin, []resourcepolicy.Scope{scope}, resourcepolicy.SearchInput{
-			Filter: resourcepolicy.Filter{Users: &query.Relation[resourcepolicy.UserFilter]{Exists: &exists}},
+	d := e.domainOf(t, p)
+	u := e.userOf(t, p)
+	pr := e.projectOf(t, p)
+	e.provision(t, d.Runtime(), u.Runtime(), pr.Runtime())
+	scope := resourcepolicy.DomainScope(d)
+	policyType := resourcepolicy.Type()
+
+	cases := []struct {
+		name    string
+		filter  resourcepolicy.Filter
+		related entity.Type
+	}{
+		{"users", resourcepolicy.Filter{Users: &query.Relation[resourcepolicy.UserFilter]{Exists: ptr(true)}}, entity.UserKind{}.Type()},
+		{"projects", resourcepolicy.Filter{Projects: &query.Relation[resourcepolicy.ProjectFilter]{Exists: ptr(true)}}, entity.ProjectKind{}.Type()},
+		{"domains", resourcepolicy.Filter{Domains: &query.Relation[resourcepolicy.DomainFilter]{Exists: ptr(true)}}, entity.DomainKind{}.Type()},
+		{"nested", resourcepolicy.Filter{Or: []resourcepolicy.Filter{{Users: &query.Relation[resourcepolicy.UserFilter]{Exists: ptr(true)}}}}, entity.UserKind{}.Type()},
+	}
+	all := []entity.Type{policyType, entity.UserKind{}.Type(), entity.ProjectKind{}.Type(), entity.DomainKind{}.Type()}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			search := func(ctx context.Context) []resourcepolicy.ResourcePolicy {
+				res, err := e.store.ScopedSearch(ctx, []resourcepolicy.Scope{scope}, resourcepolicy.SearchInput{Filter: tc.filter})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return res.Items
+			}
+			var without []entity.Type
+			for _, typ := range all {
+				if typ != tc.related {
+					without = append(without, typ)
+				}
+			}
+			if got := search(e.reader(t, without...)); len(got) != 0 {
+				t.Errorf("without the READ of the related rows = %+v, want none: they are no rows", got)
+			}
+			if got := search(e.reader(t, all...)); len(got) != 1 || got[0].ID != p.ID {
+				t.Errorf("with the READ of the related rows = %+v, want the policy", got)
+			}
 		})
+	}
+}
+
+// The projects filter finds the policy named by a project and leaves out the policy no project names.
+func TestProjectsRelationFilter(t *testing.T) {
+	e := newEnv(t)
+	e.slotTypes(t, "cpu")
+	used, unused := e.create(t, "used"), e.create(t, "unused")
+	e.domainOf(t, used)
+	e.projectOf(t, used)
+	ids := func(f resourcepolicy.Filter) map[entity.ResourcePolicyID]bool {
+		res, err := e.store.GlobalSearch(e.admin, resourcepolicy.SearchInput{Filter: f})
 		if err != nil {
 			t.Fatal(err)
 		}
-		return res.Items
+		out := map[entity.ResourcePolicyID]bool{}
+		for _, v := range res.Items {
+			out[v.ID] = true
+		}
+		return out
 	}
-	if got := search(true); len(got) != 0 {
-		t.Errorf("users exists true = %+v, want none: the user is outside the scope", got)
+	if got := ids(resourcepolicy.Filter{Projects: &query.Relation[resourcepolicy.ProjectFilter]{Exists: ptr(true)}}); !got[used.ID] || got[unused.ID] {
+		t.Errorf("exists true = %v, want the used policy only", got)
 	}
-	if got := search(false); len(got) != 1 || got[0].ID != p.ID {
-		t.Errorf("users exists false = %+v, want the policy: no user of the scope", got)
+	if got := ids(resourcepolicy.Filter{Projects: &query.Relation[resourcepolicy.ProjectFilter]{Exists: ptr(false)}}); got[used.ID] || !got[unused.ID] {
+		t.Errorf("exists false = %v, want the unused policy only", got)
+	}
+	general := resourcepolicy.ProjectKind("general")
+	some := &query.Relation[resourcepolicy.ProjectFilter]{Some: &resourcepolicy.ProjectFilter{Type: &query.EnumFilter[resourcepolicy.ProjectKind]{Equals: &general}}}
+	if got := ids(resourcepolicy.Filter{Projects: some}); !got[used.ID] || got[unused.ID] {
+		t.Errorf("some general = %v, want the used policy only", got)
 	}
 }
 

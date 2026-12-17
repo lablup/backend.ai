@@ -1,74 +1,158 @@
 package resourcepolicystore
 
 import (
-	"reflect"
+	"context"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/resourcepolicy"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/resourcepolicy/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/search"
+	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
-// policyLink is the link from the policy to the rows of a table whose foreign key column join
-// is the id of the policy and that match where.
-func policyLink(join schema.Col[entity.ResourcePolicyID], where search.Cond) search.Link {
-	return search.Link{Child: join, Parent: schema.ResourcePoliciesID, Where: where}
+// relatedLimit is the users, projects and domains a scoped search may relate: the ones the acting
+// user may read. A nil field relates every row, as does a nil *relatedLimit.
+type relatedLimit struct {
+	users    *[]entity.UserID
+	projects *[]entity.ProjectID
+	domains  *[]entity.DomainID
 }
 
-// relationSpec is how one relation of the policy reads its related rows: the link, the condition
-// of a filter, the ready limit of a filter and the state column.
-type relationSpec[F any] struct {
-	link     search.Link
-	child    func(F) search.Cond
-	ready    func(F) search.Cond
-	stateCol schema.Col[string]
+func (l *relatedLimit) usersOf() *[]entity.UserID {
+	if l == nil {
+		return nil
+	}
+	return l.users
 }
 
-// relationCond turns a relation filter into a condition, as search.Relation does, except that
-// each mode limits the related rows to the ready ones unless its own filter names a state
-// (ready), and exists counts the ready rows: a mode that names a state does not lift the limit of
-// another mode. every is the negation of a Reach to a ready row that does not match.
-func relationCond[F any](rel relationSpec[F], r query.Relation[F]) search.Cond {
-	links, child, ready, stateCol := []search.Link{rel.link}, rel.child, rel.ready, rel.stateCol
-	mode := func(f F, negate bool) search.Cond {
-		if reflect.ValueOf(f).IsZero() {
-			return search.Invalid("some, every and none of a relation filter need at least one condition")
-		}
-		c := child(f)
-		if negate {
-			c = search.Not(c)
-		}
-		return search.Reach(links, search.And(c, ready(f)))
+func (l *relatedLimit) projectsOf() *[]entity.ProjectID {
+	if l == nil {
+		return nil
 	}
-	var cs []search.Cond
-	if r.Some != nil {
-		cs = append(cs, mode(*r.Some, false))
-	}
-	if r.None != nil {
-		cs = append(cs, search.Not(mode(*r.None, false)))
-	}
-	if r.Every != nil {
-		cs = append(cs, search.Not(mode(*r.Every, true)))
-	}
-	if r.Exists != nil {
-		has := search.Reach(links, search.Eq(stateCol, string(lifecycle.StateReady)))
-		if !*r.Exists {
-			has = search.Not(has)
-		}
-		cs = append(cs, has)
-	}
-	if len(cs) == 0 {
-		return search.Invalid("a relation filter needs one of some, every, none and exists")
-	}
-	return search.And(cs...)
+	return l.projects
 }
 
-// readyUnlessState limits a filter that names no state to the rows with state ready.
+func (l *relatedLimit) domainsOf() *[]entity.DomainID {
+	if l == nil {
+		return nil
+	}
+	return l.domains
+}
+
+// relationUse tells which relations a filter, with the filters nested in it, uses.
+type relationUse struct{ users, projects, domains bool }
+
+func usedRelations(f resourcepolicy.Filter) relationUse {
+	u := relationUse{users: f.Users != nil, projects: f.Projects != nil, domains: f.Domains != nil}
+	for _, list := range [][]resourcepolicy.Filter{f.And, f.Or, f.Not} {
+		for _, n := range list {
+			c := usedRelations(n)
+			u.users, u.projects, u.domains = u.users || c.users, u.projects || c.projects, u.domains || c.domains
+		}
+	}
+	return u
+}
+
+// relatedLimitOf decides the rows a scoped search relates. The users, projects and domains are
+// not owned by the policy: each is read with its own READ, so a filter on a relation sees the
+// rows of the policies of the scopes that the acting user may read and none of the others. A
+// relation the filter does not use reads nothing, and a user that passes every decision of a
+// relation is not limited on it.
+func (s *Store) relatedLimitOf(ctx context.Context, tx pgx.Tx, f resourcepolicy.Filter, scopes []entity.RuntimeID) (*relatedLimit, error) {
+	use := usedRelations(f)
+	if !use.users && !use.projects && !use.domains {
+		return nil, nil
+	}
+	var in struct{ users, projects, domains []uuid.UUID }
+	for _, sc := range scopes {
+		switch sc.Type {
+		case entity.UserKind{}.Type():
+			in.users = append(in.users, sc.UUID)
+		case entity.ProjectKind{}.Type():
+			in.projects = append(in.projects, sc.UUID)
+		case entity.DomainKind{}.Type():
+			in.domains = append(in.domains, sc.UUID)
+		}
+	}
+	rd := gateRead{tx: tx, gate: s.std.Pipeline.Gate}
+	lim := &relatedLimit{}
+	var err error
+	if use.users {
+		lim.users, err = readableRelated(ctx, rd, resourcepolicy.FilterByUsersOperation(), func() ([]entity.UserID, error) {
+			return s.q.ListUsersOfScopePolicies(ctx, tx, sqlgen.ListUsersOfScopePoliciesParams{UserIds: in.users, ProjectIds: in.projects, DomainIds: in.domains})
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	if use.projects {
+		lim.projects, err = readableRelated(ctx, rd, resourcepolicy.FilterByProjectsOperation(), func() ([]entity.ProjectID, error) {
+			return s.q.ListProjectsOfScopePolicies(ctx, tx, sqlgen.ListProjectsOfScopePoliciesParams{UserIds: in.users, ProjectIds: in.projects, DomainIds: in.domains})
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	if use.domains {
+		lim.domains, err = readableRelated(ctx, rd, resourcepolicy.FilterByDomainsOperation(), func() ([]entity.DomainID, error) {
+			return s.q.ListDomainsOfScopePolicies(ctx, tx, sqlgen.ListDomainsOfScopePoliciesParams{UserIds: in.users, ProjectIds: in.projects, DomainIds: in.domains})
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	return lim, nil
+}
+
+// gateRead is the transaction and the gate of a decision on the related rows.
+type gateRead struct {
+	tx   pgx.Tx
+	gate *rbacstore.Gate
+}
+
+// readableRelated returns the ids among those found that the acting user may read (op), or nil
+// when the user passes every decision of op, without reading the candidates.
+func readableRelated[K entity.Kind](ctx context.Context, rd gateRead, op rbac.BulkOp, found func() ([]entity.ID[K], error)) (*[]entity.ID[K], error) {
+	gate, tx := rd.gate, rd.tx
+	all, err := gate.Unrestricted(ctx, op.Operation)
+	if err != nil || all {
+		return nil, err
+	}
+	candidates, err := found()
+	if err != nil {
+		return nil, db.TranslateError(err, resourcepolicy.Type(), errcode.Search)
+	}
+	ids := make([]entity.RuntimeID, len(candidates))
+	for i, c := range candidates {
+		ids[i] = c.Runtime()
+	}
+	decision, err := gate.Bulk(ctx, tx, op, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]entity.ID[K], 0, len(decision.Allowed))
+	for _, id := range decision.Allowed {
+		v, err := entity.As[K](id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return &out, nil
+}
+
+// readyUnlessState is the default condition of a related row: state ready unless its filter
+// names a state.
 func readyUnlessState(named bool, col schema.Col[string]) search.Cond {
 	if named {
 		return search.Cond{}
@@ -76,65 +160,38 @@ func readyUnlessState(named bool, col schema.Col[string]) search.Cond {
 	return search.Eq(col, string(lifecycle.StateReady))
 }
 
-// scopeLimit limits the related rows of a scoped search to the users, projects and domains of
-// the scopes the caller may read, so a filter does not see a row of another scope. A nil
-// *scopeLimit (the global search) limits nothing.
-type scopeLimit struct {
-	users    []entity.UserID
-	projects []entity.ProjectID
-	domains  []entity.DomainID
-}
-
-// limitOf collects the ids of the granted scopes by type.
-func limitOf(scopes []entity.RuntimeID) *scopeLimit {
-	l := &scopeLimit{}
-	for _, sc := range scopes {
-		switch sc.Type {
-		case entity.UserKind{}.Type():
-			l.users = append(l.users, entity.NewID[entity.UserKind](sc.UUID))
-		case entity.ProjectKind{}.Type():
-			l.projects = append(l.projects, entity.NewID[entity.ProjectKind](sc.UUID))
-		case entity.DomainKind{}.Type():
-			l.domains = append(l.domains, entity.NewID[entity.DomainKind](sc.UUID))
-		}
+// policyLink is the link from the policy to the rows of a table whose foreign key column join is
+// the id of the policy and that are readable (the ids of limit, none for no limit).
+func policyLink[K entity.Kind](join schema.Col[entity.ResourcePolicyID], id schema.Col[entity.ID[K]], limit *[]entity.ID[K]) search.Link {
+	l := search.Link{Child: join, Parent: schema.ResourcePoliciesID}
+	if limit != nil {
+		l.Where = search.In(id, *limit)
 	}
 	return l
 }
 
-// usersRelation is the relation to the users of the policy, limited to the scopes of l.
-func usersRelation(l *scopeLimit, r query.Relation[resourcepolicy.UserFilter]) search.Cond {
-	var where search.Cond
-	if l != nil {
-		where = search.In(schema.UsersID, l.users)
-	}
+// usersRelation is the condition of the users filter of the policy.
+func usersRelation(limit *[]entity.UserID, r query.Relation[resourcepolicy.UserFilter]) search.Cond {
 	ready := func(f resourcepolicy.UserFilter) search.Cond {
 		return readyUnlessState(f.State != nil, schema.UsersState)
 	}
-	return relationCond(relationSpec[resourcepolicy.UserFilter]{link: policyLink(schema.UsersResourcePolicyID, where), child: userCond, ready: ready, stateCol: schema.UsersState}, r)
+	return search.NewRelation(userCond, policyLink(schema.UsersResourcePolicyID, schema.UsersID, limit)).WithDefault(ready).Cond(r)
 }
 
-// projectsRelation is the relation to the projects of the policy, limited to the scopes of l.
-func projectsRelation(l *scopeLimit, r query.Relation[resourcepolicy.ProjectFilter]) search.Cond {
-	var where search.Cond
-	if l != nil {
-		where = search.In(schema.ProjectsID, l.projects)
-	}
+// projectsRelation is the condition of the projects filter of the policy.
+func projectsRelation(limit *[]entity.ProjectID, r query.Relation[resourcepolicy.ProjectFilter]) search.Cond {
 	ready := func(f resourcepolicy.ProjectFilter) search.Cond {
 		return readyUnlessState(f.State != nil, schema.ProjectsState)
 	}
-	return relationCond(relationSpec[resourcepolicy.ProjectFilter]{link: policyLink(schema.ProjectsResourcePolicyID, where), child: projectCond, ready: ready, stateCol: schema.ProjectsState}, r)
+	return search.NewRelation(projectCond, policyLink(schema.ProjectsResourcePolicyID, schema.ProjectsID, limit)).WithDefault(ready).Cond(r)
 }
 
-// domainsRelation is the relation to the domains of the policy, limited to the scopes of l.
-func domainsRelation(l *scopeLimit, r query.Relation[resourcepolicy.DomainFilter]) search.Cond {
-	var where search.Cond
-	if l != nil {
-		where = search.In(schema.DomainsID, l.domains)
-	}
+// domainsRelation is the condition of the domains filter of the policy.
+func domainsRelation(limit *[]entity.DomainID, r query.Relation[resourcepolicy.DomainFilter]) search.Cond {
 	ready := func(f resourcepolicy.DomainFilter) search.Cond {
 		return readyUnlessState(f.State != nil, schema.DomainsState)
 	}
-	return relationCond(relationSpec[resourcepolicy.DomainFilter]{link: policyLink(schema.DomainsResourcePolicyID, where), child: domainCond, ready: ready, stateCol: schema.DomainsState}, r)
+	return search.NewRelation(domainCond, policyLink(schema.DomainsResourcePolicyID, schema.DomainsID, limit)).WithDefault(ready).Cond(r)
 }
 
 // nullableTime is search.Time for a nullable column: a not-equals matches the NULL rows.
