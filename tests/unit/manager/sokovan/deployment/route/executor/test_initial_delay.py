@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
+import pytest
 from dateutil.tz import tzutc
 
 from ai.backend.common.clients.valkey_client.valkey_schedule.types import (
@@ -20,6 +22,7 @@ from ai.backend.manager.data.deployment.types import (
     RouteData,
     RouteHealthStatus,
     RouteStatus,
+    RouteSubStatus,
     RouteTrafficStatus,
 )
 from ai.backend.manager.repositories.deployment.types.endpoint import RouteSessionKernelInfo
@@ -207,3 +210,55 @@ class TestSyncReplicaProbeTargets:
         mock_valkey_schedule.register_route_probe_targets_batch.assert_not_awaited()
         assert result.successes == []
         assert result.errors == []
+
+
+# =============================================================================
+# check_warming_up_health
+# =============================================================================
+
+
+@pytest.fixture
+def warming_up_route() -> RouteData:
+    return replace(
+        _make_route(
+            health_check=ModelHealthCheck(enable=True, path="/health", initial_delay=1800.0)
+        ),
+        status=RouteStatus.PROVISIONING,
+        sub_status=RouteSubStatus.WARMING_UP,
+        last_transition_at=datetime.fromtimestamp(1000, tz=tzutc()),
+    )
+
+
+class TestCheckWarmingUpHealth:
+    """Tests for the warming-up timeout of check_warming_up_health."""
+
+    async def test_timeout_reports_elapsed_and_initial_delay_as_hints(
+        self,
+        route_executor: RouteExecutor,
+        mock_deployment_repo: AsyncMock,
+        warming_up_route: RouteData,
+    ) -> None:
+        mock_deployment_repo.get_db_now = AsyncMock(
+            return_value=datetime.fromtimestamp(1000 + 1805, tz=tzutc())
+        )
+
+        result = await route_executor.check_warming_up_health([warming_up_route])
+
+        (error,) = result.errors
+        assert error.reason == "Route warming-up timed out waiting for healthy probe"
+        assert error.hints == {"elapsed_seconds": "1805", "initial_delay_seconds": "1800"}
+
+    async def test_within_initial_delay_reports_nothing(
+        self,
+        route_executor: RouteExecutor,
+        mock_deployment_repo: AsyncMock,
+        warming_up_route: RouteData,
+    ) -> None:
+        mock_deployment_repo.get_db_now = AsyncMock(
+            return_value=datetime.fromtimestamp(1000 + 60, tz=tzutc())
+        )
+
+        result = await route_executor.check_warming_up_health([warming_up_route])
+
+        assert result.errors == []
+        assert result.successes == []
