@@ -902,6 +902,11 @@ class SessionService:
                 SessionId(action.session_id),
                 kernel_loading_strategy=KernelLoadingStrategy.MAIN_KERNEL_ONLY,
             )
+            kernel = session.main_kernel
+            if kernel.container_id is None:
+                raise KernelNotReady(
+                    f"Kernel of the session has no container (kernel: {kernel.id}, kernel status: {kernel.status.name})"
+                )
             result = await self._agent_registry.download_single(session, owner_access_key, file)
         except (ValueError, FileNotFoundError) as e:
             raise InvalidAPIParameters("The file is not found.") from e
@@ -922,6 +927,11 @@ class SessionService:
             SessionId(action.session_id),
             kernel_loading_strategy=KernelLoadingStrategy.MAIN_KERNEL_ONLY,
         )
+        kernel = session.main_kernel
+        if kernel.container_id is None:
+            raise KernelNotReady(
+                f"Kernel of the session has no container (kernel: {kernel.id}, kernel status: {kernel.status.name})"
+            )
         try:
             if len(files) > 5:
                 raise VFolderBadRequest("Too many files (maximum 5 files allowed)")
