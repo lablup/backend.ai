@@ -214,25 +214,35 @@ func TestNewRejectsANegativeWaitTimeout(t *testing.T) {
 	}
 }
 
-func TestObserveKeepsAnAbsentReportThatHasAWaitReason(t *testing.T) {
-	k := newKernel()
-	s := &fakeStore{changed: []entity.KernelID{k}}
-	rt := &fakeRuntime{reports: []session.KernelReport{{Name: k.String(), State: session.ObservedAbsent, WaitReason: "ImagePullBackOff", At: time.Now()}}}
-	set, err := sessionmachine.Actions(s, rt)
-	if err != nil {
-		t.Fatalf("Actions: %v", err)
-	}
-	for _, a := range set.Kernels {
-		if a.State() != session.KernelPreparing {
-			continue
+func TestObserveKeepsAnAbsentReportWithAWaitReasonOnlyWhileWaiting(t *testing.T) {
+	for _, c := range []struct {
+		state session.KernelState
+		want  session.ObservedState
+	}{
+		{session.KernelPreparing, session.ObservedAbsent},
+		{session.KernelCreating, session.ObservedAbsent},
+		{session.KernelRunning, session.ObservedTerminated},
+		{session.KernelTerminating, session.ObservedTerminated},
+	} {
+		k := newKernel()
+		s := &fakeStore{changed: []entity.KernelID{k}}
+		rt := &fakeRuntime{reports: []session.KernelReport{{Name: k.String(), State: session.ObservedAbsent, WaitReason: "ImagePullBackOff", At: time.Now()}}}
+		set, err := sessionmachine.Actions(s, rt)
+		if err != nil {
+			t.Fatalf("Actions: %v", err)
 		}
-		rows := []sessionmachine.KernelRow{{ID: entity.RuntimeID{Type: kernelType(), UUID: k.UUID()}, State: session.KernelPreparing}}
-		if _, err := a.Apply(context.Background(), rows); err != nil {
-			t.Fatalf("Apply: %v", err)
+		for _, a := range set.Kernels {
+			if a.State() != c.state {
+				continue
+			}
+			rows := []sessionmachine.KernelRow{{ID: entity.RuntimeID{Type: kernelType(), UUID: k.UUID()}, State: c.state}}
+			if _, err := a.Apply(context.Background(), rows); err != nil {
+				t.Fatalf("%s: Apply: %v", c.state, err)
+			}
 		}
-	}
-	if len(s.reports) != 1 || s.reports[0].WaitReason != "ImagePullBackOff" {
-		t.Fatalf("recorded = %+v, want the report with its wait reason", s.reports)
+		if len(s.reports) != 1 || s.reports[0].State != c.want {
+			t.Fatalf("%s: recorded = %+v, want one report in state %s", c.state, s.reports, c.want)
+		}
 	}
 }
 

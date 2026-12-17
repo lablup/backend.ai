@@ -516,42 +516,6 @@ func (q *Queries) Current(ctx context.Context, db DBTX, ids []uuid.UUID) ([]Curr
 	return items, nil
 }
 
-const deletingKernels = `-- name: DeletingKernels :many
-SELECT k.id, k.session_id
-FROM kernels k
-WHERE k.session_id = ANY($1::uuid[]) AND k.is_current AND k.state = 'terminating'
-    AND NOT EXISTS (
-        SELECT 1 FROM runtime_objects o
-        WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state = 'terminated'
-    )
-ORDER BY k.session_id, k.id
-`
-
-type DeletingKernelsRow struct {
-	ID        uuid.UUID
-	SessionID entity.SessionID
-}
-
-func (q *Queries) DeletingKernels(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]DeletingKernelsRow, error) {
-	rows, err := db.Query(ctx, deletingKernels, sessionIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []DeletingKernelsRow{}
-	for rows.Next() {
-		var i DeletingKernelsRow
-		if err := rows.Scan(&i.ID, &i.SessionID); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const domainExceeds = `-- name: DomainExceeds :one
 SELECT (
     (p.max_concurrent_sessions IS NOT NULL AND (
@@ -2526,6 +2490,42 @@ func (q *Queries) TerminateTerminatingKernelsCandidates(ctx context.Context, db 
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const terminatingKernels = `-- name: TerminatingKernels :many
+SELECT k.id, k.session_id
+FROM kernels k
+WHERE k.session_id = ANY($1::uuid[]) AND k.is_current AND k.state = 'terminating'
+    AND NOT EXISTS (
+        SELECT 1 FROM runtime_objects o
+        WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state = 'terminated'
+    )
+ORDER BY k.session_id, k.id
+`
+
+type TerminatingKernelsRow struct {
+	ID        uuid.UUID
+	SessionID entity.SessionID
+}
+
+func (q *Queries) TerminatingKernels(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]TerminatingKernelsRow, error) {
+	rows, err := db.Query(ctx, terminatingKernels, sessionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TerminatingKernelsRow{}
+	for rows.Next() {
+		var i TerminatingKernelsRow
+		if err := rows.Scan(&i.ID, &i.SessionID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

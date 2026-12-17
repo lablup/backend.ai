@@ -708,7 +708,7 @@ JOIN vfolders v ON v.id = m.vfolder_id
 WHERE m.kernel_group_id = ANY(@group_ids::uuid[])
 ORDER BY m.kernel_group_id, m.mount_destination;
 
--- name: DeletingKernels :many
+-- name: TerminatingKernels :many
 SELECT k.id, k.session_id
 FROM kernels k
 WHERE k.session_id = ANY(@session_ids::uuid[]) AND k.is_current AND k.state = 'terminating'

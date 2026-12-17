@@ -28,7 +28,7 @@ func (sessionMachineSlot) register(w *reconcile.Worker, d machineDeps) error {
 	if err != nil {
 		return err
 	}
-	ses, err := sessionmachine.New(sessions, sessionmachine.Options{})
+	ses, err := sessionmachine.New(sessions, sessionmachine.Options{WaitTimeout: d.sessionWait})
 	if err != nil {
 		return err
 	}

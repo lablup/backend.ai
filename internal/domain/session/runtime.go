@@ -14,8 +14,9 @@ const KernelObjectKind = "kernel"
 // observed_state.
 type ObservedState string
 
-// The observed states of a kernel. Absent is not stored: the runtime does not know the
-// kernel.
+// The observed states of a kernel. Absent means the runtime does not know the kernel: the
+// observe Action stores it as terminated in running and terminating, and in preparing and
+// creating only when it carries a wait reason.
 const (
 	ObservedPrepared   ObservedState = "prepared"
 	ObservedRunning    ObservedState = "running"

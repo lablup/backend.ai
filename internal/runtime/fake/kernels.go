@@ -40,7 +40,8 @@ func NewKernels() *Kernels {
 	}
 }
 
-// PrepareKernel records the kernel as prepared on the agent of the request.
+// PrepareKernel records the kernel as prepared on the agent of the request. After HoldPrepare
+// it records the kernel as absent with the wait reason, so it is never reported prepared.
 func (k *Kernels) PrepareKernel(_ context.Context, r session.KernelRequest) (session.Reply, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()

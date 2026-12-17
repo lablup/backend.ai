@@ -113,8 +113,8 @@ type specScan struct {
 	hidden []string
 }
 
-// kernelSpecs reads the kernel specs the scan selects. DataGID and the path of a mount in its
-// volume are left empty: no column holds them yet.
+// kernelSpecs reads the kernel specs the scan selects. VolumePath is filled by BAI-2454 (the
+// relative path of the vfolder) and DataGID by BAI-2449 (from the runtime config).
 func (s *Store) kernelSpecs(ctx context.Context, db sqlgen.DBTX, sc specScan) ([]session.KernelRequest, error) {
 	rows, err := s.q.KernelSpecs(ctx, db, sqlgen.KernelSpecsParams{SessionIds: sessionUUIDs(sc.ids), State: string(sc.state), HiddenStates: sc.hidden})
 	if err != nil {
@@ -197,12 +197,12 @@ func (s *Store) kernelSpecs(ctx context.Context, db sqlgen.DBTX, sc specScan) ([
 	return out, nil
 }
 
-// TerminateRequests returns the kernels of the sessions whose deletion the runtime has not
+// TerminateRequests returns the kernels of the sessions whose termination the runtime has not
 // reported.
 func (s *Store) TerminateRequests(ctx context.Context, ids []entity.SessionID) ([]session.KernelRef, error) {
-	rows, err := s.q.DeletingKernels(ctx, s.pool, sessionUUIDs(ids))
+	rows, err := s.q.TerminatingKernels(ctx, s.pool, sessionUUIDs(ids))
 	if err != nil {
-		return nil, fmt.Errorf("read the kernels to delete: %w", err)
+		return nil, fmt.Errorf("read the kernels to terminate: %w", err)
 	}
 	out := make([]session.KernelRef, 0, len(rows))
 	for _, r := range rows {

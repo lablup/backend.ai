@@ -71,6 +71,9 @@ type Options struct {
 	// Machine tunes the Machine of every entity type. A zero field takes its default:
 	// Workers 4, Batch 64, Backoff 1s up to 5m, PollInterval 1m, ScanGap 100ms.
 	Machine reconcile.Options
+	// SessionWaitTimeout is how long a session may stay in preparing or creating before it
+	// fails. Zero means the default of the session Machine (10m).
+	SessionWaitTimeout time.Duration
 	// AgentHeartbeatTimeout is how long an agent may stay silent before it is LOST. Zero means 1m.
 	AgentHeartbeatTimeout time.Duration
 	// AgentCheckInterval is the time between two checks of the agent heartbeats. Zero means 10s.
@@ -107,6 +110,7 @@ type Completed struct {
 	shutdownTimeout time.Duration
 	reconcile       reconcile.Config
 	machine         reconcile.Options
+	sessionWait     time.Duration
 	listen          listenstore.Options
 	secrets         *secret.Pool
 	agentLost       agentlost.Options
@@ -125,6 +129,9 @@ func (o Options) Complete() (Completed, error) {
 	}
 	if o.ShutdownTimeout == 0 {
 		o.ShutdownTimeout = defaultShutdownTimeout
+	}
+	if o.SessionWaitTimeout < 0 {
+		return Completed{}, fmt.Errorf("session wait timeout must not be negative: %s", o.SessionWaitTimeout)
 	}
 	if o.LeaseTTL < 0 || o.AcquireDelay < 0 {
 		return Completed{}, fmt.Errorf("lease ttl and acquire delay must not be negative: %s, %s", o.LeaseTTL, o.AcquireDelay)
@@ -189,7 +196,8 @@ func (o Options) Complete() (Completed, error) {
 			PollInterval: cmp.Or(o.Machine.PollInterval, defaultPollInterval),
 			ScanGap:      cmp.Or(o.Machine.ScanGap, defaultScanGap),
 		},
-		listen: o.Listen,
+		sessionWait: o.SessionWaitTimeout,
+		listen:      o.Listen,
 		agentLost: agentlost.Options{
 			HeartbeatTimeout: cmp.Or(o.AgentHeartbeatTimeout, defaultAgentHeartbeatTimeout),
 			CheckInterval:    cmp.Or(o.AgentCheckInterval, defaultAgentCheckInterval),
@@ -265,6 +273,7 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 		pool:        pool,
 		wake:        wake,
 		opts:        c.machine,
+		sessionWait: c.sessionWait,
 		secrets:     c.secrets,
 		metricStore: c.metricStore,
 		registry:    registry,

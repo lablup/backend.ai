@@ -162,9 +162,11 @@ type KernelOutcome struct {
 // return and, for the transition `fail`, how long a session may stay in preparing or creating
 // before it fails (zero turns the timeout off).
 type Scan struct {
-	Base        time.Duration
-	Maximum     time.Duration
-	Limit       int
+	Base    time.Duration
+	Maximum time.Duration
+	Limit   int
+	// WaitTimeout is the wait timeout of the transition `fail`. Zero turns the timeout off in
+	// the store; the Machine fills it from Options.WaitTimeout, where zero means the default.
 	WaitTimeout time.Duration
 }
 

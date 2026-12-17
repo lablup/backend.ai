@@ -9,12 +9,13 @@
 //
 // The Actions start the external operations through Runtime and record the answers:
 //
-//   - prepare_kernels (preparing, `PrepareKernel` takes the whole kernel spec), create_kernels (creating) and terminate_kernels (stopping,
-//     terminating) of a session. An answer that gives up on a kernel is observed as failed and
+//   - prepare_kernels (preparing, `PrepareKernel` takes the whole kernel spec), create_kernels
+//     (creating) and terminate_kernels (stopping, terminating) of a session. An answer that gives up on a kernel is observed as failed and
 //     the Action returns Applied; a failed call is a failure row and Retry.
 //   - observe of a kernel (preparing, creating, running, terminating) reads the report of the
 //     runtime. Applied when an observed state changed, Done otherwise. A running or terminating
-//     kernel the runtime does not know is observed as terminated.
+//     kernel the runtime does not know is observed as terminated. In preparing and creating, an
+//     absent report is recorded only when it carries a wait reason.
 //
 // Without a Runtime the Machines have no Actions: the reports come from the API.
 package sessionmachine

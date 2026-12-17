@@ -55,7 +55,8 @@ const DefaultWaitTimeout = 10 * time.Minute
 // Options tunes the Machine.
 type Options struct {
 	// WaitTimeout is how long a session may stay in preparing or creating, counted from the
-	// time of its last state change, before `fail` moves it. Zero means DefaultWaitTimeout.
+	// time of its last state change, before `fail` moves it. Zero means DefaultWaitTimeout, not
+	// no timeout: the store reads zero as off, so the Machine never passes it.
 	WaitTimeout time.Duration
 }
 
