@@ -8,7 +8,7 @@ WHERE v.id = ANY(@ids::uuid[]);
 SELECT v.id
 FROM vfolders v
 WHERE v.state = 'creating' AND v.source_vfolder_id IS NULL
-    AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'create:' || v.id::text AND o.observed_state IS NOT NULL)
+    AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'create_folder:' || v.id::text AND o.observed_state IS NOT NULL)
     AND NOT EXISTS (
         SELECT 1
         FROM (
@@ -30,7 +30,7 @@ LIMIT @lim;
 SELECT v.id
 FROM vfolders v
 WHERE v.state = 'creating' AND v.source_vfolder_id IS NOT NULL
-    AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'clone:' || v.id::text AND o.observed_state IS NOT NULL)
+    AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'clone_folder:' || v.id::text AND o.observed_state IS NOT NULL)
     AND NOT EXISTS (
         SELECT 1
         FROM (
@@ -52,7 +52,7 @@ LIMIT @lim;
 SELECT v.id
 FROM vfolders v
 WHERE v.state = 'purging' AND v.unmanaged_path IS NULL
-    AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'delete:' || v.id::text AND o.observed_state IN ('running', 'succeeded'))
+    AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'purge_folder:' || v.id::text AND o.observed_state IN ('running', 'succeeded'))
     AND NOT EXISTS (SELECT 1 FROM vfolders c WHERE c.source_vfolder_id = v.id AND c.state = 'creating')
     AND (v.force_requested_at IS NOT NULL OR NOT EXISTS (
             SELECT 1 FROM kernel_group_vfolder_mounts m
@@ -79,7 +79,7 @@ LIMIT @lim;
 SELECT v.id
 FROM vfolders v
 WHERE v.state = 'creating' AND v.desired_state IS NULL
-    AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = CASE WHEN v.source_vfolder_id IS NULL THEN 'create:' ELSE 'clone:' END || v.id::text AND o.observed_state = 'succeeded')
+    AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = CASE WHEN v.source_vfolder_id IS NULL THEN 'create_folder:' ELSE 'clone_folder:' END || v.id::text AND o.observed_state = 'succeeded')
     AND NOT EXISTS (
         SELECT 1
         FROM (
@@ -101,7 +101,7 @@ LIMIT @lim;
 SELECT v.id
 FROM vfolders v
 WHERE v.state = 'creating' AND v.desired_state IS NULL
-    AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = CASE WHEN v.source_vfolder_id IS NULL THEN 'create:' ELSE 'clone:' END || v.id::text AND o.observed_state = 'failed')
+    AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = CASE WHEN v.source_vfolder_id IS NULL THEN 'create_folder:' ELSE 'clone_folder:' END || v.id::text AND o.observed_state = 'failed')
     AND NOT EXISTS (
         SELECT 1
         FROM (
@@ -144,7 +144,7 @@ LIMIT @lim;
 SELECT v.id
 FROM vfolders v
 WHERE v.desired_state = 'purged' AND v.state = 'purging'
-    AND (v.unmanaged_path IS NOT NULL OR EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'delete:' || v.id::text AND o.observed_state = 'succeeded'))
+    AND (v.unmanaged_path IS NOT NULL OR EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'purge_folder:' || v.id::text AND o.observed_state = 'succeeded'))
     AND NOT EXISTS (SELECT 1 FROM vfolders c WHERE c.source_vfolder_id = v.id AND c.state = 'creating')
     AND (v.force_requested_at IS NOT NULL OR NOT EXISTS (
             SELECT 1 FROM kernel_group_vfolder_mounts m
@@ -170,7 +170,7 @@ LIMIT @lim;
 UPDATE vfolders v
 SET state = 'ready', updated_at = now()
 WHERE v.id = ANY(@ids::uuid[]) AND v.state = 'creating' AND v.desired_state IS NULL
-    AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = CASE WHEN v.source_vfolder_id IS NULL THEN 'create:' ELSE 'clone:' END || v.id::text AND o.observed_state = 'succeeded')
+    AND EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = CASE WHEN v.source_vfolder_id IS NULL THEN 'create_folder:' ELSE 'clone_folder:' END || v.id::text AND o.observed_state = 'succeeded')
 RETURNING v.id;
 
 -- name: FailCreate :many
@@ -178,7 +178,7 @@ UPDATE vfolders v
 SET state = 'failed', updated_at = now()
 FROM runtime_objects o
 WHERE v.id = ANY(@ids::uuid[]) AND v.state = 'creating' AND v.desired_state IS NULL
-    AND o.external_kind = 'storage_operation' AND o.external_id = CASE WHEN v.source_vfolder_id IS NULL THEN 'create:' ELSE 'clone:' END || v.id::text AND o.observed_state = 'failed'
+    AND o.external_kind = 'storage_operation' AND o.external_id = CASE WHEN v.source_vfolder_id IS NULL THEN 'create_folder:' ELSE 'clone_folder:' END || v.id::text AND o.observed_state = 'failed'
 RETURNING v.id, o.observed;
 
 -- name: BeginPurge :many
@@ -200,7 +200,7 @@ SELECT v.id
 FROM vfolders v
 WHERE v.id = ANY(@ids::uuid[])
     AND (
-        (v.unmanaged_path IS NULL AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'delete:' || v.id::text AND o.observed_state = 'succeeded'))
+        (v.unmanaged_path IS NULL AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'storage_operation' AND o.external_id = 'purge_folder:' || v.id::text AND o.observed_state = 'succeeded'))
         OR EXISTS (SELECT 1 FROM vfolders c WHERE c.source_vfolder_id = v.id AND c.state = 'creating')
         OR (v.force_requested_at IS NULL AND EXISTS (
             SELECT 1 FROM kernel_group_vfolder_mounts m
@@ -224,8 +224,8 @@ WHERE id = @id AND state = 'purging';
 
 -- name: LoadOperations :many
 -- The folder of each vfolder of ids, the folder of its source, and the limit of the quota scope of the owner (the policy of the user of a personal project, else of the project).
-SELECT v.id, v.quota_scope_id, v.storage_volume_id, sv.name AS volume_name,
-    v.source_vfolder_id, src.quota_scope_id AS source_quota_scope_id, src.storage_volume_id AS source_storage_volume_id, ssv.name AS source_volume_name,
+SELECT v.id, v.quota_scope_id, v.storage_volume_id, sv.name AS volume_name, v.relative_path,
+    v.source_vfolder_id, src.quota_scope_id AS source_quota_scope_id, src.storage_volume_id AS source_storage_volume_id, ssv.name AS source_volume_name, src.relative_path AS source_relative_path,
     COALESCE((
         SELECT sp.max_quota_scope_size
         FROM storage_policies sp
@@ -248,6 +248,12 @@ WHERE v.state = @state::text
     AND EXISTS (
         SELECT 1 FROM runtime_objects o
         WHERE o.external_kind = 'storage_operation' AND o.observed_state = 'running'
-            AND o.external_id IN ('create:' || v.id::text, 'clone:' || v.id::text, 'delete:' || v.id::text))
+            AND o.external_id IN ('create_folder:' || v.id::text, 'clone_folder:' || v.id::text, 'purge_folder:' || v.id::text))
 ORDER BY v.id
 LIMIT @lim;
+
+-- name: RecordRelativePath :execrows
+-- The path the Storage Proxy reported for the folder of a creating vfolder. A recorded path stays.
+UPDATE vfolders
+SET relative_path = @relative_path::text, updated_at = now()
+WHERE id = @id AND state = 'creating' AND relative_path IS NULL;
