@@ -456,6 +456,34 @@ func (q *Queries) CreateSessionDependencies(ctx context.Context, db DBTX, arg Cr
 	return err
 }
 
+const endUserDirectoryAttempts = `-- name: EndUserDirectoryAttempts :exec
+UPDATE storage_proxy_attempts a
+SET dead = true, updated_at = now()
+FROM runtime_objects o, vfolder_user_directories d
+WHERE d.id = ANY($1::uuid[]) AND a.runtime_object_id = o.id
+    AND o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text
+`
+
+// The attempt of the earlier operation of a reset user directory is dead, so the Storage Proxy client requests the next attempt.
+func (q *Queries) EndUserDirectoryAttempts(ctx context.Context, db DBTX, ids []uuid.UUID) error {
+	_, err := db.Exec(ctx, endUserDirectoryAttempts, ids)
+	return err
+}
+
+const forgetUserDirectoryOperations = `-- name: ForgetUserDirectoryOperations :exec
+UPDATE runtime_objects o
+SET observed_state = NULL, observed_at = NULL, observed = '{}'
+FROM vfolder_user_directories d
+WHERE d.id = ANY($1::uuid[])
+    AND o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text
+`
+
+// The report of the earlier operation of a reset user directory is not the report of the next one: the observation is cleared.
+func (q *Queries) ForgetUserDirectoryOperations(ctx context.Context, db DBTX, ids []uuid.UUID) error {
+	_, err := db.Exec(ctx, forgetUserDirectoryOperations, ids)
+	return err
+}
+
 const getCreateDomain = `-- name: GetCreateDomain :one
 SELECT d.resource_policy_id, d.session_profile_id
 FROM domains d
@@ -1625,6 +1653,44 @@ func (q *Queries) ProjectsOfDomains(ctx context.Context, db DBTX, domainIds []uu
 	return items, nil
 }
 
+const recordUserDirectories = `-- name: RecordUserDirectories :many
+INSERT INTO vfolder_user_directories (vfolder_id, user_id, state)
+SELECT DISTINCT v.id, $1::uuid, 'creating'
+FROM kernel_groups g
+JOIN kernel_group_vfolder_mounts m ON m.kernel_group_id = g.id
+JOIN vfolders v ON v.id = m.vfolder_id AND v.name = '.local' AND v.state = 'ready'
+JOIN projects p ON p.id = v.project_id AND p.type <> 'personal'
+WHERE g.session_id = $2
+ON CONFLICT (vfolder_id, user_id) DO NOTHING
+RETURNING id
+`
+
+type RecordUserDirectoriesParams struct {
+	UserID    uuid.UUID
+	SessionID entity.SessionID
+}
+
+// The user directories of the user in the `.local` vfolders of projects the session mounts that are ready: a missing one is made creating. It returns the rows it made.
+func (q *Queries) RecordUserDirectories(ctx context.Context, db DBTX, arg RecordUserDirectoriesParams) ([]entity.UserDirectoryID, error) {
+	rows, err := db.Query(ctx, recordUserDirectories, arg.UserID, arg.SessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.UserDirectoryID{}
+	for rows.Next() {
+		var id entity.UserDirectoryID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const requestStartSession = `-- name: RequestStartSession :one
 UPDATE sessions
 SET desired_state = 'running',
@@ -1869,6 +1935,47 @@ func (q *Queries) RequestTerminateSession(ctx context.Context, db DBTX, arg Requ
 		&i.ReplicaID,
 	)
 	return i, err
+}
+
+const resetUserDirectories = `-- name: ResetUserDirectories :many
+UPDATE vfolder_user_directories d
+SET state = 'creating', failure_code = NULL, updated_at = now()
+WHERE d.user_id = $1::uuid AND d.state = 'failed' AND d.failure_code IS DISTINCT FROM $2::text
+    AND d.vfolder_id IN (
+        SELECT v.id
+        FROM kernel_groups g
+        JOIN kernel_group_vfolder_mounts m ON m.kernel_group_id = g.id
+        JOIN vfolders v ON v.id = m.vfolder_id AND v.name = '.local' AND v.state = 'ready'
+        JOIN projects p ON p.id = v.project_id AND p.type <> 'personal'
+        WHERE g.session_id = $3)
+RETURNING d.id
+`
+
+type ResetUserDirectoriesParams struct {
+	UserID        uuid.UUID
+	OwnerMismatch string
+	SessionID     entity.SessionID
+}
+
+// The failed user directories of the user in the `.local` vfolders of projects the session mounts that are ready, except one the Storage Proxy reported as another owner (the operator handles it), are set back to creating. It returns the rows it reset.
+func (q *Queries) ResetUserDirectories(ctx context.Context, db DBTX, arg ResetUserDirectoriesParams) ([]entity.UserDirectoryID, error) {
+	rows, err := db.Query(ctx, resetUserDirectories, arg.UserID, arg.OwnerMismatch, arg.SessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.UserDirectoryID{}
+	for rows.Next() {
+		var id entity.UserDirectoryID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const sumCurrentAllocations = `-- name: SumCurrentAllocations :many
