@@ -18,9 +18,8 @@
 //     of the scope (a domain, a project or a user reads the groups related to it), and
 //     ListUnderGroups is the list of ResourceGroup.agents. GlobalAggregate counts the agents by
 //     status, resource group, schedulable and architecture.
-//   - InstalledImages and InstalledAgents read agent_image_relations: the image ids of an
-//     agent, and the agents an image is installed on. The images of an agent are searched by
-//     the image store (SearchInstalled).
+//   - InstalledAgents reads agent_image_relations: the agents an image is installed on. The
+//     images of an agent are searched by the image store (SearchInstalled).
 //   - ResourceGlobalSearch, ResourceScopedSearch (the READ of each agent), ResourceGlobalAggregate and
 //     ResourceScopedAggregates read the agent resources. A filter on the slot name, resource group,
 //     status or schedulable takes equals and in, and the aggregate does not group by resource group.

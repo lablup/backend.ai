@@ -334,6 +334,32 @@ func (q *Queries) GetAppConfigFragment(ctx context.Context, db DBTX, id entity.A
 	return i, err
 }
 
+const listAppConfigDefinitionIDs = `-- name: ListAppConfigDefinitionIDs :many
+SELECT id
+FROM app_config_definitions
+ORDER BY id
+`
+
+func (q *Queries) ListAppConfigDefinitionIDs(ctx context.Context, db DBTX) ([]entity.AppConfigDefinitionID, error) {
+	rows, err := db.Query(ctx, listAppConfigDefinitionIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.AppConfigDefinitionID{}
+	for rows.Next() {
+		var id entity.AppConfigDefinitionID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockAppConfigAllowListItem = `-- name: LockAppConfigAllowListItem :one
 SELECT id, definition_id, scope_type, rank, created_at, updated_at
 FROM app_config_allow_list

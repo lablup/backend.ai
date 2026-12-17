@@ -6,7 +6,10 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/appconfig"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 )
 
 func eqString(s string) *query.StringFilter { return &query.StringFilter{Equals: &s} }
@@ -64,20 +67,62 @@ func TestFragmentSearchByDefinitionFindsTheFragmentsOfTheDefinition(t *testing.T
 	}
 }
 
-func TestFragmentSearchByTheLabelsOfTheDefinition(t *testing.T) {
+func TestScopedFragmentSearchByDefinitionIgnoresTheDefinitionsTheCallerCannotRead(t *testing.T) {
 	e := newEnv(t)
-	tagged := e.publicFragment(t, "tagged", `{}`)
-	e.publicFragment(t, "plain", `{}`)
-	e.label(t, string(appconfig.DefinitionType()), tagged.DefinitionID.UUID())
-	f := appconfig.FragmentFilter{Definition: &query.Relation[appconfig.DefinitionFilter]{
-		Some: &appconfig.DefinitionFilter{Labels: withLabel()},
-	}}
-	res, err := e.fragments.GlobalSearch(e.admin, appconfig.FragmentSearchInput{Filter: f})
+	def, err := e.defs.Create(e.admin, appconfig.DefinitionCreateInput{Name: "ui"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Items) != 1 || res.Items[0].ID != tagged.ID {
-		t.Fatalf("fragments = %+v, want only the fragment of the labelled definition", res.Items)
+	scope := uuid.Must(uuid.NewV7())
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO virtual_entities (entity_type, entity_id) VALUES ($1, $2)`, string(appconfig.ScopeDomain), scope); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(),
+		`INSERT INTO app_config_fragments (definition_id, scope_type, scope_id, settings) VALUES ($1, $2, $3, '{}'::jsonb)`,
+		def.ID.UUID(), string(appconfig.ScopeDomain), scope); err != nil {
+		t.Fatal(err)
+	}
+	// The user reads the fragments of the scope and no definition.
+	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
+	var role uuid.UUID
+	if err := e.pool.QueryRow(t.Context(),
+		`INSERT INTO roles (name, source, state, scope_type, scope_id) VALUES ($1, 'custom', 'ready', $2, $3) RETURNING id`,
+		"role-"+scope.String(), string(appconfig.ScopeDomain), scope).Scan(&role); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`,
+		role, string(appconfig.FragmentType()), int16(rbac.PermissionRead)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, user.UUID(), role); err != nil {
+		t.Fatal(err)
+	}
+	ctx := requestctx.WithActor(userCtx(rbac.User), requestctx.UserActor(requestctx.ActorUser{ID: user, Role: rbac.User}, requestctx.ActorUser{ID: user, Role: rbac.User}))
+	in := func(f appconfig.FragmentFilter) appconfig.FragmentScopedSearchInput {
+		return appconfig.FragmentScopedSearchInput{
+			Scope:               appconfig.FragmentScope{Type: appconfig.ScopeDomain, ID: scope},
+			FragmentSearchInput: appconfig.FragmentSearchInput{Filter: f},
+		}
+	}
+	some := appconfig.FragmentFilter{Definition: &query.Relation[appconfig.DefinitionFilter]{Some: &appconfig.DefinitionFilter{Name: eqString("ui")}}}
+	none := appconfig.FragmentFilter{Definition: &query.Relation[appconfig.DefinitionFilter]{None: &appconfig.DefinitionFilter{Name: eqString("ui")}}}
+
+	res, err := e.fragments.ScopedSearch(ctx, in(appconfig.FragmentFilter{}))
+	if err != nil || len(res.Items) != 1 {
+		t.Fatalf("no filter = %+v, %v; want the fragment of the scope", res, err)
+	}
+	res, err = e.fragments.ScopedSearch(ctx, in(some))
+	if err != nil || len(res.Items) != 0 {
+		t.Fatalf("some = %+v, %v; want no fragment: the definition is not readable", res, err)
+	}
+	res, err = e.fragments.ScopedSearch(ctx, in(none))
+	if err != nil || len(res.Items) != 1 {
+		t.Fatalf("none = %+v, %v; want the fragment: no readable definition matches", res, err)
+	}
+	// A superadmin reads every definition.
+	res, err = e.fragments.ScopedSearch(e.admin, in(some))
+	if err != nil || len(res.Items) != 1 {
+		t.Fatalf("superadmin some = %+v, %v; want the fragment of the definition", res, err)
 	}
 }
 

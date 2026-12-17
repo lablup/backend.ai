@@ -1,16 +1,19 @@
 package appconfigstore
 
 import (
+	"github.com/google/uuid"
+
 	"strings"
 	"testing"
 
 	"github.com/lablup/backend.ai/internal/domain/appconfig"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
-func fragmentSQL(t *testing.T, f appconfig.FragmentFilter) string {
+func fragmentSQL(t *testing.T, f appconfig.FragmentFilter, readable *[]entity.AppConfigDefinitionID) string {
 	t.Helper()
 	spec, err := search.NewSpec(search.SpecOptions{
 		Table: schema.AppConfigFragments, Entity: appconfig.FragmentType(),
@@ -19,7 +22,7 @@ func fragmentSQL(t *testing.T, f appconfig.FragmentFilter) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st, err := spec.Statement(search.Query{Columns: []schema.AnyCol{schema.AppConfigFragmentsID}, Where: fragmentFilterCond(f)})
+	st, err := spec.Statement(search.Query{Columns: []schema.AnyCol{schema.AppConfigFragmentsID}, Where: fragmentFilterCond(f, readable)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +33,7 @@ func TestFragmentDefinitionRelationSQL(t *testing.T) {
 	name := "ui"
 	sql := fragmentSQL(t, appconfig.FragmentFilter{Definition: &query.Relation[appconfig.DefinitionFilter]{
 		Some: &appconfig.DefinitionFilter{Name: &query.StringFilter{Equals: &name}},
-	}})
+	}}, nil)
 	want := `EXISTS (SELECT 1 FROM "app_config_definitions" AS "r1" WHERE "r1"."id" = "app_config_fragments"."definition_id" AND `
 	if !strings.Contains(sql, want) {
 		t.Errorf("sql = %s, want it to hold %s", sql, want)
@@ -41,18 +44,20 @@ func TestFragmentLabelsSQL(t *testing.T) {
 	key := "env"
 	sql := fragmentSQL(t, appconfig.FragmentFilter{Labels: &query.EntityLabelRelationFilter{
 		Some: &query.EntityLabelFilter{Key: &query.StringFilter{Equals: &key}},
-	}})
-	if !strings.Contains(sql, `"entity_labels"`) || !strings.Contains(sql, `"app_config_fragments"."id"`) {
-		t.Errorf("sql = %s, want a condition on the labels of the fragment", sql)
+	}}, nil)
+	want := `EXISTS (SELECT 1 FROM "entity_labels" WHERE "entity_labels"."entity_id" = "app_config_fragments"."id" AND ("entity_labels"."entity_type" = $1 AND ("entity_labels"."key" = $2)))`
+	if !strings.Contains(sql, want) {
+		t.Errorf("sql = %s, want it to hold %s", sql, want)
 	}
 }
 
-func TestLabelsOfTheDefinitionOfAFragmentReadTheDefinitionRow(t *testing.T) {
-	key := "env"
+func TestFragmentDefinitionRelationKeepsTheReadableDefinitions(t *testing.T) {
+	id := entity.NewID[entity.AppConfigDefinitionKind](uuid.Must(uuid.NewV7()))
+	name := "ui"
 	sql := fragmentSQL(t, appconfig.FragmentFilter{Definition: &query.Relation[appconfig.DefinitionFilter]{
-		Some: &appconfig.DefinitionFilter{Labels: &query.EntityLabelRelationFilter{Some: &query.EntityLabelFilter{Key: &query.StringFilter{Equals: &key}}}},
-	}})
-	if !strings.Contains(sql, `"r1"."id"`) || !strings.Contains(sql, `"entity_labels"`) {
-		t.Errorf("sql = %s, want the labels read through the id of the definition row", sql)
+		Some: &appconfig.DefinitionFilter{Name: &query.StringFilter{Equals: &name}},
+	}}, &[]entity.AppConfigDefinitionID{id})
+	if !strings.Contains(sql, `"app_config_definitions"."id" IN`) && !strings.Contains(sql, `"id" = ANY`) {
+		t.Errorf("sql = %s, want the related definitions limited to the readable ones", sql)
 	}
 }

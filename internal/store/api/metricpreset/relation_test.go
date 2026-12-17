@@ -3,6 +3,7 @@ package metricpresetstore_test
 import (
 	"testing"
 
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/metricpreset"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
@@ -46,5 +47,30 @@ func TestSearchByTheCategoryOfThePreset(t *testing.T) {
 		if got := names(c.rel); len(got) != 1 || got[0] != c.want {
 			t.Errorf("%s: presets = %v, want only %s", label, got, c.want)
 		}
+	}
+}
+
+func TestEveryOnTheCategoryMatchesThePresetsWithoutACategory(t *testing.T) {
+	e := newEnv(t)
+	gpu, cpu := e.category(t, "gpu"), e.category(t, "cpu")
+	for name, id := range map[string]*entity.MetricPresetCategoryID{"without": nil, "gpu": &gpu, "cpu": &cpu} {
+		in := template()
+		in.Name = name
+		in.CategoryID = id
+		if _, err := e.store.Create(e.admin, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := query.Relation[metricpreset.CategoryFilter]{Every: &metricpreset.CategoryFilter{Name: stringEq("gpu")}}
+	res, err := e.store.GlobalSearch(e.admin, metricpreset.SearchInput{Filter: metricpreset.Filter{Category: &r}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, v := range res.Items {
+		got[v.Name] = true
+	}
+	if len(got) != 2 || !got["without"] || !got["gpu"] {
+		t.Fatalf("every = %v, want the preset without a category and the one of gpu", got)
 	}
 }

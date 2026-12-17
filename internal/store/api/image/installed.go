@@ -20,8 +20,8 @@ import (
 // SearchInstalled searches the images installed on an agent (the rows of agent_image_relations
 // of the agent) with the filter, the order and the page of the input. It needs the READ of the
 // agent, and an image the acting user may not read (the READ of BulkGet) is not in the result.
-// The images are not limited to the ready ones: a filter with no state condition returns the
-// installed images of every state, as BulkGet reads them. A read records no audit entry.
+// A filter with no state condition returns the ready images only, as the image search does.
+// A read records no audit entry.
 func (s *Store) SearchInstalled(ctx context.Context, id entity.AgentID, in image.SearchInput) (query.Result[image.Image], error) {
 	return pipeline.Read(ctx, s.std.Pipeline, installedSearchRead{s: s, agent: id, in: in})
 }
@@ -45,7 +45,7 @@ func (r installedSearchRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Gra
 	if err != nil {
 		return query.Result[image.Image]{}, err
 	}
-	q := search.Query{Where: installedCond(r.agent, s.filterCond(r.in.Filter)), Order: order, Page: r.in.Page, Columns: searchColumns(), Skip: r.in.Skip}
+	q := search.Query{Where: installedCond(r.agent, s.withDefaultState(r.in.Filter)), Order: order, Page: r.in.Page, Columns: searchColumns(), Skip: r.in.Skip}
 	readable, err := s.readableInstalled(ctx, tx, r.agent)
 	if err != nil {
 		return query.Result[image.Image]{}, err

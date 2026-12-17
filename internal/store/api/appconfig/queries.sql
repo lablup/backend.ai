@@ -113,6 +113,11 @@ JOIN app_config_definitions d ON d.id = u.definition_id;
 DELETE FROM app_config_fragments
 WHERE id = @id;
 
+-- name: ListAppConfigDefinitionIDs :many
+SELECT id
+FROM app_config_definitions
+ORDER BY id;
+
 -- name: NamesOfAppConfigDefinitions :many
 SELECT id, name
 FROM app_config_definitions

@@ -117,7 +117,9 @@ func allowListFilterConds(fs []appconfig.AllowListItemFilter) []search.Cond {
 	return out
 }
 
-func fragmentFilterCond(f appconfig.FragmentFilter) search.Cond {
+// fragmentFilterCond turns a fragment filter into a condition. A nil readable leaves the
+// definition relation as it is; a set one keeps the definitions in it only.
+func fragmentFilterCond(f appconfig.FragmentFilter, readable *[]entity.AppConfigDefinitionID) search.Cond {
 	var cs []search.Cond
 	if f.EntityID != nil {
 		cs = append(cs, uuidCond(schema.AppConfigFragmentsID, *f.EntityID))
@@ -141,24 +143,24 @@ func fragmentFilterCond(f appconfig.FragmentFilter) search.Cond {
 		cs = append(cs, search.Labels(appconfig.FragmentType(), *f.Labels))
 	}
 	if f.Definition != nil {
-		cs = append(cs, definitionRelation().Cond(*f.Definition))
+		cs = append(cs, definitionRelation(readable).Cond(*f.Definition))
 	}
 	if len(f.And) > 0 {
-		cs = append(cs, search.And(fragmentFilterConds(f.And)...))
+		cs = append(cs, search.And(fragmentFilterConds(f.And, readable)...))
 	}
 	if len(f.Or) > 0 {
-		cs = append(cs, search.Or(fragmentFilterConds(f.Or)...))
+		cs = append(cs, search.Or(fragmentFilterConds(f.Or, readable)...))
 	}
 	if len(f.Not) > 0 {
-		cs = append(cs, search.Not(search.Or(fragmentFilterConds(f.Not)...)))
+		cs = append(cs, search.Not(search.Or(fragmentFilterConds(f.Not, readable)...)))
 	}
 	return search.And(cs...)
 }
 
-func fragmentFilterConds(fs []appconfig.FragmentFilter) []search.Cond {
+func fragmentFilterConds(fs []appconfig.FragmentFilter, readable *[]entity.AppConfigDefinitionID) []search.Cond {
 	out := make([]search.Cond, len(fs))
 	for i, f := range fs {
-		out[i] = fragmentFilterCond(f)
+		out[i] = fragmentFilterCond(f, readable)
 	}
 	return out
 }
@@ -214,9 +216,12 @@ func enumCond(col schema.Col[string], f query.EnumFilter[appconfig.ScopeType]) s
 }
 
 // definitionRelation registers the definition of a fragment: the to-one relation from the
-// definition id of the fragment to the definition row, whose conditions read its labels.
-func definitionRelation() search.Relation[appconfig.DefinitionFilter] {
-	return search.NewRelation(definitionFilterCond, search.Link{
-		Child: schema.AppConfigDefinitionsID, Parent: schema.AppConfigFragmentsDefinitionID, ID: schema.AppConfigDefinitionsID,
-	})
+// definition id of the fragment to the definition row. A non-nil readable limits the related
+// rows to those definitions.
+func definitionRelation(readable *[]entity.AppConfigDefinitionID) search.Relation[appconfig.DefinitionFilter] {
+	link := search.Link{Child: schema.AppConfigDefinitionsID, Parent: schema.AppConfigFragmentsDefinitionID}
+	if readable != nil {
+		link.Where = search.In(schema.AppConfigDefinitionsID, *readable)
+	}
+	return search.NewRelation(definitionFilterCond, link)
 }

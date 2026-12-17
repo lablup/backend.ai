@@ -298,33 +298,6 @@ func (q *Queries) InsertAgentImagePurgeImages(ctx context.Context, db DBTX, arg 
 	return err
 }
 
-const listAgentImageIDs = `-- name: ListAgentImageIDs :many
-SELECT image_id
-FROM agent_image_relations
-WHERE agent_id = $1
-ORDER BY observed_at DESC, image_id
-`
-
-func (q *Queries) ListAgentImageIDs(ctx context.Context, db DBTX, agentID entity.AgentID) ([]entity.ImageID, error) {
-	rows, err := db.Query(ctx, listAgentImageIDs, agentID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []entity.ImageID{}
-	for rows.Next() {
-		var image_id entity.ImageID
-		if err := rows.Scan(&image_id); err != nil {
-			return nil, err
-		}
-		items = append(items, image_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listAgentResources = `-- name: ListAgentResources :many
 SELECT ar.id, ar.agent_id, rst.slot_name,
     trim_scale(ar.capacity)::text AS capacity,

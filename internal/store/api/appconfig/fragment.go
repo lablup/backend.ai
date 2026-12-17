@@ -394,7 +394,7 @@ func (fragmentRows) SearchOp() rbac.GlobalOp { return appconfig.FragmentSearchOp
 func (r fragmentRows) Searcher() *search.Searcher[appconfig.Fragment] { return r.s.searcher }
 
 func (r fragmentRows) SearchQuery(in appconfig.FragmentSearchInput) (search.Query, error) {
-	return r.s.searchQuery(in)
+	return r.s.searchQuery(in, nil)
 }
 
 // Fill sets the name of the definition of each fragment of a page.
@@ -402,12 +402,12 @@ func (r fragmentRows) Fill(ctx context.Context, tx pgx.Tx, items []appconfig.Fra
 	return r.s.fillNames(ctx, tx, items)
 }
 
-func (s *FragmentStore) searchQuery(in appconfig.FragmentSearchInput) (search.Query, error) {
+func (s *FragmentStore) searchQuery(in appconfig.FragmentSearchInput, readable *[]entity.AppConfigDefinitionID) (search.Query, error) {
 	order, err := search.Resolve(s.spec, s.orders, in.Order)
 	if err != nil {
 		return search.Query{}, err
 	}
-	return search.Query{Where: fragmentFilterCond(in.Filter), Order: order, Page: in.Page, Columns: fragmentColumns(), Skip: in.Skip}, nil
+	return search.Query{Where: fragmentFilterCond(in.Filter, readable), Order: order, Page: in.Page, Columns: fragmentColumns(), Skip: in.Skip}, nil
 }
 
 // ScopedSearch searches the fragments of one domain or user.
@@ -428,7 +428,11 @@ func (r fragmentSearch) Requirement() rbac.Requirement {
 func (fragmentSearch) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r fragmentSearch) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted) (query.Result[appconfig.Fragment], error) {
-	q, err := r.s.searchQuery(r.in)
+	readable, err := r.s.readableDefinitions(ctx, tx, r.in.Filter)
+	if err != nil {
+		return query.Result[appconfig.Fragment]{}, err
+	}
+	q, err := r.s.searchQuery(r.in, readable)
 	if err != nil {
 		return query.Result[appconfig.Fragment]{}, err
 	}
@@ -438,6 +442,58 @@ func (r fragmentSearch) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted)
 		return res, err
 	}
 	return res, r.s.fillNames(ctx, tx, res.Items)
+}
+
+// readableDefinitions returns the definitions the acting user may read when the filter, or a
+// filter nested in it, has a condition on the definition of the fragment, and nil otherwise or
+// when the user reads every definition (a superadmin, a monitor). The relation then keeps these
+// definitions only, so a definition the user may not read does not decide the result.
+func (s *FragmentStore) readableDefinitions(ctx context.Context, tx pgx.Tx, f appconfig.FragmentFilter) (*[]entity.AppConfigDefinitionID, error) {
+	if !hasDefinition(f) {
+		return nil, nil
+	}
+	op := appconfig.DefinitionBulkGetOperation()
+	all, err := s.std.Pipeline.Gate.Unrestricted(ctx, op.Operation)
+	if err != nil || all {
+		return nil, err
+	}
+	ids, err := s.q.ListAppConfigDefinitionIDs(ctx, tx)
+	if err != nil {
+		return nil, db.TranslateError(err, appconfig.FragmentType(), errcode.Search)
+	}
+	targets := make([]entity.RuntimeID, len(ids))
+	for i, id := range ids {
+		targets[i] = id.Runtime()
+	}
+	decision, err := s.std.Pipeline.Gate.Bulk(ctx, tx, op, targets)
+	if err != nil {
+		return nil, err
+	}
+	allowed := make([]entity.AppConfigDefinitionID, 0, len(decision.Allowed))
+	for _, t := range decision.Allowed {
+		id, err := entity.As[entity.AppConfigDefinitionKind](t)
+		if err != nil {
+			return nil, errcode.NewEntity(appconfig.FragmentType(), errcode.Search, errcode.Internal).Wrap(err)
+		}
+		allowed = append(allowed, id)
+	}
+	return &allowed, nil
+}
+
+// hasDefinition reports whether the filter or a filter nested in it has a condition on the
+// definition.
+func hasDefinition(f appconfig.FragmentFilter) bool {
+	if f.Definition != nil {
+		return true
+	}
+	for _, list := range [][]appconfig.FragmentFilter{f.And, f.Or, f.Not} {
+		for _, n := range list {
+			if hasDefinition(n) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // ReadMerged returns the settings of each name, merged over the public fragments, the

@@ -9,4 +9,7 @@
 //   - Purge and PartialBulkPurge are a pipeline.Writer and a pipeline.BulkWriter: an entity
 //     with no state is deleted in the request, with the rows and the graph nodes that depend
 //     on it.
+//   - ScopedSearch of the fragments limits the definitions that a `definition` relation filter
+//     reads to those the acting user may read (the READ of the definition BulkGet); GlobalSearch
+//     and a user that reads every definition are not limited.
 package appconfigstore
