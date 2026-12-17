@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -84,9 +85,28 @@ func run(ctx context.Context, args []string, p process) int {
 // parseOptions reads Options from args. A flag that is not given takes the value of its
 // environment variable.
 func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (Options, error) {
+	r, err := parseOptionsRest(args, getenv, stderr, "")
+	return r.options, err
+}
+
+// parsedOptions are the Options and the arguments after the flags.
+type parsedOptions struct {
+	options Options
+	rest    []string
+}
+
+// parseOptionsRest is parseOptions that also returns the arguments after the flags, and prints
+// usage before the flags on -h when it is not empty.
+func parseOptionsRest(args []string, getenv func(string) string, stderr io.Writer, usage string) (parsedOptions, error) {
 	var o Options
 	fs := flag.NewFlagSet("manager", flag.ContinueOnError)
 	fs.SetOutput(stderr)
+	if usage != "" {
+		fs.Usage = func() {
+			_, _ = fmt.Fprintln(stderr, usage)
+			fs.PrintDefaults()
+		}
+	}
 	fs.StringVar(&o.ListenAddr, "listen", getenv("BACKEND_AI_MANAGER_LISTEN_ADDR"), "HTTP listen address (env BACKEND_AI_MANAGER_LISTEN_ADDR)")
 	fs.StringVar(&o.Postgres.URL, "postgres-url", getenv("BACKEND_AI_POSTGRES_URL"), "PostgreSQL URL (env BACKEND_AI_POSTGRES_URL)")
 	fs.StringVar(&o.Postgres.ListenURL, "postgres-listen-url", getenv("BACKEND_AI_POSTGRES_LISTEN_URL"), "PostgreSQL URL for LISTEN (env BACKEND_AI_POSTGRES_LISTEN_URL)")
@@ -106,21 +126,21 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	proxiesFile := fs.String("storage-proxies-file", getenv("BACKEND_AI_STORAGE_PROXIES_FILE"), "JSON file of the Storage Proxies and their file token keys (env BACKEND_AI_STORAGE_PROXIES_FILE)")
 	secretFile := fs.String("secret-encryption-file", getenv("BACKEND_AI_SECRET_ENCRYPTION_FILE"), "JSON file of the secret-encryption section (env BACKEND_AI_SECRET_ENCRYPTION_FILE)")
 	if err := fs.Parse(args); err != nil {
-		return Options{}, err
+		return parsedOptions{}, err
 	}
 	if *secretFile != "" {
 		c, err := secretcol.ReadConfig(*secretFile)
 		if err != nil {
-			return Options{}, err
+			return parsedOptions{}, err
 		}
 		o.SecretEncryption = c
 	}
 	if *proxiesFile != "" {
 		c, err := vfolderservice.ReadConfig(*proxiesFile)
 		if err != nil {
-			return Options{}, err
+			return parsedOptions{}, err
 		}
 		o.StorageProxies = c
 	}
-	return o, nil
+	return parsedOptions{options: o, rest: fs.Args()}, nil
 }

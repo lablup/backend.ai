@@ -31,8 +31,8 @@ generated:
   by: claude-code/opus-5.5
   at: 2026-12-13
 updated:
-  by: claude-code/opus-5.5
-  at: 2026-12-16
+  by: claude-code/sonnet-5.5
+  at: 2026-12-18
 status: draft
 ---
 
@@ -68,7 +68,7 @@ The store is split by the server that uses it. A package only the Manager api us
 | Package | Does | api | worker |
 |---|---|---|---|
 | `row` | Create and purge statements. Writes the row, the graph node and the preset roles at once | Create, relation link, unlink | Purge |
-| `graph` | Writes the nodes and relations of the permission graph (`Provision`, `Teardown`, `Govern`, `Share`) | Relation changes | Teardown of a purge |
+| `graph` | Writes the nodes and relations of the permission graph (`Provision`, `ProvisionPresetRole` for a preset whose scope type is not the type of the scope, `Teardown`, `Govern`, `Share`) | Relation changes | Teardown of a purge |
 | `history` | Writes transition records. A repeated failure raises `attempts` of the last failure row of its phase after the last state change of the target | Desired state request, soft delete, restore | Transition success, failure |
 | `runtimeobject` | Registers an external object of a target, records a report (latest values only when `observed_at` is newer, a history row only when the state changes), reads by target, deletes on purge | Records a report, registers the first report of an object | Registers, records a report (the comparison of missed reports), reads, purges |
 | `wakeup` | NOTIFY of the entity type after a write | Sends (after the commit, on its own connection) | Receives on the LISTEN connection |
@@ -80,7 +80,7 @@ The store is split by the server that uses it. A package only the Manager api us
 
 - `row`, `graph`, `history` and `runtimeobject` run in the transaction of the caller. They do not open a transaction. `wakeup` sends after the commit, on its own connection of the primary pool.
 - The API server (`internal/api`, `internal/manager`, `internal/store/api`) reaches the database only through `pipeline`. Elsewhere, forbidigo rejects `pgx.BeginFunc`, `pgx.BeginTxFunc` and the `pgxpool.Pool` methods that begin a transaction or run a query. The singleton load at startup, the write position read and the record after a commit, the wakeup sender, and the load of the entity extension states (`entityextstore.Store.Reload`, at startup and on the listener loop, each bounded by a timeout) with its sender (a `wakeup.Notifier` of the channel `entity_extensions`) are exceptions that run sqlc queries on the pool.
-- A write with no acting user whose caller proves itself in the body (the secret of a webhook) runs with `pipeline.WriteAsWorker`. It has no gate decision and no audit entry, its actor is the worker, and the history rows are the trace. The proof is read first with `pipeline.ReadPublic` and only a match writes.
+- A write with no acting user whose caller proves itself in the body (the secret of a webhook, or the access to the database for `manager seed apply`) runs with `pipeline.WriteAsWorker`. It has no gate decision and no audit entry, its actor is the worker, and the history rows are the trace. The proof is read first with `pipeline.ReadPublic` and only a match writes.
 - Inside common, only `row` calls `graph`.
 - The column constants of `schema` and the id types of sqlc come from the migrations. The primary key of an entity table is the UUID `id` (except the three policy tables), and a foreign key column that refers to that id has the same entity type (`sqlc.yaml`).
 - `runtime_objects` and `runtime_observations` hold the observations of the external execution environments (BEP-1087). `runtime_observations` refers by the composite foreign key `(runtime_object_id, target_type, target_id)`, so a row points only at a `runtime_objects` row of the same target.

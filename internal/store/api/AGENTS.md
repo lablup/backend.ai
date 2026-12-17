@@ -29,7 +29,7 @@
 | `WriteBulk` | caller → guard → position → tx → gate of every item → audit and body of each allowed item |
 | `ReadBulk`, `ReadNested` | caller → guard → tx (read target) → gate → body |
 | `ReadScopeEach` | caller → guard → tx (read target) → gate of each parent → body for the parents that passed → an empty list for the others |
-| `WriteAsWorker` | tx (primary, READ COMMITTED) → body, with the worker as the actor. No caller step, no gate and no audit entry: the exceptions to steps 1 and 5, for a request that proves itself in the body (the secret of a webhook). The history rows the body writes name the worker and are the trace |
+| `WriteAsWorker` | tx (primary, READ COMMITTED) → body, with the worker as the actor. No caller step, no gate and no audit entry: the exceptions to steps 1 and 5, for a request that proves itself in the body (the secret of a webhook) and for a manager command that proves itself by its access to the database (`manager seed apply`, which has no HTTP path). The history rows the body writes name the worker and are the trace |
 | `Join`, `Leave` | caller → guard → position → tx → audit → gate → `Admit` of the store → body (written by pipeline) |
 
 - The gate forms beyond the requirements below (any of several requirements, references, a superadmin gate of a field, field rows named by id alone, a read before the login) are in `pipeline/AGENTS.md`.

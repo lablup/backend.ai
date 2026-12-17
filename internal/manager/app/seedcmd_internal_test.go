@@ -1,0 +1,182 @@
+package app
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/permission"
+	"github.com/lablup/backend.ai/internal/domain/rolepreset"
+)
+
+const repoRolePresetSeeds = "../../../seeds/manager/role_preset"
+
+func TestSeedCommandRejectsAMissingOrUnknownSubcommand(t *testing.T) {
+	for _, args := range [][]string{nil, {"load"}} {
+		var out, errOut bytes.Buffer
+		if code := runSeed(t.Context(), args, seedProcess{getenv: noEnv, stdout: &out, stderr: &errOut}); code != 2 {
+			t.Fatalf("runSeed(%v) = %d, want 2", args, code)
+		}
+		if !strings.Contains(errOut.String(), seedUsage) || out.Len() != 0 {
+			t.Fatalf("stdout = %q, stderr = %q", out.String(), errOut.String())
+		}
+	}
+}
+
+func TestSeedCommandNeedsTheDatabase(t *testing.T) {
+	var out, errOut bytes.Buffer
+	if code := runSeed(t.Context(), []string{"apply", "seeds/manager"}, seedProcess{getenv: noEnv, stdout: &out, stderr: &errOut}); code != 2 {
+		t.Fatalf("runSeed(apply) = %d, want 2", code)
+	}
+	if !strings.Contains(errOut.String(), "invalid options") {
+		t.Fatalf("stderr = %q", errOut.String())
+	}
+}
+
+// The seed files of the repository pass the checks of a create: each preset has a scope type
+// the API takes, and each permission is a pair of the matrix, in lists the limit allows.
+func TestRolePresetSeedFilesOfTheRepositoryAreValid(t *testing.T) {
+	presets, err := readRolePresetSeeds(repoRolePresetSeeds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scopes := map[string]string{}
+	over := ""
+	for _, in := range presets {
+		if err := in.Validate(); err != nil {
+			t.Errorf("%s: %v", in.Name, err)
+		}
+		scopes[in.Name] = string(in.ScopeType)
+		for i := 0; i < len(in.Permissions); i += permission.MaxItems {
+			list := in.Permissions[i:min(i+permission.MaxItems, len(in.Permissions))]
+			if err := permission.ValidateItems(errcode.Create, toPermissionItems(list), 0); err != nil {
+				t.Errorf("%s: %v", in.Name, err)
+			}
+		}
+		if len(in.Permissions) > permission.MaxItems {
+			over = in.Name
+		}
+	}
+	want := map[string]string{
+		"domain_admin": "domain", "domain_member": "domain", "project_admin": "project",
+		"project_member": "project", "public_member": string(rolepreset.PublicScopeType), "user_owner": "user",
+	}
+	if len(scopes) != len(want) {
+		t.Fatalf("presets = %v, want %v", scopes, want)
+	}
+	for name, scope := range want {
+		if scopes[name] != scope {
+			t.Errorf("%s: scope type %q, want %q", name, scopes[name], scope)
+		}
+	}
+	if over == "" {
+		t.Error("no preset has more permissions than one request takes")
+	}
+}
+
+func toPermissionItems(in []rolepreset.PermissionItem) []permission.Item {
+	out := make([]permission.Item, len(in))
+	for i, it := range in {
+		out[i] = permission.Item{EntityType: it.EntityType, Bit: it.Bit}
+	}
+	return out
+}
+
+// A key the file format does not have, such as the old `id` or `scope`, is an error.
+func TestRolePresetSeedFileRejectsAnUnknownKeyAndOperation(t *testing.T) {
+	for name, body := range map[string]string{
+		"id":        "kind: role_preset\nversion: 1\nitems:\n  - id: 9ebf4f57-9e67-5631-997a-d2d79cc3815f\n    name: a\n    scope_type: domain\n",
+		"scope":     "kind: role_preset\nversion: 1\nitems:\n  - name: a\n    scope_type: public\n    scope: public\n",
+		"operation": "kind: role_preset\nversion: 1\nitems:\n  - name: a\n    scope_type: domain\n    permissions:\n      agent: [list]\n",
+		"kind":      "kind: metric_preset\nversion: 1\nitems: []\n",
+	} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "a.yaml"), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := readRolePresetSeeds(dir); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+}
+
+// `manager seed apply` makes the role presets of the repository on an empty database with their
+// permissions, a public preset gets its role, and a second run changes nothing.
+func TestSeedCommandAppliesTheRolePresetsAndRunsAgainUnchanged(t *testing.T) {
+	pool := dbtest.New(t)
+	args := []string{"apply", "../../../seeds/manager", "-postgres-url", dbtest.URL(t, pool)}
+	var out, errOut bytes.Buffer
+	if code := runSeed(t.Context(), args, seedProcess{getenv: noEnv, stdout: &out, stderr: &errOut}); code != 0 {
+		t.Fatalf("first run = %d: %s", code, errOut.String())
+	}
+	if n := strings.Count(out.String(), ": created"); n != 6 {
+		t.Fatalf("created lines = %d in %q, want 6", n, out.String())
+	}
+	count := func(q string) int {
+		var n int
+		if err := pool.QueryRow(t.Context(), q).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	presets := count(`SELECT count(*) FROM role_presets`)
+	perms := count(`SELECT count(*) FROM role_permission_presets`)
+	if presets != 6 || perms == 0 {
+		t.Fatalf("presets = %d, permission presets = %d", presets, perms)
+	}
+	if n := count(`SELECT count(*) FROM roles r JOIN role_presets p ON p.id = r.role_preset_id WHERE p.scope_type = 'global' AND p.scope_id IS NOT NULL AND r.auto_assign`); n != 1 {
+		t.Fatalf("public roles = %d, want 1", n)
+	}
+	out.Reset()
+	if code := runSeed(t.Context(), args, seedProcess{getenv: noEnv, stdout: &out, stderr: &errOut}); code != 0 {
+		t.Fatalf("second run = %d: %s", code, errOut.String())
+	}
+	if n := strings.Count(out.String(), ": unchanged"); n != 6 {
+		t.Fatalf("unchanged lines = %d in %q, want 6", n, out.String())
+	}
+	if count(`SELECT count(*) FROM role_presets`) != presets || count(`SELECT count(*) FROM role_permission_presets`) != perms {
+		t.Fatal("a second run changed the rows")
+	}
+}
+
+func TestSeedCommandReadsTheDirectoryAfterTheFlagsAndRejectsExtraArguments(t *testing.T) {
+	var out, errOut bytes.Buffer
+	p := seedProcess{getenv: noEnv, stdout: &out, stderr: &errOut}
+	if code := runSeed(t.Context(), []string{"apply", "-h"}, p); code != 0 || !strings.Contains(errOut.String(), seedUsage) {
+		t.Fatalf("-h = %d, stderr = %q, want 0 with the usage", code, errOut.String())
+	}
+	errOut.Reset()
+	if code := runSeed(t.Context(), []string{"apply", "-postgres-url", "postgres://x", "a", "b"}, p); code != 2 || !strings.Contains(errOut.String(), "unexpected arguments") {
+		t.Fatalf("two directories = %d, stderr = %q", code, errOut.String())
+	}
+	errOut.Reset()
+	dir := t.TempDir()
+	if code := runSeed(t.Context(), []string{"apply", dir, "-postgres-url", "postgres://x", "other"}, p); code != 2 || !strings.Contains(errOut.String(), "unexpected arguments") {
+		t.Fatalf("directory before and after = %d, stderr = %q", code, errOut.String())
+	}
+	errOut.Reset()
+	if code := runSeed(t.Context(), []string{"apply", "-postgres-url", "postgres://x", dir}, p); code != 1 || !strings.Contains(errOut.String(), dir) {
+		t.Fatalf("directory after the flags = %d, stderr = %q, want it read (no .yaml file there)", code, errOut.String())
+	}
+}
+
+// A preset that fails the checks of a create stops the command before the database is opened.
+func TestSeedCommandChecksEveryPresetBeforeItOpensTheDatabase(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "role_preset"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := "kind: role_preset\nversion: 1\nitems:\n  - name: a\n    scope_type: domain\n  - name: b\n    scope_type: domain\n    permissions:\n      agent: [read, read]\n"
+	if err := os.WriteFile(filepath.Join(dir, "role_preset", "a.yaml"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut bytes.Buffer
+	code := runSeed(t.Context(), []string{"apply", dir, "-postgres-url", "postgres://nobody@127.0.0.1:1/none"}, seedProcess{getenv: noEnv, stdout: &out, stderr: &errOut})
+	if code != 1 || !strings.Contains(errOut.String(), "role_preset b") || !strings.Contains(errOut.String(), "twice") || out.Len() != 0 {
+		t.Fatalf("code = %d, stdout = %q, stderr = %q", code, out.String(), errOut.String())
+	}
+}

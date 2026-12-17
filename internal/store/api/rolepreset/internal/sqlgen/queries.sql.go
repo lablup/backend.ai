@@ -213,11 +213,12 @@ func (q *Queries) InsertRolePresetPermission(ctx context.Context, db DBTX, arg I
 
 const listDerivedRoles = `-- name: ListDerivedRoles :many
 SELECT r.id, r.scope_type, r.scope_id,
-    COALESCE(d.name, p.name, u.username, '')::text AS scope_name
+    COALESCE(d.name, p.name, u.username, g.name, '')::text AS scope_name
 FROM roles r
 LEFT JOIN domains d ON r.scope_type = 'domain' AND d.id = r.scope_id
 LEFT JOIN projects p ON r.scope_type = 'project' AND p.id = r.scope_id
 LEFT JOIN users u ON r.scope_type = 'user' AND u.id = r.scope_id
+LEFT JOIN global_entities g ON r.scope_type = 'global' AND g.id = r.scope_id
 WHERE r.role_preset_id = $1 AND r.id > $2
 ORDER BY r.id
 LIMIT $3
@@ -349,6 +350,52 @@ type LockRolePresetRow struct {
 func (q *Queries) LockRolePreset(ctx context.Context, db DBTX, id entity.RolePresetID) (LockRolePresetRow, error) {
 	row := db.QueryRow(ctx, lockRolePreset, id)
 	var i LockRolePresetRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.RoleNameTemplate,
+		&i.ScopeType,
+		&i.ScopeID,
+		&i.AutoAssign,
+		&i.AutoAssignToOwner,
+		&i.State,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const lockRolePresetByName = `-- name: LockRolePresetByName :one
+SELECT id, name, role_name_template, scope_type, scope_id, auto_assign, auto_assign_to_owner, state, created_at, updated_at
+FROM role_presets
+WHERE name = $1 AND scope_type = $2
+    AND (scope_id = $3 OR (scope_id IS NULL AND $3 IS NULL))
+FOR UPDATE
+`
+
+type LockRolePresetByNameParams struct {
+	Name      string
+	ScopeType string
+	ScopeID   uuid.NullUUID
+}
+
+type LockRolePresetByNameRow struct {
+	ID                entity.RolePresetID
+	Name              string
+	RoleNameTemplate  pgtype.Text
+	ScopeType         string
+	ScopeID           uuid.NullUUID
+	AutoAssign        bool
+	AutoAssignToOwner bool
+	State             string
+	CreatedAt         pgtype.Timestamptz
+	UpdatedAt         pgtype.Timestamptz
+}
+
+// The preset of a name, a scope type and a scope id (NULL for every scope of the type), of any state.
+func (q *Queries) LockRolePresetByName(ctx context.Context, db DBTX, arg LockRolePresetByNameParams) (LockRolePresetByNameRow, error) {
+	row := db.QueryRow(ctx, lockRolePresetByName, arg.Name, arg.ScopeType, arg.ScopeID)
+	var i LockRolePresetByNameRow
 	err := row.Scan(
 		&i.ID,
 		&i.Name,

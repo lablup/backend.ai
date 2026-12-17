@@ -105,12 +105,15 @@ func checkName(op errcode.Operation, name string) error {
 	return nil
 }
 
+// PublicScopeType is the scope type of a preset that makes its role in the public singleton.
+const PublicScopeType entity.Type = "public"
+
 func checkScopeType(op errcode.Operation, t entity.Type) error {
 	switch t {
-	case (entity.DomainKind{}).Type(), (entity.ProjectKind{}).Type(), (entity.UserKind{}).Type():
+	case (entity.DomainKind{}).Type(), (entity.ProjectKind{}).Type(), (entity.UserKind{}).Type(), PublicScopeType:
 		return nil
 	}
-	return invalid(op, "scopeType is domain, project or user")
+	return invalid(op, "scopeType is domain, project, user or public")
 }
 
 // CheckOwnerAssign is the invalid input of autoAssignToOwner on a preset that is not of a project.

@@ -59,3 +59,11 @@ type AddResult struct {
 
 // RemoveResult is the answer of a partial bulk remove: each permission preset as it was before.
 type RemoveResult = query.Partial[uuid.UUID, PermissionPreset]
+
+// SeedResult is the answer of a seed of one preset: the preset after it, and whether the seed
+// made it or changed it. A preset that already equals the seed is neither.
+type SeedResult struct {
+	Preset  RolePreset
+	Created bool
+	Changed bool
+}

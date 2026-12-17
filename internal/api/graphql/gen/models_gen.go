@@ -4304,7 +4304,7 @@ type CreateRoleInput struct {
 type CreateRolePresetInput struct {
 	// Preset name, 1 to 64 characters.
 	Name string `json:"name" validate:"min=1,max=64"`
-	// Type of the scope the preset makes roles for: `domain`, `project` or `user`.
+	// Type of the scope the preset makes roles for: `domain`, `project`, `user` or `public`. A `public` preset makes its role in the public scope when it is created, and is stored with the type `global` and the id of the public scope as `scopeId`.
 	ScopeType string `json:"scopeType" validate:"min=1"`
 	// Template of the role name. Only `{{ scope.id }}`, `{{ scope.name }}` and `{{ scope.type }}` are allowed, and a template that makes an empty name is rejected.
 	RoleNameTemplate *string `json:"roleNameTemplate,omitempty"`
@@ -12214,7 +12214,7 @@ type RolePreset struct {
 	EntityID uuid.UUID `json:"entityId"`
 	// Preset name. The name, the scope type and the scope id are unique together.
 	Name string `json:"name"`
-	// Type of the scope the preset makes roles for: `domain`, `project`, `user` or `global`.
+	// Type of the scope the preset makes roles for: `domain`, `project`, `user` or `global`. A preset made with the scope type `public` has the type `global` and the id of the public scope as `scopeId`.
 	ScopeType string `json:"scopeType"`
 	// UUID of the one scope the preset makes a role for. `null` for every scope of the type.
 	ScopeID *uuid.UUID `json:"scopeId,omitempty"`

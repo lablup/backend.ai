@@ -7,6 +7,7 @@ The graph rows have the shape the Python write ops write (`graph_write.py`, `ent
 | `Writer.ProvisionGlobal(ctx, tx, id)` | `_provision` | node (`virtual_entities`), self own (`entity_memberships`, not capped), self govern (`scope_bindings`, no cap). No-op when the node exists |
 | `Writer.ProvisionIn(ctx, tx, id, createdIn)` | `_provision`, `_created_in` | the above, and each scope owns (not capped, cap rows removed) and governs the entity. A scope without a node is errcode NotFound |
 | `Writer.ProvisionPresetRoles(ctx, tx, id, t)` | `_create_preset_roles` | a `roles` row per preset of the entity type in state `ready` (source `system`), the role provisioned and created in the entity, `permissions` rows (bit 0 skipped). Call it after `ProvisionGlobal` or `ProvisionIn` |
+| `Writer.ProvisionPresetRole(ctx, tx, ps, t)` | none (v2) | the role of one active preset in the scope `ps.Scope`, whatever the scope type of the preset is, as `ProvisionPresetRoles` makes it; no-op when the scope holds a role of the preset. The role of a preset made for the public singleton, which a create makes at once |
 | `Writer.Teardown(ctx, tx, id)` | `_teardown` | the node (relations go by foreign key), the labels, and the nodes of the roles and shares the cascade takes. No-op without a node |
 | `Writer.TeardownAll(ctx, tx, ids)` | `_teardown` for each | `Teardown` for each id, without duplicates |
 

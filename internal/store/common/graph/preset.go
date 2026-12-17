@@ -50,6 +50,35 @@ func (w *Writer) ProvisionPresetRoles(ctx context.Context, tx pgx.Tx, id entity.
 	return nil
 }
 
+// PresetScope names a preset and the scope it makes a role in.
+type PresetScope struct {
+	Preset entity.RolePresetID
+	Scope  entity.RuntimeID
+}
+
+// ProvisionPresetRole creates the role of one active preset in the scope, unless the scope
+// holds a role of the preset already. A create of a preset for the public singleton, which
+// exists before the preset, calls it. The scope needs a node. A preset that is not active is a
+// miss.
+func (w *Writer) ProvisionPresetRole(ctx context.Context, tx pgx.Tx, ps PresetScope, t RoleTemplate) error {
+	id := ps.Scope
+	p, err := w.q.SelectRolePreset(ctx, tx, ps.Preset)
+	if err != nil {
+		return translate(err, id, errcode.Create, "read the role preset")
+	}
+	exists, err := w.q.PresetRoleExists(ctx, tx, sqlgen.PresetRoleExistsParams{
+		RolePresetID: &p.ID, ScopeType: string(id.Type), ScopeID: id.UUID,
+	})
+	if err != nil {
+		return translate(err, id, errcode.Create, "look for the role of the preset")
+	}
+	if exists {
+		return nil
+	}
+	row := sqlgen.SelectRolePresetsRow(p)
+	return w.createPresetRole(ctx, tx, id, presetRole{name: roleName(row, id, t), preset: row})
+}
+
 // presetRole is a role to create from a preset.
 type presetRole struct {
 	name   string

@@ -61,6 +61,17 @@ WHERE scope_type = @scope_type
   AND (scope_id IS NULL OR scope_id = @scope_id)
 ORDER BY created_at, id;
 
+-- name: SelectRolePreset :one
+SELECT id, name, role_name_template, auto_assign
+FROM role_presets
+WHERE id = @id AND state = 'ready';
+
+-- name: PresetRoleExists :one
+SELECT EXISTS (
+    SELECT 1 FROM roles
+    WHERE role_preset_id = @role_preset_id AND scope_type = @scope_type AND scope_id = @scope_id
+);
+
 -- name: InsertPresetRole :one
 INSERT INTO roles (name, source, state, auto_assign, role_preset_id, scope_type, scope_id)
 VALUES (@name, 'system', 'ready', @auto_assign, @role_preset_id, @scope_type, @scope_id)
