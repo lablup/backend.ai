@@ -200,17 +200,22 @@ func (h *Handler) AdminAggregateAgents(ctx context.Context, req gen.AdminAggrega
 
 // SearchImagesOfAgent reads one page of the images installed on an agent.
 func (h *Handler) SearchImagesOfAgent(ctx context.Context, req gen.SearchImagesOfAgentRequestObject) (gen.SearchImagesOfAgentResponseObject, error) {
-	var page query.Page
+	var in image.SearchInput
 	if b := req.Body; b != nil {
-		if b.Filter != nil || b.OrderBy != nil {
-			return nil, agentapi.InvalidFilter(agentapi.UnsupportedImageQuery)
-		}
 		var err error
-		if page, err = (pageinput.Args{Limit: b.Limit, Offset: b.Offset}).Page(); err != nil {
+		if in.Page, err = (pageinput.Args{Limit: b.Limit, Offset: b.Offset}).Page(); err != nil {
+			return nil, err
+		}
+		if b.Filter != nil {
+			if in.Filter, err = imageFilter(*b.Filter); err != nil {
+				return nil, err
+			}
+		}
+		if in.Order, err = imageOrders(b.OrderBy); err != nil {
 			return nil, err
 		}
 	}
-	res, err := agentapi.InstalledImageReader{Agents: h.ops, Images: h.images}.Page(ctx, agentID(req.AgentId), page)
+	res, err := h.images.SearchInstalled(ctx, agentID(req.AgentId), in)
 	if err != nil {
 		return nil, err
 	}

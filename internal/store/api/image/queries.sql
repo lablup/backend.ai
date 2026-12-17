@@ -94,6 +94,12 @@ FROM container_registry_namespaces
 WHERE is_global
 ORDER BY id;
 
+-- name: ListAgentImageIDs :many
+SELECT image_id
+FROM agent_image_relations
+WHERE agent_id = @agent_id
+ORDER BY image_id;
+
 -- name: ListImageSessionIDs :many
 SELECT DISTINCT kernel_groups.session_id
 FROM kernel_groups

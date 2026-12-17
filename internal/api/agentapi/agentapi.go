@@ -68,7 +68,6 @@ const (
 	UnsupportedResourceGroup = "grouping the agent resources by resource group is not supported"
 
 	UnsupportedRelationFilter = "filtering the agents by their sessions or kernels is not supported"
-	UnsupportedImageQuery     = "the installed images take no filter or order"
 )
 
 // FailureMessage is the reason of an item of a partial bulk operation that failed: the
