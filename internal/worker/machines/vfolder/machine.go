@@ -45,8 +45,10 @@ type StorageProxy interface {
 	CreateFolder(ctx context.Context, req vfolder.FolderRequest) (vfolder.Status, error)
 	CloneFolder(ctx context.Context, req vfolder.CloneRequest) (vfolder.Status, error)
 	PurgeFolder(ctx context.Context, req vfolder.FolderRequest) (vfolder.Status, error)
-	// ListOperations returns the status of each operation of ids that the Storage Proxy knows.
-	ListOperations(ctx context.Context, ids []string) ([]vfolder.Status, error)
+	// ListOperations returns the status of each operation of queries that the Storage Proxy knows.
+	// An operation that the Storage Proxy has no report of is left out. A report it cannot verify
+	// is an error.
+	ListOperations(ctx context.Context, queries []vfolder.OperationQuery) ([]vfolder.Status, error)
 }
 
 // The phases of the Actions that poll a running operation.

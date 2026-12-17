@@ -148,7 +148,8 @@ func (a cloneFolder) Apply(ctx context.Context, rows []Row) ([]reconcile.Result,
 		})
 }
 
-// purgeFolder asks the Storage Proxy to delete the folder of a purging vfolder.
+// purgeFolder asks the Storage Proxy to delete the folder of a purging vfolder. A vfolder with
+// no recorded relative path has no folder, so the operation succeeds with no request.
 type purgeFolder struct {
 	store Store
 	proxy StorageProxy
@@ -170,9 +171,11 @@ func (a purgeFolder) Candidates(ctx context.Context, b reconcile.Backoff, skip [
 func (a purgeFolder) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, error) {
 	return requester{store: a.store, op: vfolder.OperationPurgeFolder, state: lifecycle.StatePurging, phase: vfolder.PhasePurgeFolder, retryFailed: true}.run(ctx, rows,
 		func(ctx context.Context, w vfolder.Work) (vfolder.Status, error) {
-			return a.proxy.PurgeFolder(ctx, vfolder.FolderRequest{
-				OperationID: vfolder.OperationID(vfolder.OperationPurgeFolder, w.ID), Folder: w.Folder,
-			})
+			id := vfolder.OperationID(vfolder.OperationPurgeFolder, w.ID)
+			if w.Folder.RelativePath == "" {
+				return vfolder.Status{ID: id, State: vfolder.ObservedSucceeded}, nil
+			}
+			return a.proxy.PurgeFolder(ctx, vfolder.FolderRequest{OperationID: id, Folder: w.Folder})
 		})
 }
 
@@ -204,13 +207,17 @@ func (a poll) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, error)
 	if err != nil {
 		return nil, err
 	}
-	keys := make([]string, 0, len(ids)*len(a.ops))
-	for _, id := range ids {
+	works, err := a.store.Load(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	queries := make([]vfolder.OperationQuery, 0, len(works)*len(a.ops))
+	for _, w := range works {
 		for _, op := range a.ops {
-			keys = append(keys, vfolder.OperationID(op, id))
+			queries = append(queries, vfolder.OperationQuery{ID: vfolder.OperationID(op, w.ID), Volume: w.Folder.VolumeName})
 		}
 	}
-	listed, err := a.proxy.ListOperations(ctx, keys)
+	listed, err := a.proxy.ListOperations(ctx, queries)
 	if err != nil {
 		return nil, fmt.Errorf("list the storage operations: %w", err)
 	}

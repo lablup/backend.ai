@@ -13,12 +13,12 @@ const ObjectKind = "storage_operation"
 // Operation is what the Storage Proxy does for a vfolder.
 type Operation string
 
-// The operations. The ID of an operation is its kind and the vfolder: create:<id>.
+// The operations, named as the Storage Proxy operations (`internal/domain/storageproxy`). The ID
+// of an operation is its kind and the vfolder: create_folder:<id>.
 const (
-	OperationCreateFolder Operation = "create"
-	OperationCloneFolder  Operation = "clone"
-	// OperationPurgeFolder keeps the value "delete" because it is part of stored operation keys.
-	OperationPurgeFolder Operation = "delete"
+	OperationCreateFolder Operation = "create_folder"
+	OperationCloneFolder  Operation = "clone_folder"
+	OperationPurgeFolder  Operation = "purge_folder"
 )
 
 // OperationID returns the ID of the operation on the vfolder, which the Storage Proxy takes as
@@ -38,20 +38,30 @@ const (
 )
 
 // Status is one report of an operation. Code and Message describe a failure. A request the
-// Storage Proxy refuses for good is reported as failed.
+// Storage Proxy refuses for good is reported as failed. RelativePath is the path of the folder,
+// relative to the volume root, that a succeeded create or clone made; it is empty for the others.
 type Status struct {
-	ID      string
-	State   Observed
-	Code    string
-	Message string
+	ID           string
+	State        Observed
+	Code         string
+	Message      string
+	RelativePath string
 }
 
-// Folder is the folder of a vfolder on a storage volume.
+// OperationQuery names an operation to ask the Storage Proxy about and the volume it runs on.
+type OperationQuery struct {
+	ID     string
+	Volume string
+}
+
+// Folder is the folder of a vfolder on a storage volume. RelativePath is the path the Storage
+// Proxy reported when it made the folder, relative to the volume root; it is empty before.
 type Folder struct {
 	VolumeID     entity.StorageVolumeID
 	VolumeName   string
 	QuotaScopeID string
 	VFolderID    entity.VFolderID
+	RelativePath string
 }
 
 // FolderRequest is a request to make or delete a folder. MaxQuotaScopeSize is the limit of

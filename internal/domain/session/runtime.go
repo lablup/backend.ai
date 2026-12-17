@@ -47,7 +47,8 @@ type Reply struct {
 
 // KernelMount is a vfolder mount of a kernel. VolumeID and VolumePath name where the vfolder is:
 // the storage volume and the path relative to its root. VolumeID is nil for a vfolder that is
-// on no managed volume, and VolumePath is empty until the vfolder relative path is recorded.
+// on no managed volume, and VolumePath is empty while the Storage Proxy has not reported the
+// relative path of the vfolder.
 type KernelMount struct {
 	VFolderID   entity.VFolderID
 	VolumeID    *entity.StorageVolumeID

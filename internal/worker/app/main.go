@@ -56,6 +56,7 @@ func run(ctx context.Context, args []string, p process) int {
 		return 2
 	}
 	log.Info("worker: secret encryption", "secret-encryption", opts.SecretEncryption)
+	log.Info("worker: storage proxies", "storage-proxies", opts.StorageProxies, "key-encryption", opts.StorageProxyKeyEncryption)
 	w, err := New(ctx, c)
 	if err != nil {
 		log.Error("worker: start failed", "error", err)
@@ -107,8 +108,24 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	fs.DurationVar(&o.HistoryImport.Period, "history-import-period", 0, "how far back the old scheduling histories are copied (default 4320h)")
 	fs.StringVar(&o.MetricStoreURL, "metric-store-url", getenv("BACKEND_AI_METRIC_STORE_URL"), "Prometheus query API address the auto scaling rules read (env BACKEND_AI_METRIC_STORE_URL)")
 	secretFile := fs.String("secret-encryption-file", getenv("BACKEND_AI_SECRET_ENCRYPTION_FILE"), "JSON file of the secret-encryption section (env BACKEND_AI_SECRET_ENCRYPTION_FILE)")
+	proxiesFile := fs.String("storage-proxies-file", getenv("BACKEND_AI_STORAGE_PROXIES_FILE"), "JSON file of the Storage Proxies the vfolder Machine asks (env BACKEND_AI_STORAGE_PROXIES_FILE)")
+	proxyKeyFile := fs.String("storage-proxy-key-encryption-file", getenv("BACKEND_AI_STORAGE_PROXY_KEY_ENCRYPTION_FILE"), "JSON file of the key encryption keys of the worker keys, in the format of the secret-encryption section (env BACKEND_AI_STORAGE_PROXY_KEY_ENCRYPTION_FILE)")
 	if err := fs.Parse(args); err != nil {
 		return Options{}, err
+	}
+	if *proxiesFile != "" {
+		c, err := ReadStorageProxies(*proxiesFile)
+		if err != nil {
+			return Options{}, err
+		}
+		o.StorageProxies = c
+	}
+	if *proxyKeyFile != "" {
+		c, err := secretcol.ReadConfig(*proxyKeyFile)
+		if err != nil {
+			return Options{}, err
+		}
+		o.StorageProxyKeyEncryption = c
 	}
 	if *secretFile != "" {
 		c, err := secretcol.ReadConfig(*secretFile)

@@ -26,6 +26,7 @@ import (
 	leasestore "github.com/lablup/backend.ai/internal/store/worker/lease"
 	listenstore "github.com/lablup/backend.ai/internal/store/worker/listen"
 	"github.com/lablup/backend.ai/internal/worker/historyimport"
+	vfoldermachine "github.com/lablup/backend.ai/internal/worker/machines/vfolder"
 	notificationjob "github.com/lablup/backend.ai/internal/worker/notification"
 	retentionjob "github.com/lablup/backend.ai/internal/worker/retention"
 	"github.com/lablup/backend.ai/internal/worker/routines/agentimagepurge"
@@ -98,6 +99,13 @@ type Options struct {
 	// off, Period (zero 180 days) is how far back it copies, Batch (zero 10000) the rows
 	// committed at a time.
 	HistoryImport historyimport.Options
+	// StorageProxies are the Storage Proxies the vfolder Machine asks for the folders of the volumes
+	// they serve. A volume no Storage Proxy serves keeps the fake one.
+	StorageProxies StorageProxies
+	// StorageProxyKeyEncryption holds the key encryption keys of the worker keys of the Storage
+	// Proxies, in the format of SecretEncryption. Only the config of the worker has them, so the API
+	// server cannot decrypt the keys. It is required with StorageProxies.
+	StorageProxyKeyEncryption secretcol.Config
 	// MetricStoreURL is the address of the Prometheus query API the auto scaling rules of the
 	// deployments read their metric from, such as http://prometheus:9090. Empty makes every
 	// read fail as not configured.
@@ -120,6 +128,8 @@ type Completed struct {
 	notification    notificationjob.Options
 	historyImport   historyimport.Options
 	metricStore     metricpresetservice.MetricStore
+	storageProxies  []vfoldermachine.ProxyConfig
+	proxyKeys       *secret.Pool
 }
 
 // Complete fills the defaults and validates the options.
@@ -157,6 +167,18 @@ func (o Options) Complete() (Completed, error) {
 	if err != nil {
 		return Completed{}, err
 	}
+	proxyKeys, err := o.StorageProxyKeyEncryption.Pool()
+	if err != nil {
+		return Completed{}, fmt.Errorf("storage proxy key encryption: %w", err)
+	}
+	if len(o.StorageProxies.Proxies) > 0 && o.StorageProxyKeyEncryption.ConfigProvider == nil {
+		return Completed{}, errors.New("storage proxies need the key encryption keys of the worker keys (storage proxy key encryption)")
+	}
+	for _, c := range o.StorageProxies.configs() {
+		if err := c.Validate(); err != nil {
+			return Completed{}, err
+		}
+	}
 	retention, err := o.Retention.Complete()
 	if err != nil {
 		return Completed{}, err
@@ -176,6 +198,8 @@ func (o Options) Complete() (Completed, error) {
 	c := Completed{
 		metricStore:     metricStore,
 		secrets:         secrets,
+		storageProxies:  o.StorageProxies.configs(),
+		proxyKeys:       proxyKeys,
 		retention:       retention,
 		notification:    notification,
 		historyImport:   o.HistoryImport,
@@ -277,6 +301,9 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 		secrets:     c.secrets,
 		metricStore: c.metricStore,
 		registry:    registry,
+
+		storageProxies: c.storageProxies,
+		proxyKeys:      c.proxyKeys,
 	}); err != nil {
 		return nil, err
 	}

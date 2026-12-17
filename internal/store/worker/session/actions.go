@@ -113,8 +113,9 @@ type specScan struct {
 	hidden []string
 }
 
-// kernelSpecs reads the kernel specs the scan selects. VolumePath is empty until the vfolder
-// relative path is recorded, and DataGID is nil until the runtime config provides it.
+// kernelSpecs reads the kernel specs the scan selects. VolumePath is the relative path the Storage
+// Proxy reported for the vfolder, empty for a vfolder that has none, and DataGID is nil until the
+// runtime config provides it.
 func (s *Store) kernelSpecs(ctx context.Context, db sqlgen.DBTX, sc specScan) ([]session.KernelRequest, error) {
 	rows, err := s.q.KernelSpecs(ctx, db, sqlgen.KernelSpecsParams{SessionIds: sessionUUIDs(sc.ids), State: string(sc.state), HiddenStates: sc.hidden})
 	if err != nil {
@@ -152,7 +153,7 @@ func (s *Store) kernelSpecs(ctx context.Context, db sqlgen.DBTX, sc specScan) ([
 	mountsOf := map[uuid.UUID][]session.KernelMount{}
 	for _, r := range mounts {
 		mountsOf[r.KernelGroupID] = append(mountsOf[r.KernelGroupID], session.KernelMount{
-			VFolderID: r.VfolderID, VolumeID: r.StorageVolumeID, Subpath: r.Subpath, Destination: r.MountDestination, Permission: r.MountPerm,
+			VFolderID: r.VfolderID, VolumeID: r.StorageVolumeID, VolumePath: r.RelativePath.String, Subpath: r.Subpath, Destination: r.MountDestination, Permission: r.MountPerm,
 		})
 	}
 	out := make([]session.KernelRequest, 0, len(rows))

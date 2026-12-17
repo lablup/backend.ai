@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/reconcile"
 	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
 	"github.com/lablup/backend.ai/internal/store/common/wakeup"
+	vfoldermachine "github.com/lablup/backend.ai/internal/worker/machines/vfolder"
 )
 
 // machineSlot is the place of the Machine of one table that has state and desired_state. A
@@ -51,6 +52,10 @@ type machineDeps struct {
 	metricStore metricpresetservice.MetricStore
 	// registry reads the container registries.
 	registry registryclient.Client
+	// storageProxies are the Storage Proxies of the vfolder Machine; none keeps the fake one.
+	storageProxies []vfoldermachine.ProxyConfig
+	// proxyKeys decrypts the worker keys of the Storage Proxies.
+	proxyKeys *secret.Pool
 }
 
 // machineSlots returns the slot of every table that has state and desired_state. The list is
