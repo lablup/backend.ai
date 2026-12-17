@@ -91,7 +91,7 @@ func TestRelationSQL(t *testing.T) {
 	red := "red"
 	t.Run("one step", func(t *testing.T) {
 		sql, args := whereSQL(t, tagsRelation().Cond(query.Relation[labelFilter]{Some: &labelFilter{Label: &red}}))
-		want := `EXISTS (SELECT 1 FROM "search_tags" WHERE "search_tags"."item_id" = "search_items"."id" AND "search_tags"."label" = $1)`
+		want := `EXISTS (SELECT 1 FROM "search_tags" AS "r1" WHERE "r1"."item_id" = "search_items"."id" AND "r1"."label" = $1)`
 		if sql != want || !slices.Equal(args, []any{"red"}) {
 			t.Errorf("sql = %s %v, want %s", sql, args, want)
 		}
@@ -101,8 +101,8 @@ func TestRelationSQL(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := `EXISTS (SELECT 1 FROM "search_items" WHERE "search_items"."group_id" = "search_groups"."id" AND ` +
-			`EXISTS (SELECT 1 FROM "search_tags" WHERE "search_tags"."item_id" = "search_items"."id" AND "search_tags"."label" = $1))`
+		want := `EXISTS (SELECT 1 FROM "search_items" AS "r1" WHERE "r1"."group_id" = "search_groups"."id" AND ` +
+			`EXISTS (SELECT 1 FROM "search_tags" AS "r2" WHERE "r2"."item_id" = "r1"."id" AND "r2"."label" = $1))`
 		if !strings.Contains(st.SQL, want) {
 			t.Errorf("sql = %s, want it to hold %s", st.SQL, want)
 		}
@@ -110,7 +110,7 @@ func TestRelationSQL(t *testing.T) {
 	t.Run("to-one", func(t *testing.T) {
 		alpha := "alpha"
 		sql, _ := whereSQL(t, groupRelation().Cond(query.Relation[groupFilter]{Some: &groupFilter{Name: &alpha}}))
-		want := `EXISTS (SELECT 1 FROM "search_groups" WHERE "search_groups"."id" = "search_items"."group_id" AND "search_groups"."name" = $1)`
+		want := `EXISTS (SELECT 1 FROM "search_groups" AS "r1" WHERE "r1"."id" = "search_items"."group_id" AND "r1"."name" = $1)`
 		if sql != want {
 			t.Errorf("sql = %s, want %s", sql, want)
 		}
@@ -201,4 +201,117 @@ func TestRelationRows(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The membership of a user in a project: two rows of the same table, one for each end.
+//
+//	project -> search_ve (project) -> search_mem -> search_ve (user) -> user
+const (
+	ve         schema.Table          = "search_ve"
+	mem        schema.Table          = "search_mem"
+	colVEID    schema.Col[uuid.UUID] = "search_ve.id"
+	colVEType  schema.Col[string]    = "search_ve.entity_type"
+	colVEEnt   schema.Col[uuid.UUID] = "search_ve.entity_id"
+	colMemVE   schema.Col[uuid.UUID] = "search_mem.virtual_entity_id"
+	colMemUser schema.Col[uuid.UUID] = "search_mem.member_entity_id"
+)
+
+func usersOfProject() search.Relation[labelFilter] {
+	return search.NewRelation(userNameCond,
+		search.Link{Child: colVEEnt, Parent: colGroupID, Where: search.Eq(colVEType, "project")},
+		search.Link{Child: colMemVE, Parent: colVEID},
+		search.Link{Child: colVEID, Parent: colMemUser, Where: search.Eq(colVEType, "user")},
+		search.Link{Child: colID, Parent: colVEEnt},
+	)
+}
+
+func projectsOfUser() search.Relation[groupFilter] {
+	return search.NewRelation(groupCond,
+		search.Link{Child: colVEEnt, Parent: colID, Where: search.Eq(colVEType, "user")},
+		search.Link{Child: colMemUser, Parent: colVEID},
+		search.Link{Child: colVEID, Parent: colMemVE, Where: search.Eq(colVEType, "project")},
+		search.Link{Child: colGroupID, Parent: colVEEnt},
+	)
+}
+
+// userNameCond reads labelFilter.Label as the name of the user.
+func userNameCond(f labelFilter) search.Cond {
+	if f.Label == nil {
+		return search.Cond{}
+	}
+	return search.Eq(colName, *f.Label)
+}
+
+func TestSelfJoinRelationSQL(t *testing.T) {
+	apple := "apple"
+	st, err := groupSpec(t).Statement(groupQuery(usersOfProject().Cond(query.Relation[labelFilter]{Some: &labelFilter{Label: &apple}})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `EXISTS (SELECT 1 FROM "search_ve" AS "r1" WHERE "r1"."entity_id" = "search_groups"."id" AND ("r1"."entity_type" = $1 AND ` +
+		`EXISTS (SELECT 1 FROM "search_mem" AS "r2" WHERE "r2"."virtual_entity_id" = "r1"."id" AND ` +
+		`EXISTS (SELECT 1 FROM "search_ve" AS "r3" WHERE "r3"."id" = "r2"."member_entity_id" AND ("r3"."entity_type" = $2 AND ` +
+		`EXISTS (SELECT 1 FROM "search_items" AS "r4" WHERE "r4"."id" = "r3"."entity_id" AND "r4"."name" = $3))))))`
+	if !strings.Contains(st.SQL, want) {
+		t.Errorf("sql = %s, want it to hold %s", st.SQL, want)
+	}
+}
+
+func TestSelfJoinRelationRows(t *testing.T) {
+	pool := seed(t)
+	ctx := t.Context()
+	for _, q := range []string{
+		`CREATE TABLE search_ve (id uuid PRIMARY KEY, entity_type text NOT NULL, entity_id uuid NOT NULL)`,
+		`CREATE TABLE search_mem (virtual_entity_id uuid NOT NULL, member_entity_id uuid NOT NULL)`,
+	} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for g := 1; g <= 3; g++ {
+		if _, err := pool.Exec(ctx, `INSERT INTO search_ve VALUES ($1, 'project', $2)`, uid(300+g), uid(g)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for n := 1; n <= 7; n++ {
+		if _, err := pool.Exec(ctx, `INSERT INTO search_ve VALUES ($1, 'user', $2)`, uid(400+n), uid(n)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// group 1 holds users 1 and 2, group 2 holds user 5, group 3 none.
+	for _, m := range [][2]int{{1, 1}, {1, 2}, {2, 5}} {
+		if _, err := pool.Exec(ctx, `INSERT INTO search_mem VALUES ($1, $2)`, uid(300+m[0]), uid(400+m[1])); err != nil {
+			t.Fatal(err)
+		}
+	}
+	apple, banana, alpha := "apple", "banana", "alpha"
+	for name, c := range map[string]struct {
+		f    query.Relation[labelFilter]
+		want []int
+	}{
+		"some":   {query.Relation[labelFilter]{Some: &labelFilter{Label: &apple}}, []int{1}},
+		"none":   {query.Relation[labelFilter]{None: &labelFilter{Label: &apple}}, []int{2, 3}},
+		"every":  {query.Relation[labelFilter]{Every: &labelFilter{Label: &banana}}, []int{3}},
+		"exists": {query.Relation[labelFilter]{Exists: new(true)}, []int{1, 2}},
+	} {
+		t.Run("users of a project "+name, func(t *testing.T) {
+			res, err := search.New(groupSpec(t), groupScanner{}).Global(ctx, pool, groupQuery(usersOfProject().Cond(c.f)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := groupOrdinals(res.Items); !slices.Equal(got, c.want) {
+				t.Errorf("projects = %v, want %v", got, c.want)
+			}
+		})
+	}
+	t.Run("projects of a user", func(t *testing.T) {
+		f := query.Relation[groupFilter]{Some: &groupFilter{Name: &alpha}}
+		res, err := search.New(newSpec(t), itemScanner{}).Global(ctx, pool, globalQuery(nil, query.Page{Limit: new(20)}, projectsOfUser().Cond(f)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := ordinals(res.Items); !slices.Equal(got, []int{2, 1}) {
+			t.Errorf("users = %v, want [2 1]", got)
+		}
+	})
 }

@@ -59,6 +59,7 @@ type Cond struct {
 
 	// A chained Exists (Reach) joins the child column to a column of the table before it.
 	chain       bool
+	alias       string
 	parentTable schema.Table
 	parent      schema.Column
 }
@@ -358,7 +359,16 @@ type condScope struct {
 	table  schema.Table
 	key    schema.Column // id column of the table, joined by Exists
 	nested bool
+	alias  string      // the alias of the table inside a chained Exists; empty is the table name
 	entity entity.Type // the entity type of the bad-request error of an invalid condition
+}
+
+// ref writes a column of the table of the scope, by its alias inside a chained Exists.
+func (sc condScope) ref(col schema.Column) string {
+	if sc.alias != "" {
+		return ident(schema.Table(sc.alias), col)
+	}
+	return ident(sc.table, col)
 }
 
 func (sc condScope) invalid(format string, args ...any) error {
@@ -389,28 +399,28 @@ func (c Cond) sql(b *builder, sc condScope) (string, error) {
 	case condNone:
 		return "", nil
 	case condEq:
-		return ident(sc.table, c.col) + " = " + b.arg(c.val), nil
+		return sc.ref(c.col) + " = " + b.arg(c.val), nil
 	case condIn:
-		return ident(sc.table, c.col) + " = ANY(" + b.arg(c.val) + ")", nil
+		return sc.ref(c.col) + " = ANY(" + b.arg(c.val) + ")", nil
 	case condContains:
-		return ident(sc.table, c.col) + " @> " + b.arg(c.val) + "::jsonb", nil
+		return sc.ref(c.col) + " @> " + b.arg(c.val) + "::jsonb", nil
 	case condIsNull:
-		return ident(sc.table, c.col) + " IS NULL", nil
+		return sc.ref(c.col) + " IS NULL", nil
 	case condInt:
-		return intSQL(b, ident(sc.table, c.col), c.num), nil
+		return intSQL(b, sc.ref(c.col), c.num), nil
 	case condNumeric:
-		return numericSQL(b, ident(sc.table, c.col), c.dec), nil
+		return numericSQL(b, sc.ref(c.col), c.dec), nil
 	case condArrayAny:
-		return "EXISTS (SELECT 1 FROM unnest(" + ident(sc.table, c.col) + ") AS _e(v) WHERE " +
+		return "EXISTS (SELECT 1 FROM unnest(" + sc.ref(c.col) + ") AS _e(v) WHERE " +
 			matchSQL(b, "_e.v", c.str) + ")", nil
 	case condArrayAll:
-		return ident(sc.table, c.col) + " @> " + b.arg(c.val), nil
+		return sc.ref(c.col) + " @> " + b.arg(c.val), nil
 	case condArrayOverlap:
-		return ident(sc.table, c.col) + " && " + b.arg(c.val), nil
+		return sc.ref(c.col) + " && " + b.arg(c.val), nil
 	case condMatch:
-		return matchSQL(b, ident(sc.table, c.col), c.str), nil
+		return matchSQL(b, sc.ref(c.col), c.str), nil
 	case condTime:
-		return timeSQL(b, ident(sc.table, c.col), c.tm), nil
+		return timeSQL(b, sc.ref(c.col), c.tm), nil
 	case condAnd, condOr:
 		sep := " AND "
 		if c.kind == condOr {
@@ -464,9 +474,9 @@ func (c Cond) chainSQL(b *builder, sc condScope) (string, error) {
 	if c.table == sc.table {
 		return "", sc.invalid("a link joins the table %s to itself", sc.table)
 	}
-	out := "EXISTS (SELECT 1 FROM " + tableIdent(c.table) + " WHERE " +
-		ident(c.table, c.join) + " = " + ident(sc.table, c.parent)
-	where, err := c.subs[0].sql(b, condScope{table: c.table, nested: true, entity: sc.entity})
+	out := "EXISTS (SELECT 1 FROM " + tableIdent(c.table) + " AS " + tableIdent(schema.Table(c.alias)) + " WHERE " +
+		ident(schema.Table(c.alias), c.join) + " = " + sc.ref(c.parent)
+	where, err := c.subs[0].sql(b, condScope{table: c.table, alias: c.alias, nested: true, entity: sc.entity})
 	if err != nil {
 		return "", err
 	}
