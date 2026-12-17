@@ -8,6 +8,9 @@
 // offset and an empty or duplicated order. A nullable order column sorts NULL last. It
 // reads the total in the same query. search.New[T] binds a Spec and a Scanner.
 //
+// A relation filter (some, every, none and exists on a to-many, a two-step or a to-one relation)
+// is a Relation registered with its Links and turned into a Cond with Relation.Cond.
+//
 // A Spec with Key describes a row that is not an entity: a key of one or more columns
 // replaces the id and created_at, and orders every search by it. GlobalCursor and ScopedCursor
 // read a keyset page of (created_at DESC, id DESC) after a Cursor and leave out the rows

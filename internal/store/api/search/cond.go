@@ -56,6 +56,11 @@ type Cond struct {
 	subs  []Cond
 	join  schema.Column // Exists: the column of the child table (table) that equals the row id
 	msg   string        // set when the request built an invalid condition
+
+	// A chained Exists (Reach) joins the child column to a column of the table before it.
+	chain       bool
+	parentTable schema.Table
+	parent      schema.Column
 }
 
 func invalidCond(msg string) Cond { return Cond{msg: msg} }
@@ -427,6 +432,9 @@ func (c Cond) sql(b *builder, sc condScope) (string, error) {
 		}
 		return "NOT (" + p + ")", nil
 	case condExists:
+		if c.chain {
+			return c.chainSQL(b, sc)
+		}
 		if sc.nested {
 			return "", sc.invalid("Exists inside Exists is not supported")
 		}
@@ -445,6 +453,27 @@ func (c Cond) sql(b *builder, sc condScope) (string, error) {
 		return out + ")", nil
 	}
 	return "", sc.invalid("unknown condition")
+}
+
+// chainSQL writes a chained Exists: the child row whose join column equals the column of the
+// table before it, and where holds on the child row.
+func (c Cond) chainSQL(b *builder, sc condScope) (string, error) {
+	if c.parentTable != sc.table {
+		return "", foreignColumn(c.parentTable, c.parent, sc.table)
+	}
+	if c.table == sc.table {
+		return "", sc.invalid("a link joins the table %s to itself", sc.table)
+	}
+	out := "EXISTS (SELECT 1 FROM " + tableIdent(c.table) + " WHERE " +
+		ident(c.table, c.join) + " = " + ident(sc.table, c.parent)
+	where, err := c.subs[0].sql(b, condScope{table: c.table, nested: true, entity: sc.entity})
+	if err != nil {
+		return "", err
+	}
+	if where != "" {
+		out += " AND " + where
+	}
+	return out + ")", nil
 }
 
 // timeSQL writes the operators of a TimeFilter in a fixed order.

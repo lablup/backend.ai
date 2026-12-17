@@ -34,14 +34,8 @@ type Filter struct {
 	Not []Filter
 }
 
-// Relation is a filter on the rows of a to-many relation: some, every and none match the rows
-// with a condition, exists whether there is a row at all.
-type Relation[F any] struct {
-	Some   *F
-	Every  *F
-	None   *F
-	Exists *bool
-}
+// Relation is query.Relation, the filter on a to-many relation of a deployment.
+type Relation[F any] = query.Relation[F]
 
 // OrderField is a field the deployment search sorts by.
 type OrderField int
