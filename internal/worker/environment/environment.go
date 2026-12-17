@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"sync"
@@ -11,20 +12,45 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/agent"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
-	networkmachine "github.com/lablup/backend.ai/internal/worker/machines/network"
-	sessionmachine "github.com/lablup/backend.ai/internal/worker/machines/session"
+	"github.com/lablup/backend.ai/internal/domain/network"
+	"github.com/lablup/backend.ai/internal/domain/session"
 )
+
+// KernelRuntime is the runtime of the kernels of one execution environment. Every request is
+// idempotent and names a kernel by its id. The Kubernetes runtime implements it.
+type KernelRuntime interface {
+	PrepareKernel(ctx context.Context, r session.KernelRequest) (session.Reply, error)
+	CreateKernel(ctx context.Context, r session.KernelRequest) (session.Reply, error)
+	TerminateKernel(ctx context.Context, name string) error
+	// Observe returns the report of each kernel of names; a kernel the runtime does not know has
+	// the state absent.
+	Observe(ctx context.Context, names []string) ([]session.KernelReport, error)
+}
+
+// NetworkRuntime is the runtime of the networks of one execution environment.
+type NetworkRuntime interface {
+	CreateNetwork(ctx context.Context, r network.Request) (network.Reply, error)
+	PurgeNetwork(ctx context.Context, name string) error
+	// Observe returns the report of each network of names; a network the runtime does not know
+	// has the state absent.
+	Observe(ctx context.Context, names []string) ([]network.Report, error)
+}
 
 // Environment is the runtime of one execution environment: the runtimes of its kernels and of
 // its networks, and the nodes it has.
 type Environment interface {
 	// Kernels is the runtime of the kernels.
-	Kernels() sessionmachine.Runtime
+	Kernels() KernelRuntime
 	// Networks is the runtime of the networks.
-	Networks() networkmachine.Runtime
+	Networks() NetworkRuntime
 	// Nodes returns what the environment knows of its nodes now, a report for each. The name of
-	// a report is `executionenvironment.ClusterAgentName` of the environment and the node.
+	// a report is `executionenvironment.ClusterAgentName` of the environment and the node. The
+	// reports name no resource group: the environment row decides it.
 	Nodes(ctx context.Context) ([]agent.Report, error)
+	// Close releases what the runtime holds, such as its watches and connections. The registry
+	// calls it when the environment is replaced or removed, and no call is made on the runtime
+	// afterwards.
+	Close() error
 }
 
 // Factory builds the Environment of the registered environments of one kind. The Kubernetes
@@ -33,7 +59,8 @@ type Factory interface {
 	// Kind is the kind of environment the factory builds.
 	Kind() executionenvironment.Kind
 	// Build builds the Environment of a registered environment. It makes no call that waits for
-	// the cluster.
+	// the cluster. The registry drops the credential material of the registration after Build,
+	// so the Environment keeps what it needs.
 	Build(ctx context.Context, reg executionenvironment.Registration) (Environment, error)
 }
 
@@ -70,7 +97,7 @@ type Registry struct {
 }
 
 // NewRegistry returns a Registry with no registered environment. def is the Environment of a
-// request that names none.
+// request that names none; the registry does not close it.
 func NewRegistry(opts Options, def Environment, factories ...Factory) (*Registry, error) {
 	if err := opts.Validate(); err != nil {
 		return nil, err
@@ -95,15 +122,23 @@ func newEntry(o Options, reg executionenvironment.Registration, env Environment)
 	return &entry{reg: reg, env: env, slots: make(chan struct{}, o.Concurrency)}
 }
 
+// unchanged reports whether the environment was built from the registration as it is now: the
+// row and the credential have not been updated since.
+func (e *entry) unchanged(reg executionenvironment.Registration) bool {
+	return e.reg.UpdatedAt.Equal(reg.UpdatedAt) && e.reg.CredentialUpdatedAt.Equal(reg.CredentialUpdatedAt)
+}
+
 // Sync makes the registry hold the environments of regs: it builds the runtime of one that is
-// new or changed since it was built (its `updated_at`), and drops one that is not listed. An
-// environment that fails to build is left out, with the others built, and the error names it.
+// new or whose row or credential changed since it was built (`updated_at`), and drops one that is
+// not listed. The runtime it replaces or drops is closed. An environment that fails to build is
+// left out, with the others built, and the error names it. The registry keeps no credential
+// material.
 func (r *Registry) Sync(ctx context.Context, regs []executionenvironment.Registration) error {
 	var errs []error
 	next := make(map[entity.ExecutionEnvironmentID]*entry, len(regs))
 	current := r.snapshot()
 	for _, reg := range regs {
-		if cur, ok := current[reg.ID]; ok && cur.reg.UpdatedAt.Equal(reg.UpdatedAt) {
+		if cur, ok := current[reg.ID]; ok && cur.unchanged(reg) {
 			next[reg.ID] = cur
 			continue
 		}
@@ -113,6 +148,7 @@ func (r *Registry) Sync(ctx context.Context, regs []executionenvironment.Registr
 			continue
 		}
 		env, err := f.Build(ctx, reg)
+		reg.Credential = nil
 		if err != nil {
 			errs = append(errs, fmt.Errorf("execution environment %s: %w", reg.Name, err))
 			continue
@@ -120,7 +156,29 @@ func (r *Registry) Sync(ctx context.Context, regs []executionenvironment.Registr
 		next[reg.ID] = newEntry(r.opts, reg, env)
 	}
 	r.replace(next)
+	for id, old := range current {
+		if now, ok := next[id]; !ok || now != old {
+			closeEntry(ctx, old)
+		}
+	}
 	return errors.Join(errs...)
+}
+
+// Close closes the runtime of every registered environment and forgets them.
+func (r *Registry) Close(ctx context.Context) {
+	old := r.snapshot()
+	r.replace(map[entity.ExecutionEnvironmentID]*entry{})
+	for _, e := range old {
+		closeEntry(ctx, e)
+	}
+}
+
+func closeEntry(ctx context.Context, e *entry) {
+	defer func() {
+		if err := e.env.Close(); err != nil {
+			slog.WarnContext(ctx, "close the execution environment failed", "environment", e.reg.Name, "error", err)
+		}
+	}()
 }
 
 func (r *Registry) snapshot() map[entity.ExecutionEnvironmentID]*entry {
@@ -137,14 +195,17 @@ func (r *Registry) replace(next map[entity.ExecutionEnvironmentID]*entry) {
 
 // IDs returns the ids of the registered environments in order.
 func (r *Registry) IDs() []entity.ExecutionEnvironmentID {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	out := make([]entity.ExecutionEnvironmentID, 0, len(r.entries))
-	for id := range r.entries {
+	entries := r.snapshot()
+	out := make([]entity.ExecutionEnvironmentID, 0, len(entries))
+	for id := range entries {
 		out = append(out, id)
 	}
-	slices.SortFunc(out, func(a, b entity.ExecutionEnvironmentID) int { return strings.Compare(a.String(), b.String()) })
+	sortIDs(out)
 	return out
+}
+
+func sortIDs(ids []entity.ExecutionEnvironmentID) {
+	slices.SortFunc(ids, func(a, b entity.ExecutionEnvironmentID) int { return strings.Compare(a.String(), b.String()) })
 }
 
 // Registered is a registered environment and the Environment built from it.
@@ -155,39 +216,24 @@ type Registered struct {
 
 // Lookup returns the registered environment, and false when it is not registered.
 func (r *Registry) Lookup(id entity.ExecutionEnvironmentID) (Registered, bool) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	e, ok := r.entries[id]
+	e, ok := r.snapshot()[id]
 	if !ok {
 		return Registered{}, false
 	}
 	return Registered{Registration: e.reg, Env: e.env}, true
 }
 
-// target returns the entry a request names, the default one for nil.
+// target returns the entry a request names, the default one for nil. An environment that is not
+// registered, or not built yet, is an error to retry.
 func (r *Registry) target(id *entity.ExecutionEnvironmentID) (*entry, error) {
 	if id == nil {
 		return r.def, nil
 	}
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	e, ok := r.entries[*id]
+	e, ok := r.snapshot()[*id]
 	if !ok {
 		return nil, fmt.Errorf("the execution environment %s is not registered in this worker", id)
 	}
 	return e, nil
-}
-
-// all returns the default entry and the registered ones.
-func (r *Registry) all() []*entry {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	out := make([]*entry, 0, len(r.entries)+1)
-	out = append(out, r.def)
-	for _, e := range r.entries {
-		out = append(out, e)
-	}
-	return out
 }
 
 // do runs call once the environment has a free slot. It waits for the slot until ctx ends.

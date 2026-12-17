@@ -109,10 +109,12 @@ SELECT term FROM leases
 WHERE name = @name AND holder = @holder AND term = @term AND expires_at > now()
 FOR SHARE;
 
--- name: AgentResourceVersion :one
-SELECT resource_version FROM agents WHERE name = @name;
-
 -- name: SetAgentEnvironment :exec
 UPDATE agents
-SET execution_environment_id = @environment_id, resource_version = sqlc.narg(resource_version)
+SET execution_environment_id = @environment_id
+WHERE id = @id AND execution_environment_id IS DISTINCT FROM @environment_id;
+
+-- name: MoveAgentToGroup :exec
+UPDATE agents
+SET resource_group_id = @resource_group_id, updated_at = now()
 WHERE id = @id;

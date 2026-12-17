@@ -29,13 +29,16 @@ type Store interface {
 }
 
 // Runtime is the runtime that runs the networks. Every request is idempotent: a network is
-// named by its id.
+// named by its id. The runtime of the worker has one runtime for each execution environment,
+// so every call names the environment: a create in `Request.EnvironmentID` and the other calls
+// in a `Target`.
 type Runtime interface {
 	CreateNetwork(ctx context.Context, r network.Request) (network.Reply, error)
-	PurgeNetwork(ctx context.Context, name string) error
-	// Observe returns the report of each network of names; a network the runtime does not know
-	// has the state absent.
-	Observe(ctx context.Context, names []string) ([]network.Report, error)
+	PurgeNetwork(ctx context.Context, t network.Target) error
+	// Observe returns the report of each network of targets; a network the runtime knows
+	// nothing of has the state absent. A network the runtime cannot answer for (its environment
+	// is not ready) is left out of the answer, and is not absent.
+	Observe(ctx context.Context, targets []network.Target) ([]network.Report, error)
 }
 
 // Machine is the Machine of the network. Build it with New.
@@ -205,30 +208,41 @@ func (a action) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, erro
 		return nil, err
 	}
 	answers := make([]network.Answer, 0, len(reqs))
-	names := make([]string, 0, len(reqs))
+	targets := make([]network.Target, 0, len(reqs))
+	var local []network.Report
 	for _, r := range reqs {
 		ans := network.Answer{ID: r.ID}
-		if a.phase == network.PhaseCreateObject {
+		target := network.Target{Name: r.ID.UUID().String(), EnvironmentID: r.EnvironmentID}
+		switch {
+		case r.Mixed && a.phase == network.PhaseCreateObject:
+			ans.Reply = network.Reply{Rejected: true, Code: network.CodeMixedEnvironments, Message: "the kernels that use the network are placed in more than one execution environment"}
+		case r.Mixed:
+			// No runtime holds a network of mixed environments: it was never created.
+			local = append(local, network.Report{Name: target.Name, State: network.ObservedDeleted})
+		case a.phase == network.PhaseCreateObject:
 			reply, err := a.rt.CreateNetwork(ctx, r)
 			ans.Reply = reply
 			if err != nil {
 				ans.Err = err.Error()
 			}
-		} else if err := a.rt.PurgeNetwork(ctx, r.ID.UUID().String()); err != nil {
-			ans.Err = err.Error()
+			targets = append(targets, target)
+		default:
+			if err := a.rt.PurgeNetwork(ctx, target); err != nil {
+				ans.Err = err.Error()
+			}
+			targets = append(targets, target)
 		}
 		answers = append(answers, ans)
-		names = append(names, r.ID.UUID().String())
 	}
 	out, err := a.store.RecordAnswers(ctx, network.Answers{Phase: a.phase, State: a.state, IDs: list, List: answers})
 	if err != nil {
 		return nil, err
 	}
-	reports, err := a.rt.Observe(ctx, names)
+	reports, err := a.rt.Observe(ctx, targets)
 	if err != nil {
 		return nil, err
 	}
-	changed, err := a.record(ctx, reports)
+	changed, err := a.record(ctx, append(reports, local...))
 	if err != nil {
 		return nil, err
 	}

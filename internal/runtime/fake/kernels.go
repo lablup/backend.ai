@@ -203,3 +203,25 @@ func (k *Kernels) State(name string) session.ObservedState {
 	}
 	return cur.state
 }
+
+// TargetedKernels is Kernels as the Runtime of the session Machine, whose calls name the
+// execution environment of each kernel. The fake has one runtime, so it takes the name of the
+// target and ignores the environment.
+type TargetedKernels struct{ *Kernels }
+
+// NewTargetedKernels returns an empty runtime.
+func NewTargetedKernels() TargetedKernels { return TargetedKernels{NewKernels()} }
+
+// TerminateKernel ends the kernel of the target.
+func (k TargetedKernels) TerminateKernel(ctx context.Context, t session.KernelTarget) error {
+	return k.Kernels.TerminateKernel(ctx, t.Name)
+}
+
+// Observe returns the report of each kernel of targets.
+func (k TargetedKernels) Observe(ctx context.Context, targets []session.KernelTarget) ([]session.KernelReport, error) {
+	names := make([]string, len(targets))
+	for i, t := range targets {
+		names[i] = t.Name
+	}
+	return k.Kernels.Observe(ctx, names)
+}

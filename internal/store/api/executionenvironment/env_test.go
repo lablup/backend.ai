@@ -79,12 +79,31 @@ func (e *env) resourceGroup(t *testing.T, name string) entity.ResourceGroupID {
 	return rg
 }
 
-// credential inserts a credential with the secret.
+// credential inserts a token credential with the secret.
 func (e *env) credential(t *testing.T, name, secret string) entity.CredentialID {
 	t.Helper()
+	return e.credentialOfKind(t, name, "token", secret)
+}
+
+// credentialOfKind inserts a credential of the kind.
+func (e *env) credentialOfKind(t *testing.T, name, kind string, secret ...string) entity.CredentialID {
+	t.Helper()
+	value := "x"
+	if len(secret) > 0 {
+		value = secret[0]
+	}
 	var id uuid.UUID
-	if err := e.pool.QueryRow(t.Context(), `INSERT INTO credentials (name, type, secret) VALUES ($1, 'token', $2) RETURNING id`, name, secret).Scan(&id); err != nil {
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO credentials (name, type, secret) VALUES ($1, $2, $3) RETURNING id`, name, kind, value).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	return entity.NewID[entity.CredentialKind](id)
+}
+
+// agentIn inserts an agent of the environment.
+func (e *env) agentIn(t *testing.T, name string, group entity.ResourceGroupID, env entity.ExecutionEnvironmentID) {
+	t.Helper()
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO agents (name, resource_group_id, first_contact_at, architecture, version, compute_plugins, execution_environment_id)
+		VALUES ($1, $2, now(), 'x86_64', 'k8s', '{}', $3)`, name, group.UUID(), env.UUID()); err != nil {
+		t.Fatal(err)
+	}
 }

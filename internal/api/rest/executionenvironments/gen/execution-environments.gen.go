@@ -124,7 +124,7 @@ type CreateExecutionEnvironmentInput struct {
 	CredentialId *openapi_types.UUID `json:"credential_id,omitempty"`
 
 	// DataGid Group id of the files of the vfolders on the cluster.
-	DataGid *int `json:"data_gid,omitempty" validate:"omitnil,min=0"`
+	DataGid *int `json:"data_gid,omitempty" validate:"omitnil,min=0,max=2147483647"`
 
 	// Kind Kind of the environment: kubernetes or fake.
 	Kind CreateExecutionEnvironmentInputKind `json:"kind" validate:"oneof=kubernetes fake"`
@@ -387,7 +387,7 @@ type UUIDFilter struct {
 	NotIn *[]openapi_types.UUID `json:"not_in,omitempty"`
 }
 
-// UpdateExecutionEnvironmentInput Input for updating an execution environment. A field left out stays as it is. The CA bundle and the node pool label are cleared by null; the other fields cannot be cleared, and the kind does not change.
+// UpdateExecutionEnvironmentInput Input for updating an execution environment. A field left out stays as it is. The CA bundle, the data gid and the node pool label are cleared by null; the other fields cannot be cleared. The name and the kind do not change.
 type UpdateExecutionEnvironmentInput struct {
 	// ApiAddress New address of the kube API, an https URL of at most 2048 characters.
 	ApiAddress *string `json:"api_address,omitempty" validate:"omitnil,max=2048"`
@@ -398,11 +398,8 @@ type UpdateExecutionEnvironmentInput struct {
 	// CredentialId UUID of the credential that holds the token of the cluster.
 	CredentialId *openapi_types.UUID `json:"credential_id,omitempty"`
 
-	// DataGid Group id of the files of the vfolders on the cluster.
-	DataGid *int `json:"data_gid,omitempty" validate:"omitnil,min=0"`
-
-	// Name New name, a DNS label of 1 to 63 characters, unique. A taken name answers a conflict.
-	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=63"`
+	// DataGid Group id of the files of the vfolders on the cluster, 0 to 2147483647.
+	DataGid patch.Value[int] `json:"data_gid,omitzero" validate:"omitnil,min=0,max=2147483647"`
 
 	// Namespace Kubernetes namespace of the kernels, a DNS label.
 	Namespace *string `json:"namespace,omitempty" validate:"omitnil,min=1,max=63"`

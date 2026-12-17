@@ -21,3 +21,7 @@ func (*executionEnvironmentResolvers) addNodeLoaders(r *Resolver, opts []dataloa
 func (r *Resolver) UseExecutionEnvironments(ops executionenvironmentapi.Ops) {
 	r.ExecutionEnvironments = ops
 }
+
+// executionEnvironmentCredentialNodeType is the GraphQL type name of the credential an execution
+// environment refers to.
+const executionEnvironmentCredentialNodeType = "Credential"

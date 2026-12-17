@@ -85,22 +85,32 @@ func executionEnvironmentCreateInput(in gen.CreateExecutionEnvironmentInput) exe
 }
 
 // executionEnvironmentUpdateInput converts an update input. A field that is nil or left out is
-// omitted; the CA bundle and the node pool label sent as null are cleared.
+// omitted; the CA bundle, the data gid and the node pool label sent as null are cleared.
 func executionEnvironmentUpdateInput(in gen.UpdateExecutionEnvironmentInput) executionenvironment.UpdateInput {
 	out := executionenvironment.UpdateInput{
-		Name:         in.Name,
 		APIAddress:   in.APIAddress,
 		CredentialID: executionEnvironmentCredentialID(in.CredentialID),
 		Namespace:    in.Namespace,
-		DataGID:      executionEnvironmentGID(in.DataGid),
 	}
 	if in.ResourceGroupID != nil {
 		g := entity.NewID[entity.ResourceGroupKind](*in.ResourceGroupID)
 		out.ResourceGroupID = &g
 	}
+	out.DataGID = executionEnvironmentGIDPatch(in.DataGid.ValueOK())
 	out.CABundle = executionEnvironmentClearable(in.CaBundle.ValueOK())
 	out.NodePoolLabel = executionEnvironmentClearable(in.NodePoolLabel.ValueOK())
 	return out
+}
+
+func executionEnvironmentGIDPatch(v *int, sent bool) patch.Value[int32] {
+	switch {
+	case !sent:
+		return patch.Omit[int32]()
+	case v == nil:
+		return patch.Null[int32]()
+	default:
+		return patch.Set(int32(*v))
+	}
 }
 
 func executionEnvironmentClearable(v *string, sent bool) patch.Value[string] {

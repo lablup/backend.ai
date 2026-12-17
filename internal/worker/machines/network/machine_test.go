@@ -75,9 +75,9 @@ func (r *fakeRuntime) CreateNetwork(context.Context, network.Request) (network.R
 	return r.reply, r.err
 }
 
-func (r *fakeRuntime) PurgeNetwork(context.Context, string) error { return r.err }
+func (r *fakeRuntime) PurgeNetwork(context.Context, network.Target) error { return r.err }
 
-func (r *fakeRuntime) Observe(context.Context, []string) ([]network.Report, error) {
+func (r *fakeRuntime) Observe(context.Context, []network.Target) ([]network.Report, error) {
 	return r.reports, nil
 }
 

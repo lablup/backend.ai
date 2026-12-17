@@ -16,8 +16,7 @@ FOR UPDATE;
 
 -- name: UpdateExecutionEnvironment :one
 UPDATE execution_environments
-SET name = COALESCE(sqlc.narg(name)::varchar, name),
-    api_address = COALESCE(sqlc.narg(api_address)::text, api_address),
+SET api_address = COALESCE(sqlc.narg(api_address)::text, api_address),
     ca_bundle = CASE
         WHEN @clear_ca_bundle::boolean THEN NULL
         ELSE COALESCE(sqlc.narg(ca_bundle)::text, ca_bundle)
@@ -25,7 +24,10 @@ SET name = COALESCE(sqlc.narg(name)::varchar, name),
     credential_id = COALESCE(sqlc.narg(credential_id)::uuid, credential_id),
     namespace = COALESCE(sqlc.narg(namespace)::varchar, namespace),
     resource_group_id = COALESCE(sqlc.narg(resource_group_id)::uuid, resource_group_id),
-    data_gid = COALESCE(sqlc.narg(data_gid)::integer, data_gid),
+    data_gid = CASE
+        WHEN @clear_data_gid::boolean THEN NULL
+        ELSE COALESCE(sqlc.narg(data_gid)::integer, data_gid)
+    END,
     node_pool_label = CASE
         WHEN @clear_node_pool_label::boolean THEN NULL
         ELSE COALESCE(sqlc.narg(node_pool_label)::text, node_pool_label)
@@ -37,3 +39,16 @@ RETURNING id, name, kind, api_address, ca_bundle, credential_id, namespace, reso
 -- name: PurgeExecutionEnvironment :execrows
 DELETE FROM execution_environments
 WHERE id = @id;
+
+-- name: ExecutionEnvironmentInUse :one
+-- An agent the environment reported, with the kernels placed on it, keeps the environment.
+SELECT EXISTS (SELECT 1 FROM agents x WHERE x.execution_environment_id = @id);
+
+-- name: DeleteExecutionEnvironmentLease :exec
+-- The lease row of a purged environment: nobody holds it any more.
+DELETE FROM leases WHERE name = @name;
+
+-- name: GetCredentialType :one
+SELECT type
+FROM credentials
+WHERE id = @id AND state = 'ready';

@@ -14,35 +14,36 @@ import (
 
 const listRegistrations = `-- name: ListRegistrations :many
 SELECT e.id, e.name, e.kind, e.api_address, e.ca_bundle, e.credential_id, e.namespace, e.resource_group_id,
-    g.name AS resource_group_name, e.data_gid, e.node_pool_label, e.created_at, e.updated_at,
-    c.type AS credential_kind, c.settings AS credential_settings, c.secret AS credential_secret
+    e.data_gid, e.node_pool_label, e.created_at, e.updated_at,
+    c.type AS credential_kind, c.settings AS credential_settings, c.secret AS credential_secret,
+    c.updated_at AS credential_updated_at
 FROM execution_environments e
-JOIN resource_groups g ON g.id = e.resource_group_id
-LEFT JOIN credentials c ON c.id = e.credential_id
+LEFT JOIN credentials c ON c.id = e.credential_id AND c.state = 'ready'
 ORDER BY e.id
 `
 
 type ListRegistrationsRow struct {
-	ID                 entity.ExecutionEnvironmentID
-	Name               string
-	Kind               string
-	ApiAddress         pgtype.Text
-	CaBundle           pgtype.Text
-	CredentialID       *entity.CredentialID
-	Namespace          pgtype.Text
-	ResourceGroupID    entity.ResourceGroupID
-	ResourceGroupName  string
-	DataGid            pgtype.Int4
-	NodePoolLabel      pgtype.Text
-	CreatedAt          pgtype.Timestamptz
-	UpdatedAt          pgtype.Timestamptz
-	CredentialKind     pgtype.Text
-	CredentialSettings []byte
-	CredentialSecret   pgtype.Text
+	ID                  entity.ExecutionEnvironmentID
+	Name                string
+	Kind                string
+	ApiAddress          pgtype.Text
+	CaBundle            pgtype.Text
+	CredentialID        *entity.CredentialID
+	Namespace           pgtype.Text
+	ResourceGroupID     entity.ResourceGroupID
+	DataGid             pgtype.Int4
+	NodePoolLabel       pgtype.Text
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+	CredentialKind      pgtype.Text
+	CredentialSettings  []byte
+	CredentialSecret    pgtype.Text
+	CredentialUpdatedAt pgtype.Timestamptz
 }
 
-// Every execution environment with the name of its resource group and the material of its
-// credential, for the worker that builds the runtimes.
+// Every execution environment with the material of its credential, for the worker that builds
+// the runtimes. A credential that is not ready (a purge is under way) is left out, so the
+// environment has no credential.
 func (q *Queries) ListRegistrations(ctx context.Context, db DBTX) ([]ListRegistrationsRow, error) {
 	rows, err := db.Query(ctx, listRegistrations)
 	if err != nil {
@@ -61,7 +62,6 @@ func (q *Queries) ListRegistrations(ctx context.Context, db DBTX) ([]ListRegistr
 			&i.CredentialID,
 			&i.Namespace,
 			&i.ResourceGroupID,
-			&i.ResourceGroupName,
 			&i.DataGid,
 			&i.NodePoolLabel,
 			&i.CreatedAt,
@@ -69,6 +69,7 @@ func (q *Queries) ListRegistrations(ctx context.Context, db DBTX) ([]ListRegistr
 			&i.CredentialKind,
 			&i.CredentialSettings,
 			&i.CredentialSecret,
+			&i.CredentialUpdatedAt,
 		); err != nil {
 			return nil, err
 		}

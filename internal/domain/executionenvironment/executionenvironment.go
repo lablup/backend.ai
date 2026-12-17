@@ -62,6 +62,10 @@ type ExecutionEnvironment struct {
 	UpdatedAt       time.Time
 }
 
+// CredentialKindToken is the kind of the credential that holds the token of a cluster. The
+// credential domain declares it; this package does not import that one.
+const CredentialKindToken = "token"
+
 // Type is the entity type of an execution environment.
 func Type() entity.Type { return entity.ExecutionEnvironmentKind{}.Type() }
 
@@ -123,36 +127,35 @@ func (in CreateInput) Validate() error {
 	return fields{in.APIAddress, in.CABundle, in.Namespace, in.DataGID, in.NodePoolLabel}.check(errcode.Create)
 }
 
-// UpdateInput is the input of an update. A field left out stays. The CA bundle and the node
-// pool label are cleared by null; the other fields are not cleared, and the kind does not
-// change.
+// UpdateInput is the input of an update. A field left out stays. The CA bundle, the data gid
+// and the node pool label are cleared by null; the other fields are not cleared. The name and
+// the kind do not change: the name is part of the agent names of the nodes.
 type UpdateInput struct {
-	Name            *string
 	APIAddress      *string
 	CABundle        patch.Value[string]
 	CredentialID    *entity.CredentialID
 	Namespace       *string
 	ResourceGroupID *entity.ResourceGroupID
-	DataGID         *int32
+	DataGID         patch.Value[int32]
 	NodePoolLabel   patch.Value[string]
 }
 
 // IsEmpty reports whether the input changes nothing.
 func (in UpdateInput) IsEmpty() bool {
-	return in.Name == nil && in.APIAddress == nil && in.CABundle.IsOmitted() && in.CredentialID == nil &&
-		in.Namespace == nil && in.ResourceGroupID == nil && in.DataGID == nil && in.NodePoolLabel.IsOmitted()
+	return in.APIAddress == nil && in.CABundle.IsOmitted() && in.CredentialID == nil &&
+		in.Namespace == nil && in.ResourceGroupID == nil && in.DataGID.IsOmitted() && in.NodePoolLabel.IsOmitted()
 }
 
 // Validate checks the input.
 func (in UpdateInput) Validate() error {
-	if in.Name != nil {
-		if err := checkLabel(errcode.Update, "name", *in.Name); err != nil {
-			return err
-		}
-	}
 	ca, _ := in.CABundle.Get()
 	label, _ := in.NodePoolLabel.Get()
-	return fields{in.APIAddress, optional(ca, in.CABundle.IsSet()), in.Namespace, in.DataGID, optional(label, in.NodePoolLabel.IsSet())}.check(errcode.Update)
+	gid, gidSet := in.DataGID.Get()
+	var gidPtr *int32
+	if gidSet {
+		gidPtr = &gid
+	}
+	return fields{in.APIAddress, optional(ca, in.CABundle.IsSet()), in.Namespace, gidPtr, optional(label, in.NodePoolLabel.IsSet())}.check(errcode.Update)
 }
 
 // UpdateItem is one environment of an update.

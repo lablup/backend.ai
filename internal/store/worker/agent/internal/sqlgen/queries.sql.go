@@ -13,17 +13,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
-const agentResourceVersion = `-- name: AgentResourceVersion :one
-SELECT resource_version FROM agents WHERE name = $1
-`
-
-func (q *Queries) AgentResourceVersion(ctx context.Context, db DBTX, name string) (pgtype.Text, error) {
-	row := db.QueryRow(ctx, agentResourceVersion, name)
-	var resource_version pgtype.Text
-	err := row.Scan(&resource_version)
-	return resource_version, err
-}
-
 const defaultResourceGroupID = `-- name: DefaultResourceGroupID :one
 SELECT id FROM resource_groups WHERE is_default LIMIT 1
 `
@@ -369,6 +358,22 @@ func (q *Queries) MarkLostAgents(ctx context.Context, db DBTX, arg MarkLostAgent
 	return items, nil
 }
 
+const moveAgentToGroup = `-- name: MoveAgentToGroup :exec
+UPDATE agents
+SET resource_group_id = $1, updated_at = now()
+WHERE id = $2
+`
+
+type MoveAgentToGroupParams struct {
+	ResourceGroupID entity.ResourceGroupID
+	ID              entity.AgentID
+}
+
+func (q *Queries) MoveAgentToGroup(ctx context.Context, db DBTX, arg MoveAgentToGroupParams) error {
+	_, err := db.Exec(ctx, moveAgentToGroup, arg.ResourceGroupID, arg.ID)
+	return err
+}
+
 const resourceGroupIDByName = `-- name: ResourceGroupIDByName :one
 SELECT id FROM resource_groups WHERE name = $1
 `
@@ -382,18 +387,17 @@ func (q *Queries) ResourceGroupIDByName(ctx context.Context, db DBTX, name strin
 
 const setAgentEnvironment = `-- name: SetAgentEnvironment :exec
 UPDATE agents
-SET execution_environment_id = $1, resource_version = $2
-WHERE id = $3
+SET execution_environment_id = $1
+WHERE id = $2 AND execution_environment_id IS DISTINCT FROM $1
 `
 
 type SetAgentEnvironmentParams struct {
-	EnvironmentID   *entity.ExecutionEnvironmentID
-	ResourceVersion pgtype.Text
-	ID              entity.AgentID
+	EnvironmentID *entity.ExecutionEnvironmentID
+	ID            entity.AgentID
 }
 
 func (q *Queries) SetAgentEnvironment(ctx context.Context, db DBTX, arg SetAgentEnvironmentParams) error {
-	_, err := db.Exec(ctx, setAgentEnvironment, arg.EnvironmentID, arg.ResourceVersion, arg.ID)
+	_, err := db.Exec(ctx, setAgentEnvironment, arg.EnvironmentID, arg.ID)
 	return err
 }
 

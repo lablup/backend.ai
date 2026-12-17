@@ -18,5 +18,8 @@
 //     kernel the runtime does not know is observed as terminated. In preparing and creating, an
 //     absent report is recorded only when it carries a wait reason.
 //
+// The Runtime takes the environment of each kernel (`session.KernelTarget`), which the store
+// reads from the agent of the kernel, so a call reaches only the runtime of that environment.
+//
 // Without a Runtime the Machines have no Actions: the reports come from the API.
 package sessionmachine

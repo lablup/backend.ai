@@ -3,13 +3,17 @@ package environment
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
 
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/network"
 	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/routine"
 )
 
-// SessionRouter is the session and kernel Runtime of the worker: it sends each request to the
-// runtime of the environment the request names. Build it with NewSessionRouter.
+// SessionRouter is the session and kernel Runtime of the worker: it sends each call to the
+// runtime of the environment the call names. Build it with NewSessionRouter.
 type SessionRouter struct {
 	reg *Registry
 }
@@ -19,15 +23,15 @@ func NewSessionRouter(reg *Registry) *SessionRouter { return &SessionRouter{reg:
 
 // PrepareKernel sends the request to the runtime of its environment.
 func (s *SessionRouter) PrepareKernel(ctx context.Context, r session.KernelRequest) (session.Reply, error) {
-	return s.send(ctx, r, func(e *entry) (session.Reply, error) { return e.env.Kernels().PrepareKernel(ctx, r) })
+	return s.send(ctx, r, func(k KernelRuntime) (session.Reply, error) { return k.PrepareKernel(ctx, r) })
 }
 
 // CreateKernel sends the request to the runtime of its environment.
 func (s *SessionRouter) CreateKernel(ctx context.Context, r session.KernelRequest) (session.Reply, error) {
-	return s.send(ctx, r, func(e *entry) (session.Reply, error) { return e.env.Kernels().CreateKernel(ctx, r) })
+	return s.send(ctx, r, func(k KernelRuntime) (session.Reply, error) { return k.CreateKernel(ctx, r) })
 }
 
-func (s *SessionRouter) send(ctx context.Context, r session.KernelRequest, call func(*entry) (session.Reply, error)) (session.Reply, error) {
+func (s *SessionRouter) send(ctx context.Context, r session.KernelRequest, call func(KernelRuntime) (session.Reply, error)) (session.Reply, error) {
 	e, err := s.reg.target(r.EnvironmentID)
 	if err != nil {
 		return session.Reply{}, err
@@ -35,64 +39,37 @@ func (s *SessionRouter) send(ctx context.Context, r session.KernelRequest, call 
 	var reply session.Reply
 	err = e.do(ctx, func() error {
 		var callErr error
-		reply, callErr = call(e)
+		reply, callErr = call(e.env.Kernels())
 		return callErr
 	})
 	return reply, err
 }
 
-// TerminateKernel asks every runtime to terminate the kernel: the request carries no
-// environment and a runtime that does not know the kernel succeeds. It returns the errors of
-// the runtimes that failed.
-func (s *SessionRouter) TerminateKernel(ctx context.Context, name string) error {
-	var errs []error
-	for _, e := range s.reg.all() {
-		errs = append(errs, e.do(ctx, func() error { return e.env.Kernels().TerminateKernel(ctx, name) }))
+// TerminateKernel sends the request to the runtime of the environment of the target. An
+// environment that is not registered is an error to retry, for this kernel only.
+func (s *SessionRouter) TerminateKernel(ctx context.Context, t session.KernelTarget) error {
+	e, err := s.reg.target(t.EnvironmentID)
+	if err != nil {
+		return err
 	}
-	return errors.Join(errs...)
+	return e.do(ctx, func() error { return e.env.Kernels().TerminateKernel(ctx, t.Name) })
 }
 
-// Observe asks every runtime for the report of each kernel of names and merges the answers: a
-// state a runtime knows wins over absent, and of two known states the later report wins. It
-// fails when any runtime fails.
-func (s *SessionRouter) Observe(ctx context.Context, names []string) ([]session.KernelReport, error) {
-	merged := make(map[string]session.KernelReport, len(names))
-	for _, e := range s.reg.all() {
-		var reports []session.KernelReport
-		err := e.do(ctx, func() error {
-			var callErr error
-			reports, callErr = e.env.Kernels().Observe(ctx, names)
-			return callErr
-		})
-		if err != nil {
-			return nil, err
-		}
-		for _, r := range reports {
-			if cur, ok := merged[r.Name]; !ok || betterKernelReport(r, cur) {
-				merged[r.Name] = r
-			}
-		}
+// Observe groups the targets by environment and asks the runtime of each environment, in
+// parallel, for the kernels of its group. The kernels of an environment that is not registered, or
+// whose runtime failed, are left out of the answer: they are not absent. It fails when no
+// environment answered.
+func (s *SessionRouter) Observe(ctx context.Context, targets []session.KernelTarget) ([]session.KernelReport, error) {
+	groups := make(map[string]*group[session.KernelReport], len(targets))
+	var order []*group[session.KernelReport]
+	for _, t := range targets {
+		g := groupFor(groups, &order, t.EnvironmentID)
+		g.names = append(g.names, t.Name)
 	}
-	out := make([]session.KernelReport, 0, len(merged))
-	for _, name := range names {
-		if r, ok := merged[name]; ok {
-			out = append(out, r)
-		}
-	}
-	return out, nil
-}
-
-// betterKernelReport reports whether r replaces cur: a known state over absent, then the later
-// report, then one with a wait reason over one without.
-func betterKernelReport(r, cur session.KernelReport) bool {
-	switch {
-	case (r.State == session.ObservedAbsent) != (cur.State == session.ObservedAbsent):
-		return cur.State == session.ObservedAbsent
-	case !r.At.Equal(cur.At):
-		return r.At.After(cur.At)
-	default:
-		return cur.WaitReason == "" && r.WaitReason != ""
-	}
+	reports, err := observeGroups(ctx, s.reg, order, func(e *entry, names []string) ([]session.KernelReport, error) {
+		return e.env.Kernels().Observe(ctx, names)
+	})
+	return reports, err
 }
 
 // NetworkRouter is the network Runtime of the worker. Build it with NewNetworkRouter.
@@ -103,10 +80,9 @@ type NetworkRouter struct {
 // NewNetworkRouter returns the router on reg.
 func NewNetworkRouter(reg *Registry) *NetworkRouter { return &NetworkRouter{reg: reg} }
 
-// CreateNetwork creates the network in the default environment: a network request names no
-// environment.
+// CreateNetwork creates the network in the runtime of the environment of the request.
 func (n *NetworkRouter) CreateNetwork(ctx context.Context, r network.Request) (network.Reply, error) {
-	e, err := n.reg.target(nil)
+	e, err := n.reg.target(r.EnvironmentID)
 	if err != nil {
 		return network.Reply{}, err
 	}
@@ -119,41 +95,105 @@ func (n *NetworkRouter) CreateNetwork(ctx context.Context, r network.Request) (n
 	return reply, err
 }
 
-// PurgeNetwork asks every runtime to delete the network. It returns the errors of the runtimes
-// that failed.
-func (n *NetworkRouter) PurgeNetwork(ctx context.Context, name string) error {
-	var errs []error
-	for _, e := range n.reg.all() {
-		errs = append(errs, e.do(ctx, func() error { return e.env.Networks().PurgeNetwork(ctx, name) }))
+// PurgeNetwork deletes the network in the runtime of the environment of the target.
+func (n *NetworkRouter) PurgeNetwork(ctx context.Context, t network.Target) error {
+	e, err := n.reg.target(t.EnvironmentID)
+	if err != nil {
+		return err
 	}
-	return errors.Join(errs...)
+	return e.do(ctx, func() error { return e.env.Networks().PurgeNetwork(ctx, t.Name) })
 }
 
-// Observe asks every runtime for the report of each network of names and merges the answers: a
-// state a runtime knows wins over absent. It fails when any runtime fails.
-func (n *NetworkRouter) Observe(ctx context.Context, names []string) ([]network.Report, error) {
-	merged := make(map[string]network.Report, len(names))
-	for _, e := range n.reg.all() {
-		var reports []network.Report
-		err := e.do(ctx, func() error {
-			var callErr error
-			reports, callErr = e.env.Networks().Observe(ctx, names)
-			return callErr
-		})
-		if err != nil {
-			return nil, err
-		}
-		for _, r := range reports {
-			if cur, ok := merged[r.Name]; !ok || (cur.State == network.ObservedAbsent && r.State != network.ObservedAbsent) {
-				merged[r.Name] = r
-			}
-		}
+// Observe groups the targets by environment and asks each runtime for its group, as
+// SessionRouter.Observe does.
+func (n *NetworkRouter) Observe(ctx context.Context, targets []network.Target) ([]network.Report, error) {
+	groups := make(map[string]*group[network.Report], len(targets))
+	var order []*group[network.Report]
+	for _, t := range targets {
+		g := groupFor(groups, &order, t.EnvironmentID)
+		g.names = append(g.names, t.Name)
 	}
-	out := make([]network.Report, 0, len(merged))
-	for _, name := range names {
-		if r, ok := merged[name]; ok {
-			out = append(out, r)
+	return observeGroups(ctx, n.reg, order, func(e *entry, names []string) ([]network.Report, error) {
+		return e.env.Networks().Observe(ctx, names)
+	})
+}
+
+// group is the names of one environment in an observe, and the answer of its runtime.
+type group[T any] struct {
+	env   *entity.ExecutionEnvironmentID
+	names []string
+	out   []T
+	err   error
+}
+
+// groupFor returns the group of the environment, adding it to order when it is new.
+func groupFor[T any](groups map[string]*group[T], order *[]*group[T], env *entity.ExecutionEnvironmentID) *group[T] {
+	key := ""
+	if env != nil {
+		key = env.String()
+	}
+	g, ok := groups[key]
+	if !ok {
+		g = &group[T]{env: env}
+		groups[key] = g
+		*order = append(*order, g)
+	}
+	return g
+}
+
+// observeGroups asks the runtime of each group, in parallel and within the call limit of the
+// environment, and returns the answers of the groups that answered. A group whose environment
+// is not registered or whose call failed is logged and left out. It returns an error when there
+// are groups and none answered.
+func observeGroups[T any](ctx context.Context, reg *Registry, groups []*group[T], call func(*entry, []string) ([]T, error)) ([]T, error) {
+	g, gctx := routine.NewGroup(ctx)
+	for _, grp := range groups {
+		g.Go(&observeJob[T]{ctx: gctx, reg: reg, group: grp, call: call})
+	}
+	if err := g.Wait(); err != nil {
+		return nil, fmt.Errorf("observe the execution environments: %w", err)
+	}
+	var out []T
+	var errs []error
+	answered := false
+	for _, grp := range groups {
+		if grp.err != nil {
+			errs = append(errs, grp.err)
+			continue
 		}
+		answered = true
+		out = append(out, grp.out...)
+	}
+	if len(groups) > 0 && !answered {
+		return nil, errors.Join(errs...)
 	}
 	return out, nil
+}
+
+// observeJob asks one environment. Its failure is kept in the group, not returned, so the
+// other environments are unaffected.
+type observeJob[T any] struct {
+	ctx   context.Context
+	reg   *Registry
+	group *group[T]
+	call  func(*entry, []string) ([]T, error)
+}
+
+func (j *observeJob[T]) Name() string { return "observe execution environment" }
+
+func (j *observeJob[T]) Run(ctx context.Context) error {
+	g := j.group
+	e, err := j.reg.target(g.env)
+	if err == nil {
+		err = e.do(ctx, func() error {
+			var callErr error
+			g.out, callErr = j.call(e, g.names)
+			return callErr
+		})
+	}
+	if err != nil {
+		g.err = err
+		slog.WarnContext(ctx, "observe the execution environment failed; its kernels are left out", "kernels", len(g.names), "error", err)
+	}
+	return nil
 }

@@ -4,25 +4,28 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/lablup/backend.ai/internal/domain/agent"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/worker/agent/internal/sqlgen"
 )
 
 // ReportFromEnvironment stores the report of a node an execution environment observed, as
-// Report does, and sets the environment of the agent. The write is conditioned in its
-// transaction:
+// Report does, sets the environment of the agent and puts the agent in the resource group of
+// the environment. The write is conditioned in its transaction:
 //
 //   - The lease of the environment is held by w.Lease.Holder with w.Lease.Term and has not
 //     expired, and stays so until the write commits. A write under an old term is the conflict
 //     agent.StaleLease and changes nothing.
-//   - When w.Expected is set, the agent holds that resourceVersion; another one is the
-//     conflict agent.VersionMoved. An agent that does not exist yet holds none.
-//   - The resourceVersion of the report is stored with the agent when the report is applied; a
-//     report older than the stored observation changes nothing, as for Report.
+//   - The fence against an older report is the observation time: a report not newer than the
+//     stored one changes nothing, as for Report. The lease term keeps a worker that lost the
+//     lease from writing; the observation time keeps the reports of one holder in order.
+//   - A new agent registers in the resource group w.ResourceGroup. A known agent of another
+//     group moves to it, with its permission graph node, so a change of the group of the
+//     environment reaches its agents at their next report.
 func (s *Store) ReportFromEnvironment(ctx context.Context, w agent.EnvironmentWrite, r agent.Report) (agent.ReportResult, error) {
 	if err := r.Validate(); err != nil {
 		return agent.ReportResult{}, err
@@ -44,16 +47,8 @@ func (s *Store) reportFromEnvironment(ctx context.Context, tx pgx.Tx, w agent.En
 	if !held {
 		return agent.ReportResult{}, agent.StaleLease(w.Lease)
 	}
-	if w.Expected != nil {
-		stored, found, err := db.Optional(s.q.AgentResourceVersion(ctx, tx, r.Name))
-		if err != nil {
-			return agent.ReportResult{}, db.TranslateError(err, agent.Type(), errcode.Update)
-		}
-		if found && (!stored.Valid || stored.String != *w.Expected) {
-			return agent.ReportResult{}, agent.VersionMoved(r.Name)
-		}
-	}
-	res, err := s.report(ctx, tx, r)
+	group := w.ResourceGroup
+	res, err := s.report(ctx, tx, r, &group)
 	if err != nil || !res.Applied {
 		return res, err
 	}
@@ -62,7 +57,15 @@ func (s *Store) reportFromEnvironment(ctx context.Context, tx pgx.Tx, w agent.En
 		return res, db.TranslateError(err, agent.Type(), errcode.Update)
 	}
 	env := w.Environment
-	version := pgtype.Text{String: r.ResourceVersion, Valid: r.ResourceVersion != ""}
-	err = s.q.SetAgentEnvironment(ctx, tx, sqlgen.SetAgentEnvironmentParams{ID: cur.ID, EnvironmentID: &env, ResourceVersion: version})
-	return res, db.TranslateError(err, agent.Type(), errcode.Update)
+	if err := s.q.SetAgentEnvironment(ctx, tx, sqlgen.SetAgentEnvironmentParams{ID: cur.ID, EnvironmentID: &env}); err != nil {
+		return res, db.TranslateError(err, agent.Type(), errcode.Update)
+	}
+	if cur.ResourceGroupID == group {
+		return res, nil
+	}
+	if err := s.q.MoveAgentToGroup(ctx, tx, sqlgen.MoveAgentToGroupParams{ID: cur.ID, ResourceGroupID: group}); err != nil {
+		return res, db.TranslateError(err, agent.Type(), errcode.Update)
+	}
+	err = s.graph.Transfer(ctx, tx, cur.ID.Runtime(), graph.Move{From: []entity.RuntimeID{cur.ResourceGroupID.Runtime()}, To: []entity.RuntimeID{group.Runtime()}})
+	return res, err
 }

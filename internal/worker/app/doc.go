@@ -21,7 +21,8 @@
 // (BEP-1099, `worker/environment`): a Registry of the execution environments kept up to date by a
 // runtime routine, the session and network routers the Machines of the sessions and networks run
 // their Actions on, and a leased set that reports the nodes of each environment under the lease
-// of that environment. Without it the Machines run no Actions.
+// of that environment. `Options.Environments.AllowFake` adds the factory of the fake kind and is
+// off by default. Without it the Machines run no Actions.
 //
 // It may import the implementation packages and internal/assembly. It does not import
 // internal/manager or a service store.

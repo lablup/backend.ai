@@ -93,12 +93,27 @@ type Reply struct {
 	Message  string
 }
 
-// Request asks the runtime to create or delete the network of a name.
+// Request asks the runtime to create or delete the network of a name. EnvironmentID is the
+// execution environment of the agents of the kernels that use the network, nil when they are on
+// agents no environment reported or none is placed yet. Mixed is true when those agents belong
+// to more than one environment: no runtime can hold such a network, so the create is rejected.
 type Request struct {
-	Name   string
-	Driver string
-	ID     entity.NetworkID
+	Name          string
+	Driver        string
+	ID            entity.NetworkID
+	EnvironmentID *entity.ExecutionEnvironmentID
+	Mixed         bool
 }
+
+// Target names a network in a runtime and the execution environment whose runtime holds it.
+type Target struct {
+	Name          string
+	EnvironmentID *entity.ExecutionEnvironmentID
+}
+
+// CodeMixedEnvironments is the code of the rejection of a network whose kernels are placed in
+// more than one execution environment.
+const CodeMixedEnvironments = "mixed_execution_environments"
 
 // Report is what the runtime knows of a network.
 type Report struct {

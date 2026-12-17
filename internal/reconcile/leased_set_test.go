@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/worker"
 	"github.com/lablup/backend.ai/internal/routine"
@@ -135,5 +136,102 @@ func TestLeasedSetRejectsAnInvalidSetAndRegisterAfterRun(t *testing.T) {
 	}
 	if err := w.RegisterLeasedSet(set); err == nil {
 		t.Fatal("the same set registered twice")
+	}
+}
+
+// setLeases is a lease table two workers contend for: a name has one holder until it is
+// released, and each acquire gets the next term.
+type setLeases struct {
+	mu       sync.Mutex
+	holder   map[string]string
+	term     map[string]int64
+	released chan worker.Lease
+}
+
+func newSharedLeases() *setLeases {
+	return &setLeases{holder: map[string]string{}, term: map[string]int64{}, released: make(chan worker.Lease, 8)}
+}
+
+func (s *setLeases) TryAcquire(_ context.Context, name, holder string, _ time.Duration) (worker.Lease, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if h, ok := s.holder[name]; ok && h != holder {
+		return worker.Lease{}, false, nil
+	}
+	s.holder[name] = holder
+	s.term[name]++
+	return worker.Lease{Name: name, Holder: holder, Term: s.term[name]}, true, nil
+}
+
+func (s *setLeases) Renew(ctx context.Context, l worker.Lease, _ time.Duration) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.holder[l.Name] == l.Holder && s.term[l.Name] == l.Term, nil
+}
+
+func (s *setLeases) Release(ctx context.Context, l worker.Lease) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.free(l)
+	s.released <- l
+	return nil
+}
+
+func (s *setLeases) free(l worker.Lease) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.holder[l.Name] == l.Holder {
+		delete(s.holder, l.Name)
+	}
+}
+
+func TestTwoWorkersContendForANameOneJobRunsAndAReacquiredLeaseHasANewTerm(t *testing.T) {
+	c := newFakeClock()
+	leases := newSharedLeases()
+	n := &names{}
+	n.set("env-a")
+	started := make(chan worker.Lease, 8)
+	build := func(holder string) *Worker {
+		w, err := NewWorker(
+			Config{Holder: holder, LeaseTTL: leaseTTL},
+			Deps{Leases: leases, Notifications: make(chan worker.Notification), Failures: newFakeFailures(c), Clock: c},
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = w.RegisterLeasedSet(LeasedSet{
+			Name: "environments", Interval: leaseTTL, Names: n.get,
+			Job: func(l worker.Lease) routine.Routine { return termJob{lease: l, started: started} },
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return w
+	}
+	first := startRun(t, build("worker-1"))
+	l1 := recv(t, started)
+	second := startRun(t, build("worker-2"))
+	if l1.Holder != "worker-1" {
+		t.Fatalf("first holder = %s, want worker-1", l1.Holder)
+	}
+	select {
+	case l := <-started:
+		t.Fatalf("a second job started under %+v while the lease is held", l)
+	case <-time.After(50 * time.Millisecond):
+	}
+	if err := first.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	recv(t, leases.released)
+	l2 := drive(t, c, started)
+	if l2.Holder != "worker-2" || l2.Term <= l1.Term {
+		t.Fatalf("second lease = %+v, want worker-2 under a term above %d", l2, l1.Term)
+	}
+	if err := second.Stop(); err != nil {
+		t.Fatal(err)
 	}
 }

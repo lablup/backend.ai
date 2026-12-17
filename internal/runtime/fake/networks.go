@@ -93,3 +93,25 @@ func (n *Networks) Reject(name, code, message string) {
 	defer n.mu.Unlock()
 	n.reject[name] = network.Reply{Rejected: true, Code: code, Message: message}
 }
+
+// TargetedNetworks is Networks as the Runtime of the network Machine, whose calls name the
+// execution environment of each network. The fake has one runtime, so it takes the name of the
+// target and ignores the environment.
+type TargetedNetworks struct{ *Networks }
+
+// NewTargetedNetworks returns an empty runtime.
+func NewTargetedNetworks() TargetedNetworks { return TargetedNetworks{NewNetworks()} }
+
+// PurgeNetwork deletes the network of the target.
+func (n TargetedNetworks) PurgeNetwork(ctx context.Context, t network.Target) error {
+	return n.Networks.PurgeNetwork(ctx, t.Name)
+}
+
+// Observe returns the report of each network of targets.
+func (n TargetedNetworks) Observe(ctx context.Context, targets []network.Target) ([]network.Report, error) {
+	names := make([]string, len(targets))
+	for i, t := range targets {
+		names[i] = t.Name
+	}
+	return n.Networks.Observe(ctx, names)
+}

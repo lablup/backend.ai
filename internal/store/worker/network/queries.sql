@@ -150,7 +150,22 @@ ORDER BY n.id
 LIMIT @lim;
 
 -- name: NetworksOf :many
-SELECT n.id, n.name, n.driver
+-- The networks of ids with the execution environments of the agents of the kernels of the sessions
+-- that name them: how many there are (an agent no environment reported counts as one) and the id
+-- of the first. A kernel with no agent yet counts for none.
+SELECT n.id, n.name, n.driver,
+    (SELECT count(DISTINCT COALESCE(a.execution_environment_id::text, ''))
+        FROM sessions s
+        JOIN kernels k ON k.session_id = s.id AND k.is_current
+        JOIN agents a ON a.id = k.agent_id
+        WHERE s.network_id = n.id)::int AS environments,
+    (SELECT a.execution_environment_id
+        FROM sessions s
+        JOIN kernels k ON k.session_id = s.id AND k.is_current
+        JOIN agents a ON a.id = k.agent_id
+        WHERE s.network_id = n.id AND a.execution_environment_id IS NOT NULL
+        ORDER BY a.execution_environment_id
+        LIMIT 1) AS environment_id
 FROM networks n
 WHERE n.id = ANY(@ids::uuid[]);
 

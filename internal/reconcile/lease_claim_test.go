@@ -30,6 +30,15 @@ type scriptedLeases struct {
 	released chan worker.Lease
 }
 
+// offer records an event without blocking: a test that does not read the events must not stall the
+// lease routine once the buffer is full.
+func offer(ch chan struct{}) {
+	select {
+	case ch <- struct{}{}:
+	default:
+	}
+}
+
 func newScriptedLeases() *scriptedLeases {
 	return &scriptedLeases{
 		acquireOK: true,
@@ -48,7 +57,7 @@ func (s *scriptedLeases) set(acquireOK, renewOK, failRenew bool) {
 }
 
 func (s *scriptedLeases) TryAcquire(_ context.Context, name, holder string, _ time.Duration) (worker.Lease, bool, error) {
-	defer func() { s.tries <- struct{}{} }()
+	defer func() { offer(s.tries) }()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.panicAcquire {
@@ -63,7 +72,7 @@ func (s *scriptedLeases) TryAcquire(_ context.Context, name, holder string, _ ti
 
 // Renew fails with a dead context, as the store call would.
 func (s *scriptedLeases) Renew(ctx context.Context, _ worker.Lease, _ time.Duration) (bool, error) {
-	defer func() { s.renews <- struct{}{} }()
+	defer func() { offer(s.renews) }()
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}

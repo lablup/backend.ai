@@ -45,6 +45,7 @@ type ResolverRoot interface {
 	DomainStorageGroupAssignment() DomainStorageGroupAssignmentResolver
 	DomainUsageBucket() DomainUsageBucketResolver
 	EntityShare() EntityShareResolver
+	ExecutionEnvironment() ExecutionEnvironmentResolver
 	IdleChecker() IdleCheckerResolver
 	IdleCheckerBinding() IdleCheckerBindingResolver
 	Image() ImageResolver
@@ -1323,6 +1324,7 @@ type ComplexityRoot struct {
 		APIAddress      func(childComplexity int) int
 		CaBundle        func(childComplexity int) int
 		CreatedAt       func(childComplexity int) int
+		Credential      func(childComplexity int) int
 		CredentialID    func(childComplexity int) int
 		DataGid         func(childComplexity int) int
 		EntityID        func(childComplexity int) int
@@ -1331,6 +1333,7 @@ type ComplexityRoot struct {
 		Name            func(childComplexity int) int
 		Namespace       func(childComplexity int) int
 		NodePoolLabel   func(childComplexity int) int
+		ResourceGroup   func(childComplexity int) int
 		ResourceGroupID func(childComplexity int) int
 		UpdatedAt       func(childComplexity int) int
 	}
@@ -9745,6 +9748,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ExecutionEnvironment.CreatedAt(childComplexity), true
+	case "ExecutionEnvironment.credential":
+		if e.ComplexityRoot.ExecutionEnvironment.Credential == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ExecutionEnvironment.Credential(childComplexity), true
 	case "ExecutionEnvironment.credentialId":
 		if e.ComplexityRoot.ExecutionEnvironment.CredentialID == nil {
 			break
@@ -9793,6 +9802,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ExecutionEnvironment.NodePoolLabel(childComplexity), true
+	case "ExecutionEnvironment.resourceGroup":
+		if e.ComplexityRoot.ExecutionEnvironment.ResourceGroup == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ExecutionEnvironment.ResourceGroup(childComplexity), true
 	case "ExecutionEnvironment.resourceGroupId":
 		if e.ComplexityRoot.ExecutionEnvironment.ResourceGroupID == nil {
 			break
@@ -39530,6 +39545,14 @@ type ExecutionEnvironment implements Node {
   Time the execution environment was last updated.
   """
   updatedAt: DateTime!
+  """
+  The credential that holds the token of the cluster. ` + "`" + `null` + "`" + ` where the environment has none or the caller may not read it. No secret value is returned.
+  """
+  credential: Credential
+  """
+  The resource group the agents of its nodes join. ` + "`" + `null` + "`" + ` where the caller may not read it.
+  """
+  resourceGroup: ResourceGroup
 }
 
 """
@@ -39626,7 +39649,7 @@ input CreateExecutionEnvironmentInput {
   """
   Group id of the files of the vfolders on the cluster.
   """
-  dataGid: Int = null @goTag(key: "validate", value: "omitnil,min=0")
+  dataGid: Int = null @goTag(key: "validate", value: "omitnil,min=0,max=2147483647")
   """
   Label that selects the nodes of the node pool the kernels run on, 1 to 253 characters.
   """
@@ -39634,13 +39657,9 @@ input CreateExecutionEnvironmentInput {
 }
 
 """
-Added in 27.01.0. Input for updating an execution environment. A field left out stays as it is. The CA bundle and the node pool label are cleared by ` + "`" + `null` + "`" + `; the other fields cannot be cleared, and the kind does not change.
+Added in 27.01.0. Input for updating an execution environment. A field left out stays as it is. The CA bundle, the data gid and the node pool label are cleared by ` + "`" + `null` + "`" + `; the other fields cannot be cleared. The name and the kind do not change.
 """
 input UpdateExecutionEnvironmentInput {
-  """
-  New name, a DNS label of 1 to 63 characters, unique. A taken name answers a conflict.
-  """
-  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=63")
   """
   New address of the kube API, an https URL of at most 2048 characters.
   """
@@ -39662,9 +39681,9 @@ input UpdateExecutionEnvironmentInput {
   """
   resourceGroupId: UUID = null
   """
-  Group id of the files of the vfolders on the cluster.
+  Group id of the files of the vfolders on the cluster, 0 to 2147483647. ` + "`" + `null` + "`" + ` clears it.
   """
-  dataGid: Int = null @goTag(key: "validate", value: "omitnil,min=0")
+  dataGid: Int = null @goField(omittable: true)
   """
   Label that selects the nodes of the node pool the kernels run on.
   """
@@ -39692,7 +39711,7 @@ extend type Mutation {
   """
   updateExecutionEnvironment(id: UUID!, input: UpdateExecutionEnvironmentInput!): ExecutionEnvironment!
   """
-  Added in 27.01.0. Delete an execution environment. The request deletes the row itself and does not wait for a worker.
+  Added in 27.01.0. Delete an execution environment. The request deletes the row itself and does not wait for a worker. An environment that agents still name answers a conflict.
   """
   purgeExecutionEnvironment(id: UUID!): ExecutionEnvironment!
 }
@@ -64709,6 +64728,10 @@ func (ec *executionContext) childFields_ExecutionEnvironment(ctx context.Context
 		return ec.fieldContext_ExecutionEnvironment_createdAt(ctx, field)
 	case "updatedAt":
 		return ec.fieldContext_ExecutionEnvironment_updatedAt(ctx, field)
+	case "credential":
+		return ec.fieldContext_ExecutionEnvironment_credential(ctx, field)
+	case "resourceGroup":
+		return ec.fieldContext_ExecutionEnvironment_resourceGroup(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type ExecutionEnvironment", field.Name)
 }

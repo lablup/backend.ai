@@ -4055,7 +4055,7 @@ type CreateExecutionEnvironmentInput struct {
 	// UUID of the resource group the agents of its nodes join.
 	ResourceGroupID uuid.UUID `json:"resourceGroupId" validate:"required"`
 	// Group id of the files of the vfolders on the cluster.
-	DataGid *int `json:"dataGid,omitempty" validate:"omitnil,min=0"`
+	DataGid *int `json:"dataGid,omitempty" validate:"omitnil,min=0,max=2147483647"`
 	// Label that selects the nodes of the node pool the kernels run on, 1 to 253 characters.
 	NodePoolLabel *string `json:"nodePoolLabel,omitempty" validate:"omitnil,min=1,max=253"`
 }
@@ -6343,6 +6343,10 @@ type ExecutionEnvironment struct {
 	CreatedAt time.Time `json:"createdAt"`
 	// Time the execution environment was last updated.
 	UpdatedAt time.Time `json:"updatedAt"`
+	// The credential that holds the token of the cluster. `null` where the environment has none or the caller may not read it. No secret value is returned.
+	Credential *Credential `json:"credential,omitempty"`
+	// The resource group the agents of its nodes join. `null` where the caller may not read it.
+	ResourceGroup *ResourceGroup `json:"resourceGroup,omitempty"`
 }
 
 func (ExecutionEnvironment) IsNode() {}
@@ -15952,10 +15956,8 @@ type UpdateErrorLogInput struct {
 	IsCleared bool `json:"isCleared"`
 }
 
-// Added in 27.01.0. Input for updating an execution environment. A field left out stays as it is. The CA bundle and the node pool label are cleared by `null`; the other fields cannot be cleared, and the kind does not change.
+// Added in 27.01.0. Input for updating an execution environment. A field left out stays as it is. The CA bundle, the data gid and the node pool label are cleared by `null`; the other fields cannot be cleared. The name and the kind do not change.
 type UpdateExecutionEnvironmentInput struct {
-	// New name, a DNS label of 1 to 63 characters, unique. A taken name answers a conflict.
-	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=63"`
 	// New address of the kube API, an https URL of at most 2048 characters.
 	APIAddress *string `json:"apiAddress,omitempty" validate:"omitnil,max=2048"`
 	// PEM bundle of the CA certificates, at most 65536 bytes.
@@ -15966,8 +15968,8 @@ type UpdateExecutionEnvironmentInput struct {
 	Namespace *string `json:"namespace,omitempty" validate:"omitnil,min=1,max=63"`
 	// UUID of the resource group the agents of its nodes join.
 	ResourceGroupID *uuid.UUID `json:"resourceGroupId,omitempty"`
-	// Group id of the files of the vfolders on the cluster.
-	DataGid *int `json:"dataGid,omitempty" validate:"omitnil,min=0"`
+	// Group id of the files of the vfolders on the cluster, 0 to 2147483647. `null` clears it.
+	DataGid graphql.Omittable[*int] `json:"dataGid,omitempty"`
 	// Label that selects the nodes of the node pool the kernels run on.
 	NodePoolLabel graphql.Omittable[*string] `json:"nodePoolLabel,omitempty"`
 }

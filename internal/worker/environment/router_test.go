@@ -14,7 +14,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/runtime/fake"
 	"github.com/lablup/backend.ai/internal/worker/environment"
-	sessionmachine "github.com/lablup/backend.ai/internal/worker/machines/session"
 )
 
 type fixture struct {
@@ -22,26 +21,27 @@ type fixture struct {
 	def      *environment.FakeEnvironment
 	a, b     *environment.FakeEnvironment
 	aID, bID entity.ExecutionEnvironmentID
+	groupID  entity.ResourceGroupID
+}
+
+func newID() entity.ExecutionEnvironmentID {
+	return entity.NewID[entity.ExecutionEnvironmentKind](uuid.Must(uuid.NewV7()))
+}
+
+func registration(id entity.ExecutionEnvironmentID, name string, group entity.ResourceGroupID) executionenvironment.Registration {
+	return executionenvironment.Registration{ExecutionEnvironment: executionenvironment.ExecutionEnvironment{ID: id, Name: name, Kind: executionenvironment.KindFake, ResourceGroupID: group}}
 }
 
 // fakeRegistry holds the default fake environment and two registered fake environments.
 func fakeRegistry(t *testing.T, concurrency int) fixture {
 	t.Helper()
-	f := fixture{
-		def: environment.NewFakeEnvironment("default"),
-		aID: entity.NewID[entity.ExecutionEnvironmentKind](uuid.Must(uuid.NewV7())),
-		bID: entity.NewID[entity.ExecutionEnvironmentKind](uuid.Must(uuid.NewV7())),
-	}
+	f := fixture{def: environment.NewFakeEnvironment("default"), aID: newID(), bID: newID(), groupID: entity.NewID[entity.ResourceGroupKind](uuid.Must(uuid.NewV7()))}
 	reg, err := environment.NewRegistry(environment.Options{Concurrency: concurrency}, f.def, environment.FakeFactory{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	f.reg = reg
-	regs := []executionenvironment.Registration{
-		{ExecutionEnvironment: executionenvironment.ExecutionEnvironment{ID: f.aID, Name: "env-a", Kind: executionenvironment.KindFake}},
-		{ExecutionEnvironment: executionenvironment.ExecutionEnvironment{ID: f.bID, Name: "env-b", Kind: executionenvironment.KindFake}},
-	}
-	if err := reg.Sync(t.Context(), regs); err != nil {
+	if err := reg.Sync(t.Context(), []executionenvironment.Registration{registration(f.aID, "env-a", f.groupID), registration(f.bID, "env-b", f.groupID)}); err != nil {
 		t.Fatal(err)
 	}
 	a, _ := reg.Lookup(f.aID)
@@ -54,22 +54,28 @@ func request(name string, env *entity.ExecutionEnvironmentID) session.KernelRequ
 	return session.KernelRequest{Name: name, EnvironmentID: env}
 }
 
+func target(name string, env *entity.ExecutionEnvironmentID) session.KernelTarget {
+	return session.KernelTarget{Name: name, EnvironmentID: env}
+}
+
+// start prepares and creates the kernel through the router.
+func start(t *testing.T, router *environment.SessionRouter, name string, env *entity.ExecutionEnvironmentID) {
+	t.Helper()
+	if _, err := router.PrepareKernel(t.Context(), request(name, env)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := router.CreateKernel(t.Context(), request(name, env)); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestKernelsReachOnlyTheRuntimeOfTheirEnvironment(t *testing.T) {
 	f := fakeRegistry(t, 4)
 	router := environment.NewSessionRouter(f.reg)
-	ctx := t.Context()
+	start(t, router, "kernel-a", &f.aID)
+	start(t, router, "kernel-b", &f.bID)
+	start(t, router, "kernel-none", nil)
 
-	for _, c := range []struct {
-		kernel string
-		env    *entity.ExecutionEnvironmentID
-	}{{"kernel-a", &f.aID}, {"kernel-b", &f.bID}, {"kernel-none", nil}} {
-		if _, err := router.PrepareKernel(ctx, request(c.kernel, c.env)); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := router.CreateKernel(ctx, request(c.kernel, c.env)); err != nil {
-			t.Fatal(err)
-		}
-	}
 	for _, c := range []struct {
 		env     *environment.FakeEnvironment
 		creates map[string]int
@@ -86,75 +92,107 @@ func TestKernelsReachOnlyTheRuntimeOfTheirEnvironment(t *testing.T) {
 	}
 }
 
-func TestAKernelOfAnUnregisteredEnvironmentIsAnError(t *testing.T) {
+func TestTerminateAndObserveAreRoutedByTheEnvironmentOfTheKernel(t *testing.T) {
 	f := fakeRegistry(t, 4)
-	other := entity.NewID[entity.ExecutionEnvironmentKind](uuid.Must(uuid.NewV7()))
-	if _, err := environment.NewSessionRouter(f.reg).CreateKernel(t.Context(), request("k", &other)); err == nil {
+	router := environment.NewSessionRouter(f.reg)
+	start(t, router, "kernel-a", &f.aID)
+	start(t, router, "kernel-b", &f.bID)
+
+	reports, err := router.Observe(t.Context(), []session.KernelTarget{target("kernel-a", &f.aID), target("kernel-b", &f.bID), target("kernel-gone", &f.bID)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]session.ObservedState{}
+	for _, r := range reports {
+		got[r.Name] = r.State
+	}
+	want := map[string]session.ObservedState{"kernel-a": session.ObservedRunning, "kernel-b": session.ObservedRunning, "kernel-gone": session.ObservedAbsent}
+	if len(got) != len(want) || got["kernel-a"] != want["kernel-a"] || got["kernel-b"] != want["kernel-b"] || got["kernel-gone"] != want["kernel-gone"] {
+		t.Fatalf("reports = %v, want %v", got, want)
+	}
+	if f.a.Kernel.State("kernel-b") != session.ObservedAbsent || f.b.Kernel.State("kernel-a") != session.ObservedAbsent {
+		t.Fatal("a kernel exists in a runtime other than the one of its environment")
+	}
+	// A kernel is only terminated where it runs.
+	if err := router.TerminateKernel(t.Context(), target("kernel-b", &f.bID)); err != nil {
+		t.Fatal(err)
+	}
+	if f.b.Kernel.Terminates("kernel-b") != 1 || f.a.Kernel.Terminates("kernel-b") != 0 || f.def.Kernel.Terminates("kernel-b") != 0 {
+		t.Fatal("the terminate reached a runtime other than the one of the kernel")
+	}
+}
+
+func TestAKernelOfAnUnregisteredEnvironmentFailsAloneAndIsLeftOutOfObserve(t *testing.T) {
+	f := fakeRegistry(t, 4)
+	router := environment.NewSessionRouter(f.reg)
+	start(t, router, "kernel-a", &f.aID)
+	missing := newID()
+
+	if _, err := router.CreateKernel(t.Context(), request("k", &missing)); err == nil {
 		t.Fatal("a kernel of an unregistered environment was sent to a runtime")
+	}
+	if err := router.TerminateKernel(t.Context(), target("k", &missing)); err == nil {
+		t.Fatal("a terminate of an unregistered environment was sent to a runtime")
+	}
+	reports, err := router.Observe(t.Context(), []session.KernelTarget{target("kernel-a", &f.aID), target("k", &missing)})
+	if err != nil {
+		t.Fatalf("Observe = %v, want the answer of the other environment", err)
+	}
+	if len(reports) != 1 || reports[0].Name != "kernel-a" {
+		t.Fatalf("reports = %+v, want only kernel-a: the kernel of the unregistered environment is not absent", reports)
 	}
 	if f.def.Kernel.Creates("k")+f.a.Kernel.Creates("k")+f.b.Kernel.Creates("k") != 0 {
 		t.Fatal("the request reached a runtime")
 	}
 }
 
-func TestObserveMergesTheRuntimesAndTerminateReachesAll(t *testing.T) {
+func TestOneFailingEnvironmentDoesNotChangeTheAnswerOfTheOthers(t *testing.T) {
 	f := fakeRegistry(t, 4)
 	router := environment.NewSessionRouter(f.reg)
-	ctx := t.Context()
-	for _, c := range []struct {
-		kernel string
-		env    *entity.ExecutionEnvironmentID
-	}{{"kernel-a", &f.aID}, {"kernel-b", &f.bID}} {
-		if _, err := router.PrepareKernel(ctx, request(c.kernel, c.env)); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := router.CreateKernel(ctx, request(c.kernel, c.env)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	reports, err := router.Observe(ctx, []string{"kernel-a", "kernel-b", "kernel-gone"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := map[string]session.ObservedState{"kernel-a": session.ObservedRunning, "kernel-b": session.ObservedRunning, "kernel-gone": session.ObservedAbsent}
-	if len(reports) != len(want) {
-		t.Fatalf("reports = %+v, want one for each name", reports)
-	}
-	for _, r := range reports {
-		if r.State != want[r.Name] {
-			t.Errorf("state of %s = %v, want %v", r.Name, r.State, want[r.Name])
-		}
-	}
-	if err := router.TerminateKernel(ctx, "kernel-b"); err != nil {
-		t.Fatal(err)
-	}
-	if f.b.Kernel.State("kernel-b") != session.ObservedTerminated {
-		t.Fatalf("kernel-b state = %v, want terminated by the runtime that has it", f.b.Kernel.State("kernel-b"))
-	}
-}
-
-func TestObserveFailsWhenARuntimeFails(t *testing.T) {
-	f := fakeRegistry(t, 4)
+	start(t, router, "kernel-a", &f.aID)
+	start(t, router, "kernel-b", &f.bID)
 	f.b.Kernel.FailNext(errors.New("unreachable"))
-	if _, err := environment.NewSessionRouter(f.reg).Observe(t.Context(), []string{"k"}); err == nil {
-		t.Fatal("Observe succeeded although a runtime failed, so its kernels would look absent")
+
+	reports, err := router.Observe(t.Context(), []session.KernelTarget{target("kernel-a", &f.aID), target("kernel-b", &f.bID)})
+	if err != nil || len(reports) != 1 || reports[0].Name != "kernel-a" || reports[0].State != session.ObservedRunning {
+		t.Fatalf("Observe = %+v, %v, want the report of kernel-a only", reports, err)
+	}
+	f.a.Kernel.FailNext(errors.New("unreachable"))
+	if _, err := router.Observe(t.Context(), []session.KernelTarget{target("kernel-a", &f.aID)}); err == nil {
+		t.Fatal("Observe succeeded although every environment failed")
 	}
 }
 
-func TestNetworksAreCreatedInTheDefaultEnvironmentAndObservedEverywhere(t *testing.T) {
+func TestNetworksAreRoutedByTheirEnvironment(t *testing.T) {
 	f := fakeRegistry(t, 4)
 	router := environment.NewNetworkRouter(f.reg)
-	id := entity.NewID[entity.NetworkKind](uuid.Must(uuid.NewV7()))
-	if _, err := router.CreateNetwork(t.Context(), network.Request{ID: id}); err != nil {
+	idA := entity.NewID[entity.NetworkKind](uuid.Must(uuid.NewV7()))
+	idDefault := entity.NewID[entity.NetworkKind](uuid.Must(uuid.NewV7()))
+	if _, err := router.CreateNetwork(t.Context(), network.Request{ID: idA, EnvironmentID: &f.aID}); err != nil {
 		t.Fatal(err)
 	}
-	name := id.UUID().String()
-	if f.def.Network.Creates(name) != 1 || f.a.Network.Creates(name) != 0 {
-		t.Fatalf("creates default/a = %d/%d, want 1/0", f.def.Network.Creates(name), f.a.Network.Creates(name))
+	if _, err := router.CreateNetwork(t.Context(), network.Request{ID: idDefault}); err != nil {
+		t.Fatal(err)
 	}
-	reports, err := router.Observe(t.Context(), []string{name})
-	if err != nil || len(reports) != 1 || reports[0].State != network.ObservedCreated {
-		t.Fatalf("Observe = %+v, %v, want the created network", reports, err)
+	nameA, nameDefault := idA.UUID().String(), idDefault.UUID().String()
+	if f.a.Network.Creates(nameA) != 1 || f.def.Network.Creates(nameA) != 0 || f.def.Network.Creates(nameDefault) != 1 || f.a.Network.Creates(nameDefault) != 0 {
+		t.Fatal("a network was created in a runtime other than the one of its environment")
+	}
+	reports, err := router.Observe(t.Context(), []network.Target{{Name: nameA, EnvironmentID: &f.aID}, {Name: nameDefault}})
+	if err != nil || len(reports) != 2 {
+		t.Fatalf("Observe = %+v, %v", reports, err)
+	}
+	for _, r := range reports {
+		if r.State != network.ObservedCreated {
+			t.Errorf("state of %s = %v, want created", r.Name, r.State)
+		}
+	}
+	if err := router.PurgeNetwork(t.Context(), network.Target{Name: nameA, EnvironmentID: &f.aID}); err != nil {
+		t.Fatal(err)
+	}
+	missing := newID()
+	if _, err := router.CreateNetwork(t.Context(), network.Request{ID: idA, EnvironmentID: &missing}); err == nil {
+		t.Fatal("a network of an unregistered environment was created")
 	}
 }
 
@@ -177,7 +215,7 @@ type blockingEnvironment struct {
 	kernels blockingKernels
 }
 
-func (b blockingEnvironment) Kernels() sessionmachine.Runtime { return b.kernels }
+func (b blockingEnvironment) Kernels() environment.KernelRuntime { return b.kernels }
 
 func TestACallWaitsForASlotUntilItsContextEnds(t *testing.T) {
 	inner := environment.NewFakeEnvironment("default")
@@ -201,5 +239,79 @@ func TestACallWaitsForASlotUntilItsContextEnds(t *testing.T) {
 	close(def.kernels.release)
 	if err := <-done; err != nil {
 		t.Fatal(err)
+	}
+}
+
+// countingEnvironment counts the Close calls.
+type countingEnvironment struct {
+	*environment.FakeEnvironment
+	closed *int
+}
+
+func (c countingEnvironment) Close() error {
+	*c.closed++
+	return nil
+}
+
+// countingFactory builds a countingEnvironment.
+type countingFactory struct{ closed *int }
+
+func (countingFactory) Kind() executionenvironment.Kind { return executionenvironment.KindFake }
+
+func (c countingFactory) Build(_ context.Context, reg executionenvironment.Registration) (environment.Environment, error) {
+	return countingEnvironment{FakeEnvironment: environment.NewFakeEnvironment(reg.Name), closed: c.closed}, nil
+}
+
+func TestTheRegistryClosesAnEnvironmentThatIsReplacedOrRemoved(t *testing.T) {
+	var closed int
+	reg, err := environment.NewRegistry(environment.Options{Concurrency: 1}, environment.NewFakeEnvironment("default"), countingFactory{closed: &closed})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := newID()
+	v1 := registration(id, "env", entity.ResourceGroupID{})
+	v1.UpdatedAt = time.Unix(1, 0)
+	if err := reg.Sync(t.Context(), []executionenvironment.Registration{v1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.Sync(t.Context(), []executionenvironment.Registration{v1}); err != nil || closed != 0 {
+		t.Fatalf("an unchanged environment: closed = %d, %v, want 0", closed, err)
+	}
+	row := v1
+	row.UpdatedAt = time.Unix(2, 0)
+	if err := reg.Sync(t.Context(), []executionenvironment.Registration{row}); err != nil || closed != 1 {
+		t.Fatalf("a changed row: closed = %d, %v, want 1", closed, err)
+	}
+	cred := row
+	cred.CredentialUpdatedAt = time.Unix(3, 0)
+	if err := reg.Sync(t.Context(), []executionenvironment.Registration{cred}); err != nil || closed != 2 {
+		t.Fatalf("a changed credential: closed = %d, %v, want 2", closed, err)
+	}
+	if err := reg.Sync(t.Context(), nil); err != nil || closed != 3 {
+		t.Fatalf("a removed environment: closed = %d, %v, want 3", closed, err)
+	}
+}
+
+func TestTheRegistryKeepsNoCredentialMaterial(t *testing.T) {
+	f := fakeRegistry(t, 1)
+	reg := registration(f.aID, "env-a", f.groupID)
+	reg.Credential = &executionenvironment.CredentialMaterial{Kind: "token", Secret: []byte("s3cr3t")}
+	reg.UpdatedAt = time.Unix(5, 0)
+	if err := f.reg.Sync(t.Context(), []executionenvironment.Registration{reg}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := f.reg.Lookup(f.aID)
+	if got.Registration.Credential != nil {
+		t.Fatal("the registry holds the credential material after the build")
+	}
+}
+
+func TestAFakeEnvironmentNeedsAFactoryOfItsKind(t *testing.T) {
+	reg, err := environment.NewRegistry(environment.Options{Concurrency: 1}, environment.NewFakeEnvironment("default"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.Sync(t.Context(), []executionenvironment.Registration{registration(newID(), "env", entity.ResourceGroupID{})}); err == nil {
+		t.Fatal("a fake environment was built with no fake factory")
 	}
 }

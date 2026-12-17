@@ -34,7 +34,8 @@ func New(pool *pgxpool.Pool, secrets *secret.Pool) (*Store, error) {
 	return &Store{pool: pool, q: sqlgen.New(), secret: col}, nil
 }
 
-// List returns every execution environment in the order of its id. A credential that does not
+// List returns every execution environment in the order of its id, with the material of a ready
+// credential. A credential that does not
 // decrypt is an error that names the environment.
 func (s *Store) List(ctx context.Context) ([]executionenvironment.Registration, error) {
 	rows, err := s.q.ListRegistrations(ctx, s.pool)
@@ -57,8 +58,8 @@ func (s *Store) List(ctx context.Context) ([]executionenvironment.Registration, 
 				CreatedAt:       r.CreatedAt.Time,
 				UpdatedAt:       r.UpdatedAt.Time,
 			},
-			ResourceGroupName: r.ResourceGroupName,
 		}
+		reg.CredentialUpdatedAt = r.CredentialUpdatedAt.Time
 		if r.DataGid.Valid {
 			gid := r.DataGid.Int32
 			reg.DataGID = &gid

@@ -20,10 +20,7 @@ import (
 	leasestore "github.com/lablup/backend.ai/internal/store/worker/lease"
 )
 
-const (
-	leaseTTL = time.Minute
-	group    = "k8s"
-)
+const leaseTTL = time.Minute
 
 // heldLease is a lease a worker holds.
 type heldLease struct{ worker.Lease }
@@ -33,6 +30,7 @@ type environmentFixture struct {
 	agents *workeragent.Store
 	leases *leasestore.Store
 	id     entity.ExecutionEnvironmentID
+	group  entity.ResourceGroupID
 	name   string
 }
 
@@ -48,21 +46,31 @@ func newEnvironment(t *testing.T) *environmentFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var profile, groupID, envID uuid.UUID
-	if err := pool.QueryRow(t.Context(), `INSERT INTO scheduling_profiles (name, scheduler, handler_options) VALUES ('sp', 'fifo', '{}') RETURNING id`).Scan(&profile); err != nil {
+	f := &environmentFixture{pool: pool, agents: agents, leases: leases, name: "cluster-a"}
+	f.group = f.resourceGroup(t, "k8s", true)
+	var envID uuid.UUID
+	if err := pool.QueryRow(t.Context(), `INSERT INTO execution_environments (name, kind, resource_group_id) VALUES ('cluster-a', 'fake', $1) RETURNING id`, f.group.UUID()).Scan(&envID); err != nil {
 		t.Fatal(err)
 	}
-	if err := pool.QueryRow(t.Context(), `INSERT INTO resource_groups (name, is_default, scheduling_profile_id) VALUES ($1, true, $2) RETURNING id`, group, profile).Scan(&groupID); err != nil {
+	f.id = entity.NewID[entity.ExecutionEnvironmentKind](envID)
+	return f
+}
+
+// resourceGroup inserts a resource group with its permission graph node.
+func (f *environmentFixture) resourceGroup(t *testing.T, name string, isDefault bool) entity.ResourceGroupID {
+	t.Helper()
+	var profile, id uuid.UUID
+	if err := f.pool.QueryRow(t.Context(), `INSERT INTO scheduling_profiles (name, scheduler, handler_options) VALUES ($1, 'fifo', '{}') RETURNING id`, "sp-"+name).Scan(&profile); err != nil {
 		t.Fatal(err)
 	}
-	rg := entity.NewID[entity.ResourceGroupKind](groupID)
-	if err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error { return graph.New().ProvisionGlobal(t.Context(), tx, rg.Runtime()) }); err != nil {
+	if err := f.pool.QueryRow(t.Context(), `INSERT INTO resource_groups (name, is_default, scheduling_profile_id) VALUES ($1, $2, $3) RETURNING id`, name, isDefault, profile).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
-	if err := pool.QueryRow(t.Context(), `INSERT INTO execution_environments (name, kind, resource_group_id) VALUES ('cluster-a', 'fake', $1) RETURNING id`, groupID).Scan(&envID); err != nil {
+	rg := entity.NewID[entity.ResourceGroupKind](id)
+	if err := pgx.BeginFunc(t.Context(), f.pool, func(tx pgx.Tx) error { return graph.New().ProvisionGlobal(t.Context(), tx, rg.Runtime()) }); err != nil {
 		t.Fatal(err)
 	}
-	return &environmentFixture{pool: pool, agents: agents, leases: leases, id: entity.NewID[entity.ExecutionEnvironmentKind](envID), name: "cluster-a"}
+	return rg
 }
 
 func (f *environmentFixture) acquire(t *testing.T, holder string) (heldLease, bool) {
@@ -74,11 +82,15 @@ func (f *environmentFixture) acquire(t *testing.T, holder string) (heldLease, bo
 	return heldLease{l}, ok
 }
 
-func (f *environmentFixture) report(version string) agent.Report {
+func (f *environmentFixture) report(at time.Time) agent.Report {
 	return agent.Report{
-		Name: executionenvironment.ClusterAgentName(f.name, "node-1"), ObservedAt: time.Now(), Status: agent.StatusAlive,
-		ResourceGroup: group, Architecture: "x86_64", Version: "k8s", ResourceVersion: version,
+		Name: executionenvironment.ClusterAgentName(f.name, "node-1"), ObservedAt: at, Status: agent.StatusAlive,
+		Architecture: "x86_64", Version: "k8s",
 	}
+}
+
+func (f *environmentFixture) write(l heldLease) agent.EnvironmentWrite {
+	return agent.EnvironmentWrite{Environment: f.id, Lease: l.Lease, ResourceGroup: f.group}
 }
 
 func TestOneOfTwoWorkersHoldsTheLeaseOfAnEnvironmentAndItsWriteSetsTheEnvironment(t *testing.T) {
@@ -90,17 +102,16 @@ func TestOneOfTwoWorkersHoldsTheLeaseOfAnEnvironmentAndItsWriteSetsTheEnvironmen
 	if _, ok := f.acquire(t, "worker-2"); ok {
 		t.Fatal("two workers hold the lease of the environment")
 	}
-	res, err := f.agents.ReportFromEnvironment(t.Context(), agent.EnvironmentWrite{Environment: f.id, Lease: first.Lease}, f.report("10"))
+	res, err := f.agents.ReportFromEnvironment(t.Context(), f.write(first), f.report(time.Now()))
 	if err != nil || !res.Registered || !res.Applied {
 		t.Fatalf("ReportFromEnvironment = %+v, %v", res, err)
 	}
-	var env uuid.UUID
-	var version string
-	if err := f.pool.QueryRow(t.Context(), `SELECT execution_environment_id, resource_version FROM agents WHERE name = $1`, f.report("").Name).Scan(&env, &version); err != nil {
+	var env, group uuid.UUID
+	if err := f.pool.QueryRow(t.Context(), `SELECT execution_environment_id, resource_group_id FROM agents WHERE name = $1`, f.report(time.Now()).Name).Scan(&env, &group); err != nil {
 		t.Fatal(err)
 	}
-	if env != f.id.UUID() || version != "10" {
-		t.Fatalf("agent environment = %s, resourceVersion = %q, want %s and 10", env, version, f.id.UUID())
+	if env != f.id.UUID() || group != f.group.UUID() {
+		t.Fatalf("agent environment = %s, group = %s, want %s and %s", env, group, f.id.UUID(), f.group.UUID())
 	}
 }
 
@@ -114,7 +125,7 @@ func TestAWriteUnderAnOlderTermIsRejected(t *testing.T) {
 	if !ok || current.Term <= old.Term {
 		t.Fatalf("second lease = %+v, %v, want a higher term than %d", current, ok, old.Term)
 	}
-	_, err := f.agents.ReportFromEnvironment(t.Context(), agent.EnvironmentWrite{Environment: f.id, Lease: old.Lease}, f.report("10"))
+	_, err := f.agents.ReportFromEnvironment(t.Context(), f.write(old), f.report(time.Now()))
 	if !errors.Is(err, errcode.Conflict) {
 		t.Fatalf("a write under the old term = %v, want Conflict", err)
 	}
@@ -122,25 +133,42 @@ func TestAWriteUnderAnOlderTermIsRejected(t *testing.T) {
 	if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM agents`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("agents after the rejected write = %d, %v, want 0", n, err)
 	}
-	if _, err := f.agents.ReportFromEnvironment(t.Context(), agent.EnvironmentWrite{Environment: f.id, Lease: current.Lease}, f.report("10")); err != nil {
+	if _, err := f.agents.ReportFromEnvironment(t.Context(), f.write(current), f.report(time.Now())); err != nil {
 		t.Fatalf("a write under the current term = %v", err)
 	}
 }
 
-func TestAWriteThatExpectsAnotherResourceVersionIsRejected(t *testing.T) {
+func TestAReportOlderThanTheStoredObservationChangesNothing(t *testing.T) {
 	f := newEnvironment(t)
 	l, _ := f.acquire(t, "worker-1")
-	w := agent.EnvironmentWrite{Environment: f.id, Lease: l.Lease}
-	if _, err := f.agents.ReportFromEnvironment(t.Context(), w, f.report("10")); err != nil {
+	now := time.Now()
+	if _, err := f.agents.ReportFromEnvironment(t.Context(), f.write(l), f.report(now)); err != nil {
 		t.Fatal(err)
 	}
-	stale, current := "9", "10"
-	w.Expected = &stale
-	if _, err := f.agents.ReportFromEnvironment(t.Context(), w, f.report("11")); !errors.Is(err, errcode.Conflict) {
-		t.Fatalf("a write that expects 9 over 10 = %v, want Conflict", err)
+	res, err := f.agents.ReportFromEnvironment(t.Context(), f.write(l), f.report(now.Add(-time.Minute)))
+	if err != nil || res.Applied {
+		t.Fatalf("an older report = %+v, %v, want not applied", res, err)
 	}
-	w.Expected = &current
-	if _, err := f.agents.ReportFromEnvironment(t.Context(), w, f.report("11")); err != nil {
-		t.Fatalf("a write that expects 10 over 10 = %v", err)
+}
+
+func TestAChangedResourceGroupOfTheEnvironmentMovesItsAgents(t *testing.T) {
+	f := newEnvironment(t)
+	l, _ := f.acquire(t, "worker-1")
+	now := time.Now()
+	if _, err := f.agents.ReportFromEnvironment(t.Context(), f.write(l), f.report(now)); err != nil {
+		t.Fatal(err)
+	}
+	other := f.resourceGroup(t, "other", false)
+	w := f.write(l)
+	w.ResourceGroup = other
+	if _, err := f.agents.ReportFromEnvironment(t.Context(), w, f.report(now.Add(time.Second))); err != nil {
+		t.Fatal(err)
+	}
+	var group uuid.UUID
+	if err := f.pool.QueryRow(t.Context(), `SELECT resource_group_id FROM agents WHERE name = $1`, f.report(now).Name).Scan(&group); err != nil {
+		t.Fatal(err)
+	}
+	if group != other.UUID() {
+		t.Fatalf("agent group = %s, want %s", group, other.UUID())
 	}
 }

@@ -43,6 +43,25 @@ func PartialBulkUpdateOperation() rbac.BulkOp {
 	return rbac.BulkOp{Operation: operation(rbac.PermissionUpdate, "partial_bulk_update_execution_environments", errcode.Update)}
 }
 
+// ReadCredentialOperation is the READ of the credential a write names.
+func ReadCredentialOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: rbac.Operation{
+		EntityType: entity.CredentialKind{}.Type(), Permission: rbac.PermissionRead,
+		ActionName: "read_credential_of_execution_environment", CodeOperation: errcode.Read,
+	}}
+}
+
+// PurgeBlocked is the conflict of a purge of an environment that agents still name.
+func PurgeBlocked() error {
+	return errcode.NewEntity(Type(), errcode.Purge, errcode.Conflict).
+		WithMsg("an agent that the execution environment reported still exists")
+}
+
+// CredentialNotToken is the invalid input of a credential that is not a token.
+func CredentialNotToken(op errcode.Operation, kind string) error {
+	return invalid(op, fmt.Sprintf("the credential has the kind %q, not %q", kind, CredentialKindToken))
+}
+
 // PartialBulkPurgeOperation is the partial bulk purge the standard operations require.
 func PartialBulkPurgeOperation() rbac.BulkOp {
 	return rbac.BulkOp{Operation: operation(rbac.PermissionHardDelete, "partial_bulk_purge_execution_environments", errcode.Purge)}

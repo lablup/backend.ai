@@ -3,17 +3,20 @@ package executionenvironment
 import (
 	"encoding/json"
 	"log/slog"
+	"time"
 )
 
-// Registration is an execution environment as the worker reads it to build its runtime: the row,
-// the name of its resource group and the material of its credential. It is read only in the
+// Registration is an execution environment as the worker reads it to build its runtime: the row
+// and the material of its credential. It is read only in the
 // worker and never leaves it.
 type Registration struct {
 	ExecutionEnvironment
-	// ResourceGroupName is the name of the resource group the agents of its nodes join.
-	ResourceGroupName string
-	// Credential is the material of the credential the row names, nil when it names none.
+	// Credential is the material of the credential the row names, nil when it names none or the
+	// credential is not ready. The registry drops it once the runtime is built.
 	Credential *CredentialMaterial
+	// CredentialUpdatedAt is the time the credential was last changed, zero for none. A change
+	// of the credential builds the runtime again.
+	CredentialUpdatedAt time.Time
 }
 
 // CredentialMaterial is the kind, the settings and the decrypted secret of a credential. A

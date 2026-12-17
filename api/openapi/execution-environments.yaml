@@ -67,10 +67,11 @@ components:
           type: string
         data_gid:
           description: "Group id of the files of the vfolders on the cluster."
+          maximum: 2147483647
           minimum: 0
           type: integer
           x-oapi-codegen-extra-tags:
-            validate: "omitnil,min=0"
+            validate: "omitnil,min=0,max=2147483647"
         kind:
           description: "Kind of the environment: kubernetes or fake."
           enum:
@@ -219,7 +220,7 @@ components:
       - total_count
       type: object
     UpdateExecutionEnvironmentInput:
-      description: "Input for updating an execution environment. A field left out stays as it is. The CA bundle and the node pool label are cleared by null; the other fields cannot be cleared, and the kind does not change."
+      description: "Input for updating an execution environment. A field left out stays as it is. The CA bundle, the data gid and the node pool label are cleared by null; the other fields cannot be cleared. The name and the kind do not change."
       properties:
         api_address:
           description: "New address of the kube API, an https URL of at most 2048 characters."
@@ -241,18 +242,18 @@ components:
           format: uuid
           type: string
         data_gid:
-          description: "Group id of the files of the vfolders on the cluster."
+          description: "Group id of the files of the vfolders on the cluster, 0 to 2147483647."
+          maximum: 2147483647
           minimum: 0
+          nullable: true
           type: integer
+          x-go-type: "patch.Value[int]"
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
           x-oapi-codegen-extra-tags:
-            validate: "omitnil,min=0"
-        name:
-          description: "New name, a DNS label of 1 to 63 characters, unique. A taken name answers a conflict."
-          maxLength: 63
-          minLength: 1
-          type: string
-          x-oapi-codegen-extra-tags:
-            validate: "omitnil,min=1,max=63"
+            validate: "omitnil,min=0,max=2147483647"
+          x-omitzero: true
         namespace:
           description: "Kubernetes namespace of the kernels, a DNS label."
           maxLength: 63

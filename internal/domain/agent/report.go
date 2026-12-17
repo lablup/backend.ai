@@ -59,9 +59,6 @@ type Report struct {
 	// is reserved or used on it. Nil leaves the capacities alone.
 	Capacities []Capacity
 	Images     *ImageList
-	// ResourceVersion is the resourceVersion of the node object an execution environment
-	// observed. It is stored with the agent when the report is applied. Empty stores none.
-	ResourceVersion string
 }
 
 // Validate checks the report.
@@ -97,25 +94,17 @@ type ReportResult struct {
 }
 
 // EnvironmentWrite is the right of an execution environment to write the report of a node: the
-// environment and the lease it runs under. The write is refused when the lease is not held with that term, so a worker that lost the lease of the
-// environment writes nothing.
+// environment, the lease it runs under and the resource group of the environment. The write is
+// refused when the lease is not held with that term, so a worker that lost the lease of the
+// environment writes nothing. The report names no resource group: the environment decides it.
 type EnvironmentWrite struct {
-	Environment entity.ExecutionEnvironmentID
-	Lease       worker.Lease
-	// Expected is the resourceVersion the agent holds before the write. Nil does not check it.
-	// The write is refused when the agent holds another one.
-	Expected *string
+	Environment   entity.ExecutionEnvironmentID
+	Lease         worker.Lease
+	ResourceGroup entity.ResourceGroupID
 }
 
 // StaleLease is the conflict of a write under a lease that is not held with its term any more.
 func StaleLease(lease worker.Lease) error {
 	return errcode.NewEntity(Type(), errcode.Update, errcode.Conflict).
 		WithMsg(fmt.Sprintf("the lease %s is not held with the term %d by %s", lease.Name, lease.Term, lease.Holder))
-}
-
-// VersionMoved is the conflict of a write that expected another resourceVersion than the one the
-// agent holds.
-func VersionMoved(name string) error {
-	return errcode.NewEntity(Type(), errcode.Update, errcode.Conflict).
-		WithMsg(fmt.Sprintf("the resourceVersion of the agent %s is not the one the write expected", name))
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -67,15 +68,13 @@ func (n *NodeReport) LeaseNames(context.Context) ([]string, error) {
 
 // Job returns the job of an acquired lease. The job writes under the term of l.
 func (n *NodeReport) Job(l worker.Lease) routine.Routine {
-	return &nodeJob{n: n, lease: l, versions: map[string]string{}}
+	return &nodeJob{n: n, lease: l}
 }
 
 // nodeJob reports the nodes of the environment of its lease until its context ends.
 type nodeJob struct {
 	n     *NodeReport
 	lease worker.Lease
-	// versions is the resourceVersion this job stored for each agent, which its next write expects.
-	versions map[string]string
 }
 
 func (j *nodeJob) Name() string { return "node report " + j.lease.Name }
@@ -100,38 +99,29 @@ func (j *nodeJob) Run(ctx context.Context) error {
 	}
 }
 
+// report reads the nodes of the environment and writes each under the lease. A node that fails is
+// logged and the others are still reported: a lost lease fails every node, and the lease routine
+// stops the job. A node that is not named after the environment is left out.
 func (j *nodeJob) report(ctx context.Context, id entity.ExecutionEnvironmentID) error {
 	found, ok := j.n.reg.Lookup(id)
-	reg, env := found.Registration, found.Env
 	if !ok {
 		return fmt.Errorf("the execution environment %s is not registered in this worker", id)
 	}
+	reg, env := found.Registration, found.Env
 	reports, err := env.Nodes(ctx)
 	if err != nil {
 		return fmt.Errorf("read the nodes of the execution environment %s: %w", reg.Name, err)
 	}
 	prefix := executionenvironment.ClusterAgentName(reg.Name, "")
+	w := agent.EnvironmentWrite{Environment: id, Lease: j.lease, ResourceGroup: reg.ResourceGroupID}
 	for _, r := range reports {
 		if !strings.HasPrefix(r.Name, prefix) {
-			return fmt.Errorf("the node %q of the execution environment %s is not named %s<node>", r.Name, reg.Name, prefix)
+			slog.WarnContext(ctx, "a node is not named after its execution environment", "environment", reg.Name, "node", r.Name)
+			continue
 		}
-		if r.ResourceGroup == "" {
-			r.ResourceGroup = reg.ResourceGroupName
-		}
-		w := agent.EnvironmentWrite{Environment: id, Lease: j.lease}
-		if v, ok := j.versions[r.Name]; ok {
-			w.Expected = &v
-		}
-		res, err := j.n.reporter.ReportFromEnvironment(ctx, w, r)
-		if err != nil {
-			return fmt.Errorf("report the node %s: %w", r.Name, err)
-		}
-		switch {
-		case !res.Applied:
-		case r.ResourceVersion != "":
-			j.versions[r.Name] = r.ResourceVersion
-		default:
-			delete(j.versions, r.Name)
+		r.ResourceGroup = ""
+		if _, err := j.n.reporter.ReportFromEnvironment(ctx, w, r); err != nil {
+			slog.WarnContext(ctx, "report the node failed", "environment", reg.Name, "node", r.Name, "lease_term", j.lease.Term, "error", err)
 		}
 	}
 	return nil

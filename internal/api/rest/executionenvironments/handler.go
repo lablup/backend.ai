@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
+	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
@@ -130,14 +131,25 @@ func gid(v *int) *int32 {
 	return &g
 }
 
+func gidPatch(v patch.Value[int]) patch.Value[int32] {
+	g, ok := v.Get()
+	switch {
+	case ok:
+		return patch.Set(int32(g))
+	case v.IsNull():
+		return patch.Null[int32]()
+	default:
+		return patch.Omit[int32]()
+	}
+}
+
 func updateInput(b gen.UpdateExecutionEnvironmentInput) executionenvironment.UpdateInput {
 	in := executionenvironment.UpdateInput{
-		Name:          b.Name,
 		APIAddress:    b.ApiAddress,
 		CABundle:      b.CaBundle,
 		CredentialID:  credentialID(b.CredentialId),
 		Namespace:     b.Namespace,
-		DataGID:       gid(b.DataGid),
+		DataGID:       gidPatch(b.DataGid),
 		NodePoolLabel: b.NodePoolLabel,
 	}
 	if b.ResourceGroupId != nil {

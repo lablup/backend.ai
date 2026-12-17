@@ -34,6 +34,7 @@ type fakeStore struct {
 	images   []session.KernelRequest
 	requests []session.KernelRequest
 	refs     []session.KernelRef
+	targets  []session.KernelTarget
 	changed  []entity.KernelID
 	err      error
 
@@ -85,6 +86,10 @@ func (f *fakeStore) TerminateRequests(context.Context, []entity.SessionID) ([]se
 	return f.refs, f.err
 }
 
+func (f *fakeStore) KernelTargets(context.Context, []entity.KernelID) ([]session.KernelTarget, error) {
+	return f.targets, f.err
+}
+
 func (f *fakeStore) RecordAnswers(_ context.Context, a session.Answers) (session.ActionOutcome, error) {
 	f.recorded = a
 	return f.answers, f.err
@@ -117,12 +122,12 @@ func (r *fakeRuntime) CreateKernel(context.Context, session.KernelRequest) (sess
 	return r.reply, r.err
 }
 
-func (r *fakeRuntime) TerminateKernel(context.Context, string) error {
+func (r *fakeRuntime) TerminateKernel(context.Context, session.KernelTarget) error {
 	r.asked++
 	return r.err
 }
 
-func (r *fakeRuntime) Observe(context.Context, []string) ([]session.KernelReport, error) {
+func (r *fakeRuntime) Observe(context.Context, []session.KernelTarget) ([]session.KernelReport, error) {
 	return r.reports, r.err
 }
 

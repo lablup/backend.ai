@@ -61,6 +61,41 @@ func (q *Queries) CreateExecutionEnvironment(ctx context.Context, db DBTX, arg C
 	return i, err
 }
 
+const deleteExecutionEnvironmentLease = `-- name: DeleteExecutionEnvironmentLease :exec
+DELETE FROM leases WHERE name = $1
+`
+
+// The lease row of a purged environment: nobody holds it any more.
+func (q *Queries) DeleteExecutionEnvironmentLease(ctx context.Context, db DBTX, name string) error {
+	_, err := db.Exec(ctx, deleteExecutionEnvironmentLease, name)
+	return err
+}
+
+const executionEnvironmentInUse = `-- name: ExecutionEnvironmentInUse :one
+SELECT EXISTS (SELECT 1 FROM agents x WHERE x.execution_environment_id = $1)
+`
+
+// An agent the environment reported, with the kernels placed on it, keeps the environment.
+func (q *Queries) ExecutionEnvironmentInUse(ctx context.Context, db DBTX, id *entity.ExecutionEnvironmentID) (bool, error) {
+	row := db.QueryRow(ctx, executionEnvironmentInUse, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const getCredentialType = `-- name: GetCredentialType :one
+SELECT type
+FROM credentials
+WHERE id = $1 AND state = 'ready'
+`
+
+func (q *Queries) GetCredentialType(ctx context.Context, db DBTX, id entity.CredentialID) (string, error) {
+	row := db.QueryRow(ctx, getCredentialType, id)
+	var type_ string
+	err := row.Scan(&type_)
+	return type_, err
+}
+
 const getExecutionEnvironment = `-- name: GetExecutionEnvironment :one
 SELECT id, name, kind, api_address, ca_bundle, credential_id, namespace, resource_group_id, data_gid, node_pool_label, created_at, updated_at
 FROM execution_environments
@@ -129,16 +164,18 @@ func (q *Queries) PurgeExecutionEnvironment(ctx context.Context, db DBTX, id ent
 
 const updateExecutionEnvironment = `-- name: UpdateExecutionEnvironment :one
 UPDATE execution_environments
-SET name = COALESCE($1::varchar, name),
-    api_address = COALESCE($2::text, api_address),
+SET api_address = COALESCE($1::text, api_address),
     ca_bundle = CASE
-        WHEN $3::boolean THEN NULL
-        ELSE COALESCE($4::text, ca_bundle)
+        WHEN $2::boolean THEN NULL
+        ELSE COALESCE($3::text, ca_bundle)
     END,
-    credential_id = COALESCE($5::uuid, credential_id),
-    namespace = COALESCE($6::varchar, namespace),
-    resource_group_id = COALESCE($7::uuid, resource_group_id),
-    data_gid = COALESCE($8::integer, data_gid),
+    credential_id = COALESCE($4::uuid, credential_id),
+    namespace = COALESCE($5::varchar, namespace),
+    resource_group_id = COALESCE($6::uuid, resource_group_id),
+    data_gid = CASE
+        WHEN $7::boolean THEN NULL
+        ELSE COALESCE($8::integer, data_gid)
+    END,
     node_pool_label = CASE
         WHEN $9::boolean THEN NULL
         ELSE COALESCE($10::text, node_pool_label)
@@ -149,13 +186,13 @@ RETURNING id, name, kind, api_address, ca_bundle, credential_id, namespace, reso
 `
 
 type UpdateExecutionEnvironmentParams struct {
-	Name               pgtype.Text
 	ApiAddress         pgtype.Text
 	ClearCaBundle      bool
 	CaBundle           pgtype.Text
 	CredentialID       uuid.NullUUID
 	Namespace          pgtype.Text
 	ResourceGroupID    uuid.NullUUID
+	ClearDataGid       bool
 	DataGid            pgtype.Int4
 	ClearNodePoolLabel bool
 	NodePoolLabel      pgtype.Text
@@ -164,13 +201,13 @@ type UpdateExecutionEnvironmentParams struct {
 
 func (q *Queries) UpdateExecutionEnvironment(ctx context.Context, db DBTX, arg UpdateExecutionEnvironmentParams) (ExecutionEnvironment, error) {
 	row := db.QueryRow(ctx, updateExecutionEnvironment,
-		arg.Name,
 		arg.ApiAddress,
 		arg.ClearCaBundle,
 		arg.CaBundle,
 		arg.CredentialID,
 		arg.Namespace,
 		arg.ResourceGroupID,
+		arg.ClearDataGid,
 		arg.DataGid,
 		arg.ClearNodePoolLabel,
 		arg.NodePoolLabel,

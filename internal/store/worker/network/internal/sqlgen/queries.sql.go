@@ -383,17 +383,34 @@ func (q *Queries) MoveNetworks(ctx context.Context, db DBTX, arg MoveNetworksPar
 }
 
 const networksOf = `-- name: NetworksOf :many
-SELECT n.id, n.name, n.driver
+SELECT n.id, n.name, n.driver,
+    (SELECT count(DISTINCT COALESCE(a.execution_environment_id::text, ''))
+        FROM sessions s
+        JOIN kernels k ON k.session_id = s.id AND k.is_current
+        JOIN agents a ON a.id = k.agent_id
+        WHERE s.network_id = n.id)::int AS environments,
+    (SELECT a.execution_environment_id
+        FROM sessions s
+        JOIN kernels k ON k.session_id = s.id AND k.is_current
+        JOIN agents a ON a.id = k.agent_id
+        WHERE s.network_id = n.id AND a.execution_environment_id IS NOT NULL
+        ORDER BY a.execution_environment_id
+        LIMIT 1) AS environment_id
 FROM networks n
 WHERE n.id = ANY($1::uuid[])
 `
 
 type NetworksOfRow struct {
-	ID     entity.NetworkID
-	Name   string
-	Driver string
+	ID            entity.NetworkID
+	Name          string
+	Driver        string
+	Environments  int32
+	EnvironmentID *entity.ExecutionEnvironmentID
 }
 
+// The networks of ids with the execution environments of the agents of the kernels of the sessions
+// that name them: how many there are (an agent no environment reported counts as one) and the id
+// of the first. A kernel with no agent yet counts for none.
 func (q *Queries) NetworksOf(ctx context.Context, db DBTX, ids []uuid.UUID) ([]NetworksOfRow, error) {
 	rows, err := db.Query(ctx, networksOf, ids)
 	if err != nil {
@@ -403,7 +420,13 @@ func (q *Queries) NetworksOf(ctx context.Context, db DBTX, ids []uuid.UUID) ([]N
 	items := []NetworksOfRow{}
 	for rows.Next() {
 		var i NetworksOfRow
-		if err := rows.Scan(&i.ID, &i.Name, &i.Driver); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Driver,
+			&i.Environments,
+			&i.EnvironmentID,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

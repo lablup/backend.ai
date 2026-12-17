@@ -32,20 +32,25 @@ type Store interface {
 	PrepareRequests(ctx context.Context, ids []entity.SessionID) ([]session.KernelRequest, error)
 	KernelRequests(ctx context.Context, ids []entity.SessionID) ([]session.KernelRequest, error)
 	TerminateRequests(ctx context.Context, ids []entity.SessionID) ([]session.KernelRef, error)
+	// KernelTargets returns the target of each kernel of ids that exists.
+	KernelTargets(ctx context.Context, ids []entity.KernelID) ([]session.KernelTarget, error)
 	RecordAnswers(ctx context.Context, a session.Answers) (session.ActionOutcome, error)
 	ObserveCandidates(ctx context.Context, o session.ObserveScan) ([]entity.KernelID, error)
 	RecordObservations(ctx context.Context, reports []session.KernelReport) ([]entity.KernelID, error)
 }
 
 // Runtime is the runtime that runs the kernels. Every request is idempotent: a kernel is named
-// by its id, so asking again for what exists has no effect.
+// by its id, so asking again for what exists has no effect. The runtime of the worker has one
+// runtime for each execution environment, so every call names the environment: a request
+// carries it in `KernelRequest.EnvironmentID` and the other calls in a `KernelTarget`.
 type Runtime interface {
 	PrepareKernel(ctx context.Context, r session.KernelRequest) (session.Reply, error)
 	CreateKernel(ctx context.Context, r session.KernelRequest) (session.Reply, error)
-	TerminateKernel(ctx context.Context, name string) error
-	// Observe returns the report of each kernel of names; a kernel the runtime does not know
-	// has the state absent.
-	Observe(ctx context.Context, names []string) ([]session.KernelReport, error)
+	TerminateKernel(ctx context.Context, t session.KernelTarget) error
+	// Observe returns the report of each kernel of targets; a kernel the runtime knows nothing
+	// of has the state absent. A kernel the runtime cannot answer for (its environment is not
+	// ready) is left out of the answer, and is not absent.
+	Observe(ctx context.Context, targets []session.KernelTarget) ([]session.KernelReport, error)
 }
 
 // DefaultWaitTimeout is how long a session may stay in preparing or creating before `fail`

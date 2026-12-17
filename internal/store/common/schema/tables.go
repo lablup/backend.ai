@@ -224,7 +224,6 @@ const (
 	AgentsPublicHost                                                   Col[string]                              = "agents.public_host"
 	AgentsRegion                                                       Col[string]                              = "agents.region"
 	AgentsResourceGroupID                                              Col[entity.ResourceGroupID]              = "agents.resource_group_id"
-	AgentsResourceVersion                                              Col[string]                              = "agents.resource_version"
 	AgentsSchedulable                                                  Col[bool]                                = "agents.schedulable"
 	AgentsUpdatedAt                                                    Col[time.Time]                           = "agents.updated_at"
 	AgentsVersion                                                      Col[string]                              = "agents.version"

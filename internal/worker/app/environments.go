@@ -28,9 +28,12 @@ type EnvironmentsOptions struct {
 	// Default is the Environment of a kernel on an agent no execution environment reported. It
 	// is required.
 	Default environment.Environment
-	// Factories build the Environment of the registered environments, one for each kind. The
-	// fake kind (`environment.FakeFactory`) is added when none builds it.
+	// Factories build the Environment of the registered environments, one for each kind.
 	Factories []environment.Factory
+	// AllowFake adds the factory of the fake kind (`environment.FakeFactory`), whose environments
+	// keep their kernels in memory. Tests and local runs set it; a worker without it leaves an
+	// environment of the fake kind out, with the error in its log.
+	AllowFake bool
 	// SyncInterval is the time between two reads of the registered environments. Zero means 30s.
 	SyncInterval time.Duration
 	// NodeInterval is the time between two node reports of an environment. Zero means 15s.
@@ -55,11 +58,7 @@ func (o *EnvironmentsOptions) complete() (*environments, error) {
 		return nil, errors.New("environments: the default environment is required")
 	}
 	factories := o.Factories
-	hasFake := false
-	for _, f := range factories {
-		hasFake = hasFake || f.Kind() == environment.FakeFactory{}.Kind()
-	}
-	if !hasFake {
+	if o.AllowFake {
 		factories = append(factories[:len(factories):len(factories)], environment.FakeFactory{})
 	}
 	opts := environment.Options{Concurrency: orDefault(o.Concurrency, defaultEnvironmentConcurrency)}

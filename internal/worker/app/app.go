@@ -263,10 +263,11 @@ func (o Options) Complete() (Completed, error) {
 
 // Worker is the worker: a connection pool and the loops of its reconcilers and runtimes.
 type Worker struct {
-	pool        *pgxpool.Pool
-	reconcilers []routine.Routine
-	runtimes    []routine.Routine
-	rec         *reconcile.Worker
+	pool         *pgxpool.Pool
+	reconcilers  []routine.Routine
+	runtimes     []routine.Routine
+	rec          *reconcile.Worker
+	environments *environment.Registry
 
 	mu      sync.Mutex
 	group   *routine.Group
@@ -329,6 +330,7 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 		storageProxy: storageProxy,
 	}
 	var runtimes []routine.Routine
+	var envRegistry *environment.Registry
 	if c.environments != nil {
 		syncer, err := c.environments.register(rec, pool, c.secrets)
 		if err != nil {
@@ -337,6 +339,7 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 		deps.kernels = environment.NewSessionRouter(c.environments.registry)
 		deps.networks = environment.NewNetworkRouter(c.environments.registry)
 		runtimes = append(runtimes, syncer)
+		envRegistry = c.environments.registry
 	}
 	if err := registerMachines(rec, deps); err != nil {
 		return nil, err
@@ -354,7 +357,7 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Worker{pool: pool, runtimes: append(runtimes, imports), reconcilers: []routine.Routine{listener, rec, wakeupSender{notifier: wake}}, rec: rec}, nil
+	return &Worker{pool: pool, runtimes: append(runtimes, imports), reconcilers: []routine.Routine{listener, rec, wakeupSender{notifier: wake}}, rec: rec, environments: envRegistry}, nil
 }
 
 // Start runs every reconciler and runtime in its own routine and returns. Every change
@@ -420,7 +423,11 @@ func (w *Worker) Stop(ctx context.Context) error {
 	}
 
 	group.Stop()
-	return group.WaitContext(ctx)
+	err := group.WaitContext(ctx)
+	if w.environments != nil {
+		w.environments.Close(ctx)
+	}
+	return err
 }
 
 // wakeupSender sends the marks of the wake-up notifier until ctx ends.

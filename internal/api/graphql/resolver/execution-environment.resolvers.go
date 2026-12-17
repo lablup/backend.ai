@@ -14,6 +14,19 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 )
 
+// Credential is the resolver for the credential field.
+func (r *executionEnvironmentResolver) Credential(ctx context.Context, obj *gen.ExecutionEnvironment) (*gen.Credential, error) {
+	if obj.CredentialID == nil {
+		return nil, nil
+	}
+	return linkedNode[*gen.Credential](ctx, r.Resolver, executionEnvironmentCredentialNodeType, *obj.CredentialID)
+}
+
+// ResourceGroup is the resolver for the resourceGroup field.
+func (r *executionEnvironmentResolver) ResourceGroup(ctx context.Context, obj *gen.ExecutionEnvironment) (*gen.ResourceGroup, error) {
+	return linkedNode[*gen.ResourceGroup](ctx, r.Resolver, resourceGroupTypeName, obj.ResourceGroupID)
+}
+
 // AdminCreateExecutionEnvironment is the resolver for the adminCreateExecutionEnvironment field.
 func (r *mutationResolver) AdminCreateExecutionEnvironment(ctx context.Context, input gen.CreateExecutionEnvironmentInput) (*gen.ExecutionEnvironment, error) {
 	v, err := r.ExecutionEnvironments.Create(ctx, executionEnvironmentCreateInput(input))
@@ -69,3 +82,10 @@ func (r *queryResolver) AdminExecutionEnvironments(ctx context.Context, filter *
 	}
 	return executionEnvironmentPage(res), nil
 }
+
+// ExecutionEnvironment returns gen.ExecutionEnvironmentResolver implementation.
+func (r *Resolver) ExecutionEnvironment() gen.ExecutionEnvironmentResolver {
+	return &executionEnvironmentResolver{r}
+}
+
+type executionEnvironmentResolver struct{ *Resolver }

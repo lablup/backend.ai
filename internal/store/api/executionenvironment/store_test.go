@@ -6,6 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/domain/patch"
@@ -72,12 +75,16 @@ func TestCreateGetUpdatePurge(t *testing.T) {
 	if created.Name != "local" || created.Kind != executionenvironment.KindFake || created.NodePoolLabel == nil || *created.NodePoolLabel != label {
 		t.Fatalf("created = %+v", created)
 	}
-	updated, err := e.store.Update(e.admin, created.ID, executionenvironment.UpdateInput{Name: strPtr("local2"), NodePoolLabel: patch.Null[string]()})
+	updated, err := e.store.Update(e.admin, created.ID, executionenvironment.UpdateInput{NodePoolLabel: patch.Null[string](), DataGID: patch.Set(int32(1000))})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if updated.Name != "local2" || updated.NodePoolLabel != nil || !updated.UpdatedAt.After(created.UpdatedAt) {
+	if updated.Name != "local" || updated.NodePoolLabel != nil || updated.DataGID == nil || *updated.DataGID != 1000 || !updated.UpdatedAt.After(created.UpdatedAt) {
 		t.Fatalf("updated = %+v", updated)
+	}
+	cleared, err := e.store.Update(e.admin, created.ID, executionenvironment.UpdateInput{DataGID: patch.Null[int32]()})
+	if err != nil || cleared.DataGID != nil {
+		t.Fatalf("clearing the data gid = %+v, %v", cleared, err)
 	}
 	purged, err := e.store.Purge(e.admin, created.ID)
 	if err != nil || purged.ID != created.ID {
@@ -103,12 +110,8 @@ func TestNameConflict(t *testing.T) {
 		t.Fatalf("a taken name = %v, want Conflict", err)
 	}
 	in.Name = "cli2"
-	other, err := e.store.Create(e.admin, in)
-	if err != nil {
+	if _, err := e.store.Create(e.admin, in); err != nil {
 		t.Fatal(err)
-	}
-	if _, err := e.store.Update(e.admin, other.ID, executionenvironment.UpdateInput{Name: strPtr("cli")}); !errors.Is(err, errcode.Conflict) {
-		t.Fatalf("an update to a taken name = %v, want Conflict", err)
 	}
 }
 
@@ -154,4 +157,68 @@ func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
 }
 
-func strPtr(s string) *string { return &s }
+func TestCredentialMustBeATokenAndReadable(t *testing.T) {
+	e := newEnv(t)
+	group := e.resourceGroup(t, "g")
+	basic := e.credentialOfKind(t, "basic-cred", "basic")
+	address, namespace := "https://kube.example.com", "ns"
+	in := executionenvironment.CreateInput{Name: "k", Kind: executionenvironment.KindKubernetes, APIAddress: &address, CredentialID: &basic, Namespace: &namespace, ResourceGroupID: group}
+	if _, err := e.store.Create(e.admin, in); !errors.Is(err, errcode.InvalidInput) {
+		t.Fatalf("a basic credential = %v, want InvalidInput", err)
+	}
+	token := e.credential(t, "token-cred", tokenSecret)
+	in.CredentialID = &token
+	created, err := e.store.Create(e.admin, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Update(e.admin, created.ID, executionenvironment.UpdateInput{CredentialID: &basic}); !errors.Is(err, errcode.InvalidInput) {
+		t.Fatalf("an update to a basic credential = %v, want InvalidInput", err)
+	}
+	missing := entity.NewID[entity.CredentialKind](uuid.Must(uuid.NewV7()))
+	if _, err := e.store.Update(e.admin, created.ID, executionenvironment.UpdateInput{CredentialID: &missing}); !errors.Is(err, errcode.NotFound) {
+		t.Fatalf("an update to a credential that does not exist = %v, want NotFound", err)
+	}
+}
+
+func TestAnEnvironmentThatAnAgentNamesCannotBePurged(t *testing.T) {
+	e := newEnv(t)
+	group := e.resourceGroup(t, "g")
+	created, err := e.store.Create(e.admin, executionenvironment.CreateInput{Name: "busy", Kind: executionenvironment.KindFake, ResourceGroupID: group})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.agentIn(t, "busy_node-1", group, created.ID)
+	if _, err := e.store.Purge(e.admin, created.ID); !errors.Is(err, errcode.Conflict) {
+		t.Fatalf("purge with an agent = %v, want Conflict", err)
+	}
+	if _, err := e.store.Get(e.admin, created.ID); err != nil {
+		t.Fatalf("the environment is gone: %v", err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `DELETE FROM agents WHERE name = 'busy_node-1'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Purge(e.admin, created.ID); err != nil {
+		t.Fatalf("purge without an agent = %v", err)
+	}
+}
+
+func TestPurgeDeletesTheLeaseRowOfTheEnvironment(t *testing.T) {
+	e := newEnv(t)
+	group := e.resourceGroup(t, "g")
+	created, err := e.store.Create(e.admin, executionenvironment.CreateInput{Name: "leased", Kind: executionenvironment.KindFake, ResourceGroupID: group})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lease := executionenvironment.LeaseName(created.ID)
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO leases (name, holder, term, expires_at) VALUES ($1, 'worker-1', 1, now() + interval '1 minute')`, lease); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Purge(e.admin, created.ID); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM leases WHERE name = $1`, lease).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("lease rows after the purge = %d, %v, want 0", n, err)
+	}
+}

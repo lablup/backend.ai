@@ -120,16 +120,19 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[executio
 	in := u.in
 	ca, _ := in.CABundle.Get()
 	label, _ := in.NodePoolLabel.Get()
+	gid, _ := in.DataGID.Get()
 	p := sqlgen.UpdateExecutionEnvironmentParams{
 		ID:                 u.id,
-		Name:               text(in.Name),
 		ApiAddress:         text(in.APIAddress),
 		CredentialID:       credentialOf(in.CredentialID),
 		Namespace:          text(in.Namespace),
 		ResourceGroupID:    groupOf(in.ResourceGroupID),
-		DataGid:            int4(in.DataGID),
+		ClearDataGid:       in.DataGID.IsNull(),
 		ClearCaBundle:      in.CABundle.IsNull(),
 		ClearNodePoolLabel: in.NodePoolLabel.IsNull(),
+	}
+	if in.DataGID.IsSet() {
+		p.DataGid = pgtype.Int4{Int32: gid, Valid: true}
 	}
 	if in.CABundle.IsSet() {
 		p.CaBundle = pgtype.Text{String: ca, Valid: true}
@@ -149,8 +152,8 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[executio
 
 func (updateSpec) Guards() []row.Guard { return nil }
 
-// purgeSpec is the row.Purger of an execution environment. Nothing refuses a purge: the
-// agents the environment reported keep their row.
+// purgeSpec is the row.Purger of an execution environment. An environment that agents name is a
+// conflict. The lease row of the environment goes with it.
 type purgeSpec struct {
 	q  *sqlgen.Queries
 	id entity.ExecutionEnvironmentID
@@ -161,11 +164,33 @@ func (p purgeSpec) Purge(ctx context.Context, tx pgx.Tx) (bool, error) {
 	if err != nil {
 		return false, db.TranslateError(err, executionenvironment.Type(), errcode.Purge)
 	}
-	return n > 0, nil
+	if n == 0 {
+		return false, nil
+	}
+	if err := p.q.DeleteExecutionEnvironmentLease(ctx, tx, executionenvironment.LeaseName(p.id)); err != nil {
+		return false, db.TranslateError(err, executionenvironment.Type(), errcode.Purge)
+	}
+	return true, nil
 }
 
 func (p purgeSpec) Target() entity.RuntimeID { return p.id.Runtime() }
 
 func (purgeSpec) Guards() []row.Guard { return nil }
 
-func (purgeSpec) Conflicts() []row.Conflict { return nil }
+func (p purgeSpec) Conflicts() []row.Conflict { return []row.Conflict{inUse(p)} }
+
+// inUse holds while an agent names the environment.
+type inUse struct {
+	q  *sqlgen.Queries
+	id entity.ExecutionEnvironmentID
+}
+
+func (c inUse) Exists(ctx context.Context, tx pgx.Tx) (bool, error) {
+	used, err := c.q.ExecutionEnvironmentInUse(ctx, tx, &c.id)
+	if err != nil {
+		return false, db.TranslateError(err, executionenvironment.Type(), errcode.Purge)
+	}
+	return used, nil
+}
+
+func (inUse) Err() error { return executionenvironment.PurgeBlocked() }

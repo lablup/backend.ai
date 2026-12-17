@@ -690,6 +690,15 @@ WHERE k.session_id = ANY(@session_ids::uuid[]) AND k.is_current AND k.state = @s
     )
 ORDER BY k.session_id, k.local_rank, k.id;
 
+-- name: KernelEnvironments :many
+-- The execution environment of the agent of each kernel of ids; a kernel with no agent or an
+-- agent no environment reported has none.
+SELECT k.id, a.execution_environment_id
+FROM kernels k
+LEFT JOIN agents a ON a.id = k.agent_id
+WHERE k.id = ANY(@ids::uuid[])
+ORDER BY k.id;
+
 -- name: KernelSlots :many
 SELECT a.kernel_id, t.slot_name, a.requested::text AS quantity
 FROM resource_allocations a
@@ -711,8 +720,9 @@ WHERE m.kernel_group_id = ANY(@group_ids::uuid[])
 ORDER BY m.kernel_group_id, m.mount_destination;
 
 -- name: TerminatingKernels :many
-SELECT k.id, k.session_id
+SELECT k.id, k.session_id, a.execution_environment_id
 FROM kernels k
+LEFT JOIN agents a ON a.id = k.agent_id
 WHERE k.session_id = ANY(@session_ids::uuid[]) AND k.is_current AND k.state = 'terminating'
     AND NOT EXISTS (
         SELECT 1 FROM runtime_objects o

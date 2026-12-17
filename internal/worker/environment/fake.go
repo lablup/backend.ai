@@ -8,8 +8,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/agent"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/runtime/fake"
-	networkmachine "github.com/lablup/backend.ai/internal/worker/machines/network"
-	sessionmachine "github.com/lablup/backend.ai/internal/worker/machines/session"
 )
 
 // FakeArchitecture and FakeVersion are the architecture and the version a fake node reports.
@@ -45,10 +43,13 @@ func NewFakeEnvironment(name string) *FakeEnvironment {
 }
 
 // Kernels returns the fake runtime of the kernels.
-func (e *FakeEnvironment) Kernels() sessionmachine.Runtime { return e.Kernel }
+func (e *FakeEnvironment) Kernels() KernelRuntime { return e.Kernel }
 
 // Networks returns the fake runtime of the networks.
-func (e *FakeEnvironment) Networks() networkmachine.Runtime { return e.Network }
+func (e *FakeEnvironment) Networks() NetworkRuntime { return e.Network }
+
+// Close releases nothing: the runtimes live in memory.
+func (e *FakeEnvironment) Close() error { return nil }
 
 // Nodes returns the nodes set with SetNodes, observed now.
 func (e *FakeEnvironment) Nodes(context.Context) ([]agent.Report, error) {

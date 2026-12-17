@@ -11,7 +11,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/agent"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/domain/worker"
 	"github.com/lablup/backend.ai/internal/worker/environment"
@@ -59,37 +58,74 @@ func TestTheNodesOfAnEnvironmentAreReportedUnderItsLeaseAndResourceGroup(t *test
 	f := fakeRegistry(t, 4)
 	f.a.SetNodes(agent.Report{
 		Name: executionenvironment.ClusterAgentName("env-a", "n1"), Status: agent.StatusAlive,
-		Architecture: "x86_64", Version: "k8s", ResourceVersion: "42",
+		Architecture: "x86_64", Version: "k8s",
 	})
 	rep := &termReporter{}
 	if err := runOnce(t, f, rep, 3); err != nil {
 		t.Fatalf("the job = %v, want nil when its context ends", err)
 	}
-	if len(rep.writes) != 1 || rep.writes[0].Environment != f.aID || rep.writes[0].Lease.Term != 3 {
+	if len(rep.writes) != 1 || rep.writes[0].Environment != f.aID || rep.writes[0].Lease.Term != 3 || rep.writes[0].ResourceGroup != f.groupID {
 		t.Fatalf("writes = %+v, want one under the environment and term 3", rep.writes)
 	}
-	if rep.reports[0].Name != "env-a_n1" || rep.reports[0].ResourceVersion != "42" {
+	if rep.reports[0].Name != "env-a_n1" {
 		t.Fatalf("report = %+v", rep.reports[0])
 	}
 }
 
-func TestAJobUnderAnOldTermFails(t *testing.T) {
+func TestAWriteUnderAnOldTermIsLoggedAndNothingIsStored(t *testing.T) {
 	f := fakeRegistry(t, 4)
 	rep := &termReporter{current: 5}
-	err := runOnce(t, f, rep, 4)
-	if !errors.Is(err, errcode.Conflict) {
-		t.Fatalf("the job under term 4 with term 5 current = %v, want Conflict", err)
+	if err := runOnce(t, f, rep, 4); err != nil {
+		t.Fatalf("the job under term 4 with term 5 current = %v, want nil: the lease routine ends the job", err)
 	}
 	if len(rep.writes) != 0 {
 		t.Fatalf("writes = %+v, want none", rep.writes)
 	}
 }
 
-func TestANodeOfAnotherEnvironmentIsRefused(t *testing.T) {
+func TestAFailedNodeDoesNotStopTheOtherNodes(t *testing.T) {
+	f := fakeRegistry(t, 4)
+	f.a.SetNodes(
+		agent.Report{Name: "env-a_bad", Status: agent.StatusAlive, Architecture: "x86_64", Version: "k8s"},
+		agent.Report{Name: "env-a_good", Status: agent.StatusAlive, Architecture: "x86_64", Version: "k8s"},
+	)
+	rep := &failingFirst{termReporter: &termReporter{}, bad: "env-a_bad"}
+	nodes, err := environment.NewNodeReport(f.reg, rep, stepClock{}, environment.NodeOptions{Interval: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+	if err := nodes.Job(worker.Lease{Name: executionenvironment.LeaseName(f.aID), Holder: "w", Term: 1}).Run(ctx); err != nil {
+		t.Fatalf("the job = %v, want nil", err)
+	}
+	if len(rep.reports) != 1 || rep.reports[0].Name != "env-a_good" {
+		t.Fatalf("reports = %+v, want only env-a_good stored", rep.reports)
+	}
+}
+
+// failingFirst refuses the node named bad.
+type failingFirst struct {
+	*termReporter
+	bad string
+}
+
+func (r *failingFirst) ReportFromEnvironment(ctx context.Context, w agent.EnvironmentWrite, rep agent.Report) (agent.ReportResult, error) {
+	if rep.Name == r.bad {
+		return agent.ReportResult{}, errors.New("boom")
+	}
+	return r.termReporter.ReportFromEnvironment(ctx, w, rep)
+}
+
+func TestANodeOfAnotherEnvironmentIsLeftOut(t *testing.T) {
 	f := fakeRegistry(t, 4)
 	f.a.SetNodes(agent.Report{Name: "env-b_n1", Status: agent.StatusAlive, Architecture: "x86_64", Version: "k8s"})
-	if err := runOnce(t, f, &termReporter{}, 1); err == nil {
-		t.Fatal("a node that is not named after the environment was reported")
+	rep := &termReporter{}
+	if err := runOnce(t, f, rep, 1); err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.reports) != 0 {
+		t.Fatalf("a node that is not named after the environment was reported: %+v", rep.reports)
 	}
 }
 
