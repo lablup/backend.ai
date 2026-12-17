@@ -221,7 +221,7 @@ def _convert_deployment_info_to_data(info: DeploymentInfo) -> ModelDeploymentDat
         replica_state=ReplicaStateData(
             replica_count=info.replica.replica_count,
             desired_replica_count=_deployment_desired_replica_count(info),
-            replica_ids=[],  # Not available in DeploymentInfo
+            replica_ids=info.replica_ids or [],
         ),
         default_deployment_strategy=DeploymentStrategy.ROLLING,
         created_user_id=info.metadata.created_user,
@@ -257,7 +257,7 @@ def _convert_deployment_info_to_legacy_data(info: DeploymentInfo) -> LegacyDeplo
         replica_state=ReplicaStateData(
             replica_count=info.replica.replica_count,
             desired_replica_count=_deployment_desired_replica_count(info),
-            replica_ids=[],  # Not available in DeploymentInfo
+            replica_ids=info.replica_ids or [],
         ),
         default_deployment_strategy=DeploymentStrategy.ROLLING,
         created_user_id=info.metadata.created_user,

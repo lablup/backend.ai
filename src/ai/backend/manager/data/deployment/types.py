@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import enum
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from decimal import Decimal
@@ -874,6 +874,8 @@ class DeploymentInfo:
     current_revision: ModelRevisionData | None = None
     policy: DeploymentPolicyData | None = None
     deploying_revision: ModelRevisionData | None = None
+    # The DeploymentDBSource reads fill it; write-path and bare-searcher results leave it None.
+    replica_ids: list[UUID] | None = None
     sub_step: DeploymentLifecycleSubStep | None = None
 
     def with_revisions_and_policy(
@@ -893,6 +895,9 @@ class DeploymentInfo:
             deploying_revision=deploying_revision,
             policy=policy,
         )
+
+    def with_replica_ids(self, replica_ids: Sequence[UUID]) -> Self:
+        return replace(self, replica_ids=replica_ids)
 
 
 @dataclass(frozen=True)
@@ -1295,7 +1300,7 @@ class ModelDeploymentMetadataInfo:
 class ReplicaStateData:
     replica_count: int
     desired_replica_count: int
-    replica_ids: list[UUID]
+    replica_ids: list[ReplicaID]
 
 
 @dataclass

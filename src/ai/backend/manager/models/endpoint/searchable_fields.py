@@ -208,6 +208,7 @@ class _DeploymentOwnFields(RowDataConverter[EndpointRow, ModelDeploymentData]):
                 desired_replica_count=desired_replicas
                 if desired_replicas is not None
                 else replicas,
+                # The replica ids live on the route rows; the repository read attaches them.
                 replica_ids=[],
             ),
             default_deployment_strategy=DeploymentStrategy.ROLLING,
