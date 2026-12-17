@@ -9,6 +9,14 @@ runtimeConfig:
   scheduling.k8s.io/v1beta1: "true"
 nodes:
   - role: control-plane
+    # The node joins the node pool of the kernels (the default node pool label of the
+    # Kubernetes runtime, BEP-1099). The single node of kind carries no control-plane taint.
+    kubeadmConfigPatches:
+      - |
+        kind: InitConfiguration
+        nodeRegistration:
+          kubeletExtraArgs:
+            node-labels: "backend.ai/node-pool=kernel"
     extraMounts:
       - hostPath: __HOST_DIR__
         containerPath: /var/bai/volumes

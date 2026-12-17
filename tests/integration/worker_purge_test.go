@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/lablup/backend.ai/internal/api/middleware"
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -82,10 +83,23 @@ func (a managerAuth) Authenticate(r *http.Request) (requestctx.ActorUser, error)
 // domains.
 func startManager(t *testing.T, pool *pgxpool.Pool) string {
 	t.Helper()
+	return startManagerAPI(t, pool) + "/domains"
+}
+
+// startManagerAPI runs the manager on the database of pool and returns the URL of its v2 API.
+func startManagerAPI(t *testing.T, pool *pgxpool.Pool) string {
+	t.Helper()
+	return startManagerWith(t, pool, managerAuth{admin: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))})
+}
+
+// startManagerWith is startManagerAPI with the given authenticator.
+func startManagerWith(t *testing.T, pool *pgxpool.Pool, auth middleware.Authenticator) string {
+	t.Helper()
 	c, err := managerapp.Options{
 		ListenAddr:    "127.0.0.1:0",
 		Postgres:      db.Options{URL: dbtest.URL(t, pool)},
-		Authenticator: managerAuth{admin: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))},
+		Authenticator: auth,
+		NetworkDriver: "default",
 	}.Complete()
 	if err != nil {
 		t.Fatal(err)
@@ -104,7 +118,7 @@ func startManager(t *testing.T, pool *pgxpool.Pool) string {
 	if err := s.Start(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	return "http://" + s.Addr().String() + "/api/v2/domains"
+	return "http://" + s.Addr().String() + "/api/v2"
 }
 
 // call sends a request as the superadmin and returns the status and the body.
