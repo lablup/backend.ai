@@ -1314,7 +1314,7 @@ components:
               description: Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
             sessions:
               $ref: '#/components/schemas/SessionRelationFilter'
-              description: 'The sessions that have a current kernel on the agent. A session the caller may not read is not related, so `none`, `every` and `exists: false` also match an entity whose only sessions are unreadable.'
+              description: 'The sessions that have a current kernel on the agent. A session the caller may not read is not related, so `none`, `every` and `exists: false` also match an agent whose only sessions are unreadable.'
           type: object
       description: 'Filter for the scoped search of an agent: the properties of AgentFilter, the relations, and AND, OR, NOT.'
     ScopedSearchAgentsInput:

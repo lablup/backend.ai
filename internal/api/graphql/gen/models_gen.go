@@ -12880,7 +12880,7 @@ type ScopedAgentFilter struct {
 	Region          *StringFilter          `json:"region,omitempty"`
 	// Select by the labels on the entity. Set `some`, `every`, `none` or `exists`.
 	Labels *EntityLabelRelationFilter `json:"labels,omitempty"`
-	// The sessions that have a current kernel on the agent. A session the caller may not read is not related, so `none`, `every` and `exists: false` also match an entity whose only sessions are unreadable.
+	// The sessions that have a current kernel on the agent. A session the caller may not read is not related, so `none`, `every` and `exists: false` also match an agent whose only sessions are unreadable.
 	Sessions *SessionRelationFilter `json:"sessions,omitempty"`
 	// The kernels on the agent. A kernel of a session the caller may not read is not related, so `none`, `every` and `exists: false` also match an agent whose only kernels are unreadable.
 	Kernels *KernelRelationFilter `json:"kernels,omitempty"`

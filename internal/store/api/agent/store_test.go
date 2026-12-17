@@ -460,7 +460,8 @@ func TestSearchSessionsOfAnAgentThroughTheGraph(t *testing.T) {
 	domain := f.Domain()
 	project, user := f.Project(domain), f.User(domain)
 	onA := f.Session(sessionstoretest.SessionSpec{Project: project, User: user, Group: e.group})
-	onB := f.Session(sessionstoretest.SessionSpec{Project: project, User: user, Group: e.group})
+	otherProject := f.Project(domain)
+	onB := f.Session(sessionstoretest.SessionSpec{Project: otherProject, User: user, Group: e.group})
 	f.Kernel(sessionstoretest.KernelSpec{Session: onA, Agent: &a.ID})
 	f.Kernel(sessionstoretest.KernelSpec{Session: onB, Agent: &b.ID})
 	ctx := sessionstoretest.Actor(user, rbac.User)
@@ -528,7 +529,8 @@ func TestSearchAgentsByTheirKernelsAndSessions(t *testing.T) {
 
 // A scoped search reads the sessions and kernels of the relations only among those the caller may
 // read: a session of another user never matches, and an agent whose only match is unreadable
-// satisfies `every` and `none` as an agent with no session.
+// satisfies `every` and `none` as an agent with no session. A mode that names a state also reads
+// the kernel of an earlier run (`earlier`, not current) of a readable session.
 func TestScopedSearchRelationsReadOnlyReadableSessions(t *testing.T) {
 	e := newEnv(t)
 	for _, name := range []string{"agent-1", "agent-2", "agent-3"} {
@@ -549,9 +551,10 @@ func TestScopedSearchRelationsReadOnlyReadableSessions(t *testing.T) {
 	// A session of the user's agent-1 whose only kernel is an earlier, terminated run.
 	earlier := f.Session(sessionstoretest.SessionSpec{Project: project, User: user, Group: e.group})
 	f.Kernel(sessionstoretest.KernelSpec{Session: earlier, Agent: &a.ID, State: "terminated", Earlier: true})
-	// The user reads the agents of the group and the sessions on agent-1 only.
+	// The user reads the agents of the group and the sessions of the first project: onA and the
+	// earlier session. onB is in another project.
 	f.Grant(user, e.group.Runtime(), entity.AgentKind{}.Type(), rbac.PermissionRead)
-	f.Grant(user, a.ID.Runtime(), entity.SessionKind{}.Type(), rbac.PermissionRead)
+	f.Grant(user, project.Runtime(), entity.SessionKind{}.Type(), rbac.PermissionRead)
 	ctx := sessionstoretest.Actor(user, rbac.User)
 	scope := agent.Scope{ResourceGroups: []entity.ResourceGroupID{e.group}}
 	names := func(ctx context.Context, f agent.Filter) []string {

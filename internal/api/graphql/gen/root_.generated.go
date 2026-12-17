@@ -29616,7 +29616,7 @@ input ScopedAgentFilter {
   """
   labels: EntityLabelRelationFilter = null
   """
-  The sessions that have a current kernel on the agent. A session the caller may not read is not related, so ` + "`" + `none` + "`" + `, ` + "`" + `every` + "`" + ` and ` + "`" + `exists: false` + "`" + ` also match an entity whose only sessions are unreadable.
+  The sessions that have a current kernel on the agent. A session the caller may not read is not related, so ` + "`" + `none` + "`" + `, ` + "`" + `every` + "`" + ` and ` + "`" + `exists: false` + "`" + ` also match an agent whose only sessions are unreadable.
   """
   sessions: SessionRelationFilter = null
   """
