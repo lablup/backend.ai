@@ -68,7 +68,11 @@ func (r scopedSearchRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Grante
 	if err != nil {
 		return query.Result[agent.Agent]{}, err
 	}
-	q, err := r.s.searchQuery(r.in)
+	rd, err := r.s.readableSessions(ctx, tx, groups)
+	if err != nil {
+		return query.Result[agent.Agent]{}, err
+	}
+	q, err := r.s.searchQueryFor(r.in, rd)
 	if err != nil {
 		return query.Result[agent.Agent]{}, err
 	}
@@ -208,11 +212,16 @@ func (agentGroup) ParentOf(a agent.Agent) entity.ResourceGroupID { return a.Reso
 
 // searchQuery is the query of a search input: the order and the columns.
 func (s *Store) searchQuery(in agent.SearchInput) (search.Query, error) {
+	return s.searchQueryFor(in, readable{})
+}
+
+// searchQueryFor is searchQuery with the sessions that the relations of the filter may read.
+func (s *Store) searchQueryFor(in agent.SearchInput, r readable) (search.Query, error) {
 	order, err := search.Resolve(s.spec, s.orders, in.Order)
 	if err != nil {
 		return search.Query{}, err
 	}
-	return search.Query{Where: filterCond(in.Filter), Order: order, Page: in.Page, Columns: searchColumns(), Skip: in.Skip}, nil
+	return search.Query{Where: filterCondOf(in.Filter, r), Order: order, Page: in.Page, Columns: searchColumns(), Skip: in.Skip}, nil
 }
 
 // searchColumns are the columns scanner reads, in order.
@@ -226,7 +235,10 @@ func searchColumns() []schema.AnyCol {
 }
 
 // filterCond turns a filter into a condition: the conditions that are set apply together.
-func filterCond(f agent.Filter) search.Cond {
+func filterCond(f agent.Filter) search.Cond { return filterCondOf(f, readable{}) }
+
+// filterCondOf is filterCond with the sessions that the relations of the filter may read.
+func filterCondOf(f agent.Filter, r readable) search.Cond {
 	var cs []search.Cond
 	if f.EntityID != nil {
 		cs = append(cs, idCond(schema.AgentsID, *f.EntityID))
@@ -253,27 +265,27 @@ func filterCond(f agent.Filter) search.Cond {
 		cs = append(cs, search.Labels(agent.Type(), *f.Labels))
 	}
 	if f.Sessions != nil {
-		cs = append(cs, sessionRelation().Cond(*f.Sessions))
+		cs = append(cs, sessionRelation(r).Cond(*f.Sessions))
 	}
 	if f.Kernels != nil {
-		cs = append(cs, kernelRelation(*f.Kernels).Cond(*f.Kernels))
+		cs = append(cs, kernelRelationCond(*f.Kernels, r))
 	}
 	if f.And != nil {
-		cs = append(cs, search.And(filterConds(f.And)...))
+		cs = append(cs, search.And(filterConds(f.And, r)...))
 	}
 	if f.Or != nil {
-		cs = append(cs, search.Or(filterConds(f.Or)...))
+		cs = append(cs, search.Or(filterConds(f.Or, r)...))
 	}
 	if f.Not != nil {
-		cs = append(cs, search.Not(search.Or(filterConds(f.Not)...)))
+		cs = append(cs, search.Not(search.Or(filterConds(f.Not, r)...)))
 	}
 	return search.And(cs...)
 }
 
-func filterConds(fs []agent.Filter) []search.Cond {
+func filterConds(fs []agent.Filter, r readable) []search.Cond {
 	out := make([]search.Cond, len(fs))
 	for i, f := range fs {
-		out[i] = filterCond(f)
+		out[i] = filterCondOf(f, r)
 	}
 	return out
 }

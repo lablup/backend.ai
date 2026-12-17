@@ -1,15 +1,21 @@
 package sessiongroupstore
 
 import (
+	"context"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/domain/sessiongroup"
 	"github.com/lablup/backend.ai/internal/store/api/search"
+	"github.com/lablup/backend.ai/internal/store/api/sessiongroup/internal/sqlgen"
+	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
@@ -224,10 +230,65 @@ func sessionUUIDCondOf[T comparable](col schema.Col[T], f query.UUIDFilter, wrap
 	return search.And(cs...)
 }
 
+// readable is the sessions the acting user may read among those the relations of a scoped search
+// reach. The zero value restricts nothing (a global search, and a user that reads every session).
+type readable struct {
+	restricted bool
+	ids        []entity.SessionID
+}
+
+// cond limits a session to the readable ones.
+func (r readable) cond() search.Cond {
+	if !r.restricted {
+		return search.Cond{}
+	}
+	return search.In(schema.SessionsID, r.ids)
+}
+
+// readableSessions decides the READ of the sessions of the groups in the scopes (the project and
+// user scopes of the search). A user that passes every decision reads all of them.
+func (s *Store) readableSessions(ctx context.Context, tx pgx.Tx, scopes []entity.RuntimeID) (readable, error) {
+	op := sessiongroup.RelatedSessionsOperation()
+	all, err := s.std.Pipeline.Gate.Unrestricted(ctx, op.Operation)
+	if err != nil || all {
+		return readable{}, err
+	}
+	var arg sqlgen.SessionIDsOfScopesParams
+	for _, sc := range scopes {
+		switch sc.Type {
+		case entity.ProjectKind{}.Type():
+			arg.ProjectIds = append(arg.ProjectIds, sc.UUID)
+		case entity.UserKind{}.Type():
+			arg.UserIds = append(arg.UserIds, sc.UUID)
+		}
+	}
+	ids, err := s.q.SessionIDsOfScopes(ctx, tx, arg)
+	if err != nil {
+		return readable{}, db.TranslateError(err, sessiongroup.Type(), errcode.Search)
+	}
+	runtime := make([]entity.RuntimeID, len(ids))
+	for i, id := range ids {
+		runtime[i] = id.Runtime()
+	}
+	decision, err := s.std.Pipeline.Gate.Bulk(ctx, tx, op, runtime)
+	if err != nil {
+		return readable{}, err
+	}
+	out := readable{restricted: true, ids: make([]entity.SessionID, 0, len(decision.Allowed))}
+	for _, rt := range decision.Allowed {
+		id, err := entity.As[entity.SessionKind](rt)
+		if err != nil {
+			return readable{}, errcode.NewEntity(sessiongroup.Type(), errcode.Search, errcode.Internal).Wrap(err)
+		}
+		out.ids = append(out.ids, id)
+	}
+	return out, nil
+}
+
 // sessionRelation registers the sessions of a session group: the sessions whose group is the row.
-func sessionRelation() search.Relation[sessiongroup.SessionFilter] {
+func sessionRelation(r readable) search.Relation[sessiongroup.SessionFilter] {
 	return search.NewRelation(func(f sessiongroup.SessionFilter) search.Cond { return sessionFilterCond(sessionFilterOf(f)) },
-		search.Link{Child: schema.SessionsSessionGroupID, Parent: schema.SessionGroupsID, ID: schema.SessionsID},
+		search.Link{Child: schema.SessionsSessionGroupID, Parent: schema.SessionGroupsID, ID: schema.SessionsID, Where: r.cond()},
 	)
 }
 

@@ -281,4 +281,54 @@ func TestSearchGroupsByTheirSessions(t *testing.T) {
 	if got := ids(sessiongroup.Filter{Sessions: &query.Relation[sessiongroup.SessionFilter]{Exists: &none}}); len(got) != 1 || got[0] != without.ID {
 		t.Errorf("sessions exists false = %v, want the group with no session", got)
 	}
+	other := "other"
+	if got := ids(sessiongroup.Filter{Sessions: &query.Relation[sessiongroup.SessionFilter]{
+		Every: &sessiongroup.SessionFilter{Name: &query.StringFilter{Equals: &other}},
+	}}); len(got) != 1 || got[0] != without.ID {
+		t.Errorf("sessions every = %v, want only the group with no session (the empty set satisfies every)", got)
+	}
+}
+
+// A scoped search reads the sessions of a group only among those the caller may read: a session
+// the user may not read never matches, and its group counts as a group with no session. The
+// empty set also satisfies `every`.
+func TestScopedSearchReadsOnlyReadableSessions(t *testing.T) {
+	e := newEnv(t)
+	g := e.create(t)
+	err := pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(t.Context(), `SET LOCAL session_replication_role = replica`); err != nil {
+			return err
+		}
+		_, err := tx.Exec(t.Context(), `INSERT INTO sessions (id, name, session_type, tier, priority, cluster_size, resource_group_id, project_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at, session_group_id)
+			VALUES (gen_random_uuid(), 'in-group', 'interactive', 0, 0, 1, gen_random_uuid(), $1, 'running', 'strict', '{}', 'running', now(), now(), $2)`,
+			e.project.UUID(), g.ID.UUID())
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.grantOwner(t, rbac.PermissionRead)
+	name, none := "in-group", false
+	other := "other"
+	cases := []struct {
+		name        string
+		r           query.Relation[sessiongroup.SessionFilter]
+		admin, user int
+	}{
+		{"some", query.Relation[sessiongroup.SessionFilter]{Some: &sessiongroup.SessionFilter{Name: &query.StringFilter{Equals: &name}}}, 1, 0},
+		{"exists false", query.Relation[sessiongroup.SessionFilter]{Exists: &none}, 0, 1},
+		{"every of another name", query.Relation[sessiongroup.SessionFilter]{Every: &sessiongroup.SessionFilter{Name: &query.StringFilter{Equals: &other}}}, 0, 1},
+	}
+	for _, c := range cases {
+		f := sessiongroup.Filter{Sessions: &c.r}
+		scopes := []sessiongroup.Scope{sessiongroup.UserScope(e.user)}
+		res, err := e.store.ScopedSearch(e.admin, scopes, sessiongroup.SearchInput{Filter: f})
+		if err != nil || len(res.Items) != c.admin {
+			t.Errorf("%s as a superadmin = %d groups, %v, want %d", c.name, len(res.Items), err, c.admin)
+		}
+		res, err = e.store.ScopedSearch(e.ownerCtx(), scopes, sessiongroup.SearchInput{Filter: f})
+		if err != nil || len(res.Items) != c.user {
+			t.Errorf("%s as the owner = %d groups, %v, want %d", c.name, len(res.Items), err, c.user)
+		}
+	}
 }

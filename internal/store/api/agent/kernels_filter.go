@@ -1,42 +1,104 @@
 package agentstore
 
 import (
+	"context"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/agent"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/store/api/search"
+	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
+// readable is the sessions the acting user may read among those the relations of a scoped search
+// reach. The zero value restricts nothing (a global search, and a user that reads every session).
+type readable struct {
+	restricted bool
+	ids        []entity.SessionID
+}
+
+// cond limits a kernel to the readable sessions.
+func (r readable) cond() search.Cond {
+	if !r.restricted {
+		return search.Cond{}
+	}
+	return search.In(schema.KernelsSessionID, r.ids)
+}
+
+// readableSessions decides the READ of the sessions that have a kernel on an agent of the
+// resource groups. A user that passes every decision reads all of them.
+func (s *Store) readableSessions(ctx context.Context, tx pgx.Tx, groups []entity.ResourceGroupID) (readable, error) {
+	op := agent.RelatedSessionsOperation()
+	all, err := s.std.Pipeline.Gate.Unrestricted(ctx, op.Operation)
+	if err != nil || all {
+		return readable{}, err
+	}
+	ids, err := s.q.SessionIDsOnResourceGroups(ctx, tx, agent.IDs(groups))
+	if err != nil {
+		return readable{}, db.TranslateError(err, agent.Type(), errcode.Search)
+	}
+	runtime := make([]entity.RuntimeID, len(ids))
+	for i, id := range ids {
+		runtime[i] = id.Runtime()
+	}
+	decision, err := s.std.Pipeline.Gate.Bulk(ctx, tx, op, runtime)
+	if err != nil {
+		return readable{}, err
+	}
+	out := readable{restricted: true, ids: make([]entity.SessionID, 0, len(decision.Allowed))}
+	for _, rt := range decision.Allowed {
+		id, err := entity.As[entity.SessionKind](rt)
+		if err != nil {
+			return readable{}, errcode.NewEntity(agent.Type(), errcode.Search, errcode.Internal).Wrap(err)
+		}
+		out.ids = append(out.ids, id)
+	}
+	return out, nil
+}
+
 // sessionRelation registers the sessions of an agent: the sessions that have a current kernel on
 // it. Two steps: the current kernels of the agent, then the session of each kernel.
-func sessionRelation() search.Relation[agent.SessionFilter] {
+func sessionRelation(r readable) search.Relation[agent.SessionFilter] {
 	return search.NewRelation(func(f agent.SessionFilter) search.Cond { return sessionCond(sessionFilterOf(f)) },
-		search.Link{Child: schema.KernelsAgentID, Parent: schema.AgentsID, Where: search.Eq(schema.KernelsIsCurrent, true)},
+		search.Link{Child: schema.KernelsAgentID, Parent: schema.AgentsID, Where: search.And(search.Eq(schema.KernelsIsCurrent, true), r.cond())},
 		search.Link{Child: schema.SessionsID, Parent: schema.KernelsSessionID, ID: schema.SessionsID},
 	)
 }
 
-// kernelRelation registers the kernels of an agent. Without a condition on the state in any of
-// the modes of f, only the current kernels are related, as in the kernel search.
-func kernelRelation(f query.Relation[agent.KernelFilter]) search.Relation[agent.KernelFilter] {
-	link := search.Link{Child: schema.KernelsAgentID, Parent: schema.AgentsID}
-	if !relationHasState(f) {
-		link.Where = search.Eq(schema.KernelsIsCurrent, true)
-	}
-	return search.NewRelation(kernelCond, link)
-}
-
-func relationHasState(f query.Relation[agent.KernelFilter]) bool {
-	for _, m := range []*agent.KernelFilter{f.Some, f.Every, f.None} {
-		if m != nil && m.State != nil {
-			return true
+// kernelRelationCond turns a filter on the kernels of an agent into a condition. Each of some,
+// every and none that names no state reads the current kernels only, and exists always does, as
+// the kernel search does.
+func kernelRelationCond(f query.Relation[agent.KernelFilter], r readable) search.Cond {
+	one := func(m query.Relation[agent.KernelFilter], current bool) search.Cond {
+		link := search.Link{Child: schema.KernelsAgentID, Parent: schema.AgentsID, Where: r.cond()}
+		if current {
+			link.Where = search.And(search.Eq(schema.KernelsIsCurrent, true), link.Where)
 		}
+		return search.NewRelation(kernelCond, link).Cond(m)
 	}
-	return false
+	var cs []search.Cond
+	if f.Some != nil {
+		cs = append(cs, one(query.Relation[agent.KernelFilter]{Some: f.Some}, f.Some.State == nil))
+	}
+	if f.Every != nil {
+		cs = append(cs, one(query.Relation[agent.KernelFilter]{Every: f.Every}, f.Every.State == nil))
+	}
+	if f.None != nil {
+		cs = append(cs, one(query.Relation[agent.KernelFilter]{None: f.None}, f.None.State == nil))
+	}
+	if f.Exists != nil {
+		cs = append(cs, one(query.Relation[agent.KernelFilter]{Exists: f.Exists}, true))
+	}
+	if len(cs) == 0 {
+		return search.Invalid("a relation filter needs one of some, every, none and exists")
+	}
+	return search.And(cs...)
 }
 
 // kernelCond turns a kernel filter into a condition: the conditions that are set apply together.

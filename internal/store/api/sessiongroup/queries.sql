@@ -40,3 +40,9 @@ SELECT id FROM projects WHERE domain_id = ANY(@domain_ids::uuid[]);
 
 -- name: DomainsOfProjects :many
 SELECT id, domain_id FROM projects WHERE id = ANY(@project_ids::uuid[]);
+
+-- name: SessionIDsOfScopes :many
+SELECT s.id
+FROM sessions s
+JOIN session_groups g ON g.id = s.session_group_id
+WHERE g.project_id = ANY(@project_ids::uuid[]) OR g.owner_user_id = ANY(@user_ids::uuid[]);

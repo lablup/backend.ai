@@ -775,6 +775,33 @@ func (q *Queries) ResourceGroupsOfUsers(ctx context.Context, db DBTX, ids []uuid
 	return items, nil
 }
 
+const sessionIDsOnResourceGroups = `-- name: SessionIDsOnResourceGroups :many
+SELECT DISTINCT k.session_id
+FROM kernels k
+JOIN agents a ON a.id = k.agent_id
+WHERE a.resource_group_id = ANY($1::uuid[])
+`
+
+func (q *Queries) SessionIDsOnResourceGroups(ctx context.Context, db DBTX, resourceGroupIds []uuid.UUID) ([]entity.SessionID, error) {
+	rows, err := db.Query(ctx, sessionIDsOnResourceGroups, resourceGroupIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.SessionID{}
+	for rows.Next() {
+		var session_id entity.SessionID
+		if err := rows.Scan(&session_id); err != nil {
+			return nil, err
+		}
+		items = append(items, session_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const sessionsHoldingAgent = `-- name: SessionsHoldingAgent :many
 SELECT s.id
 FROM sessions s

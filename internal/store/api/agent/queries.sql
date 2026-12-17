@@ -160,3 +160,9 @@ SELECT id, name, session_type, tier, priority, is_preemptible, cluster_mode, clu
     project_id, user_id, resource_group_id, session_group_id, replica_id
 FROM sessions
 WHERE id = ANY(@ids::uuid[]);
+
+-- name: SessionIDsOnResourceGroups :many
+SELECT DISTINCT k.session_id
+FROM kernels k
+JOIN agents a ON a.id = k.agent_id
+WHERE a.resource_group_id = ANY(@resource_group_ids::uuid[]);
