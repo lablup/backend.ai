@@ -10,19 +10,26 @@
 //     name-based.
 //   - A network is made in every environment, because a network is a project entity that exists
 //     before any session or kernel (a session attaches only a ready network). `CreateNetwork` and
-//     `PurgeNetwork` go to every built environment and to the default runtime when there is one, in
+//     `PurgeNetwork` go to every environment and to the default runtime when there is one, in
 //     parallel and within the limit of each environment. The result of each environment is
 //     independent: one that fails or is not synced does not stop the others, and the next call asks
-//     every environment again (a create is idempotent). `Observe` sums the environments up in one
-//     report: created when every one has the network, absent when none has it, partial when some
-//     have it, failed when one says so; an environment that cannot answer leaves the network
-//     without a report. The network is ready once every built environment has created it, and it is
-//     deleted once every built environment reports it absent. An environment that is not built does
-//     not block either, and what it holds stays there (a follow-up). `RepairNetwork`, which the
-//     network Machine runs on a ready network, creates it again in the environments that report it
-//     absent (an environment added later, a deleted Service) and never moves the network out of
-//     ready. A worker with no built environment and no default runtime makes the create wait
-//     (`ErrNoEnvironment`) and a purge done.
+//     every environment again (a create is idempotent). `Observe` sums the environments that
+//     answered up in one report: created when every one has the network, absent when every one
+//     reports it absent and none is missing, partial when some have it, failed when one says so.
+//     The network is ready once every environment that answered has created it and at least one
+//     has; an environment that did not answer is left to the repair. The purge is strict: the
+//     network is deleted only once every registered environment reports it absent.
+//   - A registered environment that is unavailable (its credential cannot be decrypted) or failed
+//     to build is kept in the registry as a placeholder with no runtime. The router knows it
+//     exists: it is not asked for a create, it fails a purge call so the purge waits until the
+//     environment is fixed or removed, and it leaves the network without an absent report. A
+//     kernel of it fails with an error to retry. An environment removed from the registry does not
+//     block, and what it holds stays there (a follow-up). `RepairNetwork`, which the network
+//     Machine runs on a ready network, creates it again in the environments that report it absent
+//     (an environment added later, a deleted Service) and never moves the network out of ready. A
+//     worker with no built environment and no default runtime makes the create wait
+//     (`ErrNoEnvironment`) and a purge done. Before the first load (`Registry.Loaded`) the network
+//     Machine runs no Action.
 //   - The default runtime is optional (`NewRegistry` takes a nil one). A kernel call that names no
 //     environment, in a worker with no default runtime, fails with `ErrNoDefault`, an error to
 //     retry, and `Observe` leaves such a kernel out of the answer, so it is never read as gone.

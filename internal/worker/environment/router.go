@@ -83,9 +83,13 @@ type NetworkRouter struct {
 // NewNetworkRouter returns the router on reg.
 func NewNetworkRouter(reg *Registry) *NetworkRouter { return &NetworkRouter{reg: reg} }
 
+// Loaded reports whether the registered environments were read at least once.
+func (n *NetworkRouter) Loaded() bool { return n.reg.Loaded() }
+
 // ErrNoEnvironment is the error of a create of a network in a worker that has built no
-// environment and has no default runtime. The create waits and is tried again.
-var ErrNoEnvironment = errors.New("no execution environment is built in this worker and there is no default runtime, so the network waits")
+// environment and has no default runtime. The create is tried again and fails with the create
+// timeout when the worker stays so.
+var ErrNoEnvironment = errors.New("no execution environment is built in this worker and there is no default runtime, so the network waits and fails with the create timeout")
 
 // CreateNetwork creates the network in every environment, in parallel and within the call limit
 // of each. An environment that fails is logged and the others are still asked; the call fails
@@ -96,10 +100,13 @@ func (n *NetworkRouter) CreateNetwork(ctx context.Context, r network.Request) (n
 		return network.Reply{}, ErrNotLoaded
 	}
 	entries := n.reg.all()
-	if len(entries) == 0 {
+	if !slices.ContainsFunc(entries, (*entry).built) {
 		return network.Reply{}, ErrNoEnvironment
 	}
 	calls := fanOut(ctx, entries, func(e *entry) (network.Reply, bool, error) {
+		if !e.built() {
+			return network.Reply{}, false, nil
+		}
 		var reply network.Reply
 		err := e.do(ctx, func() error {
 			var callErr error
@@ -157,13 +164,17 @@ func (n *NetworkRouter) RepairNetwork(ctx context.Context, r network.Request) (n
 	return network.Reply{}, errors.Join(errs...)
 }
 
-// PurgeNetwork deletes the network in every environment. An environment that is not built is not
-// asked and does not block; what it holds stays there.
+// PurgeNetwork deletes the network in every environment. A registered environment that is not
+// built (unavailable or failed to build) fails the call, so the purge waits for it: the operator
+// fixes or removes the environment.
 func (n *NetworkRouter) PurgeNetwork(ctx context.Context, t network.Target) error {
 	if !n.reg.loaded.Load() {
 		return ErrNotLoaded
 	}
 	calls := fanOut(ctx, n.reg.all(), func(e *entry) (struct{}, bool, error) {
+		if !e.built() {
+			return struct{}{}, false, fmt.Errorf("the environment is not built (%s), so the purge waits", e.unbuilt)
+		}
 		return struct{}{}, true, e.do(ctx, func() error { return e.env.Networks().PurgeNetwork(ctx, t.Name) })
 	})
 	var errs []error
@@ -176,12 +187,13 @@ func (n *NetworkRouter) PurgeNetwork(ctx context.Context, t network.Target) erro
 }
 
 // Observe asks every environment for the networks of targets and returns one report for each:
-// created when every environment has it, absent when none has it (which is also the report with no
-// environment to ask), partial when some have it, failed when one reports it failed. A report of
+// created when every environment that answered has it and at least one does (the others are left
+// to the repair), absent when every environment answers absent (which is also the report with no
+// environment to ask), partial when some answering one lacks it, failed when one reports it failed. A report of
 // deleted or partial from one environment counts as absent there. Before the first load of the
 // registered environments it returns nothing: no network is read as absent. An
-// environment that cannot answer (not synced, or its call failed) leaves the network without a
-// report unless the others already settle it as failed or partial. It fails when a call failed
+// environment that cannot answer (not synced, not built, or its call failed) is left out of the sum:
+// it does not block a created report, and it keeps a network from being read as absent. It fails when a call failed
 // and no environment answered.
 func (n *NetworkRouter) Observe(ctx context.Context, targets []network.Target) ([]network.Report, error) {
 	if !n.reg.loaded.Load() {
@@ -260,7 +272,7 @@ func sumNetworkReports(names []string, calls []*call[[]network.Report]) []networ
 			sum.State = network.ObservedAbsent
 		case absent > 0:
 			sum.State = network.ObservedPartial
-		case created > 0 && unanswered == 0:
+		case created > 0:
 			sum.State = network.ObservedCreated
 		default:
 			continue

@@ -34,6 +34,9 @@ type Store interface {
 // report for a network that sums the environments up (created when every environment has it,
 // absent when none has it, partial otherwise).
 type Runtime interface {
+	// Loaded reports whether the runtime knows its environments. Before that an Action skips its
+	// rows with Stale, so that a restart records no failure row.
+	Loaded() bool
 	CreateNetwork(ctx context.Context, r network.Request) (network.Reply, error)
 	PurgeNetwork(ctx context.Context, t network.Target) error
 	// RepairNetwork creates the network in every environment that does not have it, and does
@@ -223,6 +226,13 @@ func (a action) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, erro
 	ids := make([]entity.RuntimeID, 0, len(rows))
 	for _, r := range rows {
 		ids = append(ids, r.ID)
+	}
+	if !a.rt.Loaded() {
+		stale := make([]reconcile.Result, len(rows))
+		for i := range stale {
+			stale[i] = reconcile.Result{Kind: reconcile.Stale}
+		}
+		return stale, nil
 	}
 	list, err := networkIDs(ids)
 	if err != nil {

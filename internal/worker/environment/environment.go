@@ -103,15 +103,22 @@ func (o Options) Validate() error {
 
 // entry is a runtime built from a registration.
 type entry struct {
-	reg   executionenvironment.Registration
-	env   Environment
-	slots chan struct{}
+	reg executionenvironment.Registration
+	// env is nil for a placeholder: a registered environment that is unavailable or failed to
+	// build, kept so that the router knows it exists. It answers nothing.
+	env Environment
+	// unbuilt is the reason a placeholder has no runtime.
+	unbuilt string
+	slots   chan struct{}
 	// unsyncedSince is the time of the first Observe that found the environment not synced, in
 	// Unix nanoseconds, zero while it is synced.
 	unsyncedSince atomic.Int64
 	// warnedAt is the time of the last unsynced warning, in Unix nanoseconds.
 	warnedAt atomic.Int64
 }
+
+// built reports whether the entry has a runtime.
+func (e *entry) built() bool { return e.env != nil }
 
 // label names the environment in a log and an error.
 func (e *entry) label() string {
@@ -134,6 +141,9 @@ type Registry struct {
 	// environments. Until then the registry does not know what is built, so it answers nothing.
 	loaded atomic.Bool
 }
+
+// Loaded reports whether the registered environments were read at least once.
+func (r *Registry) Loaded() bool { return r.loaded.Load() }
 
 // ErrNotLoaded is the error of a call made before the registered environments were read for the
 // first time. The call is retried; nothing is read as absent or deleted.
@@ -160,6 +170,11 @@ func NewRegistry(opts Options, def Environment, factories ...Factory) (*Registry
 	return r, nil
 }
 
+func placeholder(o Options, reg executionenvironment.Registration, reason string) *entry {
+	reg.Credential = nil
+	return &entry{reg: reg, unbuilt: reason, slots: make(chan struct{}, o.Concurrency)}
+}
+
 func newEntry(o Options, reg executionenvironment.Registration, env Environment) *entry {
 	return &entry{reg: reg, env: env, slots: make(chan struct{}, o.Concurrency)}
 }
@@ -174,45 +189,46 @@ func (e *entry) unchanged(reg executionenvironment.Registration) bool {
 // new or whose row or credential changed since it was built (`updated_at`), and drops one that is
 // not listed. Only the removal of the row from the database closes a runtime, and one that a new
 // build replaces. An environment that cannot be loaded or built keeps the runtime it has, with
-// the others built, and the error names it. The registry keeps no credential material.
+// the others built, and the error names it; one with no runtime is kept as a placeholder that
+// answers nothing, so that the network router knows it exists. The registry keeps no credential
+// material.
 func (r *Registry) Sync(ctx context.Context, regs []executionenvironment.Registration) error {
-	defer r.loaded.Store(true)
 	var errs []error
 	next := make(map[entity.ExecutionEnvironmentID]*entry, len(regs))
 	current := r.snapshot()
 	for _, reg := range regs {
-		cur, built := current[reg.ID]
-		switch {
-		case built && cur.unchanged(reg):
+		cur, found := current[reg.ID]
+		built := found && cur.built()
+		keep := func(failure error) {
+			next[reg.ID] = cur
+			if !built {
+				next[reg.ID] = placeholder(r.opts, reg, failure.Error())
+			}
+			errs = append(errs, fmt.Errorf("execution environment %s: %w", reg.Name, failure))
+		}
+		if built && cur.unchanged(reg) {
 			next[reg.ID] = cur
 			continue
-		case reg.Unavailable != "":
-			if built {
-				next[reg.ID] = cur
-			}
-			errs = append(errs, fmt.Errorf("execution environment %s: %s", reg.Name, reg.Unavailable))
+		}
+		if reg.Unavailable != "" {
+			keep(errors.New(reg.Unavailable))
 			continue
 		}
 		f, ok := r.factories[reg.Kind]
 		if !ok {
-			if built {
-				next[reg.ID] = cur
-			}
-			errs = append(errs, fmt.Errorf("execution environment %s: no factory builds the kind %q", reg.Name, reg.Kind))
+			keep(fmt.Errorf("no factory builds the kind %q", reg.Kind))
 			continue
 		}
 		env, err := f.Build(ctx, reg)
 		reg.Credential = nil
 		if err != nil {
-			if built {
-				next[reg.ID] = cur
-			}
-			errs = append(errs, fmt.Errorf("execution environment %s: %w", reg.Name, err))
+			keep(err)
 			continue
 		}
 		next[reg.ID] = newEntry(r.opts, reg, env)
 	}
 	r.replace(next)
+	r.loaded.Store(true)
 	for id, old := range current {
 		if now, ok := next[id]; !ok || now != old {
 			old.shutdown(ctx)
@@ -232,6 +248,9 @@ func (r *Registry) Close(ctx context.Context) {
 
 // shutdown closes the runtime of the entry.
 func (e *entry) shutdown(ctx context.Context) {
+	if !e.built() {
+		return
+	}
 	defer func() {
 		if err := e.env.Close(); err != nil {
 			slog.WarnContext(ctx, "close the execution environment failed", "environment", e.reg.Name, "error", err)
@@ -255,8 +274,10 @@ func (r *Registry) replace(next map[entity.ExecutionEnvironmentID]*entry) {
 func (r *Registry) IDs() []entity.ExecutionEnvironmentID {
 	entries := r.snapshot()
 	out := make([]entity.ExecutionEnvironmentID, 0, len(entries))
-	for id := range entries {
-		out = append(out, id)
+	for id, e := range entries {
+		if e.built() {
+			out = append(out, id)
+		}
 	}
 	sortIDs(out)
 	return out
@@ -275,7 +296,7 @@ type Registered struct {
 // Lookup returns the registered environment, and false when it is not registered.
 func (r *Registry) Lookup(id entity.ExecutionEnvironmentID) (Registered, bool) {
 	e, ok := r.snapshot()[id]
-	if !ok {
+	if !ok || !e.built() {
 		return Registered{}, false
 	}
 	return Registered{Registration: e.reg, Env: e.env}, true
@@ -286,7 +307,7 @@ func (r *Registry) Lookup(id entity.ExecutionEnvironmentID) (Registered, bool) {
 // reported, or the worker has a default.
 var ErrNoDefault = errors.New("no default execution environment is configured in this worker")
 
-// all returns the built environments in the order of their names, and the default runtime last.
+// all returns the registered environments, the unbuilt ones included, in the order of their names, and the default runtime last.
 func (r *Registry) all() []*entry {
 	entries := r.snapshot()
 	out := make([]*entry, 0, len(entries)+1)
@@ -304,6 +325,9 @@ func (r *Registry) all() []*entry {
 // cache is filled. It logs a warning once the environment has stayed unsynced longer than
 // Options.UnsyncedWarnAfter.
 func (r *Registry) answers(ctx context.Context, e *entry) bool {
+	if !e.built() {
+		return false
+	}
 	if synced(e.env) {
 		e.unsyncedSince.Store(0)
 		return true
@@ -336,6 +360,9 @@ func (r *Registry) target(id *entity.ExecutionEnvironmentID) (*entry, error) {
 	e, ok := r.snapshot()[*id]
 	if !ok {
 		return nil, fmt.Errorf("the execution environment %s is not registered in this worker", id)
+	}
+	if !e.built() {
+		return nil, fmt.Errorf("the execution environment %s is not built: %s", id, e.unbuilt)
 	}
 	return e, nil
 }

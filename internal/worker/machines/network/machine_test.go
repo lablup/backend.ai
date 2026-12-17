@@ -71,14 +71,17 @@ func (f *fakeStore) RecordObservations(_ context.Context, r []network.Report, _ 
 }
 
 type fakeRuntime struct {
-	reply   network.Reply
-	err     error
-	reports []network.Report
+	notLoaded bool
+	reply     network.Reply
+	err       error
+	reports   []network.Report
 
 	created []network.Request
 	purged  []network.Target
 	asked   []network.Target
 }
+
+func (r *fakeRuntime) Loaded() bool { return !r.notLoaded }
 
 func (r *fakeRuntime) CreateNetwork(_ context.Context, req network.Request) (network.Reply, error) {
 	r.created = append(r.created, req)
@@ -338,10 +341,31 @@ func TestACreateThatFailsInOneEnvironmentIsRecordedAsAnErrorAndNotReady(t *testi
 	}
 }
 
+func TestAnActionSkipsWithStaleBeforeTheRegistryIsLoaded(t *testing.T) {
+	id := newNetwork()
+	s := &fakeStore{reqs: []network.Request{{ID: id}}}
+	m, err := networkmachine.New(s, &fakeRuntime{notLoaded: true}, networkmachine.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, phase := range []string{network.PhaseCreateObject, network.PhasePurgeObject, network.PhaseRepairObject} {
+		got, err := actionOf(t, m, phase).Apply(context.Background(), rows(network.StateCreating, network.NoRequest, id))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got[0].Kind != reconcile.Stale || len(s.recorded.List) != 0 {
+			t.Fatalf("%s: result %s, recorded %+v, want stale and no failure row", phase, got[0].Kind, s.recorded.List)
+		}
+	}
+}
+
 func TestWithNoEnvironmentAndNoDefaultACreateWaitsWithAReason(t *testing.T) {
 	id := newNetwork()
 	reg, err := environment.NewRegistry(environment.Options{Concurrency: 2}, nil, environment.FakeFactory{})
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.Sync(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}
 	s := &fakeStore{reqs: []network.Request{{ID: id}}, answers: network.ActionOutcome{Retry: []entity.NetworkID{id}}}

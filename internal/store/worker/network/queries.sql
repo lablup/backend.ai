@@ -194,13 +194,16 @@ WHERE h.target_type = 'network' AND h.target_id = ANY(@ids::uuid[]) AND h.catego
 ORDER BY h.target_id, h.created_at DESC, h.id DESC;
 
 -- name: TimedOutCandidates :many
--- A creating network that stayed in the state for longer than the timeout and whose runtime
--- object has no final report.
+-- A creating network whose runtime object was registered (the first create attempt) longer ago
+-- than the timeout and has no final report. The time of the registration is the timestamp of the
+-- version 7 id of the object. A network with no object, such as one created while the worker was
+-- down or had not loaded its environments, never times out.
 SELECT n.id
 FROM networks n
+JOIN runtime_objects o ON o.external_kind = 'network' AND o.external_id = n.id::text
 WHERE n.state = 'creating' AND n.desired_state IS NULL
-    AND n.state_changed_at < now() - sqlc.arg(timeout_seconds)::float8 * interval '1 second'
-    AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'network' AND o.external_id = n.id::text AND o.observed_state IN ('created', 'failed'))
+    AND o.observed_state IS DISTINCT FROM 'created' AND o.observed_state IS DISTINCT FROM 'failed'
+    AND to_timestamp(('x' || substr(replace(o.id::text, '-', ''), 1, 12))::bit(48)::bigint / 1000.0) < now() - sqlc.arg(timeout_seconds)::float8 * interval '1 second'
 ORDER BY n.id
 LIMIT @lim;
 
@@ -208,6 +211,7 @@ LIMIT @lim;
 -- The networks of ids that meet the condition of TimedOutCandidates.
 SELECT n.id
 FROM networks n
+JOIN runtime_objects o ON o.external_kind = 'network' AND o.external_id = n.id::text
 WHERE n.id = ANY(@ids::uuid[]) AND n.state = 'creating' AND n.desired_state IS NULL
-    AND n.state_changed_at < now() - sqlc.arg(timeout_seconds)::float8 * interval '1 second'
-    AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'network' AND o.external_id = n.id::text AND o.observed_state IN ('created', 'failed'));
+    AND o.observed_state IS DISTINCT FROM 'created' AND o.observed_state IS DISTINCT FROM 'failed'
+    AND to_timestamp(('x' || substr(replace(o.id::text, '-', ''), 1, 12))::bit(48)::bigint / 1000.0) < now() - sqlc.arg(timeout_seconds)::float8 * interval '1 second';

@@ -240,7 +240,7 @@ func TestARejectionOfOneEnvironmentIsTheReply(t *testing.T) {
 	}
 }
 
-func TestAnEnvironmentThatCannotAnswerLeavesTheNetworkWithoutAReport(t *testing.T) {
+func TestAnEnvironmentThatCannotAnswerDoesNotBlockReadyAndBlocksTheDeletion(t *testing.T) {
 	f := fakeRegistry(t, 4)
 	router := environment.NewNetworkRouter(f.reg)
 	id := newNetworkID()
@@ -249,8 +249,8 @@ func TestAnEnvironmentThatCannotAnswerLeavesTheNetworkWithoutAReport(t *testing.
 		t.Fatal(err)
 	}
 	f.a.SetSynced(false)
-	if got := observedOf(t, router, name); got != "" {
-		t.Fatalf("state with an environment not synced = %q, want no report", got)
+	if got := observedOf(t, router, name); got != network.ObservedCreated {
+		t.Fatalf("state with an environment not synced = %q, want created: the repair covers it later", got)
 	}
 	if err := router.PurgeNetwork(t.Context(), network.Target{Name: name}); err != nil {
 		t.Fatal(err)
@@ -572,5 +572,61 @@ func TestAFailedLoadKeepsTheLastLoadedSetAndTheFirstFailedLoadAnswersNothing(t *
 	}
 	if _, ok := reg.Lookup(f.aID); !ok {
 		t.Fatal("a failed load dropped the last loaded set")
+	}
+}
+
+func TestAnUnavailableOrUnbuiltEnvironmentIsAPlaceholderThatBlocksAPurgeButNotAReady(t *testing.T) {
+	f := fakeRegistry(t, 4)
+	router := environment.NewNetworkRouter(f.reg)
+	id := newNetworkID()
+	name := id.UUID().String()
+	broken := newID()
+	bad := registration(broken, "env-broken", f.groupID)
+	bad.Unavailable = "decrypt failed"
+	regs := []executionenvironment.Registration{registration(f.aID, "env-a", f.groupID), registration(f.bID, "env-b", f.groupID), bad}
+	if err := f.reg.Sync(t.Context(), regs); err == nil {
+		t.Fatal("an unavailable environment was not reported")
+	}
+	if _, ok := f.reg.Lookup(broken); ok {
+		t.Fatal("a placeholder was returned as a built environment")
+	}
+	if ids := f.reg.IDs(); len(ids) != 2 {
+		t.Fatalf("IDs = %v, want the two built environments", ids)
+	}
+	if _, err := router.CreateNetwork(t.Context(), network.Request{ID: id}); err != nil {
+		t.Fatalf("create with a placeholder: %v, want the built environments to take it", err)
+	}
+	if got := observedOf(t, router, name); got != network.ObservedCreated {
+		t.Fatalf("state = %q, want created: a placeholder does not block ready", got)
+	}
+	if err := router.PurgeNetwork(t.Context(), network.Target{Name: name}); err == nil {
+		t.Fatal("a purge was completed while a registered environment is not built")
+	}
+	if got := observedOf(t, router, name); got == network.ObservedAbsent {
+		t.Fatal("the network is read as absent while a registered environment did not answer")
+	}
+	if _, err := environment.NewSessionRouter(f.reg).CreateKernel(t.Context(), request("k", &broken)); err == nil {
+		t.Fatal("a kernel was sent to a placeholder")
+	}
+	regs[2].Unavailable = ""
+	if err := f.reg.Sync(t.Context(), regs); err != nil {
+		t.Fatalf("the placeholder is built at the next sync: %v", err)
+	}
+	if _, ok := f.reg.Lookup(broken); !ok {
+		t.Fatal("the placeholder was not built when it became available")
+	}
+}
+
+func TestWithOnlyPlaceholdersACreateWaits(t *testing.T) {
+	reg, err := environment.NewRegistry(environment.Options{Concurrency: 2}, nil, environment.FakeFactory{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad := registration(newID(), "env-broken", entity.ResourceGroupID{})
+	bad.Unavailable = "decrypt failed"
+	_ = reg.Sync(t.Context(), []executionenvironment.Registration{bad})
+	router := environment.NewNetworkRouter(reg)
+	if _, err := router.CreateNetwork(t.Context(), network.Request{ID: newNetworkID()}); !errors.Is(err, environment.ErrNoEnvironment) {
+		t.Fatalf("create = %v, want ErrNoEnvironment", err)
 	}
 }

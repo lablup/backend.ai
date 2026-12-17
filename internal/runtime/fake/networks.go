@@ -101,6 +101,9 @@ type TargetedNetworks struct{ *Networks }
 // NewTargetedNetworks returns an empty runtime.
 func NewTargetedNetworks() TargetedNetworks { return TargetedNetworks{NewNetworks()} }
 
+// Loaded reports true: the fake has one runtime and nothing to load.
+func (n TargetedNetworks) Loaded() bool { return true }
+
 // PurgeNetwork deletes the network of the target.
 func (n TargetedNetworks) PurgeNetwork(ctx context.Context, t network.Target) error {
 	return n.Networks.PurgeNetwork(ctx, t.Name)
