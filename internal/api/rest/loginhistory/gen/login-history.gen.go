@@ -48,7 +48,8 @@ const (
 	FailedBlocked              LoginAttemptResult = "failed_blocked"
 	FailedInvalidCredentials   LoginAttemptResult = "failed_invalid_credentials"
 	FailedPasswordExpired      LoginAttemptResult = "failed_password_expired"
-	FailedRejectedByHook       LoginAttemptResult = "failed_rejected_by_hook"
+	FailedRejectedByConflict   LoginAttemptResult = "failed_rejected_by_conflict"
+	FailedRejectedByPolicy     LoginAttemptResult = "failed_rejected_by_policy"
 	FailedSessionAlreadyExists LoginAttemptResult = "failed_session_already_exists"
 	FailedUserInactive         LoginAttemptResult = "failed_user_inactive"
 	Logout                     LoginAttemptResult = "logout"
@@ -70,7 +71,9 @@ func (e LoginAttemptResult) Valid() bool {
 		return true
 	case FailedPasswordExpired:
 		return true
-	case FailedRejectedByHook:
+	case FailedRejectedByConflict:
+		return true
+	case FailedRejectedByPolicy:
 		return true
 	case FailedSessionAlreadyExists:
 		return true

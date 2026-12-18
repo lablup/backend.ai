@@ -127,7 +127,8 @@ func TestOpenPathsMustBeRoutesOfAMount(t *testing.T) {
 		{"/api/open/x", false},
 		{"GET /open/x", false},
 		{"POST " + graphQLPath, false},
-		{"GET /api/open/{id}", false},
+		{"GET /api/open/{id}", true},
+		{"GET /api/open/{name}", false},
 		{"GET /api/open/1", false},
 	} {
 		p := apiParts{

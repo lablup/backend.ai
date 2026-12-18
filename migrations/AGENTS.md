@@ -127,6 +127,15 @@ CREATE INDEX ix_<table>_settings ON public.<table> USING gin (settings jsonb_pat
 - Several entity extension slots in one row use `<slot>` and `<slot>_settings` and a CHECK and an index per slot.
 - `0009_entity_extensions.sql` creates `entity_extensions(kind, name, enabled, updated_at)`, the enabled state an operator set. It has no foreign key: the code registers the entity extensions, and a row of a name that is not registered is ignored.
 
+## Login methods
+
+- `0069_login_foundation.sql` creates `auth_providers` (one row for each login method instance: `slug`, `kind`, the policy columns, the entity extension slot `settings` and `secret`), `user_identities` (the link of an external account `(auth_provider_id, issuer, subject)` to a user) and `login_challenges` (the state of a login that has steps left; `token_hash` and `start_cookie_hash` are SHA-256, `carry` is in the secret form).
+- `login_failures` is counted by `(provider_slug, login_name, client_ip)` for a credential (the name in lower case and NFKC, at most 256 characters, `loginfailure.CredentialKey`) and by `(user_id, client_ip)` for the second factor, each a partial unique index on `kind`. A credential row may carry `user_id` once the name is known to belong to a user, so the unblock of the user deletes it. The old rows are deleted: they carry no client address.
+- `login_history.result` drops `failed_rejected_by_hook` for `failed_rejected_by_policy` and `failed_rejected_by_conflict`; the rows with the old value get the policy value.
+- `entity_memberships.source_auth_provider_id` marks a membership an instance gave. `login_sessions` gains `auth_provider_id`, `external_session_ref`, `client_ip` and `id_token` (secret form); the refresh token is `user_identities.refresh_token` (secret form), one for each identity. The secret form of `refresh_token`, `id_token` and `login_challenges.carry` has the row id in its associated data (`secretcol.NewRowBound`).
+- `auth_providers` has `group_claim`; `auth_provider_project_relations(auth_provider_id, group_value, project_id)` maps a value of the claim to a project (the membership sync and the creation template read them). `role_cap` and `create_role` are `user` or `admin`, and `create_role` is not above `role_cap` (`ck_auth_providers_create_role_cap`). `user_identities` has `rechecked_at` and `recheck_unavailable_count`. The row `password` is the built-in password instance (`authprovider.BuiltinPasswordSlug`): reserved slug, never purged, kind fixed; the existing login sessions get it as `auth_provider_id`.
+- `users.totp_key` is `text` (the secret form) and `users.totp_last_step` is the last accepted time step. A key stored as plain text stays readable and the re-encryption pass encrypts it; no registration is reset.
+
 ## Seed rows
 
 - `0005_global_entities.sql` inserts the `global` and `public` rows of `global_entities`, their nodes (`virtual_entities`) and the self own and govern edges, each with `ON CONFLICT DO NOTHING`. A database moved from `main` already has them, and the migration changes nothing there.

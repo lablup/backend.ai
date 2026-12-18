@@ -503,9 +503,19 @@ func TestUnblockLoginClearsTheRecordsOfTheEmailAndTheUsername(t *testing.T) {
 	u := e.create(t, newDomain(t, e.pool))
 	other := "other-" + suffix()
 	for _, name := range []string{u.Email, u.Username, other} {
-		if _, err := e.pool.Exec(t.Context(), `INSERT INTO login_failures (login_name, fail_count, expires_at) VALUES ($1, 10, now() + interval '1 hour')`, name); err != nil {
+		if _, err := e.pool.Exec(t.Context(), `INSERT INTO login_failures (kind, provider_slug, login_name, client_ip, fail_count, expires_at)
+VALUES ('credential', 'password', $1, '192.0.2.1', 10, now() + interval '1 hour')`, name); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO login_failures (kind, user_id, client_ip, fail_count, expires_at)
+VALUES ('second_factor', $1, '192.0.2.1', 10, now() + interval '1 hour')`, u.ID.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	external := "uid-" + suffix()
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO login_failures (kind, provider_slug, login_name, user_id, client_ip, fail_count, expires_at)
+VALUES ('credential', 'ldap', $1, $2, '192.0.2.1', 10, now() + interval '1 hour')`, external, u.ID.UUID()); err != nil {
+		t.Fatal(err)
 	}
 	got, err := e.store.UnblockLogin(e.admin, u.ID)
 	if err != nil {
@@ -516,6 +526,12 @@ func TestUnblockLoginClearsTheRecordsOfTheEmailAndTheUsername(t *testing.T) {
 	}
 	if n := e.count(t, `SELECT count(*) FROM login_failures WHERE login_name IN ($1, $2)`, u.Email, u.Username); n != 0 {
 		t.Fatalf("records of the user = %d, want 0", n)
+	}
+	if n := e.count(t, `SELECT count(*) FROM login_failures WHERE user_id = $1`, u.ID.UUID()); n != 0 {
+		t.Fatalf("second factor records of the user = %d, want 0", n)
+	}
+	if n := e.count(t, `SELECT count(*) FROM login_failures WHERE login_name = $1`, external); n != 0 {
+		t.Fatalf("records of the external name tied to the user = %d, want 0", n)
 	}
 	if n := e.count(t, `SELECT count(*) FROM login_failures WHERE login_name = $1`, other); n != 1 {
 		t.Fatalf("records of another name = %d, want 1", n)

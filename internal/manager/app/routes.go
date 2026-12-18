@@ -128,9 +128,6 @@ func (p apiParts) check() error {
 		if !ok || method == "" || !strings.HasPrefix(path, apiPrefix+"/") {
 			return fmt.Errorf("open path %q is not \"<METHOD> /api/...\"", open)
 		}
-		if strings.Contains(path, "{") {
-			return fmt.Errorf("open paths cannot have path variables: %q", open)
-		}
 		if path == graphQLPath {
 			return fmt.Errorf("open path %q is the GraphQL endpoint", open)
 		}

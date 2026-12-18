@@ -2,6 +2,7 @@ package loginfailurestore_test
 
 import (
 	"errors"
+	"net/netip"
 	"testing"
 	"time"
 
@@ -9,12 +10,17 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/loginfailure"
 	loginfailurestore "github.com/lablup/backend.ai/internal/store/api/loginfailure"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
 const allowed = 3
+
+func ipA() netip.Addr { return netip.MustParseAddr("192.0.2.1") }
+
+func ipB() netip.Addr { return netip.MustParseAddr("192.0.2.2") }
 
 func newStore(t *testing.T) (*loginfailurestore.Store, *pgxpool.Pool) {
 	t.Helper()
@@ -34,40 +40,88 @@ func name() string {
 	return "u" + s[len(s)-8:] + "@example.com"
 }
 
-func record(t *testing.T, s *loginfailurestore.Store, n string, times int) {
+func record(t *testing.T, s *loginfailurestore.Store, k loginfailure.Key, times int) {
 	t.Helper()
 	for range times {
-		if err := s.RecordFailure(t.Context(), n); err != nil {
+		if err := s.RecordFailure(t.Context(), k); err != nil {
 			t.Fatal(err)
 		}
 	}
 }
 
-func TestTheAllowedCountOfFailuresBlocksTheName(t *testing.T) {
+func TestTheAllowedCountOfFailuresBlocksTheKey(t *testing.T) {
 	s, _ := newStore(t)
-	n := name()
-	record(t, s, n, allowed-1)
-	if err := s.Check(t.Context(), n); err != nil {
+	k := loginfailure.CredentialKey("corp", name(), ipA())
+	record(t, s, k, allowed-1)
+	if err := s.Check(t.Context(), k); err != nil {
 		t.Fatalf("check after %d failures = %v, want none", allowed-1, err)
 	}
-	record(t, s, n, 1)
-	if err := s.Check(t.Context(), n); !errors.Is(err, loginfailure.ErrBlocked) {
+	record(t, s, k, 1)
+	if err := s.Check(t.Context(), k); !errors.Is(err, loginfailure.ErrBlocked) {
 		t.Fatalf("check after %d failures = %v, want blocked", allowed, err)
-	}
-	if err := s.Check(t.Context(), name()); err != nil {
-		t.Fatalf("check of another name = %v, want none", err)
 	}
 }
 
-func TestAFailureOfABlockedNameDoesNotExtendTheBlock(t *testing.T) {
+func TestACredentialKeyIsCountedPerInstanceNameAndAddress(t *testing.T) {
+	s, _ := newStore(t)
+	n := name()
+	k := loginfailure.CredentialKey("corp", n, ipA())
+	record(t, s, k, allowed)
+	for what, other := range map[string]loginfailure.Key{
+		"another instance": loginfailure.CredentialKey("ldap", n, ipA()),
+		"another name":     loginfailure.CredentialKey("corp", name(), ipA()),
+		"another address":  loginfailure.CredentialKey("corp", n, ipB()),
+	} {
+		if err := s.Check(t.Context(), other); err != nil {
+			t.Errorf("check of %s = %v, want none", what, err)
+		}
+	}
+}
+
+func TestTwoSpellingsOfANameCountAsOne(t *testing.T) {
+	s, _ := newStore(t)
+	record(t, s, loginfailure.CredentialKey("corp", "Alice", ipA()), allowed-1)
+	record(t, s, loginfailure.CredentialKey("corp", "\uff41lice", ipA()), 1)
+	if err := s.Check(t.Context(), loginfailure.CredentialKey("corp", "ALICE", ipA())); !errors.Is(err, loginfailure.ErrBlocked) {
+		t.Fatalf("Check = %v, want blocked: the spellings are one name", err)
+	}
+}
+
+func TestASecondFactorKeyIsCountedPerUserAndAddress(t *testing.T) {
+	s, pool := newStore(t)
+	user := insertUser(t, pool)
+	k := loginfailure.SecondFactorKey(user, ipA())
+	record(t, s, k, allowed)
+	if err := s.Check(t.Context(), k); !errors.Is(err, loginfailure.ErrBlocked) {
+		t.Fatalf("check after %d failures = %v, want blocked", allowed, err)
+	}
+	if err := s.Check(t.Context(), loginfailure.SecondFactorKey(user, ipB())); err != nil {
+		t.Fatalf("check of another address = %v, want none", err)
+	}
+	if err := s.Check(t.Context(), loginfailure.SecondFactorKey(insertUser(t, pool), ipA())); err != nil {
+		t.Fatalf("check of another user = %v, want none", err)
+	}
+}
+
+func TestACredentialCountDoesNotBlockTheSecondFactor(t *testing.T) {
+	s, pool := newStore(t)
+	user := insertUser(t, pool)
+	record(t, s, loginfailure.CredentialKey("corp", name(), ipA()), allowed)
+	if err := s.Check(t.Context(), loginfailure.SecondFactorKey(user, ipA())); err != nil {
+		t.Fatalf("check of a second factor = %v, want none", err)
+	}
+}
+
+func TestAFailureOfABlockedKeyDoesNotExtendTheBlock(t *testing.T) {
 	s, pool := newStore(t)
 	n := name()
-	record(t, s, n, allowed)
+	k := loginfailure.CredentialKey("corp", n, ipA())
+	record(t, s, k, allowed)
 	var before time.Time
 	if err := pool.QueryRow(t.Context(), `SELECT expires_at FROM login_failures WHERE login_name = $1`, n).Scan(&before); err != nil {
 		t.Fatal(err)
 	}
-	record(t, s, n, 1)
+	record(t, s, k, 1)
 	var after time.Time
 	var count int
 	if err := pool.QueryRow(t.Context(), `SELECT expires_at, fail_count FROM login_failures WHERE login_name = $1`, n).Scan(&after, &count); err != nil {
@@ -81,13 +135,15 @@ func TestAFailureOfABlockedNameDoesNotExtendTheBlock(t *testing.T) {
 func TestAnExpiredCountIsForgotten(t *testing.T) {
 	s, pool := newStore(t)
 	n := name()
-	if _, err := pool.Exec(t.Context(), `INSERT INTO login_failures (login_name, fail_count, expires_at) VALUES ($1, $2, now() - interval '1 second')`, n, allowed); err != nil {
+	if _, err := pool.Exec(t.Context(), `INSERT INTO login_failures (kind, provider_slug, login_name, client_ip, fail_count, expires_at)
+VALUES ('credential', 'corp', $1, '192.0.2.1', $2, now() - interval '1 second')`, n, allowed); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Check(t.Context(), n); err != nil {
+	k := loginfailure.CredentialKey("corp", n, ipA())
+	if err := s.Check(t.Context(), k); err != nil {
 		t.Fatalf("check of an expired block = %v, want none", err)
 	}
-	record(t, s, n, 1)
+	record(t, s, k, 1)
 	var count int
 	if err := pool.QueryRow(t.Context(), `SELECT fail_count FROM login_failures WHERE login_name = $1`, n).Scan(&count); err != nil {
 		t.Fatal(err)
@@ -98,14 +154,32 @@ func TestAnExpiredCountIsForgotten(t *testing.T) {
 }
 
 func TestClearEndsTheBlock(t *testing.T) {
-	s, _ := newStore(t)
-	n := name()
-	record(t, s, n, allowed)
-	if err := s.Clear(t.Context(), n); err != nil {
-		t.Fatal(err)
+	s, pool := newStore(t)
+	user := insertUser(t, pool)
+	for _, k := range []loginfailure.Key{loginfailure.CredentialKey("corp", name(), ipA()), loginfailure.SecondFactorKey(user, ipA())} {
+		record(t, s, k, allowed)
+		if err := s.Clear(t.Context(), k); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Check(t.Context(), k); err != nil {
+			t.Fatalf("check of %s after clear = %v, want none", k.Kind, err)
+		}
 	}
-	if err := s.Check(t.Context(), n); err != nil {
-		t.Fatalf("check after clear = %v, want none", err)
+}
+
+func TestAnIncompleteKeyIsRejected(t *testing.T) {
+	s, _ := newStore(t)
+	for what, k := range map[string]loginfailure.Key{
+		"no address":      loginfailure.CredentialKey("corp", "a", netip.Addr{}),
+		"no slug":         loginfailure.CredentialKey("", "a", ipA()),
+		"no name":         loginfailure.CredentialKey("corp", "", ipA()),
+		"no user":         loginfailure.SecondFactorKey(entity.UserID{}, ipA()),
+		"no kind":         {ClientIP: ipA()},
+		"a second factor": {Kind: loginfailure.KindSecondFactor, ClientIP: ipA()},
+	} {
+		if err := s.RecordFailure(t.Context(), k); err == nil {
+			t.Errorf("%s: want an error", what)
+		}
 	}
 }
 
@@ -118,4 +192,28 @@ func TestPolicyValidation(t *testing.T) {
 			t.Errorf("%s: want an error", name)
 		}
 	}
+}
+
+// insertUser inserts a user with its domain and policies.
+func insertUser(t *testing.T, pool *pgxpool.Pool) entity.UserID {
+	t.Helper()
+	ctx := t.Context()
+	n := name()
+	var domainID uuid.UUID
+	if err := pool.QueryRow(ctx, `INSERT INTO domains (name, state) VALUES ('d-'||$1::text, 'ready') RETURNING id`, n).Scan(&domainID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO user_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_session_count_per_model_session, max_customized_image_count)
+		VALUES ('p-'||$1::text, 0, 0, 0, 0)`, n); err != nil {
+		t.Fatal(err)
+	}
+	var id uuid.UUID
+	err := pool.QueryRow(ctx, `WITH rp AS (INSERT INTO resource_policies (name, default_for_unspecified) VALUES (gen_random_uuid()::text, 'UNLIMITED') RETURNING id),
+		sp AS (INSERT INTO storage_policies (name) VALUES (gen_random_uuid()::text) RETURNING id)
+		INSERT INTO users (username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id)
+		SELECT $1::text, $1::text, $2, 'user', 'p-'||$1::text, false, rp.id, sp.id FROM rp, sp RETURNING id`, n, domainID).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return entity.NewID[entity.UserKind](id)
 }

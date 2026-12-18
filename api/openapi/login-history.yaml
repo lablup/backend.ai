@@ -88,7 +88,8 @@ components:
       - failed_user_inactive
       - failed_blocked
       - failed_password_expired
-      - failed_rejected_by_hook
+      - failed_rejected_by_policy
+      - failed_rejected_by_conflict
       - failed_session_already_exists
       - logout
       - revoked_by_admin

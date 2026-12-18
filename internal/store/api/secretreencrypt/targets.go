@@ -50,10 +50,37 @@ func newTargets(q *sqlgen.Queries, pool *secret.Pool) ([]target, error) {
 	if err != nil {
 		return nil, err
 	}
+	provider, err := secretcol.New(pool, schema.AuthProvidersSecret)
+	if err != nil {
+		return nil, err
+	}
+	refresh, err := secretcol.NewRowBound(pool, schema.UserIdentitiesRefreshToken)
+	if err != nil {
+		return nil, err
+	}
+	carry, err := secretcol.NewRowBound(pool, schema.LoginChallengesCarry)
+	if err != nil {
+		return nil, err
+	}
+	idToken, err := secretcol.NewRowBound(pool, schema.LoginSessionsIDToken)
+	if err != nil {
+		return nil, err
+	}
+	// users.totp_key has the column associated data like the secret columns of the entity rows
+	// (credentials.secret, ssh_keypairs.private_key); only the secrets of the login rows are row bound.
+	totp, err := secretcol.New(pool, schema.UsersTotpKey)
+	if err != nil {
+		return nil, err
+	}
 	return []target{
 		credentialSecret{q: q, col: cred},
 		notificationChannelSecret{q: q, col: channel},
 		sshPrivateKey{q: q, col: ssh},
+		authProviderSecret{q: q, col: provider},
+		userIdentityRefreshToken{q: q, col: refresh},
+		loginChallengeCarry{q: q, col: carry},
+		loginSessionIDToken{q: q, col: idToken},
+		userTotpKey{q: q, col: totp},
 	}, nil
 }
 
@@ -133,5 +160,138 @@ func (t sshPrivateKey) list(ctx context.Context, db sqlgen.DBTX, after uuid.UUID
 
 func (t sshPrivateKey) replace(ctx context.Context, db sqlgen.DBTX, sw swap) (bool, error) {
 	n, err := t.q.ReplaceSSHKeypairPrivateKey(ctx, db, sqlgen.ReplaceSSHKeypairPrivateKeyParams{ID: sw.id, OldValue: text(sw.prev), NewValue: text(sw.next)})
+	return n > 0, err
+}
+
+type authProviderSecret struct {
+	q   *sqlgen.Queries
+	col *secretcol.Column
+}
+
+func (t authProviderSecret) column() *secretcol.Column    { return t.col }
+func (t authProviderSecret) name() secretreencrypt.Column { return secretreencrypt.Column(t.col.AAD()) }
+
+func (t authProviderSecret) list(ctx context.Context, db sqlgen.DBTX, after uuid.UUID, limit int32) ([]stored, error) {
+	rows, err := t.q.ListAuthProviderSecrets(ctx, db, sqlgen.ListAuthProviderSecretsParams{After: after, PageSize: limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]stored, len(rows))
+	for i, r := range rows {
+		out[i] = stored{id: r.ID, value: r.Stored}
+	}
+	return out, nil
+}
+
+func (t authProviderSecret) replace(ctx context.Context, db sqlgen.DBTX, sw swap) (bool, error) {
+	n, err := t.q.ReplaceAuthProviderSecret(ctx, db, sqlgen.ReplaceAuthProviderSecretParams{ID: sw.id, OldValue: text(sw.prev), NewValue: text(sw.next)})
+	return n > 0, err
+}
+
+type userIdentityRefreshToken struct {
+	q   *sqlgen.Queries
+	col *secretcol.Column
+}
+
+func (t userIdentityRefreshToken) column() *secretcol.Column { return t.col }
+func (t userIdentityRefreshToken) name() secretreencrypt.Column {
+	return secretreencrypt.Column(t.col.AAD())
+}
+
+func (t userIdentityRefreshToken) list(ctx context.Context, db sqlgen.DBTX, after uuid.UUID, limit int32) ([]stored, error) {
+	rows, err := t.q.ListUserIdentityRefreshTokens(ctx, db, sqlgen.ListUserIdentityRefreshTokensParams{After: after, PageSize: limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]stored, len(rows))
+	for i, r := range rows {
+		out[i] = stored{id: r.ID, value: r.Stored}
+	}
+	return out, nil
+}
+
+func (t userIdentityRefreshToken) replace(ctx context.Context, db sqlgen.DBTX, sw swap) (bool, error) {
+	n, err := t.q.ReplaceUserIdentityRefreshToken(ctx, db, sqlgen.ReplaceUserIdentityRefreshTokenParams{ID: sw.id, OldValue: text(sw.prev), NewValue: text(sw.next)})
+	return n > 0, err
+}
+
+type loginChallengeCarry struct {
+	q   *sqlgen.Queries
+	col *secretcol.Column
+}
+
+func (t loginChallengeCarry) column() *secretcol.Column { return t.col }
+func (t loginChallengeCarry) name() secretreencrypt.Column {
+	return secretreencrypt.Column(t.col.AAD())
+}
+
+func (t loginChallengeCarry) list(ctx context.Context, db sqlgen.DBTX, after uuid.UUID, limit int32) ([]stored, error) {
+	rows, err := t.q.ListLoginChallengeCarries(ctx, db, sqlgen.ListLoginChallengeCarriesParams{After: after, PageSize: limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]stored, len(rows))
+	for i, r := range rows {
+		out[i] = stored{id: r.ID, value: r.Stored}
+	}
+	return out, nil
+}
+
+func (t loginChallengeCarry) replace(ctx context.Context, db sqlgen.DBTX, sw swap) (bool, error) {
+	n, err := t.q.ReplaceLoginChallengeCarry(ctx, db, sqlgen.ReplaceLoginChallengeCarryParams{ID: sw.id, OldValue: text(sw.prev), NewValue: text(sw.next)})
+	return n > 0, err
+}
+
+type loginSessionIDToken struct {
+	q   *sqlgen.Queries
+	col *secretcol.Column
+}
+
+func (t loginSessionIDToken) column() *secretcol.Column { return t.col }
+func (t loginSessionIDToken) name() secretreencrypt.Column {
+	return secretreencrypt.Column(t.col.AAD())
+}
+
+func (t loginSessionIDToken) list(ctx context.Context, db sqlgen.DBTX, after uuid.UUID, limit int32) ([]stored, error) {
+	rows, err := t.q.ListLoginSessionIDTokens(ctx, db, sqlgen.ListLoginSessionIDTokensParams{After: after, PageSize: limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]stored, len(rows))
+	for i, r := range rows {
+		out[i] = stored{id: r.ID, value: r.Stored}
+	}
+	return out, nil
+}
+
+func (t loginSessionIDToken) replace(ctx context.Context, db sqlgen.DBTX, sw swap) (bool, error) {
+	n, err := t.q.ReplaceLoginSessionIDToken(ctx, db, sqlgen.ReplaceLoginSessionIDTokenParams{ID: sw.id, OldValue: text(sw.prev), NewValue: text(sw.next)})
+	return n > 0, err
+}
+
+type userTotpKey struct {
+	q   *sqlgen.Queries
+	col *secretcol.Column
+}
+
+func (t userTotpKey) column() *secretcol.Column { return t.col }
+func (t userTotpKey) name() secretreencrypt.Column {
+	return secretreencrypt.Column(t.col.AAD())
+}
+
+func (t userTotpKey) list(ctx context.Context, db sqlgen.DBTX, after uuid.UUID, limit int32) ([]stored, error) {
+	rows, err := t.q.ListUserTotpKeys(ctx, db, sqlgen.ListUserTotpKeysParams{After: after, PageSize: limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]stored, len(rows))
+	for i, r := range rows {
+		out[i] = stored{id: r.ID, value: r.Stored}
+	}
+	return out, nil
+}
+
+func (t userTotpKey) replace(ctx context.Context, db sqlgen.DBTX, sw swap) (bool, error) {
+	n, err := t.q.ReplaceUserTotpKey(ctx, db, sqlgen.ReplaceUserTotpKeyParams{ID: sw.id, OldValue: text(sw.prev), NewValue: text(sw.next)})
 	return n > 0, err
 }
