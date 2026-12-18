@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/netip"
+	"strings"
 	"sync"
 	"testing"
 
@@ -27,6 +29,7 @@ import (
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/user/userstoretest"
 	useridentitystore "github.com/lablup/backend.ai/internal/store/api/useridentity"
+	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
@@ -76,7 +79,7 @@ func newEnv(t *testing.T) env {
 		t.Fatal(err)
 	}
 	store, err := useridentitystore.New(useridentitystore.Deps{
-		Pools: pools, Audit: audit.New(), Graph: graph.New(), Users: users, RefreshToken: col,
+		Pools: pools, Audit: audit.New(), Positions: writepos.New(), Graph: graph.New(), Users: users, RefreshToken: col,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -390,9 +393,15 @@ func TestAUserCreatedForApprovalCannotLogInUntilActivated(t *testing.T) {
 	if active {
 		t.Fatal("the user is active, want inactive until approved")
 	}
+	// A later login of the user that waits for approval is ErrApprovalPending too, and the error
+	// carries the user.
 	_, err = e.resolve(p, id)
-	wantErr(t, err, useridentity.ErrInactive)
-	if _, err := e.pool.Exec(t.Context(), `UPDATE users SET is_active = true WHERE id = $1`, uid); err != nil {
+	wantErr(t, err, useridentity.ErrApprovalPending)
+	var ue *useridentity.UserError
+	if !errors.As(err, &ue) || ue.UserID.UUID() != uid {
+		t.Fatalf("err = %v, want a UserError of the created user %v", err, uid)
+	}
+	if _, err := e.pool.Exec(t.Context(), `UPDATE users SET is_active = true, updated_at = now() WHERE id = $1`, uid); err != nil {
 		t.Fatal(err)
 	}
 	res, err := e.resolve(p, id)
@@ -401,6 +410,168 @@ func TestAUserCreatedForApprovalCannotLogInUntilActivated(t *testing.T) {
 	}
 	if res.Kind != useridentity.KindExisting || res.UserID.UUID() != uid {
 		t.Fatalf("res = %+v, want the existing user after approval", res)
+	}
+	// An administrator deactivates the user after: that is not a wait for approval.
+	if _, err := e.pool.Exec(t.Context(), `UPDATE users SET is_active = false, updated_at = now() WHERE id = $1`, uid); err != nil {
+		t.Fatal(err)
+	}
+	_, err = e.resolve(p, id)
+	wantErr(t, err, useridentity.ErrInactive)
+	if !errors.As(err, &ue) || ue.UserID.UUID() != uid {
+		t.Fatalf("err = %v, want a UserError of the user %v", err, uid)
+	}
+	if errors.Is(err, useridentity.ErrApprovalPending) {
+		t.Fatal("a deactivated user is not waiting for approval")
+	}
+}
+
+func TestTheLosersOfAConcurrentFirstLoginForApprovalAreApprovalPending(t *testing.T) {
+	e := newEnv(t)
+	p := e.provider(t, spec{provisioning: "create", requireApproval: true})
+	id := assertion(t, "ivan"+suffix())
+	const callers = 6
+	errs := make([]error, callers)
+	var wg sync.WaitGroup
+	for i := range callers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, errs[i] = e.resolve(p, id)
+		}()
+	}
+	wg.Wait()
+	for i, err := range errs {
+		if !errors.Is(err, useridentity.ErrApprovalPending) {
+			t.Errorf("caller %d: err = %v, want ErrApprovalPending", i, err)
+		}
+	}
+	if n := e.count(t, `SELECT count(*) FROM users WHERE domain_id = $1`, e.domain.UUID()); n != 1 {
+		t.Fatalf("users = %d, want 1", n)
+	}
+}
+
+func TestConcurrentFirstLoginsOfOneEmailMakeOneUserAndTheOthersConflict(t *testing.T) {
+	e := newEnv(t)
+	p := e.provider(t, spec{provisioning: "create"})
+	base := assertion(t, "jane"+suffix())
+	const callers = 6
+	errs := make([]error, callers)
+	results := make([]useridentity.Result, callers)
+	var wg sync.WaitGroup
+	for i := range callers {
+		id := base
+		id.Subject = fmt.Sprintf("%s-%d", base.Subject, i)
+		id.Profile.Username = fmt.Sprintf("%s-%d", base.Profile.Username, i)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			results[i], errs[i] = e.resolve(p, id)
+		}()
+	}
+	wg.Wait()
+	created := 0
+	for i, err := range errs {
+		switch {
+		case err == nil && results[i].Kind == useridentity.KindCreated:
+			created++
+		case errors.Is(err, useridentity.ErrConflict):
+		default:
+			t.Errorf("caller %d: result %+v, err %v, want created or ErrConflict", i, results[i], err)
+		}
+	}
+	if created != 1 {
+		t.Fatalf("created = %d, want 1", created)
+	}
+	if n := e.count(t, `SELECT count(*) FROM users WHERE domain_id = $1`, e.domain.UUID()); n != 1 {
+		t.Fatalf("users = %d, want 1", n)
+	}
+}
+
+func TestAnEmailThatDiffersOnlyInCaseConflicts(t *testing.T) {
+	e := newEnv(t)
+	p := e.provider(t, spec{provisioning: "create"})
+	id := assertion(t, "kara"+suffix())
+	e.existingUser(t, "kara-other"+suffix(), strings.ToUpper(id.Profile.Email), "user")
+	_, err := e.resolve(p, id)
+	wantErr(t, err, useridentity.ErrConflict)
+}
+
+func TestATrustedEmailMatchesWithoutRegardToCase(t *testing.T) {
+	e := newEnv(t)
+	p := e.provider(t, spec{provisioning: "trusted_email_link", trustEmail: true, emailDomains: []string{"fake.example"}})
+	id := assertion(t, "lena"+suffix())
+	owner := e.existingUser(t, "lena-existing"+suffix(), strings.ToUpper(id.Profile.Email), "user")
+	res, err := e.resolve(p, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Kind != useridentity.KindLinked || res.UserID != owner {
+		t.Fatalf("res = %+v, want linked to %v", res, owner)
+	}
+}
+
+func TestConcurrentTrustedLinksOfOneUserLinkItOnce(t *testing.T) {
+	e := newEnv(t)
+	p := e.provider(t, spec{provisioning: "trusted_email_link", trustEmail: true, emailDomains: []string{"fake.example"}})
+	base := assertion(t, "mona"+suffix())
+	owner := e.existingUser(t, "mona-existing"+suffix(), base.Profile.Email, "user")
+	const callers = 6
+	errs := make([]error, callers)
+	results := make([]useridentity.Result, callers)
+	var wg sync.WaitGroup
+	for i := range callers {
+		id := base
+		id.Subject = fmt.Sprintf("%s-%d", base.Subject, i)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			results[i], errs[i] = e.resolve(p, id)
+		}()
+	}
+	wg.Wait()
+	linked := 0
+	for i, err := range errs {
+		switch {
+		case err == nil && results[i].Kind == useridentity.KindLinked && results[i].UserID == owner:
+			linked++
+		case errors.Is(err, useridentity.ErrDenied):
+		default:
+			t.Errorf("caller %d: result %+v, err %v, want linked or ErrDenied", i, results[i], err)
+		}
+	}
+	if linked != 1 {
+		t.Fatalf("linked = %d, want 1", linked)
+	}
+	if n := e.count(t, `SELECT count(*) FROM user_identities WHERE auth_provider_id = $1`, p.UUID()); n != 1 {
+		t.Fatalf("identities = %d, want 1", n)
+	}
+}
+
+func TestACreationWhoseDomainIsNotReadyIsDenied(t *testing.T) {
+	e := newEnv(t)
+	p := e.provider(t, spec{provisioning: "create"})
+	if _, err := e.pool.Exec(t.Context(), `UPDATE domains SET state = 'deleted', deleted_at = now() WHERE id = $1`, e.domain.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	_, err := e.resolve(p, assertion(t, "nell"+suffix()))
+	wantErr(t, err, useridentity.ErrDenied)
+}
+
+func TestAFullNameOverTheColumnIsCut(t *testing.T) {
+	e := newEnv(t)
+	p := e.provider(t, spec{provisioning: "create"})
+	id := assertion(t, "opal"+suffix())
+	id.Profile.FullName = strings.Repeat("가", 100)
+	res, err := e.resolve(p, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var full string
+	if err := e.pool.QueryRow(t.Context(), `SELECT full_name FROM users WHERE id = $1`, res.UserID.UUID()).Scan(&full); err != nil {
+		t.Fatal(err)
+	}
+	if n := len([]rune(full)); n != 64 {
+		t.Fatalf("full name has %d characters, want 64", n)
 	}
 }
 
@@ -708,4 +879,50 @@ func TestAnInvalidIdentityIsRefusedBeforeTheTransaction(t *testing.T) {
 
 func TestTheStoreIsAResolver(t *testing.T) {
 	var _ useridentity.Resolver = (*useridentitystore.Store)(nil)
+}
+
+func TestTheSyncGrantsAndTakesBackTheRolesOfTheProject(t *testing.T) {
+	e := newEnv(t)
+	p := e.provider(t, spec{provisioning: "create", groupClaim: "groups"})
+	alpha := e.project(t)
+	e.mapGroup(t, p, "alpha", alpha)
+	var role uuid.UUID
+	err := e.pool.QueryRow(t.Context(), `INSERT INTO roles (name, source, scope_type, scope_id, auto_assign, state)
+		VALUES ('r-'||$1::text, 'custom', 'project', $2, true, 'ready') RETURNING id`, suffix(), alpha.UUID()).Scan(&role)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := assertion(t, "rita"+suffix())
+	res, err := e.resolve(p, withGroups(id, "alpha"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	held := `SELECT count(*) FROM role_user_relations WHERE user_id = $1 AND role_id = $2`
+	if n := e.count(t, held, res.UserID.UUID(), role); n != 1 {
+		t.Fatalf("roles of the project held = %d, want 1 after the join", n)
+	}
+	if _, err := e.resolve(p, withGroups(id)); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := e.member(t, alpha, res.UserID); ok {
+		t.Fatal("the user is still in alpha")
+	}
+	if n := e.count(t, held, res.UserID.UUID(), role); n != 0 {
+		t.Fatalf("roles of the project held = %d, want 0 after the leave", n)
+	}
+}
+
+func TestTheCreationIsAuditedAndMovesTheWritePosition(t *testing.T) {
+	e := newEnv(t)
+	p := e.provider(t, spec{provisioning: "create"})
+	res, err := e.resolve(p, assertion(t, "sara"+suffix()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM audit_logs WHERE acted_as = $1 AND status = 'success'`, res.UserID.UUID()); n < 1 {
+		t.Fatalf("audit entries of the first login = %d, want at least 1", n)
+	}
+	if n := e.count(t, `SELECT count(*) FROM user_write_positions WHERE user_id = $1`, res.UserID.UUID()); n != 1 {
+		t.Fatalf("write positions of the user = %d, want 1", n)
+	}
 }

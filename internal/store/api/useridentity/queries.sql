@@ -25,20 +25,28 @@ UPDATE user_identities
 SET refresh_token = sqlc.narg(refresh_token), rechecked_at = now(), recheck_unavailable_count = 0
 WHERE id = @id;
 
+-- awaits_approval: the instance created the user in its first login (the identity and the user
+-- have one creation time) and no write changed the user after (updated_at is still created_at).
 -- name: GetAccount :one
 SELECT u.id, u.role, u.is_active, u.state, u.domain_id,
-       EXISTS (SELECT 1 FROM user_identities i WHERE i.user_id = u.id AND i.auth_provider_id = @auth_provider_id) AS has_identity
+       EXISTS (SELECT 1 FROM user_identities i WHERE i.user_id = u.id AND i.auth_provider_id = @auth_provider_id) AS has_identity,
+       (u.updated_at = u.created_at
+        AND EXISTS (SELECT 1 FROM user_identities i WHERE i.user_id = u.id AND i.auth_provider_id = @auth_provider_id AND i.created_at = u.created_at))::boolean AS awaits_approval
 FROM users u
 WHERE u.id = @id;
 
+-- The email is compared in lower case. users.email has an index on the exact value only.
 -- name: FindUserByEmail :one
+/* @sqlc-vet-disable */
 SELECT id
 FROM users
-WHERE email = @email;
+WHERE lower(email) = lower(@email::text);
 
+-- The email is compared in lower case. users.email has an index on the exact value only.
 -- name: NameTaken :one
+/* @sqlc-vet-disable */
 SELECT (EXISTS (SELECT 1 FROM users AS un WHERE un.username = @username::text)
-    OR EXISTS (SELECT 1 FROM users AS ue WHERE ue.email = @email::text))::boolean AS taken;
+    OR EXISTS (SELECT 1 FROM users AS ue WHERE lower(ue.email) = lower(@email::text)))::boolean AS taken;
 
 -- name: ListSourceProjects :many
 SELECT pv.entity_id AS project_id
@@ -64,8 +72,3 @@ SET source_auth_provider_id = @auth_provider_id
 WHERE virtual_entity_id = (SELECT v.id FROM virtual_entities AS v WHERE v.entity_type = 'project' AND v.entity_id = @project_id)
   AND member_entity_id = (SELECT v.id FROM virtual_entities AS v WHERE v.entity_type = 'user' AND v.entity_id = @user_id)
   AND source_auth_provider_id IS NULL;
-
--- name: RevokeProjectRoles :exec
-DELETE FROM role_user_relations
-WHERE user_id = @user_id
-  AND role_id IN (SELECT id FROM roles WHERE scope_type = 'project' AND scope_id = @project_id);

@@ -26,8 +26,8 @@ const (
 	Create Provisioning = "create"
 )
 
-// Role is a role a login gives: a user or an admin. A login never gives a monitor or a
-// superadmin.
+// Role is a role a login gives: a user or an admin. A login does not grant a monitor or a
+// superadmin; it still logs in a user who already has one.
 type Role string
 
 // The roles of a login.
@@ -180,9 +180,20 @@ var (
 	// ErrApprovalPending is the login of a user that the first login created inactive. The
 	// user exists and the login works once an administrator activates it.
 	ErrApprovalPending = errors.New("the user waits for the approval of an administrator")
-	// ErrInactive is the login of a user that is not active.
+	// ErrInactive is the login of a user that is not active and does not wait for approval.
 	ErrInactive = errors.New("the user is not active")
 )
+
+// UserError is ErrInactive or ErrApprovalPending of a known user: UserID is the user the login
+// history records. It matches its Err with errors.Is.
+type UserError struct {
+	Err    error
+	UserID entity.UserID
+}
+
+func (e *UserError) Error() string { return e.Err.Error() }
+
+func (e *UserError) Unwrap() error { return e.Err }
 
 // TrustsEmail reports whether the instance takes the email of the identity as proof of the
 // account: the trust setting is on, the IdP verified the email and its domain is in the list.
@@ -224,16 +235,22 @@ type Account struct {
 	Ready  bool
 	// HasIdentity is true when the user has an identity of the instance.
 	HasIdentity bool
+	// AwaitsApproval is true when the first login of the instance created the user and it was
+	// never changed since: no administrator has activated or deactivated it.
+	AwaitsApproval bool
 }
 
 // CheckLogin checks that the user may log in: a user that is not ready is the same as an
-// unknown one (ErrDenied) and an inactive one is ErrInactive.
+// unknown one (ErrDenied). An inactive one is ErrApprovalPending when it awaits the approval and
+// ErrInactive otherwise, both as a UserError.
 func (a Account) CheckLogin() error {
 	switch {
 	case !a.Ready:
 		return ErrDenied
+	case !a.Active && a.AwaitsApproval:
+		return &UserError{Err: ErrApprovalPending, UserID: a.ID}
 	case !a.Active:
-		return ErrInactive
+		return &UserError{Err: ErrInactive, UserID: a.ID}
 	}
 	return nil
 }
@@ -261,10 +278,11 @@ type NewUser struct {
 const (
 	maxUsernameLength = 64
 	maxEmailLength    = 64
+	maxFullNameLength = 64
 )
 
 // NewUser returns the user a first login creates. The username is the one the IdP sends, else
-// the part of the email before the `@`. The email is required. The template must be complete and
+// the part of the email before the `@`. A full name over the column limit is cut. The email is required. The template must be complete and
 // its role must not be above the cap of the instance. Any failure is ErrDenied: the instance
 // does not create the user.
 func (p Provider) NewUser(i Identity) (NewUser, error) {
@@ -287,7 +305,15 @@ func (p Provider) NewUser(i Identity) (NewUser, error) {
 	if n := utf8.RuneCountInString(username); n == 0 || n > maxUsernameLength {
 		return NewUser{}, errors.Join(ErrDenied, errors.New("the account has no usable username"))
 	}
-	return NewUser{Username: username, Email: email, FullName: i.Profile.FullName, Role: t.Role, Active: !p.RequireApproval}, nil
+	return NewUser{Username: username, Email: email, FullName: truncate(i.Profile.FullName, maxFullNameLength), Role: t.Role, Active: !p.RequireApproval}, nil
+}
+
+// truncate cuts s to n characters.
+func truncate(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return string([]rune(s)[:n])
 }
 
 // SyncPlan is the change of the memberships an instance made.
@@ -376,8 +402,9 @@ type Resolver interface {
 	// Resolve finds the user of the identity by (instance, issuer, subject) and applies the
 	// policy of the instance when there is none: reauth_link returns KindLinkRequired, a
 	// trusted_email_link links, create creates the user, deny rejects. A login of a linked
-	// user replaces its stored refresh token. A rejection is ErrDenied, ErrConflict,
-	// ErrApprovalPending (the user is created inactive and stays) or ErrInactive.
+	// user replaces its stored refresh token. A rejection is ErrInvalidIdentity, ErrDenied,
+	// ErrConflict, ErrApprovalPending (a created user stays inactive; a later login of it is
+	// ErrApprovalPending too) or ErrInactive. The last two are a UserError.
 	Resolve(ctx context.Context, in ResolveInput) (Result, error)
 	// Link links the identity to the user after the login step reauth_link asked for. It
 	// rejects with ErrDenied when the instance does not have the policy reauth_link, the user

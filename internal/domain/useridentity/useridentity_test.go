@@ -145,6 +145,42 @@ func TestALoginNeedsAReadyActiveUser(t *testing.T) {
 	}
 }
 
+func TestAnInactiveLoginCarriesTheUserAndTellsApprovalFromDeactivation(t *testing.T) {
+	id := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
+	for name, tc := range map[string]struct {
+		acc  useridentity.Account
+		want error
+	}{
+		"awaits approval": {useridentity.Account{ID: id, Ready: true, AwaitsApproval: true}, useridentity.ErrApprovalPending},
+		"deactivated":     {useridentity.Account{ID: id, Ready: true}, useridentity.ErrInactive},
+	} {
+		err := tc.acc.CheckLogin()
+		if !errors.Is(err, tc.want) {
+			t.Fatalf("%s: CheckLogin = %v, want %v", name, err, tc.want)
+		}
+		var ue *useridentity.UserError
+		if !errors.As(err, &ue) || ue.UserID != id {
+			t.Errorf("%s: the error does not carry the user: %v", name, err)
+		}
+	}
+	active := useridentity.Account{ID: id, Ready: true, Active: true, AwaitsApproval: true}
+	if err := active.CheckLogin(); err != nil {
+		t.Errorf("an active user: CheckLogin = %v, want none", err)
+	}
+}
+
+func TestAFullNameOverTheColumnIsCut(t *testing.T) {
+	i := identity("alice", "alice@corp.example")
+	i.Profile.FullName = strings.Repeat("가", 100)
+	got, err := creator().NewUser(i)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len([]rune(got.FullName)); n != 64 {
+		t.Errorf("full name has %d characters, want 64", n)
+	}
+}
+
 func TestACreatedUserTakesTheTemplateRoleAndTheNameOfTheAccount(t *testing.T) {
 	got, err := creator().NewUser(identity("alice", "alice@corp.example"))
 	if err != nil {

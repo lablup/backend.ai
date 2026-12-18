@@ -8,17 +8,17 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/project"
-	"github.com/lablup/backend.ai/internal/domain/user"
 	"github.com/lablup/backend.ai/internal/domain/useridentity"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/useridentity/internal/sqlgen"
-	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
 // sync makes the project memberships the instance gave the user the projects the groups of the
 // identity map to. It adds the projects the user is not a member of and marks them with the
 // instance, and removes the memberships marked with the instance that the groups no longer map
-// to. A membership the user has by another means is neither marked nor removed.
+// to. A membership the user has by another means is neither marked nor removed. The roles go
+// through pipeline.Roster (Enroll as Join does, Withdraw as Leave does), so a join and a leave
+// of the sync grant and take back the same roles. An error of the sync is an internal failure.
 func (s *Store) sync(ctx context.Context, tx pgx.Tx, m member) error {
 	if m.p.GroupClaim == "" {
 		return nil
@@ -33,22 +33,26 @@ func (s *Store) sync(ctx context.Context, tx pgx.Tx, m member) error {
 	}
 	plan := useridentity.PlanSync(have, want)
 	for _, pr := range plan.Remove {
-		if err := s.leave(ctx, tx, m, pr); err != nil {
-			return err
+		if err := s.roster.Withdraw(ctx, tx, graph.Link{Scope: pr.Runtime(), Entity: m.user.Runtime()}); err != nil {
+			return syncFailed(err)
 		}
 	}
 	for _, pr := range plan.Add {
 		if err := s.join(ctx, tx, m, pr); err != nil {
-			return err
+			return syncFailed(err)
 		}
 	}
 	return nil
 }
 
+func syncFailed(err error) error {
+	return errcode.NewEntity(project.Type(), errcode.Update, errcode.Internal).Wrap(err)
+}
+
 func (s *Store) sourceProjects(ctx context.Context, tx pgx.Tx, m member) ([]entity.ProjectID, error) {
 	rows, err := s.q.ListSourceProjects(ctx, tx, sqlgen.ListSourceProjectsParams{UserID: m.user.UUID(), AuthProviderID: &m.p.ID})
 	if err != nil {
-		return nil, db.TranslateError(err, project.Type(), errcode.Read)
+		return nil, fail(err, project.Type(), errcode.Read)
 	}
 	out := make([]entity.ProjectID, len(rows))
 	for i, r := range rows {
@@ -64,13 +68,15 @@ func (s *Store) mappedProjects(ctx context.Context, tx pgx.Tx, m member) ([]enti
 	}
 	rows, err := s.q.ListMappedProjects(ctx, tx, sqlgen.ListMappedProjectsParams{AuthProviderID: m.p.ID, GroupValues: groups, DomainID: m.domain})
 	if err != nil {
-		return nil, db.TranslateError(err, project.Type(), errcode.Read)
+		return nil, fail(err, project.Type(), errcode.Read)
 	}
 	return rows, nil
 }
 
-// join puts the user on the project and marks the membership with the instance. A user the
-// project reaches already keeps what it has and the membership is not marked.
+// join puts the user on the project and marks the membership with the instance. The query of
+// mappedProjects keeps what Admit does for a Join (the project exists, is general and ready, in
+// the domain of the user). A user the project reaches already keeps what it has and the
+// membership is not marked.
 func (s *Store) join(ctx context.Context, tx pgx.Tx, m member, pr entity.ProjectID) error {
 	scope := pr.Runtime()
 	reached, err := s.graph.Reached(ctx, tx, scope, []entity.RuntimeID{m.user.Runtime()})
@@ -86,15 +92,5 @@ func (s *Store) join(ctx context.Context, tx pgx.Tx, m member, pr entity.Project
 	if err := s.roster.Enroll(ctx, tx, graph.Link{Scope: scope, Entity: m.user.Runtime()}, false); err != nil {
 		return err
 	}
-	err = s.q.MarkMembershipSource(ctx, tx, sqlgen.MarkMembershipSourceParams{AuthProviderID: &m.p.ID, ProjectID: pr.UUID(), UserID: m.user.UUID()})
-	return db.TranslateError(err, user.Type(), errcode.Update)
-}
-
-// leave takes the user off the project and takes back its roles of the project.
-func (s *Store) leave(ctx context.Context, tx pgx.Tx, m member, pr entity.ProjectID) error {
-	if err := s.graph.Disown(ctx, tx, graph.Link{Scope: pr.Runtime(), Entity: m.user.Runtime()}); err != nil {
-		return err
-	}
-	err := s.q.RevokeProjectRoles(ctx, tx, sqlgen.RevokeProjectRolesParams{UserID: m.user, ProjectID: pr.UUID()})
-	return db.TranslateError(err, user.Type(), errcode.Update)
+	return s.q.MarkMembershipSource(ctx, tx, sqlgen.MarkMembershipSourceParams{AuthProviderID: &m.p.ID, ProjectID: pr.UUID(), UserID: m.user.UUID()})
 }

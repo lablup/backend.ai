@@ -1,8 +1,8 @@
 // Package useridentitystore is the store of the external identities of the users
 // (`user_identities`, BEP-1101) that the login path uses before the requester is known. It
-// implements useridentity.Resolver. A call runs as one transaction through pipeline.WriteAsWorker:
+// implements useridentity.Resolver. A call runs as one transaction through pipeline.WriteAsLogin:
 // the proof of the identity is the plugin's verification, so it makes no gate decision, and the
-// first login of a user records its own audit entry.
+// pipeline records the audit entry of the creation of a user.
 //
 //   - Resolve finds the identity by (instance, issuer, subject) and never by the email. A
 //     linked user must be ready and active (ErrDenied, ErrInactive). Without a link the policy

@@ -16,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/useridentity/internal/sqlgen"
+	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/secretcol"
@@ -31,8 +32,10 @@ type UserCreator interface {
 type Deps struct {
 	Pools *db.Pools
 	Audit audit.Recorder
-	Graph *graph.Writer
-	Users UserCreator
+	// Positions records the write position of a login after its commit.
+	Positions *writepos.Recorder
+	Graph     *graph.Writer
+	Users     UserCreator
 	// RefreshToken encrypts `user_identities.refresh_token`. Its associated data has the id of
 	// the row (secretcol.NewRowBound).
 	RefreshToken *secretcol.Column
@@ -41,7 +44,6 @@ type Deps struct {
 // Store runs the operations of the external identities. Build it with New.
 type Store struct {
 	env     pipeline.Env
-	audit   audit.Recorder
 	roster  *pipeline.Roster
 	graph   *graph.Writer
 	users   UserCreator
@@ -56,6 +58,8 @@ func New(d Deps) (*Store, error) {
 		return nil, errors.New("user identity store: Pools is required")
 	case d.Audit == nil:
 		return nil, errors.New("user identity store: Audit is required")
+	case d.Positions == nil:
+		return nil, errors.New("user identity store: Positions is required")
 	case d.Graph == nil:
 		return nil, errors.New("user identity store: Graph is required")
 	case d.Users == nil:
@@ -64,8 +68,7 @@ func New(d Deps) (*Store, error) {
 		return nil, errors.New("user identity store: RefreshToken is required and tied to its row")
 	}
 	return &Store{
-		env:     pipeline.Env{Pools: d.Pools, Audit: d.Audit},
-		audit:   d.Audit,
+		env:     pipeline.Env{Pools: d.Pools, Audit: d.Audit, Positions: d.Positions},
 		roster:  pipeline.NewRoster(d.Graph),
 		graph:   d.Graph,
 		users:   d.Users,
@@ -75,17 +78,17 @@ func New(d Deps) (*Store, error) {
 }
 
 // Resolve implements useridentity.Resolver. A user created inactive for the approval of an
-// administrator stays: the call returns ErrApprovalPending after the commit.
+// administrator stays: the call returns ErrApprovalPending (a UserError) after the commit.
 func (s *Store) Resolve(ctx context.Context, in useridentity.ResolveInput) (useridentity.Result, error) {
 	if err := in.Identity.Validate(); err != nil {
 		return useridentity.Result{}, err
 	}
-	out, err := pipeline.WriteAsWorker(ctx, s.env, &resolveWrite{s: s, in: in})
+	out, err := pipeline.WriteAsLogin(ctx, s.env, &resolveWrite{s: s, in: in})
 	if err != nil {
 		return useridentity.Result{}, err
 	}
 	if out.pending {
-		return useridentity.Result{}, useridentity.ErrApprovalPending
+		return useridentity.Result{}, &useridentity.UserError{Err: useridentity.ErrApprovalPending, UserID: out.result.UserID}
 	}
 	return out.result, nil
 }
@@ -95,7 +98,7 @@ func (s *Store) Link(ctx context.Context, in useridentity.LinkInput) (useridenti
 	if err := in.Identity.Validate(); err != nil {
 		return useridentity.Result{}, err
 	}
-	out, err := pipeline.WriteAsWorker(ctx, s.env, &linkWrite{s: s, in: in})
+	out, err := pipeline.WriteAsLogin(ctx, s.env, &linkWrite{s: s, in: in})
 	if err != nil {
 		return useridentity.Result{}, err
 	}
@@ -106,6 +109,29 @@ func (s *Store) Link(ctx context.Context, in useridentity.LinkInput) (useridenti
 type outcome struct {
 	result  useridentity.Result
 	pending bool
+	// audit is the entry of the change the write made to the entities, nil for none.
+	audit *pipeline.LoginAudit
+}
+
+// record is what the committed write is about: the user of the result, whose write position
+// moves, and the audit entry.
+func (o outcome) record() pipeline.LoginRecord {
+	return pipeline.LoginRecord{User: o.result.UserID, Audit: o.audit}
+}
+
+// identityType is the entity type of the errors of the statements on the instance and its identities.
+func identityType() entity.Type { return entity.AuthProviderKind{}.Type() }
+
+// fail turns the error of a statement into one the Resolver defines: a unique violation is
+// ErrConflict and any other error is an internal failure, never a 404, 409 or 400 of the store.
+func fail(err error, t entity.Type, op errcode.Operation) error {
+	switch {
+	case err == nil:
+		return nil
+	case db.UniqueViolated(err):
+		return useridentity.ErrConflict
+	}
+	return errcode.NewEntity(t, op, errcode.Internal).Wrap(err)
 }
 
 // lock takes the advisory lock of a key until the end of the transaction. A part is length
@@ -115,23 +141,16 @@ func (s *Store) lock(ctx context.Context, tx pgx.Tx, kind string, parts ...strin
 	for _, p := range parts {
 		key += fmt.Sprintf("\x00%d:%s", len(p), p)
 	}
-	if err := s.q.LockKey(ctx, tx, key); err != nil {
-		return db.TranslateError(err, user.Type(), errcode.Create)
-	}
-	return nil
+	return fail(s.q.LockKey(ctx, tx, key), identityType(), errcode.Update)
 }
 
-// provider reads the instance and its policy. An instance that is missing is NotFound and one
-// that is disabled is ErrDenied.
+// provider reads the instance and its policy. An instance that is missing or disabled is ErrDenied.
 func (s *Store) provider(ctx context.Context, tx pgx.Tx, id entity.AuthProviderID) (useridentity.Provider, error) {
 	r, found, err := db.Optional(s.q.GetLoginProvider(ctx, tx, id))
 	if err != nil {
-		return useridentity.Provider{}, db.TranslateError(err, user.Type(), errcode.Read)
+		return useridentity.Provider{}, fail(err, identityType(), errcode.Read)
 	}
-	if !found {
-		return useridentity.Provider{}, errcode.NewEntity(user.Type(), errcode.Read, errcode.NotFound).WithMsg("the login method instance does not exist")
-	}
-	if !r.Enabled {
+	if !found || !r.Enabled {
 		return useridentity.Provider{}, useridentity.ErrDenied
 	}
 	p := useridentity.Provider{
@@ -159,24 +178,27 @@ type member struct {
 	user entity.UserID
 	// domain is the domain of the user.
 	domain entity.DomainID
+	// acc is the account of the user, where the write read it.
+	acc useridentity.Account
 }
 
 // account reads the facts of a user the decision uses. A user that does not exist is ErrDenied.
 func (s *Store) account(ctx context.Context, tx pgx.Tx, provider entity.AuthProviderID, id entity.UserID) (useridentity.Account, error) {
 	r, found, err := db.Optional(s.q.GetAccount(ctx, tx, sqlgen.GetAccountParams{AuthProviderID: provider, ID: id}))
 	if err != nil {
-		return useridentity.Account{}, db.TranslateError(err, user.Type(), errcode.Read)
+		return useridentity.Account{}, fail(err, user.Type(), errcode.Read)
 	}
 	if !found {
 		return useridentity.Account{}, useridentity.ErrDenied
 	}
 	return useridentity.Account{
-		ID:          r.ID,
-		DomainID:    r.DomainID,
-		Superadmin:  user.Role(r.Role) == user.RoleSuperadmin,
-		Active:      r.IsActive,
-		Ready:       r.State == "ready",
-		HasIdentity: r.HasIdentity,
+		ID:             r.ID,
+		DomainID:       r.DomainID,
+		Superadmin:     user.Role(r.Role) == user.RoleSuperadmin,
+		Active:         r.IsActive,
+		Ready:          r.State == "ready",
+		HasIdentity:    r.HasIdentity,
+		AwaitsApproval: r.AwaitsApproval,
 	}, nil
 }
 
@@ -205,7 +227,7 @@ func (s *Store) link(ctx context.Context, tx pgx.Tx, m member) error {
 	err = s.q.InsertUserIdentity(ctx, tx, sqlgen.InsertUserIdentityParams{
 		ID: row, AuthProviderID: m.p.ID, Issuer: m.id.Issuer, Subject: m.id.Subject, UserID: m.user, RefreshToken: token,
 	})
-	return db.TranslateError(err, user.Type(), errcode.Create)
+	return fail(err, identityType(), errcode.Create)
 }
 
 // touch records a login of a linked identity: the refresh token it brought replaces the stored one.
@@ -215,5 +237,5 @@ func (s *Store) touch(ctx context.Context, tx pgx.Tx, row uuid.UUID, id useriden
 		return err
 	}
 	err = s.q.TouchUserIdentity(ctx, tx, sqlgen.TouchUserIdentityParams{ID: row, RefreshToken: token})
-	return db.TranslateError(err, user.Type(), errcode.Update)
+	return fail(err, identityType(), errcode.Update)
 }

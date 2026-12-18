@@ -2,30 +2,32 @@ package useridentitystore
 
 import (
 	"context"
-	"time"
+	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
-	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/user"
 	"github.com/lablup/backend.ai/internal/domain/useridentity"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/useridentity/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
 // resolveWrite is the write of Resolve.
 type resolveWrite struct {
-	s       *Store
-	in      useridentity.ResolveInput
-	started time.Time
+	s  *Store
+	in useridentity.ResolveInput
 }
 
+// Record implements pipeline.LoginWriter.
+func (w *resolveWrite) Record(o outcome) pipeline.LoginRecord { return o.record() }
+
 func (w *resolveWrite) Write(ctx context.Context, tx pgx.Tx) (outcome, error) {
-	w.started = time.Now()
 	s, id := w.s, w.in.Identity
 	p, err := s.provider(ctx, tx, w.in.Provider)
 	if err != nil {
@@ -38,7 +40,7 @@ func (w *resolveWrite) Write(ctx context.Context, tx pgx.Tx) (outcome, error) {
 		AuthProviderID: p.ID, Issuer: id.Issuer, Subject: id.Subject,
 	}))
 	if err != nil {
-		return outcome{}, db.TranslateError(err, user.Type(), errcode.Read)
+		return outcome{}, fail(err, identityType(), errcode.Read)
 	}
 	if found {
 		return w.existing(ctx, tx, member{p: p, id: id, user: linked.UserID}, linked.ID)
@@ -83,9 +85,12 @@ func (w *resolveWrite) trustedEmail(ctx context.Context, tx pgx.Tx, p useridenti
 	if !p.TrustsEmail(id) {
 		return outcome{}, useridentity.ErrDenied
 	}
+	if err := s.lock(ctx, tx, "email", strings.ToLower(id.Profile.Email)); err != nil {
+		return outcome{}, err
+	}
 	owner, found, err := db.Optional(s.q.FindUserByEmail(ctx, tx, id.Profile.Email))
 	if err != nil {
-		return outcome{}, db.TranslateError(err, user.Type(), errcode.Read)
+		return outcome{}, fail(err, user.Type(), errcode.Read)
 	}
 	if !found {
 		return outcome{}, useridentity.ErrDenied
@@ -118,31 +123,42 @@ func (w *resolveWrite) create(ctx context.Context, tx pgx.Tx, p useridentity.Pro
 	if err := s.lock(ctx, tx, "username", nu.Username); err != nil {
 		return outcome{}, err
 	}
-	if err := s.lock(ctx, tx, "email", nu.Email); err != nil {
+	if err := s.lock(ctx, tx, "email", strings.ToLower(nu.Email)); err != nil {
 		return outcome{}, err
 	}
 	taken, err := s.q.NameTaken(ctx, tx, sqlgen.NameTakenParams{Username: nu.Username, Email: nu.Email})
 	if err != nil {
-		return outcome{}, db.TranslateError(err, user.Type(), errcode.Read)
+		return outcome{}, fail(err, user.Type(), errcode.Read)
 	}
 	if taken {
 		return outcome{}, useridentity.ErrConflict
 	}
 	u, err := s.users.CreateLoginUser(ctx, tx, createInput(p, id, nu))
 	if err != nil {
-		return outcome{}, err
+		return outcome{}, refused(err)
 	}
 	m := member{p: p, id: id, user: u.ID, domain: u.DomainID}
 	if err := s.link(ctx, tx, m); err != nil {
 		return outcome{}, err
 	}
-	if err := w.record(ctx, tx, p.Slug, u); err != nil {
-		return outcome{}, err
-	}
 	if err := s.sync(ctx, tx, m); err != nil {
 		return outcome{}, err
 	}
-	return outcome{result: useridentity.Result{Kind: useridentity.KindCreated, UserID: u.ID}, pending: !nu.Active}, nil
+	return outcome{
+		result:  useridentity.Result{Kind: useridentity.KindCreated, UserID: u.ID},
+		pending: !nu.Active,
+		audit:   createAudit(p, u),
+	}, nil
+}
+
+// refused is the error of the creation of the user: a unique violation is ErrConflict. Any other
+// is the template or the identity the store rejects (a domain that is not ready, a value that does
+// not fit), which is ErrDenied with the reason in the message.
+func refused(err error) error {
+	if db.UniqueViolated(err) {
+		return useridentity.ErrConflict
+	}
+	return fmt.Errorf("%w: %v", useridentity.ErrDenied, err)
 }
 
 // createInput is the input of the creation of an administrator with the values of the template.
@@ -162,36 +178,16 @@ func createInput(p useridentity.Provider, id useridentity.Identity, nu userident
 	return in
 }
 
-// record writes the audit entry of the creation. The new user is the requester and the user it
-// acted as: the first login is what made it.
-func (w *resolveWrite) record(ctx context.Context, tx pgx.Tx, slug string, u user.User) error {
-	requestID, ok := requestctx.RequestIDFrom(ctx)
-	if !ok {
-		return errcode.NewSystem("audit", errcode.Create, errcode.Internal).WithMsg("the request has no request id")
+// createAudit is the entry of the creation. The new user is the requester and the user it acted
+// as (pipeline.WriteAsLogin): the first login is what made it.
+func createAudit(p useridentity.Provider, u user.User) *pipeline.LoginAudit {
+	return &pipeline.LoginAudit{
+		Operation: user.CreateOperation().Operation,
+		Kind:      audit.KindScope,
+		Targets:   []entity.RuntimeID{u.ID.Runtime()},
+		Scopes:    []entity.RuntimeID{u.DomainID.Runtime()},
+		Detail:    "first login through the login method instance " + p.Slug,
 	}
-	clientIP, ok := requestctx.ClientIPFrom(ctx)
-	if !ok {
-		return errcode.NewSystem("audit", errcode.Create, errcode.Internal).WithMsg("the request has no client address")
-	}
-	actionID, err := uuid.NewV7()
-	if err != nil {
-		return err
-	}
-	return w.s.audit.Record(ctx, tx, audit.Entry{
-		Operation:   user.CreateOperation().Operation,
-		Kind:        audit.KindScope,
-		ActionID:    actionID,
-		StartedAt:   w.started,
-		Duration:    time.Since(w.started),
-		Requester:   u.ID,
-		ActedAs:     u.ID,
-		RequestID:   requestID,
-		ClientIP:    clientIP,
-		Targets:     []entity.RuntimeID{u.ID.Runtime()},
-		Scopes:      []entity.RuntimeID{u.DomainID.Runtime()},
-		Result:      audit.Succeeded,
-		Description: "Success (first login through the login method instance " + slug + ")",
-	})
 }
 
 // linkWrite is the write of Link.
@@ -199,6 +195,9 @@ type linkWrite struct {
 	s  *Store
 	in useridentity.LinkInput
 }
+
+// Record implements pipeline.LoginWriter.
+func (w *linkWrite) Record(o outcome) pipeline.LoginRecord { return o.record() }
 
 func (w *linkWrite) Write(ctx context.Context, tx pgx.Tx) (outcome, error) {
 	s, id := w.s, w.in.Identity
@@ -216,13 +215,13 @@ func (w *linkWrite) Write(ctx context.Context, tx pgx.Tx) (outcome, error) {
 		AuthProviderID: p.ID, Issuer: id.Issuer, Subject: id.Subject,
 	}))
 	if err != nil {
-		return outcome{}, db.TranslateError(err, user.Type(), errcode.Read)
+		return outcome{}, fail(err, identityType(), errcode.Read)
 	}
 	acc, err := s.account(ctx, tx, p.ID, w.in.User)
 	if err != nil {
 		return outcome{}, err
 	}
-	m := member{p: p, id: id, user: w.in.User, domain: acc.DomainID}
+	m := member{p: p, id: id, user: w.in.User, domain: acc.DomainID, acc: acc}
 	if found {
 		return w.again(ctx, tx, m, linked)
 	}
@@ -241,11 +240,7 @@ func (w *linkWrite) again(ctx context.Context, tx pgx.Tx, m member, linked sqlge
 	if linked.UserID != m.user {
 		return outcome{}, useridentity.ErrDenied
 	}
-	acc, err := w.s.account(ctx, tx, m.p.ID, m.user)
-	if err != nil {
-		return outcome{}, err
-	}
-	if err := acc.CheckLogin(); err != nil {
+	if err := m.acc.CheckLogin(); err != nil {
 		return outcome{}, err
 	}
 	if err := w.s.touch(ctx, tx, linked.ID, m.id); err != nil {

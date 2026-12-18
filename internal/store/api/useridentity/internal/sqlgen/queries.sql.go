@@ -16,9 +16,11 @@ import (
 const findUserByEmail = `-- name: FindUserByEmail :one
 SELECT id
 FROM users
-WHERE email = $1
+WHERE lower(email) = lower($1::text)
 `
 
+// The email is compared in lower case. users.email has an index on the exact value only.
+// @sqlc-vet-disable
 func (q *Queries) FindUserByEmail(ctx context.Context, db DBTX, email string) (entity.UserID, error) {
 	row := db.QueryRow(ctx, findUserByEmail, email)
 	var id entity.UserID
@@ -28,7 +30,9 @@ func (q *Queries) FindUserByEmail(ctx context.Context, db DBTX, email string) (e
 
 const getAccount = `-- name: GetAccount :one
 SELECT u.id, u.role, u.is_active, u.state, u.domain_id,
-       EXISTS (SELECT 1 FROM user_identities i WHERE i.user_id = u.id AND i.auth_provider_id = $1) AS has_identity
+       EXISTS (SELECT 1 FROM user_identities i WHERE i.user_id = u.id AND i.auth_provider_id = $1) AS has_identity,
+       (u.updated_at = u.created_at
+        AND EXISTS (SELECT 1 FROM user_identities i WHERE i.user_id = u.id AND i.auth_provider_id = $1 AND i.created_at = u.created_at))::boolean AS awaits_approval
 FROM users u
 WHERE u.id = $2
 `
@@ -39,14 +43,17 @@ type GetAccountParams struct {
 }
 
 type GetAccountRow struct {
-	ID          entity.UserID
-	Role        string
-	IsActive    bool
-	State       string
-	DomainID    entity.DomainID
-	HasIdentity bool
+	ID             entity.UserID
+	Role           string
+	IsActive       bool
+	State          string
+	DomainID       entity.DomainID
+	HasIdentity    bool
+	AwaitsApproval bool
 }
 
+// awaits_approval: the instance created the user in its first login (the identity and the user
+// have one creation time) and no write changed the user after (updated_at is still created_at).
 func (q *Queries) GetAccount(ctx context.Context, db DBTX, arg GetAccountParams) (GetAccountRow, error) {
 	row := db.QueryRow(ctx, getAccount, arg.AuthProviderID, arg.ID)
 	var i GetAccountRow
@@ -57,6 +64,7 @@ func (q *Queries) GetAccount(ctx context.Context, db DBTX, arg GetAccountParams)
 		&i.State,
 		&i.DomainID,
 		&i.HasIdentity,
+		&i.AwaitsApproval,
 	)
 	return i, err
 }
@@ -256,7 +264,7 @@ func (q *Queries) MarkMembershipSource(ctx context.Context, db DBTX, arg MarkMem
 
 const nameTaken = `-- name: NameTaken :one
 SELECT (EXISTS (SELECT 1 FROM users AS un WHERE un.username = $1::text)
-    OR EXISTS (SELECT 1 FROM users AS ue WHERE ue.email = $2::text))::boolean AS taken
+    OR EXISTS (SELECT 1 FROM users AS ue WHERE lower(ue.email) = lower($2::text)))::boolean AS taken
 `
 
 type NameTakenParams struct {
@@ -264,27 +272,13 @@ type NameTakenParams struct {
 	Email    string
 }
 
+// The email is compared in lower case. users.email has an index on the exact value only.
+// @sqlc-vet-disable
 func (q *Queries) NameTaken(ctx context.Context, db DBTX, arg NameTakenParams) (bool, error) {
 	row := db.QueryRow(ctx, nameTaken, arg.Username, arg.Email)
 	var taken bool
 	err := row.Scan(&taken)
 	return taken, err
-}
-
-const revokeProjectRoles = `-- name: RevokeProjectRoles :exec
-DELETE FROM role_user_relations
-WHERE user_id = $1
-  AND role_id IN (SELECT id FROM roles WHERE scope_type = 'project' AND scope_id = $2)
-`
-
-type RevokeProjectRolesParams struct {
-	UserID    entity.UserID
-	ProjectID uuid.UUID
-}
-
-func (q *Queries) RevokeProjectRoles(ctx context.Context, db DBTX, arg RevokeProjectRolesParams) error {
-	_, err := db.Exec(ctx, revokeProjectRoles, arg.UserID, arg.ProjectID)
-	return err
 }
 
 const touchUserIdentity = `-- name: TouchUserIdentity :exec
