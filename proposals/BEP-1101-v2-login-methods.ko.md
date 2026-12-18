@@ -98,7 +98,7 @@ core 는 사용자 조회, 연결, 생성, 2단계, 세션, 실패 제한, 이�
 | 충돌 | 연결 없는 assertion 의 username, email 이 기존 사용자와 같으면 생성하지 않고 `deny` 와 같은 401. 연결은 `reauth_link`, `trusted_email_link` 규칙만 따름 |
 | 역할 상한 | 인스턴스 설정(기본 user). superadmin 은 부여할 수 없음 |
 | 동기화 | 출처가 그 인스턴스인 project 소속만 추가하고 제거 |
-| 재확인 | 주기(`Options`)마다 `Refresher`. 취소면 로그인 세션, CLI 토큰, 개인 토큰 취소. 외부 불통은 연속 3회(`Options`)일 때만. `Refresher` 가 없는 방식은 세션 수명까지 유지 |
+| 재확인 | 주기(`Options`)마다 `Refresher`. 취소면 로그인 세션, CLI 토큰, 개인 토큰 취소. 외부 불통은 연속 3회(`Options`)일 때만. `Refresher` 가 없는 방식은 세션 수명까지 유지. 재확인용 refresh token 은 로그인 세션별로 BEP-1065 의 방식으로 암호화해 보관 |
 | 실패 횟수 | 자격 증명 틀림은 (인스턴스, 입력 이름, client IP), 2단계 틀림은 (사용자, client IP)로 셈. password 인스턴스를 끈 동안 비밀번호 시도는 모두 내장 password id 로 셈 |
 
 기각한 대안: plugin 이 사용자를 생성(main openid). 검증, 감사, 권한 상한이 방식마다 달라집니다.
@@ -127,8 +127,8 @@ WebUI 는 방식 종류를 보지 않고 목록의 `form` 과 `LoginStep` 만 �
 - 배포: WebUI 와 API 는 같은 사이트에 둡니다. POST callback 의 시작 쿠키는 SameSite=None 입니다.
 - DB: 인증 table 3개(`auth_providers` 등)를 추가하고 이력, 실패, 소속 column 을 변경합니다.
 - BEP-1093: 출처 확인, 쿠키 SameSite, 강제 로그인, 외부 비활성화, 실패 key, SSO 형식 위치를 변경합니다.
-- BEP-1086: SAML broker, TOTP 범위, SSO 와 TOTP 형식 위치를 변경합니다.
-- BEP-1088 은 SSO, TOTP 계약 위치를, BEP-1096 은 인증 hook row 제거를 변경합니다.
+- BEP-1083, 1084, 1085, 1086: SAML, TOTP 범위, SSO 와 TOTP 의 위치를 변경합니다.
+- BEP-1088 은 계약 위치와 로그인 webhook 실패 정책을, BEP-1096 은 인증 hook row 를 변경합니다.
 
 ## 구현 순서
 

@@ -38,7 +38,7 @@ The v2 Go API runs with standard operations, an error format, scope, events and 
 - plugin, agent contract, app access: covered by BEP-1088, BEP-1089 and BEP-1092.
 - Receiving reports: covered by BEP-1089.
 - Token check and upload offset of Storage Proxy: covered by a v2 Storage Proxy BEP to be added later.
-- SSO and TOTP implementation and per-method formats: decided in the worker attach phase (BAI-1013).
+- SSO and TOTP implementation and per-method formats: decided in BEP-1101.
 - GQL subscription and SSE: v2 has none, and client polling replaces them.
 
 ## Document Index

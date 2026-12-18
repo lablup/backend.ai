@@ -24,7 +24,7 @@ v2 의 plugin 종류마다 붙이는 방식이 정해지고, 운영자가 설정
 - 가속기 plugin 의 interface, CDI, DRA: BEP-1091 에서 다룹니다.
 - Storage Proxy 의 volume backend interface: 나중에 추가할 v2 Storage Proxy BEP 에서 다룹니다.
 - 계층, `app` 조립, 금지 목록: BEP-1085 에서 다룹니다.
-- 인증의 토큰, 쿠키 세션, SSO, TOTP 계약: BEP-1084 와 BEP-1086 에서 다룹니다.
+- 인증 계약: 토큰과 쿠키 세션은 BEP-1084 와 BEP-1086, SSO 와 TOTP 는 BEP-1101 에서 다룹니다.
 - WASM 의 정식 지원: 파일럿 결과 후에 다룹니다.
 - 외부 고객이 쓰는 plugin 의 이전: 사용 현황을 확인한 후에 다룹니다.
 
@@ -46,7 +46,7 @@ v2 의 plugin 종류마다 붙이는 방식이 정해지고, 운영자가 설정
 
 | 종류 | 방식 | 이유 |
 |---|---|---|
-| 인증 | 내장 Go(OIDC, TOTP, 개인 토큰), 외부 인증 서비스는 webhook | 요청마다 호출하는 경로 |
+| 인증 | 내장 Go(OIDC, TOTP, 개인 토큰), 외부 인증 서비스는 webhook | 로그인과 토큰 확인 때 호출하는 경로 |
 | 가속기 | 내장 Go, 제조사는 go-plugin | 노드의 장치와 드라이버에 접근(BEP-1091) |
 | 네트워크 | 내장 Go(overlay, host), 필요하면 go-plugin | 컨테이너 네트워크 조작, 세션마다 호출 |
 | scheduler, agent selector | 내장 Go 전략, WASM 파일럿 | 메모리의 snapshot 으로 결정만 내림 |

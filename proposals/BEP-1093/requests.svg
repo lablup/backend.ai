@@ -25,7 +25,7 @@
 <text class="s" x="120.0" y="144" text-anchor="middle">Continues to authentication</text>
 <text class="s" x="120.0" y="162" text-anchor="middle">Other origins are rejected</text>
 <rect class="box" x="240" y="104" width="200" height="72" rx="10"/>
-<text class="t" x="340.0" y="126" text-anchor="middle">User and client IP</text>
+<text class="t" x="340.0" y="126" text-anchor="middle">Per failure key</text>
 <text class="s" x="340.0" y="144" text-anchor="middle">Blocked over the limit</text>
 <text class="s" x="340.0" y="162" text-anchor="middle">Whole user: response delayed</text>
 <rect class="box" x="460" y="104" width="200" height="72" rx="10"/>

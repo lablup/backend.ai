@@ -33,7 +33,7 @@ Each v2 plugin kind has a defined way to attach, operators deploy plugins throug
 - The accelerator plugin interface, CDI and DRA: covered by BEP-1091.
 - The volume backend interface of the Storage Proxy: covered by a v2 Storage Proxy BEP to be added later.
 - Layers, `app` assembly and the forbidden list: covered by BEP-1085.
-- The authentication contracts for tokens, cookie sessions, SSO and TOTP: covered by BEP-1084 and BEP-1086.
+- Authentication contracts: tokens and cookie sessions are in BEP-1084 and BEP-1086, SSO and TOTP in BEP-1101.
 - Official WASM support: handled after the pilot result.
 - Migration of plugins that external customers use: handled after the usage is confirmed.
 
@@ -55,7 +55,7 @@ Each kind chooses among built-in Go, a go-plugin subprocess and an HTTP webhook,
 
 | Kind | Mechanism | Reason |
 |---|---|---|
-| Authentication | Built-in Go (OIDC, TOTP, personal token), webhook for an external authentication service | Path called on every request |
+| Authentication | Built-in Go (OIDC, TOTP, personal token), webhook for an external authentication service | Path called at login and token checks |
 | Accelerator | Built-in Go, go-plugin for vendors | Accesses the devices and drivers of the node (BEP-1091) |
 | Network | Built-in Go (overlay, host), go-plugin if needed | Manipulates the container network, called per session |
 | Scheduler, agent selector | Built-in Go strategies, WASM pilot | Decides only, from an in-memory snapshot |

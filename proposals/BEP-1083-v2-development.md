@@ -77,7 +77,7 @@ A language-independent API contract test checks the Python and Go versions again
 |---|---|---|
 | 1. Foundation | BEP-1084, this BEP revision, initial setup | One entity passes REST, GQL, service, store, migration, the 4 test kinds, depguard (BEP-1085) and the PR gate |
 | 2. Whole API | Move every entity onto the frame of the foundation stage. The api records the intent in the DB (including the event and authentication frames) | The WebUI `v2` branch compiles with relay-compiler against the Go schema, and the API rows of the scenarios pass |
-| 3. Worker attachment | On the worker frame, one reconciler at a time (runtime: fake → Kubernetes → bare-metal), reporter, Storage Proxy, SSO and TOTP (on the authentication frame of the whole API stage). The Go CLI runs in parallel in a separate Epic | The scenario rows of each reconciler pass |
+| 3. Worker attachment | On the worker frame, one reconciler at a time (runtime: fake → Kubernetes → bare-metal), reporter, Storage Proxy. SSO and TOTP run separately in BEP-1101 (BAI-2489). The Go CLI runs in parallel in a separate Epic | The scenario rows of each reconciler pass |
 | 4. Verification and transition | All scenarios (`tests/integration/`), load, `migrate`, Helm chart, documents, `v2` → `main` transition | All scenarios and the upgrade scenario pass, and `v2` lands on `main` as a merge commit |
 
 Go provides only the v2 API, and the checks below verify WebUI compatibility.
@@ -117,7 +117,7 @@ The transition follows the order below, and merge and release are separate.
 2. PR gate (foundation stage): DB tests block a PR (BAI-1700)
 3. WebUI compatibility check (foundation stage): the schema diff report and the `relay-compiler` run work (BAI-1704)
 4. Whole API stage: the WebUI `v2` branch compiles with `relay-compiler` against the Go schema (BAI-1012)
-5. Worker attachment stage: reconcilers pass their scenario rows, and SSO and TOTP work (BAI-1013)
+5. Worker attachment stage: reconcilers pass scenario rows (BAI-1013). SSO and TOTP run separately in BEP-1101 (BAI-2489)
 6. Storage Proxy (worker attachment stage): the scenario rows pass (BAI-1014)
 7. Verification and transition stage: all scenarios pass, then `v2` lands on `main` (issue TBD)
 

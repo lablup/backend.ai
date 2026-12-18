@@ -51,7 +51,7 @@
 | 변경 | superadmin API, 감사 기록. 다른 api replica 는 NOTIFY 로 받음 |
 | 목록 | 꺼진 entity extension 은 빠짐. superadmin 은 켜짐 상태와 함께 모두 봄 |
 | 쓰기 | 꺼진 entity extension 으로 row 를 만들거나 entity extension 을 변경하면 400 |
-| 기존 row | 남고 그 entity extension 의 동작(registry rescan, 인증 hook)은 건너뜀. 응답에 꺼짐으로 보임 |
+| 기존 row | 남고 그 entity extension 의 동작(registry rescan, 인증 provider 의 로그인)은 건너뜀. 응답에 꺼짐으로 보임 |
 | 끌 수 없는 entity extension | 끄는 요청은 400 |
 
 기각한 대안: 내장 entity extension 은 모양마다 column 과 CHECK, plugin 은 `plugin` column. 검증과 API 가 두 벌이 되고 내장 entity extension 을 plugin 으로 옮기면 column 이 변경됩니다(Kubernetes in-tree volume 의 CSI migration).
@@ -83,7 +83,7 @@
 | storage | object storage, vfs, storage proxy volume |
 | notification channel, idle checker | webhook, email. session lifetime, network, utilization |
 | 배포 전략 | rolling, blue green |
-| 인증 provider, 인증 hook | 로컬 비밀번호, OIDC, SAML, LDAP, webhook. hook 은 호출 지점과 순서가 공통 column |
+| 인증 provider | 로컬 비밀번호, OIDC, SAML, LDAP, webhook |
 | scheduling profile | scheduler, agent selector(BEP-1098) |
 
 기각한 대안: entity extension 마다 1:1 테이블(main 의 artifact registry). entity extension 을 더할 때마다 테이블과 조인이 늘고 plugin entity extension 은 테이블을 만들 수 없습니다.
