@@ -33,6 +33,17 @@ func read[T any](ctx context.Context, s *Store, what string, r pipeline.PublicRe
 	return v, nil
 }
 
+// writeLogin runs w as a pipeline.WriteAsLogin: the entries of its record and the write position of
+// its user are the pipeline's.
+func writeLogin[T any](ctx context.Context, s *Store, what string, w pipeline.LoginWriter[T]) (T, error) {
+	v, err := pipeline.WriteAsLogin(ctx, s.env, w)
+	if err != nil {
+		var zero T
+		return zero, fmt.Errorf("login store: %s: %w", what, err)
+	}
+	return v, nil
+}
+
 // write runs w as a pipeline.WriteAsWorker: the proof of the request is in the body, a verified
 // credential, a challenge or the session cookie.
 func write[T any](ctx context.Context, s *Store, what string, w pipeline.WorkerWriter[T]) (T, error) {

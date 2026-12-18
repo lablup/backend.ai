@@ -1,6 +1,7 @@
 package loginstore_test
 
 import (
+	"context"
 	"crypto/rand"
 	"net/netip"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/login"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	loginstore "github.com/lablup/backend.ai/internal/store/api/login"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -25,6 +27,13 @@ func newStore(t *testing.T) (*loginstore.Store, *pgxpool.Pool) {
 		t.Fatal(err)
 	}
 	return s, pool
+}
+
+// requestCtx has the request id and the client address a login audit entry needs.
+func requestCtx(t *testing.T) context.Context {
+	t.Helper()
+	ctx := requestctx.WithRequestID(t.Context(), "request-1")
+	return requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
 }
 
 func exec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
@@ -236,7 +245,7 @@ func TestANewPasswordRevokesTheOtherSessions(t *testing.T) {
 	hash := secret(t)
 	now := time.Now()
 	newHash := "pbkdf2_sha256$1$aa$cc"
-	done, err := s.Complete(t.Context(), login.Completion{
+	done, err := s.Complete(requestCtx(t), login.Completion{
 		UserID: user, ProviderID: inst.ID, Now: now, SessionTokenHash: hash, SessionExpiresAt: now.Add(time.Hour), NewPasswordHash: &newHash,
 	})
 	if err != nil || !done.Created {
@@ -311,7 +320,7 @@ func TestAPasswordChangeWritesNoHistoryRowOfItsOwn(t *testing.T) {
 	inst := provider(t, s)
 	now := time.Now()
 	newHash := "pbkdf2_sha256$1$aa$cc"
-	done, err := s.Complete(t.Context(), login.Completion{
+	done, err := s.Complete(requestCtx(t), login.Completion{
 		UserID: user, ProviderID: inst.ID, Now: now, SessionTokenHash: secret(t), SessionExpiresAt: now.Add(time.Hour), NewPasswordHash: &newHash,
 	})
 	if err != nil || !done.Created {
@@ -321,5 +330,10 @@ func TestAPasswordChangeWritesNoHistoryRowOfItsOwn(t *testing.T) {
 	err = pool.QueryRow(t.Context(), `SELECT count(*) FILTER (WHERE result = 'revoked_by_user'), count(*) FILTER (WHERE result = 'success') FROM login_history WHERE user_id = $1`, user.UUID()).Scan(&revoked, &success)
 	if err != nil || revoked != 0 || success != 1 {
 		t.Errorf("revoked_by_user rows = %d, success rows = %d, %v; want 0 and 1", revoked, success, err)
+	}
+	var entries int
+	err = pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_logs WHERE action_name = 'update_user' AND triggered_by = $1 AND acted_as = $1 AND status = 'success'`, user.UUID()).Scan(&entries)
+	if err != nil || entries != 1 {
+		t.Errorf("update_user audit entries = %d, %v; want 1", entries, err)
 	}
 }

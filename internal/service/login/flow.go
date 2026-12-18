@@ -19,6 +19,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/loginfailure"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/user"
+	"github.com/lablup/backend.ai/internal/domain/useridentity"
 )
 
 // Deps are what the app builds once and gives the login.
@@ -31,8 +32,11 @@ type Deps struct {
 	// source of the secrets and the clock of the login too.
 	Env authplugin.Env
 	// Hasher makes the hash of a new password.
-	Hasher  user.PasswordHasher
-	Options login.Options
+	Hasher user.PasswordHasher
+	// Identities resolves the external identity of a method that redirects to an IdP. Those
+	// kinds answer 501 until their plugins land, so no step reads it yet.
+	Identities useridentity.Resolver
+	Options    login.Options
 }
 
 // Flow is the login of core. Build it with New.

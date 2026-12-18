@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/login"
+	"github.com/lablup/backend.ai/internal/store/api/audit"
 	"github.com/lablup/backend.ai/internal/store/api/login/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -21,14 +22,13 @@ import (
 // Deps are the objects the app builds once and shares with the other stores.
 type Deps struct {
 	Pools *db.Pools
-	// Positions records the write position of a user whose data a login changed.
+	// Positions records the write position of the user of a login write.
 	Positions *writepos.Recorder
 }
 
 // Store runs the operations of the login. Build it with New.
 type Store struct {
 	env pipeline.Env
-	pos *writepos.Recorder
 	q   *sqlgen.Queries
 }
 
@@ -40,7 +40,7 @@ func New(d Deps) (*Store, error) {
 	if d.Positions == nil {
 		return nil, errors.New("login store: Positions is required")
 	}
-	return &Store{env: pipeline.Env{Pools: d.Pools}, pos: d.Positions, q: sqlgen.New()}, nil
+	return &Store{env: pipeline.Env{Pools: d.Pools, Audit: audit.New(), Positions: d.Positions}, q: sqlgen.New()}, nil
 }
 
 // found is the result of a read that may match no row.

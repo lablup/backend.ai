@@ -11,8 +11,10 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/login"
+	"github.com/lablup/backend.ai/internal/domain/user"
+	"github.com/lablup/backend.ai/internal/store/api/audit"
 	"github.com/lablup/backend.ai/internal/store/api/login/internal/sqlgen"
-	"github.com/lablup/backend.ai/internal/store/api/writepos"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 )
 
 // IssueChallenge stores a challenge. The challenges of the same login-start cookie are removed
@@ -160,22 +162,31 @@ func (w revokeSession) Write(ctx context.Context, tx pgx.Tx) (bool, error) {
 	return true, history.write(ctx, login.HistoryLogout, "", 1)
 }
 
-// Complete ends a login in one transaction on the primary. A new password also records the write
-// position of the user, so the next read of the user sees it.
+// Complete ends a login in one transaction on the primary as a pipeline.WriteAsLogin. The record
+// names the user, so the pipeline records the write position of the user, and a new password has
+// the audit entry of the update of the user.
 func (s *Store) Complete(ctx context.Context, c login.Completion) (login.Completed, error) {
-	done, err := write(ctx, s, "complete a login", completion{s: s, c: c})
-	if err != nil {
-		return login.Completed{}, err
-	}
-	if c.NewPasswordHash != nil {
-		s.pos.Record(ctx, s.env.Pools.Primary(), writepos.Written{User: c.UserID})
-	}
-	return done, nil
+	return writeLogin(ctx, s, "complete a login", completion{s: s, c: c})
 }
 
 type completion struct {
 	s *Store
 	c login.Completion
+}
+
+// Record names the user of the login and, for a new password, the update of the user: the entry of
+// the change of the user a login made.
+func (w completion) Record(login.Completed) pipeline.LoginRecord {
+	rec := pipeline.LoginRecord{User: w.c.UserID}
+	if w.c.NewPasswordHash != nil {
+		rec.Audits = []pipeline.LoginAudit{{
+			Operation: user.UpdateOperation().Operation,
+			Kind:      audit.KindSingleEntity,
+			Targets:   []entity.RuntimeID{w.c.UserID.Runtime()},
+			Detail:    "password changed by the login",
+		}}
+	}
+	return rec
 }
 
 func (w completion) Write(ctx context.Context, tx pgx.Tx) (login.Completed, error) {

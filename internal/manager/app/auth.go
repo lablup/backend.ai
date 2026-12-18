@@ -46,9 +46,13 @@ func (s *authSlot) build(d storeDeps) error {
 	if err := authplugin.Register(d.authKinds, loginservice.NewPasswordProvider(store)); err != nil {
 		return err
 	}
+	identities, err := slotOf[*userIdentitySlot](d)
+	if err != nil {
+		return err
+	}
 	s.flow, err = loginservice.New(loginservice.Deps{
 		Store: store, Failures: failureCounter{store: failures}, Registry: d.authKinds, Env: d.authEnv,
-		Hasher: userstore.PBKDF2Hasher{}, Options: login.DefaultOptions(),
+		Hasher: userstore.PBKDF2Hasher{}, Identities: identities.store, Options: login.DefaultOptions(),
 	})
 	return err
 }
