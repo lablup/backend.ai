@@ -2,8 +2,10 @@
 // server uses. A method runs one operation as one transaction through
 // internal/store/api/pipeline: the gate decides, the body reads, calls the rule functions of
 // internal/domain/authprovider and writes, and the audit record of a write commits with it.
-// There is no service layer. The instance is a global entity: every operation needs the
-// global bit.
+// The instance is a global entity: every operation needs the global bit. What the store cannot
+// do with the database alone is in internal/service/authprovider: the connection test (Tester,
+// which takes TestTarget) and the form of a kind (Addresser, which the store takes as the domain
+// interface authprovider.Addresser).
 //
 //   - Create is a row.Create spec: the row, its group projects, the permission graph node and
 //     the global scope that owns and governs the instance. The settings and the secret are
