@@ -4,12 +4,14 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/runtimeobject"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/deployment/internal/sqlgen"
@@ -36,6 +38,7 @@ func (s *Store) scaleScan(ctx context.Context, db sqlgen.DBTX, from deployment.G
 // creation stops the group and writes its failure row.
 func (s *Store) ScaleGroups(ctx context.Context, from deployment.GroupState, ids []deployment.ReplicaGroupID) (deployment.Scaled, error) {
 	var out deployment.Scaled
+	var wakes []entity.Type
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		locked, err := s.q.LockReplicaGroups(ctx, tx, sqlgen.LockReplicaGroupsParams{Ids: groupUUIDs(ids), FromState: string(from)})
 		if err != nil {
@@ -55,6 +58,9 @@ func (s *Store) ScaleGroups(ctx context.Context, from deployment.GroupState, ids
 		if err != nil {
 			return fmt.Errorf("read the replica groups to scale: %w", err)
 		}
+		if err := s.lockCreators(ctx, tx, facts); err != nil {
+			return err
+		}
 		var c history.Changes
 		var ended []history.StateChange
 		for _, f := range facts {
@@ -64,6 +70,7 @@ func (s *Store) ScaleGroups(ctx context.Context, from deployment.GroupState, ids
 			}
 			c.States = append(c.States, made.changes...)
 			ended = append(ended, made.ended...)
+			wakes = append(wakes, made.wakes...)
 			id := groupIDs([]uuid.UUID{f.ID})[0]
 			if made.rejected != nil {
 				out.Rejected = append(out.Rejected, id)
@@ -80,10 +87,46 @@ func (s *Store) ScaleGroups(ctx context.Context, from deployment.GroupState, ids
 	if err != nil {
 		return deployment.Scaled{}, err
 	}
-	if len(out.Changed) > 0 {
+	if len(out.Changed) > 0 || len(wakes) > 0 {
 		s.notify(replicaType(), deploymentType())
 	}
+	s.notify(slices.Compact(slices.SortedFunc(slices.Values(wakes), func(a, b entity.Type) int { return cmp.Compare(string(a), string(b)) }))...)
 	return out, nil
+}
+
+// lockCreators takes the locks of the session creations of the owners of every group that
+// creates a replica, in one call that sorts the ids. The session create of the API server takes
+// the same locks the same way, so the two never wait for each other in a cycle. The locks of a
+// creation inside it are already held; an advisory lock stays until the transaction ends, also
+// when the savepoint of a refused creation is rolled back. The lock of a domain stays until the
+// transaction of the batch ends, so every other session creation of that domain waits for the batch. A
+// group that only ends replicas takes none.
+func (s *Store) lockCreators(ctx context.Context, tx pgx.Tx, facts []sqlgen.GroupScaleFactsRow) error {
+	var ids []uuid.UUID
+	for _, f := range facts {
+		plan := planOf(f)
+		if plan.CreateCurrent+plan.CreateTarget == 0 {
+			continue
+		}
+		ids = append(ids, f.OwnerID.UUID(), f.ProjectID.UUID(), f.DomainID.UUID())
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	if err := s.q.LockSessionCreateOwners(ctx, tx, ids); err != nil {
+		return fmt.Errorf("lock the owners of the sessions to create: %w", err)
+	}
+	return nil
+}
+
+// planOf is the scale plan of a replica group.
+func planOf(f sqlgen.GroupScaleFactsRow) deployment.ScalePlan {
+	return deployment.PlanScale(deployment.ScaleInput{
+		Want:        deployment.Counts{Current: f.DesiredCurrentReplicaCount, Target: f.DesiredTargetReplicaCount},
+		Live:        deployment.Counts{Current: f.LiveCurrent, Target: f.LiveTarget},
+		FillCurrent: f.State == string(deployment.GroupReady) || !f.TargetRevisionID.Valid,
+		HasTarget:   f.TargetRevisionID.Valid,
+	})
 }
 
 // rejection is the reason a session creation was refused.
@@ -100,16 +143,13 @@ type scaled struct {
 	rejected *rejection
 	changes  []history.StateChange
 	ended    []history.StateChange
+	// wakes are the entity types the sessions made by the group have work for.
+	wakes []entity.Type
 }
 
 // scaleGroup creates and ends the replicas of one group.
 func (s *Store) scaleGroup(ctx context.Context, tx pgx.Tx, f sqlgen.GroupScaleFactsRow) (scaled, error) {
-	plan := deployment.PlanScale(deployment.ScaleInput{
-		Want:        deployment.Counts{Current: f.DesiredCurrentReplicaCount, Target: f.DesiredTargetReplicaCount},
-		Live:        deployment.Counts{Current: f.LiveCurrent, Target: f.LiveTarget},
-		FillCurrent: f.State == string(deployment.GroupReady) || !f.TargetRevisionID.Valid,
-		HasTarget:   f.TargetRevisionID.Valid,
-	})
+	plan := planOf(f)
 	var out scaled
 	stopped, err := s.stop(ctx, tx, f, plan)
 	if err != nil {
@@ -126,6 +166,7 @@ func (s *Store) scaleGroup(ctx context.Context, tx pgx.Tx, f sqlgen.GroupScaleFa
 				return scaled{}, err
 			}
 			out.changes = append(out.changes, made.change)
+			out.wakes = append(out.wakes, made.wakes...)
 			if made.rejected != nil {
 				out.rejected = made.rejected
 				out.ended = append(out.ended, made.ended)
@@ -171,6 +212,7 @@ type created struct {
 	rejected *rejection
 	change   history.StateChange
 	ended    history.StateChange
+	wakes    []entity.Type
 }
 
 // create makes one replica and then its session in a savepoint. A refusal of the session
@@ -188,11 +230,13 @@ func (s *Store) create(ctx context.Context, tx pgx.Tx, f sqlgen.GroupScaleFactsR
 		return created{}, err
 	}
 	in.ReplicaID = replica
-	rejected, err := s.createSession(ctx, tx, in)
+	res, err := s.createSession(ctx, tx, in)
 	if err != nil {
 		return out, err
 	}
+	rejected := res.rejected
 	if rejected == nil {
+		out.wakes = res.wakes
 		key := runtimeobject.ObjectKey{Kind: deployment.HealthCheckObjectKind, ID: id.String()}
 		if _, err := s.objects.Register(ctx, tx, key, replica.Runtime()); err != nil {
 			return created{}, fmt.Errorf("register the health check of the replica %s: %w", id, err)
@@ -208,25 +252,31 @@ func (s *Store) create(ctx context.Context, tx pgx.Tx, f sqlgen.GroupScaleFactsR
 	return out, nil
 }
 
-// createSession makes the session of a replica in a savepoint and returns the reason it was
-// refused, or nil.
-func (s *Store) createSession(ctx context.Context, tx pgx.Tx, in deployment.ReplicaSession) (*rejection, error) {
+// sessionMade is what the session creation of a replica did: the reason it was refused, or the
+// entity types the session made has work for.
+type sessionMade struct {
+	rejected *rejection
+	wakes    []entity.Type
+}
+
+// createSession makes the session of a replica in a savepoint.
+func (s *Store) createSession(ctx context.Context, tx pgx.Tx, in deployment.ReplicaSession) (sessionMade, error) {
 	sp, err := tx.Begin(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("begin the session of the replica %s: %w", in.ReplicaID, err)
+		return sessionMade{}, fmt.Errorf("begin the session of the replica %s: %w", in.ReplicaID, err)
 	}
 	defer func() { _ = sp.Rollback(ctx) }()
 	res, err := s.collab.Sessions.Create(ctx, sp, in)
 	if err != nil {
-		return nil, fmt.Errorf("create the session of the replica %s: %w", in.ReplicaID, err)
+		return sessionMade{}, fmt.Errorf("create the session of the replica %s: %w", in.ReplicaID, err)
 	}
 	if res.Rejected != "" {
-		return &rejection{code: cmp.Or(res.Code, deployment.CodeReplicaRejected), message: res.Rejected}, nil
+		return sessionMade{rejected: &rejection{code: cmp.Or(res.Code, deployment.CodeReplicaRejected), message: res.Rejected}}, nil
 	}
 	if err := sp.Commit(ctx); err != nil {
-		return nil, fmt.Errorf("keep the session of the replica %s: %w", in.ReplicaID, err)
+		return sessionMade{}, fmt.Errorf("keep the session of the replica %s: %w", in.ReplicaID, err)
 	}
-	return nil, nil
+	return sessionMade{wakes: append([]entity.Type{sessionType()}, res.Wakes...)}, nil
 }
 
 // sessionInput reads the revision of a replica group and builds what the session creation

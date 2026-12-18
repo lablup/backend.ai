@@ -67,7 +67,7 @@ input AddDeploymentRevisionInput {
   """
   resourceSlots: [ResourceSlotQuantityInput!] = null
   """
-  Resource options, names and values.
+  Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.
   """
   resourceOpts: JSON = null
   """
@@ -6556,7 +6556,7 @@ input CreateDeploymentRevisionPresetInput {
   """
   clusterSize: Int = null
   """
-  Resource options, names and values.
+  Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.
   """
   resourceOpts: JSON = null
   """
@@ -8852,7 +8852,7 @@ type DeploymentRevision implements Node {
   """
   clusterSize: Int!
   """
-  Resource options, names and values.
+  Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.
   """
   resourceOpts: JSON!
   """
@@ -9056,7 +9056,7 @@ type DeploymentRevisionPreset implements Node {
   """
   clusterSize: Int!
   """
-  Resource options, names and values.
+  Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.
   """
   resourceOpts: JSON!
   """
@@ -11694,7 +11694,7 @@ input InitialDeploymentRevisionInput {
   """
   resourceSlots: [ResourceSlotQuantityInput!] = null
   """
-  Resource options, names and values.
+  Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.
   """
   resourceOpts: JSON = null
   """
@@ -27067,7 +27067,7 @@ input UpdateDeploymentRevisionPresetInput {
   """
   clusterSize: Int = null
   """
-  Resource options, names and values.
+  Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.
   """
   resourceOpts: JSON = null
   """

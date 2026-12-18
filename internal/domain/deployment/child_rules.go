@@ -9,6 +9,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/resourceopts"
 )
 
 // Limits of the inputs of the rows of a deployment.
@@ -124,10 +125,25 @@ func (in RevisionInput) Validate(op errcode.Operation) error {
 	if g := in.TerminationGracePeriod; g != nil && *g < 0 {
 		return invalid(op, "terminationGracePeriod is 0 or more")
 	}
-	for name, raw := range map[string][]byte{"resourceOpts": in.ResourceOpts, "environ": in.Environ} {
-		if err := checkTextObject(op, name, raw); err != nil {
-			return err
-		}
+	if err := checkResourceOpts(op, in.ResourceOpts); err != nil {
+		return err
+	}
+	return checkTextObject(op, "environ", in.Environ)
+}
+
+// CheckResourceOpts checks the resource options of a revision made of a preset and a request:
+// the rule of the request, applied again to the merged value, so a preset made before the rule
+// cannot give a revision options the worker rejects.
+func CheckResourceOpts(op errcode.Operation, raw []byte) error { return checkResourceOpts(op, raw) }
+
+// checkResourceOpts checks that raw, when set, is a JSON object of text values whose only key
+// is shmem with a size, the rule the worker applies when it makes the session of a replica.
+func checkResourceOpts(op errcode.Operation, raw []byte) error {
+	if err := checkTextObject(op, "resourceOpts", raw); err != nil {
+		return err
+	}
+	if _, err := resourceopts.Shmem(raw); err != nil {
+		return invalid(op, "resourceOpts: "+err.Error())
 	}
 	return nil
 }

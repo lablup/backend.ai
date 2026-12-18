@@ -1049,3 +1049,8 @@ WHERE r.state = 'terminating'
     )
 ORDER BY r.id
 LIMIT @lim;
+
+-- name: LockSessionCreateOwners :exec
+-- The lock of the session creations of the owners, the same as the session create of the API server takes. The ids are locked in order.
+SELECT pg_advisory_xact_lock(hashtextextended('session_create:' || x.id::text, 0))
+FROM (SELECT DISTINCT unnest(@owner_ids::uuid[]) AS id ORDER BY 1) AS x;

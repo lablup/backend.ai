@@ -10,7 +10,11 @@
 //     writes the effect and records the change once. A force ends the replica groups, the
 //     replicas and the sessions of the deployments in the same transaction.
 //   - A write wakes the Machines of the other types after the commit.
-//   - Sessions makes and ends the sessions of the replicas inside the transaction of the store.
+//   - Sessions makes and ends the sessions of the replicas inside the transaction of the store
+//     (`workersession.ReplicaSessions`). After the commit the store wakes the Machines of the
+//     sessions for the sessions a scale made, also in a group that was refused after it made one,
+//     and the Machines of the networks and the user directories the creations report. A scale
+//     locks the owners of every group that creates a replica once, sorted, before it creates.
 //     Metrics and Routes are optional: an Action that needs one is served only when it is set.
 //   - AutoScale reads the metric of the cooled rules of a deployment outside the transaction, in
 //     order, until a rule changes the count. A rule whose metric cannot be read is skipped. A

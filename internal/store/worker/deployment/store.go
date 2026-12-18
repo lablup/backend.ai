@@ -151,6 +151,9 @@ func groupType() entity.Type { return deployment.ReplicaGroupKind{}.Type() }
 
 func replicaType() entity.Type { return deployment.ReplicaKind{}.Type() }
 
+// sessionType is the type of the sessions the store makes and ends.
+func sessionType() entity.Type { return entity.SessionKind{}.Type() }
+
 // notify marks the Machines of types after the commit: a write of one type is read by the
 // Steps of the others.
 func (s *Store) notify(types ...entity.Type) {

@@ -62,7 +62,7 @@ type AddDeploymentRevisionInput struct {
 	ClusterSize *int `json:"clusterSize,omitempty" validate:"omitnil,min=1"`
 	// The resources of the revision.
 	ResourceSlots []*ResourceSlotQuantityInput `json:"resourceSlots,omitempty" validate:"omitnil,dive"`
-	// Resource options, names and values.
+	// Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.
 	ResourceOpts any `json:"resourceOpts,omitempty"`
 	// Environment variables, names and text values.
 	Environ any `json:"environ,omitempty"`
@@ -3984,7 +3984,7 @@ type CreateDeploymentRevisionPresetInput struct {
 	ClusterMode *ClusterMode `json:"clusterMode,omitempty"`
 	// Number of nodes, 1 or more. Default 1.
 	ClusterSize *int `json:"clusterSize,omitempty" validate:"omitnil,min=1"`
-	// Resource options, names and values.
+	// Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.
 	ResourceOpts any `json:"resourceOpts,omitempty"`
 	// The resources.
 	ResourceSlots []*ResourceSlotQuantityInput `json:"resourceSlots,omitempty" validate:"omitnil,dive"`
@@ -5250,7 +5250,7 @@ type DeploymentRevision struct {
 	ClusterMode ClusterMode `json:"clusterMode"`
 	// Number of nodes.
 	ClusterSize int `json:"clusterSize"`
-	// Resource options, names and values.
+	// Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.
 	ResourceOpts any `json:"resourceOpts"`
 	// The resources of the revision.
 	ResourceSlots []*ResourceSlotQuantity `json:"resourceSlots"`
@@ -5369,7 +5369,7 @@ type DeploymentRevisionPreset struct {
 	ClusterMode ClusterMode `json:"clusterMode"`
 	// Number of nodes of the cluster, 1 or more.
 	ClusterSize int `json:"clusterSize"`
-	// Resource options, names and values.
+	// Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.
 	ResourceOpts any `json:"resourceOpts"`
 	// The resources of the revision.
 	ResourceSlots []*ResourceSlotQuantity `json:"resourceSlots"`
@@ -6929,7 +6929,7 @@ type InitialDeploymentRevisionInput struct {
 	ClusterSize *int `json:"clusterSize,omitempty" validate:"omitnil,min=1"`
 	// The resources of the revision.
 	ResourceSlots []*ResourceSlotQuantityInput `json:"resourceSlots,omitempty" validate:"omitnil,dive"`
-	// Resource options, names and values.
+	// Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.
 	ResourceOpts any `json:"resourceOpts,omitempty"`
 	// Environment variables, names and text values.
 	Environ any `json:"environ,omitempty"`
@@ -15980,7 +15980,7 @@ type UpdateDeploymentRevisionPresetInput struct {
 	ClusterMode *ClusterMode `json:"clusterMode,omitempty"`
 	// Number of nodes, 1 or more.
 	ClusterSize *int `json:"clusterSize,omitempty" validate:"omitnil,min=1"`
-	// Resource options, names and values.
+	// Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.
 	ResourceOpts any `json:"resourceOpts,omitempty"`
 	// The resources.
 	ResourceSlots []*ResourceSlotQuantityInput `json:"resourceSlots,omitempty" validate:"omitnil,dive"`

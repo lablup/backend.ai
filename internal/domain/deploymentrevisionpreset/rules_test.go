@@ -22,10 +22,26 @@ func TestCreateInputChecks(t *testing.T) {
 	long := strings.Repeat("a", deploymentrevisionpreset.MaxNameLength+1)
 	zero := int32(0)
 	for name, mutate := range map[string]func(*deploymentrevisionpreset.CreateInput){
-		"an empty name":               func(in *deploymentrevisionpreset.CreateInput) { in.Name = "" },
-		"a long name":                 func(in *deploymentrevisionpreset.CreateInput) { in.Name = long },
-		"a cluster size of 0":         func(in *deploymentrevisionpreset.CreateInput) { in.ClusterSize = &zero },
-		"environ that is a list":      func(in *deploymentrevisionpreset.CreateInput) { in.Environ = json.RawMessage(`["a"]`) },
+		"an empty name":          func(in *deploymentrevisionpreset.CreateInput) { in.Name = "" },
+		"a long name":            func(in *deploymentrevisionpreset.CreateInput) { in.Name = long },
+		"a cluster size of 0":    func(in *deploymentrevisionpreset.CreateInput) { in.ClusterSize = &zero },
+		"environ that is a list": func(in *deploymentrevisionpreset.CreateInput) { in.Environ = json.RawMessage(`["a"]`) },
+		"resource options of another key": func(in *deploymentrevisionpreset.CreateInput) {
+			in.ResourceOpts = json.RawMessage(`{"swap": "1g"}`)
+		},
+		"a shmem that is not a size": func(in *deploymentrevisionpreset.CreateInput) {
+			in.ResourceOpts = json.RawMessage(`{"shmem": "much"}`)
+		},
+		"a shmem of half a byte": func(in *deploymentrevisionpreset.CreateInput) {
+			in.ResourceOpts = json.RawMessage(`{"shmem": "0.5"}`)
+		},
+		"a shmem of a fraction of a byte": func(in *deploymentrevisionpreset.CreateInput) {
+			in.ResourceOpts = json.RawMessage(`{"shmem": "1.3k"}`)
+		},
+		"a shmem over int64": func(in *deploymentrevisionpreset.CreateInput) {
+			in.ResourceOpts = json.RawMessage(`{"shmem": "99999999999p"}`)
+		},
+		"a shmem of 0":                func(in *deploymentrevisionpreset.CreateInput) { in.ResourceOpts = json.RawMessage(`{"shmem": "0"}`) },
 		"environ of a number":         func(in *deploymentrevisionpreset.CreateInput) { in.Environ = json.RawMessage(`{"a": 1}`) },
 		"a slot of 0":                 func(in *deploymentrevisionpreset.CreateInput) { in.Slots[0].Quantity = "0" },
 		"a negative slot":             func(in *deploymentrevisionpreset.CreateInput) { in.Slots[0].Quantity = "-1" },
@@ -58,6 +74,13 @@ func TestCreateInputChecks(t *testing.T) {
 	}
 	if err := valid().Validate(); err != nil {
 		t.Fatalf("a valid input = %v", err)
+	}
+	for _, opts := range []string{`{"shmem": "64m"}`, `{"shmem": "1073741824"}`, `{"shmem": "1.5GiB"}`} {
+		in := valid()
+		in.ResourceOpts = json.RawMessage(opts)
+		if err := in.Validate(); err != nil {
+			t.Errorf("resource options %s = %v, want valid", opts, err)
+		}
 	}
 }
 

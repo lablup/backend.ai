@@ -107,7 +107,7 @@ components:
             validate: omitnil,dive
         resource_opts:
           $ref: '#/components/schemas/JSON'
-          description: Resource options, names and values.
+          description: 'Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.'
         resource_slots:
           description: The resources.
           items:
@@ -941,7 +941,7 @@ components:
           type: integer
         resource_opts:
           $ref: '#/components/schemas/JSON'
-          description: Resource options, names and values.
+          description: 'Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.'
         resource_slots:
           description: The resources.
           items:

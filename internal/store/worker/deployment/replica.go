@@ -282,5 +282,8 @@ func (s *Store) TerminateSessions(ctx context.Context, ids []deployment.ReplicaI
 	if err != nil {
 		return nil, err
 	}
+	if len(asked) > 0 {
+		s.notify(sessionType())
+	}
 	return replicaIDs(asked), nil
 }

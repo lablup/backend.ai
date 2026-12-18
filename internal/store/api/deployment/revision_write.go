@@ -144,6 +144,9 @@ func (s *Store) resolveRevision(ctx context.Context, tx pgx.Tx, op errcode.Opera
 	if v.opts, err = mergeObjects(v.opts, in.ResourceOpts); err != nil {
 		return v, invalid("resourceOpts is a JSON object")
 	}
+	if err := deployment.CheckResourceOpts(op, v.opts); err != nil {
+		return v, err
+	}
 	if v.environ, err = mergeObjects(v.environ, in.Environ); err != nil {
 		return v, invalid("environ is a JSON object")
 	}

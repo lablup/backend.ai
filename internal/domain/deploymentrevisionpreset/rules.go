@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/resourceopts"
 )
 
 // MaxNameLength is the size of the `deployment_revision_presets.name` column in characters.
@@ -90,7 +91,7 @@ func (in CreateInput) Validate() error {
 	if in.ClusterSize != nil && *in.ClusterSize < 1 {
 		return invalid(op, "cluster size is 1 or more")
 	}
-	if err := checkTextObject(op, "resourceOpts", in.ResourceOpts); err != nil {
+	if err := checkResourceOpts(op, in.ResourceOpts); err != nil {
 		return err
 	}
 	if err := checkTextObject(op, "environ", in.Environ); err != nil {
@@ -189,7 +190,7 @@ func (in UpdateInput) Validate() error {
 		return invalid(op, "cluster size is 1 or more")
 	}
 	if in.ResourceOpts != nil {
-		if err := checkTextObject(op, "resourceOpts", in.ResourceOpts); err != nil {
+		if err := checkResourceOpts(op, in.ResourceOpts); err != nil {
 			return err
 		}
 	}
@@ -445,6 +446,18 @@ func ValidateBulkIDs(op errcode.Operation, ids []entity.DeploymentPresetID) erro
 			return invalid(op, fmt.Sprintf("deployment revision preset %s is named twice", id))
 		}
 		seen[id] = struct{}{}
+	}
+	return nil
+}
+
+// checkResourceOpts checks that raw, when set, is a JSON object of text values whose only key
+// is shmem with a size, the rule the worker applies when it makes the session of a replica.
+func checkResourceOpts(op errcode.Operation, raw []byte) error {
+	if err := checkTextObject(op, "resourceOpts", raw); err != nil {
+		return err
+	}
+	if _, err := resourceopts.Shmem(raw); err != nil {
+		return invalid(op, "resourceOpts: "+err.Error())
 	}
 	return nil
 }

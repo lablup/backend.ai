@@ -1153,3 +1153,251 @@ SELECT 'kernel', k.id::text, 'kernel', k.id
 FROM kernels k
 WHERE k.id = ANY(@kernel_ids::uuid[])
 ON CONFLICT (external_kind, external_id) DO NOTHING;
+
+-- name: GetReplicaOwner :one
+SELECT u.state, u.domain_id, u.resource_policy_id, u.session_profile_id, u.container_uid, u.container_main_gid, u.container_gids
+FROM users u
+WHERE u.id = @id;
+
+-- name: GetReplicaProject :one
+SELECT p.state, p.domain_id, p.resource_policy_id, p.session_profile_id
+FROM projects p
+WHERE p.id = @id;
+
+-- name: GetReplicaDomain :one
+SELECT d.resource_policy_id, d.session_profile_id
+FROM domains d
+WHERE d.id = @id;
+
+-- name: IsReplicaGroupUsable :one
+SELECT EXISTS (SELECT 1 FROM project_resource_group_relations prr WHERE prr.project_id = @project_id AND prr.resource_group_id = @resource_group_id)
+   AND EXISTS (SELECT 1 FROM domain_resource_group_relations drr WHERE drr.domain_id = @domain_id AND drr.resource_group_id = @resource_group_id)
+   AND EXISTS (SELECT 1 FROM user_resource_group_relations urr WHERE urr.user_id = @user_id AND urr.resource_group_id = @resource_group_id)
+   AND EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = @resource_group_id AND rg.is_active) AS usable;
+
+-- name: GetReplicaProjectAssignment :one
+SELECT session_profile_id, resource_policy_id
+FROM project_resource_group_assignments
+WHERE project_id = @project_id AND resource_group_id = @resource_group_id;
+
+-- name: GetReplicaUserAssignment :one
+SELECT session_profile_id, resource_policy_id
+FROM user_resource_group_assignments
+WHERE user_id = @user_id AND resource_group_id = @resource_group_id;
+
+-- name: GetReplicaDomainAssignment :one
+SELECT session_profile_id, resource_policy_id
+FROM domain_resource_group_assignments
+WHERE domain_id = @domain_id AND resource_group_id = @resource_group_id;
+
+-- name: GetReplicaProfile :one
+SELECT id, container_uid, container_main_gid, use_sudo, cluster_mode, interpolation_delimiters,
+    kernel_image_id, supplementary_gids, kernel_environ, kernel_shared_memory, kernel_startup_command, kernel_bootstrap_script, kernel_batch_timeout_seconds
+FROM session_profiles
+WHERE id = @id;
+
+-- name: ListReplicaProfileSlots :many
+SELECT t.slot_name, p.quantity::text AS quantity
+FROM session_profile_kernel_slots p
+JOIN resource_slot_types t ON t.id = p.resource_slot_type_id
+WHERE p.session_profile_id = @session_profile_id
+ORDER BY t.slot_name;
+
+-- name: ListReplicaProfileMounts :many
+SELECT vfolder_id, subpath, mount_destination, mount_permission
+FROM session_profile_mounts
+WHERE session_profile_id = @session_profile_id
+ORDER BY id;
+
+-- name: GetReplicaPolicy :one
+SELECT id, has_pending_resource_limit, max_containers_per_session, max_pending_session_count, max_tier,
+    allow_sudo, container_uid_min, container_uid_max
+FROM resource_policies
+WHERE id = @id;
+
+-- name: ListReplicaPendingLimits :many
+SELECT t.slot_name, p.quantity::text AS quantity
+FROM resource_policy_slots p
+JOIN resource_slot_types t ON t.id = p.resource_slot_type_id
+WHERE p.resource_policy_id = @resource_policy_id AND p.limit_type = 'pending' AND p.quantity IS NOT NULL;
+
+-- name: CountReplicaPending :one
+SELECT count(*)::integer
+FROM sessions s
+JOIN projects p ON p.id = s.project_id
+WHERE s.state = 'pending'
+    AND (sqlc.narg(user_id)::uuid IS NULL OR s.user_id = sqlc.narg(user_id))
+    AND (sqlc.narg(project_id)::uuid IS NULL OR s.project_id = sqlc.narg(project_id))
+    AND (sqlc.narg(domain_id)::uuid IS NULL OR p.domain_id = sqlc.narg(domain_id))
+    AND (sqlc.narg(resource_group_id)::uuid IS NULL OR s.resource_group_id = sqlc.narg(resource_group_id));
+
+-- name: ListReplicaPendingSlots :many
+SELECT t.slot_name, sum(ra.requested)::text AS requested
+FROM sessions s
+JOIN projects p ON p.id = s.project_id
+JOIN kernels k ON k.session_id = s.id AND k.is_current
+JOIN resource_allocations ra ON ra.kernel_id = k.id
+JOIN resource_slot_types t ON t.id = ra.resource_slot_type_id
+WHERE s.state = 'pending'
+    AND (sqlc.narg(user_id)::uuid IS NULL OR s.user_id = sqlc.narg(user_id))
+    AND (sqlc.narg(project_id)::uuid IS NULL OR s.project_id = sqlc.narg(project_id))
+    AND (sqlc.narg(domain_id)::uuid IS NULL OR p.domain_id = sqlc.narg(domain_id))
+    AND (sqlc.narg(resource_group_id)::uuid IS NULL OR s.resource_group_id = sqlc.narg(resource_group_id))
+GROUP BY t.slot_name;
+
+-- name: LockReplicaOwners :exec
+SELECT pg_advisory_xact_lock(hashtextextended('session_create:' || x.id::text, 0))
+FROM (SELECT DISTINCT unnest(@owner_ids::uuid[]) AS id ORDER BY 1) AS x;
+
+-- name: RecordUserDirectories :many
+-- The user directories of the user in the `.local` vfolders of projects the session mounts: a missing one is made creating, whatever the state of the vfolder. It returns the rows it made.
+INSERT INTO vfolder_user_directories (vfolder_id, user_id, state)
+SELECT DISTINCT v.id, @user_id::uuid, 'creating'
+FROM kernel_groups g
+JOIN kernel_group_vfolder_mounts m ON m.kernel_group_id = g.id
+JOIN vfolders v ON v.id = m.vfolder_id AND v.name = '.local'
+JOIN projects p ON p.id = v.project_id AND p.type <> 'personal'
+WHERE g.session_id = @session_id
+ON CONFLICT (vfolder_id, user_id) DO NOTHING
+RETURNING id;
+
+-- name: ResetUserDirectories :many
+-- The failed user directories of the user in the `.local` vfolders of projects the session mounts, except one whose code is in final_codes, are set back to creating. The rows are locked in id order first. It returns the rows it reset.
+WITH targets AS (
+    SELECT d.id
+    FROM vfolder_user_directories d
+    WHERE d.user_id = @user_id::uuid AND d.state = 'failed' AND COALESCE(d.failure_code, '') <> ALL(@final_codes::text[])
+        AND d.vfolder_id IN (
+            SELECT v.id
+            FROM kernel_groups g
+            JOIN kernel_group_vfolder_mounts m ON m.kernel_group_id = g.id
+            JOIN vfolders v ON v.id = m.vfolder_id AND v.name = '.local'
+            JOIN projects p ON p.id = v.project_id AND p.type <> 'personal'
+            WHERE g.session_id = @session_id)
+    ORDER BY d.id
+    FOR UPDATE OF d
+)
+UPDATE vfolder_user_directories d
+SET state = 'creating', failure_code = NULL, updated_at = now()
+FROM targets t
+WHERE d.id = t.id AND d.state = 'failed'
+RETURNING d.id;
+
+-- name: ForgetUserDirectoryOperations :exec
+-- The report of the earlier operation of a reset user directory is not the report of the next one: the observation is cleared.
+UPDATE runtime_objects o
+SET observed_state = NULL, observed_at = NULL, observed = '{}'
+FROM vfolder_user_directories d
+WHERE d.id = ANY(@ids::uuid[])
+    AND o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text;
+
+-- name: GetReplicaResourceGroup :one
+SELECT rg.is_active, rg.use_host_network, rg.network_driver, rg.allowed_session_types, rg.session_profile_id,
+    sp.default_tier, sp.default_priority, sp.default_is_preemptible, sp.handler_options, sp.cuda_share_unit_memory
+FROM resource_groups rg
+LEFT JOIN scheduling_profiles sp ON sp.id = rg.scheduling_profile_id
+WHERE rg.id = @id;
+
+-- name: ListSlotTypeNames :many
+SELECT id, slot_name
+FROM resource_slot_types
+WHERE id = ANY(@ids::uuid[]);
+
+-- name: ListEnabledSlotTypes :many
+SELECT id, slot_name
+FROM resource_slot_types
+WHERE slot_name = ANY(@names::varchar[]) AND enabled;
+
+-- name: ListRequiredSlotTypes :many
+SELECT id, slot_name
+FROM resource_slot_types
+WHERE required AND enabled
+ORDER BY rank;
+
+-- name: GetReplicaImage :one
+SELECT id, name, architecture, state
+FROM images
+WHERE id = @id;
+
+-- name: ListLiveVFolders :many
+SELECT id, name
+FROM vfolders
+WHERE id = ANY(@ids::uuid[]) AND state NOT IN ('deleted', 'purging');
+
+-- name: CountResourceGroupAgents :one
+SELECT count(*)::integer
+FROM agents
+WHERE id = ANY(@ids::uuid[]) AND resource_group_id = @resource_group_id;
+
+-- name: CreateReplicaSession :one
+INSERT INTO sessions (
+    name, session_type, tier, is_preemptible, priority, cluster_mode, cluster_size,
+    session_group_id, resource_group_id, project_id, user_id, callback_url, state,
+    network_type, network_id, agent_selection_policy, handler_options, interpolation, use_sudo,
+    replica_id, desired_state, state_changed_at, updated_at
+)
+VALUES (
+    @name, 'inference', @tier, @is_preemptible, @priority, @cluster_mode, @cluster_size,
+    sqlc.narg(session_group_id), @resource_group_id, @project_id, @user_id, sqlc.narg(callback_url), 'pending',
+    @network_type, sqlc.narg(network_id), @agent_selection_policy, @handler_options::jsonb, sqlc.narg(interpolation)::jsonb, @use_sudo,
+    @replica_id, 'running', now(), now()
+)
+RETURNING id;
+
+-- name: CreateKernelGroup :one
+INSERT INTO kernel_groups (session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, cuda_devices)
+VALUES (@session_id, @role, @replica_count, sqlc.narg(image_id), sqlc.narg(image_name), sqlc.narg(architecture), sqlc.narg(shmem),
+    sqlc.narg(startup_command), sqlc.narg(bootstrap_script), @preopen_ports::integer[], @cuda_devices)
+RETURNING id;
+
+-- name: CreateKernelGroupEnviron :exec
+INSERT INTO kernel_group_environ (kernel_group_id, key, value)
+SELECT @kernel_group_id, (@keys::varchar[])[i], (@values::text[])[i]
+FROM generate_series(1, cardinality(@keys::varchar[])) AS i;
+
+-- name: CreateKernelGroupResourceSlots :exec
+INSERT INTO kernel_group_resource_slots (kernel_group_id, resource_slot_type_id, quantity)
+SELECT @kernel_group_id, (@slot_type_ids::uuid[])[i], (@quantities::numeric[])[i]
+FROM generate_series(1, cardinality(@slot_type_ids::uuid[])) AS i;
+
+-- name: CreateKernelGroupVFolderMounts :exec
+INSERT INTO kernel_group_vfolder_mounts (kernel_group_id, vfolder_id, subpath, mount_destination, mount_perm)
+SELECT @kernel_group_id, (@vfolder_ids::uuid[])[i], (@subpaths::text[])[i], (@destinations::text[])[i], (@permissions::varchar[])[i]
+FROM generate_series(1, cardinality(@vfolder_ids::uuid[])) AS i;
+
+-- name: CreateKernel :one
+INSERT INTO kernels (session_id, kernel_group_id, cluster_idx, local_rank, cluster_hostname, uid, main_gid, supplementary_gids, state, state_changed_at, updated_at)
+VALUES (@session_id, @kernel_group_id, @cluster_idx, @local_rank, @cluster_hostname, sqlc.narg(uid), sqlc.narg(main_gid), @supplementary_gids::integer[], 'pending', now(), now())
+RETURNING id;
+
+-- name: CreateResourceAllocations :exec
+INSERT INTO resource_allocations (kernel_id, resource_slot_type_id, requested)
+SELECT @kernel_id, (@slot_type_ids::uuid[])[i], (@quantities::numeric[])[i]
+FROM generate_series(1, cardinality(@slot_type_ids::uuid[])) AS i;
+
+-- name: CreateSessionAgentRelations :exec
+INSERT INTO session_agent_relations (session_id, agent_id)
+SELECT @session_id, a FROM unnest(@agent_ids::uuid[]) AS x(a);
+
+-- name: InsertSessionNetwork :one
+-- The network a volatile session of more than one kernel owns, in the state creating.
+INSERT INTO networks (name, driver, project_id, state, state_changed_at)
+VALUES (@name, @driver, @project_id, 'creating', now())
+RETURNING id;
+
+-- name: SetNetworkOwner :exec
+UPDATE networks SET owner_session_id = @session_id WHERE id = @id;
+
+-- name: LockSessionsToTerminate :many
+SELECT s.id, s.state, s.desired_state
+FROM sessions s
+WHERE s.id = ANY(@ids::uuid[]) AND s.state NOT IN ('terminated', 'cancelled')
+ORDER BY s.id
+FOR UPDATE;
+
+-- name: RequestTerminateSessions :exec
+UPDATE sessions
+SET desired_state = 'terminated',
+    force_requested_at = CASE WHEN @force::boolean THEN COALESCE(force_requested_at, now()) ELSE force_requested_at END,
+    updated_at = now()
+WHERE id = ANY(@ids::uuid[]);

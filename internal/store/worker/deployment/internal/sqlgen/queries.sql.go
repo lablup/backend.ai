@@ -1283,6 +1283,17 @@ func (q *Queries) LockReplicas(ctx context.Context, db DBTX, arg LockReplicasPar
 	return items, nil
 }
 
+const lockSessionCreateOwners = `-- name: LockSessionCreateOwners :exec
+SELECT pg_advisory_xact_lock(hashtextextended('session_create:' || x.id::text, 0))
+FROM (SELECT DISTINCT unnest($1::uuid[]) AS id ORDER BY 1) AS x
+`
+
+// The lock of the session creations of the owners, the same as the session create of the API server takes. The ids are locked in order.
+func (q *Queries) LockSessionCreateOwners(ctx context.Context, db DBTX, ownerIds []uuid.UUID) error {
+	_, err := db.Exec(ctx, lockSessionCreateOwners, ownerIds)
+	return err
+}
+
 const markRoutePut = `-- name: MarkRoutePut :exec
 UPDATE runtime_objects
 SET observed_state = 'put', observed_at = $1::timestamptz, observed = $2::jsonb
