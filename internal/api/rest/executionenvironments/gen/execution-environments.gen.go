@@ -121,7 +121,7 @@ type CreateExecutionEnvironmentInput struct {
 	CaBundle *string `json:"ca_bundle,omitempty" validate:"omitnil,max=65536"`
 
 	// ClusterDomain DNS domain of the cluster, a DNS subdomain. Default `cluster.local`.
-	ClusterDomain *string `json:"cluster_domain,omitempty"`
+	ClusterDomain *string `json:"cluster_domain,omitempty" validate:"omitnil,min=1,max=253"`
 
 	// CredentialId UUID of the credential that holds the token of the cluster. A kubernetes environment needs it.
 	CredentialId *openapi_types.UUID `json:"credential_id,omitempty"`
@@ -132,26 +132,23 @@ type CreateExecutionEnvironmentInput struct {
 	// DisablePodGroups A cluster without the PodGroup API: it accepts only sessions of a single kernel. Default false.
 	DisablePodGroups *bool `json:"disable_pod_groups,omitempty"`
 
-	// EntrypointImage Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe.
-	EntrypointImage *string `json:"entrypoint_image,omitempty"`
+	// EntrypointImage Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The image has to be public, or the nodes or the ServiceAccount of the kernel Pod (`kernel_service_account`) have to hold the imagePullSecrets to pull it: the runtime makes no pull Secret for it.
+	EntrypointImage *string `json:"entrypoint_image,omitempty" validate:"omitnil,min=1,max=1024"`
 
 	// GpuDeviceAttributes Any JSON value.
 	GpuDeviceAttributes *JSON `json:"gpu_device_attributes,omitempty"`
 
-	// GpuDeviceClass DeviceClass of the GPU slot `cuda.mem` when `gpu_device_classes` is not set, a DNS subdomain. Default `gpu.nvidia.com`.
-	GpuDeviceClass *string `json:"gpu_device_class,omitempty"`
-
-	// GpuDeviceClasses Any JSON value.
-	GpuDeviceClasses *JSON `json:"gpu_device_classes,omitempty"`
+	// GpuDeviceClass DeviceClass of the GPU slot `cuda.mem`, a DNS subdomain. Default `gpu.nvidia.com`.
+	GpuDeviceClass *string `json:"gpu_device_class,omitempty" validate:"omitnil,min=1,max=253"`
 
 	// GpuDriver DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as `gpu.nvidia.com`. Default `gpu.nvidia.com`.
-	GpuDriver *string `json:"gpu_driver,omitempty"`
+	GpuDriver *string `json:"gpu_driver,omitempty" validate:"omitnil,min=1,max=253"`
 
-	// GpuMemoryCapacity Name of the capacity of a device that holds its memory: a name of the driver, or `domain/name`. Default `memory`.
-	GpuMemoryCapacity *string `json:"gpu_memory_capacity,omitempty"`
+	// GpuMemoryCapacity Name of the capacity of a device that holds its memory: a C identifier of at most 63 characters (a name of the driver), or `subdomain/name`. Default `memory`.
+	GpuMemoryCapacity *string `json:"gpu_memory_capacity,omitempty" validate:"omitnil,min=1,max=317"`
 
 	// KernelServiceAccount ServiceAccount of a kernel Pod, a DNS subdomain. Default the default ServiceAccount of the namespace.
-	KernelServiceAccount *string `json:"kernel_service_account,omitempty"`
+	KernelServiceAccount *string `json:"kernel_service_account,omitempty" validate:"omitnil,min=1,max=253"`
 
 	// Kind Kind of the environment: kubernetes or fake.
 	Kind CreateExecutionEnvironmentInputKind `json:"kind" validate:"oneof=kubernetes fake"`
@@ -168,8 +165,8 @@ type CreateExecutionEnvironmentInput struct {
 	// ResourceGroupId UUID of the resource group the agents of its nodes join.
 	ResourceGroupId openapi_types.UUID `json:"resource_group_id" validate:"required"`
 
-	// VolumePvcPrefix Text put before the id of a volume in the name of its PVC, at most 200 lower case letters, digits, hyphens and dots, starting with a letter or a digit. Default `bai-volume-`.
-	VolumePvcPrefix *string `json:"volume_pvc_prefix,omitempty"`
+	// VolumePvcPrefix Text put before the id of a volume in the name of its PVC (the PVC of a volume made with another prefix is not found, so change it only with the PVCs renamed), at most 200 lower case letters, digits, hyphens and dots, starting with a letter or a digit. Default `bai-volume-`.
+	VolumePvcPrefix *string `json:"volume_pvc_prefix,omitempty" validate:"omitnil,min=1,max=217"`
 }
 
 // CreateExecutionEnvironmentInputKind Kind of the environment: kubernetes or fake.
@@ -213,22 +210,19 @@ type ExecutionEnvironment struct {
 	// DisablePodGroups A cluster without the PodGroup API: it accepts only sessions of a single kernel. Default false.
 	DisablePodGroups bool `json:"disable_pod_groups"`
 
-	// EntrypointImage Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe.
+	// EntrypointImage Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The image has to be public, or the nodes or the ServiceAccount of the kernel Pod (`kernel_service_account`) have to hold the imagePullSecrets to pull it: the runtime makes no pull Secret for it.
 	EntrypointImage *string `json:"entrypoint_image"`
 
-	// GpuDeviceAttributes Object of strings: the attributes a device of the driver has to have to be a GPU: a name of the driver, or `domain/name`, to its value. At most 64 entries. Default none.
+	// GpuDeviceAttributes Object of strings: the attributes a device of the driver has to have to be a GPU: a name (a C identifier of at most 63 characters, a name of the driver, or `subdomain/name`) to its value. At most 64 entries. Default none.
 	GpuDeviceAttributes *JSON `json:"gpu_device_attributes"`
 
-	// GpuDeviceClass DeviceClass of the GPU slot `cuda.mem` when `gpu_device_classes` is not set, a DNS subdomain. Default `gpu.nvidia.com`.
+	// GpuDeviceClass DeviceClass of the GPU slot `cuda.mem`, a DNS subdomain. Default `gpu.nvidia.com`.
 	GpuDeviceClass *string `json:"gpu_device_class"`
-
-	// GpuDeviceClasses Object of strings: the GPU slot to the DeviceClass of its ResourceClaim. The only slot is `cuda.mem`. At most 64 entries. Default `{cuda.mem: <gpu_device_class>}`.
-	GpuDeviceClasses *JSON `json:"gpu_device_classes"`
 
 	// GpuDriver DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as `gpu.nvidia.com`. Default `gpu.nvidia.com`.
 	GpuDriver *string `json:"gpu_driver"`
 
-	// GpuMemoryCapacity Name of the capacity of a device that holds its memory: a name of the driver, or `domain/name`. Default `memory`.
+	// GpuMemoryCapacity Name of the capacity of a device that holds its memory: a C identifier of at most 63 characters (a name of the driver), or `subdomain/name`. Default `memory`.
 	GpuMemoryCapacity *string `json:"gpu_memory_capacity"`
 
 	// Id UUID of the execution environment.
@@ -255,7 +249,7 @@ type ExecutionEnvironment struct {
 	// UpdatedAt Time the execution environment was last updated.
 	UpdatedAt time.Time `json:"updated_at"`
 
-	// VolumePvcPrefix Text put before the id of a volume in the name of its PVC, at most 200 lower case letters, digits, hyphens and dots, starting with a letter or a digit. Default `bai-volume-`.
+	// VolumePvcPrefix Text put before the id of a volume in the name of its PVC (the PVC of a volume made with another prefix is not found, so change it only with the PVCs renamed), at most 200 lower case letters, digits, hyphens and dots, starting with a letter or a digit. Default `bai-volume-`.
 	VolumePvcPrefix *string `json:"volume_pvc_prefix"`
 }
 
@@ -459,7 +453,7 @@ type UpdateExecutionEnvironmentInput struct {
 	CaBundle patch.Value[string] `json:"ca_bundle,omitzero"`
 
 	// ClusterDomain DNS domain of the cluster, a DNS subdomain. Default `cluster.local`. `null` clears it to the default.
-	ClusterDomain patch.Value[string] `json:"cluster_domain,omitzero"`
+	ClusterDomain patch.Value[string] `json:"cluster_domain,omitzero" validate:"omitnil,min=1,max=253"`
 
 	// CredentialId UUID of the credential that holds the token of the cluster.
 	CredentialId *openapi_types.UUID `json:"credential_id,omitempty"`
@@ -470,26 +464,23 @@ type UpdateExecutionEnvironmentInput struct {
 	// DisablePodGroups A cluster without the PodGroup API: it accepts only sessions of a single kernel. Default false.
 	DisablePodGroups *bool `json:"disable_pod_groups,omitempty"`
 
-	// EntrypointImage Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. `null` clears it to the default.
-	EntrypointImage patch.Value[string] `json:"entrypoint_image,omitzero"`
+	// EntrypointImage Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The image has to be public, or the nodes or the ServiceAccount of the kernel Pod (`kernel_service_account`) have to hold the imagePullSecrets to pull it: the runtime makes no pull Secret for it. `null` clears it to the default.
+	EntrypointImage patch.Value[string] `json:"entrypoint_image,omitzero" validate:"omitnil,min=1,max=1024"`
 
-	// GpuDeviceAttributes Object of strings: the attributes a device of the driver has to have to be a GPU: a name of the driver, or `domain/name`, to its value. At most 64 entries. Default none. `null` clears it to the default.
+	// GpuDeviceAttributes Object of strings: the attributes a device of the driver has to have to be a GPU: a name (a C identifier of at most 63 characters, a name of the driver, or `subdomain/name`) to its value. At most 64 entries. Default none. `null` clears it to the default.
 	GpuDeviceAttributes patch.Value[map[string]any] `json:"gpu_device_attributes,omitzero"`
 
-	// GpuDeviceClass DeviceClass of the GPU slot `cuda.mem` when `gpu_device_classes` is not set, a DNS subdomain. Default `gpu.nvidia.com`. `null` clears it to the default.
-	GpuDeviceClass patch.Value[string] `json:"gpu_device_class,omitzero"`
-
-	// GpuDeviceClasses Object of strings: the GPU slot to the DeviceClass of its ResourceClaim. The only slot is `cuda.mem`. At most 64 entries. Default `{cuda.mem: <gpu_device_class>}`. `null` clears it to the default.
-	GpuDeviceClasses patch.Value[map[string]any] `json:"gpu_device_classes,omitzero"`
+	// GpuDeviceClass DeviceClass of the GPU slot `cuda.mem`, a DNS subdomain. Default `gpu.nvidia.com`. `null` clears it to the default.
+	GpuDeviceClass patch.Value[string] `json:"gpu_device_class,omitzero" validate:"omitnil,min=1,max=253"`
 
 	// GpuDriver DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as `gpu.nvidia.com`. Default `gpu.nvidia.com`. `null` clears it to the default.
-	GpuDriver patch.Value[string] `json:"gpu_driver,omitzero"`
+	GpuDriver patch.Value[string] `json:"gpu_driver,omitzero" validate:"omitnil,min=1,max=253"`
 
-	// GpuMemoryCapacity Name of the capacity of a device that holds its memory: a name of the driver, or `domain/name`. Default `memory`. `null` clears it to the default.
-	GpuMemoryCapacity patch.Value[string] `json:"gpu_memory_capacity,omitzero"`
+	// GpuMemoryCapacity Name of the capacity of a device that holds its memory: a C identifier of at most 63 characters (a name of the driver), or `subdomain/name`. Default `memory`. `null` clears it to the default.
+	GpuMemoryCapacity patch.Value[string] `json:"gpu_memory_capacity,omitzero" validate:"omitnil,min=1,max=317"`
 
 	// KernelServiceAccount ServiceAccount of a kernel Pod, a DNS subdomain. Default the default ServiceAccount of the namespace. `null` clears it to the default.
-	KernelServiceAccount patch.Value[string] `json:"kernel_service_account,omitzero"`
+	KernelServiceAccount patch.Value[string] `json:"kernel_service_account,omitzero" validate:"omitnil,min=1,max=253"`
 
 	// Namespace Kubernetes namespace of the kernels, a DNS label.
 	Namespace *string `json:"namespace,omitempty" validate:"omitnil,min=1,max=63"`
@@ -500,8 +491,8 @@ type UpdateExecutionEnvironmentInput struct {
 	// ResourceGroupId UUID of the resource group the agents of its nodes join.
 	ResourceGroupId *openapi_types.UUID `json:"resource_group_id,omitempty"`
 
-	// VolumePvcPrefix Text put before the id of a volume in the name of its PVC, at most 200 lower case letters, digits, hyphens and dots, starting with a letter or a digit. Default `bai-volume-`. `null` clears it to the default.
-	VolumePvcPrefix patch.Value[string] `json:"volume_pvc_prefix,omitzero"`
+	// VolumePvcPrefix Text put before the id of a volume in the name of its PVC (the PVC of a volume made with another prefix is not found, so change it only with the PVCs renamed), at most 200 lower case letters, digits, hyphens and dots, starting with a letter or a digit. Default `bai-volume-`. `null` clears it to the default.
+	VolumePvcPrefix patch.Value[string] `json:"volume_pvc_prefix,omitzero" validate:"omitnil,min=1,max=217"`
 }
 
 // AdminCreateExecutionEnvironmentJSONRequestBody defines body for AdminCreateExecutionEnvironment for application/json ContentType.

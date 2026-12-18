@@ -35,8 +35,7 @@ func baseRegistration() executionenvironment.Registration {
 			ID: entity.NewID[entity.ExecutionEnvironmentKind](uuid.Must(uuid.NewV7())), Name: "cluster-a", Kind: executionenvironment.KindKubernetes,
 			APIAddress: ptr("https://kube.example.com"), Namespace: ptr("bai"),
 		},
-		ResourceGroupName: "gpu-pool",
-		Credential:        &executionenvironment.CredentialMaterial{Kind: executionenvironment.CredentialKindToken, Secret: []byte(`{"token":"t0ken"}`)},
+		Credential: &executionenvironment.CredentialMaterial{Kind: executionenvironment.CredentialKindToken, Secret: []byte(`{"token":"t0ken"}`)},
 	}
 }
 
@@ -165,7 +164,7 @@ func TestTheOptionsFollowTheRegistration(t *testing.T) {
 	reg := baseRegistration()
 	reg.GPUMemoryCapacity = ptr("example.com/mem")
 	reg.GPUDeviceAttributes = map[string]string{"type": "gpu"}
-	reg.GPUDeviceClasses = map[string]string{"cuda.mem": "gpu-class"}
+	reg.GPUDeviceClass = ptr("gpu-class")
 	reg.VolumePVCPrefix = ptr("vol-")
 	reg.ClusterDomain = ptr("k8s.example.com")
 	o, err := Factory{Agents: node{}}.options(reg)
@@ -173,17 +172,74 @@ func TestTheOptionsFollowTheRegistration(t *testing.T) {
 		t.Fatal(err)
 	}
 	switch {
-	case o.ResourceGroup != "gpu-pool", o.GPUMemoryCapacity != "example.com/mem", o.GPUDeviceAttributes["type"] != "gpu",
-		o.DeviceClasses["cuda.mem"] != "gpu-class", o.VolumePVCPrefix != "vol-", o.ClusterDomain != "k8s.example.com":
+	case o.GPUMemoryCapacity != "example.com/mem", o.GPUDeviceAttributes["type"] != "gpu",
+		o.GPUDeviceClass != "gpu-class", o.VolumePVCPrefix != "vol-", o.ClusterDomain != "k8s.example.com":
 		t.Fatalf("options = %+v, want the values of the registration", o)
-	}
-	if _, err := kubernetes.New(t.Context(), withClients(o)); err != nil {
-		t.Fatalf("the runtime refuses the options of a valid registration: %v", err)
 	}
 }
 
-func withClients(o kubernetes.Options) kubernetes.Options {
-	o.Client = k8sfake.NewClientset()
-	o.MetadataClient = metadatafake.NewSimpleMetadataClient(runtime.NewScheme())
-	return o
+// TestTheDomainAndTheRuntimeAgreeOnTheValues puts each value through the check of the API and
+// through kubernetes.New: a value the API accepts has to build a runtime, and a value the API
+// rejects has to be one the runtime rejects too.
+func TestTheDomainAndTheRuntimeAgreeOnTheValues(t *testing.T) {
+	long := func(n int) *string { return ptr(strings.Repeat("a", n)) }
+	label63 := strings.Repeat("a", 63)
+	for _, c := range []struct {
+		name   string
+		mutate func(*executionenvironment.Settings)
+		valid  bool
+	}{
+		{"no setting", func(*executionenvironment.Settings) {}, true},
+		{"every setting", func(s *executionenvironment.Settings) {
+			s.GPUDriver, s.GPUDeviceClass, s.GPUMemoryCapacity = ptr("gpu.example.com"), ptr("gpu.example.com"), ptr("example.com/memory")
+			s.GPUDeviceAttributes = map[string]string{"type": "gpu", "example.com/model": "a100"}
+			s.EntrypointImage, s.KernelServiceAccount = ptr("cr.example/entrypoint:1"), ptr("kernel")
+			s.VolumePVCPrefix, s.ClusterDomain, s.DisablePodGroups = ptr("vol-"), ptr("cluster.example.com"), true
+		}, true},
+		{"a driver of 253 characters", func(s *executionenvironment.Settings) {
+			s.GPUDriver = ptr(strings.Join([]string{label63, label63, label63, strings.Repeat("a", 61)}, "."))
+		}, true},
+		{"a driver of 254 characters", func(s *executionenvironment.Settings) {
+			s.GPUDriver = ptr(strings.Join([]string{label63, label63, label63, strings.Repeat("a", 62)}, "."))
+		}, false},
+		{"an upper case driver", func(s *executionenvironment.Settings) { s.GPUDriver = ptr("GPU.example.com") }, false},
+		{"a driver with an empty label", func(s *executionenvironment.Settings) { s.GPUDriver = ptr("gpu..com") }, false},
+		{"a DeviceClass with a slash", func(s *executionenvironment.Settings) { s.GPUDeviceClass = ptr("a/b") }, false},
+		{"a DeviceClass with an underscore", func(s *executionenvironment.Settings) { s.GPUDeviceClass = ptr("a_b") }, false},
+		{"a capacity name of 63 characters", func(s *executionenvironment.Settings) { s.GPUMemoryCapacity = ptr("_" + strings.Repeat("A", 62)) }, true},
+		{"a capacity name of 64 characters", func(s *executionenvironment.Settings) { s.GPUMemoryCapacity = long(64) }, false},
+		{"a capacity name with a hyphen", func(s *executionenvironment.Settings) { s.GPUMemoryCapacity = ptr("my-memory") }, false},
+		{"a capacity name that starts with a digit", func(s *executionenvironment.Settings) { s.GPUMemoryCapacity = ptr("1memory") }, false},
+		{"a capacity name with two slashes", func(s *executionenvironment.Settings) { s.GPUMemoryCapacity = ptr("a.com/b/c") }, false},
+		{"a capacity domain of upper case", func(s *executionenvironment.Settings) { s.GPUMemoryCapacity = ptr("Example.com/memory") }, false},
+		{"an attribute name with an empty domain", func(s *executionenvironment.Settings) { s.GPUDeviceAttributes = map[string]string{"/type": "gpu"} }, false},
+		{"an attribute name with a hyphen", func(s *executionenvironment.Settings) { s.GPUDeviceAttributes = map[string]string{"gpu-type": "a"} }, false},
+		{"a ServiceAccount of upper case", func(s *executionenvironment.Settings) { s.KernelServiceAccount = ptr("Kernel") }, false},
+		{"a ServiceAccount with a dot", func(s *executionenvironment.Settings) { s.KernelServiceAccount = ptr("kernel.sa") }, true},
+		{"a PVC prefix with a dot", func(s *executionenvironment.Settings) { s.VolumePVCPrefix = ptr("bai.vol-") }, true},
+		{"a PVC prefix that makes an empty label", func(s *executionenvironment.Settings) { s.VolumePVCPrefix = ptr("vol..") }, false},
+		{"a PVC prefix of 217 characters", func(s *executionenvironment.Settings) { s.VolumePVCPrefix = long(217) }, true},
+		{"a PVC prefix of 218 characters", func(s *executionenvironment.Settings) { s.VolumePVCPrefix = long(218) }, false},
+		{"a PVC prefix of upper case", func(s *executionenvironment.Settings) { s.VolumePVCPrefix = ptr("Vol") }, false},
+		{"a cluster domain with an underscore", func(s *executionenvironment.Settings) { s.ClusterDomain = ptr("a_b.local") }, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			reg := baseRegistration()
+			c.mutate(&reg.Settings)
+			in := executionenvironment.CreateInput{Name: "local", Kind: executionenvironment.KindFake, Settings: reg.Settings}
+			apiErr := in.Validate()
+			o, err := Factory{Agents: node{}}.options(reg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			o.Client, o.MetadataClient = k8sfake.NewClientset(), metadatafake.NewSimpleMetadataClient(runtime.NewScheme())
+			_, runtimeErr := kubernetes.New(t.Context(), o)
+			if c.valid && (apiErr != nil || runtimeErr != nil) {
+				t.Fatalf("the value is valid: the api says %v, the runtime says %v", apiErr, runtimeErr)
+			}
+			if !c.valid && (apiErr == nil || runtimeErr == nil) {
+				t.Fatalf("the value is invalid: the api says %v, the runtime says %v", apiErr, runtimeErr)
+			}
+		})
+	}
 }

@@ -105,7 +105,7 @@ func searchColumns() []schema.AnyCol {
 		schema.ExecutionEnvironmentsNamespace, schema.ExecutionEnvironmentsResourceGroupID, schema.ExecutionEnvironmentsDataGid,
 		schema.ExecutionEnvironmentsNodePoolLabel, schema.ExecutionEnvironmentsCreatedAt, schema.ExecutionEnvironmentsUpdatedAt,
 		schema.ExecutionEnvironmentsGpuDriver, schema.ExecutionEnvironmentsGpuDeviceClass, schema.ExecutionEnvironmentsGpuMemoryCapacity,
-		schema.ExecutionEnvironmentsGpuDeviceClasses, schema.ExecutionEnvironmentsGpuDeviceAttributes, schema.ExecutionEnvironmentsEntrypointImage,
+		schema.ExecutionEnvironmentsGpuDeviceAttributes, schema.ExecutionEnvironmentsEntrypointImage,
 		schema.ExecutionEnvironmentsKernelServiceAccount, schema.ExecutionEnvironmentsVolumePvcPrefix, schema.ExecutionEnvironmentsClusterDomain,
 		schema.ExecutionEnvironmentsDisablePodGroups,
 	}
@@ -118,15 +118,12 @@ func (scanner) Scan(r search.Row) (executionenvironment.ExecutionEnvironment, er
 	var v executionenvironment.ExecutionEnvironment
 	var created, updated time.Time
 	var kind string
-	var classes, attributes []byte
+	var attributes []byte
 	if err := r.Scan(&v.ID, &v.Name, &kind, &v.APIAddress, &v.CABundle, &v.CredentialID, &v.Namespace, &v.ResourceGroupID, &v.DataGID, &v.NodePoolLabel, &created, &updated,
-		&v.GPUDriver, &v.GPUDeviceClass, &v.GPUMemoryCapacity, &classes, &attributes, &v.EntrypointImage, &v.KernelServiceAccount, &v.VolumePVCPrefix, &v.ClusterDomain, &v.DisablePodGroups); err != nil {
+		&v.GPUDriver, &v.GPUDeviceClass, &v.GPUMemoryCapacity, &attributes, &v.EntrypointImage, &v.KernelServiceAccount, &v.VolumePVCPrefix, &v.ClusterDomain, &v.DisablePodGroups); err != nil {
 		return executionenvironment.ExecutionEnvironment{}, err
 	}
 	var err error
-	if v.GPUDeviceClasses, err = executionenvironment.DecodeStringMap(classes); err != nil {
-		return executionenvironment.ExecutionEnvironment{}, err
-	}
 	if v.GPUDeviceAttributes, err = executionenvironment.DecodeStringMap(attributes); err != nil {
 		return executionenvironment.ExecutionEnvironment{}, err
 	}

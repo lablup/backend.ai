@@ -61,7 +61,6 @@ func (s *Store) List(ctx context.Context) ([]executionenvironment.Registration, 
 			},
 		}
 		reg.CredentialUpdatedAt = r.CredentialUpdatedAt.Time
-		reg.ResourceGroupName = r.ResourceGroupName
 		reg.GPUDriver = textPtr(r.GpuDriver)
 		reg.GPUDeviceClass = textPtr(r.GpuDeviceClass)
 		reg.GPUMemoryCapacity = textPtr(r.GpuMemoryCapacity)
@@ -70,12 +69,11 @@ func (s *Store) List(ctx context.Context) ([]executionenvironment.Registration, 
 		reg.VolumePVCPrefix = textPtr(r.VolumePvcPrefix)
 		reg.ClusterDomain = textPtr(r.ClusterDomain)
 		reg.DisablePodGroups = r.DisablePodGroups
-		var classesErr, attributesErr error
-		reg.GPUDeviceClasses, classesErr = executionenvironment.DecodeStringMap(r.GpuDeviceClasses)
+		var attributesErr error
 		reg.GPUDeviceAttributes, attributesErr = executionenvironment.DecodeStringMap(r.GpuDeviceAttributes)
-		if err := errors.Join(classesErr, attributesErr); err != nil {
+		if err := attributesErr; err != nil {
 			slog.ErrorContext(ctx, "read the device settings of the execution environment failed", "environment", r.Name, "error", err)
-			reg.Unavailable = "the device settings are not objects of strings"
+			reg.Unavailable = "the device attributes are not an object of strings"
 			out = append(out, reg)
 			continue
 		}

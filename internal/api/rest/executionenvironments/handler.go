@@ -201,11 +201,6 @@ func settingsOf(b *gen.CreateExecutionEnvironmentInput) (executionenvironment.Se
 		s.DisablePodGroups = *b.DisablePodGroups
 	}
 	var err error
-	if b.GpuDeviceClasses != nil {
-		if s.GPUDeviceClasses, err = stringMap(errcode.Create, "gpu_device_classes", *b.GpuDeviceClasses); err != nil {
-			return s, err
-		}
-	}
 	if b.GpuDeviceAttributes != nil {
 		s.GPUDeviceAttributes, err = stringMap(errcode.Create, "gpu_device_attributes", *b.GpuDeviceAttributes)
 	}
@@ -220,9 +215,6 @@ func settingsUpdate(b gen.UpdateExecutionEnvironmentInput) (executionenvironment
 		VolumePVCPrefix: b.VolumePvcPrefix, ClusterDomain: b.ClusterDomain, DisablePodGroups: b.DisablePodGroups,
 	}
 	var err error
-	if u.GPUDeviceClasses, err = mapPatch("gpu_device_classes", b.GpuDeviceClasses); err != nil {
-		return u, err
-	}
 	u.GPUDeviceAttributes, err = mapPatch("gpu_device_attributes", b.GpuDeviceAttributes)
 	return u, err
 }
@@ -278,8 +270,8 @@ func response(v executionenvironment.ExecutionEnvironment) gen.ExecutionEnvironm
 		UpdatedAt:       v.UpdatedAt,
 
 		GpuDriver: v.GPUDriver, GpuDeviceClass: v.GPUDeviceClass, GpuMemoryCapacity: v.GPUMemoryCapacity,
-		GpuDeviceClasses: jsonMap(v.GPUDeviceClasses), GpuDeviceAttributes: jsonMap(v.GPUDeviceAttributes),
-		EntrypointImage: v.EntrypointImage, KernelServiceAccount: v.KernelServiceAccount,
+		GpuDeviceAttributes: jsonMap(v.GPUDeviceAttributes),
+		EntrypointImage:     v.EntrypointImage, KernelServiceAccount: v.KernelServiceAccount,
 		VolumePvcPrefix: v.VolumePVCPrefix, ClusterDomain: v.ClusterDomain, DisablePodGroups: v.DisablePodGroups,
 	}
 	if v.CredentialID != nil {

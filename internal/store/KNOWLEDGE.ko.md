@@ -101,7 +101,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 - audit log 읽기는 `ReadStandbyPermissionOnly` 로 선언하고, 쪽의 scope 는 쪽을 읽은 뒤 statement 하나로 읽는다.
 - category 아래 preset 목록은 `pipeline.ReadNested` 이다. 부모의 gate 는 category 의 READ, 끝의 gate 는 preset 의 READ 이고, 읽을 수 없는 preset 을 뺀 뒤에 쪽을 자른다.
 - `sqlc.yaml` 은 storage, vfolder, artifact table 의 FK column 을 참조하는 table 의 entity 타입으로 정한다. `tools/dbschema` 가 검사한다.
-- 실행 환경 table(`execution_environments`)과 `agents.execution_environment_id` 는 `sqlc.yaml` override 로 `entity.ExecutionEnvironmentID` 타입이다. `agents.execution_environment_id` 는 nullable 이라 포인터이다. 실행 환경의 장치 map column 둘(`gpu_device_classes`, `gpu_device_attributes`)은 jsonb 이고 sqlc 에서는 `[]byte` 이며, store 가 `domain/executionenvironment` 의 `DecodeStringMap`, `EncodeStringMap` 으로 변환한다.
+- 실행 환경 table(`execution_environments`)과 `agents.execution_environment_id` 는 `sqlc.yaml` override 로 `entity.ExecutionEnvironmentID` 타입이다. `agents.execution_environment_id` 는 nullable 이라 포인터이다. 실행 환경의 장치 속성 map column(`gpu_device_attributes`)은 jsonb 이고 sqlc 에서는 `[]byte` 이며, store 가 `domain/executionenvironment` 의 `DecodeStringMap`, `EncodeStringMap` 으로 변환한다.
 - `networks.owner_session_id` 는 `sqlc.yaml` override 로 `entity.SessionID` 타입이다. nullable 이라 포인터이다.
 - migration 테스트는 migration 앞 schema 모양으로 row 를 넣고 나머지를 적용해 결과를 읽는다. 변환할 수 없는 row 가 있으면 migration 이 그 row 목록과 함께 멈춘다(`internal/store/common/migrate`). 테스트는 main 모양의 row 를 세션 영역의 첫 migration 앞(`migrationsBefore`)에 넣고 그 뒤 migration 을 모두 적용한다. 세션 테스트는 마지막 세션 migration 에서 멈추므로 뒤 영역이 그 seed 를 읽지 않는다.
 - 두 엔티티만 잇는 table 은 두 id 를 primary key 로 쓰고 `id` column 이 없다(`image_resource_limits`, `agent_deployment_relations`).

@@ -591,11 +591,11 @@ smoke() {
 	smoke_vfolders=${smoke_vfolders/ $vfolder/}
 	echo "vfolder $vfolder: deleted and purged, directory removed"
 
-	smoke_environment_settings
 	smoke_gpu_session "gpu-mem-$sfx" cuda.mem 2147483648 2147483648
 	smoke_gpu_session "gpu-device-$sfx" cuda.device 1 "$(to_bytes "$(device_memory)")"
 	smoke_batch "batch-ok-$sfx" 0
 	smoke_batch "batch-fail-$sfx" 3
+	smoke_environment_settings
 	smoke_cluster "cluster-$sfx" size
 	smoke_cluster "groups-$sfx" groups
 	echo "smoke: ok (the API calls are those of the stack user; the permission paths of plain users are not checked)"
@@ -614,7 +614,7 @@ smoke_environment_settings() {
 	got=$(call_api "$token" GET "/execution-environments/$id" 200 | jq -r '.cluster_domain // ""') || smoke_fail "read the execution environment"
 	[ "$got" = cluster.local ] || smoke_fail "the environment has the cluster domain '$got', want cluster.local"
 	call_api "$token" PATCH "/execution-environments/$id" 400 '{"gpu_driver":"Not A Driver"}' >/dev/null || smoke_fail "the api accepted an invalid GPU driver"
-	call_api "$token" PATCH "/execution-environments/$id" 400 '{"gpu_device_classes":{"other.slot":"x"}}' >/dev/null || smoke_fail "the api accepted a slot that is not the GPU slot"
+	call_api "$token" PATCH "/execution-environments/$id" 400 '{"gpu_memory_capacity":"not-an-identifier"}' >/dev/null || smoke_fail "the api accepted a device name that is not an identifier"
 	got=$(call_api "$token" PATCH "/execution-environments/$id" 200 '{"cluster_domain":null}' | jq -r '.cluster_domain // "none"') || smoke_fail "clear the cluster domain"
 	[ "$got" = none ] || smoke_fail "the cluster domain is '$got' after the clear, want none"
 	echo "execution environment $id: GPU driver $gpu_driver, a setting changed and cleared, invalid values rejected"

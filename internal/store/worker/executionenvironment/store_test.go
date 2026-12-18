@@ -13,7 +13,7 @@ import (
 
 const kek = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
 
-func TestListReadsTheSettingsAndTheNameOfTheResourceGroup(t *testing.T) {
+func TestListReadsTheSettings(t *testing.T) {
 	pool := dbtest.New(t)
 	p, err := secret.NewConfigProvider(secret.ConfigProviderOptions{ActiveKeyID: "k", Keys: map[string]string{"k": kek}})
 	if err != nil {
@@ -36,8 +36,8 @@ func TestListReadsTheSettingsAndTheNameOfTheResourceGroup(t *testing.T) {
 	}
 	for _, q := range []string{
 		`INSERT INTO execution_environments (name, kind, resource_group_id) VALUES ('plain', 'fake', $1)`,
-		`INSERT INTO execution_environments (name, kind, resource_group_id, gpu_driver, gpu_device_classes, gpu_device_attributes, entrypoint_image, disable_pod_groups)
-		 VALUES ('gpu', 'fake', $1, 'gpu.example.com', '{"cuda.mem": "gpu-class"}', '{"type": "gpu"}', 'cr.example/entrypoint:1', true)`,
+		`INSERT INTO execution_environments (name, kind, resource_group_id, gpu_driver, gpu_device_attributes, entrypoint_image, disable_pod_groups)
+		 VALUES ('gpu', 'fake', $1, 'gpu.example.com', '{"type": "gpu"}', 'cr.example/entrypoint:1', true)`,
 	} {
 		if _, err := pool.Exec(t.Context(), q, group); err != nil {
 			t.Fatal(err)
@@ -50,16 +50,16 @@ func TestListReadsTheSettingsAndTheNameOfTheResourceGroup(t *testing.T) {
 	byName := map[string]int{}
 	for i, r := range regs {
 		byName[r.Name] = i
-		if r.ResourceGroupName != "gpu-pool" || r.Unavailable != "" {
-			t.Errorf("%s: resource group %q, unavailable %q", r.Name, r.ResourceGroupName, r.Unavailable)
+		if r.Unavailable != "" {
+			t.Errorf("%s: unavailable %q", r.Name, r.Unavailable)
 		}
 	}
 	plain, gpu := regs[byName["plain"]], regs[byName["gpu"]]
-	if s := plain.Settings; s.GPUDriver != nil || s.GPUDeviceClasses != nil || s.EntrypointImage != nil || s.DisablePodGroups {
+	if s := plain.Settings; s.GPUDriver != nil || s.GPUDeviceAttributes != nil || s.EntrypointImage != nil || s.DisablePodGroups {
 		t.Errorf("plain settings = %+v, want the defaults", s)
 	}
 	if gpu.GPUDriver == nil || *gpu.GPUDriver != "gpu.example.com" || *gpu.EntrypointImage != "cr.example/entrypoint:1" || !gpu.DisablePodGroups ||
-		!reflect.DeepEqual(gpu.GPUDeviceClasses, map[string]string{"cuda.mem": "gpu-class"}) || !reflect.DeepEqual(gpu.GPUDeviceAttributes, map[string]string{"type": "gpu"}) {
+		!reflect.DeepEqual(gpu.GPUDeviceAttributes, map[string]string{"type": "gpu"}) {
 		t.Errorf("gpu settings = %+v", gpu.Settings)
 	}
 }

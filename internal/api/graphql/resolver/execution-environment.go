@@ -60,9 +60,6 @@ func executionEnvironmentNode(v executionenvironment.ExecutionEnvironment) *gen.
 		EntrypointImage: v.EntrypointImage, KernelServiceAccount: v.KernelServiceAccount,
 		VolumePvcPrefix: v.VolumePVCPrefix, ClusterDomain: v.ClusterDomain, DisablePodGroups: v.DisablePodGroups,
 	}
-	if v.GPUDeviceClasses != nil {
-		out.GpuDeviceClasses = v.GPUDeviceClasses
-	}
 	if v.GPUDeviceAttributes != nil {
 		out.GpuDeviceAttributes = v.GPUDeviceAttributes
 	}
@@ -146,9 +143,6 @@ func executionEnvironmentSettings(in gen.CreateExecutionEnvironmentInput) (execu
 		s.DisablePodGroups = *in.DisablePodGroups
 	}
 	var err error
-	if s.GPUDeviceClasses, err = executionEnvironmentStringMap(errcode.Create, "gpuDeviceClasses", in.GpuDeviceClasses); err != nil {
-		return s, err
-	}
 	s.GPUDeviceAttributes, err = executionEnvironmentStringMap(errcode.Create, "gpuDeviceAttributes", in.GpuDeviceAttributes)
 	return s, err
 }
@@ -165,12 +159,8 @@ func executionEnvironmentSettingsUpdate(in gen.UpdateExecutionEnvironmentInput) 
 		ClusterDomain:        executionEnvironmentClearable(in.ClusterDomain.ValueOK()),
 		DisablePodGroups:     in.DisablePodGroups,
 	}
-	classes, classesSent := in.GpuDeviceClasses.ValueOK()
 	attributes, attributesSent := in.GpuDeviceAttributes.ValueOK()
 	var err error
-	if u.GPUDeviceClasses, err = executionEnvironmentMapPatch("gpuDeviceClasses", classes, classesSent); err != nil {
-		return u, err
-	}
 	u.GPUDeviceAttributes, err = executionEnvironmentMapPatch("gpuDeviceAttributes", attributes, attributesSent)
 	return u, err
 }

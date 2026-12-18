@@ -4065,23 +4065,21 @@ type CreateExecutionEnvironmentInput struct {
 	// Label that selects the nodes of the node pool the kernels run on, 1 to 253 characters.
 	NodePoolLabel *string `json:"nodePoolLabel,omitempty" validate:"omitnil,min=1,max=253"`
 	// DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as `gpu.nvidia.com`. Default `gpu.nvidia.com`.
-	GpuDriver *string `json:"gpuDriver,omitempty"`
-	// DeviceClass of the GPU slot `cuda.mem` when `gpuDeviceClasses` is not set, a DNS subdomain. Default `gpu.nvidia.com`.
-	GpuDeviceClass *string `json:"gpuDeviceClass,omitempty"`
-	// Name of the capacity of a device that holds its memory: a name of the driver, or `domain/name`. Default `memory`.
-	GpuMemoryCapacity *string `json:"gpuMemoryCapacity,omitempty"`
-	// Map of the GPU slot to the DeviceClass of its ResourceClaim, a JSON object of strings. The only slot is `cuda.mem`. At most 64 entries. Default `{"cuda.mem": <gpuDeviceClass>}`.
-	GpuDeviceClasses any `json:"gpuDeviceClasses,omitempty"`
+	GpuDriver *string `json:"gpuDriver,omitempty" validate:"omitnil,min=1,max=253"`
+	// DeviceClass of the GPU slot `cuda.mem`, a DNS subdomain. Default `gpu.nvidia.com`.
+	GpuDeviceClass *string `json:"gpuDeviceClass,omitempty" validate:"omitnil,min=1,max=253"`
+	// Name of the capacity of a device that holds its memory: a C identifier of at most 63 characters (a name of the driver), or `subdomain/name`. Default `memory`.
+	GpuMemoryCapacity *string `json:"gpuMemoryCapacity,omitempty" validate:"omitnil,min=1,max=317"`
 	// String attributes a device of the driver has to have to be a GPU, a JSON object of strings: a name of the driver, or `domain/name`, to its value. At most 64 entries. Default none.
 	GpuDeviceAttributes any `json:"gpuDeviceAttributes,omitempty"`
-	// Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe.
-	EntrypointImage *string `json:"entrypointImage,omitempty"`
+	// Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The image has to be public, or the nodes or the ServiceAccount of the kernel Pod (`kernelServiceAccount`) have to hold the imagePullSecrets to pull it: the runtime makes no pull Secret for it.
+	EntrypointImage *string `json:"entrypointImage,omitempty" validate:"omitnil,min=1,max=1024"`
 	// ServiceAccount of a kernel Pod, a DNS subdomain. Default the default ServiceAccount of the namespace.
-	KernelServiceAccount *string `json:"kernelServiceAccount,omitempty"`
-	// Text put before the id of a volume in the name of its PVC, at most 200 lower case letters, digits, hyphens and dots, starting with a letter or a digit. Default `bai-volume-`.
-	VolumePvcPrefix *string `json:"volumePvcPrefix,omitempty"`
+	KernelServiceAccount *string `json:"kernelServiceAccount,omitempty" validate:"omitnil,min=1,max=253"`
+	// Text put before the id of a volume in the name of its PVC (the PVC of a volume made with another prefix is not found, so change it only with the PVCs renamed), at most 200 lower case letters, digits, hyphens and dots, starting with a letter or a digit. Default `bai-volume-`.
+	VolumePvcPrefix *string `json:"volumePvcPrefix,omitempty" validate:"omitnil,min=1,max=217"`
 	// DNS domain of the cluster, a DNS subdomain. Default `cluster.local`.
-	ClusterDomain *string `json:"clusterDomain,omitempty"`
+	ClusterDomain *string `json:"clusterDomain,omitempty" validate:"omitnil,min=1,max=253"`
 	// A cluster without the PodGroup API: it accepts only sessions of a single kernel. Default false.
 	DisablePodGroups *bool `json:"disablePodGroups,omitempty"`
 }
@@ -6373,19 +6371,17 @@ type ExecutionEnvironment struct {
 	NodePoolLabel *string `json:"nodePoolLabel,omitempty"`
 	// DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as `gpu.nvidia.com`. Default `gpu.nvidia.com`.
 	GpuDriver *string `json:"gpuDriver,omitempty"`
-	// DeviceClass of the GPU slot `cuda.mem` when `gpuDeviceClasses` is not set, a DNS subdomain. Default `gpu.nvidia.com`.
+	// DeviceClass of the GPU slot `cuda.mem`, a DNS subdomain. Default `gpu.nvidia.com`.
 	GpuDeviceClass *string `json:"gpuDeviceClass,omitempty"`
-	// Name of the capacity of a device that holds its memory: a name of the driver, or `domain/name`. Default `memory`.
+	// Name of the capacity of a device that holds its memory: a C identifier of at most 63 characters (a name of the driver), or `subdomain/name`. Default `memory`.
 	GpuMemoryCapacity *string `json:"gpuMemoryCapacity,omitempty"`
-	// Map of the GPU slot to the DeviceClass of its ResourceClaim, a JSON object of strings. The only slot is `cuda.mem`. At most 64 entries. Default `{"cuda.mem": <gpuDeviceClass>}`.
-	GpuDeviceClasses any `json:"gpuDeviceClasses,omitempty"`
 	// String attributes a device of the driver has to have to be a GPU, a JSON object of strings: a name of the driver, or `domain/name`, to its value. At most 64 entries. Default none.
 	GpuDeviceAttributes any `json:"gpuDeviceAttributes,omitempty"`
-	// Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe.
+	// Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The image has to be public, or the nodes or the ServiceAccount of the kernel Pod (`kernelServiceAccount`) have to hold the imagePullSecrets to pull it: the runtime makes no pull Secret for it.
 	EntrypointImage *string `json:"entrypointImage,omitempty"`
 	// ServiceAccount of a kernel Pod, a DNS subdomain. Default the default ServiceAccount of the namespace.
 	KernelServiceAccount *string `json:"kernelServiceAccount,omitempty"`
-	// Text put before the id of a volume in the name of its PVC, at most 200 lower case letters, digits, hyphens and dots, starting with a letter or a digit. Default `bai-volume-`.
+	// Text put before the id of a volume in the name of its PVC (the PVC of a volume made with another prefix is not found, so change it only with the PVCs renamed), at most 200 lower case letters, digits, hyphens and dots, starting with a letter or a digit. Default `bai-volume-`.
 	VolumePvcPrefix *string `json:"volumePvcPrefix,omitempty"`
 	// DNS domain of the cluster, a DNS subdomain. Default `cluster.local`.
 	ClusterDomain *string `json:"clusterDomain,omitempty"`
@@ -16033,23 +16029,21 @@ type UpdateExecutionEnvironmentInput struct {
 	// Label that selects the nodes of the node pool the kernels run on.
 	NodePoolLabel graphql.Omittable[*string] `json:"nodePoolLabel,omitempty"`
 	// DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as `gpu.nvidia.com`. Default `gpu.nvidia.com`. `null` clears it to the default.
-	GpuDriver graphql.Omittable[*string] `json:"gpuDriver,omitempty"`
-	// DeviceClass of the GPU slot `cuda.mem` when `gpuDeviceClasses` is not set, a DNS subdomain. Default `gpu.nvidia.com`. `null` clears it to the default.
-	GpuDeviceClass graphql.Omittable[*string] `json:"gpuDeviceClass,omitempty"`
-	// Name of the capacity of a device that holds its memory: a name of the driver, or `domain/name`. Default `memory`. `null` clears it to the default.
-	GpuMemoryCapacity graphql.Omittable[*string] `json:"gpuMemoryCapacity,omitempty"`
-	// Map of the GPU slot to the DeviceClass of its ResourceClaim, a JSON object of strings. The only slot is `cuda.mem`. At most 64 entries. Default `{"cuda.mem": <gpuDeviceClass>}`. `null` clears it to the default.
-	GpuDeviceClasses graphql.Omittable[any] `json:"gpuDeviceClasses,omitempty"`
+	GpuDriver graphql.Omittable[*string] `json:"gpuDriver,omitempty" validate:"omitnil,min=1,max=253"`
+	// DeviceClass of the GPU slot `cuda.mem`, a DNS subdomain. Default `gpu.nvidia.com`. `null` clears it to the default.
+	GpuDeviceClass graphql.Omittable[*string] `json:"gpuDeviceClass,omitempty" validate:"omitnil,min=1,max=253"`
+	// Name of the capacity of a device that holds its memory: a C identifier of at most 63 characters (a name of the driver), or `subdomain/name`. Default `memory`. `null` clears it to the default.
+	GpuMemoryCapacity graphql.Omittable[*string] `json:"gpuMemoryCapacity,omitempty" validate:"omitnil,min=1,max=317"`
 	// String attributes a device of the driver has to have to be a GPU, a JSON object of strings: a name of the driver, or `domain/name`, to its value. At most 64 entries. Default none. `null` clears it to the default.
 	GpuDeviceAttributes graphql.Omittable[any] `json:"gpuDeviceAttributes,omitempty"`
-	// Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. `null` clears it to the default.
-	EntrypointImage graphql.Omittable[*string] `json:"entrypointImage,omitempty"`
+	// Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The image has to be public, or the nodes or the ServiceAccount of the kernel Pod (`kernelServiceAccount`) have to hold the imagePullSecrets to pull it: the runtime makes no pull Secret for it. `null` clears it to the default.
+	EntrypointImage graphql.Omittable[*string] `json:"entrypointImage,omitempty" validate:"omitnil,min=1,max=1024"`
 	// ServiceAccount of a kernel Pod, a DNS subdomain. Default the default ServiceAccount of the namespace. `null` clears it to the default.
-	KernelServiceAccount graphql.Omittable[*string] `json:"kernelServiceAccount,omitempty"`
-	// Text put before the id of a volume in the name of its PVC, at most 200 lower case letters, digits, hyphens and dots, starting with a letter or a digit. Default `bai-volume-`. `null` clears it to the default.
-	VolumePvcPrefix graphql.Omittable[*string] `json:"volumePvcPrefix,omitempty"`
+	KernelServiceAccount graphql.Omittable[*string] `json:"kernelServiceAccount,omitempty" validate:"omitnil,min=1,max=253"`
+	// Text put before the id of a volume in the name of its PVC (the PVC of a volume made with another prefix is not found, so change it only with the PVCs renamed), at most 200 lower case letters, digits, hyphens and dots, starting with a letter or a digit. Default `bai-volume-`. `null` clears it to the default.
+	VolumePvcPrefix graphql.Omittable[*string] `json:"volumePvcPrefix,omitempty" validate:"omitnil,min=1,max=217"`
 	// DNS domain of the cluster, a DNS subdomain. Default `cluster.local`. `null` clears it to the default.
-	ClusterDomain graphql.Omittable[*string] `json:"clusterDomain,omitempty"`
+	ClusterDomain graphql.Omittable[*string] `json:"clusterDomain,omitempty" validate:"omitnil,min=1,max=253"`
 	// A cluster without the PodGroup API: it accepts only sessions of a single kernel. Default false.
 	DisablePodGroups *bool `json:"disablePodGroups,omitempty"`
 }

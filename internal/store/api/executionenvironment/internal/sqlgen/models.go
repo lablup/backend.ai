@@ -25,7 +25,6 @@ type ExecutionEnvironment struct {
 	GpuDriver            pgtype.Text
 	GpuDeviceClass       pgtype.Text
 	GpuMemoryCapacity    pgtype.Text
-	GpuDeviceClasses     []byte
 	GpuDeviceAttributes  []byte
 	EntrypointImage      pgtype.Text
 	KernelServiceAccount pgtype.Text

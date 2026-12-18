@@ -641,7 +641,6 @@ const (
 	ExecutionEnvironmentsEntrypointImage                               Col[string]                              = "execution_environments.entrypoint_image"
 	ExecutionEnvironmentsGpuDeviceAttributes                           Col[[]byte]                              = "execution_environments.gpu_device_attributes"
 	ExecutionEnvironmentsGpuDeviceClass                                Col[string]                              = "execution_environments.gpu_device_class"
-	ExecutionEnvironmentsGpuDeviceClasses                              Col[[]byte]                              = "execution_environments.gpu_device_classes"
 	ExecutionEnvironmentsGpuDriver                                     Col[string]                              = "execution_environments.gpu_driver"
 	ExecutionEnvironmentsGpuMemoryCapacity                             Col[string]                              = "execution_environments.gpu_memory_capacity"
 	ExecutionEnvironmentsID                                            Col[entity.ExecutionEnvironmentID]       = "execution_environments.id"

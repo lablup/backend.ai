@@ -9,38 +9,31 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/patch"
 )
 
-// GPUSlot is the resource slot whose requests the DeviceClasses of an environment map to a
-// DeviceClass. It is the only key of GPUDeviceClasses.
-const GPUSlot = "cuda.mem"
-
 // MaxSubdomainLength is the length limit of a DNS subdomain: a driver name, a DeviceClass name,
 // a ServiceAccount name and a cluster domain.
 const MaxSubdomainLength = 253
 
-// MaxImageLength is the length limit of the entrypoint image reference.
-const MaxImageLength = 1024
-
-// MaxPVCPrefixLength is the length limit of the prefix of a PVC name. The name of a PVC is a DNS
-// subdomain, and the id of a volume follows the prefix.
-const MaxPVCPrefixLength = 200
-
-// MaxDeviceEntries is the number of entries a device class map or a device attribute map holds at most.
+// MaxDeviceEntries is the number of entries the device attribute map holds at most.
 const MaxDeviceEntries = 64
 
-// MaxDeviceValueLength is the length limit of a device name, a DeviceClass and an attribute value.
+// MaxDeviceValueLength is the length limit of an attribute value.
 const MaxDeviceValueLength = 253
+
+// MaxQualifiedNameLength is the length limit of the name part of a device name.
+const MaxQualifiedNameLength = 63
+
+// volumeIDLength is the length of the id of a volume, which follows the prefix in a PVC name.
+const volumeIDLength = 36
 
 // Settings are the GPU and Pod settings of the Kubernetes runtime of an environment. A nil field
 // is the default of the runtime. A fake environment does not read them.
 type Settings struct {
 	// GPUDriver is the DRA driver whose ResourceSlices give the GPU capacity of a node.
 	GPUDriver *string
-	// GPUDeviceClass is the DeviceClass of the GPU slot when GPUDeviceClasses is nil.
+	// GPUDeviceClass is the DeviceClass of the GPU slot.
 	GPUDeviceClass *string
 	// GPUMemoryCapacity is the capacity of a device that holds its memory: a name of the driver or `domain/name`.
 	GPUMemoryCapacity *string
-	// GPUDeviceClasses maps the GPU slot (GPUSlot) to the DeviceClass of its ResourceClaim.
-	GPUDeviceClasses map[string]string
 	// GPUDeviceAttributes are the string attributes a device has to have to be a GPU.
 	GPUDeviceAttributes map[string]string
 	// EntrypointImage is the image whose initContainer copies the kernel entrypoint.
@@ -61,7 +54,6 @@ type SettingsUpdate struct {
 	GPUDriver            patch.Value[string]
 	GPUDeviceClass       patch.Value[string]
 	GPUMemoryCapacity    patch.Value[string]
-	GPUDeviceClasses     patch.Value[map[string]string]
 	GPUDeviceAttributes  patch.Value[map[string]string]
 	EntrypointImage      patch.Value[string]
 	KernelServiceAccount patch.Value[string]
@@ -73,7 +65,7 @@ type SettingsUpdate struct {
 // IsEmpty reports whether the update changes nothing.
 func (u SettingsUpdate) IsEmpty() bool {
 	return u.GPUDriver.IsOmitted() && u.GPUDeviceClass.IsOmitted() && u.GPUMemoryCapacity.IsOmitted() &&
-		u.GPUDeviceClasses.IsOmitted() && u.GPUDeviceAttributes.IsOmitted() && u.EntrypointImage.IsOmitted() &&
+		u.GPUDeviceAttributes.IsOmitted() && u.EntrypointImage.IsOmitted() &&
 		u.KernelServiceAccount.IsOmitted() && u.VolumePVCPrefix.IsOmitted() && u.ClusterDomain.IsOmitted() &&
 		u.DisablePodGroups == nil
 }
@@ -88,9 +80,6 @@ func (u SettingsUpdate) check(op errcode.Operation) error {
 	s.KernelServiceAccount = setValue(u.KernelServiceAccount)
 	s.VolumePVCPrefix = setValue(u.VolumePVCPrefix)
 	s.ClusterDomain = setValue(u.ClusterDomain)
-	if m, ok := u.GPUDeviceClasses.Get(); ok {
-		s.GPUDeviceClasses = nonNil(m)
-	}
 	if m, ok := u.GPUDeviceAttributes.Get(); ok {
 		s.GPUDeviceAttributes = nonNil(m)
 	}
@@ -112,10 +101,10 @@ func nonNil(m map[string]string) map[string]string {
 	return m
 }
 
-// check checks the values of the settings by the rules of the Kubernetes runtime: a driver, a
+// check checks the format of the values by the rules of the Kubernetes runtime: a driver, a
 // DeviceClass, a ServiceAccount and a cluster domain are DNS subdomains, the capacity and the
-// attributes of a device are a name or `domain/name`, and the only slot of the DeviceClasses is
-// the GPU slot.
+// attributes of a device are a qualified name, and a PVC prefix makes a PVC name that is a DNS
+// subdomain. The length limits of the strings are in the schemas.
 func (s Settings) check(op errcode.Operation) error {
 	for _, f := range []struct {
 		name string
@@ -141,28 +130,18 @@ func (s Settings) check(op errcode.Operation) error {
 	if err := s.checkMaps(op); err != nil {
 		return err
 	}
-	if s.EntrypointImage != nil {
-		if n := len(*s.EntrypointImage); n < 1 || n > MaxImageLength || strings.ContainsAny(*s.EntrypointImage, " \t\r\n") {
-			return invalid(op, fmt.Sprintf("entrypoint_image is an image reference of 1 to %d characters without a space", MaxImageLength))
-		}
+	if s.EntrypointImage != nil && (*s.EntrypointImage == "" || strings.ContainsAny(*s.EntrypointImage, " \t\r\n")) {
+		return invalid(op, "entrypoint_image is an image reference without a space")
 	}
-	if p := s.VolumePVCPrefix; p != nil && !isPVCPrefix(*p) {
-		return invalid(op, fmt.Sprintf("volume_pvc_prefix is 1 to %d lower case letters, digits, hyphens and dots, starting with a letter or a digit", MaxPVCPrefixLength))
+	if p := s.VolumePVCPrefix; p != nil && !validPVCPrefix(*p) {
+		return invalid(op, "volume_pvc_prefix must make the name of a PVC a DNS subdomain: lower case letters, digits, hyphens and dots, starting with a letter or a digit")
 	}
 	return nil
 }
 
 func (s Settings) checkMaps(op errcode.Operation) error {
-	if len(s.GPUDeviceClasses) > MaxDeviceEntries || len(s.GPUDeviceAttributes) > MaxDeviceEntries {
-		return invalid(op, fmt.Sprintf("a device map has at most %d entries", MaxDeviceEntries))
-	}
-	for slot, class := range s.GPUDeviceClasses {
-		if slot != GPUSlot {
-			return invalid(op, fmt.Sprintf("gpu_device_classes has the slot %q, the only slot is %q", slot, GPUSlot))
-		}
-		if class == "" || len(class) > MaxDeviceValueLength {
-			return invalid(op, fmt.Sprintf("the DeviceClass of the slot %q has 1 to %d characters", slot, MaxDeviceValueLength))
-		}
+	if len(s.GPUDeviceAttributes) > MaxDeviceEntries {
+		return invalid(op, fmt.Sprintf("gpu_device_attributes has at most %d entries", MaxDeviceEntries))
 	}
 	for name, value := range s.GPUDeviceAttributes {
 		if err := checkDeviceName(op, "gpu_device_attributes", name); err != nil {
@@ -175,65 +154,69 @@ func (s Settings) checkMaps(op errcode.Operation) error {
 	return nil
 }
 
-// checkDeviceName checks a device name: a name of the driver, or `domain/name`.
+// checkDeviceName checks a device name: a name of the driver, or `domain/name`, where the domain is
+// a DNS subdomain and the name is a C identifier of at most 63 characters.
 func checkDeviceName(op errcode.Operation, field, v string) error {
 	domain, short, qualified := strings.Cut(v, "/")
 	if !qualified {
-		domain, short = "driver", v
+		short = v
 	}
-	if domain == "" || short == "" || strings.Contains(short, "/") || len(v) > MaxDeviceValueLength {
-		return invalid(op, fmt.Sprintf("%s has the device name %q, which is not a name or domain/name of at most %d characters", field, v, MaxDeviceValueLength))
+	if !isIdentifier(short) || qualified && !isSubdomain(domain) {
+		return invalid(op, fmt.Sprintf("%s has the device name %q, which is not a name or subdomain/name: the name is a C identifier of at most %d characters", field, v, MaxQualifiedNameLength))
 	}
 	return nil
 }
 
-// checkSubdomain checks a DNS subdomain: labels of lower case letters, digits and hyphens joined
-// by dots, 253 characters at most.
-func checkSubdomain(op errcode.Operation, field, v string) error {
-	ok := len(v) >= 1 && len(v) <= MaxSubdomainLength
-	for _, label := range strings.Split(v, ".") {
-		ok = ok && isLabel(label)
+// isIdentifier reports whether v is a C identifier of at most MaxQualifiedNameLength characters.
+func isIdentifier(v string) bool {
+	if n := len(v); n < 1 || n > MaxQualifiedNameLength {
+		return false
 	}
-	if !ok {
+	for i := 0; i < len(v); i++ {
+		c := v[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c == '_':
+		case c >= '0' && c <= '9' && i > 0:
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// checkSubdomain checks a DNS subdomain.
+func checkSubdomain(op errcode.Operation, field, v string) error {
+	if !isSubdomain(v) {
 		return invalid(op, fmt.Sprintf("%s must be a DNS subdomain of at most %d characters: labels of lower case letters, digits and hyphens joined by dots", field, MaxSubdomainLength))
 	}
 	return nil
 }
 
-// isLabel reports whether v is a DNS label.
-func isLabel(v string) bool {
-	if n := len(v); n < 1 || n > MaxNameLength {
+// isSubdomain reports whether v is a DNS subdomain: labels of lower case letters, digits and
+// hyphens that start and end with a letter or a digit, joined by dots, 253 characters at most.
+func isSubdomain(v string) bool {
+	if n := len(v); n < 1 || n > MaxSubdomainLength {
 		return false
 	}
-	for i := 0; i < len(v); i++ {
-		c := v[i]
-		edge := i == 0 || i == len(v)-1
-		switch {
-		case c >= 'a' && c <= 'z', c >= '0' && c <= '9':
-		case c == '-' && !edge:
-		default:
+	for _, label := range strings.Split(v, ".") {
+		if label == "" || label[0] == '-' || label[len(label)-1] == '-' {
 			return false
+		}
+		for i := 0; i < len(label); i++ {
+			switch c := label[i]; {
+			case c >= 'a' && c <= 'z', c >= '0' && c <= '9', c == '-':
+			default:
+				return false
+			}
 		}
 	}
 	return true
 }
 
-// isPVCPrefix reports whether v can start the name of a PVC: lower case letters, digits, hyphens
-// and dots, starting with a letter or a digit.
-func isPVCPrefix(v string) bool {
-	if n := len(v); n < 1 || n > MaxPVCPrefixLength {
-		return false
-	}
-	for i := 0; i < len(v); i++ {
-		c := v[i]
-		switch {
-		case c >= 'a' && c <= 'z', c >= '0' && c <= '9':
-		case (c == '-' || c == '.') && i > 0:
-		default:
-			return false
-		}
-	}
-	return true
+// validPVCPrefix reports whether a PVC name made of the prefix and the id of a volume is a DNS
+// subdomain.
+func validPVCPrefix(v string) bool {
+	return v != "" && isSubdomain(v+strings.Repeat("0", volumeIDLength))
 }
 
 // DecodeStringMap reads a jsonb object of strings: nil for NULL.

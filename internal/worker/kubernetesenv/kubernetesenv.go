@@ -81,15 +81,12 @@ func (f Factory) options(reg executionenvironment.Registration) (kubernetes.Opti
 	return o, nil
 }
 
-// applySettings sets the options the row holds: the resource group of the agents and the GPU and
-// Pod settings. A setting the row leaves empty keeps the default of the runtime.
+// applySettings sets the GPU and Pod settings the row holds. A setting the row leaves empty keeps the default of the runtime.
 func applySettings(o *kubernetes.Options, reg executionenvironment.Registration) {
-	o.ResourceGroup = reg.ResourceGroupName
 	o.GPUDriver = deref(reg.GPUDriver)
 	o.GPUDeviceClass = deref(reg.GPUDeviceClass)
 	o.GPUMemoryCapacity = deref(reg.GPUMemoryCapacity)
 	o.GPUDeviceAttributes = reg.GPUDeviceAttributes
-	o.DeviceClasses = reg.GPUDeviceClasses
 	o.EntrypointImage = deref(reg.EntrypointImage)
 	o.KernelServiceAccount = deref(reg.KernelServiceAccount)
 	o.VolumePVCPrefix = deref(reg.VolumePVCPrefix)

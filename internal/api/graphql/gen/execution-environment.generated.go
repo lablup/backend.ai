@@ -351,29 +351,6 @@ func (ec *executionContext) fieldContext_ExecutionEnvironment_gpuMemoryCapacity(
 	return graphql.NewScalarFieldContext("ExecutionEnvironment", field, false, false, "String")
 }
 
-func (ec *executionContext) _ExecutionEnvironment_gpuDeviceClasses(ctx context.Context, field graphql.CollectedField, obj *ExecutionEnvironment) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ExecutionEnvironment_gpuDeviceClasses(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.GpuDeviceClasses, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v any) graphql.Marshaler {
-			return ec.marshalOJSON2interface(ctx, selections, v)
-		},
-		true,
-		false,
-	)
-}
-func (ec *executionContext) fieldContext_ExecutionEnvironment_gpuDeviceClasses(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("ExecutionEnvironment", field, false, false, "JSON")
-}
-
 func (ec *executionContext) _ExecutionEnvironment_gpuDeviceAttributes(ctx context.Context, field graphql.CollectedField, obj *ExecutionEnvironment) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -790,7 +767,7 @@ func (ec *executionContext) unmarshalInputCreateExecutionEnvironmentInput(ctx co
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "kind", "apiAddress", "caBundle", "credentialId", "namespace", "resourceGroupId", "dataGid", "nodePoolLabel", "gpuDriver", "gpuDeviceClass", "gpuMemoryCapacity", "gpuDeviceClasses", "gpuDeviceAttributes", "entrypointImage", "kernelServiceAccount", "volumePvcPrefix", "clusterDomain", "disablePodGroups"}
+	fieldsInOrder := [...]string{"name", "kind", "apiAddress", "caBundle", "credentialId", "namespace", "resourceGroupId", "dataGid", "nodePoolLabel", "gpuDriver", "gpuDeviceClass", "gpuMemoryCapacity", "gpuDeviceAttributes", "entrypointImage", "kernelServiceAccount", "volumePvcPrefix", "clusterDomain", "disablePodGroups"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -881,13 +858,6 @@ func (ec *executionContext) unmarshalInputCreateExecutionEnvironmentInput(ctx co
 				return it, err
 			}
 			it.GpuMemoryCapacity = data
-		case "gpuDeviceClasses":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("gpuDeviceClasses"))
-			data, err := ec.unmarshalOJSON2interface(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.GpuDeviceClasses = data
 		case "gpuDeviceAttributes":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("gpuDeviceAttributes"))
 			data, err := ec.unmarshalOJSON2interface(ctx, v)
@@ -1091,7 +1061,7 @@ func (ec *executionContext) unmarshalInputUpdateExecutionEnvironmentInput(ctx co
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"apiAddress", "caBundle", "credentialId", "namespace", "resourceGroupId", "dataGid", "nodePoolLabel", "gpuDriver", "gpuDeviceClass", "gpuMemoryCapacity", "gpuDeviceClasses", "gpuDeviceAttributes", "entrypointImage", "kernelServiceAccount", "volumePvcPrefix", "clusterDomain", "disablePodGroups"}
+	fieldsInOrder := [...]string{"apiAddress", "caBundle", "credentialId", "namespace", "resourceGroupId", "dataGid", "nodePoolLabel", "gpuDriver", "gpuDeviceClass", "gpuMemoryCapacity", "gpuDeviceAttributes", "entrypointImage", "kernelServiceAccount", "volumePvcPrefix", "clusterDomain", "disablePodGroups"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -1168,13 +1138,6 @@ func (ec *executionContext) unmarshalInputUpdateExecutionEnvironmentInput(ctx co
 				return it, err
 			}
 			it.GpuMemoryCapacity = graphql.OmittableOf(data)
-		case "gpuDeviceClasses":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("gpuDeviceClasses"))
-			data, err := ec.unmarshalOJSON2interface(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.GpuDeviceClasses = graphql.OmittableOf(data)
 		case "gpuDeviceAttributes":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("gpuDeviceAttributes"))
 			data, err := ec.unmarshalOJSON2interface(ctx, v)
@@ -1320,11 +1283,6 @@ func (ec *executionContext) _ExecutionEnvironment(ctx context.Context, sel ast.S
 			}
 		case "gpuMemoryCapacity":
 			out.Values[i] = ec._ExecutionEnvironment_gpuMemoryCapacity(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
-		case "gpuDeviceClasses":
-			out.Values[i] = ec._ExecutionEnvironment_gpuDeviceClasses(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}

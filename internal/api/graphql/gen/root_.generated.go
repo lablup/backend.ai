@@ -1334,7 +1334,6 @@ type ComplexityRoot struct {
 		EntrypointImage      func(childComplexity int) int
 		GpuDeviceAttributes  func(childComplexity int) int
 		GpuDeviceClass       func(childComplexity int) int
-		GpuDeviceClasses     func(childComplexity int) int
 		GpuDriver            func(childComplexity int) int
 		GpuMemoryCapacity    func(childComplexity int) int
 		ID                   func(childComplexity int) int
@@ -9822,12 +9821,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ExecutionEnvironment.GpuDeviceClass(childComplexity), true
-	case "ExecutionEnvironment.gpuDeviceClasses":
-		if e.ComplexityRoot.ExecutionEnvironment.GpuDeviceClasses == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ExecutionEnvironment.GpuDeviceClasses(childComplexity), true
 	case "ExecutionEnvironment.gpuDriver":
 		if e.ComplexityRoot.ExecutionEnvironment.GpuDriver == nil {
 			break
@@ -39654,23 +39647,19 @@ type ExecutionEnvironment implements Node {
   """
   gpuDriver: String
   """
-  DeviceClass of the GPU slot ` + "`" + `cuda.mem` + "`" + ` when ` + "`" + `gpuDeviceClasses` + "`" + ` is not set, a DNS subdomain. Default ` + "`" + `gpu.nvidia.com` + "`" + `.
+  DeviceClass of the GPU slot ` + "`" + `cuda.mem` + "`" + `, a DNS subdomain. Default ` + "`" + `gpu.nvidia.com` + "`" + `.
   """
   gpuDeviceClass: String
   """
-  Name of the capacity of a device that holds its memory: a name of the driver, or ` + "`" + `domain/name` + "`" + `. Default ` + "`" + `memory` + "`" + `.
+  Name of the capacity of a device that holds its memory: a C identifier of at most 63 characters (a name of the driver), or ` + "`" + `subdomain/name` + "`" + `. Default ` + "`" + `memory` + "`" + `.
   """
   gpuMemoryCapacity: String
-  """
-  Map of the GPU slot to the DeviceClass of its ResourceClaim, a JSON object of strings. The only slot is ` + "`" + `cuda.mem` + "`" + `. At most 64 entries. Default ` + "`" + `{"cuda.mem": <gpuDeviceClass>}` + "`" + `.
-  """
-  gpuDeviceClasses: JSON
   """
   String attributes a device of the driver has to have to be a GPU, a JSON object of strings: a name of the driver, or ` + "`" + `domain/name` + "`" + `, to its value. At most 64 entries. Default none.
   """
   gpuDeviceAttributes: JSON
   """
-  Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe.
+  Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The image has to be public, or the nodes or the ServiceAccount of the kernel Pod (` + "`" + `kernelServiceAccount` + "`" + `) have to hold the imagePullSecrets to pull it: the runtime makes no pull Secret for it.
   """
   entrypointImage: String
   """
@@ -39678,7 +39667,7 @@ type ExecutionEnvironment implements Node {
   """
   kernelServiceAccount: String
   """
-  Text put before the id of a volume in the name of its PVC, at most 200 lower case letters, digits, hyphens and dots, starting with a letter or a digit. Default ` + "`" + `bai-volume-` + "`" + `.
+  Text put before the id of a volume in the name of its PVC (the PVC of a volume made with another prefix is not found, so change it only with the PVCs renamed), at most 200 lower case letters, digits, hyphens and dots, starting with a letter or a digit. Default ` + "`" + `bai-volume-` + "`" + `.
   """
   volumePvcPrefix: String
   """
@@ -39809,39 +39798,35 @@ input CreateExecutionEnvironmentInput {
   """
   DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as ` + "`" + `gpu.nvidia.com` + "`" + `. Default ` + "`" + `gpu.nvidia.com` + "`" + `.
   """
-  gpuDriver: String = null
+  gpuDriver: String = null @goTag(key: "validate", value: "omitnil,min=1,max=253")
   """
-  DeviceClass of the GPU slot ` + "`" + `cuda.mem` + "`" + ` when ` + "`" + `gpuDeviceClasses` + "`" + ` is not set, a DNS subdomain. Default ` + "`" + `gpu.nvidia.com` + "`" + `.
+  DeviceClass of the GPU slot ` + "`" + `cuda.mem` + "`" + `, a DNS subdomain. Default ` + "`" + `gpu.nvidia.com` + "`" + `.
   """
-  gpuDeviceClass: String = null
+  gpuDeviceClass: String = null @goTag(key: "validate", value: "omitnil,min=1,max=253")
   """
-  Name of the capacity of a device that holds its memory: a name of the driver, or ` + "`" + `domain/name` + "`" + `. Default ` + "`" + `memory` + "`" + `.
+  Name of the capacity of a device that holds its memory: a C identifier of at most 63 characters (a name of the driver), or ` + "`" + `subdomain/name` + "`" + `. Default ` + "`" + `memory` + "`" + `.
   """
-  gpuMemoryCapacity: String = null
-  """
-  Map of the GPU slot to the DeviceClass of its ResourceClaim, a JSON object of strings. The only slot is ` + "`" + `cuda.mem` + "`" + `. At most 64 entries. Default ` + "`" + `{"cuda.mem": <gpuDeviceClass>}` + "`" + `.
-  """
-  gpuDeviceClasses: JSON = null
+  gpuMemoryCapacity: String = null @goTag(key: "validate", value: "omitnil,min=1,max=317")
   """
   String attributes a device of the driver has to have to be a GPU, a JSON object of strings: a name of the driver, or ` + "`" + `domain/name` + "`" + `, to its value. At most 64 entries. Default none.
   """
   gpuDeviceAttributes: JSON = null
   """
-  Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe.
+  Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The image has to be public, or the nodes or the ServiceAccount of the kernel Pod (` + "`" + `kernelServiceAccount` + "`" + `) have to hold the imagePullSecrets to pull it: the runtime makes no pull Secret for it.
   """
-  entrypointImage: String = null
+  entrypointImage: String = null @goTag(key: "validate", value: "omitnil,min=1,max=1024")
   """
   ServiceAccount of a kernel Pod, a DNS subdomain. Default the default ServiceAccount of the namespace.
   """
-  kernelServiceAccount: String = null
+  kernelServiceAccount: String = null @goTag(key: "validate", value: "omitnil,min=1,max=253")
   """
-  Text put before the id of a volume in the name of its PVC, at most 200 lower case letters, digits, hyphens and dots, starting with a letter or a digit. Default ` + "`" + `bai-volume-` + "`" + `.
+  Text put before the id of a volume in the name of its PVC (the PVC of a volume made with another prefix is not found, so change it only with the PVCs renamed), at most 200 lower case letters, digits, hyphens and dots, starting with a letter or a digit. Default ` + "`" + `bai-volume-` + "`" + `.
   """
-  volumePvcPrefix: String = null
+  volumePvcPrefix: String = null @goTag(key: "validate", value: "omitnil,min=1,max=217")
   """
   DNS domain of the cluster, a DNS subdomain. Default ` + "`" + `cluster.local` + "`" + `.
   """
-  clusterDomain: String = null
+  clusterDomain: String = null @goTag(key: "validate", value: "omitnil,min=1,max=253")
   """
   A cluster without the PodGroup API: it accepts only sessions of a single kernel. Default false.
   """
@@ -39883,39 +39868,35 @@ input UpdateExecutionEnvironmentInput {
   """
   DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as ` + "`" + `gpu.nvidia.com` + "`" + `. Default ` + "`" + `gpu.nvidia.com` + "`" + `. ` + "`" + `null` + "`" + ` clears it to the default.
   """
-  gpuDriver: String = null @goField(omittable: true)
+  gpuDriver: String = null @goField(omittable: true) @goTag(key: "validate", value: "omitnil,min=1,max=253")
   """
-  DeviceClass of the GPU slot ` + "`" + `cuda.mem` + "`" + ` when ` + "`" + `gpuDeviceClasses` + "`" + ` is not set, a DNS subdomain. Default ` + "`" + `gpu.nvidia.com` + "`" + `. ` + "`" + `null` + "`" + ` clears it to the default.
+  DeviceClass of the GPU slot ` + "`" + `cuda.mem` + "`" + `, a DNS subdomain. Default ` + "`" + `gpu.nvidia.com` + "`" + `. ` + "`" + `null` + "`" + ` clears it to the default.
   """
-  gpuDeviceClass: String = null @goField(omittable: true)
+  gpuDeviceClass: String = null @goField(omittable: true) @goTag(key: "validate", value: "omitnil,min=1,max=253")
   """
-  Name of the capacity of a device that holds its memory: a name of the driver, or ` + "`" + `domain/name` + "`" + `. Default ` + "`" + `memory` + "`" + `. ` + "`" + `null` + "`" + ` clears it to the default.
+  Name of the capacity of a device that holds its memory: a C identifier of at most 63 characters (a name of the driver), or ` + "`" + `subdomain/name` + "`" + `. Default ` + "`" + `memory` + "`" + `. ` + "`" + `null` + "`" + ` clears it to the default.
   """
-  gpuMemoryCapacity: String = null @goField(omittable: true)
-  """
-  Map of the GPU slot to the DeviceClass of its ResourceClaim, a JSON object of strings. The only slot is ` + "`" + `cuda.mem` + "`" + `. At most 64 entries. Default ` + "`" + `{"cuda.mem": <gpuDeviceClass>}` + "`" + `. ` + "`" + `null` + "`" + ` clears it to the default.
-  """
-  gpuDeviceClasses: JSON = null @goField(omittable: true)
+  gpuMemoryCapacity: String = null @goField(omittable: true) @goTag(key: "validate", value: "omitnil,min=1,max=317")
   """
   String attributes a device of the driver has to have to be a GPU, a JSON object of strings: a name of the driver, or ` + "`" + `domain/name` + "`" + `, to its value. At most 64 entries. Default none. ` + "`" + `null` + "`" + ` clears it to the default.
   """
   gpuDeviceAttributes: JSON = null @goField(omittable: true)
   """
-  Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. ` + "`" + `null` + "`" + ` clears it to the default.
+  Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The image has to be public, or the nodes or the ServiceAccount of the kernel Pod (` + "`" + `kernelServiceAccount` + "`" + `) have to hold the imagePullSecrets to pull it: the runtime makes no pull Secret for it. ` + "`" + `null` + "`" + ` clears it to the default.
   """
-  entrypointImage: String = null @goField(omittable: true)
+  entrypointImage: String = null @goField(omittable: true) @goTag(key: "validate", value: "omitnil,min=1,max=1024")
   """
   ServiceAccount of a kernel Pod, a DNS subdomain. Default the default ServiceAccount of the namespace. ` + "`" + `null` + "`" + ` clears it to the default.
   """
-  kernelServiceAccount: String = null @goField(omittable: true)
+  kernelServiceAccount: String = null @goField(omittable: true) @goTag(key: "validate", value: "omitnil,min=1,max=253")
   """
-  Text put before the id of a volume in the name of its PVC, at most 200 lower case letters, digits, hyphens and dots, starting with a letter or a digit. Default ` + "`" + `bai-volume-` + "`" + `. ` + "`" + `null` + "`" + ` clears it to the default.
+  Text put before the id of a volume in the name of its PVC (the PVC of a volume made with another prefix is not found, so change it only with the PVCs renamed), at most 200 lower case letters, digits, hyphens and dots, starting with a letter or a digit. Default ` + "`" + `bai-volume-` + "`" + `. ` + "`" + `null` + "`" + ` clears it to the default.
   """
-  volumePvcPrefix: String = null @goField(omittable: true)
+  volumePvcPrefix: String = null @goField(omittable: true) @goTag(key: "validate", value: "omitnil,min=1,max=217")
   """
   DNS domain of the cluster, a DNS subdomain. Default ` + "`" + `cluster.local` + "`" + `. ` + "`" + `null` + "`" + ` clears it to the default.
   """
-  clusterDomain: String = null @goField(omittable: true)
+  clusterDomain: String = null @goField(omittable: true) @goTag(key: "validate", value: "omitnil,min=1,max=253")
   """
   A cluster without the PodGroup API: it accepts only sessions of a single kernel. Default false.
   """
@@ -64996,8 +64977,6 @@ func (ec *executionContext) childFields_ExecutionEnvironment(ctx context.Context
 		return ec.fieldContext_ExecutionEnvironment_gpuDeviceClass(ctx, field)
 	case "gpuMemoryCapacity":
 		return ec.fieldContext_ExecutionEnvironment_gpuMemoryCapacity(ctx, field)
-	case "gpuDeviceClasses":
-		return ec.fieldContext_ExecutionEnvironment_gpuDeviceClasses(ctx, field)
 	case "gpuDeviceAttributes":
 		return ec.fieldContext_ExecutionEnvironment_gpuDeviceAttributes(ctx, field)
 	case "entrypointImage":

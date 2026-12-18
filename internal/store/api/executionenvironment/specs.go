@@ -43,9 +43,6 @@ func toExecutionEnvironment(r sqlgen.ExecutionEnvironment) (executionenvironment
 	v.ClusterDomain = textPtr(r.ClusterDomain)
 	v.DisablePodGroups = r.DisablePodGroups
 	var err error
-	if v.GPUDeviceClasses, err = executionenvironment.DecodeStringMap(r.GpuDeviceClasses); err != nil {
-		return executionenvironment.ExecutionEnvironment{}, err
-	}
 	if v.GPUDeviceAttributes, err = executionenvironment.DecodeStringMap(r.GpuDeviceAttributes); err != nil {
 		return executionenvironment.ExecutionEnvironment{}, err
 	}
@@ -98,10 +95,6 @@ type createSpec struct {
 
 func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (executionenvironment.ExecutionEnvironment, error) {
 	in := c.in
-	classes, err := executionenvironment.EncodeStringMap(in.GPUDeviceClasses)
-	if err != nil {
-		return executionenvironment.ExecutionEnvironment{}, err
-	}
 	attributes, err := executionenvironment.EncodeStringMap(in.GPUDeviceAttributes)
 	if err != nil {
 		return executionenvironment.ExecutionEnvironment{}, err
@@ -120,7 +113,6 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (executionenvironment
 		GpuDriver:            text(in.GPUDriver),
 		GpuDeviceClass:       text(in.GPUDeviceClass),
 		GpuMemoryCapacity:    text(in.GPUMemoryCapacity),
-		GpuDeviceClasses:     classes,
 		GpuDeviceAttributes:  attributes,
 		EntrypointImage:      text(in.EntrypointImage),
 		KernelServiceAccount: text(in.KernelServiceAccount),
@@ -205,15 +197,10 @@ func setSettings(p *sqlgen.UpdateExecutionEnvironmentParams, in executionenviron
 	if in.DisablePodGroups != nil {
 		p.DisablePodGroups = pgtype.Bool{Bool: *in.DisablePodGroups, Valid: true}
 	}
-	classes, err := mapPatch(in.GPUDeviceClasses)
-	if err != nil {
-		return err
-	}
 	attributes, err := mapPatch(in.GPUDeviceAttributes)
 	if err != nil {
 		return err
 	}
-	p.ClearGpuDeviceClasses, p.GpuDeviceClasses = classes.clear, classes.value
 	p.ClearGpuDeviceAttributes, p.GpuDeviceAttributes = attributes.clear, attributes.value
 	return nil
 }

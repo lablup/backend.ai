@@ -19,27 +19,28 @@ func TestSettingsValidate(t *testing.T) {
 		{"no setting", func(*executionenvironment.Settings) {}, true},
 		{"every setting", func(s *executionenvironment.Settings) {
 			s.GPUDriver, s.GPUDeviceClass, s.GPUMemoryCapacity = ptr("gpu.example.com"), ptr("gpu.example.com"), ptr("example.com/memory")
-			s.GPUDeviceClasses = map[string]string{"cuda.mem": "gpu.example.com"}
 			s.GPUDeviceAttributes = map[string]string{"type": "gpu", "example.com/model": "a100"}
 			s.EntrypointImage, s.KernelServiceAccount = ptr("cr.example/entrypoint:1"), ptr("kernel")
 			s.VolumePVCPrefix, s.ClusterDomain, s.DisablePodGroups = ptr("vol-"), ptr("cluster.example.com"), true
 		}, true},
-		{"an empty device class map", func(s *executionenvironment.Settings) { s.GPUDeviceClasses = map[string]string{} }, true},
 		{"an upper case driver", func(s *executionenvironment.Settings) { s.GPUDriver = ptr("GPU.example.com") }, false},
+		{"a capacity name of 63 characters", func(s *executionenvironment.Settings) { s.GPUMemoryCapacity = ptr("_" + strings.Repeat("A", 62)) }, true},
+		{"a PVC prefix with a dot", func(s *executionenvironment.Settings) { s.VolumePVCPrefix = ptr("bai.vol-") }, true},
+		{"a PVC prefix that makes an empty label", func(s *executionenvironment.Settings) { s.VolumePVCPrefix = ptr("vol..") }, false},
+		{"a PVC prefix too long for a name", func(s *executionenvironment.Settings) { s.VolumePVCPrefix = ptr(strings.Repeat("a", 218)) }, false},
 		{"an empty driver", func(s *executionenvironment.Settings) { s.GPUDriver = ptr("") }, false},
 		{"a driver with an empty label", func(s *executionenvironment.Settings) { s.GPUDriver = ptr("gpu..com") }, false},
 		{"a DeviceClass with a slash", func(s *executionenvironment.Settings) { s.GPUDeviceClass = ptr("a/b") }, false},
 		{"a capacity name with an empty domain", func(s *executionenvironment.Settings) { s.GPUMemoryCapacity = ptr("/memory") }, false},
 		{"a capacity name with two slashes", func(s *executionenvironment.Settings) { s.GPUMemoryCapacity = ptr("a.com/b/c") }, false},
 		{"a capacity name with no name", func(s *executionenvironment.Settings) { s.GPUMemoryCapacity = ptr("a.com/") }, false},
+		{"a capacity name that is not an identifier", func(s *executionenvironment.Settings) { s.GPUMemoryCapacity = ptr("my-memory") }, false},
+		{"a capacity name that starts with a digit", func(s *executionenvironment.Settings) { s.GPUMemoryCapacity = ptr("1memory") }, false},
+		{"a capacity name of 64 characters", func(s *executionenvironment.Settings) { s.GPUMemoryCapacity = ptr(strings.Repeat("a", 64)) }, false},
+		{"a capacity domain of upper case", func(s *executionenvironment.Settings) { s.GPUMemoryCapacity = ptr("Example.com/memory") }, false},
 		{"an attribute name with an empty domain", func(s *executionenvironment.Settings) { s.GPUDeviceAttributes = map[string]string{"/type": "gpu"} }, false},
-		{"a slot that is not the GPU slot", func(s *executionenvironment.Settings) { s.GPUDeviceClasses = map[string]string{"cuda.shares": "gpu"} }, false},
-		{"an empty DeviceClass of the slot", func(s *executionenvironment.Settings) { s.GPUDeviceClasses = map[string]string{"cuda.mem": ""} }, false},
 		{"an image with a space", func(s *executionenvironment.Settings) { s.EntrypointImage = ptr("cr.example/a b") }, false},
 		{"an empty image", func(s *executionenvironment.Settings) { s.EntrypointImage = ptr("") }, false},
-		{"an image over the limit", func(s *executionenvironment.Settings) {
-			s.EntrypointImage = ptr(strings.Repeat("a", executionenvironment.MaxImageLength+1))
-		}, false},
 		{"a ServiceAccount of upper case", func(s *executionenvironment.Settings) { s.KernelServiceAccount = ptr("Kernel") }, false},
 		{"a PVC prefix starting with a hyphen", func(s *executionenvironment.Settings) { s.VolumePVCPrefix = ptr("-vol") }, false},
 		{"a PVC prefix of upper case", func(s *executionenvironment.Settings) { s.VolumePVCPrefix = ptr("Vol") }, false},
@@ -66,14 +67,13 @@ func TestSettingsValidate(t *testing.T) {
 
 func TestUpdateChecksTheValuesItSetsAndNotTheOnesItClears(t *testing.T) {
 	cleared := executionenvironment.UpdateInput{SettingsUpdate: executionenvironment.SettingsUpdate{
-		GPUDriver: patch.Null[string](), GPUDeviceClasses: patch.Null[map[string]string](),
+		GPUDriver: patch.Null[string](), GPUDeviceAttributes: patch.Null[map[string]string](),
 	}}
 	if err := cleared.Validate(); err != nil || cleared.IsEmpty() {
 		t.Fatalf("a clear = %v, empty %v, want valid and not empty", err, cleared.IsEmpty())
 	}
 	for name, u := range map[string]executionenvironment.SettingsUpdate{
 		"a driver":        {GPUDriver: patch.Set("Bad Driver")},
-		"a slot":          {GPUDeviceClasses: patch.Set(map[string]string{"other": "gpu"})},
 		"an image":        {EntrypointImage: patch.Set("a b")},
 		"a capacity name": {GPUMemoryCapacity: patch.Set("a/b/c")},
 	} {

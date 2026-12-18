@@ -183,6 +183,9 @@ func (o Options) withDefaults() (Options, error) {
 	if err := o.validateDeviceClasses(); err != nil {
 		return o, err
 	}
+	if err := o.validateNames(); err != nil {
+		return o, err
+	}
 	if o.AffinityWeight == 0 {
 		o.AffinityWeight = maxAffinityWeight
 	}
@@ -224,18 +227,56 @@ func (o Options) qualify(name string) (domain, short string) {
 	return o.GPUDriver, name
 }
 
-// validateDeviceNames checks that the capacity and the attributes of devices are named well.
+// validateDeviceNames checks that the capacity and the attributes of devices are named well: a
+// name (a C identifier of at most 63 characters) or `domain/name` with a DNS subdomain.
 func (o Options) validateDeviceNames() error {
 	names := []string{o.GPUMemoryCapacity}
 	for n := range o.GPUDeviceAttributes {
 		names = append(names, n)
 	}
 	for _, n := range names {
-		if d, short := o.qualify(n); d == "" || short == "" || strings.Contains(short, "/") {
-			return fmt.Errorf("kubernetes runtime: the device name %q is not a name or domain/name", n)
+		d, short := o.qualify(n)
+		if errs := validation.IsDNS1123Subdomain(d); len(errs) > 0 || !isIdentifier(short) {
+			return fmt.Errorf("kubernetes runtime: the device name %q is not a name or domain/name of a C identifier and a DNS subdomain", n)
 		}
 	}
 	return nil
+}
+
+// validateNames checks the names the kube API takes as DNS subdomains: the GPU driver, the
+// DeviceClasses, the ServiceAccount, the cluster domain and a PVC name made of the prefix.
+func (o Options) validateNames() error {
+	type field struct{ name, value string }
+	fields := []field{{"GPUDriver", o.GPUDriver}, {"ClusterDomain", o.ClusterDomain}, {"VolumePVCPrefix", o.VolumePVCPrefix + strings.Repeat("0", 36)}}
+	if o.KernelServiceAccount != "" {
+		fields = append(fields, field{"KernelServiceAccount", o.KernelServiceAccount})
+	}
+	for _, class := range o.DeviceClasses {
+		fields = append(fields, field{"DeviceClasses", class})
+	}
+	for _, f := range fields {
+		if errs := validation.IsDNS1123Subdomain(f.value); len(errs) > 0 {
+			return fmt.Errorf("kubernetes runtime: %s %q is not a DNS subdomain: %s", f.name, f.value, errs[0])
+		}
+	}
+	return nil
+}
+
+// isIdentifier reports whether v is a C identifier of at most 63 characters.
+func isIdentifier(v string) bool {
+	if len(v) < 1 || len(v) > 63 {
+		return false
+	}
+	for i := 0; i < len(v); i++ {
+		c := v[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c == '_':
+		case c >= '0' && c <= '9' && i > 0:
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // validateDeviceClasses checks the slots of DeviceClasses and the names of their requests.

@@ -211,12 +211,11 @@ func TestTheGPUAndPodSettingsAreStoredChangedAndCleared(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s := plain.Settings; s.GPUDriver != nil || s.GPUDeviceClasses != nil || s.GPUDeviceAttributes != nil || s.EntrypointImage != nil || s.DisablePodGroups {
+	if s := plain.Settings; s.GPUDriver != nil || s.GPUDeviceAttributes != nil || s.EntrypointImage != nil || s.DisablePodGroups {
 		t.Fatalf("an environment with no setting = %+v, want the defaults", s)
 	}
 	settings := executionenvironment.Settings{
 		GPUDriver: ptr("gpu.example.com"), GPUDeviceClass: ptr("gpu.example.com"), GPUMemoryCapacity: ptr("example.com/memory"),
-		GPUDeviceClasses:    map[string]string{"cuda.mem": "gpu-class"},
 		GPUDeviceAttributes: map[string]string{"type": "gpu"},
 		EntrypointImage:     ptr("cr.example/entrypoint:1"), KernelServiceAccount: ptr("kernel"), VolumePVCPrefix: ptr("vol-"),
 		ClusterDomain: ptr("k8s.example.com"), DisablePodGroups: true,
@@ -239,14 +238,14 @@ func TestTheGPUAndPodSettingsAreStoredChangedAndCleared(t *testing.T) {
 
 	off := false
 	changed, err := e.store.Update(e.admin, created.ID, executionenvironment.UpdateInput{SettingsUpdate: executionenvironment.SettingsUpdate{
-		GPUDriver: patch.Set("other.example.com"), GPUDeviceClasses: patch.Null[map[string]string](),
+		GPUDriver:           patch.Set("other.example.com"),
 		GPUDeviceAttributes: patch.Set(map[string]string{}), EntrypointImage: patch.Null[string](), DisablePodGroups: &off,
 	}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := settings
-	want.GPUDriver, want.GPUDeviceClasses, want.GPUDeviceAttributes, want.EntrypointImage, want.DisablePodGroups = ptr("other.example.com"), nil, map[string]string{}, nil, false
+	want.GPUDriver, want.GPUDeviceAttributes, want.EntrypointImage, want.DisablePodGroups = ptr("other.example.com"), map[string]string{}, nil, false
 	if !reflect.DeepEqual(changed.Settings, want) {
 		t.Fatalf("updated settings = %+v, want %+v", changed.Settings, want)
 	}
@@ -257,9 +256,9 @@ func TestTheGPUAndPodSettingsAreStoredChangedAndCleared(t *testing.T) {
 	if _, err := e.store.Update(e.admin, created.ID, executionenvironment.UpdateInput{SettingsUpdate: executionenvironment.SettingsUpdate{GPUDriver: patch.Set("Bad Driver")}}); !errors.Is(err, errcode.InvalidInput) {
 		t.Fatalf("an invalid driver = %v, want InvalidInput", err)
 	}
-	bad := executionenvironment.CreateInput{Name: "bad", Kind: executionenvironment.KindFake, ResourceGroupID: group, Settings: executionenvironment.Settings{GPUDeviceClasses: map[string]string{"cuda.shares": "x"}}}
+	bad := executionenvironment.CreateInput{Name: "bad", Kind: executionenvironment.KindFake, ResourceGroupID: group, Settings: executionenvironment.Settings{GPUDeviceAttributes: map[string]string{"gpu-type": "x"}}}
 	if _, err := e.store.Create(e.admin, bad); !errors.Is(err, errcode.InvalidInput) {
-		t.Fatalf("a slot that is not the GPU slot = %v, want InvalidInput", err)
+		t.Fatalf("an attribute name that is not an identifier = %v, want InvalidInput", err)
 	}
 }
 
