@@ -68,7 +68,7 @@ Go 로 대체하는 Manager, 에이전트, Storage Proxy 를 장기 개발 브�
 |---|---|---|
 | 1. 기반 | BEP-1084, 이 BEP 개정, 초기 셋업 | 엔티티 하나가 REST, GQL, service, store, migration, 테스트 4종, depguard(BEP-1085), PR gate 를 통과 |
 | 2. API 전체 | 모든 엔티티를 기반 단계의 틀로 옮김. api 는 의도를 DB 에 기록(이벤트, 인증 틀 포함) | WebUI `v2` 브랜치가 Go 스키마에 대해 relay-compiler 로 컴파일됨, 시나리오의 API row 통과 |
-| 3. worker 붙이기 | worker 틀 위에 reconciler 를 하나씩(runtime 은 fake → Kubernetes → bare-metal), reporter, Storage Proxy, SSO 와 TOTP(API 전체 단계의 인증 틀 위). Go CLI 는 별도 Epic 에서 나란히 진행 | reconciler 마다 해당 시나리오 row 통과 |
+| 3. worker 붙이기 | worker 틀 위에 reconciler 를 하나씩(runtime 은 fake → Kubernetes → bare-metal), reporter, Storage Proxy, SSO 와 TOTP(BEP-1101, BAI-2489). Go CLI 는 별도 Epic 에서 나란히 진행 | reconciler 마다 해당 시나리오 row 통과 |
 | 4. 검증과 전환 | 시나리오 전체(`tests/integration/`), 부하, `migrate`, Helm chart, 문서, `v2` → `main` 전환 | 시나리오 전체와 업그레이드 시나리오 통과, `v2` 가 머지 커밋으로 `main` 에 반영 |
 
 Go 는 v2 API 만 제공하고, WebUI 호환은 아래 검사로 확인합니다.
@@ -108,7 +108,7 @@ Go 는 v2 API 만 제공하고, WebUI 호환은 아래 검사로 확인합니다
 2. PR gate(기반 단계): DB 테스트가 PR 을 차단(BAI-1700)
 3. WebUI 호환 검사(기반 단계): 스키마 차이 출력, `relay-compiler` 실행 동작(BAI-1704)
 4. API 전체 단계: WebUI `v2` 브랜치가 Go 스키마에 대해 `relay-compiler` 로 컴파일됨(BAI-1012)
-5. worker 붙이기 단계: reconciler 가 시나리오 row 통과, SSO 와 TOTP 동작(BAI-1013)
+5. worker 붙이기 단계: 시나리오 row 통과(BAI-1013), SSO 와 TOTP(BAI-2489)
 6. Storage Proxy(worker 붙이기 단계): 시나리오 row 통과(BAI-1014)
 7. 검증과 전환 단계: 시나리오 전체 통과 후 `v2` 가 `main` 에 반영(이슈 미정)
 

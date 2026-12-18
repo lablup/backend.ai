@@ -46,7 +46,7 @@ v2 의 plugin 종류마다 붙이는 방식이 정해지고, 운영자가 설정
 
 | 종류 | 방식 | 이유 |
 |---|---|---|
-| 인증 | 내장 Go(OIDC, TOTP, 개인 토큰), 외부 인증 서비스는 webhook | 요청마다 호출하는 경로 |
+| 인증 | 내장 Go(OIDC, TOTP, 개인 토큰), 외부 인증 서비스는 webhook | 로그인 때 호출하는 경로 |
 | 가속기 | 내장 Go, 제조사는 go-plugin | 노드의 장치와 드라이버에 접근(BEP-1091) |
 | 네트워크 | 내장 Go(overlay, host), 필요하면 go-plugin | 컨테이너 네트워크 조작, 세션마다 호출 |
 | scheduler, agent selector | 내장 Go 전략, WASM 파일럿 | 메모리의 snapshot 으로 결정만 내림 |

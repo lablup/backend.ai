@@ -55,7 +55,7 @@ Each kind chooses among built-in Go, a go-plugin subprocess and an HTTP webhook,
 
 | Kind | Mechanism | Reason |
 |---|---|---|
-| Authentication | Built-in Go (OIDC, TOTP, personal token), webhook for an external authentication service | Path called on every request |
+| Authentication | Built-in Go (OIDC, TOTP, personal token), webhook for an external authentication service | Path called at login |
 | Accelerator | Built-in Go, go-plugin for vendors | Accesses the devices and drivers of the node (BEP-1091) |
 | Network | Built-in Go (overlay, host), go-plugin if needed | Manipulates the container network, called per session |
 | Scheduler, agent selector | Built-in Go strategies, WASM pilot | Decides only, from an in-memory snapshot |

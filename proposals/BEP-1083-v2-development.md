@@ -117,7 +117,7 @@ The transition follows the order below, and merge and release are separate.
 2. PR gate (foundation stage): DB tests block a PR (BAI-1700)
 3. WebUI compatibility check (foundation stage): the schema diff report and the `relay-compiler` run work (BAI-1704)
 4. Whole API stage: the WebUI `v2` branch compiles with `relay-compiler` against the Go schema (BAI-1012)
-5. Worker attachment stage: reconcilers pass their scenario rows, and SSO and TOTP work (BAI-1013)
+5. Worker attachment stage: reconcilers pass their scenario rows (BAI-1013), SSO and TOTP (BAI-2489)
 6. Storage Proxy (worker attachment stage): the scenario rows pass (BAI-1014)
 7. Verification and transition stage: all scenarios pass, then `v2` lands on `main` (issue TBD)
 

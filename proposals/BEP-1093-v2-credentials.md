@@ -70,7 +70,7 @@ The lifetimes of a login session and a token are independent, revocation and use
 | Password change | Revoked except the current session | Kept. The user can choose to revoke them too |
 | User deactivation, deletion | Rejected | Rejected |
 | Revoke all by an admin | Revoked | Revoked |
-| External deactivation (blocked at the IdP) | Revoked within the recheck interval for a method with `Refresher` | Revoked |
+| External deactivation (blocked at the IdP) | Revoked within the recheck interval for a method with `Refresher` | Revoked within the recheck interval for a method with `Refresher` |
 | Over the concurrent login limit | At the `session_limit` step the user picks the sessions to end, and they are revoked | Not counted. A separate limit on the number per user |
 
 | Existing use of the access key | v2 |

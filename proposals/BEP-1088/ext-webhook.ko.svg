@@ -13,7 +13,7 @@
 <text class="s" x="340.0" y="75.0" text-anchor="middle">timeout, 서명</text>
 <rect class="acc" x="480" y="30" width="170" height="64" rx="10"/>
 <text class="t" x="565.0" y="57.0" text-anchor="middle">실패 정책</text>
-<text class="s" x="565.0" y="75.0" text-anchor="middle">deny 또는 allow(로그인은 deny)</text>
+<text class="s" x="565.0" y="75.0" text-anchor="middle">인증은 항상 deny</text>
 <path class="ac" d="M200 62 L255 62"/>
 <polygon class="ah" points="249,56 249,68 255,62"/>
 <path class="ac" d="M425 62 L480 62"/>

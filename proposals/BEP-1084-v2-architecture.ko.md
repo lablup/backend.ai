@@ -10,7 +10,7 @@ v2 의 Manager api 와 worker, agent gateway, cluster gateway, node agent, Stora
 | 컴포넌트 사이 인증 | 컴포넌트 토큰 인증이 없음(Python 은 manager ↔ agent 가 ZeroMQ CURVE, manager → Storage Proxy 가 공유 비밀 헤더. `src/ai/backend/agent/config/unified.py` 의 `rpc_auth_manager_public_key`, storage 설정의 공유 비밀) | 컴포넌트가 가입 토큰으로 등록하고 연결이 컴포넌트 토큰으로 인증됨 | BAI-1013 |
 | runtime interface 와 Kubernetes 객체 대응 | runtime interface 와 Kubernetes 객체 대응이 없음(`internal/` 은 `doc.go`, `dbtest`, `example` 만) | 같은 sokovan 호출로 두 runtime 의 세션이 실행되고 객체가 정한 대로 만들어짐 | BAI-1013 |
 | 상태 모델과 worker 실행 | 요청, 상태, 보고를 나눈 column 과 독립 worker 가 없음(`internal/` 은 `doc.go`, `dbtest`, `example` 만) | 요청, 상태, 보고가 나뉘고 worker 가 Postgres 만으로 깨어나 실행됨 | BAI-1013 |
-| API, 상태 변경 조회, SSO 와 TOTP | 같은 DTO 의 GQL 과 REST v2, SSO 로그인을 제공하는 Go 구현이 없음(`api/legacy/` 는 스키마 파일만, `cmd/` 는 `doc.go` 만) | GQL 과 REST v2 를 같은 DTO 로 제공하고, client 가 query 를 polling 해 상태 변경을 받으며, SSO 로그인과 TOTP 가 동작 | BAI-1012, BAI-1013 |
+| API, 상태 변경 조회, SSO 와 TOTP | 같은 DTO 의 GQL 과 REST v2, SSO 로그인을 제공하는 Go 구현이 없음(`api/legacy/` 는 스키마 파일만, `cmd/` 는 `doc.go` 만) | GQL 과 REST v2 를 같은 DTO 로 제공하고, client 가 query 를 polling 해 상태 변경을 받으며, SSO 로그인과 TOTP 가 동작(BEP-1101) | BAI-1012, BAI-1013, BAI-2489 |
 | 앱 접근 | Envoy 설정과 ext_authz 경로가 없음(`cmd/` 는 `doc.go` 만) | Kubernetes 는 클러스터마다 Envoy Gateway, bare-metal 은 사이트 Envoy 로 접근 | BAI-1013 |
 | 업로드, 다운로드 | Go Storage Proxy 가 없음(`cmd/` 는 `doc.go` 만) | Go Storage Proxy 가 api 가 서명한 파일 토큰으로 업로드와 다운로드를 처리 | BAI-1014 |
 
@@ -133,8 +133,9 @@ Kubernetes 는 등록한 클러스터마다 Envoy Gateway 와 worker 가 api 의
 ## 구현 순서
 
 1. API(BAI-1012): 모든 엔티티 API 가 요청을 DB 에 기록하고 상태 변경을 query polling 으로 전달
-2. worker 와 runtime(BAI-1013): api 터널 경유 세션 실행, 컴포넌트 토큰, 앱 접근, SSO, TOTP
+2. worker 와 runtime(BAI-1013): api 터널 경유 세션 실행, 컴포넌트 토큰, 앱 접근
 3. Storage Proxy(BAI-1014): Go Storage Proxy 가 api 가 서명한 파일 토큰으로 업로드와 다운로드를 처리
+4. SSO 와 TOTP(BAI-2489): BEP-1101 의 로그인 방식
 
 ## 참고
 

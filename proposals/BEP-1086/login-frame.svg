@@ -6,14 +6,13 @@
 </style>
 <rect class="bg" width="680" height="330" rx="12"/>
 <rect class="box" x="30" y="20" width="200" height="56" rx="10"/>
-<text class="t" x="130.0" y="43.0" text-anchor="middle">Password</text>
-<text class="s" x="130.0" y="61.0" text-anchor="middle">+ TOTP (every method)</text>
+<text class="t" x="130.0" y="53.0" text-anchor="middle">Password</text>
 <rect class="box" x="250" y="20" width="200" height="56" rx="10"/>
 <text class="t" x="350.0" y="43.0" text-anchor="middle">OIDC</text>
 <text class="s" x="350.0" y="61.0" text-anchor="middle">Built into Manager api</text>
 <rect class="box" x="470" y="20" width="180" height="56" rx="10"/>
 <text class="t" x="560.0" y="43.0" text-anchor="middle">SAML</text>
-<text class="s" x="560.0" y="61.0" text-anchor="middle">POST callback (follow-up)</text>
+<text class="s" x="560.0" y="61.0" text-anchor="middle">POST callback (impl. follow-up)</text>
 <path class="ac" d="M130 76 L130 112"/>
 <polygon class="ah" points="124,106 136,106 130,112"/>
 <path class="ac" d="M350 76 L350 112"/>
@@ -22,7 +21,7 @@
 <polygon class="ah" points="554,106 566,106 560,112"/>
 <rect class="acc" x="30" y="112" width="620" height="56" rx="10"/>
 <text class="t" x="340.0" y="135.0" text-anchor="middle">Login session issuing</text>
-<text class="s" x="340.0" y="153.0" text-anchor="middle">Set cookie, login history, block check (auth frame)</text>
+<text class="s" x="340.0" y="153.0" text-anchor="middle">TOTP if required, cookie, login history, block check</text>
 <rect class="box" x="30" y="188" width="620" height="70" rx="10"/>
 <text class="t" x="340.0" y="209.0" text-anchor="middle">What this BEP decides</text>
 <text class="s" x="340.0" y="227.0" text-anchor="middle">Session issue and revoke, setting the user context, where methods attach</text>

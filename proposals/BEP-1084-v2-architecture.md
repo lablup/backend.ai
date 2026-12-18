@@ -19,7 +19,7 @@ Rewrite the v2 Manager api, worker, agent gateway, cluster gateway, node agent, 
 | Authentication between components | No component token authentication (Python uses ZeroMQ CURVE between manager and agent and a shared secret header from manager to Storage Proxy: `rpc_auth_manager_public_key` in `src/ai/backend/agent/config/unified.py` and the shared secret in the storage configuration) | A component registers with a join token and its connections authenticate with a component token | BAI-1013 |
 | Runtime interface and Kubernetes object mapping | No runtime interface or Kubernetes object mapping (`internal/` has only `doc.go`, `dbtest` and `example`) | Sessions of both runtimes run through the same sokovan calls and the objects are created as specified | BAI-1013 |
 | State model and worker execution | No columns that split request, state and report, and no independent worker (`internal/` has only `doc.go`, `dbtest` and `example`) | Request, state and report are split, and a worker wakes with Postgres alone and runs | BAI-1013 |
-| API, state change reads, SSO and TOTP | No Go implementation that serves GQL and REST v2 with the same DTO or SSO login (`api/legacy/` has only schema files, `cmd/` has only `doc.go`) | GQL and REST v2 are served with the same DTO, clients poll queries to receive state changes, and SSO login and TOTP work | BAI-1012, BAI-1013 |
+| API, state change reads, SSO and TOTP | No Go implementation that serves GQL and REST v2 with the same DTO or SSO login (`api/legacy/` has only schema files, `cmd/` has only `doc.go`) | GQL and REST v2 are served with the same DTO, clients poll queries to receive state changes, and SSO login and TOTP work (BEP-1101) | BAI-1012, BAI-1013, BAI-2489 |
 | App access | No Envoy configuration or ext_authz path (`cmd/` has only `doc.go`) | Apps are reached through Envoy Gateway per cluster on Kubernetes and the site Envoy on bare-metal | BAI-1013 |
 | Upload and download | No Go Storage Proxy (`cmd/` has only `doc.go`) | The Go Storage Proxy handles upload and download with file tokens the api signs | BAI-1014 |
 
@@ -142,8 +142,9 @@ Rejected: a Go App Proxy for bare-metal, since it adds a new Go proxy service to
 ## Implementation Order
 
 1. API (BAI-1012): every entity API records the request in the DB and delivers state changes through query polling
-2. Worker and runtime (BAI-1013): session execution through the api tunnel, component tokens, app access, SSO, TOTP
+2. Worker and runtime (BAI-1013): session execution through the api tunnel, component tokens, app access
 3. Storage Proxy (BAI-1014): the Go Storage Proxy handles upload and download with file tokens the api signs
+4. SSO and TOTP (BAI-2489): the login methods of BEP-1101
 
 ## References
 
