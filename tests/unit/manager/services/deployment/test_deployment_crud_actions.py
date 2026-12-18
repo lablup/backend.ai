@@ -18,6 +18,7 @@ from ai.backend.common.data.endpoint.types import EndpointLifecycle, ScalingStat
 from ai.backend.common.data.entity.agent import AgentUUID
 from ai.backend.common.data.entity.deployment import DeploymentID
 from ai.backend.common.data.entity.deployment_revision import DeploymentRevisionID
+from ai.backend.common.data.entity.deployment_token import DeploymentTokenID
 from ai.backend.common.data.entity.image import ImageID
 from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.replica_group import ReplicaGroupID
@@ -29,6 +30,7 @@ from ai.backend.manager.clients.appproxy.client import AppProxyClientPool
 from ai.backend.manager.data.agent.types import AgentData, AgentStatus
 from ai.backend.manager.data.deployment.creator import NewDeploymentCreator
 from ai.backend.manager.data.deployment.types import (
+    AccessTokenRevocationTarget,
     ClusterConfigData,
     DeploymentInfo,
     DeploymentMetadata,
@@ -43,12 +45,17 @@ from ai.backend.manager.data.deployment.types import (
     ReplicaData,
     ResourceConfigData,
 )
+from ai.backend.manager.data.resource.types import ResourceGroupProxyTarget
+from ai.backend.manager.errors.appproxy import AppProxyConnectionError
 from ai.backend.manager.errors.deployment import DesignatedAgentOutsideResourceGroup
 from ai.backend.manager.models.endpoint.updaters import DeploymentUpdater
 from ai.backend.manager.models.specs.pagination import OffsetPagination
 from ai.backend.manager.repositories.agent.repository import AgentRepository
 from ai.backend.manager.repositories.base.querier import BatchQuerier
 from ai.backend.manager.repositories.deployment.repository import DeploymentRepository
+from ai.backend.manager.services.deployment.actions.access_token.delete_access_token import (
+    DeleteAccessTokenAction,
+)
 from ai.backend.manager.services.deployment.actions.create_deployment import (
     CreateDeploymentAction,
 )
@@ -562,3 +569,56 @@ class TestDesignatedAgentsOnUpdate(DeploymentCRUDBaseFixtures):
         await deployment_service.update_deployment(self._update_action(endpoint_info, None))
 
         mock_deployment_repository.set_designated_agents.assert_not_awaited()
+
+
+class TestDeleteAccessTokenRevokes(DeploymentCRUDBaseFixtures):
+    """Deleting an access token first makes the app-proxy worker reject it."""
+
+    @pytest.fixture
+    def action(self) -> DeleteAccessTokenAction:
+        return DeleteAccessTokenAction(access_token_id=DeploymentTokenID(uuid.uuid4()))
+
+    @pytest.fixture
+    def revoke_endpoint_tokens(self, mock_appproxy_client_pool: MagicMock) -> AsyncMock:
+        revoke = AsyncMock()
+        mock_appproxy_client_pool.load_client.return_value.revoke_endpoint_tokens = revoke
+        return revoke
+
+    @pytest.fixture
+    def repository_with_token(self, mock_deployment_repository: MagicMock) -> MagicMock:
+        mock_deployment_repository.get_access_token_revocation_targets = AsyncMock(
+            return_value=[AccessTokenRevocationTarget(token="minted-jwt", resource_group="rg")]
+        )
+        mock_deployment_repository.fetch_resource_group_proxy_targets = AsyncMock(
+            return_value={"rg": ResourceGroupProxyTarget(addr="http://coordinator", api_token="t")}
+        )
+        mock_deployment_repository.delete_access_token = AsyncMock(return_value=True)
+        return mock_deployment_repository
+
+    async def test_token_is_revoked_then_deleted(
+        self,
+        deployment_service: DeploymentService,
+        repository_with_token: MagicMock,
+        revoke_endpoint_tokens: AsyncMock,
+        action: DeleteAccessTokenAction,
+    ) -> None:
+        result = await deployment_service.delete_access_token(action)
+
+        assert result.success
+        revoke_endpoint_tokens.assert_awaited_once()
+        (revoke_call,) = revoke_endpoint_tokens.await_args_list
+        assert revoke_call.args[0].tokens == ["minted-jwt"]
+
+    async def test_token_is_kept_when_revoking_fails(
+        self,
+        deployment_service: DeploymentService,
+        repository_with_token: MagicMock,
+        revoke_endpoint_tokens: AsyncMock,
+        action: DeleteAccessTokenAction,
+    ) -> None:
+        revoke_endpoint_tokens.side_effect = AppProxyConnectionError("coordinator down")
+
+        with pytest.raises(AppProxyConnectionError):
+            await deployment_service.delete_access_token(action)
+
+        repository_with_token.delete_access_token.assert_not_awaited()

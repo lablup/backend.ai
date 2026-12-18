@@ -107,7 +107,7 @@ class _PortSlotSituation:
     held_ingress: Ingress
     backend: MagicMock
     read_ingress: AsyncMock
-    ensure_credential: MagicMock
+    ensure_credential: AsyncMock
 
 
 @dataclass(frozen=True)
@@ -259,7 +259,7 @@ class TestPortFrontend:
         situation.read_ingress.assert_awaited_once_with(
             situation.circuit.to_ingress_frontend().key()
         )
-        situation.ensure_credential.assert_called_once_with(
+        situation.ensure_credential.assert_awaited_once_with(
             situation.request, situation.held_ingress, situation.backend
         )
 

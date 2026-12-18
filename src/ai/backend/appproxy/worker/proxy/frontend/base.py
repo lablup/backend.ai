@@ -4,8 +4,13 @@ import asyncio
 import ipaddress
 import logging
 from abc import ABCMeta, abstractmethod
+from uuid import UUID
+
+import jwt
 
 from ai.backend.appproxy.common.config import ContentEncodingConfig
+from ai.backend.appproxy.common.errors import InvalidCredentials
+from ai.backend.appproxy.common.utils import revoked_token_key
 from ai.backend.appproxy.worker.errors.ingress import (
     IngressFrontendNotRegisteredError,
     IngressNotRegisteredError,
@@ -30,6 +35,25 @@ class BaseFrontend[TBackend: BaseBackend](metaclass=ABCMeta):
     def __init__(self, root_context: RootContext) -> None:
         self.root_context = root_context
         self.backends = {}
+
+    async def ensure_inference_token(self, auth_header: str | None, circuit_id: UUID) -> None:
+        """Raise InvalidCredentials unless the header carries a live, unrevoked token of the circuit."""
+        if not auth_header:
+            raise InvalidCredentials("E20006: Authorization header not provided")
+        auth_type, _, token = auth_header.partition(" ")
+        if auth_type not in ("BackendAI", "Bearer"):
+            raise InvalidCredentials(f"E20007: Unsupported authorization method {auth_type}")
+        try:
+            claims = jwt.decode(
+                token, key=self.root_context.local_config.secrets.jwt_secret, algorithms=["HS256"]
+            )
+        except jwt.PyJWTError as e:
+            raise InvalidCredentials(f"E20008: Invalid authorization token ({e})") from e
+        if claims.get("id") != str(circuit_id):
+            raise InvalidCredentials("E20009: Authorization token mismatch")
+        # Checked only after the signature is verified, so the jti cannot be forged.
+        if await self.root_context.valkey_live.exists([revoked_token_key(claims)]):
+            raise InvalidCredentials("E20015: Authorization token revoked")
 
     # TODO: Drop the circuit once an ingress carries the values the backends read from it.
     async def register_ingress(self, ingress: Ingress, circuit: Circuit | None = None) -> bool:

@@ -62,6 +62,7 @@ from ai.backend.manager.data.deployment.scale_modifier import (
     ModelDeploymentAutoScalingRuleModifier,
 )
 from ai.backend.manager.data.deployment.types import (
+    AccessTokenRevocationTarget,
     AccessTokenSearchResult,
     DeploymentConfig,
     DeploymentHandlerCategory,
@@ -1667,6 +1668,14 @@ class DeploymentRepository:
     ) -> ModelDeploymentAccessTokenData:
         """Get a single access token by ID."""
         return await self._db_source.get_access_token(token_id)
+
+    @deployment_repository_resilience.apply()
+    async def get_access_token_revocation_targets(
+        self,
+        token_ids: list[uuid.UUID],
+    ) -> list[AccessTokenRevocationTarget]:
+        """Get each existing access token with its deployment's resource group."""
+        return await self._db_source.get_access_token_revocation_targets(token_ids)
 
     @deployment_repository_resilience.apply()
     async def delete_access_token(
