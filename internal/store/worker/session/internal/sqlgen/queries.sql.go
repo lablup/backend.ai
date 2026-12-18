@@ -878,7 +878,7 @@ WHERE a.resource_group_id = $1 AND a.schedulable
         JOIN kernel_groups g ON g.id = k.kernel_group_id
         JOIN agent_resources r ON r.agent_id = a.id AND r.resource_slot_type_id = al.resource_slot_type_id AND r.device_memory IS NOT NULL
         WHERE al.kernel_id = ANY($2::uuid[]) AND al.freed_at IS NULL AND g.cuda_devices = 0 AND al.requested > 0
-            AND COALESCE(r.device_shareable, r.device_count) = 0
+            AND COALESCE(r.device_shareable, 0) = 0
     )
     AND (
         NOT EXISTS (

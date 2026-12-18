@@ -14,7 +14,7 @@ import (
 )
 
 const computeAgentDevices = `-- name: ComputeAgentDevices :many
-SELECT r.agent_id, r.device_count, r.device_memory::text AS device_memory, COALESCE(r.device_shareable, r.device_count)::integer AS shareable_devices, agent_free_cuda_devices(r.agent_id) AS free_devices
+SELECT r.agent_id, r.device_count, r.device_memory::text AS device_memory, COALESCE(r.device_shareable, 0)::integer AS shareable_devices, agent_free_cuda_devices(r.agent_id) AS free_devices
 FROM agent_resources r
 WHERE r.agent_id = ANY($1::uuid[]) AND r.device_count IS NOT NULL
 `
