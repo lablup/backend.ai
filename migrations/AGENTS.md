@@ -110,6 +110,10 @@ Five files (`*_users_projects.sql`, `*_roles_permissions.sql`, `*_login_sessions
 
 - `0070_users_lower_email_index.sql` adds `ix_users_lower_email` on `users (lower(email))`, not unique: `uq_users_email` is on the exact value, so two users can differ in case, and the login compares the email in lower case. Apply it with the manager and the worker stopped.
 
+## Network isolation
+
+- `0071_network_isolation.sql` adds `networks.allowed_scope` (`isolated` default, `project`, a check constraint), `execution_environments.network_isolation` (`NOT NULL DEFAULT true`) and `execution_environments.gateway_namespace` (nullable, never empty). Apply `deploy/k8s/rbac.yaml` (the `networkpolicies` rule) before the new worker binary: without it a kernel create is rejected.
+
 ## Entity extension settings
 
 An entity row that selects an entity extension by name (BEP-1096, `internal/domain/entityext/AGENTS.md`) takes these columns:
