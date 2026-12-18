@@ -648,7 +648,8 @@ type RepairCandidatesParams struct {
 // The ready networks that the Action has not checked within the poll interval and that no purge
 // request ends. Every ready network is a candidate in each poll interval, so the cost grows with
 // the number of networks: the batch limit and the interval bound it, and the check is one Observe
-// call for each environment of the batch.
+// call for each environment of the batch, which reads the cache of the runtime (the policy of the
+// network is compared with the cached one, so a network that is as wanted costs no kube API call).
 func (q *Queries) RepairCandidates(ctx context.Context, db DBTX, arg RepairCandidatesParams) ([]entity.NetworkID, error) {
 	rows, err := db.Query(ctx, repairCandidates,
 		arg.Skip,
