@@ -1048,6 +1048,7 @@ const (
 	ResourceGroupsIsDefault                                            Col[bool]                                = "resource_groups.is_default"
 	ResourceGroupsIsPublic                                             Col[bool]                                = "resource_groups.is_public"
 	ResourceGroupsName                                                 Col[string]                              = "resource_groups.name"
+	ResourceGroupsNetworkDriver                                        Col[string]                              = "resource_groups.network_driver"
 	ResourceGroupsSchedulingProfileID                                  Col[entity.SchedulingProfileID]          = "resource_groups.scheduling_profile_id"
 	ResourceGroupsSessionProfileID                                     Col[entity.SessionProfileID]             = "resource_groups.session_profile_id"
 	ResourceGroupsUpdatedAt                                            Col[time.Time]                           = "resource_groups.updated_at"

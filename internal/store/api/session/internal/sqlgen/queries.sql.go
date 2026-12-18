@@ -610,7 +610,7 @@ func (q *Queries) GetCreateProject(ctx context.Context, db DBTX, id entity.Proje
 }
 
 const getCreateResourceGroup = `-- name: GetCreateResourceGroup :one
-SELECT rg.id, rg.is_active, rg.use_host_network, rg.allowed_session_types, rg.session_profile_id,
+SELECT rg.id, rg.is_active, rg.use_host_network, rg.network_driver, rg.allowed_session_types, rg.session_profile_id,
     sp.default_tier, sp.default_priority, sp.default_is_preemptible, sp.default_agent_selection_policy, sp.handler_options,
     sp.cuda_share_unit_memory
 FROM resource_groups rg
@@ -622,6 +622,7 @@ type GetCreateResourceGroupRow struct {
 	ID                          entity.ResourceGroupID
 	IsActive                    bool
 	UseHostNetwork              bool
+	NetworkDriver               pgtype.Text
 	AllowedSessionTypes         []string
 	SessionProfileID            *entity.SessionProfileID
 	DefaultTier                 pgtype.Int4
@@ -639,6 +640,7 @@ func (q *Queries) GetCreateResourceGroup(ctx context.Context, db DBTX, id entity
 		&i.ID,
 		&i.IsActive,
 		&i.UseHostNetwork,
+		&i.NetworkDriver,
 		&i.AllowedSessionTypes,
 		&i.SessionProfileID,
 		&i.DefaultTier,

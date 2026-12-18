@@ -147,7 +147,7 @@ ORDER BY rg.is_default DESC, rg.name
 LIMIT 1;
 
 -- name: GetCreateResourceGroup :one
-SELECT rg.id, rg.is_active, rg.use_host_network, rg.allowed_session_types, rg.session_profile_id,
+SELECT rg.id, rg.is_active, rg.use_host_network, rg.network_driver, rg.allowed_session_types, rg.session_profile_id,
     sp.default_tier, sp.default_priority, sp.default_is_preemptible, sp.default_agent_selection_policy, sp.handler_options,
     sp.cuda_share_unit_memory
 FROM resource_groups rg

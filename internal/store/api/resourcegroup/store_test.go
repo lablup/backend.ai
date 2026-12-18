@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/netip"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 
@@ -166,6 +167,40 @@ func TestUpdateChangesTheFieldsSent(t *testing.T) {
 	}
 	if _, err := e.store.Update(e.admin, entity.NewID[entity.ResourceGroupKind](uuid.Must(uuid.NewV7())), resourcegroup.UpdateInput{IsActive: &off}); !errors.Is(err, errcode.NotFound) {
 		t.Errorf("a missing resource group: %v, want not found", err)
+	}
+}
+
+func TestNetworkDriverIsSetChangedAndCleared(t *testing.T) {
+	e := newEnv(t)
+	rg, err := e.store.Create(e.admin, resourcegroup.CreateInput{Name: "net", NetworkDriver: new("kubernetes")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rg.NetworkDriver == nil || *rg.NetworkDriver != "kubernetes" {
+		t.Fatalf("created driver = %v, want kubernetes", rg.NetworkDriver)
+	}
+	off := false
+	got, err := e.store.Update(e.admin, rg.ID, resourcegroup.UpdateInput{IsActive: &off})
+	if err != nil || got.NetworkDriver == nil || *got.NetworkDriver != "kubernetes" {
+		t.Errorf("an update that leaves it out = %v, %v, want kubernetes", got.NetworkDriver, err)
+	}
+	got, err = e.store.Update(e.admin, rg.ID, resourcegroup.UpdateInput{NetworkDriver: patch.Set("other")})
+	if err != nil || got.NetworkDriver == nil || *got.NetworkDriver != "other" {
+		t.Errorf("an update that sets it = %v, %v, want other", got.NetworkDriver, err)
+	}
+	got, err = e.store.Update(e.admin, rg.ID, resourcegroup.UpdateInput{NetworkDriver: patch.Null[string]()})
+	if err != nil || got.NetworkDriver != nil {
+		t.Errorf("an update that sends null = %v, %v, want none", got.NetworkDriver, err)
+	}
+	if _, err := e.store.Update(e.admin, rg.ID, resourcegroup.UpdateInput{NetworkDriver: patch.Set("")}); !errors.Is(err, errcode.InvalidInput) {
+		t.Errorf("an empty driver: %v, want invalid input", err)
+	}
+	if _, err := e.store.Create(e.admin, resourcegroup.CreateInput{Name: "long", NetworkDriver: new(strings.Repeat("d", 65))}); !errors.Is(err, errcode.InvalidInput) {
+		t.Errorf("a driver over 64 characters: %v, want invalid input", err)
+	}
+	none := e.create(t, "none")
+	if none.NetworkDriver != nil {
+		t.Errorf("a create with no driver = %v, want none", none.NetworkDriver)
 	}
 }
 

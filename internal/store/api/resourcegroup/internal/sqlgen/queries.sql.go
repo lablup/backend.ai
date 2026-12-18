@@ -14,7 +14,7 @@ import (
 )
 
 const createResourceGroup = `-- name: CreateResourceGroup :one
-INSERT INTO resource_groups (name, description, is_active, is_public, is_default, use_host_network, scheduling_profile_id, session_profile_id, allowed_session_types)
+INSERT INTO resource_groups (name, description, is_active, is_public, is_default, use_host_network, network_driver, scheduling_profile_id, session_profile_id, allowed_session_types)
 VALUES (
     $1,
     $2,
@@ -22,11 +22,12 @@ VALUES (
     COALESCE($4::boolean, true),
     COALESCE($5::boolean, false),
     COALESCE($6::boolean, false),
-    COALESCE($7::uuid, (SELECT sp.id FROM scheduling_profiles sp WHERE sp.is_default)),
-    $8,
-    COALESCE($9::varchar[], ARRAY['interactive', 'batch', 'inference']::varchar[])
+    $7::varchar,
+    COALESCE($8::uuid, (SELECT sp.id FROM scheduling_profiles sp WHERE sp.is_default)),
+    $9,
+    COALESCE($10::varchar[], ARRAY['interactive', 'batch', 'inference']::varchar[])
 )
-RETURNING id, name, description, is_active, is_public, is_default, use_host_network, scheduling_profile_id, session_profile_id, allowed_session_types, created_at, updated_at
+RETURNING id, name, description, is_active, is_public, is_default, use_host_network, network_driver, scheduling_profile_id, session_profile_id, allowed_session_types, created_at, updated_at
 `
 
 type CreateResourceGroupParams struct {
@@ -36,6 +37,7 @@ type CreateResourceGroupParams struct {
 	IsPublic            pgtype.Bool
 	IsDefault           pgtype.Bool
 	UseHostNetwork      pgtype.Bool
+	NetworkDriver       pgtype.Text
 	SchedulingProfileID uuid.NullUUID
 	SessionProfileID    *entity.SessionProfileID
 	AllowedSessionTypes []string
@@ -49,6 +51,7 @@ type CreateResourceGroupRow struct {
 	IsPublic            bool
 	IsDefault           bool
 	UseHostNetwork      bool
+	NetworkDriver       pgtype.Text
 	SchedulingProfileID entity.SchedulingProfileID
 	SessionProfileID    *entity.SessionProfileID
 	AllowedSessionTypes []string
@@ -64,6 +67,7 @@ func (q *Queries) CreateResourceGroup(ctx context.Context, db DBTX, arg CreateRe
 		arg.IsPublic,
 		arg.IsDefault,
 		arg.UseHostNetwork,
+		arg.NetworkDriver,
 		arg.SchedulingProfileID,
 		arg.SessionProfileID,
 		arg.AllowedSessionTypes,
@@ -77,6 +81,7 @@ func (q *Queries) CreateResourceGroup(ctx context.Context, db DBTX, arg CreateRe
 		&i.IsPublic,
 		&i.IsDefault,
 		&i.UseHostNetwork,
+		&i.NetworkDriver,
 		&i.SchedulingProfileID,
 		&i.SessionProfileID,
 		&i.AllowedSessionTypes,
@@ -357,7 +362,7 @@ func (q *Queries) GetProjectLifecycle(ctx context.Context, db DBTX, id entity.Pr
 }
 
 const getResourceGroup = `-- name: GetResourceGroup :one
-SELECT id, name, description, is_active, is_public, is_default, use_host_network, scheduling_profile_id, session_profile_id, allowed_session_types, created_at, updated_at
+SELECT id, name, description, is_active, is_public, is_default, use_host_network, network_driver, scheduling_profile_id, session_profile_id, allowed_session_types, created_at, updated_at
 FROM resource_groups
 WHERE id = $1
 `
@@ -370,6 +375,7 @@ type GetResourceGroupRow struct {
 	IsPublic            bool
 	IsDefault           bool
 	UseHostNetwork      bool
+	NetworkDriver       pgtype.Text
 	SchedulingProfileID entity.SchedulingProfileID
 	SessionProfileID    *entity.SessionProfileID
 	AllowedSessionTypes []string
@@ -388,6 +394,7 @@ func (q *Queries) GetResourceGroup(ctx context.Context, db DBTX, id entity.Resou
 		&i.IsPublic,
 		&i.IsDefault,
 		&i.UseHostNetwork,
+		&i.NetworkDriver,
 		&i.SchedulingProfileID,
 		&i.SessionProfileID,
 		&i.AllowedSessionTypes,
@@ -935,7 +942,7 @@ func (q *Queries) LockProjectLifecycle(ctx context.Context, db DBTX, id entity.P
 }
 
 const lockResourceGroup = `-- name: LockResourceGroup :one
-SELECT id, name, description, is_active, is_public, is_default, use_host_network, scheduling_profile_id, session_profile_id, allowed_session_types, created_at, updated_at
+SELECT id, name, description, is_active, is_public, is_default, use_host_network, network_driver, scheduling_profile_id, session_profile_id, allowed_session_types, created_at, updated_at
 FROM resource_groups
 WHERE id = $1
 FOR UPDATE
@@ -949,6 +956,7 @@ type LockResourceGroupRow struct {
 	IsPublic            bool
 	IsDefault           bool
 	UseHostNetwork      bool
+	NetworkDriver       pgtype.Text
 	SchedulingProfileID entity.SchedulingProfileID
 	SessionProfileID    *entity.SessionProfileID
 	AllowedSessionTypes []string
@@ -967,6 +975,7 @@ func (q *Queries) LockResourceGroup(ctx context.Context, db DBTX, id entity.Reso
 		&i.IsPublic,
 		&i.IsDefault,
 		&i.UseHostNetwork,
+		&i.NetworkDriver,
 		&i.SchedulingProfileID,
 		&i.SessionProfileID,
 		&i.AllowedSessionTypes,
@@ -1049,15 +1058,19 @@ SET description = CASE
     is_public = COALESCE($4::boolean, is_public),
     is_default = COALESCE($5::boolean, is_default),
     use_host_network = COALESCE($6::boolean, use_host_network),
-    scheduling_profile_id = COALESCE($7::uuid, scheduling_profile_id),
-    session_profile_id = CASE
-        WHEN $8::boolean THEN NULL
-        ELSE COALESCE($9::uuid, session_profile_id)
+    network_driver = CASE
+        WHEN $7::boolean THEN NULL
+        ELSE COALESCE($8::varchar, network_driver)
     END,
-    allowed_session_types = COALESCE($10::varchar[], allowed_session_types),
+    scheduling_profile_id = COALESCE($9::uuid, scheduling_profile_id),
+    session_profile_id = CASE
+        WHEN $10::boolean THEN NULL
+        ELSE COALESCE($11::uuid, session_profile_id)
+    END,
+    allowed_session_types = COALESCE($12::varchar[], allowed_session_types),
     updated_at = now()
-WHERE id = $11
-RETURNING id, name, description, is_active, is_public, is_default, use_host_network, scheduling_profile_id, session_profile_id, allowed_session_types, created_at, updated_at
+WHERE id = $13
+RETURNING id, name, description, is_active, is_public, is_default, use_host_network, network_driver, scheduling_profile_id, session_profile_id, allowed_session_types, created_at, updated_at
 `
 
 type UpdateResourceGroupParams struct {
@@ -1067,6 +1080,8 @@ type UpdateResourceGroupParams struct {
 	IsPublic            pgtype.Bool
 	IsDefault           pgtype.Bool
 	UseHostNetwork      pgtype.Bool
+	ClearNetworkDriver  bool
+	NetworkDriver       pgtype.Text
 	SchedulingProfileID uuid.NullUUID
 	ClearSessionProfile bool
 	SessionProfileID    uuid.NullUUID
@@ -1082,6 +1097,7 @@ type UpdateResourceGroupRow struct {
 	IsPublic            bool
 	IsDefault           bool
 	UseHostNetwork      bool
+	NetworkDriver       pgtype.Text
 	SchedulingProfileID entity.SchedulingProfileID
 	SessionProfileID    *entity.SessionProfileID
 	AllowedSessionTypes []string
@@ -1097,6 +1113,8 @@ func (q *Queries) UpdateResourceGroup(ctx context.Context, db DBTX, arg UpdateRe
 		arg.IsPublic,
 		arg.IsDefault,
 		arg.UseHostNetwork,
+		arg.ClearNetworkDriver,
+		arg.NetworkDriver,
 		arg.SchedulingProfileID,
 		arg.ClearSessionProfile,
 		arg.SessionProfileID,
@@ -1112,6 +1130,7 @@ func (q *Queries) UpdateResourceGroup(ctx context.Context, db DBTX, arg UpdateRe
 		&i.IsPublic,
 		&i.IsDefault,
 		&i.UseHostNetwork,
+		&i.NetworkDriver,
 		&i.SchedulingProfileID,
 		&i.SessionProfileID,
 		&i.AllowedSessionTypes,

@@ -32,14 +32,13 @@ type sessionSlot struct {
 
 func (s *sessionSlot) build(d storeDeps) error {
 	store, err := sessionstore.New(sessionstore.Deps{
-		Pools:         d.pools,
-		Gate:          d.gate,
-		Audit:         audit.New(),
-		Graph:         graph.New(),
-		History:       history.New(),
-		Positions:     d.positions,
-		Wakeup:        d.wake,
-		NetworkDriver: d.networkDriver,
+		Pools:     d.pools,
+		Gate:      d.gate,
+		Audit:     audit.New(),
+		Graph:     graph.New(),
+		History:   history.New(),
+		Positions: d.positions,
+		Wakeup:    d.wake,
 	})
 	if err != nil {
 		return err

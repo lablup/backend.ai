@@ -481,6 +481,9 @@ type CreateResourceGroupInput struct {
 	// Name Name of the resource group. 1 to 64 characters, unique.
 	Name string `json:"name" validate:"min=1,max=64"`
 
+	// NetworkDriver Name of the default network driver of the group, 1 to 64 characters. With none, a session of the group makes no network of its own.
+	NetworkDriver *string `json:"network_driver,omitempty" validate:"omitempty,min=1,max=64"`
+
 	// SchedulingProfileId UUID of the scheduling profile. With none, the default scheduling profile.
 	SchedulingProfileId *openapi_types.UUID `json:"scheduling_profile_id,omitempty"`
 
@@ -947,7 +950,7 @@ type PartialBulkUpdateResourceGroupItemInput struct {
 	// Id UUID of the resource group to update.
 	Id openapi_types.UUID `json:"id" validate:"required"`
 
-	// Input A field left out stays as it is, and description and session_profile_id sent as null are cleared. scheduling_profile_id and session_profile_id need a superadmin. name cannot be changed.
+	// Input A field left out stays as it is, and description, network_driver and session_profile_id sent as null are cleared. scheduling_profile_id and session_profile_id need a superadmin. name cannot be changed.
 	Input *UpdateResourceGroupInput `json:"input" validate:"required"`
 }
 
@@ -1067,6 +1070,9 @@ type ResourceGroup struct {
 
 	// Name Name of the resource group. It cannot be changed.
 	Name string `json:"name"`
+
+	// NetworkDriver Name of the default network driver of the group. null is none.
+	NetworkDriver *string `json:"network_driver"`
 
 	// ResourceInfo The resources of a resource group, computed on read from the agents.
 	ResourceInfo ResourceInfo `json:"resource_info"`
@@ -1707,7 +1713,7 @@ type UnlinkedUserResourceGroup struct {
 	UserId openapi_types.UUID `json:"user_id"`
 }
 
-// UpdateResourceGroupInput A field left out stays as it is, and description and session_profile_id sent as null are cleared. scheduling_profile_id and session_profile_id need a superadmin. name cannot be changed.
+// UpdateResourceGroupInput A field left out stays as it is, and description, network_driver and session_profile_id sent as null are cleared. scheduling_profile_id and session_profile_id need a superadmin. name cannot be changed.
 type UpdateResourceGroupInput struct {
 	// AllowedSessionTypes The session types the group takes: INTERACTIVE, BATCH or INFERENCE. At least one.
 	AllowedSessionTypes *[]SessionType `json:"allowed_session_types,omitempty" validate:"omitnil,min=1,dive,oneof=interactive batch inference"`
@@ -1723,6 +1729,9 @@ type UpdateResourceGroupInput struct {
 
 	// IsPublic Whether the resource group is a public one.
 	IsPublic *bool `json:"is_public,omitempty"`
+
+	// NetworkDriver Name of the default network driver, 1 to 64 characters. null clears it.
+	NetworkDriver patch.Value[string] `json:"network_driver,omitzero" validate:"omitnil,min=1,max=64"`
 
 	// SchedulingProfileId UUID of the scheduling profile (superadmin only).
 	SchedulingProfileId *openapi_types.UUID `json:"scheduling_profile_id,omitempty"`

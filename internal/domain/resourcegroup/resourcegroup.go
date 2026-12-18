@@ -18,13 +18,15 @@ const (
 
 // ResourceGroup is a resource group as the layers exchange it.
 type ResourceGroup struct {
-	ID                  entity.ResourceGroupID
-	Name                string
-	Description         *string
-	IsActive            bool
-	IsPublic            bool
-	IsDefault           bool
-	UseHostNetwork      bool
+	ID             entity.ResourceGroupID
+	Name           string
+	Description    *string
+	IsActive       bool
+	IsPublic       bool
+	IsDefault      bool
+	UseHostNetwork bool
+	// NetworkDriver is the default network driver of the group. nil creates no network.
+	NetworkDriver       *string
 	SchedulingProfileID entity.SchedulingProfileID
 	SessionProfileID    *entity.SessionProfileID
 	AllowedSessionTypes []SessionType

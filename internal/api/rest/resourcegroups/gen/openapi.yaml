@@ -279,6 +279,13 @@ components:
           type: string
           x-oapi-codegen-extra-tags:
             validate: min=1,max=64
+        network_driver:
+          description: Name of the default network driver of the group, 1 to 64 characters. With none, a session of the group makes no network of its own.
+          maxLength: 64
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitempty,min=1,max=64
         scheduling_profile_id:
           description: UUID of the scheduling profile. With none, the default scheduling profile.
           format: uuid
@@ -1106,6 +1113,10 @@ components:
         name:
           description: Name of the resource group. It cannot be changed.
           type: string
+        network_driver:
+          description: Name of the default network driver of the group. null is none.
+          nullable: true
+          type: string
         resource_info:
           $ref: '#/components/schemas/ResourceInfo'
           description: The resources of the group, computed on read.
@@ -1132,6 +1143,7 @@ components:
         - is_public
         - is_default
         - use_host_network
+        - network_driver
         - scheduling_profile_id
         - allowed_session_types
         - resource_info
@@ -2007,7 +2019,7 @@ components:
         - resource_group_id
       type: object
     UpdateResourceGroupInput:
-      description: A field left out stays as it is, and description and session_profile_id sent as null are cleared. scheduling_profile_id and session_profile_id need a superadmin. name cannot be changed.
+      description: A field left out stays as it is, and description, network_driver and session_profile_id sent as null are cleared. scheduling_profile_id and session_profile_id need a superadmin. name cannot be changed.
       properties:
         allowed_session_types:
           description: 'The session types the group takes: INTERACTIVE, BATCH or INFERENCE. At least one.'
@@ -2038,6 +2050,18 @@ components:
         is_public:
           description: Whether the resource group is a public one.
           type: boolean
+        network_driver:
+          description: Name of the default network driver, 1 to 64 characters. null clears it.
+          maxLength: 64
+          nullable: true
+          type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=64
+          x-omitzero: true
         scheduling_profile_id:
           description: UUID of the scheduling profile (superadmin only).
           format: uuid
