@@ -1818,7 +1818,7 @@ ORDER BY n.owner_session_id
 `
 
 type NetworkFailedReasonsRow struct {
-	SessionID uuid.NullUUID
+	SessionID *entity.SessionID
 	NetworkID entity.NetworkID
 }
 

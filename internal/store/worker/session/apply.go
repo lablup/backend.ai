@@ -328,10 +328,10 @@ func (a *applying) failReasons(ctx context.Context, ids []entity.SessionID) erro
 		return fmt.Errorf("read the failure reasons of the networks: %w", err)
 	}
 	for _, r := range networks {
-		if !r.SessionID.Valid || seen[entity.NewID[entity.SessionKind](r.SessionID.UUID)] {
+		if r.SessionID == nil || seen[*r.SessionID] {
 			continue
 		}
-		id := entity.NewID[entity.SessionKind](r.SessionID.UUID)
+		id := *r.SessionID
 		seen[id] = true
 		a.setReason(id, reason{code: codeNetworkFailed, message: fmt.Sprintf("the network %s of the session failed", r.NetworkID)})
 	}

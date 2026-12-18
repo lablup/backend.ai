@@ -160,7 +160,7 @@ func (sp createSpec) Insert(ctx context.Context, tx pgx.Tx) (session.Session, er
 		return session.Session{}, err
 	}
 	if c.ownsNetwork {
-		if err := q.SetNetworkOwner(ctx, tx, sqlgen.SetNetworkOwnerParams{ID: *params.NetworkID, SessionID: uuid.NullUUID{UUID: out.ID.UUID(), Valid: true}}); err != nil {
+		if err := q.SetNetworkOwner(ctx, tx, sqlgen.SetNetworkOwnerParams{ID: *params.NetworkID, SessionID: &out.ID}); err != nil {
 			return session.Session{}, db.TranslateError(err, session.Type(), op)
 		}
 	}

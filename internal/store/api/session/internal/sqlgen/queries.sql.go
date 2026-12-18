@@ -2054,7 +2054,7 @@ UPDATE networks SET owner_session_id = $1 WHERE id = $2
 `
 
 type SetNetworkOwnerParams struct {
-	SessionID uuid.NullUUID
+	SessionID *entity.SessionID
 	ID        entity.NetworkID
 }
 
