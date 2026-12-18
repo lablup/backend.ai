@@ -34,7 +34,7 @@ func (deploymentSlot) register(w *reconcile.Worker, d machineDeps) error {
 	// The route collaborator is not set, so its Actions are not registered. The metric
 	// collaborator always is: with no metric store address the auto scaling reads fail as not
 	// configured.
-	collab := workerdeployment.Collaborators{Sessions: workersession.NewReplicaSessions(d.networkDriver)}
+	collab := workerdeployment.Collaborators{Sessions: workersession.NewReplicaSessions()}
 	metricStore := d.metricStore
 	if metricStore == nil {
 		metricStore = metricpresetservice.Unconfigured{}

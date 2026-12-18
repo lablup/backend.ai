@@ -395,7 +395,7 @@ up() {
 	admin_token=$(issue_token "$setup_email" setup)
 	configure "$admin_token"
 	# The intervals are short, so a vfolder or a session does not wait a minute for the next ask.
-	start_one worker -acquire-delay 50ms -poll-interval 1s -network-driver kubernetes -environments -environments-sync-interval 2s -environments-node-interval 2s \
+	start_one worker -acquire-delay 50ms -poll-interval 1s -environments -environments-sync-interval 2s -environments-node-interval 2s \
 		-shutdown-timeout 5s -storage-proxies-file "$stack_dir/storage-proxies.json" \
 		-storage-proxy-key-encryption-file "$stack_dir/key-encryption.json"
 	wait_started worker grep -q "worker started" "$stack_dir/worker.log"

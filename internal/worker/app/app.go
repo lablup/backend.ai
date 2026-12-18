@@ -118,10 +118,6 @@ type Options struct {
 	// deployments read their metric from, such as http://prometheus:9090. Empty makes every
 	// read fail as not configured.
 	MetricStoreURL string
-	// NetworkDriver is the network driver of the server settings. A replica session of more than
-	// one kernel owns a network of this driver. Empty makes such a session own no network: its
-	// kernels do not resolve each other. Temporary: the config file of BEP-1088 will hold it.
-	NetworkDriver string
 	// Environments configures the runtimes of the sessions and the networks. Nil leaves the
 	// Machines of the sessions and networks with no Actions.
 	Environments *EnvironmentsOptions
@@ -144,7 +140,6 @@ type Completed struct {
 	notification    notificationjob.Options
 	historyImport   historyimport.Options
 	metricStore     metricpresetservice.MetricStore
-	networkDriver   string
 	storageProxies  []storageproxyclient.Config
 	storageProxy    storageproxyclient.Options
 	proxyKeys       *secret.Pool
@@ -228,7 +223,6 @@ func (o Options) Complete() (Completed, error) {
 	c := Completed{
 		environments:    envs,
 		metricStore:     metricStore,
-		networkDriver:   o.NetworkDriver,
 		secrets:         secrets,
 		storageProxies:  o.StorageProxies.configs(),
 		storageProxy:    storageProxy,
@@ -340,7 +334,6 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 		networkCreate: c.networkCreate,
 		secrets:       c.secrets,
 		metricStore:   c.metricStore,
-		networkDriver: c.networkDriver,
 		registry:      registry,
 		storageProxy:  storageProxy,
 	}

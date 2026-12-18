@@ -37,7 +37,7 @@ func (h *harness) realSessions(revision uuid.UUID) {
 // session; a session that was made is a candidate of the schedule transition of the session
 // Machine.
 func TestRealReplicaSessionsAreRefusedOrScheduled(t *testing.T) {
-	refused := newHarnessWith(t, workersession.NewReplicaSessions(""))
+	refused := newHarnessWith(t, workersession.NewReplicaSessions())
 	refused.retry = true
 	d := refused.newDeployed(deployment.StrategyRolling, `{}`, 0)
 	refused.realSessions(d.current)
@@ -54,7 +54,7 @@ func TestRealReplicaSessionsAreRefusedOrScheduled(t *testing.T) {
 		t.Error("the history has no failed move of the replica from creating to terminated")
 	}
 
-	h := newHarnessWith(t, workersession.NewReplicaSessions(""))
+	h := newHarnessWith(t, workersession.NewReplicaSessions())
 	ok := h.newDeployed(deployment.StrategyRolling, `{}`, 0)
 	h.realSessions(ok.current)
 	agent := h.scan(`INSERT INTO agents (name, resource_group_id, version, architecture) VALUES ('agent-'||gen_random_uuid()::text, $1, '1', 'x86_64') RETURNING id`, h.rg)

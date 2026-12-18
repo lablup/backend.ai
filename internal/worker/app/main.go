@@ -110,7 +110,6 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	fs.DurationVar(&o.Machine.PollInterval, "poll-interval", 0, "how often a Machine asks again for a target it waits for, such as a folder of a Storage Proxy or a kernel (default 1m)")
 	fs.BoolVar(&o.HistoryImport.Off, "history-import-off", false, "do not copy the old scheduling histories into transition_history at start-up")
 	fs.DurationVar(&o.HistoryImport.Period, "history-import-period", 0, "how far back the old scheduling histories are copied (default 4320h)")
-	fs.StringVar(&o.NetworkDriver, "network-driver", getenv("BACKEND_AI_NETWORK_DRIVER"), "name of the default network driver; the replica sessions of more than one kernel own a network of it; temporary until the config file of BEP-1088 holds it (env BACKEND_AI_NETWORK_DRIVER)")
 	fs.StringVar(&o.MetricStoreURL, "metric-store-url", getenv("BACKEND_AI_METRIC_STORE_URL"), "Prometheus query API address the auto scaling rules read (env BACKEND_AI_METRIC_STORE_URL)")
 	envOn, err := boolEnv(getenv, "BACKEND_AI_ENVIRONMENTS")
 	if err != nil {

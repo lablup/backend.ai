@@ -1292,7 +1292,7 @@ WHERE d.id = ANY(@ids::uuid[])
     AND o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text;
 
 -- name: GetReplicaResourceGroup :one
-SELECT rg.is_active, rg.use_host_network, rg.allowed_session_types, rg.session_profile_id,
+SELECT rg.is_active, rg.use_host_network, rg.network_driver, rg.allowed_session_types, rg.session_profile_id,
     sp.default_tier, sp.default_priority, sp.default_is_preemptible, sp.handler_options, sp.cuda_share_unit_memory
 FROM resource_groups rg
 LEFT JOIN scheduling_profiles sp ON sp.id = rg.scheduling_profile_id

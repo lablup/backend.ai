@@ -100,7 +100,7 @@ func (w *replicaWorld) replica() deployment.ReplicaSession {
 
 // create runs the creation in a transaction without the foreign keys, so the test needs no row
 // of a replica.
-func (w *replicaWorld) create(t *testing.T, driver string, in deployment.ReplicaSession) deployment.SessionResult {
+func (w *replicaWorld) create(t *testing.T, in deployment.ReplicaSession) deployment.SessionResult {
 	t.Helper()
 	var out deployment.SessionResult
 	err := pgx.BeginFunc(w.ctx, w.e.Pool, func(tx pgx.Tx) error {
@@ -108,7 +108,7 @@ func (w *replicaWorld) create(t *testing.T, driver string, in deployment.Replica
 			return err
 		}
 		var err error
-		out, err = workersession.NewReplicaSessions(driver).Create(w.ctx, tx, in)
+		out, err = workersession.NewReplicaSessions().Create(w.ctx, tx, in)
 		return err
 	})
 	if err != nil {
@@ -120,7 +120,7 @@ func (w *replicaWorld) create(t *testing.T, driver string, in deployment.Replica
 func (w *replicaWorld) terminate(t *testing.T, force bool, ids ...entity.SessionID) {
 	t.Helper()
 	err := pgx.BeginFunc(w.ctx, w.e.Pool, func(tx pgx.Tx) error {
-		return workersession.NewReplicaSessions("").Terminate(w.ctx, tx, ids, force)
+		return workersession.NewReplicaSessions().Terminate(w.ctx, tx, ids, force)
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -168,7 +168,7 @@ func TestReplicaSessionIsMade(t *testing.T) {
 	dest := "/models"
 	folder := entity.NewID[entity.VFolderKind](w.folder)
 	in.Mounts = []deployment.Mount{{VFolderID: &folder, Destination: &dest, Permission: "ro"}}
-	res := w.create(t, "", in)
+	res := w.create(t, in)
 	if res.Rejected != "" {
 		t.Fatalf("the session was refused: %s", res.Rejected)
 	}
@@ -209,7 +209,7 @@ func TestReplicaSessionConvertsCudaShares(t *testing.T) {
 	w := newReplicaWorld(t)
 	in := w.replica()
 	in.Resources = append(in.Resources, slotOf(w.cudaShares, "2"))
-	res := w.create(t, "", in)
+	res := w.create(t, in)
 	if res.Rejected != "" {
 		t.Fatalf("the session was refused: %s", res.Rejected)
 	}
@@ -231,7 +231,7 @@ func TestReplicaSessionConvertsCudaDevices(t *testing.T) {
 	w := newReplicaWorld(t)
 	in := w.replica()
 	in.Resources = append(in.Resources, slotOf(w.cudaDevice, "1"))
-	res := w.create(t, "", in)
+	res := w.create(t, in)
 	if res.Rejected != "" {
 		t.Fatalf("the session was refused: %s", res.Rejected)
 	}
@@ -243,13 +243,14 @@ func TestReplicaSessionConvertsCudaDevices(t *testing.T) {
 	}
 }
 
-// A replica of more than one kernel is a main kernel and the sub kernels, and owns a network of
-// the driver when the driver is set.
+// A replica of more than one kernel is a main kernel and the sub kernels, and owns a network of the
+// driver of its resource group when the group has one.
 func TestReplicaSessionOfManyKernelsOwnsANetwork(t *testing.T) {
 	w := newReplicaWorld(t)
 	in := w.replica()
 	in.ClusterSize = 3
-	res := w.create(t, "kubernetes", in)
+	w.exec(t, `UPDATE resource_groups SET network_driver = 'kubernetes' WHERE id = $1`, w.group)
+	res := w.create(t, in)
 	if res.Rejected != "" {
 		t.Fatalf("the session was refused: %s", res.Rejected)
 	}
@@ -267,15 +268,16 @@ func TestReplicaSessionOfManyKernelsOwnsANetwork(t *testing.T) {
 	if n := w.count(t, `SELECT count(*) FROM runtime_objects o JOIN sessions s ON s.network_id::text = o.external_id WHERE o.external_kind = 'network' AND s.id = $1`, id); n != 1 {
 		t.Errorf("%d runtime objects of the network, want 1", n)
 	}
-	single := w.create(t, "kubernetes", w.replica())
+	single := w.create(t, w.replica())
 	if n := w.count(t, `SELECT count(*) FROM sessions WHERE id = $1 AND network_id IS NOT NULL`, single.SessionID.UUID()); n != 0 {
 		t.Errorf("a session of one kernel owns a network")
 	}
+	w.exec(t, `UPDATE resource_groups SET network_driver = NULL WHERE id = $1`, w.group)
 	noDriver := in
 	noDriver.ReplicaID = deployment.ReplicaID(entity.NewID[deployment.ReplicaKind](uuid.Must(uuid.NewV7())))
-	bare := w.create(t, "", noDriver)
+	bare := w.create(t, noDriver)
 	if n := w.count(t, `SELECT count(*) FROM sessions WHERE id = $1 AND network_id IS NOT NULL`, bare.SessionID.UUID()); n != 0 {
-		t.Errorf("a session owns a network with no driver")
+		t.Errorf("a session of a resource group with no driver owns a network")
 	}
 }
 
@@ -287,14 +289,14 @@ func TestReplicaSessionRefusals(t *testing.T) {
 	noImage := w.replica()
 	noImage.ImageID = nil
 	for name, in := range map[string]deployment.ReplicaSession{"an unknown slot type": unknown, "no image": noImage} {
-		if res := w.create(t, "", in); res.Rejected == "" {
+		if res := w.create(t, in); res.Rejected == "" {
 			t.Errorf("%s: the session was made", name)
 		}
 	}
 	w.e.Tx(func(tx pgx.Tx) {
 		w.e.Exec(tx, `UPDATE images SET state = 'deleted', deleted_at = now() WHERE id = @id`, pgx.NamedArgs{"id": w.image})
 	})
-	if res := w.create(t, "", w.replica()); res.Rejected == "" {
+	if res := w.create(t, w.replica()); res.Rejected == "" {
 		t.Errorf("an image that is not ready: the session was made")
 	}
 	if n := w.count(t, `SELECT count(*) FROM sessions`); n != 0 {
@@ -306,7 +308,7 @@ func TestReplicaSessionRefusals(t *testing.T) {
 // sets force_requested_at; a session that ended is left as it is.
 func TestReplicaSessionTerminate(t *testing.T) {
 	w := newReplicaWorld(t)
-	first, second, ended := w.create(t, "", w.replica()).SessionID, w.create(t, "", w.replica()).SessionID, w.create(t, "", w.replica()).SessionID
+	first, second, ended := w.create(t, w.replica()).SessionID, w.create(t, w.replica()).SessionID, w.create(t, w.replica()).SessionID
 	w.e.Tx(func(tx pgx.Tx) {
 		w.e.Exec(tx, `UPDATE sessions SET state = 'terminated', desired_state = 'terminated', terminated_at = now() WHERE id = @id`, pgx.NamedArgs{"id": ended.UUID()})
 	})

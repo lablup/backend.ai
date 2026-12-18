@@ -1528,7 +1528,7 @@ func (q *Queries) GetReplicaProjectAssignment(ctx context.Context, db DBTX, arg 
 }
 
 const getReplicaResourceGroup = `-- name: GetReplicaResourceGroup :one
-SELECT rg.is_active, rg.use_host_network, rg.allowed_session_types, rg.session_profile_id,
+SELECT rg.is_active, rg.use_host_network, rg.network_driver, rg.allowed_session_types, rg.session_profile_id,
     sp.default_tier, sp.default_priority, sp.default_is_preemptible, sp.handler_options, sp.cuda_share_unit_memory
 FROM resource_groups rg
 LEFT JOIN scheduling_profiles sp ON sp.id = rg.scheduling_profile_id
@@ -1538,6 +1538,7 @@ WHERE rg.id = $1
 type GetReplicaResourceGroupRow struct {
 	IsActive             bool
 	UseHostNetwork       bool
+	NetworkDriver        pgtype.Text
 	AllowedSessionTypes  []string
 	SessionProfileID     *entity.SessionProfileID
 	DefaultTier          pgtype.Int4
@@ -1553,6 +1554,7 @@ func (q *Queries) GetReplicaResourceGroup(ctx context.Context, db DBTX, id entit
 	err := row.Scan(
 		&i.IsActive,
 		&i.UseHostNetwork,
+		&i.NetworkDriver,
 		&i.AllowedSessionTypes,
 		&i.SessionProfileID,
 		&i.DefaultTier,

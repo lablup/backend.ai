@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 	"strings"
@@ -54,20 +55,19 @@ const networkNamePrefix = "session-"
 // deployment was made under the permission of its creator. A request a rule refuses is answered
 // as a refusal and writes nothing.
 //
-// A session of more than one kernel on a network of its own owns a network of the driver
-// (empty: no network, the kernels of the session do not resolve each other).
+// A session of more than one kernel on a network of its own owns a network of the
+// `network_driver` of its resource group (none: no network, the kernels of the session do not
+// resolve each other, and a Warn line says so).
 type ReplicaSessions struct {
 	q       *sqlgen.Queries
 	graph   *graph.Writer
 	history *history.Writer
 	objects *runtimeobject.Writer
-	driver  string
 }
 
-// NewReplicaSessions returns the creation and termination of replica sessions. The driver is
-// the network driver of the server settings.
-func NewReplicaSessions(driver string) *ReplicaSessions {
-	return &ReplicaSessions{q: sqlgen.New(), graph: graph.New(), history: history.New(), objects: runtimeobject.New(), driver: driver}
+// NewReplicaSessions returns the creation and termination of replica sessions.
+func NewReplicaSessions() *ReplicaSessions {
+	return &ReplicaSessions{q: sqlgen.New(), graph: graph.New(), history: history.New(), objects: runtimeobject.New()}
 }
 
 // Create makes the session of a replica.
@@ -143,10 +143,12 @@ type settled struct {
 	plan        session.Plan
 	handler     []byte
 	networkType session.NetworkType
-	// ownsNetwork is true for a volatile session of more than one kernel.
-	ownsNetwork bool
-	slotTypes   map[string]entity.ResourceSlotTypeID
-	images      map[entity.ImageID]sqlgen.GetReplicaImageRow
+	// ownsNetwork is true for a volatile session of more than one kernel in a resource group
+	// with a network driver, the driver the network is made with.
+	ownsNetwork   bool
+	networkDriver string
+	slotTypes     map[string]entity.ResourceSlotTypeID
+	images        map[entity.ImageID]sqlgen.GetReplicaImageRow
 }
 
 // settle builds the plan of the session of a replica and reads what it refers to. A rule that
@@ -234,7 +236,12 @@ func (r *ReplicaSessions) settle(ctx context.Context, tx pgx.Tx, in deployment.R
 	case rg.UseHostNetwork:
 		c.networkType = session.NetworkHost
 	default:
-		c.ownsNetwork = r.driver != "" && c.plan.ClusterSize > 1
+		c.networkDriver = rg.NetworkDriver.String
+		c.ownsNetwork = rg.NetworkDriver.Valid && c.plan.ClusterSize > 1
+		if !rg.NetworkDriver.Valid && c.plan.ClusterSize > 1 {
+			slog.WarnContext(ctx, "the resource group names no network driver: the session gets no network of its own and its kernels do not resolve each other",
+				"session", c.plan.Name, "resource_group", in.ResourceGroupID.UUID())
+		}
 	}
 	for _, check := range []func(context.Context, pgx.Tx, *settled) (string, error){r.settleSlots, r.settleImages} {
 		if c.refusal, err = check(ctx, tx, &c); err != nil || c.refusal != "" {
@@ -534,7 +541,7 @@ func (w replicaCreate) Insert(ctx context.Context, tx pgx.Tx) (entity.SessionID,
 		params.Interpolation = b
 	}
 	if w.c.ownsNetwork {
-		n, err := row.Create(ctx, w.r.graph, tx, ownedNetwork{r: w.r, project: w.in.ProjectID, name: networkNamePrefix + p.Name})
+		n, err := row.Create(ctx, w.r.graph, tx, ownedNetwork{r: w.r, project: w.in.ProjectID, name: networkNamePrefix + p.Name, driver: w.c.networkDriver})
 		if err != nil {
 			return entity.SessionID{}, err
 		}
@@ -730,10 +737,11 @@ type ownedNetwork struct {
 	r       *ReplicaSessions
 	project entity.ProjectID
 	name    string
+	driver  string
 }
 
 func (o ownedNetwork) Insert(ctx context.Context, tx pgx.Tx) (entity.NetworkID, error) {
-	id, err := o.r.q.InsertSessionNetwork(ctx, tx, sqlgen.InsertSessionNetworkParams{Name: o.name, Driver: o.r.driver, ProjectID: o.project})
+	id, err := o.r.q.InsertSessionNetwork(ctx, tx, sqlgen.InsertSessionNetworkParams{Name: o.name, Driver: o.driver, ProjectID: o.project})
 	if err != nil {
 		return id, fmt.Errorf("insert the network of the session: %w", err)
 	}

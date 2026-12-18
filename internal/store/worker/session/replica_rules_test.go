@@ -92,7 +92,7 @@ func TestReplicaSessionRefusalsOfTheOwnersAndTheResourceGroup(t *testing.T) {
 			w := newReplicaWorld(t)
 			in := w.replica()
 			c.setup(t, w, &in)
-			res := w.create(t, "", in)
+			res := w.create(t, in)
 			if res.Rejected == "" || !strings.Contains(res.Rejected, c.want) {
 				t.Errorf("rejected = %q, want a refusal that names %q", res.Rejected, c.want)
 			}
@@ -108,7 +108,7 @@ func TestReplicaSessionTakesTheSharedMemoryOfTheResourceOptions(t *testing.T) {
 	w := newReplicaWorld(t)
 	in := w.replica()
 	in.ResourceOpts = []byte(`{"shmem":"64m"}`)
-	res := w.create(t, "", in)
+	res := w.create(t, in)
 	if res.Rejected != "" {
 		t.Fatalf("the session was refused: %s", res.Rejected)
 	}
@@ -133,7 +133,7 @@ func TestReplicaSessionMergesTheProfilesInTheOrderOfTheAPI(t *testing.T) {
 	w.exec(t, `UPDATE domains SET session_profile_id = $2 WHERE id = $1`, w.e.Domain, profile(3000, 3001))
 	w.exec(t, `UPDATE resource_groups SET session_profile_id = $2 WHERE id = $1`, w.group, profile(4000, 4001))
 	uid := func() (int, int) {
-		res := w.create(t, "", w.replica())
+		res := w.create(t, w.replica())
 		if res.Rejected != "" {
 			t.Fatalf("the session was refused: %s", res.Rejected)
 		}
@@ -161,10 +161,10 @@ func TestReplicaSessionMergesTheProfilesInTheOrderOfTheAPI(t *testing.T) {
 func TestReplicaSessionIsRefusedByThePendingLimitOfAPolicy(t *testing.T) {
 	w := newReplicaWorld(t)
 	w.exec(t, `UPDATE resource_policies SET max_pending_session_count = 1 WHERE id = (SELECT resource_policy_id FROM users WHERE id = $1)`, w.e.User)
-	if res := w.create(t, "", w.replica()); res.Rejected != "" {
+	if res := w.create(t, w.replica()); res.Rejected != "" {
 		t.Fatalf("the first session was refused: %s", res.Rejected)
 	}
-	res := w.create(t, "", w.replica())
+	res := w.create(t, w.replica())
 	if res.Rejected == "" {
 		t.Fatal("the second pending session was made over the policy")
 	}
@@ -183,7 +183,7 @@ func TestReplicaSessionMakesAndResetsTheUserDirectoriesOfItsMounts(t *testing.T)
 	dest := "/home/work/.local"
 	id := entity.NewID[entity.VFolderKind](local)
 	in.Mounts = []deployment.Mount{{VFolderID: &id, Destination: &dest, Permission: "rw"}}
-	res := w.create(t, "", in)
+	res := w.create(t, in)
 	if res.Rejected != "" {
 		t.Fatalf("the session was refused: %s", res.Rejected)
 	}
@@ -207,7 +207,7 @@ func TestReplicaSessionMakesAndResetsTheUserDirectoriesOfItsMounts(t *testing.T)
 	}
 	w.exec(t, `UPDATE vfolder_user_directories SET state = 'failed', failure_code = 'storage_unreachable' WHERE id = $1`, dir)
 	in.ReplicaID = w.replica().ReplicaID
-	if res := w.create(t, "", in); res.Rejected != "" || len(res.Wakes) != 1 {
+	if res := w.create(t, in); res.Rejected != "" || len(res.Wakes) != 1 {
 		t.Fatalf("the second session = %+v", res)
 	}
 	if s, _ := state(); s != "creating" {
@@ -218,7 +218,7 @@ func TestReplicaSessionMakesAndResetsTheUserDirectoriesOfItsMounts(t *testing.T)
 	}
 	w.exec(t, `UPDATE vfolder_user_directories SET state = 'failed', failure_code = $2 WHERE id = $1`, dir, vfolder.CodeVFolderFailed)
 	in.ReplicaID = w.replica().ReplicaID
-	if res := w.create(t, "", in); res.Rejected != "" {
+	if res := w.create(t, in); res.Rejected != "" {
 		t.Fatalf("the third session was refused: %s", res.Rejected)
 	}
 	if s, _ := state(); s != "failed" {
