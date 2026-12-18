@@ -10,9 +10,10 @@ WHERE id = @id
 FOR UPDATE;
 
 -- name: ListUserTokenOwners :many
-SELECT id, user_id
-FROM user_tokens
-WHERE id = ANY(@ids::uuid[]);
+SELECT t.id, t.user_id, u.role
+FROM user_tokens t
+JOIN users u ON u.id = t.user_id
+WHERE t.id = ANY(@ids::uuid[]);
 
 -- name: RevokeUserToken :one
 UPDATE user_tokens

@@ -2,14 +2,12 @@ package app
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"syscall"
 
 	"github.com/lablup/backend.ai/internal/store/common/migrate"
@@ -38,8 +36,10 @@ type migrateProcess struct {
 // runMigrate runs `manager migrate up` and returns the exit code. It runs outside the server on
 // the same flags: it applies the migration files that are not applied to the database of the
 // configured URL (`-postgres-listen-url`, else `-postgres-url`, which is a direct connection),
-// in the order of their versions, and prints the files it applied. A database that is up to date
-// is not changed, so a second run applies nothing.
+// in the order of their versions, and prints the files it applied. It holds a session advisory
+// lock of the database, so two runs at once apply in turn. A database that is up to date is not
+// changed, so a second run applies nothing. Some migrations need the manager and the worker
+// stopped (`migrations/AGENTS.md`); stop them before the run.
 func runMigrate(ctx context.Context, args []string, p migrateProcess) int {
 	stdout, stderr := p.stdout, p.stderr
 	if len(args) == 0 || args[0] != "up" {
@@ -70,37 +70,18 @@ func runMigrate(ctx context.Context, args []string, p migrateProcess) int {
 	}
 	conn := migrate.Open(cfg)
 	defer func() { _ = conn.Close() }()
-	pending, err := pendingVersions(ctx, conn)
+	applied, err := migrate.UpApplied(ctx, conn)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "migrate: %v\n", err)
 		return 1
 	}
-	if err := migrate.Up(ctx, conn); err != nil {
-		_, _ = fmt.Fprintf(stderr, "migrate: %v\n", err)
-		return 1
-	}
-	if len(pending) == 0 {
+	if len(applied) == 0 {
 		_, _ = fmt.Fprintln(stdout, "no migration to apply")
 		return 0
 	}
-	for _, v := range pending {
+	for _, v := range applied {
 		_, _ = fmt.Fprintf(stdout, "applied %s\n", v)
 	}
-	_, _ = fmt.Fprintf(stdout, "applied %d migrations\n", len(pending))
+	_, _ = fmt.Fprintf(stdout, "applied %d migrations\n", len(applied))
 	return 0
-}
-
-// pendingVersions lists the files that are not applied, in the order they are applied.
-func pendingVersions(ctx context.Context, conn *sql.DB) ([]string, error) {
-	all, err := migrate.Status(ctx, conn)
-	if err != nil {
-		return nil, err
-	}
-	var out []string
-	for _, m := range all {
-		if !m.Applied {
-			out = append(out, filepath.Base(m.Source))
-		}
-	}
-	return out, nil
 }

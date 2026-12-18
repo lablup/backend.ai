@@ -6,9 +6,11 @@ import (
 	"database/sql"
 	"fmt"
 	"io/fs"
+	"path"
 	"time"
 
 	"github.com/pressly/goose/v3"
+	"github.com/pressly/goose/v3/lock"
 
 	"github.com/lablup/backend.ai/migrations"
 )
@@ -33,6 +35,25 @@ func Up(ctx context.Context, db *sql.DB) error {
 // of this package and for dbtest, which build a database from a set of the files.
 func UpFS(ctx context.Context, db *sql.DB, fsys fs.FS) error {
 	return up(ctx, db, fsys)
+}
+
+// UpApplied is Up that returns the file names it applied, in the order it applied them. It holds a
+// session advisory lock of the database while it applies, so two runs at once apply in turn and
+// the second applies what the first left.
+func UpApplied(ctx context.Context, db *sql.DB) ([]string, error) {
+	p, err := newProvider(db, migrations.Files)
+	if err != nil {
+		return nil, err
+	}
+	results, err := p.Up(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("apply migrations: %w", err)
+	}
+	names := make([]string, len(results))
+	for i, r := range results {
+		names[i] = path.Base(r.Source.Path)
+	}
+	return names, nil
 }
 
 func up(ctx context.Context, db *sql.DB, fsys fs.FS) error {
@@ -69,7 +90,11 @@ func Status(ctx context.Context, db *sql.DB) ([]Migration, error) {
 }
 
 func newProvider(db *sql.DB, fsys fs.FS) (*goose.Provider, error) {
-	p, err := goose.NewProvider(goose.DialectPostgres, db, fsys, goose.WithTableName(versionTable))
+	locker, err := lock.NewPostgresSessionLocker()
+	if err != nil {
+		return nil, fmt.Errorf("create the migration lock: %w", err)
+	}
+	p, err := goose.NewProvider(goose.DialectPostgres, db, fsys, goose.WithTableName(versionTable), goose.WithSessionLocker(locker))
 	if err != nil {
 		return nil, fmt.Errorf("create the migration provider: %w", err)
 	}

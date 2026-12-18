@@ -100,19 +100,20 @@ func TestCredentialCheck(t *testing.T) {
 func TestNeedsTouchWaitsAMinute(t *testing.T) {
 	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	recent, old := now.Add(-30*time.Second), now.Add(-time.Minute)
-	if !(usertoken.Credential{}).NeedsTouch(now) {
+	minute := time.Minute
+	if !(usertoken.Credential{}).NeedsTouch(now, minute) {
 		t.Error("a token never used is touched")
 	}
-	if (usertoken.Credential{LastUsedAt: &recent}).NeedsTouch(now) {
+	if (usertoken.Credential{LastUsedAt: &recent}).NeedsTouch(now, minute) {
 		t.Error("a token used 30s ago is not touched")
 	}
-	if !(usertoken.Credential{LastUsedAt: &old}).NeedsTouch(now) {
+	if !(usertoken.Credential{LastUsedAt: &old}).NeedsTouch(now, minute) {
 		t.Error("a token used a minute ago is touched")
 	}
 }
 
 func TestIssueInputValidate(t *testing.T) {
-	ok := usertoken.IssueInput{Email: "a@example.com", Name: "ci", Kind: usertoken.KindPersonal, Lifetime: usertoken.DefaultLifetime}
+	ok := usertoken.IssueInput{Email: "a@example.com", Name: "ci", Kind: usertoken.KindPersonal, Lifetime: 90 * 24 * time.Hour}
 	if err := ok.Validate(); err != nil {
 		t.Fatal(err)
 	}

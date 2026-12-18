@@ -17,6 +17,12 @@ import (
 // insertSuperadmin inserts a superadmin user with the email name@example.com.
 func insertSuperadmin(t *testing.T, pool *pgxpool.Pool, name string) uuid.UUID {
 	t.Helper()
+	return insertUserWithRole(t, pool, name, "superadmin")
+}
+
+// insertUserWithRole inserts a user of the role with the email name@example.com.
+func insertUserWithRole(t *testing.T, pool *pgxpool.Pool, name, role string) uuid.UUID {
+	t.Helper()
 	ctx := t.Context()
 	var domainID uuid.UUID
 	if err := pool.QueryRow(ctx, `INSERT INTO domains (name, state) VALUES ('d-'||$1::text, 'ready') RETURNING id`, name).Scan(&domainID); err != nil {
@@ -30,7 +36,7 @@ func insertSuperadmin(t *testing.T, pool *pgxpool.Pool, name string) uuid.UUID {
 	err := pool.QueryRow(ctx, `WITH rp AS (INSERT INTO resource_policies (name, default_for_unspecified) VALUES (gen_random_uuid()::text, 'UNLIMITED') RETURNING id),
 		sp AS (INSERT INTO storage_policies (name) VALUES (gen_random_uuid()::text) RETURNING id)
 		INSERT INTO users (username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id)
-		SELECT $1::text, $1::text||'@example.com', $2, 'superadmin', 'p-'||$1::text, false, rp.id, sp.id FROM rp, sp RETURNING id`, name, domainID).Scan(&id)
+		SELECT $1::text, $1::text||'@example.com', $2, $3::text, 'p-'||$1::text, false, rp.id, sp.id FROM rp, sp RETURNING id`, name, domainID, role).Scan(&id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -238,4 +244,89 @@ func TestMigrateRejectsAMissingSubcommandAndTheMissingDatabase(t *testing.T) {
 	if code := app.RunMigrate(t.Context(), []string{"up"}, app.Streams{Getenv: noEnv, Stdout: &out, Stderr: &errOut}); code != 2 {
 		t.Errorf("up without a database = %d, %q", code, errOut.String())
 	}
+}
+
+// grantSelf gives the user the node of its own and a role of its own scope that reads and updates
+// the user, as a user of the production roles holds on itself.
+func grantSelf(t *testing.T, pool *pgxpool.Pool, user uuid.UUID) {
+	t.Helper()
+	addUserNode(t, pool, user)
+	grantOn(t, pool, user, user)
+}
+
+// addUserNode adds the permission graph node of the user, which owns and governs itself.
+func addUserNode(t *testing.T, pool *pgxpool.Pool, user uuid.UUID) {
+	t.Helper()
+	ctx := t.Context()
+	var node uuid.UUID
+	if err := pool.QueryRow(ctx, `INSERT INTO virtual_entities (entity_type, entity_id) VALUES ('user', $1::uuid) RETURNING id`, user).Scan(&node); err != nil {
+		t.Fatal(err)
+	}
+	for _, sql := range []string{
+		`INSERT INTO entity_memberships (virtual_entity_id, member_entity_id, capped) VALUES ($1, $1, false)`,
+		`INSERT INTO scope_bindings (virtual_entity_id, scope_entity_id, permission_cap) VALUES ($1, $1, NULL)`,
+	} {
+		if _, err := pool.Exec(ctx, sql, node); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// grantOn gives actor a role of the scope of target that reads and updates the user type.
+func grantOn(t *testing.T, pool *pgxpool.Pool, actor, target uuid.UUID) {
+	t.Helper()
+	ctx := t.Context()
+	var role uuid.UUID
+	if err := pool.QueryRow(ctx, `INSERT INTO roles (name, source, state, scope_type, scope_id) VALUES ('grant-'||gen_random_uuid()::text, 'custom', 'ready', 'user', $1::uuid) RETURNING id`, target).Scan(&role); err != nil {
+		t.Fatal(err)
+	}
+	for _, bit := range []int{1, 2} {
+		if _, err := pool.Exec(ctx, `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, 'user', $2, true)`, role, bit); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, actor, role); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A user and an administrator of a domain read the tokens of their own, and neither reads all
+// tokens or revokes the token of another user, a superadmin included.
+func TestTheTokensOfAUserOrAnAdminStayWithTheirOwner(t *testing.T) {
+	pool := dbtest.New(t)
+	root := insertSuperadmin(t, pool, "tok-root")
+	plain := insertUserWithRole(t, pool, "tok-plain", "user")
+	admin := insertUserWithRole(t, pool, "tok-admin", "admin")
+	grantSelf(t, pool, plain)
+	grantSelf(t, pool, admin)
+	addUserNode(t, pool, root)
+	rootToken := issueToken(t, pool, "--user", "tok-root@example.com", "--name", "root")
+	plainToken := issueToken(t, pool, "--user", "tok-plain@example.com", "--name", "plain")
+	adminToken := issueToken(t, pool, "--user", "tok-admin@example.com", "--name", "admin")
+	base := startedTokenServer(t, pool)
+
+	idOf := func(token string) string {
+		r := as(t, token).do(http.MethodPost, base+"/my/search", `{}`)
+		wantStatus(t, "my search", r, http.StatusOK)
+		items, _ := r.body["items"].([]any)
+		if len(items) != 1 {
+			t.Fatalf("items = %v, want only the own token", items)
+		}
+		id, _ := items[0].(map[string]any)["id"].(string)
+		return id
+	}
+	rootID, plainID := idOf(rootToken), idOf(plainToken)
+	for name, token := range map[string]string{"user": plainToken, "admin": adminToken} {
+		wantStatus(t, name+" admin search", as(t, token).do(http.MethodPost, base+"/search", `{}`), http.StatusForbidden)
+		// A user with no permission on the owner does not learn that the token exists: 400.
+		wantStatus(t, name+" revokes the token of the superadmin", as(t, token).do(http.MethodPost, base+"/"+rootID+"/revoke", ""), http.StatusBadRequest)
+	}
+	wantStatus(t, "the admin revokes the token of the user", as(t, adminToken).do(http.MethodPost, base+"/"+plainID+"/revoke", ""), http.StatusBadRequest)
+	// With the update permission on the superadmin the admin is still refused: 403.
+	grantOn(t, pool, admin, root)
+	wantStatus(t, "the admin with the permission revokes the token of the superadmin", as(t, adminToken).do(http.MethodPost, base+"/"+rootID+"/revoke", ""), http.StatusForbidden)
+	wantStatus(t, "the user token still works", as(t, plainToken).do(http.MethodPost, base+"/my/search", `{}`), http.StatusOK)
+	wantStatus(t, "the superadmin token still works", as(t, rootToken).do(http.MethodPost, base+"/my/search", `{}`), http.StatusOK)
+	wantStatus(t, "the user revokes its own token", as(t, plainToken).do(http.MethodPost, base+"/"+plainID+"/revoke", ""), http.StatusOK)
+	wantStatus(t, "the revoked token", as(t, plainToken).do(http.MethodPost, base+"/my/search", `{}`), http.StatusUnauthorized)
 }

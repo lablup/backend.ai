@@ -109,7 +109,7 @@ func grantSelf(t *testing.T, pool *pgxpool.Pool, user entity.UserID, p rbac.Perm
 
 func issue(t *testing.T, s *usertokenstore.Store, email, name string) (usertoken.Token, string) {
 	t.Helper()
-	got, err := s.Issue(t.Context(), usertoken.IssueInput{Email: email, Name: name, Kind: usertoken.KindPersonal, Lifetime: usertoken.DefaultLifetime}, time.Now())
+	got, err := s.Issue(t.Context(), usertoken.IssueInput{Email: email, Name: name, Kind: usertoken.KindPersonal, Lifetime: 90 * 24 * time.Hour}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,21 +226,21 @@ func TestTouchRecordsTheLastUseOnceAMinute(t *testing.T) {
 		}
 		return *v
 	}
-	if err := s.Touch(t.Context(), tok.ID); err != nil {
+	if err := s.Touch(t.Context(), tok.ID, time.Minute); err != nil {
 		t.Fatal(err)
 	}
 	first := lastUsed()
 	if first.IsZero() {
 		t.Fatal("the first Touch recorded nothing")
 	}
-	if err := s.Touch(t.Context(), tok.ID); err != nil {
+	if err := s.Touch(t.Context(), tok.ID, time.Minute); err != nil {
 		t.Fatal(err)
 	}
 	if got := lastUsed(); !got.Equal(first) {
 		t.Errorf("a second Touch within a minute moved last_used_at from %s to %s", first, got)
 	}
 	exec(t, pool, `UPDATE user_tokens SET last_used_at = now() - interval '2 minutes' WHERE id = $1`, tok.ID.UUID())
-	if err := s.Touch(t.Context(), tok.ID); err != nil {
+	if err := s.Touch(t.Context(), tok.ID, time.Minute); err != nil {
 		t.Fatal(err)
 	}
 	if got := lastUsed(); time.Since(got) > time.Minute {
@@ -365,4 +365,54 @@ func TestTokensAreNotReadOnBehalfOfAnotherUser(t *testing.T) {
 	if _, err := s.GlobalSearch(ctx, usertoken.SearchInput{}); !errors.Is(err, errcode.Forbidden) {
 		t.Fatalf("GlobalSearch as another user = %v, want Forbidden", err)
 	}
+}
+
+func TestOnlyASuperadminRevokesThePrivilegedTokens(t *testing.T) {
+	pool := dbtest.New(t)
+	s := newStore(t, pool)
+	root := insertUser(t, pool, "ut-root")
+	watcher := insertUser(t, pool, "ut-watcher")
+	domainAdmin := insertUser(t, pool, "ut-domain-admin")
+	exec(t, pool, `UPDATE users SET role = 'superadmin' WHERE id = $1`, root.UUID())
+	exec(t, pool, `UPDATE users SET role = 'monitor' WHERE id = $1`, watcher.UUID())
+	rootToken, _ := issue(t, s, "ut-root@example.com", "root")
+	watcherToken, _ := issue(t, s, "ut-watcher@example.com", "watcher")
+	// The gate lets the domain admin and the monitor update both users: only the role of the owner
+	// stops them.
+	for _, u := range []entity.UserID{root, watcher, domainAdmin} {
+		addNode(t, pool, u)
+	}
+	for _, target := range []entity.UserID{root, watcher} {
+		grantOn(t, pool, domainAdmin, target)
+		grantOn(t, pool, watcher, target)
+	}
+
+	for name, id := range map[string]entity.UserTokenID{"superadmin": rootToken.ID, "monitor": watcherToken.ID} {
+		if _, err := s.Revoke(actorCtx(domainAdmin, rbac.User), id); !errors.Is(err, errcode.Forbidden) {
+			t.Errorf("a domain admin revokes the token of a %s: err = %v, want Forbidden", name, err)
+		}
+		if _, err := s.Revoke(actorCtx(watcher, rbac.Monitor), id); !errors.Is(err, errcode.Forbidden) {
+			t.Errorf("a monitor revokes the token of a %s: err = %v, want Forbidden", name, err)
+		}
+	}
+	got, err := s.Revoke(actorCtx(root, rbac.Superadmin), rootToken.ID)
+	if err != nil || got.RevokedAt == nil {
+		t.Fatalf("a superadmin revokes the token of a superadmin = %+v, %v", got, err)
+	}
+	if _, err := s.Revoke(actorCtx(root, rbac.Superadmin), watcherToken.ID); err != nil {
+		t.Errorf("a superadmin revokes the token of a monitor = %v", err)
+	}
+}
+
+// grantOn gives actor a role of the scope of target that updates the user type.
+func grantOn(t *testing.T, pool *pgxpool.Pool, actor, target entity.UserID) {
+	t.Helper()
+	var role uuid.UUID
+	err := pool.QueryRow(t.Context(), `INSERT INTO roles (name, source, state, scope_type, scope_id) VALUES ($1, 'custom', 'ready', $2, $3) RETURNING id`,
+		"role-"+uuid.Must(uuid.NewV7()).String(), string(target.Runtime().Type), target.UUID()).Scan(&role)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(t, pool, `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`, role, string(entity.UserKind{}.Type()), int16(rbac.PermissionUpdate))
+	exec(t, pool, `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, actor.UUID(), role)
 }

@@ -29,7 +29,7 @@ func (f *fakeTokens) Lookup(context.Context, entity.UserTokenID) (usertoken.Cred
 	return f.cred, f.found, f.err
 }
 
-func (f *fakeTokens) Touch(context.Context, entity.UserTokenID) error {
+func (f *fakeTokens) Touch(context.Context, entity.UserTokenID, time.Duration) error {
 	f.touched++
 	return f.touchErr
 }
@@ -61,7 +61,7 @@ func authenticate(t *testing.T, tokens *fakeTokens, now time.Time, header string
 	if header != "" {
 		r.Header.Set("Authorization", header)
 	}
-	_, err := middleware.NewBearerAuthenticator(tokens, func() time.Time { return now }).Authenticate(r)
+	_, err := middleware.NewBearerAuthenticator(tokens, func() time.Time { return now }, time.Minute).Authenticate(r)
 	return err
 }
 
@@ -70,7 +70,7 @@ func TestBearerAuthenticatesTheUserOfTheToken(t *testing.T) {
 	text, tokens, now := f.text, f.tokens, f.now
 	r := httptest.NewRequest(http.MethodGet, "/api/v2/x", nil)
 	r.Header.Set("Authorization", "Bearer "+text)
-	u, err := middleware.NewBearerAuthenticator(tokens, func() time.Time { return now }).Authenticate(r)
+	u, err := middleware.NewBearerAuthenticator(tokens, func() time.Time { return now }, time.Minute).Authenticate(r)
 	if err != nil {
 		t.Fatal(err)
 	}

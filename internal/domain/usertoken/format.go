@@ -16,13 +16,9 @@ import (
 
 // The limits of BEP-1093.
 const (
-	// DefaultLifetime is the lifetime of a personal token that names none.
-	DefaultLifetime = 90 * 24 * time.Hour
 	// MaxLifetime is the longest lifetime of a personal token. A token never lives without an
 	// expiry.
 	MaxLifetime = 365 * 24 * time.Hour
-	// LastUsedInterval is the shortest time between two records of the last use of a token.
-	LastUsedInterval = time.Minute
 	// MaxNameLength is the length of the longest name, in characters.
 	MaxNameLength = 64
 )

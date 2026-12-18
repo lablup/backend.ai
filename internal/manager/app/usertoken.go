@@ -44,10 +44,10 @@ func (s *userTokenSlot) connect(*resolver.Resolver) error {
 
 // bearerAuthenticator returns the authenticator of the tokens the server issued, over the store of
 // the user token slot. now is the clock.
-func (st stores) bearerAuthenticator(now func() time.Time) (middleware.Authenticator, error) {
+func (st stores) bearerAuthenticator(now func() time.Time, lastUsedInterval time.Duration) (middleware.Authenticator, error) {
 	for _, sl := range st.slots {
 		if s, ok := sl.(*userTokenSlot); ok && s.store != nil {
-			return middleware.NewBearerAuthenticator(s.store, now), nil
+			return middleware.NewBearerAuthenticator(s.store, now, lastUsedInterval), nil
 		}
 	}
 	return nil, errors.New("the user token store is not built")

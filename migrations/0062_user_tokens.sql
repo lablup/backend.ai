@@ -1,7 +1,7 @@
 -- The tokens a server issues to a user (BEP-1093): a field of the user, one row per token. Only the
 -- SHA-256 hash of the secret is stored; the row id is part of the token, so a request finds its row by
 -- id and compares the hash. `kind` is `personal` or `cli`. A token never lives without an expiry. A
--- revoked token keeps its row and its `revoked_at`. The row goes with its user.
+-- revoked token keeps its row and its `revoked_at`. An expired token keeps its name until it is revoked. The row goes with its user.
 
 -- +goose Up
 
@@ -26,3 +26,5 @@ CREATE TABLE public.user_tokens (
 CREATE UNIQUE INDEX uq_user_tokens_user_id_name ON public.user_tokens USING btree (user_id, name) WHERE revoked_at IS NULL;
 
 CREATE INDEX ix_user_tokens_created_at ON public.user_tokens USING btree (created_at, id);
+
+CREATE INDEX ix_user_tokens_user_id ON public.user_tokens USING btree (user_id, created_at, id);

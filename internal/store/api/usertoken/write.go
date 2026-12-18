@@ -2,6 +2,7 @@ package usertokenstore
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -11,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	"github.com/lablup/backend.ai/internal/domain/user"
 	"github.com/lablup/backend.ai/internal/domain/usertoken"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/api/usertoken/internal/sqlgen"
@@ -37,7 +39,8 @@ func noActor(op errcode.Operation) error {
 }
 
 // Revoke ends an active token: its revoked_at is set. A token that is revoked already is returned
-// as it is. The gate is the UPDATE of its user.
+// as it is. The gate is the UPDATE of its user, and only a superadmin revokes the token of a
+// superadmin or a monitor (user.Role.Privileged), as only a superadmin changes such a user.
 func (s *Store) Revoke(ctx context.Context, id entity.UserTokenID) (usertoken.Token, error) {
 	return pipeline.Write(ctx, s.env, revokeWrite{s: s, id: id})
 }
@@ -56,15 +59,24 @@ func (w revokeWrite) FieldOwners(ctx context.Context, tx pgx.Tx) ([]entity.Runti
 	if err != nil {
 		return nil, err
 	}
-	if owner == (entity.RuntimeID{}) {
+	if owner.ID == (entity.RuntimeID{}) {
 		return nil, errcode.NewEntity(usertoken.Type(), errcode.Update, errcode.NotFound)
 	}
-	return []entity.RuntimeID{owner}, nil
+	return []entity.RuntimeID{owner.ID}, nil
 }
 
 func (w revokeWrite) AuditDetail() string { return "user token " + w.id.String() }
 
 func (w revokeWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (usertoken.Token, error) {
+	owner, err := w.s.ownerIn(ctx, tx, w.id, errcode.Update)
+	if err != nil {
+		return usertoken.Token{}, err
+	}
+	if user.Role(owner.Role).Privileged() {
+		if u, ok := requestctx.ActingUser(ctx); !ok || u.Role != rbac.Superadmin {
+			return usertoken.Token{}, errcode.NewEntity(usertoken.Type(), errcode.Update, errcode.Forbidden).WithMsg("only a superadmin revokes the token of a superadmin or a monitor")
+		}
+	}
 	cur, err := w.s.q.LockUserToken(ctx, tx, w.id.UUID())
 	if err != nil {
 		return usertoken.Token{}, db.TranslateError(err, usertoken.Type(), errcode.Update)
@@ -123,31 +135,35 @@ func (s *Store) Lookup(ctx context.Context, id entity.UserTokenID) (usertoken.Cr
 		return usertoken.Credential{}, false, nil
 	}
 	r := rows[0]
+	role, err := systemRole(r.Role)
+	if err != nil {
+		return usertoken.Credential{}, false, err
+	}
 	return usertoken.Credential{
 		ID: tokenID(r.ID), UserID: r.UserID, Kind: usertoken.Kind(r.Kind), Hash: r.TokenHash,
 		ExpiresAt: r.ExpiresAt.Time, LastUsedAt: timePtr(r.LastUsedAt), RevokedAt: timePtr(r.RevokedAt),
-		Role: systemRole(r.Role), DomainID: r.DomainID, Active: r.UserActive.Bool,
+		Role: role, DomainID: r.DomainID, Active: r.UserActive.Bool,
 	}, true, nil
 }
 
 // systemRole maps the value of users.role. An admin has no system role beyond a user: what it may
 // do comes from its roles in the permission graph.
-func systemRole(role string) rbac.SystemRole {
-	switch role {
-	case "superadmin":
-		return rbac.Superadmin
-	case "monitor":
-		return rbac.Monitor
-	default:
-		return rbac.User
+func systemRole(role string) (rbac.SystemRole, error) {
+	switch user.Role(role) {
+	case user.RoleSuperadmin:
+		return rbac.Superadmin, nil
+	case user.RoleMonitor:
+		return rbac.Monitor, nil
+	case user.RoleUser, user.RoleAdmin:
+		return rbac.User, nil
 	}
+	return rbac.RoleUnknown, fmt.Errorf("the user of a token has the unknown role %q", role)
 }
 
-// Touch records the last use of the token id unless it was recorded in the last
-// usertoken.LastUsedInterval.
-func (s *Store) Touch(ctx context.Context, id entity.UserTokenID) error {
+// Touch records the last use of the token id unless it was recorded in the last minInterval.
+func (s *Store) Touch(ctx context.Context, id entity.UserTokenID, minInterval time.Duration) error {
 	_, err := s.q.TouchUserToken(ctx, s.env.Pools.Primary(), sqlgen.TouchUserTokenParams{
-		ID: id.UUID(), MinInterval: pgtype.Interval{Microseconds: usertoken.LastUsedInterval.Microseconds(), Valid: true},
+		ID: id.UUID(), MinInterval: pgtype.Interval{Microseconds: minInterval.Microseconds(), Valid: true},
 	})
 	return db.TranslateError(err, usertoken.Type(), errcode.Update)
 }

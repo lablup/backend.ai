@@ -5,8 +5,8 @@
 //     database holds the SHA-256 hash of the secret only. It runs outside a request (the admin
 //     command), so it asks no gate and writes no audit entry.
 //   - Lookup reads the credential of a token row and its user for the authenticator, on the
-//     primary, so a revoke applies to the next request. Touch records the last use at most once
-//     in LastUsedInterval.
+//     primary, so a revoke applies to the next request. Touch records the last use unless it was
+//     recorded in the given interval.
 //   - Revoke sets revoked_at of an active token. A token that is revoked already is returned as
 //     it is. The gate is the UPDATE of its user.
 //   - The searches read after the read of the user, or the global read of the tokens. The token

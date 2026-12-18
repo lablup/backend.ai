@@ -100,11 +100,11 @@ components:
           format: date-time
           type: string
         expires_at:
-          description: "Time the token stops authenticating."
+          description: "Time the token stops authenticating. An expired token that is not revoked keeps its name."
           format: date-time
           type: string
         id:
-          description: "UUID of the token. It is the third part of the token text."
+          description: "UUID of the token. The token text holds it as 32 hexadecimal digits without hyphens, as its third part."
           format: uuid
           type: string
         kind:
@@ -156,7 +156,7 @@ components:
           $ref: "#/components/schemas/UUIDFilter"
       type: object
     UserTokenKind:
-      description: "The kind of a user token: PERSONAL (an SDK, an automation, a local MCP server) or CLI (the command line after the browser login)."
+      description: "The kind of a user token: personal (an SDK, an automation, a local MCP server) or cli (the command line after the browser login)."
       enum:
       - personal
       - cli
@@ -233,6 +233,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
           description: "A field broke an input rule."
+        "401":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The request has no valid credential."
         "403":
           content:
             "application/problem+json":
@@ -264,6 +270,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
           description: "A field broke an input rule."
+        "401":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The request has no valid credential."
         "403":
           content:
             "application/problem+json":
@@ -290,6 +302,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/UserToken"
           description: "The user token."
+        "401":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The request has no valid credential."
         "403":
           content:
             "application/problem+json":

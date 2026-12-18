@@ -16,7 +16,7 @@ v2 authenticates with login sessions and tokens, and issues file tokens without 
 | Goal | Current | Done when | Related issue |
 |---|---|---|---|
 | DB login session | `login_sessions` has no expiry time (`migrations/0001_initial_schema.sql`) | Login, expiry and revocation work without Valkey | (issue TBD) |
-| Token with a scope and an expiry | No personal token table (`migrations/0001_initial_schema.sql`) | A request outside the scope and an expired token are rejected | (issue TBD) |
+| Token with a scope and an expiry | No personal token table (`migrations/0001_initial_schema.sql`) | A request outside the scope and an expired token are rejected | BAI-2472 |
 | CLI browser login | No login path (`internal/api/rest`) | The CLI receives a token through browser approval, without a password | (issue TBD) |
 | Origin check of cookie requests | No origin check (`internal/api/middleware`) | A write request of a browser from another origin is rejected | (issue TBD) |
 | Login failure limit | No record of the failure count (`migrations/0001_initial_schema.sql`) | The limit is the same with several api replicas | (issue TBD) |
@@ -149,14 +149,17 @@ Rejected: ML-DSA-44 file tokens. The signature alone is 3,227 characters, and on
 
 | Item | Implemented | Not implemented |
 |---|---|---|
-| Issue | The server admin command `manager token issue --user <email> --name <name> [--expires <duration>]`. It issues a personal token only and prints the plain token once. Default lifetime 90 days, at most 365 days | REST issue. Added once a login session exists |
+| Issue | The server admin command `manager token issue --user <email> --name <name> [--expires <duration>]`. It issues a personal token only and prints the plain token once. `--expires` defaults to 90 days, and the 365-day maximum is a fixed cap | REST issue. Added once a login session exists |
 | Authentication | `Authorization: Bearer <token>`. Each request checks the format, the checksum, the hash of the row found by its row id, the expiry, the revocation and that the user is active. Every failure is a 401 | Login session, the check of a scope |
-| Search, revoke | A user reaches its own tokens and an administrator all tokens. A response holds neither the plain token nor the hash | |
-| Scope | | The token scope column and its check. A token has the whole current permission of its user |
+| Search | A user searches its own tokens. Only a superadmin and a monitor search all tokens. A response holds neither the plain token nor the hash | |
+| Revoke | A role with the user UPDATE permission revokes. Only a superadmin revokes the token of a superadmin or a monitor | Administrator revoke-all |
+| Scope | | The token scope column and its check. The read-only default of a personal token is not applied: a token makes requests that change data too, and the token of a superadmin has the whole superadmin permission |
+| Count | | A limit on the tokens of a user |
 | Kind | `personal`. The `kind` column accepts `cli` | CLI token issue |
-| Usage record | `last_used_at`, at most once a minute | |
+| Usage record | The interval between two records of `last_used_at` is a server option (default 1 minute) | |
+| Name | Unique among the tokens of a user that are not revoked. An expired token keeps its name until it is revoked | |
 
-The migrations of a production database are applied with `manager migrate up`.
+The migrations of a production database are applied with `manager migrate up`. Concurrent runs apply in turn under an advisory lock of the database. Some migrations must be applied with the manager and the worker stopped; follow `migrations/AGENTS.md`.
 
 ## References
 

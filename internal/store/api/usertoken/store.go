@@ -202,15 +202,21 @@ func (r scopedRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (qu
 	return r.s.searcher.Scoped(ctx, tx, scopes, q)
 }
 
-// ownerIn reads the user of a token in the transaction. A token that does not exist has the zero
-// entity.RuntimeID.
-func (s *Store) ownerIn(ctx context.Context, tx pgx.Tx, id entity.UserTokenID, op errcode.Operation) (entity.RuntimeID, error) {
+// tokenOwner is the user of a token and the system role of the user.
+type tokenOwner struct {
+	ID   entity.RuntimeID
+	Role string
+}
+
+// ownerIn reads the user of a token and the system role of the user in the transaction. A token
+// that does not exist has the zero entity.RuntimeID.
+func (s *Store) ownerIn(ctx context.Context, tx pgx.Tx, id entity.UserTokenID, op errcode.Operation) (tokenOwner, error) {
 	rows, err := s.q.ListUserTokenOwners(ctx, tx, []uuid.UUID{id.UUID()})
 	if err != nil {
-		return entity.RuntimeID{}, db.TranslateError(err, usertoken.Type(), op)
+		return tokenOwner{}, db.TranslateError(err, usertoken.Type(), op)
 	}
 	if len(rows) == 0 {
-		return entity.RuntimeID{}, nil
+		return tokenOwner{}, nil
 	}
-	return rows[0].UserID.Runtime(), nil
+	return tokenOwner{ID: rows[0].UserID.Runtime(), Role: rows[0].Role}, nil
 }

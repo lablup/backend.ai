@@ -14,10 +14,7 @@ import (
 )
 
 // Limits of a request.
-const (
-	MaxBulkItems = 100
-	MaxScopes    = 100
-)
+const MaxScopes = 100
 
 // Kind is the kind of a token, the second part of the token text.
 type Kind string
@@ -91,9 +88,9 @@ func (c Credential) Check(p Parsed, now time.Time) error {
 }
 
 // NeedsTouch reports whether the last use of the token is to be recorded at now: it is never
-// recorded, or LastUsedInterval has passed.
-func (c Credential) NeedsTouch(now time.Time) bool {
-	return c.LastUsedAt == nil || now.Sub(*c.LastUsedAt) >= LastUsedInterval
+// recorded, or interval has passed since it.
+func (c Credential) NeedsTouch(now time.Time, interval time.Duration) bool {
+	return c.LastUsedAt == nil || now.Sub(*c.LastUsedAt) >= interval
 }
 
 // IssueInput is the input of the issue of a token to the user with Email.
@@ -104,8 +101,7 @@ type IssueInput struct {
 	Lifetime time.Duration
 }
 
-// Validate checks the name and the lifetime. A personal token lives DefaultLifetime when
-// Lifetime is zero, and at most MaxLifetime.
+// Validate checks the name and the lifetime: positive and at most MaxLifetime.
 func (in IssueInput) Validate() error {
 	n := utf8.RuneCountInString(in.Name)
 	switch {

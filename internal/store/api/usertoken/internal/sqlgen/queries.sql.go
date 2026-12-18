@@ -94,14 +94,16 @@ func (q *Queries) GetUserToken(ctx context.Context, db DBTX, id uuid.UUID) (GetU
 }
 
 const listUserTokenOwners = `-- name: ListUserTokenOwners :many
-SELECT id, user_id
-FROM user_tokens
-WHERE id = ANY($1::uuid[])
+SELECT t.id, t.user_id, u.role
+FROM user_tokens t
+JOIN users u ON u.id = t.user_id
+WHERE t.id = ANY($1::uuid[])
 `
 
 type ListUserTokenOwnersRow struct {
 	ID     uuid.UUID
 	UserID entity.UserID
+	Role   string
 }
 
 func (q *Queries) ListUserTokenOwners(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListUserTokenOwnersRow, error) {
@@ -113,7 +115,7 @@ func (q *Queries) ListUserTokenOwners(ctx context.Context, db DBTX, ids []uuid.U
 	items := []ListUserTokenOwnersRow{}
 	for rows.Next() {
 		var i ListUserTokenOwnersRow
-		if err := rows.Scan(&i.ID, &i.UserID); err != nil {
+		if err := rows.Scan(&i.ID, &i.UserID, &i.Role); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

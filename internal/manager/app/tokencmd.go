@@ -44,7 +44,7 @@ type tokenProcess struct {
 
 // runToken runs `manager token issue` and returns the exit code. It runs outside the server on the
 // same flags: it issues a personal token to the user with the email, valid for --expires
-// (default 90 days, at most 365 days; a number of days is written `90d`), and prints the plain
+// (--expires defaults to 90d, at most 365 days; a number of days is written `90d`), and prints the plain
 // token alone on stdout. The token is shown this once: the database holds its hash only. The
 // pass has no acting user, so it asks no gate and writes no audit entry.
 func runToken(ctx context.Context, args []string, p tokenProcess) int {
@@ -57,7 +57,7 @@ func runToken(ctx context.Context, args []string, p tokenProcess) int {
 	parsed, err := parseOptionsWith(args[1:], p.getenv, stderr, commandFlags{usage: tokenUsage, extra: func(fs *flag.FlagSet) {
 		fs.StringVar(&user, "user", "", "email of the user the token is issued to")
 		fs.StringVar(&name, "name", "", "name of the token, 1 to 64 characters")
-		fs.StringVar(&expires, "expires", "", "time the token stays valid, such as 720h or 90d (default 90d, at most 365d)")
+		fs.StringVar(&expires, "expires", defaultTokenExpires, "time the token stays valid, such as 720h or 90d (at most 365d)")
 	}})
 	if errors.Is(err, flag.ErrHelp) {
 		return 0
@@ -110,18 +110,26 @@ func runToken(ctx context.Context, args []string, p tokenProcess) int {
 	return 0
 }
 
-// parseLifetime reads the value of --expires: empty is the default lifetime, `<n>d` is n days, and
-// anything else is a Go duration.
+// defaultTokenExpires is the default of --expires.
+const defaultTokenExpires = "90d"
+
+const hoursPerDay = 24
+
+// maxTokenDays is the days of usertoken.MaxLifetime.
+const maxTokenDays = int(usertoken.MaxLifetime / (hoursPerDay * time.Hour))
+
+// parseLifetime reads the value of --expires: `<n>d` is n days, and anything else is a Go
+// duration. The days are checked against the limit before they are multiplied.
 func parseLifetime(s string) (time.Duration, error) {
-	if s == "" {
-		return usertoken.DefaultLifetime, nil
-	}
 	if days, ok := strings.CutSuffix(s, "d"); ok {
 		n, err := strconv.Atoi(days)
 		if err != nil || n <= 0 {
 			return 0, fmt.Errorf("%q is not a number of days", s)
 		}
-		return time.Duration(n) * 24 * time.Hour, nil
+		if n > maxTokenDays {
+			return 0, fmt.Errorf("%d days are over the limit of %d days", n, maxTokenDays)
+		}
+		return time.Duration(n) * hoursPerDay * time.Hour, nil
 	}
 	d, err := time.ParseDuration(s)
 	if err != nil {

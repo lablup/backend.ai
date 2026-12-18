@@ -322,13 +322,13 @@ type UserToken struct {
 	// CreatedAt Time the token was issued.
 	CreatedAt time.Time `json:"created_at"`
 
-	// ExpiresAt Time the token stops authenticating.
+	// ExpiresAt Time the token stops authenticating. An expired token that is not revoked keeps its name.
 	ExpiresAt time.Time `json:"expires_at"`
 
-	// Id UUID of the token. It is the third part of the token text.
+	// Id UUID of the token. The token text holds it as 32 hexadecimal digits without hyphens, as its third part.
 	Id openapi_types.UUID `json:"id"`
 
-	// Kind The kind of a user token: PERSONAL (an SDK, an automation, a local MCP server) or CLI (the command line after the browser login).
+	// Kind The kind of a user token: personal (an SDK, an automation, a local MCP server) or cli (the command line after the browser login).
 	Kind UserTokenKind `json:"kind"`
 
 	// LastUsedAt Time of the last request the token authenticated. It changes at most once a minute.
@@ -379,18 +379,18 @@ type UserTokenFilter struct {
 	UserId *UUIDFilter `json:"user_id,omitempty"`
 }
 
-// UserTokenKind The kind of a user token: PERSONAL (an SDK, an automation, a local MCP server) or CLI (the command line after the browser login).
+// UserTokenKind The kind of a user token: personal (an SDK, an automation, a local MCP server) or cli (the command line after the browser login).
 type UserTokenKind string
 
 // UserTokenKindEnumFilter Filter for UserTokenKind: equals, in, notEquals and notIn. The operators that are set apply together.
 type UserTokenKindEnumFilter struct {
-	// Equals The kind of a user token: PERSONAL (an SDK, an automation, a local MCP server) or CLI (the command line after the browser login).
+	// Equals The kind of a user token: personal (an SDK, an automation, a local MCP server) or cli (the command line after the browser login).
 	Equals *UserTokenKind `json:"equals,omitempty"`
 
 	// In At least one value.
 	In *[]UserTokenKind `json:"in,omitempty" validate:"omitnil,min=1"`
 
-	// NotEquals The kind of a user token: PERSONAL (an SDK, an automation, a local MCP server) or CLI (the command line after the browser login).
+	// NotEquals The kind of a user token: personal (an SDK, an automation, a local MCP server) or cli (the command line after the browser login).
 	NotEquals *UserTokenKind `json:"not_equals,omitempty"`
 
 	// NotIn At least one value.
@@ -657,6 +657,20 @@ func (response MySearchUserTokens400ApplicationProblemPlusJSONResponse) VisitMyS
 	return err
 }
 
+type MySearchUserTokens401ApplicationProblemPlusJSONResponse Problem
+
+func (response MySearchUserTokens401ApplicationProblemPlusJSONResponse) VisitMySearchUserTokensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type MySearchUserTokens403ApplicationProblemPlusJSONResponse Problem
 
 func (response MySearchUserTokens403ApplicationProblemPlusJSONResponse) VisitMySearchUserTokensResponse(w http.ResponseWriter) error {
@@ -707,6 +721,20 @@ func (response AdminSearchUserTokens400ApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type AdminSearchUserTokens401ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminSearchUserTokens401ApplicationProblemPlusJSONResponse) VisitAdminSearchUserTokensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type AdminSearchUserTokens403ApplicationProblemPlusJSONResponse Problem
 
 func (response AdminSearchUserTokens403ApplicationProblemPlusJSONResponse) VisitAdminSearchUserTokensResponse(w http.ResponseWriter) error {
@@ -739,6 +767,20 @@ func (response RevokeUserToken200JSONResponse) VisitRevokeUserTokenResponse(w ht
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeUserToken401ApplicationProblemPlusJSONResponse Problem
+
+func (response RevokeUserToken401ApplicationProblemPlusJSONResponse) VisitRevokeUserTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
 	_, err := buf.WriteTo(w)
 	return err
 }

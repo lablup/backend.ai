@@ -17,9 +17,8 @@ type TokenStore interface {
 	// Lookup reads the credential of a token row and of its user. The bool is false when no such
 	// row exists.
 	Lookup(ctx context.Context, id entity.UserTokenID) (usertoken.Credential, bool, error)
-	// Touch records the last use of a token; the store records it at most once in
-	// usertoken.LastUsedInterval.
-	Touch(ctx context.Context, id entity.UserTokenID) error
+	// Touch records the last use of a token unless it was recorded in the last minInterval.
+	Touch(ctx context.Context, id entity.UserTokenID, minInterval time.Duration) error
 }
 
 // BearerAuthenticator identifies the caller by a token of `Authorization: Bearer <token>` that
@@ -28,13 +27,15 @@ type TokenStore interface {
 // user must be active. Each failure answers the same 401, so the response tells nothing of which
 // check failed.
 type BearerAuthenticator struct {
-	store TokenStore
-	now   func() time.Time
+	store    TokenStore
+	now      func() time.Time
+	interval time.Duration
 }
 
-// NewBearerAuthenticator returns the authenticator over store. now is the clock.
-func NewBearerAuthenticator(store TokenStore, now func() time.Time) *BearerAuthenticator {
-	return &BearerAuthenticator{store: store, now: now}
+// NewBearerAuthenticator returns the authenticator over store. now is the clock, and the last use
+// of a token is recorded at most once in lastUsedInterval.
+func NewBearerAuthenticator(store TokenStore, now func() time.Time, lastUsedInterval time.Duration) *BearerAuthenticator {
+	return &BearerAuthenticator{store: store, now: now, interval: lastUsedInterval}
 }
 
 const invalidTokenMessage = "the token is not valid"
@@ -63,8 +64,8 @@ func (b *BearerAuthenticator) Authenticate(r *http.Request) (requestctx.ActorUse
 	if !found || cred.Check(parsed, now) != nil {
 		return requestctx.ActorUser{}, unauthorized()
 	}
-	if cred.NeedsTouch(now) {
-		if err := b.store.Touch(ctx, id); err != nil {
+	if cred.NeedsTouch(now, b.interval) {
+		if err := b.store.Touch(ctx, id, b.interval); err != nil {
 			slog.WarnContext(ctx, "record the last use of a token", "error", err)
 		}
 	}
