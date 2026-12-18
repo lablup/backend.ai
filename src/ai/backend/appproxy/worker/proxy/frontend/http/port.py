@@ -104,7 +104,7 @@ class PortFrontend(BaseHTTPFrontend[int]):
         if circuit is None:
             raise GenericBadRequest(f"Unregistered slot {port}")
         self.ensure_allowed_ip(request, circuit)
-        self.ensure_credential(request, circuit)
+        await self.ensure_credential(request, circuit)
         backend = self.backends[port]
         request["circuit"] = circuit
         request["backend"] = backend

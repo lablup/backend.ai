@@ -55,6 +55,7 @@ from ai.backend.manager.data.deployment.scale_modifier import (
     ModelDeploymentAutoScalingRuleModifier,
 )
 from ai.backend.manager.data.deployment.types import (
+    AccessTokenRevocationTarget,
     AccessTokenSearchResult,
     AutoScalingRuleSearchResult,
     DeploymentHandlerCategory,
@@ -3161,6 +3162,25 @@ class DeploymentDBSource:
                 expires_at=row.expires_at,
                 created_at=row.created_at or datetime.now(UTC),
             )
+
+    async def get_access_token_revocation_targets(
+        self,
+        token_ids: list[uuid.UUID],
+    ) -> list[AccessTokenRevocationTarget]:
+        """Get each existing access token with its deployment's resource group."""
+        if not token_ids:
+            return []
+        async with self._begin_readonly_session_read_committed() as db_sess:
+            query = (
+                sa.select(EndpointTokenRow.token, EndpointRow.resource_group)
+                .join(EndpointRow, EndpointTokenRow.endpoint == EndpointRow.id)
+                .where(EndpointTokenRow.id.in_(token_ids))
+            )
+            result = await db_sess.execute(query)
+            return [
+                AccessTokenRevocationTarget(token=row.token, resource_group=row.resource_group)
+                for row in result.all()
+            ]
 
     async def delete_access_token(
         self,
