@@ -1,0 +1,81 @@
+{
+  "realm": "bai-b",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "clients": [
+    {
+      "clientId": "bai-b",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "b-client-secret",
+      "clientAuthenticatorType": "client-secret",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "__REDIRECT_BASE__/api/*"
+      ],
+      "webOrigins": [
+        "+"
+      ],
+      "frontchannelLogout": false,
+      "attributes": {
+        "post.logout.redirect.uris": "+",
+        "backchannel.logout.url": "__MANAGER_URL__/api/v2/auth/redirect/b/backchannel-logout",
+        "backchannel.logout.session.required": "true",
+        "backchannel.logout.revoke.offline.tokens": "false",
+        "use.refresh.tokens": "true"
+      },
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "email"
+      ],
+      "optionalClientScopes": [
+        "address",
+        "phone",
+        "offline_access",
+        "microprofile-jwt"
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "carol",
+      "email": "carol@b.example.com",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Carol",
+      "lastName": "Tester",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "carol-pass",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "dave",
+      "email": "dave@b.example.com",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Dave",
+      "lastName": "Tester",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "dave-pass",
+          "temporary": false
+        }
+      ]
+    }
+  ]
+}
