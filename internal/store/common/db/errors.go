@@ -92,6 +92,13 @@ func UniqueViolated(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.Code == sqlstateUnique
 }
 
+// Rejected reports whether err is an errcode error of InvalidInput, NotFound or Conflict: the
+// store refused the input, and it is not a failure of the server.
+func Rejected(err error) bool {
+	k, ok := errcode.KindOf(err)
+	return ok && (k == errcode.InvalidInput || k == errcode.NotFound || k == errcode.Conflict)
+}
+
 // TranslateSearchError is TranslateError for a search: a data exception (SQLSTATE class
 // 22, such as an invalid text representation) is InvalidInput.
 func TranslateSearchError(err error, owner entity.Type) error {

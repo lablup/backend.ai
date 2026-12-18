@@ -53,9 +53,9 @@ func TestWriteAsLogin(t *testing.T) {
 		var actor requestctx.Actor
 		v := newV7String()
 		u := entity.NewID[entity.UserKind](newID().UUID())
-		rec := pipeline.LoginRecord{User: u, Audit: &pipeline.LoginAudit{
+		rec := pipeline.LoginRecord{User: u, Audits: []pipeline.LoginAudit{{
 			Operation: op(), Kind: audit.KindScope, Targets: []entity.RuntimeID{h.global}, Scopes: []entity.RuntimeID{h.global}, Detail: "first login",
-		}}
+		}}}
 		if _, err := pipeline.WriteAsLogin(loginCtx(), h.env, loginProbe{v: v, actor: &actor, rec: rec}); err != nil {
 			t.Fatal(err)
 		}
@@ -69,7 +69,7 @@ func TestWriteAsLogin(t *testing.T) {
 	t.Run("an error of the body rolls the write back and records nothing", func(t *testing.T) {
 		h := newHarness(t)
 		var actor requestctx.Actor
-		rec := pipeline.LoginRecord{User: entity.NewID[entity.UserKind](newID().UUID()), Audit: &pipeline.LoginAudit{Operation: op(), Kind: audit.KindScope}}
+		rec := pipeline.LoginRecord{User: entity.NewID[entity.UserKind](newID().UUID()), Audits: []pipeline.LoginAudit{{Operation: op(), Kind: audit.KindScope}}}
 		_, err := pipeline.WriteAsLogin(loginCtx(), h.env, loginProbe{v: newV7String(), fail: true, actor: &actor, rec: rec})
 		if !errors.Is(err, ErrBody) {
 			t.Fatalf("err = %v, want ErrBody", err)
@@ -80,7 +80,7 @@ func TestWriteAsLogin(t *testing.T) {
 	t.Run("an audit entry without a request id fails the write", func(t *testing.T) {
 		h := newHarness(t)
 		var actor requestctx.Actor
-		rec := pipeline.LoginRecord{User: entity.NewID[entity.UserKind](newID().UUID()), Audit: &pipeline.LoginAudit{Operation: op(), Kind: audit.KindScope}}
+		rec := pipeline.LoginRecord{User: entity.NewID[entity.UserKind](newID().UUID()), Audits: []pipeline.LoginAudit{{Operation: op(), Kind: audit.KindScope}}}
 		_, err := pipeline.WriteAsLogin(context.Background(), h.env, loginProbe{v: newV7String(), actor: &actor, rec: rec})
 		wantCode(t, err, "audit_create_internal")
 		wantWrites(t, h)

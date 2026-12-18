@@ -25,8 +25,10 @@ UPDATE user_identities
 SET refresh_token = sqlc.narg(refresh_token), rechecked_at = now(), recheck_unavailable_count = 0
 WHERE id = @id;
 
--- awaits_approval: the instance created the user in its first login (the identity and the user
--- have one creation time) and no write changed the user after (updated_at is still created_at).
+-- awaits_approval is inferred: the instance created the user in its first login (the identity and
+-- the user have one creation time) and no write changed the user after (updated_at is still
+-- created_at). An administrator who edits any other field of the user before the first login after
+-- the approval makes it false, and the login is ErrInactive.
 -- name: GetAccount :one
 SELECT u.id, u.role, u.is_active, u.state, u.domain_id,
        EXISTS (SELECT 1 FROM user_identities i WHERE i.user_id = u.id AND i.auth_provider_id = @auth_provider_id) AS has_identity,
@@ -35,16 +37,18 @@ SELECT u.id, u.role, u.is_active, u.state, u.domain_id,
 FROM users u
 WHERE u.id = @id;
 
--- The email is compared in lower case. users.email has an index on the exact value only.
--- name: FindUserByEmail :one
-/* @sqlc-vet-disable */
+-- The email is compared in lower case (ix_users_lower_email). uq_users_email is on the exact value,
+-- so more than one user can match: two rows are enough to tell.
+-- name: FindUsersByEmail :many
 SELECT id
 FROM users
-WHERE lower(email) = lower(@email::text);
+WHERE lower(email) = lower(@email::text)
+ORDER BY id
+LIMIT 2;
 
--- The email is compared in lower case. users.email has an index on the exact value only.
+-- The username is compared as it is (uq_users_username serves it); the email in lower case
+-- (ix_users_lower_email).
 -- name: NameTaken :one
-/* @sqlc-vet-disable */
 SELECT (EXISTS (SELECT 1 FROM users AS un WHERE un.username = @username::text)
     OR EXISTS (SELECT 1 FROM users AS ue WHERE lower(ue.email) = lower(@email::text)))::boolean AS taken;
 

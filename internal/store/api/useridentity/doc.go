@@ -18,6 +18,13 @@
 //     so the losing request reads the committed link and logs in as the same user. The role is
 //     the template role under the role cap and is never a monitor or a superadmin. With
 //     RequireApproval the user is created inactive and the call returns ErrApprovalPending.
+//   - A login of a user that waits for approval is ErrApprovalPending and a login of an inactive
+//     user is ErrInactive, both a UserError with the user. The wait is inferred (GetAccount,
+//     awaits_approval): the user was created by the first login of the instance and no write
+//     changed it since. An administrator who edits another field of the user before approving it
+//     makes the login ErrInactive.
+//   - The link, the creation and each membership the sync added or removed have an audit entry
+//     (the user is the requester and the user it acted as); a login that changed nothing has none.
 //   - Link links an identity to the user that logged in again after reauth_link.
 //   - The sync follows the group claim of the instance: it adds the memberships of the
 //     projects the groups map to (`auth_provider_project_relations`; the general, ready

@@ -109,14 +109,15 @@ func (s *Store) Link(ctx context.Context, in useridentity.LinkInput) (useridenti
 type outcome struct {
 	result  useridentity.Result
 	pending bool
-	// audit is the entry of the change the write made to the entities, nil for none.
-	audit *pipeline.LoginAudit
+	// audits are the entries of the changes the write made to the entities: none for a login that
+	// changed nothing.
+	audits []pipeline.LoginAudit
 }
 
 // record is what the committed write is about: the user of the result, whose write position
 // moves, and the audit entry.
 func (o outcome) record() pipeline.LoginRecord {
-	return pipeline.LoginRecord{User: o.result.UserID, Audit: o.audit}
+	return pipeline.LoginRecord{User: o.result.UserID, Audits: o.audits}
 }
 
 // identityType is the entity type of the errors of the statements on the instance and its identities.
@@ -228,6 +229,16 @@ func (s *Store) link(ctx context.Context, tx pgx.Tx, m member) error {
 		ID: row, AuthProviderID: m.p.ID, Issuer: m.id.Issuer, Subject: m.id.Subject, UserID: m.user, RefreshToken: token,
 	})
 	return fail(err, identityType(), errcode.Create)
+}
+
+// linkAudit is the entry of the link of an identity to a user.
+func linkAudit(m member) pipeline.LoginAudit {
+	return pipeline.LoginAudit{
+		Operation: user.UpdateOperation().Operation,
+		Kind:      audit.KindSingleEntity,
+		Targets:   []entity.RuntimeID{m.user.Runtime()},
+		Detail:    fmt.Sprintf("linked an identity of the login method instance %s, issuer %s, subject %s", m.p.Slug, m.id.Issuer, m.id.Subject),
+	}
 }
 
 // touch records a login of a linked identity: the refresh token it brought replaces the stored one.

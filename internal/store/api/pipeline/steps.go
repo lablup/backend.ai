@@ -39,6 +39,9 @@ type call struct {
 	detail string
 	// owners resolves the owners of a rbac.FieldOwnerRequirement.
 	owners FieldOwnerResolver
+	// login is what the body of a login write said it changed, and loginStarted when it began.
+	login        LoginRecord
+	loginStarted time.Time
 	// reference is true while a reference is decided: an option of an AnyOf that passes does
 	// not change the audit shape, which is the one of the main requirement.
 	reference bool

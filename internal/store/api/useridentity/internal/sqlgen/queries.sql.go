@@ -13,19 +13,34 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
-const findUserByEmail = `-- name: FindUserByEmail :one
+const findUsersByEmail = `-- name: FindUsersByEmail :many
 SELECT id
 FROM users
 WHERE lower(email) = lower($1::text)
+ORDER BY id
+LIMIT 2
 `
 
-// The email is compared in lower case. users.email has an index on the exact value only.
-// @sqlc-vet-disable
-func (q *Queries) FindUserByEmail(ctx context.Context, db DBTX, email string) (entity.UserID, error) {
-	row := db.QueryRow(ctx, findUserByEmail, email)
-	var id entity.UserID
-	err := row.Scan(&id)
-	return id, err
+// The email is compared in lower case (ix_users_lower_email). uq_users_email is on the exact value,
+// so more than one user can match: two rows are enough to tell.
+func (q *Queries) FindUsersByEmail(ctx context.Context, db DBTX, email string) ([]entity.UserID, error) {
+	rows, err := db.Query(ctx, findUsersByEmail, email)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.UserID{}
+	for rows.Next() {
+		var id entity.UserID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getAccount = `-- name: GetAccount :one
@@ -52,8 +67,10 @@ type GetAccountRow struct {
 	AwaitsApproval bool
 }
 
-// awaits_approval: the instance created the user in its first login (the identity and the user
-// have one creation time) and no write changed the user after (updated_at is still created_at).
+// awaits_approval is inferred: the instance created the user in its first login (the identity and
+// the user have one creation time) and no write changed the user after (updated_at is still
+// created_at). An administrator who edits any other field of the user before the first login after
+// the approval makes it false, and the login is ErrInactive.
 func (q *Queries) GetAccount(ctx context.Context, db DBTX, arg GetAccountParams) (GetAccountRow, error) {
 	row := db.QueryRow(ctx, getAccount, arg.AuthProviderID, arg.ID)
 	var i GetAccountRow
@@ -272,8 +289,8 @@ type NameTakenParams struct {
 	Email    string
 }
 
-// The email is compared in lower case. users.email has an index on the exact value only.
-// @sqlc-vet-disable
+// The username is compared as it is (uq_users_username serves it); the email in lower case
+// (ix_users_lower_email).
 func (q *Queries) NameTaken(ctx context.Context, db DBTX, arg NameTakenParams) (bool, error) {
 	row := db.QueryRow(ctx, nameTaken, arg.Username, arg.Email)
 	var taken bool

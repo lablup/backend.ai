@@ -8,7 +8,10 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/project"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/useridentity"
+	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/useridentity/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
@@ -19,30 +22,48 @@ import (
 // to. A membership the user has by another means is neither marked nor removed. The roles go
 // through pipeline.Roster (Enroll as Join does, Withdraw as Leave does), so a join and a leave
 // of the sync grant and take back the same roles. An error of the sync is an internal failure.
-func (s *Store) sync(ctx context.Context, tx pgx.Tx, m member) error {
+// It returns the audit entries of the memberships it added or removed.
+func (s *Store) sync(ctx context.Context, tx pgx.Tx, m member) ([]pipeline.LoginAudit, error) {
 	if m.p.GroupClaim == "" {
-		return nil
+		return nil, nil
 	}
 	have, err := s.sourceProjects(ctx, tx, m)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	want, err := s.mappedProjects(ctx, tx, m)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	plan := useridentity.PlanSync(have, want)
+	var audits []pipeline.LoginAudit
 	for _, pr := range plan.Remove {
 		if err := s.roster.Withdraw(ctx, tx, graph.Link{Scope: pr.Runtime(), Entity: m.user.Runtime()}); err != nil {
-			return syncFailed(err)
+			return nil, syncFailed(err)
 		}
+		audits = append(audits, membershipAudit(m, pr, project.LeaveOperation().Operation, "removed"))
 	}
 	for _, pr := range plan.Add {
-		if err := s.join(ctx, tx, m, pr); err != nil {
-			return syncFailed(err)
+		added, err := s.join(ctx, tx, m, pr)
+		if err != nil {
+			return nil, syncFailed(err)
+		}
+		if added {
+			audits = append(audits, membershipAudit(m, pr, project.JoinOperation().Operation, "added"))
 		}
 	}
-	return nil
+	return audits, nil
+}
+
+// membershipAudit is the entry of a membership the sync added or removed.
+func membershipAudit(m member, pr entity.ProjectID, op rbac.Operation, what string) pipeline.LoginAudit {
+	return pipeline.LoginAudit{
+		Operation: op,
+		Kind:      audit.KindMembership,
+		Targets:   []entity.RuntimeID{m.user.Runtime()},
+		Scopes:    []entity.RuntimeID{pr.Runtime()},
+		Detail:    what + " by the membership sync of the login method instance " + m.p.Slug,
+	}
 }
 
 func syncFailed(err error) error {
@@ -76,21 +97,22 @@ func (s *Store) mappedProjects(ctx context.Context, tx pgx.Tx, m member) ([]enti
 // join puts the user on the project and marks the membership with the instance. The query of
 // mappedProjects keeps what Admit does for a Join (the project exists, is general and ready, in
 // the domain of the user). A user the project reaches already keeps what it has and the
-// membership is not marked.
-func (s *Store) join(ctx context.Context, tx pgx.Tx, m member, pr entity.ProjectID) error {
+// membership is not marked. It reports whether it added the membership.
+func (s *Store) join(ctx context.Context, tx pgx.Tx, m member, pr entity.ProjectID) (bool, error) {
 	scope := pr.Runtime()
 	reached, err := s.graph.Reached(ctx, tx, scope, []entity.RuntimeID{m.user.Runtime()})
 	if err != nil {
-		return err
+		return false, err
 	}
 	if len(reached) > 0 {
-		return nil
+		return false, nil
 	}
 	if err := s.graph.ProvisionGlobal(ctx, tx, scope); err != nil {
-		return err
+		return false, err
 	}
 	if err := s.roster.Enroll(ctx, tx, graph.Link{Scope: scope, Entity: m.user.Runtime()}, false); err != nil {
-		return err
+		return false, err
 	}
-	return s.q.MarkMembershipSource(ctx, tx, sqlgen.MarkMembershipSourceParams{AuthProviderID: &m.p.ID, ProjectID: pr.UUID(), UserID: m.user.UUID()})
+	err = s.q.MarkMembershipSource(ctx, tx, sqlgen.MarkMembershipSourceParams{AuthProviderID: &m.p.ID, ProjectID: pr.UUID(), UserID: m.user.UUID()})
+	return err == nil, err
 }

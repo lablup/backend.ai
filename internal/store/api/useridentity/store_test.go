@@ -19,6 +19,7 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/secret"
@@ -43,6 +44,7 @@ type env struct {
 	pool   *pgxpool.Pool
 	ctx    context.Context
 	store  *useridentitystore.Store
+	deps   useridentitystore.Deps
 	users  userstoretest.Creator
 	admin  context.Context
 	domain entity.DomainID
@@ -78,9 +80,10 @@ func newEnv(t *testing.T) env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, err := useridentitystore.New(useridentitystore.Deps{
+	deps := useridentitystore.Deps{
 		Pools: pools, Audit: audit.New(), Positions: writepos.New(), Graph: graph.New(), Users: users, RefreshToken: col,
-	})
+	}
+	store, err := useridentitystore.New(deps)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +92,7 @@ func newEnv(t *testing.T) env {
 	admin := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
 	actor := requestctx.ActorUser{ID: admin, Role: rbac.Superadmin}
 	adminCtx := requestctx.WithActor(ctx, requestctx.UserActor(actor, actor))
-	return env{pool: pool, ctx: ctx, store: store, users: users, admin: adminCtx, domain: newDomain(t, pool)}
+	return env{pool: pool, ctx: ctx, store: store, deps: deps, users: users, admin: adminCtx, domain: newDomain(t, pool)}
 }
 
 func provisionPolicies(t *testing.T, pool *pgxpool.Pool, global entity.RuntimeID) {
@@ -924,5 +927,91 @@ func TestTheCreationIsAuditedAndMovesTheWritePosition(t *testing.T) {
 	}
 	if n := e.count(t, `SELECT count(*) FROM user_write_positions WHERE user_id = $1`, res.UserID.UUID()); n != 1 {
 		t.Fatalf("write positions of the user = %d, want 1", n)
+	}
+}
+
+// failingCreator is a UserCreator that returns err.
+type failingCreator struct{ err error }
+
+func (c failingCreator) CreateLoginUser(context.Context, pgx.Tx, user.CreateInput) (user.User, error) {
+	return user.User{}, c.err
+}
+
+func TestAFailureOfTheCreationIsDeniedOnlyWhenTheStoreRejectedTheInput(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err      error
+		want     error
+		internal bool
+	}{
+		"invalid input":    {err: errcode.NewEntity(user.Type(), errcode.Create, errcode.InvalidInput), want: useridentity.ErrDenied},
+		"conflict":         {err: errcode.NewEntity(user.Type(), errcode.Create, errcode.Conflict), want: useridentity.ErrDenied},
+		"not found":        {err: errcode.NewEntity(user.Type(), errcode.Create, errcode.NotFound), want: useridentity.ErrDenied},
+		"a database error": {err: errors.New("connection reset"), internal: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			p := e.provider(t, spec{provisioning: "create"})
+			deps := e.deps
+			deps.Users = failingCreator{err: tc.err}
+			store, err := useridentitystore.New(deps)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = store.Resolve(e.ctx, useridentity.ResolveInput{Provider: p, Identity: assertion(t, "tess"+suffix())})
+			if tc.internal {
+				if errors.Is(err, useridentity.ErrDenied) || errors.Is(err, useridentity.ErrConflict) || err == nil {
+					t.Fatalf("err = %v, want an internal failure", err)
+				}
+				return
+			}
+			wantErr(t, err, tc.want)
+		})
+	}
+}
+
+func TestTwoUsersThatDifferOnlyInCaseOfTheEmailAreNotLinked(t *testing.T) {
+	e := newEnv(t)
+	p := e.provider(t, spec{provisioning: "trusted_email_link", trustEmail: true, emailDomains: []string{"fake.example"}})
+	id := assertion(t, "uma"+suffix())
+	e.existingUser(t, "uma-lower"+suffix(), id.Profile.Email, "user")
+	e.existingUser(t, "uma-upper"+suffix(), strings.ToUpper(id.Profile.Email), "user")
+	_, err := e.resolve(p, id)
+	wantErr(t, err, useridentity.ErrConflict)
+	if n := e.count(t, `SELECT count(*) FROM user_identities WHERE auth_provider_id = $1`, p.UUID()); n != 0 {
+		t.Fatalf("identities = %d, want 0", n)
+	}
+}
+
+func TestALinkAndTheMembershipsTheSyncChangedAreAudited(t *testing.T) {
+	e := newEnv(t)
+	p := e.provider(t, spec{provisioning: "trusted_email_link", trustEmail: true, emailDomains: []string{"fake.example"}, groupClaim: "groups"})
+	alpha, beta := e.project(t), e.project(t)
+	e.mapGroup(t, p, "alpha", alpha)
+	e.mapGroup(t, p, "beta", beta)
+	id := assertion(t, "vera"+suffix())
+	owner := e.existingUser(t, "vera-existing"+suffix(), id.Profile.Email, "user")
+	audits := func() int {
+		return e.count(t, `SELECT count(*) FROM audit_logs WHERE acted_as = $1`, owner.UUID())
+	}
+	if _, err := e.resolve(p, withGroups(id, "alpha")); err != nil {
+		t.Fatal(err)
+	}
+	// The link and the addition to alpha.
+	if n := audits(); n != 2 {
+		t.Fatalf("audit entries after the link = %d, want 2", n)
+	}
+	// A login that changes nothing records no entry.
+	if _, err := e.resolve(p, withGroups(id, "alpha")); err != nil {
+		t.Fatal(err)
+	}
+	if n := audits(); n != 2 {
+		t.Fatalf("audit entries after a login that changed nothing = %d, want 2", n)
+	}
+	// alpha is removed and beta is added.
+	if _, err := e.resolve(p, withGroups(id, "beta")); err != nil {
+		t.Fatal(err)
+	}
+	if n := audits(); n != 4 {
+		t.Fatalf("audit entries after the sync = %d, want 4", n)
 	}
 }

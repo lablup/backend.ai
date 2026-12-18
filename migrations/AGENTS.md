@@ -106,6 +106,10 @@ Five files (`*_users_projects.sql`, `*_roles_permissions.sql`, `*_login_sessions
 - `0062_user_tokens.sql` creates `user_tokens` (BEP-1093): the tokens the server issues to a user, a field of the user, with the SHA-256 hash of the secret only, the `kind` (`personal`, `cli`), the name (unique among the active tokens of a user), `expires_at`, `last_used_at` and `revoked_at`. The row goes with its user (`ON DELETE CASCADE`). The index `ix_user_tokens_user_id` serves the search of a user. `manager token issue` inserts a row and prints the plain token once.
 - `manager migrate up` applies the files that are not applied to a database through the direct connection URL (`-postgres-listen-url`, else `-postgres-url`) and prints the files it applied; a second run applies nothing. It holds a session advisory lock of the database, so concurrent runs apply in turn. A run waits for the lock for `--lock-wait` (default 30 minutes) and fails when it is still held. A migration that needs the manager and the worker stopped is applied with them stopped; `migrate up` does not stop them.
 
+## Login
+
+- `0070_users_lower_email_index.sql` adds `ix_users_lower_email` on `users (lower(email))`, not unique: `uq_users_email` is on the exact value, so two users can differ in case, and the login compares the email in lower case. Apply it with the manager and the worker stopped.
+
 ## Entity extension settings
 
 An entity row that selects an entity extension by name (BEP-1096, `internal/domain/entityext/AGENTS.md`) takes these columns:
