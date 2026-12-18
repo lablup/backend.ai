@@ -132,7 +132,7 @@ type CreateExecutionEnvironmentInput struct {
 	// DisablePodGroups A cluster without the PodGroup API: it accepts only sessions of a single kernel. Default false.
 	DisablePodGroups *bool `json:"disable_pod_groups,omitempty"`
 
-	// EntrypointImage Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The image has to be public, or the nodes or the ServiceAccount of the kernel Pod (`kernel_service_account`) have to hold the imagePullSecrets to pull it: the runtime makes no pull Secret for it.
+	// EntrypointImage Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The runtime makes no pull Secret for it, and the ServiceAccount of the kernel Pod adds no Secret when the kernel image has one. The image has to be public or pullable with the credentials of the node, or in the same registry as the kernel image.
 	EntrypointImage *string `json:"entrypoint_image,omitempty" validate:"omitnil,min=1,max=1024"`
 
 	// GpuDeviceAttributes Any JSON value.
@@ -142,10 +142,10 @@ type CreateExecutionEnvironmentInput struct {
 	GpuDeviceClass *string `json:"gpu_device_class,omitempty" validate:"omitnil,min=1,max=253"`
 
 	// GpuDriver DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as `gpu.nvidia.com`. Default `gpu.nvidia.com`.
-	GpuDriver *string `json:"gpu_driver,omitempty" validate:"omitnil,min=1,max=253"`
+	GpuDriver *string `json:"gpu_driver,omitempty" validate:"omitnil,min=1,max=63"`
 
-	// GpuMemoryCapacity Name of the capacity of a device that holds its memory: a C identifier of at most 63 characters (a name of the driver), or `subdomain/name`. Default `memory`.
-	GpuMemoryCapacity *string `json:"gpu_memory_capacity,omitempty" validate:"omitnil,min=1,max=317"`
+	// GpuMemoryCapacity Name of the capacity of a device that holds its memory: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `memory`.
+	GpuMemoryCapacity *string `json:"gpu_memory_capacity,omitempty" validate:"omitnil,min=1,max=96"`
 
 	// KernelServiceAccount ServiceAccount of a kernel Pod, a DNS subdomain. Default the default ServiceAccount of the namespace.
 	KernelServiceAccount *string `json:"kernel_service_account,omitempty" validate:"omitnil,min=1,max=253"`
@@ -210,10 +210,10 @@ type ExecutionEnvironment struct {
 	// DisablePodGroups A cluster without the PodGroup API: it accepts only sessions of a single kernel. Default false.
 	DisablePodGroups bool `json:"disable_pod_groups"`
 
-	// EntrypointImage Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The image has to be public, or the nodes or the ServiceAccount of the kernel Pod (`kernel_service_account`) have to hold the imagePullSecrets to pull it: the runtime makes no pull Secret for it.
+	// EntrypointImage Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The runtime makes no pull Secret for it, and the ServiceAccount of the kernel Pod adds no Secret when the kernel image has one. The image has to be public or pullable with the credentials of the node, or in the same registry as the kernel image.
 	EntrypointImage *string `json:"entrypoint_image"`
 
-	// GpuDeviceAttributes Object of strings: the attributes a device of the driver has to have to be a GPU: a name (a C identifier of at most 63 characters, a name of the driver, or `subdomain/name`) to its value. At most 64 entries. Default none.
+	// GpuDeviceAttributes Object of strings: the attributes a device of the driver has to have to be a GPU: a name (a C identifier of at most 32 characters, a name of the driver, or `subdomain/name` (the subdomain has at most 63 characters)) to its value. At most 64 entries. Default none.
 	GpuDeviceAttributes *JSON `json:"gpu_device_attributes"`
 
 	// GpuDeviceClass DeviceClass of the GPU slot `cuda.mem`, a DNS subdomain. Default `gpu.nvidia.com`.
@@ -222,7 +222,7 @@ type ExecutionEnvironment struct {
 	// GpuDriver DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as `gpu.nvidia.com`. Default `gpu.nvidia.com`.
 	GpuDriver *string `json:"gpu_driver"`
 
-	// GpuMemoryCapacity Name of the capacity of a device that holds its memory: a C identifier of at most 63 characters (a name of the driver), or `subdomain/name`. Default `memory`.
+	// GpuMemoryCapacity Name of the capacity of a device that holds its memory: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `memory`.
 	GpuMemoryCapacity *string `json:"gpu_memory_capacity"`
 
 	// Id UUID of the execution environment.
@@ -464,20 +464,20 @@ type UpdateExecutionEnvironmentInput struct {
 	// DisablePodGroups A cluster without the PodGroup API: it accepts only sessions of a single kernel. Default false.
 	DisablePodGroups *bool `json:"disable_pod_groups,omitempty"`
 
-	// EntrypointImage Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The image has to be public, or the nodes or the ServiceAccount of the kernel Pod (`kernel_service_account`) have to hold the imagePullSecrets to pull it: the runtime makes no pull Secret for it. `null` clears it to the default.
+	// EntrypointImage Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The runtime makes no pull Secret for it, and the ServiceAccount of the kernel Pod adds no Secret when the kernel image has one. The image has to be public or pullable with the credentials of the node, or in the same registry as the kernel image. `null` clears it to the default.
 	EntrypointImage patch.Value[string] `json:"entrypoint_image,omitzero" validate:"omitnil,min=1,max=1024"`
 
-	// GpuDeviceAttributes Object of strings: the attributes a device of the driver has to have to be a GPU: a name (a C identifier of at most 63 characters, a name of the driver, or `subdomain/name`) to its value. At most 64 entries. Default none. `null` clears it to the default.
+	// GpuDeviceAttributes Object of strings: the attributes a device of the driver has to have to be a GPU: a name (a C identifier of at most 32 characters, a name of the driver, or `subdomain/name` (the subdomain has at most 63 characters)) to its value. At most 64 entries. Default none. `null` clears it to the default.
 	GpuDeviceAttributes patch.Value[map[string]any] `json:"gpu_device_attributes,omitzero"`
 
 	// GpuDeviceClass DeviceClass of the GPU slot `cuda.mem`, a DNS subdomain. Default `gpu.nvidia.com`. `null` clears it to the default.
 	GpuDeviceClass patch.Value[string] `json:"gpu_device_class,omitzero" validate:"omitnil,min=1,max=253"`
 
 	// GpuDriver DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as `gpu.nvidia.com`. Default `gpu.nvidia.com`. `null` clears it to the default.
-	GpuDriver patch.Value[string] `json:"gpu_driver,omitzero" validate:"omitnil,min=1,max=253"`
+	GpuDriver patch.Value[string] `json:"gpu_driver,omitzero" validate:"omitnil,min=1,max=63"`
 
-	// GpuMemoryCapacity Name of the capacity of a device that holds its memory: a C identifier of at most 63 characters (a name of the driver), or `subdomain/name`. Default `memory`. `null` clears it to the default.
-	GpuMemoryCapacity patch.Value[string] `json:"gpu_memory_capacity,omitzero" validate:"omitnil,min=1,max=317"`
+	// GpuMemoryCapacity Name of the capacity of a device that holds its memory: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `memory`. `null` clears it to the default.
+	GpuMemoryCapacity patch.Value[string] `json:"gpu_memory_capacity,omitzero" validate:"omitnil,min=1,max=96"`
 
 	// KernelServiceAccount ServiceAccount of a kernel Pod, a DNS subdomain. Default the default ServiceAccount of the namespace. `null` clears it to the default.
 	KernelServiceAccount patch.Value[string] `json:"kernel_service_account,omitzero" validate:"omitnil,min=1,max=253"`

@@ -180,7 +180,8 @@ func TestTheOptionsFollowTheRegistration(t *testing.T) {
 
 // TestTheDomainAndTheRuntimeAgreeOnTheValues puts each value through the check of the API and
 // through kubernetes.New: a value the API accepts has to build a runtime, and a value the API
-// rejects has to be one the runtime rejects too.
+// rejects has to be one the runtime rejects too. The rules only the domain applies (the length
+// of the strings the schemas limit, the number of entries, the non-empty text) are not in the table.
 func TestTheDomainAndTheRuntimeAgreeOnTheValues(t *testing.T) {
 	long := func(n int) *string { return ptr(strings.Repeat("a", n)) }
 	label63 := strings.Repeat("a", 63)
@@ -196,18 +197,24 @@ func TestTheDomainAndTheRuntimeAgreeOnTheValues(t *testing.T) {
 			s.EntrypointImage, s.KernelServiceAccount = ptr("cr.example/entrypoint:1"), ptr("kernel")
 			s.VolumePVCPrefix, s.ClusterDomain, s.DisablePodGroups = ptr("vol-"), ptr("cluster.example.com"), true
 		}, true},
-		{"a driver of 253 characters", func(s *executionenvironment.Settings) {
-			s.GPUDriver = ptr(strings.Join([]string{label63, label63, label63, strings.Repeat("a", 61)}, "."))
+		{"a driver of 63 characters", func(s *executionenvironment.Settings) { s.GPUDriver = long(63) }, true},
+		{"a driver of 64 characters", func(s *executionenvironment.Settings) { s.GPUDriver = long(64) }, false},
+		{"a DeviceClass of 253 characters", func(s *executionenvironment.Settings) {
+			s.GPUDeviceClass = ptr(strings.Join([]string{label63, label63, label63, strings.Repeat("a", 61)}, "."))
 		}, true},
-		{"a driver of 254 characters", func(s *executionenvironment.Settings) {
-			s.GPUDriver = ptr(strings.Join([]string{label63, label63, label63, strings.Repeat("a", 62)}, "."))
+		{"a DeviceClass of 254 characters", func(s *executionenvironment.Settings) {
+			s.GPUDeviceClass = ptr(strings.Join([]string{label63, label63, label63, strings.Repeat("a", 62)}, "."))
 		}, false},
+		{"a capacity domain of 63 characters", func(s *executionenvironment.Settings) { s.GPUMemoryCapacity = ptr(label63 + "/memory") }, true},
+		{"a capacity domain of 64 characters", func(s *executionenvironment.Settings) { s.GPUMemoryCapacity = ptr(strings.Repeat("a", 64) + "/memory") }, false},
+		{"an attribute value of 64 characters", func(s *executionenvironment.Settings) { s.GPUDeviceAttributes = map[string]string{"type": *long(64)} }, true},
+		{"an attribute value of 65 characters", func(s *executionenvironment.Settings) { s.GPUDeviceAttributes = map[string]string{"type": *long(65)} }, false},
 		{"an upper case driver", func(s *executionenvironment.Settings) { s.GPUDriver = ptr("GPU.example.com") }, false},
 		{"a driver with an empty label", func(s *executionenvironment.Settings) { s.GPUDriver = ptr("gpu..com") }, false},
 		{"a DeviceClass with a slash", func(s *executionenvironment.Settings) { s.GPUDeviceClass = ptr("a/b") }, false},
 		{"a DeviceClass with an underscore", func(s *executionenvironment.Settings) { s.GPUDeviceClass = ptr("a_b") }, false},
-		{"a capacity name of 63 characters", func(s *executionenvironment.Settings) { s.GPUMemoryCapacity = ptr("_" + strings.Repeat("A", 62)) }, true},
-		{"a capacity name of 64 characters", func(s *executionenvironment.Settings) { s.GPUMemoryCapacity = long(64) }, false},
+		{"a capacity name of 32 characters", func(s *executionenvironment.Settings) { s.GPUMemoryCapacity = ptr("_" + strings.Repeat("A", 31)) }, true},
+		{"a capacity name of 33 characters", func(s *executionenvironment.Settings) { s.GPUMemoryCapacity = long(33) }, false},
 		{"a capacity name with a hyphen", func(s *executionenvironment.Settings) { s.GPUMemoryCapacity = ptr("my-memory") }, false},
 		{"a capacity name that starts with a digit", func(s *executionenvironment.Settings) { s.GPUMemoryCapacity = ptr("1memory") }, false},
 		{"a capacity name with two slashes", func(s *executionenvironment.Settings) { s.GPUMemoryCapacity = ptr("a.com/b/c") }, false},

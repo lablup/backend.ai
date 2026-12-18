@@ -24,7 +24,7 @@ func TestSettingsValidate(t *testing.T) {
 			s.VolumePVCPrefix, s.ClusterDomain, s.DisablePodGroups = ptr("vol-"), ptr("cluster.example.com"), true
 		}, true},
 		{"an upper case driver", func(s *executionenvironment.Settings) { s.GPUDriver = ptr("GPU.example.com") }, false},
-		{"a capacity name of 63 characters", func(s *executionenvironment.Settings) { s.GPUMemoryCapacity = ptr("_" + strings.Repeat("A", 62)) }, true},
+		{"a capacity name of 32 characters", func(s *executionenvironment.Settings) { s.GPUMemoryCapacity = ptr("_" + strings.Repeat("A", 31)) }, true},
 		{"a PVC prefix with a dot", func(s *executionenvironment.Settings) { s.VolumePVCPrefix = ptr("bai.vol-") }, true},
 		{"a PVC prefix that makes an empty label", func(s *executionenvironment.Settings) { s.VolumePVCPrefix = ptr("vol..") }, false},
 		{"a PVC prefix too long for a name", func(s *executionenvironment.Settings) { s.VolumePVCPrefix = ptr(strings.Repeat("a", 218)) }, false},
@@ -36,7 +36,13 @@ func TestSettingsValidate(t *testing.T) {
 		{"a capacity name with no name", func(s *executionenvironment.Settings) { s.GPUMemoryCapacity = ptr("a.com/") }, false},
 		{"a capacity name that is not an identifier", func(s *executionenvironment.Settings) { s.GPUMemoryCapacity = ptr("my-memory") }, false},
 		{"a capacity name that starts with a digit", func(s *executionenvironment.Settings) { s.GPUMemoryCapacity = ptr("1memory") }, false},
-		{"a capacity name of 64 characters", func(s *executionenvironment.Settings) { s.GPUMemoryCapacity = ptr(strings.Repeat("a", 64)) }, false},
+		{"a capacity name of 33 characters", func(s *executionenvironment.Settings) { s.GPUMemoryCapacity = ptr(strings.Repeat("a", 33)) }, false},
+		{"an attribute value of 65 characters", func(s *executionenvironment.Settings) {
+			s.GPUDeviceAttributes = map[string]string{"type": strings.Repeat("a", 65)}
+		}, false},
+		{"an attribute value of 64 characters", func(s *executionenvironment.Settings) {
+			s.GPUDeviceAttributes = map[string]string{"type": strings.Repeat("a", 64)}
+		}, true},
 		{"a capacity domain of upper case", func(s *executionenvironment.Settings) { s.GPUMemoryCapacity = ptr("Example.com/memory") }, false},
 		{"an attribute name with an empty domain", func(s *executionenvironment.Settings) { s.GPUDeviceAttributes = map[string]string{"/type": "gpu"} }, false},
 		{"an image with a space", func(s *executionenvironment.Settings) { s.EntrypointImage = ptr("cr.example/a b") }, false},

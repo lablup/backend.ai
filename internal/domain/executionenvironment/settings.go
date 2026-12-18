@@ -16,11 +16,18 @@ const MaxSubdomainLength = 253
 // MaxDeviceEntries is the number of entries the device attribute map holds at most.
 const MaxDeviceEntries = 64
 
-// MaxDeviceValueLength is the length limit of an attribute value.
-const MaxDeviceValueLength = 253
-
-// MaxQualifiedNameLength is the length limit of the name part of a device name.
-const MaxQualifiedNameLength = 63
+// The limits of the device names and the values by the kube API (`k8s.io/api/resource/v1`
+// DriverNameMaxLength, DeviceMaxDomainLength, DeviceMaxIDLength and DeviceAttributeMaxValueLength).
+const (
+	// MaxDriverLength is the length limit of a driver name.
+	MaxDriverLength = 63
+	// MaxDeviceDomainLength is the length limit of the domain of a device name.
+	MaxDeviceDomainLength = 63
+	// MaxQualifiedNameLength is the length limit of the name part of a device name.
+	MaxQualifiedNameLength = 32
+	// MaxDeviceValueLength is the length limit of an attribute value.
+	MaxDeviceValueLength = 64
+)
 
 // volumeIDLength is the length of the id of a volume, which follows the prefix in a PVC name.
 const volumeIDLength = 36
@@ -109,16 +116,17 @@ func (s Settings) check(op errcode.Operation) error {
 	for _, f := range []struct {
 		name string
 		v    *string
+		max  int
 	}{
-		{"gpu_driver", s.GPUDriver},
-		{"gpu_device_class", s.GPUDeviceClass},
-		{"kernel_service_account", s.KernelServiceAccount},
-		{"cluster_domain", s.ClusterDomain},
+		{"gpu_driver", s.GPUDriver, MaxDriverLength},
+		{"gpu_device_class", s.GPUDeviceClass, MaxSubdomainLength},
+		{"kernel_service_account", s.KernelServiceAccount, MaxSubdomainLength},
+		{"cluster_domain", s.ClusterDomain, MaxSubdomainLength},
 	} {
 		if f.v == nil {
 			continue
 		}
-		if err := checkSubdomain(op, f.name, *f.v); err != nil {
+		if err := checkSubdomain(op, f.name, *f.v, f.max); err != nil {
 			return err
 		}
 	}
@@ -155,13 +163,13 @@ func (s Settings) checkMaps(op errcode.Operation) error {
 }
 
 // checkDeviceName checks a device name: a name of the driver, or `domain/name`, where the domain is
-// a DNS subdomain and the name is a C identifier of at most 63 characters.
+// a DNS subdomain of at most 63 characters and the name is a C identifier of at most 32 characters.
 func checkDeviceName(op errcode.Operation, field, v string) error {
 	domain, short, qualified := strings.Cut(v, "/")
 	if !qualified {
 		short = v
 	}
-	if !isIdentifier(short) || qualified && !isSubdomain(domain) {
+	if !isIdentifier(short) || qualified && !isSubdomain(domain, MaxDeviceDomainLength) {
 		return invalid(op, fmt.Sprintf("%s has the device name %q, which is not a name or subdomain/name: the name is a C identifier of at most %d characters", field, v, MaxQualifiedNameLength))
 	}
 	return nil
@@ -185,17 +193,17 @@ func isIdentifier(v string) bool {
 }
 
 // checkSubdomain checks a DNS subdomain.
-func checkSubdomain(op errcode.Operation, field, v string) error {
-	if !isSubdomain(v) {
-		return invalid(op, fmt.Sprintf("%s must be a DNS subdomain of at most %d characters: labels of lower case letters, digits and hyphens joined by dots", field, MaxSubdomainLength))
+func checkSubdomain(op errcode.Operation, field, v string, max int) error {
+	if !isSubdomain(v, max) {
+		return invalid(op, fmt.Sprintf("%s must be a DNS subdomain of at most %d characters: labels of lower case letters, digits and hyphens joined by dots", field, max))
 	}
 	return nil
 }
 
 // isSubdomain reports whether v is a DNS subdomain: labels of lower case letters, digits and
-// hyphens that start and end with a letter or a digit, joined by dots, 253 characters at most.
-func isSubdomain(v string) bool {
-	if n := len(v); n < 1 || n > MaxSubdomainLength {
+// hyphens that start and end with a letter or a digit, joined by dots, max characters at most.
+func isSubdomain(v string, max int) bool {
+	if n := len(v); n < 1 || n > max {
 		return false
 	}
 	for _, label := range strings.Split(v, ".") {
@@ -216,7 +224,7 @@ func isSubdomain(v string) bool {
 // validPVCPrefix reports whether a PVC name made of the prefix and the id of a volume is a DNS
 // subdomain.
 func validPVCPrefix(v string) bool {
-	return v != "" && isSubdomain(v+strings.Repeat("0", volumeIDLength))
+	return v != "" && isSubdomain(v+strings.Repeat("0", volumeIDLength), MaxSubdomainLength)
 }
 
 // DecodeStringMap reads a jsonb object of strings: nil for NULL.

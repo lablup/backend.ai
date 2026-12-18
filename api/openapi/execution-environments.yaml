@@ -83,7 +83,7 @@ components:
           description: "A cluster without the PodGroup API: it accepts only sessions of a single kernel. Default false."
           type: boolean
         entrypoint_image:
-          description: "Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The image has to be public, or the nodes or the ServiceAccount of the kernel Pod (`kernel_service_account`) have to hold the imagePullSecrets to pull it: the runtime makes no pull Secret for it."
+          description: "Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The runtime makes no pull Secret for it, and the ServiceAccount of the kernel Pod adds no Secret when the kernel image has one. The image has to be public or pullable with the credentials of the node, or in the same registry as the kernel image."
           maxLength: 1024
           minLength: 1
           type: string
@@ -91,7 +91,7 @@ components:
             validate: "omitnil,min=1,max=1024"
         gpu_device_attributes:
           $ref: '#/components/schemas/JSON'
-          description: "Object of strings: the attributes a device of the driver has to have to be a GPU: a name (a C identifier of at most 63 characters, a name of the driver, or `subdomain/name`) to its value. At most 64 entries. Default none."
+          description: "Object of strings: the attributes a device of the driver has to have to be a GPU: a name (a C identifier of at most 32 characters, a name of the driver, or `subdomain/name` (the subdomain has at most 63 characters)) to its value. At most 64 entries. Default none."
         gpu_device_class:
           description: "DeviceClass of the GPU slot `cuda.mem`, a DNS subdomain. Default `gpu.nvidia.com`."
           maxLength: 253
@@ -101,18 +101,18 @@ components:
             validate: "omitnil,min=1,max=253"
         gpu_driver:
           description: "DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as `gpu.nvidia.com`. Default `gpu.nvidia.com`."
-          maxLength: 253
+          maxLength: 63
           minLength: 1
           type: string
           x-oapi-codegen-extra-tags:
-            validate: "omitnil,min=1,max=253"
+            validate: "omitnil,min=1,max=63"
         gpu_memory_capacity:
-          description: "Name of the capacity of a device that holds its memory: a C identifier of at most 63 characters (a name of the driver), or `subdomain/name`. Default `memory`."
-          maxLength: 317
+          description: "Name of the capacity of a device that holds its memory: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `memory`."
+          maxLength: 96
           minLength: 1
           type: string
           x-oapi-codegen-extra-tags:
-            validate: "omitnil,min=1,max=317"
+            validate: "omitnil,min=1,max=96"
         kernel_service_account:
           description: "ServiceAccount of a kernel Pod, a DNS subdomain. Default the default ServiceAccount of the namespace."
           maxLength: 253
@@ -199,13 +199,13 @@ components:
           description: "A cluster without the PodGroup API: it accepts only sessions of a single kernel. Default false."
           type: boolean
         entrypoint_image:
-          description: "Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The image has to be public, or the nodes or the ServiceAccount of the kernel Pod (`kernel_service_account`) have to hold the imagePullSecrets to pull it: the runtime makes no pull Secret for it."
+          description: "Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The runtime makes no pull Secret for it, and the ServiceAccount of the kernel Pod adds no Secret when the kernel image has one. The image has to be public or pullable with the credentials of the node, or in the same registry as the kernel image."
           nullable: true
           type: string
         gpu_device_attributes:
           allOf:
           - $ref: '#/components/schemas/JSON'
-          description: "Object of strings: the attributes a device of the driver has to have to be a GPU: a name (a C identifier of at most 63 characters, a name of the driver, or `subdomain/name`) to its value. At most 64 entries. Default none."
+          description: "Object of strings: the attributes a device of the driver has to have to be a GPU: a name (a C identifier of at most 32 characters, a name of the driver, or `subdomain/name` (the subdomain has at most 63 characters)) to its value. At most 64 entries. Default none."
           nullable: true
         gpu_device_class:
           description: "DeviceClass of the GPU slot `cuda.mem`, a DNS subdomain. Default `gpu.nvidia.com`."
@@ -216,7 +216,7 @@ components:
           nullable: true
           type: string
         gpu_memory_capacity:
-          description: "Name of the capacity of a device that holds its memory: a C identifier of at most 63 characters (a name of the driver), or `subdomain/name`. Default `memory`."
+          description: "Name of the capacity of a device that holds its memory: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `memory`."
           nullable: true
           type: string
         id:
@@ -363,7 +363,7 @@ components:
           description: "A cluster without the PodGroup API: it accepts only sessions of a single kernel. Default false."
           type: boolean
         entrypoint_image:
-          description: "Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The image has to be public, or the nodes or the ServiceAccount of the kernel Pod (`kernel_service_account`) have to hold the imagePullSecrets to pull it: the runtime makes no pull Secret for it. `null` clears it to the default."
+          description: "Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The runtime makes no pull Secret for it, and the ServiceAccount of the kernel Pod adds no Secret when the kernel image has one. The image has to be public or pullable with the credentials of the node, or in the same registry as the kernel image. `null` clears it to the default."
           maxLength: 1024
           minLength: 1
           nullable: true
@@ -378,7 +378,7 @@ components:
         gpu_device_attributes:
           allOf:
           - $ref: '#/components/schemas/JSON'
-          description: "Object of strings: the attributes a device of the driver has to have to be a GPU: a name (a C identifier of at most 63 characters, a name of the driver, or `subdomain/name`) to its value. At most 64 entries. Default none. `null` clears it to the default."
+          description: "Object of strings: the attributes a device of the driver has to have to be a GPU: a name (a C identifier of at most 32 characters, a name of the driver, or `subdomain/name` (the subdomain has at most 63 characters)) to its value. At most 64 entries. Default none. `null` clears it to the default."
           nullable: true
           x-go-type: 'patch.Value[map[string]any]'
           x-go-type-import:
@@ -400,7 +400,7 @@ components:
           x-omitzero: true
         gpu_driver:
           description: "DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as `gpu.nvidia.com`. Default `gpu.nvidia.com`. `null` clears it to the default."
-          maxLength: 253
+          maxLength: 63
           minLength: 1
           nullable: true
           type: string
@@ -409,11 +409,11 @@ components:
             path: github.com/lablup/backend.ai/internal/domain/patch
           x-go-type-skip-optional-pointer: true
           x-oapi-codegen-extra-tags:
-            validate: "omitnil,min=1,max=253"
+            validate: "omitnil,min=1,max=63"
           x-omitzero: true
         gpu_memory_capacity:
-          description: "Name of the capacity of a device that holds its memory: a C identifier of at most 63 characters (a name of the driver), or `subdomain/name`. Default `memory`. `null` clears it to the default."
-          maxLength: 317
+          description: "Name of the capacity of a device that holds its memory: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `memory`. `null` clears it to the default."
+          maxLength: 96
           minLength: 1
           nullable: true
           type: string
@@ -422,7 +422,7 @@ components:
             path: github.com/lablup/backend.ai/internal/domain/patch
           x-go-type-skip-optional-pointer: true
           x-oapi-codegen-extra-tags:
-            validate: "omitnil,min=1,max=317"
+            validate: "omitnil,min=1,max=96"
           x-omitzero: true
         kernel_service_account:
           description: "ServiceAccount of a kernel Pod, a DNS subdomain. Default the default ServiceAccount of the namespace. `null` clears it to the default."

@@ -39651,15 +39651,15 @@ type ExecutionEnvironment implements Node {
   """
   gpuDeviceClass: String
   """
-  Name of the capacity of a device that holds its memory: a C identifier of at most 63 characters (a name of the driver), or ` + "`" + `subdomain/name` + "`" + `. Default ` + "`" + `memory` + "`" + `.
+  Name of the capacity of a device that holds its memory: a C identifier of at most 32 characters (a name of the driver), or ` + "`" + `subdomain/name` + "`" + ` (the subdomain has at most 63 characters). Default ` + "`" + `memory` + "`" + `.
   """
   gpuMemoryCapacity: String
   """
-  String attributes a device of the driver has to have to be a GPU, a JSON object of strings: a name of the driver, or ` + "`" + `domain/name` + "`" + `, to its value. At most 64 entries. Default none.
+  String attributes a device of the driver has to have to be a GPU, a JSON object of strings: a name of the driver (a C identifier of at most 32 characters), or ` + "`" + `subdomain/name` + "`" + ` (the subdomain has at most 63 characters), to its value of at most 64 characters. At most 64 entries. Default none.
   """
   gpuDeviceAttributes: JSON
   """
-  Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The image has to be public, or the nodes or the ServiceAccount of the kernel Pod (` + "`" + `kernelServiceAccount` + "`" + `) have to hold the imagePullSecrets to pull it: the runtime makes no pull Secret for it.
+  Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The runtime makes no pull Secret for it, and the ServiceAccount of the kernel Pod adds no Secret when the kernel image has one. The image has to be public or pullable with the credentials of the node, or in the same registry as the kernel image.
   """
   entrypointImage: String
   """
@@ -39798,21 +39798,21 @@ input CreateExecutionEnvironmentInput {
   """
   DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as ` + "`" + `gpu.nvidia.com` + "`" + `. Default ` + "`" + `gpu.nvidia.com` + "`" + `.
   """
-  gpuDriver: String = null @goTag(key: "validate", value: "omitnil,min=1,max=253")
+  gpuDriver: String = null @goTag(key: "validate", value: "omitnil,min=1,max=63")
   """
   DeviceClass of the GPU slot ` + "`" + `cuda.mem` + "`" + `, a DNS subdomain. Default ` + "`" + `gpu.nvidia.com` + "`" + `.
   """
   gpuDeviceClass: String = null @goTag(key: "validate", value: "omitnil,min=1,max=253")
   """
-  Name of the capacity of a device that holds its memory: a C identifier of at most 63 characters (a name of the driver), or ` + "`" + `subdomain/name` + "`" + `. Default ` + "`" + `memory` + "`" + `.
+  Name of the capacity of a device that holds its memory: a C identifier of at most 32 characters (a name of the driver), or ` + "`" + `subdomain/name` + "`" + ` (the subdomain has at most 63 characters). Default ` + "`" + `memory` + "`" + `.
   """
-  gpuMemoryCapacity: String = null @goTag(key: "validate", value: "omitnil,min=1,max=317")
+  gpuMemoryCapacity: String = null @goTag(key: "validate", value: "omitnil,min=1,max=96")
   """
-  String attributes a device of the driver has to have to be a GPU, a JSON object of strings: a name of the driver, or ` + "`" + `domain/name` + "`" + `, to its value. At most 64 entries. Default none.
+  String attributes a device of the driver has to have to be a GPU, a JSON object of strings: a name of the driver (a C identifier of at most 32 characters), or ` + "`" + `subdomain/name` + "`" + ` (the subdomain has at most 63 characters), to its value of at most 64 characters. At most 64 entries. Default none.
   """
   gpuDeviceAttributes: JSON = null
   """
-  Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The image has to be public, or the nodes or the ServiceAccount of the kernel Pod (` + "`" + `kernelServiceAccount` + "`" + `) have to hold the imagePullSecrets to pull it: the runtime makes no pull Secret for it.
+  Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The runtime makes no pull Secret for it, and the ServiceAccount of the kernel Pod adds no Secret when the kernel image has one. The image has to be public or pullable with the credentials of the node, or in the same registry as the kernel image.
   """
   entrypointImage: String = null @goTag(key: "validate", value: "omitnil,min=1,max=1024")
   """
@@ -39868,21 +39868,21 @@ input UpdateExecutionEnvironmentInput {
   """
   DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as ` + "`" + `gpu.nvidia.com` + "`" + `. Default ` + "`" + `gpu.nvidia.com` + "`" + `. ` + "`" + `null` + "`" + ` clears it to the default.
   """
-  gpuDriver: String = null @goField(omittable: true) @goTag(key: "validate", value: "omitnil,min=1,max=253")
+  gpuDriver: String = null @goField(omittable: true) @goTag(key: "validate", value: "omitnil,min=1,max=63")
   """
   DeviceClass of the GPU slot ` + "`" + `cuda.mem` + "`" + `, a DNS subdomain. Default ` + "`" + `gpu.nvidia.com` + "`" + `. ` + "`" + `null` + "`" + ` clears it to the default.
   """
   gpuDeviceClass: String = null @goField(omittable: true) @goTag(key: "validate", value: "omitnil,min=1,max=253")
   """
-  Name of the capacity of a device that holds its memory: a C identifier of at most 63 characters (a name of the driver), or ` + "`" + `subdomain/name` + "`" + `. Default ` + "`" + `memory` + "`" + `. ` + "`" + `null` + "`" + ` clears it to the default.
+  Name of the capacity of a device that holds its memory: a C identifier of at most 32 characters (a name of the driver), or ` + "`" + `subdomain/name` + "`" + ` (the subdomain has at most 63 characters). Default ` + "`" + `memory` + "`" + `. ` + "`" + `null` + "`" + ` clears it to the default.
   """
-  gpuMemoryCapacity: String = null @goField(omittable: true) @goTag(key: "validate", value: "omitnil,min=1,max=317")
+  gpuMemoryCapacity: String = null @goField(omittable: true) @goTag(key: "validate", value: "omitnil,min=1,max=96")
   """
-  String attributes a device of the driver has to have to be a GPU, a JSON object of strings: a name of the driver, or ` + "`" + `domain/name` + "`" + `, to its value. At most 64 entries. Default none. ` + "`" + `null` + "`" + ` clears it to the default.
+  String attributes a device of the driver has to have to be a GPU, a JSON object of strings: a name of the driver (a C identifier of at most 32 characters), or ` + "`" + `subdomain/name` + "`" + ` (the subdomain has at most 63 characters), to its value of at most 64 characters. At most 64 entries. Default none. ` + "`" + `null` + "`" + ` clears it to the default.
   """
   gpuDeviceAttributes: JSON = null @goField(omittable: true)
   """
-  Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The image has to be public, or the nodes or the ServiceAccount of the kernel Pod (` + "`" + `kernelServiceAccount` + "`" + `) have to hold the imagePullSecrets to pull it: the runtime makes no pull Secret for it. ` + "`" + `null` + "`" + ` clears it to the default.
+  Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The runtime makes no pull Secret for it, and the ServiceAccount of the kernel Pod adds no Secret when the kernel image has one. The image has to be public or pullable with the credentials of the node, or in the same registry as the kernel image. ` + "`" + `null` + "`" + ` clears it to the default.
   """
   entrypointImage: String = null @goField(omittable: true) @goTag(key: "validate", value: "omitnil,min=1,max=1024")
   """

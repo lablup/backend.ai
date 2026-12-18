@@ -4065,14 +4065,14 @@ type CreateExecutionEnvironmentInput struct {
 	// Label that selects the nodes of the node pool the kernels run on, 1 to 253 characters.
 	NodePoolLabel *string `json:"nodePoolLabel,omitempty" validate:"omitnil,min=1,max=253"`
 	// DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as `gpu.nvidia.com`. Default `gpu.nvidia.com`.
-	GpuDriver *string `json:"gpuDriver,omitempty" validate:"omitnil,min=1,max=253"`
+	GpuDriver *string `json:"gpuDriver,omitempty" validate:"omitnil,min=1,max=63"`
 	// DeviceClass of the GPU slot `cuda.mem`, a DNS subdomain. Default `gpu.nvidia.com`.
 	GpuDeviceClass *string `json:"gpuDeviceClass,omitempty" validate:"omitnil,min=1,max=253"`
-	// Name of the capacity of a device that holds its memory: a C identifier of at most 63 characters (a name of the driver), or `subdomain/name`. Default `memory`.
-	GpuMemoryCapacity *string `json:"gpuMemoryCapacity,omitempty" validate:"omitnil,min=1,max=317"`
-	// String attributes a device of the driver has to have to be a GPU, a JSON object of strings: a name of the driver, or `domain/name`, to its value. At most 64 entries. Default none.
+	// Name of the capacity of a device that holds its memory: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `memory`.
+	GpuMemoryCapacity *string `json:"gpuMemoryCapacity,omitempty" validate:"omitnil,min=1,max=96"`
+	// String attributes a device of the driver has to have to be a GPU, a JSON object of strings: a name of the driver (a C identifier of at most 32 characters), or `subdomain/name` (the subdomain has at most 63 characters), to its value of at most 64 characters. At most 64 entries. Default none.
 	GpuDeviceAttributes any `json:"gpuDeviceAttributes,omitempty"`
-	// Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The image has to be public, or the nodes or the ServiceAccount of the kernel Pod (`kernelServiceAccount`) have to hold the imagePullSecrets to pull it: the runtime makes no pull Secret for it.
+	// Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The runtime makes no pull Secret for it, and the ServiceAccount of the kernel Pod adds no Secret when the kernel image has one. The image has to be public or pullable with the credentials of the node, or in the same registry as the kernel image.
 	EntrypointImage *string `json:"entrypointImage,omitempty" validate:"omitnil,min=1,max=1024"`
 	// ServiceAccount of a kernel Pod, a DNS subdomain. Default the default ServiceAccount of the namespace.
 	KernelServiceAccount *string `json:"kernelServiceAccount,omitempty" validate:"omitnil,min=1,max=253"`
@@ -6373,11 +6373,11 @@ type ExecutionEnvironment struct {
 	GpuDriver *string `json:"gpuDriver,omitempty"`
 	// DeviceClass of the GPU slot `cuda.mem`, a DNS subdomain. Default `gpu.nvidia.com`.
 	GpuDeviceClass *string `json:"gpuDeviceClass,omitempty"`
-	// Name of the capacity of a device that holds its memory: a C identifier of at most 63 characters (a name of the driver), or `subdomain/name`. Default `memory`.
+	// Name of the capacity of a device that holds its memory: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `memory`.
 	GpuMemoryCapacity *string `json:"gpuMemoryCapacity,omitempty"`
-	// String attributes a device of the driver has to have to be a GPU, a JSON object of strings: a name of the driver, or `domain/name`, to its value. At most 64 entries. Default none.
+	// String attributes a device of the driver has to have to be a GPU, a JSON object of strings: a name of the driver (a C identifier of at most 32 characters), or `subdomain/name` (the subdomain has at most 63 characters), to its value of at most 64 characters. At most 64 entries. Default none.
 	GpuDeviceAttributes any `json:"gpuDeviceAttributes,omitempty"`
-	// Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The image has to be public, or the nodes or the ServiceAccount of the kernel Pod (`kernelServiceAccount`) have to hold the imagePullSecrets to pull it: the runtime makes no pull Secret for it.
+	// Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The runtime makes no pull Secret for it, and the ServiceAccount of the kernel Pod adds no Secret when the kernel image has one. The image has to be public or pullable with the credentials of the node, or in the same registry as the kernel image.
 	EntrypointImage *string `json:"entrypointImage,omitempty"`
 	// ServiceAccount of a kernel Pod, a DNS subdomain. Default the default ServiceAccount of the namespace.
 	KernelServiceAccount *string `json:"kernelServiceAccount,omitempty"`
@@ -16029,14 +16029,14 @@ type UpdateExecutionEnvironmentInput struct {
 	// Label that selects the nodes of the node pool the kernels run on.
 	NodePoolLabel graphql.Omittable[*string] `json:"nodePoolLabel,omitempty"`
 	// DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as `gpu.nvidia.com`. Default `gpu.nvidia.com`. `null` clears it to the default.
-	GpuDriver graphql.Omittable[*string] `json:"gpuDriver,omitempty" validate:"omitnil,min=1,max=253"`
+	GpuDriver graphql.Omittable[*string] `json:"gpuDriver,omitempty" validate:"omitnil,min=1,max=63"`
 	// DeviceClass of the GPU slot `cuda.mem`, a DNS subdomain. Default `gpu.nvidia.com`. `null` clears it to the default.
 	GpuDeviceClass graphql.Omittable[*string] `json:"gpuDeviceClass,omitempty" validate:"omitnil,min=1,max=253"`
-	// Name of the capacity of a device that holds its memory: a C identifier of at most 63 characters (a name of the driver), or `subdomain/name`. Default `memory`. `null` clears it to the default.
-	GpuMemoryCapacity graphql.Omittable[*string] `json:"gpuMemoryCapacity,omitempty" validate:"omitnil,min=1,max=317"`
-	// String attributes a device of the driver has to have to be a GPU, a JSON object of strings: a name of the driver, or `domain/name`, to its value. At most 64 entries. Default none. `null` clears it to the default.
+	// Name of the capacity of a device that holds its memory: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `memory`. `null` clears it to the default.
+	GpuMemoryCapacity graphql.Omittable[*string] `json:"gpuMemoryCapacity,omitempty" validate:"omitnil,min=1,max=96"`
+	// String attributes a device of the driver has to have to be a GPU, a JSON object of strings: a name of the driver (a C identifier of at most 32 characters), or `subdomain/name` (the subdomain has at most 63 characters), to its value of at most 64 characters. At most 64 entries. Default none. `null` clears it to the default.
 	GpuDeviceAttributes graphql.Omittable[any] `json:"gpuDeviceAttributes,omitempty"`
-	// Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The image has to be public, or the nodes or the ServiceAccount of the kernel Pod (`kernelServiceAccount`) have to hold the imagePullSecrets to pull it: the runtime makes no pull Secret for it. `null` clears it to the default.
+	// Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The runtime makes no pull Secret for it, and the ServiceAccount of the kernel Pod adds no Secret when the kernel image has one. The image has to be public or pullable with the credentials of the node, or in the same registry as the kernel image. `null` clears it to the default.
 	EntrypointImage graphql.Omittable[*string] `json:"entrypointImage,omitempty" validate:"omitnil,min=1,max=1024"`
 	// ServiceAccount of a kernel Pod, a DNS subdomain. Default the default ServiceAccount of the namespace. `null` clears it to the default.
 	KernelServiceAccount graphql.Omittable[*string] `json:"kernelServiceAccount,omitempty" validate:"omitnil,min=1,max=253"`
