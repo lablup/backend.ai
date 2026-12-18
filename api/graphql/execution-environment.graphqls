@@ -83,6 +83,14 @@ type ExecutionEnvironment implements Node {
   """
   disablePodGroups: Boolean!
   """
+  Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.
+  """
+  networkIsolation: Boolean!
+  """
+  Namespace of the Pods of Envoy Gateway, which may connect to a kernel Pod when the network isolation is on. Default `envoy-gateway-system`.
+  """
+  gatewayNamespace: String
+  """
   Time the execution environment was created.
   """
   createdAt: DateTime!
@@ -235,10 +243,18 @@ input CreateExecutionEnvironmentInput {
   A cluster without the PodGroup API: it accepts only sessions of a single kernel. Default false.
   """
   disablePodGroups: Boolean = null
+  """
+  Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.
+  """
+  networkIsolation: Boolean = null
+  """
+  Namespace of the Pods of Envoy Gateway, which may connect to a kernel Pod when the network isolation is on. A namespace name. Default `envoy-gateway-system`.
+  """
+  gatewayNamespace: String = null @goTag(key: "validate", value: "omitnil,min=1,max=63")
 }
 
 """
-Added in 27.01.0. Input for updating an execution environment. A field left out stays as it is. The CA bundle, the data gid, the node pool label and each GPU and Pod setting except `disablePodGroups` are cleared by `null`; the other fields cannot be cleared. The name and the kind do not change.
+Added in 27.01.0. Input for updating an execution environment. A field left out stays as it is. The CA bundle, the data gid, the node pool label and each GPU and Pod setting except `disablePodGroups` and `networkIsolation` are cleared by `null`; the other fields cannot be cleared. The name and the kind do not change.
 """
 input UpdateExecutionEnvironmentInput {
   """
@@ -305,6 +321,14 @@ input UpdateExecutionEnvironmentInput {
   A cluster without the PodGroup API: it accepts only sessions of a single kernel. Default false.
   """
   disablePodGroups: Boolean = null
+  """
+  Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.
+  """
+  networkIsolation: Boolean = null
+  """
+  Namespace of the Pods of Envoy Gateway, which may connect to a kernel Pod when the network isolation is on. A namespace name. Default `envoy-gateway-system`. `null` clears it to the default.
+  """
+  gatewayNamespace: String = null @goField(omittable: true) @goTag(key: "validate", value: "omitnil,min=1,max=63")
 }
 
 extend type Query {

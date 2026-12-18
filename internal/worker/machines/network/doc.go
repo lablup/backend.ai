@@ -16,7 +16,8 @@
 // that is unavailable or failed to build holds it), and a partial report is not stored. With no
 // environment and no default runtime a create fails with the reason, so the network waits and
 // fails with the create timeout. repair_network asks the runtime to create the network again where
-// an environment reports it absent and never moves the network out of ready; a rejection is a
+// an environment reports it absent and to set its policy to the allowed scope (a change of the
+// scope applies at the next poll), and never moves the network out of ready; a rejection is a
 // failure row with its code, and the failure backoff spaces out the repeats. The transition
 // timeout fails a network whose runtime object was registered (the first create attempt) longer
 // ago than Options.CreateTimeout (10 minutes by default) with the code create_timeout. An Action

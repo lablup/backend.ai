@@ -22,7 +22,7 @@ func TestCreateInputChecksTheName(t *testing.T) {
 	}
 }
 
-func TestUpdateInputNeedsAName(t *testing.T) {
+func TestUpdateInputNeedsAField(t *testing.T) {
 	if err := (network.UpdateInput{}).Validate(); !errors.Is(err, errcode.InvalidInput) {
 		t.Errorf("empty update: %v, want invalid input", err)
 	}
@@ -64,5 +64,24 @@ func TestHasStateLooksIntoNestedFilters(t *testing.T) {
 	nested := network.Filter{Not: []network.Filter{{And: []network.Filter{named}}}}
 	if (network.Filter{}).HasState() || !nested.HasState() {
 		t.Error("HasState does not follow the nested filters")
+	}
+}
+
+func TestTheAllowedScopeIsIsolatedOrProject(t *testing.T) {
+	if got := (network.CreateInput{Name: "n"}).Scope(); got != network.AllowedIsolated {
+		t.Errorf("default scope = %q, want isolated", got)
+	}
+	for scope, valid := range map[network.AllowedScope]bool{network.AllowedIsolated: true, network.AllowedProject: true, "": false, "domain": false, "PROJECT": false} {
+		create := network.CreateInput{Name: "n", AllowedScope: &scope}
+		update := network.UpdateInput{AllowedScope: &scope}
+		for name, err := range map[string]error{"create": create.Validate(), "update": update.Validate()} {
+			if (err == nil) != valid || (err != nil && !errors.Is(err, errcode.InvalidInput)) {
+				t.Errorf("%s with the scope %q: %v, want ok %v", name, scope, err, valid)
+			}
+		}
+	}
+	scope := network.AllowedProject
+	if (network.UpdateInput{AllowedScope: &scope}).IsEmpty() {
+		t.Error("an update of the scope only is empty")
 	}
 }

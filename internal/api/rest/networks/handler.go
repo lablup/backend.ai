@@ -37,6 +37,16 @@ func Mount(mux *http.ServeMux, baseURL string, ops networkapi.Ops, v *validate.V
 	})
 }
 
+// allowedScope reads the allowed scope of a body. A value that is none of the scopes reaches the
+// domain check, which rejects it.
+func allowedScope(v *gen.NetworkAllowedScope) *network.AllowedScope {
+	if v == nil {
+		return nil
+	}
+	a := network.AllowedScope(*v)
+	return &a
+}
+
 func networkID(id openapi_types.UUID) entity.NetworkID {
 	return entity.NewID[entity.NetworkKind](id)
 }
@@ -44,7 +54,7 @@ func networkID(id openapi_types.UUID) entity.NetworkID {
 // CreateNetwork creates a network in a project. The worker makes it in the runtime.
 func (h *Handler) CreateNetwork(ctx context.Context, req gen.CreateNetworkRequestObject) (gen.CreateNetworkResponseObject, error) {
 	b := req.Body
-	n, err := h.ops.Create(ctx, network.CreateInput{ProjectID: entity.NewID[entity.ProjectKind](b.ProjectId), Name: b.Name, ResourceGroupID: resourceGroupRef(b.ResourceGroupId)})
+	n, err := h.ops.Create(ctx, network.CreateInput{ProjectID: entity.NewID[entity.ProjectKind](b.ProjectId), Name: b.Name, ResourceGroupID: resourceGroupRef(b.ResourceGroupId), AllowedScope: allowedScope(b.AllowedScope)})
 	if err != nil {
 		return nil, err
 	}
@@ -60,9 +70,9 @@ func (h *Handler) GetNetwork(ctx context.Context, req gen.GetNetworkRequestObjec
 	return gen.GetNetwork200JSONResponse(response(n)), nil
 }
 
-// UpdateNetwork changes the name of a network.
+// UpdateNetwork changes the name and the allowed scope of a network.
 func (h *Handler) UpdateNetwork(ctx context.Context, req gen.UpdateNetworkRequestObject) (gen.UpdateNetworkResponseObject, error) {
-	n, err := h.ops.Update(ctx, networkID(req.NetworkId), network.UpdateInput{Name: req.Body.Name})
+	n, err := h.ops.Update(ctx, networkID(req.NetworkId), network.UpdateInput{Name: req.Body.Name, AllowedScope: allowedScope(req.Body.AllowedScope)})
 	if err != nil {
 		return nil, err
 	}
@@ -168,7 +178,7 @@ func searchInput(limit, offset *int, order *[]gen.NetworkOrderBy, filter func() 
 
 func response(n network.Network) gen.Network {
 	out := gen.Network{
-		Id: n.ID.UUID(), Name: n.Name, Driver: n.Driver, ProjectId: n.ProjectID.UUID(), DomainId: n.DomainID.UUID(),
+		Id: n.ID.UUID(), Name: n.Name, Driver: n.Driver, AllowedScope: gen.NetworkAllowedScope(n.AllowedScope), ProjectId: n.ProjectID.UUID(), DomainId: n.DomainID.UUID(),
 		State: gen.NetworkState(n.State), CreatedAt: n.CreatedAt, UpdatedAt: n.UpdatedAt,
 	}
 	if n.DesiredState != network.NoRequest {

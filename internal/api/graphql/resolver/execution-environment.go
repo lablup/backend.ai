@@ -59,6 +59,7 @@ func executionEnvironmentNode(v executionenvironment.ExecutionEnvironment) *gen.
 		GpuDriver: v.GPUDriver, GpuDeviceClass: v.GPUDeviceClass, GpuMemoryCapacity: v.GPUMemoryCapacity,
 		EntrypointImage: v.EntrypointImage, KernelServiceAccount: v.KernelServiceAccount,
 		VolumePvcPrefix: v.VolumePVCPrefix, ClusterDomain: v.ClusterDomain, DisablePodGroups: v.DisablePodGroups,
+		NetworkIsolation: v.NetworkIsolation, GatewayNamespace: v.GatewayNamespace,
 	}
 	if v.GPUDeviceAttributes != nil {
 		out.GpuDeviceAttributes = v.GPUDeviceAttributes
@@ -137,11 +138,12 @@ func executionEnvironmentSettings(in gen.CreateExecutionEnvironmentInput) (execu
 	s := executionenvironment.Settings{
 		GPUDriver: in.GpuDriver, GPUDeviceClass: in.GpuDeviceClass, GPUMemoryCapacity: in.GpuMemoryCapacity,
 		EntrypointImage: in.EntrypointImage, KernelServiceAccount: in.KernelServiceAccount,
-		VolumePVCPrefix: in.VolumePvcPrefix, ClusterDomain: in.ClusterDomain,
+		VolumePVCPrefix: in.VolumePvcPrefix, ClusterDomain: in.ClusterDomain, GatewayNamespace: in.GatewayNamespace,
 	}
 	if in.DisablePodGroups != nil {
 		s.DisablePodGroups = *in.DisablePodGroups
 	}
+	s.NetworkIsolation = in.NetworkIsolation == nil || *in.NetworkIsolation
 	var err error
 	s.GPUDeviceAttributes, err = executionEnvironmentStringMap(errcode.Create, "gpuDeviceAttributes", in.GpuDeviceAttributes)
 	return s, err
@@ -158,6 +160,8 @@ func executionEnvironmentSettingsUpdate(in gen.UpdateExecutionEnvironmentInput) 
 		VolumePVCPrefix:      executionEnvironmentClearable(in.VolumePvcPrefix.ValueOK()),
 		ClusterDomain:        executionEnvironmentClearable(in.ClusterDomain.ValueOK()),
 		DisablePodGroups:     in.DisablePodGroups,
+		NetworkIsolation:     in.NetworkIsolation,
+		GatewayNamespace:     executionEnvironmentClearable(in.GatewayNamespace.ValueOK()),
 	}
 	attributes, attributesSent := in.GpuDeviceAttributes.ValueOK()
 	var err error

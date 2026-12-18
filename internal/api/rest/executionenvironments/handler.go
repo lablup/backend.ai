@@ -195,11 +195,12 @@ func settingsOf(b *gen.CreateExecutionEnvironmentInput) (executionenvironment.Se
 	s := executionenvironment.Settings{
 		GPUDriver: b.GpuDriver, GPUDeviceClass: b.GpuDeviceClass, GPUMemoryCapacity: b.GpuMemoryCapacity,
 		EntrypointImage: b.EntrypointImage, KernelServiceAccount: b.KernelServiceAccount,
-		VolumePVCPrefix: b.VolumePvcPrefix, ClusterDomain: b.ClusterDomain,
+		VolumePVCPrefix: b.VolumePvcPrefix, ClusterDomain: b.ClusterDomain, GatewayNamespace: b.GatewayNamespace,
 	}
 	if b.DisablePodGroups != nil {
 		s.DisablePodGroups = *b.DisablePodGroups
 	}
+	s.NetworkIsolation = b.NetworkIsolation == nil || *b.NetworkIsolation
 	var err error
 	if b.GpuDeviceAttributes != nil {
 		s.GPUDeviceAttributes, err = stringMap(errcode.Create, "gpu_device_attributes", *b.GpuDeviceAttributes)
@@ -213,6 +214,7 @@ func settingsUpdate(b gen.UpdateExecutionEnvironmentInput) (executionenvironment
 		GPUDriver: b.GpuDriver, GPUDeviceClass: b.GpuDeviceClass, GPUMemoryCapacity: b.GpuMemoryCapacity,
 		EntrypointImage: b.EntrypointImage, KernelServiceAccount: b.KernelServiceAccount,
 		VolumePVCPrefix: b.VolumePvcPrefix, ClusterDomain: b.ClusterDomain, DisablePodGroups: b.DisablePodGroups,
+		NetworkIsolation: b.NetworkIsolation, GatewayNamespace: b.GatewayNamespace,
 	}
 	var err error
 	u.GPUDeviceAttributes, err = mapPatch("gpu_device_attributes", b.GpuDeviceAttributes)
@@ -273,6 +275,7 @@ func response(v executionenvironment.ExecutionEnvironment) gen.ExecutionEnvironm
 		GpuDeviceAttributes: jsonMap(v.GPUDeviceAttributes),
 		EntrypointImage:     v.EntrypointImage, KernelServiceAccount: v.KernelServiceAccount,
 		VolumePvcPrefix: v.VolumePVCPrefix, ClusterDomain: v.ClusterDomain, DisablePodGroups: v.DisablePodGroups,
+		NetworkIsolation: v.NetworkIsolation, GatewayNamespace: v.GatewayNamespace,
 	}
 	if v.CredentialID != nil {
 		id := v.CredentialID.UUID()

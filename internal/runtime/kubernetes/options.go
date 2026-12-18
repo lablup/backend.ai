@@ -125,13 +125,21 @@ type Options struct {
 	DiscoveryRetry time.Duration
 	// DisablePodGroups is for a cluster without the PodGroup API: it accepts only single-kernel sessions.
 	DisablePodGroups bool
+	// DisableNetworkIsolation is for a cluster whose CNI does not enforce NetworkPolicy: the runtime
+	// makes no NetworkPolicy and deletes the ones it made. By default the kernel Pods are isolated.
+	DisableNetworkIsolation bool
+	// GatewayNamespace is the namespace of the Pods of Envoy Gateway, which may connect to the
+	// kernel Pods. Default "envoy-gateway-system".
+	GatewayNamespace string
 	// ConcurrencyLimit is the most kube API write requests in flight. Default 8.
 	ConcurrencyLimit int
 	// ResyncPeriod is the resync period of the informers. Zero is no periodic resync; a list
 	// resynchronizes the cache when the watch routine starts.
 	ResyncPeriod time.Duration
 	// PullSecretSyncPeriod is how often the watch routine deletes the pull Secrets of the
-	// registries that have no credential any more and updates the ones whose credential changed.
+	// registries that have no credential any more and updates the ones whose credential changed,
+	// and makes the base NetworkPolicies of the namespace (or deletes the policies of the runtime
+	// when the network isolation is off).
 	// Default 1 minute.
 	PullSecretSyncPeriod time.Duration
 	// Directory maps agents to nodes. Nil places no preference and reports no agent of a kernel.
@@ -163,6 +171,7 @@ func (o Options) withDefaults() (Options, error) {
 	o.ResourceGroup = orDefault(o.ResourceGroup, "default")
 	o.VolumePVCPrefix = orDefault(o.VolumePVCPrefix, "bai-volume-")
 	o.ClusterDomain = orDefault(o.ClusterDomain, "cluster.local")
+	o.GatewayNamespace = orDefault(o.GatewayNamespace, "envoy-gateway-system")
 	o.NodePoolLabel = orDefault(o.NodePoolLabel, "backend.ai/node-pool")
 	o.NodePoolValue = orDefault(o.NodePoolValue, "kernel")
 	o.GPUDriver = orDefault(o.GPUDriver, "gpu.nvidia.com")
@@ -255,7 +264,7 @@ func (o Options) validateDeviceNames() error {
 // DeviceClasses, the ServiceAccount, the cluster domain and a PVC name made of the prefix.
 func (o Options) validateNames() error {
 	type field struct{ name, value string }
-	fields := []field{{"GPUDriver", o.GPUDriver}, {"ClusterDomain", o.ClusterDomain}, {"VolumePVCPrefix", o.VolumePVCPrefix + strings.Repeat("0", 36)}}
+	fields := []field{{"GPUDriver", o.GPUDriver}, {"ClusterDomain", o.ClusterDomain}, {"GatewayNamespace", o.GatewayNamespace}, {"VolumePVCPrefix", o.VolumePVCPrefix + strings.Repeat("0", 36)}}
 	if o.KernelServiceAccount != "" {
 		fields = append(fields, field{"KernelServiceAccount", o.KernelServiceAccount})
 	}

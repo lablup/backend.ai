@@ -92,6 +92,8 @@ func applySettings(o *kubernetes.Options, reg executionenvironment.Registration)
 	o.VolumePVCPrefix = deref(reg.VolumePVCPrefix)
 	o.ClusterDomain = deref(reg.ClusterDomain)
 	o.DisablePodGroups = reg.DisablePodGroups
+	o.DisableNetworkIsolation = !reg.NetworkIsolation
+	o.GatewayNamespace = deref(reg.GatewayNamespace)
 }
 
 func deref(s *string) string {

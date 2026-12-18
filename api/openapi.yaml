@@ -8549,6 +8549,11 @@ components:
           maxLength: 1024
           minLength: 1
           type: string
+        gateway_namespace:
+          description: Namespace of the Pods of Envoy Gateway, which may connect to a kernel Pod when the network isolation is on. A namespace name. Default `envoy-gateway-system`.
+          maxLength: 63
+          minLength: 1
+          type: string
         gpu_device_attributes:
           $ref: '#/components/schemas/JSON'
           description: 'Object of strings: the attributes a device of the driver has to have to be a GPU: a name (a C identifier of at most 32 characters, a name of the driver, or `subdomain/name` (the subdomain has at most 63 characters)) to its value. At most 64 entries. Default none.'
@@ -8588,6 +8593,9 @@ components:
           maxLength: 63
           minLength: 1
           type: string
+        network_isolation:
+          description: 'Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.'
+          type: boolean
         node_pool_label:
           description: Label that selects the nodes of the node pool the kernels run on, 1 to 253 characters.
           maxLength: 253
@@ -8812,6 +8820,8 @@ components:
     CreateNetworkInput:
       description: Input for creating a network.
       properties:
+        allowed_scope:
+          $ref: '#/components/schemas/NetworkAllowedScope'
         name:
           description: Name of the network. 1 to 128 characters.
           maxLength: 128
@@ -12739,6 +12749,10 @@ components:
           description: Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The runtime makes no pull Secret for it, and the ServiceAccount of the kernel Pod adds no Secret when the kernel image has one. The image has to be public or pullable with the credentials of the node, or in the same registry as the kernel image.
           nullable: true
           type: string
+        gateway_namespace:
+          description: Namespace of the Pods of Envoy Gateway, which may connect to a kernel Pod when the network isolation is on. Default `envoy-gateway-system`.
+          nullable: true
+          type: string
         gpu_device_attributes:
           allOf:
             - $ref: '#/components/schemas/JSON'
@@ -12774,6 +12788,9 @@ components:
           description: Kubernetes namespace of the kernels. Null for a fake environment.
           nullable: true
           type: string
+        network_isolation:
+          description: 'Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.'
+          type: boolean
         node_pool_label:
           description: Label that selects the nodes of the node pool the kernels run on.
           nullable: true
@@ -12796,6 +12813,7 @@ components:
         - kind
         - resource_group_id
         - disable_pod_groups
+        - network_isolation
         - created_at
         - updated_at
       type: object
@@ -16092,6 +16110,8 @@ components:
     Network:
       description: A persistent network a project makes in advance and several sessions share. The worker makes and deletes the network in the runtime.
       properties:
+        allowed_scope:
+          $ref: '#/components/schemas/NetworkAllowedScope'
         created_at:
           description: Time the network was created.
           format: date-time
@@ -16129,12 +16149,19 @@ components:
         - id
         - name
         - driver
+        - allowed_scope
         - project_id
         - state
         - created_at
         - updated_at
         - domain_id
       type: object
+    NetworkAllowedScope:
+      description: 'Whose connections the Pods of a network accept: `ISOLATED` (the members of the network) or `PROJECT` (the members of the network and the other kernels of its project). A change reaches the cluster at the next repair poll, one minute at most.'
+      enum:
+        - isolated
+        - project
+      type: string
     NetworkDesiredState:
       description: 'The request the worker handles for a network: `PURGED` (permanent deletion requested, finished by the worker).'
       enum:
@@ -31970,7 +31997,7 @@ components:
         - is_cleared
       type: object
     UpdateExecutionEnvironmentInput:
-      description: Input for updating an execution environment. A field left out stays as it is. The CA bundle, the data gid, the node pool label and each GPU and Pod setting except disable_pod_groups are cleared by null; the other fields cannot be cleared. The name and the kind do not change.
+      description: Input for updating an execution environment. A field left out stays as it is. The CA bundle, the data gid, the node pool label and each GPU and Pod setting except disable_pod_groups and network_isolation are cleared by null; the other fields cannot be cleared. The name and the kind do not change.
       properties:
         api_address:
           description: New address of the kube API, an https URL of at most 2048 characters.
@@ -32002,6 +32029,12 @@ components:
         entrypoint_image:
           description: Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The runtime makes no pull Secret for it, and the ServiceAccount of the kernel Pod adds no Secret when the kernel image has one. The image has to be public or pullable with the credentials of the node, or in the same registry as the kernel image. `null` clears it to the default.
           maxLength: 1024
+          minLength: 1
+          nullable: true
+          type: string
+        gateway_namespace:
+          description: Namespace of the Pods of Envoy Gateway, which may connect to a kernel Pod when the network isolation is on. A namespace name. Default `envoy-gateway-system`. `null` clears it to the default.
+          maxLength: 63
           minLength: 1
           nullable: true
           type: string
@@ -32039,6 +32072,9 @@ components:
           maxLength: 63
           minLength: 1
           type: string
+        network_isolation:
+          description: 'Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.'
+          type: boolean
         node_pool_label:
           description: Label that selects the nodes of the node pool the kernels run on.
           nullable: true
@@ -32277,6 +32313,8 @@ components:
     UpdateNetworkInput:
       description: Input for updating a network. A field left out stays as it is.
       properties:
+        allowed_scope:
+          $ref: '#/components/schemas/NetworkAllowedScope'
         name:
           description: New name. 1 to 128 characters.
           maxLength: 128

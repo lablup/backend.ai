@@ -1,0 +1,397 @@
+package kubernetes_test
+
+import (
+	"strings"
+	"testing"
+
+	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	clienttesting "k8s.io/client-go/testing"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/network"
+	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/runtime/kubernetes"
+)
+
+func policies(t *testing.T, e *env) map[string]networkingv1.NetworkPolicy {
+	t.Helper()
+	list, err := e.client.NetworkingV1().NetworkPolicies(testNamespace).List(t.Context(), metav1.ListOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]networkingv1.NetworkPolicy{}
+	for _, p := range list.Items {
+		out[p.Name] = p
+	}
+	return out
+}
+
+func request(id entity.NetworkID, project entity.ProjectID, scope network.AllowedScope) network.Request {
+	return network.Request{Name: id.String(), Driver: "overlay", ID: id, ProjectID: project, AllowedScope: scope}
+}
+
+func TestAKernelPodNeverRunsBeforeTheBasePolicies(t *testing.T) {
+	e := newEnv(t, nil)
+	prepareAndCreate(t, e, newKernel(e.dir.add("node-a")))
+	got := policies(t, e)
+	deny, ok := got["bai-kernel-deny"]
+	if !ok || len(deny.Spec.Ingress) != 0 || len(deny.Spec.PolicyTypes) != 1 || deny.Spec.PolicyTypes[0] != networkingv1.PolicyTypeIngress {
+		t.Fatalf("deny policy = %+v, want an ingress policy with no rule", deny.Spec)
+	}
+	if sel := deny.Spec.PodSelector.MatchLabels; sel[kubernetes.LabelManaged] != "true" || sel[kubernetes.LabelKind] != kubernetes.KindPod {
+		t.Errorf("deny selector = %v, want the kernel Pods", sel)
+	}
+	gw, ok := got["bai-kernel-gateway"]
+	if !ok || len(gw.Spec.Ingress) != 1 || len(gw.Spec.Ingress[0].From) != 1 {
+		t.Fatalf("gateway policy = %+v, want one peer", gw.Spec)
+	}
+	if ns := gw.Spec.Ingress[0].From[0].NamespaceSelector.MatchLabels["kubernetes.io/metadata.name"]; ns != "envoy-gateway-system" {
+		t.Errorf("gateway namespace = %q, want the default envoy-gateway-system", ns)
+	}
+	if len(got) != 2 {
+		t.Errorf("%d policies, want the two base ones", len(got))
+	}
+}
+
+func TestTheGatewayNamespaceIsTheOptionOne(t *testing.T) {
+	e := newEnv(t, func(o *kubernetes.Options) { o.GatewayNamespace = "gateways" })
+	prepareAndCreate(t, e, newKernel(e.dir.add("node-a")))
+	gw := policies(t, e)["bai-kernel-gateway"]
+	if ns := gw.Spec.Ingress[0].From[0].NamespaceSelector.MatchLabels["kubernetes.io/metadata.name"]; ns != "gateways" {
+		t.Errorf("gateway namespace = %q, want gateways", ns)
+	}
+}
+
+func TestAKernelFailsWhenTheBasePoliciesCannotBeMade(t *testing.T) {
+	e := newRemoteEnv(t, statusHandler(500, metav1.StatusReasonInternalError, "boom"))
+	req := newKernel(e.dir.add("node-a"))
+	if _, err := e.rt.Kernels().CreateKernel(t.Context(), req); err == nil {
+		t.Fatal("CreateKernel succeeded without the base policies, want an error to retry")
+	}
+}
+
+func TestTheKernelPodCarriesTheNetworkAndTheProject(t *testing.T) {
+	e := newEnv(t, nil)
+	net, project := newID[entity.NetworkKind](), newID[entity.ProjectKind]()
+	req := newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) { r.NetworkID, r.ProjectID = &net, project })
+	prepareAndCreate(t, e, req)
+	pod, err := e.client.CoreV1().Pods(testNamespace).Get(t.Context(), req.Kernel.String(), metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pod.Labels[kubernetes.LabelNetwork] != net.String() || pod.Labels[kubernetes.LabelProject] != project.String() {
+		t.Errorf("labels = %v, want the network and the project", pod.Labels)
+	}
+}
+
+func TestANetworkOfTheScopeIsolatedAcceptsItsOwnPods(t *testing.T) {
+	e := newEnv(t, nil)
+	id, project := newID[entity.NetworkKind](), newID[entity.ProjectKind]()
+	if reply, err := e.rt.Networks().CreateNetwork(t.Context(), request(id, project, network.AllowedIsolated)); err != nil || reply.Rejected {
+		t.Fatalf("CreateNetwork = %+v, %v", reply, err)
+	}
+	p, ok := policies(t, e)["np-"+id.String()]
+	if !ok {
+		t.Fatal("no policy for the network")
+	}
+	if p.Spec.PodSelector.MatchLabels[kubernetes.LabelNetwork] != id.String() || p.Spec.PodSelector.MatchLabels[kubernetes.LabelKind] != kubernetes.KindPod {
+		t.Errorf("selector = %v, want the Pods of the network", p.Spec.PodSelector.MatchLabels)
+	}
+	if len(p.Spec.Ingress) != 1 || len(p.Spec.Ingress[0].From) != 1 {
+		t.Fatalf("ingress = %+v, want one peer", p.Spec.Ingress)
+	}
+	if from := p.Spec.Ingress[0].From[0]; from.PodSelector.MatchLabels[kubernetes.LabelNetwork] != id.String() || from.NamespaceSelector != nil {
+		t.Errorf("peer = %+v, want the Pods of the same network", from)
+	}
+}
+
+func TestANetworkOfTheScopeProjectAlsoAcceptsTheKernelsOfItsProject(t *testing.T) {
+	e := newEnv(t, nil)
+	id, project := newID[entity.NetworkKind](), newID[entity.ProjectKind]()
+	if reply, err := e.rt.Networks().CreateNetwork(t.Context(), request(id, project, network.AllowedProject)); err != nil || reply.Rejected {
+		t.Fatalf("CreateNetwork = %+v, %v", reply, err)
+	}
+	p := policies(t, e)["np-"+id.String()]
+	if len(p.Spec.Ingress) != 1 || len(p.Spec.Ingress[0].From) != 2 {
+		t.Fatalf("ingress = %+v, want two peers", p.Spec.Ingress)
+	}
+	peer := p.Spec.Ingress[0].From[1].PodSelector.MatchLabels
+	if peer[kubernetes.LabelProject] != project.String() || peer[kubernetes.LabelKind] != kubernetes.KindPod || peer[kubernetes.LabelNetwork] != "" {
+		t.Errorf("project peer = %v, want the kernel Pods of the project whatever their network", peer)
+	}
+}
+
+func TestAnUnknownAllowedScopeIsRejectedAndEmptyIsIsolated(t *testing.T) {
+	e := newEnv(t, nil)
+	if reply, err := e.rt.Networks().CreateNetwork(t.Context(), request(newID[entity.NetworkKind](), newID[entity.ProjectKind](), "everyone")); err != nil || !reply.Rejected {
+		t.Fatalf("CreateNetwork = %+v, %v, want Rejected", reply, err)
+	}
+	id := newID[entity.NetworkKind]()
+	if reply, err := e.rt.Networks().CreateNetwork(t.Context(), request(id, newID[entity.ProjectKind](), "")); err != nil || reply.Rejected {
+		t.Fatalf("CreateNetwork = %+v, %v", reply, err)
+	}
+	if got := len(policies(t, e)["np-"+id.String()].Spec.Ingress[0].From); got != 1 {
+		t.Errorf("%d peers, want the own network only", got)
+	}
+}
+
+func TestARepairFollowsTheChangedScopeAndPurgeDeletesThePolicy(t *testing.T) {
+	e := newEnv(t, nil)
+	e.start(t)
+	id, project := newID[entity.NetworkKind](), newID[entity.ProjectKind]()
+	n := e.rt.Networks()
+	if _, err := n.CreateNetwork(t.Context(), request(id, project, network.AllowedIsolated)); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the Service is cached", func() bool {
+		r, err := n.Observe(t.Context(), []string{id.String()})
+		return err == nil && r[0].State == network.ObservedCreated
+	})
+	if reply, err := n.RepairNetwork(t.Context(), request(id, project, network.AllowedProject)); err != nil || reply.Rejected {
+		t.Fatalf("RepairNetwork = %+v, %v", reply, err)
+	}
+	if got := len(policies(t, e)["np-"+id.String()].Spec.Ingress[0].From); got != 2 {
+		t.Errorf("%d peers after the scope changed to project, want 2", got)
+	}
+	// the repair reads the cache, which follows the update a moment later
+	eventually(t, "the repair puts the policy back to isolated", func() bool {
+		if _, err := n.RepairNetwork(t.Context(), request(id, project, network.AllowedIsolated)); err != nil {
+			t.Fatal(err)
+		}
+		return len(policies(t, e)["np-"+id.String()].Spec.Ingress[0].From) == 1
+	})
+	if err := n.PurgeNetwork(t.Context(), id.String()); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := policies(t, e)["np-"+id.String()]; ok {
+		t.Error("the policy of the purged network is left")
+	}
+}
+
+func TestARepairOfAnUnchangedNetworkWritesNothing(t *testing.T) {
+	e := newEnv(t, nil)
+	e.start(t)
+	id, project := newID[entity.NetworkKind](), newID[entity.ProjectKind]()
+	n := e.rt.Networks()
+	if _, err := n.CreateNetwork(t.Context(), request(id, project, network.AllowedProject)); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the Service is cached", func() bool {
+		r, err := n.Observe(t.Context(), []string{id.String()})
+		return err == nil && r[0].State == network.ObservedCreated
+	})
+	// once the cache holds the policy, a repair makes no request
+	eventually(t, "a repair of an unchanged network writes nothing", func() bool {
+		before := e.creates()
+		if _, err := n.RepairNetwork(t.Context(), request(id, project, network.AllowedProject)); err != nil {
+			t.Fatal(err)
+		}
+		return e.creates() == before
+	})
+	calls := len(e.client.Actions())
+	if _, err := n.RepairNetwork(t.Context(), request(id, project, network.AllowedProject)); err != nil {
+		t.Fatal(err)
+	}
+	if got := len(e.client.Actions()); got != calls {
+		t.Errorf("%d kube API requests by a repair of an unchanged network, want none", got-calls)
+	}
+	for _, a := range e.client.Actions() {
+		if v := a.GetVerb(); v == "update" || v == "patch" {
+			t.Errorf("a %s by a repair of an unchanged network: %+v", v, a)
+		}
+	}
+}
+
+func TestTheIsolationOffMakesNoPolicyAndDeletesTheOnesItMade(t *testing.T) {
+	// the first runtime isolates and leaves the policies of a kernel and a network
+	on := newEnv(t, nil)
+	id := newID[entity.NetworkKind]()
+	prepareAndCreate(t, on, newKernel(on.dir.add("node-a")))
+	if _, err := on.rt.Networks().CreateNetwork(t.Context(), request(id, newID[entity.ProjectKind](), network.AllowedIsolated)); err != nil {
+		t.Fatal(err)
+	}
+	left, err := on.client.NetworkingV1().NetworkPolicies(testNamespace).List(t.Context(), metav1.ListOptions{})
+	if err != nil || len(left.Items) != 3 {
+		t.Fatalf("policies = %d, %v, want the two base ones and the one of the network", len(left.Items), err)
+	}
+	// the same cluster with the isolation turned off
+	off := newEnv(t, func(o *kubernetes.Options) { o.DisableNetworkIsolation, o.PullSecretSyncPeriod = true, syncPeriod }, &left.Items[0], &left.Items[1], &left.Items[2])
+	off.start(t)
+	eventually(t, "the policies are deleted", func() bool { return len(policies(t, off)) == 0 })
+
+	other := newID[entity.NetworkKind]()
+	if reply, err := off.rt.Networks().CreateNetwork(t.Context(), request(other, newID[entity.ProjectKind](), network.AllowedProject)); err != nil || reply.Rejected {
+		t.Fatalf("CreateNetwork = %+v, %v", reply, err)
+	}
+	prepareAndCreate(t, off, newKernel(off.dir.add("node-b")))
+	if got := policies(t, off); len(got) != 0 {
+		t.Errorf("%d policies although the isolation is off", len(got))
+	}
+	if svcs, err := off.client.CoreV1().Services(testNamespace).List(t.Context(), metav1.ListOptions{}); err != nil || len(svcs.Items) != 1 {
+		t.Errorf("services = %d, %v, want the Service of the network still", len(svcs.Items), err)
+	}
+}
+
+func TestTheSyncRestoresADeletedBasePolicy(t *testing.T) {
+	e := newEnv(t, func(o *kubernetes.Options) { o.PullSecretSyncPeriod = syncPeriod })
+	e.start(t)
+	eventually(t, "the base policies are made", func() bool { return len(policies(t, e)) == 2 })
+	if err := e.client.NetworkingV1().NetworkPolicies(testNamespace).Delete(t.Context(), "bai-kernel-deny", metav1.DeleteOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the deny policy is made again", func() bool { _, ok := policies(t, e)["bai-kernel-deny"]; return ok })
+}
+
+func TestTheNetworkPoliciesExistBeforeTheDenyPolicyDoes(t *testing.T) {
+	id := newID[entity.NetworkKind]().String()
+	svc := &corev1.Service{ObjectMeta: objectMeta("n-"+id, map[string]string{
+		kubernetes.LabelManaged: "true", kubernetes.LabelKind: kubernetes.KindNetwork, kubernetes.LabelNetwork: id,
+	})}
+	e := newEnv(t, nil, svc)
+	prepareAndCreate(t, e, newKernel(e.dir.add("node-a")))
+	var created []string
+	for _, a := range e.client.Actions() {
+		if c, ok := a.(clienttesting.CreateAction); ok && a.GetResource().Resource == "networkpolicies" {
+			created = append(created, c.GetObject().(*networkingv1.NetworkPolicy).Name)
+		}
+	}
+	if len(created) != 3 || created[0] != "np-"+id || created[1] != "bai-kernel-deny" {
+		t.Errorf("policies created in the order %v, want np-%s before bai-kernel-deny", created, id)
+	}
+	if got := policies(t, e)["np-"+id].Spec.Ingress[0].From; len(got) != 1 {
+		t.Errorf("the policy made before the deny has %d peers, want the isolated one", len(got))
+	}
+}
+
+func TestAForbiddenNetworkPolicyNamesTheCause(t *testing.T) {
+	e := newRemoteEnv(t, statusHandler(403, metav1.StatusReasonForbidden, "networkpolicies.networking.k8s.io is forbidden"))
+	reply, err := e.rt.Kernels().CreateKernel(t.Context(), newKernel(e.dir.add("node-a")))
+	if err != nil || !reply.Rejected || reply.Code != kubernetes.CodeForbidden {
+		t.Fatalf("CreateKernel = %+v, %v, want Rejected forbidden", reply, err)
+	}
+	if !strings.Contains(reply.Message, "networkpolicies") || !strings.Contains(reply.Message, "isolation") {
+		t.Errorf("message = %q, want the RBAC and the isolation named", reply.Message)
+	}
+}
+
+func TestASessionOfSeveralKernelsHasAPolicyThatLivesWithTheSession(t *testing.T) {
+	e := newEnv(t, nil)
+	multi := newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) { r.ClusterSize = 2 })
+	single := newKernel(e.dir.add("node-b"))
+	prepareAndCreate(t, e, multi)
+	prepareAndCreate(t, e, single)
+	got := policies(t, e)
+	p, ok := got["ss-"+multi.SessionID.String()]
+	if !ok || len(p.Spec.Ingress) != 1 || len(p.Spec.Ingress[0].From) != 1 {
+		t.Fatalf("session policy = %+v, want one peer", p.Spec)
+	}
+	if p.Spec.PodSelector.MatchLabels[kubernetes.LabelSession] != multi.SessionID.String() ||
+		p.Spec.Ingress[0].From[0].PodSelector.MatchLabels[kubernetes.LabelSession] != multi.SessionID.String() {
+		t.Errorf("session policy selects %v from %v, want the Pods of the session", p.Spec.PodSelector, p.Spec.Ingress[0].From[0])
+	}
+	if _, ok := got["ss-"+single.SessionID.String()]; ok {
+		t.Error("a session of one kernel has a session policy")
+	}
+	if err := e.rt.Kernels().TerminateKernel(t.Context(), multi.Kernel.String()); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := policies(t, e)["ss-"+multi.SessionID.String()]; ok {
+		t.Error("the session policy is left after the session was terminated")
+	}
+}
+
+func TestTheIsolationOffMakesNoSessionPolicy(t *testing.T) {
+	e := newEnv(t, func(o *kubernetes.Options) { o.DisableNetworkIsolation = true })
+	prepareAndCreate(t, e, newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) { r.ClusterSize = 2 }))
+	if got := policies(t, e); len(got) != 0 {
+		t.Errorf("%d policies with the isolation off, want none", len(got))
+	}
+}
+
+func labelledPod(session, kernel string) *corev1.Pod {
+	return &corev1.Pod{ObjectMeta: objectMeta("pod-"+kernel, map[string]string{
+		kubernetes.LabelManaged: "true", kubernetes.LabelKind: kubernetes.KindPod,
+		kubernetes.LabelSession: session, kubernetes.LabelKernel: kernel,
+	})}
+}
+
+func watchesPolicies(e *env) bool {
+	for _, a := range e.client.Actions() {
+		if a.GetVerb() == "watch" && a.GetResource().Resource == "networkpolicies" {
+			return true
+		}
+	}
+	return false
+}
+
+func TestTheNetworkPolicyInformerExistsOnlyWhileTheIsolationIsOn(t *testing.T) {
+	off := newEnv(t, func(o *kubernetes.Options) { o.DisableNetworkIsolation = true })
+	off.start(t)
+	if watchesPolicies(off) {
+		t.Error("the runtime with the isolation off watches NetworkPolicies")
+	}
+	on := newEnv(t, nil)
+	on.start(t)
+	eventually(t, "the informer watches the NetworkPolicies", func() bool { return watchesPolicies(on) })
+}
+
+func TestTheSessionsThatRunGetTheirPolicyBeforeTheDenyPolicyDoes(t *testing.T) {
+	s := newID[entity.SessionKind]().String()
+	e := newEnv(t, nil, labelledPod(s, "k1"), labelledPod(s, "k2"), labelledPod("lone", "k3"))
+	prepareAndCreate(t, e, newKernel(e.dir.add("node-a")))
+	var created []string
+	for _, a := range e.client.Actions() {
+		if c, ok := a.(clienttesting.CreateAction); ok && a.GetResource().Resource == "networkpolicies" {
+			created = append(created, c.GetObject().(*networkingv1.NetworkPolicy).Name)
+		}
+	}
+	if len(created) != 3 || created[0] != "ss-"+s || created[1] != "bai-kernel-deny" {
+		t.Errorf("policies created in the order %v, want ss-%s alone before bai-kernel-deny", created, s)
+	}
+}
+
+func TestTheSyncDeletesTheSessionPolicyOfNoKernelAndMakesTheMissingOne(t *testing.T) {
+	live, gone := newID[entity.SessionKind]().String(), newID[entity.SessionKind]().String()
+	stale := &networkingv1.NetworkPolicy{ObjectMeta: objectMeta("ss-"+gone, map[string]string{
+		kubernetes.LabelManaged: "true", kubernetes.LabelKind: kubernetes.KindPolicy, kubernetes.LabelSession: gone,
+	})}
+	stale.UID, stale.ResourceVersion = "uid-stale", "7"
+	e := newEnv(t, func(o *kubernetes.Options) { o.PullSecretSyncPeriod = syncPeriod }, labelledPod(live, "k1"), labelledPod(live, "k2"), stale)
+	e.start(t)
+	eventually(t, "the policy of the session of two kernels is made", func() bool { _, ok := policies(t, e)["ss-"+live]; return ok })
+	eventually(t, "the policy of the session with no kernel is deleted", func() bool { _, ok := policies(t, e)["ss-"+gone]; return !ok })
+	found := false
+	for _, a := range e.client.Actions() {
+		d, ok := a.(clienttesting.DeleteAction)
+		if !ok || d.GetName() != "ss-"+gone {
+			continue
+		}
+		found = true
+		pre := d.GetDeleteOptions().Preconditions
+		if pre == nil || pre.UID == nil || *pre.UID != "uid-stale" || pre.ResourceVersion == nil || *pre.ResourceVersion != "7" {
+			t.Errorf("delete preconditions = %+v, want the UID and the resourceVersion the cache saw", pre)
+		}
+	}
+	if !found {
+		t.Error("no delete request of the idle session policy")
+	}
+}
+
+func TestCreateKernelMakesTheSessionPolicyEvenWhenTheCacheHoldsOne(t *testing.T) {
+	s := newID[entity.SessionKind]()
+	held := &networkingv1.NetworkPolicy{ObjectMeta: objectMeta("ss-"+s.String(), map[string]string{
+		kubernetes.LabelManaged: "true", kubernetes.LabelKind: kubernetes.KindPolicy, kubernetes.LabelSession: s.String(),
+	})}
+	e := newEnv(t, nil, held)
+	e.start(t)
+	req := newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) { r.SessionID, r.ClusterSize = s, 2 })
+	prepareAndCreate(t, e, req)
+	for _, a := range e.client.Actions() {
+		if c, ok := a.(clienttesting.CreateAction); ok && a.GetResource().Resource == "networkpolicies" && c.GetObject().(*networkingv1.NetworkPolicy).Name == "ss-"+s.String() {
+			return
+		}
+	}
+	t.Error("CreateKernel made no create request for the session policy that the cache holds")
+}

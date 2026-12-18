@@ -1332,6 +1332,7 @@ type ComplexityRoot struct {
 		DisablePodGroups     func(childComplexity int) int
 		EntityID             func(childComplexity int) int
 		EntrypointImage      func(childComplexity int) int
+		GatewayNamespace     func(childComplexity int) int
 		GpuDeviceAttributes  func(childComplexity int) int
 		GpuDeviceClass       func(childComplexity int) int
 		GpuDriver            func(childComplexity int) int
@@ -1341,6 +1342,7 @@ type ComplexityRoot struct {
 		Kind                 func(childComplexity int) int
 		Name                 func(childComplexity int) int
 		Namespace            func(childComplexity int) int
+		NetworkIsolation     func(childComplexity int) int
 		NodePoolLabel        func(childComplexity int) int
 		ResourceGroup        func(childComplexity int) int
 		ResourceGroupID      func(childComplexity int) int
@@ -2258,6 +2260,7 @@ type ComplexityRoot struct {
 	}
 
 	Network struct {
+		AllowedScope func(childComplexity int) int
 		CreatedAt    func(childComplexity int) int
 		DesiredState func(childComplexity int) int
 		Domain       func(childComplexity int) int
@@ -9809,6 +9812,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ExecutionEnvironment.EntrypointImage(childComplexity), true
+	case "ExecutionEnvironment.gatewayNamespace":
+		if e.ComplexityRoot.ExecutionEnvironment.GatewayNamespace == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ExecutionEnvironment.GatewayNamespace(childComplexity), true
 	case "ExecutionEnvironment.gpuDeviceAttributes":
 		if e.ComplexityRoot.ExecutionEnvironment.GpuDeviceAttributes == nil {
 			break
@@ -9863,6 +9872,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ExecutionEnvironment.Namespace(childComplexity), true
+	case "ExecutionEnvironment.networkIsolation":
+		if e.ComplexityRoot.ExecutionEnvironment.NetworkIsolation == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ExecutionEnvironment.NetworkIsolation(childComplexity), true
 	case "ExecutionEnvironment.nodePoolLabel":
 		if e.ComplexityRoot.ExecutionEnvironment.NodePoolLabel == nil {
 			break
@@ -16561,6 +16576,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.MyStorageVolumePermission.StorageVolumeID(childComplexity), true
 
+	case "Network.allowedScope":
+		if e.ComplexityRoot.Network.AllowedScope == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Network.AllowedScope(childComplexity), true
 	case "Network.createdAt":
 		if e.ComplexityRoot.Network.CreatedAt == nil {
 			break
@@ -39679,6 +39700,14 @@ type ExecutionEnvironment implements Node {
   """
   disablePodGroups: Boolean!
   """
+  Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.
+  """
+  networkIsolation: Boolean!
+  """
+  Namespace of the Pods of Envoy Gateway, which may connect to a kernel Pod when the network isolation is on. Default ` + "`" + `envoy-gateway-system` + "`" + `.
+  """
+  gatewayNamespace: String
+  """
   Time the execution environment was created.
   """
   createdAt: DateTime!
@@ -39831,10 +39860,18 @@ input CreateExecutionEnvironmentInput {
   A cluster without the PodGroup API: it accepts only sessions of a single kernel. Default false.
   """
   disablePodGroups: Boolean = null
+  """
+  Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.
+  """
+  networkIsolation: Boolean = null
+  """
+  Namespace of the Pods of Envoy Gateway, which may connect to a kernel Pod when the network isolation is on. A namespace name. Default ` + "`" + `envoy-gateway-system` + "`" + `.
+  """
+  gatewayNamespace: String = null @goTag(key: "validate", value: "omitnil,min=1,max=63")
 }
 
 """
-Added in 27.01.0. Input for updating an execution environment. A field left out stays as it is. The CA bundle, the data gid, the node pool label and each GPU and Pod setting except ` + "`" + `disablePodGroups` + "`" + ` are cleared by ` + "`" + `null` + "`" + `; the other fields cannot be cleared. The name and the kind do not change.
+Added in 27.01.0. Input for updating an execution environment. A field left out stays as it is. The CA bundle, the data gid, the node pool label and each GPU and Pod setting except ` + "`" + `disablePodGroups` + "`" + ` and ` + "`" + `networkIsolation` + "`" + ` are cleared by ` + "`" + `null` + "`" + `; the other fields cannot be cleared. The name and the kind do not change.
 """
 input UpdateExecutionEnvironmentInput {
   """
@@ -39901,6 +39938,14 @@ input UpdateExecutionEnvironmentInput {
   A cluster without the PodGroup API: it accepts only sessions of a single kernel. Default false.
   """
   disablePodGroups: Boolean = null
+  """
+  Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.
+  """
+  networkIsolation: Boolean = null
+  """
+  Namespace of the Pods of Envoy Gateway, which may connect to a kernel Pod when the network isolation is on. A namespace name. Default ` + "`" + `envoy-gateway-system` + "`" + `. ` + "`" + `null` + "`" + ` clears it to the default.
+  """
+  gatewayNamespace: String = null @goField(omittable: true) @goTag(key: "validate", value: "omitnil,min=1,max=63")
 }
 
 extend type Query {
@@ -45404,6 +45449,14 @@ enum NetworkDesiredState {
 }
 
 """
+Added in 27.01.0. Whose connections the Pods of a network accept: ` + "`" + `ISOLATED` + "`" + ` (the members of the network) or ` + "`" + `PROJECT` + "`" + ` (the members of the network and the other kernels of its project). A change reaches the cluster at the next repair poll, one minute at most.
+"""
+enum NetworkAllowedScope {
+  ISOLATED
+  PROJECT
+}
+
+"""
 Added in 27.01.0. The state of a network: ` + "`" + `CREATING` + "`" + `, ` + "`" + `READY` + "`" + `, ` + "`" + `FAILED` + "`" + ` or ` + "`" + `PURGING` + "`" + `. The worker sets it.
 """
 enum NetworkState {
@@ -45449,6 +45502,10 @@ type Network implements Node {
   Name of the driver in the server settings. Fixed when the network is created.
   """
   driver: String!
+  """
+  Whose connections the Pods of the network accept. ` + "`" + `ISOLATED` + "`" + ` by default.
+  """
+  allowedScope: NetworkAllowedScope!
   """
   UUID of the project.
   """
@@ -45620,6 +45677,10 @@ input CreateNetworkInput {
   UUID of the resource group whose default network driver the network is made with. It must be an active resource group related to the project and its domain that has a network driver. With none, the first such resource group of the project (the default one first, then by name).
   """
   resourceGroupId: UUID = null
+  """
+  Whose connections the Pods of the network accept. With none, ` + "`" + `ISOLATED` + "`" + `.
+  """
+  allowedScope: NetworkAllowedScope = null
 }
 
 """
@@ -45630,6 +45691,10 @@ input UpdateNetworkInput {
   New name. 1 to 128 characters.
   """
   name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=128")
+  """
+  New allowed scope. The runtime applies it at the next repair poll, one minute at most.
+  """
+  allowedScope: NetworkAllowedScope = null
 }
 
 """
@@ -64990,6 +65055,10 @@ func (ec *executionContext) childFields_ExecutionEnvironment(ctx context.Context
 		return ec.fieldContext_ExecutionEnvironment_clusterDomain(ctx, field)
 	case "disablePodGroups":
 		return ec.fieldContext_ExecutionEnvironment_disablePodGroups(ctx, field)
+	case "networkIsolation":
+		return ec.fieldContext_ExecutionEnvironment_networkIsolation(ctx, field)
+	case "gatewayNamespace":
+		return ec.fieldContext_ExecutionEnvironment_gatewayNamespace(ctx, field)
 	case "createdAt":
 		return ec.fieldContext_ExecutionEnvironment_createdAt(ctx, field)
 	case "updatedAt":
@@ -65956,6 +66025,8 @@ func (ec *executionContext) childFields_Network(ctx context.Context, field graph
 		return ec.fieldContext_Network_name(ctx, field)
 	case "driver":
 		return ec.fieldContext_Network_driver(ctx, field)
+	case "allowedScope":
+		return ec.fieldContext_Network_allowedScope(ctx, field)
 	case "projectId":
 		return ec.fieldContext_Network_projectId(ctx, field)
 	case "desiredState":

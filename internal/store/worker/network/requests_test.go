@@ -55,6 +55,15 @@ func TestRequestsCarryTheNetworkAndOnlyTheCreateRegistersItsRuntimeObject(t *tes
 	if err != nil || len(reqs) != 1 || reqs[0].ID != id || reqs[0].Driver != "bridge" || reqs[0].Name != "net-"+id.UUID().String() {
 		t.Fatalf("Requests = %+v, %v", reqs, err)
 	}
+	if reqs[0].AllowedScope != network.AllowedIsolated || reqs[0].ProjectID.IsZero() {
+		t.Fatalf("Request = %+v, want the default scope and the project", reqs[0])
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE networks SET allowed_scope = 'project' WHERE id = $1`, id.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	if reqs, err = s.Requests(t.Context(), []entity.NetworkID{id}, false); err != nil || len(reqs) != 1 || reqs[0].AllowedScope != network.AllowedProject {
+		t.Fatalf("Requests after the scope changed = %+v, %v, want project", reqs, err)
+	}
 	if objects() != 0 {
 		t.Fatal("a read without register stored a runtime object")
 	}

@@ -199,6 +199,29 @@ func (ec *executionContext) fieldContext_Network_driver(_ context.Context, field
 	return graphql.NewScalarFieldContext("Network", field, false, false, "String")
 }
 
+func (ec *executionContext) _Network_allowedScope(ctx context.Context, field graphql.CollectedField, obj *Network) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Network_allowedScope(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AllowedScope, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v NetworkAllowedScope) graphql.Marshaler {
+			return ec.marshalNNetworkAllowedScope2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐNetworkAllowedScope(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Network_allowedScope(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Network", field, false, false, "NetworkAllowedScope")
+}
+
 func (ec *executionContext) _Network_projectId(ctx context.Context, field graphql.CollectedField, obj *Network) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -712,7 +735,7 @@ func (ec *executionContext) unmarshalInputCreateNetworkInput(ctx context.Context
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"projectId", "name", "resourceGroupId"}
+	fieldsInOrder := [...]string{"projectId", "name", "resourceGroupId", "allowedScope"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -740,6 +763,13 @@ func (ec *executionContext) unmarshalInputCreateNetworkInput(ctx context.Context
 				return it, err
 			}
 			it.ResourceGroupID = data
+		case "allowedScope":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("allowedScope"))
+			data, err := ec.unmarshalONetworkAllowedScope2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐNetworkAllowedScope(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.AllowedScope = data
 		}
 	}
 	return it, nil
@@ -1174,7 +1204,7 @@ func (ec *executionContext) unmarshalInputUpdateNetworkInput(ctx context.Context
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name"}
+	fieldsInOrder := [...]string{"name", "allowedScope"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -1188,6 +1218,13 @@ func (ec *executionContext) unmarshalInputUpdateNetworkInput(ctx context.Context
 				return it, err
 			}
 			it.Name = data
+		case "allowedScope":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("allowedScope"))
+			data, err := ec.unmarshalONetworkAllowedScope2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐNetworkAllowedScope(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.AllowedScope = data
 		}
 	}
 	return it, nil
@@ -1241,6 +1278,11 @@ func (ec *executionContext) _Network(ctx context.Context, sel ast.SelectionSet, 
 			}
 		case "driver":
 			out.Values[i] = ec._Network_driver(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "allowedScope":
+			out.Values[i] = ec._Network_allowedScope(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
@@ -1424,6 +1466,16 @@ func (ec *executionContext) marshalNNetwork2ᚖgithubᚗcomᚋlablupᚋbackend�
 	return ec._Network(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalNNetworkAllowedScope2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐNetworkAllowedScope(ctx context.Context, v any) (NetworkAllowedScope, error) {
+	var res NetworkAllowedScope
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNNetworkAllowedScope2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐNetworkAllowedScope(ctx context.Context, sel ast.SelectionSet, v NetworkAllowedScope) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) unmarshalNNetworkOrderBy2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐNetworkOrderBy(ctx context.Context, v any) (*NetworkOrderBy, error) {
 	res, err := ec.unmarshalInputNetworkOrderBy(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
@@ -1505,6 +1557,22 @@ func (ec *executionContext) marshalONetwork2ᚖgithubᚗcomᚋlablupᚋbackend�
 		return graphql.Null
 	}
 	return ec._Network(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalONetworkAllowedScope2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐNetworkAllowedScope(ctx context.Context, v any) (*NetworkAllowedScope, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(NetworkAllowedScope)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalONetworkAllowedScope2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐNetworkAllowedScope(ctx context.Context, sel ast.SelectionSet, v *NetworkAllowedScope) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
 }
 
 func (ec *executionContext) unmarshalONetworkDesiredState2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐNetworkDesiredState(ctx context.Context, v any) (*NetworkDesiredState, error) {

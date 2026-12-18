@@ -104,3 +104,27 @@ func TestExecutionEnvironmentSettingsOfACreateAndTheNode(t *testing.T) {
 		t.Fatalf("node = %+v", node)
 	}
 }
+
+func TestExecutionEnvironmentIsolationIsOnByDefaultAndTheGatewayNamespaceIsCleared(t *testing.T) {
+	ns := "gateways"
+	in, err := executionEnvironmentCreateInput(gen.CreateExecutionEnvironmentInput{Name: "n", Kind: "fake", ResourceGroupID: uuid.Must(uuid.NewV7()), GatewayNamespace: &ns})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !in.NetworkIsolation || in.GatewayNamespace == nil || *in.GatewayNamespace != ns {
+		t.Fatalf("create input = %+v, want the isolation on and the namespace", in.Settings)
+	}
+	off := false
+	in, err = executionEnvironmentCreateInput(gen.CreateExecutionEnvironmentInput{Name: "n", Kind: "fake", ResourceGroupID: uuid.Must(uuid.NewV7()), NetworkIsolation: &off})
+	if err != nil || in.NetworkIsolation {
+		t.Fatalf("create input = %+v, %v, want the isolation off", in.Settings, err)
+	}
+	got, err := executionEnvironmentUpdateInput(gen.UpdateExecutionEnvironmentInput{NetworkIsolation: &off, GatewayNamespace: graphql.OmittableOf[*string](nil)})
+	if err != nil || got.NetworkIsolation == nil || *got.NetworkIsolation || !got.GatewayNamespace.IsNull() {
+		t.Fatalf("update input = %+v, %v, want the isolation off and the namespace cleared", got.SettingsUpdate, err)
+	}
+	node := executionEnvironmentNode(executionenvironment.ExecutionEnvironment{Settings: executionenvironment.Settings{NetworkIsolation: true, GatewayNamespace: &ns}})
+	if !node.NetworkIsolation || node.GatewayNamespace == nil || *node.GatewayNamespace != ns {
+		t.Fatalf("node = %+v", node)
+	}
+}

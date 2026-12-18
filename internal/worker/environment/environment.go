@@ -37,6 +37,9 @@ type KernelRuntime interface {
 type NetworkRuntime interface {
 	CreateNetwork(ctx context.Context, r network.Request) (network.Reply, error)
 	PurgeNetwork(ctx context.Context, name string) error
+	// RepairNetwork creates the network when the runtime does not know it, and otherwise makes the
+	// objects that follow its settings (the allowed scope) what the request says.
+	RepairNetwork(ctx context.Context, r network.Request) (network.Reply, error)
 	// Observe returns the report of each network of names; a network the runtime does not know
 	// has the state absent.
 	Observe(ctx context.Context, names []string) ([]network.Report, error)

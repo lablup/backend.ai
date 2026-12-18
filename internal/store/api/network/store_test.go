@@ -259,6 +259,58 @@ func TestCreateMakesACreatingNetworkAndWakesTheWorker(t *testing.T) {
 	}
 }
 
+func TestTheAllowedScopeIsIsolatedByDefaultAndChangesByUpdate(t *testing.T) {
+	e := newEnv(t)
+	n := e.create(t, "shared")
+	if n.AllowedScope != network.AllowedIsolated {
+		t.Fatalf("a network created with no scope = %q, want isolated", n.AllowedScope)
+	}
+	project := network.AllowedProject
+	made, err := e.store.Create(e.admin, network.CreateInput{ProjectID: e.project, Name: "wide", AllowedScope: &project})
+	if err != nil || made.AllowedScope != network.AllowedProject {
+		t.Fatalf("create with the scope project = %+v, %v", made, err)
+	}
+	isolated := network.AllowedIsolated
+	got, err := e.store.Update(e.admin, made.ID, network.UpdateInput{AllowedScope: &isolated})
+	if err != nil || got.AllowedScope != network.AllowedIsolated || got.Name != "wide" {
+		t.Fatalf("update of the scope only = %+v, %v, want the scope changed and the name kept", got, err)
+	}
+	read, err := e.store.Get(e.admin, made.ID)
+	if err != nil || read.AllowedScope != network.AllowedIsolated {
+		t.Fatalf("get = %+v, %v, want the changed scope", read, err)
+	}
+	found, err := e.store.GlobalSearch(e.admin, network.SearchInput{Filter: network.Filter{State: &query.EnumFilter[network.State]{Equals: ptr(network.StateCreating)}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range found.Items {
+		if it.AllowedScope == "" {
+			t.Errorf("a searched network has no scope: %+v", it)
+		}
+	}
+	if _, err := e.store.Purge(e.admin, made.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Update(e.admin, made.ID, network.UpdateInput{AllowedScope: &project}); !errors.Is(err, errcode.Conflict) {
+		t.Errorf("update of the scope after the purge request = %v, want conflict", err)
+	}
+}
+
+func TestAnUnknownAllowedScopeIsInvalidAndTheColumnRefusesIt(t *testing.T) {
+	e := newEnv(t)
+	bad := network.AllowedScope("everyone")
+	if _, err := e.store.Create(e.admin, network.CreateInput{ProjectID: e.project, Name: "n", AllowedScope: &bad}); !errors.Is(err, errcode.InvalidInput) {
+		t.Errorf("create = %v, want invalid input", err)
+	}
+	n := e.create(t, "shared")
+	if _, err := e.store.Update(e.admin, n.ID, network.UpdateInput{AllowedScope: &bad}); !errors.Is(err, errcode.InvalidInput) {
+		t.Errorf("update = %v, want invalid input", err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `UPDATE networks SET allowed_scope = 'everyone' WHERE id = $1`, n.ID.UUID()); err == nil {
+		t.Error("the column accepted a scope outside isolated and project")
+	}
+}
+
 func TestCreateWithoutADriverIsInvalid(t *testing.T) {
 	e := newEnv(t)
 	if _, err := e.pool.Exec(t.Context(), `UPDATE resource_groups SET network_driver = NULL`); err != nil {
@@ -582,3 +634,5 @@ func TestPurgeOfAnOwnedNetworkWhoseRequestIsDoneIsUnchanged(t *testing.T) {
 		t.Errorf("purge = %+v, %v, want the network as it is", got, err)
 	}
 }
+
+func ptr[T any](v T) *T { return &v }

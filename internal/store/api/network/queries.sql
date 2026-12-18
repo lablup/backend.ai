@@ -1,35 +1,36 @@
 -- name: GetNetwork :one
-SELECT n.id, n.name, n.driver, n.project_id, (SELECT p.domain_id FROM projects p WHERE p.id = n.project_id) AS domain_id,
+SELECT n.id, n.name, n.driver, n.allowed_scope, n.project_id, (SELECT p.domain_id FROM projects p WHERE p.id = n.project_id) AS domain_id,
     n.state, COALESCE(n.desired_state, '')::text AS desired_state, n.created_at, n.updated_at
 FROM networks n
 WHERE n.id = @id;
 
 -- name: LockNetwork :one
-SELECT n.id, n.name, n.driver, n.project_id, (SELECT p.domain_id FROM projects p WHERE p.id = n.project_id) AS domain_id,
+SELECT n.id, n.name, n.driver, n.allowed_scope, n.project_id, (SELECT p.domain_id FROM projects p WHERE p.id = n.project_id) AS domain_id,
     n.state, COALESCE(n.desired_state, '')::text AS desired_state, n.created_at, n.updated_at
 FROM networks n
 WHERE n.id = @id
 FOR UPDATE OF n;
 
 -- name: CreateNetwork :one
-INSERT INTO networks AS n (name, driver, project_id, state, state_changed_at)
-VALUES (@name, @driver, @project_id, 'creating', now())
-RETURNING n.id, n.name, n.driver, n.project_id, (SELECT p.domain_id FROM projects p WHERE p.id = n.project_id) AS domain_id,
+INSERT INTO networks AS n (name, driver, allowed_scope, project_id, state, state_changed_at)
+VALUES (@name, @driver, @allowed_scope, @project_id, 'creating', now())
+RETURNING n.id, n.name, n.driver, n.allowed_scope, n.project_id, (SELECT p.domain_id FROM projects p WHERE p.id = n.project_id) AS domain_id,
     n.state, COALESCE(n.desired_state, '')::text AS desired_state, n.created_at, n.updated_at;
 
 -- name: UpdateNetwork :one
 UPDATE networks AS n
 SET name = COALESCE(sqlc.narg(name)::varchar, n.name),
+    allowed_scope = COALESCE(sqlc.narg(allowed_scope)::varchar, n.allowed_scope),
     updated_at = now()
 WHERE n.id = @id AND n.desired_state IS NULL AND n.owner_session_id IS NULL
-RETURNING n.id, n.name, n.driver, n.project_id, (SELECT p.domain_id FROM projects p WHERE p.id = n.project_id) AS domain_id,
+RETURNING n.id, n.name, n.driver, n.allowed_scope, n.project_id, (SELECT p.domain_id FROM projects p WHERE p.id = n.project_id) AS domain_id,
     n.state, COALESCE(n.desired_state, '')::text AS desired_state, n.created_at, n.updated_at;
 
 -- name: RequestPurgeNetwork :one
 UPDATE networks AS n
 SET desired_state = 'purged', updated_at = now()
 WHERE n.id = @id AND n.desired_state IS NULL
-RETURNING n.id, n.name, n.driver, n.project_id, (SELECT p.domain_id FROM projects p WHERE p.id = n.project_id) AS domain_id,
+RETURNING n.id, n.name, n.driver, n.allowed_scope, n.project_id, (SELECT p.domain_id FROM projects p WHERE p.id = n.project_id) AS domain_id,
     n.state, COALESCE(n.desired_state, '')::text AS desired_state, n.created_at, n.updated_at;
 
 -- name: LockProjectForNetwork :one

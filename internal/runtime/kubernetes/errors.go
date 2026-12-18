@@ -196,6 +196,20 @@ func upsert[T metav1.Object, C updater[T]](ctx context.Context, l limiter, c C, 
 	return nil
 }
 
+// replace updates the object to obj, which carries the resourceVersion of the object the caller
+// has read: a change since the read is a conflict, an error to retry.
+func replace[T metav1.Object, C updater[T]](ctx context.Context, l limiter, c C, obj T) error {
+	release, err := l.acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	if _, err := c.Update(ctx, obj, metav1.UpdateOptions{}); err != nil {
+		return classify(err)
+	}
+	return nil
+}
+
 // getter is the part of a typed client that reads an object.
 type getter[T metav1.Object] interface {
 	Get(ctx context.Context, name string, opts metav1.GetOptions) (T, error)

@@ -28,20 +28,23 @@ func pullSecretObject(ns, registry string, data []byte) (*corev1.Secret, error) 
 	return stamp(secret)
 }
 
-// syncLoop runs until ctx ends: it reconciles the pull Secrets at once and then every
-// Options.PullSecretSyncPeriod. It deletes the Secrets of the registries that have no credential
-// any more (or are deleted) and updates those whose credential changed. A failure is logged and
-// tried again at the next period.
+// syncLoop runs until ctx ends: it reconciles the pull Secrets and the base NetworkPolicies at
+// once and then every Options.PullSecretSyncPeriod. It deletes the Secrets of the registries that
+// have no credential any more (or are deleted) and updates those whose credential changed, and
+// makes the base policies of the namespace, or deletes the policies of the runtime when the network
+// isolation is off. A failure is logged and tried again at the next period.
 func (r *Runtime) syncLoop(ctx context.Context, l *listers) error {
-	if r.opts.Registries == nil {
-		<-ctx.Done()
-		return nil
-	}
 	tick := time.NewTicker(r.opts.PullSecretSyncPeriod)
 	defer tick.Stop()
 	for {
-		if err := r.syncPullSecrets(ctx, l); err != nil && ctx.Err() == nil {
-			slog.Warn("sync the pull secrets of the kubernetes runtime", "namespace", r.opts.Namespace,
+		if r.opts.Registries != nil {
+			if err := r.syncPullSecrets(ctx, l); err != nil && ctx.Err() == nil {
+				slog.Warn("sync the pull secrets of the kubernetes runtime", "namespace", r.opts.Namespace,
+					"environment", r.opts.EnvironmentName, "error", err)
+			}
+		}
+		if err := r.syncPolicies(ctx); err != nil && ctx.Err() == nil {
+			slog.Warn("sync the network policies of the kubernetes runtime", "namespace", r.opts.Namespace,
 				"environment", r.opts.EnvironmentName, "error", err)
 		}
 		select {

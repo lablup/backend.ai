@@ -62,8 +62,9 @@ func (s *Store) BulkGet(ctx context.Context, ids []entity.NetworkID) (query.Part
 	return standard.BulkGet(ctx, s.std, s.rows, ids)
 }
 
-// Update changes the name: a field left out stays. A network whose purge is requested is a
-// conflict.
+// Update changes the name or the allowed scope: a field left out stays. The runtime applies a new
+// allowed scope at the next repair_network poll (one minute at most). A network whose purge is
+// requested is a conflict.
 func (s *Store) Update(ctx context.Context, id entity.NetworkID, in network.UpdateInput) (network.Network, error) {
 	return standard.Update(ctx, s.std, s.rows, network.UpdateItem{ID: id, Input: in})
 }

@@ -39,6 +39,9 @@ func kernelLabels(req session.KernelRequest, kind string) map[string]string {
 	if req.NetworkID != nil {
 		l[LabelNetwork] = req.NetworkID.String()
 	}
+	if !req.ProjectID.IsZero() {
+		l[LabelProject] = req.ProjectID.String()
+	}
 	return l
 }
 

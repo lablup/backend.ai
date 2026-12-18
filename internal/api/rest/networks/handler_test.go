@@ -22,12 +22,20 @@ import (
 
 // fakeOps answers every operation with one network and records the scopes of a scoped search.
 type fakeOps struct {
-	net    network.Network
-	scopes []network.Scope
-	input  network.SearchInput
+	net     network.Network
+	scopes  []network.Scope
+	input   network.SearchInput
+	created network.CreateInput
+	updated network.UpdateInput
 }
 
-func (f *fakeOps) Create(context.Context, network.CreateInput) (network.Network, error) {
+// Create checks the input as the store does.
+func (f *fakeOps) Create(_ context.Context, in network.CreateInput) (network.Network, error) {
+	if err := in.Validate(); err != nil {
+		return network.Network{}, err
+	}
+	f.created = in
+	f.net.AllowedScope = in.Scope()
 	return f.net, nil
 }
 
@@ -37,7 +45,15 @@ func (f *fakeOps) BulkGet(context.Context, []entity.NetworkID) (query.Partial[en
 	return query.Partial[entity.NetworkID, network.Network]{Successes: []network.Network{f.net}}, nil
 }
 
-func (f *fakeOps) Update(context.Context, entity.NetworkID, network.UpdateInput) (network.Network, error) {
+// Update checks the input as the store does.
+func (f *fakeOps) Update(_ context.Context, _ entity.NetworkID, in network.UpdateInput) (network.Network, error) {
+	if err := in.Validate(); err != nil {
+		return network.Network{}, err
+	}
+	f.updated = in
+	if in.AllowedScope != nil {
+		f.net.AllowedScope = *in.AllowedScope
+	}
 	return f.net, nil
 }
 
@@ -101,6 +117,40 @@ func TestEveryRouteAnswers(t *testing.T) {
 	} {
 		if rec := serve(t, ops, c); rec.Code != c.status {
 			t.Errorf("%s %s = %d (%s), want %d", c.method, c.path, rec.Code, rec.Body.String(), c.status)
+		}
+	}
+}
+
+func TestTheAllowedScopeIsCreatedUpdatedAndRead(t *testing.T) {
+	ops := newFake()
+	id, project := ops.net.ID.UUID().String(), ops.net.ProjectID.UUID().String()
+	rec := serve(t, ops, call{http.MethodPost, "/v2/networks", `{"project_id":"` + project + `","name":"n"}`, 0})
+	if rec.Code != http.StatusAccepted || ops.created.Scope() != network.AllowedIsolated || !strings.Contains(rec.Body.String(), `"allowed_scope":"isolated"`) {
+		t.Fatalf("create without a scope = %d %s, input %+v, want isolated", rec.Code, rec.Body.String(), ops.created)
+	}
+	rec = serve(t, ops, call{http.MethodPost, "/v2/networks", `{"project_id":"` + project + `","name":"n","allowed_scope":"project"}`, 0})
+	if rec.Code != http.StatusAccepted || ops.created.Scope() != network.AllowedProject || !strings.Contains(rec.Body.String(), `"allowed_scope":"project"`) {
+		t.Fatalf("create with the scope project = %d %s, input %+v", rec.Code, rec.Body.String(), ops.created)
+	}
+	rec = serve(t, ops, call{http.MethodPatch, "/v2/networks/" + id, `{"allowed_scope":"isolated"}`, 0})
+	if rec.Code != http.StatusOK || ops.updated.AllowedScope == nil || *ops.updated.AllowedScope != network.AllowedIsolated || ops.updated.Name != nil {
+		t.Fatalf("update of the scope only = %d %s, input %+v", rec.Code, rec.Body.String(), ops.updated)
+	}
+	if rec = serve(t, ops, call{http.MethodGet, "/v2/networks/" + id, "", 0}); !strings.Contains(rec.Body.String(), `"allowed_scope":"isolated"`) {
+		t.Errorf("get = %s, want the allowed scope", rec.Body.String())
+	}
+}
+
+func TestAnAllowedScopeOutsideTheEnumIsRejected(t *testing.T) {
+	ops := newFake()
+	id, project := ops.net.ID.UUID().String(), ops.net.ProjectID.UUID().String()
+	for _, c := range []call{
+		{http.MethodPost, "/v2/networks", `{"project_id":"` + project + `","name":"n","allowed_scope":"everyone"}`, http.StatusBadRequest},
+		{http.MethodPatch, "/v2/networks/" + id, `{"allowed_scope":"everyone"}`, http.StatusBadRequest},
+		{http.MethodPatch, "/v2/networks/" + id, `{"allowed_scope":""}`, http.StatusBadRequest},
+	} {
+		if rec := serve(t, ops, c); rec.Code != c.status {
+			t.Errorf("%s %s %s = %d (%s), want %d", c.method, c.path, c.body, rec.Code, rec.Body.String(), c.status)
 		}
 	}
 }

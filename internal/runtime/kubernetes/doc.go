@@ -35,6 +35,22 @@
 //   - TerminateKernel: deletes the Job, the Pod, the ResourceClaim, the PodGroup of the session
 //     and the environ Secret last. An absent object is success.
 //
+// Isolation: unless Options.DisableNetworkIsolation is set, the namespace has the NetworkPolicies
+// `bai-kernel-deny` (no ingress to the kernel Pods) and `bai-kernel-gateway` (ingress from
+// Options.GatewayNamespace), and each network has `np-<network id>`, which allows the kernel Pods
+// with the same network label, and for the allowed scope `project` the kernel Pods of the same
+// project. CreateKernel ensures the two namespace policies before it makes the Pod, the watch
+// routine ensures them again, and RepairNetwork converges the policy of a ready network.
+// PurgeNetwork deletes it. A session of more than one kernel has `ss-<session id>`, which lets its
+// kernel Pods connect; ReleaseKernel deletes it with the PodGroup. A policy is compared with the
+// cache of the NetworkPolicy informer, so one that is as wanted costs no request. While the deny
+// policy is absent, the isolated policy of each existing network is made before it. A Forbidden
+// request for a policy names the networkpolicies RBAC and the isolation switch. The sessions that
+// run are seeded the same way, and every sync period the watch routine deletes the policy of a
+// session with no kernel and makes the policy of a session of several kernels that has none, from
+// the cache. With the isolation off nothing is made, the policies are deleted and the cache has
+// no NetworkPolicy informer, so the cluster needs no networkpolicies list and watch permission.
+//
 // Observe answers from a cache that the routine of Runtime.Routine fills with informers on the
 // management labels (and on every PVC of the namespace, which the administrator prepares), which
 // keep only the fields the runtime reads (the transform is in the package informer); the Secrets

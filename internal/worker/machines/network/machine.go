@@ -40,8 +40,10 @@ type Runtime interface {
 	Loaded() bool
 	CreateNetwork(ctx context.Context, r network.Request) (network.Reply, error)
 	PurgeNetwork(ctx context.Context, t network.Target) error
-	// RepairNetwork creates the network in every environment that does not have it, and does
-	// nothing for the others. A rejection of an environment is the reply.
+	// RepairNetwork creates the network in every environment that does not have it, and makes the
+	// policy of the others what the allowed scope says (a change of the scope reaches the cluster
+	// at the next poll). It makes no kube API call for a network that is as wanted. A rejection of
+	// an environment is the reply.
 	RepairNetwork(ctx context.Context, r network.Request) (network.Reply, error)
 	// Observe returns the report of each network of targets; a network the runtime knows
 	// nothing of has the state absent. A network the runtime cannot answer for (an environment

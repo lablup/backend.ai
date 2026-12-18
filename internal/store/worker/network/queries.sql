@@ -131,7 +131,8 @@ LIMIT @lim;
 -- The ready networks that the Action has not checked within the poll interval and that no purge
 -- request ends. Every ready network is a candidate in each poll interval, so the cost grows with
 -- the number of networks: the batch limit and the interval bound it, and the check is one Observe
--- call for each environment of the batch.
+-- call for each environment of the batch, which reads the cache of the runtime (the policy of the
+-- network is compared with the cached one, so a network that is as wanted costs no kube API call).
 SELECT n.id
 FROM networks n
 WHERE n.state = 'ready' AND n.desired_state IS NULL AND NOT (n.id = ANY(@skip::uuid[]))
@@ -174,7 +175,7 @@ ORDER BY n.id
 LIMIT @lim;
 
 -- name: NetworksOf :many
-SELECT n.id, n.name, n.driver
+SELECT n.id, n.name, n.driver, n.allowed_scope, n.project_id
 FROM networks n
 WHERE n.id = ANY(@ids::uuid[]);
 

@@ -16,14 +16,41 @@ const MaxBulkItems = 100
 // MaxNameLength is the number of characters of the name of a network at most.
 const MaxNameLength = 128
 
+// AllowedScope is whose connections the Pods of a network accept.
+type AllowedScope string
+
+// The allowed scopes. A network with no scope accepts the connections of its own members only.
+const (
+	// AllowedIsolated accepts the connections of the members of the network.
+	AllowedIsolated AllowedScope = "isolated"
+	// AllowedProject accepts the connections of the members of the network and of the other kernels
+	// of its project.
+	AllowedProject AllowedScope = "project"
+)
+
+// AllowedScopes returns every allowed scope.
+func AllowedScopes() []AllowedScope { return []AllowedScope{AllowedIsolated, AllowedProject} }
+
+// Valid reports whether the scope is one of AllowedScopes.
+func (a AllowedScope) Valid() bool { return a == AllowedIsolated || a == AllowedProject }
+
+func validScope(op errcode.Operation, a AllowedScope) error {
+	if !a.Valid() {
+		return invalid(op, fmt.Sprintf("the allowed scope %q is not isolated or project", string(a)))
+	}
+	return nil
+}
+
 // Network is a network as the layers exchange it.
 type Network struct {
 	ID   entity.NetworkID
 	Name string
 	// Driver is the default network driver of the resource group the network was created with.
 	// It is fixed at the create; a session that joins the network does not check it.
-	Driver    string
-	ProjectID entity.ProjectID
+	Driver string
+	// AllowedScope is whose connections the network accepts.
+	AllowedScope AllowedScope
+	ProjectID    entity.ProjectID
 	// DomainID is the domain of the project.
 	DomainID     entity.DomainID
 	State        State
@@ -50,25 +77,49 @@ type CreateInput struct {
 	ProjectID       entity.ProjectID
 	Name            string
 	ResourceGroupID *entity.ResourceGroupID
+	// AllowedScope is the scope of the network; nil is AllowedIsolated.
+	AllowedScope *AllowedScope
+}
+
+// Scope returns the allowed scope of the network the input creates.
+func (in CreateInput) Scope() AllowedScope {
+	if in.AllowedScope == nil {
+		return AllowedIsolated
+	}
+	return *in.AllowedScope
 }
 
 // Validate checks the input.
-func (in CreateInput) Validate() error { return validName(errcode.Create, in.Name) }
+func (in CreateInput) Validate() error {
+	if err := validName(errcode.Create, in.Name); err != nil {
+		return err
+	}
+	return validScope(errcode.Create, in.Scope())
+}
 
 // UpdateInput is the input of an update. A field left out stays; at least one is set.
 type UpdateInput struct {
-	Name *string
+	Name         *string
+	AllowedScope *AllowedScope
 }
 
 // IsEmpty reports whether the input changes nothing.
-func (in UpdateInput) IsEmpty() bool { return in.Name == nil }
+func (in UpdateInput) IsEmpty() bool { return in.Name == nil && in.AllowedScope == nil }
 
 // Validate checks the input.
 func (in UpdateInput) Validate() error {
 	if in.IsEmpty() {
-		return invalid(errcode.Update, "set the name")
+		return invalid(errcode.Update, "set the name or the allowed scope")
 	}
-	return validName(errcode.Update, *in.Name)
+	if in.Name != nil {
+		if err := validName(errcode.Update, *in.Name); err != nil {
+			return err
+		}
+	}
+	if in.AllowedScope != nil {
+		return validScope(errcode.Update, *in.AllowedScope)
+	}
+	return nil
 }
 
 // UpdateItem is the id and the input of one update.
