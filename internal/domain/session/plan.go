@@ -36,14 +36,19 @@ type Defaults struct {
 	Priority             int32
 	IsPreemptible        bool
 	AgentSelectionPolicy AgentSelectionPolicy
+	// CudaShareUnitMemory is the memory in bytes of one cuda.shares. Zero is DefaultCudaShareUnitMemory.
+	CudaShareUnitMemory int64
 }
 
 // PlannedGroup is a kernel group with every value settled.
 type PlannedGroup struct {
-	Role            string
-	ReplicaCount    int32
-	ImageID         entity.ImageID
-	Resources       []SlotInput
+	Role         string
+	ReplicaCount int32
+	ImageID      entity.ImageID
+	Resources    []SlotInput
+	// CudaDevices is the number of whole devices each kernel of the group asks for, 0 for a
+	// request of memory.
+	CudaDevices     int32
 	Shmem           *int64
 	Environ         []EnvironInput
 	Mounts          []MountInput
@@ -166,6 +171,15 @@ func (in CreateInput) Resolve(d Defaults, profiles []Profile, name string) (Plan
 		if len(pg.Resources) == 0 {
 			return Plan{}, invalid(op, "no resource is given and no session profile sets one")
 		}
+		unit := d.CudaShareUnitMemory
+		if unit == 0 {
+			unit = DefaultCudaShareUnitMemory
+		}
+		gpu, err := ConvertGPUSlots(pg.Resources, unit)
+		if err != nil {
+			return Plan{}, err
+		}
+		pg.Resources, pg.CudaDevices = gpu.Slots, gpu.Devices
 		if len(pg.Environ) == 0 {
 			for _, pr := range profiles {
 				if len(pr.Environ) > 0 {

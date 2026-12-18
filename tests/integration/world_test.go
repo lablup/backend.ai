@@ -231,7 +231,7 @@ func (fakeFactory) Build(_ context.Context, reg executionenvironment.Registratio
 	e.SetNodes(agent.Report{
 		Name: executionenvironment.ClusterAgentName(reg.Name, "local"), Status: agent.StatusAlive,
 		Architecture: environment.FakeArchitecture, Version: environment.FakeVersion,
-		Capacities: []agent.Capacity{{SlotName: "cpu", Capacity: "8"}, {SlotName: "mem", Capacity: "17179869184"}, {SlotName: "cuda.device", Capacity: "0"}},
+		Capacities: []agent.Capacity{{SlotName: "cpu", Capacity: "8"}, {SlotName: "mem", Capacity: "17179869184"}},
 	})
 	return e, nil
 }
@@ -356,7 +356,8 @@ func newWorldWith(t *testing.T, o worldOptions) *world {
 	storagePolicy := idOf(t, w.send(http.MethodPost, "/storage-policies", `{"name":"default","permissions":["create","delete","mount_in_session"]}`, http.StatusCreated))
 	admin := idOf(t, w.send(http.MethodPost, "/users", fmt.Sprintf(`{"domain_id":%q,"username":"admin","email":"admin@example.com","password":"Passw0rd!x","role":"superadmin","resource_policy_id":%q,"storage_policy_id":%q}`, domain, policy, storagePolicy), http.StatusCreated))
 	auth.set(entity.NewID[entity.UserKind](uuid.MustParse(admin)))
-	for _, slot := range []string{`{"slot_name":"cpu","slot_type":"count"}`, `{"slot_name":"mem","slot_type":"bytes"}`, `{"slot_name":"cuda.device","slot_type":"count"}`} {
+	// The migration 0063 makes the slot type cuda.mem.
+	for _, slot := range []string{`{"slot_name":"cpu","slot_type":"count"}`, `{"slot_name":"mem","slot_type":"bytes"}`} {
 		w.send(http.MethodPost, "/resource-slot-types", slot, http.StatusCreated)
 	}
 	w.group = idOf(t, w.send(http.MethodPost, "/resource-groups", `{"name":"default","is_default":true}`, http.StatusCreated))

@@ -187,6 +187,10 @@ type SchedulingProfile implements Node {
   """
   defaultAgentSelectionPolicy: AgentSelectionPolicy!
   """
+  Memory in bytes that one `cuda.shares` of a session request stands for.
+  """
+  cudaShareUnitMemory: BigInt!
+  """
   The timeout and the number of retries of each step of a session.
   """
   handlerOptions: JSON!
@@ -337,6 +341,10 @@ input CreateSchedulingProfileInput {
   """
   defaultAgentSelectionPolicy: AgentSelectionPolicy = null
   """
+  Memory in bytes that one `cuda.shares` of a session request stands for. Default 2147483648 (2 GiB).
+  """
+  cudaShareUnitMemory: BigInt = null @goTag(key: "validate", value: "omitnil,min=1")
+  """
   The timeout and the number of retries of each step of a session.
   """
   handlerOptions: JSON = null
@@ -464,6 +472,10 @@ input UpdateSchedulingProfileInput {
   The policy of a session that names an agent and gives none.
   """
   defaultAgentSelectionPolicy: AgentSelectionPolicy = null
+  """
+  Memory in bytes that one `cuda.shares` of a session request stands for. Default 2147483648 (2 GiB).
+  """
+  cudaShareUnitMemory: BigInt = null @goTag(key: "validate", value: "omitnil,min=1")
   """
   The timeout and the number of retries of each step of a session.
   """

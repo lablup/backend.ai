@@ -3,8 +3,12 @@
 # (BEP-1099). The cluster is a kind cluster of Kubernetes 1.37 with the Workload API
 # and gang scheduling (PodGroup) enabled. `up` installs the manifests of deploy/k8s/:
 # the kernel namespace (Pod Security baseline), the ServiceAccount of the Manager
-# worker, its Role and ClusterRole, and a ReadWriteMany volume
-# (PV and PVC `bai-volume-<volume id>`) backed by a host directory.
+# worker, its Role and ClusterRole, a ReadWriteMany volume
+# (PV and PVC `bai-volume-<volume id>`) backed by a host directory, and a fake GPU: the
+# example DRA driver (deploy/k8s/local/dra-example-driver.yaml) that publishes one device
+# of 80Gi memory with allowMultipleAllocations and the DeviceClass gpu.nvidia.com. A session
+# that asks `cuda.mem` runs on it without a GPU. `up` pulls the driver image
+# registry.k8s.io/dra-example-driver/dra-example-driver.
 #
 # Subcommands:
 #   up          create the cluster and install the manifests
@@ -146,6 +150,18 @@ prepare_volume_dir() {
 	chmod 0777 "$volume_dir/$volume_id"
 }
 
+# wait_gpu_slice waits until the fake GPU driver has published the ResourceSlice of a device.
+wait_gpu_slice() {
+	local _
+	for _ in $(seq 1 60); do
+		if [ -n "$(kc get resourceslices -o jsonpath='{.items[?(@.spec.driver=="gpu.nvidia.com")].metadata.name}')" ]; then
+			return 0
+		fi
+		sleep 2
+	done
+	die "the fake GPU driver published no ResourceSlice"
+}
+
 up() {
 	require docker
 	require kind
@@ -166,6 +182,9 @@ up() {
 	kc apply -f "$manifests/rbac.yaml"
 	kc apply -f "$work/volume.yaml"
 	kc wait --for=jsonpath='{.status.phase}'=Bound "pvc/bai-volume-$volume_id" -n "$namespace" --timeout=60s
+	kc apply -f "$manifests/local/dra-example-driver.yaml"
+	kc rollout status daemonset/dra-example-driver-kubeletplugin -n dra-example-driver --timeout=180s
+	wait_gpu_slice
 	echo "cluster $cluster is up. Print the Manager worker settings with: $0 env"
 }
 

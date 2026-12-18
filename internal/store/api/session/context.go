@@ -187,6 +187,7 @@ func groupDefaults(rg sqlgen.GetCreateResourceGroupRow) session.Defaults {
 	return session.Defaults{
 		Tier: rg.DefaultTier.Int32, Priority: rg.DefaultPriority.Int32, IsPreemptible: rg.DefaultIsPreemptible.Bool,
 		AgentSelectionPolicy: session.AgentSelectionPolicy(rg.DefaultAgentSelectionPolicy.String),
+		CudaShareUnitMemory:  rg.CudaShareUnitMemory.Int64,
 	}
 }
 

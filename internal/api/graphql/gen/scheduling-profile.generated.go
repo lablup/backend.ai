@@ -938,6 +938,29 @@ func (ec *executionContext) fieldContext_SchedulingProfile_defaultAgentSelection
 	return graphql.NewScalarFieldContext("SchedulingProfile", field, false, false, "AgentSelectionPolicy")
 }
 
+func (ec *executionContext) _SchedulingProfile_cudaShareUnitMemory(ctx context.Context, field graphql.CollectedField, obj *SchedulingProfile) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SchedulingProfile_cudaShareUnitMemory(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CudaShareUnitMemory, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNBigInt2int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SchedulingProfile_cudaShareUnitMemory(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SchedulingProfile", field, false, false, "BigInt")
+}
+
 func (ec *executionContext) _SchedulingProfile_handlerOptions(ctx context.Context, field graphql.CollectedField, obj *SchedulingProfile) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -1554,7 +1577,7 @@ func (ec *executionContext) unmarshalInputCreateSchedulingProfileInput(ctx conte
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "scheduler", "schedulerSettings", "agentSelector", "agentSelectorSettings", "pendingTimeoutSeconds", "allowFractionalResourceFragmentation", "defaultTier", "defaultPriority", "defaultIsPreemptible", "defaultAgentSelectionPolicy", "handlerOptions", "preemption", "fairShare", "deployment"}
+	fieldsInOrder := [...]string{"name", "scheduler", "schedulerSettings", "agentSelector", "agentSelectorSettings", "pendingTimeoutSeconds", "allowFractionalResourceFragmentation", "defaultTier", "defaultPriority", "defaultIsPreemptible", "defaultAgentSelectionPolicy", "cudaShareUnitMemory", "handlerOptions", "preemption", "fairShare", "deployment"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -1638,6 +1661,13 @@ func (ec *executionContext) unmarshalInputCreateSchedulingProfileInput(ctx conte
 				return it, err
 			}
 			it.DefaultAgentSelectionPolicy = data
+		case "cudaShareUnitMemory":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("cudaShareUnitMemory"))
+			data, err := ec.unmarshalOBigInt2ᚖint64(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.CudaShareUnitMemory = data
 		case "handlerOptions":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("handlerOptions"))
 			data, err := ec.unmarshalOJSON2interface(ctx, v)
@@ -2331,7 +2361,7 @@ func (ec *executionContext) unmarshalInputUpdateSchedulingProfileInput(ctx conte
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "scheduler", "schedulerSettings", "agentSelector", "agentSelectorSettings", "pendingTimeoutSeconds", "allowFractionalResourceFragmentation", "defaultTier", "defaultPriority", "defaultIsPreemptible", "defaultAgentSelectionPolicy", "handlerOptions", "preemption", "fairShare", "deployment"}
+	fieldsInOrder := [...]string{"name", "scheduler", "schedulerSettings", "agentSelector", "agentSelectorSettings", "pendingTimeoutSeconds", "allowFractionalResourceFragmentation", "defaultTier", "defaultPriority", "defaultIsPreemptible", "defaultAgentSelectionPolicy", "cudaShareUnitMemory", "handlerOptions", "preemption", "fairShare", "deployment"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -2415,6 +2445,13 @@ func (ec *executionContext) unmarshalInputUpdateSchedulingProfileInput(ctx conte
 				return it, err
 			}
 			it.DefaultAgentSelectionPolicy = data
+		case "cudaShareUnitMemory":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("cudaShareUnitMemory"))
+			data, err := ec.unmarshalOBigInt2ᚖint64(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.CudaShareUnitMemory = data
 		case "handlerOptions":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("handlerOptions"))
 			data, err := ec.unmarshalOJSON2interface(ctx, v)
@@ -2847,6 +2884,11 @@ func (ec *executionContext) _SchedulingProfile(ctx context.Context, sel ast.Sele
 			}
 		case "defaultAgentSelectionPolicy":
 			out.Values[i] = ec._SchedulingProfile_defaultAgentSelectionPolicy(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "cudaShareUnitMemory":
+			out.Values[i] = ec._SchedulingProfile_cudaShareUnitMemory(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}

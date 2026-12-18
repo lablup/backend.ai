@@ -149,7 +149,7 @@ func kernelGroupResponse(g session.KernelGroup) gen.KernelGroup {
 	out := gen.KernelGroup{
 		Id: g.ID.UUID(), SessionId: g.SessionID.UUID(), Role: g.Role, ReplicaCount: int(g.ReplicaCount),
 		ImageName: g.ImageName, Architecture: g.Architecture, StartupCommand: g.StartupCommand,
-		BootstrapScript: g.BootstrapScript, PreopenPorts: make([]int, len(g.PreopenPorts)), CreatedAt: g.CreatedAt,
+		BootstrapScript: g.BootstrapScript, PreopenPorts: make([]int, len(g.PreopenPorts)), CudaDevices: int(g.CudaDevices), CreatedAt: g.CreatedAt,
 	}
 	for i, p := range g.PreopenPorts {
 		out.PreopenPorts[i] = int(p)

@@ -32,7 +32,7 @@ The mapping table is configuration and is not put in code. The same slot maps to
 
 | Slot | Mapping |
 |---|---|
-| `cuda.device` | DRA driver `gpu.nvidia.com` |
+| `cuda.mem` | DRA driver `gpu.nvidia.com`. A memory share requests a device memory capacity, whole devices use `ExactCount` |
 | `rngd.device` | DRA driver `npu.furiosa.ai`, device plugin while it is alpha |
 | Other slots | Set in the configuration |
 

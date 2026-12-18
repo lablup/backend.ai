@@ -42,11 +42,12 @@ SET region = @region, addr = @addr, public_host = @public_host, architecture = @
 WHERE id = @id;
 
 -- name: UpsertAgentCapacities :execrows
-INSERT INTO agent_resources (agent_id, resource_slot_type_id, capacity)
-SELECT @agent_id::uuid, rst.id, c.capacity
-FROM jsonb_to_recordset(@slots::jsonb) AS c(slot_name text, capacity numeric)
+INSERT INTO agent_resources (agent_id, resource_slot_type_id, capacity, device_count, device_memory)
+SELECT @agent_id::uuid, rst.id, c.capacity, c.device_count, c.device_memory
+FROM jsonb_to_recordset(@slots::jsonb) AS c(slot_name text, capacity numeric, device_count integer, device_memory numeric)
 JOIN resource_slot_types rst ON rst.slot_name = c.slot_name
-ON CONFLICT (agent_id, resource_slot_type_id) DO UPDATE SET capacity = EXCLUDED.capacity, updated_at = now();
+ON CONFLICT (agent_id, resource_slot_type_id) DO UPDATE
+SET capacity = EXCLUDED.capacity, device_count = EXCLUDED.device_count, device_memory = EXCLUDED.device_memory, updated_at = now();
 
 -- name: DeleteVacantAgentResources :exec
 DELETE FROM agent_resources ar

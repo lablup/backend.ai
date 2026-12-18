@@ -13,6 +13,46 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
+const computeAgentDevices = `-- name: ComputeAgentDevices :many
+SELECT r.agent_id, r.device_count, r.device_memory::text AS device_memory, agent_free_cuda_devices(r.agent_id) AS free_devices
+FROM agent_resources r
+WHERE r.agent_id = ANY($1::uuid[]) AND r.device_count IS NOT NULL
+`
+
+type ComputeAgentDevicesRow struct {
+	AgentID      entity.AgentID
+	DeviceCount  pgtype.Int4
+	DeviceMemory string
+	FreeDevices  int32
+}
+
+// The devices of the agents that report them: the number, the memory of one device and the
+// number that no kernel holds.
+func (q *Queries) ComputeAgentDevices(ctx context.Context, db DBTX, agentIds []uuid.UUID) ([]ComputeAgentDevicesRow, error) {
+	rows, err := db.Query(ctx, computeAgentDevices, agentIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ComputeAgentDevicesRow{}
+	for rows.Next() {
+		var i ComputeAgentDevicesRow
+		if err := rows.Scan(
+			&i.AgentID,
+			&i.DeviceCount,
+			&i.DeviceMemory,
+			&i.FreeDevices,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const computeAgentFree = `-- name: ComputeAgentFree :many
 SELECT r.agent_id, t.slot_name, (r.capacity - r.prereserved - r.reserved - r.used)::text AS free
 FROM agent_resources r
@@ -177,9 +217,9 @@ func (q *Queries) CreateKernel(ctx context.Context, db DBTX, arg CreateKernelPar
 }
 
 const createKernelGroup = `-- name: CreateKernelGroup :one
-INSERT INTO kernel_groups (session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports)
+INSERT INTO kernel_groups (session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, cuda_devices)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
-    $8, $9, $10::integer[])
+    $8, $9, $10::integer[], $11)
 RETURNING id
 `
 
@@ -194,6 +234,7 @@ type CreateKernelGroupParams struct {
 	StartupCommand  pgtype.Text
 	BootstrapScript pgtype.Text
 	PreopenPorts    []int32
+	CudaDevices     int32
 }
 
 func (q *Queries) CreateKernelGroup(ctx context.Context, db DBTX, arg CreateKernelGroupParams) (uuid.UUID, error) {
@@ -208,6 +249,7 @@ func (q *Queries) CreateKernelGroup(ctx context.Context, db DBTX, arg CreateKern
 		arg.StartupCommand,
 		arg.BootstrapScript,
 		arg.PreopenPorts,
+		arg.CudaDevices,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -559,7 +601,8 @@ func (q *Queries) GetCreateProject(ctx context.Context, db DBTX, id entity.Proje
 
 const getCreateResourceGroup = `-- name: GetCreateResourceGroup :one
 SELECT rg.id, rg.is_active, rg.use_host_network, rg.allowed_session_types, rg.session_profile_id,
-    sp.default_tier, sp.default_priority, sp.default_is_preemptible, sp.default_agent_selection_policy, sp.handler_options
+    sp.default_tier, sp.default_priority, sp.default_is_preemptible, sp.default_agent_selection_policy, sp.handler_options,
+    sp.cuda_share_unit_memory
 FROM resource_groups rg
 LEFT JOIN scheduling_profiles sp ON sp.id = rg.scheduling_profile_id
 WHERE rg.id = $1
@@ -576,6 +619,7 @@ type GetCreateResourceGroupRow struct {
 	DefaultIsPreemptible        pgtype.Bool
 	DefaultAgentSelectionPolicy pgtype.Text
 	HandlerOptions              []byte
+	CudaShareUnitMemory         pgtype.Int8
 }
 
 func (q *Queries) GetCreateResourceGroup(ctx context.Context, db DBTX, id entity.ResourceGroupID) (GetCreateResourceGroupRow, error) {
@@ -592,6 +636,7 @@ func (q *Queries) GetCreateResourceGroup(ctx context.Context, db DBTX, id entity
 		&i.DefaultIsPreemptible,
 		&i.DefaultAgentSelectionPolicy,
 		&i.HandlerOptions,
+		&i.CudaShareUnitMemory,
 	)
 	return i, err
 }
@@ -980,7 +1025,7 @@ func (q *Queries) ListKernelGroupOwners(ctx context.Context, db DBTX, ids []uuid
 }
 
 const listKernelGroups = `-- name: ListKernelGroups :many
-SELECT id, session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, created_at
+SELECT id, session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, cuda_devices, created_at
 FROM kernel_groups
 WHERE session_id = ANY($1::uuid[])
 ORDER BY session_id, (role = 'main') DESC, role
@@ -998,6 +1043,7 @@ type ListKernelGroupsRow struct {
 	StartupCommand  pgtype.Text
 	BootstrapScript pgtype.Text
 	PreopenPorts    []int32
+	CudaDevices     int32
 	CreatedAt       pgtype.Timestamptz
 }
 
@@ -1022,6 +1068,7 @@ func (q *Queries) ListKernelGroups(ctx context.Context, db DBTX, sessionIds []uu
 			&i.StartupCommand,
 			&i.BootstrapScript,
 			&i.PreopenPorts,
+			&i.CudaDevices,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err

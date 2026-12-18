@@ -36,6 +36,7 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (schedulingprofile.Pr
 		DefaultPriority:                          int4(in.DefaultPriority),
 		DefaultIsPreemptible:                     boolean(in.DefaultIsPreemptible),
 		DefaultAgentSelectionPolicy:              policyText(in.DefaultAgentSelectionPolicy),
+		CudaShareUnitMemory:                      bigint(in.CudaShareUnitMemory),
 		HandlerOptions:                           settingsJSON(in.HandlerOptions),
 		DeploymentDefaultAgentSelectionPolicy:    policyText(in.Deployment.DefaultAgentSelectionPolicy),
 		DeploymentDefaultDeployingTimeoutSeconds: int4(in.Deployment.DefaultDeployingTimeoutSeconds),
@@ -91,6 +92,7 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[scheduli
 		DefaultPriority:                          int4(in.DefaultPriority),
 		DefaultIsPreemptible:                     boolean(in.DefaultIsPreemptible),
 		DefaultAgentSelectionPolicy:              policyText(in.DefaultAgentSelectionPolicy),
+		CudaShareUnitMemory:                      bigint(in.CudaShareUnitMemory),
 		DeploymentDefaultAgentSelectionPolicy:    policyText(in.Deployment.DefaultAgentSelectionPolicy),
 		DeploymentDefaultDeployingTimeoutSeconds: int4(in.Deployment.DefaultDeployingTimeoutSeconds),
 		DeploymentRouteCleanupTargetStatuses:     statusNames(in.Deployment.RouteCleanupTargetStatuses),
@@ -227,6 +229,13 @@ func int4(v *int) pgtype.Int4 {
 		return pgtype.Int4{}
 	}
 	return pgtype.Int4{Int32: int32(*v), Valid: true}
+}
+
+func bigint(v *int64) pgtype.Int8 {
+	if v == nil {
+		return pgtype.Int8{}
+	}
+	return pgtype.Int8{Int64: *v, Valid: true}
 }
 
 func float8(v *float64) pgtype.Float8 {

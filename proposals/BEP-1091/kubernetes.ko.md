@@ -32,7 +32,7 @@ Kubernetes 는 DRA 를 기본으로 하고, 제조사 DRA driver 가 없거나 a
 
 | slot | 대응 |
 |---|---|
-| `cuda.device` | DRA driver `gpu.nvidia.com` |
+| `cuda.mem` | DRA driver `gpu.nvidia.com`. 메모리 분할은 장치 메모리 capacity 요청, 장치 단위는 `ExactCount` |
 | `rngd.device` | DRA driver `npu.furiosa.ai`, alpha 인 동안 device plugin |
 | 그 밖의 slot | 설정에서 정함 |
 

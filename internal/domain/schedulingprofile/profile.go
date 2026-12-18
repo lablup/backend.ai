@@ -106,12 +106,14 @@ type Profile struct {
 	DefaultPriority                      int
 	DefaultIsPreemptible                 bool
 	DefaultAgentSelectionPolicy          AgentSelectionPolicy
-	HandlerOptions                       entityext.Settings
-	Preemption                           Preemption
-	FairShare                            FairShare
-	Deployment                           Deployment
-	CreatedAt                            time.Time
-	UpdatedAt                            time.Time
+	// CudaShareUnitMemory is the memory in bytes that one cuda.shares of a request stands for.
+	CudaShareUnitMemory int64
+	HandlerOptions      entityext.Settings
+	Preemption          Preemption
+	FairShare           FairShare
+	Deployment          Deployment
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
 }
 
 // Type is the entity type of a scheduling profile.

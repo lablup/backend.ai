@@ -141,6 +141,10 @@ type KernelGroup implements Node {
   """
   preopenPorts: [Int!]!
   """
+  Number of whole GPU devices each kernel of the group asks for. 0 is a request of the memory of the slot `cuda.mem`.
+  """
+  cudaDevices: Int!
+  """
   Time the group was created.
   """
   createdAt: DateTime!

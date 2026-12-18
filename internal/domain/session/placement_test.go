@@ -108,3 +108,97 @@ func TestComputeInputValidate(t *testing.T) {
 	in = session.ComputeInput{ClusterMode: "x", Kernels: make([]session.ComputeKernel, 1)}
 	wantInvalid(t, in.Validate())
 }
+
+// gpuNode is a node whose GPU has devices of the given memory, of which freeDevices are not held.
+func gpuNode(last byte, free session.Quantities, freeDevices int32, memory int64) session.PlacementNode {
+	n := node(last, "x86_64", false, free)
+	n.Devices = &session.PlacementDevices{Memory: big.NewRat(memory, 1), Free: freeDevices}
+	return n
+}
+
+func TestAMemoryShareIsAtMostTheMemoryOfOneDevice(t *testing.T) {
+	// The node has 2 devices of 40 and a free memory of 80 in sum, which is no room for a share of 50.
+	p := session.Placement{Nodes: []session.PlacementNode{gpuNode(1, qty("cuda.mem", 80), 2, 40)}}
+	arch := []string{"x86_64"}
+	if _, ok := p.Pick(session.PlacementRequest{Demand: qty("cuda.mem", 40), Share: big.NewRat(40, 1), Architectures: arch}); !ok {
+		t.Error("a share of one whole device's memory was refused")
+	}
+	req := session.PlacementRequest{Demand: qty("cuda.mem", 50), Share: big.NewRat(50, 1), Architectures: arch}
+	if _, ok := p.Pick(req); ok {
+		t.Error("a share over the memory of one device was accepted")
+	}
+	if got := p.Shortfall(req); got["cuda.mem"].Cmp(big.NewRat(10, 1)) != 0 {
+		t.Errorf("shortfall = %v, want 10 of cuda.mem, the excess over one device", got)
+	}
+}
+
+func TestWholeDevicesNeedFreeDevicesAndTakeTheirMemory(t *testing.T) {
+	arch := []string{"x86_64"}
+	p := session.Placement{Nodes: []session.PlacementNode{
+		node(1, "x86_64", false, qty("cpu", 8)),
+		gpuNode(2, qty("cpu", 8, "cuda.mem", 80), 1, 40),
+		gpuNode(3, qty("cpu", 8, "cuda.mem", 160), 2, 40),
+	}}
+	req := session.PlacementRequest{Demand: qty("cpu", 1, "cuda.mem", 0), Devices: 2, Architectures: arch}
+	got, ok := p.Pick(req)
+	if !ok || got.ID[15] != 3 {
+		t.Fatalf("picked %v, %v; want the node with 2 free devices", got.ID, ok)
+	}
+	req.Devices = 3
+	if _, ok := p.Pick(req); ok {
+		t.Error("3 devices fit nodes that have 0, 1 and 2 free")
+	}
+	if got := p.Shortfall(req); got[session.ShortCudaDevices].Cmp(big.NewRat(1, 1)) != 0 {
+		t.Errorf("shortfall = %v, want 1 device from the closest node", got)
+	}
+}
+
+func TestWholeDevicesAreShortOfMemoryWhenTheSlotHasNoRoom(t *testing.T) {
+	// The devices are free by count, but memory shares hold the memory of the slot.
+	p := session.Placement{Nodes: []session.PlacementNode{gpuNode(1, qty("cuda.mem", 40), 2, 40)}}
+	req := session.PlacementRequest{Demand: qty("cuda.mem", 0), Devices: 2, Architectures: []string{"x86_64"}}
+	if _, ok := p.Pick(req); ok {
+		t.Fatal("2 devices of 40 fit a free memory of 40")
+	}
+	if got := p.Shortfall(req); got["cuda.mem"].Cmp(big.NewRat(40, 1)) != 0 {
+		t.Errorf("shortfall = %v, want 40 of cuda.mem", got)
+	}
+}
+
+func TestFitOfWholeDevicesTakesTheDevicesOfTheNode(t *testing.T) {
+	p := session.Placement{Nodes: []session.PlacementNode{gpuNode(1, qty("cuda.mem", 80), 2, 40)}}
+	kernels := []session.FitKernel{
+		{Demand: qty("cuda.mem", 0), Architecture: "x86_64", Devices: 1},
+		{Demand: qty("cuda.mem", 0), Architecture: "x86_64", Devices: 1},
+		{Demand: qty("cuda.mem", 0), Architecture: "x86_64", Devices: 1},
+	}
+	single, err := session.Fit(p, session.SingleNode, false, kernels[:2])
+	if err != nil || !single[0].Success || !single[1].Success {
+		t.Fatalf("single node of 2 kernels of 1 device = %+v, %v, want both to fit 2 devices", single, err)
+	}
+	single, err = session.Fit(p, session.SingleNode, false, kernels)
+	if err != nil || single[0].Success {
+		t.Fatalf("single node of 3 kernels = %+v, %v, want none to fit 2 devices", single, err)
+	}
+	multi, err := session.Fit(p, session.MultiNode, false, kernels)
+	if err != nil || !multi[0].Success || !multi[1].Success || multi[2].Success {
+		t.Fatalf("multi node = %+v, %v, want the first two kernels to take the 2 devices one after another", multi, err)
+	}
+}
+
+func TestAShareKernelAndADeviceKernelOfOneSession(t *testing.T) {
+	p := session.Placement{Nodes: []session.PlacementNode{gpuNode(1, qty("cuda.mem", 80), 2, 40)}}
+	kernels := []session.FitKernel{
+		{Demand: qty("cuda.mem", 0), Architecture: "x86_64", Devices: 1},
+		{Demand: qty("cuda.mem", 30), Architecture: "x86_64"},
+	}
+	out, err := session.Fit(p, session.SingleNode, false, kernels)
+	if err != nil || !out[0].Success {
+		t.Fatalf("Fit = %+v, %v, want the 40 of the device and the share of 30 to fit 80", out, err)
+	}
+	kernels[1].Demand = qty("cuda.mem", 45)
+	out, err = session.Fit(p, session.SingleNode, false, kernels)
+	if err != nil || out[0].Success {
+		t.Fatalf("Fit = %+v, %v, want a share of 45 over one device of 40 to fail the session", out, err)
+	}
+}

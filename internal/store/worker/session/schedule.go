@@ -97,6 +97,9 @@ func (a *applying) place(ctx context.Context, row sqlgen.LockSessionsRow) (bool,
 	return true, nil
 }
 
+// assignment is the kernels of a session and the agent of each, in order.
+type assignment struct{ kernels, agents []uuid.UUID }
+
 // placing places the kernels of one session in the transaction of its savepoint.
 type placing struct {
 	q       *sqlgen.Queries
@@ -107,7 +110,8 @@ type placing struct {
 	to      session.State
 }
 
-// run checks the limits, finds the agents, reserves and assigns. It returns the kernels it
+// run finds the agents, checks the limits, reserves and assigns. The limits are checked after
+// the agents are found, since the quantity of whole devices is the device memory of the agent. It returns the kernels it
 // assigned, and false with nothing written when the session waits.
 func (p placing) run(ctx context.Context) ([]uuid.UUID, bool, error) {
 	ks, err := p.q.SessionKernels(ctx, p.tx, []uuid.UUID{p.row.ID.UUID()})
@@ -123,12 +127,12 @@ func (p placing) run(ctx context.Context) ([]uuid.UUID, bool, error) {
 	if len(kernels) == 0 {
 		return nil, false, nil
 	}
-	within, err := p.withinLimits(ctx, kernels)
-	if err != nil || !within {
-		return nil, false, err
-	}
 	agents, ok, err := p.agents(ctx, kernels)
 	if err != nil || !ok {
+		return nil, false, err
+	}
+	within, err := p.withinLimits(ctx, kernels, agents)
+	if err != nil || !within {
 		return nil, false, err
 	}
 	if p.row.ClusterMode == string(session.SingleNode) {
@@ -209,8 +213,9 @@ func (p placing) findAgent(ctx context.Context, kernels []uuid.UUID, strict bool
 
 // withinLimits reports whether the session, with the sessions that hold resources, stays within
 // the limits of every resource policy that applies to it: the policy of its user, its project
-// and its domain, for every resource group together and for its resource group.
-func (p placing) withinLimits(ctx context.Context, kernels []uuid.UUID) (bool, error) {
+// and its domain, for every resource group together and for its resource group. agents is the
+// agent of each kernel.
+func (p placing) withinLimits(ctx context.Context, kernels, agents []uuid.UUID) (bool, error) {
 	policies, err := p.q.ApplicablePolicies(ctx, p.tx, sqlgen.ApplicablePoliciesParams{
 		UserID: nullUUID(p.row.UserID), ResourceGroupID: p.row.ResourceGroupID, ProjectID: p.row.ProjectID,
 	})
@@ -222,7 +227,7 @@ func (p placing) withinLimits(ctx context.Context, kernels []uuid.UUID) (bool, e
 		if pol.PerGroup {
 			rg = uuid.NullUUID{UUID: p.row.ResourceGroupID.UUID(), Valid: true}
 		}
-		exceeded, err := p.exceeds(ctx, pol, rg, kernels)
+		exceeded, err := p.exceeds(ctx, pol, rg, assignment{kernels: kernels, agents: agents})
 		if err != nil {
 			return false, err
 		}
@@ -233,7 +238,8 @@ func (p placing) withinLimits(ctx context.Context, kernels []uuid.UUID) (bool, e
 	return true, nil
 }
 
-func (p placing) exceeds(ctx context.Context, pol sqlgen.ApplicablePoliciesRow, rg uuid.NullUUID, kernels []uuid.UUID) (bool, error) {
+// exceeds checks one policy against the kernels, each with its agent.
+func (p placing) exceeds(ctx context.Context, pol sqlgen.ApplicablePoliciesRow, rg uuid.NullUUID, a assignment) (bool, error) {
 	holding := holdingStates()
 	scope := pol.ScopeID.UUID()
 	var exceeded bool
@@ -241,14 +247,14 @@ func (p placing) exceeds(ctx context.Context, pol sqlgen.ApplicablePoliciesRow, 
 	switch pol.Scope {
 	case scopeUser:
 		id := entity.NewID[entity.UserKind](scope)
-		exceeded, err = p.q.UserExceeds(ctx, p.tx, sqlgen.UserExceedsParams{ScopeID: &id, ResourceGroupID: rg, Holding: holding, KernelIds: kernels, PolicyID: pol.PolicyID})
+		exceeded, err = p.q.UserExceeds(ctx, p.tx, sqlgen.UserExceedsParams{ScopeID: &id, ResourceGroupID: rg, Holding: holding, KernelIds: a.kernels, AgentIds: a.agents, PolicyID: pol.PolicyID})
 	case scopeProject:
 		exceeded, err = p.q.ProjectExceeds(ctx, p.tx, sqlgen.ProjectExceedsParams{
-			ScopeID: entity.NewID[entity.ProjectKind](scope), ResourceGroupID: rg, Holding: holding, KernelIds: kernels, PolicyID: pol.PolicyID,
+			ScopeID: entity.NewID[entity.ProjectKind](scope), ResourceGroupID: rg, Holding: holding, KernelIds: a.kernels, AgentIds: a.agents, PolicyID: pol.PolicyID,
 		})
 	case scopeDomain:
 		exceeded, err = p.q.DomainExceeds(ctx, p.tx, sqlgen.DomainExceedsParams{
-			ScopeID: entity.NewID[entity.DomainKind](scope), ResourceGroupID: rg, Holding: holding, KernelIds: kernels, PolicyID: pol.PolicyID,
+			ScopeID: entity.NewID[entity.DomainKind](scope), ResourceGroupID: rg, Holding: holding, KernelIds: a.kernels, AgentIds: a.agents, PolicyID: pol.PolicyID,
 		})
 	default:
 		return false, fmt.Errorf("unknown scope %q of a resource policy", pol.Scope)

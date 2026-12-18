@@ -168,10 +168,13 @@ func (s *Store) applyColumns(ctx context.Context, tx pgx.Tx, id entity.AgentID, 
 // type has is invalid input.
 func (s *Store) applyCapacities(ctx context.Context, tx pgx.Tx, id entity.AgentID, caps []agent.Capacity) error {
 	names := make([]string, len(caps))
-	slots := make([]map[string]string, len(caps))
+	slots := make([]capacityRow, len(caps))
 	for i, c := range caps {
 		names[i] = c.SlotName
-		slots[i] = map[string]string{"slot_name": c.SlotName, "capacity": c.Capacity}
+		slots[i] = capacityRow{SlotName: c.SlotName, Capacity: c.Capacity}
+		if c.Devices != nil {
+			slots[i].DeviceCount, slots[i].DeviceMemory = &c.Devices.Count, &c.Devices.Memory
+		}
 	}
 	unknown, err := s.q.UnknownSlotNames(ctx, tx, names)
 	if err != nil {
@@ -189,6 +192,14 @@ func (s *Store) applyCapacities(ctx context.Context, tx pgx.Tx, id entity.AgentI
 	}
 	err = s.q.DeleteVacantAgentResources(ctx, tx, sqlgen.DeleteVacantAgentResourcesParams{AgentID: id, SlotNames: names})
 	return db.TranslateError(err, agent.Type(), errcode.Update)
+}
+
+// capacityRow is a row of the capacities JSON of UpsertAgentCapacities.
+type capacityRow struct {
+	SlotName     string  `json:"slot_name"`
+	Capacity     string  `json:"capacity"`
+	DeviceCount  *int32  `json:"device_count"`
+	DeviceMemory *string `json:"device_memory"`
 }
 
 // applyImages applies the image list of a report. The relation of an image keeps the time of

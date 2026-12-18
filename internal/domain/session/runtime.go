@@ -65,16 +65,23 @@ type KernelMount struct {
 // EnvironmentID is the execution environment of the agent the kernel is placed on, nil for an
 // agent no environment reported: the worker sends the request to the runtime of that environment.
 type KernelRequest struct {
-	Name             string
-	Kernel           entity.KernelID
-	SessionID        entity.SessionID
-	SessionName      string
-	AgentID          entity.AgentID
-	EnvironmentID    *entity.ExecutionEnvironmentID
-	Image            string
-	Architecture     string
-	RegistryID       *entity.ContainerRegistryID
-	Resources        []Slot
+	Name          string
+	Kernel        entity.KernelID
+	SessionID     entity.SessionID
+	SessionName   string
+	AgentID       entity.AgentID
+	EnvironmentID *entity.ExecutionEnvironmentID
+	Image         string
+	Architecture  string
+	RegistryID    *entity.ContainerRegistryID
+	Resources     []Slot
+	// CudaDevices is the number of whole devices the kernel asks for; 0 asks for the memory of
+	// cuda.mem. Resources then holds the settled cuda.mem (devices x device memory) and the
+	// runtime claims whole devices with CudaDeviceMemory.
+	CudaDevices int32
+	// CudaDeviceMemory is the memory in bytes of one device of the agent, which the claim of whole
+	// devices requests of each device. 0 when the agent reports none.
+	CudaDeviceMemory int64
 	Shmem            *int64
 	Environ          map[string]string
 	Mounts           []KernelMount

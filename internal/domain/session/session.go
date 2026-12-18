@@ -161,7 +161,10 @@ type KernelGroup struct {
 	StartupCommand  *string
 	BootstrapScript *string
 	PreopenPorts    []int32
-	CreatedAt       time.Time
+	// CudaDevices is the number of whole devices each kernel of the group asks for. 0 is a
+	// request of the memory of cuda.mem.
+	CudaDevices int32
+	CreatedAt   time.Time
 }
 
 // Kernel is a kernel of a session.

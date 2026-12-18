@@ -278,7 +278,7 @@ type ResourceAllocation struct {
 	// PrereservedAt Time the quantity was held.
 	PrereservedAt *time.Time `json:"prereserved_at"`
 
-	// Requested Decimal (fixed-point), written as a string.
+	// Requested Requested quantity. After the reservation it is the settled quantity.
 	Requested Decimal `json:"requested"`
 
 	// Reserved Decimal (fixed-point), written as a string.
@@ -494,7 +494,7 @@ type ResourceLimit struct {
 	// Quantity Limit of the slot, in the unit of its slot type. null is no limit.
 	Quantity *Decimal `json:"quantity"`
 
-	// SlotName Name of the resource slot, such as cpu, mem or cuda.device.
+	// SlotName Name of the resource slot, such as cpu, mem or cuda.mem.
 	SlotName string `json:"slot_name"`
 }
 
@@ -534,12 +534,12 @@ type ResourcePresetAvailability struct {
 	SharedMemory *BigInt `json:"shared_memory"`
 }
 
-// ResourceSlotQuantity An amount of one resource slot, such as cpu, mem or cuda.device.
+// ResourceSlotQuantity An amount of one resource slot, such as cpu, mem or cuda.mem.
 type ResourceSlotQuantity struct {
 	// Quantity Decimal (fixed-point), written as a string.
 	Quantity Decimal `json:"quantity"`
 
-	// SlotName Name of the resource slot, such as cpu, mem or cuda.device.
+	// SlotName Name of the resource slot, such as cpu, mem or cuda.mem.
 	SlotName string `json:"slot_name"`
 }
 

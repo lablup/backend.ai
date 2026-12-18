@@ -1,9 +1,9 @@
 """
-Added in 27.01.0. An amount of one resource slot, such as `cpu`, `mem` or `cuda.device`.
+Added in 27.01.0. An amount of one resource slot, such as `cpu`, `mem` or `cuda.mem`.
 """
 type ResourceSlotQuantity {
   """
-  Name of the resource slot, such as `cpu`, `mem` or `cuda.device`.
+  Name of the resource slot, such as `cpu`, `mem` or `cuda.mem`.
   """
   slotName: String!
   """
@@ -31,7 +31,7 @@ Added in 27.01.0. A limit on one resource slot. A slot with no limit has a null 
 """
 type ResourceLimit {
   """
-  Name of the resource slot, such as `cpu`, `mem` or `cuda.device`.
+  Name of the resource slot, such as `cpu`, `mem` or `cuda.mem`.
   """
   slotName: String!
   """
@@ -65,7 +65,7 @@ enum ResourceSlotKind {
 }
 
 """
-Added in 27.01.0. A resource slot type, the kind and the display information of a resource such as `cpu`, `mem` or `cuda.device`.
+Added in 27.01.0. A resource slot type, the kind and the display information of a resource such as `cpu`, `mem` or `cuda.mem`.
 """
 type ResourceSlotType implements Node {
   """

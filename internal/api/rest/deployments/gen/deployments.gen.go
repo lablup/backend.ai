@@ -2035,12 +2035,12 @@ type ReplicaTrafficEnumFilter struct {
 	NotIn *[]ReplicaTraffic `json:"not_in,omitempty" validate:"omitnil,min=1"`
 }
 
-// ResourceSlotQuantity An amount of one resource slot, such as cpu, mem or cuda.device.
+// ResourceSlotQuantity An amount of one resource slot, such as cpu, mem or cuda.mem.
 type ResourceSlotQuantity struct {
 	// Quantity Decimal (fixed-point), written as a string.
 	Quantity Decimal `json:"quantity"`
 
-	// SlotName Name of the resource slot, such as cpu, mem or cuda.device.
+	// SlotName Name of the resource slot, such as cpu, mem or cuda.mem.
 	SlotName string `json:"slot_name"`
 }
 

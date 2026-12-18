@@ -35,6 +35,7 @@ type Changes struct {
 	DefaultPriority                      *int
 	DefaultIsPreemptible                 *bool
 	DefaultAgentSelectionPolicy          *AgentSelectionPolicy
+	CudaShareUnitMemory                  *int64
 	HandlerOptions                       *entityext.Settings
 	Preemption                           PreemptionChanges
 	FairShare                            FairShareChanges
@@ -94,7 +95,7 @@ func (c Changes) isEmpty() bool {
 	return c.Scheduler == nil && c.SchedulerSettings == nil && c.AgentSelector == nil && c.AgentSelectorSettings == nil &&
 		c.PendingTimeoutSeconds == nil && c.AllowFractionalResourceFragmentation == nil && c.DefaultTier == nil &&
 		c.DefaultPriority == nil && c.DefaultIsPreemptible == nil && c.DefaultAgentSelectionPolicy == nil &&
-		c.HandlerOptions == nil && c.Preemption == (PreemptionChanges{}) &&
+		c.CudaShareUnitMemory == nil && c.HandlerOptions == nil && c.Preemption == (PreemptionChanges{}) &&
 		c.FairShare == (FairShareChanges{}) && c.Deployment.isEmpty()
 }
 
@@ -229,6 +230,9 @@ func (c Changes) validate(op errcode.Operation) error {
 	}
 	if p := c.DefaultAgentSelectionPolicy; p != nil && !validPolicy(*p) {
 		return invalid(op, fmt.Sprintf("%q is not an agent selection policy", string(*p)))
+	}
+	if m := c.CudaShareUnitMemory; m != nil && *m < 1 {
+		return invalid(op, "cudaShareUnitMemory must be 1 byte or more")
 	}
 	if err := c.Preemption.validate(op); err != nil {
 		return err

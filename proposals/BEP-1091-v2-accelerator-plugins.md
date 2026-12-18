@@ -32,8 +32,8 @@ The v2 node agent discovers and allocates devices with Go accelerator plugins an
 
 - The way plugins are attached, configuration, deployment and versions: covered by BEP-1088.
 - The HTTP contract of the node agent: covered by BEP-1089.
-- The fractional GPU approach (MPS, time-slicing, DRA sharing): decided in a later BEP after the first release.
-- Later vendors and dynamic MIG: handled later, following the later table of the vendor scope document.
+- Isolation of GPU memory and SMs, MPS and time-slicing: decided in a later BEP after the first release.
+- The slot of MIG and later vendors: handled later, following the later table of the vendor scope document.
 - The CDI spec generation tool and device names of each vendor: decided in the vendor plugin implementation step.
 - The Kubernetes device path of Rebellions: decided in implementation order 4.
 - The Kata runtime: outside the scope of the first release.
@@ -51,7 +51,7 @@ The v2 node agent discovers and allocates devices with Go accelerator plugins an
 
 ![Accelerator plugin interface](BEP-1091/acc-interface.svg)
 
-The node agent defines the interface and plugins implement it, and the way plugins are attached follows the kind table of BEP-1088. Slot names (`cuda.device`, `rocm.device` and so on) are a contract of the Manager and the user API, so they stay the same as in main.
+The node agent defines the interface and plugins implement it, and the way plugins are attached follows the kind table of BEP-1088. The slot of an NVIDIA GPU is `cuda.mem` alone (GPU resource model); the other device slot names (`rocm.device` and so on) are a contract of the Manager and the user API, so they stay the same as in main.
 
 | Item | Python in main (`src/ai/backend/agent/resources.py`) | v2 |
 |---|---|---|
@@ -78,6 +78,22 @@ A vendor tool creates the CDI spec file and the plugin only picks device names, 
 | Restore | With CDI only, the container configuration has no device nodes, so the allocation is recorded in the agent state file or a container label |
 | Vendors without CDI | The plugin returns a list of device nodes |
 
+### GPU resource model
+
+The only slot of an NVIDIA GPU for requests, reservations, limits and usage is `cuda.mem` (bytes), and the device count and device memory are device information, not slots.
+
+| Item | Rule |
+|---|---|
+| Input conversion | One function converts the session create and the schedule computation (a deployment revision is not converted, a follow-up). `cuda.mem` takes whole bytes only. `cuda.shares` s becomes `cuda.mem` = s × the unit memory rounded up to a byte, and `cuda.device` n becomes a request of n devices |
+| Unit memory | The scheduling profile setting `cuda_share_unit_memory` of the resource group, 2 GiB by default |
+| Combination | A request where more than one of `cuda.mem`, `cuda.shares` and `cuda.device` is not 0 is rejected |
+| Device information | A request has `cuda_devices` (the number of whole devices, 0 for a memory share); a node has the device count, the memory of one device and the free device count |
+| Scheduler | The slot-sum comparison gets device filters. A memory share must not exceed the memory of one device, and a whole-device request needs a node with enough free devices. The `cuda.mem` of whole devices is settled after the node is chosen as the device memory of the node × the device count, and `requested` becomes that value. The limits are checked after the node is chosen, with the settled quantity; if the first node exceeds a limit, no other node is tried and the session waits. The pending limit at creation does not count whole devices. Devices are not examined one by one, so a request that does not fit ends with the Pod start wait timeout. The `required_reduction` of a failed node choice shows `cuda_devices` apart and does not add it to the slots |
+| Kubernetes | A memory share is DRA consumable capacity (`capacity.requests.memory` on a device with `allowMultipleAllocations`), and whole devices are an `ExactCount` ResourceClaim that requests the whole memory capacity of each device (a request policy of the driver rounds a request up to its step, so the device memory must be a multiple of the step, or the claim exceeds the capacity and the Pod does not start). The `cuda.mem` capacity of the node report is the device count × the memory of the smallest device, and a node without devices reports no GPU slot |
+| Response | A session shows `cuda.mem` and `cuda_devices`, with no mapping back to the old names |
+
+Limits: a memory share is scheduling accounting and does not isolate the GPU memory or the SMs of the container. A device that is not CUDA keeps its count slot (`rocm.device` and so on).
+
 ## Impact
 
 - BEP-1016: this BEP replaces its v2 side, and the mounts returned by hooks are replaced by CDI.
@@ -88,7 +104,7 @@ A vendor tool creates the CDI spec file and the plugin only picks device names, 
 ## Implementation Order
 
 1. Interface and mock plugin: discovery, allocation, attachment, metrics and restore work with the mock (issue TBD)
-2. NVIDIA plugin: per-GPU allocation and static MIG attach through CDI (issue TBD)
+2. NVIDIA plugin: per-GPU allocation attaches through CDI (issue TBD)
 3. Remaining vendor plugins: kernels run on devices of AMD, Rebellions, Furiosa RNGD and Gaudi (issue TBD)
 4. Kubernetes mapping table: DRA and device plugin devices appear as slots (issue TBD)
 

@@ -83,9 +83,9 @@ RETURNING id, name, session_type, tier, priority, is_preemptible, cluster_mode, 
     project_id, user_id, resource_group_id, session_group_id, replica_id;
 
 -- name: CreateKernelGroup :one
-INSERT INTO kernel_groups (session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports)
+INSERT INTO kernel_groups (session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, cuda_devices)
 VALUES (@session_id, @role, @replica_count, sqlc.narg(image_id), sqlc.narg(image_name), sqlc.narg(architecture), sqlc.narg(shmem),
-    sqlc.narg(startup_command), sqlc.narg(bootstrap_script), @preopen_ports::integer[])
+    sqlc.narg(startup_command), sqlc.narg(bootstrap_script), @preopen_ports::integer[], @cuda_devices)
 RETURNING id;
 
 -- name: CreateKernelGroupEnviron :exec
@@ -148,7 +148,8 @@ LIMIT 1;
 
 -- name: GetCreateResourceGroup :one
 SELECT rg.id, rg.is_active, rg.use_host_network, rg.allowed_session_types, rg.session_profile_id,
-    sp.default_tier, sp.default_priority, sp.default_is_preemptible, sp.default_agent_selection_policy, sp.handler_options
+    sp.default_tier, sp.default_priority, sp.default_is_preemptible, sp.default_agent_selection_policy, sp.handler_options,
+    sp.cuda_share_unit_memory
 FROM resource_groups rg
 LEFT JOIN scheduling_profiles sp ON sp.id = rg.scheduling_profile_id
 WHERE rg.id = @id;
@@ -280,7 +281,7 @@ FROM sessions
 WHERE user_id = @user_id AND name = @name AND state NOT IN ('terminated', 'cancelled');
 
 -- name: ListKernelGroups :many
-SELECT id, session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, created_at
+SELECT id, session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, cuda_devices, created_at
 FROM kernel_groups
 WHERE session_id = ANY(@session_ids::uuid[])
 ORDER BY session_id, (role = 'main') DESC, role;
@@ -371,6 +372,13 @@ SELECT r.agent_id, t.slot_name, (r.capacity - r.prereserved - r.reserved - r.use
 FROM agent_resources r
 JOIN resource_slot_types t ON t.id = r.resource_slot_type_id
 WHERE r.agent_id = ANY(@agent_ids::uuid[]);
+
+-- name: ComputeAgentDevices :many
+-- The devices of the agents that report them: the number, the memory of one device and the
+-- number that no kernel holds.
+SELECT r.agent_id, r.device_count, r.device_memory::text AS device_memory, agent_free_cuda_devices(r.agent_id) AS free_devices
+FROM agent_resources r
+WHERE r.agent_id = ANY(@agent_ids::uuid[]) AND r.device_count IS NOT NULL;
 
 -- name: RecordUserDirectories :many
 -- The user directories of the user in the `.local` vfolders of projects the session mounts: a missing one is made creating, whatever the state of the vfolder. It returns the rows it made.

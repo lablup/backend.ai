@@ -10,6 +10,7 @@ import (
 	resourcev1 "k8s.io/api/resource/v1"
 	schedulingv1beta1 "k8s.io/api/scheduling/v1beta1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 
@@ -115,12 +116,22 @@ func (r *Runtime) prepare(ctx context.Context, req session.KernelRequest) error 
 func (r *Runtime) claim(req session.KernelRequest, p plan) (*resourcev1.ResourceClaim, error) {
 	var reqs []resourcev1.DeviceRequest
 	for _, d := range p.devices {
-		reqs = append(reqs, resourcev1.DeviceRequest{
-			Name: sanitize(d.slot),
-			Exactly: &resourcev1.ExactDeviceRequest{
-				DeviceClassName: d.class, AllocationMode: resourcev1.DeviceAllocationModeExactCount, Count: d.count,
-			},
-		})
+		exact := &resourcev1.ExactDeviceRequest{
+			DeviceClassName: d.class, AllocationMode: resourcev1.DeviceAllocationModeExactCount, Count: d.count,
+		}
+		// A share asks for its memory of one device (DRAConsumableCapacity). A request of whole
+		// devices asks for the whole memory of the device of the agent from each device, so no
+		// other claim shares it; a driver with a request policy raises it to a multiple of its step.
+		memory := d.memory
+		if memory == nil && req.CudaDeviceMemory > 0 {
+			memory = resource.NewQuantity(req.CudaDeviceMemory, resource.BinarySI)
+		}
+		if memory != nil {
+			exact.Capacity = &resourcev1.CapacityRequirements{
+				Requests: map[resourcev1.QualifiedName]resource.Quantity{resourcev1.QualifiedName(r.opts.GPUMemoryCapacity): *memory},
+			}
+		}
+		reqs = append(reqs, resourcev1.DeviceRequest{Name: sanitize(d.slot), Exactly: exact})
 	}
 	claim := &resourcev1.ResourceClaim{
 		ObjectMeta: metav1.ObjectMeta{Name: claimName(req.Kernel.String()), Namespace: r.opts.Namespace, Labels: kernelLabels(req, KindClaim)},

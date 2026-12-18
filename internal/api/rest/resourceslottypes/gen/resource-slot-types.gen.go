@@ -370,7 +370,7 @@ type ResourceSlotKindEnumFilter struct {
 	NotIn *[]ResourceSlotKind `json:"not_in,omitempty" validate:"omitnil,min=1"`
 }
 
-// ResourceSlotType A resource slot type, the kind and the display information of a resource such as cpu, mem or cuda.device.
+// ResourceSlotType A resource slot type, the kind and the display information of a resource such as cpu, mem or cuda.mem.
 type ResourceSlotType struct {
 	// CreatedAt Time the resource slot type was created.
 	CreatedAt time.Time `json:"created_at"`

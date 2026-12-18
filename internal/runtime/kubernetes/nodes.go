@@ -3,10 +3,12 @@ package kubernetes
 import (
 	"context"
 	"fmt"
+	"math/big"
 	"slices"
 	"strconv"
 
 	corev1 "k8s.io/api/core/v1"
+	resourcev1 "k8s.io/api/resource/v1"
 	"k8s.io/apimachinery/pkg/labels"
 
 	"github.com/lablup/backend.ai/internal/domain/agent"
@@ -17,8 +19,11 @@ const milliPerCore = 1000
 
 // Nodes returns one report per Ready, schedulable node of the dedicated pool, named
 // `<environment name>_<node name>`. The capacities are the allocatable CPU (cores) and memory
-// (bytes) of the node and the devices of the DRA ResourceSlices of the GPU driver on it. It
-// fails with an error to retry until the cache is synchronized.
+// (bytes) of the node and, for a node with GPUs, the GPU slot (cuda.mem): the number of the devices
+// of the DRA ResourceSlices of the GPU driver on it times the memory of the smallest one, which is
+// what a session settles, with the number of devices and that memory. A device without the memory capacity is not counted, and a
+// node with no device reports no GPU slot. It fails with an error to retry until the cache is
+// synchronized.
 func (r *Runtime) Nodes(_ context.Context) ([]agent.Report, error) {
 	l, err := r.cache.view()
 	if err != nil {
@@ -28,7 +33,7 @@ func (r *Runtime) Nodes(_ context.Context) ([]agent.Report, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list the nodes: %w", err)
 	}
-	gpus, err := r.gpuCounts(l)
+	gpus, err := r.gpuDevices(l)
 	if err != nil {
 		return nil, err
 	}
@@ -39,14 +44,20 @@ func (r *Runtime) Nodes(_ context.Context) ([]agent.Report, error) {
 			continue
 		}
 		cpu, mem := n.Status.Allocatable[corev1.ResourceCPU], n.Status.Allocatable[corev1.ResourceMemory]
+		caps := []agent.Capacity{
+			{SlotName: slotCPU, Capacity: strconv.FormatFloat(float64(cpu.MilliValue())/milliPerCore, 'f', -1, 64)},
+			{SlotName: slotMem, Capacity: strconv.FormatInt(mem.Value(), 10)},
+		}
+		if g, ok := gpus[n.Name]; ok {
+			caps = append(caps, agent.Capacity{
+				SlotName: r.opts.GPUSlot, Capacity: new(big.Int).Mul(g.smallest, big.NewInt(int64(g.count))).String(),
+				Devices: &agent.Devices{Count: g.count, Memory: g.smallest.String()},
+			})
+		}
 		out = append(out, agent.Report{
 			Name: r.opts.EnvironmentName + "_" + n.Name, ObservedAt: now, Status: agent.StatusAlive,
 			ResourceGroup: r.opts.ResourceGroup, Architecture: BackendArch(n.Status.NodeInfo.Architecture), Version: n.Status.NodeInfo.KubeletVersion,
-			Capacities: []agent.Capacity{
-				{SlotName: slotCPU, Capacity: strconv.FormatFloat(float64(cpu.MilliValue())/milliPerCore, 'f', -1, 64)},
-				{SlotName: slotMem, Capacity: strconv.FormatInt(mem.Value(), 10)},
-				{SlotName: r.opts.GPUSlot, Capacity: strconv.Itoa(gpus[n.Name])},
-			},
+			Capacities: caps,
 		})
 	}
 	slices.SortFunc(out, func(a, b agent.Report) int {
@@ -61,16 +72,40 @@ func (r *Runtime) Nodes(_ context.Context) ([]agent.Report, error) {
 	return out, nil
 }
 
-// gpuCounts counts the devices of the ResourceSlices of the GPU driver by node.
-func (r *Runtime) gpuCounts(l *listers) (map[string]int, error) {
+// gpus is the GPUs of a node: the number of devices with memory and the memory of the smallest
+// one, in bytes.
+type gpus struct {
+	count    int32
+	smallest *big.Int
+}
+
+// gpuDevices reads the devices of the ResourceSlices of the GPU driver by node. A device that
+// publishes no memory capacity is left out.
+func (r *Runtime) gpuDevices(l *listers) (map[string]gpus, error) {
 	slicesOf, err := l.slices.List(labels.Everything())
 	if err != nil {
 		return nil, fmt.Errorf("list the resource slices: %w", err)
 	}
-	out := map[string]int{}
+	out := map[string]gpus{}
 	for _, s := range slicesOf {
-		if s.Spec.Driver == r.opts.GPUDriver && s.Spec.NodeName != nil {
-			out[*s.Spec.NodeName] += len(s.Spec.Devices)
+		if s.Spec.Driver != r.opts.GPUDriver || s.Spec.NodeName == nil {
+			continue
+		}
+		for _, d := range s.Spec.Devices {
+			c, ok := d.Capacity[resourcev1.QualifiedName(r.opts.GPUMemoryCapacity)]
+			if !ok || c.Value.Sign() <= 0 {
+				continue
+			}
+			mem := big.NewInt(c.Value.Value())
+			g, found := out[*s.Spec.NodeName]
+			if !found {
+				g = gpus{smallest: mem}
+			}
+			g.count++
+			if mem.Cmp(g.smallest) < 0 {
+				g.smallest = mem
+			}
+			out[*s.Spec.NodeName] = g
 		}
 	}
 	return out, nil

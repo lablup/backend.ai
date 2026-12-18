@@ -27,6 +27,16 @@ type PlacementNode struct {
 	Designated bool
 	// Free is capacity less the prereserved, reserved and used quantity of each slot.
 	Free Quantities
+	// Devices is what the agent observes of its GPUs, nil for an agent that reports none.
+	Devices *PlacementDevices
+}
+
+// PlacementDevices are the devices of an agent behind the slot cuda.mem.
+type PlacementDevices struct {
+	// Memory is the memory of one device in bytes.
+	Memory *big.Rat
+	// Free is the number of devices no kernel holds.
+	Free int32
 }
 
 // PlacementRequest is what to place on one node: the summed quantity of the kernels and the
@@ -37,7 +47,14 @@ type PlacementRequest struct {
 	// OnlyDesignated leaves out the agents that are not designated: a strict policy of a session
 	// that names agents.
 	OnlyDesignated bool
+	// Devices is the number of whole devices the kernels ask for together.
+	Devices int32
+	// Share is the largest cuda.mem a kernel that asks for memory asks for, nil when none does.
+	Share *big.Rat
 }
+
+// ShortCudaDevices is the key of the shortfall of whole devices, which is no slot.
+const ShortCudaDevices = "cuda_devices"
 
 // Eligible returns the nodes the architecture and the designation allow, in the order of
 // preference: the designated first, then by id.
@@ -67,7 +84,7 @@ func (p Placement) Eligible(req PlacementRequest) []PlacementNode {
 // Pick returns the first eligible node whose free quantity covers the demand.
 func (p Placement) Pick(req PlacementRequest) (PlacementNode, bool) {
 	for _, n := range p.Eligible(req) {
-		if len(n.Shortfall(req.Demand)) == 0 {
+		if len(n.Shortfall(req)) == 0 {
 			return n, true
 		}
 	}
@@ -76,33 +93,71 @@ func (p Placement) Pick(req PlacementRequest) (PlacementNode, bool) {
 
 // Shortfall returns, for the eligible node with the least total shortage, how much of each slot
 // the demand is over its free quantity, the rule of `_missing_slots` of the dry run of main: the
-// shortfall against the best fitting node. It is empty when a node covers the demand or no node is
+// shortfall against the best fitting node. The node is the one with the least shortage of the
+// slots, which is a count of devices apart from them: the shortage of devices decides between
+// nodes with the same shortage of the slots. It is empty when a node covers the demand or no node is
 // eligible.
 func (p Placement) Shortfall(req PlacementRequest) Quantities {
 	var best Quantities
-	var bestTotal *big.Rat
+	var bestTotal, bestDevices *big.Rat
 	for _, n := range p.Eligible(req) {
-		short := n.Shortfall(req.Demand)
+		short := n.Shortfall(req)
 		total := new(big.Rat)
-		for _, q := range short {
-			total.Add(total, q)
+		for slot, q := range short {
+			if slot != ShortCudaDevices {
+				total.Add(total, q)
+			}
 		}
-		if bestTotal == nil || total.Cmp(bestTotal) < 0 {
-			best, bestTotal = short, total
+		devices := ratOr(short[ShortCudaDevices])
+		if bestTotal == nil || total.Cmp(bestTotal) < 0 || (total.Cmp(bestTotal) == 0 && devices.Cmp(bestDevices) < 0) {
+			best, bestTotal, bestDevices = short, total, devices
 		}
 	}
 	return best
 }
 
-// Shortfall returns how much of each slot the demand is over the free quantity of the node.
-func (n PlacementNode) Shortfall(demand Quantities) Quantities {
+// Shortfall returns how much of each slot the request is over the free quantity of the node.
+// The GPU adds two rules for a node that reports devices: a memory share is at most the memory of
+// one device (the excess is the shortfall of cuda.mem), and whole devices take the memory of one
+// device each from cuda.mem and need that many free devices (the shortage is the shortfall of
+// ShortCudaDevices). A node without devices has none to give.
+func (n PlacementNode) Shortfall(req PlacementRequest) Quantities {
 	out := Quantities{}
-	for slot, want := range demand {
+	for slot, want := range n.demand(req) {
 		short := new(big.Rat).Sub(want, n.free(slot))
 		if short.Sign() > 0 {
 			out[slot] = short
 		}
 	}
+	if d := n.Devices; d != nil && req.Share != nil {
+		if over := new(big.Rat).Sub(req.Share, d.Memory); over.Sign() > 0 {
+			out[SlotCudaMem] = new(big.Rat).Add(over, ratOr(out[SlotCudaMem]))
+		}
+	}
+	if req.Devices > 0 {
+		have := int32(0)
+		if n.Devices != nil {
+			have = n.Devices.Free
+		}
+		if have < req.Devices {
+			out[ShortCudaDevices] = big.NewRat(int64(req.Devices-have), 1)
+		}
+	}
+	return out
+}
+
+// demand is the quantity the request takes of each slot of the node: whole devices add the
+// memory of the devices to cuda.mem.
+func (n PlacementNode) demand(req PlacementRequest) Quantities {
+	if req.Devices == 0 || n.Devices == nil {
+		return req.Demand
+	}
+	out := make(Quantities, len(req.Demand)+1)
+	for slot, q := range req.Demand {
+		out[slot] = q
+	}
+	taken := new(big.Rat).Mul(n.Devices.Memory, big.NewRat(int64(req.Devices), 1))
+	out[SlotCudaMem] = taken.Add(taken, ratOr(req.Demand[SlotCudaMem]))
 	return out
 }
 
@@ -113,9 +168,10 @@ func (n PlacementNode) free(slot string) *big.Rat {
 	return new(big.Rat)
 }
 
-// Reserve takes the demand off the free quantity of the node with the id, so the next pick sees
-// what is left. It changes the quantities of the node of the placement only.
-func (p *Placement) Reserve(id uuid.UUID, demand Quantities) {
+// Reserve takes the request off the free quantity of the node with the id, so the next pick sees
+// what is left: the demand of the node, and the devices the request holds. It changes the
+// quantities of the node of the placement only.
+func (p *Placement) Reserve(id uuid.UUID, req PlacementRequest) {
 	for i, n := range p.Nodes {
 		if n.ID != id {
 			continue
@@ -124,10 +180,13 @@ func (p *Placement) Reserve(id uuid.UUID, demand Quantities) {
 		for slot, q := range n.Free {
 			free[slot] = q
 		}
-		for slot, want := range demand {
+		for slot, want := range n.demand(req) {
 			free[slot] = new(big.Rat).Sub(n.free(slot), want)
 		}
 		p.Nodes[i].Free = free
+		if n.Devices != nil {
+			p.Nodes[i].Devices = &PlacementDevices{Memory: n.Devices.Memory, Free: max(0, n.Devices.Free-req.Devices)}
+		}
 	}
 }
 

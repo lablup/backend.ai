@@ -519,11 +519,12 @@ func (q *Queries) UpdateAgentFromReport(ctx context.Context, db DBTX, arg Update
 }
 
 const upsertAgentCapacities = `-- name: UpsertAgentCapacities :execrows
-INSERT INTO agent_resources (agent_id, resource_slot_type_id, capacity)
-SELECT $1::uuid, rst.id, c.capacity
-FROM jsonb_to_recordset($2::jsonb) AS c(slot_name text, capacity numeric)
+INSERT INTO agent_resources (agent_id, resource_slot_type_id, capacity, device_count, device_memory)
+SELECT $1::uuid, rst.id, c.capacity, c.device_count, c.device_memory
+FROM jsonb_to_recordset($2::jsonb) AS c(slot_name text, capacity numeric, device_count integer, device_memory numeric)
 JOIN resource_slot_types rst ON rst.slot_name = c.slot_name
-ON CONFLICT (agent_id, resource_slot_type_id) DO UPDATE SET capacity = EXCLUDED.capacity, updated_at = now()
+ON CONFLICT (agent_id, resource_slot_type_id) DO UPDATE
+SET capacity = EXCLUDED.capacity, device_count = EXCLUDED.device_count, device_memory = EXCLUDED.device_memory, updated_at = now()
 `
 
 type UpsertAgentCapacitiesParams struct {

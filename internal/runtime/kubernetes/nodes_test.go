@@ -33,10 +33,15 @@ func node(name string, pool bool, ready corev1.ConditionStatus, cordoned bool) *
 	}
 }
 
-func slice(name, driver, node string, devices int) *resourcev1.ResourceSlice {
+// slice is a ResourceSlice with the given devices, each with a memory capacity of the given bytes.
+func slice(name, driver, node string, memory ...string) *resourcev1.ResourceSlice {
 	s := &resourcev1.ResourceSlice{ObjectMeta: metav1.ObjectMeta{Name: name}, Spec: resourcev1.ResourceSliceSpec{Driver: driver, NodeName: &node}}
-	for range devices {
-		s.Spec.Devices = append(s.Spec.Devices, resourcev1.Device{Name: "d"})
+	for _, m := range memory {
+		d := resourcev1.Device{Name: "d"}
+		if m != "" {
+			d.Capacity = map[resourcev1.QualifiedName]resourcev1.DeviceCapacity{"memory": {Value: resource.MustParse(m)}}
+		}
+		s.Spec.Devices = append(s.Spec.Devices, d)
 	}
 	return s
 }
@@ -51,9 +56,9 @@ func TestNodesReportsReadySchedulableNodesOfThePool(t *testing.T) {
 		node("cordoned", true, corev1.ConditionTrue, true),
 		node("down", true, corev1.ConditionFalse, false),
 		node("other-pool", false, corev1.ConditionTrue, false),
-		slice("s1", "gpu.nvidia.com", "gpu", 2),
-		slice("s2", "gpu.nvidia.com", "gpu", 2),
-		slice("s3", "other.example", "a", 4),
+		slice("s1", "gpu.nvidia.com", "gpu", "40Gi", "40Gi"),
+		slice("s2", "gpu.nvidia.com", "gpu", "80Gi", ""),
+		slice("s3", "other.example", "a", "40Gi", "40Gi"),
 	)
 	e.start(t)
 	got, err := e.rt.Nodes(t.Context())
@@ -70,11 +75,20 @@ func TestNodesReportsReadySchedulableNodesOfThePool(t *testing.T) {
 		}
 		return m
 	}
-	if c := caps(got[0]); c["cpu"] != "3.92" || c["mem"] != "8589934592" || c["cuda.device"] != "0" {
-		t.Errorf("capacities of a = %v, want cpu 3.92, mem in bytes, cuda.device 0", c)
+	if c := caps(got[0]); c["cpu"] != "3.92" || c["mem"] != "8589934592" || len(c) != 2 {
+		t.Errorf("capacities of a = %v, want cpu 3.92 and mem in bytes and no GPU slot", c)
 	}
-	if c := caps(got[1]); c["cuda.device"] != "4" {
-		t.Errorf("capacities of gpu = %v, want 4 cuda devices", c)
+	if c := caps(got[1]); c["cuda.mem"] != "128849018880" {
+		t.Errorf("capacities of gpu = %v, want cuda.mem as 3 devices of the smallest memory, 40Gi", c)
+	}
+	var gpu *agent.Devices
+	for _, c := range got[1].Capacities {
+		if c.SlotName == "cuda.mem" {
+			gpu = c.Devices
+		}
+	}
+	if gpu == nil || gpu.Count != 3 || gpu.Memory != "42949672960" {
+		t.Errorf("devices of gpu = %+v, want 3 devices of 40Gi, the smallest", gpu)
 	}
 	for _, r := range got {
 		if err := r.Validate(); err != nil {

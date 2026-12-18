@@ -466,6 +466,29 @@ func (ec *executionContext) fieldContext_KernelGroup_preopenPorts(_ context.Cont
 	return graphql.NewScalarFieldContext("KernelGroup", field, false, false, "Int")
 }
 
+func (ec *executionContext) _KernelGroup_cudaDevices(ctx context.Context, field graphql.CollectedField, obj *KernelGroup) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_KernelGroup_cudaDevices(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CudaDevices, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_KernelGroup_cudaDevices(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("KernelGroup", field, false, false, "Int")
+}
+
 func (ec *executionContext) _KernelGroup_createdAt(ctx context.Context, field graphql.CollectedField, obj *KernelGroup) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -1935,6 +1958,11 @@ func (ec *executionContext) _KernelGroup(ctx context.Context, sel ast.SelectionS
 			}
 		case "preopenPorts":
 			out.Values[i] = ec._KernelGroup_preopenPorts(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "cudaDevices":
+			out.Values[i] = ec._KernelGroup_cudaDevices(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}

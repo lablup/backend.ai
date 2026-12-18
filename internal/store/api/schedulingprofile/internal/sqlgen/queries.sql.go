@@ -17,7 +17,7 @@ const createSchedulingProfile = `-- name: CreateSchedulingProfile :one
 INSERT INTO scheduling_profiles (
     name, scheduler, scheduler_settings, agent_selector, agent_selector_settings, pending_timeout_seconds,
     allow_fractional_resource_fragmentation, default_tier, default_priority, default_is_preemptible,
-    default_agent_selection_policy, handler_options, deployment_default_agent_selection_policy,
+    default_agent_selection_policy, cuda_share_unit_memory, handler_options, deployment_default_agent_selection_policy,
     deployment_default_deploying_timeout_seconds, deployment_route_cleanup_target_statuses, preemption_enabled,
     preemption_order, preemption_mode, preemption_min_runtime_seconds, preemption_victim_scope,
     fair_share_half_life_days, fair_share_lookback_days, fair_share_default_weight
@@ -34,18 +34,19 @@ VALUES (
     COALESCE($9::integer, 0),
     COALESCE($10::boolean, true),
     COALESCE($11::varchar, 'preferred'),
-    $12::jsonb,
-    COALESCE($13::varchar, 'preferred'),
-    COALESCE($14::integer, 7200),
-    COALESCE($15::varchar[], ARRAY['unhealthy']::varchar[]),
-    COALESCE($16::boolean, false),
-    COALESCE($17::varchar, 'oldest'),
-    COALESCE($18::varchar, 'terminate'),
-    COALESCE($19::double precision, 0),
-    COALESCE($20::varchar, 'user'),
-    COALESCE($21::integer, 7),
-    COALESCE($22::integer, 28),
-    COALESCE($23::text::numeric, 1)
+    COALESCE($12::bigint, 2147483648),
+    $13::jsonb,
+    COALESCE($14::varchar, 'preferred'),
+    COALESCE($15::integer, 7200),
+    COALESCE($16::varchar[], ARRAY['unhealthy']::varchar[]),
+    COALESCE($17::boolean, false),
+    COALESCE($18::varchar, 'oldest'),
+    COALESCE($19::varchar, 'terminate'),
+    COALESCE($20::double precision, 0),
+    COALESCE($21::varchar, 'user'),
+    COALESCE($22::integer, 7),
+    COALESCE($23::integer, 28),
+    COALESCE($24::text::numeric, 1)
 )
 RETURNING id
 `
@@ -62,6 +63,7 @@ type CreateSchedulingProfileParams struct {
 	DefaultPriority                          pgtype.Int4
 	DefaultIsPreemptible                     pgtype.Bool
 	DefaultAgentSelectionPolicy              pgtype.Text
+	CudaShareUnitMemory                      pgtype.Int8
 	HandlerOptions                           []byte
 	DeploymentDefaultAgentSelectionPolicy    pgtype.Text
 	DeploymentDefaultDeployingTimeoutSeconds pgtype.Int4
@@ -89,6 +91,7 @@ func (q *Queries) CreateSchedulingProfile(ctx context.Context, db DBTX, arg Crea
 		arg.DefaultPriority,
 		arg.DefaultIsPreemptible,
 		arg.DefaultAgentSelectionPolicy,
+		arg.CudaShareUnitMemory,
 		arg.HandlerOptions,
 		arg.DeploymentDefaultAgentSelectionPolicy,
 		arg.DeploymentDefaultDeployingTimeoutSeconds,
@@ -159,7 +162,7 @@ func (q *Queries) ExistingSlotNames(ctx context.Context, db DBTX, names []string
 const getSchedulingProfile = `-- name: GetSchedulingProfile :one
 SELECT id, name, scheduler, scheduler_settings, agent_selector, agent_selector_settings, pending_timeout_seconds,
     allow_fractional_resource_fragmentation, default_tier, default_priority, default_is_preemptible,
-    default_agent_selection_policy, handler_options, deployment_default_agent_selection_policy,
+    default_agent_selection_policy, cuda_share_unit_memory, handler_options, deployment_default_agent_selection_policy,
     deployment_default_deploying_timeout_seconds, deployment_route_cleanup_target_statuses, preemption_enabled,
     preemption_order, preemption_mode, preemption_min_runtime_seconds, preemption_victim_scope,
     fair_share_half_life_days, fair_share_lookback_days, fair_share_default_weight::text AS fair_share_default_weight, created_at, updated_at
@@ -180,6 +183,7 @@ type GetSchedulingProfileRow struct {
 	DefaultPriority                          int32
 	DefaultIsPreemptible                     bool
 	DefaultAgentSelectionPolicy              string
+	CudaShareUnitMemory                      int64
 	HandlerOptions                           []byte
 	DeploymentDefaultAgentSelectionPolicy    string
 	DeploymentDefaultDeployingTimeoutSeconds int32
@@ -212,6 +216,7 @@ func (q *Queries) GetSchedulingProfile(ctx context.Context, db DBTX, id entity.S
 		&i.DefaultPriority,
 		&i.DefaultIsPreemptible,
 		&i.DefaultAgentSelectionPolicy,
+		&i.CudaShareUnitMemory,
 		&i.HandlerOptions,
 		&i.DeploymentDefaultAgentSelectionPolicy,
 		&i.DeploymentDefaultDeployingTimeoutSeconds,
@@ -349,20 +354,21 @@ SET name = COALESCE($1::varchar, name),
     default_priority = COALESCE($9::integer, default_priority),
     default_is_preemptible = COALESCE($10::boolean, default_is_preemptible),
     default_agent_selection_policy = COALESCE($11::varchar, default_agent_selection_policy),
-    handler_options = COALESCE($12::jsonb, handler_options),
-    deployment_default_agent_selection_policy = COALESCE($13::varchar, deployment_default_agent_selection_policy),
-    deployment_default_deploying_timeout_seconds = COALESCE($14::integer, deployment_default_deploying_timeout_seconds),
-    deployment_route_cleanup_target_statuses = COALESCE($15::varchar[], deployment_route_cleanup_target_statuses),
-    preemption_enabled = COALESCE($16::boolean, preemption_enabled),
-    preemption_order = COALESCE($17::varchar, preemption_order),
-    preemption_mode = COALESCE($18::varchar, preemption_mode),
-    preemption_min_runtime_seconds = COALESCE($19::double precision, preemption_min_runtime_seconds),
-    preemption_victim_scope = COALESCE($20::varchar, preemption_victim_scope),
-    fair_share_half_life_days = COALESCE($21::integer, fair_share_half_life_days),
-    fair_share_lookback_days = COALESCE($22::integer, fair_share_lookback_days),
-    fair_share_default_weight = COALESCE($23::text::numeric, fair_share_default_weight),
+    cuda_share_unit_memory = COALESCE($12::bigint, cuda_share_unit_memory),
+    handler_options = COALESCE($13::jsonb, handler_options),
+    deployment_default_agent_selection_policy = COALESCE($14::varchar, deployment_default_agent_selection_policy),
+    deployment_default_deploying_timeout_seconds = COALESCE($15::integer, deployment_default_deploying_timeout_seconds),
+    deployment_route_cleanup_target_statuses = COALESCE($16::varchar[], deployment_route_cleanup_target_statuses),
+    preemption_enabled = COALESCE($17::boolean, preemption_enabled),
+    preemption_order = COALESCE($18::varchar, preemption_order),
+    preemption_mode = COALESCE($19::varchar, preemption_mode),
+    preemption_min_runtime_seconds = COALESCE($20::double precision, preemption_min_runtime_seconds),
+    preemption_victim_scope = COALESCE($21::varchar, preemption_victim_scope),
+    fair_share_half_life_days = COALESCE($22::integer, fair_share_half_life_days),
+    fair_share_lookback_days = COALESCE($23::integer, fair_share_lookback_days),
+    fair_share_default_weight = COALESCE($24::text::numeric, fair_share_default_weight),
     updated_at = now()
-WHERE id = $24
+WHERE id = $25
 RETURNING id
 `
 
@@ -378,6 +384,7 @@ type UpdateSchedulingProfileParams struct {
 	DefaultPriority                          pgtype.Int4
 	DefaultIsPreemptible                     pgtype.Bool
 	DefaultAgentSelectionPolicy              pgtype.Text
+	CudaShareUnitMemory                      pgtype.Int8
 	HandlerOptions                           []byte
 	DeploymentDefaultAgentSelectionPolicy    pgtype.Text
 	DeploymentDefaultDeployingTimeoutSeconds pgtype.Int4
@@ -406,6 +413,7 @@ func (q *Queries) UpdateSchedulingProfile(ctx context.Context, db DBTX, arg Upda
 		arg.DefaultPriority,
 		arg.DefaultIsPreemptible,
 		arg.DefaultAgentSelectionPolicy,
+		arg.CudaShareUnitMemory,
 		arg.HandlerOptions,
 		arg.DeploymentDefaultAgentSelectionPolicy,
 		arg.DeploymentDefaultDeployingTimeoutSeconds,

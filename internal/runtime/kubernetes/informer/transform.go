@@ -10,7 +10,7 @@ import (
 
 // Transform drops what the runtime does not read before an object enters the cache: the managed
 // fields of every object, the data of a Secret, the spec of everything but the node of a Pod, the
-// capacity of the devices of a ResourceSlice and the images of a Node.
+// attributes of the devices of a ResourceSlice and the images of a Node.
 func Transform(obj any) (any, error) {
 	switch o := obj.(type) {
 	case *corev1.Pod:
@@ -35,7 +35,7 @@ func Transform(obj any) (any, error) {
 	case *resourcev1.ResourceSlice:
 		devices := make([]resourcev1.Device, len(o.Spec.Devices))
 		for i, d := range o.Spec.Devices {
-			devices[i] = resourcev1.Device{Name: d.Name}
+			devices[i] = resourcev1.Device{Name: d.Name, Capacity: d.Capacity}
 		}
 		return &resourcev1.ResourceSlice{ObjectMeta: slim(o.ObjectMeta), Spec: resourcev1.ResourceSliceSpec{Driver: o.Spec.Driver, Pool: o.Spec.Pool, NodeName: o.Spec.NodeName, Devices: devices}}, nil
 	}

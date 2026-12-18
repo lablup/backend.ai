@@ -266,7 +266,7 @@ func createInput(b gen.CreateSchedulingProfileInput) (schedulingprofile.CreateIn
 		scheduler: b.Scheduler, schedulerSettings: b.SchedulerSettings, agentSelector: b.AgentSelector,
 		agentSelectorSettings: b.AgentSelectorSettings, pending: b.PendingTimeoutSeconds,
 		fractional: b.AllowFractionalResourceFragmentation, tier: b.DefaultTier, priority: b.DefaultPriority,
-		preemptible: b.DefaultIsPreemptible, policy: b.DefaultAgentSelectionPolicy, handler: b.HandlerOptions,
+		preemptible: b.DefaultIsPreemptible, policy: b.DefaultAgentSelectionPolicy, cudaShare: b.CudaShareUnitMemory, handler: b.HandlerOptions,
 		preemption: b.Preemption, fairShare: b.FairShare, deployment: b.Deployment,
 	})
 	return in, err
@@ -279,7 +279,7 @@ func updateInput(b gen.UpdateSchedulingProfileInput) (schedulingprofile.UpdateIn
 		scheduler: b.Scheduler, schedulerSettings: b.SchedulerSettings, agentSelector: b.AgentSelector,
 		agentSelectorSettings: b.AgentSelectorSettings, pending: b.PendingTimeoutSeconds,
 		fractional: b.AllowFractionalResourceFragmentation, tier: b.DefaultTier, priority: b.DefaultPriority,
-		preemptible: b.DefaultIsPreemptible, policy: b.DefaultAgentSelectionPolicy, handler: b.HandlerOptions,
+		preemptible: b.DefaultIsPreemptible, policy: b.DefaultAgentSelectionPolicy, cudaShare: b.CudaShareUnitMemory, handler: b.HandlerOptions,
 		preemption: b.Preemption, fairShare: b.FairShare, deployment: b.Deployment,
 	})
 	return in, err
@@ -291,6 +291,7 @@ type changeBody struct {
 	schedulerSettings, agentSelectorSettings *gen.JSON
 	handler                                  *gen.JSON
 	pending                                  *float32
+	cudaShare                                *int64
 	fractional, preemptible                  *bool
 	tier, priority                           *int
 	policy                                   *gen.AgentSelectionPolicy
@@ -303,7 +304,7 @@ func changes(op errcode.Operation, b changeBody) (schedulingprofile.Changes, err
 	c := schedulingprofile.Changes{
 		Scheduler: b.scheduler, AgentSelector: b.agentSelector,
 		AllowFractionalResourceFragmentation: b.fractional, DefaultTier: b.tier, DefaultPriority: b.priority,
-		DefaultIsPreemptible: b.preemptible,
+		DefaultIsPreemptible: b.preemptible, CudaShareUnitMemory: b.cudaShare,
 	}
 	if b.pending != nil {
 		v := float64(*b.pending)
@@ -410,6 +411,7 @@ func response(p schedulingprofile.Profile) gen.SchedulingProfile {
 		DefaultTier:                          p.DefaultTier, DefaultPriority: p.DefaultPriority,
 		DefaultIsPreemptible:        p.DefaultIsPreemptible,
 		DefaultAgentSelectionPolicy: gen.AgentSelectionPolicy(p.DefaultAgentSelectionPolicy),
+		CudaShareUnitMemory:         p.CudaShareUnitMemory,
 		HandlerOptions:              p.HandlerOptions.JSON(),
 		Preemption: gen.SchedulingPreemption{
 			Enabled: p.Preemption.Enabled, MinRuntimeSeconds: float32(p.Preemption.MinRuntimeSeconds),

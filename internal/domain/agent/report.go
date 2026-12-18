@@ -2,6 +2,7 @@ package agent
 
 import (
 	"fmt"
+	"math/big"
 	"strings"
 	"time"
 
@@ -34,10 +35,20 @@ type ImageList struct {
 	Images []ImageRef
 }
 
-// Capacity is the capacity an agent reports for one resource slot, a decimal text.
+// Devices is what an agent observes of the devices behind a slot: the number of devices and the
+// memory of one device, a decimal text. The scheduler places a request of whole devices and a
+// share of one device's memory by them.
+type Devices struct {
+	Count  int32
+	Memory string
+}
+
+// Capacity is the capacity an agent reports for one resource slot, a decimal text. Devices is
+// set for the slot of a device whose memory is the slot (cuda.mem), and nil for the other slots.
 type Capacity struct {
 	SlotName string
 	Capacity string
+	Devices  *Devices
 }
 
 // Report is what an agent sends: its name, the time of the observation, the observed columns,
@@ -80,7 +91,17 @@ func (r Report) Validate() error {
 	case r.Images != nil && len(r.Images.Images) > MaxReportImages:
 		return invalid("the report lists too many images")
 	}
+	for _, c := range r.Capacities {
+		if d := c.Devices; d != nil && (d.Count < 1 || !positiveDecimal(d.Memory)) {
+			return invalid(fmt.Sprintf("the slot %s reports devices without a positive count and memory", c.SlotName))
+		}
+	}
 	return nil
+}
+
+func positiveDecimal(s string) bool {
+	q, ok := new(big.Rat).SetString(s)
+	return ok && q.Sign() > 0
 }
 
 // ReportResult is what a report did.

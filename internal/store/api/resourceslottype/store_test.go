@@ -113,10 +113,11 @@ func TestSearchPublicAndGlobal(t *testing.T) {
 	if err != nil || len(res.Items) != 1 || res.Items[0].SlotName != "a" {
 		t.Fatalf("PublicSearch by a reader = %+v, %v", res, err)
 	}
+	// The migration 0063 made the slot type cuda.mem, the fourth with the greatest rank.
 	ordered, err := e.store.PublicSearch(e.reader, resourceslottype.SearchInput{
 		Order: []query.Order[resourceslottype.OrderField]{{Field: resourceslottype.OrderRank, Direction: query.Asc}},
 	})
-	if err != nil || len(ordered.Items) != 3 || ordered.Items[0].SlotName != "c" || ordered.Items[2].SlotName != "b" {
+	if err != nil || len(ordered.Items) != 4 || ordered.Items[0].SlotName != "c" || ordered.Items[2].SlotName != "b" || ordered.Items[3].SlotName != "cuda.mem" {
 		t.Fatalf("PublicSearch by rank = %+v, %v", ordered, err)
 	}
 	if _, err := e.store.PublicSearch(e.user, resourceslottype.SearchInput{}); !errors.Is(err, errcode.Forbidden) {
@@ -141,11 +142,12 @@ func TestAggregate(t *testing.T) {
 	if _, err := e.store.Create(e.admin, in); err != nil {
 		t.Fatal(err)
 	}
+	// The migration 0063 made the slot type cuda.mem, which is bytes: the groups are bytes 2 and count 1.
 	res, err := e.store.GlobalAggregate(e.admin, resourceslottype.AggregateInput{
 		GroupBy: []query.Group[resourceslottype.GroupField]{{Field: resourceslottype.GroupSlotType}},
 		Order:   []query.Order[resourceslottype.AggregatePart]{{Field: resourceslottype.PartCount, Direction: query.Desc}},
 	})
-	if err != nil || res.Total.Count != 2 || len(res.Groups) != 2 {
+	if err != nil || res.Total.Count != 3 || len(res.Groups) != 2 {
 		t.Fatalf("GlobalAggregate = %+v, %v", res, err)
 	}
 	if _, err := e.store.GlobalAggregate(e.user, resourceslottype.AggregateInput{}); !errors.Is(err, errcode.Forbidden) {
