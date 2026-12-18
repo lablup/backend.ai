@@ -1,0 +1,29 @@
+dn: ou=people,dc=example,dc=org
+objectClass: organizationalUnit
+ou: people
+
+dn: uid=lara,ou=people,dc=example,dc=org
+objectClass: inetOrgPerson
+objectClass: posixAccount
+uid: lara
+cn: Lara Tester
+sn: Tester
+givenName: Lara
+mail: lara@example.org
+uidNumber: 10001
+gidNumber: 10001
+homeDirectory: /home/lara
+userPassword: lara-pass
+
+dn: uid=liam,ou=people,dc=example,dc=org
+objectClass: inetOrgPerson
+objectClass: posixAccount
+uid: liam
+cn: Liam Tester
+sn: Tester
+givenName: Liam
+mail: liam@example.org
+uidNumber: 10002
+gidNumber: 10002
+homeDirectory: /home/liam
+userPassword: liam-pass

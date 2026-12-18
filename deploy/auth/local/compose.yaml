@@ -1,0 +1,54 @@
+# Local verification environment of the v2 login methods: Keycloak (two realms), OpenLDAP and a
+# webhook stub. Start it with scripts/auth-local.sh; do not run it by hand.
+name: bai-auth-local
+
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4.7
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HTTP_ENABLED: "true"
+      KC_HOSTNAME: http://127.0.0.1:${BAI_AUTH_KEYCLOAK_PORT:-18180}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+    ports:
+      - "127.0.0.1:${BAI_AUTH_KEYCLOAK_PORT:-18180}:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  ldap:
+    image: osixia/openldap:1.5.0
+    platform: linux/amd64
+    command: ["--copy-service"]
+    environment:
+      LDAP_ORGANISATION: Example
+      LDAP_DOMAIN: example.org
+      LDAP_ADMIN_PASSWORD: ${BAI_AUTH_LDAP_ADMIN_PASSWORD:-admin-pass}
+      LDAP_TLS: "true"
+      LDAP_TLS_CRT_FILENAME: ldap.crt
+      LDAP_TLS_KEY_FILENAME: ldap.key
+      LDAP_TLS_CA_CRT_FILENAME: ldap.crt
+      LDAP_TLS_DH_PARAM_FILENAME: dhparam.pem
+      LDAP_TLS_VERIFY_CLIENT: never
+    volumes:
+      - ./ldap/users.ldif:/container/service/slapd/assets/config/bootstrap/ldif/custom/users.ldif:ro
+      - ${BAI_AUTH_STATE_DIR:?set by scripts/auth-local.sh}/certs:/container/service/slapd/assets/certs
+      - ldap-data:/var/lib/ldap
+      - ldap-config:/etc/ldap/slapd.d
+    ports:
+      - "127.0.0.1:${BAI_AUTH_LDAP_PORT:-18389}:389"
+
+  webhook:
+    image: alpine:3.22
+    command: ["/webhookstub", "--addr", "0.0.0.0:8190", "--secret", "${BAI_AUTH_WEBHOOK_SECRET:-webhook-secret}"]
+    volumes:
+      - ${BAI_AUTH_STATE_DIR:?set by scripts/auth-local.sh}/bin/webhookstub:/webhookstub:ro
+    ports:
+      - "127.0.0.1:${BAI_AUTH_WEBHOOK_PORT:-18190}:8190"
+
+volumes:
+  ldap-data:
+  ldap-config:
