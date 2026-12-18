@@ -12,7 +12,8 @@
 #   status       print what runs
 #   env          print the API address and the user token as shell variables
 #   token        issue another token to the user and print it
-#   smoke        run the vfolder and session flow with curl and the token; exit non-zero on a failure
+#   smoke        run the vfolder and session flow, and the cuda.mem and cuda.device sessions on the fake
+#                GPU, with curl and the token; exit non-zero on a failure
 #   logs <name>  print a log: manager, worker
 #
 # `up` does, in order:
@@ -240,7 +241,7 @@ configure() {
 	domain=$(call_api "$token" POST /domains 201 '{"name":"default"}' | id_of)
 	policy=$(call_api "$token" POST /resource-policies 201 '{"name":"default","total_resource_slots":[],"default_for_unspecified":"unlimited"}' | id_of)
 	storage_policy=$(call_api "$token" POST /storage-policies 201 '{"name":"default","permissions":["create","delete","mount_in_session"]}' | id_of)
-	for f in '{"slot_name":"cpu","slot_type":"count"}' '{"slot_name":"mem","slot_type":"bytes"}' '{"slot_name":"cuda.device","slot_type":"count"}'; do
+	for f in '{"slot_name":"cpu","slot_type":"count"}' '{"slot_name":"mem","slot_type":"bytes"}'; do
 		call_api "$token" POST /resource-slot-types 201 "$f" >/dev/null
 	done
 	group=$(call_api "$token" POST /resource-groups 201 '{"name":"default","is_default":true}' | id_of)
@@ -441,14 +442,16 @@ status_is() {
 	[ "$(curl_api "$token" GET "$1")" = "$2" ]
 }
 
-# session_body is the body of a session of the vfolder.
+# session_body is the body of a session of the vfolder (none when empty) that asks for the extra
+# slot (none when empty) with the quantity.
 session_body() {
-	local name=$1 vfolder=$2
+	local name=$1 vfolder=$2 slot=${3:-} quantity=${4:-}
 	jq -n --arg n "$name" --arg p "$BAI_LOCAL_PROJECT_ID" --arg u "$BAI_LOCAL_USER_ID" --arg i "$BAI_LOCAL_IMAGE_ID" \
-		--arg v "$vfolder" --arg m "$mount_path" '
+		--arg v "$vfolder" --arg m "$mount_path" --arg s "$slot" --arg q "$quantity" '
 		{project_id: $p, user_id: $u, name: $n, image_id: $i, cluster_size: 1,
-		 resources: [{slot_name: "cpu", quantity: "0.1"}, {slot_name: "mem", quantity: "67108864"}]}
-		+ {mounts: [{vfolder_id: $v, mount_destination: $m, mount_permission: "read_write"}]}'
+		 resources: ([{slot_name: "cpu", quantity: "0.1"}, {slot_name: "mem", quantity: "67108864"}]
+		   + (if $s == "" then [] else [{slot_name: $s, quantity: $q}] end))}
+		+ (if $v == "" then {} else {mounts: [{vfolder_id: $v, mount_destination: $m, mount_permission: "read_write"}]} end)'
 }
 
 kernel_pod() {
@@ -496,7 +499,20 @@ smoke() {
 	poll_until "the directory of the vfolder to be deleted" 40 test ! -e "$dir"
 	echo "vfolder $vfolder: deleted and purged, directory removed"
 
+	smoke_gpu_session gpu-mem cuda.mem 2147483648
+	smoke_gpu_session gpu-device cuda.device 1
 	echo "smoke: ok"
+}
+
+# smoke_gpu_session runs a session that asks for the slot on the fake DRA device of the cluster.
+smoke_gpu_session() {
+	local name=$1 slot=$2 quantity=$3 session
+	session=$(call_api "$token" POST /sessions 201 "$(session_body "$name" "" "$slot" "$quantity")" | id_of) || smoke_fail "create the $slot session"
+	poll_until "the $slot session to be running" 90 state_is "/sessions/$session" running
+	echo "session $session ($slot=$quantity): running"
+	call_api "$token" POST "/sessions/$session/terminate" 202 '{}' >/dev/null || smoke_fail "terminate the $slot session"
+	poll_until "the $slot session to be terminated" 90 state_is "/sessions/$session" terminated
+	echo "session $session: terminated"
 }
 
 [ "$#" -ge 1 ] || usage
