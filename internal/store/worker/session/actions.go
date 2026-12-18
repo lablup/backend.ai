@@ -320,7 +320,7 @@ func (s *Store) MarkReleased(ctx context.Context, ids []entity.KernelID) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		for _, id := range ids {
 			key := runtimeobject.ObjectKey{Kind: session.KernelObjectKind, ID: kernelName(id.UUID())}
-			if err := s.objects.Merge(ctx, tx, key, []byte(`{"released": true}`)); err != nil {
+			if _, err := s.objects.Merge(ctx, tx, key, []byte(`{"released": true}`)); err != nil {
 				return err
 			}
 		}
@@ -338,7 +338,7 @@ func (s *Store) RecordObservations(ctx context.Context, reports []session.Kernel
 	var changed []entity.KernelID
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		for _, r := range reports {
-			obs := session.KernelObserved{ExitCode: r.ExitCode, WaitReason: r.WaitReason, Released: r.Released}
+			obs := session.KernelObserved{ExitCode: r.ExitCode, WaitReason: r.WaitReason}
 			if r.AgentID != nil {
 				obs.AgentID = r.AgentID.UUID().String()
 			}

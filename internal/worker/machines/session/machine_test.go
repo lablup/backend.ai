@@ -408,9 +408,6 @@ func TestObserveTurnsAMissingRunningKernelIntoTerminatedAndLeavesACreatingOne(t 
 			if c.want == 1 && s.reports[0].State != session.ObservedTerminated {
 				t.Fatalf("%s: recorded state %s, want terminated", c.state, s.reports[0].State)
 			}
-			if c.want == 1 && !s.reports[0].Released {
-				t.Fatalf("%s: the missing kernel is not recorded as released", c.state)
-			}
 			if got[0].Kind != reconcile.Applied {
 				t.Fatalf("%s: result %s, want applied (the store says the state changed)", c.state, got[0].Kind)
 			}

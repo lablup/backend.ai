@@ -119,3 +119,51 @@ func TestKernelTargetsDeleteThePodGroupOfAnEndingSessionForCurrentKernelsOnly(t 
 		}
 	}
 }
+
+func kernelEndTransition(t *testing.T) session.KernelTransition {
+	t.Helper()
+	for _, tr := range session.KernelTransitions() {
+		if tr.Phase == session.PhaseKernelEnd {
+			return tr
+		}
+	}
+	t.Fatal("no kernel end transition")
+	return session.KernelTransition{}
+}
+
+// A kernel that ends by a termination request is marked released in the transition, so the
+// partial index of the unreleased kernel objects drops it. A kernel that ended on its own with no
+// report of a release, among them one the runtime reported absent, stays a candidate and is
+// released with the PodGroup once its session ends.
+func TestAKernelEndedByARequestIsReleasedAndOneThatEndedAbsentIsReleasedWithTheGroup(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	s := newStore(t, e)
+	_, requested := e.AddSession(e.GroupA, "requested")
+	_, absent := e.AddSession(e.GroupA, "absent")
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `UPDATE kernels SET state = 'terminating' WHERE id = @id`, pgx.NamedArgs{"id": requested})
+	})
+	e.Observe(requested, "terminated", `{"exit_code": 0}`)
+	out, err := s.ApplyKernel(workerCtx(t), kernelEndTransition(t), []entity.KernelID{kernelID(requested)})
+	if err != nil || len(out.Moved) != 1 {
+		t.Fatalf("apply = %v, %v, want the kernel moved", out.Moved, err)
+	}
+	var rel bool
+	if err := e.Pool.QueryRow(t.Context(), `SELECT COALESCE((observed ->> 'released')::bool, false) FROM runtime_objects WHERE external_id = $1`, requested.String()).Scan(&rel); err != nil || !rel {
+		t.Fatalf("released = %v, %v, want the kernel marked released by its end", rel, err)
+	}
+
+	end(e, absent, "running")
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `UPDATE sessions SET state = 'terminating' WHERE id IN (SELECT session_id FROM kernels WHERE id = @id)`, pgx.NamedArgs{"id": absent})
+	})
+	e.Observe(absent, "terminated", `{}`)
+	got, err := s.ReleaseCandidates(t.Context(), releaseScan())
+	if err != nil || len(got) != 1 || got[0] != kernelID(absent) {
+		t.Fatalf("candidates = %v, %v, want only the kernel that ended absent", got, err)
+	}
+	targets, err := s.KernelTargets(t.Context(), got)
+	if err != nil || len(targets) != 1 || !targets[0].DeleteGroup {
+		t.Fatalf("targets = %+v, %v, want the PodGroup deleted with the release", targets, err)
+	}
+}

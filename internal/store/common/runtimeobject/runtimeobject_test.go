@@ -238,7 +238,11 @@ func TestMergeAddsKeysAndKeepsTheObservation(t *testing.T) {
 	record(t, pool, runtimeobject.Report{Key: k, State: "terminated", At: t0(), Observed: []byte(`{"exit_code": 3}`)})
 	w := runtimeobject.New()
 	if err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
-		return w.Merge(t.Context(), tx, k, []byte(`{"released": true}`))
+		found, err := w.Merge(t.Context(), tx, k, []byte(`{"released": true}`))
+		if err == nil && !found {
+			err = errors.New("the object is not found")
+		}
+		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -256,10 +260,10 @@ func TestMergeAddsKeysAndKeepsTheObservation(t *testing.T) {
 	if got := observations(t, pool, target); len(got) != 1 {
 		t.Errorf("history = %v, want one row", got)
 	}
-	err = pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
+	found, err := dbtest.InTxValue(t, pool, func(tx pgx.Tx) (bool, error) {
 		return w.Merge(t.Context(), tx, key("none"), []byte(`{}`))
 	})
-	if !errors.Is(err, errcode.NotFound) {
-		t.Errorf("Merge of an unknown object = %v, want NotFound", err)
+	if err != nil || found {
+		t.Errorf("Merge of an unknown object = %v, %v, want not found and no error", found, err)
 	}
 }

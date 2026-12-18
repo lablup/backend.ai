@@ -201,7 +201,7 @@ func (a observeAction) Apply(ctx context.Context, rows []KernelRow) ([]reconcile
 			switch {
 			case waiting && r.WaitReason != "":
 			case a.state == session.KernelRunning || a.state == session.KernelTerminating:
-				r.State, r.At, r.WaitReason, r.Released = session.ObservedTerminated, now, "", true
+				r.State, r.At, r.WaitReason = session.ObservedTerminated, now, ""
 			default:
 				continue
 			}

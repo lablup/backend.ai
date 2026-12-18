@@ -112,7 +112,7 @@ Step 마다 scan 이 그 Step 의 후보를 찾아 크기 차이가 1 이하인 
 |---|---|---|
 | `Register(ctx, tx, key, target)` | worker. 외부 객체를 요청하기로 정하는 전이 트랜잭션 안. API. 실행 환경이 만든 객체의 첫 보고 | 관측 없이 row 를 넣는다. 같은 key 와 target 이면 아무것도 하지 않고(`created` false) 다른 target 이면 `Conflict` 다. 커밋 후의 요청은 같은 이름을 쓰므로 멱등이다. 실행 환경이 만드는 Pod 는 API 가 첫 보고에서 등록한다 |
 | `Record(ctx, tx, report)` | API. 보고를 받을 때. worker. 놓친 보고를 비교할 때 | 객체 row 를 잠그고, `At` 이 `observed_at` 보다 새로운 때만 최신 값을 덮어쓰고, 관측 state 가 이전과 다른 때만 `runtime_observations` row 를 더한다. 오래되었거나 같은 시각의 보고는 아무것도 쓰지 않고, 시각은 column 이 보관하는 마이크로초로 잘라 비교한다. 모르는 key 는 `Found` false 를 반환한다. 깨우기는 `Applied` 가 true 일 때 호출한 쪽이 커밋 후 보낸다. state 가 같아도 내용이 전이 조건일 수 있기 때문이고, `Changed` 는 state 가 바뀌었는지만 알려 준다 |
-| `Merge(ctx, tx, key, patch)` | worker. 보고에 없는 사실(커널의 release)을 최신 값에 표시할 때 | JSON object `patch` 의 key 를 `observed` 에 한 문장으로 더해, 그사이에 온 보고를 덮어쓰지 않습니다. 관측 state, `observed_at`, 이력은 그대로입니다. 없는 key 는 NotFound |
+| `Merge(ctx, tx, key, patch)` | worker. 보고에 없는 사실(커널의 release)을 최신 값에 표시할 때 | JSON object `patch` 의 key 를 `observed` 에 한 문장으로 더해, 그사이에 온 보고를 덮어쓰지 않는다. 관측 state, `observed_at`, 이력은 그대로다. 나중의 `Record` 는 `observed` 전체를 바꾸므로 더한 key 가 사라진다. 없는 key 는 false 를 돌려준다 |
 | `ByTarget`, `Get` | worker, API | 대상의 객체 목록, key 로 객체 하나 |
 | `PurgeTargets(ctx, tx, targets)` | 대상의 purge | 대상을 삭제하는 트랜잭션에서 대상의 객체를 삭제한다. 이력은 외래 키로 함께 삭제된다 |
 
