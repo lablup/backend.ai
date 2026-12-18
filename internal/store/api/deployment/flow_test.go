@@ -320,9 +320,9 @@ func TestListSessionsOfADeploymentHasTheSessionsOfItsReplicas(t *testing.T) {
 	}
 }
 
-// A revision made from a preset that was made before the resource option rule, with an option
-// the worker rejects, is refused with the key in the message; the same preset with a request that
-// replaces the option is accepted.
+// A preset whose resource options hold a key other than shmem cannot be used to create a
+// revision until an administrator fixes the preset: the revision is rejected with the key in the
+// message.
 func TestAddRevisionChecksTheResourceOptionsMergedWithThePreset(t *testing.T) {
 	e := newEnv(t)
 	id := e.insert(t, fixture{name: "web"})

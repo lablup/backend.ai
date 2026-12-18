@@ -43,7 +43,7 @@ func Shmem(raw []byte) (*int64, error) {
 	}
 	var opts map[string]json.RawMessage
 	if err := json.Unmarshal(t, &opts); err != nil || opts == nil {
-		return nil, errors.New("the resource options of the revision are not an object")
+		return nil, errors.New("the resource options are not an object")
 	}
 	for k := range opts {
 		if k != "shmem" {
