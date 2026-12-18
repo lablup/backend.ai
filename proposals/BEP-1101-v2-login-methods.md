@@ -20,7 +20,7 @@ v2 enables several login methods per installation, and a user logs in with the m
 | Step-based login response | No login response schema (`api/openapi`) | Second factor, extra input and linking continue with the same response format | BAI-2487 |
 | External identity link | No external identity table (`migrations/0001_initial_schema.sql`) | The same user logs in after the email changes | BAI-2487 |
 | User creation at login | Users are created only through the admin API (`internal/api/rest/users`) | A first login creates a user only on an instance that allows it | BAI-2487 |
-| External deactivation | No recheck of the external state (`internal/domain/loginsession`) | The sessions and tokens of a user blocked at the IdP are revoked within the recheck interval | BAI-2487 |
+| External deactivation | No recheck of the external state (`internal/domain/loginsession`) | For a method with `Refresher`, the sessions and tokens of a user the IdP blocked are revoked within the recheck interval | BAI-2487 |
 | Login method list | No login method list API (`api/openapi`) | The WebUI builds the login screen from the server list | BAI-2487 |
 
 ## Non-goals
@@ -70,8 +70,8 @@ Every login request receives the same `LoginStep` response, and its `status` dec
 | API | Meaning |
 |---|---|
 | `POST /v2/auth/login-options` | List of enabled methods, before login. Admin listing is `/v2/auth-providers/search` |
-| `POST /v2/auth/discover` | Picks the method from the email domain. The response does not depend on whether the user exists |
-| `POST /v2/auth/login` | Credential method. Accepts the superadmin password even when the password instance is disabled |
+| `POST /v2/auth/discover` | Picks the instance slug from the email domain. The response does not depend on whether the user exists |
+| `POST /v2/auth/login` | Credential method. The request carries the instance slug, and the slug decides the instance that verifies and counts failures |
 | `POST /v2/auth/login/continue` | Challenge and step input (extra input, TOTP, password change, link confirmation, sessions to end) |
 | `POST /v2/auth/login/state` | The current `LoginStep` bound to the login-start cookie |
 | `POST /v2/auth/redirect/{slug}/start`, `GET, POST .../callback` | Redirect method. A callback per instance is registered at the IdP |
@@ -82,8 +82,8 @@ Every login request receives the same `LoginStep` response, and its `status` dec
 | Done status | `authenticated`: issues the session cookie and stores the external session reference in the session |
 | Step status | `second_factor_*`, `input_required`, `password_change_required`, `link_required`, `session_limit` |
 | Challenge | 5 minutes by default (`Options`), single use, accepted only with the login-start cookie of the browser that started the login |
-| Callback | Excluded from the origin check; verified by the state and the login-start cookie |
-| Post-login address | Same origin as the WebUI only |
+| Callback | Excluded from the origin check; verified by the state and the login-start cookie. The post-login address is same origin as the WebUI only |
+| Password change | `password_change_required` when `users.need_password_change` is true on a password method login |
 | Second factor | Required by the instance setting or the user's TOTP enrollment. Both are skipped when the IdP ACR is in the instance allow list |
 | Failure | Problem format. Invalid credentials and an unknown user get the same 401, rejection 403, block 429, external unavailable 502 |
 
@@ -104,10 +104,10 @@ An external identity is linked to a user with `user_identities(instance, issuer,
 |---|---|
 | Link exclusion | Superadmins, users that already have an external identity of the same instance |
 | Approval before use | Optional per instance. When on, the user is created inactive and login is rejected until approval |
-| Conflict | No creation. With the `reauth_link` policy the link step follows, otherwise the same 401 as `deny` |
+| Conflict | When the username or email of an unlinked assertion matches an existing user, no creation and the same 401 as `deny`. Linking follows only the `reauth_link` and `trusted_email_link` rules |
 | Role cap | Instance setting (user by default). Superadmin cannot be granted |
 | Sync | Adds and removes only the project memberships whose source is that instance |
-| Recheck | `Refresher` at every interval (`Options`). On revoked, revokes login sessions, CLI tokens and personal tokens. External unavailable counts only after N in a row |
+| Recheck | `Refresher` at every interval (`Options`). On revoked, revokes login sessions, CLI tokens and personal tokens. External unavailable counts only after 3 in a row (`Options`). A method without `Refresher` keeps sessions until their lifetime ends |
 | Failure count | Invalid credentials count by (instance, entered name, client IP), second factor failures by (user, client IP). While the password instance is disabled, every password attempt counts under the built-in password id |
 
 Rejected: the plugin creates users (main openid). Verification, audit and the permission cap differ per method.
@@ -127,7 +127,7 @@ The WebUI does not look at the method kind and picks the screen from the list's 
 | `LoginStep.status` | Step screen. Independent of the method |
 | Admin | Add methods, order, enable and disable, test the connection, addresses to register at the IdP |
 | My settings | Linked login methods, TOTP, login sessions |
-| Superadmin password | When the password instance is disabled, the form at WebUI `/login/admin` posts to `/v2/auth/login` |
+| Superadmin password | When the password instance is disabled, the form at WebUI `/login/admin` posts with the built-in password slug, which accepts superadmins only |
 
 ## Impact
 
@@ -135,9 +135,9 @@ The WebUI does not look at the method kind and picks the screen from the list's 
 - main openid users: links once per user at the first login, when `email_verified` is true and the user is not excluded.
 - Deployment: the WebUI and the API are on the same site. The login-start cookie of a POST callback is SameSite=None.
 - DB: adds three authentication tables (`auth_providers` and others) and changes history, failure, membership columns.
-- BEP-1093: changes the callback origin check, cookie SameSite, forced login, external deactivation, failure key.
-- BEP-1096: removes the authentication hook row and keeps only the authentication provider.
-- BEP-1086, BEP-1088, BEP-1093: change the place of the SSO and TOTP formats, SAML broker, TOTP scope.
+- BEP-1093: changes the origin check, cookie SameSite, forced login, external deactivation, failure key, SSO format place.
+- BEP-1086: changes the SAML broker, the TOTP scope and the place of the SSO and TOTP formats.
+- BEP-1088 changes the place of the SSO and TOTP contracts, BEP-1096 removes the authentication hook row.
 
 ## Implementation Order
 

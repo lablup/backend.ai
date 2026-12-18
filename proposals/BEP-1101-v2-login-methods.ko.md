@@ -11,7 +11,7 @@ v2 가 설치마다 여러 로그인 방식을 켜고, 사용자가 고른 방�
 | 단계형 로그인 응답 | 로그인 응답 schema 가 없음(`api/openapi`) | 2단계, 추가 입력, 연결이 같은 응답 형식으로 이어짐 | BAI-2487 |
 | 외부 신원 연결 | 외부 신원 table 이 없음(`migrations/0001_initial_schema.sql`) | 이메일이 변경되어도 같은 사용자로 로그인됨 | BAI-2487 |
 | 로그인 때 사용자 생성 | 사용자 생성이 관리자 API 뿐(`internal/api/rest/users`) | 허용한 인스턴스에서만 첫 로그인이 사용자를 생성 | BAI-2487 |
-| 외부 비활성화 반영 | 외부 상태 재확인이 없음(`internal/domain/loginsession`) | IdP 에서 차단된 사용자의 세션과 토큰이 재확인 주기 안에 취소됨 | BAI-2487 |
+| 외부 비활성화 반영 | 외부 상태 재확인이 없음(`internal/domain/loginsession`) | `Refresher` 가 있는 방식에서 IdP 가 차단한 사용자의 세션과 토큰이 재확인 주기 안에 취소됨 | BAI-2487 |
 | 로그인 방식 목록 | 로그인 방식 목록 API 가 없음(`api/openapi`) | WebUI 가 서버 목록으로 로그인 화면을 구성 | BAI-2487 |
 
 ## 목표가 아닌 것
@@ -61,8 +61,8 @@ core 는 사용자 조회, 연결, 생성, 2단계, 세션, 실패 제한, 이�
 | API | 의미 |
 |---|---|
 | `POST /v2/auth/login-options` | 켜진 방식 목록, 로그인 전. 관리 조회는 `/v2/auth-providers/search` |
-| `POST /v2/auth/discover` | 이메일 도메인으로 방식 판별. 사용자 존재와 무관한 응답 |
-| `POST /v2/auth/login` | credential 방식. password 인스턴스를 꺼도 superadmin 의 비밀번호는 받음 |
+| `POST /v2/auth/discover` | 이메일 도메인으로 인스턴스 slug 판별. 사용자 존재와 무관한 응답 |
+| `POST /v2/auth/login` | credential 방식. 요청에 인스턴스 slug 를 담고, slug 가 검증과 실패 횟수의 인스턴스를 정함 |
 | `POST /v2/auth/login/continue` | challenge 와 단계 입력(추가 입력, TOTP, 비밀번호 변경, 연결 확인, 끊을 세션) |
 | `POST /v2/auth/login/state` | 로그인 시작 쿠키에 묶인 지금의 `LoginStep` |
 | `POST /v2/auth/redirect/{slug}/start`, `GET, POST .../callback` | redirect 방식. IdP 에는 인스턴스별 callback 을 등록 |
@@ -73,8 +73,8 @@ core 는 사용자 조회, 연결, 생성, 2단계, 세션, 실패 제한, 이�
 | 완료 status | `authenticated`: 세션 쿠키 발급, 외부 세션 참조를 세션에 저장 |
 | 단계 status | `second_factor_*`, `input_required`, `password_change_required`, `link_required`, `session_limit` |
 | challenge | 기본 5분(`Options`), 1회용, 시작한 브라우저의 로그인 시작 쿠키와 함께 온 요청만 받음 |
-| callback | 출처 확인에서 제외하고 state 와 로그인 시작 쿠키로 확인 |
-| 로그인 후 이동 주소 | WebUI 와 같은 출처만 허용 |
+| callback | 출처 확인에서 제외하고 state 와 로그인 시작 쿠키로 확인. 로그인 후 이동 주소는 WebUI 와 같은 출처만 |
+| 비밀번호 변경 | password 방식 로그인에서 `users.need_password_change` 가 참이면 `password_change_required` |
 | 2단계 | 인스턴스 설정이나 사용자의 TOTP 등록이면 요구. IdP ACR 이 인스턴스 허용 목록에 있으면 둘 다 생략 |
 | 실패 | problem 형식. 틀림과 없는 사용자는 같은 401, 거부 403, 차단 429, 외부 불통 502 |
 
@@ -95,10 +95,10 @@ core 는 사용자 조회, 연결, 생성, 2단계, 세션, 실패 제한, 이�
 |---|---|
 | 연결 제외 | superadmin, 같은 인스턴스의 외부 신원이 이미 연결된 사용자 |
 | 승인 후 사용 | 인스턴스 선택 사항. 켜면 비활성으로 생성하고 승인 전 로그인 거부 |
-| 충돌 | 생성하지 않음. 정책이 `reauth_link` 면 연결 단계, 그 밖은 `deny` 와 같은 401 |
+| 충돌 | 연결 없는 assertion 의 username, email 이 기존 사용자와 같으면 생성하지 않고 `deny` 와 같은 401. 연결은 `reauth_link`, `trusted_email_link` 규칙만 따름 |
 | 역할 상한 | 인스턴스 설정(기본 user). superadmin 은 부여할 수 없음 |
 | 동기화 | 출처가 그 인스턴스인 project 소속만 추가하고 제거 |
-| 재확인 | 주기(`Options`)마다 `Refresher`. 취소면 로그인 세션, CLI 토큰, 개인 토큰 취소. 외부 불통은 연속 N회일 때만 |
+| 재확인 | 주기(`Options`)마다 `Refresher`. 취소면 로그인 세션, CLI 토큰, 개인 토큰 취소. 외부 불통은 연속 3회(`Options`)일 때만. `Refresher` 가 없는 방식은 세션 수명까지 유지 |
 | 실패 횟수 | 자격 증명 틀림은 (인스턴스, 입력 이름, client IP), 2단계 틀림은 (사용자, client IP)로 셈. password 인스턴스를 끈 동안 비밀번호 시도는 모두 내장 password id 로 셈 |
 
 기각한 대안: plugin 이 사용자를 생성(main openid). 검증, 감사, 권한 상한이 방식마다 달라집니다.
@@ -118,7 +118,7 @@ WebUI 는 방식 종류를 보지 않고 목록의 `form` 과 `LoginStep` 만 �
 | `LoginStep.status` | 단계 화면. 방식과 무관 |
 | 관리 | 방식 추가, 순서, 켜고 끄기, 연결 시험, IdP 에 등록할 주소 |
 | 본인 설정 | 연결한 로그인 방식, TOTP, 로그인 세션 |
-| superadmin 비밀번호 | password 인스턴스를 끄면 WebUI `/login/admin` 의 폼이 `/v2/auth/login` 으로 보냄 |
+| superadmin 비밀번호 | password 인스턴스를 끄면 WebUI `/login/admin` 의 폼이 내장 password slug 로 보내고 superadmin 만 받음 |
 
 ## 영향
 
@@ -126,9 +126,9 @@ WebUI 는 방식 종류를 보지 않고 목록의 `form` 과 `LoginStep` 만 �
 - main openid 사용자: 사용자별 첫 로그인 한 번, `email_verified` 참이고 연결 제외가 아닐 때 연결합니다.
 - 배포: WebUI 와 API 는 같은 사이트에 둡니다. POST callback 의 시작 쿠키는 SameSite=None 입니다.
 - DB: 인증 table 3개(`auth_providers` 등)를 추가하고 이력, 실패, 소속 column 을 변경합니다.
-- BEP-1093: callback 출처 확인, 쿠키 SameSite 예외, 강제 로그인, 외부 비활성화, 실패 key 를 변경합니다.
-- BEP-1096: 인증 hook row 를 제거하고 인증 provider 만 둡니다.
-- BEP-1086, BEP-1088, BEP-1093: SSO 와 TOTP 형식 위치, SAML broker, TOTP 범위를 변경합니다.
+- BEP-1093: 출처 확인, 쿠키 SameSite, 강제 로그인, 외부 비활성화, 실패 key, SSO 형식 위치를 변경합니다.
+- BEP-1086: SAML broker, TOTP 범위, SSO 와 TOTP 형식 위치를 변경합니다.
+- BEP-1088 은 SSO, TOTP 계약 위치를, BEP-1096 은 인증 hook row 제거를 변경합니다.
 
 ## 구현 순서
 
