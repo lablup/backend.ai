@@ -2,7 +2,6 @@ package loginstore
 
 import (
 	"errors"
-	"fmt"
 	"net/netip"
 	"time"
 
@@ -10,7 +9,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/login"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	"github.com/lablup/backend.ai/internal/store/api/login/internal/sqlgen"
@@ -84,16 +82,12 @@ type instanceRow interface {
 	sqlgen.ListEnabledAuthProvidersRow | sqlgen.LookupAuthProviderBySlugRow | sqlgen.LookupAuthProviderByIDRow
 }
 
-func instanceOf[R instanceRow](r R) (login.Instance, error) {
+func instanceOf[R instanceRow](r R) login.Instance {
 	v := sqlgen.ListEnabledAuthProvidersRow(r)
-	settings, err := entityext.NewSettings(v.Settings)
-	if err != nil {
-		return login.Instance{}, fmt.Errorf("the settings of the instance %q: %w", v.Slug, err)
-	}
 	return login.Instance{
 		ID: v.ID, Slug: v.Slug, Name: v.Name, Kind: v.Kind, Enabled: v.Enabled,
-		RequireSecondFactor: v.RequireSecondFactor, EmailDomains: v.EmailDomains, Settings: settings,
-	}, nil
+		RequireSecondFactor: v.RequireSecondFactor, EmailDomains: v.EmailDomains, Settings: v.Settings,
+	}
 }
 
 type userRow interface {

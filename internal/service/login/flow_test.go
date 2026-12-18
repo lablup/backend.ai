@@ -342,3 +342,14 @@ func TestAUserWhoIsGoneAtTheEndOfTheLoginIs401(t *testing.T) {
 		t.Fatalf("kind = %q, want unauthorized (%v)", kindOf(t, err), err)
 	}
 }
+
+func TestLoginOptionsFollowTheEnabledStateOfTheInstance(t *testing.T) {
+	w := newWorld(t)
+	for _, enabled := range []bool{false, true} {
+		w.store.instances[0].Enabled = enabled
+		options, err := w.flow.LoginOptions(w.ctx())
+		if err != nil || (len(options) == 1) != enabled {
+			t.Errorf("enabled = %v: options = %+v, %v", enabled, options, err)
+		}
+	}
+}

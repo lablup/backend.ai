@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
 )
 
 const consumeLoginChallenge = `-- name: ConsumeLoginChallenge :many
@@ -329,7 +330,7 @@ type ListEnabledAuthProvidersRow struct {
 	Enabled             bool
 	RequireSecondFactor bool
 	EmailDomains        []string
-	Settings            []byte
+	Settings            entityext.Settings
 }
 
 func (q *Queries) ListEnabledAuthProviders(ctx context.Context, db DBTX) ([]ListEnabledAuthProvidersRow, error) {
@@ -447,7 +448,7 @@ type LookupAuthProviderByIDRow struct {
 	Enabled             bool
 	RequireSecondFactor bool
 	EmailDomains        []string
-	Settings            []byte
+	Settings            entityext.Settings
 }
 
 func (q *Queries) LookupAuthProviderByID(ctx context.Context, db DBTX, id entity.AuthProviderID) ([]LookupAuthProviderByIDRow, error) {
@@ -493,7 +494,7 @@ type LookupAuthProviderBySlugRow struct {
 	Enabled             bool
 	RequireSecondFactor bool
 	EmailDomains        []string
-	Settings            []byte
+	Settings            entityext.Settings
 }
 
 func (q *Queries) LookupAuthProviderBySlug(ctx context.Context, db DBTX, slug string) ([]LookupAuthProviderBySlugRow, error) {

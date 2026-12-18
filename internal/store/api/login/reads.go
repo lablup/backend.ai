@@ -29,11 +29,7 @@ func (r listInstances) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) (
 	}
 	out := make([]login.Instance, 0, len(rows))
 	for _, row := range rows {
-		inst, err := instanceOf(row)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, inst)
+		out = append(out, instanceOf(row))
 	}
 	return out, nil
 }
@@ -55,8 +51,7 @@ func (r instanceBySlug) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) 
 	if err != nil || len(rows) == 0 {
 		return found[login.Instance]{}, err
 	}
-	inst, err := instanceOf(rows[0])
-	return found[login.Instance]{v: inst, ok: true}, err
+	return found[login.Instance]{v: instanceOf(rows[0]), ok: true}, nil
 }
 
 // InstanceByID reads an instance, enabled or not.
@@ -76,8 +71,7 @@ func (r instanceByID) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) (f
 	if err != nil || len(rows) == 0 {
 		return found[login.Instance]{}, err
 	}
-	inst, err := instanceOf(rows[0])
-	return found[login.Instance]{v: inst, ok: true}, err
+	return found[login.Instance]{v: instanceOf(rows[0]), ok: true}, nil
 }
 
 // UserByName reads the user whose email or username is name, compared as it is stored. The email

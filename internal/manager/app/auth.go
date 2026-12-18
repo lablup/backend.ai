@@ -2,11 +2,7 @@ package app
 
 import (
 	"context"
-	crand "crypto/rand"
-	"crypto/tls"
 	"errors"
-	"log/slog"
-	"net"
 	"net/http"
 	"time"
 
@@ -40,10 +36,11 @@ func (s *authSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
-	if d.authKinds == nil {
-		return errors.New("the login method kind registry is not set")
+	kinds, err := authProviderRegistry(d.registries)
+	if err != nil {
+		return err
 	}
-	if err := authplugin.Register(d.authKinds, loginservice.NewPasswordProvider(store)); err != nil {
+	if err := authplugin.Register(kinds, loginservice.NewPasswordProvider(store)); err != nil {
 		return err
 	}
 	identities, err := slotOf[*userIdentitySlot](d)
@@ -51,7 +48,7 @@ func (s *authSlot) build(d storeDeps) error {
 		return err
 	}
 	s.flow, err = loginservice.New(loginservice.Deps{
-		Store: store, Failures: failureCounter{store: failures}, Registry: d.authKinds, Env: d.authEnv,
+		Store: store, Failures: failureCounter{store: failures}, Registry: kinds, Env: newAuthPluginEnv(),
 		Hasher: userstore.PBKDF2Hasher{}, Identities: identities.store, Options: login.DefaultOptions(),
 	})
 	return err
@@ -99,36 +96,6 @@ func (c failureCounter) Record(ctx context.Context, key loginfailure.Key) error 
 
 func (c failureCounter) Clear(ctx context.Context, key loginfailure.Key) error {
 	return c.store.Clear(ctx, key)
-}
-
-// newAuthEnv is what a login method plugin reaches outside itself.
-func newAuthEnv() authplugin.Env {
-	return authplugin.Env{
-		HTTPClient: &http.Client{Timeout: authHTTPTimeout},
-		Dialer:     authDialer{},
-		Rand:       crand.Reader,
-		Clock:      wallClock{},
-		Logger:     slog.Default(),
-	}
-}
-
-// authHTTPTimeout bounds a call of a login method plugin to the IdP.
-const authHTTPTimeout = 10 * time.Second
-
-type wallClock struct{}
-
-func (wallClock) Now() time.Time { return time.Now() }
-
-type authDialer struct{}
-
-func (authDialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
-	var d net.Dialer
-	return d.DialContext(ctx, network, address)
-}
-
-func (authDialer) DialTLSContext(ctx context.Context, network, address string, cfg *tls.Config) (net.Conn, error) {
-	d := tls.Dialer{Config: cfg}
-	return d.DialContext(ctx, network, address)
 }
 
 // authenticator returns the authenticator of the requests: the user token of the Authorization
