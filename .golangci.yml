@@ -470,12 +470,24 @@ linters:
           list-mode: original
           files:
             - ${base-path}/internal/authplugin/**
+            - "!${base-path}/internal/authplugin/password/**"
             - "!$test"
           allow:
             - $gostd
             - github.com/lablup/backend.ai/internal/authplugin
             - github.com/lablup/backend.ai/internal/domain/entityext
             - github.com/lablup/backend.ai/internal/domain/errcode
+        authplugin-password:
+          list-mode: original
+          files:
+            - ${base-path}/internal/authplugin/password/**
+            - "!$test"
+          allow:
+            - $gostd
+            - github.com/lablup/backend.ai/internal/authplugin
+            - github.com/lablup/backend.ai/internal/domain/authprovider
+            - github.com/lablup/backend.ai/internal/domain/entityext
+            - github.com/lablup/backend.ai/internal/domain/login
         contract:
           list-mode: lax
           files:

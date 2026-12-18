@@ -177,6 +177,37 @@ func (q *Queries) EndLoginSessionsOfUser(ctx context.Context, db DBTX, arg EndLo
 	return items, nil
 }
 
+const findActiveLoginSessionUser = `-- name: FindActiveLoginSessionUser :many
+SELECT user_id
+FROM login_sessions
+WHERE token_hash = $1 AND status = 'active' AND expires_at > $2
+`
+
+type FindActiveLoginSessionUserParams struct {
+	TokenHash []byte
+	Now       pgtype.Timestamptz
+}
+
+func (q *Queries) FindActiveLoginSessionUser(ctx context.Context, db DBTX, arg FindActiveLoginSessionUserParams) ([]entity.UserID, error) {
+	rows, err := db.Query(ctx, findActiveLoginSessionUser, arg.TokenHash, arg.Now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.UserID{}
+	for rows.Next() {
+		var user_id entity.UserID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getLoginChallenge = `-- name: GetLoginChallenge :many
 SELECT auth_provider_id, user_id, status
 FROM login_challenges
@@ -208,32 +239,6 @@ func (q *Queries) GetLoginChallenge(ctx context.Context, db DBTX, arg GetLoginCh
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const getLoginUserDomain = `-- name: GetLoginUserDomain :many
-SELECT domain_id
-FROM users
-WHERE id = $1
-`
-
-func (q *Queries) GetLoginUserDomain(ctx context.Context, db DBTX, id entity.UserID) ([]entity.DomainID, error) {
-	rows, err := db.Query(ctx, getLoginUserDomain, id)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []entity.DomainID{}
-	for rows.Next() {
-		var domain_id entity.DomainID
-		if err := rows.Scan(&domain_id); err != nil {
-			return nil, err
-		}
-		items = append(items, domain_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -430,6 +435,34 @@ func (q *Queries) LockLoginUser(ctx context.Context, db DBTX, id entity.UserID) 
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockLoginUserDomain = `-- name: LockLoginUserDomain :many
+SELECT domain_id
+FROM users
+WHERE id = $1
+FOR SHARE
+`
+
+// The logout locks the user before the session, as the revoke of loginsession does.
+func (q *Queries) LockLoginUserDomain(ctx context.Context, db DBTX, id entity.UserID) ([]entity.DomainID, error) {
+	rows, err := db.Query(ctx, lockLoginUserDomain, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.DomainID{}
+	for rows.Next() {
+		var domain_id entity.DomainID
+		if err := rows.Scan(&domain_id); err != nil {
+			return nil, err
+		}
+		items = append(items, domain_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

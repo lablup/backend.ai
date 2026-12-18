@@ -195,6 +195,17 @@ func TestRevokeUserEndsEveryActiveSession(t *testing.T) {
 	}
 }
 
+func TestRevokeUserOfAMissingUserIsNotFound(t *testing.T) {
+	pool := dbtest.New(t)
+	s := newStore(t, pool)
+	admin := insertUser(t, pool, "ls-revoke-missing")
+	missing := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
+	_, err := s.RevokeUser(actorCtx(admin, rbac.Superadmin), missing)
+	if kind, _ := errcode.KindOf(err); kind != errcode.NotFound {
+		t.Fatalf("RevokeUser of a missing user = %v, want NotFound", err)
+	}
+}
+
 func TestAnotherUserDoesNotReachTheSessions(t *testing.T) {
 	pool := dbtest.New(t)
 	s := newStore(t, pool)

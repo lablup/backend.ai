@@ -115,10 +115,17 @@ SET status = 'revoked', invalidated_at = now()
 WHERE token_hash = @token_hash AND status = 'active' AND expires_at > @now
 RETURNING id, user_id;
 
--- name: GetLoginUserDomain :many
+-- name: FindActiveLoginSessionUser :many
+SELECT user_id
+FROM login_sessions
+WHERE token_hash = @token_hash AND status = 'active' AND expires_at > @now;
+
+-- The logout locks the user before the session, as the revoke of loginsession does.
+-- name: LockLoginUserDomain :many
 SELECT domain_id
 FROM users
-WHERE id = @id;
+WHERE id = @id
+FOR SHARE;
 
 -- name: InsertLoginHistoryRows :exec
 INSERT INTO login_history (user_id, domain_id, result, fail_reason, client_ip)

@@ -141,13 +141,19 @@ type revokeSession struct {
 }
 
 func (w revokeSession) Write(ctx context.Context, tx pgx.Tx) (bool, error) {
-	rows, err := w.s.q.RevokeLoginSessionByToken(ctx, tx, sqlgen.RevokeLoginSessionByTokenParams{TokenHash: w.hash, Now: timestamp(w.now)})
-	if err != nil || len(rows) == 0 {
+	// The user is locked before the session: the order of the end of a login, of the update of a
+	// user and of the revoke of loginsession.
+	owners, err := w.s.q.FindActiveLoginSessionUser(ctx, tx, sqlgen.FindActiveLoginSessionUserParams{TokenHash: w.hash, Now: timestamp(w.now)})
+	if err != nil || len(owners) == 0 {
 		return false, err
 	}
-	user := rows[0].UserID
-	domains, err := w.s.q.GetLoginUserDomain(ctx, tx, user)
+	user := owners[0]
+	domains, err := w.s.q.LockLoginUserDomain(ctx, tx, user)
 	if err != nil {
+		return false, err
+	}
+	rows, err := w.s.q.RevokeLoginSessionByToken(ctx, tx, sqlgen.RevokeLoginSessionByTokenParams{TokenHash: w.hash, Now: timestamp(w.now)})
+	if err != nil || len(rows) == 0 {
 		return false, err
 	}
 	policies, err := w.s.policies(ctx, tx)
