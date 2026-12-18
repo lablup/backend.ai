@@ -133,18 +133,24 @@ func TestVFolderOfARunningSessionIsNotDeletedNorPurgedUntilTheSessionEnds(t *tes
 
 	id := idOf(t, w.send(http.MethodPost, "/sessions", withMount(w.sessionBody("mounting", w.image, 1), vfolder), http.StatusCreated))
 	w.waitSession(id, "running")
-	// The API refuses a delete and a purge while a kernel mounts the vfolder.
+	// The API refuses a soft delete while a kernel mounts the vfolder, and a purge of a vfolder
+	// that is not soft deleted.
 	w.send(http.MethodPost, "/vfolders/"+vfolder+"/delete", "", http.StatusConflict)
 	w.send(http.MethodPost, "/vfolders/"+vfolder+"/purge", "", http.StatusConflict)
-	// A purge that is requested in the same moment as the session starts reaches the worker: the
-	// worker leaves the folder alone while a kernel mounts it.
+	// The API cannot make a purge request for a mounted vfolder, but a session that starts in the
+	// same moment as the delete can leave one. The UPDATE writes that row, which reaches the
+	// worker: it must leave the folder alone while a kernel mounts it.
 	_, err := w.pool.Exec(t.Context(), `UPDATE vfolders SET state = 'deleted', deleted_at = now(), desired_state = 'purged' WHERE id = $1`, vfolder)
 	if err != nil {
 		t.Fatal(err)
 	}
+	// purging proves the worker saw the request; the folder operation must not follow.
+	w.waitState("/vfolders/"+vfolder, "purging")
 	w.stays("the folder of the vfolder of a running session", func() bool {
-		_, err := os.Stat(dir)
-		return err == nil
+		var requested int
+		err := w.pool.QueryRow(t.Context(), `SELECT count(*) FROM runtime_objects WHERE external_kind = 'storage_operation' AND external_id = $1`, "purge_folder:"+vfolder).Scan(&requested)
+		_, statErr := os.Stat(dir)
+		return err == nil && requested == 0 && statErr == nil
 	})
 	if status, _ := w.vfolderState(vfolder); status != http.StatusOK {
 		t.Fatalf("the vfolder of a running session is gone: %d", status)

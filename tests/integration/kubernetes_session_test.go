@@ -22,7 +22,7 @@ import (
 // and BAI_K8S_TOKEN. The test skips without them. The world they run in is world_test.go.
 
 // requireExec skips the test unless a command can run in a kernel: kubectl, the kubeconfig
-// scripts/k8s-local.sh writes (BAI_K8S_KUBECONFIG) and an image that has nslookup, not the
+// scripts/k8s-local.sh writes (BAI_K8S_KUBECONFIG) and an image that has sh and nslookup, not the
 // default pause image.
 func requireExec(t *testing.T) {
 	t.Helper()
@@ -33,7 +33,7 @@ func requireExec(t *testing.T) {
 		t.Skip("kubectl is not on the PATH")
 	}
 	if img := os.Getenv(envK8sImage); img == "" || img == defaultK8sImage {
-		t.Skipf("%s must name an image with nslookup, not the default %s", envK8sImage, defaultK8sImage)
+		t.Skipf("%s must name an image with sh and nslookup, not the default %s", envK8sImage, defaultK8sImage)
 	}
 }
 

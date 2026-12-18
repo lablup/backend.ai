@@ -243,7 +243,7 @@ func startWorldWorker(t *testing.T, pool *pgxpool.Pool, o worldOptions, s *stora
 	t.Helper()
 	opts := workerapp.Options{
 		Postgres:           db.Options{URL: dbtest.URL(t, pool)},
-		Holder:             "worker-k8s",
+		Holder:             "worker-it",
 		LeaseTTL:           testLeaseTTL,
 		AcquireDelay:       50 * time.Millisecond,
 		Machine:            reconcile.Options{PollInterval: time.Second},
@@ -302,8 +302,8 @@ func (s *storage) workerConfig(t *testing.T, pool *pgxpool.Pool) (workerapp.Stor
 		t.Fatal(err)
 	}
 	id := uuid.MustParse(s.id)
-	if _, err := store.InsertWorkerKey(t.Context(), id, 1, s.key); err != nil {
-		t.Fatal(err)
+	if created, err := store.InsertWorkerKey(t.Context(), id, 1, s.key); err != nil || !created {
+		t.Fatalf("store the worker key: created %v, %v", created, err)
 	}
 	return workerapp.StorageProxies{Proxies: map[string]workerapp.StorageProxyEntry{
 		"local": {ID: id, API: s.api, ComponentToken: s.token, RequesterUID: s.uid, Volumes: []string{s.name}},

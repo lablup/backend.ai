@@ -18,6 +18,8 @@
 #   proxy-down  stop the Storage Proxy and delete its files (the volume directory stays)
 #   proxy-env   print the Storage Proxy values only
 #
+# proxy-up also requires go, curl and uuidgen.
+#
 # `env` prints the values of the Kubernetes runtime config of the Manager worker
 # (API address, CA certificate, token) and of its Storage Proxy config: BAI_STORAGE_PROXY_API,
 # _ID, _TOKEN, _WORKER_KEY_BASE64 (the worker key, version 1) and _UID (the uid of the folders),
@@ -190,7 +192,7 @@ remove_volume_dir() {
 }
 
 proxy_binaries="storage-proxy-api storage-proxy-worker"
-proxy_state="config.json component-token worker-keys.json proxy-id worker-key api.pid worker.pid api.log worker.log"
+proxy_state="config.json component-token worker-keys.json proxy-id worker-key env api.pid worker.pid api.log worker.log"
 
 # proxy_pid_running returns 0 when the pid file names a live process of the binary of this
 # script, so a recycled pid is never signalled.
@@ -199,14 +201,14 @@ proxy_pid_running() {
 	[ -f "$proxy_dir/$1.pid" ] || return 1
 	pid=$(cat "$proxy_dir/$1.pid")
 	[[ $pid =~ ^[0-9]+$ ]] || return 1
-	ps -p "$pid" -o command= 2>/dev/null | grep -qF "$proxy_dir/bin/"
+	ps -p "$pid" -o command= 2>/dev/null | grep -qF "$proxy_dir/bin/storage-proxy-$1"
 }
 
 proxy_stop_one() {
 	local pid
 	proxy_pid_running "$1" || return 0
 	pid=$(cat "$proxy_dir/$1.pid")
-	kill "$pid"
+	kill "$pid" || true
 	for _ in $(seq 1 100); do
 		kill -0 "$pid" 2>/dev/null || return 0
 		sleep 0.1
@@ -239,13 +241,26 @@ proxy_up() {
 		go -C "$repo_root" build -o "$proxy_dir/bin/$f" "./cmd/$f"
 	done
 
-	umask 077
 	id=$(uuidgen | tr "[:upper:]" "[:lower:]")
-	echo "$id" >"$proxy_dir/proxy-id"
-	head -c 24 /dev/urandom | base64 | tr -d '=+/\n' >"$proxy_dir/component-token"
-	head -c 32 /dev/urandom | base64 | tr -d '\n' >"$proxy_dir/worker-key"
-	printf '{"keys":[{"version":1,"key":"%s"}]}\n' "$(cat "$proxy_dir/worker-key")" >"$proxy_dir/worker-keys.json"
-	cat >"$proxy_dir/config.json" <<EOF
+	(
+		umask 077
+		echo "$id" >"$proxy_dir/proxy-id"
+		head -c 24 /dev/urandom | base64 | tr -d '=+/\n' >"$proxy_dir/component-token"
+		head -c 32 /dev/urandom | base64 | tr -d '\n' >"$proxy_dir/worker-key"
+		printf '{"keys":[{"version":1,"key":"%s"}]}\n' "$(cat "$proxy_dir/worker-key")" >"$proxy_dir/worker-keys.json"
+		# The settings proxy-env prints, as the running Storage Proxy was started.
+		{
+			printf 'BAI_STORAGE_PROXY_API=%q\n' "http://127.0.0.1:$proxy_port"
+			printf 'BAI_STORAGE_PROXY_ID=%q\n' "$id"
+			printf 'BAI_STORAGE_PROXY_TOKEN=%q\n' "$(cat "$proxy_dir/component-token")"
+			printf 'BAI_STORAGE_PROXY_WORKER_KEY_BASE64=%q\n' "$(cat "$proxy_dir/worker-key")"
+			printf 'BAI_STORAGE_PROXY_UID=%q\n' "$(id -u)"
+			printf 'BAI_STORAGE_VOLUME_NAME=%q\n' "$volume_name"
+			printf 'BAI_STORAGE_VOLUME_ID=%q\n' "$volume_id"
+			printf 'BAI_STORAGE_VOLUME_DIR=%q\n' "$volume_dir/$volume_id"
+			printf 'BAI_STORAGE_DATA_GID=%q\n' "$data_gid"
+		} >"$proxy_dir/env"
+		cat >"$proxy_dir/config.json" <<EOF
 {
   "storage_proxy_id": "$id",
   "volumes": [{"name": "$volume_name", "root": "$volume_dir/$volume_id"}],
@@ -253,20 +268,27 @@ proxy_up() {
   "worker": {"data_gid": $data_gid, "key_set_file": "$proxy_dir/worker-keys.json", "scan_interval": "200ms"}
 }
 EOF
+	)
 	# The worker starts first: it creates the management directories of the volume.
 	BACKEND_AI_STORAGE_PROXY_CONFIG=$proxy_dir/config.json nohup "$proxy_dir/bin/storage-proxy-worker" >"$proxy_dir/worker.log" 2>&1 &
 	echo $! >"$proxy_dir/worker.pid"
 	BACKEND_AI_STORAGE_PROXY_CONFIG=$proxy_dir/config.json nohup "$proxy_dir/bin/storage-proxy-api" >"$proxy_dir/api.log" 2>&1 &
 	echo $! >"$proxy_dir/api.pid"
 	for _ in $(seq 1 100); do
-		if proxy_pid_running api && proxy_pid_running worker && curl -s -o /dev/null "http://127.0.0.1:$proxy_port/"; then
+		# Both processes are alive and have logged their start, so the server on the port is ours
+		# and not another process that held the port.
+		if proxy_pid_running api && proxy_pid_running worker &&
+			grep -q "storage proxy api started" "$proxy_dir/api.log" &&
+			grep -q "storage proxy worker started" "$proxy_dir/worker.log" &&
+			curl -s -o /dev/null "http://127.0.0.1:$proxy_port/"; then
 			echo "the Storage Proxy is up on 127.0.0.1:$proxy_port, volume $volume_name at $volume_dir/$volume_id. Print its settings with: $0 proxy-env"
 			return 0
 		fi
 		sleep 0.1
 	done
+	tail -n 20 "$proxy_dir/api.log" "$proxy_dir/worker.log" >&2 || true
 	proxy_down
-	die "the Storage Proxy did not start; its logs are deleted, run it by hand to see them"
+	die "the Storage Proxy did not start"
 }
 
 proxy_down() {
@@ -283,22 +305,14 @@ proxy_down() {
 }
 
 print_proxy_env() {
-	[ -f "$proxy_dir/config.json" ] || die "the Storage Proxy is not up (no $proxy_dir/config.json)"
-	echo "BAI_STORAGE_PROXY_API=http://127.0.0.1:$proxy_port"
-	echo "BAI_STORAGE_PROXY_ID=$(cat "$proxy_dir/proxy-id")"
-	echo "BAI_STORAGE_PROXY_TOKEN=$(cat "$proxy_dir/component-token")"
-	echo "BAI_STORAGE_PROXY_WORKER_KEY_BASE64=$(cat "$proxy_dir/worker-key")"
-	echo "BAI_STORAGE_PROXY_UID=$(id -u)"
-	echo "BAI_STORAGE_VOLUME_NAME=$volume_name"
-	echo "BAI_STORAGE_VOLUME_ID=$volume_id"
-	echo "BAI_STORAGE_VOLUME_DIR=$volume_dir/$volume_id"
-	echo "BAI_STORAGE_DATA_GID=$data_gid"
+	[ -f "$proxy_dir/env" ] || die "the Storage Proxy is not up (no $proxy_dir/env)"
+	cat "$proxy_dir/env"
 }
 
 down() {
-	require kind
 	validate
 	proxy_down
+	require kind
 	if cluster_exists; then
 		kind delete cluster --name "$cluster" --kubeconfig "$kubeconfig"
 	fi
@@ -321,7 +335,7 @@ print_env() {
 	echo "BAI_K8S_API_SERVER=$server"
 	echo "BAI_K8S_CA_CERT_BASE64=$ca"
 	echo "BAI_K8S_TOKEN=$token"
-	if [ -f "$proxy_dir/config.json" ]; then
+	if [ -f "$proxy_dir/env" ]; then
 		print_proxy_env
 	fi
 }
@@ -333,11 +347,11 @@ down) down ;;
 env) print_env ;;
 proxy-up) proxy_up ;;
 proxy-down)
-	proxy_validate
+	validate
 	proxy_down
 	;;
 proxy-env)
-	proxy_validate
+	validate
 	print_proxy_env
 	;;
 *) usage ;;
