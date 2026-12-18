@@ -28,11 +28,15 @@ SET name = COALESCE(sqlc.narg(name)::varchar, name),
 WHERE id = @id
 RETURNING id, name, type, settings, storage_proxy_name, credential_id, created_at, updated_at, is_default;
 
--- name: ClearDefaultArtifactStorage :exec
+-- name: LockDefaultArtifactStorage :exec
+SELECT pg_advisory_xact_lock(@key::bigint);
+
+-- name: ClearDefaultArtifactStorage :many
 UPDATE artifact_storages
 SET is_default = false,
     updated_at = now()
-WHERE is_default AND id <> @except_id;
+WHERE is_default AND id <> @except_id
+RETURNING id;
 
 -- name: ArtifactStorageHasNamespaces :one
 SELECT EXISTS (SELECT 1 FROM storage_namespaces WHERE artifact_storage_id = @id)::boolean;

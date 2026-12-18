@@ -96,7 +96,8 @@ type AdminArtifactStorageFilter struct {
 	// Id Filter for UUID fields supporting equality and set operations.
 	//
 	// Provides UUID matching with equals/not_equals and in/not_in operations.
-	Id *UUIDFilter `json:"id,omitempty"`
+	Id        *UUIDFilter `json:"id,omitempty"`
+	IsDefault *bool       `json:"is_default,omitempty"`
 
 	// Labels Condition on the labels of a parent. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected as invalid input.
 	Labels *EntityLabelRelationFilter `json:"labels,omitempty"`
@@ -232,7 +233,8 @@ type ArtifactStorageFilter struct {
 	// Id Filter for UUID fields supporting equality and set operations.
 	//
 	// Provides UUID matching with equals/not_equals and in/not_in operations.
-	Id *UUIDFilter `json:"id,omitempty"`
+	Id        *UUIDFilter `json:"id,omitempty"`
+	IsDefault *bool       `json:"is_default,omitempty"`
 
 	// Name Comprehensive string field filter supporting multiple match operations.
 	//
@@ -653,7 +655,7 @@ type UpdateArtifactStorageInput struct {
 	// CredentialId UUID of the credential. null detaches it.
 	CredentialId patch.Value[string] `json:"credential_id,omitzero"`
 
-	// IsDefault true makes this the default storage of an artifact import with no vfolder and takes the mark from the former default. false removes the mark.
+	// IsDefault true makes this the default storage of an artifact import with no vfolder and takes the mark from the former default. false removes the mark. Setting it needs the global permission to create an artifact storage beside the permission to update this one.
 	IsDefault *bool `json:"is_default,omitempty"`
 
 	// Name New name, 1 to 256 characters.

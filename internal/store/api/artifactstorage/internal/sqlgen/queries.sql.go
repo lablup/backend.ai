@@ -23,16 +23,32 @@ func (q *Queries) ArtifactStorageHasNamespaces(ctx context.Context, db DBTX, id 
 	return column_1, err
 }
 
-const clearDefaultArtifactStorage = `-- name: ClearDefaultArtifactStorage :exec
+const clearDefaultArtifactStorage = `-- name: ClearDefaultArtifactStorage :many
 UPDATE artifact_storages
 SET is_default = false,
     updated_at = now()
 WHERE is_default AND id <> $1
+RETURNING id
 `
 
-func (q *Queries) ClearDefaultArtifactStorage(ctx context.Context, db DBTX, exceptID entity.ArtifactStorageID) error {
-	_, err := db.Exec(ctx, clearDefaultArtifactStorage, exceptID)
-	return err
+func (q *Queries) ClearDefaultArtifactStorage(ctx context.Context, db DBTX, exceptID entity.ArtifactStorageID) ([]entity.ArtifactStorageID, error) {
+	rows, err := db.Query(ctx, clearDefaultArtifactStorage, exceptID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.ArtifactStorageID{}
+	for rows.Next() {
+		var id entity.ArtifactStorageID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const createArtifactStorage = `-- name: CreateArtifactStorage :one
@@ -119,6 +135,15 @@ func (q *Queries) LockArtifactStorage(ctx context.Context, db DBTX, id entity.Ar
 		&i.IsDefault,
 	)
 	return i, err
+}
+
+const lockDefaultArtifactStorage = `-- name: LockDefaultArtifactStorage :exec
+SELECT pg_advisory_xact_lock($1::bigint)
+`
+
+func (q *Queries) LockDefaultArtifactStorage(ctx context.Context, db DBTX, key int64) error {
+	_, err := db.Exec(ctx, lockDefaultArtifactStorage, key)
+	return err
 }
 
 const purgeArtifactStorage = `-- name: PurgeArtifactStorage :execrows

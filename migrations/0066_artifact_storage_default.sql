@@ -6,4 +6,4 @@
 ALTER TABLE public.artifact_storages
     ADD COLUMN is_default boolean DEFAULT false NOT NULL;
 
-CREATE UNIQUE INDEX uq_artifact_storages_default ON public.artifact_storages USING btree (is_default) WHERE is_default;
+CREATE UNIQUE INDEX uq_artifact_storages_is_default ON public.artifact_storages USING btree (is_default) WHERE is_default;

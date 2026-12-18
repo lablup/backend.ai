@@ -42,6 +42,9 @@ func (s *Store) filterCond(f artifactstorage.Filter) search.Cond {
 	if f.CredentialID != nil {
 		cs = append(cs, idCond(schema.ArtifactStoragesCredentialID, *f.CredentialID, true))
 	}
+	if f.IsDefault != nil {
+		cs = append(cs, search.Eq(schema.ArtifactStoragesIsDefault, *f.IsDefault))
+	}
 	if len(f.Settings) > 0 {
 		cs = append(cs, search.SettingsContains(
 			search.SettingsColumns{Name: schema.ArtifactStoragesType, Settings: settingsColumn},

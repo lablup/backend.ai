@@ -3,8 +3,11 @@ package artifactstoragestore_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/netip"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/google/uuid"
@@ -29,9 +32,15 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
-type dropAudit struct{}
+// dropAudit keeps the targets of the entries it records.
+type dropAudit struct{ targets *[]entity.RuntimeID }
 
-func (dropAudit) Record(context.Context, pgx.Tx, audit.Entry) error { return nil }
+func (d *dropAudit) Record(_ context.Context, _ pgx.Tx, e audit.Entry) error {
+	if d.targets != nil {
+		*d.targets = e.Targets
+	}
+	return nil
+}
 
 func userCtx(role rbac.SystemRole) context.Context {
 	ctx := requestctx.WithRequestID(context.Background(), "request-1")
@@ -44,10 +53,33 @@ func userCtx(role rbac.SystemRole) context.Context {
 type env struct {
 	store       *artifactstoragestore.Store
 	pool        *pgxpool.Pool
+	audit       *dropAudit
 	admin, user context.Context
 }
 
 func newEnv(t *testing.T) env {
+	t.Helper()
+	return newEnvWith(t, rbacstore.NewReader())
+}
+
+// grants is a PermissionReader that gives each entity the bits in owned and no scope any.
+type grants struct {
+	owned map[entity.RuntimeID]rbac.Permission
+}
+
+func (g *grants) Owned(_ context.Context, _ pgx.Tx, _ requestctx.ActorUser, ids []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error) {
+	out := make(map[entity.RuntimeID]rbac.Permission, len(ids))
+	for _, id := range ids {
+		out[id] = g.owned[id]
+	}
+	return out, nil
+}
+
+func (*grants) Governed(_ context.Context, _ pgx.Tx, _ requestctx.ActorUser, q rbacstore.ScopeQuery) (map[entity.RuntimeID]rbac.Permission, error) {
+	return make(map[entity.RuntimeID]rbac.Permission, len(q.Scopes)), nil
+}
+
+func newEnvWith(t *testing.T, reader rbacstore.PermissionReader) env {
 	t.Helper()
 	pool := dbtest.New(t)
 	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
@@ -58,10 +90,11 @@ func newEnv(t *testing.T) env {
 	if err != nil {
 		t.Fatal(err)
 	}
+	rec := &dropAudit{}
 	store, err := artifactstoragestore.New(artifactstoragestore.Deps{
 		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit:     dropAudit{},
+		Gate:      rbacstore.NewGate(reader, singletons),
+		Audit:     rec,
 		Graph:     graph.New(),
 		Positions: writepos.New(),
 		Registry:  reg,
@@ -69,7 +102,7 @@ func newEnv(t *testing.T) env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return env{store: store, pool: pool, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User)}
+	return env{store: store, pool: pool, audit: rec, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User)}
 }
 
 func objectInput(name string) artifactstorage.CreateInput {
@@ -207,6 +240,121 @@ func TestDefaultStorageIsOne(t *testing.T) {
 	}
 }
 
+func TestAuditNamesTheStorageThatLostTheDefault(t *testing.T) {
+	e := newEnv(t)
+	var targets []entity.RuntimeID
+	e.audit.targets = &targets
+	in := objectInput("old")
+	in.IsDefault = true
+	old, err := e.store.Create(e.admin, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, err := e.store.Create(e.admin, objectInput("new"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Update(e.admin, next.ID, artifactstorage.UpdateInput{IsDefault: patch.Set(true)}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(targets, old.ID.Runtime()) || !slices.Contains(targets, next.ID.Runtime()) {
+		t.Errorf("audit targets = %v, want both %v and %v", targets, old.ID, next.ID)
+	}
+}
+
+func TestSetDefaultNeedsTheGlobalPermission(t *testing.T) {
+	g := &grants{owned: map[entity.RuntimeID]rbac.Permission{}}
+	e := newEnvWith(t, g)
+	first := objectInput("first")
+	first.IsDefault = true
+	if _, err := e.store.Create(e.admin, first); err != nil {
+		t.Fatal(err)
+	}
+	b, err := e.store.Create(e.admin, objectInput("second"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.owned[b.ID.Runtime()] = rbac.PermissionUpdate
+	if _, err := e.store.Update(e.user, b.ID, artifactstorage.UpdateInput{Name: patch.Set("renamed")}); err != nil {
+		t.Fatalf("Update(name) with the update permission = %v", err)
+	}
+	_, err = e.store.Update(e.user, b.ID, artifactstorage.UpdateInput{IsDefault: patch.Set(true)})
+	if k, ok := errcode.KindOf(err); !ok || k != errcode.Forbidden {
+		t.Errorf("Update(is_default) kind = %v, %v, want Forbidden", k, err)
+	}
+	if got := e.defaults(t); len(got) != 1 || got[0] != "first" {
+		t.Errorf("default storages = %v, want [first]", got)
+	}
+	if _, err := e.store.Update(e.admin, b.ID, artifactstorage.UpdateInput{IsDefault: patch.Set(true)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.defaults(t); len(got) != 1 || got[0] != "renamed" {
+		t.Errorf("default storages = %v, want [renamed]", got)
+	}
+}
+
+func TestBulkUpdateSetsAtMostOneDefault(t *testing.T) {
+	e := newEnv(t)
+	a, err := e.store.Create(e.admin, objectInput("a"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := e.store.Create(e.admin, objectInput("b"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := artifactstorage.UpdateInput{IsDefault: patch.Set(true)}
+	_, err = e.store.PartialBulkUpdate(e.admin, []artifactstorage.UpdateItem{{ID: a.ID, Input: set}, {ID: b.ID, Input: set}})
+	if k, ok := errcode.KindOf(err); !ok || k != errcode.InvalidInput {
+		t.Errorf("PartialBulkUpdate() kind = %v, %v, want InvalidInput", k, err)
+	}
+	if got := e.defaults(t); len(got) != 0 {
+		t.Errorf("default storages = %v, want none", got)
+	}
+	res, err := e.store.PartialBulkUpdate(e.admin, []artifactstorage.UpdateItem{{ID: a.ID, Input: set}, {ID: b.ID, Input: artifactstorage.UpdateInput{IsDefault: patch.Set(false)}}})
+	if err != nil || len(res.Successes) != 2 {
+		t.Fatalf("PartialBulkUpdate() = %+v, %v", res, err)
+	}
+	if got := e.defaults(t); len(got) != 1 || got[0] != "a" {
+		t.Errorf("default storages = %v, want [a]", got)
+	}
+}
+
+func TestConcurrentDefaultUpdatesLeaveOne(t *testing.T) {
+	e := newEnv(t)
+	const rounds, writers = 5, 4
+	ids := make([]entity.ArtifactStorageID, writers)
+	for i := range ids {
+		v, err := e.store.Create(e.admin, objectInput(fmt.Sprintf("s%d", i)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids[i] = v.ID
+	}
+	for range rounds {
+		errs := make(chan error, writers)
+		var wg sync.WaitGroup
+		for _, id := range ids {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				_, err := e.store.Update(e.admin, id, artifactstorage.UpdateInput{IsDefault: patch.Set(true)})
+				errs <- err
+			}()
+		}
+		wg.Wait()
+		close(errs)
+		for err := range errs {
+			if err != nil {
+				t.Fatalf("concurrent Update(is_default) = %v", err)
+			}
+		}
+		if got := e.defaults(t); len(got) != 1 {
+			t.Fatalf("default storages = %v, want one", got)
+		}
+	}
+}
+
 // defaults returns the names of the storages marked as the default.
 func (e env) defaults(t *testing.T) []string {
 	t.Helper()
@@ -287,6 +435,16 @@ func TestSearchFilters(t *testing.T) {
 	}})
 	if err != nil || empty.Total != 2 {
 		t.Errorf("filter by no namespace = %+v, %v", empty, err)
+	}
+	def := vfsInput("vfs-default")
+	def.IsDefault = true
+	if _, err := s.Create(admin, def); err != nil {
+		t.Fatal(err)
+	}
+	yes := true
+	byDefault, err := s.GlobalSearch(admin, artifactstorage.SearchInput{Filter: artifactstorage.Filter{IsDefault: &yes}})
+	if err != nil || byDefault.Total != 1 || byDefault.Items[0].Name != "vfs-default" {
+		t.Errorf("filter by is_default = %+v, %v", byDefault, err)
 	}
 }
 

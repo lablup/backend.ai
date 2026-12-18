@@ -211,7 +211,7 @@ func ValidateBulkIDs(op errcode.Operation, ids []entity.ArtifactRevisionID) erro
 
 // NoStorageError is the error of an import with no vfolder when no artifact storage is the default.
 func NoStorageError() error {
-	return invalid(errcode.Update, "no storage namespace is configured: give a target vfolder")
+	return invalid(errcode.Update, "no default artifact storage with a namespace: give a target vfolder or mark a storage as the default")
 }
 
 func invalid(op errcode.Operation, msg string) *errcode.Error {

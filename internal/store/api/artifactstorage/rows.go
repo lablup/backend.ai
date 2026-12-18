@@ -60,12 +60,6 @@ func (r storageRows) PurgeRow(id entity.ArtifactStorageID) row.Purger {
 	return purgeSpec{q: r.s.q, id: id}
 }
 
-func (storageRows) Updatable(artifactstorage.Storage) error { return nil }
-
-func (r storageRows) UpdateRow(id entity.ArtifactStorageID, in artifactstorage.UpdateInput) row.Updater[artifactstorage.Storage] {
-	return updateSpec{s: r.s, id: id, in: in}
-}
-
 func (storageRows) SearchOp() rbac.GlobalOp { return artifactstorage.SearchOperation() }
 
 func (r storageRows) Searcher() *search.Searcher[artifactstorage.Storage] { return r.s.searcher }

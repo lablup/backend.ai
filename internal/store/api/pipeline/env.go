@@ -64,6 +64,12 @@ type AuditTargeter[T any] interface {
 	AuditTargets(v T) []entity.RuntimeID
 }
 
+// BulkAuditTargeter is implemented by a BulkWriter that learns the entities of the audit entry
+// of an item from its result, as AuditTargeter does for a single write.
+type BulkAuditTargeter[K comparable, T any] interface {
+	AuditTargets(item K, v T) []entity.RuntimeID
+}
+
 // AuditDetailer is implemented by a Writer whose target is not an entity id, such as a
 // global operation on a name. The detail is added to the description of every entry of the
 // run: success, refusal and failure.

@@ -500,7 +500,7 @@ paths:
             application/problem+json:
               schema:
                 '$ref': '#/components/schemas/Problem'
-          description: The artifact is deleted, the revision is pulling, verifying, cleaning or needs approval, or no storage namespace is configured.
+          description: The artifact is deleted, the revision is pulling, verifying, cleaning or needs approval, or no default artifact storage has a namespace.
   /v2/artifact-revisions/{artifact_revision_id}/cancel-import:
     post:
       operationId: cancelArtifactRevisionImport

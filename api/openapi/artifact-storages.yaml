@@ -71,6 +71,8 @@ components:
           '$ref': '#/components/schemas/StringFilter'
         credential_id:
           '$ref': '#/components/schemas/UUIDFilter'
+        is_default:
+          type: boolean
         settings:
           '$ref': '#/components/schemas/JSON'
         created_at:
@@ -205,7 +207,7 @@ components:
           x-go-type-skip-optional-pointer: true
           x-omitzero: true
         is_default:
-          description: true makes this the default storage of an artifact import with no vfolder and takes the mark from the former default. false removes the mark.
+          description: true makes this the default storage of an artifact import with no vfolder and takes the mark from the former default. false removes the mark. Setting it needs the global permission to create an artifact storage beside the permission to update this one.
           type: boolean
       type: object
     PartialBulkUpdateArtifactStorageItemInput:

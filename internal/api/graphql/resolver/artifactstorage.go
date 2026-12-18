@@ -177,7 +177,7 @@ func adminArtifactStorageFilter(f gen.AdminArtifactStorageFilter) (artifactstora
 	out := artifactstorage.Filter{
 		EntityID: uuidFilter(f.EntityID), Name: stringFilter(f.Name), Type: stringFilter(f.Type),
 		StorageProxyName: stringFilter(f.StorageProxyName), CredentialID: uuidFilter(f.CredentialID),
-		CreatedAt: timeFilter(f.CreatedAt), UpdatedAt: timeFilter(f.UpdatedAt),
+		IsDefault: f.IsDefault, CreatedAt: timeFilter(f.CreatedAt), UpdatedAt: timeFilter(f.UpdatedAt),
 		Namespaces: artifactStorageNamespaceRelation(f.Namespaces), Labels: entityLabelRelationFilter(f.Labels),
 	}
 	if f.Settings != nil {

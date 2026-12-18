@@ -5697,6 +5697,8 @@ components:
           $ref: '#/components/schemas/UUIDFilter'
         id:
           $ref: '#/components/schemas/UUIDFilter'
+        is_default:
+          type: boolean
         name:
           $ref: '#/components/schemas/StringFilter'
         settings:
@@ -30738,7 +30740,7 @@ components:
           nullable: true
           type: string
         is_default:
-          description: true makes this the default storage of an artifact import with no vfolder and takes the mark from the former default. false removes the mark.
+          description: true makes this the default storage of an artifact import with no vfolder and takes the mark from the former default. false removes the mark. Setting it needs the global permission to create an artifact storage beside the permission to update this one.
           type: boolean
         name:
           description: New name, 1 to 256 characters.
@@ -35819,7 +35821,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The artifact is deleted, the revision is pulling, verifying, cleaning or needs approval, or no storage namespace is configured.
+          description: The artifact is deleted, the revision is pulling, verifying, cleaning or needs approval, or no default artifact storage has a namespace.
       summary: Request the import of an artifact revision. The request does not wait for the worker.
       tags:
         - artifact-revisions

@@ -160,6 +160,18 @@ func TestImportWithNoDefaultStorageIsInvalid(t *testing.T) {
 	}
 }
 
+func TestImportWithADefaultStorageWithoutNamespaceIsInvalid(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO artifact_storages (name, type, storage_proxy_name, is_default) VALUES ('empty', 'vfs_storage', 'proxy', true)`); err != nil {
+		t.Fatal(err)
+	}
+	id := e.seed(t, "nonamespace", "scanned")
+	_, err := e.store.Import(e.admin, id, artifactrevision.ImportInput{})
+	if k, ok := errcode.KindOf(err); !ok || k != errcode.InvalidInput {
+		t.Errorf("Import() kind = %v, %v, want InvalidInput", k, err)
+	}
+}
+
 func TestImportAndCancel(t *testing.T) {
 	e := newEnv(t)
 	e.addStorage(t)

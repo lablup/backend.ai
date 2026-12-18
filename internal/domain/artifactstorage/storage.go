@@ -130,6 +130,21 @@ func ValidateBulkIDs(op errcode.Operation, ids []entity.ArtifactStorageID) error
 	return nil
 }
 
+// ValidateUpdateItems checks the items of a partial bulk update: at most one item makes its
+// storage the default.
+func ValidateUpdateItems(items []UpdateItem) error {
+	n := 0
+	for _, it := range items {
+		if v, ok := it.Input.IsDefault.Get(); ok && v {
+			n++
+		}
+	}
+	if n > 1 {
+		return invalid(errcode.Update, fmt.Sprintf("%d artifact storages are made the default: at most one", n))
+	}
+	return nil
+}
+
 // HasNamespaces is the conflict of a purge of a storage that still has namespaces.
 func HasNamespaces() error {
 	return errcode.NewEntity(Type(), errcode.Purge, errcode.Conflict).

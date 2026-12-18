@@ -32380,6 +32380,7 @@ input ArtifactStorageFilter {
   type: StringFilter = null
   storageProxyName: StringFilter = null
   credentialId: UUIDFilter = null
+  isDefault: Boolean = null
   """
   Equality on the query keys of the settings, an object such as ` + "`" + `{"region": "us-east-1"}` + "`" + `: each key is declared by an entity extension with the type of its value, and the keys apply together. An undeclared key, a value of another type and an empty object are rejected.
   """
@@ -32397,6 +32398,7 @@ input AdminArtifactStorageFilter {
   type: StringFilter = null
   storageProxyName: StringFilter = null
   credentialId: UUIDFilter = null
+  isDefault: Boolean = null
   """
   Equality on the query keys of the settings, an object such as ` + "`" + `{"region": "us-east-1"}` + "`" + `: each key is declared by an entity extension with the type of its value, and the keys apply together. An undeclared key, a value of another type and an empty object are rejected.
   """
@@ -32460,7 +32462,7 @@ input CreateArtifactStorageInput {
   """
   credentialId: UUID = null
   """
-  Make this the default storage of an artifact import with no vfolder. The mark of the former default goes.
+  Make this the default storage of an artifact import with no vfolder. The mark of the former default goes. Left out, it is ` + "`" + `false` + "`" + `.
   """
   isDefault: Boolean! = false
 }
@@ -32486,7 +32488,7 @@ input UpdateArtifactStorageInput {
   """
   credentialId: UUID = null @goField(omittable: true)
   """
-  ` + "`" + `true` + "`" + ` makes this the default storage of an artifact import with no vfolder and takes the mark from the former default. ` + "`" + `false` + "`" + ` removes the mark.
+  ` + "`" + `true` + "`" + ` makes this the default storage of an artifact import with no vfolder and takes the mark from the former default. ` + "`" + `false` + "`" + ` removes the mark. Setting it needs the global permission to create an artifact storage beside the permission to update this one.
   """
   isDefault: Boolean = null
 }

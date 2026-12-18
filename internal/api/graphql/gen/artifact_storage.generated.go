@@ -916,7 +916,7 @@ func (ec *executionContext) unmarshalInputAdminArtifactStorageFilter(ctx context
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"entityId", "name", "type", "storageProxyName", "credentialId", "settings", "createdAt", "updatedAt", "namespaces", "labels", "AND", "OR", "NOT"}
+	fieldsInOrder := [...]string{"entityId", "name", "type", "storageProxyName", "credentialId", "isDefault", "settings", "createdAt", "updatedAt", "namespaces", "labels", "AND", "OR", "NOT"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -958,6 +958,13 @@ func (ec *executionContext) unmarshalInputAdminArtifactStorageFilter(ctx context
 				return it, err
 			}
 			it.CredentialID = data
+		case "isDefault":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("isDefault"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IsDefault = data
 		case "settings":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("settings"))
 			data, err := ec.unmarshalOJSON2interface(ctx, v)
@@ -1105,7 +1112,7 @@ func (ec *executionContext) unmarshalInputArtifactStorageFilter(ctx context.Cont
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"entityId", "name", "type", "storageProxyName", "credentialId", "settings", "createdAt", "updatedAt"}
+	fieldsInOrder := [...]string{"entityId", "name", "type", "storageProxyName", "credentialId", "isDefault", "settings", "createdAt", "updatedAt"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -1147,6 +1154,13 @@ func (ec *executionContext) unmarshalInputArtifactStorageFilter(ctx context.Cont
 				return it, err
 			}
 			it.CredentialID = data
+		case "isDefault":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("isDefault"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IsDefault = data
 		case "settings":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("settings"))
 			data, err := ec.unmarshalOJSON2interface(ctx, v)

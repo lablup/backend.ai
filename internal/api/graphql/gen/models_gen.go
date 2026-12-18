@@ -273,6 +273,7 @@ type AdminArtifactStorageFilter struct {
 	Type             *StringFilter `json:"type,omitempty"`
 	StorageProxyName *StringFilter `json:"storageProxyName,omitempty"`
 	CredentialID     *UUIDFilter   `json:"credentialId,omitempty"`
+	IsDefault        *bool         `json:"isDefault,omitempty"`
 	// Equality on the query keys of the settings, an object such as `{"region": "us-east-1"}`: each key is declared by an entity extension with the type of its value, and the keys apply together. An undeclared key, a value of another type and an empty object are rejected.
 	Settings  any             `json:"settings,omitempty"`
 	CreatedAt *DateTimeFilter `json:"createdAt,omitempty"`
@@ -2763,6 +2764,7 @@ type ArtifactStorageFilter struct {
 	Type             *StringFilter `json:"type,omitempty"`
 	StorageProxyName *StringFilter `json:"storageProxyName,omitempty"`
 	CredentialID     *UUIDFilter   `json:"credentialId,omitempty"`
+	IsDefault        *bool         `json:"isDefault,omitempty"`
 	// Equality on the query keys of the settings, an object such as `{"region": "us-east-1"}`: each key is declared by an entity extension with the type of its value, and the keys apply together. An undeclared key, a value of another type and an empty object are rejected.
 	Settings  any             `json:"settings,omitempty"`
 	CreatedAt *DateTimeFilter `json:"createdAt,omitempty"`
@@ -3834,7 +3836,7 @@ type CreateArtifactStorageInput struct {
 	StorageProxyName string `json:"storageProxyName" validate:"min=1,max=256"`
 	// UUID of the credential. A credential type the entity extension does not take is rejected.
 	CredentialID *uuid.UUID `json:"credentialId,omitempty"`
-	// Make this the default storage of an artifact import with no vfolder. The mark of the former default goes.
+	// Make this the default storage of an artifact import with no vfolder. The mark of the former default goes. Left out, it is `false`.
 	IsDefault bool `json:"isDefault"`
 }
 
@@ -15826,7 +15828,7 @@ type UpdateArtifactStorageInput struct {
 	StorageProxyName *string `json:"storageProxyName,omitempty" validate:"omitnil,min=1,max=256"`
 	// UUID of the credential. `null` detaches it.
 	CredentialID graphql.Omittable[*uuid.UUID] `json:"credentialId,omitempty"`
-	// `true` makes this the default storage of an artifact import with no vfolder and takes the mark from the former default. `false` removes the mark.
+	// `true` makes this the default storage of an artifact import with no vfolder and takes the mark from the former default. `false` removes the mark. Setting it needs the global permission to create an artifact storage beside the permission to update this one.
 	IsDefault *bool `json:"isDefault,omitempty"`
 }
 
