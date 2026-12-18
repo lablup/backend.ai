@@ -11278,7 +11278,7 @@ type ResourceAllocation struct {
 	KernelID uuid.UUID `json:"kernelId"`
 	// Name of the resource slot.
 	SlotName string `json:"slotName"`
-	// Requested quantity.
+	// Requested quantity. After the reservation it is the settled quantity.
 	Requested scalar.Decimal `json:"requested"`
 	// Quantity held while the session waits for a preemption.
 	Prereserved scalar.Decimal `json:"prereserved"`

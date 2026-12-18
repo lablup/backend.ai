@@ -79,8 +79,8 @@ NVIDIA GPU 의 요청, 예약, 한도, 사용량 slot 은 `cuda.mem`(바이트) 
 | 단위 메모리 | 자원 그룹의 scheduling profile 설정 `cuda_share_unit_memory`, 기본 2 GiB |
 | 조합 | `cuda.mem`, `cuda.shares`, `cuda.device` 중 둘 이상이 0 이 아니면 거부 |
 | 장치 정보 | 요청은 `cuda_devices`(전체를 받을 장치 수, 0 이면 메모리 분할), 노드는 장치 수, 장치 한 장의 메모리, 남은 장치 수 |
-| 스케줄러 | slot 합 비교에 장치 필터를 더함. 메모리 분할은 한 장치의 메모리 이하, 장치 단위는 남은 장치가 충분한 노드. 장치 단위의 `cuda.mem` 은 노드를 고른 뒤 노드의 장치 메모리 × 장치 수로 정산하고 `requested` 도 그 값이 됨. 한도 검사는 노드를 고른 뒤 정산량으로 하며, 생성 때의 pending 한도는 장치 단위를 세지 않음. 장치별 단편화는 보지 않으므로 맞지 않으면 Pod 시작 대기 시간 초과로 끝남. 노드 선택 실패의 `required_reduction` 은 slot 합과 장치 수를 더하지 않고 `cuda_devices` 로 따로 보임 |
-| Kubernetes | 메모리 분할은 DRA consumable capacity(`capacity.requests.memory`, `allowMultipleAllocations` 장치), 장치 단위는 `ExactCount` ResourceClaim 이며 각 장치의 메모리 capacity 전체를 요청(driver 에 requestPolicy 가 있으면 step 단위로 올림). 노드 보고의 `cuda.mem` 용량은 장치 수 × 가장 작은 장치 메모리이고 장치가 없는 노드는 GPU slot 을 보고하지 않음 |
+| 스케줄러 | slot 합 비교에 장치 필터를 추가함. 메모리 분할은 한 장치의 메모리 이하, 장치 단위는 남은 장치가 충분한 노드. 장치 단위의 `cuda.mem` 은 노드를 고른 뒤 노드의 장치 메모리 × 장치 수로 정산하고 `requested` 도 그 값이 됨. 한도 검사는 노드를 고른 뒤 정산량으로 하며 첫 노드가 한도를 초과하면 다른 노드를 시도하지 않고 세션이 대기하고, 생성 때의 pending 한도는 장치 단위를 세지 않음. 장치별 단편화는 보지 않으므로 맞지 않으면 Pod 시작 대기 시간 초과로 끝남. 노드 선택 실패의 `required_reduction` 은 slot 합과 장치 수를 합산하지 않고 `cuda_devices` 로 따로 보임 |
+| Kubernetes | 메모리 분할은 DRA consumable capacity(`capacity.requests.memory`, `allowMultipleAllocations` 장치), 장치 단위는 `ExactCount` ResourceClaim 이며 각 장치의 메모리 capacity 전체를 요청(driver 의 requestPolicy 는 요청을 step 단위로 올리므로 장치 메모리는 step 의 배수여야 하며, 아니면 용량을 초과해 Pod 가 시작하지 않음). 노드 보고의 `cuda.mem` 용량은 장치 수 × 가장 작은 장치 메모리이고 장치가 없는 노드는 GPU slot 을 보고하지 않음 |
 | 응답 | 세션은 `cuda.mem` 과 `cuda_devices` 로 보이고 옛 이름으로 되돌려 대응하지 않음 |
 
 제약: 메모리 분할은 스케줄링 회계이며 컨테이너의 GPU 메모리와 SM 을 격리하지 않습니다. CUDA 가 아닌 장치는 개수 slot(`rocm.device` 등)을 유지합니다.

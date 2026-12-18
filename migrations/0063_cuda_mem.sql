@@ -47,36 +47,40 @@ $$;
 
 -- The slot type cuda.mem, with the node and the edges a slot type created in the public scope
 -- has (as 0030 makes them): the node, the self own and govern rows, and the global and public
--- scopes owning and governing it. A database that has the slot type keeps it.
-CREATE TEMPORARY TABLE new_cuda_mem_type ON COMMIT DROP AS
+-- scopes owning and governing it. A slot type that 0030 or 0040 added from a name (disabled)
+-- becomes the enabled bytes type; any other row of the name stays as it is.
+CREATE TEMPORARY TABLE pg_temp.new_cuda_mem_type ON COMMIT DROP AS
 WITH ins AS (
     INSERT INTO public.resource_slot_types (slot_name, slot_type, required, enabled, display_name, description, display_unit, display_icon, number_format_binary, number_format_round_length, rank)
     VALUES ('cuda.mem', 'bytes', false, true, 'GPU', 'CUDA-capable GPU memory', 'GiB', 'nvidia', true, 0, 300)
-    ON CONFLICT DO NOTHING
+    ON CONFLICT (slot_name) DO UPDATE SET slot_type = 'bytes', enabled = true, display_name = 'GPU',
+        description = 'CUDA-capable GPU memory', display_unit = 'GiB', display_icon = 'nvidia',
+        number_format_binary = true, number_format_round_length = 0, rank = 300, updated_at = now()
+    WHERE NOT public.resource_slot_types.enabled
     RETURNING id
 )
 SELECT id FROM ins;
 
 INSERT INTO public.virtual_entities (entity_type, entity_id)
-SELECT 'resource_slot_type', id FROM new_cuda_mem_type
+SELECT 'resource_slot_type', id FROM pg_temp.new_cuda_mem_type
 ON CONFLICT (entity_type, entity_id) DO NOTHING;
 
 INSERT INTO public.entity_memberships (virtual_entity_id, member_entity_id, capped)
 SELECT ve.id, ve.id, false
 FROM public.virtual_entities ve
-JOIN new_cuda_mem_type n ON ve.entity_type = 'resource_slot_type' AND ve.entity_id = n.id
+JOIN pg_temp.new_cuda_mem_type n ON ve.entity_type = 'resource_slot_type' AND ve.entity_id = n.id
 ON CONFLICT (virtual_entity_id, member_entity_id) DO NOTHING;
 
 INSERT INTO public.scope_bindings (virtual_entity_id, scope_entity_id, permission_cap)
 SELECT ve.id, ve.id, NULL
 FROM public.virtual_entities ve
-JOIN new_cuda_mem_type n ON ve.entity_type = 'resource_slot_type' AND ve.entity_id = n.id
+JOIN pg_temp.new_cuda_mem_type n ON ve.entity_type = 'resource_slot_type' AND ve.entity_id = n.id
 ON CONFLICT DO NOTHING;
 
 INSERT INTO public.entity_memberships (virtual_entity_id, member_entity_id, capped)
 SELECT g.id, ve.id, false
 FROM public.virtual_entities ve
-JOIN new_cuda_mem_type n ON ve.entity_type = 'resource_slot_type' AND ve.entity_id = n.id
+JOIN pg_temp.new_cuda_mem_type n ON ve.entity_type = 'resource_slot_type' AND ve.entity_id = n.id
 CROSS JOIN (
     SELECT v.id
     FROM public.virtual_entities v
@@ -88,7 +92,7 @@ ON CONFLICT (virtual_entity_id, member_entity_id) DO NOTHING;
 INSERT INTO public.scope_bindings (virtual_entity_id, scope_entity_id, permission_cap)
 SELECT ve.id, g.id, NULL
 FROM public.virtual_entities ve
-JOIN new_cuda_mem_type n ON ve.entity_type = 'resource_slot_type' AND ve.entity_id = n.id
+JOIN pg_temp.new_cuda_mem_type n ON ve.entity_type = 'resource_slot_type' AND ve.entity_id = n.id
 CROSS JOIN (
     SELECT v.id
     FROM public.virtual_entities v
@@ -98,22 +102,25 @@ CROSS JOIN (
 ON CONFLICT DO NOTHING;
 
 -- cuda.device and cuda.shares are no slots of a session any more: a request names them as
--- inputs only. The rows that still name them are kept and counted here.
+-- inputs only. The rows of every table that refers to them are kept and counted here.
 -- +goose StatementBegin
 DO $$
 DECLARE
-    allocations bigint;
-    slots bigint;
+    ref record;
+    n bigint;
 BEGIN
-    SELECT count(*) INTO allocations FROM public.resource_allocations a
-    JOIN public.resource_slot_types t ON t.id = a.resource_slot_type_id
-    WHERE t.slot_name IN ('cuda.device', 'cuda.shares');
-    SELECT count(*) INTO slots FROM public.kernel_group_resource_slots k
-    JOIN public.resource_slot_types t ON t.id = k.resource_slot_type_id
-    WHERE t.slot_name IN ('cuda.device', 'cuda.shares');
-    IF allocations > 0 OR slots > 0 THEN
-        RAISE NOTICE '% allocations and % kernel group slots name cuda.device or cuda.shares and stay as they are', allocations, slots;
-    END IF;
+    FOR ref IN
+        SELECT c.conrelid::regclass AS tbl, a.attname AS col, ra.attname AS target
+        FROM pg_constraint c
+        JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+        JOIN pg_attribute ra ON ra.attrelid = c.confrelid AND ra.attnum = c.confkey[1]
+        WHERE c.contype = 'f' AND c.confrelid = 'public.resource_slot_types'::regclass AND array_length(c.conkey, 1) = 1
+    LOOP
+        EXECUTE format('SELECT count(*) FROM %s t JOIN public.resource_slot_types s ON s.%I = t.%I WHERE s.slot_name IN (''cuda.device'', ''cuda.shares'')', ref.tbl, ref.target, ref.col) INTO n;
+        IF n > 0 THEN
+            RAISE NOTICE '% rows of % name cuda.device or cuda.shares and stay as they are', n, ref.tbl;
+        END IF;
+    END LOOP;
 END
 $$;
 -- +goose StatementEnd

@@ -48095,7 +48095,7 @@ type ResourceAllocation implements Node {
   """
   slotName: String!
   """
-  Requested quantity.
+  Requested quantity. After the reservation it is the settled quantity.
   """
   requested: Decimal!
   """

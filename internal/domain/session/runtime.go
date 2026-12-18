@@ -75,8 +75,9 @@ type KernelRequest struct {
 	Architecture  string
 	RegistryID    *entity.ContainerRegistryID
 	Resources     []Slot
-	// CudaDevices is the number of whole devices the kernel asks for. Resources then holds
-	// cuda.mem 0 and the runtime takes whole devices; 0 asks for the memory of cuda.mem.
+	// CudaDevices is the number of whole devices the kernel asks for; 0 asks for the memory of
+	// cuda.mem. Resources then holds the settled cuda.mem (devices x device memory) and the
+	// runtime claims whole devices with CudaDeviceMemory.
 	CudaDevices int32
 	// CudaDeviceMemory is the memory in bytes of one device of the agent, which the claim of whole
 	// devices requests of each device. 0 when the agent reports none.

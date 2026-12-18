@@ -278,7 +278,7 @@ type ResourceAllocation struct {
 	// PrereservedAt Time the quantity was held.
 	PrereservedAt *time.Time `json:"prereserved_at"`
 
-	// Requested Decimal (fixed-point), written as a string.
+	// Requested Requested quantity. After the reservation it is the settled quantity.
 	Requested Decimal `json:"requested"`
 
 	// Reserved Decimal (fixed-point), written as a string.

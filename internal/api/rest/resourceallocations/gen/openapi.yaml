@@ -358,7 +358,9 @@ components:
           nullable: true
           type: string
         requested:
-          $ref: '#/components/schemas/Decimal'
+          allOf:
+            - $ref: '#/components/schemas/Decimal'
+          description: Requested quantity. After the reservation it is the settled quantity.
         reserved:
           $ref: '#/components/schemas/Decimal'
         reserved_at:

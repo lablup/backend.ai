@@ -75,7 +75,9 @@ type Options struct {
 	// sum of the memory of its devices, in bytes. Default "cuda.mem".
 	GPUSlot string
 	// GPUMemoryCapacity is the name of the capacity of a device that holds its memory, which a
-	// request of a memory share consumes. Default "memory".
+	// request of a memory share consumes. A whole-device claim requests the whole capacity, and a
+	// request policy of the driver rounds it up to its step, so the capacity must be a multiple of
+	// the step. Default "memory".
 	GPUMemoryCapacity string
 	// GPUDeviceClass is the DeviceClass of the GPUSlot in the default DeviceClasses. Default "gpu.nvidia.com".
 	GPUDeviceClass string

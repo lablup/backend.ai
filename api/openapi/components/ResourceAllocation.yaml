@@ -26,7 +26,9 @@ ResourceAllocation:
       nullable: true
       type: string
     requested:
-      $ref: '#/components/schemas/Decimal'
+      description: Requested quantity. After the reservation it is the settled quantity.
+      allOf:
+      - $ref: '#/components/schemas/Decimal'
     reserved:
       $ref: '#/components/schemas/Decimal'
     reserved_at:
