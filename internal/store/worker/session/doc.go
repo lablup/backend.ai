@@ -15,6 +15,13 @@
 // an agent. A session that waits for the total of a slot in a policy stays a candidate. The
 // scheduling algorithm, the reservation that waits and the preemption are not here.
 //
+// ReplicaSessions makes and ends the sessions of the replicas of a deployment in the transaction
+// of the caller (`workerdeployment.Sessions`; the package does not import it). It plans with the
+// `domain/session` functions the API server's create uses and writes the session, its kernel
+// groups, kernels, requested allocations, the node of the permission graph and the first history
+// rows with the worker as the actor, but checks no permission and no resource policy. A request a
+// rule refuses is a refusal, not an error.
+//
 // The candidates of `create_kernels` leave out a session that mounts a `.local` vfolder of a
 // project while the user directory of its user in it is not ready, and the transition `fail` also
 // takes a session whose user directory is failed (`vfolder_user_directories`, BEP-1100).

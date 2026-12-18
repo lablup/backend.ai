@@ -81,7 +81,7 @@ func (s *Store) ScaleGroups(ctx context.Context, from deployment.GroupState, ids
 		return deployment.Scaled{}, err
 	}
 	if len(out.Changed) > 0 {
-		s.notify(replicaType(), deploymentType())
+		s.notify(replicaType(), deploymentType(), sessionType(), networkType())
 	}
 	return out, nil
 }

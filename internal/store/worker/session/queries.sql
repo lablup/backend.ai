@@ -1153,3 +1153,119 @@ SELECT 'kernel', k.id::text, 'kernel', k.id
 FROM kernels k
 WHERE k.id = ANY(@kernel_ids::uuid[])
 ON CONFLICT (external_kind, external_id) DO NOTHING;
+
+-- name: GetReplicaOwner :one
+SELECT u.state, u.domain_id, u.container_uid, u.container_main_gid, u.container_gids
+FROM users u
+WHERE u.id = @id;
+
+-- name: GetReplicaResourceGroup :one
+SELECT rg.is_active, rg.use_host_network, rg.allowed_session_types,
+    sp.default_tier, sp.default_priority, sp.default_is_preemptible, sp.handler_options, sp.cuda_share_unit_memory
+FROM resource_groups rg
+LEFT JOIN scheduling_profiles sp ON sp.id = rg.scheduling_profile_id
+WHERE rg.id = @id;
+
+-- name: ListSlotTypeNames :many
+SELECT id, slot_name
+FROM resource_slot_types
+WHERE id = ANY(@ids::uuid[]);
+
+-- name: ListEnabledSlotTypes :many
+SELECT id, slot_name
+FROM resource_slot_types
+WHERE slot_name = ANY(@names::varchar[]) AND enabled;
+
+-- name: ListRequiredSlotTypes :many
+SELECT id, slot_name
+FROM resource_slot_types
+WHERE required AND enabled
+ORDER BY rank;
+
+-- name: GetReplicaImage :one
+SELECT id, name, architecture, state
+FROM images
+WHERE id = @id;
+
+-- name: ListLiveVFolders :many
+SELECT id, name
+FROM vfolders
+WHERE id = ANY(@ids::uuid[]) AND state NOT IN ('deleted', 'purging');
+
+-- name: CountResourceGroupAgents :one
+SELECT count(*)::integer
+FROM agents
+WHERE id = ANY(@ids::uuid[]) AND resource_group_id = @resource_group_id;
+
+-- name: CreateReplicaSession :one
+INSERT INTO sessions (
+    name, session_type, tier, is_preemptible, priority, cluster_mode, cluster_size,
+    session_group_id, resource_group_id, project_id, user_id, callback_url, state,
+    network_type, network_id, agent_selection_policy, handler_options, interpolation, use_sudo,
+    replica_id, desired_state, state_changed_at, updated_at
+)
+VALUES (
+    @name, 'inference', @tier, @is_preemptible, @priority, @cluster_mode, @cluster_size,
+    sqlc.narg(session_group_id), @resource_group_id, @project_id, @user_id, sqlc.narg(callback_url), 'pending',
+    @network_type, sqlc.narg(network_id), @agent_selection_policy, @handler_options::jsonb, sqlc.narg(interpolation)::jsonb, @use_sudo,
+    @replica_id, 'running', now(), now()
+)
+RETURNING id;
+
+-- name: CreateKernelGroup :one
+INSERT INTO kernel_groups (session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, cuda_devices)
+VALUES (@session_id, @role, @replica_count, sqlc.narg(image_id), sqlc.narg(image_name), sqlc.narg(architecture), sqlc.narg(shmem),
+    sqlc.narg(startup_command), sqlc.narg(bootstrap_script), @preopen_ports::integer[], @cuda_devices)
+RETURNING id;
+
+-- name: CreateKernelGroupEnviron :exec
+INSERT INTO kernel_group_environ (kernel_group_id, key, value)
+SELECT @kernel_group_id, (@keys::varchar[])[i], (@values::text[])[i]
+FROM generate_series(1, cardinality(@keys::varchar[])) AS i;
+
+-- name: CreateKernelGroupResourceSlots :exec
+INSERT INTO kernel_group_resource_slots (kernel_group_id, resource_slot_type_id, quantity)
+SELECT @kernel_group_id, (@slot_type_ids::uuid[])[i], (@quantities::numeric[])[i]
+FROM generate_series(1, cardinality(@slot_type_ids::uuid[])) AS i;
+
+-- name: CreateKernelGroupVFolderMounts :exec
+INSERT INTO kernel_group_vfolder_mounts (kernel_group_id, vfolder_id, subpath, mount_destination, mount_perm)
+SELECT @kernel_group_id, (@vfolder_ids::uuid[])[i], (@subpaths::text[])[i], (@destinations::text[])[i], (@permissions::varchar[])[i]
+FROM generate_series(1, cardinality(@vfolder_ids::uuid[])) AS i;
+
+-- name: CreateKernel :one
+INSERT INTO kernels (session_id, kernel_group_id, cluster_idx, local_rank, cluster_hostname, uid, main_gid, supplementary_gids, state, state_changed_at, updated_at)
+VALUES (@session_id, @kernel_group_id, @cluster_idx, @local_rank, @cluster_hostname, sqlc.narg(uid), sqlc.narg(main_gid), @supplementary_gids::integer[], 'pending', now(), now())
+RETURNING id;
+
+-- name: CreateResourceAllocations :exec
+INSERT INTO resource_allocations (kernel_id, resource_slot_type_id, requested)
+SELECT @kernel_id, (@slot_type_ids::uuid[])[i], (@quantities::numeric[])[i]
+FROM generate_series(1, cardinality(@slot_type_ids::uuid[])) AS i;
+
+-- name: CreateSessionAgentRelations :exec
+INSERT INTO session_agent_relations (session_id, agent_id)
+SELECT @session_id, a FROM unnest(@agent_ids::uuid[]) AS x(a);
+
+-- name: InsertSessionNetwork :one
+-- The network a volatile session of more than one kernel owns, in the state creating.
+INSERT INTO networks (name, driver, project_id, state, state_changed_at)
+VALUES (@name, @driver, @project_id, 'creating', now())
+RETURNING id;
+
+-- name: SetNetworkOwner :exec
+UPDATE networks SET owner_session_id = @session_id WHERE id = @id;
+
+-- name: LockSessionsToTerminate :many
+SELECT s.id, s.desired_state
+FROM sessions s
+WHERE s.id = ANY(@ids::uuid[]) AND s.state NOT IN ('terminated', 'cancelled')
+ORDER BY s.id
+FOR UPDATE;
+
+-- name: RequestTerminateSessions :exec
+UPDATE sessions
+SET desired_state = 'terminated',
+    force_requested_at = CASE WHEN @force::boolean THEN COALESCE(force_requested_at, now()) ELSE force_requested_at END,
+    updated_at = now()
+WHERE id = ANY(@ids::uuid[]);

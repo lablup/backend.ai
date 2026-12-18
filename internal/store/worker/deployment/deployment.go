@@ -101,7 +101,7 @@ func (s *Store) MoveDeployments(ctx context.Context, step deployment.Step, ids [
 		return nil, err
 	}
 	if len(moved) > 0 {
-		s.notify(groupType(), replicaType())
+		s.notify(groupType(), replicaType(), sessionType())
 	}
 	return moved, nil
 }

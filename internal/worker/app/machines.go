@@ -54,6 +54,9 @@ type machineDeps struct {
 	// metricStore is the Prometheus query API of the auto scaling rules. Unconfigured when no
 	// address is set.
 	metricStore metricpresetservice.MetricStore
+	// networkDriver is the network driver of the networks the replica sessions of more than one
+	// kernel own. Empty makes them own none.
+	networkDriver string
 	// registry reads the container registries.
 	registry registryclient.Client
 	// storageProxy asks the Storage Proxies for the folders of the vfolder Machine. Nil is the fake

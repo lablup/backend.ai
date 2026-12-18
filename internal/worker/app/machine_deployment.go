@@ -1,17 +1,14 @@
 package app
 
 import (
-	"context"
-	"errors"
 	"log/slog"
-
-	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/reconcile"
 	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
 	workerdeployment "github.com/lablup/backend.ai/internal/store/worker/deployment"
+	workersession "github.com/lablup/backend.ai/internal/store/worker/session"
 	deploymentmachine "github.com/lablup/backend.ai/internal/worker/machines/deployment"
 	replicamachine "github.com/lablup/backend.ai/internal/worker/machines/replica"
 	replicagroupmachine "github.com/lablup/backend.ai/internal/worker/machines/replicagroup"
@@ -34,7 +31,10 @@ func (deploymentSlot) fieldTypes() []entity.Type {
 }
 
 func (deploymentSlot) register(w *reconcile.Worker, d machineDeps) error {
-	collab := workerdeployment.Collaborators{Sessions: unwiredSessions{}}
+	// The route collaborator is not set, so its Actions are not registered. The metric
+	// collaborator always is: with no metric store address the auto scaling reads fail as not
+	// configured.
+	collab := workerdeployment.Collaborators{Sessions: workersession.NewReplicaSessions(d.networkDriver)}
 	metricStore := d.metricStore
 	if metricStore == nil {
 		metricStore = metricpresetservice.Unconfigured{}
@@ -70,23 +70,4 @@ func (deploymentSlot) register(w *reconcile.Worker, d machineDeps) error {
 		return err
 	}
 	return reconcile.Register(w, replicas, d.opts)
-}
-
-// unwiredSessions is the session creation and termination of the replicas until the worker has
-// functions that run outside the API server: a call fails, and the failure is recorded for the
-// backoff. The route collaborator is not set, so its Actions are not registered. The metric
-// collaborator always is: with no metric store address the auto scaling reads fail as not
-// configured.
-type unwiredSessions struct{}
-
-func errSessionsUnwired() error {
-	return errors.New("the worker has no session creation function for replicas")
-}
-
-func (unwiredSessions) Create(context.Context, pgx.Tx, deployment.ReplicaSession) (deployment.SessionResult, error) {
-	return deployment.SessionResult{}, errSessionsUnwired()
-}
-
-func (unwiredSessions) Terminate(context.Context, pgx.Tx, []entity.SessionID, bool) error {
-	return errSessionsUnwired()
 }

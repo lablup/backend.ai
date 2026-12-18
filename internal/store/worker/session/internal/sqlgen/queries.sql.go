@@ -429,6 +429,156 @@ func (q *Queries) CopyAllocations(ctx context.Context, db DBTX, arg CopyAllocati
 	return err
 }
 
+const countResourceGroupAgents = `-- name: CountResourceGroupAgents :one
+SELECT count(*)::integer
+FROM agents
+WHERE id = ANY($1::uuid[]) AND resource_group_id = $2
+`
+
+type CountResourceGroupAgentsParams struct {
+	Ids             []uuid.UUID
+	ResourceGroupID entity.ResourceGroupID
+}
+
+func (q *Queries) CountResourceGroupAgents(ctx context.Context, db DBTX, arg CountResourceGroupAgentsParams) (int32, error) {
+	row := db.QueryRow(ctx, countResourceGroupAgents, arg.Ids, arg.ResourceGroupID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const createKernel = `-- name: CreateKernel :one
+INSERT INTO kernels (session_id, kernel_group_id, cluster_idx, local_rank, cluster_hostname, uid, main_gid, supplementary_gids, state, state_changed_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8::integer[], 'pending', now(), now())
+RETURNING id
+`
+
+type CreateKernelParams struct {
+	SessionID         entity.SessionID
+	KernelGroupID     uuid.UUID
+	ClusterIdx        int32
+	LocalRank         int32
+	ClusterHostname   string
+	Uid               pgtype.Int4
+	MainGid           pgtype.Int4
+	SupplementaryGids []int32
+}
+
+func (q *Queries) CreateKernel(ctx context.Context, db DBTX, arg CreateKernelParams) (uuid.UUID, error) {
+	row := db.QueryRow(ctx, createKernel,
+		arg.SessionID,
+		arg.KernelGroupID,
+		arg.ClusterIdx,
+		arg.LocalRank,
+		arg.ClusterHostname,
+		arg.Uid,
+		arg.MainGid,
+		arg.SupplementaryGids,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const createKernelGroup = `-- name: CreateKernelGroup :one
+INSERT INTO kernel_groups (session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, cuda_devices)
+VALUES ($1, $2, $3, $4, $5, $6, $7,
+    $8, $9, $10::integer[], $11)
+RETURNING id
+`
+
+type CreateKernelGroupParams struct {
+	SessionID       entity.SessionID
+	Role            string
+	ReplicaCount    int32
+	ImageID         *entity.ImageID
+	ImageName       pgtype.Text
+	Architecture    pgtype.Text
+	Shmem           pgtype.Int8
+	StartupCommand  pgtype.Text
+	BootstrapScript pgtype.Text
+	PreopenPorts    []int32
+	CudaDevices     int32
+}
+
+func (q *Queries) CreateKernelGroup(ctx context.Context, db DBTX, arg CreateKernelGroupParams) (uuid.UUID, error) {
+	row := db.QueryRow(ctx, createKernelGroup,
+		arg.SessionID,
+		arg.Role,
+		arg.ReplicaCount,
+		arg.ImageID,
+		arg.ImageName,
+		arg.Architecture,
+		arg.Shmem,
+		arg.StartupCommand,
+		arg.BootstrapScript,
+		arg.PreopenPorts,
+		arg.CudaDevices,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const createKernelGroupEnviron = `-- name: CreateKernelGroupEnviron :exec
+INSERT INTO kernel_group_environ (kernel_group_id, key, value)
+SELECT $1, ($2::varchar[])[i], ($3::text[])[i]
+FROM generate_series(1, cardinality($2::varchar[])) AS i
+`
+
+type CreateKernelGroupEnvironParams struct {
+	KernelGroupID uuid.UUID
+	Keys          []string
+	Values        []string
+}
+
+func (q *Queries) CreateKernelGroupEnviron(ctx context.Context, db DBTX, arg CreateKernelGroupEnvironParams) error {
+	_, err := db.Exec(ctx, createKernelGroupEnviron, arg.KernelGroupID, arg.Keys, arg.Values)
+	return err
+}
+
+const createKernelGroupResourceSlots = `-- name: CreateKernelGroupResourceSlots :exec
+INSERT INTO kernel_group_resource_slots (kernel_group_id, resource_slot_type_id, quantity)
+SELECT $1, ($2::uuid[])[i], ($3::numeric[])[i]
+FROM generate_series(1, cardinality($2::uuid[])) AS i
+`
+
+type CreateKernelGroupResourceSlotsParams struct {
+	KernelGroupID uuid.UUID
+	SlotTypeIds   []uuid.UUID
+	Quantities    []pgtype.Numeric
+}
+
+func (q *Queries) CreateKernelGroupResourceSlots(ctx context.Context, db DBTX, arg CreateKernelGroupResourceSlotsParams) error {
+	_, err := db.Exec(ctx, createKernelGroupResourceSlots, arg.KernelGroupID, arg.SlotTypeIds, arg.Quantities)
+	return err
+}
+
+const createKernelGroupVFolderMounts = `-- name: CreateKernelGroupVFolderMounts :exec
+INSERT INTO kernel_group_vfolder_mounts (kernel_group_id, vfolder_id, subpath, mount_destination, mount_perm)
+SELECT $1, ($2::uuid[])[i], ($3::text[])[i], ($4::text[])[i], ($5::varchar[])[i]
+FROM generate_series(1, cardinality($2::uuid[])) AS i
+`
+
+type CreateKernelGroupVFolderMountsParams struct {
+	KernelGroupID uuid.UUID
+	VfolderIds    []uuid.UUID
+	Subpaths      []string
+	Destinations  []string
+	Permissions   []string
+}
+
+func (q *Queries) CreateKernelGroupVFolderMounts(ctx context.Context, db DBTX, arg CreateKernelGroupVFolderMountsParams) error {
+	_, err := db.Exec(ctx, createKernelGroupVFolderMounts,
+		arg.KernelGroupID,
+		arg.VfolderIds,
+		arg.Subpaths,
+		arg.Destinations,
+		arg.Permissions,
+	)
+	return err
+}
+
 const createKernelsCandidates = `-- name: CreateKernelsCandidates :many
 SELECT s.id
 FROM sessions s
@@ -496,6 +646,101 @@ func (q *Queries) CreateKernelsCandidates(ctx context.Context, db DBTX, arg Crea
 		return nil, err
 	}
 	return items, nil
+}
+
+const createReplicaSession = `-- name: CreateReplicaSession :one
+INSERT INTO sessions (
+    name, session_type, tier, is_preemptible, priority, cluster_mode, cluster_size,
+    session_group_id, resource_group_id, project_id, user_id, callback_url, state,
+    network_type, network_id, agent_selection_policy, handler_options, interpolation, use_sudo,
+    replica_id, desired_state, state_changed_at, updated_at
+)
+VALUES (
+    $1, 'inference', $2, $3, $4, $5, $6,
+    $7, $8, $9, $10, $11, 'pending',
+    $12, $13, $14, $15::jsonb, $16::jsonb, $17,
+    $18, 'running', now(), now()
+)
+RETURNING id
+`
+
+type CreateReplicaSessionParams struct {
+	Name                 string
+	Tier                 int32
+	IsPreemptible        bool
+	Priority             int32
+	ClusterMode          string
+	ClusterSize          int32
+	SessionGroupID       *entity.SessionGroupID
+	ResourceGroupID      entity.ResourceGroupID
+	ProjectID            entity.ProjectID
+	UserID               *entity.UserID
+	CallbackUrl          pgtype.Text
+	NetworkType          pgtype.Text
+	NetworkID            *entity.NetworkID
+	AgentSelectionPolicy string
+	HandlerOptions       []byte
+	Interpolation        []byte
+	UseSudo              bool
+	ReplicaID            uuid.NullUUID
+}
+
+func (q *Queries) CreateReplicaSession(ctx context.Context, db DBTX, arg CreateReplicaSessionParams) (entity.SessionID, error) {
+	row := db.QueryRow(ctx, createReplicaSession,
+		arg.Name,
+		arg.Tier,
+		arg.IsPreemptible,
+		arg.Priority,
+		arg.ClusterMode,
+		arg.ClusterSize,
+		arg.SessionGroupID,
+		arg.ResourceGroupID,
+		arg.ProjectID,
+		arg.UserID,
+		arg.CallbackUrl,
+		arg.NetworkType,
+		arg.NetworkID,
+		arg.AgentSelectionPolicy,
+		arg.HandlerOptions,
+		arg.Interpolation,
+		arg.UseSudo,
+		arg.ReplicaID,
+	)
+	var id entity.SessionID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const createResourceAllocations = `-- name: CreateResourceAllocations :exec
+INSERT INTO resource_allocations (kernel_id, resource_slot_type_id, requested)
+SELECT $1, ($2::uuid[])[i], ($3::numeric[])[i]
+FROM generate_series(1, cardinality($2::uuid[])) AS i
+`
+
+type CreateResourceAllocationsParams struct {
+	KernelID    uuid.UUID
+	SlotTypeIds []uuid.UUID
+	Quantities  []pgtype.Numeric
+}
+
+func (q *Queries) CreateResourceAllocations(ctx context.Context, db DBTX, arg CreateResourceAllocationsParams) error {
+	_, err := db.Exec(ctx, createResourceAllocations, arg.KernelID, arg.SlotTypeIds, arg.Quantities)
+	return err
+}
+
+const createSessionAgentRelations = `-- name: CreateSessionAgentRelations :exec
+INSERT INTO session_agent_relations (session_id, agent_id)
+SELECT $1, a FROM unnest($2::uuid[]) AS x(a)
+`
+
+type CreateSessionAgentRelationsParams struct {
+	SessionID entity.SessionID
+	AgentIds  []uuid.UUID
+}
+
+func (q *Queries) CreateSessionAgentRelations(ctx context.Context, db DBTX, arg CreateSessionAgentRelationsParams) error {
+	_, err := db.Exec(ctx, createSessionAgentRelations, arg.SessionID, arg.AgentIds)
+	return err
 }
 
 const current = `-- name: Current :many
@@ -1015,6 +1260,93 @@ func (q *Queries) FreeAllocations(ctx context.Context, db DBTX, kernelIds []uuid
 	return err
 }
 
+const getReplicaImage = `-- name: GetReplicaImage :one
+SELECT id, name, architecture, state
+FROM images
+WHERE id = $1
+`
+
+type GetReplicaImageRow struct {
+	ID           entity.ImageID
+	Name         string
+	Architecture string
+	State        string
+}
+
+func (q *Queries) GetReplicaImage(ctx context.Context, db DBTX, id entity.ImageID) (GetReplicaImageRow, error) {
+	row := db.QueryRow(ctx, getReplicaImage, id)
+	var i GetReplicaImageRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Architecture,
+		&i.State,
+	)
+	return i, err
+}
+
+const getReplicaOwner = `-- name: GetReplicaOwner :one
+SELECT u.state, u.domain_id, u.container_uid, u.container_main_gid, u.container_gids
+FROM users u
+WHERE u.id = $1
+`
+
+type GetReplicaOwnerRow struct {
+	State            string
+	DomainID         entity.DomainID
+	ContainerUid     pgtype.Int4
+	ContainerMainGid pgtype.Int4
+	ContainerGids    []int32
+}
+
+func (q *Queries) GetReplicaOwner(ctx context.Context, db DBTX, id entity.UserID) (GetReplicaOwnerRow, error) {
+	row := db.QueryRow(ctx, getReplicaOwner, id)
+	var i GetReplicaOwnerRow
+	err := row.Scan(
+		&i.State,
+		&i.DomainID,
+		&i.ContainerUid,
+		&i.ContainerMainGid,
+		&i.ContainerGids,
+	)
+	return i, err
+}
+
+const getReplicaResourceGroup = `-- name: GetReplicaResourceGroup :one
+SELECT rg.is_active, rg.use_host_network, rg.allowed_session_types,
+    sp.default_tier, sp.default_priority, sp.default_is_preemptible, sp.handler_options, sp.cuda_share_unit_memory
+FROM resource_groups rg
+LEFT JOIN scheduling_profiles sp ON sp.id = rg.scheduling_profile_id
+WHERE rg.id = $1
+`
+
+type GetReplicaResourceGroupRow struct {
+	IsActive             bool
+	UseHostNetwork       bool
+	AllowedSessionTypes  []string
+	DefaultTier          pgtype.Int4
+	DefaultPriority      pgtype.Int4
+	DefaultIsPreemptible pgtype.Bool
+	HandlerOptions       []byte
+	CudaShareUnitMemory  pgtype.Int8
+}
+
+func (q *Queries) GetReplicaResourceGroup(ctx context.Context, db DBTX, id entity.ResourceGroupID) (GetReplicaResourceGroupRow, error) {
+	row := db.QueryRow(ctx, getReplicaResourceGroup, id)
+	var i GetReplicaResourceGroupRow
+	err := row.Scan(
+		&i.IsActive,
+		&i.UseHostNetwork,
+		&i.AllowedSessionTypes,
+		&i.DefaultTier,
+		&i.DefaultPriority,
+		&i.DefaultIsPreemptible,
+		&i.HandlerOptions,
+		&i.CudaShareUnitMemory,
+	)
+	return i, err
+}
+
 const idleExpired = `-- name: IdleExpired :many
 SELECT s.id
 FROM sessions s
@@ -1143,6 +1475,26 @@ func (q *Queries) InsertKernelsLike(ctx context.Context, db DBTX, oldIds []uuid.
 		return nil, err
 	}
 	return items, nil
+}
+
+const insertSessionNetwork = `-- name: InsertSessionNetwork :one
+INSERT INTO networks (name, driver, project_id, state, state_changed_at)
+VALUES ($1, $2, $3, 'creating', now())
+RETURNING id
+`
+
+type InsertSessionNetworkParams struct {
+	Name      string
+	Driver    string
+	ProjectID entity.ProjectID
+}
+
+// The network a volatile session of more than one kernel owns, in the state creating.
+func (q *Queries) InsertSessionNetwork(ctx context.Context, db DBTX, arg InsertSessionNetworkParams) (entity.NetworkID, error) {
+	row := db.QueryRow(ctx, insertSessionNetwork, arg.Name, arg.Driver, arg.ProjectID)
+	var id entity.NetworkID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const kernelCurrent = `-- name: KernelCurrent :many
@@ -1493,6 +1845,131 @@ func (q *Queries) LastRows(ctx context.Context, db DBTX, arg LastRowsParams) ([]
 	return items, nil
 }
 
+const listEnabledSlotTypes = `-- name: ListEnabledSlotTypes :many
+SELECT id, slot_name
+FROM resource_slot_types
+WHERE slot_name = ANY($1::varchar[]) AND enabled
+`
+
+type ListEnabledSlotTypesRow struct {
+	ID       entity.ResourceSlotTypeID
+	SlotName string
+}
+
+func (q *Queries) ListEnabledSlotTypes(ctx context.Context, db DBTX, names []string) ([]ListEnabledSlotTypesRow, error) {
+	rows, err := db.Query(ctx, listEnabledSlotTypes, names)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEnabledSlotTypesRow{}
+	for rows.Next() {
+		var i ListEnabledSlotTypesRow
+		if err := rows.Scan(&i.ID, &i.SlotName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLiveVFolders = `-- name: ListLiveVFolders :many
+SELECT id, name
+FROM vfolders
+WHERE id = ANY($1::uuid[]) AND state NOT IN ('deleted', 'purging')
+`
+
+type ListLiveVFoldersRow struct {
+	ID   entity.VFolderID
+	Name string
+}
+
+func (q *Queries) ListLiveVFolders(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListLiveVFoldersRow, error) {
+	rows, err := db.Query(ctx, listLiveVFolders, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLiveVFoldersRow{}
+	for rows.Next() {
+		var i ListLiveVFoldersRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRequiredSlotTypes = `-- name: ListRequiredSlotTypes :many
+SELECT id, slot_name
+FROM resource_slot_types
+WHERE required AND enabled
+ORDER BY rank
+`
+
+type ListRequiredSlotTypesRow struct {
+	ID       entity.ResourceSlotTypeID
+	SlotName string
+}
+
+func (q *Queries) ListRequiredSlotTypes(ctx context.Context, db DBTX) ([]ListRequiredSlotTypesRow, error) {
+	rows, err := db.Query(ctx, listRequiredSlotTypes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRequiredSlotTypesRow{}
+	for rows.Next() {
+		var i ListRequiredSlotTypesRow
+		if err := rows.Scan(&i.ID, &i.SlotName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSlotTypeNames = `-- name: ListSlotTypeNames :many
+SELECT id, slot_name
+FROM resource_slot_types
+WHERE id = ANY($1::uuid[])
+`
+
+type ListSlotTypeNamesRow struct {
+	ID       entity.ResourceSlotTypeID
+	SlotName string
+}
+
+func (q *Queries) ListSlotTypeNames(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListSlotTypeNamesRow, error) {
+	rows, err := db.Query(ctx, listSlotTypeNames, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSlotTypeNamesRow{}
+	for rows.Next() {
+		var i ListSlotTypeNamesRow
+		if err := rows.Scan(&i.ID, &i.SlotName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockKernels = `-- name: LockKernels :many
 SELECT k.id, k.session_id
 FROM kernels k
@@ -1629,6 +2106,39 @@ func (q *Queries) LockSessions(ctx context.Context, db DBTX, arg LockSessionsPar
 			&i.UserID,
 			&i.RequestedStartsAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockSessionsToTerminate = `-- name: LockSessionsToTerminate :many
+SELECT s.id, s.desired_state
+FROM sessions s
+WHERE s.id = ANY($1::uuid[]) AND s.state NOT IN ('terminated', 'cancelled')
+ORDER BY s.id
+FOR UPDATE
+`
+
+type LockSessionsToTerminateRow struct {
+	ID           entity.SessionID
+	DesiredState string
+}
+
+func (q *Queries) LockSessionsToTerminate(ctx context.Context, db DBTX, ids []uuid.UUID) ([]LockSessionsToTerminateRow, error) {
+	rows, err := db.Query(ctx, lockSessionsToTerminate, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LockSessionsToTerminateRow{}
+	for rows.Next() {
+		var i LockSessionsToTerminateRow
+		if err := rows.Scan(&i.ID, &i.DesiredState); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -2292,6 +2802,24 @@ func (q *Queries) RequestOwnedNetworkPurge(ctx context.Context, db DBTX, ids []u
 	return items, nil
 }
 
+const requestTerminateSessions = `-- name: RequestTerminateSessions :exec
+UPDATE sessions
+SET desired_state = 'terminated',
+    force_requested_at = CASE WHEN $1::boolean THEN COALESCE(force_requested_at, now()) ELSE force_requested_at END,
+    updated_at = now()
+WHERE id = ANY($2::uuid[])
+`
+
+type RequestTerminateSessionsParams struct {
+	Force bool
+	Ids   []uuid.UUID
+}
+
+func (q *Queries) RequestTerminateSessions(ctx context.Context, db DBTX, arg RequestTerminateSessionsParams) error {
+	_, err := db.Exec(ctx, requestTerminateSessions, arg.Force, arg.Ids)
+	return err
+}
+
 const reserveAllocations = `-- name: ReserveAllocations :one
 WITH asg AS (
     SELECT unnest($1::uuid[]) AS kernel_id, unnest($2::uuid[]) AS agent_id
@@ -2648,6 +3176,20 @@ func (q *Queries) SessionKernels(ctx context.Context, db DBTX, sessionIds []uuid
 		return nil, err
 	}
 	return items, nil
+}
+
+const setNetworkOwner = `-- name: SetNetworkOwner :exec
+UPDATE networks SET owner_session_id = $1 WHERE id = $2
+`
+
+type SetNetworkOwnerParams struct {
+	SessionID *entity.SessionID
+	ID        entity.NetworkID
+}
+
+func (q *Queries) SetNetworkOwner(ctx context.Context, db DBTX, arg SetNetworkOwnerParams) error {
+	_, err := db.Exec(ctx, setNetworkOwner, arg.SessionID, arg.ID)
+	return err
 }
 
 const terminateStoppingKernelsCandidates = `-- name: TerminateStoppingKernelsCandidates :many
