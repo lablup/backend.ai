@@ -1,6 +1,8 @@
 package deploymentstore_test
 
 import (
+	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -315,5 +317,25 @@ func TestListSessionsOfADeploymentHasTheSessionsOfItsReplicas(t *testing.T) {
 	}
 	if res.Total != 1 || len(res.Items) != 1 || res.Items[0].ID != want {
 		t.Fatalf("sessions = %+v, want only the session of the replica of the deployment", res)
+	}
+}
+
+// A revision made from a preset that was made before the resource option rule, with an option
+// the worker rejects, is refused with the key in the message; the same preset with a request that
+// replaces the option is accepted.
+func TestAddRevisionChecksTheResourceOptionsMergedWithThePreset(t *testing.T) {
+	e := newEnv(t)
+	id := e.insert(t, fixture{name: "web"})
+	first := e.revision(t, id, 1)
+	e.exec(t, `UPDATE deployments SET target_revision_id = $2 WHERE id = $1`, id.UUID(), first)
+	image, folder := e.image(t), e.modelFolder(t)
+	preset := e.scan(t, `INSERT INTO deployment_revision_presets (runtime_variant_id, name, rank, image_id, resource_opts)
+		VALUES ($1, 'old', 1, $2, '{"swap": "1g"}') RETURNING id`, e.variant, image.UUID())
+	in := e.revisionInput(t, image, folder)
+	presetID := entity.NewID[entity.DeploymentPresetKind](preset)
+	in.PresetID = &presetID
+	_, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: id, Revision: in})
+	if !errors.Is(err, errcode.InvalidInput) || !strings.Contains(err.Error(), "swap") {
+		t.Fatalf("AddRevision = %v, want InvalidInput that names swap", err)
 	}
 }

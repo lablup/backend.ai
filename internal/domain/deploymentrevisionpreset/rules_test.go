@@ -32,6 +32,15 @@ func TestCreateInputChecks(t *testing.T) {
 		"a shmem that is not a size": func(in *deploymentrevisionpreset.CreateInput) {
 			in.ResourceOpts = json.RawMessage(`{"shmem": "much"}`)
 		},
+		"a shmem of half a byte": func(in *deploymentrevisionpreset.CreateInput) {
+			in.ResourceOpts = json.RawMessage(`{"shmem": "0.5"}`)
+		},
+		"a shmem of a fraction of a byte": func(in *deploymentrevisionpreset.CreateInput) {
+			in.ResourceOpts = json.RawMessage(`{"shmem": "1.3k"}`)
+		},
+		"a shmem over int64": func(in *deploymentrevisionpreset.CreateInput) {
+			in.ResourceOpts = json.RawMessage(`{"shmem": "99999999999p"}`)
+		},
 		"a shmem of 0":                func(in *deploymentrevisionpreset.CreateInput) { in.ResourceOpts = json.RawMessage(`{"shmem": "0"}`) },
 		"environ of a number":         func(in *deploymentrevisionpreset.CreateInput) { in.Environ = json.RawMessage(`{"a": 1}`) },
 		"a slot of 0":                 func(in *deploymentrevisionpreset.CreateInput) { in.Slots[0].Quantity = "0" },

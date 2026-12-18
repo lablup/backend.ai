@@ -17,17 +17,35 @@ import (
 // other transaction can take them without waiting for the scale: no cycle, no deadlock.
 func TestAScaleTakesTheCreationLocksOfAllItsGroupsInOneOrder(t *testing.T) {
 	h := newHarness(t)
+	// The rows of group B are made before the rows of group A, so every id of B sorts below
+	// every id of A, and group A has the lower group id, so the scale handles it first. The
+	// first lock of the order is then one only group B needs: a scale that took the locks one
+	// group at a time would hold the locks of A while it waits for B.
+	type rows struct{ domain, owner, project uuid.UUID }
+	makeRows := func() rows {
+		domain := h.scan(`INSERT INTO domains (name, state) VALUES ($1, 'ready') RETURNING id`, "home-"+tail())
+		h.domain = domain
+		h.owner, h.proj = h.user(), h.project()
+		return rows{domain, h.owner, h.proj}
+	}
+	use := func(r rows) { h.domain, h.owner, h.proj = r.domain, r.owner, r.project }
+	b, a := makeRows(), makeRows()
+	use(a)
 	first := h.newDeployed(deployment.StrategyRolling, `{}`, 0)
-	owner1, proj1 := h.owner, h.proj
-	h.owner, h.proj = h.user(), h.project()
+	use(b)
 	second := h.newDeployed(deployment.StrategyRolling, `{}`, 0)
-
+	if first.group.String() >= second.group.String() {
+		t.Fatal("the groups are not in the order of the test")
+	}
 	for _, d := range []deployed{first, second} {
 		h.exec(`UPDATE replica_groups SET target_revision_id = $2, desired_target_replica_count = 1 WHERE id = $1`, d.group, d.current)
 	}
 
-	ids := []string{owner1.String(), proj1.String(), h.owner.String(), h.proj.String(), h.domain.String()}
+	ids := []string{a.domain.String(), a.owner.String(), a.project.String(), b.domain.String(), b.owner.String(), b.project.String()}
 	slices.Sort(ids)
+	if ids[0] != b.domain.String() {
+		t.Fatalf("the first lock of the order is %s, want the domain of group B", ids[0])
+	}
 
 	api, err := h.pool.Begin(h.ctx)
 	if err != nil {

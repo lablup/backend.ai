@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"math/big"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/resourceopts"
 )
 
 // MaxNameLength is the size of the `deployment_revision_presets.name` column in characters.
@@ -450,30 +450,14 @@ func ValidateBulkIDs(op errcode.Operation, ids []entity.DeploymentPresetID) erro
 	return nil
 }
 
-// checkResourceOpts checks that raw, when set, is a JSON object whose only key is shmem and
-// whose value is a positive size: a number of bytes, or a decimal number with one of the
-// suffixes k, m, g, t, p (1024 based, with an optional trailing b or ib, case insensitive). The
-// worker reads the same keys when it makes the session of a replica.
+// checkResourceOpts checks that raw, when set, is a JSON object of text values whose only key
+// is shmem with a size, the rule the worker applies when it makes the session of a replica.
 func checkResourceOpts(op errcode.Operation, raw []byte) error {
 	if err := checkTextObject(op, "resourceOpts", raw); err != nil {
 		return err
 	}
-	var opts map[string]string
-	if len(bytes.TrimSpace(raw)) == 0 || json.Unmarshal(raw, &opts) != nil {
-		return nil
-	}
-	for k, v := range opts {
-		if k != "shmem" {
-			return invalid(op, fmt.Sprintf("resourceOpts takes only shmem, not %q", k))
-		}
-		s := strings.TrimSuffix(strings.TrimSuffix(strings.ToLower(strings.TrimSpace(v)), "b"), "i")
-		if s != "" && strings.ContainsRune("kmgtp", rune(s[len(s)-1])) {
-			s = s[:len(s)-1]
-		}
-		n, ok := new(big.Rat).SetString(strings.TrimSpace(s))
-		if !ok || n.Sign() <= 0 {
-			return invalid(op, fmt.Sprintf("resourceOpts: shmem %q is not a positive size", v))
-		}
+	if _, err := resourceopts.Shmem(raw); err != nil {
+		return invalid(op, "resourceOpts: "+err.Error())
 	}
 	return nil
 }

@@ -98,8 +98,9 @@ func (s *Store) ScaleGroups(ctx context.Context, from deployment.GroupState, ids
 // creates a replica, in one call that sorts the ids. The session create of the API server takes
 // the same locks the same way, so the two never wait for each other in a cycle. The locks of a
 // creation inside it are already held; an advisory lock stays until the transaction ends, also
-// when the savepoint of a refused creation is rolled back. A group that only ends replicas takes
-// none.
+// when the savepoint of a refused creation is rolled back. The lock of a domain stays until the
+// transaction of the batch ends, so every other session creation of that domain waits for the batch. A
+// group that only ends replicas takes none.
 func (s *Store) lockCreators(ctx context.Context, tx pgx.Tx, facts []sqlgen.GroupScaleFactsRow) error {
 	var ids []uuid.UUID
 	for _, f := range facts {

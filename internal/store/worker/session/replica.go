@@ -1,10 +1,8 @@
 package workersession
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -17,9 +15,9 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/network"
+	"github.com/lablup/backend.ai/internal/domain/resourceopts"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/domain/storageproxy"
 	"github.com/lablup/backend.ai/internal/domain/vfolder"
@@ -311,7 +309,7 @@ func (r *ReplicaSessions) request(ctx context.Context, tx pgx.Tx, in deployment.
 	if err != nil {
 		return request{refusal: "the environment of the revision is not an object of text values"}, nil
 	}
-	shmem, err := shmemOf(in.ResourceOpts)
+	shmem, err := resourceopts.Shmem(in.ResourceOpts)
 	if err != nil {
 		return request{refusal: err.Error()}, nil
 	}
@@ -325,40 +323,6 @@ func (r *ReplicaSessions) request(ctx context.Context, tx pgx.Tx, in deployment.
 			ImageID: in.ImageID, Resources: slots, Shmem: shmem, Environ: environ, Mounts: mountInputs(in.Mounts), BootstrapScript: in.BootstrapScript,
 		},
 	}}, nil
-}
-
-// shmemOf reads the shared memory of the resource options of a revision: an object whose only
-// key is shmem, a size in bytes or text with a unit.
-func shmemOf(raw []byte) (*int64, error) {
-	if len(bytes.TrimSpace(raw)) == 0 {
-		return nil, nil
-	}
-	var opts map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &opts); err != nil {
-		return nil, errors.New("the resource options of the revision are not an object")
-	}
-	for k := range opts {
-		if k != "shmem" {
-			return nil, fmt.Errorf("the resource option %s is not known", k)
-		}
-	}
-	v, ok := opts["shmem"]
-	if !ok {
-		return nil, nil
-	}
-	var expr json.Number
-	if err := json.Unmarshal(v, &expr); err != nil {
-		var text string
-		if err := json.Unmarshal(v, &text); err != nil {
-			return nil, errors.New("the resource option shmem is not a size")
-		}
-		expr = json.Number(text)
-	}
-	n, err := session.ParseSize(errcode.Create, expr.String())
-	if err != nil {
-		return nil, errors.New("the resource option shmem is not a positive size")
-	}
-	return &n, nil
 }
 
 // environInputs reads the environment of a revision, a JSON object of text values (null or
