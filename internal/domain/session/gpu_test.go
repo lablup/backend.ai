@@ -87,9 +87,8 @@ func TestAnInputThatIsNotWholeIsRejected(t *testing.T) {
 		"fractional device":  {slots("cuda.device", "1.5"), 2 * gib},
 		"too many devices":   {slots("cuda.device", "65"), 2 * gib},
 		"negative devices":   {slots("cuda.device", "-1"), 2 * gib},
-		"fractional bytes":   {slots("cuda.shares", "0.3"), 2 * gib},
+		"fractional mem":     {slots("cuda.mem", "1.5"), 2 * gib},
 		"not a number":       {slots("cuda.shares", "many"), 2 * gib},
-		"bytes of the unit":  {slots("cuda.shares", "0.5"), 3},
 		"negative shares":    {slots("cuda.shares", "-1"), 2 * gib},
 		"not a number (mem)": {slots("cuda.mem", "x"), 2 * gib},
 	}
@@ -139,4 +138,24 @@ func TestAProfileThatSetsSharesIsConverted(t *testing.T) {
 func imageID() *entity.ImageID {
 	id := entity.NewID[entity.ImageKind](uuid.Must(uuid.NewV7()))
 	return &id
+}
+
+func TestSharesRoundUpToWholeBytes(t *testing.T) {
+	tests := map[string]struct {
+		share string
+		unit  int64
+		want  string
+	}{
+		"a tenth of a share": {"0.1", 2 * gib, "214748365"},
+		"exact":              {"0.5", 4, "2"},
+		"half a byte":        {"0.5", 3, "2"},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			r, err := session.ConvertGPUSlots(slots("cuda.shares", tc.share), tc.unit)
+			if err != nil || !slices.Equal(r.Slots, slots("cuda.mem", tc.want)) {
+				t.Errorf("ConvertGPUSlots = %v, %v, want cuda.mem %s", r.Slots, err, tc.want)
+			}
+		})
+	}
 }

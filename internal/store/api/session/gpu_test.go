@@ -85,6 +85,9 @@ func TestComputeScheduleOfWholeDevices(t *testing.T) {
 	if err != nil || fits[0].Success {
 		t.Fatalf("fits = %+v, %v, want 5 devices not to fit an agent of 4", fits, err)
 	}
+	if want := []session.SlotInput{slot("cuda.mem", "42949672960.000000"), slot("cuda_devices", "1.000000")}; !reflect.DeepEqual(fits[0].RequiredReduction, want) {
+		t.Errorf("reduction = %+v, want %+v: the bytes of one device and the one device, apart", fits[0].RequiredReduction, want)
+	}
 	fits, err = e.store.ComputeSchedule(e.admin, e.computeGPU(session.MultiNode, []session.SlotInput{slot("cuda.device", "3")}, []session.SlotInput{slot("cuda.device", "3")}))
 	if err != nil || !fits[0].Success || fits[1].Success {
 		t.Fatalf("fits = %+v, %v, want the first kernel of 3 devices to take them and the second not to fit", fits, err)

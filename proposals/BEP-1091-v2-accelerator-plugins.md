@@ -33,7 +33,7 @@ The v2 node agent discovers and allocates devices with Go accelerator plugins an
 - The way plugins are attached, configuration, deployment and versions: covered by BEP-1088.
 - The HTTP contract of the node agent: covered by BEP-1089.
 - Isolation of GPU memory and SMs, MPS and time-slicing: decided in a later BEP after the first release.
-- Later vendors and dynamic MIG: handled later, following the later table of the vendor scope document.
+- The slot of MIG and later vendors: handled later, following the later table of the vendor scope document.
 - The CDI spec generation tool and device names of each vendor: decided in the vendor plugin implementation step.
 - The Kubernetes device path of Rebellions: decided in implementation order 4.
 - The Kata runtime: outside the scope of the first release.
@@ -84,12 +84,12 @@ The only slot of an NVIDIA GPU for requests, reservations, limits and usage is `
 
 | Item | Rule |
 |---|---|
-| Input conversion | One function converts every input path of session creation. `cuda.shares` s becomes `cuda.mem` = s × the unit memory, and `cuda.device` n becomes a request of n devices |
+| Input conversion | One function converts the session create and the schedule computation (a deployment revision is not converted, a follow-up). `cuda.mem` takes whole bytes only. `cuda.shares` s becomes `cuda.mem` = s × the unit memory rounded up to a byte, and `cuda.device` n becomes a request of n devices |
 | Unit memory | The scheduling profile setting `cuda_share_unit_memory` of the resource group, 2 GiB by default |
 | Combination | A request where more than one of `cuda.mem`, `cuda.shares` and `cuda.device` is not 0 is rejected |
 | Device information | A request has `cuda_devices` (the number of whole devices, 0 for a memory share); a node has the device count, the memory of one device and the free device count |
-| Scheduler | The slot-sum comparison gets device filters. A memory share must not exceed the memory of one device, and a whole-device request needs a node with enough free devices. The reserved `cuda.mem` of whole devices is the device memory of the node × the device count |
-| Kubernetes | A memory share is DRA consumable capacity (`capacity.requests.memory` on a device with `allowMultipleAllocations`), and whole devices are an `ExactCount` ResourceClaim. The `cuda.mem` capacity of the node report is the sum of the device memory, and a node without devices reports no GPU slot |
+| Scheduler | The slot-sum comparison gets device filters. A memory share must not exceed the memory of one device, and a whole-device request needs a node with enough free devices. The `cuda.mem` of whole devices is settled after the node is chosen as the device memory of the node × the device count, and `requested` becomes that value. The limits are checked after the node is chosen, with the settled quantity, and the pending limit at creation does not count whole devices. Devices are not examined one by one, so a request that does not fit ends with the Pod start wait timeout. The `required_reduction` of a failed node choice shows `cuda_devices` apart and does not add it to the slots |
+| Kubernetes | A memory share is DRA consumable capacity (`capacity.requests.memory` on a device with `allowMultipleAllocations`), and whole devices are an `ExactCount` ResourceClaim that requests the whole memory capacity of each device (a driver with a request policy rounds it up to its step). The `cuda.mem` capacity of the node report is the device count × the memory of the smallest device, and a node without devices reports no GPU slot |
 | Response | A session shows `cuda.mem` and `cuda_devices`, with no mapping back to the old names |
 
 Limits: a memory share is scheduling accounting and does not isolate the GPU memory or the SMs of the container. A device that is not CUDA keeps its count slot (`rocm.device` and so on).
@@ -104,7 +104,7 @@ Limits: a memory share is scheduling accounting and does not isolate the GPU mem
 ## Implementation Order
 
 1. Interface and mock plugin: discovery, allocation, attachment, metrics and restore work with the mock (issue TBD)
-2. NVIDIA plugin: per-GPU allocation and static MIG attach through CDI (issue TBD)
+2. NVIDIA plugin: per-GPU allocation attaches through CDI (issue TBD)
 3. Remaining vendor plugins: kernels run on devices of AMD, Rebellions, Furiosa RNGD and Gaudi (issue TBD)
 4. Kubernetes mapping table: DRA and device plugin devices appear as slots (issue TBD)
 

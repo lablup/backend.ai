@@ -27,11 +27,13 @@ type GPUInput struct {
 	Devices int32
 }
 
-// ConvertGPUSlots turns the GPU input of a kernel group into the slots a session holds. Every
-// input path calls it before the slots are resolved.
+// ConvertGPUSlots turns the GPU input of a kernel group into the slots a session holds. The
+// session create and the compute schedule call it, in CreateInput.Resolve, after the slots are
+// filled from the profiles. A deployment revision does not call it: it stores the slots as given.
 //
 //   - cuda.mem stays.
-//   - cuda.shares s becomes cuda.mem s times unitMemory, which must be a whole number of bytes.
+//   - cuda.mem must be a whole number of bytes.
+//   - cuda.shares s becomes cuda.mem s times unitMemory, rounded up to a whole number of bytes.
 //   - cuda.device n becomes cuda.mem 0 and n whole devices: the scheduler settles the memory of
 //     the allocation as the device memory of the agent times n.
 //
@@ -46,6 +48,9 @@ func ConvertGPUSlots(slots []SlotInput, unitMemory int64) (GPUInput, error) {
 			q, ok := new(big.Rat).SetString(s.Quantity)
 			if !ok || q.Sign() < 0 {
 				return GPUInput{}, invalid(op, fmt.Sprintf("the quantity of %s is not a non-negative number", s.SlotName))
+			}
+			if s.SlotName == SlotCudaMem && !q.IsInt() {
+				return GPUInput{}, invalid(op, fmt.Sprintf("%s is a whole number of bytes", SlotCudaMem))
 			}
 			if q.Sign() != 0 {
 				asked = append(asked, s.SlotName)
@@ -73,10 +78,7 @@ func ConvertGPUSlots(slots []SlotInput, unitMemory int64) (GPUInput, error) {
 			out = append(out, s)
 		case SlotCudaShares:
 			mem := new(big.Rat).Mul(q, new(big.Rat).SetInt64(unitMemory))
-			if !mem.IsInt() {
-				return GPUInput{}, invalid(op, fmt.Sprintf("%s %s of a memory unit of %d bytes is not a whole number of bytes", SlotCudaShares, s.Quantity, unitMemory))
-			}
-			out = append(out, SlotInput{SlotName: SlotCudaMem, Quantity: mem.Num().String()})
+			out = append(out, SlotInput{SlotName: SlotCudaMem, Quantity: ceilInt(mem).String()})
 		case SlotCudaDevice:
 			if !q.IsInt() || !q.Num().IsInt64() || q.Num().Int64() > int64(MaxCudaDevices) {
 				return GPUInput{}, invalid(op, fmt.Sprintf("%s is a whole number of devices of at most %d", SlotCudaDevice, MaxCudaDevices))
@@ -90,3 +92,12 @@ func ConvertGPUSlots(slots []SlotInput, unitMemory int64) (GPUInput, error) {
 
 // MaxCudaDevices is the most whole devices one kernel asks for.
 const MaxCudaDevices = 64
+
+// ceilInt rounds a non-negative rational up to an integer.
+func ceilInt(r *big.Rat) *big.Int {
+	q, m := new(big.Int).QuoRem(r.Num(), r.Denom(), new(big.Int))
+	if m.Sign() > 0 {
+		q.Add(q, big.NewInt(1))
+	}
+	return q
+}

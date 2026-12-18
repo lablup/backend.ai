@@ -78,8 +78,8 @@ func TestNodesReportsReadySchedulableNodesOfThePool(t *testing.T) {
 	if c := caps(got[0]); c["cpu"] != "3.92" || c["mem"] != "8589934592" || len(c) != 2 {
 		t.Errorf("capacities of a = %v, want cpu 3.92 and mem in bytes and no GPU slot", c)
 	}
-	if c := caps(got[1]); c["cuda.mem"] != "171798691840" {
-		t.Errorf("capacities of gpu = %v, want cuda.mem as the sum of the memory of the 3 devices with memory", c)
+	if c := caps(got[1]); c["cuda.mem"] != "128849018880" {
+		t.Errorf("capacities of gpu = %v, want cuda.mem as 3 devices of the smallest memory, 40Gi", c)
 	}
 	var gpu *agent.Devices
 	for _, c := range got[1].Capacities {

@@ -10,7 +10,7 @@ import (
 // slotTypes inserts the resource slot types the reports use.
 func (f *environmentFixture) slotTypes(t *testing.T) {
 	t.Helper()
-	if _, err := f.pool.Exec(t.Context(), `INSERT INTO resource_slot_types (slot_name, slot_type) VALUES ('cpu', 'count'), ('cuda.mem', 'bytes')`); err != nil {
+	if _, err := f.pool.Exec(t.Context(), `INSERT INTO resource_slot_types (slot_name, slot_type) VALUES ('cpu', 'count'), ('cuda.mem', 'bytes') ON CONFLICT DO NOTHING`); err != nil {
 		t.Fatal(err)
 	}
 }

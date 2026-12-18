@@ -77,7 +77,10 @@ type KernelRequest struct {
 	Resources     []Slot
 	// CudaDevices is the number of whole devices the kernel asks for. Resources then holds
 	// cuda.mem 0 and the runtime takes whole devices; 0 asks for the memory of cuda.mem.
-	CudaDevices      int32
+	CudaDevices int32
+	// CudaDeviceMemory is the memory in bytes of one device of the agent, which the claim of whole
+	// devices requests of each device. 0 when the agent reports none.
+	CudaDeviceMemory int64
 	Shmem            *int64
 	Environ          map[string]string
 	Mounts           []KernelMount

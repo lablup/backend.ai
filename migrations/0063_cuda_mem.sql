@@ -23,7 +23,9 @@ ALTER TABLE public.scheduling_profiles
 
 -- The number of devices of the agent that no kernel holds: the devices of the whole-device
 -- allocations that are reserved or used, and the devices the memory held by the other
--- allocations takes at most. Zero for an agent that reports no devices.
+-- allocations takes at least. It does not look at the devices one by one, so a request of memory
+-- that no single device has room for can still find the agent free. Zero for an agent that
+-- reports no devices.
 -- +goose StatementBegin
 CREATE FUNCTION public.agent_free_cuda_devices(p_agent_id uuid) RETURNS integer
 LANGUAGE sql STABLE AS $$
@@ -40,5 +42,78 @@ LANGUAGE sql STABLE AS $$
             AND k.agent_id = r.agent_id AND (al.reserved > 0 OR COALESCE(al.used, 0) > 0)
     ) held
     WHERE r.agent_id = p_agent_id AND r.device_count IS NOT NULL
+$$;
+-- +goose StatementEnd
+
+-- The slot type cuda.mem, with the node and the edges a slot type created in the public scope
+-- has (as 0030 makes them): the node, the self own and govern rows, and the global and public
+-- scopes owning and governing it. A database that has the slot type keeps it.
+CREATE TEMPORARY TABLE new_cuda_mem_type ON COMMIT DROP AS
+WITH ins AS (
+    INSERT INTO public.resource_slot_types (slot_name, slot_type, required, enabled, display_name, description, display_unit, display_icon, number_format_binary, number_format_round_length, rank)
+    VALUES ('cuda.mem', 'bytes', false, true, 'GPU', 'CUDA-capable GPU memory', 'GiB', 'nvidia', true, 0, 300)
+    ON CONFLICT DO NOTHING
+    RETURNING id
+)
+SELECT id FROM ins;
+
+INSERT INTO public.virtual_entities (entity_type, entity_id)
+SELECT 'resource_slot_type', id FROM new_cuda_mem_type
+ON CONFLICT (entity_type, entity_id) DO NOTHING;
+
+INSERT INTO public.entity_memberships (virtual_entity_id, member_entity_id, capped)
+SELECT ve.id, ve.id, false
+FROM public.virtual_entities ve
+JOIN new_cuda_mem_type n ON ve.entity_type = 'resource_slot_type' AND ve.entity_id = n.id
+ON CONFLICT (virtual_entity_id, member_entity_id) DO NOTHING;
+
+INSERT INTO public.scope_bindings (virtual_entity_id, scope_entity_id, permission_cap)
+SELECT ve.id, ve.id, NULL
+FROM public.virtual_entities ve
+JOIN new_cuda_mem_type n ON ve.entity_type = 'resource_slot_type' AND ve.entity_id = n.id
+ON CONFLICT DO NOTHING;
+
+INSERT INTO public.entity_memberships (virtual_entity_id, member_entity_id, capped)
+SELECT g.id, ve.id, false
+FROM public.virtual_entities ve
+JOIN new_cuda_mem_type n ON ve.entity_type = 'resource_slot_type' AND ve.entity_id = n.id
+CROSS JOIN (
+    SELECT v.id
+    FROM public.virtual_entities v
+    JOIN public.global_entities ge ON ge.id = v.entity_id
+    WHERE v.entity_type = 'global' AND ge.name IN ('global', 'public')
+) g
+ON CONFLICT (virtual_entity_id, member_entity_id) DO NOTHING;
+
+INSERT INTO public.scope_bindings (virtual_entity_id, scope_entity_id, permission_cap)
+SELECT ve.id, g.id, NULL
+FROM public.virtual_entities ve
+JOIN new_cuda_mem_type n ON ve.entity_type = 'resource_slot_type' AND ve.entity_id = n.id
+CROSS JOIN (
+    SELECT v.id
+    FROM public.virtual_entities v
+    JOIN public.global_entities ge ON ge.id = v.entity_id
+    WHERE v.entity_type = 'global' AND ge.name IN ('global', 'public')
+) g
+ON CONFLICT DO NOTHING;
+
+-- cuda.device and cuda.shares are no slots of a session any more: a request names them as
+-- inputs only. The rows that still name them are kept and counted here.
+-- +goose StatementBegin
+DO $$
+DECLARE
+    allocations bigint;
+    slots bigint;
+BEGIN
+    SELECT count(*) INTO allocations FROM public.resource_allocations a
+    JOIN public.resource_slot_types t ON t.id = a.resource_slot_type_id
+    WHERE t.slot_name IN ('cuda.device', 'cuda.shares');
+    SELECT count(*) INTO slots FROM public.kernel_group_resource_slots k
+    JOIN public.resource_slot_types t ON t.id = k.resource_slot_type_id
+    WHERE t.slot_name IN ('cuda.device', 'cuda.shares');
+    IF allocations > 0 OR slots > 0 THEN
+        RAISE NOTICE '% allocations and % kernel group slots name cuda.device or cuda.shares and stay as they are', allocations, slots;
+    END IF;
+END
 $$;
 -- +goose StatementEnd

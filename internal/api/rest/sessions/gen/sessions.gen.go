@@ -477,7 +477,7 @@ type ComputeScheduleKernelResourceInput struct {
 	// ImageId UUID of the image. Left out when a default of the resource group supplies it.
 	ImageId *openapi_types.UUID `json:"image_id,omitempty"`
 
-	// Resources Requested resource slots.
+	// Resources Requested resource slots. The GPU is asked as one of `cuda.mem` (bytes, a whole number), `cuda.shares` (becomes `cuda.mem` of the number times the `cuda_share_unit_memory` of the scheduling profile, rounded up to a byte) or `cuda.device` (a whole number of GPU devices, each kernel takes the whole devices of a node); a request that gives more than one of them is rejected.
 	Resources *[]ResourceSlotQuantityInput `json:"resources,omitempty" validate:"omitnil,unique=SlotName,dive"`
 }
 
@@ -564,7 +564,7 @@ type CreateSessionInput struct {
 	// ResourceGroupId UUID of the resource group. Left out picks one the project, the domain and the user may use.
 	ResourceGroupId *openapi_types.UUID `json:"resource_group_id,omitempty"`
 
-	// Resources Requested resource slots.
+	// Resources Requested resource slots. The GPU is asked as one of `cuda.mem` (bytes, a whole number), `cuda.shares` (becomes `cuda.mem` of the number times the `cuda_share_unit_memory` of the scheduling profile, rounded up to a byte) or `cuda.device` (a whole number of GPU devices, each kernel takes the whole devices of a node); a request that gives more than one of them is rejected.
 	Resources *[]KernelGroupResourceSlotInput `json:"resources,omitempty" validate:"omitnil,unique=SlotName,dive"`
 
 	// SessionGroupId UUID of a session group of the same owner and project.
@@ -609,7 +609,7 @@ type CreateSessionKernelGroupInput struct {
 	// ReplicaCount Number of kernels of the group. At least 1; left out is 1.
 	ReplicaCount *int `json:"replica_count,omitempty" validate:"omitnil,min=1"`
 
-	// Resources Requested resource slots.
+	// Resources Requested resource slots. The GPU is asked as one of `cuda.mem` (bytes, a whole number), `cuda.shares` (becomes `cuda.mem` of the number times the `cuda_share_unit_memory` of the scheduling profile, rounded up to a byte) or `cuda.device` (a whole number of GPU devices, each kernel takes the whole devices of a node); a request that gives more than one of them is rejected.
 	Resources *[]KernelGroupResourceSlotInput `json:"resources,omitempty" validate:"omitnil,unique=SlotName,dive"`
 
 	// Role Role of the group, unique in the session. `main` is required once. 1 to 16 characters.
@@ -1170,12 +1170,12 @@ type ProblemData struct {
 	Errors *[]FieldError `json:"errors,omitempty"`
 }
 
-// ResourceSlotQuantity An amount of one resource slot, such as cpu, mem or cuda.device.
+// ResourceSlotQuantity An amount of one resource slot, such as cpu, mem or cuda.mem.
 type ResourceSlotQuantity struct {
 	// Quantity Decimal (fixed-point), written as a string.
 	Quantity Decimal `json:"quantity"`
 
-	// SlotName Name of the resource slot, such as cpu, mem or cuda.device.
+	// SlotName Name of the resource slot, such as cpu, mem or cuda.mem.
 	SlotName string `json:"slot_name"`
 }
 
@@ -2012,7 +2012,7 @@ type UUIDGroup struct {
 
 // UnschedulableReasonHint What to change so a kernel that does not fit would fit.
 type UnschedulableReasonHint struct {
-	// RequiredReduction Slots to subtract to fit the best fitting node.
+	// RequiredReduction Slots to subtract to fit the best fitting node. The entry `cuda_devices` is a number of whole GPU devices, not a slot, and the best fitting node is chosen by the shortage of the slots and then by that of the devices.
 	RequiredReduction *[]ResourceSlotQuantity `json:"required_reduction"`
 }
 

@@ -93,19 +93,24 @@ func (p Placement) Pick(req PlacementRequest) (PlacementNode, bool) {
 
 // Shortfall returns, for the eligible node with the least total shortage, how much of each slot
 // the demand is over its free quantity, the rule of `_missing_slots` of the dry run of main: the
-// shortfall against the best fitting node. It is empty when a node covers the demand or no node is
+// shortfall against the best fitting node. The node is the one with the least shortage of the
+// slots, which is a count of devices apart from them: the shortage of devices decides between
+// nodes with the same shortage of the slots. It is empty when a node covers the demand or no node is
 // eligible.
 func (p Placement) Shortfall(req PlacementRequest) Quantities {
 	var best Quantities
-	var bestTotal *big.Rat
+	var bestTotal, bestDevices *big.Rat
 	for _, n := range p.Eligible(req) {
 		short := n.Shortfall(req)
 		total := new(big.Rat)
-		for _, q := range short {
-			total.Add(total, q)
+		for slot, q := range short {
+			if slot != ShortCudaDevices {
+				total.Add(total, q)
+			}
 		}
-		if bestTotal == nil || total.Cmp(bestTotal) < 0 {
-			best, bestTotal = short, total
+		devices := ratOr(short[ShortCudaDevices])
+		if bestTotal == nil || total.Cmp(bestTotal) < 0 || (total.Cmp(bestTotal) == 0 && devices.Cmp(bestDevices) < 0) {
+			best, bestTotal, bestDevices = short, total, devices
 		}
 	}
 	return best

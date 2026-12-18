@@ -119,12 +119,16 @@ func (r *Runtime) claim(req session.KernelRequest, p plan) (*resourcev1.Resource
 		exact := &resourcev1.ExactDeviceRequest{
 			DeviceClassName: d.class, AllocationMode: resourcev1.DeviceAllocationModeExactCount, Count: d.count,
 		}
-		if d.memory != nil {
-			// A share of the memory of one device: the consumable capacity the device offers
-			// (DRAConsumableCapacity). A request of whole devices names no capacity, which is the
-			// whole capacity of each device.
+		// A share asks for its memory of one device (DRAConsumableCapacity). A request of whole
+		// devices asks for the whole memory of the device of the agent from each device, so no
+		// other claim shares it; a driver with a request policy raises it to a multiple of its step.
+		memory := d.memory
+		if memory == nil && req.CudaDeviceMemory > 0 {
+			memory = resource.NewQuantity(req.CudaDeviceMemory, resource.BinarySI)
+		}
+		if memory != nil {
 			exact.Capacity = &resourcev1.CapacityRequirements{
-				Requests: map[resourcev1.QualifiedName]resource.Quantity{resourcev1.QualifiedName(r.opts.GPUMemoryCapacity): *d.memory},
+				Requests: map[resourcev1.QualifiedName]resource.Quantity{resourcev1.QualifiedName(r.opts.GPUMemoryCapacity): *memory},
 			}
 		}
 		reqs = append(reqs, resourcev1.DeviceRequest{Name: sanitize(d.slot), Exactly: exact})

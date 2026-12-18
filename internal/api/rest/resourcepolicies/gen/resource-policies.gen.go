@@ -830,7 +830,7 @@ type ResourceLimit struct {
 	// Quantity Limit of the slot, in the unit of its slot type. null is no limit.
 	Quantity *Decimal `json:"quantity"`
 
-	// SlotName Name of the resource slot, such as cpu, mem or cuda.device.
+	// SlotName Name of the resource slot, such as cpu, mem or cuda.mem.
 	SlotName string `json:"slot_name"`
 }
 

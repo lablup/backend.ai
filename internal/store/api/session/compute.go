@@ -105,6 +105,9 @@ func slotOrder(asked []session.SlotInput, short session.Quantities) []session.Sl
 			out = append(out, session.SlotInput{SlotName: a.SlotName, Quantity: q.FloatString(slotScale)})
 		}
 	}
+	if q, ok := short[session.ShortCudaDevices]; ok {
+		out = append(out, session.SlotInput{SlotName: session.ShortCudaDevices, Quantity: q.FloatString(slotScale)})
+	}
 	return out
 }
 

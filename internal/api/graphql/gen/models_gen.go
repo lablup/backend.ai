@@ -4458,7 +4458,7 @@ type CreateSessionInput struct {
 	SessionType *SessionType `json:"sessionType,omitempty" validate:"omitnil,oneof=INTERACTIVE BATCH"`
 	// UUID of the image.
 	ImageID *uuid.UUID `json:"imageId,omitempty"`
-	// Requested resource slots.
+	// Requested resource slots. The GPU is asked as one of `cuda.mem` (bytes, a whole number), `cuda.shares` (becomes `cuda.mem` of the number times the `cuda_share_unit_memory` of the scheduling profile, rounded up to a byte) or `cuda.device` (a whole number of GPU devices, each kernel takes the whole devices of a node); a request that gives more than one of them is rejected.
 	Resources []*KernelGroupResourceSlotInput `json:"resources,omitempty" validate:"omitnil,unique=SlotName,dive"`
 	// Shared memory size.
 	Shmem *BinarySizeInput `json:"shmem,omitempty"`
@@ -4514,7 +4514,7 @@ type CreateSessionKernelGroupInput struct {
 	ReplicaCount *int `json:"replicaCount,omitempty" validate:"omitnil,min=1"`
 	// UUID of the image.
 	ImageID *uuid.UUID `json:"imageId,omitempty"`
-	// Requested resource slots.
+	// Requested resource slots. The GPU is asked as one of `cuda.mem` (bytes, a whole number), `cuda.shares` (becomes `cuda.mem` of the number times the `cuda_share_unit_memory` of the scheduling profile, rounded up to a byte) or `cuda.device` (a whole number of GPU devices, each kernel takes the whole devices of a node); a request that gives more than one of them is rejected.
 	Resources []*KernelGroupResourceSlotInput `json:"resources,omitempty" validate:"omitnil,unique=SlotName,dive"`
 	// Shared memory size.
 	Shmem *BinarySizeInput `json:"shmem,omitempty"`
@@ -11663,7 +11663,7 @@ type ResourceInfo struct {
 
 // Added in 27.01.0. A limit on one resource slot. A slot with no limit has a null `quantity`.
 type ResourceLimit struct {
-	// Name of the resource slot, such as `cpu`, `mem` or `cuda.device`.
+	// Name of the resource slot, such as `cpu`, `mem` or `cuda.mem`.
 	SlotName string `json:"slotName"`
 	// Limit of the slot, in the unit of its slot type. `null` is no limit.
 	Quantity *scalar.Decimal `json:"quantity,omitempty"`
@@ -11918,9 +11918,9 @@ type ResourceSlotKindEnumFilter struct {
 	NotIn []ResourceSlotKind `json:"notIn,omitempty" validate:"omitnil,min=1"`
 }
 
-// Added in 27.01.0. An amount of one resource slot, such as `cpu`, `mem` or `cuda.device`.
+// Added in 27.01.0. An amount of one resource slot, such as `cpu`, `mem` or `cuda.mem`.
 type ResourceSlotQuantity struct {
-	// Name of the resource slot, such as `cpu`, `mem` or `cuda.device`.
+	// Name of the resource slot, such as `cpu`, `mem` or `cuda.mem`.
 	SlotName string `json:"slotName"`
 	// Amount of the slot, in the unit of its slot type.
 	Quantity scalar.Decimal `json:"quantity"`
@@ -11934,7 +11934,7 @@ type ResourceSlotQuantityInput struct {
 	Quantity scalar.Decimal `json:"quantity"`
 }
 
-// Added in 27.01.0. A resource slot type, the kind and the display information of a resource such as `cpu`, `mem` or `cuda.device`.
+// Added in 27.01.0. A resource slot type, the kind and the display information of a resource such as `cpu`, `mem` or `cuda.mem`.
 type ResourceSlotType struct {
 	// The Globally Unique ID of this object
 	ID string `json:"id"`
@@ -15746,7 +15746,7 @@ type UnlinkedUserResourceGroup struct {
 
 // Added in 27.01.0. What to change so a kernel that does not fit would fit.
 type UnschedulableReasonHint struct {
-	// Slots to subtract to fit the best fitting node.
+	// Slots to subtract to fit the best fitting node. The entry `cuda_devices` is a number of whole GPU devices, not a slot, and the best fitting node is chosen by the shortage of the slots and then by that of the devices.
 	RequiredReduction []*ResourceSlotQuantity `json:"requiredReduction,omitempty"`
 }
 

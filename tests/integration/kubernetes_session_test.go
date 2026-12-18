@@ -171,16 +171,19 @@ func TestKubernetesSessionOfGPUSharesRuns(t *testing.T) {
 	w.waitUntilNone(id)
 }
 
-// A session of cuda.device takes a whole device: an ExactCount claim with no capacity, and the
-// memory of the device as its cuda.mem.
+// A session of cuda.device takes a whole device: an ExactCount claim that asks for the whole
+// memory of the device, and that memory as its cuda.mem.
 func TestKubernetesSessionOfAWholeGPURuns(t *testing.T) {
 	w := newWorld(t)
 	id := idOf(t, w.send(http.MethodPost, "/sessions", w.gpuSessionBody("device", "cuda.device", "1"), http.StatusCreated))
 	w.track(id)
 	w.waitSession(id, "running")
 	exact := w.claimOf(id).Spec.Devices.Requests[0].Exactly
-	if exact == nil || exact.Count != 1 || exact.Capacity != nil {
-		t.Fatalf("request = %+v, want one whole device with no capacity request", exact)
+	if exact == nil || exact.Count != 1 || exact.Capacity == nil {
+		t.Fatalf("request = %+v, want one whole device with a capacity request", exact)
+	}
+	if mem := exact.Capacity.Requests["memory"]; mem.Value() != 80<<30 {
+		t.Errorf("memory requested = %s, want the 80Gi of the device", mem.String())
 	}
 	if got := w.reservedMemory(id); got != "85899345920" {
 		t.Errorf("reserved cuda.mem = %s, want 85899345920, the 80Gi of the device", got)

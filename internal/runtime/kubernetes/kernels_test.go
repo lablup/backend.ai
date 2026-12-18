@@ -675,11 +675,12 @@ func TestAMemoryShareAsksForCapacityOfOneDevice(t *testing.T) {
 	}
 }
 
-func TestWholeDevicesAskForNoCapacity(t *testing.T) {
+func TestWholeDevicesAskForTheMemoryOfTheDevice(t *testing.T) {
 	e := newEnv(t, nil)
 	req := newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) {
 		r.Resources = append(r.Resources, session.Slot{SlotName: "cuda.mem", Quantity: "0.000000"})
 		r.CudaDevices = 3
+		r.CudaDeviceMemory = 80 << 30
 	})
 	if _, err := e.rt.Kernels().PrepareKernel(t.Context(), req); err != nil {
 		t.Fatal(err)
@@ -689,8 +690,26 @@ func TestWholeDevicesAskForNoCapacity(t *testing.T) {
 		t.Fatalf("claim = %+v, %v, want one request", claim, err)
 	}
 	x := claim.Spec.Devices.Requests[0].Exactly
-	if x.Count != 3 || x.Capacity != nil {
-		t.Errorf("request = %+v, want 3 devices and no capacity", x)
+	if x.Count != 3 || x.Capacity == nil {
+		t.Fatalf("request = %+v, want 3 devices with a capacity request", x)
+	}
+	if mem := x.Capacity.Requests["memory"]; mem.Value() != 80<<30 {
+		t.Errorf("memory requested = %s, want the 80Gi of a device", mem.String())
+	}
+}
+
+func TestWholeDevicesOfAnAgentWithoutDeviceMemoryAskForNoCapacity(t *testing.T) {
+	e := newEnv(t, nil)
+	req := newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) {
+		r.Resources = append(r.Resources, session.Slot{SlotName: "cuda.mem", Quantity: "0.000000"})
+		r.CudaDevices = 2
+	})
+	if _, err := e.rt.Kernels().PrepareKernel(t.Context(), req); err != nil {
+		t.Fatal(err)
+	}
+	claim, err := e.client.ResourceV1().ResourceClaims(testNamespace).Get(t.Context(), "claim-"+req.Name, metav1.GetOptions{})
+	if err != nil || len(claim.Spec.Devices.Requests) != 1 || claim.Spec.Devices.Requests[0].Exactly.Capacity != nil {
+		t.Fatalf("claim = %+v, %v, want one request with no capacity", claim, err)
 	}
 }
 

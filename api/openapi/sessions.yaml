@@ -124,7 +124,7 @@ components:
           format: uuid
           type: string
         resources:
-          description: Requested resource slots.
+          description: Requested resource slots. The GPU is asked as one of `cuda.mem` (bytes, a whole number), `cuda.shares` (becomes `cuda.mem` of the number times the `cuda_share_unit_memory` of the scheduling profile, rounded up to a byte) or `cuda.device` (a whole number of GPU devices, each kernel takes the whole devices of a node); a request that gives more than one of them is rejected.
           items:
             $ref: '#/components/schemas/ResourceSlotQuantityInput'
           type: array
@@ -263,7 +263,7 @@ components:
           format: uuid
           type: string
         resources:
-          description: Requested resource slots.
+          description: Requested resource slots. The GPU is asked as one of `cuda.mem` (bytes, a whole number), `cuda.shares` (becomes `cuda.mem` of the number times the `cuda_share_unit_memory` of the scheduling profile, rounded up to a byte) or `cuda.device` (a whole number of GPU devices, each kernel takes the whole devices of a node); a request that gives more than one of them is rejected.
           items:
             $ref: '#/components/schemas/KernelGroupResourceSlotInput'
           type: array
@@ -343,7 +343,7 @@ components:
           x-oapi-codegen-extra-tags:
             validate: omitnil,min=1
         resources:
-          description: Requested resource slots.
+          description: Requested resource slots. The GPU is asked as one of `cuda.mem` (bytes, a whole number), `cuda.shares` (becomes `cuda.mem` of the number times the `cuda_share_unit_memory` of the scheduling profile, rounded up to a byte) or `cuda.device` (a whole number of GPU devices, each kernel takes the whole devices of a node); a request that gives more than one of them is rejected.
           items:
             $ref: '#/components/schemas/KernelGroupResourceSlotInput'
           type: array
@@ -881,7 +881,7 @@ components:
       description: What to change so a kernel that does not fit would fit.
       properties:
         required_reduction:
-          description: Slots to subtract to fit the best fitting node.
+          description: Slots to subtract to fit the best fitting node. The entry `cuda_devices` is a number of whole GPU devices, not a slot, and the best fitting node is chosen by the shortage of the slots and then by that of the devices.
           items:
             $ref: '#/components/schemas/ResourceSlotQuantity'
           nullable: true

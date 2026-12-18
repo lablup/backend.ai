@@ -19,9 +19,9 @@ const milliPerCore = 1000
 
 // Nodes returns one report per Ready, schedulable node of the dedicated pool, named
 // `<environment name>_<node name>`. The capacities are the allocatable CPU (cores) and memory
-// (bytes) of the node and, for a node with GPUs, the GPU slot (cuda.mem): the sum of the memory
-// of the devices of the DRA ResourceSlices of the GPU driver on it, with the number of devices
-// and the memory of the smallest one. A device without the memory capacity is not counted, and a
+// (bytes) of the node and, for a node with GPUs, the GPU slot (cuda.mem): the number of the devices
+// of the DRA ResourceSlices of the GPU driver on it times the memory of the smallest one, which is
+// what a session settles, with the number of devices and that memory. A device without the memory capacity is not counted, and a
 // node with no device reports no GPU slot. It fails with an error to retry until the cache is
 // synchronized.
 func (r *Runtime) Nodes(_ context.Context) ([]agent.Report, error) {
@@ -50,7 +50,7 @@ func (r *Runtime) Nodes(_ context.Context) ([]agent.Report, error) {
 		}
 		if g, ok := gpus[n.Name]; ok {
 			caps = append(caps, agent.Capacity{
-				SlotName: r.opts.GPUSlot, Capacity: g.total.String(),
+				SlotName: r.opts.GPUSlot, Capacity: new(big.Int).Mul(g.smallest, big.NewInt(int64(g.count))).String(),
 				Devices: &agent.Devices{Count: g.count, Memory: g.smallest.String()},
 			})
 		}
@@ -72,11 +72,10 @@ func (r *Runtime) Nodes(_ context.Context) ([]agent.Report, error) {
 	return out, nil
 }
 
-// gpus is the GPUs of a node: the number of devices with memory, the sum of their memory and
-// the memory of the smallest one, in bytes.
+// gpus is the GPUs of a node: the number of devices with memory and the memory of the smallest
+// one, in bytes.
 type gpus struct {
 	count    int32
-	total    *big.Int
 	smallest *big.Int
 }
 
@@ -100,10 +99,9 @@ func (r *Runtime) gpuDevices(l *listers) (map[string]gpus, error) {
 			mem := big.NewInt(c.Value.Value())
 			g, found := out[*s.Spec.NodeName]
 			if !found {
-				g = gpus{total: new(big.Int), smallest: mem}
+				g = gpus{smallest: mem}
 			}
 			g.count++
-			g.total = new(big.Int).Add(g.total, mem)
 			if mem.Cmp(g.smallest) < 0 {
 				g.smallest = mem
 			}

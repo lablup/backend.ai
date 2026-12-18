@@ -50947,11 +50947,11 @@ extend type Mutation {
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/resource-slot-type.graphqls", Input: `"""
-Added in 27.01.0. An amount of one resource slot, such as ` + "`" + `cpu` + "`" + `, ` + "`" + `mem` + "`" + ` or ` + "`" + `cuda.device` + "`" + `.
+Added in 27.01.0. An amount of one resource slot, such as ` + "`" + `cpu` + "`" + `, ` + "`" + `mem` + "`" + ` or ` + "`" + `cuda.mem` + "`" + `.
 """
 type ResourceSlotQuantity {
   """
-  Name of the resource slot, such as ` + "`" + `cpu` + "`" + `, ` + "`" + `mem` + "`" + ` or ` + "`" + `cuda.device` + "`" + `.
+  Name of the resource slot, such as ` + "`" + `cpu` + "`" + `, ` + "`" + `mem` + "`" + ` or ` + "`" + `cuda.mem` + "`" + `.
   """
   slotName: String!
   """
@@ -50979,7 +50979,7 @@ Added in 27.01.0. A limit on one resource slot. A slot with no limit has a null 
 """
 type ResourceLimit {
   """
-  Name of the resource slot, such as ` + "`" + `cpu` + "`" + `, ` + "`" + `mem` + "`" + ` or ` + "`" + `cuda.device` + "`" + `.
+  Name of the resource slot, such as ` + "`" + `cpu` + "`" + `, ` + "`" + `mem` + "`" + ` or ` + "`" + `cuda.mem` + "`" + `.
   """
   slotName: String!
   """
@@ -51013,7 +51013,7 @@ enum ResourceSlotKind {
 }
 
 """
-Added in 27.01.0. A resource slot type, the kind and the display information of a resource such as ` + "`" + `cpu` + "`" + `, ` + "`" + `mem` + "`" + ` or ` + "`" + `cuda.device` + "`" + `.
+Added in 27.01.0. A resource slot type, the kind and the display information of a resource such as ` + "`" + `cpu` + "`" + `, ` + "`" + `mem` + "`" + ` or ` + "`" + `cuda.mem` + "`" + `.
 """
 type ResourceSlotType implements Node {
   """
@@ -56588,7 +56588,7 @@ input CreateSessionKernelGroupInput {
   """
   imageId: UUID = null
   """
-  Requested resource slots.
+  Requested resource slots. The GPU is asked as one of ` + "`" + `cuda.mem` + "`" + ` (bytes, a whole number), ` + "`" + `cuda.shares` + "`" + ` (becomes ` + "`" + `cuda.mem` + "`" + ` of the number times the ` + "`" + `cuda_share_unit_memory` + "`" + ` of the scheduling profile, rounded up to a byte) or ` + "`" + `cuda.device` + "`" + ` (a whole number of GPU devices, each kernel takes the whole devices of a node); a request that gives more than one of them is rejected.
   """
   resources: [KernelGroupResourceSlotInput!] = null @goTag(key: "validate", value: "omitnil,unique=SlotName,dive")
   """
@@ -56638,7 +56638,7 @@ input CreateSessionInput {
   """
   imageId: UUID = null
   """
-  Requested resource slots.
+  Requested resource slots. The GPU is asked as one of ` + "`" + `cuda.mem` + "`" + ` (bytes, a whole number), ` + "`" + `cuda.shares` + "`" + ` (becomes ` + "`" + `cuda.mem` + "`" + ` of the number times the ` + "`" + `cuda_share_unit_memory` + "`" + ` of the scheduling profile, rounded up to a byte) or ` + "`" + `cuda.device` + "`" + ` (a whole number of GPU devices, each kernel takes the whole devices of a node); a request that gives more than one of them is rejected.
   """
   resources: [KernelGroupResourceSlotInput!] = null @goTag(key: "validate", value: "omitnil,unique=SlotName,dive")
   """
@@ -56952,7 +56952,7 @@ Added in 27.01.0. What to change so a kernel that does not fit would fit.
 """
 type UnschedulableReasonHint {
   """
-  Slots to subtract to fit the best fitting node.
+  Slots to subtract to fit the best fitting node. The entry ` + "`" + `cuda_devices` + "`" + ` is a number of whole GPU devices, not a slot, and the best fitting node is chosen by the shortage of the slots and then by that of the devices.
   """
   requiredReduction: [ResourceSlotQuantity!]
 }

@@ -1266,13 +1266,13 @@ components:
           type: array
       type: object
     ResourceSlotQuantity:
-      description: An amount of one resource slot, such as cpu, mem or cuda.device.
+      description: An amount of one resource slot, such as cpu, mem or cuda.mem.
       properties:
         quantity:
           $ref: '#/components/schemas/Decimal'
           description: Amount of the slot, in the unit of its slot type.
         slot_name:
-          description: Name of the resource slot, such as cpu, mem or cuda.device.
+          description: Name of the resource slot, such as cpu, mem or cuda.mem.
           type: string
       required:
         - slot_name

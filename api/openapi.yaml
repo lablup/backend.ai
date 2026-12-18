@@ -6958,7 +6958,7 @@ components:
           format: uuid
           type: string
         resources:
-          description: Requested resource slots.
+          description: Requested resource slots. The GPU is asked as one of `cuda.mem` (bytes, a whole number), `cuda.shares` (becomes `cuda.mem` of the number times the `cuda_share_unit_memory` of the scheduling profile, rounded up to a byte) or `cuda.device` (a whole number of GPU devices, each kernel takes the whole devices of a node); a request that gives more than one of them is rejected.
           items:
             $ref: '#/components/schemas/ResourceSlotQuantityInput'
           type: array
@@ -8982,7 +8982,7 @@ components:
           format: uuid
           type: string
         resources:
-          description: Requested resource slots.
+          description: Requested resource slots. The GPU is asked as one of `cuda.mem` (bytes, a whole number), `cuda.shares` (becomes `cuda.mem` of the number times the `cuda_share_unit_memory` of the scheduling profile, rounded up to a byte) or `cuda.device` (a whole number of GPU devices, each kernel takes the whole devices of a node); a request that gives more than one of them is rejected.
           items:
             $ref: '#/components/schemas/KernelGroupResourceSlotInput'
           type: array
@@ -9046,7 +9046,7 @@ components:
           minimum: 1
           type: integer
         resources:
-          description: Requested resource slots.
+          description: Requested resource slots. The GPU is asked as one of `cuda.mem` (bytes, a whole number), `cuda.shares` (becomes `cuda.mem` of the number times the `cuda_share_unit_memory` of the scheduling profile, rounded up to a byte) or `cuda.device` (a whole number of GPU devices, each kernel takes the whole devices of a node); a request that gives more than one of them is rejected.
           items:
             $ref: '#/components/schemas/KernelGroupResourceSlotInput'
           type: array
@@ -22622,7 +22622,7 @@ components:
           description: Limit of the slot, in the unit of its slot type. null is no limit.
           nullable: true
         slot_name:
-          description: Name of the resource slot, such as cpu, mem or cuda.device.
+          description: Name of the resource slot, such as cpu, mem or cuda.mem.
           type: string
       required:
         - slot_name
@@ -23075,13 +23075,13 @@ components:
           type: array
       type: object
     ResourceSlotQuantity:
-      description: An amount of one resource slot, such as cpu, mem or cuda.device.
+      description: An amount of one resource slot, such as cpu, mem or cuda.mem.
       properties:
         quantity:
           $ref: '#/components/schemas/Decimal'
           description: Amount of the slot, in the unit of its slot type.
         slot_name:
-          description: Name of the resource slot, such as cpu, mem or cuda.device.
+          description: Name of the resource slot, such as cpu, mem or cuda.mem.
           type: string
       required:
         - slot_name
@@ -23103,7 +23103,7 @@ components:
         - quantity
       type: object
     ResourceSlotType:
-      description: A resource slot type, the kind and the display information of a resource such as cpu, mem or cuda.device.
+      description: A resource slot type, the kind and the display information of a resource such as cpu, mem or cuda.mem.
       properties:
         created_at:
           description: Time the resource slot type was created.
@@ -30614,7 +30614,7 @@ components:
       description: What to change so a kernel that does not fit would fit.
       properties:
         required_reduction:
-          description: Slots to subtract to fit the best fitting node.
+          description: Slots to subtract to fit the best fitting node. The entry `cuda_devices` is a number of whole GPU devices, not a slot, and the best fitting node is chosen by the shortage of the slots and then by that of the devices.
           items:
             $ref: '#/components/schemas/ResourceSlotQuantity'
           nullable: true

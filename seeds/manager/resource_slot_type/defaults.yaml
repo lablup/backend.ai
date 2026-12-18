@@ -25,7 +25,7 @@ items:
     binary: true
     round_length: 0
   rank: 200
-- uuid: 12fb9a43-2abb-403f-ae78-f04287f0223e
+- uuid: d956ac26-2675-4691-9879-69448dfe607f
   slot_name: cuda.mem
   slot_type: bytes
   required: false
