@@ -189,10 +189,15 @@ func (c *cache) build() (*run, error) {
 		secretInformer,
 		namespaced.Core().V1().Pods().Informer(), namespaced.Batch().V1().Jobs().Informer(),
 		namespaced.Core().V1().Services().Informer(),
-		namespaced.Networking().V1().NetworkPolicies().Informer(),
 		namespaced.Resource().V1().ResourceClaims().Informer(),
 		pvcs.Core().V1().PersistentVolumeClaims().Informer(),
 		nodes.Core().V1().Nodes().Informer(), slices.Resource().V1().ResourceSlices().Informer(),
+	}
+	if !o.DisableNetworkIsolation {
+		// Only an isolating runtime reads NetworkPolicies, so a cluster without the list and watch
+		// permission of networkpolicies still synchronizes when the isolation is off.
+		infs = append(infs, namespaced.Networking().V1().NetworkPolicies().Informer())
+		r.l.policies = namespaced.Networking().V1().NetworkPolicies().Lister()
 	}
 	if !o.DisablePodGroups {
 		infs = append(infs, namespaced.Scheduling().V1beta1().PodGroups().Informer())
@@ -206,7 +211,6 @@ func (c *cache) build() (*run, error) {
 	r.l.pods, r.l.jobs = namespaced.Core().V1().Pods().Lister(), namespaced.Batch().V1().Jobs().Lister()
 	r.l.secrets = metadatalister.New(secretInformer.GetIndexer(), secretsResource())
 	r.l.svcs = namespaced.Core().V1().Services().Lister()
-	r.l.policies = namespaced.Networking().V1().NetworkPolicies().Lister()
 	r.l.claims = namespaced.Resource().V1().ResourceClaims().Lister()
 	r.l.pvcs = pvcs.Core().V1().PersistentVolumeClaims().Lister()
 	r.l.nodes, r.l.slices = nodes.Core().V1().Nodes().Lister(), slices.Resource().V1().ResourceSlices().Lister()
@@ -334,6 +338,50 @@ func (l *listers) kernelNames(ns string) ([]string, error) {
 	}
 	slices.Sort(out)
 	return out, nil
+}
+
+// kernelsOfSessions counts the kernels of each session that has a Pod or a Job in the cache.
+func (l *listers) kernelsOfSessions(ns string) (map[string]int, error) {
+	pods, err := l.pods.Pods(ns).List(labels.Everything())
+	if err != nil {
+		return nil, fmt.Errorf("list the pods: %w", err)
+	}
+	jobs, err := l.jobs.Jobs(ns).List(labels.Everything())
+	if err != nil {
+		return nil, fmt.Errorf("list the jobs: %w", err)
+	}
+	counter := newKernelCounter()
+	for _, p := range pods {
+		counter.add(p.Labels)
+	}
+	for _, j := range jobs {
+		counter.add(j.Labels)
+	}
+	return counter.counts(), nil
+}
+
+// kernelCounter counts the distinct kernels of each session from the labels of objects.
+type kernelCounter map[string]map[string]bool
+
+func newKernelCounter() kernelCounter { return kernelCounter{} }
+
+func (c kernelCounter) add(l map[string]string) {
+	s, k := l[LabelSession], l[LabelKernel]
+	if s == "" || k == "" {
+		return
+	}
+	if c[s] == nil {
+		c[s] = map[string]bool{}
+	}
+	c[s][k] = true
+}
+
+func (c kernelCounter) counts() map[string]int {
+	out := make(map[string]int, len(c))
+	for s, k := range c {
+		out[s] = len(k)
+	}
+	return out
 }
 
 func (l *listers) networkNames(ns string) ([]string, error) {

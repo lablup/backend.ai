@@ -679,7 +679,7 @@ isolation_network() {
 # another project, the change of the scope follows, the api refuses a scope it does not know, and an
 # execution environment with the isolation off has no NetworkPolicy.
 smoke_isolation() {
-	local sfx=$1 domain other env_id net_i net_p a1 a2 b1 b2 c1 x pa1 pb1 pc1 got id
+	local sfx=$1 domain other env_id net_i net_p a1 a2 b1 b2 c1 x pa1 pb1 pc1 got id cs cp1 cp2 cip
 	domain=$(sql -c "SELECT domain_id FROM projects WHERE id = '$BAI_LOCAL_PROJECT_ID'")
 	other=$(call_api "$token" POST /projects 201 "$(jq -n --arg d "$domain" --arg n "iso-$sfx" '{domain_id: $d, name: $n}')" | id_of) || smoke_fail "create the other project"
 	call_api "$token" POST /project-resource-groups/link 200 "$(jq -n --arg p "$other" --arg g "$BAI_LOCAL_RESOURCE_GROUP_ID" '{project_id: $p, resource_group_id: $g}')" >/dev/null || smoke_fail "link the other project"
@@ -736,6 +736,18 @@ smoke_isolation() {
 	call_api "$token" PATCH "/networks/$net_p" 400 '{"allowed_scope":"everyone"}' >/dev/null || smoke_fail "the api accepted an update to a scope it does not know"
 	echo "isolation: the scope of $net_p changed to isolated and back, a scope the api does not know is a 400"
 
+	# A session of two kernels, which keeps its kernels connected through the switch of the isolation.
+	cs=$(call_api "$token" POST /sessions 201 "$(session_body "iso-cs-$sfx" "" | jq '.cluster_size = 2')" | id_of) || smoke_fail "create the session of two kernels"
+	smoke_sessions="$smoke_sessions $cs"
+	poll_until "the session of two kernels to be running" 120 state_is "/sessions/$cs" running
+	cp1=$(kc get pods -n "$namespace" -l "backend.ai/session-id=$cs" -o jsonpath='{.items[0].metadata.name}')
+	cp2=$(kc get pods -n "$namespace" -l "backend.ai/session-id=$cs" -o jsonpath='{.items[1].metadata.name}')
+	net_listen "$cp1"
+	cip=$(pod_ip "$cp1")
+	poll_until "the kernels of the session of two kernels to connect" 30 net_reach "$cp2" "$cip"
+	poll_until "the session policy of $cs" 30 kc get networkpolicy "ss-$cs" -n "$namespace"
+	echo "isolation: the two kernels of the session $cs connect and the session has its NetworkPolicy"
+
 	# The isolation of the execution environment is switched off and on.
 	env_id=$(sql -c "SELECT id FROM execution_environments WHERE name = 'local'")
 	[ "$(call_api "$token" GET "/execution-environments/$env_id" 200 | jq -r .network_isolation)" = true ] || smoke_fail "the execution environment has no network isolation by default"
@@ -745,14 +757,16 @@ smoke_isolation() {
 	poll_until "the connection of a session without a network with the isolation off" 60 net_reach "$(kernel_pod "$a2")" "$pa1"
 	echo "isolation: with the isolation off the NetworkPolicies are deleted and the sessions reach each other"
 	call_api "$token" PATCH "/execution-environments/$env_id" 200 '{"network_isolation":true}' >/dev/null || smoke_fail "switch the isolation on"
-	poll_until "the NetworkPolicies to be made again" 90 policy_count_is 4
+	poll_until "the NetworkPolicies to be made again" 90 policy_count_is 6
+	poll_until "the session policy of $cs to be made again" 60 kc get networkpolicy "ss-$cs" -n "$namespace"
+	poll_until "the kernels of the session of two kernels to connect after the isolation is on again" 30 net_reach "$cp2" "$cip"
 	poll_until "the connection of a session without a network to be refused again" 60 net_blocked "$(kernel_pod "$a2")" "$pa1"
 	echo "isolation: with the isolation on again the NetworkPolicies are made again and the sessions are isolated"
 
-	for id in $a1 $a2 $b1 $b2 $c1 $x; do
+	for id in $a1 $a2 $b1 $b2 $c1 $x $cs; do
 		call_api "$token" POST "/sessions/$id/terminate" 202 '{}' >/dev/null || smoke_fail "terminate the session $id"
 	done
-	for id in $a1 $a2 $b1 $b2 $c1 $x; do
+	for id in $a1 $a2 $b1 $b2 $c1 $x $cs; do
 		poll_until "the session $id to be terminated" 90 state_is "/sessions/$id" terminated
 		smoke_sessions=${smoke_sessions/ $id/}
 	done

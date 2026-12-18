@@ -309,3 +309,56 @@ func TestTheIsolationOffMakesNoSessionPolicy(t *testing.T) {
 		t.Errorf("%d policies with the isolation off, want none", len(got))
 	}
 }
+
+func labelledPod(session, kernel string) *corev1.Pod {
+	return &corev1.Pod{ObjectMeta: objectMeta("pod-"+kernel, map[string]string{
+		kubernetes.LabelManaged: "true", kubernetes.LabelKind: kubernetes.KindPod,
+		kubernetes.LabelSession: session, kubernetes.LabelKernel: kernel,
+	})}
+}
+
+func watchesPolicies(e *env) bool {
+	for _, a := range e.client.Actions() {
+		if a.GetVerb() == "watch" && a.GetResource().Resource == "networkpolicies" {
+			return true
+		}
+	}
+	return false
+}
+
+func TestTheNetworkPolicyInformerExistsOnlyWhileTheIsolationIsOn(t *testing.T) {
+	off := newEnv(t, func(o *kubernetes.Options) { o.DisableNetworkIsolation = true })
+	off.start(t)
+	if watchesPolicies(off) {
+		t.Error("the runtime with the isolation off watches NetworkPolicies")
+	}
+	on := newEnv(t, nil)
+	on.start(t)
+	eventually(t, "the informer watches the NetworkPolicies", func() bool { return watchesPolicies(on) })
+}
+
+func TestTheSessionsThatRunGetTheirPolicyBeforeTheDenyPolicyDoes(t *testing.T) {
+	s := newID[entity.SessionKind]().String()
+	e := newEnv(t, nil, labelledPod(s, "k1"), labelledPod(s, "k2"), labelledPod("lone", "k3"))
+	prepareAndCreate(t, e, newKernel(e.dir.add("node-a")))
+	var created []string
+	for _, a := range e.client.Actions() {
+		if c, ok := a.(clienttesting.CreateAction); ok && a.GetResource().Resource == "networkpolicies" {
+			created = append(created, c.GetObject().(*networkingv1.NetworkPolicy).Name)
+		}
+	}
+	if len(created) != 3 || created[0] != "ss-"+s || created[1] != "bai-kernel-deny" {
+		t.Errorf("policies created in the order %v, want ss-%s alone before bai-kernel-deny", created, s)
+	}
+}
+
+func TestTheSyncDeletesTheSessionPolicyOfNoKernelAndMakesTheMissingOne(t *testing.T) {
+	live, gone := newID[entity.SessionKind]().String(), newID[entity.SessionKind]().String()
+	stale := &networkingv1.NetworkPolicy{ObjectMeta: objectMeta("ss-"+gone, map[string]string{
+		kubernetes.LabelManaged: "true", kubernetes.LabelKind: kubernetes.KindPolicy, kubernetes.LabelSession: gone,
+	})}
+	e := newEnv(t, func(o *kubernetes.Options) { o.PullSecretSyncPeriod = syncPeriod }, labelledPod(live, "k1"), labelledPod(live, "k2"), stale)
+	e.start(t)
+	eventually(t, "the policy of the session of two kernels is made", func() bool { _, ok := policies(t, e)["ss-"+live]; return ok })
+	eventually(t, "the policy of the session with no kernel is deleted", func() bool { _, ok := policies(t, e)["ss-"+gone]; return !ok })
+}

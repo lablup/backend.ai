@@ -45,7 +45,11 @@
 // kernel Pods connect; ReleaseKernel deletes it with the PodGroup. A policy is compared with the
 // cache of the NetworkPolicy informer, so one that is as wanted costs no request. While the deny
 // policy is absent, the isolated policy of each existing network is made before it. A Forbidden
-// request for a policy names the networkpolicies RBAC and the isolation switch. With the isolation off nothing is made and the policies are deleted.
+// request for a policy names the networkpolicies RBAC and the isolation switch. The sessions that
+// run are seeded the same way, and every sync period the watch routine deletes the policy of a
+// session with no kernel and makes the policy of a session of several kernels that has none, from
+// the cache. With the isolation off nothing is made, the policies are deleted and the cache has
+// no NetworkPolicy informer, so the cluster needs no networkpolicies list and watch permission.
 //
 // Observe answers from a cache that the routine of Runtime.Routine fills with informers on the
 // management labels (and on every PVC of the namespace, which the administrator prepares), which

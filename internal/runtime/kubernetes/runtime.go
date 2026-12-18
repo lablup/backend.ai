@@ -3,6 +3,7 @@ package kubernetes
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 
 	"k8s.io/client-go/kubernetes"
 
@@ -17,6 +18,9 @@ type Runtime struct {
 	client kubernetes.Interface
 	limit  limiter
 	cache  *cache
+	// seeded is set once the policies of the networks and of the sessions that exist were made
+	// before the deny policy, so a cache that lags behind a create does not repeat them.
+	seeded atomic.Bool
 }
 
 // New returns the runtime of the cluster of the options. It makes no request: the cache fills

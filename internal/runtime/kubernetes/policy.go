@@ -8,6 +8,7 @@ import (
 	networkingv1 "k8s.io/api/networking/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
 
 	"github.com/lablup/backend.ai/internal/domain/network"
 	"github.com/lablup/backend.ai/internal/domain/session"
@@ -28,6 +29,13 @@ func policyLabels(network string) map[string]string {
 	if network != "" {
 		l[LabelNetwork] = network
 	}
+	return l
+}
+
+// sessionPolicyLabels are the labels of the NetworkPolicy of a session.
+func sessionPolicyLabels(session string) map[string]string {
+	l := policyLabels("")
+	l[LabelSession] = session
 	return l
 }
 
@@ -107,7 +115,7 @@ func (r *Runtime) sessionPolicy(session string) (*networkingv1.NetworkPolicy, er
 	pods := kernelPods()
 	pods.MatchLabels[LabelSession] = session
 	policy := &networkingv1.NetworkPolicy{
-		ObjectMeta: metav1.ObjectMeta{Name: sessionPolicyName(session), Namespace: r.opts.Namespace, Labels: policyLabels("")},
+		ObjectMeta: metav1.ObjectMeta{Name: sessionPolicyName(session), Namespace: r.opts.Namespace, Labels: sessionPolicyLabels(session)},
 		Spec: networkingv1.NetworkPolicySpec{
 			PodSelector: pods,
 			PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeIngress},
@@ -125,7 +133,57 @@ func (r *Runtime) syncPolicies(ctx context.Context) error {
 	if r.opts.DisableNetworkIsolation {
 		return r.dropPolicies(ctx)
 	}
-	return r.ensureBasePolicies(ctx)
+	if err := r.ensureBasePolicies(ctx); err != nil {
+		return err
+	}
+	return r.syncSessionPolicies(ctx)
+}
+
+// syncSessionPolicies reads the cache: it deletes the policy of a session that has no kernel
+// (older than one sync period, so the policy that CreateKernel makes before its Pod stays) and
+// makes the policy of a session of several kernels that has none. It makes no request for a
+// session that is as it should be.
+func (r *Runtime) syncSessionPolicies(ctx context.Context) error {
+	l, err := r.cache.view()
+	if err != nil || l.policies == nil {
+		return nil
+	}
+	ns := r.opts.Namespace
+	sessions, err := l.kernelsOfSessions(ns)
+	if err != nil {
+		return err
+	}
+	have, err := l.policies.NetworkPolicies(ns).List(labels.Everything())
+	if err != nil {
+		return fmt.Errorf("list the NetworkPolicies: %w", err)
+	}
+	var errs []error
+	held := map[string]bool{}
+	for _, p := range have {
+		s := p.Labels[LabelSession]
+		if s == "" {
+			continue
+		}
+		held[s] = true
+		if sessions[s] == 0 && r.opts.Now().Sub(p.CreationTimestamp.Time) >= r.opts.PullSecretSyncPeriod {
+			if err := remove(ctx, r.limit, drop(r.client.NetworkingV1().NetworkPolicies(ns), p.Name)); err != nil {
+				errs = append(errs, fmt.Errorf("delete the NetworkPolicy %s: %w", p.Name, err))
+			}
+		}
+	}
+	for s, n := range sessions {
+		if n < 2 || held[s] {
+			continue
+		}
+		p, err := r.sessionPolicy(s)
+		if err != nil {
+			return err
+		}
+		if err := r.ensurePolicy(ctx, p); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // ensureBasePolicies makes the base policies of the namespace. While the deny policy is absent
@@ -141,10 +199,11 @@ func (r *Runtime) ensureBasePolicies(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if !denied {
-		if err := r.seedNetworkPolicies(ctx); err != nil {
+	if !denied && !r.seeded.Load() {
+		if err := r.seedPolicies(ctx); err != nil {
 			return err
 		}
+		r.seeded.Store(true)
 	}
 	for _, p := range policies {
 		if err := r.ensurePolicy(ctx, p); err != nil {
@@ -152,6 +211,52 @@ func (r *Runtime) ensureBasePolicies(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// seedPolicies makes the policies that the kernels that run need before the deny policy exists:
+// the isolated policy of each network that has a Service, and the policy of each session of
+// several kernels.
+func (r *Runtime) seedPolicies(ctx context.Context) error {
+	sessions, err := r.sessionKernels(ctx)
+	if err != nil {
+		return err
+	}
+	c := r.client.NetworkingV1().NetworkPolicies(r.opts.Namespace)
+	for s, n := range sessions {
+		if n < 2 {
+			continue
+		}
+		p, err := r.sessionPolicy(s)
+		if err != nil {
+			return err
+		}
+		if _, _, err := obtain(ctx, r.limit, c, p); err != nil {
+			return policyForbidden(err)
+		}
+	}
+	return r.seedNetworkPolicies(ctx)
+}
+
+// sessionKernels counts the kernels of each session, from the cache or, before it has
+// synchronized, from the kube API.
+func (r *Runtime) sessionKernels(ctx context.Context) (map[string]int, error) {
+	if l, err := r.cache.view(); err == nil {
+		return l.kernelsOfSessions(r.opts.Namespace)
+	}
+	release, err := r.limit.acquire(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	pods, err := r.client.CoreV1().Pods(r.opts.Namespace).List(ctx, metav1.ListOptions{LabelSelector: managedSelector})
+	if err != nil {
+		return nil, classifyCreate(err)
+	}
+	counter := newKernelCounter()
+	for _, p := range pods.Items {
+		counter.add(p.Labels)
+	}
+	return counter.counts(), nil
 }
 
 // seedNetworkPolicies makes the isolated policy of each network that has a Service and no policy.
@@ -203,7 +308,7 @@ func (r *Runtime) listNetworkIDs(ctx context.Context) ([]string, error) {
 // policyOf reads the NetworkPolicy from the cache, or from the kube API before the cache has
 // synchronized. ok is false when it is absent.
 func (r *Runtime) policyOf(ctx context.Context, name string) (*networkingv1.NetworkPolicy, bool, error) {
-	if l, err := r.cache.view(); err == nil {
+	if l, err := r.cache.view(); err == nil && l.policies != nil {
 		p, err := l.policies.NetworkPolicies(r.opts.Namespace).Get(name)
 		if err != nil {
 			if apierrors.IsNotFound(err) {
