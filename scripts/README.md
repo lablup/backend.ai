@@ -48,7 +48,7 @@ On a merge commit `pre-commit.sh` skips the document check: the pull request CI 
 
 ### Run sessions and vfolders on local Kubernetes with a token
 
-Needs docker (or OrbStack), kind, kubectl, go, curl, jq and psql.
+Needs docker (or OrbStack), kind, kubectl, go, curl, jq, psql and uuidgen.
 
 ```sh
 scripts/k8s-local-stack.sh up       # cluster, Storage Proxy, PostgreSQL, Manager, worker; prints the token
@@ -56,14 +56,14 @@ scripts/k8s-local-stack.sh smoke    # the vfolder, session and fake GPU flow, ex
 scripts/k8s-local-stack.sh down     # removes everything `up` made
 ```
 
-`up` takes about a minute. The calls go to `http://127.0.0.1:18091/api/v2` with `Authorization: Bearer <token>`; `scripts/k8s-local-stack.sh env` prints the address and the token. Ports: `BAI_LOCAL_MANAGER_PORT`, `BAI_LOCAL_DB_PORT`; the options of `k8s-local.sh` (`BAI_K8S_CLUSTER` and so on) apply. By hand:
+`up` takes about a minute. The calls go to `http://127.0.0.1:18091/api/v2` with `Authorization: Bearer <token>`; `scripts/k8s-local-stack.sh env` prints the address and the token. Ports: `BAI_LOCAL_MANAGER_PORT`, `BAI_LOCAL_DB_PORT`, `BAI_STORAGE_PROXY_PORT`; the options of `k8s-local.sh` (`BAI_K8S_CLUSTER` and so on) apply. `up` stops before it makes anything when the cluster or the container exists or a port is in use, and `down` removes only a stack that `up` marked. To run two stacks, give each its own `BAI_K8S_CLUSTER` and the three ports. By hand:
 
 ```sh
 eval "$(scripts/k8s-local-stack.sh env)"
 curl -H "Authorization: Bearer $BAI_LOCAL_TOKEN" "$BAI_LOCAL_API/vfolders"
 ```
 
-The user is a superadmin: a plain user cannot create a session yet, because the image row has no permission for it. The first superadmin comes from SQL, because no command makes one. The worker runs with 1 second poll intervals (`-poll-interval`, `-acquire-delay`, `-environments-sync-interval`, `-environments-node-interval`); with the defaults a vfolder takes a minute to become ready.
+The user is a superadmin: a plain user cannot create a session (`image_create_forbidden`), because the image row, made by SQL, has no node in the permission graph. `smoke` checks the API calls of that user, not the permission paths of plain users. The first superadmin comes from SQL, because no command makes one. The worker runs with `-poll-interval 1s`, `-acquire-delay 50ms`, `-environments-sync-interval 2s` and `-environments-node-interval 2s`; with the defaults a vfolder takes a minute to become ready. `smoke` can run again and again: it names what it makes with a suffix and ends what a failed run leaves.
 
 ## Pull-request CI
 

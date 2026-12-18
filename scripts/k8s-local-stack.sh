@@ -16,19 +16,26 @@
 #                GPU, with curl and the token; exit non-zero on a failure
 #   logs <name>  print a log: manager, worker
 #
-# `up` does, in order:
-#   1. k8s-local.sh up and proxy-up, and the kernel image (busybox, `sleep infinity`) loaded into the cluster
-#   2. the PostgreSQL container, `manager migrate up` and `manager seed apply` (the role presets)
-#   3. the domain, policies and user `setup` (SQL: no command makes the first superadmin) and its token
-#   4. the Manager, then through the API as `setup`: the domain default, the policies, the slot types,
-#      the resource group, the project, the user admin@example.com (a superadmin) and the execution
-#      environment of the cluster, and the image row of the kernel image and the storage volume (SQL:
-#      no API registers them)
-#   5. the worker key of the Storage Proxy (`worker storage-proxy-key put`) and the worker
-#   6. `manager token issue` for admin@example.com
-# A plain user cannot create a session yet: the image row made by SQL has no permission for it.
+# `up` does, in order. Before it makes anything it checks that the cluster and the container do not
+# exist and that the ports are free; `down` removes only a stack that `up` marked.
+#   1. k8s-local.sh up and proxy-up, and the service account token of the cluster
+#   2. the kernel image (busybox, `sleep infinity`) loaded into the cluster
+#   3. the PostgreSQL container, `manager migrate up` and `manager seed apply` (the role presets)
+#   4. the domain, policies and user `setup` (SQL: no command makes the first superadmin)
+#   5. the worker key of the Storage Proxy (`worker storage-proxy-key put`)
+#   6. the Manager, and its token for `setup`
+#   7. through the API as `setup`: the domain default, the policies, the slot types, the resource
+#      group, the project, the user admin@example.com (a superadmin), the credential and the
+#      execution environment of the cluster, the container registry and its global namespace; by SQL
+#      the storage volume and the image row of the kernel image (no API registers them)
+#   8. the worker, and `manager token issue` for admin@example.com
+# A plain user cannot create a session: the image row made by SQL has no node in the permission
+# graph (the session answers image_create_forbidden), so the user is a superadmin. `smoke` checks the
+# API calls of that user, not the permission paths of plain users.
 #
-# Requires docker (or OrbStack), kind, kubectl, go, curl, jq, psql and uuidgen. Run from any
+# Requires docker (or OrbStack), kind, kubectl, go, curl, jq, psql and uuidgen. Two stacks at once
+# need their own BAI_K8S_CLUSTER, BAI_LOCAL_MANAGER_PORT, BAI_LOCAL_DB_PORT and
+# BAI_STORAGE_PROXY_PORT. Run from any
 # directory; the files are in <state dir>/stack, <state dir> being the one of k8s-local.sh
 # (${XDG_CACHE_HOME:-$HOME/.cache}/bai-local-k8s/<cluster name>). The script does not touch
 # halfstack or ~/.kube/config. Never commit the files of the state directory: they hold tokens.
@@ -40,6 +47,11 @@
 #   BAI_LOCAL_KERNEL_BASE    base image of the kernel image the script builds and loads into the
 #                            cluster; the image runs `sleep infinity` (default busybox:1.37)
 set -euo pipefail
+
+# The binaries read BACKEND_AI_* variables of the shell: drop them, so nothing of a shell that
+# points at another database (halfstack) reaches the stack.
+# shellcheck disable=SC2046
+unset $(compgen -e | grep '^BACKEND_AI_' || true)
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repo_root=$(cd "$script_dir/.." && pwd)
@@ -56,7 +68,7 @@ db_image=${BAI_LOCAL_DB_IMAGE:-postgres:16.3-alpine}
 kernel_base=${BAI_LOCAL_KERNEL_BASE:-busybox:1.37}
 
 db_name=bai-local-db-$cluster
-kernel_image=bai-local-kernel:1
+kernel_image=bai-local-kernel-$cluster:1
 namespace=bai-kernel
 mount_path=/home/work/data
 setup_email=setup@example.com
@@ -67,7 +79,10 @@ db_password=bai-local
 db_url="postgres://postgres:$db_password@127.0.0.1:$db_port/backend?sslmode=disable"
 
 bin_dir=$stack_dir/bin
+proxy_port=${BAI_STORAGE_PROXY_PORT:-6022}
 export BACKEND_AI_POSTGRES_URL=$db_url
+# migrate up connects to the listen URL when it is set.
+export BACKEND_AI_POSTGRES_LISTEN_URL=$db_url
 
 usage() {
 	echo "usage: $0 up|down|status|env|token|smoke|logs <manager|worker>" >&2
@@ -123,6 +138,30 @@ db_exists() {
 	docker ps -a --format '{{.Names}}' | grep -qx "$db_name"
 }
 
+db_running() {
+	docker ps --format '{{.Names}}' | grep -qx "$db_name"
+}
+
+port_in_use() {
+	(exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null
+}
+
+cluster_exists() {
+	kind get clusters 2>/dev/null | grep -qx "$cluster"
+}
+
+# preflight stops before `up` makes anything when something of this stack, or of another work, is
+# there already: `down` deletes what the marker names, so it must not be made over another's.
+preflight() {
+	local port
+	[ ! -e "$stack_dir/up" ] || die "the stack is up; run $0 down first"
+	! cluster_exists || die "the cluster $cluster exists"
+	! db_exists || die "the container $db_name exists"
+	for port in "$manager_port" "$db_port" "$proxy_port"; do
+		! port_in_use "$port" || die "the port $port is in use; set BAI_LOCAL_MANAGER_PORT, BAI_LOCAL_DB_PORT or BAI_STORAGE_PROXY_PORT"
+	done
+}
+
 # start_one starts the binary in the background with its log and pid file.
 start_one() {
 	local name=$1
@@ -162,7 +201,6 @@ wait_started() {
 }
 
 start_db() {
-	db_exists && die "the container $db_name exists; run $0 down first"
 	docker run -d --name "$db_name" -p "127.0.0.1:$db_port:5432" \
 		-e POSTGRES_PASSWORD="$db_password" -e POSTGRES_DB=backend "$db_image" >/dev/null
 	wait_for "the database" 120 sql -c 'SELECT 1'
@@ -197,20 +235,26 @@ INSERT INTO resource_policies (name, default_for_unspecified) VALUES ('system', 
 INSERT INTO storage_policies (name, permissions) VALUES ('system', ARRAY[]::varchar[]);
 INSERT INTO users (username, email, domain_id, role, sudo_session_enabled, resource_policy_id, storage_policy_id, email_verified)
 SELECT 'setup', '$setup_email', d.id, 'superadmin', false, r.id, s.id, true
-FROM domains d, resource_policies r, storage_policies s;
+FROM domains d, resource_policies r, storage_policies s
+WHERE d.name = 'system' AND r.name = 'system' AND s.name = 'system';
 EOF
 }
 
 # issue_token prints a token of the user; the name is made unique.
 issue_token() {
-	"$bin_dir/manager" token issue --user "$1" --name "$2-$(date +%s)-$RANDOM" --expires 30d 2>/dev/null
+	local out
+	if ! out=$("$bin_dir/manager" token issue --user "$1" --name "$2-$(date +%s)-$RANDOM" --expires 30d 2>>"$stack_dir/token.log"); then
+		tail -n 5 "$stack_dir/token.log" >&2
+		die "issue a token to $1"
+	fi
+	printf '%s\n' "$out"
 }
 
 # curl_api sends a request and keeps the body in $stack_dir/last.json; it prints the status.
 # usage: curl_api <token> <method> <path> [json body]
 curl_api() {
 	local token=$1 method=$2 path=$3 body=${4:-}
-	local args=(-sS -o "$stack_dir/last.json" -w '%{http_code}' -X "$method" -H "Authorization: Bearer $token")
+	local args=(-sS --connect-timeout 5 --max-time 30 -o "$stack_dir/last.json" -w '%{http_code}' -X "$method" -H "Authorization: Bearer $token")
 	if [ -n "$body" ]; then
 		args+=(-H 'Content-Type: application/json' --data "$body")
 	fi
@@ -234,7 +278,7 @@ id_of() {
 
 # configure makes the rows of the cluster and the Storage Proxy through the API and the database.
 configure() {
-	local token=$1 domain policy storage_policy group project user volume cred arch k8s_api k8s_ca
+	local token=$1 domain policy storage_policy group project user volume cred arch k8s_api k8s_ca registry namespace_id
 	local f
 	# shellcheck disable=SC1091
 	. "$stack_dir/k8s.env"
@@ -270,13 +314,13 @@ configure() {
 	amd64) arch=x86_64 ;;
 	arm64) arch=aarch64 ;;
 	esac
-	# There is no API that registers an image yet: the row names the kernel image of the cluster.
+	# There is no API that registers an image yet: the row names the kernel image of the cluster. Its
+	# namespace is a global one made through the API, so the users of the domain may read it.
+	registry=$(call_api "$token" POST /container-registries 201 '{"registry_name":"bai-local","url":"http://localhost","type":"local"}' | id_of)
+	namespace_id=$(call_api "$token" POST /container-registry-namespaces 201 "$(jq -n --arg r "$registry" '{registry_id: $r, namespace: "", is_global: true}')" | id_of)
 	sql <<EOF
-BEGIN;
-SET LOCAL session_replication_role = replica;
 INSERT INTO images (name, image, tag, registry, namespace_id, architecture, config_digest, size_bytes, type, labels)
-VALUES ('$kernel_image', '$kernel_image', 'x', 'r', gen_random_uuid(), '$arch', repeat('a', 72), 1, 'COMPUTE', '{}');
-COMMIT;
+VALUES ('$kernel_image', '$kernel_image', 'x', 'bai-local', '$namespace_id', '$arch', repeat('a', 72), 1, 'COMPUTE', '{}');
 EOF
 	{
 		printf 'BAI_LOCAL_PROJECT_ID=%s\n' "$project"
@@ -316,7 +360,7 @@ up() {
 	require psql
 	require uuidgen
 	validate
-	[ ! -e "$stack_dir/up" ] || die "the stack is up; run $0 down first"
+	preflight
 	mkdir -p "$state_dir"
 	mkdir -p "$stack_dir"
 	chmod 700 "$stack_dir"
@@ -338,12 +382,12 @@ up() {
 
 	# The Manager runs first, so the superadmin token can configure the rows through the API.
 	start_one manager -listen "127.0.0.1:$manager_port"
-	wait_started manager curl -s -o /dev/null "$api/domains"
+	wait_started manager grep -q "manager started" "$stack_dir/manager.log"
 	admin_token=$(issue_token "$setup_email" setup)
 	configure "$admin_token"
 	# The intervals are short, so a vfolder or a session does not wait a minute for the next ask.
 	start_one worker -acquire-delay 50ms -poll-interval 1s -environments -environments-sync-interval 2s -environments-node-interval 2s \
-		-storage-proxies-file "$stack_dir/storage-proxies.json" \
+		-shutdown-timeout 5s -storage-proxies-file "$stack_dir/storage-proxies.json" \
 		-storage-proxy-key-encryption-file "$stack_dir/key-encryption.json"
 	wait_started worker grep -q "worker started" "$stack_dir/worker.log"
 
@@ -359,10 +403,9 @@ up() {
 down() {
 	validate
 	require docker
-	if [ -d "$stack_dir" ]; then
-		stop_one manager
-		stop_one worker
-	fi
+	[ -e "$stack_dir/up" ] || die "no stack of this script for the cluster $cluster ($stack_dir/up): nothing is removed"
+	stop_one manager
+	stop_one worker
 	if db_exists; then
 		docker rm -f -v "$db_name" >/dev/null
 	fi
@@ -385,12 +428,12 @@ status() {
 			echo "$name: not running"
 		fi
 	done
-	if db_exists; then
+	if db_running; then
 		echo "database: container $db_name"
 	else
 		echo "database: none"
 	fi
-	if kind get clusters 2>/dev/null | grep -qx "$cluster"; then
+	if cluster_exists; then
 		echo "cluster: $cluster"
 	else
 		echo "cluster: none"
@@ -458,8 +501,40 @@ kernel_pod() {
 	kc get pods -n "$namespace" -l "backend.ai/session-id=$1" -o jsonpath='{.items[0].metadata.name}'
 }
 
+# The sessions and vfolders of a smoke run that are not ended yet, ids separated by a space.
+smoke_sessions=
+smoke_vfolders=
+
+# smoke_cleanup ends what a failed run left: it terminates the sessions, then deletes and purges
+# the vfolders. Errors are ignored.
+smoke_cleanup() {
+	local id
+	for id in $smoke_sessions; do
+		curl_api "$token" POST "/sessions/$id/terminate" '{}' >/dev/null || true
+	done
+	for id in $smoke_sessions; do
+		poll_quiet 60 state_is "/sessions/$id" terminated || true
+	done
+	for id in $smoke_vfolders; do
+		curl_api "$token" POST "/vfolders/$id/delete" >/dev/null || true
+		curl_api "$token" POST "/vfolders/$id/purge" >/dev/null || true
+	done
+}
+
+poll_quiet() {
+	local tries=$1
+	shift
+	for _ in $(seq 1 "$tries"); do
+		if "$@" >/dev/null 2>&1; then
+			return 0
+		fi
+		sleep 1
+	done
+	return 1
+}
+
 smoke() {
-	local vfolder session dir pod file bad
+	local vfolder session dir pod file bad rel sfx
 	token=$(user_token)
 	# shellcheck disable=SC1091
 	. "$stack_dir/ids.env"
@@ -467,23 +542,31 @@ smoke() {
 	. "$stack_dir/k8s.env"
 	require jq
 	require curl
+	require psql
+	require kubectl
+	sfx=$(date +%s)-$RANDOM
+	trap smoke_cleanup EXIT
 
 	bad=$(curl_api "bad-token" GET /sessions)
 	[ "$bad" = 401 ] || smoke_fail "a wrong token got $bad, want 401"
 	echo "wrong token: 401"
 
-	vfolder=$(call_api "$token" POST /vfolders 201 "$(jq -n --arg p "$BAI_LOCAL_PROJECT_ID" --arg v "$BAI_STORAGE_VOLUME_ID" \
-		'{name: "data", project_id: $p, storage_volume_id: $v, default_mount_permission: "read_write"}')" | id_of) || smoke_fail "create the vfolder"
+	vfolder=$(call_api "$token" POST /vfolders 201 "$(jq -n --arg n "data-$sfx" --arg p "$BAI_LOCAL_PROJECT_ID" --arg v "$BAI_STORAGE_VOLUME_ID" \
+		'{name: $n, project_id: $p, storage_volume_id: $v, default_mount_permission: "read_write"}')" | id_of) || smoke_fail "create the vfolder"
+	smoke_vfolders="$smoke_vfolders $vfolder"
 	poll_until "the vfolder to be ready" 40 state_is "/vfolders/$vfolder" ready
-	dir=$BAI_STORAGE_VOLUME_DIR/$(sql -c "SELECT relative_path FROM vfolders WHERE id = '$vfolder'")
+	rel=$(sql -c "SELECT COALESCE(relative_path, '') FROM vfolders WHERE id = '$vfolder'")
+	[ -n "$rel" ] || smoke_fail "the vfolder has no relative path"
+	dir=$BAI_STORAGE_VOLUME_DIR/$rel
 	[ -d "$dir" ] || smoke_fail "the directory of the vfolder is not on the storage: $dir"
 	echo "vfolder $vfolder: ready, directory $dir"
 
-	session=$(call_api "$token" POST /sessions 201 "$(session_body writer "$vfolder")" | id_of) || smoke_fail "create the session"
+	session=$(call_api "$token" POST /sessions 201 "$(session_body "writer-$sfx" "$vfolder")" | id_of) || smoke_fail "create the session"
+	smoke_sessions="$smoke_sessions $session"
 	poll_until "the session to be running" 90 state_is "/sessions/$session" running
 	echo "session $session: running"
 	pod=$(kernel_pod "$session")
-	kc exec -n "$namespace" "$pod" -c kernel -- sh -c "echo hello > $mount_path/hello.txt" || smoke_fail "write a file in the kernel"
+	kc --request-timeout=30s exec -n "$namespace" "$pod" -c kernel -- sh -c "echo hello > $mount_path/hello.txt" || smoke_fail "write a file in the kernel"
 	file=$dir/hello.txt
 	poll_until "the file on the storage" 20 test -f "$file"
 	[ "$(cat "$file")" = hello ] || smoke_fail "$file does not hold hello"
@@ -491,27 +574,52 @@ smoke() {
 
 	call_api "$token" POST "/sessions/$session/terminate" 202 '{}' >/dev/null || smoke_fail "terminate the session"
 	poll_until "the session to be terminated" 90 state_is "/sessions/$session" terminated
+	smoke_sessions=${smoke_sessions/ $session/}
 	echo "session $session: terminated"
 
 	call_api "$token" POST "/vfolders/$vfolder/delete" 200 >/dev/null || smoke_fail "delete the vfolder"
 	call_api "$token" POST "/vfolders/$vfolder/purge" 202 >/dev/null || smoke_fail "purge the vfolder"
 	poll_until "the vfolder to be gone" 40 status_is "/vfolders/$vfolder" 404
 	poll_until "the directory of the vfolder to be deleted" 40 test ! -e "$dir"
+	smoke_vfolders=${smoke_vfolders/ $vfolder/}
 	echo "vfolder $vfolder: deleted and purged, directory removed"
 
-	smoke_gpu_session gpu-mem cuda.mem 2147483648
-	smoke_gpu_session gpu-device cuda.device 1
-	echo "smoke: ok"
+	smoke_gpu_session "gpu-mem-$sfx" cuda.mem 2147483648 2147483648
+	smoke_gpu_session "gpu-device-$sfx" cuda.device 1 85899345920
+	echo "smoke: ok (the API calls are those of the stack user; the permission paths of plain users are not checked)"
 }
 
-# smoke_gpu_session runs a session that asks for the slot on the fake DRA device of the cluster.
+# to_bytes prints a Kubernetes quantity of memory (a number, or a number with Ki, Mi or Gi) in bytes.
+to_bytes() {
+	case $1 in
+	*Ki) echo $((${1%Ki} * 1024)) ;;
+	*Mi) echo $((${1%Mi} * 1024 * 1024)) ;;
+	*Gi) echo $((${1%Gi} * 1024 * 1024 * 1024)) ;;
+	*) echo "$1" ;;
+	esac
+}
+
+# smoke_gpu_session runs a session that asks for the slot on the fake DRA device of the cluster and
+# checks the ResourceClaim of its kernel Pod: the allocation is on the driver gpu.nvidia.com and it
+# asks the memory capacity.
 smoke_gpu_session() {
-	local name=$1 slot=$2 quantity=$3 session
+	local name=$1 slot=$2 quantity=$3 memory=$4 session pod claim json driver got
 	session=$(call_api "$token" POST /sessions 201 "$(session_body "$name" "" "$slot" "$quantity")" | id_of) || smoke_fail "create the $slot session"
+	smoke_sessions="$smoke_sessions $session"
 	poll_until "the $slot session to be running" 90 state_is "/sessions/$session" running
 	echo "session $session ($slot=$quantity): running"
+	pod=$(kernel_pod "$session")
+	claim=$(kc get pod "$pod" -n "$namespace" -o jsonpath='{.spec.resourceClaims[0].resourceClaimName}')
+	[ -n "$claim" ] || smoke_fail "the Pod $pod has no ResourceClaim"
+	json=$(kc get resourceclaim "$claim" -n "$namespace" -o json)
+	driver=$(jq -r '.status.allocation.devices.results[0].driver // ""' <<<"$json")
+	[ "$driver" = gpu.nvidia.com ] || smoke_fail "the claim $claim is allocated by the driver '$driver', want gpu.nvidia.com"
+	got=$(jq -r '.spec.devices.requests[0].exactly.capacity.requests.memory // ""' <<<"$json")
+	[ "$(to_bytes "$got")" = "$memory" ] || smoke_fail "the claim $claim asks the memory '$got', want $memory bytes"
+	echo "claim $claim: driver $driver, memory $got"
 	call_api "$token" POST "/sessions/$session/terminate" 202 '{}' >/dev/null || smoke_fail "terminate the $slot session"
 	poll_until "the $slot session to be terminated" 90 state_is "/sessions/$session" terminated
+	smoke_sessions=${smoke_sessions/ $session/}
 	echo "session $session: terminated"
 }
 
