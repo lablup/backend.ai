@@ -576,9 +576,16 @@ func TestAKernelOfTheSameSessionJoinsTheGroupWithoutAConflict(t *testing.T) {
 	}
 }
 
+func TestAClientNeedsAMetadataClient(t *testing.T) {
+	if _, err := kubernetes.New(t.Context(), kubernetes.Options{Client: k8sfake.NewClientset()}); err == nil {
+		t.Error("a client without a metadata client was accepted")
+	}
+}
+
 func TestOptionsAreChecked(t *testing.T) {
+	client := k8sfake.NewClientset()
 	for _, w := range []int32{-1, 101} {
-		if _, err := kubernetes.New(t.Context(), kubernetes.Options{Client: k8sfake.NewClientset(), AffinityWeight: w}); err == nil {
+		if _, err := kubernetes.New(t.Context(), kubernetes.Options{Client: client, MetadataClient: kubernetes.MetadataOf(client), AffinityWeight: w}); err == nil {
 			t.Errorf("affinity weight %d was accepted", w)
 		}
 	}

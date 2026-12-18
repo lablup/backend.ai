@@ -2,12 +2,14 @@ package kubernetes
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 
@@ -26,10 +28,10 @@ func pullSecretObject(ns, registry string, data []byte) (*corev1.Secret, error) 
 	return stamp(secret)
 }
 
-// syncLoop runs until ctx ends and, every Options.PullSecretSyncPeriod, reconciles the pull
-// Secrets: it deletes those of the registries that have no credential any more (or are deleted)
-// and updates those whose credential changed. A failure is logged and tried again at the next
-// period.
+// syncLoop runs until ctx ends: it reconciles the pull Secrets at once and then every
+// Options.PullSecretSyncPeriod. It deletes the Secrets of the registries that have no credential
+// any more (or are deleted) and updates those whose credential changed. A failure is logged and
+// tried again at the next period.
 func (r *Runtime) syncLoop(ctx context.Context, l *listers) error {
 	if r.opts.Registries == nil {
 		<-ctx.Done()
@@ -38,40 +40,43 @@ func (r *Runtime) syncLoop(ctx context.Context, l *listers) error {
 	tick := time.NewTicker(r.opts.PullSecretSyncPeriod)
 	defer tick.Stop()
 	for {
+		if err := r.syncPullSecrets(ctx, l); err != nil && ctx.Err() == nil {
+			slog.Warn("sync the pull secrets of the kubernetes runtime", "namespace", r.opts.Namespace,
+				"environment", r.opts.EnvironmentName, "error", err)
+		}
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-tick.C:
-			if err := r.syncPullSecrets(ctx, l); err != nil && ctx.Err() == nil {
-				slog.Warn("sync the pull secrets of the kubernetes runtime", "error", err)
-			}
 		}
 	}
 }
 
 // syncPullSecrets reconciles each pull Secret of the cache with the credential of its registry.
-// It goes on after the failure of one and returns the first.
+// It goes on after the failure of one and returns the failures joined.
 func (r *Runtime) syncPullSecrets(ctx context.Context, l *listers) error {
 	ns := r.opts.Namespace
 	secrets, err := l.secrets.Namespace(ns).List(labels.SelectorFromSet(labels.Set{LabelKind: KindPullKey}))
 	if err != nil {
 		return fmt.Errorf("list the pull secrets: %w", err)
 	}
-	var first error
+	var errs []error
 	for _, s := range secrets {
-		if err := r.syncPullSecret(ctx, s.Labels[LabelRegistry], s.Annotations[AnnotationHash]); err != nil && first == nil {
-			first = err
+		if err := r.syncPullSecret(ctx, s); err != nil {
+			errs = append(errs, err)
 		}
 	}
-	return first
+	return errors.Join(errs...)
 }
 
 // syncPullSecret deletes the pull Secret of the registry when it has no credential, and replaces
 // it when its hash is not the cached one.
-func (r *Runtime) syncPullSecret(ctx context.Context, registry, hash string) error {
+func (r *Runtime) syncPullSecret(ctx context.Context, cached *metav1.PartialObjectMetadata) error {
 	ns := r.opts.Namespace
+	registry := cached.Labels[LabelRegistry]
 	id, err := uuid.Parse(registry)
 	if err != nil {
+		slog.Debug("skip a pull secret whose registry label is not a UUID", "namespace", ns, "secret", cached.Name, "label", registry)
 		return nil
 	}
 	login, ok, err := r.opts.Registries.Login(ctx, entity.NewID[entity.ContainerRegistryKind](id))
@@ -79,7 +84,7 @@ func (r *Runtime) syncPullSecret(ctx context.Context, registry, hash string) err
 		return fmt.Errorf("get the credential of the registry %s: %w", registry, err)
 	}
 	if !ok {
-		return remove(ctx, r.limit, drop(r.client.CoreV1().Secrets(ns), pullName(registry)))
+		return r.deleteCached(ctx, cached)
 	}
 	data, err := dockerConfigJSON(login)
 	if err != nil {
@@ -89,8 +94,28 @@ func (r *Runtime) syncPullSecret(ctx context.Context, registry, hash string) err
 	if err != nil {
 		return err
 	}
-	if secret.Annotations[AnnotationHash] == hash {
+	if secret.Annotations[AnnotationHash] == cached.Annotations[AnnotationHash] {
 		return nil
 	}
 	return upsert(ctx, r.limit, r.client.CoreV1().Secrets(ns), secret)
+}
+
+// deleteCached deletes the Secret the cache holds, on the condition that the cluster still holds
+// that one (its UID and resourceVersion): a Secret that PrepareKernel replaced since is a
+// conflict, and the period is skipped. A prepare that finds the same hash after the credential
+// came back changes nothing, so the Secret of that window can still be deleted; the next
+// PrepareKernel creates it again.
+func (r *Runtime) deleteCached(ctx context.Context, cached *metav1.PartialObjectMetadata) error {
+	release, err := r.limit.acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	uid, rv := cached.UID, cached.ResourceVersion
+	err = r.client.CoreV1().Secrets(r.opts.Namespace).Delete(ctx, cached.Name,
+		metav1.DeleteOptions{Preconditions: &metav1.Preconditions{UID: &uid, ResourceVersion: &rv}})
+	if err == nil || apierrors.IsNotFound(err) || apierrors.IsConflict(err) {
+		return nil
+	}
+	return classify(err)
 }

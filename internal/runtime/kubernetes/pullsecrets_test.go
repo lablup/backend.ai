@@ -2,6 +2,7 @@ package kubernetes_test
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"sync"
@@ -11,6 +12,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	k8sruntime "k8s.io/apimachinery/pkg/runtime"
 
 	"github.com/lablup/backend.ai/internal/domain/containerregistry"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -142,4 +144,84 @@ func TestTheCacheListsTheSecretsAsMetadataOnly(t *testing.T) {
 	if typed != 0 {
 		t.Errorf("%d requests for the secrets did not ask for the metadata only: %v", typed, accepts)
 	}
+}
+
+// failing fails every Login.
+type failing struct{}
+
+func (failing) Login(context.Context, entity.ContainerRegistryID) (containerregistry.Login, bool, error) {
+	return containerregistry.Login{}, false, errors.New("the store is down")
+}
+
+func TestTheSyncChangesNothingWhenTheCredentialCannotBeRead(t *testing.T) {
+	creds := &credentials{logins: map[entity.ContainerRegistryID]containerregistry.Login{}}
+	e, registry := preparedWith(t, creds)
+	// the same runtime cannot change its source, so a second runtime reads the same cluster
+	broken := newEnv(t, func(o *kubernetes.Options) { o.Registries, o.PullSecretSyncPeriod = failing{}, syncPeriod }, secretsOf(t, e)...)
+	broken.start(t)
+	time.Sleep(20 * syncPeriod)
+	if got := len(mutations(broken)); got != 0 {
+		t.Fatalf("%d secret mutations although Login failed", got)
+	}
+	if _, err := pullSecretOf(broken, registry); err != nil {
+		t.Fatalf("pull secret = %v, want it kept", err)
+	}
+}
+
+func TestTheSyncMakesNoRequestWithoutRegistries(t *testing.T) {
+	creds := &credentials{logins: map[entity.ContainerRegistryID]containerregistry.Login{}}
+	e, _ := preparedWith(t, creds)
+	none := newEnv(t, func(o *kubernetes.Options) { o.Registries, o.PullSecretSyncPeriod = nil, syncPeriod }, secretsOf(t, e)...)
+	none.start(t)
+	time.Sleep(20 * syncPeriod)
+	for _, a := range none.client.Actions() {
+		// the get with no resource is the discovery of the PodGroup API
+		if v := a.GetVerb(); v != "list" && v != "watch" && a.GetResource().Resource != "resource" {
+			t.Fatalf("the runtime without registries did a %s: %+v", v, a)
+		}
+	}
+}
+
+func TestTheSyncDeletesOnlyTheSecretTheCacheHolds(t *testing.T) {
+	creds := &credentials{logins: map[entity.ContainerRegistryID]containerregistry.Login{}}
+	e, registry := preparedWith(t, creds)
+	creds.remove(registry)
+	eventually(t, "the pull secret is deleted", func() bool {
+		_, err := pullSecretOf(e, registry)
+		return apierrors.IsNotFound(err)
+	})
+	for _, d := range e.deletes() {
+		if d.GetName() == "pull-"+registry.String() {
+			p := d.GetDeleteOptions().Preconditions
+			if p == nil || p.UID == nil || p.ResourceVersion == nil {
+				t.Fatalf("the delete of the pull secret has no UID and resourceVersion precondition: %+v", p)
+			}
+			return
+		}
+	}
+	t.Fatal("no delete of the pull secret")
+}
+
+func secretsOf(t *testing.T, e *env) []k8sruntime.Object {
+	t.Helper()
+	list, err := e.client.CoreV1().Secrets(testNamespace).List(t.Context(), metav1.ListOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []k8sruntime.Object
+	for i := range list.Items {
+		out = append(out, &list.Items[i])
+	}
+	return out
+}
+
+// mutations returns the update and delete actions on secrets.
+func mutations(e *env) []string {
+	var out []string
+	for _, a := range e.client.Actions() {
+		if v := a.GetVerb(); (v == "update" || v == "delete") && a.GetResource().Resource == "secrets" {
+			out = append(out, v)
+		}
+	}
+	return out
 }

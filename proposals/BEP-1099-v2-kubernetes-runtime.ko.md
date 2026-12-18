@@ -93,7 +93,7 @@ api 가 세션과 커널 row 를 기록하면 session Machine 의 `create_kernel
 | kernel spec | Pod spec |
 |---|---|
 | 이름, 세션 | Pod 이름은 커널 id, Job 의 Pod 는 `hostname` 이 커널 id. 관리 label 에 세션 id, 커널 id, 커널 그룹 역할. `restartPolicy: Never` |
-| 이미지, 아키텍처 | container image, `kubernetes.io/arch` nodeSelector. kernel spec 에 registry 자격 증명의 참조를 추가하고, registry 마다 pull Secret 을 `PrepareKernel` 이 만들고 별도 label 로 둠. Manager worker 의 watch routine 이 주기(`PullSecretSyncPeriod`)마다 자격 증명이 없어진 registry 의 pull Secret 을 삭제하고, 바뀐 자격 증명으로 교체 |
+| 이미지, 아키텍처 | container image, `kubernetes.io/arch` nodeSelector. kernel spec 에 registry 자격 증명의 참조를 추가하고, registry 마다 pull Secret 을 `PrepareKernel` 이 만들고 별도 label 로 둠. Manager worker 의 watch routine 이 주기(`PullSecretSyncPeriod`)마다 자격 증명이 없어진 registry 의 pull Secret 을 삭제하고, 바뀐 자격 증명으로 교체. 자격 증명을 제거하면 pull 중이거나 재배치되는 Pod 는 `ErrImagePull` 이 되고, prepared 커널은 `missing` 사유로 대기 |
 | 노드 | kernel spec 의 `AgentID`(sokovan 이 고른 노드)는 preferred nodeAffinity. 실제 노드는 관측한 Pod 의 agent id `<클러스터 참조>_<노드 이름>` |
 | 자원 slot | CPU, 메모리는 requests = limits(shmem 포함). 가속기 slot 은 device class 의 ResourceClaim(BEP-1091) |
 | vfolder mount | kernel spec 에 volume id, volume 안 상대 경로, data gid 를 추가. volume 의 PVC 를 volume 으로 두고 `subPath` 는 상대 경로. 읽기 전용은 `volumeMounts[].readOnly` |
