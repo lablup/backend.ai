@@ -49,6 +49,18 @@ func (n *Networks) PurgeNetwork(_ context.Context, name string) error {
 	return nil
 }
 
+// RepairNetwork creates the network when the runtime lacks it.
+func (n *Networks) RepairNetwork(ctx context.Context, r network.Request) (network.Reply, error) {
+	reports, err := n.Observe(ctx, []string{r.ID.UUID().String()})
+	if err != nil {
+		return network.Reply{}, err
+	}
+	if len(reports) == 1 && reports[0].State != network.ObservedAbsent {
+		return network.Reply{}, nil
+	}
+	return n.CreateNetwork(ctx, r)
+}
+
 // Observe returns the report of each network of names.
 func (n *Networks) Observe(_ context.Context, names []string) ([]network.Report, error) {
 	n.mu.Lock()

@@ -69,6 +69,8 @@ func (s *Store) List(ctx context.Context) ([]executionenvironment.Registration, 
 		reg.VolumePVCPrefix = textPtr(r.VolumePvcPrefix)
 		reg.ClusterDomain = textPtr(r.ClusterDomain)
 		reg.DisablePodGroups = r.DisablePodGroups
+		reg.NetworkIsolation = r.NetworkIsolation
+		reg.GatewayNamespace = textPtr(r.GatewayNamespace)
 		var attributesErr error
 		reg.GPUDeviceAttributes, attributesErr = executionenvironment.DecodeStringMap(r.GpuDeviceAttributes)
 		if err := attributesErr; err != nil {

@@ -64,3 +64,32 @@ func TestNetworkOrdersKeepTheKeyOrder(t *testing.T) {
 		t.Fatalf("orders = %+v", got)
 	}
 }
+
+func TestNetworkAllowedScopeUsesTheNamesOfTheEnum(t *testing.T) {
+	n := network.Network{ID: entity.NewID[entity.NetworkKind](uuid.Must(uuid.NewV7())), AllowedScope: network.AllowedProject}
+	if got := networkNode(n).AllowedScope; got != gen.NetworkAllowedScopeProject {
+		t.Errorf("allowed scope = %s, want PROJECT", got)
+	}
+	if allowedScope(nil) != nil {
+		t.Error("a scope left out is not nil")
+	}
+	iso := gen.NetworkAllowedScopeIsolated
+	if got := allowedScope(&iso); got == nil || *got != network.AllowedIsolated {
+		t.Errorf("ISOLATED = %v, want isolated", got)
+	}
+}
+
+func TestNetworkInputsRejectAnUnknownScope(t *testing.T) {
+	bad := gen.NetworkAllowedScope("EVERYONE")
+	name := "n"
+	if err := (network.CreateInput{Name: name, AllowedScope: allowedScope(&bad)}).Validate(); !errors.Is(err, errcode.InvalidInput) {
+		t.Errorf("create = %v, want invalid input", err)
+	}
+	if err := (network.UpdateInput{AllowedScope: allowedScope(&bad)}).Validate(); !errors.Is(err, errcode.InvalidInput) {
+		t.Errorf("update = %v, want invalid input", err)
+	}
+	project := gen.NetworkAllowedScopeProject
+	if err := (network.UpdateInput{AllowedScope: allowedScope(&project)}).Validate(); err != nil {
+		t.Errorf("update of the scope only = %v", err)
+	}
+}

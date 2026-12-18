@@ -36,6 +36,7 @@ func TestListReadsTheSettings(t *testing.T) {
 	}
 	for _, q := range []string{
 		`INSERT INTO execution_environments (name, kind, resource_group_id) VALUES ('plain', 'fake', $1)`,
+		`INSERT INTO execution_environments (name, kind, resource_group_id, network_isolation, gateway_namespace) VALUES ('open', 'fake', $1, false, 'gateways')`,
 		`INSERT INTO execution_environments (name, kind, resource_group_id, gpu_driver, gpu_device_attributes, entrypoint_image, disable_pod_groups)
 		 VALUES ('gpu', 'fake', $1, 'gpu.example.com', '{"type": "gpu"}', 'cr.example/entrypoint:1', true)`,
 	} {
@@ -44,8 +45,8 @@ func TestListReadsTheSettings(t *testing.T) {
 		}
 	}
 	regs, err := store.List(t.Context())
-	if err != nil || len(regs) != 2 {
-		t.Fatalf("List = %d registrations, %v, want 2", len(regs), err)
+	if err != nil || len(regs) != 3 {
+		t.Fatalf("List = %d registrations, %v, want 3", len(regs), err)
 	}
 	byName := map[string]int{}
 	for i, r := range regs {
@@ -54,7 +55,13 @@ func TestListReadsTheSettings(t *testing.T) {
 			t.Errorf("%s: unavailable %q", r.Name, r.Unavailable)
 		}
 	}
-	plain, gpu := regs[byName["plain"]], regs[byName["gpu"]]
+	plain, gpu, open := regs[byName["plain"]], regs[byName["gpu"]], regs[byName["open"]]
+	if !plain.NetworkIsolation || plain.GatewayNamespace != nil || !gpu.NetworkIsolation {
+		t.Errorf("plain = %+v, want the isolation on by default and no namespace", plain.Settings)
+	}
+	if open.NetworkIsolation || open.GatewayNamespace == nil || *open.GatewayNamespace != "gateways" {
+		t.Errorf("open = %+v, want the isolation off and the namespace", open.Settings)
+	}
 	if s := plain.Settings; s.GPUDriver != nil || s.GPUDeviceAttributes != nil || s.EntrypointImage != nil || s.DisablePodGroups {
 		t.Errorf("plain settings = %+v, want the defaults", s)
 	}

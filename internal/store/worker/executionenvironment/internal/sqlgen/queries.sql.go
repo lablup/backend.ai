@@ -14,7 +14,7 @@ import (
 
 const listRegistrations = `-- name: ListRegistrations :many
 SELECT e.id, e.name, e.kind, e.api_address, e.ca_bundle, e.credential_id, e.namespace, e.resource_group_id,
-    e.data_gid, e.node_pool_label, e.created_at, e.updated_at, e.gpu_driver, e.gpu_device_class, e.gpu_memory_capacity, e.gpu_device_attributes, e.entrypoint_image, e.kernel_service_account, e.volume_pvc_prefix, e.cluster_domain, e.disable_pod_groups,
+    e.data_gid, e.node_pool_label, e.created_at, e.updated_at, e.gpu_driver, e.gpu_device_class, e.gpu_memory_capacity, e.gpu_device_attributes, e.entrypoint_image, e.kernel_service_account, e.volume_pvc_prefix, e.cluster_domain, e.disable_pod_groups, e.network_isolation, e.gateway_namespace,
     c.type AS credential_kind, c.settings AS credential_settings, c.secret AS credential_secret,
     c.updated_at AS credential_updated_at
 FROM execution_environments e
@@ -44,6 +44,8 @@ type ListRegistrationsRow struct {
 	VolumePvcPrefix      pgtype.Text
 	ClusterDomain        pgtype.Text
 	DisablePodGroups     bool
+	NetworkIsolation     bool
+	GatewayNamespace     pgtype.Text
 	CredentialKind       pgtype.Text
 	CredentialSettings   []byte
 	CredentialSecret     pgtype.Text
@@ -84,6 +86,8 @@ func (q *Queries) ListRegistrations(ctx context.Context, db DBTX) ([]ListRegistr
 			&i.VolumePvcPrefix,
 			&i.ClusterDomain,
 			&i.DisablePodGroups,
+			&i.NetworkIsolation,
+			&i.GatewayNamespace,
 			&i.CredentialKind,
 			&i.CredentialSettings,
 			&i.CredentialSecret,

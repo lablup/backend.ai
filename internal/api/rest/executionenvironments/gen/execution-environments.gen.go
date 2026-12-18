@@ -135,6 +135,9 @@ type CreateExecutionEnvironmentInput struct {
 	// EntrypointImage Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The runtime makes no pull Secret for it, and the ServiceAccount of the kernel Pod adds no Secret when the kernel image has one. The image has to be public or pullable with the credentials of the node, or in the same registry as the kernel image.
 	EntrypointImage *string `json:"entrypoint_image,omitempty" validate:"omitnil,min=1,max=1024"`
 
+	// GatewayNamespace Namespace of the Pods of Envoy Gateway, which may connect to a kernel Pod when the network isolation is on. A namespace name. Default `envoy-gateway-system`.
+	GatewayNamespace *string `json:"gateway_namespace,omitempty" validate:"omitnil,min=1,max=63"`
+
 	// GpuDeviceAttributes Any JSON value.
 	GpuDeviceAttributes *JSON `json:"gpu_device_attributes,omitempty"`
 
@@ -158,6 +161,9 @@ type CreateExecutionEnvironmentInput struct {
 
 	// Namespace Kubernetes namespace of the kernels, a DNS label. A kubernetes environment needs it.
 	Namespace *string `json:"namespace,omitempty" validate:"omitnil,min=1,max=63"`
+
+	// NetworkIsolation Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.
+	NetworkIsolation *bool `json:"network_isolation,omitempty"`
 
 	// NodePoolLabel Label that selects the nodes of the node pool the kernels run on, 1 to 253 characters.
 	NodePoolLabel *string `json:"node_pool_label,omitempty" validate:"omitnil,min=1,max=253"`
@@ -213,6 +219,9 @@ type ExecutionEnvironment struct {
 	// EntrypointImage Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The runtime makes no pull Secret for it, and the ServiceAccount of the kernel Pod adds no Secret when the kernel image has one. The image has to be public or pullable with the credentials of the node, or in the same registry as the kernel image.
 	EntrypointImage *string `json:"entrypoint_image"`
 
+	// GatewayNamespace Namespace of the Pods of Envoy Gateway, which may connect to a kernel Pod when the network isolation is on. Default `envoy-gateway-system`.
+	GatewayNamespace *string `json:"gateway_namespace"`
+
 	// GpuDeviceAttributes Object of strings: the attributes a device of the driver has to have to be a GPU: a name (a C identifier of at most 32 characters, a name of the driver, or `subdomain/name` (the subdomain has at most 63 characters)) to its value. At most 64 entries. Default none.
 	GpuDeviceAttributes *JSON `json:"gpu_device_attributes"`
 
@@ -239,6 +248,9 @@ type ExecutionEnvironment struct {
 
 	// Namespace Kubernetes namespace of the kernels. Null for a fake environment.
 	Namespace *string `json:"namespace"`
+
+	// NetworkIsolation Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.
+	NetworkIsolation bool `json:"network_isolation"`
 
 	// NodePoolLabel Label that selects the nodes of the node pool the kernels run on.
 	NodePoolLabel *string `json:"node_pool_label"`
@@ -444,7 +456,7 @@ type UUIDFilter struct {
 	NotIn *[]openapi_types.UUID `json:"not_in,omitempty"`
 }
 
-// UpdateExecutionEnvironmentInput Input for updating an execution environment. A field left out stays as it is. The CA bundle, the data gid, the node pool label and each GPU and Pod setting except disable_pod_groups are cleared by null; the other fields cannot be cleared. The name and the kind do not change.
+// UpdateExecutionEnvironmentInput Input for updating an execution environment. A field left out stays as it is. The CA bundle, the data gid, the node pool label and each GPU and Pod setting except disable_pod_groups and network_isolation are cleared by null; the other fields cannot be cleared. The name and the kind do not change.
 type UpdateExecutionEnvironmentInput struct {
 	// ApiAddress New address of the kube API, an https URL of at most 2048 characters.
 	ApiAddress *string `json:"api_address,omitempty" validate:"omitnil,max=2048"`
@@ -467,6 +479,9 @@ type UpdateExecutionEnvironmentInput struct {
 	// EntrypointImage Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The runtime makes no pull Secret for it, and the ServiceAccount of the kernel Pod adds no Secret when the kernel image has one. The image has to be public or pullable with the credentials of the node, or in the same registry as the kernel image. `null` clears it to the default.
 	EntrypointImage patch.Value[string] `json:"entrypoint_image,omitzero" validate:"omitnil,min=1,max=1024"`
 
+	// GatewayNamespace Namespace of the Pods of Envoy Gateway, which may connect to a kernel Pod when the network isolation is on. A namespace name. Default `envoy-gateway-system`. `null` clears it to the default.
+	GatewayNamespace patch.Value[string] `json:"gateway_namespace,omitzero" validate:"omitnil,min=1,max=63"`
+
 	// GpuDeviceAttributes Object of strings: the attributes a device of the driver has to have to be a GPU: a name (a C identifier of at most 32 characters, a name of the driver, or `subdomain/name` (the subdomain has at most 63 characters)) to its value. At most 64 entries. Default none. `null` clears it to the default.
 	GpuDeviceAttributes patch.Value[map[string]any] `json:"gpu_device_attributes,omitzero"`
 
@@ -484,6 +499,9 @@ type UpdateExecutionEnvironmentInput struct {
 
 	// Namespace Kubernetes namespace of the kernels, a DNS label.
 	Namespace *string `json:"namespace,omitempty" validate:"omitnil,min=1,max=63"`
+
+	// NetworkIsolation Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.
+	NetworkIsolation *bool `json:"network_isolation,omitempty"`
 
 	// NodePoolLabel Label that selects the nodes of the node pool the kernels run on.
 	NodePoolLabel patch.Value[string] `json:"node_pool_label,omitzero"`

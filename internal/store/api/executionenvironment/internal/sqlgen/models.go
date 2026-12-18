@@ -31,4 +31,6 @@ type ExecutionEnvironment struct {
 	VolumePvcPrefix      pgtype.Text
 	ClusterDomain        pgtype.Text
 	DisablePodGroups     bool
+	NetworkIsolation     bool
+	GatewayNamespace     pgtype.Text
 }

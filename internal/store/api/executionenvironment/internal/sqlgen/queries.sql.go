@@ -14,9 +14,9 @@ import (
 )
 
 const createExecutionEnvironment = `-- name: CreateExecutionEnvironment :one
-INSERT INTO execution_environments (name, kind, api_address, ca_bundle, credential_id, namespace, resource_group_id, data_gid, node_pool_label, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
-RETURNING id, name, kind, api_address, ca_bundle, credential_id, namespace, resource_group_id, data_gid, node_pool_label, created_at, updated_at, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups
+INSERT INTO execution_environments (name, kind, api_address, ca_bundle, credential_id, namespace, resource_group_id, data_gid, node_pool_label, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+RETURNING id, name, kind, api_address, ca_bundle, credential_id, namespace, resource_group_id, data_gid, node_pool_label, created_at, updated_at, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace
 `
 
 type CreateExecutionEnvironmentParams struct {
@@ -38,6 +38,8 @@ type CreateExecutionEnvironmentParams struct {
 	VolumePvcPrefix      pgtype.Text
 	ClusterDomain        pgtype.Text
 	DisablePodGroups     bool
+	NetworkIsolation     bool
+	GatewayNamespace     pgtype.Text
 }
 
 func (q *Queries) CreateExecutionEnvironment(ctx context.Context, db DBTX, arg CreateExecutionEnvironmentParams) (ExecutionEnvironment, error) {
@@ -60,6 +62,8 @@ func (q *Queries) CreateExecutionEnvironment(ctx context.Context, db DBTX, arg C
 		arg.VolumePvcPrefix,
 		arg.ClusterDomain,
 		arg.DisablePodGroups,
+		arg.NetworkIsolation,
+		arg.GatewayNamespace,
 	)
 	var i ExecutionEnvironment
 	err := row.Scan(
@@ -84,6 +88,8 @@ func (q *Queries) CreateExecutionEnvironment(ctx context.Context, db DBTX, arg C
 		&i.VolumePvcPrefix,
 		&i.ClusterDomain,
 		&i.DisablePodGroups,
+		&i.NetworkIsolation,
+		&i.GatewayNamespace,
 	)
 	return i, err
 }
@@ -114,7 +120,7 @@ func (q *Queries) GetCredentialType(ctx context.Context, db DBTX, id entity.Cred
 }
 
 const getExecutionEnvironment = `-- name: GetExecutionEnvironment :one
-SELECT id, name, kind, api_address, ca_bundle, credential_id, namespace, resource_group_id, data_gid, node_pool_label, created_at, updated_at, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups
+SELECT id, name, kind, api_address, ca_bundle, credential_id, namespace, resource_group_id, data_gid, node_pool_label, created_at, updated_at, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace
 FROM execution_environments
 WHERE id = $1
 `
@@ -144,12 +150,14 @@ func (q *Queries) GetExecutionEnvironment(ctx context.Context, db DBTX, id entit
 		&i.VolumePvcPrefix,
 		&i.ClusterDomain,
 		&i.DisablePodGroups,
+		&i.NetworkIsolation,
+		&i.GatewayNamespace,
 	)
 	return i, err
 }
 
 const lockExecutionEnvironment = `-- name: LockExecutionEnvironment :one
-SELECT id, name, kind, api_address, ca_bundle, credential_id, namespace, resource_group_id, data_gid, node_pool_label, created_at, updated_at, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups
+SELECT id, name, kind, api_address, ca_bundle, credential_id, namespace, resource_group_id, data_gid, node_pool_label, created_at, updated_at, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace
 FROM execution_environments
 WHERE id = $1
 FOR UPDATE
@@ -180,6 +188,8 @@ func (q *Queries) LockExecutionEnvironment(ctx context.Context, db DBTX, id enti
 		&i.VolumePvcPrefix,
 		&i.ClusterDomain,
 		&i.DisablePodGroups,
+		&i.NetworkIsolation,
+		&i.GatewayNamespace,
 	)
 	return i, err
 }
@@ -247,10 +257,15 @@ SET api_address = COALESCE($1::text, api_address),
         WHEN $25::boolean THEN NULL
         ELSE COALESCE($26::text, cluster_domain)
     END,
-    disable_pod_groups = COALESCE($27::boolean, disable_pod_groups),
+    gateway_namespace = CASE
+        WHEN $27::boolean THEN NULL
+        ELSE COALESCE($28::text, gateway_namespace)
+    END,
+    disable_pod_groups = COALESCE($29::boolean, disable_pod_groups),
+    network_isolation = COALESCE($30::boolean, network_isolation),
     updated_at = now()
-WHERE id = $28
-RETURNING id, name, kind, api_address, ca_bundle, credential_id, namespace, resource_group_id, data_gid, node_pool_label, created_at, updated_at, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups
+WHERE id = $31
+RETURNING id, name, kind, api_address, ca_bundle, credential_id, namespace, resource_group_id, data_gid, node_pool_label, created_at, updated_at, gpu_driver, gpu_device_class, gpu_memory_capacity, gpu_device_attributes, entrypoint_image, kernel_service_account, volume_pvc_prefix, cluster_domain, disable_pod_groups, network_isolation, gateway_namespace
 `
 
 type UpdateExecutionEnvironmentParams struct {
@@ -280,7 +295,10 @@ type UpdateExecutionEnvironmentParams struct {
 	VolumePvcPrefix           pgtype.Text
 	ClearClusterDomain        bool
 	ClusterDomain             pgtype.Text
+	ClearGatewayNamespace     bool
+	GatewayNamespace          pgtype.Text
 	DisablePodGroups          pgtype.Bool
+	NetworkIsolation          pgtype.Bool
 	ID                        entity.ExecutionEnvironmentID
 }
 
@@ -312,7 +330,10 @@ func (q *Queries) UpdateExecutionEnvironment(ctx context.Context, db DBTX, arg U
 		arg.VolumePvcPrefix,
 		arg.ClearClusterDomain,
 		arg.ClusterDomain,
+		arg.ClearGatewayNamespace,
+		arg.GatewayNamespace,
 		arg.DisablePodGroups,
+		arg.NetworkIsolation,
 		arg.ID,
 	)
 	var i ExecutionEnvironment
@@ -338,6 +359,8 @@ func (q *Queries) UpdateExecutionEnvironment(ctx context.Context, db DBTX, arg U
 		&i.VolumePvcPrefix,
 		&i.ClusterDomain,
 		&i.DisablePodGroups,
+		&i.NetworkIsolation,
+		&i.GatewayNamespace,
 	)
 	return i, err
 }

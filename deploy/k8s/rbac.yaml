@@ -23,6 +23,10 @@ rules:
   - apiGroups: ["apps"]
     resources: [deployments]
     verbs: [get, list, watch, create, update, patch, delete, deletecollection]
+  # networkpolicies: the isolation of the kernel Pods and the policy of each network (BEP-1099).
+  - apiGroups: ["networking.k8s.io"]
+    resources: [networkpolicies]
+    verbs: [get, list, create, update, delete]
   - apiGroups: ["resource.k8s.io"]
     resources: [resourceclaims, resourceclaimtemplates]
     verbs: [get, list, watch, create, update, patch, delete, deletecollection]

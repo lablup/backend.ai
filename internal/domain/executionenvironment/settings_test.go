@@ -50,6 +50,12 @@ func TestSettingsValidate(t *testing.T) {
 		{"a ServiceAccount of upper case", func(s *executionenvironment.Settings) { s.KernelServiceAccount = ptr("Kernel") }, false},
 		{"a PVC prefix starting with a hyphen", func(s *executionenvironment.Settings) { s.VolumePVCPrefix = ptr("-vol") }, false},
 		{"a PVC prefix of upper case", func(s *executionenvironment.Settings) { s.VolumePVCPrefix = ptr("Vol") }, false},
+		{"a gateway namespace", func(s *executionenvironment.Settings) { s.GatewayNamespace = ptr("envoy-gateway-system") }, true},
+		{"a gateway namespace of a label of 63 characters", func(s *executionenvironment.Settings) { s.GatewayNamespace = ptr(strings.Repeat("a", 63)) }, true},
+		{"a gateway namespace of 64 characters", func(s *executionenvironment.Settings) { s.GatewayNamespace = ptr(strings.Repeat("a", 64)) }, false},
+		{"a gateway namespace with a dot", func(s *executionenvironment.Settings) { s.GatewayNamespace = ptr("envoy.gateway") }, false},
+		{"a gateway namespace of upper case", func(s *executionenvironment.Settings) { s.GatewayNamespace = ptr("Envoy") }, false},
+		{"an empty gateway namespace", func(s *executionenvironment.Settings) { s.GatewayNamespace = ptr("") }, false},
 		{"a cluster domain with an underscore", func(s *executionenvironment.Settings) { s.ClusterDomain = ptr("a_b.local") }, false},
 		{"too many device attributes", func(s *executionenvironment.Settings) {
 			s.GPUDeviceAttributes = map[string]string{}
@@ -79,9 +85,10 @@ func TestUpdateChecksTheValuesItSetsAndNotTheOnesItClears(t *testing.T) {
 		t.Fatalf("a clear = %v, empty %v, want valid and not empty", err, cleared.IsEmpty())
 	}
 	for name, u := range map[string]executionenvironment.SettingsUpdate{
-		"a driver":        {GPUDriver: patch.Set("Bad Driver")},
-		"an image":        {EntrypointImage: patch.Set("a b")},
-		"a capacity name": {GPUMemoryCapacity: patch.Set("a/b/c")},
+		"a driver":            {GPUDriver: patch.Set("Bad Driver")},
+		"an image":            {EntrypointImage: patch.Set("a b")},
+		"a capacity name":     {GPUMemoryCapacity: patch.Set("a/b/c")},
+		"a gateway namespace": {GatewayNamespace: patch.Set("a.b")},
 	} {
 		in := executionenvironment.UpdateInput{SettingsUpdate: u}
 		err := in.Validate()
@@ -94,6 +101,12 @@ func TestUpdateChecksTheValuesItSetsAndNotTheOnesItClears(t *testing.T) {
 	on := true
 	if in := (executionenvironment.UpdateInput{SettingsUpdate: executionenvironment.SettingsUpdate{DisablePodGroups: &on}}); in.IsEmpty() || in.Validate() != nil {
 		t.Fatal("disable_pod_groups set is not an update")
+	}
+	if in := (executionenvironment.UpdateInput{SettingsUpdate: executionenvironment.SettingsUpdate{NetworkIsolation: &on}}); in.IsEmpty() || in.Validate() != nil {
+		t.Fatal("network_isolation set is not an update")
+	}
+	if in := (executionenvironment.UpdateInput{SettingsUpdate: executionenvironment.SettingsUpdate{GatewayNamespace: patch.Null[string]()}}); in.IsEmpty() || in.Validate() != nil {
+		t.Fatal("a cleared gateway_namespace is not an update")
 	}
 	if !(executionenvironment.UpdateInput{}).IsEmpty() {
 		t.Fatal("an input that sets nothing is not empty")

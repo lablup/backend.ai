@@ -6743,6 +6743,14 @@ input CreateExecutionEnvironmentInput {
   A cluster without the PodGroup API: it accepts only sessions of a single kernel. Default false.
   """
   disablePodGroups: Boolean = null
+  """
+  Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.
+  """
+  networkIsolation: Boolean = null
+  """
+  Namespace of the Pods of Envoy Gateway, which may connect to a kernel Pod when the network isolation is on. A namespace name. Default `envoy-gateway-system`.
+  """
+  gatewayNamespace: String = null
 }
 
 """
@@ -6949,6 +6957,10 @@ input CreateNetworkInput {
   UUID of the resource group whose default network driver the network is made with. It must be an active resource group related to the project and its domain that has a network driver. With none, the first such resource group of the project (the default one first, then by name).
   """
   resourceGroupId: UUID = null
+  """
+  Whose connections the Pods of the network accept. With none, `ISOLATED`.
+  """
+  allowedScope: NetworkAllowedScope = null
 }
 
 """
@@ -10765,6 +10777,14 @@ type ExecutionEnvironment implements Node {
   """
   disablePodGroups: Boolean!
   """
+  Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.
+  """
+  networkIsolation: Boolean!
+  """
+  Namespace of the Pods of Envoy Gateway, which may connect to a kernel Pod when the network isolation is on. Default `envoy-gateway-system`.
+  """
+  gatewayNamespace: String
+  """
   Time the execution environment was created.
   """
   createdAt: DateTime!
@@ -13588,6 +13608,10 @@ type Network implements Node {
   """
   driver: String!
   """
+  Whose connections the Pods of the network accept. `ISOLATED` by default.
+  """
+  allowedScope: NetworkAllowedScope!
+  """
   UUID of the project.
   """
   projectId: UUID!
@@ -13623,6 +13647,14 @@ type Network implements Node {
   The labels on the entity.
   """
   entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
+}
+
+"""
+Added in 27.01.0. Whose connections the Pods of a network accept: `ISOLATED` (the members of the network) or `PROJECT` (the members of the network and the other kernels of its project).
+"""
+enum NetworkAllowedScope {
+  ISOLATED
+  PROJECT
 }
 
 """
@@ -27126,7 +27158,7 @@ input UpdateErrorLogInput {
 }
 
 """
-Added in 27.01.0. Input for updating an execution environment. A field left out stays as it is. The CA bundle, the data gid, the node pool label and each GPU and Pod setting except `disablePodGroups` are cleared by `null`; the other fields cannot be cleared. The name and the kind do not change.
+Added in 27.01.0. Input for updating an execution environment. A field left out stays as it is. The CA bundle, the data gid, the node pool label and each GPU and Pod setting except `disablePodGroups` and `networkIsolation` are cleared by `null`; the other fields cannot be cleared. The name and the kind do not change.
 """
 input UpdateExecutionEnvironmentInput {
   """
@@ -27193,6 +27225,14 @@ input UpdateExecutionEnvironmentInput {
   A cluster without the PodGroup API: it accepts only sessions of a single kernel. Default false.
   """
   disablePodGroups: Boolean = null
+  """
+  Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.
+  """
+  networkIsolation: Boolean = null
+  """
+  Namespace of the Pods of Envoy Gateway, which may connect to a kernel Pod when the network isolation is on. A namespace name. Default `envoy-gateway-system`. `null` clears it to the default.
+  """
+  gatewayNamespace: String = null
 }
 
 """
@@ -27413,6 +27453,10 @@ input UpdateNetworkInput {
   New name. 1 to 128 characters.
   """
   name: String = null
+  """
+  New allowed scope.
+  """
+  allowedScope: NetworkAllowedScope = null
 }
 
 """

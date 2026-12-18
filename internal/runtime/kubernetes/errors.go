@@ -196,6 +196,20 @@ func upsert[T metav1.Object, C updater[T]](ctx context.Context, l limiter, c C, 
 	return nil
 }
 
+// converge makes the object what it is wanted: it reads first and does nothing for an object
+// that has the same hash, so the steady state is one request. An absent object is created and
+// one with another hash is replaced.
+func converge[T metav1.Object, C updater[T]](ctx context.Context, l limiter, c C, obj T) error {
+	cur, ok, err := find(ctx, l, c, obj.GetName())
+	if err != nil {
+		return err
+	}
+	if ok && cur.GetAnnotations()[AnnotationHash] == obj.GetAnnotations()[AnnotationHash] {
+		return nil
+	}
+	return upsert(ctx, l, c, obj)
+}
+
 // getter is the part of a typed client that reads an object.
 type getter[T metav1.Object] interface {
 	Get(ctx context.Context, name string, opts metav1.GetOptions) (T, error)

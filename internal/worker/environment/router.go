@@ -143,27 +143,21 @@ func (n *NetworkRouter) CreateNetwork(ctx context.Context, r network.Request) (n
 	return network.Reply{}, errors.Join(errs...)
 }
 
-// RepairNetwork creates the network in the environments that report it absent, in parallel. An
-// environment that cannot answer is left alone. A rejection of one environment is the reply.
+// RepairNetwork asks each environment, in parallel, to create the network when it is absent and
+// to make its objects what the request says otherwise. An environment that cannot answer is left
+// alone. A rejection of one environment is the reply.
 func (n *NetworkRouter) RepairNetwork(ctx context.Context, r network.Request) (network.Reply, error) {
 	if !n.reg.loaded.Load() {
 		return network.Reply{}, ErrNotLoaded
 	}
-	name := r.ID.UUID().String()
 	calls := fanOut(ctx, n.reg.all(), func(e *entry) (network.Reply, bool, error) {
 		if !n.reg.answers(ctx, e) {
 			return network.Reply{}, false, nil
 		}
 		var reply network.Reply
 		err := e.do(ctx, func() error {
-			reports, err := e.env.Networks().Observe(ctx, []string{name})
-			if err != nil {
-				return err
-			}
-			if i := slices.IndexFunc(reports, func(rep network.Report) bool { return rep.Name == name }); i >= 0 && reports[i].State != network.ObservedAbsent {
-				return nil
-			}
-			reply, err = e.env.Networks().CreateNetwork(ctx, r)
+			var err error
+			reply, err = e.env.Networks().RepairNetwork(ctx, r)
 			return err
 		})
 		return reply, true, err

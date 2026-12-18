@@ -321,7 +321,7 @@ func (s *Store) Requests(ctx context.Context, ids []entity.NetworkID, register b
 			return fmt.Errorf("read the networks: %w", err)
 		}
 		for _, r := range rows {
-			out = append(out, network.Request{ID: r.ID, Name: r.Name, Driver: r.Driver})
+			out = append(out, network.Request{ID: r.ID, Name: r.Name, Driver: r.Driver, ProjectID: r.ProjectID, AllowedScope: network.AllowedScope(r.AllowedScope)})
 		}
 		if register {
 			return s.q.RegisterObjects(ctx, tx, uuids(ids))

@@ -383,15 +383,17 @@ func (q *Queries) MoveNetworks(ctx context.Context, db DBTX, arg MoveNetworksPar
 }
 
 const networksOf = `-- name: NetworksOf :many
-SELECT n.id, n.name, n.driver
+SELECT n.id, n.name, n.driver, n.allowed_scope, n.project_id
 FROM networks n
 WHERE n.id = ANY($1::uuid[])
 `
 
 type NetworksOfRow struct {
-	ID     entity.NetworkID
-	Name   string
-	Driver string
+	ID           entity.NetworkID
+	Name         string
+	Driver       string
+	AllowedScope string
+	ProjectID    entity.ProjectID
 }
 
 func (q *Queries) NetworksOf(ctx context.Context, db DBTX, ids []uuid.UUID) ([]NetworksOfRow, error) {
@@ -403,7 +405,13 @@ func (q *Queries) NetworksOf(ctx context.Context, db DBTX, ids []uuid.UUID) ([]N
 	items := []NetworksOfRow{}
 	for rows.Next() {
 		var i NetworksOfRow
-		if err := rows.Scan(&i.ID, &i.Name, &i.Driver); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Driver,
+			&i.AllowedScope,
+			&i.ProjectID,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

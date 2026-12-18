@@ -13,6 +13,9 @@ import (
 // a ServiceAccount name and a cluster domain.
 const MaxSubdomainLength = 253
 
+// MaxNamespaceLength is the length limit of a namespace name, a DNS label.
+const MaxNamespaceLength = 63
+
 // MaxDeviceEntries is the number of entries the device attribute map holds at most.
 const MaxDeviceEntries = 64
 
@@ -53,10 +56,18 @@ type Settings struct {
 	ClusterDomain *string
 	// DisablePodGroups is for a cluster without the PodGroup API: it accepts only single-kernel sessions.
 	DisablePodGroups bool
+	// NetworkIsolation isolates the kernel Pods with NetworkPolicy: a kernel Pod accepts the
+	// connections of its network (and of its project) and of Envoy Gateway only. False is for a
+	// cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and
+	// deletes the ones it made.
+	NetworkIsolation bool
+	// GatewayNamespace is the namespace of the Pods of Envoy Gateway, which may connect to a
+	// kernel Pod.
+	GatewayNamespace *string
 }
 
 // SettingsUpdate is the update of Settings. A field left out stays; null clears a field to the
-// default of the runtime. DisablePodGroups is not cleared: it is a flag.
+// default of the runtime. DisablePodGroups and NetworkIsolation are not cleared: they are flags.
 type SettingsUpdate struct {
 	GPUDriver            patch.Value[string]
 	GPUDeviceClass       patch.Value[string]
@@ -67,6 +78,8 @@ type SettingsUpdate struct {
 	VolumePVCPrefix      patch.Value[string]
 	ClusterDomain        patch.Value[string]
 	DisablePodGroups     *bool
+	NetworkIsolation     *bool
+	GatewayNamespace     patch.Value[string]
 }
 
 // IsEmpty reports whether the update changes nothing.
@@ -74,7 +87,7 @@ func (u SettingsUpdate) IsEmpty() bool {
 	return u.GPUDriver.IsOmitted() && u.GPUDeviceClass.IsOmitted() && u.GPUMemoryCapacity.IsOmitted() &&
 		u.GPUDeviceAttributes.IsOmitted() && u.EntrypointImage.IsOmitted() &&
 		u.KernelServiceAccount.IsOmitted() && u.VolumePVCPrefix.IsOmitted() && u.ClusterDomain.IsOmitted() &&
-		u.DisablePodGroups == nil
+		u.DisablePodGroups == nil && u.NetworkIsolation == nil && u.GatewayNamespace.IsOmitted()
 }
 
 // check checks the values the update sets.
@@ -87,6 +100,7 @@ func (u SettingsUpdate) check(op errcode.Operation) error {
 	s.KernelServiceAccount = setValue(u.KernelServiceAccount)
 	s.VolumePVCPrefix = setValue(u.VolumePVCPrefix)
 	s.ClusterDomain = setValue(u.ClusterDomain)
+	s.GatewayNamespace = setValue(u.GatewayNamespace)
 	if m, ok := u.GPUDeviceAttributes.Get(); ok {
 		s.GPUDeviceAttributes = nonNil(m)
 	}
@@ -129,6 +143,9 @@ func (s Settings) check(op errcode.Operation) error {
 		if err := checkSubdomain(op, f.name, *f.v, f.max); err != nil {
 			return err
 		}
+	}
+	if ns := s.GatewayNamespace; ns != nil && (strings.Contains(*ns, ".") || !isSubdomain(*ns, MaxNamespaceLength)) {
+		return invalid(op, fmt.Sprintf("gateway_namespace must be a namespace name of at most %d characters: lower case letters, digits and hyphens, starting and ending with a letter or a digit", MaxNamespaceLength))
 	}
 	if s.GPUMemoryCapacity != nil {
 		if err := checkDeviceName(op, "gpu_memory_capacity", *s.GPUMemoryCapacity); err != nil {

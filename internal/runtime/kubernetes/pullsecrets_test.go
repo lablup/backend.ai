@@ -171,7 +171,9 @@ func TestTheSyncChangesNothingWhenTheCredentialCannotBeRead(t *testing.T) {
 func TestTheSyncMakesNoRequestWithoutRegistries(t *testing.T) {
 	creds := &credentials{logins: map[entity.ContainerRegistryID]containerregistry.Login{}}
 	e, _ := preparedWith(t, creds)
-	none := newEnv(t, func(o *kubernetes.Options) { o.Registries, o.PullSecretSyncPeriod = nil, syncPeriod }, secretsOf(t, e)...)
+	none := newEnv(t, func(o *kubernetes.Options) {
+		o.Registries, o.PullSecretSyncPeriod, o.DisableNetworkIsolation = nil, syncPeriod, true
+	}, secretsOf(t, e)...)
 	none.start(t)
 	time.Sleep(20 * syncPeriod)
 	for _, a := range none.client.Actions() {

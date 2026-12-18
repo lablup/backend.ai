@@ -489,6 +489,52 @@ func (ec *executionContext) fieldContext_ExecutionEnvironment_disablePodGroups(_
 	return graphql.NewScalarFieldContext("ExecutionEnvironment", field, false, false, "Boolean")
 }
 
+func (ec *executionContext) _ExecutionEnvironment_networkIsolation(ctx context.Context, field graphql.CollectedField, obj *ExecutionEnvironment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ExecutionEnvironment_networkIsolation(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.NetworkIsolation, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ExecutionEnvironment_networkIsolation(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ExecutionEnvironment", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _ExecutionEnvironment_gatewayNamespace(ctx context.Context, field graphql.CollectedField, obj *ExecutionEnvironment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ExecutionEnvironment_gatewayNamespace(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.GatewayNamespace, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ExecutionEnvironment_gatewayNamespace(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ExecutionEnvironment", field, false, false, "String")
+}
+
 func (ec *executionContext) _ExecutionEnvironment_createdAt(ctx context.Context, field graphql.CollectedField, obj *ExecutionEnvironment) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -767,7 +813,7 @@ func (ec *executionContext) unmarshalInputCreateExecutionEnvironmentInput(ctx co
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "kind", "apiAddress", "caBundle", "credentialId", "namespace", "resourceGroupId", "dataGid", "nodePoolLabel", "gpuDriver", "gpuDeviceClass", "gpuMemoryCapacity", "gpuDeviceAttributes", "entrypointImage", "kernelServiceAccount", "volumePvcPrefix", "clusterDomain", "disablePodGroups"}
+	fieldsInOrder := [...]string{"name", "kind", "apiAddress", "caBundle", "credentialId", "namespace", "resourceGroupId", "dataGid", "nodePoolLabel", "gpuDriver", "gpuDeviceClass", "gpuMemoryCapacity", "gpuDeviceAttributes", "entrypointImage", "kernelServiceAccount", "volumePvcPrefix", "clusterDomain", "disablePodGroups", "networkIsolation", "gatewayNamespace"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -900,6 +946,20 @@ func (ec *executionContext) unmarshalInputCreateExecutionEnvironmentInput(ctx co
 				return it, err
 			}
 			it.DisablePodGroups = data
+		case "networkIsolation":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("networkIsolation"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.NetworkIsolation = data
+		case "gatewayNamespace":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("gatewayNamespace"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.GatewayNamespace = data
 		}
 	}
 	return it, nil
@@ -1061,7 +1121,7 @@ func (ec *executionContext) unmarshalInputUpdateExecutionEnvironmentInput(ctx co
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"apiAddress", "caBundle", "credentialId", "namespace", "resourceGroupId", "dataGid", "nodePoolLabel", "gpuDriver", "gpuDeviceClass", "gpuMemoryCapacity", "gpuDeviceAttributes", "entrypointImage", "kernelServiceAccount", "volumePvcPrefix", "clusterDomain", "disablePodGroups"}
+	fieldsInOrder := [...]string{"apiAddress", "caBundle", "credentialId", "namespace", "resourceGroupId", "dataGid", "nodePoolLabel", "gpuDriver", "gpuDeviceClass", "gpuMemoryCapacity", "gpuDeviceAttributes", "entrypointImage", "kernelServiceAccount", "volumePvcPrefix", "clusterDomain", "disablePodGroups", "networkIsolation", "gatewayNamespace"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -1180,6 +1240,20 @@ func (ec *executionContext) unmarshalInputUpdateExecutionEnvironmentInput(ctx co
 				return it, err
 			}
 			it.DisablePodGroups = data
+		case "networkIsolation":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("networkIsolation"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.NetworkIsolation = data
+		case "gatewayNamespace":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("gatewayNamespace"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.GatewayNamespace = graphql.OmittableOf(data)
 		}
 	}
 	return it, nil
@@ -1314,6 +1388,16 @@ func (ec *executionContext) _ExecutionEnvironment(ctx context.Context, sel ast.S
 		case "disablePodGroups":
 			out.Values[i] = ec._ExecutionEnvironment_disablePodGroups(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "networkIsolation":
+			out.Values[i] = ec._ExecutionEnvironment_networkIsolation(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "gatewayNamespace":
+			out.Values[i] = ec._ExecutionEnvironment_gatewayNamespace(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "createdAt":

@@ -6,7 +6,8 @@
 //     registry drops the credential material after Build, so the token source keeps the token.
 //   - Factory also passes the GPU and Pod settings of the row
 //     (the driver, the DeviceClass, the entrypoint image, the ServiceAccount, the PVC prefix, the
-//     cluster domain and DisablePodGroups). A setting the row leaves empty keeps the default of
+//     cluster domain and DisablePodGroups), the network isolation (`network_isolation` becomes
+//     DisableNetworkIsolation) and the gateway namespace. A setting the row leaves empty keeps the default of
 //     the runtime Options; the tuning values (periods, limits, ports) are never read from the row.
 //   - The node pool label is `key` or `key=value`; without a value the runtime's default value
 //     applies.

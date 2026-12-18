@@ -250,3 +250,44 @@ func TestTheDomainAndTheRuntimeAgreeOnTheValues(t *testing.T) {
 		})
 	}
 }
+
+func policyNames(t *testing.T, client *k8sfake.Clientset) []string {
+	t.Helper()
+	list, err := client.NetworkingV1().NetworkPolicies("bai").List(t.Context(), metav1.ListOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, p := range list.Items {
+		names = append(names, p.Name)
+	}
+	return names
+}
+
+func TestNetworkIsolationOffMakesNoNetworkPolicy(t *testing.T) {
+	reg := baseRegistration()
+	reg.NetworkIsolation = false
+	rt, client := runtimeOf(t, reg)
+	start(t, rt, kernel())
+	if got := policyNames(t, client); len(got) != 0 {
+		t.Fatalf("policies = %v, want none with the isolation off", got)
+	}
+}
+
+func TestNetworkIsolationOnMakesTheBasePoliciesWithTheGatewayNamespace(t *testing.T) {
+	reg := baseRegistration()
+	reg.NetworkIsolation = true
+	reg.GatewayNamespace = ptr("gateways")
+	rt, client := runtimeOf(t, reg)
+	start(t, rt, kernel())
+	if got := policyNames(t, client); len(got) != 2 {
+		t.Fatalf("policies = %v, want the deny and the gateway policy", got)
+	}
+	gw, err := client.NetworkingV1().NetworkPolicies("bai").Get(t.Context(), "bai-kernel-gateway", metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ns := gw.Spec.Ingress[0].From[0].NamespaceSelector.MatchLabels["kubernetes.io/metadata.name"]; ns != "gateways" {
+		t.Errorf("gateway namespace = %q, want gateways", ns)
+	}
+}

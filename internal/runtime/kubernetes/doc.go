@@ -35,6 +35,14 @@
 //   - TerminateKernel: deletes the Job, the Pod, the ResourceClaim, the PodGroup of the session
 //     and the environ Secret last. An absent object is success.
 //
+// Isolation: unless Options.DisableNetworkIsolation is set, the namespace has the NetworkPolicies
+// `bai-kernel-deny` (no ingress to the kernel Pods) and `bai-kernel-gateway` (ingress from
+// Options.GatewayNamespace), and each network has `np-<network id>`, which allows the kernel Pods
+// with the same network label, and for the allowed scope `project` the kernel Pods of the same
+// project. CreateKernel ensures the two namespace policies before it makes the Pod, the watch
+// routine ensures them again, and RepairNetwork converges the policy of a ready network.
+// PurgeNetwork deletes it. With the isolation off nothing is made and the policies are deleted.
+//
 // Observe answers from a cache that the routine of Runtime.Routine fills with informers on the
 // management labels (and on every PVC of the namespace, which the administrator prepares), which
 // keep only the fields the runtime reads (the transform is in the package informer); the Secrets

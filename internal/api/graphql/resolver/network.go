@@ -47,9 +47,18 @@ func (r *Resolver) networks() (networkapi.Ops, error) {
 	return r.Networks, nil
 }
 
+// allowedScope reads the allowed scope of an input.
+func allowedScope(v *gen.NetworkAllowedScope) *network.AllowedScope {
+	if v == nil {
+		return nil
+	}
+	a := network.AllowedScope(strings.ToLower(string(*v)))
+	return &a
+}
+
 func networkNode(n network.Network) *gen.Network {
 	out := &gen.Network{
-		ID: compat.EncodeID(networkTypeName, n.ID), EntityID: n.ID.UUID(), Name: n.Name, Driver: n.Driver,
+		ID: compat.EncodeID(networkTypeName, n.ID), EntityID: n.ID.UUID(), Name: n.Name, Driver: n.Driver, AllowedScope: gen.NetworkAllowedScope(strings.ToUpper(string(n.AllowedScope))),
 		ProjectID: n.ProjectID.UUID(), State: gen.NetworkState(strings.ToUpper(string(n.State))),
 		CreatedAt: n.CreatedAt, UpdatedAt: n.UpdatedAt,
 	}

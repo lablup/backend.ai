@@ -22,7 +22,7 @@ func (r *mutationResolver) CreateNetwork(ctx context.Context, input gen.CreateNe
 	if err != nil {
 		return nil, err
 	}
-	n, err := ops.Create(ctx, network.CreateInput{ProjectID: entity.NewID[entity.ProjectKind](input.ProjectID), Name: input.Name, ResourceGroupID: resourceGroupRef(input.ResourceGroupID)})
+	n, err := ops.Create(ctx, network.CreateInput{ProjectID: entity.NewID[entity.ProjectKind](input.ProjectID), Name: input.Name, ResourceGroupID: resourceGroupRef(input.ResourceGroupID), AllowedScope: allowedScope(input.AllowedScope)})
 	if err != nil {
 		return nil, err
 	}
@@ -35,7 +35,7 @@ func (r *mutationResolver) UpdateNetwork(ctx context.Context, id uuid.UUID, inpu
 	if err != nil {
 		return nil, err
 	}
-	n, err := ops.Update(ctx, networkID(id), network.UpdateInput{Name: input.Name})
+	n, err := ops.Update(ctx, networkID(id), network.UpdateInput{Name: input.Name, AllowedScope: allowedScope(input.AllowedScope)})
 	if err != nil {
 		return nil, err
 	}

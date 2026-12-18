@@ -16,6 +16,24 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for NetworkAllowedScope.
+const (
+	Isolated NetworkAllowedScope = "isolated"
+	Project  NetworkAllowedScope = "project"
+)
+
+// Valid indicates whether the value is a known member of the NetworkAllowedScope enum.
+func (e NetworkAllowedScope) Valid() bool {
+	switch e {
+	case Isolated:
+		return true
+	case Project:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for NetworkDesiredState.
 const (
 	Purged NetworkDesiredState = "purged"
@@ -138,6 +156,9 @@ type AdminSearchNetworksInput struct {
 
 // CreateNetworkInput Input for creating a network.
 type CreateNetworkInput struct {
+	// AllowedScope Whose connections the Pods of a network accept: `ISOLATED` (the members of the network) or `PROJECT` (the members of the network and the other kernels of its project).
+	AllowedScope *NetworkAllowedScope `json:"allowed_scope,omitempty"`
+
 	// Name Name of the network. 1 to 128 characters.
 	Name string `json:"name" validate:"min=1,max=128"`
 
@@ -232,6 +253,9 @@ type FieldError struct {
 
 // Network A persistent network a project makes in advance and several sessions share. The worker makes and deletes the network in the runtime.
 type Network struct {
+	// AllowedScope Whose connections the Pods of a network accept: `ISOLATED` (the members of the network) or `PROJECT` (the members of the network and the other kernels of its project).
+	AllowedScope NetworkAllowedScope `json:"allowed_scope"`
+
 	// CreatedAt Time the network was created.
 	CreatedAt time.Time `json:"created_at"`
 
@@ -259,6 +283,9 @@ type Network struct {
 	// UpdatedAt Time the network was last updated.
 	UpdatedAt time.Time `json:"updated_at"`
 }
+
+// NetworkAllowedScope Whose connections the Pods of a network accept: `ISOLATED` (the members of the network) or `PROJECT` (the members of the network and the other kernels of its project).
+type NetworkAllowedScope string
 
 // NetworkDesiredState The request the worker handles for a network: `PURGED` (permanent deletion requested, finished by the worker).
 type NetworkDesiredState string
@@ -559,6 +586,9 @@ type UUIDFilter struct {
 
 // UpdateNetworkInput Input for updating a network. A field left out stays as it is.
 type UpdateNetworkInput struct {
+	// AllowedScope Whose connections the Pods of a network accept: `ISOLATED` (the members of the network) or `PROJECT` (the members of the network and the other kernels of its project).
+	AllowedScope *NetworkAllowedScope `json:"allowed_scope,omitempty"`
+
 	// Name New name. 1 to 128 characters.
 	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=128"`
 }

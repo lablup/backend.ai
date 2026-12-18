@@ -52,6 +52,8 @@ components:
     CreateNetworkInput:
       description: Input for creating a network.
       properties:
+        allowed_scope:
+          $ref: '#/components/schemas/NetworkAllowedScope'
         name:
           description: Name of the network. 1 to 128 characters.
           maxLength: 128
@@ -76,6 +78,8 @@ components:
     Network:
       description: A persistent network a project makes in advance and several sessions share. The worker makes and deletes the network in the runtime.
       properties:
+        allowed_scope:
+          $ref: '#/components/schemas/NetworkAllowedScope'
         created_at:
           description: Time the network was created.
           format: date-time
@@ -113,12 +117,19 @@ components:
       - id
       - name
       - driver
+      - allowed_scope
       - project_id
       - state
       - created_at
       - updated_at
       - domain_id
       type: object
+    NetworkAllowedScope:
+      description: 'Whose connections the Pods of a network accept: `ISOLATED` (the members of the network) or `PROJECT` (the members of the network and the other kernels of its project).'
+      enum:
+      - isolated
+      - project
+      type: string
     NetworkDesiredState:
       description: 'The request the worker handles for a network: `PURGED` (permanent deletion requested, finished by the worker).'
       enum:
@@ -322,6 +333,8 @@ components:
     UpdateNetworkInput:
       description: Input for updating a network. A field left out stays as it is.
       properties:
+        allowed_scope:
+          $ref: '#/components/schemas/NetworkAllowedScope'
         name:
           description: New name. 1 to 128 characters.
           maxLength: 128

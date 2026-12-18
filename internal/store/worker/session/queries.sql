@@ -780,7 +780,7 @@ SELECT k.id, k.session_id, k.agent_id, k.cluster_idx, k.local_rank, k.cluster_ho
         WHERE r.agent_id = k.agent_id AND t.slot_name = 'cuda.mem'), 0)::bigint AS cuda_device_memory, g.preopen_ports, g.bootstrap_script, g.startup_command,
     COALESCE(g.image_name, i.name, '')::text AS image, COALESCE(g.architecture, i.architecture, '')::text AS architecture,
     COALESCE(n.registry_id, '00000000-0000-0000-0000-000000000000')::uuid AS registry_id,
-    s.name AS session_name, s.cluster_mode, s.cluster_size, s.use_sudo, s.network_type, s.network_id,
+    s.name AS session_name, s.cluster_mode, s.cluster_size, s.use_sudo, s.network_type, s.network_id, s.project_id,
     a.execution_environment_id
 FROM kernels k
 JOIN kernel_groups g ON g.id = k.kernel_group_id

@@ -104,7 +104,7 @@ type networkRow = networksqlgen.GetNetworkRow
 
 func toNetwork(r networkRow) network.Network {
 	return network.Network{
-		ID: r.ID, Name: r.Name, Driver: r.Driver, ProjectID: r.ProjectID, DomainID: r.DomainID,
+		ID: r.ID, Name: r.Name, Driver: r.Driver, AllowedScope: network.AllowedScope(r.AllowedScope), ProjectID: r.ProjectID, DomainID: r.DomainID,
 		State: network.State(r.State), DesiredState: network.DesiredState(r.DesiredState),
 		CreatedAt: r.CreatedAt.Time, UpdatedAt: r.UpdatedAt.Time,
 	}
@@ -112,7 +112,7 @@ func toNetwork(r networkRow) network.Network {
 
 func searchColumns() []schema.AnyCol {
 	return []schema.AnyCol{
-		schema.NetworksID, schema.NetworksName, schema.NetworksDriver, schema.NetworksProjectID,
+		schema.NetworksID, schema.NetworksName, schema.NetworksDriver, schema.NetworksAllowedScope, schema.NetworksProjectID,
 		schema.NetworksState, schema.NetworksDesiredState, schema.NetworksCreatedAt, schema.NetworksUpdatedAt,
 	}
 }
@@ -122,11 +122,12 @@ type scanner struct{}
 
 func (scanner) Scan(r search.Row) (network.Network, error) {
 	var n network.Network
-	var state string
+	var state, scope string
 	var desired *string
-	if err := r.Scan(&n.ID, &n.Name, &n.Driver, &n.ProjectID, &state, &desired, &n.CreatedAt, &n.UpdatedAt); err != nil {
+	if err := r.Scan(&n.ID, &n.Name, &n.Driver, &scope, &n.ProjectID, &state, &desired, &n.CreatedAt, &n.UpdatedAt); err != nil {
 		return network.Network{}, err
 	}
+	n.AllowedScope = network.AllowedScope(scope)
 	n.State = network.State(state)
 	if desired != nil {
 		n.DesiredState = network.DesiredState(*desired)

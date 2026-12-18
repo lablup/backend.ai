@@ -4082,6 +4082,10 @@ type CreateExecutionEnvironmentInput struct {
 	ClusterDomain *string `json:"clusterDomain,omitempty" validate:"omitnil,min=1,max=253"`
 	// A cluster without the PodGroup API: it accepts only sessions of a single kernel. Default false.
 	DisablePodGroups *bool `json:"disablePodGroups,omitempty"`
+	// Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.
+	NetworkIsolation *bool `json:"networkIsolation,omitempty"`
+	// Namespace of the Pods of Envoy Gateway, which may connect to a kernel Pod when the network isolation is on. A namespace name. Default `envoy-gateway-system`.
+	GatewayNamespace *string `json:"gatewayNamespace,omitempty" validate:"omitnil,min=1,max=63"`
 }
 
 // Added in 27.01.0. Input for creating an idle checker.
@@ -4192,6 +4196,8 @@ type CreateNetworkInput struct {
 	Name string `json:"name" validate:"min=1,max=128"`
 	// UUID of the resource group whose default network driver the network is made with. It must be an active resource group related to the project and its domain that has a network driver. With none, the first such resource group of the project (the default one first, then by name).
 	ResourceGroupID *uuid.UUID `json:"resourceGroupId,omitempty"`
+	// Whose connections the Pods of the network accept. With none, `ISOLATED`.
+	AllowedScope *NetworkAllowedScope `json:"allowedScope,omitempty"`
 }
 
 // Added in 27.01.0. Input for creating a channel. A key the extension does not know is refused.
@@ -6387,6 +6393,10 @@ type ExecutionEnvironment struct {
 	ClusterDomain *string `json:"clusterDomain,omitempty"`
 	// A cluster without the PodGroup API: it accepts only sessions of a single kernel. Default false.
 	DisablePodGroups bool `json:"disablePodGroups"`
+	// Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.
+	NetworkIsolation bool `json:"networkIsolation"`
+	// Namespace of the Pods of Envoy Gateway, which may connect to a kernel Pod when the network isolation is on. Default `envoy-gateway-system`.
+	GatewayNamespace *string `json:"gatewayNamespace,omitempty"`
 	// Time the execution environment was created.
 	CreatedAt time.Time `json:"createdAt"`
 	// Time the execution environment was last updated.
@@ -8021,6 +8031,8 @@ type Network struct {
 	Name string `json:"name"`
 	// Name of the driver in the server settings. Fixed when the network is created.
 	Driver string `json:"driver"`
+	// Whose connections the Pods of the network accept. `ISOLATED` by default.
+	AllowedScope NetworkAllowedScope `json:"allowedScope"`
 	// UUID of the project.
 	ProjectID uuid.UUID `json:"projectId"`
 	// The purge request the worker handles. `null` while there is none. Read only.
@@ -16012,7 +16024,7 @@ type UpdateErrorLogInput struct {
 	IsCleared bool `json:"isCleared"`
 }
 
-// Added in 27.01.0. Input for updating an execution environment. A field left out stays as it is. The CA bundle, the data gid, the node pool label and each GPU and Pod setting except `disablePodGroups` are cleared by `null`; the other fields cannot be cleared. The name and the kind do not change.
+// Added in 27.01.0. Input for updating an execution environment. A field left out stays as it is. The CA bundle, the data gid, the node pool label and each GPU and Pod setting except `disablePodGroups` and `networkIsolation` are cleared by `null`; the other fields cannot be cleared. The name and the kind do not change.
 type UpdateExecutionEnvironmentInput struct {
 	// New address of the kube API, an https URL of at most 2048 characters.
 	APIAddress *string `json:"apiAddress,omitempty" validate:"omitnil,max=2048"`
@@ -16046,6 +16058,10 @@ type UpdateExecutionEnvironmentInput struct {
 	ClusterDomain graphql.Omittable[*string] `json:"clusterDomain,omitempty" validate:"omitnil,min=1,max=253"`
 	// A cluster without the PodGroup API: it accepts only sessions of a single kernel. Default false.
 	DisablePodGroups *bool `json:"disablePodGroups,omitempty"`
+	// Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.
+	NetworkIsolation *bool `json:"networkIsolation,omitempty"`
+	// Namespace of the Pods of Envoy Gateway, which may connect to a kernel Pod when the network isolation is on. A namespace name. Default `envoy-gateway-system`. `null` clears it to the default.
+	GatewayNamespace graphql.Omittable[*string] `json:"gatewayNamespace,omitempty" validate:"omitnil,min=1,max=63"`
 }
 
 // Added in 27.01.0. Input for updating an idle checker. A field left out stays as it is. A new `type` needs `settings` too.
@@ -16164,6 +16180,8 @@ type UpdateMyUserInput struct {
 type UpdateNetworkInput struct {
 	// New name. 1 to 128 characters.
 	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=128"`
+	// New allowed scope.
+	AllowedScope *NetworkAllowedScope `json:"allowedScope,omitempty"`
 }
 
 // Added in 27.01.0. Input for updating a channel. A field left out stays as it is. `settings` replaces all, a key of `secret` that is left out stays and one sent as `null` is removed. The type does not change.
@@ -20292,6 +20310,62 @@ func (e *ModelCardAccessLevel) UnmarshalJSON(b []byte) error {
 }
 
 func (e ModelCardAccessLevel) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. Whose connections the Pods of a network accept: `ISOLATED` (the members of the network) or `PROJECT` (the members of the network and the other kernels of its project).
+type NetworkAllowedScope string
+
+const (
+	NetworkAllowedScopeIsolated NetworkAllowedScope = "ISOLATED"
+	NetworkAllowedScopeProject  NetworkAllowedScope = "PROJECT"
+)
+
+var AllNetworkAllowedScope = []NetworkAllowedScope{
+	NetworkAllowedScopeIsolated,
+	NetworkAllowedScopeProject,
+}
+
+func (e NetworkAllowedScope) IsValid() bool {
+	switch e {
+	case NetworkAllowedScopeIsolated, NetworkAllowedScopeProject:
+		return true
+	}
+	return false
+}
+
+func (e NetworkAllowedScope) String() string {
+	return string(e)
+}
+
+func (e *NetworkAllowedScope) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = NetworkAllowedScope(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid NetworkAllowedScope", str)
+	}
+	return nil
+}
+
+func (e NetworkAllowedScope) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *NetworkAllowedScope) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e NetworkAllowedScope) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

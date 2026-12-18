@@ -37,7 +37,7 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (network.Network, err
 	if err != nil {
 		return network.Network{}, err
 	}
-	created, err := c.s.q.CreateNetwork(ctx, tx, sqlgen.CreateNetworkParams{Name: c.in.Name, Driver: driver, ProjectID: c.in.ProjectID})
+	created, err := c.s.q.CreateNetwork(ctx, tx, sqlgen.CreateNetworkParams{Name: c.in.Name, Driver: driver, AllowedScope: string(c.in.Scope()), ProjectID: c.in.ProjectID})
 	if err != nil {
 		return network.Network{}, db.TranslateError(err, network.Type(), errcode.Create)
 	}
@@ -104,7 +104,7 @@ func (c createSpec) CreatedIn(network.Network) []entity.RuntimeID {
 
 func (createSpec) Preconditions() []row.Precondition { return nil }
 
-// updateSpec is the row.Updater of the name. A network whose purge is requested, and the network
+// updateSpec is the row.Updater of the name and the allowed scope. A network whose purge is requested, and the network
 // of a session, are not updated: the statement skips them and the guards name the conflict.
 type updateSpec struct {
 	s  *Store
@@ -116,6 +116,9 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[network.
 	p := sqlgen.UpdateNetworkParams{ID: u.id}
 	if u.in.Name != nil {
 		p.Name = pgtype.Text{String: *u.in.Name, Valid: true}
+	}
+	if u.in.AllowedScope != nil {
+		p.AllowedScope = pgtype.Text{String: string(*u.in.AllowedScope), Valid: true}
 	}
 	r, found, err := db.Optional(u.s.q.UpdateNetwork(ctx, tx, p))
 	if err != nil {

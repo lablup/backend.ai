@@ -354,6 +354,12 @@ func (r *Runtime) create(ctx context.Context, req session.KernelRequest) error {
 		return err
 	}
 	ns := r.opts.Namespace
+	// A kernel Pod never runs before the base policies hold: without them it accepts every connection.
+	if !r.opts.DisableNetworkIsolation {
+		if err := r.ensureBasePolicies(ctx); err != nil {
+			return err
+		}
+	}
 	if isBatch(req) {
 		job, err := r.job(ctx, req, p, hasPull)
 		if err != nil {

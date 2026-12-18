@@ -6,6 +6,14 @@ enum NetworkDesiredState {
 }
 
 """
+Added in 27.01.0. Whose connections the Pods of a network accept: `ISOLATED` (the members of the network) or `PROJECT` (the members of the network and the other kernels of its project).
+"""
+enum NetworkAllowedScope {
+  ISOLATED
+  PROJECT
+}
+
+"""
 Added in 27.01.0. The state of a network: `CREATING`, `READY`, `FAILED` or `PURGING`. The worker sets it.
 """
 enum NetworkState {
@@ -51,6 +59,10 @@ type Network implements Node {
   Name of the driver in the server settings. Fixed when the network is created.
   """
   driver: String!
+  """
+  Whose connections the Pods of the network accept. `ISOLATED` by default.
+  """
+  allowedScope: NetworkAllowedScope!
   """
   UUID of the project.
   """
@@ -222,6 +234,10 @@ input CreateNetworkInput {
   UUID of the resource group whose default network driver the network is made with. It must be an active resource group related to the project and its domain that has a network driver. With none, the first such resource group of the project (the default one first, then by name).
   """
   resourceGroupId: UUID = null
+  """
+  Whose connections the Pods of the network accept. With none, `ISOLATED`.
+  """
+  allowedScope: NetworkAllowedScope = null
 }
 
 """
@@ -232,6 +248,10 @@ input UpdateNetworkInput {
   New name. 1 to 128 characters.
   """
   name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=128")
+  """
+  New allowed scope.
+  """
+  allowedScope: NetworkAllowedScope = null
 }
 
 """

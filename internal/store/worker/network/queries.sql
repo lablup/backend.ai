@@ -174,7 +174,7 @@ ORDER BY n.id
 LIMIT @lim;
 
 -- name: NetworksOf :many
-SELECT n.id, n.name, n.driver
+SELECT n.id, n.name, n.driver, n.allowed_scope, n.project_id
 FROM networks n
 WHERE n.id = ANY(@ids::uuid[]);
 

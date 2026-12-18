@@ -107,7 +107,7 @@ func searchColumns() []schema.AnyCol {
 		schema.ExecutionEnvironmentsGpuDriver, schema.ExecutionEnvironmentsGpuDeviceClass, schema.ExecutionEnvironmentsGpuMemoryCapacity,
 		schema.ExecutionEnvironmentsGpuDeviceAttributes, schema.ExecutionEnvironmentsEntrypointImage,
 		schema.ExecutionEnvironmentsKernelServiceAccount, schema.ExecutionEnvironmentsVolumePvcPrefix, schema.ExecutionEnvironmentsClusterDomain,
-		schema.ExecutionEnvironmentsDisablePodGroups,
+		schema.ExecutionEnvironmentsDisablePodGroups, schema.ExecutionEnvironmentsNetworkIsolation, schema.ExecutionEnvironmentsGatewayNamespace,
 	}
 }
 
@@ -120,7 +120,7 @@ func (scanner) Scan(r search.Row) (executionenvironment.ExecutionEnvironment, er
 	var kind string
 	var attributes []byte
 	if err := r.Scan(&v.ID, &v.Name, &kind, &v.APIAddress, &v.CABundle, &v.CredentialID, &v.Namespace, &v.ResourceGroupID, &v.DataGID, &v.NodePoolLabel, &created, &updated,
-		&v.GPUDriver, &v.GPUDeviceClass, &v.GPUMemoryCapacity, &attributes, &v.EntrypointImage, &v.KernelServiceAccount, &v.VolumePVCPrefix, &v.ClusterDomain, &v.DisablePodGroups); err != nil {
+		&v.GPUDriver, &v.GPUDeviceClass, &v.GPUMemoryCapacity, &attributes, &v.EntrypointImage, &v.KernelServiceAccount, &v.VolumePVCPrefix, &v.ClusterDomain, &v.DisablePodGroups, &v.NetworkIsolation, &v.GatewayNamespace); err != nil {
 		return executionenvironment.ExecutionEnvironment{}, err
 	}
 	var err error

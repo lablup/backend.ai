@@ -8,6 +8,7 @@ const (
 	LabelKernel   = "backend.ai/kernel-id"
 	LabelRole     = "backend.ai/kernel-role"
 	LabelNetwork  = "backend.ai/network-id"
+	LabelProject  = "backend.ai/project-id"
 	LabelRegistry = "backend.ai/registry-id"
 	// LabelKernelPrefix is put before the id of a kernel to make the label a PodGroup carries for
 	// each kernel of its session.
@@ -24,13 +25,15 @@ const (
 
 // The values of LabelKind.
 const (
-	KindEnviron   = "environ"
-	KindPullKey   = "pull-secret"
-	KindClaim     = "resource-claim"
-	KindPodGroup  = "pod-group"
-	KindPod       = "pod"
-	KindJob       = "job"
-	KindNetwork   = "network"
+	KindEnviron  = "environ"
+	KindPullKey  = "pull-secret"
+	KindClaim    = "resource-claim"
+	KindPodGroup = "pod-group"
+	KindPod      = "pod"
+	KindJob      = "job"
+	KindNetwork  = "network"
+	// KindPolicy is a NetworkPolicy of the runtime.
+	KindPolicy    = "network-policy"
 	containerName = "kernel"
 )
 

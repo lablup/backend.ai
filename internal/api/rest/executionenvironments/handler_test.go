@@ -119,3 +119,30 @@ func TestTheResponseHoldsTheSettings(t *testing.T) {
 		t.Fatalf("response = %+v", out)
 	}
 }
+
+func TestTheNetworkIsolationIsOnByDefaultAndTheGatewayNamespaceIsKept(t *testing.T) {
+	ops := &captureOps{}
+	ns, off := "gateways", false
+	_, err := (&Handler{ops: ops}).AdminCreateExecutionEnvironment(t.Context(), gen.AdminCreateExecutionEnvironmentRequestObject{Body: &gen.CreateExecutionEnvironmentInput{
+		Name: "local", Kind: "fake", ResourceGroupId: uuid.Must(uuid.NewV7()), GatewayNamespace: &ns,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := ops.created; !c.NetworkIsolation || c.GatewayNamespace == nil || *c.GatewayNamespace != ns {
+		t.Fatalf("create input = %+v, want the isolation on and the namespace", c.Settings)
+	}
+	if _, err = (&Handler{ops: ops}).AdminCreateExecutionEnvironment(t.Context(), gen.AdminCreateExecutionEnvironmentRequestObject{Body: &gen.CreateExecutionEnvironmentInput{
+		Name: "local", Kind: "fake", ResourceGroupId: uuid.Must(uuid.NewV7()), NetworkIsolation: &off,
+	}}); err != nil || ops.created.NetworkIsolation {
+		t.Fatalf("create input = %+v, %v, want the isolation off", ops.created.Settings, err)
+	}
+	in, err := updateInput(gen.UpdateExecutionEnvironmentInput{NetworkIsolation: &off, GatewayNamespace: patch.Null[string]()})
+	if err != nil || in.NetworkIsolation == nil || *in.NetworkIsolation || !in.GatewayNamespace.IsNull() {
+		t.Fatalf("update input = %+v, %v, want the isolation off and the namespace cleared", in.SettingsUpdate, err)
+	}
+	out := response(executionenvironment.ExecutionEnvironment{Settings: executionenvironment.Settings{NetworkIsolation: true, GatewayNamespace: &ns}})
+	if !out.NetworkIsolation || out.GatewayNamespace == nil || *out.GatewayNamespace != ns {
+		t.Fatalf("response = %+v", out)
+	}
+}

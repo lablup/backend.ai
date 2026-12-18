@@ -28,22 +28,24 @@ func (q *Queries) CountNetworksOfProject(ctx context.Context, db DBTX, projectID
 }
 
 const createNetwork = `-- name: CreateNetwork :one
-INSERT INTO networks AS n (name, driver, project_id, state, state_changed_at)
-VALUES ($1, $2, $3, 'creating', now())
-RETURNING n.id, n.name, n.driver, n.project_id, (SELECT p.domain_id FROM projects p WHERE p.id = n.project_id) AS domain_id,
+INSERT INTO networks AS n (name, driver, allowed_scope, project_id, state, state_changed_at)
+VALUES ($1, $2, $3, $4, 'creating', now())
+RETURNING n.id, n.name, n.driver, n.allowed_scope, n.project_id, (SELECT p.domain_id FROM projects p WHERE p.id = n.project_id) AS domain_id,
     n.state, COALESCE(n.desired_state, '')::text AS desired_state, n.created_at, n.updated_at
 `
 
 type CreateNetworkParams struct {
-	Name      string
-	Driver    string
-	ProjectID entity.ProjectID
+	Name         string
+	Driver       string
+	AllowedScope string
+	ProjectID    entity.ProjectID
 }
 
 type CreateNetworkRow struct {
 	ID           entity.NetworkID
 	Name         string
 	Driver       string
+	AllowedScope string
 	ProjectID    entity.ProjectID
 	DomainID     entity.DomainID
 	State        string
@@ -53,12 +55,18 @@ type CreateNetworkRow struct {
 }
 
 func (q *Queries) CreateNetwork(ctx context.Context, db DBTX, arg CreateNetworkParams) (CreateNetworkRow, error) {
-	row := db.QueryRow(ctx, createNetwork, arg.Name, arg.Driver, arg.ProjectID)
+	row := db.QueryRow(ctx, createNetwork,
+		arg.Name,
+		arg.Driver,
+		arg.AllowedScope,
+		arg.ProjectID,
+	)
 	var i CreateNetworkRow
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
 		&i.Driver,
+		&i.AllowedScope,
 		&i.ProjectID,
 		&i.DomainID,
 		&i.State,
@@ -99,7 +107,7 @@ func (q *Queries) DomainsOfProjects(ctx context.Context, db DBTX, projectIds []u
 }
 
 const getNetwork = `-- name: GetNetwork :one
-SELECT n.id, n.name, n.driver, n.project_id, (SELECT p.domain_id FROM projects p WHERE p.id = n.project_id) AS domain_id,
+SELECT n.id, n.name, n.driver, n.allowed_scope, n.project_id, (SELECT p.domain_id FROM projects p WHERE p.id = n.project_id) AS domain_id,
     n.state, COALESCE(n.desired_state, '')::text AS desired_state, n.created_at, n.updated_at
 FROM networks n
 WHERE n.id = $1
@@ -109,6 +117,7 @@ type GetNetworkRow struct {
 	ID           entity.NetworkID
 	Name         string
 	Driver       string
+	AllowedScope string
 	ProjectID    entity.ProjectID
 	DomainID     entity.DomainID
 	State        string
@@ -124,6 +133,7 @@ func (q *Queries) GetNetwork(ctx context.Context, db DBTX, id entity.NetworkID) 
 		&i.ID,
 		&i.Name,
 		&i.Driver,
+		&i.AllowedScope,
 		&i.ProjectID,
 		&i.DomainID,
 		&i.State,
@@ -146,7 +156,7 @@ func (q *Queries) IsOwnedNetwork(ctx context.Context, db DBTX, id entity.Network
 }
 
 const lockNetwork = `-- name: LockNetwork :one
-SELECT n.id, n.name, n.driver, n.project_id, (SELECT p.domain_id FROM projects p WHERE p.id = n.project_id) AS domain_id,
+SELECT n.id, n.name, n.driver, n.allowed_scope, n.project_id, (SELECT p.domain_id FROM projects p WHERE p.id = n.project_id) AS domain_id,
     n.state, COALESCE(n.desired_state, '')::text AS desired_state, n.created_at, n.updated_at
 FROM networks n
 WHERE n.id = $1
@@ -157,6 +167,7 @@ type LockNetworkRow struct {
 	ID           entity.NetworkID
 	Name         string
 	Driver       string
+	AllowedScope string
 	ProjectID    entity.ProjectID
 	DomainID     entity.DomainID
 	State        string
@@ -172,6 +183,7 @@ func (q *Queries) LockNetwork(ctx context.Context, db DBTX, id entity.NetworkID)
 		&i.ID,
 		&i.Name,
 		&i.Driver,
+		&i.AllowedScope,
 		&i.ProjectID,
 		&i.DomainID,
 		&i.State,
@@ -265,7 +277,7 @@ const requestPurgeNetwork = `-- name: RequestPurgeNetwork :one
 UPDATE networks AS n
 SET desired_state = 'purged', updated_at = now()
 WHERE n.id = $1 AND n.desired_state IS NULL
-RETURNING n.id, n.name, n.driver, n.project_id, (SELECT p.domain_id FROM projects p WHERE p.id = n.project_id) AS domain_id,
+RETURNING n.id, n.name, n.driver, n.allowed_scope, n.project_id, (SELECT p.domain_id FROM projects p WHERE p.id = n.project_id) AS domain_id,
     n.state, COALESCE(n.desired_state, '')::text AS desired_state, n.created_at, n.updated_at
 `
 
@@ -273,6 +285,7 @@ type RequestPurgeNetworkRow struct {
 	ID           entity.NetworkID
 	Name         string
 	Driver       string
+	AllowedScope string
 	ProjectID    entity.ProjectID
 	DomainID     entity.DomainID
 	State        string
@@ -288,6 +301,7 @@ func (q *Queries) RequestPurgeNetwork(ctx context.Context, db DBTX, id entity.Ne
 		&i.ID,
 		&i.Name,
 		&i.Driver,
+		&i.AllowedScope,
 		&i.ProjectID,
 		&i.DomainID,
 		&i.State,
@@ -301,21 +315,24 @@ func (q *Queries) RequestPurgeNetwork(ctx context.Context, db DBTX, id entity.Ne
 const updateNetwork = `-- name: UpdateNetwork :one
 UPDATE networks AS n
 SET name = COALESCE($1::varchar, n.name),
+    allowed_scope = COALESCE($2::varchar, n.allowed_scope),
     updated_at = now()
-WHERE n.id = $2 AND n.desired_state IS NULL AND n.owner_session_id IS NULL
-RETURNING n.id, n.name, n.driver, n.project_id, (SELECT p.domain_id FROM projects p WHERE p.id = n.project_id) AS domain_id,
+WHERE n.id = $3 AND n.desired_state IS NULL AND n.owner_session_id IS NULL
+RETURNING n.id, n.name, n.driver, n.allowed_scope, n.project_id, (SELECT p.domain_id FROM projects p WHERE p.id = n.project_id) AS domain_id,
     n.state, COALESCE(n.desired_state, '')::text AS desired_state, n.created_at, n.updated_at
 `
 
 type UpdateNetworkParams struct {
-	Name pgtype.Text
-	ID   entity.NetworkID
+	Name         pgtype.Text
+	AllowedScope pgtype.Text
+	ID           entity.NetworkID
 }
 
 type UpdateNetworkRow struct {
 	ID           entity.NetworkID
 	Name         string
 	Driver       string
+	AllowedScope string
 	ProjectID    entity.ProjectID
 	DomainID     entity.DomainID
 	State        string
@@ -325,12 +342,13 @@ type UpdateNetworkRow struct {
 }
 
 func (q *Queries) UpdateNetwork(ctx context.Context, db DBTX, arg UpdateNetworkParams) (UpdateNetworkRow, error) {
-	row := db.QueryRow(ctx, updateNetwork, arg.Name, arg.ID)
+	row := db.QueryRow(ctx, updateNetwork, arg.Name, arg.AllowedScope, arg.ID)
 	var i UpdateNetworkRow
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
 		&i.Driver,
+		&i.AllowedScope,
 		&i.ProjectID,
 		&i.DomainID,
 		&i.State,

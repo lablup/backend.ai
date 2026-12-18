@@ -13,7 +13,9 @@ import (
 type Networks struct{ rt *Runtime }
 
 // CreateNetwork creates the headless Service `n-<network id>` that resolves the names of the
-// Pods which name it as their subdomain, ready or not.
+// Pods which name it as their subdomain, ready or not, and the NetworkPolicy `np-<network id>`
+// that lets the Pods of the network connect to each other (and, for the scope project, the
+// kernel Pods of its project). A runtime with the network isolation off makes no policy.
 func (n *Networks) CreateNetwork(ctx context.Context, req network.Request) (network.Reply, error) {
 	r := n.rt
 	id := req.ID.String()
@@ -30,13 +32,33 @@ func (n *Networks) CreateNetwork(ctx context.Context, req network.Request) (netw
 	if err != nil {
 		return network.Reply{}, err
 	}
-	return networkReply(ensure(ctx, r.limit, r.client.CoreV1().Services(r.opts.Namespace), svc))
+	if err := ensure(ctx, r.limit, r.client.CoreV1().Services(r.opts.Namespace), svc); err != nil {
+		return networkReply(err)
+	}
+	return networkReply(r.convergePolicy(ctx, req))
 }
 
-// PurgeNetwork deletes the Service of the network. An absent Service is success.
+// RepairNetwork creates the network that is absent, and makes the NetworkPolicy of one that
+// exists what its allowed scope says.
+func (n *Networks) RepairNetwork(ctx context.Context, req network.Request) (network.Reply, error) {
+	r := n.rt
+	reports, err := n.Observe(ctx, []string{req.ID.String()})
+	if err != nil {
+		return network.Reply{}, err
+	}
+	if len(reports) == 1 && reports[0].State == network.ObservedCreated {
+		return networkReply(r.convergePolicy(ctx, req))
+	}
+	return n.CreateNetwork(ctx, req)
+}
+
+// PurgeNetwork deletes the Service and the NetworkPolicy of the network. An absent object is success.
 func (n *Networks) PurgeNetwork(ctx context.Context, name string) error {
 	r := n.rt
-	return remove(ctx, r.limit, drop(r.client.CoreV1().Services(r.opts.Namespace), serviceName(name)))
+	if err := remove(ctx, r.limit, drop(r.client.CoreV1().Services(r.opts.Namespace), serviceName(name))); err != nil {
+		return err
+	}
+	return remove(ctx, r.limit, drop(r.client.NetworkingV1().NetworkPolicies(r.opts.Namespace), policyName(name)))
 }
 
 // Observe returns the report of each network of names, from the cache.

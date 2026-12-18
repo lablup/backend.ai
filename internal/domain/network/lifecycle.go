@@ -105,6 +105,10 @@ type Request struct {
 	Name   string
 	Driver string
 	ID     entity.NetworkID
+	// ProjectID is the project of the network.
+	ProjectID entity.ProjectID
+	// AllowedScope is whose connections the network accepts.
+	AllowedScope AllowedScope
 }
 
 // Target names a network in the runtime.

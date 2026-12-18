@@ -98,9 +98,12 @@ type KernelRequest struct {
 	ClusterHostname  string
 	NetworkType      *NetworkType
 	NetworkID        *entity.NetworkID
-	UseSudo          bool
-	BootstrapScript  *string
-	StartupCommand   *string
+	// ProjectID is the project of the session. A runtime that isolates the kernels of a network
+	// reads it to let the kernels of a project reach each other.
+	ProjectID       entity.ProjectID
+	UseSudo         bool
+	BootstrapScript *string
+	StartupCommand  *string
 }
 
 // KernelReport is what the runtime knows of a kernel.

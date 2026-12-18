@@ -42,6 +42,8 @@ func toExecutionEnvironment(r sqlgen.ExecutionEnvironment) (executionenvironment
 	v.VolumePVCPrefix = textPtr(r.VolumePvcPrefix)
 	v.ClusterDomain = textPtr(r.ClusterDomain)
 	v.DisablePodGroups = r.DisablePodGroups
+	v.NetworkIsolation = r.NetworkIsolation
+	v.GatewayNamespace = textPtr(r.GatewayNamespace)
 	var err error
 	if v.GPUDeviceAttributes, err = executionenvironment.DecodeStringMap(r.GpuDeviceAttributes); err != nil {
 		return executionenvironment.ExecutionEnvironment{}, err
@@ -119,6 +121,8 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (executionenvironment
 		VolumePvcPrefix:      text(in.VolumePVCPrefix),
 		ClusterDomain:        text(in.ClusterDomain),
 		DisablePodGroups:     in.DisablePodGroups,
+		NetworkIsolation:     in.NetworkIsolation,
+		GatewayNamespace:     text(in.GatewayNamespace),
 	})
 	if err != nil {
 		return executionenvironment.ExecutionEnvironment{}, db.TranslateError(err, executionenvironment.Type(), errcode.Create)
@@ -194,8 +198,12 @@ func setSettings(p *sqlgen.UpdateExecutionEnvironmentParams, in executionenviron
 	p.ClearKernelServiceAccount, p.KernelServiceAccount = textPatch(in.KernelServiceAccount)
 	p.ClearVolumePvcPrefix, p.VolumePvcPrefix = textPatch(in.VolumePVCPrefix)
 	p.ClearClusterDomain, p.ClusterDomain = textPatch(in.ClusterDomain)
+	p.ClearGatewayNamespace, p.GatewayNamespace = textPatch(in.GatewayNamespace)
 	if in.DisablePodGroups != nil {
 		p.DisablePodGroups = pgtype.Bool{Bool: *in.DisablePodGroups, Valid: true}
+	}
+	if in.NetworkIsolation != nil {
+		p.NetworkIsolation = pgtype.Bool{Bool: *in.NetworkIsolation, Valid: true}
 	}
 	attributes, err := mapPatch(in.GPUDeviceAttributes)
 	if err != nil {
