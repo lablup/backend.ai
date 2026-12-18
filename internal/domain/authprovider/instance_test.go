@@ -174,3 +174,25 @@ func TestMergeSecret(t *testing.T) {
 		t.Errorf("SecretFields() = %v, %v", fields, err)
 	}
 }
+
+func TestAddressesOf(t *testing.T) {
+	const base = "https://api.example/api"
+	tests := []struct {
+		name                  string
+		base, slug            string
+		redirect, backchannel bool
+		want                  authprovider.Addresses
+	}{
+		{"redirect with a back-channel logout", base, "corp", true, true, authprovider.Addresses{
+			Callback: base + "/v2/auth/redirect/corp/callback", BackchannelLogout: base + "/v2/auth/redirect/corp/backchannel-logout"}},
+		{"redirect without a back-channel logout", base, "corp", true, false, authprovider.Addresses{Callback: base + "/v2/auth/redirect/corp/callback"}},
+		{"a slug is escaped", base, "a b", true, false, authprovider.Addresses{Callback: base + "/v2/auth/redirect/a%20b/callback"}},
+		{"not a redirect", base, "corp", false, true, authprovider.Addresses{}},
+		{"no base", "", "corp", true, true, authprovider.Addresses{}},
+	}
+	for _, tt := range tests {
+		if got := authprovider.AddressesOf(tt.base, tt.slug, tt.redirect, tt.backchannel); got != tt.want {
+			t.Errorf("%s: %+v, want %+v", tt.name, got, tt.want)
+		}
+	}
+}

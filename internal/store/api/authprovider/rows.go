@@ -59,6 +59,8 @@ func (r instanceRows) withChildren(ctx context.Context, tx pgx.Tx, got sqlgen.Au
 	for _, p := range pairs {
 		v.GroupProjects = append(v.GroupProjects, authprovider.GroupProject{Group: p.GroupValue, ProjectID: p.ProjectID})
 	}
+	// The addresser configures the plugin of the kind for each row it is given: a read of N rows
+	// does N configurations and decrypts N secrets, and caches nothing.
 	v.Addresses = r.s.addresser.Addresses(v.Kind, v.Slug, v.Settings, plain)
 	return v, nil
 }

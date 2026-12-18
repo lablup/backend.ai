@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/url"
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/authprovider"
@@ -122,9 +121,10 @@ func NewAddresser(configurer Configurer, opts Options) (*Addresser, error) {
 	return a, nil
 }
 
-// Addresses returns the callback of a redirect method and, when the method receives it, the
-// back-channel logout. An instance with no public address, of a kind that is not registered or
-// that its plugin does not accept has none.
+// Addresses reads the form of the plugin of the kind and gives it to authprovider.AddressesOf.
+// An instance with no public address, of a kind that is not registered or that its plugin does
+// not accept has none. It configures the plugin on each call, once for each row a read
+// returns, and caches nothing.
 func (a *Addresser) Addresses(kind, slug string, settings entityext.Settings, secret json.RawMessage) authprovider.Addresses {
 	if a.base == "" {
 		return authprovider.Addresses{}
@@ -134,13 +134,5 @@ func (a *Addresser) Addresses(kind, slug string, settings entityext.Settings, se
 		a.log.Debug("no address for the login method instance", "slug", slug, "kind", kind, "error", err.Error())
 		return authprovider.Addresses{}
 	}
-	if !m.IsRedirect() {
-		return authprovider.Addresses{}
-	}
-	base := a.base + "/v2/auth/redirect/" + url.PathEscape(slug)
-	out := authprovider.Addresses{Callback: base + "/callback"}
-	if m.HasBackchannelLogout() {
-		out.BackchannelLogout = base + "/backchannel-logout"
-	}
-	return out
+	return authprovider.AddressesOf(a.base, slug, m.IsRedirect(), m.HasBackchannelLogout())
 }

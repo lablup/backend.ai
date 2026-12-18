@@ -45,7 +45,7 @@ func (s *authProviderSlot) build(d storeDeps) error {
 		return err
 	}
 	cfg := authConfigurer{registry: reg, env: newAuthPluginEnv()}
-	addresser, err := authproviderservice.NewAddresser(cfg, authproviderservice.Options{CallbackBase: callbackBase(d.publicURL)})
+	addresser, err := authproviderservice.NewAddresser(cfg, authproviderservice.Options{CallbackBase: callbackBase(d.publicURL), Logger: slog.Default()})
 	if err != nil {
 		return err
 	}

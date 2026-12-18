@@ -2,6 +2,7 @@ package authprovider
 
 import (
 	"encoding/json"
+	"net/url"
 	"slices"
 
 	"github.com/lablup/backend.ai/internal/domain/entityext"
@@ -90,4 +91,20 @@ func SecretFields(secret json.RawMessage) ([]string, error) {
 	}
 	slices.Sort(out)
 	return out, nil
+}
+
+// AddressesOf makes the addresses of an instance from base, the public address of the API
+// server with the path prefix of the API (https://api.example.com/api). A method that is not a
+// redirect has none, and the back-channel logout is given only to a method that receives it.
+// An empty base gives none.
+func AddressesOf(base, slug string, redirect, backchannel bool) Addresses {
+	if base == "" || !redirect {
+		return Addresses{}
+	}
+	prefix := base + "/v2/auth/redirect/" + url.PathEscape(slug)
+	out := Addresses{Callback: prefix + "/callback"}
+	if backchannel {
+		out.BackchannelLogout = prefix + "/backchannel-logout"
+	}
+	return out
 }
