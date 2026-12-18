@@ -11,7 +11,8 @@
 // Objects of a kernel, all with the management labels (session id, kernel id, object kind):
 //
 //   - PrepareKernel: the pull Secret of the registry (shared by the kernels of the registry, never
-//     replaced), a ResourceClaim for the accelerator slots, a PodGroup named by the session id for
+//     replaced; the runtime assembles its `.dockerconfigjson` from the login of the registry:
+//     one entry keyed by the host, or by `https://index.docker.io/v1/` for Docker Hub), a ResourceClaim for the accelerator slots, a PodGroup named by the session id for
 //     a session of several kernels (gang minCount = the kernel count), and last the environ
 //     Secret `env-<kernel id>`, which holds the environ and the bootstrap script and records the
 //     objects the kernel needs.

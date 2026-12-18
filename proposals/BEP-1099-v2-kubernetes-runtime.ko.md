@@ -42,6 +42,7 @@ Manager api 는 사용자, 컴포넌트, Envoy(ext_authz)의 요청을 받고 �
 |---|---|
 | Manager worker → kube-apiserver | 요청과 watch. 원격, NAT 클러스터는 설치가 준비한 경로(기성 proxy, VPN) |
 | 자격 증명 | 클러스터마다 ServiceAccount 의 만료 있는 token 또는 exec plugin(IAM). BEP-1065 로 암호화해 DB 에 두고 관리자가 교체, RoleBinding 삭제로 해지. 만료 전에 경고하고 만료되면 그 환경의 reconciler 가 멈춤. `pods/exec` 로 모든 커널에서 root 로 명령을 실행할 수 있는 권한 |
+| 실행 환경의 Kubernetes 필드 | 주소, CA, namespace, 노드 pool label, data gid 같은 Kubernetes 필드는 실행 환경의 등록 데이터이고 `internal/runtime/kubernetes` 와 그 조립 코드(`worker/kubernetesenv`, worker 조립)만 읽음. Machine 과 store 는 읽지 않고, store 는 registry 접근 값(host, 사용자, 비밀번호)을 Kubernetes 형식 없이 돌려주며 pull Secret 의 `.dockerconfigjson` 은 runtime 이 조립. `k8s.io` import 는 `internal/runtime/kubernetes` 안만 허용(`go tool lint run` 의 depguard) |
 | watch 담당 | 그 클러스터의 환경 lease 를 가진 Manager worker(BEP-1087). 관측 쓰기는 watch 와 `Observe` 모두 lease 의 `term` 과 resourceVersion 을 조건으로 함. lease 가 옮겨가면 목록 조회로 다시 맞춤. 클러스터 하나는 Manager worker 하나가 맡음 |
 | 커널 로그 | api 가 요청 row 를 기록하면 Manager worker 가 `pods/log` 로 가져와 크기 상한 안에서 DB 에 저장하고, client 는 조회로 결과를 받음. 보관 기간 후 삭제(BEP-1086) |
 | 클러스터 → Manager | Backend.AI 구성 요소가 여는 연결은 없음. Envoy 의 ext_authz, access log 와 metrics remote write 는 Manager 로 나감(BEP-1092, BEP-1097) |

@@ -10,6 +10,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/client-go/kubernetes"
 
+	"github.com/lablup/backend.ai/internal/domain/containerregistry"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
@@ -30,9 +31,9 @@ type AgentDirectory interface {
 
 // RegistryCredentials gives the credential a Pod pulls the image of a registry with.
 type RegistryCredentials interface {
-	// DockerConfigJSON returns the `.dockerconfigjson` of the registry, false for a registry
-	// that needs no credential.
-	DockerConfigJSON(ctx context.Context, id entity.ContainerRegistryID) ([]byte, bool, error)
+	// Login returns the access values of the registry, false for a registry that needs no
+	// credential.
+	Login(ctx context.Context, id entity.ContainerRegistryID) (containerregistry.Login, bool, error)
 }
 
 // Options tunes the runtime. A zero field has the default in its comment.
