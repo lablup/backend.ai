@@ -126,12 +126,27 @@ func checkDescription(op errcode.Operation, d *string) error {
 	return nil
 }
 
+// validDriverName reports whether the name matches ^[a-z0-9][a-z0-9._-]*$.
+func validDriverName(name string) bool {
+	for i, c := range name {
+		lower := c >= 'a' && c <= 'z'
+		digit := c >= '0' && c <= '9'
+		if !lower && !digit && (i == 0 || (c != '.' && c != '_' && c != '-')) {
+			return false
+		}
+	}
+	return name != ""
+}
+
 func checkNetworkDriver(op errcode.Operation, d *string) error {
 	if d == nil {
 		return nil
 	}
 	if n := utf8.RuneCountInString(*d); n < 1 || n > MaxNetworkDriverLength {
 		return invalid(op, fmt.Sprintf("network driver has %d characters, outside 1 to %d", n, MaxNetworkDriverLength))
+	}
+	if !validDriverName(*d) {
+		return invalid(op, "network driver is not a lowercase name of letters, digits, dot, underscore and hyphen")
 	}
 	return nil
 }

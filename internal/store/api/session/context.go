@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"maps"
 	"math/big"
 	"slices"
@@ -562,6 +563,10 @@ func (s *Store) settleReferences(ctx context.Context, tx pgx.Tx, in session.Crea
 	default:
 		c.networkType = session.NetworkVolatile
 		c.ownsNetwork = c.networkDriver != "" && c.plan.ClusterSize > 1
+		if c.networkDriver == "" && c.plan.ClusterSize > 1 {
+			slog.WarnContext(ctx, "the resource group names no network driver: the session gets no network of its own and its kernels do not resolve each other",
+				"session", c.plan.Name, "resource_group", c.resourceGroup.UUID())
+		}
 	}
 	if in.SessionGroupID != nil {
 		g, err := s.q.GetCreateSessionGroup(ctx, tx, *in.SessionGroupID)

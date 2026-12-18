@@ -20,8 +20,8 @@ const MaxNameLength = 128
 type Network struct {
 	ID   entity.NetworkID
 	Name string
-	// Driver is the name of the driver in the server settings. It is fixed when the network is
-	// created.
+	// Driver is the default network driver of the resource group the network was created with.
+	// It is fixed at the create; a session that joins the network does not check it.
 	Driver    string
 	ProjectID entity.ProjectID
 	// DomainID is the domain of the project.
@@ -116,9 +116,9 @@ func ErrNoDriver() error {
 }
 
 // ErrResourceGroupNotUsable is the error of a create that names a resource group that is not an
-// active resource group of the project.
+// active resource group of the project and its domain, or that names no network driver.
 func ErrResourceGroupNotUsable() error {
-	return invalid(errcode.Create, "the resource group is not an active resource group of the project")
+	return invalid(errcode.Create, "the resource group is not an active resource group of the project and its domain, or names no network driver")
 }
 
 // ErrOwned is the conflict of an operation on the network a session owns: the session makes it

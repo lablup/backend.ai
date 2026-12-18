@@ -22,6 +22,7 @@ type Fake struct {
 	RG       resourcegroup.ResourceGroup
 	Groups   []resourcegroup.ResourceGroup
 	Created  resourcegroup.CreateInput
+	Updated  resourcegroup.UpdateInput
 	Searched resourcegroup.SearchInput
 	// Aggregated is the input of the last GlobalAggregate; AggregateRes is its answer.
 	Aggregated   resourcegroup.AggregateInput
@@ -89,7 +90,8 @@ func (f *Fake) BulkGet(context.Context, []entity.ResourceGroupID) (query.Partial
 	return query.Partial[entity.ResourceGroupID, resourcegroup.ResourceGroup]{Successes: f.all()}, nil
 }
 
-func (f *Fake) Update(context.Context, entity.ResourceGroupID, resourcegroup.UpdateInput) (resourcegroup.ResourceGroup, error) {
+func (f *Fake) Update(_ context.Context, _ entity.ResourceGroupID, in resourcegroup.UpdateInput) (resourcegroup.ResourceGroup, error) {
+	f.Updated = in
 	return f.RG, nil
 }
 

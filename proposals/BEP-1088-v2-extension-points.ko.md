@@ -63,7 +63,7 @@ v2 의 plugin 종류마다 붙이는 방식이 정해지고, 운영자가 설정
 | 항목 | 두는 곳 |
 |---|---|
 | 노드에 묶인 구현(가속기)의 사용 목록과 순서 | `config` |
-| 기본 network driver | 자원 그룹의 `network_driver`(API 로 정함, 비면 network 를 만들지 않음). 사용할 수 있는 driver 는 worker 의 실행 환경이 정함 |
+| 기본 network driver | 자원 그룹의 `network_driver`(API 로 정함, 비면 network 를 만들지 않음). 이름은 형식만 검증하고 지금의 Kubernetes runtime 은 driver 를 보지 않음 |
 | `dir` | `config`. go-plugin 바이너리와 WASM 파일을 찾는 디렉터리 |
 | `sha256` | `config`. go-plugin 바이너리마다 기대하는 체크섬 |
 | 엔티티 row 의 entity extension 이름 | DB(BEP-1096) |

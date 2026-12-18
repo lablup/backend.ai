@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/lablup/backend.ai/internal/api/resourcegroupapi/resourcegroupapitest"
 	resourcegroupsrest "github.com/lablup/backend.ai/internal/api/rest/resourcegroups"
 	"github.com/lablup/backend.ai/internal/api/validate"
@@ -49,6 +51,32 @@ func TestCreateAnswersTheResourcesOfTheGroup(t *testing.T) {
 	info, _ := body["resource_info"].(map[string]any)
 	if capacity, _ := info["capacity"].([]any); len(capacity) != 1 {
 		t.Errorf("resource_info = %v", body["resource_info"])
+	}
+}
+
+func TestUpdateTellsOmittedSetAndNullNetworkDriverApart(t *testing.T) {
+	mux, f := newAPI(t)
+	id := "/" + uuid.Must(uuid.NewV7()).String()
+	for _, c := range []struct {
+		body               string
+		omitted, set, null bool
+	}{
+		{`{"is_active":true}`, true, false, false},
+		{`{"network_driver":"kubernetes"}`, false, true, false},
+		{`{"network_driver":null}`, false, false, true},
+	} {
+		if status, body := do(mux, http.MethodPatch, id, c.body); status != http.StatusOK {
+			t.Fatalf("body %s: status = %d, %v", c.body, status, body)
+		}
+		d := f.Updated.NetworkDriver
+		if d.IsOmitted() != c.omitted || d.IsSet() != c.set || d.IsNull() != c.null {
+			t.Errorf("body %s: omitted %v, set %v, null %v", c.body, d.IsOmitted(), d.IsSet(), d.IsNull())
+		}
+	}
+	for _, b := range []string{`{"network_driver":""}`} {
+		if status, _ := do(mux, http.MethodPatch, id, b); status != http.StatusBadRequest {
+			t.Errorf("body %s: status = %d, want 400", b, status)
+		}
 	}
 }
 

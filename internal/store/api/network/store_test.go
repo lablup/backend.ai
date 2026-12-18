@@ -155,6 +155,9 @@ func insertGroup(t *testing.T, pool *pgxpool.Pool, project entity.ProjectID, g g
 	if _, err := pool.Exec(t.Context(), `INSERT INTO project_resource_group_relations (project_id, resource_group_id) VALUES ($1, $2)`, project.UUID(), id); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO domain_resource_group_relations (domain_id, resource_group_id) SELECT domain_id, $2 FROM projects WHERE id = $1`, project.UUID(), id); err != nil {
+		t.Fatal(err)
+	}
 	return entity.NewID[entity.ResourceGroupKind](id)
 }
 
@@ -278,6 +281,27 @@ func TestCreateWithoutAResourceGroupTakesTheFirstActiveOne(t *testing.T) {
 	}
 	if n := e.create(t, "m"); n.Driver != "other" {
 		t.Errorf("driver = %q, want the next active group's other", n.Driver)
+	}
+}
+
+func TestCreateSkipsAGroupTheDomainDoesNotUse(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.pool.Exec(t.Context(), `DELETE FROM domain_resource_group_relations`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Create(e.admin, network.CreateInput{ProjectID: e.project, Name: "n"}); !errors.Is(err, errcode.InvalidInput) {
+		t.Errorf("a group the domain no longer uses = %v, want invalid input", err)
+	}
+}
+
+func TestCreateTakesAGroupWithADriverWhenTheDefaultHasNone(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE resource_groups SET network_driver = NULL WHERE is_default`); err != nil {
+		t.Fatal(err)
+	}
+	insertGroup(t, e.pool, e.project, groupRow{name: "z-other", driver: "other"})
+	if n := e.create(t, "n"); n.Driver != "other" {
+		t.Errorf("driver = %q, want the driver of the other group", n.Driver)
 	}
 }
 

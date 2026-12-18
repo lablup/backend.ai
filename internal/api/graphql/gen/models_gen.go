@@ -4242,7 +4242,7 @@ type CreateResourceGroupInput struct {
 	IsDefault *bool `json:"isDefault,omitempty"`
 	// Whether a session of the group uses the network of the host. The default is `false`.
 	UseHostNetwork *bool `json:"useHostNetwork,omitempty"`
-	// Name of the default network driver of the group, 1 to 64 characters. With none, a session of the group makes no network of its own.
+	// Name of the default network driver of the group, 1 to 64 characters of lowercase letters, digits, dot, underscore and hyphen, starting with a letter or digit. With none, a session of the group makes no network of its own.
 	NetworkDriver *string `json:"networkDriver,omitempty" validate:"omitempty,min=1,max=64"`
 	// UUID of the scheduling profile. With none, the default scheduling profile.
 	SchedulingProfileID *uuid.UUID `json:"schedulingProfileId,omitempty"`
@@ -16198,7 +16198,7 @@ type UpdateResourceGroupInput struct {
 	IsDefault *bool `json:"isDefault,omitempty"`
 	// Whether a session of the group uses the network of the host.
 	UseHostNetwork *bool `json:"useHostNetwork,omitempty"`
-	// Name of the default network driver, 1 to 64 characters. `null` clears it.
+	// Name of the default network driver, 1 to 64 characters of lowercase letters, digits, dot, underscore and hyphen, starting with a letter or digit. `null` clears it.
 	NetworkDriver graphql.Omittable[*string] `json:"networkDriver,omitempty" validate:"omitnil,min=1,max=64"`
 	// UUID of the scheduling profile (superadmin only).
 	SchedulingProfileID *uuid.UUID `json:"schedulingProfileId,omitempty"`

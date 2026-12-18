@@ -371,7 +371,7 @@ input CreateResourceGroupInput {
   """
   useHostNetwork: Boolean = null
   """
-  Name of the default network driver of the group, 1 to 64 characters. With none, a session of the group makes no network of its own.
+  Name of the default network driver of the group, 1 to 64 characters of lowercase letters, digits, dot, underscore and hyphen, starting with a letter or digit. With none, a session of the group makes no network of its own.
   """
   networkDriver: String = null @goTag(key: "validate", value: "omitempty,min=1,max=64")
   """
@@ -413,7 +413,7 @@ input UpdateResourceGroupInput {
   """
   useHostNetwork: Boolean = null
   """
-  Name of the default network driver, 1 to 64 characters. `null` clears it.
+  Name of the default network driver, 1 to 64 characters of lowercase letters, digits, dot, underscore and hyphen, starting with a letter or digit. `null` clears it.
   """
   networkDriver: String = null @goTag(key: "validate", value: "omitnil,min=1,max=64") @goField(omittable: true)
   """

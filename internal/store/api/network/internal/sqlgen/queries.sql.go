@@ -214,7 +214,10 @@ const networkDriverOfProject = `-- name: NetworkDriverOfProject :one
 SELECT rg.network_driver
 FROM resource_groups rg
 JOIN project_resource_group_relations pr ON pr.resource_group_id = rg.id AND pr.project_id = $1
-WHERE rg.is_active AND ($2::uuid IS NULL OR rg.id = $2::uuid)
+JOIN projects p ON p.id = pr.project_id
+JOIN domain_resource_group_relations dr ON dr.resource_group_id = rg.id AND dr.domain_id = p.domain_id
+WHERE rg.is_active AND rg.network_driver IS NOT NULL
+    AND ($2::uuid IS NULL OR rg.id = $2::uuid)
 ORDER BY rg.is_default DESC, rg.name
 LIMIT 1
 `
@@ -224,8 +227,9 @@ type NetworkDriverOfProjectParams struct {
 	ResourceGroupID uuid.NullUUID
 }
 
-// The default network driver of the resource group a network is created with: the named group, or
-// else the first active group of the project (the default group first, then by name).
+// The default network driver a network is created with: the named resource group, or else the
+// first active resource group that has a driver and is related to the project and its domain (the
+// default one first, then by name).
 func (q *Queries) NetworkDriverOfProject(ctx context.Context, db DBTX, arg NetworkDriverOfProjectParams) (pgtype.Text, error) {
 	row := db.QueryRow(ctx, networkDriverOfProject, arg.ProjectID, arg.ResourceGroupID)
 	var network_driver pgtype.Text

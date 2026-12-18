@@ -280,7 +280,7 @@ components:
           format: uuid
           type: string
         network_driver:
-          description: Name of the default network driver of the group, 1 to 64 characters. With none, a session of the group makes no network of its own.
+          description: Name of the default network driver of the group, 1 to 64 characters of lowercase letters, digits, dot, underscore and hyphen, starting with a letter or digit. With none, a session of the group makes no network of its own.
           maxLength: 64
           minLength: 1
           type: string
@@ -1273,7 +1273,7 @@ components:
           description: Whether the resource group is a public one.
           type: boolean
         network_driver:
-          description: Name of the default network driver, 1 to 64 characters. null clears it.
+          description: Name of the default network driver, 1 to 64 characters of lowercase letters, digits, dot, underscore and hyphen, starting with a letter or digit. null clears it.
           maxLength: 64
           minLength: 1
           nullable: true
