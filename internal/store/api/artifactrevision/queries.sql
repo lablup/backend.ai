@@ -20,11 +20,11 @@ FROM artifacts
 WHERE id = @id
 FOR SHARE;
 
--- name: GetConfiguredStorageNamespace :one
+-- name: GetDefaultStorageNamespace :one
 SELECT n.id
 FROM storage_namespaces n
 JOIN artifact_storages s ON s.id = n.artifact_storage_id
-WHERE s.name = @name
+WHERE s.is_default
 ORDER BY n.namespace, n.id
 LIMIT 1;
 

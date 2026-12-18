@@ -59,6 +59,7 @@ func artifactStorageNode(v artifactstorage.Storage) *gen.ArtifactStorage {
 		Type:             v.Type,
 		Settings:         v.Settings.JSON(),
 		StorageProxyName: v.StorageProxyName,
+		IsDefault:        v.IsDefault,
 		CreatedAt:        v.CreatedAt,
 		UpdatedAt:        v.UpdatedAt,
 	}
@@ -109,6 +110,9 @@ func artifactStorageUpdateInput(in gen.UpdateArtifactStorageInput) (artifactstor
 	}
 	if in.StorageProxyName != nil {
 		out.StorageProxyName = patch.Set(*in.StorageProxyName)
+	}
+	if in.IsDefault != nil {
+		out.IsDefault = patch.Set(*in.IsDefault)
 	}
 	if in.Settings != nil {
 		raw, err := artifactStorageJSON(errcode.Update, in.Settings)

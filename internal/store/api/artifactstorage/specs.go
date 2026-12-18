@@ -56,12 +56,18 @@ type createSpec struct {
 }
 
 func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (artifactstorage.Storage, error) {
+	if c.in.IsDefault {
+		if err := c.q.ClearDefaultArtifactStorage(ctx, tx, entity.ArtifactStorageID{}); err != nil {
+			return artifactstorage.Storage{}, db.TranslateError(err, artifactstorage.Type(), errcode.Create)
+		}
+	}
 	created, err := c.q.CreateArtifactStorage(ctx, tx, sqlgen.CreateArtifactStorageParams{
 		Name:             c.in.Name,
 		Type:             c.in.Type,
 		Settings:         c.settings.JSON(),
 		StorageProxyName: c.in.StorageProxyName,
 		CredentialID:     c.in.CredentialID,
+		IsDefault:        c.in.IsDefault,
 	})
 	if err != nil {
 		return artifactstorage.Storage{}, db.TranslateError(err, artifactstorage.Type(), errcode.Create)
@@ -115,6 +121,14 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[artifact
 			return row.Updated[artifactstorage.Storage]{}, err
 		}
 		p.CredentialID = &id
+	}
+	if v, ok := u.in.IsDefault.Get(); ok {
+		p.IsDefault = pgtype.Bool{Bool: v, Valid: true}
+		if v {
+			if err := s.q.ClearDefaultArtifactStorage(ctx, tx, u.id); err != nil {
+				return row.Updated[artifactstorage.Storage]{}, db.TranslateError(err, artifactstorage.Type(), errcode.Update)
+			}
+		}
 	}
 	r, err := s.q.UpdateArtifactStorage(ctx, tx, p)
 	if err != nil {

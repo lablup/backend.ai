@@ -94,7 +94,7 @@ func storageColumns() []schema.AnyCol {
 	return []schema.AnyCol{
 		schema.ArtifactStoragesID, schema.ArtifactStoragesName, schema.ArtifactStoragesType,
 		schema.ArtifactStoragesSettings, schema.ArtifactStoragesStorageProxyName,
-		schema.ArtifactStoragesCredentialID, schema.ArtifactStoragesCreatedAt, schema.ArtifactStoragesUpdatedAt,
+		schema.ArtifactStoragesCredentialID, schema.ArtifactStoragesCreatedAt, schema.ArtifactStoragesUpdatedAt, schema.ArtifactStoragesIsDefault,
 	}
 }
 
@@ -104,7 +104,7 @@ type storageScanner struct{}
 func (storageScanner) Scan(r search.Row) (artifactstorage.Storage, error) {
 	var v artifactstorage.Storage
 	var settings []byte
-	if err := r.Scan(&v.ID, &v.Name, &v.Type, &settings, &v.StorageProxyName, &v.CredentialID, &v.CreatedAt, &v.UpdatedAt); err != nil {
+	if err := r.Scan(&v.ID, &v.Name, &v.Type, &settings, &v.StorageProxyName, &v.CredentialID, &v.CreatedAt, &v.UpdatedAt, &v.IsDefault); err != nil {
 		return artifactstorage.Storage{}, err
 	}
 	s, err := entityext.NewSettings(settings)
@@ -128,6 +128,7 @@ func toStorage(r sqlgen.ArtifactStorage) (artifactstorage.Storage, error) {
 		Settings:         s,
 		StorageProxyName: r.StorageProxyName,
 		CredentialID:     r.CredentialID,
+		IsDefault:        r.IsDefault,
 		CreatedAt:        r.CreatedAt.Time,
 		UpdatedAt:        r.UpdatedAt.Time,
 	}, nil

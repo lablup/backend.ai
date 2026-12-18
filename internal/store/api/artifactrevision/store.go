@@ -29,9 +29,6 @@ type Deps struct {
 	Positions *writepos.Recorder
 	// Wakeup is told after the commit of a request that a reconciler has to act on.
 	Wakeup standard.Waker
-	// ArtifactStorage is the name of the artifact storage a revision is imported into when
-	// the request names no vfolder. Empty has no such storage.
-	ArtifactStorage string
 }
 
 // Store runs the operations of the artifact revision. Build it with New.
@@ -39,7 +36,6 @@ type Store struct {
 	std      standard.Env
 	gate     *rbacstore.Gate
 	history  *history.Writer
-	storage  string
 	q        *sqlgen.Queries
 	spec     *search.Spec
 	searcher *search.Searcher[artifactrevision.Revision]
@@ -76,7 +72,6 @@ func New(d Deps) (*Store, error) {
 		std:      standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup},
 		gate:     d.Gate,
 		history:  d.History,
-		storage:  d.ArtifactStorage,
 		q:        sqlgen.New(),
 		spec:     spec,
 		searcher: search.New(spec, revisionScanner{}),

@@ -91,7 +91,7 @@ type Revision struct {
 // ImportInput is the input of an import request.
 type ImportInput struct {
 	// TargetVFolderID is the vfolder to import into; nil imports into the storage namespace
-	// of the configured storage.
+	// of the default artifact storage.
 	TargetVFolderID *entity.VFolderID
 	StoragePrefix   *string
 	Force           bool
@@ -209,7 +209,7 @@ func ValidateBulkIDs(op errcode.Operation, ids []entity.ArtifactRevisionID) erro
 	return nil
 }
 
-// NoStorageError is the error of an import with no vfolder when no storage is configured.
+// NoStorageError is the error of an import with no vfolder when no artifact storage is the default.
 func NoStorageError() error {
 	return invalid(errcode.Update, "no storage namespace is configured: give a target vfolder")
 }

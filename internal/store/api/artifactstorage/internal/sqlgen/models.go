@@ -18,4 +18,5 @@ type ArtifactStorage struct {
 	CredentialID     *entity.CredentialID
 	CreatedAt        pgtype.Timestamptz
 	UpdatedAt        pgtype.Timestamptz
+	IsDefault        bool
 }

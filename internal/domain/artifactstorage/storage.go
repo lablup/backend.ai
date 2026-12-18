@@ -35,8 +35,10 @@ type Storage struct {
 	StorageProxyName string
 	// CredentialID is nil for a storage with no credential.
 	CredentialID *entity.CredentialID
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	// IsDefault marks the storage an import with no vfolder goes to. At most one storage has it.
+	IsDefault bool
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 // Type is the entity type of an artifact storage.
@@ -49,6 +51,8 @@ type CreateInput struct {
 	Settings         json.RawMessage
 	StorageProxyName string
 	CredentialID     *entity.CredentialID
+	// IsDefault makes the storage the default one; the mark of the former default goes.
+	IsDefault bool
 }
 
 // Validate checks the lengths of the input. The entity extension checks the settings.
@@ -69,17 +73,20 @@ type UpdateInput struct {
 	Settings         patch.Value[json.RawMessage]
 	StorageProxyName patch.Value[string]
 	CredentialID     patch.Value[entity.CredentialID]
+	// IsDefault true makes the storage the default one and takes the mark from the former
+	// default; false removes the mark.
+	IsDefault patch.Value[bool]
 }
 
 // IsEmpty reports whether the input changes nothing.
 func (in UpdateInput) IsEmpty() bool {
-	return in.Name.IsOmitted() && in.Settings.IsOmitted() && in.StorageProxyName.IsOmitted() && in.CredentialID.IsOmitted()
+	return in.Name.IsOmitted() && in.Settings.IsOmitted() && in.StorageProxyName.IsOmitted() && in.CredentialID.IsOmitted() && in.IsDefault.IsOmitted()
 }
 
-// Validate checks the input. The name, the settings and the proxy name cannot be null.
+// Validate checks the input. The name, the settings, the proxy name and is_default cannot be null.
 func (in UpdateInput) Validate() error {
-	if in.Name.IsNull() || in.Settings.IsNull() || in.StorageProxyName.IsNull() {
-		return invalid(errcode.Update, "name, settings and storage_proxy_name of an artifact storage cannot be null")
+	if in.Name.IsNull() || in.Settings.IsNull() || in.StorageProxyName.IsNull() || in.IsDefault.IsNull() {
+		return invalid(errcode.Update, "name, settings, storage_proxy_name and is_default of an artifact storage cannot be null")
 	}
 	if v, ok := in.Name.Get(); ok {
 		if err := checkLength(errcode.Update, "name", v, MaxNameLength); err != nil {

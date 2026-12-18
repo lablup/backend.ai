@@ -48,7 +48,7 @@ func (r *mutationResolver) AdminCreateArtifactStorage(ctx context.Context, input
 	if err != nil {
 		return nil, err
 	}
-	in := artifactstorage.CreateInput{Name: input.Name, Type: input.Type, Settings: settings, StorageProxyName: input.StorageProxyName}
+	in := artifactstorage.CreateInput{Name: input.Name, Type: input.Type, Settings: settings, StorageProxyName: input.StorageProxyName, IsDefault: input.IsDefault}
 	if input.CredentialID != nil {
 		id := entity.NewID[entity.CredentialKind](*input.CredentialID)
 		in.CredentialID = &id

@@ -64,9 +64,6 @@ type Options struct {
 	// MetricStoreURL is the address of the Prometheus query API a metric preset runs against,
 	// such as http://prometheus:9090. Empty means a metric preset run fails as not configured.
 	MetricStoreURL string
-	// ArtifactStorage is the name of the storage an artifact revision is imported to when the
-	// request names no vfolder.
-	ArtifactStorage string
 	// NetworkDriver is the name of the default network driver a network is created with.
 	// Temporary: the config file of BEP-1088 will hold it. Empty means the creation of a
 	// network is invalid.
@@ -89,7 +86,6 @@ type Completed struct {
 	lastUsedInterval  time.Duration
 	secrets           *secret.Pool
 	metrics           metricpresetservice.MetricStore
-	artifactStorage   string
 	networkDriver     string
 	storageProxies    *vfolderservice.Registry
 }
@@ -167,7 +163,6 @@ func (o Options) Complete() (Completed, error) {
 		lastUsedInterval:  o.LastUsedInterval,
 		secrets:           secrets,
 		metrics:           metrics,
-		artifactStorage:   o.ArtifactStorage,
 		networkDriver:     o.NetworkDriver,
 		storageProxies:    proxies,
 	}, nil
@@ -205,10 +200,8 @@ type Server struct {
 	metrics metricpresetservice.MetricStore
 	// registry calls the container registries.
 	registry registryclient.Client
-	// artifactStorage is the name of the storage artifacts are imported to by default.
-	artifactStorage string
-	http            *http.Server
-	addr            string
+	http     *http.Server
+	addr     string
 	// networkDriver is the name of the network driver a network is created with.
 	networkDriver string
 	// storageProxies are the Storage Proxies a file token is issued for.
@@ -242,7 +235,6 @@ func New(ctx context.Context, c Completed) (*Server, error) {
 		secrets:           c.secrets,
 		metrics:           c.metrics,
 		registry:          containerregistryservice.New(containerregistryservice.Options{}),
-		artifactStorage:   c.artifactStorage,
 		networkDriver:     c.networkDriver,
 		storageProxies:    c.storageProxies,
 		http:              &http.Server{ReadHeaderTimeout: c.readHeaderTimeout},
@@ -298,7 +290,7 @@ func (s *Server) Start(ctx context.Context) error {
 	s.stores, err = newStores(storeDeps{
 		pools: s.pools, gate: s.gate, positions: s.positions, wake: s.wakeup,
 		registries: regs.switchables(), entityExtNotifier: s.entityExtNotifier,
-		secrets: s.secrets, metrics: s.metrics, artifactStorage: s.artifactStorage, networkDriver: s.networkDriver,
+		secrets: s.secrets, metrics: s.metrics, networkDriver: s.networkDriver,
 		storageProxies: s.storageProxies,
 		registry:       s.registry,
 	})

@@ -161,6 +161,9 @@ type ArtifactStorage struct {
 	// Id UUID of the artifact storage.
 	Id openapi_types.UUID `json:"id"`
 
+	// IsDefault Whether an artifact import with no vfolder goes to this storage. At most one storage is the default.
+	IsDefault bool `json:"is_default"`
+
 	// Name Name of the artifact storage, unique across the system.
 	Name string `json:"name"`
 
@@ -328,6 +331,9 @@ type ArtifactStorageTypeList struct {
 type CreateArtifactStorageInput struct {
 	// CredentialId UUID of the credential. A credential type the entity extension does not take is rejected.
 	CredentialId *openapi_types.UUID `json:"credential_id,omitempty"`
+
+	// IsDefault Make this the default storage of an artifact import with no vfolder. The mark of the former default goes. Left out, it is false.
+	IsDefault *bool `json:"is_default,omitempty"`
 
 	// Name Name, 1 to 256 characters, unique across the system.
 	Name string `json:"name" validate:"min=1,max=256"`
@@ -646,6 +652,9 @@ type UUIDFilter struct {
 type UpdateArtifactStorageInput struct {
 	// CredentialId UUID of the credential. null detaches it.
 	CredentialId patch.Value[string] `json:"credential_id,omitzero"`
+
+	// IsDefault true makes this the default storage of an artifact import with no vfolder and takes the mark from the former default. false removes the mark.
+	IsDefault *bool `json:"is_default,omitempty"`
 
 	// Name New name, 1 to 256 characters.
 	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=256"`

@@ -4349,6 +4349,10 @@ type ArtifactStorage implements Node {
   """
   credentialId: UUID
   """
+  Whether an artifact import with no vfolder goes to this storage. At most one storage is the default.
+  """
+  isDefault: Boolean!
+  """
   Time the artifact storage was created.
   """
   createdAt: DateTime!
@@ -6275,6 +6279,10 @@ input CreateArtifactStorageInput {
   UUID of the credential. A credential type the entity extension does not take is rejected.
   """
   credentialId: UUID = null
+  """
+  Make this the default storage of an artifact import with no vfolder. The mark of the former default goes.
+  """
+  isDefault: Boolean! = false
 }
 
 """
@@ -11538,7 +11546,7 @@ Added in 27.01.0. Input for requesting the import of an artifact revision.
 """
 input ImportArtifactRevisionInput {
   """
-  UUID of the vfolder to import into. Left out, the files go to the storage namespace of the configured storage.
+  UUID of the vfolder to import into. Left out, the files go to the storage namespace of the default artifact storage.
   """
   targetVfolderId: UUID = null
   """
@@ -26770,6 +26778,10 @@ input UpdateArtifactStorageInput {
   UUID of the credential. `null` detaches it.
   """
   credentialId: UUID = null
+  """
+  `true` makes this the default storage of an artifact import with no vfolder and takes the mark from the former default. `false` removes the mark.
+  """
+  isDefault: Boolean = null
 }
 
 """

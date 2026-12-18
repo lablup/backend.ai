@@ -23,6 +23,9 @@ components:
           type: string
           format: uuid
           nullable: true
+        is_default:
+          description: Whether an artifact import with no vfolder goes to this storage. At most one storage is the default.
+          type: boolean
         created_at:
           description: Time the artifact storage was created.
           type: string
@@ -37,6 +40,7 @@ components:
         - type
         - settings
         - storage_proxy_name
+        - is_default
         - created_at
         - updated_at
       type: object
@@ -162,6 +166,9 @@ components:
           description: UUID of the credential. A credential type the entity extension does not take is rejected.
           type: string
           format: uuid
+        is_default:
+          description: Make this the default storage of an artifact import with no vfolder. The mark of the former default goes. Left out, it is false.
+          type: boolean
       required:
         - name
         - type
@@ -197,6 +204,9 @@ components:
             path: github.com/lablup/backend.ai/internal/domain/patch
           x-go-type-skip-optional-pointer: true
           x-omitzero: true
+        is_default:
+          description: true makes this the default storage of an artifact import with no vfolder and takes the mark from the former default. false removes the mark.
+          type: boolean
       type: object
     PartialBulkUpdateArtifactStorageItemInput:
       description: One artifact storage of a partial bulk update with its fields.

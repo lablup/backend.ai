@@ -2708,6 +2708,8 @@ type ArtifactStorage struct {
 	StorageProxyName string `json:"storageProxyName"`
 	// UUID of the credential. Only `object_storage` takes one.
 	CredentialID *uuid.UUID `json:"credentialId,omitempty"`
+	// Whether an artifact import with no vfolder goes to this storage. At most one storage is the default.
+	IsDefault bool `json:"isDefault"`
 	// Time the artifact storage was created.
 	CreatedAt time.Time `json:"createdAt"`
 	// Time the artifact storage was last updated.
@@ -3832,6 +3834,8 @@ type CreateArtifactStorageInput struct {
 	StorageProxyName string `json:"storageProxyName" validate:"min=1,max=256"`
 	// UUID of the credential. A credential type the entity extension does not take is rejected.
 	CredentialID *uuid.UUID `json:"credentialId,omitempty"`
+	// Make this the default storage of an artifact import with no vfolder. The mark of the former default goes.
+	IsDefault bool `json:"isDefault"`
 }
 
 // Added in 27.01.0. Input for creating an auto generated file with its first revision. The file is not the default of its path.
@@ -6847,7 +6851,7 @@ type ImageTypeEnumFilter struct {
 
 // Added in 27.01.0. Input for requesting the import of an artifact revision.
 type ImportArtifactRevisionInput struct {
-	// UUID of the vfolder to import into. Left out, the files go to the storage namespace of the configured storage.
+	// UUID of the vfolder to import into. Left out, the files go to the storage namespace of the default artifact storage.
 	TargetVfolderID *uuid.UUID `json:"targetVfolderId,omitempty"`
 	// Path prefix to store the files under. Left out, the files go under `<name>/<version>/`.
 	StoragePrefix *string `json:"storagePrefix,omitempty"`
@@ -15822,6 +15826,8 @@ type UpdateArtifactStorageInput struct {
 	StorageProxyName *string `json:"storageProxyName,omitempty" validate:"omitnil,min=1,max=256"`
 	// UUID of the credential. `null` detaches it.
 	CredentialID graphql.Omittable[*uuid.UUID] `json:"credentialId,omitempty"`
+	// `true` makes this the default storage of an artifact import with no vfolder and takes the mark from the former default. `false` removes the mark.
+	IsDefault *bool `json:"isDefault,omitempty"`
 }
 
 // Added in 27.01.0. Input for updating a client IP masking policy. A field left out stays as it is and a prefix sent as `null` goes back to the default. The kind does not change.

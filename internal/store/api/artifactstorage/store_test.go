@@ -168,6 +168,67 @@ func TestUpdate(t *testing.T) {
 	}
 }
 
+func TestDefaultStorageIsOne(t *testing.T) {
+	e := newEnv(t)
+	s, admin := e.store, e.admin
+	in := objectInput("first")
+	in.IsDefault = true
+	first, err := s.Create(admin, in)
+	if err != nil || !first.IsDefault {
+		t.Fatalf("Create(is_default) = %+v, %v", first, err)
+	}
+	second, err := s.Create(admin, objectInput("second"))
+	if err != nil || second.IsDefault {
+		t.Fatalf("Create() = %+v, %v, want not default", second, err)
+	}
+	if _, err := s.Update(admin, second.ID, artifactstorage.UpdateInput{IsDefault: patch.Set(true)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.defaults(t); len(got) != 1 || got[0] != "second" {
+		t.Errorf("default storages = %v, want [second]", got)
+	}
+	third := objectInput("third")
+	third.IsDefault = true
+	if _, err := s.Create(admin, third); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.defaults(t); len(got) != 1 || got[0] != "third" {
+		t.Errorf("default storages = %v, want [third]", got)
+	}
+	got, err := s.Update(admin, first.ID, artifactstorage.UpdateInput{IsDefault: patch.Set(false)})
+	if err != nil || got.IsDefault {
+		t.Fatalf("Update(is_default=false) = %+v, %v", got, err)
+	}
+	if got := e.defaults(t); len(got) != 1 || got[0] != "third" {
+		t.Errorf("clearing a storage that is not the default changed the default: %v", got)
+	}
+	if _, err := s.Update(admin, first.ID, artifactstorage.UpdateInput{IsDefault: patch.Null[bool]()}); err == nil {
+		t.Error("a null is_default is invalid input")
+	}
+}
+
+// defaults returns the names of the storages marked as the default.
+func (e env) defaults(t *testing.T) []string {
+	t.Helper()
+	rows, err := e.pool.Query(t.Context(), `SELECT name FROM artifact_storages WHERE is_default ORDER BY name`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, n)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
 func TestPurgeWithNamespacesIsAConflict(t *testing.T) {
 	e := newEnv(t)
 	s, admin := e.store, e.admin

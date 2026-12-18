@@ -6,6 +6,8 @@
 //   - Create is a row.Create spec: the row, the permission graph node and the global scope that
 //     owns and governs the storage. The settings are checked against the entity extension of
 //     the type, and the credential against its credential types.
+//     `is_default` marks the storage an import with no vfolder goes to; a create or an update that
+//     sets it clears the mark of the former default in the same transaction.
 //   - Get, BulkGet, Update, PartialBulkUpdate, Purge, PartialBulkPurge and GlobalSearch are one
 //     line each that calls internal/store/api/standard with storageRows. The table has no state,
 //     so a purge deletes the row in the request, and a namespace that names the storage makes it

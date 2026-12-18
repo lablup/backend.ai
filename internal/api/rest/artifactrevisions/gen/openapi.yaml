@@ -489,7 +489,7 @@ components:
           description: Path prefix to store the files under. Left out, the files go under <name>/<version>/.
           type: string
         target_vfolder_id:
-          description: UUID of the vfolder to import into. Left out, the files go to the storage namespace of the configured storage.
+          description: UUID of the vfolder to import into. Left out, the files go to the storage namespace of the default artifact storage.
           format: uuid
           type: string
       type: object

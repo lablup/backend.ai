@@ -245,7 +245,7 @@ components:
       description: Input for requesting the import of an artifact revision.
       properties:
         target_vfolder_id:
-          description: UUID of the vfolder to import into. Left out, the files go to the storage namespace of the configured storage.
+          description: UUID of the vfolder to import into. Left out, the files go to the storage namespace of the default artifact storage.
           type: string
           format: uuid
         storage_prefix:
