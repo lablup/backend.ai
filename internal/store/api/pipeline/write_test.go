@@ -191,3 +191,31 @@ func TestWriteAuditDetail(t *testing.T) {
 		})
 	}
 }
+
+func TestAnOwnActorWriteRefusesARequestThatActsAsAnotherUser(t *testing.T) {
+	h := newHarness(t)
+	req := rbac.GlobalRequirement{Op: rbac.GlobalOp{Operation: op()}}
+	w := ownWriter[string]{testWriter[string]{req: req, body: write("x", false)}}
+	requester := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
+	actedAs := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
+
+	// The user acted as passes the gate, and the request is refused all the same.
+	ctx := requestctx.WithRequestID(context.Background(), testRequestID)
+	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr(testClientIP))
+	as := requestctx.ActorUser{ID: actedAs, Role: rbac.Superadmin}
+	ctx = requestctx.WithActor(ctx, requestctx.UserActor(requestctx.ActorUser{ID: requester, Role: rbac.Superadmin}, as))
+	_, err := pipeline.Write(ctx, h.env, w)
+	wantCode(t, err, "domain_update_forbidden")
+	if got := h.writes(t); len(got) != 0 {
+		t.Errorf("the body ran: %v", got)
+	}
+	rows := h.logs(t)
+	if len(rows) != 1 || rows[0].Status != "denied" || rows[0].ActionName != "update_domain" {
+		t.Fatalf("rows = %+v, want one denied row of the operation", rows)
+	}
+
+	// The same user as requester and acted as passes.
+	if _, err := pipeline.Write(ctxOf(rbac.Superadmin), h.env, w); err != nil {
+		t.Fatalf("the user itself: %v", err)
+	}
+}

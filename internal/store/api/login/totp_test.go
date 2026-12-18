@@ -412,6 +412,20 @@ func TestARequestOnBehalfOfAnotherUserIsForbidden(t *testing.T) {
 	if r := readTOTP(t, pool, owner); r.Key != nil || r.Activated {
 		t.Errorf("the key of the owner changed: %+v", r)
 	}
+	for _, action := range []string{"enroll_user_totp", "activate_user_totp", "disable_user_totp"} {
+		if n := statusCount(t, pool, action, "denied"); n != 1 {
+			t.Errorf("%s: denied audit entries = %d, want 1", action, n)
+		}
+	}
+}
+
+func statusCount(t *testing.T, pool *pgxpool.Pool, action, status string) int {
+	t.Helper()
+	var n int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_logs WHERE action_name = $1 AND status = $2`, action, status).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
 }
 
 func errOf(_ login.TOTPVerdict, err error) error { return err }

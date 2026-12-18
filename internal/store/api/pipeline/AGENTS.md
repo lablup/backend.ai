@@ -6,6 +6,7 @@ The steps and the requirement table of each function are in `store/api/AGENTS.md
 |---|---|
 | One of several requirements passes (the target READ or the global READ; one of the candidates) | `rbac.AnyOfRequirement{Op, Options}` |
 | Other entities the operation refers to need a bit too (the READ of the image, vfolder and network of a session) | `Referencer.References() []rbac.Requirement` on the `Writer` or `Reader` |
+| The user does the operation for itself, so a request that acts as another user is rejected (`denied` audit entry, Forbidden) | `OwnActor` on the `Writer` |
 | One field of the input needs more (only a superadmin sets it) | `rbac.SuperadminRequirement` in `References()`, returned only when the input sets the field |
 | A request names a field row by id alone | `rbac.FieldOwnerRequirement` with `FieldOwnerResolver` on the `Writer` or `Reader` |
 | A request names a field row by id alone and the row has several candidate owners (one candidate or the global READ passes) | `rbac.FieldOwnerCandidatesRequirement{Op, Global}` with `FieldOwnerResolver` on the `Reader`, which returns the candidates |
