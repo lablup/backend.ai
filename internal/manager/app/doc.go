@@ -27,6 +27,14 @@
 // `manager secrets`: it loads the files of <dir>/role_preset (default seeds/manager) with
 // rolepresetstore.Store.Seed and builds only that store, from the same flags as the server.
 //
+// `manager migrate up` (migratecmd.go, MigrateMain) applies the migration files that are not
+// applied to the database of the flags and prints them; a second run applies nothing.
+// `manager token issue --user <email> --name <name> [--expires <duration>]` (tokencmd.go,
+// TokenMain) issues a personal token (BEP-1093) through the user token store and prints the plain
+// token alone on stdout; the database holds its hash only. Start authenticates with these tokens
+// (middleware.BearerAuthenticator over the store of userTokenSlot) when Options.Authenticator
+// is nil.
+//
 // routes.go registers the REST tags and the GraphQL endpoint under /api; a path no
 // registration covers answers 404. The write positions middleware reads the positions of
 // the acting user on the primary pool, and only when a standby is configured.

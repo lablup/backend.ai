@@ -1,0 +1,72 @@
+package middleware
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	"github.com/lablup/backend.ai/internal/domain/usertoken"
+)
+
+// TokenStore is what the bearer authenticator reads and writes of the user tokens.
+type TokenStore interface {
+	// Lookup reads the credential of a token row and of its user. The bool is false when no such
+	// row exists.
+	Lookup(ctx context.Context, id entity.UserTokenID) (usertoken.Credential, bool, error)
+	// Touch records the last use of a token; the store records it at most once in
+	// usertoken.LastUsedInterval.
+	Touch(ctx context.Context, id entity.UserTokenID) error
+}
+
+// BearerAuthenticator identifies the caller by a token of `Authorization: Bearer <token>` that
+// the server issued (BEP-1093). The token text must be of the format with a correct checksum, its
+// row must exist and match the hash, the token must be neither revoked nor expired, and its
+// user must be active. Each failure answers the same 401, so the response tells nothing of which
+// check failed.
+type BearerAuthenticator struct {
+	store TokenStore
+	now   func() time.Time
+}
+
+// NewBearerAuthenticator returns the authenticator over store. now is the clock.
+func NewBearerAuthenticator(store TokenStore, now func() time.Time) *BearerAuthenticator {
+	return &BearerAuthenticator{store: store, now: now}
+}
+
+const invalidTokenMessage = "the token is not valid"
+
+func unauthorized() error {
+	return errcode.NewSystem("auth", "authenticate", errcode.Unauthorized).WithMsg(invalidTokenMessage)
+}
+
+// Authenticate returns the user of the token of r.
+func (b *BearerAuthenticator) Authenticate(r *http.Request) (requestctx.ActorUser, error) {
+	text, ok := usertoken.BearerToken(r.Header.Get("Authorization"))
+	if !ok {
+		return requestctx.ActorUser{}, unauthorized()
+	}
+	parsed, err := usertoken.Parse(text)
+	if err != nil {
+		return requestctx.ActorUser{}, unauthorized()
+	}
+	ctx := r.Context()
+	id := entity.NewFieldID[entity.UserTokenKind](parsed.ID)
+	cred, found, err := b.store.Lookup(ctx, id)
+	if err != nil {
+		return requestctx.ActorUser{}, errcode.NewSystem("auth", "authenticate", errcode.Internal).Wrap(err)
+	}
+	now := b.now()
+	if !found || cred.Check(parsed, now) != nil {
+		return requestctx.ActorUser{}, unauthorized()
+	}
+	if cred.NeedsTouch(now) {
+		if err := b.store.Touch(ctx, id); err != nil {
+			slog.WarnContext(ctx, "record the last use of a token", "error", err)
+		}
+	}
+	return requestctx.ActorUser{ID: cred.UserID, Role: cred.Role, DomainID: cred.DomainID}, nil
+}

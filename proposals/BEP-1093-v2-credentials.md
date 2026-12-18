@@ -145,6 +145,19 @@ Rejected: ML-DSA-44 file tokens. The signature alone is 3,227 characters, and on
 4. Act-as: both users are kept in the audit log
 5. File token: signed and verified with a key per Storage Proxy
 
+### Implemented scope of the personal token
+
+| Item | Implemented | Not implemented |
+|---|---|---|
+| Issue | The server admin command `manager token issue --user <email> --name <name> [--expires <duration>]`. It issues a personal token only and prints the plain token once. Default lifetime 90 days, at most 365 days | REST issue. Added once a login session exists |
+| Authentication | `Authorization: Bearer <token>`. Each request checks the format, the checksum, the hash of the row found by its row id, the expiry, the revocation and that the user is active. Every failure is a 401 | Login session, the check of a scope |
+| Search, revoke | A user reaches its own tokens and an administrator all tokens. A response holds neither the plain token nor the hash | |
+| Scope | | The token scope column and its check. A token has the whole current permission of its user |
+| Kind | `personal`. The `kind` column accepts `cli` | CLI token issue |
+| Usage record | `last_used_at`, at most once a minute | |
+
+The migrations of a production database are applied with `manager migrate up`.
+
 ## References
 
 - [BEP-1084](BEP-1084-v2-architecture.md): v2 composition, range of credentials

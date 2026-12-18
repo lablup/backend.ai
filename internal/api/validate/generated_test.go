@@ -87,6 +87,7 @@ import (
 	transitionhistorygen "github.com/lablup/backend.ai/internal/api/rest/transitionhistory/gen"
 	userfairsharesgen "github.com/lablup/backend.ai/internal/api/rest/userfairshares/gen"
 	usersgen "github.com/lablup/backend.ai/internal/api/rest/users/gen"
+	usertokensgen "github.com/lablup/backend.ai/internal/api/rest/usertokens/gen"
 	userusagebucketsgen "github.com/lablup/backend.ai/internal/api/rest/userusagebuckets/gen"
 	vfolderautomountsgen "github.com/lablup/backend.ai/internal/api/rest/vfolderautomounts/gen"
 	vfoldersgen "github.com/lablup/backend.ai/internal/api/rest/vfolders/gen"
@@ -167,6 +168,7 @@ func restServers() map[string]reflect.Type {
 		"transitionhistory":               reflect.TypeFor[transitionhistorygen.StrictServerInterface](),
 		"userfairshares":                  reflect.TypeFor[userfairsharesgen.StrictServerInterface](),
 		"users":                           reflect.TypeFor[usersgen.StrictServerInterface](),
+		"usertokens":                      reflect.TypeFor[usertokensgen.StrictServerInterface](),
 		"userusagebuckets":                reflect.TypeFor[userusagebucketsgen.StrictServerInterface](),
 		"vfolderautomounts":               reflect.TypeFor[vfolderautomountsgen.StrictServerInterface](),
 		"vfolders":                        reflect.TypeFor[vfoldersgen.StrictServerInterface](),

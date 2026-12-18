@@ -50,8 +50,9 @@ type Options struct {
 	// EntityExtensionReloadInterval is the period of the reload of the entity extension
 	// states that does not wait for a notification. Zero means 30s.
 	EntityExtensionReloadInterval time.Duration
-	// Authenticator identifies the caller of an /api request. Nil rejects every
-	// /api request with 401, except the paths the slots list as open.
+	// Authenticator identifies the caller of an /api request. Nil means the tokens the server
+	// issued (`manager token issue`, `Authorization: Bearer <token>`); a request with no valid
+	// token is rejected with 401, except the paths the slots list as open.
 	Authenticator middleware.Authenticator
 	// SecretEncryption configures the encryption of the secret columns. The zero value
 	// stores plaintext.
@@ -296,7 +297,14 @@ func (s *Server) Start(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("build the entity extension listener: %w", err)
 	}
-	s.handler, err = newHandler(s.stores, s.auth, s.reader, resolver.Options{NodeWait: s.nodeWait})
+	auth := s.auth
+	if auth == nil {
+		auth, err = s.stores.bearerAuthenticator(time.Now)
+		if err != nil {
+			return fmt.Errorf("build the authenticator: %w", err)
+		}
+	}
+	s.handler, err = newHandler(s.stores, auth, s.reader, resolver.Options{NodeWait: s.nodeWait})
 	if err != nil {
 		return fmt.Errorf("build the handler: %w", err)
 	}

@@ -74,7 +74,7 @@ The store is split by the server that uses it. A package only the Manager api us
 | `wakeup` | NOTIFY of the entity type after a write | Sends (after the commit, on its own connection) | Receives on the LISTEN connection |
 | `db` | Pool, transaction, standby choice, LISTEN connection, error translation | All | All but the standby choice |
 | `schema` | Generated tables, column types | All | All |
-| `migrate` | Apply migrations (`Up`, `UpFS` for a set of files, used by the tests and `dbtest`) and their status. Only `dbtest` calls it now. A test of a migration picks the files by name, not by number. A test that counts graph rows deletes the `global`, `scheduling_profile`, `retention_policy` and `metric_preset` nodes the migrations insert | None | None |
+| `migrate` | Apply migrations (`Up`, `UpFS` for a set of files, used by the tests and `dbtest`) and their status. `dbtest` and `manager migrate up` call it (`manager migrate up` over the direct connection of `db.Config.DirectConnConfig`, not through a pooler). A test of a migration picks the files by name, not by number. A test that counts graph rows deletes the `global`, `scheduling_profile`, `retention_policy` and `metric_preset` nodes the migrations insert | None | None |
 | `sql` | The generation line of the `queries.sql` of every store and the sqlc check tests | None | None |
 | `plan` | Reads the result of `EXPLAIN (FORMAT JSON)`. The Seq Scan check uses it | None | None |
 

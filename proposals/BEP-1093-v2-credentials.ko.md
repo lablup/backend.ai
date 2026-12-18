@@ -136,6 +136,19 @@ v2 가 로그인 세션과 토큰으로 인증하고, 공개키 서명 없이 �
 4. 대리 실행: 두 사용자가 감사 기록에 남음
 5. 파일 토큰: Storage Proxy 별 키로 서명하고 검증
 
+### 개인 토큰의 구현 범위
+
+| 항목 | 구현한 내용 | 구현하지 않은 내용 |
+|---|---|---|
+| 발급 | 서버 관리 명령 `manager token issue --user <email> --name <name> [--expires <기간>]`. 개인 토큰만 발급하고 원문은 한 번만 출력. 만료 기본 90일, 최대 365일 | REST 발급. 로그인 세션이 생기면 추가 |
+| 인증 | `Authorization: Bearer <토큰>`. 형식, checksum, row id 로 찾은 hash, 만료, 취소, 사용자 활성 상태를 요청마다 확인하고 실패는 모두 401 | 로그인 세션, 범위의 판정 |
+| 조회, 취소 | 사용자는 자기 토큰, 관리자는 모든 토큰. 응답에 토큰 원문과 hash 가 없음 | |
+| 범위 | | 토큰 범위 column 과 판정. 지금 토큰의 권한은 사용자의 현재 권한 전체 |
+| 종류 | `personal`. `kind` column 이 `cli` 값을 받을 수 있음 | CLI 토큰 발급 |
+| 사용 기록 | `last_used_at` 을 최대 1분에 한 번 | |
+
+운영 DB 의 migration 은 `manager migrate up` 으로 적용합니다.
+
 ## 참고
 
 - [BEP-1084](BEP-1084-v2-architecture.ko.md): v2 구성, 자격 증명의 범위
