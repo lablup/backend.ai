@@ -25,6 +25,9 @@ type KernelRuntime interface {
 	PrepareKernel(ctx context.Context, r session.KernelRequest) (session.Reply, error)
 	CreateKernel(ctx context.Context, r session.KernelRequest) (session.Reply, error)
 	TerminateKernel(ctx context.Context, name string) error
+	// ReleaseKernel is TerminateKernel for a kernel that ended on its own; the PodGroup of its
+	// session is deleted only when deleteGroup is true.
+	ReleaseKernel(ctx context.Context, name string, deleteGroup bool) error
 	// Observe returns the report of each kernel of names; a kernel the runtime does not know has
 	// the state absent.
 	Observe(ctx context.Context, names []string) ([]session.KernelReport, error)

@@ -21,6 +21,14 @@
 //     runtime. Applied when an observed state changed, Done otherwise. A running or terminating
 //     kernel the runtime does not know is observed as terminated. In preparing and creating, an
 //     absent report is recorded only when it carries a wait reason.
+//   - release_kernels of a kernel that is terminated and whose release is not recorded
+//     (`kernels.released_at`) deletes, through `ReleaseKernel`, what the kernel left (the Job,
+//     the Pod, the Secret, the claim) once its session ends or the kernel is of an earlier
+//     generation, and records the release. A termination request that succeeded records it too
+//     (`terminate_kernels`); the transition that ends a kernel does not. The PodGroup of the
+//     session goes only with a current-generation kernel of an ending session
+//     (`KernelTarget.DeleteGroup`). The request succeeds for an object that is absent, and a
+//     kernel that was never placed on an agent (`KernelTarget.NoAgent`) is recorded with no request.
 //
 // The Runtime takes the environment of each kernel (`session.KernelTarget`), which the store
 // reads from the agent of the kernel, so a call reaches only the runtime of that environment.

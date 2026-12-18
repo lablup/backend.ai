@@ -112,6 +112,12 @@ func ErrNoDriver() error {
 	return invalid(errcode.Create, "the server settings name no network driver")
 }
 
+// ErrOwned is the conflict of an operation on the network a session owns: the session makes it
+// with itself and ends it, so the network API does not rename, purge or join it.
+func ErrOwned(op errcode.Operation) error {
+	return errcode.NewEntity(Type(), op, errcode.Conflict).WithMsg("the network belongs to a session")
+}
+
 // ErrProjectNotReady is the conflict of a create in a project that is not ready.
 func ErrProjectNotReady() error {
 	return errcode.NewEntity(Type(), errcode.Create, errcode.Conflict).WithMsg("the project is not ready")

@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/domain/network"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/session"
@@ -22,6 +23,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/row"
+	"github.com/lablup/backend.ai/internal/store/common/runtimeobject"
 )
 
 // Create makes a session in a project: the row in the state pending with the desired state
@@ -37,6 +39,9 @@ func (s *Store) Create(ctx context.Context, in session.CreateInput) (session.Ses
 		return session.Session{}, err
 	}
 	s.std.Wakeup.Notify(session.Type())
+	if in.NetworkID == nil && out.NetworkID != nil {
+		s.std.Wakeup.Notify(network.Type())
+	}
 	if len(*directories) > 0 {
 		s.std.Wakeup.Notify(vfolder.UserDirectoryType())
 	}
@@ -127,6 +132,13 @@ func (sp createSpec) Insert(ctx context.Context, tx pgx.Tx) (session.Session, er
 		AgentSelectionPolicy: string(p.AgentSelectionPolicy), HandlerOptions: c.handler, Interpolation: interpolation,
 		UseSudo: p.UseSudo,
 	}
+	if c.ownsNetwork {
+		n, err := sp.ownNetwork(ctx, tx)
+		if err != nil {
+			return session.Session{}, err
+		}
+		params.NetworkID = &n
+	}
 	if p.Tag != nil {
 		params.Tag = pgtype.Text{String: *p.Tag, Valid: true}
 	}
@@ -146,6 +158,11 @@ func (sp createSpec) Insert(ctx context.Context, tx pgx.Tx) (session.Session, er
 	out, err := toSession(sqlgen.GetSessionRow(r))
 	if err != nil {
 		return session.Session{}, err
+	}
+	if c.ownsNetwork {
+		if err := q.SetNetworkOwner(ctx, tx, sqlgen.SetNetworkOwnerParams{ID: *params.NetworkID, SessionID: &out.ID}); err != nil {
+			return session.Session{}, db.TranslateError(err, session.Type(), op)
+		}
 	}
 	if err := sp.insertGroups(ctx, tx, out.ID); err != nil {
 		return session.Session{}, err
@@ -357,3 +374,46 @@ func optInt4(v *int32) pgtype.Int4 {
 	}
 	return pgtype.Int4{Int32: *v, Valid: true}
 }
+
+// networkNamePrefix starts the name of the network a session owns.
+const networkNamePrefix = "session-"
+
+// ownNetwork makes the network of a volatile session of more than one kernel, in the project of
+// the session. The worker creates its Service like that of any network, and requests its purge
+// when the session ends. The network is not counted against the network limit of the project.
+func (sp createSpec) ownNetwork(ctx context.Context, tx pgx.Tx) (entity.NetworkID, error) {
+	return row.Create(ctx, sp.s.graph, tx, ownedNetwork{s: sp.s, project: sp.c.projectID, name: networkNamePrefix + sp.c.plan.Name})
+}
+
+// ownedNetwork is the row.EntityCreator of the network of a session: the row in the state
+// creating, its runtime object and its node, created in the project, with the driver of the
+// server settings.
+type ownedNetwork struct {
+	s       *Store
+	project entity.ProjectID
+	name    string
+}
+
+func (o ownedNetwork) Insert(ctx context.Context, tx pgx.Tx) (entity.NetworkID, error) {
+	id, err := o.s.q.InsertSessionNetwork(ctx, tx, sqlgen.InsertSessionNetworkParams{Name: o.name, Driver: o.s.driver, ProjectID: o.project})
+	if err != nil {
+		return id, db.TranslateError(err, session.Type(), errcode.Create)
+	}
+	key := runtimeobject.ObjectKey{Kind: network.ObjectKind, ID: id.UUID().String()}
+	if _, err := o.s.objects.Register(ctx, tx, key, id.Runtime()); err != nil {
+		return id, err
+	}
+	return id, nil
+}
+
+func (o ownedNetwork) Record(ctx context.Context, tx pgx.Tx, id entity.NetworkID) error {
+	return o.s.history.RecordState(ctx, tx, history.StateChange{Target: id.Runtime(), To: lifecycle.State(network.StateCreating)})
+}
+
+func (ownedNetwork) Target(id entity.NetworkID) entity.RuntimeID { return id.Runtime() }
+
+func (o ownedNetwork) CreatedIn(entity.NetworkID) []entity.RuntimeID {
+	return []entity.RuntimeID{o.project.Runtime()}
+}
+
+func (ownedNetwork) Preconditions() []row.Precondition { return nil }

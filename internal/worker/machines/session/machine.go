@@ -36,6 +36,10 @@ type Store interface {
 	KernelTargets(ctx context.Context, ids []entity.KernelID) ([]session.KernelTarget, error)
 	RecordAnswers(ctx context.Context, a session.Answers) (session.ActionOutcome, error)
 	ObserveCandidates(ctx context.Context, o session.ObserveScan) ([]entity.KernelID, error)
+	// ReleaseCandidates returns the ended kernels the runtime may still hold objects of.
+	ReleaseCandidates(ctx context.Context, o session.ObserveScan) ([]entity.KernelID, error)
+	// MarkReleased records that the runtime holds nothing of the kernels.
+	MarkReleased(ctx context.Context, ids []entity.KernelID) error
 	RecordObservations(ctx context.Context, reports []session.KernelReport) ([]entity.KernelID, error)
 }
 
@@ -47,6 +51,9 @@ type Runtime interface {
 	PrepareKernel(ctx context.Context, r session.KernelRequest) (session.Reply, error)
 	CreateKernel(ctx context.Context, r session.KernelRequest) (session.Reply, error)
 	TerminateKernel(ctx context.Context, t session.KernelTarget) error
+	// ReleaseKernel deletes what a kernel that ended on its own left. It deletes the PodGroup of
+	// the session only when t.DeleteGroup is set.
+	ReleaseKernel(ctx context.Context, t session.KernelTarget) error
 	// Observe returns the report of each kernel of targets; a kernel the runtime knows nothing
 	// of has the state absent. A kernel the runtime cannot answer for (its environment is not
 	// ready) is left out of the answer, and is not absent.

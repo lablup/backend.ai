@@ -21,7 +21,7 @@ RETURNING n.id, n.name, n.driver, n.project_id, (SELECT p.domain_id FROM project
 UPDATE networks AS n
 SET name = COALESCE(sqlc.narg(name)::varchar, n.name),
     updated_at = now()
-WHERE n.id = @id AND n.desired_state IS NULL
+WHERE n.id = @id AND n.desired_state IS NULL AND n.owner_session_id IS NULL
 RETURNING n.id, n.name, n.driver, n.project_id, (SELECT p.domain_id FROM projects p WHERE p.id = n.project_id) AS domain_id,
     n.state, COALESCE(n.desired_state, '')::text AS desired_state, n.created_at, n.updated_at;
 
@@ -41,9 +41,13 @@ WHERE p.id = @id
 FOR NO KEY UPDATE OF p;
 
 -- name: CountNetworksOfProject :one
+-- The networks a session owns are not counted.
 SELECT count(*)::int AS total
 FROM networks n
-WHERE n.project_id = @project_id;
+WHERE n.project_id = @project_id AND n.owner_session_id IS NULL;
+
+-- name: IsOwnedNetwork :one
+SELECT EXISTS (SELECT 1 FROM networks WHERE id = @id AND owner_session_id IS NOT NULL) AS owned;
 
 -- name: ProjectsOfDomains :many
 SELECT id FROM projects WHERE domain_id = ANY(@domain_ids::uuid[]);

@@ -114,6 +114,9 @@ func TestThePodFollowsTheSpecMapping(t *testing.T) {
 	if pod.Spec.Subdomain != "n-"+group.String() || pod.Spec.Hostname != "main1" || pod.Spec.RestartPolicy != corev1.RestartPolicyNever {
 		t.Errorf("subdomain %q hostname %q restart %q", pod.Spec.Subdomain, pod.Spec.Hostname, pod.Spec.RestartPolicy)
 	}
+	if want := "n-" + group.String() + "." + testNamespace + ".svc.cluster.local"; pod.Spec.DNSConfig == nil || len(pod.Spec.DNSConfig.Searches) != 1 || pod.Spec.DNSConfig.Searches[0] != want {
+		t.Errorf("dns config = %+v, want the search domain %s", pod.Spec.DNSConfig, want)
+	}
 	if pod.Spec.AutomountServiceAccountToken == nil || *pod.Spec.AutomountServiceAccountToken || pod.Spec.EnableServiceLinks == nil || *pod.Spec.EnableServiceLinks {
 		t.Errorf("the pod mounts a service account token or service links")
 	}
@@ -997,4 +1000,35 @@ func withMeta(o kubernetes.Options) kubernetes.Options {
 	c := k8sfake.NewClientset()
 	o.Client, o.MetadataClient = c, kubernetes.MetadataOf(c)
 	return o
+}
+
+// A release of a kernel of an earlier generation deletes the objects of the kernel and leaves the
+// PodGroup of the session, which the new generation may own; a release that asks for it deletes
+// the PodGroup too.
+func TestReleaseDeletesThePodGroupOnlyWhenAsked(t *testing.T) {
+	e := newEnv(t, nil)
+	registry := newID[entity.ContainerRegistryKind]()
+	req := newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) { r.ClusterSize, r.RegistryID = 2, &registry })
+	prepareAndCreate(t, e, req)
+	if n := len(groupObjects(t, e)); n != 1 {
+		t.Fatalf("pod groups = %d, want 1", n)
+	}
+	if err := e.rt.Kernels().ReleaseKernel(t.Context(), req.Name, false); err != nil {
+		t.Fatalf("ReleaseKernel: %v", err)
+	}
+	if n := len(groupObjects(t, e)); n != 1 {
+		t.Errorf("pod groups after a release that keeps them = %d, want 1", n)
+	}
+	if pods, _ := e.client.CoreV1().Pods(testNamespace).List(t.Context(), metav1.ListOptions{}); len(pods.Items) != 0 {
+		t.Errorf("pods left: %d", len(pods.Items))
+	}
+	if secrets := secretObjects(t, e); len(secrets) != 1 || secrets[0].GetName() != "pull-"+registry.String() {
+		t.Errorf("secrets left = %v, want only the pull secret of the registry", secrets)
+	}
+	if err := e.rt.Kernels().ReleaseKernel(t.Context(), req.Name, true); err != nil {
+		t.Fatalf("ReleaseKernel: %v", err)
+	}
+	if n := len(groupObjects(t, e)); n != 0 {
+		t.Errorf("pod groups after a release that deletes them = %d, want 0", n)
+	}
 }

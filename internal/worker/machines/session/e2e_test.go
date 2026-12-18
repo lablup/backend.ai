@@ -372,6 +372,10 @@ func (unreachable) TerminateKernel(context.Context, session.KernelTarget) error 
 	return errors.New("unreachable")
 }
 
+func (unreachable) ReleaseKernel(context.Context, session.KernelTarget) error {
+	return errors.New("unreachable")
+}
+
 func (unreachable) Observe(context.Context, []session.KernelTarget) ([]session.KernelReport, error) {
 	return nil, errors.New("unreachable")
 }

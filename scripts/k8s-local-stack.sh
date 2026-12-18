@@ -12,8 +12,9 @@
 #   status       print what runs
 #   env          print the API address and the user token as shell variables
 #   token        issue another token to the user and print it
-#   smoke        run the vfolder and session flow, and the cuda.mem and cuda.device sessions on the fake
-#                GPU, with curl and the token; exit non-zero on a failure
+#   smoke        run the vfolder and session flow, the cuda.mem and cuda.device sessions on the fake
+#                GPU, the batch sessions and the multi-kernel sessions, with curl and the token; exit
+#                non-zero on a failure
 #   logs <name>  print a log: manager, worker
 #
 # `up` does, in order. Before it makes anything it checks that the cluster and the container do not
@@ -215,12 +216,14 @@ build_binaries() {
 	go -C "$repo_root" build -o "$bin_dir/worker" ./cmd/worker
 }
 
-# build_kernel_image builds the kernel image, which keeps running without arguments, and loads it
-# into the cluster.
+# build_kernel_image builds the kernel image and loads it into the cluster. The image stands for
+# the kernel entrypoint (BEP-1090): it runs BACKENDAI_STARTUP_COMMAND when the Pod has one (a
+# batch session) and keeps running otherwise.
 build_kernel_image() {
-	docker build -q -t "$kernel_image" - >/dev/null <<EOF
-FROM $kernel_base
-CMD ["sleep", "infinity"]
+	docker build -q -t "$kernel_image" --build-arg "BASE=$kernel_base" - >/dev/null <<'EOF'
+ARG BASE
+FROM ${BASE}
+CMD ["sh", "-c", "if [ -n \"$BACKENDAI_STARTUP_COMMAND\" ]; then exec sh -c \"$BACKENDAI_STARTUP_COMMAND\"; fi; exec sleep infinity"]
 EOF
 	kind load docker-image "$kernel_image" --name "$cluster" >/dev/null
 }
@@ -314,8 +317,9 @@ configure() {
 	amd64) arch=x86_64 ;;
 	arm64) arch=aarch64 ;;
 	esac
-	# There is no API that registers an image yet: the row names the kernel image of the cluster. Its
-	# namespace is a global one made through the API, so the users of the domain may read it.
+	# There is no API that registers an image yet: the row names the kernel image of the cluster. The
+	# namespace is global only because the row needs a namespace for its foreign key; the row has no
+	# node in the permission graph, so a plain user still gets image_create_forbidden.
 	registry=$(call_api "$token" POST /container-registries 201 '{"registry_name":"bai-local","url":"http://localhost","type":"local"}' | id_of)
 	namespace_id=$(call_api "$token" POST /container-registry-namespaces 201 "$(jq -n --arg r "$registry" '{registry_id: $r, namespace: "", is_global: true}')" | id_of)
 	sql <<EOF
@@ -381,7 +385,7 @@ up() {
 	write_worker_files
 
 	# The Manager runs first, so the superadmin token can configure the rows through the API.
-	start_one manager -listen "127.0.0.1:$manager_port"
+	start_one manager -listen "127.0.0.1:$manager_port" -network-driver kubernetes -shutdown-timeout 5s
 	wait_started manager grep -q "manager started" "$stack_dir/manager.log"
 	admin_token=$(issue_token "$setup_email" setup)
 	configure "$admin_token"
@@ -585,7 +589,11 @@ smoke() {
 	echo "vfolder $vfolder: deleted and purged, directory removed"
 
 	smoke_gpu_session "gpu-mem-$sfx" cuda.mem 2147483648 2147483648
-	smoke_gpu_session "gpu-device-$sfx" cuda.device 1 85899345920
+	smoke_gpu_session "gpu-device-$sfx" cuda.device 1 "$(to_bytes "$(device_memory)")"
+	smoke_batch "batch-ok-$sfx" 0
+	smoke_batch "batch-fail-$sfx" 3
+	smoke_cluster "cluster-$sfx" size
+	smoke_cluster "groups-$sfx" groups
 	echo "smoke: ok (the API calls are those of the stack user; the permission paths of plain users are not checked)"
 }
 
@@ -599,28 +607,141 @@ to_bytes() {
 	esac
 }
 
+# device_memory prints the memory of the first device of the ResourceSlices of the fake GPU driver.
+device_memory() {
+	kc get resourceslices -o json | jq -er '[.items[] | select(.spec.driver == "gpu.nvidia.com") | .spec.devices[].capacity.memory.value][0]'
+}
+
 # smoke_gpu_session runs a session that asks for the slot on the fake DRA device of the cluster and
-# checks the ResourceClaim of its kernel Pod: the allocation is on the driver gpu.nvidia.com and it
-# asks the memory capacity.
+# checks the ResourceClaim of its kernel Pod: the claim named devices, one request of one device
+# that asks the memory, allocated by the driver gpu.nvidia.com.
 smoke_gpu_session() {
-	local name=$1 slot=$2 quantity=$3 memory=$4 session pod claim json driver got
+	local name=$1 slot=$2 quantity=$3 memory=$4 session pod claim json driver got request
 	session=$(call_api "$token" POST /sessions 201 "$(session_body "$name" "" "$slot" "$quantity")" | id_of) || smoke_fail "create the $slot session"
 	smoke_sessions="$smoke_sessions $session"
 	poll_until "the $slot session to be running" 90 state_is "/sessions/$session" running
 	echo "session $session ($slot=$quantity): running"
 	pod=$(kernel_pod "$session")
-	claim=$(kc get pod "$pod" -n "$namespace" -o jsonpath='{.spec.resourceClaims[0].resourceClaimName}')
-	[ -n "$claim" ] || smoke_fail "the Pod $pod has no ResourceClaim"
+	claim=$(kc get pod "$pod" -n "$namespace" -o json | jq -r '.spec.resourceClaims[] | select(.name == "devices") | .resourceClaimName')
+	[ -n "$claim" ] || smoke_fail "the Pod $pod has no ResourceClaim named devices"
 	json=$(kc get resourceclaim "$claim" -n "$namespace" -o json)
-	driver=$(jq -r '.status.allocation.devices.results[0].driver // ""' <<<"$json")
+	request=cuda-mem
+	got=$(jq -r --arg r "$request" '.spec.devices.requests[] | select(.name == $r) | .exactly.count // ""' <<<"$json")
+	[ "$got" = 1 ] || smoke_fail "the request $request of the claim $claim asks $got devices, want 1"
+	driver=$(jq -r --arg r "$request" '.status.allocation.devices.results[] | select(.request == $r) | .driver' <<<"$json")
 	[ "$driver" = gpu.nvidia.com ] || smoke_fail "the claim $claim is allocated by the driver '$driver', want gpu.nvidia.com"
-	got=$(jq -r '.spec.devices.requests[0].exactly.capacity.requests.memory // ""' <<<"$json")
+	got=$(jq -r --arg r "$request" '.spec.devices.requests[] | select(.name == $r) | .exactly.capacity.requests.memory // ""' <<<"$json")
 	[ "$(to_bytes "$got")" = "$memory" ] || smoke_fail "the claim $claim asks the memory '$got', want $memory bytes"
 	echo "claim $claim: driver $driver, memory $got"
 	call_api "$token" POST "/sessions/$session/terminate" 202 '{}' >/dev/null || smoke_fail "terminate the $slot session"
 	poll_until "the $slot session to be terminated" 90 state_is "/sessions/$session" terminated
 	smoke_sessions=${smoke_sessions/ $session/}
 	echo "session $session: terminated"
+}
+
+# kernel_ids prints the ids of the kernels of a session.
+kernel_ids() {
+	curl_api "$token" POST "/sessions/$1/kernels/search" '{}' >/dev/null
+	jq -r '.items[].id' "$stack_dir/last.json"
+}
+
+# left_of prints what the cluster still holds of a session and its kernels: the Pods, the Jobs, the
+# claims, the PodGroup and the environ Secrets. It prints nothing when everything is gone.
+left_of() {
+	local session=$1 kernel
+	shift
+	kc get pods,jobs,resourceclaims,podgroups -n "$namespace" -l "backend.ai/session-id=$session" -o name 2>/dev/null || true
+	kc get podgroups -n "$namespace" -o name 2>/dev/null | grep -F "/$session" || true
+	for kernel in "$@"; do
+		kc get secret "env-$kernel" -n "$namespace" -o name 2>/dev/null || true
+	done
+}
+
+nothing_left_of() {
+	[ -z "$(left_of "$@")" ]
+}
+
+# smoke_batch runs a batch session whose command runs a few seconds and exits with the code. It
+# checks that the Job is made, that the session ends with the exit code and the matching result,
+# that the Job makes one Pod and no retry, and that after the end the Job, the Pod, the claim and
+# the environ Secret are gone.
+smoke_batch() {
+	local name=$1 code=$2 session kernel result created
+	local body
+	body=$(session_body "$name" "" | jq --arg c "sleep 5; exit $code" '. + {session_type: "batch", batch: {startup_command: $c}}')
+	session=$(call_api "$token" POST /sessions 201 "$body" | id_of) || smoke_fail "create the batch session"
+	smoke_sessions="$smoke_sessions $session"
+	kernel=$(kernel_ids "$session")
+	[ -n "$kernel" ] || smoke_fail "the batch session $session has no kernel"
+	poll_until "the Job of the batch session" 90 kc get job "$kernel" -n "$namespace"
+	echo "batch session $session: Job $kernel"
+	poll_until "the batch session to be terminated" 90 state_is "/sessions/$session" terminated
+	smoke_sessions=${smoke_sessions/ $session/}
+	curl_api "$token" POST "/sessions/$session/kernels/search" '{}' >/dev/null
+	got=$(jq -r '.items[0].exit_code' "$stack_dir/last.json")
+	[ "$got" = "$code" ] || smoke_fail "the batch session $session ended with the exit code $got, want $code"
+	result=success
+	[ "$code" = 0 ] || result=failure
+	curl_api "$token" GET "/sessions/$session" >/dev/null
+	[ "$(jq -r .result "$stack_dir/last.json")" = "$result" ] || smoke_fail "the batch session $session has the result $(jq -r .result "$stack_dir/last.json"), want $result"
+	created=$(kc get events -n "$namespace" --field-selector "involvedObject.name=$kernel,reason=SuccessfulCreate" -o json | jq '.items | length')
+	[ "$created" = 1 ] || smoke_fail "the Job $kernel made $created Pods, want 1 (no retry)"
+	poll_until "the Job, the Pod, the claim and the Secret of $session to be gone" 60 nothing_left_of "$session" "$kernel"
+	echo "batch session $session: exit code $code, result $result, one Pod, nothing left"
+}
+
+# pod_names prints the names of the Pods of a session.
+pod_names() {
+	kc get pods -n "$namespace" -l "backend.ai/session-id=$1" -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}'
+}
+
+# smoke_cluster runs a session of three kernels that names no network (a cluster size of three, or
+# the kernel groups main 1 and sub 2) and checks what the kernels of one session need: the session
+# owns a network whose headless Service exists, the Pods are in one PodGroup of three, every Pod
+# runs, the main kernel resolves the others by their short hostnames, and after the end the network,
+# its Service and the PodGroup are gone.
+smoke_cluster() {
+	local name=$1 mode=$2 session body network pod count min host kernels
+	body=$(session_body "$name" "")
+	if [ "$mode" = groups ]; then
+		body=$(jq -n --arg n "$name" --arg p "$BAI_LOCAL_PROJECT_ID" --arg u "$BAI_LOCAL_USER_ID" --arg i "$BAI_LOCAL_IMAGE_ID" '
+			def group($role; $count): {role: $role, replica_count: $count, image_id: $i,
+				resources: [{slot_name: "cpu", quantity: "0.1"}, {slot_name: "mem", quantity: "67108864"}]};
+			{project_id: $p, user_id: $u, name: $n, kernel_groups: [group("main"; 1), group("sub"; 2)]}')
+	else
+		body=$(jq '.cluster_size = 3' <<<"$body")
+	fi
+	session=$(call_api "$token" POST /sessions 201 "$body" | id_of) || smoke_fail "create the cluster session"
+	smoke_sessions="$smoke_sessions $session"
+	poll_until "the cluster session to be running" 120 state_is "/sessions/$session" running
+	curl_api "$token" GET "/sessions/$session" >/dev/null
+	network=$(jq -r '.network_id // ""' "$stack_dir/last.json")
+	[ "$(jq -r .network_type "$stack_dir/last.json")" = volatile ] || smoke_fail "the cluster session $session is not volatile"
+	[ -n "$network" ] || smoke_fail "the cluster session $session owns no network"
+	kernels=$(kernel_ids "$session")
+	[ "$(wc -w <<<"$kernels")" -eq 3 ] || smoke_fail "the cluster session $session has $(wc -w <<<"$kernels") kernels, want 3"
+	[ "$(kc get service "n-$network" -n "$namespace" -o jsonpath='{.spec.clusterIP}')" = None ] || smoke_fail "the Service n-$network is not headless"
+	min=$(kc get podgroup "$session" -n "$namespace" -o jsonpath='{.spec.schedulingPolicy.gang.minCount}')
+	[ "$min" = 3 ] || smoke_fail "the PodGroup $session has minCount '$min', want 3"
+	count=$(kc get pods -n "$namespace" -l "backend.ai/session-id=$session" -o json | jq '[.items[] | select(.status.phase == "Running" and .spec.schedulingGroup.podGroupName == "'"$session"'" and .spec.subdomain == "n-'"$network"'")] | length')
+	[ "$count" = 3 ] || smoke_fail "$count Pods of the session $session run in the PodGroup and the network, want 3"
+	pod=$(kc get pods -n "$namespace" -l "backend.ai/session-id=$session,backend.ai/kernel-role=main" -o jsonpath='{.items[0].metadata.name}')
+	for host in sub1 sub2; do
+		kc --request-timeout=30s exec -n "$namespace" "$pod" -c kernel -- ping -c 1 -W 3 "$host" >/dev/null || smoke_fail "the main kernel does not resolve and reach $host"
+	done
+	echo "cluster session $session ($mode): network $network, PodGroup of 3, 3 Pods running, main1 reaches sub1 and sub2 by the short hostname"
+	call_api "$token" POST "/sessions/$session/terminate" 202 '{}' >/dev/null || smoke_fail "terminate the cluster session"
+	poll_until "the cluster session to be terminated" 120 state_is "/sessions/$session" terminated
+	smoke_sessions=${smoke_sessions/ $session/}
+	# shellcheck disable=SC2086
+	poll_until "the Pods, the PodGroup and the Secrets of $session to be gone" 60 nothing_left_of "$session" $kernels
+	poll_until "the Service and the network row of $session to be gone" 60 network_gone "$network"
+	echo "cluster session $session: terminated, network $network purged"
+}
+
+# network_gone succeeds when the row and the Service of the network are gone.
+network_gone() {
+	[ "$(sql -c "SELECT count(*) FROM networks WHERE id = '$1'")" = 0 ] && ! kc get service "n-$1" -n "$namespace" >/dev/null 2>&1
 }
 
 [ "$#" -ge 1 ] || usage

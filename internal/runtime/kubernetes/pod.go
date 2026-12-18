@@ -106,6 +106,9 @@ func (r *Runtime) podSpec(req session.KernelRequest, p plan, hasPull bool) corev
 	}
 	if req.NetworkID != nil {
 		spec.Subdomain = serviceName(req.NetworkID.String())
+		// Kubernetes puts the subdomain in the DNS name of the Pod, not in its search list: add
+		// the domain of the Service, so that the short hostname of another kernel resolves.
+		spec.DNSConfig = &corev1.PodDNSConfig{Searches: []string{fmt.Sprintf("%s.%s.svc.%s", spec.Subdomain, o.Namespace, o.ClusterDomain)}}
 	}
 	if hasPull && req.RegistryID != nil {
 		spec.ImagePullSecrets = []corev1.LocalObjectReference{{Name: pullName(req.RegistryID.String())}}

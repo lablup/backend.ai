@@ -240,6 +240,17 @@ func (s *Store) RecordAnswers(ctx context.Context, a session.Answers) (session.A
 				}
 			}
 		}
+		if phase == session.PhaseTerminateKernels {
+			var done []uuid.UUID
+			for _, a := range answers {
+				if a.Err == "" && !a.Reply.Rejected {
+					done = append(done, a.Kernel.UUID())
+				}
+			}
+			if err := s.q.MarkReleased(ctx, tx, done); err != nil {
+				return fmt.Errorf("mark the kernels released: %w", err)
+			}
+		}
 		var clean []uuid.UUID
 		for _, id := range ids {
 			if !failed[id] {
@@ -300,6 +311,29 @@ func (s *Store) ObserveCandidates(ctx context.Context, o session.ObserveScan) ([
 	return kernelIDs(rows), nil
 }
 
+// ReleaseCandidates returns at most o.Limit current kernels in the state terminated whose
+// runtime object may still hold what the kernel left, leaving out the kernels in o.Skip and those
+// within the backoff of a failure of the release.
+func (s *Store) ReleaseCandidates(ctx context.Context, o session.ObserveScan) ([]entity.KernelID, error) {
+	rows, err := s.q.ReleaseCandidates(ctx, s.pool, sqlgen.ReleaseCandidatesParams{
+		Skip: kernelUUIDs(o.Skip), Phase: phaseOf(session.PhaseRelease),
+		BaseSeconds: o.Base.Seconds(), MaxSeconds: o.Maximum.Seconds(), MaxExponent: maxExponent, Lim: lim(o.Limit),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("find the kernels to release: %w", err)
+	}
+	return kernelIDs(rows), nil
+}
+
+// MarkReleased records that the deletion of what the kernels of ids left was requested and
+// succeeded.
+func (s *Store) MarkReleased(ctx context.Context, ids []entity.KernelID) error {
+	if err := s.q.MarkReleased(ctx, s.pool, kernelUUIDs(ids)); err != nil {
+		return fmt.Errorf("mark the kernels released: %w", err)
+	}
+	return nil
+}
+
 // RecordObservations records what the runtime reports of kernels, and returns the kernels whose
 // observed state changed.
 func (s *Store) RecordObservations(ctx context.Context, reports []session.KernelReport) ([]entity.KernelID, error) {
@@ -341,7 +375,7 @@ func (s *Store) KernelTargets(ctx context.Context, ids []entity.KernelID) ([]ses
 	}
 	out := make([]session.KernelTarget, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, session.KernelTarget{Name: r.ID.String(), EnvironmentID: r.ExecutionEnvironmentID})
+		out = append(out, session.KernelTarget{Name: r.ID.String(), EnvironmentID: r.ExecutionEnvironmentID, DeleteGroup: r.SessionEnded, NoAgent: r.NoAgent})
 	}
 	return out, nil
 }

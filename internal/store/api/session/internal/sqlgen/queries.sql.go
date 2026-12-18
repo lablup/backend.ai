@@ -558,21 +558,29 @@ func (q *Queries) GetCreateImage(ctx context.Context, db DBTX, id entity.ImageID
 }
 
 const getCreateNetwork = `-- name: GetCreateNetwork :one
-SELECT id, project_id, state
+SELECT id, project_id, state, (desired_state IS NOT NULL)::bool AS purge_requested, (owner_session_id IS NOT NULL)::bool AS owned
 FROM networks
 WHERE id = $1
 `
 
 type GetCreateNetworkRow struct {
-	ID        entity.NetworkID
-	ProjectID entity.ProjectID
-	State     string
+	ID             entity.NetworkID
+	ProjectID      entity.ProjectID
+	State          string
+	PurgeRequested bool
+	Owned          bool
 }
 
 func (q *Queries) GetCreateNetwork(ctx context.Context, db DBTX, id entity.NetworkID) (GetCreateNetworkRow, error) {
 	row := db.QueryRow(ctx, getCreateNetwork, id)
 	var i GetCreateNetworkRow
-	err := row.Scan(&i.ID, &i.ProjectID, &i.State)
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.State,
+		&i.PurgeRequested,
+		&i.Owned,
+	)
 	return i, err
 }
 
@@ -936,6 +944,26 @@ func (q *Queries) GetUserGroupProfile(ctx context.Context, db DBTX, arg GetUserG
 	var i GetUserGroupProfileRow
 	err := row.Scan(&i.SessionProfileID, &i.ResourcePolicyID)
 	return i, err
+}
+
+const insertSessionNetwork = `-- name: InsertSessionNetwork :one
+INSERT INTO networks (name, driver, project_id, state, state_changed_at)
+VALUES ($1, $2, $3, 'creating', now())
+RETURNING id
+`
+
+type InsertSessionNetworkParams struct {
+	Name      string
+	Driver    string
+	ProjectID entity.ProjectID
+}
+
+// The network a volatile session of more than one kernel owns, in the state creating.
+func (q *Queries) InsertSessionNetwork(ctx context.Context, db DBTX, arg InsertSessionNetworkParams) (entity.NetworkID, error) {
+	row := db.QueryRow(ctx, insertSessionNetwork, arg.Name, arg.Driver, arg.ProjectID)
+	var id entity.NetworkID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const isResourceGroupUsable = `-- name: IsResourceGroupUsable :one
@@ -2019,6 +2047,20 @@ func (q *Queries) ResetUserDirectories(ctx context.Context, db DBTX, arg ResetUs
 		return nil, err
 	}
 	return items, nil
+}
+
+const setNetworkOwner = `-- name: SetNetworkOwner :exec
+UPDATE networks SET owner_session_id = $1 WHERE id = $2
+`
+
+type SetNetworkOwnerParams struct {
+	SessionID *entity.SessionID
+	ID        entity.NetworkID
+}
+
+func (q *Queries) SetNetworkOwner(ctx context.Context, db DBTX, arg SetNetworkOwnerParams) error {
+	_, err := db.Exec(ctx, setNetworkOwner, arg.SessionID, arg.ID)
+	return err
 }
 
 const sumCurrentAllocations = `-- name: SumCurrentAllocations :many

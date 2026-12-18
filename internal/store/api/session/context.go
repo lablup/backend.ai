@@ -39,8 +39,11 @@ type created struct {
 	handler       []byte
 	network       *entity.NetworkID
 	networkType   session.NetworkType
-	slotTypes     map[string]entity.ResourceSlotTypeID
-	images        map[entity.ImageID]sqlgen.GetCreateImageRow
+	// ownsNetwork is true for a volatile session of more than one kernel: the create makes the
+	// network of the session.
+	ownsNetwork bool
+	slotTypes   map[string]entity.ResourceSlotTypeID
+	images      map[entity.ImageID]sqlgen.GetCreateImageRow
 	// assigns and own are the resource group assignments and the own resource policies of the
 	// three owners, which the policy check reads.
 	assigns groupAssignments
@@ -544,14 +547,18 @@ func (s *Store) settleReferences(ctx context.Context, tx pgx.Tx, in session.Crea
 		if err != nil {
 			return db.TranslateError(err, entity.NetworkKind{}.Type(), op)
 		}
-		if n.State != "ready" || n.ProjectID != in.ProjectID {
+		if n.State != "ready" || n.ProjectID != in.ProjectID || n.PurgeRequested {
 			return bad("the network is not a ready network of the project")
+		}
+		if n.Owned {
+			return bad("the network belongs to another session")
 		}
 		c.network, c.networkType = in.NetworkID, session.NetworkPersistent
 	case c.hostNetwork:
 		c.networkType = session.NetworkHost
 	default:
 		c.networkType = session.NetworkVolatile
+		c.ownsNetwork = s.driver != "" && c.plan.ClusterSize > 1
 	}
 	if in.SessionGroupID != nil {
 		g, err := s.q.GetCreateSessionGroup(ctx, tx, *in.SessionGroupID)

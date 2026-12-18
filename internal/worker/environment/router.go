@@ -56,6 +56,21 @@ func (s *SessionRouter) TerminateKernel(ctx context.Context, t session.KernelTar
 	return e.do(ctx, func() error { return e.env.Kernels().TerminateKernel(ctx, t.Name) })
 }
 
+// ReleaseKernel sends the release of a kernel that ended on its own to the runtime of the
+// environment of the target. A kernel with no environment, when there is no default runtime,
+// has nothing to release: the call succeeds. An environment that is not registered is an error
+// to retry.
+func (s *SessionRouter) ReleaseKernel(ctx context.Context, t session.KernelTarget) error {
+	if t.EnvironmentID == nil && s.reg.Loaded() && s.reg.def == nil {
+		return nil
+	}
+	e, err := s.reg.target(t.EnvironmentID)
+	if err != nil {
+		return err
+	}
+	return e.do(ctx, func() error { return e.env.Kernels().ReleaseKernel(ctx, t.Name, t.DeleteGroup) })
+}
+
 // Observe groups the targets by environment and asks the runtime of each environment, in
 // parallel, for the kernels of its group. The kernels of an environment that is not registered, or
 // whose runtime failed or is not synced, are left out of the answer: they are not absent. It

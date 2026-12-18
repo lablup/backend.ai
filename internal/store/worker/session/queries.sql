@@ -193,7 +193,7 @@ ORDER BY s.id
 LIMIT @lim;
 
 -- name: AnyKernelFailedCandidates :many
--- A session with a kernel observed failed, a user directory of its user in a vfolder it mounts failed, or in preparing or creating for longer than the wait timeout (zero: no timeout).
+-- A session with a kernel observed failed, a user directory of its user in a vfolder it mounts failed, its own network failed, or in preparing or creating for longer than the wait timeout (zero: no timeout).
 SELECT s.id
 FROM sessions s
 WHERE s.state = @from_state AND s.desired_state = @desired_state
@@ -201,6 +201,7 @@ WHERE s.state = @from_state AND s.desired_state = @desired_state
         AND (
             EXISTS (SELECT 1 FROM kernels k JOIN runtime_objects o ON o.target_type = 'kernel' AND o.target_id = k.id WHERE k.session_id = s.id AND k.is_current AND o.observed_state = 'failed')
             OR EXISTS (SELECT 1 FROM kernel_groups g JOIN kernel_group_vfolder_mounts m ON m.kernel_group_id = g.id JOIN vfolder_user_directories d ON d.vfolder_id = m.vfolder_id AND d.user_id = s.user_id WHERE g.session_id = s.id AND d.state = 'failed')
+            OR EXISTS (SELECT 1 FROM networks n WHERE n.owner_session_id = s.id AND n.state = 'failed')
             OR (sqlc.arg(wait_timeout_seconds)::float8 > 0 AND s.state_changed_at + sqlc.arg(wait_timeout_seconds)::float8 * interval '1 second' < now())
         )
     AND NOT EXISTS (
@@ -295,6 +296,7 @@ WHERE s.id = ANY(@ids::uuid[]) AND NOT EXISTS (SELECT 1 FROM kernels k WHERE k.s
     AND (
         EXISTS (SELECT 1 FROM kernels k JOIN runtime_objects o ON o.target_type = 'kernel' AND o.target_id = k.id WHERE k.session_id = s.id AND k.is_current AND o.observed_state = 'failed')
         OR EXISTS (SELECT 1 FROM kernel_groups g JOIN kernel_group_vfolder_mounts m ON m.kernel_group_id = g.id JOIN vfolder_user_directories d ON d.vfolder_id = m.vfolder_id AND d.user_id = s.user_id WHERE g.session_id = s.id AND d.state = 'failed')
+        OR EXISTS (SELECT 1 FROM networks n WHERE n.owner_session_id = s.id AND n.state = 'failed')
         OR (sqlc.arg(wait_timeout_seconds)::float8 > 0 AND s.state_changed_at + sqlc.arg(wait_timeout_seconds)::float8 * interval '1 second' < now())
     );
 
@@ -392,6 +394,13 @@ JOIN vfolder_user_directories d ON d.vfolder_id = m.vfolder_id AND d.user_id = s
 LEFT JOIN runtime_objects o ON o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text
 WHERE s.id = ANY(@session_ids::uuid[])
 ORDER BY g.session_id, d.vfolder_id;
+
+-- name: NetworkFailedReasons :many
+-- The sessions whose own network failed, for the history row of the session.
+SELECT n.owner_session_id AS session_id, n.id AS network_id
+FROM networks n
+WHERE n.owner_session_id = ANY(@session_ids::uuid[]) AND n.state = 'failed'
+ORDER BY n.owner_session_id;
 
 -- name: UserDirectoryWaits :many
 -- The vfolders whose user directory the user of a session waits for, for the history row of a session that failed by the wait timeout.
@@ -788,9 +797,13 @@ ORDER BY k.session_id, k.local_rank, k.id;
 
 -- name: KernelEnvironments :many
 -- The execution environment of the agent of each kernel of ids; a kernel with no agent or an
--- agent no environment reported has none.
-SELECT k.id, a.execution_environment_id
+-- agent no environment reported has none. session_ended is true for a current kernel of a session
+-- that is ending.
+SELECT k.id, a.execution_environment_id,
+    (k.is_current AND s.state IN ('terminating', 'terminated', 'cancelled'))::bool AS session_ended,
+    (k.agent_id IS NULL)::bool AS no_agent
 FROM kernels k
+JOIN sessions s ON s.id = k.session_id
 LEFT JOIN agents a ON a.id = k.agent_id
 WHERE k.id = ANY(@ids::uuid[])
 ORDER BY k.id;
@@ -849,7 +862,7 @@ ORDER BY s.id
 LIMIT @lim;
 
 -- name: CreateKernelsCandidates :many
--- A creating session whose kernels are not requested yet, and that mounts no `.local` vfolder of a project whose user directory of the user is not ready.
+-- A creating session whose kernels are not requested yet, whose own network, if it has one, is ready, and that mounts no `.local` vfolder of a project whose user directory of the user is not ready.
 SELECT s.id
 FROM sessions s
 WHERE s.state = 'creating' AND NOT (s.id = ANY(@skip::uuid[]))
@@ -861,6 +874,7 @@ WHERE s.state = 'creating' AND NOT (s.id = ANY(@skip::uuid[]))
         JOIN projects p ON p.id = v.project_id AND p.type <> 'personal'
         WHERE g.session_id = s.id
             AND NOT EXISTS (SELECT 1 FROM vfolder_user_directories d WHERE d.vfolder_id = v.id AND d.user_id = s.user_id AND d.state = 'ready'))
+    AND NOT EXISTS (SELECT 1 FROM networks n WHERE n.owner_session_id = s.id AND n.state <> 'ready')
     AND EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current AND k.state = 'creating' AND k.agent_id IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state IN ('running', 'terminated', 'failed')))
     AND NOT EXISTS (
@@ -992,6 +1006,42 @@ WHERE k.is_current AND k.state = @from_state AND NOT (k.id = ANY(@skip::uuid[]))
     )
 ORDER BY k.id
 LIMIT @lim;
+
+-- name: ReleaseCandidates :many
+-- The terminated kernels whose release is not recorded: the runtime may still hold what the kernel
+-- left (a finished Pod or Job, its claim and its environ Secret), because no termination request
+-- reached it. A current kernel is released once its session ends.
+SELECT k.id
+FROM kernels k
+JOIN sessions s ON s.id = k.session_id
+WHERE k.state = 'terminated' AND k.released_at IS NULL AND NOT (k.id = ANY(@skip::uuid[]))
+    AND (NOT k.is_current OR s.state IN ('terminating', 'terminated', 'cancelled'))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = k.id AND h.target_type = 'kernel' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = @phase)
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = k.state AND l.to_state = k.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY k.id
+LIMIT @lim;
+
+-- name: MarkReleased :exec
+UPDATE kernels SET released_at = now() WHERE id = ANY(@ids::uuid[]) AND released_at IS NULL;
+
+-- name: RequestOwnedNetworkPurge :many
+-- Requests the purge of the network each session of ids owns. A network whose purge is requested
+-- stays.
+UPDATE networks n
+SET desired_state = 'purged', updated_at = now()
+WHERE n.owner_session_id = ANY(@ids::uuid[]) AND n.desired_state IS NULL
+RETURNING n.id;
 
 -- name: LockKernels :many
 SELECT k.id, k.session_id
