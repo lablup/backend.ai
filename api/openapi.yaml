@@ -8385,7 +8385,7 @@ components:
           format: uuid
           type: string
         resource_group_id:
-          description: UUID of the resource group whose default network driver the network is made with. It must be an active resource group of the project. With none, the first active resource group of the project (the default one first, then by name).
+          description: UUID of the resource group whose default network driver the network is made with. It must be an active resource group related to the project and its domain that has a network driver. With none, the first such resource group of the project (the default one first, then by name).
           format: uuid
           type: string
       required:
@@ -8524,6 +8524,7 @@ components:
           description: Name of the default network driver of the group, 1 to 64 characters of lowercase letters, digits, dot, underscore and hyphen, starting with a letter or digit. With none, a session of the group makes no network of its own.
           maxLength: 64
           minLength: 1
+          pattern: ^[a-z0-9][a-z0-9._-]*$
           type: string
         scheduling_profile_id:
           description: UUID of the scheduling profile. With none, the default scheduling profile.
@@ -31440,6 +31441,7 @@ components:
           maxLength: 64
           minLength: 1
           nullable: true
+          pattern: ^[a-z0-9][a-z0-9._-]*$
           type: string
         scheduling_profile_id:
           description: UUID of the scheduling profile (superadmin only).

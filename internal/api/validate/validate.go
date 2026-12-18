@@ -10,6 +10,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/graphql/scalar"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
 )
 
 // Domain and Operation make the error_code of an input validation failure.
@@ -20,6 +21,9 @@ const (
 
 // DecimalRule is the validate rule of a REST field of the `Decimal` schema.
 const DecimalRule = "decimal"
+
+// NetworkDriverRule is the validate rule of the name of a network driver.
+const NetworkDriverRule = "network_driver_name"
 
 // FieldError is one field that broke one rule.
 type FieldError struct {
@@ -64,6 +68,11 @@ func New() *Validator {
 	// `Decimal` schema, which oapi-codegen makes a string.
 	if err := v.RegisterValidation(DecimalRule, func(fl validator.FieldLevel) bool {
 		return scalar.IsDecimal(fl.Field().String())
+	}); err != nil {
+		panic(err)
+	}
+	if err := v.RegisterValidation(NetworkDriverRule, func(fl validator.FieldLevel) bool {
+		return resourcegroup.IsNetworkDriverName(fl.Field().String())
 	}); err != nil {
 		panic(err)
 	}

@@ -482,7 +482,7 @@ type CreateResourceGroupInput struct {
 	Name string `json:"name" validate:"min=1,max=64"`
 
 	// NetworkDriver Name of the default network driver of the group, 1 to 64 characters of lowercase letters, digits, dot, underscore and hyphen, starting with a letter or digit. With none, a session of the group makes no network of its own.
-	NetworkDriver *string `json:"network_driver,omitempty" validate:"omitempty,min=1,max=64"`
+	NetworkDriver *string `json:"network_driver,omitempty" validate:"omitempty,min=1,max=64,network_driver_name"`
 
 	// SchedulingProfileId UUID of the scheduling profile. With none, the default scheduling profile.
 	SchedulingProfileId *openapi_types.UUID `json:"scheduling_profile_id,omitempty"`
@@ -1731,7 +1731,7 @@ type UpdateResourceGroupInput struct {
 	IsPublic *bool `json:"is_public,omitempty"`
 
 	// NetworkDriver Name of the default network driver, 1 to 64 characters of lowercase letters, digits, dot, underscore and hyphen, starting with a letter or digit. null clears it.
-	NetworkDriver patch.Value[string] `json:"network_driver,omitzero" validate:"omitnil,min=1,max=64"`
+	NetworkDriver patch.Value[string] `json:"network_driver,omitzero" validate:"omitnil,min=1,max=64,network_driver_name"`
 
 	// SchedulingProfileId UUID of the scheduling profile (superadmin only).
 	SchedulingProfileId *openapi_types.UUID `json:"scheduling_profile_id,omitempty"`

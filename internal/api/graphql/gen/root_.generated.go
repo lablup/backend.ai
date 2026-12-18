@@ -45445,7 +45445,7 @@ input CreateNetworkInput {
   """
   name: String! @goTag(key: "validate", value: "min=1,max=128")
   """
-  UUID of the resource group whose default network driver the network is made with. It must be an active resource group of the project. With none, the first active resource group of the project (the default one first, then by name).
+  UUID of the resource group whose default network driver the network is made with. It must be an active resource group related to the project and its domain that has a network driver. With none, the first such resource group of the project (the default one first, then by name).
   """
   resourceGroupId: UUID = null
 }
@@ -48959,7 +48959,7 @@ input CreateResourceGroupInput {
   """
   Name of the default network driver of the group, 1 to 64 characters of lowercase letters, digits, dot, underscore and hyphen, starting with a letter or digit. With none, a session of the group makes no network of its own.
   """
-  networkDriver: String = null @goTag(key: "validate", value: "omitempty,min=1,max=64")
+  networkDriver: String = null @goTag(key: "validate", value: "omitempty,min=1,max=64,network_driver_name")
   """
   UUID of the scheduling profile. With none, the default scheduling profile.
   """
@@ -49001,7 +49001,7 @@ input UpdateResourceGroupInput {
   """
   Name of the default network driver, 1 to 64 characters of lowercase letters, digits, dot, underscore and hyphen, starting with a letter or digit. ` + "`" + `null` + "`" + ` clears it.
   """
-  networkDriver: String = null @goTag(key: "validate", value: "omitnil,min=1,max=64") @goField(omittable: true)
+  networkDriver: String = null @goTag(key: "validate", value: "omitnil,min=1,max=64,network_driver_name") @goField(omittable: true)
   """
   UUID of the scheduling profile (superadmin only).
   """

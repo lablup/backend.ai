@@ -73,7 +73,7 @@ func TestUpdateTellsOmittedSetAndNullNetworkDriverApart(t *testing.T) {
 			t.Errorf("body %s: omitted %v, set %v, null %v", c.body, d.IsOmitted(), d.IsSet(), d.IsNull())
 		}
 	}
-	for _, b := range []string{`{"network_driver":""}`} {
+	for _, b := range []string{`{"network_driver":""}`, `{"network_driver":"Bad Name"}`} {
 		if status, _ := do(mux, http.MethodPatch, id, b); status != http.StatusBadRequest {
 			t.Errorf("body %s: status = %d, want 400", b, status)
 		}

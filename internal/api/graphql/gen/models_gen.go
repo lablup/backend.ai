@@ -4172,7 +4172,7 @@ type CreateNetworkInput struct {
 	ProjectID uuid.UUID `json:"projectId" validate:"required"`
 	// Name of the network. 1 to 128 characters.
 	Name string `json:"name" validate:"min=1,max=128"`
-	// UUID of the resource group whose default network driver the network is made with. It must be an active resource group of the project. With none, the first active resource group of the project (the default one first, then by name).
+	// UUID of the resource group whose default network driver the network is made with. It must be an active resource group related to the project and its domain that has a network driver. With none, the first such resource group of the project (the default one first, then by name).
 	ResourceGroupID *uuid.UUID `json:"resourceGroupId,omitempty"`
 }
 
@@ -4243,7 +4243,7 @@ type CreateResourceGroupInput struct {
 	// Whether a session of the group uses the network of the host. The default is `false`.
 	UseHostNetwork *bool `json:"useHostNetwork,omitempty"`
 	// Name of the default network driver of the group, 1 to 64 characters of lowercase letters, digits, dot, underscore and hyphen, starting with a letter or digit. With none, a session of the group makes no network of its own.
-	NetworkDriver *string `json:"networkDriver,omitempty" validate:"omitempty,min=1,max=64"`
+	NetworkDriver *string `json:"networkDriver,omitempty" validate:"omitempty,min=1,max=64,network_driver_name"`
 	// UUID of the scheduling profile. With none, the default scheduling profile.
 	SchedulingProfileID *uuid.UUID `json:"schedulingProfileId,omitempty"`
 	// UUID of the session profile.
@@ -16199,7 +16199,7 @@ type UpdateResourceGroupInput struct {
 	// Whether a session of the group uses the network of the host.
 	UseHostNetwork *bool `json:"useHostNetwork,omitempty"`
 	// Name of the default network driver, 1 to 64 characters of lowercase letters, digits, dot, underscore and hyphen, starting with a letter or digit. `null` clears it.
-	NetworkDriver graphql.Omittable[*string] `json:"networkDriver,omitempty" validate:"omitnil,min=1,max=64"`
+	NetworkDriver graphql.Omittable[*string] `json:"networkDriver,omitempty" validate:"omitnil,min=1,max=64,network_driver_name"`
 	// UUID of the scheduling profile (superadmin only).
 	SchedulingProfileID *uuid.UUID `json:"schedulingProfileId,omitempty"`
 	// UUID of the session profile (superadmin only). `null` clears it.
