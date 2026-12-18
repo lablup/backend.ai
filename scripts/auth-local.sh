@@ -8,6 +8,8 @@
 #   up    build the webhook stub, make the LDAP certificate, start the containers and wait
 #         until both realms, LDAP StartTLS and the webhook answer
 #   down  remove the containers and volumes of the project and the state directory
+#   logs <service>          show the log of keycloak, ldap or webhook
+#   exec <service> <cmd...> run a command in a container
 #   env   print the values to register the instances: issuer, client id and secret of each
 #         realm, the OAuth2 endpoints, the LDAP address, bind DN and CA file, the webhook
 #         address and secret. The output goes to stdout only; never commit it.
@@ -40,16 +42,19 @@
 #
 # Recheck (Refresher) checks, from the repository root:
 #   Keycloak: disable a user, then log in again or run the recheck.
-#     K='docker exec bai-auth-local-keycloak-1 /opt/keycloak/bin/kcadm.sh'
+#     K='scripts/auth-local.sh exec keycloak /opt/keycloak/bin/kcadm.sh'
 #     $K config credentials --server http://localhost:8080 --realm master --user admin --password admin
 #     ID=$($K get users -r bai-a -q username=alice --fields id --format csv --noquotes)
 #     $K update "users/$ID" -r bai-a -s enabled=false     (enabled=true restores it)
 #   LDAP: delete an entry or change its password.
-#     docker compose -p bai-auth-local -f deploy/auth/local/compose.yaml exec ldap \
-#       ldapdelete -x -ZZ -H ldap://localhost -D cn=admin,dc=example,dc=org -w admin-pass \
-#       uid=lara,ou=people,dc=example,dc=org
-#   (set LDAPTLS_CACERT=/container/service/slapd/assets/certs/ldap.crt in the container
-#   with `exec -e`; `ldappasswd` changes a password the same way)
+#     scripts/auth-local.sh exec ldap ldapdelete -x -ZZ -H ldap://localhost \
+#       -D cn=admin,dc=example,dc=org -w admin-pass uid=lara,ou=people,dc=example,dc=org
+#   (`env LDAPTLS_CACERT=/container/service/slapd/assets/certs/ldap.crt` before ldapdelete
+#   sets the CA in the container; `ldappasswd` changes a password the same way)
+#
+# Running `up` again keeps the containers and recreates only a changed one: ldap when `up`
+# made a new certificate, keycloak when a rendered realm file changed (Keycloak keeps its state
+# in an H2 database inside the container, and `--import-realm` skips a realm that exists).
 #
 # Environment variables:
 #   BAI_AUTH_KEYCLOAK_PORT        Keycloak port (default 18180)
@@ -57,7 +62,7 @@
 #   BAI_AUTH_WEBHOOK_PORT         webhook stub port (default 18190)
 #   BAI_AUTH_LDAP_ADMIN_PASSWORD  LDAP admin password (default admin-pass)
 #   BAI_AUTH_WEBHOOK_SECRET       HMAC secret of the webhook stub (default webhook-secret)
-#   BAI_AUTH_REDIRECT_BASE        address of the Manager API the browser sees, the base of the
+#   BAI_AUTH_REDIRECT_BASE        (http(s) address only) address of the Manager API the browser sees, the base of the
 #                                 redirect URIs of the clients (default http://127.0.0.1:8091)
 #   BAI_AUTH_MANAGER_URL          Manager address the Keycloak container calls for the
 #                                 backchannel logout (default http://host.docker.internal:8091)
@@ -80,14 +85,44 @@ export BAI_AUTH_WEBHOOK_PORT="${BAI_AUTH_WEBHOOK_PORT:-18190}"
 export BAI_AUTH_LDAP_ADMIN_PASSWORD="${BAI_AUTH_LDAP_ADMIN_PASSWORD:-admin-pass}"
 export BAI_AUTH_WEBHOOK_SECRET="${BAI_AUTH_WEBHOOK_SECRET:-webhook-secret}"
 export BAI_AUTH_STATE_DIR="${BAI_AUTH_STATE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/bai-auth-local}"
-BAI_AUTH_STATE_DIR="${BAI_AUTH_STATE_DIR%/}"
+if [ "$BAI_AUTH_STATE_DIR" != / ]; then
+  BAI_AUTH_STATE_DIR="${BAI_AUTH_STATE_DIR%/}"
+fi
 MANAGER_URL="${BAI_AUTH_MANAGER_URL:-http://host.docker.internal:8091}"
+RECREATE=()
 MARKER=.bai-auth-local
+URL_RE='^https?://[A-Za-z0-9.:_-]+(/[A-Za-z0-9._/-]*)?$'
 REDIRECT_BASE="${BAI_AUTH_REDIRECT_BASE:-http://127.0.0.1:8091}"
 WAIT_SECONDS="${BAI_AUTH_WAIT_SECONDS:-240}"
 LDAP_BIND_DN="cn=admin,dc=example,dc=org"
 KEYCLOAK="http://127.0.0.1:${BAI_AUTH_KEYCLOAK_PORT}"
 WEBHOOK="http://127.0.0.1:${BAI_AUTH_WEBHOOK_PORT}"
+
+validate_config() {
+  local name value
+  for name in BAI_AUTH_REDIRECT_BASE BAI_AUTH_MANAGER_URL; do
+    value="${!name:-}"
+    if [ -n "$value" ] && ! [[ "$value" =~ $URL_RE ]]; then
+      echo "auth-local: $name must match $URL_RE: $value" >&2
+      exit 1
+    fi
+  done
+  case "$BAI_AUTH_STATE_DIR" in
+    /*) ;;
+    *) echo "auth-local: BAI_AUTH_STATE_DIR must be an absolute path: '$BAI_AUTH_STATE_DIR'" >&2; exit 1 ;;
+  esac
+  case "/$BAI_AUTH_STATE_DIR/" in
+    */../*) echo "auth-local: BAI_AUTH_STATE_DIR must not contain '..': $BAI_AUTH_STATE_DIR" >&2; exit 1 ;;
+    *) ;;
+  esac
+}
+
+# add_recreate queues a service for `up -d --force-recreate` when its container exists.
+add_recreate() {
+  if [ -n "$(compose ps -aq "$1")" ]; then
+    RECREATE=("${RECREATE[@]+"${RECREATE[@]}"}" "$1")
+  fi
+}
 
 compose() {
   docker compose -p bai-auth-local -f "$COMPOSE_FILE" "$@"
@@ -130,7 +165,11 @@ render_realms() {
   local dir="$BAI_AUTH_STATE_DIR/realms" file
   mkdir -p "$dir"
   for file in "$ROOT"/deploy/auth/local/keycloak/realm-*.json; do
-    sed -e "s#__MANAGER_URL__#${MANAGER_URL}#g" -e "s#__REDIRECT_BASE__#${REDIRECT_BASE}#g" "$file" >"$dir/$(basename "$file")"
+    sed -e "s#__MANAGER_URL__#${MANAGER_URL}#g" -e "s#__REDIRECT_BASE__#${REDIRECT_BASE}#g" "$file" >"$dir/new.json"
+    if [ -f "$dir/$(basename "$file")" ] && ! cmp -s "$dir/new.json" "$dir/$(basename "$file")"; then
+      add_recreate keycloak
+    fi
+    mv "$dir/new.json" "$dir/$(basename "$file")"
   done
 }
 
@@ -153,8 +192,11 @@ make_certs() {
     openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj "/CN=localhost" \
       -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" \
       -keyout "$dir/ldap.key" -out "$dir/ldap.crt" 2>/dev/null
+    add_recreate ldap
   fi
   cp "$ROOT/deploy/auth/local/ldap/dhparam.pem" "$dir/dhparam.pem"
+  # The OpenLDAP container user reads the key through the bind mount, so it is world-readable.
+  # It is a test key for 127.0.0.1 only and `down` deletes it.
   chmod 644 "$dir"/ldap.key "$dir"/ldap.crt "$dir"/dhparam.pem
 }
 
@@ -164,7 +206,7 @@ wait_for() {
   local deadline=$((SECONDS + WAIT_SECONDS))
   until "$@" >/dev/null 2>&1; do
     if [ "$SECONDS" -ge "$deadline" ]; then
-      echo "auth-local: $name did not become ready in ${WAIT_SECONDS}s (docker compose -f $COMPOSE_FILE logs)" >&2
+      echo "auth-local: $name did not become ready in ${WAIT_SECONDS}s (scripts/auth-local.sh logs keycloak|ldap|webhook)" >&2
       exit 1
     fi
     sleep 2
@@ -194,10 +236,14 @@ webhook_ok() {
 
 cmd_up() {
   need docker; need go; need openssl; need curl; need_compose
+  validate_config
   prepare_state_dir
   make_certs
   render_realms
   build_stub
+  if [ "${#RECREATE[@]}" -gt 0 ]; then
+    compose up -d --force-recreate --no-deps "${RECREATE[@]}"
+  fi
   compose up -d
   wait_for "keycloak realm bai-a" curl -fsS --max-time 5 "$KEYCLOAK/realms/bai-a/.well-known/openid-configuration"
   wait_for "keycloak realm bai-b" curl -fsS --max-time 5 "$KEYCLOAK/realms/bai-b/.well-known/openid-configuration"
@@ -220,6 +266,16 @@ cmd_down() {
   rmdir "$dir/bin" "$dir/certs" "$dir/realms" 2>/dev/null || true
   rm -f "${dir:?}/$MARKER"
   rmdir "$dir" 2>/dev/null || true
+}
+
+cmd_logs() {
+  need docker; need_compose
+  compose logs "$@"
+}
+
+cmd_exec() {
+  need docker; need_compose
+  compose exec "$@"
 }
 
 cmd_env() {
@@ -256,5 +312,7 @@ case "${1:-}" in
   up) cmd_up ;;
   down) cmd_down ;;
   env) cmd_env ;;
-  *) echo "usage: auth-local.sh up|down|env" >&2; exit 2 ;;
+  logs) shift; cmd_logs "$@" ;;
+  exec) shift; cmd_exec "$@" ;;
+  *) echo "usage: auth-local.sh up|down|env|logs|exec" >&2; exit 2 ;;
 esac
