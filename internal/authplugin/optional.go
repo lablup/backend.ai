@@ -13,17 +13,20 @@ type Session struct {
 	ExternalSessionRef string
 	// RefreshToken is the decrypted refresh token. Do not log it.
 	RefreshToken string
+	// IDToken is the decrypted ID token of the login, for the `id_token_hint` of a logout. Do
+	// not log it.
+	IDToken string
 }
 
-// LogValue hides the refresh token.
+// LogValue hides the refresh token and the ID token.
 func (s Session) LogValue() slog.Value {
 	return slog.GroupValue(slog.String("issuer", s.Issuer), slog.String("subject", s.Subject))
 }
 
-// String hides the refresh token.
+// String hides the refresh token and the ID token.
 func (s Session) String() string { return "Session{" + s.Issuer + " " + s.Subject + "}" }
 
-// GoString hides the refresh token.
+// GoString hides the refresh token and the ID token.
 func (s Session) GoString() string { return s.String() }
 
 // Refreshed is the result of Refresher.

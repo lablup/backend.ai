@@ -89,12 +89,22 @@ components:
         enabled:
           description: Whether the instance shows in the login list and logs in.
           type: boolean
+        group_claim:
+          description: The name of the claim of the IdP that lists the groups of the user. null when the instance has none. The membership sync and the projects of a created user read it.
+          nullable: true
+          type: string
+        group_project_map:
+          additionalProperties:
+            format: uuid
+            type: string
+          description: Maps a value of the group claim to the UUID of a project. The sync adds the user to the project of each value the user has and removes the memberships the instance gave for the values the user lost.
+          type: object
         id:
           description: UUID of the instance.
           format: uuid
           type: string
         kind:
-          description: 'The kind of the instance: password, ldap, webhook, oidc or oauth2.'
+          description: 'The kind of the instance: password, ldap, webhook, oidc or oauth2. The password instance with the slug password is built in: its slug is reserved, it is never purged and its kind never changes. It can be disabled, and while it is disabled only a superadmin logs in with it.'
           type: string
         name:
           description: The name shown on the login screen, 1 to 256 characters.
@@ -152,6 +162,8 @@ components:
         - create_domain_id
         - create_role
         - create_resource_policy_id
+        - group_claim
+        - group_project_map
         - settings
         - secret_fields
         - created_at
@@ -318,8 +330,24 @@ components:
         enabled:
           description: Whether the instance logs in. Defaults to true.
           type: boolean
+        group_claim:
+          description: The name of the claim of the IdP that lists the groups of the user, 1 to 256 characters.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=256
+        group_project_map:
+          additionalProperties:
+            format: uuid
+            type: string
+          description: Maps a value of the group claim to the UUID of a project. At most 256 entries.
+          maxProperties: 256
+          type: object
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=256
         kind:
-          description: 'The kind: password, ldap, webhook, oidc or oauth2.'
+          description: 'The kind: ldap, webhook, oidc or oauth2. The slug password is reserved for the built-in password instance, which exists already, so a create of the kind password is refused with 409.'
           minLength: 1
           type: string
           x-oapi-codegen-extra-tags:
@@ -772,7 +800,7 @@ components:
       title: UUIDFilter
       type: object
     UpdateAuthProviderInput:
-      description: Input for updating a login method instance. A field left out stays as it is. settings replaces all, a key of secret that is left out stays and one sent as null is removed. The kind and the slug do not change.
+      description: Input for updating a login method instance. A field left out stays as it is. settings replaces all, a key of secret that is left out stays and one sent as null is removed. The kind and the slug do not change, also for the built-in password instance (slug password), which may be disabled and renamed.
       properties:
         allowed_acrs:
           description: The ACR values of the IdP that skip the second factor. Replaces all.
@@ -805,6 +833,28 @@ components:
         enabled:
           description: Whether the instance logs in.
           type: boolean
+        group_claim:
+          description: The name of the claim of the IdP that lists the groups of the user, 1 to 256 characters. null removes it.
+          maxLength: 256
+          minLength: 1
+          nullable: true
+          type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=256
+          x-omitzero: true
+        group_project_map:
+          additionalProperties:
+            format: uuid
+            type: string
+          description: Maps a value of the group claim to the UUID of a project. Replaces all. At most 256 entries.
+          maxProperties: 256
+          type: object
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=256
         name:
           description: New name, 1 to 256 characters.
           maxLength: 256
@@ -1028,7 +1078,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The request conflicts with the state of the row.
-      summary: 'Delete a login method instance. An instance that has linked external accounts answers a conflict: turn it off instead. The request deletes the row itself and does not wait for a worker.'
+      summary: 'Delete a login method instance. An instance that has linked external accounts answers a conflict: turn it off instead. The built-in password instance (slug password) is never deleted: it answers a conflict, also in the partial bulk purge. The request deletes the row itself and does not wait for a worker.'
       tags:
         - auth-providers
   /v2/auth-providers/{auth_provider_id}/test:

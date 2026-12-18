@@ -182,8 +182,14 @@ type LoginOptions struct {
 	Items []LoginOption `json:"items"`
 }
 
-// LoginSessionSummary A login session of the user, for the session_limit step.
+// LoginSessionSummary A login session of the user, for the session_limit step. The values tell the sessions apart so the user picks the ones to end.
 type LoginSessionSummary struct {
+	// ClientIp The address the session logged in from, masked by the client IP masking policy of the user. null when it is not known.
+	ClientIp *string `json:"client_ip"`
+
+	// ClientType Name of the login client type of the session. null when it has none.
+	ClientType *string `json:"client_type"`
+
 	// CreatedAt Time the session was created.
 	CreatedAt time.Time `json:"created_at"`
 
@@ -263,7 +269,7 @@ type ProblemData struct {
 	Errors *[]FieldError `json:"errors,omitempty"`
 }
 
-// RedirectCallbackForm The form of a POST callback of the IdP. The fields are those the redirect kinds send (OIDC form_post, OAuth2, SAML); the plugin of the instance reads what it needs.
+// RedirectCallbackForm The form of a POST callback of the IdP. The fields below are the ones the redirect kinds send (OIDC form_post, OAuth2, SAML). The server passes every field of the form to the plugin of the instance, the declared ones and the others (iss, SAMLart), which the plugin reads as it needs.
 type RedirectCallbackForm struct {
 	// RelayState The relay state of a SAML response.
 	RelayState *string `json:"RelayState,omitempty"`
@@ -358,7 +364,7 @@ type ServerInterface interface {
 	// ContinueLogin Continue a login with the challenge of a step and its input: extra input, a one-time code, a new password, the confirmation of a link, the sessions to end. The answer is the next LoginStep. The challenge is used once and only with the login-start cookie of the browser that started the login. The request needs no login.
 	// (POST /v2/auth/login/continue)
 	ContinueLogin(w http.ResponseWriter, r *http.Request)
-	// GetLoginState Read the current LoginStep of the login bound to the login-start cookie. The WebUI reads it after the callback of a redirect method that left steps. The request needs no login.
+	// GetLoginState Read the current LoginStep of the login bound to the login-start cookie. The WebUI reads it after the callback of a redirect method that left steps. The server keeps only the hash of a challenge, so it cannot return the one it issued: every call issues a new challenge and the earlier one stops working. The request needs no login.
 	// (POST /v2/auth/login/state)
 	GetLoginState(w http.ResponseWriter, r *http.Request)
 	// Logout End the login session of the cookie. The answer carries the address of the IdP that ends the session there.
@@ -367,7 +373,7 @@ type ServerInterface interface {
 	// BackchannelLogout Receive the back-channel logout call of the IdP and revoke the login sessions it names. The IdP calls it, so the request has no cookie and needs no login; the logout token is verified by the plugin of the instance.
 	// (POST /v2/auth/redirect/{slug}/backchannel-logout)
 	BackchannelLogout(w http.ResponseWriter, r *http.Request, slug string)
-	// GetRedirectLoginCallback Receive the callback of the IdP by GET (the query). Excluded from the origin check; verified by the state and the login-start cookie. The request needs no login.
+	// GetRedirectLoginCallback Receive the callback of the IdP by GET (the query). Every query parameter goes to the plugin of the instance, the declared ones and the others (iss, session_state, SAMLart). Excluded from the origin check; verified by the state and the login-start cookie. The request needs no login.
 	// (GET /v2/auth/redirect/{slug}/callback)
 	GetRedirectLoginCallback(w http.ResponseWriter, r *http.Request, slug string, params GetRedirectLoginCallbackParams)
 	// PostRedirectLoginCallback Receive the callback of the IdP by POST (the form). The login-start cookie of a POST callback is SameSite=None. Excluded from the origin check; verified by the state and the login-start cookie. The request needs no login.
@@ -1509,7 +1515,7 @@ type StrictServerInterface interface {
 	// ContinueLogin Continue a login with the challenge of a step and its input: extra input, a one-time code, a new password, the confirmation of a link, the sessions to end. The answer is the next LoginStep. The challenge is used once and only with the login-start cookie of the browser that started the login. The request needs no login.
 	// (POST /v2/auth/login/continue)
 	ContinueLogin(ctx context.Context, request ContinueLoginRequestObject) (ContinueLoginResponseObject, error)
-	// GetLoginState Read the current LoginStep of the login bound to the login-start cookie. The WebUI reads it after the callback of a redirect method that left steps. The request needs no login.
+	// GetLoginState Read the current LoginStep of the login bound to the login-start cookie. The WebUI reads it after the callback of a redirect method that left steps. The server keeps only the hash of a challenge, so it cannot return the one it issued: every call issues a new challenge and the earlier one stops working. The request needs no login.
 	// (POST /v2/auth/login/state)
 	GetLoginState(ctx context.Context, request GetLoginStateRequestObject) (GetLoginStateResponseObject, error)
 	// Logout End the login session of the cookie. The answer carries the address of the IdP that ends the session there.
@@ -1518,7 +1524,7 @@ type StrictServerInterface interface {
 	// BackchannelLogout Receive the back-channel logout call of the IdP and revoke the login sessions it names. The IdP calls it, so the request has no cookie and needs no login; the logout token is verified by the plugin of the instance.
 	// (POST /v2/auth/redirect/{slug}/backchannel-logout)
 	BackchannelLogout(ctx context.Context, request BackchannelLogoutRequestObject) (BackchannelLogoutResponseObject, error)
-	// GetRedirectLoginCallback Receive the callback of the IdP by GET (the query). Excluded from the origin check; verified by the state and the login-start cookie. The request needs no login.
+	// GetRedirectLoginCallback Receive the callback of the IdP by GET (the query). Every query parameter goes to the plugin of the instance, the declared ones and the others (iss, session_state, SAMLart). Excluded from the origin check; verified by the state and the login-start cookie. The request needs no login.
 	// (GET /v2/auth/redirect/{slug}/callback)
 	GetRedirectLoginCallback(ctx context.Context, request GetRedirectLoginCallbackRequestObject) (GetRedirectLoginCallbackResponseObject, error)
 	// PostRedirectLoginCallback Receive the callback of the IdP by POST (the form). The login-start cookie of a POST callback is SameSite=None. Excluded from the origin check; verified by the state and the login-start cookie. The request needs no login.

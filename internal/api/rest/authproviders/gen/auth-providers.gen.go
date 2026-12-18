@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/oapi-codegen/runtime"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
@@ -174,10 +175,16 @@ type AuthProvider struct {
 	// Enabled Whether the instance shows in the login list and logs in.
 	Enabled bool `json:"enabled"`
 
+	// GroupClaim The name of the claim of the IdP that lists the groups of the user. null when the instance has none. The membership sync and the projects of a created user read it.
+	GroupClaim *string `json:"group_claim"`
+
+	// GroupProjectMap Maps a value of the group claim to the UUID of a project. The sync adds the user to the project of each value the user has and removes the memberships the instance gave for the values the user lost.
+	GroupProjectMap map[string]openapi_types.UUID `json:"group_project_map"`
+
 	// Id UUID of the instance.
 	Id openapi_types.UUID `json:"id"`
 
-	// Kind The kind of the instance: password, ldap, webhook, oidc or oauth2.
+	// Kind The kind of the instance: password, ldap, webhook, oidc or oauth2. The password instance with the slug password is built in: its slug is reserved, it is never purged and its kind never changes. It can be disabled, and while it is disabled only a superadmin logs in with it.
 	Kind string `json:"kind"`
 
 	// Name The name shown on the login screen, 1 to 256 characters.
@@ -339,7 +346,13 @@ type CreateAuthProviderInput struct {
 	// Enabled Whether the instance logs in. Defaults to true.
 	Enabled *bool `json:"enabled,omitempty"`
 
-	// Kind The kind: password, ldap, webhook, oidc or oauth2.
+	// GroupClaim The name of the claim of the IdP that lists the groups of the user, 1 to 256 characters.
+	GroupClaim *string `json:"group_claim,omitempty" validate:"omitnil,min=1,max=256"`
+
+	// GroupProjectMap Maps a value of the group claim to the UUID of a project. At most 256 entries.
+	GroupProjectMap *map[string]openapi_types.UUID `json:"group_project_map,omitempty" validate:"omitnil,max=256"`
+
+	// Kind The kind: ldap, webhook, oidc or oauth2. The slug password is reserved for the built-in password instance, which exists already, so a create of the kind password is refused with 409.
 	Kind string `json:"kind" validate:"min=1"`
 
 	// Name The name shown on the login screen, 1 to 256 characters.
@@ -450,7 +463,7 @@ type PartialBulkUpdateAuthProviderItemInput struct {
 	// Id UUID of the instance to update.
 	Id openapi_types.UUID `json:"id" validate:"required"`
 
-	// Input Input for updating a login method instance. A field left out stays as it is. settings replaces all, a key of secret that is left out stays and one sent as null is removed. The kind and the slug do not change.
+	// Input Input for updating a login method instance. A field left out stays as it is. settings replaces all, a key of secret that is left out stays and one sent as null is removed. The kind and the slug do not change, also for the built-in password instance (slug password), which may be disabled and renamed.
 	Input *UpdateAuthProviderInput `json:"input" validate:"required"`
 }
 
@@ -568,7 +581,7 @@ type UUIDFilter struct {
 	NotIn *[]openapi_types.UUID `json:"not_in,omitempty"`
 }
 
-// UpdateAuthProviderInput Input for updating a login method instance. A field left out stays as it is. settings replaces all, a key of secret that is left out stays and one sent as null is removed. The kind and the slug do not change.
+// UpdateAuthProviderInput Input for updating a login method instance. A field left out stays as it is. settings replaces all, a key of secret that is left out stays and one sent as null is removed. The kind and the slug do not change, also for the built-in password instance (slug password), which may be disabled and renamed.
 type UpdateAuthProviderInput struct {
 	// AllowedAcrs The ACR values of the IdP that skip the second factor. Replaces all.
 	AllowedAcrs *[]string `json:"allowed_acrs,omitempty" validate:"omitnil,max=32"`
@@ -587,6 +600,12 @@ type UpdateAuthProviderInput struct {
 
 	// Enabled Whether the instance logs in.
 	Enabled *bool `json:"enabled,omitempty"`
+
+	// GroupClaim The name of the claim of the IdP that lists the groups of the user, 1 to 256 characters. null removes it.
+	GroupClaim patch.Value[string] `json:"group_claim,omitzero" validate:"omitnil,min=1,max=256"`
+
+	// GroupProjectMap Maps a value of the group claim to the UUID of a project. Replaces all. At most 256 entries.
+	GroupProjectMap *map[string]openapi_types.UUID `json:"group_project_map,omitempty" validate:"omitnil,max=256"`
 
 	// Name New name, 1 to 256 characters.
 	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=256"`
@@ -663,7 +682,7 @@ type ServerInterface interface {
 	// UpdateAuthProvider Update a login method instance. Only the fields sent are changed. The kind and the slug do not change.
 	// (PATCH /v2/auth-providers/{auth_provider_id})
 	UpdateAuthProvider(w http.ResponseWriter, r *http.Request, authProviderId openapi_types.UUID)
-	// PurgeAuthProvider Delete a login method instance. An instance that has linked external accounts answers a conflict: turn it off instead. The request deletes the row itself and does not wait for a worker.
+	// PurgeAuthProvider Delete a login method instance. An instance that has linked external accounts answers a conflict: turn it off instead. The built-in password instance (slug password) is never deleted: it answers a conflict, also in the partial bulk purge. The request deletes the row itself and does not wait for a worker.
 	// (POST /v2/auth-providers/{auth_provider_id}/purge)
 	PurgeAuthProvider(w http.ResponseWriter, r *http.Request, authProviderId openapi_types.UUID)
 	// TestAuthProvider Test the connection of a login method instance: it connects, binds or reads the discovery document, and writes nothing. The caller needs the update permission on the instance.
@@ -1802,7 +1821,7 @@ type StrictServerInterface interface {
 	// UpdateAuthProvider Update a login method instance. Only the fields sent are changed. The kind and the slug do not change.
 	// (PATCH /v2/auth-providers/{auth_provider_id})
 	UpdateAuthProvider(ctx context.Context, request UpdateAuthProviderRequestObject) (UpdateAuthProviderResponseObject, error)
-	// PurgeAuthProvider Delete a login method instance. An instance that has linked external accounts answers a conflict: turn it off instead. The request deletes the row itself and does not wait for a worker.
+	// PurgeAuthProvider Delete a login method instance. An instance that has linked external accounts answers a conflict: turn it off instead. The built-in password instance (slug password) is never deleted: it answers a conflict, also in the partial bulk purge. The request deletes the row itself and does not wait for a worker.
 	// (POST /v2/auth-providers/{auth_provider_id}/purge)
 	PurgeAuthProvider(ctx context.Context, request PurgeAuthProviderRequestObject) (PurgeAuthProviderResponseObject, error)
 	// TestAuthProvider Test the connection of a login method instance: it connects, binds or reads the discovery document, and writes nothing. The caller needs the update permission on the instance.

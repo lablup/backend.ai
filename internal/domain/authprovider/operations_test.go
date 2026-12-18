@@ -26,3 +26,39 @@ func TestEveryOperationNamesTheAuthProviderTypeAndAUniqueAction(t *testing.T) {
 		seen[op.ActionName] = true
 	}
 }
+
+func TestTheBuiltinPasswordInstanceIsProtected(t *testing.T) {
+	if err := authprovider.CheckCreate("password"); err == nil {
+		t.Error("a create with the reserved slug is allowed")
+	}
+	if err := authprovider.CheckCreate("corp"); err != nil {
+		t.Errorf("a create with another slug is refused: %v", err)
+	}
+	if err := authprovider.CheckPurge("password"); err == nil {
+		t.Error("the purge of the built-in instance is allowed")
+	}
+	if err := authprovider.CheckPurge("corp"); err != nil {
+		t.Errorf("the purge of another instance is refused: %v", err)
+	}
+	if err := authprovider.CheckKindChange("password", "ldap"); err == nil {
+		t.Error("a kind change of the built-in instance is allowed")
+	}
+	if err := authprovider.CheckKindChange("password", "password"); err != nil {
+		t.Errorf("the same kind is refused: %v", err)
+	}
+}
+
+func TestTheCreatedRoleIsNotAboveTheCap(t *testing.T) {
+	for _, tc := range []struct {
+		role, roleCap string
+		ok            bool
+	}{
+		{"user", "user", true}, {"user", "admin", true}, {"admin", "admin", true}, {"admin", "monitor", true},
+		{"monitor", "monitor", true}, {"admin", "user", false}, {"monitor", "admin", false},
+		{"superadmin", "monitor", false}, {"user", "superadmin", false},
+	} {
+		if err := authprovider.CheckTemplate(tc.role, tc.roleCap); (err == nil) != tc.ok {
+			t.Errorf("CheckTemplate(%s, %s) = %v, want ok %v", tc.role, tc.roleCap, err, tc.ok)
+		}
+	}
+}

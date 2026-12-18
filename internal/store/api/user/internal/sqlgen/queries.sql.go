@@ -158,7 +158,7 @@ func (q *Queries) CreateUser(ctx context.Context, db DBTX, arg CreateUserParams)
 
 const deleteLoginFailures = `-- name: DeleteLoginFailures :exec
 DELETE FROM login_failures
-WHERE login_name = ANY($1::text[]) OR user_id = $2::uuid
+WHERE (kind = 'credential' AND login_name IN (SELECT left(lower(normalize(n, NFKC)), 256) FROM unnest($1::text[]) AS n)) OR user_id = $2::uuid
 `
 
 type DeleteLoginFailuresParams struct {

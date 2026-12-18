@@ -33,6 +33,9 @@ type Assertion struct {
 	// RefreshToken is the refresh token the IdP issued. Core stores it encrypted. Empty when
 	// there is none.
 	RefreshToken string
+	// IDToken is the ID token the IdP issued. Core stores it encrypted and gives it back in
+	// Session for the logout request of the IdP. Empty when there is none.
+	IDToken string
 }
 
 // Validate checks that the assertion names an account.
@@ -46,16 +49,16 @@ func (a Assertion) Validate() error {
 	return nil
 }
 
-// LogValue hides the refresh token.
+// LogValue hides the refresh token and the ID token.
 func (a Assertion) LogValue() slog.Value {
 	return slog.GroupValue(
 		slog.String("issuer", a.Issuer), slog.String("subject", a.Subject),
-		slog.Bool("has_refresh_token", a.RefreshToken != ""),
+		slog.Bool("has_refresh_token", a.RefreshToken != ""), slog.Bool("has_id_token", a.IDToken != ""),
 	)
 }
 
-// String hides the refresh token.
+// String hides the refresh token and the ID token.
 func (a Assertion) String() string { return "Assertion{" + a.Issuer + " " + a.Subject + "}" }
 
-// GoString hides the refresh token.
+// GoString hides the refresh token and the ID token.
 func (a Assertion) GoString() string { return a.String() }

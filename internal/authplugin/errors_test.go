@@ -43,8 +43,8 @@ func TestRejectedKeepsItsCause(t *testing.T) {
 
 func TestACredentialAndAnAssertionHideTheirSecrets(t *testing.T) {
 	cred := authplugin.Credential{Username: "alice", Password: "s3cret-pw"}
-	a := authplugin.Assertion{Issuer: "i", Subject: "s", RefreshToken: "s3cret-token"}
-	s := authplugin.Session{Issuer: "i", Subject: "s", RefreshToken: "s3cret-token"}
+	a := authplugin.Assertion{Issuer: "i", Subject: "s", RefreshToken: "s3cret-token", IDToken: "s3cret-id"}
+	s := authplugin.Session{Issuer: "i", Subject: "s", RefreshToken: "s3cret-token", IDToken: "s3cret-id"}
 	for name, got := range map[string]string{
 		"credential String":   cred.String(),
 		"credential GoString": fmt.Sprintf("%#v", cred),

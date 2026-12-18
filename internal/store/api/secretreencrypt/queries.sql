@@ -69,3 +69,27 @@ LIMIT @page_size;
 UPDATE login_challenges
 SET carry = @new_value
 WHERE id = @id::uuid AND carry = @old_value;
+
+-- name: ListUserTotpKeys :many
+SELECT id::uuid AS id, totp_key::text AS stored
+FROM users
+WHERE id > @after::uuid AND totp_key IS NOT NULL
+ORDER BY id
+LIMIT @page_size;
+
+-- name: ReplaceUserTotpKey :execrows
+UPDATE users
+SET totp_key = @new_value
+WHERE id = @id::uuid AND totp_key = @old_value;
+
+-- name: ListLoginSessionIDTokens :many
+SELECT id::uuid AS id, id_token::text AS stored
+FROM login_sessions
+WHERE id > @after::uuid AND id_token IS NOT NULL
+ORDER BY id
+LIMIT @page_size;
+
+-- name: ReplaceLoginSessionIDToken :execrows
+UPDATE login_sessions
+SET id_token = @new_value
+WHERE id = @id::uuid AND id_token = @old_value;

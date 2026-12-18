@@ -26,8 +26,8 @@ func TestEveryRouteAnswers501UntilTheLoginStoriesFillItIn(t *testing.T) {
 		{"login state", http.MethodPost, "/api/v2/auth/login/state", "", ""},
 		{"logout", http.MethodPost, "/api/v2/auth/logout", "", ""},
 		{"redirect start", http.MethodPost, "/api/v2/auth/redirect/oidc/start", "application/json", `{}`},
-		{"callback by GET", http.MethodGet, "/api/v2/auth/redirect/oidc/callback?code=c&state=s", "", ""},
-		{"callback by POST", http.MethodPost, "/api/v2/auth/redirect/saml/callback", form, url.Values{"code": {"c"}}.Encode()},
+		{"callback by GET", http.MethodGet, "/api/v2/auth/redirect/oidc/callback?code=c&state=s&iss=https%3A%2F%2Fidp.example&session_state=x", "", ""},
+		{"callback by POST", http.MethodPost, "/api/v2/auth/redirect/saml/callback", form, url.Values{"code": {"c"}, "SAMLart": {"a"}, "iss": {"i"}}.Encode()},
 		{"backchannel logout", http.MethodPost, "/api/v2/auth/redirect/oidc/backchannel-logout", form, url.Values{"logout_token": {"t"}}.Encode()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

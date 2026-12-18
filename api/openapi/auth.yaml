@@ -183,8 +183,16 @@ components:
       - items
       type: object
     LoginSessionSummary:
-      description: "A login session of the user, for the session_limit step."
+      description: "A login session of the user, for the session_limit step. The values tell the sessions apart so the user picks the ones to end."
       properties:
+        client_ip:
+          description: "The address the session logged in from, masked by the client IP masking policy of the user. null when it is not known."
+          nullable: true
+          type: string
+        client_type:
+          description: "Name of the login client type of the session. null when it has none."
+          nullable: true
+          type: string
         created_at:
           description: "Time the session was created."
           format: date-time
@@ -200,6 +208,8 @@ components:
           type: string
       required:
       - id
+      - client_type
+      - client_ip
       - created_at
       - last_accessed_at
       type: object
@@ -283,7 +293,7 @@ components:
       - fields
       type: object
     RedirectCallbackForm:
-      description: "The form of a POST callback of the IdP. The fields are those the redirect kinds send (OIDC form_post, OAuth2, SAML); the plugin of the instance reads what it needs."
+      description: "The form of a POST callback of the IdP. The fields below are the ones the redirect kinds send (OIDC form_post, OAuth2, SAML). The server passes every field of the form to the plugin of the instance, the declared ones and the others (iss, SAMLart), which the plugin reads as it needs."
       properties:
         RelayState:
           description: "The relay state of a SAML response."
@@ -523,7 +533,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
           description: "The cookie has no login in progress."
-      summary: "Read the current LoginStep of the login bound to the login-start cookie. The WebUI reads it after the callback of a redirect method that left steps. The request needs no login."
+      summary: "Read the current LoginStep of the login bound to the login-start cookie. The WebUI reads it after the callback of a redirect method that left steps. The server keeps only the hash of a challenge, so it cannot return the one it issued: every call issues a new challenge and the earlier one stops working. The request needs no login."
       tags:
       - auth
   /v2/auth/logout:
@@ -667,7 +677,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
           description: "The external login method is unavailable."
-      summary: "Receive the callback of the IdP by GET (the query). Excluded from the origin check; verified by the state and the login-start cookie. The request needs no login."
+      summary: "Receive the callback of the IdP by GET (the query). Every query parameter goes to the plugin of the instance, the declared ones and the others (iss, session_state, SAMLart). Excluded from the origin check; verified by the state and the login-start cookie. The request needs no login."
       tags:
       - auth
     post:

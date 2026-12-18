@@ -18,6 +18,7 @@
 //   - A failure is an error that Classify tells: ErrInvalidCredentials, Rejected,
 //     ErrUnavailable, InputRequired or ErrRevoked.
 //
-// The package imports the standard library and domain/entityext only (depguard `authplugin`).
-// authplugintest is the contract test kit.
+// The package imports the standard library and domain/entityext. authplugintest is the contract
+// test kit and also imports domain/errcode. The depguard rule `authplugin` allows these and
+// nothing else.
 package authplugin

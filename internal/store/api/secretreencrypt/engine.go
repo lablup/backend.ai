@@ -55,12 +55,12 @@ func (e *engine) reencryptChunk(ctx context.Context, db sqlgen.DBTX, t target, a
 	c := chunk{scanned: len(rows), last: after}
 	for _, r := range rows {
 		c.last = r.id
-		plain, err := t.column().Decrypt(ctx, r.value)
+		plain, err := t.column().DecryptFor(ctx, r.id, r.value)
 		if err != nil {
 			return chunk{}, errcode.NewSystem(secretreencrypt.ErrorDomain, errcode.Update, errcode.Internal).
 				WithMsg(fmt.Sprintf("the value of %s of the row %s cannot be decrypted", t.name(), r.id)).Wrap(err)
 		}
-		next, err := t.column().Encrypt(ctx, plain)
+		next, err := t.column().EncryptFor(ctx, r.id, plain)
 		if err != nil {
 			return chunk{}, errcode.NewSystem(secretreencrypt.ErrorDomain, errcode.Update, errcode.Internal).
 				WithMsg(fmt.Sprintf("the value of %s of the row %s cannot be encrypted", t.name(), r.id)).Wrap(err)

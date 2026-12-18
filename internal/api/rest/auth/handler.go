@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/lablup/backend.ai/internal/api/httpctx"
 	"github.com/lablup/backend.ai/internal/api/rest/auth/gen"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/api/validate"
@@ -12,6 +13,11 @@ import (
 
 // Handler implements the generated strict server interface of the tag. Every operation answers
 // 501: the contract is fixed and the Stories that follow fill in the operations.
+//
+// The routes are mounted with httpctx.Middleware. A handler reads the login-start cookie
+// (`bai_login_start`) with httpctx.Cookie, issues the session cookie and expires the login-start
+// cookie in one response with httpctx.SetCookie and httpctx.ExpireCookie, and gives a redirect
+// plugin the raw httpctx.Query and httpctx.PostForm.
 type Handler struct{}
 
 // Mount registers the routes of the tag on mux below baseURL.
@@ -21,6 +27,8 @@ func Mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
 		ResponseErrorHandlerFunc: problem.ResponseError,
 	})
 	gen.HandlerWithOptions(strict, gen.StdHTTPServerOptions{
+		// httpctx gives the handlers the cookies and the raw query and form of the request.
+		Middlewares:      []gen.MiddlewareFunc{httpctx.Middleware},
 		BaseRouter:       mux,
 		BaseURL:          baseURL,
 		ErrorHandlerFunc: problem.RequestError,

@@ -14,7 +14,8 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
-// UnblockLogin deletes the failed login records of the username and the email of a user and the
+// UnblockLogin deletes the failed login records of the username and the email of a user (compared in lower case and NFKC, as the key stores it), the records
+// the login path tied to the user (a name of an external instance that resolved to the user) and the
 // second factor records of the user, so the user may log in again, and returns the user. The gate is the global UPDATE of the user
 // type, as the global action of main does. A user that does not exist is NotFound. A user with no record is returned as it is.
 func (s *Store) UnblockLogin(ctx context.Context, id entity.UserID) (user.User, error) {

@@ -78,6 +78,15 @@ func TestACredentialKeyIsCountedPerInstanceNameAndAddress(t *testing.T) {
 	}
 }
 
+func TestTwoSpellingsOfANameCountAsOne(t *testing.T) {
+	s, _ := newStore(t)
+	record(t, s, loginfailure.CredentialKey("corp", "Alice", ipA()), allowed-1)
+	record(t, s, loginfailure.CredentialKey("corp", "\uff41lice", ipA()), 1)
+	if err := s.Check(t.Context(), loginfailure.CredentialKey("corp", "ALICE", ipA())); !errors.Is(err, loginfailure.ErrBlocked) {
+		t.Fatalf("Check = %v, want blocked: the spellings are one name", err)
+	}
+}
+
 func TestASecondFactorKeyIsCountedPerUserAndAddress(t *testing.T) {
 	s, pool := newStore(t)
 	user := insertUser(t, pool)

@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"net/netip"
 
+	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/loginfailure"
 	"github.com/lablup/backend.ai/internal/store/api/loginfailure/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -42,6 +45,14 @@ func New(d Deps) (*Store, error) {
 
 // inet is the address as an inet column holds it: an IPv4-mapped IPv6 address is the IPv4 one.
 func inet(a netip.Addr) netip.Addr { return a.Unmap() }
+
+// nullUser is the user of a credential key, null while the name is not known to belong to one.
+func nullUser(u entity.UserID) uuid.NullUUID {
+	if u == (entity.UserID{}) {
+		return uuid.NullUUID{}
+	}
+	return uuid.NullUUID{UUID: u.UUID(), Valid: true}
+}
 
 // Check returns loginfailure.ErrBlocked while key is blocked. It reads the primary.
 func (s *Store) Check(ctx context.Context, key loginfailure.Key) error {
@@ -83,7 +94,7 @@ func (s *Store) RecordFailure(ctx context.Context, key loginfailure.Key) error {
 	switch key.Kind {
 	case loginfailure.KindCredential:
 		err = s.q.RecordCredentialFailure(ctx, pool, sqlgen.RecordCredentialFailureParams{
-			ProviderSlug: key.ProviderSlug, LoginName: key.LoginName, ClientIp: inet(key.ClientIP),
+			ProviderSlug: key.ProviderSlug, LoginName: key.LoginName, UserID: nullUser(key.UserID), ClientIp: inet(key.ClientIP),
 			BlockSeconds: s.policy.BlockDuration.Seconds(), AllowedFailCount: int32(s.policy.AllowedFailCount),
 		})
 	case loginfailure.KindSecondFactor:

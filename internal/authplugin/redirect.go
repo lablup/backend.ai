@@ -46,7 +46,9 @@ func (r Redirect) Validate() error {
 }
 
 // CallbackRequest is the callback of the IdP. The browser makes it by GET (Query) or by POST
-// (Form).
+// (Form). Query and Form hold every parameter the request carried, the ones the API schema
+// declares (`code`, `state`) and the others (`iss`, `session_state`, `SAMLart`): the REST
+// handler passes the raw `URL.Query()` and the raw `PostForm`.
 type CallbackRequest struct {
 	// Method is the HTTP method of the callback, GET or POST.
 	Method string

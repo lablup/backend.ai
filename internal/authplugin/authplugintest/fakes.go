@@ -211,7 +211,7 @@ func (m *fakeRedirectMethod) HandleCallback(_ context.Context, req authplugin.Ca
 	switch values.Get("code") {
 	case FakeRedirectCode:
 		return authplugin.Assertion{
-			Issuer: FakeIssuer, Subject: "sub-redirect", ExternalSessionRef: FakeRedirectSession, RefreshToken: "refresh-1",
+			Issuer: FakeIssuer, Subject: "sub-redirect", ExternalSessionRef: FakeRedirectSession, RefreshToken: "refresh-1", IDToken: "id-token-1",
 			Profile: authplugin.Profile{Username: "redirect", Email: "redirect@fake.example", EmailVerified: true},
 		}, nil
 	case FakeRedirectDenied:

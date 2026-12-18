@@ -30,19 +30,32 @@ const (
 type Key struct {
 	Kind Kind
 	// ProviderSlug and LoginName are set for KindCredential. LoginName is the text the request
-	// carries, so a name that belongs to no user is counted too. While the password instance is
-	// disabled the slug is that of the built-in password.
+	// carries, compared in lower case and NFKC, so a name that belongs to no user is
+	// counted too. While the password instance is disabled the slug is that of the built-in
+	// password.
 	ProviderSlug string
 	LoginName    string
-	// UserID is set for KindSecondFactor.
+	// UserID is set for KindSecondFactor. A KindCredential key has it once the name is known to
+	// belong to a user (WithUser): the unblock of the user deletes the count by it.
 	UserID entity.UserID
 	// ClientIP is the address the request came from.
 	ClientIP netip.Addr
 }
 
-// CredentialKey returns the key of a failed credential.
+// MaxLoginNameLength is the length in characters of the login name of a key (`login_failures.login_name`).
+const MaxLoginNameLength = 256
+
+// CredentialKey returns the key of a failed credential. loginName is the text the request
+// carries: the store compares it in lower case and NFKC, cut to MaxLoginNameLength characters
+// (the queries do it with the database `normalize`), so two spellings of one name count as one.
 func CredentialKey(providerSlug, loginName string, clientIP netip.Addr) Key {
 	return Key{Kind: KindCredential, ProviderSlug: providerSlug, LoginName: loginName, ClientIP: clientIP}
+}
+
+// WithUser returns the key with the user the name belongs to.
+func (k Key) WithUser(user entity.UserID) Key {
+	k.UserID = user
+	return k
 }
 
 // SecondFactorKey returns the key of a failed second factor.

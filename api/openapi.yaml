@@ -6398,12 +6398,22 @@ components:
         enabled:
           description: Whether the instance shows in the login list and logs in.
           type: boolean
+        group_claim:
+          description: The name of the claim of the IdP that lists the groups of the user. null when the instance has none. The membership sync and the projects of a created user read it.
+          nullable: true
+          type: string
+        group_project_map:
+          additionalProperties:
+            format: uuid
+            type: string
+          description: Maps a value of the group claim to the UUID of a project. The sync adds the user to the project of each value the user has and removes the memberships the instance gave for the values the user lost.
+          type: object
         id:
           description: UUID of the instance.
           format: uuid
           type: string
         kind:
-          description: 'The kind of the instance: password, ldap, webhook, oidc or oauth2.'
+          description: 'The kind of the instance: password, ldap, webhook, oidc or oauth2. The password instance with the slug password is built in: its slug is reserved, it is never purged and its kind never changes. It can be disabled, and while it is disabled only a superadmin logs in with it.'
           type: string
         name:
           description: The name shown on the login screen, 1 to 256 characters.
@@ -6461,6 +6471,8 @@ components:
         - create_domain_id
         - create_role
         - create_resource_policy_id
+        - group_claim
+        - group_project_map
         - settings
         - secret_fields
         - created_at
@@ -8039,8 +8051,20 @@ components:
         enabled:
           description: Whether the instance logs in. Defaults to true.
           type: boolean
+        group_claim:
+          description: The name of the claim of the IdP that lists the groups of the user, 1 to 256 characters.
+          maxLength: 256
+          minLength: 1
+          type: string
+        group_project_map:
+          additionalProperties:
+            format: uuid
+            type: string
+          description: Maps a value of the group claim to the UUID of a project. At most 256 entries.
+          maxProperties: 256
+          type: object
         kind:
-          description: 'The kind: password, ldap, webhook, oidc or oauth2.'
+          description: 'The kind: ldap, webhook, oidc or oauth2. The slug password is reserved for the built-in password instance, which exists already, so a create of the kind password is refused with 409.'
           minLength: 1
           type: string
         name:
@@ -15049,8 +15073,16 @@ components:
           type: array
       type: object
     LoginSessionSummary:
-      description: A login session of the user, for the session_limit step.
+      description: A login session of the user, for the session_limit step. The values tell the sessions apart so the user picks the ones to end.
       properties:
+        client_ip:
+          description: The address the session logged in from, masked by the client IP masking policy of the user. null when it is not known.
+          nullable: true
+          type: string
+        client_type:
+          description: Name of the login client type of the session. null when it has none.
+          nullable: true
+          type: string
         created_at:
           description: Time the session was created.
           format: date-time
@@ -15066,6 +15098,8 @@ components:
           type: string
       required:
         - id
+        - client_type
+        - client_ip
         - created_at
         - last_accessed_at
       type: object
@@ -22352,7 +22386,7 @@ components:
           type: boolean
       type: object
     RedirectCallbackForm:
-      description: The form of a POST callback of the IdP. The fields are those the redirect kinds send (OIDC form_post, OAuth2, SAML); the plugin of the instance reads what it needs.
+      description: The form of a POST callback of the IdP. The fields below are the ones the redirect kinds send (OIDC form_post, OAuth2, SAML). The server passes every field of the form to the plugin of the instance, the declared ones and the others (iss, SAMLart), which the plugin reads as it needs.
       properties:
         RelayState:
           description: The relay state of a SAML response.
@@ -31594,7 +31628,7 @@ components:
           type: string
       type: object
     UpdateAuthProviderInput:
-      description: Input for updating a login method instance. A field left out stays as it is. settings replaces all, a key of secret that is left out stays and one sent as null is removed. The kind and the slug do not change.
+      description: Input for updating a login method instance. A field left out stays as it is. settings replaces all, a key of secret that is left out stays and one sent as null is removed. The kind and the slug do not change, also for the built-in password instance (slug password), which may be disabled and renamed.
       properties:
         allowed_acrs:
           description: The ACR values of the IdP that skip the second factor. Replaces all.
@@ -31623,6 +31657,19 @@ components:
         enabled:
           description: Whether the instance logs in.
           type: boolean
+        group_claim:
+          description: The name of the claim of the IdP that lists the groups of the user, 1 to 256 characters. null removes it.
+          maxLength: 256
+          minLength: 1
+          nullable: true
+          type: string
+        group_project_map:
+          additionalProperties:
+            format: uuid
+            type: string
+          description: Maps a value of the group claim to the UUID of a project. Replaces all. At most 256 entries.
+          maxProperties: 256
+          type: object
         name:
           description: New name, 1 to 256 characters.
           maxLength: 256
@@ -37896,7 +37943,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The request conflicts with the state of the row.
-      summary: 'Delete a login method instance. An instance that has linked external accounts answers a conflict: turn it off instead. The request deletes the row itself and does not wait for a worker.'
+      summary: 'Delete a login method instance. An instance that has linked external accounts answers a conflict: turn it off instead. The built-in password instance (slug password) is never deleted: it answers a conflict, also in the partial bulk purge. The request deletes the row itself and does not wait for a worker.'
       tags:
         - auth-providers
   /v2/auth-providers/{auth_provider_id}/test:
@@ -38303,7 +38350,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The cookie has no login in progress.
-      summary: Read the current LoginStep of the login bound to the login-start cookie. The WebUI reads it after the callback of a redirect method that left steps. The request needs no login.
+      summary: 'Read the current LoginStep of the login bound to the login-start cookie. The WebUI reads it after the callback of a redirect method that left steps. The server keeps only the hash of a challenge, so it cannot return the one it issued: every call issues a new challenge and the earlier one stops working. The request needs no login.'
       tags:
         - auth
   /v2/auth/logout:
@@ -38447,7 +38494,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The external login method is unavailable.
-      summary: Receive the callback of the IdP by GET (the query). Excluded from the origin check; verified by the state and the login-start cookie. The request needs no login.
+      summary: Receive the callback of the IdP by GET (the query). Every query parameter goes to the plugin of the instance, the declared ones and the others (iss, session_state, SAMLart). Excluded from the origin check; verified by the state and the login-start cookie. The request needs no login.
       tags:
         - auth
     post:

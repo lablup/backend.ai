@@ -532,7 +532,7 @@ func TestNullValuesAreSkipped(t *testing.T) {
 	}
 }
 
-// The columns of the pass are the six secret columns.
+// The columns of the pass are the eight secret columns.
 func TestTargets(t *testing.T) {
 	e := newEnv(t)
 	got := e.store(t, secretPool(t, "", nil)).Targets()
@@ -541,6 +541,8 @@ func TestTargets(t *testing.T) {
 		secretreencrypt.Column(schema.AuthProvidersSecret),
 		secretreencrypt.Column(schema.LoginSessionsRefreshToken),
 		secretreencrypt.Column(schema.LoginChallengesCarry),
+		secretreencrypt.Column(schema.LoginSessionsIDToken),
+		secretreencrypt.Column(schema.UsersTotpKey),
 	}
 	if len(got) != len(want) {
 		t.Fatalf("targets = %v, want %v", got, want)
