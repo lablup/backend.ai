@@ -77,7 +77,7 @@ v2 가 로그인 세션과 토큰으로 인증하고, 공개키 서명 없이 �
 
 ![출처 확인, 로그인 실패 제한, 대리 실행](BEP-1093/requests.ko.svg)
 
-다른 출처의 브라우저 쓰기 요청은 Go 표준 라이브러리의 `http.CrossOriginProtection` 으로 거부합니다. 로그인 실패 횟수는 DB 에 기록해 api replica 가 한도를 공유합니다. superadmin 은 `X-BackendAI-Act-As` 헤더로 다른 사용자의 권한으로 요청하고, 요청 맥락은 요청한 사용자와 대상 사용자를 따로 가집니다.
+다른 출처의 브라우저 쓰기 요청은 Go 표준 라이브러리의 `http.CrossOriginProtection` 으로 거부합니다(로그인 callback 은 제외). 로그인 실패 횟수는 DB 에 기록해 api replica 가 한도를 공유합니다. superadmin 은 `X-BackendAI-Act-As` 헤더로 다른 사용자의 권한으로 요청하고, 요청 맥락은 요청한 사용자와 대상 사용자를 따로 가집니다.
 
 | 출처 확인과 로그인 실패 | 규칙 |
 |---|---|

@@ -136,7 +136,7 @@ The WebUI does not look at the method kind and picks the screen from the list's 
 - Deployment: the WebUI and the API are on the same site. The login-start cookie of a POST callback is SameSite=None.
 - DB: adds three authentication tables (`auth_providers` and others) and changes history, failure, membership columns.
 - BEP-1093: changes the origin check, cookie SameSite, forced login, external deactivation, failure key, SSO format place.
-- BEP-1086, 1084, 1085: change SAML, the TOTP scope and the place of SSO and TOTP.
+- BEP-1083, 1084, 1085, 1086: change SAML, the TOTP scope and the place of SSO and TOTP.
 - BEP-1088 changes the contract place and the login webhook failure policy, BEP-1096 the authentication hook row.
 
 ## Implementation Order

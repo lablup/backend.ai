@@ -70,7 +70,7 @@ The lifetimes of a login session and a token are independent, revocation and use
 | Password change | Revoked except the current session | Kept. The user can choose to revoke them too |
 | User deactivation, deletion | Rejected | Rejected |
 | Revoke all by an admin | Revoked | Revoked |
-| External deactivation (blocked at the IdP) | Revoked within the recheck interval for a method with `Refresher` | Revoked within the recheck interval for a method with `Refresher` |
+| External deactivation (blocked at the IdP) | Revoked within the recheck interval for a method with `Refresher` | Revoked within the recheck interval for a method with `Refresher`: CLI tokens and personal tokens |
 | Over the concurrent login limit | At the `session_limit` step the user picks the sessions to end, and they are revoked | Not counted. A separate limit on the number per user |
 
 | Existing use of the access key | v2 |
@@ -86,7 +86,7 @@ Rejected: v2 accepting HMAC for a transition period. Without the v1 API existing
 
 ![Origin check, login failure limit and act-as](BEP-1093/requests.svg)
 
-A write request of a browser from another origin is rejected by `http.CrossOriginProtection` of the Go standard library. The login failure count is recorded in the DB, so the api replicas share the limit. A superadmin sends a request with the permission of another user through the `X-BackendAI-Act-As` header, and the request context holds the requesting user and the target user separately.
+A write request of a browser from another origin is rejected by `http.CrossOriginProtection` of the Go standard library (except the login callback). The login failure count is recorded in the DB, so the api replicas share the limit. A superadmin sends a request with the permission of another user through the `X-BackendAI-Act-As` header, and the request context holds the requesting user and the target user separately.
 
 | Origin check and login failure | Rule |
 |---|---|
