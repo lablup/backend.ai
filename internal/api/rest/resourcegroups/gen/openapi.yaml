@@ -1143,7 +1143,6 @@ components:
         - is_public
         - is_default
         - use_host_network
-        - network_driver
         - scheduling_profile_id
         - allowed_session_types
         - resource_info
@@ -2053,6 +2052,7 @@ components:
         network_driver:
           description: Name of the default network driver, 1 to 64 characters. null clears it.
           maxLength: 64
+          minLength: 1
           nullable: true
           type: string
           x-go-type: patch.Value[string]
