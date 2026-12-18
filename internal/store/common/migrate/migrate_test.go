@@ -5,8 +5,10 @@ import (
 	"io/fs"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3/lock"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/store/common/migrate"
@@ -165,5 +167,33 @@ func TestUpAppliesFixedMigrationAfterFailure(t *testing.T) {
 	}
 	if n := count(t, db, "SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'public' AND tablename = 'partial_probe'"); n != 1 {
 		t.Fatalf("partial_probe tables = %d, want 1", n)
+	}
+}
+
+func TestUpAppliedFailsWhenTheLockStaysHeldPastTheWait(t *testing.T) {
+	t.Parallel()
+	db := openEmpty(t)
+	ctx := t.Context()
+	locker, err := lock.NewPostgresSessionLocker()
+	if err != nil {
+		t.Fatal(err)
+	}
+	holder, err := db.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Close() }()
+	if err := locker.SessionLock(ctx, holder); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := migrate.UpApplied(ctx, db, time.Second); err == nil {
+		t.Fatal("UpApplied returned while another session held the lock, want an error after the wait")
+	}
+	if err := locker.SessionUnlock(ctx, holder); err != nil {
+		t.Fatal(err)
+	}
+	applied, err := migrate.UpApplied(ctx, db, time.Second)
+	if err != nil || len(applied) == 0 {
+		t.Fatalf("UpApplied after the release = %v, %v; want the migrations applied", applied, err)
 	}
 }

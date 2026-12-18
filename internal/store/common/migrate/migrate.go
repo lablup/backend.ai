@@ -39,9 +39,10 @@ func UpFS(ctx context.Context, db *sql.DB, fsys fs.FS) error {
 
 // UpApplied is Up that returns the file names it applied, in the order it applied them. It holds a
 // session advisory lock of the database while it applies, so two runs at once apply in turn and
-// the second applies what the first left.
-func UpApplied(ctx context.Context, db *sql.DB) ([]string, error) {
-	p, err := newProvider(db, migrations.Files)
+// the second applies what the first left. A run waits for the lock at most lockWait, and fails
+// when the lock is still held then. A lockWait of zero is the default wait of goose (5 minutes).
+func UpApplied(ctx context.Context, db *sql.DB, lockWait time.Duration) ([]string, error) {
+	p, err := newProvider(db, migrations.Files, lockWait)
 	if err != nil {
 		return nil, err
 	}
@@ -57,7 +58,7 @@ func UpApplied(ctx context.Context, db *sql.DB) ([]string, error) {
 }
 
 func up(ctx context.Context, db *sql.DB, fsys fs.FS) error {
-	p, err := newProvider(db, fsys)
+	p, err := newProvider(db, fsys, 0)
 	if err != nil {
 		return err
 	}
@@ -69,7 +70,7 @@ func up(ctx context.Context, db *sql.DB, fsys fs.FS) error {
 
 // Status lists every migration file with whether it is applied.
 func Status(ctx context.Context, db *sql.DB) ([]Migration, error) {
-	p, err := newProvider(db, migrations.Files)
+	p, err := newProvider(db, migrations.Files, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -89,8 +90,19 @@ func Status(ctx context.Context, db *sql.DB) ([]Migration, error) {
 	return out, nil
 }
 
-func newProvider(db *sql.DB, fsys fs.FS) (*goose.Provider, error) {
-	locker, err := lock.NewPostgresSessionLocker()
+// lockProbePeriod is the time between two tries of the lock.
+const lockProbePeriod = 5 * time.Second
+
+func newProvider(db *sql.DB, fsys fs.FS, lockWait time.Duration) (*goose.Provider, error) {
+	if lockWait < 0 {
+		return nil, fmt.Errorf("the lock wait must not be negative: %s", lockWait)
+	}
+	var lockOpts []lock.SessionLockerOption
+	if lockWait > 0 {
+		tries := uint64((lockWait + lockProbePeriod - 1) / lockProbePeriod)
+		lockOpts = append(lockOpts, lock.WithLockTimeout(uint64(lockProbePeriod/time.Second), tries))
+	}
+	locker, err := lock.NewPostgresSessionLocker(lockOpts...)
 	if err != nil {
 		return nil, fmt.Errorf("create the migration lock: %w", err)
 	}

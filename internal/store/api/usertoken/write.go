@@ -39,8 +39,9 @@ func noActor(op errcode.Operation) error {
 }
 
 // Revoke ends an active token: its revoked_at is set. A token that is revoked already is returned
-// as it is. The gate is the UPDATE of its user, and only a superadmin revokes the token of a
-// superadmin or a monitor (user.Role.Privileged), as only a superadmin changes such a user.
+// as it is. The gate is the UPDATE of its user, and the token of a superadmin or a monitor
+// (user.Role.Privileged) is revoked by that user and by a superadmin, as only a superadmin
+// changes such a user.
 func (s *Store) Revoke(ctx context.Context, id entity.UserTokenID) (usertoken.Token, error) {
 	return pipeline.Write(ctx, s.env, revokeWrite{s: s, id: id})
 }
@@ -73,8 +74,8 @@ func (w revokeWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 		return usertoken.Token{}, err
 	}
 	if user.Role(owner.Role).Privileged() {
-		if u, ok := requestctx.ActingUser(ctx); !ok || u.Role != rbac.Superadmin {
-			return usertoken.Token{}, errcode.NewEntity(usertoken.Type(), errcode.Update, errcode.Forbidden).WithMsg("only a superadmin revokes the token of a superadmin or a monitor")
+		if u, ok := requestctx.ActingUser(ctx); !ok || (u.Role != rbac.Superadmin && u.ID.UUID() != owner.ID.UUID) {
+			return usertoken.Token{}, errcode.NewEntity(usertoken.Type(), errcode.Update, errcode.Forbidden).WithMsg("only a superadmin revokes the token of another superadmin or monitor")
 		}
 	}
 	cur, err := w.s.q.LockUserToken(ctx, tx, w.id.UUID())
@@ -135,21 +136,18 @@ func (s *Store) Lookup(ctx context.Context, id entity.UserTokenID) (usertoken.Cr
 		return usertoken.Credential{}, false, nil
 	}
 	r := rows[0]
-	role, err := systemRole(r.Role)
-	if err != nil {
-		return usertoken.Credential{}, false, err
-	}
 	return usertoken.Credential{
 		ID: tokenID(r.ID), UserID: r.UserID, Kind: usertoken.Kind(r.Kind), Hash: r.TokenHash,
 		ExpiresAt: r.ExpiresAt.Time, LastUsedAt: timePtr(r.LastUsedAt), RevokedAt: timePtr(r.RevokedAt),
-		Role: role, DomainID: r.DomainID, Active: r.UserActive.Bool,
+		UserRole: r.Role, DomainID: r.DomainID, Active: r.UserActive.Bool,
 	}, true, nil
 }
 
-// systemRole maps the value of users.role. An admin has no system role beyond a user: what it may
-// do comes from its roles in the permission graph.
-func systemRole(role string) (rbac.SystemRole, error) {
-	switch user.Role(role) {
+// SystemRole maps UserRole of a credential, the value of users.role. An admin has no system role
+// beyond a user: what it may do comes from its roles in the permission graph. An unknown value is
+// an error.
+func (s *Store) SystemRole(userRole string) (rbac.SystemRole, error) {
+	switch user.Role(userRole) {
 	case user.RoleSuperadmin:
 		return rbac.Superadmin, nil
 	case user.RoleMonitor:
@@ -157,7 +155,7 @@ func systemRole(role string) (rbac.SystemRole, error) {
 	case user.RoleUser, user.RoleAdmin:
 		return rbac.User, nil
 	}
-	return rbac.RoleUnknown, fmt.Errorf("the user of a token has the unknown role %q", role)
+	return rbac.RoleUnknown, fmt.Errorf("the user of a token has the unknown role %q", userRole)
 }
 
 // Touch records the last use of the token id unless it was recorded in the last minInterval.

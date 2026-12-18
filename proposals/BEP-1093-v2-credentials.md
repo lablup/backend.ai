@@ -152,14 +152,14 @@ Rejected: ML-DSA-44 file tokens. The signature alone is 3,227 characters, and on
 | Issue | The server admin command `manager token issue --user <email> --name <name> [--expires <duration>]`. It issues a personal token only and prints the plain token once. `--expires` defaults to 90 days, and the 365-day maximum is a fixed cap | REST issue. Added once a login session exists |
 | Authentication | `Authorization: Bearer <token>`. Each request checks the format, the checksum, the hash of the row found by its row id, the expiry, the revocation and that the user is active. Every failure is a 401 | Login session, the check of a scope |
 | Search | A user searches its own tokens. Only a superadmin and a monitor search all tokens. A response holds neither the plain token nor the hash | |
-| Revoke | A role with the user UPDATE permission revokes. Only a superadmin revokes the token of a superadmin or a monitor | Administrator revoke-all |
+| Revoke | A role with the user UPDATE permission revokes. The token of a superadmin or a monitor is revoked by that user and by a superadmin | Administrator revoke-all |
 | Scope | | The token scope column and its check. The read-only default of a personal token is not applied: a token makes requests that change data too, and the token of a superadmin has the whole superadmin permission |
 | Count | | A limit on the tokens of a user |
 | Kind | `personal`. The `kind` column accepts `cli` | CLI token issue |
 | Usage record | The interval between two records of `last_used_at` is a server option (default 1 minute) | |
 | Name | Unique among the tokens of a user that are not revoked. An expired token keeps its name until it is revoked | |
 
-The migrations of a production database are applied with `manager migrate up`. Concurrent runs apply in turn under an advisory lock of the database. Some migrations must be applied with the manager and the worker stopped; follow `migrations/AGENTS.md`.
+The migrations of a production database are applied with `manager migrate up`. Concurrent runs apply in turn under an advisory lock of the database. A run waits for the lock for `--lock-wait` (default 30 minutes) and fails when it still cannot take it. Some migrations must be applied with the manager and the worker stopped; follow `migrations/AGENTS.md`.
 
 ## References
 

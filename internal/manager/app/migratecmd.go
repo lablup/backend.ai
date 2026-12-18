@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/lablup/backend.ai/internal/store/common/migrate"
 )
@@ -24,6 +25,10 @@ func MigrateMain(args []string) int {
 	return runMigrate(ctx, args, migrateProcess{getenv: os.Getenv, stdout: os.Stdout, stderr: os.Stderr})
 }
 
+// defaultMigrateLockWait is the default of --lock-wait: a migration that rewrites a large table
+// can hold the lock for a long time.
+const defaultMigrateLockWait = 30 * time.Minute
+
 // migrateUsage is printed for a missing or an unknown subcommand of `manager migrate`.
 const migrateUsage = "usage: manager migrate up [flags]"
 
@@ -37,7 +42,8 @@ type migrateProcess struct {
 // the same flags: it applies the migration files that are not applied to the database of the
 // configured URL (`-postgres-listen-url`, else `-postgres-url`, which is a direct connection),
 // in the order of their versions, and prints the files it applied. It holds a session advisory
-// lock of the database, so two runs at once apply in turn. A database that is up to date is not
+// lock of the database, so two runs at once apply in turn: a run waits for the lock at most --lock-wait (default 30m) and
+// fails when it is still held. A database that is up to date is not
 // changed, so a second run applies nothing. Some migrations need the manager and the worker
 // stopped (`migrations/AGENTS.md`); stop them before the run.
 func runMigrate(ctx context.Context, args []string, p migrateProcess) int {
@@ -46,7 +52,10 @@ func runMigrate(ctx context.Context, args []string, p migrateProcess) int {
 		_, _ = fmt.Fprintln(stderr, migrateUsage)
 		return 2
 	}
-	parsed, err := parseOptionsRest(args[1:], p.getenv, stderr, migrateUsage)
+	var lockWait time.Duration
+	parsed, err := parseOptionsWith(args[1:], p.getenv, stderr, commandFlags{usage: migrateUsage, extra: func(fs *flag.FlagSet) {
+		fs.DurationVar(&lockWait, "lock-wait", defaultMigrateLockWait, "longest time to wait for another migrate run to release the database lock")
+	}})
 	if errors.Is(err, flag.ErrHelp) {
 		return 0
 	}
@@ -70,7 +79,7 @@ func runMigrate(ctx context.Context, args []string, p migrateProcess) int {
 	}
 	conn := migrate.Open(cfg)
 	defer func() { _ = conn.Close() }()
-	applied, err := migrate.UpApplied(ctx, conn)
+	applied, err := migrate.UpApplied(ctx, conn, lockWait)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "migrate: %v\n", err)
 		return 1

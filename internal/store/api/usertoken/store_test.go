@@ -142,7 +142,7 @@ func TestIssueStoresTheHashAndTheTokenAuthenticates(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("Lookup = %v, %v", ok, err)
 	}
-	if cred.UserID != user || cred.Role != rbac.User || !cred.Active {
+	if cred.UserID != user || cred.UserRole != "user" || !cred.Active {
 		t.Errorf("credential = %+v", cred)
 	}
 	if err := cred.Check(p, time.Now()); err != nil {
@@ -391,16 +391,21 @@ func TestOnlyASuperadminRevokesThePrivilegedTokens(t *testing.T) {
 		if _, err := s.Revoke(actorCtx(domainAdmin, rbac.User), id); !errors.Is(err, errcode.Forbidden) {
 			t.Errorf("a domain admin revokes the token of a %s: err = %v, want Forbidden", name, err)
 		}
-		if _, err := s.Revoke(actorCtx(watcher, rbac.Monitor), id); !errors.Is(err, errcode.Forbidden) {
-			t.Errorf("a monitor revokes the token of a %s: err = %v, want Forbidden", name, err)
-		}
+	}
+	if _, err := s.Revoke(actorCtx(watcher, rbac.Monitor), rootToken.ID); !errors.Is(err, errcode.Forbidden) {
+		t.Errorf("a monitor revokes the token of a superadmin: err = %v, want Forbidden", err)
+	}
+	own, err := s.Revoke(actorCtx(watcher, rbac.Monitor), watcherToken.ID)
+	if err != nil || own.RevokedAt == nil {
+		t.Fatalf("a monitor revokes its own token = %+v, %v; want success", own, err)
 	}
 	got, err := s.Revoke(actorCtx(root, rbac.Superadmin), rootToken.ID)
 	if err != nil || got.RevokedAt == nil {
 		t.Fatalf("a superadmin revokes the token of a superadmin = %+v, %v", got, err)
 	}
-	if _, err := s.Revoke(actorCtx(root, rbac.Superadmin), watcherToken.ID); err != nil {
-		t.Errorf("a superadmin revokes the token of a monitor = %v", err)
+	second, _ := issue(t, s, "ut-watcher@example.com", "watcher-2")
+	if got, err := s.Revoke(actorCtx(root, rbac.Superadmin), second.ID); err != nil || got.RevokedAt == nil {
+		t.Errorf("a superadmin revokes the token of a monitor = %+v, %v", got, err)
 	}
 }
 
@@ -415,4 +420,17 @@ func grantOn(t *testing.T, pool *pgxpool.Pool, actor, target entity.UserID) {
 	}
 	exec(t, pool, `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`, role, string(entity.UserKind{}.Type()), int16(rbac.PermissionUpdate))
 	exec(t, pool, `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, actor.UUID(), role)
+}
+
+func TestSystemRoleMapsTheRolesOfAUserAndRejectsTheOthers(t *testing.T) {
+	s := newStore(t, dbtest.New(t))
+	want := map[string]rbac.SystemRole{"superadmin": rbac.Superadmin, "monitor": rbac.Monitor, "admin": rbac.User, "user": rbac.User}
+	for role, w := range want {
+		if got, err := s.SystemRole(role); err != nil || got != w {
+			t.Errorf("SystemRole(%q) = %v, %v; want %v", role, got, err, w)
+		}
+	}
+	if _, err := s.SystemRole("stranger"); err == nil {
+		t.Error("SystemRole of an unknown role succeeded, want an error")
+	}
 }

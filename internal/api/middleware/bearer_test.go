@@ -29,6 +29,13 @@ func (f *fakeTokens) Lookup(context.Context, entity.UserTokenID) (usertoken.Cred
 	return f.cred, f.found, f.err
 }
 
+func (f *fakeTokens) SystemRole(userRole string) (rbac.SystemRole, error) {
+	if userRole != "user" {
+		return rbac.RoleUnknown, errors.New("unknown role")
+	}
+	return rbac.User, nil
+}
+
 func (f *fakeTokens) Touch(context.Context, entity.UserTokenID, time.Duration) error {
 	f.touched++
 	return f.touchErr
@@ -50,7 +57,7 @@ func tokenFixture(t *testing.T) fixture {
 	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
 	tokens := &fakeTokens{found: true, cred: usertoken.Credential{
 		ID: entity.NewFieldID[entity.UserTokenKind](id), UserID: user, Kind: usertoken.KindPersonal, Hash: usertoken.Hash(secret),
-		ExpiresAt: now.Add(time.Hour), Role: rbac.User, Active: true,
+		ExpiresAt: now.Add(time.Hour), UserRole: "user", Active: true,
 	}}
 	return fixture{text: usertoken.Compose(usertoken.KindPersonal, id, secret), tokens: tokens, now: now}
 }
@@ -144,5 +151,19 @@ func TestBearerAnswersAServerErrorWhenTheLookupFails(t *testing.T) {
 	err := authenticate(t, tokens, now, "Bearer "+text)
 	if kind, ok := errcode.KindOf(err); !ok || kind != errcode.Internal {
 		t.Fatalf("err = %v, want Internal", err)
+	}
+}
+
+func TestBearerAnswersAnUnknownRoleOnlyAfterTheHashMatched(t *testing.T) {
+	f := tokenFixture(t)
+	f.tokens.cred.UserRole = "stranger"
+	err := authenticate(t, f.tokens, f.now, "Bearer "+f.text)
+	if !errors.Is(err, errcode.Internal) {
+		t.Errorf("a valid token of a user with an unknown role: err = %v, want Internal", err)
+	}
+	f.tokens.cred.Hash = usertoken.Hash(make([]byte, 32))
+	err = authenticate(t, f.tokens, f.now, "Bearer "+f.text)
+	if !errors.Is(err, errcode.Unauthorized) {
+		t.Errorf("a wrong secret of a user with an unknown role: err = %v, want Unauthorized", err)
 	}
 }

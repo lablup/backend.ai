@@ -66,9 +66,9 @@ type Credential struct {
 	ExpiresAt  time.Time
 	LastUsedAt *time.Time
 	RevokedAt  *time.Time
-	// Role and DomainID are those of the user. Active is true when the user is active and not
+	// UserRole (the value of users.role) and DomainID are those of the user. Active is true when the user is active and not
 	// deleted.
-	Role     rbac.SystemRole
+	UserRole string
 	DomainID entity.DomainID
 	Active   bool
 }

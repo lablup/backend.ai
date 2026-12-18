@@ -8,6 +8,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/usertoken"
 )
@@ -17,6 +18,8 @@ type TokenStore interface {
 	// Lookup reads the credential of a token row and of its user. The bool is false when no such
 	// row exists.
 	Lookup(ctx context.Context, id entity.UserTokenID) (usertoken.Credential, bool, error)
+	// SystemRole maps the role of the user of a credential. It fails for a role it does not know.
+	SystemRole(userRole string) (rbac.SystemRole, error)
 	// Touch records the last use of a token unless it was recorded in the last minInterval.
 	Touch(ctx context.Context, id entity.UserTokenID, minInterval time.Duration) error
 }
@@ -69,5 +72,9 @@ func (b *BearerAuthenticator) Authenticate(r *http.Request) (requestctx.ActorUse
 			slog.WarnContext(ctx, "record the last use of a token", "error", err)
 		}
 	}
-	return requestctx.ActorUser{ID: cred.UserID, Role: cred.Role, DomainID: cred.DomainID}, nil
+	role, err := b.store.SystemRole(cred.UserRole)
+	if err != nil {
+		return requestctx.ActorUser{}, errcode.NewSystem("auth", "authenticate", errcode.Internal).Wrap(err)
+	}
+	return requestctx.ActorUser{ID: cred.UserID, Role: role, DomainID: cred.DomainID}, nil
 }
