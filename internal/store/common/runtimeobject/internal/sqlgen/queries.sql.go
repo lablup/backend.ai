@@ -179,26 +179,6 @@ func (q *Queries) LockRuntimeObject(ctx context.Context, db DBTX, arg LockRuntim
 	return i, err
 }
 
-const mergeRuntimeObjectObserved = `-- name: MergeRuntimeObjectObserved :execrows
-UPDATE runtime_objects
-SET observed = observed || $1::jsonb
-WHERE external_kind = $2 AND external_id = $3
-`
-
-type MergeRuntimeObjectObservedParams struct {
-	Patch        []byte
-	ExternalKind string
-	ExternalID   string
-}
-
-func (q *Queries) MergeRuntimeObjectObserved(ctx context.Context, db DBTX, arg MergeRuntimeObjectObservedParams) (int64, error) {
-	result, err := db.Exec(ctx, mergeRuntimeObjectObserved, arg.Patch, arg.ExternalKind, arg.ExternalID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const updateRuntimeObjectObservation = `-- name: UpdateRuntimeObjectObservation :exec
 UPDATE runtime_objects
 SET observed_state = $1, observed_at = $2, observed = $3

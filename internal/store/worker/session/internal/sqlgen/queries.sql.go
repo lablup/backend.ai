@@ -1647,6 +1647,15 @@ func (q *Queries) MarkBatchResult(ctx context.Context, db DBTX, ids []uuid.UUID)
 	return err
 }
 
+const markReleased = `-- name: MarkReleased :exec
+UPDATE kernels SET released_at = now() WHERE id = ANY($1::uuid[]) AND released_at IS NULL
+`
+
+func (q *Queries) MarkReleased(ctx context.Context, db DBTX, ids []uuid.UUID) error {
+	_, err := db.Exec(ctx, markReleased, ids)
+	return err
+}
+
 const moveKernels = `-- name: MoveKernels :many
 WITH old AS (
     SELECT k.id, k.state
@@ -2126,17 +2135,10 @@ func (q *Queries) RegisterKernelObjects(ctx context.Context, db DBTX, kernelIds 
 
 const releaseCandidates = `-- name: ReleaseCandidates :many
 SELECT k.id
-FROM runtime_objects o
-JOIN kernels k ON k.id = o.target_id
+FROM kernels k
 JOIN sessions s ON s.id = k.session_id
-WHERE o.external_kind = 'kernel' AND o.observed_state = 'terminated' AND NOT COALESCE((o.observed ->> 'released')::boolean, false)
-    AND k.state = 'terminated' AND NOT (k.id = ANY($1::uuid[]))
+WHERE k.state = 'terminated' AND k.released_at IS NULL AND NOT (k.id = ANY($1::uuid[]))
     AND (NOT k.is_current OR s.state IN ('terminating', 'terminated', 'cancelled'))
-    AND EXISTS (
-        SELECT 1 FROM transition_history e
-        WHERE e.target_id = k.id AND e.target_type = 'kernel' AND e.category = 'state'
-            AND e.to_state = 'terminated' AND e.from_state IN ('creating', 'running')
-    )
     AND NOT EXISTS (
         SELECT 1
         FROM (
@@ -2163,10 +2165,9 @@ type ReleaseCandidatesParams struct {
 	Lim         int32
 }
 
-// The kernels that ended on their own (from creating or running to terminated) whose runtime
-// object is terminated and not released: the runtime may still hold what the kernel left (a
-// finished Pod or Job, its claim and its environ Secret). A kernel that ended by the request of
-// a termination is deleted by it. A current kernel is released once its session ends.
+// The terminated kernels whose release is not recorded: the runtime may still hold what the kernel
+// left (a finished Pod or Job, its claim and its environ Secret), because no termination request
+// reached it. A current kernel is released once its session ends.
 func (q *Queries) ReleaseCandidates(ctx context.Context, db DBTX, arg ReleaseCandidatesParams) ([]uuid.UUID, error) {
 	rows, err := db.Query(ctx, releaseCandidates,
 		arg.Skip,

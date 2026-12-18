@@ -1,7 +1,6 @@
 package runtimeobject_test
 
 import (
-	"encoding/json"
 	"errors"
 	"slices"
 	"testing"
@@ -225,45 +224,5 @@ func TestRecordLocksTheObject(t *testing.T) {
 	}
 	if h := observations(t, pool, target); len(h) != 2 {
 		t.Fatalf("history = %d rows, want 2", len(h))
-	}
-}
-
-// Merge adds keys to the observed values and keeps the others, the state, the time and the
-// history; an object that does not exist is NotFound.
-func TestMergeAddsKeysAndKeepsTheObservation(t *testing.T) {
-	pool := dbtest.New(t)
-	target := newTarget()
-	k := key("p1")
-	register(t, pool, k, target)
-	record(t, pool, runtimeobject.Report{Key: k, State: "terminated", At: t0(), Observed: []byte(`{"exit_code": 3}`)})
-	w := runtimeobject.New()
-	if err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
-		found, err := w.Merge(t.Context(), tx, k, []byte(`{"released": true}`))
-		if err == nil && !found {
-			err = errors.New("the object is not found")
-		}
-		return err
-	}); err != nil {
-		t.Fatal(err)
-	}
-	o, err := w.Get(t.Context(), pool, k)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var body map[string]any
-	if err := json.Unmarshal(o.Observed, &body); err != nil {
-		t.Fatal(err)
-	}
-	if o.ObservedState != "terminated" || !o.ObservedAt.Equal(t0()) || len(body) != 2 || body["exit_code"] != float64(3) || body["released"] != true {
-		t.Errorf("object = %+v observed %s, want the state and time kept and the key added", o, o.Observed)
-	}
-	if got := observations(t, pool, target); len(got) != 1 {
-		t.Errorf("history = %v, want one row", got)
-	}
-	found, err := dbtest.InTxValue(t, pool, func(tx pgx.Tx) (bool, error) {
-		return w.Merge(t.Context(), tx, key("none"), []byte(`{}`))
-	})
-	if err != nil || found {
-		t.Errorf("Merge of an unknown object = %v, %v, want not found and no error", found, err)
 	}
 }

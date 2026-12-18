@@ -146,11 +146,6 @@ func (s *Store) moveKernelsOf(ctx context.Context, tx pgx.Tx, t session.KernelTr
 		for _, r := range rows {
 			out = append(out, entity.NewFieldID[entity.KernelKind](r.ID))
 		}
-		if t.Phase == session.PhaseKernelEnd {
-			if err := s.markEnded(ctx, tx, out); err != nil {
-				return nil, err
-			}
-		}
 		return out, nil
 	default:
 		rows, err := s.q.MoveKernelsByID(ctx, tx, sqlgen.MoveKernelsByIDParams{ToState: string(t.To), Ids: met, FromState: string(t.From)})
@@ -200,16 +195,4 @@ func (s *Store) dropUnknownAgents(ctx context.Context, tx pgx.Tx, ids []uuid.UUI
 		recorded = recorded || res.Applied
 	}
 	return slices.DeleteFunc(slices.Clone(ids), func(id uuid.UUID) bool { return slices.Contains(unknown, id) }), recorded, nil
-}
-
-// markEnded marks the runtime objects of the kernels that ended by a termination request as
-// released: they got TerminateKernel already, so the release does not ask again.
-func (s *Store) markEnded(ctx context.Context, tx pgx.Tx, ids []entity.KernelID) error {
-	for _, id := range ids {
-		key := runtimeobject.ObjectKey{Kind: session.KernelObjectKind, ID: kernelName(id.UUID())}
-		if _, err := s.objects.Merge(ctx, tx, key, []byte(`{"released": true}`)); err != nil {
-			return fmt.Errorf("mark the kernel %s released: %w", key.ID, err)
-		}
-	}
-	return nil
 }

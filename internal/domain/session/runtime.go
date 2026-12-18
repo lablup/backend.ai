@@ -34,9 +34,6 @@ type KernelObserved struct {
 	// WaitReason is why the kernel waits in preparation or in start (`ImagePullBackOff`, an
 	// unbound volume). Which wait it is follows from the state of the session.
 	WaitReason string `json:"wait_reason,omitempty"`
-	// Released is true when the runtime holds nothing of the kernel: the release Action asked it
-	// to delete the kernel, or the kernel ended by a termination request.
-	Released bool `json:"released,omitempty"`
 }
 
 // Reply is the answer of the runtime to a request it accepted for handling. Rejected means

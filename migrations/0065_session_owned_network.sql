@@ -15,7 +15,12 @@ ALTER TABLE public.sessions
     DROP CONSTRAINT ck_sessions_network_type,
     ADD CONSTRAINT ck_sessions_network_type CHECK (network_id IS NULL OR network_type IN ('persistent', 'volatile'));
 
--- The release of a kernel that ended on its own scans the kernel objects that are terminated and not
--- released.
-CREATE INDEX ix_runtime_objects_unreleased_kernels ON public.runtime_objects USING btree (target_id)
-    WHERE external_kind = 'kernel' AND observed_state = 'terminated' AND NOT COALESCE((observed ->> 'released')::boolean, false);
+-- A kernel that ended on its own leaves its Job, Pod, Secret and claim. kernels.released_at is set
+-- when the deletion of what the kernel left was requested and succeeded (a termination request,
+-- or the release of the worker); the partial index lists the ended kernels that wait for it. The
+-- kernels that ended before this migration count as released.
+ALTER TABLE public.kernels ADD COLUMN released_at timestamp with time zone;
+
+UPDATE public.kernels SET released_at = now() WHERE state = 'terminated';
+
+CREATE INDEX ix_kernels_unreleased ON public.kernels USING btree (id) WHERE state = 'terminated' AND released_at IS NULL;

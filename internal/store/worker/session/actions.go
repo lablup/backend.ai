@@ -240,6 +240,17 @@ func (s *Store) RecordAnswers(ctx context.Context, a session.Answers) (session.A
 				}
 			}
 		}
+		if phase == session.PhaseTerminateKernels {
+			var done []uuid.UUID
+			for _, a := range answers {
+				if a.Err == "" && !a.Reply.Rejected {
+					done = append(done, a.Kernel.UUID())
+				}
+			}
+			if err := s.q.MarkReleased(ctx, tx, done); err != nil {
+				return fmt.Errorf("mark the kernels released: %w", err)
+			}
+		}
 		var clean []uuid.UUID
 		for _, id := range ids {
 			if !failed[id] {
@@ -314,19 +325,10 @@ func (s *Store) ReleaseCandidates(ctx context.Context, o session.ObserveScan) ([
 	return kernelIDs(rows), nil
 }
 
-// MarkReleased records that the runtime holds nothing of the kernels of ids, by merging released
-// into their observation.
+// MarkReleased records that the deletion of what the kernels of ids left was requested and
+// succeeded.
 func (s *Store) MarkReleased(ctx context.Context, ids []entity.KernelID) error {
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		for _, id := range ids {
-			key := runtimeobject.ObjectKey{Kind: session.KernelObjectKind, ID: kernelName(id.UUID())}
-			if _, err := s.objects.Merge(ctx, tx, key, []byte(`{"released": true}`)); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	if err != nil {
+	if err := s.q.MarkReleased(ctx, s.pool, kernelUUIDs(ids)); err != nil {
 		return fmt.Errorf("mark the kernels released: %w", err)
 	}
 	return nil
