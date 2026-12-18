@@ -13,29 +13,30 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/lablup/backend.ai/internal/api/authproviderapi"
 	authprovidersrest "github.com/lablup/backend.ai/internal/api/rest/authproviders"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/authplugin"
 	authclassify "github.com/lablup/backend.ai/internal/authplugin/classify"
-	"github.com/lablup/backend.ai/internal/domain/authprovider"
-	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
-	"github.com/lablup/backend.ai/internal/domain/errcode"
+	authproviderservice "github.com/lablup/backend.ai/internal/service/authprovider"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	authproviderstore "github.com/lablup/backend.ai/internal/store/api/authprovider"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
-// authCheckTimeout is the longest the connection test of an instance takes.
-const authCheckTimeout = 30 * time.Second
+// The limits of the calls a login method plugin makes: the whole HTTP exchange and the
+// opening of a connection.
+const (
+	authHTTPTimeout = 30 * time.Second
+	authDialTimeout = 10 * time.Second
+)
 
 // authProviderSlot is the slot of the login method instances (REST tag auth-providers): the
 // store, the REST tag and the connection test. The tag is REST only.
 type authProviderSlot struct {
 	emptySlot
 	store  *authproviderstore.Store
-	tester *authProviderTester
+	tester *authproviderservice.Tester
 }
 
 func (s *authProviderSlot) build(d storeDeps) error {
@@ -43,7 +44,11 @@ func (s *authProviderSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
-	env := newAuthPluginEnv()
+	cfg := authConfigurer{registry: reg, env: newAuthPluginEnv()}
+	addresser, err := authproviderservice.NewAddresser(cfg, authproviderservice.Options{CallbackBase: callbackBase(d.publicURL)})
+	if err != nil {
+		return err
+	}
 	st, err := authproviderstore.New(authproviderstore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
@@ -51,7 +56,7 @@ func (s *authProviderSlot) build(d storeDeps) error {
 		Graph:     graph.New(),
 		Positions: d.positions,
 		Kinds:     reg,
-		Addresser: authAddresses{publicURL: d.publicURL, registry: reg, env: env},
+		Addresser: addresser,
 		Secrets:   d.secrets,
 		Switcher:  d.entityExt,
 	})
@@ -59,8 +64,8 @@ func (s *authProviderSlot) build(d storeDeps) error {
 		return err
 	}
 	s.store = st
-	s.tester = &authProviderTester{targets: st, registry: reg, env: env, timeout: authCheckTimeout}
-	return nil
+	s.tester, err = authproviderservice.NewTester(st, cfg, authproviderservice.Options{})
+	return err
 }
 
 func (s *authProviderSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
@@ -78,78 +83,60 @@ func authProviderRegistry(list []entityext.Switchable) (*authplugin.Registry, er
 	return nil, errors.New("the login method registry is not registered")
 }
 
-// authAddresses makes the addresses of an instance that are registered at the IdP, from the
-// public address of the server and the form of the plugin of the kind.
-type authAddresses struct {
-	publicURL string
-	registry  *authplugin.Registry
-	env       authplugin.Env
-}
-
-// Addresses returns the callback of a redirect method and, when the method receives it, the
-// back-channel logout. An instance of a kind that is not registered, one that its plugin does
-// not configure and a server with no public address have none.
-func (a authAddresses) Addresses(kind, slug string, settings entityext.Settings, secret json.RawMessage) authprovider.Addresses {
-	if a.publicURL == "" {
-		return authprovider.Addresses{}
-	}
-	ext, ok := a.registry.Get(entityext.Name(kind))
-	if !ok {
-		return authprovider.Addresses{}
-	}
-	m, err := ext.Spec.Provider.Configure(a.env, authplugin.Config{Slug: slug, Settings: settings, Secret: secret})
-	if err != nil {
-		return authprovider.Addresses{}
-	}
-	if form, err := authplugin.FormOf(m); err != nil || form != authplugin.FormRedirect {
-		return authprovider.Addresses{}
-	}
-	base := a.publicURL + apiPrefix + "/v2/auth/redirect/" + url.PathEscape(slug)
-	out := authprovider.Addresses{Callback: base + "/callback"}
-	if _, ok := m.(authplugin.BackchannelLogouter); ok {
-		out.BackchannelLogout = base + "/backchannel-logout"
-	}
-	return out
-}
-
-// authTargets is the part of the store the connection test reads.
-type authTargets interface {
-	TestTarget(ctx context.Context, id entity.AuthProviderID) (authprovider.TestTarget, error)
-}
-
-// authProviderTester runs the connection test of an instance: the store decides it (the audit
-// entry is written in that transaction), then the plugin of the kind connects after the
-// transaction ends.
-type authProviderTester struct {
-	targets  authTargets
+// authConfigurer makes the Method of an instance from the registry of the kinds, as the login
+// method service reads it.
+type authConfigurer struct {
 	registry *authplugin.Registry
 	env      authplugin.Env
-	timeout  time.Duration
 }
 
-// TestAuthProvider configures the plugin of the kind of the instance and calls its Check. A
-// kind that is not registered or a configuration the plugin refuses is invalid input. A Check
-// that fails is bad gateway: the cause is logged and not shown.
-func (t *authProviderTester) TestAuthProvider(ctx context.Context, id entity.AuthProviderID) error {
-	target, err := t.targets.TestTarget(ctx, id)
-	if err != nil {
-		return err
-	}
-	ext, ok := t.registry.Get(entityext.Name(target.Kind))
+// Registered reports whether the kind is registered.
+func (c authConfigurer) Registered(kind string) bool {
+	_, ok := c.registry.Get(entityext.Name(kind))
+	return ok
+}
+
+// Configure configures the plugin of the kind.
+func (c authConfigurer) Configure(kind, slug string, settings entityext.Settings, secret json.RawMessage) (authproviderservice.Method, error) {
+	ext, ok := c.registry.Get(entityext.Name(kind))
 	if !ok {
-		return authproviderapi.InvalidInput(errcode.Update, "the login method kind "+target.Kind+" is not registered")
+		return nil, errors.New("the login method kind is not registered")
 	}
-	m, err := ext.Spec.Provider.Configure(t.env, authplugin.Config{Slug: target.Slug, Settings: target.Settings, Secret: target.Secret})
+	m, err := ext.Spec.Provider.Configure(c.env, authplugin.Config{Slug: slug, Settings: settings, Secret: secret})
 	if err != nil {
-		return authproviderapi.InvalidInput(errcode.Update, "the login method kind "+target.Kind+" does not accept the configuration of the instance")
+		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, t.timeout)
-	defer cancel()
-	if err := m.Check(ctx); err != nil {
-		return errcode.NewEntity(authprovider.Type(), errcode.Update, errcode.BadGateway).
-			Wrap(fmt.Errorf("connection test of %s (%s): %s: %w", target.Slug, target.Kind, authclassify.Classify(err), err))
+	form, err := authplugin.FormOf(m)
+	if err != nil {
+		return nil, err
+	}
+	_, backchannel := m.(authplugin.BackchannelLogouter)
+	return authMethod{Method: m, redirect: form == authplugin.FormRedirect, backchannel: backchannel}, nil
+}
+
+// authMethod is a Method of a plugin with its form and its optional contract read.
+type authMethod struct {
+	authplugin.Method
+	redirect, backchannel bool
+}
+
+// Check runs the Check of the plugin. The error says which kind of failure it is.
+func (m authMethod) Check(ctx context.Context) error {
+	if err := m.Method.Check(ctx); err != nil {
+		return fmt.Errorf("%s: %w", authclassify.Classify(err), err)
 	}
 	return nil
+}
+
+func (m authMethod) IsRedirect() bool           { return m.redirect }
+func (m authMethod) HasBackchannelLogout() bool { return m.backchannel }
+
+// callbackBase is the address the auth API paths hang under, empty without a public address.
+func callbackBase(publicURL string) string {
+	if publicURL == "" {
+		return ""
+	}
+	return publicURL + apiPrefix
 }
 
 // checkPublicURL checks the public address of the server: an http or https address with a host
@@ -170,7 +157,7 @@ func checkPublicURL(raw string) (string, error) {
 // with the connection timeouts, the system random source and clock, and the server log.
 func newAuthPluginEnv() authplugin.Env {
 	return authplugin.Env{
-		HTTPClient: &http.Client{Timeout: authCheckTimeout},
+		HTTPClient: &http.Client{Timeout: authHTTPTimeout},
 		Dialer:     authDialer{},
 		Rand:       rand.Reader,
 		Clock:      systemClock{},
@@ -186,11 +173,11 @@ func (systemClock) Now() time.Time { return time.Now() }
 type authDialer struct{}
 
 func (authDialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
-	var d net.Dialer
+	d := net.Dialer{Timeout: authDialTimeout}
 	return d.DialContext(ctx, network, address)
 }
 
 func (authDialer) DialTLSContext(ctx context.Context, network, address string, cfg *tls.Config) (net.Conn, error) {
-	d := tls.Dialer{Config: cfg}
+	d := tls.Dialer{NetDialer: &net.Dialer{Timeout: authDialTimeout}, Config: cfg}
 	return d.DialContext(ctx, network, address)
 }

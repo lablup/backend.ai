@@ -82,6 +82,8 @@ type env struct {
 	switcher    *switcher
 	admin, user context.Context
 	mon         context.Context
+	// domainAdmin is a user that holds every permission on the login methods in its domain.
+	domainAdmin context.Context
 }
 
 func newEnv(t *testing.T) env {
@@ -112,8 +114,51 @@ func newEnv(t *testing.T) env {
 	return env{
 		store: store, pool: pool, switcher: sw,
 		admin: ctxOf(addUser(t, pool), rbac.Superadmin), user: ctxOf(addUser(t, pool), rbac.User),
-		mon: ctxOf(addUser(t, pool), rbac.Monitor),
+		mon: ctxOf(addUser(t, pool), rbac.Monitor), domainAdmin: ctxOf(addDomainAdmin(t, pool), rbac.User),
 	}
+}
+
+// addDomainAdmin makes a user with a role of its domain that holds every permission on the login
+// methods: the global entity still refuses it.
+func addDomainAdmin(t *testing.T, pool *pgxpool.Pool) entity.UserID {
+	t.Helper()
+	user := addUser(t, pool)
+	ctx := t.Context()
+	var domain uuid.UUID
+	if err := pool.QueryRow(ctx, `SELECT domain_id FROM users WHERE id = $1`, user.UUID()).Scan(&domain); err != nil {
+		t.Fatal(err)
+	}
+	var role uuid.UUID
+	if err := pool.QueryRow(ctx, `INSERT INTO roles (name, source, state, scope_type, scope_id)
+		VALUES ('domain-admin-'||gen_random_uuid()::text, 'custom', 'ready', 'domain', $1) RETURNING id`, domain).Scan(&role); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []rbac.Permission{rbac.PermissionRead, rbac.PermissionUpdate, rbac.PermissionCreate} {
+		if _, err := pool.Exec(ctx, `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, 'auth_provider', $2, true)`, role, int16(p)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, user.UUID(), role); err != nil {
+		t.Fatal(err)
+	}
+	return user
+}
+
+// addProject inserts a project in the domain of a new user and returns its id.
+func addProject(t *testing.T, e env) entity.ProjectID {
+	t.Helper()
+	owner := addUser(t, e.pool)
+	policy := "pp" + uuid.Must(uuid.NewV7()).String()[24:]
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO project_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_network_count) VALUES ($1, 0, 0, 0)`, policy); err != nil {
+		t.Fatal(err)
+	}
+	var id uuid.UUID
+	err := e.pool.QueryRow(t.Context(), `INSERT INTO projects (domain_id, name, type, state, total_resource_slots, allowed_vfolder_hosts, resource_policy)
+		SELECT domain_id, 'p-'||$2::text, 'general', 'ready', '{}', '{}', $3 FROM users WHERE id = $1 RETURNING id`, owner.UUID(), policy, policy).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return entity.NewID[entity.ProjectKind](id)
 }
 
 const bindPassword = "super-secret-bind-password"
@@ -183,6 +228,7 @@ func TestNonAdminIsRefused(t *testing.T) {
 		_, checks["purge"] = e.store.Purge(ctx, created.ID)
 		_, checks["test"] = e.store.TestTarget(ctx, created.ID)
 		_, checks["enable type"] = e.store.EnableType(ctx, authplugintest.FakeRedirectName)
+		_, checks["disable type"] = e.store.DisableType(ctx, authplugintest.FakeRedirectName)
 		if who == "user" {
 			_, checks["get"] = e.store.Get(ctx, created.ID)
 			_, checks["search"] = e.store.GlobalSearch(ctx, authprovider.SearchInput{})
@@ -375,5 +421,152 @@ func TestRowsFillTheSearchPage(t *testing.T) {
 	e := newEnv(t)
 	if authproviderstore.FillerOf(e.store) == nil {
 		t.Fatal("the rows of the search are not a Filler")
+	}
+}
+
+// A user that holds every permission on the login methods in its domain is refused, and a monitor
+// reads as a superadmin does.
+func TestDomainAdminIsRefusedAndMonitorReads(t *testing.T) {
+	e := newEnv(t)
+	created, err := e.store.Create(e.admin, credentialInput("corp"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := "x"
+	checks := map[string]error{}
+	_, checks["create"] = e.store.Create(e.domainAdmin, credentialInput("by-domain-admin"))
+	_, checks["get"] = e.store.Get(e.domainAdmin, created.ID)
+	_, checks["search"] = e.store.GlobalSearch(e.domainAdmin, authprovider.SearchInput{})
+	_, checks["update"] = e.store.Update(e.domainAdmin, created.ID, authprovider.UpdateInput{Name: &name})
+	_, checks["purge"] = e.store.Purge(e.domainAdmin, created.ID)
+	_, checks["test"] = e.store.TestTarget(e.domainAdmin, created.ID)
+	for op, err := range checks {
+		if !errcodeIs(err, errcode.Forbidden) {
+			t.Errorf("%s by a domain admin = %v, want Forbidden", op, err)
+		}
+	}
+	if _, err := e.store.Get(e.mon, created.ID); err != nil {
+		t.Errorf("Get() by a monitor: %v", err)
+	}
+	if res, err := e.store.GlobalSearch(e.mon, authprovider.SearchInput{}); err != nil || res.Total < 2 {
+		t.Errorf("GlobalSearch() by a monitor = %+v, %v", res, err)
+	}
+}
+
+func projectsOf(t *testing.T, e env, id entity.AuthProviderID) []authprovider.GroupProject {
+	t.Helper()
+	got, err := e.store.Get(e.admin, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got.GroupProjects
+}
+
+func TestGroupProjectsAreReplacedAsAWhole(t *testing.T) {
+	e := newEnv(t)
+	a, b := addProject(t, e), addProject(t, e)
+	in := credentialInput("corp")
+	in.GroupProjects = []authprovider.GroupProject{{Group: "dev", ProjectID: a}, {Group: "ops", ProjectID: b}}
+	created, err := e.store.Create(e.admin, in)
+	if err != nil || len(created.GroupProjects) != 2 {
+		t.Fatalf("Create() = %+v, %v", created, err)
+	}
+	only := []authprovider.GroupProject{{Group: "qa", ProjectID: b}}
+	got, err := e.store.Update(e.admin, created.ID, authprovider.UpdateInput{GroupProjects: &only})
+	if err != nil || len(got.GroupProjects) != 1 || got.GroupProjects[0].Group != "qa" {
+		t.Fatalf("a new list replaces the old = %+v, %v", got.GroupProjects, err)
+	}
+	if left := projectsOf(t, e, created.ID); len(left) != 1 || left[0].Group != "qa" {
+		t.Errorf("stored = %+v, want the qa pair only", left)
+	}
+	if _, err := e.store.Update(e.admin, created.ID, authprovider.UpdateInput{Name: ptr("renamed")}); err != nil {
+		t.Fatal(err)
+	}
+	if left := projectsOf(t, e, created.ID); len(left) != 1 {
+		t.Errorf("an update that leaves the list out keeps it: %+v", left)
+	}
+	none := []authprovider.GroupProject{}
+	if got, err := e.store.Update(e.admin, created.ID, authprovider.UpdateInput{GroupProjects: &none}); err != nil || len(got.GroupProjects) != 0 {
+		t.Errorf("an empty list clears the pairs = %+v, %v", got.GroupProjects, err)
+	}
+}
+
+func TestAMissingIDNamesWhatIsMissing(t *testing.T) {
+	e := newEnv(t)
+	missing := entity.NewID[entity.ProjectKind](uuid.Must(uuid.NewV7()))
+	in := credentialInput("corp")
+	in.GroupProjects = []authprovider.GroupProject{{Group: "dev", ProjectID: missing}}
+	if _, err := e.store.Create(e.admin, in); !errcodeIs(err, errcode.InvalidInput) || !strings.Contains(err.Error(), "project") {
+		t.Errorf("a project that does not exist = %v, want InvalidInput naming the project", err)
+	}
+	created, err := e.store.Create(e.admin, credentialInput("plain"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	domain := patch.Set(entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7())))
+	if _, err := e.store.Update(e.admin, created.ID, authprovider.UpdateInput{CreateDomainID: domain}); !errcodeIs(err, errcode.InvalidInput) || !strings.Contains(err.Error(), "create_domain_id") {
+		t.Errorf("a domain that does not exist = %v, want InvalidInput naming create_domain_id", err)
+	}
+	policy := patch.Set(entity.NewID[entity.ResourcePolicyKind](uuid.Must(uuid.NewV7())))
+	if _, err := e.store.Update(e.admin, created.ID, authprovider.UpdateInput{CreateResourcePolicyID: policy}); !errcodeIs(err, errcode.InvalidInput) || !strings.Contains(err.Error(), "create_resource_policy_id") {
+		t.Errorf("a policy that does not exist = %v, want InvalidInput naming create_resource_policy_id", err)
+	}
+}
+
+func TestTheRoleCapAndTheCreateRoleStayConsistent(t *testing.T) {
+	e := newEnv(t)
+	admin := authprovider.RoleAdmin
+	in := credentialInput("capped")
+	in.RoleCap, in.CreateRole = authprovider.RoleAdmin, &admin
+	created, err := e.store.Create(e.admin, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lower := authprovider.RoleUser
+	if _, err := e.store.Update(e.admin, created.ID, authprovider.UpdateInput{RoleCap: &lower}); !errcodeIs(err, errcode.InvalidInput) {
+		t.Errorf("a cap below the stored create_role = %v, want InvalidInput", err)
+	}
+	plain, err := e.store.Create(e.admin, credentialInput("plain"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.store.PartialBulkUpdate(e.admin, []authprovider.UpdateItem{
+		{ID: plain.ID, Input: authprovider.UpdateInput{CreateRole: patch.Set(authprovider.RoleAdmin)}},
+		{ID: created.ID, Input: authprovider.UpdateInput{Name: ptr("renamed")}},
+	})
+	if err != nil || len(res.Failed) != 1 || res.Failed[0].ID != plain.ID || len(res.Successes) != 1 {
+		t.Fatalf("PartialBulkUpdate() = %+v, %v, want the cap violation in Failed", res, err)
+	}
+	if !errcodeIs(res.Failed[0].Err, errcode.InvalidInput) {
+		t.Errorf("the failure = %v, want InvalidInput", res.Failed[0].Err)
+	}
+}
+
+func TestTheBuiltinInstanceTakesOnlyNameRankAndEnabled(t *testing.T) {
+	e := newEnv(t)
+	res, err := e.store.GlobalSearch(e.admin, authprovider.SearchInput{Filter: authprovider.Filter{Slug: &query.StringFilter{Equals: ptr("password")}}})
+	if err != nil || len(res.Items) != 1 {
+		t.Fatalf("the built-in row = %+v, %v", res, err)
+	}
+	id := res.Items[0].ID
+	rank := int32(7)
+	if got, err := e.store.Update(e.admin, id, authprovider.UpdateInput{Name: ptr("Password login"), Rank: &rank}); err != nil || got.Rank != 7 {
+		t.Errorf("name and rank = %+v, %v", got, err)
+	}
+	capRole := authprovider.RoleAdmin
+	if _, err := e.store.Update(e.admin, id, authprovider.UpdateInput{RoleCap: &capRole}); !errcodeIs(err, errcode.Conflict) {
+		t.Errorf("a role cap = %v, want Conflict", err)
+	}
+	bulk, err := e.store.PartialBulkUpdate(e.admin, []authprovider.UpdateItem{{ID: id, Input: authprovider.UpdateInput{GroupClaim: patch.Set("groups")}}})
+	if err != nil || len(bulk.Failed) != 1 {
+		t.Errorf("PartialBulkUpdate() = %+v, %v, want the item in Failed", bulk, err)
+	}
+	for name, in := range map[string]authprovider.CreateInput{
+		"the slug": credentialInput("password"),
+		"the kind": func() authprovider.CreateInput { in := credentialInput("other"); in.Kind = "password"; return in }(),
+	} {
+		if _, err := e.store.Create(e.admin, in); !errcodeIs(err, errcode.Conflict) {
+			t.Errorf("create with %s of the built-in instance = %v, want Conflict", name, err)
+		}
 	}
 }

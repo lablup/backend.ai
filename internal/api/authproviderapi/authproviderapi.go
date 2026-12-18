@@ -1,6 +1,7 @@
 // Package authproviderapi holds what the REST handler of the login method instances shares with
-// the code that assembles it: the operations the handler calls and the errors of a request that
-// breaks a rule the schema cannot state.
+// the code that assembles it: the operations the handler calls (Ops, Tester) and the errors of a
+// request that breaks a rule the schema cannot state. It imports internal/domain and internal/api
+// only.
 package authproviderapi
 
 import (

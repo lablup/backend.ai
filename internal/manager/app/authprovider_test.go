@@ -1,20 +1,12 @@
 package app
 
 import (
-	"context"
-	"encoding/json"
-	"errors"
 	"testing"
-	"time"
-
-	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/authplugin"
 	"github.com/lablup/backend.ai/internal/authplugin/authplugintest"
 	"github.com/lablup/backend.ai/internal/domain/authprovider"
-	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
-	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
 
 func TestTheAuthProviderKindOfTheDomainIsTheKindOfThePlugins(t *testing.T) {
@@ -36,9 +28,9 @@ func TestTheRegistriesHoldTheLoginMethodKinds(t *testing.T) {
 	}
 }
 
-func TestAuthAddresses(t *testing.T) {
-	env := authplugintest.NewEnv().Env
+func TestAuthConfigurer(t *testing.T) {
 	reg := authplugintest.Register(t, authplugintest.FakeRedirect{}, authplugintest.FakeCredential{})
+	c := authConfigurer{registry: reg, env: authplugintest.NewEnv().Env}
 	redirect, err := entityext.NewSettings(authplugintest.FakeRedirectSettings("https://idp.example/authorize", false))
 	if err != nil {
 		t.Fatal(err)
@@ -47,69 +39,45 @@ func TestAuthAddresses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := authAddresses{publicURL: "https://api.example", registry: reg, env: env}
-	got := a.Addresses(string(authplugintest.FakeRedirectName), "corp", redirect, nil)
-	want := authprovider.Addresses{
-		Callback:          "https://api.example/api/v2/auth/redirect/corp/callback",
-		BackchannelLogout: "https://api.example/api/v2/auth/redirect/corp/backchannel-logout",
+	m, err := c.Configure(string(authplugintest.FakeRedirectName), "corp", redirect, nil)
+	if err != nil || !m.IsRedirect() || !m.HasBackchannelLogout() {
+		t.Errorf("a redirect method with a back-channel logout = %+v, %v", m, err)
 	}
-	if got != want {
-		t.Errorf("a redirect method: %+v, want %+v", got, want)
+	if err := m.Check(t.Context()); err != nil {
+		t.Errorf("Check() = %v", err)
 	}
-	if got := a.Addresses(string(authplugintest.FakeCredentialName), "corp", credential, nil); got != (authprovider.Addresses{}) {
-		t.Errorf("a credential method has addresses: %+v", got)
+	m, err = c.Configure(string(authplugintest.FakeCredentialName), "corp", credential, nil)
+	if err != nil || m.IsRedirect() || m.HasBackchannelLogout() {
+		t.Errorf("a credential method = %+v, %v", m, err)
 	}
-	if got := a.Addresses("password", "password", credential, nil); got != (authprovider.Addresses{}) {
-		t.Errorf("a kind that is not registered has addresses: %+v", got)
+	if err := m.Check(t.Context()); err != nil {
+		t.Errorf("Check() = %v", err)
 	}
-	if got := a.Addresses(string(authplugintest.FakeRedirectName), "corp", credential, nil); got != (authprovider.Addresses{}) {
-		t.Errorf("settings the plugin refuses have addresses: %+v", got)
+	if c.Registered("tape") || !c.Registered(string(authplugintest.FakeRedirectName)) {
+		t.Error("Registered() does not follow the registry")
 	}
-	none := authAddresses{registry: reg, env: env}
-	if got := none.Addresses(string(authplugintest.FakeRedirectName), "corp", redirect, nil); got != (authprovider.Addresses{}) {
-		t.Errorf("a server with no public address has addresses: %+v", got)
+	if _, err := c.Configure("tape", "corp", credential, nil); err == nil {
+		t.Error("an unregistered kind is configured")
+	}
+	if _, err := c.Configure(string(authplugintest.FakeRedirectName), "corp", credential, nil); err == nil {
+		t.Error("settings the plugin refuses are accepted")
+	}
+	empty, err := entityext.NewSettings([]byte(`{"users":{}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err = c.Configure(string(authplugintest.FakeCredentialName), "corp", empty, nil)
+	if err != nil || m.Check(t.Context()) == nil {
+		t.Errorf("a failed check = %v, want an error", err)
 	}
 }
 
-type fakeTargets struct {
-	target authprovider.TestTarget
-	err    error
-}
-
-func (f fakeTargets) TestTarget(context.Context, entity.AuthProviderID) (authprovider.TestTarget, error) {
-	return f.target, f.err
-}
-
-func TestAuthProviderTester(t *testing.T) {
-	env := authplugintest.NewEnv().Env
-	reg := authplugintest.Register(t, authplugintest.FakeCredential{})
-	id := entity.NewID[entity.AuthProviderKind](uuid.Must(uuid.NewV7()))
-	target := func(kind, settings string) fakeTargets {
-		s, err := entityext.NewSettings([]byte(settings))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return fakeTargets{target: authprovider.TestTarget{Kind: kind, Slug: "corp", Settings: s, Secret: json.RawMessage(`{}`)}}
+func TestCallbackBase(t *testing.T) {
+	if got := callbackBase(""); got != "" {
+		t.Errorf("callbackBase(\"\") = %q", got)
 	}
-	run := func(f fakeTargets) error {
-		return (&authProviderTester{targets: f, registry: reg, env: env, timeout: time.Second}).TestAuthProvider(t.Context(), id)
-	}
-	kind := string(authplugintest.FakeCredentialName)
-	if err := run(target(kind, string(authplugintest.FakeCredentialSettings(map[string]string{"a": "b"})))); err != nil {
-		t.Errorf("a working instance: %v", err)
-	}
-	if err := run(target(kind, `{"users":{}}`)); !errors.Is(err, errcode.BadGateway) {
-		t.Errorf("a connection that fails = %v, want BadGateway", err)
-	}
-	if err := run(target("tape", `{}`)); !errors.Is(err, errcode.InvalidInput) {
-		t.Errorf("a kind that is not registered = %v, want InvalidInput", err)
-	}
-	if err := run(target(kind, `{"users":"x"}`)); !errors.Is(err, errcode.InvalidInput) {
-		t.Errorf("settings the plugin refuses = %v, want InvalidInput", err)
-	}
-	denied := errcode.NewEntity(authprovider.Type(), errcode.Update, errcode.Forbidden)
-	if err := run(fakeTargets{err: denied}); !errors.Is(err, errcode.Forbidden) {
-		t.Errorf("a decision that refuses = %v, want Forbidden", err)
+	if got := callbackBase("https://api.example"); got != "https://api.example"+apiPrefix {
+		t.Errorf("callbackBase() = %q", got)
 	}
 }
 

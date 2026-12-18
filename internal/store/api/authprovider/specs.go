@@ -55,7 +55,7 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (authprovider.Instanc
 		Secret:                 c.secret,
 	})
 	if err != nil {
-		return authprovider.Instance{}, db.TranslateError(err, authprovider.Type(), errcode.Create)
+		return authprovider.Instance{}, translate(err, errcode.Create)
 	}
 	if err := c.s.writeGroupProjects(ctx, tx, groupProjectSet{id: created.ID, list: in.GroupProjects}, errcode.Create); err != nil {
 		return authprovider.Instance{}, err
@@ -88,7 +88,7 @@ func (s *Store) writeGroupProjects(ctx context.Context, tx pgx.Tx, set groupProj
 	id, list := set.id, set.list
 	if op != errcode.Create {
 		if err := s.q.DeleteAuthProviderGroupProjects(ctx, tx, id); err != nil {
-			return db.TranslateError(err, authprovider.Type(), op)
+			return translate(err, op)
 		}
 	}
 	if len(list) == 0 {
@@ -103,7 +103,7 @@ func (s *Store) writeGroupProjects(ctx context.Context, tx pgx.Tx, set groupProj
 	err := s.q.InsertAuthProviderGroupProjects(ctx, tx, sqlgen.InsertAuthProviderGroupProjectsParams{
 		AuthProviderID: id.UUID(), GroupValues: groups, ProjectIds: projects,
 	})
-	return db.TranslateError(err, authprovider.Type(), op)
+	return translate(err, op)
 }
 
 func nonNil(v []string) []string {
@@ -134,10 +134,13 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[authprov
 	var none row.Updated[authprovider.Instance]
 	cur, found, err := db.Optional(s.q.LockAuthProvider(ctx, tx, u.id))
 	if err != nil {
-		return none, db.TranslateError(err, authprovider.Type(), errcode.Update)
+		return none, translate(err, errcode.Update)
 	}
 	if !found {
 		return none, nil
+	}
+	if err := authprovider.CheckBuiltinUpdate(cur.Slug, in); err != nil {
+		return none, err
 	}
 	if err := checkMergedTemplate(cur, in); err != nil {
 		return none, err
@@ -215,7 +218,7 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[authprov
 	}
 	r, err := s.q.UpdateAuthProvider(ctx, tx, p)
 	if err != nil {
-		return none, db.TranslateError(err, authprovider.Type(), errcode.Update)
+		return none, translate(err, errcode.Update)
 	}
 	v := toInstance(r)
 	if in.GroupProjects != nil {
@@ -226,7 +229,7 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[authprov
 	} else {
 		pairs, err := s.q.ListAuthProviderGroupProjects(ctx, tx, []uuid.UUID{u.id.UUID()})
 		if err != nil {
-			return none, db.TranslateError(err, authprovider.Type(), errcode.Update)
+			return none, translate(err, errcode.Update)
 		}
 		for _, pr := range pairs {
 			v.GroupProjects = append(v.GroupProjects, authprovider.GroupProject{Group: pr.GroupValue, ProjectID: pr.ProjectID})
@@ -300,7 +303,7 @@ type purgeSpec struct {
 func (p purgeSpec) Purge(ctx context.Context, tx pgx.Tx) (bool, error) {
 	n, err := p.q.PurgeAuthProvider(ctx, tx, p.id)
 	if err != nil {
-		return false, db.TranslateError(err, authprovider.Type(), errcode.Purge)
+		return false, translate(err, errcode.Purge)
 	}
 	return n > 0, nil
 }
@@ -322,7 +325,7 @@ type isBuiltin struct {
 func (c isBuiltin) Exists(ctx context.Context, tx pgx.Tx) (bool, error) {
 	has, err := c.q.AuthProviderHasSlug(ctx, tx, sqlgen.AuthProviderHasSlugParams{ID: c.id, Slug: authprovider.BuiltinPasswordSlug})
 	if err != nil {
-		return false, db.TranslateError(err, authprovider.Type(), errcode.Purge)
+		return false, translate(err, errcode.Purge)
 	}
 	return has, nil
 }
@@ -338,9 +341,19 @@ type hasIdentities struct {
 func (c hasIdentities) Exists(ctx context.Context, tx pgx.Tx) (bool, error) {
 	has, err := c.q.AuthProviderHasIdentities(ctx, tx, c.id)
 	if err != nil {
-		return false, db.TranslateError(err, authprovider.Type(), errcode.Purge)
+		return false, translate(err, errcode.Purge)
 	}
 	return has, nil
 }
 
 func (hasIdentities) Err() error { return authprovider.HasIdentities() }
+
+// translate is db.TranslateError that says which id a foreign key violation of a write names:
+// the constraint of the id.
+func translate(err error, op errcode.Operation) error {
+	return db.TranslateErrorMsg(err, authprovider.Type(), op, map[string]string{
+		"fk_auth_providers_create_domain_id_domains":                    "create_domain_id names a domain that does not exist",
+		"fk_auth_providers_create_resource_policy_id_resource_policies": "create_resource_policy_id names a resource policy that does not exist",
+		"fk_auth_provider_project_relations_project_id_projects":        "group_projects names a project that does not exist",
+	})
+}

@@ -32,7 +32,8 @@ func UpdateOperation() rbac.SingleOp {
 }
 
 // TestOperation is the connection test of an instance. It needs the update permission and
-// connects after the decision.
+// connects after the decision. The audit entry is written before the connection is made, so it
+// records the request to test and not the result.
 func TestOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "test_auth_provider", errcode.Update)}
 }
