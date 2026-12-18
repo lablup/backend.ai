@@ -3,6 +3,7 @@ package loginfailure
 import (
 	"errors"
 	"net/netip"
+	"strings"
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -72,6 +73,10 @@ func (k Key) Validate() error {
 	case KindCredential:
 		if k.ProviderSlug == "" || k.LoginName == "" {
 			return errors.New("login failure key: a credential key needs ProviderSlug and LoginName")
+		}
+		// PostgreSQL text holds no NUL character: a name that carries one is refused, not counted.
+		if strings.ContainsRune(k.LoginName, 0) || strings.ContainsRune(k.ProviderSlug, 0) {
+			return errors.New("login failure key: a NUL character is not allowed")
 		}
 	case KindSecondFactor:
 		if k.UserID == (entity.UserID{}) {

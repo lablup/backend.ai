@@ -196,7 +196,7 @@ type AuthProvider struct {
 	// RequireSecondFactor Whether the instance requires the second factor.
 	RequireSecondFactor bool `json:"require_second_factor"`
 
-	// RoleCap The highest role a user of the instance may get: user or admin.
+	// RoleCap The highest role the instance gives: user or admin. It limits the role of a user the instance creates, links or syncs. It does not change the role of an existing user and does not stop a login.
 	RoleCap AuthProviderRole `json:"role_cap"`
 
 	// SecretFields The names of the secret fields that have a stored value.
@@ -376,7 +376,7 @@ type CreateAuthProviderInput struct {
 	// RequireSecondFactor Whether the instance requires the second factor. Defaults to false.
 	RequireSecondFactor *bool `json:"require_second_factor,omitempty"`
 
-	// RoleCap The highest role a user of the instance may get: user or admin. Defaults to user.
+	// RoleCap The highest role the instance gives: user or admin. It limits the role of a user the instance creates, links or syncs. It does not change the role of an existing user and does not stop a login. Defaults to user.
 	RoleCap *AuthProviderRole `json:"role_cap,omitempty"`
 
 	// Secret Any JSON value.
@@ -592,14 +592,14 @@ type UpdateAuthProviderInput struct {
 	// AllowedAcrs The ACR values of the IdP that skip the second factor. Replaces all.
 	AllowedAcrs *[]string `json:"allowed_acrs,omitempty" validate:"omitnil,max=32"`
 
-	// CreateDomainId UUID of the domain a created user gets.
-	CreateDomainId *openapi_types.UUID `json:"create_domain_id,omitempty"`
+	// CreateDomainId UUID of the domain a created user gets. null removes it.
+	CreateDomainId patch.Value[string] `json:"create_domain_id,omitzero"`
 
-	// CreateResourcePolicyId UUID of the resource policy a created user gets.
-	CreateResourcePolicyId *openapi_types.UUID `json:"create_resource_policy_id,omitempty"`
+	// CreateResourcePolicyId UUID of the resource policy a created user gets. null removes it.
+	CreateResourcePolicyId patch.Value[string] `json:"create_resource_policy_id,omitzero"`
 
-	// CreateRole The role a created user gets: user or admin, and admin only when role_cap is admin.
-	CreateRole *AuthProviderRole `json:"create_role,omitempty"`
+	// CreateRole The role a created user gets: user or admin, and admin only when role_cap is admin. null removes it.
+	CreateRole patch.Value[string] `json:"create_role,omitzero"`
 
 	// EmailDomains The email domains of the instance. Replaces all.
 	EmailDomains *[]string `json:"email_domains,omitempty" validate:"omitnil,max=32"`
@@ -628,7 +628,7 @@ type UpdateAuthProviderInput struct {
 	// RequireSecondFactor Whether the instance requires the second factor.
 	RequireSecondFactor *bool `json:"require_second_factor,omitempty"`
 
-	// RoleCap The highest role a user of the instance may get: user or admin.
+	// RoleCap The highest role the instance gives: user or admin. It limits the role of a user the instance creates, links or syncs. It does not change the role of an existing user and does not stop a login.
 	RoleCap *AuthProviderRole `json:"role_cap,omitempty"`
 
 	// Secret Any JSON value.

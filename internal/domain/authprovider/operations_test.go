@@ -28,11 +28,14 @@ func TestEveryOperationNamesTheAuthProviderTypeAndAUniqueAction(t *testing.T) {
 }
 
 func TestTheBuiltinPasswordInstanceIsProtected(t *testing.T) {
-	if err := authprovider.CheckCreate("password"); err == nil {
+	if err := authprovider.CheckCreate("password", "ldap"); err == nil {
 		t.Error("a create with the reserved slug is allowed")
 	}
-	if err := authprovider.CheckCreate("corp"); err != nil {
+	if err := authprovider.CheckCreate("corp", "ldap"); err != nil {
 		t.Errorf("a create with another slug is refused: %v", err)
+	}
+	if err := authprovider.CheckCreate("corp", "password"); err == nil {
+		t.Error("a create of the kind password is allowed")
 	}
 	if err := authprovider.CheckPurge("password"); err == nil {
 		t.Error("the purge of the built-in instance is allowed")
@@ -53,7 +56,7 @@ func TestTheCreatedRoleIsNotAboveTheCap(t *testing.T) {
 		role, roleCap string
 		ok            bool
 	}{
-		{"user", "user", true}, {"user", "admin", true}, {"admin", "admin", true},
+		{"", "user", true}, {"", "admin", true}, {"user", "user", true}, {"user", "admin", true}, {"admin", "admin", true},
 		{"admin", "user", false}, {"monitor", "admin", false}, {"admin", "monitor", false},
 		{"superadmin", "admin", false}, {"user", "superadmin", false},
 	} {

@@ -17,6 +17,11 @@ var ErrUnavailable = errors.New("external login method unavailable")
 // or the refresh token revoked). Core revokes the sessions and the tokens of the user.
 var ErrRevoked = errors.New("external account revoked")
 
+// ErrUndecided is the error of Refresher: the plugin needs a refresh token and the Session has
+// none, because the identity has no login session. Core neither revokes nor counts it as
+// unavailable, and checks again at the next interval.
+var ErrUndecided = errors.New("the account cannot be rechecked without a refresh token")
+
 // Rejected is the error of an IdP that verified the request and refused the account: the account
 // is blocked or has no right to log in. Reason is for the history and is shown to no one.
 type Rejected struct {
@@ -73,6 +78,7 @@ const (
 	ClassUnavailable
 	ClassInputRequired
 	ClassRevoked
+	ClassUndecided
 )
 
 func (c Class) String() string {
@@ -87,6 +93,8 @@ func (c Class) String() string {
 		return "input_required"
 	case ClassRevoked:
 		return "revoked"
+	case ClassUndecided:
+		return "undecided"
 	case ClassOther:
 	}
 	return "other"
@@ -103,6 +111,8 @@ func Classify(err error) Class {
 		return ClassUnavailable
 	case errors.Is(err, ErrRevoked):
 		return ClassRevoked
+	case errors.Is(err, ErrUndecided):
+		return ClassUndecided
 	case errors.As(err, &rejected):
 		return ClassRejected
 	case errors.As(err, &input):

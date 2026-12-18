@@ -33,13 +33,21 @@ func (s Session) GoString() string { return s.String() }
 type Refreshed struct {
 	// RefreshToken replaces the stored refresh token. Empty keeps it.
 	RefreshToken string
+	// IDToken replaces the stored ID token. Empty keeps it.
+	IDToken string
 }
 
 // Refresher is the optional contract that rechecks the external state of an account at every
 // interval. A method without it keeps its sessions until their lifetime ends.
+//
+// Core rechecks an identity, not a session: the Session it passes has the issuer and the
+// subject of the identity and the refresh token, ID token and external session reference of the
+// most recent login session of that identity. When the identity has no login session, the
+// token fields are empty and only the subject is set.
 type Refresher interface {
-	// Refresh returns ErrRevoked when the IdP no longer accepts the account and ErrUnavailable
-	// when it cannot tell. Core counts ErrUnavailable and revokes only after several in a row.
+	// Refresh returns ErrRevoked when the IdP no longer accepts the account, ErrUnavailable when
+	// it cannot tell, and ErrUndecided when it needs a refresh token the Session does not have.
+	// Core counts ErrUnavailable and revokes only after several in a row.
 	Refresh(ctx context.Context, s Session) (Refreshed, error)
 }
 

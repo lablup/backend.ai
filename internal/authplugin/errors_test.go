@@ -19,6 +19,7 @@ func TestClassifyTellsTheContractErrorsThroughWrapping(t *testing.T) {
 		"wrapped":             {fmt.Errorf("ldap bind: %w", authplugin.ErrInvalidCredentials), authplugin.ClassInvalidCredentials},
 		"unavailable":         {authplugin.ErrUnavailable, authplugin.ClassUnavailable},
 		"revoked":             {authplugin.ErrRevoked, authplugin.ClassRevoked},
+		"undecided":           {fmt.Errorf("refresh: %w", authplugin.ErrUndecided), authplugin.ClassUndecided},
 		"rejected":            {&authplugin.Rejected{Reason: "blocked"}, authplugin.ClassRejected},
 		"input required":      {fmt.Errorf("step: %w", &authplugin.InputRequired{Fields: []authplugin.Field{{Name: "code"}}}), authplugin.ClassInputRequired},
 		"other":               {errors.New("boom"), authplugin.ClassOther},

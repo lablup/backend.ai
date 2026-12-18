@@ -22,3 +22,13 @@ func TestACredentialKeyMayCarryTheUserTheNameBelongsTo(t *testing.T) {
 		t.Fatalf("key = %+v, err %v", withUser, err)
 	}
 }
+
+func TestAKeyWithANULCharacterIsRefused(t *testing.T) {
+	ip := netip.MustParseAddr("192.0.2.1")
+	if err := loginfailure.CredentialKey("corp", "a\x00b", ip).Validate(); err == nil {
+		t.Fatal("a name with a NUL character is valid")
+	}
+	if err := loginfailure.CredentialKey("co\x00rp", "a", ip).Validate(); err == nil {
+		t.Fatal("a slug with a NUL character is valid")
+	}
+}

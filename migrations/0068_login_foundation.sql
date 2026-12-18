@@ -240,3 +240,9 @@ ALTER TABLE public.users
 INSERT INTO public.auth_providers (slug, kind, name, rank)
 VALUES ('password', 'password', 'Password', 0)
 ON CONFLICT (slug) DO NOTHING;
+
+-- The login sessions that exist were all made with a password login: they belong to the
+-- built-in instance, so a recheck and a logout find it.
+UPDATE public.login_sessions
+SET auth_provider_id = (SELECT id FROM public.auth_providers WHERE slug = 'password')
+WHERE auth_provider_id IS NULL;

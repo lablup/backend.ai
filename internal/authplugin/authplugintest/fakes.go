@@ -221,6 +221,9 @@ func (m *fakeRedirectMethod) HandleCallback(_ context.Context, req authplugin.Ca
 }
 
 func (m *fakeRedirectMethod) Refresh(_ context.Context, s authplugin.Session) (authplugin.Refreshed, error) {
+	if s.RefreshToken == "" {
+		return authplugin.Refreshed{}, authplugin.ErrUndecided
+	}
 	if s.RefreshToken == FakeRevokedToken {
 		return authplugin.Refreshed{}, authplugin.ErrRevoked
 	}

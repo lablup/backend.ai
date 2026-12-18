@@ -15,8 +15,8 @@ import (
 // 501: the contract is fixed and the Stories that follow fill in the operations.
 //
 // The routes are mounted with httpctx.Middleware. A handler reads the login-start cookie
-// (`bai_login_start`) with httpctx.Cookie, issues the session cookie and expires the login-start
-// cookie in one response with httpctx.SetCookie and httpctx.ExpireCookie, and gives a redirect
+// (`StartCookieName`) with httpctx.Cookie, issues the session cookie and expires the login-start
+// cookie in one response with httpctx.SetCookie and the constructors of cookie.go, and gives a redirect
 // plugin the raw httpctx.Query and httpctx.PostForm.
 type Handler struct{}
 
@@ -66,12 +66,12 @@ func (*Handler) GetLoginState(context.Context, gen.GetLoginStateRequestObject) (
 
 // Logout is not implemented yet.
 func (*Handler) Logout(context.Context, gen.LogoutRequestObject) (gen.LogoutResponseObject, error) {
-	return nil, notImplemented(errcode.Read)
+	return nil, notImplemented(errcode.SoftDelete)
 }
 
 // BackchannelLogout is not implemented yet.
 func (*Handler) BackchannelLogout(context.Context, gen.BackchannelLogoutRequestObject) (gen.BackchannelLogoutResponseObject, error) {
-	return nil, notImplemented(errcode.Read)
+	return nil, notImplemented(errcode.SoftDelete)
 }
 
 // GetRedirectLoginCallback is not implemented yet.

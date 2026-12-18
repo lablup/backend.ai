@@ -6432,7 +6432,7 @@ components:
         role_cap:
           allOf:
             - $ref: '#/components/schemas/AuthProviderRole'
-          description: 'The highest role a user of the instance may get: user or admin.'
+          description: 'The highest role the instance gives: user or admin. It limits the role of a user the instance creates, links or syncs. It does not change the role of an existing user and does not stop a login.'
         secret_fields:
           description: The names of the secret fields that have a stored value.
           items:
@@ -8108,7 +8108,7 @@ components:
         role_cap:
           allOf:
             - $ref: '#/components/schemas/AuthProviderRole'
-          description: 'The highest role a user of the instance may get: user or admin. Defaults to user.'
+          description: 'The highest role the instance gives: user or admin. It limits the role of a user the instance creates, links or syncs. It does not change the role of an existing user and does not stop a login. Defaults to user.'
         secret:
           $ref: '#/components/schemas/JSON'
           description: The secret values of the kind.
@@ -31657,17 +31657,22 @@ components:
           maxItems: 32
           type: array
         create_domain_id:
-          description: UUID of the domain a created user gets.
+          description: UUID of the domain a created user gets. null removes it.
           format: uuid
+          nullable: true
           type: string
         create_resource_policy_id:
-          description: UUID of the resource policy a created user gets.
+          description: UUID of the resource policy a created user gets. null removes it.
           format: uuid
+          nullable: true
           type: string
         create_role:
-          allOf:
-            - $ref: '#/components/schemas/AuthProviderRole'
-          description: 'The role a created user gets: user or admin, and admin only when role_cap is admin.'
+          description: 'The role a created user gets: user or admin, and admin only when role_cap is admin. null removes it.'
+          enum:
+            - user
+            - admin
+          nullable: true
+          type: string
         email_domains:
           description: The email domains of the instance. Replaces all.
           items:
@@ -31709,7 +31714,7 @@ components:
         role_cap:
           allOf:
             - $ref: '#/components/schemas/AuthProviderRole'
-          description: 'The highest role a user of the instance may get: user or admin.'
+          description: 'The highest role the instance gives: user or admin. It limits the role of a user the instance creates, links or syncs. It does not change the role of an existing user and does not stop a login.'
         secret:
           $ref: '#/components/schemas/JSON'
           description: The secret values to change.

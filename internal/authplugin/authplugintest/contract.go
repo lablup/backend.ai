@@ -290,6 +290,9 @@ func runOptional(t *testing.T, m authplugin.Method, o OptionalCase) {
 		if _, err := r.Refresh(ctx, o.Alive); err != nil {
 			t.Errorf("Refresh of a live session: %v", err)
 		}
+		if _, err := r.Refresh(ctx, authplugin.Session{Issuer: o.Alive.Issuer, Subject: o.Alive.Subject}); err != nil && authplugin.Classify(err) != authplugin.ClassUndecided {
+			t.Errorf("Refresh of an identity with no login session is %s (%v), want undecided or no error", authplugin.Classify(err), err)
+		}
 		if _, err := r.Refresh(ctx, o.Revoked); authplugin.Classify(err) != authplugin.ClassRevoked {
 			t.Errorf("Refresh of a revoked account is %s (%v), want revoked", authplugin.Classify(err), err)
 		}

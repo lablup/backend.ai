@@ -66,6 +66,8 @@ func newTargets(q *sqlgen.Queries, pool *secret.Pool) ([]target, error) {
 	if err != nil {
 		return nil, err
 	}
+	// users.totp_key has the column associated data like the secret columns of the entity rows
+	// (credentials.secret, ssh_keypairs.private_key); only the secrets of the login rows are row bound.
 	totp, err := secretcol.New(pool, schema.UsersTotpKey)
 	if err != nil {
 		return nil, err
