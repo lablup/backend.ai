@@ -1,10 +1,12 @@
 // Command webhookstub is a stand-in of a customer authentication webhook for the local
 // verification of the v2 login (scripts/auth-local.sh). The response is chosen by the user name.
 //
-//	go run ./tools/webhookstub [--addr 127.0.0.1:8190] [--secret <hmac secret>]
+//	go run ./tools/webhookstub [--addr 127.0.0.1:8190] [--secret <hmac secret>] [--slow-delay 30s]
 //
-// The request is a JSON body {"apiVersion", "username", "password", "input"}. When --secret is
-// set, the header X-Signature must be "sha256=" and the hex HMAC-SHA256 of the body.
+// The contract below is temporary: the request {"apiVersion", "username", "password", "input"},
+// the response {"status", "subject", "profile", "fields", "message"} and the header
+// X-Signature: sha256=<hex HMAC-SHA256 of the body> (checked when --secret is set) are not
+// defined by BEP-1088. The Manager webhook kind defines the real contract, and this tool follows it.
 package main
 
 import (
@@ -20,19 +22,19 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 	"time"
 )
 
 const (
-	signatureHeader = "X-Signature"
-	maxBodyBytes    = 1 << 20
-	shutdownTimeout = 5 * time.Second
-	readTimeout     = 10 * time.Second
-	otpField        = "otp"
-	otpValue        = "123456"
-	serverPassword  = "stub-pass"
+	signatureHeader  = "X-Signature"
+	maxBodyBytes     = 1 << 20
+	shutdownTimeout  = 5 * time.Second
+	readTimeout      = 10 * time.Second
+	defaultSlowDelay = 30 * time.Second
+	otpField         = "otp"
+	otpValue         = "123456"
+	serverPassword   = "stub-pass"
 )
 
 // Stub user names. Any other name is rejected.
@@ -41,6 +43,7 @@ const (
 	userDeny        = "deny-user"
 	userUnavailable = "down-user"
 	userInput       = "input-user"
+	userSlow        = "slow-user"
 )
 
 type request struct {
@@ -56,8 +59,7 @@ type profile struct {
 }
 
 type inputField struct {
-	Name  string `json:"name"`
-	Label string `json:"label"`
+	Name string `json:"name"`
 }
 
 type response struct {
@@ -69,23 +71,25 @@ type response struct {
 }
 
 type stub struct {
-	secret string
-	log    *slog.Logger
+	secret    string
+	slowDelay time.Duration
+	log       *slog.Logger
 }
 
 func main() {
 	addr := flag.String("addr", "127.0.0.1:8190", "listen address")
 	secret := flag.String("secret", os.Getenv("WEBHOOK_SECRET"), "HMAC secret; empty skips the signature check")
+	slow := flag.Duration("slow-delay", defaultSlowDelay, "delay of the answer of slow-user")
 	flag.Parse()
-	if err := serve(*addr, *secret); err != nil {
+	if err := serve(*addr, *secret, *slow); err != nil {
 		fmt.Fprintln(os.Stderr, "webhookstub:", err)
 		os.Exit(1)
 	}
 }
 
-func serve(addr, secret string) error {
+func serve(addr, secret string, slowDelay time.Duration) error {
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	s := &stub{secret: secret, log: log}
+	s := &stub{secret: secret, slowDelay: slowDelay, log: log}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -124,6 +128,13 @@ func (s *stub) authenticate(w http.ResponseWriter, r *http.Request) {
 		s.write(w, http.StatusBadRequest, response{Status: "error", Message: "invalid JSON"})
 		return
 	}
+	if req.Username == userSlow {
+		select {
+		case <-time.After(s.slowDelay):
+		case <-r.Context().Done():
+			return
+		}
+	}
 	status, resp := decide(req)
 	s.log.Info("authenticate", "username", req.Username, "http", status, "status", resp.Status)
 	s.write(w, status, resp)
@@ -143,11 +154,13 @@ func decide(req request) (int, response) {
 	switch req.Username {
 	case userOK:
 		if req.Password != serverPassword {
-			return http.StatusForbidden, response{Status: "rejected", Message: "wrong password"}
+			return http.StatusUnauthorized, invalidCredentials()
 		}
 		return http.StatusOK, success(userOK)
 	case userDeny:
 		return http.StatusForbidden, response{Status: "rejected", Message: "denied by the customer server"}
+	case userSlow:
+		return http.StatusOK, success(userSlow)
 	case userUnavailable:
 		return http.StatusServiceUnavailable, response{Status: "error", Message: "customer server is down"}
 	case userInput:
@@ -156,18 +169,22 @@ func decide(req request) (int, response) {
 		}
 		return http.StatusOK, response{
 			Status: "input_required",
-			Fields: []inputField{{Name: otpField, Label: "One-time code"}},
+			Fields: []inputField{{Name: otpField}},
 		}
 	default:
-		return http.StatusForbidden, response{Status: "rejected", Message: "unknown user"}
+		return http.StatusUnauthorized, invalidCredentials()
 	}
+}
+
+func invalidCredentials() response {
+	return response{Status: "invalid_credentials", Message: "wrong password or unknown user"}
 }
 
 func success(name string) response {
 	return response{
 		Status:  "authenticated",
 		Subject: "webhook-" + name + "-0001",
-		Profile: &profile{Email: strings.ReplaceAll(name, "_", "-") + "@example.com", Name: name},
+		Profile: &profile{Email: name + "@example.com", Name: name},
 	}
 }
 

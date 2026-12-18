@@ -12,22 +12,44 @@
 #         realm, the OAuth2 endpoints, the LDAP address, bind DN and CA file, the webhook
 #         address and secret. The output goes to stdout only; never commit it.
 #
-# Requires docker (or OrbStack) with compose, go, openssl and curl. Run from any directory.
-# The first `up` pulls the images (Keycloak, the amd64 image of OpenLDAP, alpine).
+# Requires docker (or OrbStack) with the compose plugin, go, openssl and curl. Run from any
+# directory. The first `up` pulls the images (Keycloak, the amd64 image of OpenLDAP, alpine).
 #
 # Test users:
 #   Keycloak realm bai-a   alice / alice-pass, bob / bob-pass      (client bai-a, secret a-client-secret;
 #                                                                   OAuth2 client bai-a-oauth2, secret a-oauth2-secret)
 #   Keycloak realm bai-b   carol / carol-pass, dave / dave-pass    (client bai-b, secret b-client-secret)
 #   Keycloak admin         admin / admin (master realm)
-#   LDAP (ou=people)       lara / lara-pass, liam / liam-pass      (bind DN cn=admin,dc=example,dc=org)
+#   LDAP (ou=people)       lara / lara-pass, liam / liam-pass      (bind DN cn=admin,dc=example,dc=org;
+#                                                                   a plain bind without StartTLS is refused)
 #   Webhook stub           ok-user (password stub-pass): authenticated with a subject and profile
 #                          deny-user: 403 rejected          down-user: 503 unavailable
+#                          slow-user: authenticated after 30s (the timeout case)
 #                          input-user: input_required for the field otp; with input otp=123456 authenticated
+#                          a wrong password or an unknown user: 401 invalid credentials
+#   The webhook request and response fields and the X-Signature: sha256=<hex HMAC-SHA256 of
+#   the body> header are a temporary contract of tools/webhookstub; the Manager webhook kind
+#   defines the real one.
 #
-# The backchannel logout URL of the Keycloak clients is
-# http://host.docker.internal:8091/v2/auth/redirect/<slug>/backchannel-logout with slug a or b;
-# the redirect URIs allow any port of 127.0.0.1 and localhost.
+# Keycloak clients: the redirect URI is $BAI_AUTH_REDIRECT_BASE/* (Keycloak does not match a
+# wildcard port); the realms use the response_mode the relying party sends, `form_post`
+# included. `up` renders the backchannel logout URL of each client as
+# $BAI_AUTH_MANAGER_URL/v2/auth/redirect/<slug>/backchannel-logout with slug a or b. The
+# Manager must listen on an address the Keycloak container reaches through
+# host.docker.internal: on Linux that is the host-gateway address, not only 127.0.0.1.
+#
+# Recheck (Refresher) checks, from the repository root:
+#   Keycloak: disable a user, then log in again or run the recheck.
+#     K='docker exec bai-auth-local-keycloak-1 /opt/keycloak/bin/kcadm.sh'
+#     $K config credentials --server http://localhost:8080 --realm master --user admin --password admin
+#     ID=$($K get users -r bai-a -q username=alice --fields id --format csv --noquotes)
+#     $K update "users/$ID" -r bai-a -s enabled=false     (enabled=true restores it)
+#   LDAP: delete an entry or change its password.
+#     docker compose -p bai-auth-local -f deploy/auth/local/compose.yaml exec ldap \
+#       ldapdelete -x -ZZ -H ldap://localhost -D cn=admin,dc=example,dc=org -w admin-pass \
+#       uid=lara,ou=people,dc=example,dc=org
+#   (set LDAPTLS_CACERT=/container/service/slapd/assets/certs/ldap.crt in the container
+#   with `exec -e`; `ldappasswd` changes a password the same way)
 #
 # Environment variables:
 #   BAI_AUTH_KEYCLOAK_PORT        Keycloak port (default 18180)
@@ -35,8 +57,16 @@
 #   BAI_AUTH_WEBHOOK_PORT         webhook stub port (default 18190)
 #   BAI_AUTH_LDAP_ADMIN_PASSWORD  LDAP admin password (default admin-pass)
 #   BAI_AUTH_WEBHOOK_SECRET       HMAC secret of the webhook stub (default webhook-secret)
-#   BAI_AUTH_STATE_DIR            certificate and binary directory
-#                                 (default ${XDG_CACHE_HOME:-$HOME/.cache}/bai-auth-local)
+#   BAI_AUTH_REDIRECT_BASE        address of the Manager API the browser sees, the base of the
+#                                 redirect URIs of the clients (default http://127.0.0.1:8091)
+#   BAI_AUTH_MANAGER_URL          Manager address the Keycloak container calls for the
+#                                 backchannel logout (default http://host.docker.internal:8091)
+#   BAI_AUTH_STATE_DIR            certificate, binary and realm directory
+#                                 (default ${XDG_CACHE_HOME:-$HOME/.cache}/bai-auth-local).
+#                                 `up` marks a new or empty directory with the file
+#                                 .bai-auth-local and refuses any other directory. `down`
+#                                 deletes only the files `up` made, the marker and the empty
+#                                 directories. `/`, $HOME and symlinks are refused.
 #   BAI_AUTH_WAIT_SECONDS         how long `up` waits for readiness (default 240)
 
 set -euo pipefail
@@ -50,17 +80,58 @@ export BAI_AUTH_WEBHOOK_PORT="${BAI_AUTH_WEBHOOK_PORT:-18190}"
 export BAI_AUTH_LDAP_ADMIN_PASSWORD="${BAI_AUTH_LDAP_ADMIN_PASSWORD:-admin-pass}"
 export BAI_AUTH_WEBHOOK_SECRET="${BAI_AUTH_WEBHOOK_SECRET:-webhook-secret}"
 export BAI_AUTH_STATE_DIR="${BAI_AUTH_STATE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/bai-auth-local}"
+BAI_AUTH_STATE_DIR="${BAI_AUTH_STATE_DIR%/}"
+MANAGER_URL="${BAI_AUTH_MANAGER_URL:-http://host.docker.internal:8091}"
+MARKER=.bai-auth-local
+REDIRECT_BASE="${BAI_AUTH_REDIRECT_BASE:-http://127.0.0.1:8091}"
 WAIT_SECONDS="${BAI_AUTH_WAIT_SECONDS:-240}"
 LDAP_BIND_DN="cn=admin,dc=example,dc=org"
 KEYCLOAK="http://127.0.0.1:${BAI_AUTH_KEYCLOAK_PORT}"
 WEBHOOK="http://127.0.0.1:${BAI_AUTH_WEBHOOK_PORT}"
 
 compose() {
-  docker compose -f "$COMPOSE_FILE" "$@"
+  docker compose -p bai-auth-local -f "$COMPOSE_FILE" "$@"
 }
 
 need() {
   command -v "$1" >/dev/null 2>&1 || { echo "auth-local: $1 is required" >&2; exit 1; }
+}
+
+need_compose() {
+  docker compose version >/dev/null 2>&1 || { echo "auth-local: the docker compose plugin is required" >&2; exit 1; }
+}
+
+unsafe_dir() {
+  local dir="$1" refused
+  [ -n "$dir" ] && [ ! -L "$dir" ] || return 0
+  for refused in / "$HOME" "$(dirname "$HOME")"; do
+    [ "$dir" != "$refused" ] || return 0
+  done
+  return 1
+}
+
+prepare_state_dir() {
+  local dir="$BAI_AUTH_STATE_DIR"
+  if unsafe_dir "$dir"; then
+    echo "auth-local: refusing the state directory $dir" >&2
+    exit 1
+  fi
+  mkdir -p "$dir"
+  if [ ! -f "$dir/$MARKER" ]; then
+    if [ -n "$(ls -A "$dir")" ]; then
+      echo "auth-local: $dir is not empty and has no $MARKER marker" >&2
+      exit 1
+    fi
+    touch "$dir/$MARKER"
+  fi
+}
+
+render_realms() {
+  local dir="$BAI_AUTH_STATE_DIR/realms" file
+  mkdir -p "$dir"
+  for file in "$ROOT"/deploy/auth/local/keycloak/realm-*.json; do
+    sed -e "s#__MANAGER_URL__#${MANAGER_URL}#g" -e "s#__REDIRECT_BASE__#${REDIRECT_BASE}#g" "$file" >"$dir/$(basename "$file")"
+  done
 }
 
 build_stub() {
@@ -78,7 +149,7 @@ build_stub() {
 make_certs() {
   local dir="$BAI_AUTH_STATE_DIR/certs"
   mkdir -p "$dir"
-  if [ ! -f "$dir/ldap.crt" ]; then
+  if [ ! -f "$dir/ldap.crt" ] || ! openssl x509 -checkend 86400 -noout -in "$dir/ldap.crt" >/dev/null; then
     openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj "/CN=localhost" \
       -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" \
       -keyout "$dir/ldap.key" -out "$dir/ldap.crt" 2>/dev/null
@@ -104,63 +175,80 @@ wait_for() {
 ldap_starttls_bind() {
   local out
   out="$(compose exec -T -e LDAPTLS_CACERT=/container/service/slapd/assets/certs/ldap.crt ldap \
-    ldapsearch -x -ZZ -H ldap://localhost -D "$LDAP_BIND_DN" -w "$BAI_AUTH_LDAP_ADMIN_PASSWORD" \
+    ldapsearch -x -ZZ -o nettimeout=5 -H ldap://localhost -D "$LDAP_BIND_DN" -w "$BAI_AUTH_LDAP_ADMIN_PASSWORD" \
     -b "uid=lara,ou=people,dc=example,dc=org" -s base entryUUID </dev/null)"
   grep -q '^entryUUID:' <<<"$out"
+}
+
+ldap_plain_refused() {
+  ! compose exec -T ldap ldapwhoami -x -o nettimeout=5 -H ldap://localhost -D "$LDAP_BIND_DN" \
+    -w "$BAI_AUTH_LDAP_ADMIN_PASSWORD" </dev/null >/dev/null 2>&1
 }
 
 webhook_ok() {
   local body sig
   body='{"apiVersion":"v1","username":"ok-user","password":"stub-pass"}'
   sig="sha256=$(printf '%s' "$body" | openssl dgst -sha256 -hmac "$BAI_AUTH_WEBHOOK_SECRET" | awk '{print $NF}')"
-  curl -fsS -H "X-Signature: $sig" -d "$body" "$WEBHOOK/authenticate"
+  curl -fsS --max-time 5 -H "X-Signature: $sig" -d "$body" "$WEBHOOK/authenticate"
 }
 
 cmd_up() {
-  need docker; need go; need openssl; need curl
+  need docker; need go; need openssl; need curl; need_compose
+  prepare_state_dir
   make_certs
+  render_realms
   build_stub
   compose up -d
-  wait_for "keycloak realm bai-a" curl -fsS "$KEYCLOAK/realms/bai-a/.well-known/openid-configuration"
-  wait_for "keycloak realm bai-b" curl -fsS "$KEYCLOAK/realms/bai-b/.well-known/openid-configuration"
+  wait_for "keycloak realm bai-a" curl -fsS --max-time 5 "$KEYCLOAK/realms/bai-a/.well-known/openid-configuration"
+  wait_for "keycloak realm bai-b" curl -fsS --max-time 5 "$KEYCLOAK/realms/bai-b/.well-known/openid-configuration"
   wait_for "ldap starttls" ldap_starttls_bind
+  wait_for "ldap plain bind refused" ldap_plain_refused
   wait_for "webhook" webhook_ok
 }
 
 cmd_down() {
-  need docker
-  BAI_AUTH_STATE_DIR="${BAI_AUTH_STATE_DIR}" compose down -v --remove-orphans
-  rm -rf "${BAI_AUTH_STATE_DIR:?}/bin" "${BAI_AUTH_STATE_DIR:?}/certs"
-  rmdir "$BAI_AUTH_STATE_DIR" 2>/dev/null || true
+  need docker; need_compose
+  compose down -v --remove-orphans
+  local dir="$BAI_AUTH_STATE_DIR" file
+  if [ ! -f "$dir/$MARKER" ] || unsafe_dir "$dir"; then
+    echo "auth-local: not deleting $dir: no $MARKER marker or unsafe path" >&2
+    return 0
+  fi
+  for file in bin/webhookstub certs/ldap.crt certs/ldap.key certs/dhparam.pem realms/realm-bai-a.json realms/realm-bai-b.json; do
+    rm -f "${dir:?}/$file"
+  done
+  rmdir "$dir/bin" "$dir/certs" "$dir/realms" 2>/dev/null || true
+  rm -f "${dir:?}/$MARKER"
+  rmdir "$dir" 2>/dev/null || true
 }
 
 cmd_env() {
   cat <<ENV
 # Keycloak realm bai-a: OIDC instance (slug a)
-BAI_AUTH_OIDC_A_ISSUER=$KEYCLOAK/realms/bai-a
-BAI_AUTH_OIDC_A_CLIENT_ID=bai-a
-BAI_AUTH_OIDC_A_CLIENT_SECRET=a-client-secret
+BAI_AUTH_OIDC_A_ISSUER='$KEYCLOAK/realms/bai-a'
+BAI_AUTH_OIDC_A_CLIENT_ID='bai-a'
+BAI_AUTH_OIDC_A_CLIENT_SECRET='a-client-secret'
 # Keycloak realm bai-b: OIDC instance (slug b)
-BAI_AUTH_OIDC_B_ISSUER=$KEYCLOAK/realms/bai-b
-BAI_AUTH_OIDC_B_CLIENT_ID=bai-b
-BAI_AUTH_OIDC_B_CLIENT_SECRET=b-client-secret
+BAI_AUTH_OIDC_B_ISSUER='$KEYCLOAK/realms/bai-b'
+BAI_AUTH_OIDC_B_CLIENT_ID='bai-b'
+BAI_AUTH_OIDC_B_CLIENT_SECRET='b-client-secret'
 # OAuth2 instance on realm bai-a
-BAI_AUTH_OAUTH2_CLIENT_ID=bai-a-oauth2
-BAI_AUTH_OAUTH2_CLIENT_SECRET=a-oauth2-secret
-BAI_AUTH_OAUTH2_AUTHORIZATION_URL=$KEYCLOAK/realms/bai-a/protocol/openid-connect/auth
-BAI_AUTH_OAUTH2_TOKEN_URL=$KEYCLOAK/realms/bai-a/protocol/openid-connect/token
-BAI_AUTH_OAUTH2_USERINFO_URL=$KEYCLOAK/realms/bai-a/protocol/openid-connect/userinfo
+BAI_AUTH_OAUTH2_CLIENT_ID='bai-a-oauth2'
+BAI_AUTH_OAUTH2_CLIENT_SECRET='a-oauth2-secret'
+BAI_AUTH_OAUTH2_AUTHORIZATION_URL='$KEYCLOAK/realms/bai-a/protocol/openid-connect/auth'
+BAI_AUTH_OAUTH2_TOKEN_URL='$KEYCLOAK/realms/bai-a/protocol/openid-connect/token'
+BAI_AUTH_OAUTH2_USERINFO_URL='$KEYCLOAK/realms/bai-a/protocol/openid-connect/userinfo'
 # LDAP (StartTLS on the same port)
-BAI_AUTH_LDAP_URL=ldap://127.0.0.1:${BAI_AUTH_LDAP_PORT}
-BAI_AUTH_LDAP_BIND_DN=$LDAP_BIND_DN
-BAI_AUTH_LDAP_BIND_PASSWORD=$BAI_AUTH_LDAP_ADMIN_PASSWORD
-BAI_AUTH_LDAP_BASE_DN=ou=people,dc=example,dc=org
-BAI_AUTH_LDAP_USER_FILTER=(uid=%s)
-BAI_AUTH_LDAP_SUBJECT_ATTRIBUTE=entryUUID
-BAI_AUTH_LDAP_CA_FILE=$BAI_AUTH_STATE_DIR/certs/ldap.crt
+BAI_AUTH_LDAP_URL='ldap://127.0.0.1:${BAI_AUTH_LDAP_PORT}'
+BAI_AUTH_LDAP_BIND_DN='$LDAP_BIND_DN'
+BAI_AUTH_LDAP_BIND_PASSWORD='$BAI_AUTH_LDAP_ADMIN_PASSWORD'
+BAI_AUTH_LDAP_BASE_DN='ou=people,dc=example,dc=org'
+BAI_AUTH_LDAP_USER_FILTER='(uid=%s)'
+BAI_AUTH_LDAP_SUBJECT_ATTRIBUTE='entryUUID'
+BAI_AUTH_LDAP_CA_FILE='$BAI_AUTH_STATE_DIR/certs/ldap.crt'
 # Webhook stub
-BAI_AUTH_WEBHOOK_URL=$WEBHOOK/authenticate
-BAI_AUTH_WEBHOOK_SECRET=$BAI_AUTH_WEBHOOK_SECRET
+BAI_AUTH_WEBHOOK_URL='$WEBHOOK/authenticate'
+BAI_AUTH_WEBHOOK_SECRET='$BAI_AUTH_WEBHOOK_SECRET'
 ENV
 }
 

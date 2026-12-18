@@ -13,7 +13,7 @@ services:
       KC_HOSTNAME: http://127.0.0.1:${BAI_AUTH_KEYCLOAK_PORT:-18180}
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
     volumes:
-      - ./keycloak:/opt/keycloak/data/import:ro
+      - ${BAI_AUTH_STATE_DIR:?set by scripts/auth-local.sh}/realms:/opt/keycloak/data/import:ro
     ports:
       - "127.0.0.1:${BAI_AUTH_KEYCLOAK_PORT:-18180}:8080"
     extra_hosts:
@@ -28,6 +28,7 @@ services:
       LDAP_DOMAIN: example.org
       LDAP_ADMIN_PASSWORD: ${BAI_AUTH_LDAP_ADMIN_PASSWORD:-admin-pass}
       LDAP_TLS: "true"
+      LDAP_TLS_ENFORCE: "true"
       LDAP_TLS_CRT_FILENAME: ldap.crt
       LDAP_TLS_KEY_FILENAME: ldap.key
       LDAP_TLS_CA_CRT_FILENAME: ldap.crt

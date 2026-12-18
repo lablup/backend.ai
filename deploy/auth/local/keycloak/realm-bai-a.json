@@ -18,8 +18,7 @@
       "implicitFlowEnabled": false,
       "serviceAccountsEnabled": false,
       "redirectUris": [
-        "http://127.0.0.1:*/*",
-        "http://localhost:*/*"
+        "__REDIRECT_BASE__/*"
       ],
       "webOrigins": [
         "+"
@@ -27,7 +26,7 @@
       "frontchannelLogout": false,
       "attributes": {
         "post.logout.redirect.uris": "+",
-        "backchannel.logout.url": "http://host.docker.internal:8091/v2/auth/redirect/a/backchannel-logout",
+        "backchannel.logout.url": "__MANAGER_URL__/v2/auth/redirect/a/backchannel-logout",
         "backchannel.logout.session.required": "true",
         "backchannel.logout.revoke.offline.tokens": "false",
         "use.refresh.tokens": "true"
@@ -58,8 +57,7 @@
       "implicitFlowEnabled": false,
       "serviceAccountsEnabled": false,
       "redirectUris": [
-        "http://127.0.0.1:*/*",
-        "http://localhost:*/*"
+        "__REDIRECT_BASE__/*"
       ],
       "webOrigins": [
         "+"

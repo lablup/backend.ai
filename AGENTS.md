@@ -26,6 +26,7 @@ Work in the order below. Move to the next step once the step's exit condition ho
 | `internal/` | Packages used only inside the module |
 | `api/` | API definitions. The existing API contract files are in `api/legacy/{graphql,rest,appproxy}/` |
 | `deploy/k8s/` | Install manifests of the Kubernetes cluster requirements (BEP-1099); `scripts/k8s-local.sh` applies them to a local kind cluster |
+| `deploy/auth/` | Compose files and test data of the local login verification environment (Keycloak, OpenLDAP, a webhook stub); `scripts/auth-local.sh` starts them |
 | `migrations/` | SQL migration files |
 | `sqlc.yaml` | sqlc configuration. `go generate` runs it; see `internal/AGENTS.md` |
 | `tests/integration/` | Integration tests |
