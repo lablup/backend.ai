@@ -4,7 +4,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
 
-// The built-in password instance, inserted by `0068_login_foundation.sql`. Its slug is reserved:
+// The built-in password instance, inserted by `0069_login_foundation.sql`. Its slug is reserved:
 // no other instance has it, it is never purged and its kind never changes. It can be disabled;
 // while it is disabled only a superadmin logs in with it.
 const (

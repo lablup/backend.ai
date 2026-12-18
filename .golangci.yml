@@ -63,12 +63,12 @@ linters:
         # internal/dbtest: test support that probes the database.
         # internal/manager/app, internal/worker/app: server shutdown, flag.ErrHelp at the process edge and config parsing (io.EOF at the end of a config file).
         # internal/storageproxy/app: the same for the Storage Proxy binaries.
-        # internal/authplugin: Classify tells the contract errors of a login method plugin.
+        # internal/authplugin/classify: Classify tells the contract errors of a login method plugin.
         # internal/storageproxy/executor/failure.go: tells why a request failed its verification, why an operation failed and a missing file.
         # internal/storageproxy/volume/failure.go: tells a missing, an existing, a forbidden, a non-empty and a locked file, the end of a
         # directory, a too deep vfolder, a refused move, and a directory on another file system or busy apart.
         # internal/storageproxy/server/failure.go: tells a missing state file apart.
-        path: ^internal/(store/common/db|store/api/pipeline|api/rest/problem|api/middleware|api/graphql/resolver|domain/errcode|routine|dbtest|manager/app|worker/app|storageproxy/app|authplugin)/[^/]+$|^internal/storageproxy/(executor|volume|server)/failure\.go$
+        path: ^internal/(store/common/db|store/api/pipeline|api/rest/problem|api/middleware|api/graphql/resolver|domain/errcode|routine|dbtest|manager/app|worker/app|storageproxy/app|authplugin/classify)/[^/]+$|^internal/storageproxy/(executor|volume|server)/failure\.go$
       # The API server (internal/api, internal/manager, internal/store/api) reaches the database
       # only through store/api/pipeline. Code outside the API server, test files and the test
       # support packages (a directory ending in `test`) are out of the rule.

@@ -15,7 +15,7 @@
 //     from the request itself (Identify).
 //   - Refresher, Logouter and BackchannelLogouter are optional contracts of a Method.
 //   - Every method that verifies an identity answers an Assertion.
-//   - A failure is an error that Classify tells: ErrInvalidCredentials, Rejected,
+//   - A failure is an error that `classify.Classify` tells: ErrInvalidCredentials, Rejected,
 //     ErrUnavailable, InputRequired or ErrRevoked.
 //
 // The package imports the standard library and domain/entityext. authplugintest is the contract

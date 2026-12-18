@@ -40,6 +40,15 @@ type Refreshed struct {
 	IDToken string
 }
 
+// LogValue hides the refresh token and the ID token.
+func (r Refreshed) LogValue() slog.Value { return slog.GroupValue() }
+
+// String hides the refresh token and the ID token.
+func (r Refreshed) String() string { return "Refreshed{}" }
+
+// GoString hides the refresh token and the ID token.
+func (r Refreshed) GoString() string { return r.String() }
+
 // Refresher is the optional contract that rechecks the external state of an account at every
 // interval. A method without it keeps its sessions until their lifetime ends.
 //

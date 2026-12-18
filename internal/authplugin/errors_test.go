@@ -10,27 +10,6 @@ import (
 	"github.com/lablup/backend.ai/internal/authplugin"
 )
 
-func TestClassifyTellsTheContractErrorsThroughWrapping(t *testing.T) {
-	for name, tc := range map[string]struct {
-		err  error
-		want authplugin.Class
-	}{
-		"invalid credentials": {authplugin.ErrInvalidCredentials, authplugin.ClassInvalidCredentials},
-		"wrapped":             {fmt.Errorf("ldap bind: %w", authplugin.ErrInvalidCredentials), authplugin.ClassInvalidCredentials},
-		"unavailable":         {authplugin.ErrUnavailable, authplugin.ClassUnavailable},
-		"revoked":             {authplugin.ErrRevoked, authplugin.ClassRevoked},
-		"undecided":           {fmt.Errorf("refresh: %w", authplugin.ErrUndecided), authplugin.ClassUndecided},
-		"rejected":            {&authplugin.Rejected{Reason: "blocked"}, authplugin.ClassRejected},
-		"input required":      {fmt.Errorf("step: %w", &authplugin.InputRequired{Fields: []authplugin.Field{{Name: "code"}}}), authplugin.ClassInputRequired},
-		"other":               {errors.New("boom"), authplugin.ClassOther},
-		"nil":                 {nil, authplugin.ClassOther},
-	} {
-		if got := authplugin.Classify(tc.err); got != tc.want {
-			t.Errorf("%s: class = %s, want %s", name, got, tc.want)
-		}
-	}
-}
-
 func TestRejectedKeepsItsCause(t *testing.T) {
 	cause := errors.New("account locked")
 	err := &authplugin.Rejected{Reason: "blocked", Err: cause}
@@ -46,7 +25,12 @@ func TestACredentialAndAnAssertionHideTheirSecrets(t *testing.T) {
 	cred := authplugin.Credential{Username: "alice", Password: "s3cret-pw"}
 	a := authplugin.Assertion{Issuer: "i", Subject: "s", RefreshToken: "s3cret-token", IDToken: "s3cret-id"}
 	s := authplugin.Session{Issuer: "i", Subject: "s", RefreshToken: "s3cret-token", IDToken: "s3cret-id"}
+	r := authplugin.Refreshed{RefreshToken: "s3cret-token", IDToken: "s3cret-id"}
 	for name, got := range map[string]string{
+		"refreshed %v":        fmt.Sprintf("%v", r),
+		"refreshed %+v":       fmt.Sprintf("%+v", r),
+		"refreshed %#v":       fmt.Sprintf("%#v", r),
+		"refreshed log":       r.LogValue().String(),
 		"credential String":   cred.String(),
 		"credential GoString": fmt.Sprintf("%#v", cred),
 		"credential %v":       fmt.Sprintf("%v", cred),

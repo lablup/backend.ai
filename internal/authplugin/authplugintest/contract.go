@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/lablup/backend.ai/internal/authplugin"
+	"github.com/lablup/backend.ai/internal/authplugin/classify"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
@@ -126,21 +127,21 @@ func RunCredential(t *testing.T, c CredentialCase) {
 
 	_, invalidErr := cm.Authenticate(ctx, c.Invalid)
 	_, unknownErr := cm.Authenticate(ctx, c.Unknown)
-	if class := authplugin.Classify(invalidErr); class != authplugin.ClassInvalidCredentials {
+	if class := classify.Classify(invalidErr); class != classify.ClassInvalidCredentials {
 		t.Errorf("a wrong password is %s (%v), want invalid_credentials", class, invalidErr)
 	}
-	if class := authplugin.Classify(unknownErr); class != authplugin.ClassInvalidCredentials {
+	if class := classify.Classify(unknownErr); class != classify.ClassInvalidCredentials {
 		t.Errorf("an unknown user is %s (%v), want invalid_credentials: it must not differ from a wrong password", class, unknownErr)
 	}
 	if c.Rejected != nil {
 		_, err := cm.Authenticate(ctx, *c.Rejected)
-		if class := authplugin.Classify(err); class != authplugin.ClassRejected {
+		if class := classify.Classify(err); class != classify.ClassRejected {
 			t.Errorf("a rejected account is %s (%v), want rejected", class, err)
 		}
 	}
 	if c.Unavailable != nil {
 		_, err := cm.Authenticate(ctx, *c.Unavailable)
-		if class := authplugin.Classify(err); class != authplugin.ClassUnavailable {
+		if class := classify.Classify(err); class != classify.ClassUnavailable {
 			t.Errorf("an unreachable IdP is %s (%v), want unavailable", class, err)
 		}
 	}
@@ -158,9 +159,9 @@ func runInput(t *testing.T, cm authplugin.CredentialMethod, in InputCase) {
 	t.Helper()
 	ctx := t.Context()
 	_, err := cm.Authenticate(ctx, in.Credential)
-	need, ok := authplugin.AsInputRequired(err)
-	if authplugin.Classify(err) != authplugin.ClassInputRequired || !ok {
-		t.Fatalf("a login that needs input is %s (%v), want input_required", authplugin.Classify(err), err)
+	need, ok := classify.AsInputRequired(err)
+	if classify.Classify(err) != classify.ClassInputRequired || !ok {
+		t.Fatalf("a login that needs input is %s (%v), want input_required", classify.Classify(err), err)
 	}
 	if len(need.Fields) == 0 {
 		t.Error("InputRequired asks for no field")
@@ -170,8 +171,8 @@ func runInput(t *testing.T, cm authplugin.CredentialMethod, in InputCase) {
 			t.Error("a field of InputRequired has no name")
 		}
 	}
-	if _, err := cm.Continue(ctx, authplugin.Continuation{Carry: need.Carry, Inputs: in.Wrong}); authplugin.Classify(err) != authplugin.ClassInvalidCredentials {
-		t.Errorf("Continue with a wrong input is %s (%v), want invalid_credentials", authplugin.Classify(err), err)
+	if _, err := cm.Continue(ctx, authplugin.Continuation{Carry: need.Carry, Inputs: in.Wrong}); classify.Classify(err) != classify.ClassInvalidCredentials {
+		t.Errorf("Continue with a wrong input is %s (%v), want invalid_credentials", classify.Classify(err), err)
 	}
 	got, err := cm.Continue(ctx, authplugin.Continuation{Carry: need.Carry, Inputs: in.Right})
 	if err != nil {
@@ -252,13 +253,13 @@ func RunRedirect(t *testing.T, c RedirectCase) {
 	}
 	if c.Bad != nil {
 		_, err := rm.HandleCallback(ctx, c.Bad(begin))
-		if class := authplugin.Classify(err); class != authplugin.ClassInvalidCredentials {
+		if class := classify.Classify(err); class != classify.ClassInvalidCredentials {
 			t.Errorf("a callback that does not verify is %s (%v), want invalid_credentials", class, err)
 		}
 	}
 	if c.Rejected != nil {
 		_, err := rm.HandleCallback(ctx, c.Rejected(begin))
-		if class := authplugin.Classify(err); class != authplugin.ClassRejected {
+		if class := classify.Classify(err); class != classify.ClassRejected {
 			t.Errorf("a callback the IdP refuses is %s (%v), want rejected", class, err)
 		}
 	}
@@ -290,11 +291,11 @@ func runOptional(t *testing.T, m authplugin.Method, o OptionalCase) {
 		if _, err := r.Refresh(ctx, o.Alive); err != nil {
 			t.Errorf("Refresh of a live session: %v", err)
 		}
-		if _, err := r.Refresh(ctx, authplugin.Session{Issuer: o.Alive.Issuer, Subject: o.Alive.Subject}); err != nil && authplugin.Classify(err) != authplugin.ClassUndecided {
-			t.Errorf("Refresh of an identity with no login session is %s (%v), want undecided or no error", authplugin.Classify(err), err)
+		if _, err := r.Refresh(ctx, authplugin.Session{Issuer: o.Alive.Issuer, Subject: o.Alive.Subject}); err != nil && classify.Classify(err) != classify.ClassUndecided {
+			t.Errorf("Refresh of an identity with no login session is %s (%v), want undecided or no error", classify.Classify(err), err)
 		}
-		if _, err := r.Refresh(ctx, o.Revoked); authplugin.Classify(err) != authplugin.ClassRevoked {
-			t.Errorf("Refresh of a revoked account is %s (%v), want revoked", authplugin.Classify(err), err)
+		if _, err := r.Refresh(ctx, o.Revoked); classify.Classify(err) != classify.ClassRevoked {
+			t.Errorf("Refresh of a revoked account is %s (%v), want revoked", classify.Classify(err), err)
 		}
 	}
 	if l, ok := m.(authplugin.Logouter); ok {
@@ -316,8 +317,8 @@ func runOptional(t *testing.T, m authplugin.Method, o OptionalCase) {
 		if err != nil || got != o.BackchannelEnds {
 			t.Errorf("VerifyBackchannelLogout = %+v, %v, want %+v", got, err, o.BackchannelEnds)
 		}
-		if _, err := b.VerifyBackchannelLogout(ctx, authplugin.BackchannelRequest{Form: o.BadBackchannel}); authplugin.Classify(err) != authplugin.ClassInvalidCredentials {
-			t.Errorf("VerifyBackchannelLogout of a call that does not verify is %s (%v), want invalid_credentials", authplugin.Classify(err), err)
+		if _, err := b.VerifyBackchannelLogout(ctx, authplugin.BackchannelRequest{Form: o.BadBackchannel}); classify.Classify(err) != classify.ClassInvalidCredentials {
+			t.Errorf("VerifyBackchannelLogout of a call that does not verify is %s (%v), want invalid_credentials", classify.Classify(err), err)
 		}
 	}
 }
