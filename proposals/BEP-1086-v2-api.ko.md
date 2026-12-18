@@ -29,7 +29,7 @@ v2 Go API 가 기존 REST 와 GQL 스키마와 호환되는 표준 동작, 오�
 - plugin, agent 계약, 앱 접근: BEP-1088, BEP-1089, BEP-1092 에서 다룹니다.
 - 보고 수신: BEP-1089 에서 다룹니다.
 - Storage Proxy 의 토큰 확인과 업로드 offset: 나중에 추가할 v2 Storage Proxy BEP 에서 다룹니다.
-- SSO 와 TOTP 의 구현과 방식별 요청, 응답 형식: worker 붙이기 단계(BAI-1013)에서 이 BEP 의 인증 틀 위에 정합니다.
+- SSO 와 TOTP 의 구현과 방식별 요청, 응답 형식: BEP-1101 에서 이 BEP 의 인증 틀 위에 정합니다.
 - GQL subscription 과 SSE: v2 는 두지 않고 client polling 으로 대신합니다.
 
 ## 문서 목록

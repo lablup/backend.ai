@@ -20,7 +20,7 @@ An authentication webhook is called synchronously per request and denies on fail
 | Call | Synchronous, one per authentication request | Asynchronous, one per history row whose state changed. A row whose state stays the same is not sent |
 | Delivery position | None | Recorded per webhook. Reads overlap the recent interval so a row committed late is not missed |
 | `timeout` | Configured value | Configured value |
-| `failure_policy` | `deny` (default) or `allow` | Give up after retries, only record it |
+| `failure_policy` | `deny` (default) or `allow`. A login webhook always denies, whatever the value | Give up after retries, only record it |
 | Retry | None | The host retries with increasing intervals up to a count limit |
 | Signature | HMAC over the request body, verified with the entity extension `secret` (BEP-1096) | Same |
 | Order | Called in the configured order, the first decision is used | No order guarantee, the service handles duplicate delivery |

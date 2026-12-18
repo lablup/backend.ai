@@ -42,13 +42,13 @@ Each operation shape has a gate that decides permission, and the decision combin
 
 ![Login methods and session issuing](login-frame.svg)
 
-The login session, SSO and TOTP are handled by Manager api instead of webserver. OIDC is built into api, SAML uses an external broker, and TOTP applies to password login only. This BEP decides session issue and revoke, setting the user context and where the methods attach, and the request and response format per method is decided in the worker attach phase (BAI-1013).
+The login session, SSO and TOTP are handled by Manager api instead of webserver. OIDC is built into api, SAML uses an external broker, and TOTP applies behind every login method. This BEP decides session issue and revoke, setting the user context and where the methods attach, and the request and response format per method is decided in BEP-1101.
 
 | Method | Handling |
 |---|---|
-| Password + TOTP | Check the password, then TOTP, then issue a session |
+| Method + TOTP | Check the method, then TOTP, then issue a session |
 | OIDC | The built-in callback of api finishes, then the same session is issued |
-| SAML | The result of the external broker arrives, then the same session is issued |
+| SAML | The external broker sends the result by POST callback, then the same session is issued. Implementation is a follow-up |
 | Session issue | Set the cookie, record the login history, check for blocks |
 | Session revoke | `revoke` of `login-sessions` (the user, admin) |
 | Auth plugin | How it attaches is in BEP-1088 |

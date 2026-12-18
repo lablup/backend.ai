@@ -24,7 +24,7 @@ v2 의 plugin 종류마다 붙이는 방식이 정해지고, 운영자가 설정
 - 가속기 plugin 의 interface, CDI, DRA: BEP-1091 에서 다룹니다.
 - Storage Proxy 의 volume backend interface: 나중에 추가할 v2 Storage Proxy BEP 에서 다룹니다.
 - 계층, `app` 조립, 금지 목록: BEP-1085 에서 다룹니다.
-- 인증의 토큰, 쿠키 세션, SSO, TOTP 계약: BEP-1084 와 BEP-1086 에서 다룹니다.
+- 인증의 토큰, 쿠키 세션: BEP-1084 와 BEP-1086 에서, SSO 와 TOTP 계약: BEP-1101 에서 다룹니다.
 - WASM 의 정식 지원: 파일럿 결과 후에 다룹니다.
 - 외부 고객이 쓰는 plugin 의 이전: 사용 현황을 확인한 후에 다룹니다.
 

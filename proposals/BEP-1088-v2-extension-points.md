@@ -33,7 +33,7 @@ Each v2 plugin kind has a defined way to attach, operators deploy plugins throug
 - The accelerator plugin interface, CDI and DRA: covered by BEP-1091.
 - The volume backend interface of the Storage Proxy: covered by a v2 Storage Proxy BEP to be added later.
 - Layers, `app` assembly and the forbidden list: covered by BEP-1085.
-- The authentication contracts for tokens, cookie sessions, SSO and TOTP: covered by BEP-1084 and BEP-1086.
+- Authentication contracts: tokens and cookie sessions in BEP-1084 and BEP-1086, SSO and TOTP in BEP-1101.
 - Official WASM support: handled after the pilot result.
 - Migration of plugins that external customers use: handled after the usage is confirmed.
 

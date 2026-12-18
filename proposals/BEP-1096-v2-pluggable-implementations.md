@@ -60,7 +60,7 @@ Each entity kind has one entity extension interface and one registry in code: `a
 | Change | superadmin API with an audit record. Other api replicas receive it through NOTIFY |
 | List | A disabled entity extension is left out. A superadmin sees all of them with the enabled state |
 | Write | Creating a row with a disabled entity extension or changing to one gets 400 |
-| Existing row | Stays, and the behavior of its entity extension (registry rescan, authentication hook) is skipped. The response shows it as disabled |
+| Existing row | Stays, and the behavior of its entity extension (registry rescan, login of an authentication provider) is skipped. The response shows it as disabled |
 | An entity extension that cannot be disabled | A request to disable it gets 400 |
 
 Rejected: a column and a CHECK per shape for built-in entity extensions and a `plugin` column for plugins. Validation and the API come in two sets, and moving a built-in entity extension to a plugin changes the columns (the CSI migration of Kubernetes in-tree volumes).
@@ -92,7 +92,7 @@ A value used to filter, sort, group, keep unique or reference is a normal column
 | storage | object storage, vfs, storage proxy volume |
 | notification channel, idle checker | webhook, email. session lifetime, network, utilization |
 | deployment strategy | rolling, blue green |
-| authentication provider, authentication hook | local password, OIDC, SAML, LDAP, webhook. A hook has the call point and the order as common columns |
+| authentication provider | local password, OIDC, SAML, LDAP, webhook |
 | scheduling profile | scheduler, agent selector (BEP-1098) |
 
 Rejected: a 1:1 table per entity extension (the artifact registry of main). Each new entity extension adds a table and a join, and a plugin entity extension cannot create a table.

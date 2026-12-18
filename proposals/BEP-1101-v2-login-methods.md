@@ -107,7 +107,7 @@ An external identity is linked to a user with `user_identities(instance, issuer,
 | Conflict | When the username or email of an unlinked assertion matches an existing user, no creation and the same 401 as `deny`. Linking follows only the `reauth_link` and `trusted_email_link` rules |
 | Role cap | Instance setting (user by default). Superadmin cannot be granted |
 | Sync | Adds and removes only the project memberships whose source is that instance |
-| Recheck | `Refresher` at every interval (`Options`). On revoked, revokes login sessions, CLI tokens and personal tokens. External unavailable counts only after 3 in a row (`Options`). A method without `Refresher` keeps sessions until their lifetime ends |
+| Recheck | `Refresher` at every interval (`Options`). On revoked, revokes login sessions, CLI tokens and personal tokens. External unavailable counts only after 3 in a row (`Options`). A method without `Refresher` keeps sessions until their lifetime ends. The refresh token for rechecking is kept per login session, encrypted the way BEP-1065 sets |
 | Failure count | Invalid credentials count by (instance, entered name, client IP), second factor failures by (user, client IP). While the password instance is disabled, every password attempt counts under the built-in password id |
 
 Rejected: the plugin creates users (main openid). Verification, audit and the permission cap differ per method.

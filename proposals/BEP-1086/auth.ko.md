@@ -42,13 +42,13 @@ depends-on: [operations.ko.md]
 
 ![로그인 방식과 session 발급](login-frame.ko.svg)
 
-로그인 세션, SSO, TOTP 는 webserver 대신 Manager api 가 맡습니다. OIDC 는 api 에 내장하고 SAML 은 외부 broker 를 쓰며 TOTP 는 비밀번호 로그인에만 적용합니다. 이 BEP 는 세션 발급과 취소, 사용자 맥락 설정, 방식을 붙이는 위치까지 정하고 방식별 요청과 응답 형식은 worker 붙이기 단계(BAI-1013)에서 정합니다.
+로그인 세션, SSO, TOTP 는 webserver 대신 Manager api 가 맡습니다. OIDC 는 api 에 내장하고 SAML 은 외부 broker 를 쓰며 TOTP 는 모든 로그인 방식 뒤에 적용합니다. 이 BEP 는 세션 발급과 취소, 사용자 맥락 설정, 방식을 붙이는 위치까지 정하고 방식별 요청과 응답 형식은 BEP-1101 에서 정합니다.
 
 | 방식 | 처리 |
 |---|---|
-| 비밀번호 + TOTP | 비밀번호를 확인한 뒤 TOTP 를 확인하고 세션 발급 |
+| 방식 + TOTP | 방식을 확인한 뒤 TOTP 를 확인하고 세션 발급 |
 | OIDC | api 내장 callback 이 끝나면 같은 세션 발급 |
-| SAML | 외부 broker 의 결과를 받으면 같은 세션 발급 |
+| SAML | 외부 broker 가 POST callback 으로 결과를 보내면 같은 세션 발급. 구현은 후속 |
 | 세션 발급 | 쿠키 설정, 로그인 이력 기록, 차단 검사 |
 | 세션 취소 | `login-sessions` 의 revoke(본인, admin) |
 | 인증 plugin | 붙이는 방식은 BEP-1088 |

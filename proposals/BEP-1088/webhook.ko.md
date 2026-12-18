@@ -20,7 +20,7 @@ depends-on: [mechanisms.ko.md]
 | 호출 | 인증 요청 하나마다 동기 | 상태가 바뀐 history row 마다 비동기. 상태가 그대로인 row 는 보내지 않음 |
 | 전달 위치 | 없음 | webhook 마다 기록. 늦게 커밋된 row 를 놓치지 않도록 최근 구간을 겹쳐 읽음 |
 | `timeout` | 설정값 | 설정값 |
-| `failure_policy` | `deny`(기본) 또는 `allow` | 재시도 후 포기, 기록만 남김 |
+| `failure_policy` | `deny`(기본) 또는 `allow`. 로그인 webhook 은 값과 무관하게 항상 거부 | 재시도 후 포기, 기록만 남김 |
 | 재시도 | 없음 | 호스트가 횟수 상한까지 간격을 늘려 재시도 |
 | 서명 | 요청 본문에 HMAC, entity extension 의 `secret`(BEP-1096)으로 검증 | 같음 |
 | 순서 | 설정한 순서대로 호출하고 첫 결정을 씀 | 순서 보장 없음, 서비스가 중복 전달을 처리 |
