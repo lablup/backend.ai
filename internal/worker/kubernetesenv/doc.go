@@ -8,7 +8,8 @@
 //     applies.
 //   - The runtime finds the agent of a node and the node of an agent through an AgentDirectory of
 //     the worker store, bound to the environment: an agent is named `<environment>_<node>`. A
-//     registry credential comes from the worker store (`store/worker/registrycredential`).
+//     registry login comes from the worker store (`store/worker/registrycredential`); the runtime
+//     assembles the pull Secret from it.
 //   - The Environment implements `environment.Watcher`: the routine that fills the cache of the
 //     runtime runs on the server that holds the lease of the environment, next to its node
 //     report.

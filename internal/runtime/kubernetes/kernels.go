@@ -34,11 +34,18 @@ func (r *Runtime) pullSecret(ctx context.Context, req session.KernelRequest) ([]
 	if r.opts.Registries == nil || req.RegistryID == nil {
 		return nil, false, nil
 	}
-	data, ok, err := r.opts.Registries.DockerConfigJSON(ctx, *req.RegistryID)
+	l, ok, err := r.opts.Registries.Login(ctx, *req.RegistryID)
 	if err != nil {
 		return nil, false, fmt.Errorf("get the credential of the registry %s: %w", req.RegistryID, err)
 	}
-	return data, ok, nil
+	if !ok {
+		return nil, false, nil
+	}
+	data, err := dockerConfigJSON(l)
+	if err != nil {
+		return nil, false, fmt.Errorf("the credential of the registry %s: %w", req.RegistryID, err)
+	}
+	return data, true, nil
 }
 
 // PrepareKernel creates the objects a kernel needs before its Pod: the pull Secret, the

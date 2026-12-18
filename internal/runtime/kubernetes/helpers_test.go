@@ -16,6 +16,7 @@ import (
 	"k8s.io/client-go/rest"
 	clienttesting "k8s.io/client-go/testing"
 
+	"github.com/lablup/backend.ai/internal/domain/containerregistry"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/routine"
@@ -55,8 +56,8 @@ func (d *directory) AgentID(_ context.Context, node string) (entity.AgentID, boo
 // registries answers a credential for every registry.
 type registries struct{}
 
-func (registries) DockerConfigJSON(context.Context, entity.ContainerRegistryID) ([]byte, bool, error) {
-	return []byte(`{"auths":{}}`), true, nil
+func (registries) Login(context.Context, entity.ContainerRegistryID) (containerregistry.Login, bool, error) {
+	return containerregistry.Login{Host: "cr.example", Username: "u", Password: "p"}, true, nil
 }
 
 // env is a runtime on a fake cluster.

@@ -2,6 +2,7 @@ package kubernetes_test
 
 import (
 	"context"
+	"encoding/base64"
 	"slices"
 	"strconv"
 	"testing"
@@ -11,6 +12,7 @@ import (
 
 	k8sfake "k8s.io/client-go/kubernetes/fake"
 
+	"github.com/lablup/backend.ai/internal/domain/containerregistry"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/runtime/kubernetes"
@@ -465,7 +467,7 @@ func TestAChangedCredentialUpdatesThePullSecret(t *testing.T) {
 		}
 	}
 	secret, err := e.client.CoreV1().Secrets(testNamespace).Get(t.Context(), "pull-"+registry.String(), metav1.GetOptions{})
-	if err != nil || string(secret.Data[corev1.DockerConfigJsonKey]) != `{"auths":{"v2":{}}}` {
+	if err != nil || string(secret.Data[corev1.DockerConfigJsonKey]) != `{"auths":{"v2":{"username":"u","password":"p","auth":"dTpw"}}}` {
 		t.Fatalf("pull secret = %+v, %v, want the second credential", secret, err)
 	}
 }
@@ -528,9 +530,9 @@ func TestCreateNeedsThePreparedSecret(t *testing.T) {
 // rotating gives another credential each time it is asked.
 type rotating struct{ n int }
 
-func (r *rotating) DockerConfigJSON(context.Context, entity.ContainerRegistryID) ([]byte, bool, error) {
+func (r *rotating) Login(context.Context, entity.ContainerRegistryID) (containerregistry.Login, bool, error) {
 	r.n++
-	return []byte(`{"auths":{"v` + strconv.Itoa(r.n) + `":{}}}`), true, nil
+	return containerregistry.Login{Host: "v" + strconv.Itoa(r.n), Username: "u", Password: "p"}, true, nil
 }
 
 func TestTerminateFindsTheSessionFromThePodGroupWhenNothingElseIsLeft(t *testing.T) {
@@ -588,4 +590,66 @@ func TestOptionsAreChecked(t *testing.T) {
 	if err != nil || claim.Spec.Devices.Requests[0].Exactly.DeviceClassName != "gpu.example.com" {
 		t.Fatalf("claim = %+v, %v, want the device class of the option", claim, err)
 	}
+}
+
+func TestThePullSecretHoldsTheLoginUnderTheHostOfTheRegistry(t *testing.T) {
+	for name, tc := range map[string]struct{ host, key string }{
+		"host":       {"registry.example.com:5000", "registry.example.com:5000"},
+		"docker hub": {"registry-1.docker.io", "https://index.docker.io/v1/"},
+		"index":      {"index.docker.io", "https://index.docker.io/v1/"},
+		"docker.io":  {"docker.io", "https://index.docker.io/v1/"},
+		// the store gives the whole URL of a registry whose URL has no host
+		"no host": {"registry.example.com:5000", "registry.example.com:5000"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t, func(o *kubernetes.Options) {
+				o.Registries = fixedLogin{containerregistry.Login{Host: tc.host, Username: "user", Password: "t0ken"}}
+			})
+			registry := newID[entity.ContainerRegistryKind]()
+			req := newKernel(e.dir.add("node"), func(r *session.KernelRequest) { r.RegistryID = &registry })
+			if reply, err := e.rt.Kernels().PrepareKernel(t.Context(), req); err != nil || reply.Rejected {
+				t.Fatalf("PrepareKernel = %+v, %v", reply, err)
+			}
+			secret, err := e.client.CoreV1().Secrets(testNamespace).Get(t.Context(), "pull-"+registry.String(), metav1.GetOptions{})
+			if err != nil || secret.Type != corev1.SecretTypeDockerConfigJson {
+				t.Fatalf("pull secret = %+v, %v", secret, err)
+			}
+			want := `{"auths":{"` + tc.key + `":{"username":"user","password":"t0ken","auth":"` + base64.StdEncoding.EncodeToString([]byte("user:t0ken")) + `"}}}`
+			if got := string(secret.Data[corev1.DockerConfigJsonKey]); got != want {
+				t.Errorf(".dockerconfigjson = %s, want %s", got, want)
+			}
+		})
+	}
+}
+
+// fixedLogin gives one login for every registry.
+type fixedLogin struct{ login containerregistry.Login }
+
+func (f fixedLogin) Login(context.Context, entity.ContainerRegistryID) (containerregistry.Login, bool, error) {
+	return f.login, true, nil
+}
+
+func TestAChangedPasswordOfTheSameHostUpdatesThePullSecret(t *testing.T) {
+	cur := &settable{login: containerregistry.Login{Host: "cr.example", Username: "u", Password: "old"}}
+	e := newEnv(t, func(o *kubernetes.Options) { o.Registries = cur })
+	registry := newID[entity.ContainerRegistryKind]()
+	for _, pw := range []string{"old", "new"} {
+		cur.login.Password = pw
+		req := newKernel(e.dir.add("node"), func(r *session.KernelRequest) { r.RegistryID = &registry })
+		if reply, err := e.rt.Kernels().PrepareKernel(t.Context(), req); err != nil || reply.Rejected {
+			t.Fatalf("PrepareKernel = %+v, %v", reply, err)
+		}
+	}
+	secret, err := e.client.CoreV1().Secrets(testNamespace).Get(t.Context(), "pull-"+registry.String(), metav1.GetOptions{})
+	want := `{"auths":{"cr.example":{"username":"u","password":"new","auth":"` + base64.StdEncoding.EncodeToString([]byte("u:new")) + `"}}}`
+	if err != nil || string(secret.Data[corev1.DockerConfigJsonKey]) != want {
+		t.Fatalf("pull secret = %+v, %v, want %s", secret, err, want)
+	}
+}
+
+// settable gives the login the test sets.
+type settable struct{ login containerregistry.Login }
+
+func (s *settable) Login(context.Context, entity.ContainerRegistryID) (containerregistry.Login, bool, error) {
+	return s.login, true, nil
 }

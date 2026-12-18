@@ -147,6 +147,16 @@ linters:
           deny:
             - pkg: golang.org/x/sync/errgroup
               desc: start goroutines through internal/routine
+        kubernetes:
+          files:
+            - $all
+            - "!$test"
+            - "!${base-path}/internal/runtime/kubernetes/**"
+          deny:
+            - pkg: k8s.io
+              desc: the Kubernetes client packages are imported only in internal/runtime/kubernetes (BEP-1099)
+            - pkg: sigs.k8s.io
+              desc: the Kubernetes client packages are imported only in internal/runtime/kubernetes (BEP-1099)
         routine:
           list-mode: original
           files:

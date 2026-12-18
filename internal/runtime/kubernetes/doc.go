@@ -10,11 +10,14 @@
 //
 // Objects of a kernel, all with the management labels (session id, kernel id, object kind):
 //
-//   - PrepareKernel: the pull Secret of the registry (shared by the kernels of the registry, never
-//     replaced), a ResourceClaim for the accelerator slots, a PodGroup named by the session id for
-//     a session of several kernels (gang minCount = the kernel count), and last the environ
-//     Secret `env-<kernel id>`, which holds the environ and the bootstrap script and records the
-//     objects the kernel needs.
+//   - PrepareKernel: the pull Secret of the registry (shared by the kernels of the registry, not
+//     deleted when a kernel terminates, and updated when the login of the registry changes; the
+//     runtime assembles its `.dockerconfigjson` from the login: one entry keyed by the host, or
+//     by `https://index.docker.io/v1/` for Docker Hub; the store gives the whole URL for a URL with
+//     no host, and a bare `docker.io` is Docker Hub too), a ResourceClaim for the accelerator
+//     slots, a PodGroup named by the session id for a session of several kernels (gang minCount =
+//     the kernel count), and last the environ Secret `env-<kernel id>`, which holds the environ
+//     and the bootstrap script and records the objects the kernel needs.
 //   - CreateKernel: a Pod for an interactive kernel, a Job (backoffLimit 0) for a batch kernel
 //     (a kernel with a startup command), both named by the kernel id. It first marks the environ
 //     Secret as created, so a kernel whose Pod or Job is gone is observed absent, not prepared.
