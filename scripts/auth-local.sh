@@ -53,7 +53,8 @@
 #   sets the CA in the container; `ldappasswd` changes a password the same way)
 #
 # Running `up` again keeps the containers and recreates only a changed one: ldap when `up`
-# made a new certificate, keycloak when a rendered realm file changed (Keycloak keeps its state
+# made a new certificate (and resets the LDAP data when deploy/auth/local/ldap/users.ldif
+# changed, because OpenLDAP loads it only into an empty database), keycloak when a rendered realm file changed (Keycloak keeps its state
 # in an H2 database inside the container, and `--import-realm` skips a realm that exists).
 #
 # Environment variables:
@@ -62,7 +63,7 @@
 #   BAI_AUTH_WEBHOOK_PORT         webhook stub port (default 18190)
 #   BAI_AUTH_LDAP_ADMIN_PASSWORD  LDAP admin password (default admin-pass)
 #   BAI_AUTH_WEBHOOK_SECRET       HMAC secret of the webhook stub (default webhook-secret)
-#   BAI_AUTH_REDIRECT_BASE        (http(s) address only) address of the Manager API the browser sees, the base of the
+#   BAI_AUTH_REDIRECT_BASE        (http(s) address only, a trailing / is removed) address of the Manager API the browser sees, the base of the
 #                                 redirect URIs of the clients (default http://127.0.0.1:8091)
 #   BAI_AUTH_MANAGER_URL          Manager address the Keycloak container calls for the
 #                                 backchannel logout (default http://host.docker.internal:8091)
@@ -89,10 +90,12 @@ if [ "$BAI_AUTH_STATE_DIR" != / ]; then
   BAI_AUTH_STATE_DIR="${BAI_AUTH_STATE_DIR%/}"
 fi
 MANAGER_URL="${BAI_AUTH_MANAGER_URL:-http://host.docker.internal:8091}"
+MANAGER_URL="${MANAGER_URL%/}"
 RECREATE=()
 MARKER=.bai-auth-local
 URL_RE='^https?://[A-Za-z0-9.:_-]+(/[A-Za-z0-9._/-]*)?$'
 REDIRECT_BASE="${BAI_AUTH_REDIRECT_BASE:-http://127.0.0.1:8091}"
+REDIRECT_BASE="${REDIRECT_BASE%/}"
 WAIT_SECONDS="${BAI_AUTH_WAIT_SECONDS:-240}"
 LDAP_BIND_DN="cn=admin,dc=example,dc=org"
 KEYCLOAK="http://127.0.0.1:${BAI_AUTH_KEYCLOAK_PORT}"
@@ -173,6 +176,19 @@ render_realms() {
   done
 }
 
+# reset_ldap_data removes the LDAP container and volumes when users.ldif changed: OpenLDAP
+# loads the bootstrap LDIF only into an empty database.
+reset_ldap_data() {
+  local sum_file="$BAI_AUTH_STATE_DIR/ldap.ldif.cksum" sum
+  sum="$(cksum <"$ROOT/deploy/auth/local/ldap/users.ldif")"
+  if [ -f "$sum_file" ] && [ "$(cat "$sum_file")" != "$sum" ]; then
+    echo "users.ldif changed: recreating the LDAP data"
+    compose rm -s -f -v ldap
+    docker volume rm -f bai-auth-local_ldap-data bai-auth-local_ldap-config >/dev/null
+  fi
+  echo "$sum" >"$sum_file"
+}
+
 build_stub() {
   local arch
   arch="$(docker info --format '{{.Architecture}}')"
@@ -243,6 +259,7 @@ cmd_up() {
   need docker; need go; need openssl; need curl; need_compose
   validate_config
   prepare_state_dir
+  reset_ldap_data
   make_certs
   render_realms
   build_stub
@@ -265,7 +282,7 @@ cmd_down() {
     echo "auth-local: not deleting $dir: no $MARKER marker or unsafe path" >&2
     return 0
   fi
-  for file in bin/webhookstub bin/webhookstub.new certs/ldap.crt certs/ldap.key certs/dhparam.pem realms/realm-bai-a.json realms/realm-bai-b.json; do
+  for file in bin/webhookstub bin/webhookstub.new certs/ldap.crt certs/ldap.key certs/dhparam.pem realms/realm-bai-a.json realms/realm-bai-b.json ldap.ldif.cksum; do
     rm -f "${dir:?}/$file"
   done
   rmdir "$dir/bin" "$dir/certs" "$dir/realms" 2>/dev/null || true
