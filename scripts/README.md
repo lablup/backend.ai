@@ -44,6 +44,26 @@ On a merge commit `pre-commit.sh` skips the document check: the pull request CI 
 | Script | What it does | Called by |
 |---|---|---|
 | `k8s-local.sh` | `up` creates a local kind cluster (Kubernetes 1.37, Workload API and gang scheduling) and installs `deploy/k8s/` (kernel namespace, ServiceAccount, Role and ClusterRole of BEP-1099, a ReadWriteMany volume on a host directory, and a fake GPU: the example DRA driver of `deploy/k8s/local/dra-example-driver.yaml` with one device of 80Gi memory that allows multiple allocations, so a session of `cuda.mem` runs without a GPU) and labels the node `backend.ai/node-pool=kernel`, the node pool label of the runtime. `down` deletes the cluster, its kubeconfig and the volume directory it made (a directory with other files is kept). `env` prints the kube API address, the CA certificate and a ServiceAccount token. `proxy-up` builds and starts a Storage Proxy (BEP-1100, the api and the worker, as the current user) whose volume root is the host directory the PV of the volume points to, `proxy-down` stops it and deletes its files, `proxy-env` prints its address, id, tokens, worker key and the volume directory, and `env` prints them after `proxy-up` | a person, to run the v2 Kubernetes runtime and its vfolders locally |
+| `k8s-local-stack.sh` | The whole local v2 stack on the cluster of `k8s-local.sh`. `up` starts the cluster and the Storage Proxy (`k8s-local.sh up`, `proxy-up`), a PostgreSQL container of its own (`bai-local-db-<cluster>`, port 18432, not halfstack), runs `manager migrate up` and `manager seed apply`, makes the first superadmin, the domain, the policies, the slot types, the resource group, the project, the user `admin@example.com` and the execution environment of the cluster, loads a kernel image (busybox) into the cluster, starts the Manager (port 18091) and the Manager worker as background processes (pid and log files in `<state dir>/stack`), and prints a token of the user (`manager token issue`). `smoke` runs the vfolder and session flow with curl and that token (wrong token 401, vfolder ready, session with the vfolder running, a file written in the kernel on the storage, terminate, delete and purge, directory removed, then a session of `cuda.mem` and one of `cuda.device` on the fake DRA GPU of `k8s-local.sh`) and exits non-zero on a failure. `token` issues another token, `env` prints the API address and the token, `status`, `logs manager|worker`. `down` stops the processes and removes the container, the kernel image, the Storage Proxy, the cluster and the state directory | a person, to call the v2 REST API with a token on a local Kubernetes cluster |
+
+### Run sessions and vfolders on local Kubernetes with a token
+
+Needs docker (or OrbStack), kind, kubectl, go, curl, jq, psql and uuidgen.
+
+```sh
+scripts/k8s-local-stack.sh up       # cluster, Storage Proxy, PostgreSQL, Manager, worker; prints the token
+scripts/k8s-local-stack.sh smoke    # the vfolder, session and fake GPU flow, exit code 0 on success
+scripts/k8s-local-stack.sh down     # removes everything `up` made
+```
+
+`up` takes about a minute. The calls go to `http://127.0.0.1:18091/api/v2` with `Authorization: Bearer <token>`; `scripts/k8s-local-stack.sh env` prints the address and the token. Ports: `BAI_LOCAL_MANAGER_PORT`, `BAI_LOCAL_DB_PORT`, `BAI_STORAGE_PROXY_PORT`; the options of `k8s-local.sh` (`BAI_K8S_CLUSTER` and so on) apply. `up` stops before it makes anything when the cluster or the container exists or a port is in use, and `down` removes only a stack that `up` marked. To run two stacks, give each its own `BAI_K8S_CLUSTER` and the three ports. By hand:
+
+```sh
+eval "$(scripts/k8s-local-stack.sh env)"
+curl -H "Authorization: Bearer $BAI_LOCAL_TOKEN" "$BAI_LOCAL_API/vfolders"
+```
+
+The user is a superadmin: a plain user cannot create a session (`image_create_forbidden`), because the image row, made by SQL, has no node in the permission graph. `smoke` checks the API calls of that user, not the permission paths of plain users. The first superadmin comes from SQL, because no command makes one. The worker runs with `-poll-interval 1s`, `-acquire-delay 50ms`, `-environments-sync-interval 2s` and `-environments-node-interval 2s`; with the defaults a vfolder takes a minute to become ready. `smoke` can run again and again: it names what it makes with a suffix and ends what a failed run leaves.
 
 ## Pull-request CI
 
