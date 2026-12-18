@@ -18,6 +18,7 @@ func globalFilter(f gen.AdminArtifactStorageFilter) (artifactstorage.Filter, err
 	out.Type = restfilter.String((*restfilter.StringInput)(f.Type))
 	out.StorageProxyName = restfilter.String((*restfilter.StringInput)(f.StorageProxyName))
 	out.CredentialID = restfilter.UUID((*restfilter.UUIDInput)(f.CredentialId))
+	out.IsDefault = f.IsDefault
 	out.CreatedAt, out.UpdatedAt = restfilter.DateTime((*restfilter.DateTimeInput)(f.CreatedAt)), restfilter.DateTime((*restfilter.DateTimeInput)(f.UpdatedAt))
 	if f.Settings != nil {
 		raw, err := settingsOf(errcode.Search, *f.Settings)

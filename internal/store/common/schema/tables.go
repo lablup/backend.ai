@@ -286,6 +286,7 @@ const (
 	ArtifactStoragesCreatedAt                                          Col[time.Time]                           = "artifact_storages.created_at"
 	ArtifactStoragesCredentialID                                       Col[entity.CredentialID]                 = "artifact_storages.credential_id"
 	ArtifactStoragesID                                                 Col[entity.ArtifactStorageID]            = "artifact_storages.id"
+	ArtifactStoragesIsDefault                                          Col[bool]                                = "artifact_storages.is_default"
 	ArtifactStoragesName                                               Col[string]                              = "artifact_storages.name"
 	ArtifactStoragesSettings                                           Col[[]byte]                              = "artifact_storages.settings"
 	ArtifactStoragesStorageProxyName                                   Col[string]                              = "artifact_storages.storage_proxy_name"

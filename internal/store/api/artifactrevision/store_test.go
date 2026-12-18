@@ -76,13 +76,12 @@ func newEnvWith(t *testing.T, reader rbacstore.PermissionReader) env {
 		t.Fatal(err)
 	}
 	store, err := artifactrevisionstore.New(artifactrevisionstore.Deps{
-		Pools:           db.NewPools(pool, nil, nil, ""),
-		Gate:            rbacstore.NewGate(reader, singletons),
-		Audit:           dropAudit{},
-		History:         history.New(),
-		Positions:       writepos.New(),
-		Wakeup:          dropWake{},
-		ArtifactStorage: "storage",
+		Pools:     db.NewPools(pool, nil, nil, ""),
+		Gate:      rbacstore.NewGate(reader, singletons),
+		Audit:     dropAudit{},
+		History:   history.New(),
+		Positions: writepos.New(),
+		Wakeup:    dropWake{},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -109,7 +108,7 @@ func (e env) seed(t *testing.T, name, state string) entity.ArtifactRevisionID {
 func (e env) addStorage(t *testing.T) {
 	t.Helper()
 	if _, err := e.pool.Exec(t.Context(), `WITH s AS (
-		INSERT INTO artifact_storages (name, type, storage_proxy_name) VALUES ('storage', 'vfs_storage', 'proxy') RETURNING id)
+		INSERT INTO artifact_storages (name, type, storage_proxy_name, is_default) VALUES ('storage', 'vfs_storage', 'proxy', true) RETURNING id)
 		INSERT INTO storage_namespaces (artifact_storage_id, namespace) SELECT id, 'ns' FROM s`); err != nil {
 		t.Fatal(err)
 	}
@@ -118,6 +117,55 @@ func (e env) addStorage(t *testing.T) {
 func TestImportWithNoStorageIsInvalid(t *testing.T) {
 	e := newEnv(t)
 	id := e.seed(t, "nostorage", "scanned")
+	_, err := e.store.Import(e.admin, id, artifactrevision.ImportInput{})
+	if k, ok := errcode.KindOf(err); !ok || k != errcode.InvalidInput {
+		t.Errorf("Import() kind = %v, %v, want InvalidInput", k, err)
+	}
+}
+
+// addStorageNamed inserts a storage with one namespace, marked as the default or not, and
+// returns the id of the namespace.
+func (e env) addStorageNamed(t *testing.T, name string, isDefault bool) uuid.UUID {
+	t.Helper()
+	var ns uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `WITH s AS (
+		INSERT INTO artifact_storages (name, type, storage_proxy_name, is_default) VALUES ($1, 'vfs_storage', 'proxy', $2) RETURNING id)
+		INSERT INTO storage_namespaces (artifact_storage_id, namespace) SELECT id, 'ns' FROM s RETURNING id`, name, isDefault).Scan(&ns); err != nil {
+		t.Fatal(err)
+	}
+	return ns
+}
+
+func TestImportGoesToTheDefaultStorage(t *testing.T) {
+	e := newEnv(t)
+	e.addStorageNamed(t, "plain", false)
+	want := e.addStorageNamed(t, "default", true)
+	id := e.seed(t, "default", "scanned")
+	got, err := e.store.Import(e.admin, id, artifactrevision.ImportInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.StorageNamespaceID == nil || got.StorageNamespaceID.UUID() != want {
+		t.Errorf("Import() namespace = %v, want %v", got.StorageNamespaceID, want)
+	}
+}
+
+func TestImportWithNoDefaultStorageIsInvalid(t *testing.T) {
+	e := newEnv(t)
+	e.addStorageNamed(t, "plain", false)
+	id := e.seed(t, "nodefault", "scanned")
+	_, err := e.store.Import(e.admin, id, artifactrevision.ImportInput{})
+	if k, ok := errcode.KindOf(err); !ok || k != errcode.InvalidInput {
+		t.Errorf("Import() kind = %v, %v, want InvalidInput", k, err)
+	}
+}
+
+func TestImportWithADefaultStorageWithoutNamespaceIsInvalid(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO artifact_storages (name, type, storage_proxy_name, is_default) VALUES ('empty', 'vfs_storage', 'proxy', true)`); err != nil {
+		t.Fatal(err)
+	}
+	id := e.seed(t, "nonamespace", "scanned")
 	_, err := e.store.Import(e.admin, id, artifactrevision.ImportInput{})
 	if k, ok := errcode.KindOf(err); !ok || k != errcode.InvalidInput {
 		t.Errorf("Import() kind = %v, %v, want InvalidInput", k, err)

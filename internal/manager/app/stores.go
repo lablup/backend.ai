@@ -72,9 +72,6 @@ type storeDeps struct {
 	metrics metricpresetservice.MetricStore
 	// registry calls the container registries.
 	registry registryclient.Client
-	// artifactStorage is the name of the storage an artifact revision is imported to when the
-	// request names no vfolder.
-	artifactStorage string
 	// networkDriver is the name of the network driver a network is created with.
 	networkDriver string
 	// storageProxies are the Storage Proxies a file token is issued for.

@@ -328,6 +328,9 @@ func (s *itemWrite[K, T]) around(ctx context.Context, c *call, next chain) error
 		return err
 	}
 	s.value = v
+	if t, ok := s.w.(BulkAuditTargeter[K, T]); ok {
+		c.learned = t.AuditTargets(s.item, v)
+	}
 	return next.run(ctx, c)
 }
 

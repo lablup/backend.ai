@@ -21,13 +21,12 @@ type artifactRevisionSlot struct {
 
 func (s *artifactRevisionSlot) build(d storeDeps) error {
 	st, err := artifactrevisionstore.New(artifactrevisionstore.Deps{
-		Pools:           d.pools,
-		Gate:            d.gate,
-		Audit:           audit.New(),
-		History:         history.New(),
-		Positions:       d.positions,
-		Wakeup:          d.wake,
-		ArtifactStorage: d.artifactStorage,
+		Pools:     d.pools,
+		Gate:      d.gate,
+		Audit:     audit.New(),
+		History:   history.New(),
+		Positions: d.positions,
+		Wakeup:    d.wake,
 	})
 	if err != nil {
 		return err

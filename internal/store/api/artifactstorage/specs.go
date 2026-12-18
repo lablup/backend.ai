@@ -46,22 +46,61 @@ func invalid(op errcode.Operation, msg string) error {
 	return errcode.NewEntity(artifactstorage.Type(), op, errcode.InvalidInput).WithMsg(msg)
 }
 
+// defaultLockKey is the key of the advisory lock that serializes the writers of the default
+// mark: the later one clears the mark of the earlier one. It is the ASCII of "artstdef".
+const defaultLockKey int64 = 0x6172747374646566
+
+// lockDefault takes the lock of the default mark until the end of the transaction. A writer
+// takes it before it locks a row, so two writers never wait for each other's rows.
+func (s *Store) lockDefault(ctx context.Context, tx pgx.Tx, op errcode.Operation) error {
+	if err := s.q.LockDefaultArtifactStorage(ctx, tx, defaultLockKey); err != nil {
+		return db.TranslateError(err, artifactstorage.Type(), op)
+	}
+	return nil
+}
+
+// clearDefault clears the mark of every storage but keep, with the lock of lockDefault held.
+// It returns the storages that lost the mark.
+func (s *Store) clearDefault(ctx context.Context, tx pgx.Tx, keep entity.ArtifactStorageID, op errcode.Operation) ([]entity.RuntimeID, error) {
+	ids, err := s.q.ClearDefaultArtifactStorage(ctx, tx, keep)
+	if err != nil {
+		return nil, db.TranslateError(err, artifactstorage.Type(), op)
+	}
+	out := make([]entity.RuntimeID, len(ids))
+	for i, id := range ids {
+		out[i] = id.Runtime()
+	}
+	return out, nil
+}
+
 // createSpec is the row.EntityCreator of a storage: the row, the node and the global scope
 // that owns and governs it. The settings are the validated ones.
 type createSpec struct {
-	q        *sqlgen.Queries
+	s        *Store
 	in       artifactstorage.CreateInput
 	settings entityext.Settings
-	global   entity.RuntimeID
+	// cleared receives the storages that lost the default mark.
+	cleared *[]entity.RuntimeID
 }
 
 func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (artifactstorage.Storage, error) {
-	created, err := c.q.CreateArtifactStorage(ctx, tx, sqlgen.CreateArtifactStorageParams{
+	if c.in.IsDefault {
+		if err := c.s.lockDefault(ctx, tx, errcode.Create); err != nil {
+			return artifactstorage.Storage{}, err
+		}
+		cleared, err := c.s.clearDefault(ctx, tx, entity.ArtifactStorageID{}, errcode.Create)
+		if err != nil {
+			return artifactstorage.Storage{}, err
+		}
+		*c.cleared = cleared
+	}
+	created, err := c.s.q.CreateArtifactStorage(ctx, tx, sqlgen.CreateArtifactStorageParams{
 		Name:             c.in.Name,
 		Type:             c.in.Type,
 		Settings:         c.settings.JSON(),
 		StorageProxyName: c.in.StorageProxyName,
 		CredentialID:     c.in.CredentialID,
+		IsDefault:        c.in.IsDefault,
 	})
 	if err != nil {
 		return artifactstorage.Storage{}, db.TranslateError(err, artifactstorage.Type(), errcode.Create)
@@ -72,18 +111,21 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (artifactstorage.Stor
 func (createSpec) Target(v artifactstorage.Storage) entity.RuntimeID { return v.ID.Runtime() }
 
 func (c createSpec) CreatedIn(artifactstorage.Storage) []entity.RuntimeID {
-	return []entity.RuntimeID{c.global}
+	return []entity.RuntimeID{c.s.global}
 }
 
 func (createSpec) Preconditions() []row.Precondition { return nil }
 
-// updateSpec is the row.Updater of the fields a user edits. The row lock serializes the
+// updateSpec is the row.Updater of the fields a user edits. A writer that sets is_default holds
+// the lock of lockDefault and has passed the global permission before it. The row lock serializes the
 // updates of one storage, so the type the settings and the credential are checked against is
 // the type the statement writes.
 type updateSpec struct {
 	s  *Store
 	id entity.ArtifactStorageID
 	in artifactstorage.UpdateInput
+	// cleared receives the storages that lost the default mark.
+	cleared *[]entity.RuntimeID
 }
 
 func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[artifactstorage.Storage], error) {
@@ -115,6 +157,16 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[artifact
 			return row.Updated[artifactstorage.Storage]{}, err
 		}
 		p.CredentialID = &id
+	}
+	if v, ok := u.in.IsDefault.Get(); ok {
+		p.IsDefault = pgtype.Bool{Bool: v, Valid: true}
+		if v {
+			cleared, err := s.clearDefault(ctx, tx, u.id, errcode.Update)
+			if err != nil {
+				return row.Updated[artifactstorage.Storage]{}, err
+			}
+			*u.cleared = cleared
+		}
 	}
 	r, err := s.q.UpdateArtifactStorage(ctx, tx, p)
 	if err != nil {

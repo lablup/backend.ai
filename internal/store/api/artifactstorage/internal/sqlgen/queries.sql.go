@@ -23,10 +23,38 @@ func (q *Queries) ArtifactStorageHasNamespaces(ctx context.Context, db DBTX, id 
 	return column_1, err
 }
 
+const clearDefaultArtifactStorage = `-- name: ClearDefaultArtifactStorage :many
+UPDATE artifact_storages
+SET is_default = false,
+    updated_at = now()
+WHERE is_default AND id <> $1
+RETURNING id
+`
+
+func (q *Queries) ClearDefaultArtifactStorage(ctx context.Context, db DBTX, exceptID entity.ArtifactStorageID) ([]entity.ArtifactStorageID, error) {
+	rows, err := db.Query(ctx, clearDefaultArtifactStorage, exceptID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.ArtifactStorageID{}
+	for rows.Next() {
+		var id entity.ArtifactStorageID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createArtifactStorage = `-- name: CreateArtifactStorage :one
-INSERT INTO artifact_storages (name, type, settings, storage_proxy_name, credential_id)
-VALUES ($1, $2, $3::jsonb, $4, $5)
-RETURNING id, name, type, settings, storage_proxy_name, credential_id, created_at, updated_at
+INSERT INTO artifact_storages (name, type, settings, storage_proxy_name, credential_id, is_default)
+VALUES ($1, $2, $3::jsonb, $4, $5, $6::boolean)
+RETURNING id, name, type, settings, storage_proxy_name, credential_id, created_at, updated_at, is_default
 `
 
 type CreateArtifactStorageParams struct {
@@ -35,6 +63,7 @@ type CreateArtifactStorageParams struct {
 	Settings         []byte
 	StorageProxyName string
 	CredentialID     *entity.CredentialID
+	IsDefault        bool
 }
 
 func (q *Queries) CreateArtifactStorage(ctx context.Context, db DBTX, arg CreateArtifactStorageParams) (ArtifactStorage, error) {
@@ -44,6 +73,7 @@ func (q *Queries) CreateArtifactStorage(ctx context.Context, db DBTX, arg Create
 		arg.Settings,
 		arg.StorageProxyName,
 		arg.CredentialID,
+		arg.IsDefault,
 	)
 	var i ArtifactStorage
 	err := row.Scan(
@@ -55,12 +85,13 @@ func (q *Queries) CreateArtifactStorage(ctx context.Context, db DBTX, arg Create
 		&i.CredentialID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsDefault,
 	)
 	return i, err
 }
 
 const getArtifactStorage = `-- name: GetArtifactStorage :one
-SELECT id, name, type, settings, storage_proxy_name, credential_id, created_at, updated_at
+SELECT id, name, type, settings, storage_proxy_name, credential_id, created_at, updated_at, is_default
 FROM artifact_storages
 WHERE id = $1
 `
@@ -77,12 +108,13 @@ func (q *Queries) GetArtifactStorage(ctx context.Context, db DBTX, id entity.Art
 		&i.CredentialID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsDefault,
 	)
 	return i, err
 }
 
 const lockArtifactStorage = `-- name: LockArtifactStorage :one
-SELECT id, name, type, settings, storage_proxy_name, credential_id, created_at, updated_at
+SELECT id, name, type, settings, storage_proxy_name, credential_id, created_at, updated_at, is_default
 FROM artifact_storages
 WHERE id = $1
 FOR UPDATE
@@ -100,8 +132,18 @@ func (q *Queries) LockArtifactStorage(ctx context.Context, db DBTX, id entity.Ar
 		&i.CredentialID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsDefault,
 	)
 	return i, err
+}
+
+const lockDefaultArtifactStorage = `-- name: LockDefaultArtifactStorage :exec
+SELECT pg_advisory_xact_lock($1::bigint)
+`
+
+func (q *Queries) LockDefaultArtifactStorage(ctx context.Context, db DBTX, key int64) error {
+	_, err := db.Exec(ctx, lockDefaultArtifactStorage, key)
+	return err
 }
 
 const purgeArtifactStorage = `-- name: PurgeArtifactStorage :execrows
@@ -140,9 +182,10 @@ SET name = COALESCE($1::varchar, name),
         WHEN $4::boolean THEN NULL
         ELSE COALESCE($5, credential_id)
     END,
+    is_default = COALESCE($6::boolean, is_default),
     updated_at = now()
-WHERE id = $6
-RETURNING id, name, type, settings, storage_proxy_name, credential_id, created_at, updated_at
+WHERE id = $7
+RETURNING id, name, type, settings, storage_proxy_name, credential_id, created_at, updated_at, is_default
 `
 
 type UpdateArtifactStorageParams struct {
@@ -151,6 +194,7 @@ type UpdateArtifactStorageParams struct {
 	StorageProxyName pgtype.Text
 	ClearCredential  bool
 	CredentialID     *entity.CredentialID
+	IsDefault        pgtype.Bool
 	ID               entity.ArtifactStorageID
 }
 
@@ -161,6 +205,7 @@ func (q *Queries) UpdateArtifactStorage(ctx context.Context, db DBTX, arg Update
 		arg.StorageProxyName,
 		arg.ClearCredential,
 		arg.CredentialID,
+		arg.IsDefault,
 		arg.ID,
 	)
 	var i ArtifactStorage
@@ -173,6 +218,7 @@ func (q *Queries) UpdateArtifactStorage(ctx context.Context, db DBTX, arg Update
 		&i.CredentialID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsDefault,
 	)
 	return i, err
 }

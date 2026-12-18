@@ -5611,6 +5611,9 @@ components:
           description: UUID of the artifact storage.
           format: uuid
           type: string
+        is_default:
+          description: Whether an artifact import with no vfolder goes to this storage. At most one storage is the default.
+          type: boolean
         name:
           description: Name of the artifact storage, unique across the system.
           type: string
@@ -5632,6 +5635,7 @@ components:
         - type
         - settings
         - storage_proxy_name
+        - is_default
         - created_at
         - updated_at
       type: object
@@ -5693,6 +5697,8 @@ components:
           $ref: '#/components/schemas/UUIDFilter'
         id:
           $ref: '#/components/schemas/UUIDFilter'
+        is_default:
+          type: boolean
         name:
           $ref: '#/components/schemas/StringFilter'
         settings:
@@ -7702,6 +7708,9 @@ components:
           description: UUID of the credential. A credential type the entity extension does not take is rejected.
           format: uuid
           type: string
+        is_default:
+          description: Make this the default storage of an artifact import with no vfolder. The mark of the former default goes. Left out, it is false.
+          type: boolean
         name:
           description: Name, 1 to 256 characters, unique across the system.
           maxLength: 256
@@ -13236,7 +13245,7 @@ components:
           description: Path prefix to store the files under. Left out, the files go under <name>/<version>/.
           type: string
         target_vfolder_id:
-          description: UUID of the vfolder to import into. Left out, the files go to the storage namespace of the configured storage.
+          description: UUID of the vfolder to import into. Left out, the files go to the storage namespace of the default artifact storage.
           format: uuid
           type: string
       type: object
@@ -30730,6 +30739,9 @@ components:
           format: uuid
           nullable: true
           type: string
+        is_default:
+          description: true makes this the default storage of an artifact import with no vfolder and takes the mark from the former default. false removes the mark. Setting it needs the global permission to create an artifact storage beside the permission to update this one.
+          type: boolean
         name:
           description: New name, 1 to 256 characters.
           maxLength: 256
@@ -35809,7 +35821,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The artifact is deleted, the revision is pulling, verifying, cleaning or needs approval, or no storage namespace is configured.
+          description: The artifact is deleted, the revision is pulling, verifying, cleaning or needs approval, or no default artifact storage has a namespace.
       summary: Request the import of an artifact revision. The request does not wait for the worker.
       tags:
         - artifact-revisions

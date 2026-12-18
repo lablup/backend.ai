@@ -48,6 +48,9 @@ func (h *Handler) AdminCreateArtifactStorage(ctx context.Context, req gen.AdminC
 		return nil, err
 	}
 	in := artifactstorage.CreateInput{Name: b.Name, Type: b.Type, Settings: settings, StorageProxyName: b.StorageProxyName}
+	if b.IsDefault != nil {
+		in.IsDefault = *b.IsDefault
+	}
 	if b.CredentialId != nil {
 		id := entity.NewID[entity.CredentialKind](*b.CredentialId)
 		in.CredentialID = &id
@@ -198,6 +201,9 @@ func updateInput(b gen.UpdateArtifactStorageInput) (artifactstorage.UpdateInput,
 	if b.StorageProxyName != nil {
 		in.StorageProxyName = patch.Set(*b.StorageProxyName)
 	}
+	if b.IsDefault != nil {
+		in.IsDefault = patch.Set(*b.IsDefault)
+	}
 	if b.Settings != nil {
 		raw, err := settingsOf(errcode.Update, *b.Settings)
 		if err != nil {
@@ -226,6 +232,7 @@ func response(v artifactstorage.Storage) gen.ArtifactStorage {
 		Type:             v.Type,
 		Settings:         v.Settings.JSON(),
 		StorageProxyName: v.StorageProxyName,
+		IsDefault:        v.IsDefault,
 		CreatedAt:        v.CreatedAt,
 		UpdatedAt:        v.UpdatedAt,
 	}

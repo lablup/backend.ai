@@ -33,6 +33,34 @@ func bulkRun(ctx context.Context, h *harness, ids []entity.DomainID, failing ...
 	})
 }
 
+// learnedBulk is a testBulk whose item learns an audit target from its result.
+type learnedBulk struct {
+	testBulk[entity.DomainID, entity.DomainID]
+	learned entity.DomainID
+}
+
+func (b learnedBulk) AuditTargets(entity.DomainID, entity.DomainID) []entity.RuntimeID {
+	return []entity.RuntimeID{b.learned.Runtime()}
+}
+
+func TestBulkAuditTargeterAddsTheLearnedTargets(t *testing.T) {
+	h := newHarness(t)
+	ids := []entity.DomainID{newID(), newID()}
+	learned := newID()
+	base := testBulk[entity.DomainID, entity.DomainID]{
+		req:     bulkReq(rbac.BulkEntities),
+		items:   ids,
+		targets: domainTargets,
+		apply:   func(_ context.Context, _ pgx.Tx, id entity.DomainID) (entity.DomainID, error) { return id, nil },
+	}
+	if _, err := pipeline.WriteBulk(ctxOf(rbac.Superadmin), h.env, learnedBulk{testBulk: base, learned: learned}); err != nil {
+		t.Fatal(err)
+	}
+	for i, id := range ids {
+		wantTargets(t, h.rec.entries[i], id.Runtime(), learned.Runtime())
+	}
+}
+
 func idStrings(ids ...entity.DomainID) []string {
 	out := make([]string, len(ids))
 	for i, id := range ids {

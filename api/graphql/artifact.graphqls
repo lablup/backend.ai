@@ -655,7 +655,7 @@ Added in 27.01.0. Input for requesting the import of an artifact revision.
 """
 input ImportArtifactRevisionInput {
   """
-  UUID of the vfolder to import into. Left out, the files go to the storage namespace of the configured storage.
+  UUID of the vfolder to import into. Left out, the files go to the storage namespace of the default artifact storage.
   """
   targetVfolderId: UUID = null
   """

@@ -13,6 +13,7 @@ type Filter struct {
 	Type             *query.StringFilter
 	StorageProxyName *query.StringFilter
 	CredentialID     *query.UUIDFilter
+	IsDefault        *bool
 	// Settings are equality conditions on the query keys of the entity extensions.
 	Settings  []entityext.KeyValue
 	CreatedAt *query.TimeFilter

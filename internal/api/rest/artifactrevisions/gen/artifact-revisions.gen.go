@@ -485,7 +485,7 @@ type ImportArtifactRevisionInput struct {
 	// StoragePrefix Path prefix to store the files under. Left out, the files go under <name>/<version>/.
 	StoragePrefix *string `json:"storage_prefix,omitempty"`
 
-	// TargetVfolderId UUID of the vfolder to import into. Left out, the files go to the storage namespace of the configured storage.
+	// TargetVfolderId UUID of the vfolder to import into. Left out, the files go to the storage namespace of the default artifact storage.
 	TargetVfolderId *openapi_types.UUID `json:"target_vfolder_id,omitempty"`
 }
 

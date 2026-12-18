@@ -59,6 +59,7 @@ func artifactStorageNode(v artifactstorage.Storage) *gen.ArtifactStorage {
 		Type:             v.Type,
 		Settings:         v.Settings.JSON(),
 		StorageProxyName: v.StorageProxyName,
+		IsDefault:        v.IsDefault,
 		CreatedAt:        v.CreatedAt,
 		UpdatedAt:        v.UpdatedAt,
 	}
@@ -109,6 +110,9 @@ func artifactStorageUpdateInput(in gen.UpdateArtifactStorageInput) (artifactstor
 	}
 	if in.StorageProxyName != nil {
 		out.StorageProxyName = patch.Set(*in.StorageProxyName)
+	}
+	if in.IsDefault != nil {
+		out.IsDefault = patch.Set(*in.IsDefault)
 	}
 	if in.Settings != nil {
 		raw, err := artifactStorageJSON(errcode.Update, in.Settings)
@@ -173,7 +177,7 @@ func adminArtifactStorageFilter(f gen.AdminArtifactStorageFilter) (artifactstora
 	out := artifactstorage.Filter{
 		EntityID: uuidFilter(f.EntityID), Name: stringFilter(f.Name), Type: stringFilter(f.Type),
 		StorageProxyName: stringFilter(f.StorageProxyName), CredentialID: uuidFilter(f.CredentialID),
-		CreatedAt: timeFilter(f.CreatedAt), UpdatedAt: timeFilter(f.UpdatedAt),
+		IsDefault: f.IsDefault, CreatedAt: timeFilter(f.CreatedAt), UpdatedAt: timeFilter(f.UpdatedAt),
 		Namespaces: artifactStorageNamespaceRelation(f.Namespaces), Labels: entityLabelRelationFilter(f.Labels),
 	}
 	if f.Settings != nil {

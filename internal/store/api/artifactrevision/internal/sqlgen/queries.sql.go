@@ -82,17 +82,17 @@ func (q *Queries) GetArtifactState(ctx context.Context, db DBTX, id entity.Artif
 	return state, err
 }
 
-const getConfiguredStorageNamespace = `-- name: GetConfiguredStorageNamespace :one
+const getDefaultStorageNamespace = `-- name: GetDefaultStorageNamespace :one
 SELECT n.id
 FROM storage_namespaces n
 JOIN artifact_storages s ON s.id = n.artifact_storage_id
-WHERE s.name = $1
+WHERE s.is_default
 ORDER BY n.namespace, n.id
 LIMIT 1
 `
 
-func (q *Queries) GetConfiguredStorageNamespace(ctx context.Context, db DBTX, name string) (entity.StorageNamespaceID, error) {
-	row := db.QueryRow(ctx, getConfiguredStorageNamespace, name)
+func (q *Queries) GetDefaultStorageNamespace(ctx context.Context, db DBTX) (entity.StorageNamespaceID, error) {
+	row := db.QueryRow(ctx, getDefaultStorageNamespace)
 	var id entity.StorageNamespaceID
 	err := row.Scan(&id)
 	return id, err

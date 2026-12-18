@@ -466,6 +466,7 @@ type ComplexityRoot struct {
 		EntityID         func(childComplexity int) int
 		EntityLabels     func(childComplexity int, filter *EntityLabelFilter, orderBy []*EntityLabelOrderBy, limit *int, offset *int) int
 		ID               func(childComplexity int) int
+		IsDefault        func(childComplexity int) int
 		Name             func(childComplexity int) int
 		Namespaces       func(childComplexity int, filter *StorageNamespaceFilter, orderBy []*StorageNamespaceOrderBy, limit *int, offset *int) int
 		Settings         func(childComplexity int) int
@@ -6303,6 +6304,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ArtifactStorage.ID(childComplexity), true
+	case "ArtifactStorage.isDefault":
+		if e.ComplexityRoot.ArtifactStorage.IsDefault == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ArtifactStorage.IsDefault(childComplexity), true
 	case "ArtifactStorage.name":
 		if e.ComplexityRoot.ArtifactStorage.Name == nil {
 			break
@@ -31496,7 +31503,7 @@ Added in 27.01.0. Input for requesting the import of an artifact revision.
 """
 input ImportArtifactRevisionInput {
   """
-  UUID of the vfolder to import into. Left out, the files go to the storage namespace of the configured storage.
+  UUID of the vfolder to import into. Left out, the files go to the storage namespace of the default artifact storage.
   """
   targetVfolderId: UUID = null
   """
@@ -32325,6 +32332,10 @@ type ArtifactStorage implements Node {
   """
   credentialId: UUID
   """
+  Whether an artifact import with no vfolder goes to this storage. At most one storage is the default.
+  """
+  isDefault: Boolean!
+  """
   Time the artifact storage was created.
   """
   createdAt: DateTime!
@@ -32369,6 +32380,7 @@ input ArtifactStorageFilter {
   type: StringFilter = null
   storageProxyName: StringFilter = null
   credentialId: UUIDFilter = null
+  isDefault: Boolean = null
   """
   Equality on the query keys of the settings, an object such as ` + "`" + `{"region": "us-east-1"}` + "`" + `: each key is declared by an entity extension with the type of its value, and the keys apply together. An undeclared key, a value of another type and an empty object are rejected.
   """
@@ -32386,6 +32398,7 @@ input AdminArtifactStorageFilter {
   type: StringFilter = null
   storageProxyName: StringFilter = null
   credentialId: UUIDFilter = null
+  isDefault: Boolean = null
   """
   Equality on the query keys of the settings, an object such as ` + "`" + `{"region": "us-east-1"}` + "`" + `: each key is declared by an entity extension with the type of its value, and the keys apply together. An undeclared key, a value of another type and an empty object are rejected.
   """
@@ -32448,6 +32461,10 @@ input CreateArtifactStorageInput {
   UUID of the credential. A credential type the entity extension does not take is rejected.
   """
   credentialId: UUID = null
+  """
+  Make this the default storage of an artifact import with no vfolder. The mark of the former default goes. Left out, it is ` + "`" + `false` + "`" + `.
+  """
+  isDefault: Boolean! = false
 }
 
 """
@@ -32470,6 +32487,10 @@ input UpdateArtifactStorageInput {
   UUID of the credential. ` + "`" + `null` + "`" + ` detaches it.
   """
   credentialId: UUID = null @goField(omittable: true)
+  """
+  ` + "`" + `true` + "`" + ` makes this the default storage of an artifact import with no vfolder and takes the mark from the former default. ` + "`" + `false` + "`" + ` removes the mark. Setting it needs the global permission to create an artifact storage beside the permission to update this one.
+  """
+  isDefault: Boolean = null
 }
 
 """
@@ -63024,6 +63045,8 @@ func (ec *executionContext) childFields_ArtifactStorage(ctx context.Context, fie
 		return ec.fieldContext_ArtifactStorage_storageProxyName(ctx, field)
 	case "credentialId":
 		return ec.fieldContext_ArtifactStorage_credentialId(ctx, field)
+	case "isDefault":
+		return ec.fieldContext_ArtifactStorage_isDefault(ctx, field)
 	case "createdAt":
 		return ec.fieldContext_ArtifactStorage_createdAt(ctx, field)
 	case "updatedAt":

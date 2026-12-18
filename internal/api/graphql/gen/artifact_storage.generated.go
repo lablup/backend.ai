@@ -267,6 +267,29 @@ func (ec *executionContext) fieldContext_ArtifactStorage_credentialId(_ context.
 	return graphql.NewScalarFieldContext("ArtifactStorage", field, false, false, "UUID")
 }
 
+func (ec *executionContext) _ArtifactStorage_isDefault(ctx context.Context, field graphql.CollectedField, obj *ArtifactStorage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ArtifactStorage_isDefault(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.IsDefault, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ArtifactStorage_isDefault(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ArtifactStorage", field, false, false, "Boolean")
+}
+
 func (ec *executionContext) _ArtifactStorage_createdAt(ctx context.Context, field graphql.CollectedField, obj *ArtifactStorage) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -893,7 +916,7 @@ func (ec *executionContext) unmarshalInputAdminArtifactStorageFilter(ctx context
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"entityId", "name", "type", "storageProxyName", "credentialId", "settings", "createdAt", "updatedAt", "namespaces", "labels", "AND", "OR", "NOT"}
+	fieldsInOrder := [...]string{"entityId", "name", "type", "storageProxyName", "credentialId", "isDefault", "settings", "createdAt", "updatedAt", "namespaces", "labels", "AND", "OR", "NOT"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -935,6 +958,13 @@ func (ec *executionContext) unmarshalInputAdminArtifactStorageFilter(ctx context
 				return it, err
 			}
 			it.CredentialID = data
+		case "isDefault":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("isDefault"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IsDefault = data
 		case "settings":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("settings"))
 			data, err := ec.unmarshalOJSON2interface(ctx, v)
@@ -1082,7 +1112,7 @@ func (ec *executionContext) unmarshalInputArtifactStorageFilter(ctx context.Cont
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"entityId", "name", "type", "storageProxyName", "credentialId", "settings", "createdAt", "updatedAt"}
+	fieldsInOrder := [...]string{"entityId", "name", "type", "storageProxyName", "credentialId", "isDefault", "settings", "createdAt", "updatedAt"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -1124,6 +1154,13 @@ func (ec *executionContext) unmarshalInputArtifactStorageFilter(ctx context.Cont
 				return it, err
 			}
 			it.CredentialID = data
+		case "isDefault":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("isDefault"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IsDefault = data
 		case "settings":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("settings"))
 			data, err := ec.unmarshalOJSON2interface(ctx, v)
@@ -1292,7 +1329,11 @@ func (ec *executionContext) unmarshalInputCreateArtifactStorageInput(ctx context
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "type", "settings", "storageProxyName", "credentialId"}
+	if _, present := asMap["isDefault"]; !present {
+		asMap["isDefault"] = false
+	}
+
+	fieldsInOrder := [...]string{"name", "type", "settings", "storageProxyName", "credentialId", "isDefault"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -1334,6 +1375,13 @@ func (ec *executionContext) unmarshalInputCreateArtifactStorageInput(ctx context
 				return it, err
 			}
 			it.CredentialID = data
+		case "isDefault":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("isDefault"))
+			data, err := ec.unmarshalNBoolean2bool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IsDefault = data
 		}
 	}
 	return it, nil
@@ -1495,7 +1543,7 @@ func (ec *executionContext) unmarshalInputUpdateArtifactStorageInput(ctx context
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "settings", "storageProxyName", "credentialId"}
+	fieldsInOrder := [...]string{"name", "settings", "storageProxyName", "credentialId", "isDefault"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -1530,6 +1578,13 @@ func (ec *executionContext) unmarshalInputUpdateArtifactStorageInput(ctx context
 				return it, err
 			}
 			it.CredentialID = graphql.OmittableOf(data)
+		case "isDefault":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("isDefault"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IsDefault = data
 		}
 	}
 	return it, nil
@@ -1599,6 +1654,11 @@ func (ec *executionContext) _ArtifactStorage(ctx context.Context, sel ast.Select
 		case "credentialId":
 			out.Values[i] = ec._ArtifactStorage_credentialId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "isDefault":
+			out.Values[i] = ec._ArtifactStorage_isDefault(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "createdAt":

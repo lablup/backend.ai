@@ -291,7 +291,7 @@ func (s *Store) requestImport(ctx context.Context, tx pgx.Tx, cur artifactrevisi
 	if in.TargetVFolderID != nil {
 		p.TargetVfolderID = in.TargetVFolderID
 	} else {
-		ns, found, err := db.Optional(s.q.GetConfiguredStorageNamespace(ctx, tx, s.storage))
+		ns, found, err := db.Optional(s.q.GetDefaultStorageNamespace(ctx, tx))
 		if err != nil {
 			return applied{}, db.TranslateError(err, artifactrevision.Type(), errcode.Update)
 		}

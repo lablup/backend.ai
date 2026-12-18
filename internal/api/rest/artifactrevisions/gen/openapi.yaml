@@ -489,7 +489,7 @@ components:
           description: Path prefix to store the files under. Left out, the files go under <name>/<version>/.
           type: string
         target_vfolder_id:
-          description: UUID of the vfolder to import into. Left out, the files go to the storage namespace of the configured storage.
+          description: UUID of the vfolder to import into. Left out, the files go to the storage namespace of the default artifact storage.
           format: uuid
           type: string
       type: object
@@ -1022,7 +1022,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The artifact is deleted, the revision is pulling, verifying, cleaning or needs approval, or no storage namespace is configured.
+          description: The artifact is deleted, the revision is pulling, verifying, cleaning or needs approval, or no default artifact storage has a namespace.
       summary: Request the import of an artifact revision. The request does not wait for the worker.
       tags:
         - artifact-revisions
