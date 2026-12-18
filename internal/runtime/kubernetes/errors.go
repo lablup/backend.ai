@@ -196,18 +196,18 @@ func upsert[T metav1.Object, C updater[T]](ctx context.Context, l limiter, c C, 
 	return nil
 }
 
-// converge makes the object what it is wanted: it reads first and does nothing for an object
-// that has the same hash, so the steady state is one request. An absent object is created and
-// one with another hash is replaced.
-func converge[T metav1.Object, C updater[T]](ctx context.Context, l limiter, c C, obj T) error {
-	cur, ok, err := find(ctx, l, c, obj.GetName())
+// replace updates the object to obj, which carries the resourceVersion of the object the caller
+// has read: a change since the read is a conflict, an error to retry.
+func replace[T metav1.Object, C updater[T]](ctx context.Context, l limiter, c C, obj T) error {
+	release, err := l.acquire(ctx)
 	if err != nil {
 		return err
 	}
-	if ok && cur.GetAnnotations()[AnnotationHash] == obj.GetAnnotations()[AnnotationHash] {
-		return nil
+	defer release()
+	if _, err := c.Update(ctx, obj, metav1.UpdateOptions{}); err != nil {
+		return classify(err)
 	}
-	return upsert(ctx, l, c, obj)
+	return nil
 }
 
 // getter is the part of a typed client that reads an object.

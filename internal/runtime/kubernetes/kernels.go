@@ -359,6 +359,9 @@ func (r *Runtime) create(ctx context.Context, req session.KernelRequest) error {
 		if err := r.ensureBasePolicies(ctx); err != nil {
 			return err
 		}
+		if err := r.ensureSessionPolicy(ctx, req); err != nil {
+			return err
+		}
 	}
 	if isBatch(req) {
 		job, err := r.job(ctx, req, p, hasPull)
@@ -433,6 +436,11 @@ func (k *Kernels) ReleaseKernel(ctx context.Context, name string, deleteGroup bo
 	}
 	if deleteGroup && sessionID != "" && !r.opts.DisablePodGroups {
 		if err := remove(ctx, r.limit, drop(r.client.SchedulingV1beta1().PodGroups(ns), sessionID)); err != nil {
+			return err
+		}
+	}
+	if deleteGroup && sessionID != "" && !r.opts.DisableNetworkIsolation {
+		if err := remove(ctx, r.limit, drop(r.client.NetworkingV1().NetworkPolicies(ns), sessionPolicyName(sessionID))); err != nil {
 			return err
 		}
 	}

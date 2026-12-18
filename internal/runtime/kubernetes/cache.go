@@ -19,6 +19,7 @@ import (
 	"k8s.io/client-go/kubernetes"
 	batchlisters "k8s.io/client-go/listers/batch/v1"
 	corelisters "k8s.io/client-go/listers/core/v1"
+	networkinglisters "k8s.io/client-go/listers/networking/v1"
 	resourcelisters "k8s.io/client-go/listers/resource/v1"
 	schedulinglisters "k8s.io/client-go/listers/scheduling/v1beta1"
 	"k8s.io/client-go/metadata/metadatainformer"
@@ -40,15 +41,16 @@ func secretsResource() schema.GroupVersionResource {
 
 // listers read the objects the informers of one run hold.
 type listers struct {
-	pods    corelisters.PodLister
-	jobs    batchlisters.JobLister
-	secrets metadatalister.Lister
-	svcs    corelisters.ServiceLister
-	claims  resourcelisters.ResourceClaimLister
-	groups  schedulinglisters.PodGroupLister
-	pvcs    corelisters.PersistentVolumeClaimLister
-	nodes   corelisters.NodeLister
-	slices  resourcelisters.ResourceSliceLister
+	pods     corelisters.PodLister
+	jobs     batchlisters.JobLister
+	secrets  metadatalister.Lister
+	svcs     corelisters.ServiceLister
+	claims   resourcelisters.ResourceClaimLister
+	groups   schedulinglisters.PodGroupLister
+	pvcs     corelisters.PersistentVolumeClaimLister
+	nodes    corelisters.NodeLister
+	policies networkinglisters.NetworkPolicyLister
+	slices   resourcelisters.ResourceSliceLister
 }
 
 // cache holds the objects the informers list and watch. Every run of the watch routine builds
@@ -187,6 +189,7 @@ func (c *cache) build() (*run, error) {
 		secretInformer,
 		namespaced.Core().V1().Pods().Informer(), namespaced.Batch().V1().Jobs().Informer(),
 		namespaced.Core().V1().Services().Informer(),
+		namespaced.Networking().V1().NetworkPolicies().Informer(),
 		namespaced.Resource().V1().ResourceClaims().Informer(),
 		pvcs.Core().V1().PersistentVolumeClaims().Informer(),
 		nodes.Core().V1().Nodes().Informer(), slices.Resource().V1().ResourceSlices().Informer(),
@@ -203,6 +206,7 @@ func (c *cache) build() (*run, error) {
 	r.l.pods, r.l.jobs = namespaced.Core().V1().Pods().Lister(), namespaced.Batch().V1().Jobs().Lister()
 	r.l.secrets = metadatalister.New(secretInformer.GetIndexer(), secretsResource())
 	r.l.svcs = namespaced.Core().V1().Services().Lister()
+	r.l.policies = namespaced.Networking().V1().NetworkPolicies().Lister()
 	r.l.claims = namespaced.Resource().V1().ResourceClaims().Lister()
 	r.l.pvcs = pvcs.Core().V1().PersistentVolumeClaims().Lister()
 	r.l.nodes, r.l.slices = nodes.Core().V1().Nodes().Lister(), slices.Resource().V1().ResourceSlices().Lister()

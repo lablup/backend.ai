@@ -156,7 +156,7 @@ type AdminSearchNetworksInput struct {
 
 // CreateNetworkInput Input for creating a network.
 type CreateNetworkInput struct {
-	// AllowedScope Whose connections the Pods of a network accept: `ISOLATED` (the members of the network) or `PROJECT` (the members of the network and the other kernels of its project).
+	// AllowedScope Whose connections the Pods of a network accept: `ISOLATED` (the members of the network) or `PROJECT` (the members of the network and the other kernels of its project). A change reaches the cluster at the next repair poll, one minute at most.
 	AllowedScope *NetworkAllowedScope `json:"allowed_scope,omitempty"`
 
 	// Name Name of the network. 1 to 128 characters.
@@ -253,7 +253,7 @@ type FieldError struct {
 
 // Network A persistent network a project makes in advance and several sessions share. The worker makes and deletes the network in the runtime.
 type Network struct {
-	// AllowedScope Whose connections the Pods of a network accept: `ISOLATED` (the members of the network) or `PROJECT` (the members of the network and the other kernels of its project).
+	// AllowedScope Whose connections the Pods of a network accept: `ISOLATED` (the members of the network) or `PROJECT` (the members of the network and the other kernels of its project). A change reaches the cluster at the next repair poll, one minute at most.
 	AllowedScope NetworkAllowedScope `json:"allowed_scope"`
 
 	// CreatedAt Time the network was created.
@@ -284,7 +284,7 @@ type Network struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// NetworkAllowedScope Whose connections the Pods of a network accept: `ISOLATED` (the members of the network) or `PROJECT` (the members of the network and the other kernels of its project).
+// NetworkAllowedScope Whose connections the Pods of a network accept: `ISOLATED` (the members of the network) or `PROJECT` (the members of the network and the other kernels of its project). A change reaches the cluster at the next repair poll, one minute at most.
 type NetworkAllowedScope string
 
 // NetworkDesiredState The request the worker handles for a network: `PURGED` (permanent deletion requested, finished by the worker).
@@ -586,7 +586,7 @@ type UUIDFilter struct {
 
 // UpdateNetworkInput Input for updating a network. A field left out stays as it is.
 type UpdateNetworkInput struct {
-	// AllowedScope Whose connections the Pods of a network accept: `ISOLATED` (the members of the network) or `PROJECT` (the members of the network and the other kernels of its project).
+	// AllowedScope Whose connections the Pods of a network accept: `ISOLATED` (the members of the network) or `PROJECT` (the members of the network and the other kernels of its project). A change reaches the cluster at the next repair poll, one minute at most.
 	AllowedScope *NetworkAllowedScope `json:"allowed_scope,omitempty"`
 
 	// Name New name. 1 to 128 characters.

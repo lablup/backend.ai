@@ -16180,7 +16180,7 @@ type UpdateMyUserInput struct {
 type UpdateNetworkInput struct {
 	// New name. 1 to 128 characters.
 	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=128"`
-	// New allowed scope.
+	// New allowed scope. The runtime applies it at the next repair poll, one minute at most.
 	AllowedScope *NetworkAllowedScope `json:"allowedScope,omitempty"`
 }
 
@@ -20315,7 +20315,7 @@ func (e ModelCardAccessLevel) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Added in 27.01.0. Whose connections the Pods of a network accept: `ISOLATED` (the members of the network) or `PROJECT` (the members of the network and the other kernels of its project).
+// Added in 27.01.0. Whose connections the Pods of a network accept: `ISOLATED` (the members of the network) or `PROJECT` (the members of the network and the other kernels of its project). A change reaches the cluster at the next repair poll, one minute at most.
 type NetworkAllowedScope string
 
 const (

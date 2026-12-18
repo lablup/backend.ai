@@ -3,13 +3,14 @@ package informer
 import (
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
 	resourcev1 "k8s.io/api/resource/v1"
 	schedulingv1beta1 "k8s.io/api/scheduling/v1beta1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 // Transform drops what the runtime does not read before an object enters the cache: the managed
-// fields of every object, the spec of everything but the node of a Pod, the fields of the
+// fields of every object, the spec of everything but the node of a Pod, the spec of a NetworkPolicy (its hash annotation is what the runtime reads), the fields of the
 // devices of a ResourceSlice but the name, the capacity, the attributes and whether several claims
 // can share it, and the images of a Node.
 func Transform(obj any) (any, error) {
@@ -18,6 +19,8 @@ func Transform(obj any) (any, error) {
 		return &corev1.Pod{ObjectMeta: slim(o.ObjectMeta), Spec: corev1.PodSpec{NodeName: o.Spec.NodeName}, Status: o.Status}, nil
 	case *metav1.PartialObjectMetadata:
 		return &metav1.PartialObjectMetadata{TypeMeta: o.TypeMeta, ObjectMeta: slim(o.ObjectMeta)}, nil
+	case *networkingv1.NetworkPolicy:
+		return &networkingv1.NetworkPolicy{ObjectMeta: slim(o.ObjectMeta)}, nil
 	case *corev1.Service:
 		return &corev1.Service{ObjectMeta: slim(o.ObjectMeta)}, nil
 	case *corev1.PersistentVolumeClaim:

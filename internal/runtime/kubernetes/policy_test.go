@@ -1,10 +1,13 @@
 package kubernetes_test
 
 import (
+	"strings"
 	"testing"
 
+	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	clienttesting "k8s.io/client-go/testing"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/network"
@@ -152,12 +155,13 @@ func TestARepairFollowsTheChangedScopeAndPurgeDeletesThePolicy(t *testing.T) {
 	if got := len(policies(t, e)["np-"+id.String()].Spec.Ingress[0].From); got != 2 {
 		t.Errorf("%d peers after the scope changed to project, want 2", got)
 	}
-	if _, err := n.RepairNetwork(t.Context(), request(id, project, network.AllowedIsolated)); err != nil {
-		t.Fatal(err)
-	}
-	if got := len(policies(t, e)["np-"+id.String()].Spec.Ingress[0].From); got != 1 {
-		t.Errorf("%d peers after the scope changed back, want 1", got)
-	}
+	// the repair reads the cache, which follows the update a moment later
+	eventually(t, "the repair puts the policy back to isolated", func() bool {
+		if _, err := n.RepairNetwork(t.Context(), request(id, project, network.AllowedIsolated)); err != nil {
+			t.Fatal(err)
+		}
+		return len(policies(t, e)["np-"+id.String()].Spec.Ingress[0].From) == 1
+	})
 	if err := n.PurgeNetwork(t.Context(), id.String()); err != nil {
 		t.Fatal(err)
 	}
@@ -178,12 +182,20 @@ func TestARepairOfAnUnchangedNetworkWritesNothing(t *testing.T) {
 		r, err := n.Observe(t.Context(), []string{id.String()})
 		return err == nil && r[0].State == network.ObservedCreated
 	})
-	before := e.creates()
+	// once the cache holds the policy, a repair makes no request
+	eventually(t, "a repair of an unchanged network writes nothing", func() bool {
+		before := e.creates()
+		if _, err := n.RepairNetwork(t.Context(), request(id, project, network.AllowedProject)); err != nil {
+			t.Fatal(err)
+		}
+		return e.creates() == before
+	})
+	calls := len(e.client.Actions())
 	if _, err := n.RepairNetwork(t.Context(), request(id, project, network.AllowedProject)); err != nil {
 		t.Fatal(err)
 	}
-	if got := e.creates(); got != before {
-		t.Errorf("%d creates by a repair of an unchanged network", got-before)
+	if got := len(e.client.Actions()); got != calls {
+		t.Errorf("%d kube API requests by a repair of an unchanged network, want none", got-calls)
 	}
 	for _, a := range e.client.Actions() {
 		if v := a.GetVerb(); v == "update" || v == "patch" {
@@ -230,4 +242,70 @@ func TestTheSyncRestoresADeletedBasePolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	eventually(t, "the deny policy is made again", func() bool { _, ok := policies(t, e)["bai-kernel-deny"]; return ok })
+}
+
+func TestTheNetworkPoliciesExistBeforeTheDenyPolicyDoes(t *testing.T) {
+	id := newID[entity.NetworkKind]().String()
+	svc := &corev1.Service{ObjectMeta: objectMeta("n-"+id, map[string]string{
+		kubernetes.LabelManaged: "true", kubernetes.LabelKind: kubernetes.KindNetwork, kubernetes.LabelNetwork: id,
+	})}
+	e := newEnv(t, nil, svc)
+	prepareAndCreate(t, e, newKernel(e.dir.add("node-a")))
+	var created []string
+	for _, a := range e.client.Actions() {
+		if c, ok := a.(clienttesting.CreateAction); ok && a.GetResource().Resource == "networkpolicies" {
+			created = append(created, c.GetObject().(*networkingv1.NetworkPolicy).Name)
+		}
+	}
+	if len(created) != 3 || created[0] != "np-"+id || created[1] != "bai-kernel-deny" {
+		t.Errorf("policies created in the order %v, want np-%s before bai-kernel-deny", created, id)
+	}
+	if got := policies(t, e)["np-"+id].Spec.Ingress[0].From; len(got) != 1 {
+		t.Errorf("the policy made before the deny has %d peers, want the isolated one", len(got))
+	}
+}
+
+func TestAForbiddenNetworkPolicyNamesTheCause(t *testing.T) {
+	e := newRemoteEnv(t, statusHandler(403, metav1.StatusReasonForbidden, "networkpolicies.networking.k8s.io is forbidden"))
+	reply, err := e.rt.Kernels().CreateKernel(t.Context(), newKernel(e.dir.add("node-a")))
+	if err != nil || !reply.Rejected || reply.Code != kubernetes.CodeForbidden {
+		t.Fatalf("CreateKernel = %+v, %v, want Rejected forbidden", reply, err)
+	}
+	if !strings.Contains(reply.Message, "networkpolicies") || !strings.Contains(reply.Message, "isolation") {
+		t.Errorf("message = %q, want the RBAC and the isolation named", reply.Message)
+	}
+}
+
+func TestASessionOfSeveralKernelsHasAPolicyThatLivesWithTheSession(t *testing.T) {
+	e := newEnv(t, nil)
+	multi := newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) { r.ClusterSize = 2 })
+	single := newKernel(e.dir.add("node-b"))
+	prepareAndCreate(t, e, multi)
+	prepareAndCreate(t, e, single)
+	got := policies(t, e)
+	p, ok := got["ss-"+multi.SessionID.String()]
+	if !ok || len(p.Spec.Ingress) != 1 || len(p.Spec.Ingress[0].From) != 1 {
+		t.Fatalf("session policy = %+v, want one peer", p.Spec)
+	}
+	if p.Spec.PodSelector.MatchLabels[kubernetes.LabelSession] != multi.SessionID.String() ||
+		p.Spec.Ingress[0].From[0].PodSelector.MatchLabels[kubernetes.LabelSession] != multi.SessionID.String() {
+		t.Errorf("session policy selects %v from %v, want the Pods of the session", p.Spec.PodSelector, p.Spec.Ingress[0].From[0])
+	}
+	if _, ok := got["ss-"+single.SessionID.String()]; ok {
+		t.Error("a session of one kernel has a session policy")
+	}
+	if err := e.rt.Kernels().TerminateKernel(t.Context(), multi.Kernel.String()); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := policies(t, e)["ss-"+multi.SessionID.String()]; ok {
+		t.Error("the session policy is left after the session was terminated")
+	}
+}
+
+func TestTheIsolationOffMakesNoSessionPolicy(t *testing.T) {
+	e := newEnv(t, func(o *kubernetes.Options) { o.DisableNetworkIsolation = true })
+	prepareAndCreate(t, e, newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) { r.ClusterSize = 2 }))
+	if got := policies(t, e); len(got) != 0 {
+		t.Errorf("%d policies with the isolation off, want none", len(got))
+	}
 }

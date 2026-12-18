@@ -26,7 +26,8 @@
 //     kernel of it fails with an error to retry. An environment removed from the registry does not
 //     block, and what it holds stays there (a follow-up). `RepairNetwork`, which the network
 //     Machine runs on a ready network, creates it again in the environments that report it absent
-//     (an environment added later, a deleted Service) and never moves the network out of ready. A
+//     (an environment added later, a deleted Service), sets its NetworkPolicy to the allowed scope
+//     and never moves the network out of ready. A
 //     worker with no built environment and no default runtime makes the create wait
 //     (`ErrNoEnvironment`, also when every registered environment is a placeholder; a purge then
 //     waits for them) and a purge done when no environment is registered. A network waits with

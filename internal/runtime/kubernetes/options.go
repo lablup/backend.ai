@@ -137,7 +137,9 @@ type Options struct {
 	// resynchronizes the cache when the watch routine starts.
 	ResyncPeriod time.Duration
 	// PullSecretSyncPeriod is how often the watch routine deletes the pull Secrets of the
-	// registries that have no credential any more and updates the ones whose credential changed.
+	// registries that have no credential any more and updates the ones whose credential changed,
+	// and makes the base NetworkPolicies of the namespace (or deletes the policies of the runtime
+	// when the network isolation is off).
 	// Default 1 minute.
 	PullSecretSyncPeriod time.Duration
 	// Directory maps agents to nodes. Nil places no preference and reports no agent of a kernel.

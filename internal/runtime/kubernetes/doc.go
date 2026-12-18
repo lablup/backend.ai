@@ -41,7 +41,11 @@
 // with the same network label, and for the allowed scope `project` the kernel Pods of the same
 // project. CreateKernel ensures the two namespace policies before it makes the Pod, the watch
 // routine ensures them again, and RepairNetwork converges the policy of a ready network.
-// PurgeNetwork deletes it. With the isolation off nothing is made and the policies are deleted.
+// PurgeNetwork deletes it. A session of more than one kernel has `ss-<session id>`, which lets its
+// kernel Pods connect; ReleaseKernel deletes it with the PodGroup. A policy is compared with the
+// cache of the NetworkPolicy informer, so one that is as wanted costs no request. While the deny
+// policy is absent, the isolated policy of each existing network is made before it. A Forbidden
+// request for a policy names the networkpolicies RBAC and the isolation switch. With the isolation off nothing is made and the policies are deleted.
 //
 // Observe answers from a cache that the routine of Runtime.Routine fills with informers on the
 // management labels (and on every PVC of the namespace, which the administrator prepares), which
