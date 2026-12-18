@@ -7,7 +7,7 @@ v2 가 로그인 세션과 토큰으로 인증하고, 공개키 서명 없이 �
 | 목표 | 현재 | 완료 기준 | 관련 이슈 |
 |---|---|---|---|
 | DB 로그인 세션 | `login_sessions` 에 만료 시각이 없음(`migrations/0001_initial_schema.sql`) | Valkey 없이 로그인, 만료, 취소가 동작 | (이슈 미정) |
-| 범위와 만료가 있는 토큰 | 개인 토큰 table 이 없음(`migrations/0001_initial_schema.sql`) | 범위 밖 요청과 만료된 토큰을 거부 | (이슈 미정) |
+| 범위와 만료가 있는 토큰 | 개인 토큰 table 이 없음(`migrations/0001_initial_schema.sql`) | 범위 밖 요청과 만료된 토큰을 거부 | BAI-2472 |
 | CLI 브라우저 로그인 | 로그인 경로가 없음(`internal/api/rest`) | CLI 가 비밀번호 없이 브라우저 승인으로 토큰을 받음 | (이슈 미정) |
 | 쿠키 요청의 출처 확인 | 출처 확인이 없음(`internal/api/middleware`) | 다른 출처의 브라우저 쓰기 요청을 거부 | (이슈 미정) |
 | 로그인 실패 제한 | 실패 횟수 기록이 없음(`migrations/0001_initial_schema.sql`) | api replica 가 여럿이어도 한도가 같음 | (이슈 미정) |
@@ -135,6 +135,22 @@ v2 가 로그인 세션과 토큰으로 인증하고, 공개키 서명 없이 �
 3. CLI 브라우저 로그인: 비밀번호 없이 CLI 토큰을 발급
 4. 대리 실행: 두 사용자가 감사 기록에 남음
 5. 파일 토큰: Storage Proxy 별 키로 서명하고 검증
+
+### 개인 토큰의 구현 범위
+
+| 항목 | 구현한 내용 | 구현하지 않은 내용 |
+|---|---|---|
+| 발급 | 서버 관리 명령 `manager token issue --user <email> --name <name> [--expires <기간>]`. 개인 토큰만 발급하고 원문은 한 번만 출력. `--expires` 기본값 90일, 최대 365일은 고정 상한 | REST 발급. 로그인 세션이 생기면 추가 |
+| 인증 | `Authorization: Bearer <토큰>`. 형식, checksum, row id 로 찾은 hash, 만료, 취소, 사용자 활성 상태를 요청마다 확인하고 실패는 모두 401 | 로그인 세션, 범위의 판정 |
+| 조회 | 사용자는 자기 토큰을 조회. 모든 토큰의 조회는 superadmin 과 monitor 만. 응답에 토큰 원문과 hash 가 없음 | |
+| 취소 | 사용자 UPDATE 권한이 있는 역할이 취소. superadmin 과 monitor 사용자의 토큰은 그 사용자 본인과 superadmin 이 취소 | 관리자의 전체 취소(revoke-all) |
+| 범위 | | 토큰 범위 column 과 판정. 개인 토큰의 읽기 전용 기본값은 적용하지 않음. 토큰으로 데이터를 변경하는 요청도 하고, superadmin 의 토큰은 superadmin 의 전체 권한을 가짐 |
+| 개수 | | 사용자별 토큰 개수 제한 |
+| 종류 | `personal`. `kind` column 이 `cli` 값을 받을 수 있음 | CLI 토큰 발급 |
+| 사용 기록 | `last_used_at` 을 기록하는 간격은 서버 설정(기본 1분) | |
+| 이름 | 사용자 안에서 취소하지 않은 토큰끼리 유일. 만료된 토큰도 취소하기 전에는 이름을 차지함 | |
+
+운영 DB 의 migration 은 `manager migrate up` 으로 적용합니다. 동시에 실행한 명령은 DB 의 advisory lock 으로 차례대로 적용하고, 대기는 `--lock-wait`(기본 30분)까지이며 그때까지 lock 을 얻지 못하면 실패합니다. 일부 migration 은 Manager 와 Worker 를 멈춘 상태에서 적용해야 하며 `migrations/AGENTS.md` 를 따릅니다.
 
 ## 참고
 

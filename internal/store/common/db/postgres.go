@@ -107,6 +107,15 @@ func (o Options) Complete() (Config, error) {
 	return c, nil
 }
 
+// DirectConnConfig returns the connection config of the direct URL (`ListenURL`, else `URL`): the
+// connection of a session that must not go through a connection pooler, such as the migrations.
+func (c Config) DirectConnConfig() (*pgx.ConnConfig, error) {
+	if c.listen == nil {
+		return nil, errors.New("postgres config is not completed")
+	}
+	return c.listen.Copy(), nil
+}
+
 // Open opens the connection pool. It does not connect until the first use, so an
 // unreachable server shows up as the error of the first query.
 func Open(ctx context.Context, c Config) (*pgxpool.Pool, error) {

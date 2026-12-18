@@ -151,3 +151,20 @@ func SlotConnects(s *Server) (unbuilt, built map[string]error) {
 	}
 	return unbuilt, built
 }
+
+// Streams are what a command run for the tests takes from the operating system.
+type Streams struct {
+	Getenv         func(string) string
+	Stdout, Stderr io.Writer
+}
+
+// RunToken is runToken for the tests: it reads the flags in args with the environment of st and
+// returns the exit code.
+func RunToken(ctx context.Context, args []string, st Streams) int {
+	return runToken(ctx, args, tokenProcess{getenv: st.Getenv, stdout: st.Stdout, stderr: st.Stderr, now: time.Now})
+}
+
+// RunMigrate is runMigrate for the tests.
+func RunMigrate(ctx context.Context, args []string, st Streams) int {
+	return runMigrate(ctx, args, migrateProcess{getenv: st.Getenv, stdout: st.Stdout, stderr: st.Stderr})
+}

@@ -30,6 +30,7 @@ const (
 	defaultShutdownTimeout   = 30 * time.Second
 	defaultReadHeaderTimeout = 10 * time.Second
 	maxNodeWait              = 100 * time.Millisecond
+	defaultLastUsedInterval  = time.Minute
 )
 
 // Options is the input of the manager. Complete fills the defaults and checks it.
@@ -50,8 +51,12 @@ type Options struct {
 	// EntityExtensionReloadInterval is the period of the reload of the entity extension
 	// states that does not wait for a notification. Zero means 30s.
 	EntityExtensionReloadInterval time.Duration
-	// Authenticator identifies the caller of an /api request. Nil rejects every
-	// /api request with 401, except the paths the slots list as open.
+	// LastUsedInterval is the shortest time between two records of the last use of a user token.
+	// Zero means 1 minute.
+	LastUsedInterval time.Duration
+	// Authenticator identifies the caller of an /api request. Nil means the tokens the server
+	// issued (`manager token issue`, `Authorization: Bearer <token>`); a request with no valid
+	// token is rejected with 401, except the paths the slots list as open.
 	Authenticator middleware.Authenticator
 	// SecretEncryption configures the encryption of the secret columns. The zero value
 	// stores plaintext.
@@ -81,6 +86,7 @@ type Completed struct {
 	wakeupInterval    time.Duration
 	extReloadInterval time.Duration
 	authenticator     middleware.Authenticator
+	lastUsedInterval  time.Duration
 	secrets           *secret.Pool
 	metrics           metricpresetservice.MetricStore
 	artifactStorage   string
@@ -120,6 +126,12 @@ func (o Options) Complete() (Completed, error) {
 	if o.EntityExtensionReloadInterval < 0 {
 		return Completed{}, fmt.Errorf("entity extension reload interval must not be negative: %s", o.EntityExtensionReloadInterval)
 	}
+	if o.LastUsedInterval < 0 {
+		return Completed{}, fmt.Errorf("last used interval must not be negative: %s", o.LastUsedInterval)
+	}
+	if o.LastUsedInterval == 0 {
+		o.LastUsedInterval = defaultLastUsedInterval
+	}
 	if o.NodeWait == 0 {
 		o.NodeWait = resolver.DefaultNodeWait
 	}
@@ -152,6 +164,7 @@ func (o Options) Complete() (Completed, error) {
 		wakeupInterval:    o.WakeupInterval,
 		extReloadInterval: o.EntityExtensionReloadInterval,
 		authenticator:     o.Authenticator,
+		lastUsedInterval:  o.LastUsedInterval,
 		secrets:           secrets,
 		metrics:           metrics,
 		artifactStorage:   o.ArtifactStorage,
@@ -182,6 +195,8 @@ type Server struct {
 	stores  stores
 	handler http.Handler
 	auth    middleware.Authenticator
+	// lastUsedInterval is the shortest time between two records of the last use of a user token.
+	lastUsedInterval time.Duration
 	// nodeWait is the wait of the GraphQL node loaders.
 	nodeWait time.Duration
 	// secrets encrypts and decrypts the secret columns of the stores.
@@ -222,6 +237,7 @@ func New(ctx context.Context, c Completed) (*Server, error) {
 		extReloadInterval: c.extReloadInterval,
 		reader:            newPositionReader(pools, writePositions),
 		auth:              c.authenticator,
+		lastUsedInterval:  c.lastUsedInterval,
 		nodeWait:          c.nodeWait,
 		secrets:           c.secrets,
 		metrics:           c.metrics,
@@ -296,7 +312,14 @@ func (s *Server) Start(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("build the entity extension listener: %w", err)
 	}
-	s.handler, err = newHandler(s.stores, s.auth, s.reader, resolver.Options{NodeWait: s.nodeWait})
+	auth := s.auth
+	if auth == nil {
+		auth, err = s.stores.bearerAuthenticator(time.Now, s.lastUsedInterval)
+		if err != nil {
+			return fmt.Errorf("build the authenticator: %w", err)
+		}
+	}
+	s.handler, err = newHandler(s.stores, auth, s.reader, resolver.Options{NodeWait: s.nodeWait})
 	if err != nil {
 		return fmt.Errorf("build the handler: %w", err)
 	}

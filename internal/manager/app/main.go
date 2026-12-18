@@ -98,6 +98,20 @@ type parsedOptions struct {
 // parseOptionsRest is parseOptions that also returns the arguments after the flags, and prints
 // usage before the flags on -h when it is not empty.
 func parseOptionsRest(args []string, getenv func(string) string, stderr io.Writer, usage string) (parsedOptions, error) {
+	return parseOptionsWith(args, getenv, stderr, commandFlags{usage: usage})
+}
+
+// commandFlags is what a command adds to the flags of the server: the usage line printed before
+// the flags on -h when it is not empty, and extra, which adds the flags of the command to the
+// flag set before the arguments are parsed.
+type commandFlags struct {
+	usage string
+	extra func(*flag.FlagSet)
+}
+
+// parseOptionsWith is parseOptionsRest for a command with flags of its own.
+func parseOptionsWith(args []string, getenv func(string) string, stderr io.Writer, cmd commandFlags) (parsedOptions, error) {
+	usage, extra := cmd.usage, cmd.extra
 	var o Options
 	fs := flag.NewFlagSet("manager", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -125,6 +139,9 @@ func parseOptionsRest(args []string, getenv func(string) string, stderr io.Write
 	fs.StringVar(&o.MetricStoreURL, "metric-store-url", getenv("BACKEND_AI_METRIC_STORE_URL"), "Prometheus query API address of the metric preset runs (env BACKEND_AI_METRIC_STORE_URL)")
 	proxiesFile := fs.String("storage-proxies-file", getenv("BACKEND_AI_STORAGE_PROXIES_FILE"), "JSON file of the Storage Proxies and their file token keys (env BACKEND_AI_STORAGE_PROXIES_FILE)")
 	secretFile := fs.String("secret-encryption-file", getenv("BACKEND_AI_SECRET_ENCRYPTION_FILE"), "JSON file of the secret-encryption section (env BACKEND_AI_SECRET_ENCRYPTION_FILE)")
+	if extra != nil {
+		extra(fs)
+	}
 	if err := fs.Parse(args); err != nil {
 		return parsedOptions{}, err
 	}

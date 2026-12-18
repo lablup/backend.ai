@@ -190,6 +190,7 @@ func newSlots() []slot {
 		&systemSessionEnvironSlot{},
 		&userFairShareSlot{},
 		&userSlot{},
+		&userTokenSlot{},
 		&userUsageBucketSlot{},
 		&vFolderAutoMountSlot{},
 		&vFolderSlot{},
