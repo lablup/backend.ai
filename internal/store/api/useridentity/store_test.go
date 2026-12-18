@@ -944,7 +944,7 @@ func TestAFailureOfTheCreationIsDeniedOnlyWhenTheStoreRejectedTheInput(t *testin
 		internal bool
 	}{
 		"invalid input":    {err: errcode.NewEntity(user.Type(), errcode.Create, errcode.InvalidInput), want: useridentity.ErrDenied},
-		"conflict":         {err: errcode.NewEntity(user.Type(), errcode.Create, errcode.Conflict), want: useridentity.ErrDenied},
+		"conflict":         {err: errcode.NewEntity(user.Type(), errcode.Create, errcode.Conflict), want: useridentity.ErrConflict},
 		"not found":        {err: errcode.NewEntity(user.Type(), errcode.Create, errcode.NotFound), want: useridentity.ErrDenied},
 		"a database error": {err: errors.New("connection reset"), internal: true},
 	} {

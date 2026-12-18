@@ -110,14 +110,15 @@ func (w *resolveWrite) trustedEmail(ctx context.Context, tx pgx.Tx, p useridenti
 		return outcome{}, err
 	}
 	m := member{p: p, id: id, user: owner, domain: acc.DomainID}
-	if err := s.link(ctx, tx, m); err != nil {
+	row, err := s.link(ctx, tx, m)
+	if err != nil {
 		return outcome{}, err
 	}
 	synced, err := s.sync(ctx, tx, m)
 	if err != nil {
 		return outcome{}, err
 	}
-	return outcome{result: useridentity.Result{Kind: useridentity.KindLinked, UserID: owner}, audits: append([]pipeline.LoginAudit{linkAudit(m)}, synced...)}, nil
+	return outcome{result: useridentity.Result{Kind: useridentity.KindLinked, UserID: owner}, audits: append([]pipeline.LoginAudit{linkAudit(m, row)}, synced...)}, nil
 }
 
 // create makes the user of a first login. A username or an email that belongs to a user is a
@@ -146,7 +147,7 @@ func (w *resolveWrite) create(ctx context.Context, tx pgx.Tx, p useridentity.Pro
 		return outcome{}, refused(err)
 	}
 	m := member{p: p, id: id, user: u.ID, domain: u.DomainID}
-	if err := s.link(ctx, tx, m); err != nil {
+	if _, err := s.link(ctx, tx, m); err != nil {
 		return outcome{}, err
 	}
 	synced, err := s.sync(ctx, tx, m)
@@ -160,14 +161,15 @@ func (w *resolveWrite) create(ctx context.Context, tx pgx.Tx, p useridentity.Pro
 	}, nil
 }
 
-// refused is the error of the creation of the user: a unique violation is ErrConflict. A
-// rejection of the input (InvalidInput, NotFound, Conflict: a domain that is not ready, a value
+// refused is the error of the creation of the user: a unique violation and a Conflict are
+// ErrConflict. A rejection of the input (InvalidInput, NotFound: a domain that is not ready, a value
 // that does not fit) is ErrDenied with the reason in the message. Any other is an internal failure.
 func refused(err error) error {
-	switch {
-	case db.UniqueViolated(err):
+	if errcode.IsConflict(err) || db.UniqueViolated(err) {
 		return useridentity.ErrConflict
-	case db.Rejected(err):
+	}
+	switch {
+	case errcode.IsRejection(err):
 		return fmt.Errorf("%w: %v", useridentity.ErrDenied, err)
 	}
 	return errcode.NewEntity(user.Type(), errcode.Create, errcode.Internal).Wrap(err)
@@ -240,10 +242,11 @@ func (w *linkWrite) Write(ctx context.Context, tx pgx.Tx) (outcome, error) {
 	if err := acc.CheckLinkable(); err != nil {
 		return outcome{}, err
 	}
-	if err := s.link(ctx, tx, m); err != nil {
+	row, err := s.link(ctx, tx, m)
+	if err != nil {
 		return outcome{}, err
 	}
-	return w.done(ctx, tx, m, outcome{result: useridentity.Result{Kind: useridentity.KindLinked}, audits: []pipeline.LoginAudit{linkAudit(m)}})
+	return w.done(ctx, tx, m, outcome{result: useridentity.Result{Kind: useridentity.KindLinked}, audits: []pipeline.LoginAudit{linkAudit(m, row)}})
 }
 
 // again is a Link of an identity that is linked already: to the same user it is a login, to

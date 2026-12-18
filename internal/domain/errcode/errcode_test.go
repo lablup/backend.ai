@@ -80,3 +80,23 @@ func TestAsAndWrap(t *testing.T) {
 		t.Fatalf("Error() = %q", got)
 	}
 }
+
+func TestIsRejection(t *testing.T) {
+	for _, tc := range []struct {
+		kind errcode.Kind
+		want bool
+	}{
+		{errcode.InvalidInput, true}, {errcode.NotFound, true}, {errcode.Conflict, true},
+		{errcode.Internal, false}, {errcode.Forbidden, false},
+	} {
+		if got := errcode.IsRejection(errcode.NewEntity("user", errcode.Create, tc.kind)); got != tc.want {
+			t.Errorf("IsRejection(%s) = %v, want %v", tc.kind, got, tc.want)
+		}
+	}
+	if errcode.IsRejection(errors.New("plain")) {
+		t.Error("an error that is not an Error is not a rejection")
+	}
+	if !errcode.IsConflict(errcode.NewEntity("user", errcode.Create, errcode.Conflict)) || errcode.IsConflict(errors.New("plain")) {
+		t.Error("IsConflict does not match the kind Conflict alone")
+	}
+}

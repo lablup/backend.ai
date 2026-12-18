@@ -215,29 +215,29 @@ func (s *Store) token(ctx context.Context, row uuid.UUID, plain string) (pgtype.
 	return pgtype.Text{String: enc, Valid: true}, nil
 }
 
-// link writes the identity of the user.
-func (s *Store) link(ctx context.Context, tx pgx.Tx, m member) error {
+// link writes the identity of the user and returns the id of its row.
+func (s *Store) link(ctx context.Context, tx pgx.Tx, m member) (uuid.UUID, error) {
 	row, err := uuid.NewV7()
 	if err != nil {
-		return fmt.Errorf("make the id of the identity: %w", err)
+		return uuid.Nil, fmt.Errorf("make the id of the identity: %w", err)
 	}
 	token, err := s.token(ctx, row, m.id.RefreshToken)
 	if err != nil {
-		return err
+		return uuid.Nil, err
 	}
 	err = s.q.InsertUserIdentity(ctx, tx, sqlgen.InsertUserIdentityParams{
 		ID: row, AuthProviderID: m.p.ID, Issuer: m.id.Issuer, Subject: m.id.Subject, UserID: m.user, RefreshToken: token,
 	})
-	return fail(err, identityType(), errcode.Create)
+	return row, fail(err, identityType(), errcode.Create)
 }
 
 // linkAudit is the entry of the link of an identity to a user.
-func linkAudit(m member) pipeline.LoginAudit {
+func linkAudit(m member, row uuid.UUID) pipeline.LoginAudit {
 	return pipeline.LoginAudit{
 		Operation: user.UpdateOperation().Operation,
 		Kind:      audit.KindSingleEntity,
 		Targets:   []entity.RuntimeID{m.user.Runtime()},
-		Detail:    fmt.Sprintf("linked an identity of the login method instance %s, issuer %s, subject %s", m.p.Slug, m.id.Issuer, m.id.Subject),
+		Detail:    fmt.Sprintf("linked the identity %s of the login method instance %s", row, m.p.Slug),
 	}
 }
 
