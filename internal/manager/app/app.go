@@ -11,6 +11,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/middleware"
+	"github.com/lablup/backend.ai/internal/domain/login"
 	"github.com/lablup/backend.ai/internal/domain/registryclient"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/routine"
@@ -293,7 +294,7 @@ func (s *Server) Start(ctx context.Context) error {
 	}
 	s.stores, err = newStores(storeDeps{
 		pools: s.pools, gate: s.gate, positions: s.positions, wake: s.wakeup,
-		registries: regs.switchables(), authKinds: regs.authProvider, entityExtNotifier: s.entityExtNotifier,
+		registries: regs.switchables(), authKinds: regs.authProvider, authEnv: newAuthEnv(), entityExtNotifier: s.entityExtNotifier,
 		secrets: s.secrets, metrics: s.metrics,
 		storageProxies: s.storageProxies,
 		registry:       s.registry,
@@ -311,7 +312,7 @@ func (s *Server) Start(ctx context.Context) error {
 	}
 	auth := s.auth
 	if auth == nil {
-		auth, err = s.stores.authenticator(time.Now, s.lastUsedInterval)
+		auth, err = s.stores.authenticator(time.Now, s.lastUsedInterval, login.DefaultOptions().SessionIdleLimit)
 		if err != nil {
 			return fmt.Errorf("build the authenticator: %w", err)
 		}

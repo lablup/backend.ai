@@ -1,7 +1,9 @@
-package loginflow_test
+package loginservice_test
 
 import (
 	"crypto/rand"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/google/uuid"
@@ -283,5 +285,50 @@ func TestLoginOptionsListThePasswordForm(t *testing.T) {
 	options, err := w.flow.LoginOptions(w.ctx())
 	if err != nil || len(options) != 1 || options[0].Slug != "password" || options[0].Redirect {
 		t.Fatalf("options = %+v, %v", options, err)
+	}
+}
+
+func TestWhileThePasswordInstanceIsDisabledAnInactiveUserIs401(t *testing.T) {
+	w := newWorld(t)
+	w.store.instances[0].Enabled = false
+	w.addUser(t, "off", "secret", func(f *login.Facts) { f.Active = false })
+	_, err := w.flow.Login(w.ctx(), login.Input{Slug: "password", Username: "off", Password: "secret"})
+	if kindOf(t, err) != errcode.Unauthorized {
+		t.Fatalf("kind = %q, want unauthorized (%v)", kindOf(t, err), err)
+	}
+}
+
+func TestAUsernameWithANULCharacterIs401(t *testing.T) {
+	w := newWorld(t)
+	_, err := w.flow.Login(w.ctx(), login.Input{Slug: "password", Username: "al\x00ice", Password: "secret"})
+	if kindOf(t, err) != errcode.Unauthorized {
+		t.Fatalf("kind = %q, want unauthorized (%v)", kindOf(t, err), err)
+	}
+}
+
+func TestOfTwoContinuesOfOneChallengeOnlyOneSucceeds(t *testing.T) {
+	w := newWorld(t)
+	w.addUser(t, "alice", "secret", func(f *login.Facts) { f.NeedPasswordChange = true })
+	first, err := w.flow.Login(w.ctx(), login.Input{Slug: "password", Username: "alice", Password: "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const callers = 8
+	next := "better"
+	var (
+		wg        sync.WaitGroup
+		succeeded atomic.Int32
+	)
+	for range callers {
+		wg.Go(func() {
+			in := login.ContinueInput{Challenge: first.Step.Challenge, NewPassword: &next}
+			if got, err := w.flow.Continue(w.ctx(), in, first.Start.Value); err == nil && got.Session != nil {
+				succeeded.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	if succeeded.Load() != 1 {
+		t.Fatalf("%d continues succeeded, want 1", succeeded.Load())
 	}
 }

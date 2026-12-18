@@ -66,7 +66,10 @@ type storeDeps struct {
 	// registries are the entity extension registries of the entity kinds.
 	registries []entityext.Switchable
 	// authKinds holds the login method kinds; the auth slot registers the built-in kind in it.
-	authKinds         *authplugin.Registry
+	authKinds *authplugin.Registry
+	// authEnv is what a login method plugin reaches outside itself (authEnv in auth.go). The
+	// resolver of an external identity joins these deps with the external identity Story.
+	authEnv           authplugin.Env
 	entityExtNotifier *wakeup.Notifier
 	// secrets encrypts and decrypts the secret columns: a store with one takes it in its Deps
 	// and builds its columns with secretcol.New(pool, col).

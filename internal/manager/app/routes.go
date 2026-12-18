@@ -144,7 +144,7 @@ func (p apiParts) check() error {
 }
 
 // skipsOriginCheck is true for the callbacks and the back-channel logout of a login method: the
-// IdP calls them, and the state and the login-start cookie verify them.
+// IdP calls them with a form, and the state and the login-start cookie verify them.
 func skipsOriginCheck(r *http.Request) bool {
 	return strings.HasPrefix(r.URL.Path, apiPrefix+"/v2/auth/redirect/")
 }
@@ -200,7 +200,7 @@ func apiHandler(p apiParts) http.Handler {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		problem.Write(w, r, errcode.NewSystem("route", "dispatch", errcode.NotFound).WithMsg("no such route"))
 	})
-	chain := []middleware.Middleware{middleware.RequestID, middleware.ClientIP(nil), middleware.Log, middleware.Recover, middleware.OriginCheck(authrest.SessionCookieName, skipsOriginCheck), p.authentication()}
+	chain := []middleware.Middleware{middleware.RequestID, middleware.ClientIP(nil), middleware.Log, middleware.Recover, middleware.RejectCookieWithBearer(authrest.SessionCookieName), middleware.OriginCheck(skipsOriginCheck), middleware.RequireJSON(skipsOriginCheck), p.authentication()}
 	if p.positions != nil {
 		chain = append(chain, middleware.WritePositions(p.positions))
 	}

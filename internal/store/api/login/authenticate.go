@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/login"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -15,30 +17,30 @@ import (
 // LookupSession reads the session of a token hash and its user on the primary, so a revoke
 // applies to the next request. The bool is false when no such session exists.
 func (s *Store) LookupSession(ctx context.Context, tokenHash []byte) (login.SessionCredential, bool, error) {
-	rows, err := s.q.LookupLoginSessionByToken(ctx, s.pools.Primary(), tokenHash)
-	if err != nil {
-		return login.SessionCredential{}, false, fmt.Errorf("login store: read a session: %w", err)
-	}
-	if len(rows) == 0 {
-		return login.SessionCredential{}, false, nil
-	}
-	r := rows[0]
-	return login.SessionCredential{
-		ID: sessionID(r.ID), UserID: r.UserID, Active: r.SessionActive, ExpiresAt: r.ExpiresAt.Time,
-		LastAccessedAt: timePtr(r.LastAccessedAt), UserRole: r.Role, DomainID: r.DomainID, UserActive: r.UserActive.Bool,
-	}, true, nil
+	r, err := read(ctx, s, "read a session", func(ctx context.Context, tx pgx.Tx) (found[login.SessionCredential], error) {
+		rows, err := s.q.LookupLoginSessionByToken(ctx, tx, tokenHash)
+		if err != nil || len(rows) == 0 {
+			return found[login.SessionCredential]{}, err
+		}
+		r := rows[0]
+		return found[login.SessionCredential]{ok: true, v: login.SessionCredential{
+			ID: sessionID(r.ID), UserID: r.UserID, Active: r.SessionActive, ExpiresAt: r.ExpiresAt.Time,
+			LastAccessedAt: timePtr(r.LastAccessedAt), UserRole: r.Role, DomainID: r.DomainID, UserActive: r.UserActive.Bool,
+			CreatedAt: r.CreatedAt.Time,
+		}}, nil
+	})
+	return r.v, r.ok, err
 }
 
 // TouchSession records the last access of an active session at now unless it was recorded in the
 // last minInterval.
 func (s *Store) TouchSession(ctx context.Context, id entity.LoginSessionID, now time.Time, minInterval time.Duration) error {
-	err := s.q.TouchLoginSession(ctx, s.pools.Primary(), sqlgen.TouchLoginSessionParams{
-		Now: timestamp(now), ID: id.UUID(), Before: timestamp(now.Add(-minInterval)),
+	_, err := write(ctx, s, "record the access of a session", func(ctx context.Context, tx pgx.Tx) (struct{}, error) {
+		return struct{}{}, s.q.TouchLoginSession(ctx, tx, sqlgen.TouchLoginSessionParams{
+			Now: timestamp(now), ID: id.UUID(), Before: timestamp(now.Add(-minInterval)),
+		})
 	})
-	if err != nil {
-		return fmt.Errorf("login store: record the access of a session: %w", err)
-	}
-	return nil
+	return err
 }
 
 // SystemRole maps the role of the user of a session, the value of users.role. An admin has no

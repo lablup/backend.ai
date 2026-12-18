@@ -7,7 +7,6 @@ import (
 	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
-	"github.com/lablup/backend.ai/internal/api/authapi"
 	"github.com/lablup/backend.ai/internal/api/httpctx"
 	"github.com/lablup/backend.ai/internal/api/rest/auth/gen"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
@@ -27,11 +26,11 @@ import (
 // (ExpiredSessionCookie, ExpiredStartCookie), and gives a redirect plugin the raw httpctx.Query
 // and httpctx.PostForm.
 type Handler struct {
-	ops authapi.Ops
+	ops Ops
 }
 
 // Mount registers the routes of the tag on mux below baseURL.
-func Mount(mux *http.ServeMux, baseURL string, ops authapi.Ops, v *validate.Validator) {
+func Mount(mux *http.ServeMux, baseURL string, ops Ops, v *validate.Validator) {
 	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: ops}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  problem.RequestError,
 		ResponseErrorHandlerFunc: problem.ResponseError,

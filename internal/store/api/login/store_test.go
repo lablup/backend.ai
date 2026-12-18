@@ -13,13 +13,14 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/login"
 	loginstore "github.com/lablup/backend.ai/internal/store/api/login"
+	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
 func newStore(t *testing.T) (*loginstore.Store, *pgxpool.Pool) {
 	t.Helper()
 	pool := dbtest.New(t)
-	s, err := loginstore.New(loginstore.Deps{Pools: db.NewPools(pool, nil, nil, "")})
+	s, err := loginstore.New(loginstore.Deps{Pools: db.NewPools(pool, nil, nil, ""), Positions: writepos.New()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -282,7 +283,7 @@ func TestLookupSessionReadsTheSessionAndRecordsTheAccess(t *testing.T) {
 		t.Fatalf("complete = %+v, %v", done, err)
 	}
 	cred, ok, err := s.LookupSession(t.Context(), token.Hash)
-	if err != nil || !ok || cred.UserID != user || !cred.Active || !cred.UserActive || cred.LastAccessedAt != nil || !cred.Valid(now) {
+	if err != nil || !ok || cred.UserID != user || !cred.Active || !cred.UserActive || cred.LastAccessedAt != nil || !cred.Valid(now, login.DefaultSessionIdleLimit) {
 		t.Fatalf("cred = %+v, %v, %v", cred, ok, err)
 	}
 	if err := s.TouchSession(t.Context(), cred.ID, now, time.Minute); err != nil {
@@ -296,10 +297,29 @@ func TestLookupSessionReadsTheSessionAndRecordsTheAccess(t *testing.T) {
 		t.Fatalf("revoke = %v, %v", revoked, err)
 	}
 	cred, _, _ = s.LookupSession(t.Context(), token.Hash)
-	if cred.Valid(now) {
+	if cred.Valid(now, login.DefaultSessionIdleLimit) {
 		t.Error("a revoked session is valid")
 	}
 	if _, ok, _ := s.LookupSession(t.Context(), secret(t)); ok {
 		t.Error("an unknown token was found")
+	}
+}
+
+func TestAPasswordChangeWritesAHistoryRowWithNoOtherSession(t *testing.T) {
+	s, pool := newStore(t)
+	user := insertUser(t, pool, unique(), nil)
+	inst := provider(t, s)
+	now := time.Now()
+	newHash := "pbkdf2_sha256$1$aa$cc"
+	done, err := s.Complete(t.Context(), login.Completion{
+		UserID: user, ProviderID: inst.ID, Now: now, SessionTokenHash: secret(t), SessionExpiresAt: now.Add(time.Hour), NewPasswordHash: &newHash,
+	})
+	if err != nil || !done.Created {
+		t.Fatalf("complete = %+v, %v", done, err)
+	}
+	var n int
+	err = pool.QueryRow(t.Context(), `SELECT count(*) FROM login_history WHERE user_id = $1 AND result = 'revoked_by_user' AND fail_reason = 'password changed'`, user.UUID()).Scan(&n)
+	if err != nil || n != 1 {
+		t.Errorf("password change rows = %d, %v; want 1", n, err)
 	}
 }

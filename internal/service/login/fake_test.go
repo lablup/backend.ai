@@ -1,4 +1,4 @@
-package loginflow_test
+package loginservice_test
 
 import (
 	"context"
@@ -18,7 +18,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/login"
 	"github.com/lablup/backend.ai/internal/domain/loginfailure"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
-	"github.com/lablup/backend.ai/internal/loginflow"
+	loginservice "github.com/lablup/backend.ai/internal/service/login"
 )
 
 // hashOf makes a stored password with one round, so the tests do not pay for the real work.
@@ -282,7 +282,7 @@ func (f *fakeFailures) Clear(_ context.Context, k loginfailure.Key) error {
 
 // world is a Flow over the fakes with a password instance and users.
 type world struct {
-	flow     *loginflow.Flow
+	flow     *loginservice.Flow
 	store    *fakeStore
 	failures *fakeFailures
 	env      authplugintest.Env
@@ -297,7 +297,7 @@ func newWorld(t *testing.T) *world {
 	env := authplugintest.NewEnv()
 	store := newFakeStore(env.Clock.Now)
 	failures := &fakeFailures{counts: map[string]int{}, limit: failureLimit}
-	reg := authplugintest.Register(t, loginflow.NewPasswordProvider(store))
+	reg := authplugintest.Register(t, loginservice.NewPasswordProvider(store))
 	settings, err := entityext.NewSettings([]byte(`{}`))
 	if err != nil {
 		t.Fatal(err)
@@ -305,7 +305,7 @@ func newWorld(t *testing.T) *world {
 	store.instances = []login.Instance{{
 		ID: entity.NewID[entity.AuthProviderKind](uuid.Must(uuid.NewV7())), Slug: "password", Name: "Password", Kind: "password", Enabled: true, Settings: settings,
 	}}
-	flow, err := loginflow.New(loginflow.Deps{
+	flow, err := loginservice.New(loginservice.Deps{
 		Store: store, Failures: failures, Registry: reg, Env: env.Env, Hasher: fakeHasher{t}, Options: login.DefaultOptions(),
 	})
 	if err != nil {

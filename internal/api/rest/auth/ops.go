@@ -1,5 +1,4 @@
-// Package authapi holds the operations of the login the REST handler of `/v2/auth` calls.
-package authapi
+package authrest
 
 import (
 	"context"

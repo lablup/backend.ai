@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -15,19 +16,22 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/login"
 	"github.com/lablup/backend.ai/internal/store/api/login/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
+	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
 // Deps are the objects the app builds once and shares with the other stores.
 type Deps struct {
 	Pools *db.Pools
+	// Positions records the write position of a user whose data a login changed.
+	Positions *writepos.Recorder
 }
 
 // Store runs the operations of the login. Build it with New.
 type Store struct {
-	pools *db.Pools
-	env   pipeline.Env
-	q     *sqlgen.Queries
+	env pipeline.Env
+	pos *writepos.Recorder
+	q   *sqlgen.Queries
 }
 
 // New returns the Store.
@@ -35,7 +39,16 @@ func New(d Deps) (*Store, error) {
 	if d.Pools == nil {
 		return nil, errors.New("login store: Pools is required")
 	}
-	return &Store{pools: d.Pools, env: pipeline.Env{Pools: d.Pools}, q: sqlgen.New()}, nil
+	if d.Positions == nil {
+		return nil, errors.New("login store: Positions is required")
+	}
+	return &Store{env: pipeline.Env{Pools: d.Pools}, pos: d.Positions, q: sqlgen.New()}, nil
+}
+
+// found is the result of a read that may match no row.
+type found[T any] struct {
+	v  T
+	ok bool
 }
 
 func timestamp(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
@@ -87,51 +100,47 @@ func instanceOf[R instanceRow](r R) (login.Instance, error) {
 
 // Instances lists the instances that are enabled, in the order of their rank.
 func (s *Store) Instances(ctx context.Context) ([]login.Instance, error) {
-	rows, err := s.q.ListEnabledAuthProviders(ctx, s.pools.Primary())
-	if err != nil {
-		return nil, fmt.Errorf("login store: list the instances: %w", err)
-	}
-	out := make([]login.Instance, 0, len(rows))
-	for _, r := range rows {
-		inst, err := instanceOf(r)
+	return read(ctx, s, "list the instances", func(ctx context.Context, tx pgx.Tx) ([]login.Instance, error) {
+		rows, err := s.q.ListEnabledAuthProviders(ctx, tx)
 		if err != nil {
-			return nil, fmt.Errorf("login store: %w", err)
+			return nil, err
 		}
-		out = append(out, inst)
-	}
-	return out, nil
+		out := make([]login.Instance, 0, len(rows))
+		for _, r := range rows {
+			inst, err := instanceOf(r)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, inst)
+		}
+		return out, nil
+	})
 }
 
 // InstanceBySlug reads an instance, enabled or not.
 func (s *Store) InstanceBySlug(ctx context.Context, slug string) (login.Instance, bool, error) {
-	rows, err := s.q.LookupAuthProviderBySlug(ctx, s.pools.Primary(), slug)
-	if err != nil {
-		return login.Instance{}, false, fmt.Errorf("login store: read an instance: %w", err)
-	}
-	if len(rows) == 0 {
-		return login.Instance{}, false, nil
-	}
-	inst, err := instanceOf(rows[0])
-	if err != nil {
-		return login.Instance{}, false, fmt.Errorf("login store: %w", err)
-	}
-	return inst, true, nil
+	r, err := read(ctx, s, "read an instance", func(ctx context.Context, tx pgx.Tx) (found[login.Instance], error) {
+		rows, err := s.q.LookupAuthProviderBySlug(ctx, tx, slug)
+		if err != nil || len(rows) == 0 {
+			return found[login.Instance]{}, err
+		}
+		inst, err := instanceOf(rows[0])
+		return found[login.Instance]{v: inst, ok: true}, err
+	})
+	return r.v, r.ok, err
 }
 
 // InstanceByID reads an instance, enabled or not.
 func (s *Store) InstanceByID(ctx context.Context, id entity.AuthProviderID) (login.Instance, bool, error) {
-	rows, err := s.q.LookupAuthProviderByID(ctx, s.pools.Primary(), id)
-	if err != nil {
-		return login.Instance{}, false, fmt.Errorf("login store: read an instance: %w", err)
-	}
-	if len(rows) == 0 {
-		return login.Instance{}, false, nil
-	}
-	inst, err := instanceOf(rows[0])
-	if err != nil {
-		return login.Instance{}, false, fmt.Errorf("login store: %w", err)
-	}
-	return inst, true, nil
+	r, err := read(ctx, s, "read an instance", func(ctx context.Context, tx pgx.Tx) (found[login.Instance], error) {
+		rows, err := s.q.LookupAuthProviderByID(ctx, tx, id)
+		if err != nil || len(rows) == 0 {
+			return found[login.Instance]{}, err
+		}
+		inst, err := instanceOf(rows[0])
+		return found[login.Instance]{v: inst, ok: true}, err
+	})
+	return r.v, r.ok, err
 }
 
 type userRow interface {
@@ -158,24 +167,24 @@ func factsOf[R userRow](r R) login.Facts {
 // UserByName reads the user whose email or username is name, compared as it is stored. The email
 // wins when two users match.
 func (s *Store) UserByName(ctx context.Context, name string) (login.Facts, bool, error) {
-	rows, err := s.q.LookupLoginUserByName(ctx, s.pools.Primary(), name)
-	if err != nil {
-		return login.Facts{}, false, fmt.Errorf("login store: read a user by name: %w", err)
-	}
-	if len(rows) == 0 {
-		return login.Facts{}, false, nil
-	}
-	return factsOf(rows[0]), true, nil
+	r, err := read(ctx, s, "read a user by name", func(ctx context.Context, tx pgx.Tx) (found[login.Facts], error) {
+		rows, err := s.q.LookupLoginUserByName(ctx, tx, name)
+		if err != nil || len(rows) == 0 {
+			return found[login.Facts]{}, err
+		}
+		return found[login.Facts]{v: factsOf(rows[0]), ok: true}, nil
+	})
+	return r.v, r.ok, err
 }
 
 // UserByID reads a user.
 func (s *Store) UserByID(ctx context.Context, id entity.UserID) (login.Facts, bool, error) {
-	rows, err := s.q.LookupLoginUserByID(ctx, s.pools.Primary(), id)
-	if err != nil {
-		return login.Facts{}, false, fmt.Errorf("login store: read a user: %w", err)
-	}
-	if len(rows) == 0 {
-		return login.Facts{}, false, nil
-	}
-	return factsOf(rows[0]), true, nil
+	r, err := read(ctx, s, "read a user", func(ctx context.Context, tx pgx.Tx) (found[login.Facts], error) {
+		rows, err := s.q.LookupLoginUserByID(ctx, tx, id)
+		if err != nil || len(rows) == 0 {
+			return found[login.Facts]{}, err
+		}
+		return found[login.Facts]{v: factsOf(rows[0]), ok: true}, nil
+	})
+	return r.v, r.ok, err
 }

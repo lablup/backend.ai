@@ -2,7 +2,6 @@ package loginstore
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -10,36 +9,25 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/login"
 	"github.com/lablup/backend.ai/internal/store/api/login/internal/sqlgen"
-	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 )
 
 // IssueChallenge stores a challenge. The challenges of the same login-start cookie are removed
 // first, so one login has one challenge, and so are the expired ones.
 func (s *Store) IssueChallenge(ctx context.Context, c login.NewChallenge) error {
-	_, err := pipeline.WriteAsWorker(ctx, s.env, issueChallenge{s: s, c: c})
-	if err != nil {
-		return fmt.Errorf("login store: issue a challenge: %w", err)
-	}
-	return nil
-}
-
-type issueChallenge struct {
-	s *Store
-	c login.NewChallenge
-}
-
-func (w issueChallenge) Write(ctx context.Context, tx pgx.Tx) (struct{}, error) {
-	if err := w.s.q.DeleteExpiredLoginChallenges(ctx, tx, timestamp(w.c.CreatedAt)); err != nil {
-		return struct{}{}, err
-	}
-	if err := w.s.q.DeleteLoginChallengesOfStartCookie(ctx, tx, w.c.StartCookieHash); err != nil {
-		return struct{}{}, err
-	}
-	user := w.c.UserID
-	return struct{}{}, w.s.q.CreateLoginChallenge(ctx, tx, sqlgen.CreateLoginChallengeParams{
-		TokenHash: w.c.TokenHash, StartCookieHash: w.c.StartCookieHash, AuthProviderID: w.c.ProviderID,
-		UserID: &user, Status: string(w.c.Status), CreatedAt: timestamp(w.c.CreatedAt), ExpiresAt: timestamp(w.c.ExpiresAt),
+	_, err := write(ctx, s, "issue a challenge", func(ctx context.Context, tx pgx.Tx) (struct{}, error) {
+		if err := s.q.DeleteExpiredLoginChallenges(ctx, tx, timestamp(c.CreatedAt)); err != nil {
+			return struct{}{}, err
+		}
+		if err := s.q.DeleteLoginChallengesOfStartCookie(ctx, tx, c.StartCookieHash); err != nil {
+			return struct{}{}, err
+		}
+		user := c.UserID
+		return struct{}{}, s.q.CreateLoginChallenge(ctx, tx, sqlgen.CreateLoginChallengeParams{
+			TokenHash: c.TokenHash, StartCookieHash: c.StartCookieHash, AuthProviderID: c.ProviderID,
+			UserID: &user, Status: string(c.Status), CreatedAt: timestamp(c.CreatedAt), ExpiresAt: timestamp(c.ExpiresAt),
+		})
 	})
+	return err
 }
 
 func challengeOf(provider entity.AuthProviderID, user *entity.UserID, status string) login.Challenge {
@@ -49,44 +37,44 @@ func challengeOf(provider entity.AuthProviderID, user *entity.UserID, status str
 // PeekChallenge reads a challenge that has not expired and belongs to the login-start cookie,
 // without using it.
 func (s *Store) PeekChallenge(ctx context.Context, ref login.ChallengeRef, now time.Time) (login.Challenge, bool, error) {
-	rows, err := s.q.GetLoginChallenge(ctx, s.pools.Primary(), sqlgen.GetLoginChallengeParams{
-		TokenHash: ref.TokenHash, StartCookieHash: ref.StartCookieHash, Now: timestamp(now),
+	r, err := read(ctx, s, "read a challenge", func(ctx context.Context, tx pgx.Tx) (found[login.Challenge], error) {
+		rows, err := s.q.GetLoginChallenge(ctx, tx, sqlgen.GetLoginChallengeParams{
+			TokenHash: ref.TokenHash, StartCookieHash: ref.StartCookieHash, Now: timestamp(now),
+		})
+		if err != nil || len(rows) == 0 {
+			return found[login.Challenge]{}, err
+		}
+		return found[login.Challenge]{v: challengeOf(rows[0].AuthProviderID, rows[0].UserID, rows[0].Status), ok: true}, nil
 	})
-	if err != nil {
-		return login.Challenge{}, false, fmt.Errorf("login store: read a challenge: %w", err)
-	}
-	if len(rows) == 0 {
-		return login.Challenge{}, false, nil
-	}
-	return challengeOf(rows[0].AuthProviderID, rows[0].UserID, rows[0].Status), true, nil
+	return r.v, r.ok, err
 }
 
 // ConsumeChallenge deletes and returns a challenge that has not expired and belongs to the
 // login-start cookie. A challenge of another cookie is not found and stays.
 func (s *Store) ConsumeChallenge(ctx context.Context, ref login.ChallengeRef, now time.Time) (login.Challenge, bool, error) {
-	rows, err := s.q.ConsumeLoginChallenge(ctx, s.pools.Primary(), sqlgen.ConsumeLoginChallengeParams{
-		TokenHash: ref.TokenHash, StartCookieHash: ref.StartCookieHash, Now: timestamp(now),
+	r, err := write(ctx, s, "use a challenge", func(ctx context.Context, tx pgx.Tx) (found[login.Challenge], error) {
+		rows, err := s.q.ConsumeLoginChallenge(ctx, tx, sqlgen.ConsumeLoginChallengeParams{
+			TokenHash: ref.TokenHash, StartCookieHash: ref.StartCookieHash, Now: timestamp(now),
+		})
+		if err != nil || len(rows) == 0 {
+			return found[login.Challenge]{}, err
+		}
+		return found[login.Challenge]{v: challengeOf(rows[0].AuthProviderID, rows[0].UserID, rows[0].Status), ok: true}, nil
 	})
-	if err != nil {
-		return login.Challenge{}, false, fmt.Errorf("login store: use a challenge: %w", err)
-	}
-	if len(rows) == 0 {
-		return login.Challenge{}, false, nil
-	}
-	return challengeOf(rows[0].AuthProviderID, rows[0].UserID, rows[0].Status), true, nil
+	return r.v, r.ok, err
 }
 
 // ReissueChallenge gives the newest challenge of the login-start cookie that has not expired a
 // new token and a new expiry.
-func (s *Store) ReissueChallenge(ctx context.Context, r login.Reissue, now time.Time) (login.Challenge, bool, error) {
-	rows, err := s.q.ReissueLoginChallenge(ctx, s.pools.Primary(), sqlgen.ReissueLoginChallengeParams{
-		NewTokenHash: r.NewTokenHash, ExpiresAt: timestamp(r.ExpiresAt), StartCookieHash: r.StartCookieHash, Now: timestamp(now),
+func (s *Store) ReissueChallenge(ctx context.Context, re login.Reissue, now time.Time) (login.Challenge, bool, error) {
+	r, err := write(ctx, s, "reissue a challenge", func(ctx context.Context, tx pgx.Tx) (found[login.Challenge], error) {
+		rows, err := s.q.ReissueLoginChallenge(ctx, tx, sqlgen.ReissueLoginChallengeParams{
+			NewTokenHash: re.NewTokenHash, ExpiresAt: timestamp(re.ExpiresAt), StartCookieHash: re.StartCookieHash, Now: timestamp(now),
+		})
+		if err != nil || len(rows) == 0 {
+			return found[login.Challenge]{}, err
+		}
+		return found[login.Challenge]{v: challengeOf(rows[0].AuthProviderID, rows[0].UserID, rows[0].Status), ok: true}, nil
 	})
-	if err != nil {
-		return login.Challenge{}, false, fmt.Errorf("login store: reissue a challenge: %w", err)
-	}
-	if len(rows) == 0 {
-		return login.Challenge{}, false, nil
-	}
-	return challengeOf(rows[0].AuthProviderID, rows[0].UserID, rows[0].Status), true, nil
+	return r.v, r.ok, err
 }

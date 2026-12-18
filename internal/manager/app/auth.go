@@ -16,7 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/authplugin"
 	"github.com/lablup/backend.ai/internal/domain/login"
 	"github.com/lablup/backend.ai/internal/domain/loginfailure"
-	"github.com/lablup/backend.ai/internal/loginflow"
+	loginservice "github.com/lablup/backend.ai/internal/service/login"
 	loginstore "github.com/lablup/backend.ai/internal/store/api/login"
 	loginfailurestore "github.com/lablup/backend.ai/internal/store/api/loginfailure"
 	userstore "github.com/lablup/backend.ai/internal/store/api/user"
@@ -26,12 +26,12 @@ import (
 // login, its steps and the logout run on flow; the redirect operations answer 501.
 type authSlot struct {
 	emptySlot
-	flow  *loginflow.Flow
+	flow  *loginservice.Flow
 	store *loginstore.Store
 }
 
 func (s *authSlot) build(d storeDeps) error {
-	store, err := loginstore.New(loginstore.Deps{Pools: d.pools})
+	store, err := loginstore.New(loginstore.Deps{Pools: d.pools, Positions: d.positions})
 	if err != nil {
 		return err
 	}
@@ -40,15 +40,14 @@ func (s *authSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
-	kinds := d.authKinds
-	if kinds == nil {
-		kinds = authplugin.NewRegistry()
+	if d.authKinds == nil {
+		return errors.New("the login method kind registry is not set")
 	}
-	if err := authplugin.Register(kinds, loginflow.NewPasswordProvider(store)); err != nil {
+	if err := authplugin.Register(d.authKinds, loginservice.NewPasswordProvider(store)); err != nil {
 		return err
 	}
-	s.flow, err = loginflow.New(loginflow.Deps{
-		Store: store, Failures: failureCounter{store: failures}, Registry: kinds, Env: authEnv(),
+	s.flow, err = loginservice.New(loginservice.Deps{
+		Store: store, Failures: failureCounter{store: failures}, Registry: d.authKinds, Env: d.authEnv,
 		Hasher: userstore.PBKDF2Hasher{}, Options: login.DefaultOptions(),
 	})
 	return err
@@ -76,7 +75,7 @@ func (*authSlot) openPaths() []string {
 	}
 }
 
-// failureCounter adapts the store of the failed logins to loginflow.Failures: the store reports
+// failureCounter adapts the store of the failed logins to loginservice.Failures: the store reports
 // a blocked key as loginfailure.ErrBlocked.
 type failureCounter struct {
 	store *loginfailurestore.Store
@@ -98,8 +97,8 @@ func (c failureCounter) Clear(ctx context.Context, key loginfailure.Key) error {
 	return c.store.Clear(ctx, key)
 }
 
-// authEnv is what a login method plugin reaches outside itself.
-func authEnv() authplugin.Env {
+// newAuthEnv is what a login method plugin reaches outside itself.
+func newAuthEnv() authplugin.Env {
 	return authplugin.Env{
 		HTTPClient: &http.Client{Timeout: authHTTPTimeout},
 		Dialer:     authDialer{},
@@ -130,14 +129,14 @@ func (authDialer) DialTLSContext(ctx context.Context, network, address string, c
 
 // authenticator returns the authenticator of the requests: the user token of the Authorization
 // header, or the session cookie when the request has no such header.
-func (st stores) authenticator(now func() time.Time, lastUsedInterval time.Duration) (middleware.Authenticator, error) {
+func (st stores) authenticator(now func() time.Time, lastUsedInterval, sessionIdleLimit time.Duration) (middleware.Authenticator, error) {
 	bearer, err := st.bearerAuthenticator(now, lastUsedInterval)
 	if err != nil {
 		return nil, err
 	}
 	for _, sl := range st.slots {
 		if s, ok := sl.(*authSlot); ok && s.store != nil {
-			session := middleware.NewSessionAuthenticator(s.store, authrest.SessionCookieName, now, lastUsedInterval)
+			session := middleware.NewSessionAuthenticator(s.store, authrest.SessionCookieName, now, sessionIdleLimit)
 			return middleware.EitherAuthenticator{Bearer: bearer, Session: session}, nil
 		}
 	}

@@ -20,29 +20,38 @@ const (
 )
 
 // VerifyPassword reports whether plain is the password the stored hash was made from. A stored
-// value that is not of the form is no match.
+// value that is not of the form is no match and costs the work of a wrong password.
 func VerifyPassword(stored, plain string) bool {
+	match, parsed := verifyPassword(stored, plain)
+	if !parsed {
+		SpendPasswordCheck(plain)
+	}
+	return match
+}
+
+// verifyPassword reports the match and whether stored had the form.
+func verifyPassword(stored, plain string) (match, parsed bool) {
 	parts := strings.Split(stored, "$")
 	if len(parts) != 4 || parts[0] != passwordScheme {
-		return false
+		return false, false
 	}
 	rounds, err := strconv.Atoi(parts[1])
 	if err != nil || rounds < 1 || rounds > maxPasswordRounds {
-		return false
+		return false, false
 	}
 	salt, err := hex.DecodeString(parts[2])
 	if err != nil {
-		return false
+		return false, false
 	}
 	want, err := hex.DecodeString(parts[3])
 	if err != nil || len(want) == 0 {
-		return false
+		return false, false
 	}
 	got, err := pbkdf2.Key(sha256.New, plain, salt, rounds, len(want))
 	if err != nil {
-		return false
+		return false, false
 	}
-	return subtle.ConstantTimeCompare(got, want) == 1
+	return subtle.ConstantTimeCompare(got, want) == 1, true
 }
 
 // SpendPasswordCheck does the work of a password check and matches nothing: a name that is not a

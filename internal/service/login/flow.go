@@ -1,4 +1,4 @@
-package loginflow
+package loginservice
 
 import (
 	"context"
@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/netip"
+	"strings"
 	"time"
 
 	"github.com/lablup/backend.ai/internal/authplugin"
@@ -126,6 +127,11 @@ func (f *Flow) Login(ctx context.Context, in login.Input) (login.Result, error) 
 		login.SpendPasswordCheck(in.Password)
 		return login.Result{}, login.Unauthorized(op)
 	}
+	if strings.ContainsRune(in.Username, 0) {
+		// The database holds no NUL character: such a name is no user.
+		login.SpendPasswordCheck(in.Password)
+		return login.Result{}, login.Unauthorized(op)
+	}
 	if inst.Kind != authprovider.BuiltinPasswordKind {
 		return login.Result{}, notImplemented(op, "the login method of this kind is not available yet")
 	}
@@ -162,6 +168,12 @@ func (f *Flow) credentialError(ctx context.Context, a attempt, err error) error 
 		f.countFailure(ctx, a, login.HistoryInvalidCredentials, "")
 		return login.Unauthorized(op)
 	case classify.ClassRejected:
+		if !a.inst.Enabled && !f.isSuperadmin(ctx, a.username) {
+			// The built-in password instance is disabled: only a superadmin gets past it, and
+			// every other user is answered as a wrong password.
+			f.countFailure(ctx, a, login.HistoryRejectedByPolicy, "the password login is disabled")
+			return login.Unauthorized(op)
+		}
 		result := login.HistoryRejectedByPolicy
 		reason := ""
 		if rej, ok := classify.AsRejected(err); ok {
@@ -178,6 +190,16 @@ func (f *Flow) credentialError(ctx context.Context, a attempt, err error) error 
 		return internal(op, fmt.Errorf("the credential method failed (%s): %w", class, err))
 	}
 	return internal(op, err)
+}
+
+// isSuperadmin reports whether the name is the name of a superadmin.
+func (f *Flow) isSuperadmin(ctx context.Context, name string) bool {
+	facts, known, err := f.d.Store.UserByName(ctx, name)
+	if err != nil {
+		slog.WarnContext(ctx, "read the user of a rejected login", "error", err)
+		return false
+	}
+	return known && facts.IsSuperadmin
 }
 
 // countFailure counts a failed credential of the attempt and writes the history row of the user it

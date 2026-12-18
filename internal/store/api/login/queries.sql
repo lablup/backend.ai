@@ -128,7 +128,7 @@ FROM client_ip_masking_policies
 WHERE target_type IN ('default', 'login_history');
 
 -- name: LookupLoginSessionByToken :many
-SELECT s.id, s.user_id, (s.status = 'active') AS session_active, s.expires_at, s.last_accessed_at,
+SELECT s.id, s.user_id, (s.status = 'active') AS session_active, s.expires_at, s.last_accessed_at, s.created_at,
        u.role, u.domain_id, (u.is_active AND u.state = 'ready') AS user_active
 FROM login_sessions s
 JOIN users u ON u.id = s.user_id

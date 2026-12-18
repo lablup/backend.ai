@@ -43,6 +43,38 @@ func TestVerifyPassword(t *testing.T) {
 	}
 }
 
+func TestSessionCredentialRules(t *testing.T) {
+	now := time.Date(2027, 1, 10, 0, 0, 0, 0, time.UTC)
+	const idle = 7 * 24 * time.Hour
+	base := login.SessionCredential{Active: true, UserActive: true, ExpiresAt: now.Add(time.Hour), CreatedAt: now.Add(-time.Hour)}
+	if !base.Valid(now, idle) || base.NeedsTouch(now, idle) {
+		t.Error("a new session is valid and needs no touch")
+	}
+	old := now.Add(-idle / 2)
+	half := base
+	half.LastAccessedAt = &old
+	if !half.Valid(now, idle) || !half.NeedsTouch(now, idle) {
+		t.Error("a session unused for half of the limit is valid and is touched")
+	}
+	gone := now.Add(-idle)
+	unused := base
+	unused.LastAccessedAt = &gone
+	if unused.Valid(now, idle) {
+		t.Error("a session unused for the limit is valid")
+	}
+	expired := base
+	expired.ExpiresAt = now
+	if expired.Valid(now, idle) {
+		t.Error("an expired session is valid")
+	}
+}
+
+func TestAMalformedStoredHashIsNoMatch(t *testing.T) {
+	if login.VerifyPassword("not a hash", "pw") || login.VerifyPassword("pbkdf2_sha256$x$aa$bb", "pw") {
+		t.Error("a malformed hash matched")
+	}
+}
+
 func TestSecretRoundTrip(t *testing.T) {
 	secret, err := login.NewSecret(strings.NewReader(strings.Repeat("a", login.SecretBytes)))
 	value, hash := secret.Value, secret.Hash

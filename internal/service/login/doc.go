@@ -1,4 +1,4 @@
-// Package loginflow is the login of core (BEP-1101): it takes the requests of the `/v2/auth` API
+// Package loginservice is the login of core (BEP-1101): it takes the requests of the `/v2/auth` API
 // (login options, discover, login, continue, state, logout), verifies a credential through the
 // credential method of the instance, and decides the step that follows: a new password, the
 // sessions to end, or the session. It keeps no state of its own. The challenges, the failure
@@ -11,5 +11,5 @@
 // implemented.
 //
 // It imports internal/domain, internal/authplugin and internal/authplugin/classify only (depguard
-// rule `loginflow`).
-package loginflow
+// rule `service`).
+package loginservice

@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -37,6 +38,8 @@ func (f *fakeSessions) TouchSession(_ context.Context, id entity.LoginSessionID,
 	return nil
 }
 
+const idleLimit = 7 * 24 * time.Hour
+
 func sessionNow() time.Time { return time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC) }
 
 // addSession stores a valid session and returns the text of its cookie.
@@ -48,7 +51,7 @@ func (f *fakeSessions) addSession(t *testing.T, mod func(*login.SessionCredentia
 	}
 	c := login.SessionCredential{
 		ID: entity.NewFieldID[entity.LoginSessionKind](uuid.Must(uuid.NewV7())), UserID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())),
-		Active: true, UserActive: true, ExpiresAt: sessionNow().Add(time.Hour), UserRole: "user",
+		Active: true, UserActive: true, ExpiresAt: sessionNow().Add(time.Hour), UserRole: "user", CreatedAt: sessionNow().Add(-time.Minute),
 	}
 	if mod != nil {
 		mod(&c)
@@ -62,7 +65,7 @@ func (f *fakeSessions) addSession(t *testing.T, mod func(*login.SessionCredentia
 
 func sessionKind(t *testing.T, store *fakeSessions, value string) (kind errcode.Kind) {
 	t.Helper()
-	a := middleware.NewSessionAuthenticator(store, sessionCookie, sessionNow, time.Minute)
+	a := middleware.NewSessionAuthenticator(store, sessionCookie, sessionNow, idleLimit)
 	r := httptest.NewRequest(http.MethodGet, "/", nil)
 	if value != "" {
 		r.AddCookie(&http.Cookie{Name: sessionCookie, Value: value})
@@ -77,18 +80,18 @@ func sessionKind(t *testing.T, store *fakeSessions, value string) (kind errcode.
 
 func TestAValidSessionCookieAuthenticatesAndRecordsTheAccess(t *testing.T) {
 	store := &fakeSessions{}
-	value := store.addSession(t, nil)
+	value := store.addSession(t, func(c *login.SessionCredential) { c.CreatedAt = sessionNow().Add(-idleLimit/2 - time.Hour) })
 	if k := sessionKind(t, store, value); k != "" {
 		t.Fatalf("kind = %q, want none", k)
 	}
 	if len(store.touched) != 1 {
-		t.Errorf("touched = %d, want 1", len(store.touched))
+		t.Errorf("touched = %d, want 1 once half of the idle limit has passed", len(store.touched))
 	}
-	recent := sessionNow().Add(-time.Second)
+	recent := sessionNow().Add(-time.Hour)
 	fresh := store.addSession(t, func(c *login.SessionCredential) { c.LastAccessedAt = &recent })
 	store.touched = nil
 	if k := sessionKind(t, store, fresh); k != "" || len(store.touched) != 0 {
-		t.Errorf("a recent access was recorded again: kind %q, touched %d", k, len(store.touched))
+		t.Errorf("an access within half of the idle limit was recorded again: kind %q, touched %d", k, len(store.touched))
 	}
 }
 
@@ -98,6 +101,8 @@ func TestASessionThatIsExpiredRevokedOrOfAnInactiveUserIsRejected(t *testing.T) 
 		"expired":       func(c *login.SessionCredential) { c.ExpiresAt = sessionNow() },
 		"revoked":       func(c *login.SessionCredential) { c.Active = false },
 		"inactive user": func(c *login.SessionCredential) { c.UserActive = false },
+		"unused":        func(c *login.SessionCredential) { last := sessionNow().Add(-idleLimit); c.LastAccessedAt = &last },
+		"never used":    func(c *login.SessionCredential) { c.CreatedAt = sessionNow().Add(-idleLimit) },
 	} {
 		if k := sessionKind(t, store, store.addSession(t, mod)); k != errcode.Unauthorized {
 			t.Errorf("%s: kind = %q, want unauthorized", name, k)
@@ -113,7 +118,7 @@ func TestASessionThatIsExpiredRevokedOrOfAnInactiveUserIsRejected(t *testing.T) 
 func TestTheBearerHeaderPicksTheBearerAuthenticator(t *testing.T) {
 	store := &fakeSessions{}
 	value := store.addSession(t, nil)
-	session := middleware.NewSessionAuthenticator(store, sessionCookie, sessionNow, time.Minute)
+	session := middleware.NewSessionAuthenticator(store, sessionCookie, sessionNow, idleLimit)
 	either := middleware.EitherAuthenticator{Bearer: rejecting{}, Session: session}
 	r := httptest.NewRequest(http.MethodGet, "/", nil)
 	r.AddCookie(&http.Cookie{Name: sessionCookie, Value: value})
@@ -128,7 +133,7 @@ func TestTheBearerHeaderPicksTheBearerAuthenticator(t *testing.T) {
 
 func TestOriginCheck(t *testing.T) {
 	reached := false
-	h := middleware.OriginCheck(sessionCookie, func(r *http.Request) bool { return r.URL.Path == "/callback" })(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+	h := middleware.OriginCheck(func(r *http.Request) bool { return r.URL.Path == "/callback" })(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		reached = true
 	}))
 	for _, tc := range []struct {
@@ -141,7 +146,7 @@ func TestOriginCheck(t *testing.T) {
 		{"cross-site fetch metadata", http.MethodPost, "/x", "", "cross-site", true, false, http.StatusForbidden},
 		{"other origin read", http.MethodGet, "/x", "http://evil.example", "", true, false, http.StatusOK},
 		{"other origin write with bearer", http.MethodPost, "/x", "http://evil.example", "", true, true, http.StatusOK},
-		{"other origin write without cookie", http.MethodPost, "/x", "http://evil.example", "", false, false, http.StatusOK},
+		{"other origin write without cookie (login CSRF)", http.MethodPost, "/x", "http://evil.example", "", false, false, http.StatusForbidden},
 		{"callback", http.MethodPost, "/callback", "http://evil.example", "", true, false, http.StatusOK},
 		{"not a browser", http.MethodPost, "/x", "", "", true, false, http.StatusOK},
 	} {
@@ -171,4 +176,51 @@ type rejecting struct{}
 
 func (rejecting) Authenticate(*http.Request) (requestctx.ActorUser, error) {
 	return requestctx.ActorUser{}, errcode.NewSystem("auth", "authenticate", errcode.Unauthorized)
+}
+
+func TestACookieWithABearerHeaderIs400(t *testing.T) {
+	h := middleware.RejectCookieWithBearer(sessionCookie)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	for name, tc := range map[string]struct {
+		cookie, bearer bool
+		want           int
+	}{"both": {true, true, http.StatusBadRequest}, "cookie": {true, false, http.StatusOK}, "bearer": {false, true, http.StatusOK}, "neither": {false, false, http.StatusOK}} {
+		r := httptest.NewRequest(http.MethodGet, "/x", nil)
+		if tc.cookie {
+			r.AddCookie(&http.Cookie{Name: sessionCookie, Value: "v"})
+		}
+		if tc.bearer {
+			r.Header.Set("Authorization", "Bearer x")
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		if rec.Code != tc.want {
+			t.Errorf("%s: status = %d, want %d", name, rec.Code, tc.want)
+		}
+	}
+}
+
+func TestABodyThatIsNotJSONIsRejected(t *testing.T) {
+	h := middleware.RequireJSON(func(r *http.Request) bool { return r.URL.Path == "/form" })(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	for _, tc := range []struct {
+		name, path, contentType, body string
+		want                          int
+	}{
+		{"json", "/x", "application/json", "{}", http.StatusOK},
+		{"json with charset", "/x", "application/json; charset=utf-8", "{}", http.StatusOK},
+		{"text", "/x", "text/plain", "{}", http.StatusBadRequest},
+		{"form", "/x", "application/x-www-form-urlencoded", "a=b", http.StatusBadRequest},
+		{"no content type", "/x", "", "{}", http.StatusBadRequest},
+		{"no body", "/x", "", "", http.StatusOK},
+		{"skipped form", "/form", "application/x-www-form-urlencoded", "a=b", http.StatusOK},
+	} {
+		r := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(tc.body))
+		if tc.contentType != "" {
+			r.Header.Set("Content-Type", tc.contentType)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		if rec.Code != tc.want {
+			t.Errorf("%s: status = %d, want %d", tc.name, rec.Code, tc.want)
+		}
+	}
 }

@@ -2,7 +2,6 @@ package loginstore
 
 import (
 	"context"
-	"fmt"
 	"net/netip"
 	"time"
 
@@ -15,7 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/login"
 	"github.com/lablup/backend.ai/internal/store/api/login/internal/sqlgen"
-	"github.com/lablup/backend.ai/internal/store/api/pipeline"
+	"github.com/lablup/backend.ai/internal/store/api/writepos"
 )
 
 // policies reads the client IP masking policies of the login history: the one of the history and
@@ -83,34 +82,34 @@ func (h historyWriter) write(ctx context.Context, result login.HistoryResult, re
 
 // RecordHistory writes one login history row.
 func (s *Store) RecordHistory(ctx context.Context, h login.History) error {
-	pool := s.pools.Primary()
-	policies, err := s.policies(ctx, pool)
-	if err != nil {
-		return fmt.Errorf("login store: read the masking policies: %w", err)
-	}
-	w := historyWriter{q: s.q, db: pool, policies: policies, user: h.UserID, domain: h.DomainID, ip: h.ClientIP}
-	if err := w.write(ctx, h.Result, h.FailReason, 1); err != nil {
-		return fmt.Errorf("login store: write a history row: %w", err)
-	}
-	return nil
+	_, err := write(ctx, s, "write a history row", func(ctx context.Context, tx pgx.Tx) (struct{}, error) {
+		policies, err := s.policies(ctx, tx)
+		if err != nil {
+			return struct{}{}, err
+		}
+		w := historyWriter{q: s.q, db: tx, policies: policies, user: h.UserID, domain: h.DomainID, ip: h.ClientIP}
+		return struct{}{}, w.write(ctx, h.Result, h.FailReason, 1)
+	})
+	return err
 }
 
-// Complete ends a login in one transaction on the primary.
+// Complete ends a login in one transaction on the primary. A new password also records the write
+// position of the user, so the next read of the user sees it.
 func (s *Store) Complete(ctx context.Context, c login.Completion) (login.Completed, error) {
-	done, err := pipeline.WriteAsWorker(ctx, s.env, complete{s: s, c: c})
+	done, err := write(ctx, s, "complete a login", func(ctx context.Context, tx pgx.Tx) (login.Completed, error) {
+		return s.complete(ctx, tx, c)
+	})
 	if err != nil {
-		return login.Completed{}, fmt.Errorf("login store: complete a login: %w", err)
+		return login.Completed{}, err
+	}
+	if c.NewPasswordHash != nil {
+		s.pos.Record(ctx, s.env.Pools.Primary(), writepos.Written{User: c.UserID})
 	}
 	return done, nil
 }
 
-type complete struct {
-	s *Store
-	c login.Completion
-}
-
-func (w complete) Write(ctx context.Context, tx pgx.Tx) (login.Completed, error) {
-	q, c := w.s.q, w.c
+func (s *Store) complete(ctx context.Context, tx pgx.Tx, c login.Completion) (login.Completed, error) {
+	q := s.q
 	locked, err := q.LockLoginUser(ctx, tx, c.UserID)
 	if err != nil {
 		return login.Completed{}, err
@@ -119,7 +118,7 @@ func (w complete) Write(ctx context.Context, tx pgx.Tx) (login.Completed, error)
 		return login.Completed{}, login.Unauthorized(errcode.Create)
 	}
 	user := locked[0]
-	policies, err := w.s.policies(ctx, tx)
+	policies, err := s.policies(ctx, tx)
 	if err != nil {
 		return login.Completed{}, err
 	}
@@ -132,7 +131,7 @@ func (w complete) Write(ctx context.Context, tx pgx.Tx) (login.Completed, error)
 		if err != nil {
 			return login.Completed{}, err
 		}
-		if err := history.write(ctx, login.HistoryRevokedByUser, "password changed", len(revoked)); err != nil {
+		if err := history.write(ctx, login.HistoryRevokedByUser, "password changed", max(1, len(revoked))); err != nil {
 			return login.Completed{}, err
 		}
 	}
@@ -154,7 +153,7 @@ func (w complete) Write(ctx context.Context, tx pgx.Tx) (login.Completed, error)
 		return login.Completed{}, err
 	}
 	if user.MaxConcurrentLogins.Valid && active >= int64(user.MaxConcurrentLogins.Int32) {
-		sessions, err := w.s.sessions(ctx, tx, sqlgen.ListActiveLoginSessionsParams{UserID: c.UserID, Now: timestamp(c.Now)}, policies)
+		sessions, err := s.sessions(ctx, tx, sqlgen.ListActiveLoginSessionsParams{UserID: c.UserID, Now: timestamp(c.Now)}, policies)
 		if err != nil {
 			return login.Completed{}, err
 		}
@@ -192,54 +191,35 @@ func (s *Store) sessions(ctx context.Context, db sqlgen.DBTX, p sqlgen.ListActiv
 // ActiveSessions lists the active sessions of the user, the newest first. The client address is
 // masked as the history masks it.
 func (s *Store) ActiveSessions(ctx context.Context, user entity.UserID, now time.Time) ([]login.SessionSummary, error) {
-	pool := s.pools.Primary()
-	policies, err := s.policies(ctx, pool)
-	if err != nil {
-		return nil, fmt.Errorf("login store: read the masking policies: %w", err)
-	}
-	out, err := s.sessions(ctx, pool, sqlgen.ListActiveLoginSessionsParams{UserID: user, Now: timestamp(now)}, policies)
-	if err != nil {
-		return nil, fmt.Errorf("login store: list the sessions: %w", err)
-	}
-	return out, nil
+	return read(ctx, s, "list the sessions", func(ctx context.Context, tx pgx.Tx) ([]login.SessionSummary, error) {
+		policies, err := s.policies(ctx, tx)
+		if err != nil {
+			return nil, err
+		}
+		return s.sessions(ctx, tx, sqlgen.ListActiveLoginSessionsParams{UserID: user, Now: timestamp(now)}, policies)
+	})
 }
 
 // RevokeSession revokes the active session of a token and writes a logout history row.
 func (s *Store) RevokeSession(ctx context.Context, tokenHash []byte, clientIP *netip.Addr, now time.Time) (bool, error) {
-	ok, err := pipeline.WriteAsWorker(ctx, s.env, revokeSession{s: s, hash: tokenHash, ip: clientIP, now: now})
-	if err != nil {
-		return false, fmt.Errorf("login store: revoke a session: %w", err)
-	}
-	return ok, nil
-}
-
-type revokeSession struct {
-	s    *Store
-	hash []byte
-	ip   *netip.Addr
-	now  time.Time
-}
-
-func (w revokeSession) Write(ctx context.Context, tx pgx.Tx) (bool, error) {
-	rows, err := w.s.q.RevokeLoginSessionByToken(ctx, tx, sqlgen.RevokeLoginSessionByTokenParams{TokenHash: w.hash, Now: timestamp(w.now)})
-	if err != nil {
-		return false, err
-	}
-	if len(rows) == 0 {
-		return false, nil
-	}
-	user := rows[0].UserID
-	domains, err := w.s.q.GetLoginUserDomain(ctx, tx, user)
-	if err != nil {
-		return false, err
-	}
-	policies, err := w.s.policies(ctx, tx)
-	if err != nil {
-		return false, err
-	}
-	history := historyWriter{q: w.s.q, db: tx, policies: policies, user: user, ip: w.ip}
-	if len(domains) > 0 {
-		history.domain = domains[0]
-	}
-	return true, history.write(ctx, login.HistoryLogout, "", 1)
+	return write(ctx, s, "revoke a session", func(ctx context.Context, tx pgx.Tx) (bool, error) {
+		rows, err := s.q.RevokeLoginSessionByToken(ctx, tx, sqlgen.RevokeLoginSessionByTokenParams{TokenHash: tokenHash, Now: timestamp(now)})
+		if err != nil || len(rows) == 0 {
+			return false, err
+		}
+		user := rows[0].UserID
+		domains, err := s.q.GetLoginUserDomain(ctx, tx, user)
+		if err != nil {
+			return false, err
+		}
+		policies, err := s.policies(ctx, tx)
+		if err != nil {
+			return false, err
+		}
+		history := historyWriter{q: s.q, db: tx, policies: policies, user: user, ip: clientIP}
+		if len(domains) > 0 {
+			history.domain = domains[0]
+		}
+		return true, history.write(ctx, login.HistoryLogout, "", 1)
+	})
 }

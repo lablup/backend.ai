@@ -82,6 +82,7 @@ type SessionCredential struct {
 	Active         bool
 	ExpiresAt      time.Time
 	LastAccessedAt *time.Time
+	CreatedAt      time.Time
 	// UserRole (the value of users.role) and DomainID are those of the user. UserActive is true
 	// when the user is active and not deleted.
 	UserRole   string
@@ -89,14 +90,25 @@ type SessionCredential struct {
 	UserActive bool
 }
 
-// Valid reports whether the session authenticates a request at now: it is active, has not expired
-// and its user is active.
-func (c SessionCredential) Valid(now time.Time) bool {
-	return c.Active && c.UserActive && now.Before(c.ExpiresAt)
+// lastSeen is the last recorded access, or the creation of a session never accessed.
+func (c SessionCredential) lastSeen() time.Time {
+	if c.LastAccessedAt != nil {
+		return *c.LastAccessedAt
+	}
+	return c.CreatedAt
 }
 
-// NeedsTouch reports whether the last access is to be recorded at now: it is never recorded, or
-// interval has passed since it.
-func (c SessionCredential) NeedsTouch(now time.Time, interval time.Duration) bool {
-	return c.LastAccessedAt == nil || now.Sub(*c.LastAccessedAt) >= interval
+// Valid reports whether the session authenticates a request at now: it is active, has not expired,
+// has not been unused for idleLimit and its user is active.
+func (c SessionCredential) Valid(now time.Time, idleLimit time.Duration) bool {
+	return c.Active && c.UserActive && now.Before(c.ExpiresAt) && now.Sub(c.lastSeen()) < idleLimit
+}
+
+// TouchInterval is how long a session may go without a recorded access: half of idleLimit.
+func TouchInterval(idleLimit time.Duration) time.Duration { return idleLimit / 2 }
+
+// NeedsTouch reports whether the last access is to be recorded at now: half of idleLimit has
+// passed since the last recorded one.
+func (c SessionCredential) NeedsTouch(now time.Time, idleLimit time.Duration) bool {
+	return now.Sub(c.lastSeen()) >= TouchInterval(idleLimit)
 }

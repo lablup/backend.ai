@@ -3,6 +3,7 @@ package middleware
 import (
 	"context"
 	"log/slog"
+	"mime"
 	"net/http"
 	"time"
 
@@ -33,13 +34,14 @@ type SessionAuthenticator struct {
 	store      SessionStore
 	cookieName string
 	now        func() time.Time
-	interval   time.Duration
+	idleLimit  time.Duration
 }
 
 // NewSessionAuthenticator returns the authenticator of the cookie cookieName over store. now is
-// the clock, and the last access of a session is recorded at most once in lastUsedInterval.
-func NewSessionAuthenticator(store SessionStore, cookieName string, now func() time.Time, lastUsedInterval time.Duration) *SessionAuthenticator {
-	return &SessionAuthenticator{store: store, cookieName: cookieName, now: now, interval: lastUsedInterval}
+// the clock. A session unused for idleLimit is rejected, and its last access is recorded once half
+// of idleLimit has passed.
+func NewSessionAuthenticator(store SessionStore, cookieName string, now func() time.Time, idleLimit time.Duration) *SessionAuthenticator {
+	return &SessionAuthenticator{store: store, cookieName: cookieName, now: now, idleLimit: idleLimit}
 }
 
 const invalidSessionMessage = "the session is not valid"
@@ -64,11 +66,11 @@ func (a *SessionAuthenticator) Authenticate(r *http.Request) (requestctx.ActorUs
 		return requestctx.ActorUser{}, errcode.NewSystem("auth", "authenticate", errcode.Internal).Wrap(err)
 	}
 	now := a.now()
-	if !found || !cred.Valid(now) {
+	if !found || !cred.Valid(now, a.idleLimit) {
 		return requestctx.ActorUser{}, invalidSession()
 	}
-	if cred.NeedsTouch(now, a.interval) {
-		if err := a.store.TouchSession(ctx, cred.ID, now, a.interval); err != nil {
+	if cred.NeedsTouch(now, a.idleLimit) {
+		if err := a.store.TouchSession(ctx, cred.ID, now, login.TouchInterval(a.idleLimit)); err != nil {
 			slog.WarnContext(ctx, "record the last access of a session", "error", err)
 		}
 	}
@@ -94,23 +96,60 @@ func (e EitherAuthenticator) Authenticate(r *http.Request) (requestctx.ActorUser
 	return e.Session.Authenticate(r)
 }
 
-// OriginCheck rejects a write request of a browser from another origin when the request carries
-// the session cookie cookieName and no Authorization header, with http.CrossOriginProtection of
-// the standard library. A request for which skip is true (the callback of a login method) is not
+// OriginCheck rejects a write request of a browser from another origin with
+// http.CrossOriginProtection of the standard library. It checks every request with no
+// Authorization header, whether or not it has the session cookie, so a login request cannot be
+// forged either. A request for which skip is true (the callback of a login method) is not
 // checked: the state and the login-start cookie verify it.
-func OriginCheck(cookieName string, skip func(*http.Request) bool) Middleware {
+func OriginCheck(skip func(*http.Request) bool) Middleware {
 	protection := http.NewCrossOriginProtection()
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.Header.Get("Authorization") == "" && !skip(r) {
-				if _, err := r.Cookie(cookieName); err == nil {
-					if err := protection.Check(r); err != nil {
-						problem.Write(w, r, errcode.NewSystem("auth", "authenticate", errcode.Forbidden).WithMsg("a write request from another origin is rejected").Wrap(err))
-						return
-					}
+				if err := protection.Check(r); err != nil {
+					problem.Write(w, r, errcode.NewSystem("auth", "authenticate", errcode.Forbidden).WithMsg("a write request from another origin is rejected").Wrap(err))
+					return
 				}
 			}
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// RejectCookieWithBearer answers 400 to a request that carries both the session cookie cookieName
+// and an Authorization header: the credential of a request is one of them (BEP-1093).
+func RejectCookieWithBearer(cookieName string) Middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("Authorization") != "" {
+				if _, err := r.Cookie(cookieName); err == nil {
+					problem.Write(w, r, errcode.NewSystem("auth", "authenticate", errcode.InvalidInput).WithMsg("send the session cookie or the Authorization header, not both"))
+					return
+				}
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// RequireJSON answers 400 to a request that has a body whose Content-Type is not
+// application/json, so a form or a text body of a browser is not read as JSON. A request for which
+// skip is true (the form callback of a login method) is not checked.
+func RequireJSON(skip func(*http.Request) bool) Middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if hasBody(r) && !skip(r) {
+				mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+				if err != nil || mediaType != "application/json" {
+					problem.Write(w, r, errcode.NewSystem("request", "parse", errcode.InvalidInput).WithMsg("the Content-Type of a request body is application/json"))
+					return
+				}
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func hasBody(r *http.Request) bool {
+	return r.ContentLength != 0 || len(r.TransferEncoding) > 0
 }

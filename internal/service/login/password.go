@@ -1,4 +1,4 @@
-package loginflow
+package loginservice
 
 import (
 	"context"

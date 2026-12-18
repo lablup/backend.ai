@@ -524,7 +524,7 @@ func (q *Queries) LookupAuthProviderBySlug(ctx context.Context, db DBTX, slug st
 }
 
 const lookupLoginSessionByToken = `-- name: LookupLoginSessionByToken :many
-SELECT s.id, s.user_id, (s.status = 'active') AS session_active, s.expires_at, s.last_accessed_at,
+SELECT s.id, s.user_id, (s.status = 'active') AS session_active, s.expires_at, s.last_accessed_at, s.created_at,
        u.role, u.domain_id, (u.is_active AND u.state = 'ready') AS user_active
 FROM login_sessions s
 JOIN users u ON u.id = s.user_id
@@ -537,6 +537,7 @@ type LookupLoginSessionByTokenRow struct {
 	SessionActive  bool
 	ExpiresAt      pgtype.Timestamptz
 	LastAccessedAt pgtype.Timestamptz
+	CreatedAt      pgtype.Timestamptz
 	Role           string
 	DomainID       entity.DomainID
 	UserActive     pgtype.Bool
@@ -557,6 +558,7 @@ func (q *Queries) LookupLoginSessionByToken(ctx context.Context, db DBTX, tokenH
 			&i.SessionActive,
 			&i.ExpiresAt,
 			&i.LastAccessedAt,
+			&i.CreatedAt,
 			&i.Role,
 			&i.DomainID,
 			&i.UserActive,

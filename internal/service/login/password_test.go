@@ -1,4 +1,4 @@
-package loginflow_test
+package loginservice_test
 
 import (
 	"context"
@@ -10,7 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/authplugin/authplugintest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/login"
-	"github.com/lablup/backend.ai/internal/loginflow"
+	loginservice "github.com/lablup/backend.ai/internal/service/login"
 )
 
 type usersByName map[string]login.Facts
@@ -29,7 +29,7 @@ func TestThePasswordPluginPassesTheContract(t *testing.T) {
 	}
 	authplugintest.RunCredential(t, authplugintest.CredentialCase{
 		Instance: authplugintest.Instance{
-			Provider: loginflow.NewPasswordProvider(users), Settings: []byte(`{"username_label":"Email"}`),
+			Provider: loginservice.NewPasswordProvider(users), Settings: []byte(`{"username_label":"Email"}`),
 		},
 		Valid:    authplugin.Credential{Username: "alice", Password: "pw-alice"},
 		Invalid:  authplugin.Credential{Username: "alice", Password: "wrong"},
@@ -40,7 +40,7 @@ func TestThePasswordPluginPassesTheContract(t *testing.T) {
 
 func TestAUserWithNoPasswordIsAnInvalidCredential(t *testing.T) {
 	users := usersByName{"sso": {ID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), Active: true}}
-	reg := authplugintest.Register(t, loginflow.NewPasswordProvider(users))
+	reg := authplugintest.Register(t, loginservice.NewPasswordProvider(users))
 	ext, _ := reg.Get("password")
 	m, err := ext.Spec.Provider.Configure(authplugintest.NewEnv().Env, authplugin.Config{Slug: "password"})
 	if err != nil {
