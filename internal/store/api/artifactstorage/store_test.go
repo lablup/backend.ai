@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -33,13 +34,27 @@ import (
 )
 
 // dropAudit keeps the targets of the entries it records.
-type dropAudit struct{ targets *[]entity.RuntimeID }
+type dropAudit struct {
+	targets *[]entity.RuntimeID
+	mu      sync.Mutex
+	results []audit.Result
+}
 
 func (d *dropAudit) Record(_ context.Context, _ pgx.Tx, e audit.Entry) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.results = append(d.results, e.Result)
 	if d.targets != nil {
 		*d.targets = e.Targets
 	}
 	return nil
+}
+
+// last is the result of the last entry recorded.
+func (d *dropAudit) last() audit.Result {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.results[len(d.results)-1]
 }
 
 func userCtx(role rbac.SystemRole) context.Context {
@@ -262,6 +277,95 @@ func TestAuditNamesTheStorageThatLostTheDefault(t *testing.T) {
 	}
 }
 
+func TestBulkAuditNamesTheStorageThatLostTheDefault(t *testing.T) {
+	e := newEnv(t)
+	var targets []entity.RuntimeID
+	e.audit.targets = &targets
+	in := objectInput("old")
+	in.IsDefault = true
+	old, err := e.store.Create(e.admin, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, err := e.store.Create(e.admin, objectInput("new"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.store.PartialBulkUpdate(e.admin, []artifactstorage.UpdateItem{{ID: next.ID, Input: artifactstorage.UpdateInput{IsDefault: patch.Set(true)}}})
+	if err != nil || len(res.Successes) != 1 {
+		t.Fatalf("PartialBulkUpdate() = %+v, %v", res, err)
+	}
+	if !slices.Contains(targets, old.ID.Runtime()) || !slices.Contains(targets, next.ID.Runtime()) {
+		t.Errorf("audit targets = %v, want both %v and %v", targets, old.ID, next.ID)
+	}
+}
+
+// TestBulkUpdateWaitsForTheDefaultLockBeforeAnyRowLock holds the lock of the default mark in
+// one transaction, starts a bulk update whose first item touches a row and whose second sets
+// the mark, and then locks that row from the holder, as a single update that clears the former
+// default does. The bulk update waits for the lock without holding the row, so the holder gets
+// the row and no deadlock follows.
+func TestBulkUpdateWaitsForTheDefaultLockBeforeAnyRowLock(t *testing.T) {
+	e := newEnv(t)
+	in := objectInput("current")
+	in.IsDefault = true
+	current, err := e.store.Create(e.admin, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := e.store.Create(e.admin, objectInput("other"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The key is the ASCII of "artstdef".
+	const key int64 = 0x6172747374646566
+	holder, err := e.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback(context.WithoutCancel(t.Context())) }()
+	if _, err := holder.Exec(t.Context(), `SELECT pg_advisory_xact_lock($1)`, key); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		res, err := e.store.PartialBulkUpdate(e.admin, []artifactstorage.UpdateItem{
+			{ID: current.ID, Input: artifactstorage.UpdateInput{Name: patch.Set("current")}},
+			{ID: other.ID, Input: artifactstorage.UpdateInput{IsDefault: patch.Set(true)}},
+		})
+		if err == nil && len(res.Failed) != 0 {
+			err = fmt.Errorf("failed items: %+v", res.Failed)
+		}
+		done <- err
+	}()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		var waiting int
+		if err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the bulk update never waited for the lock")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if _, err := holder.Exec(t.Context(), `SELECT 1 FROM artifact_storages WHERE id = $1 FOR UPDATE`, current.ID.UUID()); err != nil {
+		t.Fatalf("locking the row the bulk update touched first = %v", err)
+	}
+	if err := holder.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if got := e.defaults(t); len(got) != 1 || got[0] != "other" {
+		t.Errorf("default storages = %v, want [other]", got)
+	}
+}
+
 func TestSetDefaultNeedsTheGlobalPermission(t *testing.T) {
 	g := &grants{owned: map[entity.RuntimeID]rbac.Permission{}}
 	e := newEnvWith(t, g)
@@ -281,6 +385,9 @@ func TestSetDefaultNeedsTheGlobalPermission(t *testing.T) {
 	_, err = e.store.Update(e.user, b.ID, artifactstorage.UpdateInput{IsDefault: patch.Set(true)})
 	if k, ok := errcode.KindOf(err); !ok || k != errcode.Forbidden {
 		t.Errorf("Update(is_default) kind = %v, %v, want Forbidden", k, err)
+	}
+	if got := e.audit.last(); got != audit.Refused {
+		t.Errorf("audit result of the refused update = %v, want Refused", got)
 	}
 	if got := e.defaults(t); len(got) != 1 || got[0] != "first" {
 		t.Errorf("default storages = %v, want [first]", got)

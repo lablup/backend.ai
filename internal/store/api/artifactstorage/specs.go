@@ -47,8 +47,8 @@ func invalid(op errcode.Operation, msg string) error {
 }
 
 // defaultLockKey is the key of the advisory lock that serializes the writers of the default
-// mark: the later one clears the mark of the earlier one.
-const defaultLockKey int64 = 0x0a2484
+// mark: the later one clears the mark of the earlier one. It is the ASCII of "artstdef".
+const defaultLockKey int64 = 0x6172747374646566
 
 // lockDefault takes the lock of the default mark until the end of the transaction. A writer
 // takes it before it locks a row, so two writers never wait for each other's rows.
@@ -77,10 +77,8 @@ func (s *Store) clearDefault(ctx context.Context, tx pgx.Tx, keep entity.Artifac
 // that owns and governs it. The settings are the validated ones.
 type createSpec struct {
 	s        *Store
-	q        *sqlgen.Queries
 	in       artifactstorage.CreateInput
 	settings entityext.Settings
-	global   entity.RuntimeID
 	// cleared receives the storages that lost the default mark.
 	cleared *[]entity.RuntimeID
 }
@@ -96,7 +94,7 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (artifactstorage.Stor
 		}
 		*c.cleared = cleared
 	}
-	created, err := c.q.CreateArtifactStorage(ctx, tx, sqlgen.CreateArtifactStorageParams{
+	created, err := c.s.q.CreateArtifactStorage(ctx, tx, sqlgen.CreateArtifactStorageParams{
 		Name:             c.in.Name,
 		Type:             c.in.Type,
 		Settings:         c.settings.JSON(),
@@ -113,12 +111,13 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (artifactstorage.Stor
 func (createSpec) Target(v artifactstorage.Storage) entity.RuntimeID { return v.ID.Runtime() }
 
 func (c createSpec) CreatedIn(artifactstorage.Storage) []entity.RuntimeID {
-	return []entity.RuntimeID{c.global}
+	return []entity.RuntimeID{c.s.global}
 }
 
 func (createSpec) Preconditions() []row.Precondition { return nil }
 
-// updateSpec is the row.Updater of the fields a user edits. The row lock serializes the
+// updateSpec is the row.Updater of the fields a user edits. A writer that sets is_default holds
+// the lock of lockDefault and has passed the global permission before it. The row lock serializes the
 // updates of one storage, so the type the settings and the credential are checked against is
 // the type the statement writes.
 type updateSpec struct {
@@ -131,11 +130,6 @@ type updateSpec struct {
 
 func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[artifactstorage.Storage], error) {
 	s := u.s
-	if v, ok := u.in.IsDefault.Get(); ok && v {
-		if err := s.lockDefault(ctx, tx, errcode.Update); err != nil {
-			return row.Updated[artifactstorage.Storage]{}, err
-		}
-	}
 	cur, found, err := db.Optional(s.q.LockArtifactStorage(ctx, tx, u.id))
 	if err != nil {
 		return row.Updated[artifactstorage.Storage]{}, db.TranslateError(err, artifactstorage.Type(), errcode.Update)
@@ -165,11 +159,6 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[artifact
 		p.CredentialID = &id
 	}
 	if v, ok := u.in.IsDefault.Get(); ok {
-		// The mark is one for the whole table, so changing it needs the global permission of
-		// a create beside the update of this storage.
-		if err := s.std.Pipeline.Gate.Global(ctx, tx, artifactstorage.CreateOperation()); err != nil {
-			return row.Updated[artifactstorage.Storage]{}, err
-		}
 		p.IsDefault = pgtype.Bool{Bool: v, Valid: true}
 		if v {
 			cleared, err := s.clearDefault(ctx, tx, u.id, errcode.Update)

@@ -59,7 +59,7 @@ func (w *createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) 
 			return artifactstorage.Storage{}, err
 		}
 	}
-	return row.Create(ctx, s.graph, tx, createSpec{s: s, q: s.q, in: in, settings: settings, global: s.global, cleared: &w.cleared})
+	return row.Create(ctx, s.graph, tx, createSpec{s: s, in: in, settings: settings, cleared: &w.cleared})
 }
 
 func (w *createWrite) AuditTargets(v artifactstorage.Storage) []entity.RuntimeID {
@@ -98,7 +98,22 @@ func (w *updateWrite) Requirement() rbac.Requirement {
 	return rbac.SingleRequirement{Op: artifactstorage.UpdateOperation(), ID: w.id.Runtime()}
 }
 
+// References adds the global permission of a create when the input sets is_default: the mark
+// is one for the whole table. The gate decides it before the body, so a refusal is recorded as
+// one.
+func (w *updateWrite) References() []rbac.Requirement {
+	if w.in.IsDefault.IsOmitted() {
+		return nil
+	}
+	return []rbac.Requirement{rbac.GlobalRequirement{Op: artifactstorage.CreateOperation()}}
+}
+
 func (w *updateWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (artifactstorage.Storage, error) {
+	if v, ok := w.in.IsDefault.Get(); ok && v {
+		if err := w.s.lockDefault(ctx, tx, errcode.Update); err != nil {
+			return artifactstorage.Storage{}, err
+		}
+	}
 	return w.s.update(ctx, tx, updateSpec{s: w.s, id: w.id, in: w.in, cleared: &w.cleared})
 }
 
@@ -138,7 +153,13 @@ func (s *Store) PartialBulkUpdate(ctx context.Context, items []artifactstorage.U
 	if err := artifactstorage.ValidateUpdateItems(items); err != nil {
 		return query.Partial[entity.ArtifactStorageID, artifactstorage.Storage]{}, err
 	}
-	return pipeline.WriteBulk(ctx, s.std.Pipeline, &bulkUpdate{s: s, ids: ids, inputs: inputs, cleared: map[entity.ArtifactStorageID][]entity.RuntimeID{}})
+	w := &bulkUpdate{s: s, ids: ids, inputs: inputs, cleared: map[entity.ArtifactStorageID][]entity.RuntimeID{}}
+	for _, it := range items {
+		if v, ok := it.Input.IsDefault.Get(); ok && v {
+			w.setsDefault = true
+		}
+	}
+	return pipeline.WriteBulk(ctx, s.std.Pipeline, w)
 }
 
 // bulkUpdate is the write of PartialBulkUpdate.
@@ -147,6 +168,8 @@ type bulkUpdate struct {
 	ids     []entity.ArtifactStorageID
 	inputs  map[entity.ArtifactStorageID]artifactstorage.UpdateInput
 	cleared map[entity.ArtifactStorageID][]entity.RuntimeID
+	// setsDefault is true when an item sets is_default to true.
+	setsDefault bool
 }
 
 func (*bulkUpdate) Requirement() rbac.BulkRequirement {
@@ -160,6 +183,19 @@ func (*bulkUpdate) Targets(id entity.ArtifactStorageID) []entity.RuntimeID {
 }
 
 func (w *bulkUpdate) Write(ctx context.Context, tx pgx.Tx, id entity.ArtifactStorageID) (artifactstorage.Storage, error) {
+	// The permission of an item that sets is_default is decided before the lock, so a refusal
+	// does not wait for it. The lock is taken before the first row lock of the run, in every
+	// item: a rolled back item releases it.
+	if _, ok := w.inputs[id].IsDefault.Get(); ok {
+		if err := w.s.std.Pipeline.Gate.Global(ctx, tx, artifactstorage.CreateOperation()); err != nil {
+			return artifactstorage.Storage{}, err
+		}
+	}
+	if w.setsDefault {
+		if err := w.s.lockDefault(ctx, tx, errcode.Update); err != nil {
+			return artifactstorage.Storage{}, err
+		}
+	}
 	var cleared []entity.RuntimeID
 	v, err := w.s.update(ctx, tx, updateSpec{s: w.s, id: id, in: w.inputs[id], cleared: &cleared})
 	if err == nil {
