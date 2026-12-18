@@ -14,12 +14,15 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/informers"
 	"k8s.io/client-go/kubernetes"
 	batchlisters "k8s.io/client-go/listers/batch/v1"
 	corelisters "k8s.io/client-go/listers/core/v1"
 	resourcelisters "k8s.io/client-go/listers/resource/v1"
 	schedulinglisters "k8s.io/client-go/listers/scheduling/v1beta1"
+	"k8s.io/client-go/metadata/metadatainformer"
+	"k8s.io/client-go/metadata/metadatalister"
 	kcache "k8s.io/client-go/tools/cache"
 
 	"github.com/lablup/backend.ai/internal/runtime/kubernetes/informer"
@@ -30,11 +33,16 @@ const (
 	podGroupResource = "podgroups"
 )
 
+// secretsResource is the resource the Secret informer watches as metadata only.
+func secretsResource() schema.GroupVersionResource {
+	return corev1.SchemeGroupVersion.WithResource("secrets")
+}
+
 // listers read the objects the informers of one run hold.
 type listers struct {
 	pods    corelisters.PodLister
 	jobs    batchlisters.JobLister
-	secrets corelisters.SecretLister
+	secrets metadatalister.Lister
 	svcs    corelisters.ServiceLister
 	claims  resourcelisters.ResourceClaimLister
 	groups  schedulinglisters.PodGroupLister
@@ -49,6 +57,9 @@ type cache struct {
 	client kubernetes.Interface
 	opts   Options
 	ns     string
+
+	// afterSync runs in the watch routine once the cache has synchronized, until ctx ends.
+	afterSync func(ctx context.Context, l *listers) error
 
 	cur   atomic.Pointer[listers]
 	mu    sync.Mutex
@@ -101,21 +112,61 @@ func (c *cache) reset(l *listers) {
 	}
 }
 
+// factory is a set of informers that start together: a typed factory or the metadata one.
+type factory struct {
+	start    func(stop <-chan struct{})
+	unsynced func(stop <-chan struct{}) []string
+	shutdown func()
+}
+
+func typed(f informers.SharedInformerFactory) factory {
+	return factory{
+		start: f.Start,
+		unsynced: func(stop <-chan struct{}) []string {
+			var out []string
+			for typ, ok := range f.WaitForCacheSync(stop) {
+				if !ok {
+					out = append(out, typ.String())
+				}
+			}
+			return out
+		},
+		shutdown: f.Shutdown,
+	}
+}
+
+func partial(f metadatainformer.SharedInformerFactory) factory {
+	return factory{
+		start: f.Start,
+		unsynced: func(stop <-chan struct{}) []string {
+			var out []string
+			for gvr, ok := range f.WaitForCacheSync(stop) {
+				if !ok {
+					out = append(out, gvr.String())
+				}
+			}
+			return out
+		},
+		shutdown: f.Shutdown,
+	}
+}
+
 // run is one informer set: the factories, whose informers start together.
 type run struct {
 	l         *listers
-	factories []informers.SharedInformerFactory
+	factories []factory
 }
 
 func (r *run) shutdown() {
 	for _, f := range r.factories {
-		f.Shutdown()
+		f.shutdown()
 	}
 }
 
 // build registers the informers: the namespaced objects with the management labels, the PVCs of
 // the namespace (the administrator creates them without the labels), the nodes of the dedicated
-// pool and the ResourceSlices of the GPU driver. Each keeps only what the runtime reads.
+// pool and the ResourceSlices of the GPU driver. Each keeps only what the runtime reads, and the
+// Secrets are listed and watched as metadata, so their data never reaches the runtime.
 func (c *cache) build() (*run, error) {
 	o := c.opts
 	managed := informers.WithTweakListOptions(func(opts *metav1.ListOptions) { opts.LabelSelector = managedSelector })
@@ -128,10 +179,14 @@ func (c *cache) build() (*run, error) {
 	pvcs := informers.NewSharedInformerFactoryWithOptions(c.client, o.ResyncPeriod, ns)
 	nodes := informers.NewSharedInformerFactoryWithOptions(c.client, o.ResyncPeriod, pool)
 	slices := informers.NewSharedInformerFactoryWithOptions(c.client, o.ResyncPeriod, driver)
-	r := &run{l: &listers{}, factories: []informers.SharedInformerFactory{namespaced, pvcs, nodes, slices}}
+	secrets := metadatainformer.NewFilteredSharedInformerFactory(c.opts.MetadataClient, o.ResyncPeriod, o.Namespace,
+		func(opts *metav1.ListOptions) { opts.LabelSelector = managedSelector })
+	secretInformer := secrets.ForResource(secretsResource()).Informer()
+	r := &run{l: &listers{}, factories: []factory{typed(namespaced), typed(pvcs), typed(nodes), typed(slices), partial(secrets)}}
 	infs := []kcache.SharedIndexInformer{
+		secretInformer,
 		namespaced.Core().V1().Pods().Informer(), namespaced.Batch().V1().Jobs().Informer(),
-		namespaced.Core().V1().Secrets().Informer(), namespaced.Core().V1().Services().Informer(),
+		namespaced.Core().V1().Services().Informer(),
 		namespaced.Resource().V1().ResourceClaims().Informer(),
 		pvcs.Core().V1().PersistentVolumeClaims().Informer(),
 		nodes.Core().V1().Nodes().Informer(), slices.Resource().V1().ResourceSlices().Informer(),
@@ -146,7 +201,8 @@ func (c *cache) build() (*run, error) {
 		}
 	}
 	r.l.pods, r.l.jobs = namespaced.Core().V1().Pods().Lister(), namespaced.Batch().V1().Jobs().Lister()
-	r.l.secrets, r.l.svcs = namespaced.Core().V1().Secrets().Lister(), namespaced.Core().V1().Services().Lister()
+	r.l.secrets = metadatalister.New(secretInformer.GetIndexer(), secretsResource())
+	r.l.svcs = namespaced.Core().V1().Services().Lister()
 	r.l.claims = namespaced.Resource().V1().ResourceClaims().Lister()
 	r.l.pvcs = pvcs.Core().V1().PersistentVolumeClaims().Lister()
 	r.l.nodes, r.l.slices = nodes.Core().V1().Nodes().Lister(), slices.Resource().V1().ResourceSlices().Lister()
@@ -201,23 +257,23 @@ func (w watcher) Run(ctx context.Context) error {
 	defer r.shutdown()
 	defer c.reset(r.l)
 	for _, f := range r.factories {
-		f.Start(ctx.Done())
+		f.start(ctx.Done())
 	}
 	for _, f := range r.factories {
-		for typ, ok := range f.WaitForCacheSync(ctx.Done()) {
-			if ok {
-				continue
-			}
+		if bad := f.unsynced(ctx.Done()); len(bad) > 0 {
 			if ctx.Err() != nil {
 				return nil
 			}
-			return fmt.Errorf("the informer of %v did not sync", typ)
+			return fmt.Errorf("the informer of %v did not sync", bad)
 		}
 	}
 	c.cur.Store(r.l)
 	c.markReady()
-	<-ctx.Done()
-	return nil
+	if c.afterSync == nil {
+		<-ctx.Done()
+		return nil
+	}
+	return c.afterSync(ctx, r.l)
 }
 
 func byKernel(name string) labels.Selector {
@@ -260,7 +316,7 @@ func (l *listers) kernelNames(ns string) ([]string, error) {
 	for _, j := range jobs {
 		seen[j.Labels[LabelKernel]] = true
 	}
-	secrets, err := l.secrets.Secrets(ns).List(labels.SelectorFromSet(labels.Set{LabelKind: KindEnviron}))
+	secrets, err := l.secrets.Namespace(ns).List(labels.SelectorFromSet(labels.Set{LabelKind: KindEnviron}))
 	if err != nil {
 		return nil, fmt.Errorf("list the environ secrets: %w", err)
 	}

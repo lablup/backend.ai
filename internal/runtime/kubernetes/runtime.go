@@ -28,12 +28,16 @@ func New(_ context.Context, o Options) (*Runtime, error) {
 	}
 	client := o.Client
 	if client == nil {
-		client, err = newClient(o)
-		if err != nil {
+		if client, err = newClient(o); err != nil {
+			return nil, err
+		}
+		if o.MetadataClient, err = newMetadataClient(o); err != nil {
 			return nil, err
 		}
 	}
-	return &Runtime{opts: o, client: client, limit: newLimiter(o.ConcurrencyLimit), cache: newCache(client, o)}, nil
+	rt := &Runtime{opts: o, client: client, limit: newLimiter(o.ConcurrencyLimit), cache: newCache(client, o)}
+	rt.cache.afterSync = rt.syncLoop
+	return rt, nil
 }
 
 // Kernels is the runtime of the session Machine.

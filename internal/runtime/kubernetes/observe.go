@@ -168,7 +168,7 @@ func waitReason(pod *corev1.Pod) string {
 // the objects the Secret records exist and every PVC is Bound.
 func (r *Runtime) preparedReport(l *listers, rep session.KernelReport) (session.KernelReport, error) {
 	ns := r.cache.ns
-	secret, err := l.secrets.Secrets(ns).Get(environName(rep.Name))
+	secret, err := l.secrets.Namespace(ns).Get(environName(rep.Name))
 	if err != nil {
 		return rep, ignoreNotFound(err)
 	}
@@ -210,7 +210,7 @@ func (r *Runtime) preparedReport(l *listers, rep session.KernelReport) (session.
 func (r *Runtime) missing(l *listers, rec prepared) string {
 	ns := r.cache.ns
 	if rec.PullKey != "" {
-		if _, err := l.secrets.Secrets(ns).Get(rec.PullKey); err != nil {
+		if _, err := l.secrets.Namespace(ns).Get(rec.PullKey); err != nil {
 			return "missing: " + rec.PullKey
 		}
 	}

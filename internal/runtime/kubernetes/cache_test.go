@@ -12,7 +12,8 @@ import (
 
 // A run that stops after a later run has replaced its listers leaves the cache of the later run.
 func TestAStoppedRunLeavesTheCacheOfTheRunThatReplacedIt(t *testing.T) {
-	o, err := Options{Client: k8sfake.NewClientset(), DisablePodGroups: true}.withDefaults()
+	client := k8sfake.NewClientset()
+	o, err := Options{Client: client, MetadataClient: MetadataOf(client), DisablePodGroups: true}.withDefaults()
 	if err != nil {
 		t.Fatal(err)
 	}

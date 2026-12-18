@@ -9,18 +9,17 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-func TestTheCacheKeepsNoSecretDataAndNoManagedFields(t *testing.T) {
-	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: "s", ManagedFields: []metav1.ManagedFieldsEntry{{Manager: "x"}}},
-		Data:       map[string][]byte{"k": []byte("v")}, StringData: map[string]string{"k": "v"},
+func TestTheCacheKeepsNoManagedFields(t *testing.T) {
+	meta := &metav1.PartialObjectMetadata{
+		ObjectMeta: metav1.ObjectMeta{Name: "s", Annotations: map[string]string{"a": "b"}, ManagedFields: []metav1.ManagedFieldsEntry{{Manager: "x"}}},
 	}
-	got, err := Transform(secret)
+	got, err := Transform(meta)
 	if err != nil {
 		t.Fatal(err)
 	}
-	slim := got.(*corev1.Secret)
-	if len(slim.Data) != 0 || len(slim.StringData) != 0 || len(slim.ManagedFields) != 0 || slim.Name != "s" {
-		t.Errorf("secret = %+v, want the name only", slim)
+	slim := got.(*metav1.PartialObjectMetadata)
+	if len(slim.ManagedFields) != 0 || slim.Name != "s" || slim.Annotations["a"] != "b" {
+		t.Errorf("metadata = %+v, want the name and the annotations without the managed fields", slim)
 	}
 	pod, _ := Transform(&corev1.Pod{
 		ObjectMeta: metav1.ObjectMeta{Name: "p", ManagedFields: []metav1.ManagedFieldsEntry{{Manager: "x"}}},

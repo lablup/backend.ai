@@ -78,6 +78,9 @@ func (r *Runtime) resolve(req session.KernelRequest) (plan, error) {
 		}
 	}
 	for k := range req.Environ {
+		if k == bootstrapKey {
+			return plan{}, rejected(CodeInvalid, "the environ key "+strconv.Quote(k)+" is reserved for the bootstrap script")
+		}
 		if !environKey(k) {
 			return plan{}, rejected(CodeInvalid, "the environ key "+strconv.Quote(k)+" is not a valid name")
 		}
