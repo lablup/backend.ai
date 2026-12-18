@@ -1,14 +1,12 @@
 package loginstore
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net/netip"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -98,51 +96,6 @@ func instanceOf[R instanceRow](r R) (login.Instance, error) {
 	}, nil
 }
 
-// Instances lists the instances that are enabled, in the order of their rank.
-func (s *Store) Instances(ctx context.Context) ([]login.Instance, error) {
-	return read(ctx, s, "list the instances", func(ctx context.Context, tx pgx.Tx) ([]login.Instance, error) {
-		rows, err := s.q.ListEnabledAuthProviders(ctx, tx)
-		if err != nil {
-			return nil, err
-		}
-		out := make([]login.Instance, 0, len(rows))
-		for _, r := range rows {
-			inst, err := instanceOf(r)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, inst)
-		}
-		return out, nil
-	})
-}
-
-// InstanceBySlug reads an instance, enabled or not.
-func (s *Store) InstanceBySlug(ctx context.Context, slug string) (login.Instance, bool, error) {
-	r, err := read(ctx, s, "read an instance", func(ctx context.Context, tx pgx.Tx) (found[login.Instance], error) {
-		rows, err := s.q.LookupAuthProviderBySlug(ctx, tx, slug)
-		if err != nil || len(rows) == 0 {
-			return found[login.Instance]{}, err
-		}
-		inst, err := instanceOf(rows[0])
-		return found[login.Instance]{v: inst, ok: true}, err
-	})
-	return r.v, r.ok, err
-}
-
-// InstanceByID reads an instance, enabled or not.
-func (s *Store) InstanceByID(ctx context.Context, id entity.AuthProviderID) (login.Instance, bool, error) {
-	r, err := read(ctx, s, "read an instance", func(ctx context.Context, tx pgx.Tx) (found[login.Instance], error) {
-		rows, err := s.q.LookupAuthProviderByID(ctx, tx, id)
-		if err != nil || len(rows) == 0 {
-			return found[login.Instance]{}, err
-		}
-		inst, err := instanceOf(rows[0])
-		return found[login.Instance]{v: inst, ok: true}, err
-	})
-	return r.v, r.ok, err
-}
-
 type userRow interface {
 	sqlgen.LookupLoginUserByNameRow | sqlgen.LookupLoginUserByIDRow
 }
@@ -162,29 +115,4 @@ func factsOf[R userRow](r R) login.Facts {
 		f.MaxConcurrentLogins = &n
 	}
 	return f
-}
-
-// UserByName reads the user whose email or username is name, compared as it is stored. The email
-// wins when two users match.
-func (s *Store) UserByName(ctx context.Context, name string) (login.Facts, bool, error) {
-	r, err := read(ctx, s, "read a user by name", func(ctx context.Context, tx pgx.Tx) (found[login.Facts], error) {
-		rows, err := s.q.LookupLoginUserByName(ctx, tx, name)
-		if err != nil || len(rows) == 0 {
-			return found[login.Facts]{}, err
-		}
-		return found[login.Facts]{v: factsOf(rows[0]), ok: true}, nil
-	})
-	return r.v, r.ok, err
-}
-
-// UserByID reads a user.
-func (s *Store) UserByID(ctx context.Context, id entity.UserID) (login.Facts, bool, error) {
-	r, err := read(ctx, s, "read a user", func(ctx context.Context, tx pgx.Tx) (found[login.Facts], error) {
-		rows, err := s.q.LookupLoginUserByID(ctx, tx, id)
-		if err != nil || len(rows) == 0 {
-			return found[login.Facts]{}, err
-		}
-		return found[login.Facts]{v: factsOf(rows[0]), ok: true}, nil
-	})
-	return r.v, r.ok, err
 }

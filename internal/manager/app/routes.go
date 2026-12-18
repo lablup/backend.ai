@@ -149,6 +149,12 @@ func skipsOriginCheck(r *http.Request) bool {
 	return strings.HasPrefix(r.URL.Path, apiPrefix+"/v2/auth/redirect/")
 }
 
+// skipsJSONCheck is true for every request outside the JSON routes of the login (`/v2/auth`, the
+// redirect routes excepted): only they check the Content-Type of the body.
+func skipsJSONCheck(r *http.Request) bool {
+	return !strings.HasPrefix(r.URL.Path, apiPrefix+"/v2/auth/") || skipsOriginCheck(r)
+}
+
 // authentication returns the authentication middleware of the handler.
 func (p apiParts) authentication() middleware.Middleware {
 	if p.authenticate == nil {
@@ -200,7 +206,7 @@ func apiHandler(p apiParts) http.Handler {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		problem.Write(w, r, errcode.NewSystem("route", "dispatch", errcode.NotFound).WithMsg("no such route"))
 	})
-	chain := []middleware.Middleware{middleware.RequestID, middleware.ClientIP(nil), middleware.Log, middleware.Recover, middleware.RejectCookieWithBearer(authrest.SessionCookieName), middleware.OriginCheck(skipsOriginCheck), middleware.RequireJSON(skipsOriginCheck), p.authentication()}
+	chain := []middleware.Middleware{middleware.RequestID, middleware.ClientIP(nil), middleware.Log, middleware.Recover, middleware.RejectCookieWithBearer(authrest.SessionCookieName), middleware.OriginCheck(skipsOriginCheck), middleware.RequireJSON(skipsJSONCheck), p.authentication()}
 	if p.positions != nil {
 		chain = append(chain, middleware.WritePositions(p.positions))
 	}

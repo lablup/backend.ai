@@ -305,7 +305,7 @@ func TestLookupSessionReadsTheSessionAndRecordsTheAccess(t *testing.T) {
 	}
 }
 
-func TestAPasswordChangeWritesAHistoryRowWithNoOtherSession(t *testing.T) {
+func TestAPasswordChangeWritesNoHistoryRowOfItsOwn(t *testing.T) {
 	s, pool := newStore(t)
 	user := insertUser(t, pool, unique(), nil)
 	inst := provider(t, s)
@@ -317,9 +317,9 @@ func TestAPasswordChangeWritesAHistoryRowWithNoOtherSession(t *testing.T) {
 	if err != nil || !done.Created {
 		t.Fatalf("complete = %+v, %v", done, err)
 	}
-	var n int
-	err = pool.QueryRow(t.Context(), `SELECT count(*) FROM login_history WHERE user_id = $1 AND result = 'revoked_by_user' AND fail_reason = 'password changed'`, user.UUID()).Scan(&n)
-	if err != nil || n != 1 {
-		t.Errorf("password change rows = %d, %v; want 1", n, err)
+	var revoked, success int
+	err = pool.QueryRow(t.Context(), `SELECT count(*) FILTER (WHERE result = 'revoked_by_user'), count(*) FILTER (WHERE result = 'success') FROM login_history WHERE user_id = $1`, user.UUID()).Scan(&revoked, &success)
+	if err != nil || revoked != 0 || success != 1 {
+		t.Errorf("revoked_by_user rows = %d, success rows = %d, %v; want 0 and 1", revoked, success, err)
 	}
 }
