@@ -108,7 +108,7 @@ Go 는 v2 API 만 제공하고, WebUI 호환은 아래 검사로 확인합니다
 2. PR gate(기반 단계): DB 테스트가 PR 을 차단(BAI-1700)
 3. WebUI 호환 검사(기반 단계): 스키마 차이 출력, `relay-compiler` 실행 동작(BAI-1704)
 4. API 전체 단계: WebUI `v2` 브랜치가 Go 스키마에 대해 `relay-compiler` 로 컴파일됨(BAI-1012)
-5. worker 붙이기: reconciler 가 row 통과(BAI-1013). SSO, TOTP 는 BEP-1101(BAI-2489)로 별도
+5. worker 붙이기 단계: reconciler 가 시나리오 row 통과(BAI-1013). SSO, TOTP: BEP-1101(BAI-2489)
 6. Storage Proxy(worker 붙이기 단계): 시나리오 row 통과(BAI-1014)
 7. 검증과 전환 단계: 시나리오 전체 통과 후 `v2` 가 `main` 에 반영(이슈 미정)
 
