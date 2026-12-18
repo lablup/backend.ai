@@ -235,11 +235,14 @@ func (w *changeTOTP) result(v login.TOTPVerdict, err error) (login.TOTPVerdict, 
 	return resultOf(w.refused, v, err)
 }
 
+// resultOf returns the verdict of a write. An error is the refusal of the writer only when it is
+// the very error the body returned with the verdict the writer kept; the failure to record the
+// audit entry or to commit, or an error of the body, is returned as an error and no verdict.
 func resultOf(refused, v login.TOTPVerdict, err error) (login.TOTPVerdict, error) {
-	if refused != "" {
-		return refused, nil
-	}
 	if err != nil {
+		if refused != "" && err == error(refusal{verdict: refused}) {
+			return refused, nil
+		}
 		return "", fmt.Errorf("login store: change the TOTP: %w", err)
 	}
 	return v, nil

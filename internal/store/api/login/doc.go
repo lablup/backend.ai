@@ -1,6 +1,8 @@
 // Package loginstore is the store of the login of core (BEP-1101): what the login reads and writes
-// before the requester is known. It makes no gate decision; the login history rows are its record,
-// and a new password has the audit entry of the update of the user.
+// before the requester is known. Those operations make no gate decision; the login history rows are
+// their record, and a new password has the audit entry of the update of the user. The TOTP writes of
+// the acting user (BeginTOTP, ChangeTOTP) are the exception: a requester is known, so they are
+// pipeline.Write with the gate decision of the UPDATE of the user and its audit entry.
 //
 //   - A read runs as pipeline.ReadPublic on the primary: the instances (`auth_providers`), the
 //     facts of a user, a challenge that is not used up, the active sessions, and the session of a

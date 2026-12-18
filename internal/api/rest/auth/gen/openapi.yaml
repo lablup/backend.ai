@@ -1022,6 +1022,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The user has an activated key.
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The password check is blocked after too many failures, which count with the failures of the second factor.
       summary: Begin the enrollment of a TOTP key for the acting user, who proves itself with its current password. A key that was begun and not activated is replaced.
       tags:
         - auth

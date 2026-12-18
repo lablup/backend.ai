@@ -1845,6 +1845,20 @@ func (response EnrollTotp409ApplicationProblemPlusJSONResponse) VisitEnrollTotpR
 	return err
 }
 
+type EnrollTotp429ApplicationProblemPlusJSONResponse Problem
+
+func (response EnrollTotp429ApplicationProblemPlusJSONResponse) VisitEnrollTotpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// DiscoverLoginOption Pick the login method instance of an email domain. The answer does not depend on whether a user of the address exists. The request needs no login.

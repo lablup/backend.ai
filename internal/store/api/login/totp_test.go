@@ -5,6 +5,8 @@ import (
 	"crypto/pbkdf2"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"fmt"
 	"net/netip"
 	"strings"
 	"sync"
@@ -498,5 +500,26 @@ func TestACarryCopiedToAnotherChallengeIsNotRead(t *testing.T) {
 	}
 	if c, ok, err := s.PeekChallenge(t.Context(), login.ChallengeRef{TokenHash: tokenA, StartCookieHash: startA}, now); err != nil || !ok || c.Carry != rfcKey {
 		t.Errorf("the challenge of the carry: %+v, %v, %v", c, ok, err)
+	}
+}
+
+func TestAFailureToWriteIsNotTheVerdictOfTheWriter(t *testing.T) {
+	refusal := loginstore.Refusal(login.TOTPWrongCode)
+	if v, err := loginstore.ResultOf(login.TOTPWrongCode, "", refusal); err != nil || v != login.TOTPWrongCode {
+		t.Errorf("the refusal of the writer: %v, %v", v, err)
+	}
+	// The audit entry or the commit failed after the body refused: an error, not a wrong code.
+	failure := errors.New("record the audit entry")
+	if v, err := loginstore.ResultOf(login.TOTPWrongCode, "", failure); err == nil || v != "" {
+		t.Errorf("a failure to record: %v, %v", v, err)
+	}
+	if v, err := loginstore.ResultOf(login.TOTPWrongCode, "", fmt.Errorf("commit: %w", refusal)); err == nil || v != "" {
+		t.Errorf("a wrapped refusal: %v, %v", v, err)
+	}
+	if v, err := loginstore.ResultOf("", "", failure); err == nil || v != "" {
+		t.Errorf("an error of the body: %v, %v", v, err)
+	}
+	if v, err := loginstore.ResultOf("", login.TOTPAccepted, nil); err != nil || v != login.TOTPAccepted {
+		t.Errorf("accepted: %v, %v", v, err)
 	}
 }

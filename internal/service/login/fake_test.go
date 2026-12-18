@@ -64,6 +64,8 @@ type fakeStore struct {
 	userGone bool
 	// totp is the TOTP state of the users that have a key.
 	totp map[entity.UserID]*login.TOTPState
+	// totpErr is the error ChangeTOTP returns when set: a failure to write.
+	totpErr error
 }
 
 type challengeRow struct {
@@ -322,6 +324,9 @@ func (s *fakeStore) BeginTOTP(ctx context.Context, b login.TOTPBegin) (login.TOT
 func (s *fakeStore) ChangeTOTP(ctx context.Context, v login.TOTPVerification) (login.TOTPVerdict, error) {
 	if err := denyActingAs(ctx); err != nil {
 		return "", err
+	}
+	if s.totpErr != nil {
+		return "", s.totpErr
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

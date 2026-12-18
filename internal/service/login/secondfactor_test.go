@@ -2,6 +2,7 @@ package loginservice_test
 
 import (
 	"context"
+	"errors"
 	"net/netip"
 	"testing"
 
@@ -447,5 +448,21 @@ func TestWrongPasswordsOfTheEnrollmentCountAgainstTheSameLimit(t *testing.T) {
 	}
 	if st := w.store.totp[id]; st != nil {
 		t.Errorf("a key was stored while blocked: %+v", st)
+	}
+}
+
+func TestAFailureToWriteTheChangeIsInternalAndCountsNothing(t *testing.T) {
+	w := newWorld(t)
+	id := w.enrolledUser(t, "alice", nil)
+	ctx := w.actor(id)
+	w.store.totpErr = errors.New("commit failed")
+	for range failureLimit + 1 {
+		if err := w.flow.DisableTOTP(ctx, "000000"); kindOf(t, err) != errcode.Internal {
+			t.Fatalf("a failure to write: kind = %q (%v), want Internal", kindOf(t, err), err)
+		}
+	}
+	w.store.totpErr = nil
+	if err := w.flow.DisableTOTP(ctx, "000000"); kindOf(t, err) != errcode.InvalidInput {
+		t.Errorf("after the failures: kind = %q (%v), want a wrong code that is not blocked", kindOf(t, err), err)
 	}
 }
