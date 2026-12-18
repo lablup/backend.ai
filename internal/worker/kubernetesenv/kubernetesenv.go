@@ -36,12 +36,25 @@ func (Factory) Kind() executionenvironment.Kind { return executionenvironment.Ki
 
 // Build builds the runtime of the environment. It makes no request to the cluster.
 func (f Factory) Build(ctx context.Context, reg executionenvironment.Registration) (environment.Environment, error) {
+	o, err := f.options(reg)
+	if err != nil {
+		return nil, err
+	}
+	rt, err := kubernetes.New(ctx, o)
+	if err != nil {
+		return nil, fmt.Errorf("build the runtime of the execution environment %s: %w", reg.Name, err)
+	}
+	return newEnv(rt), nil
+}
+
+// options makes the Options of the runtime of the registration.
+func (f Factory) options(reg executionenvironment.Registration) (kubernetes.Options, error) {
 	if f.Agents == nil {
-		return nil, errors.New("kubernetes environment: the agent directory is required")
+		return kubernetes.Options{}, errors.New("kubernetes environment: the agent directory is required")
 	}
 	token, err := tokenOf(reg)
 	if err != nil {
-		return nil, err
+		return kubernetes.Options{}, err
 	}
 	o := kubernetes.Options{
 		Token:           staticToken(token),
@@ -64,11 +77,28 @@ func (f Factory) Build(ctx context.Context, reg executionenvironment.Registratio
 	if reg.NodePoolLabel != nil {
 		o.NodePoolLabel, o.NodePoolValue, _ = strings.Cut(*reg.NodePoolLabel, "=")
 	}
-	rt, err := kubernetes.New(ctx, o)
-	if err != nil {
-		return nil, fmt.Errorf("build the runtime of the execution environment %s: %w", reg.Name, err)
+	applySettings(&o, reg)
+	return o, nil
+}
+
+// applySettings sets the GPU and Pod settings the row holds. A setting the row leaves empty keeps the default of the runtime.
+func applySettings(o *kubernetes.Options, reg executionenvironment.Registration) {
+	o.GPUDriver = deref(reg.GPUDriver)
+	o.GPUDeviceClass = deref(reg.GPUDeviceClass)
+	o.GPUMemoryCapacity = deref(reg.GPUMemoryCapacity)
+	o.GPUDeviceAttributes = reg.GPUDeviceAttributes
+	o.EntrypointImage = deref(reg.EntrypointImage)
+	o.KernelServiceAccount = deref(reg.KernelServiceAccount)
+	o.VolumePVCPrefix = deref(reg.VolumePVCPrefix)
+	o.ClusterDomain = deref(reg.ClusterDomain)
+	o.DisablePodGroups = reg.DisablePodGroups
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
 	}
-	return newEnv(rt), nil
+	return *s
 }
 
 // tokenOf reads the token of the credential of the registration.

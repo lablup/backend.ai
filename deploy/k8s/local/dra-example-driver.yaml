@@ -1,13 +1,14 @@
 # Fake GPU devices for the kind cluster of scripts/k8s-local.sh: the example DRA driver
-# (kubernetes-sigs/dra-example-driver v0.5.0) named gpu.nvidia.com, the default GPU driver and
-# DeviceClass of the Kubernetes runtime. It publishes one device per node with the capacity
+# (kubernetes-sigs/dra-example-driver v0.5.0) named gpu.example.com. It is not the default GPU driver of the Kubernetes
+# runtime: the execution environment of scripts/k8s-local-stack.sh sets it as `gpu_driver` and
+# `gpu_device_class`. It publishes one device per node with the capacity
 # `memory` (80Gi) and allowMultipleAllocations, so a request of the memory of a device
 # (DRAConsumableCapacity) and a request of a whole device both run without a GPU.
 #
 # Rendered from the chart of the upstream tag with the Namespace added:
 #   go tool -modfile hack/tools/go.mod helm template dra-example-driver deployments/helm/dra-example-driver \
 #     --namespace dra-example-driver --set gpuAllowMultipleAllocations=true \
-#     --set kubeletPlugin.numDevices=1 --set driverName=gpu.nvidia.com
+#     --set kubeletPlugin.numDevices=1 --set driverName=gpu.example.com
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -49,7 +50,7 @@ rules:
 - apiGroups: ["resource.k8s.io"]
   resources: ["resourceclaims/driver"]
   verbs: ["associated-node:update", "associated-node:patch"]
-  resourceNames: ["gpu.nvidia.com"]
+  resourceNames: ["gpu.example.com"]
 - apiGroups: [""]
   resources: ["nodes"]
   verbs: ["get"]
@@ -188,7 +189,7 @@ spec:
           protocol: TCP
         env:
         - name: DRIVER_NAME
-          value: "gpu.nvidia.com"
+          value: "gpu.example.com"
         - name: DEVICE_PROFILE
           value: "gpu"
         - name: CDI_ROOT
@@ -265,11 +266,11 @@ spec:
 apiVersion: resource.k8s.io/v1
 kind: DeviceClass
 metadata:
-  name: gpu.nvidia.com
+  name: gpu.example.com
 spec:
   selectors:
   - cel:
-      expression: "device.driver == 'gpu.nvidia.com'"
+      expression: "device.driver == 'gpu.example.com'"
 
 ---
 # Source: dra-example-driver/templates/validatingadmissionpolicy.yaml

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	resourcev1 "k8s.io/api/resource/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/client-go/kubernetes"
@@ -183,6 +184,9 @@ func (o Options) withDefaults() (Options, error) {
 	if err := o.validateDeviceClasses(); err != nil {
 		return o, err
 	}
+	if err := o.validateNames(); err != nil {
+		return o, err
+	}
 	if o.AffinityWeight == 0 {
 		o.AffinityWeight = maxAffinityWeight
 	}
@@ -224,18 +228,66 @@ func (o Options) qualify(name string) (domain, short string) {
 	return o.GPUDriver, name
 }
 
-// validateDeviceNames checks that the capacity and the attributes of devices are named well.
+// validateDeviceNames checks that the capacity and the attributes of devices are named well: a
+// name (a C identifier of at most DeviceMaxIDLength characters) or `domain/name` with a DNS
+// subdomain of at most DeviceMaxDomainLength characters, and the attribute values of the length the
+// kube API takes.
 func (o Options) validateDeviceNames() error {
 	names := []string{o.GPUMemoryCapacity}
 	for n := range o.GPUDeviceAttributes {
 		names = append(names, n)
 	}
 	for _, n := range names {
-		if d, short := o.qualify(n); d == "" || short == "" || strings.Contains(short, "/") {
-			return fmt.Errorf("kubernetes runtime: the device name %q is not a name or domain/name", n)
+		d, short := o.qualify(n)
+		if errs := validation.IsDNS1123Subdomain(d); len(errs) > 0 || len(d) > resourcev1.DeviceMaxDomainLength || !isIdentifier(short) {
+			return fmt.Errorf("kubernetes runtime: the device name %q is not a name or domain/name of a C identifier (%d characters at most) and a DNS subdomain (%d characters at most)", n, resourcev1.DeviceMaxIDLength, resourcev1.DeviceMaxDomainLength)
+		}
+	}
+	for n, v := range o.GPUDeviceAttributes {
+		if len(v) > resourcev1.DeviceAttributeMaxValueLength {
+			return fmt.Errorf("kubernetes runtime: the value of the device attribute %q is over %d characters", n, resourcev1.DeviceAttributeMaxValueLength)
 		}
 	}
 	return nil
+}
+
+// validateNames checks the names the kube API takes as DNS subdomains: the GPU driver, the
+// DeviceClasses, the ServiceAccount, the cluster domain and a PVC name made of the prefix.
+func (o Options) validateNames() error {
+	type field struct{ name, value string }
+	fields := []field{{"GPUDriver", o.GPUDriver}, {"ClusterDomain", o.ClusterDomain}, {"VolumePVCPrefix", o.VolumePVCPrefix + strings.Repeat("0", 36)}}
+	if o.KernelServiceAccount != "" {
+		fields = append(fields, field{"KernelServiceAccount", o.KernelServiceAccount})
+	}
+	for _, class := range o.DeviceClasses {
+		fields = append(fields, field{"DeviceClasses", class})
+	}
+	if len(o.GPUDriver) > resourcev1.DriverNameMaxLength {
+		return fmt.Errorf("kubernetes runtime: GPUDriver %q is over %d characters", o.GPUDriver, resourcev1.DriverNameMaxLength)
+	}
+	for _, f := range fields {
+		if errs := validation.IsDNS1123Subdomain(f.value); len(errs) > 0 {
+			return fmt.Errorf("kubernetes runtime: %s %q is not a DNS subdomain: %s", f.name, f.value, errs[0])
+		}
+	}
+	return nil
+}
+
+// isIdentifier reports whether v is a C identifier of at most DeviceMaxIDLength characters.
+func isIdentifier(v string) bool {
+	if len(v) < 1 || len(v) > resourcev1.DeviceMaxIDLength {
+		return false
+	}
+	for i := 0; i < len(v); i++ {
+		c := v[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c == '_':
+		case c >= '0' && c <= '9' && i > 0:
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // validateDeviceClasses checks the slots of DeviceClasses and the names of their requests.

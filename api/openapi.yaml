@@ -8131,6 +8131,11 @@ components:
           description: PEM bundle of the CA certificates that sign the kube API certificate, at most 65536 bytes.
           maxLength: 65536
           type: string
+        cluster_domain:
+          description: DNS domain of the cluster, a DNS subdomain. Default `cluster.local`.
+          maxLength: 253
+          minLength: 1
+          type: string
         credential_id:
           description: UUID of the credential that holds the token of the cluster. A kubernetes environment needs it.
           format: uuid
@@ -8140,6 +8145,37 @@ components:
           maximum: 2147483647
           minimum: 0
           type: integer
+        disable_pod_groups:
+          description: 'A cluster without the PodGroup API: it accepts only sessions of a single kernel. Default false.'
+          type: boolean
+        entrypoint_image:
+          description: Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The runtime makes no pull Secret for it, and the ServiceAccount of the kernel Pod adds no Secret when the kernel image has one. The image has to be public or pullable with the credentials of the node, or in the same registry as the kernel image.
+          maxLength: 1024
+          minLength: 1
+          type: string
+        gpu_device_attributes:
+          $ref: '#/components/schemas/JSON'
+          description: 'Object of strings: the attributes a device of the driver has to have to be a GPU: a name (a C identifier of at most 32 characters, a name of the driver, or `subdomain/name` (the subdomain has at most 63 characters)) to its value. At most 64 entries. Default none.'
+        gpu_device_class:
+          description: DeviceClass of the GPU slot `cuda.mem`, a DNS subdomain. Default `gpu.nvidia.com`.
+          maxLength: 253
+          minLength: 1
+          type: string
+        gpu_driver:
+          description: DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as `gpu.nvidia.com`. Default `gpu.nvidia.com`.
+          maxLength: 63
+          minLength: 1
+          type: string
+        gpu_memory_capacity:
+          description: 'Name of the capacity of a device that holds its memory: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `memory`.'
+          maxLength: 96
+          minLength: 1
+          type: string
+        kernel_service_account:
+          description: ServiceAccount of a kernel Pod, a DNS subdomain. Default the default ServiceAccount of the namespace.
+          maxLength: 253
+          minLength: 1
+          type: string
         kind:
           description: 'Kind of the environment: kubernetes or fake.'
           enum:
@@ -8164,6 +8200,11 @@ components:
         resource_group_id:
           description: UUID of the resource group the agents of its nodes join.
           format: uuid
+          type: string
+        volume_pvc_prefix:
+          description: Text put before the id of a volume in the name of its PVC (the PVC of a volume made with another prefix is not found, so change it only with the PVCs renamed), at most 200 lower case letters, digits, hyphens and dots, starting with a letter or a digit. Default `bai-volume-`.
+          maxLength: 217
+          minLength: 1
           type: string
       required:
         - name
@@ -12256,6 +12297,10 @@ components:
           description: PEM bundle of the CA certificates that sign the kube API certificate. Null uses the system roots.
           nullable: true
           type: string
+        cluster_domain:
+          description: DNS domain of the cluster, a DNS subdomain. Default `cluster.local`.
+          nullable: true
+          type: string
         created_at:
           description: Time the execution environment was created.
           format: date-time
@@ -12269,9 +12314,37 @@ components:
           description: Group id of the files of the vfolders on the cluster.
           nullable: true
           type: integer
+        disable_pod_groups:
+          description: 'A cluster without the PodGroup API: it accepts only sessions of a single kernel. Default false.'
+          type: boolean
+        entrypoint_image:
+          description: Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The runtime makes no pull Secret for it, and the ServiceAccount of the kernel Pod adds no Secret when the kernel image has one. The image has to be public or pullable with the credentials of the node, or in the same registry as the kernel image.
+          nullable: true
+          type: string
+        gpu_device_attributes:
+          allOf:
+            - $ref: '#/components/schemas/JSON'
+          description: 'Object of strings: the attributes a device of the driver has to have to be a GPU: a name (a C identifier of at most 32 characters, a name of the driver, or `subdomain/name` (the subdomain has at most 63 characters)) to its value. At most 64 entries. Default none.'
+          nullable: true
+        gpu_device_class:
+          description: DeviceClass of the GPU slot `cuda.mem`, a DNS subdomain. Default `gpu.nvidia.com`.
+          nullable: true
+          type: string
+        gpu_driver:
+          description: DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as `gpu.nvidia.com`. Default `gpu.nvidia.com`.
+          nullable: true
+          type: string
+        gpu_memory_capacity:
+          description: 'Name of the capacity of a device that holds its memory: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `memory`.'
+          nullable: true
+          type: string
         id:
           description: UUID of the execution environment.
           format: uuid
+          type: string
+        kernel_service_account:
+          description: ServiceAccount of a kernel Pod, a DNS subdomain. Default the default ServiceAccount of the namespace.
+          nullable: true
           type: string
         kind:
           description: 'Kind of the environment: kubernetes or fake.'
@@ -12295,11 +12368,16 @@ components:
           description: Time the execution environment was last updated.
           format: date-time
           type: string
+        volume_pvc_prefix:
+          description: Text put before the id of a volume in the name of its PVC (the PVC of a volume made with another prefix is not found, so change it only with the PVCs renamed), at most 200 lower case letters, digits, hyphens and dots, starting with a letter or a digit. Default `bai-volume-`.
+          nullable: true
+          type: string
       required:
         - id
         - name
         - kind
         - resource_group_id
+        - disable_pod_groups
         - created_at
         - updated_at
       type: object
@@ -31014,7 +31092,7 @@ components:
         - is_cleared
       type: object
     UpdateExecutionEnvironmentInput:
-      description: Input for updating an execution environment. A field left out stays as it is. The CA bundle, the data gid and the node pool label are cleared by null; the other fields cannot be cleared. The name and the kind do not change.
+      description: Input for updating an execution environment. A field left out stays as it is. The CA bundle, the data gid, the node pool label and each GPU and Pod setting except disable_pod_groups are cleared by null; the other fields cannot be cleared. The name and the kind do not change.
       properties:
         api_address:
           description: New address of the kube API, an https URL of at most 2048 characters.
@@ -31022,6 +31100,12 @@ components:
           type: string
         ca_bundle:
           description: PEM bundle of the CA certificates, at most 65536 bytes.
+          nullable: true
+          type: string
+        cluster_domain:
+          description: DNS domain of the cluster, a DNS subdomain. Default `cluster.local`. `null` clears it to the default.
+          maxLength: 253
+          minLength: 1
           nullable: true
           type: string
         credential_id:
@@ -31034,6 +31118,44 @@ components:
           minimum: 0
           nullable: true
           type: integer
+        disable_pod_groups:
+          description: 'A cluster without the PodGroup API: it accepts only sessions of a single kernel. Default false.'
+          type: boolean
+        entrypoint_image:
+          description: Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. The runtime makes no pull Secret for it, and the ServiceAccount of the kernel Pod adds no Secret when the kernel image has one. The image has to be public or pullable with the credentials of the node, or in the same registry as the kernel image. `null` clears it to the default.
+          maxLength: 1024
+          minLength: 1
+          nullable: true
+          type: string
+        gpu_device_attributes:
+          allOf:
+            - $ref: '#/components/schemas/JSON'
+          description: 'Object of strings: the attributes a device of the driver has to have to be a GPU: a name (a C identifier of at most 32 characters, a name of the driver, or `subdomain/name` (the subdomain has at most 63 characters)) to its value. At most 64 entries. Default none. `null` clears it to the default.'
+          nullable: true
+        gpu_device_class:
+          description: DeviceClass of the GPU slot `cuda.mem`, a DNS subdomain. Default `gpu.nvidia.com`. `null` clears it to the default.
+          maxLength: 253
+          minLength: 1
+          nullable: true
+          type: string
+        gpu_driver:
+          description: DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as `gpu.nvidia.com`. Default `gpu.nvidia.com`. `null` clears it to the default.
+          maxLength: 63
+          minLength: 1
+          nullable: true
+          type: string
+        gpu_memory_capacity:
+          description: 'Name of the capacity of a device that holds its memory: a C identifier of at most 32 characters (a name of the driver), or `subdomain/name` (the subdomain has at most 63 characters). Default `memory`. `null` clears it to the default.'
+          maxLength: 96
+          minLength: 1
+          nullable: true
+          type: string
+        kernel_service_account:
+          description: ServiceAccount of a kernel Pod, a DNS subdomain. Default the default ServiceAccount of the namespace. `null` clears it to the default.
+          maxLength: 253
+          minLength: 1
+          nullable: true
+          type: string
         namespace:
           description: Kubernetes namespace of the kernels, a DNS label.
           maxLength: 63
@@ -31046,6 +31168,12 @@ components:
         resource_group_id:
           description: UUID of the resource group the agents of its nodes join.
           format: uuid
+          type: string
+        volume_pvc_prefix:
+          description: Text put before the id of a volume in the name of its PVC (the PVC of a volume made with another prefix is not found, so change it only with the PVCs renamed), at most 200 lower case letters, digits, hyphens and dots, starting with a letter or a digit. Default `bai-volume-`. `null` clears it to the default.
+          maxLength: 217
+          minLength: 1
+          nullable: true
           type: string
       type: object
     UpdateIdleCheckerInput:

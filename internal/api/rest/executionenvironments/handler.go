@@ -2,6 +2,7 @@ package executionenvironmentsrest
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -45,7 +46,12 @@ func (h *Handler) AdminCreateExecutionEnvironment(ctx context.Context, req gen.A
 	if err != nil {
 		return nil, err
 	}
+	settings, err := settingsOf(b)
+	if err != nil {
+		return nil, err
+	}
 	v, err := h.ops.Create(ctx, executionenvironment.CreateInput{
+		Settings:        settings,
 		Name:            b.Name,
 		Kind:            executionenvironment.Kind(b.Kind),
 		APIAddress:      b.ApiAddress,
@@ -164,19 +170,90 @@ func updateInput(b gen.UpdateExecutionEnvironmentInput) (executionenvironment.Up
 	if err != nil {
 		return executionenvironment.UpdateInput{}, err
 	}
+	settings, err := settingsUpdate(b)
+	if err != nil {
+		return executionenvironment.UpdateInput{}, err
+	}
 	in := executionenvironment.UpdateInput{
-		APIAddress:    b.ApiAddress,
-		CABundle:      b.CaBundle,
-		CredentialID:  credentialID(b.CredentialId),
-		Namespace:     b.Namespace,
-		DataGID:       dataGID,
-		NodePoolLabel: b.NodePoolLabel,
+		SettingsUpdate: settings,
+		APIAddress:     b.ApiAddress,
+		CABundle:       b.CaBundle,
+		CredentialID:   credentialID(b.CredentialId),
+		Namespace:      b.Namespace,
+		DataGID:        dataGID,
+		NodePoolLabel:  b.NodePoolLabel,
 	}
 	if b.ResourceGroupId != nil {
 		g := entity.NewID[entity.ResourceGroupKind](*b.ResourceGroupId)
 		in.ResourceGroupID = &g
 	}
 	return in, nil
+}
+
+// settingsOf reads the GPU and Pod settings of a create body.
+func settingsOf(b *gen.CreateExecutionEnvironmentInput) (executionenvironment.Settings, error) {
+	s := executionenvironment.Settings{
+		GPUDriver: b.GpuDriver, GPUDeviceClass: b.GpuDeviceClass, GPUMemoryCapacity: b.GpuMemoryCapacity,
+		EntrypointImage: b.EntrypointImage, KernelServiceAccount: b.KernelServiceAccount,
+		VolumePVCPrefix: b.VolumePvcPrefix, ClusterDomain: b.ClusterDomain,
+	}
+	if b.DisablePodGroups != nil {
+		s.DisablePodGroups = *b.DisablePodGroups
+	}
+	var err error
+	if b.GpuDeviceAttributes != nil {
+		s.GPUDeviceAttributes, err = stringMap(errcode.Create, "gpu_device_attributes", *b.GpuDeviceAttributes)
+	}
+	return s, err
+}
+
+// settingsUpdate reads the GPU and Pod settings of an update body.
+func settingsUpdate(b gen.UpdateExecutionEnvironmentInput) (executionenvironment.SettingsUpdate, error) {
+	u := executionenvironment.SettingsUpdate{
+		GPUDriver: b.GpuDriver, GPUDeviceClass: b.GpuDeviceClass, GPUMemoryCapacity: b.GpuMemoryCapacity,
+		EntrypointImage: b.EntrypointImage, KernelServiceAccount: b.KernelServiceAccount,
+		VolumePVCPrefix: b.VolumePvcPrefix, ClusterDomain: b.ClusterDomain, DisablePodGroups: b.DisablePodGroups,
+	}
+	var err error
+	u.GPUDeviceAttributes, err = mapPatch("gpu_device_attributes", b.GpuDeviceAttributes)
+	return u, err
+}
+
+func mapPatch[T any](field string, v patch.Value[T]) (patch.Value[map[string]string], error) {
+	value, ok := v.Get()
+	switch {
+	case ok:
+		m, err := stringMap(errcode.Update, field, value)
+		if err != nil {
+			return patch.Omit[map[string]string](), err
+		}
+		if m == nil {
+			m = map[string]string{}
+		}
+		return patch.Set(m), nil
+	case v.IsNull():
+		return patch.Null[map[string]string](), nil
+	default:
+		return patch.Omit[map[string]string](), nil
+	}
+}
+
+// stringMap reads an object of strings from the value the body holds.
+func stringMap[T any](op errcode.Operation, field string, v T) (map[string]string, error) {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return nil, executionenvironment.StringMapInvalid(op, field)
+	}
+	return executionenvironment.ParseStringMap(op, field, raw)
+}
+
+// jsonMap is a map as the JSON value of a response, nil for none.
+func jsonMap(m map[string]string) *gen.JSON {
+	if m == nil {
+		return nil
+	}
+	v := gen.JSON(m)
+	return &v
 }
 
 func response(v executionenvironment.ExecutionEnvironment) gen.ExecutionEnvironment {
@@ -191,6 +268,11 @@ func response(v executionenvironment.ExecutionEnvironment) gen.ExecutionEnvironm
 		NodePoolLabel:   v.NodePoolLabel,
 		CreatedAt:       v.CreatedAt,
 		UpdatedAt:       v.UpdatedAt,
+
+		GpuDriver: v.GPUDriver, GpuDeviceClass: v.GPUDeviceClass, GpuMemoryCapacity: v.GPUMemoryCapacity,
+		GpuDeviceAttributes: jsonMap(v.GPUDeviceAttributes),
+		EntrypointImage:     v.EntrypointImage, KernelServiceAccount: v.KernelServiceAccount,
+		VolumePvcPrefix: v.VolumePVCPrefix, ClusterDomain: v.ClusterDomain, DisablePodGroups: v.DisablePodGroups,
 	}
 	if v.CredentialID != nil {
 		id := v.CredentialID.UUID()

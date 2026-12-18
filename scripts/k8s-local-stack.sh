@@ -71,6 +71,9 @@ kernel_base=${BAI_LOCAL_KERNEL_BASE:-busybox:1.37}
 db_name=bai-local-db-$cluster
 kernel_image=bai-local-kernel-$cluster:1
 namespace=bai-kernel
+# The driver and the DeviceClass of the fake GPU of k8s-local.sh. The execution environment names
+# them; it is not the default GPU driver of the runtime.
+gpu_driver=gpu.example.com
 mount_path=/home/work/data
 setup_email=setup@example.com
 user_email=admin@example.com
@@ -309,8 +312,8 @@ configure() {
 	k8s_api=$BAI_K8S_API_SERVER
 	k8s_ca=$(printf '%s' "$BAI_K8S_CA_CERT_BASE64" | base64 -d)
 	call_api "$token" POST /execution-environments 201 "$(jq -n --arg g "$group" --arg a "$k8s_api" --arg ca "$k8s_ca" --arg c "$cred" \
-		--arg n "$namespace" --argjson gid "$BAI_STORAGE_DATA_GID" \
-		'{name: "local", kind: "kubernetes", resource_group_id: $g, api_address: $a, ca_bundle: $ca, credential_id: $c, namespace: $n, node_pool_label: "backend.ai/node-pool=kernel", data_gid: $gid}')" >/dev/null
+		--arg n "$namespace" --argjson gid "$BAI_STORAGE_DATA_GID" --arg d "$gpu_driver" \
+		'{name: "local", kind: "kubernetes", resource_group_id: $g, api_address: $a, ca_bundle: $ca, credential_id: $c, namespace: $n, node_pool_label: "backend.ai/node-pool=kernel", data_gid: $gid, gpu_driver: $d, gpu_device_class: $d}')" >/dev/null
 
 	arch=$(kc get nodes -o jsonpath='{.items[0].status.nodeInfo.architecture}')
 	case $arch in
@@ -592,9 +595,29 @@ smoke() {
 	smoke_gpu_session "gpu-device-$sfx" cuda.device 1 "$(to_bytes "$(device_memory)")"
 	smoke_batch "batch-ok-$sfx" 0
 	smoke_batch "batch-fail-$sfx" 3
+	smoke_environment_settings
 	smoke_cluster "cluster-$sfx" size
 	smoke_cluster "groups-$sfx" groups
 	echo "smoke: ok (the API calls are those of the stack user; the permission paths of plain users are not checked)"
+}
+
+# smoke_environment_settings reads the GPU and Pod settings of the execution environment of the
+# cluster through the API, changes one and clears it, and sends a value the api refuses. The value
+# it sets is the default of the runtime, so the sessions are not affected.
+smoke_environment_settings() {
+	local id got
+	id=$(sql -c "SELECT id FROM execution_environments WHERE name = 'local'")
+	got=$(call_api "$token" GET "/execution-environments/$id" 200 | jq -r '.gpu_driver // ""') || smoke_fail "read the execution environment"
+	[ "$got" = "$gpu_driver" ] || smoke_fail "the execution environment has the GPU driver '$got', want $gpu_driver"
+	got=$(call_api "$token" PATCH "/execution-environments/$id" 200 '{"cluster_domain":"cluster.local"}' | jq -r '.cluster_domain // ""') || smoke_fail "set the cluster domain"
+	[ "$got" = cluster.local ] || smoke_fail "the update answers the cluster domain '$got', want cluster.local"
+	got=$(call_api "$token" GET "/execution-environments/$id" 200 | jq -r '.cluster_domain // ""') || smoke_fail "read the execution environment"
+	[ "$got" = cluster.local ] || smoke_fail "the environment has the cluster domain '$got', want cluster.local"
+	call_api "$token" PATCH "/execution-environments/$id" 400 '{"gpu_driver":"Not A Driver"}' >/dev/null || smoke_fail "the api accepted an invalid GPU driver"
+	call_api "$token" PATCH "/execution-environments/$id" 400 '{"gpu_memory_capacity":"not-an-identifier"}' >/dev/null || smoke_fail "the api accepted a device name that is not an identifier"
+	got=$(call_api "$token" PATCH "/execution-environments/$id" 200 '{"cluster_domain":null}' | jq -r '.cluster_domain // "none"') || smoke_fail "clear the cluster domain"
+	[ "$got" = none ] || smoke_fail "the cluster domain is '$got' after the clear, want none"
+	echo "execution environment $id: GPU driver $gpu_driver, a setting changed and cleared, invalid values rejected"
 }
 
 # to_bytes prints a Kubernetes quantity of memory (a number, or a number with Ki, Mi or Gi) in bytes.
@@ -609,12 +632,12 @@ to_bytes() {
 
 # device_memory prints the memory of the first device of the ResourceSlices of the fake GPU driver.
 device_memory() {
-	kc get resourceslices -o json | jq -er '[.items[] | select(.spec.driver == "gpu.nvidia.com") | .spec.devices[].capacity.memory.value][0]'
+	kc get resourceslices -o json | jq -er --arg d "$gpu_driver" '[.items[] | select(.spec.driver == $d) | .spec.devices[].capacity.memory.value][0]'
 }
 
 # smoke_gpu_session runs a session that asks for the slot on the fake DRA device of the cluster and
 # checks the ResourceClaim of its kernel Pod: the claim named devices, one request of one device
-# that asks the memory, allocated by the driver gpu.nvidia.com.
+# that asks the memory, allocated by the driver gpu.example.com, which the execution environment names.
 smoke_gpu_session() {
 	local name=$1 slot=$2 quantity=$3 memory=$4 session pod claim json driver got request
 	session=$(call_api "$token" POST /sessions 201 "$(session_body "$name" "" "$slot" "$quantity")" | id_of) || smoke_fail "create the $slot session"
@@ -629,7 +652,7 @@ smoke_gpu_session() {
 	got=$(jq -r --arg r "$request" '.spec.devices.requests[] | select(.name == $r) | .exactly.count // ""' <<<"$json")
 	[ "$got" = 1 ] || smoke_fail "the request $request of the claim $claim asks $got devices, want 1"
 	driver=$(jq -r --arg r "$request" '.status.allocation.devices.results[] | select(.request == $r) | .driver' <<<"$json")
-	[ "$driver" = gpu.nvidia.com ] || smoke_fail "the claim $claim is allocated by the driver '$driver', want gpu.nvidia.com"
+	[ "$driver" = "$gpu_driver" ] || smoke_fail "the claim $claim is allocated by the driver '$driver', want $gpu_driver"
 	got=$(jq -r --arg r "$request" '.spec.devices.requests[] | select(.name == $r) | .exactly.capacity.requests.memory // ""' <<<"$json")
 	[ "$(to_bytes "$got")" = "$memory" ] || smoke_fail "the claim $claim asks the memory '$got', want $memory bytes"
 	echo "claim $claim: driver $driver, memory $got"

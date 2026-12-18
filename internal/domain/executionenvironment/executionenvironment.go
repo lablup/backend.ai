@@ -59,8 +59,9 @@ type ExecutionEnvironment struct {
 	ResourceGroupID entity.ResourceGroupID
 	DataGID         *int32
 	NodePoolLabel   *string
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	Settings
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 // CredentialKindToken is the kind of the credential that holds the token of a cluster. The
@@ -105,6 +106,7 @@ type CreateInput struct {
 	ResourceGroupID entity.ResourceGroupID
 	DataGID         *int32
 	NodePoolLabel   *string
+	Settings
 }
 
 // Validate checks the input. A Kubernetes environment needs the kube API address, the
@@ -126,12 +128,16 @@ func (in CreateInput) Validate() error {
 			return invalid(errcode.Create, "a kubernetes environment needs a namespace")
 		}
 	}
-	return fields{in.APIAddress, in.CABundle, in.Namespace, in.DataGID, in.NodePoolLabel}.check(errcode.Create)
+	if err := (fields{in.APIAddress, in.CABundle, in.Namespace, in.DataGID, in.NodePoolLabel}).check(errcode.Create); err != nil {
+		return err
+	}
+	return in.check(errcode.Create)
 }
 
 // UpdateInput is the input of an update. A field left out stays. The CA bundle, the data gid
-// and the node pool label are cleared by null; the other fields are not cleared. The name and
-// the kind do not change: the name is part of the agent names of the nodes.
+// and the node pool label are cleared by null, and so is each field of the settings; the other
+// fields are not cleared. The name and the kind do not change: the name is part of the agent
+// names of the nodes.
 type UpdateInput struct {
 	APIAddress      *string
 	CABundle        patch.Value[string]
@@ -140,12 +146,14 @@ type UpdateInput struct {
 	ResourceGroupID *entity.ResourceGroupID
 	DataGID         patch.Value[int32]
 	NodePoolLabel   patch.Value[string]
+	SettingsUpdate
 }
 
 // IsEmpty reports whether the input changes nothing.
 func (in UpdateInput) IsEmpty() bool {
 	return in.APIAddress == nil && in.CABundle.IsOmitted() && in.CredentialID == nil &&
-		in.Namespace == nil && in.ResourceGroupID == nil && in.DataGID.IsOmitted() && in.NodePoolLabel.IsOmitted()
+		in.Namespace == nil && in.ResourceGroupID == nil && in.DataGID.IsOmitted() && in.NodePoolLabel.IsOmitted() &&
+		in.SettingsUpdate.IsEmpty()
 }
 
 // Validate checks the input.
@@ -157,7 +165,11 @@ func (in UpdateInput) Validate() error {
 	if gidSet {
 		gidPtr = &gid
 	}
-	return fields{in.APIAddress, optional(ca, in.CABundle.IsSet()), in.Namespace, gidPtr, optional(label, in.NodePoolLabel.IsSet())}.check(errcode.Update)
+	f := fields{in.APIAddress, optional(ca, in.CABundle.IsSet()), in.Namespace, gidPtr, optional(label, in.NodePoolLabel.IsSet())}
+	if err := f.check(errcode.Update); err != nil {
+		return err
+	}
+	return in.check(errcode.Update)
 }
 
 // UpdateItem is one environment of an update.
