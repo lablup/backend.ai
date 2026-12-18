@@ -712,6 +712,9 @@ components:
           description: Time the group was created.
           format: date-time
           type: string
+        cuda_devices:
+          description: Number of whole GPU devices each kernel of the group asks for. 0 is a request of the memory of the slot `cuda.mem`.
+          type: integer
         id:
           description: UUID of the kernel group.
           format: uuid
@@ -755,6 +758,7 @@ components:
         - role
         - replica_count
         - preopen_ports
+        - cuda_devices
         - created_at
       type: object
     KernelGroupEnvironFilter:

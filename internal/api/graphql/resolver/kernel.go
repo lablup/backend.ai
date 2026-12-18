@@ -32,6 +32,7 @@ func kernelGroupNode(g session.KernelGroup) *gen.KernelGroup {
 		StartupCommand:  g.StartupCommand,
 		BootstrapScript: g.BootstrapScript,
 		PreopenPorts:    make([]int, len(g.PreopenPorts)),
+		CudaDevices:     int(g.CudaDevices),
 		CreatedAt:       g.CreatedAt,
 	}
 	for i, p := range g.PreopenPorts {

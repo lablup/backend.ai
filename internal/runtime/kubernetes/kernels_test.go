@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
+	resourcev1 "k8s.io/api/resource/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	k8sfake "k8s.io/client-go/kubernetes/fake"
@@ -56,7 +57,8 @@ func TestThePodFollowsTheSpecMapping(t *testing.T) {
 	req := newKernel(agent, withMounts(volume, "vf/one", "vf/two"), func(r *session.KernelRequest) {
 		shm := int64(256 << 20)
 		r.Shmem, r.NetworkID, r.RegistryID, r.PreopenPorts = &shm, &group, &registry, []int32{8080}
-		r.Resources = append(r.Resources, session.Slot{SlotName: "cuda.device", Quantity: "2"})
+		r.Resources = append(r.Resources, session.Slot{SlotName: "cuda.mem", Quantity: "0"})
+		r.CudaDevices = 2
 		r.ClusterSize, r.UID, r.MainGID, r.DataGID = 2, int32p(1000), int32p(1000), int32p(3000)
 		script := "echo hi"
 		r.BootstrapScript = &script
@@ -169,7 +171,7 @@ func TestPrepareCreatesTheObjectsOfTheSession(t *testing.T) {
 	registry := newID[entity.ContainerRegistryKind]()
 	req := newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) {
 		r.ClusterSize, r.RegistryID = 3, &registry
-		r.Resources = append(r.Resources, session.Slot{SlotName: "cuda.device", Quantity: "1"})
+		r.Resources = append(r.Resources, session.Slot{SlotName: "cuda.mem", Quantity: "1073741824.000000"})
 	})
 	k := e.rt.Kernels()
 	if reply, err := k.PrepareKernel(t.Context(), req); err != nil || reply.Rejected {
@@ -199,7 +201,7 @@ func TestARepeatedRequestAddsNoObject(t *testing.T) {
 	volume := newID[entity.StorageVolumeKind]()
 	pod := newKernel(e.dir.add("node-a"), withMounts(volume, "vf/one", "vf/two"), func(r *session.KernelRequest) {
 		r.ClusterSize = 2
-		r.Resources = append(r.Resources, session.Slot{SlotName: "cuda.device", Quantity: "1"})
+		r.Resources = append(r.Resources, session.Slot{SlotName: "cuda.mem", Quantity: "1073741824.000000"})
 	})
 	batch := newKernel(e.dir.add("node-b"), func(r *session.KernelRequest) { cmd := "true"; r.StartupCommand = &cmd })
 	count := func() map[string]int {
@@ -313,9 +315,9 @@ func TestRejectedMounts(t *testing.T) {
 		"relative": func(r *session.KernelRequest) {
 			r.Mounts = []session.KernelMount{{VolumeID: &volume, VolumePath: "x", Destination: "a"}}
 		},
-		"slot": func(r *session.KernelRequest) { r.Resources = []session.Slot{{SlotName: "cuda.mem", Quantity: "1"}} },
-		"fraction": func(r *session.KernelRequest) {
-			r.Resources = []session.Slot{{SlotName: "cuda.device", Quantity: "0.5"}}
+		"slot": func(r *session.KernelRequest) { r.Resources = []session.Slot{{SlotName: "rocm.mem", Quantity: "1"}} },
+		"gpu quantity": func(r *session.KernelRequest) {
+			r.Resources = []session.Slot{{SlotName: "cuda.mem", Quantity: "a lot"}}
 		},
 		"environ key": func(r *session.KernelRequest) { r.Environ = map[string]string{"a=b": "x"} },
 	}
@@ -355,7 +357,7 @@ func TestTerminateDeletesEveryPreparedObject(t *testing.T) {
 	registry := newID[entity.ContainerRegistryKind]()
 	req := newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) {
 		r.ClusterSize, r.RegistryID = 2, &registry
-		r.Resources = append(r.Resources, session.Slot{SlotName: "cuda.device", Quantity: "1"})
+		r.Resources = append(r.Resources, session.Slot{SlotName: "cuda.mem", Quantity: "1073741824.000000"})
 	})
 	if _, err := e.rt.Kernels().PrepareKernel(t.Context(), req); err != nil {
 		t.Fatal(err)
@@ -437,7 +439,7 @@ func TestTerminateFindsTheSessionWithoutTheEnvironSecret(t *testing.T) {
 	e := newEnv(t, nil)
 	req := newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) {
 		r.ClusterSize = 2
-		r.Resources = append(r.Resources, session.Slot{SlotName: "cuda.device", Quantity: "1"})
+		r.Resources = append(r.Resources, session.Slot{SlotName: "cuda.mem", Quantity: "1073741824.000000"})
 	})
 	if _, err := e.rt.Kernels().PrepareKernel(t.Context(), req); err != nil {
 		t.Fatal(err)
@@ -581,7 +583,7 @@ func TestOptionsAreChecked(t *testing.T) {
 	}
 	e := newEnv(t, func(o *kubernetes.Options) { o.GPUDeviceClass = "gpu.example.com" })
 	req := newKernel(e.dir.add("n"), func(r *session.KernelRequest) {
-		r.Resources = append(r.Resources, session.Slot{SlotName: "cuda.device", Quantity: "1"})
+		r.Resources = append(r.Resources, session.Slot{SlotName: "cuda.mem", Quantity: "1073741824.000000"})
 	})
 	if _, err := e.rt.Kernels().PrepareKernel(t.Context(), req); err != nil {
 		t.Fatal(err)
@@ -652,4 +654,55 @@ type settable struct{ login containerregistry.Login }
 
 func (s *settable) Login(context.Context, entity.ContainerRegistryID) (containerregistry.Login, bool, error) {
 	return s.login, true, nil
+}
+
+func TestAMemoryShareAsksForCapacityOfOneDevice(t *testing.T) {
+	e := newEnv(t, nil)
+	req := newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) {
+		r.Resources = append(r.Resources, session.Slot{SlotName: "cuda.mem", Quantity: "2147483648.000000"})
+	})
+	if _, err := e.rt.Kernels().PrepareKernel(t.Context(), req); err != nil {
+		t.Fatal(err)
+	}
+	claim, err := e.client.ResourceV1().ResourceClaims(testNamespace).Get(t.Context(), "claim-"+req.Name, metav1.GetOptions{})
+	if err != nil || len(claim.Spec.Devices.Requests) != 1 {
+		t.Fatalf("claim = %+v, %v, want one request", claim, err)
+	}
+	x := claim.Spec.Devices.Requests[0].Exactly
+	mem := x.Capacity.Requests["memory"]
+	if x.Count != 1 || x.AllocationMode != resourcev1.DeviceAllocationModeExactCount || mem.Value() != 2<<30 {
+		t.Errorf("request = %+v, want one device with 2Gi of the capacity memory", x)
+	}
+}
+
+func TestWholeDevicesAskForNoCapacity(t *testing.T) {
+	e := newEnv(t, nil)
+	req := newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) {
+		r.Resources = append(r.Resources, session.Slot{SlotName: "cuda.mem", Quantity: "0.000000"})
+		r.CudaDevices = 3
+	})
+	if _, err := e.rt.Kernels().PrepareKernel(t.Context(), req); err != nil {
+		t.Fatal(err)
+	}
+	claim, err := e.client.ResourceV1().ResourceClaims(testNamespace).Get(t.Context(), "claim-"+req.Name, metav1.GetOptions{})
+	if err != nil || len(claim.Spec.Devices.Requests) != 1 {
+		t.Fatalf("claim = %+v, %v, want one request", claim, err)
+	}
+	x := claim.Spec.Devices.Requests[0].Exactly
+	if x.Count != 3 || x.Capacity != nil {
+		t.Errorf("request = %+v, want 3 devices and no capacity", x)
+	}
+}
+
+func TestNoGPUAsksForNoClaim(t *testing.T) {
+	e := newEnv(t, nil)
+	req := newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) {
+		r.Resources = append(r.Resources, session.Slot{SlotName: "cuda.mem", Quantity: "0.000000"})
+	})
+	if _, err := e.rt.Kernels().PrepareKernel(t.Context(), req); err != nil {
+		t.Fatal(err)
+	}
+	if claims, _ := e.client.ResourceV1().ResourceClaims(testNamespace).List(t.Context(), metav1.ListOptions{}); len(claims.Items) != 0 {
+		t.Errorf("claims = %d, want none", len(claims.Items))
+	}
 }

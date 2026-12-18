@@ -246,6 +246,9 @@ type CreateSchedulingProfileInput struct {
 	// AllowFractionalResourceFragmentation Whether a session may take the fragments of a resource.
 	AllowFractionalResourceFragmentation *bool `json:"allow_fractional_resource_fragmentation,omitempty"`
 
+	// CudaShareUnitMemory Memory in bytes that one `cuda.shares` of a session request stands for. Default 2147483648 (2 GiB).
+	CudaShareUnitMemory *int64 `json:"cuda_share_unit_memory,omitempty" validate:"omitnil,min=1"`
+
 	// DefaultAgentSelectionPolicy Whether the agents a session names are a hard condition: `STRICT` or `PREFERRED`.
 	DefaultAgentSelectionPolicy *AgentSelectionPolicy `json:"default_agent_selection_policy,omitempty"`
 
@@ -595,6 +598,9 @@ type SchedulingProfile struct {
 	// CreatedAt Time the scheduling profile was created.
 	CreatedAt time.Time `json:"created_at"`
 
+	// CudaShareUnitMemory Memory in bytes that one `cuda.shares` of a session request stands for.
+	CudaShareUnitMemory int64 `json:"cuda_share_unit_memory"`
+
 	// DefaultAgentSelectionPolicy Whether the agents a session names are a hard condition: `STRICT` or `PREFERRED`.
 	DefaultAgentSelectionPolicy AgentSelectionPolicy `json:"default_agent_selection_policy"`
 
@@ -842,6 +848,9 @@ type UpdateSchedulingProfileInput struct {
 
 	// AllowFractionalResourceFragmentation Whether a session may take the fragments of a resource.
 	AllowFractionalResourceFragmentation *bool `json:"allow_fractional_resource_fragmentation,omitempty"`
+
+	// CudaShareUnitMemory Memory in bytes that one `cuda.shares` of a session request stands for. Default 2147483648 (2 GiB).
+	CudaShareUnitMemory *int64 `json:"cuda_share_unit_memory,omitempty" validate:"omitnil,min=1"`
 
 	// DefaultAgentSelectionPolicy Whether the agents a session names are a hard condition: `STRICT` or `PREFERRED`.
 	DefaultAgentSelectionPolicy *AgentSelectionPolicy `json:"default_agent_selection_policy,omitempty"`

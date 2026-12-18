@@ -21,11 +21,13 @@ const (
 	slotMem      = "mem"
 )
 
-// device is an accelerator slot of a kernel.
+// device is an accelerator slot of a kernel: count whole devices when memory is nil, else a share
+// of memory bytes of one device.
 type device struct {
-	slot  string
-	class string
-	count int64
+	slot   string
+	class  string
+	count  int64
+	memory *resource.Quantity
 }
 
 // mount is a vfolder mount of a kernel: a subPath of the PVC of its volume.
@@ -65,7 +67,7 @@ func environKey(k string) bool {
 func (r *Runtime) resolve(req session.KernelRequest) (plan, error) {
 	var p plan
 	for _, s := range req.Resources {
-		if err := r.addSlot(&p, s); err != nil {
+		if err := r.addSlot(&p, s, req.CudaDevices); err != nil {
 			return plan{}, err
 		}
 	}
@@ -96,7 +98,10 @@ func (r *Runtime) resolve(req session.KernelRequest) (plan, error) {
 	return p, nil
 }
 
-func (r *Runtime) addSlot(p *plan, s session.Slot) error {
+// addSlot adds the slot of a request to the plan. The slot of an accelerator holds the memory of
+// a share of one device, or, for a request of whole devices (devices above 0), takes the devices
+// and leaves the memory to them.
+func (r *Runtime) addSlot(p *plan, s session.Slot, devices int32) error {
 	switch class, isDevice := r.opts.DeviceClasses[s.SlotName]; {
 	case s.SlotName == slotCPU || s.SlotName == slotMem:
 		q, err := resource.ParseQuantity(s.Quantity)
@@ -109,12 +114,15 @@ func (r *Runtime) addSlot(p *plan, s session.Slot) error {
 			p.mem = &q
 		}
 	case isDevice:
-		n, err := strconv.ParseInt(s.Quantity, 10, 64)
-		if err != nil || n < 0 {
-			return rejected(CodeBadResource, "the slot "+s.SlotName+" takes a whole number of devices, not "+strconv.Quote(s.Quantity))
+		q, err := resource.ParseQuantity(s.Quantity)
+		if err != nil || q.Sign() < 0 {
+			return rejected(CodeBadResource, "the quantity "+strconv.Quote(s.Quantity)+" of the slot "+s.SlotName+" is not valid")
 		}
-		if n > 0 {
-			p.devices = append(p.devices, device{slot: s.SlotName, class: class, count: n})
+		switch {
+		case devices > 0:
+			p.devices = append(p.devices, device{slot: s.SlotName, class: class, count: int64(devices)})
+		case q.Sign() > 0:
+			p.devices = append(p.devices, device{slot: s.SlotName, class: class, count: 1, memory: &q})
 		}
 	default:
 		return rejected(CodeBadResource, "the kubernetes runtime has no resource for the slot "+s.SlotName)

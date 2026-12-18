@@ -106,6 +106,13 @@ components:
         allow_fractional_resource_fragmentation:
           description: Whether a session may take the fragments of a resource.
           type: boolean
+        cuda_share_unit_memory:
+          description: Memory in bytes that one `cuda.shares` of a session request stands for. Default 2147483648 (2 GiB).
+          format: int64
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
         default_agent_selection_policy:
           $ref: '#/components/schemas/AgentSelectionPolicy'
           description: The policy of a session that names an agent and gives none.
@@ -465,6 +472,10 @@ components:
           description: Time the scheduling profile was created.
           format: date-time
           type: string
+        cuda_share_unit_memory:
+          description: Memory in bytes that one `cuda.shares` of a session request stands for.
+          format: int64
+          type: integer
         default_agent_selection_policy:
           $ref: '#/components/schemas/AgentSelectionPolicy'
           description: 'The policy of a session that names an agent and gives none: STRICT or PREFERRED.'
@@ -522,6 +533,7 @@ components:
       - default_priority
       - default_is_preemptible
       - default_agent_selection_policy
+      - cuda_share_unit_memory
       - handler_options
       - preemption
       - fair_share
@@ -673,6 +685,13 @@ components:
         allow_fractional_resource_fragmentation:
           description: Whether a session may take the fragments of a resource.
           type: boolean
+        cuda_share_unit_memory:
+          description: Memory in bytes that one `cuda.shares` of a session request stands for. Default 2147483648 (2 GiB).
+          format: int64
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
         default_agent_selection_policy:
           $ref: '#/components/schemas/AgentSelectionPolicy'
           description: The policy of a session that names an agent and gives none.

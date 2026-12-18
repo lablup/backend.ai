@@ -71,8 +71,12 @@ type Options struct {
 	// DeviceClasses maps an accelerator slot name to the DeviceClass of its ResourceClaim.
 	// Default {GPUSlot: GPUDeviceClass}.
 	DeviceClasses map[string]string
-	// GPUSlot is the slot whose capacity Nodes reports from the ResourceSlices of GPUDriver. Default "cuda.device".
+	// GPUSlot is the slot whose capacity Nodes reports from the ResourceSlices of GPUDriver: the
+	// sum of the memory of its devices, in bytes. Default "cuda.mem".
 	GPUSlot string
+	// GPUMemoryCapacity is the name of the capacity of a device that holds its memory, which a
+	// request of a memory share consumes. Default "memory".
+	GPUMemoryCapacity string
 	// GPUDeviceClass is the DeviceClass of the GPUSlot in the default DeviceClasses. Default "gpu.nvidia.com".
 	GPUDeviceClass string
 	// GPUDriver is the DRA driver whose ResourceSlices give the GPUSlot capacity of a node. Default "gpu.nvidia.com".
@@ -134,7 +138,8 @@ func (o Options) withDefaults() (Options, error) {
 			Key: o.NodePoolLabel, Operator: corev1.TolerationOpEqual, Value: o.NodePoolValue, Effect: corev1.TaintEffectNoSchedule,
 		}
 	}
-	o.GPUSlot = orDefault(o.GPUSlot, "cuda.device")
+	o.GPUSlot = orDefault(o.GPUSlot, "cuda.mem")
+	o.GPUMemoryCapacity = orDefault(o.GPUMemoryCapacity, "memory")
 	o.GPUDeviceClass = orDefault(o.GPUDeviceClass, "gpu.nvidia.com")
 	if o.DeviceClasses == nil {
 		o.DeviceClasses = map[string]string{o.GPUSlot: o.GPUDeviceClass}

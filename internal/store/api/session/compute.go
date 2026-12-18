@@ -82,7 +82,7 @@ func (r computeRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) ([
 			demand[slot.SlotName] = roundToScale(q)
 		}
 		arch := c.images[g.ImageID].Architecture
-		kernels[i] = session.FitKernel{Demand: demand, Architecture: arch}
+		kernels[i] = session.FitKernel{Demand: demand, Architecture: arch, Devices: g.CudaDevices}
 		out[i] = session.KernelFit{Resources: g.Resources, Architecture: arch}
 	}
 	only := c.plan.AgentSelectionPolicy == session.AgentStrict && len(r.in.DesignatedAgents) > 0
@@ -171,6 +171,17 @@ func (s *Store) placement(ctx context.Context, tx pgx.Tx, in session.ComputeInpu
 	free, err := s.q.ComputeAgentFree(ctx, tx, ids)
 	if err != nil {
 		return session.Placement{}, wrap(err)
+	}
+	devices, err := s.q.ComputeAgentDevices(ctx, tx, ids)
+	if err != nil {
+		return session.Placement{}, wrap(err)
+	}
+	for _, d := range devices {
+		mem, ok := new(big.Rat).SetString(d.DeviceMemory)
+		if !ok {
+			return session.Placement{}, fmt.Errorf("the device memory %q is not a decimal number", d.DeviceMemory)
+		}
+		nodes[at[d.AgentID]].Devices = &session.PlacementDevices{Memory: mem, Free: d.FreeDevices}
 	}
 	for _, f := range free {
 		q, ok := new(big.Rat).SetString(f.Free)

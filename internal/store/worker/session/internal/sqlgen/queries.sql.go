@@ -840,14 +840,32 @@ WHERE a.resource_group_id = $1 AND a.schedulable
     AND NOT EXISTS (
         SELECT 1
         FROM (
-            SELECT al.resource_slot_type_id, sum(al.requested) AS demand
+            SELECT al.resource_slot_type_id,
+                sum(CASE WHEN g.cuda_devices > 0 AND dr.device_memory IS NOT NULL THEN g.cuda_devices * dr.device_memory ELSE al.requested END) AS demand
             FROM resource_allocations al
+            JOIN kernels k ON k.id = al.kernel_id
+            JOIN kernel_groups g ON g.id = k.kernel_group_id
+            LEFT JOIN agent_resources dr ON dr.agent_id = a.id AND dr.resource_slot_type_id = al.resource_slot_type_id
             WHERE al.kernel_id = ANY($2::uuid[]) AND al.freed_at IS NULL
             GROUP BY al.resource_slot_type_id
         ) d
         LEFT JOIN agent_resources r ON r.agent_id = a.id AND r.resource_slot_type_id = d.resource_slot_type_id
         WHERE COALESCE(r.capacity - r.prereserved - r.reserved - r.used, 0) < d.demand
     )
+    AND NOT EXISTS (
+        SELECT 1
+        FROM resource_allocations al
+        JOIN kernels k ON k.id = al.kernel_id
+        JOIN kernel_groups g ON g.id = k.kernel_group_id
+        JOIN agent_resources r ON r.agent_id = a.id AND r.resource_slot_type_id = al.resource_slot_type_id AND r.device_memory IS NOT NULL
+        WHERE al.kernel_id = ANY($2::uuid[]) AND al.freed_at IS NULL AND g.cuda_devices = 0 AND al.requested > r.device_memory
+    )
+    AND (
+        SELECT COALESCE(sum(g.cuda_devices), 0)
+        FROM kernels k
+        JOIN kernel_groups g ON g.id = k.kernel_group_id
+        WHERE k.id = ANY($2::uuid[])
+    ) <= COALESCE(agent_free_cuda_devices(a.id), 0)
 ORDER BY EXISTS (SELECT 1 FROM session_agent_relations d WHERE d.session_id = $4 AND d.agent_id = a.id) DESC, a.id
 LIMIT 1
 `
@@ -860,7 +878,11 @@ type FindAgentParams struct {
 }
 
 // The first agent of the resource group whose free quantity covers the requested quantity of
-// the kernels, a designated agent first. A strict policy takes only the designated agents.
+// the kernels, a designated agent first. A strict policy takes only the designated agents. The
+// GPU takes two more conditions on an agent that reports devices: a kernel group that asks for
+// memory asks for no more than the memory of one device, and the groups that ask for whole
+// devices ask for no more than the devices no kernel holds, which take the memory of one device
+// each from the slot of the devices.
 func (q *Queries) FindAgent(ctx context.Context, db DBTX, arg FindAgentParams) (entity.AgentID, error) {
 	row := db.QueryRow(ctx, findAgent,
 		arg.ResourceGroupID,
@@ -1274,7 +1296,7 @@ func (q *Queries) KernelSlots(ctx context.Context, db DBTX, kernelIds []uuid.UUI
 
 const kernelSpecs = `-- name: KernelSpecs :many
 SELECT k.id, k.session_id, k.agent_id, k.cluster_idx, k.local_rank, k.cluster_hostname, k.uid, k.main_gid, k.supplementary_gids,
-    g.id AS kernel_group_id, g.role, g.replica_count, g.shmem, g.preopen_ports, g.bootstrap_script, g.startup_command,
+    g.id AS kernel_group_id, g.role, g.replica_count, g.shmem, g.cuda_devices, g.preopen_ports, g.bootstrap_script, g.startup_command,
     COALESCE(g.image_name, i.name, '')::text AS image, COALESCE(g.architecture, i.architecture, '')::text AS architecture,
     COALESCE(n.registry_id, '00000000-0000-0000-0000-000000000000')::uuid AS registry_id,
     s.name AS session_name, s.cluster_mode, s.cluster_size, s.use_sudo, s.network_type, s.network_id,
@@ -1313,6 +1335,7 @@ type KernelSpecsRow struct {
 	Role                   string
 	ReplicaCount           int32
 	Shmem                  pgtype.Int8
+	CudaDevices            int32
 	PreopenPorts           []int32
 	BootstrapScript        pgtype.Text
 	StartupCommand         pgtype.Text
@@ -1353,6 +1376,7 @@ func (q *Queries) KernelSpecs(ctx context.Context, db DBTX, arg KernelSpecsParam
 			&i.Role,
 			&i.ReplicaCount,
 			&i.Shmem,
+			&i.CudaDevices,
 			&i.PreopenPorts,
 			&i.BootstrapScript,
 			&i.StartupCommand,
@@ -2084,13 +2108,17 @@ WITH asg AS (
     SELECT unnest($1::uuid[]) AS kernel_id, unnest($2::uuid[]) AS agent_id
 ),
 want AS (
-    SELECT a.id AS allocation_id, asg.agent_id, a.resource_slot_type_id, a.requested
+    SELECT a.id AS allocation_id, asg.agent_id, a.resource_slot_type_id,
+        CASE WHEN g.cuda_devices > 0 AND dr.device_memory IS NOT NULL THEN g.cuda_devices * dr.device_memory ELSE a.requested END AS quantity
     FROM resource_allocations a
     JOIN asg ON a.kernel_id = asg.kernel_id
+    JOIN kernels k ON k.id = a.kernel_id
+    JOIN kernel_groups g ON g.id = k.kernel_group_id
+    LEFT JOIN agent_resources dr ON dr.agent_id = asg.agent_id AND dr.resource_slot_type_id = a.resource_slot_type_id
     WHERE a.freed_at IS NULL AND a.reserved_at IS NULL
 ),
 fit AS (
-    SELECT w.agent_id, w.resource_slot_type_id, sum(w.requested) AS quantity
+    SELECT w.agent_id, w.resource_slot_type_id, sum(w.quantity) AS quantity
     FROM want w
     GROUP BY w.agent_id, w.resource_slot_type_id
 ),
@@ -2102,7 +2130,7 @@ room AS (
 ),
 upd AS (
     UPDATE resource_allocations a
-    SET reserved = a.requested, prereserved = 0, reserved_at = now()
+    SET reserved = w.quantity, prereserved = 0, reserved_at = now()
     FROM want w
     JOIN room g ON g.agent_id = w.agent_id AND g.resource_slot_type_id = w.resource_slot_type_id
     WHERE a.id = w.allocation_id
@@ -2129,9 +2157,10 @@ type ReserveAllocationsRow struct {
 }
 
 // Reserves the requested quantity of each kernel on its agent, once: an allocation that has
-// a reserved_at is not reserved again. An agent whose free quantity does not cover what the
-// kernels ask of a slot reserves nothing for that slot, so the returned count of reserved
-// allocations is below the expected one.
+// a reserved_at is not reserved again. A kernel group that asks for whole devices reserves, on
+// the slot of the devices, the memory of one device of the agent times the number of devices.
+// An agent whose free quantity does not cover what the kernels ask of a slot reserves nothing
+// for that slot, so the returned count of reserved allocations is below the expected one.
 func (q *Queries) ReserveAllocations(ctx context.Context, db DBTX, arg ReserveAllocationsParams) (ReserveAllocationsRow, error) {
 	row := db.QueryRow(ctx, reserveAllocations, arg.KernelIds, arg.AgentIds)
 	var i ReserveAllocationsRow

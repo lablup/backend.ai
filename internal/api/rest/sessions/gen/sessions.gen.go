@@ -858,6 +858,9 @@ type KernelGroup struct {
 	// CreatedAt Time the group was created.
 	CreatedAt time.Time `json:"created_at"`
 
+	// CudaDevices Number of whole GPU devices each kernel of the group asks for. 0 is a request of the memory of the slot `cuda.mem`.
+	CudaDevices int `json:"cuda_devices"`
+
 	// Id UUID of the kernel group.
 	Id openapi_types.UUID `json:"id"`
 

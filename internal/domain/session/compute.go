@@ -54,11 +54,27 @@ type KernelFit struct {
 	RequiredReduction []SlotInput
 }
 
-// FitKernel is a kernel to place: the quantity of each slot, keyed by the slot name, and the
-// architecture of its image.
+// FitKernel is a kernel to place: the quantity of each slot, keyed by the slot name, the
+// architecture of its image and the number of whole devices it asks for.
 type FitKernel struct {
 	Demand       Quantities
 	Architecture string
+	Devices      int32
+}
+
+// request is the request of the kernels placed on one node together.
+func request(kernels []FitKernel, archs []string, onlyDesignated bool) PlacementRequest {
+	all := make([]Quantities, len(kernels))
+	req := PlacementRequest{Architectures: archs, OnlyDesignated: onlyDesignated}
+	for i, k := range kernels {
+		all[i] = k.Demand
+		req.Devices += k.Devices
+		if mem := k.Demand[SlotCudaMem]; k.Devices == 0 && mem != nil && mem.Sign() > 0 && (req.Share == nil || mem.Cmp(req.Share) > 0) {
+			req.Share = mem
+		}
+	}
+	req.Demand = SumQuantities(all...)
+	return req
 }
 
 // Fit decides whether each kernel fits the nodes with the rule of Placement, without writing.
@@ -69,15 +85,13 @@ type FitKernel struct {
 // is a conflict, as no change of the quantity can fix it.
 func Fit(p Placement, mode ClusterMode, onlyDesignated bool, kernels []FitKernel) ([]FitOutcome, error) {
 	if mode == SingleNode {
-		var all []Quantities
 		var archs []string
 		for _, k := range kernels {
-			all = append(all, k.Demand)
 			if !slices.Contains(archs, k.Architecture) {
 				archs = append(archs, k.Architecture)
 			}
 		}
-		out, err := fitOne(p, PlacementRequest{Demand: SumQuantities(all...), Architectures: archs, OnlyDesignated: onlyDesignated})
+		out, err := fitOne(p, request(kernels, archs, onlyDesignated))
 		if err != nil {
 			return nil, err
 		}
@@ -89,12 +103,13 @@ func Fit(p Placement, mode ClusterMode, onlyDesignated bool, kernels []FitKernel
 	}
 	res := make([]FitOutcome, len(kernels))
 	for i, k := range kernels {
-		out, err := fitOne(p, PlacementRequest{Demand: k.Demand, Architectures: []string{k.Architecture}, OnlyDesignated: onlyDesignated})
+		req := request([]FitKernel{k}, []string{k.Architecture}, onlyDesignated)
+		out, err := fitOne(p, req)
 		if err != nil {
 			return nil, err
 		}
 		if out.Success {
-			p.Reserve(out.Node, k.Demand)
+			p.Reserve(out.Node, req)
 		}
 		res[i] = out
 	}

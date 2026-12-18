@@ -54,7 +54,7 @@ func (s *Store) kernelGroupLists(ctx context.Context, tx pgx.Tx, ids []entity.Se
 	for _, r := range rows {
 		g := session.KernelGroup{
 			ID: entity.NewFieldID[entity.KernelGroupKind](r.ID), SessionID: r.SessionID, Role: r.Role,
-			ReplicaCount: r.ReplicaCount, ImageID: r.ImageID, PreopenPorts: r.PreopenPorts, CreatedAt: r.CreatedAt.Time,
+			ReplicaCount: r.ReplicaCount, ImageID: r.ImageID, PreopenPorts: r.PreopenPorts, CudaDevices: r.CudaDevices, CreatedAt: r.CreatedAt.Time,
 		}
 		if r.ImageName.Valid {
 			g.ImageName = &r.ImageName.String

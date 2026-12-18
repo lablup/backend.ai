@@ -63,3 +63,17 @@ func TestKernelRequestsFillTheRegistryAndTheVolumeOfAMount(t *testing.T) {
 		t.Errorf("mount with no recorded path = %+v, want an empty path", mounts[1])
 	}
 }
+
+// KernelRequests carry the whole devices of the kernel group.
+func TestKernelRequestsCarryTheWholeDevicesOfTheGroup(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	id, kernel := e.AddSession(e.GroupA, "devices")
+	waiting(t, e, stay{session: id, kernel: kernel, state: "creating", age: time.Second})
+	if _, err := e.Pool.Exec(t.Context(), `UPDATE kernel_groups SET cuda_devices = 2 WHERE session_id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	got, err := newStore(t, e).KernelRequests(t.Context(), []entity.SessionID{sid(id)})
+	if err != nil || len(got) != 1 || got[0].CudaDevices != 2 {
+		t.Fatalf("requests = %+v, %v, want one that asks for 2 devices", got, err)
+	}
+}

@@ -16,8 +16,8 @@ import (
 )
 
 // World is the rows a session refers to, inserted with every foreign key: a domain, a project
-// of it, a user of the domain, a resource group the three may use, the slot types cpu and mem
-// and an image.
+// of it, a user of the domain, a resource group the three may use, the slot types cpu, mem and
+// cuda.mem and an image.
 type World struct {
 	Pool    *pgxpool.Pool
 	Domain  uuid.UUID
@@ -27,6 +27,8 @@ type World struct {
 	Profile uuid.UUID
 	CPU     uuid.UUID
 	Mem     uuid.UUID
+	// CudaMem is the slot type cuda.mem.
+	CudaMem uuid.UUID
 	Image   uuid.UUID
 }
 
@@ -40,6 +42,14 @@ func args(named []pgx.NamedArgs) pgx.NamedArgs {
 
 // Scan runs a query of one id.
 func (w *World) Scan(t *testing.T, dest *uuid.UUID, sql string, named ...pgx.NamedArgs) {
+	t.Helper()
+	if err := w.Pool.QueryRow(t.Context(), sql, args(named)).Scan(dest); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+}
+
+// Scan2 runs a query of one int32.
+func (w *World) Scan2(t *testing.T, dest *int32, sql string, named ...pgx.NamedArgs) {
 	t.Helper()
 	if err := w.Pool.QueryRow(t.Context(), sql, args(named)).Scan(dest); err != nil {
 		t.Fatalf("%s: %v", sql, err)
@@ -60,6 +70,7 @@ func New(t *testing.T, pool *pgxpool.Pool) *World {
 	w := &World{Pool: pool}
 	w.slotType(t, &w.CPU, "cpu", "count")
 	w.slotType(t, &w.Mem, "mem", "bytes")
+	w.slotType(t, &w.CudaMem, "cuda.mem", "bytes")
 	w.Scan(t, &w.Domain, `INSERT INTO domains (name, state) VALUES ('d-'||gen_random_uuid()::text, 'ready') RETURNING id`)
 	w.Exec(t, `INSERT INTO user_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_session_count_per_model_session, max_customized_image_count) VALUES ('up', 0, 0, 0, 0)`)
 	w.User = w.NewUser(t)
@@ -137,6 +148,16 @@ func (w *World) Agent(t *testing.T, group uuid.UUID, arch string, capacity map[u
 	for slot, q := range capacity {
 		w.Exec(t, `INSERT INTO agent_resources (agent_id, resource_slot_type_id, capacity) VALUES (@p1, @p2, @p3)`, pgx.NamedArgs{"p1": id, "p2": slot, "p3": q})
 	}
+	return id
+}
+
+// GPUAgent is Agent with a GPU: the capacity of cuda.mem is the memory of the devices, and the
+// agent reports the number of devices and the memory of one.
+func (w *World) GPUAgent(t *testing.T, group uuid.UUID, devices int, memory string) uuid.UUID {
+	t.Helper()
+	id := w.Agent(t, group, "x86_64", map[uuid.UUID]string{w.CPU: "64"})
+	w.Exec(t, `INSERT INTO agent_resources (agent_id, resource_slot_type_id, capacity, device_count, device_memory)
+		VALUES (@p1, @p2, @p3::numeric * @p4::numeric, @p3, @p4)`, pgx.NamedArgs{"p1": id, "p2": w.CudaMem, "p3": devices, "p4": memory})
 	return id
 }
 

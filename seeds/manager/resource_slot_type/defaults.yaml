@@ -26,29 +26,17 @@ items:
     round_length: 0
   rank: 200
 - uuid: 12fb9a43-2abb-403f-ae78-f04287f0223e
-  slot_name: cuda.device
-  slot_type: count
+  slot_name: cuda.mem
+  slot_type: bytes
   required: false
   display_name: GPU
-  description: CUDA-capable GPU
-  display_unit: GPU
+  description: CUDA-capable GPU memory
+  display_unit: GiB
   display_icon: nvidia
   number_format:
-    binary: false
+    binary: true
     round_length: 0
   rank: 300
-- uuid: 6d6e386d-fecd-424b-b651-6c60bca59ab1
-  slot_name: cuda.shares
-  slot_type: count
-  required: false
-  display_name: fGPU
-  description: CUDA-capable GPU (fractional)
-  display_unit: fGPU
-  display_icon: nvidia
-  number_format:
-    binary: false
-    round_length: 2
-  rank: 400
 - uuid: 3759b036-ba21-4c54-90d3-0834aa7e5753
   slot_name: rocm.device
   slot_type: count

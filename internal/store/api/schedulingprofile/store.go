@@ -133,7 +133,8 @@ func profileColumns() []schema.AnyCol {
 		schema.SchedulingProfilesAgentSelectorSettings, schema.SchedulingProfilesPendingTimeoutSeconds,
 		schema.SchedulingProfilesAllowFractionalResourceFragmentation, schema.SchedulingProfilesDefaultTier,
 		schema.SchedulingProfilesDefaultPriority, schema.SchedulingProfilesDefaultIsPreemptible,
-		schema.SchedulingProfilesDefaultAgentSelectionPolicy, schema.SchedulingProfilesHandlerOptions,
+		schema.SchedulingProfilesDefaultAgentSelectionPolicy, schema.SchedulingProfilesCudaShareUnitMemory,
+		schema.SchedulingProfilesHandlerOptions,
 		schema.SchedulingProfilesDeploymentDefaultAgentSelectionPolicy,
 		schema.SchedulingProfilesDeploymentDefaultDeployingTimeoutSeconds,
 		schema.SchedulingProfilesDeploymentRouteCleanupTargetStatuses, schema.SchedulingProfilesPreemptionEnabled,
@@ -202,6 +203,7 @@ func toProfile(r sqlgen.GetSchedulingProfileRow) (schedulingprofile.Profile, err
 		DefaultPriority:                      int(r.DefaultPriority),
 		DefaultIsPreemptible:                 r.DefaultIsPreemptible,
 		DefaultAgentSelectionPolicy:          schedulingprofile.AgentSelectionPolicy(r.DefaultAgentSelectionPolicy),
+		CudaShareUnitMemory:                  r.CudaShareUnitMemory,
 		Preemption: schedulingprofile.Preemption{
 			Enabled:           r.PreemptionEnabled,
 			Order:             schedulingprofile.PreemptionOrder(r.PreemptionOrder),

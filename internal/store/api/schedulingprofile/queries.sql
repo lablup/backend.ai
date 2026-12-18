@@ -2,7 +2,7 @@
 INSERT INTO scheduling_profiles (
     name, scheduler, scheduler_settings, agent_selector, agent_selector_settings, pending_timeout_seconds,
     allow_fractional_resource_fragmentation, default_tier, default_priority, default_is_preemptible,
-    default_agent_selection_policy, handler_options, deployment_default_agent_selection_policy,
+    default_agent_selection_policy, cuda_share_unit_memory, handler_options, deployment_default_agent_selection_policy,
     deployment_default_deploying_timeout_seconds, deployment_route_cleanup_target_statuses, preemption_enabled,
     preemption_order, preemption_mode, preemption_min_runtime_seconds, preemption_victim_scope,
     fair_share_half_life_days, fair_share_lookback_days, fair_share_default_weight
@@ -19,6 +19,7 @@ VALUES (
     COALESCE(sqlc.narg(default_priority)::integer, 0),
     COALESCE(sqlc.narg(default_is_preemptible)::boolean, true),
     COALESCE(sqlc.narg(default_agent_selection_policy)::varchar, 'preferred'),
+    COALESCE(sqlc.narg(cuda_share_unit_memory)::bigint, 2147483648),
     @handler_options::jsonb,
     COALESCE(sqlc.narg(deployment_default_agent_selection_policy)::varchar, 'preferred'),
     COALESCE(sqlc.narg(deployment_default_deploying_timeout_seconds)::integer, 7200),
@@ -37,7 +38,7 @@ RETURNING id;
 -- name: GetSchedulingProfile :one
 SELECT id, name, scheduler, scheduler_settings, agent_selector, agent_selector_settings, pending_timeout_seconds,
     allow_fractional_resource_fragmentation, default_tier, default_priority, default_is_preemptible,
-    default_agent_selection_policy, handler_options, deployment_default_agent_selection_policy,
+    default_agent_selection_policy, cuda_share_unit_memory, handler_options, deployment_default_agent_selection_policy,
     deployment_default_deploying_timeout_seconds, deployment_route_cleanup_target_statuses, preemption_enabled,
     preemption_order, preemption_mode, preemption_min_runtime_seconds, preemption_victim_scope,
     fair_share_half_life_days, fair_share_lookback_days, fair_share_default_weight::text AS fair_share_default_weight, created_at, updated_at
@@ -63,6 +64,7 @@ SET name = COALESCE(sqlc.narg(name)::varchar, name),
     default_priority = COALESCE(sqlc.narg(default_priority)::integer, default_priority),
     default_is_preemptible = COALESCE(sqlc.narg(default_is_preemptible)::boolean, default_is_preemptible),
     default_agent_selection_policy = COALESCE(sqlc.narg(default_agent_selection_policy)::varchar, default_agent_selection_policy),
+    cuda_share_unit_memory = COALESCE(sqlc.narg(cuda_share_unit_memory)::bigint, cuda_share_unit_memory),
     handler_options = COALESCE(sqlc.narg(handler_options)::jsonb, handler_options),
     deployment_default_agent_selection_policy = COALESCE(sqlc.narg(deployment_default_agent_selection_policy)::varchar, deployment_default_agent_selection_policy),
     deployment_default_deploying_timeout_seconds = COALESCE(sqlc.narg(deployment_default_deploying_timeout_seconds)::integer, deployment_default_deploying_timeout_seconds),

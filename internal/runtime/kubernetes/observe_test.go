@@ -68,7 +68,7 @@ func TestAKernelWithBoundVolumesIsPreparedOnItsAgent(t *testing.T) {
 	volume := newID[entity.StorageVolumeKind]()
 	agent := e.dir.add("node-a")
 	req := newKernel(agent, withMounts(volume, "vf/one", "vf/two"), func(r *session.KernelRequest) {
-		r.Resources = append(r.Resources, session.Slot{SlotName: "cuda.device", Quantity: "1"})
+		r.Resources = append(r.Resources, session.Slot{SlotName: "cuda.mem", Quantity: "1073741824.000000"})
 		r.ClusterSize = 2
 	})
 	if _, err := e.rt.Kernels().PrepareKernel(t.Context(), req); err != nil {

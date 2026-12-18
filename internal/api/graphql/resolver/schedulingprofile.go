@@ -95,6 +95,7 @@ func schedulingProfileNode(p schedulingprofile.Profile) *gen.SchedulingProfile {
 		DefaultTier:                          p.DefaultTier, DefaultPriority: p.DefaultPriority,
 		DefaultIsPreemptible:        p.DefaultIsPreemptible,
 		DefaultAgentSelectionPolicy: gen.AgentSelectionPolicy(strings.ToUpper(string(p.DefaultAgentSelectionPolicy))),
+		CudaShareUnitMemory:         p.CudaShareUnitMemory,
 		HandlerOptions:              p.HandlerOptions.JSON(),
 		Preemption: &gen.SchedulingPreemption{
 			Enabled: p.Preemption.Enabled, MinRuntimeSeconds: p.Preemption.MinRuntimeSeconds,
@@ -139,6 +140,7 @@ type schedulingProfileChangeInput struct {
 	pending                                  *float64
 	fractional, preemptible                  *bool
 	tier, priority                           *int
+	cudaShare                                *int64
 	policy                                   *gen.AgentSelectionPolicy
 	preemption                               *gen.SchedulingPreemptionInput
 	fairShare                                *gen.SchedulingFairShareInput
@@ -149,7 +151,7 @@ func schedulingProfileChanges(op errcode.Operation, b schedulingProfileChangeInp
 	c := schedulingprofile.Changes{
 		Scheduler: b.scheduler, AgentSelector: b.agentSelector, PendingTimeoutSeconds: b.pending,
 		AllowFractionalResourceFragmentation: b.fractional, DefaultTier: b.tier, DefaultPriority: b.priority,
-		DefaultIsPreemptible:        b.preemptible,
+		DefaultIsPreemptible: b.preemptible, CudaShareUnitMemory: b.cudaShare,
 		DefaultAgentSelectionPolicy: schedulingProfilePolicy(b.policy),
 	}
 	var err error
@@ -214,7 +216,7 @@ func schedulingProfileCreateInput(in gen.CreateSchedulingProfileInput) (scheduli
 		scheduler: in.Scheduler, schedulerSettings: in.SchedulerSettings, agentSelector: in.AgentSelector,
 		agentSelectorSettings: in.AgentSelectorSettings, pending: in.PendingTimeoutSeconds,
 		fractional: in.AllowFractionalResourceFragmentation, tier: in.DefaultTier, priority: in.DefaultPriority,
-		preemptible: in.DefaultIsPreemptible, policy: in.DefaultAgentSelectionPolicy, handler: in.HandlerOptions,
+		preemptible: in.DefaultIsPreemptible, policy: in.DefaultAgentSelectionPolicy, cudaShare: in.CudaShareUnitMemory, handler: in.HandlerOptions,
 		preemption: in.Preemption, fairShare: in.FairShare, deployment: in.Deployment,
 	})
 	return out, err
@@ -227,7 +229,7 @@ func schedulingProfileUpdateInput(in gen.UpdateSchedulingProfileInput) (scheduli
 		scheduler: in.Scheduler, schedulerSettings: in.SchedulerSettings, agentSelector: in.AgentSelector,
 		agentSelectorSettings: in.AgentSelectorSettings, pending: in.PendingTimeoutSeconds,
 		fractional: in.AllowFractionalResourceFragmentation, tier: in.DefaultTier, priority: in.DefaultPriority,
-		preemptible: in.DefaultIsPreemptible, policy: in.DefaultAgentSelectionPolicy, handler: in.HandlerOptions,
+		preemptible: in.DefaultIsPreemptible, policy: in.DefaultAgentSelectionPolicy, cudaShare: in.CudaShareUnitMemory, handler: in.HandlerOptions,
 		preemption: in.Preemption, fairShare: in.FairShare, deployment: in.Deployment,
 	})
 	return out, err

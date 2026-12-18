@@ -1529,6 +1529,7 @@ type ComplexityRoot struct {
 		Architecture    func(childComplexity int) int
 		BootstrapScript func(childComplexity int) int
 		CreatedAt       func(childComplexity int) int
+		CudaDevices     func(childComplexity int) int
 		Environ         func(childComplexity int, filter *KernelGroupEnvironFilter, orderBy []*KernelGroupEnvironOrderBy, limit *int, offset *int) int
 		FieldID         func(childComplexity int) int
 		ID              func(childComplexity int) int
@@ -3924,6 +3925,7 @@ type ComplexityRoot struct {
 		AgentSelectorSettings                func(childComplexity int) int
 		AllowFractionalResourceFragmentation func(childComplexity int) int
 		CreatedAt                            func(childComplexity int) int
+		CudaShareUnitMemory                  func(childComplexity int) int
 		DefaultAgentSelectionPolicy          func(childComplexity int) int
 		DefaultIsPreemptible                 func(childComplexity int) int
 		DefaultPriority                      func(childComplexity int) int
@@ -10600,6 +10602,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.KernelGroup.CreatedAt(childComplexity), true
+	case "KernelGroup.cudaDevices":
+		if e.ComplexityRoot.KernelGroup.CudaDevices == nil {
+			break
+		}
+
+		return e.ComplexityRoot.KernelGroup.CudaDevices(childComplexity), true
 	case "KernelGroup.environ":
 		if e.ComplexityRoot.KernelGroup.Environ == nil {
 			break
@@ -24478,6 +24486,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.SchedulingProfile.CreatedAt(childComplexity), true
+	case "SchedulingProfile.cudaShareUnitMemory":
+		if e.ComplexityRoot.SchedulingProfile.CudaShareUnitMemory == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SchedulingProfile.CudaShareUnitMemory(childComplexity), true
 	case "SchedulingProfile.defaultAgentSelectionPolicy":
 		if e.ComplexityRoot.SchedulingProfile.DefaultAgentSelectionPolicy == nil {
 			break
@@ -42740,6 +42754,10 @@ type KernelGroup implements Node {
   """
   preopenPorts: [Int!]!
   """
+  Number of whole GPU devices each kernel of the group asks for. 0 is a request of the memory of the slot ` + "`" + `cuda.mem` + "`" + `.
+  """
+  cudaDevices: Int!
+  """
   Time the group was created.
   """
   createdAt: DateTime!
@@ -53882,6 +53900,10 @@ type SchedulingProfile implements Node {
   """
   defaultAgentSelectionPolicy: AgentSelectionPolicy!
   """
+  Memory in bytes that one ` + "`" + `cuda.shares` + "`" + ` of a session request stands for.
+  """
+  cudaShareUnitMemory: BigInt!
+  """
   The timeout and the number of retries of each step of a session.
   """
   handlerOptions: JSON!
@@ -54032,6 +54054,10 @@ input CreateSchedulingProfileInput {
   """
   defaultAgentSelectionPolicy: AgentSelectionPolicy = null
   """
+  Memory in bytes that one ` + "`" + `cuda.shares` + "`" + ` of a session request stands for. Default 2147483648 (2 GiB).
+  """
+  cudaShareUnitMemory: BigInt = null @goTag(key: "validate", value: "omitnil,min=1")
+  """
   The timeout and the number of retries of each step of a session.
   """
   handlerOptions: JSON = null
@@ -54159,6 +54185,10 @@ input UpdateSchedulingProfileInput {
   The policy of a session that names an agent and gives none.
   """
   defaultAgentSelectionPolicy: AgentSelectionPolicy = null
+  """
+  Memory in bytes that one ` + "`" + `cuda.shares` + "`" + ` of a session request stands for. Default 2147483648 (2 GiB).
+  """
+  cudaShareUnitMemory: BigInt = null @goTag(key: "validate", value: "omitnil,min=1")
   """
   The timeout and the number of retries of each step of a session.
   """
@@ -65136,6 +65166,8 @@ func (ec *executionContext) childFields_KernelGroup(ctx context.Context, field g
 		return ec.fieldContext_KernelGroup_bootstrapScript(ctx, field)
 	case "preopenPorts":
 		return ec.fieldContext_KernelGroup_preopenPorts(ctx, field)
+	case "cudaDevices":
+		return ec.fieldContext_KernelGroup_cudaDevices(ctx, field)
 	case "createdAt":
 		return ec.fieldContext_KernelGroup_createdAt(ctx, field)
 	case "session":
@@ -68496,6 +68528,8 @@ func (ec *executionContext) childFields_SchedulingProfile(ctx context.Context, f
 		return ec.fieldContext_SchedulingProfile_defaultIsPreemptible(ctx, field)
 	case "defaultAgentSelectionPolicy":
 		return ec.fieldContext_SchedulingProfile_defaultAgentSelectionPolicy(ctx, field)
+	case "cudaShareUnitMemory":
+		return ec.fieldContext_SchedulingProfile_cudaShareUnitMemory(ctx, field)
 	case "handlerOptions":
 		return ec.fieldContext_SchedulingProfile_handlerOptions(ctx, field)
 	case "preemption":

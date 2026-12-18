@@ -4424,6 +4424,8 @@ type CreateSchedulingProfileInput struct {
 	DefaultIsPreemptible *bool `json:"defaultIsPreemptible,omitempty"`
 	// The policy of a session that names an agent and gives none.
 	DefaultAgentSelectionPolicy *AgentSelectionPolicy `json:"defaultAgentSelectionPolicy,omitempty"`
+	// Memory in bytes that one `cuda.shares` of a session request stands for. Default 2147483648 (2 GiB).
+	CudaShareUnitMemory *int64 `json:"cudaShareUnitMemory,omitempty" validate:"omitnil,min=1"`
 	// The timeout and the number of retries of each step of a session.
 	HandlerOptions any `json:"handlerOptions,omitempty"`
 	// The preemption settings.
@@ -7030,6 +7032,8 @@ type KernelGroup struct {
 	BootstrapScript *string `json:"bootstrapScript,omitempty"`
 	// Ports opened before the kernel runs.
 	PreopenPorts []int `json:"preopenPorts"`
+	// Number of whole GPU devices each kernel of the group asks for. 0 is a request of the memory of the slot `cuda.mem`.
+	CudaDevices int `json:"cudaDevices"`
 	// Time the group was created.
 	CreatedAt time.Time `json:"createdAt"`
 	// The session of the group.
@@ -12859,6 +12863,8 @@ type SchedulingProfile struct {
 	DefaultIsPreemptible bool `json:"defaultIsPreemptible"`
 	// The policy of a session that names an agent and gives none: `STRICT` or `PREFERRED`.
 	DefaultAgentSelectionPolicy AgentSelectionPolicy `json:"defaultAgentSelectionPolicy"`
+	// Memory in bytes that one `cuda.shares` of a session request stands for.
+	CudaShareUnitMemory int64 `json:"cudaShareUnitMemory"`
 	// The timeout and the number of retries of each step of a session.
 	HandlerOptions any `json:"handlerOptions"`
 	// The preemption settings.
@@ -16366,6 +16372,8 @@ type UpdateSchedulingProfileInput struct {
 	DefaultIsPreemptible *bool `json:"defaultIsPreemptible,omitempty"`
 	// The policy of a session that names an agent and gives none.
 	DefaultAgentSelectionPolicy *AgentSelectionPolicy `json:"defaultAgentSelectionPolicy,omitempty"`
+	// Memory in bytes that one `cuda.shares` of a session request stands for. Default 2147483648 (2 GiB).
+	CudaShareUnitMemory *int64 `json:"cudaShareUnitMemory,omitempty" validate:"omitnil,min=1"`
 	// The timeout and the number of retries of each step of a session.
 	HandlerOptions any `json:"handlerOptions,omitempty"`
 	// The preemption settings.
