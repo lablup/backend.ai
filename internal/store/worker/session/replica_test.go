@@ -55,6 +55,12 @@ func newReplicaWorld(t *testing.T) *replicaWorld {
 		RETURNING id`)
 	w.folder = scan(`INSERT INTO vfolders (name, project_id, unmanaged_path, quota_scope_id, usage_mode, cloneable, default_mount_permission, state)
 		VALUES ('model', $1, '/mnt/model', 'user:x', 'model', false, 'rw', 'ready') RETURNING id`, e.Project)
+	for _, rel := range []struct {
+		table, column string
+		id            uuid.UUID
+	}{{"project_resource_group_relations", "project_id", e.Project}, {"domain_resource_group_relations", "domain_id", e.Domain}, {"user_resource_group_relations", "user_id", e.User}} {
+		scan(`INSERT INTO `+rel.table+` (`+rel.column+`, resource_group_id) VALUES ($1, $2) RETURNING `+rel.column, rel.id, w.group)
+	}
 	w.sg = scan(`INSERT INTO session_groups (project_id, owner_user_id, placement_direction, placement_enforcement) VALUES ($1, $2, 'spread', 'preferred') RETURNING id`, e.Project, e.User)
 	domain := entity.RuntimeID{Type: entity.DomainKind{}.Type(), UUID: e.Domain}
 	err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {

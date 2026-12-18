@@ -171,4 +171,7 @@ type SessionResult struct {
 	// Code and Message. It is empty when the session was made.
 	Rejected string
 	Code     string
+	// Wakes are the entity types besides the session whose Machines have work after the commit
+	// of the creation: the network the session owns and the user directories it made.
+	Wakes []entity.Type
 }

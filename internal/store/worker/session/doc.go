@@ -19,8 +19,11 @@
 // of the caller (`workerdeployment.Sessions`; the package does not import it). It plans with the
 // `domain/session` functions the API server's create uses and writes the session, its kernel
 // groups, kernels, requested allocations, the node of the permission graph and the first history
-// rows with the worker as the actor, but checks no permission and no resource policy. A request a
-// rule refuses is a refusal, not an error.
+// rows with the worker as the actor, and the user directories of the owner in the `.local` vfolders
+// it mounts. It checks no permission (the deployment was made under the permission of its
+// creator). It checks the resource policies against the pending sessions of the owners; the limits
+// of the running sessions are kept by the scheduler. A request a rule refuses is a refusal, not an
+// error. The API session create changes together with it.
 //
 // The candidates of `create_kernels` leave out a session that mounts a `.local` vfolder of a
 // project while the user directory of its user in it is not ready, and the transition `fail` also

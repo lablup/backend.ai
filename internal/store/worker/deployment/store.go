@@ -151,11 +151,8 @@ func groupType() entity.Type { return deployment.ReplicaGroupKind{}.Type() }
 
 func replicaType() entity.Type { return deployment.ReplicaKind{}.Type() }
 
-// sessionType and networkType are the types of the sessions the store makes and ends, and of the
-// networks the sessions own.
+// sessionType is the type of the sessions the store makes and ends.
 func sessionType() entity.Type { return entity.SessionKind{}.Type() }
-
-func networkType() entity.Type { return entity.NetworkKind{}.Type() }
 
 // notify marks the Machines of types after the commit: a write of one type is read by the
 // Steps of the others.

@@ -1,8 +1,10 @@
 package workersession
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -14,9 +16,12 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/network"
 	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/domain/storageproxy"
+	"github.com/lablup/backend.ai/internal/domain/vfolder"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
@@ -74,11 +79,19 @@ func (r *ReplicaSessions) Create(ctx context.Context, tx pgx.Tx, in deployment.R
 	if c.refusal != "" {
 		return deployment.SessionResult{Rejected: c.refusal}, nil
 	}
-	id, err := row.Create(ctx, r.graph, tx, replicaCreate{r: r, in: in, c: c, kernels: new([]uuid.UUID)})
+	w := replicaCreate{r: r, in: in, c: c, kernels: new([]uuid.UUID), directories: new([]history.StateChange)}
+	id, err := row.Create(ctx, r.graph, tx, w)
 	if err != nil {
 		return deployment.SessionResult{}, fmt.Errorf("create the session of the replica %s: %w", in.ReplicaID, err)
 	}
-	return deployment.SessionResult{SessionID: id}, nil
+	var wakes []entity.Type
+	if c.ownsNetwork {
+		wakes = append(wakes, network.Type())
+	}
+	if len(*w.directories) > 0 {
+		wakes = append(wakes, vfolder.UserDirectoryType())
+	}
+	return deployment.SessionResult{SessionID: id, Wakes: wakes}, nil
 }
 
 // Terminate requests the end of the sessions: desired_state becomes terminated, and
@@ -99,7 +112,7 @@ func (r *ReplicaSessions) Terminate(ctx context.Context, tx pgx.Tx, ids []entity
 	var asked []uuid.UUID
 	var changes []history.DesiredStateChange
 	for _, l := range locked {
-		cur := session.Session{ID: l.ID, State: session.StatePending, DesiredState: session.DesiredState(l.DesiredState)}
+		cur := session.Session{ID: l.ID, State: session.State(l.State), DesiredState: session.DesiredState(l.DesiredState)}
 		if !session.CheckTerminable(cur, force) {
 			continue
 		}
@@ -148,12 +161,26 @@ func (r *ReplicaSessions) settle(ctx context.Context, tx pgx.Tx, in deployment.R
 		c.refusal = "the owner is not a ready user of the domain"
 		return c, nil
 	}
+	project, found, err := db.Optional(r.q.GetReplicaProject(ctx, tx, in.ProjectID))
+	if err != nil {
+		return c, fmt.Errorf("read the project of the replica: %w", err)
+	}
+	if !found || project.State != "ready" || project.DomainID != owner.DomainID {
+		c.refusal = "the project is not a ready project of the domain of the owner"
+		return c, nil
+	}
 	rg, found, err := db.Optional(r.q.GetReplicaResourceGroup(ctx, tx, in.ResourceGroupID))
 	if err != nil {
 		return c, fmt.Errorf("read the resource group of the replica: %w", err)
 	}
-	if !found || !rg.IsActive {
-		c.refusal = "the resource group is not usable"
+	ids := deploymentIDs{project: in.ProjectID, user: in.OwnerID, domain: in.DomainID, group: in.ResourceGroupID}
+	usable, err := r.q.IsReplicaGroupUsable(ctx, tx, sqlgen.IsReplicaGroupUsableParams{
+		ProjectID: ids.project, ResourceGroupID: ids.group, DomainID: ids.domain, UserID: ids.user})
+	if err != nil {
+		return c, fmt.Errorf("check the resource group of the replica: %w", err)
+	}
+	if !found || !rg.IsActive || !usable.Bool {
+		c.refusal = "the resource group is not usable by the project, the domain and the owner"
 		return c, nil
 	}
 	if len(rg.AllowedSessionTypes) > 0 && !slices.ContainsFunc(rg.AllowedSessionTypes, func(t string) bool { return strings.EqualFold(t, string(session.KindInference)) }) {
@@ -172,10 +199,31 @@ func (r *ReplicaSessions) settle(ctx context.Context, tx pgx.Tx, in deployment.R
 	if owner.ContainerMainGid.Valid {
 		personal.MainGID = &owner.ContainerMainGid.Int32
 	}
-	c.plan, err = r.plan(req.input, rg, personal, in)
+	domain, err := r.q.GetReplicaDomain(ctx, tx, in.DomainID)
+	if err != nil {
+		return c, fmt.Errorf("read the domain of the replica: %w", err)
+	}
+	as, err := r.assignments(ctx, tx, ids)
+	if err != nil {
+		return c, err
+	}
+	// The order values are taken in: the project, the personal values of the owner, the owner,
+	// the domain, then the resource group.
+	profiles, err := r.profiles(ctx, tx, []*entity.SessionProfileID{
+		targetProfile(as.profiles.project, project.SessionProfileID), targetProfile(as.profiles.user, owner.SessionProfileID),
+		targetProfile(as.profiles.domain, domain.SessionProfileID), rg.SessionProfileID,
+	}, personal)
+	if err != nil {
+		return c, err
+	}
+	c.plan, err = r.plan(req.input, rg, profiles, in)
 	if err != nil {
 		c.refusal = err.Error()
 		return c, nil
+	}
+	scope := policyScope{ids: ids, owners: owners{project: project, user: owner, domain: domain}, as: as}
+	if c.refusal, err = r.checkPolicies(ctx, tx, scope, c.plan); err != nil || c.refusal != "" {
+		return c, err
 	}
 	c.handler = rg.HandlerOptions
 	if len(c.handler) == 0 {
@@ -199,7 +247,7 @@ func (r *ReplicaSessions) settle(ctx context.Context, tx pgx.Tx, in deployment.R
 
 // plan settles the values of the request with the rules of the session create and sets what a
 // replica adds to them: the kind and the startup command.
-func (r *ReplicaSessions) plan(input session.CreateInput, rg sqlgen.GetReplicaResourceGroupRow, personal session.Profile, in deployment.ReplicaSession) (session.Plan, error) {
+func (r *ReplicaSessions) plan(input session.CreateInput, rg sqlgen.GetReplicaResourceGroupRow, profiles []session.Profile, in deployment.ReplicaSession) (session.Plan, error) {
 	defaults := session.Defaults{Tier: defaultTier, Priority: defaultPriority, IsPreemptible: true, AgentSelectionPolicy: session.AgentSelectionPolicy(in.AgentSelectionPolicy)}
 	if rg.DefaultTier.Valid {
 		defaults.Tier, defaults.Priority, defaults.IsPreemptible = rg.DefaultTier.Int32, rg.DefaultPriority.Int32, rg.DefaultIsPreemptible.Bool
@@ -208,10 +256,11 @@ func (r *ReplicaSessions) plan(input session.CreateInput, rg sqlgen.GetReplicaRe
 	if err := input.Validate(); err != nil {
 		return session.Plan{}, err
 	}
-	p, err := input.Resolve(defaults, []session.Profile{personal}, *input.Name)
+	p, err := input.Resolve(defaults, profiles, *input.Name)
 	if err != nil {
 		return session.Plan{}, err
 	}
+	// Validate allows only interactive and batch sessions, so the kind is set after Resolve.
 	p.Kind = session.KindInference
 	for i := range p.Groups {
 		p.Groups[i].StartupCommand = in.StartupCommand
@@ -255,6 +304,10 @@ func (r *ReplicaSessions) request(ctx context.Context, tx pgx.Tx, in deployment.
 	if err != nil {
 		return request{refusal: "the environment of the revision is not an object of text values"}, nil
 	}
+	shmem, err := shmemOf(in.ResourceOpts)
+	if err != nil {
+		return request{refusal: err.Error()}, nil
+	}
 	name := replicaNamePrefix + in.ReplicaID.UUID().String()
 	size, mode, policy := in.ClusterSize, session.ClusterMode(in.ClusterMode), session.AgentSelectionPolicy(in.AgentSelectionPolicy)
 	return request{input: session.CreateInput{
@@ -262,9 +315,43 @@ func (r *ReplicaSessions) request(ctx context.Context, tx pgx.Tx, in deployment.
 		ClusterSize: &size, ClusterMode: &mode, AgentSelectionPolicy: &policy,
 		ResourceGroupID: &in.ResourceGroupID, AgentIDs: in.AgentIDs, SessionGroupID: &in.SessionGroupID, CallbackURL: in.CallbackURL,
 		KernelGroup: session.KernelGroupInput{
-			ImageID: in.ImageID, Resources: slots, Environ: environ, Mounts: mountInputs(in.Mounts), BootstrapScript: in.BootstrapScript,
+			ImageID: in.ImageID, Resources: slots, Shmem: shmem, Environ: environ, Mounts: mountInputs(in.Mounts), BootstrapScript: in.BootstrapScript,
 		},
 	}}, nil
+}
+
+// shmemOf reads the shared memory of the resource options of a revision: an object whose only
+// key is shmem, a size in bytes or text with a unit.
+func shmemOf(raw []byte) (*int64, error) {
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return nil, nil
+	}
+	var opts map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &opts); err != nil {
+		return nil, errors.New("the resource options of the revision are not an object")
+	}
+	for k := range opts {
+		if k != "shmem" {
+			return nil, fmt.Errorf("the resource option %s is not known", k)
+		}
+	}
+	v, ok := opts["shmem"]
+	if !ok {
+		return nil, nil
+	}
+	var expr json.Number
+	if err := json.Unmarshal(v, &expr); err != nil {
+		var text string
+		if err := json.Unmarshal(v, &text); err != nil {
+			return nil, errors.New("the resource option shmem is not a size")
+		}
+		expr = json.Number(text)
+	}
+	n, err := session.ParseSize(errcode.Create, expr.String())
+	if err != nil {
+		return nil, errors.New("the resource option shmem is not a positive size")
+	}
+	return &n, nil
 }
 
 // environInputs reads the environment of a revision, a JSON object of text values (null or
@@ -423,6 +510,8 @@ type replicaCreate struct {
 	c  settled
 	// kernels collects the ids of the kernels Insert makes, for the first history rows.
 	kernels *[]uuid.UUID
+	// directories collects the history rows of the user directories Insert made or reset.
+	directories *[]history.StateChange
 }
 
 func (w replicaCreate) Insert(ctx context.Context, tx pgx.Tx) (entity.SessionID, error) {
@@ -461,6 +550,9 @@ func (w replicaCreate) Insert(ctx context.Context, tx pgx.Tx) (entity.SessionID,
 		}
 	}
 	if err := w.insertGroups(ctx, tx, id); err != nil {
+		return id, err
+	}
+	if err := w.recordUserDirectories(ctx, tx, id); err != nil {
 		return id, err
 	}
 	if len(w.in.AgentIDs) > 0 {
@@ -550,6 +642,45 @@ func (w replicaCreate) insertGroups(ctx context.Context, tx pgx.Tx, id entity.Se
 	return nil
 }
 
+// recordUserDirectories makes the user directories of the owner in the `.local` folders of
+// projects the session mounts, and sets the failed ones back to creating, as the session create
+// of the API server does.
+func (w replicaCreate) recordUserDirectories(ctx context.Context, tx pgx.Tx, id entity.SessionID) error {
+	q := w.r.q
+	made, err := q.RecordUserDirectories(ctx, tx, sqlgen.RecordUserDirectoriesParams{UserID: w.in.OwnerID.UUID(), SessionID: id})
+	if err != nil {
+		return fmt.Errorf("record the user directories: %w", err)
+	}
+	reset, err := q.ResetUserDirectories(ctx, tx, sqlgen.ResetUserDirectoriesParams{
+		UserID: w.in.OwnerID.UUID(), FinalCodes: []string{storageproxy.CodeOwnerMismatch, vfolder.CodeVFolderFailed}, SessionID: id,
+	})
+	if err != nil {
+		return fmt.Errorf("reset the user directories: %w", err)
+	}
+	if len(reset) > 0 {
+		ids := make([]uuid.UUID, len(reset))
+		for i, d := range reset {
+			ids[i] = d.UUID()
+		}
+		if err := q.ForgetUserDirectoryOperations(ctx, tx, ids); err != nil {
+			return fmt.Errorf("forget the operations of the user directories: %w", err)
+		}
+	}
+	for _, d := range made {
+		*w.directories = append(*w.directories, history.StateChange{Target: directoryTarget(d), To: vfolder.StateCreating})
+	}
+	for _, d := range reset {
+		*w.directories = append(*w.directories, history.StateChange{
+			Target: directoryTarget(d), From: vfolder.StateFailed, To: vfolder.StateCreating, Phase: vfolder.PhaseResetUserDirectory,
+		})
+	}
+	return nil
+}
+
+func directoryTarget(id entity.UserDirectoryID) entity.RuntimeID {
+	return entity.RuntimeID{Type: id.FieldType(), UUID: id.UUID()}
+}
+
 // slotRows are the parallel arrays of the slot rows of a kernel group.
 type slotRows struct {
 	ids        []uuid.UUID
@@ -589,6 +720,7 @@ func (w replicaCreate) Record(ctx context.Context, tx pgx.Tx, id entity.SessionI
 		kid := entity.NewFieldID[entity.KernelKind](k)
 		states = append(states, history.StateChange{Target: entity.RuntimeID{Type: kid.FieldType(), UUID: k}, To: lifecycle.State(session.KernelPending)})
 	}
+	states = append(states, *w.directories...)
 	return w.r.history.Record(ctx, tx, history.Changes{States: states})
 }
 

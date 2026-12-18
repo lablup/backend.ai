@@ -429,6 +429,36 @@ func (q *Queries) CopyAllocations(ctx context.Context, db DBTX, arg CopyAllocati
 	return err
 }
 
+const countReplicaPending = `-- name: CountReplicaPending :one
+SELECT count(*)::integer
+FROM sessions s
+JOIN projects p ON p.id = s.project_id
+WHERE s.state = 'pending'
+    AND ($1::uuid IS NULL OR s.user_id = $1)
+    AND ($2::uuid IS NULL OR s.project_id = $2)
+    AND ($3::uuid IS NULL OR p.domain_id = $3)
+    AND ($4::uuid IS NULL OR s.resource_group_id = $4)
+`
+
+type CountReplicaPendingParams struct {
+	UserID          uuid.NullUUID
+	ProjectID       uuid.NullUUID
+	DomainID        uuid.NullUUID
+	ResourceGroupID uuid.NullUUID
+}
+
+func (q *Queries) CountReplicaPending(ctx context.Context, db DBTX, arg CountReplicaPendingParams) (int32, error) {
+	row := db.QueryRow(ctx, countReplicaPending,
+		arg.UserID,
+		arg.ProjectID,
+		arg.DomainID,
+		arg.ResourceGroupID,
+	)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countResourceGroupAgents = `-- name: CountResourceGroupAgents :one
 SELECT count(*)::integer
 FROM agents
@@ -1230,6 +1260,20 @@ func (q *Queries) ForceCandidates(ctx context.Context, db DBTX, arg ForceCandida
 	return items, nil
 }
 
+const forgetUserDirectoryOperations = `-- name: ForgetUserDirectoryOperations :exec
+UPDATE runtime_objects o
+SET observed_state = NULL, observed_at = NULL, observed = '{}'
+FROM vfolder_user_directories d
+WHERE d.id = ANY($1::uuid[])
+    AND o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text
+`
+
+// The report of the earlier operation of a reset user directory is not the report of the next one: the observation is cleared.
+func (q *Queries) ForgetUserDirectoryOperations(ctx context.Context, db DBTX, ids []uuid.UUID) error {
+	_, err := db.Exec(ctx, forgetUserDirectoryOperations, ids)
+	return err
+}
+
 const freeAllocations = `-- name: FreeAllocations :exec
 WITH freed AS (
     UPDATE resource_allocations a
@@ -1260,6 +1304,47 @@ func (q *Queries) FreeAllocations(ctx context.Context, db DBTX, kernelIds []uuid
 	return err
 }
 
+const getReplicaDomain = `-- name: GetReplicaDomain :one
+SELECT d.resource_policy_id, d.session_profile_id
+FROM domains d
+WHERE d.id = $1
+`
+
+type GetReplicaDomainRow struct {
+	ResourcePolicyID *entity.ResourcePolicyID
+	SessionProfileID *entity.SessionProfileID
+}
+
+func (q *Queries) GetReplicaDomain(ctx context.Context, db DBTX, id entity.DomainID) (GetReplicaDomainRow, error) {
+	row := db.QueryRow(ctx, getReplicaDomain, id)
+	var i GetReplicaDomainRow
+	err := row.Scan(&i.ResourcePolicyID, &i.SessionProfileID)
+	return i, err
+}
+
+const getReplicaDomainAssignment = `-- name: GetReplicaDomainAssignment :one
+SELECT session_profile_id, resource_policy_id
+FROM domain_resource_group_assignments
+WHERE domain_id = $1 AND resource_group_id = $2
+`
+
+type GetReplicaDomainAssignmentParams struct {
+	DomainID        entity.DomainID
+	ResourceGroupID entity.ResourceGroupID
+}
+
+type GetReplicaDomainAssignmentRow struct {
+	SessionProfileID *entity.SessionProfileID
+	ResourcePolicyID *entity.ResourcePolicyID
+}
+
+func (q *Queries) GetReplicaDomainAssignment(ctx context.Context, db DBTX, arg GetReplicaDomainAssignmentParams) (GetReplicaDomainAssignmentRow, error) {
+	row := db.QueryRow(ctx, getReplicaDomainAssignment, arg.DomainID, arg.ResourceGroupID)
+	var i GetReplicaDomainAssignmentRow
+	err := row.Scan(&i.SessionProfileID, &i.ResourcePolicyID)
+	return i, err
+}
+
 const getReplicaImage = `-- name: GetReplicaImage :one
 SELECT id, name, architecture, state
 FROM images
@@ -1286,7 +1371,7 @@ func (q *Queries) GetReplicaImage(ctx context.Context, db DBTX, id entity.ImageI
 }
 
 const getReplicaOwner = `-- name: GetReplicaOwner :one
-SELECT u.state, u.domain_id, u.container_uid, u.container_main_gid, u.container_gids
+SELECT u.state, u.domain_id, u.resource_policy_id, u.session_profile_id, u.container_uid, u.container_main_gid, u.container_gids
 FROM users u
 WHERE u.id = $1
 `
@@ -1294,6 +1379,8 @@ WHERE u.id = $1
 type GetReplicaOwnerRow struct {
 	State            string
 	DomainID         entity.DomainID
+	ResourcePolicyID entity.ResourcePolicyID
+	SessionProfileID *entity.SessionProfileID
 	ContainerUid     pgtype.Int4
 	ContainerMainGid pgtype.Int4
 	ContainerGids    []int32
@@ -1305,6 +1392,8 @@ func (q *Queries) GetReplicaOwner(ctx context.Context, db DBTX, id entity.UserID
 	err := row.Scan(
 		&i.State,
 		&i.DomainID,
+		&i.ResourcePolicyID,
+		&i.SessionProfileID,
 		&i.ContainerUid,
 		&i.ContainerMainGid,
 		&i.ContainerGids,
@@ -1312,8 +1401,134 @@ func (q *Queries) GetReplicaOwner(ctx context.Context, db DBTX, id entity.UserID
 	return i, err
 }
 
+const getReplicaPolicy = `-- name: GetReplicaPolicy :one
+SELECT id, has_pending_resource_limit, max_containers_per_session, max_pending_session_count, max_tier,
+    allow_sudo, container_uid_min, container_uid_max
+FROM resource_policies
+WHERE id = $1
+`
+
+type GetReplicaPolicyRow struct {
+	ID                      entity.ResourcePolicyID
+	HasPendingResourceLimit bool
+	MaxContainersPerSession pgtype.Int4
+	MaxPendingSessionCount  pgtype.Int4
+	MaxTier                 pgtype.Int4
+	AllowSudo               pgtype.Bool
+	ContainerUidMin         pgtype.Int4
+	ContainerUidMax         pgtype.Int4
+}
+
+func (q *Queries) GetReplicaPolicy(ctx context.Context, db DBTX, id entity.ResourcePolicyID) (GetReplicaPolicyRow, error) {
+	row := db.QueryRow(ctx, getReplicaPolicy, id)
+	var i GetReplicaPolicyRow
+	err := row.Scan(
+		&i.ID,
+		&i.HasPendingResourceLimit,
+		&i.MaxContainersPerSession,
+		&i.MaxPendingSessionCount,
+		&i.MaxTier,
+		&i.AllowSudo,
+		&i.ContainerUidMin,
+		&i.ContainerUidMax,
+	)
+	return i, err
+}
+
+const getReplicaProfile = `-- name: GetReplicaProfile :one
+SELECT id, container_uid, container_main_gid, use_sudo, cluster_mode, interpolation_delimiters,
+    kernel_image_id, supplementary_gids, kernel_environ, kernel_shared_memory, kernel_startup_command, kernel_bootstrap_script, kernel_batch_timeout_seconds
+FROM session_profiles
+WHERE id = $1
+`
+
+type GetReplicaProfileRow struct {
+	ID                        entity.SessionProfileID
+	ContainerUid              pgtype.Int4
+	ContainerMainGid          pgtype.Int4
+	UseSudo                   pgtype.Bool
+	ClusterMode               pgtype.Text
+	InterpolationDelimiters   []byte
+	KernelImageID             *entity.ImageID
+	SupplementaryGids         []int32
+	KernelEnviron             []byte
+	KernelSharedMemory        pgtype.Int8
+	KernelStartupCommand      pgtype.Text
+	KernelBootstrapScript     pgtype.Text
+	KernelBatchTimeoutSeconds pgtype.Int4
+}
+
+func (q *Queries) GetReplicaProfile(ctx context.Context, db DBTX, id entity.SessionProfileID) (GetReplicaProfileRow, error) {
+	row := db.QueryRow(ctx, getReplicaProfile, id)
+	var i GetReplicaProfileRow
+	err := row.Scan(
+		&i.ID,
+		&i.ContainerUid,
+		&i.ContainerMainGid,
+		&i.UseSudo,
+		&i.ClusterMode,
+		&i.InterpolationDelimiters,
+		&i.KernelImageID,
+		&i.SupplementaryGids,
+		&i.KernelEnviron,
+		&i.KernelSharedMemory,
+		&i.KernelStartupCommand,
+		&i.KernelBootstrapScript,
+		&i.KernelBatchTimeoutSeconds,
+	)
+	return i, err
+}
+
+const getReplicaProject = `-- name: GetReplicaProject :one
+SELECT p.state, p.domain_id, p.resource_policy_id, p.session_profile_id
+FROM projects p
+WHERE p.id = $1
+`
+
+type GetReplicaProjectRow struct {
+	State            string
+	DomainID         entity.DomainID
+	ResourcePolicyID *entity.ResourcePolicyID
+	SessionProfileID *entity.SessionProfileID
+}
+
+func (q *Queries) GetReplicaProject(ctx context.Context, db DBTX, id entity.ProjectID) (GetReplicaProjectRow, error) {
+	row := db.QueryRow(ctx, getReplicaProject, id)
+	var i GetReplicaProjectRow
+	err := row.Scan(
+		&i.State,
+		&i.DomainID,
+		&i.ResourcePolicyID,
+		&i.SessionProfileID,
+	)
+	return i, err
+}
+
+const getReplicaProjectAssignment = `-- name: GetReplicaProjectAssignment :one
+SELECT session_profile_id, resource_policy_id
+FROM project_resource_group_assignments
+WHERE project_id = $1 AND resource_group_id = $2
+`
+
+type GetReplicaProjectAssignmentParams struct {
+	ProjectID       entity.ProjectID
+	ResourceGroupID entity.ResourceGroupID
+}
+
+type GetReplicaProjectAssignmentRow struct {
+	SessionProfileID *entity.SessionProfileID
+	ResourcePolicyID *entity.ResourcePolicyID
+}
+
+func (q *Queries) GetReplicaProjectAssignment(ctx context.Context, db DBTX, arg GetReplicaProjectAssignmentParams) (GetReplicaProjectAssignmentRow, error) {
+	row := db.QueryRow(ctx, getReplicaProjectAssignment, arg.ProjectID, arg.ResourceGroupID)
+	var i GetReplicaProjectAssignmentRow
+	err := row.Scan(&i.SessionProfileID, &i.ResourcePolicyID)
+	return i, err
+}
+
 const getReplicaResourceGroup = `-- name: GetReplicaResourceGroup :one
-SELECT rg.is_active, rg.use_host_network, rg.allowed_session_types,
+SELECT rg.is_active, rg.use_host_network, rg.allowed_session_types, rg.session_profile_id,
     sp.default_tier, sp.default_priority, sp.default_is_preemptible, sp.handler_options, sp.cuda_share_unit_memory
 FROM resource_groups rg
 LEFT JOIN scheduling_profiles sp ON sp.id = rg.scheduling_profile_id
@@ -1324,6 +1539,7 @@ type GetReplicaResourceGroupRow struct {
 	IsActive             bool
 	UseHostNetwork       bool
 	AllowedSessionTypes  []string
+	SessionProfileID     *entity.SessionProfileID
 	DefaultTier          pgtype.Int4
 	DefaultPriority      pgtype.Int4
 	DefaultIsPreemptible pgtype.Bool
@@ -1338,12 +1554,36 @@ func (q *Queries) GetReplicaResourceGroup(ctx context.Context, db DBTX, id entit
 		&i.IsActive,
 		&i.UseHostNetwork,
 		&i.AllowedSessionTypes,
+		&i.SessionProfileID,
 		&i.DefaultTier,
 		&i.DefaultPriority,
 		&i.DefaultIsPreemptible,
 		&i.HandlerOptions,
 		&i.CudaShareUnitMemory,
 	)
+	return i, err
+}
+
+const getReplicaUserAssignment = `-- name: GetReplicaUserAssignment :one
+SELECT session_profile_id, resource_policy_id
+FROM user_resource_group_assignments
+WHERE user_id = $1 AND resource_group_id = $2
+`
+
+type GetReplicaUserAssignmentParams struct {
+	UserID          entity.UserID
+	ResourceGroupID entity.ResourceGroupID
+}
+
+type GetReplicaUserAssignmentRow struct {
+	SessionProfileID *entity.SessionProfileID
+	ResourcePolicyID *entity.ResourcePolicyID
+}
+
+func (q *Queries) GetReplicaUserAssignment(ctx context.Context, db DBTX, arg GetReplicaUserAssignmentParams) (GetReplicaUserAssignmentRow, error) {
+	row := db.QueryRow(ctx, getReplicaUserAssignment, arg.UserID, arg.ResourceGroupID)
+	var i GetReplicaUserAssignmentRow
+	err := row.Scan(&i.SessionProfileID, &i.ResourcePolicyID)
 	return i, err
 }
 
@@ -1495,6 +1735,32 @@ func (q *Queries) InsertSessionNetwork(ctx context.Context, db DBTX, arg InsertS
 	var id entity.NetworkID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const isReplicaGroupUsable = `-- name: IsReplicaGroupUsable :one
+SELECT EXISTS (SELECT 1 FROM project_resource_group_relations prr WHERE prr.project_id = $1 AND prr.resource_group_id = $2)
+   AND EXISTS (SELECT 1 FROM domain_resource_group_relations drr WHERE drr.domain_id = $3 AND drr.resource_group_id = $2)
+   AND EXISTS (SELECT 1 FROM user_resource_group_relations urr WHERE urr.user_id = $4 AND urr.resource_group_id = $2)
+   AND EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = $2 AND rg.is_active) AS usable
+`
+
+type IsReplicaGroupUsableParams struct {
+	ProjectID       entity.ProjectID
+	ResourceGroupID entity.ResourceGroupID
+	DomainID        entity.DomainID
+	UserID          entity.UserID
+}
+
+func (q *Queries) IsReplicaGroupUsable(ctx context.Context, db DBTX, arg IsReplicaGroupUsableParams) (pgtype.Bool, error) {
+	row := db.QueryRow(ctx, isReplicaGroupUsable,
+		arg.ProjectID,
+		arg.ResourceGroupID,
+		arg.DomainID,
+		arg.UserID,
+	)
+	var usable pgtype.Bool
+	err := row.Scan(&usable)
+	return usable, err
 }
 
 const kernelCurrent = `-- name: KernelCurrent :many
@@ -1907,6 +2173,162 @@ func (q *Queries) ListLiveVFolders(ctx context.Context, db DBTX, ids []uuid.UUID
 	return items, nil
 }
 
+const listReplicaPendingLimits = `-- name: ListReplicaPendingLimits :many
+SELECT t.slot_name, p.quantity::text AS quantity
+FROM resource_policy_slots p
+JOIN resource_slot_types t ON t.id = p.resource_slot_type_id
+WHERE p.resource_policy_id = $1 AND p.limit_type = 'pending' AND p.quantity IS NOT NULL
+`
+
+type ListReplicaPendingLimitsRow struct {
+	SlotName string
+	Quantity string
+}
+
+func (q *Queries) ListReplicaPendingLimits(ctx context.Context, db DBTX, resourcePolicyID entity.ResourcePolicyID) ([]ListReplicaPendingLimitsRow, error) {
+	rows, err := db.Query(ctx, listReplicaPendingLimits, resourcePolicyID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListReplicaPendingLimitsRow{}
+	for rows.Next() {
+		var i ListReplicaPendingLimitsRow
+		if err := rows.Scan(&i.SlotName, &i.Quantity); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listReplicaPendingSlots = `-- name: ListReplicaPendingSlots :many
+SELECT t.slot_name, sum(ra.requested)::text AS requested
+FROM sessions s
+JOIN projects p ON p.id = s.project_id
+JOIN kernels k ON k.session_id = s.id AND k.is_current
+JOIN resource_allocations ra ON ra.kernel_id = k.id
+JOIN resource_slot_types t ON t.id = ra.resource_slot_type_id
+WHERE s.state = 'pending'
+    AND ($1::uuid IS NULL OR s.user_id = $1)
+    AND ($2::uuid IS NULL OR s.project_id = $2)
+    AND ($3::uuid IS NULL OR p.domain_id = $3)
+    AND ($4::uuid IS NULL OR s.resource_group_id = $4)
+GROUP BY t.slot_name
+`
+
+type ListReplicaPendingSlotsParams struct {
+	UserID          uuid.NullUUID
+	ProjectID       uuid.NullUUID
+	DomainID        uuid.NullUUID
+	ResourceGroupID uuid.NullUUID
+}
+
+type ListReplicaPendingSlotsRow struct {
+	SlotName  string
+	Requested string
+}
+
+func (q *Queries) ListReplicaPendingSlots(ctx context.Context, db DBTX, arg ListReplicaPendingSlotsParams) ([]ListReplicaPendingSlotsRow, error) {
+	rows, err := db.Query(ctx, listReplicaPendingSlots,
+		arg.UserID,
+		arg.ProjectID,
+		arg.DomainID,
+		arg.ResourceGroupID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListReplicaPendingSlotsRow{}
+	for rows.Next() {
+		var i ListReplicaPendingSlotsRow
+		if err := rows.Scan(&i.SlotName, &i.Requested); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listReplicaProfileMounts = `-- name: ListReplicaProfileMounts :many
+SELECT vfolder_id, subpath, mount_destination, mount_permission
+FROM session_profile_mounts
+WHERE session_profile_id = $1
+ORDER BY id
+`
+
+type ListReplicaProfileMountsRow struct {
+	VfolderID        entity.VFolderID
+	Subpath          pgtype.Text
+	MountDestination pgtype.Text
+	MountPermission  pgtype.Text
+}
+
+func (q *Queries) ListReplicaProfileMounts(ctx context.Context, db DBTX, sessionProfileID entity.SessionProfileID) ([]ListReplicaProfileMountsRow, error) {
+	rows, err := db.Query(ctx, listReplicaProfileMounts, sessionProfileID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListReplicaProfileMountsRow{}
+	for rows.Next() {
+		var i ListReplicaProfileMountsRow
+		if err := rows.Scan(
+			&i.VfolderID,
+			&i.Subpath,
+			&i.MountDestination,
+			&i.MountPermission,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listReplicaProfileSlots = `-- name: ListReplicaProfileSlots :many
+SELECT t.slot_name, p.quantity::text AS quantity
+FROM session_profile_kernel_slots p
+JOIN resource_slot_types t ON t.id = p.resource_slot_type_id
+WHERE p.session_profile_id = $1
+ORDER BY t.slot_name
+`
+
+type ListReplicaProfileSlotsRow struct {
+	SlotName string
+	Quantity string
+}
+
+func (q *Queries) ListReplicaProfileSlots(ctx context.Context, db DBTX, sessionProfileID entity.SessionProfileID) ([]ListReplicaProfileSlotsRow, error) {
+	rows, err := db.Query(ctx, listReplicaProfileSlots, sessionProfileID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListReplicaProfileSlotsRow{}
+	for rows.Next() {
+		var i ListReplicaProfileSlotsRow
+		if err := rows.Scan(&i.SlotName, &i.Quantity); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRequiredSlotTypes = `-- name: ListRequiredSlotTypes :many
 SELECT id, slot_name
 FROM resource_slot_types
@@ -2006,6 +2428,16 @@ func (q *Queries) LockKernels(ctx context.Context, db DBTX, arg LockKernelsParam
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockReplicaOwners = `-- name: LockReplicaOwners :exec
+SELECT pg_advisory_xact_lock(hashtextextended('session_create:' || x.id::text, 0))
+FROM (SELECT DISTINCT unnest($1::uuid[]) AS id ORDER BY 1) AS x
+`
+
+func (q *Queries) LockReplicaOwners(ctx context.Context, db DBTX, ownerIds []uuid.UUID) error {
+	_, err := db.Exec(ctx, lockReplicaOwners, ownerIds)
+	return err
 }
 
 const lockScheduler = `-- name: LockScheduler :exec
@@ -2117,7 +2549,7 @@ func (q *Queries) LockSessions(ctx context.Context, db DBTX, arg LockSessionsPar
 }
 
 const lockSessionsToTerminate = `-- name: LockSessionsToTerminate :many
-SELECT s.id, s.desired_state
+SELECT s.id, s.state, s.desired_state
 FROM sessions s
 WHERE s.id = ANY($1::uuid[]) AND s.state NOT IN ('terminated', 'cancelled')
 ORDER BY s.id
@@ -2126,6 +2558,7 @@ FOR UPDATE
 
 type LockSessionsToTerminateRow struct {
 	ID           entity.SessionID
+	State        string
 	DesiredState string
 }
 
@@ -2138,7 +2571,7 @@ func (q *Queries) LockSessionsToTerminate(ctx context.Context, db DBTX, ids []uu
 	items := []LockSessionsToTerminateRow{}
 	for rows.Next() {
 		var i LockSessionsToTerminateRow
-		if err := rows.Scan(&i.ID, &i.DesiredState); err != nil {
+		if err := rows.Scan(&i.ID, &i.State, &i.DesiredState); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -2637,6 +3070,44 @@ func (q *Queries) ProjectExceeds(ctx context.Context, db DBTX, arg ProjectExceed
 	return exceeded, err
 }
 
+const recordUserDirectories = `-- name: RecordUserDirectories :many
+INSERT INTO vfolder_user_directories (vfolder_id, user_id, state)
+SELECT DISTINCT v.id, $1::uuid, 'creating'
+FROM kernel_groups g
+JOIN kernel_group_vfolder_mounts m ON m.kernel_group_id = g.id
+JOIN vfolders v ON v.id = m.vfolder_id AND v.name = '.local'
+JOIN projects p ON p.id = v.project_id AND p.type <> 'personal'
+WHERE g.session_id = $2
+ON CONFLICT (vfolder_id, user_id) DO NOTHING
+RETURNING id
+`
+
+type RecordUserDirectoriesParams struct {
+	UserID    uuid.UUID
+	SessionID entity.SessionID
+}
+
+// The user directories of the user in the `.local` vfolders of projects the session mounts: a missing one is made creating, whatever the state of the vfolder. It returns the rows it made.
+func (q *Queries) RecordUserDirectories(ctx context.Context, db DBTX, arg RecordUserDirectoriesParams) ([]entity.UserDirectoryID, error) {
+	rows, err := db.Query(ctx, recordUserDirectories, arg.UserID, arg.SessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.UserDirectoryID{}
+	for rows.Next() {
+		var id entity.UserDirectoryID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const registerKernelObjects = `-- name: RegisterKernelObjects :exec
 INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id)
 SELECT 'kernel', k.id::text, 'kernel', k.id
@@ -2884,6 +3355,55 @@ func (q *Queries) ReserveAllocations(ctx context.Context, db DBTX, arg ReserveAl
 	var i ReserveAllocationsRow
 	err := row.Scan(&i.Expected, &i.Reserved)
 	return i, err
+}
+
+const resetUserDirectories = `-- name: ResetUserDirectories :many
+WITH targets AS (
+    SELECT d.id
+    FROM vfolder_user_directories d
+    WHERE d.user_id = $1::uuid AND d.state = 'failed' AND COALESCE(d.failure_code, '') <> ALL($2::text[])
+        AND d.vfolder_id IN (
+            SELECT v.id
+            FROM kernel_groups g
+            JOIN kernel_group_vfolder_mounts m ON m.kernel_group_id = g.id
+            JOIN vfolders v ON v.id = m.vfolder_id AND v.name = '.local'
+            JOIN projects p ON p.id = v.project_id AND p.type <> 'personal'
+            WHERE g.session_id = $3)
+    ORDER BY d.id
+    FOR UPDATE OF d
+)
+UPDATE vfolder_user_directories d
+SET state = 'creating', failure_code = NULL, updated_at = now()
+FROM targets t
+WHERE d.id = t.id AND d.state = 'failed'
+RETURNING d.id
+`
+
+type ResetUserDirectoriesParams struct {
+	UserID     uuid.UUID
+	FinalCodes []string
+	SessionID  entity.SessionID
+}
+
+// The failed user directories of the user in the `.local` vfolders of projects the session mounts, except one whose code is in final_codes, are set back to creating. The rows are locked in id order first. It returns the rows it reset.
+func (q *Queries) ResetUserDirectories(ctx context.Context, db DBTX, arg ResetUserDirectoriesParams) ([]entity.UserDirectoryID, error) {
+	rows, err := db.Query(ctx, resetUserDirectories, arg.UserID, arg.FinalCodes, arg.SessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.UserDirectoryID{}
+	for rows.Next() {
+		var id entity.UserDirectoryID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const retireKernels = `-- name: RetireKernels :many

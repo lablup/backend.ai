@@ -1,0 +1,89 @@
+package app_test
+
+import (
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/domain/deployment"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/store/common/wakeup"
+	workersession "github.com/lablup/backend.ai/internal/store/worker/session"
+)
+
+// realSessions sets what the creation of a replica session reads for the deployment: the
+// relations of the resource group, a ready image and the cpu and mem of the revision.
+func (h *harness) realSessions(revision uuid.UUID) {
+	h.t.Helper()
+	h.exec(`INSERT INTO project_resource_group_relations (project_id, resource_group_id) VALUES ($1, $2)`, h.proj, h.rg)
+	h.exec(`INSERT INTO domain_resource_group_relations (domain_id, resource_group_id) VALUES ($1, $2)`, h.domain, h.rg)
+	h.exec(`INSERT INTO user_resource_group_relations (user_id, resource_group_id) VALUES ($1, $2)`, h.owner, h.rg)
+	image := h.scan(`WITH r AS (INSERT INTO container_registries (registry_name, url, type) VALUES ('r'||gen_random_uuid()::text, 'https://r.example.com', 'docker') RETURNING id),
+		n AS (INSERT INTO container_registry_namespaces (registry_id, namespace) SELECT id, 'lib' FROM r RETURNING id)
+		INSERT INTO images (name, registry, project, image, tag, namespace_id, architecture, config_digest, size_bytes, type, labels)
+		SELECT 'img-'||gen_random_uuid()::text, 'registry.example.com', 'lib', 'img', 'latest', n.id, 'x86_64', repeat('a', 72), 1, 'COMPUTE', '{}'::json FROM n
+		RETURNING id`)
+	h.exec(`UPDATE deployment_revisions SET image_id = $2, cluster_mode = 'single-node', cluster_size = 1 WHERE id = $1`, revision, image)
+	for slot, quantity := range map[string]string{"cpu": "1", "mem": "1073741824"} {
+		id := h.scan(`INSERT INTO resource_slot_types (slot_name, slot_type) VALUES ($1, 'count') ON CONFLICT (slot_name) DO UPDATE SET slot_name = excluded.slot_name RETURNING id`, slot)
+		h.exec(`INSERT INTO deployment_revision_resource_slots (deployment_revision_id, resource_slot_type_id, quantity) VALUES ($1, $2, $3::numeric)`, revision, id, quantity)
+	}
+}
+
+// A refusal of the session rules ends the replica as terminated with a failure row and writes no
+// session; a session that was made is a candidate of the schedule transition of the session
+// Machine.
+func TestRealReplicaSessionsAreRefusedOrScheduled(t *testing.T) {
+	refused := newHarnessWith(t, workersession.NewReplicaSessions(""))
+	refused.retry = true
+	d := refused.newDeployed(deployment.StrategyRolling, `{}`, 0)
+	refused.realSessions(d.current)
+	refused.exec(`UPDATE resource_groups SET allowed_session_types = '{interactive}' WHERE id = $1`, refused.rg)
+	refused.settle(false, func() bool {
+		return refused.count(`SELECT count(*) FROM replicas WHERE deployment_id = $1 AND state = 'terminated'`, d.id) > 0
+	})
+	if n := refused.count(`SELECT count(*) FROM sessions WHERE replica_id IN (SELECT id FROM replicas WHERE deployment_id = $1)`, d.id); n != 0 {
+		t.Errorf("%d sessions exist for a refused creation", n)
+	}
+	rejected := `SELECT count(*) FROM transition_history h JOIN replicas r ON r.id = h.target_id
+		WHERE r.deployment_id = $1 AND h.from_state = 'creating' AND h.to_state = 'terminated' AND h.result = 'failure' AND h.error_code = $2`
+	if n := refused.count(rejected, d.id, deployment.CodeReplicaRejected); n == 0 {
+		t.Error("the history has no failed move of the replica from creating to terminated")
+	}
+
+	h := newHarnessWith(t, workersession.NewReplicaSessions(""))
+	ok := h.newDeployed(deployment.StrategyRolling, `{}`, 0)
+	h.realSessions(ok.current)
+	agent := h.scan(`INSERT INTO agents (name, resource_group_id, version, architecture) VALUES ('agent-'||gen_random_uuid()::text, $1, '1', 'x86_64') RETURNING id`, h.rg)
+	h.exec(`INSERT INTO agent_resources (agent_id, resource_slot_type_id, capacity) SELECT $1, id, 1099511627776 FROM resource_slot_types WHERE slot_name IN ('cpu', 'mem')`, agent)
+	h.exec(`INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id, observed_state, observed_at, observed)
+		VALUES ('node', $1::text, 'agent', $2, 'alive', now(), '{}')`, "agent-"+agent.String(), agent)
+	h.settle(false, func() bool {
+		return h.count(`SELECT count(*) FROM sessions WHERE replica_id IN (SELECT id FROM replicas WHERE deployment_id = $1)`, ok.id) > 0
+	})
+	wake, err := wakeup.New(h.pool, wakeup.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessions, err := workersession.New(h.pool, wake)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var schedule session.Transition
+	for _, tr := range session.Transitions() {
+		if tr.Phase == session.PhaseSchedule && tr.From == session.StatePending {
+			schedule = tr
+		}
+	}
+	candidates, err := sessions.Candidates(h.ctx, schedule, session.Scan{Base: time.Second, Maximum: time.Minute, Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	made := h.scan(`SELECT id FROM sessions WHERE replica_id IN (SELECT id FROM replicas WHERE deployment_id = $1) LIMIT 1`, ok.id)
+	if !slices.Contains(candidates, entity.NewID[entity.SessionKind](made)) {
+		t.Errorf("candidates = %v, want the session %s of the replica", candidates, made)
+	}
+}
