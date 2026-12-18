@@ -18,7 +18,7 @@ var ErrUnavailable = errors.New("external login method unavailable")
 var ErrRevoked = errors.New("external account revoked")
 
 // ErrUndecided is the error of Refresher: the plugin needs a refresh token and the Session has
-// none, because the identity has no login session. Core neither revokes nor counts it as
+// none, because the identity has none (the IdP issued none, or the account never logged in). Core neither revokes nor counts it as
 // unavailable: it leaves `recheck_unavailable_count` as it is (no reset, no increase), sets
 // `rechecked_at` and checks again at the next interval.
 var ErrUndecided = errors.New("the account cannot be rechecked without a refresh token")

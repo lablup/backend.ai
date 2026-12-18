@@ -6,15 +6,17 @@ import (
 	"net/url"
 )
 
-// Session is a login session as a plugin sees it.
+// Session is what a plugin is told about an account: the identity and, for a logout, the login
+// session.
 type Session struct {
 	Issuer             string
 	Subject            string
 	ExternalSessionRef string
-	// RefreshToken is the decrypted refresh token. Do not log it.
+	// RefreshToken is the decrypted refresh token of the identity. Empty when the identity has
+	// none. Do not log it.
 	RefreshToken string
-	// IDToken is the decrypted ID token of the login, for the `id_token_hint` of a logout. Do
-	// not log it.
+	// IDToken is the decrypted ID token of the login session, for the `id_token_hint` of a
+	// logout. Empty in a recheck, which is of the identity. Do not log it.
 	IDToken string
 }
 
@@ -31,9 +33,10 @@ func (s Session) GoString() string { return s.String() }
 
 // Refreshed is the result of Refresher.
 type Refreshed struct {
-	// RefreshToken replaces the stored refresh token. Empty keeps it.
+	// RefreshToken replaces the refresh token of the identity. Empty keeps it.
 	RefreshToken string
-	// IDToken replaces the stored ID token. Empty keeps it.
+	// IDToken is the ID token the IdP issued at the refresh. Core stores it in the most recent
+	// login session of the identity. Empty keeps the stored one.
 	IDToken string
 }
 
@@ -41,9 +44,10 @@ type Refreshed struct {
 // interval. A method without it keeps its sessions until their lifetime ends.
 //
 // Core rechecks an identity, not a session: the Session it passes has the issuer and the
-// subject of the identity and the refresh token, ID token and external session reference of the
-// most recent login session of that identity. When the identity has no login session, the
-// token fields are empty and only the subject is set.
+// subject of the identity and the refresh token of the identity (`user_identities.refresh_token`),
+// and no ID token or external session reference. An identity with no refresh token is passed
+// without one. The login stores the refresh token of the Assertion in the identity, and a
+// Refreshed that carries a new one replaces it: the identity always has the latest.
 type Refresher interface {
 	// Refresh returns ErrRevoked when the IdP no longer accepts the account, ErrUnavailable when
 	// it cannot tell, and ErrUndecided when it needs a refresh token the Session does not have.

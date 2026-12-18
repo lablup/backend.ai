@@ -164,44 +164,6 @@ func (q *Queries) ListLoginSessionIDTokens(ctx context.Context, db DBTX, arg Lis
 	return items, nil
 }
 
-const listLoginSessionRefreshTokens = `-- name: ListLoginSessionRefreshTokens :many
-SELECT id::uuid AS id, refresh_token::text AS stored
-FROM login_sessions
-WHERE id > $1::uuid AND refresh_token IS NOT NULL
-ORDER BY id
-LIMIT $2
-`
-
-type ListLoginSessionRefreshTokensParams struct {
-	After    uuid.UUID
-	PageSize int32
-}
-
-type ListLoginSessionRefreshTokensRow struct {
-	ID     uuid.UUID
-	Stored string
-}
-
-func (q *Queries) ListLoginSessionRefreshTokens(ctx context.Context, db DBTX, arg ListLoginSessionRefreshTokensParams) ([]ListLoginSessionRefreshTokensRow, error) {
-	rows, err := db.Query(ctx, listLoginSessionRefreshTokens, arg.After, arg.PageSize)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListLoginSessionRefreshTokensRow{}
-	for rows.Next() {
-		var i ListLoginSessionRefreshTokensRow
-		if err := rows.Scan(&i.ID, &i.Stored); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listNotificationChannelSecrets = `-- name: ListNotificationChannelSecrets :many
 SELECT id::uuid AS id, secret::text AS stored
 FROM notification_channels
@@ -267,6 +229,44 @@ func (q *Queries) ListSSHKeypairPrivateKeys(ctx context.Context, db DBTX, arg Li
 	items := []ListSSHKeypairPrivateKeysRow{}
 	for rows.Next() {
 		var i ListSSHKeypairPrivateKeysRow
+		if err := rows.Scan(&i.ID, &i.Stored); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUserIdentityRefreshTokens = `-- name: ListUserIdentityRefreshTokens :many
+SELECT id::uuid AS id, refresh_token::text AS stored
+FROM user_identities
+WHERE id > $1::uuid AND refresh_token IS NOT NULL
+ORDER BY id
+LIMIT $2
+`
+
+type ListUserIdentityRefreshTokensParams struct {
+	After    uuid.UUID
+	PageSize int32
+}
+
+type ListUserIdentityRefreshTokensRow struct {
+	ID     uuid.UUID
+	Stored string
+}
+
+func (q *Queries) ListUserIdentityRefreshTokens(ctx context.Context, db DBTX, arg ListUserIdentityRefreshTokensParams) ([]ListUserIdentityRefreshTokensRow, error) {
+	rows, err := db.Query(ctx, listUserIdentityRefreshTokens, arg.After, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListUserIdentityRefreshTokensRow{}
+	for rows.Next() {
+		var i ListUserIdentityRefreshTokensRow
 		if err := rows.Scan(&i.ID, &i.Stored); err != nil {
 			return nil, err
 		}
@@ -396,26 +396,6 @@ func (q *Queries) ReplaceLoginSessionIDToken(ctx context.Context, db DBTX, arg R
 	return result.RowsAffected(), nil
 }
 
-const replaceLoginSessionRefreshToken = `-- name: ReplaceLoginSessionRefreshToken :execrows
-UPDATE login_sessions
-SET refresh_token = $1
-WHERE id = $2::uuid AND refresh_token = $3
-`
-
-type ReplaceLoginSessionRefreshTokenParams struct {
-	NewValue pgtype.Text
-	ID       uuid.UUID
-	OldValue pgtype.Text
-}
-
-func (q *Queries) ReplaceLoginSessionRefreshToken(ctx context.Context, db DBTX, arg ReplaceLoginSessionRefreshTokenParams) (int64, error) {
-	result, err := db.Exec(ctx, replaceLoginSessionRefreshToken, arg.NewValue, arg.ID, arg.OldValue)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const replaceNotificationChannelSecret = `-- name: ReplaceNotificationChannelSecret :execrows
 UPDATE notification_channels
 SET secret = $1
@@ -450,6 +430,26 @@ type ReplaceSSHKeypairPrivateKeyParams struct {
 
 func (q *Queries) ReplaceSSHKeypairPrivateKey(ctx context.Context, db DBTX, arg ReplaceSSHKeypairPrivateKeyParams) (int64, error) {
 	result, err := db.Exec(ctx, replaceSSHKeypairPrivateKey, arg.NewValue, arg.ID, arg.OldValue)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const replaceUserIdentityRefreshToken = `-- name: ReplaceUserIdentityRefreshToken :execrows
+UPDATE user_identities
+SET refresh_token = $1
+WHERE id = $2::uuid AND refresh_token = $3
+`
+
+type ReplaceUserIdentityRefreshTokenParams struct {
+	NewValue pgtype.Text
+	ID       uuid.UUID
+	OldValue pgtype.Text
+}
+
+func (q *Queries) ReplaceUserIdentityRefreshToken(ctx context.Context, db DBTX, arg ReplaceUserIdentityRefreshTokenParams) (int64, error) {
+	result, err := db.Exec(ctx, replaceUserIdentityRefreshToken, arg.NewValue, arg.ID, arg.OldValue)
 	if err != nil {
 		return 0, err
 	}

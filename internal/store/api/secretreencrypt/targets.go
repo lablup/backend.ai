@@ -54,7 +54,7 @@ func newTargets(q *sqlgen.Queries, pool *secret.Pool) ([]target, error) {
 	if err != nil {
 		return nil, err
 	}
-	refresh, err := secretcol.NewRowBound(pool, schema.LoginSessionsRefreshToken)
+	refresh, err := secretcol.NewRowBound(pool, schema.UserIdentitiesRefreshToken)
 	if err != nil {
 		return nil, err
 	}
@@ -77,7 +77,7 @@ func newTargets(q *sqlgen.Queries, pool *secret.Pool) ([]target, error) {
 		notificationChannelSecret{q: q, col: channel},
 		sshPrivateKey{q: q, col: ssh},
 		authProviderSecret{q: q, col: provider},
-		loginSessionRefreshToken{q: q, col: refresh},
+		userIdentityRefreshToken{q: q, col: refresh},
 		loginChallengeCarry{q: q, col: carry},
 		loginSessionIDToken{q: q, col: idToken},
 		userTotpKey{q: q, col: totp},
@@ -188,18 +188,18 @@ func (t authProviderSecret) replace(ctx context.Context, db sqlgen.DBTX, sw swap
 	return n > 0, err
 }
 
-type loginSessionRefreshToken struct {
+type userIdentityRefreshToken struct {
 	q   *sqlgen.Queries
 	col *secretcol.Column
 }
 
-func (t loginSessionRefreshToken) column() *secretcol.Column { return t.col }
-func (t loginSessionRefreshToken) name() secretreencrypt.Column {
+func (t userIdentityRefreshToken) column() *secretcol.Column { return t.col }
+func (t userIdentityRefreshToken) name() secretreencrypt.Column {
 	return secretreencrypt.Column(t.col.AAD())
 }
 
-func (t loginSessionRefreshToken) list(ctx context.Context, db sqlgen.DBTX, after uuid.UUID, limit int32) ([]stored, error) {
-	rows, err := t.q.ListLoginSessionRefreshTokens(ctx, db, sqlgen.ListLoginSessionRefreshTokensParams{After: after, PageSize: limit})
+func (t userIdentityRefreshToken) list(ctx context.Context, db sqlgen.DBTX, after uuid.UUID, limit int32) ([]stored, error) {
+	rows, err := t.q.ListUserIdentityRefreshTokens(ctx, db, sqlgen.ListUserIdentityRefreshTokensParams{After: after, PageSize: limit})
 	if err != nil {
 		return nil, err
 	}
@@ -210,8 +210,8 @@ func (t loginSessionRefreshToken) list(ctx context.Context, db sqlgen.DBTX, afte
 	return out, nil
 }
 
-func (t loginSessionRefreshToken) replace(ctx context.Context, db sqlgen.DBTX, sw swap) (bool, error) {
-	n, err := t.q.ReplaceLoginSessionRefreshToken(ctx, db, sqlgen.ReplaceLoginSessionRefreshTokenParams{ID: sw.id, OldValue: text(sw.prev), NewValue: text(sw.next)})
+func (t userIdentityRefreshToken) replace(ctx context.Context, db sqlgen.DBTX, sw swap) (bool, error) {
+	n, err := t.q.ReplaceUserIdentityRefreshToken(ctx, db, sqlgen.ReplaceUserIdentityRefreshTokenParams{ID: sw.id, OldValue: text(sw.prev), NewValue: text(sw.next)})
 	return n > 0, err
 }
 

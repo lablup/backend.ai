@@ -30,8 +30,8 @@ type Assertion struct {
 	// ExternalSessionRef is the reference of the session at the IdP (the `sid` of OIDC). Core
 	// stores it in the login session. Empty when the IdP has none.
 	ExternalSessionRef string
-	// RefreshToken is the refresh token the IdP issued. Core stores it encrypted. Empty when
-	// there is none.
+	// RefreshToken is the refresh token the IdP issued. Core stores it encrypted in the identity
+	// (`user_identities.refresh_token`), replacing the one it had. Empty keeps the stored one.
 	RefreshToken string
 	// IDToken is the ID token the IdP issued. Core stores it encrypted and gives it back in
 	// Session for the logout request of the IdP. Empty when there is none.

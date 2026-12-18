@@ -539,7 +539,7 @@ func TestTargets(t *testing.T) {
 	want := []secretreencrypt.Column{
 		credentialsColumn, channelsColumn, sshColumn,
 		secretreencrypt.Column(schema.AuthProvidersSecret),
-		secretreencrypt.Column(schema.LoginSessionsRefreshToken),
+		secretreencrypt.Column(schema.UserIdentitiesRefreshToken),
 		secretreencrypt.Column(schema.LoginChallengesCarry),
 		secretreencrypt.Column(schema.LoginSessionsIDToken),
 		secretreencrypt.Column(schema.UsersTotpKey),

@@ -91,7 +91,7 @@ func TestNewRejectsMissingInput(t *testing.T) {
 func TestARowBoundColumnDoesNotDecryptInAnotherRow(t *testing.T) {
 	t.Parallel()
 	pool := newPool(t, secret.ProviderConfig)
-	c, err := secretcol.NewRowBound(pool, "login_sessions.refresh_token")
+	c, err := secretcol.NewRowBound(pool, "user_identities.refresh_token")
 	if err != nil {
 		t.Fatal(err)
 	}

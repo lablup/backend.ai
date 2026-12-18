@@ -46,15 +46,15 @@ UPDATE auth_providers
 SET secret = @new_value
 WHERE id = @id::uuid AND secret = @old_value;
 
--- name: ListLoginSessionRefreshTokens :many
+-- name: ListUserIdentityRefreshTokens :many
 SELECT id::uuid AS id, refresh_token::text AS stored
-FROM login_sessions
+FROM user_identities
 WHERE id > @after::uuid AND refresh_token IS NOT NULL
 ORDER BY id
 LIMIT @page_size;
 
--- name: ReplaceLoginSessionRefreshToken :execrows
-UPDATE login_sessions
+-- name: ReplaceUserIdentityRefreshToken :execrows
+UPDATE user_identities
 SET refresh_token = @new_value
 WHERE id = @id::uuid AND refresh_token = @old_value;
 

@@ -77,7 +77,10 @@ CREATE TABLE public.auth_provider_project_relations (
 
 CREATE INDEX ix_auth_provider_project_relations_project_id ON public.auth_provider_project_relations USING btree (project_id);
 
--- user_identities: an external account linked to a user. A user is found by (instance, issuer,
+-- user_identities: an external account linked to a user. `refresh_token` is the refresh token
+-- of the account at the IdP, one for each identity, encrypted as `domain/secret` does
+-- (associated data `user_identities.refresh_token` and the row id). The login and a recheck that
+-- returns a new token replace it. A user is found by (instance, issuer,
 -- subject), never by email. A user has at most one identity of an instance. An instance with
 -- identities is not deleted: disable it instead.
 CREATE TABLE public.user_identities (
@@ -89,6 +92,7 @@ CREATE TABLE public.user_identities (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     rechecked_at timestamp with time zone DEFAULT now() NOT NULL,
     recheck_unavailable_count integer DEFAULT 0 NOT NULL,
+    refresh_token text,
     CONSTRAINT pk_user_identities PRIMARY KEY (id),
     CONSTRAINT uq_user_identities_external UNIQUE (auth_provider_id, issuer, subject),
     CONSTRAINT uq_user_identities_user UNIQUE (auth_provider_id, user_id),
@@ -211,16 +215,15 @@ ALTER TABLE public.entity_memberships
 CREATE INDEX ix_entity_memberships_source ON public.entity_memberships USING btree (source_auth_provider_id, member_entity_id) WHERE source_auth_provider_id IS NOT NULL;
 
 -- login_sessions: the instance a session logged in with, the reference of the session at the
--- IdP (the id of a back-channel logout) and the refresh token, encrypted as `domain/secret` does
--- (associated data `login_sessions.refresh_token` and the row id) and the ID token of the login,
--- kept for the logout request of the IdP, encrypted the same way, and the client address the
+-- IdP (the id of a back-channel logout), the ID token of the login, kept for the logout request
+-- of the IdP and encrypted as `domain/secret` does (associated data `login_sessions.id_token` and
+-- the row id; the refresh token is in `user_identities`), and the client address the
 -- session logged in from (`client_ip`; the session list shows it masked by the client IP masking
 -- policy of the user, and the session_limit step lists it to tell the sessions apart). A session whose instance is deleted keeps
 -- its lifetime and is no longer rechecked.
 ALTER TABLE public.login_sessions
     ADD COLUMN auth_provider_id uuid,
     ADD COLUMN external_session_ref character varying(512),
-    ADD COLUMN refresh_token text,
     ADD COLUMN id_token text,
     ADD COLUMN client_ip inet,
     ADD CONSTRAINT fk_login_sessions_auth_provider_id_auth_providers FOREIGN KEY (auth_provider_id) REFERENCES public.auth_providers(id) ON DELETE SET NULL;
