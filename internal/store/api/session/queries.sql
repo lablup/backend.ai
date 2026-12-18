@@ -374,9 +374,9 @@ JOIN resource_slot_types t ON t.id = r.resource_slot_type_id
 WHERE r.agent_id = ANY(@agent_ids::uuid[]);
 
 -- name: ComputeAgentDevices :many
--- The devices of the agents that report them: the number, the memory of one device and the
--- number that no kernel holds.
-SELECT r.agent_id, r.device_count, r.device_memory::text AS device_memory, agent_free_cuda_devices(r.agent_id) AS free_devices
+-- The devices of the agents that report them: the number, the memory of one device, the number
+-- that several claims can share and the number that no kernel holds.
+SELECT r.agent_id, r.device_count, r.device_memory::text AS device_memory, COALESCE(r.device_shareable, 0)::integer AS shareable_devices, agent_free_cuda_devices(r.agent_id) AS free_devices
 FROM agent_resources r
 WHERE r.agent_id = ANY(@agent_ids::uuid[]) AND r.device_count IS NOT NULL;
 

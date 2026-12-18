@@ -119,30 +119,46 @@ func stamp[T metav1.Object](obj T) (T, error) {
 	return obj, nil
 }
 
-// ensure creates the object. An object that exists succeeds when it has the same hash, or when
-// the new one has no hash; with another hash it is a rejection.
-func ensure[T metav1.Object, C writer[T]](ctx context.Context, l limiter, c C, obj T) error {
+// obtain creates the object, or reads the one that exists. created is true when it created it,
+// and cur is then the object given.
+func obtain[T metav1.Object, C writer[T]](ctx context.Context, l limiter, c C, obj T) (cur T, created bool, err error) {
 	release, err := l.acquire(ctx)
 	if err != nil {
-		return err
+		return obj, false, err
 	}
 	defer release()
 	_, err = c.Create(ctx, obj, metav1.CreateOptions{})
 	if err == nil {
-		return nil
+		return obj, true, nil
 	}
 	if !apierrors.IsAlreadyExists(err) {
-		return classifyCreate(err)
+		return obj, false, classifyCreate(err)
 	}
-	cur, err := c.Get(ctx, obj.GetName(), metav1.GetOptions{})
+	cur, err = c.Get(ctx, obj.GetName(), metav1.GetOptions{})
 	if err != nil {
-		return classify(err)
+		return obj, false, classify(err)
 	}
-	want := obj.GetAnnotations()[AnnotationHash]
-	if want == "" || cur.GetAnnotations()[AnnotationHash] == want {
-		return nil
+	return cur, false, nil
+}
+
+// sameSpec is true when the object has the hash of the wanted one, or the wanted one has none.
+func sameSpec[T metav1.Object](cur, want T) bool {
+	h := want.GetAnnotations()[AnnotationHash]
+	return h == "" || cur.GetAnnotations()[AnnotationHash] == h
+}
+
+func specConflict(name string) error {
+	return rejected(CodeSpecConflict, name+" already exists with another spec")
+}
+
+// ensure creates the object. An object that exists succeeds when it has the same hash, or when
+// the new one has no hash; with another hash it is a rejection.
+func ensure[T metav1.Object, C writer[T]](ctx context.Context, l limiter, c C, obj T) error {
+	cur, created, err := obtain(ctx, l, c, obj)
+	if err != nil || created || sameSpec(cur, obj) {
+		return err
 	}
-	return rejected(CodeSpecConflict, obj.GetName()+" already exists with another spec")
+	return specConflict(obj.GetName())
 }
 
 // updater is the part of a typed client that creates, reads and replaces an object.

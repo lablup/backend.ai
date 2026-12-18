@@ -871,6 +871,15 @@ WHERE a.resource_group_id = $1 AND a.schedulable
         JOIN agent_resources r ON r.agent_id = a.id AND r.resource_slot_type_id = al.resource_slot_type_id AND r.device_memory IS NOT NULL
         WHERE al.kernel_id = ANY($2::uuid[]) AND al.freed_at IS NULL AND g.cuda_devices = 0 AND al.requested > r.device_memory
     )
+    AND NOT EXISTS (
+        SELECT 1
+        FROM resource_allocations al
+        JOIN kernels k ON k.id = al.kernel_id
+        JOIN kernel_groups g ON g.id = k.kernel_group_id
+        JOIN agent_resources r ON r.agent_id = a.id AND r.resource_slot_type_id = al.resource_slot_type_id AND r.device_memory IS NOT NULL
+        WHERE al.kernel_id = ANY($2::uuid[]) AND al.freed_at IS NULL AND g.cuda_devices = 0 AND al.requested > 0
+            AND COALESCE(r.device_shareable, r.device_count) = 0
+    )
     AND (
         NOT EXISTS (
             SELECT 1 FROM kernels k JOIN kernel_groups g ON g.id = k.kernel_group_id
@@ -897,7 +906,8 @@ type FindAgentParams struct {
 // The first agent of the resource group whose free quantity covers the requested quantity of
 // the kernels, a designated agent first. A strict policy takes only the designated agents. The
 // GPU takes two more conditions on an agent that reports devices: a kernel group that asks for
-// memory asks for no more than the memory of one device, and the groups that ask for whole
+// memory asks for no more than the memory of one device and needs a device that several claims
+// can share (device_shareable), and the groups that ask for whole
 // devices ask for no more than the devices no kernel holds, which take the memory of one device
 // each from the slot of the devices.
 func (q *Queries) FindAgent(ctx context.Context, db DBTX, arg FindAgentParams) (entity.AgentID, error) {

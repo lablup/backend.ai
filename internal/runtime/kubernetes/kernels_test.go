@@ -3,6 +3,7 @@ package kubernetes_test
 import (
 	"context"
 	"encoding/base64"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -10,7 +11,10 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	resourcev1 "k8s.io/api/resource/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	k8sruntime "k8s.io/apimachinery/pkg/runtime"
+	k8stesting "k8s.io/client-go/testing"
 
 	k8sfake "k8s.io/client-go/kubernetes/fake"
 
@@ -59,7 +63,7 @@ func TestThePodFollowsTheSpecMapping(t *testing.T) {
 		shm := int64(256 << 20)
 		r.Shmem, r.NetworkID, r.RegistryID, r.PreopenPorts = &shm, &group, &registry, []int32{8080}
 		r.Resources = append(r.Resources, session.Slot{SlotName: "cuda.mem", Quantity: "0"})
-		r.CudaDevices = 2
+		r.CudaDevices, r.CudaDeviceMemory = 2, 80<<30
 		r.ClusterSize, r.UID, r.MainGID, r.DataGID = 2, int32p(1000), int32p(1000), int32p(3000)
 		script := "echo hi"
 		r.BootstrapScript = &script
@@ -484,6 +488,126 @@ func TestTheAgentOfAKernelIsNotPartOfItsSpec(t *testing.T) {
 	if reply, err := e.rt.Kernels().CreateKernel(t.Context(), moved); err != nil || reply.Rejected {
 		t.Fatalf("CreateKernel on another preferred node = %+v, %v, want success", reply, err)
 	}
+	if reply, err := e.rt.Kernels().PrepareKernel(t.Context(), moved); err != nil || reply.Rejected {
+		t.Fatalf("PrepareKernel for another preferred node = %+v, %v, want success", reply, err)
+	}
+	secret, err := e.client.CoreV1().Secrets(testNamespace).Get(t.Context(), "env-"+req.Name, metav1.GetOptions{})
+	if err != nil || secret.Annotations[kubernetes.AnnotationAgent] != moved.AgentID.String() {
+		t.Fatalf("environ secret = %+v, %v, want the agent of the last prepare", secret, err)
+	}
+}
+
+func wholeDevices(memory int64) kernelOpt {
+	return func(r *session.KernelRequest) {
+		r.Resources = append(r.Resources, session.Slot{SlotName: "cuda.mem", Quantity: "0.000000"})
+		r.CudaDevices, r.CudaDeviceMemory = 2, memory
+	}
+}
+
+func claimOf(t *testing.T, e *env, req session.KernelRequest) *resourcev1.ResourceClaim {
+	t.Helper()
+	claim, err := e.client.ResourceV1().ResourceClaims(testNamespace).Get(t.Context(), "claim-"+req.Name, metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return claim
+}
+
+func TestAnUnallocatedClaimIsReplacedWhenTheDeviceMemoryChanges(t *testing.T) {
+	e := newEnv(t, nil)
+	req := newKernel(e.dir.add("node-a"), wholeDevices(40<<30))
+	if reply, err := e.rt.Kernels().PrepareKernel(t.Context(), req); err != nil || reply.Rejected {
+		t.Fatalf("PrepareKernel = %+v, %v", reply, err)
+	}
+	req.CudaDeviceMemory = 80 << 30
+	if reply, err := e.rt.Kernels().PrepareKernel(t.Context(), req); err != nil || reply.Rejected {
+		t.Fatalf("PrepareKernel with another device memory = %+v, %v, want the claim replaced", reply, err)
+	}
+	if mem := claimOf(t, e, req).Spec.Devices.Requests[0].Exactly.Capacity.Requests["memory"]; mem.Value() != 80<<30 {
+		t.Errorf("memory requested = %s, want 80Gi", mem.String())
+	}
+}
+
+func TestAnAllocatedClaimIsNotReplaced(t *testing.T) {
+	e := newEnv(t, nil)
+	req := newKernel(e.dir.add("node-a"), wholeDevices(40<<30))
+	if reply, err := e.rt.Kernels().PrepareKernel(t.Context(), req); err != nil || reply.Rejected {
+		t.Fatalf("PrepareKernel = %+v, %v", reply, err)
+	}
+	claim := claimOf(t, e, req)
+	claim.Status.Allocation = &resourcev1.AllocationResult{}
+	if _, err := e.client.ResourceV1().ResourceClaims(testNamespace).Update(t.Context(), claim, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	req.CudaDeviceMemory = 80 << 30
+	reply, err := e.rt.Kernels().PrepareKernel(t.Context(), req)
+	if err != nil || !reply.Rejected || reply.Code != kubernetes.CodeSpecConflict {
+		t.Fatalf("PrepareKernel on an allocated claim = %+v, %v, want Rejected %s", reply, err, kubernetes.CodeSpecConflict)
+	}
+	if got := claimOf(t, e, req); got.Status.Allocation == nil {
+		t.Error("the allocated claim was replaced")
+	}
+}
+
+// optionalLogin gives a login only while has is set.
+type optionalLogin struct {
+	login containerregistry.Login
+	has   bool
+}
+
+func (o *optionalLogin) Login(context.Context, entity.ContainerRegistryID) (containerregistry.Login, bool, error) {
+	return o.login, o.has, nil
+}
+
+func TestAKernelIsPreparedAgainWhenTheCredentialOfItsRegistryChanged(t *testing.T) {
+	cur := &optionalLogin{login: containerregistry.Login{Host: "cr.example", Username: "u", Password: "old"}}
+	e := newEnv(t, func(o *kubernetes.Options) { o.Registries = cur })
+	registry := newID[entity.ContainerRegistryKind]()
+	req := newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) { r.RegistryID = &registry })
+	prepare := func() {
+		t.Helper()
+		if reply, err := e.rt.Kernels().PrepareKernel(t.Context(), req); err != nil || reply.Rejected {
+			t.Fatalf("PrepareKernel = %+v, %v, want accepted", reply, err)
+		}
+	}
+	prepare()
+	cur.login.Password = "new"
+	prepare()
+	cur.has = true
+	prepare()
+	secret, err := e.client.CoreV1().Secrets(testNamespace).Get(t.Context(), "env-"+req.Name, metav1.GetOptions{})
+	if err != nil || !strings.Contains(secret.Annotations[kubernetes.AnnotationPrepared], "pull-"+registry.String()) {
+		t.Fatalf("environ secret = %+v, %v, want the record of the pull secret", secret, err)
+	}
+	prepareAndCreate(t, e, req)
+	cur.has = false
+	prepare()
+}
+
+func TestAnEnvironChangeAfterCreateIsAConflictAndBeforeCreateReplacesTheSecret(t *testing.T) {
+	e := newEnv(t, nil)
+	// An immutable Secret refuses an update of its data, so the replacement deletes it and creates it again.
+	e.client.PrependReactor("update", "secrets", refuseUpdate())
+	req := newKernel(e.dir.add("node-a"))
+	if reply, err := e.rt.Kernels().PrepareKernel(t.Context(), req); err != nil || reply.Rejected {
+		t.Fatalf("PrepareKernel = %+v, %v", reply, err)
+	}
+	req.Environ = map[string]string{"FOO": "changed"}
+	if reply, err := e.rt.Kernels().PrepareKernel(t.Context(), req); err != nil || reply.Rejected {
+		t.Fatalf("PrepareKernel with another environ before CreateKernel = %+v, %v, want accepted", reply, err)
+	}
+	secret, err := e.client.CoreV1().Secrets(testNamespace).Get(t.Context(), "env-"+req.Name, metav1.GetOptions{})
+	if err != nil || string(secret.Data["FOO"]) != "changed" {
+		t.Fatalf("environ secret = %+v, %v, want the new environ", secret, err)
+	}
+	if reply, err := e.rt.Kernels().CreateKernel(t.Context(), req); err != nil || reply.Rejected {
+		t.Fatalf("CreateKernel = %+v, %v", reply, err)
+	}
+	req.Environ = map[string]string{"FOO": "again"}
+	reply, err := e.rt.Kernels().PrepareKernel(t.Context(), req)
+	if err != nil || !reply.Rejected || reply.Code != kubernetes.CodeSpecConflict {
+		t.Fatalf("PrepareKernel with another environ after CreateKernel = %+v, %v, want Rejected %s", reply, err, kubernetes.CodeSpecConflict)
+	}
 }
 
 func TestTheDataGIDIsTheSameInTheGroupsAndTheEnvironment(t *testing.T) {
@@ -579,6 +703,26 @@ func TestAKernelOfTheSameSessionJoinsTheGroupWithoutAConflict(t *testing.T) {
 func TestAClientNeedsAMetadataClient(t *testing.T) {
 	if _, err := kubernetes.New(t.Context(), kubernetes.Options{Client: k8sfake.NewClientset()}); err == nil {
 		t.Error("a client without a metadata client was accepted")
+	}
+}
+
+func TestDeviceClassesOfOtherSlotsAndBadRequestNamesAreRejected(t *testing.T) {
+	for name, o := range map[string]kubernetes.Options{
+		"a slot that is not the GPU slot": {DeviceClasses: map[string]string{"cuda.device": "gpu.nvidia.com"}},
+		"an empty class":                  {DeviceClasses: map[string]string{"cuda.mem": ""}},
+		"an upper case slot":              {GPUSlot: "Cuda.mem", DeviceClasses: map[string]string{"Cuda.mem": "gpu.nvidia.com"}},
+		"a slot too long for a label":     {GPUSlot: strings.Repeat("a", 64), DeviceClasses: map[string]string{strings.Repeat("a", 64): "gpu.nvidia.com"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			o.Client = k8sfake.NewClientset()
+			o.MetadataClient = kubernetes.MetadataOf(o.Client)
+			if _, err := kubernetes.New(t.Context(), o); err == nil {
+				t.Error("the options were accepted")
+			}
+		})
+	}
+	if _, err := kubernetes.New(t.Context(), withMeta(kubernetes.Options{GPUSlot: "gpu.mem"})); err != nil {
+		t.Errorf("another GPU slot with the default classes = %v", err)
 	}
 }
 
@@ -681,6 +825,9 @@ func TestAMemoryShareAsksForCapacityOfOneDevice(t *testing.T) {
 	if x.Count != 1 || x.AllocationMode != resourcev1.DeviceAllocationModeExactCount || mem.Value() != 2<<30 {
 		t.Errorf("request = %+v, want one device with 2Gi of the capacity memory", x)
 	}
+	if len(x.Selectors) != 1 || x.Selectors[0].CEL == nil || x.Selectors[0].CEL.Expression != `device.driver == "gpu.nvidia.com" && device.allowMultipleAllocations == true` {
+		t.Errorf("selectors = %+v, want the device that several claims can share", x.Selectors)
+	}
 }
 
 func TestWholeDevicesAskForTheMemoryOfTheDevice(t *testing.T) {
@@ -704,20 +851,24 @@ func TestWholeDevicesAskForTheMemoryOfTheDevice(t *testing.T) {
 	if mem := x.Capacity.Requests["memory"]; mem.Value() != 80<<30 {
 		t.Errorf("memory requested = %s, want the 80Gi of a device", mem.String())
 	}
+	want := `device.driver == "gpu.nvidia.com" && "gpu.nvidia.com" in device.capacity && "memory" in device.capacity["gpu.nvidia.com"] && device.capacity["gpu.nvidia.com"]["memory"].compareTo(quantity("85899345920")) == 0`
+	if len(x.Selectors) != 1 || x.Selectors[0].CEL == nil || x.Selectors[0].CEL.Expression != want {
+		t.Errorf("selectors = %+v, want %s: the whole memory of the device", x.Selectors, want)
+	}
 }
 
-func TestWholeDevicesOfAnAgentWithoutDeviceMemoryAskForNoCapacity(t *testing.T) {
+func TestWholeDevicesOfAnAgentWithoutDeviceMemoryAreRejected(t *testing.T) {
 	e := newEnv(t, nil)
 	req := newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) {
 		r.Resources = append(r.Resources, session.Slot{SlotName: "cuda.mem", Quantity: "0.000000"})
 		r.CudaDevices = 2
 	})
-	if _, err := e.rt.Kernels().PrepareKernel(t.Context(), req); err != nil {
-		t.Fatal(err)
+	reply, err := e.rt.Kernels().PrepareKernel(t.Context(), req)
+	if err != nil || !reply.Rejected || reply.Code != kubernetes.CodeBadResource {
+		t.Fatalf("PrepareKernel = %+v, %v, want Rejected %s", reply, err, kubernetes.CodeBadResource)
 	}
-	claim, err := e.client.ResourceV1().ResourceClaims(testNamespace).Get(t.Context(), "claim-"+req.Name, metav1.GetOptions{})
-	if err != nil || len(claim.Spec.Devices.Requests) != 1 || claim.Spec.Devices.Requests[0].Exactly.Capacity != nil {
-		t.Fatalf("claim = %+v, %v, want one request with no capacity", claim, err)
+	if claims, _ := e.client.ResourceV1().ResourceClaims(testNamespace).List(t.Context(), metav1.ListOptions{}); len(claims.Items) != 0 {
+		t.Errorf("claims = %d, want none", len(claims.Items))
 	}
 }
 
@@ -762,4 +913,88 @@ func TestTheEnvironSecretIsImmutable(t *testing.T) {
 	if err != nil || env.Immutable == nil || !*env.Immutable {
 		t.Fatalf("environ secret = %+v, %v, want Immutable", env, err)
 	}
+}
+
+func TestTheSelectorsFollowTheDeviceAttributesAndTheQualifiedCapacity(t *testing.T) {
+	e := newEnv(t, func(o *kubernetes.Options) {
+		o.GPUDeviceAttributes = map[string]string{"type": "gpu", "example.com/tier": "a"}
+		o.GPUMemoryCapacity = "example.com/memory"
+	})
+	req := newKernel(e.dir.add("node-a"), wholeDevices(40<<30))
+	if reply, err := e.rt.Kernels().PrepareKernel(t.Context(), req); err != nil || reply.Rejected {
+		t.Fatalf("PrepareKernel = %+v, %v", reply, err)
+	}
+	x := claimOf(t, e, req).Spec.Devices.Requests[0].Exactly
+	want := `device.driver == "gpu.nvidia.com"` +
+		` && "example.com" in device.attributes && "tier" in device.attributes["example.com"] && device.attributes["example.com"]["tier"] == "a"` +
+		` && "gpu.nvidia.com" in device.attributes && "type" in device.attributes["gpu.nvidia.com"] && device.attributes["gpu.nvidia.com"]["type"] == "gpu"` +
+		` && "example.com" in device.capacity && "memory" in device.capacity["example.com"] && device.capacity["example.com"]["memory"].compareTo(quantity("42949672960")) == 0`
+	if got := x.Selectors[0].CEL.Expression; got != want {
+		t.Errorf("selector = %s\nwant %s", got, want)
+	}
+	if _, ok := x.Capacity.Requests["example.com/memory"]; !ok {
+		t.Errorf("capacity requests = %v, want the qualified name", x.Capacity.Requests)
+	}
+	share := newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) {
+		r.Resources = append(r.Resources, session.Slot{SlotName: "cuda.mem", Quantity: "1073741824"})
+	})
+	if _, err := e.rt.Kernels().PrepareKernel(t.Context(), share); err != nil {
+		t.Fatal(err)
+	}
+	if got := claimOf(t, e, share).Spec.Devices.Requests[0].Exactly.Selectors[0].CEL.Expression; !strings.Contains(got, `["type"] == "gpu"`) || !strings.HasSuffix(got, "device.allowMultipleAllocations == true") {
+		t.Errorf("selector of a share = %s, want the attributes and the sharing condition", got)
+	}
+}
+
+func TestADeletingClaimIsRetriedNotConflicting(t *testing.T) {
+	e := newEnv(t, nil)
+	req := newKernel(e.dir.add("node-a"), wholeDevices(40<<30))
+	if reply, err := e.rt.Kernels().PrepareKernel(t.Context(), req); err != nil || reply.Rejected {
+		t.Fatalf("PrepareKernel = %+v, %v", reply, err)
+	}
+	claim := claimOf(t, e, req)
+	now := metav1.Now()
+	claim.DeletionTimestamp = &now
+	if _, err := e.client.ResourceV1().ResourceClaims(testNamespace).Update(t.Context(), claim, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, mem := range []int64{40 << 30, 80 << 30} {
+		req.CudaDeviceMemory = mem
+		reply, err := e.rt.Kernels().PrepareKernel(t.Context(), req)
+		if err == nil || reply.Rejected {
+			t.Errorf("PrepareKernel with a deleting claim (memory %d) = %+v, %v, want an error to retry", mem, reply, err)
+		}
+	}
+}
+
+func TestDeviceNamesAreChecked(t *testing.T) {
+	for name, o := range map[string]kubernetes.Options{
+		"capacity without a name":  {GPUMemoryCapacity: "example.com/"},
+		"capacity without domain":  {GPUMemoryCapacity: "/memory"},
+		"attribute without a name": {GPUDeviceAttributes: map[string]string{"example.com/": "x"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			o.Client = k8sfake.NewClientset()
+			o.MetadataClient = kubernetes.MetadataOf(o.Client)
+			if _, err := kubernetes.New(t.Context(), o); err == nil {
+				t.Error("the options were accepted")
+			}
+		})
+	}
+}
+
+// refuseUpdate is a reaction that answers an update with Invalid, as the API server does for the
+// data of an immutable Secret. It is made with reflect because a ReactionFunc has three results.
+func refuseUpdate() k8stesting.ReactionFunc {
+	invalid := apierrors.NewInvalid(corev1.SchemeGroupVersion.WithKind("Secret").GroupKind(), "env", nil)
+	fn := reflect.MakeFunc(reflect.TypeOf(k8stesting.ReactionFunc(nil)), func([]reflect.Value) []reflect.Value {
+		return []reflect.Value{reflect.ValueOf(true), reflect.Zero(reflect.TypeOf((*k8sruntime.Object)(nil)).Elem()), reflect.ValueOf(&invalid).Elem()}
+	})
+	return fn.Interface().(k8stesting.ReactionFunc)
+}
+
+func withMeta(o kubernetes.Options) kubernetes.Options {
+	c := k8sfake.NewClientset()
+	o.Client, o.MetadataClient = c, kubernetes.MetadataOf(c)
+	return o
 }

@@ -12,6 +12,7 @@ import (
 	resourcev1 "k8s.io/api/resource/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	k8sruntime "k8s.io/apimachinery/pkg/runtime"
 
 	"github.com/lablup/backend.ai/internal/domain/agent"
 	"github.com/lablup/backend.ai/internal/runtime/kubernetes"
@@ -78,8 +79,8 @@ func TestNodesReportsReadySchedulableNodesOfThePool(t *testing.T) {
 	if c := caps(got[0]); c["cpu"] != "3.92" || c["mem"] != "8589934592" || len(c) != 2 {
 		t.Errorf("capacities of a = %v, want cpu 3.92 and mem in bytes and no GPU slot", c)
 	}
-	if c := caps(got[1]); c["cuda.mem"] != "128849018880" {
-		t.Errorf("capacities of gpu = %v, want cuda.mem as 3 devices of the smallest memory, 40Gi", c)
+	if c := caps(got[1]); c["cuda.mem"] != "85899345920" {
+		t.Errorf("capacities of gpu = %v, want cuda.mem as the 2 devices of the smallest memory, 40Gi", c)
 	}
 	var gpu *agent.Devices
 	for _, c := range got[1].Capacities {
@@ -87,8 +88,8 @@ func TestNodesReportsReadySchedulableNodesOfThePool(t *testing.T) {
 			gpu = c.Devices
 		}
 	}
-	if gpu == nil || gpu.Count != 3 || gpu.Memory != "42949672960" {
-		t.Errorf("devices of gpu = %+v, want 3 devices of 40Gi, the smallest", gpu)
+	if gpu == nil || gpu.Count != 2 || gpu.Memory != "42949672960" {
+		t.Errorf("devices of gpu = %+v, want the 2 devices of 40Gi, the smallest; the 80Gi one is not counted", gpu)
 	}
 	for _, r := range got {
 		if err := r.Validate(); err != nil {
@@ -135,4 +136,64 @@ func allocatable() corev1.ResourceList {
 	l[corev1.ResourceCPU] = resource.MustParse("3920m")
 	l[corev1.ResourceMemory] = resource.MustParse("8Gi")
 	return l
+}
+
+// shareable marks the devices of the slice as ones that several claims can share, and gives each
+// the attributes.
+func shareable(s *resourcev1.ResourceSlice, shared []bool, attrs ...string) *resourcev1.ResourceSlice {
+	for i := range s.Spec.Devices {
+		d := &s.Spec.Devices[i]
+		d.AllowMultipleAllocations = &shared[i]
+		if i < len(attrs) && attrs[i] != "" {
+			d.Attributes = map[resourcev1.QualifiedName]resourcev1.DeviceAttribute{"type": {StringValue: &attrs[i]}}
+		}
+	}
+	return s
+}
+
+func gpuDevices(t *testing.T, e *env, name string) *agent.Devices {
+	t.Helper()
+	got, err := e.rt.Nodes(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range got {
+		if r.Name == "kubernetes_"+name {
+			for _, c := range r.Capacities {
+				if c.SlotName == "cuda.mem" {
+					return c.Devices
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func TestNodesReportsTheShareableDevices(t *testing.T) {
+	e := newEnv(t, nil, node("gpu", true, corev1.ConditionTrue, false),
+		shareable(slice("s1", "gpu.nvidia.com", "gpu", "80Gi", "80Gi", "80Gi"), []bool{true, false, true}))
+	e.start(t)
+	if d := gpuDevices(t, e, "gpu"); d == nil || d.Count != 3 || d.Shareable != 2 {
+		t.Errorf("devices = %+v, want 3 devices of which 2 are shareable", d)
+	}
+	e = newEnv(t, nil, node("gpu", true, corev1.ConditionTrue, false), slice("s1", "gpu.nvidia.com", "gpu", "80Gi"))
+	e.start(t)
+	if d := gpuDevices(t, e, "gpu"); d == nil || d.Count != 1 || d.Shareable != 0 {
+		t.Errorf("devices = %+v, want 1 device that is not shareable", d)
+	}
+}
+
+func TestNodesCountsOnlyTheDevicesWithTheAttributesOfTheDeviceClass(t *testing.T) {
+	objs := []k8sruntime.Object{node("gpu", true, corev1.ConditionTrue, false),
+		shareable(slice("s1", "gpu.nvidia.com", "gpu", "80Gi", "10Gi", "80Gi"), []bool{false, true, false}, "gpu", "mig", "gpu")}
+	e := newEnv(t, func(o *kubernetes.Options) { o.GPUDeviceAttributes = map[string]string{"type": "gpu"} }, objs...)
+	e.start(t)
+	if d := gpuDevices(t, e, "gpu"); d == nil || d.Count != 2 || d.Memory != "85899345920" || d.Shareable != 0 {
+		t.Errorf("devices = %+v, want the 2 devices of type gpu, no MIG device", d)
+	}
+	e = newEnv(t, nil, objs...)
+	e.start(t)
+	if d := gpuDevices(t, e, "gpu"); d == nil || d.Count != 1 || d.Memory != "10737418240" {
+		t.Errorf("devices = %+v, want the device of the smallest memory without the filter", d)
+	}
 }

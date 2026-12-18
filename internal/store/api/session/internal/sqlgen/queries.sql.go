@@ -14,20 +14,21 @@ import (
 )
 
 const computeAgentDevices = `-- name: ComputeAgentDevices :many
-SELECT r.agent_id, r.device_count, r.device_memory::text AS device_memory, agent_free_cuda_devices(r.agent_id) AS free_devices
+SELECT r.agent_id, r.device_count, r.device_memory::text AS device_memory, COALESCE(r.device_shareable, r.device_count)::integer AS shareable_devices, agent_free_cuda_devices(r.agent_id) AS free_devices
 FROM agent_resources r
 WHERE r.agent_id = ANY($1::uuid[]) AND r.device_count IS NOT NULL
 `
 
 type ComputeAgentDevicesRow struct {
-	AgentID      entity.AgentID
-	DeviceCount  pgtype.Int4
-	DeviceMemory string
-	FreeDevices  int32
+	AgentID          entity.AgentID
+	DeviceCount      pgtype.Int4
+	DeviceMemory     string
+	ShareableDevices int32
+	FreeDevices      int32
 }
 
-// The devices of the agents that report them: the number, the memory of one device and the
-// number that no kernel holds.
+// The devices of the agents that report them: the number, the memory of one device, the number
+// that several claims can share and the number that no kernel holds.
 func (q *Queries) ComputeAgentDevices(ctx context.Context, db DBTX, agentIds []uuid.UUID) ([]ComputeAgentDevicesRow, error) {
 	rows, err := db.Query(ctx, computeAgentDevices, agentIds)
 	if err != nil {
@@ -41,6 +42,7 @@ func (q *Queries) ComputeAgentDevices(ctx context.Context, db DBTX, agentIds []u
 			&i.AgentID,
 			&i.DeviceCount,
 			&i.DeviceMemory,
+			&i.ShareableDevices,
 			&i.FreeDevices,
 		); err != nil {
 			return nil, err

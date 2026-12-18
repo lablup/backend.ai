@@ -30,6 +30,8 @@ type parityAgent struct {
 	rooms map[uuid.UUID]room
 	// gpu is the devices the agent reports with its cuda.mem capacity.
 	gpu *gpu
+	// shareable is the number of devices that several claims can share, nil when it is not reported.
+	shareable *int32
 }
 
 // gpu is the devices of an agent: the number and the memory of one.
@@ -82,12 +84,15 @@ func (p *parity) agent(a parityAgent) {
 		p.e.Exec(tx, `INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id, observed_state, observed_at, observed)
 			VALUES ('node', @p1, 'agent', @p2, 'alive', now(), '{}')`, pgx.NamedArgs{"p1": "agent-" + a.id.String(), "p2": a.id})
 		for slot, r := range a.rooms {
-			args := pgx.NamedArgs{"p1": a.id, "p2": slot, "p3": r.capacity, "p4": r.prereserved, "p5": r.reserved, "p6": r.used, "p7": nil, "p8": nil}
+			args := pgx.NamedArgs{"p1": a.id, "p2": slot, "p3": r.capacity, "p4": r.prereserved, "p5": r.reserved, "p6": r.used, "p7": nil, "p8": nil, "p9": nil}
 			if a.gpu != nil && slot == p.cuda {
-				args["p7"], args["p8"] = a.gpu.count, a.gpu.memory
+				args["p7"], args["p8"], args["p9"] = a.gpu.count, a.gpu.memory, a.gpu.count
+				if a.shareable != nil {
+					args["p9"] = *a.shareable
+				}
 			}
-			p.e.Exec(tx, `INSERT INTO agent_resources (agent_id, resource_slot_type_id, capacity, prereserved, reserved, used, device_count, device_memory)
-				VALUES (@p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8)`, args)
+			p.e.Exec(tx, `INSERT INTO agent_resources (agent_id, resource_slot_type_id, capacity, prereserved, reserved, used, device_count, device_memory, device_shareable)
+				VALUES (@p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9)`, args)
 		}
 	})
 }
@@ -221,8 +226,8 @@ func (p *parity) askDevices(kernel uuid.UUID, n int32) {
 func (p *parity) devices(ctx context.Context, tx pgx.Tx, nodes []session.PlacementNode) error {
 	for i := range nodes {
 		var memory string
-		var free int32
-		err := tx.QueryRow(ctx, `SELECT device_memory::text, agent_free_cuda_devices(agent_id) FROM agent_resources WHERE agent_id = $1 AND device_count IS NOT NULL`, nodes[i].ID).Scan(&memory, &free)
+		var free, shareable int32
+		err := tx.QueryRow(ctx, `SELECT device_memory::text, COALESCE(device_shareable, 0), agent_free_cuda_devices(agent_id) FROM agent_resources WHERE agent_id = $1 AND device_count IS NOT NULL`, nodes[i].ID).Scan(&memory, &shareable, &free)
 		if errors.Is(err, pgx.ErrNoRows) {
 			continue
 		}
@@ -230,7 +235,7 @@ func (p *parity) devices(ctx context.Context, tx pgx.Tx, nodes []session.Placeme
 			return err
 		}
 		mem, _ := new(big.Rat).SetString(memory)
-		nodes[i].Devices = &session.PlacementDevices{Memory: mem, Free: free}
+		nodes[i].Devices = &session.PlacementDevices{Memory: mem, Shareable: shareable, Free: free}
 	}
 	return nil
 }
@@ -429,6 +434,18 @@ func TestFindAgentAndPlacementAgreeOnTheGPU(t *testing.T) {
 		p.agent(parityAgent{id: a, arch: "x86_64", rooms: map[uuid.UUID]room{p.cpu: full("8"), p.cuda: full(gib(80))}, gpu: &gpu{2, gib(40)}})
 		p.agent(parityAgent{id: b, arch: "x86_64", rooms: map[uuid.UUID]room{p.cpu: full("8"), p.cuda: full(gib(80))}, gpu: &gpu{1, gib(80)}})
 		p.same(p.kernels, false, b)
+	})
+	t.Run("a share goes to an agent with a shareable device", func(t *testing.T) {
+		none, one := int32(0), int32(1)
+		p := newParity(t)
+		p.ask(p.kernels[0], p.cuda, gib(10))
+		p.agent(parityAgent{id: a, arch: "x86_64", rooms: map[uuid.UUID]room{p.cpu: full("8"), p.cuda: full(gib(80))}, gpu: &gpu{2, gib(40)}, shareable: &none})
+		p.same(p.kernels, false, uuid.Nil)
+		p.agent(parityAgent{id: b, arch: "x86_64", rooms: map[uuid.UUID]room{p.cpu: full("8"), p.cuda: full(gib(80))}, gpu: &gpu{2, gib(40)}, shareable: &one})
+		p.same(p.kernels, false, b)
+		p.ask(p.kernels[0], p.cuda, "0")
+		p.askDevices(p.kernels[0], 1)
+		p.same(p.kernels, false, a)
 	})
 	t.Run("a share of an agent that reports no devices", func(t *testing.T) {
 		p := newParity(t)

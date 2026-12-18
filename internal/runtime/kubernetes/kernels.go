@@ -4,6 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
 
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -27,7 +31,6 @@ type prepared struct {
 	Claim    string   `json:"claim,omitempty"`
 	PodGroup string   `json:"pod_group,omitempty"`
 	PVCs     []string `json:"pvcs,omitempty"`
-	AgentID  string   `json:"agent,omitempty"`
 }
 
 // pullSecret returns whether the registry of the request has a credential.
@@ -61,7 +64,7 @@ func (r *Runtime) prepare(ctx context.Context, req session.KernelRequest) error 
 		return err
 	}
 	ns, kernel := r.opts.Namespace, req.Kernel.String()
-	rec := prepared{Session: req.SessionID.String(), PVCs: p.pvcs(), AgentID: req.AgentID.String()}
+	rec := prepared{Session: req.SessionID.String(), PVCs: p.pvcs()}
 	data, hasPull, err := r.pullSecret(ctx, req)
 	if err != nil {
 		return err
@@ -82,7 +85,7 @@ func (r *Runtime) prepare(ctx context.Context, req session.KernelRequest) error 
 		if err != nil {
 			return err
 		}
-		if err := ensure(ctx, r.limit, r.client.ResourceV1().ResourceClaims(ns), claim); err != nil {
+		if err := r.ensureClaim(ctx, claim); err != nil {
 			return err
 		}
 	}
@@ -103,26 +106,159 @@ func (r *Runtime) prepare(ctx context.Context, req session.KernelRequest) error 
 	if err != nil {
 		return err
 	}
-	return ensure(ctx, r.limit, r.client.CoreV1().Secrets(ns), env)
+	return r.ensureEnviron(ctx, env)
 }
 
+// ensureClaim creates the ResourceClaim of a kernel. A claim that exists with another spec, as
+// when the memory of the device of the agent changed, is replaced while no device is allocated
+// to it. An allocated claim is never replaced: it is a spec conflict.
+func (r *Runtime) ensureClaim(ctx context.Context, claim *resourcev1.ResourceClaim) error {
+	c := r.client.ResourceV1().ResourceClaims(r.opts.Namespace)
+	cur, created, err := obtain(ctx, r.limit, c, claim)
+	if err != nil || created {
+		return err
+	}
+	if cur.DeletionTimestamp != nil {
+		return errClaimDeleting(claim.Name)
+	}
+	if sameSpec(cur, claim) {
+		return nil
+	}
+	if cur.Status.Allocation != nil {
+		return specConflict(claim.Name)
+	}
+	pre := metav1.Preconditions{UID: &cur.UID, ResourceVersion: &cur.ResourceVersion}
+	if err := remove(ctx, r.limit, drop(c, claim.Name).with(metav1.DeleteOptions{Preconditions: &pre})); err != nil {
+		return err
+	}
+	cur, created, err = obtain(ctx, r.limit, c, claim)
+	switch {
+	case err != nil || created:
+		return err
+	case cur.DeletionTimestamp != nil:
+		return errClaimDeleting(claim.Name)
+	case sameSpec(cur, claim):
+		return nil
+	}
+	return specConflict(claim.Name)
+}
+
+// errClaimDeleting is the error to retry for a ResourceClaim that is being deleted: the request
+// succeeds when the deletion is done.
+func errClaimDeleting(name string) error {
+	return fmt.Errorf("the ResourceClaim %s is being deleted", name)
+}
+
+// ensureEnviron creates the environ Secret of a kernel. The prepared record (the pull Secret)
+// and the agent are not part of its hash: a Secret that exists with the same hash gets them
+// updated, and one with another hash is replaced until CreateKernel asked for the Pod or Job.
+func (r *Runtime) ensureEnviron(ctx context.Context, env *corev1.Secret) error {
+	c := r.client.CoreV1().Secrets(r.opts.Namespace)
+	cur, created, err := obtain(ctx, r.limit, c, env)
+	if err != nil || created {
+		return err
+	}
+	if sameSpec(cur, env) {
+		if cur.Annotations[AnnotationPrepared] == env.Annotations[AnnotationPrepared] && cur.Annotations[AnnotationAgent] == env.Annotations[AnnotationAgent] {
+			return nil
+		}
+		var body annotationPatch
+		body.Metadata.Annotations = map[string]string{
+			AnnotationPrepared: env.Annotations[AnnotationPrepared], AnnotationAgent: env.Annotations[AnnotationAgent],
+		}
+		patch, err := json.Marshal(body)
+		if err != nil {
+			return fmt.Errorf("encode the patch of the environ secret: %w", err)
+		}
+		return r.patchSecret(ctx, env.Name, patch)
+	}
+	if cur.Annotations[AnnotationCreated] != "" {
+		return specConflict(env.Name)
+	}
+	pre := metav1.Preconditions{UID: &cur.UID, ResourceVersion: &cur.ResourceVersion}
+	if err := remove(ctx, r.limit, drop(c, env.Name).with(metav1.DeleteOptions{Preconditions: &pre})); err != nil {
+		return err
+	}
+	cur, created, err = obtain(ctx, r.limit, c, env)
+	switch {
+	case err != nil || created:
+		return err
+	case cur.DeletionTimestamp != nil:
+		return fmt.Errorf("the environ secret %s is being deleted", env.Name)
+	case sameSpec(cur, env):
+		return nil
+	}
+	return specConflict(env.Name)
+}
+
+// annotationPatch is the merge patch of the annotations of an object.
+type annotationPatch struct {
+	Metadata struct {
+		Annotations map[string]string `json:"annotations"`
+	} `json:"metadata"`
+}
+
+func (r *Runtime) patchSecret(ctx context.Context, name string, patch []byte) error {
+	release, err := r.limit.acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	if _, err := r.client.CoreV1().Secrets(r.opts.Namespace).Patch(ctx, name, types.MergePatchType, patch, metav1.PatchOptions{}); err != nil {
+		return classify(err)
+	}
+	return nil
+}
+
+// selector is the CEL expression a request selects its devices with: the devices of GPUDriver
+// with the attributes of GPUDeviceAttributes, and the conditions given. A device without a
+// capacity or an attribute the expression reads does not match, and is no error.
+func (r *Runtime) selector(conditions ...string) string {
+	all := []string{fmt.Sprintf("device.driver == %q", r.opts.GPUDriver)}
+	for _, name := range slices.Sorted(maps.Keys(r.opts.GPUDeviceAttributes)) {
+		d, n := r.opts.qualify(name)
+		all = append(all, fmt.Sprintf("%[1]q in device.attributes && %[2]q in device.attributes[%[1]q] && device.attributes[%[1]q][%[2]q] == %[3]q",
+			d, n, r.opts.GPUDeviceAttributes[name]))
+	}
+	return strings.Join(append(all, conditions...), " && ")
+}
+
+// shareSelector selects the devices that several claims can share. A memory share is a capacity
+// request, which on any other device takes the whole device.
+func (r *Runtime) shareSelector() string {
+	return r.selector("device.allowMultipleAllocations == true")
+}
+
+// wholeSelector selects the devices whose memory is the given bytes, the memory of the device of
+// the agent.
+func (r *Runtime) wholeSelector(bytes int64) string {
+	d, n := r.opts.qualify(r.opts.GPUMemoryCapacity)
+	return r.selector(fmt.Sprintf("%[1]q in device.capacity && %[2]q in device.capacity[%[1]q] && device.capacity[%[1]q][%[2]q].compareTo(quantity(%[3]q)) == 0",
+		d, n, strconv.FormatInt(bytes, 10)))
+}
+
+// claim makes the ResourceClaim of the devices of a kernel. A share asks for its memory of a
+// device that several claims can share (DRAConsumableCapacity). A request of whole devices asks
+// for devices of the memory of the device of the agent and the whole of that memory, so no other
+// claim shares them, on a device that can be shared too. The memory of the device of the agent
+// is set by the scheduler; without it the claim is rejected, not left to the request policy.
 func (r *Runtime) claim(req session.KernelRequest, p plan) (*resourcev1.ResourceClaim, error) {
 	var reqs []resourcev1.DeviceRequest
 	for _, d := range p.devices {
 		exact := &resourcev1.ExactDeviceRequest{
 			DeviceClassName: d.class, AllocationMode: resourcev1.DeviceAllocationModeExactCount, Count: d.count,
 		}
-		// A share asks for its memory of one device (DRAConsumableCapacity). A request of whole
-		// devices asks for the whole memory of the device of the agent from each device, so no
-		// other claim shares it; a driver with a request policy raises it to a multiple of its step.
-		memory := d.memory
-		if memory == nil && req.CudaDeviceMemory > 0 {
-			memory = resource.NewQuantity(req.CudaDeviceMemory, resource.BinarySI)
-		}
-		if memory != nil {
-			exact.Capacity = &resourcev1.CapacityRequirements{
-				Requests: map[resourcev1.QualifiedName]resource.Quantity{resourcev1.QualifiedName(r.opts.GPUMemoryCapacity): *memory},
+		memory, selector := d.memory, r.shareSelector()
+		if memory == nil {
+			if req.CudaDeviceMemory <= 0 {
+				return nil, rejected(CodeBadResource, "the request of whole devices of the slot "+d.slot+" has no memory of the device of the agent")
 			}
+			memory = resource.NewQuantity(req.CudaDeviceMemory, resource.BinarySI)
+			selector = r.wholeSelector(req.CudaDeviceMemory)
+		}
+		exact.Selectors = []resourcev1.DeviceSelector{{CEL: &resourcev1.CELDeviceSelector{Expression: selector}}}
+		exact.Capacity = &resourcev1.CapacityRequirements{
+			Requests: map[resourcev1.QualifiedName]resource.Quantity{resourcev1.QualifiedName(r.opts.GPUMemoryCapacity): *memory},
 		}
 		reqs = append(reqs, resourcev1.DeviceRequest{Name: sanitize(d.slot), Exactly: exact})
 	}
@@ -146,7 +282,16 @@ func (r *Runtime) podGroup(req session.KernelRequest) (*schedulingv1beta1.PodGro
 	return stamp(group)
 }
 
+// environ makes the environ Secret. Its hash covers the data and the record without the pull
+// Secret, and the agent is no part of it, so the record and the agent of a repeated PrepareKernel
+// may change.
 func (r *Runtime) environ(req session.KernelRequest, rec prepared) (*corev1.Secret, error) {
+	hashed := rec
+	hashed.PullKey = ""
+	hashedBody, err := json.Marshal(hashed)
+	if err != nil {
+		return nil, fmt.Errorf("encode the prepared objects: %w", err)
+	}
 	body, err := json.Marshal(rec)
 	if err != nil {
 		return nil, fmt.Errorf("encode the prepared objects: %w", err)
@@ -162,12 +307,18 @@ func (r *Runtime) environ(req session.KernelRequest, rec prepared) (*corev1.Secr
 	secret := &corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: environName(req.Kernel.String()), Namespace: r.opts.Namespace, Labels: kernelLabels(req, KindEnviron),
-			Annotations: map[string]string{AnnotationPrepared: string(body)},
+			Annotations: map[string]string{AnnotationPrepared: string(hashedBody)},
 		},
 		Data:      data,
 		Immutable: &immutable,
 	}
-	return stamp(secret)
+	secret, err = stamp(secret)
+	if err != nil {
+		return nil, err
+	}
+	secret.Annotations[AnnotationPrepared] = string(body)
+	secret.Annotations[AnnotationAgent] = req.AgentID.String()
+	return secret, nil
 }
 
 // labelGroup adds the label of the kernel to the PodGroup of its session, after the hash of the
@@ -242,8 +393,8 @@ func (r *Runtime) markCreated(ctx context.Context, kernel string) error {
 	return nil
 }
 
-// TerminateKernel deletes the Pod or the Job, the ResourceClaim and the PodGroup of the session
-// of the kernel, and the environ Secret last, so that a repeated request still finds the
+// TerminateKernel deletes the Job (first, so it makes no Pod again), the Pod, the ResourceClaim and
+// the PodGroup of the session of the kernel, and the environ Secret last, so that a repeated request still finds the
 // session. An object that is absent is success. A Pod that outlived its grace period is
 // deleted with a grace period of zero.
 func (k *Kernels) TerminateKernel(ctx context.Context, name string) error {
@@ -257,11 +408,11 @@ func (k *Kernels) TerminateKernel(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	if err := r.deletePods(ctx, pods); err != nil {
-		return err
-	}
 	background := metav1.DeletePropagationBackground
 	if err := remove(ctx, r.limit, drop(r.client.BatchV1().Jobs(ns), name).with(metav1.DeleteOptions{PropagationPolicy: &background})); err != nil {
+		return err
+	}
+	if err := r.deletePods(ctx, pods); err != nil {
 		return err
 	}
 	if err := remove(ctx, r.limit, drop(r.client.ResourceV1().ResourceClaims(ns), claimName(name))); err != nil {

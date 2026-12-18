@@ -112,7 +112,7 @@ func TestComputeInputValidate(t *testing.T) {
 // gpuNode is a node whose GPU has devices of the given memory, of which freeDevices are not held.
 func gpuNode(last byte, free session.Quantities, freeDevices int32, memory int64) session.PlacementNode {
 	n := node(last, "x86_64", false, free)
-	n.Devices = &session.PlacementDevices{Memory: big.NewRat(memory, 1), Free: freeDevices}
+	n.Devices = &session.PlacementDevices{Memory: big.NewRat(memory, 1), Shareable: 8, Free: freeDevices}
 	return n
 }
 
@@ -200,5 +200,28 @@ func TestAShareKernelAndADeviceKernelOfOneSession(t *testing.T) {
 	out, err = session.Fit(p, session.SingleNode, false, kernels)
 	if err != nil || out[0].Success {
 		t.Fatalf("Fit = %+v, %v, want a share of 45 over one device of 40 to fail the session", out, err)
+	}
+}
+
+func TestAMemoryShareIsNotPlacedOnANodeWithoutAShareableDevice(t *testing.T) {
+	arch := []string{"x86_64"}
+	plain := gpuNode(1, qty("cuda.mem", 80), 2, 40)
+	plain.Devices.Shareable = 0
+	shared := gpuNode(2, qty("cuda.mem", 80), 2, 40)
+	p := session.Placement{Nodes: []session.PlacementNode{plain, shared}}
+	share := session.PlacementRequest{Demand: qty("cuda.mem", 10), Share: big.NewRat(10, 1), Architectures: arch}
+	got, ok := p.Pick(share)
+	if !ok || got.ID != shared.ID {
+		t.Errorf("a share was placed on %v, want the node with a shareable device", got.ID)
+	}
+	if _, ok := (session.Placement{Nodes: []session.PlacementNode{plain}}).Pick(share); ok {
+		t.Error("a share was placed on a node without a shareable device")
+	}
+	if short := plain.Shortfall(share); short[session.SlotCudaMem] == nil || short[session.SlotCudaMem].Cmp(big.NewRat(10, 1)) != 0 {
+		t.Errorf("shortfall = %v, want the whole share as the shortfall of cuda.mem", short)
+	}
+	whole := session.PlacementRequest{Demand: qty("cuda.mem", 0), Devices: 1, Architectures: arch}
+	if _, ok := (session.Placement{Nodes: []session.PlacementNode{plain}}).Pick(whole); !ok {
+		t.Error("a whole device was refused on a node without a shareable device")
 	}
 }

@@ -35,6 +35,9 @@ type PlacementNode struct {
 type PlacementDevices struct {
 	// Memory is the memory of one device in bytes.
 	Memory *big.Rat
+	// Shareable is the number of devices that several claims can share. A memory share is placed
+	// only on a node with one.
+	Shareable int32
 	// Free is the number of devices no kernel holds.
 	Free int32
 }
@@ -117,8 +120,9 @@ func (p Placement) Shortfall(req PlacementRequest) Quantities {
 }
 
 // Shortfall returns how much of each slot the request is over the free quantity of the node.
-// The GPU adds two rules for a node that reports devices: a memory share is at most the memory of
-// one device (the excess is the shortfall of cuda.mem), and whole devices take the memory of one
+// The GPU adds three rules for a node that reports devices: a memory share is at most the memory of
+// one device (the excess is the shortfall of cuda.mem), a memory share needs a shareable device
+// (a node with none gives it nothing, so the whole share is the shortfall of cuda.mem), and whole devices take the memory of one
 // device each from cuda.mem and need that many free devices (the shortage is the shortfall of
 // ShortCudaDevices). A node without devices has none to give.
 func (n PlacementNode) Shortfall(req PlacementRequest) Quantities {
@@ -130,7 +134,11 @@ func (n PlacementNode) Shortfall(req PlacementRequest) Quantities {
 		}
 	}
 	if d := n.Devices; d != nil && req.Share != nil {
-		if over := new(big.Rat).Sub(req.Share, d.Memory); over.Sign() > 0 {
+		over := new(big.Rat).Sub(req.Share, d.Memory)
+		if d.Shareable == 0 {
+			over = new(big.Rat).Set(req.Share)
+		}
+		if over.Sign() > 0 {
 			out[SlotCudaMem] = new(big.Rat).Add(over, ratOr(out[SlotCudaMem]))
 		}
 	}
@@ -185,7 +193,7 @@ func (p *Placement) Reserve(id uuid.UUID, req PlacementRequest) {
 		}
 		p.Nodes[i].Free = free
 		if n.Devices != nil {
-			p.Nodes[i].Devices = &PlacementDevices{Memory: n.Devices.Memory, Free: max(0, n.Devices.Free-req.Devices)}
+			p.Nodes[i].Devices = &PlacementDevices{Memory: n.Devices.Memory, Shareable: n.Devices.Shareable, Free: max(0, n.Devices.Free-req.Devices)}
 		}
 	}
 }

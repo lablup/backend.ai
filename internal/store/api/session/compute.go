@@ -184,7 +184,7 @@ func (s *Store) placement(ctx context.Context, tx pgx.Tx, in session.ComputeInpu
 		if !ok {
 			return session.Placement{}, fmt.Errorf("the device memory %q is not a decimal number", d.DeviceMemory)
 		}
-		nodes[at[d.AgentID]].Devices = &session.PlacementDevices{Memory: mem, Free: d.FreeDevices}
+		nodes[at[d.AgentID]].Devices = &session.PlacementDevices{Memory: mem, Shareable: d.ShareableDevices, Free: d.FreeDevices}
 	}
 	for _, f := range free {
 		q, ok := new(big.Rat).SetString(f.Free)

@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
+	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/metadata"
 
@@ -72,20 +74,31 @@ type Options struct {
 	// NodePoolLabel=NodePoolValue:NoSchedule.
 	NodePoolToleration *corev1.Toleration
 
-	// DeviceClasses maps an accelerator slot name to the DeviceClass of its ResourceClaim.
+	// DeviceClasses maps an accelerator slot name to the DeviceClass of its ResourceClaim. Only
+	// GPUSlot may be a key: a slot of a device count would be read as memory. The request name
+	// of a claim is the slot name with its `.` and `_` made `-`, and must be a DNS label.
 	// Default {GPUSlot: GPUDeviceClass}.
 	DeviceClasses map[string]string
 	// GPUSlot is the slot whose capacity Nodes reports from the ResourceSlices of GPUDriver: the
 	// sum of the memory of its devices, in bytes. Default "cuda.mem".
 	GPUSlot string
-	// GPUMemoryCapacity is the name of the capacity of a device that holds its memory, which a
+	// GPUMemoryCapacity is the name of the capacity of a device that holds its memory, a name
+	// without a domain (the domain is GPUDriver) or `domain/name`, which a
 	// request of a memory share consumes. A whole-device claim requests the whole capacity, and a
 	// request policy of the driver rounds it up to its step, so the capacity must be a multiple of
 	// the step. Default "memory".
 	GPUMemoryCapacity string
+	// GPUDeviceAttributes are the string attributes a device of GPUDriver has to have to be a GPU,
+	// to filter the devices as the selectors of the DeviceClass do: a MIG or partition device the
+	// driver publishes next to the GPUs is no GPU. The node report counts only such devices and the
+	// claims select only them. A name without a domain is an attribute of the driver. Default
+	// none: every device with the memory capacity counts.
+	GPUDeviceAttributes map[string]string
 	// GPUDeviceClass is the DeviceClass of the GPUSlot in the default DeviceClasses. Default "gpu.nvidia.com".
 	GPUDeviceClass string
-	// GPUDriver is the DRA driver whose ResourceSlices give the GPUSlot capacity of a node. Default "gpu.nvidia.com".
+	// GPUDriver is the DRA driver whose ResourceSlices give the GPUSlot capacity of a node. It
+	// must be the driver of the devices the DeviceClass of the GPUSlot selects, which its claims
+	// are limited to. Default "gpu.nvidia.com".
 	GPUDriver string
 	// AffinityWeight is the weight of the preferred node of the agent, 1 to 100. Default 100.
 	AffinityWeight int32
@@ -160,6 +173,12 @@ func (o Options) withDefaults() (Options, error) {
 	if o.DeviceClasses == nil {
 		o.DeviceClasses = map[string]string{o.GPUSlot: o.GPUDeviceClass}
 	}
+	if err := o.validateDeviceNames(); err != nil {
+		return o, err
+	}
+	if err := o.validateDeviceClasses(); err != nil {
+		return o, err
+	}
 	if o.AffinityWeight == 0 {
 		o.AffinityWeight = maxAffinityWeight
 	}
@@ -190,6 +209,51 @@ func (o Options) withDefaults() (Options, error) {
 		o.Now = time.Now
 	}
 	return o, nil
+}
+
+// qualify splits a qualified name into its domain and its name; a name without a domain belongs
+// to the GPU driver.
+func (o Options) qualify(name string) (domain, short string) {
+	if d, n, ok := strings.Cut(name, "/"); ok {
+		return d, n
+	}
+	return o.GPUDriver, name
+}
+
+// validateDeviceNames checks that the capacity and the attributes of devices are named well.
+func (o Options) validateDeviceNames() error {
+	names := []string{o.GPUMemoryCapacity}
+	for n := range o.GPUDeviceAttributes {
+		names = append(names, n)
+	}
+	for _, n := range names {
+		if d, short := o.qualify(n); d == "" || short == "" || strings.Contains(short, "/") {
+			return fmt.Errorf("kubernetes runtime: the device name %q is not a name or domain/name", n)
+		}
+	}
+	return nil
+}
+
+// validateDeviceClasses checks the slots of DeviceClasses and the names of their requests.
+func (o Options) validateDeviceClasses() error {
+	names := make(map[string]string, len(o.DeviceClasses))
+	for slot, class := range o.DeviceClasses {
+		if slot != o.GPUSlot {
+			return fmt.Errorf("kubernetes runtime: the slot %q of DeviceClasses is not the GPU slot %q", slot, o.GPUSlot)
+		}
+		if class == "" {
+			return fmt.Errorf("kubernetes runtime: the DeviceClass of the slot %q is empty", slot)
+		}
+		name := sanitize(slot)
+		if errs := validation.IsDNS1123Label(name); len(errs) > 0 {
+			return fmt.Errorf("kubernetes runtime: the request name %q of the slot %q is not a DNS label: %s", name, slot, errs[0])
+		}
+		if other, ok := names[name]; ok {
+			return fmt.Errorf("kubernetes runtime: the slots %q and %q have the request name %q", other, slot, name)
+		}
+		names[name] = slot
+	}
+	return nil
 }
 
 func orDefault(v, def string) string {
