@@ -152,6 +152,7 @@ chart 는 namespace, ServiceAccount, 아래 권한과 켠 경우 Collector(BEP-1
 4. 관측: 환경 lease 를 가진 Manager worker 의 watch, 공통 관측 값, 목록 조회로 다시 맞춤
 5. 앱 접근 확인: Envoy Gateway 에서 Manager 로 가는 ext_authz 와 토큰 header(`Backend` 자원 등)
 6. Kubernetes 에서 세션 실행 확인: vfolder 를 붙인 세션의 생성부터 종료까지
+7. 업그레이드: `deploy/k8s/rbac.yaml` 을 먼저 적용한 후 바이너리와 migration 을 올림
 
 ## 참고
 

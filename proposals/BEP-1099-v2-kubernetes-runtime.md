@@ -161,6 +161,7 @@ The chart installs the namespace, the ServiceAccount, the permissions below and,
 4. Observation: watch by the Manager worker that holds the environment lease, common observation values, resync by list
 5. App access check: ext_authz from Envoy Gateway to the Manager and the token header (`Backend` resource and the like)
 6. Session run on Kubernetes: a session with a vfolder from creation to termination
+7. Upgrade: apply `deploy/k8s/rbac.yaml` first, then the binary and the migration
 
 ## References
 

@@ -139,9 +139,8 @@ func (r *Runtime) syncPolicies(ctx context.Context) error {
 	return r.syncSessionPolicies(ctx)
 }
 
-// syncSessionPolicies reads the cache: it deletes the policy of a session that has no kernel
-// (older than one sync period, so the policy that CreateKernel makes before its Pod stays) and
-// makes the policy of a session of several kernels that has none. It makes no request for a
+// syncSessionPolicies reads the cache: it deletes the policy of a session that two syncs in a row
+// found with no kernel (so the policy that CreateKernel makes before its Pod stays) and makes the policy of a session of several kernels that has none. It makes no request for a
 // session that is as it should be.
 func (r *Runtime) syncSessionPolicies(ctx context.Context) error {
 	l, err := r.cache.view()
@@ -159,18 +158,26 @@ func (r *Runtime) syncSessionPolicies(ctx context.Context) error {
 	}
 	var errs []error
 	held := map[string]bool{}
+	idle := map[string]bool{}
 	for _, p := range have {
 		s := p.Labels[LabelSession]
 		if s == "" {
 			continue
 		}
 		held[s] = true
-		if sessions[s] == 0 && r.opts.Now().Sub(p.CreationTimestamp.Time) >= r.opts.PullSecretSyncPeriod {
-			if err := remove(ctx, r.limit, drop(r.client.NetworkingV1().NetworkPolicies(ns), p.Name)); err != nil {
-				errs = append(errs, fmt.Errorf("delete the NetworkPolicy %s: %w", p.Name, err))
-			}
+		if sessions[s] > 0 {
+			continue
+		}
+		if !r.idle[p.Name] {
+			idle[p.Name] = true
+			continue
+		}
+		if err := r.deleteIdlePolicy(ctx, p); err != nil {
+			idle[p.Name] = true
+			errs = append(errs, err)
 		}
 	}
+	r.idle = idle
 	for s, n := range sessions {
 		if n < 2 || held[s] {
 			continue
@@ -388,5 +395,38 @@ func (r *Runtime) ensureSessionPolicy(ctx context.Context, req session.KernelReq
 	if err != nil {
 		return err
 	}
-	return r.ensurePolicy(ctx, policy)
+	// The cache may still hold a policy that the sync deletes as idle: create, do not read it.
+	return r.createPolicy(ctx, policy)
+}
+
+// deleteIdlePolicy deletes the policy as the cache saw it: with its UID and resourceVersion as
+// preconditions, so a policy that CreateKernel made again or changed since is not deleted. A
+// conflict and an absent policy are not errors.
+func (r *Runtime) deleteIdlePolicy(ctx context.Context, p *networkingv1.NetworkPolicy) error {
+	release, err := r.limit.acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	uid, version := p.UID, p.ResourceVersion
+	opts := metav1.DeleteOptions{Preconditions: &metav1.Preconditions{UID: &uid, ResourceVersion: &version}}
+	err = r.client.NetworkingV1().NetworkPolicies(r.opts.Namespace).Delete(ctx, p.Name, opts)
+	if err != nil && !apierrors.IsNotFound(err) && !apierrors.IsConflict(err) {
+		return fmt.Errorf("delete the NetworkPolicy %s: %w", p.Name, classify(err))
+	}
+	return nil
+}
+
+// createPolicy creates the NetworkPolicy and leaves one that exists as it is, with no read of the cache.
+func (r *Runtime) createPolicy(ctx context.Context, p *networkingv1.NetworkPolicy) error {
+	release, err := r.limit.acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	_, err = r.client.NetworkingV1().NetworkPolicies(r.opts.Namespace).Create(ctx, p, metav1.CreateOptions{})
+	if err != nil && !apierrors.IsAlreadyExists(err) {
+		return policyForbidden(classifyCreate(err))
+	}
+	return nil
 }

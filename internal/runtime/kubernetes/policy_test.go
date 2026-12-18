@@ -357,8 +357,41 @@ func TestTheSyncDeletesTheSessionPolicyOfNoKernelAndMakesTheMissingOne(t *testin
 	stale := &networkingv1.NetworkPolicy{ObjectMeta: objectMeta("ss-"+gone, map[string]string{
 		kubernetes.LabelManaged: "true", kubernetes.LabelKind: kubernetes.KindPolicy, kubernetes.LabelSession: gone,
 	})}
+	stale.UID, stale.ResourceVersion = "uid-stale", "7"
 	e := newEnv(t, func(o *kubernetes.Options) { o.PullSecretSyncPeriod = syncPeriod }, labelledPod(live, "k1"), labelledPod(live, "k2"), stale)
 	e.start(t)
 	eventually(t, "the policy of the session of two kernels is made", func() bool { _, ok := policies(t, e)["ss-"+live]; return ok })
 	eventually(t, "the policy of the session with no kernel is deleted", func() bool { _, ok := policies(t, e)["ss-"+gone]; return !ok })
+	found := false
+	for _, a := range e.client.Actions() {
+		d, ok := a.(clienttesting.DeleteAction)
+		if !ok || d.GetName() != "ss-"+gone {
+			continue
+		}
+		found = true
+		pre := d.GetDeleteOptions().Preconditions
+		if pre == nil || pre.UID == nil || *pre.UID != "uid-stale" || pre.ResourceVersion == nil || *pre.ResourceVersion != "7" {
+			t.Errorf("delete preconditions = %+v, want the UID and the resourceVersion the cache saw", pre)
+		}
+	}
+	if !found {
+		t.Error("no delete request of the idle session policy")
+	}
+}
+
+func TestCreateKernelMakesTheSessionPolicyEvenWhenTheCacheHoldsOne(t *testing.T) {
+	s := newID[entity.SessionKind]()
+	held := &networkingv1.NetworkPolicy{ObjectMeta: objectMeta("ss-"+s.String(), map[string]string{
+		kubernetes.LabelManaged: "true", kubernetes.LabelKind: kubernetes.KindPolicy, kubernetes.LabelSession: s.String(),
+	})}
+	e := newEnv(t, nil, held)
+	e.start(t)
+	req := newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) { r.SessionID, r.ClusterSize = s, 2 })
+	prepareAndCreate(t, e, req)
+	for _, a := range e.client.Actions() {
+		if c, ok := a.(clienttesting.CreateAction); ok && a.GetResource().Resource == "networkpolicies" && c.GetObject().(*networkingv1.NetworkPolicy).Name == "ss-"+s.String() {
+			return
+		}
+	}
+	t.Error("CreateKernel made no create request for the session policy that the cache holds")
 }

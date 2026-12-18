@@ -19,8 +19,13 @@ type Runtime struct {
 	limit  limiter
 	cache  *cache
 	// seeded is set once the policies of the networks and of the sessions that exist were made
-	// before the deny policy, so a cache that lags behind a create does not repeat them.
+	// before the deny policy, so a cache that lags behind a create does not repeat them. It
+	// assumes that the deny policy is deleted only by an operator: then only the deny policy is
+	// made again, and the other policies, which nothing deletes but the runtime, are still there.
 	seeded atomic.Bool
+	// idle holds the session policies that the last sync found with no kernel. A policy is deleted
+	// when two syncs in a row find it so; no clock is read.
+	idle map[string]bool
 }
 
 // New returns the runtime of the cluster of the options. It makes no request: the cache fills
