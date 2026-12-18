@@ -48,6 +48,20 @@ func (r *Roster) Enroll(ctx context.Context, tx pgx.Tx, l graph.Link, owner bool
 	return r.grant(ctx, tx, l, owner)
 }
 
+// Withdraw takes the user of l.Entity off the scope of l.Scope as Leave does: the scope stops
+// holding the user, as own or as a share, and every role scoped to it the user holds is taken
+// back. It does nothing where the scope never held the user.
+func (r *Roster) Withdraw(ctx context.Context, tx pgx.Tx, l graph.Link) error {
+	if l.Entity.Type != (entity.UserID{}).Runtime().Type {
+		return errcode.NewEntity(l.Entity.Type, errcode.Update, errcode.InvalidInput).WithMsg("only a user is withdrawn")
+	}
+	if err := r.g.Disown(ctx, tx, l); err != nil {
+		return err
+	}
+	err := r.q.RevokeScopeRoles(ctx, tx, sqlgen.RevokeScopeRolesParams{UserIds: []uuid.UUID{l.Entity.UUID}, ScopeType: string(l.Scope.Type), ScopeID: l.Scope.UUID})
+	return translateRoster(err, l.Entity, errcode.Update)
+}
+
 // GrantScopeRoles gives the user the active auto_assign roles of a scope that owns it
 // (a user, a domain or a public scope), with no share: the roles of main's create_user. A role
 // the user holds stays.

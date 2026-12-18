@@ -6,6 +6,9 @@
 //     the preset roles and the domain and global scopes that own and govern the user, and the
 //     first state in the transition history. The gate is the CREATE of the user type in the
 //     domain. A password is hashed with Deps.Hasher; a user with no password stores NULL.
+//   - CreateLoginUser is Create in the transaction of the caller with no gate and no audit entry,
+//     for the first login of an external identity (internal/store/api/useridentity). It gives a
+//     user or an admin only and no password.
 //   - PartialBulkCreate runs Create for each item in its own transaction and returns the items
 //     that failed with their index.
 //   - UnblockLogin deletes the login_failures rows of the email and the username of a user and

@@ -119,6 +119,19 @@ func (e *Error) Is(target error) bool {
 	return false
 }
 
+// IsRejection reports whether err is an Error of InvalidInput, NotFound or Conflict: the store
+// refused the input, and it is not a failure of the server.
+func IsRejection(err error) bool {
+	k, ok := KindOf(err)
+	return ok && (k == InvalidInput || k == NotFound || k == Conflict)
+}
+
+// IsConflict reports whether err is an Error of the kind Conflict.
+func IsConflict(err error) bool {
+	k, ok := KindOf(err)
+	return ok && k == Conflict
+}
+
 // KindOf returns the kind of the first Error in the chain of err.
 func KindOf(err error) (Kind, bool) {
 	var e *Error

@@ -245,3 +245,28 @@ func TestRosterMoveUserTwiceChangesNothingTheSecondTime(t *testing.T) {
 		t.Errorf("roles = %v, want %v", got, newRole)
 	}
 }
+
+func TestRosterWithdrawTakesTheMembershipAndEveryRoleOfTheScopeBack(t *testing.T) {
+	w := newMembershipWorld(t)
+	member, bystander := w.newMember(t), w.newMember(t)
+	scope := w.project.Runtime()
+	auto := w.rosterRole(t, scope, true, nil)
+	plain := w.rosterRole(t, scope, false, nil)
+	elsewhere := w.rosterRole(t, w.newProject(t).Runtime(), true, nil)
+	roster := pipeline.NewRoster(graph.New())
+	for _, u := range []entity.UserID{member, bystander} {
+		w.inTx(t, func(tx pgx.Tx) error {
+			return roster.Enroll(t.Context(), tx, graph.Link{Scope: scope, Entity: u.Runtime()}, false)
+		})
+	}
+	w.grant(t, member, entity.NewID[entity.RoleKind](plain))
+	w.grant(t, member, entity.NewID[entity.RoleKind](elsewhere))
+
+	w.inTx(t, func(tx pgx.Tx) error {
+		return roster.Withdraw(t.Context(), tx, graph.Link{Scope: scope, Entity: member.Runtime()})
+	})
+
+	w.wantShares(t, bystander)
+	w.wantRoles(t, member, entity.NewID[entity.RoleKind](elsewhere))
+	w.wantRoles(t, bystander, entity.NewID[entity.RoleKind](auto))
+}

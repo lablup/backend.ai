@@ -86,6 +86,12 @@ func TranslateError(err error, owner entity.Type, op errcode.Operation) error {
 	return err
 }
 
+// UniqueViolated reports whether err is a unique violation.
+func UniqueViolated(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == sqlstateUnique
+}
+
 // TranslateSearchError is TranslateError for a search: a data exception (SQLSTATE class
 // 22, such as an invalid text representation) is InvalidInput.
 func TranslateSearchError(err error, owner entity.Type) error {
