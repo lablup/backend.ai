@@ -162,3 +162,44 @@ func TestTranslateErrorNUL(t *testing.T) {
 		})
 	}
 }
+
+// TranslateErrorMsg gives the message of the constraint to a foreign key violation of a write,
+// and nothing else.
+func TestTranslateErrorMsg(t *testing.T) {
+	messages := map[string]string{"fk_child_parent": "parent_id names a parent that does not exist"}
+	fk := func(constraint string) error {
+		return &pgconn.PgError{Code: "23503", ConstraintName: constraint}
+	}
+	tests := []struct {
+		name    string
+		err     error
+		op      errcode.Operation
+		want    errcode.Kind
+		wantMsg string
+	}{
+		{"a constraint in the map", fk("fk_child_parent"), errcode.Create, errcode.InvalidInput, "parent_id names a parent that does not exist"},
+		{"a constraint in the map on update", fk("fk_child_parent"), errcode.Update, errcode.InvalidInput, "parent_id names a parent that does not exist"},
+		{"a constraint not in the map", fk("fk_other"), errcode.Create, errcode.InvalidInput, ""},
+		{"soft delete is a conflict with no message", fk("fk_child_parent"), errcode.SoftDelete, errcode.Conflict, ""},
+		{"purge is a conflict with no message", fk("fk_child_parent"), errcode.Purge, errcode.Conflict, ""},
+		{"a unique violation has no message", &pgconn.PgError{Code: "23505", ConstraintName: "fk_child_parent"}, errcode.Create, errcode.Conflict, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := db.TranslateErrorMsg(tt.err, owner, tt.op, messages)
+			if !errors.Is(got, tt.want) {
+				t.Fatalf("TranslateErrorMsg() = %v, want kind %s", got, tt.want)
+			}
+			var ec *errcode.Error
+			if !errors.As(got, &ec) || ec.Msg != tt.wantMsg {
+				t.Errorf("message = %q, want %q", ec.Msg, tt.wantMsg)
+			}
+			if !errors.Is(got, tt.err) {
+				t.Errorf("TranslateErrorMsg() = %v, does not wrap the original error", got)
+			}
+		})
+	}
+	if got := db.TranslateErrorMsg(nil, owner, errcode.Create, messages); got != nil {
+		t.Errorf("TranslateErrorMsg(nil) = %v", got)
+	}
+}

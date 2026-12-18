@@ -16,7 +16,8 @@
 //   - Refresher, Logouter and BackchannelLogouter are optional contracts of a Method.
 //   - Every method that verifies an identity answers an Assertion.
 //   - A failure is an error that `classify.Classify` tells: ErrInvalidCredentials, Rejected,
-//     ErrUnavailable, InputRequired or ErrRevoked.
+//     ErrUnavailable, InputRequired or ErrRevoked. The message of an error holds no `secret`
+//     value: core logs it and a failed connection test keeps it out of the response.
 //
 // The package imports the standard library and domain/entityext. authplugintest is the contract
 // test kit and also imports domain/errcode. The depguard rule `authplugin` allows these and

@@ -1781,6 +1781,20 @@ func (response TestAuthProvider404ApplicationProblemPlusJSONResponse) VisitTestA
 	return err
 }
 
+type TestAuthProvider409ApplicationProblemPlusJSONResponse Problem
+
+func (response TestAuthProvider409ApplicationProblemPlusJSONResponse) VisitTestAuthProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type TestAuthProvider502ApplicationProblemPlusJSONResponse Problem
 
 func (response TestAuthProvider502ApplicationProblemPlusJSONResponse) VisitTestAuthProviderResponse(w http.ResponseWriter) error {

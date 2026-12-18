@@ -6,6 +6,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/authprovider"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
 
@@ -45,11 +46,20 @@ func TestTheBuiltinPasswordInstanceIsProtected(t *testing.T) {
 	if err := authprovider.CheckPurge("corp"); err != nil {
 		t.Errorf("the purge of another instance is refused: %v", err)
 	}
-	if err := authprovider.CheckKindChange("password", "ldap"); err == nil {
-		t.Error("a kind change of the built-in instance is allowed")
+	name, off := "Password", false
+	if err := authprovider.CheckBuiltinUpdate("password", authprovider.UpdateInput{Name: &name, Enabled: &off}); err != nil {
+		t.Errorf("a rename and a disable of the built-in instance are refused: %v", err)
 	}
-	if err := authprovider.CheckKindChange("password", "password"); err != nil {
-		t.Errorf("the same kind is refused: %v", err)
+	role := "admin"
+	for _, in := range []authprovider.UpdateInput{
+		{RoleCap: &role}, {Settings: []byte(`{}`)}, {Secret: []byte(`{}`)}, {GroupClaim: patch.Null[string]()},
+	} {
+		if err := authprovider.CheckBuiltinUpdate("password", in); err == nil {
+			t.Errorf("update %+v of the built-in instance is allowed", in)
+		}
+		if err := authprovider.CheckBuiltinUpdate("corp", in); err != nil {
+			t.Errorf("update %+v of another instance is refused: %v", in, err)
+		}
 	}
 }
 

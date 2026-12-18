@@ -38,12 +38,18 @@ func CheckPurge(slug string) error {
 	return nil
 }
 
-// CheckKindChange refuses a change of the kind of the built-in password instance. The kind of
-// every other instance does not change either: the API has no field for it.
-func CheckKindChange(slug, kind string) error {
-	if IsBuiltin(slug) && kind != BuiltinPasswordKind {
+// CheckBuiltinUpdate refuses an update of the built-in password instance that changes more than
+// its name, rank and enabled state: the other fields are the template and the settings of an
+// external IdP, which the instance has none of.
+func CheckBuiltinUpdate(slug string, in UpdateInput) error {
+	if !IsBuiltin(slug) {
+		return nil
+	}
+	rest := in
+	rest.Name, rest.Rank, rest.Enabled = nil, nil, nil
+	if !rest.IsEmpty() {
 		return errcode.NewEntity(Type(), errcode.Update, errcode.Conflict).
-			WithMsg("the kind of the built-in password instance cannot change")
+			WithMsg("the built-in password instance takes only name, rank and enabled")
 	}
 	return nil
 }

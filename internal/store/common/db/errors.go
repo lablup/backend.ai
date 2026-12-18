@@ -53,6 +53,13 @@ func Optional[T any](v T, err error) (T, bool, error) {
 // representation (SQLSTATE 22P02: an invalid enum value or uuid text, an unpaired surrogate in a
 // jsonb value) to InvalidInput. The last applies to every entity. Any other error is returned unchanged.
 func TranslateError(err error, owner entity.Type, op errcode.Operation) error {
+	return TranslateErrorMsg(err, owner, op, nil)
+}
+
+// TranslateErrorMsg is TranslateError that gives a foreign key violation of a write the message
+// of its constraint in fkMessages (the constraint name to the message), so the caller learns
+// which id names a row that does not exist.
+func TranslateErrorMsg(err error, owner entity.Type, op errcode.Operation, fkMessages map[string]string) error {
 	if err == nil {
 		return nil
 	}
@@ -70,7 +77,11 @@ func TranslateError(err error, owner entity.Type, op errcode.Operation) error {
 		if op == errcode.SoftDelete || op == errcode.Purge {
 			return errcode.NewEntity(owner, op, errcode.Conflict).Wrap(err)
 		}
-		return errcode.NewEntity(owner, op, errcode.InvalidInput).Wrap(err)
+		e := errcode.NewEntity(owner, op, errcode.InvalidInput).Wrap(err)
+		if msg, ok := fkMessages[pgErr.ConstraintName]; ok {
+			e = e.WithMsg(msg)
+		}
+		return e
 	case sqlstateCheck:
 		e := errcode.NewEntity(owner, op, errcode.InvalidInput).Wrap(err)
 		switch {

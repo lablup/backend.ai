@@ -1024,6 +1024,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
           description: "No such row."
+        "409":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The stored instance cannot be tested: its kind is not registered, or the plugin of the kind rejects its stored settings."
         "502":
           content:
             "application/problem+json":

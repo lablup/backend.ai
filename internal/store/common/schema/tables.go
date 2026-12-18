@@ -349,7 +349,7 @@ const (
 	AuthProvidersRequireSecondFactor                                   Col[bool]                                = "auth_providers.require_second_factor"
 	AuthProvidersRoleCap                                               Col[string]                              = "auth_providers.role_cap"
 	AuthProvidersSecret                                                Col[string]                              = "auth_providers.secret"
-	AuthProvidersSettings                                              Col[[]byte]                              = "auth_providers.settings"
+	AuthProvidersSettings                                              Col[entityext.Settings]                  = "auth_providers.settings"
 	AuthProvidersSlug                                                  Col[string]                              = "auth_providers.slug"
 	AuthProvidersTrustEmail                                            Col[bool]                                = "auth_providers.trust_email"
 	AuthProvidersUpdatedAt                                             Col[time.Time]                           = "auth_providers.updated_at"
