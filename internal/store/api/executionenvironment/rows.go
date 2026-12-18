@@ -44,7 +44,7 @@ func (r executionEnvironmentRows) Read(ctx context.Context, tx pgx.Tx, id entity
 	if err != nil {
 		return executionenvironment.ExecutionEnvironment{}, db.TranslateError(err, executionenvironment.Type(), op)
 	}
-	return toExecutionEnvironment(got), nil
+	return toExecutionEnvironment(got)
 }
 
 // Lock reads the row and holds its lock until the end of the transaction.
@@ -53,7 +53,7 @@ func (r executionEnvironmentRows) Lock(ctx context.Context, tx pgx.Tx, id entity
 	if err != nil {
 		return executionenvironment.ExecutionEnvironment{}, db.TranslateError(err, executionenvironment.Type(), op)
 	}
-	return toExecutionEnvironment(got), nil
+	return toExecutionEnvironment(got)
 }
 
 func (r executionEnvironmentRows) PurgeRow(id entity.ExecutionEnvironmentID) row.Purger {

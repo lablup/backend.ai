@@ -67,3 +67,55 @@ func TestUpdateRejectsADataGidOutOfRange(t *testing.T) {
 		t.Fatalf("the largest data gid = %+v, %v, want it set", in, err)
 	}
 }
+
+func TestCreateKeepsTheGPUAndPodSettings(t *testing.T) {
+	ops := &captureOps{}
+	driver, image, off := "gpu.example.com", "cr.example/entrypoint:1", true
+	classes := gen.JSON(map[string]any{"cuda.mem": "gpu-class"})
+	_, err := (&Handler{ops: ops}).AdminCreateExecutionEnvironment(t.Context(), gen.AdminCreateExecutionEnvironmentRequestObject{Body: &gen.CreateExecutionEnvironmentInput{
+		Name: "local", Kind: "fake", ResourceGroupId: uuid.Must(uuid.NewV7()),
+		GpuDriver: &driver, EntrypointImage: &image, DisablePodGroups: &off, GpuDeviceClasses: &classes,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := ops.created
+	if c.GPUDriver == nil || *c.GPUDriver != driver || *c.EntrypointImage != image || !c.DisablePodGroups || c.GPUDeviceClasses["cuda.mem"] != "gpu-class" || c.GPUDeviceAttributes != nil {
+		t.Fatalf("create input = %+v", c.Settings)
+	}
+	notObject := gen.JSON([]any{"a"})
+	if _, err := (&Handler{ops: ops}).AdminCreateExecutionEnvironment(t.Context(), gen.AdminCreateExecutionEnvironmentRequestObject{Body: &gen.CreateExecutionEnvironmentInput{
+		Name: "local", Kind: "fake", ResourceGroupId: uuid.Must(uuid.NewV7()), GpuDeviceAttributes: &notObject,
+	}}); err == nil {
+		t.Fatal("a list as the device attributes was accepted")
+	}
+}
+
+func TestUpdateSetsClearsAndLeavesTheSettings(t *testing.T) {
+	in, err := updateInput(gen.UpdateExecutionEnvironmentInput{
+		GpuDriver: patch.Set("gpu.example.com"), ClusterDomain: patch.Null[string](),
+		GpuDeviceClasses: patch.Set(map[string]any{"cuda.mem": "gpu-class"}), GpuDeviceAttributes: patch.Null[map[string]any](),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := in.GPUDriver.Get(); !ok || v != "gpu.example.com" || !in.ClusterDomain.IsNull() || !in.EntrypointImage.IsOmitted() {
+		t.Fatalf("settings = %+v", in.SettingsUpdate)
+	}
+	if m, ok := in.GPUDeviceClasses.Get(); !ok || m["cuda.mem"] != "gpu-class" || !in.GPUDeviceAttributes.IsNull() {
+		t.Fatalf("device maps = %+v", in.SettingsUpdate)
+	}
+	if _, err := updateInput(gen.UpdateExecutionEnvironmentInput{GpuDeviceClasses: patch.Set(map[string]any{"cuda.mem": 1})}); err == nil {
+		t.Fatal("a number as a DeviceClass was accepted")
+	}
+}
+
+func TestTheResponseHoldsTheSettings(t *testing.T) {
+	driver := "gpu.example.com"
+	out := response(executionenvironment.ExecutionEnvironment{Settings: executionenvironment.Settings{
+		GPUDriver: &driver, GPUDeviceClasses: map[string]string{"cuda.mem": "gpu-class"}, DisablePodGroups: true,
+	}})
+	if out.GpuDriver == nil || *out.GpuDriver != driver || !out.DisablePodGroups || out.GpuDeviceClasses == nil || out.GpuDeviceAttributes != nil || out.EntrypointImage != nil {
+		t.Fatalf("response = %+v", out)
+	}
+}

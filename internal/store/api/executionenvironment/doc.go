@@ -8,7 +8,8 @@
 //     credential must be of the kind `token` and readable by the caller, and no query reads its
 //     secret.
 //   - Update changes the fields sent; the name and the kind never change. A null data gid,
-//     CA bundle or node pool label clears it.
+//     CA bundle, node pool label or GPU and Pod setting clears it to the default of the runtime.
+//     The two device maps are jsonb objects of strings.
 //   - Get, BulkGet, Update, PartialBulkUpdate and GlobalSearch are one line each that calls
 //     internal/store/api/standard with executionEnvironmentRows.
 //   - Purge and PartialBulkPurge delete the row in the request (row.Purge, which tears the

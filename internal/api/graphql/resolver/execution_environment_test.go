@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 )
 
 func TestExecutionEnvironmentUpdateInputClearsTheDataGidOnNull(t *testing.T) {
@@ -46,5 +47,60 @@ func TestExecutionEnvironmentUpdateInputRejectsADataGidOutOfRange(t *testing.T) 
 		if _, err := executionEnvironmentUpdateInput(gen.UpdateExecutionEnvironmentInput{DataGid: graphql.OmittableOf[*int](&v)}); err == nil {
 			t.Errorf("data gid %d was accepted", v)
 		}
+	}
+}
+
+func TestExecutionEnvironmentSettingsOfAnUpdateAreSetClearedOrOmitted(t *testing.T) {
+	driver, image := "gpu.example.com", "cr.example/entrypoint:1"
+	off := false
+	got, err := executionEnvironmentUpdateInput(gen.UpdateExecutionEnvironmentInput{
+		GpuDriver:        graphql.OmittableOf[*string](&driver),
+		EntrypointImage:  graphql.OmittableOf[*string](&image),
+		ClusterDomain:    graphql.OmittableOf[*string](nil),
+		GpuDeviceClasses: graphql.OmittableOf[any](map[string]any{"cuda.mem": "gpu-class"}),
+		DisablePodGroups: &off,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := got.GPUDriver.Get(); !ok || v != driver || got.EntrypointImage.IsOmitted() || !got.ClusterDomain.IsNull() || !got.GPUMemoryCapacity.IsOmitted() {
+		t.Fatalf("settings = %+v, want the driver and the image set, the domain cleared and the capacity omitted", got.SettingsUpdate)
+	}
+	if m, ok := got.GPUDeviceClasses.Get(); !ok || m["cuda.mem"] != "gpu-class" || !got.GPUDeviceAttributes.IsOmitted() {
+		t.Fatalf("device classes = %+v, want the map set and the attributes omitted", got.SettingsUpdate)
+	}
+	if got.DisablePodGroups == nil || *got.DisablePodGroups {
+		t.Fatal("disablePodGroups false was not kept")
+	}
+	cleared, err := executionEnvironmentUpdateInput(gen.UpdateExecutionEnvironmentInput{GpuDeviceAttributes: graphql.OmittableOf[any](nil)})
+	if err != nil || !cleared.GPUDeviceAttributes.IsNull() {
+		t.Fatalf("attributes of null = %+v, %v, want them cleared", cleared.GPUDeviceAttributes, err)
+	}
+	for _, bad := range []map[string]any{{"cuda.mem": 1}, {"cuda.mem": []string{"a"}}} {
+		if _, err := executionEnvironmentUpdateInput(gen.UpdateExecutionEnvironmentInput{GpuDeviceClasses: graphql.OmittableOf[any](bad)}); err == nil {
+			t.Errorf("%v was accepted", bad)
+		}
+	}
+}
+
+func TestExecutionEnvironmentSettingsOfACreateAndTheNode(t *testing.T) {
+	driver := "gpu.example.com"
+	on := true
+	in, err := executionEnvironmentCreateInput(gen.CreateExecutionEnvironmentInput{
+		Name: "n", Kind: "fake", ResourceGroupID: uuid.Must(uuid.NewV7()), GpuDriver: &driver, DisablePodGroups: &on,
+		GpuDeviceAttributes: map[string]any{"type": "gpu"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in.GPUDriver == nil || *in.GPUDriver != driver || !in.DisablePodGroups || in.GPUDeviceAttributes["type"] != "gpu" || in.GPUDeviceClasses != nil {
+		t.Fatalf("create input = %+v", in.Settings)
+	}
+	if _, err := executionEnvironmentCreateInput(gen.CreateExecutionEnvironmentInput{Name: "n", Kind: "fake", GpuDeviceClasses: []any{"a"}}); err == nil {
+		t.Fatal("a list as the device classes was accepted")
+	}
+	node := executionEnvironmentNode(executionenvironment.ExecutionEnvironment{Settings: in.Settings})
+	if node.GpuDriver == nil || *node.GpuDriver != driver || !node.DisablePodGroups || node.GpuDeviceAttributes == nil || node.GpuDeviceClasses != nil {
+		t.Fatalf("node = %+v", node)
 	}
 }

@@ -2,6 +2,7 @@ package resolver
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/google/uuid"
 
@@ -54,6 +55,16 @@ func executionEnvironmentNode(v executionenvironment.ExecutionEnvironment) *gen.
 		NodePoolLabel:   v.NodePoolLabel,
 		CreatedAt:       v.CreatedAt,
 		UpdatedAt:       v.UpdatedAt,
+
+		GpuDriver: v.GPUDriver, GpuDeviceClass: v.GPUDeviceClass, GpuMemoryCapacity: v.GPUMemoryCapacity,
+		EntrypointImage: v.EntrypointImage, KernelServiceAccount: v.KernelServiceAccount,
+		VolumePvcPrefix: v.VolumePVCPrefix, ClusterDomain: v.ClusterDomain, DisablePodGroups: v.DisablePodGroups,
+	}
+	if v.GPUDeviceClasses != nil {
+		out.GpuDeviceClasses = v.GPUDeviceClasses
+	}
+	if v.GPUDeviceAttributes != nil {
+		out.GpuDeviceAttributes = v.GPUDeviceAttributes
 	}
 	if v.CredentialID != nil {
 		id := v.CredentialID.UUID()
@@ -79,7 +90,12 @@ func executionEnvironmentCreateInput(in gen.CreateExecutionEnvironmentInput) (ex
 	if err != nil {
 		return executionenvironment.CreateInput{}, err
 	}
+	settings, err := executionEnvironmentSettings(in)
+	if err != nil {
+		return executionenvironment.CreateInput{}, err
+	}
 	return executionenvironment.CreateInput{
+		Settings:        settings,
 		Name:            in.Name,
 		Kind:            executionenvironment.Kind(in.Kind),
 		APIAddress:      in.APIAddress,
@@ -112,7 +128,80 @@ func executionEnvironmentUpdateInput(in gen.UpdateExecutionEnvironmentInput) (ex
 	out.DataGID = dataGID
 	out.CABundle = executionEnvironmentClearable(in.CaBundle.ValueOK())
 	out.NodePoolLabel = executionEnvironmentClearable(in.NodePoolLabel.ValueOK())
+	out.SettingsUpdate, err = executionEnvironmentSettingsUpdate(in)
+	if err != nil {
+		return executionenvironment.UpdateInput{}, err
+	}
 	return out, nil
+}
+
+// executionEnvironmentSettings reads the GPU and Pod settings of a create input.
+func executionEnvironmentSettings(in gen.CreateExecutionEnvironmentInput) (executionenvironment.Settings, error) {
+	s := executionenvironment.Settings{
+		GPUDriver: in.GpuDriver, GPUDeviceClass: in.GpuDeviceClass, GPUMemoryCapacity: in.GpuMemoryCapacity,
+		EntrypointImage: in.EntrypointImage, KernelServiceAccount: in.KernelServiceAccount,
+		VolumePVCPrefix: in.VolumePvcPrefix, ClusterDomain: in.ClusterDomain,
+	}
+	if in.DisablePodGroups != nil {
+		s.DisablePodGroups = *in.DisablePodGroups
+	}
+	var err error
+	if s.GPUDeviceClasses, err = executionEnvironmentStringMap(errcode.Create, "gpuDeviceClasses", in.GpuDeviceClasses); err != nil {
+		return s, err
+	}
+	s.GPUDeviceAttributes, err = executionEnvironmentStringMap(errcode.Create, "gpuDeviceAttributes", in.GpuDeviceAttributes)
+	return s, err
+}
+
+// executionEnvironmentSettingsUpdate reads the GPU and Pod settings of an update input.
+func executionEnvironmentSettingsUpdate(in gen.UpdateExecutionEnvironmentInput) (executionenvironment.SettingsUpdate, error) {
+	u := executionenvironment.SettingsUpdate{
+		GPUDriver:            executionEnvironmentClearable(in.GpuDriver.ValueOK()),
+		GPUDeviceClass:       executionEnvironmentClearable(in.GpuDeviceClass.ValueOK()),
+		GPUMemoryCapacity:    executionEnvironmentClearable(in.GpuMemoryCapacity.ValueOK()),
+		EntrypointImage:      executionEnvironmentClearable(in.EntrypointImage.ValueOK()),
+		KernelServiceAccount: executionEnvironmentClearable(in.KernelServiceAccount.ValueOK()),
+		VolumePVCPrefix:      executionEnvironmentClearable(in.VolumePvcPrefix.ValueOK()),
+		ClusterDomain:        executionEnvironmentClearable(in.ClusterDomain.ValueOK()),
+		DisablePodGroups:     in.DisablePodGroups,
+	}
+	classes, classesSent := in.GpuDeviceClasses.ValueOK()
+	attributes, attributesSent := in.GpuDeviceAttributes.ValueOK()
+	var err error
+	if u.GPUDeviceClasses, err = executionEnvironmentMapPatch("gpuDeviceClasses", classes, classesSent); err != nil {
+		return u, err
+	}
+	u.GPUDeviceAttributes, err = executionEnvironmentMapPatch("gpuDeviceAttributes", attributes, attributesSent)
+	return u, err
+}
+
+func executionEnvironmentMapPatch(field string, v any, sent bool) (patch.Value[map[string]string], error) {
+	if !sent {
+		return patch.Omit[map[string]string](), nil
+	}
+	if v == nil {
+		return patch.Null[map[string]string](), nil
+	}
+	m, err := executionEnvironmentStringMap(errcode.Update, field, v)
+	if err != nil {
+		return patch.Omit[map[string]string](), err
+	}
+	if m == nil {
+		m = map[string]string{}
+	}
+	return patch.Set(m), nil
+}
+
+// executionEnvironmentStringMap reads an object of strings from a JSON input value.
+func executionEnvironmentStringMap(op errcode.Operation, field string, v any) (map[string]string, error) {
+	if v == nil {
+		return nil, nil
+	}
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return nil, executionenvironment.StringMapInvalid(op, field)
+	}
+	return executionenvironment.ParseStringMap(op, field, raw)
 }
 
 func executionEnvironmentGIDPatch(v *int, sent bool) (patch.Value[int32], error) {

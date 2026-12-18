@@ -6,8 +6,9 @@
 # worker, its Role and ClusterRole, a ReadWriteMany volume
 # (PV and PVC `bai-volume-<volume id>`) backed by a host directory, and a fake GPU: the
 # example DRA driver (deploy/k8s/local/dra-example-driver.yaml) that publishes one device
-# of 80Gi memory with allowMultipleAllocations and the DeviceClass gpu.nvidia.com. A session
-# that asks `cuda.mem` runs on it without a GPU. `up` pulls the driver image
+# of 80Gi memory with allowMultipleAllocations, as the driver and the DeviceClass gpu.example.com
+# (an execution environment sets it as its GPU driver and DeviceClass). A session that asks
+# `cuda.mem` runs on it without a GPU. `up` pulls the driver image
 # registry.k8s.io/dra-example-driver/dra-example-driver.
 #
 # Subcommands:
@@ -154,7 +155,7 @@ prepare_volume_dir() {
 wait_gpu_slice() {
 	local _
 	for _ in $(seq 1 60); do
-		if [ -n "$(kc get resourceslices -o jsonpath='{.items[?(@.spec.driver=="gpu.nvidia.com")].metadata.name}')" ]; then
+		if [ -n "$(kc get resourceslices -o jsonpath='{.items[?(@.spec.driver=="gpu.example.com")].metadata.name}')" ]; then
 			return 0
 		fi
 		sleep 2

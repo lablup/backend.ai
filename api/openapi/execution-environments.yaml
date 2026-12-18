@@ -61,6 +61,9 @@ components:
           type: string
           x-oapi-codegen-extra-tags:
             validate: "omitnil,max=65536"
+        cluster_domain:
+          description: "DNS domain of the cluster, a DNS subdomain. Default `cluster.local`."
+          type: string
         credential_id:
           description: "UUID of the credential that holds the token of the cluster. A kubernetes environment needs it."
           format: uuid
@@ -72,6 +75,30 @@ components:
           type: integer
           x-oapi-codegen-extra-tags:
             validate: "omitnil,min=0,max=2147483647"
+        disable_pod_groups:
+          description: "A cluster without the PodGroup API: it accepts only sessions of a single kernel. Default false."
+          type: boolean
+        entrypoint_image:
+          description: "Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe."
+          type: string
+        gpu_device_attributes:
+          $ref: '#/components/schemas/JSON'
+          description: "Object of strings: the attributes a device of the driver has to have to be a GPU: a name of the driver, or `domain/name`, to its value. At most 64 entries. Default none."
+        gpu_device_class:
+          description: "DeviceClass of the GPU slot `cuda.mem` when `gpu_device_classes` is not set, a DNS subdomain. Default `gpu.nvidia.com`."
+          type: string
+        gpu_device_classes:
+          $ref: '#/components/schemas/JSON'
+          description: "Object of strings: the GPU slot to the DeviceClass of its ResourceClaim. The only slot is `cuda.mem`. At most 64 entries. Default `{cuda.mem: <gpu_device_class>}`."
+        gpu_driver:
+          description: "DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as `gpu.nvidia.com`. Default `gpu.nvidia.com`."
+          type: string
+        gpu_memory_capacity:
+          description: "Name of the capacity of a device that holds its memory: a name of the driver, or `domain/name`. Default `memory`."
+          type: string
+        kernel_service_account:
+          description: "ServiceAccount of a kernel Pod, a DNS subdomain. Default the default ServiceAccount of the namespace."
+          type: string
         kind:
           description: "Kind of the environment: kubernetes or fake."
           enum:
@@ -107,6 +134,9 @@ components:
           type: string
           x-oapi-codegen-extra-tags:
             validate: required
+        volume_pvc_prefix:
+          description: "Text put before the id of a volume in the name of its PVC, at most 200 lower case letters, digits, hyphens and dots, starting with a letter or a digit. Default `bai-volume-`."
+          type: string
       required:
       - name
       - kind
@@ -123,6 +153,10 @@ components:
           description: "PEM bundle of the CA certificates that sign the kube API certificate. Null uses the system roots."
           nullable: true
           type: string
+        cluster_domain:
+          description: "DNS domain of the cluster, a DNS subdomain. Default `cluster.local`."
+          nullable: true
+          type: string
         created_at:
           description: "Time the execution environment was created."
           format: date-time
@@ -136,9 +170,42 @@ components:
           description: "Group id of the files of the vfolders on the cluster."
           nullable: true
           type: integer
+        disable_pod_groups:
+          description: "A cluster without the PodGroup API: it accepts only sessions of a single kernel. Default false."
+          type: boolean
+        entrypoint_image:
+          description: "Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe."
+          nullable: true
+          type: string
+        gpu_device_attributes:
+          allOf:
+          - $ref: '#/components/schemas/JSON'
+          description: "Object of strings: the attributes a device of the driver has to have to be a GPU: a name of the driver, or `domain/name`, to its value. At most 64 entries. Default none."
+          nullable: true
+        gpu_device_class:
+          description: "DeviceClass of the GPU slot `cuda.mem` when `gpu_device_classes` is not set, a DNS subdomain. Default `gpu.nvidia.com`."
+          nullable: true
+          type: string
+        gpu_device_classes:
+          allOf:
+          - $ref: '#/components/schemas/JSON'
+          description: "Object of strings: the GPU slot to the DeviceClass of its ResourceClaim. The only slot is `cuda.mem`. At most 64 entries. Default `{cuda.mem: <gpu_device_class>}`."
+          nullable: true
+        gpu_driver:
+          description: "DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as `gpu.nvidia.com`. Default `gpu.nvidia.com`."
+          nullable: true
+          type: string
+        gpu_memory_capacity:
+          description: "Name of the capacity of a device that holds its memory: a name of the driver, or `domain/name`. Default `memory`."
+          nullable: true
+          type: string
         id:
           description: "UUID of the execution environment."
           format: uuid
+          type: string
+        kernel_service_account:
+          description: "ServiceAccount of a kernel Pod, a DNS subdomain. Default the default ServiceAccount of the namespace."
+          nullable: true
           type: string
         kind:
           description: "Kind of the environment: kubernetes or fake."
@@ -162,11 +229,16 @@ components:
           description: "Time the execution environment was last updated."
           format: date-time
           type: string
+        volume_pvc_prefix:
+          description: "Text put before the id of a volume in the name of its PVC, at most 200 lower case letters, digits, hyphens and dots, starting with a letter or a digit. Default `bai-volume-`."
+          nullable: true
+          type: string
       required:
       - id
       - name
       - kind
       - resource_group_id
+      - disable_pod_groups
       - created_at
       - updated_at
       type: object
@@ -220,7 +292,7 @@ components:
       - total_count
       type: object
     UpdateExecutionEnvironmentInput:
-      description: "Input for updating an execution environment. A field left out stays as it is. The CA bundle, the data gid and the node pool label are cleared by null; the other fields cannot be cleared. The name and the kind do not change."
+      description: "Input for updating an execution environment. A field left out stays as it is. The CA bundle, the data gid, the node pool label and each GPU and Pod setting except disable_pod_groups are cleared by null; the other fields cannot be cleared. The name and the kind do not change."
       properties:
         api_address:
           description: "New address of the kube API, an https URL of at most 2048 characters."
@@ -230,6 +302,15 @@ components:
             validate: "omitnil,max=2048"
         ca_bundle:
           description: "PEM bundle of the CA certificates, at most 65536 bytes."
+          nullable: true
+          type: string
+          x-go-type: "patch.Value[string]"
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        cluster_domain:
+          description: "DNS domain of the cluster, a DNS subdomain. Default `cluster.local`. `null` clears it to the default."
           nullable: true
           type: string
           x-go-type: "patch.Value[string]"
@@ -254,6 +335,74 @@ components:
           x-oapi-codegen-extra-tags:
             validate: "omitnil,min=0,max=2147483647"
           x-omitzero: true
+        disable_pod_groups:
+          description: "A cluster without the PodGroup API: it accepts only sessions of a single kernel. Default false."
+          type: boolean
+        entrypoint_image:
+          description: "Image whose initContainer copies the kernel entrypoint, at most 1024 characters without a space. Without it a kernel Pod starts the command of its image and has no readiness probe. `null` clears it to the default."
+          nullable: true
+          type: string
+          x-go-type: "patch.Value[string]"
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        gpu_device_attributes:
+          allOf:
+          - $ref: '#/components/schemas/JSON'
+          description: "Object of strings: the attributes a device of the driver has to have to be a GPU: a name of the driver, or `domain/name`, to its value. At most 64 entries. Default none. `null` clears it to the default."
+          nullable: true
+          x-go-type: 'patch.Value[map[string]any]'
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        gpu_device_class:
+          description: "DeviceClass of the GPU slot `cuda.mem` when `gpu_device_classes` is not set, a DNS subdomain. Default `gpu.nvidia.com`. `null` clears it to the default."
+          nullable: true
+          type: string
+          x-go-type: "patch.Value[string]"
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        gpu_device_classes:
+          allOf:
+          - $ref: '#/components/schemas/JSON'
+          description: "Object of strings: the GPU slot to the DeviceClass of its ResourceClaim. The only slot is `cuda.mem`. At most 64 entries. Default `{cuda.mem: <gpu_device_class>}`. `null` clears it to the default."
+          nullable: true
+          x-go-type: 'patch.Value[map[string]any]'
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        gpu_driver:
+          description: "DRA driver whose ResourceSlices give the GPU capacity of a node, a DNS subdomain such as `gpu.nvidia.com`. Default `gpu.nvidia.com`. `null` clears it to the default."
+          nullable: true
+          type: string
+          x-go-type: "patch.Value[string]"
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        gpu_memory_capacity:
+          description: "Name of the capacity of a device that holds its memory: a name of the driver, or `domain/name`. Default `memory`. `null` clears it to the default."
+          nullable: true
+          type: string
+          x-go-type: "patch.Value[string]"
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        kernel_service_account:
+          description: "ServiceAccount of a kernel Pod, a DNS subdomain. Default the default ServiceAccount of the namespace. `null` clears it to the default."
+          nullable: true
+          type: string
+          x-go-type: "patch.Value[string]"
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
         namespace:
           description: "Kubernetes namespace of the kernels, a DNS label."
           maxLength: 63
@@ -274,6 +423,15 @@ components:
           description: "UUID of the resource group the agents of its nodes join."
           format: uuid
           type: string
+        volume_pvc_prefix:
+          description: "Text put before the id of a volume in the name of its PVC, at most 200 lower case letters, digits, hyphens and dots, starting with a letter or a digit. Default `bai-volume-`. `null` clears it to the default."
+          nullable: true
+          type: string
+          x-go-type: "patch.Value[string]"
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
       type: object
 paths:
   /v2/execution-environments:

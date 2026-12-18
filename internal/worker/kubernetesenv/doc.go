@@ -4,6 +4,10 @@
 //   - Factory reads the address, the CA bundle, the namespace, the data gid and the node pool
 //     label of the row, and the token of its credential (a credential of the kind `token`). The
 //     registry drops the credential material after Build, so the token source keeps the token.
+//   - Factory also passes the name of the resource group and the GPU and Pod settings of the row
+//     (the driver, the DeviceClasses, the entrypoint image, the ServiceAccount, the PVC prefix, the
+//     cluster domain and DisablePodGroups). A setting the row leaves empty keeps the default of
+//     the runtime Options; the tuning values (periods, limits, ports) are never read from the row.
 //   - The node pool label is `key` or `key=value`; without a value the runtime's default value
 //     applies.
 //   - The runtime finds the agent of a node and the node of an agent through an AgentDirectory of

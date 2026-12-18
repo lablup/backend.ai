@@ -3,6 +3,7 @@ package executionenvironmentstore_test
 import (
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -202,3 +203,64 @@ func TestAnEnvironmentThatAnAgentNamesCannotBePurged(t *testing.T) {
 		t.Fatalf("purge without an agent = %v", err)
 	}
 }
+
+func TestTheGPUAndPodSettingsAreStoredChangedAndCleared(t *testing.T) {
+	e := newEnv(t)
+	group := e.resourceGroup(t, "g")
+	plain, err := e.store.Create(e.admin, executionenvironment.CreateInput{Name: "plain", Kind: executionenvironment.KindFake, ResourceGroupID: group})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := plain.Settings; s.GPUDriver != nil || s.GPUDeviceClasses != nil || s.GPUDeviceAttributes != nil || s.EntrypointImage != nil || s.DisablePodGroups {
+		t.Fatalf("an environment with no setting = %+v, want the defaults", s)
+	}
+	settings := executionenvironment.Settings{
+		GPUDriver: ptr("gpu.example.com"), GPUDeviceClass: ptr("gpu.example.com"), GPUMemoryCapacity: ptr("example.com/memory"),
+		GPUDeviceClasses:    map[string]string{"cuda.mem": "gpu-class"},
+		GPUDeviceAttributes: map[string]string{"type": "gpu"},
+		EntrypointImage:     ptr("cr.example/entrypoint:1"), KernelServiceAccount: ptr("kernel"), VolumePVCPrefix: ptr("vol-"),
+		ClusterDomain: ptr("k8s.example.com"), DisablePodGroups: true,
+	}
+	created, err := e.store.Create(e.admin, executionenvironment.CreateInput{Name: "gpu", Kind: executionenvironment.KindFake, ResourceGroupID: group, Settings: settings})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(created.Settings, settings) {
+		t.Fatalf("created settings = %+v, want %+v", created.Settings, settings)
+	}
+	got, err := e.store.Get(e.admin, created.ID)
+	if err != nil || !reflect.DeepEqual(got.Settings, settings) {
+		t.Fatalf("Get = %+v, %v, want the settings back", got.Settings, err)
+	}
+	found, err := e.store.GlobalSearch(e.admin, executionenvironment.SearchInput{Filter: executionenvironment.Filter{Name: stringEq("gpu")}})
+	if err != nil || len(found.Items) != 1 || !reflect.DeepEqual(found.Items[0].Settings, settings) {
+		t.Fatalf("GlobalSearch = %+v, %v, want the settings back", found, err)
+	}
+
+	off := false
+	changed, err := e.store.Update(e.admin, created.ID, executionenvironment.UpdateInput{SettingsUpdate: executionenvironment.SettingsUpdate{
+		GPUDriver: patch.Set("other.example.com"), GPUDeviceClasses: patch.Null[map[string]string](),
+		GPUDeviceAttributes: patch.Set(map[string]string{}), EntrypointImage: patch.Null[string](), DisablePodGroups: &off,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := settings
+	want.GPUDriver, want.GPUDeviceClasses, want.GPUDeviceAttributes, want.EntrypointImage, want.DisablePodGroups = ptr("other.example.com"), nil, map[string]string{}, nil, false
+	if !reflect.DeepEqual(changed.Settings, want) {
+		t.Fatalf("updated settings = %+v, want %+v", changed.Settings, want)
+	}
+	left, err := e.store.Update(e.admin, created.ID, executionenvironment.UpdateInput{NodePoolLabel: patch.Set("pool=gpu")})
+	if err != nil || !reflect.DeepEqual(left.Settings, want) {
+		t.Fatalf("an update that leaves the settings out = %+v, %v, want them kept", left.Settings, err)
+	}
+	if _, err := e.store.Update(e.admin, created.ID, executionenvironment.UpdateInput{SettingsUpdate: executionenvironment.SettingsUpdate{GPUDriver: patch.Set("Bad Driver")}}); !errors.Is(err, errcode.InvalidInput) {
+		t.Fatalf("an invalid driver = %v, want InvalidInput", err)
+	}
+	bad := executionenvironment.CreateInput{Name: "bad", Kind: executionenvironment.KindFake, ResourceGroupID: group, Settings: executionenvironment.Settings{GPUDeviceClasses: map[string]string{"cuda.shares": "x"}}}
+	if _, err := e.store.Create(e.admin, bad); !errors.Is(err, errcode.InvalidInput) {
+		t.Fatalf("a slot that is not the GPU slot = %v, want InvalidInput", err)
+	}
+}
+
+func ptr[T any](v T) *T { return &v }

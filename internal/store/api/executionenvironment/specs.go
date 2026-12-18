@@ -10,12 +10,13 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
+	"github.com/lablup/backend.ai/internal/domain/patch"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/executionenvironment/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/row"
 )
 
-func toExecutionEnvironment(r sqlgen.ExecutionEnvironment) executionenvironment.ExecutionEnvironment {
+func toExecutionEnvironment(r sqlgen.ExecutionEnvironment) (executionenvironment.ExecutionEnvironment, error) {
 	v := executionenvironment.ExecutionEnvironment{
 		ID:              r.ID,
 		Name:            r.Name,
@@ -33,7 +34,22 @@ func toExecutionEnvironment(r sqlgen.ExecutionEnvironment) executionenvironment.
 		gid := r.DataGid.Int32
 		v.DataGID = &gid
 	}
-	return v
+	v.GPUDriver = textPtr(r.GpuDriver)
+	v.GPUDeviceClass = textPtr(r.GpuDeviceClass)
+	v.GPUMemoryCapacity = textPtr(r.GpuMemoryCapacity)
+	v.EntrypointImage = textPtr(r.EntrypointImage)
+	v.KernelServiceAccount = textPtr(r.KernelServiceAccount)
+	v.VolumePVCPrefix = textPtr(r.VolumePvcPrefix)
+	v.ClusterDomain = textPtr(r.ClusterDomain)
+	v.DisablePodGroups = r.DisablePodGroups
+	var err error
+	if v.GPUDeviceClasses, err = executionenvironment.DecodeStringMap(r.GpuDeviceClasses); err != nil {
+		return executionenvironment.ExecutionEnvironment{}, err
+	}
+	if v.GPUDeviceAttributes, err = executionenvironment.DecodeStringMap(r.GpuDeviceAttributes); err != nil {
+		return executionenvironment.ExecutionEnvironment{}, err
+	}
+	return v, nil
 }
 
 func textPtr(t pgtype.Text) *string {
@@ -82,6 +98,14 @@ type createSpec struct {
 
 func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (executionenvironment.ExecutionEnvironment, error) {
 	in := c.in
+	classes, err := executionenvironment.EncodeStringMap(in.GPUDeviceClasses)
+	if err != nil {
+		return executionenvironment.ExecutionEnvironment{}, err
+	}
+	attributes, err := executionenvironment.EncodeStringMap(in.GPUDeviceAttributes)
+	if err != nil {
+		return executionenvironment.ExecutionEnvironment{}, err
+	}
 	created, err := c.q.CreateExecutionEnvironment(ctx, tx, sqlgen.CreateExecutionEnvironmentParams{
 		Name:            in.Name,
 		Kind:            string(in.Kind),
@@ -92,11 +116,22 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (executionenvironment
 		ResourceGroupID: in.ResourceGroupID,
 		DataGid:         int4(in.DataGID),
 		NodePoolLabel:   text(in.NodePoolLabel),
+
+		GpuDriver:            text(in.GPUDriver),
+		GpuDeviceClass:       text(in.GPUDeviceClass),
+		GpuMemoryCapacity:    text(in.GPUMemoryCapacity),
+		GpuDeviceClasses:     classes,
+		GpuDeviceAttributes:  attributes,
+		EntrypointImage:      text(in.EntrypointImage),
+		KernelServiceAccount: text(in.KernelServiceAccount),
+		VolumePvcPrefix:      text(in.VolumePVCPrefix),
+		ClusterDomain:        text(in.ClusterDomain),
+		DisablePodGroups:     in.DisablePodGroups,
 	})
 	if err != nil {
 		return executionenvironment.ExecutionEnvironment{}, db.TranslateError(err, executionenvironment.Type(), errcode.Create)
 	}
-	return toExecutionEnvironment(created), nil
+	return toExecutionEnvironment(created)
 }
 
 func (createSpec) Target(v executionenvironment.ExecutionEnvironment) entity.RuntimeID {
@@ -140,6 +175,9 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[executio
 	if in.NodePoolLabel.IsSet() {
 		p.NodePoolLabel = pgtype.Text{String: label, Valid: true}
 	}
+	if err := setSettings(&p, in.SettingsUpdate); err != nil {
+		return row.Updated[executionenvironment.ExecutionEnvironment]{}, err
+	}
 	r, found, err := db.Optional(u.q.UpdateExecutionEnvironment(ctx, tx, p))
 	if err != nil {
 		return row.Updated[executionenvironment.ExecutionEnvironment]{}, db.TranslateError(err, executionenvironment.Type(), errcode.Update)
@@ -147,7 +185,63 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[executio
 	if !found {
 		return row.Updated[executionenvironment.ExecutionEnvironment]{}, nil
 	}
-	return row.Updated[executionenvironment.ExecutionEnvironment]{Value: toExecutionEnvironment(r), Change: row.Changed}, nil
+	v, err := toExecutionEnvironment(r)
+	if err != nil {
+		return row.Updated[executionenvironment.ExecutionEnvironment]{}, err
+	}
+	return row.Updated[executionenvironment.ExecutionEnvironment]{Value: v, Change: row.Changed}, nil
+}
+
+// setSettings puts the settings of the update in the parameters of the query: a value that is
+// set binds the value, null raises the clear flag.
+func setSettings(p *sqlgen.UpdateExecutionEnvironmentParams, in executionenvironment.SettingsUpdate) error {
+	p.ClearGpuDriver, p.GpuDriver = textPatch(in.GPUDriver)
+	p.ClearGpuDeviceClass, p.GpuDeviceClass = textPatch(in.GPUDeviceClass)
+	p.ClearGpuMemoryCapacity, p.GpuMemoryCapacity = textPatch(in.GPUMemoryCapacity)
+	p.ClearEntrypointImage, p.EntrypointImage = textPatch(in.EntrypointImage)
+	p.ClearKernelServiceAccount, p.KernelServiceAccount = textPatch(in.KernelServiceAccount)
+	p.ClearVolumePvcPrefix, p.VolumePvcPrefix = textPatch(in.VolumePVCPrefix)
+	p.ClearClusterDomain, p.ClusterDomain = textPatch(in.ClusterDomain)
+	if in.DisablePodGroups != nil {
+		p.DisablePodGroups = pgtype.Bool{Bool: *in.DisablePodGroups, Valid: true}
+	}
+	classes, err := mapPatch(in.GPUDeviceClasses)
+	if err != nil {
+		return err
+	}
+	attributes, err := mapPatch(in.GPUDeviceAttributes)
+	if err != nil {
+		return err
+	}
+	p.ClearGpuDeviceClasses, p.GpuDeviceClasses = classes.clear, classes.value
+	p.ClearGpuDeviceAttributes, p.GpuDeviceAttributes = attributes.clear, attributes.value
+	return nil
+}
+
+// textPatch returns the clear flag and the value of a patch of a text column.
+func textPatch(v patch.Value[string]) (bool, pgtype.Text) {
+	if s, ok := v.Get(); ok {
+		return false, pgtype.Text{String: s, Valid: true}
+	}
+	return v.IsNull(), pgtype.Text{}
+}
+
+// jsonbPatch is the clear flag and the jsonb value of a patch of a map column.
+type jsonbPatch struct {
+	clear bool
+	value []byte
+}
+
+func mapPatch(v patch.Value[map[string]string]) (jsonbPatch, error) {
+	m, ok := v.Get()
+	if !ok {
+		return jsonbPatch{clear: v.IsNull()}, nil
+	}
+	if m == nil {
+		m = map[string]string{}
+	}
+	raw, err := executionenvironment.EncodeStringMap(m)
+	return jsonbPatch{value: raw}, err
 }
 
 func (updateSpec) Guards() []row.Guard { return nil }
