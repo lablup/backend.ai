@@ -44,39 +44,24 @@ func CheckKindChange(slug, kind string) error {
 	return nil
 }
 
-// The roles an instance may give, in the order of the cap: a user, then an admin, then a
-// monitor. A superadmin is never given by an instance.
+// The roles an instance may give: a user or an admin. A login never gives a monitor or a
+// superadmin.
 const (
-	RoleUser    = "user"
-	RoleAdmin   = "admin"
-	RoleMonitor = "monitor"
+	RoleUser  = "user"
+	RoleAdmin = "admin"
 )
 
-func roleRank(role string) (int, bool) {
-	switch role {
-	case RoleUser:
-		return 0, true
-	case RoleAdmin:
-		return 1, true
-	case RoleMonitor:
-		return 2, true
-	}
-	return 0, false
-}
-
-// CheckTemplate checks that the role a created user gets is a role an instance may give and is
-// not above the cap of the instance. The database checks the values of both columns and does not
-// check their order.
+// CheckTemplate checks that the role a created user gets and the cap of the instance are a user
+// or an admin, and that the cap `user` gives only a user. The database checks the same rule
+// (`ck_auth_providers_create_role_cap`).
 func CheckTemplate(createRole, roleCap string) error {
-	created, ok := roleRank(createRole)
-	if !ok {
-		return errcode.NewEntity(Type(), errcode.Create, errcode.InvalidInput).WithMsg("create_role is not user, admin or monitor")
+	if createRole != RoleUser && createRole != RoleAdmin {
+		return errcode.NewEntity(Type(), errcode.Create, errcode.InvalidInput).WithMsg("create_role is not user or admin")
 	}
-	limit, ok := roleRank(roleCap)
-	if !ok {
-		return errcode.NewEntity(Type(), errcode.Create, errcode.InvalidInput).WithMsg("role_cap is not user, admin or monitor")
+	if roleCap != RoleUser && roleCap != RoleAdmin {
+		return errcode.NewEntity(Type(), errcode.Create, errcode.InvalidInput).WithMsg("role_cap is not user or admin")
 	}
-	if created > limit {
+	if roleCap == RoleUser && createRole == RoleAdmin {
 		return errcode.NewEntity(Type(), errcode.Create, errcode.InvalidInput).WithMsg("create_role is above role_cap")
 	}
 	return nil

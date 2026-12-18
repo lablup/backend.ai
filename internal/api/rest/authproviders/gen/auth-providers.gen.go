@@ -17,6 +17,24 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AuthProviderRole.
+const (
+	Admin AuthProviderRole = "admin"
+	User  AuthProviderRole = "user"
+)
+
+// Valid indicates whether the value is a known member of the AuthProviderRole enum.
+func (e AuthProviderRole) Valid() bool {
+	switch e {
+	case Admin:
+		return true
+	case User:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AuthProvisioning.
 const (
 	Create           AuthProvisioning = "create"
@@ -53,30 +71,6 @@ func (e OrderDirection) Valid() bool {
 	case Asc:
 		return true
 	case Desc:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for UserRole.
-const (
-	Admin      UserRole = "admin"
-	Monitor    UserRole = "monitor"
-	Superadmin UserRole = "superadmin"
-	User       UserRole = "user"
-)
-
-// Valid indicates whether the value is a known member of the UserRole enum.
-func (e UserRole) Valid() bool {
-	switch e {
-	case Admin:
-		return true
-	case Monitor:
-		return true
-	case Superadmin:
-		return true
-	case User:
 		return true
 	default:
 		return false
@@ -164,7 +158,7 @@ type AuthProvider struct {
 	CreateResourcePolicyId *openapi_types.UUID `json:"create_resource_policy_id"`
 
 	// CreateRole The role a user created at the first login gets. null when the policy does not create.
-	CreateRole *UserRole `json:"create_role"`
+	CreateRole *AuthProviderRole `json:"create_role"`
 
 	// CreatedAt Time the instance was created.
 	CreatedAt time.Time `json:"created_at"`
@@ -178,8 +172,8 @@ type AuthProvider struct {
 	// GroupClaim The name of the claim of the IdP that lists the groups of the user. null when the instance has none. The membership sync and the projects of a created user read it.
 	GroupClaim *string `json:"group_claim"`
 
-	// GroupProjectMap Maps a value of the group claim to the UUID of a project. The sync adds the user to the project of each value the user has and removes the memberships the instance gave for the values the user lost.
-	GroupProjectMap map[string]openapi_types.UUID `json:"group_project_map"`
+	// GroupProjects The projects a value of the group claim maps to. The sync adds the user to the projects of each value the user has and removes the memberships the instance gave for the values the user lost.
+	GroupProjects []AuthProviderGroupProject `json:"group_projects"`
 
 	// Id UUID of the instance.
 	Id openapi_types.UUID `json:"id"`
@@ -202,8 +196,8 @@ type AuthProvider struct {
 	// RequireSecondFactor Whether the instance requires the second factor.
 	RequireSecondFactor bool `json:"require_second_factor"`
 
-	// RoleCap The highest role a user of the instance may get. Never superadmin.
-	RoleCap UserRole `json:"role_cap"`
+	// RoleCap The highest role a user of the instance may get: user or admin.
+	RoleCap AuthProviderRole `json:"role_cap"`
 
 	// SecretFields The names of the secret fields that have a stored value.
 	SecretFields []string `json:"secret_fields"`
@@ -260,6 +254,15 @@ type AuthProviderFilter struct {
 	UpdatedAt *DateTimeFilter `json:"updated_at,omitempty"`
 }
 
+// AuthProviderGroupProject A value of the group claim and a project it maps to.
+type AuthProviderGroupProject struct {
+	// Group The value of the group claim, 1 to 256 characters.
+	Group string `json:"group" validate:"min=1,max=256"`
+
+	// ProjectId UUID of the project.
+	ProjectId openapi_types.UUID `json:"project_id" validate:"required"`
+}
+
 // AuthProviderOrderBy Order of the login method search. Set exactly one field. In a list of these, the list order is the priority.
 type AuthProviderOrderBy struct {
 	// CreatedAt Order direction for sorting.
@@ -283,6 +286,9 @@ type AuthProviderPage struct {
 	// TotalCount Number of instances that match the filter, not only those of the page.
 	TotalCount int `json:"total_count"`
 }
+
+// AuthProviderRole A role a login method instance may give: user or admin. A login never gives a monitor or a superadmin.
+type AuthProviderRole string
 
 // AuthProviderType A kind of login method the server can run.
 type AuthProviderType struct {
@@ -337,8 +343,8 @@ type CreateAuthProviderInput struct {
 	// CreateResourcePolicyId UUID of the resource policy a created user gets. Required when provisioning is create.
 	CreateResourcePolicyId *openapi_types.UUID `json:"create_resource_policy_id,omitempty"`
 
-	// CreateRole The role a created user gets, not above role_cap. Required when provisioning is create.
-	CreateRole *UserRole `json:"create_role,omitempty"`
+	// CreateRole The role a created user gets: user or admin, and admin only when role_cap is admin. Required when provisioning is create.
+	CreateRole *AuthProviderRole `json:"create_role,omitempty"`
 
 	// EmailDomains The email domains of the instance. At most 32 values.
 	EmailDomains *[]string `json:"email_domains,omitempty" validate:"omitnil,max=32"`
@@ -349,8 +355,8 @@ type CreateAuthProviderInput struct {
 	// GroupClaim The name of the claim of the IdP that lists the groups of the user, 1 to 256 characters.
 	GroupClaim *string `json:"group_claim,omitempty" validate:"omitnil,min=1,max=256"`
 
-	// GroupProjectMap Maps a value of the group claim to the UUID of a project. At most 256 entries.
-	GroupProjectMap *map[string]openapi_types.UUID `json:"group_project_map,omitempty" validate:"omitnil,max=256"`
+	// GroupProjects The projects a value of the group claim maps to. At most 256 entries, a pair at most once.
+	GroupProjects *[]AuthProviderGroupProject `json:"group_projects,omitempty" validate:"omitnil,max=256,unique,dive"`
 
 	// Kind The kind: ldap, webhook, oidc or oauth2. The slug password is reserved for the built-in password instance, which exists already, so a create of the kind password is refused with 409.
 	Kind string `json:"kind" validate:"min=1"`
@@ -370,8 +376,8 @@ type CreateAuthProviderInput struct {
 	// RequireSecondFactor Whether the instance requires the second factor. Defaults to false.
 	RequireSecondFactor *bool `json:"require_second_factor,omitempty"`
 
-	// RoleCap The highest role a user of the instance may get. Defaults to user. superadmin is refused.
-	RoleCap *UserRole `json:"role_cap,omitempty"`
+	// RoleCap The highest role a user of the instance may get: user or admin. Defaults to user.
+	RoleCap *AuthProviderRole `json:"role_cap,omitempty"`
 
 	// Secret Any JSON value.
 	Secret *JSON `json:"secret,omitempty"`
@@ -592,8 +598,8 @@ type UpdateAuthProviderInput struct {
 	// CreateResourcePolicyId UUID of the resource policy a created user gets.
 	CreateResourcePolicyId *openapi_types.UUID `json:"create_resource_policy_id,omitempty"`
 
-	// CreateRole The role a created user gets, not above role_cap.
-	CreateRole *UserRole `json:"create_role,omitempty"`
+	// CreateRole The role a created user gets: user or admin, and admin only when role_cap is admin.
+	CreateRole *AuthProviderRole `json:"create_role,omitempty"`
 
 	// EmailDomains The email domains of the instance. Replaces all.
 	EmailDomains *[]string `json:"email_domains,omitempty" validate:"omitnil,max=32"`
@@ -604,8 +610,8 @@ type UpdateAuthProviderInput struct {
 	// GroupClaim The name of the claim of the IdP that lists the groups of the user, 1 to 256 characters. null removes it.
 	GroupClaim patch.Value[string] `json:"group_claim,omitzero" validate:"omitnil,min=1,max=256"`
 
-	// GroupProjectMap Maps a value of the group claim to the UUID of a project. Replaces all. At most 256 entries.
-	GroupProjectMap *map[string]openapi_types.UUID `json:"group_project_map,omitempty" validate:"omitnil,max=256"`
+	// GroupProjects The projects a value of the group claim maps to. Replaces the whole list. At most 256 entries, a pair at most once.
+	GroupProjects *[]AuthProviderGroupProject `json:"group_projects,omitempty" validate:"omitnil,max=256,unique,dive"`
 
 	// Name New name, 1 to 256 characters.
 	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=256"`
@@ -622,8 +628,8 @@ type UpdateAuthProviderInput struct {
 	// RequireSecondFactor Whether the instance requires the second factor.
 	RequireSecondFactor *bool `json:"require_second_factor,omitempty"`
 
-	// RoleCap The highest role a user of the instance may get. superadmin is refused.
-	RoleCap *UserRole `json:"role_cap,omitempty"`
+	// RoleCap The highest role a user of the instance may get: user or admin.
+	RoleCap *AuthProviderRole `json:"role_cap,omitempty"`
 
 	// Secret Any JSON value.
 	Secret *JSON `json:"secret,omitempty"`
@@ -634,9 +640,6 @@ type UpdateAuthProviderInput struct {
 	// TrustEmail Whether the email of the IdP is trusted for the link by email.
 	TrustEmail *bool `json:"trust_email,omitempty"`
 }
-
-// UserRole The system role of a user: SUPERADMIN, ADMIN, USER or MONITOR.
-type UserRole string
 
 // AdminCreateAuthProviderJSONRequestBody defines body for AdminCreateAuthProvider for application/json ContentType.
 type AdminCreateAuthProviderJSONRequestBody = CreateAuthProviderInput

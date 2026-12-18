@@ -10,9 +10,10 @@
 -- auth_providers: one row per login method instance. `kind` is the entity extension name
 -- (BEP-1096, entity kind `auth_provider`) and `settings` and `secret` are the values of that
 -- extension. The policy that core reads is in the common columns. `group_claim` is the name of
--- the claim that lists the groups of the user and `group_project_map` maps a value of that claim
--- to the UUID of a project (`{"<claim value>": "<project id>"}`): core reads them for the
--- membership sync and for the projects of a user it creates. The password instance `password`
+-- the claim that lists the groups of the user; `auth_provider_project_relations` (below) maps a
+-- value of that claim to a project. Core reads them for the membership sync and for the projects
+-- of a user it creates. `role_cap` and `create_role` are `user` or `admin`: a login never gives a
+-- monitor or a superadmin. The password instance `password`
 -- (inserted below) is built in: its slug is reserved, it is never deleted and its kind never
 -- changes. It can be disabled; while it is disabled only a superadmin logs in with it.
 CREATE TABLE public.auth_providers (
@@ -33,7 +34,6 @@ CREATE TABLE public.auth_providers (
     create_role character varying(16),
     create_resource_policy_id uuid,
     group_claim character varying(256),
-    group_project_map jsonb DEFAULT '{}' NOT NULL,
     settings jsonb DEFAULT '{}' NOT NULL,
     secret text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
@@ -46,13 +46,11 @@ CREATE TABLE public.auth_providers (
     CONSTRAINT ck_auth_providers_kind CHECK (kind ~ '^[a-z][a-z0-9_-]*$'),
     CONSTRAINT ck_auth_providers_name CHECK (char_length(name) BETWEEN 1 AND 256),
     CONSTRAINT ck_auth_providers_provisioning CHECK (provisioning IN ('deny', 'reauth_link', 'trusted_email_link', 'create')),
-    CONSTRAINT ck_auth_providers_role_cap CHECK (role_cap IN ('user', 'admin', 'monitor')),
-    CONSTRAINT ck_auth_providers_create_role CHECK (create_role IN ('user', 'admin', 'monitor')),
-    -- create_role is not above role_cap (user, admin, monitor in this order): authprovider.CheckTemplate
-    -- checks it in the domain.
+    CONSTRAINT ck_auth_providers_role_cap CHECK (role_cap IN ('user', 'admin')),
+    CONSTRAINT ck_auth_providers_create_role CHECK (create_role IN ('user', 'admin')),
+    CONSTRAINT ck_auth_providers_create_role_cap CHECK (create_role IS NULL OR role_cap = 'admin' OR create_role = 'user'),
     CONSTRAINT ck_auth_providers_create_template CHECK (provisioning <> 'create' OR (create_domain_id IS NOT NULL AND create_role IS NOT NULL AND create_resource_policy_id IS NOT NULL)),
     CONSTRAINT ck_auth_providers_group_claim CHECK (group_claim IS NULL OR char_length(group_claim) >= 1),
-    CONSTRAINT ck_auth_providers_group_project_map CHECK (jsonb_typeof(group_project_map) = 'object' AND octet_length(group_project_map::text) <= 8192),
     CONSTRAINT ck_auth_providers_settings_object CHECK (jsonb_typeof(settings) = 'object'),
     CONSTRAINT ck_auth_providers_settings_size CHECK (octet_length(settings::text) <= 8192)
 );
@@ -64,6 +62,20 @@ CREATE INDEX ix_auth_providers_name ON public.auth_providers USING btree (name, 
 CREATE INDEX ix_auth_providers_rank ON public.auth_providers USING btree (rank, id);
 CREATE INDEX ix_auth_providers_create_domain_id ON public.auth_providers USING btree (create_domain_id) WHERE create_domain_id IS NOT NULL;
 CREATE INDEX ix_auth_providers_create_resource_policy_id ON public.auth_providers USING btree (create_resource_policy_id) WHERE create_resource_policy_id IS NOT NULL;
+
+-- auth_provider_project_relations: the projects a value of the group claim of an instance maps
+-- to. The membership sync adds a user to the projects of the values the user has.
+CREATE TABLE public.auth_provider_project_relations (
+    auth_provider_id uuid NOT NULL,
+    group_value character varying(256) NOT NULL,
+    project_id uuid NOT NULL,
+    CONSTRAINT pk_auth_provider_project_relations PRIMARY KEY (auth_provider_id, group_value, project_id),
+    CONSTRAINT fk_auth_provider_project_relations_auth_provider_id_auth_providers FOREIGN KEY (auth_provider_id) REFERENCES public.auth_providers(id) ON DELETE CASCADE,
+    CONSTRAINT fk_auth_provider_project_relations_project_id_projects FOREIGN KEY (project_id) REFERENCES public.projects(id) ON DELETE CASCADE,
+    CONSTRAINT ck_auth_provider_project_relations_group_value CHECK (char_length(group_value) >= 1)
+);
+
+CREATE INDEX ix_auth_provider_project_relations_project_id ON public.auth_provider_project_relations USING btree (project_id);
 
 -- user_identities: an external account linked to a user. A user is found by (instance, issuer,
 -- subject), never by email. A user has at most one identity of an instance. An instance with
