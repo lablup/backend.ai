@@ -33,10 +33,10 @@
 #   the body> header are a temporary contract of tools/webhookstub; the Manager webhook kind
 #   defines the real one.
 #
-# Keycloak clients: the redirect URI is $BAI_AUTH_REDIRECT_BASE/* (Keycloak does not match a
+# Keycloak clients: the redirect URI is $BAI_AUTH_REDIRECT_BASE/api/* (Keycloak does not match a
 # wildcard port); the realms use the response_mode the relying party sends, `form_post`
 # included. `up` renders the backchannel logout URL of each client as
-# $BAI_AUTH_MANAGER_URL/v2/auth/redirect/<slug>/backchannel-logout with slug a or b. The
+# $BAI_AUTH_MANAGER_URL/api/v2/auth/redirect/<slug>/backchannel-logout with slug a or b. The
 # Manager must listen on an address the Keycloak container reaches through
 # host.docker.internal: on Linux that is the host-gateway address, not only 127.0.0.1.
 #
@@ -182,7 +182,12 @@ build_stub() {
     *) echo "auth-local: unsupported docker architecture $arch" >&2; exit 1 ;;
   esac
   mkdir -p "$BAI_AUTH_STATE_DIR/bin"
-  CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go -C "$ROOT" build -o "$BAI_AUTH_STATE_DIR/bin/webhookstub" ./tools/webhookstub
+  local bin="$BAI_AUTH_STATE_DIR/bin/webhookstub"
+  CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go -C "$ROOT" build -trimpath -o "$bin.new" ./tools/webhookstub
+  if [ -f "$bin" ] && ! cmp -s "$bin.new" "$bin"; then
+    add_recreate webhook
+  fi
+  mv "$bin.new" "$bin"
 }
 
 make_certs() {
@@ -260,7 +265,7 @@ cmd_down() {
     echo "auth-local: not deleting $dir: no $MARKER marker or unsafe path" >&2
     return 0
   fi
-  for file in bin/webhookstub certs/ldap.crt certs/ldap.key certs/dhparam.pem realms/realm-bai-a.json realms/realm-bai-b.json; do
+  for file in bin/webhookstub bin/webhookstub.new certs/ldap.crt certs/ldap.key certs/dhparam.pem realms/realm-bai-a.json realms/realm-bai-b.json; do
     rm -f "${dir:?}/$file"
   done
   rmdir "$dir/bin" "$dir/certs" "$dir/realms" 2>/dev/null || true

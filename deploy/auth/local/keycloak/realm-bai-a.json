@@ -18,7 +18,7 @@
       "implicitFlowEnabled": false,
       "serviceAccountsEnabled": false,
       "redirectUris": [
-        "__REDIRECT_BASE__/*"
+        "__REDIRECT_BASE__/api/*"
       ],
       "webOrigins": [
         "+"
@@ -26,7 +26,7 @@
       "frontchannelLogout": false,
       "attributes": {
         "post.logout.redirect.uris": "+",
-        "backchannel.logout.url": "__MANAGER_URL__/v2/auth/redirect/a/backchannel-logout",
+        "backchannel.logout.url": "__MANAGER_URL__/api/v2/auth/redirect/a/backchannel-logout",
         "backchannel.logout.session.required": "true",
         "backchannel.logout.revoke.offline.tokens": "false",
         "use.refresh.tokens": "true"
@@ -57,7 +57,7 @@
       "implicitFlowEnabled": false,
       "serviceAccountsEnabled": false,
       "redirectUris": [
-        "__REDIRECT_BASE__/*"
+        "__REDIRECT_BASE__/api/*"
       ],
       "webOrigins": [
         "+"
