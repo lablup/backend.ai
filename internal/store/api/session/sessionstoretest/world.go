@@ -156,8 +156,8 @@ func (w *World) Agent(t *testing.T, group uuid.UUID, arch string, capacity map[u
 func (w *World) GPUAgent(t *testing.T, group uuid.UUID, devices int, memory string) uuid.UUID {
 	t.Helper()
 	id := w.Agent(t, group, "x86_64", map[uuid.UUID]string{w.CPU: "64"})
-	w.Exec(t, `INSERT INTO agent_resources (agent_id, resource_slot_type_id, capacity, device_count, device_memory)
-		VALUES (@p1, @p2, @p3::numeric * @p4::numeric, @p3, @p4)`, pgx.NamedArgs{"p1": id, "p2": w.CudaMem, "p3": devices, "p4": memory})
+	w.Exec(t, `INSERT INTO agent_resources (agent_id, resource_slot_type_id, capacity, device_count, device_memory, device_shareable)
+		VALUES (@p1, @p2, @p3::numeric * @p4::numeric, @p3, @p4, @p3)`, pgx.NamedArgs{"p1": id, "p2": w.CudaMem, "p3": devices, "p4": memory})
 	return id
 }
 

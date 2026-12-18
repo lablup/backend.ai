@@ -87,6 +87,13 @@ func TestReportValidate(t *testing.T) {
 	if err := noName.Validate(); !errors.Is(err, errcode.InvalidInput) {
 		t.Fatalf("a report with no name = %v, want InvalidInput", err)
 	}
+	for name, shareable := range map[string]int32{"negative": -1, "over the count": 3} {
+		bad := ok
+		bad.Capacities = []agent.Capacity{{SlotName: "cuda.mem", Capacity: "1", Devices: &agent.Devices{Count: 2, Memory: "1", Shareable: shareable}}}
+		if err := bad.Validate(); !errors.Is(err, errcode.InvalidInput) {
+			t.Errorf("shareable devices %s = %v, want InvalidInput", name, err)
+		}
+	}
 }
 
 func timeNow() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }

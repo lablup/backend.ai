@@ -200,7 +200,7 @@ func (r *Runtime) preparedReport(l *listers, rep session.KernelReport) (session.
 		}
 	}
 	rep.State = session.ObservedPrepared
-	if id, err := parseAgent(rec.AgentID); err == nil {
+	if id, err := parseAgent(secret.Annotations[AnnotationAgent]); err == nil {
 		rep.AgentID = &id
 	}
 	return rep, nil

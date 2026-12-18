@@ -30,22 +30,25 @@ func TestTheCacheKeepsNoManagedFields(t *testing.T) {
 	}
 }
 
-func TestAResourceSliceKeepsItsPoolAndTheNamesAndCapacitiesOfItsDevices(t *testing.T) {
-	node := "n"
+func TestAResourceSliceKeepsItsPoolAndTheNamesCapacitiesAttributesAndSharingOfItsDevices(t *testing.T) {
+	node, shared := "n", true
 	got, err := Transform(&resourcev1.ResourceSlice{Spec: resourcev1.ResourceSliceSpec{
 		Driver: "gpu.nvidia.com", NodeName: &node, Pool: resourcev1.ResourcePool{Name: "pool", Generation: 3, ResourceSliceCount: 2},
 		Devices: []resourcev1.Device{{
 			Name: "d0", Attributes: map[resourcev1.QualifiedName]resourcev1.DeviceAttribute{"a": {}},
-			Capacity: map[resourcev1.QualifiedName]resourcev1.DeviceCapacity{"memory": {Value: resource.MustParse("1Gi")}},
+			Capacity:                 map[resourcev1.QualifiedName]resourcev1.DeviceCapacity{"memory": {Value: resource.MustParse("1Gi")}},
+			AllowMultipleAllocations: &shared,
+			Taints:                   []resourcev1.DeviceTaint{{Key: "k"}},
 		}},
 	}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := got.(*resourcev1.ResourceSlice)
-	if s.Spec.Pool.Name != "pool" || s.Spec.Pool.Generation != 3 || len(s.Spec.Devices) != 1 || s.Spec.Devices[0].Attributes != nil ||
+	if s.Spec.Pool.Name != "pool" || s.Spec.Pool.Generation != 3 || len(s.Spec.Devices) != 1 || len(s.Spec.Devices[0].Attributes) != 1 || len(s.Spec.Devices[0].Taints) != 0 ||
+		s.Spec.Devices[0].AllowMultipleAllocations == nil || !*s.Spec.Devices[0].AllowMultipleAllocations ||
 		quantity(s.Spec.Devices[0].Capacity["memory"]) != 1<<30 {
-		t.Errorf("slice = %+v, want the pool, the devices without attributes and their capacities", s.Spec)
+		t.Errorf("slice = %+v, want the pool and the devices with their capacities, attributes and sharing, no taints", s.Spec)
 	}
 }
 

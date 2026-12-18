@@ -17,16 +17,22 @@
 //     runtime assembles its `.dockerconfigjson` from the login: one entry keyed by the host, or
 //     by `https://index.docker.io/v1/` for Docker Hub; the store gives the whole URL for a URL with
 //     no host, and a bare `docker.io` is Docker Hub too), a ResourceClaim for the GPU
-//     (`cuda.mem`: an ExactCount request of the devices of KernelRequest.CudaDevices, or one
-//     device with a capacity request of the memory of the slot, which Options.GPUMemoryCapacity
-//     names), a PodGroup named by the session id for a session of several kernels (gang minCount =
+//     (`cuda.mem`: an ExactCount request of the devices of KernelRequest.CudaDevices, each of the
+//     memory of the device of the agent (a selector) and with that whole capacity requested, or one
+//     device that can be shared (`allowMultipleAllocations`) with a capacity request of the memory of
+//     the slot, which Options.GPUMemoryCapacity names; whole devices without
+//     KernelRequest.CudaDeviceMemory are rejected), a PodGroup named by the session id for a session of several kernels (gang minCount =
 //     the kernel count), and last the environ Secret `env-<kernel id>`, which holds the environ
 //     and the bootstrap script, is immutable, and records the objects the kernel needs. The environ
-//     key `bootstrap.sh` is the key of the bootstrap script and is Rejected.
+//     key `bootstrap.sh` is the key of the bootstrap script and is Rejected. PrepareKernel can be
+//     repeated: the agent (an annotation) and the pull Secret of the record are no part of the
+//     hash of the environ Secret, a ResourceClaim with another spec is replaced while no device
+//     is allocated to it, and an environ Secret with another hash is deleted and created again
+//     until CreateKernel.
 //   - CreateKernel: a Pod for an interactive kernel, a Job (backoffLimit 0) for a batch kernel
 //     (a kernel with a startup command), both named by the kernel id. It first marks the environ
 //     Secret as created, so a kernel whose Pod or Job is gone is observed absent, not prepared.
-//   - TerminateKernel: deletes the Pod, the Job, the ResourceClaim, the PodGroup of the session
+//   - TerminateKernel: deletes the Job, the Pod, the ResourceClaim, the PodGroup of the session
 //     and the environ Secret last. An absent object is success.
 //
 // Observe answers from a cache that the routine of Runtime.Routine fills with informers on the
@@ -46,6 +52,11 @@
 // environ by reference to the environ Secret.
 //
 // Nodes reports the `cuda.mem` capacity of a node as the sum of the memory capacity of the
-// devices its ResourceSlices publish, with the device count and the memory of the smallest
-// device; a node without such devices reports no GPU slot.
+// devices its ResourceSlices publish (those with the memory capacity and the attributes of
+// Options.GPUDeviceAttributes), with the device count, the memory of the smallest device and the
+// number of devices that can be shared, counting only the devices of the smallest memory of the
+// node (a request of whole devices selects devices of the device memory of the agent, so a larger
+// device stays out); a node without such devices reports no GPU slot. The selectors of the claims
+// hold the driver and the attributes of Options.GPUDeviceAttributes too, so Options.GPUDriver must
+// be the driver of the devices of the DeviceClass.
 package kubernetes

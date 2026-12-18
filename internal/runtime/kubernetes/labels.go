@@ -15,6 +15,9 @@ const (
 	AnnotationHash    = "backend.ai/spec-hash"
 	// AnnotationPrepared is the JSON of the objects an environ Secret stands for.
 	AnnotationPrepared = "backend.ai/prepared"
+	// AnnotationAgent is the agent the last PrepareKernel of the kernel named. It is not part of
+	// the hash of the environ Secret.
+	AnnotationAgent = "backend.ai/agent"
 	// AnnotationCreated marks an environ Secret whose Pod or Job CreateKernel has asked for.
 	AnnotationCreated = "backend.ai/created"
 )

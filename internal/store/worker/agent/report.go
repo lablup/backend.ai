@@ -173,7 +173,7 @@ func (s *Store) applyCapacities(ctx context.Context, tx pgx.Tx, id entity.AgentI
 		names[i] = c.SlotName
 		slots[i] = capacityRow{SlotName: c.SlotName, Capacity: c.Capacity}
 		if c.Devices != nil {
-			slots[i].DeviceCount, slots[i].DeviceMemory = &c.Devices.Count, &c.Devices.Memory
+			slots[i].DeviceCount, slots[i].DeviceMemory, slots[i].DeviceShareable = &c.Devices.Count, &c.Devices.Memory, &c.Devices.Shareable
 		}
 	}
 	unknown, err := s.q.UnknownSlotNames(ctx, tx, names)
@@ -196,10 +196,11 @@ func (s *Store) applyCapacities(ctx context.Context, tx pgx.Tx, id entity.AgentI
 
 // capacityRow is a row of the capacities JSON of UpsertAgentCapacities.
 type capacityRow struct {
-	SlotName     string  `json:"slot_name"`
-	Capacity     string  `json:"capacity"`
-	DeviceCount  *int32  `json:"device_count"`
-	DeviceMemory *string `json:"device_memory"`
+	SlotName        string  `json:"slot_name"`
+	Capacity        string  `json:"capacity"`
+	DeviceCount     *int32  `json:"device_count"`
+	DeviceMemory    *string `json:"device_memory"`
+	DeviceShareable *int32  `json:"device_shareable"`
 }
 
 // applyImages applies the image list of a report. The relation of an image keeps the time of

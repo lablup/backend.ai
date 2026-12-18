@@ -20,13 +20,14 @@ type deviceRow struct {
 	capacity string
 	count    *int32
 	memory   *string
+	shared   *int32
 }
 
 // readDeviceRow reads the capacity and the devices of a slot of the only agent, found false for a
 // slot with no row.
 func (f *environmentFixture) readDeviceRow(t *testing.T, slot string) (row deviceRow, found bool) {
 	t.Helper()
-	rows, err := f.pool.Query(t.Context(), `SELECT r.capacity::text, r.device_count, r.device_memory::text
+	rows, err := f.pool.Query(t.Context(), `SELECT r.capacity::text, r.device_count, r.device_memory::text, r.device_shareable
 		FROM agent_resources r JOIN resource_slot_types t ON t.id = r.resource_slot_type_id WHERE t.slot_name = $1`, slot)
 	if err != nil {
 		t.Fatal(err)
@@ -35,7 +36,7 @@ func (f *environmentFixture) readDeviceRow(t *testing.T, slot string) (row devic
 	if !rows.Next() {
 		return deviceRow{}, false
 	}
-	if err := rows.Scan(&row.capacity, &row.count, &row.memory); err != nil {
+	if err := rows.Scan(&row.capacity, &row.count, &row.memory, &row.shared); err != nil {
 		t.Fatal(err)
 	}
 	return row, true
@@ -48,7 +49,7 @@ func TestAReportStoresTheDevicesOfTheGPUSlot(t *testing.T) {
 	r := f.report(time.Now())
 	r.Capacities = []agent.Capacity{
 		{SlotName: "cpu", Capacity: "8"},
-		{SlotName: "cuda.mem", Capacity: "171798691840", Devices: &agent.Devices{Count: 3, Memory: "42949672960"}},
+		{SlotName: "cuda.mem", Capacity: "171798691840", Devices: &agent.Devices{Count: 3, Memory: "42949672960", Shareable: 2}},
 	}
 	if _, err := f.agents.ReportFromEnvironment(t.Context(), f.write(l), r); err != nil {
 		t.Fatal(err)
@@ -56,6 +57,9 @@ func TestAReportStoresTheDevicesOfTheGPUSlot(t *testing.T) {
 	row, found := f.readDeviceRow(t, "cuda.mem")
 	if !found || row.capacity != "171798691840.000000" || row.count == nil || *row.count != 3 || row.memory == nil || *row.memory != "42949672960.000000" {
 		t.Errorf("cuda.mem = %+v, %v, want the capacity with 3 devices of 40 GiB", row, found)
+	}
+	if row.shared == nil || *row.shared != 2 {
+		t.Errorf("shareable devices = %v, want 2", row.shared)
 	}
 	if cpu, _ := f.readDeviceRow(t, "cpu"); cpu.count != nil {
 		t.Error("cpu has devices")

@@ -211,6 +211,7 @@ const (
 	AgentResourcesCreatedAt                                            Col[time.Time]                           = "agent_resources.created_at"
 	AgentResourcesDeviceCount                                          Col[int32]                               = "agent_resources.device_count"
 	AgentResourcesDeviceMemory                                         Col[pgtype.Numeric]                      = "agent_resources.device_memory"
+	AgentResourcesDeviceShareable                                      Col[int32]                               = "agent_resources.device_shareable"
 	AgentResourcesID                                                   Col[uuid.UUID]                           = "agent_resources.id"
 	AgentResourcesPrereserved                                          Col[pgtype.Numeric]                      = "agent_resources.prereserved"
 	AgentResourcesReserved                                             Col[pgtype.Numeric]                      = "agent_resources.reserved"
