@@ -16,7 +16,7 @@ import (
 //
 // The routes are mounted with httpctx.Middleware. A handler reads the login-start cookie
 // (`StartCookieName`) with httpctx.Cookie, issues the session cookie and expires the login-start
-// cookie in one response with httpctx.SetCookie and the constructors of cookie.go, and gives a redirect
+// cookie in one response with httpctx.SetCookie with the constructors of cookie.go (ExpiredSessionCookie, ExpiredStartCookie), and gives a redirect
 // plugin the raw httpctx.Query and httpctx.PostForm.
 type Handler struct{}
 

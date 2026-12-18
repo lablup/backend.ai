@@ -70,11 +70,6 @@ func SetCookie(ctx context.Context, c *http.Cookie) error {
 	return nil
 }
 
-// ExpireCookie adds a Set-Cookie header that deletes the cookie of name at path.
-func ExpireCookie(ctx context.Context, name, path string) error {
-	return SetCookie(ctx, &http.Cookie{Name: name, Path: path, MaxAge: -1, Value: ""})
-}
-
 // Query returns the raw query of the request: every parameter, declared in the API schema or not.
 func Query(ctx context.Context) (url.Values, error) {
 	v, err := from(ctx)

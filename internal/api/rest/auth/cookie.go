@@ -15,7 +15,7 @@ const (
 	// StartCookieName is the login-start cookie that binds a login to its browser (BEP-1101).
 	StartCookieName = "bai_login_start"
 	// StartCookiePath is the path of the auth API below the `/api` prefix, so the cookie goes to
-	// no other route.
+	// no other route. The manager app test checks it is the API prefix and `/v2/auth`.
 	StartCookiePath = "/api/v2/auth"
 )
 

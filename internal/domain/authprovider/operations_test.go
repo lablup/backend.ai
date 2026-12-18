@@ -1,9 +1,11 @@
 package authprovider_test
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/lablup/backend.ai/internal/domain/authprovider"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
 
@@ -53,15 +55,27 @@ func TestTheBuiltinPasswordInstanceIsProtected(t *testing.T) {
 
 func TestTheCreatedRoleIsNotAboveTheCap(t *testing.T) {
 	for _, tc := range []struct {
-		role, roleCap string
-		ok            bool
+		provisioning, role, roleCap string
+		ok                          bool
 	}{
-		{"", "user", true}, {"", "admin", true}, {"user", "user", true}, {"user", "admin", true}, {"admin", "admin", true},
-		{"admin", "user", false}, {"monitor", "admin", false}, {"admin", "monitor", false},
-		{"superadmin", "admin", false}, {"user", "superadmin", false},
+		{"deny", "", "user", true}, {"reauth_link", "", "admin", true},
+		{"create", "user", "user", true}, {"create", "user", "admin", true}, {"create", "admin", "admin", true},
+		{"create", "", "user", false}, {"create", "admin", "user", false},
+		{"deny", "admin", "user", false}, {"create", "monitor", "admin", false},
+		{"create", "superadmin", "admin", false}, {"create", "user", "monitor", false},
 	} {
-		if err := authprovider.CheckTemplate(tc.role, tc.roleCap); (err == nil) != tc.ok {
-			t.Errorf("CheckTemplate(%s, %s) = %v, want ok %v", tc.role, tc.roleCap, err, tc.ok)
+		if err := authprovider.CheckTemplate(errcode.Create, tc.provisioning, tc.role, tc.roleCap); (err == nil) != tc.ok {
+			t.Errorf("CheckTemplate(%s, %q, %s) = %v, want ok %v", tc.provisioning, tc.role, tc.roleCap, err, tc.ok)
+		}
+	}
+}
+
+func TestACreateTemplateWithNoRoleIsBadRequestForTheOperation(t *testing.T) {
+	for _, op := range []errcode.Operation{errcode.Create, errcode.Update} {
+		err := authprovider.CheckTemplate(op, "create", "", "user")
+		var ec *errcode.Error
+		if !errors.As(err, &ec) || ec.Kind != errcode.InvalidInput || ec.Operation != op {
+			t.Errorf("operation %s: err = %v, want invalid input of that operation", op, err)
 		}
 	}
 }

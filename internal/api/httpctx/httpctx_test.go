@@ -22,7 +22,7 @@ func TestAHandlerReadsACookieAndSetsSeveral(t *testing.T) {
 		if err := httpctx.SetCookie(r.Context(), &http.Cookie{Name: "session", Value: "s1", Path: "/", HttpOnly: true}); err != nil {
 			t.Error(err)
 		}
-		if err := httpctx.ExpireCookie(r.Context(), "start", "/api/v2/auth"); err != nil {
+		if err := httpctx.SetCookie(r.Context(), &http.Cookie{Name: "start", Path: "/api/v2/auth", MaxAge: -1}); err != nil {
 			t.Error(err)
 		}
 		w.WriteHeader(http.StatusNoContent)
