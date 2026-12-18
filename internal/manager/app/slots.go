@@ -191,6 +191,7 @@ func newSlots() []slot {
 		&storageVolumeSlot{},
 		&systemSessionEnvironSlot{},
 		&userFairShareSlot{},
+		&userIdentitySlot{},
 		&userSlot{},
 		&userTokenSlot{},
 		&userUsageBucketSlot{},

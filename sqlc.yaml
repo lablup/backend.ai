@@ -693,6 +693,8 @@ sql:
   # - {<<: *store, queries: internal/store/api/userfairshare/queries.sql, gen: {go: {<<: *go, out: internal/store/api/userfairshare/internal/sqlgen}}}
   # user
   # - {<<: *store, queries: internal/store/api/user/queries.sql, gen: {go: {<<: *go, out: internal/store/api/user/internal/sqlgen}}}
+  # useridentity
+  - {<<: *store, queries: internal/store/api/useridentity/queries.sql, gen: {go: {<<: *go, out: internal/store/api/useridentity/internal/sqlgen}}}
   # usertoken
   - {<<: *store, queries: internal/store/api/usertoken/queries.sql, gen: {go: {<<: *go, out: internal/store/api/usertoken/internal/sqlgen}}}
   # userusagebucket
