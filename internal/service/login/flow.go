@@ -315,6 +315,9 @@ func (f *Flow) advance(ctx context.Context, p pending) (login.Result, error) {
 	if err != nil {
 		return login.Result{}, internal(p.op, err)
 	}
+	if done.UserGone {
+		return login.Result{}, login.Unauthorized(p.op)
+	}
 	if !done.Created {
 		return f.stepResult(ctx, p, login.StatusSessionLimit, done.Sessions)
 	}

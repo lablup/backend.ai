@@ -45,7 +45,7 @@ func TestNewHandlerServesAnOpenPathWithoutAuthentication(t *testing.T) {
 		storage:   &storagegroupstore.Store{},
 		slots:     []slot{openSlot{}},
 	}
-	h, err := newHandler(st, denyAll{}, nil, resolver.Options{})
+	h, err := newHandler(st, denyAll{}, serving{}, resolver.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func TestNewHandlerServesTheManagerVersionWithoutLogin(t *testing.T) {
 		storage:   &storagegroupstore.Store{},
 		slots:     []slot{&managerSlot{info: buildinfo.Info{Version: "v2-1.2.3", Commit: "abc123"}}},
 	}
-	h, err := newHandler(st, denyAll{}, nil, resolver.Options{})
+	h, err := newHandler(st, denyAll{}, serving{}, resolver.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

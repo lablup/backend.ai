@@ -133,7 +133,11 @@ func TestTheBearerHeaderPicksTheBearerAuthenticator(t *testing.T) {
 
 func TestOriginCheck(t *testing.T) {
 	reached := false
-	h := middleware.OriginCheck(func(r *http.Request) bool { return r.URL.Path == "/callback" })(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+	trusted, err := middleware.TrustedOrigins([]string{"https://webui.example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := middleware.OriginCheck(func(r *http.Request) bool { return r.URL.Path == "/callback" }, trusted)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		reached = true
 	}))
 	for _, tc := range []struct {
@@ -147,6 +151,7 @@ func TestOriginCheck(t *testing.T) {
 		{"other origin read", http.MethodGet, "/x", "http://evil.example", "", true, false, http.StatusOK},
 		{"other origin write with bearer", http.MethodPost, "/x", "http://evil.example", "", true, true, http.StatusOK},
 		{"other origin write without cookie (login CSRF)", http.MethodPost, "/x", "http://evil.example", "", false, false, http.StatusForbidden},
+		{"trusted origin write", http.MethodPost, "/x", "https://webui.example.com", "", false, false, http.StatusOK},
 		{"callback", http.MethodPost, "/callback", "http://evil.example", "", true, false, http.StatusOK},
 		{"not a browser", http.MethodPost, "/x", "", "", true, false, http.StatusOK},
 	} {
@@ -222,5 +227,16 @@ func TestABodyThatIsNotJSONIsRejected(t *testing.T) {
 		if rec.Code != tc.want {
 			t.Errorf("%s: status = %d, want %d", tc.name, rec.Code, tc.want)
 		}
+	}
+}
+
+func TestTrustedOriginsRejectsWhatIsNotAnOrigin(t *testing.T) {
+	for _, o := range []string{"*", "https://*.example.com", "https://webui.example.com/app", "https://webui.example.com/", "webui.example.com", "ftp://example.com", "https://u@example.com", "https://example.com?x=1"} {
+		if _, err := middleware.TrustedOrigins([]string{o}); err == nil {
+			t.Errorf("%q was accepted", o)
+		}
+	}
+	if _, err := middleware.TrustedOrigins([]string{"https://webui.example.com", "http://localhost:8080"}); err != nil {
+		t.Errorf("a valid list: %v", err)
 	}
 }

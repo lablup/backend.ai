@@ -103,8 +103,8 @@ WHERE s.user_id = @user_id AND s.status = 'active' AND s.expires_at > @now
 ORDER BY s.created_at DESC, s.id DESC;
 
 -- name: CreateLoginSession :exec
-INSERT INTO login_sessions (user_id, token_hash, expires_at, auth_provider_id, client_ip)
-VALUES (@user_id, @token_hash, @expires_at, @auth_provider_id, sqlc.narg(client_ip)::inet);
+INSERT INTO login_sessions (user_id, token_hash, created_at, expires_at, auth_provider_id, client_ip)
+VALUES (@user_id, @token_hash, @created_at, @expires_at, @auth_provider_id, sqlc.narg(client_ip)::inet);
 
 -- name: RevokeLoginSessionByToken :many
 UPDATE login_sessions

@@ -332,3 +332,13 @@ func TestOfTwoContinuesOfOneChallengeOnlyOneSucceeds(t *testing.T) {
 		t.Fatalf("%d continues succeeded, want 1", succeeded.Load())
 	}
 }
+
+func TestAUserWhoIsGoneAtTheEndOfTheLoginIs401(t *testing.T) {
+	w := newWorld(t)
+	w.addUser(t, "alice", "secret", nil)
+	w.store.userGone = true
+	_, err := w.flow.Login(w.ctx(), login.Input{Slug: "password", Username: "alice", Password: "secret"})
+	if kindOf(t, err) != errcode.Unauthorized {
+		t.Fatalf("kind = %q, want unauthorized (%v)", kindOf(t, err), err)
+	}
+}

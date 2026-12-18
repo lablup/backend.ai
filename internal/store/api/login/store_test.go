@@ -337,3 +337,14 @@ func TestAPasswordChangeWritesNoHistoryRowOfItsOwn(t *testing.T) {
 		t.Errorf("update_user audit entries = %d, %v; want 1", entries, err)
 	}
 }
+
+func TestCompleteOfAUserWhoIsGoneWritesNothing(t *testing.T) {
+	s, _ := newStore(t)
+	inst := provider(t, s)
+	now := time.Now()
+	gone := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
+	done, err := s.Complete(requestCtx(t), login.Completion{UserID: gone, ProviderID: inst.ID, Now: now, SessionTokenHash: secret(t), SessionExpiresAt: now.Add(time.Hour)})
+	if err != nil || !done.UserGone || done.Created {
+		t.Fatalf("complete = %+v, %v; want UserGone", done, err)
+	}
+}

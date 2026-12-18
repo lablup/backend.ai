@@ -174,10 +174,10 @@ func (h *Handler) Logout(ctx context.Context, _ gen.LogoutRequestObject) (gen.Lo
 		return nil, err
 	}
 	url, err := h.ops.Logout(ctx, session)
-	if err != nil {
-		return nil, err
+	if cookieErr := httpctx.SetCookie(ctx, ExpiredSessionCookie()); cookieErr != nil {
+		return nil, cookieErr
 	}
-	if err := httpctx.SetCookie(ctx, ExpiredSessionCookie()); err != nil {
+	if err != nil {
 		return nil, err
 	}
 	var logoutURL *string

@@ -58,6 +58,8 @@ type fakeStore struct {
 	sessions   []*session
 	history    []login.History
 	now        func() time.Time
+	// userGone makes Complete answer that the user no longer exists.
+	userGone bool
 }
 
 type challengeRow struct {
@@ -184,6 +186,9 @@ func (s *fakeStore) activeOf(user entity.UserID, now time.Time) []*session {
 func (s *fakeStore) Complete(_ context.Context, c login.Completion) (login.Completed, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.userGone {
+		return login.Completed{UserGone: true}, nil
+	}
 	var facts *login.Facts
 	for i := range s.users {
 		if s.users[i].facts.ID == c.UserID {

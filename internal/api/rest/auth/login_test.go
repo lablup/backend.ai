@@ -195,8 +195,12 @@ func TestLogoutExpiresTheSessionCookie(t *testing.T) {
 		t.Errorf("body = %s", rec.Body)
 	}
 	ops = &fakeOps{err: errcode.NewSystem(login.ErrorDomain, errcode.SoftDelete, errcode.Unauthorized)}
-	if rec := post(ops, "/logout", ""); rec.Code != http.StatusUnauthorized {
-		t.Errorf("a logout with no session: status = %d", rec.Code)
+	rec = post(ops, "/logout", "", &http.Cookie{Name: authrest.SessionCookieName, Value: "revoked"})
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("a logout of a revoked session: status = %d", rec.Code)
+	}
+	if c := cookieNamed(rec, authrest.SessionCookieName); c == nil || c.MaxAge >= 0 {
+		t.Errorf("the session cookie is not expired on an error: %+v", c)
 	}
 }
 

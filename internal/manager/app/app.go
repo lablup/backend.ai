@@ -65,6 +65,9 @@ type Options struct {
 	// MetricStoreURL is the address of the Prometheus query API a metric preset runs against,
 	// such as http://prometheus:9090. Empty means a metric preset run fails as not configured.
 	MetricStoreURL string
+	// TrustedOrigins are the origins (scheme://host[:port], no `*`, no path) of a WebUI served
+	// from another host whose write requests the server accepts (BEP-1093).
+	TrustedOrigins []string
 	// StorageProxies names the Storage Proxies and their file token keys. Empty means the
 	// issue of a file token is not implemented.
 	StorageProxies vfolderservice.Config
@@ -85,6 +88,7 @@ type Completed struct {
 	extReloadInterval time.Duration
 	authenticator     middleware.Authenticator
 	lastUsedInterval  time.Duration
+	origin            *http.CrossOriginProtection
 	secrets           *secret.Pool
 	metrics           metricpresetservice.MetricStore
 	storageProxies    *vfolderservice.Registry
@@ -140,6 +144,10 @@ func (o Options) Complete() (Completed, error) {
 		}
 		metrics = prometheus
 	}
+	origin, err := middleware.TrustedOrigins(o.TrustedOrigins)
+	if err != nil {
+		return Completed{}, err
+	}
 	proxies, err := vfolderservice.NewRegistry(o.StorageProxies)
 	if err != nil {
 		return Completed{}, err
@@ -166,6 +174,7 @@ func (o Options) Complete() (Completed, error) {
 		extReloadInterval: o.EntityExtensionReloadInterval,
 		authenticator:     o.Authenticator,
 		lastUsedInterval:  o.LastUsedInterval,
+		origin:            origin,
 		secrets:           secrets,
 		metrics:           metrics,
 		storageProxies:    proxies,
@@ -197,6 +206,8 @@ type Server struct {
 	auth    middleware.Authenticator
 	// lastUsedInterval is the shortest time between two records of the last use of a user token.
 	lastUsedInterval time.Duration
+	// origin is the cross-origin protection of the write requests.
+	origin *http.CrossOriginProtection
 	// nodeWait is the wait of the GraphQL node loaders.
 	nodeWait time.Duration
 	// secrets encrypts and decrypts the secret columns of the stores.
@@ -236,6 +247,7 @@ func New(ctx context.Context, c Completed) (*Server, error) {
 		reader:            newPositionReader(pools, writePositions),
 		auth:              c.authenticator,
 		lastUsedInterval:  c.lastUsedInterval,
+		origin:            c.origin,
 		nodeWait:          c.nodeWait,
 		secrets:           c.secrets,
 		metrics:           c.metrics,
@@ -317,7 +329,7 @@ func (s *Server) Start(ctx context.Context) error {
 			return fmt.Errorf("build the authenticator: %w", err)
 		}
 	}
-	s.handler, err = newHandler(s.stores, auth, s.reader, resolver.Options{NodeWait: s.nodeWait})
+	s.handler, err = newHandler(s.stores, auth, serving{positions: s.reader, origin: s.origin}, resolver.Options{NodeWait: s.nodeWait})
 	if err != nil {
 		return fmt.Errorf("build the handler: %w", err)
 	}

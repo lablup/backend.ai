@@ -99,13 +99,14 @@ func (q *Queries) CreateLoginChallenge(ctx context.Context, db DBTX, arg CreateL
 }
 
 const createLoginSession = `-- name: CreateLoginSession :exec
-INSERT INTO login_sessions (user_id, token_hash, expires_at, auth_provider_id, client_ip)
-VALUES ($1, $2, $3, $4, $5::inet)
+INSERT INTO login_sessions (user_id, token_hash, created_at, expires_at, auth_provider_id, client_ip)
+VALUES ($1, $2, $3, $4, $5, $6::inet)
 `
 
 type CreateLoginSessionParams struct {
 	UserID         entity.UserID
 	TokenHash      []byte
+	CreatedAt      pgtype.Timestamptz
 	ExpiresAt      pgtype.Timestamptz
 	AuthProviderID *entity.AuthProviderID
 	ClientIp       *netip.Addr
@@ -115,6 +116,7 @@ func (q *Queries) CreateLoginSession(ctx context.Context, db DBTX, arg CreateLog
 	_, err := db.Exec(ctx, createLoginSession,
 		arg.UserID,
 		arg.TokenHash,
+		arg.CreatedAt,
 		arg.ExpiresAt,
 		arg.AuthProviderID,
 		arg.ClientIp,

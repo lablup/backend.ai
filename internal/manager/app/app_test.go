@@ -327,3 +327,19 @@ func TestNodeWait(t *testing.T) {
 		t.Errorf("flag = %+v, %v", o, err)
 	}
 }
+
+func TestTrustedOrigins(t *testing.T) {
+	pg := db.Options{URL: unreachableURL}
+	if _, err := (app.Options{Postgres: pg, TrustedOrigins: []string{"https://webui.example.com"}}).Complete(); err != nil {
+		t.Errorf("Complete() with a trusted origin: %v", err)
+	}
+	for _, o := range []string{"*", "https://webui.example.com/app", "webui.example.com"} {
+		if _, err := (app.Options{Postgres: pg, TrustedOrigins: []string{o}}).Complete(); err == nil {
+			t.Errorf("Complete() accepted %q", o)
+		}
+	}
+	got, err := app.ParseOptions([]string{"-trusted-origin", "https://a.example.com,https://b.example.com,http://localhost:8080"})
+	if err != nil || len(got.TrustedOrigins) != 3 {
+		t.Errorf("flags = %+v, %v", got, err)
+	}
+}

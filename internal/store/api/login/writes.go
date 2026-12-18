@@ -9,7 +9,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/login"
 	"github.com/lablup/backend.ai/internal/domain/user"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
@@ -176,8 +175,11 @@ type completion struct {
 
 // Record names the user of the login and, for a new password, the update of the user: the entry of
 // the change of the user a login made.
-func (w completion) Record(login.Completed) pipeline.LoginRecord {
+func (w completion) Record(v login.Completed) pipeline.LoginRecord {
 	rec := pipeline.LoginRecord{User: w.c.UserID}
+	if v.UserGone {
+		return pipeline.LoginRecord{}
+	}
 	if w.c.NewPasswordHash != nil {
 		rec.Audits = []pipeline.LoginAudit{{
 			Operation: user.UpdateOperation().Operation,
@@ -197,7 +199,7 @@ func (w completion) Write(ctx context.Context, tx pgx.Tx) (login.Completed, erro
 		return login.Completed{}, err
 	}
 	if len(locked) == 0 {
-		return login.Completed{}, login.Unauthorized(errcode.Create)
+		return login.Completed{UserGone: true}, nil
 	}
 	user := locked[0]
 	policies, err := s.policies(ctx, tx)
@@ -243,7 +245,7 @@ func (w completion) Write(ctx context.Context, tx pgx.Tx) (login.Completed, erro
 	}
 	provider := c.ProviderID
 	err = q.CreateLoginSession(ctx, tx, sqlgen.CreateLoginSessionParams{
-		UserID: c.UserID, TokenHash: c.SessionTokenHash, ExpiresAt: timestamp(c.SessionExpiresAt), AuthProviderID: &provider, ClientIp: inet(c.ClientIP),
+		UserID: c.UserID, TokenHash: c.SessionTokenHash, CreatedAt: timestamp(c.Now), ExpiresAt: timestamp(c.SessionExpiresAt), AuthProviderID: &provider, ClientIp: inet(c.ClientIP),
 	})
 	if err != nil {
 		return login.Completed{}, err

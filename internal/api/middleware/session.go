@@ -2,9 +2,12 @@ package middleware
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"mime"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
@@ -54,7 +57,7 @@ func invalidSession() error {
 func (a *SessionAuthenticator) Authenticate(r *http.Request) (requestctx.ActorUser, error) {
 	c, err := r.Cookie(a.cookieName)
 	if err != nil {
-		return requestctx.ActorUser{}, invalidSession()
+		return requestctx.ActorUser{}, errcode.NewSystem("auth", "authenticate", errcode.Unauthorized).WithMsg("the request has no credential")
 	}
 	hash, ok := login.HashSecret(c.Value)
 	if !ok {
@@ -96,13 +99,36 @@ func (e EitherAuthenticator) Authenticate(r *http.Request) (requestctx.ActorUser
 	return e.Session.Authenticate(r)
 }
 
-// OriginCheck rejects a write request of a browser from another origin with
-// http.CrossOriginProtection of the standard library. It checks every request with no
-// Authorization header, whether or not it has the session cookie, so a login request cannot be
-// forged either. A request for which skip is true (the callback of a login method) is not
-// checked: the state and the login-start cookie verify it.
-func OriginCheck(skip func(*http.Request) bool) Middleware {
+// TrustedOrigins returns the cross-origin protection that also accepts the write requests of
+// the origins (scheme, host and an optional port, such as https://webui.example.com). An origin
+// with `*`, a path, a query, a fragment or user info is an error.
+func TrustedOrigins(origins []string) (*http.CrossOriginProtection, error) {
 	protection := http.NewCrossOriginProtection()
+	for _, o := range origins {
+		u, err := url.Parse(o)
+		if err != nil {
+			return nil, fmt.Errorf("trusted origin %q: %w", o, err)
+		}
+		plain := (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" && u.Path == "" && u.RawQuery == "" && u.Fragment == "" && u.User == nil
+		if !plain || strings.Contains(o, "*") || strings.HasSuffix(o, "/") {
+			return nil, fmt.Errorf("trusted origin %q: want scheme://host[:port] with no `*` and no path", o)
+		}
+		if err := protection.AddTrustedOrigin(o); err != nil {
+			return nil, fmt.Errorf("trusted origin %q: %w", o, err)
+		}
+	}
+	return protection, nil
+}
+
+// OriginCheck rejects a write request of a browser from another origin with protection, an
+// http.CrossOriginProtection of the standard library (nil is the one with no trusted origin). It
+// checks every request with no Authorization header, whether or not it has the session cookie,
+// so a login request cannot be forged either. A request for which skip is true (the callback of
+// a login method) is not checked: the state and the login-start cookie verify it.
+func OriginCheck(skip func(*http.Request) bool, protection *http.CrossOriginProtection) Middleware {
+	if protection == nil {
+		protection = http.NewCrossOriginProtection()
+	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.Header.Get("Authorization") == "" && !skip(r) {

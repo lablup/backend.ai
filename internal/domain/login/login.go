@@ -171,6 +171,8 @@ type Completion struct {
 // Completed is the answer of the end of a login: the new session, or, when the user is at the
 // limit of concurrent sessions, the sessions that hold it.
 type Completed struct {
+	// UserGone is true when the user no longer exists: nothing was written.
+	UserGone bool
 	// Created is true when the session was created.
 	Created bool
 	// Sessions are the active sessions of the user, set when Created is false.
