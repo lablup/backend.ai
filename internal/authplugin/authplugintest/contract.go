@@ -111,7 +111,6 @@ func RunCredential(t *testing.T, c CredentialCase) {
 	if err := cm.Check(ctx); err != nil {
 		t.Errorf("Check of a working instance: %v", err)
 	}
-	cm.Form()
 
 	got, err := cm.Authenticate(ctx, c.Valid)
 	if err != nil {

@@ -12,6 +12,44 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const listAuthProviderSecrets = `-- name: ListAuthProviderSecrets :many
+SELECT id::uuid AS id, secret::text AS stored
+FROM auth_providers
+WHERE id > $1::uuid AND secret IS NOT NULL
+ORDER BY id
+LIMIT $2
+`
+
+type ListAuthProviderSecretsParams struct {
+	After    uuid.UUID
+	PageSize int32
+}
+
+type ListAuthProviderSecretsRow struct {
+	ID     uuid.UUID
+	Stored string
+}
+
+func (q *Queries) ListAuthProviderSecrets(ctx context.Context, db DBTX, arg ListAuthProviderSecretsParams) ([]ListAuthProviderSecretsRow, error) {
+	rows, err := db.Query(ctx, listAuthProviderSecrets, arg.After, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAuthProviderSecretsRow{}
+	for rows.Next() {
+		var i ListAuthProviderSecretsRow
+		if err := rows.Scan(&i.ID, &i.Stored); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCredentialSecrets = `-- name: ListCredentialSecrets :many
 SELECT id::uuid AS id, secret::text AS stored
 FROM credentials
@@ -39,6 +77,82 @@ func (q *Queries) ListCredentialSecrets(ctx context.Context, db DBTX, arg ListCr
 	items := []ListCredentialSecretsRow{}
 	for rows.Next() {
 		var i ListCredentialSecretsRow
+		if err := rows.Scan(&i.ID, &i.Stored); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLoginChallengeCarries = `-- name: ListLoginChallengeCarries :many
+SELECT id::uuid AS id, carry::text AS stored
+FROM login_challenges
+WHERE id > $1::uuid AND carry IS NOT NULL
+ORDER BY id
+LIMIT $2
+`
+
+type ListLoginChallengeCarriesParams struct {
+	After    uuid.UUID
+	PageSize int32
+}
+
+type ListLoginChallengeCarriesRow struct {
+	ID     uuid.UUID
+	Stored string
+}
+
+func (q *Queries) ListLoginChallengeCarries(ctx context.Context, db DBTX, arg ListLoginChallengeCarriesParams) ([]ListLoginChallengeCarriesRow, error) {
+	rows, err := db.Query(ctx, listLoginChallengeCarries, arg.After, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLoginChallengeCarriesRow{}
+	for rows.Next() {
+		var i ListLoginChallengeCarriesRow
+		if err := rows.Scan(&i.ID, &i.Stored); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLoginSessionRefreshTokens = `-- name: ListLoginSessionRefreshTokens :many
+SELECT id::uuid AS id, refresh_token::text AS stored
+FROM login_sessions
+WHERE id > $1::uuid AND refresh_token IS NOT NULL
+ORDER BY id
+LIMIT $2
+`
+
+type ListLoginSessionRefreshTokensParams struct {
+	After    uuid.UUID
+	PageSize int32
+}
+
+type ListLoginSessionRefreshTokensRow struct {
+	ID     uuid.UUID
+	Stored string
+}
+
+func (q *Queries) ListLoginSessionRefreshTokens(ctx context.Context, db DBTX, arg ListLoginSessionRefreshTokensParams) ([]ListLoginSessionRefreshTokensRow, error) {
+	rows, err := db.Query(ctx, listLoginSessionRefreshTokens, arg.After, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLoginSessionRefreshTokensRow{}
+	for rows.Next() {
+		var i ListLoginSessionRefreshTokensRow
 		if err := rows.Scan(&i.ID, &i.Stored); err != nil {
 			return nil, err
 		}
@@ -126,6 +240,26 @@ func (q *Queries) ListSSHKeypairPrivateKeys(ctx context.Context, db DBTX, arg Li
 	return items, nil
 }
 
+const replaceAuthProviderSecret = `-- name: ReplaceAuthProviderSecret :execrows
+UPDATE auth_providers
+SET secret = $1
+WHERE id = $2::uuid AND secret = $3
+`
+
+type ReplaceAuthProviderSecretParams struct {
+	NewValue pgtype.Text
+	ID       uuid.UUID
+	OldValue pgtype.Text
+}
+
+func (q *Queries) ReplaceAuthProviderSecret(ctx context.Context, db DBTX, arg ReplaceAuthProviderSecretParams) (int64, error) {
+	result, err := db.Exec(ctx, replaceAuthProviderSecret, arg.NewValue, arg.ID, arg.OldValue)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const replaceCredentialSecret = `-- name: ReplaceCredentialSecret :execrows
 UPDATE credentials
 SET secret = $1
@@ -140,6 +274,46 @@ type ReplaceCredentialSecretParams struct {
 
 func (q *Queries) ReplaceCredentialSecret(ctx context.Context, db DBTX, arg ReplaceCredentialSecretParams) (int64, error) {
 	result, err := db.Exec(ctx, replaceCredentialSecret, arg.NewValue, arg.ID, arg.OldValue)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const replaceLoginChallengeCarry = `-- name: ReplaceLoginChallengeCarry :execrows
+UPDATE login_challenges
+SET carry = $1
+WHERE id = $2::uuid AND carry = $3
+`
+
+type ReplaceLoginChallengeCarryParams struct {
+	NewValue pgtype.Text
+	ID       uuid.UUID
+	OldValue pgtype.Text
+}
+
+func (q *Queries) ReplaceLoginChallengeCarry(ctx context.Context, db DBTX, arg ReplaceLoginChallengeCarryParams) (int64, error) {
+	result, err := db.Exec(ctx, replaceLoginChallengeCarry, arg.NewValue, arg.ID, arg.OldValue)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const replaceLoginSessionRefreshToken = `-- name: ReplaceLoginSessionRefreshToken :execrows
+UPDATE login_sessions
+SET refresh_token = $1
+WHERE id = $2::uuid AND refresh_token = $3
+`
+
+type ReplaceLoginSessionRefreshTokenParams struct {
+	NewValue pgtype.Text
+	ID       uuid.UUID
+	OldValue pgtype.Text
+}
+
+func (q *Queries) ReplaceLoginSessionRefreshToken(ctx context.Context, db DBTX, arg ReplaceLoginSessionRefreshTokenParams) (int64, error) {
+	result, err := db.Exec(ctx, replaceLoginSessionRefreshToken, arg.NewValue, arg.ID, arg.OldValue)
 	if err != nil {
 		return 0, err
 	}

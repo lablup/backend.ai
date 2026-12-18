@@ -24,8 +24,8 @@ type slot interface {
 	// resolver needs is missing.
 	connect(r *resolver.Resolver) error
 	// openPaths lists the requests that skip authentication, each "<METHOD> /api/...": the
-	// method and the full path with apiPrefix, matched exactly. A route has a method and no path
-	// variable (no "{"). Empty by default.
+	// method and the full path with apiPrefix, matched exactly. A path segment written
+	// "{name}" matches any one segment. Empty by default.
 	openPaths() []string
 }
 

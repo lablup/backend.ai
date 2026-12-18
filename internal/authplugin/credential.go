@@ -23,12 +23,10 @@ func (c Credential) String() string { return "Credential{" + c.Username + "}" }
 // GoString hides the password.
 func (c Credential) GoString() string { return c.String() }
 
-// CredentialForm is how the login screen labels the two inputs. A value is the label the
-// instance setting gives; empty is the default of the screen.
-type CredentialForm struct {
-	UsernameLabel string
-	PasswordLabel string
-}
+// The credential form has two inputs, a name and a password. Their labels are the optional
+// `username_label` and `password_label` keys of the instance `settings`, which core reads for
+// login-options. The settings shape of a credential kind declares them; the plugin does not
+// give a label.
 
 // Continuation is the input of the step after InputRequired.
 type Continuation struct {
@@ -41,8 +39,6 @@ type Continuation struct {
 // CredentialMethod verifies an entered credential.
 type CredentialMethod interface {
 	Method
-	// Form gives the labels of the inputs of the login form.
-	Form() CredentialForm
 	// Authenticate verifies the credential. It returns ErrInvalidCredentials for a credential
 	// that does not verify and the same error for an unknown account, *InputRequired when the
 	// method needs more input, *Rejected, or ErrUnavailable.

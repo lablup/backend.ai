@@ -86,10 +86,6 @@ func (m *fakeCredentialMethod) Check(context.Context) error {
 	return nil
 }
 
-func (m *fakeCredentialMethod) Form() authplugin.CredentialForm {
-	return authplugin.CredentialForm{UsernameLabel: m.settings.UsernameLabel, PasswordLabel: m.settings.PasswordLabel}
-}
-
 func (m *fakeCredentialMethod) assertion(user string) authplugin.Assertion {
 	return authplugin.Assertion{
 		Issuer: FakeIssuer, Subject: "sub-" + user,

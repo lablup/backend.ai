@@ -50,10 +50,25 @@ func newTargets(q *sqlgen.Queries, pool *secret.Pool) ([]target, error) {
 	if err != nil {
 		return nil, err
 	}
+	provider, err := secretcol.New(pool, schema.AuthProvidersSecret)
+	if err != nil {
+		return nil, err
+	}
+	refresh, err := secretcol.New(pool, schema.LoginSessionsRefreshToken)
+	if err != nil {
+		return nil, err
+	}
+	carry, err := secretcol.New(pool, schema.LoginChallengesCarry)
+	if err != nil {
+		return nil, err
+	}
 	return []target{
 		credentialSecret{q: q, col: cred},
 		notificationChannelSecret{q: q, col: channel},
 		sshPrivateKey{q: q, col: ssh},
+		authProviderSecret{q: q, col: provider},
+		loginSessionRefreshToken{q: q, col: refresh},
+		loginChallengeCarry{q: q, col: carry},
 	}, nil
 }
 
@@ -133,5 +148,84 @@ func (t sshPrivateKey) list(ctx context.Context, db sqlgen.DBTX, after uuid.UUID
 
 func (t sshPrivateKey) replace(ctx context.Context, db sqlgen.DBTX, sw swap) (bool, error) {
 	n, err := t.q.ReplaceSSHKeypairPrivateKey(ctx, db, sqlgen.ReplaceSSHKeypairPrivateKeyParams{ID: sw.id, OldValue: text(sw.prev), NewValue: text(sw.next)})
+	return n > 0, err
+}
+
+type authProviderSecret struct {
+	q   *sqlgen.Queries
+	col *secretcol.Column
+}
+
+func (t authProviderSecret) column() *secretcol.Column    { return t.col }
+func (t authProviderSecret) name() secretreencrypt.Column { return secretreencrypt.Column(t.col.AAD()) }
+
+func (t authProviderSecret) list(ctx context.Context, db sqlgen.DBTX, after uuid.UUID, limit int32) ([]stored, error) {
+	rows, err := t.q.ListAuthProviderSecrets(ctx, db, sqlgen.ListAuthProviderSecretsParams{After: after, PageSize: limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]stored, len(rows))
+	for i, r := range rows {
+		out[i] = stored{id: r.ID, value: r.Stored}
+	}
+	return out, nil
+}
+
+func (t authProviderSecret) replace(ctx context.Context, db sqlgen.DBTX, sw swap) (bool, error) {
+	n, err := t.q.ReplaceAuthProviderSecret(ctx, db, sqlgen.ReplaceAuthProviderSecretParams{ID: sw.id, OldValue: text(sw.prev), NewValue: text(sw.next)})
+	return n > 0, err
+}
+
+type loginSessionRefreshToken struct {
+	q   *sqlgen.Queries
+	col *secretcol.Column
+}
+
+func (t loginSessionRefreshToken) column() *secretcol.Column { return t.col }
+func (t loginSessionRefreshToken) name() secretreencrypt.Column {
+	return secretreencrypt.Column(t.col.AAD())
+}
+
+func (t loginSessionRefreshToken) list(ctx context.Context, db sqlgen.DBTX, after uuid.UUID, limit int32) ([]stored, error) {
+	rows, err := t.q.ListLoginSessionRefreshTokens(ctx, db, sqlgen.ListLoginSessionRefreshTokensParams{After: after, PageSize: limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]stored, len(rows))
+	for i, r := range rows {
+		out[i] = stored{id: r.ID, value: r.Stored}
+	}
+	return out, nil
+}
+
+func (t loginSessionRefreshToken) replace(ctx context.Context, db sqlgen.DBTX, sw swap) (bool, error) {
+	n, err := t.q.ReplaceLoginSessionRefreshToken(ctx, db, sqlgen.ReplaceLoginSessionRefreshTokenParams{ID: sw.id, OldValue: text(sw.prev), NewValue: text(sw.next)})
+	return n > 0, err
+}
+
+type loginChallengeCarry struct {
+	q   *sqlgen.Queries
+	col *secretcol.Column
+}
+
+func (t loginChallengeCarry) column() *secretcol.Column { return t.col }
+func (t loginChallengeCarry) name() secretreencrypt.Column {
+	return secretreencrypt.Column(t.col.AAD())
+}
+
+func (t loginChallengeCarry) list(ctx context.Context, db sqlgen.DBTX, after uuid.UUID, limit int32) ([]stored, error) {
+	rows, err := t.q.ListLoginChallengeCarries(ctx, db, sqlgen.ListLoginChallengeCarriesParams{After: after, PageSize: limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]stored, len(rows))
+	for i, r := range rows {
+		out[i] = stored{id: r.ID, value: r.Stored}
+	}
+	return out, nil
+}
+
+func (t loginChallengeCarry) replace(ctx context.Context, db sqlgen.DBTX, sw swap) (bool, error) {
+	n, err := t.q.ReplaceLoginChallengeCarry(ctx, db, sqlgen.ReplaceLoginChallengeCarryParams{ID: sw.id, OldValue: text(sw.prev), NewValue: text(sw.next)})
 	return n > 0, err
 }

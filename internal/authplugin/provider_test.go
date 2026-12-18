@@ -14,8 +14,6 @@ func (bareMethod) Check(context.Context) error { return nil }
 
 type bothMethod struct{ bareMethod }
 
-func (bothMethod) Form() authplugin.CredentialForm { return authplugin.CredentialForm{} }
-
 func (bothMethod) Authenticate(context.Context, authplugin.Credential) (authplugin.Assertion, error) {
 	return authplugin.Assertion{}, nil
 }

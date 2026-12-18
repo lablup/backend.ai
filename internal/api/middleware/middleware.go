@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"net/http"
 	"runtime/debug"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -145,21 +147,35 @@ func Authenticate(a Authenticator) Middleware {
 
 // OpenPaths is the requests that are served without authentication: a read that runs
 // before the login, such as the public app config. A request is matched whole by its method
-// and its full path as the server receives it, with the `/api` prefix, and no pattern. A
-// request whose path is percent-encoded (`URL.RawPath` is set) is never open, so an encoded
-// form of an open path is authenticated.
+// and its full path as the server receives it, with the `/api` prefix. A path segment written
+// `{name}` matches any one non-empty segment; the path has the same number of segments as the
+// route, and nothing else is a pattern. A request whose path is percent-encoded
+// (`URL.RawPath` is set) is never open, so an encoded form of an open path is authenticated.
 type OpenPaths struct {
-	routes map[string]struct{}
+	routes   map[string]struct{}
+	patterns []openPattern
+}
+
+// openPattern is a route with a `{name}` segment: the method and the segments of the path.
+type openPattern struct {
+	method   string
+	segments []string
 }
 
 // Open returns the set of the routes. A route is `"<METHOD> <path>"`, for example
-// `"POST /api/v2/app-configs/public/get"`.
+// `"POST /api/v2/app-configs/public/get"` or `"GET /api/v2/auth/redirect/{slug}/callback"`.
 func Open(routes ...string) OpenPaths {
 	set := make(map[string]struct{}, len(routes))
+	var patterns []openPattern
 	for _, r := range routes {
-		set[r] = struct{}{}
+		if !strings.Contains(r, "{") {
+			set[r] = struct{}{}
+			continue
+		}
+		method, path, _ := strings.Cut(r, " ")
+		patterns = append(patterns, openPattern{method: method, segments: strings.Split(path, "/")})
 	}
-	return OpenPaths{routes: set}
+	return OpenPaths{routes: set, patterns: patterns}
 }
 
 // Has reports whether the request is open.
@@ -167,8 +183,32 @@ func (o OpenPaths) Has(r *http.Request) bool {
 	if r.URL.RawPath != "" {
 		return false
 	}
-	_, ok := o.routes[r.Method+" "+r.URL.Path]
-	return ok
+	if _, ok := o.routes[r.Method+" "+r.URL.Path]; ok {
+		return true
+	}
+	if len(o.patterns) == 0 {
+		return false
+	}
+	segments := strings.Split(r.URL.Path, "/")
+	return slices.ContainsFunc(o.patterns, func(p openPattern) bool { return p.matches(r.Method, segments) })
+}
+
+func (p openPattern) matches(method string, segments []string) bool {
+	if p.method != method || len(p.segments) != len(segments) {
+		return false
+	}
+	for i, want := range p.segments {
+		if strings.HasPrefix(want, "{") && strings.HasSuffix(want, "}") {
+			if segments[i] == "" {
+				return false
+			}
+			continue
+		}
+		if want != segments[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // Except returns a middleware that applies m to every request that is not open. A request

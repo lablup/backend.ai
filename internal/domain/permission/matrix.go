@@ -18,7 +18,7 @@ const (
 func entityTypes() []entity.Type {
 	return []entity.Type{
 		"agent", "app_config_allow_list", "app_config_definition", "app_config_fragment", "artifact_registry",
-		"artifact_storage", "artifact", "audit_log", "auto_generated_file", "client_ip_masking_policy",
+		"artifact_storage", "artifact", "audit_log", "auth_provider", "auto_generated_file", "client_ip_masking_policy",
 		"container_registry_namespace", "container_registry", "credential", "deployment_preset", "deployment",
 		"domain", "entity_label", "entity_share", "error_log", "execution_environment", "idle_checker", "image",
 		"kernel_group", "login_client_type", "metric_preset_category", "metric_preset", "model_card", "network",

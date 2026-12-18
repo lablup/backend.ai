@@ -298,3 +298,43 @@ func TestOpenPathsSkipAuthentication(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenPathsMatchAPathVariable(t *testing.T) {
+	var reached string
+	next := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { reached = r.URL.Path })
+	failing := middleware.Authenticate(authFunc(func(*http.Request) (requestctx.ActorUser, error) {
+		return requestctx.ActorUser{}, errors.New("no token")
+	}))
+	h := middleware.Open(
+		"GET /api/v2/auth/redirect/{slug}/callback",
+		"POST /api/v2/auth/redirect/{slug}/callback",
+	).Except(failing)(next)
+	serve := func(method, target string) int {
+		reached = ""
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), method, target, nil))
+		return rec.Code
+	}
+	for _, tc := range []struct{ method, target string }{
+		{http.MethodGet, "/api/v2/auth/redirect/oidc/callback"},
+		{http.MethodPost, "/api/v2/auth/redirect/my-idp/callback"},
+	} {
+		if code := serve(tc.method, tc.target); code != http.StatusOK || reached == "" {
+			t.Fatalf("%s %s: status %d, reached %q; want the handler", tc.method, tc.target, code, reached)
+		}
+	}
+	for _, tc := range []struct{ name, method, target string }{
+		{"another method", http.MethodDelete, "/api/v2/auth/redirect/oidc/callback"},
+		{"an empty segment", http.MethodGet, "/api/v2/auth/redirect//callback"},
+		{"a segment too few", http.MethodGet, "/api/v2/auth/redirect/callback"},
+		{"a segment too many", http.MethodGet, "/api/v2/auth/redirect/oidc/x/callback"},
+		{"a trailing segment", http.MethodGet, "/api/v2/auth/redirect/oidc/callback/x"},
+		{"another literal segment", http.MethodGet, "/api/v2/auth/redirect/oidc/start"},
+		{"an encoded segment", http.MethodGet, "/api/v2/auth/redirect/o%69dc/callback"},
+		{"an encoded slash", http.MethodGet, "/api/v2/auth/redirect/a%2Fb/callback"},
+	} {
+		if code := serve(tc.method, tc.target); code != http.StatusUnauthorized || reached != "" {
+			t.Fatalf("%s (%s %s): status %d, reached %q; want 401 before the handler", tc.name, tc.method, tc.target, code, reached)
+		}
+	}
+}
