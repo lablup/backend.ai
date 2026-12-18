@@ -11,7 +11,9 @@
 // Objects of a kernel, all with the management labels (session id, kernel id, object kind):
 //
 //   - PrepareKernel: the pull Secret of the registry (shared by the kernels of the registry, not
-//     deleted when a kernel terminates, and updated when the login of the registry changes; the
+//     deleted when a kernel terminates; the watch routine deletes it every
+//     Options.PullSecretSyncPeriod when the registry has no login any more and updates it when the
+//     login changed; the
 //     runtime assembles its `.dockerconfigjson` from the login: one entry keyed by the host, or
 //     by `https://index.docker.io/v1/` for Docker Hub; the store gives the whole URL for a URL with
 //     no host, and a bare `docker.io` is Docker Hub too), a ResourceClaim for the GPU
@@ -19,7 +21,8 @@
 //     device with a capacity request of the memory of the slot, which Options.GPUMemoryCapacity
 //     names), a PodGroup named by the session id for a session of several kernels (gang minCount =
 //     the kernel count), and last the environ Secret `env-<kernel id>`, which holds the environ
-//     and the bootstrap script and records the objects the kernel needs.
+//     and the bootstrap script, is immutable, and records the objects the kernel needs. The environ
+//     key `bootstrap.sh` is the key of the bootstrap script and is Rejected.
 //   - CreateKernel: a Pod for an interactive kernel, a Job (backoffLimit 0) for a batch kernel
 //     (a kernel with a startup command), both named by the kernel id. It first marks the environ
 //     Secret as created, so a kernel whose Pod or Job is gone is observed absent, not prepared.
@@ -28,7 +31,8 @@
 //
 // Observe answers from a cache that the routine of Runtime.Routine fills with informers on the
 // management labels (and on every PVC of the namespace, which the administrator prepares), which
-// keep only the fields the runtime reads and never the data of a Secret (the transform is in the package informer). It fails with an error to
+// keep only the fields the runtime reads (the transform is in the package informer); the Secrets
+// are listed and watched as metadata through Options.MetadataClient, so their data never reaches the runtime. It fails with an error to
 // retry until the cache is synchronized. Every run of the routine builds new informers and lists
 // again, so the routine of Runtime.Routine can run again after it stopped, as after a lease loss.
 // It fails at once when the cluster says it does not serve the PodGroup API and DisablePodGroups

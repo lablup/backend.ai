@@ -9,14 +9,14 @@ import (
 )
 
 // Transform drops what the runtime does not read before an object enters the cache: the managed
-// fields of every object, the data of a Secret, the spec of everything but the node of a Pod, the
+// fields of every object, the spec of everything but the node of a Pod, the
 // attributes of the devices of a ResourceSlice and the images of a Node.
 func Transform(obj any) (any, error) {
 	switch o := obj.(type) {
 	case *corev1.Pod:
 		return &corev1.Pod{ObjectMeta: slim(o.ObjectMeta), Spec: corev1.PodSpec{NodeName: o.Spec.NodeName}, Status: o.Status}, nil
-	case *corev1.Secret:
-		return &corev1.Secret{ObjectMeta: slim(o.ObjectMeta), Type: o.Type}, nil
+	case *metav1.PartialObjectMetadata:
+		return &metav1.PartialObjectMetadata{TypeMeta: o.TypeMeta, ObjectMeta: slim(o.ObjectMeta)}, nil
 	case *corev1.Service:
 		return &corev1.Service{ObjectMeta: slim(o.ObjectMeta)}, nil
 	case *corev1.PersistentVolumeClaim:

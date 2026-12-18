@@ -9,6 +9,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/metadata"
 
 	"github.com/lablup/backend.ai/internal/domain/containerregistry"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -40,6 +41,9 @@ type RegistryCredentials interface {
 type Options struct {
 	// Client is the kube API client. When it is nil, Address, CAData and Token build one.
 	Client kubernetes.Interface
+	// MetadataClient lists and watches the Secrets as metadata only. When it is nil, Address,
+	// CAData and Token build one; a Client given without a MetadataClient is an error.
+	MetadataClient metadata.Interface
 	// Address is the URL of kube-apiserver.
 	Address string
 	// CAData is the PEM of the certificate authority of kube-apiserver. Empty uses the system roots.
@@ -109,6 +113,10 @@ type Options struct {
 	// ResyncPeriod is the resync period of the informers. Zero is no periodic resync; a list
 	// resynchronizes the cache when the watch routine starts.
 	ResyncPeriod time.Duration
+	// PullSecretSyncPeriod is how often the watch routine deletes the pull Secrets of the
+	// registries that have no credential any more and updates the ones whose credential changed.
+	// Default 1 minute.
+	PullSecretSyncPeriod time.Duration
 	// Directory maps agents to nodes. Nil places no preference and reports no agent of a kernel.
 	Directory AgentDirectory
 	// Registries gives registry credentials. Nil creates no pull Secret.
@@ -123,9 +131,15 @@ const maxAffinityWeight = 100
 // defaultDiscoveryRetry is the default of Options.DiscoveryRetry.
 const defaultDiscoveryRetry = 5 * time.Second
 
+// defaultPullSecretSyncPeriod is the default of Options.PullSecretSyncPeriod.
+const defaultPullSecretSyncPeriod = time.Minute
+
 func (o Options) withDefaults() (Options, error) {
 	if o.Client == nil && o.Address == "" {
 		return o, errors.New("kubernetes runtime: no client and no address")
+	}
+	if o.Client != nil && o.MetadataClient == nil {
+		return o, errors.New("kubernetes runtime: a client without a metadata client")
 	}
 	o.Namespace = orDefault(o.Namespace, "backend-ai")
 	o.EnvironmentName = orDefault(o.EnvironmentName, "kubernetes")
@@ -154,6 +168,9 @@ func (o Options) withDefaults() (Options, error) {
 	}
 	if o.DiscoveryRetry <= 0 {
 		o.DiscoveryRetry = defaultDiscoveryRetry
+	}
+	if o.PullSecretSyncPeriod <= 0 {
+		o.PullSecretSyncPeriod = defaultPullSecretSyncPeriod
 	}
 	if o.EntrypointResources == nil {
 		l := make(corev1.ResourceList)

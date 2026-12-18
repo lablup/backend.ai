@@ -13,6 +13,7 @@ import (
 	k8sruntime "k8s.io/apimachinery/pkg/runtime"
 	k8sclient "k8s.io/client-go/kubernetes"
 	k8sfake "k8s.io/client-go/kubernetes/fake"
+	k8smetadata "k8s.io/client-go/metadata"
 	"k8s.io/client-go/rest"
 	clienttesting "k8s.io/client-go/testing"
 
@@ -74,7 +75,7 @@ func newEnv(t *testing.T, mod func(*kubernetes.Options), objs ...k8sruntime.Obje
 		GroupVersion: "scheduling.k8s.io/v1beta1", APIResources: []metav1.APIResource{{Name: "podgroups"}},
 	}}
 	dir := newDirectory()
-	o := kubernetes.Options{Client: client, Namespace: testNamespace, Directory: dir, Registries: registries{}}
+	o := kubernetes.Options{Client: client, MetadataClient: kubernetes.MetadataOf(client), Namespace: testNamespace, Directory: dir, Registries: registries{}}
 	if mod != nil {
 		mod(&o)
 	}
@@ -134,8 +135,12 @@ func newRemoteEnvAt(t *testing.T, addr string, mods ...func(*kubernetes.Options)
 	if err != nil {
 		t.Fatal(err)
 	}
+	meta, err := k8smetadata.NewForConfig(&rest.Config{Host: addr})
+	if err != nil {
+		t.Fatal(err)
+	}
 	dir := newDirectory()
-	o := kubernetes.Options{Client: client, Namespace: testNamespace, Directory: dir, Registries: registries{}}
+	o := kubernetes.Options{Client: client, MetadataClient: meta, Namespace: testNamespace, Directory: dir, Registries: registries{}}
 	for _, m := range mods {
 		m(&o)
 	}

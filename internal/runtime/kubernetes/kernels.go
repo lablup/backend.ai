@@ -68,14 +68,7 @@ func (r *Runtime) prepare(ctx context.Context, req session.KernelRequest) error 
 	}
 	if hasPull {
 		rec.PullKey = pullName(req.RegistryID.String())
-		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: rec.PullKey, Namespace: ns, Labels: map[string]string{
-				LabelManaged: "true", LabelKind: KindPullKey, LabelRegistry: req.RegistryID.String(),
-			}},
-			Type: corev1.SecretTypeDockerConfigJson,
-			Data: map[string][]byte{corev1.DockerConfigJsonKey: data},
-		}
-		secret, err = stamp(secret)
+		secret, err := pullSecretObject(ns, req.RegistryID.String(), data)
 		if err != nil {
 			return err
 		}
@@ -165,12 +158,14 @@ func (r *Runtime) environ(req session.KernelRequest, rec prepared) (*corev1.Secr
 	if req.BootstrapScript != nil {
 		data[bootstrapKey] = []byte(*req.BootstrapScript)
 	}
+	immutable := true
 	secret := &corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: environName(req.Kernel.String()), Namespace: r.opts.Namespace, Labels: kernelLabels(req, KindEnviron),
 			Annotations: map[string]string{AnnotationPrepared: string(body)},
 		},
-		Data: data,
+		Data:      data,
+		Immutable: &immutable,
 	}
 	return stamp(secret)
 }

@@ -5,21 +5,36 @@ import (
 	"net/http"
 
 	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/metadata"
 	"k8s.io/client-go/rest"
 )
 
-// newClient builds the kube API client of the options that name an address.
-func newClient(o Options) (kubernetes.Interface, error) {
+// restConfig is the connection of the options that name an address.
+func restConfig(o Options) *rest.Config {
 	cfg := &rest.Config{Host: o.Address}
 	cfg.CAData = o.CAData
 	if o.Token != nil {
 		cfg.Wrap(func(rt http.RoundTripper) http.RoundTripper { return tokenTransport{next: rt, src: o.Token} })
 	}
-	c, err := kubernetes.NewForConfig(cfg)
+	return cfg
+}
+
+// newClient builds the kube API client of the options that name an address.
+func newClient(o Options) (kubernetes.Interface, error) {
+	c, err := kubernetes.NewForConfig(restConfig(o))
 	if err != nil {
 		return nil, fmt.Errorf("build the kube API client: %w", err)
 	}
 	return c, nil
+}
+
+// newMetadataClient builds the metadata client of the options that name an address.
+func newMetadataClient(o Options) (metadata.Interface, error) {
+	m, err := metadata.NewForConfig(restConfig(o))
+	if err != nil {
+		return nil, fmt.Errorf("build the kube metadata client: %w", err)
+	}
+	return m, nil
 }
 
 // tokenTransport sets the bearer token of the source on each request.

@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
@@ -575,9 +576,16 @@ func TestAKernelOfTheSameSessionJoinsTheGroupWithoutAConflict(t *testing.T) {
 	}
 }
 
+func TestAClientNeedsAMetadataClient(t *testing.T) {
+	if _, err := kubernetes.New(t.Context(), kubernetes.Options{Client: k8sfake.NewClientset()}); err == nil {
+		t.Error("a client without a metadata client was accepted")
+	}
+}
+
 func TestOptionsAreChecked(t *testing.T) {
+	client := k8sfake.NewClientset()
 	for _, w := range []int32{-1, 101} {
-		if _, err := kubernetes.New(t.Context(), kubernetes.Options{Client: k8sfake.NewClientset(), AffinityWeight: w}); err == nil {
+		if _, err := kubernetes.New(t.Context(), kubernetes.Options{Client: client, MetadataClient: kubernetes.MetadataOf(client), AffinityWeight: w}); err == nil {
 			t.Errorf("affinity weight %d was accepted", w)
 		}
 	}
@@ -723,5 +731,35 @@ func TestNoGPUAsksForNoClaim(t *testing.T) {
 	}
 	if claims, _ := e.client.ResourceV1().ResourceClaims(testNamespace).List(t.Context(), metav1.ListOptions{}); len(claims.Items) != 0 {
 		t.Errorf("claims = %d, want none", len(claims.Items))
+	}
+}
+
+func TestTheBootstrapKeyIsReservedInTheEnviron(t *testing.T) {
+	e := newEnv(t, nil)
+	req := newKernel(e.dir.add("node"), func(r *session.KernelRequest) { r.Environ = map[string]string{"bootstrap.sh": "echo hi"} })
+	k := e.rt.Kernels()
+	for call, f := range map[string]func() (session.Reply, error){
+		"PrepareKernel": func() (session.Reply, error) { return k.PrepareKernel(t.Context(), req) },
+		"CreateKernel":  func() (session.Reply, error) { return k.CreateKernel(t.Context(), req) },
+	} {
+		reply, err := f()
+		if err != nil || !reply.Rejected || reply.Code != kubernetes.CodeInvalid || !strings.Contains(reply.Message, "reserved") {
+			t.Errorf("%s = %+v, %v, want Rejected %s that says the key is reserved", call, reply, err, kubernetes.CodeInvalid)
+		}
+	}
+	if n := len(secretObjects(t, e)); n != 0 {
+		t.Errorf("%d secrets created for a rejected request", n)
+	}
+}
+
+func TestTheEnvironSecretIsImmutable(t *testing.T) {
+	e := newEnv(t, nil)
+	req := newKernel(e.dir.add("node"))
+	if reply, err := e.rt.Kernels().PrepareKernel(t.Context(), req); err != nil || reply.Rejected {
+		t.Fatalf("PrepareKernel = %+v, %v", reply, err)
+	}
+	env, err := e.client.CoreV1().Secrets(testNamespace).Get(t.Context(), "env-"+req.Name, metav1.GetOptions{})
+	if err != nil || env.Immutable == nil || !*env.Immutable {
+		t.Fatalf("environ secret = %+v, %v, want Immutable", env, err)
 	}
 }
