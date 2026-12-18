@@ -7,7 +7,6 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from ai.backend.common.data.entity.session import SessionID
 from ai.backend.common.types import AccessKey, KernelId
 from ai.backend.manager.data.kernel.types import KernelStatus
 from ai.backend.manager.data.session.types import SessionStatus
@@ -76,7 +75,6 @@ class TestDownloadFile:
     @pytest.fixture
     def action(self) -> DownloadFileAction:
         return DownloadFileAction(
-            session_id=SessionID(uuid.uuid4()),
             user_id=uuid.uuid4(),
             session_name="pending",
             file="/home/work/a.txt",
@@ -109,7 +107,6 @@ class TestDownloadFiles:
     @pytest.fixture
     def action(self) -> DownloadFilesAction:
         return DownloadFilesAction(
-            session_id=SessionID(uuid.uuid4()),
             user_id=uuid.uuid4(),
             session_name="pending",
             files=["/home/work/a.txt"],
