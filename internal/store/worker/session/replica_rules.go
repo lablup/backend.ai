@@ -216,6 +216,8 @@ type policyScope struct {
 // limits of the running sessions are checked when the session is placed.
 func (r *ReplicaSessions) checkPolicies(ctx context.Context, tx pgx.Tx, sc policyScope, plan session.Plan) (string, error) {
 	ids := sc.ids
+	// The lock of a creation by a scale is held already; an advisory lock stays until the
+	// transaction ends, also when the savepoint of the creation is rolled back.
 	lock := []uuid.UUID{ids.user.UUID(), ids.project.UUID(), ids.domain.UUID()}
 	if err := r.q.LockReplicaOwners(ctx, tx, lock); err != nil {
 		return "", fmt.Errorf("lock the owners: %w", err)

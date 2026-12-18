@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"math/big"
 	"slices"
 	"strconv"
 	"strings"
@@ -90,7 +91,7 @@ func (in CreateInput) Validate() error {
 	if in.ClusterSize != nil && *in.ClusterSize < 1 {
 		return invalid(op, "cluster size is 1 or more")
 	}
-	if err := checkTextObject(op, "resourceOpts", in.ResourceOpts); err != nil {
+	if err := checkResourceOpts(op, in.ResourceOpts); err != nil {
 		return err
 	}
 	if err := checkTextObject(op, "environ", in.Environ); err != nil {
@@ -189,7 +190,7 @@ func (in UpdateInput) Validate() error {
 		return invalid(op, "cluster size is 1 or more")
 	}
 	if in.ResourceOpts != nil {
-		if err := checkTextObject(op, "resourceOpts", in.ResourceOpts); err != nil {
+		if err := checkResourceOpts(op, in.ResourceOpts); err != nil {
 			return err
 		}
 	}
@@ -445,6 +446,34 @@ func ValidateBulkIDs(op errcode.Operation, ids []entity.DeploymentPresetID) erro
 			return invalid(op, fmt.Sprintf("deployment revision preset %s is named twice", id))
 		}
 		seen[id] = struct{}{}
+	}
+	return nil
+}
+
+// checkResourceOpts checks that raw, when set, is a JSON object whose only key is shmem and
+// whose value is a positive size: a number of bytes, or a decimal number with one of the
+// suffixes k, m, g, t, p (1024 based, with an optional trailing b or ib, case insensitive). The
+// worker reads the same keys when it makes the session of a replica.
+func checkResourceOpts(op errcode.Operation, raw []byte) error {
+	if err := checkTextObject(op, "resourceOpts", raw); err != nil {
+		return err
+	}
+	var opts map[string]string
+	if len(bytes.TrimSpace(raw)) == 0 || json.Unmarshal(raw, &opts) != nil {
+		return nil
+	}
+	for k, v := range opts {
+		if k != "shmem" {
+			return invalid(op, fmt.Sprintf("resourceOpts takes only shmem, not %q", k))
+		}
+		s := strings.TrimSuffix(strings.TrimSuffix(strings.ToLower(strings.TrimSpace(v)), "b"), "i")
+		if s != "" && strings.ContainsRune("kmgtp", rune(s[len(s)-1])) {
+			s = s[:len(s)-1]
+		}
+		n, ok := new(big.Rat).SetString(strings.TrimSpace(s))
+		if !ok || n.Sign() <= 0 {
+			return invalid(op, fmt.Sprintf("resourceOpts: shmem %q is not a positive size", v))
+		}
 	}
 	return nil
 }

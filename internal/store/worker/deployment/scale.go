@@ -58,6 +58,9 @@ func (s *Store) ScaleGroups(ctx context.Context, from deployment.GroupState, ids
 		if err != nil {
 			return fmt.Errorf("read the replica groups to scale: %w", err)
 		}
+		if err := s.lockCreators(ctx, tx, facts); err != nil {
+			return err
+		}
 		var c history.Changes
 		var ended []history.StateChange
 		for _, f := range facts {
@@ -91,6 +94,40 @@ func (s *Store) ScaleGroups(ctx context.Context, from deployment.GroupState, ids
 	return out, nil
 }
 
+// lockCreators takes the locks of the session creations of the owners of every group that
+// creates a replica, in one call that sorts the ids. The session create of the API server takes
+// the same locks the same way, so the two never wait for each other in a cycle. The locks of a
+// creation inside it are already held; an advisory lock stays until the transaction ends, also
+// when the savepoint of a refused creation is rolled back. A group that only ends replicas takes
+// none.
+func (s *Store) lockCreators(ctx context.Context, tx pgx.Tx, facts []sqlgen.GroupScaleFactsRow) error {
+	var ids []uuid.UUID
+	for _, f := range facts {
+		plan := planOf(f)
+		if plan.CreateCurrent+plan.CreateTarget == 0 {
+			continue
+		}
+		ids = append(ids, f.OwnerID.UUID(), f.ProjectID.UUID(), f.DomainID.UUID())
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	if err := s.q.LockSessionCreateOwners(ctx, tx, ids); err != nil {
+		return fmt.Errorf("lock the owners of the sessions to create: %w", err)
+	}
+	return nil
+}
+
+// planOf is the scale plan of a replica group.
+func planOf(f sqlgen.GroupScaleFactsRow) deployment.ScalePlan {
+	return deployment.PlanScale(deployment.ScaleInput{
+		Want:        deployment.Counts{Current: f.DesiredCurrentReplicaCount, Target: f.DesiredTargetReplicaCount},
+		Live:        deployment.Counts{Current: f.LiveCurrent, Target: f.LiveTarget},
+		FillCurrent: f.State == string(deployment.GroupReady) || !f.TargetRevisionID.Valid,
+		HasTarget:   f.TargetRevisionID.Valid,
+	})
+}
+
 // rejection is the reason a session creation was refused.
 type rejection struct {
 	code    string
@@ -111,12 +148,7 @@ type scaled struct {
 
 // scaleGroup creates and ends the replicas of one group.
 func (s *Store) scaleGroup(ctx context.Context, tx pgx.Tx, f sqlgen.GroupScaleFactsRow) (scaled, error) {
-	plan := deployment.PlanScale(deployment.ScaleInput{
-		Want:        deployment.Counts{Current: f.DesiredCurrentReplicaCount, Target: f.DesiredTargetReplicaCount},
-		Live:        deployment.Counts{Current: f.LiveCurrent, Target: f.LiveTarget},
-		FillCurrent: f.State == string(deployment.GroupReady) || !f.TargetRevisionID.Valid,
-		HasTarget:   f.TargetRevisionID.Valid,
-	})
+	plan := planOf(f)
 	var out scaled
 	stopped, err := s.stop(ctx, tx, f, plan)
 	if err != nil {

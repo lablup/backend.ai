@@ -1,6 +1,7 @@
 package deployment
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"math/big"
@@ -124,9 +125,35 @@ func (in RevisionInput) Validate(op errcode.Operation) error {
 	if g := in.TerminationGracePeriod; g != nil && *g < 0 {
 		return invalid(op, "terminationGracePeriod is 0 or more")
 	}
-	for name, raw := range map[string][]byte{"resourceOpts": in.ResourceOpts, "environ": in.Environ} {
-		if err := checkTextObject(op, name, raw); err != nil {
-			return err
+	if err := checkResourceOpts(op, in.ResourceOpts); err != nil {
+		return err
+	}
+	return checkTextObject(op, "environ", in.Environ)
+}
+
+// checkResourceOpts checks that raw, when set, is a JSON object whose only key is shmem and
+// whose value is a positive size: a number of bytes, or a decimal number with one of the
+// suffixes k, m, g, t, p (1024 based, with an optional trailing b or ib, case insensitive). The
+// worker reads the same keys when it makes the session of a replica.
+func checkResourceOpts(op errcode.Operation, raw []byte) error {
+	if err := checkTextObject(op, "resourceOpts", raw); err != nil {
+		return err
+	}
+	var opts map[string]string
+	if len(bytes.TrimSpace(raw)) == 0 || json.Unmarshal(raw, &opts) != nil {
+		return nil
+	}
+	for k, v := range opts {
+		if k != "shmem" {
+			return invalid(op, fmt.Sprintf("resourceOpts takes only shmem, not %q", k))
+		}
+		s := strings.TrimSuffix(strings.TrimSuffix(strings.ToLower(strings.TrimSpace(v)), "b"), "i")
+		if s != "" && strings.ContainsRune("kmgtp", rune(s[len(s)-1])) {
+			s = s[:len(s)-1]
+		}
+		n, ok := new(big.Rat).SetString(strings.TrimSpace(s))
+		if !ok || n.Sign() <= 0 {
+			return invalid(op, fmt.Sprintf("resourceOpts: shmem %q is not a positive size", v))
 		}
 	}
 	return nil

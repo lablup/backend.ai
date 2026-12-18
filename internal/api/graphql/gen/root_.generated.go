@@ -37286,7 +37286,7 @@ type DeploymentRevision implements Node {
   """
   clusterSize: Int!
   """
-  Resource options, names and values.
+  Resource options. The only key is ` + "`" + `shmem` + "`" + `, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as ` + "`" + `64m` + "`" + `.
   """
   resourceOpts: JSON!
   """
@@ -37482,7 +37482,7 @@ input AddDeploymentRevisionInput {
   """
   resourceSlots: [ResourceSlotQuantityInput!] = null @goTag(key: "validate", value: "omitnil,dive")
   """
-  Resource options, names and values.
+  Resource options. The only key is ` + "`" + `shmem` + "`" + `, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as ` + "`" + `64m` + "`" + `.
   """
   resourceOpts: JSON = null
   """
@@ -37556,7 +37556,7 @@ input InitialDeploymentRevisionInput {
   """
   resourceSlots: [ResourceSlotQuantityInput!] = null @goTag(key: "validate", value: "omitnil,dive")
   """
-  Resource options, names and values.
+  Resource options. The only key is ` + "`" + `shmem` + "`" + `, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as ` + "`" + `64m` + "`" + `.
   """
   resourceOpts: JSON = null
   """
@@ -37762,7 +37762,7 @@ type DeploymentRevisionPreset implements Node {
   """
   clusterSize: Int!
   """
-  Resource options, names and values.
+  Resource options. The only key is ` + "`" + `shmem` + "`" + `, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as ` + "`" + `64m` + "`" + `.
   """
   resourceOpts: JSON!
   """
@@ -37916,7 +37916,7 @@ input CreateDeploymentRevisionPresetInput {
   """
   clusterSize: Int = null @goTag(key: "validate", value: "omitnil,min=1")
   """
-  Resource options, names and values.
+  Resource options. The only key is ` + "`" + `shmem` + "`" + `, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as ` + "`" + `64m` + "`" + `.
   """
   resourceOpts: JSON = null
   """
@@ -37978,7 +37978,7 @@ input UpdateDeploymentRevisionPresetInput {
   """
   clusterSize: Int = null @goTag(key: "validate", value: "omitnil,min=1")
   """
-  Resource options, names and values.
+  Resource options. The only key is ` + "`" + `shmem` + "`" + `, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as ` + "`" + `64m` + "`" + `.
   """
   resourceOpts: JSON = null
   """
