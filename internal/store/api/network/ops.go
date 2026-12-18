@@ -16,7 +16,8 @@ import (
 
 // Create makes a network in the state creating, owned by the project, and tells the wake-up
 // after the commit. The gate is the CREATE of networks in the project. The driver is the
-// default of the server settings: without one the create is invalid. A project that is not
+// default network driver of the resource group (the one named, or else the first active one of
+// the project): without one the create is invalid. A project that is not
 // ready, and one with the most networks its resource policy allows, are a conflict. The worker
 // makes the network in the runtime.
 func (s *Store) Create(ctx context.Context, in network.CreateInput) (network.Network, error) {
@@ -42,9 +43,6 @@ func (w createWrite) Requirement() rbac.Requirement {
 }
 
 func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (network.Network, error) {
-	if w.s.driver == "" {
-		return network.Network{}, network.ErrNoDriver()
-	}
 	return row.Create(ctx, w.s.graph, tx, createSpec(w))
 }
 

@@ -29,7 +29,6 @@ func (s *networkSlot) build(d storeDeps) error {
 		History:   history.New(),
 		Positions: d.positions,
 		Wakeup:    d.wake,
-		Driver:    d.networkDriver,
 	})
 	if err != nil {
 		return err

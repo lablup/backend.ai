@@ -712,7 +712,7 @@ func (ec *executionContext) unmarshalInputCreateNetworkInput(ctx context.Context
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"projectId", "name"}
+	fieldsInOrder := [...]string{"projectId", "name", "resourceGroupId"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -733,6 +733,13 @@ func (ec *executionContext) unmarshalInputCreateNetworkInput(ctx context.Context
 				return it, err
 			}
 			it.Name = data
+		case "resourceGroupId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("resourceGroupId"))
+			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ResourceGroupID = data
 		}
 	}
 	return it, nil

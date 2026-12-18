@@ -54,3 +54,13 @@ SELECT id FROM projects WHERE domain_id = ANY(@domain_ids::uuid[]);
 
 -- name: DomainsOfProjects :many
 SELECT id, domain_id FROM projects WHERE id = ANY(@project_ids::uuid[]);
+
+-- name: NetworkDriverOfProject :one
+-- The default network driver of the resource group a network is created with: the named group, or
+-- else the first active group of the project (the default group first, then by name).
+SELECT rg.network_driver
+FROM resource_groups rg
+JOIN project_resource_group_relations pr ON pr.resource_group_id = rg.id AND pr.project_id = @project_id
+WHERE rg.is_active AND (sqlc.narg(resource_group_id)::uuid IS NULL OR rg.id = sqlc.narg(resource_group_id)::uuid)
+ORDER BY rg.is_default DESC, rg.name
+LIMIT 1;

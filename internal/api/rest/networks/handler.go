@@ -44,7 +44,7 @@ func networkID(id openapi_types.UUID) entity.NetworkID {
 // CreateNetwork creates a network in a project. The worker makes it in the runtime.
 func (h *Handler) CreateNetwork(ctx context.Context, req gen.CreateNetworkRequestObject) (gen.CreateNetworkResponseObject, error) {
 	b := req.Body
-	n, err := h.ops.Create(ctx, network.CreateInput{ProjectID: entity.NewID[entity.ProjectKind](b.ProjectId), Name: b.Name})
+	n, err := h.ops.Create(ctx, network.CreateInput{ProjectID: entity.NewID[entity.ProjectKind](b.ProjectId), Name: b.Name, ResourceGroupID: resourceGroupRef(b.ResourceGroupId)})
 	if err != nil {
 		return nil, err
 	}
@@ -225,4 +225,12 @@ func orders(keys []gen.NetworkOrderBy) ([]query.Order[network.OrderField], error
 		}
 	}
 	return out, nil
+}
+
+func resourceGroupRef(id *openapi_types.UUID) *entity.ResourceGroupID {
+	if id == nil {
+		return nil
+	}
+	g := entity.NewID[entity.ResourceGroupKind](*id)
+	return &g
 }

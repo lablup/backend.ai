@@ -71,7 +71,8 @@ Each kind chooses among built-in Go, a go-plugin subprocess and an HTTP webhook,
 
 | Item | Where |
 |---|---|
-| The list and order of node-bound implementations (accelerator, network driver) | `config` |
+| The list and order of node-bound implementations (accelerator) | `config` |
+| The default network driver | `network_driver` of the resource group (set through the API; none creates no network). The drivers available are those of the execution environments of the worker |
 | `dir` | `config`. The directory where go-plugin binaries and WASM files are found |
 | `sha256` | `config`. The expected checksum of each go-plugin binary |
 | The entity extension name of an entity row | DB (BEP-1096) |

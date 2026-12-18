@@ -94,7 +94,6 @@ func startManagerWith(t *testing.T, pool *pgxpool.Pool, auth middleware.Authenti
 		ListenAddr:    "127.0.0.1:0",
 		Postgres:      db.Options{URL: dbtest.URL(t, pool)},
 		Authenticator: auth,
-		NetworkDriver: "default",
 	}.Complete()
 	if err != nil {
 		t.Fatal(err)

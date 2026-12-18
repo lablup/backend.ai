@@ -22,7 +22,7 @@
 - 엔티티 종류별 동작(registry rescan, 배포 단계, 인증 흐름): 각 엔티티 Epic 에서 정합니다.
 - storage proxy 의 volume 설정을 DB 로 옮기는 시점: v2 Storage Proxy BEP 에서 다룹니다.
 - entity extension 과 무관한 단일 비밀 값(`users.totp_key` 등): BEP-1065 를 따릅니다.
-- 노드에 묶인 구현(가속기, network driver): BEP-1088 의 설정 파일(`config`)을 따릅니다.
+- 노드에 묶인 구현(가속기)은 `config`, 기본 network driver 는 자원 그룹입니다(BEP-1088).
 
 ## 설계
 

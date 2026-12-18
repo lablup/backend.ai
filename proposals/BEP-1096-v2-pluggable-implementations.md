@@ -31,7 +31,7 @@ The implementation each entity row selects (entity extension) is registered thro
 - Behavior per entity kind (registry rescan, deployment steps, authentication flow): each entity Epic settles it.
 - When the storage proxy volume settings move to the DB: the v2 Storage Proxy BEP covers it.
 - A single secret unrelated to an entity extension (`users.totp_key` and others): BEP-1065 applies.
-- Node-bound implementations (accelerator, network driver): the config file (`config`) of BEP-1088 applies.
+- Node-bound implementations (accelerator): `config`; default network driver: resource group (BEP-1088).
 
 ## Design
 

@@ -4172,6 +4172,8 @@ type CreateNetworkInput struct {
 	ProjectID uuid.UUID `json:"projectId" validate:"required"`
 	// Name of the network. 1 to 128 characters.
 	Name string `json:"name" validate:"min=1,max=128"`
+	// UUID of the resource group whose default network driver the network is made with. It must be an active resource group of the project. With none, the first active resource group of the project (the default one first, then by name).
+	ResourceGroupID *uuid.UUID `json:"resourceGroupId,omitempty"`
 }
 
 // Added in 27.01.0. Input for creating a channel. A key the extension does not know is refused.

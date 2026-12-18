@@ -143,6 +143,9 @@ type CreateNetworkInput struct {
 
 	// ProjectId UUID of the project. It must be `READY`.
 	ProjectId openapi_types.UUID `json:"project_id" validate:"required"`
+
+	// ResourceGroupId UUID of the resource group whose default network driver the network is made with. It must be an active resource group of the project. With none, the first active resource group of the project (the default one first, then by name).
+	ResourceGroupId *openapi_types.UUID `json:"resource_group_id,omitempty"`
 }
 
 // DateTimeFilter Filter for datetime fields supporting range and equality operations.

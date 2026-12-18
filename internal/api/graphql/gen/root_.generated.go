@@ -45444,6 +45444,10 @@ input CreateNetworkInput {
   Name of the network. 1 to 128 characters.
   """
   name: String! @goTag(key: "validate", value: "min=1,max=128")
+  """
+  UUID of the resource group whose default network driver the network is made with. It must be an active resource group of the project. With none, the first active resource group of the project (the default one first, then by name).
+  """
+  resourceGroupId: UUID = null
 }
 
 """

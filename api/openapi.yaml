@@ -8384,6 +8384,10 @@ components:
           description: UUID of the project. It must be `READY`.
           format: uuid
           type: string
+        resource_group_id:
+          description: UUID of the resource group whose default network driver the network is made with. It must be an active resource group of the project. With none, the first active resource group of the project (the default one first, then by name).
+          format: uuid
+          type: string
       required:
         - project_id
         - name
