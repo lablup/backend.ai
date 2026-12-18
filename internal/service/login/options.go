@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"log/slog"
 
-	"github.com/lablup/backend.ai/internal/authplugin"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/login"
 )
@@ -33,22 +32,17 @@ func (f *Flow) listed(ctx context.Context, op errcode.Operation) ([]listedOption
 			slog.WarnContext(ctx, "an instance is left out of the login options", "slug", inst.Slug, "error", err)
 			continue
 		}
-		form, err := authplugin.FormOf(m)
-		if err != nil {
-			slog.WarnContext(ctx, "an instance is left out of the login options", "slug", inst.Slug, "error", err)
-			continue
-		}
 		opt := login.Option{Slug: inst.Slug, Name: inst.Name}
-		switch form {
-		case authplugin.FormCredential:
+		switch m.Form() {
+		case login.FormCredential:
 			var l labels
 			if err := json.Unmarshal(inst.Settings.JSON(), &l); err != nil {
 				slog.WarnContext(ctx, "the labels of an instance are not read", "slug", inst.Slug, "error", err)
 			}
 			opt.UsernameLabel, opt.PasswordLabel = nonEmpty(l.UsernameLabel), nonEmpty(l.PasswordLabel)
-		case authplugin.FormRedirect:
+		case login.FormRedirect:
 			opt.Redirect = true
-		case authplugin.FormRequest:
+		case login.FormRequest:
 			continue
 		}
 		out = append(out, listedOption{option: opt, inst: inst})

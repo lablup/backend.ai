@@ -378,10 +378,9 @@ linters:
             - "!$test"
           allow:
             - github.com/lablup/backend.ai/internal/domain
-            - github.com/lablup/backend.ai/internal/authplugin
           deny:
             - pkg: github.com/lablup/backend.ai/internal
-              desc: a service imports only domain and authplugin; it calls its store through an interface it defines
+              desc: a service imports only domain; it calls its store through an interface it defines
             - pkg: github.com/jackc/pgx
               desc: a service does not import the DB driver
             - pkg: database/sql

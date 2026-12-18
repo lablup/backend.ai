@@ -79,7 +79,7 @@ func (f *Flow) State(ctx context.Context, start string) (login.Result, error) {
 		return login.Result{}, none
 	}
 	now := f.now()
-	challenge, err := login.NewSecret(f.d.Env.Rand)
+	challenge, err := login.NewSecret(f.d.Rand)
 	if err != nil {
 		return login.Result{}, internal(op, err)
 	}

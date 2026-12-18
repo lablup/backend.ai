@@ -236,7 +236,12 @@ func (w completion) Write(ctx context.Context, tx pgx.Tx) (login.Completed, erro
 	if err != nil {
 		return login.Completed{}, err
 	}
-	if user.MaxConcurrentLogins.Valid && active >= int64(user.MaxConcurrentLogins.Int32) {
+	facts := login.Facts{ID: c.UserID}
+	if user.MaxConcurrentLogins.Valid {
+		limit := user.MaxConcurrentLogins.Int32
+		facts.MaxConcurrentLogins = &limit
+	}
+	if facts.AtLimit(int(active)) {
 		sessions, err := s.sessions(ctx, tx, sqlgen.ListActiveLoginSessionsParams{UserID: c.UserID, Now: timestamp(c.Now)}, policies)
 		if err != nil {
 			return login.Completed{}, err

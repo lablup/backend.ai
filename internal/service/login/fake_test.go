@@ -5,6 +5,7 @@ import (
 	"crypto/pbkdf2"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"net/netip"
 	"sync"
 	"testing"
@@ -302,7 +303,6 @@ func newWorld(t *testing.T) *world {
 	env := authplugintest.NewEnv()
 	store := newFakeStore(env.Clock.Now)
 	failures := &fakeFailures{counts: map[string]int{}, limit: failureLimit}
-	reg := authplugintest.Register(t, loginservice.NewPasswordProvider(store))
 	settings, err := entityext.NewSettings([]byte(`{}`))
 	if err != nil {
 		t.Fatal(err)
@@ -311,7 +311,7 @@ func newWorld(t *testing.T) *world {
 		ID: entity.NewID[entity.AuthProviderKind](uuid.Must(uuid.NewV7())), Slug: "password", Name: "Password", Kind: "password", Enabled: true, Settings: settings,
 	}}
 	flow, err := loginservice.New(loginservice.Deps{
-		Store: store, Failures: failures, Registry: reg, Env: env.Env, Hasher: fakeHasher{t}, Options: login.DefaultOptions(),
+		Store: store, Failures: failures, Methods: fakeMethods{store: store}, Rand: env.Rand, Now: env.Clock.Now, Hasher: fakeHasher{t}, Options: login.DefaultOptions(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -332,4 +332,34 @@ func (w *world) addUser(t *testing.T, name, password string, mod func(*login.Fac
 
 func (w *world) ctx() context.Context {
 	return requestctx.WithClientIP(context.Background(), testIP())
+}
+
+// fakeMethods opens the password method for the instances of the kind password.
+type fakeMethods struct{ store *fakeStore }
+
+func (fakeMethods) Enabled(kind string) bool { return kind == "password" }
+
+func (m fakeMethods) Open(inst login.Instance) (login.Method, error) {
+	if inst.Kind != "password" {
+		return nil, fmt.Errorf("the kind %q is not registered", inst.Kind)
+	}
+	return fakePassword(m), nil
+}
+
+type fakePassword struct{ store *fakeStore }
+
+func (fakePassword) Form() login.Form { return login.FormCredential }
+
+func (m fakePassword) Authenticate(ctx context.Context, username, password string) (login.Verdict, error) {
+	f, found, err := m.store.UserByName(ctx, username)
+	if err != nil {
+		return login.Verdict{}, err
+	}
+	if !found || f.PasswordHash == nil || !login.VerifyPassword(*f.PasswordHash, password) {
+		return login.Verdict{Failure: &login.Failure{Class: login.FailureInvalidCredentials}}, nil
+	}
+	if !f.Active {
+		return login.Verdict{Failure: &login.Failure{Class: login.FailureRejected, Reason: login.ReasonUserInactive}}, nil
+	}
+	return login.Verdict{Subject: f.ID.String()}, nil
 }

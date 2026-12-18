@@ -405,7 +405,7 @@ SELECT u.id, u.domain_id, p.max_concurrent_logins
 FROM users u
 LEFT JOIN resource_policies p ON p.id = u.resource_policy_id
 WHERE u.id = $1
-FOR UPDATE OF u
+FOR NO KEY UPDATE OF u
 `
 
 type LockLoginUserRow struct {
@@ -414,6 +414,9 @@ type LockLoginUserRow struct {
 	MaxConcurrentLogins pgtype.Int4
 }
 
+// The user row is locked before its sessions, as the revoke of loginsession does. NO KEY UPDATE
+// does not block the foreign key checks of the history rows of a logout, which lock no session
+// after the user.
 func (q *Queries) LockLoginUser(ctx context.Context, db DBTX, id entity.UserID) ([]LockLoginUserRow, error) {
 	rows, err := db.Query(ctx, lockLoginUser, id)
 	if err != nil {

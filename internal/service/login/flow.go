@@ -4,16 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/netip"
 	"strings"
 	"time"
 
-	"github.com/lablup/backend.ai/internal/authplugin"
-	"github.com/lablup/backend.ai/internal/authplugin/classify"
 	"github.com/lablup/backend.ai/internal/domain/authprovider"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/login"
 	"github.com/lablup/backend.ai/internal/domain/loginfailure"
@@ -26,11 +24,11 @@ import (
 type Deps struct {
 	Store    Store
 	Failures Failures
-	// Registry holds the login method kinds. The kind password is registered in it.
-	Registry *authplugin.Registry
-	// Env is what a login method plugin reaches outside itself. Its Rand and Clock are the
-	// source of the secrets and the clock of the login too.
-	Env authplugin.Env
+	// Methods makes the login methods of the instances.
+	Methods login.Methods
+	// Rand is the source of the secrets of the login and Now its clock.
+	Rand io.Reader
+	Now  func() time.Time
 	// Hasher makes the hash of a new password.
 	Hasher user.PasswordHasher
 	// Identities resolves the external identity of a method that redirects to an IdP. Those
@@ -51,13 +49,12 @@ func New(d Deps) (*Flow, error) {
 		return nil, errors.New("login flow: Store is required")
 	case d.Failures == nil:
 		return nil, errors.New("login flow: Failures is required")
-	case d.Registry == nil:
-		return nil, errors.New("login flow: Registry is required")
+	case d.Methods == nil:
+		return nil, errors.New("login flow: Methods is required")
+	case d.Rand == nil || d.Now == nil:
+		return nil, errors.New("login flow: Rand and Now are required")
 	case d.Hasher == nil:
 		return nil, errors.New("login flow: Hasher is required")
-	}
-	if err := d.Env.Validate(); err != nil {
-		return nil, fmt.Errorf("login flow: %w", err)
 	}
 	if err := d.Options.Validate(); err != nil {
 		return nil, fmt.Errorf("login flow: %w", err)
@@ -65,7 +62,7 @@ func New(d Deps) (*Flow, error) {
 	return &Flow{d: d}, nil
 }
 
-func (f *Flow) now() time.Time { return f.d.Env.Clock.Now() }
+func (f *Flow) now() time.Time { return f.d.Now() }
 
 func internal(op errcode.Operation, err error) error {
 	return errcode.NewSystem(login.ErrorDomain, op, errcode.Internal).Wrap(err)
@@ -94,19 +91,15 @@ func clientIPPtr(ctx context.Context) *netip.Addr {
 // usable reports whether an instance takes a login: it is enabled and its kind is enabled, or it
 // is the built-in password instance, which a superadmin uses while it is disabled.
 func (f *Flow) usable(inst login.Instance) bool {
-	if !f.d.Registry.Enabled(entityext.Name(inst.Kind)) {
+	if !f.d.Methods.Enabled(inst.Kind) {
 		return false
 	}
 	return inst.Enabled || authprovider.IsBuiltin(inst.Slug)
 }
 
 // method makes the method of an instance from its kind.
-func (f *Flow) method(inst login.Instance) (authplugin.Method, error) {
-	ext, ok := f.d.Registry.Get(entityext.Name(inst.Kind))
-	if !ok {
-		return nil, fmt.Errorf("the kind %q of the instance %q is not registered", inst.Kind, inst.Slug)
-	}
-	return ext.Spec.Provider.Configure(f.d.Env, authplugin.Config{Slug: inst.Slug, Settings: inst.Settings})
+func (f *Flow) method(inst login.Instance) (login.Method, error) {
+	return f.d.Methods.Open(inst)
 }
 
 // attempt is one credential login: what its failures are counted by.
@@ -152,26 +145,28 @@ func (f *Flow) Login(ctx context.Context, in login.Input) (login.Result, error) 
 	if err != nil {
 		return login.Result{}, internal(op, err)
 	}
-	cm, ok := m.(authplugin.CredentialMethod)
-	if !ok {
+	if m.Form() != login.FormCredential {
 		return login.Result{}, internal(op, errors.New("the method of the instance is not a credential method"))
 	}
-	assertion, err := cm.Authenticate(ctx, authplugin.Credential{Username: in.Username, Password: in.Password})
+	verdict, err := m.Authenticate(ctx, in.Username, in.Password)
 	if err != nil {
-		return login.Result{}, f.credentialError(ctx, a, err)
+		return login.Result{}, internal(op, fmt.Errorf("the credential method failed: %w", err))
 	}
-	return f.verified(ctx, a, assertion)
+	if verdict.Failure != nil {
+		return login.Result{}, f.credentialError(ctx, a, *verdict.Failure)
+	}
+	return f.verified(ctx, a, verdict.Subject)
 }
 
 // credentialError turns the error of a credential method into the answer of the login and counts
 // the failure.
-func (f *Flow) credentialError(ctx context.Context, a attempt, err error) error {
+func (f *Flow) credentialError(ctx context.Context, a attempt, failure login.Failure) error {
 	const op = errcode.Create
-	switch class := classify.Classify(err); class {
-	case classify.ClassInvalidCredentials:
+	switch failure.Class {
+	case login.FailureInvalidCredentials:
 		f.countFailure(ctx, a, login.HistoryInvalidCredentials, "")
 		return login.Unauthorized(op)
-	case classify.ClassRejected:
+	case login.FailureRejected:
 		if !a.inst.Enabled && !f.isSuperadmin(ctx, a.username) {
 			// The built-in password instance is disabled: only a superadmin gets past it, and
 			// every other user is answered as a wrong password.
@@ -179,21 +174,15 @@ func (f *Flow) credentialError(ctx context.Context, a attempt, err error) error 
 			return login.Unauthorized(op)
 		}
 		result := login.HistoryRejectedByPolicy
-		reason := ""
-		if rej, ok := classify.AsRejected(err); ok {
-			reason = rej.Reason
-			if rej.Reason == ReasonUserInactive {
-				result = login.HistoryUserInactive
-			}
+		if failure.Reason == login.ReasonUserInactive {
+			result = login.HistoryUserInactive
 		}
-		f.history(ctx, a, result, reason)
+		f.history(ctx, a, result, failure.Reason)
 		return errcode.NewSystem(login.ErrorDomain, op, errcode.Forbidden).WithMsg("the login method rejects the account")
-	case classify.ClassUnavailable:
-		return errcode.NewSystem(login.ErrorDomain, op, errcode.BadGateway).WithMsg("the login method is unavailable").Wrap(err)
-	case classify.ClassInputRequired, classify.ClassRevoked, classify.ClassUndecided, classify.ClassOther:
-		return internal(op, fmt.Errorf("the credential method failed (%s): %w", class, err))
+	case login.FailureUnavailable:
+		return errcode.NewSystem(login.ErrorDomain, op, errcode.BadGateway).WithMsg("the login method is unavailable").Wrap(failure.Err)
 	}
-	return internal(op, err)
+	return internal(op, fmt.Errorf("the credential method failed (%s)", failure.Class))
 }
 
 // isSuperadmin reports whether the name is the name of a superadmin.
@@ -245,9 +234,9 @@ func (f *Flow) writeHistory(ctx context.Context, h login.History) {
 
 // verified goes on after a credential that verified: the policy of the instance, the second
 // factor and the step that follows.
-func (f *Flow) verified(ctx context.Context, a attempt, assertion authplugin.Assertion) (login.Result, error) {
+func (f *Flow) verified(ctx context.Context, a attempt, subject string) (login.Result, error) {
 	const op = errcode.Create
-	id, err := entity.ParseID[entity.UserKind](assertion.Subject)
+	id, err := entity.ParseID[entity.UserKind](subject)
 	if err != nil {
 		return login.Result{}, internal(op, fmt.Errorf("the subject of the password login is not a user id: %w", err))
 	}
@@ -295,7 +284,7 @@ func (f *Flow) advance(ctx context.Context, p pending) (login.Result, error) {
 		return f.stepResult(ctx, p, login.StatusPasswordChangeRequired, nil)
 	}
 	now := f.now()
-	session, err := login.NewSecret(f.d.Env.Rand)
+	session, err := login.NewSecret(f.d.Rand)
 	if err != nil {
 		return login.Result{}, internal(p.op, err)
 	}
@@ -331,14 +320,14 @@ func (f *Flow) advance(ctx context.Context, p pending) (login.Result, error) {
 // issues the login-start cookie that binds the challenge to the browser.
 func (f *Flow) stepResult(ctx context.Context, p pending, status login.Status, sessions []login.SessionSummary) (login.Result, error) {
 	now := f.now()
-	challenge, err := login.NewSecret(f.d.Env.Rand)
+	challenge, err := login.NewSecret(f.d.Rand)
 	if err != nil {
 		return login.Result{}, internal(p.op, err)
 	}
 	startHash := p.startHash
 	var start *login.Cookie
 	if startHash == nil {
-		secret, err := login.NewSecret(f.d.Env.Rand)
+		secret, err := login.NewSecret(f.d.Rand)
 		if err != nil {
 			return login.Result{}, internal(p.op, err)
 		}

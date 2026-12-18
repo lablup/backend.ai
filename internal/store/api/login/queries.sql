@@ -66,12 +66,15 @@ WHERE id = (
 )
 RETURNING auth_provider_id, user_id, status;
 
+-- The user row is locked before its sessions, as the revoke of loginsession does. NO KEY UPDATE
+-- does not block the foreign key checks of the history rows of a logout, which lock no session
+-- after the user.
 -- name: LockLoginUser :many
 SELECT u.id, u.domain_id, p.max_concurrent_logins
 FROM users u
 LEFT JOIN resource_policies p ON p.id = u.resource_policy_id
 WHERE u.id = @id
-FOR UPDATE OF u;
+FOR NO KEY UPDATE OF u;
 
 -- name: SetLoginUserPassword :exec
 UPDATE users

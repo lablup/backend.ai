@@ -40,15 +40,16 @@ func (s *authSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
-	if err := authplugin.Register(kinds, loginservice.NewPasswordProvider(store)); err != nil {
+	if err := authplugin.Register(kinds, &passwordProvider{users: store}); err != nil {
 		return err
 	}
 	identities, err := slotOf[*userIdentitySlot](d)
 	if err != nil {
 		return err
 	}
+	env := newAuthPluginEnv()
 	s.flow, err = loginservice.New(loginservice.Deps{
-		Store: store, Failures: failureCounter{store: failures}, Registry: kinds, Env: newAuthPluginEnv(),
+		Store: store, Failures: failureCounter{store: failures}, Methods: loginMethods{registry: kinds, env: env}, Rand: env.Rand, Now: env.Clock.Now,
 		Hasher: userstore.PBKDF2Hasher{}, Identities: identities.store, Options: login.DefaultOptions(),
 	})
 	return err
