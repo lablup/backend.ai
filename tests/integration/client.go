@@ -23,6 +23,20 @@
 //	go test -tags integration -count=1 -v -run Kubernetes ./tests/integration/
 //	BAI_K8S_CLUSTER=bai-it scripts/k8s-local.sh down
 //
+// The vfolder tests (vfolder_test.go) also run a Storage Proxy (BEP-1100) on the volume directory
+// of the cluster. `proxy-up` starts it after `up` (or without the cluster: the first two tests
+// need the Storage Proxy only), and `env` prints its settings, BAI_STORAGE_*, with the cluster's:
+//
+//	BAI_K8S_CLUSTER=bai-it scripts/k8s-local.sh proxy-up
+//	eval "$(BAI_K8S_CLUSTER=bai-it scripts/k8s-local.sh proxy-env | sed 's/^/export /')"
+//	TEST_DATABASE_URL=<postgres URL> go test -tags integration -count=1 -v -run VFolder ./tests/integration/
+//	BAI_K8S_CLUSTER=bai-it scripts/k8s-local.sh proxy-down   # `down` stops it too
+//
+// The test of a session that writes to a vfolder needs the cluster, its image and the Storage
+// Proxy together; it checks that a file a kernel writes is in the directory of the vfolder on the
+// host with the data gid, so the host directory must show the group of the kernel's files (a
+// Linux host does; a shared directory of a VM may not).
+//
 // BAI_K8S_IMAGE is the kernel image of the sessions. The image:
 //
 //   - is one the cluster holds or can pull (`kind load docker-image`); the default is
