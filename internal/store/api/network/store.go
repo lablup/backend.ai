@@ -37,9 +37,6 @@ type Deps struct {
 	Positions *writepos.Recorder
 	// Wakeup is told after the commit of a request that the network reconciler has to act on.
 	Wakeup standard.Waker
-	// Driver is the name of the network driver of the server settings. A network is created with
-	// it. Empty means a create is invalid.
-	Driver string
 }
 
 // Store runs the operations of the network entity. Build it with New.
@@ -49,7 +46,6 @@ type Store struct {
 	graph    *graph.Writer
 	history  *history.Writer
 	objects  *runtimeobject.Writer
-	driver   string
 	q        *networksqlgen.Queries
 	spec     *search.Spec
 	searcher *search.Searcher[network.Network]
@@ -90,7 +86,6 @@ func New(d Deps) (*Store, error) {
 		graph:    d.Graph,
 		history:  d.History,
 		objects:  runtimeobject.New(),
-		driver:   d.Driver,
 		q:        networksqlgen.New(),
 		spec:     spec,
 		searcher: search.New(spec, scanner{}),

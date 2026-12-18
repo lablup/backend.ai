@@ -3,6 +3,7 @@ package networkstore
 import (
 	"context"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -32,7 +33,11 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (network.Network, err
 	if err := c.checkProject(ctx, tx); err != nil {
 		return network.Network{}, err
 	}
-	created, err := c.s.q.CreateNetwork(ctx, tx, sqlgen.CreateNetworkParams{Name: c.in.Name, Driver: c.s.driver, ProjectID: c.in.ProjectID})
+	driver, err := c.driver(ctx, tx)
+	if err != nil {
+		return network.Network{}, err
+	}
+	created, err := c.s.q.CreateNetwork(ctx, tx, sqlgen.CreateNetworkParams{Name: c.in.Name, Driver: driver, ProjectID: c.in.ProjectID})
 	if err != nil {
 		return network.Network{}, db.TranslateError(err, network.Type(), errcode.Create)
 	}
@@ -42,6 +47,24 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (network.Network, err
 		return network.Network{}, err
 	}
 	return n, nil
+}
+
+// driver reads the default network driver of the resource group the network is created with.
+func (c createSpec) driver(ctx context.Context, tx pgx.Tx) (string, error) {
+	p := sqlgen.NetworkDriverOfProjectParams{ProjectID: c.in.ProjectID}
+	if c.in.ResourceGroupID != nil {
+		p.ResourceGroupID = uuid.NullUUID{UUID: c.in.ResourceGroupID.UUID(), Valid: true}
+	}
+	driver, found, err := db.Optional(c.s.q.NetworkDriverOfProject(ctx, tx, p))
+	switch {
+	case err != nil:
+		return "", db.TranslateError(err, network.Type(), errcode.Create)
+	case !found && c.in.ResourceGroupID != nil:
+		return "", network.ErrResourceGroupNotUsable()
+	case !found || !driver.Valid || driver.String == "":
+		return "", network.ErrNoDriver()
+	}
+	return driver.String, nil
 }
 
 // checkProject holds the project row until the end of the transaction, so the creates of one

@@ -203,7 +203,7 @@ func groupID(id openapi_types.UUID) entity.ResourceGroupID {
 func createInput(b gen.CreateResourceGroupInput) resourcegroup.CreateInput {
 	in := resourcegroup.CreateInput{
 		Name: b.Name, Description: b.Description, IsActive: b.IsActive, IsPublic: b.IsPublic,
-		IsDefault: b.IsDefault, UseHostNetwork: b.UseHostNetwork,
+		IsDefault: b.IsDefault, UseHostNetwork: b.UseHostNetwork, NetworkDriver: b.NetworkDriver,
 	}
 	if b.SchedulingProfileId != nil {
 		id := entity.NewID[entity.SchedulingProfileKind](*b.SchedulingProfileId)
@@ -224,7 +224,7 @@ func createInput(b gen.CreateResourceGroupInput) resourcegroup.CreateInput {
 func updateInput(b gen.UpdateResourceGroupInput) (resourcegroup.UpdateInput, error) {
 	in := resourcegroup.UpdateInput{
 		Description: b.Description, IsActive: b.IsActive, IsPublic: b.IsPublic,
-		IsDefault: b.IsDefault, UseHostNetwork: b.UseHostNetwork,
+		IsDefault: b.IsDefault, UseHostNetwork: b.UseHostNetwork, NetworkDriver: b.NetworkDriver,
 	}
 	if b.SchedulingProfileId != nil {
 		id := entity.NewID[entity.SchedulingProfileKind](*b.SchedulingProfileId)
@@ -317,7 +317,7 @@ func partialPayload(items []gen.ResourceGroup, failed []query.Failure[entity.Res
 func response(rg resourcegroup.ResourceGroup, info resourcegroup.Info) gen.ResourceGroup {
 	out := gen.ResourceGroup{
 		Id: rg.ID.UUID(), Name: rg.Name, Description: rg.Description,
-		IsActive: rg.IsActive, IsPublic: rg.IsPublic, IsDefault: rg.IsDefault, UseHostNetwork: rg.UseHostNetwork,
+		IsActive: rg.IsActive, IsPublic: rg.IsPublic, IsDefault: rg.IsDefault, UseHostNetwork: rg.UseHostNetwork, NetworkDriver: rg.NetworkDriver,
 		SchedulingProfileId: rg.SchedulingProfileID.UUID(),
 		AllowedSessionTypes: make([]gen.SessionType, len(rg.AllowedSessionTypes)),
 		ResourceInfo: gen.ResourceInfo{

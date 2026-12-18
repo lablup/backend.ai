@@ -360,7 +360,7 @@ func newWorldWith(t *testing.T, o worldOptions) *world {
 	for _, slot := range []string{`{"slot_name":"cpu","slot_type":"count"}`, `{"slot_name":"mem","slot_type":"bytes"}`} {
 		w.send(http.MethodPost, "/resource-slot-types", slot, http.StatusCreated)
 	}
-	w.group = idOf(t, w.send(http.MethodPost, "/resource-groups", `{"name":"default","is_default":true}`, http.StatusCreated))
+	w.group = idOf(t, w.send(http.MethodPost, "/resource-groups", `{"name":"default","is_default":true,"network_driver":"kubernetes"}`, http.StatusCreated))
 	w.project = idOf(t, w.send(http.MethodPost, "/projects", fmt.Sprintf(`{"domain_id":%q,"name":"default"}`, domain), http.StatusCreated))
 
 	w.send(http.MethodPost, "/domain-resource-groups/link", fmt.Sprintf(`{"domain_id":%q,"resource_group_id":%q}`, domain, w.group), http.StatusOK)

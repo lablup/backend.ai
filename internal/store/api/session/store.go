@@ -34,10 +34,6 @@ type Deps struct {
 	Positions *writepos.Recorder
 	// Wakeup is told after the commit of a request that a reconciler has to act on.
 	Wakeup standard.Waker
-	// NetworkDriver is the network driver of the server settings, which the network of a
-	// volatile session of more than one kernel is created with. Empty creates no network: the
-	// kernels of such a session do not resolve each other.
-	NetworkDriver string
 }
 
 // Store runs the operations of the session entity. Build it with New.
@@ -48,7 +44,6 @@ type Store struct {
 	graph    *graph.Writer
 	history  *history.Writer
 	objects  *runtimeobject.Writer
-	driver   string
 	q        *sqlgen.Queries
 	spec     *search.Spec
 	searcher *search.Searcher[session.Session]
@@ -93,7 +88,6 @@ func New(d Deps) (*Store, error) {
 		graph:    d.Graph,
 		history:  d.History,
 		objects:  runtimeobject.New(),
-		driver:   d.NetworkDriver,
 		q:        sqlgen.New(),
 		spec:     spec,
 		searcher: search.New(spec, sessionScanner{}),

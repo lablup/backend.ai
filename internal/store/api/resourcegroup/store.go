@@ -168,6 +168,7 @@ func toResourceGroup(r sqlgen.GetResourceGroupRow) resourcegroup.ResourceGroup {
 		IsPublic:            r.IsPublic,
 		IsDefault:           r.IsDefault,
 		UseHostNetwork:      r.UseHostNetwork,
+		NetworkDriver:       optionalString(r.NetworkDriver.String, r.NetworkDriver.Valid),
 		SchedulingProfileID: r.SchedulingProfileID,
 		SessionProfileID:    r.SessionProfileID,
 		AllowedSessionTypes: sessionTypes(r.AllowedSessionTypes),
@@ -208,7 +209,7 @@ func searchColumns() []schema.AnyCol {
 	return []schema.AnyCol{
 		schema.ResourceGroupsID, schema.ResourceGroupsName, schema.ResourceGroupsDescription,
 		schema.ResourceGroupsIsActive, schema.ResourceGroupsIsPublic, schema.ResourceGroupsIsDefault,
-		schema.ResourceGroupsUseHostNetwork, schema.ResourceGroupsSchedulingProfileID,
+		schema.ResourceGroupsUseHostNetwork, schema.ResourceGroupsNetworkDriver, schema.ResourceGroupsSchedulingProfileID,
 		schema.ResourceGroupsSessionProfileID, schema.ResourceGroupsAllowedSessionTypes,
 		schema.ResourceGroupsCreatedAt, schema.ResourceGroupsUpdatedAt,
 	}
@@ -221,7 +222,7 @@ func (resourceGroupScanner) Scan(r search.Row) (resourcegroup.ResourceGroup, err
 	var rg resourcegroup.ResourceGroup
 	var types []string
 	if err := r.Scan(&rg.ID, &rg.Name, &rg.Description, &rg.IsActive, &rg.IsPublic, &rg.IsDefault,
-		&rg.UseHostNetwork, &rg.SchedulingProfileID, &rg.SessionProfileID, &types, &rg.CreatedAt, &rg.UpdatedAt); err != nil {
+		&rg.UseHostNetwork, &rg.NetworkDriver, &rg.SchedulingProfileID, &rg.SessionProfileID, &types, &rg.CreatedAt, &rg.UpdatedAt); err != nil {
 		return resourcegroup.ResourceGroup{}, err
 	}
 	rg.AllowedSessionTypes = sessionTypes(types)

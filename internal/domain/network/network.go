@@ -20,8 +20,8 @@ const MaxNameLength = 128
 type Network struct {
 	ID   entity.NetworkID
 	Name string
-	// Driver is the name of the driver in the server settings. It is fixed when the network is
-	// created.
+	// Driver is the default network driver of the resource group the network was created with.
+	// It is fixed at the create; a session that joins the network does not check it.
 	Driver    string
 	ProjectID entity.ProjectID
 	// DomainID is the domain of the project.
@@ -43,10 +43,13 @@ func validName(op errcode.Operation, name string) error {
 	return nil
 }
 
-// CreateInput is the input of a create. The driver is the default of the server settings.
+// CreateInput is the input of a create. The driver is the default network driver of the
+// resource group: the one named, or else the first active resource group of the project (the
+// default one first, then by name).
 type CreateInput struct {
-	ProjectID entity.ProjectID
-	Name      string
+	ProjectID       entity.ProjectID
+	Name            string
+	ResourceGroupID *entity.ResourceGroupID
 }
 
 // Validate checks the input.
@@ -107,9 +110,15 @@ func ValidateBulkIDs(op errcode.Operation, ids []entity.NetworkID) error {
 	return nil
 }
 
-// ErrNoDriver is the error of a create when the server settings name no network driver.
+// ErrNoDriver is the error of a create when the resource group names no network driver.
 func ErrNoDriver() error {
-	return invalid(errcode.Create, "the server settings name no network driver")
+	return invalid(errcode.Create, "the resource group names no network driver")
+}
+
+// ErrResourceGroupNotUsable is the error of a create that names a resource group that is not an
+// active resource group of the project and its domain, or that names no network driver.
+func ErrResourceGroupNotUsable() error {
+	return invalid(errcode.Create, "the resource group is not an active resource group of the project and its domain, or names no network driver")
 }
 
 // ErrOwned is the conflict of an operation on the network a session owns: the session makes it

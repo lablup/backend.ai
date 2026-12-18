@@ -1,5 +1,5 @@
 -- name: CreateResourceGroup :one
-INSERT INTO resource_groups (name, description, is_active, is_public, is_default, use_host_network, scheduling_profile_id, session_profile_id, allowed_session_types)
+INSERT INTO resource_groups (name, description, is_active, is_public, is_default, use_host_network, network_driver, scheduling_profile_id, session_profile_id, allowed_session_types)
 VALUES (
     @name,
     sqlc.narg(description),
@@ -7,14 +7,15 @@ VALUES (
     COALESCE(sqlc.narg(is_public)::boolean, true),
     COALESCE(sqlc.narg(is_default)::boolean, false),
     COALESCE(sqlc.narg(use_host_network)::boolean, false),
+    sqlc.narg(network_driver)::varchar,
     COALESCE(sqlc.narg(scheduling_profile_id)::uuid, (SELECT sp.id FROM scheduling_profiles sp WHERE sp.is_default)),
     sqlc.narg(session_profile_id),
     COALESCE(sqlc.narg(allowed_session_types)::varchar[], ARRAY['interactive', 'batch', 'inference']::varchar[])
 )
-RETURNING id, name, description, is_active, is_public, is_default, use_host_network, scheduling_profile_id, session_profile_id, allowed_session_types, created_at, updated_at;
+RETURNING id, name, description, is_active, is_public, is_default, use_host_network, network_driver, scheduling_profile_id, session_profile_id, allowed_session_types, created_at, updated_at;
 
 -- name: GetResourceGroup :one
-SELECT id, name, description, is_active, is_public, is_default, use_host_network, scheduling_profile_id, session_profile_id, allowed_session_types, created_at, updated_at
+SELECT id, name, description, is_active, is_public, is_default, use_host_network, network_driver, scheduling_profile_id, session_profile_id, allowed_session_types, created_at, updated_at
 FROM resource_groups
 WHERE id = @id;
 
@@ -22,7 +23,7 @@ WHERE id = @id;
 SELECT id FROM resource_groups WHERE id = ANY(@ids::uuid[]);
 
 -- name: LockResourceGroup :one
-SELECT id, name, description, is_active, is_public, is_default, use_host_network, scheduling_profile_id, session_profile_id, allowed_session_types, created_at, updated_at
+SELECT id, name, description, is_active, is_public, is_default, use_host_network, network_driver, scheduling_profile_id, session_profile_id, allowed_session_types, created_at, updated_at
 FROM resource_groups
 WHERE id = @id
 FOR UPDATE;
@@ -37,6 +38,10 @@ SET description = CASE
     is_public = COALESCE(sqlc.narg(is_public)::boolean, is_public),
     is_default = COALESCE(sqlc.narg(is_default)::boolean, is_default),
     use_host_network = COALESCE(sqlc.narg(use_host_network)::boolean, use_host_network),
+    network_driver = CASE
+        WHEN @clear_network_driver::boolean THEN NULL
+        ELSE COALESCE(sqlc.narg(network_driver)::varchar, network_driver)
+    END,
     scheduling_profile_id = COALESCE(sqlc.narg(scheduling_profile_id)::uuid, scheduling_profile_id),
     session_profile_id = CASE
         WHEN @clear_session_profile::boolean THEN NULL
@@ -45,7 +50,7 @@ SET description = CASE
     allowed_session_types = COALESCE(sqlc.narg(allowed_session_types)::varchar[], allowed_session_types),
     updated_at = now()
 WHERE id = @id
-RETURNING id, name, description, is_active, is_public, is_default, use_host_network, scheduling_profile_id, session_profile_id, allowed_session_types, created_at, updated_at;
+RETURNING id, name, description, is_active, is_public, is_default, use_host_network, network_driver, scheduling_profile_id, session_profile_id, allowed_session_types, created_at, updated_at;
 
 -- name: DeleteResourceGroup :execrows
 DELETE FROM resource_groups

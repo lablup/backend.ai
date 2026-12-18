@@ -55,7 +55,7 @@ type env struct {
 	domain  entity.DomainID
 }
 
-func newStore(t *testing.T, pool *pgxpool.Pool, driver string, w *wake) *networkstore.Store {
+func newStore(t *testing.T, pool *pgxpool.Pool, w *wake) *networkstore.Store {
 	t.Helper()
 	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
 	if err != nil {
@@ -63,7 +63,7 @@ func newStore(t *testing.T, pool *pgxpool.Pool, driver string, w *wake) *network
 	}
 	s, err := networkstore.New(networkstore.Deps{
 		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit: dropAudit{}, Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: w, Driver: driver,
+		Audit: dropAudit{}, Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: w,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -75,7 +75,7 @@ func newEnv(t *testing.T) *env {
 	t.Helper()
 	pool := dbtest.New(t)
 	w := &wake{}
-	e := &env{pool: pool, store: newStore(t, pool, driverName, w), wake: w}
+	e := &env{pool: pool, store: newStore(t, pool, w), wake: w}
 	f := insertFixture(t, pool)
 	e.domain, e.user, e.project = f.domain, f.user, f.project
 	e.admin = ctxOf(requestctx.ActorUser{ID: e.user, Role: rbac.Superadmin})
@@ -115,6 +115,7 @@ func insertFixture(t *testing.T, pool *pgxpool.Pool) fixture {
 	}
 	f := fixture{domain: entity.NewID[entity.DomainKind](domainID), user: entity.NewID[entity.UserKind](userID)}
 	f.project = insertProject(t, pool, f.domain, name)
+	insertGroup(t, pool, f.project, groupRow{name: "g-" + name, driver: driverName, isDefault: true})
 	provision(t, pool, f.domain.Runtime(), f.user.Runtime())
 	provisionIn(t, pool, f.project.Runtime(), f.domain.Runtime())
 	return f
@@ -134,6 +135,30 @@ func insertProject(t *testing.T, pool *pgxpool.Pool, domain entity.DomainID, nam
 		t.Fatal(err)
 	}
 	return entity.NewID[entity.ProjectKind](id)
+}
+
+// groupRow is the values of a resource group a test inserts.
+type groupRow struct {
+	name, driver string
+	isDefault    bool
+}
+
+// insertGroup adds an active resource group of the project with the default network driver
+// (empty is none).
+func insertGroup(t *testing.T, pool *pgxpool.Pool, project entity.ProjectID, g groupRow) entity.ResourceGroupID {
+	t.Helper()
+	var id uuid.UUID
+	if err := pool.QueryRow(t.Context(), `INSERT INTO resource_groups (name, is_default, network_driver, scheduling_profile_id)
+		VALUES ($1, $2, NULLIF($3, ''), (SELECT id FROM scheduling_profiles LIMIT 1)) RETURNING id`, g.name, g.isDefault, g.driver).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO project_resource_group_relations (project_id, resource_group_id) VALUES ($1, $2)`, project.UUID(), id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO domain_resource_group_relations (domain_id, resource_group_id) SELECT domain_id, $2 FROM projects WHERE id = $1`, project.UUID(), id); err != nil {
+		t.Fatal(err)
+	}
+	return entity.NewID[entity.ResourceGroupKind](id)
 }
 
 // provision gives each entity its graph node, which the scopes of a create need.
@@ -236,11 +261,71 @@ func TestCreateMakesACreatingNetworkAndWakesTheWorker(t *testing.T) {
 
 func TestCreateWithoutADriverIsInvalid(t *testing.T) {
 	e := newEnv(t)
-	w := &wake{}
-	s := newStore(t, e.pool, "", w)
-	_, err := s.Create(e.admin, network.CreateInput{ProjectID: e.project, Name: "n"})
-	if !errors.Is(err, errcode.InvalidInput) || w.networks.Load() != 0 {
-		t.Errorf("create without a driver = %v, wake-ups %d; want invalid input and no wake-up", err, w.networks.Load())
+	if _, err := e.pool.Exec(t.Context(), `UPDATE resource_groups SET network_driver = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	_, err := e.store.Create(e.admin, network.CreateInput{ProjectID: e.project, Name: "n"})
+	if !errors.Is(err, errcode.InvalidInput) || e.wake.networks.Load() != 0 {
+		t.Errorf("create without a driver = %v, wake-ups %d; want invalid input and no wake-up", err, e.wake.networks.Load())
+	}
+}
+
+func TestCreateWithoutAResourceGroupTakesTheFirstActiveOne(t *testing.T) {
+	e := newEnv(t)
+	insertGroup(t, e.pool, e.project, groupRow{name: "a-first-by-name", driver: "other"})
+	if n := e.create(t, "n"); n.Driver != driverName {
+		t.Errorf("driver = %q, want the default group's %q", n.Driver, driverName)
+	}
+	if _, err := e.pool.Exec(t.Context(), `UPDATE resource_groups SET is_active = false WHERE is_default`); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.create(t, "m"); n.Driver != "other" {
+		t.Errorf("driver = %q, want the next active group's other", n.Driver)
+	}
+}
+
+func TestCreateSkipsAGroupTheDomainDoesNotUse(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.pool.Exec(t.Context(), `DELETE FROM domain_resource_group_relations`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Create(e.admin, network.CreateInput{ProjectID: e.project, Name: "n"}); !errors.Is(err, errcode.InvalidInput) {
+		t.Errorf("a group the domain no longer uses = %v, want invalid input", err)
+	}
+}
+
+func TestCreateTakesAGroupWithADriverWhenTheDefaultHasNone(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE resource_groups SET network_driver = NULL WHERE is_default`); err != nil {
+		t.Fatal(err)
+	}
+	insertGroup(t, e.pool, e.project, groupRow{name: "z-other", driver: "other"})
+	if n := e.create(t, "n"); n.Driver != "other" {
+		t.Errorf("driver = %q, want the driver of the other group", n.Driver)
+	}
+}
+
+func TestCreateWithAResourceGroupTakesItsDriver(t *testing.T) {
+	e := newEnv(t)
+	g := insertGroup(t, e.pool, e.project, groupRow{name: "named", driver: "other"})
+	n, err := e.store.Create(e.admin, network.CreateInput{ProjectID: e.project, Name: "n", ResourceGroupID: &g})
+	if err != nil || n.Driver != "other" {
+		t.Fatalf("create = %+v, %v; want the driver of the named group", n, err)
+	}
+	var unrelated uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO resource_groups (name, network_driver, scheduling_profile_id)
+		VALUES ('unrelated', 'x', (SELECT id FROM scheduling_profiles LIMIT 1)) RETURNING id`).Scan(&unrelated); err != nil {
+		t.Fatal(err)
+	}
+	other := entity.NewID[entity.ResourceGroupKind](unrelated)
+	if _, err := e.store.Create(e.admin, network.CreateInput{ProjectID: e.project, Name: "n2", ResourceGroupID: &other}); !errors.Is(err, errcode.InvalidInput) {
+		t.Errorf("a group the project does not use = %v, want invalid input", err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `UPDATE resource_groups SET is_active = false WHERE id = $1`, g.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Create(e.admin, network.CreateInput{ProjectID: e.project, Name: "n3", ResourceGroupID: &g}); !errors.Is(err, errcode.InvalidInput) {
+		t.Errorf("an inactive group = %v, want invalid input", err)
 	}
 }
 

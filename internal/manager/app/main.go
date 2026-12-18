@@ -132,7 +132,6 @@ func parseOptionsWith(args []string, getenv func(string) string, stderr io.Write
 		o.Postgres.MaxConns = int32(n)
 		return nil
 	})
-	fs.StringVar(&o.NetworkDriver, "network-driver", getenv("BACKEND_AI_NETWORK_DRIVER"), "name of the default network driver; temporary until the config file of BEP-1088 holds it (env BACKEND_AI_NETWORK_DRIVER)")
 	fs.DurationVar(&o.ShutdownTimeout, "shutdown-timeout", 0, "time to wait for requests on stop")
 	fs.DurationVar(&o.NodeWait, "node-wait", 0, "time a GraphQL node loader waits for more ids (default 2ms)")
 	fs.StringVar(&o.MetricStoreURL, "metric-store-url", getenv("BACKEND_AI_METRIC_STORE_URL"), "Prometheus query API address of the metric preset runs (env BACKEND_AI_METRIC_STORE_URL)")

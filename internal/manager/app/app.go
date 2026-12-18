@@ -64,10 +64,6 @@ type Options struct {
 	// MetricStoreURL is the address of the Prometheus query API a metric preset runs against,
 	// such as http://prometheus:9090. Empty means a metric preset run fails as not configured.
 	MetricStoreURL string
-	// NetworkDriver is the name of the default network driver a network is created with.
-	// Temporary: the config file of BEP-1088 will hold it. Empty means the creation of a
-	// network is invalid.
-	NetworkDriver string
 	// StorageProxies names the Storage Proxies and their file token keys. Empty means the
 	// issue of a file token is not implemented.
 	StorageProxies vfolderservice.Config
@@ -86,7 +82,6 @@ type Completed struct {
 	lastUsedInterval  time.Duration
 	secrets           *secret.Pool
 	metrics           metricpresetservice.MetricStore
-	networkDriver     string
 	storageProxies    *vfolderservice.Registry
 }
 
@@ -163,7 +158,6 @@ func (o Options) Complete() (Completed, error) {
 		lastUsedInterval:  o.LastUsedInterval,
 		secrets:           secrets,
 		metrics:           metrics,
-		networkDriver:     o.NetworkDriver,
 		storageProxies:    proxies,
 	}, nil
 }
@@ -202,8 +196,6 @@ type Server struct {
 	registry registryclient.Client
 	http     *http.Server
 	addr     string
-	// networkDriver is the name of the network driver a network is created with.
-	networkDriver string
 	// storageProxies are the Storage Proxies a file token is issued for.
 	storageProxies *vfolderservice.Registry
 
@@ -235,7 +227,6 @@ func New(ctx context.Context, c Completed) (*Server, error) {
 		secrets:           c.secrets,
 		metrics:           c.metrics,
 		registry:          containerregistryservice.New(containerregistryservice.Options{}),
-		networkDriver:     c.networkDriver,
 		storageProxies:    c.storageProxies,
 		http:              &http.Server{ReadHeaderTimeout: c.readHeaderTimeout},
 		addr:              c.listenAddr,
@@ -290,7 +281,7 @@ func (s *Server) Start(ctx context.Context) error {
 	s.stores, err = newStores(storeDeps{
 		pools: s.pools, gate: s.gate, positions: s.positions, wake: s.wakeup,
 		registries: regs.switchables(), entityExtNotifier: s.entityExtNotifier,
-		secrets: s.secrets, metrics: s.metrics, networkDriver: s.networkDriver,
+		secrets: s.secrets, metrics: s.metrics,
 		storageProxies: s.storageProxies,
 		registry:       s.registry,
 	})

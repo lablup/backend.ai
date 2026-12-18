@@ -120,6 +120,7 @@ func resourceGroupNode(rg resourcegroup.ResourceGroup, info resourcegroup.Info) 
 		IsPublic:            rg.IsPublic,
 		IsDefault:           rg.IsDefault,
 		UseHostNetwork:      rg.UseHostNetwork,
+		NetworkDriver:       rg.NetworkDriver,
 		SchedulingProfileID: rg.SchedulingProfileID.UUID(),
 		AllowedSessionTypes: make([]gen.SessionType, len(rg.AllowedSessionTypes)),
 		ResourceInfo: &gen.ResourceInfo{
@@ -181,7 +182,7 @@ func resourceGroupPartial(nodes []*gen.ResourceGroup, failed []query.Failure[ent
 func resourceGroupCreateInput(in gen.CreateResourceGroupInput) resourcegroup.CreateInput {
 	out := resourcegroup.CreateInput{
 		Name: in.Name, Description: in.Description, IsActive: in.IsActive, IsPublic: in.IsPublic,
-		IsDefault: in.IsDefault, UseHostNetwork: in.UseHostNetwork,
+		IsDefault: in.IsDefault, UseHostNetwork: in.UseHostNetwork, NetworkDriver: in.NetworkDriver,
 		AllowedSessionTypes: resourceGroupSessionTypes(in.AllowedSessionTypes),
 	}
 	if in.SchedulingProfileID != nil {
@@ -196,7 +197,7 @@ func resourceGroupCreateInput(in gen.CreateResourceGroupInput) resourcegroup.Cre
 }
 
 // resourceGroupUpdateInput converts an update input. A field left out is omitted; a
-// description and a session profile sent as null are cleared.
+// description, a network driver and a session profile sent as null are cleared.
 func resourceGroupUpdateInput(in gen.UpdateResourceGroupInput) resourcegroup.UpdateInput {
 	out := resourcegroup.UpdateInput{
 		IsActive: in.IsActive, IsPublic: in.IsPublic, IsDefault: in.IsDefault, UseHostNetwork: in.UseHostNetwork,
@@ -207,6 +208,13 @@ func resourceGroupUpdateInput(in gen.UpdateResourceGroupInput) resourcegroup.Upd
 			out.Description = patch.Null[string]()
 		} else {
 			out.Description = patch.Set(*v)
+		}
+	}
+	if v, ok := in.NetworkDriver.ValueOK(); ok {
+		if v == nil {
+			out.NetworkDriver = patch.Null[string]()
+		} else {
+			out.NetworkDriver = patch.Set(*v)
 		}
 	}
 	if v, ok := in.SessionProfileID.ValueOK(); ok {

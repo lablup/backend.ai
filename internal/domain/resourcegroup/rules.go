@@ -10,11 +10,13 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/patch"
 )
 
-// MaxNameLength and MaxDescriptionLength are the sizes of the `resource_groups.name` and
-// `resource_groups.description` columns in characters.
+// MaxNameLength, MaxDescriptionLength and MaxNetworkDriverLength are the sizes of the
+// `resource_groups.name`, `resource_groups.description` and `resource_groups.network_driver`
+// columns in characters.
 const (
-	MaxNameLength        = 64
-	MaxDescriptionLength = 512
+	MaxNameLength          = 64
+	MaxDescriptionLength   = 512
+	MaxNetworkDriverLength = 64
 )
 
 // MaxBulkItems is the number of items a partial bulk operation takes at most.
@@ -29,6 +31,7 @@ type CreateInput struct {
 	IsPublic            *bool
 	IsDefault           *bool
 	UseHostNetwork      *bool
+	NetworkDriver       *string
 	SchedulingProfileID *entity.SchedulingProfileID
 	SessionProfileID    *entity.SessionProfileID
 	AllowedSessionTypes []SessionType
@@ -42,17 +45,21 @@ func (in CreateInput) Validate() error {
 	if err := checkDescription(errcode.Create, in.Description); err != nil {
 		return err
 	}
+	if err := checkNetworkDriver(errcode.Create, in.NetworkDriver); err != nil {
+		return err
+	}
 	return checkSessionTypes(errcode.Create, in.AllowedSessionTypes)
 }
 
-// UpdateInput is the input of an update. A field left out stays; a description and a session
-// profile set to null are cleared. The name is not changed.
+// UpdateInput is the input of an update. A field left out stays; a description, a network
+// driver and a session profile set to null are cleared. The name is not changed.
 type UpdateInput struct {
 	Description         patch.Value[string]
 	IsActive            *bool
 	IsPublic            *bool
 	IsDefault           *bool
 	UseHostNetwork      *bool
+	NetworkDriver       patch.Value[string]
 	SchedulingProfileID *entity.SchedulingProfileID
 	SessionProfileID    patch.Value[entity.SessionProfileID]
 	AllowedSessionTypes []SessionType
@@ -67,7 +74,7 @@ func (in UpdateInput) SetsProfile() bool {
 // IsEmpty reports whether the input changes nothing.
 func (in UpdateInput) IsEmpty() bool {
 	return in.Description.IsOmitted() && in.IsActive == nil && in.IsPublic == nil && in.IsDefault == nil &&
-		in.UseHostNetwork == nil && in.SchedulingProfileID == nil && in.SessionProfileID.IsOmitted() &&
+		in.UseHostNetwork == nil && in.NetworkDriver.IsOmitted() && in.SchedulingProfileID == nil && in.SessionProfileID.IsOmitted() &&
 		in.AllowedSessionTypes == nil
 }
 
@@ -75,6 +82,11 @@ func (in UpdateInput) IsEmpty() bool {
 func (in UpdateInput) Validate() error {
 	if d, ok := in.Description.Get(); ok {
 		if err := checkDescription(errcode.Update, &d); err != nil {
+			return err
+		}
+	}
+	if d, ok := in.NetworkDriver.Get(); ok {
+		if err := checkNetworkDriver(errcode.Update, &d); err != nil {
 			return err
 		}
 	}
@@ -110,6 +122,31 @@ func checkDescription(op errcode.Operation, d *string) error {
 	}
 	if n := utf8.RuneCountInString(*d); n > MaxDescriptionLength {
 		return invalid(op, fmt.Sprintf("description has %d characters, over the limit %d", n, MaxDescriptionLength))
+	}
+	return nil
+}
+
+// IsNetworkDriverName reports whether the name matches ^[a-z0-9][a-z0-9._-]*$.
+func IsNetworkDriverName(name string) bool {
+	for i, c := range name {
+		lower := c >= 'a' && c <= 'z'
+		digit := c >= '0' && c <= '9'
+		if !lower && !digit && (i == 0 || (c != '.' && c != '_' && c != '-')) {
+			return false
+		}
+	}
+	return name != ""
+}
+
+func checkNetworkDriver(op errcode.Operation, d *string) error {
+	if d == nil {
+		return nil
+	}
+	if n := utf8.RuneCountInString(*d); n < 1 || n > MaxNetworkDriverLength {
+		return invalid(op, fmt.Sprintf("network driver has %d characters, outside 1 to %d", n, MaxNetworkDriverLength))
+	}
+	if !IsNetworkDriverName(*d) {
+		return invalid(op, "network driver is not a lowercase name of letters, digits, dot, underscore and hyphen")
 	}
 	return nil
 }

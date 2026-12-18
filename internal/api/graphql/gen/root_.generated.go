@@ -3475,6 +3475,7 @@ type ComplexityRoot struct {
 		IsDefault           func(childComplexity int) int
 		IsPublic            func(childComplexity int) int
 		Name                func(childComplexity int) int
+		NetworkDriver       func(childComplexity int) int
 		ProjectFairShares   func(childComplexity int, filter *ProjectFairShareFilter, orderBy []*ProjectFairShareOrderBy, limit *int, offset *int) int
 		ProjectUsageBuckets func(childComplexity int, filter *ProjectUsageBucketFilter, orderBy []*ProjectUsageBucketOrderBy, limit *int, offset *int) int
 		Projects            func(childComplexity int, filter *ProjectResourceGroupFilter, limit *int, offset *int) int
@@ -22692,6 +22693,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ResourceGroup.Name(childComplexity), true
+	case "ResourceGroup.networkDriver":
+		if e.ComplexityRoot.ResourceGroup.NetworkDriver == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ResourceGroup.NetworkDriver(childComplexity), true
 	case "ResourceGroup.projectFairShares":
 		if e.ComplexityRoot.ResourceGroup.ProjectFairShares == nil {
 			break
@@ -45437,6 +45444,10 @@ input CreateNetworkInput {
   Name of the network. 1 to 128 characters.
   """
   name: String! @goTag(key: "validate", value: "min=1,max=128")
+  """
+  UUID of the resource group whose default network driver the network is made with. It must be an active resource group related to the project and its domain that has a network driver. With none, the first such resource group of the project (the default one first, then by name).
+  """
+  resourceGroupId: UUID = null
 }
 
 """
@@ -48632,6 +48643,10 @@ type ResourceGroup implements Node {
   """
   useHostNetwork: Boolean!
   """
+  Name of the default network driver of the group. ` + "`" + `null` + "`" + ` is none: a session of the group makes no network of its own.
+  """
+  networkDriver: String
+  """
   UUID of the scheduling profile.
   """
   schedulingProfileId: UUID!
@@ -48942,6 +48957,10 @@ input CreateResourceGroupInput {
   """
   useHostNetwork: Boolean = null
   """
+  Name of the default network driver of the group, 1 to 64 characters of lowercase letters, digits, dot, underscore and hyphen, starting with a letter or digit. With none, a session of the group makes no network of its own.
+  """
+  networkDriver: String = null @goTag(key: "validate", value: "omitempty,min=1,max=64,network_driver_name")
+  """
   UUID of the scheduling profile. With none, the default scheduling profile.
   """
   schedulingProfileId: UUID = null
@@ -48956,7 +48975,7 @@ input CreateResourceGroupInput {
 }
 
 """
-Added in 27.01.0. Input for updating a resource group. A field left out stays as it is, and ` + "`" + `description` + "`" + ` and ` + "`" + `sessionProfileId` + "`" + ` sent as ` + "`" + `null` + "`" + ` are cleared. ` + "`" + `schedulingProfileId` + "`" + ` and ` + "`" + `sessionProfileId` + "`" + ` need a superadmin. ` + "`" + `name` + "`" + ` cannot be changed.
+Added in 27.01.0. Input for updating a resource group. A field left out stays as it is, and ` + "`" + `description` + "`" + `, ` + "`" + `networkDriver` + "`" + ` and ` + "`" + `sessionProfileId` + "`" + ` sent as ` + "`" + `null` + "`" + ` are cleared. ` + "`" + `schedulingProfileId` + "`" + ` and ` + "`" + `sessionProfileId` + "`" + ` need a superadmin. ` + "`" + `name` + "`" + ` cannot be changed.
 """
 input UpdateResourceGroupInput {
   """
@@ -48979,6 +48998,10 @@ input UpdateResourceGroupInput {
   Whether a session of the group uses the network of the host.
   """
   useHostNetwork: Boolean = null
+  """
+  Name of the default network driver, 1 to 64 characters of lowercase letters, digits, dot, underscore and hyphen, starting with a letter or digit. ` + "`" + `null` + "`" + ` clears it.
+  """
+  networkDriver: String = null @goTag(key: "validate", value: "omitnil,min=1,max=64,network_driver_name") @goField(omittable: true)
   """
   UUID of the scheduling profile (superadmin only).
   """
@@ -67615,6 +67638,8 @@ func (ec *executionContext) childFields_ResourceGroup(ctx context.Context, field
 		return ec.fieldContext_ResourceGroup_isDefault(ctx, field)
 	case "useHostNetwork":
 		return ec.fieldContext_ResourceGroup_useHostNetwork(ctx, field)
+	case "networkDriver":
+		return ec.fieldContext_ResourceGroup_networkDriver(ctx, field)
 	case "schedulingProfileId":
 		return ec.fieldContext_ResourceGroup_schedulingProfileId(ctx, field)
 	case "sessionProfileId":

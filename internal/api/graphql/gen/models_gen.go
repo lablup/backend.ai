@@ -4172,6 +4172,8 @@ type CreateNetworkInput struct {
 	ProjectID uuid.UUID `json:"projectId" validate:"required"`
 	// Name of the network. 1 to 128 characters.
 	Name string `json:"name" validate:"min=1,max=128"`
+	// UUID of the resource group whose default network driver the network is made with. It must be an active resource group related to the project and its domain that has a network driver. With none, the first such resource group of the project (the default one first, then by name).
+	ResourceGroupID *uuid.UUID `json:"resourceGroupId,omitempty"`
 }
 
 // Added in 27.01.0. Input for creating a channel. A key the extension does not know is refused.
@@ -4240,6 +4242,8 @@ type CreateResourceGroupInput struct {
 	IsDefault *bool `json:"isDefault,omitempty"`
 	// Whether a session of the group uses the network of the host. The default is `false`.
 	UseHostNetwork *bool `json:"useHostNetwork,omitempty"`
+	// Name of the default network driver of the group, 1 to 64 characters of lowercase letters, digits, dot, underscore and hyphen, starting with a letter or digit. With none, a session of the group makes no network of its own.
+	NetworkDriver *string `json:"networkDriver,omitempty" validate:"omitempty,min=1,max=64,network_driver_name"`
 	// UUID of the scheduling profile. With none, the default scheduling profile.
 	SchedulingProfileID *uuid.UUID `json:"schedulingProfileId,omitempty"`
 	// UUID of the session profile.
@@ -11432,6 +11436,8 @@ type ResourceGroup struct {
 	IsDefault bool `json:"isDefault"`
 	// Whether a session of the group uses the network of the host.
 	UseHostNetwork bool `json:"useHostNetwork"`
+	// Name of the default network driver of the group. `null` is none: a session of the group makes no network of its own.
+	NetworkDriver *string `json:"networkDriver,omitempty"`
 	// UUID of the scheduling profile.
 	SchedulingProfileID uuid.UUID `json:"schedulingProfileId"`
 	// UUID of the session profile that is applied last to the sessions of the group. `null` is no profile.
@@ -16180,7 +16186,7 @@ type UpdateReplicaGroupInput struct {
 	TrafficWeight int `json:"trafficWeight" validate:"min=0,max=100"`
 }
 
-// Added in 27.01.0. Input for updating a resource group. A field left out stays as it is, and `description` and `sessionProfileId` sent as `null` are cleared. `schedulingProfileId` and `sessionProfileId` need a superadmin. `name` cannot be changed.
+// Added in 27.01.0. Input for updating a resource group. A field left out stays as it is, and `description`, `networkDriver` and `sessionProfileId` sent as `null` are cleared. `schedulingProfileId` and `sessionProfileId` need a superadmin. `name` cannot be changed.
 type UpdateResourceGroupInput struct {
 	// Description, at most 512 characters. `null` clears it.
 	Description graphql.Omittable[*string] `json:"description,omitempty" validate:"omitnil,max=512"`
@@ -16192,6 +16198,8 @@ type UpdateResourceGroupInput struct {
 	IsDefault *bool `json:"isDefault,omitempty"`
 	// Whether a session of the group uses the network of the host.
 	UseHostNetwork *bool `json:"useHostNetwork,omitempty"`
+	// Name of the default network driver, 1 to 64 characters of lowercase letters, digits, dot, underscore and hyphen, starting with a letter or digit. `null` clears it.
+	NetworkDriver graphql.Omittable[*string] `json:"networkDriver,omitempty" validate:"omitnil,min=1,max=64,network_driver_name"`
 	// UUID of the scheduling profile (superadmin only).
 	SchedulingProfileID *uuid.UUID `json:"schedulingProfileId,omitempty"`
 	// UUID of the session profile (superadmin only). `null` clears it.

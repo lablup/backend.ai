@@ -210,6 +210,33 @@ func (q *Queries) LockProjectForNetwork(ctx context.Context, db DBTX, id entity.
 	return i, err
 }
 
+const networkDriverOfProject = `-- name: NetworkDriverOfProject :one
+SELECT rg.network_driver
+FROM resource_groups rg
+JOIN project_resource_group_relations pr ON pr.resource_group_id = rg.id AND pr.project_id = $1
+JOIN projects p ON p.id = pr.project_id
+JOIN domain_resource_group_relations dr ON dr.resource_group_id = rg.id AND dr.domain_id = p.domain_id
+WHERE rg.is_active AND rg.network_driver IS NOT NULL
+    AND ($2::uuid IS NULL OR rg.id = $2::uuid)
+ORDER BY rg.is_default DESC, rg.name
+LIMIT 1
+`
+
+type NetworkDriverOfProjectParams struct {
+	ProjectID       entity.ProjectID
+	ResourceGroupID uuid.NullUUID
+}
+
+// The default network driver a network is created with: the named resource group, or else the
+// first active resource group that has a driver and is related to the project and its domain (the
+// default one first, then by name).
+func (q *Queries) NetworkDriverOfProject(ctx context.Context, db DBTX, arg NetworkDriverOfProjectParams) (pgtype.Text, error) {
+	row := db.QueryRow(ctx, networkDriverOfProject, arg.ProjectID, arg.ResourceGroupID)
+	var network_driver pgtype.Text
+	err := row.Scan(&network_driver)
+	return network_driver, err
+}
+
 const projectsOfDomains = `-- name: ProjectsOfDomains :many
 SELECT id FROM projects WHERE domain_id = ANY($1::uuid[])
 `

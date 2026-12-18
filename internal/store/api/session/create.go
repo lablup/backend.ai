@@ -382,20 +382,21 @@ const networkNamePrefix = "session-"
 // the session. The worker creates its Service like that of any network, and requests its purge
 // when the session ends. The network is not counted against the network limit of the project.
 func (sp createSpec) ownNetwork(ctx context.Context, tx pgx.Tx) (entity.NetworkID, error) {
-	return row.Create(ctx, sp.s.graph, tx, ownedNetwork{s: sp.s, project: sp.c.projectID, name: networkNamePrefix + sp.c.plan.Name})
+	return row.Create(ctx, sp.s.graph, tx, ownedNetwork{s: sp.s, project: sp.c.projectID, driver: sp.c.networkDriver, name: networkNamePrefix + sp.c.plan.Name})
 }
 
 // ownedNetwork is the row.EntityCreator of the network of a session: the row in the state
-// creating, its runtime object and its node, created in the project, with the driver of the
-// server settings.
+// creating, its runtime object and its node, created in the project, with the default network
+// driver of the resource group of the session.
 type ownedNetwork struct {
 	s       *Store
 	project entity.ProjectID
+	driver  string
 	name    string
 }
 
 func (o ownedNetwork) Insert(ctx context.Context, tx pgx.Tx) (entity.NetworkID, error) {
-	id, err := o.s.q.InsertSessionNetwork(ctx, tx, sqlgen.InsertSessionNetworkParams{Name: o.name, Driver: o.s.driver, ProjectID: o.project})
+	id, err := o.s.q.InsertSessionNetwork(ctx, tx, sqlgen.InsertSessionNetworkParams{Name: o.name, Driver: o.driver, ProjectID: o.project})
 	if err != nil {
 		return id, db.TranslateError(err, session.Type(), errcode.Create)
 	}

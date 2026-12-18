@@ -72,8 +72,6 @@ type storeDeps struct {
 	metrics metricpresetservice.MetricStore
 	// registry calls the container registries.
 	registry registryclient.Client
-	// networkDriver is the name of the network driver a network is created with.
-	networkDriver string
 	// storageProxies are the Storage Proxies a file token is issued for.
 	storageProxies *vfolderservice.Registry
 	// domain, history and entityExt are set by newStores before the slots are built.

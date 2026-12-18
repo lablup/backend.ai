@@ -70,7 +70,7 @@ func userCtx(role rbac.SystemRole, id uuid.UUID) (context.Context, entity.UserID
 
 func newEnv(t *testing.T) *env { return newEnvWithDriver(t, "") }
 
-// newEnvWithDriver is newEnv for a server whose settings name the network driver.
+// newEnvWithDriver is newEnv for a resource group that names the default network driver.
 func newEnvWithDriver(t *testing.T, driver string) *env {
 	t.Helper()
 	pool := dbtest.New(t)
@@ -82,12 +82,15 @@ func newEnvWithDriver(t *testing.T, driver string) *env {
 	w := &waker{}
 	store, err := sessionstore.New(sessionstore.Deps{
 		Pools: db.NewPools(pool, nil, nil, ""), Gate: gate, Audit: dropAudit{}, Graph: graph.New(),
-		History: history.New(), Positions: writepos.New(), Wakeup: w, NetworkDriver: driver,
+		History: history.New(), Positions: writepos.New(), Wakeup: w,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	world := sessionstoretest.New(t, pool)
+	if driver != "" {
+		world.Exec(t, `UPDATE resource_groups SET network_driver = @driver WHERE id = @id`, pgx.NamedArgs{"driver": driver, "id": world.Group})
+	}
 	admin, _ := userCtx(rbac.Superadmin, world.User)
 	return &env{World: world, store: store, wake: w, admin: admin}
 }

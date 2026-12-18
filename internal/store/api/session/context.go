@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"maps"
 	"math/big"
 	"slices"
@@ -30,10 +31,12 @@ const (
 // created is what a create settled from the request and the rows it reads: the plan and the
 // values the rows of the plan refer to.
 type created struct {
-	plan          session.Plan
-	userID        entity.UserID
-	domainID      entity.DomainID
-	hostNetwork   bool
+	plan        session.Plan
+	userID      entity.UserID
+	domainID    entity.DomainID
+	hostNetwork bool
+	// networkDriver is the default network driver of the resource group. Empty makes no network.
+	networkDriver string
 	projectID     entity.ProjectID
 	resourceGroup entity.ResourceGroupID
 	handler       []byte
@@ -127,6 +130,7 @@ func (s *Store) resolve(ctx context.Context, tx pgx.Tx, spec resolveSpec) (creat
 	}
 	defaults := groupDefaults(rg)
 	c.hostNetwork = rg.UseHostNetwork
+	c.networkDriver = rg.NetworkDriver.String
 	c.handler = rg.HandlerOptions
 	if len(c.handler) == 0 {
 		c.handler = []byte("{}")
@@ -558,7 +562,11 @@ func (s *Store) settleReferences(ctx context.Context, tx pgx.Tx, in session.Crea
 		c.networkType = session.NetworkHost
 	default:
 		c.networkType = session.NetworkVolatile
-		c.ownsNetwork = s.driver != "" && c.plan.ClusterSize > 1
+		c.ownsNetwork = c.networkDriver != "" && c.plan.ClusterSize > 1
+		if c.networkDriver == "" && c.plan.ClusterSize > 1 {
+			slog.WarnContext(ctx, "the resource group names no network driver: the session gets no network of its own and its kernels do not resolve each other",
+				"session", c.plan.Name, "resource_group", c.resourceGroup.UUID())
+		}
 	}
 	if in.SessionGroupID != nil {
 		g, err := s.q.GetCreateSessionGroup(ctx, tx, *in.SessionGroupID)

@@ -82,6 +82,10 @@ func TestCreateOfAVolatileClusterMakesTheNetworkOfTheSession(t *testing.T) {
 	if s.NetworkID == nil {
 		t.Error("the session returned has no network")
 	}
+	var driver string
+	if err := e.Pool.QueryRow(t.Context(), `SELECT driver FROM networks WHERE owner_session_id = $1`, s.ID).Scan(&driver); err != nil || driver != "kubernetes" {
+		t.Errorf("driver of the network = %q, %v, want the driver of the resource group", driver, err)
+	}
 }
 
 // A session of one kernel needs no network: its kernel has no one to resolve.

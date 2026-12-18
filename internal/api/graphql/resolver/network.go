@@ -234,3 +234,11 @@ func networkScopes(s gen.NetworkScope) ([]network.Scope, error) {
 		ids(s.ProjectIds, func(id uuid.UUID) network.Scope { return network.ProjectScope(entity.NewID[entity.ProjectKind](id)) }),
 	)
 }
+
+func resourceGroupRef(id *uuid.UUID) *entity.ResourceGroupID {
+	if id == nil {
+		return nil
+	}
+	g := entity.NewID[entity.ResourceGroupKind](*id)
+	return &g
+}

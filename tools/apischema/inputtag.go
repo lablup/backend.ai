@@ -128,6 +128,10 @@ func tagSyntaxProblem(tag string, sample any) (problem string) {
 	if err := v.RegisterValidation(decimalRule, func(validator.FieldLevel) bool { return true }); err != nil {
 		return err.Error()
 	}
+	// The rule of the name of a network driver is registered by internal/api/validate too.
+	if err := v.RegisterValidation("network_driver_name", func(validator.FieldLevel) bool { return true }); err != nil {
+		return err.Error()
+	}
 	_ = v.Var(sample, strings.Join(rules, ","))
 	return ""
 }

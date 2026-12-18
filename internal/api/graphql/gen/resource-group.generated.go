@@ -1639,6 +1639,29 @@ func (ec *executionContext) fieldContext_ResourceGroup_useHostNetwork(_ context.
 	return graphql.NewScalarFieldContext("ResourceGroup", field, false, false, "Boolean")
 }
 
+func (ec *executionContext) _ResourceGroup_networkDriver(ctx context.Context, field graphql.CollectedField, obj *ResourceGroup) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ResourceGroup_networkDriver(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.NetworkDriver, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ResourceGroup_networkDriver(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ResourceGroup", field, false, false, "String")
+}
+
 func (ec *executionContext) _ResourceGroup_schedulingProfileId(ctx context.Context, field graphql.CollectedField, obj *ResourceGroup) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -4057,7 +4080,7 @@ func (ec *executionContext) unmarshalInputCreateResourceGroupInput(ctx context.C
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "description", "isActive", "isPublic", "isDefault", "useHostNetwork", "schedulingProfileId", "sessionProfileId", "allowedSessionTypes"}
+	fieldsInOrder := [...]string{"name", "description", "isActive", "isPublic", "isDefault", "useHostNetwork", "networkDriver", "schedulingProfileId", "sessionProfileId", "allowedSessionTypes"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -4106,6 +4129,13 @@ func (ec *executionContext) unmarshalInputCreateResourceGroupInput(ctx context.C
 				return it, err
 			}
 			it.UseHostNetwork = data
+		case "networkDriver":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("networkDriver"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.NetworkDriver = data
 		case "schedulingProfileId":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("schedulingProfileId"))
 			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
@@ -5513,7 +5543,7 @@ func (ec *executionContext) unmarshalInputUpdateResourceGroupInput(ctx context.C
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"description", "isActive", "isPublic", "isDefault", "useHostNetwork", "schedulingProfileId", "sessionProfileId", "allowedSessionTypes"}
+	fieldsInOrder := [...]string{"description", "isActive", "isPublic", "isDefault", "useHostNetwork", "networkDriver", "schedulingProfileId", "sessionProfileId", "allowedSessionTypes"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -5555,6 +5585,13 @@ func (ec *executionContext) unmarshalInputUpdateResourceGroupInput(ctx context.C
 				return it, err
 			}
 			it.UseHostNetwork = data
+		case "networkDriver":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("networkDriver"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.NetworkDriver = graphql.OmittableOf(data)
 		case "schedulingProfileId":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("schedulingProfileId"))
 			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
@@ -6381,6 +6418,11 @@ func (ec *executionContext) _ResourceGroup(ctx context.Context, sel ast.Selectio
 		case "useHostNetwork":
 			out.Values[i] = ec._ResourceGroup_useHostNetwork(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "networkDriver":
+			out.Values[i] = ec._ResourceGroup_networkDriver(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "schedulingProfileId":

@@ -6909,6 +6909,10 @@ input CreateNetworkInput {
   Name of the network. 1 to 128 characters.
   """
   name: String!
+  """
+  UUID of the resource group whose default network driver the network is made with. It must be an active resource group related to the project and its domain that has a network driver. With none, the first such resource group of the project (the default one first, then by name).
+  """
+  resourceGroupId: UUID = null
 }
 
 """
@@ -7037,6 +7041,10 @@ input CreateResourceGroupInput {
   Whether a session of the group uses the network of the host. The default is `false`.
   """
   useHostNetwork: Boolean = null
+  """
+  Name of the default network driver of the group, 1 to 64 characters of lowercase letters, digits, dot, underscore and hyphen, starting with a letter or digit. With none, a session of the group makes no network of its own.
+  """
+  networkDriver: String = null
   """
   UUID of the scheduling profile. With none, the default scheduling profile.
   """
@@ -19467,6 +19475,10 @@ type ResourceGroup implements Node {
   """
   useHostNetwork: Boolean!
   """
+  Name of the default network driver of the group. `null` is none: a session of the group makes no network of its own.
+  """
+  networkDriver: String
+  """
   UUID of the scheduling profile.
   """
   schedulingProfileId: UUID!
@@ -27431,7 +27443,7 @@ input UpdateReplicaGroupInput {
 }
 
 """
-Added in 27.01.0. Input for updating a resource group. A field left out stays as it is, and `description` and `sessionProfileId` sent as `null` are cleared. `schedulingProfileId` and `sessionProfileId` need a superadmin. `name` cannot be changed.
+Added in 27.01.0. Input for updating a resource group. A field left out stays as it is, and `description`, `networkDriver` and `sessionProfileId` sent as `null` are cleared. `schedulingProfileId` and `sessionProfileId` need a superadmin. `name` cannot be changed.
 """
 input UpdateResourceGroupInput {
   """
@@ -27454,6 +27466,10 @@ input UpdateResourceGroupInput {
   Whether a session of the group uses the network of the host.
   """
   useHostNetwork: Boolean = null
+  """
+  Name of the default network driver, 1 to 64 characters of lowercase letters, digits, dot, underscore and hyphen, starting with a letter or digit. `null` clears it.
+  """
+  networkDriver: String = null
   """
   UUID of the scheduling profile (superadmin only).
   """

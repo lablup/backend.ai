@@ -291,7 +291,7 @@ configure() {
 	for f in '{"slot_name":"cpu","slot_type":"count"}' '{"slot_name":"mem","slot_type":"bytes"}'; do
 		call_api "$token" POST /resource-slot-types 201 "$f" >/dev/null
 	done
-	group=$(call_api "$token" POST /resource-groups 201 '{"name":"default","is_default":true}' | id_of)
+	group=$(call_api "$token" POST /resource-groups 201 '{"name":"default","is_default":true,"network_driver":"kubernetes"}' | id_of)
 	project=$(call_api "$token" POST /projects 201 "$(jq -n --arg d "$domain" '{domain_id: $d, name: "default"}')" | id_of)
 	call_api "$token" POST /domain-resource-groups/link 200 "$(jq -n --arg d "$domain" --arg g "$group" '{domain_id: $d, resource_group_id: $g}')" >/dev/null
 	call_api "$token" POST /project-resource-groups/link 200 "$(jq -n --arg p "$project" --arg g "$group" '{project_id: $p, resource_group_id: $g}')" >/dev/null
@@ -385,7 +385,7 @@ up() {
 	write_worker_files
 
 	# The Manager runs first, so the superadmin token can configure the rows through the API.
-	start_one manager -listen "127.0.0.1:$manager_port" -network-driver kubernetes -shutdown-timeout 5s
+	start_one manager -listen "127.0.0.1:$manager_port" -shutdown-timeout 5s
 	wait_started manager grep -q "manager started" "$stack_dir/manager.log"
 	admin_token=$(issue_token "$setup_email" setup)
 	configure "$admin_token"

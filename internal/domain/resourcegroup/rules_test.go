@@ -79,3 +79,12 @@ func TestValidateBulkIDs(t *testing.T) {
 		t.Errorf("two ids: %v", err)
 	}
 }
+
+func TestNetworkDriverNameFormat(t *testing.T) {
+	for name, ok := range map[string]bool{"kubernetes": true, "k8s-1.v_2": true, "0a": true, "": false, "-a": false, ".a": false, "A": false, "a b": false, "a/b": false} {
+		err := resourcegroup.CreateInput{Name: "g", NetworkDriver: &name}.Validate()
+		if (err == nil) != ok {
+			t.Errorf("driver %q: err = %v, want ok = %v", name, err, ok)
+		}
+	}
+}

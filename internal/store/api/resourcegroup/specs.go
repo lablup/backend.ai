@@ -31,6 +31,7 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (resourcegroup.Resour
 		IsPublic:            boolean(c.in.IsPublic),
 		IsDefault:           boolean(c.in.IsDefault),
 		UseHostNetwork:      boolean(c.in.UseHostNetwork),
+		NetworkDriver:       text(c.in.NetworkDriver),
 		SessionProfileID:    c.in.SessionProfileID,
 		AllowedSessionTypes: sessionTypeNames(c.in.AllowedSessionTypes),
 	}
@@ -91,12 +92,16 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[resource
 		IsPublic:            boolean(in.IsPublic),
 		IsDefault:           boolean(in.IsDefault),
 		UseHostNetwork:      boolean(in.UseHostNetwork),
+		ClearNetworkDriver:  in.NetworkDriver.IsNull(),
 		AllowedSessionTypes: sessionTypeNames(in.AllowedSessionTypes),
 		ClearDescription:    in.Description.IsNull(),
 		ClearSessionProfile: in.SessionProfileID.IsNull(),
 	}
 	if d, ok := in.Description.Get(); ok {
 		p.Description = pgtype.Text{String: d, Valid: true}
+	}
+	if d, ok := in.NetworkDriver.Get(); ok {
+		p.NetworkDriver = pgtype.Text{String: d, Valid: true}
 	}
 	if id, ok := in.SessionProfileID.Get(); ok {
 		p.SessionProfileID = uuid.NullUUID{UUID: id.UUID(), Valid: true}
