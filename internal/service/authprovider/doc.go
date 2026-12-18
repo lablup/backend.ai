@@ -5,8 +5,8 @@
 //
 //   - Tester is the connection test, a call to a system outside. The store decides it (the audit
 //     entry is written in that transaction), then the plugin of the kind connects after the
-//     transaction ends. An unregistered kind and a configuration the plugin rejects are invalid
-//     input, a failed check is bad gateway with no cause in the body, and the service sets the
+//     transaction ends. An unregistered kind and a stored configuration the plugin rejects are a
+//     conflict, a failed check is bad gateway with no cause in the body, and the service sets the
 //     timeout.
 //   - Addresser is what the store takes as the domain interface authprovider.Addresser. It
 //     configures the plugin to learn whether the method is a redirect and receives a back-channel

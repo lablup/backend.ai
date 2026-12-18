@@ -79,7 +79,7 @@ func NewTester(targets Targets, configurer Configurer, opts Options) (*Tester, e
 }
 
 // TestAuthProvider runs the Check of the plugin of the instance. A kind that is not registered
-// or a configuration the plugin refuses is invalid input, and a Check that fails is bad
+// or a stored configuration the plugin rejects is a conflict with the stored state, and a Check that fails is bad
 // gateway: the cause is not in the error shown to the caller.
 func (t *Tester) TestAuthProvider(ctx context.Context, id entity.AuthProviderID) error {
 	target, err := t.targets.TestTarget(ctx, id)
@@ -87,11 +87,13 @@ func (t *Tester) TestAuthProvider(ctx context.Context, id entity.AuthProviderID)
 		return err
 	}
 	if !t.configurer.Registered(target.Kind) {
-		return authprovider.Invalid(errcode.Update, "the login method kind "+target.Kind+" is not registered")
+		return errcode.NewEntity(authprovider.Type(), errcode.Update, errcode.Conflict).
+			WithMsg("the login method kind " + target.Kind + " is not registered")
 	}
 	m, err := t.configurer.Configure(target.Kind, target.Slug, target.Settings, target.Secret)
 	if err != nil {
-		return authprovider.Invalid(errcode.Update, "the login method kind "+target.Kind+" does not accept the configuration of the instance")
+		return errcode.NewEntity(authprovider.Type(), errcode.Update, errcode.Conflict).
+			WithMsg("the login method kind " + target.Kind + " does not accept the stored configuration of the instance")
 	}
 	ctx, cancel := context.WithTimeout(ctx, t.timeout)
 	defer cancel()

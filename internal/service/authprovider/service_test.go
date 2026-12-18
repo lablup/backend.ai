@@ -71,11 +71,11 @@ func TestTheConnectionTest(t *testing.T) {
 	if err := run(t, targets, fakeConfigurer{method: fakeMethod{check: ok}}, 0); err != nil {
 		t.Errorf("a working instance: %v", err)
 	}
-	if err := run(t, targets, fakeConfigurer{unregistered: true, err: errors.New("unregistered")}, 0); kindOf(err) != errcode.InvalidInput {
-		t.Errorf("an unregistered kind = %v, want InvalidInput", err)
+	if err := run(t, targets, fakeConfigurer{unregistered: true, err: errors.New("unregistered")}, 0); kindOf(err) != errcode.Conflict {
+		t.Errorf("an unregistered kind = %v, want Conflict", err)
 	}
-	if err := run(t, targets, fakeConfigurer{err: errors.New("bad settings")}, 0); kindOf(err) != errcode.InvalidInput {
-		t.Errorf("a configuration the plugin refuses = %v, want InvalidInput", err)
+	if err := run(t, targets, fakeConfigurer{err: errors.New("bad settings")}, 0); kindOf(err) != errcode.Conflict {
+		t.Errorf("a configuration the plugin refuses = %v, want Conflict", err)
 	}
 	failing := fakeMethod{check: func(context.Context) error { return errors.New("connection refused") }}
 	err := run(t, targets, fakeConfigurer{method: failing}, 0)

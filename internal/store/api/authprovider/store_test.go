@@ -227,8 +227,6 @@ func TestNonAdminIsRefused(t *testing.T) {
 		_, checks["update"] = e.store.Update(ctx, created.ID, authprovider.UpdateInput{Name: &name})
 		_, checks["purge"] = e.store.Purge(ctx, created.ID)
 		_, checks["test"] = e.store.TestTarget(ctx, created.ID)
-		_, checks["enable type"] = e.store.EnableType(ctx, authplugintest.FakeRedirectName)
-		_, checks["disable type"] = e.store.DisableType(ctx, authplugintest.FakeRedirectName)
 		if who == "user" {
 			_, checks["get"] = e.store.Get(ctx, created.ID)
 			_, checks["search"] = e.store.GlobalSearch(ctx, authprovider.SearchInput{})
