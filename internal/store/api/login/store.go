@@ -16,6 +16,7 @@ import (
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 )
 
 // Deps are the objects the app builds once and shares with the other stores.
@@ -27,12 +28,19 @@ type Deps struct {
 	Audit audit.Recorder
 	// Positions records the write position of the user of a login write.
 	Positions *writepos.Recorder
+	// Carry encrypts `login_challenges.carry`. Its associated data has the id of the row
+	// (secretcol.NewRowBound).
+	Carry *secretcol.Column
+	// TOTPKey encrypts `users.totp_key`.
+	TOTPKey *secretcol.Column
 }
 
 // Store runs the operations of the login. Build it with New.
 type Store struct {
-	env pipeline.Env
-	q   *sqlgen.Queries
+	env     pipeline.Env
+	q       *sqlgen.Queries
+	carry   *secretcol.Column
+	totpKey *secretcol.Column
 }
 
 // New returns the Store.
@@ -49,7 +57,16 @@ func New(d Deps) (*Store, error) {
 	if d.Positions == nil {
 		return nil, errors.New("login store: Positions is required")
 	}
-	return &Store{env: pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}, q: sqlgen.New()}, nil
+	switch {
+	case d.Carry == nil || !d.Carry.RowBound():
+		return nil, errors.New("login store: Carry is required and tied to its row")
+	case d.TOTPKey == nil || d.TOTPKey.RowBound():
+		return nil, errors.New("login store: TOTPKey is required and not tied to a row")
+	}
+	return &Store{
+		env: pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}, q: sqlgen.New(),
+		carry: d.Carry, totpKey: d.TOTPKey,
+	}, nil
 }
 
 // found is the result of a read that may match no row.
@@ -97,7 +114,7 @@ func instanceOf[R instanceRow](r R) login.Instance {
 	v := sqlgen.ListEnabledAuthProvidersRow(r)
 	return login.Instance{
 		ID: v.ID, Slug: v.Slug, Name: v.Name, Kind: v.Kind, Enabled: v.Enabled,
-		RequireSecondFactor: v.RequireSecondFactor, EmailDomains: v.EmailDomains, Settings: v.Settings,
+		RequireSecondFactor: v.RequireSecondFactor, AllowedACRs: v.AllowedAcrs, EmailDomains: v.EmailDomains, Settings: v.Settings,
 	}
 }
 
@@ -108,7 +125,7 @@ type userRow interface {
 func factsOf[R userRow](r R) login.Facts {
 	v := sqlgen.LookupLoginUserByNameRow(r)
 	f := login.Facts{
-		ID: v.ID, DomainID: v.DomainID, IsSuperadmin: v.Role == login.Superadmin,
+		ID: v.ID, DomainID: v.DomainID, Email: v.Email, IsSuperadmin: v.Role == login.Superadmin,
 		Active: v.Active, Ready: v.Ready, EmailVerified: v.EmailVerified, NeedPasswordChange: v.NeedPasswordChange, TOTPActivated: v.TotpActivated,
 	}
 	if v.Password.Valid {

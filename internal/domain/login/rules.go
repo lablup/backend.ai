@@ -41,12 +41,6 @@ func (f Facts) Next() NextAfterPassword {
 	return NextComplete
 }
 
-// NeedsSecondFactor reports whether the login needs a second factor: the user enrolled TOTP or the
-// instance asks every user for one.
-func (f Facts) NeedsSecondFactor(instanceRequires bool) bool {
-	return f.TOTPActivated || instanceRequires
-}
-
 // MayLogin is the rule of who logs in (BEP-1087): the user is active, in the ready state and has
 // verified the email. Every login path and the session cookie apply it.
 func MayLogin(active, ready, emailVerified bool) bool {

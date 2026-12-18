@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"net/netip"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,17 +15,47 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/login"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	secretpool "github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	loginstore "github.com/lablup/backend.ai/internal/store/api/login"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/schema"
+	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 )
+
+const testKey = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+
+// columns builds the encrypted columns of the store: the carry of a challenge, tied to its row,
+// and the key of a user.
+func columns(t *testing.T) (carry, totpKey *secretcol.Column) {
+	t.Helper()
+	cp, err := secretpool.NewConfigProvider(secretpool.ConfigProviderOptions{ActiveKeyID: "v1", Keys: map[string]string{"v1": testKey}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sp, err := secretpool.NewPool([]secretpool.KeyProvider{cp}, secretpool.ProviderConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if carry, err = secretcol.NewRowBound(sp, schema.LoginChallengesCarry); err != nil {
+		t.Fatal(err)
+	}
+	if totpKey, err = secretcol.New(sp, schema.UsersTotpKey); err != nil {
+		t.Fatal(err)
+	}
+	return carry, totpKey
+}
 
 func newStore(t *testing.T) (*loginstore.Store, *pgxpool.Pool) {
 	t.Helper()
 	pool := dbtest.New(t)
-	s, err := loginstore.New(loginstore.Deps{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}), Audit: audit.New(), Positions: writepos.New()})
+	carry, totpKey := columns(t)
+	s, err := loginstore.New(loginstore.Deps{
+		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}),
+		Audit: audit.New(), Positions: writepos.New(), Carry: carry, TOTPKey: totpKey,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,6 +133,36 @@ func TestAUserIsFoundByEmailAndByUsername(t *testing.T) {
 	}
 	if _, ok, err := s.UserByName(t.Context(), name+"x"); err != nil || ok {
 		t.Errorf("an unknown name was found: %v, %v", ok, err)
+	}
+}
+
+func TestAUserIsFoundByTheEmailInAnyCase(t *testing.T) {
+	s, pool := newStore(t)
+	name := unique()
+	id := insertUser(t, pool, name, nil)
+	for _, key := range []string{strings.ToUpper(name) + "@EXAMPLE.com", name + "@Example.COM"} {
+		f, ok, err := s.UserByName(t.Context(), key)
+		if err != nil || !ok || f.ID != id || f.Email != name+"@example.com" {
+			t.Errorf("UserByName(%q) = %+v, %v, %v", key, f, ok, err)
+		}
+	}
+	// The username is compared as it is stored.
+	if _, ok, err := s.UserByName(t.Context(), strings.ToUpper(name)); err != nil || ok {
+		t.Errorf("a username in another case was found: %v, %v", ok, err)
+	}
+}
+
+func TestTheEmailOfTheSameCaseWinsOverAnotherCase(t *testing.T) {
+	s, pool := newStore(t)
+	lower := unique()
+	upper := strings.ToUpper(lower)
+	lowerID := insertUser(t, pool, lower, nil)
+	upperID := insertUser(t, pool, upper, nil)
+	for key, want := range map[string]entity.UserID{lower + "@example.com": lowerID, upper + "@example.com": upperID} {
+		f, ok, err := s.UserByName(t.Context(), key)
+		if err != nil || !ok || f.ID != want {
+			t.Errorf("UserByName(%q) = %+v, %v, %v; want %v", key, f, ok, err, want)
+		}
 	}
 }
 
@@ -356,17 +417,44 @@ func TestCompleteOfAUserWhoIsGoneWritesNothing(t *testing.T) {
 func TestNewRequiresWhatTheEnvNeeds(t *testing.T) {
 	pools := db.NewPools(nil, nil, nil, "")
 	gate := rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{})
+	carry, totpKey := columns(t)
+	cp, err := secretpool.NewConfigProvider(secretpool.ConfigProviderOptions{ActiveKeyID: "v1", Keys: map[string]string{"v1": testKey}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sp, err := secretpool.NewPool([]secretpool.KeyProvider{cp}, secretpool.ProviderConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plainCarry, err := secretcol.New(sp, schema.LoginChallengesCarry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	boundKey, err := secretcol.NewRowBound(sp, schema.UsersTotpKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	full := loginstore.Deps{Pools: pools, Gate: gate, Audit: audit.New(), Positions: writepos.New(), Carry: carry, TOTPKey: totpKey}
+	without := func(mod func(*loginstore.Deps)) loginstore.Deps {
+		d := full
+		mod(&d)
+		return d
+	}
 	for name, d := range map[string]loginstore.Deps{
-		"no pools":     {Gate: gate, Audit: audit.New(), Positions: writepos.New()},
-		"no gate":      {Pools: pools, Audit: audit.New(), Positions: writepos.New()},
-		"no audit":     {Pools: pools, Gate: gate, Positions: writepos.New()},
-		"no positions": {Pools: pools, Gate: gate, Audit: audit.New()},
+		"no pools":              without(func(d *loginstore.Deps) { d.Pools = nil }),
+		"no gate":               without(func(d *loginstore.Deps) { d.Gate = nil }),
+		"no audit":              without(func(d *loginstore.Deps) { d.Audit = nil }),
+		"no positions":          without(func(d *loginstore.Deps) { d.Positions = nil }),
+		"no carry":              without(func(d *loginstore.Deps) { d.Carry = nil }),
+		"a carry not tied":      without(func(d *loginstore.Deps) { d.Carry = plainCarry }),
+		"no key":                without(func(d *loginstore.Deps) { d.TOTPKey = nil }),
+		"a key tied to its row": without(func(d *loginstore.Deps) { d.TOTPKey = boundKey }),
 	} {
 		if _, err := loginstore.New(d); err == nil {
 			t.Errorf("%s: New accepted the deps", name)
 		}
 	}
-	if _, err := loginstore.New(loginstore.Deps{Pools: pools, Gate: gate, Audit: audit.New(), Positions: writepos.New()}); err != nil {
+	if _, err := loginstore.New(full); err != nil {
 		t.Errorf("complete deps: %v", err)
 	}
 }

@@ -17,10 +17,13 @@ import (
 	loginstore "github.com/lablup/backend.ai/internal/store/api/login"
 	loginfailurestore "github.com/lablup/backend.ai/internal/store/api/loginfailure"
 	userstore "github.com/lablup/backend.ai/internal/store/api/user"
+	"github.com/lablup/backend.ai/internal/store/common/schema"
+	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 )
 
 // authSlot is the slot of the login routes (REST tag auth). The tag is REST only. The credential
-// login, its steps and the logout run on flow; the redirect operations answer 501.
+// login, its steps, the logout and the TOTP enrollment of the acting user run on flow; the redirect
+// operations answer 501. The TOTP routes are not open paths: they take the session or the token.
 type authSlot struct {
 	emptySlot
 	flow  *loginservice.Flow
@@ -30,7 +33,15 @@ type authSlot struct {
 }
 
 func (s *authSlot) build(d storeDeps) error {
-	store, err := loginstore.New(loginstore.Deps{Pools: d.pools, Gate: d.gate, Audit: audit.New(), Positions: d.positions})
+	carry, err := secretcol.NewRowBound(d.secrets, schema.LoginChallengesCarry)
+	if err != nil {
+		return err
+	}
+	totpKey, err := secretcol.New(d.secrets, schema.UsersTotpKey)
+	if err != nil {
+		return err
+	}
+	store, err := loginstore.New(loginstore.Deps{Pools: d.pools, Gate: d.gate, Audit: audit.New(), Positions: d.positions, Carry: carry, TOTPKey: totpKey})
 	if err != nil {
 		return err
 	}

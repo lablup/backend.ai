@@ -51,6 +51,16 @@ type Store interface {
 	RevokeSession(ctx context.Context, tokenHash []byte, clientIP *netip.Addr, now time.Time) (bool, error)
 	// RecordHistory writes one login history row.
 	RecordHistory(ctx context.Context, h login.History) error
+
+	// VerifyLoginTOTP checks the code of a login (login.TOTPCheck or login.TOTPEnroll) and
+	// records the step of an accepted code. login.TOTPEnroll also activates the key.
+	VerifyLoginTOTP(ctx context.Context, v login.TOTPVerification) (login.TOTPVerdict, error)
+	// BeginTOTP stores a new key, not activated, for the acting user. A user that activated a
+	// key gets login.TOTPWrongState.
+	BeginTOTP(ctx context.Context, user entity.UserID, key string) (login.TOTPVerdict, error)
+	// ChangeTOTP checks the code of the acting user and activates the key it began
+	// (login.TOTPActivate) or removes the key it activated (login.TOTPDisable).
+	ChangeTOTP(ctx context.Context, v login.TOTPVerification) (login.TOTPVerdict, error)
 }
 
 // Failures counts the failed logins of a key (`login_failures`).

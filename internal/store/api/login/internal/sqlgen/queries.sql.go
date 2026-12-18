@@ -15,6 +15,40 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 )
 
+const activateLoginUserTOTP = `-- name: ActivateLoginUserTOTP :exec
+UPDATE users
+SET totp_key = COALESCE($1::text, totp_key), totp_activated = true, totp_activated_at = $2, totp_last_step = $3, updated_at = now()
+WHERE id = $4
+`
+
+type ActivateLoginUserTOTPParams struct {
+	Key  pgtype.Text
+	Now  pgtype.Timestamptz
+	Step pgtype.Int8
+	ID   entity.UserID
+}
+
+func (q *Queries) ActivateLoginUserTOTP(ctx context.Context, db DBTX, arg ActivateLoginUserTOTPParams) error {
+	_, err := db.Exec(ctx, activateLoginUserTOTP,
+		arg.Key,
+		arg.Now,
+		arg.Step,
+		arg.ID,
+	)
+	return err
+}
+
+const clearLoginUserTOTP = `-- name: ClearLoginUserTOTP :exec
+UPDATE users
+SET totp_key = NULL, totp_activated = false, totp_activated_at = NULL, totp_last_step = NULL, updated_at = now()
+WHERE id = $1
+`
+
+func (q *Queries) ClearLoginUserTOTP(ctx context.Context, db DBTX, id entity.UserID) error {
+	_, err := db.Exec(ctx, clearLoginUserTOTP, id)
+	return err
+}
+
 const consumeLoginChallenge = `-- name: ConsumeLoginChallenge :many
 DELETE FROM login_challenges
 WHERE token_hash = $1 AND start_cookie_hash = $2 AND expires_at > $3
@@ -72,27 +106,31 @@ func (q *Queries) CountActiveLoginSessions(ctx context.Context, db DBTX, arg Cou
 }
 
 const createLoginChallenge = `-- name: CreateLoginChallenge :exec
-INSERT INTO login_challenges (token_hash, start_cookie_hash, auth_provider_id, user_id, status, created_at, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO login_challenges (id, token_hash, start_cookie_hash, auth_provider_id, user_id, status, carry, created_at, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7::text, $8, $9)
 `
 
 type CreateLoginChallengeParams struct {
+	ID              uuid.UUID
 	TokenHash       []byte
 	StartCookieHash []byte
 	AuthProviderID  entity.AuthProviderID
 	UserID          *entity.UserID
 	Status          string
+	Carry           pgtype.Text
 	CreatedAt       pgtype.Timestamptz
 	ExpiresAt       pgtype.Timestamptz
 }
 
 func (q *Queries) CreateLoginChallenge(ctx context.Context, db DBTX, arg CreateLoginChallengeParams) error {
 	_, err := db.Exec(ctx, createLoginChallenge,
+		arg.ID,
 		arg.TokenHash,
 		arg.StartCookieHash,
 		arg.AuthProviderID,
 		arg.UserID,
 		arg.Status,
+		arg.Carry,
 		arg.CreatedAt,
 		arg.ExpiresAt,
 	)
@@ -209,7 +247,7 @@ func (q *Queries) FindActiveLoginSessionUser(ctx context.Context, db DBTX, arg F
 }
 
 const getLoginChallenge = `-- name: GetLoginChallenge :many
-SELECT auth_provider_id, user_id, status
+SELECT id, auth_provider_id, user_id, status, carry
 FROM login_challenges
 WHERE token_hash = $1 AND start_cookie_hash = $2 AND expires_at > $3
 `
@@ -221,9 +259,11 @@ type GetLoginChallengeParams struct {
 }
 
 type GetLoginChallengeRow struct {
+	ID             uuid.UUID
 	AuthProviderID entity.AuthProviderID
 	UserID         *entity.UserID
 	Status         string
+	Carry          pgtype.Text
 }
 
 func (q *Queries) GetLoginChallenge(ctx context.Context, db DBTX, arg GetLoginChallengeParams) ([]GetLoginChallengeRow, error) {
@@ -235,7 +275,13 @@ func (q *Queries) GetLoginChallenge(ctx context.Context, db DBTX, arg GetLoginCh
 	items := []GetLoginChallengeRow{}
 	for rows.Next() {
 		var i GetLoginChallengeRow
-		if err := rows.Scan(&i.AuthProviderID, &i.UserID, &i.Status); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.AuthProviderID,
+			&i.UserID,
+			&i.Status,
+			&i.Carry,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -321,7 +367,7 @@ func (q *Queries) ListActiveLoginSessions(ctx context.Context, db DBTX, arg List
 }
 
 const listEnabledAuthProviders = `-- name: ListEnabledAuthProviders :many
-SELECT id, slug, name, kind, enabled, require_second_factor, email_domains, settings
+SELECT id, slug, name, kind, enabled, require_second_factor, allowed_acrs, email_domains, settings
 FROM auth_providers
 WHERE enabled
 ORDER BY rank, id
@@ -334,6 +380,7 @@ type ListEnabledAuthProvidersRow struct {
 	Kind                string
 	Enabled             bool
 	RequireSecondFactor bool
+	AllowedAcrs         []string
 	EmailDomains        []string
 	Settings            entityext.Settings
 }
@@ -354,6 +401,7 @@ func (q *Queries) ListEnabledAuthProviders(ctx context.Context, db DBTX) ([]List
 			&i.Kind,
 			&i.Enabled,
 			&i.RequireSecondFactor,
+			&i.AllowedAcrs,
 			&i.EmailDomains,
 			&i.Settings,
 		); err != nil {
@@ -470,8 +518,42 @@ func (q *Queries) LockLoginUserDomain(ctx context.Context, db DBTX, id entity.Us
 	return items, nil
 }
 
+const lockLoginUserTOTP = `-- name: LockLoginUserTOTP :many
+SELECT totp_activated, totp_key, totp_last_step
+FROM users
+WHERE id = $1
+FOR NO KEY UPDATE
+`
+
+type LockLoginUserTOTPRow struct {
+	TotpActivated bool
+	TotpKey       pgtype.Text
+	TotpLastStep  pgtype.Int8
+}
+
+// The TOTP state of a user, locked as the end of a login locks the user.
+func (q *Queries) LockLoginUserTOTP(ctx context.Context, db DBTX, id entity.UserID) ([]LockLoginUserTOTPRow, error) {
+	rows, err := db.Query(ctx, lockLoginUserTOTP, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LockLoginUserTOTPRow{}
+	for rows.Next() {
+		var i LockLoginUserTOTPRow
+		if err := rows.Scan(&i.TotpActivated, &i.TotpKey, &i.TotpLastStep); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lookupAuthProviderByID = `-- name: LookupAuthProviderByID :many
-SELECT id, slug, name, kind, enabled, require_second_factor, email_domains, settings
+SELECT id, slug, name, kind, enabled, require_second_factor, allowed_acrs, email_domains, settings
 FROM auth_providers
 WHERE id = $1
 `
@@ -483,6 +565,7 @@ type LookupAuthProviderByIDRow struct {
 	Kind                string
 	Enabled             bool
 	RequireSecondFactor bool
+	AllowedAcrs         []string
 	EmailDomains        []string
 	Settings            entityext.Settings
 }
@@ -503,6 +586,7 @@ func (q *Queries) LookupAuthProviderByID(ctx context.Context, db DBTX, id entity
 			&i.Kind,
 			&i.Enabled,
 			&i.RequireSecondFactor,
+			&i.AllowedAcrs,
 			&i.EmailDomains,
 			&i.Settings,
 		); err != nil {
@@ -517,7 +601,7 @@ func (q *Queries) LookupAuthProviderByID(ctx context.Context, db DBTX, id entity
 }
 
 const lookupAuthProviderBySlug = `-- name: LookupAuthProviderBySlug :many
-SELECT id, slug, name, kind, enabled, require_second_factor, email_domains, settings
+SELECT id, slug, name, kind, enabled, require_second_factor, allowed_acrs, email_domains, settings
 FROM auth_providers
 WHERE slug = $1
 `
@@ -529,6 +613,7 @@ type LookupAuthProviderBySlugRow struct {
 	Kind                string
 	Enabled             bool
 	RequireSecondFactor bool
+	AllowedAcrs         []string
 	EmailDomains        []string
 	Settings            entityext.Settings
 }
@@ -549,6 +634,7 @@ func (q *Queries) LookupAuthProviderBySlug(ctx context.Context, db DBTX, slug st
 			&i.Kind,
 			&i.Enabled,
 			&i.RequireSecondFactor,
+			&i.AllowedAcrs,
 			&i.EmailDomains,
 			&i.Settings,
 		); err != nil {
@@ -617,7 +703,7 @@ func (q *Queries) LookupLoginSessionByToken(ctx context.Context, db DBTX, tokenH
 }
 
 const lookupLoginUserByID = `-- name: LookupLoginUserByID :many
-SELECT u.id, u.domain_id, u.role, u.password, u.is_active AS active, (u.state = 'ready') AS ready, u.email_verified,
+SELECT u.id, u.domain_id, u.email, u.role, u.password, u.is_active AS active, (u.state = 'ready') AS ready, u.email_verified,
        u.need_password_change, u.totp_activated, p.max_concurrent_logins
 FROM users u
 LEFT JOIN resource_policies p ON p.id = u.resource_policy_id
@@ -627,6 +713,7 @@ WHERE u.id = $1
 type LookupLoginUserByIDRow struct {
 	ID                  entity.UserID
 	DomainID            entity.DomainID
+	Email               string
 	Role                string
 	Password            pgtype.Text
 	Active              bool
@@ -649,6 +736,7 @@ func (q *Queries) LookupLoginUserByID(ctx context.Context, db DBTX, id entity.Us
 		if err := rows.Scan(
 			&i.ID,
 			&i.DomainID,
+			&i.Email,
 			&i.Role,
 			&i.Password,
 			&i.Active,
@@ -669,18 +757,19 @@ func (q *Queries) LookupLoginUserByID(ctx context.Context, db DBTX, id entity.Us
 }
 
 const lookupLoginUserByName = `-- name: LookupLoginUserByName :many
-SELECT u.id, u.domain_id, u.role, u.password, u.is_active AS active, (u.state = 'ready') AS ready, u.email_verified,
+SELECT u.id, u.domain_id, u.email, u.role, u.password, u.is_active AS active, (u.state = 'ready') AS ready, u.email_verified,
        u.need_password_change, u.totp_activated, p.max_concurrent_logins
 FROM users u
 LEFT JOIN resource_policies p ON p.id = u.resource_policy_id
-WHERE u.email = $1 OR u.username = $1
-ORDER BY (u.email = $1) DESC, u.id
+WHERE lower(u.email) = lower($1) OR u.username = $1
+ORDER BY (u.email = $1) DESC, (lower(u.email) = lower($1)) DESC, u.id
 LIMIT 1
 `
 
 type LookupLoginUserByNameRow struct {
 	ID                  entity.UserID
 	DomainID            entity.DomainID
+	Email               string
 	Role                string
 	Password            pgtype.Text
 	Active              bool
@@ -691,8 +780,9 @@ type LookupLoginUserByNameRow struct {
 	MaxConcurrentLogins pgtype.Int4
 }
 
-// The email is preferred over the username when a name is the email of one user and the username
-// of another.
+// The email is compared in lower case (`ix_users_lower_email`). A name that is the exact email of
+// one user and the case-folded email of another is the exact one; the email is preferred over the
+// username when a name is the email of one user and the username of another.
 func (q *Queries) LookupLoginUserByName(ctx context.Context, db DBTX, name string) ([]LookupLoginUserByNameRow, error) {
 	rows, err := db.Query(ctx, lookupLoginUserByName, name)
 	if err != nil {
@@ -705,6 +795,7 @@ func (q *Queries) LookupLoginUserByName(ctx context.Context, db DBTX, name strin
 		if err := rows.Scan(
 			&i.ID,
 			&i.DomainID,
+			&i.Email,
 			&i.Role,
 			&i.Password,
 			&i.Active,
@@ -734,7 +825,7 @@ WHERE id = (
     ORDER BY c.created_at DESC, c.id DESC
     LIMIT 1
 )
-RETURNING auth_provider_id, user_id, status
+RETURNING id, auth_provider_id, user_id, status, carry
 `
 
 type ReissueLoginChallengeParams struct {
@@ -745,9 +836,11 @@ type ReissueLoginChallengeParams struct {
 }
 
 type ReissueLoginChallengeRow struct {
+	ID             uuid.UUID
 	AuthProviderID entity.AuthProviderID
 	UserID         *entity.UserID
 	Status         string
+	Carry          pgtype.Text
 }
 
 func (q *Queries) ReissueLoginChallenge(ctx context.Context, db DBTX, arg ReissueLoginChallengeParams) ([]ReissueLoginChallengeRow, error) {
@@ -764,7 +857,13 @@ func (q *Queries) ReissueLoginChallenge(ctx context.Context, db DBTX, arg Reissu
 	items := []ReissueLoginChallengeRow{}
 	for rows.Next() {
 		var i ReissueLoginChallengeRow
-		if err := rows.Scan(&i.AuthProviderID, &i.UserID, &i.Status); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.AuthProviderID,
+			&i.UserID,
+			&i.Status,
+			&i.Carry,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -852,6 +951,38 @@ type SetLoginUserPasswordParams struct {
 
 func (q *Queries) SetLoginUserPassword(ctx context.Context, db DBTX, arg SetLoginUserPasswordParams) error {
 	_, err := db.Exec(ctx, setLoginUserPassword, arg.Password, arg.ID)
+	return err
+}
+
+const setLoginUserTOTPKey = `-- name: SetLoginUserTOTPKey :exec
+UPDATE users
+SET totp_key = $1, totp_activated = false, totp_activated_at = NULL, totp_last_step = NULL, updated_at = now()
+WHERE id = $2
+`
+
+type SetLoginUserTOTPKeyParams struct {
+	Key pgtype.Text
+	ID  entity.UserID
+}
+
+func (q *Queries) SetLoginUserTOTPKey(ctx context.Context, db DBTX, arg SetLoginUserTOTPKeyParams) error {
+	_, err := db.Exec(ctx, setLoginUserTOTPKey, arg.Key, arg.ID)
+	return err
+}
+
+const setLoginUserTOTPStep = `-- name: SetLoginUserTOTPStep :exec
+UPDATE users
+SET totp_last_step = $1
+WHERE id = $2
+`
+
+type SetLoginUserTOTPStepParams struct {
+	Step pgtype.Int8
+	ID   entity.UserID
+}
+
+func (q *Queries) SetLoginUserTOTPStep(ctx context.Context, db DBTX, arg SetLoginUserTOTPStepParams) error {
+	_, err := db.Exec(ctx, setLoginUserTOTPStep, arg.Step, arg.ID)
 	return err
 }
 

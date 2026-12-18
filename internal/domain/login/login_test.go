@@ -128,9 +128,6 @@ func TestRules(t *testing.T) {
 			t.Errorf("MayLogin(%+v) = %v, want %v", tc, f.MayLogin(), tc.want)
 		}
 	}
-	if !(login.Facts{TOTPActivated: true}).NeedsSecondFactor(false) || !(login.Facts{}).NeedsSecondFactor(true) || (login.Facts{}).NeedsSecondFactor(false) {
-		t.Error("NeedsSecondFactor")
-	}
 	if (login.Facts{NeedPasswordChange: true}).Next() != login.NextPasswordChange || (login.Facts{}).Next() != login.NextComplete {
 		t.Error("Next")
 	}

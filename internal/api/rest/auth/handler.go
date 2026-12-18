@@ -17,7 +17,7 @@ import (
 )
 
 // Handler implements the generated strict server interface of the tag. The credential login, its
-// steps and the logout are served by Ops. The operations of the redirect methods answer 501 until
+// steps, the logout and the TOTP enrollment of the acting user are served by Ops. The operations of the redirect methods answer 501 until
 // the Story of the redirect login fills them in.
 //
 // The routes are mounted with httpctx.Middleware. A handler reads the login-start cookie
@@ -76,6 +76,9 @@ func stepOf(s login.Step) gen.LoginStep {
 	if s.Challenge != "" {
 		c := s.Challenge
 		out.Challenge = &c
+	}
+	if s.TOTP != nil {
+		out.Totp = &gen.TotpEnrollment{Secret: s.TOTP.Secret, Uri: s.TOTP.URI}
 	}
 	if len(s.Sessions) > 0 {
 		sessions := make([]gen.LoginSessionSummary, len(s.Sessions))
@@ -138,7 +141,7 @@ func (h *Handler) ContinueLogin(ctx context.Context, req gen.ContinueLoginReques
 	if err != nil {
 		return nil, err
 	}
-	in := login.ContinueInput{Challenge: req.Body.Challenge, NewPassword: req.Body.NewPassword}
+	in := login.ContinueInput{Challenge: req.Body.Challenge, Code: req.Body.Code, NewPassword: req.Body.NewPassword}
 	if req.Body.EndSessionIds != nil {
 		for _, id := range *req.Body.EndSessionIds {
 			in.EndSessionIDs = append(in.EndSessionIDs, entity.NewFieldID[entity.LoginSessionKind](uuid.UUID(id)))
@@ -185,6 +188,31 @@ func (h *Handler) Logout(ctx context.Context, _ gen.LogoutRequestObject) (gen.Lo
 		logoutURL = &url
 	}
 	return gen.Logout200JSONResponse{Body: gen.LogoutResult{LogoutUrl: logoutURL}}, nil
+}
+
+// EnrollTotp begins the enrollment of a TOTP key for the acting user.
+func (h *Handler) EnrollTotp(ctx context.Context, _ gen.EnrollTotpRequestObject) (gen.EnrollTotpResponseObject, error) {
+	e, err := h.ops.EnrollTOTP(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return gen.EnrollTotp200JSONResponse(gen.TotpEnrollment{Secret: e.Secret, Uri: e.URI}), nil
+}
+
+// ActivateTotp activates the key the acting user began.
+func (h *Handler) ActivateTotp(ctx context.Context, req gen.ActivateTotpRequestObject) (gen.ActivateTotpResponseObject, error) {
+	if err := h.ops.ActivateTOTP(ctx, req.Body.Code); err != nil {
+		return nil, err
+	}
+	return gen.ActivateTotp200JSONResponse(gen.TotpStatus{Activated: true}), nil
+}
+
+// DisableTotp removes the key of the acting user.
+func (h *Handler) DisableTotp(ctx context.Context, req gen.DisableTotpRequestObject) (gen.DisableTotpResponseObject, error) {
+	if err := h.ops.DisableTOTP(ctx, req.Body.Code); err != nil {
+		return nil, err
+	}
+	return gen.DisableTotp200JSONResponse(gen.TotpStatus{Activated: false}), nil
 }
 
 // BackchannelLogout is not implemented yet.

@@ -136,7 +136,12 @@ func (r peekChallenge) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) (
 	if err != nil || len(rows) == 0 {
 		return found[login.Challenge]{}, err
 	}
-	return found[login.Challenge]{v: challengeOf(rows[0].AuthProviderID, rows[0].UserID, rows[0].Status), ok: true}, nil
+	row := rows[0]
+	c, err := r.s.challengeWithCarry(ctx, row.ID, challengeOf(row.AuthProviderID, row.UserID, row.Status), row.Carry)
+	if err != nil {
+		return found[login.Challenge]{}, err
+	}
+	return found[login.Challenge]{v: c, ok: true}, nil
 }
 
 // LookupSession reads the session of a token hash and its user on the primary, so a revoke

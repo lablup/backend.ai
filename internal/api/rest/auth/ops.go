@@ -6,8 +6,9 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/login"
 )
 
-// Ops are the operations of the login. Each takes no acting user: the request proves itself with
-// a credential, a challenge or the session cookie it carries.
+// Ops are the operations of the login. The login operations take no acting user: the request
+// proves itself with a credential, a challenge or the session cookie it carries. The TOTP
+// operations (EnrollTOTP, ActivateTOTP, DisableTOTP) run as the acting user of the request.
 type Ops interface {
 	// LoginOptions lists the login methods an anonymous caller may use.
 	LoginOptions(ctx context.Context) ([]login.Option, error)
@@ -23,4 +24,10 @@ type Ops interface {
 	// Logout revokes the login session of the session cookie. It returns the address that ends
 	// the session at the IdP, empty when there is none.
 	Logout(ctx context.Context, session string) (string, error)
+	// EnrollTOTP begins the enrollment of a TOTP key for the acting user and returns the key.
+	EnrollTOTP(ctx context.Context) (login.TOTPEnrollment, error)
+	// ActivateTOTP activates the key the acting user began with a code of it.
+	ActivateTOTP(ctx context.Context, code string) error
+	// DisableTOTP removes the key of the acting user with a code of it.
+	DisableTOTP(ctx context.Context, code string) error
 }

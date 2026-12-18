@@ -248,15 +248,6 @@ func TestTheSessionLimitAsksWhichSessionsToEnd(t *testing.T) {
 	}
 }
 
-func TestATOTPUserFailsClosed(t *testing.T) {
-	w := newWorld(t)
-	w.addUser(t, "alice", "secret", func(f *login.Facts) { f.TOTPActivated = true })
-	got, err := w.flow.Login(w.ctx(), login.Input{Slug: "password", Username: "alice", Password: "secret"})
-	if kindOf(t, err) != errcode.NotImplemented || got.Session != nil {
-		t.Fatalf("got %+v, %v; want not-implemented and no session", got, err)
-	}
-}
-
 func TestLogoutOfAnUnknownSessionIs401(t *testing.T) {
 	w := newWorld(t)
 	for _, value := range []string{"", "not-hex"} {
