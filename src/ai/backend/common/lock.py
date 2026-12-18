@@ -4,6 +4,7 @@ import abc
 import asyncio
 import fcntl
 import logging
+import os
 import uuid
 from collections.abc import Mapping
 from io import IOBase
@@ -94,9 +95,6 @@ class FileLock(AbstractDistributedLock):
             raise RuntimeError("File is already opened")
         if self._locked:
             raise RuntimeError("Lock is already acquired")
-        if not self._path.exists():
-            self._path.touch()
-        self._file = self._path.open("wb")
         stop_func = stop_never if self._timeout <= 0 else stop_after_delay(self._timeout)
         try:
             async for attempt in AsyncRetrying(
@@ -105,7 +103,20 @@ class FileLock(AbstractDistributedLock):
                 stop=stop_func,
             ):
                 with attempt:
+                    if self._file is None:
+                        self._file = self._path.open("wb")
                     fcntl.flock(self._file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    try:
+                        path_stat = self._path.stat()
+                    except FileNotFoundError:
+                        path_stat = None
+                    if path_stat is None or not os.path.samestat(
+                        path_stat, os.fstat(self._file.fileno())
+                    ):
+                        # The holder removed the file while this one waited: lock the file now at the path.
+                        self._file.close()
+                        self._file = None
+                        raise BlockingIOError(f"lock file was replaced: {self._path}")
                     self._locked = True
                     if self._lifetime is not None:
                         self._watchdog_task = asyncio.create_task(
@@ -115,6 +126,11 @@ class FileLock(AbstractDistributedLock):
                         log.debug("file lock acquired", lock_path=self._path)
         except RetryError as e:
             raise TimeoutError(f"failed to lock file: {self._path}") from e
+        finally:
+            # Close the file of a failed attempt so the instance can try again.
+            if not self._locked and self._file is not None:
+                self._file.close()
+                self._file = None
 
     def release(self) -> None:
         if self._file is None:
@@ -123,16 +139,14 @@ class FileLock(AbstractDistributedLock):
             if not task.done():
                 task.cancel()
         if self._locked:
+            # Remove the file while still holding the lock, so no one locks a removed file.
+            if self._remove_when_unlock:
+                self._path.unlink(missing_ok=True)
             fcntl.flock(self._file.fileno(), fcntl.LOCK_UN)
             self._locked = False
             if self._debug:
                 log.debug("file lock explicitly released", lock_path=self._path)
         self._file.close()
-        if self._remove_when_unlock:
-            try:
-                self._path.unlink()
-            except FileNotFoundError:
-                pass
         self._file = None
 
     @override
