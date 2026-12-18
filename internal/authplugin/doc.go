@@ -1,0 +1,23 @@
+// Package authplugin is the contract between the login of core and a login method plugin
+// (BEP-1101). Core handles the user lookup, the link, the creation, the second factor, the
+// session, the failure limit and the history. A plugin handles the format and the verification
+// of the values exchanged with the outside and nothing else: it has no database, and it reaches
+// the network, the random source, the clock and the log only through the Env core gives it.
+//
+// A kind is an entity extension of the entity kind `auth_provider` (BEP-1096, Kind). Register
+// puts a Provider into a Registry, and an `auth_providers` row selects it by `kind`.
+//
+//   - Provider is one kind: Descriptor declares the `settings` and `secret` shapes and the claim
+//     names, and Configure makes the Method of one instance row.
+//   - A Method is one of three forms, each with the contract Check: CredentialMethod verifies an
+//     entered credential (Authenticate, Continue), RedirectMethod sends the browser to the IdP
+//     and receives the callback (Begin, HandleCallback), and RequestMethod reads the identity
+//     from the request itself (Identify).
+//   - Refresher, Logouter and BackchannelLogouter are optional contracts of a Method.
+//   - Every method that verifies an identity answers an Assertion.
+//   - A failure is an error that Classify tells: ErrInvalidCredentials, Rejected,
+//     ErrUnavailable, InputRequired or ErrRevoked.
+//
+// The package imports the standard library and domain/entityext only (depguard `authplugin`).
+// authplugintest is the contract test kit.
+package authplugin

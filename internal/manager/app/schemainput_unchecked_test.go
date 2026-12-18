@@ -8,10 +8,12 @@ func readsBeforeCheck() map[string]string {
 		statement       = "the store runs a statement of its own (the scopes or a parent row) before it builds the search statement"
 		answers         = "the error of a scope is the error of its item in a 200 response, raised before the search statement"
 		personalProject = "the store reads the personal project of the acting user before the pipeline read"
+		notImplemented  = "the handler answers 501 until the login method management Story fills it in"
 	)
 	return map[string]string{
 		"POST /v2/vfolders/my/search":                                   personalProject,
 		"Query.myVFolders":                                              personalProject,
+		"POST /v2/auth-providers/search":                                notImplemented,
 		"POST /v2/agent-resources/aggregate":                            statement,
 		"POST /v2/agent-resources/scoped/search":                        statement,
 		"POST /v2/agent-resources/search":                               statement,
