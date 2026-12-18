@@ -1,0 +1,269 @@
+package loginstore_test
+
+import (
+	"crypto/rand"
+	"net/netip"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/login"
+	loginstore "github.com/lablup/backend.ai/internal/store/api/login"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+)
+
+func newStore(t *testing.T) (*loginstore.Store, *pgxpool.Pool) {
+	t.Helper()
+	pool := dbtest.New(t)
+	s, err := loginstore.New(loginstore.Deps{Pools: db.NewPools(pool, nil, nil, "")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, pool
+}
+
+func exec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
+	t.Helper()
+	if _, err := pool.Exec(t.Context(), sql, args...); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// insertUser adds a user with a policy of the limit of concurrent logins (nil for none).
+func insertUser(t *testing.T, pool *pgxpool.Pool, name string, limit *int32) entity.UserID {
+	t.Helper()
+	ctx := t.Context()
+	var domainID uuid.UUID
+	if err := pool.QueryRow(ctx, `INSERT INTO domains (name, state) VALUES ('d-'||$1::text, 'ready') RETURNING id`, name).Scan(&domainID); err != nil {
+		t.Fatal(err)
+	}
+	exec(t, pool, `INSERT INTO user_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_session_count_per_model_session, max_customized_image_count)
+		VALUES ('p-'||$1::text, 0, 0, 0, 0)`, name)
+	var id uuid.UUID
+	err := pool.QueryRow(ctx, `WITH rp AS (INSERT INTO resource_policies (name, default_for_unspecified, max_concurrent_logins) VALUES (gen_random_uuid()::text, 'UNLIMITED', $3) RETURNING id),
+		sp AS (INSERT INTO storage_policies (name) VALUES (gen_random_uuid()::text) RETURNING id)
+		INSERT INTO users (username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id, password)
+		SELECT $1::text, $1::text||'@example.com', $2, 'user', 'p-'||$1::text, false, rp.id, sp.id, 'pbkdf2_sha256$1$aa$bb' FROM rp, sp RETURNING id`,
+		name, domainID, limit).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return entity.NewID[entity.UserKind](id)
+}
+
+func unique() string {
+	s := uuid.Must(uuid.NewV7()).String()
+	return "u" + s[len(s)-8:]
+}
+
+func provider(t *testing.T, s *loginstore.Store) login.Instance {
+	t.Helper()
+	inst, ok, err := s.InstanceBySlug(t.Context(), "password")
+	if err != nil || !ok {
+		t.Fatalf("the built-in instance: %v, %v", ok, err)
+	}
+	return inst
+}
+
+func secret(t *testing.T) []byte {
+	t.Helper()
+	s, err := login.NewSecret(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s.Hash
+}
+
+func TestAUserIsFoundByEmailAndByUsername(t *testing.T) {
+	s, pool := newStore(t)
+	name := unique()
+	id := insertUser(t, pool, name, nil)
+	for _, key := range []string{name, name + "@example.com"} {
+		f, ok, err := s.UserByName(t.Context(), key)
+		if err != nil || !ok || f.ID != id || !f.Active || f.PasswordHash == nil {
+			t.Errorf("UserByName(%q) = %+v, %v, %v", key, f, ok, err)
+		}
+	}
+	if _, ok, err := s.UserByName(t.Context(), name+"x"); err != nil || ok {
+		t.Errorf("an unknown name was found: %v, %v", ok, err)
+	}
+}
+
+func TestTheInstancesAreTheEnabledOnesInRankOrder(t *testing.T) {
+	s, _ := newStore(t)
+	inst := provider(t, s)
+	if inst.Kind != "password" || !inst.Enabled {
+		t.Fatalf("inst = %+v", inst)
+	}
+	byID, ok, err := s.InstanceByID(t.Context(), inst.ID)
+	if err != nil || !ok || byID.Slug != "password" {
+		t.Errorf("InstanceByID = %+v, %v, %v", byID, ok, err)
+	}
+	list, err := s.Instances(t.Context())
+	if err != nil || len(list) == 0 {
+		t.Errorf("Instances = %+v, %v", list, err)
+	}
+}
+
+func TestAChallengeIsUsedOnceAndOnlyWithItsStartCookie(t *testing.T) {
+	s, pool := newStore(t)
+	user := insertUser(t, pool, unique(), nil)
+	inst := provider(t, s)
+	token, start, other := secret(t), secret(t), secret(t)
+	now := time.Now()
+	err := s.IssueChallenge(t.Context(), login.NewChallenge{
+		TokenHash: token, StartCookieHash: start, ProviderID: inst.ID, UserID: user,
+		Status: login.StatusPasswordChangeRequired, CreatedAt: now, ExpiresAt: now.Add(time.Minute),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := s.ConsumeChallenge(t.Context(), login.ChallengeRef{TokenHash: token, StartCookieHash: other}, now); err != nil || ok {
+		t.Fatalf("another start cookie used the challenge: %v, %v", ok, err)
+	}
+	ref := login.ChallengeRef{TokenHash: token, StartCookieHash: start}
+	if _, ok, err := s.PeekChallenge(t.Context(), ref, now); err != nil || !ok {
+		t.Fatalf("the challenge was lost: %v, %v", ok, err)
+	}
+	c, ok, err := s.ConsumeChallenge(t.Context(), ref, now)
+	if err != nil || !ok || c.Status != login.StatusPasswordChangeRequired || c.UserID == nil || *c.UserID != user {
+		t.Fatalf("consume = %+v, %v, %v", c, ok, err)
+	}
+	if _, ok, _ := s.ConsumeChallenge(t.Context(), ref, now); ok {
+		t.Error("a challenge was used twice")
+	}
+}
+
+func TestAnExpiredChallengeIsNotFoundAndIssueKeepsOnePerStartCookie(t *testing.T) {
+	s, pool := newStore(t)
+	user := insertUser(t, pool, unique(), nil)
+	inst := provider(t, s)
+	start := secret(t)
+	now := time.Now()
+	issue := func(token []byte) {
+		t.Helper()
+		err := s.IssueChallenge(t.Context(), login.NewChallenge{
+			TokenHash: token, StartCookieHash: start, ProviderID: inst.ID, UserID: user,
+			Status: login.StatusSessionLimit, CreatedAt: now, ExpiresAt: now.Add(time.Minute),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	first, second := secret(t), secret(t)
+	issue(first)
+	issue(second)
+	if _, ok, _ := s.PeekChallenge(t.Context(), login.ChallengeRef{TokenHash: first, StartCookieHash: start}, now); ok {
+		t.Error("the earlier challenge of the cookie is still there")
+	}
+	if _, ok, _ := s.PeekChallenge(t.Context(), login.ChallengeRef{TokenHash: second, StartCookieHash: start}, now.Add(2*time.Minute)); ok {
+		t.Error("an expired challenge was found")
+	}
+	third := secret(t)
+	c, ok, err := s.ReissueChallenge(t.Context(), login.Reissue{StartCookieHash: start, NewTokenHash: third, ExpiresAt: now.Add(time.Hour)}, now)
+	if err != nil || !ok || c.Status != login.StatusSessionLimit {
+		t.Fatalf("reissue = %+v, %v, %v", c, ok, err)
+	}
+	if _, ok, _ := s.PeekChallenge(t.Context(), login.ChallengeRef{TokenHash: third, StartCookieHash: start}, now); !ok {
+		t.Error("the reissued challenge is not found")
+	}
+}
+
+func complete(t *testing.T, s *loginstore.Store, user entity.UserID, ends ...entity.LoginSessionID) (login.Completed, []byte) {
+	t.Helper()
+	inst := provider(t, s)
+	hash := secret(t)
+	ip := netip.MustParseAddr("192.0.2.7")
+	now := time.Now()
+	done, err := s.Complete(t.Context(), login.Completion{
+		UserID: user, ProviderID: inst.ID, Now: now, SessionTokenHash: hash, SessionExpiresAt: now.Add(time.Hour), ClientIP: &ip, EndSessionIDs: ends,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return done, hash
+}
+
+func TestTheSessionLimitHoldsUntilASessionIsEnded(t *testing.T) {
+	s, pool := newStore(t)
+	one := int32(1)
+	user := insertUser(t, pool, unique(), &one)
+	first, hash := complete(t, s, user)
+	if !first.Created {
+		t.Fatalf("the first session was not created: %+v", first)
+	}
+	second, _ := complete(t, s, user)
+	if second.Created || len(second.Sessions) != 1 {
+		t.Fatalf("second = %+v, want the one session that holds the limit", second)
+	}
+	held := second.Sessions[0].ID
+	third, _ := complete(t, s, user, held)
+	if !third.Created {
+		t.Fatalf("third = %+v, want the session after ending the held one", third)
+	}
+	if ok, err := s.RevokeSession(t.Context(), hash, nil, time.Now()); err != nil || ok {
+		t.Errorf("the ended session was revoked again: %v, %v", ok, err)
+	}
+	var results []string
+	rows, err := pool.Query(t.Context(), `SELECT result FROM login_history WHERE user_id = $1 ORDER BY created_at, id`, user.UUID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var r string
+		if err := rows.Scan(&r); err != nil {
+			t.Fatal(err)
+		}
+		results = append(results, r)
+	}
+	if len(results) != 3 || results[0] != "success" || results[1] != "evicted" || results[2] != "success" {
+		t.Errorf("history = %v, want success, evicted, success", results)
+	}
+}
+
+func TestANewPasswordRevokesTheOtherSessions(t *testing.T) {
+	s, pool := newStore(t)
+	user := insertUser(t, pool, unique(), nil)
+	_, old := complete(t, s, user)
+	exec(t, pool, `UPDATE users SET need_password_change = true WHERE id = $1`, user.UUID())
+	inst := provider(t, s)
+	hash := secret(t)
+	now := time.Now()
+	newHash := "pbkdf2_sha256$1$aa$cc"
+	done, err := s.Complete(t.Context(), login.Completion{
+		UserID: user, ProviderID: inst.ID, Now: now, SessionTokenHash: hash, SessionExpiresAt: now.Add(time.Hour), NewPasswordHash: &newHash,
+	})
+	if err != nil || !done.Created {
+		t.Fatalf("complete = %+v, %v", done, err)
+	}
+	f, _, err := s.UserByID(t.Context(), user)
+	if err != nil || f.NeedPasswordChange || f.PasswordHash == nil || *f.PasswordHash != newHash {
+		t.Errorf("facts = %+v, %v", f, err)
+	}
+	if ok, err := s.RevokeSession(t.Context(), old, nil, now); err != nil || ok {
+		t.Errorf("the old session survived the password change: %v, %v", ok, err)
+	}
+	if ok, err := s.RevokeSession(t.Context(), hash, nil, now); err != nil || !ok {
+		t.Errorf("the new session is not active: %v, %v", ok, err)
+	}
+}
+
+func TestRecordHistoryWritesTheRow(t *testing.T) {
+	s, pool := newStore(t)
+	user := insertUser(t, pool, unique(), nil)
+	f, _, _ := s.UserByID(t.Context(), user)
+	ip := netip.MustParseAddr("192.0.2.9")
+	if err := s.RecordHistory(t.Context(), login.History{UserID: user, DomainID: f.DomainID, Result: login.HistoryInvalidCredentials, ClientIP: &ip}); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	err := pool.QueryRow(t.Context(), `SELECT count(*) FROM login_history WHERE user_id = $1 AND result = 'failed_invalid_credentials'`, user.UUID()).Scan(&n)
+	if err != nil || n != 1 {
+		t.Errorf("rows = %d, %v", n, err)
+	}
+}

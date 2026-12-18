@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/api/middleware"
+	"github.com/lablup/backend.ai/internal/authplugin"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/registryclient"
@@ -63,7 +64,9 @@ type storeDeps struct {
 	positions *writepos.Recorder
 	wake      *wakeup.Notifier
 	// registries are the entity extension registries of the entity kinds.
-	registries        []entityext.Switchable
+	registries []entityext.Switchable
+	// authKinds holds the login method kinds; the auth slot registers the built-in kind in it.
+	authKinds         *authplugin.Registry
 	entityExtNotifier *wakeup.Notifier
 	// secrets encrypts and decrypts the secret columns: a store with one takes it in its Deps
 	// and builds its columns with secretcol.New(pool, col).

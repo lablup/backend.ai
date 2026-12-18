@@ -1,22 +1,63 @@
 package app
 
 import (
+	"context"
+	crand "crypto/rand"
+	"crypto/tls"
+	"errors"
+	"log/slog"
+	"net"
 	"net/http"
+	"time"
 
 	authrest "github.com/lablup/backend.ai/internal/api/rest/auth"
 	"github.com/lablup/backend.ai/internal/api/validate"
+	"github.com/lablup/backend.ai/internal/authplugin"
+	"github.com/lablup/backend.ai/internal/domain/login"
+	"github.com/lablup/backend.ai/internal/domain/loginfailure"
+	"github.com/lablup/backend.ai/internal/loginflow"
+	loginstore "github.com/lablup/backend.ai/internal/store/api/login"
+	loginfailurestore "github.com/lablup/backend.ai/internal/store/api/loginfailure"
+	userstore "github.com/lablup/backend.ai/internal/store/api/user"
 )
 
-// authSlot is the slot of the login routes (REST tag auth). It holds no store yet: the handlers
-// answer 501 until the login Stories fill them in. The tag is REST only.
-type authSlot struct{ emptySlot }
-
-func (*authSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
-	authrest.Mount(mux, baseURL, v)
+// authSlot is the slot of the login routes (REST tag auth). The tag is REST only. The credential
+// login, its steps and the logout run on flow; the redirect operations answer 501.
+type authSlot struct {
+	emptySlot
+	flow *loginflow.Flow
 }
 
-// openPaths lists the login routes: the caller has no session yet. The callback and the
-// back-channel logout are called by the IdP and are verified by the plugin of the instance.
+func (s *authSlot) build(d storeDeps) error {
+	store, err := loginstore.New(loginstore.Deps{Pools: d.pools})
+	if err != nil {
+		return err
+	}
+	failures, err := loginfailurestore.New(loginfailurestore.Deps{Pools: d.pools})
+	if err != nil {
+		return err
+	}
+	kinds := d.authKinds
+	if kinds == nil {
+		kinds = authplugin.NewRegistry()
+	}
+	if err := authplugin.Register(kinds, loginflow.NewPasswordProvider(store)); err != nil {
+		return err
+	}
+	s.flow, err = loginflow.New(loginflow.Deps{
+		Store: store, Failures: failureCounter{store: failures}, Registry: kinds, Env: authEnv(),
+		Hasher: userstore.PBKDF2Hasher{}, Options: login.DefaultOptions(),
+	})
+	return err
+}
+
+func (s *authSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
+	authrest.Mount(mux, baseURL, s.flow, v)
+}
+
+// openPaths lists the login routes: the caller has no session yet. The logout reads the session
+// cookie itself. The callback and the back-channel logout are called by the IdP and are verified
+// by the plugin of the instance.
 func (*authSlot) openPaths() []string {
 	return []string{
 		"POST " + apiPrefix + "/v2/auth/discover",
@@ -24,9 +65,62 @@ func (*authSlot) openPaths() []string {
 		"POST " + apiPrefix + "/v2/auth/login-options",
 		"POST " + apiPrefix + "/v2/auth/login/continue",
 		"POST " + apiPrefix + "/v2/auth/login/state",
+		"POST " + apiPrefix + "/v2/auth/logout",
 		"POST " + apiPrefix + "/v2/auth/redirect/{slug}/start",
 		"GET " + apiPrefix + "/v2/auth/redirect/{slug}/callback",
 		"POST " + apiPrefix + "/v2/auth/redirect/{slug}/callback",
 		"POST " + apiPrefix + "/v2/auth/redirect/{slug}/backchannel-logout",
 	}
+}
+
+// failureCounter adapts the store of the failed logins to loginflow.Failures: the store reports
+// a blocked key as loginfailure.ErrBlocked.
+type failureCounter struct {
+	store *loginfailurestore.Store
+}
+
+func (c failureCounter) Blocked(ctx context.Context, key loginfailure.Key) (bool, error) {
+	err := c.store.Check(ctx, key)
+	if errors.Is(err, loginfailure.ErrBlocked) {
+		return true, nil
+	}
+	return false, err
+}
+
+func (c failureCounter) Record(ctx context.Context, key loginfailure.Key) error {
+	return c.store.RecordFailure(ctx, key)
+}
+
+func (c failureCounter) Clear(ctx context.Context, key loginfailure.Key) error {
+	return c.store.Clear(ctx, key)
+}
+
+// authEnv is what a login method plugin reaches outside itself.
+func authEnv() authplugin.Env {
+	return authplugin.Env{
+		HTTPClient: &http.Client{Timeout: authHTTPTimeout},
+		Dialer:     authDialer{},
+		Rand:       crand.Reader,
+		Clock:      wallClock{},
+		Logger:     slog.Default(),
+	}
+}
+
+// authHTTPTimeout bounds a call of a login method plugin to the IdP.
+const authHTTPTimeout = 10 * time.Second
+
+type wallClock struct{}
+
+func (wallClock) Now() time.Time { return time.Now() }
+
+type authDialer struct{}
+
+func (authDialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
+	var d net.Dialer
+	return d.DialContext(ctx, network, address)
+}
+
+func (authDialer) DialTLSContext(ctx context.Context, network, address string, cfg *tls.Config) (net.Conn, error) {
+	d := tls.Dialer{Config: cfg}
+	return d.DialContext(ctx, network, address)
 }

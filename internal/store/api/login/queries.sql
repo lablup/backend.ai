@@ -1,0 +1,128 @@
+-- name: ListEnabledAuthProviders :many
+SELECT id, slug, name, kind, enabled, require_second_factor, email_domains, settings
+FROM auth_providers
+WHERE enabled
+ORDER BY rank, id;
+
+-- name: LookupAuthProviderBySlug :many
+SELECT id, slug, name, kind, enabled, require_second_factor, email_domains, settings
+FROM auth_providers
+WHERE slug = @slug;
+
+-- name: LookupAuthProviderByID :many
+SELECT id, slug, name, kind, enabled, require_second_factor, email_domains, settings
+FROM auth_providers
+WHERE id = @id;
+
+-- The email is preferred over the username when a name is the email of one user and the username
+-- of another.
+-- name: LookupLoginUserByName :many
+SELECT u.id, u.domain_id, u.role, u.password, (u.is_active AND u.state = 'ready') AS active,
+       u.need_password_change, u.totp_activated, p.max_concurrent_logins
+FROM users u
+LEFT JOIN resource_policies p ON p.id = u.resource_policy_id
+WHERE u.email = @name OR u.username = @name
+ORDER BY (u.email = @name) DESC, u.id
+LIMIT 1;
+
+-- name: LookupLoginUserByID :many
+SELECT u.id, u.domain_id, u.role, u.password, (u.is_active AND u.state = 'ready') AS active,
+       u.need_password_change, u.totp_activated, p.max_concurrent_logins
+FROM users u
+LEFT JOIN resource_policies p ON p.id = u.resource_policy_id
+WHERE u.id = @id;
+
+-- name: DeleteExpiredLoginChallenges :exec
+DELETE FROM login_challenges
+WHERE expires_at <= @now;
+
+-- name: DeleteLoginChallengesOfStartCookie :exec
+DELETE FROM login_challenges
+WHERE start_cookie_hash = @start_cookie_hash;
+
+-- name: CreateLoginChallenge :exec
+INSERT INTO login_challenges (token_hash, start_cookie_hash, auth_provider_id, user_id, status, created_at, expires_at)
+VALUES (@token_hash, @start_cookie_hash, @auth_provider_id, @user_id, @status, @created_at, @expires_at);
+
+-- name: GetLoginChallenge :many
+SELECT auth_provider_id, user_id, status
+FROM login_challenges
+WHERE token_hash = @token_hash AND start_cookie_hash = @start_cookie_hash AND expires_at > @now;
+
+-- name: ConsumeLoginChallenge :many
+DELETE FROM login_challenges
+WHERE token_hash = @token_hash AND start_cookie_hash = @start_cookie_hash AND expires_at > @now
+RETURNING auth_provider_id, user_id, status;
+
+-- name: ReissueLoginChallenge :many
+UPDATE login_challenges
+SET token_hash = @new_token_hash, expires_at = @expires_at
+WHERE id = (
+    SELECT c.id
+    FROM login_challenges c
+    WHERE c.start_cookie_hash = @start_cookie_hash AND c.expires_at > @now AND c.status <> 'redirect'
+    ORDER BY c.created_at DESC, c.id DESC
+    LIMIT 1
+)
+RETURNING auth_provider_id, user_id, status;
+
+-- name: LockLoginUser :many
+SELECT u.id, u.domain_id, p.max_concurrent_logins
+FROM users u
+LEFT JOIN resource_policies p ON p.id = u.resource_policy_id
+WHERE u.id = @id
+FOR UPDATE OF u;
+
+-- name: SetLoginUserPassword :exec
+UPDATE users
+SET password = @password, need_password_change = false, password_changed_at = now(), updated_at = now()
+WHERE id = @id;
+
+-- name: RevokeLoginSessionsOfUser :many
+UPDATE login_sessions
+SET status = 'revoked', invalidated_at = now()
+WHERE user_id = @user_id AND status = 'active'
+RETURNING id;
+
+-- name: EndLoginSessionsOfUser :many
+UPDATE login_sessions
+SET status = 'revoked', invalidated_at = now()
+WHERE user_id = @user_id AND id = ANY(@ids::uuid[]) AND status = 'active'
+RETURNING id;
+
+-- name: CountActiveLoginSessions :one
+SELECT count(*)
+FROM login_sessions
+WHERE user_id = @user_id AND status = 'active' AND expires_at > @now;
+
+-- name: ListActiveLoginSessions :many
+SELECT s.id, t.name AS client_type, s.client_ip, s.created_at, s.last_accessed_at
+FROM login_sessions s
+LEFT JOIN login_client_types t ON t.id = s.login_client_type_id
+WHERE s.user_id = @user_id AND s.status = 'active' AND s.expires_at > @now
+ORDER BY s.created_at DESC, s.id DESC;
+
+-- name: CreateLoginSession :exec
+INSERT INTO login_sessions (user_id, token_hash, expires_at, auth_provider_id, client_ip)
+VALUES (@user_id, @token_hash, @expires_at, @auth_provider_id, sqlc.narg(client_ip)::inet);
+
+-- name: RevokeLoginSessionByToken :many
+UPDATE login_sessions
+SET status = 'revoked', invalidated_at = now()
+WHERE token_hash = @token_hash AND status = 'active' AND expires_at > @now
+RETURNING id, user_id;
+
+-- name: GetLoginUserDomain :many
+SELECT domain_id
+FROM users
+WHERE id = @id;
+
+-- name: InsertLoginHistoryRows :exec
+INSERT INTO login_history (user_id, domain_id, result, fail_reason, client_ip)
+SELECT @user_id, @domain_id, @result, sqlc.narg(fail_reason)::text, (sqlc.narg(client_ip)::text)::inet
+FROM generate_series(1, @count::int);
+
+-- name: ListLoginHistoryMaskingPolicies :many
+SELECT target_type, mode, ipv4_prefix, ipv6_prefix
+FROM client_ip_masking_policies
+WHERE target_type IN ('default', 'login_history');

@@ -105,6 +105,7 @@ func noDBHandler(t *testing.T) (*ast.Schema, http.Handler) {
 		wake:              wk,
 		entityExtNotifier: ext,
 		registries:        regs.switchables(),
+		authKinds:         regs.authProvider,
 		secrets:           secrets,
 		metrics: struct {
 			metricpresetservice.MetricStore

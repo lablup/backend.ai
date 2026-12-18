@@ -12,15 +12,16 @@ import (
 
 func TestStatus(t *testing.T) {
 	cases := map[errcode.Kind]int{
-		errcode.InvalidInput:   http.StatusBadRequest,
-		errcode.Unauthorized:   http.StatusUnauthorized,
-		errcode.Forbidden:      http.StatusForbidden,
-		errcode.NotFound:       http.StatusNotFound,
-		errcode.Conflict:       http.StatusConflict,
-		errcode.NotImplemented: http.StatusNotImplemented,
-		errcode.BadGateway:     http.StatusBadGateway,
-		errcode.Internal:       http.StatusInternalServerError,
-		errcode.Kind("other"):  http.StatusInternalServerError,
+		errcode.InvalidInput:    http.StatusBadRequest,
+		errcode.Unauthorized:    http.StatusUnauthorized,
+		errcode.Forbidden:       http.StatusForbidden,
+		errcode.NotFound:        http.StatusNotFound,
+		errcode.Conflict:        http.StatusConflict,
+		errcode.NotImplemented:  http.StatusNotImplemented,
+		errcode.TooManyRequests: http.StatusTooManyRequests,
+		errcode.BadGateway:      http.StatusBadGateway,
+		errcode.Internal:        http.StatusInternalServerError,
+		errcode.Kind("other"):   http.StatusInternalServerError,
 	}
 	for k, want := range cases {
 		if got := problem.Status(k); got != want {

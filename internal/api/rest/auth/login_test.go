@@ -1,0 +1,225 @@
+package authrest_test
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	authrest "github.com/lablup/backend.ai/internal/api/rest/auth"
+	"github.com/lablup/backend.ai/internal/api/validate"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/login"
+)
+
+// fakeOps answers each operation with the value the test sets and records what it was given.
+type fakeOps struct {
+	options  []login.Option
+	slug     *string
+	result   login.Result
+	err      error
+	logout   string
+	gotInput login.Input
+	gotCont  login.ContinueInput
+	gotStart string
+	gotSess  string
+	gotEmail string
+}
+
+func (f *fakeOps) LoginOptions(context.Context) ([]login.Option, error) { return f.options, f.err }
+
+func (f *fakeOps) Discover(_ context.Context, email string) (*string, error) {
+	f.gotEmail = email
+	return f.slug, f.err
+}
+
+func (f *fakeOps) Login(_ context.Context, in login.Input) (login.Result, error) {
+	f.gotInput = in
+	return f.result, f.err
+}
+
+func (f *fakeOps) Continue(_ context.Context, in login.ContinueInput, start string) (login.Result, error) {
+	f.gotCont, f.gotStart = in, start
+	return f.result, f.err
+}
+
+func (f *fakeOps) State(_ context.Context, start string) (login.Result, error) {
+	f.gotStart = start
+	return f.result, f.err
+}
+
+func (f *fakeOps) Logout(_ context.Context, session string) (string, error) {
+	f.gotSess = session
+	return f.logout, f.err
+}
+
+func post(ops *fakeOps, path, body string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+	mux := http.NewServeMux()
+	authrest.Mount(mux, "/api", ops, validate.New())
+	req := httptest.NewRequest(http.MethodPost, "/api/v2/auth"+path, strings.NewReader(body))
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	return rec
+}
+
+func cookieNamed(rec *httptest.ResponseRecorder, name string) *http.Cookie {
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == name {
+			return c
+		}
+	}
+	return nil
+}
+
+func TestLoginIssuesTheSessionCookieAndEndsTheStartCookie(t *testing.T) {
+	expires := time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC)
+	ops := &fakeOps{result: login.Result{
+		Step:    login.Step{Status: login.StatusAuthenticated},
+		Session: &login.Cookie{Value: "session-value", Expires: expires},
+	}}
+	rec := post(ops, "/login", `{"slug":"password","username":"alice","password":"secret"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body)
+	}
+	if ops.gotInput != (login.Input{Slug: "password", Username: "alice", Password: "secret"}) {
+		t.Errorf("input = %+v", ops.gotInput)
+	}
+	session := cookieNamed(rec, authrest.SessionCookieName)
+	if session == nil || session.Value != "session-value" || !session.HttpOnly || !session.Secure {
+		t.Fatalf("session cookie = %+v", session)
+	}
+	if start := cookieNamed(rec, authrest.StartCookieName); start == nil || start.MaxAge >= 0 {
+		t.Errorf("the start cookie is not expired: %+v", start)
+	}
+	var step struct {
+		Status    string  `json:"status"`
+		Challenge *string `json:"challenge"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &step); err != nil || step.Status != "authenticated" || step.Challenge != nil {
+		t.Errorf("body = %s, %v", rec.Body, err)
+	}
+}
+
+func TestAStepIssuesTheStartCookieAndTheChallenge(t *testing.T) {
+	expires := time.Date(2027, 1, 1, 0, 5, 0, 0, time.UTC)
+	ops := &fakeOps{result: login.Result{
+		Step:  login.Step{Status: login.StatusPasswordChangeRequired, Challenge: "c1", ExpiresAt: &expires},
+		Start: &login.Cookie{Value: "start-value", Expires: expires},
+	}}
+	rec := post(ops, "/login", `{"slug":"password","username":"alice","password":"secret"}`)
+	start := cookieNamed(rec, authrest.StartCookieName)
+	if start == nil || start.Value != "start-value" || start.Path != authrest.StartCookiePath || !start.HttpOnly {
+		t.Fatalf("start cookie = %+v", start)
+	}
+	if cookieNamed(rec, authrest.SessionCookieName) != nil {
+		t.Error("a step issued the session cookie")
+	}
+	if !strings.Contains(rec.Body.String(), `"challenge":"c1"`) {
+		t.Errorf("body = %s", rec.Body)
+	}
+}
+
+func TestContinueReadsTheStartCookieAndTheInput(t *testing.T) {
+	id := uuid.Must(uuid.NewV7())
+	ops := &fakeOps{result: login.Result{Step: login.Step{Status: login.StatusAuthenticated}, Session: &login.Cookie{Value: "s"}}}
+	body := `{"challenge":"c1","new_password":"better","end_session_ids":["` + id.String() + `"]}`
+	rec := post(ops, "/login/continue", body, &http.Cookie{Name: authrest.StartCookieName, Value: "start-value"})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body)
+	}
+	if ops.gotStart != "start-value" || ops.gotCont.Challenge != "c1" || ops.gotCont.NewPassword == nil || *ops.gotCont.NewPassword != "better" {
+		t.Errorf("start = %q, input = %+v", ops.gotStart, ops.gotCont)
+	}
+	if len(ops.gotCont.EndSessionIDs) != 1 || ops.gotCont.EndSessionIDs[0] != entity.NewFieldID[entity.LoginSessionKind](id) {
+		t.Errorf("end_session_ids = %+v", ops.gotCont.EndSessionIDs)
+	}
+}
+
+func TestTheStatusOfAnErrorFollowsItsKind(t *testing.T) {
+	for _, tc := range []struct {
+		kind errcode.Kind
+		want int
+	}{
+		{errcode.Unauthorized, http.StatusUnauthorized},
+		{errcode.TooManyRequests, http.StatusTooManyRequests},
+		{errcode.BadGateway, http.StatusBadGateway},
+		{errcode.Forbidden, http.StatusForbidden},
+	} {
+		kind, want := tc.kind, tc.want
+		ops := &fakeOps{err: errcode.NewSystem(login.ErrorDomain, errcode.Create, kind)}
+		rec := post(ops, "/login", `{"slug":"password","username":"a","password":"b"}`)
+		if rec.Code != want {
+			t.Errorf("%s: status = %d, want %d", kind, rec.Code, want)
+		}
+		if cookieNamed(rec, authrest.SessionCookieName) != nil {
+			t.Errorf("%s: the failed login set the session cookie", kind)
+		}
+	}
+}
+
+func TestStateReadsTheStartCookie(t *testing.T) {
+	ops := &fakeOps{err: errcode.NewSystem(login.ErrorDomain, errcode.Read, errcode.NotFound)}
+	rec := post(ops, "/login/state", "")
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	ops = &fakeOps{result: login.Result{Step: login.Step{Status: login.StatusSessionLimit, Challenge: "c2", Sessions: []login.SessionSummary{{ID: entity.NewFieldID[entity.LoginSessionKind](uuid.Must(uuid.NewV7()))}}}}}
+	rec = post(ops, "/login/state", "", &http.Cookie{Name: authrest.StartCookieName, Value: "v"})
+	if rec.Code != http.StatusOK || ops.gotStart != "v" || !strings.Contains(rec.Body.String(), `"sessions"`) {
+		t.Errorf("status = %d, start = %q, body = %s", rec.Code, ops.gotStart, rec.Body)
+	}
+}
+
+func TestLogoutExpiresTheSessionCookie(t *testing.T) {
+	ops := &fakeOps{}
+	rec := post(ops, "/logout", "", &http.Cookie{Name: authrest.SessionCookieName, Value: "sv"})
+	if rec.Code != http.StatusOK || ops.gotSess != "sv" {
+		t.Fatalf("status = %d, session = %q", rec.Code, ops.gotSess)
+	}
+	if c := cookieNamed(rec, authrest.SessionCookieName); c == nil || c.MaxAge >= 0 {
+		t.Errorf("the session cookie is not expired: %+v", c)
+	}
+	if !strings.Contains(rec.Body.String(), `"logout_url":null`) {
+		t.Errorf("body = %s", rec.Body)
+	}
+	ops = &fakeOps{err: errcode.NewSystem(login.ErrorDomain, errcode.SoftDelete, errcode.Unauthorized)}
+	if rec := post(ops, "/logout", ""); rec.Code != http.StatusUnauthorized {
+		t.Errorf("a logout with no session: status = %d", rec.Code)
+	}
+}
+
+func TestOptionsAndDiscover(t *testing.T) {
+	label := "Email"
+	ops := &fakeOps{options: []login.Option{{Slug: "password", Name: "Password", UsernameLabel: &label}, {Slug: "sso", Name: "SSO", Redirect: true}}}
+	rec := post(ops, "/login-options", "")
+	var got struct {
+		Items []struct {
+			Slug, Form    string
+			UsernameLabel *string `json:"username_label"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || len(got.Items) != 2 {
+		t.Fatalf("body = %s, %v", rec.Body, err)
+	}
+	if got.Items[0].Form != "credential" || got.Items[1].Form != "redirect" || got.Items[0].UsernameLabel == nil {
+		t.Errorf("items = %+v", got.Items)
+	}
+	slug := "password"
+	ops = &fakeOps{slug: &slug}
+	rec = post(ops, "/discover", `{"email":"a@example.com"}`)
+	if rec.Code != http.StatusOK || ops.gotEmail != "a@example.com" || !strings.Contains(rec.Body.String(), `"slug":"password"`) {
+		t.Errorf("status = %d, email = %q, body = %s", rec.Code, ops.gotEmail, rec.Body)
+	}
+}
