@@ -127,6 +127,13 @@ CREATE INDEX ix_<table>_settings ON public.<table> USING gin (settings jsonb_pat
 - Several entity extension slots in one row use `<slot>` and `<slot>_settings` and a CHECK and an index per slot.
 - `0009_entity_extensions.sql` creates `entity_extensions(kind, name, enabled, updated_at)`, the enabled state an operator set. It has no foreign key: the code registers the entity extensions, and a row of a name that is not registered is ignored.
 
+## Login methods
+
+- `0066_login_foundation.sql` creates `auth_providers` (one row for each login method instance: `slug`, `kind`, the policy columns, the entity extension slot `settings` and `secret`), `user_identities` (the link of an external account `(auth_provider_id, issuer, subject)` to a user) and `login_challenges` (the state of a login that has steps left; `token_hash` and `start_cookie_hash` are SHA-256, `carry` is in the secret form).
+- `login_failures` is counted by `(provider_slug, login_name, client_ip)` for a credential and by `(user_id, client_ip)` for the second factor. The old rows are deleted: they carry no client address.
+- `login_history.result` drops `failed_rejected_by_hook` for `failed_rejected_by_policy` and `failed_rejected_by_conflict`; the rows with the old value get the policy value.
+- `entity_memberships.source_auth_provider_id` marks a membership an instance gave. `login_sessions` gains `auth_provider_id`, `external_session_ref` and `refresh_token` (secret form).
+
 ## Seed rows
 
 - `0005_global_entities.sql` inserts the `global` and `public` rows of `global_entities`, their nodes (`virtual_entities`) and the self own and govern edges, each with `ON CONFLICT DO NOTHING`. A database moved from `main` already has them, and the migration changes nothing there.

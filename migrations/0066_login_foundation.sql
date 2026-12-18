@@ -1,0 +1,189 @@
+-- The tables and the column changes of the login methods (BEP-1101): the login method instances
+-- (`auth_providers`), the external identity of a user (`user_identities`), the one-time state
+-- between the steps of a login (`login_challenges`), the failure count of the new keys, the
+-- rejection reasons of the login history, the source of a project membership and the external
+-- session of a login session.
+
+-- +goose Up
+
+-- auth_providers: one row per login method instance. `kind` is the entity extension name
+-- (BEP-1096, entity kind `auth_provider`) and `settings` and `secret` are the values of that
+-- extension. The policy that core reads is in the common columns.
+CREATE TABLE public.auth_providers (
+    id uuid DEFAULT public.uuid_generate_v7() NOT NULL,
+    slug character varying(64) NOT NULL,
+    kind character varying(64) NOT NULL,
+    name character varying(256) NOT NULL,
+    rank integer DEFAULT 0 NOT NULL,
+    enabled boolean DEFAULT true NOT NULL,
+    provisioning character varying(32) DEFAULT 'deny' NOT NULL,
+    require_approval boolean DEFAULT false NOT NULL,
+    role_cap character varying(16) DEFAULT 'user' NOT NULL,
+    require_second_factor boolean DEFAULT false NOT NULL,
+    allowed_acrs text[] DEFAULT '{}' NOT NULL,
+    trust_email boolean DEFAULT false NOT NULL,
+    email_domains text[] DEFAULT '{}' NOT NULL,
+    create_domain_id uuid,
+    create_role character varying(16),
+    create_resource_policy_id uuid,
+    settings jsonb DEFAULT '{}' NOT NULL,
+    secret text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT pk_auth_providers PRIMARY KEY (id),
+    CONSTRAINT uq_auth_providers_slug UNIQUE (slug),
+    CONSTRAINT fk_auth_providers_create_domain_id_domains FOREIGN KEY (create_domain_id) REFERENCES public.domains(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_auth_providers_create_resource_policy_id_resource_policies FOREIGN KEY (create_resource_policy_id) REFERENCES public.resource_policies(id) ON DELETE RESTRICT,
+    CONSTRAINT ck_auth_providers_slug CHECK (slug ~ '^[a-z][a-z0-9_-]*$'),
+    CONSTRAINT ck_auth_providers_kind CHECK (kind ~ '^[a-z][a-z0-9_-]*$'),
+    CONSTRAINT ck_auth_providers_name CHECK (char_length(name) BETWEEN 1 AND 256),
+    CONSTRAINT ck_auth_providers_provisioning CHECK (provisioning IN ('deny', 'reauth_link', 'trusted_email_link', 'create')),
+    CONSTRAINT ck_auth_providers_role_cap CHECK (role_cap IN ('user', 'admin', 'monitor')),
+    CONSTRAINT ck_auth_providers_create_role CHECK (create_role IN ('user', 'admin', 'monitor')),
+    CONSTRAINT ck_auth_providers_create_template CHECK (provisioning <> 'create' OR (create_domain_id IS NOT NULL AND create_role IS NOT NULL AND create_resource_policy_id IS NOT NULL)),
+    CONSTRAINT ck_auth_providers_settings_object CHECK (jsonb_typeof(settings) = 'object'),
+    CONSTRAINT ck_auth_providers_settings_size CHECK (octet_length(settings::text) <= 8192)
+);
+
+CREATE INDEX ix_auth_providers_settings ON public.auth_providers USING gin (settings jsonb_path_ops);
+CREATE INDEX ix_auth_providers_created_at ON public.auth_providers USING btree (created_at, id);
+CREATE INDEX ix_auth_providers_updated_at ON public.auth_providers USING btree (updated_at, id);
+CREATE INDEX ix_auth_providers_name ON public.auth_providers USING btree (name, id);
+CREATE INDEX ix_auth_providers_rank ON public.auth_providers USING btree (rank, id);
+CREATE INDEX ix_auth_providers_create_domain_id ON public.auth_providers USING btree (create_domain_id) WHERE create_domain_id IS NOT NULL;
+CREATE INDEX ix_auth_providers_create_resource_policy_id ON public.auth_providers USING btree (create_resource_policy_id) WHERE create_resource_policy_id IS NOT NULL;
+
+-- user_identities: an external account linked to a user. A user is found by (instance, issuer,
+-- subject), never by email. A user has at most one identity of an instance. An instance with
+-- identities is not deleted: disable it instead.
+CREATE TABLE public.user_identities (
+    id uuid DEFAULT public.uuid_generate_v7() NOT NULL,
+    auth_provider_id uuid NOT NULL,
+    issuer character varying(2048) NOT NULL,
+    subject character varying(512) NOT NULL,
+    user_id uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT pk_user_identities PRIMARY KEY (id),
+    CONSTRAINT uq_user_identities_external UNIQUE (auth_provider_id, issuer, subject),
+    CONSTRAINT uq_user_identities_user UNIQUE (auth_provider_id, user_id),
+    CONSTRAINT fk_user_identities_auth_provider_id_auth_providers FOREIGN KEY (auth_provider_id) REFERENCES public.auth_providers(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_user_identities_user_id_users FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE,
+    CONSTRAINT ck_user_identities_issuer CHECK (char_length(issuer) >= 1),
+    CONSTRAINT ck_user_identities_subject CHECK (char_length(subject) >= 1)
+);
+
+CREATE INDEX ix_user_identities_user_id ON public.user_identities USING btree (user_id, created_at, id);
+
+-- login_challenges: the state between two requests of one login. The row is used once (the
+-- request that uses it deletes it) and is accepted only with the login-start cookie of the
+-- browser that started the login: `start_cookie_hash` is the SHA-256 hash of that cookie and
+-- `token_hash` the hash of the challenge the client sends back (the state of a redirect method).
+-- `status` is the step the client is on: `redirect` while the browser is at the IdP, else the
+-- LoginStep status. `carry` is what a plugin or core keeps for the next step, encrypted as
+-- `domain/secret` does (associated data `login_challenges.carry`).
+CREATE TABLE public.login_challenges (
+    id uuid DEFAULT public.uuid_generate_v7() NOT NULL,
+    token_hash bytea NOT NULL,
+    start_cookie_hash bytea NOT NULL,
+    auth_provider_id uuid NOT NULL,
+    user_id uuid,
+    status character varying(32) NOT NULL,
+    carry text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    CONSTRAINT pk_login_challenges PRIMARY KEY (id),
+    CONSTRAINT uq_login_challenges_token_hash UNIQUE (token_hash),
+    CONSTRAINT fk_login_challenges_auth_provider_id_auth_providers FOREIGN KEY (auth_provider_id) REFERENCES public.auth_providers(id) ON DELETE CASCADE,
+    CONSTRAINT fk_login_challenges_user_id_users FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE,
+    CONSTRAINT ck_login_challenges_token_hash CHECK (octet_length(token_hash) = 32),
+    CONSTRAINT ck_login_challenges_start_cookie_hash CHECK (octet_length(start_cookie_hash) = 32),
+    CONSTRAINT ck_login_challenges_status CHECK (status IN (
+        'redirect', 'second_factor_required', 'second_factor_setup_required', 'input_required',
+        'password_change_required', 'link_required', 'session_limit')),
+    CONSTRAINT ck_login_challenges_expires_at CHECK (expires_at > created_at)
+);
+
+CREATE INDEX ix_login_challenges_start_cookie_hash ON public.login_challenges USING btree (start_cookie_hash, created_at DESC);
+CREATE INDEX ix_login_challenges_expires_at ON public.login_challenges USING btree (expires_at);
+CREATE INDEX ix_login_challenges_auth_provider_id ON public.login_challenges USING btree (auth_provider_id);
+CREATE INDEX ix_login_challenges_user_id ON public.login_challenges USING btree (user_id) WHERE user_id IS NOT NULL;
+
+-- login_failures: the key is (instance slug, entered name, client IP) for a credential failure
+-- and (user, client IP) for a second factor failure. A count of the old key has no instance and
+-- no address, so the counts are dropped: they expire within the block time anyway.
+-- +goose StatementBegin
+DO $$
+DECLARE
+    n bigint;
+BEGIN
+    SELECT count(*) INTO n FROM public.login_failures;
+    IF n > 0 THEN
+        RAISE NOTICE 'deleted % login failure counts: the key has an instance and a client IP now', n;
+    END IF;
+END
+$$;
+-- +goose StatementEnd
+DROP TABLE public.login_failures;
+CREATE TABLE public.login_failures (
+    id uuid DEFAULT public.uuid_generate_v7() NOT NULL,
+    kind character varying(16) NOT NULL,
+    provider_slug character varying(64),
+    login_name character varying,
+    user_id uuid,
+    client_ip inet NOT NULL,
+    fail_count integer NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    CONSTRAINT pk_login_failures PRIMARY KEY (id),
+    CONSTRAINT fk_login_failures_user_id_users FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE,
+    CONSTRAINT ck_login_failures_fail_count CHECK (fail_count > 0),
+    CONSTRAINT ck_login_failures_key CHECK (
+        (kind = 'credential' AND provider_slug IS NOT NULL AND login_name IS NOT NULL AND user_id IS NULL)
+        OR (kind = 'second_factor' AND user_id IS NOT NULL AND provider_slug IS NULL AND login_name IS NULL))
+);
+
+-- The other kind has NULL in these columns, and NULLs are distinct in a unique index.
+CREATE UNIQUE INDEX uq_login_failures_credential ON public.login_failures USING btree (provider_slug, login_name, client_ip);
+CREATE UNIQUE INDEX uq_login_failures_second_factor ON public.login_failures USING btree (user_id, client_ip);
+CREATE INDEX ix_login_failures_login_name ON public.login_failures USING btree (login_name);
+CREATE INDEX ix_login_failures_expires_at ON public.login_failures USING btree (expires_at);
+
+-- login_history: a rejection by a hook is gone with the hooks. The rows move to the rejection by
+-- a policy, and a rejection by a conflict of the user is new.
+-- +goose StatementBegin
+DO $$
+DECLARE
+    n bigint;
+BEGIN
+    SELECT count(*) INTO n FROM public.login_history WHERE result = 'failed_rejected_by_hook';
+    IF n > 0 THEN
+        RAISE NOTICE '% login history rows of failed_rejected_by_hook became failed_rejected_by_policy', n;
+    END IF;
+END
+$$;
+-- +goose StatementEnd
+ALTER TABLE public.login_history DROP CONSTRAINT ck_login_history_result;
+UPDATE public.login_history SET result = 'failed_rejected_by_policy' WHERE result = 'failed_rejected_by_hook';
+ALTER TABLE public.login_history
+    ADD CONSTRAINT ck_login_history_result CHECK (result IN (
+        'success', 'failed_invalid_credentials', 'failed_user_inactive', 'failed_blocked', 'failed_password_expired',
+        'failed_rejected_by_policy', 'failed_rejected_by_conflict', 'failed_session_already_exists', 'logout',
+        'revoked_by_admin', 'revoked_by_user', 'evicted', 'expired'));
+
+-- entity_memberships: the instance a membership came from. The sync of an instance adds and
+-- removes only the memberships of its own. A membership whose instance is deleted stays as a
+-- membership that no instance owns.
+ALTER TABLE public.entity_memberships
+    ADD COLUMN source_auth_provider_id uuid,
+    ADD CONSTRAINT fk_entity_memberships_source_auth_provider_id_auth_providers FOREIGN KEY (source_auth_provider_id) REFERENCES public.auth_providers(id) ON DELETE SET NULL;
+CREATE INDEX ix_entity_memberships_source ON public.entity_memberships USING btree (source_auth_provider_id, member_entity_id) WHERE source_auth_provider_id IS NOT NULL;
+
+-- login_sessions: the instance a session logged in with, the reference of the session at the
+-- IdP (the id of a back-channel logout) and the refresh token, encrypted as `domain/secret` does
+-- (associated data `login_sessions.refresh_token`). A session whose instance is deleted keeps
+-- its lifetime and is no longer rechecked.
+ALTER TABLE public.login_sessions
+    ADD COLUMN auth_provider_id uuid,
+    ADD COLUMN external_session_ref character varying(512),
+    ADD COLUMN refresh_token text,
+    ADD CONSTRAINT fk_login_sessions_auth_provider_id_auth_providers FOREIGN KEY (auth_provider_id) REFERENCES public.auth_providers(id) ON DELETE SET NULL;
+CREATE INDEX ix_login_sessions_auth_provider_id ON public.login_sessions USING btree (auth_provider_id, external_session_ref) WHERE auth_provider_id IS NOT NULL;

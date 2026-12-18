@@ -20058,7 +20058,8 @@ const (
 	LoginAttemptResultFailedUserInactive         LoginAttemptResult = "FAILED_USER_INACTIVE"
 	LoginAttemptResultFailedBlocked              LoginAttemptResult = "FAILED_BLOCKED"
 	LoginAttemptResultFailedPasswordExpired      LoginAttemptResult = "FAILED_PASSWORD_EXPIRED"
-	LoginAttemptResultFailedRejectedByHook       LoginAttemptResult = "FAILED_REJECTED_BY_HOOK"
+	LoginAttemptResultFailedRejectedByPolicy     LoginAttemptResult = "FAILED_REJECTED_BY_POLICY"
+	LoginAttemptResultFailedRejectedByConflict   LoginAttemptResult = "FAILED_REJECTED_BY_CONFLICT"
 	LoginAttemptResultFailedSessionAlreadyExists LoginAttemptResult = "FAILED_SESSION_ALREADY_EXISTS"
 	LoginAttemptResultLogout                     LoginAttemptResult = "LOGOUT"
 	LoginAttemptResultRevokedByAdmin             LoginAttemptResult = "REVOKED_BY_ADMIN"
@@ -20073,7 +20074,8 @@ var AllLoginAttemptResult = []LoginAttemptResult{
 	LoginAttemptResultFailedUserInactive,
 	LoginAttemptResultFailedBlocked,
 	LoginAttemptResultFailedPasswordExpired,
-	LoginAttemptResultFailedRejectedByHook,
+	LoginAttemptResultFailedRejectedByPolicy,
+	LoginAttemptResultFailedRejectedByConflict,
 	LoginAttemptResultFailedSessionAlreadyExists,
 	LoginAttemptResultLogout,
 	LoginAttemptResultRevokedByAdmin,
@@ -20084,7 +20086,7 @@ var AllLoginAttemptResult = []LoginAttemptResult{
 
 func (e LoginAttemptResult) IsValid() bool {
 	switch e {
-	case LoginAttemptResultSuccess, LoginAttemptResultFailedInvalidCredentials, LoginAttemptResultFailedUserInactive, LoginAttemptResultFailedBlocked, LoginAttemptResultFailedPasswordExpired, LoginAttemptResultFailedRejectedByHook, LoginAttemptResultFailedSessionAlreadyExists, LoginAttemptResultLogout, LoginAttemptResultRevokedByAdmin, LoginAttemptResultRevokedByUser, LoginAttemptResultEvicted, LoginAttemptResultExpired:
+	case LoginAttemptResultSuccess, LoginAttemptResultFailedInvalidCredentials, LoginAttemptResultFailedUserInactive, LoginAttemptResultFailedBlocked, LoginAttemptResultFailedPasswordExpired, LoginAttemptResultFailedRejectedByPolicy, LoginAttemptResultFailedRejectedByConflict, LoginAttemptResultFailedSessionAlreadyExists, LoginAttemptResultLogout, LoginAttemptResultRevokedByAdmin, LoginAttemptResultRevokedByUser, LoginAttemptResultEvicted, LoginAttemptResultExpired:
 		return true
 	}
 	return false

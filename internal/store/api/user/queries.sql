@@ -126,4 +126,4 @@ ORDER BY user_id, resource_group_id;
 
 -- name: DeleteLoginFailures :exec
 DELETE FROM login_failures
-WHERE login_name = ANY(@names::text[]);
+WHERE login_name = ANY(@names::text[]) OR user_id = @user_id::uuid;

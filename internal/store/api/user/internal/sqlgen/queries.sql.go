@@ -158,11 +158,16 @@ func (q *Queries) CreateUser(ctx context.Context, db DBTX, arg CreateUserParams)
 
 const deleteLoginFailures = `-- name: DeleteLoginFailures :exec
 DELETE FROM login_failures
-WHERE login_name = ANY($1::text[])
+WHERE login_name = ANY($1::text[]) OR user_id = $2::uuid
 `
 
-func (q *Queries) DeleteLoginFailures(ctx context.Context, db DBTX, names []string) error {
-	_, err := db.Exec(ctx, deleteLoginFailures, names)
+type DeleteLoginFailuresParams struct {
+	Names  []string
+	UserID uuid.UUID
+}
+
+func (q *Queries) DeleteLoginFailures(ctx context.Context, db DBTX, arg DeleteLoginFailuresParams) error {
+	_, err := db.Exec(ctx, deleteLoginFailures, arg.Names, arg.UserID)
 	return err
 }
 
