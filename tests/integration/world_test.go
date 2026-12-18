@@ -3,6 +3,7 @@
 package integration
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
@@ -34,6 +35,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/secret"
+	managerapp "github.com/lablup/backend.ai/internal/manager/app"
 	"github.com/lablup/backend.ai/internal/reconcile"
 	kubernetesruntime "github.com/lablup/backend.ai/internal/runtime/kubernetes"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -59,7 +61,9 @@ const (
 	envK8sImage = "BAI_K8S_IMAGE"
 
 	// The Storage Proxy of `scripts/k8s-local.sh proxy-up`, printed by its env and proxy-env.
-	envProxyAPI       = "BAI_STORAGE_PROXY_API"
+	envProxyAPI = "BAI_STORAGE_PROXY_API"
+	// envSeedDir is the seeds/manager directory where the tests run outside the repository.
+	envSeedDir        = "BAI_SEED_DIR"
 	envProxyID        = "BAI_STORAGE_PROXY_ID"
 	envProxyToken     = "BAI_STORAGE_PROXY_TOKEN"
 	envProxyKey       = "BAI_STORAGE_PROXY_WORKER_KEY_BASE64"
@@ -129,6 +133,10 @@ type storage struct {
 	api, id, token string
 	key            []byte
 	uid            uint32
+	// proxies and encryption are the config of the first worker, which a restarted worker
+	// reuses: the worker key is stored once, encrypted with that key.
+	proxies    *workerapp.StorageProxies
+	encryption secretcol.Config
 	// name is the name of the volume in the Storage Proxy and of its row; volume is the id of the
 	// row, which names the PVC of the volume (bai-volume-<id>).
 	name   string
@@ -169,17 +177,28 @@ func storageFromEnv(t *testing.T) *storage {
 	return s
 }
 
-// switchAuth makes every request the superadmin it holds; the test swaps it for the first user
-// it creates, which the rows of the later requests refer to.
-type switchAuth struct{ admin atomic.Pointer[entity.UserID] }
+// switchAuth makes a request with the token `admin` the superadmin it holds; the test swaps it
+// for the first user it creates, which the rows of the later requests refer to. A token added
+// with addUser is that user.
+type switchAuth struct {
+	admin atomic.Pointer[entity.UserID]
+	users sync.Map
+}
 
 func (a *switchAuth) set(id entity.UserID) { a.admin.Store(&id) }
 
+// addUser makes the token authenticate as the user.
+func (a *switchAuth) addUser(token string, user requestctx.ActorUser) { a.users.Store(token, user) }
+
 func (a *switchAuth) Authenticate(r *http.Request) (requestctx.ActorUser, error) {
-	if r.Header.Get("Authorization") != "Bearer admin" {
-		return requestctx.ActorUser{}, errcode.NewSystem("auth", "authenticate", errcode.Unauthorized).WithMsg("unknown token")
+	token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if token == "admin" {
+		return requestctx.ActorUser{ID: *a.admin.Load(), Role: rbac.Superadmin}, nil
 	}
-	return requestctx.ActorUser{ID: *a.admin.Load(), Role: rbac.Superadmin}, nil
+	if u, ok := a.users.Load(token); ok {
+		return u.(requestctx.ActorUser), nil
+	}
+	return requestctx.ActorUser{}, errcode.NewSystem("auth", "authenticate", errcode.Unauthorized).WithMsg("unknown token")
 }
 
 // runtimeKind is the runtime a world runs its sessions on.
@@ -199,6 +218,11 @@ const (
 type worldOptions struct {
 	runtime runtimeKind
 	storage bool
+	// noWorker starts no worker; the test starts it with startWorker.
+	noWorker bool
+	// rolePresets loads the role presets of seeds/manager before the first scope is made, so
+	// a user that is not the superadmin holds the roles of an installed manager.
+	rolePresets bool
 }
 
 // world is a manager and a worker on a fresh database with an execution environment of the
@@ -215,6 +239,12 @@ type world struct {
 	group   string
 	// volume is the id of the storage volume row of the Storage Proxy volume.
 	volume string
+	// domain, policy and storagePolicy are the domain of the world and the policies of its users.
+	domain, policy, storagePolicy string
+
+	auth   *switchAuth
+	opts   worldOptions
+	worker *workerapp.Worker
 
 	mu       sync.Mutex
 	sessions []string
@@ -239,7 +269,7 @@ func (fakeFactory) Build(_ context.Context, reg executionenvironment.Registratio
 // startWorldWorker runs a worker that builds the registered execution environments and, with a
 // Storage Proxy, makes the folders of the vfolders on it. The worker key of the Storage Proxy is
 // stored encrypted under a key only this worker has.
-func startWorldWorker(t *testing.T, pool *pgxpool.Pool, o worldOptions, s *storage) {
+func startWorldWorker(t *testing.T, pool *pgxpool.Pool, o worldOptions, s *storage) *workerapp.Worker {
 	t.Helper()
 	opts := workerapp.Options{
 		Postgres:           db.Options{URL: dbtest.URL(t, pool)},
@@ -276,6 +306,7 @@ func startWorldWorker(t *testing.T, pool *pgxpool.Pool, o worldOptions, s *stora
 	if err := w.Start(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+	return w
 }
 
 // workerConfig returns the Storage Proxies section of the config of the worker and the key
@@ -283,6 +314,9 @@ func startWorldWorker(t *testing.T, pool *pgxpool.Pool, o worldOptions, s *stora
 // Proxy.
 func (s *storage) workerConfig(t *testing.T, pool *pgxpool.Pool) (workerapp.StorageProxies, secretcol.Config) {
 	t.Helper()
+	if s.proxies != nil {
+		return *s.proxies, s.encryption
+	}
 	kek := make([]byte, secret.KeySize)
 	if _, err := rand.Read(kek); err != nil {
 		t.Fatal(err)
@@ -305,9 +339,11 @@ func (s *storage) workerConfig(t *testing.T, pool *pgxpool.Pool) (workerapp.Stor
 	if created, err := store.InsertWorkerKey(t.Context(), id, 1, s.key); err != nil || !created {
 		t.Fatalf("store the worker key: created %v, %v", created, err)
 	}
-	return workerapp.StorageProxies{Proxies: map[string]workerapp.StorageProxyEntry{
+	s.proxies = &workerapp.StorageProxies{Proxies: map[string]workerapp.StorageProxyEntry{
 		"local": {ID: id, API: s.api, ComponentToken: s.token, RequesterUID: s.uid, Volumes: []string{s.name}},
-	}}, encryption
+	}}
+	s.encryption = encryption
+	return *s.proxies, encryption
 }
 
 // send calls the API as the superadmin and fails the test unless the status is want.
@@ -342,9 +378,15 @@ func newWorldWith(t *testing.T, o worldOptions) *world {
 		s = storageFromEnv(t)
 	}
 	pool := dbtest.New(t)
+	if o.rolePresets {
+		dir := cmp.Or(os.Getenv(envSeedDir), "../../seeds/manager")
+		if code := managerapp.SeedMain([]string{"apply", dir, "--postgres-url", dbtest.URL(t, pool)}); code != 0 {
+			t.Fatalf("seed the role presets: exit %d", code)
+		}
+	}
 	auth := &switchAuth{}
 	auth.set(entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())))
-	w := &world{t: t, pool: pool, cluster: c, storage: s, api: startManagerWith(t, pool, auth)}
+	w := &world{t: t, pool: pool, cluster: c, storage: s, api: startManagerWith(t, pool, auth), auth: auth, opts: o}
 	if c != nil {
 		// Registered before the worker starts, so it runs after the worker stops (cleanups run in
 		// the reverse order): a running worker could make a deleted object again.
@@ -354,6 +396,7 @@ func newWorldWith(t *testing.T, o worldOptions) *world {
 	domain := idOf(t, w.send(http.MethodPost, "/domains", `{"name":"default"}`, http.StatusCreated))
 	policy := idOf(t, w.send(http.MethodPost, "/resource-policies", `{"name":"default","total_resource_slots":[],"default_for_unspecified":"unlimited"}`, http.StatusCreated))
 	storagePolicy := idOf(t, w.send(http.MethodPost, "/storage-policies", `{"name":"default","permissions":["create","delete","mount_in_session"]}`, http.StatusCreated))
+	w.domain, w.policy, w.storagePolicy = domain, policy, storagePolicy
 	admin := idOf(t, w.send(http.MethodPost, "/users", fmt.Sprintf(`{"domain_id":%q,"username":"admin","email":"admin@example.com","password":"Passw0rd!x","role":"superadmin","resource_policy_id":%q,"storage_policy_id":%q}`, domain, policy, storagePolicy), http.StatusCreated))
 	auth.set(entity.NewID[entity.UserKind](uuid.MustParse(admin)))
 	for _, slot := range []string{`{"slot_name":"cpu","slot_type":"count"}`, `{"slot_name":"mem","slot_type":"bytes"}`, `{"slot_name":"cuda.device","slot_type":"count"}`} {
@@ -385,7 +428,9 @@ func newWorldWith(t *testing.T, o worldOptions) *world {
 		w.image = w.addImage("fake/image:1")
 	case noRuntime:
 	}
-	startWorldWorker(t, pool, o, s)
+	if !o.noWorker {
+		w.worker = startWorldWorker(t, pool, o, s)
+	}
 	return w
 }
 
