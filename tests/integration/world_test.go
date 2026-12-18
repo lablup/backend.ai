@@ -528,7 +528,7 @@ func (w *world) deleteObjects() {
 		sel := metav1.ListOptions{LabelSelector: labelSession + "=" + id}
 		for what, err := range map[string]error{
 			"pods":           kube.CoreV1().Pods(k8sNamespace).DeleteCollection(ctx, metav1.DeleteOptions{}, sel),
-			"secrets":        kube.CoreV1().Secrets(k8sNamespace).DeleteCollection(ctx, metav1.DeleteOptions{}, sel),
+			"secrets":        w.deleteSecrets(ctx, sel),
 			"jobs":           kube.BatchV1().Jobs(k8sNamespace).DeleteCollection(ctx, metav1.DeleteOptions{PropagationPolicy: &background}, sel),
 			"resourceclaims": kube.ResourceV1().ResourceClaims(k8sNamespace).DeleteCollection(ctx, metav1.DeleteOptions{}, sel),
 			"podgroups":      kube.SchedulingV1beta1().PodGroups(k8sNamespace).DeleteCollection(ctx, metav1.DeleteOptions{}, sel),
@@ -540,6 +540,22 @@ func (w *world) deleteObjects() {
 		err := kube.CoreV1().Services(k8sNamespace).Delete(ctx, "n-"+id, metav1.DeleteOptions{})
 		w.logDelete("the Service of the network "+id, err)
 	}
+}
+
+// deleteSecrets deletes the Secrets of the selector one by one: the ServiceAccount of the manager
+// worker may delete a Secret but not a collection of them.
+func (w *world) deleteSecrets(ctx context.Context, sel metav1.ListOptions) error {
+	secrets := w.cluster.kube.CoreV1().Secrets(k8sNamespace)
+	list, err := secrets.List(ctx, sel)
+	if err != nil {
+		return err
+	}
+	for _, o := range list.Items {
+		if err := secrets.Delete(ctx, o.Name, metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
+			return err
+		}
+	}
+	return nil
 }
 
 // logDelete logs a failed delete; an object that is already gone is no failure.
