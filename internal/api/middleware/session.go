@@ -123,8 +123,8 @@ func TrustedOrigins(origins []string) (*http.CrossOriginProtection, error) {
 // OriginCheck rejects a write request of a browser from another origin with protection, an
 // http.CrossOriginProtection of the standard library (nil is the one with no trusted origin). It
 // checks every request with no Authorization header, whether or not it has the session cookie,
-// so a login request cannot be forged either. A request for which skip is true (the callback of
-// a login method) is not checked: the state and the login-start cookie verify it.
+// so a login request cannot be forged either. A request for which skip is true (the callbacks and
+// the back-channel logout of a login method) is not checked: the state and the login-start cookie verify it.
 func OriginCheck(skip func(*http.Request) bool, protection *http.CrossOriginProtection) Middleware {
 	if protection == nil {
 		protection = http.NewCrossOriginProtection()
@@ -160,7 +160,7 @@ func RejectCookieWithBearer(cookieName string) Middleware {
 
 // RequireJSON answers 400 to a request that has a body whose Content-Type is not
 // application/json, so a form or a text body of a browser is not read as JSON. A request for which
-// skip is true (the form callback of a login method) is not checked.
+// skip is true (the callbacks and the back-channel logout of a login method) is not checked.
 func RequireJSON(skip func(*http.Request) bool) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
