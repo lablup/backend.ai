@@ -23,6 +23,8 @@ const (
 	NotFound       Kind = "not-found"
 	Conflict       Kind = "conflict"
 	NotImplemented Kind = "not-implemented"
+	// TooManyRequests is a request refused because its key failed too many times (the login block).
+	TooManyRequests Kind = "too-many-requests"
 	// BadGateway is a call to an outside service that failed: it did not answer or answered
 	// with an error that is not a refusal of the request.
 	BadGateway Kind = "bad-gateway"

@@ -20,8 +20,8 @@ type registries struct {
 	idleChecker         *entityext.Registry[idlechecker.Spec]
 	artifactRegistry    *artifactregistry.Extensions
 	notificationChannel *notificationchannel.Registry
-	// authProvider holds the kinds of login method. A kind registers itself here when its plugin
-	// is built in; none is registered yet.
+	// authProvider holds the kinds of login method, for the instance API and the login. A kind
+	// registers itself here when its plugin is built in; the auth slot registers the kind password.
 	authProvider *authplugin.Registry
 }
 

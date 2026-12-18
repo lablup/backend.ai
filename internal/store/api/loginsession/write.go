@@ -76,8 +76,34 @@ func (w revokeWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 	return w.s.revoke(ctx, tx, w.id)
 }
 
-// revoke ends the session and writes its history row, or returns the ended session.
+// lockUser locks the row of the user and returns its domain. Every write that changes the
+// sessions of a user locks the user first, the order of the end of a login (`store/api/login`) and
+// of an update of the user, so none of them waits for the other in a cycle.
+func (s *Store) lockUser(ctx context.Context, tx pgx.Tx, user entity.UserID) (lockedUser, error) {
+	domainID, err := s.q.LockLoginSessionUser(ctx, tx, user)
+	if err != nil {
+		return lockedUser{}, db.TranslateError(err, loginsession.Type(), errcode.Update)
+	}
+	return lockedUser{id: user, domain: domainID}, nil
+}
+
+// lockedUser is a user whose row the transaction holds.
+type lockedUser struct {
+	id     entity.UserID
+	domain entity.DomainID
+}
+
+// revoke ends the session and writes its history row, or returns the ended session. It locks the
+// user of the session before the session.
 func (s *Store) revoke(ctx context.Context, tx pgx.Tx, id entity.LoginSessionID) (loginsession.LoginSession, error) {
+	known, err := s.q.GetLoginSession(ctx, tx, id.UUID())
+	if err != nil {
+		return loginsession.LoginSession{}, db.TranslateError(err, loginsession.Type(), errcode.Update)
+	}
+	owner, err := s.lockUser(ctx, tx, known.UserID)
+	if err != nil {
+		return loginsession.LoginSession{}, err
+	}
 	cur, err := s.q.LockLoginSession(ctx, tx, id.UUID())
 	if err != nil {
 		return loginsession.LoginSession{}, db.TranslateError(err, loginsession.Type(), errcode.Update)
@@ -89,7 +115,7 @@ func (s *Store) revoke(ctx context.Context, tx pgx.Tx, id entity.LoginSessionID)
 	if err != nil {
 		return loginsession.LoginSession{}, db.TranslateError(err, loginsession.Type(), errcode.Update)
 	}
-	if err := s.writeHistory(ctx, tx, got.UserID, 1); err != nil {
+	if err := s.writeHistory(ctx, tx, owner, 1); err != nil {
 		return loginsession.LoginSession{}, err
 	}
 	return sessionOf(sqlgen.GetLoginSessionRow(got)), nil
@@ -97,11 +123,8 @@ func (s *Store) revoke(ctx context.Context, tx pgx.Tx, id entity.LoginSessionID)
 
 // writeHistory writes n rows of the revoke of the sessions of user: revoked_by_user when the
 // requester is the user, else revoked_by_admin. The domain is that of the user.
-func (s *Store) writeHistory(ctx context.Context, tx pgx.Tx, user entity.UserID, n int) error {
-	domainID, err := s.q.LockLoginSessionUser(ctx, tx, user)
-	if err != nil {
-		return db.TranslateError(err, loginsession.Type(), errcode.Update)
-	}
+func (s *Store) writeHistory(ctx context.Context, tx pgx.Tx, owner lockedUser, n int) error {
+	user, domainID := owner.id, owner.domain
 	result := resultRevokedByAdmin
 	if a, ok := requestctx.ActorFrom(ctx); ok && a.Requester.ID == user {
 		result = resultRevokedByUser
@@ -166,6 +189,10 @@ func (w revokeUserWrite) Requirement() rbac.Requirement {
 func (w revokeUserWrite) AuditDetail() string { return "login sessions of user " + w.user.String() }
 
 func (w revokeUserWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) ([]loginsession.LoginSession, error) {
+	owner, err := w.s.lockUser(ctx, tx, w.user)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := w.s.q.RevokeUserLoginSessions(ctx, tx, w.user)
 	if err != nil {
 		return nil, db.TranslateError(err, loginsession.Type(), errcode.Update)
@@ -177,7 +204,7 @@ func (w revokeUserWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Grante
 	if len(rows) == 0 {
 		return out, nil
 	}
-	if err := w.s.writeHistory(ctx, tx, w.user, len(rows)); err != nil {
+	if err := w.s.writeHistory(ctx, tx, owner, len(rows)); err != nil {
 		return nil, err
 	}
 	return out, nil

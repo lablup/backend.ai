@@ -620,6 +620,8 @@ sql:
   - {<<: *store, queries: internal/store/api/kernelgroup/queries.sql, gen: {go: {<<: *go, out: internal/store/api/kernelgroup/internal/sqlgen}}}
   # kernel
   - {<<: *store, queries: internal/store/api/kernel/queries.sql, gen: {go: {<<: *go, out: internal/store/api/kernel/internal/sqlgen}}}
+  # login
+  - {<<: *store, queries: internal/store/api/login/queries.sql, gen: {go: {<<: *go, out: internal/store/api/login/internal/sqlgen}}}
   # loginclienttype
   # - {<<: *store, queries: internal/store/api/loginclienttype/queries.sql, gen: {go: {<<: *go, out: internal/store/api/loginclienttype/internal/sqlgen}}}
   # loginfailure

@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 
 	vfolderservice "github.com/lablup/backend.ai/internal/service/vfolder"
@@ -139,6 +140,7 @@ func parseOptionsWith(args []string, getenv func(string) string, stderr io.Write
 	fs.DurationVar(&o.NodeWait, "node-wait", 0, "time a GraphQL node loader waits for more ids (default 2ms)")
 	fs.StringVar(&o.MetricStoreURL, "metric-store-url", getenv("BACKEND_AI_METRIC_STORE_URL"), "Prometheus query API address of the metric preset runs (env BACKEND_AI_METRIC_STORE_URL)")
 	fs.StringVar(&o.PublicURL, "public-url", getenv("BACKEND_AI_PUBLIC_URL"), "origin of the API server (scheme and host, no path; the server adds /api), from which the callback addresses of the login methods are made (env BACKEND_AI_PUBLIC_URL)")
+	trusted := fs.String("trusted-origin", getenv("BACKEND_AI_TRUSTED_ORIGIN"), "origins (scheme://host[:port], comma separated) of the WebUIs served from another host whose write requests are accepted (env BACKEND_AI_TRUSTED_ORIGIN)")
 	proxiesFile := fs.String("storage-proxies-file", getenv("BACKEND_AI_STORAGE_PROXIES_FILE"), "JSON file of the Storage Proxies and their file token keys (env BACKEND_AI_STORAGE_PROXIES_FILE)")
 	secretFile := fs.String("secret-encryption-file", getenv("BACKEND_AI_SECRET_ENCRYPTION_FILE"), "JSON file of the secret-encryption section (env BACKEND_AI_SECRET_ENCRYPTION_FILE)")
 	if extra != nil {
@@ -147,6 +149,7 @@ func parseOptionsWith(args []string, getenv func(string) string, stderr io.Write
 	if err := fs.Parse(args); err != nil {
 		return parsedOptions{}, err
 	}
+	o.TrustedOrigins = splitList(*trusted)
 	if *secretFile != "" {
 		c, err := secretcol.ReadConfig(*secretFile)
 		if err != nil {
@@ -162,4 +165,15 @@ func parseOptionsWith(args []string, getenv func(string) string, stderr io.Write
 		o.StorageProxies = c
 	}
 	return parsedOptions{options: o, rest: fs.Args()}, nil
+}
+
+// splitList splits a comma separated list and drops the empty items.
+func splitList(s string) []string {
+	var out []string
+	for _, item := range strings.Split(s, ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			out = append(out, item)
+		}
+	}
+	return out
 }

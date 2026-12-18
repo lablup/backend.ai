@@ -1,0 +1,365 @@
+package loginservice_test
+
+import (
+	"context"
+	"crypto/pbkdf2"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"net/netip"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/authplugin/authplugintest"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
+	"github.com/lablup/backend.ai/internal/domain/login"
+	"github.com/lablup/backend.ai/internal/domain/loginfailure"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	loginservice "github.com/lablup/backend.ai/internal/service/login"
+)
+
+// hashOf makes a stored password with one round, so the tests do not pay for the real work.
+func hashOf(t testing.TB, plain string) string {
+	t.Helper()
+	salt := []byte("salt")
+	key, err := pbkdf2.Key(sha256.New, plain, salt, 1, sha256.Size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return "pbkdf2_sha256$1$" + hex.EncodeToString(salt) + "$" + hex.EncodeToString(key)
+}
+
+type fakeHasher struct{ t testing.TB }
+
+func (h fakeHasher) Hash(plain string) (string, error) { return hashOf(h.t, plain), nil }
+
+type user struct {
+	name  string
+	facts login.Facts
+}
+
+type session struct {
+	id      entity.LoginSessionID
+	user    entity.UserID
+	hash    string
+	expires time.Time
+	active  bool
+}
+
+// fakeStore keeps the rows of the login in memory.
+type fakeStore struct {
+	mu         sync.Mutex
+	instances  []login.Instance
+	users      []user
+	challenges map[string]challengeRow
+	sessions   []*session
+	history    []login.History
+	now        func() time.Time
+	// userGone makes Complete answer that the user no longer exists.
+	userGone bool
+}
+
+type challengeRow struct {
+	start   string
+	c       login.Challenge
+	expires time.Time
+}
+
+func newFakeStore(now func() time.Time) *fakeStore {
+	return &fakeStore{challenges: map[string]challengeRow{}, now: now}
+}
+
+func (s *fakeStore) Instances(context.Context) ([]login.Instance, error) {
+	var out []login.Instance
+	for _, i := range s.instances {
+		if i.Enabled {
+			out = append(out, i)
+		}
+	}
+	return out, nil
+}
+
+func (s *fakeStore) InstanceBySlug(_ context.Context, slug string) (login.Instance, bool, error) {
+	for _, i := range s.instances {
+		if i.Slug == slug {
+			return i, true, nil
+		}
+	}
+	return login.Instance{}, false, nil
+}
+
+func (s *fakeStore) InstanceByID(_ context.Context, id entity.AuthProviderID) (login.Instance, bool, error) {
+	for _, i := range s.instances {
+		if i.ID == id {
+			return i, true, nil
+		}
+	}
+	return login.Instance{}, false, nil
+}
+
+func (s *fakeStore) UserByName(_ context.Context, name string) (login.Facts, bool, error) {
+	for _, u := range s.users {
+		if u.name == name {
+			return u.facts, true, nil
+		}
+	}
+	return login.Facts{}, false, nil
+}
+
+func (s *fakeStore) UserByID(_ context.Context, id entity.UserID) (login.Facts, bool, error) {
+	for _, u := range s.users {
+		if u.facts.ID == id {
+			return u.facts, true, nil
+		}
+	}
+	return login.Facts{}, false, nil
+}
+
+func (s *fakeStore) IssueChallenge(_ context.Context, c login.NewChallenge) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for k, row := range s.challenges {
+		if row.start == string(c.StartCookieHash) {
+			delete(s.challenges, k)
+		}
+	}
+	uid := c.UserID
+	s.challenges[string(c.TokenHash)] = challengeRow{
+		start: string(c.StartCookieHash), expires: c.ExpiresAt,
+		c: login.Challenge{Status: c.Status, ProviderID: c.ProviderID, UserID: &uid},
+	}
+	return nil
+}
+
+func (s *fakeStore) find(ref login.ChallengeRef, now time.Time) (challengeRow, bool) {
+	row, ok := s.challenges[string(ref.TokenHash)]
+	if !ok || row.start != string(ref.StartCookieHash) || !row.expires.After(now) {
+		return challengeRow{}, false
+	}
+	return row, true
+}
+
+func (s *fakeStore) PeekChallenge(_ context.Context, ref login.ChallengeRef, now time.Time) (login.Challenge, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	row, ok := s.find(ref, now)
+	return row.c, ok, nil
+}
+
+func (s *fakeStore) ConsumeChallenge(_ context.Context, ref login.ChallengeRef, now time.Time) (login.Challenge, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	row, ok := s.find(ref, now)
+	if ok {
+		delete(s.challenges, string(ref.TokenHash))
+	}
+	return row.c, ok, nil
+}
+
+func (s *fakeStore) ReissueChallenge(_ context.Context, r login.Reissue, now time.Time) (login.Challenge, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for k, row := range s.challenges {
+		if row.start == string(r.StartCookieHash) && row.expires.After(now) {
+			delete(s.challenges, k)
+			row.expires = r.ExpiresAt
+			s.challenges[string(r.NewTokenHash)] = row
+			return row.c, true, nil
+		}
+	}
+	return login.Challenge{}, false, nil
+}
+
+func (s *fakeStore) activeOf(user entity.UserID, now time.Time) []*session {
+	var out []*session
+	for _, ss := range s.sessions {
+		if ss.user == user && ss.active && ss.expires.After(now) {
+			out = append(out, ss)
+		}
+	}
+	return out
+}
+
+func (s *fakeStore) Complete(_ context.Context, c login.Completion) (login.Completed, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.userGone {
+		return login.Completed{UserGone: true}, nil
+	}
+	var facts *login.Facts
+	for i := range s.users {
+		if s.users[i].facts.ID == c.UserID {
+			facts = &s.users[i].facts
+		}
+	}
+	if c.NewPasswordHash != nil {
+		facts.PasswordHash, facts.NeedPasswordChange = c.NewPasswordHash, false
+		for _, ss := range s.sessions {
+			if ss.user == c.UserID {
+				ss.active = false
+			}
+		}
+	}
+	for _, id := range c.EndSessionIDs {
+		for _, ss := range s.sessions {
+			if ss.id == id && ss.user == c.UserID {
+				ss.active = false
+			}
+		}
+	}
+	active := s.activeOf(c.UserID, c.Now)
+	if facts.AtLimit(len(active)) {
+		var out []login.SessionSummary
+		for _, ss := range active {
+			out = append(out, login.SessionSummary{ID: ss.id})
+		}
+		return login.Completed{Sessions: out}, nil
+	}
+	s.sessions = append(s.sessions, &session{
+		id: entity.NewFieldID[entity.LoginSessionKind](uuid.Must(uuid.NewV7())), user: c.UserID, hash: string(c.SessionTokenHash), expires: c.SessionExpiresAt, active: true,
+	})
+	return login.Completed{Created: true}, nil
+}
+
+func (s *fakeStore) ActiveSessions(_ context.Context, user entity.UserID, now time.Time) ([]login.SessionSummary, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []login.SessionSummary
+	for _, ss := range s.activeOf(user, now) {
+		out = append(out, login.SessionSummary{ID: ss.id})
+	}
+	return out, nil
+}
+
+func (s *fakeStore) RevokeSession(_ context.Context, hash []byte, _ *netip.Addr, now time.Time) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, ss := range s.sessions {
+		if ss.hash == string(hash) && ss.active && ss.expires.After(now) {
+			ss.active = false
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (s *fakeStore) RecordHistory(_ context.Context, h login.History) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.history = append(s.history, h)
+	return nil
+}
+
+// fakeFailures counts by the key as the store does, and blocks at the allowed count.
+type fakeFailures struct {
+	mu     sync.Mutex
+	counts map[string]int
+	limit  int
+}
+
+func (f *fakeFailures) keyOf(k loginfailure.Key) string {
+	k.UserID = entity.UserID{}
+	return k.ProviderSlug + "|" + k.LoginName + "|" + k.ClientIP.String()
+}
+
+func (f *fakeFailures) Blocked(_ context.Context, k loginfailure.Key) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.counts[f.keyOf(k)] >= f.limit, nil
+}
+
+func (f *fakeFailures) Record(_ context.Context, k loginfailure.Key) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.counts[f.keyOf(k)]++
+	return nil
+}
+
+func (f *fakeFailures) Clear(_ context.Context, k loginfailure.Key) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.counts, f.keyOf(k))
+	return nil
+}
+
+// world is a Flow over the fakes with a password instance and users.
+type world struct {
+	flow     *loginservice.Flow
+	store    *fakeStore
+	failures *fakeFailures
+	env      authplugintest.Env
+}
+
+const failureLimit = 3
+
+func testIP() netip.Addr { return netip.MustParseAddr("192.0.2.10") }
+
+func newWorld(t *testing.T) *world {
+	t.Helper()
+	env := authplugintest.NewEnv()
+	store := newFakeStore(env.Clock.Now)
+	failures := &fakeFailures{counts: map[string]int{}, limit: failureLimit}
+	settings, err := entityext.NewSettings([]byte(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.instances = []login.Instance{{
+		ID: entity.NewID[entity.AuthProviderKind](uuid.Must(uuid.NewV7())), Slug: "password", Name: "Password", Kind: "password", Enabled: true, Settings: settings,
+	}}
+	flow, err := loginservice.New(loginservice.Deps{
+		Store: store, Failures: failures, Methods: fakeMethods{store: store}, Rand: env.Rand, Now: env.Clock.Now, Hasher: fakeHasher{t}, Options: login.DefaultOptions(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &world{flow: flow, store: store, failures: failures, env: env}
+}
+
+func (w *world) addUser(t *testing.T, name, password string, mod func(*login.Facts)) entity.UserID {
+	t.Helper()
+	hash := hashOf(t, password)
+	f := login.Facts{ID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), DomainID: entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7())), PasswordHash: &hash, Active: true, Ready: true, EmailVerified: true}
+	if mod != nil {
+		mod(&f)
+	}
+	w.store.users = append(w.store.users, user{name: name, facts: f})
+	return f.ID
+}
+
+func (w *world) ctx() context.Context {
+	return requestctx.WithClientIP(context.Background(), testIP())
+}
+
+// fakeMethods opens the password method for the instances of the kind password.
+type fakeMethods struct{ store *fakeStore }
+
+func (fakeMethods) Enabled(kind string) bool { return kind == "password" }
+
+func (m fakeMethods) Open(inst login.Instance) (login.Method, error) {
+	if inst.Kind != "password" {
+		return nil, fmt.Errorf("the kind %q is not registered", inst.Kind)
+	}
+	return fakePassword(m), nil
+}
+
+type fakePassword struct{ store *fakeStore }
+
+func (fakePassword) Form() login.Form { return login.FormCredential }
+
+func (m fakePassword) Authenticate(ctx context.Context, username, password string) (login.Verdict, error) {
+	f, found, err := m.store.UserByName(ctx, username)
+	if err != nil {
+		return login.Verdict{}, err
+	}
+	if !found || f.PasswordHash == nil || !login.VerifyPassword(*f.PasswordHash, password) {
+		return login.Verdict{Failure: &login.Failure{Class: login.FailureInvalidCredentials}}, nil
+	}
+	if !f.Active {
+		return login.Verdict{Failure: &login.Failure{Class: login.FailureRejected, Reason: login.ReasonUserInactive}}, nil
+	}
+	return login.Verdict{Subject: f.ID.String()}, nil
+}

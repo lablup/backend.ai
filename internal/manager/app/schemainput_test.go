@@ -115,7 +115,7 @@ func noDBHandler(t *testing.T) (*ast.Schema, http.Handler) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := newHandler(st, superadminAuth{}, nil, resolver.Options{})
+	h, err := newHandler(st, superadminAuth{}, serving{}, resolver.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

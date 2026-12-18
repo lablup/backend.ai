@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/middleware"
+	authrest "github.com/lablup/backend.ai/internal/api/rest/auth"
 	domainsrest "github.com/lablup/backend.ai/internal/api/rest/domains"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	historyrest "github.com/lablup/backend.ai/internal/api/rest/transitionhistory"
@@ -73,9 +74,16 @@ func rootResolver(st stores, opts resolver.Options) (*resolver.Resolver, error) 
 	return root, nil
 }
 
+// serving is what the server adds to the handler: the write positions the middleware reads (nil
+// without a standby) and the cross-origin protection of the write requests (nil trusts no origin).
+type serving struct {
+	positions middleware.PositionReader
+	origin    *http.CrossOriginProtection
+}
+
 // newHandler builds the handler of the server from the stores that are ready: the /api
 // routes behind the middleware, mounted on the root mux.
-func newHandler(st stores, auth middleware.Authenticator, positions middleware.PositionReader, opts resolver.Options) (http.Handler, error) {
+func newHandler(st stores, auth middleware.Authenticator, sv serving, opts resolver.Options) (http.Handler, error) {
 	if err := st.check(); err != nil {
 		return nil, fmt.Errorf("build the routes: %w", err)
 	}
@@ -92,7 +100,8 @@ func newHandler(st stores, auth middleware.Authenticator, positions middleware.P
 		resolver:  root,
 		auth:      auth,
 		validator: validate.New(),
-		positions: positions,
+		positions: sv.positions,
+		origin:    sv.origin,
 		open:      openPaths(st.slots),
 		authenticate: func(open []string) middleware.Middleware {
 			return middleware.Open(open...).Except(middleware.Authenticate(auth))
@@ -142,6 +151,20 @@ func (p apiParts) check() error {
 	return nil
 }
 
+// skipsOriginCheck is true for the callbacks and the back-channel logout of a login method
+// (`/v2/auth/redirect/<slug>/callback` and `/backchannel-logout`): the IdP calls them with a form,
+// and the state and the login-start cookie verify them. The start of a redirect login is checked.
+func skipsOriginCheck(r *http.Request) bool {
+	p := r.URL.Path
+	return strings.HasPrefix(p, apiPrefix+"/v2/auth/redirect/") && (strings.HasSuffix(p, "/callback") || strings.HasSuffix(p, "/backchannel-logout"))
+}
+
+// skipsJSONCheck is true for every request outside the JSON routes of the login (`/v2/auth`, the
+// callbacks and the back-channel logout excepted): only they check the Content-Type of the body.
+func skipsJSONCheck(r *http.Request) bool {
+	return !strings.HasPrefix(r.URL.Path, apiPrefix+"/v2/auth/") || skipsOriginCheck(r)
+}
+
 // authentication returns the authentication middleware of the handler.
 func (p apiParts) authentication() middleware.Middleware {
 	if p.authenticate == nil {
@@ -169,6 +192,8 @@ type apiParts struct {
 	// positions reads the write positions of the acting user; nil puts none in the context,
 	// so every read runs on the primary.
 	positions middleware.PositionReader
+	// origin is the cross-origin protection of the write requests; nil trusts no origin.
+	origin *http.CrossOriginProtection
 	// open lists the requests that skip authentication, each "<METHOD> /api/...".
 	open []string
 	// authenticate returns the authentication middleware given open. Nil means
@@ -193,7 +218,7 @@ func apiHandler(p apiParts) http.Handler {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		problem.Write(w, r, errcode.NewSystem("route", "dispatch", errcode.NotFound).WithMsg("no such route"))
 	})
-	chain := []middleware.Middleware{middleware.RequestID, middleware.ClientIP(nil), middleware.Log, middleware.Recover, p.authentication()}
+	chain := []middleware.Middleware{middleware.RequestID, middleware.ClientIP(nil), middleware.Log, middleware.Recover, middleware.RejectCookieWithBearer(authrest.SessionCookieName), middleware.OriginCheck(skipsOriginCheck, p.origin), middleware.RequireJSON(skipsJSONCheck), p.authentication()}
 	if p.positions != nil {
 		chain = append(chain, middleware.WritePositions(p.positions))
 	}

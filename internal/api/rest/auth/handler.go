@@ -4,25 +4,34 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/google/uuid"
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
 	"github.com/lablup/backend.ai/internal/api/httpctx"
 	"github.com/lablup/backend.ai/internal/api/rest/auth/gen"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/api/validate"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/login"
 )
 
-// Handler implements the generated strict server interface of the tag. Every operation answers
-// 501: the contract is fixed and the Stories that follow fill in the operations.
+// Handler implements the generated strict server interface of the tag. The credential login, its
+// steps and the logout are served by Ops. The operations of the redirect methods answer 501 until
+// the Story of the redirect login fills them in.
 //
 // The routes are mounted with httpctx.Middleware. A handler reads the login-start cookie
 // (`StartCookieName`) with httpctx.Cookie, issues the session cookie and expires the login-start
-// cookie in one response with httpctx.SetCookie with the constructors of cookie.go (ExpiredSessionCookie, ExpiredStartCookie), and gives a redirect
-// plugin the raw httpctx.Query and httpctx.PostForm.
-type Handler struct{}
+// cookie in one response with httpctx.SetCookie with the constructors of cookie.go
+// (ExpiredSessionCookie, ExpiredStartCookie), and gives a redirect plugin the raw httpctx.Query
+// and httpctx.PostForm.
+type Handler struct {
+	ops Ops
+}
 
 // Mount registers the routes of the tag on mux below baseURL.
-func Mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
-	strict := gen.NewStrictHandlerWithOptions(&Handler{}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
+func Mount(mux *http.ServeMux, baseURL string, ops Ops, v *validate.Validator) {
+	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: ops}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  problem.RequestError,
 		ResponseErrorHandlerFunc: problem.ResponseError,
 	})
@@ -36,37 +45,146 @@ func Mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
 }
 
 func notImplemented(op errcode.Operation) error {
-	return errcode.NewSystem("auth", op, errcode.NotImplemented).WithMsg("this operation is not implemented yet")
+	return errcode.NewSystem(login.ErrorDomain, op, errcode.NotImplemented).WithMsg("this operation is not implemented yet")
 }
 
-// DiscoverLoginOption is not implemented yet.
-func (*Handler) DiscoverLoginOption(context.Context, gen.DiscoverLoginOptionRequestObject) (gen.DiscoverLoginOptionResponseObject, error) {
-	return nil, notImplemented(errcode.Read)
+// cookie reads a cookie of the request, empty when the request has none.
+func cookie(ctx context.Context, name string) (string, error) {
+	v, _, err := httpctx.Cookie(ctx, name)
+	return v, err
 }
 
-// Login is not implemented yet.
-func (*Handler) Login(context.Context, gen.LoginRequestObject) (gen.LoginResponseObject, error) {
-	return nil, notImplemented(errcode.Create)
+// setCookies issues the cookies of a result: the login-start cookie of the first step, and the
+// session cookie of the end of a login, which also ends the login-start cookie.
+func setCookies(ctx context.Context, r login.Result) error {
+	if r.Start != nil {
+		if err := httpctx.SetCookie(ctx, StartCookie(r.Start.Value, r.Start.Expires, false)); err != nil {
+			return err
+		}
+	}
+	if r.Session != nil {
+		if err := httpctx.SetCookie(ctx, SessionCookie(r.Session.Value, r.Session.Expires)); err != nil {
+			return err
+		}
+		return httpctx.SetCookie(ctx, ExpiredStartCookie(false))
+	}
+	return nil
 }
 
-// GetLoginOptions is not implemented yet.
-func (*Handler) GetLoginOptions(context.Context, gen.GetLoginOptionsRequestObject) (gen.GetLoginOptionsResponseObject, error) {
-	return nil, notImplemented(errcode.Read)
+func stepOf(s login.Step) gen.LoginStep {
+	out := gen.LoginStep{Status: gen.LoginStatus(s.Status), ExpiresAt: s.ExpiresAt}
+	if s.Challenge != "" {
+		c := s.Challenge
+		out.Challenge = &c
+	}
+	if len(s.Sessions) > 0 {
+		sessions := make([]gen.LoginSessionSummary, len(s.Sessions))
+		for i, v := range s.Sessions {
+			sessions[i] = gen.LoginSessionSummary{
+				Id: openapi_types.UUID(v.ID.UUID()), ClientType: v.ClientType, ClientIp: v.ClientIP,
+				CreatedAt: v.CreatedAt, LastAccessedAt: v.LastAccessedAt,
+			}
+		}
+		out.Sessions = &sessions
+	}
+	return out
 }
 
-// ContinueLogin is not implemented yet.
-func (*Handler) ContinueLogin(context.Context, gen.ContinueLoginRequestObject) (gen.ContinueLoginResponseObject, error) {
-	return nil, notImplemented(errcode.Create)
+// DiscoverLoginOption picks the instance of an email domain.
+func (h *Handler) DiscoverLoginOption(ctx context.Context, req gen.DiscoverLoginOptionRequestObject) (gen.DiscoverLoginOptionResponseObject, error) {
+	slug, err := h.ops.Discover(ctx, string(req.Body.Email))
+	if err != nil {
+		return nil, err
+	}
+	return gen.DiscoverLoginOption200JSONResponse(gen.DiscoverResult{Slug: slug}), nil
 }
 
-// GetLoginState is not implemented yet.
-func (*Handler) GetLoginState(context.Context, gen.GetLoginStateRequestObject) (gen.GetLoginStateResponseObject, error) {
-	return nil, notImplemented(errcode.Read)
+// GetLoginOptions lists the login methods.
+func (h *Handler) GetLoginOptions(ctx context.Context, _ gen.GetLoginOptionsRequestObject) (gen.GetLoginOptionsResponseObject, error) {
+	options, err := h.ops.LoginOptions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]gen.LoginOption, len(options))
+	for i, o := range options {
+		form := gen.Credential
+		if o.Redirect {
+			form = gen.Redirect
+		}
+		items[i] = gen.LoginOption{Slug: o.Slug, Name: o.Name, Form: form, UsernameLabel: o.UsernameLabel, PasswordLabel: o.PasswordLabel}
+	}
+	return gen.GetLoginOptions200JSONResponse(gen.LoginOptions{Items: items}), nil
 }
 
-// Logout is not implemented yet.
-func (*Handler) Logout(context.Context, gen.LogoutRequestObject) (gen.LogoutResponseObject, error) {
-	return nil, notImplemented(errcode.SoftDelete)
+// Login logs in with a credential method.
+func (h *Handler) Login(ctx context.Context, req gen.LoginRequestObject) (gen.LoginResponseObject, error) {
+	in := login.Input{Slug: req.Body.Slug, Username: req.Body.Username, Password: req.Body.Password}
+	if req.Body.Challenge != nil {
+		in.Challenge = *req.Body.Challenge
+	}
+	r, err := h.ops.Login(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	if err := setCookies(ctx, r); err != nil {
+		return nil, err
+	}
+	return gen.Login200JSONResponse{Body: stepOf(r.Step)}, nil
+}
+
+// ContinueLogin takes a step of a login.
+func (h *Handler) ContinueLogin(ctx context.Context, req gen.ContinueLoginRequestObject) (gen.ContinueLoginResponseObject, error) {
+	start, err := cookie(ctx, StartCookieName)
+	if err != nil {
+		return nil, err
+	}
+	in := login.ContinueInput{Challenge: req.Body.Challenge, NewPassword: req.Body.NewPassword}
+	if req.Body.EndSessionIds != nil {
+		for _, id := range *req.Body.EndSessionIds {
+			in.EndSessionIDs = append(in.EndSessionIDs, entity.NewFieldID[entity.LoginSessionKind](uuid.UUID(id)))
+		}
+	}
+	r, err := h.ops.Continue(ctx, in, start)
+	if err != nil {
+		return nil, err
+	}
+	if err := setCookies(ctx, r); err != nil {
+		return nil, err
+	}
+	return gen.ContinueLogin200JSONResponse{Body: stepOf(r.Step)}, nil
+}
+
+// GetLoginState reissues the challenge of the login in progress.
+func (h *Handler) GetLoginState(ctx context.Context, _ gen.GetLoginStateRequestObject) (gen.GetLoginStateResponseObject, error) {
+	start, err := cookie(ctx, StartCookieName)
+	if err != nil {
+		return nil, err
+	}
+	r, err := h.ops.State(ctx, start)
+	if err != nil {
+		return nil, err
+	}
+	return gen.GetLoginState200JSONResponse(stepOf(r.Step)), nil
+}
+
+// Logout ends the login session of the session cookie and expires the cookie.
+func (h *Handler) Logout(ctx context.Context, _ gen.LogoutRequestObject) (gen.LogoutResponseObject, error) {
+	session, err := cookie(ctx, SessionCookieName)
+	if err != nil {
+		return nil, err
+	}
+	url, err := h.ops.Logout(ctx, session)
+	if cookieErr := httpctx.SetCookie(ctx, ExpiredSessionCookie()); cookieErr != nil {
+		return nil, cookieErr
+	}
+	if err != nil {
+		return nil, err
+	}
+	var logoutURL *string
+	if url != "" {
+		logoutURL = &url
+	}
+	return gen.Logout200JSONResponse{Body: gen.LogoutResult{LogoutUrl: logoutURL}}, nil
 }
 
 // BackchannelLogout is not implemented yet.

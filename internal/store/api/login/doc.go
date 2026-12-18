@@ -1,0 +1,19 @@
+// Package loginstore is the store of the login of core (BEP-1101): what the login reads and writes
+// before the requester is known. It makes no gate decision; the login history rows are its record,
+// and a new password has the audit entry of the update of the user.
+//
+//   - A read runs as pipeline.ReadPublic on the primary: the instances (`auth_providers`), the
+//     facts of a user, a challenge that is not used up, the active sessions, and the session of a
+//     cookie for the authenticator.
+//   - A write runs as pipeline.WriteAsWorker: the challenges (`login_challenges`), the history row of
+//     a failed login, the end of a login (the new password, the sessions to end, the limit of
+//     concurrent sessions, the session and its history row, in one transaction with the user row
+//     locked), the logout and the last access of a session. A challenge is found by the hash of its
+//     text and the hash of the login-start cookie together, and ConsumeChallenge deletes it, so it
+//     is used once.
+//   - Complete runs as pipeline.WriteAsLogin: its record names the user, so the pipeline records the
+//     write position of the user after the commit, and a new password adds the audit entry of
+//     `update_user`. A login with no new password records the position only.
+//   - The client address of a history row and of a session summary goes through the masking policy
+//     of the login history.
+package loginstore
