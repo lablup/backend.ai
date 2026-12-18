@@ -34,6 +34,9 @@ type KernelObserved struct {
 	// WaitReason is why the kernel waits in preparation or in start (`ImagePullBackOff`, an
 	// unbound volume). Which wait it is follows from the state of the session.
 	WaitReason string `json:"wait_reason,omitempty"`
+	// Released is true when the runtime holds nothing of the kernel: it reported the kernel
+	// absent, or the release Action asked it to delete the kernel.
+	Released bool `json:"released,omitempty"`
 }
 
 // Reply is the answer of the runtime to a request it accepted for handling. Rejected means
@@ -111,7 +114,9 @@ type KernelReport struct {
 	ExitCode *int32
 	// WaitReason is the reason the kernel waits in preparation or in start.
 	WaitReason string
-	At         time.Time
+	// Released is true for a kernel the runtime no longer holds.
+	Released bool
+	At       time.Time
 }
 
 // KernelRef names a kernel and the session it belongs to. EnvironmentID is the execution

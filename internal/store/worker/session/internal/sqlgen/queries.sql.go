@@ -121,6 +121,7 @@ WHERE s.id = ANY($1::uuid[]) AND NOT EXISTS (SELECT 1 FROM kernels k WHERE k.ses
     AND (
         EXISTS (SELECT 1 FROM kernels k JOIN runtime_objects o ON o.target_type = 'kernel' AND o.target_id = k.id WHERE k.session_id = s.id AND k.is_current AND o.observed_state = 'failed')
         OR EXISTS (SELECT 1 FROM kernel_groups g JOIN kernel_group_vfolder_mounts m ON m.kernel_group_id = g.id JOIN vfolder_user_directories d ON d.vfolder_id = m.vfolder_id AND d.user_id = s.user_id WHERE g.session_id = s.id AND d.state = 'failed')
+        OR EXISTS (SELECT 1 FROM networks n WHERE n.owner_session_id = s.id AND n.state = 'failed')
         OR ($2::float8 > 0 AND s.state_changed_at + $2::float8 * interval '1 second' < now())
     )
 `
@@ -158,6 +159,7 @@ WHERE s.state = $1 AND s.desired_state = $2
         AND (
             EXISTS (SELECT 1 FROM kernels k JOIN runtime_objects o ON o.target_type = 'kernel' AND o.target_id = k.id WHERE k.session_id = s.id AND k.is_current AND o.observed_state = 'failed')
             OR EXISTS (SELECT 1 FROM kernel_groups g JOIN kernel_group_vfolder_mounts m ON m.kernel_group_id = g.id JOIN vfolder_user_directories d ON d.vfolder_id = m.vfolder_id AND d.user_id = s.user_id WHERE g.session_id = s.id AND d.state = 'failed')
+            OR EXISTS (SELECT 1 FROM networks n WHERE n.owner_session_id = s.id AND n.state = 'failed')
             OR ($3::float8 > 0 AND s.state_changed_at + $3::float8 * interval '1 second' < now())
         )
     AND NOT EXISTS (
@@ -188,7 +190,7 @@ type AnyKernelFailedCandidatesParams struct {
 	Lim                int32
 }
 
-// A session with a kernel observed failed, a user directory of its user in a vfolder it mounts failed, or in preparing or creating for longer than the wait timeout (zero: no timeout).
+// A session with a kernel observed failed, a user directory of its user in a vfolder it mounts failed, its own network failed, or in preparing or creating for longer than the wait timeout (zero: no timeout).
 func (q *Queries) AnyKernelFailedCandidates(ctx context.Context, db DBTX, arg AnyKernelFailedCandidatesParams) ([]entity.SessionID, error) {
 	rows, err := db.Query(ctx, anyKernelFailedCandidates,
 		arg.FromState,
@@ -439,6 +441,7 @@ WHERE s.state = 'creating' AND NOT (s.id = ANY($1::uuid[]))
         JOIN projects p ON p.id = v.project_id AND p.type <> 'personal'
         WHERE g.session_id = s.id
             AND NOT EXISTS (SELECT 1 FROM vfolder_user_directories d WHERE d.vfolder_id = v.id AND d.user_id = s.user_id AND d.state = 'ready'))
+    AND NOT EXISTS (SELECT 1 FROM networks n WHERE n.owner_session_id = s.id AND n.state <> 'ready')
     AND EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current AND k.state = 'creating' AND k.agent_id IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM runtime_objects o WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state IN ('running', 'terminated', 'failed')))
     AND NOT EXISTS (
@@ -467,7 +470,7 @@ type CreateKernelsCandidatesParams struct {
 	Lim         int32
 }
 
-// A creating session whose kernels are not requested yet, and that mounts no `.local` vfolder of a project whose user directory of the user is not ready.
+// A creating session whose kernels are not requested yet, whose own network, if it has one, is ready, and that mounts no `.local` vfolder of a project whose user directory of the user is not ready.
 func (q *Queries) CreateKernelsCandidates(ctx context.Context, db DBTX, arg CreateKernelsCandidatesParams) ([]entity.SessionID, error) {
 	rows, err := db.Query(ctx, createKernelsCandidates,
 		arg.Skip,
@@ -1787,6 +1790,39 @@ func (q *Queries) MoveSessions(ctx context.Context, db DBTX, arg MoveSessionsPar
 	return items, nil
 }
 
+const networkFailedReasons = `-- name: NetworkFailedReasons :many
+SELECT n.owner_session_id AS session_id, n.id AS network_id
+FROM networks n
+WHERE n.owner_session_id = ANY($1::uuid[]) AND n.state = 'failed'
+ORDER BY n.owner_session_id
+`
+
+type NetworkFailedReasonsRow struct {
+	SessionID uuid.NullUUID
+	NetworkID entity.NetworkID
+}
+
+// The sessions whose own network failed, for the history row of the session.
+func (q *Queries) NetworkFailedReasons(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]NetworkFailedReasonsRow, error) {
+	rows, err := db.Query(ctx, networkFailedReasons, sessionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NetworkFailedReasonsRow{}
+	for rows.Next() {
+		var i NetworkFailedReasonsRow
+		if err := rows.Scan(&i.SessionID, &i.NetworkID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const observeCandidates = `-- name: ObserveCandidates :many
 SELECT k.id
 FROM kernels k
@@ -2084,6 +2120,79 @@ func (q *Queries) RegisterKernelObjects(ctx context.Context, db DBTX, kernelIds 
 	return err
 }
 
+const releaseCandidates = `-- name: ReleaseCandidates :many
+SELECT k.id
+FROM kernels k
+JOIN sessions s ON s.id = k.session_id
+WHERE k.state = 'terminated' AND NOT (k.id = ANY($1::uuid[]))
+    AND (NOT k.is_current OR s.state IN ('terminating', 'terminated', 'cancelled'))
+    AND EXISTS (
+        SELECT 1 FROM transition_history e
+        WHERE e.target_id = k.id AND e.target_type = 'kernel' AND e.category = 'state'
+            AND e.to_state = 'terminated' AND e.from_state IN ('creating', 'running')
+    )
+    AND EXISTS (
+        SELECT 1 FROM runtime_objects o
+        WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state = 'terminated'
+            AND NOT COALESCE((o.observed ->> 'released')::boolean, false)
+    )
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = k.id AND h.target_type = 'kernel' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = $2)
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = k.state AND l.to_state = k.state
+            AND l.updated_at + LEAST($3::float8 * power(2, LEAST(l.attempts - 1, $4::int)), $5::float8) * interval '1 second' > now()
+    )
+ORDER BY k.id
+LIMIT $6
+`
+
+type ReleaseCandidatesParams struct {
+	Skip        []uuid.UUID
+	Phase       pgtype.Text
+	BaseSeconds float64
+	MaxExponent int32
+	MaxSeconds  float64
+	Lim         int32
+}
+
+// The kernels that ended on their own (from creating or running to terminated) whose runtime
+// object is terminated and not released: the runtime may still hold what the kernel left (a
+// finished Pod or Job, its claim and its environ Secret). A kernel that ended by the request of
+// a termination is deleted by it. A current kernel is released once its session ends.
+func (q *Queries) ReleaseCandidates(ctx context.Context, db DBTX, arg ReleaseCandidatesParams) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, releaseCandidates,
+		arg.Skip,
+		arg.Phase,
+		arg.BaseSeconds,
+		arg.MaxExponent,
+		arg.MaxSeconds,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const requestCandidates = `-- name: RequestCandidates :many
 SELECT s.id
 FROM sessions s
@@ -2134,6 +2243,35 @@ func (q *Queries) RequestCandidates(ctx context.Context, db DBTX, arg RequestCan
 	items := []entity.SessionID{}
 	for rows.Next() {
 		var id entity.SessionID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const requestOwnedNetworkPurge = `-- name: RequestOwnedNetworkPurge :many
+UPDATE networks n
+SET desired_state = 'purged', updated_at = now()
+WHERE n.owner_session_id = ANY($1::uuid[]) AND n.desired_state IS NULL
+RETURNING n.id
+`
+
+// Requests the purge of the network each session of ids owns. A network whose purge is requested
+// stays.
+func (q *Queries) RequestOwnedNetworkPurge(ctx context.Context, db DBTX, ids []uuid.UUID) ([]entity.NetworkID, error) {
+	rows, err := db.Query(ctx, requestOwnedNetworkPurge, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.NetworkID{}
+	for rows.Next() {
+		var id entity.NetworkID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}

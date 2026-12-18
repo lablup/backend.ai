@@ -435,3 +435,51 @@ func TestOrdersUseAnIndex(t *testing.T) {
 	spec, orders := networkstore.SpecOf(e.store)
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
 }
+
+// own makes the network the one of a session. The foreign key is dropped in the database of the
+// test, so the test needs no session row.
+func (e *env) own(t *testing.T, id entity.NetworkID) {
+	t.Helper()
+	if _, err := e.pool.Exec(t.Context(), `ALTER TABLE networks DROP CONSTRAINT fk_networks_owner_session_id_sessions`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `UPDATE networks SET owner_session_id = gen_random_uuid() WHERE id = $1`, id.UUID()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A network a session owns is not counted against max_network_count: a project at its limit
+// still creates one.
+func TestTheNetworkOfASessionDoesNotCountAgainstTheLimit(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.pool.Exec(t.Context(), `WITH rp AS (INSERT INTO resource_policies (name, default_for_unspecified, max_network_count) VALUES (gen_random_uuid()::text, 'UNLIMITED', 1) RETURNING id)
+		UPDATE projects SET resource_policy_id = rp.id FROM rp WHERE projects.id = $1`, e.project.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	owned := e.create(t, "owned")
+	e.own(t, owned.ID)
+	if _, err := e.store.Create(e.admin, network.CreateInput{ProjectID: e.project, Name: "own"}); err != nil {
+		t.Fatalf("create at the limit of 1 with only a network of a session = %v, want success", err)
+	}
+	if _, err := e.store.Create(e.admin, network.CreateInput{ProjectID: e.project, Name: "over"}); !errors.Is(err, errcode.Conflict) {
+		t.Errorf("create over the limit = %v, want conflict", err)
+	}
+}
+
+// The network of a session is neither renamed nor purged through the API.
+func TestTheNetworkOfASessionIsNeitherRenamedNorPurged(t *testing.T) {
+	e := newEnv(t)
+	n := e.create(t, "owned")
+	e.own(t, n.ID)
+	renamed := "other"
+	if _, err := e.store.Update(e.admin, n.ID, network.UpdateInput{Name: &renamed}); !errors.Is(err, errcode.Conflict) {
+		t.Errorf("update of the network of a session = %v, want conflict", err)
+	}
+	if _, err := e.store.Purge(e.admin, n.ID); !errors.Is(err, errcode.Conflict) {
+		t.Errorf("purge of the network of a session = %v, want conflict", err)
+	}
+	got, err := e.store.Get(e.admin, n.ID)
+	if err != nil || got.Name != "owned" || got.DesiredState != network.NoRequest {
+		t.Errorf("network = %+v, %v, want it unchanged", got, err)
+	}
+}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/domain/network"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/session/internal/sqlgen"
@@ -24,6 +25,9 @@ const (
 	// codeUserDirectory is the error code of a session that fails because the user directory of its
 	// user failed and the report carried no code.
 	codeUserDirectory = "user_directory_failed"
+	// codeNetworkFailed is the error code of a session that fails because the network it owns
+	// failed.
+	codeNetworkFailed = "network_failed"
 	// waitUserDirectory is the wait reason of a session that waits for the user directory of its
 	// user, which the history row of a start timeout names.
 	waitUserDirectory = "waiting_for_user_directory"
@@ -54,6 +58,9 @@ func (s *Store) Apply(ctx context.Context, t session.Transition, ids []entity.Se
 		if a.kernels {
 			wakes = append(wakes, kernelType())
 		}
+		if a.networks {
+			wakes = append(wakes, network.Type())
+		}
 		return wakes, nil
 	})
 	if err != nil {
@@ -72,6 +79,9 @@ type applying struct {
 	changes     history.Changes
 	// kernels is true when a kernel changed state, so the Machine of the kernel is woken.
 	kernels bool
+	// networks is true when the purge of a network was requested, so the Machine of the network
+	// is woken.
+	networks bool
 	// reasons are the failure reasons of the sessions that moved with a failure result.
 	reasons map[entity.SessionID]reason
 }
@@ -189,7 +199,34 @@ func (a *applying) move(ctx context.Context, rows []sqlgen.LockSessionsRow) ([]e
 	for _, id := range moved {
 		a.changes.States = append(a.changes.States, a.sessionChange(id))
 	}
+	if a.t.To == session.StateTerminated || a.t.To == session.StateCancelled {
+		if err := a.releaseNetworks(ctx, moved); err != nil {
+			return nil, err
+		}
+	}
 	return moved, nil
+}
+
+// releaseNetworks requests the purge of the networks the ended sessions own. The network
+// Machine deletes a network once no unfinished session names it, so the request does not wait
+// for the other sessions.
+func (a *applying) releaseNetworks(ctx context.Context, ids []entity.SessionID) error {
+	nets, err := a.s.q.RequestOwnedNetworkPurge(ctx, a.tx, sessionUUIDs(ids))
+	if err != nil {
+		return fmt.Errorf("request the purge of the networks of the sessions: %w", err)
+	}
+	for _, n := range nets {
+		err := a.s.history.RecordDesiredState(ctx, a.tx, history.DesiredStateChange{
+			Target: n.Runtime(), From: lifecycle.NoRequest, To: lifecycle.DesiredState(network.DesiredPurged),
+		})
+		if err != nil {
+			return err
+		}
+	}
+	if len(nets) > 0 {
+		a.networks = true
+	}
+	return nil
 }
 
 // moveOptions is the result a transition gives the session.
@@ -285,6 +322,18 @@ func (a *applying) failReasons(ctx context.Context, ids []entity.SessionID) erro
 			msg += ": " + r.Message
 		}
 		a.setReason(r.SessionID, reason{code: code, message: msg})
+	}
+	networks, err := a.s.q.NetworkFailedReasons(ctx, a.tx, sessionUUIDs(ids))
+	if err != nil {
+		return fmt.Errorf("read the failure reasons of the networks: %w", err)
+	}
+	for _, r := range networks {
+		if !r.SessionID.Valid || seen[entity.NewID[entity.SessionKind](r.SessionID.UUID)] {
+			continue
+		}
+		id := entity.NewID[entity.SessionKind](r.SessionID.UUID)
+		seen[id] = true
+		a.setReason(id, reason{code: codeNetworkFailed, message: fmt.Sprintf("the network %s of the session failed", r.NetworkID)})
 	}
 	waits, err := a.s.q.WaitReasons(ctx, a.tx, sessionUUIDs(ids))
 	if err != nil {

@@ -63,6 +63,9 @@ type Options struct {
 	VolumePVCPrefix string
 	// DataGID is the group of the files of the vfolders when the kernel request has none. Zero is none.
 	DataGID int32
+	// ClusterDomain is the DNS domain of the cluster, which the search list of a kernel Pod that
+	// joins a network ends with. Default "cluster.local".
+	ClusterDomain string
 	// KernelServiceAccount is the ServiceAccount of a kernel Pod. Empty is the default one of the namespace.
 	KernelServiceAccount string
 
@@ -158,6 +161,7 @@ func (o Options) withDefaults() (Options, error) {
 	o.EnvironmentName = orDefault(o.EnvironmentName, "kubernetes")
 	o.ResourceGroup = orDefault(o.ResourceGroup, "default")
 	o.VolumePVCPrefix = orDefault(o.VolumePVCPrefix, "bai-volume-")
+	o.ClusterDomain = orDefault(o.ClusterDomain, "cluster.local")
 	o.NodePoolLabel = orDefault(o.NodePoolLabel, "backend.ai/node-pool")
 	o.NodePoolValue = orDefault(o.NodePoolValue, "kernel")
 	o.GPUDriver = orDefault(o.GPUDriver, "gpu.nvidia.com")

@@ -3,7 +3,10 @@ package sessionmachine
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/session"
@@ -31,6 +34,7 @@ func Actions(store Store, rt Runtime) (ActionSet, error) {
 	for _, st := range []session.KernelState{session.KernelPreparing, session.KernelCreating, session.KernelRunning, session.KernelTerminating} {
 		kernels = append(kernels, observeAction{store: store, rt: rt, state: st})
 	}
+	kernels = append(kernels, releaseAction{store: store, rt: rt})
 	return ActionSet{Sessions: sessions, Kernels: kernels}, nil
 }
 
@@ -197,7 +201,7 @@ func (a observeAction) Apply(ctx context.Context, rows []KernelRow) ([]reconcile
 			switch {
 			case waiting && r.WaitReason != "":
 			case a.state == session.KernelRunning || a.state == session.KernelTerminating:
-				r.State, r.At, r.WaitReason = session.ObservedTerminated, now, ""
+				r.State, r.At, r.WaitReason, r.Released = session.ObservedTerminated, now, "", true
 			default:
 				continue
 			}
@@ -219,6 +223,74 @@ func (a observeAction) Apply(ctx context.Context, rows []KernelRow) ([]reconcile
 			kind = reconcile.Applied
 		}
 		res = append(res, reconcile.Result{Kind: kind})
+	}
+	return res, nil
+}
+
+// releaseAction deletes what the runtime still holds of a kernel that ended on its own: a
+// kernel that exits is terminated at once and never asked to terminate, so its finished Pod or
+// Job, its claim and its environ Secret stay. The request is the one of a termination, and the
+// kernel is marked released after it.
+type releaseAction struct {
+	store Store
+	rt    Runtime
+}
+
+func (releaseAction) Phase() string              { return session.PhaseRelease }
+func (releaseAction) State() session.KernelState { return session.KernelTerminated }
+
+func (a releaseAction) Candidates(ctx context.Context, b reconcile.Backoff, skip []entity.RuntimeID, limit int) ([]entity.RuntimeID, error) {
+	skipped, err := kernelIDs(skip)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := a.store.ReleaseCandidates(ctx, session.ObserveScan{Scan: session.Scan{Base: b.Base, Maximum: b.Max, Limit: limit}, State: session.KernelTerminated, Skip: skipped})
+	if err != nil {
+		return nil, err
+	}
+	return kernelRuntimeIDs(ids), nil
+}
+
+// Apply asks the runtime to delete each kernel and marks the answered ones released. A failed
+// call is returned after the others are marked, so the loop records the failure and asks again
+// after the backoff.
+func (a releaseAction) Apply(ctx context.Context, rows []KernelRow) ([]reconcile.Result, error) {
+	ids := make([]entity.RuntimeID, 0, len(rows))
+	for _, r := range rows {
+		ids = append(ids, r.ID)
+	}
+	kernels, err := kernelIDs(ids)
+	if err != nil {
+		return nil, err
+	}
+	targets, err := a.store.KernelTargets(ctx, kernels)
+	if err != nil {
+		return nil, err
+	}
+	var released []entity.KernelID
+	var failed error
+	for _, t := range targets {
+		if err := a.rt.TerminateKernel(ctx, t); err != nil {
+			failed = errors.Join(failed, err)
+			continue
+		}
+		id, err := uuid.Parse(t.Name)
+		if err != nil {
+			return nil, fmt.Errorf("release the kernel %s: %w", t.Name, err)
+		}
+		released = append(released, entity.NewFieldID[entity.KernelKind](id))
+	}
+	if len(released) > 0 {
+		if err := a.store.MarkReleased(ctx, released); err != nil {
+			return nil, errors.Join(failed, err)
+		}
+	}
+	if failed != nil {
+		return nil, failed
+	}
+	res := make([]reconcile.Result, len(rows))
+	for i := range res {
+		res[i] = reconcile.Result{Kind: reconcile.Done}
 	}
 	return res, nil
 }

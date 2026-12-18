@@ -114,6 +114,9 @@ func TestThePodFollowsTheSpecMapping(t *testing.T) {
 	if pod.Spec.Subdomain != "n-"+group.String() || pod.Spec.Hostname != "main1" || pod.Spec.RestartPolicy != corev1.RestartPolicyNever {
 		t.Errorf("subdomain %q hostname %q restart %q", pod.Spec.Subdomain, pod.Spec.Hostname, pod.Spec.RestartPolicy)
 	}
+	if want := "n-" + group.String() + "." + testNamespace + ".svc.cluster.local"; pod.Spec.DNSConfig == nil || len(pod.Spec.DNSConfig.Searches) != 1 || pod.Spec.DNSConfig.Searches[0] != want {
+		t.Errorf("dns config = %+v, want the search domain %s", pod.Spec.DNSConfig, want)
+	}
 	if pod.Spec.AutomountServiceAccountToken == nil || *pod.Spec.AutomountServiceAccountToken || pod.Spec.EnableServiceLinks == nil || *pod.Spec.EnableServiceLinks {
 		t.Errorf("the pod mounts a service account token or service links")
 	}

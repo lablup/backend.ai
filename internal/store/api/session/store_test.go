@@ -68,7 +68,10 @@ func userCtx(role rbac.SystemRole, id uuid.UUID) (context.Context, entity.UserID
 	return requestctx.WithActor(ctx, requestctx.UserActor(u, u)), user
 }
 
-func newEnv(t *testing.T) *env {
+func newEnv(t *testing.T) *env { return newEnvWithDriver(t, "") }
+
+// newEnvWithDriver is newEnv for a server whose settings name the network driver.
+func newEnvWithDriver(t *testing.T, driver string) *env {
 	t.Helper()
 	pool := dbtest.New(t)
 	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
@@ -79,7 +82,7 @@ func newEnv(t *testing.T) *env {
 	w := &waker{}
 	store, err := sessionstore.New(sessionstore.Deps{
 		Pools: db.NewPools(pool, nil, nil, ""), Gate: gate, Audit: dropAudit{}, Graph: graph.New(),
-		History: history.New(), Positions: writepos.New(), Wakeup: w,
+		History: history.New(), Positions: writepos.New(), Wakeup: w, NetworkDriver: driver,
 	})
 	if err != nil {
 		t.Fatal(err)

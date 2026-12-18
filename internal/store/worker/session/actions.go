@@ -300,13 +300,64 @@ func (s *Store) ObserveCandidates(ctx context.Context, o session.ObserveScan) ([
 	return kernelIDs(rows), nil
 }
 
+// ReleaseCandidates returns at most o.Limit current kernels in the state terminated whose
+// runtime object may still hold what the kernel left, leaving out the kernels in o.Skip and those
+// within the backoff of a failure of the release.
+func (s *Store) ReleaseCandidates(ctx context.Context, o session.ObserveScan) ([]entity.KernelID, error) {
+	rows, err := s.q.ReleaseCandidates(ctx, s.pool, sqlgen.ReleaseCandidatesParams{
+		Skip: kernelUUIDs(o.Skip), Phase: phaseOf(session.PhaseRelease),
+		BaseSeconds: o.Base.Seconds(), MaxSeconds: o.Maximum.Seconds(), MaxExponent: maxExponent, Lim: lim(o.Limit),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("find the kernels to release: %w", err)
+	}
+	return kernelIDs(rows), nil
+}
+
+// MarkReleased records that the runtime holds nothing of the kernels of ids: it records their
+// observation again with released set, at a time after the observation they have.
+func (s *Store) MarkReleased(ctx context.Context, ids []entity.KernelID) error {
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		for _, id := range ids {
+			key := runtimeobject.ObjectKey{Kind: session.KernelObjectKind, ID: kernelName(id.UUID())}
+			o, err := s.objects.Get(ctx, tx, key)
+			if err != nil {
+				return err
+			}
+			var obs session.KernelObserved
+			if len(o.Observed) > 0 {
+				if err := json.Unmarshal(o.Observed, &obs); err != nil {
+					return fmt.Errorf("decode the observation of the kernel %s: %w", key.ID, err)
+				}
+			}
+			obs.Released = true
+			body, err := json.Marshal(obs)
+			if err != nil {
+				return fmt.Errorf("encode the observation: %w", err)
+			}
+			at := time.Now()
+			if !at.After(o.ObservedAt) {
+				at = o.ObservedAt.Add(time.Microsecond)
+			}
+			if _, err := s.objects.Record(ctx, tx, runtimeobject.Report{Key: key, State: o.ObservedState, At: at, Observed: body}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("mark the kernels released: %w", err)
+	}
+	return nil
+}
+
 // RecordObservations records what the runtime reports of kernels, and returns the kernels whose
 // observed state changed.
 func (s *Store) RecordObservations(ctx context.Context, reports []session.KernelReport) ([]entity.KernelID, error) {
 	var changed []entity.KernelID
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		for _, r := range reports {
-			obs := session.KernelObserved{ExitCode: r.ExitCode, WaitReason: r.WaitReason}
+			obs := session.KernelObserved{ExitCode: r.ExitCode, WaitReason: r.WaitReason, Released: r.Released}
 			if r.AgentID != nil {
 				obs.AgentID = r.AgentID.UUID().String()
 			}

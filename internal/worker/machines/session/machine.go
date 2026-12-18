@@ -36,6 +36,10 @@ type Store interface {
 	KernelTargets(ctx context.Context, ids []entity.KernelID) ([]session.KernelTarget, error)
 	RecordAnswers(ctx context.Context, a session.Answers) (session.ActionOutcome, error)
 	ObserveCandidates(ctx context.Context, o session.ObserveScan) ([]entity.KernelID, error)
+	// ReleaseCandidates returns the ended kernels the runtime may still hold objects of.
+	ReleaseCandidates(ctx context.Context, o session.ObserveScan) ([]entity.KernelID, error)
+	// MarkReleased records that the runtime holds nothing of the kernels.
+	MarkReleased(ctx context.Context, ids []entity.KernelID) error
 	RecordObservations(ctx context.Context, reports []session.KernelReport) ([]entity.KernelID, error)
 }
 

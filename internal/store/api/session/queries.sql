@@ -251,9 +251,18 @@ FROM images
 WHERE id = @id;
 
 -- name: GetCreateNetwork :one
-SELECT id, project_id, state
+SELECT id, project_id, state, (desired_state IS NOT NULL)::bool AS purge_requested, (owner_session_id IS NOT NULL)::bool AS owned
 FROM networks
 WHERE id = @id;
+
+-- name: SetNetworkOwner :exec
+UPDATE networks SET owner_session_id = @session_id WHERE id = @id;
+
+-- name: InsertSessionNetwork :one
+-- The network a volatile session of more than one kernel owns, in the state creating.
+INSERT INTO networks (name, driver, project_id, state, state_changed_at)
+VALUES (@name, @driver, @project_id, 'creating', now())
+RETURNING id;
 
 -- name: GetCreateSessionGroup :one
 SELECT id, project_id, owner_user_id, deleted_at

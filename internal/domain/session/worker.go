@@ -127,6 +127,9 @@ const (
 	PhaseSelfTerminate = "self_terminate"
 	PhaseKernelEnd     = "terminate"
 	PhaseObserve       = "observe"
+	// PhaseRelease is the Action that deletes what the runtime still holds of a kernel that ended
+	// on its own.
+	PhaseRelease = "release_kernels"
 )
 
 // KernelTransition is a transition of a kernel.

@@ -81,8 +81,8 @@ func (c createSpec) CreatedIn(network.Network) []entity.RuntimeID {
 
 func (createSpec) Preconditions() []row.Precondition { return nil }
 
-// updateSpec is the row.Updater of the name. A network whose purge is requested is not
-// updated: the statement skips it and the guard names the conflict.
+// updateSpec is the row.Updater of the name. A network whose purge is requested, and the network
+// of a session, are not updated: the statement skips them and the guards name the conflict.
 type updateSpec struct {
 	s  *Store
 	id entity.NetworkID
@@ -106,8 +106,25 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[network.
 }
 
 func (u updateSpec) Guards() []row.Guard {
-	return []row.Guard{notRequested{s: u.s, id: u.id, op: errcode.Update}}
+	return []row.Guard{notOwned{s: u.s, id: u.id, op: errcode.Update}, notRequested{s: u.s, id: u.id, op: errcode.Update}}
 }
+
+// notOwned holds for a network no session owns, and for a row that does not exist.
+type notOwned struct {
+	s  *Store
+	id entity.NetworkID
+	op errcode.Operation
+}
+
+func (g notOwned) Passes(ctx context.Context, tx pgx.Tx) (bool, error) {
+	owned, err := g.s.q.IsOwnedNetwork(ctx, tx, g.id)
+	if err != nil {
+		return false, db.TranslateError(err, network.Type(), g.op)
+	}
+	return !owned, nil
+}
+
+func (g notOwned) Err() error { return network.ErrOwned(g.op) }
 
 // notRequested holds for a network whose purge is not requested, and for a row that does not
 // exist.
@@ -143,6 +160,13 @@ func (p purgeSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[network.N
 	}
 	if !found {
 		return row.Updated[network.Network]{}, nil
+	}
+	owned, err := p.s.q.IsOwnedNetwork(ctx, tx, p.id)
+	if err != nil {
+		return row.Updated[network.Network]{}, db.TranslateError(err, network.Type(), errcode.Purge)
+	}
+	if owned {
+		return row.Updated[network.Network]{}, network.ErrOwned(errcode.Purge)
 	}
 	if n := toNetwork(networkRow(cur)); n.DesiredState != network.NoRequest {
 		return row.Updated[network.Network]{Value: n, Change: row.Unchanged}, nil

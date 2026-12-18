@@ -40,6 +40,7 @@ type fakeStore struct {
 
 	recorded session.Answers
 	reports  []session.KernelReport
+	released []entity.KernelID
 	scan     session.Scan
 	applied  time.Duration
 }
@@ -97,6 +98,15 @@ func (f *fakeStore) RecordAnswers(_ context.Context, a session.Answers) (session
 
 func (f *fakeStore) ObserveCandidates(context.Context, session.ObserveScan) ([]entity.KernelID, error) {
 	return nil, f.err
+}
+
+func (f *fakeStore) ReleaseCandidates(context.Context, session.ObserveScan) ([]entity.KernelID, error) {
+	return nil, f.err
+}
+
+func (f *fakeStore) MarkReleased(_ context.Context, ids []entity.KernelID) error {
+	f.released = append(f.released, ids...)
+	return f.err
 }
 
 func (f *fakeStore) RecordObservations(_ context.Context, r []session.KernelReport) ([]entity.KernelID, error) {
@@ -390,6 +400,9 @@ func TestObserveTurnsAMissingRunningKernelIntoTerminatedAndLeavesACreatingOne(t 
 			if c.want == 1 && s.reports[0].State != session.ObservedTerminated {
 				t.Fatalf("%s: recorded state %s, want terminated", c.state, s.reports[0].State)
 			}
+			if c.want == 1 && !s.reports[0].Released {
+				t.Fatalf("%s: the missing kernel is not recorded as released", c.state)
+			}
 			if got[0].Kind != reconcile.Applied {
 				t.Fatalf("%s: result %s, want applied (the store says the state changed)", c.state, got[0].Kind)
 			}
@@ -464,5 +477,50 @@ func TestTheMachinesRegisterWithTheirActions(t *testing.T) {
 	}
 	if err := reconcile.Register(w, ker, opts); err != nil {
 		t.Fatalf("Register kernel: %v", err)
+	}
+}
+
+func TestReleaseDeletesWhatAnEndedKernelLeftAndMarksItReleased(t *testing.T) {
+	k := newKernel()
+	s := &fakeStore{targets: []session.KernelTarget{{Name: k.String()}}}
+	rt := &fakeRuntime{}
+	set, err := sessionmachine.Actions(s, rt)
+	if err != nil {
+		t.Fatalf("Actions: %v", err)
+	}
+	var release reconcile.Action[session.KernelState, session.KernelDesired]
+	for _, a := range set.Kernels {
+		if a.Phase() == session.PhaseRelease {
+			release = a
+		}
+	}
+	if release == nil || release.State() != session.KernelTerminated {
+		t.Fatalf("no release Action of the terminated state")
+	}
+	got, err := release.Apply(context.Background(), []sessionmachine.KernelRow{{ID: entity.RuntimeID{Type: kernelType(), UUID: k.UUID()}, State: session.KernelTerminated}})
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if rt.asked != 1 || len(s.released) != 1 || s.released[0] != k || got[0].Kind != reconcile.Done {
+		t.Errorf("asked %d, released %v, result %v: want one request, the kernel released and done", rt.asked, s.released, got)
+	}
+}
+
+func TestReleaseDoesNotMarkAKernelTheRuntimeFailedFor(t *testing.T) {
+	k := newKernel()
+	s := &fakeStore{targets: []session.KernelTarget{{Name: k.String()}}}
+	rt := &fakeRuntime{err: errors.New("unreachable")}
+	set, err := sessionmachine.Actions(s, rt)
+	if err != nil {
+		t.Fatalf("Actions: %v", err)
+	}
+	for _, a := range set.Kernels {
+		if a.Phase() != session.PhaseRelease {
+			continue
+		}
+		_, err := a.Apply(context.Background(), []sessionmachine.KernelRow{{ID: entity.RuntimeID{Type: kernelType(), UUID: k.UUID()}, State: session.KernelTerminated}})
+		if err == nil || len(s.released) != 0 {
+			t.Errorf("err %v, released %v: want the error and no kernel released", err, s.released)
+		}
 	}
 }
