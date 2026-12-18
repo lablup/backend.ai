@@ -106,6 +106,8 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 		return nil
 	})
 	fs.DurationVar(&o.ShutdownTimeout, "shutdown-timeout", 0, "time to wait for the loops on stop")
+	fs.DurationVar(&o.AcquireDelay, "acquire-delay", 0, "time between the leases the worker takes at start-up (default 1s)")
+	fs.DurationVar(&o.Machine.PollInterval, "poll-interval", 0, "how often a Machine asks again for a target it waits for, such as a folder of a Storage Proxy or a kernel (default 1m)")
 	fs.BoolVar(&o.HistoryImport.Off, "history-import-off", false, "do not copy the old scheduling histories into transition_history at start-up")
 	fs.DurationVar(&o.HistoryImport.Period, "history-import-period", 0, "how far back the old scheduling histories are copied (default 4320h)")
 	fs.StringVar(&o.MetricStoreURL, "metric-store-url", getenv("BACKEND_AI_METRIC_STORE_URL"), "Prometheus query API address the auto scaling rules read (env BACKEND_AI_METRIC_STORE_URL)")
@@ -118,6 +120,8 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 		return Options{}, err
 	}
 	environments := fs.Bool("environments", envOn, "run the sessions and the networks on the registered execution environments (env BACKEND_AI_ENVIRONMENTS)")
+	envSync := fs.Duration("environments-sync-interval", 0, "with -environments, the time between two reads of the registered environments (default 30s)")
+	envNode := fs.Duration("environments-node-interval", 0, "with -environments, the time between two node reports of an environment (default 15s)")
 	allowFake := fs.Bool("environments-allow-fake", envFake, "with -environments, build the environments of the fake kind and give the kernels of no environment a fake one, which keep their kernels in memory (env BACKEND_AI_ENVIRONMENTS_ALLOW_FAKE)")
 	secretFile := fs.String("secret-encryption-file", getenv("BACKEND_AI_SECRET_ENCRYPTION_FILE"), "JSON file of the secret-encryption section (env BACKEND_AI_SECRET_ENCRYPTION_FILE)")
 	proxiesFile := fs.String("storage-proxies-file", getenv("BACKEND_AI_STORAGE_PROXIES_FILE"), "JSON file of the Storage Proxies the vfolder Machine asks (env BACKEND_AI_STORAGE_PROXIES_FILE)")
@@ -149,8 +153,11 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	if *allowFake && !*environments {
 		return Options{}, errors.New("-environments-allow-fake needs -environments")
 	}
+	if (*envSync != 0 || *envNode != 0) && !*environments {
+		return Options{}, errors.New("-environments-sync-interval and -environments-node-interval need -environments")
+	}
 	if *environments {
-		o.Environments = &EnvironmentsOptions{AllowFake: *allowFake}
+		o.Environments = &EnvironmentsOptions{AllowFake: *allowFake, SyncInterval: *envSync, NodeInterval: *envNode}
 		if *allowFake {
 			o.Environments.Default = environment.NewFakeEnvironment("default")
 		}

@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/lablup/backend.ai/internal/worker/app"
 )
@@ -21,5 +22,21 @@ func TestTheEnvironmentFlagsEnableTheEnvironmentsWithOrWithoutTheFake(t *testing
 	}
 	if _, err := app.ParseOptions([]string{"-environments-allow-fake"}); err == nil {
 		t.Fatal("-environments-allow-fake without -environments must be rejected")
+	}
+}
+
+func TestTheIntervalFlagsSetTheIntervalsAndTheEnvironmentIntervalsNeedTheEnvironments(t *testing.T) {
+	o, err := app.ParseOptions([]string{"-poll-interval", "2s", "-acquire-delay", "50ms", "-environments", "-environments-sync-interval", "3s", "-environments-node-interval", "4s"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.Machine.PollInterval != 2*time.Second || o.AcquireDelay != 50*time.Millisecond {
+		t.Errorf("poll %s, acquire %s, want 2s and 50ms", o.Machine.PollInterval, o.AcquireDelay)
+	}
+	if o.Environments == nil || o.Environments.SyncInterval != 3*time.Second || o.Environments.NodeInterval != 4*time.Second {
+		t.Errorf("environments %+v, want the sync interval 3s and the node interval 4s", o.Environments)
+	}
+	if _, err := app.ParseOptions([]string{"-environments-sync-interval", "3s"}); err == nil {
+		t.Error("-environments-sync-interval without -environments must be rejected")
 	}
 }
