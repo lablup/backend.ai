@@ -7,12 +7,22 @@
 # (PV and PVC `bai-volume-<volume id>`) backed by a host directory.
 #
 # Subcommands:
-#   up    create the cluster and install the manifests
-#   down  delete the cluster, its kubeconfig and the host directory of the volume
-#   env   print the kube API address, the CA certificate and a ServiceAccount token
+#   up          create the cluster and install the manifests
+#   down        stop the Storage Proxy, delete the cluster, its kubeconfig and the host
+#               directory of the volume
+#   env         print the kube API address, the CA certificate and a ServiceAccount token,
+#               and the Storage Proxy values when proxy-up ran
+#   proxy-up    build and start a Storage Proxy (BEP-1100) on the volume directory of the
+#               cluster: the root of its volume is <volume dir>/<volume id>, the host
+#               directory the PV of the volume points to. It does not need the cluster
+#   proxy-down  stop the Storage Proxy and delete its files (the volume directory stays)
+#   proxy-env   print the Storage Proxy values only
 #
 # `env` prints the values of the Kubernetes runtime config of the Manager worker
-# (API address, CA certificate, token). The output goes to stdout only; never commit it.
+# (API address, CA certificate, token) and of its Storage Proxy config: BAI_STORAGE_PROXY_API,
+# _ID, _TOKEN, _WORKER_KEY_BASE64 (the worker key, version 1) and _UID (the uid of the folders),
+# and BAI_STORAGE_VOLUME_NAME, _ID, _DIR (the host directory of the volume root) and
+# BAI_STORAGE_DATA_GID. The output goes to stdout only; never commit it.
 #
 # Requires docker (or OrbStack), kind and kubectl. Run from any directory.
 #
@@ -37,6 +47,13 @@
 #                       directory of the volume id, the marker and the empty directory.
 #                       `/`, $HOME, its parent, the cache root and symlinks are refused.
 #   BAI_K8S_TOKEN_TTL   lifetime of the token `env` prints (default 1h)
+#   BAI_STORAGE_PROXY_PORT  port of the Storage Proxy api on 127.0.0.1 (default 6022)
+#   BAI_STORAGE_VOLUME_NAME name of the volume in the Storage Proxy; the Manager worker
+#                       names the same volume (default local)
+#   BAI_STORAGE_DATA_GID    group of every vfolder directory, one the user belongs to
+#                       (default the main group of the user). The Storage Proxy runs as the
+#                       user that runs proxy-up, which must not be root; the uid of the folders
+#                       is that user's
 set -euo pipefail
 
 cluster=${BAI_K8S_CLUSTER:-bai-local}
@@ -56,12 +73,16 @@ if [ "$volume_dir" != / ]; then
 	volume_dir=${volume_dir%/}
 fi
 work=
+proxy_dir=$state_dir/storage-proxy
+proxy_port=${BAI_STORAGE_PROXY_PORT:-6022}
+volume_name=${BAI_STORAGE_VOLUME_NAME:-local}
+data_gid=${BAI_STORAGE_DATA_GID:-$(id -g)}
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 manifests=$script_dir/../deploy/k8s
 
 usage() {
-	echo "usage: $0 up|down|env" >&2
+	echo "usage: $0 up|down|env|proxy-up|proxy-down|proxy-env" >&2
 	exit 2
 }
 
@@ -105,15 +126,10 @@ unsafe_dir() {
 	return 1
 }
 
-up() {
+# prepare_volume_dir creates the volume directory with its marker and the directory of the
+# volume id, the root of the volume.
+prepare_volume_dir() {
 	local entries
-	require docker
-	require kind
-	require kubectl
-	validate
-	if cluster_exists; then
-		die "cluster $cluster already exists; run $0 down first"
-	fi
 	[ ! -L "$volume_dir" ] || die "BAI_K8S_VOLUME_DIR is a symlink: $volume_dir"
 	mkdir -p "$volume_dir"
 	if unsafe_dir "$volume_dir"; then
@@ -126,6 +142,17 @@ up() {
 	fi
 	mkdir -p "$state_dir" "$volume_dir/$volume_id"
 	chmod 0777 "$volume_dir/$volume_id"
+}
+
+up() {
+	require docker
+	require kind
+	require kubectl
+	validate
+	if cluster_exists; then
+		die "cluster $cluster already exists; run $0 down first"
+	fi
+	prepare_volume_dir
 
 	work=$(mktemp -d)
 	trap 'rm -rf "$work"' EXIT
@@ -162,9 +189,116 @@ remove_volume_dir() {
 	fi
 }
 
+proxy_binaries="storage-proxy-api storage-proxy-worker"
+proxy_state="config.json component-token worker-keys.json proxy-id worker-key api.pid worker.pid api.log worker.log"
+
+# proxy_pid_running returns 0 when the pid file names a live process of the binary of this
+# script, so a recycled pid is never signalled.
+proxy_pid_running() {
+	local pid
+	[ -f "$proxy_dir/$1.pid" ] || return 1
+	pid=$(cat "$proxy_dir/$1.pid")
+	[[ $pid =~ ^[0-9]+$ ]] || return 1
+	ps -p "$pid" -o command= 2>/dev/null | grep -qF "$proxy_dir/bin/"
+}
+
+proxy_stop_one() {
+	local pid
+	proxy_pid_running "$1" || return 0
+	pid=$(cat "$proxy_dir/$1.pid")
+	kill "$pid"
+	for _ in $(seq 1 100); do
+		kill -0 "$pid" 2>/dev/null || return 0
+		sleep 0.1
+	done
+	die "the process $pid of the Storage Proxy $1 did not stop"
+}
+
+proxy_validate() {
+	validate
+	[[ $proxy_port =~ ^[0-9]+$ ]] || die "BAI_STORAGE_PROXY_PORT must be a number: $proxy_port"
+	[[ $volume_name =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$ ]] || die "BAI_STORAGE_VOLUME_NAME must be a DNS label: $volume_name"
+	[[ $data_gid =~ ^[0-9]+$ ]] || die "BAI_STORAGE_DATA_GID must be a number: $data_gid"
+	[[ $volume_dir != *\"* && $proxy_dir != *\"* ]] || die "the volume and state directories must not contain a double quote"
+}
+
+proxy_up() {
+	local repo_root id f
+	require go
+	require curl
+	require uuidgen
+	proxy_validate
+	[ "$(id -u)" -ne 0 ] || die "run the Storage Proxy as a user other than root"
+	if proxy_pid_running api || proxy_pid_running worker; then
+		die "the Storage Proxy is already running; run $0 proxy-down first"
+	fi
+	prepare_volume_dir
+	mkdir -p "$proxy_dir/bin"
+	repo_root=$(cd "$script_dir/.." && pwd)
+	for f in $proxy_binaries; do
+		go -C "$repo_root" build -o "$proxy_dir/bin/$f" "./cmd/$f"
+	done
+
+	umask 077
+	id=$(uuidgen | tr "[:upper:]" "[:lower:]")
+	echo "$id" >"$proxy_dir/proxy-id"
+	head -c 24 /dev/urandom | base64 | tr -d '=+/\n' >"$proxy_dir/component-token"
+	head -c 32 /dev/urandom | base64 | tr -d '\n' >"$proxy_dir/worker-key"
+	printf '{"keys":[{"version":1,"key":"%s"}]}\n' "$(cat "$proxy_dir/worker-key")" >"$proxy_dir/worker-keys.json"
+	cat >"$proxy_dir/config.json" <<EOF
+{
+  "storage_proxy_id": "$id",
+  "volumes": [{"name": "$volume_name", "root": "$volume_dir/$volume_id"}],
+  "api": {"listen_addr": "127.0.0.1:$proxy_port", "component_token_file": "$proxy_dir/component-token"},
+  "worker": {"data_gid": $data_gid, "key_set_file": "$proxy_dir/worker-keys.json", "scan_interval": "200ms"}
+}
+EOF
+	# The worker starts first: it creates the management directories of the volume.
+	BACKEND_AI_STORAGE_PROXY_CONFIG=$proxy_dir/config.json nohup "$proxy_dir/bin/storage-proxy-worker" >"$proxy_dir/worker.log" 2>&1 &
+	echo $! >"$proxy_dir/worker.pid"
+	BACKEND_AI_STORAGE_PROXY_CONFIG=$proxy_dir/config.json nohup "$proxy_dir/bin/storage-proxy-api" >"$proxy_dir/api.log" 2>&1 &
+	echo $! >"$proxy_dir/api.pid"
+	for _ in $(seq 1 100); do
+		if proxy_pid_running api && proxy_pid_running worker && curl -s -o /dev/null "http://127.0.0.1:$proxy_port/"; then
+			echo "the Storage Proxy is up on 127.0.0.1:$proxy_port, volume $volume_name at $volume_dir/$volume_id. Print its settings with: $0 proxy-env"
+			return 0
+		fi
+		sleep 0.1
+	done
+	proxy_down
+	die "the Storage Proxy did not start; its logs are deleted, run it by hand to see them"
+}
+
+proxy_down() {
+	local f
+	proxy_stop_one api
+	proxy_stop_one worker
+	for f in $proxy_binaries; do
+		rm -f "$proxy_dir/bin/$f"
+	done
+	for f in $proxy_state; do
+		rm -f "$proxy_dir/$f"
+	done
+	rmdir "$proxy_dir/bin" "$proxy_dir" 2>/dev/null || true
+}
+
+print_proxy_env() {
+	[ -f "$proxy_dir/config.json" ] || die "the Storage Proxy is not up (no $proxy_dir/config.json)"
+	echo "BAI_STORAGE_PROXY_API=http://127.0.0.1:$proxy_port"
+	echo "BAI_STORAGE_PROXY_ID=$(cat "$proxy_dir/proxy-id")"
+	echo "BAI_STORAGE_PROXY_TOKEN=$(cat "$proxy_dir/component-token")"
+	echo "BAI_STORAGE_PROXY_WORKER_KEY_BASE64=$(cat "$proxy_dir/worker-key")"
+	echo "BAI_STORAGE_PROXY_UID=$(id -u)"
+	echo "BAI_STORAGE_VOLUME_NAME=$volume_name"
+	echo "BAI_STORAGE_VOLUME_ID=$volume_id"
+	echo "BAI_STORAGE_VOLUME_DIR=$volume_dir/$volume_id"
+	echo "BAI_STORAGE_DATA_GID=$data_gid"
+}
+
 down() {
 	require kind
 	validate
+	proxy_down
 	if cluster_exists; then
 		kind delete cluster --name "$cluster" --kubeconfig "$kubeconfig"
 	fi
@@ -187,6 +321,9 @@ print_env() {
 	echo "BAI_K8S_API_SERVER=$server"
 	echo "BAI_K8S_CA_CERT_BASE64=$ca"
 	echo "BAI_K8S_TOKEN=$token"
+	if [ -f "$proxy_dir/config.json" ]; then
+		print_proxy_env
+	fi
 }
 
 [ "$#" -eq 1 ] || usage
@@ -194,5 +331,14 @@ case "$1" in
 up) up ;;
 down) down ;;
 env) print_env ;;
+proxy-up) proxy_up ;;
+proxy-down)
+	proxy_validate
+	proxy_down
+	;;
+proxy-env)
+	proxy_validate
+	print_proxy_env
+	;;
 *) usage ;;
 esac
