@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 
+	"github.com/lablup/backend.ai/internal/authplugin"
 	"github.com/lablup/backend.ai/internal/domain/artifactregistry"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/idlechecker"
@@ -19,6 +20,9 @@ type registries struct {
 	idleChecker         *entityext.Registry[idlechecker.Spec]
 	artifactRegistry    *artifactregistry.Extensions
 	notificationChannel *notificationchannel.Registry
+	// authProvider holds the kinds of login method. A kind registers itself here when its plugin
+	// is built in; none is registered yet.
+	authProvider *authplugin.Registry
 }
 
 // newRegistries builds the registries and registers the built-in entity extensions of each.
@@ -37,6 +41,7 @@ func newRegistries() (registries, error) {
 	if r.notificationChannel, err = notificationchannel.NewRegistry(); err != nil {
 		return r, fmt.Errorf("notification channel registry: %w", err)
 	}
+	r.authProvider = authplugin.NewRegistry()
 	return r, nil
 }
 
@@ -48,5 +53,6 @@ func (r registries) switchables() []entityext.Switchable {
 	out = append(out, r.idleChecker)
 	out = append(out, r.artifactRegistry)
 	out = append(out, r.notificationChannel)
+	out = append(out, r.authProvider)
 	return out
 }

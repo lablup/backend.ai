@@ -67,6 +67,10 @@ type Options struct {
 	// StorageProxies names the Storage Proxies and their file token keys. Empty means the
 	// issue of a file token is not implemented.
 	StorageProxies vfolderservice.Config
+	// PublicURL is the address the browsers and the IdPs reach the API server at, such as
+	// https://api.example.com: scheme and host with no path. The addresses an administrator
+	// registers at an IdP are made from it. Empty means a login method instance shows none.
+	PublicURL string
 }
 
 // Completed is the validated form of Options. Build it with Options.Complete.
@@ -83,6 +87,7 @@ type Completed struct {
 	secrets           *secret.Pool
 	metrics           metricpresetservice.MetricStore
 	storageProxies    *vfolderservice.Registry
+	publicURL         string
 }
 
 // Complete fills the defaults and validates the options.
@@ -138,6 +143,10 @@ func (o Options) Complete() (Completed, error) {
 	if err != nil {
 		return Completed{}, err
 	}
+	publicURL, err := checkPublicURL(o.PublicURL)
+	if err != nil {
+		return Completed{}, err
+	}
 	pg, err := o.Postgres.Complete()
 	if err != nil {
 		return Completed{}, err
@@ -159,6 +168,7 @@ func (o Options) Complete() (Completed, error) {
 		secrets:           secrets,
 		metrics:           metrics,
 		storageProxies:    proxies,
+		publicURL:         publicURL,
 	}, nil
 }
 
@@ -198,6 +208,8 @@ type Server struct {
 	addr     string
 	// storageProxies are the Storage Proxies a file token is issued for.
 	storageProxies *vfolderservice.Registry
+	// publicURL is the public address of the API server, empty when not configured.
+	publicURL string
 
 	mu      sync.Mutex
 	ln      net.Listener
@@ -228,6 +240,7 @@ func New(ctx context.Context, c Completed) (*Server, error) {
 		metrics:           c.metrics,
 		registry:          containerregistryservice.New(containerregistryservice.Options{}),
 		storageProxies:    c.storageProxies,
+		publicURL:         c.publicURL,
 		http:              &http.Server{ReadHeaderTimeout: c.readHeaderTimeout},
 		addr:              c.listenAddr,
 	}, nil
@@ -284,6 +297,7 @@ func (s *Server) Start(ctx context.Context) error {
 		secrets: s.secrets, metrics: s.metrics,
 		storageProxies: s.storageProxies,
 		registry:       s.registry,
+		publicURL:      s.publicURL,
 	})
 	if err != nil {
 		return fmt.Errorf("build the stores: %w", err)

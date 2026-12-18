@@ -74,6 +74,8 @@ type storeDeps struct {
 	registry registryclient.Client
 	// storageProxies are the Storage Proxies a file token is issued for.
 	storageProxies *vfolderservice.Registry
+	// publicURL is the public address of the API server, empty when not configured.
+	publicURL string
 	// domain, history and entityExt are set by newStores before the slots are built.
 	domain    *domainstore.Store
 	history   *historystore.Store
