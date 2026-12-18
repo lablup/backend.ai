@@ -24,8 +24,10 @@ type Ops interface {
 	// Logout revokes the login session of the session cookie. It returns the address that ends
 	// the session at the IdP, empty when there is none.
 	Logout(ctx context.Context, session string) (string, error)
-	// EnrollTOTP begins the enrollment of a TOTP key for the acting user and returns the key.
-	EnrollTOTP(ctx context.Context) (login.TOTPEnrollment, error)
+	// EnrollTOTP begins the enrollment of a TOTP key for the acting user and returns the key. The
+	// current password is required for a user that has one and not accepted for a user that has
+	// none.
+	EnrollTOTP(ctx context.Context, password *string) (login.TOTPEnrollment, error)
 	// ActivateTOTP activates the key the acting user began with a code of it.
 	ActivateTOTP(ctx context.Context, code string) error
 	// DisableTOTP removes the key of the acting user with a code of it.

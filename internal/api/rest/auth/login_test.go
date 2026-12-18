@@ -20,19 +20,20 @@ import (
 
 // fakeOps answers each operation with the value the test sets and records what it was given.
 type fakeOps struct {
-	options  []login.Option
-	slug     *string
-	result   login.Result
-	err      error
-	logout   string
-	gotInput login.Input
-	gotCont  login.ContinueInput
-	gotStart string
-	gotSess  string
-	gotEmail string
-	enroll   login.TOTPEnrollment
-	gotCode  string
-	gotCalls []string
+	options     []login.Option
+	slug        *string
+	result      login.Result
+	err         error
+	logout      string
+	gotInput    login.Input
+	gotCont     login.ContinueInput
+	gotStart    string
+	gotSess     string
+	gotEmail    string
+	enroll      login.TOTPEnrollment
+	gotCode     string
+	gotPassword *string
+	gotCalls    []string
 }
 
 func (f *fakeOps) LoginOptions(context.Context) ([]login.Option, error) { return f.options, f.err }
@@ -57,7 +58,8 @@ func (f *fakeOps) State(_ context.Context, start string) (login.Result, error) {
 	return f.result, f.err
 }
 
-func (f *fakeOps) EnrollTOTP(context.Context) (login.TOTPEnrollment, error) {
+func (f *fakeOps) EnrollTOTP(_ context.Context, password *string) (login.TOTPEnrollment, error) {
+	f.gotPassword = password
 	f.gotCalls = append(f.gotCalls, "enroll")
 	return f.enroll, f.err
 }
@@ -283,6 +285,15 @@ func TestTheTOTPRoutesCallTheOpsOfTheActingUser(t *testing.T) {
 	rec := post(ops, "/totp/enroll", "")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"secret":"KEY"`) {
 		t.Fatalf("enroll: status = %d: %s", rec.Code, rec.Body)
+	}
+	if ops.gotPassword != nil {
+		t.Errorf("an enroll with no body sent the password %q", *ops.gotPassword)
+	}
+	if rec = post(ops, "/totp/enroll", `{"password":"secret"}`); rec.Code != http.StatusOK || ops.gotPassword == nil || *ops.gotPassword != "secret" {
+		t.Fatalf("enroll with a password: status = %d, password = %v: %s", rec.Code, ops.gotPassword, rec.Body)
+	}
+	if rec = post(ops, "/totp/enroll", `{"password":""}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("an empty password: status = %d", rec.Code)
 	}
 	rec = post(ops, "/totp/activate", `{"code":"123456"}`)
 	if rec.Code != http.StatusOK || ops.gotCode != "123456" || !strings.Contains(rec.Body.String(), `"activated":true`) {

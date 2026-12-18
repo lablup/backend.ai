@@ -74,8 +74,9 @@ func (r instanceByID) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) (f
 	return found[login.Instance]{v: instanceOf(rows[0]), ok: true}, nil
 }
 
-// UserByName reads the user whose email or username is name, compared as it is stored. The email
-// wins when two users match.
+// UserByName reads the user a name stands for (login.PickUser): the email or the username as it
+// is stored, else the one user whose email is the name in lower case. A name that two users match
+// in lower case only is no user.
 func (s *Store) UserByName(ctx context.Context, name string) (login.Facts, bool, error) {
 	r, err := read(ctx, s, "read a user by name", userByName{s: s, name: name})
 	return r.v, r.ok, err
@@ -92,7 +93,12 @@ func (r userByName) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) (fou
 	if err != nil || len(rows) == 0 {
 		return found[login.Facts]{}, err
 	}
-	return found[login.Facts]{v: factsOf(rows[0]), ok: true}, nil
+	candidates := make([]login.Candidate, len(rows))
+	for i, row := range rows {
+		candidates[i] = candidateOf(row)
+	}
+	facts, ok := login.PickUser(candidates)
+	return found[login.Facts]{v: facts, ok: ok}, nil
 }
 
 // UserByID reads a user.

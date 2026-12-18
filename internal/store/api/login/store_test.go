@@ -166,6 +166,56 @@ func TestTheEmailOfTheSameCaseWinsOverAnotherCase(t *testing.T) {
 	}
 }
 
+func TestAnExactUsernameOrEmailWinsOverTheEmailInAnotherCase(t *testing.T) {
+	s, pool := newStore(t)
+	lower := unique()
+	upper := strings.ToUpper(lower)
+	lowerID := insertUser(t, pool, lower, nil)
+	upperID := insertUser(t, pool, upper, nil)
+	// A username that is the email of another user in another case: the username wins.
+	named := insertUser(t, pool, unique(), nil)
+	exec(t, pool, `UPDATE users SET username = $2 WHERE id = $1`, named.UUID(), "Mixed"+lower+"@example.com")
+	for key, want := range map[string]entity.UserID{
+		lower + "@example.com":           lowerID,
+		upper + "@example.com":           upperID,
+		"Mixed" + lower + "@example.com": named,
+	} {
+		f, ok, err := s.UserByName(t.Context(), key)
+		if err != nil || !ok || f.ID != want {
+			t.Errorf("UserByName(%q) = %+v, %v, %v; want %v", key, f, ok, err, want)
+		}
+	}
+	// The username of a user and the email of another one that match in lower case: the username
+	// is exact, so it wins over the email in another case.
+	other := unique()
+	otherID := insertUser(t, pool, other, nil)
+	exec(t, pool, `UPDATE users SET email = $2 WHERE id = $1`, otherID.UUID(), "x"+other+"@example.com")
+	holder := insertUser(t, pool, unique(), nil)
+	exec(t, pool, `UPDATE users SET username = $2 WHERE id = $1`, holder.UUID(), "X"+other+"@example.com")
+	f, ok, err := s.UserByName(t.Context(), "X"+other+"@example.com")
+	if err != nil || !ok || f.ID != holder {
+		t.Errorf("the username holder = %+v, %v, %v; want %v", f, ok, err, holder)
+	}
+}
+
+func TestANameThatTwoEmailsMatchInAnotherCaseIsNoUser(t *testing.T) {
+	s, pool := newStore(t)
+	lower := "ab" + unique()
+	insertUser(t, pool, lower, nil)
+	insertUser(t, pool, strings.ToUpper(lower), nil)
+	// A third spelling matches both emails in lower case only: ambiguous, as no user.
+	third := "Ab" + lower[2:] + "@example.com"
+	if f, ok, err := s.UserByName(t.Context(), third); err != nil || ok {
+		t.Errorf("UserByName(%q) = %+v, %v, %v; want no user", third, f, ok, err)
+	}
+	// One user whose email matches in lower case only is that user.
+	single := unique()
+	id := insertUser(t, pool, single, nil)
+	if f, ok, err := s.UserByName(t.Context(), strings.ToUpper(single)+"@example.com"); err != nil || !ok || f.ID != id {
+		t.Errorf("the one user = %+v, %v, %v; want %v", f, ok, err, id)
+	}
+}
+
 func TestTheInstancesAreTheEnabledOnesInRankOrder(t *testing.T) {
 	s, _ := newStore(t)
 	inst := provider(t, s)

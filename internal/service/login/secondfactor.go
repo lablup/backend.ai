@@ -22,7 +22,9 @@ func (f *Flow) secondFactorBlocked(ctx context.Context, p pending) error {
 		return internal(p.op, err)
 	}
 	if blocked {
-		f.writeHistory(ctx, login.History{UserID: p.facts.ID, DomainID: p.facts.DomainID, Result: login.HistoryBlocked, FailReason: "second factor", ClientIP: clientIPPtr(ctx)})
+		if !p.selfService {
+			f.writeHistory(ctx, login.History{UserID: p.facts.ID, DomainID: p.facts.DomainID, Result: login.HistoryBlocked, FailReason: "second factor", ClientIP: clientIPPtr(ctx)})
+		}
 		return errcode.NewSystem(login.ErrorDomain, p.op, errcode.TooManyRequests).WithMsg("the login is blocked after too many failures")
 	}
 	return nil
@@ -33,7 +35,9 @@ func (f *Flow) countSecondFactorFailure(ctx context.Context, p pending) {
 	if err := f.d.Failures.Record(ctx, loginfailure.SecondFactorKey(p.facts.ID, clientIP(ctx))); err != nil {
 		slog.WarnContext(ctx, "count a failed second factor", "error", err)
 	}
-	f.writeHistory(ctx, login.History{UserID: p.facts.ID, DomainID: p.facts.DomainID, Result: login.HistoryInvalidCredentials, FailReason: "second factor", ClientIP: clientIPPtr(ctx)})
+	if !p.selfService {
+		f.writeHistory(ctx, login.History{UserID: p.facts.ID, DomainID: p.facts.DomainID, Result: login.HistoryInvalidCredentials, FailReason: "second factor", ClientIP: clientIPPtr(ctx)})
+	}
 }
 
 func (f *Flow) clearSecondFactorFailures(ctx context.Context, p pending) {
@@ -89,33 +93,19 @@ func (f *Flow) verifySecondFactor(ctx context.Context, p pending, ch login.Chall
 	case login.TOTPWrongCode:
 		f.countSecondFactorFailure(ctx, p)
 		return wrongCode(p.op)
-	case login.TOTPWrongState:
+	case login.TOTPWrongPassword, login.TOTPWrongState:
 	}
 	// The user enrolled since the step was issued, or no longer has a key.
 	return login.InvalidChallenge(p.op)
 }
 
-// selfActor is the acting user of a request on its own TOTP: a user that acts as itself.
-func selfActor(ctx context.Context, op errcode.Operation) (requestctx.ActorUser, error) {
-	a, ok := requestctx.ActorFrom(ctx)
-	if !ok || a.Kind != requestctx.ActorKindUser {
-		return requestctx.ActorUser{}, errcode.NewSystem(login.ErrorDomain, op, errcode.Unauthorized).WithMsg("no acting user")
-	}
-	if a.Requester.ID != a.ActedAs.ID {
-		return requestctx.ActorUser{}, errcode.NewSystem(login.ErrorDomain, op, errcode.Forbidden).WithMsg("the TOTP key is changed by the user itself")
-	}
-	return a.ActedAs, nil
-}
-
 // EnrollTOTP begins the enrollment of a TOTP key for the acting user: it stores a new key that
-// is not active and returns it. A key that was begun and not activated is replaced. A user that
-// activated a key is a Conflict.
-func (f *Flow) EnrollTOTP(ctx context.Context) (login.TOTPEnrollment, error) {
+// is not active and returns it. The current password is required for a user that has one and not
+// accepted for a user that has none (InvalidInput). A key that was begun and not activated is
+// replaced. A user that activated a key is a Conflict.
+func (f *Flow) EnrollTOTP(ctx context.Context, password *string) (login.TOTPEnrollment, error) {
 	const op = errcode.Create
-	actor, err := selfActor(ctx, op)
-	if err != nil {
-		return login.TOTPEnrollment{}, err
-	}
+	actor, _ := requestctx.ActingUser(ctx)
 	facts, found, err := f.d.Store.UserByID(ctx, actor.ID)
 	if err != nil {
 		return login.TOTPEnrollment{}, internal(op, err)
@@ -127,14 +117,18 @@ func (f *Flow) EnrollTOTP(ctx context.Context) (login.TOTPEnrollment, error) {
 	if err != nil {
 		return login.TOTPEnrollment{}, internal(op, err)
 	}
-	verdict, err := f.d.Store.BeginTOTP(ctx, actor.ID, key)
+	verdict, err := f.d.Store.BeginTOTP(ctx, login.TOTPBegin{User: actor.ID, Key: key, Password: password})
 	if err != nil {
-		return login.TOTPEnrollment{}, internal(op, err)
+		return login.TOTPEnrollment{}, err
 	}
-	if verdict != login.TOTPAccepted {
-		return login.TOTPEnrollment{}, errcode.NewSystem(login.ErrorDomain, op, errcode.Conflict).WithMsg("the TOTP key is activated already")
+	switch verdict {
+	case login.TOTPAccepted:
+		return login.NewTOTPEnrollment(key, facts.Email), nil
+	case login.TOTPWrongPassword:
+		return login.TOTPEnrollment{}, errcode.NewSystem(login.ErrorDomain, op, errcode.InvalidInput).WithMsg("the current password is wrong, is missing, or the user has no password")
+	case login.TOTPWrongCode, login.TOTPWrongState:
 	}
-	return login.NewTOTPEnrollment(key, facts.Email), nil
+	return login.TOTPEnrollment{}, errcode.NewSystem(login.ErrorDomain, op, errcode.Conflict).WithMsg("the TOTP key is activated already")
 }
 
 // ActivateTOTP activates the key the acting user began with a code of it.
@@ -157,10 +151,7 @@ type totpChange struct {
 
 func (f *Flow) changeTOTP(ctx context.Context, c totpChange, code string) error {
 	op := c.op
-	actor, err := selfActor(ctx, op)
-	if err != nil {
-		return err
-	}
+	actor, _ := requestctx.ActingUser(ctx)
 	facts, found, err := f.d.Store.UserByID(ctx, actor.ID)
 	if err != nil {
 		return internal(op, err)
@@ -168,13 +159,13 @@ func (f *Flow) changeTOTP(ctx context.Context, c totpChange, code string) error 
 	if !found {
 		return login.Unauthorized(op)
 	}
-	p := pending{op: op, facts: facts}
+	p := pending{op: op, facts: facts, selfService: true}
 	if err := f.secondFactorBlocked(ctx, p); err != nil {
 		return err
 	}
 	verdict, err := f.d.Store.ChangeTOTP(ctx, login.TOTPVerification{User: actor.ID, Mode: c.mode, Code: code, Now: f.now()})
 	if err != nil {
-		return internal(op, err)
+		return err
 	}
 	switch verdict {
 	case login.TOTPAccepted:
@@ -184,7 +175,7 @@ func (f *Flow) changeTOTP(ctx context.Context, c totpChange, code string) error 
 		f.countSecondFactorFailure(ctx, p)
 		// A user with a session is not logged out by a wrong code, so it is not a 401.
 		return errcode.NewSystem(login.ErrorDomain, op, errcode.InvalidInput).WithMsg("the one-time code is not valid")
-	case login.TOTPWrongState:
+	case login.TOTPWrongPassword, login.TOTPWrongState:
 	}
 	return errcode.NewSystem(login.ErrorDomain, op, errcode.Conflict).WithMsg(c.wrongState)
 }

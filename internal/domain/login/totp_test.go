@@ -1,7 +1,10 @@
 package login_test
 
 import (
+	"crypto/pbkdf2"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"net/url"
 	"testing"
@@ -178,4 +181,36 @@ func TestDecideAppliesTheRuleOfTheMode(t *testing.T) {
 			t.Errorf("%s: change = %+v", tc.name, change)
 		}
 	}
+}
+
+func TestTheStartOfAnEnrollmentTakesThePasswordOfAUserThatHasOne(t *testing.T) {
+	hash := "pbkdf2_sha256$1$" + hex.EncodeToString([]byte("salt")) + "$" + hex.EncodeToString(mustPBKDF2(t, "secret", []byte("salt")))
+	right, wrong := "secret", "wrong"
+	for _, tc := range []struct {
+		name  string
+		state login.TOTPState
+		pw    *string
+		want  login.TOTPVerdict
+	}{
+		{"the right password", login.TOTPState{PasswordHash: &hash}, &right, login.TOTPAccepted},
+		{"a wrong password", login.TOTPState{PasswordHash: &hash}, &wrong, login.TOTPWrongPassword},
+		{"no password for a user that has one", login.TOTPState{PasswordHash: &hash}, nil, login.TOTPWrongPassword},
+		{"a password for a user that has none", login.TOTPState{}, &right, login.TOTPWrongPassword},
+		{"no password for a user that has none", login.TOTPState{}, nil, login.TOTPAccepted},
+		{"a user that activated a key", login.TOTPState{PasswordHash: &hash, Activated: true}, &right, login.TOTPWrongState},
+		{"a wrong password of a user that activated a key", login.TOTPState{PasswordHash: &hash, Activated: true}, &wrong, login.TOTPWrongPassword},
+	} {
+		if got := (login.TOTPBegin{Password: tc.pw}).Decide(tc.state); got != tc.want {
+			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func mustPBKDF2(t *testing.T, plain string, salt []byte) []byte {
+	t.Helper()
+	key, err := pbkdf2.Key(sha256.New, plain, salt, 1, sha256.Size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key
 }

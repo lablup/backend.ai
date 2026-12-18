@@ -8,8 +8,10 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/login"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	"github.com/lablup/backend.ai/internal/store/api/login/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
@@ -21,6 +23,15 @@ type refusal struct{ verdict login.TOTPVerdict }
 
 func (r refusal) Error() string { return "the TOTP change is refused: " + string(r.verdict) }
 
+// denyActingAs refuses a request that runs as another user than its requester: the TOTP key of a
+// user is changed by the user itself. It is the entry of the writes, before anything is read.
+func denyActingAs(ctx context.Context, op errcode.Operation) error {
+	if a, ok := requestctx.ActorFrom(ctx); ok && a.Kind == requestctx.ActorKindUser && a.Requester.ID != a.ActedAs.ID {
+		return errcode.NewSystem(login.ErrorDomain, op, errcode.Forbidden).WithMsg("the TOTP key is changed by the user itself")
+	}
+	return nil
+}
+
 // totpState reads the TOTP state of a user in the transaction, with the row locked. The bool is
 // false when the user does not exist.
 func (s *Store) totpState(ctx context.Context, tx pgx.Tx, user entity.UserID) (login.TOTPState, bool, error) {
@@ -30,6 +41,9 @@ func (s *Store) totpState(ctx context.Context, tx pgx.Tx, user entity.UserID) (l
 	}
 	row := rows[0]
 	state := login.TOTPState{Activated: row.TotpActivated}
+	if row.Password.Valid {
+		state.PasswordHash = &row.Password.String
+	}
 	if row.TotpKey.Valid {
 		if state.Key, err = s.totpKey.Decrypt(ctx, row.TotpKey.String); err != nil {
 			return login.TOTPState{}, false, fmt.Errorf("read the TOTP key: %w", err)
@@ -119,41 +133,47 @@ func (w verifyLoginTOTP) Record(verdict login.TOTPVerdict) pipeline.LoginRecord 
 }
 
 // BeginTOTP stores a new key that is not activated for the acting user, as a pipeline.Write with
-// the UPDATE of the user. A key that was begun and not activated is replaced. A user that
-// activated a key already gets login.TOTPWrongState and nothing is written.
-func (s *Store) BeginTOTP(ctx context.Context, user entity.UserID, key string) (login.TOTPVerdict, error) {
-	w := &beginTOTP{s: s, user: user, key: key}
+// the UPDATE of the user, after login.TOTPBegin.Decide accepted the current password. A key that
+// was begun and not activated is replaced. A request that acts as another user is Forbidden.
+func (s *Store) BeginTOTP(ctx context.Context, b login.TOTPBegin) (login.TOTPVerdict, error) {
+	if err := denyActingAs(ctx, errcode.Create); err != nil {
+		return "", err
+	}
+	w := &beginTOTP{s: s, b: b}
 	v, err := pipeline.Write(ctx, s.env, w)
 	return w.result(v, err)
 }
 
 type beginTOTP struct {
 	s       *Store
-	user    entity.UserID
-	key     string
+	b       login.TOTPBegin
 	refused login.TOTPVerdict
 }
 
 func (w *beginTOTP) Requirement() rbac.Requirement {
-	return rbac.SingleRequirement{Op: login.BeginTOTPOperation(), ID: w.user.Runtime()}
+	return rbac.SingleRequirement{Op: login.EnrollTOTPOperation(), ID: w.b.User.Runtime()}
 }
 
 func (*beginTOTP) AuditDetail() string { return "TOTP key" }
 
 func (w *beginTOTP) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (login.TOTPVerdict, error) {
-	state, found, err := w.s.totpState(ctx, tx, w.user)
+	state, found, err := w.s.totpState(ctx, tx, w.b.User)
 	if err != nil {
 		return "", err
 	}
-	if !found || state.Activated {
+	if !found {
 		w.refused = login.TOTPWrongState
 		return "", refusal{verdict: w.refused}
 	}
-	stored, err := w.s.totpKey.Encrypt(ctx, w.key)
+	if verdict := w.b.Decide(state); verdict != login.TOTPAccepted {
+		w.refused = verdict
+		return "", refusal{verdict: verdict}
+	}
+	stored, err := w.s.totpKey.Encrypt(ctx, w.b.Key)
 	if err != nil {
 		return "", fmt.Errorf("encrypt the TOTP key: %w", err)
 	}
-	if err := w.s.q.SetLoginUserTOTPKey(ctx, tx, sqlgen.SetLoginUserTOTPKeyParams{ID: w.user, Key: pgtype.Text{String: stored, Valid: true}}); err != nil {
+	if err := w.s.q.SetLoginUserTOTPKey(ctx, tx, sqlgen.SetLoginUserTOTPKeyParams{ID: w.b.User, Key: pgtype.Text{String: stored, Valid: true}}); err != nil {
 		return "", err
 	}
 	return login.TOTPAccepted, nil
@@ -162,9 +182,13 @@ func (w *beginTOTP) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (l
 // ChangeTOTP checks the code of the acting user and activates the key it began (TOTPActivate) or
 // removes the key it activated (TOTPDisable), as a pipeline.Write with the UPDATE of the user.
 // A code that does not match or a user in another state gets the verdict and nothing is written.
+// A request that acts as another user is Forbidden.
 func (s *Store) ChangeTOTP(ctx context.Context, v login.TOTPVerification) (login.TOTPVerdict, error) {
 	if v.Mode != login.TOTPActivate && v.Mode != login.TOTPDisable {
 		return "", fmt.Errorf("login store: the TOTP mode %q is not a self-service mode", v.Mode)
+	}
+	if err := denyActingAs(ctx, errcode.Update); err != nil {
+		return "", err
 	}
 	w := &changeTOTP{s: s, v: v}
 	got, err := pipeline.Write(ctx, s.env, w)

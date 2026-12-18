@@ -289,6 +289,9 @@ type pending struct {
 	startHash   []byte
 	newPassword *string
 	endSessions []entity.LoginSessionID
+	// selfService marks a request of a user on its own TOTP key, which is no login: its failures
+	// are counted and blocked, and no login_history row is written.
+	selfService bool
 }
 
 // advance takes a login one step: a step that asks the user, or the session.

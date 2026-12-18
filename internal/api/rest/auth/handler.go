@@ -190,9 +190,14 @@ func (h *Handler) Logout(ctx context.Context, _ gen.LogoutRequestObject) (gen.Lo
 	return gen.Logout200JSONResponse{Body: gen.LogoutResult{LogoutUrl: logoutURL}}, nil
 }
 
-// EnrollTotp begins the enrollment of a TOTP key for the acting user.
-func (h *Handler) EnrollTotp(ctx context.Context, _ gen.EnrollTotpRequestObject) (gen.EnrollTotpResponseObject, error) {
-	e, err := h.ops.EnrollTOTP(ctx)
+// EnrollTotp begins the enrollment of a TOTP key for the acting user, who sends its current password
+// when it has one.
+func (h *Handler) EnrollTotp(ctx context.Context, request gen.EnrollTotpRequestObject) (gen.EnrollTotpResponseObject, error) {
+	var password *string
+	if request.Body != nil {
+		password = request.Body.Password
+	}
+	e, err := h.ops.EnrollTOTP(ctx, password)
 	if err != nil {
 		return nil, err
 	}

@@ -68,15 +68,13 @@ core 는 사용자 조회, 연결, 생성, 2단계, 세션, 실패 제한, 이�
 | `POST /v2/auth/redirect/{slug}/start`, `GET, POST .../callback` | redirect 방식. IdP 에는 인스턴스별 callback 을 등록 |
 | `POST /v2/auth/logout`, `.../redirect/{slug}/backchannel-logout` | 세션 취소. 응답에 IdP 로그아웃 주소 |
 
-| 항목 | 규칙 |
+#### 본인의 TOTP 관리 (세션이나 token)
+
+| API | 규칙 |
 |---|---|
-| 완료 status | `authenticated`: 세션 쿠키 발급, 외부 세션 참조를 세션에 저장 |
-| 단계 status | `second_factor_*`, `input_required`, `password_change_required`, `link_required`, `session_limit` |
-| challenge | 기본 5분(`Options`), 1회용, 시작한 브라우저의 로그인 시작 쿠키와 함께 온 요청만 받음 |
-| callback | 출처 확인에서 제외하고 state 와 로그인 시작 쿠키로 확인. 로그인 후 이동 주소는 WebUI 와 같은 출처만 |
-| 비밀번호 변경 | password 방식 로그인에서 `users.need_password_change` 가 참이면 `password_change_required` |
-| 2단계 | 인스턴스 설정이나 사용자의 TOTP 등록이면 요구. IdP ACR 이 인스턴스 허용 목록에 있으면 둘 다 생략 |
-| 실패 | problem 형식. 틀림과 없는 사용자는 같은 401, 거부 403, 차단 429, 외부 불통 502 |
+| `POST /v2/auth/totp/enroll` | 등록을 시작하고 활성이 아닌 key(`secret`, `uri`)를 반환. 현재 비밀번호(`password`)를 받음. 비밀번호가 있는 사용자는 필수이고 틀리면 400, 없는 사용자는 보내지 않음. 활성 key 가 있으면 409 |
+| `POST /v2/auth/totp/activate` | 시작한 key 를 코드(`code`)로 활성화. 시작한 key 가 없거나 이미 활성이면 409 |
+| `POST /v2/auth/totp/disable` | 활성 key 를 코드(`code`)로 제거. 활성 key 가 없으면 409 |
 
 ### 외부 신원과 사용자 생성
 

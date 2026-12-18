@@ -292,10 +292,11 @@ func (w *world) actor(id entity.UserID) context.Context {
 }
 
 func TestTheActingUserEnrollsActivatesAndDisablesItsKey(t *testing.T) {
+	password := "secret"
 	w := newWorld(t)
 	id := w.addUser(t, "alice", "secret", nil)
 	ctx := w.actor(id)
-	enrollment, err := w.flow.EnrollTOTP(ctx)
+	enrollment, err := w.flow.EnrollTOTP(ctx, &password)
 	if err != nil || enrollment.Secret == "" || enrollment.URI == "" {
 		t.Fatalf("enroll = %+v, %v", enrollment, err)
 	}
@@ -312,7 +313,7 @@ func TestTheActingUserEnrollsActivatesAndDisablesItsKey(t *testing.T) {
 	if err := w.flow.ActivateTOTP(ctx, w.code(t, enrollment.Secret)); err != nil {
 		t.Fatalf("activate: %v", err)
 	}
-	if _, err := w.flow.EnrollTOTP(ctx); kindOf(t, err) != errcode.Conflict {
+	if _, err := w.flow.EnrollTOTP(ctx, &password); kindOf(t, err) != errcode.Conflict {
 		t.Errorf("enroll after the activation: kind = %q (%v)", kindOf(t, err), err)
 	}
 	if err := w.flow.ActivateTOTP(ctx, w.code(t, enrollment.Secret)); kindOf(t, err) != errcode.Conflict {
@@ -337,11 +338,59 @@ func TestTheActingUserEnrollsActivatesAndDisablesItsKey(t *testing.T) {
 	}
 }
 
+func TestTheEnrollmentTakesTheCurrentPasswordOfAUserThatHasOne(t *testing.T) {
+	w := newWorld(t)
+	id := w.addUser(t, "alice", "secret", nil)
+	noPassword := w.addUser(t, "carol", "secret", func(f *login.Facts) { f.PasswordHash = nil })
+	right, wrong, empty := "secret", "wrong", ""
+	for _, tc := range []struct {
+		name     string
+		user     entity.UserID
+		password *string
+		want     errcode.Kind
+	}{
+		{"a wrong password", id, &wrong, errcode.InvalidInput},
+		{"an empty password", id, &empty, errcode.InvalidInput},
+		{"no password", id, nil, errcode.InvalidInput},
+		{"a password for a user that has none", noPassword, &right, errcode.InvalidInput},
+	} {
+		if _, err := w.flow.EnrollTOTP(w.actor(tc.user), tc.password); kindOf(t, err) != tc.want {
+			t.Errorf("%s: kind = %q (%v), want %q", tc.name, kindOf(t, err), err, tc.want)
+		}
+		if st := w.store.totp[tc.user]; st != nil {
+			t.Errorf("%s: a key was stored: %+v", tc.name, st)
+		}
+	}
+	if _, err := w.flow.EnrollTOTP(w.actor(id), &right); err != nil {
+		t.Errorf("the right password: %v", err)
+	}
+	if _, err := w.flow.EnrollTOTP(w.actor(noPassword), nil); err != nil {
+		t.Errorf("a user with no password and none sent: %v", err)
+	}
+}
+
+func TestTheSelfServiceWritesNoLoginHistory(t *testing.T) {
+	w := newWorld(t)
+	id := w.enrolledUser(t, "alice", nil)
+	ctx := w.actor(id)
+	before := len(w.store.history)
+	for range failureLimit {
+		_ = w.flow.DisableTOTP(ctx, "000000")
+	}
+	if err := w.flow.DisableTOTP(ctx, "000000"); kindOf(t, err) != errcode.TooManyRequests {
+		t.Fatalf("over the limit: kind = %q (%v)", kindOf(t, err), err)
+	}
+	if got := len(w.store.history); got != before {
+		t.Errorf("history rows = %d, want %d: the self-service failures are no login failures", got, before)
+	}
+}
+
 func TestTheTOTPOfAUserIsChangedByTheUserItself(t *testing.T) {
+	password := "secret"
 	w := newWorld(t)
 	id := w.addUser(t, "alice", "secret", nil)
 	other := w.addUser(t, "bob", "secret", nil)
-	if _, err := w.flow.EnrollTOTP(w.ctx()); kindOf(t, err) != errcode.Unauthorized {
+	if _, err := w.flow.EnrollTOTP(w.ctx(), &password); kindOf(t, err) != errcode.Unauthorized {
 		t.Errorf("no actor: kind = %q (%v)", kindOf(t, err), err)
 	}
 	actor := requestctx.ActorUser{ID: id, Role: rbac.User}
@@ -355,7 +404,7 @@ func TestTheTOTPOfAUserIsChangedByTheUserItself(t *testing.T) {
 			t.Errorf("%s on behalf of another user: kind = %q (%v)", name, kindOf(t, err), err)
 		}
 	}
-	if _, err := w.flow.EnrollTOTP(ctx); kindOf(t, err) != errcode.Forbidden {
+	if _, err := w.flow.EnrollTOTP(ctx, &password); kindOf(t, err) != errcode.Forbidden {
 		t.Errorf("enroll on behalf of another user: kind = %q (%v)", kindOf(t, err), err)
 	}
 }

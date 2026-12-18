@@ -14,17 +14,20 @@ SELECT id, slug, name, kind, enabled, require_second_factor, allowed_acrs, email
 FROM auth_providers
 WHERE id = @id;
 
--- The email is compared in lower case (`ix_users_lower_email`). A name that is the exact email of
--- one user and the case-folded email of another is the exact one; the email is preferred over the
--- username when a name is the email of one user and the username of another.
+-- The candidates of a name: the user whose email or username is the name as it is, and the users
+-- whose email is the name in lower case (`ix_users_lower_email`; `uq_users_email` is on the exact
+-- value, so two users can differ in case only). `login.PickUser` picks one: an exact email, else an
+-- exact username, else the one user of the lower case email, and none when two match. At most 3
+-- rows are read: the exact ones come first, so 2 rows tell the ambiguity.
 -- name: LookupLoginUserByName :many
 SELECT u.id, u.domain_id, u.email, u.role, u.password, u.is_active AS active, (u.state = 'ready') AS ready, u.email_verified,
-       u.need_password_change, u.totp_activated, p.max_concurrent_logins
+       u.need_password_change, u.totp_activated, p.max_concurrent_logins,
+       (u.email = @name) AS exact_email, (u.username = @name) AS exact_username
 FROM users u
 LEFT JOIN resource_policies p ON p.id = u.resource_policy_id
-WHERE lower(u.email) = lower(@name) OR u.username = @name
-ORDER BY (u.email = @name) DESC, (lower(u.email) = lower(@name)) DESC, u.id
-LIMIT 1;
+WHERE u.email = @name OR u.username = @name OR lower(u.email) = lower(@name)
+ORDER BY (u.email = @name) DESC, (u.username = @name) DESC, u.id
+LIMIT 3;
 
 -- name: LookupLoginUserByID :many
 SELECT u.id, u.domain_id, u.email, u.role, u.password, u.is_active AS active, (u.state = 'ready') AS ready, u.email_verified,
@@ -79,7 +82,7 @@ FOR NO KEY UPDATE OF u;
 
 -- The TOTP state of a user, locked as the end of a login locks the user.
 -- name: LockLoginUserTOTP :many
-SELECT totp_activated, totp_key, totp_last_step
+SELECT totp_activated, totp_key, totp_last_step, password
 FROM users
 WHERE id = @id
 FOR NO KEY UPDATE;

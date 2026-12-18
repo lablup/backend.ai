@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"time"
 
@@ -314,6 +315,12 @@ type TotpCodeInput struct {
 	Code string `json:"code" validate:"min=1,max=32"`
 }
 
+// TotpEnrollInput Input of the start of a TOTP enrollment.
+type TotpEnrollInput struct {
+	// Password The current password of the user, 1 to 1024 characters. Required for a user that has a password; a user with no password (an external login method only) sends none.
+	Password *string `json:"password,omitempty" validate:"omitnil,min=1,max=1024"`
+}
+
 // TotpEnrollment A TOTP key to enroll.
 type TotpEnrollment struct {
 	// Secret The key in base32.
@@ -368,6 +375,9 @@ type ActivateTotpJSONRequestBody = TotpCodeInput
 // DisableTotpJSONRequestBody defines body for DisableTotp for application/json ContentType.
 type DisableTotpJSONRequestBody = TotpCodeInput
 
+// EnrollTotpJSONRequestBody defines body for EnrollTotp for application/json ContentType.
+type EnrollTotpJSONRequestBody = TotpEnrollInput
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// DiscoverLoginOption Pick the login method instance of an email domain. The answer does not depend on whether a user of the address exists. The request needs no login.
@@ -406,7 +416,7 @@ type ServerInterface interface {
 	// DisableTotp Remove the activated TOTP key of the acting user with a code of it. The failures count by the user and the client address, as the second factor of a login does.
 	// (POST /v2/auth/totp/disable)
 	DisableTotp(w http.ResponseWriter, r *http.Request)
-	// EnrollTotp Begin the enrollment of a TOTP key for the acting user. A key that was begun and not activated is replaced.
+	// EnrollTotp Begin the enrollment of a TOTP key for the acting user, who proves itself with its current password. A key that was begun and not activated is replaced.
 	// (POST /v2/auth/totp/enroll)
 	EnrollTotp(w http.ResponseWriter, r *http.Request)
 }
@@ -1758,6 +1768,7 @@ func (response DisableTotp429ApplicationProblemPlusJSONResponse) VisitDisableTot
 }
 
 type EnrollTotpRequestObject struct {
+	Body *EnrollTotpJSONRequestBody
 }
 
 type EnrollTotpResponseObject interface {
@@ -1774,6 +1785,20 @@ func (response EnrollTotp200JSONResponse) VisitEnrollTotpResponse(w http.Respons
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EnrollTotp400ApplicationProblemPlusJSONResponse Problem
+
+func (response EnrollTotp400ApplicationProblemPlusJSONResponse) VisitEnrollTotpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1858,7 +1883,7 @@ type StrictServerInterface interface {
 	// DisableTotp Remove the activated TOTP key of the acting user with a code of it. The failures count by the user and the client address, as the second factor of a login does.
 	// (POST /v2/auth/totp/disable)
 	DisableTotp(ctx context.Context, request DisableTotpRequestObject) (DisableTotpResponseObject, error)
-	// EnrollTotp Begin the enrollment of a TOTP key for the acting user. A key that was begun and not activated is replaced.
+	// EnrollTotp Begin the enrollment of a TOTP key for the acting user, who proves itself with its current password. A key that was begun and not activated is replaced.
 	// (POST /v2/auth/totp/enroll)
 	EnrollTotp(ctx context.Context, request EnrollTotpRequestObject) (EnrollTotpResponseObject, error)
 }
@@ -2269,6 +2294,16 @@ func (sh *strictHandler) DisableTotp(w http.ResponseWriter, r *http.Request) {
 // EnrollTotp operation middleware
 func (sh *strictHandler) EnrollTotp(w http.ResponseWriter, r *http.Request) {
 	var request EnrollTotpRequestObject
+
+	var body EnrollTotpJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.EnrollTotp(ctx, request.(EnrollTotpRequestObject))

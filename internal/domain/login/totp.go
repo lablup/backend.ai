@@ -184,6 +184,9 @@ const (
 	// TOTPWrongState: the user is not in the state the mode needs (it enrolled already, has not
 	// begun to enroll, or no longer exists).
 	TOTPWrongState TOTPVerdict = "wrong_state"
+	// TOTPWrongPassword: the current password of an enrollment is wrong, is missing for a user
+	// that has a password, or was sent for a user that has none.
+	TOTPWrongPassword TOTPVerdict = "wrong_password"
 )
 
 // TOTPState is what a verification reads of a user: whether it enrolled, its key and the last
@@ -193,6 +196,33 @@ type TOTPState struct {
 	// Key is empty for a user that has none.
 	Key      string
 	LastStep *int64
+	// PasswordHash is nil for a user that has no password.
+	PasswordHash *string
+}
+
+// TOTPBegin is the start of the enrollment of a key by the acting user.
+type TOTPBegin struct {
+	User entity.UserID
+	Key  string
+	// Password is the current password: required for a user that has a password, and not accepted
+	// for a user that has none.
+	Password *string
+}
+
+// Decide applies the rule of the start of an enrollment to the state of the user: the current
+// password, then a user that has not activated a key.
+func (b TOTPBegin) Decide(s TOTPState) TOTPVerdict {
+	if s.PasswordHash == nil {
+		if b.Password != nil {
+			return TOTPWrongPassword
+		}
+	} else if b.Password == nil || !VerifyPassword(*s.PasswordHash, *b.Password) {
+		return TOTPWrongPassword
+	}
+	if s.Activated {
+		return TOTPWrongState
+	}
+	return TOTPAccepted
 }
 
 // Decide applies the rule of the mode to the state of the user. It returns the verdict and, for an
@@ -242,8 +272,8 @@ func totpOperation(action string, code errcode.Operation) rbac.SingleOp {
 	}}
 }
 
-// BeginTOTPOperation is the start of an enrollment of the acting user: an update of the user.
-func BeginTOTPOperation() rbac.SingleOp { return totpOperation("create_user_totp", errcode.Create) }
+// EnrollTOTPOperation is the start of an enrollment of the acting user: an update of the user.
+func EnrollTOTPOperation() rbac.SingleOp { return totpOperation("enroll_user_totp", errcode.Create) }
 
 // ActivateTOTPOperation is the activation of the key of the acting user with a code: an update of
 // the user.
@@ -253,4 +283,4 @@ func ActivateTOTPOperation() rbac.SingleOp {
 
 // DisableTOTPOperation is the removal of the key of the acting user with a code: an update of the
 // user.
-func DisableTOTPOperation() rbac.SingleOp { return totpOperation("purge_user_totp", errcode.Purge) }
+func DisableTOTPOperation() rbac.SingleOp { return totpOperation("disable_user_totp", errcode.Purge) }

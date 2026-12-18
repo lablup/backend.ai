@@ -18,8 +18,9 @@
 //     code is checked in the transaction with the user row locked, by the rule of the domain
 //     (`login.TOTPVerification.Decide`), and the store writes what it decides. VerifyLoginTOTP is a
 //     pipeline.WriteAsLogin (the check at a login, and the enrollment of the key of a setup step with
-//     its audit entry). BeginTOTP and ChangeTOTP are pipeline.Write with the UPDATE of the user, for the
-//     acting user. The key of a setup step is `login_challenges.carry`, encrypted and tied to its row.
+//     its audit entry). BeginTOTP (after the current password) and ChangeTOTP are pipeline.Write with the
+//     UPDATE of the user, for the acting user; a request that acts as another user is Forbidden at
+//     their entry. The key of a setup step is `login_challenges.carry`, encrypted and tied to its row.
 //   - The client address of a history row and of a session summary goes through the masking policy
 //     of the login history.
 package loginstore

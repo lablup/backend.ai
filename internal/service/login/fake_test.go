@@ -16,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/authplugin/authplugintest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/login"
 	"github.com/lablup/backend.ai/internal/domain/loginfailure"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
@@ -288,17 +289,40 @@ func (s *fakeStore) VerifyLoginTOTP(_ context.Context, v login.TOTPVerification)
 	return s.applyTOTP(v), nil
 }
 
-func (s *fakeStore) BeginTOTP(_ context.Context, user entity.UserID, key string) (login.TOTPVerdict, error) {
+// denyActingAs is the refusal of the store for a request that acts as another user.
+func denyActingAs(ctx context.Context) error {
+	if a, ok := requestctx.ActorFrom(ctx); ok && a.Kind == requestctx.ActorKindUser && a.Requester.ID != a.ActedAs.ID {
+		return errcode.NewSystem(login.ErrorDomain, errcode.Update, errcode.Forbidden)
+	}
+	return nil
+}
+
+func (s *fakeStore) BeginTOTP(ctx context.Context, b login.TOTPBegin) (login.TOTPVerdict, error) {
+	if err := denyActingAs(ctx); err != nil {
+		return "", err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if state := s.totp[user]; state != nil && state.Activated {
-		return login.TOTPWrongState, nil
+	state := login.TOTPState{}
+	if have := s.totp[b.User]; have != nil {
+		state = *have
 	}
-	s.totp[user] = &login.TOTPState{Key: key}
+	for _, u := range s.users {
+		if u.facts.ID == b.User {
+			state.PasswordHash = u.facts.PasswordHash
+		}
+	}
+	if verdict := b.Decide(state); verdict != login.TOTPAccepted {
+		return verdict, nil
+	}
+	s.totp[b.User] = &login.TOTPState{Key: b.Key}
 	return login.TOTPAccepted, nil
 }
 
-func (s *fakeStore) ChangeTOTP(_ context.Context, v login.TOTPVerification) (login.TOTPVerdict, error) {
+func (s *fakeStore) ChangeTOTP(ctx context.Context, v login.TOTPVerification) (login.TOTPVerdict, error) {
+	if err := denyActingAs(ctx); err != nil {
+		return "", err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.applyTOTP(v), nil

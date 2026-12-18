@@ -519,7 +519,7 @@ func (q *Queries) LockLoginUserDomain(ctx context.Context, db DBTX, id entity.Us
 }
 
 const lockLoginUserTOTP = `-- name: LockLoginUserTOTP :many
-SELECT totp_activated, totp_key, totp_last_step
+SELECT totp_activated, totp_key, totp_last_step, password
 FROM users
 WHERE id = $1
 FOR NO KEY UPDATE
@@ -529,6 +529,7 @@ type LockLoginUserTOTPRow struct {
 	TotpActivated bool
 	TotpKey       pgtype.Text
 	TotpLastStep  pgtype.Int8
+	Password      pgtype.Text
 }
 
 // The TOTP state of a user, locked as the end of a login locks the user.
@@ -541,7 +542,12 @@ func (q *Queries) LockLoginUserTOTP(ctx context.Context, db DBTX, id entity.User
 	items := []LockLoginUserTOTPRow{}
 	for rows.Next() {
 		var i LockLoginUserTOTPRow
-		if err := rows.Scan(&i.TotpActivated, &i.TotpKey, &i.TotpLastStep); err != nil {
+		if err := rows.Scan(
+			&i.TotpActivated,
+			&i.TotpKey,
+			&i.TotpLastStep,
+			&i.Password,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -758,12 +764,13 @@ func (q *Queries) LookupLoginUserByID(ctx context.Context, db DBTX, id entity.Us
 
 const lookupLoginUserByName = `-- name: LookupLoginUserByName :many
 SELECT u.id, u.domain_id, u.email, u.role, u.password, u.is_active AS active, (u.state = 'ready') AS ready, u.email_verified,
-       u.need_password_change, u.totp_activated, p.max_concurrent_logins
+       u.need_password_change, u.totp_activated, p.max_concurrent_logins,
+       (u.email = $1) AS exact_email, (u.username = $1) AS exact_username
 FROM users u
 LEFT JOIN resource_policies p ON p.id = u.resource_policy_id
-WHERE lower(u.email) = lower($1) OR u.username = $1
-ORDER BY (u.email = $1) DESC, (lower(u.email) = lower($1)) DESC, u.id
-LIMIT 1
+WHERE u.email = $1 OR u.username = $1 OR lower(u.email) = lower($1)
+ORDER BY (u.email = $1) DESC, (u.username = $1) DESC, u.id
+LIMIT 3
 `
 
 type LookupLoginUserByNameRow struct {
@@ -778,11 +785,15 @@ type LookupLoginUserByNameRow struct {
 	NeedPasswordChange  bool
 	TotpActivated       bool
 	MaxConcurrentLogins pgtype.Int4
+	ExactEmail          bool
+	ExactUsername       bool
 }
 
-// The email is compared in lower case (`ix_users_lower_email`). A name that is the exact email of
-// one user and the case-folded email of another is the exact one; the email is preferred over the
-// username when a name is the email of one user and the username of another.
+// The candidates of a name: the user whose email or username is the name as it is, and the users
+// whose email is the name in lower case (`ix_users_lower_email`; `uq_users_email` is on the exact
+// value, so two users can differ in case only). `login.PickUser` picks one: an exact email, else an
+// exact username, else the one user of the lower case email, and none when two match. At most 3
+// rows are read: the exact ones come first, so 2 rows tell the ambiguity.
 func (q *Queries) LookupLoginUserByName(ctx context.Context, db DBTX, name string) ([]LookupLoginUserByNameRow, error) {
 	rows, err := db.Query(ctx, lookupLoginUserByName, name)
 	if err != nil {
@@ -804,6 +815,8 @@ func (q *Queries) LookupLoginUserByName(ctx context.Context, db DBTX, name strin
 			&i.NeedPasswordChange,
 			&i.TotpActivated,
 			&i.MaxConcurrentLogins,
+			&i.ExactEmail,
+			&i.ExactUsername,
 		); err != nil {
 			return nil, err
 		}

@@ -118,12 +118,15 @@ func instanceOf[R instanceRow](r R) login.Instance {
 	}
 }
 
-type userRow interface {
-	sqlgen.LookupLoginUserByNameRow | sqlgen.LookupLoginUserByIDRow
+func candidateOf(r sqlgen.LookupLoginUserByNameRow) login.Candidate {
+	facts := factsOf(sqlgen.LookupLoginUserByIDRow{
+		ID: r.ID, DomainID: r.DomainID, Email: r.Email, Role: r.Role, Password: r.Password, Active: r.Active, Ready: r.Ready,
+		EmailVerified: r.EmailVerified, NeedPasswordChange: r.NeedPasswordChange, TotpActivated: r.TotpActivated, MaxConcurrentLogins: r.MaxConcurrentLogins,
+	})
+	return login.Candidate{Facts: facts, ExactEmail: r.ExactEmail, ExactUsername: r.ExactUsername}
 }
 
-func factsOf[R userRow](r R) login.Facts {
-	v := sqlgen.LookupLoginUserByNameRow(r)
+func factsOf(v sqlgen.LookupLoginUserByIDRow) login.Facts {
 	f := login.Facts{
 		ID: v.ID, DomainID: v.DomainID, Email: v.Email, IsSuperadmin: v.Role == login.Superadmin,
 		Active: v.Active, Ready: v.Ready, EmailVerified: v.EmailVerified, NeedPasswordChange: v.NeedPasswordChange, TOTPActivated: v.TotpActivated,
