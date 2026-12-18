@@ -135,8 +135,7 @@ func TestSpecMountPolicy(t *testing.T) {
 	// M4, M5: U2 has the UPDATE of a project member and a read_only policy.
 	s.check("M5 U2 to read_only", put(tpa, a, s.u2, "read_only"), http.StatusOK, "")
 	s.check("M4 U2 to itself", put(s.tu2, a, s.u2, "read_write"), http.StatusForbidden, "")
-	// The rule lets a user who governs the vfolders of the project with UPDATE raise a policy,
-	// and the project_member preset gives every member that UPDATE: the spec expects 403.
+	// Raising a policy needs the UPDATE of the project, which a member does not hold.
 	s.check("M5 U2 (read_only) raises U3 to read_write", put(s.tu2, a, s.u3, "read_write"), http.StatusForbidden, "")
 	// M6
 	r := s.do(tpa, http.MethodPost, "/vfolders/"+a+"/mount-policies/"+s.u3+"/purge", "")

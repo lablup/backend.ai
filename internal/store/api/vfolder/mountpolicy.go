@@ -13,7 +13,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/vfolder"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
-	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/vfolder/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
@@ -21,8 +20,8 @@ import (
 // PutMountPolicy sets the mount permission of one user on a vfolder, and makes the policy when
 // the user has none. The gate is the UPDATE of the vfolder. A policy on the owner of a personal
 // vfolder is a bad request, and on oneself needs a superadmin. A permission above the level the
-// acting user holds needs a superadmin, the owner of a personal vfolder or a user who governs
-// the project with UPDATE.
+// acting user holds needs a superadmin, the owner of a personal vfolder or a user with the
+// UPDATE of the project.
 func (s *Store) PutMountPolicy(ctx context.Context, in vfolder.MountPolicyInput) (vfolder.MountPolicy, error) {
 	if err := in.Validate(); err != nil {
 		return vfolder.MountPolicy{}, err
@@ -118,11 +117,12 @@ func (s *Store) checkPolicyRules(ctx context.Context, tx pgx.Tx, in vfolder.Moun
 	if personal && proj.CreatorID != nil && *proj.CreatorID == actor.ID {
 		return nil
 	}
-	governed, err := s.reader.Governed(ctx, tx, actor, rbacstore.ScopeQuery{Type: vfolder.Type(), Scopes: []entity.RuntimeID{proj.ID.Runtime()}})
+	// The UPDATE of the project itself, not of its vfolders: every member holds the latter.
+	held, err := s.reader.Owned(ctx, tx, actor, []entity.RuntimeID{proj.ID.Runtime()})
 	if err != nil {
 		return err
 	}
-	if !governed[proj.ID.Runtime()].Covers(rbac.PermissionUpdate) {
+	if !held[proj.ID.Runtime()].Covers(rbac.PermissionUpdate) {
 		return vfolder.ErrMountPolicyRaise()
 	}
 	return nil
