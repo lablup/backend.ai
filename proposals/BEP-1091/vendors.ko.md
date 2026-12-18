@@ -35,16 +35,16 @@ depends-on: [kubernetes.ko.md]
 
 ![분할 GPU 방식](acc-fractional.ko.svg)
 
-첫 릴리스는 NVIDIA 정수 GPU 와 정적 MIG 만 지원하고, 정적 MIG 는 운영자가 인스턴스를 사전에 만들고 MIG 인스턴스를 별도 slot 으로 선언합니다.
+첫 릴리스는 NVIDIA 정수 GPU, 장치 메모리 분할(DRA consumable capacity, 격리 없음)과 정적 MIG 를 지원하고, 정적 MIG 는 운영자가 인스턴스를 사전에 만들고 MIG 인스턴스를 별도 slot 으로 선언합니다.
 
 | 후보 | 상태 |
 |---|---|
 | MIG | 정적 구성은 첫 릴리스. main 의 `cuda_open` 은 MIG 를 UUID 해석에만 사용. 동적 MIG 는 후속 |
 | MPS | NVIDIA DRA driver 문서에 있음 |
 | time-slicing | NVIDIA DRA driver 문서에 있음 |
-| DRA 공유 | consumable capacity 를 NVIDIA DRA driver 문서에서 설명 |
+| DRA 공유 | 장치 메모리 분할로 첫 릴리스에 포함. 메모리와 SM 격리는 후속 |
 
-기각한 대안: main 의 `cuda.shares` 를 첫 릴리스에 가져옴. main 의 공개 `cuda_open` 에 분할 slot 이 없고 mock plugin 에만 있어 요구 범위를 확인할 수 없습니다.
+기각한 대안: main 의 `cuda.shares` 를 slot 으로 가져옴. 요청의 입력 이름으로만 받아 `cuda.mem` 으로 변환합니다.
 
 ## 참고
 

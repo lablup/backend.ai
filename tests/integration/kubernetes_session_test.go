@@ -11,7 +11,9 @@ import (
 	"strings"
 	"testing"
 
+	resourcev1 "k8s.io/api/resource/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -115,5 +117,75 @@ func TestKubernetesSessionOfAnImageThatCannotBePulledEnds(t *testing.T) {
 	if err != nil || !strings.Contains(reason, "ImagePull") {
 		t.Errorf("the reason of the failure = %q (%v), want the image pull wait reason", reason, err)
 	}
+	w.waitUntilNone(id)
+}
+
+// gpuSessionBody is sessionBody with the GPU slot of the request added.
+func (w *world) gpuSessionBody(name, slot, quantity string) string {
+	body := w.sessionBody(name, w.image, 1)
+	return strings.Replace(body, `"resources":[`, fmt.Sprintf(`"resources":[{"slot_name":%q,"quantity":%q},`, slot, quantity), 1)
+}
+
+// claimOf returns the only ResourceClaim of the session.
+func (w *world) claimOf(session string) resourcev1.ResourceClaim {
+	w.t.Helper()
+	claims, err := w.cluster.kube.ResourceV1().ResourceClaims(k8sNamespace).List(w.t.Context(), metav1.ListOptions{LabelSelector: labelSession + "=" + session})
+	if err != nil || len(claims.Items) != 1 {
+		w.t.Fatalf("claims of the session = %d, %v, want 1", len(claims.Items), err)
+	}
+	return claims.Items[0]
+}
+
+// reservedMemory is the cuda.mem the kernels of the session hold, reserved or used, in bytes.
+func (w *world) reservedMemory(session string) string {
+	w.t.Helper()
+	var reserved string
+	err := w.pool.QueryRow(w.t.Context(), `SELECT COALESCE(sum(a.reserved + a.used), 0)::bigint::text FROM resource_allocations a
+		JOIN kernels k ON k.id = a.kernel_id JOIN resource_slot_types t ON t.id = a.resource_slot_type_id
+		WHERE k.session_id = $1 AND t.slot_name = 'cuda.mem'`, session).Scan(&reserved)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return reserved
+}
+
+// A session of cuda.shares runs on the fake GPU with a claim of the memory of one device.
+func TestKubernetesSessionOfGPUSharesRuns(t *testing.T) {
+	w := newWorld(t)
+	id := idOf(t, w.send(http.MethodPost, "/sessions", w.gpuSessionBody("shares", "cuda.shares", "1"), http.StatusCreated))
+	w.track(id)
+	w.waitSession(id, "running")
+	exact := w.claimOf(id).Spec.Devices.Requests[0].Exactly
+	if exact == nil || exact.Count != 1 || exact.Capacity == nil {
+		t.Fatalf("request = %+v, want one device with a capacity request", exact)
+	}
+	want := resource.MustParse("2Gi")
+	if got := exact.Capacity.Requests["memory"]; got.Cmp(want) != 0 {
+		t.Errorf("memory requested = %s, want 2Gi, the default unit of one share", got.String())
+	}
+	if got := w.reservedMemory(id); got != "2147483648" {
+		t.Errorf("reserved cuda.mem = %s, want 2147483648", got)
+	}
+	w.send(http.MethodPost, "/sessions/"+id+"/terminate", `{}`, http.StatusAccepted)
+	w.waitSession(id, "terminated")
+	w.waitUntilNone(id)
+}
+
+// A session of cuda.device takes a whole device: an ExactCount claim with no capacity, and the
+// memory of the device as its cuda.mem.
+func TestKubernetesSessionOfAWholeGPURuns(t *testing.T) {
+	w := newWorld(t)
+	id := idOf(t, w.send(http.MethodPost, "/sessions", w.gpuSessionBody("device", "cuda.device", "1"), http.StatusCreated))
+	w.track(id)
+	w.waitSession(id, "running")
+	exact := w.claimOf(id).Spec.Devices.Requests[0].Exactly
+	if exact == nil || exact.Count != 1 || exact.Capacity != nil {
+		t.Fatalf("request = %+v, want one whole device with no capacity request", exact)
+	}
+	if got := w.reservedMemory(id); got != "85899345920" {
+		t.Errorf("reserved cuda.mem = %s, want 85899345920, the 80Gi of the device", got)
+	}
+	w.send(http.MethodPost, "/sessions/"+id+"/terminate", `{}`, http.StatusAccepted)
+	w.waitSession(id, "terminated")
 	w.waitUntilNone(id)
 }

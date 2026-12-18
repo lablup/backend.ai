@@ -14,8 +14,10 @@
 //     deleted when a kernel terminates, and updated when the login of the registry changes; the
 //     runtime assembles its `.dockerconfigjson` from the login: one entry keyed by the host, or
 //     by `https://index.docker.io/v1/` for Docker Hub; the store gives the whole URL for a URL with
-//     no host, and a bare `docker.io` is Docker Hub too), a ResourceClaim for the accelerator
-//     slots, a PodGroup named by the session id for a session of several kernels (gang minCount =
+//     no host, and a bare `docker.io` is Docker Hub too), a ResourceClaim for the GPU
+//     (`cuda.mem`: an ExactCount request of the devices of KernelRequest.CudaDevices, or one
+//     device with a capacity request of the memory of the slot, which Options.GPUMemoryCapacity
+//     names), a PodGroup named by the session id for a session of several kernels (gang minCount =
 //     the kernel count), and last the environ Secret `env-<kernel id>`, which holds the environ
 //     and the bootstrap script and records the objects the kernel needs.
 //   - CreateKernel: a Pod for an interactive kernel, a Job (backoffLimit 0) for a batch kernel
@@ -38,4 +40,8 @@
 // BACKENDAI_UID, BACKENDAI_GID, BACKENDAI_DATA_GID, BACKENDAI_ADDITIONAL_GIDS,
 // BACKENDAI_USE_SUDO, BACKENDAI_PREOPEN_PORTS and BACKENDAI_STARTUP_COMMAND, and the user
 // environ by reference to the environ Secret.
+//
+// Nodes reports the `cuda.mem` capacity of a node as the sum of the memory capacity of the
+// devices its ResourceSlices publish, with the device count and the memory of the smallest
+// device; a node without such devices reports no GPU slot.
 package kubernetes

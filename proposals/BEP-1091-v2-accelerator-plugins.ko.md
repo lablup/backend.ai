@@ -23,7 +23,7 @@ v2 node agent 가 Go 가속기 plugin 으로 장치를 발견하고 할당하며
 
 - plugin 을 붙이는 방식, 설정, 배포, 버전: BEP-1088 에서 다룹니다.
 - node agent 의 HTTP 계약: BEP-1089 에서 다룹니다.
-- 분할 GPU 방식(MPS, time-slicing, DRA 공유): 첫 릴리스 후 후속 BEP 에서 정합니다.
+- GPU 의 메모리와 SM 격리, MPS, time-slicing: 첫 릴리스 후 후속 BEP 에서 정합니다.
 - 후속 제조사와 동적 MIG: 제조사 범위 문서의 후속 표를 따라 후속으로 다룹니다.
 - 제조사별 CDI spec 생성 도구와 장치 이름: 제조사 plugin 구현 단계에서 정합니다.
 - Rebellions 의 Kubernetes 장치 경로: 구현 순서 4 에서 정합니다.
@@ -42,7 +42,7 @@ v2 node agent 가 Go 가속기 plugin 으로 장치를 발견하고 할당하며
 
 ![가속기 plugin interface](BEP-1091/acc-interface.ko.svg)
 
-node agent 가 interface 를 정의하고 plugin 이 구현하며, plugin 을 붙이는 방식은 BEP-1088 의 종류 표를 따릅니다. slot 이름(`cuda.device`, `rocm.device` 등)은 Manager 와 사용자 API 의 계약이므로 main 과 같게 유지합니다.
+node agent 가 interface 를 정의하고 plugin 이 구현하며, plugin 을 붙이는 방식은 BEP-1088 의 종류 표를 따릅니다. NVIDIA GPU 의 slot 은 `cuda.mem` 하나이고(GPU 자원 모델), 그 밖의 장치 slot 이름(`rocm.device` 등)은 Manager 와 사용자 API 의 계약이므로 main 과 같게 유지합니다.
 
 | 항목 | main 의 Python(`src/ai/backend/agent/resources.py`) | v2 |
 |---|---|---|
@@ -68,6 +68,22 @@ CDI spec 파일은 제조사 도구가 만들고 plugin 은 장치 이름만 고
 | 장치 식별 | 할당 기록은 CDI 가 쓰는 UUID 로 저장, 인덱스로 저장하지 않음 |
 | 복원 | CDI 만 쓰면 컨테이너 설정에 장치 노드가 없으므로 할당을 agent 상태 파일이나 컨테이너 label 에 기록 |
 | CDI 없는 제조사 | plugin 이 장치 노드 목록을 반환 |
+
+### GPU 자원 모델
+
+NVIDIA GPU 의 요청, 예약, 한도, 사용량 slot 은 `cuda.mem`(바이트) 하나이고 장치 개수와 장치 메모리는 slot 이 아닌 장치 정보입니다.
+
+| 항목 | 규칙 |
+|---|---|
+| 입력 변환 | 세션 생성의 모든 입력 경로가 한 함수로 변환. `cuda.shares` s 는 `cuda.mem` = s × 단위 메모리, `cuda.device` n 은 장치 n 개 요청 |
+| 단위 메모리 | 자원 그룹의 scheduling profile 설정 `cuda_share_unit_memory`, 기본 2 GiB |
+| 조합 | `cuda.mem`, `cuda.shares`, `cuda.device` 중 둘 이상이 0 이 아니면 거부 |
+| 장치 정보 | 요청은 `cuda_devices`(전체를 받을 장치 수, 0 이면 메모리 분할), 노드는 장치 수, 장치 한 장의 메모리, 남은 장치 수 |
+| 스케줄러 | slot 합 비교에 장치 필터를 더함. 메모리 분할은 한 장치의 메모리 이하, 장치 단위는 남은 장치가 충분한 노드. 장치 단위의 예약 `cuda.mem` = 노드의 장치 메모리 × 장치 수 |
+| Kubernetes | 메모리 분할은 DRA consumable capacity(`capacity.requests.memory`, `allowMultipleAllocations` 장치), 장치 단위는 `ExactCount` ResourceClaim. 노드 보고의 `cuda.mem` 용량은 장치 메모리의 합이고 장치가 없는 노드는 GPU slot 을 보고하지 않음 |
+| 응답 | 세션은 `cuda.mem` 과 `cuda_devices` 로 보이고 옛 이름으로 되돌려 대응하지 않음 |
+
+제약: 메모리 분할은 스케줄링 회계이며 컨테이너의 GPU 메모리와 SM 을 격리하지 않습니다. CUDA 가 아닌 장치는 개수 slot(`rocm.device` 등)을 유지합니다.
 
 ## 영향
 

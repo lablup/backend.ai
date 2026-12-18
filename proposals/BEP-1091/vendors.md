@@ -35,16 +35,16 @@ The first release covers the five vendors that have a Python implementation in m
 
 ![Fractional GPU approach](acc-fractional.svg)
 
-The first release supports only NVIDIA whole GPUs and static MIG. For static MIG, the operator creates the instances in advance and declares each MIG instance as a separate slot.
+The first release supports NVIDIA whole GPUs, device memory shares (DRA consumable capacity, no isolation) and static MIG. For static MIG, the operator creates the instances in advance and declares each MIG instance as a separate slot.
 
 | Candidate | Status |
 |---|---|
 | MIG | Static configuration is in the first release. `cuda_open` in main uses MIG only for UUID resolution. Dynamic MIG is later |
 | MPS | In the NVIDIA DRA driver document |
 | time-slicing | In the NVIDIA DRA driver document |
-| DRA sharing | Consumable capacity is described in the NVIDIA DRA driver document |
+| DRA sharing | In the first release as the device memory share. Isolation of memory and SMs is later |
 
-Rejected alternative: bring `cuda.shares` of main into the first release, because the public `cuda_open` of main has no fractional slot and only the mock plugin does, so the required scope cannot be confirmed.
+Rejected alternative: bring `cuda.shares` of main as a slot; it is accepted only as an input name of a request and converted to `cuda.mem`.
 
 ## References
 
