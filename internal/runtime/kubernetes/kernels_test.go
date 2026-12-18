@@ -598,6 +598,8 @@ func TestThePullSecretHoldsTheLoginUnderTheHostOfTheRegistry(t *testing.T) {
 		"docker hub": {"registry-1.docker.io", "https://index.docker.io/v1/"},
 		"index":      {"index.docker.io", "https://index.docker.io/v1/"},
 		"docker.io":  {"docker.io", "https://index.docker.io/v1/"},
+		// the store gives the whole URL of a registry whose URL has no host
+		"no host": {"registry.example.com:5000", "registry.example.com:5000"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := newEnv(t, func(o *kubernetes.Options) {
@@ -625,4 +627,29 @@ type fixedLogin struct{ login containerregistry.Login }
 
 func (f fixedLogin) Login(context.Context, entity.ContainerRegistryID) (containerregistry.Login, bool, error) {
 	return f.login, true, nil
+}
+
+func TestAChangedPasswordOfTheSameHostUpdatesThePullSecret(t *testing.T) {
+	cur := &settable{login: containerregistry.Login{Host: "cr.example", Username: "u", Password: "old"}}
+	e := newEnv(t, func(o *kubernetes.Options) { o.Registries = cur })
+	registry := newID[entity.ContainerRegistryKind]()
+	for _, pw := range []string{"old", "new"} {
+		cur.login.Password = pw
+		req := newKernel(e.dir.add("node"), func(r *session.KernelRequest) { r.RegistryID = &registry })
+		if reply, err := e.rt.Kernels().PrepareKernel(t.Context(), req); err != nil || reply.Rejected {
+			t.Fatalf("PrepareKernel = %+v, %v", reply, err)
+		}
+	}
+	secret, err := e.client.CoreV1().Secrets(testNamespace).Get(t.Context(), "pull-"+registry.String(), metav1.GetOptions{})
+	want := `{"auths":{"cr.example":{"username":"u","password":"new","auth":"` + base64.StdEncoding.EncodeToString([]byte("u:new")) + `"}}}`
+	if err != nil || string(secret.Data[corev1.DockerConfigJsonKey]) != want {
+		t.Fatalf("pull secret = %+v, %v, want %s", secret, err, want)
+	}
+}
+
+// settable gives the login the test sets.
+type settable struct{ login containerregistry.Login }
+
+func (s *settable) Login(context.Context, entity.ContainerRegistryID) (containerregistry.Login, bool, error) {
+	return s.login, true, nil
 }

@@ -152,7 +152,6 @@ linters:
             - $all
             - "!$test"
             - "!${base-path}/internal/runtime/kubernetes/**"
-            - "!${base-path}/tests/integration/**"
           deny:
             - pkg: k8s.io
               desc: the Kubernetes client packages are imported only in internal/runtime/kubernetes (BEP-1099)
