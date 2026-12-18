@@ -160,7 +160,7 @@ func (r lookupSession) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) (
 	row := rows[0]
 	return found[login.SessionCredential]{ok: true, v: login.SessionCredential{
 		ID: sessionID(row.ID), UserID: row.UserID, Active: row.SessionActive, ExpiresAt: row.ExpiresAt.Time,
-		LastAccessedAt: timePtr(row.LastAccessedAt), UserRole: row.Role, DomainID: row.DomainID, UserActive: row.UserActive.Bool,
+		LastAccessedAt: timePtr(row.LastAccessedAt), UserRole: row.Role, DomainID: row.DomainID, UserActive: row.UserActive, UserReady: row.UserReady, UserEmailVerified: row.UserEmailVerified,
 		CreatedAt: row.CreatedAt.Time,
 	}}, nil
 }

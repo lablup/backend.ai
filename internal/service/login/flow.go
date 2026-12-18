@@ -258,7 +258,7 @@ func (f *Flow) verified(ctx context.Context, a attempt, subject string) (login.R
 		f.countFailure(ctx, a, login.HistoryRejectedByPolicy, "the password login is disabled")
 		return login.Result{}, login.Unauthorized(op)
 	}
-	if !facts.Active {
+	if !facts.MayLogin() {
 		f.writeHistory(ctx, login.History{UserID: facts.ID, DomainID: facts.DomainID, Result: login.HistoryUserInactive, ClientIP: clientIPPtr(ctx)})
 		return login.Result{}, errcode.NewSystem(login.ErrorDomain, op, errcode.Forbidden).WithMsg("the login method rejects the account")
 	}

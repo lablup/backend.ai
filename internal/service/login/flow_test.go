@@ -374,3 +374,20 @@ func TestASlugWithANULCharacterIs401(t *testing.T) {
 		t.Fatalf("kind = %q, want unauthorized (%v)", kindOf(t, err), err)
 	}
 }
+
+func TestAUserWithAnUnverifiedEmailIsRejectedAfterTheRightPassword(t *testing.T) {
+	w := newWorld(t)
+	w.addUser(t, "alice", "secret", func(f *login.Facts) { f.EmailVerified = false })
+	_, err := w.flow.Login(w.ctx(), login.Input{Slug: "password", Username: "alice", Password: "wrong"})
+	if kindOf(t, err) != errcode.Unauthorized {
+		t.Fatalf("a wrong password: kind = %q, want unauthorized (%v)", kindOf(t, err), err)
+	}
+	_, err = w.flow.Login(w.ctx(), login.Input{Slug: "password", Username: "alice", Password: "secret"})
+	if kindOf(t, err) != errcode.Forbidden {
+		t.Fatalf("kind = %q, want forbidden as for an inactive user (%v)", kindOf(t, err), err)
+	}
+	last := w.store.history[len(w.store.history)-1]
+	if last.Result != login.HistoryUserInactive {
+		t.Errorf("history = %+v, want failed_user_inactive", last)
+	}
+}

@@ -58,8 +58,8 @@ func insertUser(t *testing.T, pool *pgxpool.Pool, name string, limit *int32) ent
 	var id uuid.UUID
 	err := pool.QueryRow(ctx, `WITH rp AS (INSERT INTO resource_policies (name, default_for_unspecified, max_concurrent_logins) VALUES (gen_random_uuid()::text, 'UNLIMITED', $3) RETURNING id),
 		sp AS (INSERT INTO storage_policies (name) VALUES (gen_random_uuid()::text) RETURNING id)
-		INSERT INTO users (username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id, password)
-		SELECT $1::text, $1::text||'@example.com', $2, 'user', 'p-'||$1::text, false, rp.id, sp.id, 'pbkdf2_sha256$1$aa$bb' FROM rp, sp RETURNING id`,
+		INSERT INTO users (username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id, password, email_verified)
+		SELECT $1::text, $1::text||'@example.com', $2, 'user', 'p-'||$1::text, false, rp.id, sp.id, 'pbkdf2_sha256$1$aa$bb', true FROM rp, sp RETURNING id`,
 		name, domainID, limit).Scan(&id)
 	if err != nil {
 		t.Fatal(err)
@@ -368,5 +368,32 @@ func TestNewRequiresWhatTheEnvNeeds(t *testing.T) {
 	}
 	if _, err := loginstore.New(loginstore.Deps{Pools: pools, Gate: gate, Audit: audit.New(), Positions: writepos.New()}); err != nil {
 		t.Errorf("complete deps: %v", err)
+	}
+}
+
+func TestAUserWhoHasNotVerifiedTheEmailMayNotLogIn(t *testing.T) {
+	s, pool := newStore(t)
+	name := unique()
+	user := insertUser(t, pool, name, nil)
+	facts, ok, err := s.UserByName(t.Context(), name)
+	if err != nil || !ok || !facts.EmailVerified || !facts.MayLogin() {
+		t.Fatalf("facts = %+v, %v, %v; want a user who may log in", facts, ok, err)
+	}
+	exec(t, pool, `UPDATE users SET email_verified = false WHERE id = $1`, user.UUID())
+	facts, _, _ = s.UserByName(t.Context(), name)
+	if facts.EmailVerified || facts.MayLogin() {
+		t.Errorf("facts = %+v, want a user who may not log in", facts)
+	}
+	inst := provider(t, s)
+	token := secret(t)
+	now := time.Now()
+	exec(t, pool, `UPDATE users SET email_verified = true WHERE id = $1`, user.UUID())
+	if done, err := s.Complete(t.Context(), login.Completion{UserID: user, ProviderID: inst.ID, Now: now, SessionTokenHash: token, SessionExpiresAt: now.Add(time.Hour)}); err != nil || !done.Created {
+		t.Fatalf("complete = %+v, %v", done, err)
+	}
+	exec(t, pool, `UPDATE users SET email_verified = false WHERE id = $1`, user.UUID())
+	cred, ok, err := s.LookupSession(t.Context(), token)
+	if err != nil || !ok || cred.Valid(now, login.DefaultSessionIdleLimit) {
+		t.Errorf("cred = %+v, %v, %v; the session of an unverified user must not be valid", cred, ok, err)
 	}
 }

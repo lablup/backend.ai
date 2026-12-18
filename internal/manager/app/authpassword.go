@@ -65,7 +65,7 @@ func (u passwordUsers) UserByName(ctx context.Context, name string) (password.Us
 	if err != nil || !found {
 		return password.User{}, false, err
 	}
-	return password.User{ID: f.ID.String(), PasswordHash: f.PasswordHash, Active: f.Active}, true, nil
+	return password.User{ID: f.ID.String(), PasswordHash: f.PasswordHash, Active: f.MayLogin()}, true, nil
 }
 
 // passwordChecker checks a password with the hash of the domain.

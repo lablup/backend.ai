@@ -17,7 +17,7 @@ WHERE id = @id;
 -- The email is preferred over the username when a name is the email of one user and the username
 -- of another.
 -- name: LookupLoginUserByName :many
-SELECT u.id, u.domain_id, u.role, u.password, (u.is_active AND u.state = 'ready') AS active,
+SELECT u.id, u.domain_id, u.role, u.password, u.is_active AS active, (u.state = 'ready') AS ready, u.email_verified,
        u.need_password_change, u.totp_activated, p.max_concurrent_logins
 FROM users u
 LEFT JOIN resource_policies p ON p.id = u.resource_policy_id
@@ -26,7 +26,7 @@ ORDER BY (u.email = @name) DESC, u.id
 LIMIT 1;
 
 -- name: LookupLoginUserByID :many
-SELECT u.id, u.domain_id, u.role, u.password, (u.is_active AND u.state = 'ready') AS active,
+SELECT u.id, u.domain_id, u.role, u.password, u.is_active AS active, (u.state = 'ready') AS ready, u.email_verified,
        u.need_password_change, u.totp_activated, p.max_concurrent_logins
 FROM users u
 LEFT JOIN resource_policies p ON p.id = u.resource_policy_id
@@ -139,7 +139,7 @@ WHERE target_type IN ('default', 'login_history');
 
 -- name: LookupLoginSessionByToken :many
 SELECT s.id, s.user_id, (s.status = 'active') AS session_active, s.expires_at, s.last_accessed_at, s.created_at,
-       u.role, u.domain_id, (u.is_active AND u.state = 'ready') AS user_active
+       u.role, u.domain_id, u.is_active AS user_active, (u.state = 'ready') AS user_ready, u.email_verified AS user_email_verified
 FROM login_sessions s
 JOIN users u ON u.id = s.user_id
 WHERE s.token_hash = @token_hash;

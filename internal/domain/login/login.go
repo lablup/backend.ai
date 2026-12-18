@@ -102,9 +102,10 @@ type Facts struct {
 	IsSuperadmin bool
 	// PasswordHash is nil for a user with no password.
 	PasswordHash *string
-	// Active is true for an active user in the ready state.
-	Active             bool
-	NeedPasswordChange bool
+	// Active is users.is_active, Ready is users.state = 'ready' and EmailVerified is
+	// users.email_verified. MayLogin decides from the three.
+	Active, Ready, EmailVerified bool
+	NeedPasswordChange           bool
 	// TOTPActivated is true when the user enrolled a TOTP key.
 	TOTPActivated bool
 	// MaxConcurrentLogins is the most active sessions the user may have. Nil is no limit.

@@ -109,7 +109,7 @@ func factsOf[R userRow](r R) login.Facts {
 	v := sqlgen.LookupLoginUserByNameRow(r)
 	f := login.Facts{
 		ID: v.ID, DomainID: v.DomainID, IsSuperadmin: v.Role == login.Superadmin,
-		Active: v.Active.Bool, NeedPasswordChange: v.NeedPasswordChange, TOTPActivated: v.TotpActivated,
+		Active: v.Active, Ready: v.Ready, EmailVerified: v.EmailVerified, NeedPasswordChange: v.NeedPasswordChange, TOTPActivated: v.TotpActivated,
 	}
 	if v.Password.Valid {
 		hash := v.Password.String

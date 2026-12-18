@@ -54,7 +54,7 @@ func (f *Flow) Continue(ctx context.Context, in login.ContinueInput, start strin
 	if !inst.Enabled && !facts.IsSuperadmin {
 		return login.Result{}, login.Unauthorized(op)
 	}
-	if !facts.Active {
+	if !facts.MayLogin() {
 		return login.Result{}, errcode.NewSystem(login.ErrorDomain, op, errcode.Forbidden).WithMsg("the login method rejects the account")
 	}
 	if p.newPassword != nil && facts.PasswordHash != nil && login.VerifyPassword(*facts.PasswordHash, *p.newPassword) {

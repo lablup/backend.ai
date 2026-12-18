@@ -74,7 +74,7 @@ func TestThePasswordPluginPassesTheContract(t *testing.T) {
 	hash := hashOf(t, "pw-alice")
 	hashInactive := hashOf(t, "pw-off")
 	users := usersByName{
-		"alice": {ID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), PasswordHash: &hash, Active: true},
+		"alice": {ID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), PasswordHash: &hash, Active: true, Ready: true, EmailVerified: true},
 		"off":   {ID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), PasswordHash: &hashInactive},
 	}
 	authplugintest.RunCredential(t, authplugintest.CredentialCase{

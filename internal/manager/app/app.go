@@ -11,7 +11,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/middleware"
-	"github.com/lablup/backend.ai/internal/domain/login"
 	"github.com/lablup/backend.ai/internal/domain/registryclient"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/routine"
@@ -324,7 +323,7 @@ func (s *Server) Start(ctx context.Context) error {
 	}
 	auth := s.auth
 	if auth == nil {
-		auth, err = s.stores.authenticator(time.Now, s.lastUsedInterval, login.DefaultOptions().SessionIdleLimit)
+		auth, err = s.stores.authenticator(time.Now, s.lastUsedInterval)
 		if err != nil {
 			return fmt.Errorf("build the authenticator: %w", err)
 		}

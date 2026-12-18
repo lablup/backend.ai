@@ -564,22 +564,24 @@ func (q *Queries) LookupAuthProviderBySlug(ctx context.Context, db DBTX, slug st
 
 const lookupLoginSessionByToken = `-- name: LookupLoginSessionByToken :many
 SELECT s.id, s.user_id, (s.status = 'active') AS session_active, s.expires_at, s.last_accessed_at, s.created_at,
-       u.role, u.domain_id, (u.is_active AND u.state = 'ready') AS user_active
+       u.role, u.domain_id, u.is_active AS user_active, (u.state = 'ready') AS user_ready, u.email_verified AS user_email_verified
 FROM login_sessions s
 JOIN users u ON u.id = s.user_id
 WHERE s.token_hash = $1
 `
 
 type LookupLoginSessionByTokenRow struct {
-	ID             uuid.UUID
-	UserID         entity.UserID
-	SessionActive  bool
-	ExpiresAt      pgtype.Timestamptz
-	LastAccessedAt pgtype.Timestamptz
-	CreatedAt      pgtype.Timestamptz
-	Role           string
-	DomainID       entity.DomainID
-	UserActive     pgtype.Bool
+	ID                uuid.UUID
+	UserID            entity.UserID
+	SessionActive     bool
+	ExpiresAt         pgtype.Timestamptz
+	LastAccessedAt    pgtype.Timestamptz
+	CreatedAt         pgtype.Timestamptz
+	Role              string
+	DomainID          entity.DomainID
+	UserActive        bool
+	UserReady         bool
+	UserEmailVerified bool
 }
 
 func (q *Queries) LookupLoginSessionByToken(ctx context.Context, db DBTX, tokenHash []byte) ([]LookupLoginSessionByTokenRow, error) {
@@ -601,6 +603,8 @@ func (q *Queries) LookupLoginSessionByToken(ctx context.Context, db DBTX, tokenH
 			&i.Role,
 			&i.DomainID,
 			&i.UserActive,
+			&i.UserReady,
+			&i.UserEmailVerified,
 		); err != nil {
 			return nil, err
 		}
@@ -613,7 +617,7 @@ func (q *Queries) LookupLoginSessionByToken(ctx context.Context, db DBTX, tokenH
 }
 
 const lookupLoginUserByID = `-- name: LookupLoginUserByID :many
-SELECT u.id, u.domain_id, u.role, u.password, (u.is_active AND u.state = 'ready') AS active,
+SELECT u.id, u.domain_id, u.role, u.password, u.is_active AS active, (u.state = 'ready') AS ready, u.email_verified,
        u.need_password_change, u.totp_activated, p.max_concurrent_logins
 FROM users u
 LEFT JOIN resource_policies p ON p.id = u.resource_policy_id
@@ -625,7 +629,9 @@ type LookupLoginUserByIDRow struct {
 	DomainID            entity.DomainID
 	Role                string
 	Password            pgtype.Text
-	Active              pgtype.Bool
+	Active              bool
+	Ready               bool
+	EmailVerified       bool
 	NeedPasswordChange  bool
 	TotpActivated       bool
 	MaxConcurrentLogins pgtype.Int4
@@ -646,6 +652,8 @@ func (q *Queries) LookupLoginUserByID(ctx context.Context, db DBTX, id entity.Us
 			&i.Role,
 			&i.Password,
 			&i.Active,
+			&i.Ready,
+			&i.EmailVerified,
 			&i.NeedPasswordChange,
 			&i.TotpActivated,
 			&i.MaxConcurrentLogins,
@@ -661,7 +669,7 @@ func (q *Queries) LookupLoginUserByID(ctx context.Context, db DBTX, id entity.Us
 }
 
 const lookupLoginUserByName = `-- name: LookupLoginUserByName :many
-SELECT u.id, u.domain_id, u.role, u.password, (u.is_active AND u.state = 'ready') AS active,
+SELECT u.id, u.domain_id, u.role, u.password, u.is_active AS active, (u.state = 'ready') AS ready, u.email_verified,
        u.need_password_change, u.totp_activated, p.max_concurrent_logins
 FROM users u
 LEFT JOIN resource_policies p ON p.id = u.resource_policy_id
@@ -675,7 +683,9 @@ type LookupLoginUserByNameRow struct {
 	DomainID            entity.DomainID
 	Role                string
 	Password            pgtype.Text
-	Active              pgtype.Bool
+	Active              bool
+	Ready               bool
+	EmailVerified       bool
 	NeedPasswordChange  bool
 	TotpActivated       bool
 	MaxConcurrentLogins pgtype.Int4
@@ -698,6 +708,8 @@ func (q *Queries) LookupLoginUserByName(ctx context.Context, db DBTX, name strin
 			&i.Role,
 			&i.Password,
 			&i.Active,
+			&i.Ready,
+			&i.EmailVerified,
 			&i.NeedPasswordChange,
 			&i.TotpActivated,
 			&i.MaxConcurrentLogins,

@@ -47,6 +47,15 @@ func (f Facts) NeedsSecondFactor(instanceRequires bool) bool {
 	return f.TOTPActivated || instanceRequires
 }
 
+// MayLogin is the rule of who logs in (BEP-1087): the user is active, in the ready state and has
+// verified the email. Every login path and the session cookie apply it.
+func MayLogin(active, ready, emailVerified bool) bool {
+	return active && ready && emailVerified
+}
+
+// MayLogin reports whether the user may log in.
+func (f Facts) MayLogin() bool { return MayLogin(f.Active, f.Ready, f.EmailVerified) }
+
 // NoLoginAllowed reports whether the limit of concurrent logins is 0 or less: the user may not
 // log in at all, and ending the sessions it holds does not change that (as in main).
 func (f Facts) NoLoginAllowed() bool {
@@ -91,9 +100,9 @@ type SessionCredential struct {
 	CreatedAt      time.Time
 	// UserRole (the value of users.role) and DomainID are those of the user. UserActive is true
 	// when the user is active and not deleted.
-	UserRole   string
-	DomainID   entity.DomainID
-	UserActive bool
+	UserRole                                 string
+	DomainID                                 entity.DomainID
+	UserActive, UserReady, UserEmailVerified bool
 }
 
 // lastSeen is the last recorded access, or the creation of a session never accessed.
@@ -107,7 +116,7 @@ func (c SessionCredential) lastSeen() time.Time {
 // Valid reports whether the session authenticates a request at now: it is active, has not expired,
 // has not been unused for idleLimit and its user is active.
 func (c SessionCredential) Valid(now time.Time, idleLimit time.Duration) bool {
-	return c.Active && c.UserActive && now.Before(c.ExpiresAt) && now.Sub(c.lastSeen()) < idleLimit
+	return c.Active && MayLogin(c.UserActive, c.UserReady, c.UserEmailVerified) && now.Before(c.ExpiresAt) && now.Sub(c.lastSeen()) < idleLimit
 }
 
 // TouchInterval is how long a session may go without a recorded access: half of idleLimit.

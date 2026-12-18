@@ -51,7 +51,7 @@ func (f *fakeSessions) addSession(t *testing.T, mod func(*login.SessionCredentia
 	}
 	c := login.SessionCredential{
 		ID: entity.NewFieldID[entity.LoginSessionKind](uuid.Must(uuid.NewV7())), UserID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())),
-		Active: true, UserActive: true, ExpiresAt: sessionNow().Add(time.Hour), UserRole: "user", CreatedAt: sessionNow().Add(-time.Minute),
+		Active: true, UserActive: true, UserReady: true, UserEmailVerified: true, ExpiresAt: sessionNow().Add(time.Hour), UserRole: "user", CreatedAt: sessionNow().Add(-time.Minute),
 	}
 	if mod != nil {
 		mod(&c)
@@ -98,11 +98,13 @@ func TestAValidSessionCookieAuthenticatesAndRecordsTheAccess(t *testing.T) {
 func TestASessionThatIsExpiredRevokedOrOfAnInactiveUserIsRejected(t *testing.T) {
 	store := &fakeSessions{}
 	for name, mod := range map[string]func(*login.SessionCredential){
-		"expired":       func(c *login.SessionCredential) { c.ExpiresAt = sessionNow() },
-		"revoked":       func(c *login.SessionCredential) { c.Active = false },
-		"inactive user": func(c *login.SessionCredential) { c.UserActive = false },
-		"unused":        func(c *login.SessionCredential) { last := sessionNow().Add(-idleLimit); c.LastAccessedAt = &last },
-		"never used":    func(c *login.SessionCredential) { c.CreatedAt = sessionNow().Add(-idleLimit) },
+		"expired":          func(c *login.SessionCredential) { c.ExpiresAt = sessionNow() },
+		"revoked":          func(c *login.SessionCredential) { c.Active = false },
+		"inactive user":    func(c *login.SessionCredential) { c.UserActive = false },
+		"unverified email": func(c *login.SessionCredential) { c.UserEmailVerified = false },
+		"not ready":        func(c *login.SessionCredential) { c.UserReady = false },
+		"unused":           func(c *login.SessionCredential) { last := sessionNow().Add(-idleLimit); c.LastAccessedAt = &last },
+		"never used":       func(c *login.SessionCredential) { c.CreatedAt = sessionNow().Add(-idleLimit) },
 	} {
 		if k := sessionKind(t, store, store.addSession(t, mod)); k != errcode.Unauthorized {
 			t.Errorf("%s: kind = %q, want unauthorized", name, k)

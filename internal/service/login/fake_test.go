@@ -322,7 +322,7 @@ func newWorld(t *testing.T) *world {
 func (w *world) addUser(t *testing.T, name, password string, mod func(*login.Facts)) entity.UserID {
 	t.Helper()
 	hash := hashOf(t, password)
-	f := login.Facts{ID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), DomainID: entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7())), PasswordHash: &hash, Active: true}
+	f := login.Facts{ID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), DomainID: entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7())), PasswordHash: &hash, Active: true, Ready: true, EmailVerified: true}
 	if mod != nil {
 		mod(&f)
 	}

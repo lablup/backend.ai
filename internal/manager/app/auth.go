@@ -25,6 +25,8 @@ type authSlot struct {
 	emptySlot
 	flow  *loginservice.Flow
 	store *loginstore.Store
+	// options are the login options of the flow and of the session authenticator.
+	options login.Options
 }
 
 func (s *authSlot) build(d storeDeps) error {
@@ -49,9 +51,10 @@ func (s *authSlot) build(d storeDeps) error {
 		return err
 	}
 	env := newAuthPluginEnv()
+	s.options = login.DefaultOptions()
 	s.flow, err = loginservice.New(loginservice.Deps{
 		Store: store, Failures: failureCounter{store: failures}, Methods: loginMethods{registry: kinds, env: env}, Rand: env.Rand, Now: env.Clock.Now,
-		Hasher: userstore.PBKDF2Hasher{}, Identities: identities.store, Options: login.DefaultOptions(),
+		Hasher: userstore.PBKDF2Hasher{}, Identities: identities.store, Options: s.options,
 	})
 	return err
 }
@@ -102,14 +105,14 @@ func (c failureCounter) Clear(ctx context.Context, key loginfailure.Key) error {
 
 // authenticator returns the authenticator of the requests: the user token of the Authorization
 // header, or the session cookie when the request has no such header.
-func (st stores) authenticator(now func() time.Time, lastUsedInterval, sessionIdleLimit time.Duration) (middleware.Authenticator, error) {
+func (st stores) authenticator(now func() time.Time, lastUsedInterval time.Duration) (middleware.Authenticator, error) {
 	bearer, err := st.bearerAuthenticator(now, lastUsedInterval)
 	if err != nil {
 		return nil, err
 	}
 	for _, sl := range st.slots {
 		if s, ok := sl.(*authSlot); ok && s.store != nil {
-			session := middleware.NewSessionAuthenticator(s.store, authrest.SessionCookieName, now, sessionIdleLimit)
+			session := middleware.NewSessionAuthenticator(s.store, authrest.SessionCookieName, now, s.options.SessionIdleLimit)
 			return middleware.EitherAuthenticator{Bearer: bearer, Session: session}, nil
 		}
 	}

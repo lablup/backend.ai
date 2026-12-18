@@ -46,7 +46,7 @@ func TestVerifyPassword(t *testing.T) {
 func TestSessionCredentialRules(t *testing.T) {
 	now := time.Date(2027, 1, 10, 0, 0, 0, 0, time.UTC)
 	const idle = 7 * 24 * time.Hour
-	base := login.SessionCredential{Active: true, UserActive: true, ExpiresAt: now.Add(time.Hour), CreatedAt: now.Add(-time.Hour)}
+	base := login.SessionCredential{Active: true, UserActive: true, UserReady: true, UserEmailVerified: true, ExpiresAt: now.Add(time.Hour), CreatedAt: now.Add(-time.Hour)}
 	if !base.Valid(now, idle) || base.NeedsTouch(now, idle) {
 		t.Error("a new session is valid and needs no touch")
 	}
@@ -119,6 +119,14 @@ func TestRules(t *testing.T) {
 	if !(login.Facts{MaxConcurrentLogins: &zero}).AtLimit(0) || !(login.Facts{MaxConcurrentLogins: &zero}).NoLoginAllowed() ||
 		!(login.Facts{MaxConcurrentLogins: &negative}).NoLoginAllowed() || f.NoLoginAllowed() || (login.Facts{}).NoLoginAllowed() {
 		t.Error("a limit of 0 is no login at all")
+	}
+	for _, tc := range []struct {
+		active, ready, verified, want bool
+	}{{true, true, true, true}, {false, true, true, false}, {true, false, true, false}, {true, true, false, false}} {
+		f := login.Facts{Active: tc.active, Ready: tc.ready, EmailVerified: tc.verified}
+		if f.MayLogin() != tc.want || login.MayLogin(tc.active, tc.ready, tc.verified) != tc.want {
+			t.Errorf("MayLogin(%+v) = %v, want %v", tc, f.MayLogin(), tc.want)
+		}
 	}
 	if !(login.Facts{TOTPActivated: true}).NeedsSecondFactor(false) || !(login.Facts{}).NeedsSecondFactor(true) || (login.Facts{}).NeedsSecondFactor(false) {
 		t.Error("NeedsSecondFactor")
