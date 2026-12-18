@@ -220,7 +220,7 @@ func (r *Runtime) missing(l *listers, rec prepared) string {
 		}
 	}
 	if rec.PodGroup != "" && l.groups != nil {
-		if _, err := l.groups.PodGroups(ns).Get(rec.PodGroup); err != nil {
+		if err := l.groups(ns, rec.PodGroup); err != nil {
 			return "missing: " + rec.PodGroup
 		}
 	}

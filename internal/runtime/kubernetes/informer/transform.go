@@ -6,11 +6,13 @@ import (
 	resourcev1 "k8s.io/api/resource/v1"
 	schedulingv1beta1 "k8s.io/api/scheduling/v1beta1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
 // Transform drops what the runtime does not read before an object enters the cache: the managed
 // fields of every object, the data of a Secret, the spec of everything but the node of a Pod, the
-// capacity of the devices of a ResourceSlice and the images of a Node.
+// capacity of the devices of a ResourceSlice, the images of a Node, and the spec and the status of
+// an object the dynamic client lists (a v1alpha2 PodGroup).
 func Transform(obj any) (any, error) {
 	switch o := obj.(type) {
 	case *corev1.Pod:
@@ -32,6 +34,12 @@ func Transform(obj any) (any, error) {
 		return &resourcev1.ResourceClaim{ObjectMeta: slim(o.ObjectMeta)}, nil
 	case *schedulingv1beta1.PodGroup:
 		return &schedulingv1beta1.PodGroup{ObjectMeta: slim(o.ObjectMeta)}, nil
+	case *unstructured.Unstructured:
+		u := o.DeepCopy()
+		u.SetManagedFields(nil)
+		unstructured.RemoveNestedField(u.Object, "spec")
+		unstructured.RemoveNestedField(u.Object, "status")
+		return u, nil
 	case *resourcev1.ResourceSlice:
 		devices := make([]resourcev1.Device, len(o.Spec.Devices))
 		for i, d := range o.Spec.Devices {

@@ -4,12 +4,19 @@ import (
 	"fmt"
 	"net/http"
 
+	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 )
 
-// newClient builds the kube API client of the options that name an address.
-func newClient(o Options) (kubernetes.Interface, error) {
+// clients are the typed and the dynamic kube API clients of one cluster.
+type clients struct {
+	typed   kubernetes.Interface
+	dynamic dynamic.Interface
+}
+
+// newClient builds the clients of the options that name an address.
+func newClient(o Options) (clients, error) {
 	cfg := &rest.Config{Host: o.Address}
 	cfg.CAData = o.CAData
 	if o.Token != nil {
@@ -17,9 +24,13 @@ func newClient(o Options) (kubernetes.Interface, error) {
 	}
 	c, err := kubernetes.NewForConfig(cfg)
 	if err != nil {
-		return nil, fmt.Errorf("build the kube API client: %w", err)
+		return clients{}, fmt.Errorf("build the kube API client: %w", err)
 	}
-	return c, nil
+	d, err := dynamic.NewForConfig(cfg)
+	if err != nil {
+		return clients{}, fmt.Errorf("build the dynamic kube API client: %w", err)
+	}
+	return clients{typed: c, dynamic: d}, nil
 }
 
 // tokenTransport sets the bearer token of the source on each request.

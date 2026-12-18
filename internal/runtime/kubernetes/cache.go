@@ -2,8 +2,10 @@ package kubernetes
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -19,15 +21,9 @@ import (
 	batchlisters "k8s.io/client-go/listers/batch/v1"
 	corelisters "k8s.io/client-go/listers/core/v1"
 	resourcelisters "k8s.io/client-go/listers/resource/v1"
-	schedulinglisters "k8s.io/client-go/listers/scheduling/v1beta1"
 	kcache "k8s.io/client-go/tools/cache"
 
 	"github.com/lablup/backend.ai/internal/runtime/kubernetes/informer"
-)
-
-const (
-	podGroupAPI      = "scheduling.k8s.io/v1beta1"
-	podGroupResource = "podgroups"
 )
 
 // listers read the objects the informers of one run hold.
@@ -37,26 +33,50 @@ type listers struct {
 	secrets corelisters.SecretLister
 	svcs    corelisters.ServiceLister
 	claims  resourcelisters.ResourceClaimLister
-	groups  schedulinglisters.PodGroupLister
-	pvcs    corelisters.PersistentVolumeClaimLister
-	nodes   corelisters.NodeLister
-	slices  resourcelisters.ResourceSliceLister
+	// groups fails when the cache does not hold the PodGroup; nil without the PodGroup API.
+	groups func(ns, name string) error
+	pvcs   corelisters.PersistentVolumeClaimLister
+	nodes  corelisters.NodeLister
+	slices resourcelisters.ResourceSliceLister
 }
 
 // cache holds the objects the informers list and watch. Every run of the watch routine builds
 // its own informers and listers, so the routine can run again after it stopped.
 type cache struct {
-	client kubernetes.Interface
-	opts   Options
-	ns     string
+	client     kubernetes.Interface
+	opts       Options
+	ns         string
+	candidates []podGroups
+	// api is the PodGroup API the cluster was found to serve, kept for the life of the runtime.
+	api atomic.Pointer[podGroups]
 
 	cur   atomic.Pointer[listers]
 	mu    sync.Mutex
 	ready chan struct{}
 }
 
-func newCache(client kubernetes.Interface, o Options) *cache {
-	return &cache{client: client, opts: o, ns: o.Namespace, ready: make(chan struct{})}
+func newCache(c clients, limit limiter, o Options) *cache {
+	return &cache{
+		client: c.typed, opts: o, ns: o.Namespace, ready: make(chan struct{}),
+		candidates: podGroupCandidates(c, limit),
+	}
+}
+
+// podGroups returns the PodGroup API the cluster serves. It is nil with no error when
+// DisablePodGroups is set or the cluster serves none; an error is a discovery failure to retry.
+func (c *cache) podGroups() (podGroups, error) {
+	if c.opts.DisablePodGroups {
+		return nil, nil
+	}
+	if g := c.api.Load(); g != nil {
+		return *g, nil
+	}
+	g, served, err := servedPodGroups(c.client, c.candidates)
+	if err != nil || !served {
+		return nil, err
+	}
+	c.api.Store(&g)
+	return g, nil
 }
 
 // view returns the listers of the run that has synchronized, or ErrNotSynced.
@@ -105,18 +125,24 @@ func (c *cache) reset(l *listers) {
 type run struct {
 	l         *listers
 	factories []informers.SharedInformerFactory
+	// groups is the informer of the PodGroups; nil without the PodGroup API.
+	groups *groupWatch
 }
 
 func (r *run) shutdown() {
 	for _, f := range r.factories {
 		f.Shutdown()
 	}
+	if r.groups != nil {
+		r.groups.shutdown()
+	}
 }
 
 // build registers the informers: the namespaced objects with the management labels, the PVCs of
 // the namespace (the administrator creates them without the labels), the nodes of the dedicated
-// pool and the ResourceSlices of the GPU driver. Each keeps only what the runtime reads.
-func (c *cache) build() (*run, error) {
+// pool, the ResourceSlices of the GPU driver and the PodGroups in the version of groups, which is
+// nil without the PodGroup API. Each keeps only what the runtime reads.
+func (c *cache) build(groups podGroups) (*run, error) {
 	o := c.opts
 	managed := informers.WithTweakListOptions(func(opts *metav1.ListOptions) { opts.LabelSelector = managedSelector })
 	pool := informers.WithTweakListOptions(func(opts *metav1.ListOptions) { opts.LabelSelector = o.NodePoolLabel + "=" + o.NodePoolValue })
@@ -136,9 +162,10 @@ func (c *cache) build() (*run, error) {
 		pvcs.Core().V1().PersistentVolumeClaims().Informer(),
 		nodes.Core().V1().Nodes().Informer(), slices.Resource().V1().ResourceSlices().Informer(),
 	}
-	if !o.DisablePodGroups {
-		infs = append(infs, namespaced.Scheduling().V1beta1().PodGroups().Informer())
-		r.l.groups = namespaced.Scheduling().V1beta1().PodGroups().Lister()
+	if groups != nil {
+		w := groups.watch(o)
+		infs = append(infs, w.informer)
+		r.groups, r.l.groups = &w, w.get
 	}
 	for _, inf := range infs {
 		if err := inf.SetTransform(informer.Transform); err != nil {
@@ -153,30 +180,29 @@ func (c *cache) build() (*run, error) {
 	return r, nil
 }
 
-// checkAPIs fails when the cluster does not serve the PodGroup API the runtime was told to use.
-// Only a group version the cluster says it does not have fails; another discovery error is
-// tried again after Options.DiscoveryRetry until ctx ends, and then it is not an error.
-func (c *cache) checkAPIs(ctx context.Context) error {
+// checkAPIs returns the PodGroup API the cluster serves, nil when DisablePodGroups is set. It
+// fails when the cluster says it serves the API in none of the versions the runtime uses.
+// Another discovery error is tried again after Options.DiscoveryRetry until ctx ends, and then
+// it is not an error.
+func (c *cache) checkAPIs(ctx context.Context) (podGroups, error) {
 	if c.opts.DisablePodGroups {
-		return nil
+		return nil, nil
 	}
-	const hint = "enable the PodGroup API and its feature gate, or set DisablePodGroups"
 	for {
-		list, err := c.client.Discovery().ServerResourcesForGroupVersion(podGroupAPI)
+		g, err := c.podGroups()
 		switch {
+		case err == nil && g != nil:
+			return g, nil
 		case err == nil:
-			for _, r := range list.APIResources {
-				if r.Name == podGroupResource {
-					return nil
-				}
+			versions := make([]string, len(c.candidates))
+			for i, cand := range c.candidates {
+				versions[i] = cand.groupVersion()
 			}
-			return fmt.Errorf("the cluster serves %s but not %s (%s)", podGroupAPI, podGroupResource, hint)
-		case apierrors.IsNotFound(err):
-			return fmt.Errorf("the cluster does not serve %s (%s): %w", podGroupAPI, hint, err)
+			return nil, fmt.Errorf("the cluster serves the PodGroup API in none of %s (enable the API and its feature gate, or set DisablePodGroups)", strings.Join(versions, ", "))
 		}
 		select {
 		case <-ctx.Done():
-			return nil
+			return nil, nil
 		case <-time.After(c.opts.DiscoveryRetry):
 		}
 	}
@@ -191,10 +217,11 @@ func (watcher) Name() string { return "kubernetes-watch" }
 // listed, and returns when ctx ends. It can run again after it returned.
 func (w watcher) Run(ctx context.Context) error {
 	c := w.c
-	if err := c.checkAPIs(ctx); err != nil {
+	groups, err := c.checkAPIs(ctx)
+	if err != nil {
 		return err
 	}
-	r, err := c.build()
+	r, err := c.build(groups)
 	if err != nil {
 		return err
 	}
@@ -202,6 +229,9 @@ func (w watcher) Run(ctx context.Context) error {
 	defer c.reset(r.l)
 	for _, f := range r.factories {
 		f.Start(ctx.Done())
+	}
+	if r.groups != nil {
+		r.groups.start(ctx.Done())
 	}
 	for _, f := range r.factories {
 		for typ, ok := range f.WaitForCacheSync(ctx.Done()) {
@@ -213,6 +243,12 @@ func (w watcher) Run(ctx context.Context) error {
 			}
 			return fmt.Errorf("the informer of %v did not sync", typ)
 		}
+	}
+	if r.groups != nil && !kcache.WaitForCacheSync(ctx.Done(), r.groups.informer.HasSynced) {
+		if ctx.Err() != nil {
+			return nil
+		}
+		return errors.New("the informer of the PodGroups did not sync")
 	}
 	c.cur.Store(r.l)
 	c.markReady()

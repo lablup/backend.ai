@@ -16,7 +16,7 @@ func TestAStoppedRunLeavesTheCacheOfTheRunThatReplacedIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := newCache(o.Client, o)
+	c := newCache(clients{typed: o.Client}, newLimiter(o.ConcurrencyLimit), o)
 	first, firstCtx := routine.NewGroup(t.Context())
 	first.Go(watcher{c: c})
 	select {

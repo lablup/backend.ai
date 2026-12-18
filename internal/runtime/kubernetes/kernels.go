@@ -8,7 +8,6 @@ import (
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	resourcev1 "k8s.io/api/resource/v1"
-	schedulingv1beta1 "k8s.io/api/scheduling/v1beta1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -52,6 +51,12 @@ func (r *Runtime) prepare(ctx context.Context, req session.KernelRequest) error 
 	if err != nil {
 		return err
 	}
+	var groups podGroups
+	if p.gang {
+		if groups, err = r.gangGroups(); err != nil {
+			return err
+		}
+	}
 	ns, kernel := r.opts.Namespace, req.Kernel.String()
 	rec := prepared{Session: req.SessionID.String(), PVCs: p.pvcs(), AgentID: req.AgentID.String()}
 	data, hasPull, err := r.pullSecret(ctx, req)
@@ -87,14 +92,12 @@ func (r *Runtime) prepare(ctx context.Context, req session.KernelRequest) error 
 	}
 	if p.gang {
 		rec.PodGroup = req.SessionID.String()
-		group, err := r.podGroup(req)
-		if err != nil {
+		if err := groups.ensureGroup(ctx, r.podGroup(req)); err != nil {
 			return err
 		}
-		if err := ensure(ctx, r.limit, r.client.SchedulingV1beta1().PodGroups(ns), group); err != nil {
-			return err
-		}
-		if err := r.labelGroup(ctx, group.Name, kernel); err != nil {
+		// The label goes on after the hash of the group was taken, so the session of a kernel
+		// is found from the group when no other object of the kernel is left.
+		if err := groups.labelGroup(ctx, ns, rec.PodGroup, kernel); err != nil {
 			return err
 		}
 	}
@@ -122,17 +125,25 @@ func (r *Runtime) claim(req session.KernelRequest, p plan) (*resourcev1.Resource
 	return stamp(claim)
 }
 
-func (r *Runtime) podGroup(req session.KernelRequest) (*schedulingv1beta1.PodGroup, error) {
-	id := req.SessionID.String()
-	group := &schedulingv1beta1.PodGroup{
-		ObjectMeta: metav1.ObjectMeta{Name: id, Namespace: r.opts.Namespace, Labels: map[string]string{
-			LabelManaged: "true", LabelKind: KindPodGroup, LabelSession: id,
-		}},
-		Spec: schedulingv1beta1.PodGroupSpec{SchedulingPolicy: schedulingv1beta1.PodGroupSchedulingPolicy{
-			Gang: &schedulingv1beta1.GangSchedulingPolicy{MinCount: req.ClusterSize},
-		}},
+// gangGroups returns the PodGroup API of a session of several kernels, or the rejection of a
+// cluster that serves none.
+func (r *Runtime) gangGroups() (podGroups, error) {
+	groups, err := r.cache.podGroups()
+	if err != nil {
+		return nil, classify(err)
 	}
-	return stamp(group)
+	if groups == nil {
+		return nil, rejected(CodeNoPodGroupAPI, "the cluster has no PodGroup API, so it runs only a session of one kernel")
+	}
+	return groups, nil
+}
+
+func (r *Runtime) podGroup(req session.KernelRequest) podGroupSpec {
+	id := req.SessionID.String()
+	return podGroupSpec{
+		name: id, ns: r.opts.Namespace, minCount: req.ClusterSize,
+		labels: map[string]string{LabelManaged: "true", LabelKind: KindPodGroup, LabelSession: id},
+	}
 }
 
 func (r *Runtime) environ(req session.KernelRequest, rec prepared) (*corev1.Secret, error) {
@@ -155,23 +166,6 @@ func (r *Runtime) environ(req session.KernelRequest, rec prepared) (*corev1.Secr
 		Data: data,
 	}
 	return stamp(secret)
-}
-
-// labelGroup adds the label of the kernel to the PodGroup of its session, after the hash of the
-// group was taken, so the session of a kernel is found from the group when no other object of
-// the kernel is left.
-func (r *Runtime) labelGroup(ctx context.Context, group, kernel string) error {
-	release, err := r.limit.acquire(ctx)
-	if err != nil {
-		return err
-	}
-	defer release()
-	patch := []byte(`{"metadata":{"labels":{"` + LabelKernelPrefix + kernel + `":"true"}}}`)
-	_, err = r.client.SchedulingV1beta1().PodGroups(r.opts.Namespace).Patch(ctx, group, types.MergePatchType, patch, metav1.PatchOptions{})
-	if err != nil {
-		return classifyCreate(err)
-	}
-	return nil
 }
 
 // CreateKernel creates the Pod of an interactive kernel or the Job of a batch kernel, which
@@ -254,9 +248,15 @@ func (k *Kernels) TerminateKernel(ctx context.Context, name string) error {
 	if err := remove(ctx, r.limit, drop(r.client.ResourceV1().ResourceClaims(ns), claimName(name))); err != nil {
 		return err
 	}
-	if sessionID != "" && !r.opts.DisablePodGroups {
-		if err := remove(ctx, r.limit, drop(r.client.SchedulingV1beta1().PodGroups(ns), sessionID)); err != nil {
-			return err
+	if sessionID != "" {
+		groups, err := r.cache.podGroups()
+		if err != nil {
+			return classify(err)
+		}
+		if groups != nil {
+			if err := groups.removeGroup(ctx, ns, sessionID); err != nil {
+				return err
+			}
 		}
 	}
 	return remove(ctx, r.limit, drop(r.client.CoreV1().Secrets(ns), environName(name)))
@@ -296,14 +296,14 @@ func (r *Runtime) sessionOf(ctx context.Context, name string, pods *corev1.PodLi
 	if ok && job.Labels[LabelSession] != "" {
 		return job.Labels[LabelSession], nil
 	}
-	if r.opts.DisablePodGroups {
+	groups, err := r.cache.podGroups()
+	if err != nil {
+		return "", classify(err)
+	}
+	if groups == nil {
 		return "", nil
 	}
-	groups, err := list[*schedulingv1beta1.PodGroupList](ctx, r.limit, r.client.SchedulingV1beta1().PodGroups(ns), LabelKernelPrefix+name)
-	if err != nil || len(groups.Items) == 0 {
-		return "", err
-	}
-	return groups.Items[0].Name, nil
+	return groups.groupOf(ctx, ns, LabelKernelPrefix+name)
 }
 
 // deletePods deletes the Pods of the kernel: the Pod named by it and the Pod of its Job.

@@ -6,6 +6,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	resourcev1 "k8s.io/api/resource/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
 func TestTheCacheKeepsNoSecretDataAndNoManagedFields(t *testing.T) {
@@ -42,5 +43,28 @@ func TestAResourceSliceKeepsItsPoolAndTheNamesOfItsDevices(t *testing.T) {
 	s := got.(*resourcev1.ResourceSlice)
 	if s.Spec.Pool.Name != "pool" || s.Spec.Pool.Generation != 3 || len(s.Spec.Devices) != 1 || s.Spec.Devices[0].Attributes != nil {
 		t.Errorf("slice = %+v, want the pool and the bare devices", s.Spec)
+	}
+}
+
+func TestAnUnstructuredObjectKeepsItsMetadataOnly(t *testing.T) {
+	group := &unstructured.Unstructured{}
+	group.SetAPIVersion("scheduling.k8s.io/v1alpha2")
+	group.SetKind("PodGroup")
+	group.SetName("g")
+	group.SetLabels(map[string]string{"k": "v"})
+	group.SetManagedFields([]metav1.ManagedFieldsEntry{{Manager: "x"}})
+	if err := unstructured.SetNestedField(group.Object, int64(2), "spec", "schedulingPolicy", "gang", "minCount"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Transform(group)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := got.(*unstructured.Unstructured)
+	if _, ok := u.Object["spec"]; ok || len(u.GetManagedFields()) != 0 || u.GetName() != "g" || u.GetLabels()["k"] != "v" {
+		t.Errorf("object = %v, want the name and the labels without the spec and the managed fields", u.Object)
+	}
+	if _, ok := group.Object["spec"]; !ok {
+		t.Error("the transform changed the object it was given")
 	}
 }

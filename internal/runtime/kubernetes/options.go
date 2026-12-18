@@ -8,6 +8,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
+	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -37,8 +38,12 @@ type RegistryCredentials interface {
 
 // Options tunes the runtime. A zero field has the default in its comment.
 type Options struct {
-	// Client is the kube API client. When it is nil, Address, CAData and Token build one.
+	// Client is the kube API client. When it is nil, Address, CAData and Token build one, and
+	// Dynamic with it.
 	Client kubernetes.Interface
+	// Dynamic is the client of the PodGroup API scheduling.k8s.io/v1alpha2 (Kubernetes 1.36).
+	// Nil with Client set uses only scheduling.k8s.io/v1beta1 (Kubernetes 1.37).
+	Dynamic dynamic.Interface
 	// Address is the URL of kube-apiserver.
 	Address string
 	// CAData is the PEM of the certificate authority of kube-apiserver. Empty uses the system roots.
@@ -95,7 +100,8 @@ type Options struct {
 	// DiscoveryRetry is how long the watch routine waits before it asks the cluster again which
 	// APIs it serves, after an answer that is not "not found". Default 5 seconds.
 	DiscoveryRetry time.Duration
-	// DisablePodGroups is for a cluster without the PodGroup API: it accepts only single-kernel sessions.
+	// DisablePodGroups is for a cluster without the PodGroup API: it accepts only single-kernel
+	// sessions. Without it the runtime uses scheduling.k8s.io/v1beta1, else v1alpha2.
 	DisablePodGroups bool
 	// ConcurrencyLimit is the most kube API write requests in flight. Default 8.
 	ConcurrencyLimit int

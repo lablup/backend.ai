@@ -26,8 +26,9 @@
 // keep only the fields the runtime reads and never the data of a Secret (the transform is in the package informer). It fails with an error to
 // retry until the cache is synchronized. Every run of the routine builds new informers and lists
 // again, so the routine of Runtime.Routine can run again after it stopped, as after a lease loss.
-// It fails at once when the cluster says it does not serve the PodGroup API and DisablePodGroups
-// is not set; another discovery error is tried again. The runtime writes no DB: Runtime.Observations returns every observation for the caller
+// The PodGroup API is scheduling.k8s.io/v1beta1 (Kubernetes 1.37), else v1alpha2 (1.36), the
+// first the cluster serves. The routine fails at once when the cluster says it serves neither
+// and DisablePodGroups is not set; another discovery error is tried again. The runtime writes no DB: Runtime.Observations returns every observation for the caller
 // that records them.
 //
 // The container receives the fields of the kernel request that the kernel entrypoint reads as
