@@ -156,6 +156,9 @@ func (w *beginTOTP) Requirement() rbac.Requirement {
 
 func (*beginTOTP) AuditDetail() string { return "TOTP key" }
 
+// Write checks the password inside the transaction, with the user row locked: the gate has decided
+// for the acting user by then, so the hash of no other user is computed. The lock is held for the
+// time of one hash, and the self-service failure limit bounds the requests that reach it.
 func (w *beginTOTP) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (login.TOTPVerdict, error) {
 	state, found, err := w.s.totpState(ctx, tx, w.b.User)
 	if err != nil {

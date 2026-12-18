@@ -99,10 +99,20 @@ func (f *Flow) verifySecondFactor(ctx context.Context, p pending, ch login.Chall
 	return login.InvalidChallenge(p.op)
 }
 
+// storeError passes a denial of the store (Forbidden of a request that acts as another user,
+// Unauthorized, the refusal of the gate) as it is, and wraps any other error as Internal.
+func storeError(op errcode.Operation, err error) error {
+	if errcode.IsDenial(err) {
+		return err
+	}
+	return internal(op, err)
+}
+
 // EnrollTOTP begins the enrollment of a TOTP key for the acting user: it stores a new key that
 // is not active and returns it. The current password is required for a user that has one and not
 // accepted for a user that has none (InvalidInput). A key that was begun and not activated is
-// replaced. A user that activated a key is a Conflict.
+// replaced. A user that activated a key is a Conflict. A wrong password counts under the same
+// limit as a wrong code.
 func (f *Flow) EnrollTOTP(ctx context.Context, password *string) (login.TOTPEnrollment, error) {
 	const op = errcode.Create
 	actor, _ := requestctx.ActingUser(ctx)
@@ -113,18 +123,24 @@ func (f *Flow) EnrollTOTP(ctx context.Context, password *string) (login.TOTPEnro
 	if !found {
 		return login.TOTPEnrollment{}, login.Unauthorized(op)
 	}
+	p := pending{op: op, facts: facts, selfService: true}
+	if err := f.secondFactorBlocked(ctx, p); err != nil {
+		return login.TOTPEnrollment{}, err
+	}
 	key, err := login.NewTOTPKey(f.d.Rand)
 	if err != nil {
 		return login.TOTPEnrollment{}, internal(op, err)
 	}
 	verdict, err := f.d.Store.BeginTOTP(ctx, login.TOTPBegin{User: actor.ID, Key: key, Password: password})
 	if err != nil {
-		return login.TOTPEnrollment{}, err
+		return login.TOTPEnrollment{}, storeError(op, err)
 	}
 	switch verdict {
 	case login.TOTPAccepted:
+		f.clearSecondFactorFailures(ctx, p)
 		return login.NewTOTPEnrollment(key, facts.Email), nil
 	case login.TOTPWrongPassword:
+		f.countSecondFactorFailure(ctx, p)
 		return login.TOTPEnrollment{}, errcode.NewSystem(login.ErrorDomain, op, errcode.InvalidInput).WithMsg("the current password is wrong, is missing, or the user has no password")
 	case login.TOTPWrongCode, login.TOTPWrongState:
 	}
@@ -165,7 +181,7 @@ func (f *Flow) changeTOTP(ctx context.Context, c totpChange, code string) error 
 	}
 	verdict, err := f.d.Store.ChangeTOTP(ctx, login.TOTPVerification{User: actor.ID, Mode: c.mode, Code: code, Now: f.now()})
 	if err != nil {
-		return err
+		return storeError(op, err)
 	}
 	switch verdict {
 	case login.TOTPAccepted:

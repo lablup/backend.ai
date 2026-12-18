@@ -361,7 +361,9 @@ func TestTheEnrollmentTakesTheCurrentPasswordOfAUserThatHasOne(t *testing.T) {
 			t.Errorf("%s: a key was stored: %+v", tc.name, st)
 		}
 	}
-	if _, err := w.flow.EnrollTOTP(w.actor(id), &right); err != nil {
+	// The wrong passwords above count under the limit of alice, so the right one is bob's.
+	bob := w.addUser(t, "bob", "secret", nil)
+	if _, err := w.flow.EnrollTOTP(w.actor(bob), &right); err != nil {
 		t.Errorf("the right password: %v", err)
 	}
 	if _, err := w.flow.EnrollTOTP(w.actor(noPassword), nil); err != nil {
@@ -426,5 +428,24 @@ func TestWrongCodesOfTheSelfServiceCountAgainstTheSameLimit(t *testing.T) {
 	}
 	if _, err := w.flow.Login(w.ctx(), login.Input{Slug: "password", Username: "alice", Password: "secret"}); kindOf(t, err) != errcode.TooManyRequests {
 		t.Errorf("a login of the blocked user: kind = %q (%v)", kindOf(t, err), err)
+	}
+}
+
+func TestWrongPasswordsOfTheEnrollmentCountAgainstTheSameLimit(t *testing.T) {
+	w := newWorld(t)
+	id := w.addUser(t, "alice", "secret", nil)
+	ctx := w.actor(id)
+	wrong := "wrong"
+	for range failureLimit {
+		if _, err := w.flow.EnrollTOTP(ctx, &wrong); kindOf(t, err) != errcode.InvalidInput {
+			t.Fatalf("want 400 under the limit, got %v", err)
+		}
+	}
+	right := "secret"
+	if _, err := w.flow.EnrollTOTP(ctx, &right); kindOf(t, err) != errcode.TooManyRequests {
+		t.Errorf("over the limit with the right password: kind = %q (%v)", kindOf(t, err), err)
+	}
+	if st := w.store.totp[id]; st != nil {
+		t.Errorf("a key was stored while blocked: %+v", st)
 	}
 }

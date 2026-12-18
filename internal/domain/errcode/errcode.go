@@ -128,6 +128,13 @@ func IsRejection(err error) bool {
 	return ok && (k == InvalidInput || k == NotFound || k == Conflict)
 }
 
+// IsDenial reports whether err is an Error of Unauthorized or Forbidden: the request was not
+// allowed, and it is not a failure of the server.
+func IsDenial(err error) bool {
+	k, ok := KindOf(err)
+	return ok && (k == Unauthorized || k == Forbidden)
+}
+
 // IsConflict reports whether err is an Error of the kind Conflict.
 func IsConflict(err error) bool {
 	k, ok := KindOf(err)

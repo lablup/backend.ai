@@ -77,13 +77,15 @@ Every login request receives the same `LoginStep` response, and its `status` dec
 | `POST /v2/auth/redirect/{slug}/start`, `GET, POST .../callback` | Redirect method. A callback per instance is registered at the IdP |
 | `POST /v2/auth/logout`, `.../redirect/{slug}/backchannel-logout` | Revokes the session. The response carries the IdP logout address |
 
-#### Self-service TOTP (session or token)
-
-| API | Rule |
+| Item | Rule |
 |---|---|
-| `POST /v2/auth/totp/enroll` | Begins an enrollment and returns a key (`secret`, `uri`) that is not active. Takes the current password (`password`): required for a user that has one, 400 if wrong, not accepted for a user that has none. 409 when a key is active |
-| `POST /v2/auth/totp/activate` | Activates the begun key with a code (`code`). 409 when no key was begun or it is active |
-| `POST /v2/auth/totp/disable` | Removes the active key with a code (`code`). 409 when no key is active |
+| Done status | `authenticated`: issues the session cookie and stores the external session reference in the session |
+| Step status | `second_factor_*`, `input_required`, `password_change_required`, `link_required`, `session_limit` |
+| Challenge | 5 minutes by default (`Options`), single use, accepted only with the login-start cookie of the browser that started the login |
+| Callback | Excluded from the origin check; verified by the state and the login-start cookie. The post-login address is same origin as the WebUI only |
+| Password change | `password_change_required` when `users.need_password_change` is true on a password method login |
+| Second factor | Required by the instance setting or the user's TOTP enrollment. Both are skipped when the IdP ACR is in the instance allow list. A user enrolls, activates and disables its own key with `POST /v2/auth/totp/enroll`, `activate` and `disable`; enroll takes the current password (required if the user has one, rejected if none), activate and disable take a code; a wrong password or code is 400, a wrong state 409, a blocked user 429 |
+| Failure | Problem format. Invalid credentials and an unknown user get the same 401, rejection 403, block 429, external unavailable 502 |
 
 ### External identity and user creation
 
