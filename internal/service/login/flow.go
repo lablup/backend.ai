@@ -116,6 +116,11 @@ func (f *Flow) Login(ctx context.Context, in login.Input) (login.Result, error) 
 	if in.Challenge != "" {
 		return login.Result{}, errcode.NewSystem(login.ErrorDomain, op, errcode.InvalidInput).WithMsg("this login takes no challenge")
 	}
+	if strings.ContainsRune(in.Slug, 0) {
+		// The database holds no NUL character: such a slug names no instance.
+		login.SpendPasswordCheck(in.Password)
+		return login.Result{}, login.Unauthorized(op)
+	}
 	inst, found, err := f.d.Store.InstanceBySlug(ctx, in.Slug)
 	if err != nil {
 		return login.Result{}, internal(op, err)
@@ -280,6 +285,9 @@ type pending struct {
 
 // advance takes a login one step: a step that asks the user, or the session.
 func (f *Flow) advance(ctx context.Context, p pending) (login.Result, error) {
+	if p.facts.NoLoginAllowed() {
+		return login.Result{}, f.noLoginAllowed(ctx, p)
+	}
 	if p.facts.Next() == login.NextPasswordChange && p.newPassword == nil {
 		return f.stepResult(ctx, p, login.StatusPasswordChangeRequired, nil)
 	}
@@ -307,6 +315,9 @@ func (f *Flow) advance(ctx context.Context, p pending) (login.Result, error) {
 	if done.UserGone {
 		return login.Result{}, login.Unauthorized(p.op)
 	}
+	if done.NoLoginAllowed {
+		return login.Result{}, f.noLoginAllowed(ctx, p)
+	}
 	if !done.Created {
 		return f.stepResult(ctx, p, login.StatusSessionLimit, done.Sessions)
 	}
@@ -314,6 +325,16 @@ func (f *Flow) advance(ctx context.Context, p pending) (login.Result, error) {
 		Step:    login.Step{Status: login.StatusAuthenticated},
 		Session: &login.Cookie{Value: session.Value, Expires: c.SessionExpiresAt},
 	}, nil
+}
+
+// noLoginAllowed is the answer to a user whose limit of concurrent logins is 0: no session can be
+// ended to make room, so the login is refused with a Conflict, as in main.
+func (f *Flow) noLoginAllowed(ctx context.Context, p pending) error {
+	f.writeHistory(ctx, login.History{
+		UserID: p.facts.ID, DomainID: p.facts.DomainID, Result: login.HistoryRejectedByPolicy,
+		FailReason: "the limit of concurrent logins is 0", ClientIP: clientIPPtr(ctx),
+	})
+	return errcode.NewSystem(login.ErrorDomain, p.op, errcode.Conflict).WithMsg("the user may not have a login session: the limit of concurrent logins is 0")
 }
 
 // stepResult issues a challenge for the step and answers it. The first request of a login also

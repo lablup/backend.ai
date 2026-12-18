@@ -208,6 +208,9 @@ func (w completion) Write(ctx context.Context, tx pgx.Tx) (login.Completed, erro
 		return login.Completed{UserGone: true}, nil
 	}
 	user := locked[0]
+	if user.MaxConcurrentLogins.Valid && user.MaxConcurrentLogins.Int32 <= 0 {
+		return login.Completed{NoLoginAllowed: true}, nil
+	}
 	policies, err := s.policies(ctx, tx)
 	if err != nil {
 		return login.Completed{}, err

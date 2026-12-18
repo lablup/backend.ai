@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/login"
 	"github.com/lablup/backend.ai/internal/domain/loginfailure"
 	loginservice "github.com/lablup/backend.ai/internal/service/login"
+	"github.com/lablup/backend.ai/internal/store/api/audit"
 	loginstore "github.com/lablup/backend.ai/internal/store/api/login"
 	loginfailurestore "github.com/lablup/backend.ai/internal/store/api/loginfailure"
 	userstore "github.com/lablup/backend.ai/internal/store/api/user"
@@ -28,7 +29,7 @@ type authSlot struct {
 }
 
 func (s *authSlot) build(d storeDeps) error {
-	store, err := loginstore.New(loginstore.Deps{Pools: d.pools, Positions: d.positions})
+	store, err := loginstore.New(loginstore.Deps{Pools: d.pools, Audit: audit.New(), Positions: d.positions})
 	if err != nil {
 		return err
 	}

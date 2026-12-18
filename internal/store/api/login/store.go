@@ -20,6 +20,8 @@ import (
 // Deps are the objects the app builds once and shares with the other stores.
 type Deps struct {
 	Pools *db.Pools
+	// Audit writes the audit entry of a login write.
+	Audit audit.Recorder
 	// Positions records the write position of the user of a login write.
 	Positions *writepos.Recorder
 }
@@ -35,10 +37,13 @@ func New(d Deps) (*Store, error) {
 	if d.Pools == nil {
 		return nil, errors.New("login store: Pools is required")
 	}
+	if d.Audit == nil {
+		return nil, errors.New("login store: Audit is required")
+	}
 	if d.Positions == nil {
 		return nil, errors.New("login store: Positions is required")
 	}
-	return &Store{env: pipeline.Env{Pools: d.Pools, Audit: audit.New(), Positions: d.Positions}, q: sqlgen.New()}, nil
+	return &Store{env: pipeline.Env{Pools: d.Pools, Audit: d.Audit, Positions: d.Positions}, q: sqlgen.New()}, nil
 }
 
 // found is the result of a read that may match no row.

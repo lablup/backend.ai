@@ -353,3 +353,24 @@ func TestLoginOptionsFollowTheEnabledStateOfTheInstance(t *testing.T) {
 		}
 	}
 }
+
+func TestALimitOfZeroRefusesTheLoginWithAConflict(t *testing.T) {
+	w := newWorld(t)
+	zero := int32(0)
+	w.addUser(t, "alice", "secret", func(f *login.Facts) { f.MaxConcurrentLogins = &zero })
+	_, err := w.flow.Login(w.ctx(), login.Input{Slug: "password", Username: "alice", Password: "secret"})
+	if kindOf(t, err) != errcode.Conflict {
+		t.Fatalf("kind = %q, want conflict (%v)", kindOf(t, err), err)
+	}
+	if len(w.store.history) != 1 || w.store.history[0].Result != login.HistoryRejectedByPolicy {
+		t.Errorf("history = %+v, want one rejected_by_policy row", w.store.history)
+	}
+}
+
+func TestASlugWithANULCharacterIs401(t *testing.T) {
+	w := newWorld(t)
+	_, err := w.flow.Login(w.ctx(), login.Input{Slug: "pass\x00word", Username: "alice", Password: "secret"})
+	if kindOf(t, err) != errcode.Unauthorized {
+		t.Fatalf("kind = %q, want unauthorized (%v)", kindOf(t, err), err)
+	}
+}

@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/login"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	"github.com/lablup/backend.ai/internal/store/api/audit"
 	loginstore "github.com/lablup/backend.ai/internal/store/api/login"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -22,7 +23,7 @@ import (
 func newStore(t *testing.T) (*loginstore.Store, *pgxpool.Pool) {
 	t.Helper()
 	pool := dbtest.New(t)
-	s, err := loginstore.New(loginstore.Deps{Pools: db.NewPools(pool, nil, nil, ""), Positions: writepos.New()})
+	s, err := loginstore.New(loginstore.Deps{Pools: db.NewPools(pool, nil, nil, ""), Audit: audit.New(), Positions: writepos.New()})
 	if err != nil {
 		t.Fatal(err)
 	}

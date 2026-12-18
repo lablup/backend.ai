@@ -115,6 +115,11 @@ func TestRules(t *testing.T) {
 	if f.AtLimit(1) || !f.AtLimit(2) || (login.Facts{}).AtLimit(1000) {
 		t.Error("AtLimit")
 	}
+	zero, negative := int32(0), int32(-1)
+	if !(login.Facts{MaxConcurrentLogins: &zero}).AtLimit(0) || !(login.Facts{MaxConcurrentLogins: &zero}).NoLoginAllowed() ||
+		!(login.Facts{MaxConcurrentLogins: &negative}).NoLoginAllowed() || f.NoLoginAllowed() || (login.Facts{}).NoLoginAllowed() {
+		t.Error("a limit of 0 is no login at all")
+	}
 	if !(login.Facts{TOTPActivated: true}).NeedsSecondFactor(false) || !(login.Facts{}).NeedsSecondFactor(true) || (login.Facts{}).NeedsSecondFactor(false) {
 		t.Error("NeedsSecondFactor")
 	}

@@ -47,6 +47,12 @@ func (f Facts) NeedsSecondFactor(instanceRequires bool) bool {
 	return f.TOTPActivated || instanceRequires
 }
 
+// NoLoginAllowed reports whether the limit of concurrent logins is 0 or less: the user may not
+// log in at all, and ending the sessions it holds does not change that (as in main).
+func (f Facts) NoLoginAllowed() bool {
+	return f.MaxConcurrentLogins != nil && *f.MaxConcurrentLogins <= 0
+}
+
 // AtLimit reports whether a user with active sessions held cannot get another one.
 func (f Facts) AtLimit(active int) bool {
 	return f.MaxConcurrentLogins != nil && int64(active) >= int64(*f.MaxConcurrentLogins)
