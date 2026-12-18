@@ -7,6 +7,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/authplugin"
 	authclassify "github.com/lablup/backend.ai/internal/authplugin/classify"
+	"github.com/lablup/backend.ai/internal/authplugin/password"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/login"
 )
@@ -65,12 +66,12 @@ type loginMethod struct {
 func (m loginMethod) Form() login.Form { return m.form }
 
 // Authenticate calls the credential method and classifies its error.
-func (m loginMethod) Authenticate(ctx context.Context, username, password string) (login.Verdict, error) {
+func (m loginMethod) Authenticate(ctx context.Context, username, plain string) (login.Verdict, error) {
 	cm, ok := m.method.(authplugin.CredentialMethod)
 	if !ok {
 		return login.Verdict{}, errors.New("the method is not a credential method")
 	}
-	assertion, err := cm.Authenticate(ctx, authplugin.Credential{Username: username, Password: password})
+	assertion, err := cm.Authenticate(ctx, authplugin.Credential{Username: username, Password: plain})
 	if err == nil {
 		return login.Verdict{Subject: assertion.Subject}, nil
 	}
@@ -81,6 +82,9 @@ func (m loginMethod) Authenticate(ctx context.Context, username, password string
 		failure := &login.Failure{Class: login.FailureRejected}
 		if rej, ok := authclassify.AsRejected(err); ok {
 			failure.Reason = rej.Reason
+			if rej.Reason == password.ReasonUserInactive {
+				failure.Reason = login.ReasonUserInactive
+			}
 		}
 		return login.Verdict{Failure: failure}, nil
 	case authclassify.ClassUnavailable:

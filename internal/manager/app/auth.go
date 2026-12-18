@@ -10,7 +10,6 @@ import (
 	authrest "github.com/lablup/backend.ai/internal/api/rest/auth"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/authplugin"
-	"github.com/lablup/backend.ai/internal/authplugin/password"
 	"github.com/lablup/backend.ai/internal/domain/login"
 	"github.com/lablup/backend.ai/internal/domain/loginfailure"
 	loginservice "github.com/lablup/backend.ai/internal/service/login"
@@ -29,7 +28,7 @@ type authSlot struct {
 }
 
 func (s *authSlot) build(d storeDeps) error {
-	store, err := loginstore.New(loginstore.Deps{Pools: d.pools, Audit: audit.New(), Positions: d.positions})
+	store, err := loginstore.New(loginstore.Deps{Pools: d.pools, Gate: d.gate, Audit: audit.New(), Positions: d.positions})
 	if err != nil {
 		return err
 	}
@@ -42,7 +41,7 @@ func (s *authSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
-	if err := authplugin.Register(kinds, password.New(store)); err != nil {
+	if err := authplugin.Register(kinds, &passwordProvider{users: store}); err != nil {
 		return err
 	}
 	identities, err := slotOf[*userIdentitySlot](d)

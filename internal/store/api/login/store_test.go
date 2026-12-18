@@ -16,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	loginstore "github.com/lablup/backend.ai/internal/store/api/login"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
@@ -23,7 +24,7 @@ import (
 func newStore(t *testing.T) (*loginstore.Store, *pgxpool.Pool) {
 	t.Helper()
 	pool := dbtest.New(t)
-	s, err := loginstore.New(loginstore.Deps{Pools: db.NewPools(pool, nil, nil, ""), Audit: audit.New(), Positions: writepos.New()})
+	s, err := loginstore.New(loginstore.Deps{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}), Audit: audit.New(), Positions: writepos.New()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -347,5 +348,25 @@ func TestCompleteOfAUserWhoIsGoneWritesNothing(t *testing.T) {
 	done, err := s.Complete(requestCtx(t), login.Completion{UserID: gone, ProviderID: inst.ID, Now: now, SessionTokenHash: secret(t), SessionExpiresAt: now.Add(time.Hour)})
 	if err != nil || !done.UserGone || done.Created {
 		t.Fatalf("complete = %+v, %v; want UserGone", done, err)
+	}
+}
+
+// ReadPublic reads the public scope from the Gate, so a store with no Gate would panic at its
+// first read.
+func TestNewRequiresWhatTheEnvNeeds(t *testing.T) {
+	pools := db.NewPools(nil, nil, nil, "")
+	gate := rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{})
+	for name, d := range map[string]loginstore.Deps{
+		"no pools":     {Gate: gate, Audit: audit.New(), Positions: writepos.New()},
+		"no gate":      {Pools: pools, Audit: audit.New(), Positions: writepos.New()},
+		"no audit":     {Pools: pools, Gate: gate, Positions: writepos.New()},
+		"no positions": {Pools: pools, Gate: gate, Audit: audit.New()},
+	} {
+		if _, err := loginstore.New(d); err == nil {
+			t.Errorf("%s: New accepted the deps", name)
+		}
+	}
+	if _, err := loginstore.New(loginstore.Deps{Pools: pools, Gate: gate, Audit: audit.New(), Positions: writepos.New()}); err != nil {
+		t.Errorf("complete deps: %v", err)
 	}
 }

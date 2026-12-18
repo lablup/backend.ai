@@ -21,6 +21,6 @@
 //
 // The package imports the standard library and domain/entityext. authplugintest is the contract
 // test kit and also imports domain/errcode. The depguard rule `authplugin` allows these and
-// nothing else. The subpackage password is the built-in kind: it also imports domain/authprovider and
-// domain/login, and no store (the rule `authplugin-password`).
+// nothing else. The subpackage password is the credential method of the kind password; it imports
+// authplugin only.
 package authplugin

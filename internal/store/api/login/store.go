@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	"github.com/lablup/backend.ai/internal/store/api/login/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
@@ -20,6 +21,8 @@ import (
 // Deps are the objects the app builds once and shares with the other stores.
 type Deps struct {
 	Pools *db.Pools
+	// Gate gives ReadPublic the public scope.
+	Gate *rbacstore.Gate
 	// Audit writes the audit entry of a login write.
 	Audit audit.Recorder
 	// Positions records the write position of the user of a login write.
@@ -37,13 +40,16 @@ func New(d Deps) (*Store, error) {
 	if d.Pools == nil {
 		return nil, errors.New("login store: Pools is required")
 	}
+	if d.Gate == nil {
+		return nil, errors.New("login store: Gate is required")
+	}
 	if d.Audit == nil {
 		return nil, errors.New("login store: Audit is required")
 	}
 	if d.Positions == nil {
 		return nil, errors.New("login store: Positions is required")
 	}
-	return &Store{env: pipeline.Env{Pools: d.Pools, Audit: d.Audit, Positions: d.Positions}, q: sqlgen.New()}, nil
+	return &Store{env: pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}, q: sqlgen.New()}, nil
 }
 
 // found is the result of a read that may match no row.
