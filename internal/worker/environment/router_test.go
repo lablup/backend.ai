@@ -467,6 +467,13 @@ func TestWithNoDefaultAKernelOfNoEnvironmentFailsToStartAndIsLeftOutOfObserve(t 
 	if err := router.TerminateKernel(t.Context(), target("k", nil)); !errors.Is(err, environment.ErrNoDefault) {
 		t.Fatalf("TerminateKernel with no environment = %v, want ErrNoDefault", err)
 	}
+	if err := router.ReleaseKernel(t.Context(), target("k", nil)); err != nil {
+		t.Fatalf("ReleaseKernel with no environment and no default runtime = %v, want success: nothing to release", err)
+	}
+	missing := newID()
+	if err := router.ReleaseKernel(t.Context(), target("k", &missing)); err == nil {
+		t.Fatal("ReleaseKernel in an environment that is not registered succeeded, want an error to retry")
+	}
 	if _, err := router.PrepareKernel(t.Context(), request("k", &id)); err != nil {
 		t.Fatal(err)
 	}

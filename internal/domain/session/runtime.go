@@ -132,6 +132,9 @@ type KernelTarget struct {
 	// of its current generation, so the release also deletes the PodGroup of the session. A kernel
 	// of an earlier generation leaves it, because a new generation of the session may own it.
 	DeleteGroup bool
+	// NoAgent is true for a kernel that was never placed on an agent: the runtime holds nothing of
+	// it, so a release needs no request.
+	NoAgent bool
 }
 
 // Answer is what the runtime answered to the request of one kernel: nothing when it took the

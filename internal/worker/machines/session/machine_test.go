@@ -557,3 +557,23 @@ func TestReleaseDeletesThePodGroupOnlyWhereTheStoreSays(t *testing.T) {
 		t.Errorf("releases = %+v, want the PodGroup deleted for the current kernel only", rt.releases)
 	}
 }
+
+// A kernel that was never placed on an agent is marked released with no request to the runtime.
+func TestReleaseOfAKernelWithNoAgentAsksNothing(t *testing.T) {
+	k := newKernel()
+	s := &fakeStore{targets: []session.KernelTarget{{Name: k.String(), NoAgent: true}}}
+	rt := &fakeRuntime{err: errors.New("unreachable")}
+	set, err := sessionmachine.Actions(s, rt)
+	if err != nil {
+		t.Fatalf("Actions: %v", err)
+	}
+	for _, a := range set.Kernels {
+		if a.Phase() != session.PhaseRelease {
+			continue
+		}
+		got, err := a.Apply(context.Background(), []sessionmachine.KernelRow{{ID: entity.RuntimeID{Type: kernelType(), UUID: k.UUID()}, State: session.KernelTerminated}})
+		if err != nil || rt.asked != 0 || len(s.released) != 1 || got[0].Kind != reconcile.Done {
+			t.Errorf("err %v, asked %d, released %v, result %v: want no request, the kernel released and done", err, rt.asked, s.released, got)
+		}
+	}
+}

@@ -375,7 +375,7 @@ func (s *Store) KernelTargets(ctx context.Context, ids []entity.KernelID) ([]ses
 	}
 	out := make([]session.KernelTarget, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, session.KernelTarget{Name: r.ID.String(), EnvironmentID: r.ExecutionEnvironmentID, DeleteGroup: r.SessionEnded})
+		out = append(out, session.KernelTarget{Name: r.ID.String(), EnvironmentID: r.ExecutionEnvironmentID, DeleteGroup: r.SessionEnded, NoAgent: r.NoAgent})
 	}
 	return out, nil
 }

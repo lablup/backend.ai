@@ -1178,7 +1178,8 @@ func (q *Queries) KernelCurrent(ctx context.Context, db DBTX, ids []uuid.UUID) (
 
 const kernelEnvironments = `-- name: KernelEnvironments :many
 SELECT k.id, a.execution_environment_id,
-    (k.is_current AND s.state IN ('terminating', 'terminated', 'cancelled'))::bool AS session_ended
+    (k.is_current AND s.state IN ('terminating', 'terminated', 'cancelled'))::bool AS session_ended,
+    (k.agent_id IS NULL)::bool AS no_agent
 FROM kernels k
 JOIN sessions s ON s.id = k.session_id
 LEFT JOIN agents a ON a.id = k.agent_id
@@ -1190,6 +1191,7 @@ type KernelEnvironmentsRow struct {
 	ID                     uuid.UUID
 	ExecutionEnvironmentID *entity.ExecutionEnvironmentID
 	SessionEnded           bool
+	NoAgent                bool
 }
 
 // The execution environment of the agent of each kernel of ids; a kernel with no agent or an
@@ -1204,7 +1206,12 @@ func (q *Queries) KernelEnvironments(ctx context.Context, db DBTX, ids []uuid.UU
 	items := []KernelEnvironmentsRow{}
 	for rows.Next() {
 		var i KernelEnvironmentsRow
-		if err := rows.Scan(&i.ID, &i.ExecutionEnvironmentID, &i.SessionEnded); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.ExecutionEnvironmentID,
+			&i.SessionEnded,
+			&i.NoAgent,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

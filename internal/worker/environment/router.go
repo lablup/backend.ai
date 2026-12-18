@@ -57,8 +57,13 @@ func (s *SessionRouter) TerminateKernel(ctx context.Context, t session.KernelTar
 }
 
 // ReleaseKernel sends the release of a kernel that ended on its own to the runtime of the
-// environment of the target.
+// environment of the target. A kernel with no environment, when there is no default runtime,
+// has nothing to release: the call succeeds. An environment that is not registered is an error
+// to retry.
 func (s *SessionRouter) ReleaseKernel(ctx context.Context, t session.KernelTarget) error {
+	if t.EnvironmentID == nil && s.reg.Loaded() && s.reg.def == nil {
+		return nil
+	}
 	e, err := s.reg.target(t.EnvironmentID)
 	if err != nil {
 		return err

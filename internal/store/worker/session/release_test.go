@@ -98,6 +98,10 @@ func TestKernelTargetsDeleteThePodGroupOfAnEndingSessionForCurrentKernelsOnly(t 
 			pgx.NamedArgs{"ids": []uuid.UUID{ending, earlier}})
 		e.Exec(tx, `UPDATE kernels SET is_current = false WHERE id = @id`, pgx.NamedArgs{"id": earlier})
 	})
+	e.Tx(func(tx pgx.Tx) {
+		e.AddAgent(agentA(), e.GroupA, 1)
+		e.Exec(tx, `UPDATE kernels SET agent_id = @a WHERE id = @id`, pgx.NamedArgs{"a": agentA(), "id": running})
+	})
 	got, err := s.KernelTargets(t.Context(), []entity.KernelID{kernelID(ending), kernelID(earlier), kernelID(running)})
 	if err != nil {
 		t.Fatal(err)
@@ -107,6 +111,9 @@ func TestKernelTargetsDeleteThePodGroupOfAnEndingSessionForCurrentKernelsOnly(t 
 		t.Fatalf("targets = %+v, want 3", got)
 	}
 	for _, tg := range got {
+		if tg.NoAgent != (tg.Name != running.String()) {
+			t.Errorf("target %s NoAgent = %v, want true only for a kernel with no agent", tg.Name, tg.NoAgent)
+		}
 		if tg.DeleteGroup != want[tg.Name] {
 			t.Errorf("target %s DeleteGroup = %v, want %v", tg.Name, tg.DeleteGroup, want[tg.Name])
 		}

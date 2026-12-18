@@ -19,8 +19,10 @@ ALTER TABLE public.sessions
 -- when the deletion of what the kernel left was requested and succeeded (a termination request,
 -- or the release of the worker); the partial index lists the ended kernels that wait for it. The
 -- kernels that ended before this migration count as released.
-ALTER TABLE public.kernels ADD COLUMN released_at timestamp with time zone;
+ALTER TABLE public.kernels ADD COLUMN released_at timestamp with time zone DEFAULT now();
 
-UPDATE public.kernels SET released_at = now() WHERE state = 'terminated';
+ALTER TABLE public.kernels ALTER COLUMN released_at DROP DEFAULT;
+
+UPDATE public.kernels SET released_at = NULL WHERE state <> 'terminated';
 
 CREATE INDEX ix_kernels_unreleased ON public.kernels USING btree (id) WHERE state = 'terminated' AND released_at IS NULL;

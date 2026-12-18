@@ -270,9 +270,11 @@ func (a releaseAction) Apply(ctx context.Context, rows []KernelRow) ([]reconcile
 	var released []entity.KernelID
 	var failed error
 	for _, t := range targets {
-		if err := a.rt.ReleaseKernel(ctx, t); err != nil {
-			failed = errors.Join(failed, err)
-			continue
+		if !t.NoAgent {
+			if err := a.rt.ReleaseKernel(ctx, t); err != nil {
+				failed = errors.Join(failed, err)
+				continue
+			}
 		}
 		id, err := uuid.Parse(t.Name)
 		if err != nil {

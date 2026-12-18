@@ -800,7 +800,8 @@ ORDER BY k.session_id, k.local_rank, k.id;
 -- agent no environment reported has none. session_ended is true for a current kernel of a session
 -- that is ending.
 SELECT k.id, a.execution_environment_id,
-    (k.is_current AND s.state IN ('terminating', 'terminated', 'cancelled'))::bool AS session_ended
+    (k.is_current AND s.state IN ('terminating', 'terminated', 'cancelled'))::bool AS session_ended,
+    (k.agent_id IS NULL)::bool AS no_agent
 FROM kernels k
 JOIN sessions s ON s.id = k.session_id
 LEFT JOIN agents a ON a.id = k.agent_id
