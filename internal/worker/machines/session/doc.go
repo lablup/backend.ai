@@ -23,8 +23,9 @@
 //     absent report is recorded only when it carries a wait reason.
 //   - release_kernels of a kernel that is terminated deletes, through `TerminateKernel`, what a
 //     kernel that ended by itself (not by a termination request) left (the Job, the Pod, the
-//     Secret, the claim) once its session ends, and records `released` in the observation. A
-//     kernel the runtime did not know is recorded released.
+//     Secret, the claim) once its session ends, and records `released` in the observation. The
+//     PodGroup of the session goes only with a current-generation kernel of an ending session
+//     (`KernelTarget.DeleteGroup`). A kernel the runtime did not know is recorded released.
 //
 // The Runtime takes the environment of each kernel (`session.KernelTarget`), which the store
 // reads from the agent of the kernel, so a call reaches only the runtime of that environment.

@@ -20,6 +20,11 @@ UPDATE runtime_objects
 SET observed_state = @observed_state, observed_at = @observed_at, observed = @observed
 WHERE id = @id;
 
+-- name: MergeRuntimeObjectObserved :execrows
+UPDATE runtime_objects
+SET observed = observed || @patch::jsonb
+WHERE external_kind = @external_kind AND external_id = @external_id;
+
 -- name: InsertRuntimeObservation :exec
 INSERT INTO runtime_observations (runtime_object_id, target_type, target_id, observed_state, observed_at, observed)
 VALUES (@runtime_object_id, @target_type, @target_id, @observed_state, @observed_at, @observed);

@@ -90,3 +90,32 @@ func TestReleaseCandidatesAreTheKernelsThatEndedOnTheirOwnAndMayStillHoldObjects
 		t.Fatalf("observed state = %q, want terminated", got)
 	}
 }
+
+// The target of a kernel asks the release to delete the PodGroup only for a current kernel of a
+// session that ends: a kernel of an earlier generation, and a kernel of a session that runs, leave
+// it.
+func TestKernelTargetsDeleteThePodGroupOfAnEndingSessionForCurrentKernelsOnly(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	s := newStore(t, e)
+	_, ending := e.AddSession(e.GroupA, "ending")
+	_, earlier := e.AddSession(e.GroupA, "earlier")
+	_, running := e.AddSession(e.GroupA, "running")
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `UPDATE sessions SET state = 'terminating' WHERE id IN (SELECT session_id FROM kernels WHERE id = ANY(@ids))`,
+			pgx.NamedArgs{"ids": []uuid.UUID{ending, earlier}})
+		e.Exec(tx, `UPDATE kernels SET is_current = false WHERE id = @id`, pgx.NamedArgs{"id": earlier})
+	})
+	got, err := s.KernelTargets(t.Context(), []entity.KernelID{kernelID(ending), kernelID(earlier), kernelID(running)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{ending.String(): true, earlier.String(): false, running.String(): false}
+	if len(got) != 3 {
+		t.Fatalf("targets = %+v, want 3", got)
+	}
+	for _, tg := range got {
+		if tg.DeleteGroup != want[tg.Name] {
+			t.Errorf("target %s DeleteGroup = %v, want %v", tg.Name, tg.DeleteGroup, want[tg.Name])
+		}
+	}
+}

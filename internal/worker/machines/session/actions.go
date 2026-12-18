@@ -270,7 +270,7 @@ func (a releaseAction) Apply(ctx context.Context, rows []KernelRow) ([]reconcile
 	var released []entity.KernelID
 	var failed error
 	for _, t := range targets {
-		if err := a.rt.TerminateKernel(ctx, t); err != nil {
+		if err := a.rt.ReleaseKernel(ctx, t); err != nil {
 			failed = errors.Join(failed, err)
 			continue
 		}

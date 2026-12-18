@@ -483,3 +483,17 @@ func TestTheNetworkOfASessionIsNeitherRenamedNorPurged(t *testing.T) {
 		t.Errorf("network = %+v, %v, want it unchanged", got, err)
 	}
 }
+
+// A purge that is requested already is answered as it is, also for the network of a session.
+func TestPurgeOfAnOwnedNetworkWhoseRequestIsDoneIsUnchanged(t *testing.T) {
+	e := newEnv(t)
+	n := e.create(t, "owned")
+	if _, err := e.pool.Exec(t.Context(), `UPDATE networks SET desired_state = 'purged' WHERE id = $1`, n.ID.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	e.own(t, n.ID)
+	got, err := e.store.Purge(e.admin, n.ID)
+	if err != nil || got.DesiredState != network.DesiredPurged {
+		t.Errorf("purge = %+v, %v, want the network as it is", got, err)
+	}
+}

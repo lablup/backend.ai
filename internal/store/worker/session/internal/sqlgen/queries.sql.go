@@ -1177,8 +1177,10 @@ func (q *Queries) KernelCurrent(ctx context.Context, db DBTX, ids []uuid.UUID) (
 }
 
 const kernelEnvironments = `-- name: KernelEnvironments :many
-SELECT k.id, a.execution_environment_id
+SELECT k.id, a.execution_environment_id,
+    (k.is_current AND s.state IN ('terminating', 'terminated', 'cancelled'))::bool AS session_ended
 FROM kernels k
+JOIN sessions s ON s.id = k.session_id
 LEFT JOIN agents a ON a.id = k.agent_id
 WHERE k.id = ANY($1::uuid[])
 ORDER BY k.id
@@ -1187,10 +1189,12 @@ ORDER BY k.id
 type KernelEnvironmentsRow struct {
 	ID                     uuid.UUID
 	ExecutionEnvironmentID *entity.ExecutionEnvironmentID
+	SessionEnded           bool
 }
 
 // The execution environment of the agent of each kernel of ids; a kernel with no agent or an
-// agent no environment reported has none.
+// agent no environment reported has none. session_ended is true for a current kernel of a session
+// that is ending.
 func (q *Queries) KernelEnvironments(ctx context.Context, db DBTX, ids []uuid.UUID) ([]KernelEnvironmentsRow, error) {
 	rows, err := db.Query(ctx, kernelEnvironments, ids)
 	if err != nil {
@@ -1200,7 +1204,7 @@ func (q *Queries) KernelEnvironments(ctx context.Context, db DBTX, ids []uuid.UU
 	items := []KernelEnvironmentsRow{}
 	for rows.Next() {
 		var i KernelEnvironmentsRow
-		if err := rows.Scan(&i.ID, &i.ExecutionEnvironmentID); err != nil {
+		if err := rows.Scan(&i.ID, &i.ExecutionEnvironmentID, &i.SessionEnded); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -2122,19 +2126,16 @@ func (q *Queries) RegisterKernelObjects(ctx context.Context, db DBTX, kernelIds 
 
 const releaseCandidates = `-- name: ReleaseCandidates :many
 SELECT k.id
-FROM kernels k
+FROM runtime_objects o
+JOIN kernels k ON k.id = o.target_id
 JOIN sessions s ON s.id = k.session_id
-WHERE k.state = 'terminated' AND NOT (k.id = ANY($1::uuid[]))
+WHERE o.external_kind = 'kernel' AND o.observed_state = 'terminated' AND NOT COALESCE((o.observed ->> 'released')::boolean, false)
+    AND k.state = 'terminated' AND NOT (k.id = ANY($1::uuid[]))
     AND (NOT k.is_current OR s.state IN ('terminating', 'terminated', 'cancelled'))
     AND EXISTS (
         SELECT 1 FROM transition_history e
         WHERE e.target_id = k.id AND e.target_type = 'kernel' AND e.category = 'state'
             AND e.to_state = 'terminated' AND e.from_state IN ('creating', 'running')
-    )
-    AND EXISTS (
-        SELECT 1 FROM runtime_objects o
-        WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state = 'terminated'
-            AND NOT COALESCE((o.observed ->> 'released')::boolean, false)
     )
     AND NOT EXISTS (
         SELECT 1

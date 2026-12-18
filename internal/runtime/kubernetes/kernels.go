@@ -398,6 +398,13 @@ func (r *Runtime) markCreated(ctx context.Context, kernel string) error {
 // session. An object that is absent is success. A Pod that outlived its grace period is
 // deleted with a grace period of zero.
 func (k *Kernels) TerminateKernel(ctx context.Context, name string) error {
+	return k.ReleaseKernel(ctx, name, true)
+}
+
+// ReleaseKernel is TerminateKernel of a kernel that ended on its own. It deletes the PodGroup of
+// the session only when deleteGroup is true: a kernel of an earlier generation of the session
+// leaves it, because the new generation may have made a PodGroup of the same name.
+func (k *Kernels) ReleaseKernel(ctx context.Context, name string, deleteGroup bool) error {
 	r := k.rt
 	ns := r.opts.Namespace
 	pods, err := list[*corev1.PodList](ctx, r.limit, r.client.CoreV1().Pods(ns), LabelKernel+"="+name)
@@ -418,7 +425,7 @@ func (k *Kernels) TerminateKernel(ctx context.Context, name string) error {
 	if err := remove(ctx, r.limit, drop(r.client.ResourceV1().ResourceClaims(ns), claimName(name))); err != nil {
 		return err
 	}
-	if sessionID != "" && !r.opts.DisablePodGroups {
+	if deleteGroup && sessionID != "" && !r.opts.DisablePodGroups {
 		if err := remove(ctx, r.limit, drop(r.client.SchedulingV1beta1().PodGroups(ns), sessionID)); err != nil {
 			return err
 		}

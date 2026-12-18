@@ -105,6 +105,20 @@ func (w *Writer) Record(ctx context.Context, tx pgx.Tx, r Report) (ReportResult,
 	return res, nil
 }
 
+// Merge adds the keys of the JSON object patch to the latest observed values of the object, in
+// one statement, so an observation that arrives meanwhile is not overwritten. The observed state,
+// the observation time and the history stay. It is a NotFound error when there is no object.
+func (w *Writer) Merge(ctx context.Context, tx pgx.Tx, key ObjectKey, patch []byte) error {
+	n, err := w.q.MergeRuntimeObjectObserved(ctx, tx, sqlgen.MergeRuntimeObjectObservedParams{ExternalKind: key.Kind, ExternalID: key.ID, Patch: patch})
+	if err != nil {
+		return db.TranslateError(fmt.Errorf("merge into the runtime object %s %s: %w", key.Kind, key.ID, err), "runtime_object", errcode.Update)
+	}
+	if n == 0 {
+		return errcode.NewEntity("runtime_object", errcode.Update, errcode.NotFound).WithMsg(fmt.Sprintf("the runtime object %s %s does not exist", key.Kind, key.ID))
+	}
+	return nil
+}
+
 // ByTarget returns the objects linked to target, oldest first.
 func (w *Writer) ByTarget(ctx context.Context, tx Reader, target entity.RuntimeID) ([]Object, error) {
 	rows, err := w.q.ListRuntimeObjectsByTarget(ctx, tx, sqlgen.ListRuntimeObjectsByTargetParams{TargetType: string(target.Type), TargetID: target.UUID})

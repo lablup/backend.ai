@@ -14,3 +14,8 @@ CREATE UNIQUE INDEX ix_networks_owner_session_id ON public.networks USING btree 
 ALTER TABLE public.sessions
     DROP CONSTRAINT ck_sessions_network_type,
     ADD CONSTRAINT ck_sessions_network_type CHECK (network_id IS NULL OR network_type IN ('persistent', 'volatile'));
+
+-- The release of a kernel that ended on its own scans the kernel objects that are terminated and not
+-- released.
+CREATE INDEX ix_runtime_objects_unreleased_kernels ON public.runtime_objects USING btree (target_id)
+    WHERE external_kind = 'kernel' AND observed_state = 'terminated' AND NOT COALESCE((observed ->> 'released')::boolean, false);

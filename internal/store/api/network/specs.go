@@ -161,15 +161,15 @@ func (p purgeSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[network.N
 	if !found {
 		return row.Updated[network.Network]{}, nil
 	}
+	if n := toNetwork(networkRow(cur)); n.DesiredState != network.NoRequest {
+		return row.Updated[network.Network]{Value: n, Change: row.Unchanged}, nil
+	}
 	owned, err := p.s.q.IsOwnedNetwork(ctx, tx, p.id)
 	if err != nil {
 		return row.Updated[network.Network]{}, db.TranslateError(err, network.Type(), errcode.Purge)
 	}
 	if owned {
 		return row.Updated[network.Network]{}, network.ErrOwned(errcode.Purge)
-	}
-	if n := toNetwork(networkRow(cur)); n.DesiredState != network.NoRequest {
-		return row.Updated[network.Network]{Value: n, Change: row.Unchanged}, nil
 	}
 	r, err := p.s.q.RequestPurgeNetwork(ctx, tx, p.id)
 	if err != nil {

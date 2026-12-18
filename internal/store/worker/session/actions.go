@@ -314,32 +314,13 @@ func (s *Store) ReleaseCandidates(ctx context.Context, o session.ObserveScan) ([
 	return kernelIDs(rows), nil
 }
 
-// MarkReleased records that the runtime holds nothing of the kernels of ids: it records their
-// observation again with released set, at a time after the observation they have.
+// MarkReleased records that the runtime holds nothing of the kernels of ids, by merging released
+// into their observation.
 func (s *Store) MarkReleased(ctx context.Context, ids []entity.KernelID) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		for _, id := range ids {
 			key := runtimeobject.ObjectKey{Kind: session.KernelObjectKind, ID: kernelName(id.UUID())}
-			o, err := s.objects.Get(ctx, tx, key)
-			if err != nil {
-				return err
-			}
-			var obs session.KernelObserved
-			if len(o.Observed) > 0 {
-				if err := json.Unmarshal(o.Observed, &obs); err != nil {
-					return fmt.Errorf("decode the observation of the kernel %s: %w", key.ID, err)
-				}
-			}
-			obs.Released = true
-			body, err := json.Marshal(obs)
-			if err != nil {
-				return fmt.Errorf("encode the observation: %w", err)
-			}
-			at := time.Now()
-			if !at.After(o.ObservedAt) {
-				at = o.ObservedAt.Add(time.Microsecond)
-			}
-			if _, err := s.objects.Record(ctx, tx, runtimeobject.Report{Key: key, State: o.ObservedState, At: at, Observed: body}); err != nil {
+			if err := s.objects.Merge(ctx, tx, key, []byte(`{"released": true}`)); err != nil {
 				return err
 			}
 		}
@@ -392,7 +373,7 @@ func (s *Store) KernelTargets(ctx context.Context, ids []entity.KernelID) ([]ses
 	}
 	out := make([]session.KernelTarget, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, session.KernelTarget{Name: r.ID.String(), EnvironmentID: r.ExecutionEnvironmentID})
+		out = append(out, session.KernelTarget{Name: r.ID.String(), EnvironmentID: r.ExecutionEnvironmentID, DeleteGroup: r.SessionEnded})
 	}
 	return out, nil
 }

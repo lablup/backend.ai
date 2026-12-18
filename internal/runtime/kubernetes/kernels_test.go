@@ -1001,3 +1001,34 @@ func withMeta(o kubernetes.Options) kubernetes.Options {
 	o.Client, o.MetadataClient = c, kubernetes.MetadataOf(c)
 	return o
 }
+
+// A release of a kernel of an earlier generation deletes the objects of the kernel and leaves the
+// PodGroup of the session, which the new generation may own; a release that asks for it deletes
+// the PodGroup too.
+func TestReleaseDeletesThePodGroupOnlyWhenAsked(t *testing.T) {
+	e := newEnv(t, nil)
+	registry := newID[entity.ContainerRegistryKind]()
+	req := newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) { r.ClusterSize, r.RegistryID = 2, &registry })
+	prepareAndCreate(t, e, req)
+	if n := len(groupObjects(t, e)); n != 1 {
+		t.Fatalf("pod groups = %d, want 1", n)
+	}
+	if err := e.rt.Kernels().ReleaseKernel(t.Context(), req.Name, false); err != nil {
+		t.Fatalf("ReleaseKernel: %v", err)
+	}
+	if n := len(groupObjects(t, e)); n != 1 {
+		t.Errorf("pod groups after a release that keeps them = %d, want 1", n)
+	}
+	if pods, _ := e.client.CoreV1().Pods(testNamespace).List(t.Context(), metav1.ListOptions{}); len(pods.Items) != 0 {
+		t.Errorf("pods left: %d", len(pods.Items))
+	}
+	if secrets := secretObjects(t, e); len(secrets) != 1 || secrets[0].GetName() != "pull-"+registry.String() {
+		t.Errorf("secrets left = %v, want only the pull secret of the registry", secrets)
+	}
+	if err := e.rt.Kernels().ReleaseKernel(t.Context(), req.Name, true); err != nil {
+		t.Fatalf("ReleaseKernel: %v", err)
+	}
+	if n := len(groupObjects(t, e)); n != 0 {
+		t.Errorf("pod groups after a release that deletes them = %d, want 0", n)
+	}
+}

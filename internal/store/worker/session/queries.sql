@@ -797,9 +797,12 @@ ORDER BY k.session_id, k.local_rank, k.id;
 
 -- name: KernelEnvironments :many
 -- The execution environment of the agent of each kernel of ids; a kernel with no agent or an
--- agent no environment reported has none.
-SELECT k.id, a.execution_environment_id
+-- agent no environment reported has none. session_ended is true for a current kernel of a session
+-- that is ending.
+SELECT k.id, a.execution_environment_id,
+    (k.is_current AND s.state IN ('terminating', 'terminated', 'cancelled'))::bool AS session_ended
 FROM kernels k
+JOIN sessions s ON s.id = k.session_id
 LEFT JOIN agents a ON a.id = k.agent_id
 WHERE k.id = ANY(@ids::uuid[])
 ORDER BY k.id;
@@ -1009,19 +1012,16 @@ LIMIT @lim;
 -- finished Pod or Job, its claim and its environ Secret). A kernel that ended by the request of
 -- a termination is deleted by it. A current kernel is released once its session ends.
 SELECT k.id
-FROM kernels k
+FROM runtime_objects o
+JOIN kernels k ON k.id = o.target_id
 JOIN sessions s ON s.id = k.session_id
-WHERE k.state = 'terminated' AND NOT (k.id = ANY(@skip::uuid[]))
+WHERE o.external_kind = 'kernel' AND o.observed_state = 'terminated' AND NOT COALESCE((o.observed ->> 'released')::boolean, false)
+    AND k.state = 'terminated' AND NOT (k.id = ANY(@skip::uuid[]))
     AND (NOT k.is_current OR s.state IN ('terminating', 'terminated', 'cancelled'))
     AND EXISTS (
         SELECT 1 FROM transition_history e
         WHERE e.target_id = k.id AND e.target_type = 'kernel' AND e.category = 'state'
             AND e.to_state = 'terminated' AND e.from_state IN ('creating', 'running')
-    )
-    AND EXISTS (
-        SELECT 1 FROM runtime_objects o
-        WHERE o.external_kind = 'kernel' AND o.external_id = k.id::text AND o.observed_state = 'terminated'
-            AND NOT COALESCE((o.observed ->> 'released')::boolean, false)
     )
     AND NOT EXISTS (
         SELECT 1

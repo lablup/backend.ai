@@ -133,6 +133,10 @@ type KernelRef struct {
 type KernelTarget struct {
 	Name          string
 	EnvironmentID *entity.ExecutionEnvironmentID
+	// DeleteGroup is read by a release: true when the session of the kernel ends and the kernel is
+	// of its current generation, so the release also deletes the PodGroup of the session. A kernel
+	// of an earlier generation leaves it, because a new generation of the session may own it.
+	DeleteGroup bool
 }
 
 // Answer is what the runtime answered to the request of one kernel: nothing when it took the

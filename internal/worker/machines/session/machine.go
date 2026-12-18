@@ -51,6 +51,9 @@ type Runtime interface {
 	PrepareKernel(ctx context.Context, r session.KernelRequest) (session.Reply, error)
 	CreateKernel(ctx context.Context, r session.KernelRequest) (session.Reply, error)
 	TerminateKernel(ctx context.Context, t session.KernelTarget) error
+	// ReleaseKernel deletes what a kernel that ended on its own left. It deletes the PodGroup of
+	// the session only when t.DeleteGroup is set.
+	ReleaseKernel(ctx context.Context, t session.KernelTarget) error
 	// Observe returns the report of each kernel of targets; a kernel the runtime knows nothing
 	// of has the state absent. A kernel the runtime cannot answer for (its environment is not
 	// ready) is left out of the answer, and is not absent.
