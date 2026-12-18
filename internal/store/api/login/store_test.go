@@ -267,3 +267,39 @@ func TestRecordHistoryWritesTheRow(t *testing.T) {
 		t.Errorf("rows = %d, %v", n, err)
 	}
 }
+
+func TestLookupSessionReadsTheSessionAndRecordsTheAccess(t *testing.T) {
+	s, pool := newStore(t)
+	user := insertUser(t, pool, unique(), nil)
+	inst := provider(t, s)
+	token, err := login.NewSecret(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	done, err := s.Complete(t.Context(), login.Completion{UserID: user, ProviderID: inst.ID, Now: now, SessionTokenHash: token.Hash, SessionExpiresAt: now.Add(time.Hour)})
+	if err != nil || !done.Created {
+		t.Fatalf("complete = %+v, %v", done, err)
+	}
+	cred, ok, err := s.LookupSession(t.Context(), token.Hash)
+	if err != nil || !ok || cred.UserID != user || !cred.Active || !cred.UserActive || cred.LastAccessedAt != nil || !cred.Valid(now) {
+		t.Fatalf("cred = %+v, %v, %v", cred, ok, err)
+	}
+	if err := s.TouchSession(t.Context(), cred.ID, now, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	cred, _, _ = s.LookupSession(t.Context(), token.Hash)
+	if cred.LastAccessedAt == nil {
+		t.Fatal("the access was not recorded")
+	}
+	if revoked, err := s.RevokeSession(t.Context(), token.Hash, nil, now); err != nil || !revoked {
+		t.Fatalf("revoke = %v, %v", revoked, err)
+	}
+	cred, _, _ = s.LookupSession(t.Context(), token.Hash)
+	if cred.Valid(now) {
+		t.Error("a revoked session is valid")
+	}
+	if _, ok, _ := s.LookupSession(t.Context(), secret(t)); ok {
+		t.Error("an unknown token was found")
+	}
+}

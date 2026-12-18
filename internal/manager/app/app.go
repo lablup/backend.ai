@@ -311,7 +311,7 @@ func (s *Server) Start(ctx context.Context) error {
 	}
 	auth := s.auth
 	if auth == nil {
-		auth, err = s.stores.bearerAuthenticator(time.Now, s.lastUsedInterval)
+		auth, err = s.stores.authenticator(time.Now, s.lastUsedInterval)
 		if err != nil {
 			return fmt.Errorf("build the authenticator: %w", err)
 		}

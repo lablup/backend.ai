@@ -523,6 +523,54 @@ func (q *Queries) LookupAuthProviderBySlug(ctx context.Context, db DBTX, slug st
 	return items, nil
 }
 
+const lookupLoginSessionByToken = `-- name: LookupLoginSessionByToken :many
+SELECT s.id, s.user_id, (s.status = 'active') AS session_active, s.expires_at, s.last_accessed_at,
+       u.role, u.domain_id, (u.is_active AND u.state = 'ready') AS user_active
+FROM login_sessions s
+JOIN users u ON u.id = s.user_id
+WHERE s.token_hash = $1
+`
+
+type LookupLoginSessionByTokenRow struct {
+	ID             uuid.UUID
+	UserID         entity.UserID
+	SessionActive  bool
+	ExpiresAt      pgtype.Timestamptz
+	LastAccessedAt pgtype.Timestamptz
+	Role           string
+	DomainID       entity.DomainID
+	UserActive     pgtype.Bool
+}
+
+func (q *Queries) LookupLoginSessionByToken(ctx context.Context, db DBTX, tokenHash []byte) ([]LookupLoginSessionByTokenRow, error) {
+	rows, err := db.Query(ctx, lookupLoginSessionByToken, tokenHash)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LookupLoginSessionByTokenRow{}
+	for rows.Next() {
+		var i LookupLoginSessionByTokenRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.SessionActive,
+			&i.ExpiresAt,
+			&i.LastAccessedAt,
+			&i.Role,
+			&i.DomainID,
+			&i.UserActive,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lookupLoginUserByID = `-- name: LookupLoginUserByID :many
 SELECT u.id, u.domain_id, u.role, u.password, (u.is_active AND u.state = 'ready') AS active,
        u.need_password_change, u.totp_activated, p.max_concurrent_logins
@@ -751,5 +799,22 @@ type SetLoginUserPasswordParams struct {
 
 func (q *Queries) SetLoginUserPassword(ctx context.Context, db DBTX, arg SetLoginUserPasswordParams) error {
 	_, err := db.Exec(ctx, setLoginUserPassword, arg.Password, arg.ID)
+	return err
+}
+
+const touchLoginSession = `-- name: TouchLoginSession :exec
+UPDATE login_sessions
+SET last_accessed_at = $1
+WHERE id = $2 AND status = 'active' AND (last_accessed_at IS NULL OR last_accessed_at <= $3)
+`
+
+type TouchLoginSessionParams struct {
+	Now    pgtype.Timestamptz
+	ID     uuid.UUID
+	Before pgtype.Timestamptz
+}
+
+func (q *Queries) TouchLoginSession(ctx context.Context, db DBTX, arg TouchLoginSessionParams) error {
+	_, err := db.Exec(ctx, touchLoginSession, arg.Now, arg.ID, arg.Before)
 	return err
 }

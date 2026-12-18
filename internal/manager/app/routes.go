@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/middleware"
+	authrest "github.com/lablup/backend.ai/internal/api/rest/auth"
 	domainsrest "github.com/lablup/backend.ai/internal/api/rest/domains"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	historyrest "github.com/lablup/backend.ai/internal/api/rest/transitionhistory"
@@ -142,6 +143,12 @@ func (p apiParts) check() error {
 	return nil
 }
 
+// skipsOriginCheck is true for the callbacks and the back-channel logout of a login method: the
+// IdP calls them, and the state and the login-start cookie verify them.
+func skipsOriginCheck(r *http.Request) bool {
+	return strings.HasPrefix(r.URL.Path, apiPrefix+"/v2/auth/redirect/")
+}
+
 // authentication returns the authentication middleware of the handler.
 func (p apiParts) authentication() middleware.Middleware {
 	if p.authenticate == nil {
@@ -193,7 +200,7 @@ func apiHandler(p apiParts) http.Handler {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		problem.Write(w, r, errcode.NewSystem("route", "dispatch", errcode.NotFound).WithMsg("no such route"))
 	})
-	chain := []middleware.Middleware{middleware.RequestID, middleware.ClientIP(nil), middleware.Log, middleware.Recover, p.authentication()}
+	chain := []middleware.Middleware{middleware.RequestID, middleware.ClientIP(nil), middleware.Log, middleware.Recover, middleware.OriginCheck(authrest.SessionCookieName, skipsOriginCheck), p.authentication()}
 	if p.positions != nil {
 		chain = append(chain, middleware.WritePositions(p.positions))
 	}

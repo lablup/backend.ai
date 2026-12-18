@@ -2,7 +2,9 @@ package login
 
 import (
 	"strings"
+	"time"
 
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
 
@@ -69,4 +71,32 @@ func (i Instance) MatchesDomain(domain string) bool {
 		}
 	}
 	return false
+}
+
+// SessionCredential is a login session and its user as the session cookie authenticator reads
+// them.
+type SessionCredential struct {
+	ID     entity.LoginSessionID
+	UserID entity.UserID
+	// Active is false for a session that was revoked or invalidated.
+	Active         bool
+	ExpiresAt      time.Time
+	LastAccessedAt *time.Time
+	// UserRole (the value of users.role) and DomainID are those of the user. UserActive is true
+	// when the user is active and not deleted.
+	UserRole   string
+	DomainID   entity.DomainID
+	UserActive bool
+}
+
+// Valid reports whether the session authenticates a request at now: it is active, has not expired
+// and its user is active.
+func (c SessionCredential) Valid(now time.Time) bool {
+	return c.Active && c.UserActive && now.Before(c.ExpiresAt)
+}
+
+// NeedsTouch reports whether the last access is to be recorded at now: it is never recorded, or
+// interval has passed since it.
+func (c SessionCredential) NeedsTouch(now time.Time, interval time.Duration) bool {
+	return c.LastAccessedAt == nil || now.Sub(*c.LastAccessedAt) >= interval
 }

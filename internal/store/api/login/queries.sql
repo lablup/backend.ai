@@ -126,3 +126,15 @@ FROM generate_series(1, @count::int);
 SELECT target_type, mode, ipv4_prefix, ipv6_prefix
 FROM client_ip_masking_policies
 WHERE target_type IN ('default', 'login_history');
+
+-- name: LookupLoginSessionByToken :many
+SELECT s.id, s.user_id, (s.status = 'active') AS session_active, s.expires_at, s.last_accessed_at,
+       u.role, u.domain_id, (u.is_active AND u.state = 'ready') AS user_active
+FROM login_sessions s
+JOIN users u ON u.id = s.user_id
+WHERE s.token_hash = @token_hash;
+
+-- name: TouchLoginSession :exec
+UPDATE login_sessions
+SET last_accessed_at = @now
+WHERE id = @id AND status = 'active' AND (last_accessed_at IS NULL OR last_accessed_at <= @before);

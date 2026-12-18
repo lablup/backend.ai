@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/lablup/backend.ai/internal/api/middleware"
 	authrest "github.com/lablup/backend.ai/internal/api/rest/auth"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/authplugin"
@@ -25,7 +26,8 @@ import (
 // login, its steps and the logout run on flow; the redirect operations answer 501.
 type authSlot struct {
 	emptySlot
-	flow *loginflow.Flow
+	flow  *loginflow.Flow
+	store *loginstore.Store
 }
 
 func (s *authSlot) build(d storeDeps) error {
@@ -33,6 +35,7 @@ func (s *authSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
+	s.store = store
 	failures, err := loginfailurestore.New(loginfailurestore.Deps{Pools: d.pools})
 	if err != nil {
 		return err
@@ -123,4 +126,20 @@ func (authDialer) DialContext(ctx context.Context, network, address string) (net
 func (authDialer) DialTLSContext(ctx context.Context, network, address string, cfg *tls.Config) (net.Conn, error) {
 	d := tls.Dialer{Config: cfg}
 	return d.DialContext(ctx, network, address)
+}
+
+// authenticator returns the authenticator of the requests: the user token of the Authorization
+// header, or the session cookie when the request has no such header.
+func (st stores) authenticator(now func() time.Time, lastUsedInterval time.Duration) (middleware.Authenticator, error) {
+	bearer, err := st.bearerAuthenticator(now, lastUsedInterval)
+	if err != nil {
+		return nil, err
+	}
+	for _, sl := range st.slots {
+		if s, ok := sl.(*authSlot); ok && s.store != nil {
+			session := middleware.NewSessionAuthenticator(s.store, authrest.SessionCookieName, now, lastUsedInterval)
+			return middleware.EitherAuthenticator{Bearer: bearer, Session: session}, nil
+		}
+	}
+	return nil, errors.New("the login store is not built")
 }
