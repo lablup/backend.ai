@@ -47,7 +47,9 @@ type Refreshed struct {
 // subject of the identity and the refresh token of the identity (`user_identities.refresh_token`),
 // and no ID token or external session reference. An identity with no refresh token is passed
 // without one. The login stores the refresh token of the Assertion in the identity, and a
-// Refreshed that carries a new one replaces it: the identity always has the latest.
+// Refreshed that carries a new one replaces it. Core runs one recheck for an identity at a time
+// (a row lock, or `FOR UPDATE SKIP LOCKED`) and replaces the token only when the stored value
+// is still the one it read.
 type Refresher interface {
 	// Refresh returns ErrRevoked when the IdP no longer accepts the account, ErrUnavailable when
 	// it cannot tell, and ErrUndecided when it needs a refresh token the Session does not have.
