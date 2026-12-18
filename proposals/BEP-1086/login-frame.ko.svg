@@ -7,13 +7,13 @@
 <rect class="bg" width="680" height="330" rx="12"/>
 <rect class="box" x="30" y="20" width="200" height="56" rx="10"/>
 <text class="t" x="130.0" y="43.0" text-anchor="middle">비밀번호</text>
-<text class="s" x="130.0" y="61.0" text-anchor="middle">+ TOTP(비밀번호만)</text>
+<text class="s" x="130.0" y="61.0" text-anchor="middle">+ TOTP(모든 방식)</text>
 <rect class="box" x="250" y="20" width="200" height="56" rx="10"/>
 <text class="t" x="350.0" y="43.0" text-anchor="middle">OIDC</text>
 <text class="s" x="350.0" y="61.0" text-anchor="middle">Manager api 에 내장</text>
 <rect class="box" x="470" y="20" width="180" height="56" rx="10"/>
 <text class="t" x="560.0" y="43.0" text-anchor="middle">SAML</text>
-<text class="s" x="560.0" y="61.0" text-anchor="middle">외부 broker</text>
+<text class="s" x="560.0" y="61.0" text-anchor="middle">POST callback(구현은 후속)</text>
 <path class="ac" d="M130 76 L130 112"/>
 <polygon class="ah" points="124,106 136,106 130,112"/>
 <path class="ac" d="M350 76 L350 112"/>
@@ -26,7 +26,7 @@
 <rect class="box" x="30" y="188" width="620" height="70" rx="10"/>
 <text class="t" x="340.0" y="209.0" text-anchor="middle">이 BEP 가 정하는 것</text>
 <text class="s" x="340.0" y="227.0" text-anchor="middle">세션 발급과 취소, 사용자 맥락 설정, 방식을 붙이는 위치</text>
-<text class="s" x="340.0" y="245.0" text-anchor="middle">방식별 요청과 응답 형식과 구현은 worker 붙이기 단계</text>
+<text class="s" x="340.0" y="245.0" text-anchor="middle">방식별 형식은 BEP-1101</text>
 <rect class="ext" x="30" y="278" width="620" height="36" rx="10"/>
 <text class="t" x="340.0" y="300.0" text-anchor="middle">앱 도메인(*.apps)은 BEP-1092</text>
 </svg>

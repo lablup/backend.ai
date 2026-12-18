@@ -28,6 +28,7 @@ sources:
   - proposals/BEP-1084-v2-architecture.md
   - proposals/BEP-1086-v2-api.md
   - proposals/BEP-1086/aggregate.md
+  - proposals/BEP-1086/auth.md
   - proposals/BEP-1086/bulk.md
   - proposals/BEP-1086/operations.md
   - proposals/BEP-1086/scoped-writes.md

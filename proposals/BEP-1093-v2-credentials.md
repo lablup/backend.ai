@@ -70,7 +70,7 @@ The lifetimes of a login session and a token are independent, revocation and use
 | Password change | Revoked except the current session | Kept. The user can choose to revoke them too |
 | User deactivation, deletion | Rejected | Rejected |
 | Revoke all by an admin | Revoked | Revoked |
-| External deactivation (blocked at the IdP) | Revoked within the recheck interval | Revoked |
+| External deactivation (blocked at the IdP) | Revoked within the recheck interval for a method with `Refresher` | Revoked |
 | Over the concurrent login limit | At the `session_limit` step the user picks the sessions to end, and they are revoked | Not counted. A separate limit on the number per user |
 
 | Existing use of the access key | v2 |
@@ -93,7 +93,7 @@ A write request of a browser from another origin is rejected by `http.CrossOrigi
 | Allowed origins and CORS | The origin of api and the WebUI origins registered in the configuration. `*` is not accepted. The login callback is excluded from the origin check and checked by the state and the login start cookie |
 | Cookie | `SameSite=Lax`, `Secure`, `HttpOnly`. Only the login start cookie that receives a POST callback is `SameSite=None`. A request that also has a token is rejected with 400 |
 | GET, GQL | GET does not change state. GQL accepts a query by POST only |
-| Login block | Per failure key, the limit and the block time are configuration, an admin unblocks. Credentials: (instance, input name, client IP). Second factor: (user, client IP) |
+| Login block | Per failure key, the limit and the block time are configuration, an admin unblocks. Credentials: (instance, entered name, client IP). Second factor: (user, client IP) |
 | Failures of a user as a whole | Over a separate limit the response is delayed. Not blocked |
 | Counted failures | Credentials and TOTP. A user that does not exist gets the same response |
 | Client IP | Only the header sent by a proxy registered in the configuration |

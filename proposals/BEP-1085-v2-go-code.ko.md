@@ -25,7 +25,7 @@ v2 Go 코드가 계층, 코드 생성, DB 접근, 테스트 기준을 따라 동
 - 감사 기록, guard, scope 검색, page, partial bulk, 오류 형식, 로깅: BEP-1086 에서 다룹니다.
 - worker 내부(lease, 깨우기, reconciler): BEP-1087 에서 다룹니다.
 - contract 의 타입 내용: BEP-1089, Storage Proxy 바이너리: v2 Storage Proxy BEP 에서 다룹니다.
-- 인증의 토큰, 쿠키 세션, 권한 판정은 API 전체 단계(BAI-1012)에서, SSO 와 TOTP 는 worker 붙이기 단계에서 다룹니다.
+- 인증의 토큰, 쿠키 세션, 권한 판정은 API 전체 단계(BAI-1012)에서, SSO 와 TOTP 는 BEP-1101 에서 다룹니다.
 - migration 파일 형식과 실행기, WebUI 호환 검사, PR gate: BEP-1083 에서 다룹니다.
 - 상태 모델과 의도 변경의 history 기록: BEP-1084 에서 다룹니다.
 - `tests/integration/` 과 시나리오 실행의 통합: 시나리오 통합(BAI-1157)에서 다룹니다.

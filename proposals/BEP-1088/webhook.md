@@ -13,14 +13,14 @@ depends-on: [mechanisms.md]
 
 ![Webhook call policy](ext-webhook.svg)
 
-An authentication webhook is called synchronously per request and denies on failure. Event and notification webhooks are delivered asynchronously by the worker, which reads `transition_history` (BEP-1095), and a failure does not affect the host.
+An authentication webhook is called synchronously per request and denies on failure, and a login webhook always denies whatever `failure_policy` is. Event and notification webhooks are delivered asynchronously by the worker, which reads `transition_history` (BEP-1095), and a failure does not affect the host.
 
 | Item | Authentication webhook | Event, notification webhook |
 |---|---|---|
 | Call | Synchronous, one per authentication request | Asynchronous, one per history row whose state changed. A row whose state stays the same is not sent |
 | Delivery position | None | Recorded per webhook. Reads overlap the recent interval so a row committed late is not missed |
 | `timeout` | Configured value | Configured value |
-| `failure_policy` | `deny` (default) or `allow`. A login webhook always denies, whatever the value | Give up after retries, only record it |
+| `failure_policy` | Authentication (login) webhook: always denies, `failure_policy` ignored (BEP-1101). Other authentication webhooks: `deny` (default) or `allow` | Give up after retries, only record it |
 | Retry | None | The host retries with increasing intervals up to a count limit |
 | Signature | HMAC over the request body, verified with the entity extension `secret` (BEP-1096) | Same |
 | Order | Called in the configured order, the first decision is used | No order guarantee, the service handles duplicate delivery |

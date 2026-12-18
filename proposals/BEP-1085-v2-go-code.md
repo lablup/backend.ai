@@ -34,7 +34,7 @@ The v2 Go code works by the layers, code generation, DB access and test standard
 - Audit records, guard, scope search, page, partial bulk, error format and logging: BEP-1086 covers them.
 - Worker internals (lease, wake-up, reconciler): BEP-1087 covers them.
 - The type contents of contracts: BEP-1089. The Storage Proxy binary: a v2 Storage Proxy BEP covers it.
-- Auth tokens, cookie sessions, permission decisions: whole API stage (BAI-1012); SSO and TOTP: worker attachment stage.
+- Auth tokens, cookie sessions, permission decisions: whole API stage (BAI-1012); SSO and TOTP: BEP-1101.
 - Migration file format and runner, WebUI compatibility check, PR gate: BEP-1083 covers them.
 - State model and the history record of intent changes: BEP-1084 covers them.
 - Integration of `tests/integration/` and scenario execution: scenario integration (BAI-1157) covers it.

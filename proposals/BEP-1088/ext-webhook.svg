@@ -13,7 +13,7 @@
 <text class="s" x="340.0" y="75.0" text-anchor="middle">timeout, signature</text>
 <rect class="acc" x="480" y="30" width="170" height="64" rx="10"/>
 <text class="t" x="565.0" y="57.0" text-anchor="middle">Failure policy</text>
-<text class="s" x="565.0" y="75.0" text-anchor="middle">deny (default) or allow</text>
+<text class="s" x="565.0" y="75.0" text-anchor="middle">deny or allow (login: deny)</text>
 <path class="ac" d="M200 62 L255 62"/>
 <polygon class="ah" points="249,56 249,68 255,62"/>
 <path class="ac" d="M425 62 L480 62"/>
