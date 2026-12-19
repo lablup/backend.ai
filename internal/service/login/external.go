@@ -44,9 +44,11 @@ func (f *Flow) external(ctx context.Context, a attempt, ext login.External) (log
 	case login.ResolvedInactive, login.ResolvedApprovalPending:
 		return login.Result{}, f.inactive(ctx, resolved)
 	case login.ResolvedLinkRequired:
-		// The credential verified: the failures it was counted by are over.
-		if err := f.d.Failures.Clear(ctx, a.key); err != nil {
-			slog.WarnContext(ctx, "clear the failure count of a login", "error", err)
+		// The credential verified: the failures it was counted by are over (a callback clears its own).
+		if !a.redirect {
+			if err := f.d.Failures.Clear(ctx, a.key); err != nil {
+				slog.WarnContext(ctx, "clear the failure count of a login", "error", err)
+			}
 		}
 		return f.stepResult(ctx, pending{
 			op: op, inst: a.inst, startHash: a.startHash, external: a.session, redirect: a.redirect, link: &login.PendingLink{External: ext},
@@ -60,7 +62,13 @@ func (f *Flow) external(ctx context.Context, a attempt, ext login.External) (log
 	if !found {
 		return login.Result{}, login.Unauthorized(op)
 	}
-	return f.proceed(ctx, a, facts, ext.ACR)
+	acr := ext.ACR
+	if resolved.Linked {
+		// The identity was linked to this existing account by this login: the ACR of the IdP
+		// account is not the word of the owner of the account.
+		acr = ""
+	}
+	return f.proceed(ctx, a, facts, acr)
 }
 
 // inactive answers the login of a user that is not active, or waits for approval, and writes the

@@ -36,10 +36,9 @@ func TestTheRecheckConfiguresTheKindOIDCAsARefresher(t *testing.T) {
 	if !ok {
 		t.Fatalf("%T is no Refresher: the recheck skips the kind", m)
 	}
-	// The IdP does not know the token: the answer is a verdict of the recheck, not a panic or an
-	// error of another class.
+	// The IdP answers invalid_grant to a token it does not know: the recheck revokes.
 	_, err = r.Refresh(t.Context(), authplugin.Session{Issuer: idp.Issuer, Subject: "alice", RefreshToken: "unknown"})
-	if c := classify.Classify(err); c != classify.ClassRevoked && c != classify.ClassUndecided && c != classify.ClassUnavailable {
+	if c := classify.Classify(err); c != classify.ClassRevoked {
 		t.Errorf("Refresh of an unknown token is %s (%v)", c, err)
 	}
 }

@@ -235,7 +235,7 @@ func (r identityResolver) Resolve(ctx context.Context, provider entity.AuthProvi
 		if res.Kind == useridentity.KindLinkRequired {
 			return login.Resolved{Kind: login.ResolvedLinkRequired}, nil
 		}
-		return login.Resolved{Kind: login.ResolvedUser, UserID: res.UserID}, nil
+		return login.Resolved{Kind: login.ResolvedUser, UserID: res.UserID, Linked: res.Kind == useridentity.KindLinked}, nil
 	}
 	var userErr *useridentity.UserError
 	switch {

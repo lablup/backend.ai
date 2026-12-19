@@ -53,8 +53,8 @@ func (e External) AccountName() *string {
 }
 
 // PendingLink is an external account the policy reauth_link holds until its user logs in to an
-// existing account and confirms. A challenge keeps it encrypted. The ACR of the identity decides,
-// with the instance, whether the second factor of the link path is skipped.
+// existing account and confirms. A challenge keeps it encrypted. Its ACR skips no second factor: the link
+// path asks that of the existing account.
 type PendingLink struct {
 	External External `json:"external"`
 }

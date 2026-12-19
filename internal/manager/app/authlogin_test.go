@@ -158,6 +158,20 @@ func TestTheIdentityResolverTellsTheRejectionsAsValues(t *testing.T) {
 	}
 }
 
+func TestOnlyAnIdentityLinkedNowIsMarkedLinked(t *testing.T) {
+	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
+	for _, tc := range []struct {
+		kind useridentity.Kind
+		want bool
+	}{{useridentity.KindExisting, false}, {useridentity.KindCreated, false}, {useridentity.KindLinked, true}} {
+		kind, want := tc.kind, tc.want
+		got, err := identityResolver{store: fakeResolver{res: useridentity.Result{Kind: kind, UserID: user}}}.Resolve(t.Context(), entity.AuthProviderID{}, login.External{Issuer: "i", Subject: "s"})
+		if err != nil || got.Kind != login.ResolvedUser || got.Linked != want {
+			t.Errorf("%s: %+v, %v; want Linked %v", kind, got, err, want)
+		}
+	}
+}
+
 func TestTheExternalIdentityCarriesTheACROfTheAssertion(t *testing.T) {
 	ext := externalOf(authplugin.Assertion{Issuer: "idp", Subject: "s", ACR: "mfa", RefreshToken: "r"})
 	if ext.ACR != "mfa" || ext.Issuer != "idp" || ext.Subject != "s" || ext.RefreshToken != "r" {
