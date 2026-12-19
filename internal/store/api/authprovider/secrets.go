@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/lablup/backend.ai/internal/domain/authprovider"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
@@ -41,7 +42,14 @@ func (s *Store) validate(op errcode.Operation, kind entityext.Name, settings, se
 	if secret == nil && s.hasSecret(kind) {
 		secret = json.RawMessage(`{}`)
 	}
-	return s.kinds.Validate(op, kind, settings, secret)
+	validated, err := s.kinds.Validate(op, kind, settings, secret)
+	if err != nil {
+		return entityext.Settings{}, err
+	}
+	if err := authprovider.CheckPair(op, kind, validated, secret); err != nil {
+		return entityext.Settings{}, err
+	}
+	return validated, nil
 }
 
 // hasSecret reports whether the kind takes a secret.

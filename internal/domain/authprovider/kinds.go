@@ -108,3 +108,34 @@ func AddressesOf(base, slug string, redirect, backchannel bool) Addresses {
 	}
 	return out
 }
+
+// CheckPair returns invalid input when the settings and the secret of an instance of the kind do
+// not fit together: an ldap instance with a bind_dn needs the secret bind_password and the secret
+// needs the bind_dn, since a bind with an empty password is an unauthenticated bind. The settings
+// and the secret have passed the shapes of the kind. A nil secret is no secret.
+func CheckPair(op errcode.Operation, kind entityext.Name, settings entityext.Settings, secret json.RawMessage) error {
+	if kind != "ldap" {
+		return nil
+	}
+	var s struct {
+		BindDN string `json:"bind_dn"`
+	}
+	if err := json.Unmarshal(settings.JSON(), &s); err != nil {
+		return Invalid(op, "the ldap settings do not decode")
+	}
+	var sec struct {
+		BindPassword string `json:"bind_password"`
+	}
+	if secret != nil {
+		if err := json.Unmarshal(secret, &sec); err != nil {
+			return Invalid(op, "the ldap secret does not decode")
+		}
+	}
+	switch {
+	case s.BindDN != "" && sec.BindPassword == "":
+		return Invalid(op, "settings.bind_dn needs secret.bind_password")
+	case s.BindDN == "" && sec.BindPassword != "":
+		return Invalid(op, "secret.bind_password needs settings.bind_dn")
+	}
+	return nil
+}

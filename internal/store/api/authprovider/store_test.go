@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 
@@ -418,8 +419,19 @@ func TestTestTargetGivesTheDecryptedSecret(t *testing.T) {
 func TestTypes(t *testing.T) {
 	e := newEnv(t)
 	list, err := e.store.Types(e.admin)
-	if err != nil || len(list) != 2 {
-		t.Fatalf("Types() = %+v, %v", list, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The kinds newEnv registers: the two fakes and webhook.
+	got := make([]string, 0, len(list))
+	for _, d := range list {
+		got = append(got, string(d.Name))
+	}
+	slices.Sort(got)
+	want := []string{string(authplugintest.FakeCredentialName), string(authplugintest.FakeRedirectName), "webhook"}
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Fatalf("Types() = %v, want %v", got, want)
 	}
 	if _, err := e.store.DisableType(e.admin, authplugintest.FakeRedirectName); err != nil || e.switcher.enabled[authplugintest.FakeRedirectName] {
 		t.Errorf("DisableType() = %v", err)
