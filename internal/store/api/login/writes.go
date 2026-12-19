@@ -2,12 +2,12 @@ package loginstore
 
 import (
 	"context"
+	"fmt"
 	"net/netip"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/login"
@@ -36,22 +36,17 @@ func (w issueChallenge) Write(ctx context.Context, tx pgx.Tx) (struct{}, error) 
 	if err := w.s.q.DeleteLoginChallengesOfStartCookie(ctx, tx, w.c.StartCookieHash); err != nil {
 		return struct{}{}, err
 	}
-	user := w.c.UserID
 	id, err := uuid.NewV7()
+	if err != nil {
+		return struct{}{}, fmt.Errorf("make the id of the challenge: %w", err)
+	}
+	carry, err := w.s.storedCarry(ctx, id, w.c.Carry)
 	if err != nil {
 		return struct{}{}, err
 	}
-	var carry pgtype.Text
-	if w.c.Carry != "" {
-		stored, err := w.s.carry.EncryptFor(ctx, id, w.c.Carry)
-		if err != nil {
-			return struct{}{}, err
-		}
-		carry = pgtype.Text{String: stored, Valid: true}
-	}
 	return struct{}{}, w.s.q.CreateLoginChallenge(ctx, tx, sqlgen.CreateLoginChallengeParams{
-		ID: id, Carry: carry, TokenHash: w.c.TokenHash, StartCookieHash: w.c.StartCookieHash, AuthProviderID: w.c.ProviderID,
-		UserID: &user, Status: string(w.c.Status), CreatedAt: timestamp(w.c.CreatedAt), ExpiresAt: timestamp(w.c.ExpiresAt),
+		ID: id, TokenHash: w.c.TokenHash, StartCookieHash: w.c.StartCookieHash, AuthProviderID: w.c.ProviderID,
+		UserID: w.c.UserID, Status: string(w.c.Status), Carry: carry, CreatedAt: timestamp(w.c.CreatedAt), ExpiresAt: timestamp(w.c.ExpiresAt),
 	})
 }
 
@@ -75,7 +70,9 @@ func (w consumeChallenge) Write(ctx context.Context, tx pgx.Tx) (found[login.Cha
 	if err != nil || len(rows) == 0 {
 		return found[login.Challenge]{}, err
 	}
-	return found[login.Challenge]{v: challengeOf(rows[0].AuthProviderID, rows[0].UserID, rows[0].Status), ok: true}, nil
+	row := rows[0]
+	ch, err := w.s.challengeOf(ctx, challengeRow{ID: row.ID, Provider: row.AuthProviderID, User: row.UserID, Status: row.Status, Carry: row.Carry})
+	return found[login.Challenge]{v: ch, ok: err == nil}, err
 }
 
 // ReissueChallenge gives the newest challenge of the login-start cookie that has not expired a
@@ -99,11 +96,8 @@ func (w reissueChallenge) Write(ctx context.Context, tx pgx.Tx) (found[login.Cha
 		return found[login.Challenge]{}, err
 	}
 	row := rows[0]
-	c, err := w.s.challengeWithCarry(ctx, row.ID, challengeOf(row.AuthProviderID, row.UserID, row.Status), row.Carry)
-	if err != nil {
-		return found[login.Challenge]{}, err
-	}
-	return found[login.Challenge]{v: c, ok: true}, nil
+	ch, err := w.s.challengeOf(ctx, challengeRow{ID: row.ID, Provider: row.AuthProviderID, User: row.UserID, Status: row.Status, Carry: row.Carry})
+	return found[login.Challenge]{v: ch, ok: err == nil}, err
 }
 
 // RecordHistory writes one login history row.

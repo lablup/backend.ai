@@ -1,6 +1,7 @@
 package login
 
 import (
+	"encoding/json"
 	"net/netip"
 	"time"
 
@@ -43,6 +44,16 @@ type Step struct {
 	Sessions []SessionSummary
 	// TOTP is the key to enroll, for StatusSecondFactorSetup.
 	TOTP *TOTPEnrollment
+	// Prompt and Fields are what StatusInputRequired asks the user for.
+	Prompt string
+	Fields []InputField
+}
+
+// InputField is an input a method asks the user for.
+type InputField struct {
+	Name   string
+	Label  string
+	Secret bool
 }
 
 // SessionSummary is a login session of a user as the session_limit step shows it.
@@ -87,6 +98,9 @@ type Instance struct {
 	// EmailDomains are the domains the instance is picked for (discover), as stored.
 	EmailDomains []string
 	Settings     entityext.Settings
+	// Secret is the decrypted `secret` of the instance as a JSON object. Only the reads of one
+	// instance fill it, nil for none.
+	Secret json.RawMessage
 }
 
 // Option is a login method instance on the login screen.
@@ -123,10 +137,11 @@ type Facts struct {
 type Challenge struct {
 	Status     Status
 	ProviderID entity.AuthProviderID
-	UserID     *entity.UserID
-	// Carry is what the step keeps for the next request: the TOTP key of StatusSecondFactorSetup
-	// in base32. Empty for the other steps.
-	Carry string
+	// UserID is nil for a login that has not verified a credential yet (StatusInputRequired).
+	UserID *entity.UserID
+	// Carry is what the login keeps for the next step, decrypted: the TOTP key of
+	// StatusSecondFactorSetup in base32, or the state of StatusInputRequired. Nil for none.
+	Carry []byte
 }
 
 // NewChallenge is a challenge to store.
@@ -134,10 +149,12 @@ type NewChallenge struct {
 	TokenHash       []byte
 	StartCookieHash []byte
 	ProviderID      entity.AuthProviderID
-	UserID          entity.UserID
-	Status          Status
-	// Carry is the TOTP key the step of StatusSecondFactorSetup keeps. The store encrypts it.
-	Carry     string
+	// UserID is nil for a step before the user is known (StatusInputRequired).
+	UserID *entity.UserID
+	Status Status
+	// Carry is stored encrypted: the TOTP key of StatusSecondFactorSetup in base32, or the state of
+	// StatusInputRequired. Nil for none.
+	Carry     []byte
 	CreatedAt time.Time
 	ExpiresAt time.Time
 }
@@ -157,6 +174,8 @@ type ContinueInput struct {
 	Challenge string
 	// Code is read for StatusSecondFactorRequired and StatusSecondFactorSetup.
 	Code *string
+	// Inputs are the values of the fields of StatusInputRequired by name.
+	Inputs map[string]string
 	// NewPassword is read for StatusPasswordChangeRequired.
 	NewPassword *string
 	// EndSessionIDs is read for StatusSessionLimit.

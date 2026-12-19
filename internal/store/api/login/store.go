@@ -1,7 +1,10 @@
 package loginstore
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/netip"
 	"time"
 
@@ -33,14 +36,17 @@ type Deps struct {
 	Carry *secretcol.Column
 	// TOTPKey encrypts `users.totp_key`.
 	TOTPKey *secretcol.Column
+	// ProviderSecret decrypts `auth_providers.secret`.
+	ProviderSecret *secretcol.Column
 }
 
 // Store runs the operations of the login. Build it with New.
 type Store struct {
-	env     pipeline.Env
-	q       *sqlgen.Queries
-	carry   *secretcol.Column
-	totpKey *secretcol.Column
+	env            pipeline.Env
+	q              *sqlgen.Queries
+	carry          *secretcol.Column
+	totpKey        *secretcol.Column
+	providerSecret *secretcol.Column
 }
 
 // New returns the Store.
@@ -62,10 +68,12 @@ func New(d Deps) (*Store, error) {
 		return nil, errors.New("login store: Carry is required and tied to its row")
 	case d.TOTPKey == nil || d.TOTPKey.RowBound():
 		return nil, errors.New("login store: TOTPKey is required and not tied to a row")
+	case d.ProviderSecret == nil:
+		return nil, errors.New("login store: ProviderSecret is required")
 	}
 	return &Store{
 		env: pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}, q: sqlgen.New(),
-		carry: d.Carry, totpKey: d.TOTPKey,
+		carry: d.Carry, totpKey: d.TOTPKey, providerSecret: d.ProviderSecret,
 	}, nil
 }
 
@@ -106,12 +114,7 @@ func inet(a *netip.Addr) *netip.Addr {
 	return &v
 }
 
-type instanceRow interface {
-	sqlgen.ListEnabledAuthProvidersRow | sqlgen.LookupAuthProviderBySlugRow | sqlgen.LookupAuthProviderByIDRow
-}
-
-func instanceOf[R instanceRow](r R) login.Instance {
-	v := sqlgen.ListEnabledAuthProvidersRow(r)
+func instanceOf(v sqlgen.ListEnabledAuthProvidersRow) login.Instance {
 	return login.Instance{
 		ID: v.ID, Slug: v.Slug, Name: v.Name, Kind: v.Kind, Enabled: v.Enabled,
 		RequireSecondFactor: v.RequireSecondFactor, AllowedACRs: v.AllowedAcrs, EmailDomains: v.EmailDomains, Settings: v.Settings,
@@ -124,6 +127,27 @@ func candidateOf(r sqlgen.LookupLoginUserByNameRow) login.Candidate {
 		EmailVerified: r.EmailVerified, NeedPasswordChange: r.NeedPasswordChange, TotpActivated: r.TotpActivated, MaxConcurrentLogins: r.MaxConcurrentLogins,
 	})
 	return login.Candidate{Facts: facts, ExactEmail: r.ExactEmail, ExactUsername: r.ExactUsername}
+}
+
+type secretInstanceRow interface {
+	sqlgen.LookupAuthProviderBySlugRow | sqlgen.LookupAuthProviderByIDRow
+}
+
+// instanceWithSecret reads an instance of the read of one instance, with its secret decrypted.
+func instanceWithSecret[R secretInstanceRow](ctx context.Context, s *Store, r R) (login.Instance, error) {
+	v := sqlgen.LookupAuthProviderBySlugRow(r)
+	inst := instanceOf(sqlgen.ListEnabledAuthProvidersRow{
+		ID: v.ID, Slug: v.Slug, Name: v.Name, Kind: v.Kind, Enabled: v.Enabled,
+		RequireSecondFactor: v.RequireSecondFactor, AllowedAcrs: v.AllowedAcrs, EmailDomains: v.EmailDomains, Settings: v.Settings,
+	})
+	if v.Secret.Valid {
+		plain, err := s.providerSecret.Decrypt(ctx, v.Secret.String)
+		if err != nil {
+			return login.Instance{}, fmt.Errorf("decrypt the secret of the instance %s: %w", v.Slug, err)
+		}
+		inst.Secret = json.RawMessage(plain)
+	}
+	return inst, nil
 }
 
 func factsOf(v sqlgen.LookupLoginUserByIDRow) login.Facts {

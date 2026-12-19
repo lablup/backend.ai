@@ -59,7 +59,7 @@ func (f *Flow) secondFactorStep(ctx context.Context, p pending, status login.Sta
 	if err != nil {
 		return login.Result{}, internal(p.op, err)
 	}
-	result, err := f.stepResult(ctx, p, stepSpec{status: status, carry: key})
+	result, err := f.stepResult(ctx, p, stepSpec{status: status, carry: []byte(key)})
 	if err != nil {
 		return login.Result{}, err
 	}
@@ -77,10 +77,10 @@ func (f *Flow) verifySecondFactor(ctx context.Context, p pending, ch login.Chall
 	}
 	v := login.TOTPVerification{User: p.facts.ID, Mode: login.TOTPCheck, Code: code, Now: f.now()}
 	if ch.Status == login.StatusSecondFactorSetup {
-		if ch.Carry == "" {
+		if len(ch.Carry) == 0 {
 			return login.InvalidChallenge(p.op)
 		}
-		v.Mode, v.Key = login.TOTPEnroll, ch.Carry
+		v.Mode, v.Key = login.TOTPEnroll, string(ch.Carry)
 	}
 	verdict, err := f.d.Store.VerifyLoginTOTP(ctx, v)
 	if err != nil {

@@ -41,6 +41,7 @@ The worker's store packages are under `store/worker/`. `lease`, `listen` and `hi
 |---|---|---|
 | `worker/lease` (package `leasestore`) | `reconcile.LeaseStore`. The times come from the database clock | `leases` |
 | `worker/listen` (package `listenstore`) | `Listener`, a routine the worker app starts. It sends the notifications on `Notifications` (`reconcile.Deps.Notifications`), connects again after a loss and pings an idle connection | none (a LISTEN connection on `wakeup.Channel`) |
+| `worker/identityrecheck` (package `workeridentityrecheck`) | the store of `worker/identityrecheck`: `Claim` takes the due identities with `FOR UPDATE SKIP LOCKED` and moves `rechecked_at`; `ReplaceToken` writes a refresh token only while the stored value is the one read; `Revoke` revokes the sessions and tokens of the user in the order user, session, token. Static SQL: the worker has no acting user | `user_identities`, `auth_providers`, `login_sessions`, `user_tokens`, `login_history` |
 | `worker/history` (package `workerhistory`) | `reconcile.FailureStore`. Records a failure without a condition. A repeated failure of an attempt that did not move the row (`from_state` equal to `to_state`) raises `attempts` of the last failure row of its phase after the last state change instead of adding a row | `transition_history` |
 | `store/worker/<entity>` | the store interface defined by `worker/machines/<entity>` (candidates, the current state, one transition in one transaction) | the tables of the entity |
 

@@ -17,7 +17,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/loginfailure"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/user"
-	"github.com/lablup/backend.ai/internal/domain/useridentity"
 )
 
 // Deps are what the app builds once and gives the login.
@@ -31,9 +30,9 @@ type Deps struct {
 	Now  func() time.Time
 	// Hasher makes the hash of a new password.
 	Hasher user.PasswordHasher
-	// Identities resolves the external identity of a method that redirects to an IdP. Those
-	// kinds answer 501 until their plugins land, so no step reads it yet.
-	Identities useridentity.Resolver
+	// Identities links the external identity of a credential method of another kind than
+	// password to a user.
+	Identities Identities
 	Options    login.Options
 }
 
@@ -55,6 +54,8 @@ func New(d Deps) (*Flow, error) {
 		return nil, errors.New("login flow: Rand and Now are required")
 	case d.Hasher == nil:
 		return nil, errors.New("login flow: Hasher is required")
+	case d.Identities == nil:
+		return nil, errors.New("login flow: Identities is required")
 	}
 	if err := d.Options.Validate(); err != nil {
 		return nil, fmt.Errorf("login flow: %w", err)
@@ -107,6 +108,21 @@ type attempt struct {
 	inst     login.Instance
 	username string
 	key      loginfailure.Key
+	// startHash is the hash of the login-start cookie of the browser. Nil for the first request
+	// of a login, which issues the cookie.
+	startHash []byte
+	// inputSteps is how many input_required steps the login has taken before this request.
+	inputSteps int
+}
+
+// local reports whether the entered name is the name of a user of the database: the built-in
+// password instance takes one. The name entered at an external method is the name at its
+// directory, and no user of the database is named by it.
+func (a attempt) local() bool { return a.inst.Kind == authprovider.BuiltinPasswordKind }
+
+// loginKeyOf is the key the failures of a credential login are counted by.
+func loginKeyOf(ctx context.Context, inst login.Instance, username string) loginfailure.Key {
+	return loginfailure.CredentialKey(inst.Slug, username, clientIP(ctx))
 }
 
 // Login verifies the credential of the instance the slug names and answers the next step. The
@@ -134,10 +150,7 @@ func (f *Flow) Login(ctx context.Context, in login.Input) (login.Result, error) 
 		login.SpendPasswordCheck(in.Password)
 		return login.Result{}, login.Unauthorized(op)
 	}
-	if inst.Kind != authprovider.BuiltinPasswordKind {
-		return login.Result{}, notImplemented(op, "the login method of this kind is not available yet")
-	}
-	a := attempt{inst: inst, username: in.Username, key: loginfailure.CredentialKey(inst.Slug, in.Username, clientIP(ctx))}
+	a := attempt{inst: inst, username: in.Username, key: loginKeyOf(ctx, inst, in.Username)}
 	blocked, err := f.d.Failures.Blocked(ctx, a.key)
 	if err != nil {
 		return login.Result{}, internal(op, err)
@@ -157,8 +170,21 @@ func (f *Flow) Login(ctx context.Context, in login.Input) (login.Result, error) 
 	if err != nil {
 		return login.Result{}, internal(op, fmt.Errorf("the credential method failed: %w", err))
 	}
-	if verdict.Failure != nil {
+	return f.answered(ctx, a, verdict)
+}
+
+// answered goes on with the verdict of a credential method: a failure, a request for more input,
+// an external identity, or the user the built-in password method verified.
+func (f *Flow) answered(ctx context.Context, a attempt, verdict login.Verdict) (login.Result, error) {
+	switch {
+	case verdict.Failure != nil:
 		return login.Result{}, f.credentialError(ctx, a, *verdict.Failure)
+	case verdict.Input != nil:
+		return f.inputRequired(ctx, a, *verdict.Input)
+	case verdict.External != nil:
+		return f.external(ctx, a, *verdict.External)
+	case !a.local():
+		return login.Result{}, internal(errcode.Create, errors.New("a credential method of an external kind verified no identity"))
 	}
 	return f.verified(ctx, a, verdict.Subject, "")
 }
@@ -204,9 +230,14 @@ func (f *Flow) isSuperadmin(ctx context.Context, name string) bool {
 // names, when it names one.
 func (f *Flow) countFailure(ctx context.Context, a attempt, result login.HistoryResult, reason string) {
 	key := a.key
-	facts, known, err := f.d.Store.UserByName(ctx, a.username)
-	if err != nil {
-		slog.WarnContext(ctx, "read the user of a failed login", "error", err)
+	var facts login.Facts
+	var known bool
+	if a.local() {
+		var err error
+		facts, known, err = f.d.Store.UserByName(ctx, a.username)
+		if err != nil {
+			slog.WarnContext(ctx, "read the user of a failed login", "error", err)
+		}
 	}
 	if known {
 		key = key.WithUser(facts.ID)
@@ -221,6 +252,9 @@ func (f *Flow) countFailure(ctx context.Context, a attempt, result login.History
 
 // history writes a history row of the user the name of the attempt names, when it names one.
 func (f *Flow) history(ctx context.Context, a attempt, result login.HistoryResult, reason string) {
+	if !a.local() {
+		return
+	}
 	facts, known, err := f.d.Store.UserByName(ctx, a.username)
 	if err != nil {
 		slog.WarnContext(ctx, "read the user of a login history row", "error", err)
@@ -237,8 +271,8 @@ func (f *Flow) writeHistory(ctx context.Context, h login.History) {
 	}
 }
 
-// verified goes on after a credential that verified: the policy of the instance, the second
-// factor and the step that follows.
+// verified goes on after a credential of the built-in password method that verified: the user
+// the subject names, the policy of the instance and the steps that follow.
 //
 // acr is the authentication context class the IdP reported, empty for a method that has none (the
 // password): a class in the allow list of the instance skips the second factor.
@@ -261,6 +295,13 @@ func (f *Flow) verified(ctx context.Context, a attempt, subject, acr string) (lo
 		f.countFailure(ctx, a, login.HistoryRejectedByPolicy, "the password login is disabled")
 		return login.Result{}, login.Unauthorized(op)
 	}
+	return f.proceed(ctx, a, facts, acr)
+}
+
+// proceed goes on with a user whose credential verified: the rule of who logs in, the second
+// factor and the step that follows. acr is the class the IdP reported, empty for none.
+func (f *Flow) proceed(ctx context.Context, a attempt, facts login.Facts, acr string) (login.Result, error) {
+	const op = errcode.Create
 	if !facts.MayLogin() {
 		f.writeHistory(ctx, login.History{UserID: facts.ID, DomainID: facts.DomainID, Result: login.HistoryUserInactive, ClientIP: clientIPPtr(ctx)})
 		return login.Result{}, errcode.NewSystem(login.ErrorDomain, op, errcode.Forbidden).WithMsg("the login method rejects the account")
@@ -268,7 +309,7 @@ func (f *Flow) verified(ctx context.Context, a attempt, subject, acr string) (lo
 	if err := f.d.Failures.Clear(ctx, a.key); err != nil {
 		slog.WarnContext(ctx, "clear the failure count of a login", "error", err)
 	}
-	p := pending{op: op, inst: a.inst, facts: facts}
+	p := pending{op: op, inst: a.inst, facts: facts, startHash: a.startHash}
 	switch facts.SecondFactor(a.inst, acr) {
 	case login.SecondFactorVerify:
 		return f.secondFactorStep(ctx, p, login.StatusSecondFactorRequired)
@@ -292,6 +333,16 @@ type pending struct {
 	// selfService marks a request of a user on its own TOTP key, which is no login: its failures
 	// are counted and blocked, and no login_history row is written.
 	selfService bool
+	// input is the step of StatusInputRequired: no user is known yet, and the challenge keeps
+	// what the method needs to go on.
+	input *inputStep
+}
+
+// inputStep is what the challenge of StatusInputRequired keeps.
+type inputStep struct {
+	carry  []byte
+	prompt string
+	fields []login.InputField
 }
 
 // advance takes a login one step: a step that asks the user, or the session.
@@ -353,7 +404,7 @@ func (f *Flow) noLoginAllowed(ctx context.Context, p pending) error {
 type stepSpec struct {
 	status   login.Status
 	sessions []login.SessionSummary
-	carry    string
+	carry    []byte
 }
 
 // stepResult issues a challenge for the step and answers it. The first request of a login also
@@ -375,14 +426,19 @@ func (f *Flow) stepResult(ctx context.Context, p pending, st stepSpec) (login.Re
 		start = &login.Cookie{Value: secret.Value, Expires: now.Add(f.d.Options.StartCookieTTL)}
 	}
 	expires := now.Add(f.d.Options.ChallengeTTL)
-	err = f.d.Store.IssueChallenge(ctx, login.NewChallenge{
-		TokenHash: challenge.Hash, StartCookieHash: startHash, ProviderID: p.inst.ID, UserID: p.facts.ID, Status: st.status, Carry: st.carry, CreatedAt: now, ExpiresAt: expires,
-	})
-	if err != nil {
+	nc := login.NewChallenge{
+		TokenHash: challenge.Hash, StartCookieHash: startHash, ProviderID: p.inst.ID, Status: st.status, Carry: st.carry, CreatedAt: now, ExpiresAt: expires,
+	}
+	step := login.Step{Status: st.status, Challenge: challenge.Value, ExpiresAt: &expires, Sessions: st.sessions}
+	if p.input == nil {
+		user := p.facts.ID
+		nc.UserID = &user
+	} else {
+		nc.Carry = p.input.carry
+		step.Prompt, step.Fields = p.input.prompt, p.input.fields
+	}
+	if err := f.d.Store.IssueChallenge(ctx, nc); err != nil {
 		return login.Result{}, internal(p.op, err)
 	}
-	return login.Result{
-		Step:  login.Step{Status: st.status, Challenge: challenge.Value, ExpiresAt: &expires, Sessions: st.sessions},
-		Start: start,
-	}, nil
+	return login.Result{Step: step, Start: start}, nil
 }

@@ -27,6 +27,7 @@ import (
 	listenstore "github.com/lablup/backend.ai/internal/store/worker/listen"
 	"github.com/lablup/backend.ai/internal/worker/environment"
 	"github.com/lablup/backend.ai/internal/worker/historyimport"
+	identityrecheckjob "github.com/lablup/backend.ai/internal/worker/identityrecheck"
 	notificationjob "github.com/lablup/backend.ai/internal/worker/notification"
 	retentionjob "github.com/lablup/backend.ai/internal/worker/retention"
 	"github.com/lablup/backend.ai/internal/worker/routines/agentimagepurge"
@@ -99,6 +100,10 @@ type Options struct {
 	Retention retentionjob.Options
 	// Notification tunes the notification sender; a zero field takes the default of notificationjob.
 	Notification notificationjob.Options
+	// IdentityRecheck tunes the recheck of the external identities (the time between two passes, the
+	// time between two rechecks of an identity, the batch, the unavailable answers in a row that
+	// revoke); a zero field takes the default of identityrecheckjob.
+	IdentityRecheck identityrecheckjob.Options
 	// HistoryImport tunes the copy of the old scheduling histories at start-up: Off turns it
 	// off, Period (zero 180 days) is how far back it copies, Batch (zero 10000) the rows
 	// committed at a time.
@@ -138,6 +143,7 @@ type Completed struct {
 	agentImagePurge agentimagepurge.Options
 	retention       retentionjob.Options
 	notification    notificationjob.Options
+	identityRecheck identityrecheckjob.Options
 	historyImport   historyimport.Options
 	metricStore     metricpresetservice.MetricStore
 	storageProxies  []storageproxyclient.Config
@@ -208,6 +214,10 @@ func (o Options) Complete() (Completed, error) {
 	if err != nil {
 		return Completed{}, err
 	}
+	identityRecheck, err := o.IdentityRecheck.Complete()
+	if err != nil {
+		return Completed{}, err
+	}
 	var metricStore metricpresetservice.MetricStore = metricpresetservice.Unconfigured{}
 	if o.MetricStoreURL != "" {
 		prometheus, err := metricpresetservice.NewPrometheus(metricpresetservice.PrometheusOptions{BaseURL: o.MetricStoreURL, Timeout: metricQueryTimeout})
@@ -229,6 +239,7 @@ func (o Options) Complete() (Completed, error) {
 		proxyKeys:       proxyKeys,
 		retention:       retention,
 		notification:    notification,
+		identityRecheck: identityRecheck,
 		historyImport:   o.HistoryImport,
 		postgres:        pg,
 		shutdownTimeout: o.ShutdownTimeout,
@@ -358,7 +369,7 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 	if err := registerAgentImagePurge(rec, pool, c.agentRuntime, c.agentImagePurge); err != nil {
 		return nil, err
 	}
-	if err := registerJobs(rec, jobDeps{pool: pool, secrets: c.secrets, retention: c.retention, notification: c.notification}); err != nil {
+	if err := registerJobs(rec, jobDeps{pool: pool, secrets: c.secrets, retention: c.retention, notification: c.notification, identityRecheck: c.identityRecheck}); err != nil {
 		return nil, err
 	}
 	imports, err := newHistoryImport(pool, c.historyImport)

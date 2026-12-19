@@ -5,12 +5,12 @@ WHERE enabled
 ORDER BY rank, id;
 
 -- name: LookupAuthProviderBySlug :many
-SELECT id, slug, name, kind, enabled, require_second_factor, allowed_acrs, email_domains, settings
+SELECT id, slug, name, kind, enabled, require_second_factor, allowed_acrs, email_domains, settings, secret
 FROM auth_providers
 WHERE slug = @slug;
 
 -- name: LookupAuthProviderByID :many
-SELECT id, slug, name, kind, enabled, require_second_factor, allowed_acrs, email_domains, settings
+SELECT id, slug, name, kind, enabled, require_second_factor, allowed_acrs, email_domains, settings, secret
 FROM auth_providers
 WHERE id = @id;
 
@@ -56,7 +56,7 @@ WHERE token_hash = @token_hash AND start_cookie_hash = @start_cookie_hash AND ex
 -- name: ConsumeLoginChallenge :many
 DELETE FROM login_challenges
 WHERE token_hash = @token_hash AND start_cookie_hash = @start_cookie_hash AND expires_at > @now
-RETURNING auth_provider_id, user_id, status;
+RETURNING id, auth_provider_id, user_id, status, carry;
 
 -- name: ReissueLoginChallenge :many
 UPDATE login_challenges

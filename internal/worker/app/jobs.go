@@ -3,12 +3,18 @@ package app
 import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/lablup/backend.ai/internal/authplugin"
+	"github.com/lablup/backend.ai/internal/authplugin/ldap"
+	"github.com/lablup/backend.ai/internal/authplugin/webhook"
 	"github.com/lablup/backend.ai/internal/domain/notificationdispatch"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/reconcile"
+	ldapclientservice "github.com/lablup/backend.ai/internal/service/ldapclient"
 	notificationservice "github.com/lablup/backend.ai/internal/service/notification"
+	workeridentityrecheck "github.com/lablup/backend.ai/internal/store/worker/identityrecheck"
 	workernotification "github.com/lablup/backend.ai/internal/store/worker/notification"
 	workerretention "github.com/lablup/backend.ai/internal/store/worker/retention"
+	identityrecheckjob "github.com/lablup/backend.ai/internal/worker/identityrecheck"
 	notificationjob "github.com/lablup/backend.ai/internal/worker/notification"
 	retentionjob "github.com/lablup/backend.ai/internal/worker/retention"
 )
@@ -19,6 +25,8 @@ type jobDeps struct {
 	secrets      *secret.Pool
 	retention    retentionjob.Options
 	notification notificationjob.Options
+	// identityRecheck tunes the recheck of the external identities.
+	identityRecheck identityrecheckjob.Options
 }
 
 // registerJobs registers on w the periodic jobs that have no Machine. Each runs on the server
@@ -46,5 +54,28 @@ func registerJobs(w *reconcile.Worker, d jobDeps) error {
 	if err != nil {
 		return err
 	}
-	return w.RegisterRoutine(notificationjob.Name, notification)
+	if err := w.RegisterRoutine(notificationjob.Name, notification); err != nil {
+		return err
+	}
+	return registerIdentityRecheck(w, d, clock)
+}
+
+// registerIdentityRecheck registers the recheck of the external identities. It configures the
+// login methods that rechecks as the API server does, with the kinds of the plugins it rechecks.
+func registerIdentityRecheck(w *reconcile.Worker, d jobDeps, clock reconcile.Clock) error {
+	store, err := workeridentityrecheck.New(d.pool, d.secrets)
+	if err != nil {
+		return err
+	}
+	kinds := authplugin.NewRegistry()
+	for _, p := range []authplugin.Provider{ldap.Provider{Directory: ldapclientservice.New()}, webhook.Provider{}} {
+		if err := authplugin.Register(kinds, p); err != nil {
+			return err
+		}
+	}
+	job, err := identityrecheckjob.New(identityrecheckjob.Deps{Store: store, Registry: kinds, Env: newAuthPluginEnv(), Clock: clock}, d.identityRecheck)
+	if err != nil {
+		return err
+	}
+	return w.RegisterRoutine(identityrecheckjob.Name, job)
 }

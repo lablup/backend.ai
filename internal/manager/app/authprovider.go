@@ -157,11 +157,23 @@ func checkPublicURL(raw string) (string, error) {
 // with the connection timeouts, the system random source and clock, and the server log.
 func newAuthPluginEnv() authplugin.Env {
 	return authplugin.Env{
-		HTTPClient: &http.Client{Timeout: authHTTPTimeout},
+		HTTPClient: newAuthHTTPClient(),
 		Dialer:     authDialer{},
 		Rand:       rand.Reader,
 		Clock:      systemClock{},
 		Logger:     slog.Default(),
+	}
+}
+
+// newAuthHTTPClient is the HTTP client of the plugins: its connections are opened by authDialer,
+// and it follows no redirect, so a signed credential goes to the configured address only.
+func newAuthHTTPClient() *http.Client {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.DialContext = authDialer{}.DialContext
+	return &http.Client{
+		Timeout:       authHTTPTimeout,
+		Transport:     transport,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 }
 

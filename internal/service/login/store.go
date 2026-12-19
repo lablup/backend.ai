@@ -74,3 +74,11 @@ type Failures interface {
 	// Clear forgets the count of the key.
 	Clear(ctx context.Context, key loginfailure.Key) error
 }
+
+// Identities links the external identity a method verified to a user: `useridentity.Resolver`
+// of the store, with the rejections told as a value.
+type Identities interface {
+	// Resolve finds the user of the identity of the instance by (instance, issuer, subject) and
+	// applies the policy of the instance when there is none. An error is a failure of the server.
+	Resolve(ctx context.Context, provider entity.AuthProviderID, ext login.External) (login.Resolved, error)
+}

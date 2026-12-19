@@ -80,6 +80,17 @@ func stepOf(s login.Step) gen.LoginStep {
 	if s.TOTP != nil {
 		out.Totp = &gen.TotpEnrollment{Secret: s.TOTP.Secret, Uri: s.TOTP.URI}
 	}
+	if s.Status == login.StatusInputRequired {
+		fields := make([]gen.LoginField, len(s.Fields))
+		for i, f := range s.Fields {
+			fields[i] = gen.LoginField{Name: f.Name, Label: f.Label, Secret: f.Secret}
+		}
+		out.Fields = &fields
+		if s.Prompt != "" {
+			prompt := s.Prompt
+			out.Prompt = &prompt
+		}
+	}
 	if len(s.Sessions) > 0 {
 		sessions := make([]gen.LoginSessionSummary, len(s.Sessions))
 		for i, v := range s.Sessions {
@@ -142,6 +153,9 @@ func (h *Handler) ContinueLogin(ctx context.Context, req gen.ContinueLoginReques
 		return nil, err
 	}
 	in := login.ContinueInput{Challenge: req.Body.Challenge, Code: req.Body.Code, NewPassword: req.Body.NewPassword}
+	if req.Body.Inputs != nil {
+		in.Inputs = *req.Body.Inputs
+	}
 	if req.Body.EndSessionIds != nil {
 		for _, id := range *req.Body.EndSessionIds {
 			in.EndSessionIDs = append(in.EndSessionIDs, entity.NewFieldID[entity.LoginSessionKind](uuid.UUID(id)))
