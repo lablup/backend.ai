@@ -9,6 +9,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/authprovider"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 )
@@ -193,6 +194,36 @@ func TestAddressesOf(t *testing.T) {
 	for _, tt := range tests {
 		if got := authprovider.AddressesOf(tt.base, tt.slug, tt.redirect, tt.backchannel); got != tt.want {
 			t.Errorf("%s: %+v, want %+v", tt.name, got, tt.want)
+		}
+	}
+}
+
+func TestCheckPairNeedsTheBindPasswordWithTheBindDN(t *testing.T) {
+	settings := func(raw string) entityext.Settings {
+		s, err := entityext.NewSettings(json.RawMessage(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	withDN := settings(`{"url":"ldaps://dir","base_dn":"dc=x","bind_dn":"cn=svc"}`)
+	anonymous := settings(`{"url":"ldaps://dir","base_dn":"dc=x"}`)
+	for name, c := range map[string]struct {
+		kind     entityext.Name
+		settings entityext.Settings
+		secret   json.RawMessage
+		invalid  bool
+	}{
+		"a bind dn with no secret":         {"ldap", withDN, nil, true},
+		"a bind dn with an empty password": {"ldap", withDN, json.RawMessage(`{"bind_password":""}`), true},
+		"a password with no bind dn":       {"ldap", anonymous, json.RawMessage(`{"bind_password":"p"}`), true},
+		"a bind dn with its password":      {"ldap", withDN, json.RawMessage(`{"bind_password":"p"}`), false},
+		"an anonymous search":              {"ldap", anonymous, nil, false},
+		"another kind needs no pair":       {"webhook", withDN, nil, false},
+	} {
+		err := authprovider.CheckPair(errcode.Create, c.kind, c.settings, c.secret)
+		if c.invalid != (err != nil) || (err != nil && kindOf(err) != errcode.InvalidInput) {
+			t.Errorf("%s: CheckPair = %v, want invalid = %v", name, err, c.invalid)
 		}
 	}
 }

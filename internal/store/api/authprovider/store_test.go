@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/authplugin/authplugintest"
+	"github.com/lablup/backend.ai/internal/authplugin/webhook"
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/authprovider"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -104,7 +106,7 @@ func newEnv(t *testing.T) env {
 		Audit:     dropAudit{},
 		Graph:     graph.New(),
 		Positions: writepos.New(),
-		Kinds:     authplugintest.Register(t, authplugintest.FakeCredential{}, authplugintest.FakeRedirect{}),
+		Kinds:     authplugintest.Register(t, authplugintest.FakeCredential{}, authplugintest.FakeRedirect{}, webhook.Provider{}),
 		Secrets:   secrets,
 		Switcher:  sw,
 	})
@@ -294,6 +296,25 @@ func TestCreateErrors(t *testing.T) {
 	}
 }
 
+// An instance of the kind webhook needs its signing secret, whether it is given at the create or
+// removed by an update.
+func TestAWebhookInstanceNeedsItsSigningSecret(t *testing.T) {
+	e := newEnv(t)
+	in := authprovider.CreateInput{Slug: "hook", Kind: "webhook", Name: "hook", Settings: json.RawMessage(`{"url":"https://hook.example/auth"}`)}
+	if _, err := e.store.Create(e.admin, in); !errcodeIs(err, errcode.InvalidInput) {
+		t.Fatalf("a webhook instance with no secret = %v, want InvalidInput", err)
+	}
+	in.Secret = json.RawMessage(`{"signing_secret":"k"}`)
+	created, err := e.store.Create(e.admin, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	remove := authprovider.UpdateInput{Secret: json.RawMessage(`{"signing_secret":null}`)}
+	if _, err := e.store.Update(e.admin, created.ID, remove); !errcodeIs(err, errcode.InvalidInput) {
+		t.Errorf("removing the signing secret = %v, want InvalidInput", err)
+	}
+}
+
 func ptr[T any](v T) *T { return &v }
 
 func TestUpdateMergesTheSecretAndReplacesGroupProjects(t *testing.T) {
@@ -398,8 +419,19 @@ func TestTestTargetGivesTheDecryptedSecret(t *testing.T) {
 func TestTypes(t *testing.T) {
 	e := newEnv(t)
 	list, err := e.store.Types(e.admin)
-	if err != nil || len(list) != 2 {
-		t.Fatalf("Types() = %+v, %v", list, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The kinds newEnv registers: the two fakes and webhook.
+	got := make([]string, 0, len(list))
+	for _, d := range list {
+		got = append(got, string(d.Name))
+	}
+	slices.Sort(got)
+	want := []string{string(authplugintest.FakeCredentialName), string(authplugintest.FakeRedirectName), "webhook"}
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Fatalf("Types() = %v, want %v", got, want)
 	}
 	if _, err := e.store.DisableType(e.admin, authplugintest.FakeRedirectName); err != nil || e.switcher.enabled[authplugintest.FakeRedirectName] {
 		t.Errorf("DisableType() = %v", err)

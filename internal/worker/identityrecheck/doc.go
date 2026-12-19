@@ -6,8 +6,8 @@
 //   - Store claims the due identities and writes what the answers say (`store/worker/identityrecheck`).
 //   - Options tune the tick, the interval, the batch and the unavailable limit; they are defaults
 //     of `Complete`, not config.
-//   - The rule of an answer is `domain/identityrecheck.Decide`: revoked revokes, unavailable (a
-//     method that does not configure included) counts and revokes at the limit-th in a row,
-//     undecided writes nothing.
-//   - A kind without `Refresher` is claimed and skipped.
+//   - The rule of an answer is `domain/identityrecheck.Decide`: revoked revokes, unavailable
+//     counts and revokes at the limit-th in a row, undecided writes nothing.
+//   - A kind without `Refresher` and a method that does not configure (a wrong setting, not an
+//     IdP that is down) are claimed and skipped with a warning: the sessions of the user stay.
 package identityrecheckjob

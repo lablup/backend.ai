@@ -52,7 +52,7 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 			return authprovider.Instance{}, err
 		}
 	}
-	settings, err := s.kinds.Validate(errcode.Create, kind, in.Settings, secretJSON)
+	settings, err := s.validate(errcode.Create, kind, in.Settings, secretJSON)
 	if err != nil {
 		return authprovider.Instance{}, err
 	}

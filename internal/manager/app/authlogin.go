@@ -127,7 +127,7 @@ func (m loginMethod) verdict(assertion authplugin.Assertion, err error) (login.V
 
 func externalOf(a authplugin.Assertion) *login.External {
 	return &login.External{
-		Issuer: a.Issuer, Subject: a.Subject, Claims: a.Claims, RefreshToken: a.RefreshToken,
+		Issuer: a.Issuer, Subject: a.Subject, Claims: a.Claims, RefreshToken: a.RefreshToken, ACR: a.ACR,
 		Profile: login.ExternalProfile{Username: a.Profile.Username, Email: a.Profile.Email, EmailVerified: a.Profile.EmailVerified, FullName: a.Profile.FullName},
 	}
 }

@@ -171,9 +171,10 @@ func (j *Job) recheck(ctx context.Context, t identityrecheck.Target) error {
 	var refreshed authplugin.Refreshed
 	switch {
 	case err != nil:
-		// A method that cannot be configured is an IdP that cannot be asked: it counts as
-		// unavailable, so a broken setting never keeps the sessions of a blocked user for good.
-		err = fmt.Errorf("%w: configure the login method: %v", authplugin.ErrUnavailable, err)
+		// A method that cannot be configured is a setting of the administrator that is wrong, not
+		// an IdP that is down: the identity is left as it is and the sessions of its user stay.
+		slog.WarnContext(ctx, "an identity recheck skipped a login method that does not configure", "provider", t.Slug, "identity", t.ID, "error", err)
+		return nil
 	case !ok:
 		return nil
 	default:
