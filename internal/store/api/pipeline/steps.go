@@ -9,6 +9,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline/checktx"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -210,6 +211,8 @@ func (auditStep) around(ctx context.Context, c *call, next chain) error {
 type gateStep struct {
 	req  rbac.Requirement
 	refs []rbac.Requirement
+	// own refuses a request that runs as another user than its requester (OwnActor).
+	own bool
 }
 
 // checkGranted is what the gate grants a read under checktx: the scopes of the requirement.
@@ -234,6 +237,10 @@ func (s gateStep) around(ctx context.Context, c *call, next chain) error {
 	if checktx.IsTx(c.tx) {
 		c.granted = checkGranted(s.req)
 		return next.run(ctx, c)
+	}
+	if s.own && actsAsAnother(ctx) {
+		c.result = audit.Refused
+		return forbidden(s.req.Operation())
 	}
 	g, err := c.decide(ctx, s.req)
 	err = s.decideReferences(ctx, c, err)
@@ -276,4 +283,10 @@ func (s *readBody[T]) around(ctx context.Context, c *call, next chain) error {
 	}
 	s.value = v
 	return next.run(ctx, c)
+}
+
+// actsAsAnother reports whether the request of a user runs as another user than its requester.
+func actsAsAnother(ctx context.Context) bool {
+	a, ok := requestctx.ActorFrom(ctx)
+	return ok && a.Kind == requestctx.ActorKindUser && a.Requester.ID != a.ActedAs.ID
 }

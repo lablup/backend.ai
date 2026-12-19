@@ -1,6 +1,8 @@
 // Package loginstore is the store of the login of core (BEP-1101): what the login reads and writes
-// before the requester is known. It makes no gate decision; the login history rows are its record,
-// and a new password has the audit entry of the update of the user.
+// before the requester is known. Those operations make no gate decision; the login history rows are
+// their record, and a new password has the audit entry of the update of the user. The TOTP writes of
+// the acting user (BeginTOTP, ChangeTOTP) are the exception: a requester is known, so they are
+// pipeline.Write with the gate decision of the UPDATE of the user and its audit entry.
 //
 //   - A read runs as pipeline.ReadPublic on the primary: the instances (`auth_providers`), the
 //     facts of a user, a challenge that is not used up, the active sessions, and the session of a
@@ -14,6 +16,13 @@
 //   - Complete runs as pipeline.WriteAsLogin: its record names the user, so the pipeline records the
 //     write position of the user after the commit, and a new password adds the audit entry of
 //     `update_user`. A login with no new password records the position only.
+//   - The TOTP of a user is in `users` (`totp_key` encrypted, `totp_activated`, `totp_last_step`). A
+//     code is checked in the transaction with the user row locked, by the rule of the domain
+//     (`login.TOTPVerification.Decide`), and the store writes what it decides. VerifyLoginTOTP is a
+//     pipeline.WriteAsLogin (the check at a login, and the enrollment of the key of a setup step with
+//     its audit entry). BeginTOTP (after the current password) and ChangeTOTP are pipeline.Write with the
+//     UPDATE of the user, for the acting user; a request that acts as another user is Forbidden with a
+//     `denied` audit entry (pipeline.OwnActor). The key of a setup step is `login_challenges.carry`, encrypted and tied to its row.
 //   - The client address of a history row and of a session summary goes through the masking policy
 //     of the login history.
 package loginstore

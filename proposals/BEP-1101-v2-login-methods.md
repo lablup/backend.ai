@@ -84,7 +84,7 @@ Every login request receives the same `LoginStep` response, and its `status` dec
 | Challenge | 5 minutes by default (`Options`), single use, accepted only with the login-start cookie of the browser that started the login |
 | Callback | Excluded from the origin check; verified by the state and the login-start cookie. The post-login address is same origin as the WebUI only |
 | Password change | `password_change_required` when `users.need_password_change` is true on a password method login |
-| Second factor | Required by the instance setting or the user's TOTP enrollment. Both are skipped when the IdP ACR is in the instance allow list |
+| Second factor | Required by the instance setting or the user's TOTP enrollment. Both are skipped when the IdP ACR is in the instance allow list. A user enrolls, activates and disables its own key with `POST /v2/auth/totp/enroll`, `activate` and `disable`; enroll takes the current password (required if the user has one, rejected if none), activate and disable take a code; a wrong password or code is 400, a wrong state 409, a blocked user 429 |
 | Failure | Problem format. Invalid credentials and an unknown user get the same 401, rejection 403, block 429, external unavailable 502 |
 
 ### External identity and user creation

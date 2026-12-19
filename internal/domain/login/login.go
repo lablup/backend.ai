@@ -41,6 +41,8 @@ type Step struct {
 	ExpiresAt *time.Time
 	// Sessions are the active sessions of the user, for StatusSessionLimit.
 	Sessions []SessionSummary
+	// TOTP is the key to enroll, for StatusSecondFactorSetup.
+	TOTP *TOTPEnrollment
 }
 
 // SessionSummary is a login session of a user as the session_limit step shows it.
@@ -79,6 +81,9 @@ type Instance struct {
 	Enabled bool
 	// RequireSecondFactor is the instance setting that asks every user of it for a second factor.
 	RequireSecondFactor bool
+	// AllowedACRs are the ACRs of the IdP that stand for a second factor already done: a login
+	// with one of them asks for none.
+	AllowedACRs []string
 	// EmailDomains are the domains the instance is picked for (discover), as stored.
 	EmailDomains []string
 	Settings     entityext.Settings
@@ -98,6 +103,8 @@ type Option struct {
 type Facts struct {
 	ID       entity.UserID
 	DomainID entity.DomainID
+	// Email is the account name of a TOTP key in an authenticator app.
+	Email string
 	// IsSuperadmin is true when `users.role` is Superadmin.
 	IsSuperadmin bool
 	// PasswordHash is nil for a user with no password.
@@ -117,6 +124,9 @@ type Challenge struct {
 	Status     Status
 	ProviderID entity.AuthProviderID
 	UserID     *entity.UserID
+	// Carry is what the step keeps for the next request: the TOTP key of StatusSecondFactorSetup
+	// in base32. Empty for the other steps.
+	Carry string
 }
 
 // NewChallenge is a challenge to store.
@@ -126,8 +136,10 @@ type NewChallenge struct {
 	ProviderID      entity.AuthProviderID
 	UserID          entity.UserID
 	Status          Status
-	CreatedAt       time.Time
-	ExpiresAt       time.Time
+	// Carry is the TOTP key the step of StatusSecondFactorSetup keeps. The store encrypts it.
+	Carry     string
+	CreatedAt time.Time
+	ExpiresAt time.Time
 }
 
 // Input is the input of the first request of a login with a credential method.
@@ -143,6 +155,8 @@ type Input struct {
 // which field is read.
 type ContinueInput struct {
 	Challenge string
+	// Code is read for StatusSecondFactorRequired and StatusSecondFactorSetup.
+	Code *string
 	// NewPassword is read for StatusPasswordChangeRequired.
 	NewPassword *string
 	// EndSessionIDs is read for StatusSessionLimit.

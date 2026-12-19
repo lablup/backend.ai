@@ -9,7 +9,9 @@ import (
 
 // Continue takes a step of a login with the challenge of the step and its input. The challenge is
 // used once and only with the login-start cookie of the browser that started the login: with
-// another cookie it is not used up and the request is answered as an unknown challenge.
+// another cookie it is not used up and the request is answered as an unknown challenge. A second
+// factor step checks its code first: a wrong code is counted and leaves the challenge to try
+// again.
 func (f *Flow) Continue(ctx context.Context, in login.ContinueInput, start string) (login.Result, error) {
 	const op = errcode.Create
 	ref, ok := challengeRef(in.Challenge, start)
@@ -36,8 +38,11 @@ func (f *Flow) Continue(ctx context.Context, in login.ContinueInput, start strin
 			return login.Result{}, errcode.NewSystem(login.ErrorDomain, op, errcode.InvalidInput).WithMsg("end_session_ids is required")
 		}
 		p.endSessions = in.EndSessionIDs
-	case login.StatusAuthenticated, login.StatusSecondFactorRequired, login.StatusSecondFactorSetup,
-		login.StatusInputRequired, login.StatusLinkRequired, login.StatusRedirect:
+	case login.StatusSecondFactorRequired, login.StatusSecondFactorSetup:
+		if in.Code == nil {
+			return login.Result{}, errcode.NewSystem(login.ErrorDomain, op, errcode.InvalidInput).WithMsg("code is required")
+		}
+	case login.StatusAuthenticated, login.StatusInputRequired, login.StatusLinkRequired, login.StatusRedirect:
 		return login.Result{}, notImplemented(op, "this step of the login is not available yet")
 	}
 	facts, found, err := f.d.Store.UserByID(ctx, *ch.UserID)
@@ -61,6 +66,11 @@ func (f *Flow) Continue(ctx context.Context, in login.ContinueInput, start strin
 		return login.Result{}, errcode.NewSystem(login.ErrorDomain, op, errcode.InvalidInput).WithMsg("the new password is the current password")
 	}
 	p.inst, p.facts = inst, facts
+	if in.Code != nil && (ch.Status == login.StatusSecondFactorRequired || ch.Status == login.StatusSecondFactorSetup) {
+		if err := f.verifySecondFactor(ctx, p, ch, *in.Code); err != nil {
+			return login.Result{}, err
+		}
+	}
 	if _, used, err := f.d.Store.ConsumeChallenge(ctx, ref, now); err != nil {
 		return login.Result{}, internal(op, err)
 	} else if !used {
@@ -92,6 +102,16 @@ func (f *Flow) State(ctx context.Context, start string) (login.Result, error) {
 		return login.Result{}, none
 	}
 	step := login.Step{Status: ch.Status, Challenge: challenge.Value, ExpiresAt: &expires}
+	if ch.Status == login.StatusSecondFactorSetup && ch.UserID != nil && ch.Carry != "" {
+		facts, found, err := f.d.Store.UserByID(ctx, *ch.UserID)
+		if err != nil {
+			return login.Result{}, internal(op, err)
+		}
+		if found {
+			enrollment := login.NewTOTPEnrollment(ch.Carry, facts.Email)
+			step.TOTP = &enrollment
+		}
+	}
 	if ch.Status == login.StatusSessionLimit && ch.UserID != nil {
 		if step.Sessions, err = f.d.Store.ActiveSessions(ctx, *ch.UserID, now); err != nil {
 			return login.Result{}, internal(op, err)

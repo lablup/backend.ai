@@ -20,16 +20,20 @@ import (
 
 // fakeOps answers each operation with the value the test sets and records what it was given.
 type fakeOps struct {
-	options  []login.Option
-	slug     *string
-	result   login.Result
-	err      error
-	logout   string
-	gotInput login.Input
-	gotCont  login.ContinueInput
-	gotStart string
-	gotSess  string
-	gotEmail string
+	options     []login.Option
+	slug        *string
+	result      login.Result
+	err         error
+	logout      string
+	gotInput    login.Input
+	gotCont     login.ContinueInput
+	gotStart    string
+	gotSess     string
+	gotEmail    string
+	enroll      login.TOTPEnrollment
+	gotCode     string
+	gotPassword *string
+	gotCalls    []string
 }
 
 func (f *fakeOps) LoginOptions(context.Context) ([]login.Option, error) { return f.options, f.err }
@@ -52,6 +56,24 @@ func (f *fakeOps) Continue(_ context.Context, in login.ContinueInput, start stri
 func (f *fakeOps) State(_ context.Context, start string) (login.Result, error) {
 	f.gotStart = start
 	return f.result, f.err
+}
+
+func (f *fakeOps) EnrollTOTP(_ context.Context, password *string) (login.TOTPEnrollment, error) {
+	f.gotPassword = password
+	f.gotCalls = append(f.gotCalls, "enroll")
+	return f.enroll, f.err
+}
+
+func (f *fakeOps) ActivateTOTP(_ context.Context, code string) error {
+	f.gotCode = code
+	f.gotCalls = append(f.gotCalls, "activate")
+	return f.err
+}
+
+func (f *fakeOps) DisableTOTP(_ context.Context, code string) error {
+	f.gotCode = code
+	f.gotCalls = append(f.gotCalls, "disable")
+	return f.err
 }
 
 func (f *fakeOps) Logout(_ context.Context, session string) (string, error) {
@@ -225,5 +247,67 @@ func TestOptionsAndDiscover(t *testing.T) {
 	rec = post(ops, "/discover", `{"email":"a@example.com"}`)
 	if rec.Code != http.StatusOK || ops.gotEmail != "a@example.com" || !strings.Contains(rec.Body.String(), `"slug":"password"`) {
 		t.Errorf("status = %d, email = %q, body = %s", rec.Code, ops.gotEmail, rec.Body)
+	}
+}
+
+func TestContinueReadsTheCodeOfASecondFactorStep(t *testing.T) {
+	ops := &fakeOps{result: login.Result{Step: login.Step{Status: login.StatusAuthenticated}, Session: &login.Cookie{Value: "s"}}}
+	rec := post(ops, "/login/continue", `{"challenge":"c1","code":"123456"}`, &http.Cookie{Name: authrest.StartCookieName, Value: "start-value"})
+	if rec.Code != http.StatusOK || ops.gotCont.Code == nil || *ops.gotCont.Code != "123456" {
+		t.Fatalf("status = %d, input = %+v: %s", rec.Code, ops.gotCont, rec.Body)
+	}
+}
+
+func TestASetupStepCarriesTheKeyToEnroll(t *testing.T) {
+	expires := time.Date(2027, 1, 1, 0, 5, 0, 0, time.UTC)
+	ops := &fakeOps{result: login.Result{
+		Step: login.Step{
+			Status: login.StatusSecondFactorSetup, Challenge: "c1", ExpiresAt: &expires,
+			TOTP: &login.TOTPEnrollment{Secret: "KEY", URI: "otpauth://totp/x?secret=KEY"},
+		},
+		Start: &login.Cookie{Value: "start-value", Expires: expires},
+	}}
+	rec := post(ops, "/login", `{"slug":"password","username":"alice","password":"secret"}`)
+	var step struct {
+		Status string `json:"status"`
+		Totp   *struct {
+			Secret string `json:"secret"`
+			URI    string `json:"uri"`
+		} `json:"totp"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &step); err != nil || step.Status != "second_factor_setup_required" || step.Totp == nil || step.Totp.Secret != "KEY" || step.Totp.URI == "" {
+		t.Fatalf("body = %s, %v", rec.Body, err)
+	}
+}
+
+func TestTheTOTPRoutesCallTheOpsOfTheActingUser(t *testing.T) {
+	ops := &fakeOps{enroll: login.TOTPEnrollment{Secret: "KEY", URI: "otpauth://totp/x?secret=KEY"}}
+	rec := post(ops, "/totp/enroll", "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"secret":"KEY"`) {
+		t.Fatalf("enroll: status = %d: %s", rec.Code, rec.Body)
+	}
+	if ops.gotPassword != nil {
+		t.Errorf("an enroll with no body sent the password %q", *ops.gotPassword)
+	}
+	if rec = post(ops, "/totp/enroll", `{"password":"secret"}`); rec.Code != http.StatusOK || ops.gotPassword == nil || *ops.gotPassword != "secret" {
+		t.Fatalf("enroll with a password: status = %d, password = %v: %s", rec.Code, ops.gotPassword, rec.Body)
+	}
+	if rec = post(ops, "/totp/enroll", `{"password":""}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("an empty password: status = %d", rec.Code)
+	}
+	rec = post(ops, "/totp/activate", `{"code":"123456"}`)
+	if rec.Code != http.StatusOK || ops.gotCode != "123456" || !strings.Contains(rec.Body.String(), `"activated":true`) {
+		t.Fatalf("activate: status = %d, code = %q: %s", rec.Code, ops.gotCode, rec.Body)
+	}
+	rec = post(ops, "/totp/disable", `{"code":"654321"}`)
+	if rec.Code != http.StatusOK || ops.gotCode != "654321" || !strings.Contains(rec.Body.String(), `"activated":false`) {
+		t.Fatalf("disable: status = %d, code = %q: %s", rec.Code, ops.gotCode, rec.Body)
+	}
+	if rec = post(ops, "/totp/activate", `{"code":""}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("an empty code: status = %d", rec.Code)
+	}
+	ops = &fakeOps{err: errcode.NewSystem(login.ErrorDomain, errcode.Update, errcode.Conflict)}
+	if rec = post(ops, "/totp/activate", `{"code":"123456"}`); rec.Code != http.StatusConflict {
+		t.Errorf("a refused activation: status = %d", rec.Code)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"time"
 
@@ -308,6 +309,18 @@ type RedirectStartInput struct {
 	RedirectTo *string `json:"redirect_to,omitempty" validate:"omitnil,min=1,max=2048"`
 }
 
+// TotpCodeInput A one-time code of the TOTP key of the user.
+type TotpCodeInput struct {
+	// Code The one-time code, 1 to 32 characters.
+	Code string `json:"code" validate:"min=1,max=32"`
+}
+
+// TotpEnrollInput Input of the start of a TOTP enrollment.
+type TotpEnrollInput struct {
+	// Password The current password of the user, 1 to 1024 characters. Required for a user that has a password; a user with no password (an external login method only) sends none.
+	Password *string `json:"password,omitempty" validate:"omitnil,min=1,max=1024"`
+}
+
 // TotpEnrollment A TOTP key to enroll.
 type TotpEnrollment struct {
 	// Secret The key in base32.
@@ -315,6 +328,12 @@ type TotpEnrollment struct {
 
 	// Uri The otpauth URI of the key.
 	Uri string `json:"uri"`
+}
+
+// TotpStatus Whether the user has an activated TOTP key.
+type TotpStatus struct {
+	// Activated true when the user has an activated TOTP key.
+	Activated bool `json:"activated"`
 }
 
 // GetRedirectLoginCallbackParams defines parameters for GetRedirectLoginCallback.
@@ -350,6 +369,15 @@ type PostRedirectLoginCallbackFormdataRequestBody = RedirectCallbackForm
 // StartRedirectLoginJSONRequestBody defines body for StartRedirectLogin for application/json ContentType.
 type StartRedirectLoginJSONRequestBody = RedirectStartInput
 
+// ActivateTotpJSONRequestBody defines body for ActivateTotp for application/json ContentType.
+type ActivateTotpJSONRequestBody = TotpCodeInput
+
+// DisableTotpJSONRequestBody defines body for DisableTotp for application/json ContentType.
+type DisableTotpJSONRequestBody = TotpCodeInput
+
+// EnrollTotpJSONRequestBody defines body for EnrollTotp for application/json ContentType.
+type EnrollTotpJSONRequestBody = TotpEnrollInput
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// DiscoverLoginOption Pick the login method instance of an email domain. The answer does not depend on whether a user of the address exists. The request needs no login.
@@ -382,6 +410,15 @@ type ServerInterface interface {
 	// StartRedirectLogin Start a login with a redirect method: the answer says where the browser goes at the IdP, and the login-start cookie is issued. The request needs no login.
 	// (POST /v2/auth/redirect/{slug}/start)
 	StartRedirectLogin(w http.ResponseWriter, r *http.Request, slug string)
+	// ActivateTotp Activate the TOTP key the acting user began to enroll with a code of it. The failures count by the user and the client address, as the second factor of a login does.
+	// (POST /v2/auth/totp/activate)
+	ActivateTotp(w http.ResponseWriter, r *http.Request)
+	// DisableTotp Remove the activated TOTP key of the acting user with a code of it. The failures count by the user and the client address, as the second factor of a login does.
+	// (POST /v2/auth/totp/disable)
+	DisableTotp(w http.ResponseWriter, r *http.Request)
+	// EnrollTotp Begin the enrollment of a TOTP key for the acting user, who proves itself with its current password. A key that was begun and not activated is replaced.
+	// (POST /v2/auth/totp/enroll)
+	EnrollTotp(w http.ResponseWriter, r *http.Request)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -636,6 +673,48 @@ func (siw *ServerInterfaceWrapper) StartRedirectLogin(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// ActivateTotp operation middleware
+func (siw *ServerInterfaceWrapper) ActivateTotp(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ActivateTotp(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DisableTotp operation middleware
+func (siw *ServerInterfaceWrapper) DisableTotp(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DisableTotp(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// EnrollTotp operation middleware
+func (siw *ServerInterfaceWrapper) EnrollTotp(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EnrollTotp(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -766,6 +845,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/auth/redirect/{slug}/callback", wrapper.GetRedirectLoginCallback)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/auth/redirect/{slug}/callback", wrapper.PostRedirectLoginCallback)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/auth/redirect/{slug}/start", wrapper.StartRedirectLogin)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/auth/totp/activate", wrapper.ActivateTotp)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/auth/totp/disable", wrapper.DisableTotp)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/auth/totp/enroll", wrapper.EnrollTotp)
 
 	return m
 }
@@ -1501,6 +1583,282 @@ func (response StartRedirectLogin502ApplicationProblemPlusJSONResponse) VisitSta
 	return err
 }
 
+type ActivateTotpRequestObject struct {
+	Body *ActivateTotpJSONRequestBody
+}
+
+type ActivateTotpResponseObject interface {
+	VisitActivateTotpResponse(w http.ResponseWriter) error
+}
+
+type ActivateTotp200JSONResponse TotpStatus
+
+func (response ActivateTotp200JSONResponse) VisitActivateTotpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ActivateTotp400ApplicationProblemPlusJSONResponse Problem
+
+func (response ActivateTotp400ApplicationProblemPlusJSONResponse) VisitActivateTotpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ActivateTotp401ApplicationProblemPlusJSONResponse Problem
+
+func (response ActivateTotp401ApplicationProblemPlusJSONResponse) VisitActivateTotpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ActivateTotp403ApplicationProblemPlusJSONResponse Problem
+
+func (response ActivateTotp403ApplicationProblemPlusJSONResponse) VisitActivateTotpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ActivateTotp409ApplicationProblemPlusJSONResponse Problem
+
+func (response ActivateTotp409ApplicationProblemPlusJSONResponse) VisitActivateTotpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ActivateTotp429ApplicationProblemPlusJSONResponse Problem
+
+func (response ActivateTotp429ApplicationProblemPlusJSONResponse) VisitActivateTotpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DisableTotpRequestObject struct {
+	Body *DisableTotpJSONRequestBody
+}
+
+type DisableTotpResponseObject interface {
+	VisitDisableTotpResponse(w http.ResponseWriter) error
+}
+
+type DisableTotp200JSONResponse TotpStatus
+
+func (response DisableTotp200JSONResponse) VisitDisableTotpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DisableTotp400ApplicationProblemPlusJSONResponse Problem
+
+func (response DisableTotp400ApplicationProblemPlusJSONResponse) VisitDisableTotpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DisableTotp401ApplicationProblemPlusJSONResponse Problem
+
+func (response DisableTotp401ApplicationProblemPlusJSONResponse) VisitDisableTotpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DisableTotp403ApplicationProblemPlusJSONResponse Problem
+
+func (response DisableTotp403ApplicationProblemPlusJSONResponse) VisitDisableTotpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DisableTotp409ApplicationProblemPlusJSONResponse Problem
+
+func (response DisableTotp409ApplicationProblemPlusJSONResponse) VisitDisableTotpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DisableTotp429ApplicationProblemPlusJSONResponse Problem
+
+func (response DisableTotp429ApplicationProblemPlusJSONResponse) VisitDisableTotpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EnrollTotpRequestObject struct {
+	Body *EnrollTotpJSONRequestBody
+}
+
+type EnrollTotpResponseObject interface {
+	VisitEnrollTotpResponse(w http.ResponseWriter) error
+}
+
+type EnrollTotp200JSONResponse TotpEnrollment
+
+func (response EnrollTotp200JSONResponse) VisitEnrollTotpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EnrollTotp400ApplicationProblemPlusJSONResponse Problem
+
+func (response EnrollTotp400ApplicationProblemPlusJSONResponse) VisitEnrollTotpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EnrollTotp401ApplicationProblemPlusJSONResponse Problem
+
+func (response EnrollTotp401ApplicationProblemPlusJSONResponse) VisitEnrollTotpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EnrollTotp403ApplicationProblemPlusJSONResponse Problem
+
+func (response EnrollTotp403ApplicationProblemPlusJSONResponse) VisitEnrollTotpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EnrollTotp409ApplicationProblemPlusJSONResponse Problem
+
+func (response EnrollTotp409ApplicationProblemPlusJSONResponse) VisitEnrollTotpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EnrollTotp429ApplicationProblemPlusJSONResponse Problem
+
+func (response EnrollTotp429ApplicationProblemPlusJSONResponse) VisitEnrollTotpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// DiscoverLoginOption Pick the login method instance of an email domain. The answer does not depend on whether a user of the address exists. The request needs no login.
@@ -1533,6 +1891,15 @@ type StrictServerInterface interface {
 	// StartRedirectLogin Start a login with a redirect method: the answer says where the browser goes at the IdP, and the login-start cookie is issued. The request needs no login.
 	// (POST /v2/auth/redirect/{slug}/start)
 	StartRedirectLogin(ctx context.Context, request StartRedirectLoginRequestObject) (StartRedirectLoginResponseObject, error)
+	// ActivateTotp Activate the TOTP key the acting user began to enroll with a code of it. The failures count by the user and the client address, as the second factor of a login does.
+	// (POST /v2/auth/totp/activate)
+	ActivateTotp(ctx context.Context, request ActivateTotpRequestObject) (ActivateTotpResponseObject, error)
+	// DisableTotp Remove the activated TOTP key of the acting user with a code of it. The failures count by the user and the client address, as the second factor of a login does.
+	// (POST /v2/auth/totp/disable)
+	DisableTotp(ctx context.Context, request DisableTotpRequestObject) (DisableTotpResponseObject, error)
+	// EnrollTotp Begin the enrollment of a TOTP key for the acting user, who proves itself with its current password. A key that was begun and not activated is replaced.
+	// (POST /v2/auth/totp/enroll)
+	EnrollTotp(ctx context.Context, request EnrollTotpRequestObject) (EnrollTotpResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -1869,6 +2236,102 @@ func (sh *strictHandler) StartRedirectLogin(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(StartRedirectLoginResponseObject); ok {
 		if err := validResponse.VisitStartRedirectLoginResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ActivateTotp operation middleware
+func (sh *strictHandler) ActivateTotp(w http.ResponseWriter, r *http.Request) {
+	var request ActivateTotpRequestObject
+
+	var body ActivateTotpJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ActivateTotp(ctx, request.(ActivateTotpRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ActivateTotp")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ActivateTotpResponseObject); ok {
+		if err := validResponse.VisitActivateTotpResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DisableTotp operation middleware
+func (sh *strictHandler) DisableTotp(w http.ResponseWriter, r *http.Request) {
+	var request DisableTotpRequestObject
+
+	var body DisableTotpJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DisableTotp(ctx, request.(DisableTotpRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DisableTotp")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DisableTotpResponseObject); ok {
+		if err := validResponse.VisitDisableTotpResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// EnrollTotp operation middleware
+func (sh *strictHandler) EnrollTotp(w http.ResponseWriter, r *http.Request) {
+	var request EnrollTotpRequestObject
+
+	var body EnrollTotpJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.EnrollTotp(ctx, request.(EnrollTotpRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "EnrollTotp")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(EnrollTotpResponseObject); ok {
+		if err := validResponse.VisitEnrollTotpResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

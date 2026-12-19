@@ -1,32 +1,36 @@
 -- name: ListEnabledAuthProviders :many
-SELECT id, slug, name, kind, enabled, require_second_factor, email_domains, settings
+SELECT id, slug, name, kind, enabled, require_second_factor, allowed_acrs, email_domains, settings
 FROM auth_providers
 WHERE enabled
 ORDER BY rank, id;
 
 -- name: LookupAuthProviderBySlug :many
-SELECT id, slug, name, kind, enabled, require_second_factor, email_domains, settings
+SELECT id, slug, name, kind, enabled, require_second_factor, allowed_acrs, email_domains, settings
 FROM auth_providers
 WHERE slug = @slug;
 
 -- name: LookupAuthProviderByID :many
-SELECT id, slug, name, kind, enabled, require_second_factor, email_domains, settings
+SELECT id, slug, name, kind, enabled, require_second_factor, allowed_acrs, email_domains, settings
 FROM auth_providers
 WHERE id = @id;
 
--- The email is preferred over the username when a name is the email of one user and the username
--- of another.
+-- The candidates of a name: the user whose email or username is the name as it is, and the users
+-- whose email is the name in lower case (`ix_users_lower_email`; `uq_users_email` is on the exact
+-- value, so two users can differ in case only). `login.PickUser` picks one: an exact email, else an
+-- exact username, else the one user of the lower case email, and none when two match. At most 3
+-- rows are read: the exact ones come first, so 2 rows tell the ambiguity.
 -- name: LookupLoginUserByName :many
-SELECT u.id, u.domain_id, u.role, u.password, u.is_active AS active, (u.state = 'ready') AS ready, u.email_verified,
-       u.need_password_change, u.totp_activated, p.max_concurrent_logins
+SELECT u.id, u.domain_id, u.email, u.role, u.password, u.is_active AS active, (u.state = 'ready') AS ready, u.email_verified,
+       u.need_password_change, u.totp_activated, p.max_concurrent_logins,
+       (u.email = @name) AS exact_email, (u.username = @name) AS exact_username
 FROM users u
 LEFT JOIN resource_policies p ON p.id = u.resource_policy_id
-WHERE u.email = @name OR u.username = @name
-ORDER BY (u.email = @name) DESC, u.id
-LIMIT 1;
+WHERE u.email = @name OR u.username = @name OR lower(u.email) = lower(@name)
+ORDER BY (u.email = @name) DESC, (u.username = @name) DESC, u.id
+LIMIT 3;
 
 -- name: LookupLoginUserByID :many
-SELECT u.id, u.domain_id, u.role, u.password, u.is_active AS active, (u.state = 'ready') AS ready, u.email_verified,
+SELECT u.id, u.domain_id, u.email, u.role, u.password, u.is_active AS active, (u.state = 'ready') AS ready, u.email_verified,
        u.need_password_change, u.totp_activated, p.max_concurrent_logins
 FROM users u
 LEFT JOIN resource_policies p ON p.id = u.resource_policy_id
@@ -41,11 +45,11 @@ DELETE FROM login_challenges
 WHERE start_cookie_hash = @start_cookie_hash;
 
 -- name: CreateLoginChallenge :exec
-INSERT INTO login_challenges (token_hash, start_cookie_hash, auth_provider_id, user_id, status, created_at, expires_at)
-VALUES (@token_hash, @start_cookie_hash, @auth_provider_id, @user_id, @status, @created_at, @expires_at);
+INSERT INTO login_challenges (id, token_hash, start_cookie_hash, auth_provider_id, user_id, status, carry, created_at, expires_at)
+VALUES (@id, @token_hash, @start_cookie_hash, @auth_provider_id, @user_id, @status, sqlc.narg(carry)::text, @created_at, @expires_at);
 
 -- name: GetLoginChallenge :many
-SELECT auth_provider_id, user_id, status
+SELECT id, auth_provider_id, user_id, status, carry
 FROM login_challenges
 WHERE token_hash = @token_hash AND start_cookie_hash = @start_cookie_hash AND expires_at > @now;
 
@@ -64,7 +68,7 @@ WHERE id = (
     ORDER BY c.created_at DESC, c.id DESC
     LIMIT 1
 )
-RETURNING auth_provider_id, user_id, status;
+RETURNING id, auth_provider_id, user_id, status, carry;
 
 -- The user row is locked before its sessions, as the revoke of loginsession does. NO KEY UPDATE
 -- does not block the foreign key checks of the history rows of a logout, which lock no session
@@ -75,6 +79,33 @@ FROM users u
 LEFT JOIN resource_policies p ON p.id = u.resource_policy_id
 WHERE u.id = @id
 FOR NO KEY UPDATE OF u;
+
+-- The TOTP state of a user, locked as the end of a login locks the user.
+-- name: LockLoginUserTOTP :many
+SELECT totp_activated, totp_key, totp_last_step, password
+FROM users
+WHERE id = @id
+FOR NO KEY UPDATE;
+
+-- name: SetLoginUserTOTPKey :exec
+UPDATE users
+SET totp_key = @key, totp_activated = false, totp_activated_at = NULL, totp_last_step = NULL, updated_at = now()
+WHERE id = @id;
+
+-- name: ActivateLoginUserTOTP :exec
+UPDATE users
+SET totp_key = COALESCE(sqlc.narg(key)::text, totp_key), totp_activated = true, totp_activated_at = @now, totp_last_step = @step, updated_at = now()
+WHERE id = @id;
+
+-- name: SetLoginUserTOTPStep :exec
+UPDATE users
+SET totp_last_step = @step
+WHERE id = @id;
+
+-- name: ClearLoginUserTOTP :exec
+UPDATE users
+SET totp_key = NULL, totp_activated = false, totp_activated_at = NULL, totp_last_step = NULL, updated_at = now()
+WHERE id = @id;
 
 -- name: SetLoginUserPassword :exec
 UPDATE users

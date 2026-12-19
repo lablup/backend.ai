@@ -75,7 +75,7 @@ core 는 사용자 조회, 연결, 생성, 2단계, 세션, 실패 제한, 이�
 | challenge | 기본 5분(`Options`), 1회용, 시작한 브라우저의 로그인 시작 쿠키와 함께 온 요청만 받음 |
 | callback | 출처 확인에서 제외하고 state 와 로그인 시작 쿠키로 확인. 로그인 후 이동 주소는 WebUI 와 같은 출처만 |
 | 비밀번호 변경 | password 방식 로그인에서 `users.need_password_change` 가 참이면 `password_change_required` |
-| 2단계 | 인스턴스 설정이나 사용자의 TOTP 등록이면 요구. IdP ACR 이 인스턴스 허용 목록에 있으면 둘 다 생략 |
+| 2단계 | 인스턴스 설정이나 사용자의 TOTP 등록이면 요구. IdP ACR 이 인스턴스 허용 목록에 있으면 둘 다 생략. 본인이 `POST /v2/auth/totp/enroll`, `activate`, `disable` 로 key 를 등록, 활성화, 해제. enroll 은 현재 비밀번호(있는 사용자는 필수, 없는 사용자는 거부), activate 와 disable 은 코드를 받음. 비밀번호나 코드가 틀리면 400, 상태가 맞지 않으면 409, 차단된 사용자는 429 |
 | 실패 | problem 형식. 틀림과 없는 사용자는 같은 401, 거부 403, 차단 429, 외부 불통 502 |
 
 ### 외부 신원과 사용자 생성

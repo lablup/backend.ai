@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/login"
@@ -36,8 +37,20 @@ func (w issueChallenge) Write(ctx context.Context, tx pgx.Tx) (struct{}, error) 
 		return struct{}{}, err
 	}
 	user := w.c.UserID
+	id, err := uuid.NewV7()
+	if err != nil {
+		return struct{}{}, err
+	}
+	var carry pgtype.Text
+	if w.c.Carry != "" {
+		stored, err := w.s.carry.EncryptFor(ctx, id, w.c.Carry)
+		if err != nil {
+			return struct{}{}, err
+		}
+		carry = pgtype.Text{String: stored, Valid: true}
+	}
 	return struct{}{}, w.s.q.CreateLoginChallenge(ctx, tx, sqlgen.CreateLoginChallengeParams{
-		TokenHash: w.c.TokenHash, StartCookieHash: w.c.StartCookieHash, AuthProviderID: w.c.ProviderID,
+		ID: id, Carry: carry, TokenHash: w.c.TokenHash, StartCookieHash: w.c.StartCookieHash, AuthProviderID: w.c.ProviderID,
 		UserID: &user, Status: string(w.c.Status), CreatedAt: timestamp(w.c.CreatedAt), ExpiresAt: timestamp(w.c.ExpiresAt),
 	})
 }
@@ -85,7 +98,12 @@ func (w reissueChallenge) Write(ctx context.Context, tx pgx.Tx) (found[login.Cha
 	if err != nil || len(rows) == 0 {
 		return found[login.Challenge]{}, err
 	}
-	return found[login.Challenge]{v: challengeOf(rows[0].AuthProviderID, rows[0].UserID, rows[0].Status), ok: true}, nil
+	row := rows[0]
+	c, err := w.s.challengeWithCarry(ctx, row.ID, challengeOf(row.AuthProviderID, row.UserID, row.Status), row.Carry)
+	if err != nil {
+		return found[login.Challenge]{}, err
+	}
+	return found[login.Challenge]{v: c, ok: true}, nil
 }
 
 // RecordHistory writes one login history row.

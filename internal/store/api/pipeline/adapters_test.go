@@ -99,3 +99,8 @@ func globalReq() rbac.GlobalRequirement {
 func bulkReq(kind rbac.BulkKind) rbac.BulkRequirement {
 	return rbac.BulkRequirement{Op: rbac.BulkOp{Operation: op()}, Kind: kind}
 }
+
+// ownWriter is a testWriter whose operation the user does for itself (pipeline.OwnActor).
+type ownWriter[T any] struct{ testWriter[T] }
+
+func (ownWriter[T]) OwnActor() {}

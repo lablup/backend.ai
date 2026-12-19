@@ -404,6 +404,30 @@ components:
           x-oapi-codegen-extra-tags:
             validate: omitnil,min=1,max=2048
       type: object
+    TotpCodeInput:
+      description: A one-time code of the TOTP key of the user.
+      properties:
+        code:
+          description: The one-time code, 1 to 32 characters.
+          maxLength: 32
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=32
+      required:
+        - code
+      type: object
+    TotpEnrollInput:
+      description: Input of the start of a TOTP enrollment.
+      properties:
+        password:
+          description: The current password of the user, 1 to 1024 characters. Required for a user that has a password; a user with no password (an external login method only) sends none.
+          maxLength: 1024
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=1024
+      type: object
     TotpEnrollment:
       description: A TOTP key to enroll.
       properties:
@@ -416,6 +440,15 @@ components:
       required:
         - secret
         - uri
+      type: object
+    TotpStatus:
+      description: Whether the user has an activated TOTP key.
+      properties:
+        activated:
+          description: true when the user has an activated TOTP key.
+          type: boolean
+      required:
+        - activated
       type: object
 info:
   title: auth
@@ -849,5 +882,152 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: The external login method is unavailable.
       summary: 'Start a login with a redirect method: the answer says where the browser goes at the IdP, and the login-start cookie is issued. The request needs no login.'
+      tags:
+        - auth
+  /v2/auth/totp/activate:
+    post:
+      operationId: activateTotp
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TotpCodeInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TotpStatus'
+          description: The key is activated.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or the code is not valid.
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The request has no valid session.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The request acts as another user.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No key was begun, or it is activated already.
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The check is blocked after too many failures.
+      summary: Activate the TOTP key the acting user began to enroll with a code of it. The failures count by the user and the client address, as the second factor of a login does.
+      tags:
+        - auth
+  /v2/auth/totp/disable:
+    post:
+      operationId: disableTotp
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TotpCodeInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TotpStatus'
+          description: The key is removed.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or the code is not valid.
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The request has no valid session.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The request acts as another user.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The user has no activated key.
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The check is blocked after too many failures.
+      summary: Remove the activated TOTP key of the acting user with a code of it. The failures count by the user and the client address, as the second factor of a login does.
+      tags:
+        - auth
+  /v2/auth/totp/enroll:
+    post:
+      operationId: enrollTotp
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TotpEnrollInput'
+        required: false
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TotpEnrollment'
+          description: A new key that is not active until a code of it is sent to /v2/auth/totp/activate.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or the password is wrong or missing.
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The request has no valid session.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The request acts as another user.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The user has an activated key.
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The password check is blocked after too many failures, which count with the failures of the second factor.
+      summary: Begin the enrollment of a TOTP key for the acting user, who proves itself with its current password. A key that was begun and not activated is replaced.
       tags:
         - auth

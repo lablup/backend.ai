@@ -16,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/authplugin/authplugintest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/login"
 	"github.com/lablup/backend.ai/internal/domain/loginfailure"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
@@ -61,6 +62,10 @@ type fakeStore struct {
 	now        func() time.Time
 	// userGone makes Complete answer that the user no longer exists.
 	userGone bool
+	// totp is the TOTP state of the users that have a key.
+	totp map[entity.UserID]*login.TOTPState
+	// totpErr is the error ChangeTOTP returns when set: a failure to write.
+	totpErr error
 }
 
 type challengeRow struct {
@@ -70,7 +75,7 @@ type challengeRow struct {
 }
 
 func newFakeStore(now func() time.Time) *fakeStore {
-	return &fakeStore{challenges: map[string]challengeRow{}, now: now}
+	return &fakeStore{challenges: map[string]challengeRow{}, totp: map[entity.UserID]*login.TOTPState{}, now: now}
 }
 
 func (s *fakeStore) Instances(context.Context) ([]login.Instance, error) {
@@ -102,6 +107,8 @@ func (s *fakeStore) InstanceByID(_ context.Context, id entity.AuthProviderID) (l
 }
 
 func (s *fakeStore) UserByName(_ context.Context, name string) (login.Facts, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	for _, u := range s.users {
 		if u.name == name {
 			return u.facts, true, nil
@@ -111,6 +118,8 @@ func (s *fakeStore) UserByName(_ context.Context, name string) (login.Facts, boo
 }
 
 func (s *fakeStore) UserByID(_ context.Context, id entity.UserID) (login.Facts, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	for _, u := range s.users {
 		if u.facts.ID == id {
 			return u.facts, true, nil
@@ -130,7 +139,7 @@ func (s *fakeStore) IssueChallenge(_ context.Context, c login.NewChallenge) erro
 	uid := c.UserID
 	s.challenges[string(c.TokenHash)] = challengeRow{
 		start: string(c.StartCookieHash), expires: c.ExpiresAt,
-		c: login.Challenge{Status: c.Status, ProviderID: c.ProviderID, UserID: &uid},
+		c: login.Challenge{Status: c.Status, ProviderID: c.ProviderID, UserID: &uid, Carry: c.Carry},
 	}
 	return nil
 }
@@ -247,6 +256,83 @@ func (s *fakeStore) RevokeSession(_ context.Context, hash []byte, _ *netip.Addr,
 	return false, nil
 }
 
+// applyTOTP is the write of the store: the rule of the domain over the state of the user.
+func (s *fakeStore) applyTOTP(v login.TOTPVerification) login.TOTPVerdict {
+	state := s.totp[v.User]
+	if state == nil {
+		state = &login.TOTPState{}
+	}
+	verdict, change := v.Decide(*state)
+	if verdict != login.TOTPAccepted {
+		return verdict
+	}
+	switch change.Mode {
+	case login.TOTPCheck:
+		state.LastStep = &change.Step
+	case login.TOTPEnroll:
+		state.Key, state.Activated, state.LastStep = change.Key, true, &change.Step
+	case login.TOTPActivate:
+		state.Activated, state.LastStep = true, &change.Step
+	case login.TOTPDisable:
+		state = &login.TOTPState{}
+	}
+	s.totp[v.User] = state
+	for i := range s.users {
+		if s.users[i].facts.ID == v.User {
+			s.users[i].facts.TOTPActivated = state.Activated
+		}
+	}
+	return verdict
+}
+
+func (s *fakeStore) VerifyLoginTOTP(_ context.Context, v login.TOTPVerification) (login.TOTPVerdict, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.applyTOTP(v), nil
+}
+
+// denyActingAs is the refusal of the store for a request that acts as another user.
+func denyActingAs(ctx context.Context) error {
+	if a, ok := requestctx.ActorFrom(ctx); ok && a.Kind == requestctx.ActorKindUser && a.Requester.ID != a.ActedAs.ID {
+		return errcode.NewSystem(login.ErrorDomain, errcode.Update, errcode.Forbidden)
+	}
+	return nil
+}
+
+func (s *fakeStore) BeginTOTP(ctx context.Context, b login.TOTPBegin) (login.TOTPVerdict, error) {
+	if err := denyActingAs(ctx); err != nil {
+		return "", err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	state := login.TOTPState{}
+	if have := s.totp[b.User]; have != nil {
+		state = *have
+	}
+	for _, u := range s.users {
+		if u.facts.ID == b.User {
+			state.PasswordHash = u.facts.PasswordHash
+		}
+	}
+	if verdict := b.Decide(state); verdict != login.TOTPAccepted {
+		return verdict, nil
+	}
+	s.totp[b.User] = &login.TOTPState{Key: b.Key}
+	return login.TOTPAccepted, nil
+}
+
+func (s *fakeStore) ChangeTOTP(ctx context.Context, v login.TOTPVerification) (login.TOTPVerdict, error) {
+	if err := denyActingAs(ctx); err != nil {
+		return "", err
+	}
+	if s.totpErr != nil {
+		return "", s.totpErr
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.applyTOTP(v), nil
+}
+
 func (s *fakeStore) RecordHistory(_ context.Context, h login.History) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -262,8 +348,11 @@ type fakeFailures struct {
 }
 
 func (f *fakeFailures) keyOf(k loginfailure.Key) string {
+	if k.Kind == loginfailure.KindSecondFactor {
+		return string(k.Kind) + "|" + k.UserID.String() + "|" + k.ClientIP.String()
+	}
 	k.UserID = entity.UserID{}
-	return k.ProviderSlug + "|" + k.LoginName + "|" + k.ClientIP.String()
+	return string(k.Kind) + "|" + k.ProviderSlug + "|" + k.LoginName + "|" + k.ClientIP.String()
 }
 
 func (f *fakeFailures) Blocked(_ context.Context, k loginfailure.Key) (bool, error) {
@@ -322,7 +411,7 @@ func newWorld(t *testing.T) *world {
 func (w *world) addUser(t *testing.T, name, password string, mod func(*login.Facts)) entity.UserID {
 	t.Helper()
 	hash := hashOf(t, password)
-	f := login.Facts{ID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), DomainID: entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7())), PasswordHash: &hash, Active: true, Ready: true, EmailVerified: true}
+	f := login.Facts{ID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), Email: name + "@example.com", DomainID: entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7())), PasswordHash: &hash, Active: true, Ready: true, EmailVerified: true}
 	if mod != nil {
 		mod(&f)
 	}

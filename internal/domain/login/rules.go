@@ -41,12 +41,6 @@ func (f Facts) Next() NextAfterPassword {
 	return NextComplete
 }
 
-// NeedsSecondFactor reports whether the login needs a second factor: the user enrolled TOTP or the
-// instance asks every user for one.
-func (f Facts) NeedsSecondFactor(instanceRequires bool) bool {
-	return f.TOTPActivated || instanceRequires
-}
-
 // MayLogin is the rule of who logs in (BEP-1087): the user is active, in the ready state and has
 // verified the email. Every login path and the session cookie apply it.
 func MayLogin(active, ready, emailVerified bool) bool {
@@ -126,4 +120,32 @@ func TouchInterval(idleLimit time.Duration) time.Duration { return idleLimit / 2
 // passed since the last recorded one.
 func (c SessionCredential) NeedsTouch(now time.Time, idleLimit time.Duration) bool {
 	return now.Sub(c.lastSeen()) >= TouchInterval(idleLimit)
+}
+
+// Candidate is a user a name may stand for, and how the name matched it.
+type Candidate struct {
+	Facts Facts
+	// ExactEmail and ExactUsername are true when the name is the email or the username as stored.
+	ExactEmail, ExactUsername bool
+}
+
+// PickUser picks the user a name stands for from the candidates, which are those whose email,
+// username or lower case email is the name. The exact email comes first, then the exact username,
+// and then the one user whose email matches in lower case. Two users that match in lower case only
+// are ambiguous: the name is no user, the same answer as an unknown name.
+func PickUser(candidates []Candidate) (Facts, bool) {
+	for _, c := range candidates {
+		if c.ExactEmail {
+			return c.Facts, true
+		}
+	}
+	for _, c := range candidates {
+		if c.ExactUsername {
+			return c.Facts, true
+		}
+	}
+	if len(candidates) == 1 {
+		return candidates[0].Facts, true
+	}
+	return Facts{}, false
 }

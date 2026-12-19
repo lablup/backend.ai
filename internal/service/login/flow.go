@@ -160,7 +160,7 @@ func (f *Flow) Login(ctx context.Context, in login.Input) (login.Result, error) 
 	if verdict.Failure != nil {
 		return login.Result{}, f.credentialError(ctx, a, *verdict.Failure)
 	}
-	return f.verified(ctx, a, verdict.Subject)
+	return f.verified(ctx, a, verdict.Subject, "")
 }
 
 // credentialError turns the error of a credential method into the answer of the login and counts
@@ -239,7 +239,10 @@ func (f *Flow) writeHistory(ctx context.Context, h login.History) {
 
 // verified goes on after a credential that verified: the policy of the instance, the second
 // factor and the step that follows.
-func (f *Flow) verified(ctx context.Context, a attempt, subject string) (login.Result, error) {
+//
+// acr is the authentication context class the IdP reported, empty for a method that has none (the
+// password): a class in the allow list of the instance skips the second factor.
+func (f *Flow) verified(ctx context.Context, a attempt, subject, acr string) (login.Result, error) {
 	const op = errcode.Create
 	id, err := entity.ParseID[entity.UserKind](subject)
 	if err != nil {
@@ -262,13 +265,18 @@ func (f *Flow) verified(ctx context.Context, a attempt, subject string) (login.R
 		f.writeHistory(ctx, login.History{UserID: facts.ID, DomainID: facts.DomainID, Result: login.HistoryUserInactive, ClientIP: clientIPPtr(ctx)})
 		return login.Result{}, errcode.NewSystem(login.ErrorDomain, op, errcode.Forbidden).WithMsg("the login method rejects the account")
 	}
-	if facts.NeedsSecondFactor(a.inst.RequireSecondFactor) {
-		return login.Result{}, notImplemented(op, "the second factor of the login is not available yet")
-	}
 	if err := f.d.Failures.Clear(ctx, a.key); err != nil {
 		slog.WarnContext(ctx, "clear the failure count of a login", "error", err)
 	}
-	return f.advance(ctx, pending{op: op, inst: a.inst, facts: facts})
+	p := pending{op: op, inst: a.inst, facts: facts}
+	switch facts.SecondFactor(a.inst, acr) {
+	case login.SecondFactorVerify:
+		return f.secondFactorStep(ctx, p, login.StatusSecondFactorRequired)
+	case login.SecondFactorEnroll:
+		return f.secondFactorStep(ctx, p, login.StatusSecondFactorSetup)
+	case login.SecondFactorNone:
+	}
+	return f.advance(ctx, p)
 }
 
 // pending is a login whose credential verified and that is on its way to the session.
@@ -281,6 +289,9 @@ type pending struct {
 	startHash   []byte
 	newPassword *string
 	endSessions []entity.LoginSessionID
+	// selfService marks a request of a user on its own TOTP key, which is no login: its failures
+	// are counted and blocked, and no login_history row is written.
+	selfService bool
 }
 
 // advance takes a login one step: a step that asks the user, or the session.
@@ -289,7 +300,7 @@ func (f *Flow) advance(ctx context.Context, p pending) (login.Result, error) {
 		return login.Result{}, f.noLoginAllowed(ctx, p)
 	}
 	if p.facts.Next() == login.NextPasswordChange && p.newPassword == nil {
-		return f.stepResult(ctx, p, login.StatusPasswordChangeRequired, nil)
+		return f.stepResult(ctx, p, stepSpec{status: login.StatusPasswordChangeRequired})
 	}
 	now := f.now()
 	session, err := login.NewSecret(f.d.Rand)
@@ -319,7 +330,7 @@ func (f *Flow) advance(ctx context.Context, p pending) (login.Result, error) {
 		return login.Result{}, f.noLoginAllowed(ctx, p)
 	}
 	if !done.Created {
-		return f.stepResult(ctx, p, login.StatusSessionLimit, done.Sessions)
+		return f.stepResult(ctx, p, stepSpec{status: login.StatusSessionLimit, sessions: done.Sessions})
 	}
 	return login.Result{
 		Step:    login.Step{Status: login.StatusAuthenticated},
@@ -337,9 +348,17 @@ func (f *Flow) noLoginAllowed(ctx context.Context, p pending) error {
 	return errcode.NewSystem(login.ErrorDomain, p.op, errcode.Conflict).WithMsg("the user may not have a login session: the limit of concurrent logins is 0")
 }
 
+// stepSpec is the step a challenge is issued for: its status, the sessions a session_limit step
+// lists, and what the step keeps for the next request (carry).
+type stepSpec struct {
+	status   login.Status
+	sessions []login.SessionSummary
+	carry    string
+}
+
 // stepResult issues a challenge for the step and answers it. The first request of a login also
 // issues the login-start cookie that binds the challenge to the browser.
-func (f *Flow) stepResult(ctx context.Context, p pending, status login.Status, sessions []login.SessionSummary) (login.Result, error) {
+func (f *Flow) stepResult(ctx context.Context, p pending, st stepSpec) (login.Result, error) {
 	now := f.now()
 	challenge, err := login.NewSecret(f.d.Rand)
 	if err != nil {
@@ -357,13 +376,13 @@ func (f *Flow) stepResult(ctx context.Context, p pending, status login.Status, s
 	}
 	expires := now.Add(f.d.Options.ChallengeTTL)
 	err = f.d.Store.IssueChallenge(ctx, login.NewChallenge{
-		TokenHash: challenge.Hash, StartCookieHash: startHash, ProviderID: p.inst.ID, UserID: p.facts.ID, Status: status, CreatedAt: now, ExpiresAt: expires,
+		TokenHash: challenge.Hash, StartCookieHash: startHash, ProviderID: p.inst.ID, UserID: p.facts.ID, Status: st.status, Carry: st.carry, CreatedAt: now, ExpiresAt: expires,
 	})
 	if err != nil {
 		return login.Result{}, internal(p.op, err)
 	}
 	return login.Result{
-		Step:  login.Step{Status: status, Challenge: challenge.Value, ExpiresAt: &expires, Sessions: sessions},
+		Step:  login.Step{Status: st.status, Challenge: challenge.Value, ExpiresAt: &expires, Sessions: st.sessions},
 		Start: start,
 	}, nil
 }

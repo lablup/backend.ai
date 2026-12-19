@@ -96,6 +96,14 @@ type Referencer interface {
 	References() []rbac.Requirement
 }
 
+// OwnActor is implemented by a Writer whose operation the user does for itself: the TOTP key of
+// the user. A request that runs as another user than its requester is refused in the gate step,
+// before the requirement is decided, with a Forbidden error and the audit entry of a refusal
+// (`denied`) for the operation of the writer.
+type OwnActor interface {
+	OwnActor()
+}
+
 // FieldOwnerResolver is implemented by a Writer or Reader of a rbac.FieldOwnerRequirement.
 type FieldOwnerResolver interface {
 	// FieldOwners returns the entity that owns each field row the request names, in the

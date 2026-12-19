@@ -100,3 +100,16 @@ func TestIsRejection(t *testing.T) {
 		t.Error("IsConflict does not match the kind Conflict alone")
 	}
 }
+
+func TestIsDenial(t *testing.T) {
+	for _, k := range []errcode.Kind{errcode.Unauthorized, errcode.Forbidden, errcode.NotFound, errcode.Internal} {
+		err := fmt.Errorf("write: %w", errcode.NewSystem("login", errcode.Update, k))
+		want := k == errcode.Unauthorized || k == errcode.Forbidden
+		if got := errcode.IsDenial(err); got != want {
+			t.Errorf("IsDenial(%s) = %v, want %v", k, got, want)
+		}
+	}
+	if errcode.IsDenial(errors.New("plain")) {
+		t.Error("a plain error is no denial")
+	}
+}
