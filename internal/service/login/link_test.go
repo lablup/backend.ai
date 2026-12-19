@@ -165,16 +165,49 @@ func TestTheLinkOfAnIdPThatRequiresTheSecondFactorIsConfirmedAfterTheCode(t *tes
 	}
 }
 
-func TestTheLinkOfAnACRInTheAllowListSkipsTheSecondFactorOfTheIdP(t *testing.T) {
+func TestTheACROfTheExternalIdentityDoesNotSkipTheSecondFactorOfTheExistingAccount(t *testing.T) {
 	w, o := linkWorld(t)
-	w.setIdPRequiresSecondFactor(o)
 	w.allowACR(o, "mfa")
 	o.idp.ACR = "mfa"
-	w.addUser(t, "dave", "secret", nil)
+	w.enrolledUser(t, "carol", nil)
 	got, start := toLinkRequired(t, w, o)
-	asked, err := w.flow.Login(w.ctx(), login.Input{Slug: "password", Username: "dave", Password: "secret", Challenge: got.Result.Step.Challenge, Start: start})
+	asked, err := w.flow.Login(w.ctx(), login.Input{Slug: "password", Username: "carol", Password: "secret", Challenge: got.Result.Step.Challenge, Start: start})
+	if err != nil || asked.Step.Status != login.StatusSecondFactorRequired || asked.Session != nil {
+		t.Fatalf("asked = %+v, %v, want second_factor_required: an ACR of the IdP account must not skip the TOTP of the existing account", asked, err)
+	}
+}
+
+func TestALoginToLinkTakesNoInputRequiredStep(t *testing.T) {
+	w, o := linkWorld(t)
+	w.addExternal(t)
+	w.linked(t, extInput, nil)
+	got, start := toLinkRequired(t, w, o)
+	_, err := w.flow.Login(w.ctx(), login.Input{Slug: "dir", Username: extInput, Password: "pw", Challenge: got.Result.Step.Challenge, Start: start})
+	if kindOf(t, err) != errcode.InvalidInput {
+		t.Fatalf("kind = %q, want invalid input (%v)", kindOf(t, err), err)
+	}
+	if len(w.store.sessions) != 0 {
+		t.Errorf("a session was made without the link: %+v", w.store.sessions)
+	}
+}
+
+func TestALimitOfZeroAfterTheLinkIsAConflictAndAtTheCallbackA403(t *testing.T) {
+	w, o := linkWorld(t)
+	zero := int32(0)
+	w.addUser(t, "erin", "secret", func(f *login.Facts) { f.MaxConcurrentLogins = &zero })
+	got, start := toLinkRequired(t, w, o)
+	asked, err := w.flow.Login(w.ctx(), login.Input{Slug: "password", Username: "erin", Password: "secret", Challenge: got.Result.Step.Challenge, Start: start})
 	if err != nil || asked.Step.Status != login.StatusLinkRequired {
-		t.Fatalf("asked = %+v, %v, want the confirmation with no second factor", asked, err)
+		t.Fatalf("asked = %+v, %v", asked, err)
+	}
+	yes := true
+	if _, err := w.flow.Continue(w.ctx(), login.ContinueInput{Challenge: asked.Step.Challenge, ConfirmLink: &yes}, start); kindOf(t, err) != errcode.Conflict {
+		t.Errorf("continue with a limit of 0: %v, want 409", err)
+	}
+	z := w.addOIDC(t, "corp-z", "zed", func(f *login.Facts) { f.MaxConcurrentLogins = &zero })
+	in, _ := w.start(t, z, "zed")
+	if _, err := w.flow.Callback(w.ctx(), in); kindOf(t, err) != errcode.Forbidden {
+		t.Errorf("callback with a limit of 0: %v, want 403", err)
 	}
 }
 

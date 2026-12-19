@@ -5,6 +5,8 @@ import (
 
 	"github.com/lablup/backend.ai/internal/authplugin"
 	"github.com/lablup/backend.ai/internal/authplugin/ldap"
+	"github.com/lablup/backend.ai/internal/authplugin/oauth2"
+	"github.com/lablup/backend.ai/internal/authplugin/oidc"
 	"github.com/lablup/backend.ai/internal/authplugin/webhook"
 	"github.com/lablup/backend.ai/internal/domain/notificationdispatch"
 	"github.com/lablup/backend.ai/internal/domain/secret"
@@ -67,15 +69,27 @@ func registerIdentityRecheck(w *reconcile.Worker, d jobDeps, clock reconcile.Clo
 	if err != nil {
 		return err
 	}
-	kinds := authplugin.NewRegistry()
-	for _, p := range []authplugin.Provider{ldap.Provider{Directory: ldapclientservice.New()}, webhook.Provider{}} {
-		if err := authplugin.Register(kinds, p); err != nil {
-			return err
-		}
+	kinds, err := recheckKinds()
+	if err != nil {
+		return err
 	}
 	job, err := identityrecheckjob.New(identityrecheckjob.Deps{Store: store, Registry: kinds, Env: newAuthPluginEnv(), Clock: clock}, d.identityRecheck)
 	if err != nil {
 		return err
 	}
 	return w.RegisterRoutine(identityrecheckjob.Name, job)
+}
+
+// recheckKinds is the registry of the kinds the recheck configures: the same plugins as the API
+// server registers for the login, so an instance is configured the same way in both.
+func recheckKinds() (*authplugin.Registry, error) {
+	kinds := authplugin.NewRegistry()
+	for _, p := range []authplugin.Provider{
+		ldap.Provider{Directory: ldapclientservice.New()}, webhook.Provider{}, oidc.Provider{}, oauth2.Provider{},
+	} {
+		if err := authplugin.Register(kinds, p); err != nil {
+			return nil, err
+		}
+	}
+	return kinds, nil
 }

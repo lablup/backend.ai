@@ -29,7 +29,7 @@ func (f *Flow) Continue(ctx context.Context, in login.ContinueInput, start strin
 	if !found || ch.UserID == nil {
 		return login.Result{}, login.InvalidChallenge(op)
 	}
-	p := pending{op: op, startHash: ref.StartCookieHash, external: ch.External, link: ch.Link, redirect: ch.Link != nil || ch.External != (login.ExternalSession{})}
+	p := pending{op: op, startHash: ref.StartCookieHash, external: ch.External, link: ch.Link}
 	switch ch.Status {
 	case login.StatusPasswordChangeRequired:
 		if in.NewPassword == nil {

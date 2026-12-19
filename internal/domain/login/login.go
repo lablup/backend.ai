@@ -107,8 +107,8 @@ type Instance struct {
 	// EmailDomains are the domains the instance is picked for (discover), as stored.
 	EmailDomains []string
 	Settings     entityext.Settings
-	// Secret is the decrypted `secret` of the instance as a JSON object. Only the reads of one
-	// instance fill it, nil for none. Do not log it.
+	// Secret is the decrypted `secret` of the instance as a JSON object. Every read of an instance
+	// fills it, the list too. Nil for none. Do not log it.
 	Secret json.RawMessage
 }
 

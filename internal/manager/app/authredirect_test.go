@@ -12,6 +12,8 @@ import (
 
 	"github.com/lablup/backend.ai/internal/authplugin"
 	"github.com/lablup/backend.ai/internal/authplugin/authplugintest"
+	"github.com/lablup/backend.ai/internal/authplugin/oauth2"
+	"github.com/lablup/backend.ai/internal/authplugin/oidc"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/login"
@@ -40,7 +42,7 @@ func TestAnOIDCInstanceOpensAsARedirectMethodWithLogouts(t *testing.T) {
 	idp := authplugintest.NewFakeIdP(t, authplugintest.NewEnv().Clock, "bai", "client-secret")
 	env := authplugintest.NewEnv().Env
 	env.HTTPClient = idp.Client()
-	reg := authplugintest.Register(t, oidcProvider{}, oauth2Provider{})
+	reg := authplugintest.Register(t, oidc.Provider{}, oauth2.Provider{})
 	methods := loginMethods{registry: reg, env: env}
 	inst := instanceOf(t, instanceSpec{"oidc", "corp", `{"issuer":"` + idp.Issuer + `","client_id":"bai","allow_insecure_http":true}`, `{"client_secret":"client-secret"}`})
 	m, err := methods.Open(inst)
@@ -81,7 +83,7 @@ func TestAnOAuth2InstanceOpensAsARedirectMethodWithoutLogouts(t *testing.T) {
 	idp := authplugintest.NewFakeIdP(t, authplugintest.NewEnv().Clock, "bai", "client-secret")
 	env := authplugintest.NewEnv().Env
 	env.HTTPClient = idp.Client()
-	reg := authplugintest.Register(t, oidcProvider{}, oauth2Provider{})
+	reg := authplugintest.Register(t, oidc.Provider{}, oauth2.Provider{})
 	settings := `{"authorization_url":"` + idp.AuthorizationURL() + `","token_url":"` + idp.TokenURL() + `","userinfo_url":"` + idp.UserinfoURL() + `","client_id":"bai","allow_insecure_http":true}`
 	m, err := (loginMethods{registry: reg, env: env}).Open(instanceOf(t, instanceSpec{"oauth2", "git", settings, `{"client_secret":"client-secret"}`}))
 	if err != nil {
@@ -110,7 +112,7 @@ func TestThePasswordMethodIsNoRedirectMethod(t *testing.T) {
 }
 
 func TestTheSettingsOfARedirectKindAreChecked(t *testing.T) {
-	for kind, provider := range map[string]authplugin.Provider{"oidc": oidcProvider{}, "oauth2": oauth2Provider{}} {
+	for kind, provider := range map[string]authplugin.Provider{"oidc": oidc.Provider{}, "oauth2": oauth2.Provider{}} {
 		settings := provider.Descriptor().Settings
 		for name, raw := range map[string]string{
 			"empty":    `{}`,
@@ -122,17 +124,17 @@ func TestTheSettingsOfARedirectKindAreChecked(t *testing.T) {
 			}
 		}
 	}
-	if err := (oidcProvider{}).Descriptor().Settings.Validate(json.RawMessage(`{"issuer":"https://idp.example","client_id":"c","scopes":["profile"]}`)); err == nil {
+	if err := (oidc.Provider{}).Descriptor().Settings.Validate(json.RawMessage(`{"issuer":"https://idp.example","client_id":"c","scopes":["profile"]}`)); err == nil {
 		t.Error("the scopes of an oidc instance without openid were accepted")
 	}
 	httpIssuer := `{"issuer":"http://idp.local","client_id":"c"}`
-	if err := (oidcProvider{}).Descriptor().Settings.Validate(json.RawMessage(httpIssuer)); err == nil {
+	if err := (oidc.Provider{}).Descriptor().Settings.Validate(json.RawMessage(httpIssuer)); err == nil {
 		t.Error("an http issuer was accepted without allow_insecure_http")
 	}
-	if err := (oidcProvider{}).Descriptor().Settings.Validate(json.RawMessage(`{"issuer":"http://idp.local","client_id":"c","allow_insecure_http":true}`)); err != nil {
+	if err := (oidc.Provider{}).Descriptor().Settings.Validate(json.RawMessage(`{"issuer":"http://idp.local","client_id":"c","allow_insecure_http":true}`)); err != nil {
 		t.Errorf("an http issuer with allow_insecure_http: %v", err)
 	}
-	if err := (oidcProvider{}).Descriptor().Settings.Validate(json.RawMessage(`{"issuer":"https://idp.example","client_id":"c","response_mode":"form_post"}`)); err != nil {
+	if err := (oidc.Provider{}).Descriptor().Settings.Validate(json.RawMessage(`{"issuer":"https://idp.example","client_id":"c","response_mode":"form_post"}`)); err != nil {
 		t.Errorf("a right oidc settings: %v", err)
 	}
 }
@@ -141,7 +143,7 @@ func TestTheOpenedMethodIsKeptUntilItsConfigurationChanges(t *testing.T) {
 	idp := authplugintest.NewFakeIdP(t, authplugintest.NewEnv().Clock, "bai", "client-secret")
 	env := authplugintest.NewEnv().Env
 	env.HTTPClient = idp.Client()
-	methods := loginMethods{registry: authplugintest.Register(t, oidcProvider{}), env: env, cache: newMethodCache()}
+	methods := loginMethods{registry: authplugintest.Register(t, oidc.Provider{}), env: env, cache: newMethodCache()}
 	settings := `{"issuer":"` + idp.Issuer + `","client_id":"bai","allow_insecure_http":true}`
 	inst := instanceOf(t, instanceSpec{"oidc", "corp", settings, `{"client_secret":"client-secret"}`})
 	first, err := methods.Open(inst)

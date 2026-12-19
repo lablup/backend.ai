@@ -607,6 +607,9 @@ func TestARedirectIsUsedOnceAndOnlyWithItsStartCookie(t *testing.T) {
 		t.Fatalf("another start cookie used the redirect: %v, %v", ok, err)
 	}
 	ref := login.ChallengeRef{TokenHash: state, StartCookieHash: start}
+	if _, ok, _ := s.PeekChallenge(t.Context(), ref, now); ok {
+		t.Error("a redirect row was read as a step challenge")
+	}
 	got, ok, err := s.ConsumeRedirect(t.Context(), ref, now)
 	if err != nil || !ok || got.ProviderID != inst.ID || string(got.Carry) != `{"nonce":"n"}` {
 		t.Fatalf("consume = %+v, %v, %v", got, ok, err)

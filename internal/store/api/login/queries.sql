@@ -51,7 +51,7 @@ VALUES (@id, @token_hash, @start_cookie_hash, @auth_provider_id, sqlc.narg(user_
 -- name: GetLoginChallenge :many
 SELECT id, auth_provider_id, user_id, status, carry
 FROM login_challenges
-WHERE token_hash = @token_hash AND start_cookie_hash = @start_cookie_hash AND expires_at > @now;
+WHERE token_hash = @token_hash AND start_cookie_hash = @start_cookie_hash AND expires_at > @now AND status <> 'redirect';
 
 -- name: ConsumeLoginChallenge :many
 DELETE FROM login_challenges
@@ -164,7 +164,8 @@ WHERE auth_provider_id = @auth_provider_id AND issuer = @issuer AND subject = @s
 -- name: ListUsersOfExternalSession :many
 SELECT DISTINCT user_id
 FROM login_sessions
-WHERE auth_provider_id = @auth_provider_id AND external_session_ref = @external_session_ref AND status = 'active';
+WHERE auth_provider_id = @auth_provider_id AND external_session_ref = @external_session_ref AND status = 'active'
+ORDER BY user_id;
 
 -- name: RevokeExternalLoginSessions :many
 UPDATE login_sessions

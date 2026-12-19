@@ -63,8 +63,10 @@ func (f *Flow) askLinkConfirmation(ctx context.Context, facts login.Facts, l lin
 	} else if !used {
 		return login.Result{}, login.InvalidChallenge(op)
 	}
-	p := pending{op: op, inst: idp, facts: facts, startHash: l.ref.StartCookieHash, external: l.ch.External, link: l.ch.Link, redirect: true}
-	switch facts.SecondFactor(idp, l.ch.Link.External.ACR) {
+	p := pending{op: op, inst: idp, facts: facts, startHash: l.ref.StartCookieHash, external: l.ch.External, link: l.ch.Link}
+	// The second factor is that of the existing account. The ACR of the external identity is the
+	// word of an IdP account that is not proven to be the owner of this account, so it skips nothing.
+	switch facts.SecondFactor(idp, "") {
 	case login.SecondFactorVerify:
 		return f.secondFactorStep(ctx, p, login.StatusSecondFactorRequired)
 	case login.SecondFactorEnroll:

@@ -301,7 +301,7 @@ func (q *Queries) FindActiveLoginSessionUser(ctx context.Context, db DBTX, arg F
 const getLoginChallenge = `-- name: GetLoginChallenge :many
 SELECT id, auth_provider_id, user_id, status, carry
 FROM login_challenges
-WHERE token_hash = $1 AND start_cookie_hash = $2 AND expires_at > $3
+WHERE token_hash = $1 AND start_cookie_hash = $2 AND expires_at > $3 AND status <> 'redirect'
 `
 
 type GetLoginChallengeParams struct {
@@ -511,6 +511,7 @@ const listUsersOfExternalSession = `-- name: ListUsersOfExternalSession :many
 SELECT DISTINCT user_id
 FROM login_sessions
 WHERE auth_provider_id = $1 AND external_session_ref = $2 AND status = 'active'
+ORDER BY user_id
 `
 
 type ListUsersOfExternalSessionParams struct {

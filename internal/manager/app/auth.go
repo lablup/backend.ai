@@ -11,6 +11,8 @@ import (
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/authplugin"
 	"github.com/lablup/backend.ai/internal/authplugin/ldap"
+	"github.com/lablup/backend.ai/internal/authplugin/oauth2"
+	"github.com/lablup/backend.ai/internal/authplugin/oidc"
 	"github.com/lablup/backend.ai/internal/authplugin/webhook"
 	"github.com/lablup/backend.ai/internal/domain/login"
 	"github.com/lablup/backend.ai/internal/domain/loginfailure"
@@ -69,7 +71,7 @@ func (s *authSlot) build(d storeDeps) error {
 		return err
 	}
 	for _, p := range []authplugin.Provider{
-		&passwordProvider{users: store}, ldap.Provider{Directory: ldapclientservice.New()}, webhook.Provider{}, oidcProvider{}, oauth2Provider{},
+		&passwordProvider{users: store}, ldap.Provider{Directory: ldapclientservice.New()}, webhook.Provider{}, oidc.Provider{}, oauth2.Provider{},
 	} {
 		if err := authplugin.Register(kinds, p); err != nil {
 			return err

@@ -188,6 +188,9 @@ func (f *Flow) answered(ctx context.Context, a attempt, verdict login.Verdict) (
 	case verdict.Failure != nil:
 		return login.Result{}, f.credentialError(ctx, a, *verdict.Failure)
 	case verdict.Input != nil:
+		if a.link != nil {
+			return login.Result{}, errcode.NewSystem(login.ErrorDomain, errcode.Create, errcode.InvalidInput).WithMsg("the login to link an external account takes a credential that asks for no more input")
+		}
 		return f.inputRequired(ctx, a, *verdict.Input)
 	case verdict.External != nil:
 		return f.external(ctx, a, *verdict.External)

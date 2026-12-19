@@ -7,6 +7,8 @@ import (
 
 	"github.com/lablup/backend.ai/internal/authplugin"
 	"github.com/lablup/backend.ai/internal/authplugin/authplugintest"
+	"github.com/lablup/backend.ai/internal/authplugin/oauth2"
+	"github.com/lablup/backend.ai/internal/authplugin/oidc"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 )
 
@@ -71,7 +73,7 @@ func TestTheOIDCPluginPassesTheContract(t *testing.T) {
 	idp := authplugintest.NewFakeIdP(t, env.Clock, "bai", "client-secret")
 	env.HTTPClient = idp.Client()
 	in := authplugintest.Instance{
-		Provider: oidcProvider{}, Env: &env,
+		Provider: oidc.Provider{}, Env: &env,
 		Settings: []byte(`{"issuer":"` + idp.Issuer + `","client_id":"bai","allow_insecure_http":true}`),
 		Secret:   []byte(`{"client_secret":"client-secret"}`),
 	}
@@ -110,7 +112,7 @@ func TestTheOAuth2PluginPassesTheContract(t *testing.T) {
 	idp := authplugintest.NewFakeIdP(t, env.Clock, "bai-o", "o-secret")
 	env.HTTPClient = idp.Client()
 	in := authplugintest.Instance{
-		Provider: oauth2Provider{}, Env: &env,
+		Provider: oauth2.Provider{}, Env: &env,
 		Settings: []byte(`{"issuer":"provider","authorization_url":"` + idp.AuthorizationURL() + `","token_url":"` + idp.TokenURL() + `","userinfo_url":"` + idp.UserinfoURL() + `","client_id":"bai-o","allow_insecure_http":true}`),
 		Secret:   []byte(`{"client_secret":"o-secret"}`),
 	}

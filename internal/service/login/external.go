@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/login"
@@ -43,6 +44,10 @@ func (f *Flow) external(ctx context.Context, a attempt, ext login.External) (log
 	case login.ResolvedInactive, login.ResolvedApprovalPending:
 		return login.Result{}, f.inactive(ctx, resolved)
 	case login.ResolvedLinkRequired:
+		// The credential verified: the failures it was counted by are over.
+		if err := f.d.Failures.Clear(ctx, a.key); err != nil {
+			slog.WarnContext(ctx, "clear the failure count of a login", "error", err)
+		}
 		return f.stepResult(ctx, pending{
 			op: op, inst: a.inst, startHash: a.startHash, external: a.session, redirect: a.redirect, link: &login.PendingLink{External: ext},
 		}, stepSpec{status: login.StatusLinkRequired})
