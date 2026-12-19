@@ -137,7 +137,7 @@ type LoginForm string
 
 // LoginInput Input of the login with a credential method.
 type LoginInput struct {
-	// Challenge The challenge of a link_required step, to log in to the account the external account is linked to. Leave it out for a plain login.
+	// Challenge The challenge of a link_required step, to log in to the account the external account is linked to. Leave it out for a plain login. A credential that fails does not use the challenge up: the login can be retried until the challenge expires or the failure count of the account answers 429.
 	Challenge *string `json:"challenge,omitempty" validate:"omitnil,min=1,max=256"`
 
 	// Password The password, 1 to 1024 characters.
@@ -1252,6 +1252,20 @@ func (response BackchannelLogout404ApplicationProblemPlusJSONResponse) VisitBack
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type BackchannelLogout502ApplicationProblemPlusJSONResponse Problem
+
+func (response BackchannelLogout502ApplicationProblemPlusJSONResponse) VisitBackchannelLogoutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(502)
 	_, err := buf.WriteTo(w)
 	return err
 }

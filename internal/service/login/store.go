@@ -46,9 +46,18 @@ type Store interface {
 	Complete(ctx context.Context, c login.Completion) (login.Completed, error)
 	// ActiveSessions lists the active sessions of the user, the newest first.
 	ActiveSessions(ctx context.Context, user entity.UserID, now time.Time) ([]login.SessionSummary, error)
-	// RevokeSession revokes the active session of a token and writes a logout history row. The
-	// bool is false when no such session exists.
-	RevokeSession(ctx context.Context, tokenHash []byte, clientIP *netip.Addr, now time.Time) (bool, error)
+	// RevokeSession revokes the active session of a token and writes a logout history row. Found
+	// is false when no such session exists. The answer says which instance the session logged
+	// in with and what its IdP gave it, for the logout at the IdP.
+	RevokeSession(ctx context.Context, tokenHash []byte, clientIP *netip.Addr, now time.Time) (login.RevokedSession, error)
+	// IssueRedirect stores the state of a redirect login. It removes the expired challenges.
+	IssueRedirect(ctx context.Context, r login.NewRedirect) error
+	// ConsumeRedirect deletes and returns the state of a redirect login that has not expired and
+	// belongs to the login-start cookie. The bool is false for any other.
+	ConsumeRedirect(ctx context.Context, ref login.ChallengeRef, now time.Time) (login.RedirectState, bool, error)
+	// RevokeExternalSessions revokes the active login sessions a back-channel logout names and
+	// writes a logout history row for each. It returns how many it revoked.
+	RevokeExternalSessions(ctx context.Context, e login.ExternalLogout) (int, error)
 	// RecordHistory writes one login history row.
 	RecordHistory(ctx context.Context, h login.History) error
 
@@ -81,4 +90,8 @@ type Identities interface {
 	// Resolve finds the user of the identity of the instance by (instance, issuer, subject) and
 	// applies the policy of the instance when there is none. An error is a failure of the server.
 	Resolve(ctx context.Context, provider entity.AuthProviderID, ext login.External) (login.Resolved, error)
+	// Link links the identity to the user that logged in to its existing account again. The answer
+	// is ResolvedUser, or ResolvedDenied when the instance has not the policy reauth_link, the user
+	// may not be linked, or the identity is linked to another user.
+	Link(ctx context.Context, provider entity.AuthProviderID, ext login.External, user entity.UserID) (login.Resolved, error)
 }

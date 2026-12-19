@@ -40,11 +40,9 @@ func newTOTPStore(t *testing.T) (*loginstore.Store, *pgxpool.Pool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	carry, totpKey := columns(t)
-	s, err := loginstore.New(loginstore.Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit: audit.New(), Positions: writepos.New(), Carry: carry, TOTPKey: totpKey, ProviderSecret: providerSecretColumn(t),
-	})
+	d := allColumns(t)
+	d.Pools, d.Gate, d.Audit, d.Positions = db.NewPools(pool, nil, nil, ""), rbacstore.NewGate(rbacstore.NewReader(), singletons), audit.New(), writepos.New()
+	s, err := loginstore.New(d)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -25,8 +25,8 @@ import (
 )
 
 // authSlot is the slot of the login routes (REST tag auth). The tag is REST only. The credential
-// login, its steps, the logout and the TOTP enrollment of the acting user run on flow; the redirect
-// operations answer 501. The TOTP routes are not open paths: they take the session or the token.
+// login, the redirect login, its steps, the logout and the TOTP enrollment of the acting user run
+// on flow. The TOTP routes are not open paths: they take the session or the token.
 type authSlot struct {
 	emptySlot
 	flow  *loginservice.Flow
@@ -48,8 +48,13 @@ func (s *authSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
+	idToken, err := secretcol.NewRowBound(d.secrets, schema.LoginSessionsIDToken)
+	if err != nil {
+		return err
+	}
 	store, err := loginstore.New(loginstore.Deps{
-		Pools: d.pools, Gate: d.gate, Audit: audit.New(), Positions: d.positions, Carry: carry, TOTPKey: totpKey, ProviderSecret: providerSecret,
+		Pools: d.pools, Gate: d.gate, Audit: audit.New(), Positions: d.positions,
+		Carry: carry, TOTPKey: totpKey, ProviderSecret: providerSecret, IDToken: idToken,
 	})
 	if err != nil {
 		return err
@@ -63,7 +68,9 @@ func (s *authSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
-	for _, p := range []authplugin.Provider{&passwordProvider{users: store}, ldap.Provider{Directory: ldapclientservice.New()}, webhook.Provider{}} {
+	for _, p := range []authplugin.Provider{
+		&passwordProvider{users: store}, ldap.Provider{Directory: ldapclientservice.New()}, webhook.Provider{}, oidcProvider{}, oauth2Provider{},
+	} {
 		if err := authplugin.Register(kinds, p); err != nil {
 			return err
 		}
@@ -75,8 +82,9 @@ func (s *authSlot) build(d storeDeps) error {
 	env := newAuthPluginEnv()
 	s.options = login.DefaultOptions()
 	s.flow, err = loginservice.New(loginservice.Deps{
-		Store: store, Failures: failureCounter{store: failures}, Methods: loginMethods{registry: kinds, env: env}, Rand: env.Rand, Now: env.Clock.Now,
+		Store: store, Failures: failureCounter{store: failures}, Methods: loginMethods{registry: kinds, env: env, cache: newMethodCache()}, Rand: env.Rand, Now: env.Clock.Now,
 		Hasher: userstore.PBKDF2Hasher{}, Identities: identityResolver{store: identities.store}, Options: s.options,
+		Redirect: login.RedirectOptions{CallbackBase: callbackBase(d.publicURL), ReturnOrigins: d.webOrigins, DefaultReturn: d.webDefault},
 	})
 	return err
 }

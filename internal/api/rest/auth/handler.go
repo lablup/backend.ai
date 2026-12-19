@@ -12,13 +12,12 @@ import (
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/login"
 )
 
 // Handler implements the generated strict server interface of the tag. The credential login, its
-// steps, the logout and the TOTP enrollment of the acting user are served by Ops. The operations of the redirect methods answer 501 until
-// the Story of the redirect login fills them in.
+// steps, the logout, the redirect login (the start, the callback by GET and POST, and the
+// back-channel logout) and the TOTP enrollment of the acting user are served by Ops.
 //
 // The routes are mounted with httpctx.Middleware. A handler reads the login-start cookie
 // (`StartCookieName`) with httpctx.Cookie, issues the session cookie and expires the login-start
@@ -42,10 +41,6 @@ func Mount(mux *http.ServeMux, baseURL string, ops Ops, v *validate.Validator) {
 		BaseURL:          baseURL,
 		ErrorHandlerFunc: problem.RequestError,
 	})
-}
-
-func notImplemented(op errcode.Operation) error {
-	return errcode.NewSystem(login.ErrorDomain, op, errcode.NotImplemented).WithMsg("this operation is not implemented yet")
 }
 
 // cookie reads a cookie of the request, empty when the request has none.
@@ -91,6 +86,9 @@ func stepOf(s login.Step) gen.LoginStep {
 			out.Prompt = &prompt
 		}
 	}
+	if s.Link != nil {
+		out.Link = &gen.LoginLink{Issuer: s.Link.Issuer, AccountName: s.Link.AccountName}
+	}
 	if len(s.Sessions) > 0 {
 		sessions := make([]gen.LoginSessionSummary, len(s.Sessions))
 		for i, v := range s.Sessions {
@@ -135,6 +133,11 @@ func (h *Handler) Login(ctx context.Context, req gen.LoginRequestObject) (gen.Lo
 	in := login.Input{Slug: req.Body.Slug, Username: req.Body.Username, Password: req.Body.Password}
 	if req.Body.Challenge != nil {
 		in.Challenge = *req.Body.Challenge
+		start, err := cookie(ctx, StartCookieName)
+		if err != nil {
+			return nil, err
+		}
+		in.Start = start
 	}
 	r, err := h.ops.Login(ctx, in)
 	if err != nil {
@@ -152,7 +155,7 @@ func (h *Handler) ContinueLogin(ctx context.Context, req gen.ContinueLoginReques
 	if err != nil {
 		return nil, err
 	}
-	in := login.ContinueInput{Challenge: req.Body.Challenge, Code: req.Body.Code, NewPassword: req.Body.NewPassword}
+	in := login.ContinueInput{Challenge: req.Body.Challenge, Code: req.Body.Code, NewPassword: req.Body.NewPassword, ConfirmLink: req.Body.ConfirmLink}
 	if req.Body.Inputs != nil {
 		in.Inputs = *req.Body.Inputs
 	}
@@ -234,22 +237,82 @@ func (h *Handler) DisableTotp(ctx context.Context, req gen.DisableTotpRequestObj
 	return gen.DisableTotp200JSONResponse(gen.TotpStatus{Activated: false}), nil
 }
 
-// BackchannelLogout is not implemented yet.
-func (*Handler) BackchannelLogout(context.Context, gen.BackchannelLogoutRequestObject) (gen.BackchannelLogoutResponseObject, error) {
-	return nil, notImplemented(errcode.SoftDelete)
+// BackchannelLogout passes the whole form of the IdP to the plugin of the instance.
+func (h *Handler) BackchannelLogout(ctx context.Context, req gen.BackchannelLogoutRequestObject) (gen.BackchannelLogoutResponseObject, error) {
+	form, err := httpctx.PostForm(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := h.ops.BackchannelLogout(ctx, req.Slug, form); err != nil {
+		return nil, err
+	}
+	return gen.BackchannelLogout200Response{}, nil
 }
 
-// GetRedirectLoginCallback is not implemented yet.
-func (*Handler) GetRedirectLoginCallback(context.Context, gen.GetRedirectLoginCallbackRequestObject) (gen.GetRedirectLoginCallbackResponseObject, error) {
-	return nil, notImplemented(errcode.Read)
+// GetRedirectLoginCallback takes the callback by GET with the raw query.
+func (h *Handler) GetRedirectLoginCallback(ctx context.Context, req gen.GetRedirectLoginCallbackRequestObject) (gen.GetRedirectLoginCallbackResponseObject, error) {
+	query, err := httpctx.Query(ctx)
+	if err != nil {
+		return nil, err
+	}
+	location, err := h.callback(ctx, login.CallbackInput{Slug: req.Slug, Method: http.MethodGet, Query: query})
+	if err != nil {
+		return nil, err
+	}
+	return gen.GetRedirectLoginCallback302Response{Headers: gen.GetRedirectLoginCallback302ResponseHeaders{Location: location}}, nil
 }
 
-// PostRedirectLoginCallback is not implemented yet.
-func (*Handler) PostRedirectLoginCallback(context.Context, gen.PostRedirectLoginCallbackRequestObject) (gen.PostRedirectLoginCallbackResponseObject, error) {
-	return nil, notImplemented(errcode.Create)
+// PostRedirectLoginCallback takes the callback by POST with the raw form.
+func (h *Handler) PostRedirectLoginCallback(ctx context.Context, req gen.PostRedirectLoginCallbackRequestObject) (gen.PostRedirectLoginCallbackResponseObject, error) {
+	form, err := httpctx.PostForm(ctx)
+	if err != nil {
+		return nil, err
+	}
+	location, err := h.callback(ctx, login.CallbackInput{Slug: req.Slug, Method: http.MethodPost, Form: form})
+	if err != nil {
+		return nil, err
+	}
+	return gen.PostRedirectLoginCallback302Response{Headers: gen.PostRedirectLoginCallback302ResponseHeaders{Location: location}}, nil
 }
 
-// StartRedirectLogin is not implemented yet.
-func (*Handler) StartRedirectLogin(context.Context, gen.StartRedirectLoginRequestObject) (gen.StartRedirectLoginResponseObject, error) {
-	return nil, notImplemented(errcode.Create)
+// callback runs the callback with the login-start cookie and issues the cookies of its result.
+// It returns the address the browser goes to.
+func (h *Handler) callback(ctx context.Context, in login.CallbackInput) (string, error) {
+	start, err := cookie(ctx, StartCookieName)
+	if err != nil {
+		return "", err
+	}
+	in.Start = start
+	r, err := h.ops.Callback(ctx, in)
+	if err != nil {
+		return "", err
+	}
+	if err := setCookies(ctx, r.Result); err != nil {
+		return "", err
+	}
+	return r.Location, nil
+}
+
+// StartRedirectLogin answers where the browser goes at the IdP and issues the login-start cookie.
+// The cookie is SameSite=None: the callback of an IdP may be a POST from another site.
+func (h *Handler) StartRedirectLogin(ctx context.Context, req gen.StartRedirectLoginRequestObject) (gen.StartRedirectLoginResponseObject, error) {
+	in := login.RedirectInput{Slug: req.Slug}
+	if req.Body.RedirectTo != nil {
+		in.RedirectTo = *req.Body.RedirectTo
+	}
+	started, err := h.ops.StartRedirect(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	if err := httpctx.SetCookie(ctx, StartCookie(started.Start.Value, started.Start.Expires, true)); err != nil {
+		return nil, err
+	}
+	var body gen.RedirectStart
+	if started.Redirect.PostForm != nil {
+		body.PostForm = &gen.PostForm{Action: started.Redirect.PostForm.Action, Fields: started.Redirect.PostForm.Fields}
+	} else {
+		u := started.Redirect.URL
+		body.RedirectUrl = &u
+	}
+	return gen.StartRedirectLogin200JSONResponse{Body: body}, nil
 }

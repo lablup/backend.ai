@@ -3,11 +3,13 @@ package loginstore
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/netip"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/login"
@@ -40,14 +42,75 @@ func (w issueChallenge) Write(ctx context.Context, tx pgx.Tx) (struct{}, error) 
 	if err != nil {
 		return struct{}{}, fmt.Errorf("make the id of the challenge: %w", err)
 	}
-	carry, err := w.s.storedCarry(ctx, id, w.c.Carry)
+	carry, err := carryOf(w.c.External, w.c.Link, w.c.Carry)
+	if err != nil {
+		return struct{}{}, err
+	}
+	sealed, err := w.s.sealCarry(ctx, id, carry)
 	if err != nil {
 		return struct{}{}, err
 	}
 	return struct{}{}, w.s.q.CreateLoginChallenge(ctx, tx, sqlgen.CreateLoginChallengeParams{
 		ID: id, TokenHash: w.c.TokenHash, StartCookieHash: w.c.StartCookieHash, AuthProviderID: w.c.ProviderID,
-		UserID: w.c.UserID, Status: string(w.c.Status), Carry: carry, CreatedAt: timestamp(w.c.CreatedAt), ExpiresAt: timestamp(w.c.ExpiresAt),
+		UserID: w.c.UserID, Status: string(w.c.Status), Carry: sealed, CreatedAt: timestamp(w.c.CreatedAt), ExpiresAt: timestamp(w.c.ExpiresAt),
 	})
+}
+
+// IssueRedirect stores the state of a redirect login: the challenge row of the status redirect,
+// which no user is bound to yet, with the carry of the method encrypted.
+func (s *Store) IssueRedirect(ctx context.Context, r login.NewRedirect) error {
+	_, err := write(ctx, s, "issue a redirect", issueRedirect{s: s, r: r})
+	return err
+}
+
+type issueRedirect struct {
+	s *Store
+	r login.NewRedirect
+}
+
+func (w issueRedirect) Write(ctx context.Context, tx pgx.Tx) (struct{}, error) {
+	if err := w.s.q.DeleteExpiredLoginChallenges(ctx, tx, timestamp(w.r.CreatedAt)); err != nil {
+		return struct{}{}, err
+	}
+	id, err := uuid.NewV7()
+	if err != nil {
+		return struct{}{}, err
+	}
+	sealed, err := w.s.sealCarry(ctx, id, w.r.Carry)
+	if err != nil {
+		return struct{}{}, err
+	}
+	return struct{}{}, w.s.q.CreateLoginChallenge(ctx, tx, sqlgen.CreateLoginChallengeParams{
+		ID: id, TokenHash: w.r.StateHash, StartCookieHash: w.r.StartCookieHash, AuthProviderID: w.r.ProviderID,
+		Status: string(login.StatusRedirect), Carry: sealed, CreatedAt: timestamp(w.r.CreatedAt), ExpiresAt: timestamp(w.r.ExpiresAt),
+	})
+}
+
+// ConsumeRedirect deletes and returns the state of a redirect login that has not expired and
+// belongs to the login-start cookie. The state of another cookie is not found and stays.
+func (s *Store) ConsumeRedirect(ctx context.Context, ref login.ChallengeRef, now time.Time) (login.RedirectState, bool, error) {
+	r, err := write(ctx, s, "use a redirect", consumeRedirect{s: s, ref: ref, now: now})
+	return r.v, r.ok, err
+}
+
+type consumeRedirect struct {
+	s   *Store
+	ref login.ChallengeRef
+	now time.Time
+}
+
+func (w consumeRedirect) Write(ctx context.Context, tx pgx.Tx) (found[login.RedirectState], error) {
+	rows, err := w.s.q.ConsumeLoginRedirect(ctx, tx, sqlgen.ConsumeLoginRedirectParams{
+		TokenHash: w.ref.TokenHash, StartCookieHash: w.ref.StartCookieHash, Now: timestamp(w.now),
+	})
+	if err != nil || len(rows) == 0 {
+		return found[login.RedirectState]{}, err
+	}
+	carry, err := w.s.openCarry(ctx, rows[0].ID, rows[0].Carry)
+	if err != nil {
+		return found[login.RedirectState]{}, err
+	}
+	return found[login.RedirectState]{v: login.RedirectState{ProviderID: rows[0].AuthProviderID, Carry: carry}, ok: true}, nil
 }
 
 // ConsumeChallenge deletes and returns a challenge that has not expired and belongs to the
@@ -140,8 +203,10 @@ func (w touchSession) Write(ctx context.Context, tx pgx.Tx) (struct{}, error) {
 	})
 }
 
-// RevokeSession revokes the active session of a token and writes a logout history row.
-func (s *Store) RevokeSession(ctx context.Context, tokenHash []byte, clientIP *netip.Addr, now time.Time) (bool, error) {
+// RevokeSession revokes the active session of a token and writes a logout history row. It tells
+// the instance the session logged in with, the identity of the user at it and what the IdP gave
+// the session.
+func (s *Store) RevokeSession(ctx context.Context, tokenHash []byte, clientIP *netip.Addr, now time.Time) (login.RevokedSession, error) {
 	return write(ctx, s, "revoke a session", revokeSession{s: s, hash: tokenHash, ip: clientIP, now: now})
 }
 
@@ -152,31 +217,116 @@ type revokeSession struct {
 	now  time.Time
 }
 
-func (w revokeSession) Write(ctx context.Context, tx pgx.Tx) (bool, error) {
+func (w revokeSession) Write(ctx context.Context, tx pgx.Tx) (login.RevokedSession, error) {
 	// The user is locked before the session: the order of the end of a login, of the update of a
 	// user and of the revoke of loginsession.
 	owners, err := w.s.q.FindActiveLoginSessionUser(ctx, tx, sqlgen.FindActiveLoginSessionUserParams{TokenHash: w.hash, Now: timestamp(w.now)})
 	if err != nil || len(owners) == 0 {
-		return false, err
+		return login.RevokedSession{}, err
 	}
 	user := owners[0]
 	domains, err := w.s.q.LockLoginUserDomain(ctx, tx, user)
 	if err != nil {
-		return false, err
+		return login.RevokedSession{}, err
 	}
 	rows, err := w.s.q.RevokeLoginSessionByToken(ctx, tx, sqlgen.RevokeLoginSessionByTokenParams{TokenHash: w.hash, Now: timestamp(w.now)})
 	if err != nil || len(rows) == 0 {
-		return false, err
+		return login.RevokedSession{}, err
 	}
 	policies, err := w.s.policies(ctx, tx)
 	if err != nil {
-		return false, err
+		return login.RevokedSession{}, err
 	}
 	history := historyWriter{q: w.s.q, db: tx, policies: policies, user: user, ip: w.ip}
 	if len(domains) > 0 {
 		history.domain = domains[0]
 	}
-	return true, history.write(ctx, login.HistoryLogout, "", 1)
+	if err := history.write(ctx, login.HistoryLogout, "", 1); err != nil {
+		return login.RevokedSession{}, err
+	}
+	return w.s.revoked(ctx, tx, rows[0])
+}
+
+// revoked tells what a method is told of the session that was revoked.
+func (s *Store) revoked(ctx context.Context, tx pgx.Tx, row sqlgen.RevokeLoginSessionByTokenRow) (login.RevokedSession, error) {
+	out := login.RevokedSession{Found: true, ProviderID: row.AuthProviderID}
+	if row.ExternalSessionRef.Valid {
+		out.SessionRef = row.ExternalSessionRef.String
+	}
+	if row.IDToken.Valid {
+		plain, err := s.idToken.DecryptFor(ctx, row.ID, row.IDToken.String)
+		if err != nil {
+			// The logout goes on without the hint of the IdP: the session must end.
+			slog.WarnContext(ctx, "the ID token of a session is not decrypted; the logout goes on without it", "error", err)
+		} else {
+			out.IDToken = plain
+		}
+	}
+	if row.AuthProviderID == nil {
+		return out, nil
+	}
+	ids, err := s.q.LookupUserIdentityOfUser(ctx, tx, sqlgen.LookupUserIdentityOfUserParams{AuthProviderID: *row.AuthProviderID, UserID: row.UserID})
+	if err != nil {
+		return login.RevokedSession{}, err
+	}
+	if len(ids) > 0 {
+		out.Issuer, out.Subject = ids[0].Issuer, ids[0].Subject
+	}
+	return out, nil
+}
+
+// RevokeExternalSessions revokes the login sessions of the instance that a back-channel logout
+// names: the sessions of the user of the identity whose reference is the one given, or all of its
+// sessions when the reference is empty, or, when the call names no subject, the sessions of that
+// reference. Each user is locked before its sessions, and each revoked session has a logout
+// history row.
+func (s *Store) RevokeExternalSessions(ctx context.Context, e login.ExternalLogout) (int, error) {
+	return write(ctx, s, "revoke the sessions of a back-channel logout", revokeExternal{s: s, e: e})
+}
+
+type revokeExternal struct {
+	s *Store
+	e login.ExternalLogout
+}
+
+func (w revokeExternal) users(ctx context.Context, tx pgx.Tx) ([]entity.UserID, error) {
+	provider := w.e.ProviderID
+	if w.e.Subject == "" {
+		return w.s.q.ListUsersOfExternalSession(ctx, tx, sqlgen.ListUsersOfExternalSessionParams{AuthProviderID: &provider, ExternalSessionRef: text(&w.e.SessionRef)})
+	}
+	return w.s.q.LookupUserOfIdentity(ctx, tx, sqlgen.LookupUserOfIdentityParams{AuthProviderID: provider, Issuer: w.e.Issuer, Subject: w.e.Subject})
+}
+
+func (w revokeExternal) Write(ctx context.Context, tx pgx.Tx) (int, error) {
+	users, err := w.users(ctx, tx)
+	if err != nil {
+		return 0, err
+	}
+	policies, err := w.s.policies(ctx, tx)
+	if err != nil {
+		return 0, err
+	}
+	provider := w.e.ProviderID
+	total := 0
+	for _, user := range users {
+		domains, err := w.s.q.LockLoginUserDomain(ctx, tx, user)
+		if err != nil {
+			return 0, err
+		}
+		if len(domains) == 0 {
+			continue
+		}
+		ids, err := w.s.q.RevokeExternalLoginSessions(ctx, tx, sqlgen.RevokeExternalLoginSessionsParams{UserID: user, AuthProviderID: &provider, ExternalSessionRef: w.e.SessionRef})
+		if err != nil {
+			return 0, err
+		}
+		history := historyWriter{q: w.s.q, db: tx, policies: policies, user: user, domain: domains[0]}
+		if err := history.write(ctx, login.HistoryLogout, "back-channel logout of the IdP", len(ids)); err != nil {
+			return 0, err
+		}
+		total += len(ids)
+	}
+	return total, nil
 }
 
 // Complete ends a login in one transaction on the primary as a pipeline.WriteAsLogin. The record
@@ -184,6 +334,29 @@ func (w revokeSession) Write(ctx context.Context, tx pgx.Tx) (bool, error) {
 // the audit entry of the update of the user.
 func (s *Store) Complete(ctx context.Context, c login.Completion) (login.Completed, error) {
 	return writeLogin(ctx, s, "complete a login", completion{s: s, c: c})
+}
+
+// newSession makes the row of the session of a login: its id is made here, so the ID token can
+// be encrypted for the row.
+func (s *Store) newSession(ctx context.Context, c login.Completion) (sqlgen.CreateLoginSessionParams, error) {
+	id, err := uuid.NewV7()
+	if err != nil {
+		return sqlgen.CreateLoginSessionParams{}, err
+	}
+	p := sqlgen.CreateLoginSessionParams{
+		ID: id, UserID: c.UserID, TokenHash: c.SessionTokenHash, CreatedAt: timestamp(c.Now), ExpiresAt: timestamp(c.SessionExpiresAt), ClientIp: inet(c.ClientIP),
+	}
+	if c.External.SessionRef != "" {
+		p.ExternalSessionRef = pgtype.Text{String: c.External.SessionRef, Valid: true}
+	}
+	if c.External.IDToken != "" {
+		enc, err := s.idToken.EncryptFor(ctx, id, c.External.IDToken)
+		if err != nil {
+			return sqlgen.CreateLoginSessionParams{}, fmt.Errorf("encrypt the ID token of a session: %w", err)
+		}
+		p.IDToken = pgtype.Text{String: enc, Valid: true}
+	}
+	return p, nil
 }
 
 type completion struct {
@@ -270,10 +443,12 @@ func (w completion) Write(ctx context.Context, tx pgx.Tx) (login.Completed, erro
 		return login.Completed{Sessions: sessions}, nil
 	}
 	provider := c.ProviderID
-	err = q.CreateLoginSession(ctx, tx, sqlgen.CreateLoginSessionParams{
-		UserID: c.UserID, TokenHash: c.SessionTokenHash, CreatedAt: timestamp(c.Now), ExpiresAt: timestamp(c.SessionExpiresAt), AuthProviderID: &provider, ClientIp: inet(c.ClientIP),
-	})
+	params, err := s.newSession(ctx, c)
 	if err != nil {
+		return login.Completed{}, err
+	}
+	params.AuthProviderID = &provider
+	if err := q.CreateLoginSession(ctx, tx, params); err != nil {
 		return login.Completed{}, err
 	}
 	if err := history.write(ctx, login.HistorySuccess, "", 1); err != nil {

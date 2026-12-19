@@ -1,5 +1,5 @@
 -- name: ListEnabledAuthProviders :many
-SELECT id, slug, name, kind, enabled, require_second_factor, allowed_acrs, email_domains, settings
+SELECT id, slug, name, kind, enabled, require_second_factor, allowed_acrs, email_domains, settings, secret
 FROM auth_providers
 WHERE enabled
 ORDER BY rank, id;
@@ -46,7 +46,7 @@ WHERE start_cookie_hash = @start_cookie_hash;
 
 -- name: CreateLoginChallenge :exec
 INSERT INTO login_challenges (id, token_hash, start_cookie_hash, auth_provider_id, user_id, status, carry, created_at, expires_at)
-VALUES (@id, @token_hash, @start_cookie_hash, @auth_provider_id, @user_id, @status, sqlc.narg(carry)::text, @created_at, @expires_at);
+VALUES (@id, @token_hash, @start_cookie_hash, @auth_provider_id, sqlc.narg(user_id), @status, sqlc.narg(carry)::text, @created_at, @expires_at);
 
 -- name: GetLoginChallenge :many
 SELECT id, auth_provider_id, user_id, status, carry
@@ -55,8 +55,13 @@ WHERE token_hash = @token_hash AND start_cookie_hash = @start_cookie_hash AND ex
 
 -- name: ConsumeLoginChallenge :many
 DELETE FROM login_challenges
-WHERE token_hash = @token_hash AND start_cookie_hash = @start_cookie_hash AND expires_at > @now
+WHERE token_hash = @token_hash AND start_cookie_hash = @start_cookie_hash AND expires_at > @now AND status <> 'redirect'
 RETURNING id, auth_provider_id, user_id, status, carry;
+
+-- name: ConsumeLoginRedirect :many
+DELETE FROM login_challenges
+WHERE token_hash = @token_hash AND start_cookie_hash = @start_cookie_hash AND expires_at > @now AND status = 'redirect'
+RETURNING id, auth_provider_id, carry;
 
 -- name: ReissueLoginChallenge :many
 UPDATE login_challenges
@@ -137,14 +142,36 @@ WHERE s.user_id = @user_id AND s.status = 'active' AND s.expires_at > @now
 ORDER BY s.created_at DESC, s.id DESC;
 
 -- name: CreateLoginSession :exec
-INSERT INTO login_sessions (user_id, token_hash, created_at, expires_at, auth_provider_id, client_ip)
-VALUES (@user_id, @token_hash, @created_at, @expires_at, @auth_provider_id, sqlc.narg(client_ip)::inet);
+INSERT INTO login_sessions (id, user_id, token_hash, created_at, expires_at, auth_provider_id, client_ip, external_session_ref, id_token)
+VALUES (@id, @user_id, @token_hash, @created_at, @expires_at, @auth_provider_id, sqlc.narg(client_ip)::inet, sqlc.narg(external_session_ref), sqlc.narg(id_token));
 
 -- name: RevokeLoginSessionByToken :many
 UPDATE login_sessions
 SET status = 'revoked', invalidated_at = now()
 WHERE token_hash = @token_hash AND status = 'active' AND expires_at > @now
-RETURNING id, user_id;
+RETURNING id, user_id, auth_provider_id, external_session_ref, id_token;
+
+-- name: LookupUserIdentityOfUser :many
+SELECT issuer, subject
+FROM user_identities
+WHERE auth_provider_id = @auth_provider_id AND user_id = @user_id;
+
+-- name: LookupUserOfIdentity :many
+SELECT user_id
+FROM user_identities
+WHERE auth_provider_id = @auth_provider_id AND issuer = @issuer AND subject = @subject;
+
+-- name: ListUsersOfExternalSession :many
+SELECT DISTINCT user_id
+FROM login_sessions
+WHERE auth_provider_id = @auth_provider_id AND external_session_ref = @external_session_ref AND status = 'active';
+
+-- name: RevokeExternalLoginSessions :many
+UPDATE login_sessions
+SET status = 'revoked', invalidated_at = now()
+WHERE user_id = @user_id AND auth_provider_id = @auth_provider_id AND status = 'active'
+  AND (@external_session_ref::text = '' OR external_session_ref = @external_session_ref::text)
+RETURNING id;
 
 -- name: FindActiveLoginSessionUser :many
 SELECT user_id

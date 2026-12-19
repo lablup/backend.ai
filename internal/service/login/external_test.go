@@ -125,13 +125,13 @@ func TestAUserThatWaitsForApprovalOrIsInactiveAtTheInstanceIs403(t *testing.T) {
 	}
 }
 
-func TestALinkRequiredIdentityIsNotAvailableYet(t *testing.T) {
+func TestALinkRequiredIdentityOfACredentialMethodAsksToLink(t *testing.T) {
 	w := newWorld(t)
 	w.addExternal(t)
 	w.identities.set("sub-"+extOK, login.Resolved{Kind: login.ResolvedLinkRequired})
-	_, err := w.flow.Login(w.ctx(), login.Input{Slug: "dir", Username: extOK, Password: "pw"})
-	if kindOf(t, err) != errcode.NotImplemented {
-		t.Fatalf("kind = %q, want not implemented (%v)", kindOf(t, err), err)
+	res, err := w.flow.Login(w.ctx(), login.Input{Slug: "dir", Username: extOK, Password: "pw"})
+	if err != nil || res.Step.Status != login.StatusLinkRequired || res.Step.Link == nil || res.Start == nil {
+		t.Fatalf("login = %+v, %v, want a link_required step with the start cookie", res, err)
 	}
 }
 

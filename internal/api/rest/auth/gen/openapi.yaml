@@ -128,7 +128,7 @@ components:
       description: Input of the login with a credential method.
       properties:
         challenge:
-          description: The challenge of a link_required step, to log in to the account the external account is linked to. Leave it out for a plain login.
+          description: 'The challenge of a link_required step, to log in to the account the external account is linked to. Leave it out for a plain login. A credential that fails does not use the challenge up: the login can be retried until the challenge expires or the failure count of the account answers 429.'
           maxLength: 256
           minLength: 1
           type: string
@@ -677,6 +677,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: No instance has the slug, or its method has no back-channel logout.
+        "502":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The IdP cannot be reached to verify the logout token.
       summary: Receive the back-channel logout call of the IdP and revoke the login sessions it names. The IdP calls it, so the request has no cookie and needs no login; the logout token is verified by the plugin of the instance.
       tags:
         - auth

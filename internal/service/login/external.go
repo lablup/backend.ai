@@ -43,7 +43,9 @@ func (f *Flow) external(ctx context.Context, a attempt, ext login.External) (log
 	case login.ResolvedInactive, login.ResolvedApprovalPending:
 		return login.Result{}, f.inactive(ctx, resolved)
 	case login.ResolvedLinkRequired:
-		return login.Result{}, notImplemented(op, "linking an external account to a user is not available yet")
+		return f.stepResult(ctx, pending{
+			op: op, inst: a.inst, startHash: a.startHash, external: a.session, redirect: a.redirect, link: &login.PendingLink{External: ext},
+		}, stepSpec{status: login.StatusLinkRequired})
 	case login.ResolvedUser:
 	}
 	facts, found, err := f.d.Store.UserByID(ctx, resolved.UserID)

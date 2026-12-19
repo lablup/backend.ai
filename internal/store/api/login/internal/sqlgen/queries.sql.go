@@ -51,7 +51,7 @@ func (q *Queries) ClearLoginUserTOTP(ctx context.Context, db DBTX, id entity.Use
 
 const consumeLoginChallenge = `-- name: ConsumeLoginChallenge :many
 DELETE FROM login_challenges
-WHERE token_hash = $1 AND start_cookie_hash = $2 AND expires_at > $3
+WHERE token_hash = $1 AND start_cookie_hash = $2 AND expires_at > $3 AND status <> 'redirect'
 RETURNING id, auth_provider_id, user_id, status, carry
 `
 
@@ -85,6 +85,44 @@ func (q *Queries) ConsumeLoginChallenge(ctx context.Context, db DBTX, arg Consum
 			&i.Status,
 			&i.Carry,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const consumeLoginRedirect = `-- name: ConsumeLoginRedirect :many
+DELETE FROM login_challenges
+WHERE token_hash = $1 AND start_cookie_hash = $2 AND expires_at > $3 AND status = 'redirect'
+RETURNING id, auth_provider_id, carry
+`
+
+type ConsumeLoginRedirectParams struct {
+	TokenHash       []byte
+	StartCookieHash []byte
+	Now             pgtype.Timestamptz
+}
+
+type ConsumeLoginRedirectRow struct {
+	ID             uuid.UUID
+	AuthProviderID entity.AuthProviderID
+	Carry          pgtype.Text
+}
+
+func (q *Queries) ConsumeLoginRedirect(ctx context.Context, db DBTX, arg ConsumeLoginRedirectParams) ([]ConsumeLoginRedirectRow, error) {
+	rows, err := db.Query(ctx, consumeLoginRedirect, arg.TokenHash, arg.StartCookieHash, arg.Now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ConsumeLoginRedirectRow{}
+	for rows.Next() {
+		var i ConsumeLoginRedirectRow
+		if err := rows.Scan(&i.ID, &i.AuthProviderID, &i.Carry); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -146,27 +184,33 @@ func (q *Queries) CreateLoginChallenge(ctx context.Context, db DBTX, arg CreateL
 }
 
 const createLoginSession = `-- name: CreateLoginSession :exec
-INSERT INTO login_sessions (user_id, token_hash, created_at, expires_at, auth_provider_id, client_ip)
-VALUES ($1, $2, $3, $4, $5, $6::inet)
+INSERT INTO login_sessions (id, user_id, token_hash, created_at, expires_at, auth_provider_id, client_ip, external_session_ref, id_token)
+VALUES ($1, $2, $3, $4, $5, $6, $7::inet, $8, $9)
 `
 
 type CreateLoginSessionParams struct {
-	UserID         entity.UserID
-	TokenHash      []byte
-	CreatedAt      pgtype.Timestamptz
-	ExpiresAt      pgtype.Timestamptz
-	AuthProviderID *entity.AuthProviderID
-	ClientIp       *netip.Addr
+	ID                 uuid.UUID
+	UserID             entity.UserID
+	TokenHash          []byte
+	CreatedAt          pgtype.Timestamptz
+	ExpiresAt          pgtype.Timestamptz
+	AuthProviderID     *entity.AuthProviderID
+	ClientIp           *netip.Addr
+	ExternalSessionRef pgtype.Text
+	IDToken            pgtype.Text
 }
 
 func (q *Queries) CreateLoginSession(ctx context.Context, db DBTX, arg CreateLoginSessionParams) error {
 	_, err := db.Exec(ctx, createLoginSession,
+		arg.ID,
 		arg.UserID,
 		arg.TokenHash,
 		arg.CreatedAt,
 		arg.ExpiresAt,
 		arg.AuthProviderID,
 		arg.ClientIp,
+		arg.ExternalSessionRef,
+		arg.IDToken,
 	)
 	return err
 }
@@ -375,7 +419,7 @@ func (q *Queries) ListActiveLoginSessions(ctx context.Context, db DBTX, arg List
 }
 
 const listEnabledAuthProviders = `-- name: ListEnabledAuthProviders :many
-SELECT id, slug, name, kind, enabled, require_second_factor, allowed_acrs, email_domains, settings
+SELECT id, slug, name, kind, enabled, require_second_factor, allowed_acrs, email_domains, settings, secret
 FROM auth_providers
 WHERE enabled
 ORDER BY rank, id
@@ -391,6 +435,7 @@ type ListEnabledAuthProvidersRow struct {
 	AllowedAcrs         []string
 	EmailDomains        []string
 	Settings            entityext.Settings
+	Secret              pgtype.Text
 }
 
 func (q *Queries) ListEnabledAuthProviders(ctx context.Context, db DBTX) ([]ListEnabledAuthProvidersRow, error) {
@@ -412,6 +457,7 @@ func (q *Queries) ListEnabledAuthProviders(ctx context.Context, db DBTX) ([]List
 			&i.AllowedAcrs,
 			&i.EmailDomains,
 			&i.Settings,
+			&i.Secret,
 		); err != nil {
 			return nil, err
 		}
@@ -454,6 +500,37 @@ func (q *Queries) ListLoginHistoryMaskingPolicies(ctx context.Context, db DBTX) 
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUsersOfExternalSession = `-- name: ListUsersOfExternalSession :many
+SELECT DISTINCT user_id
+FROM login_sessions
+WHERE auth_provider_id = $1 AND external_session_ref = $2 AND status = 'active'
+`
+
+type ListUsersOfExternalSessionParams struct {
+	AuthProviderID     *entity.AuthProviderID
+	ExternalSessionRef pgtype.Text
+}
+
+func (q *Queries) ListUsersOfExternalSession(ctx context.Context, db DBTX, arg ListUsersOfExternalSessionParams) ([]entity.UserID, error) {
+	rows, err := db.Query(ctx, listUsersOfExternalSession, arg.AuthProviderID, arg.ExternalSessionRef)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.UserID{}
+	for rows.Next() {
+		var user_id entity.UserID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -840,6 +917,74 @@ func (q *Queries) LookupLoginUserByName(ctx context.Context, db DBTX, name strin
 	return items, nil
 }
 
+const lookupUserIdentityOfUser = `-- name: LookupUserIdentityOfUser :many
+SELECT issuer, subject
+FROM user_identities
+WHERE auth_provider_id = $1 AND user_id = $2
+`
+
+type LookupUserIdentityOfUserParams struct {
+	AuthProviderID entity.AuthProviderID
+	UserID         entity.UserID
+}
+
+type LookupUserIdentityOfUserRow struct {
+	Issuer  string
+	Subject string
+}
+
+func (q *Queries) LookupUserIdentityOfUser(ctx context.Context, db DBTX, arg LookupUserIdentityOfUserParams) ([]LookupUserIdentityOfUserRow, error) {
+	rows, err := db.Query(ctx, lookupUserIdentityOfUser, arg.AuthProviderID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LookupUserIdentityOfUserRow{}
+	for rows.Next() {
+		var i LookupUserIdentityOfUserRow
+		if err := rows.Scan(&i.Issuer, &i.Subject); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lookupUserOfIdentity = `-- name: LookupUserOfIdentity :many
+SELECT user_id
+FROM user_identities
+WHERE auth_provider_id = $1 AND issuer = $2 AND subject = $3
+`
+
+type LookupUserOfIdentityParams struct {
+	AuthProviderID entity.AuthProviderID
+	Issuer         string
+	Subject        string
+}
+
+func (q *Queries) LookupUserOfIdentity(ctx context.Context, db DBTX, arg LookupUserOfIdentityParams) ([]entity.UserID, error) {
+	rows, err := db.Query(ctx, lookupUserOfIdentity, arg.AuthProviderID, arg.Issuer, arg.Subject)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.UserID{}
+	for rows.Next() {
+		var user_id entity.UserID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const reissueLoginChallenge = `-- name: ReissueLoginChallenge :many
 UPDATE login_challenges
 SET token_hash = $1, expires_at = $2
@@ -899,11 +1044,45 @@ func (q *Queries) ReissueLoginChallenge(ctx context.Context, db DBTX, arg Reissu
 	return items, nil
 }
 
+const revokeExternalLoginSessions = `-- name: RevokeExternalLoginSessions :many
+UPDATE login_sessions
+SET status = 'revoked', invalidated_at = now()
+WHERE user_id = $1 AND auth_provider_id = $2 AND status = 'active'
+  AND ($3::text = '' OR external_session_ref = $3::text)
+RETURNING id
+`
+
+type RevokeExternalLoginSessionsParams struct {
+	UserID             entity.UserID
+	AuthProviderID     *entity.AuthProviderID
+	ExternalSessionRef string
+}
+
+func (q *Queries) RevokeExternalLoginSessions(ctx context.Context, db DBTX, arg RevokeExternalLoginSessionsParams) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, revokeExternalLoginSessions, arg.UserID, arg.AuthProviderID, arg.ExternalSessionRef)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const revokeLoginSessionByToken = `-- name: RevokeLoginSessionByToken :many
 UPDATE login_sessions
 SET status = 'revoked', invalidated_at = now()
 WHERE token_hash = $1 AND status = 'active' AND expires_at > $2
-RETURNING id, user_id
+RETURNING id, user_id, auth_provider_id, external_session_ref, id_token
 `
 
 type RevokeLoginSessionByTokenParams struct {
@@ -912,8 +1091,11 @@ type RevokeLoginSessionByTokenParams struct {
 }
 
 type RevokeLoginSessionByTokenRow struct {
-	ID     uuid.UUID
-	UserID entity.UserID
+	ID                 uuid.UUID
+	UserID             entity.UserID
+	AuthProviderID     *entity.AuthProviderID
+	ExternalSessionRef pgtype.Text
+	IDToken            pgtype.Text
 }
 
 func (q *Queries) RevokeLoginSessionByToken(ctx context.Context, db DBTX, arg RevokeLoginSessionByTokenParams) ([]RevokeLoginSessionByTokenRow, error) {
@@ -925,7 +1107,13 @@ func (q *Queries) RevokeLoginSessionByToken(ctx context.Context, db DBTX, arg Re
 	items := []RevokeLoginSessionByTokenRow{}
 	for rows.Next() {
 		var i RevokeLoginSessionByTokenRow
-		if err := rows.Scan(&i.ID, &i.UserID); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.AuthProviderID,
+			&i.ExternalSessionRef,
+			&i.IDToken,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
