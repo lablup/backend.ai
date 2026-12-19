@@ -54,8 +54,8 @@ Core handles user lookup, linking, creation, second factor, sessions, failure li
 | Kind | Method and subject |
 |---|---|
 | password | Built-in credential method of core. User id |
-| ldap | Credential method, `Refresher`. `objectGUID`, `entryUUID` |
-| webhook | Credential method. Immutable id from the customer server; always rejects on failure (`failure_policy` ignored) |
+| ldap | Credential method, `Refresher`. `objectGUID`, `entryUUID`. Issuer `ldap`; setting `email_verified` (default false) |
+| webhook | Credential method. Immutable id from the customer server; always rejects on failure (`failure_policy` ignored). `https`, signed with a timestamp, unsigned answer (open); setting `email_verified` (default false) |
 | oidc | Redirect method, all three optional contracts. Issuer and `sub` |
 | oauth2 | Redirect method. Immutable user id of the provider |
 
@@ -97,7 +97,7 @@ An external identity is linked to a user with `user_identities(instance, issuer,
 |---|---|
 | `deny` (default) | Reject |
 | `reauth_link` | Shows the issuer and the external account name, and links after login to the existing account and its second factor |
-| `trusted_email_link` | Links when the email trust setting is on, `email_verified` is true and the domain list matches |
+| `trusted_email_link` | Links when the email trust setting is on, `email_verified` is true and the domain list matches. An `ldap` or `webhook` assertion has `email_verified` true only when the setting `email_verified` of its instance (default false) is on |
 | `create` | Creates with the template domain, role and resource policy |
 
 | Rule | Meaning |

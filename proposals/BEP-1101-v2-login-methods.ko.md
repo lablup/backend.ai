@@ -45,8 +45,8 @@ core 는 사용자 조회, 연결, 생성, 2단계, 세션, 실패 제한, 이�
 | 종류 | 방식과 subject |
 |---|---|
 | password | core 내장 credential 방식. user id |
-| ldap | credential 방식, `Refresher`. `objectGUID`, `entryUUID` |
-| webhook | credential 방식. 고객 서버가 준 불변 id, 실패 시 항상 거부(`failure_policy` 무시) |
+| ldap | credential 방식, `Refresher`. `objectGUID`, `entryUUID`. issuer `ldap`, 설정 `email_verified`(기본 거짓) |
+| webhook | credential 방식. 고객 서버가 준 불변 id, 실패 시 항상 거부(`failure_policy` 무시). `https`, timestamp 포함 서명, 응답 서명 없음(열린 항목), 설정 `email_verified`(기본 거짓) |
 | oidc | redirect 방식, 선택 계약 셋. issuer 와 `sub` |
 | oauth2 | redirect 방식. provider 의 불변 사용자 id |
 
@@ -88,7 +88,7 @@ core 는 사용자 조회, 연결, 생성, 2단계, 세션, 실패 제한, 이�
 |---|---|
 | `deny`(기본) | 거부 |
 | `reauth_link` | issuer 와 외부 계정 이름을 보이고, 기존 계정 로그인과 2단계를 마친 후 연결 |
-| `trusted_email_link` | 이메일 신뢰 설정, `email_verified` 참, 도메인 목록 일치일 때 연결 |
+| `trusted_email_link` | 이메일 신뢰 설정, `email_verified` 참, 도메인 목록 일치일 때 연결. `ldap`, `webhook` assertion 의 `email_verified` 는 인스턴스 설정 `email_verified`(기본 거짓)가 켜진 경우만 참 |
 | `create` | 템플릿 domain, 역할, resource policy 로 생성 |
 
 | 규칙 | 의미 |

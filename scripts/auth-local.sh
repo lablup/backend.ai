@@ -29,9 +29,10 @@
 #                          slow-user: authenticated after 30s (the timeout case)
 #                          input-user: input_required for the field otp; with input otp=123456 authenticated
 #                          a wrong password or an unknown user: 401 invalid credentials
-#   The webhook request and response fields and the X-Signature: sha256=<hex HMAC-SHA256 of
-#   the body> header are a temporary contract of tools/webhookstub; the Manager webhook kind
-#   defines the real one.
+#   The webhook request and response fields and the headers X-Timestamp (unix seconds) and
+#   X-Signature: sha256=<hex HMAC-SHA256 of "<timestamp>.<body>"> are a temporary contract of
+#   tools/webhookstub; the Manager webhook kind defines the real one. The stub refuses a
+#   timestamp more than 5 minutes from its clock.
 #
 # Keycloak clients: the redirect URI is $BAI_AUTH_REDIRECT_BASE/api/* (Keycloak does not match a
 # wildcard port); the realms use the response_mode the relying party sends, `form_post`

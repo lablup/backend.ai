@@ -5,17 +5,22 @@
 // counts, the sessions and the history are the store it calls through the interfaces it defines.
 //
 // It reaches a login method through login.Methods: the adapter over the plugins is built in
-// manager/app. This login reaches the end of a credential method of the kind password only: a
-// credential method of another kind, the link and the redirect methods are answered as not
-// implemented.
+// manager/app. A credential method of the kind password names the user itself. A credential method
+// of another kind (ldap, webhook) names an external identity, which the Identities interface links
+// to a user (the policy of the instance), and a method that needs more input (input_required)
+// keeps its state in the carry of the challenge, which login/continue takes. The link and the
+// redirect methods are answered as not implemented. The steps run in this order: the credential,
+// more input, the second factor, a new password, the sessions to end.
 //
-// The second factor is TOTP. A login asks for the code of the key of the user (second_factor_required)
-// or, when the instance asks every user, for a new key and a code of it (second_factor_setup_required).
-// The code is checked before its challenge is used up, and the wrong codes count by (user, client
-// address) under loginfailure.Policy. A code is used up by VerifyLoginTOTP before ConsumeChallenge
-// runs, so a login can still fail after its code was used, and the user sends the next code.
-// EnrollTOTP (with the current password), ActivateTOTP and DisableTOTP are the TOTP of the acting
-// user outside a login: their wrong codes are counted and blocked but write no login_history row.
+// The second factor is TOTP, for the password and the external credential methods alike. A login
+// asks for the code of the key of the user (second_factor_required) or, when the instance asks
+// every user, for a new key and a code of it (second_factor_setup_required); an ACR the IdP
+// reported that the instance allows skips it. The code is checked before its challenge is used
+// up, and the wrong codes count by (user, client address) under loginfailure.Policy. A code is used
+// up by VerifyLoginTOTP before ConsumeChallenge runs, so a login can still fail after its code was
+// used, and the user sends the next code. EnrollTOTP (with the current password), ActivateTOTP and
+// DisableTOTP are the TOTP of the acting user outside a login: their wrong codes are counted and
+// blocked but write no login_history row.
 //
 // It imports internal/domain only (depguard rule `service`).
 package loginservice

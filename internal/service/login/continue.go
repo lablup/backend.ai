@@ -23,6 +23,9 @@ func (f *Flow) Continue(ctx context.Context, in login.ContinueInput, start strin
 	if err != nil {
 		return login.Result{}, internal(op, err)
 	}
+	if found && ch.Status == login.StatusInputRequired {
+		return f.continueInput(ctx, in, ref, ch)
+	}
 	if !found || ch.UserID == nil {
 		return login.Result{}, login.InvalidChallenge(op)
 	}
@@ -102,15 +105,22 @@ func (f *Flow) State(ctx context.Context, start string) (login.Result, error) {
 		return login.Result{}, none
 	}
 	step := login.Step{Status: ch.Status, Challenge: challenge.Value, ExpiresAt: &expires}
-	if ch.Status == login.StatusSecondFactorSetup && ch.UserID != nil && ch.Carry != "" {
+	switch {
+	case ch.Status == login.StatusSecondFactorSetup && ch.UserID != nil && len(ch.Carry) > 0:
 		facts, found, err := f.d.Store.UserByID(ctx, *ch.UserID)
 		if err != nil {
 			return login.Result{}, internal(op, err)
 		}
 		if found {
-			enrollment := login.NewTOTPEnrollment(ch.Carry, facts.Email)
+			enrollment := login.NewTOTPEnrollment(string(ch.Carry), facts.Email)
 			step.TOTP = &enrollment
 		}
+	case ch.Status == login.StatusInputRequired:
+		carry, err := login.DecodeCarry(ch.Carry)
+		if err != nil {
+			return login.Result{}, internal(op, err)
+		}
+		step.Prompt, step.Fields = carry.Prompt, carry.Fields
 	}
 	if ch.Status == login.StatusSessionLimit && ch.UserID != nil {
 		if step.Sessions, err = f.d.Store.ActiveSessions(ctx, *ch.UserID, now); err != nil {

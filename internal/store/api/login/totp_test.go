@@ -43,7 +43,7 @@ func newTOTPStore(t *testing.T) (*loginstore.Store, *pgxpool.Pool) {
 	carry, totpKey := columns(t)
 	s, err := loginstore.New(loginstore.Deps{
 		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit: audit.New(), Positions: writepos.New(), Carry: carry, TOTPKey: totpKey,
+		Audit: audit.New(), Positions: writepos.New(), Carry: carry, TOTPKey: totpKey, ProviderSecret: providerSecretColumn(t),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -126,8 +126,8 @@ func TestAChallengeKeepsItsCarryEncryptedAndGivesItBack(t *testing.T) {
 	token, start := secret(t), secret(t)
 	now := time.Now()
 	err := s.IssueChallenge(requestCtx(t), login.NewChallenge{
-		TokenHash: token, StartCookieHash: start, ProviderID: inst.ID, UserID: user,
-		Status: login.StatusSecondFactorSetup, Carry: rfcKey, CreatedAt: now, ExpiresAt: now.Add(time.Minute),
+		TokenHash: token, StartCookieHash: start, ProviderID: inst.ID, UserID: &user,
+		Status: login.StatusSecondFactorSetup, Carry: []byte(rfcKey), CreatedAt: now, ExpiresAt: now.Add(time.Minute),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -141,12 +141,12 @@ func TestAChallengeKeepsItsCarryEncryptedAndGivesItBack(t *testing.T) {
 	}
 	ref := login.ChallengeRef{TokenHash: token, StartCookieHash: start}
 	c, ok, err := s.PeekChallenge(t.Context(), ref, now)
-	if err != nil || !ok || c.Carry != rfcKey || c.Status != login.StatusSecondFactorSetup {
+	if err != nil || !ok || string(c.Carry) != rfcKey || c.Status != login.StatusSecondFactorSetup {
 		t.Fatalf("peek = %+v, %v, %v; want the carry back", c, ok, err)
 	}
 	next := secret(t)
 	c, ok, err = s.ReissueChallenge(requestCtx(t), login.Reissue{StartCookieHash: start, NewTokenHash: next, ExpiresAt: now.Add(time.Hour)}, now)
-	if err != nil || !ok || c.Carry != rfcKey {
+	if err != nil || !ok || string(c.Carry) != rfcKey {
 		t.Fatalf("reissue = %+v, %v, %v; want the carry back", c, ok, err)
 	}
 	if _, ok, err := s.ConsumeChallenge(requestCtx(t), login.ChallengeRef{TokenHash: next, StartCookieHash: start}, now); err != nil || !ok {
@@ -160,14 +160,14 @@ func TestAChallengeWithNoCarryHasNone(t *testing.T) {
 	token, start := secret(t), secret(t)
 	now := time.Now()
 	err := s.IssueChallenge(requestCtx(t), login.NewChallenge{
-		TokenHash: token, StartCookieHash: start, ProviderID: provider(t, s).ID, UserID: user,
+		TokenHash: token, StartCookieHash: start, ProviderID: provider(t, s).ID, UserID: &user,
 		Status: login.StatusSecondFactorRequired, CreatedAt: now, ExpiresAt: now.Add(time.Minute),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	c, ok, err := s.PeekChallenge(t.Context(), login.ChallengeRef{TokenHash: token, StartCookieHash: start}, now)
-	if err != nil || !ok || c.Carry != "" {
+	if err != nil || !ok || len(c.Carry) != 0 {
 		t.Fatalf("peek = %+v, %v, %v", c, ok, err)
 	}
 }
@@ -498,8 +498,8 @@ func TestACarryCopiedToAnotherChallengeIsNotRead(t *testing.T) {
 	issue := func(token, start []byte, carry string) {
 		t.Helper()
 		err := s.IssueChallenge(requestCtx(t), login.NewChallenge{
-			TokenHash: token, StartCookieHash: start, ProviderID: inst.ID, UserID: user,
-			Status: login.StatusSecondFactorSetup, Carry: carry, CreatedAt: now, ExpiresAt: now.Add(time.Minute),
+			TokenHash: token, StartCookieHash: start, ProviderID: inst.ID, UserID: &user,
+			Status: login.StatusSecondFactorSetup, Carry: []byte(carry), CreatedAt: now, ExpiresAt: now.Add(time.Minute),
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -512,7 +512,7 @@ func TestACarryCopiedToAnotherChallengeIsNotRead(t *testing.T) {
 	if c, ok, err := s.PeekChallenge(t.Context(), login.ChallengeRef{TokenHash: tokenB, StartCookieHash: startB}, now); err == nil {
 		t.Errorf("the copied carry was read: %+v, %v", c, ok)
 	}
-	if c, ok, err := s.PeekChallenge(t.Context(), login.ChallengeRef{TokenHash: tokenA, StartCookieHash: startA}, now); err != nil || !ok || c.Carry != rfcKey {
+	if c, ok, err := s.PeekChallenge(t.Context(), login.ChallengeRef{TokenHash: tokenA, StartCookieHash: startA}, now); err != nil || !ok || string(c.Carry) != rfcKey {
 		t.Errorf("the challenge of the carry: %+v, %v, %v", c, ok, err)
 	}
 }

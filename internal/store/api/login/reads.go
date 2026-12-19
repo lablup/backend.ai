@@ -51,7 +51,8 @@ func (r instanceBySlug) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) 
 	if err != nil || len(rows) == 0 {
 		return found[login.Instance]{}, err
 	}
-	return found[login.Instance]{v: instanceOf(rows[0]), ok: true}, nil
+	inst, err := instanceWithSecret(ctx, r.s, rows[0])
+	return found[login.Instance]{v: inst, ok: err == nil}, err
 }
 
 // InstanceByID reads an instance, enabled or not.
@@ -71,7 +72,8 @@ func (r instanceByID) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) (f
 	if err != nil || len(rows) == 0 {
 		return found[login.Instance]{}, err
 	}
-	return found[login.Instance]{v: instanceOf(rows[0]), ok: true}, nil
+	inst, err := instanceWithSecret(ctx, r.s, rows[0])
+	return found[login.Instance]{v: inst, ok: err == nil}, err
 }
 
 // UserByName reads the user a name stands for (login.PickUser): the email or the username as it
@@ -143,11 +145,8 @@ func (r peekChallenge) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) (
 		return found[login.Challenge]{}, err
 	}
 	row := rows[0]
-	c, err := r.s.challengeWithCarry(ctx, row.ID, challengeOf(row.AuthProviderID, row.UserID, row.Status), row.Carry)
-	if err != nil {
-		return found[login.Challenge]{}, err
-	}
-	return found[login.Challenge]{v: c, ok: true}, nil
+	ch, err := r.s.challengeOf(ctx, challengeRow{ID: row.ID, Provider: row.AuthProviderID, User: row.UserID, Status: row.Status, Carry: row.Carry})
+	return found[login.Challenge]{v: ch, ok: err == nil}, err
 }
 
 // LookupSession reads the session of a token hash and its user on the primary, so a revoke

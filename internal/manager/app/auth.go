@@ -10,8 +10,11 @@ import (
 	authrest "github.com/lablup/backend.ai/internal/api/rest/auth"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/authplugin"
+	"github.com/lablup/backend.ai/internal/authplugin/ldap"
+	"github.com/lablup/backend.ai/internal/authplugin/webhook"
 	"github.com/lablup/backend.ai/internal/domain/login"
 	"github.com/lablup/backend.ai/internal/domain/loginfailure"
+	ldapclientservice "github.com/lablup/backend.ai/internal/service/ldapclient"
 	loginservice "github.com/lablup/backend.ai/internal/service/login"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	loginstore "github.com/lablup/backend.ai/internal/store/api/login"
@@ -41,7 +44,13 @@ func (s *authSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
-	store, err := loginstore.New(loginstore.Deps{Pools: d.pools, Gate: d.gate, Audit: audit.New(), Positions: d.positions, Carry: carry, TOTPKey: totpKey})
+	providerSecret, err := secretcol.New(d.secrets, schema.AuthProvidersSecret)
+	if err != nil {
+		return err
+	}
+	store, err := loginstore.New(loginstore.Deps{
+		Pools: d.pools, Gate: d.gate, Audit: audit.New(), Positions: d.positions, Carry: carry, TOTPKey: totpKey, ProviderSecret: providerSecret,
+	})
 	if err != nil {
 		return err
 	}
@@ -54,8 +63,10 @@ func (s *authSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
-	if err := authplugin.Register(kinds, &passwordProvider{users: store}); err != nil {
-		return err
+	for _, p := range []authplugin.Provider{&passwordProvider{users: store}, ldap.Provider{Directory: ldapclientservice.New()}, webhook.Provider{}} {
+		if err := authplugin.Register(kinds, p); err != nil {
+			return err
+		}
 	}
 	identities, err := slotOf[*userIdentitySlot](d)
 	if err != nil {
@@ -65,7 +76,7 @@ func (s *authSlot) build(d storeDeps) error {
 	s.options = login.DefaultOptions()
 	s.flow, err = loginservice.New(loginservice.Deps{
 		Store: store, Failures: failureCounter{store: failures}, Methods: loginMethods{registry: kinds, env: env}, Rand: env.Rand, Now: env.Clock.Now,
-		Hasher: userstore.PBKDF2Hasher{}, Identities: identities.store, Options: s.options,
+		Hasher: userstore.PBKDF2Hasher{}, Identities: identityResolver{store: identities.store}, Options: s.options,
 	})
 	return err
 }

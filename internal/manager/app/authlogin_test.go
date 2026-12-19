@@ -5,6 +5,8 @@ import (
 	"crypto/pbkdf2"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/google/uuid"
@@ -14,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/login"
+	"github.com/lablup/backend.ai/internal/domain/useridentity"
 )
 
 type usersByName map[string]login.Facts
@@ -112,5 +115,45 @@ func TestAnInactiveUserIsRejectedWithTheReasonOfTheDomain(t *testing.T) {
 	v, err := m.Authenticate(context.Background(), "off", "pw")
 	if err != nil || v.Failure == nil || v.Failure.Class != login.FailureRejected || v.Failure.Reason != login.ReasonUserInactive {
 		t.Fatalf("verdict = %+v, %v; want a rejection for an inactive user", v, err)
+	}
+}
+
+// fakeResolver answers every Resolve with one result.
+type fakeResolver struct {
+	res useridentity.Result
+	err error
+}
+
+func (f fakeResolver) Resolve(context.Context, useridentity.ResolveInput) (useridentity.Result, error) {
+	return f.res, f.err
+}
+
+func (f fakeResolver) Link(context.Context, useridentity.LinkInput) (useridentity.Result, error) {
+	return f.res, f.err
+}
+
+func TestTheIdentityResolverTellsTheRejectionsAsValues(t *testing.T) {
+	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
+	tests := map[string]struct {
+		res  fakeResolver
+		want login.ResolvedKind
+	}{
+		"a linked user":       {fakeResolver{res: useridentity.Result{Kind: useridentity.KindExisting, UserID: user}}, login.ResolvedUser},
+		"a link to be asked":  {fakeResolver{res: useridentity.Result{Kind: useridentity.KindLinkRequired}}, login.ResolvedLinkRequired},
+		"a denied identity":   {fakeResolver{err: useridentity.ErrDenied}, login.ResolvedDenied},
+		"a conflict":          {fakeResolver{err: useridentity.ErrConflict}, login.ResolvedDenied},
+		"an invalid identity": {fakeResolver{err: fmt.Errorf("%w: the issuer is required", useridentity.ErrInvalidIdentity)}, login.ResolvedDenied},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			got, err := identityResolver{store: tt.res}.Resolve(t.Context(), entity.AuthProviderID{}, login.External{Issuer: "i", Subject: "s"})
+			if err != nil || got.Kind != tt.want {
+				t.Fatalf("Resolve = %+v, %v; want %s", got, err, tt.want)
+			}
+		})
+	}
+	boom := errors.New("the database is down")
+	if _, err := (identityResolver{store: fakeResolver{err: boom}}).Resolve(t.Context(), entity.AuthProviderID{}, login.External{}); !errors.Is(err, boom) {
+		t.Errorf("a failure of the server is %v, want it returned", err)
 	}
 }

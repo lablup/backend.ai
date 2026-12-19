@@ -136,10 +136,9 @@ func (s *fakeStore) IssueChallenge(_ context.Context, c login.NewChallenge) erro
 			delete(s.challenges, k)
 		}
 	}
-	uid := c.UserID
 	s.challenges[string(c.TokenHash)] = challengeRow{
 		start: string(c.StartCookieHash), expires: c.ExpiresAt,
-		c: login.Challenge{Status: c.Status, ProviderID: c.ProviderID, UserID: &uid, Carry: c.Carry},
+		c: login.Challenge{Status: c.Status, ProviderID: c.ProviderID, UserID: c.UserID, Carry: c.Carry},
 	}
 	return nil
 }
@@ -377,10 +376,11 @@ func (f *fakeFailures) Clear(_ context.Context, k loginfailure.Key) error {
 
 // world is a Flow over the fakes with a password instance and users.
 type world struct {
-	flow     *loginservice.Flow
-	store    *fakeStore
-	failures *fakeFailures
-	env      authplugintest.Env
+	flow       *loginservice.Flow
+	store      *fakeStore
+	failures   *fakeFailures
+	env        authplugintest.Env
+	identities *fakeIdentities
 }
 
 const failureLimit = 3
@@ -399,13 +399,14 @@ func newWorld(t *testing.T) *world {
 	store.instances = []login.Instance{{
 		ID: entity.NewID[entity.AuthProviderKind](uuid.Must(uuid.NewV7())), Slug: "password", Name: "Password", Kind: "password", Enabled: true, Settings: settings,
 	}}
+	identities := &fakeIdentities{}
 	flow, err := loginservice.New(loginservice.Deps{
-		Store: store, Failures: failures, Methods: fakeMethods{store: store}, Rand: env.Rand, Now: env.Clock.Now, Hasher: fakeHasher{t}, Options: login.DefaultOptions(),
+		Store: store, Failures: failures, Methods: fakeMethods{store: store}, Rand: env.Rand, Now: env.Clock.Now, Hasher: fakeHasher{t}, Identities: identities, Options: login.DefaultOptions(),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &world{flow: flow, store: store, failures: failures, env: env}
+	return &world{flow: flow, store: store, failures: failures, env: env, identities: identities}
 }
 
 func (w *world) addUser(t *testing.T, name, password string, mod func(*login.Facts)) entity.UserID {
@@ -423,21 +424,32 @@ func (w *world) ctx() context.Context {
 	return requestctx.WithClientIP(context.Background(), testIP())
 }
 
-// fakeMethods opens the password method for the instances of the kind password.
+// externalKind is the kind of the fake external credential method.
+const externalKind = "external"
+
+// fakeMethods opens the password method for the instances of the kind password and the fake
+// external method for the instances of the kind external.
 type fakeMethods struct{ store *fakeStore }
 
-func (fakeMethods) Enabled(kind string) bool { return kind == "password" }
+func (fakeMethods) Enabled(kind string) bool { return kind == "password" || kind == externalKind }
 
 func (m fakeMethods) Open(inst login.Instance) (login.Method, error) {
-	if inst.Kind != "password" {
-		return nil, fmt.Errorf("the kind %q is not registered", inst.Kind)
+	switch inst.Kind {
+	case "password":
+		return fakePassword(m), nil
+	case externalKind:
+		return fakeExternal{}, nil
 	}
-	return fakePassword(m), nil
+	return nil, fmt.Errorf("the kind %q is not registered", inst.Kind)
 }
 
 type fakePassword struct{ store *fakeStore }
 
 func (fakePassword) Form() login.Form { return login.FormCredential }
+
+func (fakePassword) Continue(context.Context, []byte, map[string]string) (login.Verdict, error) {
+	return login.Verdict{Failure: &login.Failure{Class: login.FailureInvalidCredentials}}, nil
+}
 
 func (m fakePassword) Authenticate(ctx context.Context, username, password string) (login.Verdict, error) {
 	f, found, err := m.store.UserByName(ctx, username)
@@ -451,4 +463,80 @@ func (m fakePassword) Authenticate(ctx context.Context, username, password strin
 		return login.Verdict{Failure: &login.Failure{Class: login.FailureRejected, Reason: login.ReasonUserInactive}}, nil
 	}
 	return login.Verdict{Subject: f.ID.String()}, nil
+}
+
+// The names of the fake external method: the name decides the answer.
+const (
+	extOK    = "ext-ok"
+	extInput = "ext-input"
+	extACR   = "ext-acr"
+	extDown  = "ext-down"
+	extDeny  = "ext-deny"
+	extLoop  = "ext-loop"
+	extCode  = "1234"
+)
+
+type fakeExternal struct{}
+
+func (fakeExternal) Form() login.Form { return login.FormCredential }
+
+func extIdentity(name string) *login.External {
+	ext := &login.External{Issuer: "dir", Subject: "sub-" + name, Profile: login.ExternalProfile{Username: name, Email: name + "@example.org", EmailVerified: true}}
+	if name == extACR {
+		ext.ACR = "mfa"
+	}
+	return ext
+}
+
+func (fakeExternal) Authenticate(_ context.Context, username, password string) (login.Verdict, error) {
+	switch {
+	case username == extDown:
+		return login.Verdict{Failure: &login.Failure{Class: login.FailureUnavailable, Err: fmt.Errorf("down")}}, nil
+	case username == extDeny:
+		return login.Verdict{Failure: &login.Failure{Class: login.FailureRejected, Reason: "denied"}}, nil
+	case password != "pw":
+		return login.Verdict{Failure: &login.Failure{Class: login.FailureInvalidCredentials}}, nil
+	case username == extInput || username == extLoop:
+		return login.Verdict{Input: &login.InputRequest{Prompt: "enter the code", Fields: []login.InputField{{Name: "otp", Label: "Code"}}, Carry: []byte("kept")}}, nil
+	}
+	return login.Verdict{External: extIdentity(username)}, nil
+}
+
+func (fakeExternal) Continue(_ context.Context, carry []byte, inputs map[string]string) (login.Verdict, error) {
+	if string(carry) == "kept" && len(inputs) == 1 && inputs["otp"] == "again" {
+		// A method that keeps asking.
+		return login.Verdict{Input: &login.InputRequest{Prompt: "again", Fields: []login.InputField{{Name: "otp", Label: "Code"}}, Carry: []byte("kept")}}, nil
+	}
+	// Only the fields the step asked for reach the method.
+	if string(carry) != "kept" || len(inputs) != 1 || inputs["otp"] != extCode {
+		return login.Verdict{Failure: &login.Failure{Class: login.FailureInvalidCredentials}}, nil
+	}
+	return login.Verdict{External: extIdentity(extInput)}, nil
+}
+
+// fakeIdentities resolves an identity by its subject: the answers are set by the test, and an
+// identity with none is denied.
+type fakeIdentities struct {
+	mu      sync.Mutex
+	answers map[string]login.Resolved
+	seen    []login.External
+}
+
+func (f *fakeIdentities) set(subject string, r login.Resolved) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.answers == nil {
+		f.answers = map[string]login.Resolved{}
+	}
+	f.answers[subject] = r
+}
+
+func (f *fakeIdentities) Resolve(_ context.Context, _ entity.AuthProviderID, ext login.External) (login.Resolved, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.seen = append(f.seen, ext)
+	if r, ok := f.answers[ext.Subject]; ok {
+		return r, nil
+	}
+	return login.Resolved{Kind: login.ResolvedDenied}, nil
 }

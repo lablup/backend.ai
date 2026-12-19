@@ -25,7 +25,26 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 )
 
+// testKey is a key encryption key of the config provider.
 const testKey = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+
+// providerSecretColumn makes the encrypted column of the secret of an instance.
+func providerSecretColumn(t *testing.T) *secretcol.Column {
+	t.Helper()
+	cp, err := secretpool.NewConfigProvider(secretpool.ConfigProviderOptions{ActiveKeyID: "v1", Keys: map[string]string{"v1": testKey}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sp, err := secretpool.NewPool([]secretpool.KeyProvider{cp}, secretpool.ProviderConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	col, err := secretcol.New(sp, schema.AuthProvidersSecret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return col
+}
 
 // columns builds the encrypted columns of the store: the carry of a challenge, tied to its row,
 // and the key of a user.
@@ -54,7 +73,7 @@ func newStore(t *testing.T) (*loginstore.Store, *pgxpool.Pool) {
 	carry, totpKey := columns(t)
 	s, err := loginstore.New(loginstore.Deps{
 		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}),
-		Audit: audit.New(), Positions: writepos.New(), Carry: carry, TOTPKey: totpKey,
+		Audit: audit.New(), Positions: writepos.New(), Carry: carry, TOTPKey: totpKey, ProviderSecret: providerSecretColumn(t),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -239,7 +258,7 @@ func TestAChallengeIsUsedOnceAndOnlyWithItsStartCookie(t *testing.T) {
 	token, start, other := secret(t), secret(t), secret(t)
 	now := time.Now()
 	err := s.IssueChallenge(t.Context(), login.NewChallenge{
-		TokenHash: token, StartCookieHash: start, ProviderID: inst.ID, UserID: user,
+		TokenHash: token, StartCookieHash: start, ProviderID: inst.ID, UserID: &user,
 		Status: login.StatusPasswordChangeRequired, CreatedAt: now, ExpiresAt: now.Add(time.Minute),
 	})
 	if err != nil {
@@ -270,7 +289,7 @@ func TestAnExpiredChallengeIsNotFoundAndIssueKeepsOnePerStartCookie(t *testing.T
 	issue := func(token []byte) {
 		t.Helper()
 		err := s.IssueChallenge(t.Context(), login.NewChallenge{
-			TokenHash: token, StartCookieHash: start, ProviderID: inst.ID, UserID: user,
+			TokenHash: token, StartCookieHash: start, ProviderID: inst.ID, UserID: &user,
 			Status: login.StatusSessionLimit, CreatedAt: now, ExpiresAt: now.Add(time.Minute),
 		})
 		if err != nil {
@@ -484,7 +503,7 @@ func TestNewRequiresWhatTheEnvNeeds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	full := loginstore.Deps{Pools: pools, Gate: gate, Audit: audit.New(), Positions: writepos.New(), Carry: carry, TOTPKey: totpKey}
+	full := loginstore.Deps{Pools: pools, Gate: gate, Audit: audit.New(), Positions: writepos.New(), Carry: carry, TOTPKey: totpKey, ProviderSecret: providerSecretColumn(t)}
 	without := func(mod func(*loginstore.Deps)) loginstore.Deps {
 		d := full
 		mod(&d)
@@ -499,6 +518,7 @@ func TestNewRequiresWhatTheEnvNeeds(t *testing.T) {
 		"a carry not tied":      without(func(d *loginstore.Deps) { d.Carry = plainCarry }),
 		"no key":                without(func(d *loginstore.Deps) { d.TOTPKey = nil }),
 		"a key tied to its row": without(func(d *loginstore.Deps) { d.TOTPKey = boundKey }),
+		"no provider secret":    without(func(d *loginstore.Deps) { d.ProviderSecret = nil }),
 	} {
 		if _, err := loginstore.New(d); err == nil {
 			t.Errorf("%s: New accepted the deps", name)
@@ -533,5 +553,70 @@ func TestAUserWhoHasNotVerifiedTheEmailMayNotLogIn(t *testing.T) {
 	cred, ok, err := s.LookupSession(t.Context(), token)
 	if err != nil || !ok || cred.Valid(now, login.DefaultSessionIdleLimit) {
 		t.Errorf("cred = %+v, %v, %v; the session of an unverified user must not be valid", cred, ok, err)
+	}
+}
+
+// A challenge of an input step has no user and keeps its carry encrypted for its row.
+func TestAChallengeOfAnInputStepKeepsItsCarryEncryptedAndHasNoUser(t *testing.T) {
+	s, pool := newStore(t)
+	inst := provider(t, s)
+	token, start := secret(t), secret(t)
+	now := time.Now()
+	carry := []byte(`{"v":1,"username":"lara","method":"a2VwdA=="}`)
+	err := s.IssueChallenge(t.Context(), login.NewChallenge{
+		TokenHash: token, StartCookieHash: start, ProviderID: inst.ID, Status: login.StatusInputRequired, Carry: carry, CreatedAt: now, ExpiresAt: now.Add(time.Minute),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stored string
+	if err := pool.QueryRow(t.Context(), `SELECT carry FROM login_challenges WHERE token_hash = $1`, token).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(stored, "lara") || !strings.HasPrefix(stored, "bai-enc:") {
+		t.Errorf("the stored carry is not encrypted: %q", stored)
+	}
+	ref := login.ChallengeRef{TokenHash: token, StartCookieHash: start}
+	peeked, ok, err := s.PeekChallenge(t.Context(), ref, now)
+	if err != nil || !ok || peeked.UserID != nil || string(peeked.Carry) != string(carry) || peeked.Status != login.StatusInputRequired {
+		t.Fatalf("peek = %+v, %v, %v", peeked, ok, err)
+	}
+	next := secret(t)
+	re, ok, err := s.ReissueChallenge(t.Context(), login.Reissue{StartCookieHash: start, NewTokenHash: next, ExpiresAt: now.Add(2 * time.Minute)}, now)
+	if err != nil || !ok || string(re.Carry) != string(carry) {
+		t.Fatalf("reissue = %+v, %v, %v", re, ok, err)
+	}
+	used, ok, err := s.ConsumeChallenge(t.Context(), login.ChallengeRef{TokenHash: next, StartCookieHash: start}, now)
+	if err != nil || !ok || string(used.Carry) != string(carry) {
+		t.Fatalf("consume = %+v, %v, %v", used, ok, err)
+	}
+}
+
+// The read of one instance decrypts its secret and the list does not read it.
+func TestTheReadOfOneInstanceHasItsSecretDecrypted(t *testing.T) {
+	s, pool := newStore(t)
+	providerSecret := providerSecretColumn(t)
+	stored, err := providerSecret.Encrypt(t.Context(), `{"bind_password":"s3cret"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	slug := "ldap-" + unique()
+	exec(t, pool, `INSERT INTO auth_providers (slug, kind, name, rank, settings, secret) VALUES ($1, 'ldap', 'Directory', 50, '{}', $2)`, slug, stored)
+	inst, ok, err := s.InstanceBySlug(t.Context(), slug)
+	if err != nil || !ok || string(inst.Secret) != `{"bind_password":"s3cret"}` {
+		t.Fatalf("InstanceBySlug = %+v, %v, %v", inst, ok, err)
+	}
+	byID, ok, err := s.InstanceByID(t.Context(), inst.ID)
+	if err != nil || !ok || string(byID.Secret) != string(inst.Secret) {
+		t.Fatalf("InstanceByID = %+v, %v, %v", byID, ok, err)
+	}
+	list, err := s.Instances(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range list {
+		if l.Secret != nil {
+			t.Errorf("the list carries the secret of %s", l.Slug)
+		}
 	}
 }

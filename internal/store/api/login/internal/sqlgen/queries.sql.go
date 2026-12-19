@@ -52,7 +52,7 @@ func (q *Queries) ClearLoginUserTOTP(ctx context.Context, db DBTX, id entity.Use
 const consumeLoginChallenge = `-- name: ConsumeLoginChallenge :many
 DELETE FROM login_challenges
 WHERE token_hash = $1 AND start_cookie_hash = $2 AND expires_at > $3
-RETURNING auth_provider_id, user_id, status
+RETURNING id, auth_provider_id, user_id, status, carry
 `
 
 type ConsumeLoginChallengeParams struct {
@@ -62,9 +62,11 @@ type ConsumeLoginChallengeParams struct {
 }
 
 type ConsumeLoginChallengeRow struct {
+	ID             uuid.UUID
 	AuthProviderID entity.AuthProviderID
 	UserID         *entity.UserID
 	Status         string
+	Carry          pgtype.Text
 }
 
 func (q *Queries) ConsumeLoginChallenge(ctx context.Context, db DBTX, arg ConsumeLoginChallengeParams) ([]ConsumeLoginChallengeRow, error) {
@@ -76,7 +78,13 @@ func (q *Queries) ConsumeLoginChallenge(ctx context.Context, db DBTX, arg Consum
 	items := []ConsumeLoginChallengeRow{}
 	for rows.Next() {
 		var i ConsumeLoginChallengeRow
-		if err := rows.Scan(&i.AuthProviderID, &i.UserID, &i.Status); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.AuthProviderID,
+			&i.UserID,
+			&i.Status,
+			&i.Carry,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -559,7 +567,7 @@ func (q *Queries) LockLoginUserTOTP(ctx context.Context, db DBTX, id entity.User
 }
 
 const lookupAuthProviderByID = `-- name: LookupAuthProviderByID :many
-SELECT id, slug, name, kind, enabled, require_second_factor, allowed_acrs, email_domains, settings
+SELECT id, slug, name, kind, enabled, require_second_factor, allowed_acrs, email_domains, settings, secret
 FROM auth_providers
 WHERE id = $1
 `
@@ -574,6 +582,7 @@ type LookupAuthProviderByIDRow struct {
 	AllowedAcrs         []string
 	EmailDomains        []string
 	Settings            entityext.Settings
+	Secret              pgtype.Text
 }
 
 func (q *Queries) LookupAuthProviderByID(ctx context.Context, db DBTX, id entity.AuthProviderID) ([]LookupAuthProviderByIDRow, error) {
@@ -595,6 +604,7 @@ func (q *Queries) LookupAuthProviderByID(ctx context.Context, db DBTX, id entity
 			&i.AllowedAcrs,
 			&i.EmailDomains,
 			&i.Settings,
+			&i.Secret,
 		); err != nil {
 			return nil, err
 		}
@@ -607,7 +617,7 @@ func (q *Queries) LookupAuthProviderByID(ctx context.Context, db DBTX, id entity
 }
 
 const lookupAuthProviderBySlug = `-- name: LookupAuthProviderBySlug :many
-SELECT id, slug, name, kind, enabled, require_second_factor, allowed_acrs, email_domains, settings
+SELECT id, slug, name, kind, enabled, require_second_factor, allowed_acrs, email_domains, settings, secret
 FROM auth_providers
 WHERE slug = $1
 `
@@ -622,6 +632,7 @@ type LookupAuthProviderBySlugRow struct {
 	AllowedAcrs         []string
 	EmailDomains        []string
 	Settings            entityext.Settings
+	Secret              pgtype.Text
 }
 
 func (q *Queries) LookupAuthProviderBySlug(ctx context.Context, db DBTX, slug string) ([]LookupAuthProviderBySlugRow, error) {
@@ -643,6 +654,7 @@ func (q *Queries) LookupAuthProviderBySlug(ctx context.Context, db DBTX, slug st
 			&i.AllowedAcrs,
 			&i.EmailDomains,
 			&i.Settings,
+			&i.Secret,
 		); err != nil {
 			return nil, err
 		}
