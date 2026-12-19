@@ -2,6 +2,7 @@ package loginstore
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -12,7 +13,8 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 )
 
-// Instances lists the instances that are enabled, in the order of their rank.
+// Instances lists the instances that are enabled, in the order of their rank. An instance whose
+// secret is not decrypted is left out with a warning.
 func (s *Store) Instances(ctx context.Context) ([]login.Instance, error) {
 	return read(ctx, s, "list the instances", listInstances{s: s})
 }
@@ -29,7 +31,13 @@ func (r listInstances) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) (
 	}
 	out := make([]login.Instance, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, instanceOf(row))
+		inst, err := instanceOf(ctx, r.s.providerSecret, row)
+		if err != nil {
+			// One instance whose secret is not read must not take the login screen down.
+			slog.WarnContext(ctx, "an instance is left out of the list: its secret is not decrypted", "slug", row.Slug, "error", err)
+			continue
+		}
+		out = append(out, inst)
 	}
 	return out, nil
 }
@@ -51,8 +59,11 @@ func (r instanceBySlug) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) 
 	if err != nil || len(rows) == 0 {
 		return found[login.Instance]{}, err
 	}
-	inst, err := instanceWithSecret(ctx, r.s, rows[0])
-	return found[login.Instance]{v: inst, ok: err == nil}, err
+	inst, err := instanceOf(ctx, r.s.providerSecret, rows[0])
+	if err != nil {
+		return found[login.Instance]{}, err
+	}
+	return found[login.Instance]{v: inst, ok: true}, nil
 }
 
 // InstanceByID reads an instance, enabled or not.
@@ -72,8 +83,11 @@ func (r instanceByID) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) (f
 	if err != nil || len(rows) == 0 {
 		return found[login.Instance]{}, err
 	}
-	inst, err := instanceWithSecret(ctx, r.s, rows[0])
-	return found[login.Instance]{v: inst, ok: err == nil}, err
+	inst, err := instanceOf(ctx, r.s.providerSecret, rows[0])
+	if err != nil {
+		return found[login.Instance]{}, err
+	}
+	return found[login.Instance]{v: inst, ok: true}, nil
 }
 
 // UserByName reads the user a name stands for (login.PickUser): the email or the username as it

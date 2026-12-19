@@ -76,6 +76,10 @@ type storeDeps struct {
 	storageProxies *vfolderservice.Registry
 	// publicURL is the public address of the API server, empty when not configured.
 	publicURL string
+	// webOrigins are the origins of the WebUI a login may return to, and webDefault is the address
+	// it returns to when the request names none (empty is `/`).
+	webOrigins []string
+	webDefault string
 	// domain, history and entityExt are set by newStores before the slots are built.
 	domain    *domainstore.Store
 	history   *historystore.Store

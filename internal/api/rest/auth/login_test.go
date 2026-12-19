@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -34,6 +35,13 @@ type fakeOps struct {
 	gotCode     string
 	gotPassword *string
 	gotCalls    []string
+	// The redirect operations.
+	started    login.RedirectStarted
+	callback   login.CallbackResult
+	gotRedir   login.RedirectInput
+	gotCall    login.CallbackInput
+	gotSlug    string
+	gotBackFrm url.Values
 }
 
 func (f *fakeOps) LoginOptions(context.Context) ([]login.Option, error) { return f.options, f.err }
@@ -79,6 +87,21 @@ func (f *fakeOps) DisableTOTP(_ context.Context, code string) error {
 func (f *fakeOps) Logout(_ context.Context, session string) (string, error) {
 	f.gotSess = session
 	return f.logout, f.err
+}
+
+func (f *fakeOps) StartRedirect(_ context.Context, in login.RedirectInput) (login.RedirectStarted, error) {
+	f.gotRedir = in
+	return f.started, f.err
+}
+
+func (f *fakeOps) Callback(_ context.Context, in login.CallbackInput) (login.CallbackResult, error) {
+	f.gotCall = in
+	return f.callback, f.err
+}
+
+func (f *fakeOps) BackchannelLogout(_ context.Context, slug string, form url.Values) error {
+	f.gotSlug, f.gotBackFrm = slug, form
+	return f.err
 }
 
 func post(ops *fakeOps, path, body string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
@@ -309,5 +332,34 @@ func TestTheTOTPRoutesCallTheOpsOfTheActingUser(t *testing.T) {
 	ops = &fakeOps{err: errcode.NewSystem(login.ErrorDomain, errcode.Update, errcode.Conflict)}
 	if rec = post(ops, "/totp/activate", `{"code":"123456"}`); rec.Code != http.StatusConflict {
 		t.Errorf("a refused activation: status = %d", rec.Code)
+	}
+}
+
+func TestALinkStepAnswersTheExternalAccount(t *testing.T) {
+	name := "alice"
+	ops := &fakeOps{result: login.Result{Step: login.Step{Status: login.StatusLinkRequired, Challenge: "c1", Link: &login.Link{Issuer: "https://idp.example", AccountName: &name}}}}
+	rec := post(ops, "/login/continue", `{"challenge":"c0","confirm_link":true}`, &http.Cookie{Name: authrest.StartCookieName, Value: "s"})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body)
+	}
+	if ops.gotCont.ConfirmLink == nil || !*ops.gotCont.ConfirmLink {
+		t.Errorf("confirm_link = %v", ops.gotCont.ConfirmLink)
+	}
+	var step struct {
+		Link struct {
+			Issuer      string  `json:"issuer"`
+			AccountName *string `json:"account_name"`
+		} `json:"link"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &step); err != nil || step.Link.Issuer != "https://idp.example" || step.Link.AccountName == nil || *step.Link.AccountName != "alice" {
+		t.Errorf("body = %s, %v", rec.Body, err)
+	}
+}
+
+func TestALoginWithAChallengeGivesTheOperationTheStartCookie(t *testing.T) {
+	ops := &fakeOps{result: login.Result{Step: login.Step{Status: login.StatusLinkRequired, Challenge: "c2"}}}
+	rec := post(ops, "/login", `{"slug":"password","username":"bob","password":"secret","challenge":"c1"}`, &http.Cookie{Name: authrest.StartCookieName, Value: "start-value"})
+	if rec.Code != http.StatusOK || ops.gotInput.Challenge != "c1" || ops.gotInput.Start != "start-value" {
+		t.Errorf("status = %d, input = %+v", rec.Code, ops.gotInput)
 	}
 }

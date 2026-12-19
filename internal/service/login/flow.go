@@ -30,10 +30,11 @@ type Deps struct {
 	Now  func() time.Time
 	// Hasher makes the hash of a new password.
 	Hasher user.PasswordHasher
-	// Identities links the external identity of a credential method of another kind than
-	// password to a user.
+	// Identities links the external identity of a credential or redirect method to a user.
 	Identities Identities
 	Options    login.Options
+	// Redirect holds the addresses of the redirect logins.
+	Redirect login.RedirectOptions
 }
 
 // Flow is the login of core. Build it with New.
@@ -113,6 +114,12 @@ type attempt struct {
 	startHash []byte
 	// inputSteps is how many input_required steps the login has taken before this request.
 	inputSteps int
+	// link is the first link_required step of a login that logs in to link an external account.
+	link *linkStep
+	// session is what the IdP gave a redirect login: its session keeps it. Zero for a credential login.
+	session login.ExternalSession
+	// redirect is true for a login that came back from the IdP.
+	redirect bool
 }
 
 // local reports whether the entered name is the name of a user of the database: the built-in
@@ -129,8 +136,9 @@ func loginKeyOf(ctx context.Context, inst login.Instance, username string) login
 // answer to a name that is no user, a wrong password and an instance that does not exist is the same.
 func (f *Flow) Login(ctx context.Context, in login.Input) (login.Result, error) {
 	const op = errcode.Create
-	if in.Challenge != "" {
-		return login.Result{}, errcode.NewSystem(login.ErrorDomain, op, errcode.InvalidInput).WithMsg("this login takes no challenge")
+	link, err := f.linkStep(ctx, in)
+	if err != nil {
+		return login.Result{}, err
 	}
 	if strings.ContainsRune(in.Slug, 0) {
 		// The database holds no NUL character: such a slug names no instance.
@@ -150,7 +158,7 @@ func (f *Flow) Login(ctx context.Context, in login.Input) (login.Result, error) 
 		login.SpendPasswordCheck(in.Password)
 		return login.Result{}, login.Unauthorized(op)
 	}
-	a := attempt{inst: inst, username: in.Username, key: loginKeyOf(ctx, inst, in.Username)}
+	a := attempt{inst: inst, username: in.Username, key: loginKeyOf(ctx, inst, in.Username), link: link}
 	blocked, err := f.d.Failures.Blocked(ctx, a.key)
 	if err != nil {
 		return login.Result{}, internal(op, err)
@@ -180,6 +188,9 @@ func (f *Flow) answered(ctx context.Context, a attempt, verdict login.Verdict) (
 	case verdict.Failure != nil:
 		return login.Result{}, f.credentialError(ctx, a, *verdict.Failure)
 	case verdict.Input != nil:
+		if a.link != nil {
+			return login.Result{}, errcode.NewSystem(login.ErrorDomain, errcode.Create, errcode.InvalidInput).WithMsg("the login to link an external account takes a credential that asks for no more input")
+		}
 		return f.inputRequired(ctx, a, *verdict.Input)
 	case verdict.External != nil:
 		return f.external(ctx, a, *verdict.External)
@@ -275,7 +286,9 @@ func (f *Flow) writeHistory(ctx context.Context, h login.History) {
 // the subject names, the policy of the instance and the steps that follow.
 //
 // acr is the authentication context class the IdP reported, empty for a method that has none (the
-// password): a class in the allow list of the instance skips the second factor.
+// password): a class in the allow list of the instance skips the second factor. A login that
+// logs in to link an external account (a.link) goes to its own second factor step, which is that
+// of the instance of the external account.
 func (f *Flow) verified(ctx context.Context, a attempt, subject, acr string) (login.Result, error) {
 	const op = errcode.Create
 	id, err := entity.ParseID[entity.UserKind](subject)
@@ -309,7 +322,10 @@ func (f *Flow) proceed(ctx context.Context, a attempt, facts login.Facts, acr st
 	if err := f.d.Failures.Clear(ctx, a.key); err != nil {
 		slog.WarnContext(ctx, "clear the failure count of a login", "error", err)
 	}
-	p := pending{op: op, inst: a.inst, facts: facts, startHash: a.startHash}
+	if a.link != nil {
+		return f.askLinkConfirmation(ctx, facts, *a.link)
+	}
+	p := pending{op: op, inst: a.inst, facts: facts, startHash: a.startHash, external: a.session, redirect: a.redirect}
 	switch facts.SecondFactor(a.inst, acr) {
 	case login.SecondFactorVerify:
 		return f.secondFactorStep(ctx, p, login.StatusSecondFactorRequired)
@@ -336,6 +352,12 @@ type pending struct {
 	// input is the step of StatusInputRequired: no user is known yet, and the challenge keeps
 	// what the method needs to go on.
 	input *inputStep
+	// external is what the IdP gave a redirect login: its session keeps it.
+	external login.ExternalSession
+	// redirect is true for a login that came back from the IdP.
+	redirect bool
+	// link is the external account a link_required step waits to link.
+	link *login.PendingLink
 }
 
 // inputStep is what the challenge of StatusInputRequired keeps.
@@ -361,7 +383,7 @@ func (f *Flow) advance(ctx context.Context, p pending) (login.Result, error) {
 	c := login.Completion{
 		UserID: p.facts.ID, ProviderID: p.inst.ID, Now: now,
 		SessionTokenHash: session.Hash, SessionExpiresAt: now.Add(f.d.Options.SessionLifetime),
-		ClientIP: clientIPPtr(ctx), EndSessionIDs: p.endSessions,
+		ClientIP: clientIPPtr(ctx), EndSessionIDs: p.endSessions, External: p.external,
 	}
 	if p.newPassword != nil {
 		hash, err := f.d.Hasher.Hash(*p.newPassword)
@@ -396,6 +418,10 @@ func (f *Flow) noLoginAllowed(ctx context.Context, p pending) error {
 		UserID: p.facts.ID, DomainID: p.facts.DomainID, Result: login.HistoryRejectedByPolicy,
 		FailReason: "the limit of concurrent logins is 0", ClientIP: clientIPPtr(ctx),
 	})
+	if p.redirect {
+		// The callback answers 403 for a login that is refused: the contract declares no 409.
+		return errcode.NewSystem(login.ErrorDomain, p.op, errcode.Forbidden).WithMsg("the user may not have a login session: the limit of concurrent logins is 0")
+	}
 	return errcode.NewSystem(login.ErrorDomain, p.op, errcode.Conflict).WithMsg("the user may not have a login session: the limit of concurrent logins is 0")
 }
 
@@ -427,15 +453,18 @@ func (f *Flow) stepResult(ctx context.Context, p pending, st stepSpec) (login.Re
 	}
 	expires := now.Add(f.d.Options.ChallengeTTL)
 	nc := login.NewChallenge{
-		TokenHash: challenge.Hash, StartCookieHash: startHash, ProviderID: p.inst.ID, Status: st.status, Carry: st.carry, CreatedAt: now, ExpiresAt: expires,
+		TokenHash: challenge.Hash, StartCookieHash: startHash, ProviderID: p.inst.ID, Status: st.status, Carry: st.carry,
+		CreatedAt: now, ExpiresAt: expires, External: p.external, Link: p.link,
 	}
-	step := login.Step{Status: st.status, Challenge: challenge.Value, ExpiresAt: &expires, Sessions: st.sessions}
-	if p.input == nil {
-		user := p.facts.ID
-		nc.UserID = &user
-	} else {
+	step := login.Step{Status: st.status, Challenge: challenge.Value, ExpiresAt: &expires, Sessions: st.sessions, Link: linkOf(p.link)}
+	switch {
+	case p.input != nil:
 		nc.Carry = p.input.carry
 		step.Prompt, step.Fields = p.input.prompt, p.input.fields
+	case p.facts.ID != (entity.UserID{}):
+		// The first link_required step has no account bound yet.
+		user := p.facts.ID
+		nc.UserID = &user
 	}
 	if err := f.d.Store.IssueChallenge(ctx, nc); err != nil {
 		return login.Result{}, internal(p.op, err)

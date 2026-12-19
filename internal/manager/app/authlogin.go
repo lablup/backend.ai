@@ -2,8 +2,11 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"sync"
 
 	"github.com/lablup/backend.ai/internal/authplugin"
 	authclassify "github.com/lablup/backend.ai/internal/authplugin/classify"
@@ -33,6 +36,41 @@ func loginForms(f authplugin.Form) (login.Form, bool) {
 type loginMethods struct {
 	registry *authplugin.Registry
 	env      authplugin.Env
+	// cache keeps an opened method for each instance, so the state of a plugin (the discovery
+	// document, the keys, the logout tokens seen) outlives a request. Nil opens a method each call.
+	cache *methodCache
+}
+
+// methodCache holds the opened method of each instance with the fingerprint of the configuration
+// it was opened from. An instance whose settings or secret changed is opened again. It has one
+// entry per instance that was opened: the instances are a few rows an operator adds, and the entry
+// of a deleted instance stays until the process restarts.
+type methodCache struct {
+	mu      sync.Mutex
+	methods map[entity.AuthProviderID]cachedMethod
+}
+
+type cachedMethod struct {
+	fingerprint [sha256.Size]byte
+	method      login.Method
+}
+
+func newMethodCache() *methodCache {
+	return &methodCache{methods: map[entity.AuthProviderID]cachedMethod{}}
+}
+
+// fingerprintOf is the hash of what the method is configured from.
+func fingerprintOf(inst login.Instance) [sha256.Size]byte {
+	h := sha256.New()
+	for _, part := range [][]byte{[]byte(inst.Kind), []byte(inst.Slug), inst.Settings.JSON(), inst.Secret} {
+		var n [8]byte
+		binary.BigEndian.PutUint64(n[:], uint64(len(part)))
+		h.Write(n[:])
+		h.Write(part)
+	}
+	var out [sha256.Size]byte
+	copy(out[:], h.Sum(nil))
+	return out
 }
 
 // Enabled reports whether the kind is registered and enabled.
@@ -40,8 +78,28 @@ func (m loginMethods) Enabled(kind string) bool {
 	return m.registry.Enabled(entityext.Name(kind))
 }
 
-// Open configures the plugin of the instance.
+// Open returns the method of the instance: the one opened before when its configuration is
+// unchanged, else a new one.
 func (m loginMethods) Open(inst login.Instance) (login.Method, error) {
+	if m.cache == nil {
+		return m.open(inst)
+	}
+	fp := fingerprintOf(inst)
+	m.cache.mu.Lock()
+	defer m.cache.mu.Unlock()
+	if c, ok := m.cache.methods[inst.ID]; ok && c.fingerprint == fp {
+		return c.method, nil
+	}
+	method, err := m.open(inst)
+	if err != nil {
+		return nil, err
+	}
+	m.cache.methods[inst.ID] = cachedMethod{fingerprint: fp, method: method}
+	return method, nil
+}
+
+// open configures the plugin of the instance.
+func (m loginMethods) open(inst login.Instance) (login.Method, error) {
 	ext, ok := m.registry.Get(entityext.Name(inst.Kind))
 	if !ok {
 		return nil, fmt.Errorf("the kind %q of the instance %q is not registered", inst.Kind, inst.Slug)
@@ -58,7 +116,23 @@ func (m loginMethods) Open(inst login.Instance) (login.Method, error) {
 	if !ok {
 		return nil, fmt.Errorf("the method of the instance %q has the form %q, which the login does not know", inst.Slug, form)
 	}
-	return loginMethod{method: method, form: known, builtin: inst.Kind == authprovider.BuiltinPasswordKind}, nil
+	base := loginMethod{method: method, form: known, builtin: inst.Kind == authprovider.BuiltinPasswordKind}
+	rm, ok := method.(authplugin.RedirectMethod)
+	if !ok {
+		return base, nil
+	}
+	redirect := redirectMethod{loginMethod: base, redirect: rm}
+	logout, hasLogout := method.(authplugin.Logouter)
+	back, hasBack := method.(authplugin.BackchannelLogouter)
+	switch {
+	case hasLogout && hasBack:
+		return redirectBoth{redirectMethod: redirect, logouter: logouter{logout}, backchannel: backchannel{back}}, nil
+	case hasLogout:
+		return redirectLogout{redirectMethod: redirect, logouter: logouter{logout}}, nil
+	case hasBack:
+		return redirectBackchannel{redirectMethod: redirect, backchannel: backchannel{back}}, nil
+	}
+	return redirect, nil
 }
 
 type loginMethod struct {
@@ -102,9 +176,20 @@ func (m loginMethod) verdict(assertion authplugin.Assertion, err error) (login.V
 		}
 		return login.Verdict{External: externalOf(assertion)}, nil
 	}
+	if need, ok := authclassify.AsInputRequired(err); ok {
+		return login.Verdict{Input: inputRequestOf(need)}, nil
+	}
+	failure, err := failureOf(err)
+	return login.Verdict{Failure: failure}, err
+}
+
+// failureOf tells the error of a plugin: the failures a login answers (a credential that does
+// not verify, a rejected account, a method that cannot be reached) are a Failure, and any other
+// error is an error of the server.
+func failureOf(err error) (*login.Failure, error) {
 	switch class := authclassify.Classify(err); class {
 	case authclassify.ClassInvalidCredentials:
-		return login.Verdict{Failure: &login.Failure{Class: login.FailureInvalidCredentials}}, nil
+		return &login.Failure{Class: login.FailureInvalidCredentials}, nil
 	case authclassify.ClassRejected:
 		failure := &login.Failure{Class: login.FailureRejected}
 		if rej, ok := authclassify.AsRejected(err); ok {
@@ -113,16 +198,13 @@ func (m loginMethod) verdict(assertion authplugin.Assertion, err error) (login.V
 				failure.Reason = login.ReasonUserInactive
 			}
 		}
-		return login.Verdict{Failure: failure}, nil
+		return failure, nil
 	case authclassify.ClassUnavailable:
-		return login.Verdict{Failure: &login.Failure{Class: login.FailureUnavailable, Err: err}}, nil
-	case authclassify.ClassInputRequired:
-		need, _ := authclassify.AsInputRequired(err)
-		return login.Verdict{Input: inputRequestOf(need)}, nil
-	case authclassify.ClassRevoked, authclassify.ClassUndecided, authclassify.ClassOther:
-		return login.Verdict{}, fmt.Errorf("the credential method failed (%s): %w", class, err)
+		return &login.Failure{Class: login.FailureUnavailable, Err: err}, nil
+	case authclassify.ClassInputRequired, authclassify.ClassRevoked, authclassify.ClassUndecided, authclassify.ClassOther:
+		return nil, fmt.Errorf("the login method failed (%s): %w", class, err)
 	}
-	return login.Verdict{}, err
+	return nil, err
 }
 
 func externalOf(a authplugin.Assertion) *login.External {
@@ -153,7 +235,7 @@ func (r identityResolver) Resolve(ctx context.Context, provider entity.AuthProvi
 		if res.Kind == useridentity.KindLinkRequired {
 			return login.Resolved{Kind: login.ResolvedLinkRequired}, nil
 		}
-		return login.Resolved{Kind: login.ResolvedUser, UserID: res.UserID}, nil
+		return login.Resolved{Kind: login.ResolvedUser, UserID: res.UserID, Linked: res.Kind == useridentity.KindLinked}, nil
 	}
 	var userErr *useridentity.UserError
 	switch {
@@ -164,6 +246,18 @@ func (r identityResolver) Resolve(ctx context.Context, provider entity.AuthProvi
 		return login.Resolved{Kind: login.ResolvedApprovalPending, UserID: userErr.UserID}, nil
 	case errors.As(err, &userErr) && errors.Is(err, useridentity.ErrInactive):
 		return login.Resolved{Kind: login.ResolvedInactive, UserID: userErr.UserID}, nil
+	}
+	return login.Resolved{}, err
+}
+
+// Link links the identity to the user that logged in to its existing account again.
+func (r identityResolver) Link(ctx context.Context, provider entity.AuthProviderID, ext login.External, user entity.UserID) (login.Resolved, error) {
+	_, err := r.store.Link(ctx, useridentity.LinkInput{Provider: provider, Identity: identityOf(ext), User: user})
+	if err == nil {
+		return login.Resolved{Kind: login.ResolvedUser, UserID: user}, nil
+	}
+	if errors.Is(err, useridentity.ErrDenied) || errors.Is(err, useridentity.ErrConflict) || errors.Is(err, useridentity.ErrInvalidIdentity) {
+		return login.Resolved{Kind: login.ResolvedDenied}, nil
 	}
 	return login.Resolved{}, err
 }

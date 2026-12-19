@@ -92,6 +92,9 @@ type Completed struct {
 	metrics           metricpresetservice.MetricStore
 	storageProxies    *vfolderservice.Registry
 	publicURL         string
+	// webOrigins and webDefault are the addresses a login returns to.
+	webOrigins []string
+	webDefault string
 }
 
 // Complete fills the defaults and validates the options.
@@ -178,7 +181,28 @@ func (o Options) Complete() (Completed, error) {
 		metrics:           metrics,
 		storageProxies:    proxies,
 		publicURL:         publicURL,
+		webOrigins:        webOrigins(publicURL, o.TrustedOrigins),
+		webDefault:        webDefault(o.TrustedOrigins),
 	}, nil
+}
+
+// webOrigins are the origins a login may return to: the public address of the API server, which
+// serves the WebUI when no other host does, and the trusted origins.
+func webOrigins(publicURL string, trusted []string) []string {
+	var out []string
+	if publicURL != "" {
+		out = append(out, publicURL)
+	}
+	return append(out, trusted...)
+}
+
+// webDefault is the address a login returns to when the request names none: the first trusted
+// origin, where the WebUI is served from another host, else the root of the API server's host.
+func webDefault(trusted []string) string {
+	if len(trusted) == 0 {
+		return ""
+	}
+	return trusted[0] + "/"
 }
 
 // Server is the manager: the connection pools and an HTTP server.
@@ -221,6 +245,9 @@ type Server struct {
 	storageProxies *vfolderservice.Registry
 	// publicURL is the public address of the API server, empty when not configured.
 	publicURL string
+	// webOrigins and webDefault are the addresses a login returns to.
+	webOrigins []string
+	webDefault string
 
 	mu      sync.Mutex
 	ln      net.Listener
@@ -253,6 +280,8 @@ func New(ctx context.Context, c Completed) (*Server, error) {
 		registry:          containerregistryservice.New(containerregistryservice.Options{}),
 		storageProxies:    c.storageProxies,
 		publicURL:         c.publicURL,
+		webOrigins:        c.webOrigins,
+		webDefault:        c.webDefault,
 		http:              &http.Server{ReadHeaderTimeout: c.readHeaderTimeout},
 		addr:              c.listenAddr,
 	}, nil
@@ -310,6 +339,8 @@ func (s *Server) Start(ctx context.Context) error {
 		storageProxies: s.storageProxies,
 		registry:       s.registry,
 		publicURL:      s.publicURL,
+		webOrigins:     s.webOrigins,
+		webDefault:     s.webDefault,
 	})
 	if err != nil {
 		return fmt.Errorf("build the stores: %w", err)

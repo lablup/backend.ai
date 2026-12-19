@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 
+	"github.com/lablup/backend.ai/internal/authplugin"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 )
@@ -85,3 +86,6 @@ type KeyIO struct {
 func RunStorageProxyKey(ctx context.Context, args []string, p KeyIO) int {
 	return runStorageProxyKey(ctx, args, keyProcess{getenv: p.Getenv, stdout: p.Stdout, stderr: p.Stderr})
 }
+
+// RecheckKinds is recheckKinds for the tests.
+func RecheckKinds() (*authplugin.Registry, error) { return recheckKinds() }

@@ -25,19 +25,28 @@ type value struct {
 	w http.ResponseWriter
 }
 
+// MaxBody is the most a request body may hold. The requests of the login (the JSON of a step, the
+// form of a callback or of a back-channel logout) are small.
+const MaxBody = 64 << 10
+
 // Middleware puts the request and the response writer in the context of the request. The
 // handler reads them with Cookie, Query and PostForm and sets cookies with SetCookie before it
 // returns its response object.
 func Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), key{}, value{r: r, w: w})))
+		r.Body = http.MaxBytesReader(w, r.Body, MaxBody)
+		// The value holds the request the handler gets, not the one before WithContext: the
+		// generated code parses the form on that request, and PostForm reads what it parsed.
+		v := &value{w: w}
+		v.r = r.WithContext(context.WithValue(r.Context(), key{}, v))
+		next.ServeHTTP(w, v.r)
 	})
 }
 
-func from(ctx context.Context) (value, error) {
-	v, ok := ctx.Value(key{}).(value)
+func from(ctx context.Context) (*value, error) {
+	v, ok := ctx.Value(key{}).(*value)
 	if !ok {
-		return value{}, ErrNoRequest
+		return nil, ErrNoRequest
 	}
 	return v, nil
 }

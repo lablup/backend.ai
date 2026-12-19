@@ -142,7 +142,7 @@ func (w *resolveWrite) create(ctx context.Context, tx pgx.Tx, p useridentity.Pro
 	if taken {
 		return outcome{}, useridentity.ErrConflict
 	}
-	u, err := s.users.CreateLoginUser(ctx, tx, createInput(p, id, nu))
+	u, err := s.users.CreateLoginUser(ctx, tx, createInput(p, nu))
 	if err != nil {
 		return outcome{}, refused(err)
 	}
@@ -176,7 +176,7 @@ func refused(err error) error {
 }
 
 // createInput is the input of the creation of an administrator with the values of the template.
-func createInput(p useridentity.Provider, id useridentity.Identity, nu useridentity.NewUser) user.CreateInput {
+func createInput(p useridentity.Provider, nu useridentity.NewUser) user.CreateInput {
 	in := user.CreateInput{
 		DomainID:         *p.Template.DomainID,
 		Email:            nu.Email,

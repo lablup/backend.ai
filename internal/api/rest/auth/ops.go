@@ -2,6 +2,7 @@ package authrest
 
 import (
 	"context"
+	"net/url"
 
 	"github.com/lablup/backend.ai/internal/domain/login"
 )
@@ -21,6 +22,13 @@ type Ops interface {
 	Continue(ctx context.Context, in login.ContinueInput, start string) (login.Result, error)
 	// State reissues the challenge of the login of the login-start cookie.
 	State(ctx context.Context, start string) (login.Result, error)
+	// StartRedirect makes the redirect of a login with a redirect method and the login-start cookie.
+	StartRedirect(ctx context.Context, in login.RedirectInput) (login.RedirectStarted, error)
+	// Callback takes the callback of the IdP of a redirect method with the login-start cookie.
+	Callback(ctx context.Context, in login.CallbackInput) (login.CallbackResult, error)
+	// BackchannelLogout takes the logout call of the IdP of a redirect method: form is the raw
+	// form of the request.
+	BackchannelLogout(ctx context.Context, slug string, form url.Values) error
 	// Logout revokes the login session of the session cookie. It returns the address that ends
 	// the session at the IdP, empty when there is none.
 	Logout(ctx context.Context, session string) (string, error)

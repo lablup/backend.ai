@@ -91,11 +91,16 @@ type BackchannelLogout struct {
 	Issuer             string
 	Subject            string
 	ExternalSessionRef string
+	// Forget takes the call back: the method forgets the logout token it recorded, so a retry of
+	// the IdP verifies again. The caller calls it when it could not end the sessions. Nil when the
+	// method records nothing.
+	Forget func()
 }
 
 // BackchannelLogouter is the optional contract that receives the logout call of the IdP.
 type BackchannelLogouter interface {
 	// VerifyBackchannelLogout verifies the call and returns the session it ends. It returns
-	// ErrInvalidCredentials for a call that does not verify.
+	// ErrInvalidCredentials for a call that does not verify. A call that verifies is recorded
+	// as used until Forget of the result is called.
 	VerifyBackchannelLogout(ctx context.Context, req BackchannelRequest) (BackchannelLogout, error)
 }

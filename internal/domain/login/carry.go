@@ -98,4 +98,7 @@ type Resolved struct {
 	Kind ResolvedKind
 	// UserID is the user of ResolvedUser, ResolvedInactive and ResolvedApprovalPending.
 	UserID entity.UserID
+	// Linked is true for a user the identity was linked to by this login (the link of the same
+	// verified email). The ACR of the IdP is not trusted to skip the second factor of such a user.
+	Linked bool
 }

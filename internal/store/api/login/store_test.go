@@ -50,35 +50,57 @@ func providerSecretColumn(t *testing.T) *secretcol.Column {
 // and the key of a user.
 func columns(t *testing.T) (carry, totpKey *secretcol.Column) {
 	t.Helper()
-	cp, err := secretpool.NewConfigProvider(secretpool.ConfigProviderOptions{ActiveKeyID: "v1", Keys: map[string]string{"v1": testKey}})
-	if err != nil {
+	d := allColumns(t)
+	return d.Carry, d.TOTPKey
+}
+
+// allColumns is the Deps with the four encrypted columns of the store.
+func allColumns(t *testing.T) loginstore.Deps {
+	t.Helper()
+	sp := encryptingPool(t, "v1", testKey)
+	var d loginstore.Deps
+	var err error
+	if d.Carry, err = secretcol.NewRowBound(sp, schema.LoginChallengesCarry); err != nil {
 		t.Fatal(err)
 	}
-	sp, err := secretpool.NewPool([]secretpool.KeyProvider{cp}, secretpool.ProviderConfig)
-	if err != nil {
+	if d.TOTPKey, err = secretcol.New(sp, schema.UsersTotpKey); err != nil {
 		t.Fatal(err)
 	}
-	if carry, err = secretcol.NewRowBound(sp, schema.LoginChallengesCarry); err != nil {
+	if d.ProviderSecret, err = secretcol.New(sp, schema.AuthProvidersSecret); err != nil {
 		t.Fatal(err)
 	}
-	if totpKey, err = secretcol.New(sp, schema.UsersTotpKey); err != nil {
+	if d.IDToken, err = secretcol.NewRowBound(sp, schema.LoginSessionsIDToken); err != nil {
 		t.Fatal(err)
 	}
-	return carry, totpKey
+	return d
 }
 
 func newStore(t *testing.T) (*loginstore.Store, *pgxpool.Pool) {
 	t.Helper()
 	pool := dbtest.New(t)
-	carry, totpKey := columns(t)
-	s, err := loginstore.New(loginstore.Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}),
-		Audit: audit.New(), Positions: writepos.New(), Carry: carry, TOTPKey: totpKey, ProviderSecret: providerSecretColumn(t),
-	})
+	d := allColumns(t)
+	d.Pools, d.Gate, d.Audit, d.Positions = db.NewPools(pool, nil, nil, ""), rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}), audit.New(), writepos.New()
+	s, err := loginstore.New(d)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return s, pool
+}
+
+const keyOther = "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA="
+
+// encryptingPool is a pool that writes through the config provider with one key, as a manager
+// with a key encryption key does.
+func encryptingPool(t *testing.T, keyID, key string) *secretpool.Pool {
+	t.Helper()
+	pool, err := secretcol.Config{
+		WriteProviderType: secretpool.ProviderConfig,
+		ConfigProvider:    &secretpool.ConfigProviderOptions{ActiveKeyID: keyID, Keys: map[string]string{keyID: key}},
+	}.Pool()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pool
 }
 
 // requestCtx has the request id and the client address a login audit entry needs.
@@ -347,8 +369,8 @@ func TestTheSessionLimitHoldsUntilASessionIsEnded(t *testing.T) {
 	if !third.Created {
 		t.Fatalf("third = %+v, want the session after ending the held one", third)
 	}
-	if ok, err := s.RevokeSession(t.Context(), hash, nil, time.Now()); err != nil || ok {
-		t.Errorf("the ended session was revoked again: %v, %v", ok, err)
+	if got, err := s.RevokeSession(t.Context(), hash, nil, time.Now()); err != nil || got.Found {
+		t.Errorf("the ended session was revoked again: %v, %v", got.Found, err)
 	}
 	var results []string
 	rows, err := pool.Query(t.Context(), `SELECT result FROM login_history WHERE user_id = $1 ORDER BY created_at, id`, user.UUID())
@@ -387,11 +409,11 @@ func TestANewPasswordRevokesTheOtherSessions(t *testing.T) {
 	if err != nil || f.NeedPasswordChange || f.PasswordHash == nil || *f.PasswordHash != newHash {
 		t.Errorf("facts = %+v, %v", f, err)
 	}
-	if ok, err := s.RevokeSession(t.Context(), old, nil, now); err != nil || ok {
-		t.Errorf("the old session survived the password change: %v, %v", ok, err)
+	if got, err := s.RevokeSession(t.Context(), old, nil, now); err != nil || got.Found {
+		t.Errorf("the old session survived the password change: %v, %v", got.Found, err)
 	}
-	if ok, err := s.RevokeSession(t.Context(), hash, nil, now); err != nil || !ok {
-		t.Errorf("the new session is not active: %v, %v", ok, err)
+	if got, err := s.RevokeSession(t.Context(), hash, nil, now); err != nil || !got.Found {
+		t.Errorf("the new session is not active: %v, %v", got.Found, err)
 	}
 }
 
@@ -434,8 +456,8 @@ func TestLookupSessionReadsTheSessionAndRecordsTheAccess(t *testing.T) {
 	if cred.LastAccessedAt == nil {
 		t.Fatal("the access was not recorded")
 	}
-	if revoked, err := s.RevokeSession(t.Context(), token.Hash, nil, now); err != nil || !revoked {
-		t.Fatalf("revoke = %v, %v", revoked, err)
+	if got, err := s.RevokeSession(t.Context(), token.Hash, nil, now); err != nil || !got.Found {
+		t.Fatalf("revoke = %v, %v", got.Found, err)
 	}
 	cred, _, _ = s.LookupSession(t.Context(), token.Hash)
 	if cred.Valid(now, login.DefaultSessionIdleLimit) {
@@ -486,7 +508,7 @@ func TestCompleteOfAUserWhoIsGoneWritesNothing(t *testing.T) {
 func TestNewRequiresWhatTheEnvNeeds(t *testing.T) {
 	pools := db.NewPools(nil, nil, nil, "")
 	gate := rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{})
-	carry, totpKey := columns(t)
+	cols := allColumns(t)
 	cp, err := secretpool.NewConfigProvider(secretpool.ConfigProviderOptions{ActiveKeyID: "v1", Keys: map[string]string{"v1": testKey}})
 	if err != nil {
 		t.Fatal(err)
@@ -503,22 +525,36 @@ func TestNewRequiresWhatTheEnvNeeds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	full := loginstore.Deps{Pools: pools, Gate: gate, Audit: audit.New(), Positions: writepos.New(), Carry: carry, TOTPKey: totpKey, ProviderSecret: providerSecretColumn(t)}
+	boundSecret, err := secretcol.NewRowBound(sp, schema.AuthProvidersSecret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plainIDToken, err := secretcol.New(sp, schema.LoginSessionsIDToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	full := loginstore.Deps{
+		Pools: pools, Gate: gate, Audit: audit.New(), Positions: writepos.New(),
+		Carry: cols.Carry, TOTPKey: cols.TOTPKey, ProviderSecret: cols.ProviderSecret, IDToken: cols.IDToken,
+	}
 	without := func(mod func(*loginstore.Deps)) loginstore.Deps {
 		d := full
 		mod(&d)
 		return d
 	}
 	for name, d := range map[string]loginstore.Deps{
-		"no pools":              without(func(d *loginstore.Deps) { d.Pools = nil }),
-		"no gate":               without(func(d *loginstore.Deps) { d.Gate = nil }),
-		"no audit":              without(func(d *loginstore.Deps) { d.Audit = nil }),
-		"no positions":          without(func(d *loginstore.Deps) { d.Positions = nil }),
-		"no carry":              without(func(d *loginstore.Deps) { d.Carry = nil }),
-		"a carry not tied":      without(func(d *loginstore.Deps) { d.Carry = plainCarry }),
-		"no key":                without(func(d *loginstore.Deps) { d.TOTPKey = nil }),
-		"a key tied to its row": without(func(d *loginstore.Deps) { d.TOTPKey = boundKey }),
-		"no provider secret":    without(func(d *loginstore.Deps) { d.ProviderSecret = nil }),
+		"no pools":                    without(func(d *loginstore.Deps) { d.Pools = nil }),
+		"no gate":                     without(func(d *loginstore.Deps) { d.Gate = nil }),
+		"no audit":                    without(func(d *loginstore.Deps) { d.Audit = nil }),
+		"no positions":                without(func(d *loginstore.Deps) { d.Positions = nil }),
+		"no carry":                    without(func(d *loginstore.Deps) { d.Carry = nil }),
+		"a carry not tied":            without(func(d *loginstore.Deps) { d.Carry = plainCarry }),
+		"no key":                      without(func(d *loginstore.Deps) { d.TOTPKey = nil }),
+		"a key tied to its row":       without(func(d *loginstore.Deps) { d.TOTPKey = boundKey }),
+		"no provider secret":          without(func(d *loginstore.Deps) { d.ProviderSecret = nil }),
+		"a provider secret tied":      without(func(d *loginstore.Deps) { d.ProviderSecret = boundSecret }),
+		"no ID token":                 without(func(d *loginstore.Deps) { d.IDToken = nil }),
+		"an ID token not tied to row": without(func(d *loginstore.Deps) { d.IDToken = plainIDToken }),
 	} {
 		if _, err := loginstore.New(d); err == nil {
 			t.Errorf("%s: New accepted the deps", name)
@@ -553,6 +589,200 @@ func TestAUserWhoHasNotVerifiedTheEmailMayNotLogIn(t *testing.T) {
 	cred, ok, err := s.LookupSession(t.Context(), token)
 	if err != nil || !ok || cred.Valid(now, login.DefaultSessionIdleLimit) {
 		t.Errorf("cred = %+v, %v, %v; the session of an unverified user must not be valid", cred, ok, err)
+	}
+}
+
+func TestARedirectIsUsedOnceAndOnlyWithItsStartCookie(t *testing.T) {
+	s, _ := newStore(t)
+	inst := provider(t, s)
+	state, start, other := secret(t), secret(t), secret(t)
+	now := time.Now()
+	err := s.IssueRedirect(t.Context(), login.NewRedirect{
+		StateHash: state, StartCookieHash: start, ProviderID: inst.ID, Carry: []byte(`{"nonce":"n"}`), CreatedAt: now, ExpiresAt: now.Add(time.Minute),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := s.ConsumeRedirect(t.Context(), login.ChallengeRef{TokenHash: state, StartCookieHash: other}, now); err != nil || ok {
+		t.Fatalf("another start cookie used the redirect: %v, %v", ok, err)
+	}
+	ref := login.ChallengeRef{TokenHash: state, StartCookieHash: start}
+	if _, ok, _ := s.PeekChallenge(t.Context(), ref, now); ok {
+		t.Error("a redirect row was read as a step challenge")
+	}
+	got, ok, err := s.ConsumeRedirect(t.Context(), ref, now)
+	if err != nil || !ok || got.ProviderID != inst.ID || string(got.Carry) != `{"nonce":"n"}` {
+		t.Fatalf("consume = %+v, %v, %v", got, ok, err)
+	}
+	if _, ok, _ := s.ConsumeRedirect(t.Context(), ref, now); ok {
+		t.Error("a redirect was used twice")
+	}
+	if _, ok, _ := s.ConsumeChallenge(t.Context(), ref, now); ok {
+		t.Error("a redirect row was used as a step challenge")
+	}
+}
+
+func TestTheCarryIsStoredEncrypted(t *testing.T) {
+	s, pool := newStore(t)
+	inst := provider(t, s)
+	state, start := secret(t), secret(t)
+	now := time.Now()
+	if err := s.IssueRedirect(t.Context(), login.NewRedirect{
+		StateHash: state, StartCookieHash: start, ProviderID: inst.ID, Carry: []byte("plain-carry-marker"), CreatedAt: now, ExpiresAt: now.Add(time.Minute),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var stored []byte
+	if err := pool.QueryRow(t.Context(), `SELECT carry FROM login_challenges WHERE token_hash = $1`, state).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if len(stored) == 0 || strings.Contains(string(stored), "plain-carry-marker") {
+		t.Errorf("the carry is stored as it is: %q", stored)
+	}
+}
+
+func TestTheExternalSessionOfALoginIsKeptAndReturnedAtLogout(t *testing.T) {
+	s, pool := newStore(t)
+	user := insertUser(t, pool, unique(), nil)
+	inst := provider(t, s)
+	exec(t, pool, `INSERT INTO user_identities (id, auth_provider_id, issuer, subject, user_id) VALUES ($1, $2, 'https://idp.example', 'sub-1', $3)`,
+		uuid.Must(uuid.NewV7()), inst.ID.UUID(), user.UUID())
+	hash := secret(t)
+	now := time.Now()
+	done, err := s.Complete(requestCtx(t), login.Completion{
+		UserID: user, ProviderID: inst.ID, Now: now, SessionTokenHash: hash, SessionExpiresAt: now.Add(time.Hour),
+		External: login.ExternalSession{SessionRef: "sid-1", IDToken: "id-token-value"},
+	})
+	if err != nil || !done.Created {
+		t.Fatalf("complete = %+v, %v", done, err)
+	}
+	got, err := s.RevokeSession(t.Context(), hash, nil, now)
+	if err != nil || !got.Found || got.Issuer != "https://idp.example" || got.Subject != "sub-1" || got.SessionRef != "sid-1" || got.IDToken != "id-token-value" {
+		t.Errorf("revoke = %+v, %v", got, err)
+	}
+}
+
+func TestABackchannelLogoutRevokesTheSessionsOfTheIdentityAndOfTheReference(t *testing.T) {
+	s, pool := newStore(t)
+	alice, bob := insertUser(t, pool, unique(), nil), insertUser(t, pool, unique(), nil)
+	inst := provider(t, s)
+	for sub, user := range map[string]entity.UserID{"alice": alice, "bob": bob} {
+		exec(t, pool, `INSERT INTO user_identities (id, auth_provider_id, issuer, subject, user_id) VALUES ($1, $2, 'https://idp.example', $3, $4)`,
+			uuid.Must(uuid.NewV7()), inst.ID.UUID(), sub, user.UUID())
+	}
+	now := time.Now()
+	login1 := func(user entity.UserID, ref string) []byte {
+		t.Helper()
+		hash := secret(t)
+		if _, err := s.Complete(requestCtx(t), login.Completion{
+			UserID: user, ProviderID: inst.ID, Now: now, SessionTokenHash: hash, SessionExpiresAt: now.Add(time.Hour), External: login.ExternalSession{SessionRef: ref},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return hash
+	}
+	a1, a2, b1 := login1(alice, "sid-a1"), login1(alice, "sid-a2"), login1(bob, "sid-b1")
+	n, err := s.RevokeExternalSessions(requestCtx(t), login.ExternalLogout{ProviderID: inst.ID, BackchannelLogout: login.BackchannelLogout{Issuer: "https://idp.example", Subject: "alice", SessionRef: "sid-a1"}, Now: now})
+	if err != nil || n != 1 {
+		t.Fatalf("by session = %d, %v", n, err)
+	}
+	n, err = s.RevokeExternalSessions(requestCtx(t), login.ExternalLogout{ProviderID: inst.ID, BackchannelLogout: login.BackchannelLogout{Issuer: "https://idp.example", Subject: "alice"}, Now: now})
+	if err != nil || n != 1 {
+		t.Fatalf("by subject = %d, %v", n, err)
+	}
+	for hash, wantFound := range map[string]bool{string(a1): false, string(a2): false, string(b1): true} {
+		got, err := s.RevokeSession(t.Context(), []byte(hash), nil, now)
+		if err != nil || got.Found != wantFound {
+			t.Errorf("session still active = %v, want %v (%v)", got.Found, wantFound, err)
+		}
+	}
+}
+
+func TestAnUnboundLinkChallengeKeepsTheExternalAccountEncrypted(t *testing.T) {
+	s, pool := newStore(t)
+	inst := provider(t, s)
+	token, start := secret(t), secret(t)
+	now := time.Now()
+	link := &login.PendingLink{External: login.External{Issuer: "https://idp.example", Subject: "sub-1", Profile: login.ExternalProfile{Username: "alice"}, RefreshToken: "refresh-marker"}}
+	if err := s.IssueChallenge(t.Context(), login.NewChallenge{
+		TokenHash: token, StartCookieHash: start, ProviderID: inst.ID, Status: login.StatusLinkRequired, CreatedAt: now, ExpiresAt: now.Add(time.Minute),
+		External: login.ExternalSession{SessionRef: "sid-1"}, Link: link,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var stored string
+	if err := pool.QueryRow(t.Context(), `SELECT carry FROM login_challenges WHERE token_hash = $1`, token).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(stored, "refresh-marker") {
+		t.Errorf("the carry holds the refresh token as it is: %q", stored)
+	}
+	c, ok, err := s.ConsumeChallenge(t.Context(), login.ChallengeRef{TokenHash: token, StartCookieHash: start}, now)
+	if err != nil || !ok || c.UserID != nil || c.Status != login.StatusLinkRequired || c.Link == nil || c.Link.External.Subject != "sub-1" || c.Link.External.RefreshToken != "refresh-marker" || c.External.SessionRef != "sid-1" {
+		t.Fatalf("consume = %+v, %v, %v", c, ok, err)
+	}
+}
+
+func TestAnInstanceWhoseSecretIsNotDecryptedIsLeftOutOfTheList(t *testing.T) {
+	s, pool := newStore(t)
+	broken := "broken-" + unique()
+	// The value is encrypted under a key id this store does not have.
+	col, err := secretcol.New(encryptingPool(t, "gone", keyOther), schema.AuthProvidersSecret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unreadable, err := col.Encrypt(t.Context(), `{"client_secret":"x"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(t, pool, `INSERT INTO auth_providers (slug, kind, name, secret) VALUES ($1, 'oidc', 'Broken', $2)`, broken, unreadable)
+	list, err := s.Instances(t.Context())
+	if err != nil {
+		t.Fatalf("Instances: %v, want the list without the broken instance", err)
+	}
+	var password bool
+	for _, inst := range list {
+		if inst.Slug == broken {
+			t.Errorf("the instance with an unreadable secret is in the list: %+v", inst)
+		}
+		password = password || inst.Kind == "password"
+	}
+	if !password {
+		t.Errorf("the password instance is not in the list: %+v", list)
+	}
+	if _, _, err := s.InstanceBySlug(t.Context(), broken); err == nil {
+		t.Errorf("InstanceBySlug of the broken instance: want the error, a login through it must not run")
+	}
+}
+
+func TestALogoutWithAnUnreadableIDTokenStillRevokesTheSession(t *testing.T) {
+	s, pool := newStore(t)
+	user := insertUser(t, pool, unique(), nil)
+	inst := provider(t, s)
+	hash := secret(t)
+	now := time.Now()
+	done, err := s.Complete(requestCtx(t), login.Completion{
+		UserID: user, ProviderID: inst.ID, Now: now, SessionTokenHash: hash, SessionExpiresAt: now.Add(time.Hour),
+		External: login.ExternalSession{SessionRef: "sid-2", IDToken: "id-token-value"},
+	})
+	if err != nil || !done.Created {
+		t.Fatalf("complete = %+v, %v", done, err)
+	}
+	col, err := secretcol.NewRowBound(encryptingPool(t, "gone", keyOther), schema.LoginSessionsIDToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unreadable, err := col.EncryptFor(t.Context(), uuid.Must(uuid.NewV7()), "id-token-value")
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(t, pool, `UPDATE login_sessions SET id_token = $2 WHERE token_hash = $1`, hash, unreadable)
+	got, err := s.RevokeSession(t.Context(), hash, nil, now)
+	if err != nil || !got.Found || got.SessionRef != "sid-2" || got.IDToken != "" {
+		t.Fatalf("revoke = %+v, %v, want the session revoked with no ID token", got, err)
+	}
+	if again, err := s.RevokeSession(t.Context(), hash, nil, now); err != nil || again.Found {
+		t.Errorf("the session is still active after the logout: %+v, %v", again, err)
 	}
 }
 

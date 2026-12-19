@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/lablup/backend.ai/internal/authplugin"
 	"github.com/lablup/backend.ai/internal/authplugin/authplugintest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
@@ -44,11 +45,13 @@ type user struct {
 }
 
 type session struct {
-	id      entity.LoginSessionID
-	user    entity.UserID
-	hash    string
-	expires time.Time
-	active  bool
+	provider entity.AuthProviderID
+	external login.ExternalSession
+	id       entity.LoginSessionID
+	user     entity.UserID
+	hash     string
+	expires  time.Time
+	active   bool
 }
 
 // fakeStore keeps the rows of the login in memory.
@@ -60,12 +63,25 @@ type fakeStore struct {
 	sessions   []*session
 	history    []login.History
 	now        func() time.Time
+	redirects  map[string]redirectRow
+	// identities maps (provider, issuer, subject) to the user of the link.
+	identities map[string]entity.UserID
+	// reauthLink holds the ids of the instances that have the policy reauth_link.
+	reauthLink map[string]bool
+	// revokeErr is the error the next RevokeExternalSessions returns, once.
+	revokeErr error
 	// userGone makes Complete answer that the user no longer exists.
 	userGone bool
 	// totp is the TOTP state of the users that have a key.
 	totp map[entity.UserID]*login.TOTPState
 	// totpErr is the error ChangeTOTP returns when set: a failure to write.
 	totpErr error
+}
+
+type redirectRow struct {
+	start   string
+	state   login.RedirectState
+	expires time.Time
 }
 
 type challengeRow struct {
@@ -75,7 +91,7 @@ type challengeRow struct {
 }
 
 func newFakeStore(now func() time.Time) *fakeStore {
-	return &fakeStore{challenges: map[string]challengeRow{}, totp: map[entity.UserID]*login.TOTPState{}, now: now}
+	return &fakeStore{challenges: map[string]challengeRow{}, redirects: map[string]redirectRow{}, identities: map[string]entity.UserID{}, reauthLink: map[string]bool{}, totp: map[entity.UserID]*login.TOTPState{}, now: now}
 }
 
 func (s *fakeStore) Instances(context.Context) ([]login.Instance, error) {
@@ -120,6 +136,10 @@ func (s *fakeStore) UserByName(_ context.Context, name string) (login.Facts, boo
 func (s *fakeStore) UserByID(_ context.Context, id entity.UserID) (login.Facts, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.userFacts(id)
+}
+
+func (s *fakeStore) userFacts(id entity.UserID) (login.Facts, bool, error) {
 	for _, u := range s.users {
 		if u.facts.ID == id {
 			return u.facts, true, nil
@@ -138,7 +158,7 @@ func (s *fakeStore) IssueChallenge(_ context.Context, c login.NewChallenge) erro
 	}
 	s.challenges[string(c.TokenHash)] = challengeRow{
 		start: string(c.StartCookieHash), expires: c.ExpiresAt,
-		c: login.Challenge{Status: c.Status, ProviderID: c.ProviderID, UserID: c.UserID, Carry: c.Carry},
+		c: login.Challenge{Status: c.Status, ProviderID: c.ProviderID, UserID: c.UserID, Carry: c.Carry, External: c.External, Link: c.Link},
 	}
 	return nil
 }
@@ -229,6 +249,7 @@ func (s *fakeStore) Complete(_ context.Context, c login.Completion) (login.Compl
 	}
 	s.sessions = append(s.sessions, &session{
 		id: entity.NewFieldID[entity.LoginSessionKind](uuid.Must(uuid.NewV7())), user: c.UserID, hash: string(c.SessionTokenHash), expires: c.SessionExpiresAt, active: true,
+		provider: c.ProviderID, external: c.External,
 	})
 	return login.Completed{Created: true}, nil
 }
@@ -243,16 +264,75 @@ func (s *fakeStore) ActiveSessions(_ context.Context, user entity.UserID, now ti
 	return out, nil
 }
 
-func (s *fakeStore) RevokeSession(_ context.Context, hash []byte, _ *netip.Addr, now time.Time) (bool, error) {
+func (s *fakeStore) RevokeSession(_ context.Context, hash []byte, _ *netip.Addr, now time.Time) (login.RevokedSession, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, ss := range s.sessions {
 		if ss.hash == string(hash) && ss.active && ss.expires.After(now) {
 			ss.active = false
-			return true, nil
+			p := ss.provider
+			return login.RevokedSession{Found: true, ProviderID: &p, ExternalSession: ss.external}, nil
 		}
 	}
-	return false, nil
+	return login.RevokedSession{}, nil
+}
+
+// revoked tells whether the session of the cookie value is revoked.
+func (s *fakeStore) revoked(value string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	hash, ok := login.HashSecret(value)
+	if !ok {
+		return false
+	}
+	for _, ss := range s.sessions {
+		if ss.hash == string(hash) {
+			return !ss.active
+		}
+	}
+	return false
+}
+
+func (s *fakeStore) IssueRedirect(_ context.Context, r login.NewRedirect) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.redirects[string(r.StateHash)] = redirectRow{start: string(r.StartCookieHash), state: login.RedirectState{ProviderID: r.ProviderID, Carry: r.Carry}, expires: r.ExpiresAt}
+	return nil
+}
+
+func (s *fakeStore) ConsumeRedirect(_ context.Context, ref login.ChallengeRef, now time.Time) (login.RedirectState, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	row, ok := s.redirects[string(ref.TokenHash)]
+	if !ok || row.start != string(ref.StartCookieHash) || !row.expires.After(now) {
+		return login.RedirectState{}, false, nil
+	}
+	delete(s.redirects, string(ref.TokenHash))
+	return row.state, true, nil
+}
+
+func (s *fakeStore) RevokeExternalSessions(_ context.Context, e login.ExternalLogout) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.revokeErr; err != nil {
+		s.revokeErr = nil
+		return 0, err
+	}
+	n := 0
+	for _, ss := range s.sessions {
+		if !ss.active || ss.provider != e.ProviderID {
+			continue
+		}
+		if e.Subject != "" && s.identities[e.ProviderID.String()+"|"+e.Issuer+"|"+e.Subject] != ss.user {
+			continue
+		}
+		if e.SessionRef != "" && ss.external.SessionRef != e.SessionRef {
+			continue
+		}
+		ss.active = false
+		n++
+	}
+	return n, nil
 }
 
 // applyTOTP is the write of the store: the rule of the domain over the state of the user.
@@ -380,6 +460,7 @@ type world struct {
 	store      *fakeStore
 	failures   *fakeFailures
 	env        authplugintest.Env
+	methods    *fakeMethods
 	identities *fakeIdentities
 }
 
@@ -399,14 +480,16 @@ func newWorld(t *testing.T) *world {
 	store.instances = []login.Instance{{
 		ID: entity.NewID[entity.AuthProviderKind](uuid.Must(uuid.NewV7())), Slug: "password", Name: "Password", Kind: "password", Enabled: true, Settings: settings,
 	}}
-	identities := &fakeIdentities{}
+	methods := &fakeMethods{store: store, plugins: map[string]authplugin.Method{}}
+	identities := &fakeIdentities{store: store}
 	flow, err := loginservice.New(loginservice.Deps{
-		Store: store, Failures: failures, Methods: fakeMethods{store: store}, Rand: env.Rand, Now: env.Clock.Now, Hasher: fakeHasher{t}, Identities: identities, Options: login.DefaultOptions(),
+		Store: store, Failures: failures, Methods: methods, Rand: env.Rand, Now: env.Clock.Now, Hasher: fakeHasher{t}, Identities: identities, Options: login.DefaultOptions(),
+		Redirect: login.RedirectOptions{CallbackBase: "https://bai.example/api", ReturnOrigins: []string{"https://webui.example"}},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &world{flow: flow, store: store, failures: failures, env: env, identities: identities}
+	return &world{flow: flow, store: store, failures: failures, env: env, methods: methods, identities: identities}
 }
 
 func (w *world) addUser(t *testing.T, name, password string, mod func(*login.Facts)) entity.UserID {
@@ -427,18 +510,25 @@ func (w *world) ctx() context.Context {
 // externalKind is the kind of the fake external credential method.
 const externalKind = "external"
 
-// fakeMethods opens the password method for the instances of the kind password and the fake
-// external method for the instances of the kind external.
-type fakeMethods struct{ store *fakeStore }
+// fakeMethods opens the password method for the instances of the kind password, the fake external
+// method for the kind external and the plugin configured for the slug for the kind oidc.
+type fakeMethods struct {
+	store   *fakeStore
+	plugins map[string]authplugin.Method
+}
 
-func (fakeMethods) Enabled(kind string) bool { return kind == "password" || kind == externalKind }
+func (m *fakeMethods) Enabled(kind string) bool {
+	return kind == "password" || kind == externalKind || kind == "oidc"
+}
 
-func (m fakeMethods) Open(inst login.Instance) (login.Method, error) {
+func (m *fakeMethods) Open(inst login.Instance) (login.Method, error) {
 	switch inst.Kind {
 	case "password":
-		return fakePassword(m), nil
+		return fakePassword{store: m.store}, nil
 	case externalKind:
 		return fakeExternal{}, nil
+	case "oidc":
+		return pluginMethod(m.plugins[inst.Slug]), nil
 	}
 	return nil, fmt.Errorf("the kind %q is not registered", inst.Kind)
 }
@@ -514,9 +604,11 @@ func (fakeExternal) Continue(_ context.Context, carry []byte, inputs map[string]
 	return login.Verdict{External: extIdentity(extInput)}, nil
 }
 
-// fakeIdentities resolves an identity by its subject: the answers are set by the test, and an
-// identity with none is denied.
+// fakeIdentities resolves an identity: an answer set by the test for its subject comes first, then
+// the links of the fake store (an unlinked identity is a link to ask under the policy reauth_link),
+// and any other identity is denied.
 type fakeIdentities struct {
+	store   *fakeStore
 	mu      sync.Mutex
 	answers map[string]login.Resolved
 	seen    []login.External
@@ -531,12 +623,39 @@ func (f *fakeIdentities) set(subject string, r login.Resolved) {
 	f.answers[subject] = r
 }
 
-func (f *fakeIdentities) Resolve(_ context.Context, _ entity.AuthProviderID, ext login.External) (login.Resolved, error) {
+func (f *fakeIdentities) Resolve(_ context.Context, provider entity.AuthProviderID, ext login.External) (login.Resolved, error) {
+	r, ok := f.answer(ext)
+	if ok {
+		return r, nil
+	}
+	f.store.mu.Lock()
+	defer f.store.mu.Unlock()
+	if u, ok := f.store.identities[provider.String()+"|"+ext.Issuer+"|"+ext.Subject]; ok {
+		return login.Resolved{Kind: login.ResolvedUser, UserID: u}, nil
+	}
+	if f.store.reauthLink[provider.String()] {
+		return login.Resolved{Kind: login.ResolvedLinkRequired}, nil
+	}
+	return login.Resolved{Kind: login.ResolvedDenied}, nil
+}
+
+// answer records the identity and returns the answer the test set for its subject.
+func (f *fakeIdentities) answer(ext login.External) (login.Resolved, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.seen = append(f.seen, ext)
-	if r, ok := f.answers[ext.Subject]; ok {
-		return r, nil
+	r, ok := f.answers[ext.Subject]
+	return r, ok
+}
+
+// Link links the identity unless the user is a superadmin or the instance has no policy reauth_link.
+func (f *fakeIdentities) Link(_ context.Context, provider entity.AuthProviderID, ext login.External, user entity.UserID) (login.Resolved, error) {
+	f.store.mu.Lock()
+	defer f.store.mu.Unlock()
+	facts, found, _ := f.store.userFacts(user)
+	if !found || facts.IsSuperadmin || !f.store.reauthLink[provider.String()] {
+		return login.Resolved{Kind: login.ResolvedDenied}, nil
 	}
-	return login.Resolved{Kind: login.ResolvedDenied}, nil
+	f.store.identities[provider.String()+"|"+ext.Issuer+"|"+ext.Subject] = user
+	return login.Resolved{Kind: login.ResolvedUser, UserID: user}, nil
 }

@@ -21,6 +21,7 @@
 //
 // The package imports the standard library and domain/entityext. authplugintest is the contract
 // test kit and also imports domain/errcode. The depguard rule `authplugin` allows these and
-// nothing else. The subpackage password is the credential method of the kind password; it imports
-// authplugin only.
+// nothing else. The subpackage password is the credential method of the kind password, oidc and oauth2 are the
+// redirect methods of the kinds oidc and oauth2, and oauthkit is the code they share; each imports
+// authplugin and the standard library only.
 package authplugin

@@ -125,13 +125,13 @@ func TestAUserThatWaitsForApprovalOrIsInactiveAtTheInstanceIs403(t *testing.T) {
 	}
 }
 
-func TestALinkRequiredIdentityIsNotAvailableYet(t *testing.T) {
+func TestALinkRequiredIdentityOfACredentialMethodAsksToLink(t *testing.T) {
 	w := newWorld(t)
 	w.addExternal(t)
 	w.identities.set("sub-"+extOK, login.Resolved{Kind: login.ResolvedLinkRequired})
-	_, err := w.flow.Login(w.ctx(), login.Input{Slug: "dir", Username: extOK, Password: "pw"})
-	if kindOf(t, err) != errcode.NotImplemented {
-		t.Fatalf("kind = %q, want not implemented (%v)", kindOf(t, err), err)
+	res, err := w.flow.Login(w.ctx(), login.Input{Slug: "dir", Username: extOK, Password: "pw"})
+	if err != nil || res.Step.Status != login.StatusLinkRequired || res.Step.Link == nil || res.Start == nil {
+		t.Fatalf("login = %+v, %v, want a link_required step with the start cookie", res, err)
 	}
 }
 
@@ -286,5 +286,25 @@ func TestAnInstanceThatRequiresTheSecondFactorAsksAnExternalUserToEnrollAndAnAll
 	skipped, err := w.flow.Login(w.ctx(), login.Input{Slug: "dir", Username: extACR, Password: "pw"})
 	if err != nil || skipped.Step.Status != login.StatusAuthenticated || skipped.Session == nil {
 		t.Fatalf("skipped = %+v, %v; want a session for the allowed ACR", skipped, err)
+	}
+}
+
+func TestAnIdentityLinkedByThisLoginDoesNotSkipTheSecondFactorByItsACR(t *testing.T) {
+	w := newWorld(t)
+	w.addExternal(t)
+	last := len(w.store.instances) - 1
+	w.store.instances[last].AllowedACRs = []string{"mfa"}
+	id := w.linked(t, extACR, func(f *login.Facts) { f.TOTPActivated = true })
+	w.enrolled(id)
+	// A login of an identity that was linked before uses the ACR.
+	got, err := w.flow.Login(w.ctx(), login.Input{Slug: "dir", Username: extACR, Password: "pw"})
+	if err != nil || got.Step.Status != login.StatusAuthenticated {
+		t.Fatalf("already linked = %+v, %v; want a session for the allowed ACR", got, err)
+	}
+	// The login that links it asks the code of the existing account.
+	w.identities.set("sub-"+extACR, login.Resolved{Kind: login.ResolvedUser, UserID: id, Linked: true})
+	got, err = w.flow.Login(w.ctx(), login.Input{Slug: "dir", Username: extACR, Password: "pw"})
+	if err != nil || got.Step.Status != login.StatusSecondFactorRequired || got.Session != nil {
+		t.Fatalf("newly linked = %+v, %v; want second_factor_required", got, err)
 	}
 }

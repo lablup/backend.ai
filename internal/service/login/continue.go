@@ -29,7 +29,7 @@ func (f *Flow) Continue(ctx context.Context, in login.ContinueInput, start strin
 	if !found || ch.UserID == nil {
 		return login.Result{}, login.InvalidChallenge(op)
 	}
-	p := pending{op: op, startHash: ref.StartCookieHash}
+	p := pending{op: op, startHash: ref.StartCookieHash, external: ch.External, link: ch.Link}
 	switch ch.Status {
 	case login.StatusPasswordChangeRequired:
 		if in.NewPassword == nil {
@@ -45,7 +45,14 @@ func (f *Flow) Continue(ctx context.Context, in login.ContinueInput, start strin
 		if in.Code == nil {
 			return login.Result{}, errcode.NewSystem(login.ErrorDomain, op, errcode.InvalidInput).WithMsg("code is required")
 		}
-	case login.StatusAuthenticated, login.StatusInputRequired, login.StatusLinkRequired, login.StatusRedirect:
+	case login.StatusLinkRequired:
+		if in.ConfirmLink == nil {
+			return login.Result{}, errcode.NewSystem(login.ErrorDomain, op, errcode.InvalidInput).WithMsg("confirm_link is required")
+		}
+		if ch.Link == nil {
+			return login.Result{}, login.InvalidChallenge(op)
+		}
+	case login.StatusAuthenticated, login.StatusInputRequired, login.StatusRedirect:
 		return login.Result{}, notImplemented(op, "this step of the login is not available yet")
 	}
 	facts, found, err := f.d.Store.UserByID(ctx, *ch.UserID)
@@ -79,6 +86,17 @@ func (f *Flow) Continue(ctx context.Context, in login.ContinueInput, start strin
 	} else if !used {
 		return login.Result{}, login.InvalidChallenge(op)
 	}
+	if p.link != nil {
+		if ch.Status != login.StatusLinkRequired {
+			// The second factor of the account to link to is done: the link is asked next.
+			return f.stepResult(ctx, p, stepSpec{status: login.StatusLinkRequired})
+		}
+		if err := f.confirmLink(ctx, p, *in.ConfirmLink); err != nil {
+			return login.Result{}, err
+		}
+		// The steps that follow no longer hold the link.
+		p.link = nil
+	}
 	return f.advance(ctx, p)
 }
 
@@ -104,7 +122,7 @@ func (f *Flow) State(ctx context.Context, start string) (login.Result, error) {
 	if !found {
 		return login.Result{}, none
 	}
-	step := login.Step{Status: ch.Status, Challenge: challenge.Value, ExpiresAt: &expires}
+	step := login.Step{Status: ch.Status, Challenge: challenge.Value, ExpiresAt: &expires, Link: linkOf(ch.Link)}
 	switch {
 	case ch.Status == login.StatusSecondFactorSetup && ch.UserID != nil && len(ch.Carry) > 0:
 		facts, found, err := f.d.Store.UserByID(ctx, *ch.UserID)
@@ -142,10 +160,10 @@ func (f *Flow) Logout(ctx context.Context, session string) (string, error) {
 	if err != nil {
 		return "", internal(op, err)
 	}
-	if !revoked {
+	if !revoked.Found {
 		return "", errcode.NewSystem(login.ErrorDomain, op, errcode.Unauthorized).WithMsg("the request has no valid session")
 	}
-	return "", nil
+	return f.logoutURL(ctx, revoked), nil
 }
 
 func challengeRef(challenge, start string) (login.ChallengeRef, bool) {

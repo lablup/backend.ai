@@ -314,7 +314,8 @@ func runOptional(t *testing.T, m authplugin.Method, o OptionalCase) {
 	}
 	if b, ok := m.(authplugin.BackchannelLogouter); ok {
 		got, err := b.VerifyBackchannelLogout(ctx, authplugin.BackchannelRequest{Form: o.Backchannel})
-		if err != nil || got != o.BackchannelEnds {
+		// Forget is a function and is not compared.
+		if err != nil || got.Issuer != o.BackchannelEnds.Issuer || got.Subject != o.BackchannelEnds.Subject || got.ExternalSessionRef != o.BackchannelEnds.ExternalSessionRef {
 			t.Errorf("VerifyBackchannelLogout = %+v, %v, want %+v", got, err, o.BackchannelEnds)
 		}
 		if _, err := b.VerifyBackchannelLogout(ctx, authplugin.BackchannelRequest{Form: o.BadBackchannel}); classify.Classify(err) != classify.ClassInvalidCredentials {
