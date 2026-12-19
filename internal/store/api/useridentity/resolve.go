@@ -183,7 +183,7 @@ func createInput(p useridentity.Provider, id useridentity.Identity, nu userident
 		Username:         nu.Username,
 		Role:             user.Role(nu.Role),
 		IsActive:         nu.Active,
-		EmailVerified:    id.Profile.EmailVerified,
+		EmailVerified:    nu.EmailVerified,
 		ResourcePolicyID: p.Template.ResourcePolicyID,
 	}
 	if nu.FullName != "" {

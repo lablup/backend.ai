@@ -157,3 +157,13 @@ func TestTheIdentityResolverTellsTheRejectionsAsValues(t *testing.T) {
 		t.Errorf("a failure of the server is %v, want it returned", err)
 	}
 }
+
+func TestTheExternalIdentityCarriesTheACROfTheAssertion(t *testing.T) {
+	ext := externalOf(authplugin.Assertion{Issuer: "idp", Subject: "s", ACR: "mfa", RefreshToken: "r"})
+	if ext.ACR != "mfa" || ext.Issuer != "idp" || ext.Subject != "s" || ext.RefreshToken != "r" {
+		t.Errorf("externalOf = %+v, want the ACR and the identity of the assertion", ext)
+	}
+	if got := externalOf(authplugin.Assertion{}).ACR; got != "" {
+		t.Errorf("an assertion with no ACR gives %q", got)
+	}
+}

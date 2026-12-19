@@ -208,7 +208,7 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[authprov
 		if in.Settings != nil {
 			settingsJSON = in.Settings
 		}
-		settings, err := s.kinds.Validate(errcode.Update, entityext.Name(cur.Kind), settingsJSON, secretJSON)
+		settings, err := s.validate(errcode.Update, entityext.Name(cur.Kind), settingsJSON, secretJSON)
 		if err != nil {
 			return none, err
 		}

@@ -196,21 +196,16 @@ func TestAnAnswerInBetweenResetsTheCount(t *testing.T) {
 	}
 }
 
-func TestAMethodThatDoesNotConfigureCountsAsUnavailableAndRevokesAtTheLimit(t *testing.T) {
+func TestAMethodThatDoesNotConfigureLeavesTheIdentityAndItsSessions(t *testing.T) {
 	w := newWorld(t, &fakeProvider{name: "fake", configure: errors.New("the settings are broken")})
-	for i := 1; i <= 2; i++ {
+	w.store.unavail[w.id] = 2
+	for i := 0; i < 3; i++ {
 		if err := w.job.Once(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		if len(w.store.revoked) != 0 || w.store.unavail[w.id] != i {
-			t.Fatalf("pass %d: revoked = %v, count = %d, want kept with count %d", i, w.store.revoked, w.store.unavail[w.id], i)
-		}
 	}
-	if err := w.job.Once(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if len(w.store.revoked) != 1 {
-		t.Fatalf("revoked = %v, want the third failure to revoke", w.store.revoked)
+	if len(w.store.revoked) != 0 || w.store.unavail[w.id] != 2 || w.store.confirm != 0 {
+		t.Fatalf("revoked = %v, count = %d, confirm = %d, want nothing written", w.store.revoked, w.store.unavail[w.id], w.store.confirm)
 	}
 }
 

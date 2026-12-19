@@ -186,9 +186,25 @@ func TestACreatedUserTakesTheTemplateRoleAndTheNameOfTheAccount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := useridentity.NewUser{Username: "alice", Email: "alice@corp.example", Role: useridentity.RoleUser, Active: true}
+	want := useridentity.NewUser{Username: "alice", Email: "alice@corp.example", Role: useridentity.RoleUser, Active: true, EmailVerified: true}
 	if got != want {
 		t.Fatalf("NewUser = %+v, want %+v", got, want)
+	}
+}
+
+// The email of an IdP that does not verify it (ldap and webhook by default) still lets the created
+// user log in, and does not make the IdP trusted for linking.
+func TestACreatedUserMayLogInWhenTheIdPDoesNotVerifyTheEmail(t *testing.T) {
+	i := identity("alice", "alice@corp.example")
+	i.Profile.EmailVerified = false
+	got, err := creator().NewUser(i)
+	if err != nil || !got.EmailVerified {
+		t.Fatalf("NewUser = %+v, %v; want a verified email", got, err)
+	}
+	p := creator()
+	p.TrustEmail = true
+	if p.TrustsEmail(i) {
+		t.Error("an unverified email of the IdP is trusted for linking")
 	}
 }
 
