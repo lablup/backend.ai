@@ -51,4 +51,4 @@ jobs:
           marker: ${{ steps.go.outputs.build-cache-marker }}
           # A run that ended early used few entries: when fewer than half of the action entries
           # were used after a failed test step, nothing is deleted.
-          min-kept-percent: ${{ steps.test.outcome == 'success' && 0 || 50 }}
+          min-kept-percent: ${{ steps.test.outcome == 'failure' && 50 || 0 }}
