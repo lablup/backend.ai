@@ -4,8 +4,8 @@
 
 | Command | Does |
 |---|---|
-| `go tool lint run` | Checks every code rule. CI (`lint`) runs it; pre-commit runs it with `--fast-only`, which skips `bai` and the linters that load types |
-| `go tool lint fmt` | Formats. CI (`fmt`) and pre-commit run it |
+| `go tool lint run` | Checks every code rule. CI (`lint`) runs it first; pre-commit runs it with `--fast-only`, which skips `bai` and the linters that load types |
+| `go tool lint fmt` | Formats. CI (`lint`, after `run`) and pre-commit run it |
 
 ## Layout
 

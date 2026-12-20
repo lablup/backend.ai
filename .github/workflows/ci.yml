@@ -26,30 +26,6 @@ env:
   GOFLAGS: -trimpath
 
 jobs:
-  fmt:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
-        with:
-          persist-credentials: false
-          lfs: false
-      - name: Set up Go
-        id: go
-        uses: ./.github/actions/go-setup
-        with:
-          cache-prefix: fmt
-      - name: Format
-        run: go tool lint fmt
-      - name: Check that formatting changed nothing
-        run: git diff --exit-code
-      - name: Save the Go build cache
-        if: github.event_name == 'push'
-        uses: ./.github/actions/go-build-cache-save
-        with:
-          path: ${{ steps.go.outputs.build-cache-path }}
-          key: ${{ steps.go.outputs.build-cache-key }}
-          marker: ${{ steps.go.outputs.build-cache-marker }}
-
   lint:
     runs-on: ubuntu-latest
     steps:
@@ -64,6 +40,12 @@ jobs:
           cache-prefix: lint
       - name: Lint
         run: go tool lint run
+      # `lint run` reports a format violation of the files the package loader reads. This step
+      # covers the files it skips (`//go:build ignore`, an OS tag).
+      - name: Format
+        run: go tool lint fmt
+      - name: Check that formatting changed nothing
+        run: git diff --exit-code
       - name: Save the Go build cache
         if: github.event_name == 'push'
         uses: ./.github/actions/go-build-cache-save
@@ -225,14 +207,13 @@ jobs:
           marker: ${{ steps.go.outputs.build-cache-marker }}
 
   ci-gate:
-    needs: [fmt, lint, build, test-short, generate-diff, sql-check]
+    needs: [lint, build, test-short, generate-diff, sql-check]
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - run: |
-          for name in fmt lint build test-short generate-diff sql-check; do
+          for name in lint build test-short generate-diff sql-check; do
             case "$name" in
-              fmt) r="${{ needs.fmt.result }}" ;;
               lint) r="${{ needs.lint.result }}" ;;
               build) r="${{ needs.build.result }}" ;;
               test-short) r="${{ needs.test-short.result }}" ;;
