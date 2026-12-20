@@ -135,7 +135,8 @@ jobs:
 
   # The tests with a database (`go test ./...` without `-short` and `-race`) on a pull request and
   # on a push to `v2`. The same command in both lets the push save the Go test result cache that a
-  # pull request restores, so a pull request runs only the packages its change affects. The push
+  # pull request restores, so a pull request runs the packages its change affects and takes the
+  # others from the cache, except a package that reads module files (it runs every time). The push
   # saves the cache after a failed test too, as `test.yml` does.
   # `internal/store/common/sql` is left out: `sql-check` runs it on a pull request and `test` on a
   # push, and it reads files of the module, so it is never taken from the cache.
@@ -181,8 +182,9 @@ jobs:
           min-kept-percent: ${{ steps.test.outcome != 'success' && 30 || 0 }}
 
   # The sqlc checks (`internal/store/common/sql`: sqlc vet and the Seq Scan check of every plan
-  # step) on a pull request. On a push the `test` job runs them; `test-db` leaves the package out. The cache is the one `generate`
-  # saves: it holds the compiled sqlc tool, which the other jobs do not build.
+  # step) on a pull request. On a push the `test` job runs them; `test-db` leaves the package out.
+  # The cache is the one `generate` saves: it holds the compiled sqlc tool, which the other jobs do
+  # not build.
   sql-check:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
