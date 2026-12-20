@@ -17,6 +17,10 @@ set -euo pipefail
 dir=${1:?usage: age-go-cache.sh <cache-dir> <marker-file> [--dry-run]}
 marker=${2:?usage: age-go-cache.sh <cache-dir> <marker-file> [--dry-run]}
 dry_run=${3:-}
+if [ -n "$dry_run" ] && [ "$dry_run" != "--dry-run" ]; then
+  echo "usage: age-go-cache.sh <cache-dir> <marker-file> [--dry-run]" >&2
+  exit 2
+fi
 
 # GNU date, then BSD date.
 stamp=$(date -u -d '2 hours ago' +%Y%m%d%H%M.%S 2>/dev/null || date -u -v-2H +%Y%m%d%H%M.%S)
