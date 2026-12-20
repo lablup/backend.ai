@@ -4,12 +4,19 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"strings"
 
 	"golang.org/x/tools/go/analysis"
 )
 
-// entityDir is the directory of the entity kinds and the name types.
+// entityDir is the directory of the entity kinds and the name types. The subdirectories of
+// an entity (`internal/domain/entity/<entity>`) hold the types of that entity.
 const entityDir = "internal/domain/entity"
+
+// inEntityTree reports whether a package directory is entityDir or a subdirectory of it.
+func inEntityTree(dir string) bool {
+	return dir == entityDir || strings.HasPrefix(dir, entityDir+"/")
+}
 
 // NameConversion rejects a conversion of a non-constant to a name type of the entity package
 // (a type with a `KeyName` method), outside the `Parse<Name>` function of that type. A constant
@@ -19,7 +26,6 @@ func NameConversion() *analysis.Analyzer {
 		Name: "nameconversion",
 		Doc:  "reports a conversion of a non-constant to a name type of the entity package",
 		Run: func(pass *analysis.Pass) (any, error) {
-			inEntity := pkgDir(pass) == entityDir
 			for _, file := range files(pass, false) {
 				consts := constNames(file)
 				for _, decl := range file.Decls {
@@ -32,11 +38,11 @@ func NameConversion() *analysis.Analyzer {
 						if !ok || len(call.Args) != 1 {
 							return true
 						}
-						name, ok := conversionTarget(pass, call)
-						if !ok || inEntity && owner == "Parse"+name || isConstString(call.Args[0], consts) {
+						target, ok := conversionTarget(pass, call)
+						if !ok || target.pkg == pass.Pkg.Path() && owner == "Parse"+target.name || isConstString(call.Args[0], consts) {
 							return true
 						}
-						pass.Reportf(call.Pos(), "conversion to %s of a value that is not a constant; use Parse%s", name, name)
+						pass.Reportf(call.Pos(), "conversion to %s of a value that is not a constant; use Parse%s", target.name, target.name)
 						return true
 					})
 				}
@@ -46,20 +52,23 @@ func NameConversion() *analysis.Analyzer {
 	}
 }
 
+// nameType is a name type and the path of the package that declares it.
+type nameType struct{ name, pkg string }
+
 // conversionTarget returns the name type of a conversion call `T(x)`.
-func conversionTarget(pass *analysis.Pass, call *ast.CallExpr) (string, bool) {
+func conversionTarget(pass *analysis.Pass, call *ast.CallExpr) (nameType, bool) {
 	tv, ok := pass.TypesInfo.Types[call.Fun]
 	if !ok || !tv.IsType() {
-		return "", false
+		return nameType{}, false
 	}
 	named, ok := tv.Type.(*types.Named)
-	if !ok || named.Obj().Pkg() == nil || named.Obj().Pkg().Path() != modulePath+entityDir {
-		return "", false
+	if !ok || named.Obj().Pkg() == nil || !inEntityTree(strings.TrimPrefix(named.Obj().Pkg().Path(), modulePath)) {
+		return nameType{}, false
 	}
 	if types.NewMethodSet(named).Lookup(named.Obj().Pkg(), "KeyName") == nil {
-		return "", false
+		return nameType{}, false
 	}
-	return named.Obj().Name(), true
+	return nameType{named.Obj().Name(), named.Obj().Pkg().Path()}, true
 }
 
 // constNames returns the names a file declares with `const`, at any level.

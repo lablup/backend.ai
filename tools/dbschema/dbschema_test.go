@@ -87,6 +87,27 @@ func TestRender(t *testing.T) {
 	}
 }
 
+// TestRenderTypeInEntitySubpackage checks a type from internal/domain/entity/<entity>: the
+// package is named by the last element of its import path.
+func TestRenderTypeInEntitySubpackage(t *testing.T) {
+	src, err := render("schema", tables{"widgets": {"id": "uuid"}, "parts": {"id": "uuid", "widget_id": "uuid"}}, typedColumns{
+		"widgets.id":      {Import: "example.com/entity/widget", Type: "WidgetID"},
+		"parts.widget_id": {Import: "example.com/entity/widget", Type: "WidgetID"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`WidgetsID     Col[widget.WidgetID]`,
+		`PartsWidgetID Col[widget.WidgetID]`,
+		`"example.com/entity/widget"`,
+	} {
+		if !strings.Contains(string(src), want) {
+			t.Errorf("output lacks %q:\n%s", want, src)
+		}
+	}
+}
+
 func TestRenderCollision(t *testing.T) {
 	_, err := render("schema", tables{"a": {"b_c": "text"}, "a_b": {"c": "text"}}, nil)
 	if err == nil {
