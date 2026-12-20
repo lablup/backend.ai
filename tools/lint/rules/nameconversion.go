@@ -4,12 +4,19 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"strings"
 
 	"golang.org/x/tools/go/analysis"
 )
 
-// entityDir is the directory of the entity kinds and the name types.
+// entityDir is the directory of the entity kinds and the name types. The subdirectories of
+// an entity (`internal/domain/entity/<entity>`) hold the types of that entity.
 const entityDir = "internal/domain/entity"
+
+// inEntityTree reports whether a package directory is entityDir or a subdirectory of it.
+func inEntityTree(dir string) bool {
+	return dir == entityDir || strings.HasPrefix(dir, entityDir+"/")
+}
 
 // NameConversion rejects a conversion of a non-constant to a name type of the entity package
 // (a type with a `KeyName` method), outside the `Parse<Name>` function of that type. A constant
@@ -19,7 +26,7 @@ func NameConversion() *analysis.Analyzer {
 		Name: "nameconversion",
 		Doc:  "reports a conversion of a non-constant to a name type of the entity package",
 		Run: func(pass *analysis.Pass) (any, error) {
-			inEntity := pkgDir(pass) == entityDir
+			inEntity := inEntityTree(pkgDir(pass))
 			for _, file := range files(pass, false) {
 				consts := constNames(file)
 				for _, decl := range file.Decls {
@@ -53,7 +60,7 @@ func conversionTarget(pass *analysis.Pass, call *ast.CallExpr) (string, bool) {
 		return "", false
 	}
 	named, ok := tv.Type.(*types.Named)
-	if !ok || named.Obj().Pkg() == nil || named.Obj().Pkg().Path() != modulePath+entityDir {
+	if !ok || named.Obj().Pkg() == nil || !inEntityTree(strings.TrimPrefix(named.Obj().Pkg().Path(), modulePath)) {
 		return "", false
 	}
 	if types.NewMethodSet(named).Lookup(named.Obj().Pkg(), "KeyName") == nil {

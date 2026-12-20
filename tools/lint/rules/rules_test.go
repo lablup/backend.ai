@@ -324,6 +324,31 @@ func TestNameConversion(t *testing.T) {
 	})
 }
 
+func TestNameConversionInEntitySubpackage(t *testing.T) {
+	const (
+		subFile = "internal/domain/entity/widget/widget.go"
+		subSrc  = `package widget
+
+type WidgetName string
+
+func (WidgetName) KeyName() string { return "widget_name" }
+
+func ParseWidgetName(s string) (WidgetName, error) { return WidgetName(s), nil }
+
+func fromText(s string) WidgetName { return WidgetName(s) }
+`
+		subUser = "package x\n\nimport \"github.com/lablup/backend.ai/internal/domain/entity/widget\"\n\n"
+	)
+	const msg = "conversion to WidgetName of a value that is not a constant; use ParseWidgetName"
+	stubs := map[string]string{subFile: subSrc}
+	runCases(t, NameConversion, []testCase{
+		{name: "variable", file: "x/a.go", src: subUser + "func f(s string) widget.WidgetName { return widget.WidgetName(s) }\n",
+			stubs: stubs, want: []want{{5, msg}}},
+		{name: "string literal", file: "x/a.go", src: subUser + "func f() widget.WidgetName { return widget.WidgetName(\"a\") }\n", stubs: stubs},
+		{name: "conversion in the subpackage outside Parse", file: subFile, src: subSrc, want: []want{{9, msg}}},
+	})
+}
+
 func TestAnyUse(t *testing.T) {
 	const file = "internal/store/common/graph/x.go"
 	const msg = " outside a generic constraint and the any boundaries"

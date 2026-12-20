@@ -14,7 +14,7 @@ import (
 const entityImport = "github.com/lablup/backend.ai/internal/domain/entity"
 
 // typedRoots are the columns that hold the id or the name of an entity that has a type in
-// internal/domain/entity, with that type. Add the entity here when its type is added.
+// internal/domain/entity or internal/domain/entity/<entity>, with that type. Add the entity here when its type is added.
 func typedRoots() typedColumns {
 	return typedColumns{
 		"agents.id":                        {Import: entityImport, Type: "AgentID"},

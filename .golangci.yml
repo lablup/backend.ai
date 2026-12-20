@@ -340,6 +340,7 @@ linters:
             - "!$test"
           allow:
             - github.com/lablup/backend.ai/internal/domain/entity$
+            - github.com/lablup/backend.ai/internal/domain/entity/
             - github.com/lablup/backend.ai/internal/domain/query$
             - github.com/lablup/backend.ai/internal/domain/errcode$
             - github.com/lablup/backend.ai/internal/domain/rbac$
@@ -392,6 +393,7 @@ linters:
             - "!$test"
           allow:
             - github.com/lablup/backend.ai/internal/domain/entity$
+            - github.com/lablup/backend.ai/internal/domain/entity/
             - github.com/lablup/backend.ai/internal/domain/worker$
             - github.com/lablup/backend.ai/internal/routine$
           deny:
