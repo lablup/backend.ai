@@ -823,7 +823,7 @@ func TestAChallengeOfAnInputStepKeepsItsCarryEncryptedAndHasNoUser(t *testing.T)
 }
 
 // The read of one instance and the list of the enabled instances decrypt the secret.
-func TestTheReadOfOneInstanceHasItsSecretDecrypted(t *testing.T) {
+func TestTheReadAndTheListOfInstancesHaveTheirSecretDecrypted(t *testing.T) {
 	s, pool := newStore(t)
 	providerSecret := providerSecretColumn(t)
 	stored, err := providerSecret.Encrypt(t.Context(), `{"bind_password":"s3cret"}`)

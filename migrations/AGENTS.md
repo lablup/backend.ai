@@ -148,7 +148,7 @@ CREATE INDEX ix_<table>_settings ON public.<table> USING gin (settings jsonb_pat
 
 - `0005_global_entities.sql` inserts the `global` and `public` rows of `global_entities`, their nodes (`virtual_entities`) and the self own and govern edges, each with `ON CONFLICT DO NOTHING`. A database moved from `main` already has them, and the migration changes nothing there.
 - The `*_records_settings.sql` migration inserts the `runtime_observations` retention policy with its node and the edges to the `global` node.
-- A test that counts graph rows deletes the `global` and `retention_policy` nodes first (the edges go by FK), or counts rows of other types.
+- A test that counts graph rows deletes every `virtual_entities` row the migrations insert first (the edges go by FK), or counts rows of other types.
 
 ## Links between entities
 
