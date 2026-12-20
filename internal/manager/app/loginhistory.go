@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
@@ -29,6 +30,9 @@ func (s *loginHistorySlot) mount(mux *http.ServeMux, baseURL string, v *validate
 }
 
 func (s *loginHistorySlot) connect(r *resolver.Resolver) error {
+	if s.store == nil {
+		return errors.New("the login history store is not built")
+	}
 	r.UseLoginHistories(s.store)
 	return nil
 }

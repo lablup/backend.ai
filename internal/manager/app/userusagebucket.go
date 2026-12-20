@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
@@ -30,6 +31,9 @@ func (s *userUsageBucketSlot) mount(mux *http.ServeMux, baseURL string, v *valid
 }
 
 func (s *userUsageBucketSlot) connect(r *resolver.Resolver) error {
+	if s.store == nil {
+		return errors.New("the user usage bucket store is not built")
+	}
 	r.UseUserUsageBuckets(s.store)
 	return nil
 }

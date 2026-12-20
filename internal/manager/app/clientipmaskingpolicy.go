@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
@@ -37,6 +38,9 @@ func (s *clientIPMaskingPolicySlot) mount(mux *http.ServeMux, baseURL string, v 
 }
 
 func (s *clientIPMaskingPolicySlot) connect(r *resolver.Resolver) error {
+	if s.store == nil {
+		return errors.New("the client IP masking policy store is not built")
+	}
 	r.UseClientIPMaskingPolicies(s.store)
 	return nil
 }

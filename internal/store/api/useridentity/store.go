@@ -140,7 +140,7 @@ func fail(err error, t entity.Type, op errcode.Operation) error {
 func (s *Store) lock(ctx context.Context, tx pgx.Tx, kind string, parts ...string) error {
 	key := kind
 	for _, p := range parts {
-		key += fmt.Sprintf("\x00%d:%s", len(p), p)
+		key += fmt.Sprintf("/%d:%s", len(p), p)
 	}
 	return fail(s.q.LockKey(ctx, tx, key), identityType(), errcode.Update)
 }

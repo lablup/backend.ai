@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/authplugin"
@@ -889,6 +890,9 @@ func TestTheSyncGrantsAndTakesBackTheRolesOfTheProject(t *testing.T) {
 	p := e.provider(t, spec{provisioning: "create", groupClaim: "groups"})
 	alpha := e.project(t)
 	e.mapGroup(t, p, "alpha", alpha)
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO virtual_entities (entity_type, entity_id) VALUES ('project', $1) ON CONFLICT DO NOTHING`, alpha.UUID()); err != nil {
+		t.Fatal(err)
+	}
 	var role uuid.UUID
 	err := e.pool.QueryRow(t.Context(), `INSERT INTO roles (name, source, scope_type, scope_id, auto_assign, state)
 		VALUES ('r-'||$1::text, 'custom', 'project', $2, true, 'ready') RETURNING id`, suffix(), alpha.UUID()).Scan(&role)
@@ -943,10 +947,11 @@ func TestAFailureOfTheCreationIsDeniedOnlyWhenTheStoreRejectedTheInput(t *testin
 		want     error
 		internal bool
 	}{
-		"invalid input":    {err: errcode.NewEntity(user.Type(), errcode.Create, errcode.InvalidInput), want: useridentity.ErrDenied},
-		"conflict":         {err: errcode.NewEntity(user.Type(), errcode.Create, errcode.Conflict), want: useridentity.ErrConflict},
-		"not found":        {err: errcode.NewEntity(user.Type(), errcode.Create, errcode.NotFound), want: useridentity.ErrDenied},
-		"a database error": {err: errors.New("connection reset"), internal: true},
+		"invalid input":                          {err: errcode.NewEntity(user.Type(), errcode.Create, errcode.InvalidInput), want: useridentity.ErrDenied},
+		"a unique violation":                     {err: errcode.NewEntity(user.Type(), errcode.Create, errcode.Conflict).Wrap(&pgconn.PgError{Code: "23505"}), want: useridentity.ErrConflict},
+		"a conflict that is no unique violation": {err: errcode.NewEntity(user.Type(), errcode.Create, errcode.Conflict).WithMsg("the domain is not ready"), want: useridentity.ErrDenied},
+		"not found":                              {err: errcode.NewEntity(user.Type(), errcode.Create, errcode.NotFound), want: useridentity.ErrDenied},
+		"a database error":                       {err: errors.New("connection reset"), internal: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := newEnv(t)

@@ -822,8 +822,8 @@ func TestAChallengeOfAnInputStepKeepsItsCarryEncryptedAndHasNoUser(t *testing.T)
 	}
 }
 
-// The read of one instance decrypts its secret and the list does not read it.
-func TestTheReadOfOneInstanceHasItsSecretDecrypted(t *testing.T) {
+// The read of one instance and the list of the enabled instances decrypt the secret.
+func TestTheReadAndTheListOfInstancesHaveTheirSecretDecrypted(t *testing.T) {
 	s, pool := newStore(t)
 	providerSecret := providerSecretColumn(t)
 	stored, err := providerSecret.Encrypt(t.Context(), `{"bind_password":"s3cret"}`)
@@ -844,9 +844,17 @@ func TestTheReadOfOneInstanceHasItsSecretDecrypted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var listed bool
 	for _, l := range list {
-		if l.Secret != nil {
-			t.Errorf("the list carries the secret of %s", l.Slug)
+		if l.Slug != slug {
+			continue
 		}
+		listed = true
+		if string(l.Secret) != string(inst.Secret) {
+			t.Errorf("the list carries the secret %q of %s, want %q", l.Secret, l.Slug, inst.Secret)
+		}
+	}
+	if !listed {
+		t.Errorf("the list = %+v, want the instance %s", list, slug)
 	}
 }

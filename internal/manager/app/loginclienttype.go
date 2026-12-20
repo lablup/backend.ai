@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
@@ -37,6 +38,9 @@ func (s *loginClientTypeSlot) mount(mux *http.ServeMux, baseURL string, v *valid
 }
 
 func (s *loginClientTypeSlot) connect(r *resolver.Resolver) error {
+	if s.store == nil {
+		return errors.New("the login client type store is not built")
+	}
 	r.UseLoginClientTypes(s.store)
 	return nil
 }

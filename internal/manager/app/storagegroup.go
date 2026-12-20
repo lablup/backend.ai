@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
@@ -37,6 +38,9 @@ func (s *storageGroupSlot) mount(mux *http.ServeMux, baseURL string, v *validate
 }
 
 func (s *storageGroupSlot) connect(r *resolver.Resolver) error {
+	if s.store == nil {
+		return errors.New("the storage group store is not built")
+	}
 	r.UseStorageGroups(s.store)
 	return nil
 }

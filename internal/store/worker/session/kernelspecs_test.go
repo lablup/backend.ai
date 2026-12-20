@@ -33,10 +33,10 @@ func TestKernelRequestsFillTheRegistryAndTheVolumeOfAMount(t *testing.T) {
 	unrecorded := uuid.Must(uuid.NewV7())
 	e.Tx(func(tx pgx.Tx) {
 		e.Exec(tx, `INSERT INTO vfolders (id, name, project_id, storage_volume_id, quota_scope_id, default_mount_permission, state, relative_path)
-			VALUES (@vfolder, 'v', @project, @volume, 'project:' || @project::text, 'rw', 'ready', 'ab/cd/data')`,
+			VALUES (@vfolder, 'v', @project, @volume, 'project:' || @project::uuid::text, 'rw', 'ready', 'ab/cd/data')`,
 			pgx.NamedArgs{"vfolder": vfolder, "project": e.Project, "volume": volume})
 		e.Exec(tx, `INSERT INTO vfolders (id, name, project_id, storage_volume_id, quota_scope_id, default_mount_permission, state)
-			VALUES (@vfolder, 'w', @project, @volume, 'project:' || @project::text, 'rw', 'ready')`,
+			VALUES (@vfolder, 'w', @project, @volume, 'project:' || @project::uuid::text, 'rw', 'ready')`,
 			pgx.NamedArgs{"vfolder": unrecorded, "project": e.Project, "volume": volume})
 		e.Exec(tx, `INSERT INTO kernel_group_vfolder_mounts (kernel_group_id, vfolder_id, subpath, mount_destination, mount_perm)
 			SELECT id, @vfolder, '.', '/home/work/data', 'rw' FROM kernel_groups WHERE session_id = @session`,

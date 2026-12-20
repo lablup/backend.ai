@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
@@ -30,6 +31,9 @@ func (s *domainUsageBucketSlot) mount(mux *http.ServeMux, baseURL string, v *val
 }
 
 func (s *domainUsageBucketSlot) connect(r *resolver.Resolver) error {
+	if s.store == nil {
+		return errors.New("the domain usage bucket store is not built")
+	}
 	r.UseDomainUsageBuckets(s.store)
 	return nil
 }

@@ -12,6 +12,8 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/api/compat"
 	"github.com/lablup/backend.ai/internal/api/domainapi"
@@ -20,9 +22,17 @@ import (
 	"github.com/lablup/backend.ai/internal/api/historyapi/historyapitest"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/domain/artifactstorage"
 	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	artifactstoragestore "github.com/lablup/backend.ai/internal/store/api/artifactstorage"
+	"github.com/lablup/backend.ai/internal/store/api/audit"
 	"github.com/lablup/backend.ai/internal/store/api/domain/domainstoretest"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	retentionpolicystore "github.com/lablup/backend.ai/internal/store/api/retentionpolicy"
+	"github.com/lablup/backend.ai/internal/store/api/writepos"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
 const domainFields = `id entityId name description isDefault desiredState state createdAt updatedAt`
@@ -39,8 +49,42 @@ func newAPI(t *testing.T) *api {
 	if err != nil {
 		t.Fatal(err)
 	}
+	useStores(t, env.Pool, res)
 	h := resolver.NewHandler(gen.NewExecutableSchema(gen.Config{Resolvers: res}), validate.New(), res)
 	return &api{env: env, h: h}
+}
+
+type dropAudit struct{}
+
+func (dropAudit) Record(context.Context, pgx.Tx, audit.Entry) error { return nil }
+
+// useStores gives the resolver the retention policy and the artifact storage stores on pool. The
+// session Ops stays unwired: a session field answers not-implemented.
+func useStores(t *testing.T, pool *pgxpool.Pool, res *resolver.Resolver) {
+	t.Helper()
+	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate := rbacstore.NewGate(rbacstore.NewReader(), singletons)
+	retention, err := retentionpolicystore.New(retentionpolicystore.Deps{
+		Pools: db.NewPools(pool, nil, nil, ""), Gate: gate, Audit: dropAudit{}, Graph: graph.New(), Positions: writepos.New(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	registry, err := artifactstorage.NewRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	storages, err := artifactstoragestore.New(artifactstoragestore.Deps{
+		Pools: db.NewPools(pool, nil, nil, ""), Gate: gate, Audit: dropAudit{}, Graph: graph.New(), Positions: writepos.New(), Registry: registry,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.UseRetentionPolicies(retention)
+	res.UseArtifactStorages(storages)
 }
 
 // post runs the query as the caller of ctx.
@@ -88,6 +132,10 @@ func node(t *testing.T, r response, field string) map[string]any {
 	}
 	return out
 }
+
+// typeWithNoLoader is the type name of an id that is no node of the schema: node and nodes answer
+// null for it.
+const typeWithNoLoader = "NoSuchNode"
 
 func newID() string { return uuid.Must(uuid.NewV7()).String() }
 
@@ -185,7 +233,7 @@ func TestNodeAndNodes(t *testing.T) {
 	a := newAPI(t)
 	one, two := a.env.Create(t, "one"), a.env.Create(t, "two")
 	gone := compat.EncodeRelayID("Domain", uuid.Must(uuid.NewV7()))
-	other := compat.EncodeRelayID("Session", uuid.Must(uuid.NewV7()))
+	other := compat.EncodeRelayID(typeWithNoLoader, uuid.Must(uuid.NewV7()))
 
 	r := a.admin(t, `query($id: ID!) { node(id: $id) { id ... on Domain { name } } }`, map[string]any{"id": relayID(one)})
 	wantOK(t, r)
@@ -545,6 +593,37 @@ func TestSearchOrderAndPage(t *testing.T) {
 	}
 }
 
+// The list operators of a string filter select by the list.
+func TestSearchListOperators(t *testing.T) {
+	a := newAPI(t)
+	for _, name := range []string{"alpha", "Alps", "beta"} {
+		a.env.Create(t, name)
+	}
+	const q = `query($filter: AdminDomainFilter) { adminDomains(filter: $filter, orderBy: [{name: ASC}]) { totalCount items { name } } }`
+	cases := []struct {
+		name   string
+		filter map[string]any
+		want   []string
+	}{
+		{"in", map[string]any{"name": map[string]any{"in": []string{"alpha", "zzz"}}}, []string{"alpha"}},
+		{"notIn", map[string]any{"name": map[string]any{"notIn": []string{"alpha"}}}, []string{"Alps", "beta"}},
+		{"iIn", map[string]any{"name": map[string]any{"iIn": []string{"ALPS"}}}, []string{"Alps"}},
+		{"iNotIn", map[string]any{"name": map[string]any{"iNotIn": []string{"ALPHA"}}}, []string{"Alps", "beta"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r := a.admin(t, q, map[string]any{"filter": c.filter})
+			wantOK(t, r)
+			got := pageNames(t, r)
+			slices.Sort(got)
+			slices.Sort(c.want)
+			if !slices.Equal(got, c.want) {
+				t.Errorf("names = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
 func TestSearchErrors(t *testing.T) {
 	a := newAPI(t)
 	a.env.Create(t, "alpha")
@@ -555,11 +634,9 @@ func TestSearchErrors(t *testing.T) {
 		vars map[string]any
 		code string
 	}{
-		{"list operator of a string filter", map[string]any{"filter": map[string]any{"name": map[string]any{"in": []string{"a"}}}}, "domain_search_bad-request"},
-		{"case-insensitive list operator", map[string]any{"filter": map[string]any{"OR": []any{map[string]any{"description": map[string]any{"iNotIn": []string{"a"}}}}}}, "domain_search_bad-request"},
 		{"negative limit", map[string]any{"limit": -1}, "pagination_search_bad-request"},
 		{"negative offset", map[string]any{"offset": -1}, "pagination_search_bad-request"},
-		{"empty orderBy", map[string]any{"orderBy": []any{}}, "domain_search_bad-request"},
+		{"empty orderBy", map[string]any{"orderBy": []any{}}, "request_validate_bad-request"},
 		{"order key with two fields", map[string]any{"orderBy": []any{map[string]any{"name": "ASC", "createdAt": "ASC"}}}, "request_validate_bad-request"},
 		{"order key with none", map[string]any{"orderBy": []any{map[string]any{}}}, "request_validate_bad-request"},
 		{"empty enum list", map[string]any{"filter": map[string]any{"state": map[string]any{"in": []string{}}}}, "request_validate_bad-request"},

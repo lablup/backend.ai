@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
@@ -35,6 +36,9 @@ func (s *entityLabelSlot) mount(mux *http.ServeMux, baseURL string, v *validate.
 }
 
 func (s *entityLabelSlot) connect(r *resolver.Resolver) error {
+	if s.store == nil {
+		return errors.New("the entity label store is not built")
+	}
 	r.UseEntityLabels(s.store)
 	return nil
 }

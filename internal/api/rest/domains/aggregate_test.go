@@ -29,7 +29,7 @@ func asMap(t *testing.T, v any) map[string]any {
 
 func TestAggregateTotalEqualsTheSearch(t *testing.T) {
 	a := seedAggregate(t)
-	for _, filter := range []string{`{}`, `{"filter":{"state":{"in":["ready","deleted"]}}}`, `{"filter":{"name":{"starts_with":"a"}}}`} {
+	for _, filter := range []string{`{}`, `{"filter":{"state":{"in":["ready","deleted"]}}}`, `{"filter":{"name":{"starts_with":"a"}}}`, `{"filter":{"name":{"i_in":["ALPHA"]}}}`} {
 		found := a.admin(t, http.MethodPost, "/search", filter)
 		r := a.admin(t, http.MethodPost, "/aggregate", filter)
 		wantStatus(t, r, http.StatusOK, "")
@@ -110,7 +110,6 @@ func TestAggregateErrors(t *testing.T) {
 		{"an order key with two properties", `{"order_by":[{"count":"asc","state":"asc"}]}`, "request_validate_bad-request"},
 		{"a negative limit", `{"limit":-1}`, "request_validate_bad-request"},
 		{"a limit over the maximum", `{"group_by":{"state":{}},"limit":101}`, "domain_search_bad-request"},
-		{"a list operator of a string filter", `{"filter":{"name":{"in":["a"]}}}`, "domain_search_bad-request"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

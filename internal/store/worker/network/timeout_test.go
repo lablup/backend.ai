@@ -1,6 +1,7 @@
 package workernetwork_test
 
 import (
+	"context"
 	"encoding/binary"
 	"testing"
 	"time"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/network"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 )
 
 const (
@@ -88,7 +90,7 @@ func TestTimedOutCandidatesAndAppliesCountFromTheFirstCreateAttempt(t *testing.T
 	}
 
 	all := []entity.NetworkID{late, fresh, noObject, created, failed}
-	out, err := s.Apply(t.Context(), tr, all, testTimeout)
+	out, err := s.Apply(workerCtx(t), tr, all, testTimeout)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +120,7 @@ func TestRecordAnswersRecordsTheCodeOfAFailureAndDefaultsIt(t *testing.T) {
 	s, pool := newStore(t)
 	coded := addNetwork(t, pool, "ready", nil)
 	plain := addNetwork(t, pool, "ready", nil)
-	out, err := s.RecordAnswers(t.Context(), network.Answers{
+	out, err := s.RecordAnswers(workerCtx(t), network.Answers{
 		Phase: network.PhaseRepairObject, State: network.StateReady, IDs: []entity.NetworkID{coded, plain},
 		List: []network.Answer{{ID: coded, Err: "rejected", Code: "bad_driver"}, {ID: plain, Err: "unreachable"}},
 	})
@@ -142,4 +144,11 @@ func TestRecordAnswersRecordsTheCodeOfAFailureAndDefaultsIt(t *testing.T) {
 	if err := pool.QueryRow(t.Context(), `SELECT state FROM networks WHERE id = $1`, coded.UUID()).Scan(&state); err != nil || state != "ready" {
 		t.Fatalf("state = %q, %v, want ready", state, err)
 	}
+}
+
+// workerCtx is the context of a write of the worker: a state change records its history under the
+// actor.
+func workerCtx(t *testing.T) context.Context {
+	t.Helper()
+	return requestctx.WithActor(t.Context(), requestctx.WorkerActor())
 }

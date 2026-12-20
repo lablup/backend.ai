@@ -161,11 +161,12 @@ func (w *resolveWrite) create(ctx context.Context, tx pgx.Tx, p useridentity.Pro
 	}, nil
 }
 
-// refused is the error of the creation of the user: a unique violation and a Conflict are
-// ErrConflict. A rejection of the input (InvalidInput, NotFound: a domain that is not ready, a value
-// that does not fit) is ErrDenied with the reason in the message. Any other is an internal failure.
+// refused is the error of the creation of the user: a unique violation (the translated one keeps
+// the driver error) is ErrConflict. A rejection of the input (InvalidInput, NotFound, a Conflict
+// that is no unique violation: a domain that is not ready, a value that does not fit) is ErrDenied
+// with the reason in the message. Any other is an internal failure.
 func refused(err error) error {
-	if errcode.IsConflict(err) || db.UniqueViolated(err) {
+	if db.UniqueViolated(err) {
 		return useridentity.ErrConflict
 	}
 	switch {

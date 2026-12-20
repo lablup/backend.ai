@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
@@ -37,6 +38,9 @@ func (s *executionEnvironmentSlot) mount(mux *http.ServeMux, baseURL string, v *
 }
 
 func (s *executionEnvironmentSlot) connect(r *resolver.Resolver) error {
+	if s.store == nil {
+		return errors.New("the execution environment store is not built")
+	}
 	r.UseExecutionEnvironments(s.store)
 	return nil
 }

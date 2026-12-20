@@ -2,24 +2,26 @@ package resolver_test
 
 import "testing"
 
-// A field the schema declares and no Story has implemented answers `not-implemented`
-// (501) and the server keeps answering. The input is validated before that.
-func TestAnUnimplementedFieldAnswersNotImplemented(t *testing.T) {
+// A field whose Ops the app did not wire answers `not-implemented` (501) and the server keeps
+// answering: `newAPI` wires no session Ops. The input is validated before that.
+func TestAFieldOfAnUnwiredOpsAnswersNotImplemented(t *testing.T) {
 	a := newAPI(t)
 	const create = `mutation($i: CreateRetentionPolicyInput!) { adminCreateRetentionPolicy(input: $i) { id } }`
-	const search = `query { adminRetentionPolicies { totalCount } }`
+	const stop = `mutation($id: UUID!) { stopSession(id: $id) { id } }`
+	const search = `query($s: [SessionAggregateScope!]!) { scopedSessionAggregates(scope: $s) { error } }`
+	scope := map[string]any{"s": []any{map[string]any{"domainId": newID()}}}
 
 	t.Run("a mutation", func(t *testing.T) {
-		wantCode(t, a.admin(t, create, map[string]any{"i": map[string]any{"category": "SESSIONS", "retentionPeriodDays": 30}}), "graphql_create_not-implemented")
+		wantCode(t, a.admin(t, stop, map[string]any{"id": newID()}), "session_read_not-implemented")
 	})
 	t.Run("a query", func(t *testing.T) {
-		wantCode(t, a.admin(t, search, nil), "graphql_search_not-implemented")
+		wantCode(t, a.admin(t, search, scope), "session_read_not-implemented")
 	})
 	t.Run("the input is validated first", func(t *testing.T) {
 		wantCode(t, a.admin(t, create, map[string]any{"i": map[string]any{"category": "SESSIONS", "retentionPeriodDays": 0}}), "request_validate_bad-request")
 	})
 	t.Run("the server keeps answering", func(t *testing.T) {
-		wantCode(t, a.admin(t, search, nil), "graphql_search_not-implemented")
+		wantCode(t, a.admin(t, search, scope), "session_read_not-implemented")
 		wantOK(t, a.admin(t, `query { adminDomains { totalCount } }`, nil))
 	})
 }
@@ -52,14 +54,14 @@ func TestListArgumentsKeepTheirBounds(t *testing.T) {
 }
 
 // The `JSON` scalar is any JSON value, as the REST `JSON` schema: a list or a number is not a
-// variable error, so the request reaches the resolver.
+// variable error, so the request reaches the store, which refuses the unknown storage type.
 func TestJSONScalarTakesAnyJSONValue(t *testing.T) {
 	a := newAPI(t)
 	const create = `mutation($i: CreateArtifactStorageInput!) { adminCreateArtifactStorage(input: $i) { id } }`
 	for name, settings := range map[string]any{"an object": map[string]any{"a": 1}, "a list": []any{1, "x"}, "a number": 3, "a string": "s"} {
 		t.Run(name, func(t *testing.T) {
 			in := map[string]any{"name": "n", "type": "t", "settings": settings, "storageProxyName": "p"}
-			wantCode(t, a.admin(t, create, map[string]any{"i": in}), "graphql_create_not-implemented")
+			wantCode(t, a.admin(t, create, map[string]any{"i": in}), "entityext_create_bad-request")
 		})
 	}
 }

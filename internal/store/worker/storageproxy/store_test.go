@@ -230,12 +230,13 @@ func TestAttemptsAreStartedOnceAndSavedWithoutChangingTheExpiry(t *testing.T) {
 	if err != nil || got[id].Number != 2 || !got[id].Dead || got[id].Failures != 2 || !got[id].NextAt.Equal(next) || !got[id].ExpiresAt.Equal(expires) {
 		t.Fatalf("Attempts after the saves = %+v, %v, want attempt 2, dead, with the first expiry", got, err)
 	}
+	// An update made from an older read does not clear the dead mark, lower the next time or change the expiry.
 	dead.Dead, dead.NextAt = false, time.Time{}
 	if err := s.SaveAttempt(t.Context(), id, dead); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := s.Attempts(t.Context(), []string{id}); err != nil || got[id].Dead || !got[id].NextAt.IsZero() || !got[id].ExpiresAt.Equal(expires) {
-		t.Fatalf("Attempts after an update = %+v, %v, want no dead mark and the first expiry", got, err)
+	if got, err := s.Attempts(t.Context(), []string{id}); err != nil || !got[id].Dead || !got[id].NextAt.Equal(next) || !got[id].ExpiresAt.Equal(expires) {
+		t.Fatalf("Attempts after an update = %+v, %v, want the dead mark, the next time and the first expiry kept", got, err)
 	}
 }
 

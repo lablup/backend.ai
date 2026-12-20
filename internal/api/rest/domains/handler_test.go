@@ -364,6 +364,10 @@ func TestSearchConvertsTheFilter(t *testing.T) {
 	}{
 		{"name starts_with", `{"name":{"starts_with":"al"}}`, []string{"alpha"}},
 		{"name i_starts_with", `{"name":{"i_starts_with":"al"}}`, []string{"Alps", "alpha"}},
+		{"name in", `{"name":{"in":["alpha","beta","zzz"]}}`, []string{"alpha", "beta"}},
+		{"name not_in", `{"name":{"not_in":["alpha"]}}`, []string{"Alps", "beta"}},
+		{"name i_in", `{"name":{"i_in":["ALPS"]}}`, []string{"Alps"}},
+		{"name i_not_in", `{"name":{"i_not_in":["ALPHA"]}}`, []string{"Alps", "beta"}},
 		{"name not_equals and contains", `{"name":{"not_equals":"beta","contains":"e"}}`, nil},
 		{"id equals", `{"id":{"equals":"` + idOf(alpha) + `"}}`, []string{"alpha"}},
 		{"id not_in", `{"id":{"not_in":["` + idOf(alpha) + `"]}}`, []string{"Alps", "beta"}},
@@ -440,8 +444,6 @@ func TestSearchErrors(t *testing.T) {
 		body string
 		code string
 	}{
-		{"list operator of a string filter", `{"filter":{"name":{"in":["a"]}}}`, "domain_search_bad-request"},
-		{"case-insensitive list operator", `{"filter":{"OR":[{"description":{"i_not_in":["a"]}}]}}`, "domain_search_bad-request"},
 		{"negative limit", `{"limit":-1}`, "pagination_search_bad-request"},
 		{"negative offset", `{"offset":-1}`, "pagination_search_bad-request"},
 		{"empty order_by", `{"order_by":[]}`, "request_validate_bad-request"},

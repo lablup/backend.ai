@@ -109,7 +109,7 @@ func TestGlobalDomainAggregateErrors(t *testing.T) {
 		{"includeEmpty is not supported", `groupBy: {state: {includeEmpty: true}}`, "domain_search_bad-request"},
 		{"three group fields", `groupBy: {state: {}, desiredState: {}, createdAt: {interval: DAY, timezone: "UTC"}}`, "domain_search_bad-request"},
 		{"an order by a key that is not grouped", `groupBy: {state: {}}, orderBy: [{createdAt: ASC}]`, "domain_search_bad-request"},
-		{"an empty orderBy", `orderBy: []`, "domain_search_bad-request"},
+		{"an empty orderBy", `orderBy: []`, "request_validate_bad-request"},
 		{"an order key with two fields", `orderBy: [{count: ASC, state: ASC}]`, ""},
 		{"a limit over the maximum", `groupBy: {state: {}}, limit: 101`, "domain_search_bad-request"},
 	}

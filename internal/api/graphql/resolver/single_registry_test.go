@@ -59,7 +59,7 @@ func TestNodeOfARelation(t *testing.T) {
 		"a pair that is not linked":    pairID(other.UUID()),
 		"a domain that does not exist": compat.EncodePairID("DomainContainerRegistry", uuid.Must(uuid.NewV7()), linked.UUID()),
 		"a row id of the type":         compat.EncodeRelayID("DomainContainerRegistry", linked.UUID()),
-		"a pair id of another type":    compat.EncodePairID("Session", d.ID.UUID(), linked.UUID()),
+		"a pair id of another type":    compat.EncodePairID(typeWithNoLoader, d.ID.UUID(), linked.UUID()),
 		"a pair id of Domain":          compat.EncodePairID("Domain", d.ID.UUID(), linked.UUID()),
 	}
 	for name, id := range nulls {
@@ -110,5 +110,5 @@ func TestNodesLimit(t *testing.T) {
 	if err := json.Unmarshal(r.Data["nodes"], &nodes); err != nil || len(nodes) != 100 || nodes[0]["id"] != relayID(d) {
 		t.Errorf("100 ids = %d nodes, %v", len(nodes), err)
 	}
-	wantCode(t, a.admin(t, q, map[string]any{"ids": ids(101)}), "relay_read_bad-request")
+	wantCode(t, a.admin(t, q, map[string]any{"ids": ids(101)}), "request_validate_bad-request")
 }
