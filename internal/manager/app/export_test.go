@@ -135,22 +135,21 @@ func holdsStore(sl slot) bool {
 	return t.NumField() != 1 || t.Field(0).Type != reflect.TypeFor[emptySlot]()
 }
 
-// restOnlySlots are the slots that hold a store and give the GraphQL resolver none: they have no
-// connect of their own, so a connect before the build is no failure.
-var restOnlySlots = map[reflect.Type]bool{
-	reflect.TypeFor[authSlot]():          true,
-	reflect.TypeFor[authProviderSlot]():  true,
-	reflect.TypeFor[agentResourceSlot](): true,
-}
-
 // SlotConnects connects, on a root resolver, a fresh instance and the built instance of each
 // slot that holds a store (every slot but an emptySlot), and returns the errors by the type
 // of the slot. The built instances are those of the stores s assembled at Start.
 func SlotConnects(s *Server) (unbuilt, built map[string]error) {
 	unbuilt, built = map[string]error{}, map[string]error{}
+	// The slots that hold a store and give the GraphQL resolver none (REST only): they have no
+	// connect of their own, so a connect before the build is no failure.
+	restOnly := map[reflect.Type]bool{
+		reflect.TypeFor[authSlot]():          true,
+		reflect.TypeFor[authProviderSlot]():  true,
+		reflect.TypeFor[agentResourceSlot](): true,
+	}
 	for _, sl := range s.stores.slots {
 		t := reflect.TypeOf(sl).Elem()
-		if !holdsStore(sl) || restOnlySlots[t] {
+		if !holdsStore(sl) || restOnly[t] {
 			continue
 		}
 		fresh := reflect.New(t).Interface().(slot)
