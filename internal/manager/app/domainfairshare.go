@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
@@ -37,6 +38,9 @@ func (s *domainFairShareSlot) mount(mux *http.ServeMux, baseURL string, v *valid
 }
 
 func (s *domainFairShareSlot) connect(r *resolver.Resolver) error {
+	if s.store == nil {
+		return errors.New("the domain fair share store is not built")
+	}
 	r.UseDomainFairShares(s.store.Domains())
 	return nil
 }
