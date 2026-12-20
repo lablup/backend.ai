@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
@@ -29,6 +30,9 @@ func (s *auditLogSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Val
 }
 
 func (s *auditLogSlot) connect(r *resolver.Resolver) error {
+	if s.store == nil {
+		return errors.New("the audit log store is not built")
+	}
 	r.UseAuditLogs(s.store)
 	return nil
 }

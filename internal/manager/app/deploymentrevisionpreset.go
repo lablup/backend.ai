@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
@@ -37,6 +38,9 @@ func (s *deploymentRevisionPresetSlot) mount(mux *http.ServeMux, baseURL string,
 }
 
 func (s *deploymentRevisionPresetSlot) connect(r *resolver.Resolver) error {
+	if s.store == nil {
+		return errors.New("the deployment revision preset store is not built")
+	}
 	r.UseDeploymentRevisionPresets(s.store)
 	return nil
 }

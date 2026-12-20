@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
@@ -37,6 +38,9 @@ func (s *storageProfileSlot) mount(mux *http.ServeMux, baseURL string, v *valida
 }
 
 func (s *storageProfileSlot) connect(r *resolver.Resolver) error {
+	if s.store == nil {
+		return errors.New("the storage profile store is not built")
+	}
 	r.UseStorageProfiles(s.store)
 	return nil
 }

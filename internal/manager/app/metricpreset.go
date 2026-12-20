@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
@@ -56,6 +57,9 @@ func (s *metricPresetSlot) mount(mux *http.ServeMux, baseURL string, v *validate
 }
 
 func (s *metricPresetSlot) connect(r *resolver.Resolver) error {
+	if s.presets == nil || s.categories == nil || s.runner == nil {
+		return errors.New("the metric preset store is not built")
+	}
 	r.UseMetricPresets(s.presets)
 	r.UseMetricPresetCategories(s.categories)
 	r.UseMetricPresetRunner(s.runner)

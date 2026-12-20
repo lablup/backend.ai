@@ -46,6 +46,9 @@ func (s *idleCheckerSlot) mount(mux *http.ServeMux, baseURL string, v *validate.
 }
 
 func (s *idleCheckerSlot) connect(r *resolver.Resolver) error {
+	if s.store == nil {
+		return errors.New("the idle checker store is not built")
+	}
 	r.UseIdleCheckers(s.store)
 	return nil
 }

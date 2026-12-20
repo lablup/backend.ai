@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
@@ -58,6 +59,9 @@ func (s *modelCardSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Va
 }
 
 func (s *modelCardSlot) connect(r *resolver.Resolver) error {
+	if s.ops == nil {
+		return errors.New("the model card store is not built")
+	}
 	r.UseModelCards(s.ops)
 	return nil
 }

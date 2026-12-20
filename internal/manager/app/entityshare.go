@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
@@ -37,6 +38,9 @@ func (s *entityShareSlot) mount(mux *http.ServeMux, baseURL string, v *validate.
 }
 
 func (s *entityShareSlot) connect(r *resolver.Resolver) error {
+	if s.store == nil {
+		return errors.New("the entity share store is not built")
+	}
 	r.UseEntityShares(s.store)
 	return nil
 }

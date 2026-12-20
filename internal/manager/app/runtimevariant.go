@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
@@ -44,6 +45,9 @@ func (s *runtimeVariantSlot) mount(mux *http.ServeMux, baseURL string, v *valida
 }
 
 func (s *runtimeVariantSlot) connect(r *resolver.Resolver) error {
+	if s.variants == nil || s.presets == nil {
+		return errors.New("the runtime variant store is not built")
+	}
 	r.UseRuntimeVariants(s.variants)
 	r.UseRuntimeVariantPresets(s.presets)
 	return nil
