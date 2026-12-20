@@ -254,8 +254,11 @@ func TestASessionRunsOnTheFakeRuntime(t *testing.T) {
 	if reserved, used := e.occupied(agentAID()); reserved != 0 || used != sessiontest.CPUPerSession {
 		t.Fatalf("agent occupied reserved %d used %d, want 0 and %d", reserved, used, sessiontest.CPUPerSession)
 	}
-	if n := rt.Creates(kernel.String()); n != 1 {
-		t.Fatalf("create requests = %d, want 1", n)
+	// The session stays a candidate of create_kernels until the observation of the kernel is
+	// recorded, so a scan before it asks again. The request is idempotent: the count is not fixed,
+	// the history and the occupancy above show one effect.
+	if n := rt.Creates(kernel.String()); n < 1 {
+		t.Fatalf("create requests = %d, want at least 1", n)
 	}
 	e.setDesired(id, "terminated", false)
 	e.waitState(id, "terminated")
