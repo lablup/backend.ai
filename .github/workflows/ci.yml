@@ -127,13 +127,61 @@ jobs:
           key: ${{ steps.go.outputs.build-cache-key }}
           marker: ${{ steps.go.outputs.build-cache-marker }}
 
-  # The database tests run on a push to `v2` and in `release.yml`, not on a pull request.
+  # The database tests with the race detector run on a push to `v2` and in `release.yml`, not on a
+  # pull request.
   test:
     if: github.event_name == 'push'
     uses: ./.github/workflows/test.yml
 
+  # The tests with a database (`go test ./...` without `-short` and `-race`) on a pull request and
+  # on a push to `v2`. The same command in both lets the push save the Go test result cache that a
+  # pull request restores, so a pull request runs only the packages its change affects. The push
+  # saves the cache after a failed test too, as `test.yml` does.
+  # `internal/store/common/sql` is left out: `sql-check` runs it on a pull request and `test` on a
+  # push, and it reads files of the module, so it is never taken from the cache.
+  test-db:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
+        with:
+          persist-credentials: false
+          lfs: false
+      - name: Set up Go
+        id: go
+        uses: ./.github/actions/go-setup
+        with:
+          cache-prefix: test-db
+      - name: Test
+        id: test
+        shell: bash
+        run: go list ./... | grep -v '/internal/store/common/sql$' | xargs go test
+      - name: Save the Go build cache
+        if: ${{ !cancelled() && github.event_name == 'push' }}
+        uses: ./.github/actions/go-build-cache-save
+        with:
+          path: ${{ steps.go.outputs.build-cache-path }}
+          key: ${{ steps.go.outputs.build-cache-key }}
+          marker: ${{ steps.go.outputs.build-cache-marker }}
+          # As in `test.yml`: after a test step that did not succeed, nothing is deleted when fewer
+          # than 30 percent of the action entries were used.
+          min-kept-percent: ${{ steps.test.outcome != 'success' && 30 || 0 }}
+
   # The sqlc checks (`internal/store/common/sql`: sqlc vet and the Seq Scan check of every plan
-  # step) on a pull request. On a push the `test` job runs them. The cache is the one `generate`
+  # step) on a pull request. On a push the `test` job runs them; `test-db` leaves the package out. The cache is the one `generate`
   # saves: it holds the compiled sqlc tool, which the other jobs do not build.
   sql-check:
     if: github.event_name == 'pull_request'
@@ -207,16 +255,17 @@ jobs:
           marker: ${{ steps.go.outputs.build-cache-marker }}
 
   ci-gate:
-    needs: [lint, build, test-short, generate-diff, sql-check]
+    needs: [lint, build, test-short, test-db, generate-diff, sql-check]
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - run: |
-          for name in lint build test-short generate-diff sql-check; do
+          for name in lint build test-short test-db generate-diff sql-check; do
             case "$name" in
               lint) r="${{ needs.lint.result }}" ;;
               build) r="${{ needs.build.result }}" ;;
               test-short) r="${{ needs.test-short.result }}" ;;
+              test-db) r="${{ needs.test-db.result }}" ;;
               generate-diff) r="${{ needs.generate-diff.result }}" ;;
               sql-check) r="${{ needs.sql-check.result }}" ;;
             esac
