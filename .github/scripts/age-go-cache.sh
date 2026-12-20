@@ -5,12 +5,12 @@
 #   age-go-cache.sh <cache-dir> <marker-file> [--dry-run]
 #
 #     <cache-dir>    the GOCACHE directory
-#     <marker-file>  created with the same time; prune-go-cache.sh compares with it
+#     <marker-file>  created with the same time; `go run ./tools/gocache prune` compares with it
 #     --dry-run      report the time; change nothing
 #
 # Go refreshes the modification time of an entry it uses when it is more than one hour old
 # (cmd/go/internal/cache), and removes entries older than five days. Two hours back is
-# inside both limits: after the run, an entry still at the marker's time was not used.
+# inside both limits: after the run, an action entry (`-a`) still at the marker's time was not used.
 
 set -euo pipefail
 
@@ -28,5 +28,5 @@ fi
 
 TZ=UTC touch -t "$stamp" "$marker"
 if [ -d "$dir" ]; then
-  find "$dir" -type f -exec env TZ=UTC touch -t "$stamp" {} +
+  find "$dir" -mindepth 1 -exec env TZ=UTC touch -t "$stamp" {} +
 fi

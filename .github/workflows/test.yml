@@ -40,6 +40,7 @@ jobs:
         with:
           cache-prefix: test
       - name: Test
+        id: test
         run: go test -race ./...
       - name: Save the Go build cache
         if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/v2' }}
@@ -48,3 +49,5 @@ jobs:
           path: ${{ steps.go.outputs.build-cache-path }}
           key: ${{ steps.go.outputs.build-cache-key }}
           marker: ${{ steps.go.outputs.build-cache-marker }}
+          # A run that failed early used few entries: it saves without deleting, and the next passing run prunes.
+          prune: ${{ steps.test.outcome == 'success' }}

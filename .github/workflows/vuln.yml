@@ -25,7 +25,7 @@ jobs:
       - name: Check the vulnerabilities
         run: go tool govulncheck ./...
       - name: Save the Go build cache
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/v2'
         uses: ./.github/actions/go-build-cache-save
         with:
           path: ${{ steps.go.outputs.build-cache-path }}
