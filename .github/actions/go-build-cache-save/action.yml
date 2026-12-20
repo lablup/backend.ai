@@ -1,0 +1,28 @@
+name: go-build-cache-save
+description: Delete the Go build cache entries the run did not use, then save the cache. The caller decides on the event and the branch.
+
+inputs:
+  path:
+    description: The `build-cache-path` output of go-setup
+    required: true
+  key:
+    description: The `build-cache-key` output of go-setup
+    required: true
+  marker:
+    description: The `build-cache-marker` output of go-setup
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Delete the unused build cache entries
+      shell: bash
+      env:
+        BUILD_PATH: ${{ inputs.path }}
+        MARKER: ${{ inputs.marker }}
+      run: .github/scripts/prune-go-cache.sh "$BUILD_PATH" "$MARKER"
+    - name: Save the Go build cache
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25  # v5
+      with:
+        path: ${{ inputs.path }}
+        key: ${{ inputs.key }}

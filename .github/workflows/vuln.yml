@@ -24,9 +24,10 @@ jobs:
           cache-prefix: vuln
       - name: Check the vulnerabilities
         run: go tool govulncheck ./...
-      - name: Save the Go caches
+      - name: Save the Go build cache
         if: github.event_name == 'push'
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25  # v5
+        uses: ./.github/actions/go-build-cache-save
         with:
-          path: ${{ steps.go.outputs.cache-paths }}
-          key: ${{ steps.go.outputs.cache-key-prefix }}${{ github.sha }}
+          path: ${{ steps.go.outputs.build-cache-path }}
+          key: ${{ steps.go.outputs.build-cache-key }}
+          marker: ${{ steps.go.outputs.build-cache-marker }}

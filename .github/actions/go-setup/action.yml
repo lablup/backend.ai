@@ -1,18 +1,30 @@
 name: go-setup
-description: Install the Go version of go.mod and restore the Go build and module caches. Saving is left to the caller.
+description: Install the Go version of go.mod and restore the Go module cache and the Go build cache. Saving is left to the caller.
 
 inputs:
   cache-prefix:
-    description: Prefix of the cache key, one per job
+    description: Prefix of the build cache key, one per job
     required: true
 
 outputs:
-  cache-paths:
-    description: GOCACHE and GOMODCACHE, one per line
-    value: ${{ steps.paths.outputs.paths }}
-  cache-key-prefix:
-    description: The cache key without the commit
-    value: ${{ steps.paths.outputs.prefix }}
+  build-cache-path:
+    description: GOCACHE
+    value: ${{ steps.paths.outputs.build-path }}
+  build-cache-key:
+    description: The build cache key of this commit
+    value: ${{ steps.paths.outputs.build-prefix }}${{ github.sha }}
+  build-cache-marker:
+    description: The file whose modification time marks the entries the run did not use
+    value: ${{ steps.paths.outputs.marker }}
+  mod-cache-path:
+    description: GOMODCACHE
+    value: ${{ steps.paths.outputs.mod-path }}
+  mod-cache-key:
+    description: The module cache key, from go.sum
+    value: ${{ steps.paths.outputs.mod-key }}
+  mod-cache-hit:
+    description: "'true' when the module cache of this key was restored"
+    value: ${{ steps.mod.outputs.cache-hit }}
 
 runs:
   using: composite
@@ -21,22 +33,38 @@ runs:
       with:
         go-version-file: go.mod
         cache: false
-    - name: Find the cache directories
+    - name: Find the cache directories and keys
       id: paths
       shell: bash
       env:
         PREFIX: ${{ inputs.cache-prefix }}
         RUNNER_OS_NAME: ${{ runner.os }}
+        GO_SUM_HASH: ${{ hashFiles('go.sum') }}
+        TEMP_DIR: ${{ runner.temp }}
       run: |
         {
-          echo "paths<<EOF"
-          go env GOCACHE GOMODCACHE
-          echo "EOF"
-          echo "prefix=$PREFIX-$RUNNER_OS_NAME-"
+          echo "build-path=$(go env GOCACHE)"
+          echo "mod-path=$(go env GOMODCACHE)"
+          echo "build-prefix=go-build-$PREFIX-$RUNNER_OS_NAME-"
+          echo "mod-key=go-mod-$RUNNER_OS_NAME-$GO_SUM_HASH"
+          echo "marker=$TEMP_DIR/go-build-cache.marker"
         } >> "$GITHUB_OUTPUT"
-    - name: Restore the Go caches
+    # The module cache has no restore key: a module of an older go.sum does not carry over.
+    - name: Restore the Go module cache
+      id: mod
       uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25  # v5
       with:
-        path: ${{ steps.paths.outputs.paths }}
-        key: ${{ steps.paths.outputs.prefix }}${{ github.sha }}
-        restore-keys: ${{ steps.paths.outputs.prefix }}
+        path: ${{ steps.paths.outputs.mod-path }}
+        key: ${{ steps.paths.outputs.mod-key }}
+    - name: Restore the Go build cache
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25  # v5
+      with:
+        path: ${{ steps.paths.outputs.build-path }}
+        key: ${{ steps.paths.outputs.build-prefix }}${{ github.sha }}
+        restore-keys: ${{ steps.paths.outputs.build-prefix }}
+    - name: Mark the restored build cache entries as unused
+      shell: bash
+      env:
+        BUILD_PATH: ${{ steps.paths.outputs.build-path }}
+        MARKER: ${{ steps.paths.outputs.marker }}
+      run: .github/scripts/age-go-cache.sh "$BUILD_PATH" "$MARKER"

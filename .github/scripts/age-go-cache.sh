@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+#
+# Set the modification time of every file in a Go build cache two hours back.
+#
+#   age-go-cache.sh <cache-dir> <marker-file> [--dry-run]
+#
+#     <cache-dir>    the GOCACHE directory
+#     <marker-file>  created with the same time; prune-go-cache.sh compares with it
+#     --dry-run      report the time; change nothing
+#
+# Go refreshes the modification time of an entry it uses when it is more than one hour old
+# (cmd/go/internal/cache), and removes entries older than five days. Two hours back is
+# inside both limits: after the run, an entry still at the marker's time was not used.
+
+set -euo pipefail
+
+dir=${1:?usage: age-go-cache.sh <cache-dir> <marker-file> [--dry-run]}
+marker=${2:?usage: age-go-cache.sh <cache-dir> <marker-file> [--dry-run]}
+dry_run=${3:-}
+
+# GNU date, then BSD date.
+stamp=$(date -u -d '2 hours ago' +%Y%m%d%H%M.%S 2>/dev/null || date -u -v-2H +%Y%m%d%H%M.%S)
+
+if [ "$dry_run" = "--dry-run" ]; then
+  echo "would set $dir and $marker to $stamp UTC"
+  exit 0
+fi
+
+TZ=UTC touch -t "$stamp" "$marker"
+if [ -d "$dir" ]; then
+  find "$dir" -type f -exec env TZ=UTC touch -t "$stamp" {} +
+fi
