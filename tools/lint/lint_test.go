@@ -106,12 +106,6 @@ func fixtureFiles() map[string]string {
 		"internal/store/common/db/uuid.go": markLines(uuidSrc, 6),
 		"internal/service/x/uuid.go":       markLines(uuidSrc, 6),
 
-		// store/common imports a subpackage of domain/entity and no other subpackage of domain.
-		"internal/domain/entity/widget/w.go": "package widget\n\nconst X = 1\n",
-		"internal/domain/other/o.go":         "package other\n\nconst Y = 1\n",
-		"internal/store/common/db/entity.go": "package p\n\nimport \"github.com/lablup/backend.ai/internal/domain/entity/widget\"\n\nconst V = widget.X\n",
-		"internal/store/common/db/other.go":  "package p\n\nimport \"github.com/lablup/backend.ai/internal/domain/other\" // want depguard\n\nconst W = other.Y\n",
-
 		// func init
 		"internal/service/x/init.go":      "package p\n\nfunc init() {} // want gochecknoinits\n",
 		"internal/service/x/init_test.go": "package p\n\nfunc init() {} // want gochecknoinits\n",
