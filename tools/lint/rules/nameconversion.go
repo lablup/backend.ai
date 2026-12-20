@@ -38,11 +38,11 @@ func NameConversion() *analysis.Analyzer {
 						if !ok || len(call.Args) != 1 {
 							return true
 						}
-						name, declared, ok := conversionTarget(pass, call)
-						if !ok || declared == pass.Pkg.Path() && owner == "Parse"+name || isConstString(call.Args[0], consts) {
+						target, ok := conversionTarget(pass, call)
+						if !ok || target.pkg == pass.Pkg.Path() && owner == "Parse"+target.name || isConstString(call.Args[0], consts) {
 							return true
 						}
-						pass.Reportf(call.Pos(), "conversion to %s of a value that is not a constant; use Parse%s", name, name)
+						pass.Reportf(call.Pos(), "conversion to %s of a value that is not a constant; use Parse%s", target.name, target.name)
 						return true
 					})
 				}
@@ -52,21 +52,23 @@ func NameConversion() *analysis.Analyzer {
 	}
 }
 
-// conversionTarget returns the name type of a conversion call `T(x)` and the path of the
-// package that declares it.
-func conversionTarget(pass *analysis.Pass, call *ast.CallExpr) (string, string, bool) {
+// nameType is a name type and the path of the package that declares it.
+type nameType struct{ name, pkg string }
+
+// conversionTarget returns the name type of a conversion call `T(x)`.
+func conversionTarget(pass *analysis.Pass, call *ast.CallExpr) (nameType, bool) {
 	tv, ok := pass.TypesInfo.Types[call.Fun]
 	if !ok || !tv.IsType() {
-		return "", "", false
+		return nameType{}, false
 	}
 	named, ok := tv.Type.(*types.Named)
 	if !ok || named.Obj().Pkg() == nil || !inEntityTree(strings.TrimPrefix(named.Obj().Pkg().Path(), modulePath)) {
-		return "", "", false
+		return nameType{}, false
 	}
 	if types.NewMethodSet(named).Lookup(named.Obj().Pkg(), "KeyName") == nil {
-		return "", "", false
+		return nameType{}, false
 	}
-	return named.Obj().Name(), named.Obj().Pkg().Path(), true
+	return nameType{named.Obj().Name(), named.Obj().Pkg().Path()}, true
 }
 
 // constNames returns the names a file declares with `const`, at any level.
