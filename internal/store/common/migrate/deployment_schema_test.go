@@ -6,8 +6,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-
-	"github.com/lablup/backend.ai/internal/store/common/migrate"
 )
 
 // deploymentIDs names the rows of deploymentSeed. A placeholder {name} in a statement is its id.
@@ -183,20 +181,29 @@ const (
 	presetGPU = "a970bd04-2d53-4ba0-8e9f-87ab163a4c94"
 )
 
-// migratedDeployments is a database with deploymentSeed after every migration.
+// lastDeploymentMigration is the last migration of the deployment area: its tests stop there.
+const lastDeploymentMigration = "idle_checker_metric_presets"
+
+// migratedDeployments is a database with deploymentSeed after the migrations of the area. The seed
+// and the mutation are in the tables as the migrations before the area leave them, which are the
+// tables of main for the deployment ones.
 func migratedDeployments(t *testing.T, mutate string) (*sql.DB, error) {
 	t.Helper()
-	db := dbBefore(t)
+	return migratedDeploymentsFrom(t, mutate, "metric_presets")
+}
+
+// migratedDeploymentsFrom is migratedDeployments with the seed and the mutation in the tables
+// before the migration <start>: a mutation of a table that an earlier migration changes starts there.
+func migratedDeploymentsFrom(t *testing.T, mutate, start string) (*sql.DB, error) {
+	t.Helper()
+	db := openSeeded(t, "unfinished_sessions", withIDs(deploymentSeed), start)
 	ctx := t.Context()
-	if _, err := db.ExecContext(ctx, withIDs(deploymentSeed)); err != nil {
-		t.Fatalf("the seed: %v", err)
-	}
 	if mutate != "" {
 		if _, err := db.ExecContext(ctx, withIDs(mutate)); err != nil {
 			t.Fatalf("the mutation: %v", err)
 		}
 	}
-	return db, migrate.Up(ctx, db)
+	return db, upThrough(t, db, lastDeploymentMigration)
 }
 
 func mustMigrateDeployments(t *testing.T) *sql.DB {
@@ -257,10 +264,7 @@ func expectRows(t *testing.T, db *sql.DB, query string, want [][]string) {
 
 func TestDeploymentSchemaAppliesOnAnEmptyDatabase(t *testing.T) {
 	t.Parallel()
-	db := openEmpty(t)
-	if err := migrate.Up(t.Context(), db); err != nil {
-		t.Fatal(err)
-	}
+	db := openThrough(t, lastDeploymentMigration)
 	expectRows(t, db, `SELECT count(*)::text FROM public.metric_presets WHERE id IN ('`+presetCPU+`', '`+presetMem+`', '`+presetGPU+`')`, [][]string{{"3"}})
 }
 
@@ -726,7 +730,7 @@ func TestFailureListsTheRowsWithTheirNames(t *testing.T) {
 // and fields move with it.
 func TestMetricPresetNodesMoveWithWhatRefersToThem(t *testing.T) {
 	t.Parallel()
-	db, err := migratedDeployments(t, `
+	db, err := migratedDeploymentsFrom(t, `
 INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES ('prometheus_query_preset', '{mp-agent}'), ('prometheus_query_preset_category', '{cat}');
 INSERT INTO public.entity_memberships (virtual_entity_id, member_entity_id, capped) SELECT id, id, false FROM public.virtual_entities WHERE entity_id = '{mp-agent}';
 INSERT INTO public.scope_bindings (virtual_entity_id, scope_entity_id, permission_cap) SELECT id, id, NULL FROM public.virtual_entities WHERE entity_id = '{mp-agent}';
@@ -734,7 +738,7 @@ INSERT INTO public.entity_shares (target_entity_type, target_entity_id, recipien
 INSERT INTO public.roles (name, scope_type, scope_id) VALUES ('r', 'prometheus_query_preset', '{mp-agent}');
 INSERT INTO public.entity_labels (entity_type, entity_id, key, value) VALUES ('prometheus_query_preset', '{mp-agent}', 'k', 'v');
 INSERT INTO public.entity_fields (entity_type, entity_id, field_type, field_id) VALUES ('prometheus_query_preset', '{mp-agent}', 'f', 'x');
-`)
+`, "unfinished_sessions")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -751,14 +755,14 @@ INSERT INTO public.entity_fields (entity_type, entity_id, field_type, field_id) 
 // The rows the migrations delete take their node, labels, shares and the roles scoped to them along.
 func TestDeletedRowsTakeTheirNodesAlong(t *testing.T) {
 	t.Parallel()
-	db, err := migratedDeployments(t, `
+	db, err := migratedDeploymentsFrom(t, `
 INSERT INTO public.deployment_revision_presets (id, runtime_variant, name, rank, image_id) VALUES ('{ghost}', '{missing}', 'orphan', 9, '{img}');
 INSERT INTO public.runtime_variant_presets (id, runtime_variant, name, rank, preset_target, value_type, key) VALUES ('{card2}', '{missing}', 'orphan', 9, 'env', 'str', 'K');
 INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES ('deployment_preset', '{ghost}'), ('runtime_variant_preset', '{card2}'), ('deployment', '{e8}'), ('deployment', '{e1}');
 INSERT INTO public.entity_labels (entity_type, entity_id, key, value) VALUES ('deployment_preset', '{ghost}', 'k', 'v'), ('runtime_variant_preset', '{card2}', 'k', 'v'), ('deployment', '{e8}', 'k', 'v'), ('deployment', '{e1}', 'k', 'v');
 INSERT INTO public.roles (name, scope_type, scope_id) VALUES ('r1', 'deployment_preset', '{ghost}'), ('r2', 'runtime_variant_preset', '{card2}'), ('r3', 'deployment', '{e8}'), ('r4', 'deployment', '{e1}');
 INSERT INTO public.entity_shares (target_entity_type, target_entity_id, recipient_email) VALUES ('deployment_preset', '{ghost}', 'a@example.com'), ('runtime_variant_preset', '{card2}', 'a@example.com'), ('deployment', '{e8}', 'a@example.com'), ('deployment', '{e1}', 'a@example.com');
-`)
+`, "roles_permissions")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -815,12 +819,12 @@ func TestReplicasLoseTheirSessionColumn(t *testing.T) {
 
 func TestIdleCheckerLabelsFollowTheMetricPresetLabels(t *testing.T) {
 	t.Parallel()
-	db, err := migratedDeployments(t, `
+	db, err := migratedDeploymentsFrom(t, `
 INSERT INTO public.idle_checkers (id, name, target_session_types, spec) VALUES
 	('0192b000-0000-7000-8000-0000000000c1', 'a', '{interactive}', '{"type": "utilization", "utilization": {"threshold": {"preset_id": "{mp-rec}", "threshold": "0.5",
 		"filter_labels": [{"key": "session_id", "value": "x"}, {"key": "agent_id", "value": "agent-1"}, {"key": "agent_id", "value": "nope"}],
 		"group_labels": ["session_id"]}}}');
-`)
+`, "unfinished_sessions")
 	if err != nil {
 		t.Fatal(err)
 	}

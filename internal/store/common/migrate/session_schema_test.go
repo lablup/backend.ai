@@ -7,6 +7,9 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/jackc/pgx/v5/stdlib"
+
+	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/store/common/migrate"
 	"github.com/lablup/backend.ai/migrations"
 )
@@ -15,8 +18,8 @@ import (
 // of the areas after it do not read rows seeded in the shape main had before the session area.
 const lastSessionMigration = "transition_history_imports"
 
-// migrationFiles returns the embedded migrations up to the file that ends with _<name>.sql: before it
-// or through it.
+// migrationFiles returns the embedded migrations up to the file named NNNN_<name>.sql: before it or
+// through it. The tests name a file by <name> because the numbers change when files are stacked.
 func migrationFiles(t *testing.T, name string, through bool) fs.FS {
 	t.Helper()
 	entries, err := fs.ReadDir(migrations.Files, ".")
@@ -25,7 +28,7 @@ func migrationFiles(t *testing.T, name string, through bool) fs.FS {
 	}
 	var last string
 	for _, e := range entries {
-		if strings.HasSuffix(e.Name(), "_"+name+".sql") {
+		if _, rest, ok := strings.Cut(e.Name(), "_"); ok && rest == name+".sql" {
 			last = e.Name()
 		}
 	}
@@ -196,13 +199,19 @@ func scalar(t *testing.T, db *sql.DB, query string) string {
 	return v.String
 }
 
+// upgraded returns a database with the seed loaded in the shape before the session area and the
+// migrations of the area applied, copied from a template that did both once.
+func upgraded(t *testing.T, seed string) *sql.DB {
+	t.Helper()
+	pool := dbtest.NewSeeded(t, migrationFiles(t, "unfinished_sessions", false), seed, migrationFiles(t, lastSessionMigration, true))
+	db := stdlib.OpenDBFromPool(pool)
+	t.Cleanup(func() { _ = db.Close() })
+	return db
+}
+
 func upgradedSessions(t *testing.T) *sql.DB {
 	t.Helper()
-	db := migratedMainSessions(t, seedMainSessions)
-	if err := migrate.UpFS(t.Context(), db, migrationFiles(t, lastSessionMigration, true)); err != nil {
-		t.Fatal(err)
-	}
-	return db
+	return upgraded(t, seedMainSessions)
 }
 
 func TestSessionsAreConverted(t *testing.T) {
@@ -334,11 +343,7 @@ INSERT INTO public.entity_labels (entity_type, entity_id, key, value) SELECT 'ro
 
 func upgradedOthers(t *testing.T) *sql.DB {
 	t.Helper()
-	db := migratedMainSessions(t, seedMainOthers)
-	if err := migrate.UpFS(t.Context(), db, migrationFiles(t, lastSessionMigration, true)); err != nil {
-		t.Fatal(err)
-	}
-	return db
+	return upgraded(t, seedMainOthers)
 }
 
 func TestAgentsNetworksAndSessionGroupsAreConverted(t *testing.T) {
@@ -505,19 +510,16 @@ func TestMigrationsStopOnTheirFailureConditions(t *testing.T) {
 	}
 }
 
-// TestAFreshInstallWithTheSeedsConverts applies every migration to an empty database that the seeds
+// TestAFreshInstallWithTheSeedsConverts applies the migrations of the session area to an empty database that the seeds
 // of main were loaded into: the default keypair policy and the public system session environ.
 func TestAFreshInstallWithTheSeedsConverts(t *testing.T) {
 	t.Parallel()
-	db := migratedMainSessions(t, `
+	db := upgraded(t, `
 INSERT INTO public.keypair_resource_policies (name, default_for_unspecified, total_resource_slots, max_concurrent_sessions, max_containers_per_session, idle_timeout, allowed_vfolder_hosts, max_session_lifetime)
 	VALUES ('default', 'UNLIMITED', '{}', 5, 1, 3600, '{}', 0);
 INSERT INTO public.system_session_environ (value_source, key, scope_type, scope_id)
 	VALUES ('session_id', 'BACKENDAI_SESSION_ID', 'public', (SELECT id FROM public.global_entities WHERE name = 'public')),
 		('user_email', 'BACKENDAI_USER_EMAIL', 'public', (SELECT id FROM public.global_entities WHERE name = 'public'));`)
-	if err := migrate.UpFS(t.Context(), db, migrationFiles(t, lastSessionMigration, true)); err != nil {
-		t.Fatal(err)
-	}
 	for query, want := range map[string]string{
 		`SELECT count(*)::text FROM public.system_session_environ WHERE scope_type = 'global' AND state = 'ready'`: "2",
 		`SELECT count(*)::text FROM public.idle_checkers WHERE name = 'migrated-network-timeout-3600'`:             "1",

@@ -1,9 +1,10 @@
 // Package dbtest gives a test an isolated PostgreSQL database with the migrations applied.
-// A template database per set of migration files is kept as `tmpl_*`; drop the stale ones with
-// `DROP DATABASE`.
+// A template database per set of migration files, and per seed of NewSeeded, is kept as `tmpl_*`;
+// drop the stale ones with `DROP DATABASE`.
 package dbtest
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -83,6 +84,42 @@ func NewFrom(t *testing.T, files fs.FS) *pgxpool.Pool {
 	return open(t, source{files: files})
 }
 
+// NewSeeded is NewFrom for a database that starts from rows: the template applies the migrations of
+// before, runs seed, then applies the migrations of through (which holds the files of before and
+// the ones after them). The template is built once per content of the three. A seed that has a row
+// of every table a later migration reads lets each test copy the database after those migrations
+// instead of applying them again.
+func NewSeeded(t *testing.T, before fs.FS, seed string, through fs.FS) *pgxpool.Pool {
+	t.Helper()
+	if err := checkSeeded(before, through); err != nil {
+		t.Fatalf("dbtest.NewSeeded: %v", err)
+	}
+	return open(t, source{files: through, before: before, seed: seed})
+}
+
+// checkSeeded wants before to be set and every file of it to be in through with the same content, so
+// the seed runs between files that through applies and does not change them.
+func checkSeeded(before, through fs.FS) error {
+	if before == nil {
+		return errors.New("before is nil, so the seed would not run")
+	}
+	beforeFiles, err := readMigrations(before)
+	if err != nil {
+		return err
+	}
+	throughFiles, err := readMigrations(through)
+	if err != nil {
+		return err
+	}
+	for _, f := range beforeFiles {
+		i := slices.IndexFunc(throughFiles, func(g file) bool { return g.name == f.name })
+		if i < 0 || !bytes.Equal(throughFiles[i].sql, f.sql) {
+			return fmt.Errorf("%s of before is not in through with the same content", f.name)
+		}
+	}
+	return nil
+}
+
 // NewEmpty is New without the migrations: the database has no tables.
 func NewEmpty(t *testing.T) *pgxpool.Pool {
 	t.Helper()
@@ -103,6 +140,9 @@ func URL(t *testing.T, pool *pgxpool.Pool) string {
 // source is where a new database comes from: the migration files of its template, or none for an empty one.
 type source struct {
 	files fs.FS
+	// before and seed are the files applied first and the statements run after them, for NewSeeded.
+	before fs.FS
+	seed   string
 }
 
 func open(t *testing.T, src source) *pgxpool.Pool {
@@ -165,6 +205,13 @@ func createDatabase(ctx context.Context, adminURL string, src source) (string, e
 			return "", err
 		}
 		tmpl = templateDB{name: templateName(files), files: src.files}
+		if src.before != nil {
+			beforeFiles, err := readMigrations(src.before)
+			if err != nil {
+				return "", err
+			}
+			tmpl = templateDB{name: seededTemplateName(files, beforeFiles, src.seed), files: src.files, before: src.before, seed: src.seed}
+		}
 		lockName = tmpl.name
 	}
 
@@ -195,13 +242,16 @@ func createDatabase(ctx context.Context, adminURL string, src source) (string, e
 	return name, nil
 }
 
-// ensureTemplate builds the template database when it does not exist. The caller holds the lock.
-// templateDB is a template database and the migration files it is built from.
+// templateDB is a template database and the migration files it is built from. A seeded template
+// also has the files and the seed that come before them.
 type templateDB struct {
-	name  string
-	files fs.FS
+	name   string
+	files  fs.FS
+	before fs.FS
+	seed   string
 }
 
+// ensureTemplate builds the template database when it does not exist. The caller holds the lock.
 func ensureTemplate(ctx context.Context, admin *pgx.Conn, cfg *pgx.ConnConfig, tmpl templateDB) error {
 	var isTemplate bool
 	err := admin.QueryRow(ctx, "SELECT datistemplate FROM pg_database WHERE datname = $1", tmpl.name).Scan(&isTemplate)
@@ -218,8 +268,13 @@ func ensureTemplate(ctx context.Context, admin *pgx.Conn, cfg *pgx.ConnConfig, t
 			return fmt.Errorf("drop the unfinished template: %w", err)
 		}
 	}
-	if _, err := admin.Exec(ctx, "CREATE DATABASE "+quoted); err != nil {
-		return fmt.Errorf("create the template: %w", err)
+	if err := createTemplate(ctx, admin, cfg, tmpl); err != nil {
+		return err
+	}
+	if tmpl.before != nil {
+		if err := runSeed(ctx, cfg, tmpl.name, tmpl.seed); err != nil {
+			return err
+		}
 	}
 	if err := applyMigrations(ctx, cfg, tmpl.name, tmpl.files); err != nil {
 		return err
@@ -238,6 +293,68 @@ func applyMigrations(ctx context.Context, cfg *pgx.ConnConfig, database string, 
 	defer func() { _ = db.Close() }()
 	if err := migrate.UpFS(ctx, db, files); err != nil {
 		return fmt.Errorf("migrate the template: %w", err)
+	}
+	return nil
+}
+
+// createTemplate creates the empty database of a template. A seeded template is a copy of the
+// template of the files before its seed, which is built once.
+func createTemplate(ctx context.Context, admin *pgx.Conn, cfg *pgx.ConnConfig, tmpl templateDB) error {
+	query := "CREATE DATABASE " + pgx.Identifier{tmpl.name}.Sanitize()
+	if tmpl.before != nil {
+		name, err := ensureBase(ctx, admin, cfg, tmpl.before)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = unlock(admin, name) }()
+		query += " TEMPLATE " + pgx.Identifier{name}.Sanitize()
+	}
+	if _, err := admin.Exec(ctx, query); err != nil {
+		return fmt.Errorf("create the template: %w", err)
+	}
+	return nil
+}
+
+// ensureBase builds the template of the files before the seed of a seeded template when it does not
+// exist, and returns its name with its lock held: CREATE DATABASE fails while another session copies it.
+func ensureBase(ctx context.Context, admin *pgx.Conn, cfg *pgx.ConnConfig, files fs.FS) (string, error) {
+	list, err := readMigrations(files)
+	if err != nil {
+		return "", err
+	}
+	base := templateDB{name: templateName(list), files: files}
+	if _, err := admin.Exec(ctx, "SELECT pg_advisory_lock($1)", lockKey(base.name)); err != nil {
+		return "", fmt.Errorf("lock: %w", err)
+	}
+	if err := ensureTemplate(ctx, admin, cfg, base); err != nil {
+		_ = unlock(admin, base.name)
+		return "", err
+	}
+	return base.name, nil
+}
+
+func unlock(admin *pgx.Conn, name string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	_, err := admin.Exec(ctx, "SELECT pg_advisory_unlock($1)", lockKey(name))
+	return err
+}
+
+// runSeed runs the statements of seed on the database.
+func runSeed(ctx context.Context, cfg *pgx.ConnConfig, database, seed string) error {
+	cfg = cfg.Copy()
+	cfg.Database = database
+	conn, err := pgx.ConnectConfig(ctx, cfg)
+	if err != nil {
+		return fmt.Errorf("connect to the template: %w", err)
+	}
+	defer func() {
+		closeCtx, closeCancel := context.WithTimeout(context.Background(), timeout)
+		defer closeCancel()
+		_ = conn.Close(closeCtx)
+	}()
+	if _, err := conn.Exec(ctx, seed); err != nil {
+		return fmt.Errorf("seed the template: %w", err)
 	}
 	return nil
 }
@@ -301,5 +418,20 @@ func templateName(files []file) string {
 		h.Write(f.sql)
 		h.Write([]byte{0})
 	}
+	return "tmpl_" + hex.EncodeToString(h.Sum(nil))[:16]
+}
+
+// seededTemplateName changes with the files of the template, the files applied before the seed and the seed.
+func seededTemplateName(files, before []file, seed string) string {
+	h := sha256.New()
+	h.Write([]byte(templateName(files)))
+	h.Write([]byte{0})
+	for _, f := range before {
+		h.Write([]byte(f.name))
+		h.Write([]byte{0})
+		h.Write(f.sql)
+		h.Write([]byte{0})
+	}
+	h.Write([]byte(seed))
 	return "tmpl_" + hex.EncodeToString(h.Sum(nil))[:16]
 }

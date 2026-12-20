@@ -36,6 +36,15 @@ func dbBefore(t *testing.T) *sql.DB {
 	return openFrom(t, migrationsBefore(t, firstSessionMigration))
 }
 
+// policyBefore returns a database in the shape of main for the tables of the policy area: the
+// migrations of the session, storage and registry areas before the first policy migration are
+// applied, and they leave these tables as main wrote them. The seeds of the policy tests are
+// rows of those tables.
+func policyBefore(t *testing.T) *sql.DB {
+	t.Helper()
+	return openBefore(t, "resource_slot_type_columns")
+}
+
 func upThrough(t *testing.T, db *sql.DB, step string) error {
 	t.Helper()
 	return migrate.UpFS(t.Context(), db, migrationFiles(t, step, true))
@@ -135,7 +144,7 @@ INSERT INTO public.projects (id, name, domain_name, total_resource_slots, allowe
 
 func TestResourcePoliciesMergeThePoliciesOfMain(t *testing.T) {
 	t.Parallel()
-	db := dbBefore(t)
+	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
 	mustUpThrough(t, db, resourcePoliciesStep)
 
@@ -196,7 +205,7 @@ func TestResourcePoliciesRefuseAnUnregisteredSlot(t *testing.T) {
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			db := dbBefore(t)
+			db := policyBefore(t)
 			mustExec(t, db, seedPolicies)
 			mustExec(t, db, c.seed)
 			wantError(t, upThrough(t, db, resourcePoliciesStep), c.owner, "ghost")
@@ -206,7 +215,7 @@ func TestResourcePoliciesRefuseAnUnregisteredSlot(t *testing.T) {
 
 func TestResourcePoliciesKeypairPolicyOfAUserWithoutKeypair(t *testing.T) {
 	t.Parallel()
-	db := dbBefore(t)
+	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
 	mustExec(t, db, `DELETE FROM public.keypairs WHERE "user" = '`+pUser1+`'`)
 	mustUpThrough(t, db, resourcePoliciesStep)
@@ -215,7 +224,7 @@ func TestResourcePoliciesKeypairPolicyOfAUserWithoutKeypair(t *testing.T) {
 
 func TestResourcePoliciesRefuseAUserWithoutAnyKeypairPolicy(t *testing.T) {
 	t.Parallel()
-	db := dbBefore(t)
+	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
 	mustExec(t, db, `DELETE FROM public.keypairs WHERE "user" = '`+pUser1+`'`)
 	mustExec(t, db, `UPDATE public.keypair_resource_policies SET is_default = false`)
@@ -224,7 +233,7 @@ func TestResourcePoliciesRefuseAUserWithoutAnyKeypairPolicy(t *testing.T) {
 
 func TestResourcePoliciesReadNullAndUnitValues(t *testing.T) {
 	t.Parallel()
-	db := dbBefore(t)
+	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
 	mustExec(t, db, `UPDATE public.keypair_resource_policies SET max_pending_session_resource_slots = 'null'::jsonb WHERE name = 'kp-default'`)
 	mustExec(t, db, `UPDATE public.keypair_resource_policies SET total_resource_slots = '{"cpu": null, "mem": "16g"}' WHERE name = 'kp2'`)
@@ -243,7 +252,7 @@ func TestResourcePoliciesReadNullAndUnitValues(t *testing.T) {
 
 func TestResourcePoliciesLeaveTheUserLimitsNullWhereNoUserPolicyApplies(t *testing.T) {
 	t.Parallel()
-	db := dbBefore(t)
+	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
 	mustExec(t, db, `INSERT INTO public.keypair_resource_policies (name, is_default, default_for_unspecified, total_resource_slots, max_concurrent_sessions,
 		max_containers_per_session, idle_timeout, allowed_vfolder_hosts) VALUES ('kp-unused', false, 'LIMITED', '{}', 1, 1, 0, '{}')`)
@@ -270,7 +279,7 @@ func TestResourcePoliciesRefuseValuesThatCannotMove(t *testing.T) {
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			db := dbBefore(t)
+			db := policyBefore(t)
 			mustExec(t, db, seedPolicies)
 			mustExec(t, db, c.update)
 			wantError(t, upThrough(t, db, resourcePoliciesStep), c.want...)
@@ -378,7 +387,7 @@ INSERT INTO public.resource_groups (id, name, driver, driver_opts, scheduler, us
 
 func TestResourceGroupsGetASchedulingProfileEach(t *testing.T) {
 	t.Parallel()
-	db := dbBefore(t)
+	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
 	mustExec(t, db, seedGroups)
 	mustUpThrough(t, db, groupProfilesStep)
@@ -423,7 +432,7 @@ func TestResourceGroupsGetASchedulingProfileEach(t *testing.T) {
 
 func TestResourceGroupsKeepEmptyListsAndLowercaseTheStatuses(t *testing.T) {
 	t.Parallel()
-	db := dbBefore(t)
+	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
 	mustExec(t, db, seedGroups)
 	mustExec(t, db, `UPDATE public.resource_groups SET scheduler_opts = '{"allowed_session_types": [], "route_cleanup_target_statuses": []}' WHERE name = 'g1'`)
@@ -438,7 +447,7 @@ func TestResourceGroupsKeepEmptyListsAndLowercaseTheStatuses(t *testing.T) {
 
 func TestResourceGroupsReadJSONNullWeights(t *testing.T) {
 	t.Parallel()
-	db := dbBefore(t)
+	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
 	mustExec(t, db, seedGroups)
 	mustExec(t, db, `UPDATE public.resource_groups SET fair_share_spec = '{"resource_weights": null}' WHERE name = 'g1'`)
@@ -468,7 +477,7 @@ func TestResourceGroupsRefuseAnUnknownValue(t *testing.T) {
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			db := dbBefore(t)
+			db := policyBefore(t)
 			mustExec(t, db, seedPolicies)
 			mustExec(t, db, seedGroups)
 			mustExec(t, db, c.update)
@@ -479,7 +488,7 @@ func TestResourceGroupsRefuseAnUnknownValue(t *testing.T) {
 
 func TestSessionProfilesOfUsersWithSudoOrGroups(t *testing.T) {
 	t.Parallel()
-	db := dbBefore(t)
+	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
 	mustExec(t, db, seedGroups)
 	mustExec(t, db, `UPDATE public.users SET sudo_session_enabled = true, container_gids = '{1000,1001}' WHERE username IN ('u1', 'u2')`)
@@ -509,7 +518,7 @@ func TestSessionProfileMountsReadTheFolderIDOfMain(t *testing.T) {
 
 func TestResourceGroupRelationsKeepTheirRows(t *testing.T) {
 	t.Parallel()
-	db := dbBefore(t)
+	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
 	mustExec(t, db, seedStorage)
 	mustExec(t, db, seedGroups)
@@ -532,7 +541,7 @@ INSERT INTO public.resource_group_volume_offers (resource_group_id, storage_volu
 
 func TestResourcePresetsTakeTheGroupIDAndSlotRows(t *testing.T) {
 	t.Parallel()
-	db := dbBefore(t)
+	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
 	mustExec(t, db, seedGroups)
 	mustExec(t, db, `INSERT INTO public.resource_presets (name, resource_slots, shared_memory, scaling_group_name) VALUES
@@ -556,7 +565,7 @@ func TestResourcePresetsTakeTheGroupIDAndSlotRows(t *testing.T) {
 
 func TestResourcePresetsDeleteTheGraphRowsOfTheOnesTheyDelete(t *testing.T) {
 	t.Parallel()
-	db := dbBefore(t)
+	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
 	mustExec(t, db, seedGroups)
 	mustExec(t, db, `
@@ -575,7 +584,7 @@ INSERT INTO public.roles (id, name, scope_type, scope_id) VALUES ('0192b000-0000
 
 func TestResourcePresetsRefuseANullSlot(t *testing.T) {
 	t.Parallel()
-	db := dbBefore(t)
+	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
 	mustExec(t, db, seedGroups)
 	mustExec(t, db, `INSERT INTO public.resource_presets (name, resource_slots, scaling_group_name) VALUES ('odd', '{"cpu": null}', 'g1')`)
@@ -584,7 +593,7 @@ func TestResourcePresetsRefuseANullSlot(t *testing.T) {
 
 func TestResourcePresetsRefuseAnUnregisteredSlot(t *testing.T) {
 	t.Parallel()
-	db := dbBefore(t)
+	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
 	mustExec(t, db, seedGroups)
 	mustExec(t, db, `INSERT INTO public.resource_presets (name, resource_slots, scaling_group_name) VALUES ('odd', '{"ghost": "1"}', 'g1')`)
@@ -608,7 +617,7 @@ INSERT INTO public.user_fair_shares (resource_group, resource_group_id, user_uui
 
 func TestFairSharesTakeIDsAndSlotRows(t *testing.T) {
 	t.Parallel()
-	db := dbBefore(t)
+	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
 	mustExec(t, db, seedGroups)
 	mustExec(t, db, seedFairShares)
@@ -627,7 +636,7 @@ func TestFairSharesTakeIDsAndSlotRows(t *testing.T) {
 
 func TestFairSharesRefuseAWeightOfZero(t *testing.T) {
 	t.Parallel()
-	db := dbBefore(t)
+	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
 	mustExec(t, db, seedGroups)
 	mustExec(t, db, seedFairShares)
@@ -666,7 +675,7 @@ INSERT INTO public.kernel_usage_records (kernel_id, session_id, user_uuid, proje
 
 func TestUsageBucketsKeepTheUsageOfEachPeriod(t *testing.T) {
 	t.Parallel()
-	db := dbBefore(t)
+	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
 	mustExec(t, db, seedGroups)
 	mustExec(t, db, seedUsage)
@@ -722,7 +731,7 @@ func TestUsageBucketsKeepTheUsageOfEachPeriod(t *testing.T) {
 
 func TestPolicyGraphMovesTheTypesAndMakesTheNodes(t *testing.T) {
 	t.Parallel()
-	db := dbBefore(t)
+	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
 	mustExec(t, db, `
 INSERT INTO public.virtual_entities (id, entity_type, entity_id) VALUES
@@ -810,7 +819,7 @@ INSERT INTO public.entity_shares (recipient_entity_type, recipient_entity_id, ta
 
 func TestPolicyGraphCopiesTheLabelsFieldsAndSharesToEachNewPolicy(t *testing.T) {
 	t.Parallel()
-	db := dbBefore(t)
+	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
 	mustExec(t, db, seedOldPolicyRows)
 	mustUpThrough(t, db, policyGraphStep)
@@ -897,7 +906,7 @@ INSERT INTO public.entity_shares (recipient_entity_type, recipient_entity_id, ta
 
 func TestPolicyGraphMovesARoleOfAPolicyThatBecameOne(t *testing.T) {
 	t.Parallel()
-	db := dbBefore(t)
+	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
 	mustExec(t, db, `
 INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES ('keypair_resource_policy', (SELECT uuid FROM public.keypair_resource_policies WHERE name = 'kp-default'));
@@ -908,7 +917,7 @@ INSERT INTO public.roles (id, name, scope_type, scope_id) VALUES ('0192b000-0000
 
 func TestPolicyGraphRefusesARoleOfAPolicyThatBecameMore(t *testing.T) {
 	t.Parallel()
-	db := dbBefore(t)
+	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
 	mustExec(t, db, `
 INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES ('keypair_resource_policy', (SELECT uuid FROM public.keypair_resource_policies WHERE name = 'kp2'));
@@ -918,7 +927,7 @@ INSERT INTO public.roles (id, name, scope_type, scope_id) VALUES ('0192b000-0000
 
 func TestPolicyGraphRefusesARoleOfAPolicyThatBecameNone(t *testing.T) {
 	t.Parallel()
-	db := dbBefore(t)
+	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
 	mustExec(t, db, `
 INSERT INTO public.project_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_network_count) VALUES ('pp-unused', 1, 0, 0);
@@ -929,7 +938,7 @@ INSERT INTO public.roles (id, name, scope_type, scope_id) VALUES ('0192b000-0000
 
 func TestSessionProfilesCarryTheContainerUIDAndMainGID(t *testing.T) {
 	t.Parallel()
-	db := dbBefore(t)
+	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
 	mustExec(t, db, seedGroups)
 	mustExec(t, db, `UPDATE public.users SET container_uid = 2000 WHERE username = 'u1'`)
@@ -945,7 +954,7 @@ func TestSessionProfilesCarryTheContainerUIDAndMainGID(t *testing.T) {
 
 func TestSessionProfileNamesSkipTheNamesOfResourceGroups(t *testing.T) {
 	t.Parallel()
-	db := dbBefore(t)
+	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
 	mustExec(t, db, seedGroups)
 	mustExec(t, db, `UPDATE public.resource_groups SET name = 'migrated-1' WHERE name = 'g1'`)
@@ -959,7 +968,7 @@ func TestSessionProfileNamesSkipTheNamesOfResourceGroups(t *testing.T) {
 
 func TestFairSharesKeepOneUniqueIndexForEachTarget(t *testing.T) {
 	t.Parallel()
-	db := dbBefore(t)
+	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
 	mustExec(t, db, seedGroups)
 	mustUpThrough(t, db, fairSharesStep)
@@ -982,7 +991,7 @@ func TestResourceGroupsRefuseAFairShareWeightOfZeroOrLess(t *testing.T) {
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			db := dbBefore(t)
+			db := policyBefore(t)
 			mustExec(t, db, seedPolicies)
 			mustExec(t, db, seedGroups)
 			mustExec(t, db, `UPDATE public.resource_groups SET fair_share_spec = '`+c.spec+`' WHERE name = 'g1'`)
@@ -993,7 +1002,7 @@ func TestResourceGroupsRefuseAFairShareWeightOfZeroOrLess(t *testing.T) {
 
 func TestPolicyGraphGivesTheStoragePolicyToTheRolesThatReadAPolicy(t *testing.T) {
 	t.Parallel()
-	db := dbBefore(t)
+	db := policyBefore(t)
 	mustExec(t, db, seedPolicies)
 	mustExec(t, db, `
 INSERT INTO public.virtual_entities (id, entity_type, entity_id) VALUES ('`+pUserNode+`', 'user', '`+pUser1+`');
@@ -1012,10 +1021,7 @@ INSERT INTO public.role_permission_presets (role_preset_id, entity_type, permiss
 
 func TestPolicyMigrationsApplyOnAnEmptyDatabase(t *testing.T) {
 	t.Parallel()
-	db := openEmpty(t)
-	if err := migrate.Up(t.Context(), db); err != nil {
-		t.Fatal(err)
-	}
+	db := openThrough(t, "policy_graph")
 	wantText(t, db, "1/true/fifo", `SELECT count(*) || '/' || bool_or(is_default) || '/' || min(scheduler) FROM public.scheduling_profiles`)
 	wantText(t, db, "0/0", `SELECT (SELECT count(*) FROM public.resource_policies) || '/' || (SELECT count(*) FROM public.storage_policies)`)
 	wantText(t, db, "1", `SELECT count(*) FROM public.virtual_entities WHERE entity_type = 'scheduling_profile'`)

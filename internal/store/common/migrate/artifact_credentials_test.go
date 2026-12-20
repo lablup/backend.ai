@@ -45,7 +45,7 @@ INSERT INTO public.artifact_registries (id, name, registry_id, type) VALUES
 // noticeStorageDB is storageDB on a connection that logs the notices, and the function that reads them.
 func noticeStorageDB(t *testing.T) (*sql.DB, func() []string) {
 	t.Helper()
-	pool := dbtest.NewFrom(t, migrationsBefore(t, firstSessionMigration))
+	pool := dbtest.NewSeeded(t, migrationFiles(t, "unfinished_sessions", false), storageFixture, migrationFiles(t, "storage_volumes", false))
 	var mu sync.Mutex
 	var details []string
 	previous := slog.Default()
@@ -62,7 +62,6 @@ func noticeStorageDB(t *testing.T) (*sql.DB, func() []string) {
 	t.Cleanup(func() { slog.SetDefault(previous) })
 	db := migrate.Open(pool.Config().ConnConfig)
 	t.Cleanup(func() { _ = db.Close() })
-	exec(t, db, storageFixture)
 	return db, func() []string {
 		mu.Lock()
 		defer mu.Unlock()
@@ -76,7 +75,7 @@ func TestTheKeysOfTheArtifactSidesBecomeCredentials(t *testing.T) {
 	exec(t, db, storageRows)
 	exec(t, db, registryRows)
 	exec(t, db, `INSERT INTO public.object_storages (name, host, access_key, secret_key, endpoint) VALUES ('os1b', 'minio-proxy', 'AK1', 'SK1', 'http://other:9000')`)
-	upOK(t, db)
+	upOK(t, db, "artifact_credentials")
 
 	got := sortedColumn(t, db, `SELECT c.type || ' ' || c.name || ' ' || c.settings::text || ' ' || c.secret FROM public.credentials c`)
 	want := []string{
@@ -115,7 +114,7 @@ func TestTheCredentialsOfTheArtifactSidesHaveTheNodeAndTheEdgesOfAGlobalEntity(t
 	db := storageDB(t)
 	exec(t, db, storageRows)
 	exec(t, db, registryRows)
-	upOK(t, db)
+	upOK(t, db, "artifact_credentials")
 	const credentialNode = `JOIN public.virtual_entities n ON n.entity_type = 'credential'`
 	if n := count(t, db, `SELECT count(*) FROM public.virtual_entities v WHERE v.entity_type = 'credential'
 		AND EXISTS (SELECT 1 FROM public.credentials c WHERE c.id = v.entity_id)`); n != 4 {
@@ -159,7 +158,7 @@ func TestKeysThatAreEmptyOrHalfAreLeftWithoutACredentialAndNamedInANotice(t *tes
 	exec(t, db, storageRows)
 	exec(t, db, registryRows)
 	exec(t, db, edgeCredentialRows)
-	upOK(t, db)
+	upOK(t, db, "artifact_credentials")
 
 	// The same keys share a credential; the same access key with another secret is another one.
 	if got := sortedColumn(t, db, `SELECT s.name || ' ' || COALESCE(c.secret, '-') FROM public.artifact_storages s
@@ -209,7 +208,7 @@ func TestAKeyOverTheSizeOfTheCredentialSettingsStopsTheMigrationWithoutTheSecret
 	exec(t, db, `INSERT INTO public.reservoir_registries (id, endpoint, access_key, secret_key, api_version)
 		VALUES ('`+idRes+`', 'https://res.example.com', repeat('k', 9000), 'TOP-SECRET', 'v1');
 		INSERT INTO public.artifact_registries (id, name, registry_id, type) VALUES ('`+idRegRes+`', 'wide-res', '`+idRes+`', 'reservoir');`)
-	err := migrate.Up(t.Context(), db)
+	err := upThrough(t, db, "artifact_credentials")
 	if err == nil {
 		t.Fatal("the migration passed")
 	}

@@ -41,7 +41,8 @@ func TestArtifactRegistriesGetTheirFieldsFromTheKindTables(t *testing.T) {
 	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, registryRows)
-	upOK(t, db)
+	// Through artifact_credentials: the credential of a registry is set there.
+	upOK(t, db, "artifact_credentials")
 
 	got := column(t, db, `SELECT id || ' ' || name || ' ' || type || ' ' || url || ' ' || settings::text || ' ' || CASE WHEN credential_id IS NULL THEN 'none' ELSE 'credential' END FROM public.artifact_registries ORDER BY name`)
 	want := []string{
@@ -65,7 +66,7 @@ func TestArtifactsFollowTheRegistryAndTheStateRules(t *testing.T) {
 	db := storageDB(t)
 	exec(t, db, registryRows)
 	exec(t, db, artifactRows)
-	upOK(t, db)
+	upOK(t, db, "artifacts")
 
 	got := column(t, db, `SELECT name || ' ' || registry_id || ' ' || type || ' ' || state || ' ' || (deleted_at IS NOT NULL)::text || ' ' || created_at::text || ' ' || coalesce(source_registry_id::text, 'none') || ' ' || coalesce(description, 'none')
 		FROM public.artifacts ORDER BY name DESC`)
@@ -90,7 +91,7 @@ func TestArtifactRevisionsMapTheirStatuses(t *testing.T) {
 	db := storageDB(t)
 	exec(t, db, registryRows)
 	exec(t, db, artifactRows)
-	upOK(t, db)
+	upOK(t, db, "artifacts")
 
 	got := column(t, db, `SELECT version || ' ' || state || ' ' || coalesce(remote_state, 'none') || ' ' || coalesce(remote_revision_id::text, 'none') || ' ' || coalesce(size_bytes::text, 'none') || ' ' || coalesce(verification_result::text, 'none')
 		FROM public.artifact_revisions ORDER BY version`)
@@ -166,7 +167,7 @@ func TestArtifactSourcesThatCannotBeMappedStopTheMigration(t *testing.T) {
 			t.Parallel()
 			db := storageDB(t)
 			exec(t, db, c.setup)
-			upFails(t, db, c.want...)
+			upFails(t, db, "artifacts", c.want...)
 		})
 	}
 }
@@ -179,7 +180,8 @@ func TestStorageNamespacesMoveAndAssociationsBecomeAColumn(t *testing.T) {
 	exec(t, db, artifactRows)
 	exec(t, db, `INSERT INTO public.storage_namespace (id, storage_id, namespace) VALUES ('`+idNS+`', '`+idObj1+`', 'bucket/a')`)
 	exec(t, db, `INSERT INTO public.association_artifacts_storages (id, artifact_revision_id, storage_namespace_id, storage_type) VALUES ('`+idAssoc+`', '`+idRevHF+`', '`+idNS+`', 'object_storage')`)
-	upOK(t, db)
+	// Through artifacts: the association becomes a column of the revision there.
+	upOK(t, db, "artifacts")
 
 	if got := text(t, db, `SELECT artifact_storage_id || ' ' || namespace FROM public.storage_namespaces WHERE id = $1`, idNS); got != idObj1+" bucket/a" {
 		t.Errorf("storage_namespaces = %s", got)
@@ -231,7 +233,8 @@ func TestStorageNamespaceSourcesThatCannotBeMovedStopTheMigration(t *testing.T) 
 			t.Parallel()
 			db := storageDB(t)
 			exec(t, db, c.setup)
-			upFails(t, db, c.want...)
+			// Through artifacts: the association becomes a column there, and a row that cannot move stops that file.
+			upFails(t, db, "artifacts", c.want...)
 		})
 	}
 }
@@ -240,7 +243,8 @@ func TestArtifactRegistryScansConstraints(t *testing.T) {
 	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, registryRows)
-	upOK(t, db)
+	// Through artifacts: artifact_registry_scans is made there.
+	upOK(t, db, "artifacts")
 
 	const insert = `INSERT INTO public.artifact_registry_scans (artifact_registry_id, options, desired_state, state) VALUES ($1, '{}', $2, $3)`
 	exec(t, db, insert, idRegHF, nil, "pending")
@@ -268,7 +272,7 @@ func TestArtifactRegistryNodeMovesToTheRegistryID(t *testing.T) {
 	exec(t, db, `INSERT INTO public.roles (id, name, scope_type, scope_id) VALUES ('0192a1b2-0410-7000-8000-000000000012', 'r', 'artifact_registry', '`+idHF+`')`)
 	exec(t, db, `INSERT INTO public.entity_labels (entity_type, entity_id, key, value) VALUES ('artifact_registry', '`+idHF+`', 'k', 'v')`)
 	exec(t, db, `INSERT INTO public.entity_fields (entity_type, entity_id, field_type, field_id) VALUES ('artifact_registry', '`+idHF+`', 'x', 'y')`)
-	upOK(t, db)
+	upOK(t, db, "artifacts")
 
 	if n := count(t, db, `SELECT count(*) FROM public.virtual_entities WHERE entity_type = 'artifact_registry' AND entity_id = '`+idHF+`'`); n != 0 {
 		t.Errorf("node of the kind row = %d, want 0", n)

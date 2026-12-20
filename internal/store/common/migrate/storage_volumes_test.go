@@ -30,7 +30,7 @@ func TestStorageBackendTypeCapabilitiesBecomeASortedArray(t *testing.T) {
 	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, volumeRows)
-	upOK(t, db)
+	upOK(t, db, "storage_volumes")
 
 	got := map[string]string{}
 	for _, name := range []string{"vfs", "zeta", "bare"} {
@@ -59,7 +59,7 @@ func TestStorageBackendTypeCapabilitiesOfAnotherShapeStopTheMigration(t *testing
 			t.Parallel()
 			db := storageDB(t)
 			exec(t, db, `INSERT INTO public.storage_backend_types (name, capabilities) VALUES ('odd', $1::jsonb)`, caps)
-			upFails(t, db, "capabilities of a storage backend type", "odd")
+			upFails(t, db, "storage_volumes", "capabilities of a storage backend type", "odd")
 		})
 	}
 }
@@ -68,7 +68,7 @@ func TestStorageBackendsAndVolumesKeepTheirIDsAndNamesAreNotUnique(t *testing.T)
 	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, volumeRows)
-	upOK(t, db)
+	upOK(t, db, "storage_volumes")
 
 	if got := text(t, db, `SELECT id::text FROM public.storage_volumes WHERE name = 'vol1'`); got != idVol1 {
 		t.Errorf("volume id = %s, want %s", got, idVol1)
@@ -93,7 +93,7 @@ func TestStorageBackendsAndVolumesKeepTheirIDsAndNamesAreNotUnique(t *testing.T)
 func TestStorageVolumeConstraints(t *testing.T) {
 	t.Parallel()
 	db := storageDB(t)
-	upOK(t, db)
+	upOK(t, db, "storage_volumes")
 
 	refuses(t, db, "ck_storage_volumes_state", `INSERT INTO public.storage_volumes (name, state, deleted_at) VALUES ('v', 'purging', now())`)
 	refuses(t, db, "ck_storage_volumes_deleted_at", `INSERT INTO public.storage_volumes (name, state) VALUES ('v', 'deleted')`)
@@ -118,7 +118,7 @@ func TestStorageVolumesAreCreatedForTheHostsOfMain(t *testing.T) {
 	exec(t, db, insertManagedFolder, "nowhere:gone", "gone", "delete-complete")
 	exec(t, db, `INSERT INTO public.vfolders (host, domain_name, quota_scope_id, name, usage_mode, default_mount_permission, ownership_type, "group", cloneable, status, unmanaged_path)
 		VALUES ('', 'd1', 'q', 'unmanaged', 'general', 'rw', 'group', '`+stTeam+`', false, 'ready', '/mnt/x')`)
-	upOK(t, db)
+	upOK(t, db, "storage_volumes")
 
 	got := column(t, db, `SELECT name FROM public.storage_volumes ORDER BY name`)
 	want := []string{"from-domain", "from-folder", "from-policy", "from-project", "vol1"}
@@ -178,7 +178,7 @@ func TestStorageHostsThatCannotBecomeVolumesStopTheMigration(t *testing.T) {
 			t.Parallel()
 			db := storageDB(t)
 			exec(t, db, c.setup, c.args...)
-			upFails(t, db, c.want...)
+			upFails(t, db, "storage_volumes", c.want...)
 		})
 	}
 }
@@ -190,7 +190,7 @@ func TestStorageVolumesAreOwnedByTheGlobalScope(t *testing.T) {
 	db := storageDB(t)
 	exec(t, db, volumeRows)
 	exec(t, db, insertManagedFolder, "local:from-folder", "undeclared", "ready")
-	upOK(t, db)
+	upOK(t, db, "storage_volumes")
 
 	const globalNode = `(SELECT v.id FROM public.virtual_entities v JOIN public.global_entities ge ON ge.id = v.entity_id WHERE v.entity_type = 'global' AND ge.name = 'global')`
 	if n := count(t, db, `SELECT count(*) FROM public.entity_memberships m JOIN public.virtual_entities n ON n.id = m.member_entity_id AND n.entity_type = 'storage_volume' WHERE m.virtual_entity_id = `+globalNode+` AND NOT m.capped`); n != 2 {
@@ -218,7 +218,7 @@ func TestServiceLinksOfBackendsAndVolumesAreRenamed(t *testing.T) {
 	exec(t, db, `INSERT INTO public.storage_volumes (id, name, storage_backend_id) VALUES ('0192a1b2-0200-7000-8000-000000000022', 'vol2', '`+idBackend+`');
 		INSERT INTO public.storage_volume_service_holdings (service_catalog_id, storage_volume_id, status, status_checked_at)
 		VALUES ('0192a1b2-0600-7000-8000-000000000001', '0192a1b2-0200-7000-8000-000000000022', 'NEVER CHECKED BY THE SERVICE', NULL)`)
-	upOK(t, db)
+	upOK(t, db, "storage_volumes")
 
 	if got := text(t, db, `SELECT checked_at::text FROM public.service_catalog_storage_backend_relations`); got != "2026-03-01 00:00:00+00" {
 		t.Errorf("backend relation checked_at = %s", got)
@@ -251,5 +251,5 @@ func TestServiceLinkWithAStatusOfNoCounterpartStopsTheMigration(t *testing.T) {
 	exec(t, db, volumeRows)
 	exec(t, db, serviceRows)
 	exec(t, db, `UPDATE public.storage_volume_service_holdings SET status = 'BROKEN'`)
-	upFails(t, db, "neither none nor detected", "BROKEN")
+	upFails(t, db, "storage_volumes", "neither none nor detected", "BROKEN")
 }

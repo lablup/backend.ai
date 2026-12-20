@@ -4,16 +4,20 @@ import (
 	"database/sql"
 	"strings"
 	"testing"
-
-	"github.com/lablup/backend.ai/internal/store/common/migrate"
 )
 
-// migrateWith runs the seed on a database of main, then applies every migration after it.
+// lastUserAreaMigration is the last migration of the area of the users, the permissions and the
+// records: its tests stop there.
+const lastUserAreaMigration = "records_settings"
+
+// migrateWith runs the seed on a database of main, then applies the migrations of the area. The
+// database is copied from a template that holds seedBeforeArea and the migrations of the other
+// areas before the policy ones, which leave the tables of the seed as main wrote them.
 func migrateWith(t *testing.T, seed string) (*sql.DB, error) {
 	t.Helper()
-	db := dbBefore(t)
-	mustExec(t, db, seedBeforeArea+seed)
-	return db, migrate.Up(t.Context(), db)
+	db := openSeeded(t, "unfinished_sessions", seedBeforeArea, "resource_slot_type_columns")
+	mustExec(t, db, seed)
+	return db, upThrough(t, db, lastUserAreaMigration)
 }
 
 func mustMigrate(t *testing.T, seed string) *sql.DB {

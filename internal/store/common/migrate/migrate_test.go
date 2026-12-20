@@ -2,6 +2,7 @@ package migrate_test
 
 import (
 	"database/sql"
+	"fmt"
 	"io/fs"
 	"testing"
 	"testing/fstest"
@@ -32,6 +33,33 @@ func openFrom(t *testing.T, files fs.FS) *sql.DB {
 	return db
 }
 
+// openThrough returns a database with the migrations applied through the file named
+// NNNN_<name>.sql, copied from a template. A test of that migration with no rows opens it and applies
+// nothing more.
+func openThrough(t *testing.T, name string) *sql.DB {
+	t.Helper()
+	return openFrom(t, migrationFiles(t, name, true))
+}
+
+// openBefore is openThrough without the file NNNN_<name>.sql: a test that adds rows before that
+// migration applies it with mustUpThrough.
+func openBefore(t *testing.T, name string) *sql.DB {
+	t.Helper()
+	return openFrom(t, migrationFiles(t, name, false))
+}
+
+// openSeeded returns a database copied from a template that holds the migrations before the file
+// <start>, the rows of seed, and the migrations up to the file before <advance>. The seed is in the
+// shape before <start>. A test adds its rows and applies the migrations from <advance> on, so it
+// does not apply the ones between again.
+func openSeeded(t *testing.T, start, seed, advance string) *sql.DB {
+	t.Helper()
+	pool := dbtest.NewSeeded(t, migrationFiles(t, start, false), seed, migrationFiles(t, advance, false))
+	db := stdlib.OpenDBFromPool(pool)
+	t.Cleanup(func() { _ = db.Close() })
+	return db
+}
+
 func TestUpAppliesEmbeddedMigrations(t *testing.T) {
 	t.Parallel()
 	db := openEmpty(t)
@@ -56,22 +84,23 @@ func TestUpAppliesEmbeddedMigrations(t *testing.T) {
 	}
 }
 
+// TestUpIsIdempotent applies two files twice: the files of the first Up are the ones the second
+// finds applied, whatever their number.
 func TestUpIsIdempotent(t *testing.T) {
 	t.Parallel()
 	db := openEmpty(t)
 	ctx := t.Context()
+	files := twoMigrations(t, fixedSecond)
 
 	for range 2 {
-		if err := migrate.Up(ctx, db); err != nil {
+		if err := migrate.UpFS(ctx, db, files); err != nil {
 			t.Fatal(err)
 		}
 	}
-	var n int
-	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM public.goose_db_version WHERE version_id = 1").Scan(&n); err != nil {
-		t.Fatal(err)
-	}
-	if n != 1 {
-		t.Fatalf("version 1 recorded %d times, want 1", n)
+	for _, version := range []int{1, 2} {
+		if n := count(t, db, fmt.Sprintf("SELECT count(*) FROM public.goose_db_version WHERE version_id = %d", version)); n != 1 {
+			t.Fatalf("version %d recorded %d times, want 1", version, n)
+		}
 	}
 }
 
