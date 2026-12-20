@@ -49,5 +49,6 @@ jobs:
           path: ${{ steps.go.outputs.build-cache-path }}
           key: ${{ steps.go.outputs.build-cache-key }}
           marker: ${{ steps.go.outputs.build-cache-marker }}
-          # A run that failed early used few entries: it saves without deleting, and the next passing run prunes.
-          prune: ${{ steps.test.outcome == 'success' }}
+          # A run that ended early used few entries: when fewer than half of the action entries
+          # were used after a failed test step, nothing is deleted.
+          min-kept-percent: ${{ steps.test.outcome == 'success' && 0 || 50 }}

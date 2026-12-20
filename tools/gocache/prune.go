@@ -26,7 +26,16 @@ func entryKind(name string) byte {
 	return name[idLen+1]
 }
 
+// pruneOptions are the settings of one prune.
+type pruneOptions struct {
+	marker         time.Time
+	minKeptPercent int
+	dryRun         bool
+}
+
 type pruneResult struct {
+	skipped        bool
+	total          int
 	kept           int
 	removedActions int
 	removedOutputs int
@@ -34,7 +43,8 @@ type pruneResult struct {
 }
 
 // prune deletes the action entries not newer than marker and the outputs no kept entry names.
-func prune(dir string, marker time.Time, dryRun bool, out io.Writer) (pruneResult, error) {
+// When the kept entries are less than minKeptPercent of all of them, it deletes nothing.
+func prune(dir string, opt pruneOptions, out io.Writer) (pruneResult, error) {
 	var res pruneResult
 	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
 		return res, nil
@@ -70,7 +80,7 @@ func prune(dir string, marker time.Time, dryRun bool, out io.Writer) (pruneResul
 		if err != nil {
 			return err
 		}
-		if !info.ModTime().After(marker) {
+		if !info.ModTime().After(opt.marker) {
 			oldActions = append(oldActions, entry{path, info.Size()})
 			return nil
 		}
@@ -84,12 +94,16 @@ func prune(dir string, marker time.Time, dryRun bool, out io.Writer) (pruneResul
 		return res, err
 	}
 
+	res.total = res.kept + len(oldActions)
+	if opt.minKeptPercent > 0 && (res.total == 0 || res.kept*100 < opt.minKeptPercent*res.total) {
+		res.skipped = true
+		return res, nil
+	}
+
 	remove := func(e entry) error {
-		if _, err := fmt.Fprintln(out, e.path); err != nil {
+		if opt.dryRun {
+			_, err := fmt.Fprintln(out, e.path)
 			return err
-		}
-		if dryRun {
-			return nil
 		}
 		return os.RemoveAll(e.path)
 	}
@@ -110,13 +124,13 @@ func prune(dir string, marker time.Time, dryRun bool, out io.Writer) (pruneResul
 		res.removedOutputs++
 		res.removedBytes += e.size
 	}
-	if !dryRun {
+	if !opt.dryRun {
 		return res, removeEmptyDirs(dir)
 	}
 	return res, nil
 }
 
-// outputID reads the output id, the second field of `v1 <action id> <output id> <size> <time>`.
+// outputID reads the output id, the third field of `v1 <action id> <output id> <size> <time>`.
 func outputID(path string) (string, bool) {
 	b, err := os.ReadFile(path)
 	if err != nil {
