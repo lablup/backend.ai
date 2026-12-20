@@ -10,6 +10,7 @@
 
 - A file added to `internal/domain/entity` reruns the tests of every package that imports it. A subpackage reruns only the packages that import it.
 - `internal/domain/entity` imports no `entity/<entity>` subpackage. Do not add a list of all entities (a registry, a table of kinds) there.
-- An `entity/<entity>` subpackage imports `internal/domain/entity` and the standard library. It does not import another `entity/<entity>`.
+- An `entity/<entity>` subpackage imports `internal/domain/entity` and the standard library. It does not import another `entity/<entity>`; no lint rule checks it, so check it in the review.
+- A `FieldID[...]` goes in the package of the entity that has the field (`domain/<entity>`, as `domain/deployment/child.go`), also when the entity already exists. Do not add a file to `internal/domain/entity` for it.
 - A name type with `KeyName` in a subpackage follows the `Parse<Name>` rule of the `nameconversion` analyzer (`internal/AGENTS.md`, Typed ids and names).
 - `sqlc.yaml` types a column with the `import` of the subpackage, and `typedRoots` in `tools/dbschema/typed_test.go` takes the same `Import` (`store/common/sql/AGENTS.md`). `common/schema` imports it under the last element of the path.

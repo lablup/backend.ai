@@ -346,6 +346,9 @@ func fromText(s string) WidgetName { return WidgetName(s) }
 			stubs: stubs, want: []want{{5, msg}}},
 		{name: "string literal", file: "x/a.go", src: subUser + "func f() widget.WidgetName { return widget.WidgetName(\"a\") }\n", stubs: stubs},
 		{name: "conversion in the subpackage outside Parse", file: subFile, src: subSrc, want: []want{{9, msg}}},
+		{name: "Parse of another package converts a type of the entity package", file: "internal/domain/entity/gadget/gadget.go",
+			src:   "package gadget\n\nimport \"github.com/lablup/backend.ai/internal/domain/entity\"\n\nfunc ParseDomainName(s string) (entity.DomainName, error) { return entity.DomainName(s), nil }\n",
+			stubs: map[string]string{entityFile: entitySrc}, want: []want{{5, "conversion to DomainName of a value that is not a constant; use ParseDomainName"}}},
 	})
 }
 

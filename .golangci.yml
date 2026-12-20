@@ -393,7 +393,6 @@ linters:
             - "!$test"
           allow:
             - github.com/lablup/backend.ai/internal/domain/entity$
-            - github.com/lablup/backend.ai/internal/domain/entity/
             - github.com/lablup/backend.ai/internal/domain/worker$
             - github.com/lablup/backend.ai/internal/routine$
           deny:

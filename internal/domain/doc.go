@@ -8,7 +8,8 @@
 //   - patch: the three states of an update input (omitted, value, null)
 //   - errcode: entity, field and system errors with an error_code
 //
-// entity imports only the standard library and github.com/google/uuid. The
-// other subpackages (entity/<entity> included) import the lower subpackages of domain,
-// github.com/google/uuid and the standard library.
+// entity imports only the standard library and github.com/google/uuid. An
+// entity/<entity> subpackage imports internal/domain/entity and the standard library. The
+// other subpackages import the lower subpackages of domain, github.com/google/uuid and the
+// standard library.
 package domain

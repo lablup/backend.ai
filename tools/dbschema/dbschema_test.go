@@ -98,7 +98,7 @@ func TestRenderTypeInEntitySubpackage(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		`Col[widget.WidgetID]`,
+		`WidgetsID     Col[widget.WidgetID]`,
 		`PartsWidgetID Col[widget.WidgetID]`,
 		`"example.com/entity/widget"`,
 	} {
