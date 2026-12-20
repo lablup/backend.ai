@@ -104,7 +104,7 @@ gh pr create --base v2 --draft --title "..." --body "..."   # draft
 
 A draft PR skips this step.
 
-1. The required check of a PR is `ci-gate` (lint, build, test-short, generate-diff, sql-check). `vuln` only reports. `sql-check` runs the SQL tests against Postgres on a PR; the other database tests (`-race`, Postgres) run on a push to `v2` and on a release and do not block a PR (`.github/AGENTS.md`).
+1. The required check of a PR is `ci-gate` (lint, build, test-short, test-db, generate-diff, sql-check). `vuln` only reports. `test-db` runs the tests with Postgres on a PR (without `-short` and `-race`; a package the change does not affect is `(cached)`, except a package that reads module files, such as `internal/manager/app`, `tools/dbschema`, `tools/doclint` and `tools/lint`, which runs every time) and `sql-check` runs the SQL tests; the `-race` run (Postgres) runs on a push to `v2` and on a release and does not block a PR (`.github/AGENTS.md`).
 2. Look at the result. To wait, do not repeat `gh pr checks <PR>`; wait with one `gh run watch <run id> -i 60`.
 
 ```bash
