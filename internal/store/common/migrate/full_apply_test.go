@@ -153,6 +153,98 @@ func TestEveryMigrationAppliesToRowsOfSeveralAreas(t *testing.T) {
 	}
 }
 
+// The rows of the storage tables of main with the registries and the images: the volumes, the
+// vfolders with their auto mounts and mount policies, the service links, the storage namespaces
+// and their association with a revision, a registry with a credential and the relations to a
+// project, the image with an alias and limits, and the membership of a project.
+func TestEveryMigrationAppliesToRowsOfTheStorageTables(t *testing.T) {
+	t.Parallel()
+	db := storageDB(t)
+	exec(t, db, vfolderRows+serviceRows+storageRows+registryRows+artifactRows)
+	exec(t, db, `INSERT INTO public.vfolder_auto_mounts (id, scope_type, scope_id, vfolder_id, mount_destination, mount_permission) VALUES
+		('`+vfAutoGone+`', 'project', '`+stTeam+`', '`+vfGone+`', '/gone', 'rw'),
+		('`+vfAuto+`', 'user', '`+stUser1+`', '`+vfUser+`', '/mine', 'wd')`)
+	exec(t, db, `INSERT INTO public.vfolder_user_mount_policies (id, vfolder_id, user_id, permission) VALUES
+		('`+vfMount+`', '`+vfGone+`', '`+stUser1+`', 'ro'), ('0192a1b2-0500-7000-8000-000000000014', '`+vfUser+`', '`+stUser2+`', 'RO')`)
+	exec(t, db, `INSERT INTO public.storage_namespace (id, storage_id, namespace) VALUES ('`+idNS+`', '`+idObj1+`', 'bucket/a')`)
+	exec(t, db, `INSERT INTO public.association_artifacts_storages (id, artifact_revision_id, storage_namespace_id, storage_type) VALUES ('`+idAssoc+`', '`+idRevHF+`', '`+idNS+`', 'object_storage')`)
+	exec(t, db, `INSERT INTO public.association_groups_users (user_id, group_id) VALUES ('`+stUser1+`', '`+stTeam+`')`)
+	server := insertMainRegistry(t, db, mainRegistry{name: "harbor", typ: "harbor2", url: "https://h.example.com", project: ptr("stable"), username: ptr("admin"), password: ptr("pw")})
+	other := insertMainRegistry(t, db, mainRegistry{name: "harbor", typ: "harbor2", url: "https://h.example.com", project: ptr("community"), username: ptr("admin"), password: ptr("pw")})
+	exec(t, db, `INSERT INTO public.association_container_registries_groups (registry_id, project_id, is_default) VALUES ($1, $2, true), ($3, $2, false)`, server, stTeam, other)
+	exec(t, db, `INSERT INTO public.resource_slot_types (slot_name, slot_type) VALUES ('cpu', 'count'), ('mem', 'bytes')`)
+	var image string
+	if err := db.QueryRowContext(t.Context(), `INSERT INTO public.images (name, image, registry, registry_id, architecture, config_digest, size_bytes, type, labels, resources)
+		VALUES ('harbor/img:1', 'img', 'harbor', $1, 'x86_64', repeat('a', 72), 1, 'COMPUTE', '{}', '{"cpu": {"min": "1", "max": "4"}, "mem": {"min": "1g", "max": null}}') RETURNING id::text`, server).Scan(&image); err != nil {
+		t.Fatal(err)
+	}
+	exec(t, db, `INSERT INTO public.image_aliases (alias, image) VALUES ('short', $1)`, image)
+	kept := rowCounts(t, db, map[string]string{
+		"storage volumes": `SELECT count(*) FROM public.storage_volumes`, "artifact revisions": `SELECT count(*) FROM public.artifact_revisions`,
+		"images": `SELECT count(*) FROM public.images`, "vfolders": `SELECT count(*) FROM public.vfolders`,
+	})
+
+	upAll(t, db)
+
+	kept["vfolders"]-- // 0028 deletes the vfolder of the status delete-complete.
+	wantCounts(t, db, kept, map[string]string{
+		"storage volumes": `SELECT count(*) FROM public.storage_volumes`, "artifact revisions": `SELECT count(*) FROM public.artifact_revisions`,
+		"images": `SELECT count(*) FROM public.images`, "vfolders": `SELECT count(*) FROM public.vfolders`,
+	})
+	wantCounts(t, db, map[string]int{
+		// 0028 deletes the auto mount and the mount policy of the deleted vfolder with it.
+		"auto mounts": 1, "mount policies": 1,
+		// 0024 turns the service links into relations of the catalog.
+		"backend relations": 1, "volume relations": 1,
+		// 0026 renames storage_namespace and 0027 makes the association a column of the revision.
+		"storage namespaces": 1,
+		// 0029 makes one credential of the two rows of one login and the relations of the project. 0031
+		// makes the credentials of the artifact registries and storages, so only those of the registries count.
+		"credentials": 1, "credential relations": 1, "project relations": 2, "default project relations": 1,
+		"image aliases": 1, "image limits": 2,
+		// 0042 drops association_groups_users and only tells the member that is not in the graph.
+		"association groups users": 0,
+	}, map[string]string{
+		"auto mounts":               `SELECT count(*) FROM public.vfolder_auto_mounts`,
+		"mount policies":            `SELECT count(*) FROM public.vfolder_user_mount_policies`,
+		"backend relations":         `SELECT count(*) FROM public.service_catalog_storage_backend_relations`,
+		"volume relations":          `SELECT count(*) FROM public.service_catalog_storage_volume_relations`,
+		"storage namespaces":        `SELECT count(*) FROM public.storage_namespaces`,
+		"credentials":               `SELECT count(DISTINCT credential_id) FROM public.container_registry_credentials`,
+		"credential relations":      `SELECT count(*) FROM public.container_registry_credentials`,
+		"project relations":         `SELECT count(*) FROM public.project_container_registry_relations`,
+		"default project relations": `SELECT count(*) FROM public.project_container_registry_relations WHERE is_default`,
+		"image aliases":             `SELECT count(*) FROM public.image_aliases`,
+		"image limits":              `SELECT count(*) FROM public.image_resource_limits`,
+		"association groups users":  `SELECT count(*) FROM pg_class WHERE relname = 'association_groups_users'`,
+	})
+	if got := text(t, db, `SELECT artifact_storage_id || ' ' || namespace FROM public.storage_namespaces WHERE id = $1`, idNS); got != idObj1+" bucket/a" {
+		t.Errorf("storage namespace = %s", got)
+	}
+	if got := text(t, db, `SELECT storage_namespace_id::text FROM public.artifact_revisions WHERE id = $1`, idRevHF); got != idNS {
+		t.Errorf("revision namespace = %s, want %s", got, idNS)
+	}
+	// 0024: the checked time of a link stays, and the holding that was DETECTED is an anomaly.
+	if got := text(t, db, `SELECT checked_at::text FROM public.service_catalog_storage_backend_relations`); got != "2026-03-01 00:00:00+00" {
+		t.Errorf("backend relation checked_at = %s", got)
+	}
+	if got := text(t, db, `SELECT anomaly || ' ' || checked_at::text FROM public.service_catalog_storage_volume_relations`); got != "detected 2026-03-02 00:00:00+00" {
+		t.Errorf("volume relation = %s", got)
+	}
+	// 0029: the login of the rows is a basic credential and reaches the namespaces of both.
+	if got := text(t, db, `SELECT c.type || ' ' || (c.settings ->> 'username') FROM public.credentials c JOIN public.container_registry_credentials l ON l.credential_id = c.id`); got != "basic admin" {
+		t.Errorf("credential = %s", got)
+	}
+	// 0030: the limits of the image are the numbers of its slots, and the alias keeps its image.
+	if got := column(t, db, `SELECT s.slot_name || ':' || l.min::int || ':' || coalesce(l.max::int::text, '-') FROM public.image_resource_limits l
+		JOIN public.resource_slot_types s ON s.id = l.resource_slot_type_id WHERE l.image_id = $1 ORDER BY 1`, image); !slices.Equal(got, []string{"cpu:1:4", "mem:1073741824:-"}) {
+		t.Errorf("image limits = %v", got)
+	}
+	if got := text(t, db, `SELECT image_id::text FROM public.image_aliases WHERE alias = 'short'`); got != image {
+		t.Errorf("alias image = %s, want %s", got, image)
+	}
+}
+
 // A database of main with the rows of the policy tables: the three kinds of resource policy, the
 // users with their keypairs, the projects, the resource groups, the fair shares and the usage
 // buckets, which the migrations of the session area before the policy ones do not touch.
@@ -179,11 +271,12 @@ func TestEveryMigrationAppliesToRowsOfThePolicyArea(t *testing.T) {
 		"project fair shares": `SELECT count(*) FROM public.project_fair_shares`,
 		"user fair shares":    `SELECT count(*) FROM public.user_fair_shares`,
 	})
-	// 0034: a user takes the policy of its first keypair and its user policy.
+	// 0034: a user takes the policy of its first keypair (is_default, then is_active, then created_at,
+	// 0034 line 203) and its user policy.
 	for user, policy := range map[string]string{"u1": "kp-default", "u2": "kp2-up2", "u3": "kp2-default", "u4": "kp-default"} {
 		wantText(t, db, policy, `SELECT p.name FROM public.users u JOIN public.resource_policies p ON p.id = u.resource_policy_id WHERE u.username = '`+user+`'`)
 	}
-	// 0035: a resource group gets a scheduling profile; 0038 moves a preset to its group.
+	// 0036: a resource group gets a scheduling profile; 0038 moves a preset to its group.
 	wantText(t, db, "everywhere:NULL,small:g1", `SELECT string_agg(p.name || ':' || COALESCE(g.name, 'NULL'), ',' ORDER BY p.name) FROM public.resource_presets p LEFT JOIN public.resource_groups g ON g.id = p.resource_group_id`)
 	wantText(t, db, "2", `SELECT count(*) FROM public.resource_groups WHERE scheduling_profile_id IS NOT NULL`)
 	// 0039: the fair share of the domain keeps its weight and takes the ids of the rows it names.
@@ -191,8 +284,13 @@ func TestEveryMigrationAppliesToRowsOfThePolicyArea(t *testing.T) {
 		JOIN public.domains d ON d.id = f.domain_id JOIN public.resource_groups g ON g.id = f.resource_group_id`)
 	wantText(t, db, "p1:u1:4", `SELECT p.name || ':' || u.username || ':' || f.scheduling_rank FROM public.user_fair_shares f
 		JOIN public.projects p ON p.id = f.project_id JOIN public.users u ON u.id = f.user_id`)
-	// 0040: the usage of the domain bucket that exists goes to its entries.
-	wantText(t, db, "1", `SELECT count(*) FROM public.domain_usage_buckets b JOIN public.domains d ON d.id = b.domain_id WHERE d.name = 'd1' AND b.period_start = current_date`)
+	// 0040: the entries of a domain bucket go to domain_usage_bucket_slots with their usage and capacity,
+	// and win over the JSON of the bucket (cpu 999).
+	wantText(t, db, "cpu:100:8,mem:5:1024", `SELECT string_agg(t.slot_name || ':' || s.resource_usage::int || ':' || s.capacity::int, ',' ORDER BY t.slot_name)
+		FROM public.domain_usage_bucket_slots s JOIN public.resource_slot_types t ON t.id = s.resource_slot_type_id WHERE s.usage_bucket_id = '`+pBucket1+`'`)
+	// 0040: a slot of a project bucket that has no slot type becomes a slot type that is not enabled.
+	wantText(t, db, "false/count/1", `SELECT t.enabled || '/' || t.slot_type || '/' || s.resource_usage::int FROM public.project_usage_bucket_slots s
+		JOIN public.resource_slot_types t ON t.id = s.resource_slot_type_id WHERE s.usage_bucket_id = '`+pBucket2+`' AND t.slot_name = 'legacy'`)
 }
 
 // fullUserAreaSeed is the rows of the user area tests that do not share an id or a name: the users
@@ -320,15 +418,58 @@ func TestEveryMigrationAppliesToRowsOfTheDeploymentArea(t *testing.T) {
 
 	wantCounts(t, db, map[string]int{
 		// 0051 deletes the destroyed deployment whose owner is no user (e8) and keeps the other seven.
-		"deployments": 7, "ghost deployments": 0, "model cards": 1, "runtime variants": 1,
-		"deployment revision presets": 1, // 0047 adds three presets of the deployment utilization.
-		"metric presets":              10,
+		"deployments": 7, "ghost deployments": 0,
+		// The revision of the deleted deployment goes with it (0051).
+		"deployment revisions": 3,
+		"replica groups":       4,
+		// 0051 deletes the finished replica that has no replica group (rf).
+		"replicas": 8,
+		// 0051 moves the KERNEL rules of cpu_util, mem and cuda_util and the prometheus rule with a
+		// preset, and deletes the others after it tells them.
+		"deployment auto scaling rules": 4,
+		"agent deployment relations":    1,
+		"runtime variant presets":       2,
+		"sessions":                      4,
+		"model cards":                   1, "runtime variants": 1, "deployment revision presets": 1,
+		// 0047 adds three presets of the deployment utilization.
+		"metric presets": 10,
 	}, map[string]string{
-		"deployments":                 `SELECT count(*) FROM public.deployments`,
-		"ghost deployments":           `SELECT count(*) FROM public.deployments WHERE name = 'ghost-owner'`,
-		"model cards":                 `SELECT count(*) FROM public.model_cards`,
-		"runtime variants":            `SELECT count(*) FROM public.runtime_variants`,
-		"deployment revision presets": `SELECT count(*) FROM public.deployment_revision_presets`,
-		"metric presets":              `SELECT count(*) FROM public.metric_presets`,
+		"deployments":                   `SELECT count(*) FROM public.deployments`,
+		"ghost deployments":             `SELECT count(*) FROM public.deployments WHERE name = 'ghost-owner'`,
+		"deployment revisions":          `SELECT count(*) FROM public.deployment_revisions`,
+		"replica groups":                `SELECT count(*) FROM public.replica_groups`,
+		"replicas":                      `SELECT count(*) FROM public.replicas`,
+		"deployment auto scaling rules": `SELECT count(*) FROM public.deployment_auto_scaling_rules`,
+		"agent deployment relations":    `SELECT count(*) FROM public.agent_deployment_relations`,
+		"runtime variant presets":       `SELECT count(*) FROM public.runtime_variant_presets`,
+		"sessions":                      `SELECT count(*) FROM public.sessions`,
+		"model cards":                   `SELECT count(*) FROM public.model_cards`,
+		"runtime variants":              `SELECT count(*) FROM public.runtime_variants`,
+		"deployment revision presets":   `SELECT count(*) FROM public.deployment_revision_presets`,
+		"metric presets":                `SELECT count(*) FROM public.metric_presets`,
+	})
+	// 0051: the lifecycle_stage of a deployment is its state and its desired state.
+	expectRows(t, db, `SELECT name, state, desired_state, terminated_at IS NOT NULL FROM public.deployments ORDER BY created_at`, [][]string{
+		{"ready", "ready", "ready", "false"},
+		{"rollback", "rolling_back", "ready", "false"},
+		{"destroyed-running", "terminating", "terminated", "false"},
+		{"destroyed-clean", "terminated", "terminated", "true"},
+		{"destroying", "terminating", "terminated", "false"},
+		{"pending", "pending", "ready", "false"},
+		{"created", "ready", "ready", "false"},
+	})
+	// 0051: the status and the traffic status of a replica are its state and its traffic.
+	expectRows(t, db, `SELECT id::text, state, traffic, replica_group_id::text FROM public.replicas ORDER BY id`, [][]string{
+		{deploymentIDs()["ra"], "running", "active", deploymentIDs()["g1"]},
+		{deploymentIDs()["rb"], "running", "inactive", deploymentIDs()["g1"]},
+		{deploymentIDs()["rc"], "creating", "inactive", deploymentIDs()["g1"]},
+		{deploymentIDs()["rd"], "terminated", "inactive", deploymentIDs()["g1"]},
+		{deploymentIDs()["re"], "terminated", "inactive", deploymentIDs()["g1"]},
+		{deploymentIDs()["rg-"], "running", "inactive", deploymentIDs()["g1"]},
+		{deploymentIDs()["rh"], "running", "active", deploymentIDs()["g1"]},
+		{deploymentIDs()["ru1"], "terminating", "inactive", deploymentIDs()["g1"]},
+	})
+	expectRows(t, db, `SELECT id::text, state FROM public.replica_groups ORDER BY id`, [][]string{
+		{deploymentIDs()["g1"], "ready"}, {deploymentIDs()["g2"], "terminating"}, {deploymentIDs()["g3"], "deploying"}, {deploymentIDs()["g4"], "terminating"},
 	})
 }

@@ -233,6 +233,7 @@ func TestStorageNamespaceSourcesThatCannotBeMovedStopTheMigration(t *testing.T) 
 			t.Parallel()
 			db := storageDB(t)
 			exec(t, db, c.setup)
+			// Through artifacts: the association becomes a column there, and a row that cannot move stops that file.
 			upFails(t, db, "artifacts", c.want...)
 		})
 	}

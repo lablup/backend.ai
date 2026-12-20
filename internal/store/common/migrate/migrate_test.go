@@ -33,16 +33,16 @@ func openFrom(t *testing.T, files fs.FS) *sql.DB {
 	return db
 }
 
-// openThrough returns a database with the migrations applied through the file that ends with
-// _<name>.sql, copied from a template. A test of that migration with no rows opens it and applies
+// openThrough returns a database with the migrations applied through the file named
+// NNNN_<name>.sql, copied from a template. A test of that migration with no rows opens it and applies
 // nothing more.
 func openThrough(t *testing.T, name string) *sql.DB {
 	t.Helper()
 	return openFrom(t, migrationFiles(t, name, true))
 }
 
-// openBefore is openThrough without the file that ends with _<name>.sql: a test that adds rows
-// before that migration applies it with mustUpThrough.
+// openBefore is openThrough without the file NNNN_<name>.sql: a test that adds rows before that
+// migration applies it with mustUpThrough.
 func openBefore(t *testing.T, name string) *sql.DB {
 	t.Helper()
 	return openFrom(t, migrationFiles(t, name, false))

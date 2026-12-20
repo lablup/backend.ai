@@ -348,7 +348,11 @@ func runSeed(ctx context.Context, cfg *pgx.ConnConfig, database, seed string) er
 	if err != nil {
 		return fmt.Errorf("connect to the template: %w", err)
 	}
-	defer func() { _ = conn.Close(context.Background()) }()
+	defer func() {
+		closeCtx, closeCancel := context.WithTimeout(context.Background(), timeout)
+		defer closeCancel()
+		_ = conn.Close(closeCtx)
+	}()
 	if _, err := conn.Exec(ctx, seed); err != nil {
 		return fmt.Errorf("seed the template: %w", err)
 	}

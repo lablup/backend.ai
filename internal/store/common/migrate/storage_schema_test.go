@@ -6,9 +6,10 @@ import (
 	"testing"
 )
 
-// The tests seed the tables in the shape of main, which is the schema before the first migration of the
-// session area (the file `firstSessionMigration`), apply the migrations through the storage one they
-// check, and read the result.
+// The fixture rows are in the shape of main, which is the schema before the first migration of the
+// session area (the file `firstSessionMigration`). The template of `storageDB` applies the
+// migrations from there up to the first storage one; a test adds its rows and applies the storage
+// migrations through the one it checks.
 const firstSessionMigration = "0015"
 
 // The ids of the fixture rows.
@@ -55,13 +56,13 @@ func exec(t *testing.T, db *sql.DB, query string, args ...any) {
 	}
 }
 
-// upOK applies the migrations through the file that ends with _<through>.sql.
+// upOK applies the migrations through the file named NNNN_<through>.sql.
 func upOK(t *testing.T, db *sql.DB, through string) {
 	t.Helper()
 	mustUpThrough(t, db, through)
 }
 
-// upFails applies the migrations through the file that ends with _<through>.sql and wants an error
+// upFails applies the migrations through the file named NNNN_<through>.sql and wants an error
 // that holds every text.
 func upFails(t *testing.T, db *sql.DB, through string, want ...string) {
 	t.Helper()

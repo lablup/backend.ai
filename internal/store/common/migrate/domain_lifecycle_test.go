@@ -243,10 +243,10 @@ func TestTransitionHistoryIsPartitionedByMonth(t *testing.T) {
 	}
 }
 
-// The columns are checked through worker_leases_and_retries, which adds attempts.
+// The columns are checked through transition_history_actor: it adds actor_type, which every insert sets.
 func TestTransitionHistoryColumns(t *testing.T) {
 	t.Parallel()
-	db := openThrough(t, "worker_leases_and_retries")
+	db := openThrough(t, "transition_history_actor")
 	ctx := t.Context()
 	var version int
 	var attempts int
