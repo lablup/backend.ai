@@ -66,7 +66,7 @@ The PostgreSQL password is `develove`, and so is the Grafana password of the use
 | `migrations/` | Database migrations |
 | `seeds/` | Seed data |
 | `tests/` | Integration tests |
-| `tools/` | Repository tools: `changelog`, `cvewatch`, `doclint`, `knowledge` |
+| `tools/` | Repository tools: `changelog`, `cvewatch`, `doclint`, `gocache`, `knowledge` |
 | `scripts/` | The git hook and other scripts, indexed in [`scripts/README.md`](scripts/README.md) |
 | `configs/` | Configurations of the local observability services |
 | `changes/` | Changelog fragments |

@@ -1,0 +1,32 @@
+name: go-build-cache-save
+description: Delete the Go build cache entries the run did not use, then save the cache. The caller decides on the event, the branch and the minimum of used entries.
+
+inputs:
+  path:
+    description: The `build-cache-path` output of go-setup
+    required: true
+  key:
+    description: The `build-cache-key` output of go-setup
+    required: true
+  marker:
+    description: The `build-cache-marker` output of go-setup
+    required: true
+  min-kept-percent:
+    description: Delete nothing when fewer action entries than this percent were used (0 always deletes)
+    default: '0'
+
+runs:
+  using: composite
+  steps:
+    - name: Delete the unused build cache entries
+      shell: bash
+      env:
+        BUILD_PATH: ${{ inputs.path }}
+        MARKER: ${{ inputs.marker }}
+        MIN_KEPT: ${{ inputs.min-kept-percent }}
+      run: go run ./tools/gocache prune "$BUILD_PATH" --marker "$MARKER" --min-kept-percent "$MIN_KEPT"
+    - name: Save the Go build cache
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25  # v5
+      with:
+        path: ${{ inputs.path }}
+        key: ${{ inputs.key }}
