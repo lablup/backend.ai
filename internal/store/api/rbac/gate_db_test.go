@@ -442,7 +442,7 @@ func TestScopeEachDecidesEachScopeByTheGraph(t *testing.T) {
 		f := newFixture(t, pool)
 		a, _ := f.node(typeProject)
 		b, _ := f.node(typeProject)
-		f.grant(a, "active", typeFolder, read)
+		f.grant(a, "ready", typeFolder, read)
 		d, err := each(f, rbac.User, read, b, a)
 		if err != nil {
 			t.Fatal(err)
@@ -456,8 +456,8 @@ func TestScopeEachDecidesEachScopeByTheGraph(t *testing.T) {
 		a, _ := f.node(typeProject)
 		b, _ := f.node(typeProject)
 		c, _ := f.node(typeProject)
-		f.grant(a, "active", typeFolder, read)
-		f.grant(c, "active", typeFolder, read)
+		f.grant(a, "ready", typeFolder, read)
+		f.grant(c, "ready", typeFolder, read)
 		d, err := each(f, rbac.User, read, c, b, a)
 		if err != nil {
 			t.Fatal(err)
@@ -469,7 +469,7 @@ func TestScopeEachDecidesEachScopeByTheGraph(t *testing.T) {
 	t.Run("a scope that holds a lower bit is denied", func(t *testing.T) {
 		f := newFixture(t, pool)
 		a, _ := f.node(typeProject)
-		f.grant(a, "active", typeFolder, read)
+		f.grant(a, "ready", typeFolder, read)
 		d, err := each(f, rbac.User, update, a)
 		if err != nil || len(d.Allowed) != 0 || len(d.Denied) != 1 {
 			t.Fatalf("decision = %+v, %v", d, err)
@@ -480,7 +480,7 @@ func TestScopeEachDecidesEachScopeByTheGraph(t *testing.T) {
 		parent, _ := f.node(typeDomain)
 		s, sn := f.node(typeProject)
 		f.govern(sn, governorNode(f, parent), capOf(read))
-		f.grant(parent, "active", typeFolder, read, create)
+		f.grant(parent, "ready", typeFolder, read, create)
 		d, err := each(f, rbac.User, create, s)
 		if err != nil || len(d.Allowed) != 0 || len(d.Denied) != 1 {
 			t.Fatalf("decision = %+v, %v", d, err)

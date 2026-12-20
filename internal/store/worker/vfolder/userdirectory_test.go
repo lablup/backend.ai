@@ -24,7 +24,7 @@ func newUser(t *testing.T, pool *pgxpool.Pool, uid int) uuid.UUID {
 			return err
 		}
 		_, err := tx.Exec(t.Context(), `INSERT INTO users (id, username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id, container_uid)
-			VALUES ($1, 'u-' || $1::text, $1::text || '@example.com', gen_random_uuid(), 'user', 'p', false, gen_random_uuid(), gen_random_uuid(), NULLIF($2, 0))`, id, uid)
+			VALUES ($1::uuid, 'u-' || $1::uuid::text, $1::uuid::text || '@example.com', gen_random_uuid(), 'user', 'p', false, gen_random_uuid(), gen_random_uuid(), NULLIF($2, 0))`, id, uid)
 		return err
 	})
 	if err != nil {

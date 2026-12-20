@@ -83,7 +83,7 @@ func (e env) identity(t *testing.T, provider, user uuid.UUID, age time.Duration)
 	t.Helper()
 	id := uuid.Must(uuid.NewV7())
 	e.exec(t, `INSERT INTO user_identities (id, auth_provider_id, issuer, subject, user_id, rechecked_at)
-		VALUES ($1, $2, 'iss', $1::text, $3, now() - make_interval(secs => $4::double precision))`, id, provider, user, age.Seconds())
+		VALUES ($1::uuid, $2, 'iss', $1::uuid::text, $3, now() - make_interval(secs => $4::double precision))`, id, provider, user, age.Seconds())
 	return id
 }
 
@@ -204,10 +204,10 @@ func TestRevokeEndsTheSessionsAndTokensOfTheUserAndWritesTheHistory(t *testing.T
 	p := e.provider(t, "ldap", true)
 	id := e.identity(t, p, user, 2*time.Hour)
 	for _, owner := range []uuid.UUID{user, user, bystander} {
-		e.exec(t, `INSERT INTO login_sessions (user_id, token_hash, expires_at, status) VALUES ($1, sha256(gen_random_bytes(16)), now() + interval '1 day', 'active')`, owner)
+		e.exec(t, `INSERT INTO login_sessions (user_id, token_hash, expires_at, status) VALUES ($1, sha256(gen_random_uuid()::text::bytea), now() + interval '1 day', 'active')`, owner)
 	}
 	for i, kind := range []string{"cli", "personal"} {
-		e.exec(t, `INSERT INTO user_tokens (user_id, kind, name, token_hash, expires_at) VALUES ($1, $2, $3, sha256(gen_random_bytes(16)), now() + interval '1 day')`, user, kind, "t"+string(rune('a'+i)))
+		e.exec(t, `INSERT INTO user_tokens (user_id, kind, name, token_hash, expires_at) VALUES ($1, $2, $3, sha256(gen_random_uuid()::text::bytea), now() + interval '1 day')`, user, kind, "t"+string(rune('a'+i)))
 	}
 	e.exec(t, `UPDATE user_identities SET recheck_unavailable_count = 2 WHERE id = $1`, id)
 	revoked, err := e.store.Revoke(t.Context(), identityrecheck.Target{ID: id, UserID: entity.NewID[entity.UserKind](user)}, "gone")

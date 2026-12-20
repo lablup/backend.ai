@@ -78,7 +78,7 @@ func TestTheKeysOfTheArtifactSidesBecomeCredentials(t *testing.T) {
 	exec(t, db, `INSERT INTO public.object_storages (name, host, access_key, secret_key, endpoint) VALUES ('os1b', 'minio-proxy', 'AK1', 'SK1', 'http://other:9000')`)
 	upOK(t, db)
 
-	got := column(t, db, `SELECT c.type || ' ' || c.name || ' ' || c.settings::text || ' ' || c.secret FROM public.credentials c ORDER BY 1`)
+	got := sortedColumn(t, db, `SELECT c.type || ' ' || c.name || ' ' || c.settings::text || ' ' || c.secret FROM public.credentials c ORDER BY 1`)
 	want := []string{
 		`aws_key os1 / AK1 {"access_key_id": "AK1"} {"secret_access_key": "SK1"}`,
 		`aws_key os2 / AK2 {"access_key_id": "AK2"} {"secret_access_key": "SK2"}`,
@@ -91,12 +91,12 @@ func TestTheKeysOfTheArtifactSidesBecomeCredentials(t *testing.T) {
 	if n := count(t, db, `SELECT count(DISTINCT credential_id) FROM public.artifact_storages WHERE name IN ('os1', 'os1b')`); n != 1 {
 		t.Errorf("credentials of the storages with the same keys = %d, want 1", n)
 	}
-	if got := column(t, db, `SELECT s.name || ' ' || COALESCE(c.name, '-') FROM public.artifact_storages s
+	if got := sortedColumn(t, db, `SELECT s.name || ' ' || COALESCE(c.name, '-') FROM public.artifact_storages s
 		LEFT JOIN public.credentials c ON c.id = s.credential_id WHERE s.type = 'object_storage' ORDER BY 1`); !slices.Equal(got,
 		[]string{"os1 os1 / AK1", "os1b os1 / AK1", "os2 os2 / AK2", "os3 -"}) {
 		t.Errorf("storage credentials = %v", got)
 	}
-	if got := column(t, db, `SELECT r.name || ' ' || COALESCE(c.type, '-') FROM public.artifact_registries r
+	if got := sortedColumn(t, db, `SELECT r.name || ' ' || COALESCE(c.type, '-') FROM public.artifact_registries r
 		LEFT JOIN public.credentials c ON c.id = r.credential_id ORDER BY 1`); !slices.Equal(got, []string{"hf token", "res keypair"}) {
 		t.Errorf("registry credentials = %v", got)
 	}
@@ -145,6 +145,15 @@ func TestTheCredentialsOfTheArtifactSidesHaveTheNodeAndTheEdgesOfAGlobalEntity(t
 	}
 }
 
+// sortedColumn is column in the byte order of the strings. A query with ORDER BY follows the
+// collation of the database, which differs between databases.
+func sortedColumn(t *testing.T, db *sql.DB, query string, args ...any) []string {
+	t.Helper()
+	out := column(t, db, query, args...)
+	slices.Sort(out)
+	return out
+}
+
 func TestKeysThatAreEmptyOrHalfAreLeftWithoutACredentialAndNamedInANotice(t *testing.T) {
 	db, notices := noticeStorageDB(t)
 	exec(t, db, storageRows)
@@ -153,7 +162,7 @@ func TestKeysThatAreEmptyOrHalfAreLeftWithoutACredentialAndNamedInANotice(t *tes
 	upOK(t, db)
 
 	// The same keys share a credential; the same access key with another secret is another one.
-	if got := column(t, db, `SELECT s.name || ' ' || COALESCE(c.secret, '-') FROM public.artifact_storages s
+	if got := sortedColumn(t, db, `SELECT s.name || ' ' || COALESCE(c.secret, '-') FROM public.artifact_storages s
 		LEFT JOIN public.credentials c ON c.id = s.credential_id WHERE s.type = 'object_storage' ORDER BY 1`); !slices.Equal(got, []string{
 		`os1 {"secret_access_key": "SK1"}`,
 		`os1b {"secret_access_key": "SK1"}`,
@@ -166,7 +175,7 @@ func TestKeysThatAreEmptyOrHalfAreLeftWithoutACredentialAndNamedInANotice(t *tes
 	if n := count(t, db, `SELECT count(DISTINCT credential_id) FROM public.artifact_storages WHERE name IN ('os1', 'os1b')`); n != 1 {
 		t.Errorf("credentials of os1 and os1b = %d, want 1", n)
 	}
-	if got := column(t, db, `SELECT r.name || ' ' || COALESCE(c.type, '-') FROM public.artifact_registries r
+	if got := sortedColumn(t, db, `SELECT r.name || ' ' || COALESCE(c.type, '-') FROM public.artifact_registries r
 		LEFT JOIN public.credentials c ON c.id = r.credential_id ORDER BY 1`); !slices.Equal(got, []string{
 		"hf token", "hf-empty -", "hf-null -", "res keypair", "res-half -", "res-none -",
 	}) {

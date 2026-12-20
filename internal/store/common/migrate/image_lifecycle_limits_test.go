@@ -113,7 +113,9 @@ func TestTheResourcesBecomeRowsOfTheLimitTable(t *testing.T) {
 		}
 	}
 	// The slot type that was not there is disabled and a count; the slot types that were there stay as they were.
-	if got := stringsOf(t, db, `SELECT slot_name || ':' || slot_type || ':' || enabled::text FROM public.resource_slot_types ORDER BY 1`); !slices.Equal(got,
+	// A slot type a later migration adds (cuda.mem) is not one of them.
+	if got := stringsOf(t, db, `SELECT slot_name || ':' || slot_type || ':' || enabled::text FROM public.resource_slot_types
+		WHERE slot_name IN ('cpu', 'mem', 'cuda.shares') ORDER BY 1`); !slices.Equal(got,
 		[]string{"cpu:count:true", "cuda.shares:count:false", "mem:bytes:true"}) {
 		t.Errorf("slot types = %v", got)
 	}

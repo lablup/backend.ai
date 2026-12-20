@@ -130,6 +130,9 @@ func addDomainAdmin(t *testing.T, pool *pgxpool.Pool) entity.UserID {
 	if err := pool.QueryRow(ctx, `SELECT domain_id FROM users WHERE id = $1`, user.UUID()).Scan(&domain); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := pool.Exec(ctx, `INSERT INTO virtual_entities (entity_type, entity_id) VALUES ('domain', $1) ON CONFLICT DO NOTHING`, domain); err != nil {
+		t.Fatal(err)
+	}
 	var role uuid.UUID
 	if err := pool.QueryRow(ctx, `INSERT INTO roles (name, source, state, scope_type, scope_id)
 		VALUES ('domain-admin-'||gen_random_uuid()::text, 'custom', 'ready', 'domain', $1) RETURNING id`, domain).Scan(&role); err != nil {
