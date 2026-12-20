@@ -42,7 +42,7 @@ func dbBefore(t *testing.T) *sql.DB {
 // rows of those tables.
 func policyBefore(t *testing.T) *sql.DB {
 	t.Helper()
-	return openSeeded(t, "unfinished_sessions", "", "resource_slot_type_columns")
+	return openBefore(t, "resource_slot_type_columns")
 }
 
 func upThrough(t *testing.T, db *sql.DB, step string) error {

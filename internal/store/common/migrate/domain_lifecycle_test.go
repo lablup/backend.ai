@@ -175,6 +175,7 @@ func TestDomainStateRequestsConvertTheExistingRows(t *testing.T) {
 // 0003 drops the legacy columns and gives the two required columns a default.
 func TestDomainDropsTheLegacyColumns(t *testing.T) {
 	t.Parallel()
+	// Through domain_state_requests: it turns desired_state into the request model.
 	db := openThrough(t, "domain_state_requests")
 	ctx := t.Context()
 	for _, c := range []string{"dotfiles", "allowed_docker_registries", "is_active", "status"} {
@@ -289,7 +290,8 @@ func TestTransitionHistoryColumns(t *testing.T) {
 // the statements below, in a transaction that is rolled back here.
 func TestDomainLifecycleCanBeReverted(t *testing.T) {
 	t.Parallel()
-	db := openThrough(t, "worker_leases_and_retries")
+	// Through domain_state_requests: it makes ix_domains_desired_state, which the revert drops.
+	db := openThrough(t, "domain_state_requests")
 	ctx := t.Context()
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {

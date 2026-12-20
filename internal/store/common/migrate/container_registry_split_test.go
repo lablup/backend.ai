@@ -81,7 +81,7 @@ func plain(t *testing.T, db *sql.DB, query string, args ...any) string {
 	return s.String
 }
 
-// migrateRows inserts the rows into the schema before the split and applies the rest. The ids
+// migrateRows inserts the rows into the schema before the split and applies the split. The ids
 // are keyed by `<registry_name>/<project>`.
 func migrateRows(t *testing.T, rows []mainRegistry) (*sql.DB, map[string]string) {
 	t.Helper()
@@ -318,6 +318,7 @@ func TestTheSeedRowsEnteredBeforeTheSessionAreaMigrate(t *testing.T) {
 // The migrations apply to an empty database too, and leave the tables of the split.
 func TestTheSplitTablesExistOnAnEmptyDatabase(t *testing.T) {
 	t.Parallel()
+	// Through image_lifecycle_and_limits: image_aliases and image_resource_limits are made there.
 	db := openThrough(t, "image_lifecycle_and_limits")
 	for _, table := range []string{
 		"container_registries", "container_registry_namespaces", "credentials", "container_registry_credentials",
@@ -643,7 +644,7 @@ func TestTheProjectRegistryValueFailsTheMigrationNamingTheProject(t *testing.T) 
 	}
 }
 
-// wantFailure applies the rest of the migrations, expects the failure to say each word, and
+// wantFailure applies the migrations through the split, expects the failure to say each word, and
 // expects the failed file to leave nothing behind.
 func wantFailure(t *testing.T, db *sql.DB, words ...string) {
 	t.Helper()

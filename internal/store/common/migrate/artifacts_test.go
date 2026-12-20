@@ -180,6 +180,7 @@ func TestStorageNamespacesMoveAndAssociationsBecomeAColumn(t *testing.T) {
 	exec(t, db, artifactRows)
 	exec(t, db, `INSERT INTO public.storage_namespace (id, storage_id, namespace) VALUES ('`+idNS+`', '`+idObj1+`', 'bucket/a')`)
 	exec(t, db, `INSERT INTO public.association_artifacts_storages (id, artifact_revision_id, storage_namespace_id, storage_type) VALUES ('`+idAssoc+`', '`+idRevHF+`', '`+idNS+`', 'object_storage')`)
+	// Through artifacts: the association becomes a column of the revision there.
 	upOK(t, db, "artifacts")
 
 	if got := text(t, db, `SELECT artifact_storage_id || ' ' || namespace FROM public.storage_namespaces WHERE id = $1`, idNS); got != idObj1+" bucket/a" {
@@ -241,6 +242,7 @@ func TestArtifactRegistryScansConstraints(t *testing.T) {
 	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, registryRows)
+	// Through artifacts: artifact_registry_scans is made there.
 	upOK(t, db, "artifacts")
 
 	const insert = `INSERT INTO public.artifact_registry_scans (artifact_registry_id, options, desired_state, state) VALUES ($1, '{}', $2, $3)`

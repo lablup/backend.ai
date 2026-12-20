@@ -24,9 +24,10 @@ INSERT INTO public.object_storages (id, name, host, access_key, secret_key, endp
 INSERT INTO public.vfs_storages (id, name, host, base_path) VALUES ('` + idVfs1 + `', 'vfs1', 'local', '/data/vfs');
 `
 
-// graphRows puts the two kinds of storage in the permission graph with an edge to a user, a label, a
+// graphRowsOf puts the two kinds of storage in the permission graph with an edge to a user, a label, a
 // field, a share, a role of the storage scope and permissions.
-const graphRows = `
+func graphRowsOf(user1, user2 string) string {
+	return `
 INSERT INTO public.virtual_entities (id, entity_type, entity_id) VALUES
 	('0192a1b2-0310-7000-8000-000000000001', 'object_storage', '` + idObj1 + `'),
 	('0192a1b2-0310-7000-8000-000000000002', 'vfs_storage', '` + idVfs1 + `');
@@ -39,10 +40,10 @@ INSERT INTO public.scope_bindings (virtual_entity_id, scope_entity_id) VALUES
 INSERT INTO public.entity_labels (entity_type, entity_id, key, value) VALUES ('object_storage', '` + idObj1 + `', 'k', 'v');
 INSERT INTO public.entity_fields (entity_type, entity_id, field_type, field_id) VALUES ('vfs_storage', '` + idVfs1 + `', 'x', 'y');
 INSERT INTO public.entity_shares (recipient_entity_type, recipient_entity_id, target_entity_type, target_entity_id, status)
-	VALUES ('user', '` + stUser2 + `', 'object_storage', '` + idObj1 + `', 'pending');
+	VALUES ('user', '` + user2 + `', 'object_storage', '` + idObj1 + `', 'pending');
 INSERT INTO public.roles (id, name, scope_type, scope_id) VALUES
-	('` + idRole1 + `', 'r1', 'user', '` + stUser1 + `'),
-	('` + idRole2 + `', 'r2', 'user', '` + stUser1 + `'),
+	('` + idRole1 + `', 'r1', 'user', '` + user1 + `'),
+	('` + idRole2 + `', 'r2', 'user', '` + user1 + `'),
 	('` + idRole3 + `', 'r3', 'object_storage', '` + idObj1 + `');
 INSERT INTO public.permissions (id, role_id, entity_type, permission, all_fields) VALUES
 	('0192a1b2-0320-7000-8000-000000000001', '` + idRole1 + `', 'object_storage', 1, true),
@@ -62,6 +63,7 @@ INSERT INTO public.role_permission_presets (role_preset_id, entity_type, permiss
 INSERT INTO public.audit_logs (entity_type, operation, action_name, entity_id, action_id, description, status)
 	VALUES ('object_storage', 'create', 'x', '` + idObj1 + `', '0192a1b2-0330-7000-8000-000000000001', 'created', 'success');
 `
+}
 
 func TestArtifactStoragesMergeTheTwoTables(t *testing.T) {
 	t.Parallel()
@@ -154,7 +156,7 @@ func TestArtifactStorageTypesMoveInThePermissionGraph(t *testing.T) {
 	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, storageRows)
-	exec(t, db, graphRows)
+	exec(t, db, graphRowsOf(stUser1, stUser2))
 	upOK(t, db, "artifact_storages")
 
 	if n := count(t, db, `SELECT count(*) FROM public.virtual_entities WHERE entity_type IN ('object_storage', 'vfs_storage')`); n != 0 {

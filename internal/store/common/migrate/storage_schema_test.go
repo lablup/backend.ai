@@ -7,8 +7,8 @@ import (
 )
 
 // The tests seed the tables in the shape of main, which is the schema before the first migration of the
-// session area (`firstSessionMigration`), apply the migrations through the storage one they check, and
-// read the result.
+// session area (the file `firstSessionMigration`), apply the migrations through the storage one they
+// check, and read the result.
 const firstSessionMigration = "0015"
 
 // The ids of the fixture rows.
