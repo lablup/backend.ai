@@ -200,6 +200,16 @@ func equal(a, b []string) bool {
 	return true
 }
 
+// kernelCount returns the number of kernels of the session.
+func (e *env) kernelCount(id uuid.UUID) int {
+	e.t.Helper()
+	var n int
+	if err := e.pool.QueryRow(e.t.Context(), `SELECT count(*) FROM kernels WHERE session_id = $1`, id).Scan(&n); err != nil {
+		e.t.Fatal(err)
+	}
+	return n
+}
+
 // flaky is the fake runtime whose first prepare request and first terminate request fail, so the
 // history gets a row for the phase of each.
 type flaky struct {
@@ -254,8 +264,14 @@ func TestASessionRunsOnTheFakeRuntime(t *testing.T) {
 	if reserved, used := e.occupied(agentAID()); reserved != 0 || used != sessiontest.CPUPerSession {
 		t.Fatalf("agent occupied reserved %d used %d, want 0 and %d", reserved, used, sessiontest.CPUPerSession)
 	}
-	if n := rt.Creates(kernel.String()); n != 1 {
-		t.Fatalf("create requests = %d, want 1", n)
+	if got := e.kernelCount(id); got != 1 {
+		t.Fatalf("kernels = %d, want 1", got)
+	}
+	// The Action asks again once PollInterval has passed with no observation of the kernel
+	// recorded, so the count depends on timing. The request is idempotent: the count is not
+	// fixed, the history and the occupancy above show one effect.
+	if n := rt.Creates(kernel.String()); n < 1 {
+		t.Fatalf("create requests = %d, want at least 1", n)
 	}
 	e.setDesired(id, "terminated", false)
 	e.waitState(id, "terminated")
@@ -413,12 +429,8 @@ func TestARestartedWorkerContinuesWithoutDuplicatingTheKernel(t *testing.T) {
 	if got := e.transitions(id); !equal(got, []string{"preparing", "creating", "running"}) {
 		t.Fatalf("history = %v, want one row of each state", got)
 	}
-	var kernels int
-	if err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM kernels WHERE session_id = $1`, id).Scan(&kernels); err != nil {
-		t.Fatal(err)
-	}
-	if kernels != 1 {
-		t.Fatalf("kernels = %d, want 1", kernels)
+	if got := e.kernelCount(id); got != 1 {
+		t.Fatalf("kernels = %d, want 1", got)
 	}
 	if r, u := e.occupied(agentAID()); r != 0 || u != sessiontest.CPUPerSession {
 		t.Fatalf("agent reserved %d used %d, want 0 and %d", r, u, sessiontest.CPUPerSession)
