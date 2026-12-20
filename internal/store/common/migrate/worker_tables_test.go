@@ -1,14 +1,10 @@
 package migrate_test
 
 import (
-	"io/fs"
 	"testing"
-	"testing/fstest"
-
-	"github.com/lablup/backend.ai/internal/store/common/migrate"
-	"github.com/lablup/backend.ai/migrations"
 )
 
+// The tests go through drop_reconcile_retries: it drops a table that worker_leases_and_retries creates.
 const (
 	workerTablesQuery = `SELECT count(*) FROM information_schema.tables
 	WHERE table_schema = 'public' AND table_name = 'leases'`
@@ -16,30 +12,9 @@ const (
 	WHERE table_schema = 'public' AND table_name = 'reconcile_retries'`
 )
 
-func upTo0007(t *testing.T) fs.FS {
-	t.Helper()
-	files := fstest.MapFS{}
-	names := []string{
-		"0001_initial_schema.sql", "0002_domain_lifecycle.sql", "0003_domain_drop_legacy_columns.sql",
-		"0004_write_positions.sql", "0005_global_entities.sql", "0006_domain_state_requests.sql",
-		"0007_transition_history_actor.sql",
-	}
-	for _, name := range names {
-		data, err := fs.ReadFile(migrations.Files, name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		files[name] = &fstest.MapFile{Data: data}
-	}
-	return files
-}
-
 func TestWorkerTablesMigrationCreatesTheTables(t *testing.T) {
 	t.Parallel()
-	db := openEmpty(t)
-	if err := migrate.Up(t.Context(), db); err != nil {
-		t.Fatal(err)
-	}
+	db := openThrough(t, "drop_reconcile_retries")
 	if n := count(t, db, workerTablesQuery); n != 1 {
 		t.Fatalf("worker tables = %d, want 1", n)
 	}
@@ -50,7 +25,7 @@ func TestWorkerTablesMigrationCreatesTheTables(t *testing.T) {
 
 func TestWorkerTablesMigrationKeepsTheExistingRows(t *testing.T) {
 	t.Parallel()
-	db := openFrom(t, upTo0007(t))
+	db := openBefore(t, "worker_leases_and_retries")
 	ctx := t.Context()
 	if _, err := db.ExecContext(ctx, `INSERT INTO public.domains (name, state) VALUES ($1, 'ready')`, "worker-tables-probe"); err != nil {
 		t.Fatal(err)
@@ -58,9 +33,7 @@ func TestWorkerTablesMigrationKeepsTheExistingRows(t *testing.T) {
 	if n := count(t, db, workerTablesQuery); n != 0 {
 		t.Fatalf("worker tables before = %d, want 0", n)
 	}
-	if err := migrate.Up(ctx, db); err != nil {
-		t.Fatal(err)
-	}
+	mustUpThrough(t, db, "drop_reconcile_retries")
 	if n := count(t, db, workerTablesQuery); n != 1 {
 		t.Fatalf("worker tables after = %d, want 1", n)
 	}

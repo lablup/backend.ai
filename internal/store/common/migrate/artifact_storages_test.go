@@ -67,7 +67,8 @@ func TestArtifactStoragesMergeTheTwoTables(t *testing.T) {
 	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, storageRows)
-	upOK(t, db)
+	// Through artifact_credentials: the credential of a storage is set there.
+	upOK(t, db, "artifact_credentials")
 
 	rows := column(t, db, `SELECT id || ' ' || name || ' ' || type || ' ' || storage_proxy_name || ' ' || settings::text || ' ' || CASE WHEN credential_id IS NULL THEN 'no credential' ELSE 'credential' END
 		FROM public.artifact_storages ORDER BY name`)
@@ -92,7 +93,7 @@ func TestArtifactStoragesMergeTheTwoTables(t *testing.T) {
 func TestArtifactStorageConstraints(t *testing.T) {
 	t.Parallel()
 	db := storageDB(t)
-	upOK(t, db)
+	upOK(t, db, "artifact_storages")
 
 	exec(t, db, `INSERT INTO public.artifact_storages (name, type, storage_proxy_name) VALUES ('a', 'object_storage', 'p')`)
 	refuses(t, db, "uq_artifact_storages_name", `INSERT INTO public.artifact_storages (name, type, storage_proxy_name) VALUES ('a', 'vfs_storage', 'p')`)
@@ -142,7 +143,7 @@ func TestArtifactStorageSourcesThatCannotBeMergedStopTheMigration(t *testing.T) 
 			t.Parallel()
 			db := storageDB(t)
 			exec(t, db, c.setup)
-			upFails(t, db, c.want...)
+			upFails(t, db, "artifact_storages", c.want...)
 		})
 	}
 }
@@ -154,7 +155,7 @@ func TestArtifactStorageTypesMoveInThePermissionGraph(t *testing.T) {
 	db := storageDB(t)
 	exec(t, db, storageRows)
 	exec(t, db, graphRows)
-	upOK(t, db)
+	upOK(t, db, "artifact_storages")
 
 	if n := count(t, db, `SELECT count(*) FROM public.virtual_entities WHERE entity_type IN ('object_storage', 'vfs_storage')`); n != 0 {
 		t.Errorf("nodes of the old types = %d, want 0", n)

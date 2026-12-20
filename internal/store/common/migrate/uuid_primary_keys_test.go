@@ -237,10 +237,7 @@ func TestUUIDPrimaryKeysKeepTheRowsPointedAt(t *testing.T) {
 
 func TestUUIDPrimaryKeysAreTheIdColumns(t *testing.T) {
 	t.Parallel()
-	db := openEmpty(t)
-	if err := migrate.Up(t.Context(), db); err != nil {
-		t.Fatal(err)
-	}
+	db := openThrough(t, "uuid_primary_keys")
 	for _, table := range []string{"domains", "scaling_groups", "agents", "resource_slot_types", "users"} {
 		if table == "scaling_groups" {
 			table = "resource_groups"
@@ -293,11 +290,8 @@ const insertRuntimeObject = `INSERT INTO public.runtime_objects (id, external_ki
 
 func TestRuntimeObjectsTables(t *testing.T) {
 	t.Parallel()
-	db := openEmpty(t)
+	db := openThrough(t, "runtime_objects")
 	ctx := t.Context()
-	if err := migrate.Up(ctx, db); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := db.ExecContext(ctx, insertRuntimeObject); err != nil {
 		t.Fatal(err)
 	}

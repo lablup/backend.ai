@@ -41,7 +41,7 @@ func TestVFoldersBelongToProjectsAndVolumes(t *testing.T) {
 	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, vfolderRows)
-	upOK(t, db)
+	upOK(t, db, "vfolders")
 
 	// A folder of a user is a folder of the personal project of the user (Expected Behavior).
 	if got := text(t, db, `SELECT project_id::text FROM public.vfolders WHERE id = $1`, vfUser); got != stPersonal {
@@ -82,7 +82,7 @@ func TestVFolderStatusBecomesStateAndDeletedAt(t *testing.T) {
 	t.Parallel()
 	db := storageDB(t)
 	exec(t, db, vfolderRows)
-	upOK(t, db)
+	upOK(t, db, "vfolders")
 
 	got := column(t, db, `SELECT name || ' ' || state || ' ' || coalesce(desired_state, 'none') || ' ' || coalesce(deleted_at::text, 'none') FROM public.vfolders ORDER BY name, state`)
 	want := []string{
@@ -124,7 +124,7 @@ func TestDeleteCompleteVFoldersAreRemovedWithWhatBelongsToThem(t *testing.T) {
 	exec(t, db, `INSERT INTO public.roles (id, name, scope_type, scope_id) VALUES ('`+vfRole+`', 'folder-role', 'vfolder', '`+vfGone+`')`)
 	exec(t, db, `INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES ('entity_share', '`+vfShare+`'), ('role', '`+vfRole+`')`)
 	exec(t, db, `INSERT INTO public.entity_labels (entity_type, entity_id, key, value) VALUES ('entity_share', '`+vfShare+`', 'k', 'v'), ('role', '`+vfRole+`', 'k', 'v')`)
-	upOK(t, db)
+	upOK(t, db, "vfolders")
 
 	if n := count(t, db, `SELECT count(*) FROM public.entity_shares WHERE id = '`+vfShare+`'`) + count(t, db, `SELECT count(*) FROM public.roles WHERE id = '`+vfRole+`'`); n != 0 {
 		t.Errorf("the share and the role of the gone folder = %d, want 0", n)
@@ -161,7 +161,7 @@ func TestVFolderAutoMountsGetAProjectOrAUser(t *testing.T) {
 	exec(t, db, `INSERT INTO public.vfolder_auto_mounts (id, scope_type, scope_id, vfolder_id, mount_destination, mount_permission, deleted_at) VALUES
 		('`+vfAuto+`', 'user', '`+stUser1+`', '`+vfUser+`', '/mine', 'wd', NULL),
 		('0192a1b2-0500-7000-8000-000000000015', 'project', '`+stTeam+`', '`+vfGroup+`', '/team', 'ro', '2026-03-01T00:00:00Z')`)
-	upOK(t, db)
+	upOK(t, db, "vfolders")
 
 	got := column(t, db, `SELECT mount_destination || ' ' || coalesce(project_id::text, 'none') || ' ' || coalesce(user_id::text, 'none') || ' ' || state || ' ' || mount_permission FROM public.vfolder_auto_mounts ORDER BY mount_destination`)
 	want := []string{
@@ -181,7 +181,7 @@ func TestVFolderUserMountPoliciesAreKeyedByTheFolderAndTheUser(t *testing.T) {
 	db := storageDB(t)
 	exec(t, db, vfolderRows)
 	exec(t, db, `INSERT INTO public.vfolder_user_mount_policies (vfolder_id, user_id, permission) VALUES ('`+vfUser+`', '`+stUser2+`', 'Read_Only')`)
-	upOK(t, db)
+	upOK(t, db, "vfolders")
 
 	if got := text(t, db, `SELECT permission FROM public.vfolder_user_mount_policies`); got != "ro" {
 		t.Errorf("permission = %s, want ro", got)
@@ -196,7 +196,7 @@ func TestVFolderUserMountPoliciesAreKeyedByTheFolderAndTheUser(t *testing.T) {
 func TestVFolderConstraints(t *testing.T) {
 	t.Parallel()
 	db := storageDB(t)
-	upOK(t, db)
+	upOK(t, db, "vfolders")
 
 	const insert = `INSERT INTO public.vfolders (project_id, name, quota_scope_id, storage_volume_id, unmanaged_path, state, desired_state, deleted_at, usage_mode, default_mount_permission, cloneable) VALUES ($1, $2, 'q', $3, $4, $5, $6, $7, $8, $9, false)`
 	exec(t, db, `INSERT INTO public.storage_volumes (id, name) VALUES ('`+idVol1+`', 'vol1')`)
@@ -290,7 +290,7 @@ func TestVFolderSourcesThatCannotBeMovedStopTheMigration(t *testing.T) {
 			t.Parallel()
 			db := storageDB(t)
 			exec(t, db, c.setup)
-			upFails(t, db, c.want...)
+			upFails(t, db, "vfolders", c.want...)
 		})
 	}
 }

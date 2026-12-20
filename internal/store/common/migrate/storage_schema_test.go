@@ -4,13 +4,11 @@ import (
 	"database/sql"
 	"strings"
 	"testing"
-
-	"github.com/lablup/backend.ai/internal/store/common/migrate"
 )
 
 // The tests seed the tables in the shape of main, which is the schema before the first migration of the
-// session area (`firstSessionMigration`), apply every migration after it, the storage ones among them,
-// and read the result.
+// session area (`firstSessionMigration`), apply the migrations through the storage one they check, and
+// read the result.
 const firstSessionMigration = "0015"
 
 // The ids of the fixture rows.
@@ -42,12 +40,11 @@ INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES
 	('project', '` + stPersonal + `'), ('project', '` + stOther + `'), ('project', '` + stTeam + `');
 `
 
-// storageDB is a database in the shape of main with the fixture rows.
+// storageDB is a database with the fixture rows of main, copied from a template that applied the
+// migrations before the first storage one after the fixture.
 func storageDB(t *testing.T) *sql.DB {
 	t.Helper()
-	db := openFrom(t, migrationsBefore(t, firstSessionMigration))
-	exec(t, db, storageFixture)
-	return db
+	return openSeeded(t, "unfinished_sessions", storageFixture, "storage_volumes")
 }
 
 // exec runs statements and fails the test on an error.
@@ -58,18 +55,17 @@ func exec(t *testing.T, db *sql.DB, query string, args ...any) {
 	}
 }
 
-// upOK applies the rest of the migrations.
-func upOK(t *testing.T, db *sql.DB) {
+// upOK applies the migrations through the file that ends with _<through>.sql.
+func upOK(t *testing.T, db *sql.DB, through string) {
 	t.Helper()
-	if err := migrate.Up(t.Context(), db); err != nil {
-		t.Fatal(err)
-	}
+	mustUpThrough(t, db, through)
 }
 
-// upFails applies the rest of the migrations and wants an error that holds every text.
-func upFails(t *testing.T, db *sql.DB, want ...string) {
+// upFails applies the migrations through the file that ends with _<through>.sql and wants an error
+// that holds every text.
+func upFails(t *testing.T, db *sql.DB, through string, want ...string) {
 	t.Helper()
-	err := migrate.Up(t.Context(), db)
+	err := upThrough(t, db, through)
 	if err == nil {
 		t.Fatalf("the migration passed, want an error with %q", want)
 	}

@@ -2,6 +2,7 @@ package migrate_test
 
 import (
 	"database/sql"
+	"fmt"
 	"io/fs"
 	"testing"
 	"testing/fstest"
@@ -32,6 +33,32 @@ func openFrom(t *testing.T, files fs.FS) *sql.DB {
 	return db
 }
 
+// openThrough returns a database with the migrations applied through the file that ends with
+// _<name>.sql, copied from a template. A test of a migration that needs nothing before it opens the
+// database through that migration and does not apply it again.
+func openThrough(t *testing.T, name string) *sql.DB {
+	t.Helper()
+	return openFrom(t, migrationFiles(t, name, true))
+}
+
+// openBefore is openThrough for the migrations before the file that ends with _<name>.sql.
+func openBefore(t *testing.T, name string) *sql.DB {
+	t.Helper()
+	return openFrom(t, migrationFiles(t, name, false))
+}
+
+// openSeeded returns a database copied from a template that holds the migrations before the file
+// <start>, the rows of seed, and the migrations before the file <advance>. The seed is in the shape
+// before <start>; a test then adds its rows and applies the migrations from <advance> on, so it
+// does not apply the ones between again.
+func openSeeded(t *testing.T, start, seed, advance string) *sql.DB {
+	t.Helper()
+	pool := dbtest.NewSeeded(t, migrationFiles(t, start, false), seed, migrationFiles(t, advance, false))
+	db := stdlib.OpenDBFromPool(pool)
+	t.Cleanup(func() { _ = db.Close() })
+	return db
+}
+
 func TestUpAppliesEmbeddedMigrations(t *testing.T) {
 	t.Parallel()
 	db := openEmpty(t)
@@ -56,22 +83,66 @@ func TestUpAppliesEmbeddedMigrations(t *testing.T) {
 	}
 }
 
+// TestEveryMigrationAppliesToRowsOfSeveralAreas applies every migration to a database of main that
+// holds the rows of the session, storage, artifact and registry tests. The tests of one area stop
+// at its last migration, so this test checks that those rows pass the migrations after it.
+func TestEveryMigrationAppliesToRowsOfSeveralAreas(t *testing.T) {
+	t.Parallel()
+	db := dbBefore(t)
+	mustExec(t, db, seedMainOthers+volumeRows+storageRows+registryRows+artifactRows)
+	// The vfolders of the session seed are on the host `local` and a user's, who has no personal
+	// project, and its replica has a status of the session area only. The storage migrations need a
+	// host of the volume of volumeRows (`local:vol1`) and the personal project of the user, and the
+	// deployment migration a status it knows.
+	const personal1, personal2 = "0192a1b2-0000-7000-8000-0000000007f1", "0192a1b2-0000-7000-8000-0000000007f2"
+	mustExec(t, db, `INSERT INTO public.projects (id, name, domain_name, type, resource_policy, total_resource_slots, allowed_vfolder_hosts, dotfiles, creator_id) VALUES
+			('`+personal1+`', 'u1', 'd1', 'personal', 'pp', '{}', '{}', ''::bytea, '`+sUser+`'),
+			('`+personal2+`', 'u2', 'd1', 'personal', 'pp', '{}', '{}', ''::bytea, '`+sUser2+`');
+		INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES ('project', '`+personal1+`'), ('project', '`+personal2+`');
+		UPDATE public.vfolders SET host = 'local:vol1' WHERE host = 'local';
+		UPDATE public.vfolders SET "group" = '`+personal1+`' WHERE ownership_type = 'user' AND "user" = '`+sUser+`';
+		UPDATE public.vfolders SET "group" = '`+personal2+`' WHERE ownership_type = 'user' AND "user" = '`+sUser2+`';
+		UPDATE public.replicas SET status = 'terminated', traffic_status = 'inactive'`)
+	insertMainRegistry(t, db, mainRegistry{name: "cr.backend.ai", typ: "harbor2", url: "https://cr.backend.ai", project: ptr("stable")})
+	insertMainRegistry(t, db, mainRegistry{name: "cr.backend.ai", typ: "harbor2", url: "https://cr.backend.ai", project: ptr("community")})
+
+	if err := migrate.Up(t.Context(), db); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, c := range map[string]struct {
+		query string
+		want  int
+	}{
+		"sessions":                {`SELECT count(*) FROM public.sessions`, 6},
+		"artifacts":               {`SELECT count(*) FROM public.artifacts`, 2},
+		"artifact registries":     {`SELECT count(*) FROM public.artifact_registries`, 2},
+		"artifact storages":       {`SELECT count(*) FROM public.artifact_storages`, 4},
+		"container registry rows": {`SELECT count(*) FROM public.container_registry_namespaces WHERE namespace IN ('stable', 'community')`, 2},
+	} {
+		if n := count(t, db, c.query); n != c.want {
+			t.Errorf("%s = %d, want %d", name, n, c.want)
+		}
+	}
+}
+
+// TestUpIsIdempotent applies two files twice: the files of the first Up are the ones the second
+// finds applied, whatever their number.
 func TestUpIsIdempotent(t *testing.T) {
 	t.Parallel()
 	db := openEmpty(t)
 	ctx := t.Context()
+	files := twoMigrations(t, fixedSecond)
 
 	for range 2 {
-		if err := migrate.Up(ctx, db); err != nil {
+		if err := migrate.UpFS(ctx, db, files); err != nil {
 			t.Fatal(err)
 		}
 	}
-	var n int
-	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM public.goose_db_version WHERE version_id = 1").Scan(&n); err != nil {
-		t.Fatal(err)
-	}
-	if n != 1 {
-		t.Fatalf("version 1 recorded %d times, want 1", n)
+	for _, version := range []int{1, 2} {
+		if n := count(t, db, fmt.Sprintf("SELECT count(*) FROM public.goose_db_version WHERE version_id = %d", version)); n != 1 {
+			t.Fatalf("version %d recorded %d times, want 1", version, n)
+		}
 	}
 }
 

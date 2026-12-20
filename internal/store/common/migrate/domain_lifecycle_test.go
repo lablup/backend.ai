@@ -9,7 +9,6 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/lablup/backend.ai/internal/store/common/migrate"
 	"github.com/lablup/backend.ai/migrations"
 )
 
@@ -47,7 +46,8 @@ func firstOnly(t *testing.T) fs.FS {
 }
 
 // A domain that was inactive before the migration is deleted afterwards, with the time of
-// the migration as its deleted_at; an active one is ready.
+// the migration as its deleted_at; an active one is ready. The result is checked through
+// domain_state_requests, which turns the desired_state of 0002 into a request.
 func TestDomainLifecycleBackfillsTheExistingRows(t *testing.T) {
 	t.Parallel()
 	db := openFrom(t, firstOnly(t))
@@ -59,9 +59,7 @@ func TestDomainLifecycleBackfillsTheExistingRows(t *testing.T) {
 	}
 
 	start := time.Now().Add(-time.Minute)
-	if err := migrate.Up(ctx, db); err != nil {
-		t.Fatal(err)
-	}
+	mustUpThrough(t, db, "domain_state_requests")
 	if got := lifecycleOf(t, db, "live"); got.desired.Valid || got.state != "ready" || got.deletedAt.Valid {
 		t.Errorf("active domain = %+v, want ready, no request and no deleted_at", got)
 	}
@@ -75,13 +73,11 @@ func TestDomainLifecycleBackfillsTheExistingRows(t *testing.T) {
 	}
 }
 
+// The constraints are checked through domain_state_requests, which sets the ones of the request model.
 func TestDomainLifecycleConstraints(t *testing.T) {
 	t.Parallel()
-	db := openEmpty(t)
+	db := openThrough(t, "domain_state_requests")
 	ctx := t.Context()
-	if err := migrate.Up(ctx, db); err != nil {
-		t.Fatal(err)
-	}
 	n := 0
 	insert := func(desired any, state string, deletedAt any) error {
 		n++
@@ -130,25 +126,8 @@ func TestDomainLifecycleConstraints(t *testing.T) {
 // following in state) as the model of the API changing state.
 func TestDomainStateRequestsConvertTheExistingRows(t *testing.T) {
 	t.Parallel()
-	db := openEmpty(t)
+	db := openBefore(t, "domain_state_requests")
 	ctx := t.Context()
-	before := fstest.MapFS{}
-	entries, err := fs.ReadDir(migrations.Files, ".")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, e := range entries {
-		if strings.HasSuffix(e.Name(), ".sql") && e.Name() < "0006" {
-			data, err := fs.ReadFile(migrations.Files, e.Name())
-			if err != nil {
-				t.Fatal(err)
-			}
-			before[e.Name()] = &fstest.MapFile{Data: data}
-		}
-	}
-	if err := migrate.UpFS(ctx, db, before); err != nil {
-		t.Fatal(err)
-	}
 	rows := []struct {
 		name, desired, state string
 		deletedAt            any
@@ -168,9 +147,7 @@ func TestDomainStateRequestsConvertTheExistingRows(t *testing.T) {
 			t.Fatalf("%s: %v", r.name, err)
 		}
 	}
-	if err := migrate.Up(ctx, db); err != nil {
-		t.Fatal(err)
-	}
+	mustUpThrough(t, db, "domain_state_requests")
 	want := map[string]struct {
 		desired, state string // an empty desired is NULL
 		deleted        bool
@@ -198,11 +175,8 @@ func TestDomainStateRequestsConvertTheExistingRows(t *testing.T) {
 // 0003 drops the legacy columns and gives the two required columns a default.
 func TestDomainDropsTheLegacyColumns(t *testing.T) {
 	t.Parallel()
-	db := openEmpty(t)
+	db := openThrough(t, "domain_state_requests")
 	ctx := t.Context()
-	if err := migrate.Up(ctx, db); err != nil {
-		t.Fatal(err)
-	}
 	for _, c := range []string{"dotfiles", "allowed_docker_registries", "is_active", "status"} {
 		if n := count(t, db, `SELECT count(*) FROM information_schema.columns
 			WHERE table_schema = 'public' AND table_name = 'domains' AND column_name = '`+c+`'`); n != 0 {
@@ -227,11 +201,8 @@ const insertHistory = `INSERT INTO public.transition_history (created_at, target
 
 func TestTransitionHistoryIsPartitionedByMonth(t *testing.T) {
 	t.Parallel()
-	db := openEmpty(t)
+	db := openThrough(t, "transition_history_actor")
 	ctx := t.Context()
-	if err := migrate.Up(ctx, db); err != nil {
-		t.Fatal(err)
-	}
 	if n := count(t, db, `SELECT count(*) FROM pg_catalog.pg_inherits i JOIN pg_catalog.pg_class c ON c.oid = i.inhparent
 		WHERE c.relname = 'transition_history'`); n != 36 {
 		t.Errorf("partitions = %d, want 36 (2026-01 to 2028-12)", n)
@@ -264,20 +235,18 @@ func TestTransitionHistoryIsPartitionedByMonth(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if relname != "public."+c.partition {
+			if strings.TrimPrefix(relname, "public.") != c.partition {
 				t.Errorf("row went to %s, want %s", relname, c.partition)
 			}
 		})
 	}
 }
 
+// The columns are checked through worker_leases_and_retries, which adds attempts.
 func TestTransitionHistoryColumns(t *testing.T) {
 	t.Parallel()
-	db := openEmpty(t)
+	db := openThrough(t, "worker_leases_and_retries")
 	ctx := t.Context()
-	if err := migrate.Up(ctx, db); err != nil {
-		t.Fatal(err)
-	}
 	var version int
 	var attempts int
 	var createdEqualsUpdated bool
@@ -320,11 +289,8 @@ func TestTransitionHistoryColumns(t *testing.T) {
 // the statements below, in a transaction that is rolled back here.
 func TestDomainLifecycleCanBeReverted(t *testing.T) {
 	t.Parallel()
-	db := openEmpty(t)
+	db := openThrough(t, "worker_leases_and_retries")
 	ctx := t.Context()
-	if err := migrate.Up(ctx, db); err != nil {
-		t.Fatal(err)
-	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)

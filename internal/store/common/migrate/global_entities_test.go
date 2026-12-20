@@ -2,12 +2,7 @@ package migrate_test
 
 import (
 	"database/sql"
-	"io/fs"
 	"testing"
-	"testing/fstest"
-
-	"github.com/lablup/backend.ai/internal/store/common/migrate"
-	"github.com/lablup/backend.ai/migrations"
 )
 
 // globalGraph counts the rows 0005 owns: the singletons, their nodes and the self edges.
@@ -34,26 +29,10 @@ func globalGraphOf(t *testing.T, db *sql.DB) globalGraph {
 	return g
 }
 
-func upTo0004(t *testing.T) fs.FS {
-	t.Helper()
-	files := fstest.MapFS{}
-	for _, name := range []string{"0001_initial_schema.sql", "0002_domain_lifecycle.sql", "0003_domain_drop_legacy_columns.sql", "0004_write_positions.sql"} {
-		data, err := fs.ReadFile(migrations.Files, name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		files[name] = &fstest.MapFile{Data: data}
-	}
-	return files
-}
-
 func TestGlobalEntitiesMigrationBuildsTheSingletons(t *testing.T) {
 	t.Parallel()
-	db := openEmpty(t)
+	db := openThrough(t, "global_entities")
 	ctx := t.Context()
-	if err := migrate.Up(ctx, db); err != nil {
-		t.Fatal(err)
-	}
 	want := globalGraph{singletons: 2, nodes: 2, owns: 2, governs: 2}
 	if got := globalGraphOf(t, db); got != want {
 		t.Fatalf("after Up: %+v, want %+v", got, want)
@@ -70,7 +49,7 @@ func TestGlobalEntitiesMigrationBuildsTheSingletons(t *testing.T) {
 
 func TestGlobalEntitiesMigrationChangesNothingOnAnExistingGraph(t *testing.T) {
 	t.Parallel()
-	db := openFrom(t, upTo0004(t))
+	db := openBefore(t, "global_entities")
 	ctx := t.Context()
 	// The graph alembic left: the rows and their nodes and edges, with ids of their own.
 	seed := []string{
@@ -97,9 +76,7 @@ func TestGlobalEntitiesMigrationChangesNothingOnAnExistingGraph(t *testing.T) {
 	}
 	before := ids()
 
-	if err := migrate.Up(ctx, db); err != nil {
-		t.Fatal(err)
-	}
+	mustUpThrough(t, db, "global_entities")
 	want := globalGraph{singletons: 2, nodes: 2, owns: 2, governs: 2}
 	if got := globalGraphOf(t, db); got != want {
 		t.Fatalf("after Up: %+v, want %+v", got, want)

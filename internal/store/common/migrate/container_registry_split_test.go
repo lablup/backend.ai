@@ -90,9 +90,7 @@ func migrateRows(t *testing.T, rows []mainRegistry) (*sql.DB, map[string]string)
 	for _, r := range rows {
 		ids[r.name+"/"+deref(r.project)] = insertMainRegistry(t, db, r)
 	}
-	if err := migrate.Up(t.Context(), db); err != nil {
-		t.Fatal(err)
-	}
+	mustUpThrough(t, db, "container_registry_split")
 	return db, ids
 }
 
@@ -206,9 +204,7 @@ func TestRowsOfOneServerBecomeOneServerAndTheNamespacesKeepTheirIds(t *testing.T
 		SELECT $1, id, true FROM public.projects WHERE name = 'p'`, ids[0])
 	exec(t, db, `INSERT INTO public.images (name, image, registry, registry_id, architecture, config_digest, size_bytes, type, labels, resources)
 		VALUES ('i', 'i', 'harbor', $1, 'x86_64', repeat('a', 72), 1, 'COMPUTE', '{}', '{}')`, ids[0])
-	if err := migrate.Up(t.Context(), db); err != nil {
-		t.Fatal(err)
-	}
+	mustUpThrough(t, db, "container_registry_split")
 
 	a, b, c := readNamespace(t, db, ids[0]), readNamespace(t, db, ids[1]), readNamespace(t, db, ids[2])
 	if a.registryID != b.registryID || a.registryID == c.registryID {
@@ -322,10 +318,7 @@ func TestTheSeedRowsEnteredBeforeTheSessionAreaMigrate(t *testing.T) {
 // The migrations apply to an empty database too, and leave the tables of the split.
 func TestTheSplitTablesExistOnAnEmptyDatabase(t *testing.T) {
 	t.Parallel()
-	db := openEmpty(t)
-	if err := migrate.Up(t.Context(), db); err != nil {
-		t.Fatal(err)
-	}
+	db := openThrough(t, "image_lifecycle_and_limits")
 	for _, table := range []string{
 		"container_registries", "container_registry_namespaces", "credentials", "container_registry_credentials",
 		"container_registry_credential_namespaces", "container_registry_namespace_scans",
@@ -445,9 +438,7 @@ func TestTheGraphRowsOfTheRegistriesMoveToTheNamespaceType(t *testing.T) {
 		INSERT INTO public.role_permission_presets (role_preset_id, entity_type, permission) SELECT id, 'container_registry', 1 FROM p`)
 	exec(t, db, `INSERT INTO public.entity_labels (entity_type, entity_id, key, value) VALUES ('container_registry', $1, 'k', 'v')`, id)
 	exec(t, db, `INSERT INTO public.entity_fields (entity_type, entity_id, field_type, field_id) VALUES ('container_registry', $1, 'f', 'x')`, id)
-	if err := migrate.Up(t.Context(), db); err != nil {
-		t.Fatal(err)
-	}
+	mustUpThrough(t, db, "container_registry_split")
 
 	typeOf := func(table, column string) []string {
 		return stringsOf(t, db, fmt.Sprintf(`SELECT DISTINCT %s FROM public.%s WHERE %s LIKE 'container_registry%%' ORDER BY 1`, column, table, column))
@@ -554,9 +545,7 @@ func TestTheProjectRelationTableIsRenamedAndKeyedByItsEnds(t *testing.T) {
 	projectOf(t, db, "p")
 	relate(t, db, relation{"p", a, true})
 	relate(t, db, relation{"p", b, false})
-	if err := migrate.Up(t.Context(), db); err != nil {
-		t.Fatal(err)
-	}
+	mustUpThrough(t, db, "container_registry_split")
 	cols := stringsOf(t, db, `SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'project_container_registry_relations' ORDER BY 1`)
 	if !slices.Equal(cols, []string{"is_default", "namespace_id", "project_id"}) {
 		t.Errorf("columns = %v", cols)
@@ -612,9 +601,7 @@ func TestTheProjectRegistryValueSetsTheDefaultOfTheRelation(t *testing.T) {
 	setProject("unset", "")
 	relate(t, db, relation{"unset", main, false})
 	setProject("json-null", `null`)
-	if err := migrate.Up(t.Context(), db); err != nil {
-		t.Fatal(err)
-	}
+	mustUpThrough(t, db, "container_registry_split")
 	defaultOf := func(project string) string {
 		return plain(t, db, `SELECT string_agg(r.namespace_id::text, ',') FROM public.project_container_registry_relations r
 			JOIN public.projects p ON p.id = r.project_id WHERE p.name = $1 AND r.is_default`, project)
@@ -660,7 +647,7 @@ func TestTheProjectRegistryValueFailsTheMigrationNamingTheProject(t *testing.T) 
 // expects the failed file to leave nothing behind.
 func wantFailure(t *testing.T, db *sql.DB, words ...string) {
 	t.Helper()
-	err := migrate.Up(t.Context(), db)
+	err := upThrough(t, db, "container_registry_split")
 	if err == nil {
 		t.Fatal("the migration passed")
 	}
@@ -761,9 +748,7 @@ func TestTheSharesOfARegistryMoveToItsNamespace(t *testing.T) {
 		VALUES ('container_registry', $1, 'container_registry', $1)`, id)
 	before := stringsOf(t, db, `SELECT conname || ' ' || pg_get_constraintdef(oid) FROM pg_constraint
 		WHERE conrelid = 'public.entity_shares'::regclass AND contype = 'f' ORDER BY 1`)
-	if err := migrate.Up(t.Context(), db); err != nil {
-		t.Fatal(err)
-	}
+	mustUpThrough(t, db, "container_registry_split")
 	if got := stringsOf(t, db, `SELECT target_entity_type || ' ' || COALESCE(recipient_entity_type, '-') FROM public.entity_shares ORDER BY 1`); !slices.Equal(got,
 		[]string{"container_registry_namespace -", "container_registry_namespace container_registry_namespace"}) {
 		t.Errorf("shares = %v", got)
@@ -833,9 +818,7 @@ func TestTheLifecycleAndTheUniquenessOfTheSplitTables(t *testing.T) {
 func TestTheSplitTablesHaveTheColumnsOfTheSpec(t *testing.T) {
 	t.Parallel()
 	db := openEmpty(t)
-	if err := migrate.Up(t.Context(), db); err != nil {
-		t.Fatal(err)
-	}
+	mustUpThrough(t, db, "container_registry_split")
 	want := map[string][]string{
 		"container_registries": {"created_at timestamp with time zone NO", "desired_state character varying YES", "id uuid NO", "registry_name character varying NO",
 			"settings jsonb NO", "ssl_verify boolean NO", "state character varying NO", "type character varying NO", "updated_at timestamp with time zone NO", "url character varying NO"},
@@ -899,9 +882,7 @@ func TestThePublicScopeKeepsNoRegistryReadAndTheEdgesStay(t *testing.T) {
 		INSERT INTO public.role_permission_presets (role_preset_id, entity_type, permission) SELECT id, 'container_registry', 1 FROM p`)
 	exec(t, db, `WITH p AS (INSERT INTO public.role_presets (name, scope_type, scope_id) SELECT 'global-preset', 'global', id FROM public.global_entities WHERE name = 'global' RETURNING id)
 		INSERT INTO public.role_permission_presets (role_preset_id, entity_type, permission) SELECT id, 'container_registry', 1 FROM p`)
-	if err := migrate.Up(t.Context(), db); err != nil {
-		t.Fatal(err)
-	}
+	mustUpThrough(t, db, "container_registry_split")
 	if got := stringsOf(t, db, `SELECT r.name FROM public.permissions p JOIN public.roles r ON r.id = p.role_id
 		WHERE p.entity_type = 'container_registry_namespace' ORDER BY 1`); !slices.Equal(got, []string{"global-role"}) {
 		t.Errorf("roles with a namespace permission = %v, want only global-role", got)
@@ -924,7 +905,7 @@ func TestAnAccessKeyOverTheSizeOfTheCredentialSettingsStopsTheMigrationWithoutTh
 	db := beforeRegistrySplit(t)
 	insertMainRegistry(t, db, mainRegistry{name: "wide", typ: "ecr", url: "https://r.example.com", project: ptr("a"),
 		extra: ptr(`{"access_key": "` + strings.Repeat("k", 9000) + `", "secret_access_key": "TOP-SECRET"}`)})
-	err := migrate.Up(t.Context(), db)
+	err := upThrough(t, db, "container_registry_split")
 	if err == nil {
 		t.Fatal("the migration passed")
 	}
@@ -966,9 +947,7 @@ func TestAnAcceptedShareOfARegistryKeepsItsEdgeAndCap(t *testing.T) {
 		WHERE d.entity_type = 'domain' AND r.entity_type = 'container_registry'`)
 	exec(t, db, `INSERT INTO public.entity_shares (recipient_entity_type, recipient_entity_id, target_entity_type, target_entity_id, permission_cap, status)
 		SELECT 'domain', id, 'container_registry', $1, 1, 'accepted' FROM public.domains`, id)
-	if err := migrate.Up(t.Context(), db); err != nil {
-		t.Fatal(err)
-	}
+	mustUpThrough(t, db, "container_registry_split")
 	if got := stringsOf(t, db, `SELECT recipient_entity_type || ' ' || target_entity_type || ' ' || permission_cap || ' ' || status FROM public.entity_shares`); !slices.Equal(got,
 		[]string{"domain container_registry_namespace 1 accepted"}) {
 		t.Errorf("share = %v", got)

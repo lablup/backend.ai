@@ -6,8 +6,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/lablup/backend.ai/internal/store/common/migrate"
 )
 
 // mainImage is an images row as main wrote it.
@@ -52,9 +50,7 @@ func TestImageStatusMovesToTheLifecycleColumns(t *testing.T) {
 		{name: "purging", status: "PURGING", resources: `{}`},
 		{name: "error", status: "PURGE_ERROR", resources: `{}`},
 	})
-	if err := migrate.Up(t.Context(), db); err != nil {
-		t.Fatal(err)
-	}
+	mustUpThrough(t, db, "image_lifecycle_and_limits")
 	got := stringsOf(t, db, `SELECT name || ':' || state || ':' || (deleted_at IS NOT NULL)::text || ':' || (desired_state IS NOT NULL)::text FROM public.images ORDER BY name`)
 	want := []string{"alive:ready:false:false", "error:purging:true:true", "gone:deleted:true:false", "purging:purging:true:true"}
 	if !slices.Equal(got, want) {
@@ -71,9 +67,7 @@ func TestImageStatusMovesToTheLifecycleColumns(t *testing.T) {
 func TestTheLabelsStayAsScanned(t *testing.T) {
 	t.Parallel()
 	db, _ := imagesBeforeTheSplit(t, []mainImage{{name: "i", resources: `{}`, labels: `{"ai.backend.service-ports": "jupyter:http:8080"}`}})
-	if err := migrate.Up(t.Context(), db); err != nil {
-		t.Fatal(err)
-	}
+	mustUpThrough(t, db, "image_lifecycle_and_limits")
 	if got := plain(t, db, `SELECT labels ->> 'ai.backend.service-ports' FROM public.images`); got != "jupyter:http:8080" {
 		t.Errorf("label = %q", got)
 	}
@@ -91,9 +85,7 @@ func TestTheResourcesBecomeRowsOfTheLimitTable(t *testing.T) {
 		{name: "exponent", resources: `{"cpu": {"min": "1E+2", "max": "1.5e3"}}`},
 		{name: "rounded", resources: `{"cpu": {"min": "0.1234567"}}`},
 	})
-	if err := migrate.Up(t.Context(), db); err != nil {
-		t.Fatal(err)
-	}
+	mustUpThrough(t, db, "image_lifecycle_and_limits")
 	limits := func(image string) []string {
 		return stringsOf(t, db, `SELECT s.slot_name || ':' || COALESCE(l.min::text, '-') || ':' || COALESCE(l.max::text, '-')
 			FROM public.image_resource_limits l JOIN public.resource_slot_types s ON s.id = l.resource_slot_type_id WHERE l.image_id = $1 ORDER BY 1`, ids[image])
@@ -162,7 +154,7 @@ func TestAResourceValueThatIsNotANumberFailsTheMigrationNamingTheImage(t *testin
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			db, _ := imagesBeforeTheSplit(t, []mainImage{{name: "good", resources: `{"cpu": {"min": "1"}}`}, {name: "bad", resources: c.resources}})
-			err := migrate.Up(t.Context(), db)
+			err := upThrough(t, db, "image_lifecycle_and_limits")
 			if err == nil {
 				t.Fatal("the migration passed")
 			}
@@ -182,9 +174,7 @@ func TestTheAliasesKeepTheirImagesAndLoseTheNullOnes(t *testing.T) {
 	t.Parallel()
 	db, ids := imagesBeforeTheSplit(t, []mainImage{{name: "i", resources: `{}`}})
 	exec(t, db, `INSERT INTO public.image_aliases (alias, image) VALUES ('short', $1), (NULL, $1), (repeat('a', 256), $1)`, ids["i"])
-	if err := migrate.Up(t.Context(), db); err != nil {
-		t.Fatal(err)
-	}
+	mustUpThrough(t, db, "image_lifecycle_and_limits")
 	if got := stringsOf(t, db, `SELECT length(alias)::text || ':' || (image_id = $1)::text FROM public.image_aliases ORDER BY 1`, ids["i"]); !slices.Equal(got, []string{"256:true", "5:true"}) {
 		t.Errorf("aliases = %v", got)
 	}
@@ -208,7 +198,7 @@ func TestAnAliasOver256CharactersFailsTheMigrationNamingIt(t *testing.T) {
 	t.Parallel()
 	db, ids := imagesBeforeTheSplit(t, []mainImage{{name: "i", resources: `{}`}})
 	exec(t, db, `INSERT INTO public.image_aliases (alias, image) VALUES (repeat('a', 257), $1)`, ids["i"])
-	err := migrate.Up(t.Context(), db)
+	err := upThrough(t, db, "image_lifecycle_and_limits")
 	if err == nil || !strings.Contains(err.Error(), "257 characters") || !strings.Contains(err.Error(), ids["i"]) {
 		t.Fatalf("err = %v, want one naming the 257 characters and the image", err)
 	}
@@ -217,9 +207,7 @@ func TestAnAliasOver256CharactersFailsTheMigrationNamingIt(t *testing.T) {
 func TestTheImageLifecycleChecks(t *testing.T) {
 	t.Parallel()
 	db, _ := imagesBeforeTheSplit(t, []mainImage{{name: "i", resources: `{}`}})
-	if err := migrate.Up(t.Context(), db); err != nil {
-		t.Fatal(err)
-	}
+	mustUpThrough(t, db, "image_lifecycle_and_limits")
 	for name, q := range map[string]string{
 		"a state that does not exist":             `UPDATE public.images SET state = 'archived'`,
 		"a ready image with a deletion time":      `UPDATE public.images SET deleted_at = now()`,
@@ -244,9 +232,7 @@ func TestTheImageLifecycleChecks(t *testing.T) {
 func TestTheImageIndexes(t *testing.T) {
 	t.Parallel()
 	db := openEmpty(t)
-	if err := migrate.Up(t.Context(), db); err != nil {
-		t.Fatal(err)
-	}
+	mustUpThrough(t, db, "image_lifecycle_and_limits")
 	got := stringsOf(t, db, `SELECT indexdef FROM pg_indexes WHERE schemaname = 'public' AND tablename IN ('images', 'image_aliases', 'image_resource_limits') ORDER BY indexname`)
 	for _, want := range []string{
 		"ix_images_created_at ON public.images USING btree (created_at, id)",
