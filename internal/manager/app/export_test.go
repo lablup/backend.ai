@@ -143,7 +143,7 @@ func SlotConnects(s *Server) (unbuilt, built map[string]error) {
 	// The slots with no unbuilt state to refuse: three hold a store and give the GraphQL resolver
 	// none (REST only, no connect of their own), and managerSlot has no build, its value is filled
 	// when it is made.
-	restOnly := map[reflect.Type]bool{
+	noUnbuiltState := map[reflect.Type]bool{
 		reflect.TypeFor[managerSlot]():       true,
 		reflect.TypeFor[authSlot]():          true,
 		reflect.TypeFor[authProviderSlot]():  true,
@@ -151,7 +151,7 @@ func SlotConnects(s *Server) (unbuilt, built map[string]error) {
 	}
 	for _, sl := range s.stores.slots {
 		t := reflect.TypeOf(sl).Elem()
-		if !holdsStore(sl) || restOnly[t] {
+		if !holdsStore(sl) || noUnbuiltState[t] {
 			continue
 		}
 		fresh := reflect.New(t).Interface().(slot)
