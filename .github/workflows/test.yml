@@ -49,6 +49,7 @@ jobs:
           path: ${{ steps.go.outputs.build-cache-path }}
           key: ${{ steps.go.outputs.build-cache-key }}
           marker: ${{ steps.go.outputs.build-cache-marker }}
-          # A run that ended early used few entries: when fewer than half of the action entries
-          # were used after a failed test step, nothing is deleted.
-          min-kept-percent: ${{ steps.test.outcome == 'failure' && 50 || 0 }}
+          # After a step before the save did not succeed, nothing is deleted when fewer than 30 percent
+          # of the action entries were used. A Go version change replaces about half of them, so the
+          # limit is below 50.
+          min-kept-percent: ${{ steps.test.outcome != 'success' && 30 || 0 }}
