@@ -140,9 +140,11 @@ func holdsStore(sl slot) bool {
 // of the slot. The built instances are those of the stores s assembled at Start.
 func SlotConnects(s *Server) (unbuilt, built map[string]error) {
 	unbuilt, built = map[string]error{}, map[string]error{}
-	// The slots that hold a store and give the GraphQL resolver none (REST only): they have no
-	// connect of their own, so a connect before the build is no failure.
+	// The slots with no unbuilt state to refuse: three hold a store and give the GraphQL resolver
+	// none (REST only, no connect of their own), and managerSlot has no build, its value is filled
+	// when it is made.
 	restOnly := map[reflect.Type]bool{
+		reflect.TypeFor[managerSlot]():       true,
 		reflect.TypeFor[authSlot]():          true,
 		reflect.TypeFor[authProviderSlot]():  true,
 		reflect.TypeFor[agentResourceSlot](): true,

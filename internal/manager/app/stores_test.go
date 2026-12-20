@@ -188,8 +188,8 @@ func TestStartAssemblesEveryStoreTheRoutesNeed(t *testing.T) {
 }
 
 // A slot that holds a store fails to connect before its build and connects after it. A slot
-// that holds no store (an emptySlot) or gives the resolver none (the REST only slots named in
-// export_test.go) is left out. A slot added to newSlots is checked without a change here.
+// that holds no store (an emptySlot) or gives the resolver none (the slots named in
+// export_test.go: REST only, or with no build) is left out. A slot added to newSlots is checked without a change here.
 func TestSlotsConnectOnlyWhenBuilt(t *testing.T) {
 	pool := dbtest.New(t)
 	s, err := app.New(t.Context(), completedAt(t, dbtest.URL(t, pool)))
