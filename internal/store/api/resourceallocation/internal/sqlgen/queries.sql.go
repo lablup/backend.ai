@@ -835,6 +835,28 @@ func (q *Queries) OccupiedByUserInGroup(ctx context.Context, db DBTX, arg Occupi
 	return items, nil
 }
 
+const resourceGroupAndUserExist = `-- name: ResourceGroupAndUserExist :one
+SELECT EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = $1) AS resource_group_exists,
+       EXISTS (SELECT 1 FROM users u WHERE u.id = $2) AS user_exists
+`
+
+type ResourceGroupAndUserExistParams struct {
+	ResourceGroupID entity.ResourceGroupID
+	UserID          entity.UserID
+}
+
+type ResourceGroupAndUserExistRow struct {
+	ResourceGroupExists bool
+	UserExists          bool
+}
+
+func (q *Queries) ResourceGroupAndUserExist(ctx context.Context, db DBTX, arg ResourceGroupAndUserExistParams) (ResourceGroupAndUserExistRow, error) {
+	row := db.QueryRow(ctx, resourceGroupAndUserExist, arg.ResourceGroupID, arg.UserID)
+	var i ResourceGroupAndUserExistRow
+	err := row.Scan(&i.ResourceGroupExists, &i.UserExists)
+	return i, err
+}
+
 const slotNamesByID = `-- name: SlotNamesByID :many
 SELECT id, slot_name FROM resource_slot_types WHERE id = ANY($1::uuid[])
 `

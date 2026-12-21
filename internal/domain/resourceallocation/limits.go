@@ -37,8 +37,9 @@ type GroupUsage struct {
 // remaining quantity over the user, project and domain policies and their policies for the
 // resource group, and what is free in the resource group. User, Project and Domain break it
 // down by scope; each slot shows the policy with the least left. Project is nil unless the
-// caller is a superadmin or may read the sessions of the project, and ResourceGroup is always
-// filled.
+// caller is a superadmin or may read the sessions of the project. A resource group that exists
+// but is not usable for the project and the user gives the zero value: every list is empty and
+// Project and ResourceGroup are nil.
 type EffectiveLimits struct {
 	Assignable    []Limit
 	User          ScopeUsage

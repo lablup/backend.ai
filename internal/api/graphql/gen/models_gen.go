@@ -6025,7 +6025,7 @@ type EffectiveResourceLimitsBreakdown struct {
 	Project *ScopeResourceUsage `json:"project,omitempty"`
 	// Limits of the domain.
 	Domain *ScopeResourceUsage `json:"domain"`
-	// Physical resources of the resource group. `null` when the agents are hidden.
+	// Physical resources of the resource group. `null` when the agents are hidden, and when the resource group is not usable for the project and the user.
 	ResourceGroup *ResourceGroupUsage `json:"resourceGroup,omitempty"`
 }
 

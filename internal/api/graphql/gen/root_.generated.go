@@ -48800,7 +48800,7 @@ type EffectiveResourceLimitsBreakdown {
   """
   domain: ScopeResourceUsage!
   """
-  Physical resources of the resource group. ` + "`" + `null` + "`" + ` when the agents are hidden.
+  Physical resources of the resource group. ` + "`" + `null` + "`" + ` when the agents are hidden, and when the resource group is not usable for the project and the user.
   """
   resourceGroup: ResourceGroupUsage
 }
@@ -48923,11 +48923,11 @@ extend type Query {
   """
   scopedResourceAllocationAggregates(scope: [ResourceAllocationAggregateScope!]! @goTag(key: "validate", value: "min=1,max=100"), filter: ScopedResourceAllocationFilter = null, groupBy: ResourceAllocationGroupBy = null, orderBy: [ResourceAllocationAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): [ScopedResourceAllocationAggregate!]!
   """
-  Added in 27.01.0. Get the resources the caller can assign, with every scope constraint applied.
+  Added in 27.01.0. Get the resources the caller can assign, with every scope constraint applied. When the resource group exists but is not usable for the project and the user, the result is empty: ` + "`" + `assignable` + "`" + ` and the scope limits are empty, ` + "`" + `resourceGroup` + "`" + ` is null, and nothing can be assigned.
   """
   effectiveResourceLimits(input: EffectiveResourceLimitsInput!): EffectiveResourceLimits!
   """
-  Added in 27.01.0. Get the resources a user can assign (superadmin only).
+  Added in 27.01.0. Get the resources a user can assign (superadmin only). When the resource group exists but is not usable for the project and the user, the result is empty: ` + "`" + `assignable` + "`" + ` and the scope limits are empty, ` + "`" + `resourceGroup` + "`" + ` is null, and nothing can be assigned.
   """
   adminEffectiveResourceLimits(input: AdminEffectiveResourceLimitsInput!): EffectiveResourceLimits!
   """

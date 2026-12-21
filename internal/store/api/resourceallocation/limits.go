@@ -54,7 +54,11 @@ func (r limitsRead) Requirement() rbac.Requirement { return r.req }
 func (limitsRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r limitsRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (resourceallocation.EffectiveLimits, error) {
-	return r.s.effective(ctx, tx, r.in, true)
+	domain, usable, err := r.s.checkUsable(ctx, tx, r.in)
+	if err != nil || !usable {
+		return resourceallocation.EffectiveLimits{}, err
+	}
+	return r.s.effective(ctx, tx, r.in, domain)
 }
 
 // PresetAvailabilities lists the presets of the resource group and the presets that have no
@@ -73,7 +77,14 @@ func (s *Store) PresetAvailabilities(ctx context.Context, in resourceallocation.
 type presetsRead struct{ limitsRead }
 
 func (r presetsRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) ([]resourceallocation.PresetAvailability, error) {
-	limits, err := r.s.effective(ctx, tx, r.in, false)
+	domain, usable, err := r.s.checkUsable(ctx, tx, r.in)
+	if err != nil {
+		return nil, err
+	}
+	if !usable {
+		return nil, errUnusable()
+	}
+	limits, err := r.s.effective(ctx, tx, r.in, domain)
 	if err != nil {
 		return nil, err
 	}
@@ -112,17 +123,19 @@ func (r presetsRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) ([
 	return out, nil
 }
 
-// effective reads the policies, the occupied quantities and the free resources, and merges
-// them: the assignable quantity of a slot is the smallest of what is left in the six
-// policies of the user, the project and the domain (each one's own and its assignment to the
-// resource group) and what is free in the resource group. A resource group that does not
-// exist, is not active, is not assigned to both the project and its domain, or is used by a
-// user that is not a member of the project has no usable resource group: the result is empty
-// when emptyIfUnusable is set and not found otherwise. A project that does not exist is not
-// found.
-func (s *Store) effective(ctx context.Context, tx pgx.Tx, in resourceallocation.LimitsInput, emptyIfUnusable bool) (resourceallocation.EffectiveLimits, error) {
-	fail := func(err error) (resourceallocation.EffectiveLimits, error) {
-		return resourceallocation.EffectiveLimits{}, db.TranslateError(err, resourceallocation.Type(), errcode.Read)
+// errUnusable is the error of a caller that needs a usable resource group.
+func errUnusable() error {
+	return errcode.NewEntity(resourceallocation.Type(), errcode.Read, errcode.NotFound).
+		WithMsg("the resource group is not active or not assigned to the project and its domain, or the user is not a member of the project")
+}
+
+// checkUsable reads the domain of the project and whether the resource group is usable: it is
+// active, is assigned to both the project and its domain, and the user is a member of the
+// project. A project, a resource group or a user that does not exist is not found; a group that
+// exists and is not usable is reported as not usable with no error.
+func (s *Store) checkUsable(ctx context.Context, tx pgx.Tx, in resourceallocation.LimitsInput) (entity.DomainID, bool, error) {
+	fail := func(err error) (entity.DomainID, bool, error) {
+		return entity.DomainID{}, false, db.TranslateError(err, resourceallocation.Type(), errcode.Read)
 	}
 	domain, err := s.q.GetProjectDomain(ctx, tx, in.ProjectID)
 	if err != nil {
@@ -134,12 +147,27 @@ func (s *Store) effective(ctx context.Context, tx pgx.Tx, in resourceallocation.
 	if err != nil {
 		return fail(err)
 	}
-	if !usable.Valid || !usable.Bool {
-		if emptyIfUnusable {
-			return resourceallocation.EffectiveLimits{}, nil
-		}
-		return resourceallocation.EffectiveLimits{}, errcode.NewEntity(resourceallocation.Type(), errcode.Read, errcode.NotFound).
-			WithMsg("the resource group is not active or not assigned to the project and its domain, or the user is not a member of the project")
+	if usable.Valid && usable.Bool {
+		return domain, true, nil
+	}
+	exist, err := s.q.ResourceGroupAndUserExist(ctx, tx, sqlgen.ResourceGroupAndUserExistParams{ResourceGroupID: in.ResourceGroupID, UserID: *in.UserID})
+	if err != nil {
+		return fail(err)
+	}
+	if !exist.ResourceGroupExists || !exist.UserExists {
+		return entity.DomainID{}, false, errcode.NewEntity(resourceallocation.Type(), errcode.Read, errcode.NotFound).
+			WithMsg("the resource group or the user does not exist")
+	}
+	return domain, false, nil
+}
+
+// effective reads the policies, the occupied quantities and the free resources of a usable
+// resource group, and merges them: the assignable quantity of a slot is the smallest of what is
+// left in the six policies of the user, the project and the domain (each one's own and its
+// assignment to the resource group) and what is free in the resource group.
+func (s *Store) effective(ctx context.Context, tx pgx.Tx, in resourceallocation.LimitsInput, domain entity.DomainID) (resourceallocation.EffectiveLimits, error) {
+	fail := func(err error) (resourceallocation.EffectiveLimits, error) {
+		return resourceallocation.EffectiveLimits{}, db.TranslateError(err, resourceallocation.Type(), errcode.Read)
 	}
 	slots, err := s.q.ListSlotTypes(ctx, tx)
 	if err != nil {

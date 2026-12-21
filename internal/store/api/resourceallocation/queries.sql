@@ -76,6 +76,10 @@ SELECT EXISTS (SELECT 1 FROM project_resource_group_relations prr WHERE prr.proj
                JOIN virtual_entities un ON un.id = em.member_entity_id AND un.entity_type = 'user' AND un.entity_id = @user_id)
    AND EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = @resource_group_id AND rg.is_active) AS usable;
 
+-- name: ResourceGroupAndUserExist :one
+SELECT EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = @resource_group_id) AS resource_group_exists,
+       EXISTS (SELECT 1 FROM users u WHERE u.id = @user_id) AS user_exists;
+
 -- name: ListApplicablePolicies :many
 -- The resource policies of the user, the project and the domain: the one of each scope (every
 -- resource group together) and the one of its assignment to the resource group, as the

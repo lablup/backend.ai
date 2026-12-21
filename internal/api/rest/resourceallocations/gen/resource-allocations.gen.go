@@ -194,7 +194,7 @@ type EffectiveResourceLimitsBreakdown struct {
 	// Project Limits of the project. `null` when the project resources are not visible.
 	Project *ScopeResourceUsage `json:"project"`
 
-	// ResourceGroup Physical resources of the resource group. `null` when the agents are hidden.
+	// ResourceGroup Physical resources of the resource group. `null` when the agents are hidden, and when the resource group is not usable for the project and the user.
 	ResourceGroup *ResourceGroupUsage `json:"resource_group"`
 
 	// User The limits and the usage of one scope.
