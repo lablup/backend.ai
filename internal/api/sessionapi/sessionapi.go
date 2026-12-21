@@ -21,6 +21,7 @@ type Ops interface {
 	capability.Updater[entity.SessionID, session.UpdateInput, session.UpdateItem, session.Session]
 	capability.GlobalOffsetSearcher[session.SearchInput, session.Session]
 	capability.ScopedOffsetSearcher[session.Scope, session.SearchInput, session.Session]
+	capability.ParentLister[session.Scope, session.SearchInput, session.Session]
 	// MySearch searches the sessions of the acting user.
 	MySearch(ctx context.Context, in session.SearchInput) (query.Result[session.Session], error)
 	// Terminate requests the end of a session.

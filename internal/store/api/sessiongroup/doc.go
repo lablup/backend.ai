@@ -11,6 +11,9 @@
 //   - ScopedSearch reads the groups of domains, projects and users after the READ of every
 //     scope and leaves out the groups a replica group owns. A domain scope becomes the
 //     projects of the domain.
+//   - ListUnder reads the session groups of one parent, the list field under a parent, with pipeline.ReadUnder.
+//     The gate is that of ScopedSearch, but a parent scope in which the acting user lacks the READ
+//     of the child type has an empty page, not Forbidden.
 //   - Update changes the placement. Purge and PartialBulkPurge call standard.PurgeNow and
 //     standard.PartialBulkPurgeNow: a group a replica group owns is a conflict, and the
 //     sessions of the group keep no group (the foreign key sets NULL).

@@ -29,6 +29,13 @@ func (s *Store) ScopedSearch(ctx context.Context, scopes []project.Scope, in pro
 	return pipeline.Read(ctx, s.std.Pipeline, scopedRead{s: s, scopes: scopes, in: in})
 }
 
+// ListUnder reads the projects of one scope, the list field under a parent. The gate is the one
+// of ScopedSearch, but a parent the acting user may not read has an empty page, not an error.
+// A read records no audit entry.
+func (s *Store) ListUnder(ctx context.Context, scope project.Scope, in project.SearchInput) (query.Result[project.Project], error) {
+	return pipeline.ReadUnder(ctx, s.std.Pipeline, pipeline.Under{Op: project.ScopedSearchOperation(), Parents: []entity.RuntimeID{scope.Runtime()}}, scopedRead{s: s, scopes: []project.Scope{scope}, in: in})
+}
+
 // MySearch searches the projects the acting user is in.
 func (s *Store) MySearch(ctx context.Context, in project.SearchInput) (query.Result[project.Project], error) {
 	acting, ok := requestctx.ActingUser(ctx)

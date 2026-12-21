@@ -72,6 +72,13 @@ type ScopedOffsetSearcher[S query.Scope, In query.OffsetInput, T any] interface 
 	ScopedSearch(ctx context.Context, scopes []S, in In) (query.Result[T], error)
 }
 
+// ParentLister reads the rows under one parent, the list field of a parent entity. A parent
+// scope in which the acting user lacks the READ of the child type has an empty page, not an
+// error.
+type ParentLister[S query.Scope, In query.OffsetInput, T any] interface {
+	ListUnder(ctx context.Context, parent S, in In) (query.Result[T], error)
+}
+
 // GlobalCursorSearcher searches every row after a cursor; P is the page.
 type GlobalCursorSearcher[In query.CursorInput, P any] interface {
 	GlobalCursorSearch(ctx context.Context, in In) (P, error)

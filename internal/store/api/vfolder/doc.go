@@ -18,6 +18,9 @@
 //     of a user.
 //   - ScopedSearch, MySearch and GlobalAggregate read the vfolders of scopes, of the caller, and
 //     the counts.
+//   - ListUnder reads the vfolders of one parent, the list field under a parent, with pipeline.ReadUnder.
+//     The gate is that of ScopedSearch, but a parent scope in which the acting user lacks the READ
+//     of the child type has an empty page, not Forbidden.
 //
 // It imports internal/domain and internal/store/common and internal/store/api.
 package vfolderstore

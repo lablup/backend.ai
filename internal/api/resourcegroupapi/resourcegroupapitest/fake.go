@@ -125,6 +125,10 @@ func (f *Fake) SearchUsable(_ context.Context, id entity.ProjectID, in resourceg
 	return query.Result[resourcegroup.ResourceGroup]{Items: f.all(), Total: len(f.all())}, nil
 }
 
+func (f *Fake) ListUnder(ctx context.Context, scope resourcegroup.Scope, in resourcegroup.SearchInput) (query.Result[resourcegroup.ResourceGroup], error) {
+	return f.ScopedSearch(ctx, []resourcegroup.Scope{scope}, in)
+}
+
 func (f *Fake) GlobalAggregate(_ context.Context, in resourcegroup.AggregateInput) (query.AggregateResult, error) {
 	f.Aggregated = in
 	return f.AggregateRes, nil

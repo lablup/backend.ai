@@ -114,7 +114,7 @@ func (r *networkResolver) Sessions(ctx context.Context, obj *gen.Network, filter
 	}
 	id := obj.EntityID
 	in.Filter = session.Filter{And: []session.Filter{in.Filter, {NetworkID: &query.UUIDFilter{Equals: &id}}}}
-	res, err := ops.ScopedSearch(ctx, []session.Scope{session.ProjectScope(entity.NewID[entity.ProjectKind](obj.ProjectID))}, in)
+	res, err := ops.ListUnder(ctx, session.ProjectScope(entity.NewID[entity.ProjectKind](obj.ProjectID)), in)
 	if err != nil {
 		return nil, err
 	}

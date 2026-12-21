@@ -25,6 +25,9 @@ type Ops interface {
 	PartialBulkCreate(ctx context.Context, items []vfolderautomount.CreateInput) (query.Partial[int, vfolderautomount.AutoMount], error)
 	// ScopedSearch searches the auto mounts of the projects, users and vfolders of the scope.
 	ScopedSearch(ctx context.Context, scope vfolderautomount.Scope, in vfolderautomount.SearchInput) (query.Result[vfolderautomount.AutoMount], error)
+	// ListUnder reads the auto mounts of one project, user or vfolder. A parent in which the
+	// acting user lacks the bit has an empty page, not an error.
+	ListUnder(ctx context.Context, scope vfolderautomount.Scope, in vfolderautomount.SearchInput) (query.Result[vfolderautomount.AutoMount], error)
 }
 
 // InvalidInput is the error of a request whose input breaks a rule the schema cannot state.

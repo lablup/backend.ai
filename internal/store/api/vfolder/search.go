@@ -37,6 +37,13 @@ func (s *Store) ScopedSearch(ctx context.Context, scope vfolder.Scope, in vfolde
 	return pipeline.Read(ctx, s.std.Pipeline, scopedSearchRead{s: s, scope: scope, in: in})
 }
 
+// ListUnder reads the vfolders of one domain, project or user, the list field under a parent.
+// The gate is the one of ScopedSearch, but a parent scope in which the acting user lacks the
+// READ of the vfolder has an empty page, not an error. A scope that names no parent or several is InvalidInput.
+func (s *Store) ListUnder(ctx context.Context, scope vfolder.Scope, in vfolder.SearchInput) (query.Result[vfolder.VFolder], error) {
+	return pipeline.ReadUnder(ctx, s.std.Pipeline, pipeline.Under{Op: vfolder.ScopedSearchOperation(), Parents: scope.Runtime()}, scopedSearchRead{s: s, scope: scope, in: in})
+}
+
 type scopedSearchRead struct {
 	s     *Store
 	scope vfolder.Scope

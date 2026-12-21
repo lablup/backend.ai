@@ -375,6 +375,23 @@ func (e relationEnv) actor(t *testing.T, d entity.DomainID, readable ...uuid.UUI
 	return requestctx.WithActor(ctx, requestctx.UserActor(a, a))
 }
 
+// SearchDeployments is a ReadUnder: a user without the READ of the deployments in the project
+// gets an empty page and a holder of it gets no error, while the project still reads.
+func TestSearchDeploymentsAnswersAnEmptyPageWithoutTheBit(t *testing.T) {
+	e := newRelationEnv(t)
+	d := newDomain(t, e.pool)
+	p := entity.NewID[entity.ProjectKind](e.project(t, d))
+	res, err := e.s.SearchDeployments(adminCtx(), p, deployment.SearchInput{})
+	if err != nil || len(res.Items) != 0 {
+		t.Fatalf("superadmin SearchDeployments = %+v, %v, want an empty page and no error", res, err)
+	}
+	none := e.actor(t, d)
+	res, err = e.s.SearchDeployments(none, p, deployment.SearchInput{})
+	if err != nil || len(res.Items) != 0 || res.Total != 0 {
+		t.Fatalf("SearchDeployments without the bit = %+v, %v, want an empty page and no error", res, err)
+	}
+}
+
 // A scoped search reads the users of a project the acting user may read only: a user the actor
 // may not read neither matches a filter nor hides a project from none.
 func TestScopedSearchLimitsTheUsersOfTheRelationToTheReadableOnes(t *testing.T) {

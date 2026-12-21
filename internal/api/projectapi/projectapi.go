@@ -24,13 +24,15 @@ type Ops interface {
 	capability.Purger[entity.ProjectID, project.Project]
 	capability.GlobalOffsetSearcher[project.SearchInput, project.Project]
 	capability.ScopedOffsetSearcher[project.Scope, project.SearchInput, project.Project]
+	capability.ParentLister[project.Scope, project.SearchInput, project.Project]
 	capability.GlobalCursorSearcher[project.CursorInput, project.CursorPage]
 	capability.GlobalAggregator[project.AggregateInput]
 	// PartialBulkCreate creates each item; a failed item is in Failed with its index.
 	PartialBulkCreate(ctx context.Context, items []project.CreateInput) (query.Partial[int, project.Project], error)
 	// MySearch searches the projects the acting user is in.
 	MySearch(ctx context.Context, in project.SearchInput) (query.Result[project.Project], error)
-	// SearchDeployments searches the deployments of a project.
+	// SearchDeployments searches the deployments of a project. A project in which the acting user
+	// lacks the READ of the deployments has an empty page, not an error.
 	SearchDeployments(ctx context.Context, id entity.ProjectID, in deployment.SearchInput) (query.Result[deployment.Deployment], error)
 	// ResourceGroupAssignmentLists reads the resource group assignments of each project.
 	ResourceGroupAssignmentLists(ctx context.Context, ids []entity.ProjectID) (query.Partial[entity.ProjectID, resourcegroup.ProjectAssignmentList], error)

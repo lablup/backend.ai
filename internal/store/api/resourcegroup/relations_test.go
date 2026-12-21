@@ -208,6 +208,32 @@ func TestLinkAndScopedSearchAreDeniedToAUserWithoutPermission(t *testing.T) {
 	}
 }
 
+func TestListUnderAnswersAnEmptyPageForAScopeWithoutTheBit(t *testing.T) {
+	e := newEnv(t)
+	rg := e.create(t, "rg")
+	d := e.addDomain(t)
+	if _, err := e.store.Domains().Link(e.admin, domainPair(d, rg)); err != nil {
+		t.Fatal(err)
+	}
+	scope := resourcegroup.DomainScope(d)
+	res, err := e.store.ListUnder(e.admin, scope, resourcegroup.SearchInput{})
+	if err != nil || len(res.Items) != 1 || res.Items[0].ID != rg.ID {
+		t.Fatalf("ListUnder as a superadmin = %+v, %v, want the linked group", res, err)
+	}
+	if _, err := e.store.ScopedSearch(e.user, []resourcegroup.Scope{scope}, resourcegroup.SearchInput{}); !errors.Is(err, errcode.Forbidden) {
+		t.Fatalf("ScopedSearch without the bit: %v, want Forbidden", err)
+	}
+	res, err = e.store.ListUnder(e.user, scope, resourcegroup.SearchInput{})
+	if err != nil || len(res.Items) != 0 || res.Total != 0 {
+		t.Fatalf("ListUnder without the bit = %+v, %v, want an empty page", res, err)
+	}
+	holder := e.userWithRole(t, e.addUserID(t).UUID(), roleGrant{ScopeType: entity.DomainKind{}.Type(), ScopeID: d.UUID(), On: entity.ResourceGroupKind{}.Type(), Perm: rbac.PermissionRead})
+	res, err = e.store.ListUnder(holder, scope, resourcegroup.SearchInput{})
+	if err != nil || len(res.Items) != 1 || res.Items[0].ID != rg.ID {
+		t.Fatalf("ListUnder as a holder of READ in the domain = %+v, %v, want the linked group", res, err)
+	}
+}
+
 func TestPartialBulkLinkAnswersEachPair(t *testing.T) {
 	e := newEnv(t)
 	rg := e.create(t, "rg")

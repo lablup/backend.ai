@@ -266,9 +266,9 @@ func autoMountNestedAdmin(list []*gen.AdminVFolderAutoMountFilter) ([]vfolderaut
 	return out, nil
 }
 
-// autoMountsOf searches the auto mounts of one project, user or vfolder: the list field under
-// a parent. It calls the scoped search once for the field, as the field of a search is not
-// batched.
+// autoMountsOf lists the auto mounts of one project, user or vfolder: the list field under a
+// parent. A parent the acting user may not read has an empty page, not Forbidden. It calls the
+// store once for the field, as the field of a search is not batched.
 func (r *Resolver) autoMountsOf(ctx context.Context, scope vfolderautomount.Scope, filter *gen.VFolderAutoMountFilter, orderBy []*gen.VFolderAutoMountOrderBy, limit, offset *int) (*gen.VFolderAutoMountPage, error) {
 	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
 	if err != nil {
@@ -283,7 +283,7 @@ func (r *Resolver) autoMountsOf(ctx context.Context, scope vfolderautomount.Scop
 	if orderBy != nil {
 		in.Order = autoMountOrders(orderBy)
 	}
-	res, err := r.VFolderAutoMounts.ScopedSearch(ctx, scope, in)
+	res, err := r.VFolderAutoMounts.ListUnder(ctx, scope, in)
 	if err != nil {
 		return nil, err
 	}

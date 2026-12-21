@@ -387,6 +387,65 @@ func TestAnotherUserCannotReadAPersonalVFolder(t *testing.T) {
 	}
 }
 
+// provisionGlobal gives the entity its permission graph node and its virtual entities, which a
+// role of its scope needs.
+func (w world) provisionGlobal(t *testing.T, id entity.RuntimeID) {
+	t.Helper()
+	tx, err := w.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	if err := graph.New().ProvisionGlobal(t.Context(), tx, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestListUnderAnswersTheRowsOfAParentTheUserMayRead(t *testing.T) {
+	pool := dbtest.New(t)
+	w := newWorld(t, pool)
+	s := newStore(t, pool)
+	_, vol := w.addGroup(t)
+	owner, other := w.addUser(t), w.addUser(t)
+	ownerID := owner.UUID()
+	personal := w.addProject(t, "personal", &ownerID)
+	w.grantIn(t, owner, personal.Runtime(), rbac.PermissionRead)
+	w.provisionGlobal(t, owner.Runtime())
+	w.grantIn(t, owner, owner.Runtime(), rbac.PermissionRead)
+	// A search answers the ready vfolders, and Create makes one in the creating state.
+	v := w.readyVFolder(t, personal, vol)
+
+	byUser := vfolder.Scope{Users: []entity.UserID{owner}}
+	res, err := s.ListUnder(userCtx(owner), byUser, vfolder.SearchInput{})
+	if err != nil || len(res.Items) != 1 || res.Items[0].ID != v {
+		t.Fatalf("ListUnder of the user scope as the owner = %+v, %v, want the vfolder of the personal project", res, err)
+	}
+	res, err = s.ListUnder(userCtx(owner), vfolder.Scope{Projects: []entity.ProjectID{personal}}, vfolder.SearchInput{})
+	if err != nil || len(res.Items) != 1 {
+		t.Fatalf("ListUnder of the project scope as the owner = %+v, %v, want the vfolder", res, err)
+	}
+	if _, err := s.ScopedSearch(userCtx(other), byUser, vfolder.SearchInput{}); !errors.Is(err, errcode.Forbidden) {
+		t.Fatalf("ScopedSearch as another user = %v, want Forbidden", err)
+	}
+	res, err = s.ListUnder(userCtx(other), byUser, vfolder.SearchInput{})
+	if err != nil || len(res.Items) != 0 || res.Total != 0 {
+		t.Fatalf("ListUnder as another user = %+v, %v, want an empty page", res, err)
+	}
+	holder := w.addUser(t)
+	w.grantIn(t, holder, personal.Runtime(), rbac.PermissionRead)
+	res, err = s.ListUnder(userCtx(holder), vfolder.Scope{Projects: []entity.ProjectID{personal}}, vfolder.SearchInput{})
+	if err != nil || len(res.Items) != 1 || res.Items[0].ID != v {
+		t.Fatalf("ListUnder as a holder of READ in the project who is not the owner = %+v, %v, want the vfolder", res, err)
+	}
+	two := vfolder.Scope{Users: []entity.UserID{owner, other}}
+	if _, err := s.ListUnder(w.admin, two, vfolder.SearchInput{}); !errors.Is(err, errcode.InvalidInput) {
+		t.Fatalf("ListUnder of two parents = %v, want InvalidInput", err)
+	}
+}
+
 func TestCreateOnAVolumeNeedsAStoragePolicyPermission(t *testing.T) {
 	pool := dbtest.New(t)
 	w := newWorld(t, pool)

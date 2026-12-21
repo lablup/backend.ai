@@ -10,5 +10,8 @@
 //     internal/store/api/standard with cardRows. Reading fills the requirements.
 //   - ScopedSearch reads the cards of domains, projects and users after the READ decision in
 //     each scope. A domain stands for its projects.
+//   - ListUnder reads the cards of one parent, the list field under a parent, with pipeline.ReadUnder.
+//     The gate is that of ScopedSearch, but a parent scope in which the acting user lacks the READ
+//     of the child type has an empty page, not Forbidden.
 //   - Purge and PartialBulkPurge delete the row in the request; the requirements go with it.
 package modelcardstore

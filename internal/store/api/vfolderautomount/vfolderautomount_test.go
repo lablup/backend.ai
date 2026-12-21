@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
@@ -40,6 +41,43 @@ func adminCtx() context.Context {
 	ctx := requestctx.WithRequestID(context.Background(), "request-1")
 	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
 	u := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), Role: rbac.Superadmin}
+	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
+}
+
+func userCtx() context.Context {
+	ctx := requestctx.WithRequestID(context.Background(), "request-2")
+	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
+	u := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), Role: rbac.User}
+	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
+}
+
+// newHolder makes a user that holds READ on the subject type in the scope through a role of the
+// scope, and returns its request context.
+func newHolder(t *testing.T, pool *pgxpool.Pool, scope entity.RuntimeID, subject entity.Type) context.Context {
+	t.Helper()
+	id := uuid.Must(uuid.NewV7())
+	var role uuid.UUID
+	if err := pool.QueryRow(t.Context(), `INSERT INTO roles (name, source, state, scope_type, scope_id) VALUES ($1, 'custom', 'ready', $2, $3) RETURNING id`,
+		"role-"+suffix(), string(scope.Type), scope.UUID).Scan(&role); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`, role, string(subject), int16(rbac.PermissionRead)); err != nil {
+		t.Fatal(err)
+	}
+	// The gate reads the roles of the acting user from role_user_relations; the user row is not
+	// read by the gate, so the foreign keys are off for the insert.
+	if err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(t.Context(), `SET LOCAL session_replication_role = replica`); err != nil {
+			return err
+		}
+		_, err := tx.Exec(t.Context(), `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, id, role)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := requestctx.WithRequestID(context.Background(), "request-3")
+	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
+	u := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](id), Role: rbac.User}
 	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
 }
 
@@ -243,6 +281,41 @@ func TestScopedSearchAndTheDefaultState(t *testing.T) {
 	}
 	if _, err := s.ScopedSearch(adminCtx(), vfolderautomount.Scope{}, vfolderautomount.SearchInput{}); err == nil {
 		t.Error("an empty scope: want an error")
+	}
+}
+
+func TestListUnderLeavesOutAParentTheUserMayNotRead(t *testing.T) {
+	pool := dbtest.New(t)
+	s := newStore(t, pool)
+	project := newProject(t, pool)
+	vf := newVFolder(t, pool, project, lifecycle.StateReady)
+	m, err := s.Create(adminCtx(), input(project, vf, "data"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope := vfolderautomount.Scope{Projects: []entity.ProjectID{project}}
+	res, err := s.ListUnder(adminCtx(), scope, vfolderautomount.SearchInput{})
+	if err != nil || len(res.Items) != 1 || res.Items[0].ID != m.ID {
+		t.Fatalf("ListUnder as a superadmin = %+v, %v, want the auto mount", res, err)
+	}
+	if _, err := s.ScopedSearch(userCtx(), scope, vfolderautomount.SearchInput{}); codeOf(t, err) != "vfolder-auto-mount_search_forbidden" {
+		t.Fatalf("ScopedSearch as a user with no permission: %v, want forbidden", err)
+	}
+	res, err = s.ListUnder(userCtx(), scope, vfolderautomount.SearchInput{})
+	if err != nil {
+		t.Fatalf("ListUnder as a user with no permission: %v, want no error", err)
+	}
+	if len(res.Items) != 0 || res.Total != 0 {
+		t.Fatalf("ListUnder as a user with no permission = %+v, want an empty page", res)
+	}
+	holder := newHolder(t, pool, project.Runtime(), vfolderautomount.Type())
+	res, err = s.ListUnder(holder, scope, vfolderautomount.SearchInput{})
+	if err != nil || len(res.Items) != 1 || res.Items[0].ID != m.ID {
+		t.Fatalf("ListUnder as a holder of READ in the project = %+v, %v, want the auto mount", res, err)
+	}
+	two := vfolderautomount.Scope{Projects: []entity.ProjectID{project}, VFolders: []entity.VFolderID{vf}}
+	if _, err := s.ListUnder(adminCtx(), two, vfolderautomount.SearchInput{}); codeOf(t, err) != "vfolder-auto-mount_search_bad-request" {
+		t.Errorf("two parents: %v, want invalid input", err)
 	}
 }
 

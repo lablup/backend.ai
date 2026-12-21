@@ -5,6 +5,7 @@ package networkapi
 import (
 	"context"
 
+	"github.com/lablup/backend.ai/internal/domain/capability"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/network"
@@ -22,6 +23,7 @@ type Ops interface {
 	PartialBulkPurge(ctx context.Context, ids []entity.NetworkID) (query.Partial[entity.NetworkID, network.Network], error)
 	GlobalSearch(ctx context.Context, in network.SearchInput) (query.Result[network.Network], error)
 	ScopedSearch(ctx context.Context, scopes []network.Scope, in network.SearchInput) (query.Result[network.Network], error)
+	capability.ParentLister[network.Scope, network.SearchInput, network.Network]
 }
 
 // InvalidFilter is the error of a filter operator the search does not support.

@@ -324,7 +324,7 @@ func (r *userResolver) Projects(ctx context.Context, obj *gen.User, filter *gen.
 	if err != nil {
 		return nil, err
 	}
-	res, err := r.Resolver.Projects.ScopedSearch(ctx, []project.Scope{project.UserScope(userID(obj.EntityID))}, in)
+	res, err := r.Resolver.Projects.ListUnder(ctx, project.UserScope(userID(obj.EntityID)), in)
 	if err != nil {
 		return nil, err
 	}
@@ -337,7 +337,7 @@ func (r *userResolver) Roles(ctx context.Context, obj *gen.User, filter *gen.Rol
 	if err != nil {
 		return nil, err
 	}
-	res, err := r.RoleUsers.ScopedSearch(ctx, []role.UserScope{{ID: userID(obj.EntityID).Runtime()}}, role.UserSearchInput{
+	res, err := r.RoleUsers.ListUnder(ctx, role.UserScope{ID: userID(obj.EntityID).Runtime()}, role.UserSearchInput{
 		Filter: roleUserFilter(filter), Page: page, Skip: pageSkip(ctx),
 	})
 	if err != nil {

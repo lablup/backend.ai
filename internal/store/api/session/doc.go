@@ -17,6 +17,9 @@
 //     nothing.
 //   - ScopedSearch and MySearch read the sessions of domains, projects and users the gate
 //     passed; the sessions of a domain are those of its projects.
+//   - ListUnder reads the sessions of one parent, the list field under a parent, with pipeline.ReadUnder.
+//     The gate is that of ScopedSearch, but a parent scope in which the acting user lacks the READ
+//     of the child type has an empty page, not Forbidden.
 //   - GlobalAggregate and ScopedAggregates count the sessions in total and for each group.
 //   - ComputeSchedule reads the agents of a resource group and decides with session.Placement,
 //     the rule of FindAgent of the worker (placement_parity_test), whether each kernel of a session that would be created

@@ -36,6 +36,9 @@
 //   - ScopedSearch reads the users of the domains, the projects and the roles of the scopes:
 //     the gate is the READ of the scope, and the scope becomes a condition of GlobalSearch's
 //     searcher. GlobalCursorSearch and GlobalAggregate read the users of every domain.
+//   - ListUnder reads the users of one parent, the list field under a parent, with pipeline.ReadUnder.
+//     The gate is that of ScopedSearch, but a parent scope in which the acting user lacks the READ
+//     of the child type has an empty page, not Forbidden.
 //   - ResourceGroupAssignmentLists reads the resource group assignments of the users
 //     (pipeline.ReadNested).
 //

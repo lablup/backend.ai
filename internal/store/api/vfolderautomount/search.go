@@ -61,6 +61,15 @@ func (r scopedSearchRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Grante
 	return r.s.searcher.Scoped(ctx, tx, g.Scopes, q)
 }
 
+// ListUnder reads the auto mounts of one project, user or vfolder, the list field under that
+// parent. The gate is the one of ScopedSearch, but a parent the acting user may not read has
+// an empty page, not an error. A scope that names no parent or several is invalid input. It
+// reads from the standby when the standby replayed the write positions of the request and
+// records no audit entry.
+func (s *Store) ListUnder(ctx context.Context, scope vfolderautomount.Scope, in vfolderautomount.SearchInput) (query.Result[vfolderautomount.AutoMount], error) {
+	return pipeline.ReadUnder(ctx, s.std.Pipeline, pipeline.Under{Op: vfolderautomount.ScopedSearchOperation(), Parents: scope.Runtime()}, scopedSearchRead{s: s, scope: scope, in: in})
+}
+
 // searchQuery turns the input into a query of the search frame.
 func (s *Store) searchQuery(in vfolderautomount.SearchInput) (search.Query, error) {
 	order, err := search.Resolve(s.spec, s.orders, in.Order)

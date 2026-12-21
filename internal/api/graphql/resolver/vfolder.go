@@ -311,8 +311,9 @@ func vfolderScopeOf(s gen.VFolderScope) vfolder.Scope {
 	return out
 }
 
-// vfoldersOf searches the vfolders of one project or user: the list field under a parent. It
-// calls the scoped search once for the field, as the field of a search is not batched.
+// vfoldersOf lists the vfolders of one project or user: the list field under a parent. A parent
+// scope in which the acting user lacks the READ of the vfolder has an empty page, not Forbidden.
+// It calls ListUnder once for the field, as the field of a search is not batched.
 func (r *Resolver) vfoldersOf(ctx context.Context, scope vfolder.Scope, filter *gen.VFolderFilter, orderBy []*gen.VFolderOrderBy, limit, offset *int) (*gen.VFolderPage, error) {
 	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
 	if err != nil {
@@ -325,7 +326,7 @@ func (r *Resolver) vfoldersOf(ctx context.Context, scope vfolder.Scope, filter *
 	if orderBy != nil {
 		in.Order = vfolderOrders(orderBy)
 	}
-	res, err := r.VFolders.ScopedSearch(ctx, scope, in)
+	res, err := r.VFolders.ListUnder(ctx, scope, in)
 	if err != nil {
 		return nil, err
 	}

@@ -200,7 +200,7 @@ func (r *projectResolver) Users(ctx context.Context, obj *gen.Project, filter *g
 	if filter != nil {
 		in.Filter = baseUserFilter(*filter)
 	}
-	res, err := r.Resolver.Users.ScopedSearch(ctx, []user.Scope{user.ProjectScope(projectID(obj.EntityID))}, in)
+	res, err := r.Resolver.Users.ListUnder(ctx, user.ProjectScope(projectID(obj.EntityID)), in)
 	if err != nil {
 		return nil, err
 	}
@@ -277,7 +277,7 @@ func (r *projectResolver) ModelCards(ctx context.Context, obj *gen.Project, filt
 	if orderBy != nil {
 		in.Order = modelCardOrders(orderBy)
 	}
-	res, err := r.Resolver.ModelCards.ScopedSearch(ctx, []modelcard.Scope{modelcard.ProjectScope(projectID(obj.EntityID))}, in)
+	res, err := r.Resolver.ModelCards.ListUnder(ctx, modelcard.ProjectScope(projectID(obj.EntityID)), in)
 	if err != nil {
 		return nil, err
 	}
@@ -300,7 +300,7 @@ func (r *projectResolver) Networks(ctx context.Context, obj *gen.Project, filter
 			state: filter.State, createdAt: filter.CreatedAt, updatedAt: filter.UpdatedAt,
 		})
 	}
-	res, err := ops.ScopedSearch(ctx, []network.Scope{network.ProjectScope(projectID(obj.EntityID))}, in)
+	res, err := ops.ListUnder(ctx, network.ProjectScope(projectID(obj.EntityID)), in)
 	if err != nil {
 		return nil, err
 	}
@@ -327,7 +327,7 @@ func (r *projectResolver) SessionGroups(ctx context.Context, obj *gen.Project, f
 			return nil, err
 		}
 	}
-	res, err := ops.ScopedSearch(ctx, []sessiongroup.Scope{sessiongroup.ProjectScope(entity.NewID[entity.ProjectKind](obj.EntityID))}, in)
+	res, err := ops.ListUnder(ctx, sessiongroup.ProjectScope(entity.NewID[entity.ProjectKind](obj.EntityID)), in)
 	if err != nil {
 		return nil, err
 	}

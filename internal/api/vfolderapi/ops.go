@@ -37,6 +37,9 @@ type Ops interface {
 	Clone(ctx context.Context, in vfolder.CloneInput) (vfolder.VFolder, error)
 	// ScopedSearch searches the vfolders of the domains, projects and users of the scope.
 	ScopedSearch(ctx context.Context, scope vfolder.Scope, in vfolder.SearchInput) (query.Result[vfolder.VFolder], error)
+	// ListUnder reads the vfolders of one domain, project or user. A parent in which the acting
+	// user lacks the bit has an empty page, not an error.
+	ListUnder(ctx context.Context, scope vfolder.Scope, in vfolder.SearchInput) (query.Result[vfolder.VFolder], error)
 	// MySearch searches the vfolders of the caller.
 	MySearch(ctx context.Context, in vfolder.SearchInput) (query.Result[vfolder.VFolder], error)
 	// GlobalAggregate counts the vfolders in total and for each group.
