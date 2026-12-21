@@ -330,6 +330,7 @@ func (q *Queries) RequestImport(ctx context.Context, db DBTX, arg RequestImportP
 const setRevisionDesired = `-- name: SetRevisionDesired :one
 UPDATE artifact_revisions
 SET desired_state = $1::text,
+    import_credential_id = CASE WHEN $1::text IS NULL THEN NULL ELSE import_credential_id END,
     updated_at = now()
 WHERE id = $2
 RETURNING id, artifact_id, version, readme, size_bytes, digest, desired_state, state, remote_state, remote_revision_id, import_id, target_vfolder_id, storage_prefix, storage_namespace_id, verification_result, source_created_at, source_updated_at, created_at, updated_at
@@ -362,6 +363,7 @@ type SetRevisionDesiredRow struct {
 	UpdatedAt          pgtype.Timestamptz
 }
 
+// Withdrawing the request (a NULL desired_state) lets go of the credential the import named.
 func (q *Queries) SetRevisionDesired(ctx context.Context, db DBTX, arg SetRevisionDesiredParams) (SetRevisionDesiredRow, error) {
 	row := db.QueryRow(ctx, setRevisionDesired, arg.DesiredState, arg.ID)
 	var i SetRevisionDesiredRow

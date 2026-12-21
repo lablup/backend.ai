@@ -71,9 +71,11 @@ ORDER BY r.id
 FOR UPDATE OF r;
 
 -- name: MoveRevision :exec
+-- Clearing the request (a failed import) lets go of the credential the import named.
 UPDATE artifact_revisions
 SET state = @to_state::text,
     desired_state = CASE WHEN @clear_desired::boolean THEN NULL ELSE desired_state END,
+    import_credential_id = CASE WHEN @clear_desired::boolean THEN NULL ELSE import_credential_id END,
     updated_at = now()
 WHERE id = @id;
 
@@ -81,6 +83,7 @@ WHERE id = @id;
 UPDATE artifact_revisions
 SET state = @to_state::text,
     desired_state = NULL,
+    import_credential_id = NULL,
     digest = COALESCE(sqlc.narg(digest), digest),
     size_bytes = COALESCE(sqlc.narg(size_bytes), size_bytes),
     verification_result = sqlc.narg(verification_result)::jsonb,

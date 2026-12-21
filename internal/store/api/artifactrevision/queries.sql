@@ -42,8 +42,10 @@ WHERE id = @id
 RETURNING id, artifact_id, version, readme, size_bytes, digest, desired_state, state, remote_state, remote_revision_id, import_id, target_vfolder_id, storage_prefix, storage_namespace_id, verification_result, source_created_at, source_updated_at, created_at, updated_at;
 
 -- name: SetRevisionDesired :one
+-- Withdrawing the request (a NULL desired_state) lets go of the credential the import named.
 UPDATE artifact_revisions
 SET desired_state = sqlc.narg(desired_state)::text,
+    import_credential_id = CASE WHEN sqlc.narg(desired_state)::text IS NULL THEN NULL ELSE import_credential_id END,
     updated_at = now()
 WHERE id = @id
 RETURNING id, artifact_id, version, readme, size_bytes, digest, desired_state, state, remote_state, remote_revision_id, import_id, target_vfolder_id, storage_prefix, storage_namespace_id, verification_result, source_created_at, source_updated_at, created_at, updated_at;

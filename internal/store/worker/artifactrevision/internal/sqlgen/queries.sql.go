@@ -142,6 +142,7 @@ const finishImport = `-- name: FinishImport :exec
 UPDATE artifact_revisions
 SET state = $1::text,
     desired_state = NULL,
+    import_credential_id = NULL,
     digest = COALESCE($2, digest),
     size_bytes = COALESCE($3, size_bytes),
     verification_result = $4::jsonb,
@@ -302,6 +303,7 @@ const moveRevision = `-- name: MoveRevision :exec
 UPDATE artifact_revisions
 SET state = $1::text,
     desired_state = CASE WHEN $2::boolean THEN NULL ELSE desired_state END,
+    import_credential_id = CASE WHEN $2::boolean THEN NULL ELSE import_credential_id END,
     updated_at = now()
 WHERE id = $3
 `
@@ -312,6 +314,7 @@ type MoveRevisionParams struct {
 	ID           uuid.UUID
 }
 
+// Clearing the request (a failed import) lets go of the credential the import named.
 func (q *Queries) MoveRevision(ctx context.Context, db DBTX, arg MoveRevisionParams) error {
 	_, err := db.Exec(ctx, moveRevision, arg.ToState, arg.ClearDesired, arg.ID)
 	return err

@@ -367,6 +367,29 @@ func TestImportRefusesACredentialTypeTheRegistryDoesNotTake(t *testing.T) {
 	}
 }
 
+// Cancelling a request still in scanned lets go of the credential, so its purge goes on.
+func TestCancelOfAScannedImportLetsGoOfTheCredential(t *testing.T) {
+	e := newEnv(t)
+	e.addStorage(t)
+	id := e.seed(t, "cancel", "scanned")
+	cred := e.addCredential(t, "token")
+	if _, err := e.store.Import(e.admin, id, artifactrevision.ImportInput{CredentialID: &cred}); err != nil {
+		t.Fatal(err)
+	}
+	if e.importCredential(t, id) == nil {
+		t.Fatal("the import did not record the credential")
+	}
+	if _, err := e.store.Cancel(e.admin, id); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.importCredential(t, id); got != nil {
+		t.Fatalf("import_credential_id = %v after the cancel, want none", got)
+	}
+	if _, err := e.pool.Exec(t.Context(), `DELETE FROM credentials WHERE id = $1`, cred.UUID()); err != nil {
+		t.Fatalf("the credential is still held: %v", err)
+	}
+}
+
 // A credential whose purge is requested is a conflict, and the request is not made.
 func TestImportRefusesACredentialUnderPurge(t *testing.T) {
 	e := newEnv(t)
