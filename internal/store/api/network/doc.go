@@ -13,6 +13,9 @@
 //     state, and the worker deletes the row.
 //   - ScopedSearch reads the networks of domains and projects after the READ of every scope. A
 //     domain scope becomes the projects of the domain.
+//   - ListUnder reads the networks of one parent, the list field under a parent, with pipeline.ReadUnder.
+//     The gate is that of ScopedSearch, but a parent scope in which the acting user lacks the READ
+//     of the child type has an empty page, not Forbidden.
 //   - The allowed scope (`isolated` by default, or `project`) is a column checked by the create and
 //     update rules; the runtime turns it into a NetworkPolicy.
 //   - A search with no condition on state returns the ready networks only.

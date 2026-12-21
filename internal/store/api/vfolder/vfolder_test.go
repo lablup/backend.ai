@@ -415,14 +415,12 @@ func TestListUnderAnswersTheRowsOfAParentTheUserMayRead(t *testing.T) {
 	w.grantIn(t, owner, personal.Runtime(), rbac.PermissionRead)
 	w.provisionGlobal(t, owner.Runtime())
 	w.grantIn(t, owner, owner.Runtime(), rbac.PermissionRead)
-	v, err := s.Create(w.admin, vfolder.CreateInput{Name: "mine-" + suffix(), ProjectID: &personal, StorageVolumeID: volumeID(vol)})
-	if err != nil {
-		t.Fatal(err)
-	}
+	// A search answers the ready vfolders, and Create makes one in the creating state.
+	v := w.readyVFolder(t, personal, vol)
 
 	byUser := vfolder.Scope{Users: []entity.UserID{owner}}
 	res, err := s.ListUnder(userCtx(owner), byUser, vfolder.SearchInput{})
-	if err != nil || len(res.Items) != 1 || res.Items[0].ID != v.ID {
+	if err != nil || len(res.Items) != 1 || res.Items[0].ID != v {
 		t.Fatalf("ListUnder of the user scope as the owner = %+v, %v, want the vfolder of the personal project", res, err)
 	}
 	res, err = s.ListUnder(userCtx(owner), vfolder.Scope{Projects: []entity.ProjectID{personal}}, vfolder.SearchInput{})
@@ -439,7 +437,7 @@ func TestListUnderAnswersTheRowsOfAParentTheUserMayRead(t *testing.T) {
 	holder := w.addUser(t)
 	w.grantIn(t, holder, personal.Runtime(), rbac.PermissionRead)
 	res, err = s.ListUnder(userCtx(holder), vfolder.Scope{Projects: []entity.ProjectID{personal}}, vfolder.SearchInput{})
-	if err != nil || len(res.Items) != 1 || res.Items[0].ID != v.ID {
+	if err != nil || len(res.Items) != 1 || res.Items[0].ID != v {
 		t.Fatalf("ListUnder as a holder of READ in the project who is not the owner = %+v, %v, want the vfolder", res, err)
 	}
 	two := vfolder.Scope{Users: []entity.UserID{owner, other}}

@@ -29,6 +29,9 @@
 //     assignment, makes a resource group visible to a scope.
 //   - SearchUsable searches the active resource groups assigned to a project and to its domain
 //     (usableCond), behind the READ of the project.
+//   - ListUnder reads the resource groups of one parent, the list field under a parent, with pipeline.ReadUnder.
+//     The gate is that of ScopedSearch, but a parent scope in which the acting user lacks the READ
+//     of the child type has an empty page, not Forbidden.
 //   - Domains, Projects and Users return a RelationStore: Link, Unlink, BulkGet,
 //     PartialBulkLink and PartialBulkUnlink write the relation row through row.CreateRelation
 //     and row.PurgeRelation (the scope governs the resource group), and GlobalSearch and List

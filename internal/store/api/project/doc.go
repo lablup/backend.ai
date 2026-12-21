@@ -30,6 +30,10 @@
 //   - ScopedSearch and MySearch read the projects of the domains, the users, the resource
 //     groups and the container registry namespaces of the scopes. GlobalCursorSearch and
 //     GlobalAggregate read the projects of every domain.
+//   - ListUnder reads the projects of one user, the list field under a parent, with pipeline.ReadUnder.
+//     SearchDeployments is a ReadUnder as well.
+//     The gate is that of ScopedSearch, but a parent scope in which the acting user lacks the READ
+//     of the child type has an empty page, not Forbidden.
 //   - SearchDeployments and SearchNetworks read the rows of those tables in the project with a
 //     spec and a scanner of this store. A network search with no condition on the state
 //     returns the ready networks.
