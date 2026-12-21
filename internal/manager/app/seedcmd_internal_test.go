@@ -2,16 +2,30 @@ package app
 
 import (
 	"bytes"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/metricpreset"
+	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/permission"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/rolepreset"
+	"github.com/lablup/backend.ai/internal/store/api/audit"
+	metricpresetstore "github.com/lablup/backend.ai/internal/store/api/metricpreset"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/writepos"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
 const repoRolePresetSeeds = "../../../seeds/manager/role_preset"
@@ -139,8 +153,18 @@ func TestSeedCommandAppliesTheRolePresetsAndRunsAgainUnchanged(t *testing.T) {
 	if code := runSeed(t.Context(), args, seedProcess{getenv: noEnv, stdout: &out, stderr: &errOut}); code != 0 {
 		t.Fatalf("first run = %d: %s", code, errOut.String())
 	}
-	if n := strings.Count(out.String(), "role_preset "); n != 6 || strings.Count(out.String(), ": created") != 6+4 {
-		t.Fatalf("role preset lines = %d in %q, want 6 and 4 allow list items created", n, out.String())
+	mp, err := readMetricPresetSeeds("../../../seeds/manager")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Migration 0047 makes three of the metric presets, so the run finds them.
+	const migratedMetricPresets = 3
+	newMetricRows := len(mp.categories) + len(mp.presets) - migratedMetricPresets
+	if strings.Count(out.String(), "metric_preset ") < len(mp.presets) || strings.Count(out.String(), ": updated") != migratedMetricPresets {
+		t.Fatalf("the category of the %d presets migration 0047 made is filled: %q", migratedMetricPresets, out.String())
+	}
+	if n := strings.Count(out.String(), "role_preset "); n != 6 || strings.Count(out.String(), ": created") != 6+4+newMetricRows {
+		t.Fatalf("role preset lines = %d in %q, want 6, 4 allow list items and %d metric rows created", n, out.String(), newMetricRows)
 	}
 	count := func(q string) int {
 		var n int
@@ -161,8 +185,46 @@ func TestSeedCommandAppliesTheRolePresetsAndRunsAgainUnchanged(t *testing.T) {
 	if code := runSeed(t.Context(), args, seedProcess{getenv: noEnv, stdout: &out, stderr: &errOut}); code != 0 {
 		t.Fatalf("second run = %d: %s", code, errOut.String())
 	}
-	if n := strings.Count(out.String(), ": unchanged"); n != 6+3+4 || strings.Count(out.String(), ": created") != 0 {
-		t.Fatalf("unchanged lines = %d in %q, want 6 presets, 3 definitions and 4 allow list items", n, out.String())
+	if n := strings.Count(out.String(), ": unchanged"); n != 6+3+4+len(mp.categories)+len(mp.presets) || strings.Count(out.String(), ": created") != 0 {
+		t.Fatalf("unchanged lines = %d in %q, want 6 presets, 3 definitions, 4 allow list items and every metric row", n, out.String())
+	}
+	if n := count(`SELECT count(*) FROM metric_presets`); n != len(mp.presets) {
+		t.Fatalf("metric presets = %d, want %d", n, len(mp.presets))
+	}
+	if n := count(`SELECT count(*) FROM metric_preset_categories`); n != len(mp.categories) {
+		t.Fatalf("metric preset categories = %d, want %d", n, len(mp.categories))
+	}
+	if n := count(`SELECT count(*) FROM metric_presets WHERE category_id IS NULL`); n != 0 {
+		t.Fatalf("presets without a category = %d, want 0", n)
+	}
+	// Each preset and category has its node with the self rows and the public scope rows.
+	for _, q := range []struct {
+		name, sql string
+		want      int
+	}{
+		{"self memberships", `SELECT count(*) FROM entity_memberships m JOIN virtual_entities n ON n.id = m.virtual_entity_id
+			WHERE m.member_entity_id = m.virtual_entity_id AND n.entity_type IN ('metric_preset', 'metric_preset_category')`, len(mp.presets) + len(mp.categories)},
+		{"self scope bindings", `SELECT count(*) FROM scope_bindings b JOIN virtual_entities n ON n.id = b.virtual_entity_id
+			WHERE b.scope_entity_id = b.virtual_entity_id AND n.entity_type IN ('metric_preset', 'metric_preset_category')`, len(mp.presets) + len(mp.categories)},
+		{"public scope bindings", `SELECT count(*) FROM scope_bindings b JOIN virtual_entities n ON n.id = b.virtual_entity_id
+			JOIN virtual_entities scope ON scope.id = b.scope_entity_id AND scope.entity_type = 'global'
+			JOIN global_entities pub ON pub.id = scope.entity_id AND pub.name = 'public'
+			WHERE n.entity_type IN ('metric_preset', 'metric_preset_category')`, len(mp.presets) + len(mp.categories)},
+	} {
+		if n := count(q.sql); n != q.want {
+			t.Fatalf("%s = %d, want %d", q.name, n, q.want)
+		}
+	}
+	for _, kind := range []string{"metric_preset", "metric_preset_category"} {
+		q := `SELECT count(*) FROM virtual_entities node
+		JOIN entity_memberships m ON m.member_entity_id = node.id
+		JOIN virtual_entities scope ON scope.id = m.virtual_entity_id AND scope.entity_type = 'global'
+		JOIN global_entities pub ON pub.id = scope.entity_id AND pub.name = 'public'
+		WHERE node.entity_type = '` + kind + `'`
+		want := map[string]int{"metric_preset": len(mp.presets), "metric_preset_category": len(mp.categories)}[kind]
+		if n := count(q); n != want {
+			t.Fatalf("%s nodes in the public scope = %d, want %d", kind, n, want)
+		}
 	}
 	if count(`SELECT count(*) FROM app_config_definitions`) != 3 || count(`SELECT count(*) FROM app_config_allow_list`) != 4 {
 		t.Fatal("want 3 definitions and 4 allow list items")
@@ -177,6 +239,63 @@ func TestSeedCommandAppliesTheRolePresetsAndRunsAgainUnchanged(t *testing.T) {
 	}
 	if count(`SELECT count(*) FROM role_presets`) != presets || count(`SELECT count(*) FROM role_permission_presets`) != perms {
 		t.Fatal("a second run changed the rows")
+	}
+	assertPublicMemberReadsButCannotUpdate(t, pool, mp.presets[0].ID)
+	// A preset migration 0047 made that was changed after it was made keeps its category column.
+	deploymentCPU := "b50aa296-5077-475d-bedc-9a2933bd8678"
+	if _, err := pool.Exec(t.Context(), `UPDATE metric_presets SET category_id = NULL, updated_at = created_at + interval '1 minute' WHERE id = $1`, deploymentCPU); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if code := runSeed(t.Context(), args, seedProcess{getenv: noEnv, stdout: &out, stderr: &errOut}); code != 0 || strings.Contains(out.String(), ": updated") {
+		t.Fatalf("run after an operator change = %d: %q %s", code, out.String(), errOut.String())
+	}
+	if n := count(`SELECT count(*) FROM metric_presets WHERE category_id IS NULL`); n != 1 {
+		t.Fatalf("presets without a category = %d, want the one an operator changed", n)
+	}
+	// A preset of the same name, metric name and category under another id is not made twice.
+	moved := uuid.Must(uuid.NewV7())
+	if _, err := pool.Exec(t.Context(), `UPDATE metric_presets SET id = $1 WHERE id = $2`, moved, mp.presets[0].ID.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if code := runSeed(t.Context(), args, seedProcess{getenv: noEnv, stdout: &out, stderr: &errOut}); code != 0 || !strings.Contains(out.String(), ": unchanged (id "+moved.String()+")") {
+		t.Fatalf("run with a preset under another id = %d: %q %s", code, out.String(), errOut.String())
+	}
+	if n := count(`SELECT count(*) FROM metric_presets`); n != len(mp.presets) {
+		t.Fatalf("metric presets = %d, want %d", n, len(mp.presets))
+	}
+	// A category of the same name under another id stops the run with both ids.
+	dir := t.TempDir()
+	copyRolePresetSeeds(t, dir)
+	if err := os.MkdirAll(filepath.Join(dir, "metric_preset_category"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	other := uuid.Must(uuid.NewV7())
+	body := "kind: metric_preset_category\nversion: 1\nitems:\n  - id: " + other.String() + "\n    name: container\n"
+	if err := os.WriteFile(filepath.Join(dir, "metric_preset_category", "a.yaml"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	errOut.Reset()
+	code := runSeed(t.Context(), []string{"apply", dir, "-postgres-url", dbtest.URL(t, pool)}, seedProcess{getenv: noEnv, stdout: &out, stderr: &errOut})
+	if code != 1 || !strings.Contains(errOut.String(), other.String()) || !strings.Contains(errOut.String(), "9a8382a2-73df-458f-ad40-a0797a9b0909") {
+		t.Fatalf("category under another id = %d: %s", code, errOut.String())
+	}
+	// A preset of a category that neither the files nor the database have writes nothing.
+	if err := os.MkdirAll(filepath.Join(dir, "metric_preset"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(filepath.Join(dir, "metric_preset_category")); err != nil {
+		t.Fatal(err)
+	}
+	preset := "kind: metric_preset\nversion: 1\nitems:\n  - id: " + uuid.Must(uuid.NewV7()).String() + "\n    name: orphan\n    metric_name: m\n    query_template: m{${{labels}}}\n    category_id: " + other.String() + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "metric_preset", "a.yaml"), []byte(preset), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	errOut.Reset()
+	code = runSeed(t.Context(), []string{"apply", dir, "-postgres-url", dbtest.URL(t, pool)}, seedProcess{getenv: noEnv, stdout: &out, stderr: &errOut})
+	if code != 1 || !strings.Contains(errOut.String(), other.String()) || count(`SELECT count(*) FROM metric_presets WHERE name = 'orphan'`) != 0 {
+		t.Fatalf("preset of an unknown category = %d: %s", code, errOut.String())
 	}
 	// A rank an operator changed stays.
 	if _, err := pool.Exec(t.Context(), `UPDATE app_config_allow_list SET rank = 999 WHERE scope_type = 'user'`); err != nil {
@@ -249,5 +368,142 @@ func TestSeedCommandChecksEveryPresetBeforeItOpensTheDatabase(t *testing.T) {
 	code := runSeed(t.Context(), []string{"apply", dir, "-postgres-url", "postgres://nobody@127.0.0.1:1/none"}, seedProcess{getenv: noEnv, stdout: &out, stderr: &errOut})
 	if code != 1 || !strings.Contains(errOut.String(), "role_preset b") || !strings.Contains(errOut.String(), "twice") || out.Len() != 0 {
 		t.Fatalf("code = %d, stdout = %q, stderr = %q", code, out.String(), errOut.String())
+	}
+}
+
+// The metric preset seed files of the repository pass the checks of a create, and a key the file
+// format does not have, a template that does not parse and a kind that is not the directory's are
+// errors.
+func TestMetricPresetSeedFilesOfTheRepositoryAreValid(t *testing.T) {
+	seeds, err := readMetricPresetSeeds("../../../seeds/manager")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(seeds.categories) == 0 || len(seeds.presets) == 0 {
+		t.Fatalf("categories = %d, presets = %d, want some of each", len(seeds.categories), len(seeds.presets))
+	}
+	const head = "kind: metric_preset\nversion: 1\nitems:\n  - id: ff5df9a1-e92d-4636-af73-eb491d5aeaca\n    name: a\n    metric_name: m\n"
+	for name, body := range map[string]string{
+		"unknown key":      head + "    query_template: m{${{labels}}}\n    rnak: 1\n",
+		"bad template":     head + "    query_template: m{${{unknown}}}\n",
+		"bad target type":  head + "    query_template: m{${{labels}}}\n    target_type: node\n",
+		"bad id":           strings.Replace(head, "ff5df9a1-e92d-4636-af73-eb491d5aeaca", "x", 1) + "    query_template: m{${{labels}}}\n",
+		"other kind":       strings.Replace(head, "kind: metric_preset", "kind: role_preset", 1) + "    query_template: m{${{labels}}}\n",
+		"jinja expression": head + "    query_template: m{${{labels}}}{% x %}\n",
+	} {
+		dir := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(dir, "metric_preset"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "metric_preset", "a.yaml"), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := readMetricPresetSeeds(dir); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "metric_preset_category"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := "kind: metric_preset_category\nversion: 1\nitems:\n  - id: 9a8382a2-73df-458f-ad40-a0797a9b0909\n    name: a\n    colour: red\n"
+	if err := os.WriteFile(filepath.Join(dir, "metric_preset_category", "a.yaml"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readMetricPresetSeeds(dir); err == nil {
+		t.Error("a category with an unknown key is no error")
+	}
+}
+
+// A user with the public_member role only reads a seeded preset and cannot update it.
+func assertPublicMemberReadsButCannotUpdate(t *testing.T, pool *pgxpool.Pool, id entity.MetricPresetID) {
+	t.Helper()
+	ctx := t.Context()
+	var role uuid.UUID
+	if err := pool.QueryRow(ctx, `SELECT r.id FROM roles r JOIN role_presets p ON p.id = r.role_preset_id WHERE p.name = 'public_member'`).Scan(&role); err != nil {
+		t.Fatal(err)
+	}
+	// The users table is outside the graph, so the foreign key of the relation is dropped.
+	if _, err := pool.Exec(ctx, `ALTER TABLE role_user_relations DROP CONSTRAINT IF EXISTS fk_role_user_relations_user_id_users`); err != nil {
+		t.Fatal(err)
+	}
+	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
+	if _, err := pool.Exec(ctx, `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, user.UUID(), role); err != nil {
+		t.Fatal(err)
+	}
+	singletons, err := rbacstore.LoadSingletons(ctx, pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := metricpresetstore.New(metricpresetstore.Deps{
+		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
+		Audit: audit.New(), Graph: graph.New(), Positions: writepos.New(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	actx := requestctx.WithRequestID(ctx, "request-1")
+	actx = requestctx.WithClientIP(actx, netip.MustParseAddr("192.0.2.1"))
+	u := requestctx.ActorUser{ID: user, Role: rbac.User}
+	actx = requestctx.WithActor(actx, requestctx.UserActor(u, u))
+	if _, err := store.Get(actx, id); err != nil {
+		t.Fatalf("a public member reads a seeded preset: %v", err)
+	}
+	if _, err := store.Update(actx, id, metricpreset.UpdateInput{Name: patch.Set("renamed")}); err == nil {
+		t.Fatal("a public member updated a seeded preset")
+	}
+}
+
+// Two items of the seed files with one id are an error.
+func TestMetricPresetSeedFilesRejectADuplicateId(t *testing.T) {
+	const id = "ff5df9a1-e92d-4636-af73-eb491d5aeaca"
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "metric_preset"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	preset := "kind: metric_preset\nversion: 1\nitems:\n  - id: " + id + "\n    name: a\n    metric_name: m\n    query_template: m{${{labels}}}\n"
+	if err := os.WriteFile(filepath.Join(dir, "metric_preset", "a.yaml"), []byte(preset), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "metric_preset", "b.yaml"), []byte(strings.Replace(preset, "name: a", "name: b", 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readMetricPresetSeeds(dir); err == nil || !strings.Contains(err.Error(), id) {
+		t.Fatalf("a duplicate preset id: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "metric_preset_category"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	category := "kind: metric_preset_category\nversion: 1\nitems:\n  - id: " + id + "\n    name: a\n  - id: " + id + "\n    name: b\n"
+	if err := os.WriteFile(filepath.Join(dir, "metric_preset_category", "a.yaml"), []byte(category), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(dir, "metric_preset", "b.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readMetricPresetSeeds(dir); err == nil || !strings.Contains(err.Error(), id) {
+		t.Fatalf("a duplicate category id: %v", err)
+	}
+}
+
+// copyRolePresetSeeds copies the role preset files of the repository into dir, since the command
+// needs the directory.
+func copyRolePresetSeeds(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(dir, rolePresetSeedKind), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	names, err := filepath.Glob(filepath.Join(repoRolePresetSeeds, "*.yaml"))
+	if err != nil || len(names) == 0 {
+		t.Fatalf("role preset files: %v, %d", err, len(names))
+	}
+	for _, name := range names {
+		data, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, rolePresetSeedKind, filepath.Base(name)), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

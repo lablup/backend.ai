@@ -86,6 +86,131 @@ func (q *Queries) CreateMetricPreset(ctx context.Context, db DBTX, arg CreateMet
 	return i, err
 }
 
+const createMetricPresetWithID = `-- name: CreateMetricPresetWithID :one
+INSERT INTO metric_presets (
+    id, name, description, rank, category_id, target_type, metric_name, query_template, time_window, filter_labels, group_labels
+)
+VALUES (
+    $1, $2, $3, $4, $5, $6, $7,
+    $8, $9, $10::text[], $11::text[]
+)
+RETURNING id, name, description, rank, category_id, target_type, metric_name, query_template, time_window,
+    filter_labels, group_labels, created_at, updated_at
+`
+
+type CreateMetricPresetWithIDParams struct {
+	ID            entity.MetricPresetID
+	Name          string
+	Description   pgtype.Text
+	Rank          int32
+	CategoryID    *entity.MetricPresetCategoryID
+	TargetType    pgtype.Text
+	MetricName    string
+	QueryTemplate string
+	TimeWindow    pgtype.Text
+	FilterLabels  []string
+	GroupLabels   []string
+}
+
+type CreateMetricPresetWithIDRow struct {
+	ID            entity.MetricPresetID
+	Name          string
+	Description   pgtype.Text
+	Rank          int32
+	CategoryID    *entity.MetricPresetCategoryID
+	TargetType    pgtype.Text
+	MetricName    string
+	QueryTemplate string
+	TimeWindow    pgtype.Text
+	FilterLabels  []string
+	GroupLabels   []string
+	CreatedAt     pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
+}
+
+func (q *Queries) CreateMetricPresetWithID(ctx context.Context, db DBTX, arg CreateMetricPresetWithIDParams) (CreateMetricPresetWithIDRow, error) {
+	row := db.QueryRow(ctx, createMetricPresetWithID,
+		arg.ID,
+		arg.Name,
+		arg.Description,
+		arg.Rank,
+		arg.CategoryID,
+		arg.TargetType,
+		arg.MetricName,
+		arg.QueryTemplate,
+		arg.TimeWindow,
+		arg.FilterLabels,
+		arg.GroupLabels,
+	)
+	var i CreateMetricPresetWithIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Description,
+		&i.Rank,
+		&i.CategoryID,
+		&i.TargetType,
+		&i.MetricName,
+		&i.QueryTemplate,
+		&i.TimeWindow,
+		&i.FilterLabels,
+		&i.GroupLabels,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const fillMetricPresetSeedCategory = `-- name: FillMetricPresetSeedCategory :one
+UPDATE metric_presets
+SET category_id = $1, updated_at = now()
+WHERE id = $2 AND category_id IS NULL AND updated_at = created_at
+RETURNING id, name, description, rank, category_id, target_type, metric_name, query_template, time_window,
+    filter_labels, group_labels, created_at, updated_at
+`
+
+type FillMetricPresetSeedCategoryParams struct {
+	CategoryID *entity.MetricPresetCategoryID
+	ID         entity.MetricPresetID
+}
+
+type FillMetricPresetSeedCategoryRow struct {
+	ID            entity.MetricPresetID
+	Name          string
+	Description   pgtype.Text
+	Rank          int32
+	CategoryID    *entity.MetricPresetCategoryID
+	TargetType    pgtype.Text
+	MetricName    string
+	QueryTemplate string
+	TimeWindow    pgtype.Text
+	FilterLabels  []string
+	GroupLabels   []string
+	CreatedAt     pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
+}
+
+func (q *Queries) FillMetricPresetSeedCategory(ctx context.Context, db DBTX, arg FillMetricPresetSeedCategoryParams) (FillMetricPresetSeedCategoryRow, error) {
+	row := db.QueryRow(ctx, fillMetricPresetSeedCategory, arg.CategoryID, arg.ID)
+	var i FillMetricPresetSeedCategoryRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Description,
+		&i.Rank,
+		&i.CategoryID,
+		&i.TargetType,
+		&i.MetricName,
+		&i.QueryTemplate,
+		&i.TimeWindow,
+		&i.FilterLabels,
+		&i.GroupLabels,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getMetricPreset = `-- name: GetMetricPreset :one
 SELECT id, name, description, rank, category_id, target_type, metric_name, query_template, time_window,
     filter_labels, group_labels, created_at, updated_at
@@ -128,6 +253,32 @@ func (q *Queries) GetMetricPreset(ctx context.Context, db DBTX, id entity.Metric
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const listExistingMetricPresetCategoryIDs = `-- name: ListExistingMetricPresetCategoryIDs :many
+SELECT id
+FROM metric_preset_categories
+WHERE id = ANY($1::uuid[])
+`
+
+func (q *Queries) ListExistingMetricPresetCategoryIDs(ctx context.Context, db DBTX, ids []uuid.UUID) ([]entity.MetricPresetCategoryID, error) {
+	rows, err := db.Query(ctx, listExistingMetricPresetCategoryIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.MetricPresetCategoryID{}
+	for rows.Next() {
+		var id entity.MetricPresetCategoryID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listPresetsOfCategories = `-- name: ListPresetsOfCategories :many
@@ -199,6 +350,40 @@ func (q *Queries) LockMetricPreset(ctx context.Context, db DBTX, id entity.Metri
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const lookupMetricPresetIDByIdentity = `-- name: LookupMetricPresetIDByIdentity :many
+SELECT id
+FROM metric_presets
+WHERE name = $1 AND metric_name = $2 AND category_id IS NOT DISTINCT FROM $3::uuid
+ORDER BY created_at, id
+LIMIT 1
+`
+
+type LookupMetricPresetIDByIdentityParams struct {
+	Name       string
+	MetricName string
+	CategoryID uuid.NullUUID
+}
+
+func (q *Queries) LookupMetricPresetIDByIdentity(ctx context.Context, db DBTX, arg LookupMetricPresetIDByIdentityParams) ([]entity.MetricPresetID, error) {
+	rows, err := db.Query(ctx, lookupMetricPresetIDByIdentity, arg.Name, arg.MetricName, arg.CategoryID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.MetricPresetID{}
+	for rows.Next() {
+		var id entity.MetricPresetID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const metricPresetUsedByIdleChecker = `-- name: MetricPresetUsedByIdleChecker :one

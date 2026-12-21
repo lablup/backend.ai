@@ -26,8 +26,9 @@
 // `manager seed apply [dir]` (seedcmd.go, SeedMain) is a command beside the server, like
 // `manager secrets`: it loads the files of <dir>/role_preset (default seeds/manager) with
 // rolepresetstore.Store.Seed, then <dir>/app_config_definition and <dir>/app_config_allow_list
-// with the Seed of the app config stores, and builds only those stores, from the same flags as the
-// server.
+// with the Seed of the app config stores, then <dir>/metric_preset_category and
+// <dir>/metric_preset with the Seed of the metric preset stores, and builds only those stores,
+// from the same flags as the server.
 //
 // `manager migrate up` (migratecmd.go, MigrateMain) applies the migration files that are not
 // applied to the database of the flags and prints them; a second run applies nothing.

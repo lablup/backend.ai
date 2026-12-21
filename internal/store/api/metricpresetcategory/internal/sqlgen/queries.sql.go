@@ -36,6 +36,31 @@ func (q *Queries) CreateMetricPresetCategory(ctx context.Context, db DBTX, arg C
 	return i, err
 }
 
+const createMetricPresetCategoryWithID = `-- name: CreateMetricPresetCategoryWithID :one
+INSERT INTO metric_preset_categories (id, name, description)
+VALUES ($1, $2, $3)
+RETURNING id, name, description, created_at, updated_at
+`
+
+type CreateMetricPresetCategoryWithIDParams struct {
+	ID          entity.MetricPresetCategoryID
+	Name        string
+	Description pgtype.Text
+}
+
+func (q *Queries) CreateMetricPresetCategoryWithID(ctx context.Context, db DBTX, arg CreateMetricPresetCategoryWithIDParams) (MetricPresetCategory, error) {
+	row := db.QueryRow(ctx, createMetricPresetCategoryWithID, arg.ID, arg.Name, arg.Description)
+	var i MetricPresetCategory
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Description,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getMetricPresetCategory = `-- name: GetMetricPresetCategory :one
 SELECT id, name, description, created_at, updated_at
 FROM metric_preset_categories
@@ -73,6 +98,32 @@ func (q *Queries) LockMetricPresetCategory(ctx context.Context, db DBTX, id enti
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const lookupMetricPresetCategoryIDByName = `-- name: LookupMetricPresetCategoryIDByName :many
+SELECT id
+FROM metric_preset_categories
+WHERE name = $1
+`
+
+func (q *Queries) LookupMetricPresetCategoryIDByName(ctx context.Context, db DBTX, name string) ([]entity.MetricPresetCategoryID, error) {
+	rows, err := db.Query(ctx, lookupMetricPresetCategoryIDByName, name)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.MetricPresetCategoryID{}
+	for rows.Next() {
+		var id entity.MetricPresetCategoryID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const purgeMetricPresetCategory = `-- name: PurgeMetricPresetCategory :execrows
