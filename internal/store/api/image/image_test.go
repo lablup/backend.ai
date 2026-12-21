@@ -642,7 +642,7 @@ func TestSearchOfProjectShowsTheReadyAndOwnCustomizedImagesOnly(t *testing.T) {
 	mine := plain.Image(t, ns, "mine", scanned)
 	theirs := plain.Image(t, ns, "theirs", scanned)
 	gone := plain.Image(t, ns, "gone", scanned)
-	if _, err := pool.Exec(t.Context(), `UPDATE images SET state = 'deleted' WHERE id = $1`, gone.UUID()); err != nil {
+	if _, err := plain.Store.SoftDelete(plain.Admin, gone); err != nil {
 		t.Fatal(err)
 	}
 	for img, creator := range map[entity.ImageID]entity.UserID{mine: me, theirs: other} {
