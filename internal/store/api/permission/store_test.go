@@ -52,6 +52,8 @@ func TestHeldPermissionsFollowTheScopesAboveAndSkipADeletedRole(t *testing.T) {
 	pool := dbtest.New(t)
 	ctx := t.Context()
 	for _, q := range []string{
+		`UPDATE resource_policies SET is_user_default = false, is_project_default = false`,
+		`UPDATE storage_policies SET is_user_default = false, is_project_default = false`,
 		`INSERT INTO resource_policies (name, is_user_default, is_project_default, default_for_unspecified) VALUES ('user-default', true, false, 'UNLIMITED')`,
 		`INSERT INTO storage_policies (name, is_user_default, is_project_default) VALUES ('user-default', true, false)`,
 	} {

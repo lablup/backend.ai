@@ -53,8 +53,12 @@ type StoragePolicy struct {
 	MaxVfolderCount   *int
 	MaxQuotaScopeSize *int64
 	Permissions       []Permission
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
+	// IsUserDefault marks the policy a user made with no policy takes. At most one policy has it.
+	IsUserDefault bool
+	// IsProjectDefault marks the policy a project made with no policy takes. At most one policy has it.
+	IsProjectDefault bool
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
 }
 
 // Type is the entity type of a storage policy.
@@ -93,15 +97,34 @@ type UpdateInput struct {
 	MaxVfolderCount   patch.Value[int]
 	MaxQuotaScopeSize patch.Value[int64]
 	Permissions       []Permission
+	// IsUserDefault true makes the policy the user default and takes the mark from the former
+	// default. false and null are invalid input: the default changes by setting another policy.
+	IsUserDefault patch.Value[bool]
+	// IsProjectDefault is IsUserDefault for the project default.
+	IsProjectDefault patch.Value[bool]
 }
 
 // IsEmpty reports whether the input changes nothing.
 func (in UpdateInput) IsEmpty() bool {
-	return in.MaxVfolderCount.IsOmitted() && in.MaxQuotaScopeSize.IsOmitted() && in.Permissions == nil
+	return in.MaxVfolderCount.IsOmitted() && in.MaxQuotaScopeSize.IsOmitted() && in.Permissions == nil && !in.SetsDefault()
+}
+
+// SetsDefault reports whether the input sets is_user_default or is_project_default.
+func (in UpdateInput) SetsDefault() bool {
+	return !in.IsUserDefault.IsOmitted() || !in.IsProjectDefault.IsOmitted()
 }
 
 // Validate checks the input.
 func (in UpdateInput) Validate() error {
+	if in.IsUserDefault.IsNull() || in.IsProjectDefault.IsNull() {
+		return invalid(errcode.Update, "is_user_default and is_project_default cannot be null")
+	}
+	if v, ok := in.IsUserDefault.Get(); ok && !v {
+		return invalid(errcode.Update, "is_user_default cannot be false: the default changes by setting another policy to true")
+	}
+	if v, ok := in.IsProjectDefault.Get(); ok && !v {
+		return invalid(errcode.Update, "is_project_default cannot be false: the default changes by setting another policy to true")
+	}
 	if v, ok := in.MaxVfolderCount.Get(); ok {
 		if err := checkCount(errcode.Update, v); err != nil {
 			return err
@@ -159,6 +182,18 @@ func checkPermissions(op errcode.Operation, perms []Permission) error {
 	return nil
 }
 
+// ValidateBulkItems checks the items of a partial bulk update: the default marks are set by an
+// update of one policy, which has the superadmin gate of the mark, so an item that sets one is
+// invalid input.
+func ValidateBulkItems(items []UpdateItem) error {
+	for _, it := range items {
+		if it.Input.SetsDefault() {
+			return invalid(errcode.Update, "is_user_default and is_project_default are set by an update of one storage policy, not by a partial bulk update")
+		}
+	}
+	return nil
+}
+
 // ValidateBulkIDs checks the ids of a partial bulk operation: at least one, at most
 // MaxBulkItems, and each storage policy once.
 func ValidateBulkIDs(op errcode.Operation, ids []entity.StoragePolicyID) error {
@@ -183,4 +218,11 @@ func ValidateBulkIDs(op errcode.Operation, ids []entity.StoragePolicyID) error {
 func PurgeBlocked() error {
 	return errcode.NewEntity(Type(), errcode.Purge, errcode.Conflict).
 		WithMsg("a user, a project, a domain or a storage group assignment still uses the storage policy")
+}
+
+// PurgeDefault is the conflict of a purge of the policy that is the user default or the project
+// default: the default changes by setting another policy.
+func PurgeDefault() error {
+	return errcode.NewEntity(Type(), errcode.Purge, errcode.Conflict).
+		WithMsg("the storage policy is the user default or the project default: set another policy as the default first")
 }

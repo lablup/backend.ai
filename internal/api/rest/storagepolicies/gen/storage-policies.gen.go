@@ -353,6 +353,12 @@ type StoragePolicy struct {
 	// Id UUID of the storage policy.
 	Id openapi_types.UUID `json:"id"`
 
+	// IsProjectDefault Whether a project made with no storage policy takes this policy. At most one policy is the project default.
+	IsProjectDefault bool `json:"is_project_default"`
+
+	// IsUserDefault Whether a user made with no storage policy takes this policy. At most one policy is the user default.
+	IsUserDefault bool `json:"is_user_default"`
+
 	// MaxQuotaScopeSize Maximum size of a quota scope in bytes. null is no limit.
 	MaxQuotaScopeSize *BigInt `json:"max_quota_scope_size"`
 
@@ -518,6 +524,12 @@ type UUIDFilter struct {
 
 // UpdateStoragePolicyInput A field left out stays as it is, and a limit sent as null is cleared. permissions replaces the list.
 type UpdateStoragePolicyInput struct {
+	// IsProjectDefault true makes this the project default and takes the mark from the former default. false is rejected. The default changes by setting another policy to true. Setting it needs the superadmin beside the permission to update this policy.
+	IsProjectDefault *bool `json:"is_project_default,omitempty"`
+
+	// IsUserDefault true makes this the user default and takes the mark from the former default. false is rejected. The default changes by setting another policy to true. Setting it needs the superadmin beside the permission to update this policy.
+	IsUserDefault *bool `json:"is_user_default,omitempty"`
+
 	// MaxQuotaScopeSize Maximum size of a quota scope in bytes. 0 or more. null clears the limit.
 	MaxQuotaScopeSize patch.Value[int64] `json:"max_quota_scope_size,omitzero" validate:"omitnil,min=0"`
 

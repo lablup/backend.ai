@@ -25,6 +25,8 @@ func toPolicy(r sqlgen.GetResourcePolicyRow) resourcepolicy.ResourcePolicy {
 		ID:                             r.ID,
 		Name:                           r.Name,
 		DefaultForUnspecified:          resourcepolicy.DefaultForUnspecified(r.DefaultForUnspecified),
+		IsUserDefault:                  r.IsUserDefault,
+		IsProjectDefault:               r.IsProjectDefault,
 		MaxConcurrentSessions:          intOf(r.MaxConcurrentSessions),
 		MaxConcurrentSftpSessions:      intOf(r.MaxConcurrentSftpSessions),
 		MaxContainersPerSession:        intOf(r.MaxContainersPerSession),

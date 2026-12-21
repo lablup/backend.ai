@@ -333,6 +333,12 @@ components:
           description: UUID of the resource policy.
           format: uuid
           type: string
+        is_project_default:
+          description: Whether a project made with no resource policy takes this policy. At most one policy is the project default.
+          type: boolean
+        is_user_default:
+          description: Whether a user made with no resource policy takes this policy. At most one policy is the user default.
+          type: boolean
         max_concurrent_logins:
           description: Maximum number of concurrent logins. It applies to a user. null is no limit.
           nullable: true
@@ -391,6 +397,8 @@ components:
       - id
       - name
       - default_for_unspecified
+      - is_user_default
+      - is_project_default
       - total_resource_slots
       - created_at
       - updated_at
@@ -614,6 +622,12 @@ components:
         default_for_unspecified:
           $ref: '#/components/schemas/DefaultForUnspecified'
           description: How a slot that is not in the lists of limits is handled.
+        is_project_default:
+          description: true makes this the project default and takes the mark from the former default. false is rejected. The default changes by setting another policy to true. Setting it needs the superadmin beside the permission to update this policy.
+          type: boolean
+        is_user_default:
+          description: true makes this the user default and takes the mark from the former default. false is rejected. The default changes by setting another policy to true. Setting it needs the superadmin beside the permission to update this policy.
+          type: boolean
         max_concurrent_logins:
           description: Maximum number of concurrent logins. 0 or more. null clears the limit.
           minimum: 0

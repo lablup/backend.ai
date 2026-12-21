@@ -863,6 +863,12 @@ type ResourcePolicy struct {
 	// Id UUID of the resource policy.
 	Id openapi_types.UUID `json:"id"`
 
+	// IsProjectDefault Whether a project made with no resource policy takes this policy. At most one policy is the project default.
+	IsProjectDefault bool `json:"is_project_default"`
+
+	// IsUserDefault Whether a user made with no resource policy takes this policy. At most one policy is the user default.
+	IsUserDefault bool `json:"is_user_default"`
+
 	// MaxConcurrentLogins Maximum number of concurrent logins. It applies to a user. null is no limit.
 	MaxConcurrentLogins *int `json:"max_concurrent_logins"`
 
@@ -1189,6 +1195,12 @@ type UpdateResourcePolicyInput struct {
 
 	// DefaultForUnspecified How a slot that is not in a list of limits is handled: limited or unlimited.
 	DefaultForUnspecified *DefaultForUnspecified `json:"default_for_unspecified,omitempty"`
+
+	// IsProjectDefault true makes this the project default and takes the mark from the former default. false is rejected. The default changes by setting another policy to true. Setting it needs the superadmin beside the permission to update this policy.
+	IsProjectDefault *bool `json:"is_project_default,omitempty"`
+
+	// IsUserDefault true makes this the user default and takes the mark from the former default. false is rejected. The default changes by setting another policy to true. Setting it needs the superadmin beside the permission to update this policy.
+	IsUserDefault *bool `json:"is_user_default,omitempty"`
 
 	// MaxConcurrentLogins Maximum number of concurrent logins. 0 or more. null clears the limit.
 	MaxConcurrentLogins patch.Value[int] `json:"max_concurrent_logins,omitzero" validate:"omitnil,min=0"`

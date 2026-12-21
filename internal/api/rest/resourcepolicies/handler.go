@@ -243,6 +243,12 @@ func updateInput(b gen.UpdateResourcePolicyInput) resourcepolicy.UpdateInput {
 		MaxSessionCountPerModelSession: b.MaxSessionCountPerModelSession, MaxCustomizedImageCount: b.MaxCustomizedImageCount,
 		MaxConcurrentLogins: b.MaxConcurrentLogins, MaxNetworkCount: b.MaxNetworkCount,
 	}
+	if b.IsUserDefault != nil {
+		in.IsUserDefault = patch.Set(*b.IsUserDefault)
+	}
+	if b.IsProjectDefault != nil {
+		in.IsProjectDefault = patch.Set(*b.IsProjectDefault)
+	}
 	if b.TotalResourceSlots != nil {
 		list := limits(*b.TotalResourceSlots)
 		in.TotalResourceSlots = &list
@@ -260,6 +266,7 @@ func updateInput(b gen.UpdateResourcePolicyInput) resourcepolicy.UpdateInput {
 func response(v resourcepolicy.ResourcePolicy) gen.ResourcePolicy {
 	out := gen.ResourcePolicy{
 		Id: v.ID.UUID(), Name: v.Name, DefaultForUnspecified: gen.DefaultForUnspecified(strings.ToLower(string(v.DefaultForUnspecified))),
+		IsUserDefault: v.IsUserDefault, IsProjectDefault: v.IsProjectDefault,
 		TotalResourceSlots:    responseLimits(v.TotalResourceSlots),
 		AllowSudo:             v.AllowSudo,
 		MaxConcurrentSessions: v.MaxConcurrentSessions, MaxConcurrentSftpSessions: v.MaxConcurrentSftpSessions,

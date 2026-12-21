@@ -208,6 +208,7 @@ func searchColumns() []schema.AnyCol {
 	return []schema.AnyCol{
 		schema.StoragePoliciesID, schema.StoragePoliciesName, schema.StoragePoliciesMaxVfolderCount,
 		schema.StoragePoliciesMaxQuotaScopeSize, schema.StoragePoliciesPermissions,
+		schema.StoragePoliciesIsUserDefault, schema.StoragePoliciesIsProjectDefault,
 		schema.StoragePoliciesCreatedAt, schema.StoragePoliciesUpdatedAt,
 	}
 }
@@ -219,7 +220,7 @@ func (scanner) Scan(r search.Row) (storagepolicy.StoragePolicy, error) {
 	var v storagepolicy.StoragePolicy
 	var count *int32
 	var perms []string
-	if err := r.Scan(&v.ID, &v.Name, &count, &v.MaxQuotaScopeSize, &perms, &v.CreatedAt, &v.UpdatedAt); err != nil {
+	if err := r.Scan(&v.ID, &v.Name, &count, &v.MaxQuotaScopeSize, &perms, &v.IsUserDefault, &v.IsProjectDefault, &v.CreatedAt, &v.UpdatedAt); err != nil {
 		return storagepolicy.StoragePolicy{}, err
 	}
 	if count != nil {

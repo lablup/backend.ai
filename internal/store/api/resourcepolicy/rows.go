@@ -66,7 +66,7 @@ func (r policyRows) PurgeRow(id entity.ResourcePolicyID) row.Purger {
 func (policyRows) Updatable(resourcepolicy.ResourcePolicy) error { return nil }
 
 func (r policyRows) UpdateRow(id entity.ResourcePolicyID, in resourcepolicy.UpdateInput) row.Updater[resourcepolicy.ResourcePolicy] {
-	return updateSpec{s: r.s, id: id, in: in}
+	return updateSpec{s: r.s, id: id, in: in, cleared: new([]entity.RuntimeID)}
 }
 
 func (policyRows) SearchOp() rbac.GlobalOp { return resourcepolicy.SearchOperation() }

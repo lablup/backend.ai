@@ -34,11 +34,22 @@ type createEnv struct {
 // that is a row of users (projects.creator_id and user_write_positions refer to it).
 func newCreateStore(t *testing.T) (*projectstore.Store, createEnv) {
 	t.Helper()
-	pool := dbtest.New(t)
+	return newCreateStoreOn(t, dbtest.New(t), true)
+}
+
+// newCreateStoreOn is newCreateStore on pool. With own false the default policies are the ones the
+// migrations made.
+func newCreateStoreOn(t *testing.T, pool *pgxpool.Pool, own bool) (*projectstore.Store, createEnv) {
+	t.Helper()
 	for _, q := range []string{
+		`UPDATE resource_policies SET is_user_default = false, is_project_default = false`,
+		`UPDATE storage_policies SET is_user_default = false, is_project_default = false`,
 		`INSERT INTO resource_policies (name, is_user_default, is_project_default, default_for_unspecified) VALUES ('project-default', false, true, 'UNLIMITED')`,
 		`INSERT INTO storage_policies (name, is_user_default, is_project_default) VALUES ('project-default', false, true)`,
 	} {
+		if !own {
+			break
+		}
 		if _, err := pool.Exec(t.Context(), q); err != nil {
 			t.Fatal(err)
 		}
@@ -139,5 +150,27 @@ func TestPartialBulkCreateRejectsNoItemAndTooManyItems(t *testing.T) {
 		if !errors.As(err, &ec) || ec.Kind != errcode.InvalidInput {
 			t.Errorf("%s: err = %v, want bad request", name, err)
 		}
+	}
+}
+
+// With no policy given, a project made on a fresh database takes the default policies that the
+// migrations made.
+func TestCreateTakesTheDefaultPoliciesOfTheMigrations(t *testing.T) {
+	pool := dbtest.New(t)
+	s, e := newCreateStoreOn(t, pool, false)
+	p, err := s.Create(e.ctx, project.CreateInput{DomainID: e.domain, Name: "p" + suffix()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.ResourcePolicyID == nil || p.StoragePolicyID == nil {
+		t.Fatalf("policies = %v and %v, want both set", p.ResourcePolicyID, p.StoragePolicyID)
+	}
+	var names string
+	if err := pool.QueryRow(t.Context(), `SELECT (SELECT name FROM resource_policies WHERE id = $1) || ',' || (SELECT name FROM storage_policies WHERE id = $2)`,
+		p.ResourcePolicyID.UUID(), p.StoragePolicyID.UUID()).Scan(&names); err != nil {
+		t.Fatal(err)
+	}
+	if names != "default,default" {
+		t.Fatalf("policies = %s, want default,default", names)
 	}
 }

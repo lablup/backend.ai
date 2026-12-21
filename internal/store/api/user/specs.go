@@ -55,9 +55,18 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (user.User, error) {
 		State:              string(lifecycle.StateReady),
 	})
 	if err != nil {
-		return user.User{}, db.TranslateError(err, user.Type(), errcode.Create)
+		return user.User{}, db.TranslateErrorMsgs(err, user.Type(), errcode.Create, db.Messages{NotNull: missingPolicy()})
 	}
 	return toUser(sqlgen.GetUserRow(created)), nil
+}
+
+// missingPolicy returns the message of a create whose policy column is NULL: no policy was given
+// and no policy has the user default mark.
+func missingPolicy() map[string]string {
+	return map[string]string{
+		"users.resource_policy_id": "no resource policy is given and no resource policy is the user default",
+		"users.storage_policy_id":  "no storage policy is given and no storage policy is the user default",
+	}
 }
 
 func (c createSpec) Record(ctx context.Context, tx pgx.Tx, u user.User) error {

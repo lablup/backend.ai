@@ -44,6 +44,12 @@ func UpdateOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "update_resource_policy", errcode.Update)}
 }
 
+// SetDefaultOperation is the update of a policy that sets is_user_default or is_project_default:
+// a superadmin only, beside UPDATE on the policy.
+func SetDefaultOperation() rbac.SuperadminOp {
+	return rbac.SuperadminOp{Operation: operation(rbac.PermissionUpdate, "set_resource_policy_default", errcode.Update)}
+}
+
 // PurgeOperation is the purge of one resource policy.
 func PurgeOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionHardDelete, "purge_resource_policy", errcode.Purge)}

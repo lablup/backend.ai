@@ -49,6 +49,10 @@ type ResourcePolicy struct {
 	ID                    entity.ResourcePolicyID
 	Name                  string
 	DefaultForUnspecified DefaultForUnspecified
+	// IsUserDefault marks the policy a user made with no policy takes. At most one policy has it.
+	IsUserDefault bool
+	// IsProjectDefault marks the policy a project made with no policy takes. At most one policy has it.
+	IsProjectDefault bool
 	// TotalResourceSlots is the limit of each slot, in the order of the slot types.
 	TotalResourceSlots []Limit
 	// MaxPendingSessionResourceSlots is nil when the policy has no limit on the slots of the
@@ -136,12 +140,22 @@ type UpdateInput struct {
 	MaxCustomizedImageCount        patch.Value[int]
 	MaxConcurrentLogins            patch.Value[int]
 	MaxNetworkCount                patch.Value[int]
+	// IsUserDefault true makes the policy the user default and takes the mark from the former
+	// default. false and null are invalid input: the default changes by setting another policy.
+	IsUserDefault patch.Value[bool]
+	// IsProjectDefault is IsUserDefault for the project default.
+	IsProjectDefault patch.Value[bool]
 }
 
 // IsEmpty reports whether the input changes nothing.
 func (in UpdateInput) IsEmpty() bool {
 	return in.DefaultForUnspecified == nil && in.TotalResourceSlots == nil && in.MaxPendingSessionResourceSlots.IsOmitted() &&
-		in.counts().IsEmpty() && in.AllowSudo.IsOmitted()
+		in.counts().IsEmpty() && in.AllowSudo.IsOmitted() && !in.SetsDefault()
+}
+
+// SetsDefault reports whether the input sets is_user_default or is_project_default.
+func (in UpdateInput) SetsDefault() bool {
+	return !in.IsUserDefault.IsOmitted() || !in.IsProjectDefault.IsOmitted()
 }
 
 // counts lists the nullable integer fields of the input by their column name.
@@ -171,6 +185,15 @@ func (p Patches) IsEmpty() bool {
 
 // Validate checks the input.
 func (in UpdateInput) Validate() error {
+	if in.IsUserDefault.IsNull() || in.IsProjectDefault.IsNull() {
+		return invalid(errcode.Update, "is_user_default and is_project_default cannot be null")
+	}
+	if v, ok := in.IsUserDefault.Get(); ok && !v {
+		return invalid(errcode.Update, "is_user_default cannot be false: the default changes by setting another policy to true")
+	}
+	if v, ok := in.IsProjectDefault.Get(); ok && !v {
+		return invalid(errcode.Update, "is_project_default cannot be false: the default changes by setting another policy to true")
+	}
 	if in.DefaultForUnspecified != nil && !in.DefaultForUnspecified.Valid() {
 		return invalid(errcode.Update, fmt.Sprintf("%q is not a value of defaultForUnspecified", string(*in.DefaultForUnspecified)))
 	}
@@ -296,6 +319,18 @@ func isDecimal(s string) bool {
 	return true
 }
 
+// ValidateBulkItems checks the items of a partial bulk update: the default marks are set by an
+// update of one policy, which has the superadmin gate of the mark, so an item that sets one is
+// invalid input.
+func ValidateBulkItems(items []UpdateItem) error {
+	for _, it := range items {
+		if it.Input.SetsDefault() {
+			return invalid(errcode.Update, "is_user_default and is_project_default are set by an update of one resource policy, not by a partial bulk update")
+		}
+	}
+	return nil
+}
+
 // ValidateBulkIDs checks the ids of a partial bulk operation: at least one, at most
 // MaxBulkItems, and each resource policy once.
 func ValidateBulkIDs(op errcode.Operation, ids []entity.ResourcePolicyID) error {
@@ -398,4 +433,11 @@ type AggregateInput struct {
 func PurgeBlocked() error {
 	return errcode.NewEntity(Type(), errcode.Purge, errcode.Conflict).
 		WithMsg("a user, a project, a domain or a resource group assignment still uses the resource policy")
+}
+
+// PurgeDefault is the conflict of a purge of the policy that is the user default or the project
+// default: the default changes by setting another policy.
+func PurgeDefault() error {
+	return errcode.NewEntity(Type(), errcode.Purge, errcode.Conflict).
+		WithMsg("the resource policy is the user default or the project default: set another policy as the default first")
 }

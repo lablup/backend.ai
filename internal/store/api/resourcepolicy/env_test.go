@@ -44,6 +44,11 @@ func userCtx(role rbac.SystemRole) context.Context {
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	pool := dbtest.New(t)
+	// The migrations make the default policy with both marks; the tests make the policies they
+	// name and count against the rows they found.
+	if _, err := pool.Exec(t.Context(), `UPDATE resource_policies SET is_user_default = false, is_project_default = false`); err != nil {
+		t.Fatal(err)
+	}
 	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
 	if err != nil {
 		t.Fatal(err)

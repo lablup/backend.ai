@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/storagepolicy"
 )
@@ -202,7 +203,14 @@ func updateInput(b gen.UpdateStoragePolicyInput) (storagepolicy.UpdateInput, err
 	if err != nil {
 		return storagepolicy.UpdateInput{}, err
 	}
-	return storagepolicy.UpdateInput{MaxVfolderCount: b.MaxVfolderCount, MaxQuotaScopeSize: b.MaxQuotaScopeSize, Permissions: perms}, nil
+	in := storagepolicy.UpdateInput{MaxVfolderCount: b.MaxVfolderCount, MaxQuotaScopeSize: b.MaxQuotaScopeSize, Permissions: perms}
+	if b.IsUserDefault != nil {
+		in.IsUserDefault = patch.Set(*b.IsUserDefault)
+	}
+	if b.IsProjectDefault != nil {
+		in.IsProjectDefault = patch.Set(*b.IsProjectDefault)
+	}
+	return in, nil
 }
 
 func response(v storagepolicy.StoragePolicy) gen.StoragePolicy {
@@ -212,7 +220,7 @@ func response(v storagepolicy.StoragePolicy) gen.StoragePolicy {
 	}
 	return gen.StoragePolicy{
 		Id: v.ID.UUID(), Name: v.Name, MaxVfolderCount: v.MaxVfolderCount, MaxQuotaScopeSize: v.MaxQuotaScopeSize,
-		Permissions: perms, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
+		Permissions: perms, IsUserDefault: v.IsUserDefault, IsProjectDefault: v.IsProjectDefault, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
 	}
 }
 

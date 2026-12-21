@@ -27,6 +27,14 @@ type ResourcePolicy implements Node {
   """
   defaultForUnspecified: DefaultForUnspecified!
   """
+  Whether a user made with no resource policy takes this policy. At most one policy is the user default.
+  """
+  isUserDefault: Boolean!
+  """
+  Whether a project made with no resource policy takes this policy. At most one policy is the project default.
+  """
+  isProjectDefault: Boolean!
+  """
   Limit of each slot. A `quantity` of `null` is no limit.
   """
   totalResourceSlots: [ResourceLimit!]!
@@ -342,6 +350,14 @@ input UpdateResourcePolicyInput {
   How a slot that is not in the lists of limits is handled.
   """
   defaultForUnspecified: DefaultForUnspecified = null
+  """
+  `true` makes this the user default and takes the mark from the former default. `false` is rejected: the default changes by setting another policy to `true`. Setting it needs the superadmin beside the permission to update this policy.
+  """
+  isUserDefault: Boolean = null
+  """
+  `true` makes this the project default and takes the mark from the former default. `false` is rejected: the default changes by setting another policy to `true`. Setting it needs the superadmin beside the permission to update this policy.
+  """
+  isProjectDefault: Boolean = null
   """
   Limit of each slot. The list replaces the limits of the policy.
   """

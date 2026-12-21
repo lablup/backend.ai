@@ -163,3 +163,77 @@ func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 	spec, orders := storagepolicystore.SpecOf(e.store)
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
 }
+
+// Setting a default mark moves it: the former holder loses it in the same update, and the user
+// default and the project default move on their own.
+func TestUpdateMovesTheDefaultMarks(t *testing.T) {
+	e := newEnv(t)
+	a, err := e.store.Create(e.admin, storagepolicy.CreateInput{Name: "a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := e.store.Create(e.admin, storagepolicy.CreateInput{Name: "b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Update(e.admin, a.ID, storagepolicy.UpdateInput{IsUserDefault: patch.Set(true), IsProjectDefault: patch.Set(true)}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.store.Update(e.admin, b.ID, storagepolicy.UpdateInput{IsUserDefault: patch.Set(true)})
+	if err != nil || !got.IsUserDefault || got.IsProjectDefault {
+		t.Fatalf("b = %+v, %v", got, err)
+	}
+	was, err := e.store.Get(e.admin, a.ID)
+	if err != nil || was.IsUserDefault || !was.IsProjectDefault {
+		t.Fatalf("a = %+v, %v, want only the project default", was, err)
+	}
+}
+
+// A default mark is set by a superadmin, not by a bulk update, and not to null or false.
+func TestUpdateDefaultMarkIsGuarded(t *testing.T) {
+	e := newEnv(t)
+	p, err := e.store.Create(e.admin, storagepolicy.CreateInput{Name: "guarded"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := storagepolicy.UpdateInput{IsUserDefault: patch.Set(true)}
+	if _, err := e.store.Update(e.user, p.ID, in); !errors.Is(err, errcode.Forbidden) {
+		t.Fatalf("update by a user = %v, want Forbidden", err)
+	}
+	if _, err := e.store.Update(e.admin, p.ID, storagepolicy.UpdateInput{IsUserDefault: patch.Null[bool]()}); !errors.Is(err, errcode.InvalidInput) {
+		t.Fatalf("null = %v, want InvalidInput", err)
+	}
+	for _, off := range []storagepolicy.UpdateInput{{IsUserDefault: patch.Set(false)}, {IsProjectDefault: patch.Set(false)}} {
+		if _, err := e.store.Update(e.admin, p.ID, off); !errors.Is(err, errcode.InvalidInput) {
+			t.Fatalf("false = %v, want InvalidInput", err)
+		}
+	}
+	if _, err := e.store.PartialBulkUpdate(e.admin, []storagepolicy.UpdateItem{{ID: p.ID, Input: in}}); !errors.Is(err, errcode.InvalidInput) {
+		t.Fatalf("bulk update = %v, want InvalidInput", err)
+	}
+}
+
+// The policy that is the user default or the project default cannot be purged.
+func TestPurgeRefusesADefaultPolicy(t *testing.T) {
+	e := newEnv(t)
+	p, err := e.store.Create(e.admin, storagepolicy.CreateInput{Name: "to-keep"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Update(e.admin, p.ID, storagepolicy.UpdateInput{IsProjectDefault: patch.Set(true)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Purge(e.admin, p.ID); !errors.Is(err, errcode.Conflict) {
+		t.Fatalf("purge of the default = %v, want Conflict", err)
+	}
+	other, err := e.store.Create(e.admin, storagepolicy.CreateInput{Name: "other"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Update(e.admin, other.ID, storagepolicy.UpdateInput{IsProjectDefault: patch.Set(true)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Purge(e.admin, p.ID); err != nil {
+		t.Fatalf("purge after the default moved = %v", err)
+	}
+}

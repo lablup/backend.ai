@@ -2,6 +2,7 @@ package storagepolicystore
 
 import (
 	"context"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -16,11 +17,13 @@ import (
 
 func toStoragePolicy(r sqlgen.GetStoragePolicyRow) storagepolicy.StoragePolicy {
 	v := storagepolicy.StoragePolicy{
-		ID:          r.ID,
-		Name:        r.Name,
-		Permissions: permissions(r.Permissions),
-		CreatedAt:   r.CreatedAt.Time,
-		UpdatedAt:   r.UpdatedAt.Time,
+		ID:               r.ID,
+		Name:             r.Name,
+		Permissions:      permissions(r.Permissions),
+		IsUserDefault:    r.IsUserDefault,
+		IsProjectDefault: r.IsProjectDefault,
+		CreatedAt:        r.CreatedAt.Time,
+		UpdatedAt:        r.UpdatedAt.Time,
 	}
 	if r.MaxVfolderCount.Valid {
 		n := int(r.MaxVfolderCount.Int32)
@@ -97,6 +100,8 @@ type updateSpec struct {
 	q  *sqlgen.Queries
 	id entity.StoragePolicyID
 	in storagepolicy.UpdateInput
+	// cleared receives the policies that lost a default mark.
+	cleared *[]entity.RuntimeID
 }
 
 func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[storagepolicy.StoragePolicy], error) {
@@ -114,6 +119,15 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[storagep
 	if u.in.Permissions != nil {
 		p.Permissions = permissionNames(u.in.Permissions)
 	}
+	if v, ok := u.in.IsUserDefault.Get(); ok {
+		p.IsUserDefault = pgtype.Bool{Bool: v, Valid: true}
+	}
+	if v, ok := u.in.IsProjectDefault.Get(); ok {
+		p.IsProjectDefault = pgtype.Bool{Bool: v, Valid: true}
+	}
+	if err := u.clearDefaults(ctx, tx); err != nil {
+		return row.Updated[storagepolicy.StoragePolicy]{}, err
+	}
 	r, found, err := db.Optional(u.q.UpdateStoragePolicy(ctx, tx, p))
 	if err != nil {
 		return row.Updated[storagepolicy.StoragePolicy]{}, db.TranslateError(err, storagepolicy.Type(), errcode.Update)
@@ -125,6 +139,57 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[storagep
 }
 
 func (updateSpec) Guards() []row.Guard { return nil }
+
+// defaultLockKey is the key of the advisory lock that serializes the writers of the default
+// marks: the later one clears the mark of the earlier one. It is the ASCII of "spoldef\0".
+const defaultLockKey int64 = 0x73706f6c64656600
+
+// lockDefault takes the lock of the default marks until the end of the transaction. A writer
+// takes it before it locks a row, so two writers never wait for each other's rows.
+func (s *Store) lockDefault(ctx context.Context, tx pgx.Tx) error {
+	if err := s.q.LockStoragePolicyDefault(ctx, tx, defaultLockKey); err != nil {
+		return db.TranslateError(err, storagepolicy.Type(), errcode.Update)
+	}
+	return nil
+}
+
+// clearDefaults clears the mark of the former default of each mark the input sets to true. The
+// policies that lose a mark are in u.cleared.
+func (u updateSpec) clearDefaults(ctx context.Context, tx pgx.Tx) error {
+	if v, ok := u.in.IsUserDefault.Get(); ok && v {
+		ids, err := u.q.ClearUserDefaultStoragePolicy(ctx, tx, u.id)
+		if err != nil {
+			return db.TranslateError(err, storagepolicy.Type(), errcode.Update)
+		}
+		*u.cleared = appendNew(*u.cleared, runtimeIDs(ids))
+	}
+	if v, ok := u.in.IsProjectDefault.Get(); ok && v {
+		ids, err := u.q.ClearProjectDefaultStoragePolicy(ctx, tx, u.id)
+		if err != nil {
+			return db.TranslateError(err, storagepolicy.Type(), errcode.Update)
+		}
+		*u.cleared = appendNew(*u.cleared, runtimeIDs(ids))
+	}
+	return nil
+}
+
+// appendNew appends the ids that dst does not hold: a policy that loses both marks is one target.
+func appendNew(dst, ids []entity.RuntimeID) []entity.RuntimeID {
+	for _, id := range ids {
+		if !slices.Contains(dst, id) {
+			dst = append(dst, id)
+		}
+	}
+	return dst
+}
+
+func runtimeIDs(ids []entity.StoragePolicyID) []entity.RuntimeID {
+	out := make([]entity.RuntimeID, len(ids))
+	for i, id := range ids {
+		out[i] = id.Runtime()
+	}
+	return out
+}
 
 // purgeSpec is the row.Purger of a storage policy.
 type purgeSpec struct {
@@ -144,7 +209,9 @@ func (p purgeSpec) Target() entity.RuntimeID { return p.id.Runtime() }
 
 func (purgeSpec) Guards() []row.Guard { return nil }
 
-func (p purgeSpec) Conflicts() []row.Conflict { return []row.Conflict{inUse(p)} }
+func (p purgeSpec) Conflicts() []row.Conflict {
+	return []row.Conflict{inUse(p), isDefault(p)}
+}
 
 // inUse holds while a user, a project, a domain or an assignment names the storage policy.
 type inUse struct {
@@ -161,3 +228,20 @@ func (c inUse) Exists(ctx context.Context, tx pgx.Tx) (bool, error) {
 }
 
 func (inUse) Err() error { return storagepolicy.PurgeBlocked() }
+
+// isDefault holds while the policy is the user default or the project default: a purge would
+// leave no default, and a user create would stop on it.
+type isDefault struct {
+	q  *sqlgen.Queries
+	id entity.StoragePolicyID
+}
+
+func (c isDefault) Exists(ctx context.Context, tx pgx.Tx) (bool, error) {
+	held, err := c.q.StoragePolicyIsDefault(ctx, tx, c.id)
+	if err != nil {
+		return false, db.TranslateError(err, storagepolicy.Type(), errcode.Purge)
+	}
+	return held, nil
+}
+
+func (isDefault) Err() error { return storagepolicy.PurgeDefault() }

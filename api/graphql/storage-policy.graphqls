@@ -27,6 +27,14 @@ type StoragePolicy implements Node {
   """
   permissions: [StorageVolumePermission!]!
   """
+  Whether a user made with no storage policy takes this policy. At most one policy is the user default.
+  """
+  isUserDefault: Boolean!
+  """
+  Whether a project made with no storage policy takes this policy. At most one policy is the project default.
+  """
+  isProjectDefault: Boolean!
+  """
   Time the storage policy was created.
   """
   createdAt: DateTime!
@@ -177,6 +185,14 @@ input UpdateStoragePolicyInput {
   The operations the policy allows. The list replaces the permissions.
   """
   permissions: [StorageVolumePermission!] = null @goTag(key: "validate", value: "omitnil,unique")
+  """
+  `true` makes this the user default and takes the mark from the former default. `false` is rejected: the default changes by setting another policy to `true`. Setting it needs the superadmin beside the permission to update this policy.
+  """
+  isUserDefault: Boolean = null
+  """
+  `true` makes this the project default and takes the mark from the former default. `false` is rejected: the default changes by setting another policy to `true`. Setting it needs the superadmin beside the permission to update this policy.
+  """
+  isProjectDefault: Boolean = null
 }
 
 """

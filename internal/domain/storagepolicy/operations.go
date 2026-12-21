@@ -46,6 +46,12 @@ func PurgeOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionHardDelete, "purge_storage_policy", errcode.Purge)}
 }
 
+// SetDefaultOperation is the update of a policy that sets is_user_default or is_project_default:
+// a superadmin only, beside UPDATE on the policy.
+func SetDefaultOperation() rbac.SuperadminOp {
+	return rbac.SuperadminOp{Operation: operation(rbac.PermissionUpdate, "set_storage_policy_default", errcode.Update)}
+}
+
 // PartialBulkUpdateOperation is the partial bulk update.
 func PartialBulkUpdateOperation() rbac.BulkOp {
 	return rbac.BulkOp{Operation: operation(rbac.PermissionUpdate, "partial_bulk_update_storage_policies", errcode.Update)}
