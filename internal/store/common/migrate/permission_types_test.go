@@ -12,6 +12,8 @@ func permissionPairs(table string) string {
 func TestPermissionTypesDeletesThePairsThatLeftTheMatrix(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, permissionTypesStep)
+	mustExec(t, db, `INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES
+		('user', '0192a1b2-0410-7000-8000-0000000000a2'), ('user', '0192a1b2-0410-7000-8000-0000000000a4')`)
 	mustExec(t, db, `INSERT INTO public.roles (id, name, source, scope_type, scope_id, updated_at) VALUES
 		('0192a1b2-0410-7000-8000-0000000000a1', 'r', 'custom', 'user', '0192a1b2-0410-7000-8000-0000000000a2', '2020-01-01 00:00:00+00'),
 		('0192a1b2-0410-7000-8000-0000000000a3', 'kept', 'custom', 'user', '0192a1b2-0410-7000-8000-0000000000a4', '2020-01-01 00:00:00+00')`)
