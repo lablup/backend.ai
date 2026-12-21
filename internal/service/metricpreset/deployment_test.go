@@ -94,7 +94,7 @@ func presetWithoutTarget() metricpreset.MetricPreset {
 
 func TestTheReasonOfAFailureHasNoCause(t *testing.T) {
 	cause := errors.New(`Post "http://127.0.0.1:9090/api/v1/query": dial tcp 127.0.0.1:9090: connect: connection refused`)
-	broken := errcode.NewEntity(metricpreset.Type(), errcode.Read, errcode.Internal).WithMsg("the metric store answer cannot be read").Wrap(cause)
+	broken := errcode.NewEntity(metricpreset.Type(), errcode.Read, errcode.BadGateway).WithMsg("the metric store answer cannot be read").Wrap(cause)
 	got := newDeploymentMetrics(t, &metricpresettest.Fake{Err: broken}).Value(t.Context(), sessionPreset(), newDeploymentID())
 	if got.Failure == nil || got.Failure.Reason != "the metric store answer cannot be read" || got.Failure.StoreDown || !errors.Is(got.Failure.Err, cause) {
 		t.Fatalf("failure = %+v", got.Failure)
@@ -210,7 +210,7 @@ func TestTheReasonIsCutAtACharacterAndHasNoControlCharacter(t *testing.T) {
 	}
 }
 
-func TestAStoreDownErrorIsAnsweredAsAnUpstreamError(t *testing.T) {
+func TestAStoreDownErrorIsAnsweredAsAnUpstreamErrorAndNoStoreAs503(t *testing.T) {
 	status := func(handler http.HandlerFunc) (int, string) {
 		server := httptest.NewServer(handler)
 		t.Cleanup(server.Close)
@@ -226,7 +226,10 @@ func TestAStoreDownErrorIsAnsweredAsAnUpstreamError(t *testing.T) {
 	downStatus, downCode := status(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(500) })
 	_, unconfigured := metricpresetservice.Unconfigured{}.Instant(t.Context(), "up", time.Now())
 	unconfiguredStatus, unconfiguredBody := problem.Of(unconfigured)
-	if downStatus != upstreamStatus || downCode != upstreamCode || unconfiguredStatus != upstreamStatus || unconfiguredBody.ErrorCode != upstreamCode {
-		t.Fatalf("upstream %d %s, down %d %s, unconfigured %d %s", upstreamStatus, upstreamCode, downStatus, downCode, unconfiguredStatus, unconfiguredBody.ErrorCode)
+	if downStatus != upstreamStatus || downCode != upstreamCode || upstreamStatus != 502 {
+		t.Fatalf("upstream %d %s, down %d %s", upstreamStatus, upstreamCode, downStatus, downCode)
+	}
+	if unconfiguredStatus != 503 || unconfiguredBody.ErrorCode != "metric-preset_read_unavailable" {
+		t.Fatalf("unconfigured %d %s", unconfiguredStatus, unconfiguredBody.ErrorCode)
 	}
 }

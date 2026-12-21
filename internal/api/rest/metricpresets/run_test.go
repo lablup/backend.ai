@@ -161,7 +161,7 @@ func TestARefusalOfTheRunnerIsItsStatus(t *testing.T) {
 	for _, c := range []struct {
 		kind errcode.Kind
 		want int
-	}{{errcode.Forbidden, 403}, {errcode.InvalidInput, 400}, {errcode.NotFound, 404}} {
+	}{{errcode.Forbidden, 403}, {errcode.InvalidInput, 400}, {errcode.NotFound, 404}, {errcode.Unavailable, 503}, {errcode.BadGateway, 502}} {
 		run := &captureRunner{err: errcode.NewEntity(metricpreset.Type(), errcode.Read, c.kind)}
 		rec := post(mounted(t, run), "/api/v2/metric-presets/"+id+"/execute", `{}`)
 		if rec.Code != c.want {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/metricpreset"
 )
 
@@ -21,7 +22,8 @@ func (Unconfigured) Range(context.Context, string, metricpreset.TimeRange) (metr
 	return metricpreset.Result{}, errNoStore()
 }
 
-// errNoStore should answer 503; errcode has no kind for it yet, so it is Internal.
+// errNoStore is the error of an installation with no metric store. It answers 503.
 func errNoStore() error {
-	return storeDown("the metric store is not configured", nil)
+	e := errcode.NewEntity(metricpreset.Type(), errcode.Read, errcode.Unavailable).WithMsg("the metric store is not configured")
+	return &storeDownError{inner: e}
 }

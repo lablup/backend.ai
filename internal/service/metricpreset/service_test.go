@@ -291,6 +291,13 @@ func TestUnconfiguredIsAnErrorThatSaysSo(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "not configured") {
 		t.Fatalf("err = %v", err)
 	}
+	if !errors.Is(err, errcode.Unavailable) {
+		t.Fatalf("err = %v, want kind %s", err, errcode.Unavailable)
+	}
+	var e *errcode.Error
+	if !errors.As(err, &e) || e.Code() != "metric-preset_read_unavailable" {
+		t.Fatalf("err = %v, want code metric-preset_read_unavailable", err)
+	}
 }
 
 func TestNewNeedsItsObjects(t *testing.T) {

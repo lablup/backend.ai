@@ -20,6 +20,7 @@ func TestStatus(t *testing.T) {
 		errcode.NotImplemented:  http.StatusNotImplemented,
 		errcode.TooManyRequests: http.StatusTooManyRequests,
 		errcode.BadGateway:      http.StatusBadGateway,
+		errcode.Unavailable:     http.StatusServiceUnavailable,
 		errcode.Internal:        http.StatusInternalServerError,
 		errcode.Kind("other"):   http.StatusInternalServerError,
 	}

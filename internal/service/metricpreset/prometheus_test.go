@@ -89,10 +89,10 @@ func TestPrometheusErrors(t *testing.T) {
 	}{
 		{"a query it refuses", 400, `{"status":"error","errorType":"bad_data","error":"parse error"}`, errcode.InvalidInput},
 		{"a query it cannot run", 422, `{"status":"error","errorType":"execution","error":"too many samples"}`, errcode.InvalidInput},
-		{"a failure", 503, `unavailable`, errcode.Internal},
-		{"not JSON", 200, `<html>`, errcode.Internal},
-		{"an error status", 200, `{"status":"error","errorType":"timeout","error":"query timed out"}`, errcode.Internal},
-		{"a result type it does not read", 200, `{"status":"success","data":{"resultType":"other","result":[]}}`, errcode.Internal},
+		{"a failure", 503, `unavailable`, errcode.BadGateway},
+		{"not JSON", 200, `<html>`, errcode.BadGateway},
+		{"an error status", 200, `{"status":"error","errorType":"timeout","error":"query timed out"}`, errcode.BadGateway},
+		{"a result type it does not read", 200, `{"status":"success","data":{"resultType":"other","result":[]}}`, errcode.BadGateway},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -112,7 +112,7 @@ func TestPrometheusDoesNotAnswerInTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = p.Instant(t.Context(), `up`, time.Now())
-	wantKind(t, err, errcode.Internal)
+	wantKind(t, err, errcode.BadGateway)
 }
 
 func TestPrometheusAnswerOverTheLimit(t *testing.T) {
@@ -125,7 +125,7 @@ func TestPrometheusAnswerOverTheLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = p.Instant(t.Context(), `up`, time.Now())
-	wantKind(t, err, errcode.Internal)
+	wantKind(t, err, errcode.BadGateway)
 }
 
 func TestNewPrometheusChecksTheAddress(t *testing.T) {
