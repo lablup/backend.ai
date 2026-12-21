@@ -159,15 +159,23 @@ func CheckImport(cur Revision, artifactReady, force bool) (ImportDecision, error
 }
 
 // CheckImportAfterScan is the rule of the import a scan of a model requests for the revision it
-// found. A soft deleted artifact is a conflict, which fails the scan. A revision that cannot
-// take an import now (available, being imported, waiting for an approval, or with a request)
-// is ImportKeep: it is left as it is and the scan still succeeds.
+// found. A revision that is available, pulling, verifying, cleaning, waiting for an approval or
+// with a request is ImportKeep: it is left as it is and the scan still succeeds. Any other
+// error of CheckImport, such as a soft deleted artifact, is returned and fails the scan.
 func CheckImportAfterScan(cur Revision, artifactReady bool) (ImportDecision, error) {
 	decision, err := CheckImport(cur, artifactReady, false)
-	if err != nil && artifactReady {
+	if err == nil {
+		return decision, nil
+	}
+	if !artifactReady {
+		return ImportWrite, err
+	}
+	switch {
+	case cur.State == StatePulling, cur.State == StateVerifying, cur.State == StateCleaning, cur.State == StateNeedsApproval,
+		cur.DesiredState != NoRequest:
 		return ImportKeep, nil
 	}
-	return decision, err
+	return ImportWrite, err
 }
 
 // ImportPlace is where the files of an import go: the vfolder, else the storage namespace.

@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/domain/artifactregistry"
+	"github.com/lablup/backend.ai/internal/domain/artifactrevision"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/worker"
@@ -21,6 +22,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/runtimeobject"
+	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/artifactregistryscan/internal/sqlgen"
 )
 
@@ -41,14 +43,19 @@ type Store struct {
 	graph   *graph.Writer
 	history *history.Writer
 	objects *runtimeobject.Writer
+	wake    *wakeup.Notifier
 }
 
-// New returns a Store on the primary pool.
-func New(pool *pgxpool.Pool) (*Store, error) {
-	if pool == nil {
+// New returns a Store on the primary pool. wake marks the Machine of the artifact revision to
+// run after the commit of a scan that requested an import.
+func New(pool *pgxpool.Pool, wake *wakeup.Notifier) (*Store, error) {
+	switch {
+	case pool == nil:
 		return nil, errors.New("worker artifact registry scan store: pool is required")
+	case wake == nil:
+		return nil, errors.New("worker artifact registry scan store: wake-up notifier is required")
 	}
-	return &Store{pool: pool, q: sqlgen.New(), graph: graph.New(), history: history.New(), objects: runtimeobject.New()}, nil
+	return &Store{pool: pool, q: sqlgen.New(), graph: graph.New(), history: history.New(), objects: runtimeobject.New(), wake: wake}, nil
 }
 
 func target(id uuid.UUID) entity.RuntimeID {
@@ -153,6 +160,7 @@ func (s *Store) Begin(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
 // report that cannot be applied settles its scan as failed (fail_scan) and leaves the others.
 func (s *Store) Finish(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error) {
 	var done []uuid.UUID
+	woken := false
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		locked, err := s.q.LockRunningScans(ctx, tx, ids)
 		if err != nil {
@@ -171,6 +179,7 @@ func (s *Store) Finish(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error
 				failed = append(failed, failedScan(l.ID, "the report could not be applied"))
 			} else {
 				succeeded = append(succeeded, l.ID)
+				woken = woken || l.ImportRequested
 			}
 			done = append(done, l.ID)
 		}
@@ -179,6 +188,9 @@ func (s *Store) Finish(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error
 	})
 	if err != nil {
 		return nil, err
+	}
+	if woken {
+		s.wake.Notify(artifactrevision.Type())
 	}
 	return done, nil
 }
@@ -412,17 +424,13 @@ func (s *Store) upsertRevision(ctx context.Context, tx pgx.Tx, artifact entity.A
 	if added {
 		return id, true, nil
 	}
-	err = s.q.UpdateScannedRevision(ctx, tx, sqlgen.UpdateScannedRevisionParams{
+	id, err = s.q.UpdateScannedRevision(ctx, tx, sqlgen.UpdateScannedRevisionParams{
 		ArtifactID: artifact, Version: r.Version, Readme: text(r.Readme), RemoteState: text(r.RemoteState),
 		SourceCreatedAt: stamp(r.SourceCreatedAt), SourceUpdatedAt: stamp(r.SourceUpdatedAt),
 		SizeBytes: bigint(r.SizeBytes), Digest: text(r.Digest),
 	})
 	if err != nil {
 		return id, false, fmt.Errorf("update the revision %s: %w", r.Version, err)
-	}
-	id, err = s.q.GetScannedRevision(ctx, tx, sqlgen.GetScannedRevisionParams{ArtifactID: artifact, Version: r.Version})
-	if err != nil {
-		return id, false, fmt.Errorf("read the revision %s: %w", r.Version, err)
 	}
 	return id, true, nil
 }

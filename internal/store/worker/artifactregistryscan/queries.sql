@@ -142,10 +142,7 @@ VALUES (@artifact_id, @version, sqlc.narg(readme), sqlc.narg(size_bytes), sqlc.n
 ON CONFLICT (artifact_id, version) DO NOTHING
 RETURNING id;
 
--- name: GetScannedRevision :one
-SELECT id FROM artifact_revisions WHERE artifact_id = @artifact_id AND version = @version;
-
--- name: UpdateScannedRevision :exec
+-- name: UpdateScannedRevision :one
 UPDATE artifact_revisions
 SET readme = sqlc.narg(readme),
     remote_state = sqlc.narg(remote_state),
@@ -154,7 +151,8 @@ SET readme = sqlc.narg(readme),
     size_bytes = CASE WHEN state = 'scanned' THEN sqlc.narg(size_bytes) ELSE size_bytes END,
     digest = CASE WHEN state = 'scanned' THEN sqlc.narg(digest) ELSE digest END,
     updated_at = now()
-WHERE artifact_id = @artifact_id AND version = @version;
+WHERE artifact_id = @artifact_id AND version = @version
+RETURNING id;
 
 -- name: LockRevisionToImport :one
 -- The revision a scan imports with the state of its artifact, locked until the end of the

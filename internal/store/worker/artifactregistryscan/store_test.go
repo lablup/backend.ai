@@ -13,12 +13,22 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/artifactregistry"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 	workerartifactregistryscan "github.com/lablup/backend.ai/internal/store/worker/artifactregistryscan"
 )
 
+func wakeFor(t *testing.T, pool *pgxpool.Pool) *wakeup.Notifier {
+	t.Helper()
+	wake, err := wakeup.New(pool, wakeup.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return wake
+}
+
 func TestAScanBeginsThenFinishesWithTheArtifactsItFound(t *testing.T) {
 	pool := dbtest.New(t)
-	store, err := workerartifactregistryscan.New(pool)
+	store, err := workerartifactregistryscan.New(pool, wakeFor(t, pool))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +75,7 @@ func TestAScanBeginsThenFinishesWithTheArtifactsItFound(t *testing.T) {
 
 func TestAReportThatCannotBeAppliedSettlesOnlyItsScanAsFailed(t *testing.T) {
 	pool := dbtest.New(t)
-	store, err := workerartifactregistryscan.New(pool)
+	store, err := workerartifactregistryscan.New(pool, wakeFor(t, pool))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +157,7 @@ type importOptions struct {
 func newModelImport(t *testing.T, o importOptions, report artifactregistry.ScanReport) modelImport {
 	t.Helper()
 	pool := dbtest.New(t)
-	store, err := workerartifactregistryscan.New(pool)
+	store, err := workerartifactregistryscan.New(pool, wakeFor(t, pool))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -176,12 +176,6 @@ func (w scanWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (ar
 	if !s.exts.Enabled(entityext.Name(reg.Type)) {
 		return artifactregistry.Scan{}, artifactregistry.ScanConflict("the artifact registry type " + reg.Type + " is disabled")
 	}
-	if w.in.Import {
-		ext, _ := s.exts.Get(entityext.Name(reg.Type))
-		if err := artifactregistry.CheckTakesModel(errcode.Update, reg.Type, ext.Spec); err != nil {
-			return artifactregistry.Scan{}, err
-		}
-	}
 	active, err := s.q.HasActiveScan(ctx, tx, w.in.RegistryID)
 	if err != nil {
 		return artifactregistry.Scan{}, db.TranslateError(err, artifactregistry.Type(), errcode.Update)

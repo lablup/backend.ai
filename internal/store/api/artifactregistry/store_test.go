@@ -12,7 +12,6 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/artifactregistry"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -26,9 +25,6 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 )
-
-// packagesType is an entity extension of the tests that holds no model.
-const packagesType = "packages"
 
 type dropAudit struct{}
 
@@ -83,15 +79,6 @@ func newEnvWith(t *testing.T, reader rbacstore.PermissionReader) env {
 	}
 	exts, err := artifactregistry.NewExtensions()
 	if err != nil {
-		t.Fatal(err)
-	}
-	shape, err := entityext.NewShape[struct{}](nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := exts.Register(entityext.Extension[artifactregistry.Spec]{
-		Name: packagesType, Settings: shape, Spec: artifactregistry.Spec{ArtifactTypes: []string{artifactregistry.ArtifactPackage}},
-	}); err != nil {
 		t.Fatal(err)
 	}
 	store, err := artifactregistrystore.New(artifactregistrystore.Deps{
@@ -303,8 +290,8 @@ func TestImportModelRefusesACredentialTheRegistryTypeDoesNotTake(t *testing.T) {
 	}
 }
 
-// A credential whose purge is requested, and a registry type that holds no model, are refused.
-func TestImportModelRefusesAPurgingCredentialAndARegistryWithNoModel(t *testing.T) {
+// A credential whose purge is requested is refused.
+func TestImportModelRefusesAPurgingCredential(t *testing.T) {
 	e := newEnv(t)
 	v, err := e.store.Create(e.admin, newInput("import-model-4"))
 	if err != nil {
@@ -317,14 +304,6 @@ func TestImportModelRefusesAPurgingCredentialAndARegistryWithNoModel(t *testing.
 	_, err = e.store.ImportModel(e.admin, artifactregistry.ImportModelInput{RegistryID: v.ID, ModelID: "org/model", CredentialID: &cred})
 	if k, ok := errcode.KindOf(err); !ok || k != errcode.Conflict {
 		t.Fatalf("ImportModel() with a purging credential kind = %v, %v, want Conflict", k, err)
-	}
-	var packages uuid.UUID
-	if err := e.pool.QueryRow(t.Context(), `INSERT INTO artifact_registries (name, type, url) VALUES ('pkgs', $1, 'https://pkgs') RETURNING id`, packagesType).Scan(&packages); err != nil {
-		t.Fatal(err)
-	}
-	_, err = e.store.ImportModel(e.admin, artifactregistry.ImportModelInput{RegistryID: entity.NewID[entity.ArtifactRegistryKind](packages), ModelID: "org/model"})
-	if k, ok := errcode.KindOf(err); !ok || k != errcode.InvalidInput {
-		t.Fatalf("ImportModel() on a registry with no model kind = %v, %v, want InvalidInput", k, err)
 	}
 }
 

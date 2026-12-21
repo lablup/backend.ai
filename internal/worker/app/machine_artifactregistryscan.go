@@ -21,7 +21,7 @@ func (scanMachineSlot) entityType() entity.Type { return artifactregistry.ScanTy
 func (scanMachineSlot) built() bool { return true }
 
 func (scanMachineSlot) register(w *reconcile.Worker, d machineDeps) error {
-	scans, err := workerscan.New(d.pool)
+	scans, err := workerscan.New(d.pool, d.wake)
 	if err != nil {
 		return err
 	}

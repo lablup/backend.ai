@@ -254,22 +254,6 @@ func (q *Queries) GetDefaultStorageNamespace(ctx context.Context, db DBTX) (enti
 	return id, err
 }
 
-const getScannedRevision = `-- name: GetScannedRevision :one
-SELECT id FROM artifact_revisions WHERE artifact_id = $1 AND version = $2
-`
-
-type GetScannedRevisionParams struct {
-	ArtifactID entity.ArtifactID
-	Version    string
-}
-
-func (q *Queries) GetScannedRevision(ctx context.Context, db DBTX, arg GetScannedRevisionParams) (uuid.UUID, error) {
-	row := db.QueryRow(ctx, getScannedRevision, arg.ArtifactID, arg.Version)
-	var id uuid.UUID
-	err := row.Scan(&id)
-	return id, err
-}
-
 const insertArtifact = `-- name: InsertArtifact :one
 INSERT INTO artifacts (type, name, registry_id, source_registry_type, source_registry_id, description, readonly, extra, state, scanned_at)
 VALUES ($1, $2, $3, $4, $5, $6, true, $7::jsonb, 'ready', now())
@@ -610,7 +594,7 @@ func (q *Queries) UpdateScannedArtifact(ctx context.Context, db DBTX, arg Update
 	return id, err
 }
 
-const updateScannedRevision = `-- name: UpdateScannedRevision :exec
+const updateScannedRevision = `-- name: UpdateScannedRevision :one
 UPDATE artifact_revisions
 SET readme = $1,
     remote_state = $2,
@@ -620,6 +604,7 @@ SET readme = $1,
     digest = CASE WHEN state = 'scanned' THEN $6 ELSE digest END,
     updated_at = now()
 WHERE artifact_id = $7 AND version = $8
+RETURNING id
 `
 
 type UpdateScannedRevisionParams struct {
@@ -633,8 +618,8 @@ type UpdateScannedRevisionParams struct {
 	Version         string
 }
 
-func (q *Queries) UpdateScannedRevision(ctx context.Context, db DBTX, arg UpdateScannedRevisionParams) error {
-	_, err := db.Exec(ctx, updateScannedRevision,
+func (q *Queries) UpdateScannedRevision(ctx context.Context, db DBTX, arg UpdateScannedRevisionParams) (uuid.UUID, error) {
+	row := db.QueryRow(ctx, updateScannedRevision,
 		arg.Readme,
 		arg.RemoteState,
 		arg.SourceCreatedAt,
@@ -644,5 +629,7 @@ func (q *Queries) UpdateScannedRevision(ctx context.Context, db DBTX, arg Update
 		arg.ArtifactID,
 		arg.Version,
 	)
-	return err
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }

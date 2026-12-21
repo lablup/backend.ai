@@ -24,6 +24,8 @@ func TestCheckImportAfterScan(t *testing.T) {
 		{"failed", artifactrevision.Revision{State: artifactrevision.StateFailed}, true, artifactrevision.ImportWrite, false},
 		{"available", artifactrevision.Revision{State: artifactrevision.StateAvailable}, true, artifactrevision.ImportKeep, false},
 		{"pulling", artifactrevision.Revision{State: artifactrevision.StatePulling}, true, artifactrevision.ImportKeep, false},
+		{"verifying", artifactrevision.Revision{State: artifactrevision.StateVerifying}, true, artifactrevision.ImportKeep, false},
+		{"cleaning", artifactrevision.Revision{State: artifactrevision.StateCleaning}, true, artifactrevision.ImportKeep, false},
 		{"has a request", artifactrevision.Revision{State: artifactrevision.StateScanned, DesiredState: artifactrevision.DesiredAvailable}, true, artifactrevision.ImportKeep, false},
 		{"needs approval", artifactrevision.Revision{State: artifactrevision.StateNeedsApproval}, true, artifactrevision.ImportKeep, false},
 		{"soft deleted artifact", artifactrevision.Revision{State: artifactrevision.StateScanned}, false, artifactrevision.ImportWrite, true},

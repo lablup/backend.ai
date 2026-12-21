@@ -24,12 +24,10 @@ const (
 )
 
 // Spec is what an entity extension of an artifact registry defines: the credential types it
-// takes, whether it needs a credential and the artifact types it holds.
+// takes and whether it needs a credential.
 type Spec struct {
 	CredentialTypes    []string
 	CredentialRequired bool
-	// ArtifactTypes are the artifact types a registry of the type holds.
-	ArtifactTypes []string
 }
 
 // Extensions is the registry of the entity extensions of an artifact registry.
@@ -59,14 +57,14 @@ func NewExtensions() (*Extensions, error) {
 	}
 	reg := entityext.NewRegistry[Spec](Kind)
 	if err := reg.Register(entityext.Extension[Spec]{
-		Name: Huggingface, Settings: hf, Spec: Spec{CredentialTypes: []string{CredentialToken}, ArtifactTypes: []string{ArtifactModel}},
+		Name: Huggingface, Settings: hf, Spec: Spec{CredentialTypes: []string{CredentialToken}},
 	}); err != nil {
 		return nil, err
 	}
 	if err := reg.Register(entityext.Extension[Spec]{
 		Name: Reservoir, Settings: rs,
 		QueryKeys: []entityext.QueryKey{{Name: "api_version", Type: entityext.KeyString}},
-		Spec:      Spec{CredentialTypes: []string{CredentialToken, CredentialKeypair}, CredentialRequired: true, ArtifactTypes: []string{ArtifactModel, ArtifactPackage, ArtifactImage}},
+		Spec:      Spec{CredentialTypes: []string{CredentialToken, CredentialKeypair}, CredentialRequired: true},
 	}); err != nil {
 		return nil, err
 	}
@@ -85,15 +83,6 @@ func CheckCredential(op errcode.Operation, name string, spec Spec, credType *str
 	}
 	if !slices.Contains(spec.CredentialTypes, *credType) {
 		return invalid(op, fmt.Sprintf("a credential of the type %q is not taken by an artifact registry of the type %q", *credType, name))
-	}
-	return nil
-}
-
-// CheckTakesModel checks that the entity extension holds models, the artifact type of the
-// import of a model.
-func CheckTakesModel(op errcode.Operation, name string, spec Spec) error {
-	if !slices.Contains(spec.ArtifactTypes, ArtifactModel) {
-		return invalid(op, fmt.Sprintf("an artifact registry of the type %q holds no model", name))
 	}
 	return nil
 }
