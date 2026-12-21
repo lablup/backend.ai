@@ -522,8 +522,8 @@ func (e env) plainCtx(t *testing.T, w world) context.Context {
 		t.Fatal(err)
 	}
 	for _, q := range []string{
-		`INSERT INTO entity_memberships (virtual_entity_id, member_entity_id, capped) VALUES ($1, $1, false)`,
-		`INSERT INTO scope_bindings (virtual_entity_id, scope_entity_id, permission_cap) VALUES ($1, $1, NULL)`,
+		`INSERT INTO entity_memberships (virtual_entity_id, member_entity_id, capped) VALUES ($1, $1, false) ON CONFLICT DO NOTHING`,
+		`INSERT INTO scope_bindings (virtual_entity_id, scope_entity_id, permission_cap) VALUES ($1, $1, NULL) ON CONFLICT DO NOTHING`,
 	} {
 		if _, err := e.pool.Exec(t.Context(), q, node); err != nil {
 			t.Fatal(err)
@@ -541,14 +541,6 @@ func (e env) plainCtx(t *testing.T, w world) context.Context {
 		t.Fatal(err)
 	}
 	return actorCtx(rbac.User, entity.NewID[entity.UserKind](w.user), entity.NewID[entity.DomainKind](w.domain))
-}
-
-func volumeIDs(res query.Partial[entity.StorageVolumeID, storagevolume.Volume]) []entity.StorageVolumeID {
-	out := make([]entity.StorageVolumeID, len(res.Successes))
-	for i, v := range res.Successes {
-		out[i] = v.ID
-	}
-	return out
 }
 
 func TestBulkGetUsableReadsTheVolumesTheUserMayUse(t *testing.T) {

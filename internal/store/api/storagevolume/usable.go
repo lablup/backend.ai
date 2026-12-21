@@ -3,6 +3,7 @@ package storagevolumestore
 import (
 	"context"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -54,7 +55,7 @@ func (r usableRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (qu
 	usable := map[entity.StorageVolumeID]bool{}
 	all := r.acting.Role == rbac.Superadmin || r.acting.Role == rbac.Monitor
 	if !all {
-		mine, err := r.s.myPermissions(ctx, tx, r.acting)
+		mine, err := r.s.myPermissions(ctx, tx, r.acting, uuids(r.ids))
 		if err != nil {
 			return out, err
 		}
@@ -88,4 +89,12 @@ func (r usableRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (qu
 		}
 	}
 	return out, nil
+}
+
+func uuids(ids []entity.StorageVolumeID) []uuid.UUID {
+	out := make([]uuid.UUID, len(ids))
+	for i, id := range ids {
+		out[i] = id.UUID()
+	}
+	return out
 }
