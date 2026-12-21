@@ -77,3 +77,16 @@ func TestAPresetOfAnotherScopeTypeIsNotTheDomainAdminRole(t *testing.T) {
 	mustExec(t, db, `UPDATE public.role_presets SET scope_type = 'project'`)
 	wantError(t, upThrough(t, db, adminRoleDeprecationStep), "no ready role of the preset domain_admin")
 }
+
+// The migration that adds scope_admin to the roles of domain_admin applies before this one, so a
+// domain_admin role has scope_admin UPDATE once this file has applied.
+func TestTheDomainAdminRoleHasScopeAdminAfterTheAdminRoleDeprecation(t *testing.T) {
+	t.Parallel()
+	db := openBefore(t, "scope_admin")
+	mustExec(t, db, `INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES ('domain', '0192a1b2-0790-7000-8000-000000000001')`)
+	mustExec(t, db, `INSERT INTO public.role_presets (id, name, scope_type) VALUES ('0192a1b2-0790-7000-8000-000000000002', 'domain_admin', 'domain')`)
+	mustExec(t, db, `INSERT INTO public.roles (id, name, source, scope_type, scope_id, role_preset_id) VALUES
+		('0192a1b2-0790-7000-8000-000000000003', 'domain_admin-d1', 'system', 'domain', '0192a1b2-0790-7000-8000-000000000001', '0192a1b2-0790-7000-8000-000000000002')`)
+	mustUpThrough(t, db, adminRoleDeprecationStep)
+	wantText(t, db, "scope_admin:2", `SELECT string_agg(entity_type || ':' || permission, ',') FROM public.permissions WHERE role_id = '0192a1b2-0790-7000-8000-000000000003'`)
+}
