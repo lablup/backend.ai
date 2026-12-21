@@ -3,18 +3,32 @@ package resolver
 import (
 	"context"
 	"errors"
+	"reflect"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/lablup/backend.ai/internal/api/appconfigapi"
+	"github.com/lablup/backend.ai/internal/api/clientipmaskingapi"
 	"github.com/lablup/backend.ai/internal/api/compat"
+	"github.com/lablup/backend.ai/internal/api/deploymentrevisionpresetapi"
 	"github.com/lablup/backend.ai/internal/api/entityshareapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/vfolderapi"
+	"github.com/lablup/backend.ai/internal/api/vfolderautomountapi"
+	"github.com/lablup/backend.ai/internal/domain/appconfig"
+	"github.com/lablup/backend.ai/internal/domain/clientipmasking"
+	"github.com/lablup/backend.ai/internal/domain/deploymentrevisionpreset"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityshare"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/permission"
+	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/vfolder"
+	"github.com/lablup/backend.ai/internal/domain/vfolderautomount"
 )
 
 func TestEntityShareNodeHasTheRelayIDTheUpperCaseStatusAndThePermissions(t *testing.T) {
@@ -72,9 +86,159 @@ func TestEntityShareCreateInputKeepsThePermissionsAndTheRecipient(t *testing.T) 
 	}
 }
 
-func TestCamelCaseOfAnEntityType(t *testing.T) {
-	if got := camelCase("login_client_type"); got != "LoginClientType" {
-		t.Fatalf("camelCase = %q", got)
+type vfolderBulkGet struct {
+	vfolderapi.Ops
+	folders []vfolder.VFolder
+}
+
+func (f vfolderBulkGet) BulkGet(context.Context, []entity.VFolderID) (query.Partial[entity.VFolderID, vfolder.VFolder], error) {
+	return query.Partial[entity.VFolderID, vfolder.VFolder]{Successes: f.folders}, nil
+}
+
+type autoMountBulkGet struct {
+	vfolderautomountapi.Ops
+	rows []vfolderautomount.AutoMount
+}
+
+func (f autoMountBulkGet) BulkGet(context.Context, []entity.VFolderAutoMountID) (query.Partial[entity.VFolderAutoMountID, vfolderautomount.AutoMount], error) {
+	return query.Partial[entity.VFolderAutoMountID, vfolderautomount.AutoMount]{Successes: f.rows}, nil
+}
+
+type maskingBulkGet struct {
+	clientipmaskingapi.Ops
+	rows []clientipmasking.Policy
+}
+
+func (f maskingBulkGet) BulkGet(context.Context, []entity.ClientIPMaskingPolicyID) (query.Partial[entity.ClientIPMaskingPolicyID, clientipmasking.Policy], error) {
+	return query.Partial[entity.ClientIPMaskingPolicyID, clientipmasking.Policy]{Successes: f.rows}, nil
+}
+
+type allowListBulkGet struct {
+	appconfigapi.AllowListItemOps
+	rows []appconfig.AllowListItem
+}
+
+func (f allowListBulkGet) BulkGet(context.Context, []entity.AppConfigAllowListItemID) (query.Partial[entity.AppConfigAllowListItemID, appconfig.AllowListItem], error) {
+	return query.Partial[entity.AppConfigAllowListItemID, appconfig.AllowListItem]{Successes: f.rows}, nil
+}
+
+type presetBulkGet struct {
+	deploymentrevisionpresetapi.Ops
+	rows []deploymentrevisionpreset.Preset
+}
+
+func (f presetBulkGet) BulkGet(context.Context, []entity.DeploymentPresetID) (query.Partial[entity.DeploymentPresetID, deploymentrevisionpreset.Preset], error) {
+	return query.Partial[entity.DeploymentPresetID, deploymentrevisionpreset.Preset]{Successes: f.rows}, nil
+}
+
+// entityNodeCases are the entity types whose node was not found under the CamelCase of the
+// type: the resolver of each is set with a read that answers a row (found) or none.
+func entityNodeCases(id uuid.UUID) []struct {
+	typ  entity.Type
+	want gen.Node
+	set  func(r *Resolver, found bool)
+} {
+	type c = struct {
+		typ  entity.Type
+		want gen.Node
+		set  func(r *Resolver, found bool)
+	}
+	return []c{
+		{entity.VFolderKind{}.Type(), (*gen.VFolder)(nil), func(r *Resolver, found bool) {
+			f := vfolderBulkGet{}
+			if found {
+				f.folders = []vfolder.VFolder{{ID: entity.NewID[entity.VFolderKind](id), Name: "data"}}
+			}
+			r.UseVFolders(f)
+		}},
+		{entity.VFolderAutoMountKind{}.Type(), (*gen.VFolderAutoMount)(nil), func(r *Resolver, found bool) {
+			f := autoMountBulkGet{}
+			if found {
+				f.rows = []vfolderautomount.AutoMount{{ID: entity.NewID[entity.VFolderAutoMountKind](id)}}
+			}
+			r.UseVFolderAutoMounts(f)
+		}},
+		{entity.ClientIPMaskingPolicyKind{}.Type(), (*gen.ClientIPMaskingPolicy)(nil), func(r *Resolver, found bool) {
+			f := maskingBulkGet{}
+			if found {
+				f.rows = []clientipmasking.Policy{{ID: entity.NewID[entity.ClientIPMaskingPolicyKind](id)}}
+			}
+			r.UseClientIPMaskingPolicies(f)
+		}},
+		{entity.AppConfigAllowListItemKind{}.Type(), (*gen.AppConfigAllowListItem)(nil), func(r *Resolver, found bool) {
+			f := allowListBulkGet{}
+			if found {
+				f.rows = []appconfig.AllowListItem{{ID: entity.NewID[entity.AppConfigAllowListItemKind](id)}}
+			}
+			r.UseAppConfigAllowListItems(f)
+		}},
+		{entity.DeploymentPresetKind{}.Type(), (*gen.DeploymentRevisionPreset)(nil), func(r *Resolver, found bool) {
+			f := presetBulkGet{}
+			if found {
+				f.rows = []deploymentrevisionpreset.Preset{{ID: entity.NewID[entity.DeploymentPresetKind](id)}}
+			}
+			r.UseDeploymentRevisionPresets(f)
+		}},
+	}
+}
+
+func TestTheTargetOfAShareIsTheNodeOfTheGraphQLTypeOfItsEntityType(t *testing.T) {
+	id := uuid.Must(uuid.NewV7())
+	for _, c := range entityNodeCases(id) {
+		r := &Resolver{}
+		c.set(r, true)
+		ctx := context.WithValue(t.Context(), loadersKey{}, r.newLoaders())
+		n, err := r.entityNode(ctx, string(c.typ), id)
+		if err != nil || n == nil || reflect.TypeOf(n) != reflect.TypeOf(c.want) {
+			t.Errorf("%s: node = %#v, %v; want a %T", c.typ, n, err, c.want)
+		}
+	}
+}
+
+func TestTheTargetOfAShareIsNilWhenTheReadAnswersNoRow(t *testing.T) {
+	id := uuid.Must(uuid.NewV7())
+	for _, c := range entityNodeCases(id) {
+		r := &Resolver{}
+		c.set(r, false)
+		ctx := context.WithValue(t.Context(), loadersKey{}, r.newLoaders())
+		n, err := r.entityNode(ctx, string(c.typ), id)
+		if err != nil || n != nil {
+			t.Errorf("%s: node = %#v, %v; want nil", c.typ, n, err)
+		}
+	}
+}
+
+// unmappedEntityTypes are the entity types of permission.EntityTypes that have no node: an
+// audit_log row is a field with no owner entity and no Node type, and an auth_provider is a
+// login method with no GraphQL type. A share of either has no target to read.
+func unmappedEntityTypes() []entity.Type {
+	return []entity.Type{entity.AuditLogKind{}.FieldType(), entity.AuthProviderKind{}.Type()}
+}
+
+func TestEveryEntityTypeAShareMayNameHasANodeLoaderOrIsExcluded(t *testing.T) {
+	loaders := (&Resolver{}).newLoaders().nodes
+	mapped := entityNodeTypes()
+	for _, name := range permission.EntityTypes() {
+		typ := entity.Type(name)
+		if slices.Contains(unmappedEntityTypes(), typ) {
+			if _, ok := mapped[typ]; ok {
+				t.Errorf("%s is excluded and mapped", typ)
+			}
+			continue
+		}
+		gqlType, ok := mapped[typ]
+		if !ok {
+			t.Errorf("entity type %s has no GraphQL type in entityNodeTypes", typ)
+			continue
+		}
+		if _, ok := loaders[gqlType]; !ok {
+			t.Errorf("entity type %s maps to %s, which has no node loader", typ, gqlType)
+		}
+	}
+	for typ := range mapped {
+		if !slices.Contains(permission.EntityTypes(), string(typ)) {
+			t.Errorf("entityNodeTypes names %s, which a share may not name", typ)
+		}
 	}
 }
 
