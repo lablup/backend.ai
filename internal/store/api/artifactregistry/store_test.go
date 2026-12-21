@@ -2,6 +2,7 @@ package artifactregistrystore_test
 
 import (
 	"context"
+	"errors"
 	"net/netip"
 	"testing"
 
@@ -197,6 +198,142 @@ func TestRequestScan(t *testing.T) {
 	}
 	if _, err := e.store.RequestScan(e.user, in); err == nil {
 		t.Error("a user with no permission cannot request a scan")
+	}
+}
+
+// A caller with READ on the registry and on the credential imports a model: the scan carries
+// the credential and the import, and the UPDATE of the registry a scan needs is not asked.
+func TestImportModelNeedsReadOnTheRegistryAndTheCredentialNotUpdate(t *testing.T) {
+	owned := map[entity.RuntimeID]rbac.Permission{}
+	e := newEnvWith(t, grants{owned: owned})
+	v, err := e.store.Create(e.admin, newInput("import-model"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cred := e.credential(t, "mine")
+	rev := "main"
+	in := artifactregistry.ImportModelInput{RegistryID: v.ID, ModelID: "org/model", Revision: &rev, CredentialID: &cred}
+	if _, err := e.store.ImportModel(e.user, in); err == nil {
+		t.Fatal("an import with no READ on the registry is refused")
+	} else if k, _ := errcode.KindOf(err); k != errcode.Forbidden {
+		t.Fatalf("ImportModel() kind = %v, want Forbidden", k)
+	}
+	owned[v.ID.Runtime()] = rbac.PermissionRead
+	if _, err := e.store.ImportModel(e.user, in); err == nil {
+		t.Fatal("an import with no READ on the credential is refused")
+	} else if k, _ := errcode.KindOf(err); k != errcode.Forbidden {
+		t.Fatalf("ImportModel() kind = %v, want Forbidden", k)
+	}
+	owned[cred.Runtime()] = rbac.PermissionRead
+	scan, err := e.store.ImportModel(e.user, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if scan.State != artifactregistry.ScanPending || len(scan.Options.Models) != 1 || scan.Options.Models[0].ModelID != "org/model" || scan.ArtifactRevisionID != nil {
+		t.Errorf("scan = %+v, want a pending scan of the model", scan)
+	}
+	var credential *uuid.UUID
+	var requested bool
+	if err := e.pool.QueryRow(t.Context(), `SELECT credential_id, import_requested FROM artifact_registry_scans WHERE id = $1`, scan.ID.UUID()).Scan(&credential, &requested); err != nil {
+		t.Fatal(err)
+	}
+	if credential == nil || *credential != cred.UUID() || !requested {
+		t.Errorf("scan row = %v, %v, want the credential and the import", credential, requested)
+	}
+	if _, err := e.store.RequestScan(e.user, artifactregistry.ScanInput{RegistryID: v.ID}); err == nil {
+		t.Error("a caller with READ only cannot request a scan")
+	}
+}
+
+// A second import while a scan has not finished is a conflict, and a vfolder the caller may
+// not update is refused.
+func TestImportModelConflictsAndNeedsUpdateOnTheVFolder(t *testing.T) {
+	owned := map[entity.RuntimeID]rbac.Permission{}
+	e := newEnvWith(t, grants{owned: owned})
+	v, err := e.store.Create(e.admin, newInput("import-model-2"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	owned[v.ID.Runtime()] = rbac.PermissionRead
+	folder := entity.NewID[entity.VFolderKind](uuid.Must(uuid.NewV7()))
+	in := artifactregistry.ImportModelInput{RegistryID: v.ID, ModelID: "org/model", TargetVFolderID: &folder}
+	if _, err := e.store.ImportModel(e.user, in); err == nil {
+		t.Fatal("an import into a vfolder with no UPDATE on it is refused")
+	} else if k, _ := errcode.KindOf(err); k != errcode.Forbidden {
+		t.Fatalf("ImportModel() kind = %v, want Forbidden", k)
+	}
+	in.TargetVFolderID = nil
+	if _, err := e.store.ImportModel(e.user, in); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.ImportModel(e.user, in); err == nil {
+		t.Fatal("a second import is refused while the scan has not finished")
+	} else if k, _ := errcode.KindOf(err); k != errcode.Conflict {
+		t.Fatalf("second ImportModel() kind = %v, want Conflict", k)
+	}
+}
+
+// A credential whose type the registry type does not take is invalid input.
+func TestImportModelRefusesACredentialTheRegistryTypeDoesNotTake(t *testing.T) {
+	e := newEnv(t)
+	v, err := e.store.Create(e.admin, newInput("import-model-3"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var id uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO credentials (name, type, secret) VALUES ('keys', 'aws_key', 'x') RETURNING id`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	cred := entity.NewID[entity.CredentialKind](id)
+	_, err = e.store.ImportModel(e.admin, artifactregistry.ImportModelInput{RegistryID: v.ID, ModelID: "org/model", CredentialID: &cred})
+	if k, ok := errcode.KindOf(err); !ok || k != errcode.InvalidInput {
+		t.Fatalf("ImportModel() kind = %v, %v, want InvalidInput", k, err)
+	}
+}
+
+// A credential whose purge is requested is refused.
+func TestImportModelRefusesAPurgingCredential(t *testing.T) {
+	e := newEnv(t)
+	v, err := e.store.Create(e.admin, newInput("import-model-4"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cred := e.credential(t, "going")
+	if _, err := e.pool.Exec(t.Context(), `UPDATE credentials SET state = 'purging', desired_state = 'purged' WHERE id = $1`, cred.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	_, err = e.store.ImportModel(e.admin, artifactregistry.ImportModelInput{RegistryID: v.ID, ModelID: "org/model", CredentialID: &cred})
+	if k, ok := errcode.KindOf(err); !ok || k != errcode.Conflict {
+		t.Fatalf("ImportModel() with a purging credential kind = %v, %v, want Conflict", k, err)
+	}
+}
+
+// A scan of the whole registry that has not finished does not block an import, and an import of
+// the model that has not finished blocks another import of it (the case of the id does not matter)
+// with a code of its own, while an import of another model goes through.
+func TestImportModelIsNotBlockedByAnAdminScanAndOnlyConflictsWithTheSameModel(t *testing.T) {
+	e := newEnv(t)
+	v, err := e.store.Create(e.admin, newInput("import-model-5"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.RequestScan(e.admin, artifactregistry.ScanInput{RegistryID: v.ID}); err != nil {
+		t.Fatal(err)
+	}
+	first, err := e.store.ImportModel(e.admin, artifactregistry.ImportModelInput{RegistryID: v.ID, ModelID: "org/model"})
+	if err != nil || first.State != artifactregistry.ScanPending {
+		t.Fatalf("ImportModel() during an admin scan = %+v, %v, want a pending scan", first, err)
+	}
+	_, err = e.store.ImportModel(e.admin, artifactregistry.ImportModelInput{RegistryID: v.ID, ModelID: "ORG/Model"})
+	var coded *errcode.Error
+	if !errors.As(err, &coded) || coded.Code() != "artifact-registry-scan_create_conflict" {
+		t.Fatalf("second ImportModel() of the same model = %v, want artifact-registry-scan_create_conflict", err)
+	}
+	if _, err := e.store.ImportModel(e.admin, artifactregistry.ImportModelInput{RegistryID: v.ID, ModelID: "org/other"}); err != nil {
+		t.Fatalf("ImportModel() of another model = %v, want it to go through", err)
+	}
+	if _, err := e.store.RequestScan(e.admin, artifactregistry.ScanInput{RegistryID: v.ID}); err == nil {
+		t.Error("a second scan of the whole registry is a conflict")
 	}
 }
 

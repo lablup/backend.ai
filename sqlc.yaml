@@ -49,10 +49,12 @@ sql:
           - {column: artifact_registries.credential_id, go_type: &credential_id_ptr {import: github.com/lablup/backend.ai/internal/domain/entity, type: CredentialID, pointer: true}}
           - {column: artifact_registries.id, go_type: &artifact_registry_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: ArtifactRegistryID}}
           - {column: artifact_registry_scans.artifact_registry_id, go_type: *artifact_registry_id}
+          - {column: artifact_registry_scans.credential_id, go_type: *credential_id_ptr}
+          - {column: artifact_registry_scans.target_vfolder_id, go_type: &v_folder_id_ptr {import: github.com/lablup/backend.ai/internal/domain/entity, type: VFolderID, pointer: true}}
           - {column: artifact_revisions.artifact_id, go_type: &artifact_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: ArtifactID}}
           - {column: artifact_revisions.import_credential_id, go_type: *credential_id_ptr}
           - {column: artifact_revisions.storage_namespace_id, go_type: &storage_namespace_id_ptr {import: github.com/lablup/backend.ai/internal/domain/entity, type: StorageNamespaceID, pointer: true}}
-          - {column: artifact_revisions.target_vfolder_id, go_type: &v_folder_id_ptr {import: github.com/lablup/backend.ai/internal/domain/entity, type: VFolderID, pointer: true}}
+          - {column: artifact_revisions.target_vfolder_id, go_type: *v_folder_id_ptr}
           - {column: artifact_storages.credential_id, go_type: *credential_id_ptr}
           - {column: artifact_storages.id, go_type: &artifact_storage_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: ArtifactStorageID}}
           - {column: artifacts.id, go_type: *artifact_id}

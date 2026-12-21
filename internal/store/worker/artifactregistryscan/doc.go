@@ -4,5 +4,7 @@
 //
 // A scan runs as a storage operation, registered in runtime_objects under
 // artifactregistry.ScanObjectID when the scan begins. finish_scan reads its observation and
-// upserts the artifacts and the revisions the scan found.
+// upserts the artifacts and the revisions the scan found. A scan that imports a model also
+// requests the import of its revision with the credential of the scan, and settles on the
+// revision.
 package workerartifactregistryscan

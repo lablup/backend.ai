@@ -189,6 +189,25 @@ func (h *Handler) ScanArtifactRegistry(ctx context.Context, req gen.ScanArtifact
 	return gen.ScanArtifactRegistry202JSONResponse(scanResponse(v)), nil
 }
 
+// ImportArtifactModel requests the import of one model of an artifact registry.
+func (h *Handler) ImportArtifactModel(ctx context.Context, req gen.ImportArtifactModelRequestObject) (gen.ImportArtifactModelResponseObject, error) {
+	b := req.Body
+	in := artifactregistry.ImportModelInput{RegistryID: registryID(req.ArtifactRegistryId), ModelID: b.ModelId, Revision: b.Revision}
+	if b.CredentialId != nil {
+		id := entity.NewID[entity.CredentialKind](*b.CredentialId)
+		in.CredentialID = &id
+	}
+	if b.TargetVfolderId != nil {
+		id := entity.NewID[entity.VFolderKind](*b.TargetVfolderId)
+		in.TargetVFolderID = &id
+	}
+	v, err := h.ops.ImportModel(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.ImportArtifactModel202JSONResponse(scanResponse(v)), nil
+}
+
 // GetArtifactRegistryScan reads one scan.
 func (h *Handler) GetArtifactRegistryScan(ctx context.Context, req gen.GetArtifactRegistryScanRequestObject) (gen.GetArtifactRegistryScanResponseObject, error) {
 	v, err := h.ops.GetScan(ctx, entity.NewFieldID[entity.ArtifactRegistryScanKind](req.ScanId))
@@ -301,6 +320,10 @@ func scanResponse(v artifactregistry.Scan) gen.ArtifactRegistryScan {
 	}
 	for i, m := range v.Options.Models {
 		out.Models[i] = gen.ArtifactScanModel{ModelId: m.ModelID, Revision: m.Revision}
+	}
+	if v.ArtifactRevisionID != nil {
+		id := v.ArtifactRevisionID.UUID()
+		out.ArtifactRevisionId = &id
 	}
 	return out
 }

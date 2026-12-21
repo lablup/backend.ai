@@ -91,6 +91,23 @@ func artifactRegistryScanNode(v artifactregistry.Scan) *gen.ArtifactRegistryScan
 	for i, m := range v.Options.Models {
 		out.Models[i] = &gen.ArtifactScanModel{ModelID: m.ModelID, Revision: m.Revision}
 	}
+	if v.ArtifactRevisionID != nil {
+		id := v.ArtifactRevisionID.UUID()
+		out.ArtifactRevisionID = &id
+	}
+	return out
+}
+
+func artifactModelImportInput(id uuid.UUID, in gen.ImportArtifactModelInput) artifactregistry.ImportModelInput {
+	out := artifactregistry.ImportModelInput{RegistryID: artifactRegistryID(id), ModelID: in.ModelID, Revision: in.Revision}
+	if in.CredentialID != nil {
+		c := entity.NewID[entity.CredentialKind](*in.CredentialID)
+		out.CredentialID = &c
+	}
+	if in.TargetVfolderID != nil {
+		v := entity.NewID[entity.VFolderKind](*in.TargetVfolderID)
+		out.TargetVFolderID = &v
+	}
 	return out
 }
 

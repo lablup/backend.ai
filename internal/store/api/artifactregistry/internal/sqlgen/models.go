@@ -22,11 +22,16 @@ type ArtifactRegistry struct {
 }
 
 type ArtifactRegistryScan struct {
-	ID                 uuid.UUID
-	ArtifactRegistryID entity.ArtifactRegistryID
-	Options            []byte
-	DesiredState       pgtype.Text
-	State              string
-	CreatedAt          pgtype.Timestamptz
-	UpdatedAt          pgtype.Timestamptz
+	ID                     uuid.UUID
+	ArtifactRegistryID     entity.ArtifactRegistryID
+	Options                []byte
+	DesiredState           pgtype.Text
+	State                  string
+	CreatedAt              pgtype.Timestamptz
+	UpdatedAt              pgtype.Timestamptz
+	CredentialID           *entity.CredentialID
+	ImportRequested        bool
+	TargetVfolderRequested bool
+	TargetVfolderID        *entity.VFolderID
+	ArtifactRevisionID     uuid.NullUUID
 }

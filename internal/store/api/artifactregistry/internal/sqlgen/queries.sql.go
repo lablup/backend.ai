@@ -50,18 +50,27 @@ func (q *Queries) CreateArtifactRegistry(ctx context.Context, db DBTX, arg Creat
 }
 
 const createArtifactRegistryScan = `-- name: CreateArtifactRegistryScan :one
-INSERT INTO artifact_registry_scans (artifact_registry_id, options, desired_state, state)
-VALUES ($1, $2::jsonb, 'succeeded', 'pending')
-RETURNING id, artifact_registry_id, options, desired_state, state, created_at, updated_at
+INSERT INTO artifact_registry_scans (artifact_registry_id, options, credential_id, import_requested, target_vfolder_requested, target_vfolder_id, desired_state, state)
+VALUES ($1, $2::jsonb, $3, $4::boolean, $5::uuid IS NOT NULL, $5, 'succeeded', 'pending')
+RETURNING id, artifact_registry_id, options, desired_state, state, created_at, updated_at, credential_id, import_requested, target_vfolder_requested, target_vfolder_id, artifact_revision_id
 `
 
 type CreateArtifactRegistryScanParams struct {
 	ArtifactRegistryID entity.ArtifactRegistryID
 	Options            []byte
+	CredentialID       *entity.CredentialID
+	ImportRequested    bool
+	TargetVfolderID    *entity.VFolderID
 }
 
 func (q *Queries) CreateArtifactRegistryScan(ctx context.Context, db DBTX, arg CreateArtifactRegistryScanParams) (ArtifactRegistryScan, error) {
-	row := db.QueryRow(ctx, createArtifactRegistryScan, arg.ArtifactRegistryID, arg.Options)
+	row := db.QueryRow(ctx, createArtifactRegistryScan,
+		arg.ArtifactRegistryID,
+		arg.Options,
+		arg.CredentialID,
+		arg.ImportRequested,
+		arg.TargetVfolderID,
+	)
 	var i ArtifactRegistryScan
 	err := row.Scan(
 		&i.ID,
@@ -71,6 +80,11 @@ func (q *Queries) CreateArtifactRegistryScan(ctx context.Context, db DBTX, arg C
 		&i.State,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CredentialID,
+		&i.ImportRequested,
+		&i.TargetVfolderRequested,
+		&i.TargetVfolderID,
+		&i.ArtifactRevisionID,
 	)
 	return i, err
 }
@@ -111,7 +125,7 @@ func (q *Queries) GetArtifactRegistry(ctx context.Context, db DBTX, id entity.Ar
 }
 
 const getArtifactRegistryScan = `-- name: GetArtifactRegistryScan :one
-SELECT id, artifact_registry_id, options, desired_state, state, created_at, updated_at
+SELECT id, artifact_registry_id, options, desired_state, state, created_at, updated_at, credential_id, import_requested, target_vfolder_requested, target_vfolder_id, artifact_revision_id
 FROM artifact_registry_scans
 WHERE id = $1
 `
@@ -127,6 +141,11 @@ func (q *Queries) GetArtifactRegistryScan(ctx context.Context, db DBTX, id uuid.
 		&i.State,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CredentialID,
+		&i.ImportRequested,
+		&i.TargetVfolderRequested,
+		&i.TargetVfolderID,
+		&i.ArtifactRevisionID,
 	)
 	return i, err
 }
@@ -153,13 +172,35 @@ func (q *Queries) GetCredentialType(ctx context.Context, db DBTX, id entity.Cred
 	return i, err
 }
 
-const hasActiveScan = `-- name: HasActiveScan :one
+const hasActiveModelImport = `-- name: HasActiveModelImport :one
 SELECT EXISTS (
     SELECT 1 FROM artifact_registry_scans
-    WHERE artifact_registry_id = $1 AND state IN ('pending', 'running')
+    WHERE artifact_registry_id = $1 AND state IN ('pending', 'running') AND import_requested
+        AND lower((options -> 'models' -> 0) ->> 'model_id') = lower($2::text)
 ) AS active
 `
 
+type HasActiveModelImportParams struct {
+	ArtifactRegistryID entity.ArtifactRegistryID
+	ModelID            string
+}
+
+// An import of the model of the registry that has not finished, the model id without regard to case.
+func (q *Queries) HasActiveModelImport(ctx context.Context, db DBTX, arg HasActiveModelImportParams) (bool, error) {
+	row := db.QueryRow(ctx, hasActiveModelImport, arg.ArtifactRegistryID, arg.ModelID)
+	var active bool
+	err := row.Scan(&active)
+	return active, err
+}
+
+const hasActiveScan = `-- name: HasActiveScan :one
+SELECT EXISTS (
+    SELECT 1 FROM artifact_registry_scans
+    WHERE artifact_registry_id = $1 AND state IN ('pending', 'running') AND NOT import_requested
+) AS active
+`
+
+// A scan of the registry that does not import and has not finished.
 func (q *Queries) HasActiveScan(ctx context.Context, db DBTX, artifactRegistryID entity.ArtifactRegistryID) (bool, error) {
 	row := db.QueryRow(ctx, hasActiveScan, artifactRegistryID)
 	var active bool

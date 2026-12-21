@@ -303,18 +303,21 @@ func (s *Store) requestImport(ctx context.Context, tx pgx.Tx, cur artifactrevisi
 	if in.StoragePrefix != nil {
 		p.StoragePrefix = pgtype.Text{String: *in.StoragePrefix, Valid: true}
 	}
-	if in.TargetVFolderID != nil {
-		p.TargetVfolderID = in.TargetVFolderID
-	} else {
+	var defaultNS *entity.StorageNamespaceID
+	if in.TargetVFolderID == nil {
 		ns, found, err := db.Optional(s.q.GetDefaultStorageNamespace(ctx, tx))
 		if err != nil {
 			return applied{}, db.TranslateError(err, artifactrevision.Type(), errcode.Update)
 		}
-		if !found {
-			return applied{}, artifactrevision.NoStorageError()
+		if found {
+			defaultNS = &ns
 		}
-		p.StorageNamespaceID = &ns
 	}
+	place, err := artifactrevision.PlaceImport(in.TargetVFolderID != nil, in.TargetVFolderID, defaultNS)
+	if err != nil {
+		return applied{}, err
+	}
+	p.TargetVfolderID, p.StorageNamespaceID = place.VFolderID, place.StorageNamespaceID
 	got, err := s.q.RequestImport(ctx, tx, p)
 	if err != nil {
 		return applied{}, db.TranslateError(err, artifactrevision.Type(), errcode.Update)

@@ -967,6 +967,29 @@ func (ec *executionContext) fieldContext_ArtifactRegistryScan_state(_ context.Co
 	return graphql.NewScalarFieldContext("ArtifactRegistryScan", field, false, false, "ArtifactRegistryScanState")
 }
 
+func (ec *executionContext) _ArtifactRegistryScan_artifactRevisionId(ctx context.Context, field graphql.CollectedField, obj *ArtifactRegistryScan) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ArtifactRegistryScan_artifactRevisionId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ArtifactRevisionID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *uuid.UUID) graphql.Marshaler {
+			return ec.marshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ArtifactRegistryScan_artifactRevisionId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ArtifactRegistryScan", field, false, false, "UUID")
+}
+
 func (ec *executionContext) _ArtifactRegistryScan_createdAt(ctx context.Context, field graphql.CollectedField, obj *ArtifactRegistryScan) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -1962,6 +1985,69 @@ func UnmarshalCreateArtifactRegistryInput(ctx context.Context, raw any) (CreateA
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputImportArtifactModelInput(ctx context.Context, obj any) (ImportArtifactModelInput, error) {
+	var it ImportArtifactModelInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"modelId", "revision", "credentialId", "targetVfolderId"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "modelId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("modelId"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ModelID = data
+		case "revision":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("revision"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Revision = data
+		case "credentialId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("credentialId"))
+			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.CredentialID = data
+		case "targetVfolderId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("targetVfolderId"))
+			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.TargetVfolderID = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalImportArtifactModelInput unmarshals raw into the ImportArtifactModelInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalImportArtifactModelInput(ctx context.Context, raw any) (ImportArtifactModelInput, error) {
+	var out ImportArtifactModelInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "ImportArtifactModelInput", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputPartialBulkPurgeArtifactRegistryInput(ctx context.Context, obj any) (PartialBulkPurgeArtifactRegistryInput, error) {
 	var it PartialBulkPurgeArtifactRegistryInput
 	if obj == nil {
@@ -2574,6 +2660,11 @@ func (ec *executionContext) _ArtifactRegistryScan(ctx context.Context, sel ast.S
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "artifactRevisionId":
+			out.Values[i] = ec._ArtifactRegistryScan_artifactRevisionId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
 		case "createdAt":
 			out.Values[i] = ec._ArtifactRegistryScan_createdAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -2964,6 +3055,11 @@ func (ec *executionContext) unmarshalNArtifactScanModelInput2ᚖgithubᚗcomᚋl
 
 func (ec *executionContext) unmarshalNCreateArtifactRegistryInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐCreateArtifactRegistryInput(ctx context.Context, v any) (CreateArtifactRegistryInput, error) {
 	res, err := ec.unmarshalInputCreateArtifactRegistryInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNImportArtifactModelInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐImportArtifactModelInput(ctx context.Context, v any) (ImportArtifactModelInput, error) {
+	res, err := ec.unmarshalInputImportArtifactModelInput(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 

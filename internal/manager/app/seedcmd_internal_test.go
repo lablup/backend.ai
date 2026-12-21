@@ -10,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/permission"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/rolepreset"
 )
 
@@ -76,6 +77,31 @@ func TestRolePresetSeedFilesOfTheRepositoryAreValid(t *testing.T) {
 	if over == "" {
 		t.Error("no preset has more permissions than one request takes")
 	}
+}
+
+// The role of a user gives the user every operation on a credential, so a user makes the
+// credential of its own scope (createCredential with its user id) and reads it back.
+func TestUserOwnerSeedGivesEveryOperationOnACredential(t *testing.T) {
+	presets, err := readRolePresetSeeds(repoRolePresetSeeds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, in := range presets {
+		if in.Name != "user_owner" {
+			continue
+		}
+		var got []rbac.Permission
+		for _, p := range in.Permissions {
+			if p.EntityType == "credential" {
+				got = append(got, p.Bit)
+			}
+		}
+		if len(got) != len(permission.Bits()) {
+			t.Fatalf("user_owner credential bits = %v, want %v", got, permission.Bits())
+		}
+		return
+	}
+	t.Fatal("no user_owner preset")
 }
 
 func toPermissionItems(in []rolepreset.PermissionItem) []permission.Item {

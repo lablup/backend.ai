@@ -37,6 +37,7 @@ func TestEveryPathOfTheTagsIsRouted(t *testing.T) {
 		{"PATCH", "/v2/artifact-registries/" + id},
 		{"POST", "/v2/artifact-registries/" + id + "/purge"},
 		{"POST", "/v2/artifact-registries/" + id + "/scan"},
+		{"POST", "/v2/artifact-registries/" + id + "/import-model"},
 		{"GET", "/v2/artifact-registry-scans/" + id},
 		{"POST", "/v2/artifacts/search"},
 		{"POST", "/v2/artifacts/aggregate"},

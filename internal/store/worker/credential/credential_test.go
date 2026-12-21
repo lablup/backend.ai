@@ -157,3 +157,42 @@ func TestACredentialAnImportNamesWaits(t *testing.T) {
 		t.Fatalf("Purge after the import let go = %+v, %v, want it purged", res, err)
 	}
 }
+
+// A credential a scan that imports a model names waits for the purge until the scan lets go.
+func TestACredentialAScanNamesWaits(t *testing.T) {
+	pool := dbtest.New(t)
+	store, err := workercredential.New(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
+
+	var cred, registry uuid.UUID
+	if err := pool.QueryRow(ctx, `INSERT INTO credentials (name, type, settings, secret, state, desired_state) VALUES ('by-scan', 'token', '{}', 'x', 'purging', 'purged') RETURNING id`).Scan(&cred); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO artifact_registries (name, type, url) VALUES ('hf', 'huggingface', 'https://huggingface.co') RETURNING id`).Scan(&registry); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO artifact_registry_scans (artifact_registry_id, options, credential_id, import_requested, desired_state, state)
+		VALUES ($1, '{}', $2, true, 'succeeded', 'pending')`, registry, cred); err != nil {
+		t.Fatal(err)
+	}
+	ids := []entity.CredentialID{entity.NewID[entity.CredentialKind](cred)}
+
+	cands, err := store.PurgeCandidates(ctx, hour, hour, limit)
+	if err != nil || len(cands) != 0 {
+		t.Fatalf("PurgeCandidates = %v, %v, want none while a scan names the credential", cands, err)
+	}
+	res, err := store.Purge(ctx, ids)
+	if err != nil || len(res.Purged) != 0 || len(res.WithChildren) != 1 {
+		t.Fatalf("Purge = %+v, %v, want it waiting", res, err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE artifact_registry_scans SET credential_id = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	res, err = store.Purge(ctx, ids)
+	if err != nil || len(res.Purged) != 1 || len(res.WithChildren) != 0 {
+		t.Fatalf("Purge after the scan let go = %+v, %v, want it purged", res, err)
+	}
+}

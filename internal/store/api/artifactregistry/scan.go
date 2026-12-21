@@ -57,6 +57,7 @@ func scanColumns() []schema.AnyCol {
 	return []schema.AnyCol{
 		schema.ArtifactRegistryScansID, schema.ArtifactRegistryScansArtifactRegistryID, schema.ArtifactRegistryScansOptions,
 		schema.ArtifactRegistryScansDesiredState, schema.ArtifactRegistryScansState,
+		schema.ArtifactRegistryScansArtifactRevisionID,
 		schema.ArtifactRegistryScansCreatedAt, schema.ArtifactRegistryScansUpdatedAt,
 	}
 }
@@ -70,10 +71,11 @@ func (scanScanner) Scan(r search.Row) (artifactregistry.Scan, error) {
 	var opts []byte
 	var desired *string
 	var state string
-	if err := r.Scan(&id, &v.RegistryID, &opts, &desired, &state, &v.CreatedAt, &v.UpdatedAt); err != nil {
+	var revision *uuid.UUID
+	if err := r.Scan(&id, &v.RegistryID, &opts, &desired, &state, &revision, &v.CreatedAt, &v.UpdatedAt); err != nil {
 		return artifactregistry.Scan{}, err
 	}
-	return finishScan(v, scanRaw{id: id, opts: opts, desired: desired, state: state})
+	return finishScan(v, scanRaw{id: id, opts: opts, desired: desired, state: state, revision: revision})
 }
 
 // scanRaw is the columns of a scan row that need conversion.
@@ -82,6 +84,8 @@ type scanRaw struct {
 	opts    []byte
 	desired *string
 	state   string
+	// revision is the artifact_revision_id column.
+	revision *uuid.UUID
 }
 
 func finishScan(v artifactregistry.Scan, raw scanRaw) (artifactregistry.Scan, error) {
@@ -96,6 +100,10 @@ func finishScan(v artifactregistry.Scan, raw scanRaw) (artifactregistry.Scan, er
 		v.DesiredState = artifactregistry.ScanDesiredState(*desired)
 	}
 	v.State = artifactregistry.ScanState(state)
+	if raw.revision != nil {
+		id := entity.NewFieldID[entity.ArtifactRevisionKind](*raw.revision)
+		v.ArtifactRevisionID = &id
+	}
 	return v, nil
 }
 
@@ -104,11 +112,15 @@ func toScan(r sqlgen.ArtifactRegistryScan) (artifactregistry.Scan, error) {
 	if r.DesiredState.Valid {
 		desired = &r.DesiredState.String
 	}
+	var revision *uuid.UUID
+	if r.ArtifactRevisionID.Valid {
+		revision = &r.ArtifactRevisionID.UUID
+	}
 	return finishScan(artifactregistry.Scan{
 		RegistryID: r.ArtifactRegistryID,
 		CreatedAt:  r.CreatedAt.Time,
 		UpdatedAt:  r.UpdatedAt.Time,
-	}, scanRaw{id: r.ID, opts: r.Options, desired: desired, state: r.State})
+	}, scanRaw{id: r.ID, opts: r.Options, desired: desired, state: r.State, revision: revision})
 }
 
 // RequestScan adds a scan request to a registry: a scan row in the state pending with the
@@ -133,7 +145,23 @@ type scanWrite struct {
 }
 
 func (w scanWrite) Requirement() rbac.Requirement {
-	return rbac.SingleRequirement{Op: artifactregistry.ScanOperation(), ID: w.in.RegistryID.Runtime()}
+	op := artifactregistry.ScanOperation()
+	if w.in.Import {
+		op = artifactregistry.ImportModelOperation()
+	}
+	return rbac.SingleRequirement{Op: op, ID: w.in.RegistryID.Runtime()}
+}
+
+// References is the READ of the credential and the UPDATE of the vfolder an import names.
+func (w scanWrite) References() []rbac.Requirement {
+	var refs []rbac.Requirement
+	if c := w.in.CredentialID; c != nil {
+		refs = append(refs, rbac.SingleRequirement{Op: artifactregistry.ReadCredentialOperation(), ID: c.Runtime()})
+	}
+	if v := w.in.TargetVFolderID; v != nil {
+		refs = append(refs, rbac.SingleRequirement{Op: artifactregistry.UpdateVFolderOperation(), ID: v.Runtime()})
+	}
+	return refs
 }
 
 func (w scanWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (artifactregistry.Scan, error) {
@@ -148,12 +176,28 @@ func (w scanWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (ar
 	if !s.exts.Enabled(entityext.Name(reg.Type)) {
 		return artifactregistry.Scan{}, artifactregistry.ScanConflict("the artifact registry type " + reg.Type + " is disabled")
 	}
-	active, err := s.q.HasActiveScan(ctx, tx, w.in.RegistryID)
-	if err != nil {
-		return artifactregistry.Scan{}, db.TranslateError(err, artifactregistry.Type(), errcode.Update)
+	if w.in.Import {
+		model := w.in.Options.Models[0].ModelID
+		active, err := s.q.HasActiveModelImport(ctx, tx, sqlgen.HasActiveModelImportParams{ArtifactRegistryID: w.in.RegistryID, ModelID: model})
+		if err != nil {
+			return artifactregistry.Scan{}, db.TranslateError(err, artifactregistry.Type(), errcode.Update)
+		}
+		if active {
+			return artifactregistry.Scan{}, artifactregistry.ModelImportConflict(model)
+		}
+	} else {
+		active, err := s.q.HasActiveScan(ctx, tx, w.in.RegistryID)
+		if err != nil {
+			return artifactregistry.Scan{}, db.TranslateError(err, artifactregistry.Type(), errcode.Update)
+		}
+		if active {
+			return artifactregistry.Scan{}, artifactregistry.ScanConflict("the artifact registry has a scan that has not finished")
+		}
 	}
-	if active {
-		return artifactregistry.Scan{}, artifactregistry.ScanConflict("the artifact registry has a scan that has not finished")
+	if w.in.CredentialID != nil {
+		if err := s.checkCredential(ctx, tx, credentialCheck{op: errcode.Update, typ: reg.Type, id: w.in.CredentialID}); err != nil {
+			return artifactregistry.Scan{}, err
+		}
 	}
 	opts, err := json.Marshal(w.in.Options)
 	if err != nil {
@@ -161,6 +205,7 @@ func (w scanWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (ar
 	}
 	created, err := s.q.CreateArtifactRegistryScan(ctx, tx, sqlgen.CreateArtifactRegistryScanParams{
 		ArtifactRegistryID: w.in.RegistryID, Options: opts,
+		CredentialID: w.in.CredentialID, ImportRequested: w.in.Import, TargetVfolderID: w.in.TargetVFolderID,
 	})
 	if err != nil {
 		return artifactregistry.Scan{}, db.TranslateError(err, artifactregistry.Type(), errcode.Update)
@@ -179,6 +224,16 @@ func (w scanWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (ar
 		Target: target, From: lifecycle.NoRequest, To: lifecycle.DesiredState(artifactregistry.ScanDesiredSucceeded),
 	})
 	return v, err
+}
+
+// ImportModel requests the import of one model: a scan of the model that carries the import,
+// answered as the scan. The worker reads the model with the credential named, else the one of
+// the registry, adds the artifact and the revision, and requests the import of the revision
+// when it is scanned and has no request. The gate is the READ of the registry, the READ of the
+// credential and, for a vfolder, its UPDATE; the artifact is made by the worker, so no
+// permission of the artifact is asked. The conflicts are those of RequestScan.
+func (s *Store) ImportModel(ctx context.Context, in artifactregistry.ImportModelInput) (artifactregistry.Scan, error) {
+	return s.RequestScan(ctx, in.Scan())
 }
 
 // GetScan reads one scan under the READ of its registry, from the primary. A scan that does

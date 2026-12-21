@@ -17,6 +17,7 @@ items:
       auto_generated_file:              [read, update, create, soft_delete, hard_delete]
       client_ip_masking_policy:         []
       container_registry_namespace:     [read]
+      credential:                       [read, update, create, soft_delete, hard_delete]
       deployment:                       [read, update, create, soft_delete, hard_delete]
       deployment_preset:                []
       domain:                           [read]

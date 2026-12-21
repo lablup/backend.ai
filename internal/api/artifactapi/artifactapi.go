@@ -36,6 +36,7 @@ type RegistryOps interface {
 	GlobalAggregate(ctx context.Context, in artifactregistry.AggregateInput) (query.AggregateResult, error)
 	Types(ctx context.Context) ([]artifactregistry.TypeInfo, error)
 	RequestScan(ctx context.Context, in artifactregistry.ScanInput) (artifactregistry.Scan, error)
+	ImportModel(ctx context.Context, in artifactregistry.ImportModelInput) (artifactregistry.Scan, error)
 	GetScan(ctx context.Context, id entity.ArtifactRegistryScanID) (artifactregistry.Scan, error)
 	BulkGetScans(ctx context.Context, ids []entity.ArtifactRegistryScanID) (query.Partial[entity.ArtifactRegistryScanID, artifactregistry.Scan], error)
 	ListScans(ctx context.Context, in artifactregistry.ScanListInput) (query.Partial[entity.ArtifactRegistryID, artifactregistry.ScanList], error)

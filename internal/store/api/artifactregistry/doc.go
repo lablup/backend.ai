@@ -18,6 +18,8 @@
 //   - GlobalAggregate computes the registries in total and by group with the gate and the
 //     filter of GlobalSearch.
 //   - RequestScan adds a scan row, a field of the registry, and wakes the scan Machine.
+//     ImportModel is the same scan for one model with a credential and a vfolder, under the READ
+//     of the registry; the worker requests the import of the revision it finds.
 //     ListScans reads the scans under several registries, GetScans reads scans by id.
 //   - Types lists the entity extensions of the registry type.
 //

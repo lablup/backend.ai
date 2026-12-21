@@ -43,19 +43,28 @@ WHERE id = @id
 FOR KEY SHARE;
 
 -- name: CreateArtifactRegistryScan :one
-INSERT INTO artifact_registry_scans (artifact_registry_id, options, desired_state, state)
-VALUES (@artifact_registry_id, @options::jsonb, 'succeeded', 'pending')
-RETURNING id, artifact_registry_id, options, desired_state, state, created_at, updated_at;
+INSERT INTO artifact_registry_scans (artifact_registry_id, options, credential_id, import_requested, target_vfolder_requested, target_vfolder_id, desired_state, state)
+VALUES (@artifact_registry_id, @options::jsonb, sqlc.narg(credential_id), @import_requested::boolean, sqlc.narg(target_vfolder_id)::uuid IS NOT NULL, sqlc.narg(target_vfolder_id), 'succeeded', 'pending')
+RETURNING id, artifact_registry_id, options, desired_state, state, created_at, updated_at, credential_id, import_requested, target_vfolder_requested, target_vfolder_id, artifact_revision_id;
 
 -- name: GetArtifactRegistryScan :one
-SELECT id, artifact_registry_id, options, desired_state, state, created_at, updated_at
+SELECT id, artifact_registry_id, options, desired_state, state, created_at, updated_at, credential_id, import_requested, target_vfolder_requested, target_vfolder_id, artifact_revision_id
 FROM artifact_registry_scans
 WHERE id = @id;
 
 -- name: HasActiveScan :one
+-- A scan of the registry that does not import and has not finished.
 SELECT EXISTS (
     SELECT 1 FROM artifact_registry_scans
-    WHERE artifact_registry_id = @artifact_registry_id AND state IN ('pending', 'running')
+    WHERE artifact_registry_id = @artifact_registry_id AND state IN ('pending', 'running') AND NOT import_requested
+) AS active;
+
+-- name: HasActiveModelImport :one
+-- An import of the model of the registry that has not finished, the model id without regard to case.
+SELECT EXISTS (
+    SELECT 1 FROM artifact_registry_scans
+    WHERE artifact_registry_id = @artifact_registry_id AND state IN ('pending', 'running') AND import_requested
+        AND lower((options -> 'models' -> 0) ->> 'model_id') = lower(@model_id::text)
 ) AS active;
 
 -- name: ListScanOwners :many

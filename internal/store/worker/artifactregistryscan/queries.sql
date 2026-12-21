@@ -101,7 +101,7 @@ RETURNING s.id;
 
 -- name: LockRunningScans :many
 -- The running scans of ids with their observation, locked until the end of the transaction.
-SELECT s.id, s.artifact_registry_id, EXTRACT(EPOCH FROM now() - s.updated_at)::float8 AS age_seconds, o.observed_state, o.observed, o.observed_at
+SELECT s.id, s.artifact_registry_id, s.options, s.credential_id, s.import_requested, s.target_vfolder_requested, s.target_vfolder_id, EXTRACT(EPOCH FROM now() - s.updated_at)::float8 AS age_seconds, o.observed_state, o.observed, o.observed_at
 FROM artifact_registry_scans s
 LEFT JOIN runtime_objects o ON o.external_kind = 'storage_operation' AND o.external_id = 'artifact-scan/' || s.id::text
 WHERE s.id = ANY(@ids::uuid[]) AND s.state = 'running' AND s.desired_state = 'succeeded'
@@ -109,13 +109,16 @@ ORDER BY s.id
 FOR UPDATE OF s;
 
 -- name: SettleScan :exec
+-- A settled scan lets go of the credential it named and keeps the revision it imported.
 UPDATE artifact_registry_scans
-SET state = @state::text, desired_state = NULL, updated_at = now()
+SET state = @state::text, desired_state = NULL, credential_id = NULL,
+    artifact_revision_id = COALESCE(sqlc.narg(artifact_revision_id)::uuid, artifact_revision_id), updated_at = now()
 WHERE id = @id AND state = 'running' AND desired_state = 'succeeded';
 
 -- name: ListScanRequests :many
 -- What a scan request to the storage proxy carries.
-SELECT s.id, s.options, r.id AS registry_id, r.type, r.url, r.settings, r.credential_id
+-- The credential the scan names reads in place of the one of the registry.
+SELECT s.id, s.options, r.id AS registry_id, r.type, r.url, r.settings, r.credential_id, s.credential_id AS scan_credential_id
 FROM artifact_registry_scans s
 JOIN artifact_registries r ON r.id = s.artifact_registry_id
 WHERE s.id = ANY(@ids::uuid[]) AND s.state = 'running'
@@ -139,7 +142,7 @@ VALUES (@artifact_id, @version, sqlc.narg(readme), sqlc.narg(size_bytes), sqlc.n
 ON CONFLICT (artifact_id, version) DO NOTHING
 RETURNING id;
 
--- name: UpdateScannedRevision :exec
+-- name: UpdateScannedRevision :one
 UPDATE artifact_revisions
 SET readme = sqlc.narg(readme),
     remote_state = sqlc.narg(remote_state),
@@ -148,4 +151,34 @@ SET readme = sqlc.narg(readme),
     size_bytes = CASE WHEN state = 'scanned' THEN sqlc.narg(size_bytes) ELSE size_bytes END,
     digest = CASE WHEN state = 'scanned' THEN sqlc.narg(digest) ELSE digest END,
     updated_at = now()
-WHERE artifact_id = @artifact_id AND version = @version;
+WHERE artifact_id = @artifact_id AND version = @version
+RETURNING id;
+
+-- name: LockRevisionToImport :one
+-- The revision a scan imports with the state of its artifact, locked until the end of the
+-- transaction.
+SELECT r.id, r.state, r.desired_state, a.state AS artifact_state
+FROM artifact_revisions r
+JOIN artifacts a ON a.id = r.artifact_id
+WHERE r.id = @id
+FOR UPDATE OF r;
+
+-- name: GetDefaultStorageNamespace :one
+SELECT n.id
+FROM storage_namespaces n
+JOIN artifact_storages s ON s.id = n.artifact_storage_id
+WHERE s.is_default
+ORDER BY n.namespace, n.id
+LIMIT 1;
+
+-- name: RequestModelImport :exec
+UPDATE artifact_revisions
+SET import_id = @import_id::uuid,
+    target_vfolder_id = sqlc.narg(target_vfolder_id),
+    storage_namespace_id = sqlc.narg(storage_namespace_id),
+    storage_prefix = NULL,
+    import_credential_id = sqlc.narg(import_credential_id),
+    desired_state = 'available',
+    state = 'scanned',
+    updated_at = now()
+WHERE id = @id;

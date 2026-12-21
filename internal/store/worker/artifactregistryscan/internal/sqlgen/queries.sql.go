@@ -238,6 +238,22 @@ func (q *Queries) FinishScanCandidates(ctx context.Context, db DBTX, arg FinishS
 	return items, nil
 }
 
+const getDefaultStorageNamespace = `-- name: GetDefaultStorageNamespace :one
+SELECT n.id
+FROM storage_namespaces n
+JOIN artifact_storages s ON s.id = n.artifact_storage_id
+WHERE s.is_default
+ORDER BY n.namespace, n.id
+LIMIT 1
+`
+
+func (q *Queries) GetDefaultStorageNamespace(ctx context.Context, db DBTX) (entity.StorageNamespaceID, error) {
+	row := db.QueryRow(ctx, getDefaultStorageNamespace)
+	var id entity.StorageNamespaceID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const insertArtifact = `-- name: InsertArtifact :one
 INSERT INTO artifacts (type, name, registry_id, source_registry_type, source_registry_id, description, readonly, extra, state, scanned_at)
 VALUES ($1, $2, $3, $4, $5, $6, true, $7::jsonb, 'ready', now())
@@ -307,7 +323,7 @@ func (q *Queries) InsertScannedRevision(ctx context.Context, db DBTX, arg Insert
 }
 
 const listScanRequests = `-- name: ListScanRequests :many
-SELECT s.id, s.options, r.id AS registry_id, r.type, r.url, r.settings, r.credential_id
+SELECT s.id, s.options, r.id AS registry_id, r.type, r.url, r.settings, r.credential_id, s.credential_id AS scan_credential_id
 FROM artifact_registry_scans s
 JOIN artifact_registries r ON r.id = s.artifact_registry_id
 WHERE s.id = ANY($1::uuid[]) AND s.state = 'running'
@@ -315,16 +331,18 @@ ORDER BY s.id
 `
 
 type ListScanRequestsRow struct {
-	ID           uuid.UUID
-	Options      []byte
-	RegistryID   entity.ArtifactRegistryID
-	Type         string
-	Url          string
-	Settings     []byte
-	CredentialID *entity.CredentialID
+	ID               uuid.UUID
+	Options          []byte
+	RegistryID       entity.ArtifactRegistryID
+	Type             string
+	Url              string
+	Settings         []byte
+	CredentialID     *entity.CredentialID
+	ScanCredentialID *entity.CredentialID
 }
 
 // What a scan request to the storage proxy carries.
+// The credential the scan names reads in place of the one of the registry.
 func (q *Queries) ListScanRequests(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListScanRequestsRow, error) {
 	rows, err := db.Query(ctx, listScanRequests, ids)
 	if err != nil {
@@ -342,6 +360,7 @@ func (q *Queries) ListScanRequests(ctx context.Context, db DBTX, ids []uuid.UUID
 			&i.Url,
 			&i.Settings,
 			&i.CredentialID,
+			&i.ScanCredentialID,
 		); err != nil {
 			return nil, err
 		}
@@ -353,8 +372,37 @@ func (q *Queries) ListScanRequests(ctx context.Context, db DBTX, ids []uuid.UUID
 	return items, nil
 }
 
+const lockRevisionToImport = `-- name: LockRevisionToImport :one
+SELECT r.id, r.state, r.desired_state, a.state AS artifact_state
+FROM artifact_revisions r
+JOIN artifacts a ON a.id = r.artifact_id
+WHERE r.id = $1
+FOR UPDATE OF r
+`
+
+type LockRevisionToImportRow struct {
+	ID            uuid.UUID
+	State         string
+	DesiredState  pgtype.Text
+	ArtifactState string
+}
+
+// The revision a scan imports with the state of its artifact, locked until the end of the
+// transaction.
+func (q *Queries) LockRevisionToImport(ctx context.Context, db DBTX, id uuid.UUID) (LockRevisionToImportRow, error) {
+	row := db.QueryRow(ctx, lockRevisionToImport, id)
+	var i LockRevisionToImportRow
+	err := row.Scan(
+		&i.ID,
+		&i.State,
+		&i.DesiredState,
+		&i.ArtifactState,
+	)
+	return i, err
+}
+
 const lockRunningScans = `-- name: LockRunningScans :many
-SELECT s.id, s.artifact_registry_id, EXTRACT(EPOCH FROM now() - s.updated_at)::float8 AS age_seconds, o.observed_state, o.observed, o.observed_at
+SELECT s.id, s.artifact_registry_id, s.options, s.credential_id, s.import_requested, s.target_vfolder_requested, s.target_vfolder_id, EXTRACT(EPOCH FROM now() - s.updated_at)::float8 AS age_seconds, o.observed_state, o.observed, o.observed_at
 FROM artifact_registry_scans s
 LEFT JOIN runtime_objects o ON o.external_kind = 'storage_operation' AND o.external_id = 'artifact-scan/' || s.id::text
 WHERE s.id = ANY($1::uuid[]) AND s.state = 'running' AND s.desired_state = 'succeeded'
@@ -363,12 +411,17 @@ FOR UPDATE OF s
 `
 
 type LockRunningScansRow struct {
-	ID                 uuid.UUID
-	ArtifactRegistryID entity.ArtifactRegistryID
-	AgeSeconds         float64
-	ObservedState      pgtype.Text
-	Observed           []byte
-	ObservedAt         pgtype.Timestamptz
+	ID                     uuid.UUID
+	ArtifactRegistryID     entity.ArtifactRegistryID
+	Options                []byte
+	CredentialID           *entity.CredentialID
+	ImportRequested        bool
+	TargetVfolderRequested bool
+	TargetVfolderID        *entity.VFolderID
+	AgeSeconds             float64
+	ObservedState          pgtype.Text
+	Observed               []byte
+	ObservedAt             pgtype.Timestamptz
 }
 
 // The running scans of ids with their observation, locked until the end of the transaction.
@@ -384,6 +437,11 @@ func (q *Queries) LockRunningScans(ctx context.Context, db DBTX, ids []uuid.UUID
 		if err := rows.Scan(
 			&i.ID,
 			&i.ArtifactRegistryID,
+			&i.Options,
+			&i.CredentialID,
+			&i.ImportRequested,
+			&i.TargetVfolderRequested,
+			&i.TargetVfolderID,
 			&i.AgeSeconds,
 			&i.ObservedState,
 			&i.Observed,
@@ -399,19 +457,54 @@ func (q *Queries) LockRunningScans(ctx context.Context, db DBTX, ids []uuid.UUID
 	return items, nil
 }
 
+const requestModelImport = `-- name: RequestModelImport :exec
+UPDATE artifact_revisions
+SET import_id = $1::uuid,
+    target_vfolder_id = $2,
+    storage_namespace_id = $3,
+    storage_prefix = NULL,
+    import_credential_id = $4,
+    desired_state = 'available',
+    state = 'scanned',
+    updated_at = now()
+WHERE id = $5
+`
+
+type RequestModelImportParams struct {
+	ImportID           uuid.UUID
+	TargetVfolderID    *entity.VFolderID
+	StorageNamespaceID *entity.StorageNamespaceID
+	ImportCredentialID *entity.CredentialID
+	ID                 uuid.UUID
+}
+
+func (q *Queries) RequestModelImport(ctx context.Context, db DBTX, arg RequestModelImportParams) error {
+	_, err := db.Exec(ctx, requestModelImport,
+		arg.ImportID,
+		arg.TargetVfolderID,
+		arg.StorageNamespaceID,
+		arg.ImportCredentialID,
+		arg.ID,
+	)
+	return err
+}
+
 const settleScan = `-- name: SettleScan :exec
 UPDATE artifact_registry_scans
-SET state = $1::text, desired_state = NULL, updated_at = now()
-WHERE id = $2 AND state = 'running' AND desired_state = 'succeeded'
+SET state = $1::text, desired_state = NULL, credential_id = NULL,
+    artifact_revision_id = COALESCE($2::uuid, artifact_revision_id), updated_at = now()
+WHERE id = $3 AND state = 'running' AND desired_state = 'succeeded'
 `
 
 type SettleScanParams struct {
-	State string
-	ID    uuid.UUID
+	State              string
+	ArtifactRevisionID uuid.NullUUID
+	ID                 uuid.UUID
 }
 
+// A settled scan lets go of the credential it named and keeps the revision it imported.
 func (q *Queries) SettleScan(ctx context.Context, db DBTX, arg SettleScanParams) error {
-	_, err := db.Exec(ctx, settleScan, arg.State, arg.ID)
+	_, err := db.Exec(ctx, settleScan, arg.State, arg.ArtifactRevisionID, arg.ID)
 	return err
 }
 
@@ -501,7 +594,7 @@ func (q *Queries) UpdateScannedArtifact(ctx context.Context, db DBTX, arg Update
 	return id, err
 }
 
-const updateScannedRevision = `-- name: UpdateScannedRevision :exec
+const updateScannedRevision = `-- name: UpdateScannedRevision :one
 UPDATE artifact_revisions
 SET readme = $1,
     remote_state = $2,
@@ -511,6 +604,7 @@ SET readme = $1,
     digest = CASE WHEN state = 'scanned' THEN $6 ELSE digest END,
     updated_at = now()
 WHERE artifact_id = $7 AND version = $8
+RETURNING id
 `
 
 type UpdateScannedRevisionParams struct {
@@ -524,8 +618,8 @@ type UpdateScannedRevisionParams struct {
 	Version         string
 }
 
-func (q *Queries) UpdateScannedRevision(ctx context.Context, db DBTX, arg UpdateScannedRevisionParams) error {
-	_, err := db.Exec(ctx, updateScannedRevision,
+func (q *Queries) UpdateScannedRevision(ctx context.Context, db DBTX, arg UpdateScannedRevisionParams) (uuid.UUID, error) {
+	row := db.QueryRow(ctx, updateScannedRevision,
 		arg.Readme,
 		arg.RemoteState,
 		arg.SourceCreatedAt,
@@ -535,5 +629,7 @@ func (q *Queries) UpdateScannedRevision(ctx context.Context, db DBTX, arg Update
 		arg.ArtifactID,
 		arg.Version,
 	)
-	return err
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }

@@ -58,6 +58,20 @@ func ScanOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "scan_artifact_registry", errcode.Update)}
 }
 
+// ImportModelOperation is the request of the import of one model: the READ of the registry,
+// not the UPDATE of a scan. The artifact is made by the worker.
+func ImportModelOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: operation(rbac.PermissionRead, "import_artifact_model", errcode.Update)}
+}
+
+// UpdateVFolderOperation is the UPDATE of the vfolder a model import names: the files go into it.
+func UpdateVFolderOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: rbac.Operation{
+		EntityType: entity.VFolderKind{}.Type(), Permission: rbac.PermissionUpdate,
+		ActionName: "import_model_into_vfolder", CodeOperation: errcode.Update,
+	}}
+}
+
 // ListScansOperation is the list of the scans under several registries: the READ of each.
 func ListScansOperation() rbac.BulkOp {
 	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "list_artifact_registry_scans", errcode.Search)}
