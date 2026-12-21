@@ -142,3 +142,9 @@ JOIN app_config_allow_list a ON a.definition_id = f.definition_id AND a.scope_ty
 WHERE d.name = ANY(@names::text[])
   AND f.scope_type = 'public' AND f.scope_id IS NULL
 ORDER BY d.name, a.rank, a.id;
+
+-- name: LockAppConfigAllowListItemByDefinitionScope :one
+SELECT id, definition_id, scope_type, rank, created_at, updated_at
+FROM app_config_allow_list
+WHERE definition_id = @definition_id AND scope_type = @scope_type
+FOR UPDATE;

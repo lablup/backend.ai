@@ -58,8 +58,10 @@ type seedProcess struct {
 // runSeed runs `manager seed apply [dir] [flags]` and returns the exit code. It runs outside the
 // server on the same flags as the server. For each file of <dir>/role_preset it makes the role
 // presets of the file the way the API does (rolepresetstore.Seed): a preset of that name is
-// made, or made equal to the file when it exists, so a second run changes nothing. The pass has
-// no acting user and runs as the worker.
+// made, or made equal to the file when it exists, so a second run changes nothing. Then it makes
+// the definitions of <dir>/app_config_definition and the allow list items of
+// <dir>/app_config_allow_list (a directory that is absent has none). The pass has no acting
+// user and runs as the worker.
 func runSeed(ctx context.Context, args []string, p seedProcess) int {
 	stdout, stderr := p.stdout, p.stderr
 	if len(args) == 0 || args[0] != "apply" {
@@ -105,6 +107,11 @@ func runSeed(ctx context.Context, args []string, p seedProcess) int {
 			return 1
 		}
 	}
+	appConfigs, err := readAppConfigSeeds(dir)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "seed: %v\n", err)
+		return 1
+	}
 	pools, err := db.OpenPools(ctx, c.postgres)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "seed: %v\n", err)
@@ -123,6 +130,10 @@ func runSeed(ctx context.Context, args []string, p seedProcess) int {
 			return 1
 		}
 		_, _ = fmt.Fprintf(stdout, "role_preset %s: %s\n", in.Name, seedOutcome(res))
+	}
+	if err := applyAppConfigSeeds(ctx, pools, appConfigs, stdout); err != nil {
+		_, _ = fmt.Fprintf(stderr, "seed: %v\n", err)
+		return 1
 	}
 	return 0
 }

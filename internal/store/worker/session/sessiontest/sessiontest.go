@@ -29,12 +29,18 @@ type Env struct {
 func New(t *testing.T, pool *pgxpool.Pool) *Env {
 	t.Helper()
 	e := &Env{
-		T: t, Pool: pool, Slot: uuid.Must(uuid.NewV7()),
+		T: t, Pool: pool,
 		GroupA: uuid.Must(uuid.NewV7()), GroupB: uuid.Must(uuid.NewV7()),
 		User: uuid.Must(uuid.NewV7()), Project: uuid.Must(uuid.NewV7()), Domain: uuid.Must(uuid.NewV7()),
 	}
+	// The migration 0073 made cpu as a required slot; the sessions of a test ask for the slots it names.
+	if _, err := pool.Exec(t.Context(), `UPDATE resource_slot_types SET required = false WHERE slot_name IN ('cpu', 'mem')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(t.Context(), `SELECT id FROM resource_slot_types WHERE slot_name = 'cpu'`).Scan(&e.Slot); err != nil {
+		t.Fatal(err)
+	}
 	e.Tx(func(tx pgx.Tx) {
-		e.Exec(tx, `INSERT INTO resource_slot_types (id, slot_name, slot_type) VALUES (@p1, 'cpu', 'count')`, pgx.NamedArgs{"p1": e.Slot})
 		e.Exec(tx, `INSERT INTO domains (id, name, state) VALUES (@p1, @p2, 'ready')`, pgx.NamedArgs{"p1": e.Domain, "p2": "d-" + e.Domain.String()})
 		policy := uuid.Must(uuid.NewV7())
 		e.Exec(tx, `INSERT INTO resource_policies (id, name, default_for_unspecified) VALUES (@p1, @p2, 'UNLIMITED')`, pgx.NamedArgs{"p1": policy, "p2": "default-" + policy.String()})
@@ -165,13 +171,17 @@ func (e *Env) Occupied(agent uuid.UUID) (reserved, used int) {
 	return reserved, used
 }
 
-// NewSlot adds a slot type and returns its id.
+// NewSlot adds a slot type and returns its id. A slot type of the name that exists (cpu and mem
+// come with the migration 0073) is returned as it is.
 func (e *Env) NewSlot(name string) uuid.UUID {
 	e.T.Helper()
 	id := uuid.Must(uuid.NewV7())
 	e.Tx(func(tx pgx.Tx) {
-		e.Exec(tx, `INSERT INTO resource_slot_types (id, slot_name, slot_type) VALUES (@p1, @p2, 'count')`, pgx.NamedArgs{"p1": id, "p2": name})
+		e.Exec(tx, `INSERT INTO resource_slot_types (id, slot_name, slot_type) VALUES (@p1, @p2, 'count') ON CONFLICT (slot_name) DO NOTHING`, pgx.NamedArgs{"p1": id, "p2": name})
 	})
+	if err := e.Pool.QueryRow(e.T.Context(), `SELECT id FROM resource_slot_types WHERE slot_name = $1`, name).Scan(&id); err != nil {
+		e.T.Fatal(err)
+	}
 	return id
 }
 

@@ -113,8 +113,8 @@ func TestSeedCommandAppliesTheRolePresetsAndRunsAgainUnchanged(t *testing.T) {
 	if code := runSeed(t.Context(), args, seedProcess{getenv: noEnv, stdout: &out, stderr: &errOut}); code != 0 {
 		t.Fatalf("first run = %d: %s", code, errOut.String())
 	}
-	if n := strings.Count(out.String(), ": created"); n != 6 {
-		t.Fatalf("created lines = %d in %q, want 6", n, out.String())
+	if n := strings.Count(out.String(), "role_preset "); n != 6 || strings.Count(out.String(), ": created") != 6+4 {
+		t.Fatalf("role preset lines = %d in %q, want 6 and 4 allow list items created", n, out.String())
 	}
 	count := func(q string) int {
 		var n int
@@ -135,11 +135,56 @@ func TestSeedCommandAppliesTheRolePresetsAndRunsAgainUnchanged(t *testing.T) {
 	if code := runSeed(t.Context(), args, seedProcess{getenv: noEnv, stdout: &out, stderr: &errOut}); code != 0 {
 		t.Fatalf("second run = %d: %s", code, errOut.String())
 	}
-	if n := strings.Count(out.String(), ": unchanged"); n != 6 {
-		t.Fatalf("unchanged lines = %d in %q, want 6", n, out.String())
+	if n := strings.Count(out.String(), ": unchanged"); n != 6+3+4 || strings.Count(out.String(), ": created") != 0 {
+		t.Fatalf("unchanged lines = %d in %q, want 6 presets, 3 definitions and 4 allow list items", n, out.String())
+	}
+	if count(`SELECT count(*) FROM app_config_definitions`) != 3 || count(`SELECT count(*) FROM app_config_allow_list`) != 4 {
+		t.Fatal("want 3 definitions and 4 allow list items")
+	}
+	if n := count(`SELECT count(*) FROM resource_slot_types WHERE slot_name = 'mem' AND number_format_binary`); n != 1 {
+		t.Fatalf("binary mem slot types = %d, want 1", n)
+	}
+	for _, kind := range []string{"app_config_definition", "app_config_allow_list"} {
+		if n := count(`SELECT count(*) FROM virtual_entities WHERE entity_type = '` + kind + `'`); n != map[string]int{"app_config_definition": 3, "app_config_allow_list": 4}[kind] {
+			t.Fatalf("%s nodes = %d", kind, n)
+		}
 	}
 	if count(`SELECT count(*) FROM role_presets`) != presets || count(`SELECT count(*) FROM role_permission_presets`) != perms {
 		t.Fatal("a second run changed the rows")
+	}
+	// A rank an operator changed stays.
+	if _, err := pool.Exec(t.Context(), `UPDATE app_config_allow_list SET rank = 999 WHERE scope_type = 'user'`); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if code := runSeed(t.Context(), args, seedProcess{getenv: noEnv, stdout: &out, stderr: &errOut}); code != 0 {
+		t.Fatalf("third run = %d: %s", code, errOut.String())
+	}
+	if !strings.Contains(out.String(), "app_config_allow_list userConfig/user: unchanged") || count(`SELECT count(*) FROM app_config_allow_list WHERE rank = 999`) != 1 {
+		t.Fatalf("third run = %q", out.String())
+	}
+}
+
+// The app config seed files of the repository pass the checks of a create, and a key the file
+// format does not have is an error.
+func TestAppConfigSeedFilesOfTheRepositoryAreValid(t *testing.T) {
+	seeds, err := readAppConfigSeeds("../../../seeds/manager")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(seeds.definitions) != 3 || len(seeds.allowList) != 4 {
+		t.Fatalf("definitions = %d, allow list items = %d, want 3 and 4", len(seeds.definitions), len(seeds.allowList))
+	}
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "app_config_allow_list"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := "kind: app_config_allow_list\nversion: 1\nitems:\n  - config_name: a\n    scope_type: user\n    rnak: 1\n"
+	if err := os.WriteFile(filepath.Join(dir, "app_config_allow_list", "a.yaml"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readAppConfigSeeds(dir); err == nil {
+		t.Error("an unknown key is no error")
 	}
 }
 

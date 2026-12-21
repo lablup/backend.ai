@@ -1,3 +1,5 @@
+# cpu and mem are installed by migrations/0073_app_config_defaults.sql; `manager seed apply` does not read this file.
+# The migration is the source of those two rows: keep them equal (TestAppConfigDefaultsSlotTypesEqualTheSeedFile).
 kind: resource_slot_type
 version: 1
 items:

@@ -29,7 +29,7 @@ func ptr[T any](v T) *T { return &v }
 func (e *env) slotTypes(t *testing.T, names ...string) {
 	t.Helper()
 	for _, n := range names {
-		if _, err := e.pool.Exec(t.Context(), `INSERT INTO resource_slot_types (slot_name, slot_type) VALUES ($1, 'count')`, n); err != nil {
+		if _, err := e.pool.Exec(t.Context(), `INSERT INTO resource_slot_types (slot_name, slot_type) VALUES ($1, 'count') ON CONFLICT DO NOTHING`, n); err != nil {
 			t.Fatal(err)
 		}
 	}

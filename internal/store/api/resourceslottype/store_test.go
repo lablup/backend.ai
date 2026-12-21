@@ -113,11 +113,11 @@ func TestSearchPublicAndGlobal(t *testing.T) {
 	if err != nil || len(res.Items) != 1 || res.Items[0].SlotName != "a" {
 		t.Fatalf("PublicSearch by a reader = %+v, %v", res, err)
 	}
-	// The migration 0063 made the slot type cuda.mem, the fourth with the greatest rank.
+	// The migrations 0073 and 0063 made the slot types cpu, mem and cuda.mem, with the ranks 100, 200 and 300.
 	ordered, err := e.store.PublicSearch(e.reader, resourceslottype.SearchInput{
 		Order: []query.Order[resourceslottype.OrderField]{{Field: resourceslottype.OrderRank, Direction: query.Asc}},
 	})
-	if err != nil || len(ordered.Items) != 4 || ordered.Items[0].SlotName != "c" || ordered.Items[2].SlotName != "b" || ordered.Items[3].SlotName != "cuda.mem" {
+	if err != nil || len(ordered.Items) != 6 || ordered.Items[0].SlotName != "c" || ordered.Items[2].SlotName != "b" || ordered.Items[5].SlotName != "cuda.mem" {
 		t.Fatalf("PublicSearch by rank = %+v, %v", ordered, err)
 	}
 	if _, err := e.store.PublicSearch(e.user, resourceslottype.SearchInput{}); !errors.Is(err, errcode.Forbidden) {
@@ -129,7 +129,7 @@ func TestSearchPublicAndGlobal(t *testing.T) {
 	global, err := e.store.GlobalSearch(e.admin, resourceslottype.SearchInput{Filter: resourceslottype.Filter{
 		SlotType: &query.EnumFilter[resourceslottype.Kind]{Equals: ptr(resourceslottype.KindCount)},
 	}})
-	if err != nil || global.Total != 3 {
+	if err != nil || global.Total != 4 {
 		t.Fatalf("GlobalSearch by slot type = %+v, %v", global, err)
 	}
 }
@@ -142,12 +142,12 @@ func TestAggregate(t *testing.T) {
 	if _, err := e.store.Create(e.admin, in); err != nil {
 		t.Fatal(err)
 	}
-	// The migration 0063 made the slot type cuda.mem, which is bytes: the groups are bytes 2 and count 1.
+	// The migrations made cpu (count), mem and cuda.mem (bytes): the groups are bytes 3 and count 2.
 	res, err := e.store.GlobalAggregate(e.admin, resourceslottype.AggregateInput{
 		GroupBy: []query.Group[resourceslottype.GroupField]{{Field: resourceslottype.GroupSlotType}},
 		Order:   []query.Order[resourceslottype.AggregatePart]{{Field: resourceslottype.PartCount, Direction: query.Desc}},
 	})
-	if err != nil || res.Total.Count != 3 || len(res.Groups) != 2 {
+	if err != nil || res.Total.Count != 5 || len(res.Groups) != 2 {
 		t.Fatalf("GlobalAggregate = %+v, %v", res, err)
 	}
 	if _, err := e.store.GlobalAggregate(e.user, resourceslottype.AggregateInput{}); !errors.Is(err, errcode.Forbidden) {

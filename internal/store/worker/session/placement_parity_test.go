@@ -55,10 +55,11 @@ func agentID(n byte) uuid.UUID { return uuid.UUID{0: 0, 6: 0x70, 8: 0x80, 15: n}
 func newParity(t *testing.T) *parity {
 	t.Helper()
 	e := sessiontest.New(t, dbtest.New(t))
-	p := &parity{e: e, cpu: e.Slot, mem: uuid.Must(uuid.NewV7())}
-	e.Tx(func(tx pgx.Tx) {
-		e.Exec(tx, `INSERT INTO resource_slot_types (id, slot_name, slot_type) VALUES (@p1, 'mem', 'bytes')`, pgx.NamedArgs{"p1": p.mem})
-	})
+	p := &parity{e: e, cpu: e.Slot}
+	// The migration 0073 made the slot type mem.
+	if err := e.Pool.QueryRow(t.Context(), `SELECT id FROM resource_slot_types WHERE slot_name = 'mem'`).Scan(&p.mem); err != nil {
+		t.Fatal(err)
+	}
 	// The migration 0063 made the slot type cuda.mem.
 	if err := e.Pool.QueryRow(t.Context(), `SELECT id FROM resource_slot_types WHERE slot_name = 'cuda.mem'`).Scan(&p.cuda); err != nil {
 		t.Fatal(err)

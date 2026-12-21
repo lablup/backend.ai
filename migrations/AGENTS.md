@@ -173,3 +173,7 @@ The SQL rules (no `SELECT *`, no `INSERT` without a column list, no `COPY`) and 
 ## Why the SQL rules
 
 A first-install database (`0001_initial_schema.sql`) and an existing database upgraded with alembic differ in column order in 5 tables (schema comparison on 2026-11-26). They also differ in constraints and indexes: `0012_align_alembic_names.sql` aligns the ones found by reading the alembic revisions. The types, nullability and defaults of the columns were not compared.
+
+## Seed rows
+
+- `*_app_config_defaults.sql` installs the definitions `userConfig`, `domainConfig` and `publicConfigByDomain` and the slot types `cpu` and `mem` (binary display) with `ON CONFLICT DO NOTHING`, with the node and edges a row created through the API has. The allow list is an operator's value and comes with `manager seed apply`. The two slot types are required, so a session or replica that leaves out cpu or mem is rejected. The DB tests start from these rows: a test that adds a slot type `cpu` or `mem` or a definition of those names uses `ON CONFLICT DO NOTHING` or reads the id.
