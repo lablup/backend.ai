@@ -369,7 +369,8 @@ class SessionDBSource:
         commit_id: uuid.UUID,
         limit: int,
     ) -> None:
-        async with self._db.begin_session() as sess:
+        # READ COMMITTED, so a start that waited on the lock counts with a fresh snapshot.
+        async with self._db.begin_session_read_committed() as sess:
             # Serialize the commit starts of one user, so each one counts the others.
             await sess.execute(
                 sa.select(UserRow.uuid).where(UserRow.uuid == user_id).with_for_update()
@@ -423,7 +424,7 @@ class SessionDBSource:
             pgsql.array([_IN_PROGRESS_IMAGE_COMMITS_KEY, str(commit_id)]),
             pgsql.ARRAY(sa.Text),
         )
-        async with self._db.begin_session() as sess:
+        async with self._db.begin_session_read_committed() as sess:
             await sess.execute(
                 sa
                 .update(KernelRow)
