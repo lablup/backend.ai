@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io/fs"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -55,14 +56,21 @@ func TestValidateItemRefusesWhatTheMatrixDoesNot(t *testing.T) {
 // field kind and the field kinds marked dangling, read from the source.
 type declared struct {
 	entities []string
-	fields   map[string]string // receiver name to field type
+	fields   map[string]string // directory and receiver name to field type
 	dangling []string          // field types
 }
 
 func readDeclared(t *testing.T) declared {
 	t.Helper()
-	dir := filepath.Join("..", "entity")
-	files, err := filepath.Glob(filepath.Join(dir, "*.go"))
+	// The kinds are declared in the package entity and in the packages under it
+	// (internal/domain/AGENTS.md), so the scan covers every directory below it.
+	var files []string
+	err := filepath.WalkDir(filepath.Join("..", "entity"), func(path string, de fs.DirEntry, err error) error {
+		if err == nil && !de.IsDir() && strings.HasSuffix(path, ".go") {
+			files = append(files, path)
+		}
+		return err
+	})
 	if err != nil || len(files) == 0 {
 		t.Fatalf("entity sources: %v, %v", files, err)
 	}
@@ -101,9 +109,9 @@ func readDeclared(t *testing.T) declared {
 			case "Type":
 				d.entities = append(d.entities, returned(t, fset, fn))
 			case "FieldType":
-				d.fields[recv.Name] = returned(t, fset, fn)
+				d.fields[filepath.Dir(f)+"."+recv.Name] = returned(t, fset, fn)
 			case "Dangling":
-				dangling = append(dangling, recv.Name)
+				dangling = append(dangling, filepath.Dir(f)+"."+recv.Name)
 			}
 		}
 	}
