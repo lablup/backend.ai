@@ -68,6 +68,9 @@ JOIN artifact_registries g ON g.id = a.registry_id
 WHERE r.id = @id;
 
 -- name: GetCredentialType :one
-SELECT type
+-- The credential a write names, held with FOR KEY SHARE so a purge cannot delete it before the
+-- commit. The caller refuses one whose purge is requested or under way.
+SELECT type, state, desired_state
 FROM credentials
-WHERE id = @id AND state = 'ready';
+WHERE id = @id
+FOR KEY SHARE;

@@ -6907,7 +6907,7 @@ type ImportArtifactRevisionInput struct {
 	TargetVfolderID *uuid.UUID `json:"targetVfolderId,omitempty"`
 	// Path prefix to store the files under. Left out, the files go under `<name>/<version>/`.
 	StoragePrefix *string `json:"storagePrefix,omitempty"`
-	// UUID of the credential to pull with. The credential type must be one the registry type takes, and the caller needs the read permission on it. Left out, the import uses the credential of the artifact registry.
+	// UUID of the credential to pull with. The credential type must be one the registry type takes, and the caller needs the read permission on it, checked when the import is requested. Left out, the import uses the credential of the artifact registry.
 	CredentialID *uuid.UUID `json:"credentialId,omitempty"`
 	// Import again a revision that is `AVAILABLE`. `false` when left out.
 	Force *bool `json:"force,omitempty"`

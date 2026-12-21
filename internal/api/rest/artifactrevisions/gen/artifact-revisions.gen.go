@@ -479,7 +479,7 @@ type FieldError struct {
 
 // ImportArtifactRevisionInput Input for requesting the import of an artifact revision.
 type ImportArtifactRevisionInput struct {
-	// CredentialId UUID of the credential to pull with. The credential type must be one the registry type takes, and the caller needs the read permission on it. Left out, the import uses the credential of the artifact registry.
+	// CredentialId UUID of the credential to pull with. The credential type must be one the registry type takes, and the caller needs the read permission on it, checked when the import is requested. Left out, the import uses the credential of the artifact registry.
 	CredentialId *openapi_types.UUID `json:"credential_id,omitempty"`
 
 	// Force Import again a revision that is available. false when left out.

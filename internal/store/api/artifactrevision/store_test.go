@@ -367,6 +367,24 @@ func TestImportRefusesACredentialTypeTheRegistryDoesNotTake(t *testing.T) {
 	}
 }
 
+// A credential whose purge is requested is a conflict, and the request is not made.
+func TestImportRefusesACredentialUnderPurge(t *testing.T) {
+	e := newEnv(t)
+	e.addStorage(t)
+	id := e.seed(t, "purging", "scanned")
+	cred := e.addCredential(t, "token")
+	if _, err := e.pool.Exec(t.Context(), `UPDATE credentials SET desired_state = 'purged' WHERE id = $1`, cred.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	_, err := e.store.Import(e.admin, id, artifactrevision.ImportInput{CredentialID: &cred})
+	if k, ok := errcode.KindOf(err); !ok || k != errcode.Conflict {
+		t.Fatalf("Import() kind = %v, %v, want Conflict", k, err)
+	}
+	if e.importCredential(t, id) != nil {
+		t.Fatal("the request was made")
+	}
+}
+
 // An import with a credential the user cannot READ is refused, and the request is not made.
 func TestImportWithAnUnreadableCredentialIsForbidden(t *testing.T) {
 	owned := map[entity.RuntimeID]rbac.Permission{}

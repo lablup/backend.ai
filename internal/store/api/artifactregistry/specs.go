@@ -8,9 +8,11 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/lablup/backend.ai/internal/domain/artifactregistry"
+	"github.com/lablup/backend.ai/internal/domain/credential"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/store/api/artifactregistry/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/row"
@@ -35,11 +37,14 @@ func (s *Store) checkCredential(ctx context.Context, tx pgx.Tx, c credentialChec
 	if id == nil {
 		return artifactregistry.CheckCredential(op, typ, ext.Spec, nil)
 	}
-	ct, err := s.q.GetCredentialType(ctx, tx, *id)
+	row, err := s.q.GetCredentialType(ctx, tx, *id)
 	if err != nil {
 		return db.TranslateError(err, entity.CredentialKind{}.Type(), op)
 	}
-	return artifactregistry.CheckCredential(op, typ, ext.Spec, &ct)
+	if err := credential.CheckCredentialLinkable(op, lifecycle.State(row.State), lifecycle.DesiredState(row.DesiredState.String)); err != nil {
+		return err
+	}
+	return artifactregistry.CheckCredential(op, typ, ext.Spec, &row.Type)
 }
 
 // createSpec is the row.EntityCreator of a registry: the row, the node and the global scope

@@ -42,7 +42,7 @@ WHERE c.desired_state = 'purged' AND c.state = 'purging'
         WHERE l.result = 'failure' AND l.from_state = c.state AND l.to_state = c.state
             AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
     )
-    AND NOT (EXISTS (SELECT 1 FROM artifact_registries r WHERE r.credential_id = c.id) OR EXISTS (SELECT 1 FROM artifact_storages s WHERE s.credential_id = c.id) OR EXISTS (SELECT 1 FROM execution_environments e WHERE e.credential_id = c.id))
+    AND NOT (EXISTS (SELECT 1 FROM artifact_registries r WHERE r.credential_id = c.id) OR EXISTS (SELECT 1 FROM artifact_storages s WHERE s.credential_id = c.id) OR EXISTS (SELECT 1 FROM execution_environments e WHERE e.credential_id = c.id) OR EXISTS (SELECT 1 FROM artifact_revisions v WHERE v.import_credential_id = c.id))
 ORDER BY c.id
 LIMIT @lim;
 
@@ -63,7 +63,7 @@ FOR UPDATE;
 SELECT c.id
 FROM credentials c
 WHERE c.id = ANY(@ids::uuid[])
-    AND (EXISTS (SELECT 1 FROM artifact_registries r WHERE r.credential_id = c.id) OR EXISTS (SELECT 1 FROM artifact_storages s WHERE s.credential_id = c.id) OR EXISTS (SELECT 1 FROM execution_environments e WHERE e.credential_id = c.id));
+    AND (EXISTS (SELECT 1 FROM artifact_registries r WHERE r.credential_id = c.id) OR EXISTS (SELECT 1 FROM artifact_storages s WHERE s.credential_id = c.id) OR EXISTS (SELECT 1 FROM execution_environments e WHERE e.credential_id = c.id) OR EXISTS (SELECT 1 FROM artifact_revisions v WHERE v.import_credential_id = c.id));
 
 -- name: DeleteCredential :execrows
 DELETE FROM credentials

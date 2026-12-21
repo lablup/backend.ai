@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/artifact"
 	"github.com/lablup/backend.ai/internal/domain/artifactregistry"
 	"github.com/lablup/backend.ai/internal/domain/artifactrevision"
+	"github.com/lablup/backend.ai/internal/domain/credential"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -82,11 +83,11 @@ func (s *Store) PartialBulkImport(ctx context.Context, items []artifactrevision.
 		return query.Partial[entity.ArtifactRevisionID, artifactrevision.Revision]{}, err
 	}
 	var plainIDs []entity.ArtifactRevisionID
-	var withVFolder []artifactrevision.ImportItem
+	var withReferences []artifactrevision.ImportItem
 	reqs := make(map[entity.ArtifactRevisionID]request, len(items))
 	for _, it := range items {
 		if it.Input.TargetVFolderID != nil || it.Input.CredentialID != nil {
-			withVFolder = append(withVFolder, it)
+			withReferences = append(withReferences, it)
 			continue
 		}
 		plainIDs = append(plainIDs, it.ID)
@@ -106,7 +107,7 @@ func (s *Store) PartialBulkImport(ctx context.Context, items []artifactrevision.
 			failed[f.ID] = f
 		}
 	}
-	for _, it := range withVFolder {
+	for _, it := range withReferences {
 		v, err := s.Import(ctx, it.ID, it.Input)
 		if err != nil {
 			if _, ok := err.(*errcode.Error); !ok {
@@ -335,8 +336,8 @@ func (s *Store) requestImport(ctx context.Context, tx pgx.Tx, cur artifactrevisi
 
 // checkCredential checks that the credential an import names is one the entity extension of
 // the registry type takes. nil is the credential of the registry, which has been checked.
-func (s *Store) checkCredential(ctx context.Context, tx pgx.Tx, id entity.ArtifactRevisionID, credential *entity.CredentialID) error {
-	if credential == nil {
+func (s *Store) checkCredential(ctx context.Context, tx pgx.Tx, id entity.ArtifactRevisionID, named *entity.CredentialID) error {
+	if named == nil {
 		return nil
 	}
 	typ, err := s.q.GetRevisionRegistryType(ctx, tx, id.UUID())
@@ -347,11 +348,14 @@ func (s *Store) checkCredential(ctx context.Context, tx pgx.Tx, id entity.Artifa
 	if !ok {
 		return errcode.NewEntity(artifactrevision.Type(), errcode.Update, errcode.InvalidInput).WithMsg(fmt.Sprintf("unknown artifact registry type %q", typ))
 	}
-	ct, err := s.q.GetCredentialType(ctx, tx, *credential)
+	c, err := s.q.GetCredentialType(ctx, tx, *named)
 	if err != nil {
 		return db.TranslateError(err, entity.CredentialKind{}.Type(), errcode.Update)
 	}
-	return artifactregistry.CheckCredential(errcode.Update, typ, ext.Spec, &ct)
+	if err := credential.CheckCredentialLinkable(errcode.Update, lifecycle.State(c.State), lifecycle.DesiredState(c.DesiredState.String)); err != nil {
+		return err
+	}
+	return artifactregistry.CheckCredential(errcode.Update, typ, ext.Spec, &c.Type)
 }
 
 // setDesired writes a new desired_state and records the change.
