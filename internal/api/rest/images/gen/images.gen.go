@@ -1040,6 +1040,24 @@ type ProblemData struct {
 	Errors *[]FieldError `json:"errors,omitempty"`
 }
 
+// ProjectSearchImagesInput The project, the filter, the order and the page of the project image search. The page arguments are those of PageInput.
+type ProjectSearchImagesInput struct {
+	// Filter Filter for the scoped image search: the properties of ImageFilter, aliases, labels, and AND, OR, NOT.
+	Filter *ScopedImageFilter `json:"filter,omitempty"`
+
+	// Limit The number of rows of the page.
+	Limit *int `json:"limit,omitempty"`
+
+	// Offset The number of rows to skip.
+	Offset *int `json:"offset,omitempty"`
+
+	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+	OrderBy *[]ImageOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
+
+	// ProjectId UUID of the project whose images are read.
+	ProjectId openapi_types.UUID `json:"project_id" validate:"required"`
+}
+
 // PublicSearchImagesInput The filter, the order and the page of the public image search. The page arguments are those of PageInput.
 type PublicSearchImagesInput struct {
 	// Filter Filter on the fields of an image. The conditions that are set apply together. Without a condition on state, only the rows with state ready are returned.
@@ -1344,6 +1362,9 @@ type PartialBulkRestoreImageJSONRequestBody = PartialBulkRestoreImageInput
 // PartialBulkUpdateImageJSONRequestBody defines body for PartialBulkUpdateImage for application/json ContentType.
 type PartialBulkUpdateImageJSONRequestBody = PartialBulkUpdateImageInput
 
+// ProjectSearchImagesJSONRequestBody defines body for ProjectSearchImages for application/json ContentType.
+type ProjectSearchImagesJSONRequestBody = ProjectSearchImagesInput
+
 // PublicSearchImagesJSONRequestBody defines body for PublicSearchImages for application/json ContentType.
 type PublicSearchImagesJSONRequestBody = PublicSearchImagesInput
 
@@ -1385,6 +1406,9 @@ type ServerInterface interface {
 	// PartialBulkUpdateImage Update several images. Each item is answered for separately.
 	// (POST /v2/images/partial-bulk-update)
 	PartialBulkUpdateImage(w http.ResponseWriter, r *http.Request)
+	// ProjectSearchImages Search the images a project may use: the images of the public container registry namespaces and of the namespaces related to the project and to its domain. The caller needs the read permission on the project, and no permission on the namespaces.
+	// (POST /v2/images/project/search)
+	ProjectSearchImages(w http.ResponseWriter, r *http.Request)
 	// PublicSearchImages Search the images of the public container registry namespaces. Every authenticated account may call it.
 	// (POST /v2/images/public/search)
 	PublicSearchImages(w http.ResponseWriter, r *http.Request)
@@ -1553,6 +1577,20 @@ func (siw *ServerInterfaceWrapper) PartialBulkUpdateImage(w http.ResponseWriter,
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PartialBulkUpdateImage(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ProjectSearchImages operation middleware
+func (siw *ServerInterfaceWrapper) ProjectSearchImages(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ProjectSearchImages(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1921,6 +1959,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/images/partial-bulk-purge", wrapper.PartialBulkPurgeImage)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/images/partial-bulk-restore", wrapper.PartialBulkRestoreImage)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/images/partial-bulk-update", wrapper.PartialBulkUpdateImage)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/images/project/search", wrapper.ProjectSearchImages)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/images/public/search", wrapper.PublicSearchImages)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/images/scoped/search", wrapper.ScopedSearchImages)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/images/search", wrapper.AdminSearchImages)
@@ -2325,6 +2364,70 @@ func (response PartialBulkUpdateImage400ApplicationProblemPlusJSONResponse) Visi
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ProjectSearchImagesRequestObject struct {
+	Body *ProjectSearchImagesJSONRequestBody
+}
+
+type ProjectSearchImagesResponseObject interface {
+	VisitProjectSearchImagesResponse(w http.ResponseWriter) error
+}
+
+type ProjectSearchImages200JSONResponse ImagePage
+
+func (response ProjectSearchImages200JSONResponse) VisitProjectSearchImagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ProjectSearchImages400ApplicationProblemPlusJSONResponse Problem
+
+func (response ProjectSearchImages400ApplicationProblemPlusJSONResponse) VisitProjectSearchImagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ProjectSearchImages403ApplicationProblemPlusJSONResponse Problem
+
+func (response ProjectSearchImages403ApplicationProblemPlusJSONResponse) VisitProjectSearchImagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ProjectSearchImages404ApplicationProblemPlusJSONResponse Problem
+
+func (response ProjectSearchImages404ApplicationProblemPlusJSONResponse) VisitProjectSearchImagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -2955,6 +3058,9 @@ type StrictServerInterface interface {
 	// PartialBulkUpdateImage Update several images. Each item is answered for separately.
 	// (POST /v2/images/partial-bulk-update)
 	PartialBulkUpdateImage(ctx context.Context, request PartialBulkUpdateImageRequestObject) (PartialBulkUpdateImageResponseObject, error)
+	// ProjectSearchImages Search the images a project may use: the images of the public container registry namespaces and of the namespaces related to the project and to its domain. The caller needs the read permission on the project, and no permission on the namespaces.
+	// (POST /v2/images/project/search)
+	ProjectSearchImages(ctx context.Context, request ProjectSearchImagesRequestObject) (ProjectSearchImagesResponseObject, error)
 	// PublicSearchImages Search the images of the public container registry namespaces. Every authenticated account may call it.
 	// (POST /v2/images/public/search)
 	PublicSearchImages(ctx context.Context, request PublicSearchImagesRequestObject) (PublicSearchImagesResponseObject, error)
@@ -3267,6 +3373,37 @@ func (sh *strictHandler) PartialBulkUpdateImage(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PartialBulkUpdateImageResponseObject); ok {
 		if err := validResponse.VisitPartialBulkUpdateImageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ProjectSearchImages operation middleware
+func (sh *strictHandler) ProjectSearchImages(w http.ResponseWriter, r *http.Request) {
+	var request ProjectSearchImagesRequestObject
+
+	var body ProjectSearchImagesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ProjectSearchImages(ctx, request.(ProjectSearchImagesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ProjectSearchImages")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ProjectSearchImagesResponseObject); ok {
+		if err := validResponse.VisitProjectSearchImagesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

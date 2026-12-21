@@ -231,6 +231,13 @@ func NamespaceNotFound() error {
 		WithMsg("a container registry namespace of the search does not exist")
 }
 
+// ProjectNotFound is the not found of a search of the images of a project that does not
+// exist.
+func ProjectNotFound() error {
+	return errcode.NewEntity(EntityType(), errcode.Search, errcode.NotFound).
+		WithMsg("the project of the search does not exist")
+}
+
 // UnknownResourceSlot is the error of a resource limit that names a slot no resource slot
 // type has.
 func UnknownResourceSlot() error {

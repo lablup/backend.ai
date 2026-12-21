@@ -125,6 +125,50 @@ func (r publicSearchRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Grante
 	return r.s.run(ctx, tx, q, nil)
 }
 
+// ProjectSearch searches the images a project may use: the images of the public namespaces and
+// of the namespaces related to the project and to its domain. The permission is the READ of the
+// project; the namespaces are not asked, so the images of a namespace the caller may not read
+// are returned. A project that does not exist is not found after the permission check. A
+// filter with no state condition returns the ready images only, and a customized image only to
+// the user who made it. It reads from the standby when the standby replayed the write
+// positions of the request and records no audit entry.
+func (s *Store) ProjectSearch(ctx context.Context, project entity.ProjectID, in image.SearchInput) (query.Result[image.Image], error) {
+	return pipeline.Read(ctx, s.std.Pipeline, projectSearchRead{s: s, project: project, in: in})
+}
+
+// projectSearchRead is the read of ProjectSearch.
+type projectSearchRead struct {
+	s       *Store
+	project entity.ProjectID
+	in      image.SearchInput
+}
+
+func (r projectSearchRead) Requirement() rbac.Requirement {
+	return rbac.SingleRequirement{Op: image.ProjectSearchOperation(), ID: r.project.Runtime()}
+}
+
+func (projectSearchRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
+
+func (r projectSearchRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (query.Result[image.Image], error) {
+	found, err := r.s.q.ProjectExists(ctx, tx, r.project)
+	if err != nil {
+		return query.Result[image.Image]{}, db.TranslateError(err, image.EntityType(), errcode.Search)
+	}
+	if !found {
+		return query.Result[image.Image]{}, image.ProjectNotFound()
+	}
+	q, err := r.s.searchQuery(r.in)
+	if err != nil {
+		return query.Result[image.Image]{}, err
+	}
+	namespaces, err := r.s.q.ListProjectImageNamespaceIDs(ctx, tx, r.project)
+	if err != nil {
+		return query.Result[image.Image]{}, db.TranslateError(err, image.EntityType(), errcode.Search)
+	}
+	q.Where = search.And(q.Where, search.In(schema.ImagesNamespaceID, namespaces), personalCond(ctx))
+	return r.s.run(ctx, tx, q, nil)
+}
+
 // run runs a search of images (in the scopes, or global when there are none) and reads the
 // resource limits of its page.
 func (s *Store) run(ctx context.Context, tx pgx.Tx, q search.Query, scopes []entity.RuntimeID) (query.Result[image.Image], error) {

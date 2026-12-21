@@ -21,6 +21,10 @@
 //     statement. A filter with no `state` returns the ready images only. They leave out the
 //     customized images the acting user did not create; a superadmin and a monitor read them
 //     all.
+//   - ProjectSearch is the search of the images a project may use: the public namespaces and
+//     those related to the project and to its domain. It is a pipeline.Read decided by the
+//     READ of the project, so the images of a namespace the caller may not read are returned.
+//     Filter, order, state and customized images are those of ScopedSearch.
 //   - SearchInstalled is the search of the images installed on an agent (`agent_image_relations`),
 //     a pipeline.Read after the READ of the agent. It filters and orders as GlobalSearch does,
 //     leaves out the images the acting user may not read (the decision of BulkGet) and, as

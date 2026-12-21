@@ -21979,6 +21979,26 @@ components:
           minItems: 1
           type: array
       type: object
+    ProjectSearchImagesInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/ScopedImageFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+              items:
+                $ref: '#/components/schemas/ImageOrderBy'
+              minItems: 1
+              type: array
+            project_id:
+              description: UUID of the project whose images are read.
+              format: uuid
+              type: string
+          required:
+            - project_id
+          type: object
+      description: The project, the filter, the order and the page of the project image search. The page arguments are those of PageInput.
     ProjectState:
       description: 'The state of a project: READY (kept), DELETED (soft deleted, restorable) or PURGING (cleanup in progress, set by the worker; the project is gone when node returns nothing).'
       enum:
@@ -45475,6 +45495,43 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: A field broke an input rule, the list is empty, or an image is named twice.
       summary: Update several images. Each item is answered for separately.
+      tags:
+        - images
+  /v2/images/project/search:
+    post:
+      operationId: projectSearchImages
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectSearchImagesInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImagePage'
+          description: A page of images.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or the order is empty or repeats a key.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the project.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The project does not exist.
+      summary: 'Search the images a project may use: the images of the public container registry namespaces and of the namespaces related to the project and to its domain. The caller needs the read permission on the project, and no permission on the namespaces.'
       tags:
         - images
   /v2/images/public/search:

@@ -1,6 +1,7 @@
 package image
 
 import (
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
@@ -37,6 +38,15 @@ func ScopedSearchOperation() rbac.ScopeOp {
 // the image type in the public scope, which every user holds.
 func PublicSearchOperation() rbac.ScopeOp {
 	return rbac.ScopeOp{Operation: operation(rbac.PermissionRead, "search_images", errcode.Search)}
+}
+
+// ProjectSearchOperation is the search of the images a project may use: the READ of the
+// project, the decision of the project and not of its namespaces.
+func ProjectSearchOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: rbac.Operation{
+		EntityType: entity.ProjectKind{}.Type(), Permission: rbac.PermissionRead,
+		ActionName: "search_project_images", CodeOperation: errcode.Search,
+	}}
 }
 
 // NamespaceListOperation is the list of the images under each of several namespaces: the

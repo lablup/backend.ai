@@ -3273,6 +3273,7 @@ type ComplexityRoot struct {
 		NotificationRuleTypes                    func(childComplexity int) int
 		PermissionMatrix                         func(childComplexity int) int
 		Project                                  func(childComplexity int, id uuid.UUID) int
+		ProjectImages                            func(childComplexity int, projectID uuid.UUID, filter *ScopedImageFilter, orderBy []*ImageOrderBy, limit *int, offset *int) int
 		PublicAppConfigs                         func(childComplexity int, input GetAppConfigsInput) int
 		PublicDeploymentRevisionPresets          func(childComplexity int, filter *DeploymentRevisionPresetFilter, orderBy []*DeploymentRevisionPresetOrderBy, limit *int, offset *int) int
 		PublicImages                             func(childComplexity int, filter *ImageFilter, orderBy []*ImageOrderBy, limit *int, offset *int) int
@@ -21233,6 +21234,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.Project(childComplexity, args["id"].(uuid.UUID)), true
+	case "Query.projectImages":
+		if e.ComplexityRoot.Query.ProjectImages == nil {
+			break
+		}
+
+		args, err := ec.field_Query_projectImages_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.ProjectImages(childComplexity, args["projectId"].(uuid.UUID), args["filter"].(*ScopedImageFilter), args["orderBy"].([]*ImageOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Query.publicAppConfigs":
 		if e.ComplexityRoot.Query.PublicAppConfigs == nil {
 			break
@@ -42760,6 +42772,10 @@ extend type Query {
   Added in 27.01.0. Search the images of the container registry namespaces ` + "`" + `scope` + "`" + ` names. The caller needs the read permission on each namespace. The page, filter and order are those of ` + "`" + `adminImages` + "`" + `.
   """
   scopedImages(scope: ImageScope!, filter: ScopedImageFilter = null, orderBy: [ImageOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ImagePage!
+  """
+  Added in 27.01.0. Search the images a project may use: the images of the public container registry namespaces and of the namespaces related to the project and to its domain. The caller needs the read permission on the project, and no permission on the namespaces. The page, filter and order are those of ` + "`" + `scopedImages` + "`" + `.
+  """
+  projectImages(projectId: UUID!, filter: ScopedImageFilter = null, orderBy: [ImageOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ImagePage!
   """
   Added in 27.01.0. Search the images of the public container registry namespaces (` + "`" + `isGlobal` + "`" + `). Every authenticated account may call it. The page and order are those of ` + "`" + `adminImages` + "`" + `, and the filter has the fields of an image only.
   """

@@ -684,6 +684,10 @@ extend type Query {
   """
   scopedImages(scope: ImageScope!, filter: ScopedImageFilter = null, orderBy: [ImageOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ImagePage!
   """
+  Added in 27.01.0. Search the images a project may use: the images of the public container registry namespaces and of the namespaces related to the project and to its domain. The caller needs the read permission on the project, and no permission on the namespaces. The page, filter and order are those of `scopedImages`.
+  """
+  projectImages(projectId: UUID!, filter: ScopedImageFilter = null, orderBy: [ImageOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ImagePage!
+  """
   Added in 27.01.0. Search the images of the public container registry namespaces (`isGlobal`). Every authenticated account may call it. The page and order are those of `adminImages`, and the filter has the fields of an image only.
   """
   publicImages(filter: ImageFilter = null, orderBy: [ImageOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ImagePage!

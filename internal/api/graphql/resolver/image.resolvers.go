@@ -242,6 +242,22 @@ func (r *queryResolver) ScopedImages(ctx context.Context, scope gen.ImageScope, 
 	return imagePage(res), nil
 }
 
+// ProjectImages is the resolver for the projectImages field.
+func (r *queryResolver) ProjectImages(ctx context.Context, projectID uuid.UUID, filter *gen.ScopedImageFilter, orderBy []*gen.ImageOrderBy, limit *int, offset *int) (*gen.ImagePage, error) {
+	in, err := imageSearchInput(ctx, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		in.Filter = scopedImageFilter(*filter)
+	}
+	res, err := r.Images.ProjectSearch(ctx, projectID(projectUUID), in)
+	if err != nil {
+		return nil, err
+	}
+	return imagePage(res), nil
+}
+
 // PublicImages is the resolver for the publicImages field.
 func (r *queryResolver) PublicImages(ctx context.Context, filter *gen.ImageFilter, orderBy []*gen.ImageOrderBy, limit *int, offset *int) (*gen.ImagePage, error) {
 	in, err := imageSearchInput(ctx, orderBy, limit, offset)

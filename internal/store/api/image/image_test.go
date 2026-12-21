@@ -534,3 +534,109 @@ func TestListSessionsFollowsTheReadOfTheImageAndOfEachSession(t *testing.T) {
 		t.Fatalf("ListSessions of the one readable session = %+v, %v; want %v and not %v", res, err, visible, hidden)
 	}
 }
+
+// ownerOf gives each entity of its map the bits it names, and no scope any.
+type ownerOf struct {
+	owned map[entity.RuntimeID]rbac.Permission
+}
+
+func (r ownerOf) Owned(_ context.Context, _ pgx.Tx, _ requestctx.ActorUser, ids []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error) {
+	out := map[entity.RuntimeID]rbac.Permission{}
+	for _, id := range ids {
+		out[id] = r.owned[id]
+	}
+	return out, nil
+}
+
+func (r ownerOf) Governed(_ context.Context, _ pgx.Tx, _ requestctx.ActorUser, q rbacstore.ScopeQuery) (map[entity.RuntimeID]rbac.Permission, error) {
+	out := map[entity.RuntimeID]rbac.Permission{}
+	for _, s := range q.Scopes {
+		out[s] = 0
+	}
+	return out, nil
+}
+
+// projectIn makes a project in the domain, and a domain when domain is the zero value.
+func projectIn(t *testing.T, e *imagestoretest.Env, domain uuid.UUID, name string) (entity.ProjectID, uuid.UUID) {
+	t.Helper()
+	if domain == uuid.Nil {
+		if err := e.Pool.QueryRow(t.Context(), `INSERT INTO domains (name, state) VALUES ($1, 'ready') RETURNING id`, "d-"+name).Scan(&domain); err != nil {
+			t.Fatal(err)
+		}
+	}
+	policy := "pp-" + name
+	if _, err := e.Pool.Exec(t.Context(), `INSERT INTO project_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_network_count) VALUES ($1, 0, 0, 0)`, policy); err != nil {
+		t.Fatal(err)
+	}
+	var id uuid.UUID
+	err := e.Pool.QueryRow(t.Context(), `INSERT INTO projects (name, total_resource_slots, allowed_vfolder_hosts, resource_policy, type, domain_id)
+		VALUES ($1, '{}', '{}', $2, 'general', $3) RETURNING id`, name, policy, domain).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return entity.NewID[entity.ProjectKind](id), domain
+}
+
+// private makes a namespace that is not public.
+func private(t *testing.T, e *imagestoretest.Env, name string) entity.ContainerRegistryNamespaceID {
+	t.Helper()
+	ns := e.Namespace(t, name)
+	if _, err := e.Pool.Exec(t.Context(), `UPDATE container_registry_namespaces SET is_global = false WHERE id = $1`, ns.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	return ns
+}
+
+func TestProjectSearchReturnsThePublicProjectAndDomainImagesOnly(t *testing.T) {
+	pool := dbtest.New(t)
+	plain := imagestoretest.New(t, pool)
+	project, domain := projectIn(t, plain, uuid.Nil, "mine")
+	other, _ := projectIn(t, plain, uuid.Nil, "other")
+	sibling, _ := projectIn(t, plain, domain, "sibling")
+
+	public := plain.Namespace(t, "public")
+	ofProject, ofDomain := private(t, plain, "of-project"), private(t, plain, "of-domain")
+	ofOther, ofElse := private(t, plain, "of-other"), private(t, plain, "of-else")
+	if _, err := pool.Exec(t.Context(), `INSERT INTO project_container_registry_relations (project_id, namespace_id, is_default) VALUES ($1, $2, false), ($3, $4, false)`,
+		project.UUID(), ofProject.UUID(), other.UUID(), ofOther.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO domain_container_registry_relations (domain_id, namespace_id) VALUES ($1, $2)`, domain, ofDomain.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	a := plain.Image(t, public, "a", scanned)
+	b := plain.Image(t, ofProject, "b", scanned)
+	c := plain.Image(t, ofDomain, "c", scanned)
+	plain.Image(t, ofOther, "d", scanned)
+	plain.Image(t, ofElse, "e", scanned)
+
+	e := imagestoretest.NewWithReader(t, pool, ownerOf{owned: map[entity.RuntimeID]rbac.Permission{project.Runtime(): rbac.PermissionRead, sibling.Runtime(): rbac.PermissionRead}})
+	res, err := e.Store.ProjectSearch(e.User, project, image.SearchInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []entity.ImageID
+	for _, img := range res.Items {
+		got = append(got, img.ID)
+	}
+	if res.Total != 3 || len(got) != 3 || !slices.Contains(got, a) || !slices.Contains(got, b) || !slices.Contains(got, c) {
+		t.Errorf("images = %v (total %d), want the public, project and domain images a, b, c", got, res.Total)
+	}
+	// A project of the same domain sees the domain and public images, not the project's.
+	res, err = e.Store.ProjectSearch(e.User, sibling, image.SearchInput{})
+	if err != nil || res.Total != 2 {
+		t.Errorf("sibling = %+v, %v, want the public and domain images", res, err)
+	}
+	// A project the caller may not read is refused, whatever its images are.
+	_, err = e.Store.ProjectSearch(e.User, other, image.SearchInput{})
+	wantKind(t, err, errcode.Forbidden)
+}
+
+func TestProjectSearchOfAMissingProjectIsNotFound(t *testing.T) {
+	e := newEnv(t)
+	missing := entity.NewID[entity.ProjectKind](uuid.Must(uuid.NewV7()))
+	_, err := e.Store.ProjectSearch(e.Admin, missing, image.SearchInput{})
+	wantKind(t, err, errcode.NotFound)
+	_, err = e.Store.ProjectSearch(e.User, missing, image.SearchInput{})
+	wantKind(t, err, errcode.Forbidden)
+}
