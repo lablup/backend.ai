@@ -57,12 +57,12 @@ WITH my_projects AS (
     JOIN entity_memberships em ON em.member_entity_id = un.id
     JOIN virtual_entities pn ON pn.id = em.virtual_entity_id AND pn.entity_type = 'project'
     JOIN projects pr ON pr.id = pn.entity_id AND pr.state = 'ready'
-    WHERE un.entity_type = 'user' AND un.entity_id = $1
+    WHERE un.entity_type = 'user' AND un.entity_id = $2
 ),
 applied AS (
     SELECT a.storage_group_id::uuid AS storage_group_id, a.storage_policy_id::uuid AS storage_policy_id
     FROM user_storage_group_assignments a
-    WHERE a.user_id = $1 AND a.storage_policy_id IS NOT NULL
+    WHERE a.user_id = $2 AND a.storage_policy_id IS NOT NULL
     UNION ALL
     SELECT a.storage_group_id, a.storage_policy_id
     FROM project_storage_group_assignments a
@@ -70,11 +70,11 @@ applied AS (
     UNION ALL
     SELECT a.storage_group_id, a.storage_policy_id
     FROM domain_storage_group_assignments a
-    WHERE a.domain_id = $2 AND a.storage_policy_id IS NOT NULL
+    WHERE a.domain_id = $3 AND a.storage_policy_id IS NOT NULL
     UNION ALL
     SELECT NULL::uuid, u.storage_policy_id
     FROM users u
-    WHERE u.id = $1 AND u.storage_policy_id IS NOT NULL
+    WHERE u.id = $2 AND u.storage_policy_id IS NOT NULL
     UNION ALL
     SELECT NULL::uuid, p.storage_policy_id
     FROM projects p
@@ -82,7 +82,7 @@ applied AS (
     UNION ALL
     SELECT NULL::uuid, d.storage_policy_id
     FROM domains d
-    WHERE d.id = $2 AND d.storage_policy_id IS NOT NULL
+    WHERE d.id = $3 AND d.storage_policy_id IS NOT NULL
 )
 SELECT v.id, v.name,
        COALESCE(array_agg(DISTINCT perm) FILTER (WHERE perm IS NOT NULL), '{}')::varchar[] AS permissions
@@ -91,14 +91,16 @@ JOIN applied ap ON ap.storage_group_id IS NULL OR ap.storage_group_id = v.storag
 JOIN storage_policies sp ON sp.id = ap.storage_policy_id
 LEFT JOIN LATERAL unnest(sp.permissions) AS perm ON true
 WHERE v.state = 'ready'
+  AND ($1::uuid[] IS NULL OR v.id = ANY($1::uuid[]))
 GROUP BY v.id, v.name
 HAVING count(perm) > 0
 ORDER BY v.name, v.id
 `
 
 type ListMyStorageVolumePermissionsParams struct {
-	UserID   uuid.UUID
-	DomainID entity.DomainID
+	VolumeIds []uuid.UUID
+	UserID    uuid.UUID
+	DomainID  entity.DomainID
 }
 
 type ListMyStorageVolumePermissionsRow struct {
@@ -108,7 +110,7 @@ type ListMyStorageVolumePermissionsRow struct {
 }
 
 func (q *Queries) ListMyStorageVolumePermissions(ctx context.Context, db DBTX, arg ListMyStorageVolumePermissionsParams) ([]ListMyStorageVolumePermissionsRow, error) {
-	rows, err := db.Query(ctx, listMyStorageVolumePermissions, arg.UserID, arg.DomainID)
+	rows, err := db.Query(ctx, listMyStorageVolumePermissions, arg.VolumeIds, arg.UserID, arg.DomainID)
 	if err != nil {
 		return nil, err
 	}

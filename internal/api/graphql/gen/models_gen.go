@@ -17339,7 +17339,7 @@ type VFolder struct {
 	Project *Project `json:"project,omitempty"`
 	// The creator of the vfolder. `null` where the user is gone or the caller may not read it.
 	Creator *User `json:"creator,omitempty"`
-	// The storage volume of the vfolder. `null` for an unmanaged vfolder or where the caller may not read it.
+	// The storage volume of the vfolder. `null` for an unmanaged vfolder or where the caller may not use the volume.
 	StorageVolume *StorageVolume `json:"storageVolume,omitempty"`
 	// The mount policies of the vfolder. With no `limit` the page has 10 policies.
 	MountPolicies *VFolderMountPolicyPage `json:"mountPolicies"`

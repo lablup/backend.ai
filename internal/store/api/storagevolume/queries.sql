@@ -74,6 +74,7 @@ JOIN applied ap ON ap.storage_group_id IS NULL OR ap.storage_group_id = v.storag
 JOIN storage_policies sp ON sp.id = ap.storage_policy_id
 LEFT JOIN LATERAL unnest(sp.permissions) AS perm ON true
 WHERE v.state = 'ready'
+  AND (sqlc.narg(volume_ids)::uuid[] IS NULL OR v.id = ANY(sqlc.narg(volume_ids)::uuid[]))
 GROUP BY v.id, v.name
 HAVING count(perm) > 0
 ORDER BY v.name, v.id;

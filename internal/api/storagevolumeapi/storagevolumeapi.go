@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/capability"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/storagevolume"
 )
 
@@ -23,6 +24,9 @@ type Ops interface {
 	capability.SoftDeleter[entity.StorageVolumeID, storagevolume.Volume]
 	capability.GlobalOffsetSearcher[storagevolume.SearchInput, storagevolume.Volume]
 	capability.GlobalAggregator[storagevolume.AggregateInput]
+	// BulkGetUsable reads each volume the caller may use (the volumes MyPermissions lists; a
+	// superadmin and a monitor read every one). Any other volume is in Failed.
+	BulkGetUsable(ctx context.Context, ids []entity.StorageVolumeID) (query.Partial[entity.StorageVolumeID, storagevolume.Volume], error)
 	// ListUnderBackends reads one page of the volumes under each backend of the input; the
 	// list of a backend the caller may not read is empty.
 	ListUnderBackends(ctx context.Context, in storagevolume.ListInput) ([]storagevolume.BackendList, error)

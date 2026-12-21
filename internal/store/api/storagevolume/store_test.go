@@ -64,6 +64,7 @@ func newEnv(t *testing.T) env {
 		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
 		Audit:     dropAudit{},
 		History:   history.New(),
+		Graph:     graph.New(),
 		Positions: writepos.New(),
 	})
 	if err != nil {
@@ -214,7 +215,11 @@ func (e env) volume(t *testing.T, name string, group *uuid.UUID) entity.StorageV
 	}
 	vid := entity.NewID[entity.StorageVolumeKind](id)
 	if err := dbtest.InTx(t, e.pool, func(tx pgx.Tx) error {
-		return graph.New().ProvisionIn(t.Context(), tx, vid.Runtime(), []entity.RuntimeID{e.global})
+		scopes := []entity.RuntimeID{e.global}
+		if group != nil {
+			scopes = append(scopes, entity.NewID[entity.StorageGroupKind](*group).Runtime())
+		}
+		return graph.New().ProvisionIn(t.Context(), tx, vid.Runtime(), scopes)
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -295,6 +300,13 @@ func TestListUnderStorageGroupsAsksTheReadOfEachGroup(t *testing.T) {
 // superadmin.
 func (e env) userWithReadIn(t *testing.T, scope entity.RuntimeID) context.Context {
 	t.Helper()
+	return e.userWithReadOfTypeIn(t, scope, storagevolume.Type())
+}
+
+// userWithReadOfTypeIn is a user who holds READ on the entities of a type in one scope and is
+// not a superadmin.
+func (e env) userWithReadOfTypeIn(t *testing.T, scope entity.RuntimeID, typ entity.Type) context.Context {
+	t.Helper()
 	w := e.world(t, worldPolicies{user: e.policy(t)})
 	var role uuid.UUID
 	if err := e.pool.QueryRow(t.Context(), `INSERT INTO roles (name, source, state, scope_type, scope_id) VALUES ($1, 'custom', 'ready', $2, $3) RETURNING id`,
@@ -302,7 +314,7 @@ func (e env) userWithReadIn(t *testing.T, scope entity.RuntimeID) context.Contex
 		t.Fatal(err)
 	}
 	if _, err := e.pool.Exec(t.Context(), `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`,
-		role, string(storagevolume.Type()), int16(rbac.PermissionRead)); err != nil {
+		role, string(typ), int16(rbac.PermissionRead)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.pool.Exec(t.Context(), `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, w.user, role); err != nil {
@@ -499,4 +511,136 @@ func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 	e := newEnv(t)
 	spec, orders := storagevolumestore.SpecOf(e.store)
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+}
+
+// plainCtx is a context of the user of the world who is not a superadmin and holds READ on
+// the user entity itself.
+func (e env) plainCtx(t *testing.T, w world) context.Context {
+	t.Helper()
+	var node uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `SELECT id FROM virtual_entities WHERE entity_type = 'user' AND entity_id = $1`, w.user).Scan(&node); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO entity_memberships (virtual_entity_id, member_entity_id, capped) VALUES ($1, $1, false) ON CONFLICT DO NOTHING`,
+		`INSERT INTO scope_bindings (virtual_entity_id, scope_entity_id, permission_cap) VALUES ($1, $1, NULL) ON CONFLICT DO NOTHING`,
+	} {
+		if _, err := e.pool.Exec(t.Context(), q, node); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var role uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO roles (name, source, state, scope_type, scope_id) VALUES ($1, 'custom', 'ready', 'user', $2) RETURNING id`,
+		"role-"+uuid.Must(uuid.NewV7()).String(), w.user).Scan(&role); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, 'user', $2, true)`, role, int16(rbac.PermissionRead)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, w.user, role); err != nil {
+		t.Fatal(err)
+	}
+	return actorCtx(rbac.User, entity.NewID[entity.UserKind](w.user), entity.NewID[entity.DomainKind](w.domain))
+}
+
+func TestBulkGetUsableReadsTheVolumesTheUserMayUse(t *testing.T) {
+	e := newEnv(t)
+	group := e.group(t)
+	inGroup, free := e.volume(t, "in-group", &group), e.volume(t, "no-group", nil)
+	ids := []entity.StorageVolumeID{inGroup, free}
+
+	column := e.world(t, worldPolicies{user: e.policy(t, "download-file")})
+	res, err := e.store.BulkGetUsable(e.plainCtx(t, column), ids)
+	if err != nil || len(res.Successes) != 2 || len(res.Failed) != 0 {
+		t.Errorf("a user with a policy column = %+v, %v, want both volumes, with and without a group", res, err)
+	}
+
+	none := e.world(t, worldPolicies{user: e.policy(t)})
+	res, err = e.store.BulkGetUsable(e.plainCtx(t, none), ids)
+	if err != nil || len(res.Successes) != 0 || len(res.Failed) != 2 {
+		t.Errorf("a user that may use no volume = %+v, %v, want both in Failed", res, err)
+	}
+
+	assigned := e.world(t, worldPolicies{user: e.policy(t)})
+	e.assign(t, assigned.asProject(), group, e.policy(t, "modify-vfolder"))
+	res, err = e.store.BulkGetUsable(e.plainCtx(t, assigned), ids)
+	if err != nil || len(res.Successes) != 1 || res.Successes[0].ID != inGroup || len(res.Failed) != 1 || res.Failed[0].ID != free {
+		t.Errorf("a user with a group assignment = %+v, %v, want the volume of the group only", res, err)
+	}
+
+	res, err = e.store.BulkGetUsable(e.admin, ids)
+	if err != nil || len(res.Successes) != 2 || len(res.Failed) != 0 {
+		t.Errorf("the superadmin = %+v, %v, want both", res, err)
+	}
+	if _, err := e.store.BulkGetUsable(e.admin, nil); !errors.Is(err, errcode.InvalidInput) {
+		t.Errorf("no volume named: %v, want invalid input", err)
+	}
+}
+
+// groupOwns reports whether the node of the storage group owns the node of the volume.
+func (e env) groupOwns(t *testing.T, group uuid.UUID, volume entity.StorageVolumeID) bool {
+	t.Helper()
+	var n int
+	if err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM entity_memberships em
+		JOIN virtual_entities s ON s.id = em.virtual_entity_id AND s.entity_type = 'storage_group' AND s.entity_id = $1
+		JOIN virtual_entities m ON m.id = em.member_entity_id AND m.entity_type = 'storage_volume' AND m.entity_id = $2`,
+		group, volume.UUID()).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n > 0
+}
+
+func TestUpdateMovesTheVolumeBetweenStorageGroups(t *testing.T) {
+	e := newEnv(t)
+	one, two := e.group(t), e.group(t)
+	id := e.volume(t, "vol", &one)
+	if !e.groupOwns(t, one, id) {
+		t.Fatal("the group of the fixture does not own the volume")
+	}
+	if _, err := e.store.Update(e.admin, id, storagevolume.UpdateInput{StorageGroupID: patch.Set(entity.NewID[entity.StorageGroupKind](two))}); err != nil {
+		t.Fatal(err)
+	}
+	if e.groupOwns(t, one, id) || !e.groupOwns(t, two, id) {
+		t.Errorf("after the move: owned by the old group %v, by the new group %v", e.groupOwns(t, one, id), e.groupOwns(t, two, id))
+	}
+	if _, err := e.store.Update(e.admin, id, storagevolume.UpdateInput{StorageGroupID: patch.Null[entity.StorageGroupID]()}); err != nil {
+		t.Fatal(err)
+	}
+	if e.groupOwns(t, two, id) {
+		t.Error("a detached volume stays owned by its old group")
+	}
+}
+
+func TestBulkGetUsableFollowsEachPolicyColumnAndTheState(t *testing.T) {
+	e := newEnv(t)
+	vol := e.volume(t, "vol", nil)
+	ids := []entity.StorageVolumeID{vol}
+	read := e.policy(t, "download-file")
+
+	byProject := e.world(t, worldPolicies{user: e.policy(t), project: &read})
+	byDomain := e.world(t, worldPolicies{user: e.policy(t), domain: &read})
+	for name, w := range map[string]world{"project column": byProject, "domain column": byDomain} {
+		res, err := e.store.BulkGetUsable(e.plainCtx(t, w), ids)
+		if err != nil || len(res.Successes) != 1 || len(res.Failed) != 0 {
+			t.Errorf("a user with only the %s = %+v, %v, want the volume", name, res, err)
+		}
+	}
+
+	monitor := actorCtx(rbac.Monitor, entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7())))
+	if res, err := e.store.BulkGetUsable(monitor, ids); err != nil || len(res.Successes) != 1 {
+		t.Errorf("a monitor = %+v, %v, want the volume", res, err)
+	}
+
+	if _, err := e.store.SoftDelete(e.admin, vol); err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.store.BulkGetUsable(e.plainCtx(t, byProject), ids)
+	if err != nil || len(res.Successes) != 0 || len(res.Failed) != 1 {
+		t.Errorf("a user reads a deleted volume = %+v, %v, want Failed", res, err)
+	}
+	for name, ctx := range map[string]context.Context{"superadmin": e.admin, "monitor": monitor} {
+		if res, err := e.store.BulkGetUsable(ctx, ids); err != nil || len(res.Successes) != 1 {
+			t.Errorf("the %s reads a deleted volume = %+v, %v, want the volume", name, res, err)
+		}
+	}
 }

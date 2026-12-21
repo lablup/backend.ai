@@ -296,7 +296,7 @@ func (r *vFolderResolver) StorageVolume(ctx context.Context, obj *gen.VFolder) (
 	if obj.StorageVolumeID == nil {
 		return nil, nil
 	}
-	n, err := r.loadersOf(ctx).nodes[storageVolumeTypeName].Load(ctx, nodeKey{First: *obj.StorageVolumeID})
+	n, err := r.loadersOf(ctx).volumesUsable.Load(ctx, nodeKey{First: *obj.StorageVolumeID})
 	if err != nil {
 		return nil, err
 	}

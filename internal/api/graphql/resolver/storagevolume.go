@@ -282,6 +282,19 @@ func storageVolumeMyPermissions(list []storagevolume.MyPermission) []*gen.MyStor
 // keys in one bulk get and answers one node per key, in the order of keys. A volume that is
 // missing or unreadable is a nil node and no error.
 func (r *Resolver) storageVolumeNodes(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {
+	return r.storageVolumeNodesWith(ctx, keys, r.StorageVolumes.BulkGet)
+}
+
+// storageVolumeNodesUsable is storageVolumeNodes for the volumes the acting user may use
+// (`VFolder.storageVolume`).
+func (r *Resolver) storageVolumeNodesUsable(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {
+	return r.storageVolumeNodesWith(ctx, keys, r.StorageVolumes.BulkGetUsable)
+}
+
+func (r *Resolver) storageVolumeNodesWith(
+	ctx context.Context, keys []nodeKey,
+	read func(context.Context, []entity.StorageVolumeID) (query.Partial[entity.StorageVolumeID, storagevolume.Volume], error),
+) ([]gen.Node, []error) {
 	out := make([]gen.Node, len(keys))
 	var want []entity.StorageVolumeID
 	for _, k := range keys {
@@ -292,7 +305,7 @@ func (r *Resolver) storageVolumeNodes(ctx context.Context, keys []nodeKey) ([]ge
 	if len(want) == 0 {
 		return out, nil
 	}
-	res, err := r.StorageVolumes.BulkGet(ctx, want)
+	res, err := read(ctx, want)
 	if err != nil {
 		return nil, []error{err}
 	}
