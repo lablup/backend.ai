@@ -267,6 +267,7 @@ func TestSeedCommandAppliesTheRolePresetsAndRunsAgainUnchanged(t *testing.T) {
 	}
 	// A category of the same name under another id stops the run with both ids.
 	dir := t.TempDir()
+	copyRolePresetSeeds(t, dir)
 	if err := os.MkdirAll(filepath.Join(dir, "metric_preset_category"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -482,5 +483,27 @@ func TestMetricPresetSeedFilesRejectADuplicateId(t *testing.T) {
 	}
 	if _, err := readMetricPresetSeeds(dir); err == nil || !strings.Contains(err.Error(), id) {
 		t.Fatalf("a duplicate category id: %v", err)
+	}
+}
+
+// copyRolePresetSeeds copies the role preset files of the repository into dir, since the command
+// needs the directory.
+func copyRolePresetSeeds(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(dir, rolePresetSeedKind), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	names, err := filepath.Glob(filepath.Join(repoRolePresetSeeds, "*.yaml"))
+	if err != nil || len(names) == 0 {
+		t.Fatalf("role preset files: %v, %d", err, len(names))
+	}
+	for _, name := range names {
+		data, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, rolePresetSeedKind, filepath.Base(name)), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
