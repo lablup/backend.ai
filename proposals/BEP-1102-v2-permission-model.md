@@ -83,7 +83,7 @@ The system roles that remain are superadmin, monitor and user. An admin user bec
 
 | Target | Change |
 |---|---|
-| `users.role` | A migration changes `admin` to `user` and removes `admin` from the constraint. The `domain_admin` grant runs after the `scope_admin` addition |
+| `users.role` | A migration changes `admin` to `user` and removes `admin` from the constraint. The `domain_admin` grant runs after the `scope_admin` addition. The role granted is the `domain_admin` role made from the preset of the domain |
 | System role decision | `admin` is an unknown value and an error |
 | API enum | GraphQL `UserRole.ADMIN` is `@deprecated`, and the REST `UserRole` marks `admin` in its description. Create and update with it are invalid input, and a filter accepts it and returns an empty result |
 | Login method instance | Remove `role_cap` and `create_role`. A user it creates or links is a `user`. The feature is unreleased (`changes/unreleased`), so this is not breaking |

@@ -42,13 +42,11 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (authprovider.Instanc
 		Enabled:                enabled,
 		Provisioning:           in.Provisioning,
 		RequireApproval:        in.RequireApproval,
-		RoleCap:                in.RoleCap,
 		RequireSecondFactor:    in.RequireSecondFactor,
 		AllowedAcrs:            nonNil(in.AllowedACRs),
 		TrustEmail:             in.TrustEmail,
 		EmailDomains:           nonNil(in.EmailDomains),
 		CreateDomainID:         in.CreateDomainID,
-		CreateRole:             text(in.CreateRole),
 		CreateResourcePolicyID: in.CreateResourcePolicyID,
 		GroupClaim:             text(in.GroupClaim),
 		Settings:               c.settings.JSON(),
@@ -152,7 +150,6 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[authprov
 		Enabled:             boolOf(in.Enabled),
 		Provisioning:        textOf(in.Provisioning),
 		RequireApproval:     boolOf(in.RequireApproval),
-		RoleCap:             textOf(in.RoleCap),
 		RequireSecondFactor: boolOf(in.RequireSecondFactor),
 		TrustEmail:          boolOf(in.TrustEmail),
 	}
@@ -170,12 +167,6 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[authprov
 		p.SetCreateDomainID = true
 		if v, ok := in.CreateDomainID.Get(); ok {
 			p.CreateDomainID = &v
-		}
-	}
-	if !in.CreateRole.IsOmitted() {
-		p.SetCreateRole = true
-		if v, ok := in.CreateRole.Get(); ok {
-			p.CreateRole = pgtype.Text{String: v, Valid: true}
 		}
 	}
 	if !in.CreateResourcePolicyID.IsOmitted() {
@@ -244,25 +235,15 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[authprov
 
 func (updateSpec) Guards() []row.Guard { return nil }
 
-// checkMergedTemplate checks the creation template and the role cap as the row holds them
+// checkMergedTemplate checks the creation template as the row holds them
 // after the input, when the input sets one of them.
 func checkMergedTemplate(cur sqlgen.AuthProvider, in authprovider.UpdateInput) error {
 	if !in.ChangesTemplate() {
 		return nil
 	}
-	provisioning, roleCap := cur.Provisioning, cur.RoleCap
+	provisioning := cur.Provisioning
 	if in.Provisioning != nil {
 		provisioning = *in.Provisioning
-	}
-	if in.RoleCap != nil {
-		roleCap = *in.RoleCap
-	}
-	role := ""
-	if cur.CreateRole.Valid {
-		role = cur.CreateRole.String
-	}
-	if !in.CreateRole.IsOmitted() {
-		role, _ = in.CreateRole.Get()
 	}
 	hasDomain, hasPolicy := cur.CreateDomainID != nil, cur.CreateResourcePolicyID != nil
 	if !in.CreateDomainID.IsOmitted() {
@@ -272,7 +253,7 @@ func checkMergedTemplate(cur sqlgen.AuthProvider, in authprovider.UpdateInput) e
 		hasPolicy = in.CreateResourcePolicyID.IsSet()
 	}
 	return authprovider.CheckTemplateIDs(errcode.Update, authprovider.Template{
-		Provisioning: provisioning, CreateRole: role, RoleCap: roleCap, HasDomain: hasDomain, HasPolicy: hasPolicy,
+		Provisioning: provisioning, HasDomain: hasDomain, HasPolicy: hasPolicy,
 	})
 }
 

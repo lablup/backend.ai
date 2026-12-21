@@ -1,6 +1,6 @@
 // Package useridentity holds the types and the pure rules that tell which user an external
 // account is (BEP-1101): the identity a login method plugin verified, the policy of the
-// instance, the four provisioning policies, the role cap, the link exclusion and the plan of the
+// instance, the four provisioning policies, the link exclusion and the plan of the
 // membership sync. The contract of the operations is Resolver. It does not open a transaction or
 // run SQL.
 //

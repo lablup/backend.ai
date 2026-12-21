@@ -22693,7 +22693,7 @@ func (e UserDesiredState) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Added in 27.01.0. The system role of a user: `SUPERADMIN`, `ADMIN`, `USER` or `MONITOR`.
+// Added in 27.01.0. The system role of a user: `SUPERADMIN`, `USER` or `MONITOR`. `ADMIN` is deprecated: no user has it, a create or an update with it is invalid input and a filter on it matches no user.
 type UserRole string
 
 const (

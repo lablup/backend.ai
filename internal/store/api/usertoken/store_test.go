@@ -424,13 +424,15 @@ func grantOn(t *testing.T, pool *pgxpool.Pool, actor, target entity.UserID) {
 
 func TestSystemRoleMapsTheRolesOfAUserAndRejectsTheOthers(t *testing.T) {
 	s := newStore(t, dbtest.New(t))
-	want := map[string]rbac.SystemRole{"superadmin": rbac.Superadmin, "monitor": rbac.Monitor, "admin": rbac.User, "user": rbac.User}
+	want := map[string]rbac.SystemRole{"superadmin": rbac.Superadmin, "monitor": rbac.Monitor, "user": rbac.User}
 	for role, w := range want {
 		if got, err := s.SystemRole(role); err != nil || got != w {
 			t.Errorf("SystemRole(%q) = %v, %v; want %v", role, got, err, w)
 		}
 	}
-	if _, err := s.SystemRole("stranger"); err == nil {
-		t.Error("SystemRole of an unknown role succeeded, want an error")
+	for _, role := range []string{"stranger", "admin"} {
+		if _, err := s.SystemRole(role); err == nil {
+			t.Errorf("SystemRole(%q) succeeded, want an error", role)
+		}
 	}
 }

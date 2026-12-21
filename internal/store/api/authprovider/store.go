@@ -128,9 +128,9 @@ func instanceColumns() []schema.AnyCol {
 	return []schema.AnyCol{
 		schema.AuthProvidersID, schema.AuthProvidersSlug, schema.AuthProvidersKind, schema.AuthProvidersName,
 		schema.AuthProvidersRank, schema.AuthProvidersEnabled, schema.AuthProvidersProvisioning,
-		schema.AuthProvidersRequireApproval, schema.AuthProvidersRoleCap, schema.AuthProvidersRequireSecondFactor,
+		schema.AuthProvidersRequireApproval, schema.AuthProvidersRequireSecondFactor,
 		schema.AuthProvidersAllowedAcrs, schema.AuthProvidersTrustEmail, schema.AuthProvidersEmailDomains,
-		schema.AuthProvidersCreateDomainID, schema.AuthProvidersCreateRole, schema.AuthProvidersCreateResourcePolicyID,
+		schema.AuthProvidersCreateDomainID, schema.AuthProvidersCreateResourcePolicyID,
 		schema.AuthProvidersGroupClaim, schema.AuthProvidersSettings, schema.AuthProvidersCreatedAt, schema.AuthProvidersUpdatedAt,
 	}
 }
@@ -143,8 +143,8 @@ func (instanceScanner) Scan(r search.Row) (authprovider.Instance, error) {
 	var v authprovider.Instance
 	var settings []byte
 	if err := r.Scan(&v.ID, &v.Slug, &v.Kind, &v.Name, &v.Rank, &v.Enabled, &v.Provisioning, &v.RequireApproval,
-		&v.RoleCap, &v.RequireSecondFactor, &v.AllowedACRs, &v.TrustEmail, &v.EmailDomains, &v.CreateDomainID,
-		&v.CreateRole, &v.CreateResourcePolicyID, &v.GroupClaim, &settings, &v.CreatedAt, &v.UpdatedAt); err != nil {
+		&v.RequireSecondFactor, &v.AllowedACRs, &v.TrustEmail, &v.EmailDomains, &v.CreateDomainID,
+		&v.CreateResourcePolicyID, &v.GroupClaim, &settings, &v.CreatedAt, &v.UpdatedAt); err != nil {
 		return authprovider.Instance{}, err
 	}
 	s, err := entityext.NewSettings(settings)
@@ -169,13 +169,11 @@ func toInstance(r sqlgen.AuthProvider) authprovider.Instance {
 		Enabled:                r.Enabled,
 		Provisioning:           r.Provisioning,
 		RequireApproval:        r.RequireApproval,
-		RoleCap:                r.RoleCap,
 		RequireSecondFactor:    r.RequireSecondFactor,
 		AllowedACRs:            r.AllowedAcrs,
 		TrustEmail:             r.TrustEmail,
 		EmailDomains:           r.EmailDomains,
 		CreateDomainID:         r.CreateDomainID,
-		CreateRole:             textPtr(r.CreateRole),
 		CreateResourcePolicyID: r.CreateResourcePolicyID,
 		GroupClaim:             textPtr(r.GroupClaim),
 		GroupProjects:          []authprovider.GroupProject{},

@@ -2011,7 +2011,7 @@ components:
           description: The parent has users that matches.
       type: object
     UserRole:
-      description: 'The system role of a user: SUPERADMIN, ADMIN, USER or MONITOR.'
+      description: 'The system role of a user: superadmin, user or monitor. The value admin is deprecated: no user has it, a create or an update with it is invalid input and a filter on it matches no user. The rights of an administrator come from the role domain_admin or project_admin of its scope.'
       enum:
         - superadmin
         - admin

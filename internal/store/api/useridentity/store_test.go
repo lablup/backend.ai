@@ -181,8 +181,8 @@ func (e env) provider(t *testing.T, s spec) entity.AuthProviderID {
 	var id uuid.UUID
 	err := e.pool.QueryRow(t.Context(), `
 		INSERT INTO auth_providers (slug, kind, name, provisioning, require_approval, trust_email, email_domains,
-			create_domain_id, create_role, create_resource_policy_id, group_claim)
-		VALUES ($1, 'fakecredential', 'Fake', $2, $3, $4, $5, $6, 'user',
+			create_domain_id, create_resource_policy_id, group_claim)
+		VALUES ($1, 'fakecredential', 'Fake', $2, $3, $4, $5, $6,
 			(SELECT id FROM resource_policies WHERE is_user_default), $7)
 		RETURNING id`, "corp-"+suffix(), s.provisioning, s.requireApproval, s.trustEmail, s.emailDomains, e.domain.UUID(), claim).Scan(&id)
 	if err != nil {

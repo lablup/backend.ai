@@ -3,8 +3,8 @@
 SELECT pg_advisory_xact_lock(hashtextextended(@key::text, 0));
 
 -- name: GetLoginProvider :one
-SELECT id, slug, enabled, provisioning, require_approval, role_cap, trust_email, email_domains,
-       create_domain_id, create_role, create_resource_policy_id, group_claim
+SELECT id, slug, enabled, provisioning, require_approval, trust_email, email_domains,
+       create_domain_id, create_resource_policy_id, group_claim
 FROM auth_providers
 WHERE id = @id;
 

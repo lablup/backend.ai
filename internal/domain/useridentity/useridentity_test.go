@@ -18,34 +18,15 @@ func project() entity.ProjectID { return entity.NewID[entity.ProjectKind](uuid.M
 func template() useridentity.Template {
 	d := entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7()))
 	rp := entity.NewID[entity.ResourcePolicyKind](uuid.Must(uuid.NewV7()))
-	return useridentity.Template{DomainID: &d, Role: useridentity.RoleUser, ResourcePolicyID: &rp}
+	return useridentity.Template{DomainID: &d, ResourcePolicyID: &rp}
 }
 
 func creator() useridentity.Provider {
-	return useridentity.Provider{Provisioning: useridentity.Create, RoleCap: useridentity.RoleUser, Template: template()}
+	return useridentity.Provider{Provisioning: useridentity.Create, Template: template()}
 }
 
 func identity(username, email string) useridentity.Identity {
 	return useridentity.Identity{Issuer: "https://idp.example", Subject: "sub-1", Profile: useridentity.Profile{Username: username, Email: email}}
-}
-
-func TestARoleIsAtMostItsCap(t *testing.T) {
-	for _, c := range []struct {
-		role, limit useridentity.Role
-		want        bool
-	}{
-		{useridentity.RoleUser, useridentity.RoleUser, true},
-		{useridentity.RoleUser, useridentity.RoleAdmin, true},
-		{useridentity.RoleAdmin, useridentity.RoleAdmin, true},
-		{useridentity.RoleAdmin, useridentity.RoleUser, false},
-		{"superadmin", useridentity.RoleAdmin, false},
-		{"monitor", useridentity.RoleAdmin, false},
-		{useridentity.RoleUser, "superadmin", false},
-	} {
-		if got := c.role.AtMost(c.limit); got != c.want {
-			t.Errorf("%q.AtMost(%q) = %v, want %v", c.role, c.limit, got, c.want)
-		}
-	}
 }
 
 func TestAnIdentityNeedsAnIssuerAndASubject(t *testing.T) {
@@ -186,7 +167,7 @@ func TestACreatedUserTakesTheTemplateRoleAndTheNameOfTheAccount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := useridentity.NewUser{Username: "alice", Email: "alice@corp.example", Role: useridentity.RoleUser, Active: true, EmailVerified: true}
+	want := useridentity.NewUser{Username: "alice", Email: "alice@corp.example", Active: true, EmailVerified: true}
 	if got != want {
 		t.Fatalf("NewUser = %+v, want %+v", got, want)
 	}
@@ -231,12 +212,6 @@ func TestACreatedUserIsInactiveWhenTheInstanceRequiresApproval(t *testing.T) {
 }
 
 func TestACreationThatCannotHappenIsDenied(t *testing.T) {
-	admin := creator()
-	admin.Template.Role = useridentity.RoleAdmin
-	superadmin := creator()
-	superadmin.Template.Role = "superadmin"
-	monitor := creator()
-	monitor.Template.Role = "monitor"
 	noDomain := creator()
 	noDomain.Template.DomainID = nil
 	noPolicy := creator()
@@ -247,9 +222,6 @@ func TestACreationThatCannotHappenIsDenied(t *testing.T) {
 		p  useridentity.Provider
 		id useridentity.Identity
 	}{
-		"template role above the cap": {admin, identity("a", "a@x.org")},
-		"template role superadmin":    {superadmin, identity("a", "a@x.org")},
-		"template role monitor":       {monitor, identity("a", "a@x.org")},
 		"no template domain":          {noDomain, identity("a", "a@x.org")},
 		"no template resource policy": {noPolicy, identity("a", "a@x.org")},
 		"policy is not create":        {deny, identity("a", "a@x.org")},
@@ -260,19 +232,6 @@ func TestACreationThatCannotHappenIsDenied(t *testing.T) {
 		if _, err := c.p.NewUser(c.id); !errors.Is(err, useridentity.ErrDenied) {
 			t.Errorf("%s: NewUser = %v, want ErrDenied", name, err)
 		}
-	}
-}
-
-func TestAnAdminTemplateIsGivenUnderAnAdminCap(t *testing.T) {
-	p := creator()
-	p.RoleCap = useridentity.RoleAdmin
-	p.Template.Role = useridentity.RoleAdmin
-	got, err := p.NewUser(identity("root", "root@x.org"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.Role != useridentity.RoleAdmin {
-		t.Fatalf("Role = %q, want admin", got.Role)
 	}
 }
 

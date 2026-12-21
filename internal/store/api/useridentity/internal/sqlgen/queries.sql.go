@@ -87,8 +87,8 @@ func (q *Queries) GetAccount(ctx context.Context, db DBTX, arg GetAccountParams)
 }
 
 const getLoginProvider = `-- name: GetLoginProvider :one
-SELECT id, slug, enabled, provisioning, require_approval, role_cap, trust_email, email_domains,
-       create_domain_id, create_role, create_resource_policy_id, group_claim
+SELECT id, slug, enabled, provisioning, require_approval, trust_email, email_domains,
+       create_domain_id, create_resource_policy_id, group_claim
 FROM auth_providers
 WHERE id = $1
 `
@@ -99,11 +99,9 @@ type GetLoginProviderRow struct {
 	Enabled                bool
 	Provisioning           string
 	RequireApproval        bool
-	RoleCap                string
 	TrustEmail             bool
 	EmailDomains           []string
 	CreateDomainID         *entity.DomainID
-	CreateRole             pgtype.Text
 	CreateResourcePolicyID *entity.ResourcePolicyID
 	GroupClaim             pgtype.Text
 }
@@ -117,11 +115,9 @@ func (q *Queries) GetLoginProvider(ctx context.Context, db DBTX, id entity.AuthP
 		&i.Enabled,
 		&i.Provisioning,
 		&i.RequireApproval,
-		&i.RoleCap,
 		&i.TrustEmail,
 		&i.EmailDomains,
 		&i.CreateDomainID,
-		&i.CreateRole,
 		&i.CreateResourcePolicyID,
 		&i.GroupClaim,
 	)

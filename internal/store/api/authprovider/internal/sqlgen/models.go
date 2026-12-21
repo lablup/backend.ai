@@ -19,13 +19,11 @@ type AuthProvider struct {
 	Enabled                bool
 	Provisioning           string
 	RequireApproval        bool
-	RoleCap                string
 	RequireSecondFactor    bool
 	AllowedAcrs            []string
 	TrustEmail             bool
 	EmailDomains           []string
 	CreateDomainID         *entity.DomainID
-	CreateRole             pgtype.Text
 	CreateResourcePolicyID *entity.ResourcePolicyID
 	GroupClaim             pgtype.Text
 	Settings               entityext.Settings

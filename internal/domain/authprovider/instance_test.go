@@ -27,8 +27,8 @@ func kindOf(err error) errcode.Kind {
 
 func TestCreateInputDefaults(t *testing.T) {
 	in := validCreate()
-	if in.Provisioning != authprovider.ProvisioningDeny || in.RoleCap != authprovider.RoleUser {
-		t.Errorf("defaults = %q, %q, want deny and user", in.Provisioning, in.RoleCap)
+	if in.Provisioning != authprovider.ProvisioningDeny {
+		t.Errorf("default provisioning = %q, want deny", in.Provisioning)
 	}
 	if err := in.Validate(); err != nil {
 		t.Errorf("a valid input is refused: %v", err)
@@ -36,8 +36,6 @@ func TestCreateInputDefaults(t *testing.T) {
 }
 
 func TestCreateInputRefusals(t *testing.T) {
-	admin := authprovider.RoleAdmin
-	user := authprovider.RoleUser
 	domain := entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7()))
 	policy := entity.NewID[entity.ResourcePolicyKind](uuid.Must(uuid.NewV7()))
 	project := entity.NewID[entity.ProjectKind](uuid.Must(uuid.NewV7()))
@@ -46,13 +44,12 @@ func TestCreateInputRefusals(t *testing.T) {
 		edit func(*authprovider.CreateInput)
 		want errcode.Kind
 	}{
-		{"role cap user with create role admin", func(in *authprovider.CreateInput) { in.CreateRole = &admin }, errcode.InvalidInput},
-		{"create without a role", func(in *authprovider.CreateInput) { in.Provisioning = authprovider.ProvisioningCreate }, errcode.InvalidInput},
+		{"create without a domain and a policy", func(in *authprovider.CreateInput) { in.Provisioning = authprovider.ProvisioningCreate }, errcode.InvalidInput},
 		{"create without a domain", func(in *authprovider.CreateInput) {
-			in.Provisioning, in.CreateRole, in.CreateResourcePolicyID = authprovider.ProvisioningCreate, &user, &policy
+			in.Provisioning, in.CreateResourcePolicyID = authprovider.ProvisioningCreate, &policy
 		}, errcode.InvalidInput},
 		{"create without a policy", func(in *authprovider.CreateInput) {
-			in.Provisioning, in.CreateRole, in.CreateDomainID = authprovider.ProvisioningCreate, &user, &domain
+			in.Provisioning, in.CreateDomainID = authprovider.ProvisioningCreate, &domain
 		}, errcode.InvalidInput},
 		{"the reserved slug", func(in *authprovider.CreateInput) { in.Slug = "password" }, errcode.Conflict},
 		{"the kind password", func(in *authprovider.CreateInput) { in.Kind = "password" }, errcode.Conflict},
@@ -75,15 +72,6 @@ func TestCreateInputRefusals(t *testing.T) {
 		if got := kindOf(in.Validate()); got != c.want {
 			t.Errorf("%s: kind = %q, want %q", c.name, got, c.want)
 		}
-	}
-}
-
-func TestCreateInputTakesAdminRoleUnderAdminCap(t *testing.T) {
-	admin := authprovider.RoleAdmin
-	in := validCreate()
-	in.RoleCap, in.CreateRole = authprovider.RoleAdmin, &admin
-	if err := in.Validate(); err != nil {
-		t.Errorf("an admin role under the admin cap is refused: %v", err)
 	}
 }
 
@@ -117,12 +105,8 @@ func TestUpdateInput(t *testing.T) {
 			t.Errorf("%s: the input changes the template", name)
 		}
 	}
-	role := authprovider.RoleAdmin
-	if (authprovider.UpdateInput{RoleCap: &role}).ChangesTemplate() != true {
-		t.Error("a new role cap does not change the template")
-	}
-	if (authprovider.UpdateInput{CreateRole: patch.Null[string]()}).ChangesTemplate() != true {
-		t.Error("a null create role does not change the template")
+	if !(authprovider.UpdateInput{CreateDomainID: patch.Null[entity.DomainID]()}).ChangesTemplate() {
+		t.Error("a null create domain does not change the template")
 	}
 	empty := ""
 	if err := (authprovider.UpdateInput{Name: &empty}).Validate(); kindOf(err) != errcode.InvalidInput {
@@ -131,13 +115,13 @@ func TestUpdateInput(t *testing.T) {
 }
 
 func TestCheckTemplateIDs(t *testing.T) {
-	if err := authprovider.CheckTemplateIDs(errcode.Update, authprovider.Template{Provisioning: authprovider.ProvisioningCreate, CreateRole: "user", RoleCap: "user", HasDomain: true, HasPolicy: true}); err != nil {
+	if err := authprovider.CheckTemplateIDs(errcode.Update, authprovider.Template{Provisioning: authprovider.ProvisioningCreate, HasDomain: true, HasPolicy: true}); err != nil {
 		t.Errorf("a complete template is refused: %v", err)
 	}
-	if err := authprovider.CheckTemplateIDs(errcode.Update, authprovider.Template{Provisioning: authprovider.ProvisioningDeny, RoleCap: "user"}); err != nil {
+	if err := authprovider.CheckTemplateIDs(errcode.Update, authprovider.Template{Provisioning: authprovider.ProvisioningDeny}); err != nil {
 		t.Errorf("deny needs no template: %v", err)
 	}
-	if err := authprovider.CheckTemplateIDs(errcode.Update, authprovider.Template{Provisioning: authprovider.ProvisioningCreate, CreateRole: "user", RoleCap: "user", HasPolicy: true}); err == nil {
+	if err := authprovider.CheckTemplateIDs(errcode.Update, authprovider.Template{Provisioning: authprovider.ProvisioningCreate, HasPolicy: true}); err == nil {
 		t.Error("create without a domain is accepted")
 	}
 }

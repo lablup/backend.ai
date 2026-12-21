@@ -89,14 +89,14 @@ core 는 사용자 조회, 연결, 생성, 2단계, 세션, 실패 제한, 이�
 | `deny`(기본) | 거부 |
 | `reauth_link` | issuer 와 외부 계정 이름을 보이고, 기존 계정 로그인과 2단계를 마친 후 연결 |
 | `trusted_email_link` | 이메일 신뢰 설정, `email_verified` 참, 도메인 목록 일치일 때 연결. `ldap`, `webhook` assertion 의 `email_verified` 는 인스턴스 설정 `email_verified`(기본 거짓)가 켜진 경우만 참 |
-| `create` | 템플릿 domain, 역할, resource policy 로 생성 |
+| `create` | 템플릿 domain, resource policy 로 생성 |
 
 | 규칙 | 의미 |
 |---|---|
 | 연결 제외 | superadmin, 같은 인스턴스의 외부 신원이 이미 연결된 사용자 |
 | 승인 후 사용 | 인스턴스 선택 사항. 켜면 비활성으로 생성하고 승인 전 로그인 거부 |
 | 충돌 | 연결 없는 assertion 의 username(IdP 가 보낸 값, 없으면 email 의 `@` 앞부분), email 이 기존 사용자와 같으면 생성하지 않고 `deny` 와 같은 401. 연결은 `reauth_link`, `trusted_email_link` 규칙만 따름 |
-| 역할 상한 | 인스턴스 설정(기본 user). superadmin 은 부여할 수 없음 |
+| 생성되는 사용자의 역할 | user. 로그인은 다른 역할을 부여하지 않음(BEP-1102) |
 | 동기화 | 출처가 그 인스턴스인 project 소속만 추가하고 제거. 추가하는 project 는 사용자의 domain 에 있는 general 이고 ready 인 project |
 | 재확인 | 주기(`Options`)마다 `Refresher`. 취소면 로그인 세션, CLI 토큰, 개인 토큰 취소. 외부 불통은 연속 3회(`Options`)일 때만. `Refresher` 가 없는 방식은 세션 수명까지 유지. 재확인용 refresh token 은 신원(`user_identities`)별로 BEP-1065 의 방식으로 암호화해 보관하고 로그인과 갱신 때 교체 |
 | 실패 횟수 | 자격 증명 틀림은 (인스턴스, 입력 이름, client IP), 2단계 틀림은 (사용자, client IP)로 셈. password 인스턴스를 끈 동안 비밀번호 시도는 모두 내장 password id 로 셈 |

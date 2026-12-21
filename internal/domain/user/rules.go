@@ -94,7 +94,7 @@ func (in CreateInput) Validate() error {
 		return errcode.NewEntity(Type(), errcode.Create, errcode.InvalidInput).WithMsg(msg)
 	}
 	if !in.Role.Valid() {
-		return invalid("role is not one of superadmin, admin, user and monitor")
+		return invalid("role is not one of superadmin, user and monitor")
 	}
 	if in.Password == nil && *in.NeedPasswordChg {
 		return invalid("needPasswordChange needs a password")
@@ -166,7 +166,7 @@ func (in UpdateInput) Validate() error {
 		}
 	}
 	if r, ok := in.Role.Get(); ok && !r.Valid() {
-		return invalid("role is not one of superadmin, admin, user and monitor")
+		return invalid("role is not one of superadmin, user and monitor")
 	}
 	for _, f := range []struct {
 		name string

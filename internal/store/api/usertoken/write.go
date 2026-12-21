@@ -143,16 +143,15 @@ func (s *Store) Lookup(ctx context.Context, id entity.UserTokenID) (usertoken.Cr
 	}, true, nil
 }
 
-// SystemRole maps UserRole of a credential, the value of users.role. An admin has no system role
-// beyond a user: what it may do comes from its roles in the permission graph. An unknown value is
-// an error.
+// SystemRole maps UserRole of a credential, the value of users.role. What a user may do comes
+// from its roles in the permission graph. An unknown value, `admin` included, is an error.
 func (s *Store) SystemRole(userRole string) (rbac.SystemRole, error) {
 	switch user.Role(userRole) {
 	case user.RoleSuperadmin:
 		return rbac.Superadmin, nil
 	case user.RoleMonitor:
 		return rbac.Monitor, nil
-	case user.RoleUser, user.RoleAdmin:
+	case user.RoleUser:
 		return rbac.User, nil
 	}
 	return rbac.RoleUnknown, fmt.Errorf("the user of a token has the unknown role %q", userRole)

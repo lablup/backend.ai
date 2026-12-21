@@ -70,13 +70,6 @@ func (h *Handler) AdminCreateAuthProvider(ctx context.Context, req gen.AdminCrea
 	if b.Provisioning != nil {
 		in.Provisioning = string(*b.Provisioning)
 	}
-	if b.RoleCap != nil {
-		in.RoleCap = string(*b.RoleCap)
-	}
-	if b.CreateRole != nil {
-		role := string(*b.CreateRole)
-		in.CreateRole = &role
-	}
 	in.RequireApproval = deref(b.RequireApproval)
 	in.RequireSecondFactor = deref(b.RequireSecondFactor)
 	in.TrustEmail = deref(b.TrustEmail)
@@ -299,15 +292,11 @@ func updateInput(b gen.UpdateAuthProviderInput) (authprovider.UpdateInput, error
 		Name: b.Name, Rank: b.Rank, Enabled: b.Enabled, RequireApproval: b.RequireApproval,
 		RequireSecondFactor: b.RequireSecondFactor, TrustEmail: b.TrustEmail,
 		AllowedACRs: b.AllowedAcrs, EmailDomains: b.EmailDomains,
-		CreateRole: b.CreateRole, GroupClaim: b.GroupClaim,
+		GroupClaim: b.GroupClaim,
 	}
 	if b.Provisioning != nil {
 		p := string(*b.Provisioning)
 		in.Provisioning = &p
-	}
-	if b.RoleCap != nil {
-		r := string(*b.RoleCap)
-		in.RoleCap = &r
 	}
 	var err error
 	if in.CreateDomainID, err = patchID[entity.DomainKind]("create_domain_id", b.CreateDomainId); err != nil {
@@ -343,7 +332,6 @@ func response(v authprovider.Instance) gen.AuthProvider {
 		Enabled:              v.Enabled,
 		Provisioning:         gen.AuthProvisioning(v.Provisioning),
 		RequireApproval:      v.RequireApproval,
-		RoleCap:              gen.AuthProviderRole(v.RoleCap),
 		RequireSecondFactor:  v.RequireSecondFactor,
 		AllowedAcrs:          nonNil(v.AllowedACRs),
 		TrustEmail:           v.TrustEmail,
@@ -364,10 +352,6 @@ func response(v authprovider.Instance) gen.AuthProvider {
 	if v.CreateResourcePolicyID != nil {
 		id := v.CreateResourcePolicyID.UUID()
 		out.CreateResourcePolicyId = &id
-	}
-	if v.CreateRole != nil {
-		role := gen.AuthProviderRole(*v.CreateRole)
-		out.CreateRole = &role
 	}
 	for _, p := range v.GroupProjects {
 		out.GroupProjects = append(out.GroupProjects, gen.AuthProviderGroupProject{Group: p.Group, ProjectId: p.ProjectID.UUID()})

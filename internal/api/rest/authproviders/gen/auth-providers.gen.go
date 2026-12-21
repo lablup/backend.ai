@@ -17,24 +17,6 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
-// Defines values for AuthProviderRole.
-const (
-	Admin AuthProviderRole = "admin"
-	User  AuthProviderRole = "user"
-)
-
-// Valid indicates whether the value is a known member of the AuthProviderRole enum.
-func (e AuthProviderRole) Valid() bool {
-	switch e {
-	case Admin:
-		return true
-	case User:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for AuthProvisioning.
 const (
 	Create           AuthProvisioning = "create"
@@ -157,9 +139,6 @@ type AuthProvider struct {
 	// CreateResourcePolicyId UUID of the resource policy a user created at the first login gets. null when the policy does not create.
 	CreateResourcePolicyId *openapi_types.UUID `json:"create_resource_policy_id"`
 
-	// CreateRole The role a user created at the first login gets. null when the policy does not create.
-	CreateRole *AuthProviderRole `json:"create_role"`
-
 	// CreatedAt Time the instance was created.
 	CreatedAt time.Time `json:"created_at"`
 
@@ -195,9 +174,6 @@ type AuthProvider struct {
 
 	// RequireSecondFactor Whether the instance requires the second factor.
 	RequireSecondFactor bool `json:"require_second_factor"`
-
-	// RoleCap The highest role the instance gives: user or admin. It limits the role of a user the instance creates, links or syncs. It does not change the role of an existing user and does not stop a login.
-	RoleCap AuthProviderRole `json:"role_cap"`
 
 	// SecretFields The names of the secret fields that have a stored value.
 	SecretFields []string `json:"secret_fields"`
@@ -287,9 +263,6 @@ type AuthProviderPage struct {
 	TotalCount int `json:"total_count"`
 }
 
-// AuthProviderRole A role a login method instance may give: user or admin. A login never gives a monitor or a superadmin.
-type AuthProviderRole string
-
 // AuthProviderType A kind of login method the server can run.
 type AuthProviderType struct {
 	// Enabled Whether the kind is on.
@@ -343,9 +316,6 @@ type CreateAuthProviderInput struct {
 	// CreateResourcePolicyId UUID of the resource policy a created user gets. Required when provisioning is create.
 	CreateResourcePolicyId *openapi_types.UUID `json:"create_resource_policy_id,omitempty"`
 
-	// CreateRole The role a created user gets: user or admin, and admin only when role_cap is admin. Required when provisioning is create.
-	CreateRole *AuthProviderRole `json:"create_role,omitempty"`
-
 	// EmailDomains The email domains of the instance. At most 32 values.
 	EmailDomains *[]string `json:"email_domains,omitempty" validate:"omitnil,max=32"`
 
@@ -375,9 +345,6 @@ type CreateAuthProviderInput struct {
 
 	// RequireSecondFactor Whether the instance requires the second factor. Defaults to false.
 	RequireSecondFactor *bool `json:"require_second_factor,omitempty"`
-
-	// RoleCap The highest role the instance gives: user or admin. It limits the role of a user the instance creates, links or syncs. It does not change the role of an existing user and does not stop a login. Defaults to user.
-	RoleCap *AuthProviderRole `json:"role_cap,omitempty"`
 
 	// Secret Any JSON value.
 	Secret *JSON `json:"secret,omitempty"`
@@ -598,9 +565,6 @@ type UpdateAuthProviderInput struct {
 	// CreateResourcePolicyId UUID of the resource policy a created user gets. null removes it.
 	CreateResourcePolicyId patch.Value[string] `json:"create_resource_policy_id,omitzero"`
 
-	// CreateRole The role a created user gets: user or admin, and admin only when role_cap is admin. null removes it.
-	CreateRole patch.Value[string] `json:"create_role,omitzero"`
-
 	// EmailDomains The email domains of the instance. Replaces all.
 	EmailDomains *[]string `json:"email_domains,omitempty" validate:"omitnil,max=32"`
 
@@ -627,9 +591,6 @@ type UpdateAuthProviderInput struct {
 
 	// RequireSecondFactor Whether the instance requires the second factor.
 	RequireSecondFactor *bool `json:"require_second_factor,omitempty"`
-
-	// RoleCap The highest role the instance gives: user or admin. It limits the role of a user the instance creates, links or syncs. It does not change the role of an existing user and does not stop a login.
-	RoleCap *AuthProviderRole `json:"role_cap,omitempty"`
 
 	// Secret Any JSON value.
 	Secret *JSON `json:"secret,omitempty"`

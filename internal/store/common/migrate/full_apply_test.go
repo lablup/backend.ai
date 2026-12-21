@@ -307,6 +307,7 @@ INSERT INTO public.roles (id, name, source, status, scope_type, scope_id) VALUES
 INSERT INTO public.user_roles (user_id, role_id) VALUES ('0192a1b2-0000-7000-8000-000000000001', '0192a1b2-0000-7000-8000-0000000000e1');
 INSERT INTO public.role_presets (id, name, role_name_template, scope_type) VALUES ('0192a1b2-0000-7000-8000-0000000000c1', 'admin', '{{ scope.name }}-admin', 'project');
 INSERT INTO public.role_presets (name, scope_type, deleted_at) VALUES ('old', 'domain', now());
+INSERT INTO public.role_presets (name, scope_type) VALUES ('domain_admin', 'domain');
 INSERT INTO public.role_permission_presets (role_preset_id, entity_type, permission) VALUES
 	('0192a1b2-0000-7000-8000-0000000000c1', 'session', 1),
 	('0192a1b2-0000-7000-8000-0000000000c1', 'agent', 3),
@@ -359,7 +360,7 @@ func TestEveryMigrationAppliesToRowsOfTheUserArea(t *testing.T) {
 	upAll(t, db)
 
 	wantCounts(t, db, map[string]int{
-		"users": 6, "projects": 2, "roles": 4, "role user relations": 1, "login sessions": 0, "login history": 3,
+		"users": 6, "projects": 2, "roles": 4, "role user relations": 2, "login sessions": 0, "login history": 3,
 		"audit logs": 3, "error logs": 2, "notification channels": 2, "notification rules": 1,
 		"app config definitions": 5, "app config fragments": 1, "retention policies": 3,
 	}, map[string]string{
@@ -377,6 +378,14 @@ func TestEveryMigrationAppliesToRowsOfTheUserArea(t *testing.T) {
 		"app config fragments":   `SELECT count(*) FROM public.app_config_fragments`,
 		"retention policies":     `SELECT count(*) FROM public.retention_policies`,
 	})
+	// 0079: the domain of the admin user gets a role of the preset domain_admin, named by the
+	// preset and the domain, with its graph node.
+	wantText(t, db, "domain_admin-"+uDomain[:8]+"|system|ready|domain|"+uDomain+"|true",
+		`SELECT r.name || '|' || r.source || '|' || r.state || '|' || r.scope_type || '|' || r.scope_id || '|' ||
+			(r.role_preset_id = (SELECT id FROM public.role_presets WHERE name = 'domain_admin'))::text
+		 FROM public.roles r WHERE r.role_preset_id = (SELECT id FROM public.role_presets WHERE name = 'domain_admin')`)
+	wantText(t, db, "1", `SELECT count(*)::text FROM public.virtual_entities v JOIN public.roles r ON r.id = v.entity_id
+		WHERE v.entity_type = 'role' AND r.name = 'domain_admin-`+uDomain[:8]+`'`)
 	// 0073: the three definitions of the WebUI come after the two of main.
 	wantText(t, db, "domainConfig,limits,publicConfigByDomain,theme,userConfig", `SELECT string_agg(name, ',' ORDER BY name) FROM public.app_config_definitions`)
 	// 0042: the status becomes the state and the flags.
