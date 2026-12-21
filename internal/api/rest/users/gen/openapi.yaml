@@ -142,6 +142,7 @@ components:
           x-oapi-codegen-extra-tags:
             validate: min=1,max=64
         email_verified:
+          default: true
           description: Whether the email address is verified. Defaults to true.
           type: boolean
         full_name:
@@ -157,15 +158,18 @@ components:
           x-oapi-codegen-extra-tags:
             validate: omitnil,max=512
         is_active:
+          default: true
           description: Whether the user may log in. Defaults to true.
           type: boolean
         need_password_change:
+          default: false
           description: Whether the user has to change the password at the next login. Defaults to false; true with no password is rejected.
           type: boolean
         password:
           description: Initial password. Left out, the user has no password.
           type: string
         project_ids:
+          default: []
           description: UUIDs of the projects the user joins besides the personal project and the model-store project. Left out, none.
           items:
             format: uuid
@@ -179,7 +183,8 @@ components:
           type: string
         role:
           $ref: '#/components/schemas/UserRole'
-          description: System role. Defaults to USER. Only a superadmin gives SUPERADMIN or MONITOR.
+          default: user
+          description: System role. Defaults to user. Only a superadmin gives superadmin or monitor.
         session_profile_id:
           description: UUID of the session profile. Only a superadmin gives it.
           format: uuid
@@ -1146,6 +1151,7 @@ components:
           x-go-type-skip-optional-pointer: true
           x-omitzero: true
         force:
+          default: false
           description: Accept an allowedClientIps that leaves out the current client IP. Defaults to false.
           type: boolean
         full_name:

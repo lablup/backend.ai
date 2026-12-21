@@ -167,7 +167,7 @@ func TestCreateWithoutAPasswordMakesAPersonalProjectOwnedByTheUser(t *testing.T)
 	e := newEnv(t)
 	d := newDomain(t, e.pool)
 	name := "u" + suffix()
-	u, err := e.store.Create(e.admin, user.CreateInput{DomainID: d, Email: name + "@example.com", Username: name, Role: user.RoleUser, IsActive: true})
+	u, err := e.store.Create(e.admin, user.CreateInput{DomainID: d, Email: name + "@example.com", Username: name, Role: ptr(user.RoleUser), IsActive: ptr(true)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,7 +200,7 @@ func TestCreateRejectsAProjectOfAnotherDomain(t *testing.T) {
 	project := e.project(t, other, "general")
 	name := "u" + suffix()
 	_, err := e.store.Create(e.admin, user.CreateInput{
-		DomainID: d, Email: name + "@example.com", Username: name, Role: user.RoleUser, IsActive: true,
+		DomainID: d, Email: name + "@example.com", Username: name, Role: ptr(user.RoleUser), IsActive: ptr(true),
 		ProjectIDs: []entity.ProjectID{project},
 	})
 	var ec *errcode.Error
@@ -230,7 +230,7 @@ func (e env) project(t *testing.T, d entity.DomainID, kind string) entity.Projec
 func (e env) create(t *testing.T, d entity.DomainID, ids ...entity.ProjectID) user.User {
 	t.Helper()
 	name := "u" + suffix()
-	u, err := e.store.Create(e.admin, user.CreateInput{DomainID: d, Email: name + "@example.com", Username: name, Role: user.RoleUser, IsActive: true, ProjectIDs: ids})
+	u, err := e.store.Create(e.admin, user.CreateInput{DomainID: d, Email: name + "@example.com", Username: name, Role: ptr(user.RoleUser), IsActive: ptr(true), ProjectIDs: ids})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -306,7 +306,7 @@ func TestCreateByAUserWithoutTheJoinPermissionIsForbidden(t *testing.T) {
 	actor := e.actorWithCreate(t, d)
 	create := func(ids ...entity.ProjectID) error {
 		name := "u" + suffix()
-		_, err := e.store.Create(actor, user.CreateInput{DomainID: d, Email: name + "@example.com", Username: name, Role: user.RoleUser, IsActive: true, ProjectIDs: ids})
+		_, err := e.store.Create(actor, user.CreateInput{DomainID: d, Email: name + "@example.com", Username: name, Role: ptr(user.RoleUser), IsActive: ptr(true), ProjectIDs: ids})
 		return err
 	}
 	err := create()
@@ -390,7 +390,7 @@ func TestCreateInADomainThatIsNotReadyIsAConflict(t *testing.T) {
 		t.Fatal(err)
 	}
 	name := "u" + suffix()
-	_, err := e.store.Create(e.admin, user.CreateInput{DomainID: d, Email: name + "@example.com", Username: name, Role: user.RoleUser, IsActive: true})
+	_, err := e.store.Create(e.admin, user.CreateInput{DomainID: d, Email: name + "@example.com", Username: name, Role: ptr(user.RoleUser), IsActive: ptr(true)})
 	var ec *errcode.Error
 	if !errorsAs(err, &ec) || ec.Kind != errcode.Conflict {
 		t.Fatalf("err = %v, want conflict", err)
@@ -401,7 +401,7 @@ func TestCreateInADomainThatDoesNotExistIsNotFound(t *testing.T) {
 	e := newEnv(t)
 	name := "u" + suffix()
 	missing := entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7()))
-	_, err := e.store.Create(e.admin, user.CreateInput{DomainID: missing, Email: name + "@example.com", Username: name, Role: user.RoleUser, IsActive: true})
+	_, err := e.store.Create(e.admin, user.CreateInput{DomainID: missing, Email: name + "@example.com", Username: name, Role: ptr(user.RoleUser), IsActive: ptr(true)})
 	var ec *errcode.Error
 	if !errorsAs(err, &ec) || ec.Kind != errcode.NotFound {
 		t.Fatalf("err = %v, want not found", err)
@@ -454,7 +454,7 @@ func TestOrdersUseAnIndex(t *testing.T) {
 }
 
 func (e env) createInput(d entity.DomainID, name string) user.CreateInput {
-	return user.CreateInput{DomainID: d, Email: name + "@example.com", Username: name, Role: user.RoleUser, IsActive: true}
+	return user.CreateInput{DomainID: d, Email: name + "@example.com", Username: name, Role: ptr(user.RoleUser), IsActive: ptr(true)}
 }
 
 func TestPartialBulkCreateAnswersEachItemAndKeepsTheSuccessesPersonalProject(t *testing.T) {

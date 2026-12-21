@@ -28,7 +28,7 @@ func TestCreateLoginUserMakesAUserWithTheStepsOfACreate(t *testing.T) {
 	e := newEnv(t)
 	d := newDomain(t, e.pool)
 	name := "u" + suffix()
-	u, err := e.createLoginUser(t, user.CreateInput{DomainID: d, Email: name + "@example.com", Username: name, Role: user.RoleAdmin, IsActive: false})
+	u, err := e.createLoginUser(t, user.CreateInput{DomainID: d, Email: name + "@example.com", Username: name, Role: ptr(user.RoleAdmin), IsActive: ptr(false)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,13 +45,13 @@ func TestCreateLoginUserRefusesAPrivilegedRoleAPasswordAndNamedProjects(t *testi
 	d := newDomain(t, e.pool)
 	password := "secret-password-1"
 	for name, in := range map[string]user.CreateInput{
-		"superadmin": {Role: user.RoleSuperadmin},
-		"monitor":    {Role: user.RoleMonitor},
-		"password":   {Role: user.RoleUser, Password: &password},
-		"projects":   {Role: user.RoleUser, ProjectIDs: []entity.ProjectID{e.project(t, d, "general")}},
+		"superadmin": {Role: ptr(user.RoleSuperadmin)},
+		"monitor":    {Role: ptr(user.RoleMonitor)},
+		"password":   {Role: ptr(user.RoleUser), Password: &password},
+		"projects":   {Role: ptr(user.RoleUser), ProjectIDs: []entity.ProjectID{e.project(t, d, "general")}},
 	} {
 		n := "u" + suffix()
-		in.DomainID, in.Username, in.Email, in.IsActive = d, n, n+"@example.com", true
+		in.DomainID, in.Username, in.Email, in.IsActive = d, n, n+"@example.com", ptr(true)
 		_, err := e.createLoginUser(t, in)
 		var ec *errcode.Error
 		if !errorsAs(err, &ec) || ec.Kind != errcode.InvalidInput {

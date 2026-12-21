@@ -178,13 +178,14 @@ func refused(err error) error {
 
 // createInput is the input of the creation of an administrator with the values of the template.
 func createInput(p useridentity.Provider, nu useridentity.NewUser) user.CreateInput {
+	role := user.Role(nu.Role)
 	in := user.CreateInput{
 		DomainID:         *p.Template.DomainID,
 		Email:            nu.Email,
 		Username:         nu.Username,
-		Role:             user.Role(nu.Role),
-		IsActive:         nu.Active,
-		EmailVerified:    nu.EmailVerified,
+		Role:             &role,
+		IsActive:         &nu.Active,
+		EmailVerified:    &nu.EmailVerified,
 		ResourcePolicyID: p.Template.ResourcePolicyID,
 	}
 	if nu.FullName != "" {

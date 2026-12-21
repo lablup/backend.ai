@@ -56,6 +56,7 @@ components:
           $ref: '#/components/schemas/RetentionCategory'
           description: The kind of record. A category that has a policy answers a conflict.
         enabled:
+          default: true
           description: Whether the sweep deletes records of the category. Defaults to true.
           type: boolean
         retention_period_days:

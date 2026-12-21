@@ -41,6 +41,7 @@ components:
       description: 'Input for adding a revision to a deployment. The values are merged from the lowest: the default mount path, the runtime variant''s default model definition, the preset, the model folder''s `model-definition.yaml` (when the runtime variant reads it), and the request.'
       properties:
         activate:
+          default: false
           description: Whether the revision becomes the target revision of the deployment in the same transaction. Default `false`.
           type: boolean
         bootstrap_script:
@@ -8017,6 +8018,7 @@ components:
           format: uuid
           type: string
         is_default:
+          default: false
           description: Make this the default storage of an artifact import with no vfolder. The mark of the former default goes. Left out, it is false.
           type: boolean
         name:
@@ -8457,6 +8459,7 @@ components:
           format: date-time
           type: string
         permissions:
+          default: []
           description: The operations to allow. Defaults to none, which is every operation.
           items:
             $ref: '#/components/schemas/PermissionBit'
@@ -8846,6 +8849,7 @@ components:
           description: Description.
           type: string
         enabled:
+          default: true
           description: Whether the channel sends. Defaults to true.
           type: boolean
         name:
@@ -8879,6 +8883,7 @@ components:
           description: Description.
           type: string
         enabled:
+          default: true
           description: Whether the rule sends. Defaults to true. A rule that is created or turned on again sends the changes after that time only.
           type: boolean
         message_template:
@@ -9139,6 +9144,7 @@ components:
           $ref: '#/components/schemas/RetentionCategory'
           description: The kind of record. A category that has a policy answers a conflict.
         enabled:
+          default: true
           description: Whether the sweep deletes records of the category. Defaults to true.
           type: boolean
         retention_period_days:
@@ -9153,6 +9159,7 @@ components:
       description: Input for creating a role. The source is always CUSTOM.
       properties:
         auto_assign:
+          default: false
           description: Whether the role is granted to every new member of its scope. Defaults to false. Changing it later does not grant the role to the existing members.
           type: boolean
         description:
@@ -9174,9 +9181,11 @@ components:
       description: Input for creating a role preset with its permissions in one transaction.
       properties:
         auto_assign:
+          default: false
           description: Whether the role is granted to every new member of the scope. Defaults to false.
           type: boolean
         auto_assign_to_owner:
+          default: false
           description: Whether the role is granted to the owner of a new project. Defaults to false; true needs a preset for projects.
           type: boolean
         name:
@@ -9185,6 +9194,7 @@ components:
           minLength: 1
           type: string
         permissions:
+          default: []
           description: The permissions of the preset. Left out, none.
           items:
             $ref: '#/components/schemas/RolePermissionPresetInput'
@@ -9251,6 +9261,7 @@ components:
         preset_target:
           $ref: '#/components/schemas/PresetTarget'
         required:
+          default: false
           description: Whether a revision has to set the preset. Default `false`.
           type: boolean
         runtime_variant_id:
@@ -9732,6 +9743,7 @@ components:
           minLength: 1
           type: string
         email_verified:
+          default: true
           description: Whether the email address is verified. Defaults to true.
           type: boolean
         full_name:
@@ -9743,15 +9755,18 @@ components:
           maxLength: 512
           type: string
         is_active:
+          default: true
           description: Whether the user may log in. Defaults to true.
           type: boolean
         need_password_change:
+          default: false
           description: Whether the user has to change the password at the next login. Defaults to false; true with no password is rejected.
           type: boolean
         password:
           description: Initial password. Left out, the user has no password.
           type: string
         project_ids:
+          default: []
           description: UUIDs of the projects the user joins besides the personal project and the model-store project. Left out, none.
           items:
             format: uuid
@@ -9763,7 +9778,8 @@ components:
           type: string
         role:
           $ref: '#/components/schemas/UserRole'
-          description: System role. Defaults to USER. Only a superadmin gives SUPERADMIN or MONITOR.
+          default: user
+          description: System role. Defaults to user. Only a superadmin gives superadmin or monitor.
         session_profile_id:
           description: UUID of the session profile. Only a superadmin gives it.
           format: uuid
@@ -19489,6 +19505,7 @@ components:
       description: Input for requesting the termination of several deployments, each answered for separately.
       properties:
         force:
+          default: false
           description: Terminate without waiting for the resources to be released. Default `false`.
           type: boolean
         ids:
@@ -30956,6 +30973,7 @@ components:
       description: Input for terminating a deployment.
       properties:
         force:
+          default: false
           description: Terminate without waiting for the resources to be released. It needs the permission to purge. Default `false`.
           type: boolean
       type: object
@@ -32331,6 +32349,7 @@ components:
           nullable: true
           type: array
         force:
+          default: false
           description: Accept an allowedClientIps that leaves out the current client IP. Defaults to false.
           type: boolean
         full_name:

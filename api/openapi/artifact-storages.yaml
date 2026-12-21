@@ -169,6 +169,7 @@ components:
           type: string
           format: uuid
         is_default:
+          default: false
           description: Make this the default storage of an artifact import with no vfolder. The mark of the former default goes. Left out, it is false.
           type: boolean
       required:

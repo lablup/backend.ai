@@ -58,6 +58,7 @@ components:
           description: Description.
           type: string
         enabled:
+          default: true
           description: "Whether the channel sends. Defaults to true."
           type: boolean
         name:

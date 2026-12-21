@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/ettle/strcase"
@@ -245,7 +246,7 @@ func restShapes(schemas object) map[string]*shapeType {
 		props := inlineProps(s)
 		for _, pn := range sortedKeys(props) {
 			p, _ := props[pn].(object)
-			f := shape{Name: pn, Type: restTypeName(p), Required: req[pn]}
+			f := shape{Name: pn, Type: restTypeName(p), Required: req[pn], Default: restDefault(p["default"])}
 			if extra, ok := p["x-oapi-codegen-extra-tags"].(object); ok {
 				f.Tag, _ = extra[tagKey].(string)
 			}
@@ -254,6 +255,30 @@ func restShapes(schemas object) map[string]*shapeType {
 		out[name] = t
 	}
 	return out
+}
+
+// restDefault is the spelling of the `default` of a REST property, "" for none. A `null` default
+// is none.
+func restDefault(v any) string {
+	switch v := v.(type) {
+	case nil:
+		return ""
+	case string:
+		return v
+	}
+	return fmt.Sprint(v)
+}
+
+// gqlDefault is the spelling a REST `default` is compared with: "" for none or `null`, and
+// a string without its quotes.
+func gqlDefault(v string) string {
+	if v == "null" {
+		return ""
+	}
+	if u, err := strconv.Unquote(v); err == nil {
+		return u
+	}
+	return v
 }
 
 // flatFields returns the fields of a type and of its parents, the parents first.
@@ -311,6 +336,8 @@ func sameRestField(w, g shape) string {
 		return fmt.Sprintf("type %s in GraphQL, %s in REST", w.Type, g.Type)
 	case w.Required != g.Required && !w.Loose:
 		return fmt.Sprintf("required %t in GraphQL, %t in REST", w.Required, g.Required)
+	case !strings.EqualFold(gqlDefault(w.Default), g.Default):
+		return fmt.Sprintf("default %q in GraphQL, %q in REST", gqlDefault(w.Default), g.Default)
 	}
 	return ""
 }

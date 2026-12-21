@@ -28,14 +28,16 @@ const MaxBulkItems = 100
 // CreateInput is the input of a create. The zero value of a policy id is no value: the
 // default policy of its kind applies.
 type CreateInput struct {
-	DomainID         entity.DomainID
-	Email            string
-	Username         string
-	Password         *string
-	Role             Role
-	IsActive         bool
-	EmailVerified    bool
-	NeedPasswordChg  bool
+	DomainID entity.DomainID
+	Email    string
+	Username string
+	Password *string
+	// Role, IsActive, EmailVerified and NeedPasswordChg are nil for the defaults of
+	// WithDefaults.
+	Role             *Role
+	IsActive         *bool
+	EmailVerified    *bool
+	NeedPasswordChg  *bool
 	FullName         *string
 	Description      *string
 	IntegrationName  *string
@@ -49,6 +51,36 @@ type CreateInput struct {
 	ProjectIDs       []entity.ProjectID
 }
 
+// The defaults of a create input left without the value.
+const (
+	DefaultRole               = RoleUser
+	DefaultIsActive           = true
+	DefaultEmailVerified      = true
+	DefaultNeedPasswordChange = false
+)
+
+// WithDefaults returns the input with the defaults in the values left nil. Every create path
+// takes its defaults here.
+func (in CreateInput) WithDefaults() CreateInput {
+	if in.Role == nil {
+		r := DefaultRole
+		in.Role = &r
+	}
+	if in.IsActive == nil {
+		v := DefaultIsActive
+		in.IsActive = &v
+	}
+	if in.EmailVerified == nil {
+		v := DefaultEmailVerified
+		in.EmailVerified = &v
+	}
+	if in.NeedPasswordChg == nil {
+		v := DefaultNeedPasswordChange
+		in.NeedPasswordChg = &v
+	}
+	return in
+}
+
 // SetsPolicy reports whether the input sets a value only a superadmin may set.
 func (in CreateInput) SetsPolicy() bool {
 	return in.ResourcePolicyID != nil || in.StoragePolicyID != nil || in.StorageProfileID != nil ||
@@ -57,13 +89,14 @@ func (in CreateInput) SetsPolicy() bool {
 
 // Validate checks the input.
 func (in CreateInput) Validate() error {
+	in = in.WithDefaults()
 	invalid := func(msg string) error {
 		return errcode.NewEntity(Type(), errcode.Create, errcode.InvalidInput).WithMsg(msg)
 	}
 	if !in.Role.Valid() {
 		return invalid("role is not one of superadmin, admin, user and monitor")
 	}
-	if in.Password == nil && in.NeedPasswordChg {
+	if in.Password == nil && *in.NeedPasswordChg {
 		return invalid("needPasswordChange needs a password")
 	}
 	if len(in.ProjectIDs) > MaxBulkItems {

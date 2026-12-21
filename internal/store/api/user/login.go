@@ -16,6 +16,7 @@ import (
 // role is a user or an admin, a password is never set, and the projects are the model-store
 // projects of the domain (the caller joins the others).
 func (s *Store) CreateLoginUser(ctx context.Context, tx pgx.Tx, in user.CreateInput) (user.User, error) {
+	in = in.WithDefaults()
 	if err := in.Validate(); err != nil {
 		return user.User{}, err
 	}

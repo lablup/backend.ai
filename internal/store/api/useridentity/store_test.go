@@ -231,7 +231,7 @@ func (e env) count(t *testing.T, sql string, args ...any) int {
 func (e env) existingUser(t *testing.T, name, email, role string) entity.UserID {
 	t.Helper()
 	u, err := e.users.Create(e.admin, user.CreateInput{
-		DomainID: e.domain, Email: email, Username: name, Role: user.Role(role), IsActive: true,
+		DomainID: e.domain, Email: email, Username: name, Role: ptr(user.Role(role)), IsActive: ptr(true),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -1020,3 +1020,5 @@ func TestALinkAndTheMembershipsTheSyncChangedAreAudited(t *testing.T) {
 		t.Fatalf("audit entries after the sync = %d, want 4", n)
 	}
 }
+
+func ptr[T any](v T) *T { return &v }

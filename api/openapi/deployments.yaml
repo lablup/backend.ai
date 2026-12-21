@@ -16,6 +16,7 @@ components:
       description: "Input for adding a revision to a deployment. The values are merged from the lowest: the default mount path, the runtime variant's default model definition, the preset, the model folder's `model-definition.yaml` (when the runtime variant reads it), and the request."
       properties:
         activate:
+          default: false
           description: 'Whether the revision becomes the target revision of the deployment in the same transaction. Default `false`.'
           type: boolean
         bootstrap_script:
@@ -1542,6 +1543,7 @@ components:
       description: Input for requesting the termination of several deployments, each answered for separately.
       properties:
         force:
+          default: false
           description: 'Terminate without waiting for the resources to be released. Default `false`.'
           type: boolean
         ids:
@@ -2169,6 +2171,7 @@ components:
       description: Input for terminating a deployment.
       properties:
         force:
+          default: false
           description: 'Terminate without waiting for the resources to be released. It needs the permission to purge. Default `false`.'
           type: boolean
       type: object

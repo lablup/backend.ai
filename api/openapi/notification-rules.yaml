@@ -64,6 +64,7 @@ components:
           description: Description.
           type: string
         enabled:
+          default: true
           description: "Whether the rule sends. Defaults to true. A rule that is created or turned on again sends the changes after that time only."
           type: boolean
         message_template:
