@@ -94,9 +94,6 @@ FROM container_registry_namespaces
 WHERE is_global
 ORDER BY id;
 
--- name: ProjectExists :one
-SELECT EXISTS (SELECT 1 FROM projects WHERE id = @id)::boolean AS found;
-
 -- name: ListProjectImageNamespaceIDs :many
 -- The namespaces whose images a project may use: the public ones, the ones related to the
 -- project and the ones related to its domain.
@@ -111,8 +108,7 @@ UNION
 SELECT d.namespace_id
 FROM domain_container_registry_relations d
 JOIN projects p ON p.domain_id = d.domain_id
-WHERE p.id = @project_id
-ORDER BY 1;
+WHERE p.id = @project_id;
 
 -- name: ListAgentImageIDs :many
 SELECT image_id

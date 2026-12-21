@@ -321,7 +321,6 @@ SELECT d.namespace_id
 FROM domain_container_registry_relations d
 JOIN projects p ON p.domain_id = d.domain_id
 WHERE p.id = $1
-ORDER BY 1
 `
 
 // The namespaces whose images a project may use: the public ones, the ones related to the
@@ -406,17 +405,6 @@ func (q *Queries) NamespaceIsReady(ctx context.Context, db DBTX, id entity.Image
 	var ready bool
 	err := row.Scan(&ready)
 	return ready, err
-}
-
-const projectExists = `-- name: ProjectExists :one
-SELECT EXISTS (SELECT 1 FROM projects WHERE id = $1)::boolean AS found
-`
-
-func (q *Queries) ProjectExists(ctx context.Context, db DBTX, id entity.ProjectID) (bool, error) {
-	row := db.QueryRow(ctx, projectExists, id)
-	var found bool
-	err := row.Scan(&found)
-	return found, err
 }
 
 const requestPurgeImage = `-- name: RequestPurgeImage :one

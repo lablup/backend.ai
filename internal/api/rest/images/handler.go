@@ -111,30 +111,6 @@ func (h *Handler) ScopedSearchImages(ctx context.Context, req gen.ScopedSearchIm
 	return gen.ScopedSearchImages200JSONResponse(page(res)), nil
 }
 
-// ProjectSearchImages reads one page of the images a project may use.
-func (h *Handler) ProjectSearchImages(ctx context.Context, req gen.ProjectSearchImagesRequestObject) (gen.ProjectSearchImagesResponseObject, error) {
-	b := req.Body
-	var in image.SearchInput
-	pg, err := pageinput.Args{Limit: b.Limit, Offset: b.Offset}.Page()
-	if err != nil {
-		return nil, err
-	}
-	in.Page = pg
-	if b.Filter != nil {
-		if in.Filter, err = scopedFilter(*b.Filter); err != nil {
-			return nil, err
-		}
-	}
-	if in.Order, err = orders(b.OrderBy); err != nil {
-		return nil, err
-	}
-	res, err := h.ops.ProjectSearch(ctx, entity.NewID[entity.ProjectKind](b.ProjectId), in)
-	if err != nil {
-		return nil, err
-	}
-	return gen.ProjectSearchImages200JSONResponse(page(res)), nil
-}
-
 // PublicSearchImages reads one page of the images of the public container registry
 // namespaces.
 func (h *Handler) PublicSearchImages(ctx context.Context, req gen.PublicSearchImagesRequestObject) (gen.PublicSearchImagesResponseObject, error) {

@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/image"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/domain/project"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
@@ -125,18 +126,17 @@ func (r publicSearchRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Grante
 	return r.s.run(ctx, tx, q, nil)
 }
 
-// ProjectSearch searches the images a project may use: the images of the public namespaces and
-// of the namespaces related to the project and to its domain. The permission is the READ of the
-// project; the namespaces are not asked, so the images of a namespace the caller may not read
-// are returned. A project that does not exist is not found after the permission check. A
-// filter with no state condition returns the ready images only, and a customized image only to
-// the user who made it. It reads from the standby when the standby replayed the write
-// positions of the request and records no audit entry.
-func (s *Store) ProjectSearch(ctx context.Context, project entity.ProjectID, in image.SearchInput) (query.Result[image.Image], error) {
-	return pipeline.Read(ctx, s.std.Pipeline, projectSearchRead{s: s, project: project, in: in})
+// SearchOfProject searches the images a project may use: the images of the public namespaces
+// and of the namespaces related to the project and to its domain. The permission is the READ of
+// the project; the namespaces are not asked, so the images of a namespace the caller may not
+// read are returned. A filter with no state condition returns the ready images only, and a
+// customized image only to the user who made it. It reads from the standby when the standby
+// replayed the write positions of the request and records no audit entry.
+func (s *Store) SearchOfProject(ctx context.Context, id entity.ProjectID, in image.SearchInput) (query.Result[image.Image], error) {
+	return pipeline.Read(ctx, s.std.Pipeline, projectSearchRead{s: s, project: id, in: in})
 }
 
-// projectSearchRead is the read of ProjectSearch.
+// projectSearchRead is the read of SearchOfProject.
 type projectSearchRead struct {
 	s       *Store
 	project entity.ProjectID
@@ -144,19 +144,12 @@ type projectSearchRead struct {
 }
 
 func (r projectSearchRead) Requirement() rbac.Requirement {
-	return rbac.SingleRequirement{Op: image.ProjectSearchOperation(), ID: r.project.Runtime()}
+	return rbac.SingleRequirement{Op: project.ImagesOperation(), ID: r.project.Runtime()}
 }
 
 func (projectSearchRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r projectSearchRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (query.Result[image.Image], error) {
-	found, err := r.s.q.ProjectExists(ctx, tx, r.project)
-	if err != nil {
-		return query.Result[image.Image]{}, db.TranslateError(err, image.EntityType(), errcode.Search)
-	}
-	if !found {
-		return query.Result[image.Image]{}, image.ProjectNotFound()
-	}
 	q, err := r.s.searchQuery(r.in)
 	if err != nil {
 		return query.Result[image.Image]{}, err

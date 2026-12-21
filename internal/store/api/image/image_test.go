@@ -587,7 +587,7 @@ func private(t *testing.T, e *imagestoretest.Env, name string) entity.ContainerR
 	return ns
 }
 
-func TestProjectSearchReturnsThePublicProjectAndDomainImagesOnly(t *testing.T) {
+func TestSearchOfProjectReturnsThePublicProjectAndDomainImagesOnly(t *testing.T) {
 	pool := dbtest.New(t)
 	plain := imagestoretest.New(t, pool)
 	project, domain := projectIn(t, plain, uuid.Nil, "mine")
@@ -611,7 +611,7 @@ func TestProjectSearchReturnsThePublicProjectAndDomainImagesOnly(t *testing.T) {
 	plain.Image(t, ofElse, "e", scanned)
 
 	e := imagestoretest.NewWithReader(t, pool, ownerOf{owned: map[entity.RuntimeID]rbac.Permission{project.Runtime(): rbac.PermissionRead, sibling.Runtime(): rbac.PermissionRead}})
-	res, err := e.Store.ProjectSearch(e.User, project, image.SearchInput{})
+	res, err := e.Store.SearchOfProject(e.User, project, image.SearchInput{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -623,25 +623,16 @@ func TestProjectSearchReturnsThePublicProjectAndDomainImagesOnly(t *testing.T) {
 		t.Errorf("images = %v (total %d), want the public, project and domain images a, b, c", got, res.Total)
 	}
 	// A project of the same domain sees the domain and public images, not the project's.
-	res, err = e.Store.ProjectSearch(e.User, sibling, image.SearchInput{})
+	res, err = e.Store.SearchOfProject(e.User, sibling, image.SearchInput{})
 	if err != nil || res.Total != 2 {
 		t.Errorf("sibling = %+v, %v, want the public and domain images", res, err)
 	}
 	// A project the caller may not read is refused, whatever its images are.
-	_, err = e.Store.ProjectSearch(e.User, other, image.SearchInput{})
+	_, err = e.Store.SearchOfProject(e.User, other, image.SearchInput{})
 	wantKind(t, err, errcode.Forbidden)
 }
 
-func TestProjectSearchOfAMissingProjectIsNotFound(t *testing.T) {
-	e := newEnv(t)
-	missing := entity.NewID[entity.ProjectKind](uuid.Must(uuid.NewV7()))
-	_, err := e.Store.ProjectSearch(e.Admin, missing, image.SearchInput{})
-	wantKind(t, err, errcode.NotFound)
-	_, err = e.Store.ProjectSearch(e.User, missing, image.SearchInput{})
-	wantKind(t, err, errcode.Forbidden)
-}
-
-func TestProjectSearchShowsTheCustomizedImagesOfTheCallerOnly(t *testing.T) {
+func TestSearchOfProjectShowsTheReadyAndOwnCustomizedImagesOnly(t *testing.T) {
 	pool := dbtest.New(t)
 	plain := imagestoretest.New(t, pool)
 	project, _ := projectIn(t, plain, uuid.Nil, "custom")
@@ -650,6 +641,10 @@ func TestProjectSearchShowsTheCustomizedImagesOfTheCallerOnly(t *testing.T) {
 	shared := plain.Image(t, ns, "shared", scanned)
 	mine := plain.Image(t, ns, "mine", scanned)
 	theirs := plain.Image(t, ns, "theirs", scanned)
+	gone := plain.Image(t, ns, "gone", scanned)
+	if _, err := pool.Exec(t.Context(), `UPDATE images SET state = 'deleted' WHERE id = $1`, gone.UUID()); err != nil {
+		t.Fatal(err)
+	}
 	for img, creator := range map[entity.ImageID]entity.UserID{mine: me, theirs: other} {
 		if _, err := pool.Exec(t.Context(), `UPDATE images SET customized = true, creator_id = $2 WHERE id = $1`, img.UUID(), creator.UUID()); err != nil {
 			t.Fatal(err)
@@ -662,7 +657,7 @@ func TestProjectSearchShowsTheCustomizedImagesOfTheCallerOnly(t *testing.T) {
 	u := requestctx.ActorUser{ID: me, Role: rbac.User}
 	ctx = requestctx.WithActor(ctx, requestctx.UserActor(u, u))
 
-	res, err := e.Store.ProjectSearch(ctx, project, image.SearchInput{})
+	res, err := e.Store.SearchOfProject(ctx, project, image.SearchInput{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -671,6 +666,6 @@ func TestProjectSearchShowsTheCustomizedImagesOfTheCallerOnly(t *testing.T) {
 		got = append(got, img.ID)
 	}
 	if res.Total != 2 || !slices.Contains(got, shared) || !slices.Contains(got, mine) {
-		t.Errorf("images = %v (total %d), want the shared image and the caller's customized image", got, res.Total)
+		t.Errorf("images = %v (total %d), want the ready shared image and the caller's customized image, not the deleted or another user's", got, res.Total)
 	}
 }
