@@ -119,7 +119,7 @@ JOIN public.role_permission_presets x ON x.role_preset_id = pl.preset_id;
 
 -- A ready admin user whose domain still has no such role (no preset `domain_admin`, no graph node
 -- of the domain, or a deleted role of the preset) would lose its rights, so the file stops and names it.
-SELECT pg_temp.fail_on_rows('ready admin users whose domain has no ready role of the preset domain_admin and cannot get one: run `manager seed apply` if the preset is missing, or restore the deleted domain_admin role of the domain or grant the user a new role, then run the migration again', $q$
+SELECT pg_temp.fail_on_rows('ready admin users whose domain has no ready role of the preset domain_admin and cannot get one. Fix the cause, then run the migration again: run `manager seed apply` if the preset domain_admin is missing; restore the deleted domain_admin role of the domain (state ready, deleted_at NULL); add the missing graph node of the domain (a virtual_entities row of type domain); or set users.role to user for the listed users, who then lose the rights of the domain admin', $q$
     SELECT u.id, u.username
     FROM public.users u
     WHERE u.role = 'admin' AND u.state = 'ready'
