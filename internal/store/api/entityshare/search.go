@@ -48,7 +48,7 @@ func (r getRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (entit
 	if err != nil {
 		return entityshare.EntityShare{}, db.TranslateError(err, entityshare.Type(), errcode.Read)
 	}
-	return r.s.named(ctx, tx, shareOf(row), nil)
+	return r.s.named(ctx, tx, shareOf(row))
 }
 
 // ScopedSearch reads one page of the shares of the scope by offset. The gate is the READ of

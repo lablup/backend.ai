@@ -377,7 +377,7 @@ func (q *Queries) SelectProjectType(ctx context.Context, db DBTX, id entity.Proj
 
 const selectTargetNames = `-- name: SelectTargetNames :many
 WITH pairs AS (
-    SELECT unnest($1::text[]) AS entity_type, unnest($2::uuid[]) AS entity_id
+    SELECT DISTINCT unnest($1::text[]) AS entity_type, unnest($2::uuid[]) AS entity_id
 )
 SELECT 'agent'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
 FROM agents t JOIN pairs p ON p.entity_type = 'agent' AND p.entity_id = t.id
@@ -395,8 +395,18 @@ SELECT 'artifact'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS
 FROM artifacts t JOIN pairs p ON p.entity_type = 'artifact' AND p.entity_id = t.id
 WHERE t.deleted_at IS NULL
 UNION ALL
+SELECT 'auth_provider'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM auth_providers t JOIN pairs p ON p.entity_type = 'auth_provider' AND p.entity_id = t.id
+UNION ALL
+SELECT 'container_registry'::text AS entity_type, t.id::uuid AS entity_id, t.registry_name::text AS name
+FROM container_registries t JOIN pairs p ON p.entity_type = 'container_registry' AND p.entity_id = t.id
+UNION ALL
+SELECT 'container_registry_namespace'::text AS entity_type, t.id::uuid AS entity_id, t.namespace::text AS name
+FROM container_registry_namespaces t JOIN pairs p ON p.entity_type = 'container_registry_namespace' AND p.entity_id = t.id
+UNION ALL
 SELECT 'credential'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
 FROM credentials t JOIN pairs p ON p.entity_type = 'credential' AND p.entity_id = t.id
+WHERE t.state <> 'purging'
 UNION ALL
 SELECT 'deployment_preset'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
 FROM deployment_revision_presets t JOIN pairs p ON p.entity_type = 'deployment_preset' AND p.entity_id = t.id
@@ -432,6 +442,7 @@ FROM model_cards t JOIN pairs p ON p.entity_type = 'model_card' AND p.entity_id 
 UNION ALL
 SELECT 'network'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
 FROM networks t JOIN pairs p ON p.entity_type = 'network' AND p.entity_id = t.id
+WHERE t.state <> 'purging'
 UNION ALL
 SELECT 'notification_channel'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
 FROM notification_channels t JOIN pairs p ON p.entity_type = 'notification_channel' AND p.entity_id = t.id
@@ -485,6 +496,9 @@ UNION ALL
 SELECT 'storage_group'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
 FROM storage_groups t JOIN pairs p ON p.entity_type = 'storage_group' AND p.entity_id = t.id
 UNION ALL
+SELECT 'storage_namespace'::text AS entity_type, t.id::uuid AS entity_id, t.namespace::text AS name
+FROM storage_namespaces t JOIN pairs p ON p.entity_type = 'storage_namespace' AND p.entity_id = t.id
+UNION ALL
 SELECT 'storage_policy'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
 FROM storage_policies t JOIN pairs p ON p.entity_type = 'storage_policy' AND p.entity_id = t.id
 UNION ALL
@@ -493,6 +507,10 @@ FROM storage_profiles t JOIN pairs p ON p.entity_type = 'storage_profile' AND p.
 UNION ALL
 SELECT 'storage_volume'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
 FROM storage_volumes t JOIN pairs p ON p.entity_type = 'storage_volume' AND p.entity_id = t.id
+WHERE t.deleted_at IS NULL
+UNION ALL
+SELECT 'user'::text AS entity_type, t.id::uuid AS entity_id, t.username::text AS name
+FROM users t JOIN pairs p ON p.entity_type = 'user' AND p.entity_id = t.id
 WHERE t.deleted_at IS NULL
 UNION ALL
 SELECT 'vfolder'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
@@ -511,8 +529,8 @@ type SelectTargetNamesRow struct {
 	Name       string
 }
 
-// The names of the targets of a page of shares. An entity type without a name column, and a
-// soft-deleted or purged target, gives no row.
+// The names of the targets of a page of shares. A type that no branch names, a soft-deleted or
+// purged target, and a row being purged give no row.
 func (q *Queries) SelectTargetNames(ctx context.Context, db DBTX, arg SelectTargetNamesParams) ([]SelectTargetNamesRow, error) {
 	rows, err := db.Query(ctx, selectTargetNames, arg.EntityTypes, arg.EntityIds)
 	if err != nil {

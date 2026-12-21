@@ -44,10 +44,7 @@ func (s *Store) fillNames(ctx context.Context, tx pgx.Tx, shares []entityshare.E
 }
 
 // named returns v with TargetName set.
-func (s *Store) named(ctx context.Context, tx pgx.Tx, v entityshare.EntityShare, err error) (entityshare.EntityShare, error) {
-	if err != nil {
-		return v, err
-	}
+func (s *Store) named(ctx context.Context, tx pgx.Tx, v entityshare.EntityShare) (entityshare.EntityShare, error) {
 	list := []entityshare.EntityShare{v}
 	if err := s.fillNames(ctx, tx, list); err != nil {
 		return entityshare.EntityShare{}, err

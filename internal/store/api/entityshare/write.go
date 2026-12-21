@@ -80,7 +80,10 @@ func (w createWrite) AuditDetail() string {
 
 func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (entityshare.EntityShare, error) {
 	v, err := w.create(ctx, tx)
-	return w.s.named(ctx, tx, v, err)
+	if err != nil {
+		return entityshare.EntityShare{}, err
+	}
+	return w.s.named(ctx, tx, v)
 }
 
 func (w createWrite) create(ctx context.Context, tx pgx.Tx) (entityshare.EntityShare, error) {
@@ -355,7 +358,10 @@ func (w respondWrite) AuditDetail() string { return "entity share " + w.id.Strin
 
 func (w respondWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (entityshare.EntityShare, error) {
 	v, err := w.s.apply(ctx, tx, answer{id: w.id, t: w.t, recipient: &w.recipient})
-	return w.s.named(ctx, tx, v, err)
+	if err != nil {
+		return entityshare.EntityShare{}, err
+	}
+	return w.s.named(ctx, tx, v)
 }
 
 type withdrawWrite struct {
@@ -372,7 +378,10 @@ func (w withdrawWrite) AuditDetail() string { return "entity share " + w.id.Stri
 
 func (w withdrawWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (entityshare.EntityShare, error) {
 	v, err := w.s.apply(ctx, tx, answer{id: w.id, t: w.t})
-	return w.s.named(ctx, tx, v, err)
+	if err != nil {
+		return entityshare.EntityShare{}, err
+	}
+	return w.s.named(ctx, tx, v)
 }
 
 // answer is the transition of one share; a recipient that is set must be the one of the share.

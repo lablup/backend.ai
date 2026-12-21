@@ -6138,7 +6138,7 @@ type EntityShare struct {
 	TargetEntityType string `json:"targetEntityType"`
 	// UUID of the shared entity.
 	TargetEntityID uuid.UUID `json:"targetEntityId"`
-	// Added in 27.01.0. Name of the shared entity. A user who can read the share sees it without the READ of the entity, so a recipient sees it before accepting. `null` when the entity is deleted or its type has no name.
+	// Added in 27.01.0. Name of the shared entity, shown to a user who can read the share without the READ of the entity. `null` when the entity is deleted or its type is one of: app_config_allow_list_item, app_config_fragment, auto_generated_file, client_ip_masking_policy, entity_share, resource_slot_type, retention_policy, session_group, system_session_environ, vfolder_auto_mount.
 	TargetName *string `json:"targetName,omitempty"`
 	// UUID of the user who offered the share. `null` after the user is purged.
 	SharerUserID *uuid.UUID `json:"sharerUserId,omitempty"`
