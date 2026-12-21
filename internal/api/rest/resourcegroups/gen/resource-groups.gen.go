@@ -1387,6 +1387,21 @@ type ScopedSearchResourceGroupsInput struct {
 	Scope ResourceGroupScope `json:"scope" validate:"required"`
 }
 
+// SearchUsableResourceGroupsOfProjectInput The filter, the order and the page of the search of the resource groups a project may use. The page arguments are those of PageInput.
+type SearchUsableResourceGroupsOfProjectInput struct {
+	// Filter Filter on the fields of a resource group. The conditions that are set apply together.
+	Filter *ResourceGroupFilter `json:"filter,omitempty"`
+
+	// Limit The number of rows of the page.
+	Limit *int `json:"limit,omitempty"`
+
+	// Offset The number of rows to skip.
+	Offset *int `json:"offset,omitempty"`
+
+	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+	OrderBy *[]ResourceGroupOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
+}
+
 // SessionDesiredState The request the worker handles for a session: `RUNNING`, `STOPPED` or `TERMINATED`.
 type SessionDesiredState string
 
@@ -1852,6 +1867,9 @@ type AdminSearchProjectResourceGroupsJSONRequestBody = AdminSearchProjectResourc
 // UnlinkProjectResourceGroupJSONRequestBody defines body for UnlinkProjectResourceGroup for application/json ContentType.
 type UnlinkProjectResourceGroupJSONRequestBody = ProjectResourceGroupPairInput
 
+// SearchUsableResourceGroupsOfProjectJSONRequestBody defines body for SearchUsableResourceGroupsOfProject for application/json ContentType.
+type SearchUsableResourceGroupsOfProjectJSONRequestBody = SearchUsableResourceGroupsOfProjectInput
+
 // DisableResourceGroupStorageVolumeJSONRequestBody defines body for DisableResourceGroupStorageVolume for application/json ContentType.
 type DisableResourceGroupStorageVolumeJSONRequestBody = LinkResourceGroupStorageVolumeInput
 
@@ -1938,6 +1956,9 @@ type ServerInterface interface {
 	// UnlinkProjectResourceGroup Unrelate one project and one resource group.
 	// (POST /v2/project-resource-groups/unlink)
 	UnlinkProjectResourceGroup(w http.ResponseWriter, r *http.Request)
+	// SearchUsableResourceGroupsOfProject Search the resource groups a session of the project may be created in, the active ones assigned to both the project and the domain of the project. The caller needs the read permission of the project. With no limit the page has 10 resource groups.
+	// (POST /v2/projects/{project_id}/usable-resource-groups/search)
+	SearchUsableResourceGroupsOfProject(w http.ResponseWriter, r *http.Request, projectId openapi_types.UUID)
 	// DisableResourceGroupStorageVolume Disable the relation of a resource group and a storage volume.
 	// (POST /v2/resource-group-storage-volumes/disable)
 	DisableResourceGroupStorageVolume(w http.ResponseWriter, r *http.Request)
@@ -2140,6 +2161,32 @@ func (siw *ServerInterfaceWrapper) UnlinkProjectResourceGroup(w http.ResponseWri
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UnlinkProjectResourceGroup(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SearchUsableResourceGroupsOfProject operation middleware
+func (siw *ServerInterfaceWrapper) SearchUsableResourceGroupsOfProject(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project_id" -------------
+	var projectId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project_id", r.PathValue("project_id"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SearchUsableResourceGroupsOfProject(w, r, projectId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2595,6 +2642,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/project-resource-groups/partial-bulk-unlink", wrapper.PartialBulkUnlinkProjectResourceGroup)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/project-resource-groups/search", wrapper.AdminSearchProjectResourceGroups)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/project-resource-groups/unlink", wrapper.UnlinkProjectResourceGroup)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/projects/{project_id}/usable-resource-groups/search", wrapper.SearchUsableResourceGroupsOfProject)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/resource-group-storage-volumes/disable", wrapper.DisableResourceGroupStorageVolume)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/resource-group-storage-volumes/enable", wrapper.EnableResourceGroupStorageVolume)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/resource-group-storage-volumes/link", wrapper.LinkResourceGroupStorageVolume)
@@ -3080,6 +3128,71 @@ func (response UnlinkProjectResourceGroup403ApplicationProblemPlusJSONResponse) 
 type UnlinkProjectResourceGroup404ApplicationProblemPlusJSONResponse Problem
 
 func (response UnlinkProjectResourceGroup404ApplicationProblemPlusJSONResponse) VisitUnlinkProjectResourceGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchUsableResourceGroupsOfProjectRequestObject struct {
+	ProjectId openapi_types.UUID `json:"project_id"`
+	Body      *SearchUsableResourceGroupsOfProjectJSONRequestBody
+}
+
+type SearchUsableResourceGroupsOfProjectResponseObject interface {
+	VisitSearchUsableResourceGroupsOfProjectResponse(w http.ResponseWriter) error
+}
+
+type SearchUsableResourceGroupsOfProject200JSONResponse ResourceGroupPage
+
+func (response SearchUsableResourceGroupsOfProject200JSONResponse) VisitSearchUsableResourceGroupsOfProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchUsableResourceGroupsOfProject400ApplicationProblemPlusJSONResponse Problem
+
+func (response SearchUsableResourceGroupsOfProject400ApplicationProblemPlusJSONResponse) VisitSearchUsableResourceGroupsOfProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchUsableResourceGroupsOfProject403ApplicationProblemPlusJSONResponse Problem
+
+func (response SearchUsableResourceGroupsOfProject403ApplicationProblemPlusJSONResponse) VisitSearchUsableResourceGroupsOfProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchUsableResourceGroupsOfProject404ApplicationProblemPlusJSONResponse Problem
+
+func (response SearchUsableResourceGroupsOfProject404ApplicationProblemPlusJSONResponse) VisitSearchUsableResourceGroupsOfProjectResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -4180,6 +4293,9 @@ type StrictServerInterface interface {
 	// UnlinkProjectResourceGroup Unrelate one project and one resource group.
 	// (POST /v2/project-resource-groups/unlink)
 	UnlinkProjectResourceGroup(ctx context.Context, request UnlinkProjectResourceGroupRequestObject) (UnlinkProjectResourceGroupResponseObject, error)
+	// SearchUsableResourceGroupsOfProject Search the resource groups a session of the project may be created in, the active ones assigned to both the project and the domain of the project. The caller needs the read permission of the project. With no limit the page has 10 resource groups.
+	// (POST /v2/projects/{project_id}/usable-resource-groups/search)
+	SearchUsableResourceGroupsOfProject(ctx context.Context, request SearchUsableResourceGroupsOfProjectRequestObject) (SearchUsableResourceGroupsOfProjectResponseObject, error)
 	// DisableResourceGroupStorageVolume Disable the relation of a resource group and a storage volume.
 	// (POST /v2/resource-group-storage-volumes/disable)
 	DisableResourceGroupStorageVolume(ctx context.Context, request DisableResourceGroupStorageVolumeRequestObject) (DisableResourceGroupStorageVolumeResponseObject, error)
@@ -4587,6 +4703,39 @@ func (sh *strictHandler) UnlinkProjectResourceGroup(w http.ResponseWriter, r *ht
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UnlinkProjectResourceGroupResponseObject); ok {
 		if err := validResponse.VisitUnlinkProjectResourceGroupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SearchUsableResourceGroupsOfProject operation middleware
+func (sh *strictHandler) SearchUsableResourceGroupsOfProject(w http.ResponseWriter, r *http.Request, projectId openapi_types.UUID) {
+	var request SearchUsableResourceGroupsOfProjectRequestObject
+
+	request.ProjectId = projectId
+
+	var body SearchUsableResourceGroupsOfProjectJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SearchUsableResourceGroupsOfProject(ctx, request.(SearchUsableResourceGroupsOfProjectRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SearchUsableResourceGroupsOfProject")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SearchUsableResourceGroupsOfProjectResponseObject); ok {
+		if err := validResponse.VisitSearchUsableResourceGroupsOfProjectResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -101,6 +101,12 @@ func AggregateOperation() rbac.GlobalOp {
 	return rbac.GlobalOp{Operation: operation(rbac.PermissionRead, "aggregate_projects", errcode.Search)}
 }
 
+// UsableResourceGroupsOperation is the search of the resource groups a project may use: the
+// READ of the project.
+func UsableResourceGroupsOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: operation(rbac.PermissionRead, "search_project_usable_resource_groups", errcode.Search)}
+}
+
 // SearchDeploymentsOperation is the search of the deployments of a project: READ of the
 // deployment type in the project.
 func SearchDeploymentsOperation() rbac.ScopeOp {

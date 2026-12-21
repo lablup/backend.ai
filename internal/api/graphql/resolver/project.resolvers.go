@@ -233,6 +233,11 @@ func (r *projectResolver) Images(ctx context.Context, obj *gen.Project, filter *
 	return imagePage(res), nil
 }
 
+// UsableResourceGroups is the resolver for the usableResourceGroups field.
+func (r *projectResolver) UsableResourceGroups(ctx context.Context, obj *gen.Project, filter *gen.ResourceGroupFilter, orderBy []*gen.ResourceGroupOrderBy, limit *int, offset *int) (*gen.ResourceGroupPage, error) {
+	return r.projectUsableResourceGroups(ctx, obj.EntityID, filter, orderBy, limit, offset)
+}
+
 // Deployments is the resolver for the deployments field.
 func (r *projectResolver) Deployments(ctx context.Context, obj *gen.Project, filter *gen.DeploymentFilter, orderBy []*gen.DeploymentOrderBy, limit *int, offset *int) (*gen.DeploymentPage, error) {
 	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()

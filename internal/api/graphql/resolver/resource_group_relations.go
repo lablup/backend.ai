@@ -713,24 +713,50 @@ func plainResourceGroupFilter(f *gen.ResourceGroupFilter) (resourcegroup.Filter,
 	})
 }
 
-// scopedFieldResourceGroups reads the resource groups of the scope of a project or a user.
-func (r *Resolver) scopedFieldResourceGroups(ctx context.Context, scope resourcegroup.Scope, filter *gen.ResourceGroupFilter, orderBy []*gen.ResourceGroupOrderBy, limit, offset *int) (*gen.ResourceGroupPage, error) {
+// resourceGroupFieldInput is the search input of a resource group field of a project or a user.
+func resourceGroupFieldInput(ctx context.Context, filter *gen.ResourceGroupFilter, orderBy []*gen.ResourceGroupOrderBy, limit, offset *int) (resourcegroup.SearchInput, error) {
 	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
 	if err != nil {
-		return nil, err
+		return resourcegroup.SearchInput{}, err
 	}
 	in := resourcegroup.SearchInput{Page: page, Skip: pageSkip(ctx)}
 	if in.Filter, err = plainResourceGroupFilter(filter); err != nil {
-		return nil, err
+		return resourcegroup.SearchInput{}, err
 	}
 	if orderBy != nil {
 		in.Order = resourceGroupOrders(orderBy)
+	}
+	return in, nil
+}
+
+// scopedFieldResourceGroups reads the resource groups of the scope of a project or a user.
+func (r *Resolver) scopedFieldResourceGroups(ctx context.Context, scope resourcegroup.Scope, filter *gen.ResourceGroupFilter, orderBy []*gen.ResourceGroupOrderBy, limit, offset *int) (*gen.ResourceGroupPage, error) {
+	in, err := resourceGroupFieldInput(ctx, filter, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
 	}
 	return r.scopedResourceGroups(ctx, []resourcegroup.Scope{scope}, in)
 }
 
 func (r *Resolver) projectResourceGroups(ctx context.Context, id uuid.UUID, filter *gen.ResourceGroupFilter, orderBy []*gen.ResourceGroupOrderBy, limit, offset *int) (*gen.ResourceGroupPage, error) {
 	return r.scopedFieldResourceGroups(ctx, resourcegroup.ProjectScope(entity.NewID[entity.ProjectKind](id)), filter, orderBy, limit, offset)
+}
+
+// projectUsableResourceGroups reads the resource groups a session of the project may be created in.
+func (r *Resolver) projectUsableResourceGroups(ctx context.Context, id uuid.UUID, filter *gen.ResourceGroupFilter, orderBy []*gen.ResourceGroupOrderBy, limit, offset *int) (*gen.ResourceGroupPage, error) {
+	in, err := resourceGroupFieldInput(ctx, filter, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.ResourceGroups.SearchUsable(ctx, entity.NewID[entity.ProjectKind](id), in)
+	if err != nil {
+		return nil, err
+	}
+	items, err := r.resourceGroupList(ctx, res.Items, false)
+	if err != nil {
+		return nil, err
+	}
+	return &gen.ResourceGroupPage{Items: items, TotalCount: res.Total}, nil
 }
 
 func (r *Resolver) userResourceGroups(ctx context.Context, id uuid.UUID, filter *gen.ResourceGroupFilter, orderBy []*gen.ResourceGroupOrderBy, limit, offset *int) (*gen.ResourceGroupPage, error) {
