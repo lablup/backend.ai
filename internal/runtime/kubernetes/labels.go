@@ -2,14 +2,19 @@ package kubernetes
 
 // The labels and annotations of the objects the runtime creates.
 const (
-	LabelManaged  = "backend.ai/managed"
-	LabelKind     = "backend.ai/object-kind"
-	LabelSession  = "backend.ai/session-id"
-	LabelKernel   = "backend.ai/kernel-id"
-	LabelRole     = "backend.ai/kernel-role"
-	LabelNetwork  = "backend.ai/network-id"
-	LabelProject  = "backend.ai/project-id"
-	LabelRegistry = "backend.ai/registry-id"
+	LabelManaged = "backend.ai/managed"
+	LabelKind    = "backend.ai/object-kind"
+	LabelSession = "backend.ai/session-id"
+	LabelKernel  = "backend.ai/kernel-id"
+	LabelRole    = "backend.ai/kernel-role"
+	LabelNetwork = "backend.ai/network-id"
+	LabelProject = "backend.ai/project-id"
+	// LabelDomain, LabelUser, LabelDeployment and LabelResourceGroup scope the metrics of a Pod.
+	LabelDomain        = "backend.ai/domain-id"
+	LabelUser          = "backend.ai/user-id"
+	LabelDeployment    = "backend.ai/deployment-id"
+	LabelResourceGroup = "backend.ai/resource-group-id"
+	LabelRegistry      = "backend.ai/registry-id"
 	// LabelKernelPrefix is put before the id of a kernel to make the label a PodGroup carries for
 	// each kernel of its session.
 	LabelKernelPrefix = "backend.ai/kernel-"

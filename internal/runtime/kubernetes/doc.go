@@ -8,6 +8,10 @@
 // 429, a conflict or an exceeded ResourceQuota, and is Rejected on Invalid, Forbidden and
 // BadRequest.
 //
+// The Pod of a kernel (the Pod template of a Job) also has the labels that scope its metrics: the
+// project, domain, user (owner) and resource group ids, and the deployment id of a replica session.
+// They are put on after the hash of the object is made, so that they are not in it.
+//
 // Objects of a kernel, all with the management labels (session id, kernel id, object kind):
 //
 //   - PrepareKernel: the pull Secret of the registry (shared by the kernels of the registry, not

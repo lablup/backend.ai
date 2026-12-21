@@ -1965,11 +1965,14 @@ SELECT k.id, k.session_id, k.agent_id, k.cluster_idx, k.local_rank, k.cluster_ho
     COALESCE(g.image_name, i.name, '')::text AS image, COALESCE(g.architecture, i.architecture, '')::text AS architecture,
     COALESCE(n.registry_id, '00000000-0000-0000-0000-000000000000')::uuid AS registry_id,
     s.name AS session_name, s.cluster_mode, s.cluster_size, s.use_sudo, s.network_type, s.network_id, s.project_id,
+    s.user_id, s.resource_group_id, p.domain_id,
+    COALESCE((SELECT rp.deployment_id FROM replicas rp WHERE rp.id = s.replica_id), '00000000-0000-0000-0000-000000000000')::uuid AS deployment_id,
     a.execution_environment_id
 FROM kernels k
 JOIN kernel_groups g ON g.id = k.kernel_group_id
 LEFT JOIN agents a ON a.id = k.agent_id
 JOIN sessions s ON s.id = k.session_id
+JOIN projects p ON p.id = s.project_id
 LEFT JOIN images i ON i.id = g.image_id
 LEFT JOIN container_registry_namespaces n ON n.id = i.namespace_id
 WHERE k.session_id = ANY($1::uuid[]) AND k.is_current AND k.state = $2 AND k.agent_id IS NOT NULL
@@ -2015,6 +2018,10 @@ type KernelSpecsRow struct {
 	NetworkType            pgtype.Text
 	NetworkID              *entity.NetworkID
 	ProjectID              entity.ProjectID
+	UserID                 *entity.UserID
+	ResourceGroupID        entity.ResourceGroupID
+	DomainID               entity.DomainID
+	DeploymentID           uuid.UUID
 	ExecutionEnvironmentID *entity.ExecutionEnvironmentID
 }
 
@@ -2058,6 +2065,10 @@ func (q *Queries) KernelSpecs(ctx context.Context, db DBTX, arg KernelSpecsParam
 			&i.NetworkType,
 			&i.NetworkID,
 			&i.ProjectID,
+			&i.UserID,
+			&i.ResourceGroupID,
+			&i.DomainID,
+			&i.DeploymentID,
 			&i.ExecutionEnvironmentID,
 		); err != nil {
 			return nil, err

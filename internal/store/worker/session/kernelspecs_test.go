@@ -77,3 +77,32 @@ func TestKernelRequestsCarryTheWholeDevicesOfTheGroup(t *testing.T) {
 		t.Fatalf("requests = %+v, %v, want one that asks for 2 devices", got, err)
 	}
 }
+
+// KernelRequests carry the domain, owner and resource group of the session, and the deployment of
+// a replica session only.
+func TestKernelRequestsCarryTheScopeOfTheSession(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	plain, plainKernel := e.AddSession(e.GroupA, "plain")
+	replica, replicaKernel := e.AddSession(e.GroupA, "replica")
+	waiting(t, e, stay{session: plain, kernel: plainKernel, state: "creating", age: time.Second})
+	waiting(t, e, stay{session: replica, kernel: replicaKernel, state: "creating", age: time.Second})
+	deployment, replicaID := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `INSERT INTO replicas (id, deployment_id, replica_group_id, state, state_changed_at) VALUES (@replica, @deployment, gen_random_uuid(), 'running', now())`,
+			pgx.NamedArgs{"replica": replicaID, "deployment": deployment})
+		e.Exec(tx, `UPDATE sessions SET replica_id = @replica WHERE id = @session`, pgx.NamedArgs{"replica": replicaID, "session": replica})
+	})
+	got, err := newStore(t, e).KernelRequests(t.Context(), []entity.SessionID{sid(plain), sid(replica)})
+	if err != nil || len(got) != 2 {
+		t.Fatalf("requests = %+v, %v, want two", got, err)
+	}
+	for _, r := range got {
+		if r.DomainID.UUID() != e.Domain || r.OwnerID == nil || r.OwnerID.UUID() != e.User || r.ResourceGroupID.UUID() != e.GroupA || r.ProjectID.UUID() != e.Project {
+			t.Errorf("request %s = domain %s owner %v resource group %s, want %s %s %s", r.SessionName, r.DomainID, r.OwnerID, r.ResourceGroupID, e.Domain, e.User, e.GroupA)
+		}
+		isReplica := r.SessionID.UUID() == replica
+		if isReplica != (r.DeploymentID != nil) || (isReplica && r.DeploymentID.UUID() != deployment) {
+			t.Errorf("request %s deployment = %v, want %s only for the replica session", r.SessionName, r.DeploymentID, deployment)
+		}
+	}
+}
