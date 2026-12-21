@@ -71,9 +71,11 @@ ORDER BY r.id
 FOR UPDATE OF r;
 
 -- name: MoveRevision :exec
+-- Clearing the request (a failed import) lets go of the credential the import named.
 UPDATE artifact_revisions
 SET state = @to_state::text,
     desired_state = CASE WHEN @clear_desired::boolean THEN NULL ELSE desired_state END,
+    import_credential_id = CASE WHEN @clear_desired::boolean THEN NULL ELSE import_credential_id END,
     updated_at = now()
 WHERE id = @id;
 
@@ -81,6 +83,7 @@ WHERE id = @id;
 UPDATE artifact_revisions
 SET state = @to_state::text,
     desired_state = NULL,
+    import_credential_id = NULL,
     digest = COALESCE(sqlc.narg(digest), digest),
     size_bytes = COALESCE(sqlc.narg(size_bytes), size_bytes),
     verification_result = sqlc.narg(verification_result)::jsonb,
@@ -95,6 +98,7 @@ SET state = 'scanned',
     target_vfolder_id = NULL,
     storage_prefix = NULL,
     storage_namespace_id = NULL,
+    import_credential_id = NULL,
     updated_at = now()
 WHERE id = @id;
 
@@ -107,7 +111,7 @@ UPDATE artifact_revisions SET import_id = @import_id WHERE id = @id AND import_i
 -- with the request desired_state.
 SELECT r.id, r.import_id, r.version, r.remote_revision_id, r.target_vfolder_id, r.storage_prefix, r.storage_namespace_id,
     a.name AS artifact_name, a.type AS artifact_type,
-    g.type AS registry_type, g.url AS registry_url, g.settings AS registry_settings, g.credential_id AS registry_credential_id
+    g.type AS registry_type, g.url AS registry_url, g.settings AS registry_settings, g.credential_id AS registry_credential_id, r.import_credential_id
 FROM artifact_revisions r
 JOIN artifacts a ON a.id = r.artifact_id
 JOIN artifact_registries g ON g.id = a.registry_id

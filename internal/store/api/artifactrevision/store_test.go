@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/domain/artifactregistry"
 	"github.com/lablup/backend.ai/internal/domain/artifactrevision"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -24,9 +25,15 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/history"
 )
 
-type dropAudit struct{}
+// dropAudit keeps the entries it is given.
+type dropAudit struct{ entries *[]audit.Entry }
 
-func (dropAudit) Record(context.Context, pgx.Tx, audit.Entry) error { return nil }
+func (a dropAudit) Record(_ context.Context, _ pgx.Tx, e audit.Entry) error {
+	if a.entries != nil {
+		*a.entries = append(*a.entries, e)
+	}
+	return nil
+}
 
 type dropWake struct{}
 
@@ -41,6 +48,7 @@ func userCtx(role rbac.SystemRole) context.Context {
 }
 
 type env struct {
+	entries     *[]audit.Entry
 	store       *artifactrevisionstore.Store
 	pool        *pgxpool.Pool
 	admin, user context.Context
@@ -75,18 +83,24 @@ func newEnvWith(t *testing.T, reader rbacstore.PermissionReader) env {
 	if err != nil {
 		t.Fatal(err)
 	}
+	entries := new([]audit.Entry)
+	exts, err := artifactregistry.NewExtensions()
+	if err != nil {
+		t.Fatal(err)
+	}
 	store, err := artifactrevisionstore.New(artifactrevisionstore.Deps{
-		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      rbacstore.NewGate(reader, singletons),
-		Audit:     dropAudit{},
-		History:   history.New(),
-		Positions: writepos.New(),
-		Wakeup:    dropWake{},
+		Pools:      db.NewPools(pool, nil, nil, ""),
+		Gate:       rbacstore.NewGate(reader, singletons),
+		Audit:      dropAudit{entries: entries},
+		History:    history.New(),
+		Positions:  writepos.New(),
+		Wakeup:     dropWake{},
+		Extensions: exts,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return env{store: store, pool: pool, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User)}
+	return env{entries: entries, store: store, pool: pool, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User)}
 }
 
 // seed inserts a registry, an artifact and a revision in the state and returns the revision id.
@@ -287,5 +301,141 @@ func TestPartialBulkImportKeepsTheOrderOfItemsAndRefusesTheVFolderItem(t *testin
 	}
 	if len(res.Successes) != 2 || res.Successes[0].ID != ids[0] || res.Successes[1].ID != ids[2] || len(res.Failed) != 1 || res.Failed[0].ID != ids[1] {
 		t.Fatalf("PartialBulkImport() = %+v, want a and c done in order and b refused", res)
+	}
+}
+
+// addCredential inserts a ready credential of the type and returns its id.
+func (e env) addCredential(t *testing.T, typ string) entity.CredentialID {
+	t.Helper()
+	var id uuid.UUID
+	if err := e.pool.QueryRow(t.Context(),
+		`INSERT INTO credentials (name, type, secret) VALUES ($1, $2, 'x') RETURNING id`, "cred-"+typ, typ).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return entity.NewID[entity.CredentialKind](id)
+}
+
+// importCredential is the credential the revision's import names, nil for none.
+func (e env) importCredential(t *testing.T, id entity.ArtifactRevisionID) *uuid.UUID {
+	t.Helper()
+	var got *uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `SELECT import_credential_id FROM artifact_revisions WHERE id = $1`, id.UUID()).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+// An import with a credential records it, and one without leaves the registry credential.
+func TestImportRecordsTheCredential(t *testing.T) {
+	e := newEnv(t)
+	e.addStorage(t)
+	id := e.seed(t, "cred", "scanned")
+	cred := e.addCredential(t, "token")
+	if _, err := e.store.Import(e.admin, id, artifactrevision.ImportInput{CredentialID: &cred}); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.importCredential(t, id); got == nil || *got != cred.UUID() {
+		t.Fatalf("import_credential_id = %v, want %v", got, cred.UUID())
+	}
+	if _, err := e.store.Cancel(e.admin, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Import(e.admin, id, artifactrevision.ImportInput{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.importCredential(t, id); got != nil {
+		t.Fatalf("import_credential_id = %v, want none: the registry credential", got)
+	}
+}
+
+// A credential of a type the registry does not take is invalid and the request is not made.
+func TestImportRefusesACredentialTypeTheRegistryDoesNotTake(t *testing.T) {
+	e := newEnv(t)
+	e.addStorage(t)
+	id := e.seed(t, "badtype", "scanned")
+	cred := e.addCredential(t, "basic")
+	_, err := e.store.Import(e.admin, id, artifactrevision.ImportInput{CredentialID: &cred})
+	if k, ok := errcode.KindOf(err); !ok || k != errcode.InvalidInput {
+		t.Fatalf("Import() kind = %v, %v, want InvalidInput", k, err)
+	}
+	var desired *string
+	if err := e.pool.QueryRow(t.Context(), `SELECT desired_state FROM artifact_revisions WHERE id = $1`, id.UUID()).Scan(&desired); err != nil {
+		t.Fatal(err)
+	}
+	if desired != nil || e.importCredential(t, id) != nil {
+		t.Fatalf("the request was made: desired_state = %v", desired)
+	}
+}
+
+// Cancelling a request still in scanned lets go of the credential, so its purge goes on.
+func TestCancelOfAScannedImportLetsGoOfTheCredential(t *testing.T) {
+	e := newEnv(t)
+	e.addStorage(t)
+	id := e.seed(t, "cancel", "scanned")
+	cred := e.addCredential(t, "token")
+	if _, err := e.store.Import(e.admin, id, artifactrevision.ImportInput{CredentialID: &cred}); err != nil {
+		t.Fatal(err)
+	}
+	if e.importCredential(t, id) == nil {
+		t.Fatal("the import did not record the credential")
+	}
+	if _, err := e.store.Cancel(e.admin, id); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.importCredential(t, id); got != nil {
+		t.Fatalf("import_credential_id = %v after the cancel, want none", got)
+	}
+	if _, err := e.pool.Exec(t.Context(), `DELETE FROM credentials WHERE id = $1`, cred.UUID()); err != nil {
+		t.Fatalf("the credential is still held: %v", err)
+	}
+}
+
+// A credential whose purge is requested is a conflict, and the request is not made.
+func TestImportRefusesACredentialUnderPurge(t *testing.T) {
+	e := newEnv(t)
+	e.addStorage(t)
+	id := e.seed(t, "purging", "scanned")
+	cred := e.addCredential(t, "token")
+	if _, err := e.pool.Exec(t.Context(), `UPDATE credentials SET desired_state = 'purged' WHERE id = $1`, cred.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	_, err := e.store.Import(e.admin, id, artifactrevision.ImportInput{CredentialID: &cred})
+	if k, ok := errcode.KindOf(err); !ok || k != errcode.Conflict {
+		t.Fatalf("Import() kind = %v, %v, want Conflict", k, err)
+	}
+	if e.importCredential(t, id) != nil {
+		t.Fatal("the request was made")
+	}
+}
+
+// An import with a credential the user cannot READ is refused, and the request is not made.
+func TestImportWithAnUnreadableCredentialIsForbidden(t *testing.T) {
+	owned := map[entity.RuntimeID]rbac.Permission{}
+	e := newEnvWith(t, grants{owned: owned})
+	e.addStorage(t)
+	id := e.seed(t, "unreadable", "scanned")
+	owned[e.artifactOf(t, id)] = rbac.PermissionUpdate
+	cred := e.addCredential(t, "token")
+	_, err := e.store.Import(e.user, id, artifactrevision.ImportInput{CredentialID: &cred})
+	if k, ok := errcode.KindOf(err); !ok || k != errcode.Forbidden {
+		t.Fatalf("Import() kind = %v, %v, want Forbidden", k, err)
+	}
+	var desired *string
+	if err := e.pool.QueryRow(t.Context(), `SELECT desired_state FROM artifact_revisions WHERE id = $1`, id.UUID()).Scan(&desired); err != nil {
+		t.Fatal(err)
+	}
+	if desired != nil || e.importCredential(t, id) != nil {
+		t.Fatalf("the request was made: desired_state = %v", desired)
+	}
+	refused := false
+	for _, en := range *e.entries {
+		refused = refused || en.Result == audit.Refused
+	}
+	if !refused {
+		t.Fatalf("no refused audit entry of the import: %+v", *e.entries)
+	}
+	owned[cred.Runtime()] = rbac.PermissionRead
+	if _, err := e.store.Import(e.user, id, artifactrevision.ImportInput{CredentialID: &cred}); err != nil {
+		t.Fatalf("a readable credential is taken: %v", err)
 	}
 }

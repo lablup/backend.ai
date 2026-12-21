@@ -132,16 +132,25 @@ func (q *Queries) GetArtifactRegistryScan(ctx context.Context, db DBTX, id uuid.
 }
 
 const getCredentialType = `-- name: GetCredentialType :one
-SELECT type
+SELECT type, state, desired_state
 FROM credentials
-WHERE id = $1 AND state = 'ready'
+WHERE id = $1
+FOR KEY SHARE
 `
 
-func (q *Queries) GetCredentialType(ctx context.Context, db DBTX, id entity.CredentialID) (string, error) {
+type GetCredentialTypeRow struct {
+	Type         string
+	State        string
+	DesiredState pgtype.Text
+}
+
+// The credential a write names, held with FOR KEY SHARE so a purge cannot delete it before the
+// commit. The caller refuses one whose purge is requested or under way.
+func (q *Queries) GetCredentialType(ctx context.Context, db DBTX, id entity.CredentialID) (GetCredentialTypeRow, error) {
 	row := db.QueryRow(ctx, getCredentialType, id)
-	var type_ string
-	err := row.Scan(&type_)
-	return type_, err
+	var i GetCredentialTypeRow
+	err := row.Scan(&i.Type, &i.State, &i.DesiredState)
+	return i, err
 }
 
 const hasActiveScan = `-- name: HasActiveScan :one

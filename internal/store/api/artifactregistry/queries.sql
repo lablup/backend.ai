@@ -35,9 +35,12 @@ DELETE FROM artifact_registries
 WHERE id = @id;
 
 -- name: GetCredentialType :one
-SELECT type
+-- The credential a write names, held with FOR KEY SHARE so a purge cannot delete it before the
+-- commit. The caller refuses one whose purge is requested or under way.
+SELECT type, state, desired_state
 FROM credentials
-WHERE id = @id AND state = 'ready';
+WHERE id = @id
+FOR KEY SHARE;
 
 -- name: CreateArtifactRegistryScan :one
 INSERT INTO artifact_registry_scans (artifact_registry_id, options, desired_state, state)

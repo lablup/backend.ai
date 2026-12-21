@@ -3067,7 +3067,7 @@ func (ec *executionContext) unmarshalInputImportArtifactRevisionInput(ctx contex
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"targetVfolderId", "storagePrefix", "force"}
+	fieldsInOrder := [...]string{"targetVfolderId", "storagePrefix", "credentialId", "force"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -3088,6 +3088,13 @@ func (ec *executionContext) unmarshalInputImportArtifactRevisionInput(ctx contex
 				return it, err
 			}
 			it.StoragePrefix = data
+		case "credentialId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("credentialId"))
+			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.CredentialID = data
 		case "force":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("force"))
 			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
