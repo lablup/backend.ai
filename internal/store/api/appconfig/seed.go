@@ -14,7 +14,7 @@ import (
 )
 
 // Seed makes the definition of a seed file: it creates the definition of in.Name with its node in
-// the global scope, and leaves one that exists as it is. The migration 0072 makes the three
+// the global scope, and leaves one that exists as it is. The migration 0073 makes the three
 // definitions of the WebUI first, so on an install this finds them. It runs as the worker
 // (pipeline.WriteAsWorker): no acting user, gate decision or audit entry. A second run changes
 // nothing.

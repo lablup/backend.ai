@@ -104,7 +104,7 @@ func TestAppConfigDefaultsStatementsAreIdempotent(t *testing.T) {
 			|| ',' || (SELECT count(*) FROM public.virtual_entities) || ',' || (SELECT count(*) FROM public.entity_memberships) || ',' || (SELECT count(*) FROM public.scope_bindings)`)
 	}
 	before := count()
-	body, err := fs.ReadFile(migrations.Files, "0072_app_config_defaults.sql")
+	body, err := fs.ReadFile(migrations.Files, "0073_app_config_defaults.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +141,7 @@ type slotTypeSeedFile struct {
 	} `yaml:"items"`
 }
 
-// The cpu and mem rows of 0072 equal the items of seeds/manager/resource_slot_type.
+// The cpu and mem rows of 0073 equal the items of seeds/manager/resource_slot_type.
 func TestAppConfigDefaultsSlotTypesEqualTheSeedFile(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile("../../../../seeds/manager/resource_slot_type/defaults.yaml")

@@ -33,7 +33,7 @@ func New(t *testing.T, pool *pgxpool.Pool) *Env {
 		GroupA: uuid.Must(uuid.NewV7()), GroupB: uuid.Must(uuid.NewV7()),
 		User: uuid.Must(uuid.NewV7()), Project: uuid.Must(uuid.NewV7()), Domain: uuid.Must(uuid.NewV7()),
 	}
-	// The migration 0072 made cpu as a required slot; the sessions of a test ask for the slots it names.
+	// The migration 0073 made cpu as a required slot; the sessions of a test ask for the slots it names.
 	if _, err := pool.Exec(t.Context(), `UPDATE resource_slot_types SET required = false WHERE slot_name IN ('cpu', 'mem')`); err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +172,7 @@ func (e *Env) Occupied(agent uuid.UUID) (reserved, used int) {
 }
 
 // NewSlot adds a slot type and returns its id. A slot type of the name that exists (cpu and mem
-// come with the migration 0072) is returned as it is.
+// come with the migration 0073) is returned as it is.
 func (e *Env) NewSlot(name string) uuid.UUID {
 	e.T.Helper()
 	id := uuid.Must(uuid.NewV7())

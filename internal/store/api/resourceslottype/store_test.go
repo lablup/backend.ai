@@ -113,7 +113,7 @@ func TestSearchPublicAndGlobal(t *testing.T) {
 	if err != nil || len(res.Items) != 1 || res.Items[0].SlotName != "a" {
 		t.Fatalf("PublicSearch by a reader = %+v, %v", res, err)
 	}
-	// The migrations 0072 and 0063 made the slot types cpu, mem and cuda.mem, with the ranks 100, 200 and 300.
+	// The migrations 0073 and 0063 made the slot types cpu, mem and cuda.mem, with the ranks 100, 200 and 300.
 	ordered, err := e.store.PublicSearch(e.reader, resourceslottype.SearchInput{
 		Order: []query.Order[resourceslottype.OrderField]{{Field: resourceslottype.OrderRank, Direction: query.Asc}},
 	})

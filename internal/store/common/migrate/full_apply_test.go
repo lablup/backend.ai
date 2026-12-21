@@ -377,7 +377,7 @@ func TestEveryMigrationAppliesToRowsOfTheUserArea(t *testing.T) {
 		"app config fragments":   `SELECT count(*) FROM public.app_config_fragments`,
 		"retention policies":     `SELECT count(*) FROM public.retention_policies`,
 	})
-	// 0072: the three definitions of the WebUI come after the two of main.
+	// 0073: the three definitions of the WebUI come after the two of main.
 	wantText(t, db, "domainConfig,limits,publicConfigByDomain,theme,userConfig", `SELECT string_agg(name, ',' ORDER BY name) FROM public.app_config_definitions`)
 	// 0042: the status becomes the state and the flags.
 	wantText(t, db, "ready/true/true,ready/false/true,ready/true/false,deleted/true/true,purging/true/true,purging/true/true",

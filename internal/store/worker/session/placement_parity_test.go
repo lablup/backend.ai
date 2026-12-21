@@ -56,7 +56,7 @@ func newParity(t *testing.T) *parity {
 	t.Helper()
 	e := sessiontest.New(t, dbtest.New(t))
 	p := &parity{e: e, cpu: e.Slot}
-	// The migration 0072 made the slot type mem.
+	// The migration 0073 made the slot type mem.
 	if err := e.Pool.QueryRow(t.Context(), `SELECT id FROM resource_slot_types WHERE slot_name = 'mem'`).Scan(&p.mem); err != nil {
 		t.Fatal(err)
 	}

@@ -9,7 +9,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
-// A new install has cpu and mem as required slots (migration 0072): a kernel group that leaves
+// A new install has cpu and mem as required slots (migration 0073): a kernel group that leaves
 // one out is refused, and one that asks both is made.
 func TestCreateRequiresCPUAndMemoryAsOnAnInstall(t *testing.T) {
 	e := newEnv(t)

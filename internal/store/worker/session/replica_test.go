@@ -317,7 +317,7 @@ func TestReplicaSessionRefusals(t *testing.T) {
 	}
 }
 
-// A new install has cpu and mem as required slots (migration 0072): a request that leaves one out
+// A new install has cpu and mem as required slots (migration 0073): a request that leaves one out
 // is refused, and one that asks both is made.
 func TestReplicaSessionRequiresCPUAndMemoryAsOnAnInstall(t *testing.T) {
 	w := newReplicaWorld(t)
