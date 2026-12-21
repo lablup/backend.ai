@@ -191,7 +191,7 @@ type EffectiveResourceLimitsBreakdown struct {
 	// Domain The limits and the usage of one scope.
 	Domain ScopeResourceUsage `json:"domain"`
 
-	// Project Limits of the project. `null` when the project resources are not visible.
+	// Project Limits of the project. `null` when the project resources are not visible, and when the resource group is not usable for the project and the user.
 	Project *ScopeResourceUsage `json:"project"`
 
 	// ResourceGroup Physical resources of the resource group. `null` when the agents are hidden, and when the resource group is not usable for the project and the user.

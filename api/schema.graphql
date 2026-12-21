@@ -10128,7 +10128,7 @@ type EffectiveResourceLimitsBreakdown {
   """
   user: ScopeResourceUsage!
   """
-  Limits of the project. `null` when the project resources are not visible.
+  Limits of the project. `null` when the project resources are not visible, and when the resource group is not usable for the project and the user.
   """
   project: ScopeResourceUsage
   """

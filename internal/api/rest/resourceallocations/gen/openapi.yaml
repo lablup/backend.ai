@@ -231,7 +231,7 @@ components:
         project:
           allOf:
             - $ref: '#/components/schemas/ScopeResourceUsage'
-          description: Limits of the project. `null` when the project resources are not visible.
+          description: Limits of the project. `null` when the project resources are not visible, and when the resource group is not usable for the project and the user.
           nullable: true
         resource_group:
           allOf:

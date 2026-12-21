@@ -6021,7 +6021,7 @@ type EffectiveResourceLimits struct {
 type EffectiveResourceLimitsBreakdown struct {
 	// Limits of the user resource policy.
 	User *ScopeResourceUsage `json:"user"`
-	// Limits of the project. `null` when the project resources are not visible.
+	// Limits of the project. `null` when the project resources are not visible, and when the resource group is not usable for the project and the user.
 	Project *ScopeResourceUsage `json:"project,omitempty"`
 	// Limits of the domain.
 	Domain *ScopeResourceUsage `json:"domain"`
