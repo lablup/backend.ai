@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -99,7 +100,11 @@ func gqlTypeName(t *ast.Type) string {
 func gqlShapes(doc *ast.SchemaDocument) map[string]*shapeType {
 	out := map[string]*shapeType{}
 	nodes := map[string]bool{"Node": true}
+	enums := map[string]bool{}
 	for _, d := range doc.Definitions {
+		if d.Kind == ast.Enum {
+			enums[d.Name] = true
+		}
 		if d.Kind == ast.Object && slices.Contains(d.Interfaces, "Node") {
 			nodes[d.Name] = true
 		}
@@ -131,7 +136,10 @@ func gqlShapes(doc *ast.SchemaDocument) map[string]*shapeType {
 				s.Required = required(f.Type, f.DefaultValue)
 			}
 			if f.DefaultValue != nil {
-				s.Default = f.DefaultValue.String()
+				v, _ := f.DefaultValue.Value(nil)
+				if s.Default = canonicalDefault(v, enums[f.Type.Name()]); s.Default == "" {
+					s.Default = "null"
+				}
 			}
 			s.Tag, _ = gqlValidateTag(f)
 			if d.Kind == ast.Object && f.Type.Elem == nil && nodes[f.Type.NamedType] && !refExempt(d.Name) {
@@ -245,7 +253,7 @@ func restShapes(schemas object) map[string]*shapeType {
 		props := inlineProps(s)
 		for _, pn := range sortedKeys(props) {
 			p, _ := props[pn].(object)
-			f := shape{Name: pn, Type: restTypeName(p), Required: req[pn]}
+			f := shape{Name: pn, Type: restTypeName(p), Required: req[pn], Default: canonicalDefault(p["default"], false)}
 			if extra, ok := p["x-oapi-codegen-extra-tags"].(object); ok {
 				f.Tag, _ = extra[tagKey].(string)
 			}
@@ -254,6 +262,39 @@ func restShapes(schemas object) map[string]*shapeType {
 		out[name] = t
 	}
 	return out
+}
+
+// canonicalDefault is the JSON of a default value, "" for none or null. An enum value is in
+// lower case, as REST spells it.
+func canonicalDefault(v any, enum bool) string {
+	if v == nil {
+		return ""
+	}
+	if l, ok := v.([]any); ok && l == nil {
+		v = []any{}
+	}
+	if enum {
+		v = lowerStrings(v)
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return fmt.Sprint(v)
+	}
+	return string(b)
+}
+
+func lowerStrings(v any) any {
+	switch v := v.(type) {
+	case string:
+		return strings.ToLower(v)
+	case []any:
+		out := make([]any, len(v))
+		for i, e := range v {
+			out[i] = lowerStrings(e)
+		}
+		return out
+	}
+	return v
 }
 
 // flatFields returns the fields of a type and of its parents, the parents first.
@@ -304,6 +345,14 @@ func sameFilterField(w, g shape) string {
 	return ""
 }
 
+// restSpelling is a GraphQL default as REST states it: a `null` default is none.
+func restSpelling(d string) string {
+	if d == "null" {
+		return ""
+	}
+	return d
+}
+
 // sameRestField compares a GraphQL field with the REST property of the same name.
 func sameRestField(w, g shape) string {
 	switch {
@@ -311,6 +360,8 @@ func sameRestField(w, g shape) string {
 		return fmt.Sprintf("type %s in GraphQL, %s in REST", w.Type, g.Type)
 	case w.Required != g.Required && !w.Loose:
 		return fmt.Sprintf("required %t in GraphQL, %t in REST", w.Required, g.Required)
+	case restSpelling(w.Default) != g.Default:
+		return fmt.Sprintf("default %q in GraphQL, %q in REST", restSpelling(w.Default), g.Default)
 	}
 	return ""
 }

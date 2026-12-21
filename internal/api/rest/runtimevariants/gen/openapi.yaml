@@ -164,6 +164,7 @@ components:
         preset_target:
           $ref: '#/components/schemas/PresetTarget'
         required:
+          default: false
           description: Whether a revision has to set the preset. Default `false`.
           type: boolean
         runtime_variant_id:

@@ -8,6 +8,7 @@ components:
           format: date-time
           type: string
         permissions:
+          default: []
           description: The operations to allow. Defaults to none, which is every operation.
           items:
             $ref: '#/components/schemas/PermissionBit'

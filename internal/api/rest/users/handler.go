@@ -465,8 +465,9 @@ func createInput(b gen.CreateUserInput) (user.CreateInput, error) {
 		Email:            b.Email,
 		Username:         b.Username,
 		Password:         b.Password,
-		Role:             user.RoleUser,
-		IsActive:         true,
+		IsActive:         b.IsActive,
+		EmailVerified:    b.EmailVerified,
+		NeedPasswordChg:  b.NeedPasswordChange,
 		FullName:         b.FullName,
 		Description:      b.Description,
 		IntegrationName:  b.IntegrationName,
@@ -483,16 +484,8 @@ func createInput(b gen.CreateUserInput) (user.CreateInput, error) {
 		return user.CreateInput{}, err
 	}
 	if b.Role != nil {
-		in.Role = user.Role(*b.Role)
-	}
-	if b.IsActive != nil {
-		in.IsActive = *b.IsActive
-	}
-	if b.EmailVerified != nil {
-		in.EmailVerified = *b.EmailVerified
-	}
-	if b.NeedPasswordChange != nil {
-		in.NeedPasswordChg = *b.NeedPasswordChange
+		r := user.Role(*b.Role)
+		in.Role = &r
 	}
 	if b.AllowedClientIps != nil {
 		ips, err := prefixes(*b.AllowedClientIps, errcode.Create)

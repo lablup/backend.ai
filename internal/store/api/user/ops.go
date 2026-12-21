@@ -58,6 +58,7 @@ func (w createWrite) Requirement() rbac.Requirement {
 }
 
 func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (user.User, error) {
+	w.in = w.in.WithDefaults()
 	if err := w.in.Validate(); err != nil {
 		return user.User{}, err
 	}
@@ -68,14 +69,14 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 	if err := user.CheckPolicyAccess(errcode.Create, acting.Role, w.in.SetsPolicy()); err != nil {
 		return user.User{}, err
 	}
-	if err := user.CheckRoleChange(acting.Role == rbac.Superadmin, user.RoleUser, user.UpdateInput{Role: patch.Set(w.in.Role)}); err != nil {
+	if err := user.CheckRoleChange(acting.Role == rbac.Superadmin, user.RoleUser, user.UpdateInput{Role: patch.Set(*w.in.Role)}); err != nil {
 		return user.User{}, err
 	}
 	hash, err := w.s.hash(w.in.Password, errcode.Create)
 	if err != nil {
 		return user.User{}, err
 	}
-	spec := createSpec{q: w.s.q, in: w.in, password: hash, global: w.s.global, history: w.s.history}
+	spec := newCreateSpec(w.s, w.in, hash)
 	if err := checkPreconditions(ctx, tx, spec.Preconditions()); err != nil {
 		return user.User{}, err
 	}

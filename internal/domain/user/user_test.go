@@ -59,11 +59,11 @@ func TestSetsPolicy(t *testing.T) {
 }
 
 func TestCreateWithoutAPasswordIsValid(t *testing.T) {
-	in := user.CreateInput{Email: "a@example.com", Username: "a", Role: user.RoleUser}
+	in := user.CreateInput{Email: "a@example.com", Username: "a", Role: ptr(user.RoleUser)}
 	if err := in.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	in.NeedPasswordChg = true
+	in.NeedPasswordChg = ptr(true)
 	wantCode(t, in.Validate(), "user_create_bad-request")
 }
 
@@ -78,7 +78,7 @@ func TestInt32RejectsAValueOutOfRange(t *testing.T) {
 }
 
 func TestCreateTakesAtMostMaxBulkItemsProjectIDs(t *testing.T) {
-	in := user.CreateInput{Email: "a@example.com", Username: "a", Role: user.RoleUser}
+	in := user.CreateInput{Email: "a@example.com", Username: "a", Role: ptr(user.RoleUser)}
 	for range user.MaxBulkItems {
 		in.ProjectIDs = append(in.ProjectIDs, entity.NewID[entity.ProjectKind](uuid.Must(uuid.NewV7())))
 	}
@@ -88,3 +88,16 @@ func TestCreateTakesAtMostMaxBulkItemsProjectIDs(t *testing.T) {
 	in.ProjectIDs = append(in.ProjectIDs, entity.NewID[entity.ProjectKind](uuid.Must(uuid.NewV7())))
 	wantCode(t, in.Validate(), "user_create_bad-request")
 }
+
+func TestCreateInputTakesTheDefaultsForTheValuesLeftNil(t *testing.T) {
+	got := user.CreateInput{}.WithDefaults()
+	if *got.Role != user.RoleUser || !*got.IsActive || !*got.EmailVerified || *got.NeedPasswordChg {
+		t.Errorf("defaults = %v %v %v %v, want user, active, verified, no password change", *got.Role, *got.IsActive, *got.EmailVerified, *got.NeedPasswordChg)
+	}
+	set := user.CreateInput{Role: ptr(user.RoleAdmin), IsActive: ptr(false), EmailVerified: ptr(false), NeedPasswordChg: ptr(true)}.WithDefaults()
+	if *set.Role != user.RoleAdmin || *set.IsActive || *set.EmailVerified || !*set.NeedPasswordChg {
+		t.Errorf("a set value changed: %v %v %v %v", *set.Role, *set.IsActive, *set.EmailVerified, *set.NeedPasswordChg)
+	}
+}
+
+func ptr[T any](v T) *T { return &v }

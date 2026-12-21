@@ -142,6 +142,7 @@ components:
       description: "Input for creating a role. The source is always CUSTOM."
       properties:
         auto_assign:
+          default: false
           description: "Whether the role is granted to every new member of its scope. Defaults to false. Changing it later does not grant the role to the existing members."
           type: boolean
         description:

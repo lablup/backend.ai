@@ -32,16 +32,22 @@ type createSpec struct {
 	history  *history.Writer
 }
 
+// newCreateSpec makes the spec of a create. WithDefaults is idempotent: the callers apply it
+// before Validate and the spec applies it again, so Insert never reads a nil value.
+func newCreateSpec(s *Store, in user.CreateInput, password *string) createSpec {
+	return createSpec{q: s.q, in: in.WithDefaults(), password: password, global: s.global, history: s.history}
+}
+
 func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (user.User, error) {
 	created, err := c.q.CreateUser(ctx, tx, sqlgen.CreateUserParams{
 		DomainID:           c.in.DomainID,
 		Username:           c.in.Username,
 		Email:              c.in.Email,
 		Password:           text(c.password),
-		NeedPasswordChange: c.in.NeedPasswordChg,
-		Role:               string(c.in.Role),
-		IsActive:           c.in.IsActive,
-		EmailVerified:      c.in.EmailVerified,
+		NeedPasswordChange: *c.in.NeedPasswordChg,
+		Role:               string(*c.in.Role),
+		IsActive:           *c.in.IsActive,
+		EmailVerified:      *c.in.EmailVerified,
 		FullName:           text(c.in.FullName),
 		Description:        text(c.in.Description),
 		IntegrationName:    text(c.in.IntegrationName),
