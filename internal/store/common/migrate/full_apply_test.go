@@ -361,7 +361,7 @@ func TestEveryMigrationAppliesToRowsOfTheUserArea(t *testing.T) {
 	wantCounts(t, db, map[string]int{
 		"users": 6, "projects": 2, "roles": 4, "role user relations": 1, "login sessions": 0, "login history": 3,
 		"audit logs": 3, "error logs": 2, "notification channels": 2, "notification rules": 1,
-		"app config definitions": 2, "app config fragments": 1, "retention policies": 3,
+		"app config definitions": 5, "app config fragments": 1, "retention policies": 3,
 	}, map[string]string{
 		"users":                  `SELECT count(*) FROM public.users`,
 		"projects":               `SELECT count(*) FROM public.projects WHERE name IN ('off', 'gone')`,
@@ -377,6 +377,8 @@ func TestEveryMigrationAppliesToRowsOfTheUserArea(t *testing.T) {
 		"app config fragments":   `SELECT count(*) FROM public.app_config_fragments`,
 		"retention policies":     `SELECT count(*) FROM public.retention_policies`,
 	})
+	// 0072: the three definitions of the WebUI come after the two of main.
+	wantText(t, db, "domainConfig,limits,publicConfigByDomain,theme,userConfig", `SELECT string_agg(name, ',' ORDER BY name) FROM public.app_config_definitions`)
 	// 0042: the status becomes the state and the flags.
 	wantText(t, db, "ready/true/true,ready/false/true,ready/true/false,deleted/true/true,purging/true/true,purging/true/true",
 		`SELECT string_agg(state || '/' || is_active || '/' || email_verified, ',' ORDER BY username = 'active' DESC, id) FROM public.users`)

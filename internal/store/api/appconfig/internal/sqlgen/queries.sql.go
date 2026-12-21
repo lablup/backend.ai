@@ -390,6 +390,41 @@ func (q *Queries) LockAppConfigAllowListItem(ctx context.Context, db DBTX, id en
 	return i, err
 }
 
+const lockAppConfigAllowListItemByDefinitionScope = `-- name: LockAppConfigAllowListItemByDefinitionScope :one
+SELECT id, definition_id, scope_type, rank, created_at, updated_at
+FROM app_config_allow_list
+WHERE definition_id = $1 AND scope_type = $2
+FOR UPDATE
+`
+
+type LockAppConfigAllowListItemByDefinitionScopeParams struct {
+	DefinitionID entity.AppConfigDefinitionID
+	ScopeType    string
+}
+
+type LockAppConfigAllowListItemByDefinitionScopeRow struct {
+	ID           entity.AppConfigAllowListItemID
+	DefinitionID entity.AppConfigDefinitionID
+	ScopeType    string
+	Rank         int32
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+}
+
+func (q *Queries) LockAppConfigAllowListItemByDefinitionScope(ctx context.Context, db DBTX, arg LockAppConfigAllowListItemByDefinitionScopeParams) (LockAppConfigAllowListItemByDefinitionScopeRow, error) {
+	row := db.QueryRow(ctx, lockAppConfigAllowListItemByDefinitionScope, arg.DefinitionID, arg.ScopeType)
+	var i LockAppConfigAllowListItemByDefinitionScopeRow
+	err := row.Scan(
+		&i.ID,
+		&i.DefinitionID,
+		&i.ScopeType,
+		&i.Rank,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const lockAppConfigDefinition = `-- name: LockAppConfigDefinition :one
 SELECT id, name, created_at, updated_at
 FROM app_config_definitions
