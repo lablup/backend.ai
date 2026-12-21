@@ -3,6 +3,7 @@ package schedulingprofilestore_test
 import (
 	"context"
 	"net/netip"
+	"reflect"
 	"testing"
 
 	"github.com/google/uuid"
@@ -85,6 +86,8 @@ func isKind(err error, want errcode.Kind) bool {
 }
 
 func str(s string) *string { return &s }
+
+func ptr[T any](v T) *T { return &v }
 
 func TestCreateAndGet(t *testing.T) {
 	e := newEnv(t)
@@ -229,8 +232,34 @@ func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 
 func TestGlobalSearchReadsEveryColumn(t *testing.T) {
 	e := newEnv(t)
-	const cudaShare = int64(1 << 30)
-	v, err := e.store.Create(e.admin, schedulingprofile.CreateInput{Name: "searched", Changes: schedulingprofile.Changes{CudaShareUnitMemory: &[]int64{cudaShare}[0]}})
+	created, err := e.store.Create(e.admin, schedulingprofile.CreateInput{Name: "searched", Changes: schedulingprofile.Changes{
+		Scheduler:                            str("drf"),
+		AgentSelector:                        str("concentrated"),
+		PendingTimeoutSeconds:                ptr(12.5),
+		AllowFractionalResourceFragmentation: ptr(false),
+		DefaultTier:                          ptr(2),
+		DefaultPriority:                      ptr(7),
+		DefaultIsPreemptible:                 ptr(true),
+		DefaultAgentSelectionPolicy:          ptr(schedulingprofile.PolicyPreferred),
+		CudaShareUnitMemory:                  ptr(int64(1 << 30)),
+		Preemption: schedulingprofile.PreemptionChanges{
+			Enabled:           ptr(true),
+			Order:             ptr(schedulingprofile.OrderNewest),
+			Mode:              ptr(schedulingprofile.ModeReschedule),
+			MinRuntimeSeconds: ptr(33.5),
+			VictimScope:       ptr(schedulingprofile.ScopeDomain),
+		},
+		FairShare: schedulingprofile.FairShareChanges{HalfLifeDays: ptr(5), LookbackDays: ptr(9), DefaultWeight: str("7.25")},
+		Deployment: schedulingprofile.DeploymentChanges{
+			DefaultAgentSelectionPolicy:    ptr(schedulingprofile.PolicyStrict),
+			DefaultDeployingTimeoutSeconds: ptr(77),
+			RouteCleanupTargetStatuses:     []schedulingprofile.RouteHealthStatus{schedulingprofile.RouteUnhealthy, schedulingprofile.RouteDegraded},
+		},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := e.store.Get(e.admin, created.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -238,10 +267,10 @@ func TestGlobalSearchReadsEveryColumn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GlobalSearch() = %v", err)
 	}
-	for _, p := range res.Items {
-		if p.ID == v.ID {
-			if p.CudaShareUnitMemory != cudaShare {
-				t.Errorf("CudaShareUnitMemory = %d, want %d", p.CudaShareUnitMemory, cudaShare)
+	for _, got := range res.Items {
+		if got.ID == want.ID {
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("search row = %+v, want the Get result %+v", got, want)
 			}
 			return
 		}
