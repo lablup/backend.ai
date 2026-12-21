@@ -46,7 +46,7 @@ generated:
   at: 2026-12-09
 updated:
   by: claude-code/sonnet-5.5
-  at: 2026-12-18
+  at: 2026-12-21
 status: stable
 ---
 

@@ -73,7 +73,7 @@ func TestSearchUsableReturnsTheActiveGroupsOfTheProjectAndItsDomain(t *testing.T
 	e.linkProject(t, e.addProject(t), unlinked)
 
 	_, userID := e.addUser(t)
-	member := e.userWithRole(t, userID, roleGrant{ScopeType: entity.DomainKind{}.Type(), ScopeID: d.UUID(), On: entity.ProjectKind{}.Type(), Perm: rbac.PermissionRead})
+	member := e.userWithRole(t, userID, roleGrant{ScopeType: entity.ProjectKind{}.Type(), ScopeID: p.UUID(), On: entity.ProjectKind{}.Type(), Perm: rbac.PermissionRead})
 
 	res, err := e.store.SearchUsable(member, p, resourcegroup.SearchInput{})
 	if err != nil || res.Total != 2 || !slices.Equal(namesOf(res.Items), []string{"usable-a", "usable-b"}) {
