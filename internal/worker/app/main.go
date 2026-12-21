@@ -110,6 +110,8 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	fs.DurationVar(&o.Machine.PollInterval, "poll-interval", 0, "how often a Machine asks again for a target it waits for, such as a folder of a Storage Proxy or a kernel (default 1m)")
 	fs.BoolVar(&o.HistoryImport.Off, "history-import-off", false, "do not copy the old scheduling histories into transition_history at start-up")
 	fs.DurationVar(&o.HistoryImport.Period, "history-import-period", 0, "how far back the old scheduling histories are copied (default 4320h)")
+	fs.DurationVar(&o.FairShareObserve.Interval, "fair-share-observe-interval", 0, "time between two passes of the fair share observation of the usage of the kernels (default 1m)")
+	fs.DurationVar(&o.FairShareCalculate.Interval, "fair-share-calculate-interval", 0, "time between two rounds of the fair share calculation (default 5m)")
 	fs.StringVar(&o.MetricStoreURL, "metric-store-url", getenv("BACKEND_AI_METRIC_STORE_URL"), "Prometheus query API address the auto scaling rules read (env BACKEND_AI_METRIC_STORE_URL)")
 	envOn, err := boolEnv(getenv, "BACKEND_AI_ENVIRONMENTS")
 	if err != nil {

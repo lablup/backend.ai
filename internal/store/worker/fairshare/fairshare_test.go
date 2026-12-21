@@ -143,6 +143,58 @@ func TestObserveTwiceRecordsOnce(t *testing.T) {
 	}
 }
 
+func TestObserveWithoutAStartedKernelWritesNothing(t *testing.T) {
+	w := newWorld(t)
+	exec(t, w.pool, `UPDATE kernels SET started_at = NULL, state = 'pending' WHERE id = $1`, w.kernel)
+	res, err := w.store.Observe(t.Context(), w.now, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Kernels != 0 {
+		t.Fatalf("observation = %+v, want nothing", res)
+	}
+	if n := scan[int](t, w.pool, `SELECT count(*)::int FROM kernel_usage_records WHERE kernel_id = $1`, w.kernel); n != 0 {
+		t.Fatalf("usage records = %d, want none", n)
+	}
+	if observed := scan[*time.Time](t, w.pool, `SELECT last_observed_at FROM kernels WHERE id = $1`, w.kernel); observed != nil {
+		t.Fatalf("last observation = %v, want NULL", observed)
+	}
+	if n := scan[int](t, w.pool, `SELECT count(*)::int FROM user_usage_buckets WHERE user_id = $1`, w.user); n != 0 {
+		t.Fatalf("user usage buckets = %d, want none", n)
+	}
+}
+
+func TestObserveOfAKernelStartedLongAgoGoesOnADayAtATime(t *testing.T) {
+	w := newWorld(t)
+	exec(t, w.pool, `UPDATE kernels SET started_at = $2 WHERE id = $1`, w.kernel, w.now.Add(-10*24*time.Hour))
+	first, err := w.store.Observe(t.Context(), w.now, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Kernels != 1 {
+		t.Fatalf("first observation = %+v, want the kernel", first)
+	}
+	if got := w.recorded(t).records; got != 288 {
+		t.Fatalf("records after the first pass = %d, want the 288 slices of one day", got)
+	}
+	passes := 1
+	for ; passes < 20; passes++ {
+		res, err := w.store.Observe(t.Context(), w.now, 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Kernels == 0 {
+			break
+		}
+	}
+	if passes < 10 || passes >= 20 {
+		t.Fatalf("passes = %d, want about 10 for ten days", passes)
+	}
+	if got, want := w.recorded(t).observed, w.now.Truncate(5*time.Minute); !got.Equal(want) {
+		t.Fatalf("last observation = %v, want %v", got, want)
+	}
+}
+
 // shares is the calculated rows of the user in a text, with the decayed usage of its slots.
 func (w world) shares(t *testing.T) string {
 	t.Helper()

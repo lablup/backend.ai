@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -12,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	listenstore "github.com/lablup/backend.ai/internal/store/worker/listen"
 	"github.com/lablup/backend.ai/internal/worker/app"
+	fairsharemachine "github.com/lablup/backend.ai/internal/worker/machines/fairshare"
 )
 
 // unreachableURL is a valid URL no server answers: the pool opens lazily, so the
@@ -66,6 +69,33 @@ func TestOptionsCompleteDefaults(t *testing.T) {
 func TestMetricStoreURLIsOptional(t *testing.T) {
 	if _, err := (app.Options{Postgres: db.Options{URL: unreachableURL}, MetricStoreURL: "http://prometheus:9090"}).Complete(); err != nil {
 		t.Errorf("Complete() with a metric store url: %v", err)
+	}
+}
+
+func TestWorkerRegistersTheFairShareRoutines(t *testing.T) {
+	w, err := app.New(t.Context(), completed(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := app.Routines(w)
+	for _, name := range []string{fairsharemachine.ObserveName, fairsharemachine.CalculateName} {
+		if !slices.Contains(got, name) {
+			t.Errorf("Routines() = %v, want %q in it", got, name)
+		}
+	}
+}
+
+func TestFairShareIntervals(t *testing.T) {
+	o, err := app.ParseOptions([]string{"-fair-share-observe-interval", "30s", "-fair-share-calculate-interval", "2m"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.FairShareObserve.Interval != 30*time.Second || o.FairShareCalculate.Interval != 2*time.Minute {
+		t.Errorf("intervals = %s, %s, want 30s and 2m", o.FairShareObserve.Interval, o.FairShareCalculate.Interval)
+	}
+	_, err = (app.Options{Postgres: db.Options{URL: unreachableURL}, FairShareObserve: fairsharemachine.Options{Interval: -time.Second}}).Complete()
+	if err == nil || !strings.Contains(err.Error(), "-fair-share-observe-interval") {
+		t.Errorf("Complete() with a negative interval error = %v, want one that names the flag", err)
 	}
 }
 

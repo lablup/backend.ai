@@ -86,6 +86,19 @@ func TestAggregateBucketsSumsByDayAndLevel(t *testing.T) {
 	assert.Equal(t, uuid.Nil, b.Projects[0].User)
 }
 
+func TestPlanStopsAfterOneDayOfSlices(t *testing.T) {
+	k := kernel(at(7, 2, 0).AddDate(0, 0, -10))
+	records, end := k.Plan(at(7, 2, 0))
+	require.Len(t, records, fairshare.MaxPassSlices)
+	assert.Equal(t, at(7, 0, 0).AddDate(0, 0, -9), end)
+	assert.Equal(t, end, records[len(records)-1].PeriodEnd)
+
+	k.LastObservedAt = &end
+	next, _ := k.Plan(at(7, 2, 0))
+	require.NotEmpty(t, next)
+	assert.Equal(t, end, next[0].PeriodStart)
+}
+
 func TestPlanOfAKernelNeverObservedStartsAtTheLookback(t *testing.T) {
 	k := kernel(at(7, 0, 0).AddDate(0, 0, -10))
 	k.LookbackDays = 2

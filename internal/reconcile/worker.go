@@ -93,6 +93,16 @@ func (w *Worker) Types() []entity.Type {
 	return out
 }
 
+// Routines returns the names of the routines registered with RegisterRoutine, in the order of
+// registration.
+func (w *Worker) Routines() []string {
+	out := make([]string, 0, len(w.jobs))
+	for _, j := range w.jobs {
+		out = append(out, j.name)
+	}
+	return out
+}
+
 // Name names the routine of the Worker.
 func (w *Worker) Name() string { return "reconcile" }
 

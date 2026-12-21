@@ -1,6 +1,7 @@
 package fairsharemachine
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -24,6 +25,9 @@ const (
 	DefaultCalculateInterval = 5 * time.Minute
 	// DefaultBatch is the number of kernels of one pass of the observation, per kind.
 	DefaultBatch = 500
+
+	minInterval = 10 * time.Second
+	maxInterval = 24 * time.Hour
 )
 
 // Options is the period and the batch size of a job.
@@ -31,6 +35,31 @@ type Options struct {
 	Interval time.Duration
 	// Batch is the number of kernels one observation pass takes. The calculation does not use it.
 	Batch int
+}
+
+// CompleteObserve fills the interval (zero means DefaultObserveInterval) and the batch (zero means
+// DefaultBatch) of the observation and checks them. The interval is 10s to 24h.
+func (o Options) CompleteObserve() (Options, error) {
+	o.Interval = cmp.Or(o.Interval, DefaultObserveInterval)
+	o.Batch = cmp.Or(o.Batch, DefaultBatch)
+	return o.checked(true)
+}
+
+// CompleteCalculate fills the interval (zero means DefaultCalculateInterval) of the calculation and
+// checks it. The interval is 10s to 24h.
+func (o Options) CompleteCalculate() (Options, error) {
+	o.Interval = cmp.Or(o.Interval, DefaultCalculateInterval)
+	return o.checked(false)
+}
+
+func (o Options) checked(batch bool) (Options, error) {
+	if o.Interval < minInterval || o.Interval > maxInterval {
+		return Options{}, fmt.Errorf("the interval must be %s to %s: %s", minInterval, maxInterval, o.Interval)
+	}
+	if err := o.validate(batch); err != nil {
+		return Options{}, err
+	}
+	return o, nil
 }
 
 func (o Options) validate(batch bool) error {
@@ -102,6 +131,7 @@ func (o *Observer) pass(ctx context.Context) bool {
 		}
 		return false
 	}
+	slog.DebugContext(ctx, "fair share observation", "kernels", res.Kernels, "resource_groups", len(res.ResourceGroups))
 	return res.Kernels >= o.opts.Batch
 }
 
@@ -148,6 +178,7 @@ func (c *Calculator) round(ctx context.Context) {
 		return
 	}
 	now := c.clock.Now()
+	slog.DebugContext(ctx, "fair share calculation", "resource_groups", len(ids))
 	for _, id := range ids {
 		if ctx.Err() != nil {
 			return

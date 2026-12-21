@@ -13,5 +13,6 @@
 //
 // Each runs under its lease, so one worker instance at a time observes and one calculates.
 //
-// Neither is registered yet: the worker app adds them when the sessions move.
+// The worker app registers both (`internal/worker/app/jobs.go`); the flags
+// `-fair-share-observe-interval` and `-fair-share-calculate-interval` set the periods.
 package fairsharemachine

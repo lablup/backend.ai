@@ -28,6 +28,7 @@ import (
 	"github.com/lablup/backend.ai/internal/worker/environment"
 	"github.com/lablup/backend.ai/internal/worker/historyimport"
 	identityrecheckjob "github.com/lablup/backend.ai/internal/worker/identityrecheck"
+	fairsharemachine "github.com/lablup/backend.ai/internal/worker/machines/fairshare"
 	notificationjob "github.com/lablup/backend.ai/internal/worker/notification"
 	retentionjob "github.com/lablup/backend.ai/internal/worker/retention"
 	"github.com/lablup/backend.ai/internal/worker/routines/agentimagepurge"
@@ -104,6 +105,10 @@ type Options struct {
 	// time between two rechecks of an identity, the batch, the unavailable answers in a row that
 	// revoke); a zero field takes the default of identityrecheckjob.
 	IdentityRecheck identityrecheckjob.Options
+	// FairShareObserve tunes the fair share observation and FairShareCalculate the calculation (the
+	// time between two passes); a zero Interval takes the default of fairsharemachine. The batch
+	// is a constant of the package.
+	FairShareObserve, FairShareCalculate fairsharemachine.Options
 	// HistoryImport tunes the copy of the old scheduling histories at start-up: Off turns it
 	// off, Period (zero 180 days) is how far back it copies, Batch (zero 10000) the rows
 	// committed at a time.
@@ -144,6 +149,7 @@ type Completed struct {
 	retention       retentionjob.Options
 	notification    notificationjob.Options
 	identityRecheck identityrecheckjob.Options
+	fairShare       fairShareOptions
 	historyImport   historyimport.Options
 	metricStore     metricpresetservice.MetricStore
 	storageProxies  []storageproxyclient.Config
@@ -218,6 +224,14 @@ func (o Options) Complete() (Completed, error) {
 	if err != nil {
 		return Completed{}, err
 	}
+	fairShareObserve, err := o.FairShareObserve.CompleteObserve()
+	if err != nil {
+		return Completed{}, fmt.Errorf("-fair-share-observe-interval: %w", err)
+	}
+	fairShareCalculate, err := o.FairShareCalculate.CompleteCalculate()
+	if err != nil {
+		return Completed{}, fmt.Errorf("-fair-share-calculate-interval: %w", err)
+	}
 	var metricStore metricpresetservice.MetricStore = metricpresetservice.Unconfigured{}
 	if o.MetricStoreURL != "" {
 		prometheus, err := metricpresetservice.NewPrometheus(metricpresetservice.PrometheusOptions{BaseURL: o.MetricStoreURL, Timeout: metricQueryTimeout})
@@ -240,6 +254,7 @@ func (o Options) Complete() (Completed, error) {
 		retention:       retention,
 		notification:    notification,
 		identityRecheck: identityRecheck,
+		fairShare:       fairShareOptions{observe: fairShareObserve, calculate: fairShareCalculate},
 		historyImport:   o.HistoryImport,
 		postgres:        pg,
 		shutdownTimeout: o.ShutdownTimeout,
@@ -369,7 +384,7 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 	if err := registerAgentImagePurge(rec, pool, c.agentRuntime, c.agentImagePurge); err != nil {
 		return nil, err
 	}
-	if err := registerJobs(rec, jobDeps{pool: pool, secrets: c.secrets, retention: c.retention, notification: c.notification, identityRecheck: c.identityRecheck}); err != nil {
+	if err := registerJobs(rec, jobDeps{pool: pool, secrets: c.secrets, retention: c.retention, notification: c.notification, identityRecheck: c.identityRecheck, fairShare: c.fairShare}); err != nil {
 		return nil, err
 	}
 	imports, err := newHistoryImport(pool, c.historyImport)
