@@ -293,7 +293,7 @@ components:
           x-oapi-codegen-extra-tags:
             validate: required
         resource_group_id:
-          description: UUID of the resource group. Left out picks one the project, the domain and the user may use.
+          description: UUID of the resource group. Left out picks one the project and the domain may use.
           format: uuid
           type: string
         resources:

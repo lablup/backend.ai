@@ -199,12 +199,12 @@ func groupDefaults(rg sqlgen.GetCreateResourceGroupRow) session.Defaults {
 }
 
 // resourceGroup is the resource group of the session: the one the request names, which the
-// project, the domain and the user may all use, or the first they may all use.
+// project and the domain may both use and the user is a member of the project, or the first such one.
 func (s *Store) resourceGroup(ctx context.Context, tx pgx.Tx, in session.CreateInput, c created) (entity.ResourceGroupID, error) {
 	op := errcode.Create
 	if in.ResourceGroupID != nil {
 		ok, err := s.q.IsResourceGroupUsable(ctx, tx, sqlgen.IsResourceGroupUsableParams{
-			ProjectID: in.ProjectID, ResourceGroupID: *in.ResourceGroupID, DomainID: c.domainID, UserID: c.userID,
+			ProjectID: in.ProjectID, ResourceGroupID: *in.ResourceGroupID, DomainID: c.domainID, UserID: c.userID.UUID(),
 		})
 		if err != nil {
 			return entity.ResourceGroupID{}, db.TranslateError(err, session.Type(), op)
@@ -214,7 +214,7 @@ func (s *Store) resourceGroup(ctx context.Context, tx pgx.Tx, in session.CreateI
 		}
 		return *in.ResourceGroupID, nil
 	}
-	ids, err := s.q.ListUsableResourceGroups(ctx, tx, sqlgen.ListUsableResourceGroupsParams{ProjectID: in.ProjectID, DomainID: c.domainID, UserID: c.userID})
+	ids, err := s.q.ListUsableResourceGroups(ctx, tx, sqlgen.ListUsableResourceGroupsParams{ProjectID: in.ProjectID, DomainID: c.domainID, UserID: c.userID.UUID()})
 	if err != nil {
 		return entity.ResourceGroupID{}, db.TranslateError(err, session.Type(), op)
 	}

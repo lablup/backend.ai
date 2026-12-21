@@ -160,3 +160,40 @@ func TestCreateRefusesToJoinAnOwnedNetworkOrOneBeingPurged(t *testing.T) {
 	_, err = e.createOfSize("late", 2, &id)
 	wantKind(t, err, errcode.InvalidInput)
 }
+
+// A member of the project with no link to the resource group creates a session in it: the
+// project and the domain are assigned, and the user needs no assignment of its own.
+func TestCreateOfAMemberWithNoUserResourceGroupLinkSucceeds(t *testing.T) {
+	e := newEnvWithDriver(t, "kubernetes")
+	e.provision(t)
+	var n int32
+	e.Scan2(t, &n, `SELECT count(*) FROM user_resource_group_relations WHERE user_id = @p1`, pgx.NamedArgs{"p1": e.User})
+	if n != 0 {
+		t.Fatalf("%d user links, want none", n)
+	}
+	if _, err := e.createOfSize("member", 1, nil); err != nil {
+		t.Fatalf("create of a member with no user link = %v, want success", err)
+	}
+}
+
+// The owner of a create on behalf of another user must be a member of the project: a user of the
+// domain who is not a member is refused.
+func TestCreateOnBehalfOfAUserWhoIsNotAMemberIsRefused(t *testing.T) {
+	e := newEnvWithDriver(t, "kubernetes")
+	e.provision(t)
+	owner := entity.NewID[entity.UserKind](e.NewUser(t))
+	domain := entity.RuntimeID{Type: entity.DomainKind{}.Type(), UUID: e.Domain}
+	if err := pgx.BeginFunc(t.Context(), e.Pool, func(tx pgx.Tx) error {
+		return graph.New().ProvisionIn(t.Context(), tx, owner.Runtime(), []entity.RuntimeID{domain})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	image := entity.NewID[entity.ImageKind](e.Image)
+	name := "outsider"
+	_, err := e.store.Create(e.admin, session.CreateInput{
+		ProjectID: entity.NewID[entity.ProjectKind](e.Project), UserID: &owner, Name: &name,
+		ResourceGroupID: ptr(entity.NewID[entity.ResourceGroupKind](e.Group)),
+		KernelGroup:     session.KernelGroupInput{ImageID: &image, Resources: []session.SlotInput{slot("cpu", "1")}},
+	})
+	wantKind(t, err, errcode.InvalidInput)
+}

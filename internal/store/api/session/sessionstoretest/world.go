@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
@@ -95,6 +96,12 @@ func New(t *testing.T, pool *pgxpool.Pool) *World {
 	if err := graph.New().ProvisionIn(t.Context(), tx, project, []entity.RuntimeID{domain}); err != nil {
 		t.Fatal(err)
 	}
+	if err := graph.New().ProvisionIn(t.Context(), tx, entity.RuntimeID{Type: entity.UserKind{}.Type(), UUID: w.User}, []entity.RuntimeID{domain}); err != nil {
+		t.Fatal(err)
+	}
+	if err := graph.New().ResetShare(t.Context(), tx, graph.Link{Scope: project, Entity: entity.RuntimeID{Type: entity.UserKind{}.Type(), UUID: w.User}}, rbac.PermissionRead); err != nil {
+		t.Fatal(err)
+	}
 	if err := tx.Commit(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +126,7 @@ func (w *World) NewUser(t *testing.T) uuid.UUID {
 	return id
 }
 
-// NewGroup inserts a resource group; usable lets the domain, the project and the user use it.
+// NewGroup inserts a resource group; usable lets the domain and the project use it.
 func (w *World) NewGroup(t *testing.T, usable bool) uuid.UUID {
 	t.Helper()
 	var id uuid.UUID
@@ -130,12 +137,11 @@ func (w *World) NewGroup(t *testing.T, usable bool) uuid.UUID {
 	return id
 }
 
-// Relate lets the domain, the project and the user of the world use the resource group.
+// Relate lets the domain and the project of the world use the resource group.
 func (w *World) Relate(t *testing.T, group uuid.UUID) {
 	t.Helper()
 	w.Exec(t, `INSERT INTO domain_resource_group_relations (domain_id, resource_group_id) VALUES (@p1, @p2)`, pgx.NamedArgs{"p1": w.Domain, "p2": group})
 	w.Exec(t, `INSERT INTO project_resource_group_relations (project_id, resource_group_id) VALUES (@p1, @p2)`, pgx.NamedArgs{"p1": w.Project, "p2": group})
-	w.Exec(t, `INSERT INTO user_resource_group_relations (user_id, resource_group_id) VALUES (@p1, @p2)`, pgx.NamedArgs{"p1": w.User, "p2": group})
 }
 
 // Agent inserts an alive, schedulable agent of the group with the capacity of each slot.

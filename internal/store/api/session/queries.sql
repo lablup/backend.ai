@@ -141,8 +141,10 @@ SELECT rg.id
 FROM resource_groups rg
 JOIN project_resource_group_relations pr ON pr.resource_group_id = rg.id AND pr.project_id = @project_id
 JOIN domain_resource_group_relations dr ON dr.resource_group_id = rg.id AND dr.domain_id = @domain_id
-JOIN user_resource_group_relations ur ON ur.resource_group_id = rg.id AND ur.user_id = @user_id
 WHERE rg.is_active
+  AND EXISTS (SELECT 1 FROM entity_memberships em
+              JOIN virtual_entities pn ON pn.id = em.virtual_entity_id AND pn.entity_type = 'project' AND pn.entity_id = @project_id
+              JOIN virtual_entities un ON un.id = em.member_entity_id AND un.entity_type = 'user' AND un.entity_id = @user_id)
 ORDER BY rg.is_default DESC, rg.name
 LIMIT 1;
 
@@ -157,7 +159,9 @@ WHERE rg.id = @id;
 -- name: IsResourceGroupUsable :one
 SELECT EXISTS (SELECT 1 FROM project_resource_group_relations prr WHERE prr.project_id = @project_id AND prr.resource_group_id = @resource_group_id)
    AND EXISTS (SELECT 1 FROM domain_resource_group_relations drr WHERE drr.domain_id = @domain_id AND drr.resource_group_id = @resource_group_id)
-   AND EXISTS (SELECT 1 FROM user_resource_group_relations urr WHERE urr.user_id = @user_id AND urr.resource_group_id = @resource_group_id)
+   AND EXISTS (SELECT 1 FROM entity_memberships em
+               JOIN virtual_entities pn ON pn.id = em.virtual_entity_id AND pn.entity_type = 'project' AND pn.entity_id = @project_id
+               JOIN virtual_entities un ON un.id = em.member_entity_id AND un.entity_type = 'user' AND un.entity_id = @user_id)
    AND EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = @resource_group_id AND rg.is_active) AS usable;
 
 -- name: GetProjectGroupProfile :one

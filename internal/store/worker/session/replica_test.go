@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	workersession "github.com/lablup/backend.ai/internal/store/worker/session"
@@ -58,7 +59,7 @@ func newReplicaWorld(t *testing.T) *replicaWorld {
 	for _, rel := range []struct {
 		table, column string
 		id            uuid.UUID
-	}{{"project_resource_group_relations", "project_id", e.Project}, {"domain_resource_group_relations", "domain_id", e.Domain}, {"user_resource_group_relations", "user_id", e.User}} {
+	}{{"project_resource_group_relations", "project_id", e.Project}, {"domain_resource_group_relations", "domain_id", e.Domain}} {
 		scan(`INSERT INTO `+rel.table+` (`+rel.column+`, resource_group_id) VALUES ($1, $2) RETURNING `+rel.column, rel.id, w.group)
 	}
 	w.sg = scan(`INSERT INTO session_groups (project_id, owner_user_id, placement_direction, placement_enforcement) VALUES ($1, $2, 'spread', 'preferred') RETURNING id`, e.Project, e.User)
@@ -72,7 +73,7 @@ func newReplicaWorld(t *testing.T) *replicaWorld {
 				return err
 			}
 		}
-		return nil
+		return graph.New().ResetShare(t.Context(), tx, graph.Link{Scope: entity.RuntimeID{Type: entity.ProjectKind{}.Type(), UUID: e.Project}, Entity: entity.RuntimeID{Type: entity.UserKind{}.Type(), UUID: e.User}}, rbac.PermissionRead)
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -200,6 +201,18 @@ func TestReplicaSessionIsMade(t *testing.T) {
 	}
 	if n := w.count(t, `SELECT count(*) FROM transition_history WHERE target_id = $1`, id); n < 2 {
 		t.Errorf("%d history rows of the session, want its desired state and its state", n)
+	}
+}
+
+// A replica of an owner who is a member of the project and has no link to the resource group is
+// made.
+func TestReplicaSessionOfAMemberWithNoUserResourceGroupLinkIsMade(t *testing.T) {
+	w := newReplicaWorld(t)
+	if n := w.count(t, `SELECT count(*) FROM user_resource_group_relations WHERE user_id = $1`, w.e.User); n != 0 {
+		t.Fatalf("%d user links, want none", n)
+	}
+	if res := w.create(t, w.replica()); res.Rejected != "" {
+		t.Fatalf("the session was refused: %s", res.Rejected)
 	}
 }
 

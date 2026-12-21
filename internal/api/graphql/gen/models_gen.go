@@ -4520,7 +4520,7 @@ type CreateSessionInput struct {
 	AgentSelectionPolicy *AgentSelectionPolicy `json:"agentSelectionPolicy,omitempty"`
 	// Variable syntax of the service arguments.
 	Interpolation *ServiceArgumentInterpolationInput `json:"interpolation,omitempty"`
-	// UUID of the resource group. Left out picks one the project, the domain and the user may use.
+	// UUID of the resource group. Left out picks one the project and the domain may use.
 	ResourceGroupID *uuid.UUID `json:"resourceGroupId,omitempty"`
 	// UUIDs of agents of the resource group to place the kernels on.
 	AgentIds []uuid.UUID `json:"agentIds,omitempty"`
