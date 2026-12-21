@@ -54,7 +54,7 @@ func (r limitsRead) Requirement() rbac.Requirement { return r.req }
 func (limitsRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r limitsRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (resourceallocation.EffectiveLimits, error) {
-	return r.s.effective(ctx, tx, r.in)
+	return r.s.effective(ctx, tx, r.in, true)
 }
 
 // PresetAvailabilities lists the presets of the resource group and the presets that have no
@@ -73,7 +73,7 @@ func (s *Store) PresetAvailabilities(ctx context.Context, in resourceallocation.
 type presetsRead struct{ limitsRead }
 
 func (r presetsRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) ([]resourceallocation.PresetAvailability, error) {
-	limits, err := r.s.effective(ctx, tx, r.in)
+	limits, err := r.s.effective(ctx, tx, r.in, false)
 	if err != nil {
 		return nil, err
 	}
@@ -117,8 +117,10 @@ func (r presetsRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) ([
 // policies of the user, the project and the domain (each one's own and its assignment to the
 // resource group) and what is free in the resource group. A resource group that does not
 // exist, is not active, is not assigned to both the project and its domain, or is used by a
-// user that is not a member of the project is not found.
-func (s *Store) effective(ctx context.Context, tx pgx.Tx, in resourceallocation.LimitsInput) (resourceallocation.EffectiveLimits, error) {
+// user that is not a member of the project has no usable resource group: the result is empty
+// when emptyIfUnusable is set and not found otherwise. A project that does not exist is not
+// found.
+func (s *Store) effective(ctx context.Context, tx pgx.Tx, in resourceallocation.LimitsInput, emptyIfUnusable bool) (resourceallocation.EffectiveLimits, error) {
 	fail := func(err error) (resourceallocation.EffectiveLimits, error) {
 		return resourceallocation.EffectiveLimits{}, db.TranslateError(err, resourceallocation.Type(), errcode.Read)
 	}
@@ -133,6 +135,9 @@ func (s *Store) effective(ctx context.Context, tx pgx.Tx, in resourceallocation.
 		return fail(err)
 	}
 	if !usable.Valid || !usable.Bool {
+		if emptyIfUnusable {
+			return resourceallocation.EffectiveLimits{}, nil
+		}
 		return resourceallocation.EffectiveLimits{}, errcode.NewEntity(resourceallocation.Type(), errcode.Read, errcode.NotFound).
 			WithMsg("the resource group is not active or not assigned to the project and its domain, or the user is not a member of the project")
 	}

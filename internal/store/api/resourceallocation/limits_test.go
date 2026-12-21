@@ -160,11 +160,22 @@ func TestTheProjectBreakdownNeedsTheReadOfItsSessions(t *testing.T) {
 }
 
 // A resource group is usable when it is active and assigned to the project and its domain; no
-// assignment to the user is needed. One assignment missing, an inactive group, a group that does
-// not exist, a user that is not a member of the project and a user that does not exist are not
-// found.
+// assignment to the user is needed. With no usable resource group (one assignment missing, an
+// inactive group, a group that does not exist, a user that is not a member of the project) the
+// limits are empty, not an error. The preset availabilities of such a group and a project that
+// does not exist are not found.
 func TestEffectiveLimitsOfAMemberWithNoUserResourceGroupLinkAndNeedAUsableResourceGroup(t *testing.T) {
 	e := newEnv(t)
+	empty := func(what string, got resourceallocation.EffectiveLimits, err error) {
+		t.Helper()
+		if err != nil {
+			t.Errorf("%s = %v, want an empty result", what, err)
+			return
+		}
+		if len(got.Assignable) != 0 || len(got.User.Limits) != 0 || len(got.Domain.Limits) != 0 || got.Project != nil || got.ResourceGroup != nil {
+			t.Errorf("%s = %+v, want an empty result", what, got)
+		}
+	}
 	assign := []struct {
 		name  string
 		scope entity.RuntimeID
@@ -177,8 +188,10 @@ func TestEffectiveLimitsOfAMemberWithNoUserResourceGroupLinkAndNeedAUsableResour
 			}
 		}
 		in := resourceallocation.LimitsInput{ProjectID: e.project, ResourceGroupID: group}
-		if _, err := e.store.EffectiveLimits(e.user, in); !errors.Is(err, errcode.NotFound) {
-			t.Errorf("a group not assigned to the %s = %v, want not found", assign[skip].name, err)
+		got, err := e.store.EffectiveLimits(e.user, in)
+		empty("a group not assigned to the "+assign[skip].name, got, err)
+		if _, err := e.store.PresetAvailabilities(e.user, in); !errors.Is(err, errcode.NotFound) {
+			t.Errorf("presets of a group not assigned to the %s = %v, want not found", assign[skip].name, err)
 		}
 	}
 	group := e.f.Group("usable")
@@ -186,25 +199,22 @@ func TestEffectiveLimitsOfAMemberWithNoUserResourceGroupLinkAndNeedAUsableResour
 		e.f.Relate(a.scope, group)
 	}
 	in := resourceallocation.LimitsInput{ProjectID: e.project, ResourceGroupID: group}
-	if _, err := e.store.EffectiveLimits(e.user, in); err != nil {
-		t.Fatalf("a group assigned to the project and the domain only: %v", err)
+	got, err := e.store.EffectiveLimits(e.user, in)
+	if err != nil || got.ResourceGroup == nil {
+		t.Fatalf("a group assigned to the project and the domain only: %+v, %v", got, err)
 	}
 	outsider := e.f.User(e.domain)
-	if _, err := e.store.AdminEffectiveLimits(e.admin, resourceallocation.LimitsInput{UserID: &outsider, ProjectID: e.project, ResourceGroupID: group}); !errors.Is(err, errcode.NotFound) {
-		t.Errorf("a user that is not a member of the project = %v, want not found", err)
-	}
+	got, err = e.store.AdminEffectiveLimits(e.admin, resourceallocation.LimitsInput{UserID: &outsider, ProjectID: e.project, ResourceGroupID: group})
+	empty("a user that is not a member of the project", got, err)
 	e.f.Deactivate(group)
-	if _, err := e.store.EffectiveLimits(e.user, in); !errors.Is(err, errcode.NotFound) {
-		t.Errorf("an inactive group = %v, want not found", err)
-	}
+	got, err = e.store.EffectiveLimits(e.user, in)
+	empty("an inactive group", got, err)
 	missing := resourceallocation.LimitsInput{ProjectID: e.project, ResourceGroupID: entity.NewID[entity.ResourceGroupKind](uuid.Must(uuid.NewV7()))}
-	if _, err := e.store.EffectiveLimits(e.user, missing); !errors.Is(err, errcode.NotFound) {
-		t.Errorf("a group that does not exist = %v, want not found", err)
-	}
-	unknown := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
-	usable := resourceallocation.LimitsInput{UserID: &unknown, ProjectID: e.project, ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.groupA)}
-	if _, err := e.store.AdminEffectiveLimits(e.admin, usable); !errors.Is(err, errcode.NotFound) {
-		t.Errorf("AdminEffectiveLimits of a user that does not exist = %v, want not found", err)
+	got, err = e.store.EffectiveLimits(e.user, missing)
+	empty("a group that does not exist", got, err)
+	noProject := resourceallocation.LimitsInput{UserID: &outsider, ProjectID: entity.NewID[entity.ProjectKind](uuid.Must(uuid.NewV7())), ResourceGroupID: group}
+	if _, err := e.store.AdminEffectiveLimits(e.admin, noProject); !errors.Is(err, errcode.NotFound) {
+		t.Errorf("AdminEffectiveLimits of a project that does not exist = %v, want not found", err)
 	}
 }
 
