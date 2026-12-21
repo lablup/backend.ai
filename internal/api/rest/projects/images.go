@@ -7,7 +7,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/api/rest/projects/gen"
 	"github.com/lablup/backend.ai/internal/api/restfilter"
-	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/image"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -80,7 +79,7 @@ func (h *Handler) SearchImagesOfProject(ctx context.Context, req gen.SearchImage
 			return nil, err
 		}
 	}
-	res, err := h.images.SearchOfProject(ctx, entity.NewID[entity.ProjectKind](req.ProjectId), in)
+	res, err := h.images.SearchOfProject(ctx, projectID(req.ProjectId), in)
 	if err != nil {
 		return nil, err
 	}
