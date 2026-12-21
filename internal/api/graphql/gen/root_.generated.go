@@ -1284,6 +1284,7 @@ type ComplexityRoot struct {
 		TargetEntity        func(childComplexity int) int
 		TargetEntityID      func(childComplexity int) int
 		TargetEntityType    func(childComplexity int) int
+		TargetName          func(childComplexity int) int
 		UpdatedAt           func(childComplexity int) int
 	}
 
@@ -9634,6 +9635,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.EntityShare.TargetEntityType(childComplexity), true
+	case "EntityShare.targetName":
+		if e.ComplexityRoot.EntityShare.TargetName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.EntityShare.TargetName(childComplexity), true
 	case "EntityShare.updatedAt":
 		if e.ComplexityRoot.EntityShare.UpdatedAt == nil {
 			break
@@ -39180,6 +39187,10 @@ type EntityShare implements Node {
   """
   targetEntityId: UUID!
   """
+  Added in 27.01.0. Name of the shared entity, shown to a user who can read the share, even without the READ of the entity. ` + "`" + `null` + "`" + ` when the entity is deleted or its type is one of: app_config_allow_list_item, app_config_fragment, auto_generated_file, client_ip_masking_policy, entity_share, retention_policy, session_group, system_session_environ, vfolder_auto_mount.
+  """
+  targetName: String
+  """
   UUID of the user who offered the share. ` + "`" + `null` + "`" + ` after the user is purged.
   """
   sharerUserId: UUID
@@ -65062,6 +65073,8 @@ func (ec *executionContext) childFields_EntityShare(ctx context.Context, field g
 		return ec.fieldContext_EntityShare_targetEntityType(ctx, field)
 	case "targetEntityId":
 		return ec.fieldContext_EntityShare_targetEntityId(ctx, field)
+	case "targetName":
+		return ec.fieldContext_EntityShare_targetName(ctx, field)
 	case "sharerUserId":
 		return ec.fieldContext_EntityShare_sharerUserId(ctx, field)
 	case "recipientEntityType":

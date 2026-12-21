@@ -53,6 +53,16 @@ func TestEntityShareNodeHasTheRelayIDTheUpperCaseStatusAndThePermissions(t *test
 	}
 }
 
+func TestEntityShareNodeKeepsTheTargetName(t *testing.T) {
+	name := "folder"
+	if n := entityShareNode(entityshare.EntityShare{TargetName: &name}); n.TargetName == nil || *n.TargetName != name {
+		t.Fatalf("targetName = %v, want %q", n.TargetName, name)
+	}
+	if n := entityShareNode(entityshare.EntityShare{}); n.TargetName != nil {
+		t.Fatalf("targetName = %v, want nil", n.TargetName)
+	}
+}
+
 func TestEntityShareNodeWithNoCapHasNoPermissions(t *testing.T) {
 	n := entityShareNode(entityshare.EntityShare{Status: entityshare.StatusPending})
 	if n.Permissions == nil || len(n.Permissions) != 0 {

@@ -48,7 +48,7 @@ func (r getRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (entit
 	if err != nil {
 		return entityshare.EntityShare{}, db.TranslateError(err, entityshare.Type(), errcode.Read)
 	}
-	return shareOf(row), nil
+	return r.s.named(ctx, tx, shareOf(row))
 }
 
 // ScopedSearch reads one page of the shares of the scope by offset. The gate is the READ of
@@ -76,7 +76,7 @@ func (r scopedRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (qu
 	if err != nil {
 		return query.Result[entityshare.EntityShare]{}, err
 	}
-	return r.s.searcher.Global(ctx, tx, q)
+	return r.s.namedPage(ctx, tx, q)
 }
 
 // scopeCond is the OR of the conditions the scope names.
@@ -162,5 +162,5 @@ func (r myRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (query.
 	if err != nil {
 		return query.Result[entityshare.EntityShare]{}, err
 	}
-	return r.s.searcher.Global(ctx, tx, q)
+	return r.s.namedPage(ctx, tx, q)
 }
