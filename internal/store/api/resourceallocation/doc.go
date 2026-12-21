@@ -20,9 +20,10 @@
 //     free resources of the agents of the resource group. A resource group that is not active, is
 //     not assigned to both the project and its domain, or is used by a user that is not a member of
 //     the project is not usable: EffectiveLimits and AdminEffectiveLimits return an empty result
-//     and PresetAvailabilities is not found. For a superadmin and a monitor a project, a resource
-//     group or (for AdminEffectiveLimits) a user that does not exist is not found; a user without
-//     the READ of the project is forbidden. The breakdown of the project is for a superadmin, a
+//     and PresetAvailabilities is not found. A resource group, or a user on
+//     AdminEffectiveLimits, that does not exist is not found for any caller that passes the gate.
+//     A project that does not exist is not found for a superadmin and a monitor and forbidden for
+//     a user without the READ of the project. The breakdown of the project is for a superadmin, a
 //     monitor and a user with the READ of its sessions.
 //
 // A filter on the resource group, and the scope of a user, a project or a domain, are read
