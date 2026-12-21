@@ -153,8 +153,11 @@ func TestObserveWithoutAStartedKernelWritesNothing(t *testing.T) {
 	if res.Kernels != 0 {
 		t.Fatalf("observation = %+v, want nothing", res)
 	}
-	if got := w.recorded(t); got.records != 0 || got.bucketUsage != 0 {
-		t.Fatalf("recorded = %+v, want no records and no bucket usage", got)
+	if n := scan[int](t, w.pool, `SELECT count(*)::int FROM kernel_usage_records WHERE kernel_id = $1`, w.kernel); n != 0 {
+		t.Fatalf("usage records = %d, want none", n)
+	}
+	if observed := scan[*time.Time](t, w.pool, `SELECT last_observed_at FROM kernels WHERE id = $1`, w.kernel); observed != nil {
+		t.Fatalf("last observation = %v, want NULL", observed)
 	}
 	if n := scan[int](t, w.pool, `SELECT count(*)::int FROM user_usage_buckets WHERE user_id = $1`, w.user); n != 0 {
 		t.Fatalf("user usage buckets = %d, want none", n)
