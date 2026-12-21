@@ -641,6 +641,9 @@ class RouteExecutor:
                     "deployment_id": str(data.deployment_id),
                     "session_owner": str(data.session_owner),
                     "project": str(data.project),
+                    # Same names as the agent's container metric labels, for joining.
+                    "session_id": str(data.session_id),
+                    "kernel_id": str(data.kernel_id),
                 },
             )
             metadata_list.append(metadata)

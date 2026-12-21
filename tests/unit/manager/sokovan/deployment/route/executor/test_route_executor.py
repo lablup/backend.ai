@@ -1139,6 +1139,7 @@ class TestSyncServiceDiscovery:
         # Arrange
         session_owner_uuid = uuid4()
         project_uuid = uuid4()
+        kernel_uuid = uuid4()
         mock_discovery_info = MagicMock()
         mock_discovery_info.route_id = healthy_route.route_id
         mock_discovery_info.deployment_id = healthy_route.deployment_id
@@ -1148,6 +1149,8 @@ class TestSyncServiceDiscovery:
         mock_discovery_info.runtime_variant = "vllm"
         mock_discovery_info.session_owner = session_owner_uuid
         mock_discovery_info.project = project_uuid
+        mock_discovery_info.session_id = healthy_route.session_id
+        mock_discovery_info.kernel_id = kernel_uuid
         mock_deployment_repo.fetch_route_service_discovery_info.return_value = [mock_discovery_info]
 
         entity_ids = [healthy_route.route_id]
@@ -1165,6 +1168,10 @@ class TestSyncServiceDiscovery:
         assert discovery_infos[0].route_id == healthy_route.route_id
         assert discovery_infos[0].labels["session_owner"] == str(session_owner_uuid)
         assert discovery_infos[0].labels["project"] == str(project_uuid)
+        # The agent's container metrics carry the same two labels, so a replica's
+        # targets can be joined with its GPU utilization.
+        assert discovery_infos[0].labels["session_id"] == str(healthy_route.session_id)
+        assert discovery_infos[0].labels["kernel_id"] == str(kernel_uuid)
 
     async def test_route_without_session_skipped(
         self,

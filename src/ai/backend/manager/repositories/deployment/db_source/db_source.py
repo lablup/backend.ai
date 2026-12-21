@@ -25,6 +25,7 @@ from ai.backend.common.data.entity.deployment_preset import DeploymentPresetID
 from ai.backend.common.data.entity.deployment_revision import DeploymentRevisionID
 from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.entity.image import ImageID
+from ai.backend.common.data.entity.kernel import KernelID
 from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.replica import ReplicaID
 from ai.backend.common.data.entity.resource_group import ResourceGroupID, ResourceGroupName
@@ -1298,6 +1299,8 @@ class DeploymentDBSource:
                     RuntimeVariantRow.name.label("runtime_variant"),
                     EndpointRow.session_owner.label("session_owner"),
                     EndpointRow.project.label("project"),
+                    RoutingRow.session.label("session_id"),
+                    KernelRow.id.label("kernel_id"),
                     KernelRow.kernel_host,
                     KernelRow.service_ports,
                 )
@@ -1355,6 +1358,8 @@ class DeploymentDBSource:
                         kernel_port=inference_port,
                         session_owner=row.session_owner,
                         project=row.project,
+                        session_id=SessionID(row.session_id),
+                        kernel_id=KernelID(row.kernel_id),
                     )
                 )
 
