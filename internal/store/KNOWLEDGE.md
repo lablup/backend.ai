@@ -53,7 +53,7 @@ The store is split by the server that uses it. A package only the Manager api us
 |---|---|---|
 | `store/api/<entity>` | Entity store, one package per entity | `manager/app` |
 | `store/api/standard` | Common implementation of the BEP-1086 standard operations | `store/api/<entity>` |
-| `store/api/pipeline` | Read and write middleware; `checktx.With` makes a read build and check its input without a database, up to the first search statement of a request | `standard`, `store/api/<entity>` |
+| `store/api/pipeline` | Read and write middleware (`ReadUnder` runs `ReadScopeEach`); `checktx.With` makes a read build and check its input without a database, up to the first search statement of a request | `standard`, `store/api/<entity>` |
 | `store/api/search` | Search by condition, aggregate. Conditions such as `Int`, `Numeric`, `ArrayAny`, `NotOrNull`; a scope is a column or `ScopeLinks` through another table; aggregate groups such as `BoolGroup`. A relation filter (`query.Relation`: `some`, `every`, `none`, `exists`) is a `search.Relation` registered from `Link`s, for a to-many relation, a two-step relation, a to-one relation and a path through one table twice (each link has its own table alias), instead of a conversion copied into each store. `WithDefault` adds a default condition on the related rows of each of `some`, `every`, `none` (by that mode's filter) and `exists`. `Match` is not used on an enum column, and a nullable column takes `MatchNullable` | `standard`, `store/api/<entity>` |
 | `store/api/rbac`, `audit`, `writepos` | Gate, audit record, write position | `pipeline` |
 | `store/api/entityext` | Enabled states of the entity extensions, their NOTIFY and reload | `manager/app` |
