@@ -307,6 +307,7 @@ INSERT INTO public.roles (id, name, source, status, scope_type, scope_id) VALUES
 INSERT INTO public.user_roles (user_id, role_id) VALUES ('0192a1b2-0000-7000-8000-000000000001', '0192a1b2-0000-7000-8000-0000000000e1');
 INSERT INTO public.role_presets (id, name, role_name_template, scope_type) VALUES ('0192a1b2-0000-7000-8000-0000000000c1', 'admin', '{{ scope.name }}-admin', 'project');
 INSERT INTO public.role_presets (name, scope_type, deleted_at) VALUES ('old', 'domain', now());
+INSERT INTO public.role_presets (name, scope_type) VALUES ('domain_admin', 'domain');
 INSERT INTO public.role_permission_presets (role_preset_id, entity_type, permission) VALUES
 	('0192a1b2-0000-7000-8000-0000000000c1', 'session', 1),
 	('0192a1b2-0000-7000-8000-0000000000c1', 'agent', 3),
@@ -359,7 +360,7 @@ func TestEveryMigrationAppliesToRowsOfTheUserArea(t *testing.T) {
 	upAll(t, db)
 
 	wantCounts(t, db, map[string]int{
-		"users": 6, "projects": 2, "roles": 4, "role user relations": 1, "login sessions": 0, "login history": 3,
+		"users": 6, "projects": 2, "roles": 4, "role user relations": 2, "login sessions": 0, "login history": 3,
 		"audit logs": 3, "error logs": 2, "notification channels": 2, "notification rules": 1,
 		"app config definitions": 5, "app config fragments": 1, "retention policies": 3,
 	}, map[string]string{

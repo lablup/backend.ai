@@ -551,10 +551,14 @@ func TestTheCreationTemplateStaysComplete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	other, err := e.store.Create(e.admin, credentialInput("other-templated"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	create := authprovider.ProvisioningCreate
 	res, err := e.store.PartialBulkUpdate(e.admin, []authprovider.UpdateItem{
 		{ID: created.ID, Input: authprovider.UpdateInput{Provisioning: &create}},
-		{ID: created.ID, Input: authprovider.UpdateInput{Name: ptr("renamed")}},
+		{ID: other.ID, Input: authprovider.UpdateInput{Name: ptr("renamed")}},
 	})
 	if err != nil || len(res.Failed) != 1 || len(res.Successes) != 1 {
 		t.Fatalf("PartialBulkUpdate() = %+v, %v, want the template violation in Failed", res, err)

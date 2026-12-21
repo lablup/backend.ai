@@ -16,8 +16,7 @@
 //     username or an email that belongs to a user is ErrConflict and creates nothing. The
 //     advisory locks of the identity, the username and the email serialize concurrent first logins,
 //     so the losing request reads the committed link and logs in as the same user. The role is
-//     the template role under the role cap and is never a monitor or a superadmin. With
-//     RequireApproval the user is created inactive and the call returns ErrApprovalPending.
+//     always a user. With RequireApproval the user is created inactive and the call returns ErrApprovalPending.
 //   - A login of a user that waits for approval is ErrApprovalPending and a login of an inactive
 //     user is ErrInactive, both a UserError with the user. The wait is inferred (GetAccount,
 //     awaits_approval): the user was created by the first login of the instance and no write

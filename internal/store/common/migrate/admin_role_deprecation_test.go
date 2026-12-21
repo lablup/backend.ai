@@ -90,3 +90,40 @@ func TestTheDomainAdminRoleHasScopeAdminAfterTheAdminRoleDeprecation(t *testing.
 	mustUpThrough(t, db, adminRoleDeprecationStep)
 	wantText(t, db, "scope_admin:2", `SELECT string_agg(entity_type || ':' || permission, ',') FROM public.permissions WHERE role_id = '0192a1b2-0790-7000-8000-000000000003'`)
 }
+
+// A domain without the role gets one made from the preset, as the creation of a domain makes it:
+// the name from the template, the graph rows and the permissions of the preset.
+func TestADomainWithoutTheDomainAdminRoleGetsOneFromThePreset(t *testing.T) {
+	t.Parallel()
+	db := adminFixture(t, false)
+	mustExec(t, db, `INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES ('domain', '0192a1b2-0790-7000-8000-000000000001')`)
+	mustExec(t, db, `INSERT INTO public.role_presets (id, name, role_name_template, scope_type, auto_assign) VALUES ('0192a1b2-0790-7000-8000-000000000002', 'domain_admin', '{{ scope.name }}-admin', 'domain', true)`)
+	mustExec(t, db, `INSERT INTO public.role_permission_presets (role_preset_id, entity_type, permission) VALUES
+		('0192a1b2-0790-7000-8000-000000000002', 'scope_admin', 2), ('0192a1b2-0790-7000-8000-000000000002', 'session', 1)`)
+	mustUpThrough(t, db, adminRoleDeprecationStep)
+	wantText(t, db, "d1-admin|system|ready|true|0192a1b2-0790-7000-8000-000000000002|domain|0192a1b2-0790-7000-8000-000000000001",
+		`SELECT name || '|' || source || '|' || state || '|' || auto_assign || '|' || role_preset_id || '|' || scope_type || '|' || scope_id FROM public.roles`)
+	wantText(t, db, "scope_admin:2:true,session:1:true",
+		`SELECT string_agg(entity_type || ':' || permission || ':' || all_fields, ',' ORDER BY entity_type) FROM public.permissions`)
+	wantText(t, db, "boss", `SELECT string_agg(u.username, ',') FROM public.role_user_relations ur JOIN public.users u ON u.id = ur.user_id`)
+	// The role is a graph node that owns and governs itself, and the domain owns and governs it.
+	wantText(t, db, "1", `SELECT count(*)::text FROM public.virtual_entities WHERE entity_type = 'role'`)
+	wantText(t, db, "true,true", `SELECT string_agg((EXISTS (SELECT 1 FROM public.entity_memberships m
+			WHERE m.virtual_entity_id = c.owner AND m.member_entity_id = rn.id AND NOT m.capped))::text, ',' ORDER BY c.n)
+		FROM public.virtual_entities rn
+		CROSS JOIN LATERAL (VALUES (1, rn.id), (2, (SELECT id FROM public.virtual_entities WHERE entity_type = 'domain'))) AS c(n, owner)
+		WHERE rn.entity_type = 'role'`)
+	wantText(t, db, "true,true", `SELECT string_agg((EXISTS (SELECT 1 FROM public.scope_bindings b
+			WHERE b.virtual_entity_id = rn.id AND b.scope_entity_id = c.scope))::text, ',' ORDER BY c.n)
+		FROM public.virtual_entities rn
+		CROSS JOIN LATERAL (VALUES (1, rn.id), (2, (SELECT id FROM public.virtual_entities WHERE entity_type = 'domain'))) AS c(n, scope)
+		WHERE rn.entity_type = 'role'`)
+}
+
+// A domain that has the role keeps it and gets no second one.
+func TestADomainWithTheDomainAdminRoleGetsNoSecondRole(t *testing.T) {
+	t.Parallel()
+	db := adminFixture(t, true)
+	mustUpThrough(t, db, adminRoleDeprecationStep)
+	wantText(t, db, "1", `SELECT count(*)::text FROM public.roles`)
+}
