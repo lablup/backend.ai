@@ -113,12 +113,12 @@ type VFolder struct {
 	Permissions     rbac.Permission
 	MountPermission MountPermission
 
-	// OwnerUserEmail is the email of the user who owns the personal project. It is nil for a
-	// vfolder of another project and for an owner that is purged. OwnerProjectName is the name of
-	// the project, nil for a personal project. The store fills both when it reads the vfolder,
-	// whatever the permission on the user or the project.
+	// The store fills the owner fields whatever the permission on the user or the project.
+	// The email is nil for a project vfolder and a purged owner, the name for a personal one.
+	// OwnerProjectType is the value of `projects.type`.
 	OwnerUserEmail   *string
 	OwnerProjectName *string
+	OwnerProjectType *string
 }
 
 // MountPolicy is the mount permission of one user on a vfolder. It is a field of the vfolder,

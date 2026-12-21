@@ -690,9 +690,12 @@ func (q *Queries) LockVFolder(ctx context.Context, db DBTX, id entity.VFolderID)
 }
 
 const mountContext = `-- name: MountContext :many
-SELECT v.id, (p.type = 'personal' AND p.creator_id = $1)::bool AS personal_owner, mp.permission AS policy
+SELECT v.id, (p.type = 'personal' AND p.creator_id = $1)::bool AS personal_owner, mp.permission AS policy,
+    u.email AS owner_user_email, gp.name AS owner_project_name, p.type AS owner_project_type
 FROM vfolders v
 JOIN projects p ON p.id = v.project_id
+LEFT JOIN users u ON p.type = 'personal' AND u.id = p.creator_id
+LEFT JOIN projects gp ON gp.id = p.id AND p.type <> 'personal'
 LEFT JOIN vfolder_user_mount_policies mp ON mp.vfolder_id = v.id AND mp.user_id = $1
 WHERE v.id = ANY($2::uuid[])
 `
@@ -703,12 +706,15 @@ type MountContextParams struct {
 }
 
 type MountContextRow struct {
-	ID            entity.VFolderID
-	PersonalOwner bool
-	Policy        pgtype.Text
+	ID               entity.VFolderID
+	PersonalOwner    bool
+	Policy           pgtype.Text
+	OwnerUserEmail   pgtype.Text
+	OwnerProjectName pgtype.Text
+	OwnerProjectType string
 }
 
-// For the vfolders of ids and the user: whether the user owns the personal project of the vfolder, and the permission of the mount policy of the user, which is NULL when there is none.
+// For the vfolders of ids and the user: whether the user owns the personal project of the vfolder, the permission of the mount policy of the user, which is NULL when there is none, and the owner of the vfolder: the email of the user of a personal project (NULL when the user is gone), the name of another project, and the type of the project.
 func (q *Queries) MountContext(ctx context.Context, db DBTX, arg MountContextParams) ([]MountContextRow, error) {
 	rows, err := db.Query(ctx, mountContext, arg.UserID, arg.Ids)
 	if err != nil {
@@ -718,7 +724,14 @@ func (q *Queries) MountContext(ctx context.Context, db DBTX, arg MountContextPar
 	items := []MountContextRow{}
 	for rows.Next() {
 		var i MountContextRow
-		if err := rows.Scan(&i.ID, &i.PersonalOwner, &i.Policy); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.PersonalOwner,
+			&i.Policy,
+			&i.OwnerUserEmail,
+			&i.OwnerProjectName,
+			&i.OwnerProjectType,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -754,42 +767,6 @@ func (q *Queries) NamedByModelCard(ctx context.Context, db DBTX, id entity.VFold
 	var named bool
 	err := row.Scan(&named)
 	return named, err
-}
-
-const ownerNames = `-- name: OwnerNames :many
-SELECT v.id, u.email AS owner_user_email, gp.name AS owner_project_name
-FROM vfolders v
-LEFT JOIN projects pp ON pp.id = v.project_id AND pp.type = 'personal'
-LEFT JOIN users u ON u.id = pp.creator_id
-LEFT JOIN projects gp ON gp.id = v.project_id AND gp.type <> 'personal'
-WHERE v.id = ANY($1::uuid[])
-`
-
-type OwnerNamesRow struct {
-	ID               entity.VFolderID
-	OwnerUserEmail   pgtype.Text
-	OwnerProjectName pgtype.Text
-}
-
-// For the vfolders of ids: the email of the user who owns the personal project of the vfolder, NULL for another project and for a user that is gone, and the name of the project, NULL for a personal project.
-func (q *Queries) OwnerNames(ctx context.Context, db DBTX, ids []uuid.UUID) ([]OwnerNamesRow, error) {
-	rows, err := db.Query(ctx, ownerNames, ids)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []OwnerNamesRow{}
-	for rows.Next() {
-		var i OwnerNamesRow
-		if err := rows.Scan(&i.ID, &i.OwnerUserEmail, &i.OwnerProjectName); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const personalProjectOfUser = `-- name: PersonalProjectOfUser :one

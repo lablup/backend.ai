@@ -15,6 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/patch"
+	"github.com/lablup/backend.ai/internal/domain/project"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/vfolder"
@@ -95,6 +96,10 @@ func vfolderNode(v vfolder.VFolder) *gen.VFolder {
 		MountPermission:        vfolderPermissionName(v.MountPermission),
 		OwnerUserEmail:         v.OwnerUserEmail,
 		OwnerProjectName:       v.OwnerProjectName,
+	}
+	if v.OwnerProjectType != nil {
+		t := projectKindName(project.Kind(*v.OwnerProjectType))
+		out.OwnerProjectType = &t
 	}
 	if v.DesiredState != "" {
 		d := gen.VFolderDesiredState(strings.ToUpper(string(v.DesiredState)))

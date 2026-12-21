@@ -189,13 +189,17 @@ type VFolder implements Node {
   """
   mountPermission: VFolderMountPermission!
   """
-  Added in 27.01.0. The email of the user who owns the vfolder. `null` for the vfolder of a project and where the owner is purged. Whoever reads the vfolder sees it, with no permission on the user.
+  Added in 27.01.0. The email of the user whose personal project owns the vfolder. `null` for the vfolder of a project and where the owner is purged. Whoever reads the vfolder sees it, with no permission on the user.
   """
   ownerUserEmail: String
   """
   Added in 27.01.0. The name of the project that owns the vfolder. `null` for the vfolder of a user. Whoever reads the vfolder sees it, with no permission on the project.
   """
   ownerProjectName: String
+  """
+  Added in 27.01.0. The type of the project that owns the vfolder: `PERSONAL` for the vfolder of a user. Whoever reads the vfolder sees it, with no permission on the project.
+  """
+  ownerProjectType: ProjectType
   """
   The project of the vfolder. `null` where the caller may not read it.
   """

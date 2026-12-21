@@ -187,12 +187,17 @@ components:
         mount_permission:
           '$ref': '#/components/schemas/VFolderMountPermission'
         owner_user_email:
-          description: Added in 27.01.0. The email of the user who owns the vfolder. null for the vfolder of a project and where the owner is purged. Whoever reads the vfolder sees it, with no permission on the user.
+          description: Added in 27.01.0. The email of the user whose personal project owns the vfolder. null for the vfolder of a project and where the owner is purged. Whoever reads the vfolder sees it, with no permission on the user.
           type: string
           nullable: true
         owner_project_name:
           description: Added in 27.01.0. The name of the project that owns the vfolder. null for the vfolder of a user. Whoever reads the vfolder sees it, with no permission on the project.
           type: string
+          nullable: true
+        owner_project_type:
+          allOf:
+            - '$ref': '#/components/schemas/ProjectType'
+          description: Added in 27.01.0. The type of the project that owns the vfolder, personal for the vfolder of a user. Whoever reads the vfolder sees it, with no permission on the project.
           nullable: true
       required:
         - id

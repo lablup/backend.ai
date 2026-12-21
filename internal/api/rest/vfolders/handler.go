@@ -3,6 +3,7 @@ package vfoldersrest
 import (
 	"context"
 	"net/http"
+	"strings"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
@@ -413,6 +414,10 @@ func response(v vfolder.VFolder) gen.VFolder {
 		DeletedAt:              v.DeletedAt,
 		OwnerUserEmail:         v.OwnerUserEmail,
 		OwnerProjectName:       v.OwnerProjectName,
+	}
+	if v.OwnerProjectType != nil {
+		t := gen.ProjectType(strings.ReplaceAll(*v.OwnerProjectType, "-", "_"))
+		out.OwnerProjectType = &t
 	}
 	if v.DesiredState != "" {
 		d := gen.VFolderDesiredState(v.DesiredState)

@@ -488,6 +488,13 @@ components:
             $ref: '#/components/schemas/FieldError'
           type: array
       type: object
+    ProjectType:
+      description: 'The kind of a project: GENERAL, MODEL_STORE or PERSONAL.'
+      enum:
+        - general
+        - model_store
+        - personal
+      type: string
     PurgeVFolderInput:
       description: Options of the purge of a vfolder.
       properties:
@@ -828,8 +835,13 @@ components:
           description: Added in 27.01.0. The name of the project that owns the vfolder. null for the vfolder of a user. Whoever reads the vfolder sees it, with no permission on the project.
           nullable: true
           type: string
+        owner_project_type:
+          allOf:
+            - $ref: '#/components/schemas/ProjectType'
+          description: Added in 27.01.0. The type of the project that owns the vfolder, personal for the vfolder of a user. Whoever reads the vfolder sees it, with no permission on the project.
+          nullable: true
         owner_user_email:
-          description: Added in 27.01.0. The email of the user who owns the vfolder. null for the vfolder of a project and where the owner is purged. Whoever reads the vfolder sees it, with no permission on the user.
+          description: Added in 27.01.0. The email of the user whose personal project owns the vfolder. null for the vfolder of a project and where the owner is purged. Whoever reads the vfolder sees it, with no permission on the user.
           nullable: true
           type: string
         permissions:

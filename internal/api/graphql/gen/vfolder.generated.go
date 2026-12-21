@@ -800,6 +800,29 @@ func (ec *executionContext) fieldContext_VFolder_ownerProjectName(_ context.Cont
 	return graphql.NewScalarFieldContext("VFolder", field, false, false, "String")
 }
 
+func (ec *executionContext) _VFolder_ownerProjectType(ctx context.Context, field graphql.CollectedField, obj *VFolder) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_VFolder_ownerProjectType(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.OwnerProjectType, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *ProjectType) graphql.Marshaler {
+			return ec.marshalOProjectType2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐProjectType(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_VFolder_ownerProjectType(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("VFolder", field, false, false, "ProjectType")
+}
+
 func (ec *executionContext) _VFolder_project(ctx context.Context, field graphql.CollectedField, obj *VFolder) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -3416,6 +3439,11 @@ func (ec *executionContext) _VFolder(ctx context.Context, sel ast.SelectionSet, 
 			}
 		case "ownerProjectName":
 			out.Values[i] = ec._VFolder_ownerProjectName(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "ownerProjectType":
+			out.Values[i] = ec._VFolder_ownerProjectType(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
