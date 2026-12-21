@@ -226,6 +226,7 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 | The order by `period_start` of a usage bucket is served by `(period_start, id)` on each of the three tables, and the usage bucket test checks the whole order map with `searchtest.CheckOrderIndexes` | `internal/store/api/usagebucket/store_test.go` |
 | The role, role preset, role user and idle checker stores serve every order field of their schema, and their tests check the order of the result as well as the index | `internal/store/api/role/store_test.go` |
 | The aggregate of the search frame measures a column of the Spec table only. The usage bucket aggregate, which measures a child table (the usage in the slot table), builds its own `GROUPING SETS` statement | `internal/store/api/usagebucket/aggregate.go`, `internal/store/api/search/aggregate.go` |
+| The worker registers the observation and the calculation as routines under the leases `fair-share-observe` (1m) and `fair-share-calculate` (5m); `-fair-share-observe-interval` and `-fair-share-calculate-interval` set the periods. The calculation writes `scheduling_rank` and the factors, which the fair share reads of the API serve. The session scheduling of the worker does not read them, so turning the routines on changes no scheduling order | `internal/worker/app/jobs.go`, `internal/worker/machines/fairshare` |
 
 ## User and project search
 

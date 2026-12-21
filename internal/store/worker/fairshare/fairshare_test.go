@@ -143,6 +143,24 @@ func TestObserveTwiceRecordsOnce(t *testing.T) {
 	}
 }
 
+func TestObserveWithoutAStartedKernelWritesNothing(t *testing.T) {
+	w := newWorld(t)
+	exec(t, w.pool, `UPDATE kernels SET started_at = NULL, state = 'pending' WHERE id = $1`, w.kernel)
+	res, err := w.store.Observe(t.Context(), w.now, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Kernels != 0 {
+		t.Fatalf("observation = %+v, want nothing", res)
+	}
+	if got := w.recorded(t); got.records != 0 || got.bucketUsage != 0 {
+		t.Fatalf("recorded = %+v, want no records and no bucket usage", got)
+	}
+	if n := scan[int](t, w.pool, `SELECT count(*)::int FROM user_usage_buckets WHERE user_id = $1`, w.user); n != 0 {
+		t.Fatalf("user usage buckets = %d, want none", n)
+	}
+}
+
 // shares is the calculated rows of the user in a text, with the decayed usage of its slots.
 func (w world) shares(t *testing.T) string {
 	t.Helper()

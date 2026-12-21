@@ -13,10 +13,12 @@ import (
 	"github.com/lablup/backend.ai/internal/reconcile"
 	ldapclientservice "github.com/lablup/backend.ai/internal/service/ldapclient"
 	notificationservice "github.com/lablup/backend.ai/internal/service/notification"
+	workerfairshare "github.com/lablup/backend.ai/internal/store/worker/fairshare"
 	workeridentityrecheck "github.com/lablup/backend.ai/internal/store/worker/identityrecheck"
 	workernotification "github.com/lablup/backend.ai/internal/store/worker/notification"
 	workerretention "github.com/lablup/backend.ai/internal/store/worker/retention"
 	identityrecheckjob "github.com/lablup/backend.ai/internal/worker/identityrecheck"
+	fairsharemachine "github.com/lablup/backend.ai/internal/worker/machines/fairshare"
 	notificationjob "github.com/lablup/backend.ai/internal/worker/notification"
 	retentionjob "github.com/lablup/backend.ai/internal/worker/retention"
 )
@@ -29,6 +31,8 @@ type jobDeps struct {
 	notification notificationjob.Options
 	// identityRecheck tunes the recheck of the external identities.
 	identityRecheck identityrecheckjob.Options
+	// fairShareObserve and fairShareCalculate tune the observation and the calculation of the fair share.
+	fairShareObserve, fairShareCalculate fairsharemachine.Options
 }
 
 // registerJobs registers on w the periodic jobs that have no Machine. Each runs on the server
@@ -59,7 +63,31 @@ func registerJobs(w *reconcile.Worker, d jobDeps) error {
 	if err := w.RegisterRoutine(notificationjob.Name, notification); err != nil {
 		return err
 	}
+	if err := registerFairShare(w, d, clock); err != nil {
+		return err
+	}
 	return registerIdentityRecheck(w, d, clock)
+}
+
+// registerFairShare registers the observation of the usage of the kernels and the calculation of
+// the fair shares.
+func registerFairShare(w *reconcile.Worker, d jobDeps, clock reconcile.Clock) error {
+	store, err := workerfairshare.New(d.pool)
+	if err != nil {
+		return err
+	}
+	observer, err := fairsharemachine.NewObserver(store, clock, d.fairShareObserve)
+	if err != nil {
+		return err
+	}
+	if err := w.RegisterRoutine(fairsharemachine.ObserveName, observer); err != nil {
+		return err
+	}
+	calculator, err := fairsharemachine.NewCalculator(store, clock, d.fairShareCalculate)
+	if err != nil {
+		return err
+	}
+	return w.RegisterRoutine(fairsharemachine.CalculateName, calculator)
 }
 
 // registerIdentityRecheck registers the recheck of the external identities. It configures the
