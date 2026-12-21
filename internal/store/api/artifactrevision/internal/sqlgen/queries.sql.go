@@ -82,6 +82,19 @@ func (q *Queries) GetArtifactState(ctx context.Context, db DBTX, id entity.Artif
 	return state, err
 }
 
+const getCredentialType = `-- name: GetCredentialType :one
+SELECT type
+FROM credentials
+WHERE id = $1 AND state = 'ready'
+`
+
+func (q *Queries) GetCredentialType(ctx context.Context, db DBTX, id entity.CredentialID) (string, error) {
+	row := db.QueryRow(ctx, getCredentialType, id)
+	var type_ string
+	err := row.Scan(&type_)
+	return type_, err
+}
+
 const getDefaultStorageNamespace = `-- name: GetDefaultStorageNamespace :one
 SELECT n.id
 FROM storage_namespaces n
@@ -96,6 +109,21 @@ func (q *Queries) GetDefaultStorageNamespace(ctx context.Context, db DBTX) (enti
 	var id entity.StorageNamespaceID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const getRevisionRegistryType = `-- name: GetRevisionRegistryType :one
+SELECT g.type
+FROM artifact_revisions r
+JOIN artifacts a ON a.id = r.artifact_id
+JOIN artifact_registries g ON g.id = a.registry_id
+WHERE r.id = $1
+`
+
+func (q *Queries) GetRevisionRegistryType(ctx context.Context, db DBTX, id uuid.UUID) (string, error) {
+	row := db.QueryRow(ctx, getRevisionRegistryType, id)
+	var type_ string
+	err := row.Scan(&type_)
+	return type_, err
 }
 
 const listRevisionOwners = `-- name: ListRevisionOwners :many
@@ -217,10 +245,11 @@ SET import_id = $1::uuid,
     target_vfolder_id = $2,
     storage_namespace_id = $3,
     storage_prefix = $4,
+    import_credential_id = $5,
     desired_state = 'available',
     state = 'scanned',
     updated_at = now()
-WHERE id = $5
+WHERE id = $6
 RETURNING id, artifact_id, version, readme, size_bytes, digest, desired_state, state, remote_state, remote_revision_id, import_id, target_vfolder_id, storage_prefix, storage_namespace_id, verification_result, source_created_at, source_updated_at, created_at, updated_at
 `
 
@@ -229,6 +258,7 @@ type RequestImportParams struct {
 	TargetVfolderID    *entity.VFolderID
 	StorageNamespaceID *entity.StorageNamespaceID
 	StoragePrefix      pgtype.Text
+	ImportCredentialID *entity.CredentialID
 	ID                 uuid.UUID
 }
 
@@ -260,6 +290,7 @@ func (q *Queries) RequestImport(ctx context.Context, db DBTX, arg RequestImportP
 		arg.TargetVfolderID,
 		arg.StorageNamespaceID,
 		arg.StoragePrefix,
+		arg.ImportCredentialID,
 		arg.ID,
 	)
 	var i RequestImportRow

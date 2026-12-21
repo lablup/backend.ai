@@ -2,14 +2,17 @@ package artifactrevisionstore
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/lablup/backend.ai/internal/domain/artifact"
+	"github.com/lablup/backend.ai/internal/domain/artifactregistry"
 	"github.com/lablup/backend.ai/internal/domain/artifactrevision"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -36,7 +39,8 @@ type applied struct {
 // Import requests the import of a revision: the new import_id, the target and desired_state
 // available are written, and state returns to scanned. A revision that is available and no
 // force is returned as it is. The gate is the UPDATE of the artifact; a target vfolder needs
-// the UPDATE of the vfolder too. A revision that is pulling, verifying, cleaning, waiting for
+// the UPDATE of the vfolder too, and a credential the READ of the credential and a type the
+// entity extension of the registry takes. A revision that is pulling, verifying, cleaning, waiting for
 // approval or has a request, and one whose artifact is soft deleted, is a conflict.
 func (s *Store) Import(ctx context.Context, id entity.ArtifactRevisionID, in artifactrevision.ImportInput) (artifactrevision.Revision, error) {
 	return s.single(ctx, artifactrevision.ImportOperation(), request{action: artifactrevision.ActionImport, id: id, in: in})
@@ -66,8 +70,8 @@ func (s *Store) Reject(ctx context.Context, id entity.ArtifactRevisionID) (artif
 }
 
 // PartialBulkImport imports each revision of items. An item that fails is in Failed and does
-// not undo the others. A bulk write has no References, so an item with a target vfolder runs as
-// an Import of its own, and the other items run as one bulk write. An error that is not an
+// not undo the others. A bulk write has no References, so an item with a target vfolder or a
+// credential runs as an Import of its own, and the other items run as one bulk write. An error that is not an
 // entity error is returned as the error of the call; the items done before it stay committed.
 func (s *Store) PartialBulkImport(ctx context.Context, items []artifactrevision.ImportItem) (query.Partial[entity.ArtifactRevisionID, artifactrevision.Revision], error) {
 	ids := make([]entity.ArtifactRevisionID, len(items))
@@ -81,7 +85,7 @@ func (s *Store) PartialBulkImport(ctx context.Context, items []artifactrevision.
 	var withVFolder []artifactrevision.ImportItem
 	reqs := make(map[entity.ArtifactRevisionID]request, len(items))
 	for _, it := range items {
-		if it.Input.TargetVFolderID != nil {
+		if it.Input.TargetVFolderID != nil || it.Input.CredentialID != nil {
 			withVFolder = append(withVFolder, it)
 			continue
 		}
@@ -173,12 +177,19 @@ type singleWrite struct {
 
 func (w singleWrite) Requirement() rbac.Requirement { return rbac.FieldOwnerRequirement{Op: w.op} }
 
-// References is the UPDATE of the vfolder an import names.
+// References is the UPDATE of the vfolder and the READ of the credential an import names.
 func (w singleWrite) References() []rbac.Requirement {
-	if w.req.action != artifactrevision.ActionImport || w.req.in.TargetVFolderID == nil {
+	if w.req.action != artifactrevision.ActionImport {
 		return nil
 	}
-	return []rbac.Requirement{rbac.SingleRequirement{Op: artifactrevision.UpdateVFolderOperation(), ID: w.req.in.TargetVFolderID.Runtime()}}
+	var refs []rbac.Requirement
+	if v := w.req.in.TargetVFolderID; v != nil {
+		refs = append(refs, rbac.SingleRequirement{Op: artifactrevision.UpdateVFolderOperation(), ID: v.Runtime()})
+	}
+	if c := w.req.in.CredentialID; c != nil {
+		refs = append(refs, rbac.SingleRequirement{Op: artifactrevision.ReadCredentialOperation(), ID: c.Runtime()})
+	}
+	return refs
 }
 
 func (w singleWrite) FieldOwners(ctx context.Context, tx pgx.Tx) ([]entity.RuntimeID, error) {
@@ -284,7 +295,10 @@ func (s *Store) requestImport(ctx context.Context, tx pgx.Tx, cur artifactrevisi
 	if decision == artifactrevision.ImportKeep {
 		return applied{value: cur}, nil
 	}
-	p := sqlgen.RequestImportParams{ID: cur.ID.UUID(), ImportID: uuid.Must(uuid.NewV7())}
+	if err := s.checkCredential(ctx, tx, cur.ID, in.CredentialID); err != nil {
+		return applied{}, err
+	}
+	p := sqlgen.RequestImportParams{ID: cur.ID.UUID(), ImportID: uuid.Must(uuid.NewV7()), ImportCredentialID: in.CredentialID}
 	if in.StoragePrefix != nil {
 		p.StoragePrefix = pgtype.Text{String: *in.StoragePrefix, Valid: true}
 	}
@@ -317,6 +331,27 @@ func (s *Store) requestImport(ctx context.Context, tx pgx.Tx, cur artifactrevisi
 		})
 	}
 	return applied{value: v, changed: true}, err
+}
+
+// checkCredential checks that the credential an import names is one the entity extension of
+// the registry type takes. nil is the credential of the registry, which has been checked.
+func (s *Store) checkCredential(ctx context.Context, tx pgx.Tx, id entity.ArtifactRevisionID, credential *entity.CredentialID) error {
+	if credential == nil {
+		return nil
+	}
+	typ, err := s.q.GetRevisionRegistryType(ctx, tx, id.UUID())
+	if err != nil {
+		return db.TranslateError(err, artifactrevision.Type(), errcode.Update)
+	}
+	ext, ok := s.exts.Get(entityext.Name(typ))
+	if !ok {
+		return errcode.NewEntity(artifactrevision.Type(), errcode.Update, errcode.InvalidInput).WithMsg(fmt.Sprintf("unknown artifact registry type %q", typ))
+	}
+	ct, err := s.q.GetCredentialType(ctx, tx, *credential)
+	if err != nil {
+		return db.TranslateError(err, entity.CredentialKind{}.Type(), errcode.Update)
+	}
+	return artifactregistry.CheckCredential(errcode.Update, typ, ext.Spec, &ct)
 }
 
 // setDesired writes a new desired_state and records the change.

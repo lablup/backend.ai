@@ -273,6 +273,7 @@ const (
 	ArtifactRevisionsDesiredState                                      Col[string]                              = "artifact_revisions.desired_state"
 	ArtifactRevisionsDigest                                            Col[string]                              = "artifact_revisions.digest"
 	ArtifactRevisionsID                                                Col[uuid.UUID]                           = "artifact_revisions.id"
+	ArtifactRevisionsImportCredentialID                                Col[entity.CredentialID]                 = "artifact_revisions.import_credential_id"
 	ArtifactRevisionsImportID                                          Col[uuid.UUID]                           = "artifact_revisions.import_id"
 	ArtifactRevisionsReadme                                            Col[string]                              = "artifact_revisions.readme"
 	ArtifactRevisionsRemoteRevisionID                                  Col[uuid.UUID]                           = "artifact_revisions.remote_revision_id"

@@ -271,3 +271,42 @@ func TestARevisionThatCannotBeWrittenIsAFailureRowAndTheBatchGoesOn(t *testing.T
 		t.Fatalf("Candidates = %v, %v, want bad left out during the backoff", cands, err)
 	}
 }
+
+// An import request carries the credential the import names, and the credential of the registry
+// when it names none.
+func TestImportRequestsCarryTheCredentialOfTheImportElseTheRegistry(t *testing.T) {
+	e := newEnv(t)
+	importID := uuid.Must(uuid.NewV7())
+	named := e.seed(t, "named", seedState{"pulling", "available", &importID})
+	otherImport := uuid.Must(uuid.NewV7())
+	plain := e.seed(t, "plain", seedState{"pulling", "available", &otherImport})
+	var registryCred, userCred uuid.UUID
+	for _, c := range []struct {
+		name string
+		id   *uuid.UUID
+	}{{"registry", &registryCred}, {"user", &userCred}} {
+		if err := e.pool.QueryRow(e.ctx, `INSERT INTO credentials (name, type, secret) VALUES ($1, 'token', 'x') RETURNING id`, c.name).Scan(c.id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := e.pool.Exec(e.ctx, `UPDATE artifact_registries SET credential_id = $1`, registryCred); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(e.ctx, `UPDATE artifact_revisions SET import_credential_id = $1 WHERE id = $2`, userCred, named); err != nil {
+		t.Fatal(err)
+	}
+	reqs, err := e.store.ImportRequests(e.ctx, []uuid.UUID{named, plain})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[uuid.UUID]*uuid.UUID{}
+	for _, r := range reqs {
+		got[r.RevisionID] = r.RegistryCredential
+	}
+	if c := got[named]; c == nil || *c != userCred {
+		t.Fatalf("credential of the named import = %v, want %v", c, userCred)
+	}
+	if c := got[plain]; c == nil || *c != registryCred {
+		t.Fatalf("credential of the plain import = %v, want the registry %v", c, registryCred)
+	}
+}

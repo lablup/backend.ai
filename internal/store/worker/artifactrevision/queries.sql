@@ -95,6 +95,7 @@ SET state = 'scanned',
     target_vfolder_id = NULL,
     storage_prefix = NULL,
     storage_namespace_id = NULL,
+    import_credential_id = NULL,
     updated_at = now()
 WHERE id = @id;
 
@@ -107,7 +108,7 @@ UPDATE artifact_revisions SET import_id = @import_id WHERE id = @id AND import_i
 -- with the request desired_state.
 SELECT r.id, r.import_id, r.version, r.remote_revision_id, r.target_vfolder_id, r.storage_prefix, r.storage_namespace_id,
     a.name AS artifact_name, a.type AS artifact_type,
-    g.type AS registry_type, g.url AS registry_url, g.settings AS registry_settings, g.credential_id AS registry_credential_id
+    g.type AS registry_type, g.url AS registry_url, g.settings AS registry_settings, g.credential_id AS registry_credential_id, r.import_credential_id
 FROM artifact_revisions r
 JOIN artifacts a ON a.id = r.artifact_id
 JOIN artifact_registries g ON g.id = a.registry_id

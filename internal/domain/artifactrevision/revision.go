@@ -94,7 +94,10 @@ type ImportInput struct {
 	// of the default artifact storage.
 	TargetVFolderID *entity.VFolderID
 	StoragePrefix   *string
-	Force           bool
+	// CredentialID is the credential the import pulls with; nil uses the credential of the
+	// artifact registry.
+	CredentialID *entity.CredentialID
+	Force        bool
 }
 
 // MaxStoragePrefixLength is the number of characters of a storage prefix at most.

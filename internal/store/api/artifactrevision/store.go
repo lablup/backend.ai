@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/lablup/backend.ai/internal/domain/artifactregistry"
 	"github.com/lablup/backend.ai/internal/domain/artifactrevision"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/store/api/artifactrevision/internal/sqlgen"
@@ -29,6 +30,8 @@ type Deps struct {
 	Positions *writepos.Recorder
 	// Wakeup is told after the commit of a request that a reconciler has to act on.
 	Wakeup standard.Waker
+	// Extensions are the entity extensions of the registry types.
+	Extensions *artifactregistry.Extensions
 }
 
 // Store runs the operations of the artifact revision. Build it with New.
@@ -36,6 +39,7 @@ type Store struct {
 	std      standard.Env
 	gate     *rbacstore.Gate
 	history  *history.Writer
+	exts     *artifactregistry.Extensions
 	q        *sqlgen.Queries
 	spec     *search.Spec
 	searcher *search.Searcher[artifactrevision.Revision]
@@ -57,6 +61,8 @@ func New(d Deps) (*Store, error) {
 		return nil, errors.New("artifact revision store: Positions is required")
 	case d.Wakeup == nil:
 		return nil, errors.New("artifact revision store: Wakeup is required")
+	case d.Extensions == nil:
+		return nil, errors.New("artifact revision store: Extensions is required")
 	}
 	spec, err := search.NewSpec(search.SpecOptions{
 		Table:     schema.ArtifactRevisions,
@@ -72,6 +78,7 @@ func New(d Deps) (*Store, error) {
 		std:      standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup},
 		gate:     d.Gate,
 		history:  d.History,
+		exts:     d.Extensions,
 		q:        sqlgen.New(),
 		spec:     spec,
 		searcher: search.New(spec, revisionScanner{}),

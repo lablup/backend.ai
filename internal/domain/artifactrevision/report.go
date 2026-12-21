@@ -45,15 +45,17 @@ type Progress struct {
 
 // ImportRequest is what the Storage Proxy gets to start an import.
 type ImportRequest struct {
-	ImportID           uuid.UUID
-	RevisionID         uuid.UUID
-	ArtifactName       string
-	ArtifactType       string
-	Version            string
-	RemoteRevisionID   *uuid.UUID
-	RegistryType       string
-	RegistryURL        string
-	RegistrySettings   json.RawMessage
+	ImportID         uuid.UUID
+	RevisionID       uuid.UUID
+	ArtifactName     string
+	ArtifactType     string
+	Version          string
+	RemoteRevisionID *uuid.UUID
+	RegistryType     string
+	RegistryURL      string
+	RegistrySettings json.RawMessage
+	// RegistryCredential is the credential the import pulls with: the one the import request
+	// names, else the one of the registry. nil for a registry with none.
 	RegistryCredential *uuid.UUID
 	TargetVFolderID    *uuid.UUID
 	StorageNamespaceID *uuid.UUID

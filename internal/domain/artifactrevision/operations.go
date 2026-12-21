@@ -65,6 +65,17 @@ func RejectOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "reject_artifact_revision", errcode.Update)}
 }
 
+// ReadCredentialOperation is the READ of the credential an import names: the Storage Proxy
+// pulls with it.
+func ReadCredentialOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: rbac.Operation{
+		EntityType:    entity.CredentialKind{}.Type(),
+		Permission:    rbac.PermissionRead,
+		ActionName:    "read_credential_of_artifact_import",
+		CodeOperation: errcode.Read,
+	}}
+}
+
 // UpdateVFolderOperation is the UPDATE of the vfolder an import names: the files go into it.
 func UpdateVFolderOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: rbac.Operation{

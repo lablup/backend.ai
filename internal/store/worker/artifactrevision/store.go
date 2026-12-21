@@ -261,7 +261,11 @@ func (s *Store) ImportRequests(ctx context.Context, ids []uuid.UUID) ([]artifact
 			u := r.RemoteRevisionID.UUID
 			req.RemoteRevisionID = &u
 		}
-		if r.RegistryCredentialID != nil {
+		switch {
+		case r.ImportCredentialID != nil:
+			u := r.ImportCredentialID.UUID()
+			req.RegistryCredential = &u
+		case r.RegistryCredentialID != nil:
 			u := r.RegistryCredentialID.UUID()
 			req.RegistryCredential = &u
 		}

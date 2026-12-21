@@ -128,6 +128,7 @@ SET state = 'scanned',
     target_vfolder_id = NULL,
     storage_prefix = NULL,
     storage_namespace_id = NULL,
+    import_credential_id = NULL,
     updated_at = now()
 WHERE id = $1
 `
@@ -170,7 +171,7 @@ func (q *Queries) FinishImport(ctx context.Context, db DBTX, arg FinishImportPar
 const listRequests = `-- name: ListRequests :many
 SELECT r.id, r.import_id, r.version, r.remote_revision_id, r.target_vfolder_id, r.storage_prefix, r.storage_namespace_id,
     a.name AS artifact_name, a.type AS artifact_type,
-    g.type AS registry_type, g.url AS registry_url, g.settings AS registry_settings, g.credential_id AS registry_credential_id
+    g.type AS registry_type, g.url AS registry_url, g.settings AS registry_settings, g.credential_id AS registry_credential_id, r.import_credential_id
 FROM artifact_revisions r
 JOIN artifacts a ON a.id = r.artifact_id
 JOIN artifact_registries g ON g.id = a.registry_id
@@ -199,6 +200,7 @@ type ListRequestsRow struct {
 	RegistryUrl          string
 	RegistrySettings     []byte
 	RegistryCredentialID *entity.CredentialID
+	ImportCredentialID   *entity.CredentialID
 }
 
 // What an import or a cleanup request to the storage proxy carries, for the revisions in state
@@ -226,6 +228,7 @@ func (q *Queries) ListRequests(ctx context.Context, db DBTX, arg ListRequestsPar
 			&i.RegistryUrl,
 			&i.RegistrySettings,
 			&i.RegistryCredentialID,
+			&i.ImportCredentialID,
 		); err != nil {
 			return nil, err
 		}

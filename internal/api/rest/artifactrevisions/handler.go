@@ -161,6 +161,10 @@ func importInput(b gen.ImportArtifactRevisionInput) artifactrevision.ImportInput
 		id := entity.NewID[entity.VFolderKind](*b.TargetVfolderId)
 		in.TargetVFolderID = &id
 	}
+	if b.CredentialId != nil {
+		id := entity.NewID[entity.CredentialKind](*b.CredentialId)
+		in.CredentialID = &id
+	}
 	return in
 }
 
