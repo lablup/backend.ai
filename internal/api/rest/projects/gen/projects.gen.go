@@ -77,6 +77,63 @@ func (e DomainState) Valid() bool {
 	}
 }
 
+// Defines values for ImageDesiredState.
+const (
+	ImageDesiredStatePurged ImageDesiredState = "purged"
+)
+
+// Valid indicates whether the value is a known member of the ImageDesiredState enum.
+func (e ImageDesiredState) Valid() bool {
+	switch e {
+	case ImageDesiredStatePurged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ImageState.
+const (
+	ImageStateDeleted ImageState = "deleted"
+	ImageStatePurging ImageState = "purging"
+	ImageStateReady   ImageState = "ready"
+)
+
+// Valid indicates whether the value is a known member of the ImageState enum.
+func (e ImageState) Valid() bool {
+	switch e {
+	case ImageStateDeleted:
+		return true
+	case ImageStatePurging:
+		return true
+	case ImageStateReady:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ImageType.
+const (
+	Compute ImageType = "compute"
+	Service ImageType = "service"
+	System  ImageType = "system"
+)
+
+// Valid indicates whether the value is a known member of the ImageType enum.
+func (e ImageType) Valid() bool {
+	switch e {
+	case Compute:
+		return true
+	case Service:
+		return true
+	case System:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OrderDirection.
 const (
 	Asc  OrderDirection = "asc"
@@ -559,6 +616,288 @@ type FieldError struct {
 
 	// Rule The rule the field broke, for example min, max, email.
 	Rule string `json:"rule"`
+}
+
+// Image A container image.
+type Image struct {
+	// Accelerators Accelerator types the image supports, such as cuda. Read from the label ai.backend.accelerators.
+	Accelerators []string `json:"accelerators"`
+
+	// Architecture CPU architecture.
+	Architecture string `json:"architecture"`
+
+	// ConfigDigest Config digest of the image.
+	ConfigDigest string `json:"config_digest"`
+
+	// CreatedAt Time the image was created.
+	CreatedAt time.Time `json:"created_at"`
+
+	// CreatorId UUID of the user a customized image was committed for. Null where the image is not customized or the user is gone.
+	CreatorId *openapi_types.UUID `json:"creator_id"`
+
+	// Customized Whether a session commit made the image.
+	Customized bool `json:"customized"`
+
+	// DesiredState The purge request the worker handles. Absent while there is none.
+	DesiredState *ImageDesiredState `json:"desired_state"`
+
+	// Id UUID of the image.
+	Id openapi_types.UUID `json:"id"`
+
+	// Image Namespace and path of the image within the registry.
+	Image string `json:"image"`
+
+	// IsLocal Whether the image exists only on the agents.
+	IsLocal bool `json:"is_local"`
+
+	// LabelOverrides The labels an administrator set. A session takes the value of a key from here before labels, and a label whose value is null is not used. A scan does not change them.
+	LabelOverrides []ImageLabelOverride `json:"label_overrides"`
+
+	// Labels The labels the last scan read from the image. Read only.
+	Labels []ImageLabel `json:"labels"`
+
+	// LastUsedAt Time of the most recent session created with the image, or the time the image was registered when none was.
+	LastUsedAt time.Time `json:"last_used_at"`
+
+	// Name Canonical name of the image.
+	Name string `json:"name"`
+
+	// NamespaceId UUID of the container registry namespace that holds the image.
+	NamespaceId openapi_types.UUID `json:"namespace_id"`
+
+	// Project Project (namespace) within the registry.
+	Project *string `json:"project"`
+
+	// RegistryHost Hostname of the registry in the canonical name.
+	RegistryHost string `json:"registry_host"`
+
+	// ResourceLimits The minimum and maximum of each resource slot an administrator set for a session of the image. The minimum the image needs is in the labels ai.backend.resource.min.*.
+	ResourceLimits []ImageResourceLimit `json:"resource_limits"`
+
+	// SizeBytes Size of the image in bytes.
+	SizeBytes int64 `json:"size_bytes"`
+
+	// State The state of an image: ready (kept), deleted (soft deleted, restorable) or purging (cleanup in progress, set by the worker; the image is gone when node returns nothing).
+	State ImageState `json:"state"`
+
+	// Tag Tag of the image.
+	Tag *string `json:"tag"`
+
+	// Type The type category of an image.
+	Type ImageType `json:"type"`
+
+	// UpdatedAt Time the image was last updated.
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// ImageDesiredState The request the worker handles: purged (permanent deletion requested, finished by the worker).
+type ImageDesiredState string
+
+// ImageDesiredStateEnumFilter Filter for ImageDesiredState: equals, in, not_equals and not_in. The operators that are set apply together.
+type ImageDesiredStateEnumFilter struct {
+	// Equals The request the worker handles: purged (permanent deletion requested, finished by the worker).
+	Equals *ImageDesiredState `json:"equals,omitempty"`
+
+	// In At least one value.
+	In *[]ImageDesiredState `json:"in,omitempty" validate:"omitnil,min=1"`
+
+	// NotEquals The request the worker handles: purged (permanent deletion requested, finished by the worker).
+	NotEquals *ImageDesiredState `json:"not_equals,omitempty"`
+
+	// NotIn At least one value.
+	NotIn *[]ImageDesiredState `json:"not_in,omitempty" validate:"omitnil,min=1"`
+}
+
+// ImageFilter Filter on the fields of an image. The conditions that are set apply together. Without a condition on state, only the rows with state ready are returned.
+type ImageFilter struct {
+	// Accelerators Comprehensive string field filter supporting multiple match operations.
+	//
+	// Provides flexible string matching with four operation types (equals, contains,
+	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+	// and negated variants for complete filtering control.
+	Accelerators *StringFilter `json:"accelerators,omitempty"`
+
+	// Architecture Comprehensive string field filter supporting multiple match operations.
+	//
+	// Provides flexible string matching with four operation types (equals, contains,
+	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+	// and negated variants for complete filtering control.
+	Architecture *StringFilter `json:"architecture,omitempty"`
+
+	// ConfigDigest Comprehensive string field filter supporting multiple match operations.
+	//
+	// Provides flexible string matching with four operation types (equals, contains,
+	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+	// and negated variants for complete filtering control.
+	ConfigDigest *StringFilter `json:"config_digest,omitempty"`
+
+	// CreatedAt Filter for datetime fields supporting range and equality operations.
+	CreatedAt *DateTimeFilter `json:"created_at,omitempty"`
+
+	// CreatorId Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	CreatorId  *UUIDFilter `json:"creator_id,omitempty"`
+	Customized *bool       `json:"customized,omitempty"`
+
+	// DesiredState Filter for ImageDesiredState: equals, in, not_equals and not_in. The operators that are set apply together.
+	DesiredState *ImageDesiredStateEnumFilter `json:"desired_state,omitempty"`
+
+	// Id Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	Id *UUIDFilter `json:"id,omitempty"`
+
+	// Image Comprehensive string field filter supporting multiple match operations.
+	//
+	// Provides flexible string matching with four operation types (equals, contains,
+	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+	// and negated variants for complete filtering control.
+	Image   *StringFilter `json:"image,omitempty"`
+	IsLocal *bool         `json:"is_local,omitempty"`
+
+	// LastUsedAt Filter for datetime fields supporting range and equality operations.
+	LastUsedAt *DateTimeFilter `json:"last_used_at,omitempty"`
+
+	// Name Comprehensive string field filter supporting multiple match operations.
+	//
+	// Provides flexible string matching with four operation types (equals, contains,
+	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+	// and negated variants for complete filtering control.
+	Name *StringFilter `json:"name,omitempty"`
+
+	// NamespaceId Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	NamespaceId *UUIDFilter `json:"namespace_id,omitempty"`
+
+	// Project Comprehensive string field filter supporting multiple match operations.
+	//
+	// Provides flexible string matching with four operation types (equals, contains,
+	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+	// and negated variants for complete filtering control.
+	Project *StringFilter `json:"project,omitempty"`
+
+	// RegistryHost Comprehensive string field filter supporting multiple match operations.
+	//
+	// Provides flexible string matching with four operation types (equals, contains,
+	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+	// and negated variants for complete filtering control.
+	RegistryHost *StringFilter `json:"registry_host,omitempty"`
+
+	// State Filter for ImageState: equals, in, not_equals and not_in. The operators that are set apply together.
+	State *ImageStateEnumFilter `json:"state,omitempty"`
+
+	// Tag Comprehensive string field filter supporting multiple match operations.
+	//
+	// Provides flexible string matching with four operation types (equals, contains,
+	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+	// and negated variants for complete filtering control.
+	Tag *StringFilter `json:"tag,omitempty"`
+
+	// Type Filter for ImageType: equals, in, not_equals and not_in. The operators that are set apply together.
+	Type *ImageTypeEnumFilter `json:"type,omitempty"`
+
+	// UpdatedAt Filter for datetime fields supporting range and equality operations.
+	UpdatedAt *DateTimeFilter `json:"updated_at,omitempty"`
+}
+
+// ImageLabel A label of an image.
+type ImageLabel struct {
+	// Key Key of the label.
+	Key string `json:"key"`
+
+	// Value Value of the label.
+	Value string `json:"value"`
+}
+
+// ImageLabelOverride A label an administrator set on an image.
+type ImageLabelOverride struct {
+	// Key Key of the label.
+	Key string `json:"key"`
+
+	// Value Value of the label. null means a session does not use the label.
+	Value *string `json:"value"`
+}
+
+// ImageOrderBy Order of the Image search. Set exactly one property. In a list of these, the list order is the priority.
+type ImageOrderBy struct {
+	// Architecture Order direction for sorting.
+	Architecture *OrderDirection `json:"architecture,omitempty" validate:"required_without_all=CreatedAt UpdatedAt Name Image RegistryHost LastUsedAt,excluded_with=CreatedAt UpdatedAt Name Image RegistryHost LastUsedAt"`
+
+	// CreatedAt Order direction for sorting.
+	CreatedAt *OrderDirection `json:"created_at,omitempty" validate:"required_without_all=UpdatedAt Name Image RegistryHost Architecture LastUsedAt,excluded_with=UpdatedAt Name Image RegistryHost Architecture LastUsedAt"`
+
+	// Image Order direction for sorting.
+	Image *OrderDirection `json:"image,omitempty" validate:"required_without_all=CreatedAt UpdatedAt Name RegistryHost Architecture LastUsedAt,excluded_with=CreatedAt UpdatedAt Name RegistryHost Architecture LastUsedAt"`
+
+	// LastUsedAt Order direction for sorting.
+	LastUsedAt *OrderDirection `json:"last_used_at,omitempty" validate:"required_without_all=CreatedAt UpdatedAt Name Image RegistryHost Architecture,excluded_with=CreatedAt UpdatedAt Name Image RegistryHost Architecture"`
+
+	// Name Order direction for sorting.
+	Name *OrderDirection `json:"name,omitempty" validate:"required_without_all=CreatedAt UpdatedAt Image RegistryHost Architecture LastUsedAt,excluded_with=CreatedAt UpdatedAt Image RegistryHost Architecture LastUsedAt"`
+
+	// RegistryHost Order direction for sorting.
+	RegistryHost *OrderDirection `json:"registry_host,omitempty" validate:"required_without_all=CreatedAt UpdatedAt Name Image Architecture LastUsedAt,excluded_with=CreatedAt UpdatedAt Name Image Architecture LastUsedAt"`
+
+	// UpdatedAt Order direction for sorting.
+	UpdatedAt *OrderDirection `json:"updated_at,omitempty" validate:"required_without_all=CreatedAt Name Image RegistryHost Architecture LastUsedAt,excluded_with=CreatedAt Name Image RegistryHost Architecture LastUsedAt"`
+}
+
+// ImagePage One page of images.
+type ImagePage struct {
+	Items []Image `json:"items"`
+
+	// TotalCount Number of images that match the filter, not only those of the page.
+	TotalCount int `json:"total_count"`
+}
+
+// ImageResourceLimit The limit of one resource slot of an image.
+type ImageResourceLimit struct {
+	// Max The maximum a session takes, a decimal number. null where there is none.
+	Max *string `json:"max"`
+
+	// Min The minimum a session takes, a decimal number. null where there is none.
+	Min *string `json:"min"`
+
+	// SlotName Name of the resource slot, such as cpu.
+	SlotName string `json:"slot_name"`
+}
+
+// ImageState The state of an image: ready (kept), deleted (soft deleted, restorable) or purging (cleanup in progress, set by the worker; the image is gone when node returns nothing).
+type ImageState string
+
+// ImageStateEnumFilter Filter for ImageState: equals, in, not_equals and not_in. The operators that are set apply together.
+type ImageStateEnumFilter struct {
+	// Equals The state of an image: ready (kept), deleted (soft deleted, restorable) or purging (cleanup in progress, set by the worker; the image is gone when node returns nothing).
+	Equals *ImageState `json:"equals,omitempty"`
+
+	// In At least one value.
+	In *[]ImageState `json:"in,omitempty" validate:"omitnil,min=1"`
+
+	// NotEquals The state of an image: ready (kept), deleted (soft deleted, restorable) or purging (cleanup in progress, set by the worker; the image is gone when node returns nothing).
+	NotEquals *ImageState `json:"not_equals,omitempty"`
+
+	// NotIn At least one value.
+	NotIn *[]ImageState `json:"not_in,omitempty" validate:"omitnil,min=1"`
+}
+
+// ImageType The type category of an image.
+type ImageType string
+
+// ImageTypeEnumFilter Filter for ImageType: equals, in, not_equals and not_in. The operators that are set apply together.
+type ImageTypeEnumFilter struct {
+	// Equals The type category of an image.
+	Equals *ImageType `json:"equals,omitempty"`
+
+	// In At least one value.
+	In *[]ImageType `json:"in,omitempty" validate:"omitnil,min=1"`
+
+	// NotEquals The type category of an image.
+	NotEquals *ImageType `json:"not_equals,omitempty"`
+
+	// NotIn At least one value.
+	NotIn *[]ImageType `json:"not_in,omitempty" validate:"omitnil,min=1"`
 }
 
 // IntFilter Filter for integer fields supporting equality and comparison operations.
@@ -1230,6 +1569,21 @@ type ScopedSearchProjectsInput struct {
 	Scope ProjectScope `json:"scope" validate:"required"`
 }
 
+// SearchImagesOfProjectInput The filter, the order and the page of the search of the images a project may use. The page arguments are those of PageInput.
+type SearchImagesOfProjectInput struct {
+	// Filter Filter on the fields of an image. The conditions that are set apply together. Without a condition on state, only the rows with state ready are returned.
+	Filter *ImageFilter `json:"filter,omitempty"`
+
+	// Limit The number of rows of the page.
+	Limit *int `json:"limit,omitempty"`
+
+	// Offset The number of rows to skip.
+	Offset *int `json:"offset,omitempty"`
+
+	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+	OrderBy *[]ImageOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
+}
+
 // StringFilter Comprehensive string field filter supporting multiple match operations.
 //
 // Provides flexible string matching with four operation types (equals, contains,
@@ -1545,6 +1899,9 @@ type AdminSearchProjectsCursorJSONRequestBody = AdminSearchProjectsCursorInput
 // UpdateProjectJSONRequestBody defines body for UpdateProject for application/json ContentType.
 type UpdateProjectJSONRequestBody = UpdateProjectInput
 
+// SearchImagesOfProjectJSONRequestBody defines body for SearchImagesOfProject for application/json ContentType.
+type SearchImagesOfProjectJSONRequestBody = SearchImagesOfProjectInput
+
 // JoinProjectUsersJSONRequestBody defines body for JoinProjectUsers for application/json ContentType.
 type JoinProjectUsersJSONRequestBody = JoinProjectUsersInput
 
@@ -1595,6 +1952,9 @@ type ServerInterface interface {
 	// DeleteProject Soft delete a project. The request sets state to DELETED. A personal project and a project whose purge is requested or under way answer a conflict.
 	// (POST /v2/projects/{project_id}/delete)
 	DeleteProject(w http.ResponseWriter, r *http.Request, projectId openapi_types.UUID)
+	// SearchImagesOfProject Search the images a project may use: the images of the public container registry namespaces and of the namespaces related to the project and to its domain. Without a condition on `state`, only the ready images are returned. The caller needs the read permission of the project and no permission on the namespaces.
+	// (POST /v2/projects/{project_id}/images/search)
+	SearchImagesOfProject(w http.ResponseWriter, r *http.Request, projectId openapi_types.UUID)
 	// PurgeProject Request the permanent deletion of a soft deleted project. The request sets desiredState to PURGED and does not wait for the worker. A project whose state is not DELETED, and a personal project that still has its owner, answer a conflict.
 	// (POST /v2/projects/{project_id}/purge)
 	PurgeProject(w http.ResponseWriter, r *http.Request, projectId openapi_types.UUID)
@@ -1850,6 +2210,32 @@ func (siw *ServerInterfaceWrapper) DeleteProject(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// SearchImagesOfProject operation middleware
+func (siw *ServerInterfaceWrapper) SearchImagesOfProject(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project_id" -------------
+	var projectId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project_id", r.PathValue("project_id"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SearchImagesOfProject(w, r, projectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // PurgeProject operation middleware
 func (siw *ServerInterfaceWrapper) PurgeProject(w http.ResponseWriter, r *http.Request) {
 
@@ -2078,6 +2464,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/projects/{project_id}", wrapper.GetProject)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v2/projects/{project_id}", wrapper.UpdateProject)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/projects/{project_id}/delete", wrapper.DeleteProject)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/projects/{project_id}/images/search", wrapper.SearchImagesOfProject)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/projects/{project_id}/purge", wrapper.PurgeProject)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/projects/{project_id}/restore", wrapper.RestoreProject)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/projects/{project_id}/users/join", wrapper.JoinProjectUsers)
@@ -2783,6 +3170,71 @@ func (response DeleteProject409ApplicationProblemPlusJSONResponse) VisitDeletePr
 	return err
 }
 
+type SearchImagesOfProjectRequestObject struct {
+	ProjectId openapi_types.UUID `json:"project_id"`
+	Body      *SearchImagesOfProjectJSONRequestBody
+}
+
+type SearchImagesOfProjectResponseObject interface {
+	VisitSearchImagesOfProjectResponse(w http.ResponseWriter) error
+}
+
+type SearchImagesOfProject200JSONResponse ImagePage
+
+func (response SearchImagesOfProject200JSONResponse) VisitSearchImagesOfProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchImagesOfProject400ApplicationProblemPlusJSONResponse Problem
+
+func (response SearchImagesOfProject400ApplicationProblemPlusJSONResponse) VisitSearchImagesOfProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchImagesOfProject403ApplicationProblemPlusJSONResponse Problem
+
+func (response SearchImagesOfProject403ApplicationProblemPlusJSONResponse) VisitSearchImagesOfProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchImagesOfProject404ApplicationProblemPlusJSONResponse Problem
+
+func (response SearchImagesOfProject404ApplicationProblemPlusJSONResponse) VisitSearchImagesOfProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PurgeProjectRequestObject struct {
 	ProjectId openapi_types.UUID `json:"project_id"`
 }
@@ -3113,6 +3565,9 @@ type StrictServerInterface interface {
 	// DeleteProject Soft delete a project. The request sets state to DELETED. A personal project and a project whose purge is requested or under way answer a conflict.
 	// (POST /v2/projects/{project_id}/delete)
 	DeleteProject(ctx context.Context, request DeleteProjectRequestObject) (DeleteProjectResponseObject, error)
+	// SearchImagesOfProject Search the images a project may use: the images of the public container registry namespaces and of the namespaces related to the project and to its domain. Without a condition on `state`, only the ready images are returned. The caller needs the read permission of the project and no permission on the namespaces.
+	// (POST /v2/projects/{project_id}/images/search)
+	SearchImagesOfProject(ctx context.Context, request SearchImagesOfProjectRequestObject) (SearchImagesOfProjectResponseObject, error)
 	// PurgeProject Request the permanent deletion of a soft deleted project. The request sets desiredState to PURGED and does not wait for the worker. A project whose state is not DELETED, and a personal project that still has its owner, answer a conflict.
 	// (POST /v2/projects/{project_id}/purge)
 	PurgeProject(ctx context.Context, request PurgeProjectRequestObject) (PurgeProjectResponseObject, error)
@@ -3588,6 +4043,39 @@ func (sh *strictHandler) DeleteProject(w http.ResponseWriter, r *http.Request, p
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DeleteProjectResponseObject); ok {
 		if err := validResponse.VisitDeleteProjectResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SearchImagesOfProject operation middleware
+func (sh *strictHandler) SearchImagesOfProject(w http.ResponseWriter, r *http.Request, projectId openapi_types.UUID) {
+	var request SearchImagesOfProjectRequestObject
+
+	request.ProjectId = projectId
+
+	var body SearchImagesOfProjectJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SearchImagesOfProject(ctx, request.(SearchImagesOfProjectRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SearchImagesOfProject")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SearchImagesOfProjectResponseObject); ok {
+		if err := validResponse.VisitSearchImagesOfProjectResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

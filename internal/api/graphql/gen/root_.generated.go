@@ -2895,6 +2895,7 @@ type ComplexityRoot struct {
 		EntityLabels             func(childComplexity int, filter *EntityLabelFilter, orderBy []*EntityLabelOrderBy, limit *int, offset *int) int
 		ID                       func(childComplexity int) int
 		IdleCheckers             func(childComplexity int, filter *IdleCheckerBindingFilter, orderBy []*IdleCheckerBindingOrderBy, limit *int, offset *int) int
+		Images                   func(childComplexity int, filter *ImageFilter, orderBy []*ImageOrderBy, limit *int, offset *int) int
 		IntegrationName          func(childComplexity int) int
 		ModelCards               func(childComplexity int, filter *ModelCardFilter, orderBy []*ModelCardOrderBy, limit *int, offset *int) int
 		Name                     func(childComplexity int) int
@@ -18536,6 +18537,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Project.IdleCheckers(childComplexity, args["filter"].(*IdleCheckerBindingFilter), args["orderBy"].([]*IdleCheckerBindingOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "Project.images":
+		if e.ComplexityRoot.Project.Images == nil {
+			break
+		}
+
+		args, err := ec.field_Project_images_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Project.Images(childComplexity, args["filter"].(*ImageFilter), args["orderBy"].([]*ImageOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Project.integrationName":
 		if e.ComplexityRoot.Project.IntegrationName == nil {
 			break
@@ -47173,6 +47185,10 @@ type Project implements Node {
   """
   resourceGroups(filter: ResourceGroupFilter = null, orderBy: [ResourceGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourceGroupPage!
   """
+  Added in 27.01.0. The images the project may use: the images of the public container registry namespaces and of the namespaces related to the project and to its domain. The caller needs the read permission on the project, and no permission on the namespaces. Without a condition on ` + "`" + `state` + "`" + `, only the ready images are returned, and a customized image only to the user who made it (a superadmin and a monitor read them all). With no ` + "`" + `limit` + "`" + ` the page has 10 images.
+  """
+  images(filter: ImageFilter = null, orderBy: [ImageOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ImagePage!
+  """
   Added in 27.01.0. The deployments of the project. ` + "`" + `filter` + "`" + ` selects deployments; with no ` + "`" + `limit` + "`" + ` the page has 10 deployments.
   """
   deployments(filter: DeploymentFilter = null, orderBy: [DeploymentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentPage!
@@ -67375,6 +67391,8 @@ func (ec *executionContext) childFields_Project(ctx context.Context, field graph
 		return ec.fieldContext_Project_containerRegistries(ctx, field)
 	case "resourceGroups":
 		return ec.fieldContext_Project_resourceGroups(ctx, field)
+	case "images":
+		return ec.fieldContext_Project_images(ctx, field)
 	case "deployments":
 		return ec.fieldContext_Project_deployments(ctx, field)
 	case "idleCheckers":

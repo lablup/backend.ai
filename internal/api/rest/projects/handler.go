@@ -28,13 +28,15 @@ import (
 type Handler struct {
 	ops     projectapi.Ops
 	storage StorageAssignments
+	images  projectapi.ImageReader
 }
 
-// Stores are what the routes of the tag read: the Ops of the entity and the storage group
-// assignments.
+// Stores are what the routes of the tag read: the Ops of the entity, the storage group
+// assignments and the image Ops that search the images of a project.
 type Stores struct {
 	Ops     projectapi.Ops
 	Storage StorageAssignments
+	Images  projectapi.ImageReader
 }
 
 // StorageAssignments reads the storage group assignments of each project, for the field of the
@@ -47,7 +49,7 @@ type StorageAssignments interface {
 // request body with v before a handler runs. It is the line the routes of the manager app
 // add for the tag.
 func Mount(mux *http.ServeMux, baseURL string, stores Stores, v *validate.Validator) {
-	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: stores.Ops, storage: stores.Storage}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
+	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: stores.Ops, storage: stores.Storage, images: stores.Images}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  problem.RequestError,
 		ResponseErrorHandlerFunc: problem.ResponseError,
 	})

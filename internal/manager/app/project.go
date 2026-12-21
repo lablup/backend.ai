@@ -19,6 +19,7 @@ type projectSlot struct {
 	store *projectstore.Store
 	// storage reads the storage group assignments the response of the REST tag lists.
 	storage *storageGroupSlot
+	deps    storeDeps
 }
 
 func (s *projectSlot) build(d storeDeps) error {
@@ -26,7 +27,7 @@ func (s *projectSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
-	s.storage = storage
+	s.storage, s.deps = storage, d
 	st, err := projectstore.New(projectstore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
@@ -44,7 +45,13 @@ func (s *projectSlot) build(d storeDeps) error {
 }
 
 func (s *projectSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
-	projectsrest.Mount(mux, baseURL, projectsrest.Stores{Ops: s.store, Storage: s.storage.store}, v)
+	images, err := slotOf[*imageSlot](s.deps)
+	if err != nil {
+		// Every slot is built before mount runs, so a slot that is missing is a slot list that
+		// leaves out an entity the projects tag needs.
+		panic("mount the project tag: " + err.Error())
+	}
+	projectsrest.Mount(mux, baseURL, projectsrest.Stores{Ops: s.store, Storage: s.storage.store, Images: images.store}, v)
 }
 
 func (s *projectSlot) connect(r *resolver.Resolver) error {

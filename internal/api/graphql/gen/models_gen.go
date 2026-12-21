@@ -10522,6 +10522,8 @@ type Project struct {
 	ContainerRegistries *ProjectContainerRegistryPage `json:"containerRegistries"`
 	// Added in 27.01.0. The resource groups the project may use. `filter` selects resource groups; with no `limit` the page has 10 resource groups.
 	ResourceGroups *ResourceGroupPage `json:"resourceGroups"`
+	// Added in 27.01.0. The images the project may use: the images of the public container registry namespaces and of the namespaces related to the project and to its domain. The caller needs the read permission on the project, and no permission on the namespaces. Without a condition on `state`, only the ready images are returned, and a customized image only to the user who made it (a superadmin and a monitor read them all). With no `limit` the page has 10 images.
+	Images *ImagePage `json:"images"`
 	// Added in 27.01.0. The deployments of the project. `filter` selects deployments; with no `limit` the page has 10 deployments.
 	Deployments *DeploymentPage `json:"deployments"`
 	// Added in 27.01.0. The idle checkers bound to the project. `filter` selects bindings; with no `limit` the page has 10 bindings.

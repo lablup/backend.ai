@@ -354,6 +354,341 @@ components:
         - field
         - rule
       type: object
+    Image:
+      description: A container image.
+      properties:
+        accelerators:
+          description: Accelerator types the image supports, such as cuda. Read from the label ai.backend.accelerators.
+          items:
+            type: string
+          type: array
+        architecture:
+          description: CPU architecture.
+          type: string
+        config_digest:
+          description: Config digest of the image.
+          type: string
+        created_at:
+          description: Time the image was created.
+          format: date-time
+          type: string
+        creator_id:
+          description: UUID of the user a customized image was committed for. Null where the image is not customized or the user is gone.
+          format: uuid
+          nullable: true
+          type: string
+        customized:
+          description: Whether a session commit made the image.
+          type: boolean
+        desired_state:
+          allOf:
+            - $ref: '#/components/schemas/ImageDesiredState'
+          description: The purge request the worker handles. Absent while there is none.
+          nullable: true
+        id:
+          description: UUID of the image.
+          format: uuid
+          type: string
+        image:
+          description: Namespace and path of the image within the registry.
+          type: string
+        is_local:
+          description: Whether the image exists only on the agents.
+          type: boolean
+        label_overrides:
+          description: The labels an administrator set. A session takes the value of a key from here before labels, and a label whose value is null is not used. A scan does not change them.
+          items:
+            $ref: '#/components/schemas/ImageLabelOverride'
+          type: array
+        labels:
+          description: The labels the last scan read from the image. Read only.
+          items:
+            $ref: '#/components/schemas/ImageLabel'
+          type: array
+        last_used_at:
+          description: Time of the most recent session created with the image, or the time the image was registered when none was.
+          format: date-time
+          type: string
+        name:
+          description: Canonical name of the image.
+          type: string
+        namespace_id:
+          description: UUID of the container registry namespace that holds the image.
+          format: uuid
+          type: string
+        project:
+          description: Project (namespace) within the registry.
+          nullable: true
+          type: string
+        registry_host:
+          description: Hostname of the registry in the canonical name.
+          type: string
+        resource_limits:
+          description: The minimum and maximum of each resource slot an administrator set for a session of the image. The minimum the image needs is in the labels ai.backend.resource.min.*.
+          items:
+            $ref: '#/components/schemas/ImageResourceLimit'
+          type: array
+        size_bytes:
+          description: Size of the image in bytes.
+          format: int64
+          type: integer
+        state:
+          $ref: '#/components/schemas/ImageState'
+        tag:
+          description: Tag of the image.
+          nullable: true
+          type: string
+        type:
+          $ref: '#/components/schemas/ImageType'
+        updated_at:
+          description: Time the image was last updated.
+          format: date-time
+          type: string
+      required:
+        - id
+        - name
+        - registry_host
+        - image
+        - architecture
+        - config_digest
+        - size_bytes
+        - is_local
+        - type
+        - accelerators
+        - labels
+        - label_overrides
+        - resource_limits
+        - customized
+        - namespace_id
+        - state
+        - last_used_at
+        - created_at
+        - updated_at
+      type: object
+    ImageDesiredState:
+      description: 'The request the worker handles: purged (permanent deletion requested, finished by the worker).'
+      enum:
+        - purged
+      type: string
+    ImageDesiredStateEnumFilter:
+      description: 'Filter for ImageDesiredState: equals, in, not_equals and not_in. The operators that are set apply together.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/ImageDesiredState'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/ImageDesiredState'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          $ref: '#/components/schemas/ImageDesiredState'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/ImageDesiredState'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
+    ImageFilter:
+      description: Filter on the fields of an image. The conditions that are set apply together. Without a condition on state, only the rows with state ready are returned.
+      properties:
+        accelerators:
+          $ref: '#/components/schemas/StringFilter'
+        architecture:
+          $ref: '#/components/schemas/StringFilter'
+        config_digest:
+          $ref: '#/components/schemas/StringFilter'
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        creator_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        customized:
+          type: boolean
+        desired_state:
+          $ref: '#/components/schemas/ImageDesiredStateEnumFilter'
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        image:
+          $ref: '#/components/schemas/StringFilter'
+        is_local:
+          type: boolean
+        last_used_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        name:
+          $ref: '#/components/schemas/StringFilter'
+        namespace_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        project:
+          $ref: '#/components/schemas/StringFilter'
+        registry_host:
+          $ref: '#/components/schemas/StringFilter'
+        state:
+          $ref: '#/components/schemas/ImageStateEnumFilter'
+        tag:
+          $ref: '#/components/schemas/StringFilter'
+        type:
+          $ref: '#/components/schemas/ImageTypeEnumFilter'
+        updated_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+      type: object
+    ImageLabel:
+      description: A label of an image.
+      properties:
+        key:
+          description: Key of the label.
+          type: string
+        value:
+          description: Value of the label.
+          type: string
+      required:
+        - key
+        - value
+      type: object
+    ImageLabelOverride:
+      description: A label an administrator set on an image.
+      properties:
+        key:
+          description: Key of the label.
+          type: string
+        value:
+          description: Value of the label. null means a session does not use the label.
+          nullable: true
+          type: string
+      required:
+        - key
+      type: object
+    ImageOrderBy:
+      description: Order of the Image search. Set exactly one property. In a list of these, the list order is the priority.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        architecture:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt UpdatedAt Name Image RegistryHost LastUsedAt,excluded_with=CreatedAt UpdatedAt Name Image RegistryHost LastUsedAt
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=UpdatedAt Name Image RegistryHost Architecture LastUsedAt,excluded_with=UpdatedAt Name Image RegistryHost Architecture LastUsedAt
+        image:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt UpdatedAt Name RegistryHost Architecture LastUsedAt,excluded_with=CreatedAt UpdatedAt Name RegistryHost Architecture LastUsedAt
+        last_used_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt UpdatedAt Name Image RegistryHost Architecture,excluded_with=CreatedAt UpdatedAt Name Image RegistryHost Architecture
+        name:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt UpdatedAt Image RegistryHost Architecture LastUsedAt,excluded_with=CreatedAt UpdatedAt Image RegistryHost Architecture LastUsedAt
+        registry_host:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt UpdatedAt Name Image Architecture LastUsedAt,excluded_with=CreatedAt UpdatedAt Name Image Architecture LastUsedAt
+        updated_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt Name Image RegistryHost Architecture LastUsedAt,excluded_with=CreatedAt Name Image RegistryHost Architecture LastUsedAt
+      type: object
+    ImagePage:
+      description: One page of images.
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/Image'
+          type: array
+        total_count:
+          description: Number of images that match the filter, not only those of the page.
+          type: integer
+      required:
+        - items
+        - total_count
+      type: object
+    ImageResourceLimit:
+      description: The limit of one resource slot of an image.
+      properties:
+        max:
+          description: The maximum a session takes, a decimal number. null where there is none.
+          nullable: true
+          type: string
+        min:
+          description: The minimum a session takes, a decimal number. null where there is none.
+          nullable: true
+          type: string
+        slot_name:
+          description: Name of the resource slot, such as cpu.
+          type: string
+      required:
+        - slot_name
+      type: object
+    ImageState:
+      description: 'The state of an image: ready (kept), deleted (soft deleted, restorable) or purging (cleanup in progress, set by the worker; the image is gone when node returns nothing).'
+      enum:
+        - ready
+        - deleted
+        - purging
+      type: string
+    ImageStateEnumFilter:
+      description: 'Filter for ImageState: equals, in, not_equals and not_in. The operators that are set apply together.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/ImageState'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/ImageState'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          $ref: '#/components/schemas/ImageState'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/ImageState'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
+    ImageType:
+      description: The type category of an image.
+      enum:
+        - compute
+        - system
+        - service
+      type: string
+    ImageTypeEnumFilter:
+      description: 'Filter for ImageType: equals, in, not_equals and not_in. The operators that are set apply together.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/ImageType'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/ImageType'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          $ref: '#/components/schemas/ImageType'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/ImageType'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
     IntFilter:
       description: Filter for integer fields supporting equality and comparison operations.
       properties:
@@ -1279,6 +1614,22 @@ components:
             - scope
           type: object
       description: The scope, the filter, the order and the page of the scoped project search. The page arguments are those of PageInput.
+    SearchImagesOfProjectInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/ImageFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+              items:
+                $ref: '#/components/schemas/ImageOrderBy'
+              minItems: 1
+              type: array
+              x-oapi-codegen-extra-tags:
+                validate: omitnil,min=1,dive
+          type: object
+      description: The filter, the order and the page of the search of the images a project may use. The page arguments are those of PageInput.
     StringFilter:
       description: |-
         Comprehensive string field filter supporting multiple match operations.
@@ -1881,6 +2232,50 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: The request conflicts with the state of the row.
       summary: Soft delete a project. The request sets state to DELETED. A personal project and a project whose purge is requested or under way answer a conflict.
+      tags:
+        - projects
+  /v2/projects/{project_id}/images/search:
+    post:
+      operationId: searchImagesOfProject
+      parameters:
+        - in: path
+          name: project_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchImagesOfProjectInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImagePage'
+          description: A page of the images the project may use.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+      summary: 'Search the images a project may use: the images of the public container registry namespaces and of the namespaces related to the project and to its domain. Without a condition on `state`, only the ready images are returned. The caller needs the read permission of the project and no permission on the namespaces.'
       tags:
         - projects
   /v2/projects/{project_id}/purge:

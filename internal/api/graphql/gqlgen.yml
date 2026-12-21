@@ -388,6 +388,8 @@ models:
         resolver: true
       deployments:
         resolver: true
+      images:
+        resolver: true
       idleCheckers:
         resolver: true
       modelCards:

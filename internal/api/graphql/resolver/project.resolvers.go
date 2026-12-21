@@ -217,6 +217,22 @@ func (r *projectResolver) ResourceGroups(ctx context.Context, obj *gen.Project, 
 	return r.projectResourceGroups(ctx, obj.EntityID, filter, orderBy, limit, offset)
 }
 
+// Images is the resolver for the images field.
+func (r *projectResolver) Images(ctx context.Context, obj *gen.Project, filter *gen.ImageFilter, orderBy []*gen.ImageOrderBy, limit *int, offset *int) (*gen.ImagePage, error) {
+	in, err := imageSearchInput(ctx, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		in.Filter = plainImageFilter(*filter)
+	}
+	res, err := r.Resolver.Images.SearchOfProject(ctx, projectID(obj.EntityID), in)
+	if err != nil {
+		return nil, err
+	}
+	return imagePage(res), nil
+}
+
 // Deployments is the resolver for the deployments field.
 func (r *projectResolver) Deployments(ctx context.Context, obj *gen.Project, filter *gen.DeploymentFilter, orderBy []*gen.DeploymentOrderBy, limit *int, offset *int) (*gen.DeploymentPage, error) {
 	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()

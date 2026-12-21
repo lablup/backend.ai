@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/image"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/domain/project"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
@@ -123,6 +124,58 @@ func (r publicSearchRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Grante
 	}
 	q.Where = search.And(q.Where, search.In(schema.ImagesNamespaceID, namespaces), personalCond(ctx))
 	return r.s.run(ctx, tx, q, nil)
+}
+
+// SearchOfProject searches the images a project may use: the images of the public namespaces
+// and of the namespaces related to the project and to its domain. The permission is the READ of
+// the project; the namespaces are not asked, so the images of a namespace the caller may not
+// read are returned. A filter with no state condition returns the ready images only, and a
+// customized image only to the user who made it (a superadmin and a monitor read them all).
+// It reads from the standby when the standby replayed the write positions of the request and
+// records no audit entry.
+func (s *Store) SearchOfProject(ctx context.Context, id entity.ProjectID, in image.SearchInput) (query.Result[image.Image], error) {
+	return pipeline.Read(ctx, s.std.Pipeline, projectSearchRead{s: s, project: id, in: in})
+}
+
+// projectSearchRead is the read of SearchOfProject.
+type projectSearchRead struct {
+	s       *Store
+	project entity.ProjectID
+	in      image.SearchInput
+}
+
+func (r projectSearchRead) Requirement() rbac.Requirement {
+	return rbac.SingleRequirement{Op: project.SearchImagesOperation(), ID: r.project.Runtime()}
+}
+
+func (projectSearchRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
+
+func (r projectSearchRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (query.Result[image.Image], error) {
+	q, err := r.s.searchQuery(r.in)
+	if err != nil {
+		return query.Result[image.Image]{}, err
+	}
+	q.Where = search.And(q.Where, projectNamespaceCond(r.project), personalCond(ctx))
+	return r.s.run(ctx, tx, q, nil)
+}
+
+// projectNamespaceCond is the condition that the namespace of an image is public, related to
+// the project or related to the domain of the project.
+func projectNamespaceCond(id entity.ProjectID) search.Cond {
+	return search.Or(
+		search.Reach([]search.Link{{
+			Child: schema.ContainerRegistryNamespacesID, Parent: schema.ImagesNamespaceID,
+			Where: search.Eq(schema.ContainerRegistryNamespacesIsGlobal, true),
+		}}, search.Cond{}),
+		search.Reach([]search.Link{{
+			Child: schema.ProjectContainerRegistryRelationsNamespaceID, Parent: schema.ImagesNamespaceID,
+			Where: search.Eq(schema.ProjectContainerRegistryRelationsProjectID, id),
+		}}, search.Cond{}),
+		search.Reach([]search.Link{
+			{Child: schema.DomainContainerRegistryRelationsNamespaceID, Parent: schema.ImagesNamespaceID},
+			{Child: schema.ProjectsDomainID, Parent: schema.DomainContainerRegistryRelationsDomainID, Where: search.Eq(schema.ProjectsID, id)},
+		}, search.Cond{}),
+	)
 }
 
 // run runs a search of images (in the scopes, or global when there are none) and reads the
