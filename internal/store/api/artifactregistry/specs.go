@@ -37,14 +37,14 @@ func (s *Store) checkCredential(ctx context.Context, tx pgx.Tx, c credentialChec
 	if id == nil {
 		return artifactregistry.CheckCredential(op, typ, ext.Spec, nil)
 	}
-	row, err := s.q.GetCredentialType(ctx, tx, *id)
+	cred, err := s.q.GetCredentialType(ctx, tx, *id)
 	if err != nil {
 		return db.TranslateError(err, entity.CredentialKind{}.Type(), op)
 	}
-	if err := credential.CheckCredentialLinkable(op, lifecycle.State(row.State), lifecycle.DesiredState(row.DesiredState.String)); err != nil {
+	if err := credential.CheckCredentialLinkable(op, lifecycle.State(cred.State), lifecycle.DesiredState(cred.DesiredState.String)); err != nil {
 		return err
 	}
-	return artifactregistry.CheckCredential(op, typ, ext.Spec, &row.Type)
+	return artifactregistry.CheckCredential(op, typ, ext.Spec, &cred.Type)
 }
 
 // createSpec is the row.EntityCreator of a registry: the row, the node and the global scope
