@@ -225,8 +225,9 @@ type readableSearch struct {
 
 func (readableSearch) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
-// candidatePage is the number of registries one statement reads when the candidates are listed.
-const candidatePage = 1000
+// candidatePage is the number of registries one statement reads when the candidates are listed:
+// the page limit of the search.
+const candidatePage = search.DefaultMaxLimit
 
 // Candidates are the ids of the registries that match the filter, page by page. The set is the
 // registries of the filter, not the page of the answer: the gate decides them all.
@@ -257,9 +258,7 @@ func (r readableSearch) Read(ctx context.Context, tx pgx.Tx, readable pipeline.R
 		return query.Result[artifactregistry.Registry]{}, err
 	}
 	if !readable.All {
-		if len(readable.IDs) == 0 {
-			return query.Result[artifactregistry.Registry]{Items: []artifactregistry.Registry{}}, nil
-		}
+		// No readable id matches no row, and the search still checks the page.
 		ids := make([]entity.ArtifactRegistryID, len(readable.IDs))
 		for i, id := range readable.IDs {
 			ids[i] = entity.NewID[entity.ArtifactRegistryKind](id.UUID)

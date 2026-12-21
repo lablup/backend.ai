@@ -460,6 +460,12 @@ func TestSearchReadableKeepsTheRegistriesTheCallerMayRead(t *testing.T) {
 	if got := names(search(e.user, artifactregistry.SearchInput{Filter: artifactregistry.Filter{Type: &query.StringFilter{Equals: &other}}})); len(got) != 0 {
 		t.Errorf("the type filter reservoir got %v, want none", got)
 	}
+	tooMany := 101
+	if _, err := e.store.SearchReadable(userCtx(rbac.User), artifactregistry.SearchInput{Page: query.Page{Limit: &tooMany}}); err == nil {
+		t.Error("a page over the maximum is invalid input, also for a caller that may read none")
+	} else if k, _ := errcode.KindOf(err); k != errcode.InvalidInput {
+		t.Errorf("a page over the maximum: kind = %v, want InvalidInput", k)
+	}
 	one := 1
 	page := search(e.user, artifactregistry.SearchInput{Page: query.Page{Limit: &one}})
 	if len(page.Items) != 1 || page.Total != 2 {
