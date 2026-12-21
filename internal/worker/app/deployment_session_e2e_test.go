@@ -6,20 +6,30 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 	workersession "github.com/lablup/backend.ai/internal/store/worker/session"
 )
 
 // realSessions sets what the creation of a replica session reads for the deployment: the
-// relations of the resource group, a ready image and the cpu and mem of the revision.
+// relations of the resource group, the enrolment of the owner in the project (a share capped to
+// the READ, as the member list makes it), a ready image and the cpu and mem of the revision.
 func (h *harness) realSessions(revision uuid.UUID) {
 	h.t.Helper()
 	h.exec(`INSERT INTO project_resource_group_relations (project_id, resource_group_id) VALUES ($1, $2)`, h.proj, h.rg)
 	h.exec(`INSERT INTO domain_resource_group_relations (domain_id, resource_group_id) VALUES ($1, $2)`, h.domain, h.rg)
+	err := pgx.BeginFunc(h.ctx, h.pool, func(tx pgx.Tx) error {
+		return graph.New().ResetShare(h.ctx, tx, graph.Link{Scope: entity.NewID[entity.ProjectKind](h.proj).Runtime(), Entity: entity.NewID[entity.UserKind](h.owner).Runtime()}, rbac.PermissionRead)
+	})
+	if err != nil {
+		h.t.Fatal(err)
+	}
 	image := h.scan(`WITH r AS (INSERT INTO container_registries (registry_name, url, type) VALUES ('r'||gen_random_uuid()::text, 'https://r.example.com', 'docker') RETURNING id),
 		n AS (INSERT INTO container_registry_namespaces (registry_id, namespace) SELECT id, 'lib' FROM r RETURNING id)
 		INSERT INTO images (name, registry, project, image, tag, namespace_id, architecture, config_digest, size_bytes, type, labels)
