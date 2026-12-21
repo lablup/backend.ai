@@ -8,10 +8,6 @@ SELECT id, name, type, url, settings, credential_id, created_at, updated_at
 FROM artifact_registries
 WHERE id = @id;
 
--- name: ListArtifactRegistryIDs :many
-SELECT id
-FROM artifact_registries;
-
 -- name: LockArtifactRegistry :one
 SELECT id, name, type, url, settings, credential_id, created_at, updated_at
 FROM artifact_registries

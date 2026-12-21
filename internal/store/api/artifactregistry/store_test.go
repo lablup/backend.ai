@@ -465,6 +465,12 @@ func TestSearchReadableKeepsTheRegistriesTheCallerMayRead(t *testing.T) {
 	if len(page.Items) != 1 || page.Total != 2 {
 		t.Errorf("a page of one got %d items (total %d), want 1 of 2", len(page.Items), page.Total)
 	}
+	byName := []query.Order[artifactregistry.OrderField]{{Field: artifactregistry.OrderName, Direction: query.Asc}}
+	offset := 1
+	next := search(e.user, artifactregistry.SearchInput{Order: byName, Page: query.Page{Limit: &one, Offset: &offset}})
+	if got := names(next); !slices.Equal(got, []string{"readable-c"}) || next.Total != 2 {
+		t.Errorf("by name, limit 1, offset 1 got %v (total %d), want readable-c of 2", got, next.Total)
+	}
 	for _, role := range []rbac.SystemRole{rbac.Superadmin, rbac.Monitor} {
 		if got := names(search(userCtx(role), artifactregistry.SearchInput{})); len(got) != 3 {
 			t.Errorf("role %v got %v, want every registry", role, got)

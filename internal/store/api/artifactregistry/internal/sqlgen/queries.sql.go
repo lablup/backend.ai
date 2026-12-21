@@ -208,31 +208,6 @@ func (q *Queries) HasActiveScan(ctx context.Context, db DBTX, artifactRegistryID
 	return active, err
 }
 
-const listArtifactRegistryIDs = `-- name: ListArtifactRegistryIDs :many
-SELECT id
-FROM artifact_registries
-`
-
-func (q *Queries) ListArtifactRegistryIDs(ctx context.Context, db DBTX) ([]entity.ArtifactRegistryID, error) {
-	rows, err := db.Query(ctx, listArtifactRegistryIDs)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []entity.ArtifactRegistryID{}
-	for rows.Next() {
-		var id entity.ArtifactRegistryID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listScanOwners = `-- name: ListScanOwners :many
 SELECT id, artifact_registry_id
 FROM artifact_registry_scans

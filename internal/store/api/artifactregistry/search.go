@@ -225,17 +225,30 @@ type readableSearch struct {
 
 func (readableSearch) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
-// Candidates are the ids of every registry; the registries are few.
+// candidatePage is the number of registries one statement reads when the candidates are listed.
+const candidatePage = 1000
+
+// Candidates are the ids of the registries that match the filter, page by page. The set is the
+// registries of the filter, not the page of the answer: the gate decides them all.
 func (r readableSearch) Candidates(ctx context.Context, tx pgx.Tx) ([]entity.RuntimeID, error) {
-	ids, err := r.s.q.ListArtifactRegistryIDs(ctx, tx)
-	if err != nil {
-		return nil, err
+	var out []entity.RuntimeID
+	limit := candidatePage
+	for {
+		offset := len(out)
+		res, err := r.s.searcher.Global(ctx, tx, search.Query{
+			Where: r.s.filterCond(r.in.Filter), Page: query.Page{Limit: &limit, Offset: &offset},
+			Columns: registryColumns(), Skip: query.Skip{Total: true},
+		})
+		if err != nil {
+			return nil, db.TranslateError(err, artifactregistry.Type(), errcode.Search)
+		}
+		for _, v := range res.Items {
+			out = append(out, v.ID.Runtime())
+		}
+		if len(res.Items) < limit {
+			return out, nil
+		}
 	}
-	out := make([]entity.RuntimeID, len(ids))
-	for i, id := range ids {
-		out[i] = id.Runtime()
-	}
-	return out, nil
 }
 
 func (r readableSearch) Read(ctx context.Context, tx pgx.Tx, readable pipeline.Readable) (query.Result[artifactregistry.Registry], error) {

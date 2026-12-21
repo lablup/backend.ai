@@ -152,8 +152,8 @@ func (h *Handler) AdminSearchArtifactRegistries(ctx context.Context, req gen.Adm
 	return gen.AdminSearchArtifactRegistries200JSONResponse(out), nil
 }
 
-// SearchReadableArtifactRegistries reads one page of the artifact registries the caller may read.
-func (h *Handler) SearchReadableArtifactRegistries(ctx context.Context, req gen.SearchReadableArtifactRegistriesRequestObject) (gen.SearchReadableArtifactRegistriesResponseObject, error) {
+// ReadableSearchArtifactRegistries reads one page of the artifact registries the caller may read.
+func (h *Handler) ReadableSearchArtifactRegistries(ctx context.Context, req gen.ReadableSearchArtifactRegistriesRequestObject) (gen.ReadableSearchArtifactRegistriesResponseObject, error) {
 	var in artifactregistry.SearchInput
 	if b := req.Body; b != nil {
 		page, err := pageinput.Args{Limit: b.Limit, Offset: b.Offset}.Page()
@@ -180,7 +180,7 @@ func (h *Handler) SearchReadableArtifactRegistries(ctx context.Context, req gen.
 	for _, v := range res.Items {
 		out.Items = append(out.Items, response(v))
 	}
-	return gen.SearchReadableArtifactRegistries200JSONResponse(out), nil
+	return gen.ReadableSearchArtifactRegistries200JSONResponse(out), nil
 }
 
 // ListArtifactRegistryTypes lists the entity extensions of the artifact registry.

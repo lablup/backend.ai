@@ -738,6 +738,21 @@ type ProblemData struct {
 	Errors *[]FieldError `json:"errors,omitempty"`
 }
 
+// ReadableSearchArtifactRegistriesInput The filter, order and page of the search of the readable artifact registries. The filter is ArtifactRegistryFilter, so type selects the registry type. The page arguments are those of PageInput.
+type ReadableSearchArtifactRegistriesInput struct {
+	// Filter Filter on the fields of an artifact registry. The conditions that are set apply together.
+	Filter *ArtifactRegistryFilter `json:"filter,omitempty"`
+
+	// Limit The number of rows of the page.
+	Limit *int `json:"limit,omitempty"`
+
+	// Offset The number of rows to skip.
+	Offset *int `json:"offset,omitempty"`
+
+	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+	OrderBy *[]ArtifactRegistryOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
+}
+
 // ScanArtifactRegistryInput Input for requesting a scan of an artifact registry. Give search or models, not both.
 type ScanArtifactRegistryInput struct {
 	// ArtifactType The type of an artifact: model, package or image.
@@ -754,21 +769,6 @@ type ScanArtifactRegistryInput struct {
 
 	// SortKey The key a scan sorts the models of the registry by.
 	SortKey *ArtifactScanSortKey `json:"sort_key,omitempty"`
-}
-
-// SearchReadableArtifactRegistriesInput The filter, order and page of the search of the readable artifact registries. The filter is ArtifactRegistryFilter, so type selects the registry type. The page arguments are those of PageInput.
-type SearchReadableArtifactRegistriesInput struct {
-	// Filter Filter on the fields of an artifact registry. The conditions that are set apply together.
-	Filter *ArtifactRegistryFilter `json:"filter,omitempty"`
-
-	// Limit The number of rows of the page.
-	Limit *int `json:"limit,omitempty"`
-
-	// Offset The number of rows to skip.
-	Offset *int `json:"offset,omitempty"`
-
-	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
-	OrderBy *[]ArtifactRegistryOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
 }
 
 // StringFilter Comprehensive string field filter supporting multiple match operations.
@@ -888,11 +888,11 @@ type PartialBulkPurgeArtifactRegistryJSONRequestBody = PartialBulkPurgeArtifactR
 // PartialBulkUpdateArtifactRegistryJSONRequestBody defines body for PartialBulkUpdateArtifactRegistry for application/json ContentType.
 type PartialBulkUpdateArtifactRegistryJSONRequestBody = PartialBulkUpdateArtifactRegistryInput
 
+// ReadableSearchArtifactRegistriesJSONRequestBody defines body for ReadableSearchArtifactRegistries for application/json ContentType.
+type ReadableSearchArtifactRegistriesJSONRequestBody = ReadableSearchArtifactRegistriesInput
+
 // AdminSearchArtifactRegistriesJSONRequestBody defines body for AdminSearchArtifactRegistries for application/json ContentType.
 type AdminSearchArtifactRegistriesJSONRequestBody = AdminSearchArtifactRegistriesInput
-
-// SearchReadableArtifactRegistriesJSONRequestBody defines body for SearchReadableArtifactRegistries for application/json ContentType.
-type SearchReadableArtifactRegistriesJSONRequestBody = SearchReadableArtifactRegistriesInput
 
 // UpdateArtifactRegistryJSONRequestBody defines body for UpdateArtifactRegistry for application/json ContentType.
 type UpdateArtifactRegistryJSONRequestBody = UpdateArtifactRegistryInput
@@ -917,12 +917,12 @@ type ServerInterface interface {
 	// PartialBulkUpdateArtifactRegistry Update several artifact registries. Each item is answered for separately.
 	// (POST /v2/artifact-registries/partial-bulk-update)
 	PartialBulkUpdateArtifactRegistry(w http.ResponseWriter, r *http.Request)
+	// ReadableSearchArtifactRegistries Search the artifact registries the caller may read. A superadmin and a monitor read every registry; any other caller reads the registries it holds the read permission on, and with none the page is empty. With no limit the page has 10 registries.
+	// (POST /v2/artifact-registries/readable/search)
+	ReadableSearchArtifactRegistries(w http.ResponseWriter, r *http.Request)
 	// AdminSearchArtifactRegistries Search artifact registries (a superadmin or a monitor). With no limit the page has 10 registries.
 	// (POST /v2/artifact-registries/search)
 	AdminSearchArtifactRegistries(w http.ResponseWriter, r *http.Request)
-	// SearchReadableArtifactRegistries Search the artifact registries the caller may read. A superadmin and a monitor read every registry; any other caller reads the registries it holds the read permission on, and with none the page is empty. With no limit the page has 10 registries.
-	// (POST /v2/artifact-registries/search-readable)
-	SearchReadableArtifactRegistries(w http.ResponseWriter, r *http.Request)
 	// ListArtifactRegistryTypes List the entity extensions of the artifact registry. A disabled one is shown to a superadmin and a monitor only.
 	// (GET /v2/artifact-registries/types)
 	ListArtifactRegistryTypes(w http.ResponseWriter, r *http.Request)
@@ -1011,11 +1011,11 @@ func (siw *ServerInterfaceWrapper) PartialBulkUpdateArtifactRegistry(w http.Resp
 	handler.ServeHTTP(w, r)
 }
 
-// AdminSearchArtifactRegistries operation middleware
-func (siw *ServerInterfaceWrapper) AdminSearchArtifactRegistries(w http.ResponseWriter, r *http.Request) {
+// ReadableSearchArtifactRegistries operation middleware
+func (siw *ServerInterfaceWrapper) ReadableSearchArtifactRegistries(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.AdminSearchArtifactRegistries(w, r)
+		siw.Handler.ReadableSearchArtifactRegistries(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1025,11 +1025,11 @@ func (siw *ServerInterfaceWrapper) AdminSearchArtifactRegistries(w http.Response
 	handler.ServeHTTP(w, r)
 }
 
-// SearchReadableArtifactRegistries operation middleware
-func (siw *ServerInterfaceWrapper) SearchReadableArtifactRegistries(w http.ResponseWriter, r *http.Request) {
+// AdminSearchArtifactRegistries operation middleware
+func (siw *ServerInterfaceWrapper) AdminSearchArtifactRegistries(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.SearchReadableArtifactRegistries(w, r)
+		siw.Handler.AdminSearchArtifactRegistries(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1338,8 +1338,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/artifact-registries/aggregate", wrapper.AdminAggregateArtifactRegistries)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/artifact-registries/partial-bulk-purge", wrapper.PartialBulkPurgeArtifactRegistry)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/artifact-registries/partial-bulk-update", wrapper.PartialBulkUpdateArtifactRegistry)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/artifact-registries/readable/search", wrapper.ReadableSearchArtifactRegistries)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/artifact-registries/search", wrapper.AdminSearchArtifactRegistries)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/artifact-registries/search-readable", wrapper.SearchReadableArtifactRegistries)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/artifact-registries/types", wrapper.ListArtifactRegistryTypes)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/artifact-registry-scans/{scan_id}", wrapper.GetArtifactRegistryScan)
 
@@ -1546,6 +1546,42 @@ func (response PartialBulkUpdateArtifactRegistry400ApplicationProblemPlusJSONRes
 	return err
 }
 
+type ReadableSearchArtifactRegistriesRequestObject struct {
+	Body *ReadableSearchArtifactRegistriesJSONRequestBody
+}
+
+type ReadableSearchArtifactRegistriesResponseObject interface {
+	VisitReadableSearchArtifactRegistriesResponse(w http.ResponseWriter) error
+}
+
+type ReadableSearchArtifactRegistries200JSONResponse ArtifactRegistryPage
+
+func (response ReadableSearchArtifactRegistries200JSONResponse) VisitReadableSearchArtifactRegistriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReadableSearchArtifactRegistries400ApplicationProblemPlusJSONResponse Problem
+
+func (response ReadableSearchArtifactRegistries400ApplicationProblemPlusJSONResponse) VisitReadableSearchArtifactRegistriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type AdminSearchArtifactRegistriesRequestObject struct {
 	Body *AdminSearchArtifactRegistriesJSONRequestBody
 }
@@ -1592,42 +1628,6 @@ func (response AdminSearchArtifactRegistries403ApplicationProblemPlusJSONRespons
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type SearchReadableArtifactRegistriesRequestObject struct {
-	Body *SearchReadableArtifactRegistriesJSONRequestBody
-}
-
-type SearchReadableArtifactRegistriesResponseObject interface {
-	VisitSearchReadableArtifactRegistriesResponse(w http.ResponseWriter) error
-}
-
-type SearchReadableArtifactRegistries200JSONResponse ArtifactRegistryPage
-
-func (response SearchReadableArtifactRegistries200JSONResponse) VisitSearchReadableArtifactRegistriesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type SearchReadableArtifactRegistries400ApplicationProblemPlusJSONResponse Problem
-
-func (response SearchReadableArtifactRegistries400ApplicationProblemPlusJSONResponse) VisitSearchReadableArtifactRegistriesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -2068,12 +2068,12 @@ type StrictServerInterface interface {
 	// PartialBulkUpdateArtifactRegistry Update several artifact registries. Each item is answered for separately.
 	// (POST /v2/artifact-registries/partial-bulk-update)
 	PartialBulkUpdateArtifactRegistry(ctx context.Context, request PartialBulkUpdateArtifactRegistryRequestObject) (PartialBulkUpdateArtifactRegistryResponseObject, error)
+	// ReadableSearchArtifactRegistries Search the artifact registries the caller may read. A superadmin and a monitor read every registry; any other caller reads the registries it holds the read permission on, and with none the page is empty. With no limit the page has 10 registries.
+	// (POST /v2/artifact-registries/readable/search)
+	ReadableSearchArtifactRegistries(ctx context.Context, request ReadableSearchArtifactRegistriesRequestObject) (ReadableSearchArtifactRegistriesResponseObject, error)
 	// AdminSearchArtifactRegistries Search artifact registries (a superadmin or a monitor). With no limit the page has 10 registries.
 	// (POST /v2/artifact-registries/search)
 	AdminSearchArtifactRegistries(ctx context.Context, request AdminSearchArtifactRegistriesRequestObject) (AdminSearchArtifactRegistriesResponseObject, error)
-	// SearchReadableArtifactRegistries Search the artifact registries the caller may read. A superadmin and a monitor read every registry; any other caller reads the registries it holds the read permission on, and with none the page is empty. With no limit the page has 10 registries.
-	// (POST /v2/artifact-registries/search-readable)
-	SearchReadableArtifactRegistries(ctx context.Context, request SearchReadableArtifactRegistriesRequestObject) (SearchReadableArtifactRegistriesResponseObject, error)
 	// ListArtifactRegistryTypes List the entity extensions of the artifact registry. A disabled one is shown to a superadmin and a monitor only.
 	// (GET /v2/artifact-registries/types)
 	ListArtifactRegistryTypes(ctx context.Context, request ListArtifactRegistryTypesRequestObject) (ListArtifactRegistryTypesResponseObject, error)
@@ -2263,6 +2263,37 @@ func (sh *strictHandler) PartialBulkUpdateArtifactRegistry(w http.ResponseWriter
 	}
 }
 
+// ReadableSearchArtifactRegistries operation middleware
+func (sh *strictHandler) ReadableSearchArtifactRegistries(w http.ResponseWriter, r *http.Request) {
+	var request ReadableSearchArtifactRegistriesRequestObject
+
+	var body ReadableSearchArtifactRegistriesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReadableSearchArtifactRegistries(ctx, request.(ReadableSearchArtifactRegistriesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReadableSearchArtifactRegistries")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReadableSearchArtifactRegistriesResponseObject); ok {
+		if err := validResponse.VisitReadableSearchArtifactRegistriesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // AdminSearchArtifactRegistries operation middleware
 func (sh *strictHandler) AdminSearchArtifactRegistries(w http.ResponseWriter, r *http.Request) {
 	var request AdminSearchArtifactRegistriesRequestObject
@@ -2287,37 +2318,6 @@ func (sh *strictHandler) AdminSearchArtifactRegistries(w http.ResponseWriter, r 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AdminSearchArtifactRegistriesResponseObject); ok {
 		if err := validResponse.VisitAdminSearchArtifactRegistriesResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// SearchReadableArtifactRegistries operation middleware
-func (sh *strictHandler) SearchReadableArtifactRegistries(w http.ResponseWriter, r *http.Request) {
-	var request SearchReadableArtifactRegistriesRequestObject
-
-	var body SearchReadableArtifactRegistriesJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.SearchReadableArtifactRegistries(ctx, request.(SearchReadableArtifactRegistriesRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "SearchReadableArtifactRegistries")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(SearchReadableArtifactRegistriesResponseObject); ok {
-		if err := validResponse.VisitSearchReadableArtifactRegistriesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

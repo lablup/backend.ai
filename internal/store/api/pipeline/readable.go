@@ -14,7 +14,9 @@ import (
 type ReadableReader[T any] interface {
 	ReadTarget() db.ReadTarget
 	// Candidates returns the entities the search may return. It is not called for an acting
-	// user that passes every decision.
+	// user that passes every decision. The set must be bounded: the gate decides every one.
+	// For a large table list the ids page by page (project/readable.go idSearcher), and narrow
+	// them with the filter of the search when it can.
 	Candidates(ctx context.Context, tx pgx.Tx) ([]entity.RuntimeID, error)
 	// Read answers the search from the rows in readable. With no readable entity it is
 	// still called, and answers an empty page.
@@ -28,7 +30,7 @@ type ReadableReader[T any] interface {
 func ReadReadable[T any](ctx context.Context, env Env, op rbac.BulkOp, r ReadableReader[T]) (T, error) {
 	c := &call{env: env, op: op.Operation}
 	body := &readableRead[T]{r: r, op: op}
-	steps := chain{readCaller{}, guard{}, readTx{target: r.ReadTarget()}, body}
+	steps := chain{readCaller{}, readTx{target: r.ReadTarget()}, body}
 	var zero T
 	if err := steps.run(ctx, c); err != nil {
 		return zero, err

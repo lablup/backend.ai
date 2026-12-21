@@ -571,7 +571,7 @@ components:
                 validate: omitnil,min=1,dive
           type: object
       description: The filter, order and page of the artifact registry search. The page arguments are those of PageInput.
-    SearchReadableArtifactRegistriesInput:
+    ReadableSearchArtifactRegistriesInput:
       allOf:
         - '$ref': '#/components/schemas/PageInput'
         - properties:
@@ -662,9 +662,9 @@ paths:
               schema:
                 '$ref': '#/components/schemas/Problem'
           description: The caller is neither a superadmin nor a monitor.
-  /v2/artifact-registries/search-readable:
+  /v2/artifact-registries/readable/search:
     post:
-      operationId: searchReadableArtifactRegistries
+      operationId: readableSearchArtifactRegistries
       summary: Search the artifact registries the caller may read. A superadmin and a monitor read every registry; any other caller reads the registries it holds the read permission on, and with none the page is empty. With no limit the page has 10 registries.
       tags:
         - artifact-registries
@@ -672,7 +672,7 @@ paths:
         content:
           application/json:
             schema:
-              '$ref': '#/components/schemas/SearchReadableArtifactRegistriesInput'
+              '$ref': '#/components/schemas/ReadableSearchArtifactRegistriesInput'
         required: true
       responses:
         '200':

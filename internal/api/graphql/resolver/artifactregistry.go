@@ -176,9 +176,11 @@ func artifactRegistryOrders(keys []*gen.ArtifactRegistryOrderBy) []query.Order[a
 
 // adminArtifactRegistryFilter converts the filter of the search.
 func adminArtifactRegistryFilter(f gen.AdminArtifactRegistryFilter) (artifactregistry.Filter, error) {
-	var out artifactregistry.Filter
-	var err error
-	if out.Settings, err = artifactRegistrySettingsConds(f.Settings, artifactapi.RegistryInvalidFilter); err != nil {
+	out, err := readableArtifactRegistryFilter(gen.ArtifactRegistryFilter{
+		EntityID: f.EntityID, Name: f.Name, Type: f.Type, URL: f.URL, Settings: f.Settings,
+		CredentialID: f.CredentialID, CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt,
+	})
+	if err != nil {
 		return out, err
 	}
 	if r := f.Artifacts; r != nil {
@@ -186,9 +188,6 @@ func adminArtifactRegistryFilter(f gen.AdminArtifactRegistryFilter) (artifactreg
 			return registryArtifactFilter(nestedArtifactFilter(v)), nil
 		})
 	}
-	out.Name, out.URL, out.Type = stringFilter(f.Name), stringFilter(f.URL), stringFilter(f.Type)
-	out.EntityID, out.CredentialID = uuidFilter(f.EntityID), uuidFilter(f.CredentialID)
-	out.CreatedAt, out.UpdatedAt = timeFilter(f.CreatedAt), timeFilter(f.UpdatedAt)
 	out.Labels = entityLabelRelationFilter(f.Labels)
 	for _, n := range []struct {
 		dst  *[]artifactregistry.Filter
