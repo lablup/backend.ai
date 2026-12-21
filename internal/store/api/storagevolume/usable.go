@@ -63,13 +63,9 @@ func (r usableRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (qu
 			usable[m.VolumeID] = true
 		}
 	}
-	eqs := make([]search.Cond, len(r.ids))
-	for i, id := range r.ids {
-		eqs[i] = search.Eq(schema.StorageVolumesID, id)
-	}
 	n := len(r.ids)
 	res, err := r.s.searcher.Global(ctx, tx, search.Query{
-		Where: search.Or(eqs...), Page: query.Page{Limit: &n}, Columns: volumeColumns(), Skip: query.Skip{Total: true},
+		Where: search.In(schema.StorageVolumesID, r.ids), Page: query.Page{Limit: &n}, Columns: volumeColumns(), Skip: query.Skip{Total: true},
 	})
 	if err != nil {
 		return out, err
