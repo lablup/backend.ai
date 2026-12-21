@@ -42,7 +42,7 @@ v2 의 권한 타입이 scope 관리자를 `scope_admin` 으로 나타내고, en
 
 ![entity, field, 권한 타입의 구분](BEP-1102/fields.ko.svg)
 
-entity 목록(`entityTypes`)은 entity 패키지에 선언한 entity 종류만 담습니다. owner 가 있는 field 는 권한 타입이 없고 owner 의 비트로 판단하며, dangling field 는 READ 만 둡니다. entity 패키지는 dangling field 를 entity 종류와 구분해 선언하고, 테스트가 entity 목록과 권한 타입 목록을 그 선언에서 유도한 값과 맞춥니다.
+entity 목록(`entityTypes`)은 entity 패키지에 선언한 entity 종류만 담습니다. owner 가 있는 field 는 권한 타입이 없고 owner 의 비트로 판단하며, dangling field 는 READ 만 둡니다. entity 패키지는 dangling field 를 entity 종류와 구분해 선언하고, 권한 타입 목록은 entity 종류(`storage_backend_type` 제외), dangling field, 표의 권한 전용 타입으로 이루어지며 테스트가 이 선언과 맞춥니다.
 
 | 종류 | 분류 | 권한 타입 | 판단 |
 |---|---|---|---|
@@ -52,6 +52,7 @@ entity 목록(`entityTypes`)은 entity 패키지에 선언한 entity 종류만 �
 | `audit_log` | dangling field | READ | 후보 owner 의 비트 또는 global READ |
 | `transition_history` | dangling field | READ | 후보 owner 의 비트 또는 global READ |
 | `entity_extension` | field 도 entity 도 아님(global 연산) | 없음 | superadmin(목록 READ 는 monitor 도) |
+| `session_metric`, `agent_metric`, `scope_admin` | 권한 전용 타입(entity 도 field 도 아님) | READ(`scope_admin` 은 UPDATE) | 지표 읽기, 관리자 표식 |
 
 ### 권한 API 출력
 

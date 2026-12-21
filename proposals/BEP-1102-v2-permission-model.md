@@ -51,7 +51,7 @@ The v2 permission types represent a scope administrator as `scope_admin`, separa
 
 ![Entity, field and permission type](BEP-1102/fields.svg)
 
-The entity list (`entityTypes`) holds only the entity types declared in the entity package. A field with an owner has no permission type and is decided by the owner's bit, and a dangling field has READ only. The entity package declares a dangling field apart from an entity type, and a test matches the entity list and the permission type list to the values derived from that declaration.
+The entity list (`entityTypes`) holds only the entity types declared in the entity package. A field with an owner has no permission type and is decided by the owner's bit, and a dangling field has READ only. The entity package declares a dangling field apart from an entity type, and the permission type list is the entity types (without `storage_backend_type`), the dangling fields and the permission-only types of the table, which a test matches to these declarations.
 
 | Kind | Class | Permission type | Decision |
 |---|---|---|---|
@@ -61,6 +61,7 @@ The entity list (`entityTypes`) holds only the entity types declared in the enti
 | `audit_log` | Dangling field | READ | Bit of a candidate owner, or global READ |
 | `transition_history` | Dangling field | READ | Bit of a candidate owner, or global READ |
 | `entity_extension` | Neither field nor entity (global operation) | None | superadmin (monitor too for the list READ) |
+| `session_metric`, `agent_metric`, `scope_admin` | Permission-only types (neither entity nor field) | READ (`scope_admin`: UPDATE) | Metric reads, the administrator mark |
 
 ### The permission API output
 
