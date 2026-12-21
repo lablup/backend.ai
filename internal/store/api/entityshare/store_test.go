@@ -294,6 +294,43 @@ func TestMySearchFindsTheSharesOfTheSharerAndTheRecipient(t *testing.T) {
 	}
 }
 
+func TestTargetNameIsSetWithoutTheReadOfTheTarget(t *testing.T) {
+	f := newFixture(t)
+	created := f.offer(t, nil)
+	if created.TargetName == nil || *created.TargetName != "es-folder" {
+		t.Fatalf("Create TargetName = %v, want es-folder", created.TargetName)
+	}
+	if f.canRead(t, f.recipient) {
+		t.Fatal("the recipient reads the vfolder before it accepts")
+	}
+	res, err := f.store.MySearch(actorCtx(f.recipient, rbac.User), entityshare.MySearchInput{Sides: []entityshare.Side{entityshare.SideRecipient}})
+	if err != nil || len(res.Items) != 1 || res.Items[0].TargetName == nil || *res.Items[0].TargetName != "es-folder" {
+		t.Fatalf("recipient MySearch = %+v, %v; want the name es-folder", res, err)
+	}
+	res, err = f.store.MySearch(actorCtx(f.sharer, rbac.Superadmin), entityshare.MySearchInput{Sides: []entityshare.Side{entityshare.SideSharer}})
+	if err != nil || len(res.Items) != 1 || res.Items[0].TargetName == nil || *res.Items[0].TargetName != "es-folder" {
+		t.Fatalf("sharer MySearch = %+v, %v; want the name es-folder", res, err)
+	}
+	got, err := f.store.Get(actorCtx(f.sharer, rbac.Superadmin), created.ID)
+	if err != nil || got.TargetName == nil || *got.TargetName != "es-folder" {
+		t.Fatalf("Get = %+v, %v; want the name es-folder", got, err)
+	}
+	got, err = f.store.Accept(actorCtx(f.recipient, rbac.User), created.ID)
+	if err != nil || got.TargetName == nil || *got.TargetName != "es-folder" {
+		t.Fatalf("Accept = %+v, %v; want the name es-folder", got, err)
+	}
+}
+
+func TestTargetNameIsNilForADeletedTarget(t *testing.T) {
+	f := newFixture(t)
+	f.offer(t, nil)
+	exec(t, f.pool, `UPDATE vfolders SET state = 'deleted', deleted_at = now() WHERE id = $1`, f.vfolder.UUID)
+	res, err := f.store.MySearch(actorCtx(f.sharer, rbac.Superadmin), entityshare.MySearchInput{Sides: []entityshare.Side{entityshare.SideSharer}})
+	if err != nil || len(res.Items) != 1 || res.Items[0].TargetName != nil {
+		t.Fatalf("MySearch = %+v, %v; want a nil name", res, err)
+	}
+}
+
 func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 	f := newFixture(t)
 	spec, orders := entitysharestore.SpecOf(f.store)

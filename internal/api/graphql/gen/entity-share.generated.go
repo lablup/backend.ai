@@ -162,6 +162,29 @@ func (ec *executionContext) fieldContext_EntityShare_targetEntityId(_ context.Co
 	return graphql.NewScalarFieldContext("EntityShare", field, false, false, "UUID")
 }
 
+func (ec *executionContext) _EntityShare_targetName(ctx context.Context, field graphql.CollectedField, obj *EntityShare) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_EntityShare_targetName(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TargetName, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_EntityShare_targetName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("EntityShare", field, false, false, "String")
+}
+
 func (ec *executionContext) _EntityShare_sharerUserId(ctx context.Context, field graphql.CollectedField, obj *EntityShare) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -1211,6 +1234,11 @@ func (ec *executionContext) _EntityShare(ctx context.Context, sel ast.SelectionS
 		case "targetEntityId":
 			out.Values[i] = ec._EntityShare_targetEntityId(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "targetName":
+			out.Values[i] = ec._EntityShare_targetName(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "sharerUserId":

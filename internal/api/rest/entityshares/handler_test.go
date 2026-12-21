@@ -100,3 +100,13 @@ func TestMySearchKeepsTheSidesAndTheStatusFilter(t *testing.T) {
 		t.Fatalf("status filter = %+v", f)
 	}
 }
+
+func TestResponseKeepsTheTargetName(t *testing.T) {
+	name := "folder"
+	if got := response(entityshare.EntityShare{TargetName: &name}); got.TargetName == nil || *got.TargetName != name {
+		t.Fatalf("target_name = %v, want %q", got.TargetName, name)
+	}
+	if got := response(entityshare.EntityShare{}); got.TargetName != nil {
+		t.Fatalf("target_name = %v, want nil", got.TargetName)
+	}
+}

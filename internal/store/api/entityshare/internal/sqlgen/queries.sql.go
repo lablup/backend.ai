@@ -375,6 +375,164 @@ func (q *Queries) SelectProjectType(ctx context.Context, db DBTX, id entity.Proj
 	return type_, err
 }
 
+const selectTargetNames = `-- name: SelectTargetNames :many
+WITH pairs AS (
+    SELECT unnest($1::text[]) AS entity_type, unnest($2::uuid[]) AS entity_id
+)
+SELECT 'agent'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM agents t JOIN pairs p ON p.entity_type = 'agent' AND p.entity_id = t.id
+UNION ALL
+SELECT 'app_config_definition'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM app_config_definitions t JOIN pairs p ON p.entity_type = 'app_config_definition' AND p.entity_id = t.id
+UNION ALL
+SELECT 'artifact_registry'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM artifact_registries t JOIN pairs p ON p.entity_type = 'artifact_registry' AND p.entity_id = t.id
+UNION ALL
+SELECT 'artifact_storage'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM artifact_storages t JOIN pairs p ON p.entity_type = 'artifact_storage' AND p.entity_id = t.id
+UNION ALL
+SELECT 'artifact'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM artifacts t JOIN pairs p ON p.entity_type = 'artifact' AND p.entity_id = t.id
+WHERE t.deleted_at IS NULL
+UNION ALL
+SELECT 'credential'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM credentials t JOIN pairs p ON p.entity_type = 'credential' AND p.entity_id = t.id
+UNION ALL
+SELECT 'deployment_preset'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM deployment_revision_presets t JOIN pairs p ON p.entity_type = 'deployment_preset' AND p.entity_id = t.id
+UNION ALL
+SELECT 'deployment'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM deployments t JOIN pairs p ON p.entity_type = 'deployment' AND p.entity_id = t.id
+UNION ALL
+SELECT 'domain'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM domains t JOIN pairs p ON p.entity_type = 'domain' AND p.entity_id = t.id
+WHERE t.deleted_at IS NULL
+UNION ALL
+SELECT 'execution_environment'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM execution_environments t JOIN pairs p ON p.entity_type = 'execution_environment' AND p.entity_id = t.id
+UNION ALL
+SELECT 'idle_checker'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM idle_checkers t JOIN pairs p ON p.entity_type = 'idle_checker' AND p.entity_id = t.id
+UNION ALL
+SELECT 'image'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM images t JOIN pairs p ON p.entity_type = 'image' AND p.entity_id = t.id
+WHERE t.deleted_at IS NULL
+UNION ALL
+SELECT 'login_client_type'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM login_client_types t JOIN pairs p ON p.entity_type = 'login_client_type' AND p.entity_id = t.id
+UNION ALL
+SELECT 'metric_preset_category'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM metric_preset_categories t JOIN pairs p ON p.entity_type = 'metric_preset_category' AND p.entity_id = t.id
+UNION ALL
+SELECT 'metric_preset'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM metric_presets t JOIN pairs p ON p.entity_type = 'metric_preset' AND p.entity_id = t.id
+UNION ALL
+SELECT 'model_card'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM model_cards t JOIN pairs p ON p.entity_type = 'model_card' AND p.entity_id = t.id
+UNION ALL
+SELECT 'network'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM networks t JOIN pairs p ON p.entity_type = 'network' AND p.entity_id = t.id
+UNION ALL
+SELECT 'notification_channel'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM notification_channels t JOIN pairs p ON p.entity_type = 'notification_channel' AND p.entity_id = t.id
+UNION ALL
+SELECT 'notification_rule'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM notification_rules t JOIN pairs p ON p.entity_type = 'notification_rule' AND p.entity_id = t.id
+UNION ALL
+SELECT 'project'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM projects t JOIN pairs p ON p.entity_type = 'project' AND p.entity_id = t.id
+WHERE t.deleted_at IS NULL
+UNION ALL
+SELECT 'resource_group'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM resource_groups t JOIN pairs p ON p.entity_type = 'resource_group' AND p.entity_id = t.id
+UNION ALL
+SELECT 'resource_policy'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM resource_policies t JOIN pairs p ON p.entity_type = 'resource_policy' AND p.entity_id = t.id
+UNION ALL
+SELECT 'resource_preset'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM resource_presets t JOIN pairs p ON p.entity_type = 'resource_preset' AND p.entity_id = t.id
+UNION ALL
+SELECT 'role_preset'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM role_presets t JOIN pairs p ON p.entity_type = 'role_preset' AND p.entity_id = t.id
+WHERE t.deleted_at IS NULL
+UNION ALL
+SELECT 'role'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM roles t JOIN pairs p ON p.entity_type = 'role' AND p.entity_id = t.id
+WHERE t.deleted_at IS NULL
+UNION ALL
+SELECT 'runtime_variant_preset'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM runtime_variant_presets t JOIN pairs p ON p.entity_type = 'runtime_variant_preset' AND p.entity_id = t.id
+UNION ALL
+SELECT 'runtime_variant'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM runtime_variants t JOIN pairs p ON p.entity_type = 'runtime_variant' AND p.entity_id = t.id
+UNION ALL
+SELECT 'scheduling_profile'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM scheduling_profiles t JOIN pairs p ON p.entity_type = 'scheduling_profile' AND p.entity_id = t.id
+UNION ALL
+SELECT 'session_profile'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM session_profiles t JOIN pairs p ON p.entity_type = 'session_profile' AND p.entity_id = t.id
+UNION ALL
+SELECT 'session_template'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM session_templates t JOIN pairs p ON p.entity_type = 'session_template' AND p.entity_id = t.id
+WHERE t.deleted_at IS NULL
+UNION ALL
+SELECT 'session'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM sessions t JOIN pairs p ON p.entity_type = 'session' AND p.entity_id = t.id
+UNION ALL
+SELECT 'storage_backend'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM storage_backends t JOIN pairs p ON p.entity_type = 'storage_backend' AND p.entity_id = t.id
+UNION ALL
+SELECT 'storage_group'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM storage_groups t JOIN pairs p ON p.entity_type = 'storage_group' AND p.entity_id = t.id
+UNION ALL
+SELECT 'storage_policy'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM storage_policies t JOIN pairs p ON p.entity_type = 'storage_policy' AND p.entity_id = t.id
+UNION ALL
+SELECT 'storage_profile'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM storage_profiles t JOIN pairs p ON p.entity_type = 'storage_profile' AND p.entity_id = t.id
+UNION ALL
+SELECT 'storage_volume'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM storage_volumes t JOIN pairs p ON p.entity_type = 'storage_volume' AND p.entity_id = t.id
+WHERE t.deleted_at IS NULL
+UNION ALL
+SELECT 'vfolder'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM vfolders t JOIN pairs p ON p.entity_type = 'vfolder' AND p.entity_id = t.id
+WHERE t.deleted_at IS NULL
+`
+
+type SelectTargetNamesParams struct {
+	EntityTypes []string
+	EntityIds   []uuid.UUID
+}
+
+type SelectTargetNamesRow struct {
+	EntityType string
+	EntityID   uuid.UUID
+	Name       string
+}
+
+// The names of the targets of a page of shares. An entity type without a name column, and a
+// soft-deleted or purged target, gives no row.
+func (q *Queries) SelectTargetNames(ctx context.Context, db DBTX, arg SelectTargetNamesParams) ([]SelectTargetNamesRow, error) {
+	rows, err := db.Query(ctx, selectTargetNames, arg.EntityTypes, arg.EntityIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SelectTargetNamesRow{}
+	for rows.Next() {
+		var i SelectTargetNamesRow
+		if err := rows.Scan(&i.EntityType, &i.EntityID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const selectUserEmail = `-- name: SelectUserEmail :one
 SELECT email FROM users WHERE id = $1
 `

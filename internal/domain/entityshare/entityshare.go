@@ -39,6 +39,9 @@ type EntityShare struct {
 	ID entity.EntityShareID
 	// Target is the shared entity.
 	Target entity.RuntimeID
+	// TargetName is the name of the target, set by the store. nil when the target is deleted or
+	// its type has no name.
+	TargetName *string
 	// SharerUserID is nil after the sharer is purged.
 	SharerUserID *entity.UserID
 	// Recipient is the user or the project the share is addressed to; nil for an address

@@ -229,6 +229,9 @@ type EntityShare struct {
 	// TargetEntityType Entity type of the shared entity.
 	TargetEntityType string `json:"target_entity_type"`
 
+	// TargetName Added in 27.01.0. Name of the shared entity. A user who can read the share sees it without the READ of the entity, so a recipient sees it before accepting. `null` when the entity is deleted or its type has no name.
+	TargetName *string `json:"target_name"`
+
 	// UpdatedAt Time the share was last updated.
 	UpdatedAt time.Time `json:"updated_at"`
 }

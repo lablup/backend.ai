@@ -41,7 +41,7 @@ func entityShareID(id uuid.UUID) entity.EntityShareID {
 func entityShareNode(v entityshare.EntityShare) *gen.EntityShare {
 	out := &gen.EntityShare{
 		ID: compat.EncodeID(entityShareTypeName, v.ID), EntityID: v.ID.UUID(),
-		TargetEntityType: string(v.Target.Type), TargetEntityID: v.Target.UUID,
+		TargetEntityType: string(v.Target.Type), TargetEntityID: v.Target.UUID, TargetName: v.TargetName,
 		RecipientEmail: v.RecipientEmail, Status: gen.EntityShareStatus(strings.ToUpper(string(v.Status))),
 		ExpiresAt: v.ExpiresAt, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt, Permissions: []gen.PermissionBit{},
 	}

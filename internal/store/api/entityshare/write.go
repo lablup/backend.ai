@@ -79,6 +79,11 @@ func (w createWrite) AuditDetail() string {
 }
 
 func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (entityshare.EntityShare, error) {
+	v, err := w.create(ctx, tx)
+	return w.s.named(ctx, tx, v, err)
+}
+
+func (w createWrite) create(ctx context.Context, tx pgx.Tx) (entityshare.EntityShare, error) {
 	s, in := w.s, w.in
 	actor, ok := requestctx.ActingUser(ctx)
 	if !ok {
@@ -349,7 +354,8 @@ func (w respondWrite) Requirement() rbac.Requirement {
 func (w respondWrite) AuditDetail() string { return "entity share " + w.id.String() }
 
 func (w respondWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (entityshare.EntityShare, error) {
-	return w.s.apply(ctx, tx, answer{id: w.id, t: w.t, recipient: &w.recipient})
+	v, err := w.s.apply(ctx, tx, answer{id: w.id, t: w.t, recipient: &w.recipient})
+	return w.s.named(ctx, tx, v, err)
 }
 
 type withdrawWrite struct {
@@ -365,7 +371,8 @@ func (w withdrawWrite) Requirement() rbac.Requirement {
 func (w withdrawWrite) AuditDetail() string { return "entity share " + w.id.String() }
 
 func (w withdrawWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (entityshare.EntityShare, error) {
-	return w.s.apply(ctx, tx, answer{id: w.id, t: w.t})
+	v, err := w.s.apply(ctx, tx, answer{id: w.id, t: w.t})
+	return w.s.named(ctx, tx, v, err)
 }
 
 // answer is the transition of one share; a recipient that is set must be the one of the share.

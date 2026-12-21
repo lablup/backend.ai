@@ -208,7 +208,7 @@ func searchInput(limit, offset *int, order *[]gen.EntityShareOrderBy, filter *ge
 func response(v entityshare.EntityShare) gen.EntityShare {
 	out := gen.EntityShare{
 		Id: v.ID.UUID(), TargetEntityType: string(v.Target.Type), TargetEntityId: v.Target.UUID,
-		RecipientEmail: v.RecipientEmail, Status: gen.EntityShareStatus(v.Status), ExpiresAt: v.ExpiresAt,
+		TargetName: v.TargetName, RecipientEmail: v.RecipientEmail, Status: gen.EntityShareStatus(v.Status), ExpiresAt: v.ExpiresAt,
 		CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt, Permissions: make([]gen.PermissionBit, 0),
 	}
 	if v.SharerUserID != nil {

@@ -6138,6 +6138,8 @@ type EntityShare struct {
 	TargetEntityType string `json:"targetEntityType"`
 	// UUID of the shared entity.
 	TargetEntityID uuid.UUID `json:"targetEntityId"`
+	// Added in 27.01.0. Name of the shared entity. A user who can read the share sees it without the READ of the entity, so a recipient sees it before accepting. `null` when the entity is deleted or its type has no name.
+	TargetName *string `json:"targetName,omitempty"`
 	// UUID of the user who offered the share. `null` after the user is purged.
 	SharerUserID *uuid.UUID `json:"sharerUserId,omitempty"`
 	// Entity type of the recipient: `user` or `project`.
