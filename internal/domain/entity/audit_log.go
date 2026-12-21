@@ -7,5 +7,8 @@ type AuditLogKind struct{}
 // FieldType returns "audit_log".
 func (AuditLogKind) FieldType() Type { return "audit_log" }
 
+// Dangling marks the kind as a dangling field.
+func (AuditLogKind) Dangling() {}
+
 // AuditLogID identifies a row of audit_logs.
 type AuditLogID = FieldID[AuditLogKind]

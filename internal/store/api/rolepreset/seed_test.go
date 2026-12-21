@@ -19,9 +19,6 @@ import (
 func seedItems(n int) []rolepreset.PermissionItem {
 	var out []rolepreset.PermissionItem
 	for _, typ := range permission.EntityTypes() {
-		if typ == permission.KernelGroup {
-			continue
-		}
 		for _, bit := range permission.Bits() {
 			out = append(out, rolepreset.PermissionItem{EntityType: typ, Bit: bit})
 		}

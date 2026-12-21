@@ -209,10 +209,9 @@ func TestTheTargetOfAShareIsNilWhenTheReadAnswersNoRow(t *testing.T) {
 }
 
 // unmappedEntityTypes are the entity types of permission.EntityTypes that have no node: an
-// audit_log row is a field with no owner entity and no Node type, and an auth_provider is a
-// login method with no GraphQL type. A share of either has no target to read.
+// auth_provider is a login method with no GraphQL type, so a share of it has no target to read.
 func unmappedEntityTypes() []entity.Type {
-	return []entity.Type{entity.AuditLogKind{}.FieldType(), entity.AuthProviderKind{}.Type()}
+	return []entity.Type{entity.AuthProviderKind{}.Type()}
 }
 
 func TestEveryEntityTypeAShareMayNameHasANodeLoaderOrIsExcluded(t *testing.T) {

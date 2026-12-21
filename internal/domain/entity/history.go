@@ -7,5 +7,8 @@ type TransitionHistoryKind struct{}
 // FieldType returns "transition_history".
 func (TransitionHistoryKind) FieldType() Type { return "transition_history" }
 
+// Dangling marks the kind as a dangling field.
+func (TransitionHistoryKind) Dangling() {}
+
 // TransitionHistoryID identifies a row of transition_history.
 type TransitionHistoryID = FieldID[TransitionHistoryKind]

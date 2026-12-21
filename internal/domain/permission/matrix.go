@@ -8,20 +8,21 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
 
-// The permission types that only carry the bit READ and are not entity kinds.
+// The permission types that carry only the bit READ and are neither entity kinds nor fields.
 const (
 	SessionMetric = "session_metric"
 	AgentMetric   = "agent_metric"
 )
 
-// entityTypes are the entity kinds a label or a share may name.
+// entityTypes are the entity kinds declared in the entity package that a label or a share may
+// name: every kind but `storage_backend_type`. A field kind is not in the list.
 func entityTypes() []entity.Type {
 	return []entity.Type{
 		"agent", "app_config_allow_list", "app_config_definition", "app_config_fragment", "artifact_registry",
-		"artifact_storage", "artifact", "audit_log", "auth_provider", "auto_generated_file", "client_ip_masking_policy",
+		"artifact_storage", "artifact", "auth_provider", "auto_generated_file", "client_ip_masking_policy",
 		"container_registry_namespace", "container_registry", "credential", "deployment_preset", "deployment",
-		"domain", "entity_label", "entity_share", "error_log", "execution_environment", "idle_checker", "image",
-		"kernel_group", "login_client_type", "metric_preset_category", "metric_preset", "model_card", "network",
+		"domain", "entity_share", "execution_environment", "idle_checker", "image",
+		"login_client_type", "metric_preset_category", "metric_preset", "model_card", "network",
 		"notification_channel", "notification_rule", "project", "resource_group", "resource_policy",
 		"resource_preset", "resource_slot_type", "retention_policy", "role_preset", "role",
 		"runtime_variant_preset", "runtime_variant", "scheduling_profile", "session_group", "session_profile",
@@ -49,38 +50,40 @@ func EntityTypes() []string {
 	return out
 }
 
-// The permission types that are not entity kinds and carry every operation.
-const (
-	TransitionHistory = "transition_history"
-	EntityExtension   = "entity_extension"
-)
+// danglingFields are the field kinds whose rows outlive their target. A permission may name them
+// and gives READ only. A field with an owner has no permission type: the bits of its owner decide.
+func danglingFields() []entity.DanglingFieldKind {
+	return []entity.DanglingFieldKind{entity.AuditLogKind{}, entity.TransitionHistoryKind{}}
+}
 
-// KernelGroup is a field type (entity.KernelGroupKind.FieldType), not an entity kind, and no
-// gate decision uses it, so no permission names it.
-const KernelGroup = "kernel_group"
-
-// PermissionTypes returns the types a permission may name, sorted: the entity types but the
-// kernel group, the history and extension types and the two metric types.
+// PermissionTypes returns the types a permission may name, sorted: the entity types, the
+// dangling fields and the two metric types.
 func PermissionTypes() []string {
-	var out []string
-	for _, t := range EntityTypes() {
-		if t != KernelGroup {
-			out = append(out, t)
-		}
+	out := EntityTypes()
+	for _, f := range danglingFields() {
+		out = append(out, string(f.FieldType()))
 	}
-	out = append(out, TransitionHistory, EntityExtension, SessionMetric, AgentMetric)
+	out = append(out, SessionMetric, AgentMetric)
 	sort.Strings(out)
 	return out
 }
 
 // Allowed reports whether the matrix has the pair of a permission type and an operation: a
-// metric type has READ and any other permission type has every operation.
+// metric type and a dangling field have READ and an entity type has every operation.
 func Allowed(permissionType string, bit rbac.Permission) bool {
-	switch permissionType {
-	case SessionMetric, AgentMetric:
+	if readOnly(permissionType) {
 		return bit == rbac.PermissionRead
 	}
 	return slices.Contains(PermissionTypes(), permissionType) && slices.Contains(Bits(), bit)
+}
+
+func readOnly(permissionType string) bool {
+	if permissionType == SessionMetric || permissionType == AgentMetric {
+		return true
+	}
+	return slices.ContainsFunc(danglingFields(), func(f entity.DanglingFieldKind) bool {
+		return string(f.FieldType()) == permissionType
+	})
 }
 
 // Known reports whether a permission may name the type.
