@@ -3,7 +3,7 @@
 // state an operator set; the registries of internal/domain/entityext hold the registered
 // entity extensions and the states in memory.
 //
-//   - Enable and Disable are a pipeline.Write with a rbac.GlobalRequirement: only a superadmin
+//   - Enable and Disable are a pipeline.Write with a rbac.SuperadminRequirement: only a superadmin
 //     passes it, and the audit entry of a refusal and a failure commits like any write. The
 //     body asks the registry whether the change is allowed (an unknown name is NotFound, a
 //     disable of an entity extension that cannot be disabled is InvalidInput) and writes one

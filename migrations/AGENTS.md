@@ -179,3 +179,7 @@ A first-install database (`0001_initial_schema.sql`) and an existing database up
 ## Seed rows
 
 - `*_app_config_defaults.sql` installs the definitions `userConfig`, `domainConfig` and `publicConfigByDomain` and the slot types `cpu` and `mem` (binary display) with `ON CONFLICT DO NOTHING`, with the node and edges a row created through the API has. The allow list is an operator's value and comes with `manager seed apply`. The two slot types are required, so a session or replica that leaves out cpu or mem is rejected. The DB tests start from these rows: a test that adds a slot type `cpu` or `mem` or a definition of those names uses `ON CONFLICT DO NOTHING` or reads the id.
+
+## Permission types
+
+- `*_permission_types.sql` (BEP-1102) deletes the `permissions` and `role_permission_presets` rows of the pairs that left the permission matrix: every bit of `error_log`, `entity_label`, `kernel_group` and `entity_extension`, and the bits other than READ of `audit_log` and `transition_history`. It changes no schema and is the same on an empty database.

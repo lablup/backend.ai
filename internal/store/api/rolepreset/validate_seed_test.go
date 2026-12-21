@@ -1,7 +1,6 @@
 package rolepresetstore_test
 
 import (
-	"slices"
 	"testing"
 
 	"github.com/lablup/backend.ai/internal/domain/permission"
@@ -16,12 +15,12 @@ func TestValidateSeed(t *testing.T) {
 	if err := rolepresetstore.ValidateSeed(in); err == nil {
 		t.Error("a pair named twice is accepted")
 	}
-	in.Permissions = []rolepreset.PermissionItem{{EntityType: "scope_admin", Bit: 1}}
+	in.Permissions = []rolepreset.PermissionItem{{EntityType: "no-such-type", Bit: 1}}
 	if err := rolepresetstore.ValidateSeed(in); err == nil {
 		t.Error("a type outside the matrix is accepted")
 	}
 	in.Permissions = nil
-	for _, typ := range slices.DeleteFunc(permission.EntityTypes(), func(t string) bool { return t == permission.KernelGroup })[:30] {
+	for _, typ := range permission.EntityTypes()[:30] {
 		for _, bit := range permission.Bits() {
 			in.Permissions = append(in.Permissions, rolepreset.PermissionItem{EntityType: typ, Bit: bit})
 		}

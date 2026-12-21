@@ -9,6 +9,13 @@ import (
 // FieldKind is a marker for one kind of field row owned by an entity.
 type FieldKind interface{ FieldType() Type }
 
+// DanglingFieldKind is a field kind whose rows outlive their target, so a row has no owner
+// entity. A permission may name it and gives READ only.
+type DanglingFieldKind interface {
+	FieldKind
+	Dangling()
+}
+
 // FieldID is the identifier of a field row of kind F.
 type FieldID[F FieldKind] struct{ v uuid.UUID }
 
