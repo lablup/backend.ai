@@ -618,3 +618,37 @@ func TestUpdateMovesTheVolumeBetweenStorageGroups(t *testing.T) {
 		t.Error("a detached volume stays owned by its old group")
 	}
 }
+
+func TestBulkGetUsableFollowsEachPolicyColumnAndTheState(t *testing.T) {
+	e := newEnv(t)
+	vol := e.volume(t, "vol", nil)
+	ids := []entity.StorageVolumeID{vol}
+	read := e.policy(t, "download-file")
+
+	byProject := e.world(t, worldPolicies{user: e.policy(t), project: &read})
+	byDomain := e.world(t, worldPolicies{user: e.policy(t), domain: &read})
+	for name, w := range map[string]world{"project column": byProject, "domain column": byDomain} {
+		res, err := e.store.BulkGetUsable(e.plainCtx(t, w), ids)
+		if err != nil || len(res.Successes) != 1 || len(res.Failed) != 0 {
+			t.Errorf("a user with only the %s = %+v, %v, want the volume", name, res, err)
+		}
+	}
+
+	monitor := actorCtx(rbac.Monitor, entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7())))
+	if res, err := e.store.BulkGetUsable(monitor, ids); err != nil || len(res.Successes) != 1 {
+		t.Errorf("a monitor = %+v, %v, want the volume", res, err)
+	}
+
+	if _, err := e.store.SoftDelete(e.admin, vol); err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.store.BulkGetUsable(e.plainCtx(t, byProject), ids)
+	if err != nil || len(res.Successes) != 0 || len(res.Failed) != 1 {
+		t.Errorf("a user reads a deleted volume = %+v, %v, want Failed", res, err)
+	}
+	for name, ctx := range map[string]context.Context{"superadmin": e.admin, "monitor": monitor} {
+		if res, err := e.store.BulkGetUsable(ctx, ids); err != nil || len(res.Successes) != 1 {
+			t.Errorf("the %s reads a deleted volume = %+v, %v, want the volume", name, res, err)
+		}
+	}
+}

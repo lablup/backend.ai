@@ -22,7 +22,8 @@ import (
 // MyPermissions lists (a storage policy of the user, a project or the domain for every volume,
 // or an assignment for the storage group of the volume). A volume the user may not use, one
 // that is not ready and one that does not exist are in Failed. A superadmin and a monitor read
-// every volume. The gate is the READ of the acting user on the user entity itself. A read
+// every volume, a deleted one too. The list is read from the standby and the decision here from
+// the primary. The gate is the READ of the acting user on the user entity itself. A read
 // records no audit entry.
 func (s *Store) BulkGetUsable(ctx context.Context, ids []entity.StorageVolumeID) (query.Partial[entity.StorageVolumeID, storagevolume.Volume], error) {
 	var none query.Partial[entity.StorageVolumeID, storagevolume.Volume]

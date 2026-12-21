@@ -61607,7 +61607,7 @@ type VFolder implements Node {
   """
   creator: User
   """
-  The storage volume of the vfolder. ` + "`" + `null` + "`" + ` for an unmanaged vfolder or where the caller may not read it.
+  The storage volume of the vfolder. ` + "`" + `null` + "`" + ` for an unmanaged vfolder or where the caller may not use the volume.
   """
   storageVolume: StorageVolume
   """
