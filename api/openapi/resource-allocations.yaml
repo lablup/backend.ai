@@ -116,12 +116,12 @@ components:
         project:
           allOf:
           - $ref: '#/components/schemas/ScopeResourceUsage'
-          description: Limits of the project. `null` when the project resources are not visible.
+          description: Limits of the project. `null` when the project resources are not visible, and when the resource group is not usable for the project and the user.
           nullable: true
         resource_group:
           allOf:
           - $ref: '#/components/schemas/ResourceGroupUsage'
-          description: Physical resources of the resource group. `null` when the agents are hidden.
+          description: Physical resources of the resource group. `null` when the agents are hidden, and when the resource group is not usable for the project and the user.
           nullable: true
         user:
           $ref: '#/components/schemas/ScopeResourceUsage'
@@ -569,7 +569,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EffectiveResourceLimits'
-          description: The assignable resources and the breakdown by scope.
+          description: 'The assignable resources and the breakdown by scope. When the resource group exists but is not usable for the project and the user, the result is empty: every list of the breakdown is empty, `resource_group` is null, and an empty `assignable` means nothing can be assigned.'
         '400':
           content:
             application/problem+json:
@@ -606,7 +606,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EffectiveResourceLimits'
-          description: The assignable resources and the breakdown by scope.
+          description: 'The assignable resources and the breakdown by scope. When the resource group exists but is not usable for the project and the user, the result is empty: every list of the breakdown is empty, `resource_group` is null, and an empty `assignable` means nothing can be assigned.'
         '400':
           content:
             application/problem+json:

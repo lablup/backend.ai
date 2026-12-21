@@ -1,7 +1,9 @@
 package resourceallocationstore
 
 import (
+	"context"
 	"errors"
+	"reflect"
 	"testing"
 
 	"github.com/google/uuid"
@@ -159,12 +161,29 @@ func TestTheProjectBreakdownNeedsTheReadOfItsSessions(t *testing.T) {
 	}
 }
 
-// A resource group is usable when it is active and assigned to the project and its domain; no
-// assignment to the user is needed. One assignment missing, an inactive group, a group that does
-// not exist, a user that is not a member of the project and a user that does not exist are not
-// found.
+// A resource group is usable when it is active and assigned to the project and its domain, and
+// the user is a member of the project; no assignment to the user is needed. A group that exists
+// and is not usable gives an empty result from EffectiveLimits and AdminEffectiveLimits and not
+// found from PresetAvailabilities. A resource group, a user (AdminEffectiveLimits) and a project
+// that do not exist are not found.
 func TestEffectiveLimitsOfAMemberWithNoUserResourceGroupLinkAndNeedAUsableResourceGroup(t *testing.T) {
 	e := newEnv(t)
+	empty := func(what string, got resourceallocation.EffectiveLimits, err error) {
+		t.Helper()
+		if err != nil {
+			t.Errorf("%s = %v, want an empty result", what, err)
+			return
+		}
+		if !reflect.DeepEqual(got, resourceallocation.EffectiveLimits{}) {
+			t.Errorf("%s = %+v, want an empty result", what, got)
+		}
+	}
+	presetsNotFound := func(what string, actor context.Context, in resourceallocation.LimitsInput) {
+		t.Helper()
+		if _, err := e.store.PresetAvailabilities(actor, in); !errors.Is(err, errcode.NotFound) {
+			t.Errorf("presets of %s = %v, want not found", what, err)
+		}
+	}
 	assign := []struct {
 		name  string
 		scope entity.RuntimeID
@@ -177,35 +196,66 @@ func TestEffectiveLimitsOfAMemberWithNoUserResourceGroupLinkAndNeedAUsableResour
 			}
 		}
 		in := resourceallocation.LimitsInput{ProjectID: e.project, ResourceGroupID: group}
-		if _, err := e.store.EffectiveLimits(e.user, in); !errors.Is(err, errcode.NotFound) {
-			t.Errorf("a group not assigned to the %s = %v, want not found", assign[skip].name, err)
-		}
+		what := "a group not assigned to the " + assign[skip].name
+		got, err := e.store.EffectiveLimits(e.user, in)
+		empty(what, got, err)
+		presetsNotFound(what, e.user, in)
 	}
 	group := e.f.Group("usable")
 	for _, a := range assign {
 		e.f.Relate(a.scope, group)
 	}
 	in := resourceallocation.LimitsInput{ProjectID: e.project, ResourceGroupID: group}
-	if _, err := e.store.EffectiveLimits(e.user, in); err != nil {
-		t.Fatalf("a group assigned to the project and the domain only: %v", err)
+	got, err := e.store.EffectiveLimits(e.user, in)
+	if err != nil || got.ResourceGroup == nil {
+		t.Fatalf("a group assigned to the project and the domain only: %+v, %v", got, err)
 	}
+
 	outsider := e.f.User(e.domain)
-	if _, err := e.store.AdminEffectiveLimits(e.admin, resourceallocation.LimitsInput{UserID: &outsider, ProjectID: e.project, ResourceGroupID: group}); !errors.Is(err, errcode.NotFound) {
-		t.Errorf("a user that is not a member of the project = %v, want not found", err)
-	}
+	e.f.Grant(outsider, e.domain.Runtime(), entity.ProjectKind{}.Type(), rbac.PermissionRead)
+	got, err = e.store.AdminEffectiveLimits(e.admin, resourceallocation.LimitsInput{UserID: &outsider, ProjectID: e.project, ResourceGroupID: group})
+	empty("a user that is not a member of the project", got, err)
+	got, err = e.store.EffectiveLimits(sessionstoretest.Actor(outsider, rbac.User), in)
+	empty("the acting user that is not a member of the project", got, err)
+	presetsNotFound("a user that is not a member of the project", sessionstoretest.Actor(outsider, rbac.User), in)
+
 	e.f.Deactivate(group)
-	if _, err := e.store.EffectiveLimits(e.user, in); !errors.Is(err, errcode.NotFound) {
-		t.Errorf("an inactive group = %v, want not found", err)
-	}
+	got, err = e.store.EffectiveLimits(e.user, in)
+	empty("an inactive group", got, err)
+	presetsNotFound("an inactive group", e.user, in)
+
 	missing := resourceallocation.LimitsInput{ProjectID: e.project, ResourceGroupID: entity.NewID[entity.ResourceGroupKind](uuid.Must(uuid.NewV7()))}
 	if _, err := e.store.EffectiveLimits(e.user, missing); !errors.Is(err, errcode.NotFound) {
 		t.Errorf("a group that does not exist = %v, want not found", err)
 	}
+	presetsNotFound("a group that does not exist", e.user, missing)
 	unknown := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
-	usable := resourceallocation.LimitsInput{UserID: &unknown, ProjectID: e.project, ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.groupA)}
-	if _, err := e.store.AdminEffectiveLimits(e.admin, usable); !errors.Is(err, errcode.NotFound) {
+	noUser := resourceallocation.LimitsInput{UserID: &unknown, ProjectID: e.project, ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.groupA)}
+	if _, err := e.store.AdminEffectiveLimits(e.admin, noUser); !errors.Is(err, errcode.NotFound) {
 		t.Errorf("AdminEffectiveLimits of a user that does not exist = %v, want not found", err)
 	}
+	noProject := resourceallocation.LimitsInput{UserID: &outsider, ProjectID: entity.NewID[entity.ProjectKind](uuid.Must(uuid.NewV7())), ResourceGroupID: group}
+	if _, err := e.store.AdminEffectiveLimits(e.admin, noProject); !errors.Is(err, errcode.NotFound) {
+		t.Errorf("AdminEffectiveLimits of a project that does not exist = %v, want not found", err)
+	}
+	noProject.UserID = nil
+	if _, err := e.store.EffectiveLimits(e.user, noProject); !errors.Is(err, errcode.Forbidden) {
+		t.Errorf("EffectiveLimits of a project that does not exist = %v, want forbidden", err)
+	}
+
+	stranger := sessionstoretest.Actor(e.f.User(e.domain), rbac.User)
+	forbidden := func(what string, err error) {
+		t.Helper()
+		if !errors.Is(err, errcode.Forbidden) {
+			t.Errorf("%s = %v, want forbidden", what, err)
+		}
+	}
+	_, err = e.store.EffectiveLimits(stranger, in)
+	forbidden("EffectiveLimits of an unusable group without the READ of the project", err)
+	_, err = e.store.PresetAvailabilities(stranger, in)
+	forbidden("PresetAvailabilities of an unusable group without the READ of the project", err)
+	_, err = e.store.AdminEffectiveLimits(e.user, resourceallocation.LimitsInput{UserID: &outsider, ProjectID: e.project, ResourceGroupID: group})
+	forbidden("AdminEffectiveLimits by a plain user", err)
 }
 
 // A preset is available when the effective limits and the largest agent allow it; a slot that is

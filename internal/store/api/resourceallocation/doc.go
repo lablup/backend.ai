@@ -17,11 +17,14 @@
 //     assign in a project and a resource group from the six resource policies of the user, the
 //     project and the domain (each one's own and its assignment to the resource group), the
 //     quantities the sessions in a holding state occupy as the scheduler counts them, and the
-//     free resources of the agents of the resource group. A resource group that does not exist, is
-//     not active, is not assigned to both the project and its domain, or is used by a user that is
-//     not a member of the project is not found, and the breakdown of the project is for a
-//     superadmin, a monitor and a user with
-//     the READ of its sessions.
+//     free resources of the agents of the resource group. A resource group that is not active, is
+//     not assigned to both the project and its domain, or is used by a user that is not a member of
+//     the project is not usable: EffectiveLimits and AdminEffectiveLimits return an empty result
+//     and PresetAvailabilities is not found. A resource group, or a user on
+//     AdminEffectiveLimits, that does not exist is not found for any caller that passes the gate.
+//     A project that does not exist is not found for a superadmin and a monitor and forbidden for
+//     a user without the READ of the project. The breakdown of the project is for a superadmin, a
+//     monitor and a user with the READ of its sessions.
 //
 // A filter on the resource group, and the scope of a user, a project or a domain, are read
 // into the kernel ids they select, by one query for the kind of scope over the kernels, sessions and projects, before
