@@ -75,7 +75,7 @@ entity 목록(`entityTypes`)은 entity 패키지에 선언한 entity 종류만 �
 |---|---|
 | `users.role` | migration 이 `admin` 을 `user` 로 변경하고 제약에서 `admin` 을 제거 |
 | 시스템 역할 판단 | `admin` 은 알 수 없는 값으로 에러 |
-| API enum | GraphQL `UserRole.ADMIN` 은 `@deprecated`, REST `UserRole` 의 `admin` 은 description 에 표기. 생성과 수정은 invalid input, 필터는 받아 빈 결과 |
+| API enum | GraphQL `UserRole.ADMIN` 은 `@deprecated`, REST `UserRole` 의 `admin` 은 description 에 표기. 생성과 수정은 invalid input, 필터는 받아 빈 결과를 반환 |
 | 로그인 방식 인스턴스 | `role_cap`, `create_role` 제거. 만들거나 연결하는 사용자는 `user`. 출시 전 기능(`changes/unreleased`)이라 breaking 이 아님 |
 
 ## 영향
