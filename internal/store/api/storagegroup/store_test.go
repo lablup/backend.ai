@@ -219,21 +219,6 @@ func shared(t *testing.T, e *env, scope entity.RuntimeID, policy entity.StorageP
 	return n > 0
 }
 
-// groupShared reports whether the scope holds a share of the storage group.
-func groupShared(t *testing.T, e *env, scope entity.RuntimeID, group entity.StorageGroupID) bool {
-	t.Helper()
-	var n int
-	err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM entity_memberships em
-		JOIN virtual_entities s ON s.id = em.virtual_entity_id
-		JOIN virtual_entities m ON m.id = em.member_entity_id
-		WHERE s.entity_type = $1 AND s.entity_id = $2 AND m.entity_type = 'storage_group' AND m.entity_id = $3 AND em.capped`,
-		string(scope.Type), scope.UUID, group.UUID()).Scan(&n)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return n > 0
-}
-
 func TestReplaceUserAssignmentsSharesAndRevokes(t *testing.T) {
 	e := newEnv(t)
 	user, own := userWithNode(t, e, "alice")
@@ -249,9 +234,6 @@ func TestReplaceUserAssignmentsSharesAndRevokes(t *testing.T) {
 	}
 	if !shared(t, e, scope, first) {
 		t.Fatal("the user holds no share of the assigned policy")
-	}
-	if !groupShared(t, e, scope, group.ID) {
-		t.Fatal("the user holds no share of the assigned storage group")
 	}
 	if _, err := e.store.ReplaceUserAssignments(e.admin, user, []storagegroup.AssignmentInput{{StorageGroupID: group.ID, StoragePolicyID: &second}}); err != nil {
 		t.Fatal(err)
@@ -270,9 +252,6 @@ func TestReplaceUserAssignmentsSharesAndRevokes(t *testing.T) {
 	}
 	if shared(t, e, scope, second) {
 		t.Fatal("an empty replace leaves the share of the old policy")
-	}
-	if groupShared(t, e, scope, group.ID) {
-		t.Fatal("an empty replace leaves the share of the storage group")
 	}
 }
 

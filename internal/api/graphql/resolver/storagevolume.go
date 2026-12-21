@@ -285,10 +285,10 @@ func (r *Resolver) storageVolumeNodes(ctx context.Context, keys []nodeKey) ([]ge
 	return r.storageVolumeNodesWith(ctx, keys, r.StorageVolumes.BulkGet)
 }
 
-// storageVolumeNodesByGroup is storageVolumeNodes with the READ of the storage group of each
-// volume deciding in place of the READ of the volume (`VFolder.storageVolume`).
-func (r *Resolver) storageVolumeNodesByGroup(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {
-	return r.storageVolumeNodesWith(ctx, keys, r.StorageVolumes.BulkGetByStorageGroup)
+// storageVolumeNodesUsable is storageVolumeNodes for the volumes the acting user may use
+// (`VFolder.storageVolume`).
+func (r *Resolver) storageVolumeNodesUsable(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {
+	return r.storageVolumeNodesWith(ctx, keys, r.StorageVolumes.BulkGetUsable)
 }
 
 func (r *Resolver) storageVolumeNodesWith(

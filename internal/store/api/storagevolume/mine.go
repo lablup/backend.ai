@@ -41,8 +41,14 @@ func (r myPermissionsRead) Requirement() rbac.Requirement {
 func (myPermissionsRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r myPermissionsRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) ([]storagevolume.MyPermission, error) {
-	rows, err := r.s.q.ListMyStorageVolumePermissions(ctx, tx, sqlgen.ListMyStorageVolumePermissionsParams{
-		UserID: r.acting.ID.UUID(), DomainID: r.acting.DomainID,
+	return r.s.myPermissions(ctx, tx, r.acting)
+}
+
+// myPermissions is the one statement that decides which volumes a user may use: MyPermissions
+// lists its rows and BulkGetUsable reads the names of the volumes in them.
+func (s *Store) myPermissions(ctx context.Context, tx pgx.Tx, acting requestctx.ActorUser) ([]storagevolume.MyPermission, error) {
+	rows, err := s.q.ListMyStorageVolumePermissions(ctx, tx, sqlgen.ListMyStorageVolumePermissionsParams{
+		UserID: acting.ID.UUID(), DomainID: acting.DomainID,
 	})
 	if err != nil {
 		return nil, db.TranslateError(err, storagevolume.Type(), errcode.Read)

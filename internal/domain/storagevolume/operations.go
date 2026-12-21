@@ -1,7 +1,6 @@
 package storagevolume
 
 import (
-	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
@@ -16,17 +15,6 @@ func GetOperation() rbac.SingleOp {
 // BulkGetOperation is the bulk get of the `nodes` read.
 func BulkGetOperation() rbac.BulkOp {
 	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "bulk_get_storage_volumes", errcode.Read)}
-}
-
-// BulkGetByStorageGroupOperation is the bulk get of volumes decided on the READ of the storage
-// group of each volume: the bit is asked on the storage group, not on the volume.
-func BulkGetByStorageGroupOperation() rbac.BulkOp {
-	return rbac.BulkOp{Operation: rbac.Operation{
-		EntityType:    entity.StorageGroupKind{}.Type(),
-		Permission:    rbac.PermissionRead,
-		ActionName:    "bulk_get_storage_volumes_by_storage_group",
-		CodeOperation: errcode.Read,
-	}}
 }
 
 // SearchOperation is the global search.

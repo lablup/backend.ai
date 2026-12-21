@@ -513,24 +513,74 @@ func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
 }
 
-func TestBulkGetByStorageGroupAsksTheReadOfTheGroup(t *testing.T) {
+// plainCtx is a context of the user of the world who is not a superadmin and holds READ on
+// the user entity itself.
+func (e env) plainCtx(t *testing.T, w world) context.Context {
+	t.Helper()
+	var node uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `SELECT id FROM virtual_entities WHERE entity_type = 'user' AND entity_id = $1`, w.user).Scan(&node); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO entity_memberships (virtual_entity_id, member_entity_id, capped) VALUES ($1, $1, false)`,
+		`INSERT INTO scope_bindings (virtual_entity_id, scope_entity_id, permission_cap) VALUES ($1, $1, NULL)`,
+	} {
+		if _, err := e.pool.Exec(t.Context(), q, node); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var role uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO roles (name, source, state, scope_type, scope_id) VALUES ($1, 'custom', 'ready', 'user', $2) RETURNING id`,
+		"role-"+uuid.Must(uuid.NewV7()).String(), w.user).Scan(&role); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, 'user', $2, true)`, role, int16(rbac.PermissionRead)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, w.user, role); err != nil {
+		t.Fatal(err)
+	}
+	return actorCtx(rbac.User, entity.NewID[entity.UserKind](w.user), entity.NewID[entity.DomainKind](w.domain))
+}
+
+func volumeIDs(res query.Partial[entity.StorageVolumeID, storagevolume.Volume]) []entity.StorageVolumeID {
+	out := make([]entity.StorageVolumeID, len(res.Successes))
+	for i, v := range res.Successes {
+		out[i] = v.ID
+	}
+	return out
+}
+
+func TestBulkGetUsableReadsTheVolumesTheUserMayUse(t *testing.T) {
 	e := newEnv(t)
-	allowed, other := e.group(t), e.group(t)
-	in, out, none := e.volume(t, "in-allowed", &allowed), e.volume(t, "in-other", &other), e.volume(t, "no-group", nil)
-	ids := []entity.StorageVolumeID{in, out, none}
-	user := e.userWithReadOfTypeIn(t, entity.NewID[entity.StorageGroupKind](allowed).Runtime(), entity.StorageGroupKind{}.Type())
-	res, err := e.store.BulkGetByStorageGroup(user, ids)
-	if err != nil || len(res.Successes) != 1 || res.Successes[0].ID != in || len(res.Failed) != 2 {
-		t.Fatalf("BulkGetByStorageGroup() by a user = %+v, %v, want the volume of the allowed group only", res, err)
+	group := e.group(t)
+	inGroup, free := e.volume(t, "in-group", &group), e.volume(t, "no-group", nil)
+	ids := []entity.StorageVolumeID{inGroup, free}
+
+	column := e.world(t, worldPolicies{user: e.policy(t, "download-file")})
+	res, err := e.store.BulkGetUsable(e.plainCtx(t, column), ids)
+	if err != nil || len(res.Successes) != 2 || len(res.Failed) != 0 {
+		t.Errorf("a user with a policy column = %+v, %v, want both volumes, with and without a group", res, err)
 	}
-	if _, err := e.store.BulkGet(user, ids); err != nil {
-		t.Fatalf("BulkGet() by a user: %v", err)
+
+	none := e.world(t, worldPolicies{user: e.policy(t)})
+	res, err = e.store.BulkGetUsable(e.plainCtx(t, none), ids)
+	if err != nil || len(res.Successes) != 0 || len(res.Failed) != 2 {
+		t.Errorf("a user that may use no volume = %+v, %v, want both in Failed", res, err)
 	}
-	res, err = e.store.BulkGetByStorageGroup(e.admin, ids)
-	if err != nil || len(res.Successes) != 3 || len(res.Failed) != 0 {
-		t.Fatalf("BulkGetByStorageGroup() by the superadmin = %+v, %v, want all three", res, err)
+
+	assigned := e.world(t, worldPolicies{user: e.policy(t)})
+	e.assign(t, assigned.asProject(), group, e.policy(t, "modify-vfolder"))
+	res, err = e.store.BulkGetUsable(e.plainCtx(t, assigned), ids)
+	if err != nil || len(res.Successes) != 1 || res.Successes[0].ID != inGroup || len(res.Failed) != 1 || res.Failed[0].ID != free {
+		t.Errorf("a user with a group assignment = %+v, %v, want the volume of the group only", res, err)
 	}
-	if _, err := e.store.BulkGetByStorageGroup(e.admin, nil); !errors.Is(err, errcode.InvalidInput) {
+
+	res, err = e.store.BulkGetUsable(e.admin, ids)
+	if err != nil || len(res.Successes) != 2 || len(res.Failed) != 0 {
+		t.Errorf("the superadmin = %+v, %v, want both", res, err)
+	}
+	if _, err := e.store.BulkGetUsable(e.admin, nil); !errors.Is(err, errcode.InvalidInput) {
 		t.Errorf("no volume named: %v, want invalid input", err)
 	}
 }

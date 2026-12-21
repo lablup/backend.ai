@@ -168,7 +168,7 @@ CREATE INDEX ix_<table>_settings ON public.<table> USING gin (settings jsonb_pat
 
 - A column of `0001_initial_schema.sql` that breaks this rule (an array such as `domains.allowed_docker_registries`) moves to a relation table and is then dropped.
 
-- `0072_storage_graph.sql` adds the nodes and edges of the storage groups and storage volumes that have none (a volume is owned by the global scope and its storage group) and the READ share of each storage group an assignment names, with `ON CONFLICT DO NOTHING`.
+- `0072_storage_graph.sql` adds the nodes and edges of the storage groups and storage volumes that have none (a volume is owned by the global scope and its storage group), with `ON CONFLICT DO NOTHING`.
 
 The SQL rules (no `SELECT *`, no `INSERT` without a column list, no `COPY`) and the ban on an alembic migration on main are in the root `AGENTS.md`.
 
