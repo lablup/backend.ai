@@ -20,7 +20,9 @@ import (
 
 // Held answers, for each query, the operations the acting user holds on the entity type in the
 // scope, by the same decision the gate makes: the ready roles of the scope and of the scopes
-// above it. Each answer is in the order of the queries.
+// above it. Each answer is in the order of the queries. `scope_admin` is the exception: only
+// a ready role owned by the scope itself gives it, so a superadmin, a monitor and the roles of
+// an upper scope do not.
 func (s *Store) Held(ctx context.Context, queries []permission.HeldQuery) ([]permission.Held, error) {
 	actor, ok := requestctx.ActingUser(ctx)
 	if !ok {
