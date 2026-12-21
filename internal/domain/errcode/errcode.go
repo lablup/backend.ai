@@ -28,7 +28,10 @@ const (
 	// BadGateway is a call to an outside service that failed: it did not answer or answered
 	// with an error that is not a refusal of the request.
 	BadGateway Kind = "bad-gateway"
-	Internal   Kind = "internal"
+	// Unavailable is a feature the installation does not have set up, such as a metric store with
+	// no address.
+	Unavailable Kind = "unavailable"
+	Internal    Kind = "internal"
 )
 
 func (k Kind) Error() string { return string(k) }

@@ -2052,6 +2052,20 @@ func (response AdminPreviewMetricPreset502ApplicationProblemPlusJSONResponse) Vi
 	return err
 }
 
+type AdminPreviewMetricPreset503ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminPreviewMetricPreset503ApplicationProblemPlusJSONResponse) VisitAdminPreviewMetricPresetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PublicSearchMetricPresetsRequestObject struct {
 	Body *PublicSearchMetricPresetsJSONRequestBody
 }
@@ -2332,6 +2346,20 @@ func (response AdminExecuteMetricPreset502ApplicationProblemPlusJSONResponse) Vi
 	return err
 }
 
+type AdminExecuteMetricPreset503ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminExecuteMetricPreset503ApplicationProblemPlusJSONResponse) VisitAdminExecuteMetricPresetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PurgeMetricPresetRequestObject struct {
 	MetricPresetId openapi_types.UUID `json:"metric_preset_id"`
 }
@@ -2471,6 +2499,20 @@ func (response ScopedExecuteMetricPreset502ApplicationProblemPlusJSONResponse) V
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedExecuteMetricPreset503ApplicationProblemPlusJSONResponse Problem
+
+func (response ScopedExecuteMetricPreset503ApplicationProblemPlusJSONResponse) VisitScopedExecuteMetricPresetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }

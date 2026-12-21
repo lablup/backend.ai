@@ -150,20 +150,19 @@ func invalid(msg string) error {
 	return errcode.NewEntity(metricpreset.Type(), errcode.Read, errcode.InvalidInput).WithMsg(msg)
 }
 
-// upstream is the error of a metric store that failed or did not answer. It should answer 502;
-// errcode has no kind for it yet, so it is Internal.
+// upstream is the error of a metric store that failed or did not answer. It answers 502.
 func upstream(msg string, cause error) error {
 	return newUpstream(msg, cause)
 }
 
 func newUpstream(msg string, cause error) *errcode.Error {
-	return errcode.NewEntity(metricpreset.Type(), errcode.Read, errcode.Internal).WithMsg(msg).Wrap(cause)
+	return errcode.NewEntity(metricpreset.Type(), errcode.Read, errcode.BadGateway).WithMsg(msg).Wrap(cause)
 }
 
 // storeDownError is an upstream error that says the metric store cannot be reached or is failing
 // itself: no request, no answer, a 5xx other than 503, or no store configured. Any other
-// upstream error is the failure of one query. It unwraps to the errcode.Error, so the API
-// answers it as it does an upstream error.
+// upstream error is the failure of one query. It unwraps to its errcode.Error, whose kind sets
+// the status: BadGateway (502), or Unavailable (503) when no store is configured.
 type storeDownError struct{ inner *errcode.Error }
 
 func (e *storeDownError) Error() string { return e.inner.Error() }

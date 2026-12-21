@@ -64,6 +64,8 @@ func Status(k errcode.Kind) int {
 		return http.StatusTooManyRequests
 	case errcode.BadGateway:
 		return http.StatusBadGateway
+	case errcode.Unavailable:
+		return http.StatusServiceUnavailable
 	case errcode.Internal:
 		return http.StatusInternalServerError
 	}

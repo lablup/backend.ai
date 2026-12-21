@@ -1235,6 +1235,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The metric store failed or timed out.
+        '503':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No metric store is configured.
       summary: Run a template that is not stored, over the whole system.
       tags:
       - metric-presets
@@ -1416,6 +1422,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The metric store failed or timed out.
+        '503':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No metric store is configured.
       summary: Run a metric preset over the whole system, with no scope label (a superadmin or a monitor).
       tags:
       - metric-presets
@@ -1504,6 +1516,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The metric store failed or timed out.
+        '503':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No metric store is configured.
       summary: Run a metric preset for one scope. The server checks the permission and adds the label of the scope to every series condition.
       tags:
       - metric-presets
