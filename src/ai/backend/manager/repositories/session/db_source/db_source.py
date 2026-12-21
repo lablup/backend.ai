@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Any, cast
 
 import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql as pgsql
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import noload, selectinload
 from sqlalchemy.orm.strategy_options import _AbstractLoad
@@ -26,6 +27,7 @@ from ai.backend.common.types import (
     SessionId,
 )
 from ai.backend.manager.data.image.types import ImageData, ImageStatus
+from ai.backend.manager.data.kernel.types import KernelStatus
 from ai.backend.manager.data.resource.types import ResourceGroupProxyConnectionInfo
 from ai.backend.manager.data.resource_slot.types import ResourceAllocationAggregate
 from ai.backend.manager.data.session.types import (
@@ -41,6 +43,7 @@ from ai.backend.manager.errors.common import GenericBadRequest
 from ai.backend.manager.errors.image import ImageNotFound
 from ai.backend.manager.errors.kernel import (
     MainKernelNotFound,
+    QuotaExceeded,
     SessionAlreadyExists,
     SessionNotFound,
     TooManyKernelsFound,
@@ -77,10 +80,13 @@ from ai.backend.manager.models.session_template.row import SessionTemplateRow
 from ai.backend.manager.models.specs.pagination import NoPagination, OffsetPagination
 from ai.backend.manager.models.user.row import UserRole, UserRow
 from ai.backend.manager.models.user.searchable_fields import UserSearchableFields
-from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
+from ai.backend.manager.models.utils import ExtendedAsyncSAEngine, sql_json_merge
 from ai.backend.manager.repositories.ops.v2.provider import V2DBOpsProvider
 from ai.backend.manager.repositories.session.dependency_graph import find_dependency_sessions
 from ai.backend.manager.utils import query_userinfo
+
+# Key in the main kernel's `internal_data` that maps each in-progress commit id to its owner.
+_IN_PROGRESS_IMAGE_COMMITS_KEY = "customized_image_commits"
 
 
 class SessionDBSource:
@@ -356,20 +362,74 @@ class SessionDBSource:
             raise ImageNotFound(f"Unknown image: {canonical} ({architecture})")
         return result.items[0]
 
-    async def get_customized_image_count(self, user_id: uuid.UUID) -> int:
-        """How many live customized images were committed for the user."""
-        async with self._db.begin_readonly_session_read_committed() as sess:
-            query = (
+    async def start_customized_image_commit(
+        self,
+        user_id: UserID,
+        session_id: SessionID,
+        commit_id: uuid.UUID,
+        limit: int,
+    ) -> None:
+        async with self._db.begin_session() as sess:
+            # Serialize the commit starts of one user, so each one counts the others.
+            await sess.execute(
+                sa.select(UserRow.uuid).where(UserRow.uuid == user_id).with_for_update()
+            )
+            registered = await sess.scalar(
                 sa
                 .select(sa.func.count())
                 .select_from(ImageRow)
-                .where(
-                    self._committed_for(user_id),
-                    ImageRow.status == ImageStatus.ALIVE,
+                .where(self._committed_for(user_id), ImageRow.status == ImageStatus.ALIVE)
+            )
+            commit_rows = await sess.scalars(
+                sa.select(KernelRow.internal_data[_IN_PROGRESS_IMAGE_COMMITS_KEY]).where(
+                    KernelRow.status.in_(
+                        set[KernelStatus](KernelStatus) - KernelStatus.terminal_statuses()
+                    ),
+                    KernelRow.internal_data.has_key(_IN_PROGRESS_IMAGE_COMMITS_KEY),
                 )
             )
-            result = await sess.scalar(query)
-            return result or 0
+            in_progress = sum(
+                1 for commits in commit_rows for owner in commits.values() if owner == str(user_id)
+            )
+            current = (registered or 0) + in_progress
+            if limit <= current:
+                raise QuotaExceeded(
+                    extra_msg=(
+                        "You have reached your customized image count quota. "
+                        f"(current: {current}, limit: {limit})"
+                    ),
+                    extra_data={"limit": limit, "current": current},
+                )
+            main_kernel_id = await sess.scalar(
+                sa
+                .update(KernelRow)
+                .where(KernelRow.session_id == session_id, KernelRow.cluster_role == DEFAULT_ROLE)
+                .values(
+                    internal_data=sql_json_merge(
+                        KernelRow.__table__.c.internal_data,
+                        (_IN_PROGRESS_IMAGE_COMMITS_KEY,),
+                        {str(commit_id): str(user_id)},
+                    )
+                )
+                .returning(KernelRow.id)
+            )
+            if main_kernel_id is None:
+                raise MainKernelNotFound(f"Main kernel of session {session_id} not found")
+
+    async def finish_customized_image_commit(
+        self, session_id: SessionID, commit_id: uuid.UUID
+    ) -> None:
+        commit_path = sa.cast(
+            pgsql.array([_IN_PROGRESS_IMAGE_COMMITS_KEY, str(commit_id)]),
+            pgsql.ARRAY(sa.Text),
+        )
+        async with self._db.begin_session() as sess:
+            await sess.execute(
+                sa
+                .update(KernelRow)
+                .where(KernelRow.session_id == session_id, KernelRow.cluster_role == DEFAULT_ROLE)
+                .values(internal_data=KernelRow.internal_data.op("#-")(commit_path))
+            )
 
     async def get_existing_customized_image(
         self,

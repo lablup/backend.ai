@@ -90,7 +90,6 @@ from ai.backend.manager.errors.image import UnknownImageReferenceError
 from ai.backend.manager.errors.kernel import (
     InvalidSessionData,
     KernelNotReady,
-    QuotaExceeded,
     SessionAlreadyExists,
     SessionNotFound,
     TooManySessionsMatched,
@@ -404,23 +403,6 @@ class SessionService:
         if image_visibility != CustomizedImageVisibilityScope.USER:
             raise InvalidAPIParameters(f"Unsupported visibility scope {image_visibility}")
 
-        # check if user has passed its limit of customized image count
-        existing_image_count = await self._session_repository.get_customized_image_count(
-            image_owner_id
-        )
-        customized_image_count_limit = action.max_customized_image_count
-        if customized_image_count_limit <= existing_image_count:
-            raise QuotaExceeded(
-                extra_msg=(
-                    "You have reached your customized image count quota. "
-                    f"(current: {existing_image_count}, limit: {customized_image_count_limit})"
-                ),
-                extra_data={
-                    "limit": customized_image_count_limit,
-                    "current": existing_image_count,
-                },
-            )
-
         session = await self._session_repository.get_session_with_group(
             SessionId(action.session_id),
             kernel_loading_strategy=KernelLoadingStrategy.MAIN_KERNEL_ONLY,
@@ -436,6 +418,14 @@ class SessionService:
                 session.main_kernel.image, session.main_kernel.architecture, alive_only=False
             )
 
+        commit_id = uuid.uuid4()
+        await self._session_repository.start_customized_image_commit(
+            UserID(image_owner_id),
+            SessionID(session.id),
+            commit_id,
+            action.max_customized_image_count,
+        )
+
         # Create manifest for background task
         manifest = CommitSessionManifest(
             session_id=session.id,
@@ -446,6 +436,7 @@ class SessionService:
             image_visibility=image_visibility,
             image_owner_id=str(image_owner_id),
             user_email=action.user_email,
+            commit_id=commit_id,
         )
 
         task_id = await self._background_task_manager.start_retriable(

@@ -13,6 +13,7 @@ from ai.backend.common.bgtask.task.base import (
 )
 from ai.backend.common.bgtask.types import BgtaskStatus
 from ai.backend.common.data.entity.container_registry import ContainerRegistryID
+from ai.backend.common.data.entity.session import SessionID
 from ai.backend.common.data.session.types import CustomizedImageVisibilityScope
 from ai.backend.common.docker import (
     DEFAULT_KERNEL_FEATURE,
@@ -75,6 +76,10 @@ class CommitSessionManifest(BaseBackgroundTaskManifest):
     )
     image_owner_id: str = Field(description="Owner ID of the customized image")
     user_email: str = Field(description="User email for customized image metadata")
+    commit_id: uuid.UUID | None = Field(
+        default=None,
+        description="ID of the in-progress commit counted in the customized image quota",
+    )
 
 
 class CommitSessionHandler(BaseBackgroundTaskHandler[CommitSessionManifest, CommitSessionResult]):
@@ -114,6 +119,16 @@ class CommitSessionHandler(BaseBackgroundTaskHandler[CommitSessionManifest, Comm
 
     @override
     async def execute(self, manifest: CommitSessionManifest) -> CommitSessionResult:
+        try:
+            return await self._commit(manifest)
+        finally:
+            # A task queued by an older manager recorded no in-progress commit.
+            if manifest.commit_id is not None:
+                await self._session_repository.finish_customized_image_commit(
+                    SessionID(manifest.session_id), manifest.commit_id
+                )
+
+    async def _commit(self, manifest: CommitSessionManifest) -> CommitSessionResult:
         # Get session and validate
         session = await self._session_repository.get_session_by_id(manifest.session_id)
         if not session:

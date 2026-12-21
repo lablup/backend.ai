@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from ai.backend.common.data.entity.session import SessionID
 from ai.backend.common.data.session.types import CustomizedImageVisibilityScope
 from ai.backend.common.types import SessionId
 from ai.backend.manager.bgtask.tasks.commit_session import (
@@ -143,3 +144,30 @@ class TestCommitSessionExecute:
 
         _, kwargs = session_repository.resolve_image_by_canonical.call_args
         assert kwargs["alive_only"] is False
+
+    async def test_failed_commit_finishes_its_in_progress_commit(
+        self, sample_manifest: CommitSessionManifest
+    ) -> None:
+        manifest = sample_manifest.model_copy(update={"commit_id": uuid.uuid4()})
+        session_repository = AsyncMock()
+        session_repository.get_session_by_id.return_value = None
+        handler = self._make_handler(session_repository)
+
+        with pytest.raises(SessionNotFound):
+            await handler.execute(manifest)
+
+        session_repository.finish_customized_image_commit.assert_awaited_once_with(
+            SessionID(manifest.session_id), manifest.commit_id
+        )
+
+    async def test_task_without_commit_id_finishes_nothing(
+        self, sample_manifest: CommitSessionManifest
+    ) -> None:
+        session_repository = AsyncMock()
+        session_repository.get_session_by_id.return_value = None
+        handler = self._make_handler(session_repository)
+
+        with pytest.raises(SessionNotFound):
+            await handler.execute(sample_manifest)
+
+        session_repository.finish_customized_image_commit.assert_not_awaited()

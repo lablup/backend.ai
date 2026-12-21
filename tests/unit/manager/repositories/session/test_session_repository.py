@@ -5,6 +5,7 @@ Tests the repository layer with real database operations.
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
@@ -16,7 +17,9 @@ import sqlalchemy as sa
 from dateutil.tz import tzutc
 
 from ai.backend.common.auth.password import PasswordHashAlgorithm, PasswordInfo
+from ai.backend.common.container_registry import ContainerRegistryType
 from ai.backend.common.data.entity.agent import AgentUUID
+from ai.backend.common.data.entity.container_registry import ContainerRegistryID
 from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.entity.resource_group import ResourceGroupID
 from ai.backend.common.data.entity.session import SessionID
@@ -33,10 +36,11 @@ from ai.backend.common.types import (
     SessionTypes,
 )
 from ai.backend.manager.data.agent.types import AgentStatus
+from ai.backend.manager.data.image.types import ImageStatus, ImageType
 from ai.backend.manager.data.kernel.types import KernelStatus
 from ai.backend.manager.data.session.types import SessionStatus
 from ai.backend.manager.data.session_template.types import TemplateType
-from ai.backend.manager.errors.kernel import SessionAlreadyExists, SessionNotFound
+from ai.backend.manager.errors.kernel import QuotaExceeded, SessionAlreadyExists, SessionNotFound
 from ai.backend.manager.models.agent.row import AgentRow
 from ai.backend.manager.models.container_registry.row import ContainerRegistryRow
 from ai.backend.manager.models.domain.row import DomainRow
@@ -537,6 +541,124 @@ class TestSessionRepository:
         )
         with pytest.raises(SessionNotFound):
             await repository.get_session_with_routing_minimal(SessionID(terminated_id))
+
+    # =========================================================================
+    # Tests - in-progress customized image commits
+    # =========================================================================
+
+    async def _start_commit(
+        self, repository: SessionRepository, base: SessionTestData, limit: int
+    ) -> uuid.UUID:
+        commit_id = uuid.uuid4()
+        await repository.start_customized_image_commit(
+            UserID(base.user_id), SessionID(base.session_id), commit_id, limit
+        )
+        return commit_id
+
+    @pytest.fixture
+    async def registered_customized_image(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        session_with_kernel: SessionTestData,
+    ) -> None:
+        registry_name = "registry.example.com"
+        async with db_with_cleanup.begin_session() as db_sess:
+            registry = ContainerRegistryRow(
+                id=ContainerRegistryID(uuid.uuid4()),
+                url=f"https://{registry_name}",
+                registry_name=registry_name,
+                type=ContainerRegistryType.DOCKER,
+                project="test",
+            )
+            db_sess.add(registry)
+            await db_sess.flush()
+            db_sess.add(
+                ImageRow(
+                    name=f"{registry_name}/test/python:latest-customized_1",
+                    registry=registry_name,
+                    registry_id=registry.id,
+                    project="test",
+                    image="python",
+                    tag="latest-customized_1",
+                    architecture="x86_64",
+                    is_local=False,
+                    type=ImageType.COMPUTE,
+                    config_digest="sha256:test",
+                    size_bytes=1024,
+                    accelerators=None,
+                    resources={},
+                    labels={},
+                    status=ImageStatus.ALIVE,
+                    customized=True,
+                    creator_id=UserID(session_with_kernel.user_id),
+                )
+            )
+
+    async def test_start_counts_in_progress_commits(
+        self,
+        repository: SessionRepository,
+        session_with_kernel: SessionTestData,
+    ) -> None:
+        await self._start_commit(repository, session_with_kernel, limit=2)
+        await self._start_commit(repository, session_with_kernel, limit=2)
+
+        with pytest.raises(QuotaExceeded):
+            await self._start_commit(repository, session_with_kernel, limit=2)
+
+    @pytest.mark.usefixtures("registered_customized_image")
+    async def test_start_counts_registered_images_with_in_progress_commits(
+        self,
+        repository: SessionRepository,
+        session_with_kernel: SessionTestData,
+    ) -> None:
+        await self._start_commit(repository, session_with_kernel, limit=2)
+
+        with pytest.raises(QuotaExceeded) as exc_info:
+            await self._start_commit(repository, session_with_kernel, limit=2)
+        assert exc_info.value.extra_data == {"limit": 2, "current": 2}
+
+    async def test_concurrent_starts_stay_within_limit(
+        self,
+        repository: SessionRepository,
+        session_with_kernel: SessionTestData,
+    ) -> None:
+        results = await asyncio.gather(
+            *(self._start_commit(repository, session_with_kernel, limit=2) for _ in range(5)),
+            return_exceptions=True,
+        )
+
+        assert sum(isinstance(r, uuid.UUID) for r in results) == 2
+        assert sum(isinstance(r, QuotaExceeded) for r in results) == 3
+
+    async def test_finished_commit_leaves_the_quota(
+        self,
+        repository: SessionRepository,
+        session_with_kernel: SessionTestData,
+    ) -> None:
+        commit_id = await self._start_commit(repository, session_with_kernel, limit=1)
+
+        await repository.finish_customized_image_commit(
+            SessionID(session_with_kernel.session_id), commit_id
+        )
+
+        await self._start_commit(repository, session_with_kernel, limit=1)
+
+    async def test_start_ignores_commits_of_terminated_kernels(
+        self,
+        repository: SessionRepository,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        session_with_kernel: SessionTestData,
+    ) -> None:
+        await self._start_commit(repository, session_with_kernel, limit=1)
+        async with db_with_cleanup.begin_session() as db_sess:
+            await db_sess.execute(
+                sa
+                .update(KernelRow)
+                .where(KernelRow.id == session_with_kernel.kernel_id)
+                .values(status=KernelStatus.TERMINATED)
+            )
+
+        await self._start_commit(repository, session_with_kernel, limit=1)
 
 
 class TestBatchLoadSessionAllocations:

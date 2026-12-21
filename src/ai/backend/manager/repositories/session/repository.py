@@ -180,8 +180,22 @@ class SessionRepository:
         return await self._db_source.resolve_image_by_canonical(canonical, architecture, alive_only)
 
     @session_repository_resilience.apply()
-    async def get_customized_image_count(self, user_id: uuid.UUID) -> int:
-        return await self._db_source.get_customized_image_count(user_id)
+    async def start_customized_image_commit(
+        self,
+        user_id: UserID,
+        session_id: SessionID,
+        commit_id: uuid.UUID,
+        limit: int,
+    ) -> None:
+        """Record an in-progress commit on the session's main kernel. Raises `QuotaExceeded`
+        when the user's live customized images plus in-progress commits reach the limit."""
+        await self._db_source.start_customized_image_commit(user_id, session_id, commit_id, limit)
+
+    @session_repository_resilience.apply()
+    async def finish_customized_image_commit(
+        self, session_id: SessionID, commit_id: uuid.UUID
+    ) -> None:
+        await self._db_source.finish_customized_image_commit(session_id, commit_id)
 
     @session_repository_resilience.apply()
     async def get_existing_customized_image(
