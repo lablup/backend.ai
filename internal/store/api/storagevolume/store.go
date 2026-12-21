@@ -16,6 +16,7 @@ import (
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/storagevolume/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
@@ -26,12 +27,14 @@ type Deps struct {
 	Gate      *rbacstore.Gate
 	Audit     audit.Recorder
 	History   *history.Writer
+	Graph     *graph.Writer
 	Positions *writepos.Recorder
 }
 
 // Store runs the operations of the storage volume. Build it with New.
 type Store struct {
 	std      standard.Env
+	graph    *graph.Writer
 	rows     volumeRows
 	q        *sqlgen.Queries
 	spec     *search.Spec
@@ -50,6 +53,8 @@ func New(d Deps) (*Store, error) {
 		return nil, errors.New("storage volume store: Audit is required")
 	case d.History == nil:
 		return nil, errors.New("storage volume store: History is required")
+	case d.Graph == nil:
+		return nil, errors.New("storage volume store: Graph is required")
 	case d.Positions == nil:
 		return nil, errors.New("storage volume store: Positions is required")
 	}
@@ -63,7 +68,8 @@ func New(d Deps) (*Store, error) {
 		return nil, err
 	}
 	s := &Store{
-		std:      standard.Env{Pipeline: pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}, History: d.History},
+		std:      standard.Env{Pipeline: pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}, History: d.History, Graph: d.Graph},
+		graph:    d.Graph,
 		q:        sqlgen.New(),
 		spec:     spec,
 		searcher: search.New(spec, volumeScanner{}),

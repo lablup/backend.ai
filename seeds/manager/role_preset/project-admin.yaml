@@ -46,6 +46,7 @@ items:
       session_group:                    [read, update, create, soft_delete, hard_delete]
       session_template:                 [read, update, create, soft_delete, hard_delete]
       storage_backend:                  []
+      storage_group:                    [read]
       storage_namespace:                []
       storage_policy:                   [read]
       storage_volume:                   []

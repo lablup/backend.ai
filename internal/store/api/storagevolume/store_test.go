@@ -64,6 +64,7 @@ func newEnv(t *testing.T) env {
 		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
 		Audit:     dropAudit{},
 		History:   history.New(),
+		Graph:     graph.New(),
 		Positions: writepos.New(),
 	})
 	if err != nil {
@@ -214,7 +215,11 @@ func (e env) volume(t *testing.T, name string, group *uuid.UUID) entity.StorageV
 	}
 	vid := entity.NewID[entity.StorageVolumeKind](id)
 	if err := dbtest.InTx(t, e.pool, func(tx pgx.Tx) error {
-		return graph.New().ProvisionIn(t.Context(), tx, vid.Runtime(), []entity.RuntimeID{e.global})
+		scopes := []entity.RuntimeID{e.global}
+		if group != nil {
+			scopes = append(scopes, entity.NewID[entity.StorageGroupKind](*group).Runtime())
+		}
+		return graph.New().ProvisionIn(t.Context(), tx, vid.Runtime(), scopes)
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -295,6 +300,13 @@ func TestListUnderStorageGroupsAsksTheReadOfEachGroup(t *testing.T) {
 // superadmin.
 func (e env) userWithReadIn(t *testing.T, scope entity.RuntimeID) context.Context {
 	t.Helper()
+	return e.userWithReadOfTypeIn(t, scope, storagevolume.Type())
+}
+
+// userWithReadOfTypeIn is a user who holds READ on the entities of a type in one scope and is
+// not a superadmin.
+func (e env) userWithReadOfTypeIn(t *testing.T, scope entity.RuntimeID, typ entity.Type) context.Context {
+	t.Helper()
 	w := e.world(t, worldPolicies{user: e.policy(t)})
 	var role uuid.UUID
 	if err := e.pool.QueryRow(t.Context(), `INSERT INTO roles (name, source, state, scope_type, scope_id) VALUES ($1, 'custom', 'ready', $2, $3) RETURNING id`,
@@ -302,7 +314,7 @@ func (e env) userWithReadIn(t *testing.T, scope entity.RuntimeID) context.Contex
 		t.Fatal(err)
 	}
 	if _, err := e.pool.Exec(t.Context(), `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`,
-		role, string(storagevolume.Type()), int16(rbac.PermissionRead)); err != nil {
+		role, string(typ), int16(rbac.PermissionRead)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.pool.Exec(t.Context(), `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, w.user, role); err != nil {
@@ -499,4 +511,60 @@ func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 	e := newEnv(t)
 	spec, orders := storagevolumestore.SpecOf(e.store)
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+}
+
+func TestBulkGetByStorageGroupAsksTheReadOfTheGroup(t *testing.T) {
+	e := newEnv(t)
+	allowed, other := e.group(t), e.group(t)
+	in, out, none := e.volume(t, "in-allowed", &allowed), e.volume(t, "in-other", &other), e.volume(t, "no-group", nil)
+	ids := []entity.StorageVolumeID{in, out, none}
+	user := e.userWithReadOfTypeIn(t, entity.NewID[entity.StorageGroupKind](allowed).Runtime(), entity.StorageGroupKind{}.Type())
+	res, err := e.store.BulkGetByStorageGroup(user, ids)
+	if err != nil || len(res.Successes) != 1 || res.Successes[0].ID != in || len(res.Failed) != 2 {
+		t.Fatalf("BulkGetByStorageGroup() by a user = %+v, %v, want the volume of the allowed group only", res, err)
+	}
+	if _, err := e.store.BulkGet(user, ids); err != nil {
+		t.Fatalf("BulkGet() by a user: %v", err)
+	}
+	res, err = e.store.BulkGetByStorageGroup(e.admin, ids)
+	if err != nil || len(res.Successes) != 3 || len(res.Failed) != 0 {
+		t.Fatalf("BulkGetByStorageGroup() by the superadmin = %+v, %v, want all three", res, err)
+	}
+	if _, err := e.store.BulkGetByStorageGroup(e.admin, nil); !errors.Is(err, errcode.InvalidInput) {
+		t.Errorf("no volume named: %v, want invalid input", err)
+	}
+}
+
+// groupOwns reports whether the node of the storage group owns the node of the volume.
+func (e env) groupOwns(t *testing.T, group uuid.UUID, volume entity.StorageVolumeID) bool {
+	t.Helper()
+	var n int
+	if err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM entity_memberships em
+		JOIN virtual_entities s ON s.id = em.virtual_entity_id AND s.entity_type = 'storage_group' AND s.entity_id = $1
+		JOIN virtual_entities m ON m.id = em.member_entity_id AND m.entity_type = 'storage_volume' AND m.entity_id = $2`,
+		group, volume.UUID()).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n > 0
+}
+
+func TestUpdateMovesTheVolumeBetweenStorageGroups(t *testing.T) {
+	e := newEnv(t)
+	one, two := e.group(t), e.group(t)
+	id := e.volume(t, "vol", &one)
+	if !e.groupOwns(t, one, id) {
+		t.Fatal("the group of the fixture does not own the volume")
+	}
+	if _, err := e.store.Update(e.admin, id, storagevolume.UpdateInput{StorageGroupID: patch.Set(entity.NewID[entity.StorageGroupKind](two))}); err != nil {
+		t.Fatal(err)
+	}
+	if e.groupOwns(t, one, id) || !e.groupOwns(t, two, id) {
+		t.Errorf("after the move: owned by the old group %v, by the new group %v", e.groupOwns(t, one, id), e.groupOwns(t, two, id))
+	}
+	if _, err := e.store.Update(e.admin, id, storagevolume.UpdateInput{StorageGroupID: patch.Null[entity.StorageGroupID]()}); err != nil {
+		t.Fatal(err)
+	}
+	if e.groupOwns(t, two, id) {
+		t.Error("a detached volume stays owned by its old group")
+	}
 }

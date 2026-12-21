@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/capability"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/storagevolume"
 )
 
@@ -23,6 +24,10 @@ type Ops interface {
 	capability.SoftDeleter[entity.StorageVolumeID, storagevolume.Volume]
 	capability.GlobalOffsetSearcher[storagevolume.SearchInput, storagevolume.Volume]
 	capability.GlobalAggregator[storagevolume.AggregateInput]
+	// BulkGetByStorageGroup reads each volume the caller may read through the READ of its
+	// storage group. A volume with no storage group, one that does not exist and one whose
+	// group the caller may not read are in Failed.
+	BulkGetByStorageGroup(ctx context.Context, ids []entity.StorageVolumeID) (query.Partial[entity.StorageVolumeID, storagevolume.Volume], error)
 	// ListUnderBackends reads one page of the volumes under each backend of the input; the
 	// list of a backend the caller may not read is empty.
 	ListUnderBackends(ctx context.Context, in storagevolume.ListInput) ([]storagevolume.BackendList, error)

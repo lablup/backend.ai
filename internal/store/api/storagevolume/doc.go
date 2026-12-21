@@ -6,7 +6,10 @@
 //   - Get, BulkGet, Update, PartialBulkUpdate, SoftDelete, Restore, their partial bulk forms and
 //     GlobalSearch are one line each that calls internal/store/api/standard with volumeRows. A
 //     volume is declared by a service, so there is no create, and the table has no purge.
-//   - Update of a volume that sets its storage group needs a superadmin.
+//   - Update of a volume that sets its storage group needs a superadmin, and the new storage
+//     group owns and governs the volume in place of the old one (graph.Transfer).
+//   - BulkGetByStorageGroup reads volumes on the READ of the storage group of each volume
+//     (`VFolder.storageVolume`); a volume with no group is refused.
 //   - GlobalSearch returns the ready volumes when the filter, or a filter nested in it, names no
 //     `state`.
 //   - GlobalAggregate computes the volumes in total and by group with the gate and the filter of

@@ -9,6 +9,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	storagevolumestore "github.com/lablup/backend.ai/internal/store/api/storagevolume"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 )
 
@@ -25,6 +26,7 @@ func (s *storageVolumeSlot) build(d storeDeps) error {
 		Gate:      d.gate,
 		Audit:     audit.New(),
 		History:   history.New(),
+		Graph:     graph.New(),
 		Positions: d.positions,
 	})
 	if err != nil {

@@ -51,8 +51,11 @@ type loadersKey struct{}
 // requestLoaders are the loaders of one request: the loader of each type that has a node, by
 // GraphQL type name, and the loader of each to-many field under a parent.
 type requestLoaders struct {
-	nodes      map[string]*nodeLoader
-	registries *registryListLoader
+	nodes map[string]*nodeLoader
+	// volumesByGroup reads `VFolder.storageVolume`: the READ of the storage group of the volume
+	// decides.
+	volumesByGroup *nodeLoader
+	registries     *registryListLoader
 	// imageAliases and namespaceImages are the loaders of `Image.aliases` and
 	// `ContainerRegistryNamespace.images`.
 	imageAliases    *aliasLists
@@ -99,6 +102,7 @@ func (r *Resolver) newLoaders() *requestLoaders {
 	r.addNodeLoaders(r, opts, nodes)
 	return &requestLoaders{
 		nodes:               nodes,
+		volumesByGroup:      dataloadgen.NewLoader(r.storageVolumeNodesByGroup, opts...),
 		registries:          newRegistryListLoader(r, opts...),
 		imageAliases:        newListLoader(r.aliasListRead, opts...),
 		namespaceImages:     newListLoader(r.namespaceImagesRead, opts...),

@@ -138,9 +138,9 @@ func (w replaceWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) 
 	return list, nil
 }
 
-// moveShares gives the target a READ share of each storage policy and storage profile of the
-// new items, and takes the share back from each one of the old assignments that no new item
-// and no column of the target names.
+// moveShares gives the target a READ share of each storage group, storage policy and storage
+// profile of the new items, and takes the share back from each one of the old assignments that
+// no new item and no column of the target names.
 func (w replaceWrite) moveShares(ctx context.Context, tx pgx.Tx, before []storagegroup.Assignment, direct []entity.RuntimeID) error {
 	items := make([]storagegroup.Assignment, len(w.items))
 	for i, it := range w.items {
@@ -216,7 +216,8 @@ func (s *Store) checkReferences(ctx context.Context, tx pgx.Tx, items []storageg
 	return nil
 }
 
-// assignedNodes are the nodes of the storage policies and storage profiles of items, each once.
+// assignedNodes are the nodes of the storage groups, storage policies and storage profiles of
+// items, each once.
 func assignedNodes(items []storagegroup.Assignment) []entity.RuntimeID {
 	var out []entity.RuntimeID
 	seen := map[entity.RuntimeID]bool{}
@@ -227,6 +228,7 @@ func assignedNodes(items []storagegroup.Assignment) []entity.RuntimeID {
 		}
 	}
 	for _, it := range items {
+		add(it.StorageGroupID.Runtime())
 		if it.StoragePolicyID != nil {
 			add(it.StoragePolicyID.Runtime())
 		}
