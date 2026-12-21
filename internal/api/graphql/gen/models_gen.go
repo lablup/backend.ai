@@ -10524,7 +10524,7 @@ type Project struct {
 	ResourceGroups *ResourceGroupPage `json:"resourceGroups"`
 	// Added in 27.01.0. The images the project may use: the images of the public container registry namespaces and of the namespaces related to the project and to its domain. The caller needs the read permission on the project, and no permission on the namespaces. Without a condition on `state`, only the ready images are returned, and a customized image only to the user who made it (a superadmin and a monitor read them all). With no `limit` the page has 10 images.
 	Images *ImagePage `json:"images"`
-	// Added in 27.01.0. The resource groups a session of the project may be created in: the active resource groups assigned to both the project and the domain of the project. The caller needs the read permission of the project. `filter` selects resource groups; with no `limit` the page has 10 resource groups.
+	// Added in 27.01.0. The resource groups a session of the project may be created in: the active resource groups assigned to both the project and the domain of the project. The caller needs the read permission of the project. The default order is `createdAt` descending, not the default group first: get the default group with the filter `isDefault`. `filter` selects resource groups; with no `limit` the page has 10 resource groups.
 	UsableResourceGroups *ResourceGroupPage `json:"usableResourceGroups"`
 	// Added in 27.01.0. The deployments of the project. `filter` selects deployments; with no `limit` the page has 10 deployments.
 	Deployments *DeploymentPage `json:"deployments"`

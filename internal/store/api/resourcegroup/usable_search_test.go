@@ -146,3 +146,26 @@ func TestUsableCondReadsTheProjectTheDomainOfTheProjectAndTheActiveFlag(t *testi
 		}
 	}
 }
+
+// A member with the roles of the project_member preset in the project scope (the READ of the
+// project and of the resource group) reads the usable groups and then their Info.
+func TestSearchUsableThenInfoPassForAProjectMember(t *testing.T) {
+	e := newEnv(t)
+	p := e.addProject(t)
+	rg := e.create(t, "member-usable")
+	e.linkProject(t, p, rg)
+	e.linkDomain(t, e.domainOf(t, p), rg)
+	_, userID := e.addUser(t)
+	scope := entity.ProjectKind{}.Type()
+	e.userWithRole(t, userID, roleGrant{ScopeType: scope, ScopeID: p.UUID(), On: resourcegroup.Type(), Perm: rbac.PermissionRead})
+	member := e.userWithRole(t, userID, roleGrant{ScopeType: scope, ScopeID: p.UUID(), On: scope, Perm: rbac.PermissionRead})
+
+	res, err := e.store.SearchUsable(member, p, resourcegroup.SearchInput{})
+	if err != nil || len(res.Items) != 1 || res.Items[0].ID != rg.ID {
+		t.Fatalf("SearchUsable = %v, %v, want member-usable", namesOf(res.Items), err)
+	}
+	infos, err := e.store.Info(member, []entity.ResourceGroupID{res.Items[0].ID})
+	if err != nil || len(infos.Failed) != 0 || len(infos.Successes) != 1 {
+		t.Fatalf("Info = %+v, %v, want the info of the group", infos, err)
+	}
+}
