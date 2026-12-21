@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/historyapi/historyapitest"
 	"github.com/lablup/backend.ai/internal/api/projectapi"
+	"github.com/lablup/backend.ai/internal/api/resourcegroupapi/resourcegroupapitest"
 	"github.com/lablup/backend.ai/internal/api/userapi"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/api/vfolderapi"
@@ -70,18 +71,21 @@ func TestListFieldsUnderAParentAnswerAnEmptyPage(t *testing.T) {
 	res.UseVFolders(parentVFolders{})
 	res.UseProjects(parentProjects{})
 	res.UseUsers(parentUsers{})
+	res.UseResourceGroups((&resourcegroupapitest.Fake{}).Stores())
 	res.UseVFolderAutoMounts(parentAutoMounts{})
 	h := resolver.NewHandler(gen.NewExecutableSchema(gen.Config{Resolvers: res}), validate.New(), res)
 
 	id := newID()
 	for name, q := range map[string]string{
-		"VFolder.autoMounts": `query { vfolder(id: "` + id + `") { autoMounts { totalCount items { entityId } } } }`,
-		"Project.autoMounts": `query { project(id: "` + id + `") { vfolderAutoMounts { totalCount } } }`,
-		"Project.users":      `query { project(id: "` + id + `") { users { totalCount } } }`,
-		"Project.vfolders":   `query { project(id: "` + id + `") { vfolders { totalCount } } }`,
-		"User.autoMounts":    `query { user(id: "` + id + `") { vfolderAutoMounts { totalCount } } }`,
-		"User.projects":      `query { user(id: "` + id + `") { projects { totalCount } } }`,
-		"User.vfolders":      `query { user(id: "` + id + `") { vfolders { totalCount } } }`,
+		"VFolder.autoMounts":     `query { vfolder(id: "` + id + `") { autoMounts { totalCount items { entityId } } } }`,
+		"Project.autoMounts":     `query { project(id: "` + id + `") { vfolderAutoMounts { totalCount } } }`,
+		"Project.resourceGroups": `query { project(id: "` + id + `") { resourceGroups { totalCount } } }`,
+		"User.resourceGroups":    `query { user(id: "` + id + `") { resourceGroups { totalCount } } }`,
+		"Project.users":          `query { project(id: "` + id + `") { users { totalCount } } }`,
+		"Project.vfolders":       `query { project(id: "` + id + `") { vfolders { totalCount } } }`,
+		"User.autoMounts":        `query { user(id: "` + id + `") { vfolderAutoMounts { totalCount } } }`,
+		"User.projects":          `query { user(id: "` + id + `") { projects { totalCount } } }`,
+		"User.vfolders":          `query { user(id: "` + id + `") { vfolders { totalCount } } }`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			body, err := json.Marshal(map[string]any{"query": q})

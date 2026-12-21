@@ -22,6 +22,7 @@ type Ops interface {
 	capability.Purger[entity.ResourceGroupID, resourcegroup.ResourceGroup]
 	capability.GlobalOffsetSearcher[resourcegroup.SearchInput, resourcegroup.ResourceGroup]
 	capability.ScopedOffsetSearcher[resourcegroup.Scope, resourcegroup.SearchInput, resourcegroup.ResourceGroup]
+	capability.ParentLister[resourcegroup.Scope, resourcegroup.SearchInput, resourcegroup.ResourceGroup]
 	capability.GlobalAggregator[resourcegroup.AggregateInput]
 	// SearchUsable searches the active resource groups assigned to a project and to its
 	// domain. It needs the READ of the project.

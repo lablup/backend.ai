@@ -26,6 +26,14 @@ func (s *Store) ScopedSearch(ctx context.Context, scopes []resourcegroup.Scope, 
 	return pipeline.Read(ctx, s.std.Pipeline, scopedSearchRead{s: s, scopes: scopes, in: in})
 }
 
+// ListUnder reads the resource groups of one domain, project or user, the list field under a
+// parent. The gate is the one of ScopedSearch, but a parent in which the acting user lacks the
+// bit has an empty page, not an error. It reads from the standby when the standby replayed the
+// write positions of the request and records no audit entry.
+func (s *Store) ListUnder(ctx context.Context, scope resourcegroup.Scope, in resourcegroup.SearchInput) (query.Result[resourcegroup.ResourceGroup], error) {
+	return pipeline.ReadUnder(ctx, s.std.Pipeline, resourcegroup.ScopedSearchOperation(), []entity.RuntimeID{scope.Runtime()}, scopedSearchRead{s: s, scopes: []resourcegroup.Scope{scope}, in: in})
+}
+
 // scopedSearchRead is the read of Store.ScopedSearch.
 type scopedSearchRead struct {
 	s      *Store

@@ -33,7 +33,7 @@ func (s *Store) ScopedSearch(ctx context.Context, scopes []project.Scope, in pro
 // of ScopedSearch, but a parent the acting user may not read has an empty page, not an error.
 // A read records no audit entry.
 func (s *Store) ListUnder(ctx context.Context, scope project.Scope, in project.SearchInput) (query.Result[project.Project], error) {
-	return pipeline.ReadUnder(ctx, s.std.Pipeline, project.ScopedSearchOperation(), scope.Runtime(), scopedRead{s: s, scopes: []project.Scope{scope}, in: in})
+	return pipeline.ReadUnder(ctx, s.std.Pipeline, project.ScopedSearchOperation(), []entity.RuntimeID{scope.Runtime()}, scopedRead{s: s, scopes: []project.Scope{scope}, in: in})
 }
 
 // MySearch searches the projects the acting user is in.

@@ -695,6 +695,11 @@ func (r *Resolver) scopedResourceGroups(ctx context.Context, scopes []resourcegr
 	if err != nil {
 		return nil, err
 	}
+	return r.resourceGroupPage(ctx, res)
+}
+
+// resourceGroupPage converts the answer of a search of resource groups.
+func (r *Resolver) resourceGroupPage(ctx context.Context, res query.Result[resourcegroup.ResourceGroup]) (*gen.ResourceGroupPage, error) {
 	items, err := r.resourceGroupList(ctx, res.Items, false)
 	if err != nil {
 		return nil, err
@@ -735,7 +740,11 @@ func (r *Resolver) scopedFieldResourceGroups(ctx context.Context, scope resource
 	if err != nil {
 		return nil, err
 	}
-	return r.scopedResourceGroups(ctx, []resourcegroup.Scope{scope}, in)
+	res, err := r.ResourceGroups.ListUnder(ctx, scope, in)
+	if err != nil {
+		return nil, err
+	}
+	return r.resourceGroupPage(ctx, res)
 }
 
 func (r *Resolver) projectResourceGroups(ctx context.Context, id uuid.UUID, filter *gen.ResourceGroupFilter, orderBy []*gen.ResourceGroupOrderBy, limit, offset *int) (*gen.ResourceGroupPage, error) {

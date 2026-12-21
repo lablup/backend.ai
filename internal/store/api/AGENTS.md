@@ -28,7 +28,7 @@
 | `Read` | caller → guard → tx (read target, REPEATABLE READ READ ONLY) → gate → body |
 | `WriteBulk` | caller → guard → position → tx → gate of every item → audit and body of each allowed item |
 | `ReadBulk`, `ReadNested` | caller → guard → tx (read target) → gate → body |
-| `ReadUnder` | `ReadScopeEach` of one parent, the list field under a parent: an empty page when the gate rejects the parent |
+| `ReadUnder` | `ReadScopeEach` of one parent, the list field under a parent: an empty page when the gate rejects the parent. It names exactly one parent and runs no References |
 | `ReadScopeEach` | caller → guard → tx (read target) → gate of each parent → body for the parents that passed → an empty list for the others |
 | `WriteAsWorker` | tx (primary, READ COMMITTED) → body, with the worker as the actor. No caller step, no gate and no audit entry: the exceptions to steps 1 and 5, for a request that proves itself in the body (the secret of a webhook) and for a manager command that proves itself by its access to the database (`manager seed apply`, which has no HTTP path). The history rows the body writes name the worker and are the trace |
 | `WriteAsLogin` | tx (primary, READ COMMITTED) → body → the audit entries of the record (a creation, a link, a membership change), in the same transaction → write position of the user of the record after the commit (position, tx, body, audit). An error rolls everything back: a failure to commit is a value. The actor is the worker; no caller step and no gate decision: the login method plugin verified the identity before. The record of the body names the user the login is about and, for a change of entities such as the creation of a user, an entry whose requester and acted-as user are that user (`useridentity`) |
