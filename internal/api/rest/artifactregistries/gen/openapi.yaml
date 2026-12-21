@@ -1209,7 +1209,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: A field broke an input rule, the credential type is not one the registry type takes, or the registry type holds no model.
+          description: A field broke an input rule, or the credential type is not one the registry type takes.
         "403":
           content:
             application/problem+json:
@@ -1227,7 +1227,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The entity extension is disabled, or a scan of the registry has not finished.
+          description: The entity extension is disabled (error_code artifact-registry_update_conflict), or an import of the same model has not finished (error_code artifact-registry-scan_create_conflict). A scan of the whole registry and an import of another model, by any user, do not block the import.
       summary: 'Request the import of one model of an artifact registry. The request does not wait for the worker: poll the scan. Its artifact_revision_id is the revision once the scan succeeds.'
       tags:
         - artifact-registries
@@ -1315,7 +1315,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The entity extension is disabled, or a scan of the registry has not finished.
+          description: The entity extension is disabled, or a scan of the registry that is not an import has not finished. An import of a model does not block it.
       summary: 'Request a scan of an artifact registry. The request does not wait for the worker: poll the scan.'
       tags:
         - artifact-registries

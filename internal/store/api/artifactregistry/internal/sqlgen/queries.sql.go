@@ -172,13 +172,35 @@ func (q *Queries) GetCredentialType(ctx context.Context, db DBTX, id entity.Cred
 	return i, err
 }
 
-const hasActiveScan = `-- name: HasActiveScan :one
+const hasActiveModelImport = `-- name: HasActiveModelImport :one
 SELECT EXISTS (
     SELECT 1 FROM artifact_registry_scans
-    WHERE artifact_registry_id = $1 AND state IN ('pending', 'running')
+    WHERE artifact_registry_id = $1 AND state IN ('pending', 'running') AND import_requested
+        AND lower((options -> 'models' -> 0) ->> 'model_id') = lower($2::text)
 ) AS active
 `
 
+type HasActiveModelImportParams struct {
+	ArtifactRegistryID entity.ArtifactRegistryID
+	ModelID            string
+}
+
+// An import of the model of the registry that has not finished, the model id without regard to case.
+func (q *Queries) HasActiveModelImport(ctx context.Context, db DBTX, arg HasActiveModelImportParams) (bool, error) {
+	row := db.QueryRow(ctx, hasActiveModelImport, arg.ArtifactRegistryID, arg.ModelID)
+	var active bool
+	err := row.Scan(&active)
+	return active, err
+}
+
+const hasActiveScan = `-- name: HasActiveScan :one
+SELECT EXISTS (
+    SELECT 1 FROM artifact_registry_scans
+    WHERE artifact_registry_id = $1 AND state IN ('pending', 'running') AND NOT import_requested
+) AS active
+`
+
+// A scan of the registry that does not import and has not finished.
 func (q *Queries) HasActiveScan(ctx context.Context, db DBTX, artifactRegistryID entity.ArtifactRegistryID) (bool, error) {
 	row := db.QueryRow(ctx, hasActiveScan, artifactRegistryID)
 	var active bool

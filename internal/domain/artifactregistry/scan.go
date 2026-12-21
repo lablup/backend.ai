@@ -210,6 +210,13 @@ type ScanList struct {
 	Page       query.Result[Scan]
 }
 
+// ModelImportConflict is the conflict of an import of a model that has an import of the same
+// model that has not finished. Its code, `artifact-registry-scan_create_conflict`, differs from
+// the code of ScanConflict, so a client tells "this model is being imported" from the others.
+func ModelImportConflict(model string) error {
+	return errcode.NewEntity(ScanType(), errcode.Create, errcode.Conflict).WithMsg("the model " + model + " has an import that has not finished")
+}
+
 // ScanConflict is the conflict of a scan request on a registry whose entity extension is
 // disabled or that has a scan that has not finished.
 func ScanConflict(msg string) error {

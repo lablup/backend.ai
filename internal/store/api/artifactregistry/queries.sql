@@ -53,9 +53,18 @@ FROM artifact_registry_scans
 WHERE id = @id;
 
 -- name: HasActiveScan :one
+-- A scan of the registry that does not import and has not finished.
 SELECT EXISTS (
     SELECT 1 FROM artifact_registry_scans
-    WHERE artifact_registry_id = @artifact_registry_id AND state IN ('pending', 'running')
+    WHERE artifact_registry_id = @artifact_registry_id AND state IN ('pending', 'running') AND NOT import_requested
+) AS active;
+
+-- name: HasActiveModelImport :one
+-- An import of the model of the registry that has not finished, the model id without regard to case.
+SELECT EXISTS (
+    SELECT 1 FROM artifact_registry_scans
+    WHERE artifact_registry_id = @artifact_registry_id AND state IN ('pending', 'running') AND import_requested
+        AND lower((options -> 'models' -> 0) ->> 'model_id') = lower(@model_id::text)
 ) AS active;
 
 -- name: ListScanOwners :many

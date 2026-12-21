@@ -27,3 +27,10 @@ ALTER TABLE public.artifact_registry_scans
 CREATE INDEX IF NOT EXISTS ix_artifact_registry_scans_credential_id ON public.artifact_registry_scans USING btree (credential_id) WHERE (credential_id IS NOT NULL);
 CREATE INDEX IF NOT EXISTS ix_artifact_registry_scans_target_vfolder_id ON public.artifact_registry_scans USING btree (target_vfolder_id) WHERE (target_vfolder_id IS NOT NULL);
 CREATE INDEX IF NOT EXISTS ix_artifact_registry_scans_artifact_revision_id ON public.artifact_registry_scans USING btree (artifact_revision_id) WHERE (artifact_revision_id IS NOT NULL);
+
+-- An import scan is limited per (registry, model): one active import of a model, and an import
+-- does not block another model, another user or a scan of the whole registry. The scans that do
+-- not import stay one active scan per registry.
+DROP INDEX IF EXISTS public.uq_artifact_registry_scans_active;
+CREATE UNIQUE INDEX uq_artifact_registry_scans_active ON public.artifact_registry_scans USING btree (artifact_registry_id) WHERE (state IN ('pending', 'running') AND NOT import_requested);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_artifact_registry_scans_active_import ON public.artifact_registry_scans USING btree (artifact_registry_id, lower((options -> 'models' -> 0) ->> 'model_id')) WHERE (state IN ('pending', 'running') AND import_requested);

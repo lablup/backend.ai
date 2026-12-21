@@ -276,6 +276,91 @@ func TestScopedSearchOfTheOwner(t *testing.T) {
 	}
 }
 
+// scopeGrants is a PermissionReader that gives the bits in governed on a scope and nothing else:
+// the bits a user holds in its own scope through the role made from user_owner.
+type scopeGrants struct {
+	governed map[entity.RuntimeID]rbac.Permission
+}
+
+func (scopeGrants) Owned(_ context.Context, _ pgx.Tx, _ requestctx.ActorUser, ids []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error) {
+	return make(map[entity.RuntimeID]rbac.Permission, len(ids)), nil
+}
+
+func (g scopeGrants) Governed(_ context.Context, _ pgx.Tx, _ requestctx.ActorUser, q rbacstore.ScopeQuery) (map[entity.RuntimeID]rbac.Permission, error) {
+	out := make(map[entity.RuntimeID]rbac.Permission, len(q.Scopes))
+	for _, s := range q.Scopes {
+		out[s] = g.governed[s]
+	}
+	return out, nil
+}
+
+// An ordinary user with the CREATE bit on credentials in its own user scope makes a credential
+// of that scope, and one with no bit is refused.
+func TestAUserMakesACredentialOfItsOwnScopeWithTheCreateBit(t *testing.T) {
+	pool := dbtest.New(t)
+	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secrets, err := secret.NewPool(nil, secret.ProviderPlain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var domain, userID uuid.UUID
+	if err := pool.QueryRow(t.Context(), `INSERT INTO domains (name, state) VALUES ($1, 'ready') RETURNING id`, "own-"+suffix()).Scan(&domain); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(t.Context(), `WITH rp AS (INSERT INTO resource_policies (name, default_for_unspecified) VALUES (gen_random_uuid()::text, 'UNLIMITED') RETURNING id),
+		sp AS (INSERT INTO storage_policies (name) VALUES (gen_random_uuid()::text) RETURNING id)
+		INSERT INTO users (username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id)
+		SELECT $1::text, $1::text||'@example.com', $2, 'user', 'p', false, rp.id, sp.id FROM rp, sp RETURNING id`, "u-"+suffix(), domain).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	user := entity.NewID[entity.UserKind](userID)
+	tx, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := graph.New().ProvisionGlobal(t.Context(), tx, user.Runtime()); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	build := func(bits rbac.Permission) *credentialstore.Store {
+		store, err := credentialstore.New(credentialstore.Deps{
+			Pools:     db.NewPools(pool, nil, nil, ""),
+			Gate:      rbacstore.NewGate(scopeGrants{governed: map[entity.RuntimeID]rbac.Permission{user.Runtime(): bits}}, singletons),
+			Audit:     dropAudit{},
+			Graph:     graph.New(),
+			History:   history.New(),
+			Positions: writepos.New(),
+			Secrets:   secrets,
+			Wakeup:    dropWake{},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return store
+	}
+	ctx := requestctx.WithRequestID(context.Background(), "request-1")
+	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
+	u := requestctx.ActorUser{ID: user, Role: rbac.User}
+	ctx = requestctx.WithActor(ctx, requestctx.UserActor(u, u))
+	scope := credential.UserScope(user)
+	in := basicInput("mine")
+	in.Scope = &scope
+	if _, err := build(0).Create(ctx, in); err == nil {
+		t.Fatal("a user with no bit in its scope cannot make a credential")
+	} else if k, _ := errcode.KindOf(err); k != errcode.Forbidden {
+		t.Fatalf("Create() kind = %v, want Forbidden", k)
+	}
+	got, err := build(rbac.PermissionCreate).Create(ctx, in)
+	if err != nil || got.Name != "mine" {
+		t.Fatalf("Create() = %+v, %v, want the credential of the user scope", got, err)
+	}
+}
+
 func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 	e := newEnv(t)
 	spec, orders := credentialstore.SpecOf(e.store)

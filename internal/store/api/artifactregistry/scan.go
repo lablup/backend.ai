@@ -176,12 +176,23 @@ func (w scanWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (ar
 	if !s.exts.Enabled(entityext.Name(reg.Type)) {
 		return artifactregistry.Scan{}, artifactregistry.ScanConflict("the artifact registry type " + reg.Type + " is disabled")
 	}
-	active, err := s.q.HasActiveScan(ctx, tx, w.in.RegistryID)
-	if err != nil {
-		return artifactregistry.Scan{}, db.TranslateError(err, artifactregistry.Type(), errcode.Update)
-	}
-	if active {
-		return artifactregistry.Scan{}, artifactregistry.ScanConflict("the artifact registry has a scan that has not finished")
+	if w.in.Import {
+		model := w.in.Options.Models[0].ModelID
+		active, err := s.q.HasActiveModelImport(ctx, tx, sqlgen.HasActiveModelImportParams{ArtifactRegistryID: w.in.RegistryID, ModelID: model})
+		if err != nil {
+			return artifactregistry.Scan{}, db.TranslateError(err, artifactregistry.Type(), errcode.Update)
+		}
+		if active {
+			return artifactregistry.Scan{}, artifactregistry.ModelImportConflict(model)
+		}
+	} else {
+		active, err := s.q.HasActiveScan(ctx, tx, w.in.RegistryID)
+		if err != nil {
+			return artifactregistry.Scan{}, db.TranslateError(err, artifactregistry.Type(), errcode.Update)
+		}
+		if active {
+			return artifactregistry.Scan{}, artifactregistry.ScanConflict("the artifact registry has a scan that has not finished")
+		}
 	}
 	if w.in.CredentialID != nil {
 		if err := s.checkCredential(ctx, tx, credentialCheck{op: errcode.Update, typ: reg.Type, id: w.in.CredentialID}); err != nil {

@@ -206,7 +206,7 @@ func newModelImport(t *testing.T, o importOptions, report artifactregistry.ScanR
 			state = "ready"
 		}
 		var artifact uuid.UUID
-		if err := pool.QueryRow(m.ctx, `INSERT INTO artifacts (type, name, registry_id, readonly, state) VALUES ('model', 'org/model', $1, true, $2) RETURNING id`, m.registry, state).Scan(&artifact); err != nil {
+		if err := pool.QueryRow(m.ctx, `INSERT INTO artifacts (type, name, registry_id, readonly, state, deleted_at) VALUES ('model', 'org/model', $1, true, $2::text, CASE WHEN $2::text = 'ready' THEN NULL ELSE now() END) RETURNING id`, m.registry, state).Scan(&artifact); err != nil {
 			t.Fatal(err)
 		}
 		rs := o.revisionState
@@ -217,7 +217,7 @@ func newModelImport(t *testing.T, o importOptions, report artifactregistry.ScanR
 		if o.revisionDesired != "" {
 			desired = &o.revisionDesired
 		}
-		exec(`INSERT INTO artifact_revisions (artifact_id, version, state, desired_state) VALUES ($1, 'main', $2, $3)`, artifact, rs, desired)
+		exec(`INSERT INTO artifact_revisions (artifact_id, version, state, desired_state, import_id) VALUES ($1, 'main', $2, $3::text, CASE WHEN $3::text = 'available' THEN gen_random_uuid() END)`, artifact, rs, desired)
 	}
 	if o.gone {
 		exec(`DELETE FROM vfolders WHERE id = $1`, m.vfolder)
