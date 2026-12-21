@@ -22,7 +22,8 @@ func adminFixture(t *testing.T, withRole bool) *sql.DB {
 	mustExec(t, db, `INSERT INTO public.users (id, username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id)
 		SELECT v.id::uuid, v.name, v.name || '@example.com', '0192a1b2-0790-7000-8000-000000000001', v.role, 'default', false,
 			(SELECT id FROM public.resource_policies WHERE is_user_default), (SELECT id FROM public.storage_policies WHERE is_user_default)
-		FROM (VALUES ('0192a1b2-0790-7000-8000-0000000000a1', 'boss', 'admin'), ('0192a1b2-0790-7000-8000-0000000000a2', 'plain', 'user')) AS v(id, name, role)`)
+		FROM (VALUES ('0192a1b2-0790-7000-8000-0000000000a1', 'boss', 'admin'), ('0192a1b2-0790-7000-8000-0000000000a2', 'plain', 'user'),
+			('0192a1b2-0790-7000-8000-0000000000a3', 'root', 'superadmin'), ('0192a1b2-0790-7000-8000-0000000000a4', 'watch', 'monitor')) AS v(id, name, role)`)
 	return db
 }
 
@@ -30,9 +31,10 @@ func TestAdminUsersBecomeUsersWithTheDomainAdminRole(t *testing.T) {
 	t.Parallel()
 	db := adminFixture(t, true)
 	mustUpThrough(t, db, adminRoleDeprecationStep)
-	wantText(t, db, "boss:user,plain:user", `SELECT string_agg(username || ':' || role, ',' ORDER BY username) FROM public.users`)
+	wantText(t, db, "boss:user,plain:user,root:superadmin,watch:monitor", `SELECT string_agg(username || ':' || role, ',' ORDER BY username) FROM public.users`)
 	wantText(t, db, "boss", `SELECT string_agg(u.username, ',') FROM public.role_user_relations ur JOIN public.users u ON u.id = ur.user_id`)
 	wantText(t, db, "0192a1b2-0790-7000-8000-000000000003", `SELECT role_id::text FROM public.role_user_relations`)
+	wantText(t, db, "true", `SELECT (updated_at > now() - interval '1 hour')::text FROM public.users WHERE username = 'boss'`)
 	if _, err := db.ExecContext(t.Context(), `UPDATE public.users SET role = 'admin' WHERE username = 'plain'`); err == nil {
 		t.Error("users.role accepts admin")
 	}
@@ -42,7 +44,7 @@ func TestAnAdminUserWhoseDomainHasNoDomainAdminRoleStopsTheMigration(t *testing.
 	t.Parallel()
 	db := adminFixture(t, false)
 	err := upThrough(t, db, adminRoleDeprecationStep)
-	wantError(t, err, "no ready role of the preset domain_admin", "0192a1b2-0790-7000-8000-0000000000a1")
+	wantError(t, err, "no ready role of the preset domain_admin", "0192a1b2-0790-7000-8000-0000000000a1", "manager seed apply")
 	wantText(t, db, "admin", `SELECT role FROM public.users WHERE username = 'boss'`)
 }
 
@@ -54,4 +56,23 @@ func TestTheLoginMethodInstancesLoseTheRoleColumns(t *testing.T) {
 	if _, err := db.ExecContext(t.Context(), `UPDATE public.auth_providers SET provisioning = 'create' WHERE slug = 'corp'`); err == nil || !strings.Contains(err.Error(), "ck_auth_providers_create_template") {
 		t.Errorf("provisioning create with no template = %v, want ck_auth_providers_create_template", err)
 	}
+}
+
+// An admin user that is not ready does not need the role: the migration passes, the user becomes
+// a user and gets no role.
+func TestADeletedAdminUserNeedsNoRole(t *testing.T) {
+	t.Parallel()
+	db := adminFixture(t, false)
+	mustExec(t, db, `UPDATE public.users SET state = 'deleted', deleted_at = now() WHERE username = 'boss'`)
+	mustUpThrough(t, db, adminRoleDeprecationStep)
+	wantText(t, db, "user", `SELECT role FROM public.users WHERE username = 'boss'`)
+	wantText(t, db, "0", `SELECT count(*)::text FROM public.role_user_relations`)
+}
+
+// A role made from a preset of another scope type or a deleted preset is not the domain_admin role.
+func TestAPresetOfAnotherScopeTypeIsNotTheDomainAdminRole(t *testing.T) {
+	t.Parallel()
+	db := adminFixture(t, true)
+	mustExec(t, db, `UPDATE public.role_presets SET scope_type = 'project'`)
+	wantError(t, upThrough(t, db, adminRoleDeprecationStep), "no ready role of the preset domain_admin")
 }
