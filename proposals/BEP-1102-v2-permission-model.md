@@ -9,7 +9,7 @@ Implemented-Version:
 
 # v2 Permission Model
 
-<!-- Placeholder: the English text follows the Korean review of `BEP-1102-v2-permission-model.ko.md`. -->
+<!-- Placeholder: the English text follows the Korean review and the figures of `BEP-1102-v2-permission-model.ko.md`. -->
 
 ## Goals
 
