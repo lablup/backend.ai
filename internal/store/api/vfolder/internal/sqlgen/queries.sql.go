@@ -690,7 +690,7 @@ func (q *Queries) LockVFolder(ctx context.Context, db DBTX, id entity.VFolderID)
 }
 
 const mountContext = `-- name: MountContext :many
-SELECT v.id, (p.type = 'personal' AND p.creator_id = $1)::bool AS personal_owner, mp.permission AS policy,
+SELECT v.id, COALESCE(p.type = 'personal' AND p.creator_id = $1, false)::bool AS personal_owner, mp.permission AS policy,
     u.email AS owner_user_email, gp.name AS owner_project_name, p.type AS owner_project_type
 FROM vfolders v
 JOIN projects p ON p.id = v.project_id
