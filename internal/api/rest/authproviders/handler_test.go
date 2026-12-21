@@ -112,12 +112,11 @@ func newRig(t *testing.T) rig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	role := "user"
 	r := rig{
 		mux: http.NewServeMux(),
 		ops: &fakeOps{instance: authprovider.Instance{
-			ID: id, Slug: "corp", Kind: "oidc", Name: "Corp", Enabled: true, Provisioning: "deny", RoleCap: "user",
-			CreateRole: &role, Settings: settings, SecretFields: []string{"client_secret"},
+			ID: id, Slug: "corp", Kind: "oidc", Name: "Corp", Enabled: true, Provisioning: "deny",
+			Settings: settings, SecretFields: []string{"client_secret"},
 			Addresses: authprovider.Addresses{Callback: "https://api.example/api/v2/auth/redirect/corp/callback"},
 			CreatedAt: time.Unix(1, 0).UTC(), UpdatedAt: time.Unix(2, 0).UTC(),
 		}},
@@ -149,7 +148,7 @@ func decode(t *testing.T, rec *httptest.ResponseRecorder) map[string]any {
 func TestCreateConvertsTheBodyAndKeepsTheSecretOut(t *testing.T) {
 	r := newRig(t)
 	domain, policy, project := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
-	body := `{"slug":"corp","kind":"oidc","name":"Corp","rank":3,"provisioning":"create","role_cap":"admin","create_role":"admin",` +
+	body := `{"slug":"corp","kind":"oidc","name":"Corp","rank":3,"provisioning":"create",` +
 		`"create_domain_id":"` + domain.String() + `","create_resource_policy_id":"` + policy.String() + `","group_claim":"groups",` +
 		`"group_projects":[{"group":"dev","project_id":"` + project.String() + `"}],"email_domains":["example.com"],` +
 		`"settings":{"issuer":"https://idp.example"},"secret":{"client_secret":"s3cret"}}`
@@ -158,8 +157,8 @@ func TestCreateConvertsTheBodyAndKeepsTheSecretOut(t *testing.T) {
 		t.Fatalf("status = %d: %s", rec.Code, rec.Body)
 	}
 	got := r.ops.created
-	if got.Slug != "corp" || got.Kind != "oidc" || got.Rank != 3 || got.Provisioning != "create" || got.RoleCap != "admin" ||
-		got.CreateRole == nil || *got.CreateRole != "admin" || got.CreateDomainID == nil || got.CreateDomainID.UUID() != domain ||
+	if got.Slug != "corp" || got.Kind != "oidc" || got.Rank != 3 || got.Provisioning != "create" ||
+		got.CreateDomainID == nil || got.CreateDomainID.UUID() != domain ||
 		got.CreateResourcePolicyID == nil || got.CreateResourcePolicyID.UUID() != policy || got.GroupClaim == nil || *got.GroupClaim != "groups" ||
 		len(got.GroupProjects) != 1 || got.GroupProjects[0].Group != "dev" || got.GroupProjects[0].ProjectID.UUID() != project ||
 		len(got.EmailDomains) != 1 || string(got.Secret) != `{"client_secret":"s3cret"}` {
@@ -187,7 +186,7 @@ func TestCreateDefaultsAreLeftToTheDomain(t *testing.T) {
 		t.Fatalf("status = %d: %s", rec.Code, rec.Body)
 	}
 	got := r.ops.created
-	if got.Provisioning != "" || got.RoleCap != "" || got.Enabled != nil || got.Secret != nil || got.CreateRole != nil {
+	if got.Provisioning != "" || got.Enabled != nil || got.Secret != nil {
 		t.Errorf("CreateInput = %+v, want the fields left out to stay empty", got)
 	}
 }
@@ -210,19 +209,19 @@ func TestUpdateKeepsOmittedNullAndSetApart(t *testing.T) {
 	r := newRig(t)
 	domain := uuid.Must(uuid.NewV7())
 	rec := r.do(http.MethodPatch, "/api/v2/auth-providers/"+r.ops.instance.ID.String(),
-		`{"enabled":false,"create_domain_id":"`+domain.String()+`","create_role":null,"group_claim":null,"group_projects":[],"role_cap":"admin","secret":{"client_secret":null}}`)
+		`{"enabled":false,"create_domain_id":"`+domain.String()+`","group_claim":null,"group_projects":[],"secret":{"client_secret":null}}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d: %s", rec.Code, rec.Body)
 	}
 	in := r.ops.updated
-	if in.Enabled == nil || *in.Enabled || in.Name != nil || in.RoleCap == nil || *in.RoleCap != "admin" {
+	if in.Enabled == nil || *in.Enabled || in.Name != nil {
 		t.Errorf("UpdateInput = %+v", in)
 	}
 	if id, ok := in.CreateDomainID.Get(); !ok || id.UUID() != domain {
 		t.Errorf("CreateDomainID = %+v, want set", in.CreateDomainID)
 	}
-	if !in.CreateRole.IsNull() || !in.GroupClaim.IsNull() || !in.CreateResourcePolicyID.IsOmitted() {
-		t.Errorf("null and omitted fields = %+v %+v %+v", in.CreateRole, in.GroupClaim, in.CreateResourcePolicyID)
+	if !in.GroupClaim.IsNull() || !in.CreateResourcePolicyID.IsOmitted() {
+		t.Errorf("null and omitted fields = %+v %+v", in.GroupClaim, in.CreateResourcePolicyID)
 	}
 	if in.GroupProjects == nil || len(*in.GroupProjects) != 0 {
 		t.Errorf("GroupProjects = %v, want an empty list that replaces", in.GroupProjects)

@@ -290,13 +290,13 @@ func grantOn(t *testing.T, pool *pgxpool.Pool, actor, target uuid.UUID) {
 	}
 }
 
-// A user and an administrator of a domain read the tokens of their own, and neither reads all
+// A user and a user with the role of an administrator read the tokens of their own, and neither reads all
 // tokens or revokes the token of another user, a superadmin included.
 func TestTheTokensOfAUserOrAnAdminStayWithTheirOwner(t *testing.T) {
 	pool := dbtest.New(t)
 	root := insertSuperadmin(t, pool, "tok-root")
 	plain := insertUserWithRole(t, pool, "tok-plain", "user")
-	admin := insertUserWithRole(t, pool, "tok-admin", "admin")
+	admin := insertUserWithRole(t, pool, "tok-admin", "user")
 	grantSelf(t, pool, plain)
 	grantSelf(t, pool, admin)
 	addUserNode(t, pool, root)

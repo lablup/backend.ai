@@ -42,17 +42,17 @@ func (q *Queries) AuthProviderHasSlug(ctx context.Context, db DBTX, arg AuthProv
 
 const createAuthProvider = `-- name: CreateAuthProvider :one
 INSERT INTO auth_providers (
-    slug, kind, name, rank, enabled, provisioning, require_approval, role_cap, require_second_factor,
-    allowed_acrs, trust_email, email_domains, create_domain_id, create_role, create_resource_policy_id,
+    slug, kind, name, rank, enabled, provisioning, require_approval, require_second_factor,
+    allowed_acrs, trust_email, email_domains, create_domain_id, create_resource_policy_id,
     group_claim, settings, secret
 )
 VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9,
-    $10::text[], $11, $12::text[], $13, $14,
-    $15, $16, $17::jsonb, $18
+    $1, $2, $3, $4, $5, $6, $7, $8,
+    $9::text[], $10, $11::text[], $12,
+    $13, $14, $15::jsonb, $16
 )
-RETURNING id, slug, kind, name, rank, enabled, provisioning, require_approval, role_cap, require_second_factor,
-    allowed_acrs, trust_email, email_domains, create_domain_id, create_role, create_resource_policy_id,
+RETURNING id, slug, kind, name, rank, enabled, provisioning, require_approval, require_second_factor,
+    allowed_acrs, trust_email, email_domains, create_domain_id, create_resource_policy_id,
     group_claim, settings, secret, created_at, updated_at
 `
 
@@ -64,13 +64,11 @@ type CreateAuthProviderParams struct {
 	Enabled                bool
 	Provisioning           string
 	RequireApproval        bool
-	RoleCap                string
 	RequireSecondFactor    bool
 	AllowedAcrs            []string
 	TrustEmail             bool
 	EmailDomains           []string
 	CreateDomainID         *entity.DomainID
-	CreateRole             pgtype.Text
 	CreateResourcePolicyID *entity.ResourcePolicyID
 	GroupClaim             pgtype.Text
 	Settings               []byte
@@ -86,13 +84,11 @@ func (q *Queries) CreateAuthProvider(ctx context.Context, db DBTX, arg CreateAut
 		arg.Enabled,
 		arg.Provisioning,
 		arg.RequireApproval,
-		arg.RoleCap,
 		arg.RequireSecondFactor,
 		arg.AllowedAcrs,
 		arg.TrustEmail,
 		arg.EmailDomains,
 		arg.CreateDomainID,
-		arg.CreateRole,
 		arg.CreateResourcePolicyID,
 		arg.GroupClaim,
 		arg.Settings,
@@ -108,13 +104,11 @@ func (q *Queries) CreateAuthProvider(ctx context.Context, db DBTX, arg CreateAut
 		&i.Enabled,
 		&i.Provisioning,
 		&i.RequireApproval,
-		&i.RoleCap,
 		&i.RequireSecondFactor,
 		&i.AllowedAcrs,
 		&i.TrustEmail,
 		&i.EmailDomains,
 		&i.CreateDomainID,
-		&i.CreateRole,
 		&i.CreateResourcePolicyID,
 		&i.GroupClaim,
 		&i.Settings,
@@ -136,8 +130,8 @@ func (q *Queries) DeleteAuthProviderGroupProjects(ctx context.Context, db DBTX, 
 }
 
 const getAuthProvider = `-- name: GetAuthProvider :one
-SELECT id, slug, kind, name, rank, enabled, provisioning, require_approval, role_cap, require_second_factor,
-    allowed_acrs, trust_email, email_domains, create_domain_id, create_role, create_resource_policy_id,
+SELECT id, slug, kind, name, rank, enabled, provisioning, require_approval, require_second_factor,
+    allowed_acrs, trust_email, email_domains, create_domain_id, create_resource_policy_id,
     group_claim, settings, secret, created_at, updated_at
 FROM auth_providers
 WHERE id = $1
@@ -155,13 +149,11 @@ func (q *Queries) GetAuthProvider(ctx context.Context, db DBTX, id entity.AuthPr
 		&i.Enabled,
 		&i.Provisioning,
 		&i.RequireApproval,
-		&i.RoleCap,
 		&i.RequireSecondFactor,
 		&i.AllowedAcrs,
 		&i.TrustEmail,
 		&i.EmailDomains,
 		&i.CreateDomainID,
-		&i.CreateRole,
 		&i.CreateResourcePolicyID,
 		&i.GroupClaim,
 		&i.Settings,
@@ -250,8 +242,8 @@ func (q *Queries) ListAuthProviderSecrets(ctx context.Context, db DBTX, ids []uu
 }
 
 const lockAuthProvider = `-- name: LockAuthProvider :one
-SELECT id, slug, kind, name, rank, enabled, provisioning, require_approval, role_cap, require_second_factor,
-    allowed_acrs, trust_email, email_domains, create_domain_id, create_role, create_resource_policy_id,
+SELECT id, slug, kind, name, rank, enabled, provisioning, require_approval, require_second_factor,
+    allowed_acrs, trust_email, email_domains, create_domain_id, create_resource_policy_id,
     group_claim, settings, secret, created_at, updated_at
 FROM auth_providers
 WHERE id = $1
@@ -270,13 +262,11 @@ func (q *Queries) LockAuthProvider(ctx context.Context, db DBTX, id entity.AuthP
 		&i.Enabled,
 		&i.Provisioning,
 		&i.RequireApproval,
-		&i.RoleCap,
 		&i.RequireSecondFactor,
 		&i.AllowedAcrs,
 		&i.TrustEmail,
 		&i.EmailDomains,
 		&i.CreateDomainID,
-		&i.CreateRole,
 		&i.CreateResourcePolicyID,
 		&i.GroupClaim,
 		&i.Settings,
@@ -307,21 +297,19 @@ SET name = COALESCE($1::varchar, name),
     enabled = COALESCE($3::boolean, enabled),
     provisioning = COALESCE($4::varchar, provisioning),
     require_approval = COALESCE($5::boolean, require_approval),
-    role_cap = COALESCE($6::varchar, role_cap),
-    require_second_factor = COALESCE($7::boolean, require_second_factor),
-    allowed_acrs = COALESCE($8::text[], allowed_acrs),
-    trust_email = COALESCE($9::boolean, trust_email),
-    email_domains = COALESCE($10::text[], email_domains),
-    create_domain_id = CASE WHEN $11::boolean THEN $12 ELSE create_domain_id END,
-    create_role = CASE WHEN $13::boolean THEN $14::varchar ELSE create_role END,
-    create_resource_policy_id = CASE WHEN $15::boolean THEN $16 ELSE create_resource_policy_id END,
-    group_claim = CASE WHEN $17::boolean THEN $18::varchar ELSE group_claim END,
-    settings = COALESCE($19::jsonb, settings),
-    secret = CASE WHEN $20::boolean THEN $21::text ELSE secret END,
+    require_second_factor = COALESCE($6::boolean, require_second_factor),
+    allowed_acrs = COALESCE($7::text[], allowed_acrs),
+    trust_email = COALESCE($8::boolean, trust_email),
+    email_domains = COALESCE($9::text[], email_domains),
+    create_domain_id = CASE WHEN $10::boolean THEN $11 ELSE create_domain_id END,
+    create_resource_policy_id = CASE WHEN $12::boolean THEN $13 ELSE create_resource_policy_id END,
+    group_claim = CASE WHEN $14::boolean THEN $15::varchar ELSE group_claim END,
+    settings = COALESCE($16::jsonb, settings),
+    secret = CASE WHEN $17::boolean THEN $18::text ELSE secret END,
     updated_at = now()
-WHERE id = $22
-RETURNING id, slug, kind, name, rank, enabled, provisioning, require_approval, role_cap, require_second_factor,
-    allowed_acrs, trust_email, email_domains, create_domain_id, create_role, create_resource_policy_id,
+WHERE id = $19
+RETURNING id, slug, kind, name, rank, enabled, provisioning, require_approval, require_second_factor,
+    allowed_acrs, trust_email, email_domains, create_domain_id, create_resource_policy_id,
     group_claim, settings, secret, created_at, updated_at
 `
 
@@ -331,15 +319,12 @@ type UpdateAuthProviderParams struct {
 	Enabled                   pgtype.Bool
 	Provisioning              pgtype.Text
 	RequireApproval           pgtype.Bool
-	RoleCap                   pgtype.Text
 	RequireSecondFactor       pgtype.Bool
 	AllowedAcrs               []string
 	TrustEmail                pgtype.Bool
 	EmailDomains              []string
 	SetCreateDomainID         bool
 	CreateDomainID            *entity.DomainID
-	SetCreateRole             bool
-	CreateRole                pgtype.Text
 	SetCreateResourcePolicyID bool
 	CreateResourcePolicyID    *entity.ResourcePolicyID
 	SetGroupClaim             bool
@@ -357,15 +342,12 @@ func (q *Queries) UpdateAuthProvider(ctx context.Context, db DBTX, arg UpdateAut
 		arg.Enabled,
 		arg.Provisioning,
 		arg.RequireApproval,
-		arg.RoleCap,
 		arg.RequireSecondFactor,
 		arg.AllowedAcrs,
 		arg.TrustEmail,
 		arg.EmailDomains,
 		arg.SetCreateDomainID,
 		arg.CreateDomainID,
-		arg.SetCreateRole,
-		arg.CreateRole,
 		arg.SetCreateResourcePolicyID,
 		arg.CreateResourcePolicyID,
 		arg.SetGroupClaim,
@@ -385,13 +367,11 @@ func (q *Queries) UpdateAuthProvider(ctx context.Context, db DBTX, arg UpdateAut
 		&i.Enabled,
 		&i.Provisioning,
 		&i.RequireApproval,
-		&i.RoleCap,
 		&i.RequireSecondFactor,
 		&i.AllowedAcrs,
 		&i.TrustEmail,
 		&i.EmailDomains,
 		&i.CreateDomainID,
-		&i.CreateRole,
 		&i.CreateResourcePolicyID,
 		&i.GroupClaim,
 		&i.Settings,

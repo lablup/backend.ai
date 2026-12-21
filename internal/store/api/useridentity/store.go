@@ -160,14 +160,10 @@ func (s *Store) provider(ctx context.Context, tx pgx.Tx, id entity.AuthProviderI
 		Enabled:         r.Enabled,
 		Provisioning:    useridentity.Provisioning(r.Provisioning),
 		RequireApproval: r.RequireApproval,
-		RoleCap:         useridentity.Role(r.RoleCap),
 		TrustEmail:      r.TrustEmail,
 		EmailDomains:    r.EmailDomains,
 		GroupClaim:      r.GroupClaim.String,
 		Template:        useridentity.Template{DomainID: r.CreateDomainID, ResourcePolicyID: r.CreateResourcePolicyID},
-	}
-	if r.CreateRole.Valid {
-		p.Template.Role = useridentity.Role(r.CreateRole.String)
 	}
 	return p, nil
 }

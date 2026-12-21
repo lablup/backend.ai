@@ -60547,11 +60547,11 @@ extend type Query {
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/user.graphqls", Input: `"""
-Added in 27.01.0. The system role of a user: ` + "`" + `SUPERADMIN` + "`" + `, ` + "`" + `ADMIN` + "`" + `, ` + "`" + `USER` + "`" + ` or ` + "`" + `MONITOR` + "`" + `.
+Added in 27.01.0. The system role of a user: ` + "`" + `SUPERADMIN` + "`" + `, ` + "`" + `USER` + "`" + ` or ` + "`" + `MONITOR` + "`" + `. ` + "`" + `ADMIN` + "`" + ` is deprecated: no user has it, a create or an update with it is invalid input and a filter on it matches no user.
 """
 enum UserRole {
   SUPERADMIN
-  ADMIN
+  ADMIN @deprecated(reason: "No user has the role ADMIN. The rights of an administrator come from the role domain_admin or project_admin of its scope.")
   USER
   MONITOR
 }

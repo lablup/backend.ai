@@ -37,7 +37,7 @@ func TestCheckRoleChange(t *testing.T) {
 	}
 	wantCode(t, user.CheckRoleChange(false, user.RoleUser, give), "user_update_forbidden")
 	wantCode(t, user.CheckRoleChange(false, user.RoleMonitor, user.UpdateInput{}), "user_update_forbidden")
-	if err := user.CheckRoleChange(false, user.RoleUser, user.UpdateInput{Role: patch.Set(user.RoleAdmin)}); err != nil {
+	if err := user.CheckRoleChange(false, user.RoleUser, user.UpdateInput{Role: patch.Set(user.RoleUser)}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -67,6 +67,16 @@ func TestCreateWithoutAPasswordIsValid(t *testing.T) {
 	wantCode(t, in.Validate(), "user_create_bad-request")
 }
 
+// The role admin is deprecated: a create and an update with it are invalid input.
+func TestTheRoleAdminIsInvalid(t *testing.T) {
+	admin := user.Role("admin")
+	if admin.Valid() {
+		t.Fatal("admin is a valid role")
+	}
+	wantCode(t, user.CreateInput{Email: "a@example.com", Username: "a", Role: &admin}.Validate(), "user_create_bad-request")
+	wantCode(t, user.UpdateInput{Role: patch.Set(admin)}.Validate(), "user_update_bad-request")
+}
+
 func TestInt32RejectsAValueOutOfRange(t *testing.T) {
 	if n, err := user.Int32(errcode.Create, "containerUid", 1000); err != nil || n != 1000 {
 		t.Fatalf("Int32(1000) = %d, %v", n, err)
@@ -94,8 +104,8 @@ func TestCreateInputTakesTheDefaultsForTheValuesLeftNil(t *testing.T) {
 	if *got.Role != user.RoleUser || !*got.IsActive || !*got.EmailVerified || *got.NeedPasswordChg {
 		t.Errorf("defaults = %v %v %v %v, want user, active, verified, no password change", *got.Role, *got.IsActive, *got.EmailVerified, *got.NeedPasswordChg)
 	}
-	set := user.CreateInput{Role: ptr(user.RoleAdmin), IsActive: ptr(false), EmailVerified: ptr(false), NeedPasswordChg: ptr(true)}.WithDefaults()
-	if *set.Role != user.RoleAdmin || *set.IsActive || *set.EmailVerified || !*set.NeedPasswordChg {
+	set := user.CreateInput{Role: ptr(user.RoleMonitor), IsActive: ptr(false), EmailVerified: ptr(false), NeedPasswordChg: ptr(true)}.WithDefaults()
+	if *set.Role != user.RoleMonitor || *set.IsActive || *set.EmailVerified || !*set.NeedPasswordChg {
 		t.Errorf("a set value changed: %v %v %v %v", *set.Role, *set.IsActive, *set.EmailVerified, *set.NeedPasswordChg)
 	}
 }

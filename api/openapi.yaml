@@ -6387,11 +6387,6 @@ components:
           format: uuid
           nullable: true
           type: string
-        create_role:
-          allOf:
-            - $ref: '#/components/schemas/AuthProviderRole'
-          description: The role a user created at the first login gets. null when the policy does not create.
-          nullable: true
         created_at:
           description: Time the instance was created.
           format: date-time
@@ -6435,10 +6430,6 @@ components:
         require_second_factor:
           description: Whether the instance requires the second factor.
           type: boolean
-        role_cap:
-          allOf:
-            - $ref: '#/components/schemas/AuthProviderRole'
-          description: 'The highest role the instance gives: user or admin. It limits the role of a user the instance creates, links or syncs. It does not change the role of an existing user and does not stop a login.'
         secret_fields:
           description: The names of the secret fields that have a stored value.
           items:
@@ -6466,7 +6457,6 @@ components:
         - enabled
         - provisioning
         - require_approval
-        - role_cap
         - require_second_factor
         - allowed_acrs
         - trust_email
@@ -6474,7 +6464,6 @@ components:
         - callback_url
         - backchannel_logout_url
         - create_domain_id
-        - create_role
         - create_resource_policy_id
         - group_claim
         - group_projects
@@ -6548,12 +6537,6 @@ components:
         - items
         - total_count
       type: object
-    AuthProviderRole:
-      description: 'A role a login method instance may give: user or admin. A login never gives a monitor or a superadmin.'
-      enum:
-        - user
-        - admin
-      type: string
     AuthProviderType:
       description: A kind of login method the server can run.
       properties:
@@ -8066,10 +8049,6 @@ components:
           description: UUID of the resource policy a created user gets. Required when provisioning is create.
           format: uuid
           type: string
-        create_role:
-          allOf:
-            - $ref: '#/components/schemas/AuthProviderRole'
-          description: 'The role a created user gets: user or admin, and admin only when role_cap is admin. Required when provisioning is create.'
         email_domains:
           description: The email domains of the instance. At most 32 values.
           items:
@@ -8112,10 +8091,6 @@ components:
         require_second_factor:
           description: Whether the instance requires the second factor. Defaults to false.
           type: boolean
-        role_cap:
-          allOf:
-            - $ref: '#/components/schemas/AuthProviderRole'
-          description: 'The highest role the instance gives: user or admin. It limits the role of a user the instance creates, links or syncs. It does not change the role of an existing user and does not stop a login. Defaults to user.'
         secret:
           $ref: '#/components/schemas/JSON'
           description: The secret values of the kind.
@@ -31815,13 +31790,6 @@ components:
           format: uuid
           nullable: true
           type: string
-        create_role:
-          description: 'The role a created user gets: user or admin, and admin only when role_cap is admin. null removes it.'
-          enum:
-            - user
-            - admin
-          nullable: true
-          type: string
         email_domains:
           description: The email domains of the instance. Replaces all.
           items:
@@ -31860,10 +31828,6 @@ components:
         require_second_factor:
           description: Whether the instance requires the second factor.
           type: boolean
-        role_cap:
-          allOf:
-            - $ref: '#/components/schemas/AuthProviderRole'
-          description: 'The highest role the instance gives: user or admin. It limits the role of a user the instance creates, links or syncs. It does not change the role of an existing user and does not stop a login.'
         secret:
           $ref: '#/components/schemas/JSON'
           description: The secret values to change.
@@ -34036,7 +34000,7 @@ components:
           description: the resource group has a row that matches.
       type: object
     UserRole:
-      description: 'The system role of a user: SUPERADMIN, ADMIN, USER or MONITOR.'
+      description: 'The system role of a user: superadmin, user or monitor. The value admin is deprecated: no user has it, a create or an update with it is invalid input and a filter on it matches no user. The rights of an administrator come from the role domain_admin or project_admin of its scope.'
       enum:
         - superadmin
         - admin

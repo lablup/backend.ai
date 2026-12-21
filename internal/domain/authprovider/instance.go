@@ -74,13 +74,11 @@ type Instance struct {
 	Enabled                bool
 	Provisioning           string
 	RequireApproval        bool
-	RoleCap                string
 	RequireSecondFactor    bool
 	AllowedACRs            []string
 	TrustEmail             bool
 	EmailDomains           []string
 	CreateDomainID         *entity.DomainID
-	CreateRole             *string
 	CreateResourcePolicyID *entity.ResourcePolicyID
 	GroupClaim             *string
 	GroupProjects          []GroupProject
@@ -104,15 +102,13 @@ type CreateInput struct {
 	// Provisioning is empty for the default, deny.
 	Provisioning        string
 	RequireApproval     bool
-	RoleCap             string
 	RequireSecondFactor bool
 	AllowedACRs         []string
 	TrustEmail          bool
 	EmailDomains        []string
-	// CreateDomainID, CreateRole and CreateResourcePolicyID are the template of a user the
-	// first login creates.
+	// CreateDomainID and CreateResourcePolicyID are the template of a user the first login
+	// creates. The user has the role `user`.
 	CreateDomainID         *entity.DomainID
-	CreateRole             *string
 	CreateResourcePolicyID *entity.ResourcePolicyID
 	GroupClaim             *string
 	GroupProjects          []GroupProject
@@ -122,14 +118,10 @@ type CreateInput struct {
 	Secret json.RawMessage
 }
 
-// WithDefaults returns the input with the defaults of a field left out: provisioning deny and
-// role cap user.
+// WithDefaults returns the input with the default of a field left out: provisioning deny.
 func (in CreateInput) WithDefaults() CreateInput {
 	if in.Provisioning == "" {
 		in.Provisioning = ProvisioningDeny
-	}
-	if in.RoleCap == "" {
-		in.RoleCap = RoleUser
 	}
 	return in
 }
@@ -159,13 +151,9 @@ func (in CreateInput) Validate() error {
 	if err := checkLists(errcode.Create, listsOf{acrs: in.AllowedACRs, domains: in.EmailDomains, claim: in.GroupClaim, projects: in.GroupProjects}); err != nil {
 		return err
 	}
-	role := ""
-	if in.CreateRole != nil {
-		role = *in.CreateRole
-	}
 	return CheckTemplateIDs(errcode.Create, Template{
-		Provisioning: in.Provisioning, CreateRole: role, RoleCap: in.RoleCap,
-		HasDomain: in.CreateDomainID != nil, HasPolicy: in.CreateResourcePolicyID != nil,
+		Provisioning: in.Provisioning,
+		HasDomain:    in.CreateDomainID != nil, HasPolicy: in.CreateResourcePolicyID != nil,
 	})
 }
 
@@ -177,14 +165,12 @@ type UpdateInput struct {
 	Enabled             *bool
 	Provisioning        *string
 	RequireApproval     *bool
-	RoleCap             *string
 	RequireSecondFactor *bool
 	// AllowedACRs, EmailDomains and GroupProjects replace the whole list; nil leaves it.
 	AllowedACRs            *[]string
 	TrustEmail             *bool
 	EmailDomains           *[]string
 	CreateDomainID         patch.Value[entity.DomainID]
-	CreateRole             patch.Value[string]
 	CreateResourcePolicyID patch.Value[entity.ResourcePolicyID]
 	GroupClaim             patch.Value[string]
 	GroupProjects          *[]GroupProject
@@ -198,17 +184,16 @@ type UpdateInput struct {
 // IsEmpty reports whether the input changes nothing.
 func (in UpdateInput) IsEmpty() bool {
 	return in.Name == nil && in.Rank == nil && in.Enabled == nil && in.Provisioning == nil &&
-		in.RequireApproval == nil && in.RoleCap == nil && in.RequireSecondFactor == nil &&
+		in.RequireApproval == nil && in.RequireSecondFactor == nil &&
 		in.AllowedACRs == nil && in.TrustEmail == nil && in.EmailDomains == nil &&
-		in.CreateDomainID.IsOmitted() && in.CreateRole.IsOmitted() && in.CreateResourcePolicyID.IsOmitted() &&
+		in.CreateDomainID.IsOmitted() && in.CreateResourcePolicyID.IsOmitted() &&
 		in.GroupClaim.IsOmitted() && in.GroupProjects == nil && in.Settings == nil && in.Secret == nil
 }
 
-// ChangesTemplate reports whether the input sets a field of the creation template or the role
-// cap, so the result has to be checked as a whole.
+// ChangesTemplate reports whether the input sets a field of the creation template, so the
+// result has to be checked as a whole.
 func (in UpdateInput) ChangesTemplate() bool {
-	return in.Provisioning != nil || in.RoleCap != nil || !in.CreateDomainID.IsOmitted() ||
-		!in.CreateRole.IsOmitted() || !in.CreateResourcePolicyID.IsOmitted()
+	return in.Provisioning != nil || !in.CreateDomainID.IsOmitted() || !in.CreateResourcePolicyID.IsOmitted()
 }
 
 // Validate checks the sizes and the format of the values of the input.
@@ -276,17 +261,14 @@ func ValidateBulkIDs(op errcode.Operation, ids []entity.AuthProviderID) error {
 // Template is the creation template of an instance as CheckTemplateIDs reads it: HasDomain and
 // HasPolicy tell whether create_domain_id and create_resource_policy_id are set.
 type Template struct {
-	Provisioning, CreateRole, RoleCap string
-	HasDomain, HasPolicy              bool
+	Provisioning         string
+	HasDomain, HasPolicy bool
 }
 
-// CheckTemplateIDs checks the creation template as a whole: CheckTemplate and, when
-// provisioning is create, the domain and the resource policy that go with the role. The
+// CheckTemplateIDs checks the creation template as a whole: when provisioning is create, the
+// domain and the resource policy are required. The
 // database checks the same rule (`ck_auth_providers_create_template`).
 func CheckTemplateIDs(op errcode.Operation, t Template) error {
-	if err := CheckTemplate(op, t.Provisioning, t.CreateRole, t.RoleCap); err != nil {
-		return err
-	}
 	if t.Provisioning == ProvisioningCreate && !t.HasDomain {
 		return Invalid(op, "create_domain_id is required when provisioning is create")
 	}

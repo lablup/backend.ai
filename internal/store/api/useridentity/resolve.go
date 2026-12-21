@@ -176,14 +176,12 @@ func refused(err error) error {
 	return errcode.NewEntity(user.Type(), errcode.Create, errcode.Internal).Wrap(err)
 }
 
-// createInput is the input of the creation of an administrator with the values of the template.
+// createInput is the input of the creation of a user with the values of the template.
 func createInput(p useridentity.Provider, nu useridentity.NewUser) user.CreateInput {
-	role := user.Role(nu.Role)
 	in := user.CreateInput{
 		DomainID:         *p.Template.DomainID,
 		Email:            nu.Email,
 		Username:         nu.Username,
-		Role:             &role,
 		IsActive:         &nu.Active,
 		EmailVerified:    &nu.EmailVerified,
 		ResourcePolicyID: p.Template.ResourcePolicyID,

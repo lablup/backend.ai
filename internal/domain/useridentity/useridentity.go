@@ -26,30 +26,6 @@ const (
 	Create Provisioning = "create"
 )
 
-// Role is a role a login gives: a user or an admin. A login does not grant a monitor or a
-// superadmin; it still logs in a user who already has one.
-type Role string
-
-// The roles of a login.
-const (
-	RoleUser  Role = "user"
-	RoleAdmin Role = "admin"
-)
-
-// Valid reports whether r is a user or an admin.
-func (r Role) Valid() bool { return r == RoleUser || r == RoleAdmin }
-
-// AtMost reports whether r is not above limit. A role that is not Valid is above every limit.
-func (r Role) AtMost(limit Role) bool {
-	switch {
-	case !r.Valid() || !limit.Valid():
-		return false
-	case r == RoleUser:
-		return true
-	}
-	return limit == RoleAdmin
-}
-
 // Profile is what the IdP says about the account. A value it does not send is empty.
 type Profile struct {
 	Username      string
@@ -143,7 +119,6 @@ func nonEmpty(in []string) []string {
 // Template is the creation template of an instance.
 type Template struct {
 	DomainID         *entity.DomainID
-	Role             Role
 	ResourcePolicyID *entity.ResourcePolicyID
 }
 
@@ -157,8 +132,6 @@ type Provider struct {
 	Provisioning Provisioning
 	// RequireApproval makes a created user inactive until an administrator approves it.
 	RequireApproval bool
-	// RoleCap is the highest role the instance gives.
-	RoleCap Role
 	// TrustEmail and EmailDomains are the conditions of TrustedEmailLink.
 	TrustEmail   bool
 	EmailDomains []string
@@ -269,7 +242,6 @@ type NewUser struct {
 	Username string
 	Email    string
 	FullName string
-	Role     Role
 	// Active is false when the instance requires approval.
 	Active bool
 	// EmailVerified is always true: an instance of the policy create is the administrator's
@@ -286,16 +258,16 @@ const (
 )
 
 // NewUser returns the user a first login creates. The username is the one the IdP sends, else
-// the part of the email before the `@`. A full name over the column limit is cut. The email is required. The template must be complete and
-// its role must not be above the cap of the instance. Any failure is ErrDenied: the instance
+// the part of the email before the `@`. A full name over the column limit is cut. The email is required. The template must be complete: a
+// user a login creates has the role `user`. Any failure is ErrDenied: the instance
 // does not create the user.
 func (p Provider) NewUser(i Identity) (NewUser, error) {
 	if p.Provisioning != Create {
 		return NewUser{}, ErrDenied
 	}
 	t := p.Template
-	if t.DomainID == nil || t.ResourcePolicyID == nil || !t.Role.AtMost(p.RoleCap) {
-		return NewUser{}, errors.Join(ErrDenied, errors.New("the creation template is incomplete or above the role cap"))
+	if t.DomainID == nil || t.ResourcePolicyID == nil {
+		return NewUser{}, errors.Join(ErrDenied, errors.New("the creation template is incomplete"))
 	}
 	email := i.Profile.Email
 	parts, ok := splitEmail(email)
@@ -309,7 +281,7 @@ func (p Provider) NewUser(i Identity) (NewUser, error) {
 	if n := utf8.RuneCountInString(username); n == 0 || n > maxUsernameLength {
 		return NewUser{}, errors.Join(ErrDenied, errors.New("the account has no usable username"))
 	}
-	return NewUser{Username: username, Email: email, FullName: truncate(i.Profile.FullName, maxFullNameLength), Role: t.Role, Active: !p.RequireApproval, EmailVerified: true}, nil
+	return NewUser{Username: username, Email: email, FullName: truncate(i.Profile.FullName, maxFullNameLength), Active: !p.RequireApproval, EmailVerified: true}, nil
 }
 
 // truncate cuts s to n characters.

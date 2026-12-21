@@ -187,7 +187,7 @@ func TestCreateGetKeepsTheSecretOut(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !created.Enabled || created.Provisioning != authprovider.ProvisioningDeny || created.RoleCap != authprovider.RoleUser {
+	if !created.Enabled || created.Provisioning != authprovider.ProvisioningDeny {
 		t.Fatalf("created = %+v, want the defaults", created)
 	}
 	got, err := e.store.Get(e.admin, created.ID)
@@ -275,11 +275,10 @@ func TestTheBuiltinPasswordInstance(t *testing.T) {
 
 func TestCreateErrors(t *testing.T) {
 	e := newEnv(t)
-	admin := authprovider.RoleAdmin
-	bad := credentialInput("capped")
-	bad.CreateRole = &admin
+	bad := credentialInput("templateless")
+	bad.Provisioning = authprovider.ProvisioningCreate
 	if _, err := e.store.Create(e.admin, bad); !errcodeIs(err, errcode.InvalidInput) {
-		t.Errorf("role_cap user with create_role admin = %v, want InvalidInput", err)
+		t.Errorf("provisioning create with no template = %v, want InvalidInput", err)
 	}
 	unknown := credentialInput("tape")
 	unknown.Kind = "tape"
@@ -343,9 +342,9 @@ func TestUpdateMergesTheSecretAndReplacesGroupProjects(t *testing.T) {
 	if err != nil || got.GroupClaim != nil {
 		t.Errorf("null group claim = %+v, %v", got, err)
 	}
-	role := authprovider.RoleAdmin
-	if _, err := e.store.Update(e.admin, created.ID, authprovider.UpdateInput{CreateRole: patch.Set(string(role))}); !errcodeIs(err, errcode.InvalidInput) {
-		t.Errorf("a create role above the cap = %v, want InvalidInput", err)
+	create := authprovider.ProvisioningCreate
+	if _, err := e.store.Update(e.admin, created.ID, authprovider.UpdateInput{Provisioning: &create}); !errcodeIs(err, errcode.InvalidInput) {
+		t.Errorf("provisioning create with no template = %v, want InvalidInput", err)
 	}
 }
 
@@ -546,29 +545,19 @@ func TestAMissingIDNamesWhatIsMissing(t *testing.T) {
 	}
 }
 
-func TestTheRoleCapAndTheCreateRoleStayConsistent(t *testing.T) {
+func TestTheCreationTemplateStaysComplete(t *testing.T) {
 	e := newEnv(t)
-	admin := authprovider.RoleAdmin
-	in := credentialInput("capped")
-	in.RoleCap, in.CreateRole = authprovider.RoleAdmin, &admin
-	created, err := e.store.Create(e.admin, in)
+	created, err := e.store.Create(e.admin, credentialInput("templated"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	lower := authprovider.RoleUser
-	if _, err := e.store.Update(e.admin, created.ID, authprovider.UpdateInput{RoleCap: &lower}); !errcodeIs(err, errcode.InvalidInput) {
-		t.Errorf("a cap below the stored create_role = %v, want InvalidInput", err)
-	}
-	plain, err := e.store.Create(e.admin, credentialInput("plain"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	create := authprovider.ProvisioningCreate
 	res, err := e.store.PartialBulkUpdate(e.admin, []authprovider.UpdateItem{
-		{ID: plain.ID, Input: authprovider.UpdateInput{CreateRole: patch.Set(authprovider.RoleAdmin)}},
+		{ID: created.ID, Input: authprovider.UpdateInput{Provisioning: &create}},
 		{ID: created.ID, Input: authprovider.UpdateInput{Name: ptr("renamed")}},
 	})
-	if err != nil || len(res.Failed) != 1 || res.Failed[0].ID != plain.ID || len(res.Successes) != 1 {
-		t.Fatalf("PartialBulkUpdate() = %+v, %v, want the cap violation in Failed", res, err)
+	if err != nil || len(res.Failed) != 1 || len(res.Successes) != 1 {
+		t.Fatalf("PartialBulkUpdate() = %+v, %v, want the template violation in Failed", res, err)
 	}
 	if !errcodeIs(res.Failed[0].Err, errcode.InvalidInput) {
 		t.Errorf("the failure = %v, want InvalidInput", res.Failed[0].Err)
@@ -586,9 +575,9 @@ func TestTheBuiltinInstanceTakesOnlyNameRankAndEnabled(t *testing.T) {
 	if got, err := e.store.Update(e.admin, id, authprovider.UpdateInput{Name: ptr("Password login"), Rank: &rank}); err != nil || got.Rank != 7 {
 		t.Errorf("name and rank = %+v, %v", got, err)
 	}
-	capRole := authprovider.RoleAdmin
-	if _, err := e.store.Update(e.admin, id, authprovider.UpdateInput{RoleCap: &capRole}); !errcodeIs(err, errcode.Conflict) {
-		t.Errorf("a role cap = %v, want Conflict", err)
+	deny := authprovider.ProvisioningDeny
+	if _, err := e.store.Update(e.admin, id, authprovider.UpdateInput{Provisioning: &deny}); !errcodeIs(err, errcode.Conflict) {
+		t.Errorf("a provisioning = %v, want Conflict", err)
 	}
 	bulk, err := e.store.PartialBulkUpdate(e.admin, []authprovider.UpdateItem{{ID: id, Input: authprovider.UpdateInput{GroupClaim: patch.Set("groups")}}})
 	if err != nil || len(bulk.Failed) != 1 {

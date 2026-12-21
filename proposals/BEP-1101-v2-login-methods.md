@@ -105,7 +105,7 @@ An external identity is linked to a user with `user_identities(instance, issuer,
 | Link exclusion | Superadmins, users that already have an external identity of the same instance |
 | Approval before use | Optional per instance. When on, the user is created inactive and login is rejected until approval |
 | Conflict | When the username (the one the IdP sends, else the part of the email before the `@`) or email of an unlinked assertion matches an existing user, no creation and the same 401 as `deny`. Linking follows only the `reauth_link` and `trusted_email_link` rules |
-| Role cap | Instance setting (user by default). Superadmin cannot be granted |
+| Role of a created user | `user`. A login grants no other role (BEP-1102) |
 | Sync | Adds and removes only the project memberships whose source is that instance. The projects it adds are the general, ready projects in the domain of the user |
 | Recheck | `Refresher` at every interval (`Options`). On revoked, revokes login sessions, CLI tokens and personal tokens. External unavailable counts only after 3 in a row (`Options`). A method without `Refresher` keeps sessions until their lifetime ends. The refresh token for rechecking is kept for each identity (`user_identities`), encrypted the way BEP-1065 sets, and replaced at login and at a refresh |
 | Failure count | Invalid credentials count by (instance, entered name, client IP), second factor failures by (user, client IP). While the password instance is disabled, every password attempt counts under the built-in password id |

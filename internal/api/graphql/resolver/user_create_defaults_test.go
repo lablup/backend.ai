@@ -139,9 +139,9 @@ func TestCreateUserTakesTheSameValuesThroughRESTAndGraphQL(t *testing.T) {
 			createdUser{Role: "user", IsActive: true, EmailVerified: true, ChangeRequired: false},
 		},
 		"every field set": {
-			`{"domain_id":"` + domain + `","email":"a@example.com","username":"a","password":"pw","role":"admin","is_active":false,"email_verified":false,"need_password_change":true}`,
-			`{domainId: "` + domain + `", email: "a@example.com", username: "a", password: "pw", role: ADMIN, isActive: false, emailVerified: false, needPasswordChange: true}`,
-			createdUser{Role: "admin", IsActive: false, EmailVerified: false, ChangeRequired: true},
+			`{"domain_id":"` + domain + `","email":"a@example.com","username":"a","password":"pw","role":"monitor","is_active":false,"email_verified":false,"need_password_change":true}`,
+			`{domainId: "` + domain + `", email: "a@example.com", username: "a", password: "pw", role: MONITOR, isActive: false, emailVerified: false, needPasswordChange: true}`,
+			createdUser{Role: "monitor", IsActive: false, EmailVerified: false, ChangeRequired: true},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

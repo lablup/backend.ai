@@ -1827,18 +1827,18 @@ type UserRelationFilter struct {
 	Some *UserFilter `json:"some,omitempty"`
 }
 
-// UserRole The system role of a user: SUPERADMIN, ADMIN, USER or MONITOR.
+// UserRole The system role of a user: superadmin, user or monitor. The value admin is deprecated: no user has it, a create or an update with it is invalid input and a filter on it matches no user. The rights of an administrator come from the role domain_admin or project_admin of its scope.
 type UserRole string
 
 // UserRoleEnumFilter Filter for UserRole: equals, in, notEquals and notIn. The operators that are set apply together.
 type UserRoleEnumFilter struct {
-	// Equals The system role of a user: SUPERADMIN, ADMIN, USER or MONITOR.
+	// Equals The system role of a user: superadmin, user or monitor. The value admin is deprecated: no user has it, a create or an update with it is invalid input and a filter on it matches no user. The rights of an administrator come from the role domain_admin or project_admin of its scope.
 	Equals *UserRole `json:"equals,omitempty"`
 
 	// In At least one value.
 	In *[]UserRole `json:"in,omitempty" validate:"omitnil,min=1"`
 
-	// NotEquals The system role of a user: SUPERADMIN, ADMIN, USER or MONITOR.
+	// NotEquals The system role of a user: superadmin, user or monitor. The value admin is deprecated: no user has it, a create or an update with it is invalid input and a filter on it matches no user. The rights of an administrator come from the role domain_admin or project_admin of its scope.
 	NotEquals *UserRole `json:"not_equals,omitempty"`
 
 	// NotIn At least one value.

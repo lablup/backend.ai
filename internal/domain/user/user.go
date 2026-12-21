@@ -11,18 +11,18 @@ import (
 // Role is the system role of a user, the value of `users.role`.
 type Role string
 
-// The roles.
+// The roles. The value `admin` is deprecated and no user has it (BEP-1102): a role is invalid
+// for a create and an update, and a filter on it finds no user.
 const (
 	RoleSuperadmin Role = "superadmin"
-	RoleAdmin      Role = "admin"
 	RoleUser       Role = "user"
 	RoleMonitor    Role = "monitor"
 )
 
-// Valid reports whether r is one of the four roles.
+// Valid reports whether r is one of the three roles.
 func (r Role) Valid() bool {
 	switch r {
-	case RoleSuperadmin, RoleAdmin, RoleUser, RoleMonitor:
+	case RoleSuperadmin, RoleUser, RoleMonitor:
 		return true
 	}
 	return false

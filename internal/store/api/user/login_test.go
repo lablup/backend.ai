@@ -28,12 +28,12 @@ func TestCreateLoginUserMakesAUserWithTheStepsOfACreate(t *testing.T) {
 	e := newEnv(t)
 	d := newDomain(t, e.pool)
 	name := "u" + suffix()
-	u, err := e.createLoginUser(t, user.CreateInput{DomainID: d, Email: name + "@example.com", Username: name, Role: ptr(user.RoleAdmin), IsActive: ptr(false)})
+	u, err := e.createLoginUser(t, user.CreateInput{DomainID: d, Email: name + "@example.com", Username: name, Role: ptr(user.RoleUser), IsActive: ptr(false)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if u.Role != user.RoleAdmin || u.IsActive || u.Password != nil {
-		t.Fatalf("user = role %q active %v password %v, want an inactive admin with no password", u.Role, u.IsActive, u.Password)
+	if u.Role != user.RoleUser || u.IsActive || u.Password != nil {
+		t.Fatalf("user = role %q active %v password %v, want an inactive user with no password", u.Role, u.IsActive, u.Password)
 	}
 	if n := e.count(t, `SELECT count(*) FROM projects WHERE creator_id = $1 AND type = 'personal'`, u.ID.UUID()); n != 1 {
 		t.Fatalf("personal projects = %d, want 1", n)
