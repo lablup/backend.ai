@@ -33,7 +33,7 @@ v2 의 권한 타입이 scope 관리자를 `scope_admin` 으로 나타내고, en
 | 비트 | UPDATE 하나 |
 | scope 타입 | domain, project 역할만. user, global scope 역할에 추가하면 invalid input |
 | 권한 조합 | `scopeEntityCombinations` 와 `permissionMatrix` 에 domain, project 만 |
-| 부여 | `domain_admin`, `project_admin` 프리셋. 기존 시드 프리셋은 이름으로 찾는 migration 한 번에만 추가. 손으로 만든 역할은 그 역할의 UPDATE 권한자가 추가 |
+| 부여 | `domain_admin`, `project_admin` 프리셋. 기존 시드 프리셋은 이름으로 찾는 migration 한 번에만 추가하고, 프리셋 row 와 그 프리셋으로 만든 기존 역할의 `permissions` row 에 모두 추가(역할은 권한 row 를 복사해 가짐). 손으로 만든 역할은 그 역할의 UPDATE 권한자가 추가 |
 | 판단 | domain scope 역할의 보유는 domain admin, project scope 역할의 보유는 project admin |
 | `myHeldPermissions` | `scope_admin` 은 그 scope 에 직접 부여된 역할의 비트만 반환. superadmin, monitor 의 전체 통과와 상위 scope 역할은 제외 |
 | 역할 검색 | `permissions` 필터(`entityType`)와 역할의 scope 타입으로 관리자 역할을 조회 |
@@ -73,7 +73,7 @@ entity 목록(`entityTypes`)은 entity 패키지에 선언한 entity 종류만 �
 
 | 대상 | 변경 |
 |---|---|
-| `users.role` | migration 이 `admin` 을 `user` 로 변경하고 제약에서 `admin` 을 제거 |
+| `users.role` | migration 이 `admin` 을 `user` 로 변경하고 제약에서 `admin` 을 제거. `domain_admin` 역할 부여는 `scope_admin` 추가 뒤에 실행 |
 | 시스템 역할 판단 | `admin` 은 알 수 없는 값으로 에러 |
 | API enum | GraphQL `UserRole.ADMIN` 은 `@deprecated`, REST `UserRole` 의 `admin` 은 description 에 표기. 생성과 수정은 invalid input, 필터는 받아 빈 결과를 반환 |
 | 로그인 방식 인스턴스 | `role_cap`, `create_role` 제거. 만들거나 연결하는 사용자는 `user`. 출시 전 기능(`changes/unreleased`)이라 breaking 이 아님 |

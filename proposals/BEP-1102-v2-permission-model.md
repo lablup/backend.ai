@@ -42,7 +42,7 @@ The v2 permission types represent a scope administrator as `scope_admin`, separa
 | Bit | UPDATE only |
 | Scope type | Roles of domain and project only. Adding it to a role of a user or global scope is invalid input |
 | Combinations | `scopeEntityCombinations` and `permissionMatrix` list domain and project only |
-| Grant | The `domain_admin` and `project_admin` presets. Existing seed presets get it in one migration that finds them by name. A hand-made role gets it from a user with UPDATE on that role |
+| Grant | The `domain_admin` and `project_admin` presets. Existing seed presets get it in one migration that finds them by name, in the preset rows and in the `permissions` rows of the existing roles made from them (a role holds a copy of the permission rows). A hand-made role gets it from a user with UPDATE on that role |
 | Decision | Holding it on a domain scope role is a domain admin, on a project scope role a project admin |
 | `myHeldPermissions` | For `scope_admin`, returns only the bits of roles granted directly in that scope. The full pass of superadmin and monitor and roles of a higher scope are excluded |
 | Role search | The `permissions` filter (`entityType`) and the scope type of the role find the administrator roles |
@@ -82,7 +82,7 @@ The system roles that remain are superadmin, monitor and user. An admin user bec
 
 | Target | Change |
 |---|---|
-| `users.role` | A migration changes `admin` to `user` and removes `admin` from the constraint |
+| `users.role` | A migration changes `admin` to `user` and removes `admin` from the constraint. The `domain_admin` grant runs after the `scope_admin` addition |
 | System role decision | `admin` is an unknown value and an error |
 | API enum | GraphQL `UserRole.ADMIN` is `@deprecated`, and the REST `UserRole` marks `admin` in its description. Create and update with it are invalid input, and a filter accepts it and returns an empty result |
 | Login method instance | Remove `role_cap` and `create_role`. A user it creates or links is a `user`. The feature is unreleased (`changes/unreleased`), so this is not breaking |
