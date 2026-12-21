@@ -46,3 +46,15 @@ func TestPermissionOfRejectsAnotherName(t *testing.T) {
 		t.Error("rw is the stored value, not a name of the enum: want an error")
 	}
 }
+
+func TestResponseCarriesTheOwnerEmailAndTheOwnerProjectName(t *testing.T) {
+	email, project := "owner@example.com", "team"
+	got := response(vfolder.VFolder{OwnerUserEmail: &email, OwnerProjectName: &project})
+	if got.OwnerUserEmail == nil || *got.OwnerUserEmail != email || got.OwnerProjectName == nil || *got.OwnerProjectName != project {
+		t.Errorf("response = %+v, %+v", got.OwnerUserEmail, got.OwnerProjectName)
+	}
+	none := response(vfolder.VFolder{})
+	if none.OwnerUserEmail != nil || none.OwnerProjectName != nil {
+		t.Errorf("an unfilled vfolder = %+v, %+v, want null", none.OwnerUserEmail, none.OwnerProjectName)
+	}
+}

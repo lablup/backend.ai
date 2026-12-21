@@ -34495,6 +34495,14 @@ components:
         name:
           description: Name of the vfolder, 1 to 128 characters.
           type: string
+        owner_project_name:
+          description: Added in 27.01.0. The name of the project that owns the vfolder. null for the vfolder of a user. Whoever reads the vfolder sees it, with no permission on the project.
+          nullable: true
+          type: string
+        owner_user_email:
+          description: Added in 27.01.0. The email of the user who owns the vfolder. null for the vfolder of a project and where the owner is purged. Whoever reads the vfolder sees it, with no permission on the user.
+          nullable: true
+          type: string
         permissions:
           description: The permissions the caller has on the vfolder.
           items:

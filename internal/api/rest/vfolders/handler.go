@@ -411,6 +411,8 @@ func response(v vfolder.VFolder) gen.VFolder {
 		CreatedAt:              v.CreatedAt,
 		UpdatedAt:              v.UpdatedAt,
 		DeletedAt:              v.DeletedAt,
+		OwnerUserEmail:         v.OwnerUserEmail,
+		OwnerProjectName:       v.OwnerProjectName,
 	}
 	if v.DesiredState != "" {
 		d := gen.VFolderDesiredState(v.DesiredState)

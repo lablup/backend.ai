@@ -17353,6 +17353,10 @@ type VFolder struct {
 	Permissions []PermissionBit `json:"permissions"`
 	// The mount permission of the caller: `NONE` without the read permission, `READ_WRITE` for the owner of a personal vfolder, then the mount policy of the caller, then `defaultMountPermission`.
 	MountPermission VFolderMountPermission `json:"mountPermission"`
+	// Added in 27.01.0. The email of the user who owns the vfolder. `null` for the vfolder of a project and where the owner is purged. Whoever reads the vfolder sees it, with no permission on the user.
+	OwnerUserEmail *string `json:"ownerUserEmail,omitempty"`
+	// Added in 27.01.0. The name of the project that owns the vfolder. `null` for the vfolder of a user. Whoever reads the vfolder sees it, with no permission on the project.
+	OwnerProjectName *string `json:"ownerProjectName,omitempty"`
 	// The project of the vfolder. `null` where the caller may not read it.
 	Project *Project `json:"project,omitempty"`
 	// The creator of the vfolder. `null` where the user is gone or the caller may not read it.

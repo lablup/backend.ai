@@ -783,6 +783,12 @@ type VFolder struct {
 	// Name Name of the vfolder, 1 to 128 characters.
 	Name string `json:"name"`
 
+	// OwnerProjectName Added in 27.01.0. The name of the project that owns the vfolder. null for the vfolder of a user. Whoever reads the vfolder sees it, with no permission on the project.
+	OwnerProjectName *string `json:"owner_project_name"`
+
+	// OwnerUserEmail Added in 27.01.0. The email of the user who owns the vfolder. null for the vfolder of a project and where the owner is purged. Whoever reads the vfolder sees it, with no permission on the user.
+	OwnerUserEmail *string `json:"owner_user_email"`
+
 	// Permissions The permissions the caller has on the vfolder.
 	Permissions []PermissionBit `json:"permissions"`
 

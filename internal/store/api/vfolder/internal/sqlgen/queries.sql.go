@@ -756,6 +756,42 @@ func (q *Queries) NamedByModelCard(ctx context.Context, db DBTX, id entity.VFold
 	return named, err
 }
 
+const ownerNames = `-- name: OwnerNames :many
+SELECT v.id, u.email AS owner_user_email, gp.name AS owner_project_name
+FROM vfolders v
+LEFT JOIN projects pp ON pp.id = v.project_id AND pp.type = 'personal'
+LEFT JOIN users u ON u.id = pp.creator_id
+LEFT JOIN projects gp ON gp.id = v.project_id AND gp.type <> 'personal'
+WHERE v.id = ANY($1::uuid[])
+`
+
+type OwnerNamesRow struct {
+	ID               entity.VFolderID
+	OwnerUserEmail   pgtype.Text
+	OwnerProjectName pgtype.Text
+}
+
+// For the vfolders of ids: the email of the user who owns the personal project of the vfolder, NULL for another project and for a user that is gone, and the name of the project, NULL for a personal project.
+func (q *Queries) OwnerNames(ctx context.Context, db DBTX, ids []uuid.UUID) ([]OwnerNamesRow, error) {
+	rows, err := db.Query(ctx, ownerNames, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OwnerNamesRow{}
+	for rows.Next() {
+		var i OwnerNamesRow
+		if err := rows.Scan(&i.ID, &i.OwnerUserEmail, &i.OwnerProjectName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const personalProjectOfUser = `-- name: PersonalProjectOfUser :one
 SELECT id
 FROM projects

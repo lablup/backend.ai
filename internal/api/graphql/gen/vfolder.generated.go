@@ -754,6 +754,52 @@ func (ec *executionContext) fieldContext_VFolder_mountPermission(_ context.Conte
 	return graphql.NewScalarFieldContext("VFolder", field, false, false, "VFolderMountPermission")
 }
 
+func (ec *executionContext) _VFolder_ownerUserEmail(ctx context.Context, field graphql.CollectedField, obj *VFolder) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_VFolder_ownerUserEmail(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.OwnerUserEmail, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_VFolder_ownerUserEmail(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("VFolder", field, false, false, "String")
+}
+
+func (ec *executionContext) _VFolder_ownerProjectName(ctx context.Context, field graphql.CollectedField, obj *VFolder) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_VFolder_ownerProjectName(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.OwnerProjectName, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_VFolder_ownerProjectName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("VFolder", field, false, false, "String")
+}
+
 func (ec *executionContext) _VFolder_project(ctx context.Context, field graphql.CollectedField, obj *VFolder) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -3361,6 +3407,16 @@ func (ec *executionContext) _VFolder(ctx context.Context, sel ast.SelectionSet, 
 		case "mountPermission":
 			out.Values[i] = ec._VFolder_mountPermission(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "ownerUserEmail":
+			out.Values[i] = ec._VFolder_ownerUserEmail(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "ownerProjectName":
+			out.Values[i] = ec._VFolder_ownerProjectName(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "project":

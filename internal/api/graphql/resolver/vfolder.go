@@ -93,6 +93,8 @@ func vfolderNode(v vfolder.VFolder) *gen.VFolder {
 		DeletedAt:              v.DeletedAt,
 		Permissions:            vfolderPermissionBits(v.Permissions),
 		MountPermission:        vfolderPermissionName(v.MountPermission),
+		OwnerUserEmail:         v.OwnerUserEmail,
+		OwnerProjectName:       v.OwnerProjectName,
 	}
 	if v.DesiredState != "" {
 		d := gen.VFolderDesiredState(strings.ToUpper(string(v.DesiredState)))

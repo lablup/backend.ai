@@ -149,6 +149,15 @@ JOIN projects p ON p.id = v.project_id
 LEFT JOIN vfolder_user_mount_policies mp ON mp.vfolder_id = v.id AND mp.user_id = @user_id
 WHERE v.id = ANY(@ids::uuid[]);
 
+-- name: OwnerNames :many
+-- For the vfolders of ids: the email of the user who owns the personal project of the vfolder, NULL for another project and for a user that is gone, and the name of the project, NULL for a personal project.
+SELECT v.id, u.email AS owner_user_email, gp.name AS owner_project_name
+FROM vfolders v
+LEFT JOIN projects pp ON pp.id = v.project_id AND pp.type = 'personal'
+LEFT JOIN users u ON u.id = pp.creator_id
+LEFT JOIN projects gp ON gp.id = v.project_id AND gp.type <> 'personal'
+WHERE v.id = ANY(@ids::uuid[]);
+
 -- name: ProjectOfVFolder :one
 SELECT p.id, p.type, p.state, p.creator_id, p.domain_id
 FROM vfolders v

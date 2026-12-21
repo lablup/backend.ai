@@ -536,3 +536,43 @@ func TestSessionOrdersAreServedByAnIndex(t *testing.T) {
 	spec, orders := vfolderstore.SessionSpecOf(newStore(t, pool))
 	searchtest.CheckOrderIndexes(t, pool, spec, orders)
 }
+
+func TestReadFillsTheOwnerEmailAndTheOwnerProjectName(t *testing.T) {
+	pool := dbtest.New(t)
+	w := newWorld(t, pool)
+	s := newStore(t, pool)
+	_, vol := w.addGroup(t)
+	owner, holder := w.addUser(t), w.addUser(t)
+	ownerID := owner.UUID()
+	var email, projectName string
+	if err := pool.QueryRow(t.Context(), `SELECT email FROM users WHERE id = $1`, ownerID).Scan(&email); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(t.Context(), `SELECT name FROM projects WHERE id = $1`, w.project.UUID()).Scan(&projectName); err != nil {
+		t.Fatal(err)
+	}
+	personal := w.addProject(t, "personal", &ownerID)
+	mine, shared := w.readyVFolder(t, personal, vol), w.readyVFolder(t, w.project, vol)
+	// The holder reads the vfolders and has no permission on the owner user or the project node.
+	w.grantIn(t, holder, personal.Runtime(), rbac.PermissionRead)
+	w.grantIn(t, holder, w.project.Runtime(), rbac.PermissionRead)
+
+	got, err := s.Get(userCtx(holder), mine)
+	if err != nil || got.OwnerUserEmail == nil || *got.OwnerUserEmail != email || got.OwnerProjectName != nil {
+		t.Fatalf("a personal vfolder = %+v, %v, want the owner email %q and no project name", got, err, email)
+	}
+	got, err = s.Get(userCtx(holder), shared)
+	if err != nil || got.OwnerUserEmail != nil || got.OwnerProjectName == nil || *got.OwnerProjectName != projectName {
+		t.Fatalf("a project vfolder = %+v, %v, want the project name %q and no email", got, err, projectName)
+	}
+	res, err := s.ListUnder(userCtx(holder), vfolder.Scope{Projects: []entity.ProjectID{personal}}, vfolder.SearchInput{})
+	if err != nil || len(res.Items) != 1 || res.Items[0].OwnerUserEmail == nil || *res.Items[0].OwnerUserEmail != email {
+		t.Fatalf("a search = %+v, %v, want the owner email %q", res, err, email)
+	}
+
+	w.exec(t, `UPDATE projects SET creator_id = NULL WHERE id = $1`, personal.UUID())
+	got, err = s.Get(userCtx(holder), mine)
+	if err != nil || got.OwnerUserEmail != nil || got.OwnerProjectName != nil {
+		t.Fatalf("a vfolder whose owner is purged = %+v, %v, want no email and no project name", got, err)
+	}
+}

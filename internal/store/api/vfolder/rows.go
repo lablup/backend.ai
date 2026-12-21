@@ -103,11 +103,42 @@ func (s *Store) fill(ctx context.Context, tx pgx.Tx, items []vfolder.VFolder) er
 	for _, r := range rows {
 		byID[r.ID] = r
 	}
+	names, err := s.ownerNames(ctx, tx, ids)
+	if err != nil {
+		return err
+	}
 	for i := range items {
 		items[i].Permissions = owned[items[i].ID.Runtime()]
 		items[i].MountPermission = mountLevel(items[i], byID[items[i].ID])
+		if n, ok := names[items[i].ID]; ok {
+			items[i].OwnerUserEmail, items[i].OwnerProjectName = n.email, n.project
+		}
 	}
 	return nil
+}
+
+type ownerName struct {
+	email, project *string
+}
+
+// ownerNames reads the owner email and the owner project name of the vfolders in one query.
+func (s *Store) ownerNames(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) (map[entity.VFolderID]ownerName, error) {
+	rows, err := s.q.OwnerNames(ctx, tx, ids)
+	if err != nil {
+		return nil, db.TranslateError(err, vfolder.Type(), errcode.Read)
+	}
+	out := make(map[entity.VFolderID]ownerName, len(rows))
+	for _, r := range rows {
+		n := ownerName{}
+		if r.OwnerUserEmail.Valid {
+			n.email = &r.OwnerUserEmail.String
+		}
+		if r.OwnerProjectName.Valid {
+			n.project = &r.OwnerProjectName.String
+		}
+		out[r.ID] = n
+	}
+	return out, nil
 }
 
 func mountLevel(v vfolder.VFolder, c sqlgen.MountContextRow) vfolder.MountPermission {
