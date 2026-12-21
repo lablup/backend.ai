@@ -29,6 +29,7 @@ from ai.backend.common.data.entity.container_registry import (
 from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.entity.image import ImageID
 from ai.backend.common.data.entity.project import ProjectEntityType, ProjectID
+from ai.backend.common.data.entity.session import SessionID
 from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.docker import LabelName
 from ai.backend.common.json import dump_json_str
@@ -44,6 +45,7 @@ from ai.backend.manager.data.project.types import ProjectType
 from ai.backend.manager.data.secret.types import KeyProviderType
 from ai.backend.manager.errors.common import InternalServerError
 from ai.backend.manager.errors.image import ImageNotFound, RegistryNotFoundForImage
+from ai.backend.manager.errors.kernel import QuotaExceeded
 from ai.backend.manager.models.agent.row import AgentRow
 from ai.backend.manager.models.association_container_registries_groups.row import (
     AssociationContainerRegistriesGroupsRow,
@@ -55,14 +57,16 @@ from ai.backend.manager.models.domain_container_registry_relation.row import (
 )
 from ai.backend.manager.models.image.creators import ImageCreator
 from ai.backend.manager.models.image.row import ImageAliasRow, ImageRow
+from ai.backend.manager.models.kernel.row import KernelRow
 from ai.backend.manager.models.keypair.row import KeyPairRow
 from ai.backend.manager.models.project.row import AssocGroupUserRow, ProjectRow
-from ai.backend.manager.models.resource_group.row import ResourceGroupForDomainRow
+from ai.backend.manager.models.resource_group.row import ResourceGroupForDomainRow, ResourceGroupRow
 from ai.backend.manager.models.resource_policy.row import (
     KeyPairResourcePolicyRow,
     ProjectResourcePolicyRow,
     UserResourcePolicyRow,
 )
+from ai.backend.manager.models.session.row import SessionRow
 from ai.backend.manager.models.user.row import UserRole, UserRow, UserStatus
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.models.virtual_entity.entity_membership import EntityMembershipRow
@@ -173,6 +177,8 @@ async def db_with_cleanup(
         global_entity_ids,
         [
             DomainRow,
+            ResourceGroupRow,
+            AgentRow,
             UserResourcePolicyRow,
             ProjectResourcePolicyRow,
             KeyPairResourcePolicyRow,
@@ -185,6 +191,8 @@ async def db_with_cleanup(
             DomainContainerRegistryRelationRow,
             ImageRow,
             ImageAliasRow,
+            SessionRow,
+            KernelRow,
             VirtualEntityRow,
             EntityMembershipRow,
             EntityMembershipCapRow,
@@ -408,6 +416,16 @@ class TestImageOwnershipGraph:
 
     # -- the per-user image quota ------------------------------------------------------
 
+    async def _registered_count(self, db_source: SessionDBSource, user_id: UserID) -> int:
+        """The `current` of a commit start that a limit of 0 always rejects."""
+        with pytest.raises(QuotaExceeded) as exc_info:
+            await db_source.start_customized_image_commit(
+                user_id, SessionID(uuid4()), uuid4(), limit=0
+            )
+        extra_data = exc_info.value.extra_data
+        assert extra_data is not None
+        return extra_data["current"]
+
     async def test_quota_counts_what_the_personal_project_owns(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
@@ -425,7 +443,7 @@ class TestImageOwnershipGraph:
 
         db_source = SessionDBSource(db_with_cleanup, V2DBOpsProvider(db_with_cleanup))
 
-        assert await db_source.get_customized_image_count(user_id) == 2
+        assert await self._registered_count(db_source, user_id) == 2
 
     async def test_quota_ignores_what_another_project_owns(
         self,
@@ -444,7 +462,7 @@ class TestImageOwnershipGraph:
 
         db_source = SessionDBSource(db_with_cleanup, V2DBOpsProvider(db_with_cleanup))
 
-        assert await db_source.get_customized_image_count(user_id) == 0
+        assert await self._registered_count(db_source, user_id) == 0
 
     async def test_quota_ignores_a_deleted_image(
         self,
@@ -463,7 +481,7 @@ class TestImageOwnershipGraph:
 
         db_source = SessionDBSource(db_with_cleanup, V2DBOpsProvider(db_with_cleanup))
 
-        assert await db_source.get_customized_image_count(user_id) == 0
+        assert await self._registered_count(db_source, user_id) == 0
 
     async def test_quota_ignores_an_image_that_is_not_customized(
         self,
@@ -476,7 +494,7 @@ class TestImageOwnershipGraph:
 
         db_source = SessionDBSource(db_with_cleanup, V2DBOpsProvider(db_with_cleanup))
 
-        assert await db_source.get_customized_image_count(user_id) == 0
+        assert await self._registered_count(db_source, user_id) == 0
 
     # -- the availability check --------------------------------------------------------
 
