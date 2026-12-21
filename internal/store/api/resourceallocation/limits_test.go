@@ -121,6 +121,7 @@ func TestAPolicyQuantityOfNULLIsNoLimit(t *testing.T) {
 	e := newEnv(t)
 	e.limitsScenario(t)
 	user := e.f.User(e.domain)
+	e.f.Member(user, e.project)
 	e.f.Grant(user, e.domain.Runtime(), entity.ProjectKind{}.Type(), rbac.PermissionRead)
 	policy := e.f.Policy("LIMITED")
 	e.f.Limit(policy, "mem", nil)
@@ -144,6 +145,7 @@ func TestAPolicyQuantityOfNULLIsNoLimit(t *testing.T) {
 func TestTheProjectBreakdownNeedsTheReadOfItsSessions(t *testing.T) {
 	e := newEnv(t)
 	viewer := e.f.User(e.domain)
+	e.f.Member(viewer, e.project)
 	e.f.Grant(viewer, e.domain.Runtime(), entity.ProjectKind{}.Type(), rbac.PermissionRead)
 	in := resourceallocation.LimitsInput{ProjectID: e.project, ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.groupA)}
 	got, err := e.store.EffectiveLimits(sessionstoretest.Actor(viewer, rbac.User), in)
@@ -159,8 +161,9 @@ func TestTheProjectBreakdownNeedsTheReadOfItsSessions(t *testing.T) {
 
 // A resource group is usable when it is active and assigned to the project and its domain; no
 // assignment to the user is needed. One assignment missing, an inactive group, a group that does
-// not exist and a user that does not exist are not found.
-func TestEffectiveLimitsNeedAUsableResourceGroup(t *testing.T) {
+// not exist, a user that is not a member of the project and a user that does not exist are not
+// found.
+func TestEffectiveLimitsOfAMemberWithNoUserResourceGroupLinkAndNeedAUsableResourceGroup(t *testing.T) {
 	e := newEnv(t)
 	assign := []struct {
 		name  string
@@ -185,6 +188,10 @@ func TestEffectiveLimitsNeedAUsableResourceGroup(t *testing.T) {
 	in := resourceallocation.LimitsInput{ProjectID: e.project, ResourceGroupID: group}
 	if _, err := e.store.EffectiveLimits(e.user, in); err != nil {
 		t.Fatalf("a group assigned to the project and the domain only: %v", err)
+	}
+	outsider := e.f.User(e.domain)
+	if _, err := e.store.AdminEffectiveLimits(e.admin, resourceallocation.LimitsInput{UserID: &outsider, ProjectID: e.project, ResourceGroupID: group}); !errors.Is(err, errcode.NotFound) {
+		t.Errorf("a user that is not a member of the project = %v, want not found", err)
 	}
 	e.f.Deactivate(group)
 	if _, err := e.store.EffectiveLimits(e.user, in); !errors.Is(err, errcode.NotFound) {

@@ -971,6 +971,10 @@ func (q *Queries) InsertSessionNetwork(ctx context.Context, db DBTX, arg InsertS
 const isResourceGroupUsable = `-- name: IsResourceGroupUsable :one
 SELECT EXISTS (SELECT 1 FROM project_resource_group_relations prr WHERE prr.project_id = $1 AND prr.resource_group_id = $2)
    AND EXISTS (SELECT 1 FROM domain_resource_group_relations drr WHERE drr.domain_id = $3 AND drr.resource_group_id = $2)
+   AND EXISTS (SELECT 1 FROM entity_memberships em
+               JOIN virtual_entities pn ON pn.id = em.virtual_entity_id AND pn.entity_type = 'project' AND pn.entity_id = $1
+               JOIN virtual_entities un ON un.id = em.member_entity_id AND un.entity_type = 'user' AND un.entity_id = $4
+               WHERE NOT em.capped)
    AND EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = $2 AND rg.is_active) AS usable
 `
 
@@ -978,10 +982,16 @@ type IsResourceGroupUsableParams struct {
 	ProjectID       entity.ProjectID
 	ResourceGroupID entity.ResourceGroupID
 	DomainID        entity.DomainID
+	UserID          uuid.UUID
 }
 
 func (q *Queries) IsResourceGroupUsable(ctx context.Context, db DBTX, arg IsResourceGroupUsableParams) (pgtype.Bool, error) {
-	row := db.QueryRow(ctx, isResourceGroupUsable, arg.ProjectID, arg.ResourceGroupID, arg.DomainID)
+	row := db.QueryRow(ctx, isResourceGroupUsable,
+		arg.ProjectID,
+		arg.ResourceGroupID,
+		arg.DomainID,
+		arg.UserID,
+	)
 	var usable pgtype.Bool
 	err := row.Scan(&usable)
 	return usable, err
@@ -1545,6 +1555,9 @@ SELECT rg.id
 FROM resource_groups rg
 JOIN project_resource_group_relations pr ON pr.resource_group_id = rg.id AND pr.project_id = $1
 JOIN domain_resource_group_relations dr ON dr.resource_group_id = rg.id AND dr.domain_id = $2
+JOIN virtual_entities pn ON pn.entity_type = 'project' AND pn.entity_id = $1
+JOIN virtual_entities un ON un.entity_type = 'user' AND un.entity_id = $3
+JOIN entity_memberships em ON em.virtual_entity_id = pn.id AND em.member_entity_id = un.id AND NOT em.capped
 WHERE rg.is_active
 ORDER BY rg.is_default DESC, rg.name
 LIMIT 1
@@ -1553,10 +1566,11 @@ LIMIT 1
 type ListUsableResourceGroupsParams struct {
 	ProjectID entity.ProjectID
 	DomainID  entity.DomainID
+	UserID    uuid.UUID
 }
 
 func (q *Queries) ListUsableResourceGroups(ctx context.Context, db DBTX, arg ListUsableResourceGroupsParams) ([]entity.ResourceGroupID, error) {
-	rows, err := db.Query(ctx, listUsableResourceGroups, arg.ProjectID, arg.DomainID)
+	rows, err := db.Query(ctx, listUsableResourceGroups, arg.ProjectID, arg.DomainID, arg.UserID)
 	if err != nil {
 		return nil, err
 	}

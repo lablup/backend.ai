@@ -72,7 +72,7 @@ func newReplicaWorld(t *testing.T) *replicaWorld {
 				return err
 			}
 		}
-		return nil
+		return graph.New().AddMembership(t.Context(), tx, []entity.RuntimeID{{Type: entity.ProjectKind{}.Type(), UUID: e.Project}}, []entity.RuntimeID{{Type: entity.UserKind{}.Type(), UUID: e.User}})
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -200,6 +200,18 @@ func TestReplicaSessionIsMade(t *testing.T) {
 	}
 	if n := w.count(t, `SELECT count(*) FROM transition_history WHERE target_id = $1`, id); n < 2 {
 		t.Errorf("%d history rows of the session, want its desired state and its state", n)
+	}
+}
+
+// A replica of an owner who is a member of the project and has no link to the resource group is
+// made.
+func TestReplicaSessionOfAMemberWithNoUserResourceGroupLinkIsMade(t *testing.T) {
+	w := newReplicaWorld(t)
+	if n := w.count(t, `SELECT count(*) FROM user_resource_group_relations WHERE user_id = $1`, w.e.User); n != 0 {
+		t.Fatalf("%d user links, want none", n)
+	}
+	if res := w.create(t, w.replica()); res.Rejected != "" {
+		t.Fatalf("the session was refused: %s", res.Rejected)
 	}
 }
 

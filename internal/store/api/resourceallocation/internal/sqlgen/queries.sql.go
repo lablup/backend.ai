@@ -127,6 +127,10 @@ func (q *Queries) GroupUsage(ctx context.Context, db DBTX, groupID entity.Resour
 const isResourceGroupUsable = `-- name: IsResourceGroupUsable :one
 SELECT EXISTS (SELECT 1 FROM project_resource_group_relations prr WHERE prr.project_id = $1 AND prr.resource_group_id = $2)
    AND EXISTS (SELECT 1 FROM domain_resource_group_relations drr WHERE drr.domain_id = $3 AND drr.resource_group_id = $2)
+   AND EXISTS (SELECT 1 FROM entity_memberships em
+               JOIN virtual_entities pn ON pn.id = em.virtual_entity_id AND pn.entity_type = 'project' AND pn.entity_id = $1
+               JOIN virtual_entities un ON un.id = em.member_entity_id AND un.entity_type = 'user' AND un.entity_id = $4
+               WHERE NOT em.capped)
    AND EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = $2 AND rg.is_active) AS usable
 `
 
@@ -134,11 +138,17 @@ type IsResourceGroupUsableParams struct {
 	ProjectID       entity.ProjectID
 	ResourceGroupID entity.ResourceGroupID
 	DomainID        entity.DomainID
+	UserID          uuid.UUID
 }
 
-// The project and its domain are both assigned the active resource group.
+// The project and its domain are both assigned the active resource group, and the user is a member of the project.
 func (q *Queries) IsResourceGroupUsable(ctx context.Context, db DBTX, arg IsResourceGroupUsableParams) (pgtype.Bool, error) {
-	row := db.QueryRow(ctx, isResourceGroupUsable, arg.ProjectID, arg.ResourceGroupID, arg.DomainID)
+	row := db.QueryRow(ctx, isResourceGroupUsable,
+		arg.ProjectID,
+		arg.ResourceGroupID,
+		arg.DomainID,
+		arg.UserID,
+	)
 	var usable pgtype.Bool
 	err := row.Scan(&usable)
 	return usable, err
@@ -853,15 +863,4 @@ func (q *Queries) SlotNamesByID(ctx context.Context, db DBTX, ids []uuid.UUID) (
 		return nil, err
 	}
 	return items, nil
-}
-
-const userExists = `-- name: UserExists :one
-SELECT EXISTS (SELECT 1 FROM users WHERE id = $1)
-`
-
-func (q *Queries) UserExists(ctx context.Context, db DBTX, id entity.UserID) (bool, error) {
-	row := db.QueryRow(ctx, userExists, id)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
 }

@@ -67,6 +67,7 @@ func newEnv(t *testing.T) *env {
 		f.Relate(e.domain.Runtime(), g)
 		f.Relate(e.project.Runtime(), g)
 	}
+	f.Member(e.userID, e.project)
 	var kernels [2]uuid.UUID
 	for i, s := range []sessionstoretest.SessionSpec{
 		{Project: e.project, User: e.userID, Group: groupA},

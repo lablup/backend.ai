@@ -116,8 +116,8 @@ func (r presetsRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) ([
 // them: the assignable quantity of a slot is the smallest of what is left in the six
 // policies of the user, the project and the domain (each one's own and its assignment to the
 // resource group) and what is free in the resource group. A resource group that does not
-// exist, is not active, or is not assigned to both the project and its domain, or a user that does not exist, is not
-// found.
+// exist, is not active, is not assigned to both the project and its domain, or is used by a
+// user that is not a member of the project is not found.
 func (s *Store) effective(ctx context.Context, tx pgx.Tx, in resourceallocation.LimitsInput) (resourceallocation.EffectiveLimits, error) {
 	fail := func(err error) (resourceallocation.EffectiveLimits, error) {
 		return resourceallocation.EffectiveLimits{}, db.TranslateError(err, resourceallocation.Type(), errcode.Read)
@@ -126,22 +126,15 @@ func (s *Store) effective(ctx context.Context, tx pgx.Tx, in resourceallocation.
 	if err != nil {
 		return fail(err)
 	}
-	known, err := s.q.UserExists(ctx, tx, *in.UserID)
-	if err != nil {
-		return fail(err)
-	}
-	if !known {
-		return resourceallocation.EffectiveLimits{}, errcode.NewEntity(resourceallocation.Type(), errcode.Read, errcode.NotFound).WithMsg("the user does not exist")
-	}
 	usable, err := s.q.IsResourceGroupUsable(ctx, tx, sqlgen.IsResourceGroupUsableParams{
-		ProjectID: in.ProjectID, DomainID: domain, ResourceGroupID: in.ResourceGroupID,
+		ProjectID: in.ProjectID, DomainID: domain, UserID: in.UserID.UUID(), ResourceGroupID: in.ResourceGroupID,
 	})
 	if err != nil {
 		return fail(err)
 	}
 	if !usable.Valid || !usable.Bool {
 		return resourceallocation.EffectiveLimits{}, errcode.NewEntity(resourceallocation.Type(), errcode.Read, errcode.NotFound).
-			WithMsg("the resource group is not active or not assigned to the project and its domain")
+			WithMsg("the resource group is not active or not assigned to the project and its domain, or the user is not a member of the project")
 	}
 	slots, err := s.q.ListSlotTypes(ctx, tx)
 	if err != nil {

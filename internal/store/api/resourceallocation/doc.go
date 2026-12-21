@@ -18,8 +18,9 @@
 //     project and the domain (each one's own and its assignment to the resource group), the
 //     quantities the sessions in a holding state occupy as the scheduler counts them, and the
 //     free resources of the agents of the resource group. A resource group that does not exist, is
-//     not active, or is not assigned to both the project and its domain, or a user that does not
-//     exist, is not found, and the breakdown of the project is for a superadmin, a monitor and a user with
+//     not active, is not assigned to both the project and its domain, or is used by a user that is
+//     not a member of the project is not found, and the breakdown of the project is for a
+//     superadmin, a monitor and a user with
 //     the READ of its sessions.
 //
 // A filter on the resource group, and the scope of a user, a project or a domain, are read

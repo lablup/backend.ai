@@ -294,6 +294,17 @@ func (f *Fixture) Relate(scope entity.RuntimeID, group entity.ResourceGroupID) {
 	f.exec(`INSERT INTO `+table[0]+` (`+table[1]+`, resource_group_id) VALUES (@scope, @group)`, named{"scope": scope.UUID, "group": group.UUID()})
 }
 
+// Member makes the user a member of the project.
+func (f *Fixture) Member(user entity.UserID, project entity.ProjectID) {
+	f.T.Helper()
+	err := pgx.BeginFunc(f.T.Context(), f.Pool, func(tx pgx.Tx) error {
+		return graph.New().AddMembership(f.T.Context(), tx, []entity.RuntimeID{project.Runtime()}, []entity.RuntimeID{user.Runtime()})
+	})
+	if err != nil {
+		f.T.Fatal(err)
+	}
+}
+
 // Grant gives the user a role in the scope that holds the permission on every entity of the type.
 func (f *Fixture) Grant(user entity.UserID, scope entity.RuntimeID, on entity.Type, perm rbac.Permission) {
 	f.T.Helper()
