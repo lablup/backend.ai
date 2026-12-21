@@ -15,7 +15,7 @@ func (e env) newUser(t *testing.T) (user.User, error) {
 	t.Helper()
 	d := newDomain(t, e.pool)
 	name := "u" + suffix()
-	return e.store.Create(e.admin, user.CreateInput{DomainID: d, Email: name + "@example.com", Username: name, Role: user.RoleUser, IsActive: true})
+	return e.store.Create(e.admin, user.CreateInput{DomainID: d, Email: name + "@example.com", Username: name, Role: ptr(user.RoleUser), IsActive: ptr(true)})
 }
 
 // A user made after the user default moved to another policy takes that policy, and the former
