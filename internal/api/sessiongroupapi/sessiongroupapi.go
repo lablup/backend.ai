@@ -5,6 +5,7 @@ package sessiongroupapi
 import (
 	"context"
 
+	"github.com/lablup/backend.ai/internal/domain/capability"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -22,6 +23,7 @@ type Ops interface {
 	PartialBulkPurge(ctx context.Context, ids []entity.SessionGroupID) (query.Partial[entity.SessionGroupID, sessiongroup.SessionGroup], error)
 	GlobalSearch(ctx context.Context, in sessiongroup.SearchInput) (query.Result[sessiongroup.SessionGroup], error)
 	ScopedSearch(ctx context.Context, scopes []sessiongroup.Scope, in sessiongroup.SearchInput) (query.Result[sessiongroup.SessionGroup], error)
+	capability.ParentLister[sessiongroup.Scope, sessiongroup.SearchInput, sessiongroup.SessionGroup]
 }
 
 // InvalidFilter is the error of a filter operator the search does not support.

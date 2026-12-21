@@ -43,6 +43,13 @@ func adminCtx() context.Context {
 	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
 }
 
+func userCtx() context.Context {
+	ctx := requestctx.WithRequestID(context.Background(), "request-2")
+	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
+	u := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), Role: rbac.User}
+	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
+}
+
 func newStore(t *testing.T, pool *pgxpool.Pool) *vfolderautomountstore.Store {
 	t.Helper()
 	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
@@ -243,6 +250,36 @@ func TestScopedSearchAndTheDefaultState(t *testing.T) {
 	}
 	if _, err := s.ScopedSearch(adminCtx(), vfolderautomount.Scope{}, vfolderautomount.SearchInput{}); err == nil {
 		t.Error("an empty scope: want an error")
+	}
+}
+
+func TestListUnderLeavesOutAParentTheUserMayNotRead(t *testing.T) {
+	pool := dbtest.New(t)
+	s := newStore(t, pool)
+	project := newProject(t, pool)
+	vf := newVFolder(t, pool, project, lifecycle.StateReady)
+	m, err := s.Create(adminCtx(), input(project, vf, "data"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope := vfolderautomount.Scope{Projects: []entity.ProjectID{project}}
+	res, err := s.ListUnder(adminCtx(), scope, vfolderautomount.SearchInput{})
+	if err != nil || len(res.Items) != 1 || res.Items[0].ID != m.ID {
+		t.Fatalf("ListUnder as a superadmin = %+v, %v, want the auto mount", res, err)
+	}
+	if _, err := s.ScopedSearch(userCtx(), scope, vfolderautomount.SearchInput{}); codeOf(t, err) != "vfolder-auto-mount_search_forbidden" {
+		t.Fatalf("ScopedSearch as a user with no permission: %v, want forbidden", err)
+	}
+	res, err = s.ListUnder(userCtx(), scope, vfolderautomount.SearchInput{})
+	if err != nil {
+		t.Fatalf("ListUnder as a user with no permission: %v, want no error", err)
+	}
+	if len(res.Items) != 0 || res.Total != 0 {
+		t.Fatalf("ListUnder as a user with no permission = %+v, want an empty page", res)
+	}
+	two := vfolderautomount.Scope{Projects: []entity.ProjectID{project}, VFolders: []entity.VFolderID{vf}}
+	if _, err := s.ListUnder(adminCtx(), two, vfolderautomount.SearchInput{}); codeOf(t, err) != "vfolder-auto-mount_search_invalid-input" {
+		t.Errorf("two parents: %v, want invalid input", err)
 	}
 }
 

@@ -17,6 +17,10 @@ type captureOps struct {
 	scopes []sessiongroup.Scope
 }
 
+func (c *captureOps) ListUnder(ctx context.Context, scope sessiongroup.Scope, in sessiongroup.SearchInput) (query.Result[sessiongroup.SessionGroup], error) {
+	return c.ScopedSearch(ctx, []sessiongroup.Scope{scope}, in)
+}
+
 func (c *captureOps) ScopedSearch(_ context.Context, scopes []sessiongroup.Scope, _ sessiongroup.SearchInput) (r query.Result[sessiongroup.SessionGroup], err error) {
 	c.scopes = scopes
 	return r, nil

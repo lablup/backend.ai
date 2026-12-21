@@ -257,6 +257,13 @@ func (u *UserStore) ScopedSearch(ctx context.Context, scopes []role.UserScope, i
 	return pipeline.Read(ctx, u.s.std.Pipeline, userScopedRead{s: u.s, scopes: scopes, in: in})
 }
 
+// ListUnder reads the role relations of one user, the list field under a parent. The gate is
+// the one of ScopedSearch, but a user the acting user may not read has an empty page, not an
+// error. A read records no audit entry.
+func (u *UserStore) ListUnder(ctx context.Context, scope role.UserScope, in role.UserSearchInput) (query.Result[role.RoleUser], error) {
+	return pipeline.ReadUnder(ctx, u.s.std.Pipeline, role.ScopedSearchUsersOperation(), scope.Runtime(), userScopedRead{s: u.s, scopes: []role.UserScope{scope}, in: in})
+}
+
 // MySearch searches the relations of the acting user.
 func (u *UserStore) MySearch(ctx context.Context, in role.UserSearchInput) (query.Result[role.RoleUser], error) {
 	actor, ok := requestctx.ActingUser(ctx)

@@ -24,6 +24,7 @@ type Ops interface {
 	capability.Purger[entity.ModelCardID, modelcard.ModelCard]
 	capability.GlobalOffsetSearcher[modelcard.SearchInput, modelcard.ModelCard]
 	capability.ScopedOffsetSearcher[modelcard.Scope, modelcard.SearchInput, modelcard.ModelCard]
+	capability.ParentLister[modelcard.Scope, modelcard.SearchInput, modelcard.ModelCard]
 	// AvailablePresets searches the deployment revision presets whose resources meet the
 	// requirements of a model card.
 	AvailablePresets(ctx context.Context, id entity.ModelCardID, in deploymentrevisionpreset.SearchInput) (query.Result[deploymentrevisionpreset.Preset], error)

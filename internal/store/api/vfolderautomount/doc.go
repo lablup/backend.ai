@@ -12,6 +12,8 @@
 //     purged.
 //   - ScopedSearch reads the auto mounts of projects, users and vfolders. A user scope is the
 //     auto mounts held by the user: those of the personal project are held by that project.
+//   - ListUnder reads them under one project, user or vfolder, the list field under a parent: the
+//     gate is that of ScopedSearch, and a refused parent has an empty page.
 //
 // It imports internal/domain and internal/store/common and internal/store/api.
 package vfolderautomountstore

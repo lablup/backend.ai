@@ -39,6 +39,10 @@ func (f *fake) Get(context.Context, entity.ModelCardID) (modelcard.ModelCard, er
 	return modelcard.ModelCard{}, f.getErr
 }
 
+func (f *fake) ListUnder(ctx context.Context, scope modelcard.Scope, in modelcard.SearchInput) (query.Result[modelcard.ModelCard], error) {
+	return f.ScopedSearch(ctx, []modelcard.Scope{scope}, in)
+}
+
 func (f *fake) ScopedSearch(_ context.Context, scopes []modelcard.Scope, _ modelcard.SearchInput) (query.Result[modelcard.ModelCard], error) {
 	f.scopes = scopes
 	return query.Result[modelcard.ModelCard]{Items: []modelcard.ModelCard{{Name: "one"}}, Total: 1}, nil

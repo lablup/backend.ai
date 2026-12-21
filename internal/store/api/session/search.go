@@ -29,6 +29,13 @@ func (s *Store) ScopedSearch(ctx context.Context, scopes []session.Scope, in ses
 	return pipeline.Read(ctx, s.std.Pipeline, scopedRead{s: s, scopes: scopes, in: in})
 }
 
+// ListUnder reads the sessions of one scope, the list field under a parent. The gate is the one
+// of ScopedSearch, but a parent the acting user may not read has an empty page, not an error.
+// A read records no audit entry.
+func (s *Store) ListUnder(ctx context.Context, scope session.Scope, in session.SearchInput) (query.Result[session.Session], error) {
+	return pipeline.ReadUnder(ctx, s.std.Pipeline, session.ScopedSearchOperation(), scope.Runtime(), scopedRead{s: s, scopes: []session.Scope{scope}, in: in})
+}
+
 // MySearch searches the sessions of the acting user.
 func (s *Store) MySearch(ctx context.Context, in session.SearchInput) (query.Result[session.Session], error) {
 	user, ok := requestctx.ActingUser(ctx)

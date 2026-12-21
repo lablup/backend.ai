@@ -325,7 +325,7 @@ func (r *Resolver) vfoldersOf(ctx context.Context, scope vfolder.Scope, filter *
 	if orderBy != nil {
 		in.Order = vfolderOrders(orderBy)
 	}
-	res, err := r.VFolders.ScopedSearch(ctx, scope, in)
+	res, err := r.VFolders.ListUnder(ctx, scope, in)
 	if err != nil {
 		return nil, err
 	}

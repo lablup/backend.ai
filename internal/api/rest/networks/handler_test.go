@@ -72,6 +72,10 @@ func (f *fakeOps) GlobalSearch(_ context.Context, in network.SearchInput) (query
 	return query.Result[network.Network]{Items: []network.Network{f.net}, Total: 1}, nil
 }
 
+func (f *fakeOps) ListUnder(ctx context.Context, scope network.Scope, in network.SearchInput) (query.Result[network.Network], error) {
+	return f.ScopedSearch(ctx, []network.Scope{scope}, in)
+}
+
 func (f *fakeOps) ScopedSearch(_ context.Context, scopes []network.Scope, in network.SearchInput) (query.Result[network.Network], error) {
 	f.scopes, f.input = scopes, in
 	return query.Result[network.Network]{Items: []network.Network{f.net}, Total: 1}, nil

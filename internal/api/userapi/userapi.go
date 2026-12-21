@@ -23,6 +23,7 @@ type Ops interface {
 	capability.Purger[entity.UserID, user.User]
 	capability.GlobalOffsetSearcher[user.SearchInput, user.User]
 	capability.ScopedOffsetSearcher[user.Scope, user.SearchInput, user.User]
+	capability.ParentLister[user.Scope, user.SearchInput, user.User]
 	capability.GlobalCursorSearcher[user.CursorInput, user.CursorPage]
 	capability.GlobalAggregator[user.AggregateInput]
 	// PartialBulkCreate creates each item; a failed item is in Failed with its index.
