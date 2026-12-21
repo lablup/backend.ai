@@ -3,6 +3,7 @@ package resolver
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -11,10 +12,14 @@ import (
 	"github.com/lablup/backend.ai/internal/api/compat"
 	"github.com/lablup/backend.ai/internal/api/entityshareapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/vfolderapi"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityshare"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/permission"
+	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/vfolder"
 )
 
 func TestEntityShareNodeHasTheRelayIDTheUpperCaseStatusAndThePermissions(t *testing.T) {
@@ -72,9 +77,51 @@ func TestEntityShareCreateInputKeepsThePermissionsAndTheRecipient(t *testing.T) 
 	}
 }
 
-func TestCamelCaseOfAnEntityType(t *testing.T) {
-	if got := camelCase("login_client_type"); got != "LoginClientType" {
-		t.Fatalf("camelCase = %q", got)
+type vfolderBulkGet struct {
+	vfolderapi.Ops
+	folders []vfolder.VFolder
+}
+
+func (f vfolderBulkGet) BulkGet(context.Context, []entity.VFolderID) (query.Partial[entity.VFolderID, vfolder.VFolder], error) {
+	return query.Partial[entity.VFolderID, vfolder.VFolder]{Successes: f.folders}, nil
+}
+
+func TestTheTargetOfAShareOfAVFolderIsTheVFolder(t *testing.T) {
+	id := uuid.Must(uuid.NewV7())
+	r := &Resolver{}
+	r.UseVFolders(vfolderBulkGet{folders: []vfolder.VFolder{{ID: entity.NewID[entity.VFolderKind](id), Name: "data"}}})
+	ctx := context.WithValue(t.Context(), loadersKey{}, r.newLoaders())
+	n, err := r.entityNode(ctx, "vfolder", id)
+	v, ok := n.(*gen.VFolder)
+	if err != nil || !ok || v.Name != "data" {
+		t.Fatalf("node = %#v, %v; want the VFolder", n, err)
+	}
+}
+
+func TestEveryEntityTypeAShareMayNameHasANodeLoaderOrIsExcluded(t *testing.T) {
+	loaders := (&Resolver{}).newLoaders().nodes
+	mapped := entityNodeTypes()
+	for _, name := range permission.EntityTypes() {
+		typ := entity.Type(name)
+		if slices.Contains(unmappedEntityTypes(), typ) {
+			if _, ok := mapped[typ]; ok {
+				t.Errorf("%s is excluded and mapped", typ)
+			}
+			continue
+		}
+		gqlType, ok := mapped[typ]
+		if !ok {
+			t.Errorf("entity type %s has no GraphQL type in entityNodeTypes", typ)
+			continue
+		}
+		if _, ok := loaders[gqlType]; !ok {
+			t.Errorf("entity type %s maps to %s, which has no node loader", typ, gqlType)
+		}
+	}
+	for typ := range mapped {
+		if !slices.Contains(permission.EntityTypes(), string(typ)) {
+			t.Errorf("entityNodeTypes names %s, which a share may not name", typ)
+		}
 	}
 }
 
