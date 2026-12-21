@@ -24,6 +24,9 @@ func (Unconfigured) Range(context.Context, string, metricpreset.TimeRange) (metr
 
 // errNoStore is the error of an installation with no metric store. It answers 503.
 func errNoStore() error {
-	e := errcode.NewEntity(metricpreset.Type(), errcode.Read, errcode.Unavailable).WithMsg("the metric store is not configured")
-	return &storeDownError{inner: e}
+	return &storeDownError{inner: unavailable("the metric store is not configured")}
+}
+
+func unavailable(msg string) *errcode.Error {
+	return errcode.NewEntity(metricpreset.Type(), errcode.Read, errcode.Unavailable).WithMsg(msg)
 }
