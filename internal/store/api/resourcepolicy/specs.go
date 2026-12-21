@@ -2,6 +2,7 @@ package resourcepolicystore
 
 import (
 	"context"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -158,16 +159,26 @@ func (u updateSpec) clearDefaults(ctx context.Context, tx pgx.Tx) error {
 		if err != nil {
 			return db.TranslateError(err, resourcepolicy.Type(), errcode.Update)
 		}
-		*u.cleared = append(*u.cleared, runtimeIDs(ids)...)
+		*u.cleared = appendNew(*u.cleared, runtimeIDs(ids))
 	}
 	if v, ok := u.in.IsProjectDefault.Get(); ok && v {
 		ids, err := u.s.q.ClearProjectDefaultResourcePolicy(ctx, tx, u.id)
 		if err != nil {
 			return db.TranslateError(err, resourcepolicy.Type(), errcode.Update)
 		}
-		*u.cleared = append(*u.cleared, runtimeIDs(ids)...)
+		*u.cleared = appendNew(*u.cleared, runtimeIDs(ids))
 	}
 	return nil
+}
+
+// appendNew appends the ids that dst does not hold: a policy that loses both marks is one target.
+func appendNew(dst, ids []entity.RuntimeID) []entity.RuntimeID {
+	for _, id := range ids {
+		if !slices.Contains(dst, id) {
+			dst = append(dst, id)
+		}
+	}
+	return dst
 }
 
 func runtimeIDs(ids []entity.ResourcePolicyID) []entity.RuntimeID {
