@@ -11,6 +11,7 @@ The steps and the requirement table of each function are in `store/api/AGENTS.md
 | A request names a field row by id alone | `rbac.FieldOwnerRequirement` with `FieldOwnerResolver` on the `Writer` or `Reader` |
 | A request names a field row by id alone and the row has several candidate owners (one candidate or the global READ passes) | `rbac.FieldOwnerCandidatesRequirement{Op, Global}` with `FieldOwnerResolver` on the `Reader`, which returns the candidates |
 | A bulk request names field rows by id alone | `rbac.BulkFieldOwners` with `BulkFieldOwnerResolver[K]` on the `BulkWriter` or `BulkReader` |
+| A top-level search of the entities the acting user may read, with no parent scope (the registries a user may read) | `ReadReadable` with `ReadableReader[T]`: a superadmin and a monitor get every entity (`Gate.Unrestricted`), any other caller the `Candidates` that `Gate.Bulk` allows, and none is an empty answer. No `Requirement`, no audit entry |
 | A read of rows before the login | `ReadPublicSearch` with `PublicSearch[T]` |
 | A read before the login that is not a search of rows | `ReadPublic` with `PublicReader[T]` |
 | A write of a caller with no acting user that proves itself in the body (the secret of a webhook), or a manager command whose proof is the access to the database (`manager seed apply`) | `WriteAsWorker` with `WorkerWriter[T]` |

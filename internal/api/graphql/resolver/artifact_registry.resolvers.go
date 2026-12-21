@@ -184,6 +184,27 @@ func (r *queryResolver) AdminArtifactRegistries(ctx context.Context, filter *gen
 	return out, nil
 }
 
+// ReadableArtifactRegistries is the resolver for the readableArtifactRegistries field.
+func (r *queryResolver) ReadableArtifactRegistries(ctx context.Context, filter *gen.ArtifactRegistryFilter, orderBy []*gen.ArtifactRegistryOrderBy, limit *int, offset *int) (*gen.ArtifactRegistryPage, error) {
+	in := artifactregistry.SearchInput{Order: artifactRegistryOrders(orderBy), Page: query.Page{Limit: limit, Offset: offset}, Skip: pageSkip(ctx)}
+	if filter != nil {
+		f, err := readableArtifactRegistryFilter(*filter)
+		if err != nil {
+			return nil, err
+		}
+		in.Filter = f
+	}
+	res, err := r.ArtifactRegistries.SearchReadable(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.ArtifactRegistryPage{Items: make([]*gen.ArtifactRegistry, 0, len(res.Items)), TotalCount: res.Total}
+	for _, v := range res.Items {
+		out.Items = append(out.Items, artifactRegistryNode(v))
+	}
+	return out, nil
+}
+
 // ArtifactRegistryTypes is the resolver for the artifactRegistryTypes field.
 func (r *queryResolver) ArtifactRegistryTypes(ctx context.Context) ([]*gen.ArtifactRegistryType, error) {
 	types, err := r.ArtifactRegistries.Types(ctx)

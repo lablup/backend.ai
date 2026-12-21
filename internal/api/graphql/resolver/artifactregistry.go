@@ -201,6 +201,19 @@ func adminArtifactRegistryFilter(f gen.AdminArtifactRegistryFilter) (artifactreg
 	return out, nil
 }
 
+// readableArtifactRegistryFilter converts the filter of the search of the readable registries.
+func readableArtifactRegistryFilter(f gen.ArtifactRegistryFilter) (artifactregistry.Filter, error) {
+	var out artifactregistry.Filter
+	var err error
+	if out.Settings, err = artifactRegistrySettingsConds(f.Settings, artifactapi.RegistryInvalidFilter); err != nil {
+		return out, err
+	}
+	out.Name, out.URL, out.Type = stringFilter(f.Name), stringFilter(f.URL), stringFilter(f.Type)
+	out.EntityID, out.CredentialID = uuidFilter(f.EntityID), uuidFilter(f.CredentialID)
+	out.CreatedAt, out.UpdatedAt = timeFilter(f.CreatedAt), timeFilter(f.UpdatedAt)
+	return out, nil
+}
+
 func nestedArtifactRegistryFilters(list []*gen.AdminArtifactRegistryFilter) ([]artifactregistry.Filter, error) {
 	if list == nil {
 		return nil, nil

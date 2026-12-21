@@ -209,3 +209,49 @@ func groupKeyIndex(groups []query.Group[artifactregistry.GroupField], f artifact
 func invalidSearch(msg string) error {
 	return errcode.NewEntity(artifactregistry.Type(), errcode.Search, errcode.InvalidInput).WithMsg(msg)
 }
+
+// SearchReadable searches the registries the acting user may read. A superadmin and a monitor
+// read every registry; any other user reads the ones it holds READ on, and none is an empty
+// page. A read records no audit entry.
+func (s *Store) SearchReadable(ctx context.Context, in artifactregistry.SearchInput) (query.Result[artifactregistry.Registry], error) {
+	return pipeline.ReadReadable(ctx, s.std.Pipeline, artifactregistry.SearchReadableOperation(), readableSearch{s: s, in: in})
+}
+
+// readableSearch is the read of SearchReadable.
+type readableSearch struct {
+	s  *Store
+	in artifactregistry.SearchInput
+}
+
+func (readableSearch) ReadTarget() db.ReadTarget { return db.ReadStandby }
+
+// Candidates are the ids of every registry; the registries are few.
+func (r readableSearch) Candidates(ctx context.Context, tx pgx.Tx) ([]entity.RuntimeID, error) {
+	ids, err := r.s.q.ListArtifactRegistryIDs(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]entity.RuntimeID, len(ids))
+	for i, id := range ids {
+		out[i] = id.Runtime()
+	}
+	return out, nil
+}
+
+func (r readableSearch) Read(ctx context.Context, tx pgx.Tx, readable pipeline.Readable) (query.Result[artifactregistry.Registry], error) {
+	q, err := r.s.rows.SearchQuery(r.in)
+	if err != nil {
+		return query.Result[artifactregistry.Registry]{}, err
+	}
+	if !readable.All {
+		if len(readable.IDs) == 0 {
+			return query.Result[artifactregistry.Registry]{Items: []artifactregistry.Registry{}}, nil
+		}
+		ids := make([]entity.ArtifactRegistryID, len(readable.IDs))
+		for i, id := range readable.IDs {
+			ids[i] = entity.NewID[entity.ArtifactRegistryKind](id.UUID)
+		}
+		q.Where = search.And(q.Where, search.In(schema.ArtifactRegistriesID, ids))
+	}
+	return r.s.searcher.Global(ctx, tx, q)
+}

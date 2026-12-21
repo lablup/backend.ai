@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -15,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/patch"
+	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	artifactregistrystore "github.com/lablup/backend.ai/internal/store/api/artifactregistry"
@@ -407,5 +409,65 @@ func TestPartialBulkUpdateKeepsTheOrderOfItemsAndRefusesTheCredentialItem(t *tes
 	res, err = e.store.PartialBulkUpdate(e.user, items)
 	if err != nil || len(res.Successes) != 3 || res.Successes[1].ID != ids[1] || len(res.Failed) != 0 {
 		t.Fatalf("PartialBulkUpdate() = %+v, %v, want all three in the order of the items", res, err)
+	}
+}
+
+// SearchReadable returns the registries the caller holds READ on, an empty page (not a refusal)
+// to a caller that holds none, and every registry to a superadmin and a monitor. The type filter
+// and the page apply to the readable registries only.
+func TestSearchReadableKeepsTheRegistriesTheCallerMayRead(t *testing.T) {
+	owned := map[entity.RuntimeID]rbac.Permission{}
+	e := newEnvWith(t, grants{owned: owned})
+	var ids []entity.ArtifactRegistryID
+	for _, name := range []string{"readable-a", "readable-b", "readable-c"} {
+		v, err := e.store.Create(e.admin, newInput(name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, v.ID)
+	}
+	names := func(res query.Result[artifactregistry.Registry]) []string {
+		out := make([]string, len(res.Items))
+		for i, v := range res.Items {
+			out[i] = v.Name
+		}
+		slices.Sort(out)
+		return out
+	}
+	search := func(ctx context.Context, in artifactregistry.SearchInput) query.Result[artifactregistry.Registry] {
+		res, err := e.store.SearchReadable(ctx, in)
+		if err != nil {
+			t.Fatalf("SearchReadable() = %v", err)
+		}
+		return res
+	}
+
+	if res := search(e.user, artifactregistry.SearchInput{}); len(res.Items) != 0 || res.Total != 0 {
+		t.Errorf("a caller with no READ got %v (total %d), want an empty page", names(res), res.Total)
+	}
+	owned[ids[0].Runtime()] = rbac.PermissionRead
+	owned[ids[2].Runtime()] = rbac.PermissionRead
+	owned[ids[1].Runtime()] = rbac.PermissionUpdate
+	res := search(e.user, artifactregistry.SearchInput{})
+	if got := names(res); !slices.Equal(got, []string{"readable-a", "readable-c"}) || res.Total != 2 {
+		t.Errorf("a caller with READ on two got %v (total %d), want readable-a, readable-c", got, res.Total)
+	}
+	hf := artifactregistry.Huggingface
+	if got := names(search(e.user, artifactregistry.SearchInput{Filter: artifactregistry.Filter{Type: &query.StringFilter{Equals: &hf}}})); len(got) != 2 {
+		t.Errorf("the type filter huggingface got %v, want the two readable ones", got)
+	}
+	other := artifactregistry.Reservoir
+	if got := names(search(e.user, artifactregistry.SearchInput{Filter: artifactregistry.Filter{Type: &query.StringFilter{Equals: &other}}})); len(got) != 0 {
+		t.Errorf("the type filter reservoir got %v, want none", got)
+	}
+	one := 1
+	page := search(e.user, artifactregistry.SearchInput{Page: query.Page{Limit: &one}})
+	if len(page.Items) != 1 || page.Total != 2 {
+		t.Errorf("a page of one got %d items (total %d), want 1 of 2", len(page.Items), page.Total)
+	}
+	for _, role := range []rbac.SystemRole{rbac.Superadmin, rbac.Monitor} {
+		if got := names(search(userCtx(role), artifactregistry.SearchInput{})); len(got) != 3 {
+			t.Errorf("role %v got %v, want every registry", role, got)
+		}
 	}
 }

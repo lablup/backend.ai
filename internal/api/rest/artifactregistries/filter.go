@@ -48,6 +48,27 @@ func globalFilter(f gen.AdminArtifactRegistryFilter) (artifactregistry.Filter, e
 	return out, nil
 }
 
+// readableFilter converts the filter of the search of the readable registries.
+func readableFilter(f gen.ArtifactRegistryFilter) (artifactregistry.Filter, error) {
+	var out artifactregistry.Filter
+	out.Name = restfilter.String((*restfilter.StringInput)(f.Name))
+	out.URL = restfilter.String((*restfilter.StringInput)(f.Url))
+	out.Type = restfilter.String((*restfilter.StringInput)(f.Type))
+	out.EntityID = restfilter.UUID((*restfilter.UUIDInput)(f.Id))
+	out.CredentialID = restfilter.UUID((*restfilter.UUIDInput)(f.CredentialId))
+	out.CreatedAt, out.UpdatedAt = restfilter.DateTime((*restfilter.DateTimeInput)(f.CreatedAt)), restfilter.DateTime((*restfilter.DateTimeInput)(f.UpdatedAt))
+	if f.Settings != nil {
+		raw, err := json.Marshal(*f.Settings)
+		if err != nil {
+			return out, artifactapi.RegistryInvalidFilter("settings is not valid JSON")
+		}
+		if out.Settings, err = artifactapi.SettingsConds(raw, artifactapi.RegistryInvalidFilter); err != nil {
+			return out, err
+		}
+	}
+	return out, nil
+}
+
 // nested converts the list of a nested filter; a nil list is nil.
 func nested(list *[]gen.AdminArtifactRegistryFilter) ([]artifactregistry.Filter, error) {
 	if list == nil {

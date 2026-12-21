@@ -28249,6 +28249,20 @@ components:
               type: array
           type: object
       description: The filter, the order and the page of the search of the presets that meet a model card. The page arguments are those of PageInput.
+    SearchReadableArtifactRegistriesInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/ArtifactRegistryFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+              items:
+                $ref: '#/components/schemas/ArtifactRegistryOrderBy'
+              minItems: 1
+              type: array
+          type: object
+      description: The filter, order and page of the search of the readable artifact registries. The filter is ArtifactRegistryFilter, so type selects the registry type. The page arguments are those of PageInput.
     SearchReplicaGroupsOfDeploymentInput:
       allOf:
         - $ref: '#/components/schemas/PageInput'
@@ -36814,6 +36828,31 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: The caller is neither a superadmin nor a monitor.
       summary: Search artifact registries (a superadmin or a monitor). With no limit the page has 10 registries.
+      tags:
+        - artifact-registries
+  /v2/artifact-registries/search-readable:
+    post:
+      operationId: searchReadableArtifactRegistries
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchReadableArtifactRegistriesInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactRegistryPage'
+          description: A page of artifact registries.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or the order is empty or repeats a key.
+      summary: Search the artifact registries the caller may read. A superadmin and a monitor read every registry; any other caller reads the registries it holds the read permission on, and with none the page is empty. With no limit the page has 10 registries.
       tags:
         - artifact-registries
   /v2/artifact-registries/types:
