@@ -705,6 +705,52 @@ func (ec *executionContext) fieldContext_ResourcePolicy_defaultForUnspecified(_ 
 	return graphql.NewScalarFieldContext("ResourcePolicy", field, false, false, "DefaultForUnspecified")
 }
 
+func (ec *executionContext) _ResourcePolicy_isUserDefault(ctx context.Context, field graphql.CollectedField, obj *ResourcePolicy) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ResourcePolicy_isUserDefault(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.IsUserDefault, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ResourcePolicy_isUserDefault(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ResourcePolicy", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _ResourcePolicy_isProjectDefault(ctx context.Context, field graphql.CollectedField, obj *ResourcePolicy) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ResourcePolicy_isProjectDefault(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.IsProjectDefault, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ResourcePolicy_isProjectDefault(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ResourcePolicy", field, false, false, "Boolean")
+}
+
 func (ec *executionContext) _ResourcePolicy_totalResourceSlots(ctx context.Context, field graphql.CollectedField, obj *ResourcePolicy) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -2495,7 +2541,7 @@ func (ec *executionContext) unmarshalInputUpdateResourcePolicyInput(ctx context.
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"defaultForUnspecified", "totalResourceSlots", "maxPendingSessionResourceSlots", "maxConcurrentSessions", "maxConcurrentSftpSessions", "maxContainersPerSession", "maxPendingSessionCount", "maxTier", "allowSudo", "containerUidMin", "containerUidMax", "maxSessionCountPerModelSession", "maxCustomizedImageCount", "maxConcurrentLogins", "maxNetworkCount"}
+	fieldsInOrder := [...]string{"defaultForUnspecified", "isUserDefault", "isProjectDefault", "totalResourceSlots", "maxPendingSessionResourceSlots", "maxConcurrentSessions", "maxConcurrentSftpSessions", "maxContainersPerSession", "maxPendingSessionCount", "maxTier", "allowSudo", "containerUidMin", "containerUidMax", "maxSessionCountPerModelSession", "maxCustomizedImageCount", "maxConcurrentLogins", "maxNetworkCount"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -2509,6 +2555,20 @@ func (ec *executionContext) unmarshalInputUpdateResourcePolicyInput(ctx context.
 				return it, err
 			}
 			it.DefaultForUnspecified = data
+		case "isUserDefault":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("isUserDefault"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IsUserDefault = data
+		case "isProjectDefault":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("isProjectDefault"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IsProjectDefault = data
 		case "totalResourceSlots":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("totalResourceSlots"))
 			data, err := ec.unmarshalOResourceLimitInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐResourceLimitInputᚄ(ctx, v)
@@ -2850,6 +2910,16 @@ func (ec *executionContext) _ResourcePolicy(ctx context.Context, sel ast.Selecti
 			}
 		case "defaultForUnspecified":
 			out.Values[i] = ec._ResourcePolicy_defaultForUnspecified(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "isUserDefault":
+			out.Values[i] = ec._ResourcePolicy_isUserDefault(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "isProjectDefault":
+			out.Values[i] = ec._ResourcePolicy_isProjectDefault(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}

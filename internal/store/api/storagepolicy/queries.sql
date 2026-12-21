@@ -1,15 +1,15 @@
 -- name: CreateStoragePolicy :one
 INSERT INTO storage_policies (name, max_vfolder_count, max_quota_scope_size, permissions)
 VALUES (@name, sqlc.narg(max_vfolder_count), sqlc.narg(max_quota_scope_size), @permissions::varchar[])
-RETURNING id, name, max_vfolder_count, max_quota_scope_size, permissions, created_at, updated_at;
+RETURNING id, name, max_vfolder_count, max_quota_scope_size, permissions, is_user_default, is_project_default, created_at, updated_at;
 
 -- name: GetStoragePolicy :one
-SELECT id, name, max_vfolder_count, max_quota_scope_size, permissions, created_at, updated_at
+SELECT id, name, max_vfolder_count, max_quota_scope_size, permissions, is_user_default, is_project_default, created_at, updated_at
 FROM storage_policies
 WHERE id = @id;
 
 -- name: LockStoragePolicy :one
-SELECT id, name, max_vfolder_count, max_quota_scope_size, permissions, created_at, updated_at
+SELECT id, name, max_vfolder_count, max_quota_scope_size, permissions, is_user_default, is_project_default, created_at, updated_at
 FROM storage_policies
 WHERE id = @id
 FOR UPDATE;
@@ -25,9 +25,28 @@ SET max_vfolder_count = CASE
         ELSE COALESCE(sqlc.narg(max_quota_scope_size)::bigint, max_quota_scope_size)
     END,
     permissions = COALESCE(sqlc.narg(permissions)::varchar[], permissions),
+    is_user_default = COALESCE(sqlc.narg(is_user_default)::boolean, is_user_default),
+    is_project_default = COALESCE(sqlc.narg(is_project_default)::boolean, is_project_default),
     updated_at = now()
 WHERE id = @id
-RETURNING id, name, max_vfolder_count, max_quota_scope_size, permissions, created_at, updated_at;
+RETURNING id, name, max_vfolder_count, max_quota_scope_size, permissions, is_user_default, is_project_default, created_at, updated_at;
+
+-- name: LockStoragePolicyDefault :exec
+SELECT pg_advisory_xact_lock(@key::bigint);
+
+-- name: ClearUserDefaultStoragePolicy :many
+UPDATE storage_policies
+SET is_user_default = false,
+    updated_at = now()
+WHERE is_user_default AND id <> @except_id
+RETURNING id;
+
+-- name: ClearProjectDefaultStoragePolicy :many
+UPDATE storage_policies
+SET is_project_default = false,
+    updated_at = now()
+WHERE is_project_default AND id <> @except_id
+RETURNING id;
 
 -- name: DeleteStoragePolicy :execrows
 DELETE FROM storage_policies

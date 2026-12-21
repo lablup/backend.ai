@@ -3578,6 +3578,8 @@ type ComplexityRoot struct {
 		EntityID                       func(childComplexity int) int
 		EntityLabels                   func(childComplexity int, filter *EntityLabelFilter, orderBy []*EntityLabelOrderBy, limit *int, offset *int) int
 		ID                             func(childComplexity int) int
+		IsProjectDefault               func(childComplexity int) int
+		IsUserDefault                  func(childComplexity int) int
 		MaxConcurrentLogins            func(childComplexity int) int
 		MaxConcurrentSessions          func(childComplexity int) int
 		MaxConcurrentSftpSessions      func(childComplexity int) int
@@ -4344,6 +4346,8 @@ type ComplexityRoot struct {
 		EntityID          func(childComplexity int) int
 		EntityLabels      func(childComplexity int, filter *EntityLabelFilter, orderBy []*EntityLabelOrderBy, limit *int, offset *int) int
 		ID                func(childComplexity int) int
+		IsProjectDefault  func(childComplexity int) int
+		IsUserDefault     func(childComplexity int) int
 		MaxQuotaScopeSize func(childComplexity int) int
 		MaxVfolderCount   func(childComplexity int) int
 		Name              func(childComplexity int) int
@@ -23169,6 +23173,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ResourcePolicy.ID(childComplexity), true
+	case "ResourcePolicy.isProjectDefault":
+		if e.ComplexityRoot.ResourcePolicy.IsProjectDefault == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ResourcePolicy.IsProjectDefault(childComplexity), true
+	case "ResourcePolicy.isUserDefault":
+		if e.ComplexityRoot.ResourcePolicy.IsUserDefault == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ResourcePolicy.IsUserDefault(childComplexity), true
 	case "ResourcePolicy.maxConcurrentLogins":
 		if e.ComplexityRoot.ResourcePolicy.MaxConcurrentLogins == nil {
 			break
@@ -26232,6 +26248,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.StoragePolicy.ID(childComplexity), true
+	case "StoragePolicy.isProjectDefault":
+		if e.ComplexityRoot.StoragePolicy.IsProjectDefault == nil {
+			break
+		}
+
+		return e.ComplexityRoot.StoragePolicy.IsProjectDefault(childComplexity), true
+	case "StoragePolicy.isUserDefault":
+		if e.ComplexityRoot.StoragePolicy.IsUserDefault == nil {
+			break
+		}
+
+		return e.ComplexityRoot.StoragePolicy.IsUserDefault(childComplexity), true
 	case "StoragePolicy.maxQuotaScopeSize":
 		if e.ComplexityRoot.StoragePolicy.MaxQuotaScopeSize == nil {
 			break
@@ -50211,6 +50239,14 @@ type ResourcePolicy implements Node {
   """
   defaultForUnspecified: DefaultForUnspecified!
   """
+  Whether a user made with no resource policy takes this policy. At most one policy is the user default.
+  """
+  isUserDefault: Boolean!
+  """
+  Whether a project made with no resource policy takes this policy. At most one policy is the project default.
+  """
+  isProjectDefault: Boolean!
+  """
   Limit of each slot. A ` + "`" + `quantity` + "`" + ` of ` + "`" + `null` + "`" + ` is no limit.
   """
   totalResourceSlots: [ResourceLimit!]!
@@ -50526,6 +50562,14 @@ input UpdateResourcePolicyInput {
   How a slot that is not in the lists of limits is handled.
   """
   defaultForUnspecified: DefaultForUnspecified = null
+  """
+  ` + "`" + `true` + "`" + ` makes this the user default and takes the mark from the former default. ` + "`" + `false` + "`" + ` removes the mark. Setting it needs the superadmin beside the permission to update this policy.
+  """
+  isUserDefault: Boolean = null
+  """
+  ` + "`" + `true` + "`" + ` makes this the project default and takes the mark from the former default. ` + "`" + `false` + "`" + ` removes the mark. Setting it needs the superadmin beside the permission to update this policy.
+  """
+  isProjectDefault: Boolean = null
   """
   Limit of each slot. The list replaces the limits of the policy.
   """
@@ -57957,6 +58001,14 @@ type StoragePolicy implements Node {
   """
   permissions: [StorageVolumePermission!]!
   """
+  Whether a user made with no storage policy takes this policy. At most one policy is the user default.
+  """
+  isUserDefault: Boolean!
+  """
+  Whether a project made with no storage policy takes this policy. At most one policy is the project default.
+  """
+  isProjectDefault: Boolean!
+  """
   Time the storage policy was created.
   """
   createdAt: DateTime!
@@ -58107,6 +58159,14 @@ input UpdateStoragePolicyInput {
   The operations the policy allows. The list replaces the permissions.
   """
   permissions: [StorageVolumePermission!] = null @goTag(key: "validate", value: "omitnil,unique")
+  """
+  ` + "`" + `true` + "`" + ` makes this the user default and takes the mark from the former default. ` + "`" + `false` + "`" + ` removes the mark. Setting it needs the superadmin beside the permission to update this policy.
+  """
+  isUserDefault: Boolean = null
+  """
+  ` + "`" + `true` + "`" + ` makes this the project default and takes the mark from the former default. ` + "`" + `false` + "`" + ` removes the mark. Setting it needs the superadmin beside the permission to update this policy.
+  """
+  isProjectDefault: Boolean = null
 }
 
 """
@@ -68089,6 +68149,10 @@ func (ec *executionContext) childFields_ResourcePolicy(ctx context.Context, fiel
 		return ec.fieldContext_ResourcePolicy_name(ctx, field)
 	case "defaultForUnspecified":
 		return ec.fieldContext_ResourcePolicy_defaultForUnspecified(ctx, field)
+	case "isUserDefault":
+		return ec.fieldContext_ResourcePolicy_isUserDefault(ctx, field)
+	case "isProjectDefault":
+		return ec.fieldContext_ResourcePolicy_isProjectDefault(ctx, field)
 	case "totalResourceSlots":
 		return ec.fieldContext_ResourcePolicy_totalResourceSlots(ctx, field)
 	case "maxPendingSessionResourceSlots":
@@ -69633,6 +69697,10 @@ func (ec *executionContext) childFields_StoragePolicy(ctx context.Context, field
 		return ec.fieldContext_StoragePolicy_maxQuotaScopeSize(ctx, field)
 	case "permissions":
 		return ec.fieldContext_StoragePolicy_permissions(ctx, field)
+	case "isUserDefault":
+		return ec.fieldContext_StoragePolicy_isUserDefault(ctx, field)
+	case "isProjectDefault":
+		return ec.fieldContext_StoragePolicy_isProjectDefault(ctx, field)
 	case "createdAt":
 		return ec.fieldContext_StoragePolicy_createdAt(ctx, field)
 	case "updatedAt":

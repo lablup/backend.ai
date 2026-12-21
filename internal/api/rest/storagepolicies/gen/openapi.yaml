@@ -374,6 +374,12 @@ components:
           description: UUID of the storage policy.
           format: uuid
           type: string
+        is_project_default:
+          description: Whether a project made with no storage policy takes this policy. At most one policy is the project default.
+          type: boolean
+        is_user_default:
+          description: Whether a user made with no storage policy takes this policy. At most one policy is the user default.
+          type: boolean
         max_quota_scope_size:
           allOf:
             - $ref: '#/components/schemas/BigInt'
@@ -399,6 +405,8 @@ components:
         - id
         - name
         - permissions
+        - is_user_default
+        - is_project_default
         - created_at
         - updated_at
       type: object
@@ -710,6 +718,12 @@ components:
     UpdateStoragePolicyInput:
       description: A field left out stays as it is, and a limit sent as null is cleared. permissions replaces the list.
       properties:
+        is_project_default:
+          description: true makes this the project default and takes the mark from the former default. false removes the mark. Setting it needs the superadmin beside the permission to update this policy.
+          type: boolean
+        is_user_default:
+          description: true makes this the user default and takes the mark from the former default. false removes the mark. Setting it needs the superadmin beside the permission to update this policy.
+          type: boolean
         max_quota_scope_size:
           allOf:
             - $ref: '#/components/schemas/BigInt'

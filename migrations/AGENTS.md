@@ -114,6 +114,10 @@ Five files (`*_users_projects.sql`, `*_roles_permissions.sql`, `*_login_sessions
 
 - `0071_network_isolation.sql` adds `networks.allowed_scope` (`isolated` default, `project`, a check constraint), `execution_environments.network_isolation` (`NOT NULL DEFAULT true`) and `execution_environments.gateway_namespace` (nullable, never empty). Apply `deploy/k8s/rbac.yaml` (the `networkpolicies` rule) before the new worker binary: without it a kernel create is rejected.
 
+## Default policies
+
+- `0072_default_policies.sql` makes the policy named `default` in `resource_policies` (`UNLIMITED`, no slot rows) and `storage_policies` (no limit, all eight permissions) when no policy has `is_user_default` or no policy has `is_project_default`, and gives it the mark that is missing. A policy named `default` that exists takes the missing mark. A policy that has a mark is not changed. A policy with no node gets the node and the edges of a policy created in the global scope (the self edges and the edges of the global node). The marks are moved by an update of the policy (`is_user_default`, `is_project_default`), a superadmin only.
+
 ## Entity extension settings
 
 An entity row that selects an entity extension by name (BEP-1096, `internal/domain/entityext/AGENTS.md`) takes these columns:

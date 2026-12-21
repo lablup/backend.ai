@@ -36,6 +36,8 @@ func newCreateStore(t *testing.T) (*projectstore.Store, createEnv) {
 	t.Helper()
 	pool := dbtest.New(t)
 	for _, q := range []string{
+		`UPDATE resource_policies SET is_user_default = false, is_project_default = false`,
+		`UPDATE storage_policies SET is_user_default = false, is_project_default = false`,
 		`INSERT INTO resource_policies (name, is_user_default, is_project_default, default_for_unspecified) VALUES ('project-default', false, true, 'UNLIMITED')`,
 		`INSERT INTO storage_policies (name, is_user_default, is_project_default) VALUES ('project-default', false, true)`,
 	} {

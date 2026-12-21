@@ -6,6 +6,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/resourcepolicy"
@@ -54,14 +55,66 @@ func (s *Store) BulkGet(ctx context.Context, ids []entity.ResourcePolicyID) (que
 }
 
 // Update changes the fields sent: a field left out stays. A list of slots replaces the list of
-// the policy. The name does not change.
+// the policy. The name does not change. UPDATE on the policy is enough, and an update that sets
+// is_user_default or is_project_default needs the superadmin besides. A policy that gets a mark
+// takes it from the former holder in the same transaction.
 func (s *Store) Update(ctx context.Context, id entity.ResourcePolicyID, in resourcepolicy.UpdateInput) (resourcepolicy.ResourcePolicy, error) {
-	return standard.Update(ctx, s.std, s.rows, resourcepolicy.UpdateItem{ID: id, Input: in})
+	return pipeline.Write(ctx, s.std.Pipeline, &updateWrite{s: s, id: id, in: in})
+}
+
+// updateWrite is the write of Update. It is the standard update with the superadmin gate of the
+// default marks in References. The audit entry names the policies that lost a mark.
+type updateWrite struct {
+	s       *Store
+	id      entity.ResourcePolicyID
+	in      resourcepolicy.UpdateInput
+	cleared []entity.RuntimeID
+}
+
+func (w *updateWrite) Requirement() rbac.Requirement {
+	return rbac.SingleRequirement{Op: resourcepolicy.UpdateOperation(), ID: w.id.Runtime()}
+}
+
+func (w *updateWrite) References() []rbac.Requirement {
+	if !w.in.SetsDefault() {
+		return nil
+	}
+	return []rbac.Requirement{rbac.SuperadminRequirement{Op: resourcepolicy.SetDefaultOperation()}}
+}
+
+func (w *updateWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (resourcepolicy.ResourcePolicy, error) {
+	if err := w.in.Validate(); err != nil {
+		return resourcepolicy.ResourcePolicy{}, err
+	}
+	if w.in.IsEmpty() {
+		return w.s.rows.Read(ctx, tx, w.id, errcode.Update)
+	}
+	if w.in.SetsDefault() {
+		if err := w.s.lockDefault(ctx, tx); err != nil {
+			return resourcepolicy.ResourcePolicy{}, err
+		}
+	}
+	u, err := row.Update(ctx, tx, updateSpec{s: w.s, id: w.id, in: w.in, cleared: &w.cleared})
+	if err != nil {
+		return resourcepolicy.ResourcePolicy{}, err
+	}
+	if u.Change == row.Missing {
+		return resourcepolicy.ResourcePolicy{}, errcode.NewEntity(resourcepolicy.Type(), errcode.Update, errcode.NotFound)
+	}
+	return u.Value, nil
+}
+
+func (w *updateWrite) AuditTargets(resourcepolicy.ResourcePolicy) []entity.RuntimeID {
+	return w.cleared
 }
 
 // PartialBulkUpdate updates each resource policy of items. An item that fails is in Failed and
-// does not undo the others.
+// does not undo the others. An item that sets is_user_default or is_project_default is invalid
+// input: a bulk write has no References, so the marks are set by Update.
 func (s *Store) PartialBulkUpdate(ctx context.Context, items []resourcepolicy.UpdateItem) (query.Partial[entity.ResourcePolicyID, resourcepolicy.ResourcePolicy], error) {
+	if err := resourcepolicy.ValidateBulkItems(items); err != nil {
+		return query.Partial[entity.ResourcePolicyID, resourcepolicy.ResourcePolicy]{}, err
+	}
 	return standard.PartialBulkUpdate(ctx, s.std, s.rows, items)
 }
 

@@ -7,7 +7,9 @@
 //   - Create is a row.Create spec: the row and the permission graph node, created in the
 //     global scope. The gate is the global CREATE.
 //   - Get, BulkGet, Update, PartialBulkUpdate and GlobalSearch are one line each that calls
-//     internal/store/api/standard with storagePolicyRows.
+//     internal/store/api/standard with storagePolicyRows. An Update that sets is_user_default or
+//     is_project_default also needs the superadmin (SetDefaultOperation) and clears the mark of
+//     the former holder in the same transaction. PartialBulkUpdate refuses an item that sets one.
 //   - ScopedSearch reads the policies that the named users, projects and domains use, after the
 //     READ decision on each scope. A scope uses a policy through its own storage policy or
 //     through an assignment of one of its storage groups.

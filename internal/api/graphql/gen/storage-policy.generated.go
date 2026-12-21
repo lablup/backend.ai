@@ -268,6 +268,52 @@ func (ec *executionContext) fieldContext_StoragePolicy_permissions(_ context.Con
 	return graphql.NewScalarFieldContext("StoragePolicy", field, false, false, "StorageVolumePermission")
 }
 
+func (ec *executionContext) _StoragePolicy_isUserDefault(ctx context.Context, field graphql.CollectedField, obj *StoragePolicy) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_StoragePolicy_isUserDefault(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.IsUserDefault, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_StoragePolicy_isUserDefault(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("StoragePolicy", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _StoragePolicy_isProjectDefault(ctx context.Context, field graphql.CollectedField, obj *StoragePolicy) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_StoragePolicy_isProjectDefault(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.IsProjectDefault, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_StoragePolicy_isProjectDefault(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("StoragePolicy", field, false, false, "Boolean")
+}
+
 func (ec *executionContext) _StoragePolicy_createdAt(ctx context.Context, field graphql.CollectedField, obj *StoragePolicy) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -1008,7 +1054,7 @@ func (ec *executionContext) unmarshalInputUpdateStoragePolicyInput(ctx context.C
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"maxVfolderCount", "maxQuotaScopeSize", "permissions"}
+	fieldsInOrder := [...]string{"maxVfolderCount", "maxQuotaScopeSize", "permissions", "isUserDefault", "isProjectDefault"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -1036,6 +1082,20 @@ func (ec *executionContext) unmarshalInputUpdateStoragePolicyInput(ctx context.C
 				return it, err
 			}
 			it.Permissions = data
+		case "isUserDefault":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("isUserDefault"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IsUserDefault = data
+		case "isProjectDefault":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("isProjectDefault"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IsProjectDefault = data
 		}
 	}
 	return it, nil
@@ -1137,6 +1197,16 @@ func (ec *executionContext) _StoragePolicy(ctx context.Context, sel ast.Selectio
 			}
 		case "permissions":
 			out.Values[i] = ec._StoragePolicy_permissions(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "isUserDefault":
+			out.Values[i] = ec._StoragePolicy_isUserDefault(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "isProjectDefault":
+			out.Values[i] = ec._StoragePolicy_isProjectDefault(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}

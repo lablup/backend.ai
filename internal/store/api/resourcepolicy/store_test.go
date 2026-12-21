@@ -581,3 +581,45 @@ func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 	spec, orders := resourcepolicystore.SpecOf(e.store)
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
 }
+
+// Setting a default mark moves it: the former holder loses it in the same update, and the user
+// default and the project default move on their own.
+func TestUpdateMovesTheDefaultMarks(t *testing.T) {
+	e := newEnv(t)
+	a, b := e.create(t, "a"), e.create(t, "b")
+	if _, err := e.store.Update(e.admin, a.ID, resourcepolicy.UpdateInput{IsUserDefault: patch.Set(true), IsProjectDefault: patch.Set(true)}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.store.Update(e.admin, b.ID, resourcepolicy.UpdateInput{IsUserDefault: patch.Set(true)})
+	if err != nil || !got.IsUserDefault || got.IsProjectDefault {
+		t.Fatalf("b = %+v, %v", got, err)
+	}
+	was, err := e.store.Get(e.admin, a.ID)
+	if err != nil || was.IsUserDefault || !was.IsProjectDefault {
+		t.Fatalf("a = %+v, %v, want only the project default", was, err)
+	}
+	cleared, err := e.store.Update(e.admin, b.ID, resourcepolicy.UpdateInput{IsUserDefault: patch.Set(false)})
+	if err != nil || cleared.IsUserDefault {
+		t.Fatalf("b = %+v, %v, want no mark", cleared, err)
+	}
+}
+
+// A default mark is set by a superadmin, not by a bulk update, and not to null.
+func TestUpdateDefaultMarkIsGuarded(t *testing.T) {
+	e := newEnv(t)
+	p := e.create(t, "guarded")
+	in := resourcepolicy.UpdateInput{IsUserDefault: patch.Set(true)}
+	if _, err := e.store.Update(e.user, p.ID, in); !errors.Is(err, errcode.Forbidden) {
+		t.Fatalf("update by a user = %v, want Forbidden", err)
+	}
+	if _, err := e.store.Update(e.admin, p.ID, resourcepolicy.UpdateInput{IsUserDefault: patch.Null[bool]()}); !errors.Is(err, errcode.InvalidInput) {
+		t.Fatalf("null = %v, want InvalidInput", err)
+	}
+	if _, err := e.store.PartialBulkUpdate(e.admin, []resourcepolicy.UpdateItem{{ID: p.ID, Input: in}}); !errors.Is(err, errcode.InvalidInput) {
+		t.Fatalf("bulk update = %v, want InvalidInput", err)
+	}
+	got, err := e.store.Get(e.admin, p.ID)
+	if err != nil || got.IsUserDefault {
+		t.Fatalf("policy = %+v, %v, want no mark", got, err)
+	}
+}

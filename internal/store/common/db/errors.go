@@ -60,6 +60,19 @@ func TranslateError(err error, owner entity.Type, op errcode.Operation) error {
 // of its constraint in fkMessages (the constraint name to the message), so the caller learns
 // which id names a row that does not exist.
 func TranslateErrorMsg(err error, owner entity.Type, op errcode.Operation, fkMessages map[string]string) error {
+	return TranslateErrorMsgs(err, owner, op, Messages{ForeignKey: fkMessages})
+}
+
+// Messages are the messages of the violations of a write: ForeignKey by constraint name and
+// NotNull by column name.
+type Messages struct {
+	ForeignKey map[string]string
+	NotNull    map[string]string
+}
+
+// TranslateErrorMsgs is TranslateErrorMsg that also gives a not-null violation the message of its
+// column, so the caller learns which value is missing.
+func TranslateErrorMsgs(err error, owner entity.Type, op errcode.Operation, msgs Messages) error {
 	if err == nil {
 		return nil
 	}
@@ -78,7 +91,7 @@ func TranslateErrorMsg(err error, owner entity.Type, op errcode.Operation, fkMes
 			return errcode.NewEntity(owner, op, errcode.Conflict).Wrap(err)
 		}
 		e := errcode.NewEntity(owner, op, errcode.InvalidInput).Wrap(err)
-		if msg, ok := fkMessages[pgErr.ConstraintName]; ok {
+		if msg, ok := msgs.ForeignKey[pgErr.ConstraintName]; ok {
 			e = e.WithMsg(msg)
 		}
 		return e
@@ -91,7 +104,13 @@ func TranslateErrorMsg(err error, owner entity.Type, op errcode.Operation, fkMes
 			e = e.WithMsg("settings must be a JSON object")
 		}
 		return e
-	case sqlstateNotNull, sqlstateInvalidByte, sqlstateInvalidText, sqlstateUntranslatable:
+	case sqlstateNotNull:
+		e := errcode.NewEntity(owner, op, errcode.InvalidInput).Wrap(err)
+		if msg, ok := msgs.NotNull[pgErr.ColumnName]; ok {
+			e = e.WithMsg(msg)
+		}
+		return e
+	case sqlstateInvalidByte, sqlstateInvalidText, sqlstateUntranslatable:
 		return errcode.NewEntity(owner, op, errcode.InvalidInput).Wrap(err)
 	}
 	return err

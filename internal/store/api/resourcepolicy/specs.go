@@ -73,6 +73,8 @@ type updateSpec struct {
 	s  *Store
 	id entity.ResourcePolicyID
 	in resourcepolicy.UpdateInput
+	// cleared receives the policies that lost a default mark.
+	cleared *[]entity.RuntimeID
 }
 
 func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[resourcepolicy.ResourcePolicy], error) {
@@ -80,6 +82,12 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[resource
 	p := sqlgen.UpdateResourcePolicyParams{ID: u.id}
 	if in.DefaultForUnspecified != nil {
 		p.DefaultForUnspecified = pgtype.Text{String: string(*in.DefaultForUnspecified), Valid: true}
+	}
+	if v, ok := in.IsUserDefault.Get(); ok {
+		p.IsUserDefault = pgtype.Bool{Bool: v, Valid: true}
+	}
+	if v, ok := in.IsProjectDefault.Get(); ok {
+		p.IsProjectDefault = pgtype.Bool{Bool: v, Valid: true}
 	}
 	if !in.MaxPendingSessionResourceSlots.IsOmitted() {
 		p.HasPendingResourceLimit = pgtype.Bool{Bool: in.MaxPendingSessionResourceSlots.IsSet(), Valid: true}
@@ -98,6 +106,9 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[resource
 	p.SetAllowSudo = !in.AllowSudo.IsOmitted()
 	if b, ok := in.AllowSudo.Get(); ok {
 		p.AllowSudo = pgtype.Bool{Bool: b, Valid: true}
+	}
+	if err := u.clearDefaults(ctx, tx); err != nil {
+		return row.Updated[resourcepolicy.ResourcePolicy]{}, err
 	}
 	updated, found, err := db.Optional(u.s.q.UpdateResourcePolicy(ctx, tx, p))
 	if err != nil {
@@ -125,6 +136,47 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[resource
 }
 
 func (updateSpec) Guards() []row.Guard { return nil }
+
+// defaultLockKey is the key of the advisory lock that serializes the writers of the default
+// marks: the later one clears the mark of the earlier one. It is the ASCII of "rpoldef\0".
+const defaultLockKey int64 = 0x72706f6c64656600
+
+// lockDefault takes the lock of the default marks until the end of the transaction. A writer
+// takes it before it locks a row, so two writers never wait for each other's rows.
+func (s *Store) lockDefault(ctx context.Context, tx pgx.Tx) error {
+	if err := s.q.LockResourcePolicyDefault(ctx, tx, defaultLockKey); err != nil {
+		return db.TranslateError(err, resourcepolicy.Type(), errcode.Update)
+	}
+	return nil
+}
+
+// clearDefaults clears the mark of the former default of each mark the input sets to true. The
+// marks that lose their holder are in u.cleared.
+func (u updateSpec) clearDefaults(ctx context.Context, tx pgx.Tx) error {
+	if v, ok := u.in.IsUserDefault.Get(); ok && v {
+		ids, err := u.s.q.ClearUserDefaultResourcePolicy(ctx, tx, u.id)
+		if err != nil {
+			return db.TranslateError(err, resourcepolicy.Type(), errcode.Update)
+		}
+		*u.cleared = append(*u.cleared, runtimeIDs(ids)...)
+	}
+	if v, ok := u.in.IsProjectDefault.Get(); ok && v {
+		ids, err := u.s.q.ClearProjectDefaultResourcePolicy(ctx, tx, u.id)
+		if err != nil {
+			return db.TranslateError(err, resourcepolicy.Type(), errcode.Update)
+		}
+		*u.cleared = append(*u.cleared, runtimeIDs(ids)...)
+	}
+	return nil
+}
+
+func runtimeIDs(ids []entity.ResourcePolicyID) []entity.RuntimeID {
+	out := make([]entity.RuntimeID, len(ids))
+	for i, id := range ids {
+		out[i] = id.Runtime()
+	}
+	return out
+}
 
 // intPatch returns whether the column is written and its value: a null patch writes NULL.
 func intPatch(v patch.Value[int]) (bool, pgtype.Int4) {

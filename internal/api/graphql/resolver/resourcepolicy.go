@@ -83,6 +83,8 @@ func resourcePolicyNode(v resourcepolicy.ResourcePolicy) *gen.ResourcePolicy {
 		EntityID:                       v.ID.UUID(),
 		Name:                           v.Name,
 		DefaultForUnspecified:          gen.DefaultForUnspecified(v.DefaultForUnspecified),
+		IsUserDefault:                  v.IsUserDefault,
+		IsProjectDefault:               v.IsProjectDefault,
 		TotalResourceSlots:             resourceLimits(v.TotalResourceSlots),
 		MaxConcurrentSessions:          v.MaxConcurrentSessions,
 		MaxConcurrentSftpSessions:      v.MaxConcurrentSftpSessions,
@@ -198,6 +200,12 @@ func resourcePolicyUpdateInput(in gen.UpdateResourcePolicyInput) resourcepolicy.
 	if in.DefaultForUnspecified != nil {
 		m := resourcepolicy.DefaultForUnspecified(*in.DefaultForUnspecified)
 		out.DefaultForUnspecified = &m
+	}
+	if in.IsUserDefault != nil {
+		out.IsUserDefault = patch.Set(*in.IsUserDefault)
+	}
+	if in.IsProjectDefault != nil {
+		out.IsProjectDefault = patch.Set(*in.IsProjectDefault)
 	}
 	if in.TotalResourceSlots != nil {
 		list := limitsOf(in.TotalResourceSlots)

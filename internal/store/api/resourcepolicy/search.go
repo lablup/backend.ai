@@ -204,6 +204,7 @@ func uuidConds(col schema.Col[entity.ResourcePolicyID], ids []uuid.UUID) []searc
 func searchColumns() []schema.AnyCol {
 	return []schema.AnyCol{
 		schema.ResourcePoliciesID, schema.ResourcePoliciesName, schema.ResourcePoliciesDefaultForUnspecified,
+		schema.ResourcePoliciesIsUserDefault, schema.ResourcePoliciesIsProjectDefault,
 		schema.ResourcePoliciesHasPendingResourceLimit, schema.ResourcePoliciesMaxConcurrentSessions,
 		schema.ResourcePoliciesMaxConcurrentSftpSessions, schema.ResourcePoliciesMaxContainersPerSession,
 		schema.ResourcePoliciesMaxPendingSessionCount, schema.ResourcePoliciesMaxTier, schema.ResourcePoliciesAllowSudo,
@@ -225,7 +226,7 @@ func (scanner) Scan(r search.Row) (resourcepolicy.ResourcePolicy, error) {
 		ints    [11]pgtype.Int4
 		sudo    pgtype.Bool
 	)
-	if err := r.Scan(&v.ID, &v.Name, &mode, &pending, &ints[0], &ints[1], &ints[2], &ints[3], &ints[4], &sudo,
+	if err := r.Scan(&v.ID, &v.Name, &mode, &v.IsUserDefault, &v.IsProjectDefault, &pending, &ints[0], &ints[1], &ints[2], &ints[3], &ints[4], &sudo,
 		&ints[5], &ints[6], &ints[7], &ints[8], &ints[9], &ints[10], &v.CreatedAt, &v.UpdatedAt); err != nil {
 		return resourcepolicy.ResourcePolicy{}, err
 	}

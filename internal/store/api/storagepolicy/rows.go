@@ -64,7 +64,7 @@ func (r storagePolicyRows) PurgeRow(id entity.StoragePolicyID) row.Purger {
 func (storagePolicyRows) Updatable(storagepolicy.StoragePolicy) error { return nil }
 
 func (r storagePolicyRows) UpdateRow(id entity.StoragePolicyID, in storagepolicy.UpdateInput) row.Updater[storagepolicy.StoragePolicy] {
-	return updateSpec{q: r.s.q, id: id, in: in}
+	return updateSpec{q: r.s.q, id: id, in: in, cleared: new([]entity.RuntimeID)}
 }
 
 func (storagePolicyRows) SearchOp() rbac.GlobalOp { return storagepolicy.SearchOperation() }

@@ -12,10 +12,66 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
+const clearProjectDefaultStoragePolicy = `-- name: ClearProjectDefaultStoragePolicy :many
+UPDATE storage_policies
+SET is_project_default = false,
+    updated_at = now()
+WHERE is_project_default AND id <> $1
+RETURNING id
+`
+
+func (q *Queries) ClearProjectDefaultStoragePolicy(ctx context.Context, db DBTX, exceptID entity.StoragePolicyID) ([]entity.StoragePolicyID, error) {
+	rows, err := db.Query(ctx, clearProjectDefaultStoragePolicy, exceptID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.StoragePolicyID{}
+	for rows.Next() {
+		var id entity.StoragePolicyID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const clearUserDefaultStoragePolicy = `-- name: ClearUserDefaultStoragePolicy :many
+UPDATE storage_policies
+SET is_user_default = false,
+    updated_at = now()
+WHERE is_user_default AND id <> $1
+RETURNING id
+`
+
+func (q *Queries) ClearUserDefaultStoragePolicy(ctx context.Context, db DBTX, exceptID entity.StoragePolicyID) ([]entity.StoragePolicyID, error) {
+	rows, err := db.Query(ctx, clearUserDefaultStoragePolicy, exceptID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.StoragePolicyID{}
+	for rows.Next() {
+		var id entity.StoragePolicyID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createStoragePolicy = `-- name: CreateStoragePolicy :one
 INSERT INTO storage_policies (name, max_vfolder_count, max_quota_scope_size, permissions)
 VALUES ($1, $2, $3, $4::varchar[])
-RETURNING id, name, max_vfolder_count, max_quota_scope_size, permissions, created_at, updated_at
+RETURNING id, name, max_vfolder_count, max_quota_scope_size, permissions, is_user_default, is_project_default, created_at, updated_at
 `
 
 type CreateStoragePolicyParams struct {
@@ -31,6 +87,8 @@ type CreateStoragePolicyRow struct {
 	MaxVfolderCount   pgtype.Int4
 	MaxQuotaScopeSize pgtype.Int8
 	Permissions       []string
+	IsUserDefault     bool
+	IsProjectDefault  bool
 	CreatedAt         pgtype.Timestamptz
 	UpdatedAt         pgtype.Timestamptz
 }
@@ -49,6 +107,8 @@ func (q *Queries) CreateStoragePolicy(ctx context.Context, db DBTX, arg CreateSt
 		&i.MaxVfolderCount,
 		&i.MaxQuotaScopeSize,
 		&i.Permissions,
+		&i.IsUserDefault,
+		&i.IsProjectDefault,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -69,7 +129,7 @@ func (q *Queries) DeleteStoragePolicy(ctx context.Context, db DBTX, id entity.St
 }
 
 const getStoragePolicy = `-- name: GetStoragePolicy :one
-SELECT id, name, max_vfolder_count, max_quota_scope_size, permissions, created_at, updated_at
+SELECT id, name, max_vfolder_count, max_quota_scope_size, permissions, is_user_default, is_project_default, created_at, updated_at
 FROM storage_policies
 WHERE id = $1
 `
@@ -80,6 +140,8 @@ type GetStoragePolicyRow struct {
 	MaxVfolderCount   pgtype.Int4
 	MaxQuotaScopeSize pgtype.Int8
 	Permissions       []string
+	IsUserDefault     bool
+	IsProjectDefault  bool
 	CreatedAt         pgtype.Timestamptz
 	UpdatedAt         pgtype.Timestamptz
 }
@@ -93,6 +155,8 @@ func (q *Queries) GetStoragePolicy(ctx context.Context, db DBTX, id entity.Stora
 		&i.MaxVfolderCount,
 		&i.MaxQuotaScopeSize,
 		&i.Permissions,
+		&i.IsUserDefault,
+		&i.IsProjectDefault,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -100,7 +164,7 @@ func (q *Queries) GetStoragePolicy(ctx context.Context, db DBTX, id entity.Stora
 }
 
 const lockStoragePolicy = `-- name: LockStoragePolicy :one
-SELECT id, name, max_vfolder_count, max_quota_scope_size, permissions, created_at, updated_at
+SELECT id, name, max_vfolder_count, max_quota_scope_size, permissions, is_user_default, is_project_default, created_at, updated_at
 FROM storage_policies
 WHERE id = $1
 FOR UPDATE
@@ -112,6 +176,8 @@ type LockStoragePolicyRow struct {
 	MaxVfolderCount   pgtype.Int4
 	MaxQuotaScopeSize pgtype.Int8
 	Permissions       []string
+	IsUserDefault     bool
+	IsProjectDefault  bool
 	CreatedAt         pgtype.Timestamptz
 	UpdatedAt         pgtype.Timestamptz
 }
@@ -125,10 +191,21 @@ func (q *Queries) LockStoragePolicy(ctx context.Context, db DBTX, id entity.Stor
 		&i.MaxVfolderCount,
 		&i.MaxQuotaScopeSize,
 		&i.Permissions,
+		&i.IsUserDefault,
+		&i.IsProjectDefault,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const lockStoragePolicyDefault = `-- name: LockStoragePolicyDefault :exec
+SELECT pg_advisory_xact_lock($1::bigint)
+`
+
+func (q *Queries) LockStoragePolicyDefault(ctx context.Context, db DBTX, key int64) error {
+	_, err := db.Exec(ctx, lockStoragePolicyDefault, key)
+	return err
 }
 
 const storagePolicyInUse = `-- name: StoragePolicyInUse :one
@@ -158,9 +235,11 @@ SET max_vfolder_count = CASE
         ELSE COALESCE($4::bigint, max_quota_scope_size)
     END,
     permissions = COALESCE($5::varchar[], permissions),
+    is_user_default = COALESCE($6::boolean, is_user_default),
+    is_project_default = COALESCE($7::boolean, is_project_default),
     updated_at = now()
-WHERE id = $6
-RETURNING id, name, max_vfolder_count, max_quota_scope_size, permissions, created_at, updated_at
+WHERE id = $8
+RETURNING id, name, max_vfolder_count, max_quota_scope_size, permissions, is_user_default, is_project_default, created_at, updated_at
 `
 
 type UpdateStoragePolicyParams struct {
@@ -169,6 +248,8 @@ type UpdateStoragePolicyParams struct {
 	ClearMaxQuotaScopeSize bool
 	MaxQuotaScopeSize      pgtype.Int8
 	Permissions            []string
+	IsUserDefault          pgtype.Bool
+	IsProjectDefault       pgtype.Bool
 	ID                     entity.StoragePolicyID
 }
 
@@ -178,6 +259,8 @@ type UpdateStoragePolicyRow struct {
 	MaxVfolderCount   pgtype.Int4
 	MaxQuotaScopeSize pgtype.Int8
 	Permissions       []string
+	IsUserDefault     bool
+	IsProjectDefault  bool
 	CreatedAt         pgtype.Timestamptz
 	UpdatedAt         pgtype.Timestamptz
 }
@@ -189,6 +272,8 @@ func (q *Queries) UpdateStoragePolicy(ctx context.Context, db DBTX, arg UpdateSt
 		arg.ClearMaxQuotaScopeSize,
 		arg.MaxQuotaScopeSize,
 		arg.Permissions,
+		arg.IsUserDefault,
+		arg.IsProjectDefault,
 		arg.ID,
 	)
 	var i UpdateStoragePolicyRow
@@ -198,6 +283,8 @@ func (q *Queries) UpdateStoragePolicy(ctx context.Context, db DBTX, arg UpdateSt
 		&i.MaxVfolderCount,
 		&i.MaxQuotaScopeSize,
 		&i.Permissions,
+		&i.IsUserDefault,
+		&i.IsProjectDefault,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)

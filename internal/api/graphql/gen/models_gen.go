@@ -11747,6 +11747,10 @@ type ResourcePolicy struct {
 	Name string `json:"name"`
 	// How a slot that is not in the lists of limits is handled.
 	DefaultForUnspecified DefaultForUnspecified `json:"defaultForUnspecified"`
+	// Whether a user made with no resource policy takes this policy. At most one policy is the user default.
+	IsUserDefault bool `json:"isUserDefault"`
+	// Whether a project made with no resource policy takes this policy. At most one policy is the project default.
+	IsProjectDefault bool `json:"isProjectDefault"`
 	// Limit of each slot. A `quantity` of `null` is no limit.
 	TotalResourceSlots []*ResourceLimit `json:"totalResourceSlots"`
 	// Limit of the slots of the pending sessions. `null` is no limit.
@@ -15117,6 +15121,10 @@ type StoragePolicy struct {
 	MaxQuotaScopeSize *int64 `json:"maxQuotaScopeSize,omitempty"`
 	// The operations the policy allows. An empty list allows none.
 	Permissions []StorageVolumePermission `json:"permissions"`
+	// Whether a user made with no storage policy takes this policy. At most one policy is the user default.
+	IsUserDefault bool `json:"isUserDefault"`
+	// Whether a project made with no storage policy takes this policy. At most one policy is the project default.
+	IsProjectDefault bool `json:"isProjectDefault"`
 	// Time the storage policy was created.
 	CreatedAt time.Time `json:"createdAt"`
 	// Time the storage policy was last updated.
@@ -16294,6 +16302,10 @@ type UpdateResourceGroupStorageVolumeInput struct {
 type UpdateResourcePolicyInput struct {
 	// How a slot that is not in the lists of limits is handled.
 	DefaultForUnspecified *DefaultForUnspecified `json:"defaultForUnspecified,omitempty"`
+	// `true` makes this the user default and takes the mark from the former default. `false` removes the mark. Setting it needs the superadmin beside the permission to update this policy.
+	IsUserDefault *bool `json:"isUserDefault,omitempty"`
+	// `true` makes this the project default and takes the mark from the former default. `false` removes the mark. Setting it needs the superadmin beside the permission to update this policy.
+	IsProjectDefault *bool `json:"isProjectDefault,omitempty"`
 	// Limit of each slot. The list replaces the limits of the policy.
 	TotalResourceSlots []*ResourceLimitInput `json:"totalResourceSlots,omitempty" validate:"omitnil,unique=SlotName,dive"`
 	// Limit of the slots of the pending sessions. The list replaces the limits; `null` clears them.
@@ -16562,6 +16574,10 @@ type UpdateStoragePolicyInput struct {
 	MaxQuotaScopeSize graphql.Omittable[*int64] `json:"maxQuotaScopeSize,omitempty" validate:"omitnil,min=0"`
 	// The operations the policy allows. The list replaces the permissions.
 	Permissions []StorageVolumePermission `json:"permissions,omitempty" validate:"omitnil,unique"`
+	// `true` makes this the user default and takes the mark from the former default. `false` removes the mark. Setting it needs the superadmin beside the permission to update this policy.
+	IsUserDefault *bool `json:"isUserDefault,omitempty"`
+	// `true` makes this the project default and takes the mark from the former default. `false` removes the mark. Setting it needs the superadmin beside the permission to update this policy.
+	IsProjectDefault *bool `json:"isProjectDefault,omitempty"`
 }
 
 // Added in 27.01.0. Input for updating a storage profile. A field left out stays as it is, and a value sent as `null` is cleared.

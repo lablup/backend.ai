@@ -13,6 +13,62 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
+const clearProjectDefaultResourcePolicy = `-- name: ClearProjectDefaultResourcePolicy :many
+UPDATE resource_policies
+SET is_project_default = false,
+    updated_at = now()
+WHERE is_project_default AND id <> $1
+RETURNING id
+`
+
+func (q *Queries) ClearProjectDefaultResourcePolicy(ctx context.Context, db DBTX, exceptID entity.ResourcePolicyID) ([]entity.ResourcePolicyID, error) {
+	rows, err := db.Query(ctx, clearProjectDefaultResourcePolicy, exceptID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.ResourcePolicyID{}
+	for rows.Next() {
+		var id entity.ResourcePolicyID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const clearUserDefaultResourcePolicy = `-- name: ClearUserDefaultResourcePolicy :many
+UPDATE resource_policies
+SET is_user_default = false,
+    updated_at = now()
+WHERE is_user_default AND id <> $1
+RETURNING id
+`
+
+func (q *Queries) ClearUserDefaultResourcePolicy(ctx context.Context, db DBTX, exceptID entity.ResourcePolicyID) ([]entity.ResourcePolicyID, error) {
+	rows, err := db.Query(ctx, clearUserDefaultResourcePolicy, exceptID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.ResourcePolicyID{}
+	for rows.Next() {
+		var id entity.ResourcePolicyID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createResourcePolicy = `-- name: CreateResourcePolicy :one
 INSERT INTO resource_policies (
     name, default_for_unspecified, has_pending_resource_limit,
@@ -31,7 +87,7 @@ VALUES (
     $13::integer, $14::integer,
     $15::integer
 )
-RETURNING id, name, default_for_unspecified,
+RETURNING id, name, default_for_unspecified, is_user_default, is_project_default,
     has_pending_resource_limit, max_concurrent_sessions, max_concurrent_sftp_sessions,
     max_containers_per_session, max_pending_session_count, max_tier,
     allow_sudo, container_uid_min, container_uid_max,
@@ -61,6 +117,8 @@ type CreateResourcePolicyRow struct {
 	ID                             entity.ResourcePolicyID
 	Name                           string
 	DefaultForUnspecified          string
+	IsUserDefault                  bool
+	IsProjectDefault               bool
 	HasPendingResourceLimit        bool
 	MaxConcurrentSessions          pgtype.Int4
 	MaxConcurrentSftpSessions      pgtype.Int4
@@ -101,6 +159,8 @@ func (q *Queries) CreateResourcePolicy(ctx context.Context, db DBTX, arg CreateR
 		&i.ID,
 		&i.Name,
 		&i.DefaultForUnspecified,
+		&i.IsUserDefault,
+		&i.IsProjectDefault,
 		&i.HasPendingResourceLimit,
 		&i.MaxConcurrentSessions,
 		&i.MaxConcurrentSftpSessions,
@@ -136,7 +196,7 @@ func (q *Queries) DeleteResourcePolicySlots(ctx context.Context, db DBTX, arg De
 }
 
 const getResourcePolicy = `-- name: GetResourcePolicy :one
-SELECT id, name, default_for_unspecified,
+SELECT id, name, default_for_unspecified, is_user_default, is_project_default,
     has_pending_resource_limit, max_concurrent_sessions, max_concurrent_sftp_sessions,
     max_containers_per_session, max_pending_session_count, max_tier,
     allow_sudo, container_uid_min, container_uid_max,
@@ -150,6 +210,8 @@ type GetResourcePolicyRow struct {
 	ID                             entity.ResourcePolicyID
 	Name                           string
 	DefaultForUnspecified          string
+	IsUserDefault                  bool
+	IsProjectDefault               bool
 	HasPendingResourceLimit        bool
 	MaxConcurrentSessions          pgtype.Int4
 	MaxConcurrentSftpSessions      pgtype.Int4
@@ -174,6 +236,8 @@ func (q *Queries) GetResourcePolicy(ctx context.Context, db DBTX, id entity.Reso
 		&i.ID,
 		&i.Name,
 		&i.DefaultForUnspecified,
+		&i.IsUserDefault,
+		&i.IsProjectDefault,
 		&i.HasPendingResourceLimit,
 		&i.MaxConcurrentSessions,
 		&i.MaxConcurrentSftpSessions,
@@ -394,7 +458,7 @@ func (q *Queries) ListUsersOfScopePolicies(ctx context.Context, db DBTX, arg Lis
 }
 
 const lockResourcePolicy = `-- name: LockResourcePolicy :one
-SELECT id, name, default_for_unspecified,
+SELECT id, name, default_for_unspecified, is_user_default, is_project_default,
     has_pending_resource_limit, max_concurrent_sessions, max_concurrent_sftp_sessions,
     max_containers_per_session, max_pending_session_count, max_tier,
     allow_sudo, container_uid_min, container_uid_max,
@@ -409,6 +473,8 @@ type LockResourcePolicyRow struct {
 	ID                             entity.ResourcePolicyID
 	Name                           string
 	DefaultForUnspecified          string
+	IsUserDefault                  bool
+	IsProjectDefault               bool
 	HasPendingResourceLimit        bool
 	MaxConcurrentSessions          pgtype.Int4
 	MaxConcurrentSftpSessions      pgtype.Int4
@@ -433,6 +499,8 @@ func (q *Queries) LockResourcePolicy(ctx context.Context, db DBTX, id entity.Res
 		&i.ID,
 		&i.Name,
 		&i.DefaultForUnspecified,
+		&i.IsUserDefault,
+		&i.IsProjectDefault,
 		&i.HasPendingResourceLimit,
 		&i.MaxConcurrentSessions,
 		&i.MaxConcurrentSftpSessions,
@@ -450,6 +518,15 @@ func (q *Queries) LockResourcePolicy(ctx context.Context, db DBTX, id entity.Res
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const lockResourcePolicyDefault = `-- name: LockResourcePolicyDefault :exec
+SELECT pg_advisory_xact_lock($1::bigint)
+`
+
+func (q *Queries) LockResourcePolicyDefault(ctx context.Context, db DBTX, key int64) error {
+	_, err := db.Exec(ctx, lockResourcePolicyDefault, key)
+	return err
 }
 
 const purgeResourcePolicy = `-- name: PurgeResourcePolicy :execrows
@@ -484,22 +561,24 @@ func (q *Queries) ResourcePolicyInUse(ctx context.Context, db DBTX, id *entity.R
 const updateResourcePolicy = `-- name: UpdateResourcePolicy :one
 UPDATE resource_policies
 SET default_for_unspecified = COALESCE($1::varchar, default_for_unspecified),
-    has_pending_resource_limit = COALESCE($2::boolean, has_pending_resource_limit),
-    max_concurrent_sessions = CASE WHEN $3::boolean THEN $4::integer ELSE max_concurrent_sessions END,
-    max_concurrent_sftp_sessions = CASE WHEN $5::boolean THEN $6::integer ELSE max_concurrent_sftp_sessions END,
-    max_containers_per_session = CASE WHEN $7::boolean THEN $8::integer ELSE max_containers_per_session END,
-    max_pending_session_count = CASE WHEN $9::boolean THEN $10::integer ELSE max_pending_session_count END,
-    max_tier = CASE WHEN $11::boolean THEN $12::integer ELSE max_tier END,
-    allow_sudo = CASE WHEN $13::boolean THEN $14::boolean ELSE allow_sudo END,
-    container_uid_min = CASE WHEN $15::boolean THEN $16::integer ELSE container_uid_min END,
-    container_uid_max = CASE WHEN $17::boolean THEN $18::integer ELSE container_uid_max END,
-    max_session_count_per_model_session = CASE WHEN $19::boolean THEN $20::integer ELSE max_session_count_per_model_session END,
-    max_customized_image_count = CASE WHEN $21::boolean THEN $22::integer ELSE max_customized_image_count END,
-    max_concurrent_logins = CASE WHEN $23::boolean THEN $24::integer ELSE max_concurrent_logins END,
-    max_network_count = CASE WHEN $25::boolean THEN $26::integer ELSE max_network_count END,
+    is_user_default = COALESCE($2::boolean, is_user_default),
+    is_project_default = COALESCE($3::boolean, is_project_default),
+    has_pending_resource_limit = COALESCE($4::boolean, has_pending_resource_limit),
+    max_concurrent_sessions = CASE WHEN $5::boolean THEN $6::integer ELSE max_concurrent_sessions END,
+    max_concurrent_sftp_sessions = CASE WHEN $7::boolean THEN $8::integer ELSE max_concurrent_sftp_sessions END,
+    max_containers_per_session = CASE WHEN $9::boolean THEN $10::integer ELSE max_containers_per_session END,
+    max_pending_session_count = CASE WHEN $11::boolean THEN $12::integer ELSE max_pending_session_count END,
+    max_tier = CASE WHEN $13::boolean THEN $14::integer ELSE max_tier END,
+    allow_sudo = CASE WHEN $15::boolean THEN $16::boolean ELSE allow_sudo END,
+    container_uid_min = CASE WHEN $17::boolean THEN $18::integer ELSE container_uid_min END,
+    container_uid_max = CASE WHEN $19::boolean THEN $20::integer ELSE container_uid_max END,
+    max_session_count_per_model_session = CASE WHEN $21::boolean THEN $22::integer ELSE max_session_count_per_model_session END,
+    max_customized_image_count = CASE WHEN $23::boolean THEN $24::integer ELSE max_customized_image_count END,
+    max_concurrent_logins = CASE WHEN $25::boolean THEN $26::integer ELSE max_concurrent_logins END,
+    max_network_count = CASE WHEN $27::boolean THEN $28::integer ELSE max_network_count END,
     updated_at = now()
-WHERE id = $27
-RETURNING id, name, default_for_unspecified,
+WHERE id = $29
+RETURNING id, name, default_for_unspecified, is_user_default, is_project_default,
     has_pending_resource_limit, max_concurrent_sessions, max_concurrent_sftp_sessions,
     max_containers_per_session, max_pending_session_count, max_tier,
     allow_sudo, container_uid_min, container_uid_max,
@@ -509,6 +588,8 @@ RETURNING id, name, default_for_unspecified,
 
 type UpdateResourcePolicyParams struct {
 	DefaultForUnspecified             pgtype.Text
+	IsUserDefault                     pgtype.Bool
+	IsProjectDefault                  pgtype.Bool
 	HasPendingResourceLimit           pgtype.Bool
 	SetMaxConcurrentSessions          bool
 	MaxConcurrentSessions             pgtype.Int4
@@ -541,6 +622,8 @@ type UpdateResourcePolicyRow struct {
 	ID                             entity.ResourcePolicyID
 	Name                           string
 	DefaultForUnspecified          string
+	IsUserDefault                  bool
+	IsProjectDefault               bool
 	HasPendingResourceLimit        bool
 	MaxConcurrentSessions          pgtype.Int4
 	MaxConcurrentSftpSessions      pgtype.Int4
@@ -561,6 +644,8 @@ type UpdateResourcePolicyRow struct {
 func (q *Queries) UpdateResourcePolicy(ctx context.Context, db DBTX, arg UpdateResourcePolicyParams) (UpdateResourcePolicyRow, error) {
 	row := db.QueryRow(ctx, updateResourcePolicy,
 		arg.DefaultForUnspecified,
+		arg.IsUserDefault,
+		arg.IsProjectDefault,
 		arg.HasPendingResourceLimit,
 		arg.SetMaxConcurrentSessions,
 		arg.MaxConcurrentSessions,
@@ -593,6 +678,8 @@ func (q *Queries) UpdateResourcePolicy(ctx context.Context, db DBTX, arg UpdateR
 		&i.ID,
 		&i.Name,
 		&i.DefaultForUnspecified,
+		&i.IsUserDefault,
+		&i.IsProjectDefault,
 		&i.HasPendingResourceLimit,
 		&i.MaxConcurrentSessions,
 		&i.MaxConcurrentSftpSessions,

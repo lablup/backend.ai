@@ -16,7 +16,7 @@ VALUES (
     sqlc.narg(max_customized_image_count)::integer, sqlc.narg(max_concurrent_logins)::integer,
     sqlc.narg(max_network_count)::integer
 )
-RETURNING id, name, default_for_unspecified,
+RETURNING id, name, default_for_unspecified, is_user_default, is_project_default,
     has_pending_resource_limit, max_concurrent_sessions, max_concurrent_sftp_sessions,
     max_containers_per_session, max_pending_session_count, max_tier,
     allow_sudo, container_uid_min, container_uid_max,
@@ -24,7 +24,7 @@ RETURNING id, name, default_for_unspecified,
     max_network_count, created_at, updated_at;
 
 -- name: GetResourcePolicy :one
-SELECT id, name, default_for_unspecified,
+SELECT id, name, default_for_unspecified, is_user_default, is_project_default,
     has_pending_resource_limit, max_concurrent_sessions, max_concurrent_sftp_sessions,
     max_containers_per_session, max_pending_session_count, max_tier,
     allow_sudo, container_uid_min, container_uid_max,
@@ -34,7 +34,7 @@ FROM resource_policies
 WHERE id = @id;
 
 -- name: LockResourcePolicy :one
-SELECT id, name, default_for_unspecified,
+SELECT id, name, default_for_unspecified, is_user_default, is_project_default,
     has_pending_resource_limit, max_concurrent_sessions, max_concurrent_sftp_sessions,
     max_containers_per_session, max_pending_session_count, max_tier,
     allow_sudo, container_uid_min, container_uid_max,
@@ -47,6 +47,8 @@ FOR UPDATE;
 -- name: UpdateResourcePolicy :one
 UPDATE resource_policies
 SET default_for_unspecified = COALESCE(sqlc.narg(default_for_unspecified)::varchar, default_for_unspecified),
+    is_user_default = COALESCE(sqlc.narg(is_user_default)::boolean, is_user_default),
+    is_project_default = COALESCE(sqlc.narg(is_project_default)::boolean, is_project_default),
     has_pending_resource_limit = COALESCE(sqlc.narg(has_pending_resource_limit)::boolean, has_pending_resource_limit),
     max_concurrent_sessions = CASE WHEN @set_max_concurrent_sessions::boolean THEN sqlc.narg(max_concurrent_sessions)::integer ELSE max_concurrent_sessions END,
     max_concurrent_sftp_sessions = CASE WHEN @set_max_concurrent_sftp_sessions::boolean THEN sqlc.narg(max_concurrent_sftp_sessions)::integer ELSE max_concurrent_sftp_sessions END,
@@ -62,12 +64,29 @@ SET default_for_unspecified = COALESCE(sqlc.narg(default_for_unspecified)::varch
     max_network_count = CASE WHEN @set_max_network_count::boolean THEN sqlc.narg(max_network_count)::integer ELSE max_network_count END,
     updated_at = now()
 WHERE id = @id
-RETURNING id, name, default_for_unspecified,
+RETURNING id, name, default_for_unspecified, is_user_default, is_project_default,
     has_pending_resource_limit, max_concurrent_sessions, max_concurrent_sftp_sessions,
     max_containers_per_session, max_pending_session_count, max_tier,
     allow_sudo, container_uid_min, container_uid_max,
     max_session_count_per_model_session, max_customized_image_count, max_concurrent_logins,
     max_network_count, created_at, updated_at;
+
+-- name: LockResourcePolicyDefault :exec
+SELECT pg_advisory_xact_lock(@key::bigint);
+
+-- name: ClearUserDefaultResourcePolicy :many
+UPDATE resource_policies
+SET is_user_default = false,
+    updated_at = now()
+WHERE is_user_default AND id <> @except_id
+RETURNING id;
+
+-- name: ClearProjectDefaultResourcePolicy :many
+UPDATE resource_policies
+SET is_project_default = false,
+    updated_at = now()
+WHERE is_project_default AND id <> @except_id
+RETURNING id;
 
 -- name: PurgeResourcePolicy :execrows
 DELETE FROM resource_policies

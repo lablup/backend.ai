@@ -8,7 +8,10 @@
 //   - Get, BulkGet, Update, PartialBulkUpdate and GlobalSearch are one line each that calls
 //     internal/store/api/standard with policyRows. policyRows reads the slot limits with the
 //     row and is a standard.Filler that reads them for a page in one statement. Update leaves
-//     the name alone and replaces the list of slots it is given.
+//     the name alone and replaces the list of slots it is given. An Update that sets
+//     is_user_default or is_project_default also needs the superadmin (SetDefaultOperation) and
+//     clears the mark of the former holder in the same transaction. PartialBulkUpdate refuses an
+//     item that sets one.
 //   - ScopedSearch reads the resource policies of the users, projects and domains of the scopes
 //     (the rows whose resource_policy_id is the policy) after the READ decision on each scope.
 //   - Purge and PartialBulkPurge delete the row in the request, and its slot rows go with it. A

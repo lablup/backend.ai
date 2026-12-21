@@ -49,6 +49,8 @@ func storagePolicyNode(v storagepolicy.StoragePolicy) *gen.StoragePolicy {
 		MaxVfolderCount:   v.MaxVfolderCount,
 		MaxQuotaScopeSize: v.MaxQuotaScopeSize,
 		Permissions:       perms,
+		IsUserDefault:     v.IsUserDefault,
+		IsProjectDefault:  v.IsProjectDefault,
 		CreatedAt:         v.CreatedAt,
 		UpdatedAt:         v.UpdatedAt,
 	}
@@ -98,6 +100,12 @@ func storagePolicyUpdateInput(in gen.UpdateStoragePolicyInput) (storagepolicy.Up
 		return storagepolicy.UpdateInput{}, err
 	}
 	out.Permissions = perms
+	if in.IsUserDefault != nil {
+		out.IsUserDefault = patch.Set(*in.IsUserDefault)
+	}
+	if in.IsProjectDefault != nil {
+		out.IsProjectDefault = patch.Set(*in.IsProjectDefault)
+	}
 	return out, nil
 }
 

@@ -44,6 +44,15 @@ func userCtx(role rbac.SystemRole) context.Context {
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	pool := dbtest.New(t)
+	// The migrations make the default policy; the tests count the rows they make themselves.
+	for _, q := range []string{
+		`DELETE FROM virtual_entities WHERE entity_type = 'resource_policy'`,
+		`DELETE FROM resource_policies`,
+	} {
+		if _, err := pool.Exec(t.Context(), q); err != nil {
+			t.Fatal(err)
+		}
+	}
 	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
 	if err != nil {
 		t.Fatal(err)
