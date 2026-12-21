@@ -640,3 +640,37 @@ func TestProjectSearchOfAMissingProjectIsNotFound(t *testing.T) {
 	_, err = e.Store.ProjectSearch(e.User, missing, image.SearchInput{})
 	wantKind(t, err, errcode.Forbidden)
 }
+
+func TestProjectSearchShowsTheCustomizedImagesOfTheCallerOnly(t *testing.T) {
+	pool := dbtest.New(t)
+	plain := imagestoretest.New(t, pool)
+	project, _ := projectIn(t, plain, uuid.Nil, "custom")
+	me, other := insertUser(t, pool, "me"), insertUser(t, pool, "other")
+	ns := plain.Namespace(t, "public")
+	shared := plain.Image(t, ns, "shared", scanned)
+	mine := plain.Image(t, ns, "mine", scanned)
+	theirs := plain.Image(t, ns, "theirs", scanned)
+	for img, creator := range map[entity.ImageID]entity.UserID{mine: me, theirs: other} {
+		if _, err := pool.Exec(t.Context(), `UPDATE images SET customized = true, creator_id = $2 WHERE id = $1`, img.UUID(), creator.UUID()); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	e := imagestoretest.NewWithReader(t, pool, ownerOf{owned: map[entity.RuntimeID]rbac.Permission{project.Runtime(): rbac.PermissionRead}})
+	ctx := requestctx.WithRequestID(context.Background(), "request-1")
+	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
+	u := requestctx.ActorUser{ID: me, Role: rbac.User}
+	ctx = requestctx.WithActor(ctx, requestctx.UserActor(u, u))
+
+	res, err := e.Store.ProjectSearch(ctx, project, image.SearchInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []entity.ImageID
+	for _, img := range res.Items {
+		got = append(got, img.ID)
+	}
+	if res.Total != 2 || !slices.Contains(got, shared) || !slices.Contains(got, mine) {
+		t.Errorf("images = %v (total %d), want the shared image and the caller's customized image", got, res.Total)
+	}
+}
