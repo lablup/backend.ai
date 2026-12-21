@@ -400,9 +400,11 @@ FROM auth_providers t JOIN pairs p ON p.entity_type = 'auth_provider' AND p.enti
 UNION ALL
 SELECT 'container_registry'::text AS entity_type, t.id::uuid AS entity_id, t.registry_name::text AS name
 FROM container_registries t JOIN pairs p ON p.entity_type = 'container_registry' AND p.entity_id = t.id
+WHERE t.state <> 'purging'
 UNION ALL
 SELECT 'container_registry_namespace'::text AS entity_type, t.id::uuid AS entity_id, t.namespace::text AS name
 FROM container_registry_namespaces t JOIN pairs p ON p.entity_type = 'container_registry_namespace' AND p.entity_id = t.id
+WHERE t.state <> 'purging'
 UNION ALL
 SELECT 'credential'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
 FROM credentials t JOIN pairs p ON p.entity_type = 'credential' AND p.entity_id = t.id
@@ -476,6 +478,9 @@ FROM runtime_variant_presets t JOIN pairs p ON p.entity_type = 'runtime_variant_
 UNION ALL
 SELECT 'runtime_variant'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
 FROM runtime_variants t JOIN pairs p ON p.entity_type = 'runtime_variant' AND p.entity_id = t.id
+UNION ALL
+SELECT 'resource_slot_type'::text AS entity_type, t.id::uuid AS entity_id, t.slot_name::text AS name
+FROM resource_slot_types t JOIN pairs p ON p.entity_type = 'resource_slot_type' AND p.entity_id = t.id
 UNION ALL
 SELECT 'scheduling_profile'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
 FROM scheduling_profiles t JOIN pairs p ON p.entity_type = 'scheduling_profile' AND p.entity_id = t.id

@@ -229,7 +229,7 @@ type EntityShare struct {
 	// TargetEntityType Entity type of the shared entity.
 	TargetEntityType string `json:"target_entity_type"`
 
-	// TargetName Added in 27.01.0. Name of the shared entity, shown to a user who can read the share without the READ of the entity. `null` when the entity is deleted or its type is one of: app_config_allow_list_item, app_config_fragment, auto_generated_file, client_ip_masking_policy, entity_share, resource_slot_type, retention_policy, session_group, system_session_environ, vfolder_auto_mount.
+	// TargetName Added in 27.01.0. Name of the shared entity, shown to a user who can read the share, even without the READ of the entity. `null` when the entity is deleted or its type is one of: app_config_allow_list_item, app_config_fragment, auto_generated_file, client_ip_masking_policy, entity_share, retention_policy, session_group, system_session_environ, vfolder_auto_mount.
 	TargetName *string `json:"target_name"`
 
 	// UpdatedAt Time the share was last updated.
