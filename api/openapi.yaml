@@ -5194,6 +5194,11 @@ components:
           description: UUID of the artifact registry the scan runs on.
           format: uuid
           type: string
+        artifact_revision_id:
+          description: UUID of the revision a scan from the import of a model settled on. null before the scan succeeds and for a scan that does not import.
+          format: uuid
+          nullable: true
+          type: string
         artifact_type:
           allOf:
             - $ref: '#/components/schemas/ArtifactType'
@@ -13774,6 +13779,28 @@ components:
             $ref: '#/components/schemas/ImageType'
           minItems: 1
           type: array
+      type: object
+    ImportArtifactModelInput:
+      description: Input for the import of one model of an artifact registry. The files go into the default artifact storage, which every reader of the artifact shares, unless target_vfolder_id is given.
+      properties:
+        credential_id:
+          description: UUID of the credential the model is read and pulled with. The credential type must be one the registry type takes, and the caller needs the read permission on it, checked when the import is requested. Left out, the credential of the artifact registry is used.
+          format: uuid
+          type: string
+        model_id:
+          description: ID of the model in the registry. At least 1 character.
+          minLength: 1
+          type: string
+        revision:
+          description: Revision of the model. At least 1 character. Left out for the default revision.
+          minLength: 1
+          type: string
+        target_vfolder_id:
+          description: UUID of the vfolder to import into. The caller needs the update permission on it. Left out, the files go to the storage namespace of the default artifact storage.
+          format: uuid
+          type: string
+      required:
+        - model_id
       type: object
     ImportArtifactRevisionInput:
       description: Input for requesting the import of an artifact revision.
@@ -36541,6 +36568,57 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: The name is taken.
       summary: Update an artifact registry. A field left out stays as it is.
+      tags:
+        - artifact-registries
+  /v2/artifact-registries/{artifact_registry_id}/import-model:
+    post:
+      description: The caller needs the read permission on the registry, not the update permission scanArtifactRegistry needs. The model is read with the credential given, else the credential of the registry, and the import of its revision is requested when the revision is scanned and has no request; a revision that is available, being imported or waiting for an approval is left as it is and the scan still succeeds. The files go into the default artifact storage, which every reader of the artifact shares, unless target_vfolder_id is given. A caller needs a role that grants the read permission on the registry. The model is read with the credential given, and what it reads (the model id, the readme and the metadata) is written to the artifact, which every reader of the artifact registry sees, so a gated or private model is shown to them; the scan is listed under the registry too. Without a vfolder the files go to the default artifact storage, which every reader of the artifact shares.
+      operationId: importArtifactModel
+      parameters:
+        - in: path
+          name: artifact_registry_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImportArtifactModelInput'
+        required: true
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactRegistryScan'
+          description: The scan, with state pending.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the credential type is not one the registry type takes, or the registry type holds no model.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the artifact registry or the credential, or update the vfolder.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such artifact registry.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The entity extension is disabled, or a scan of the registry has not finished.
+      summary: 'Request the import of one model of an artifact registry. The request does not wait for the worker: poll the scan. Its artifact_revision_id is the revision once the scan succeeds.'
       tags:
         - artifact-registries
   /v2/artifact-registries/{artifact_registry_id}/purge:

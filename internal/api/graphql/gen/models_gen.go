@@ -2482,6 +2482,8 @@ type ArtifactRegistryScan struct {
 	DesiredState *ArtifactRegistryScanDesiredState `json:"desiredState,omitempty"`
 	// The state of the scan. Read only.
 	State ArtifactRegistryScanState `json:"state"`
+	// UUID of the revision a scan from the import of a model settled on. `null` before the scan succeeds and for a scan that does not import.
+	ArtifactRevisionID *uuid.UUID `json:"artifactRevisionId,omitempty"`
 	// Time the scan was requested.
 	CreatedAt time.Time `json:"createdAt"`
 	// Time the scan was last updated.
@@ -6899,6 +6901,18 @@ type ImageTypeEnumFilter struct {
 	NotEquals *ImageType  `json:"notEquals,omitempty"`
 	// At least one value.
 	NotIn []ImageType `json:"notIn,omitempty" validate:"omitnil,min=1"`
+}
+
+// Added in 27.01.0. Input for the import of one model of an artifact registry. The files go into the default artifact storage, which every reader of the artifact shares, unless `targetVfolderId` is given.
+type ImportArtifactModelInput struct {
+	// ID of the model in the registry. At least 1 character.
+	ModelID string `json:"modelId" validate:"min=1"`
+	// Revision of the model. At least 1 character. Left out for the default revision.
+	Revision *string `json:"revision,omitempty" validate:"omitnil,min=1"`
+	// UUID of the credential the model is read and pulled with. The credential type must be one the registry type takes, and the caller needs the read permission on it, checked when the import is requested. Left out, the credential of the artifact registry is used.
+	CredentialID *uuid.UUID `json:"credentialId,omitempty"`
+	// UUID of the vfolder to import into. The caller needs the update permission on it. Left out, the files go to the storage namespace of the default artifact storage.
+	TargetVfolderID *uuid.UUID `json:"targetVfolderId,omitempty"`
 }
 
 // Added in 27.01.0. Input for requesting the import of an artifact revision.

@@ -410,6 +410,9 @@ type ArtifactRegistryScan struct {
 	// ArtifactRegistryId UUID of the artifact registry the scan runs on.
 	ArtifactRegistryId openapi_types.UUID `json:"artifact_registry_id"`
 
+	// ArtifactRevisionId UUID of the revision a scan from the import of a model settled on. null before the scan succeeds and for a scan that does not import.
+	ArtifactRevisionId *openapi_types.UUID `json:"artifact_revision_id"`
+
 	// ArtifactType The artifact type the scan reads. null for every type.
 	ArtifactType *ArtifactType `json:"artifact_type"`
 
@@ -642,6 +645,21 @@ type FieldError struct {
 	Rule string `json:"rule"`
 }
 
+// ImportArtifactModelInput Input for the import of one model of an artifact registry. The files go into the default artifact storage, which every reader of the artifact shares, unless target_vfolder_id is given.
+type ImportArtifactModelInput struct {
+	// CredentialId UUID of the credential the model is read and pulled with. The credential type must be one the registry type takes, and the caller needs the read permission on it, checked when the import is requested. Left out, the credential of the artifact registry is used.
+	CredentialId *openapi_types.UUID `json:"credential_id,omitempty"`
+
+	// ModelId ID of the model in the registry. At least 1 character.
+	ModelId string `json:"model_id" validate:"min=1"`
+
+	// Revision Revision of the model. At least 1 character. Left out for the default revision.
+	Revision *string `json:"revision,omitempty" validate:"omitnil,min=1"`
+
+	// TargetVfolderId UUID of the vfolder to import into. The caller needs the update permission on it. Left out, the files go to the storage namespace of the default artifact storage.
+	TargetVfolderId *openapi_types.UUID `json:"target_vfolder_id,omitempty"`
+}
+
 // JSON Any JSON value.
 type JSON = any
 
@@ -861,6 +879,9 @@ type AdminSearchArtifactRegistriesJSONRequestBody = AdminSearchArtifactRegistrie
 // UpdateArtifactRegistryJSONRequestBody defines body for UpdateArtifactRegistry for application/json ContentType.
 type UpdateArtifactRegistryJSONRequestBody = UpdateArtifactRegistryInput
 
+// ImportArtifactModelJSONRequestBody defines body for ImportArtifactModel for application/json ContentType.
+type ImportArtifactModelJSONRequestBody = ImportArtifactModelInput
+
 // ScanArtifactRegistryJSONRequestBody defines body for ScanArtifactRegistry for application/json ContentType.
 type ScanArtifactRegistryJSONRequestBody = ScanArtifactRegistryInput
 
@@ -890,6 +911,9 @@ type ServerInterface interface {
 	// UpdateArtifactRegistry Update an artifact registry. A field left out stays as it is.
 	// (PATCH /v2/artifact-registries/{artifact_registry_id})
 	UpdateArtifactRegistry(w http.ResponseWriter, r *http.Request, artifactRegistryId openapi_types.UUID)
+	// ImportArtifactModel Request the import of one model of an artifact registry. The request does not wait for the worker: poll the scan. Its artifact_revision_id is the revision once the scan succeeds.
+	// (POST /v2/artifact-registries/{artifact_registry_id}/import-model)
+	ImportArtifactModel(w http.ResponseWriter, r *http.Request, artifactRegistryId openapi_types.UUID)
 	// PurgeArtifactRegistry Purge an artifact registry in the request. The credential stays.
 	// (POST /v2/artifact-registries/{artifact_registry_id}/purge)
 	PurgeArtifactRegistry(w http.ResponseWriter, r *http.Request, artifactRegistryId openapi_types.UUID)
@@ -1037,6 +1061,32 @@ func (siw *ServerInterfaceWrapper) UpdateArtifactRegistry(w http.ResponseWriter,
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateArtifactRegistry(w, r, artifactRegistryId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ImportArtifactModel operation middleware
+func (siw *ServerInterfaceWrapper) ImportArtifactModel(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "artifact_registry_id" -------------
+	var artifactRegistryId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "artifact_registry_id", r.PathValue("artifact_registry_id"), &artifactRegistryId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "artifact_registry_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ImportArtifactModel(w, r, artifactRegistryId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1247,6 +1297,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/artifact-registries", wrapper.AdminCreateArtifactRegistry)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/artifact-registries/{artifact_registry_id}", wrapper.GetArtifactRegistry)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v2/artifact-registries/{artifact_registry_id}", wrapper.UpdateArtifactRegistry)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/artifact-registries/{artifact_registry_id}/import-model", wrapper.ImportArtifactModel)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/artifact-registries/{artifact_registry_id}/purge", wrapper.PurgeArtifactRegistry)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/artifact-registries/{artifact_registry_id}/scan", wrapper.ScanArtifactRegistry)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/artifact-registries/aggregate", wrapper.AdminAggregateArtifactRegistries)
@@ -1659,6 +1710,85 @@ func (response UpdateArtifactRegistry409ApplicationProblemPlusJSONResponse) Visi
 	return err
 }
 
+type ImportArtifactModelRequestObject struct {
+	ArtifactRegistryId openapi_types.UUID `json:"artifact_registry_id"`
+	Body               *ImportArtifactModelJSONRequestBody
+}
+
+type ImportArtifactModelResponseObject interface {
+	VisitImportArtifactModelResponse(w http.ResponseWriter) error
+}
+
+type ImportArtifactModel202JSONResponse ArtifactRegistryScan
+
+func (response ImportArtifactModel202JSONResponse) VisitImportArtifactModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportArtifactModel400ApplicationProblemPlusJSONResponse Problem
+
+func (response ImportArtifactModel400ApplicationProblemPlusJSONResponse) VisitImportArtifactModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportArtifactModel403ApplicationProblemPlusJSONResponse Problem
+
+func (response ImportArtifactModel403ApplicationProblemPlusJSONResponse) VisitImportArtifactModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportArtifactModel404ApplicationProblemPlusJSONResponse Problem
+
+func (response ImportArtifactModel404ApplicationProblemPlusJSONResponse) VisitImportArtifactModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportArtifactModel409ApplicationProblemPlusJSONResponse Problem
+
+func (response ImportArtifactModel409ApplicationProblemPlusJSONResponse) VisitImportArtifactModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PurgeArtifactRegistryRequestObject struct {
 	ArtifactRegistryId openapi_types.UUID `json:"artifact_registry_id"`
 }
@@ -1878,6 +2008,9 @@ type StrictServerInterface interface {
 	// UpdateArtifactRegistry Update an artifact registry. A field left out stays as it is.
 	// (PATCH /v2/artifact-registries/{artifact_registry_id})
 	UpdateArtifactRegistry(ctx context.Context, request UpdateArtifactRegistryRequestObject) (UpdateArtifactRegistryResponseObject, error)
+	// ImportArtifactModel Request the import of one model of an artifact registry. The request does not wait for the worker: poll the scan. Its artifact_revision_id is the revision once the scan succeeds.
+	// (POST /v2/artifact-registries/{artifact_registry_id}/import-model)
+	ImportArtifactModel(ctx context.Context, request ImportArtifactModelRequestObject) (ImportArtifactModelResponseObject, error)
 	// PurgeArtifactRegistry Purge an artifact registry in the request. The credential stays.
 	// (POST /v2/artifact-registries/{artifact_registry_id}/purge)
 	PurgeArtifactRegistry(ctx context.Context, request PurgeArtifactRegistryRequestObject) (PurgeArtifactRegistryResponseObject, error)
@@ -2162,6 +2295,39 @@ func (sh *strictHandler) UpdateArtifactRegistry(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateArtifactRegistryResponseObject); ok {
 		if err := validResponse.VisitUpdateArtifactRegistryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ImportArtifactModel operation middleware
+func (sh *strictHandler) ImportArtifactModel(w http.ResponseWriter, r *http.Request, artifactRegistryId openapi_types.UUID) {
+	var request ImportArtifactModelRequestObject
+
+	request.ArtifactRegistryId = artifactRegistryId
+
+	var body ImportArtifactModelJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ImportArtifactModel(ctx, request.(ImportArtifactModelRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ImportArtifactModel")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ImportArtifactModelResponseObject); ok {
+		if err := validResponse.VisitImportArtifactModelResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

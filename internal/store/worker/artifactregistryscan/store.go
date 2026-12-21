@@ -204,10 +204,19 @@ func (s *Store) applyReport(ctx context.Context, tx pgx.Tx, l sqlgen.LockRunning
 			return fmt.Errorf("read the report: %w", err)
 		}
 	}
-	if err := s.apply(ctx, tx, l.ArtifactRegistryID, report); err != nil {
+	scanned, err := s.apply(ctx, tx, l.ArtifactRegistryID, report)
+	if err != nil {
 		return err
 	}
-	return s.q.SettleScan(ctx, tx, sqlgen.SettleScanParams{ID: l.ID, State: string(artifactregistry.ScanSucceeded)})
+	var revision uuid.NullUUID
+	if l.ImportRequested {
+		id, err := s.importModel(ctx, tx, l, scanned)
+		if err != nil {
+			return err
+		}
+		revision = uuid.NullUUID{UUID: id, Valid: true}
+	}
+	return s.q.SettleScan(ctx, tx, sqlgen.SettleScanParams{ID: l.ID, State: string(artifactregistry.ScanSucceeded), ArtifactRevisionID: revision})
 }
 
 func failedScan(id uuid.UUID, reason string) history.StateChange {
@@ -285,7 +294,11 @@ func (s *Store) Requests(ctx context.Context, ids []uuid.UUID) ([]Request, error
 				return nil, fmt.Errorf("read the options of the scan %s: %w", r.ID, err)
 			}
 		}
-		if r.CredentialID != nil {
+		switch {
+		case r.ScanCredentialID != nil:
+			u := r.ScanCredentialID.UUID()
+			req.CredentialID = &u
+		case r.CredentialID != nil:
 			u := r.CredentialID.UUID()
 			req.CredentialID = &u
 		}
@@ -328,19 +341,24 @@ func lim(limit int) int32 {
 // has its description, extra and scan time updated, and a deleted one stays deleted. A
 // revision that is not there is added as scanned, unless its remote state is failed or
 // rejected, and one that is there has its readme, remote state and source times updated.
-func (s *Store) apply(ctx context.Context, tx pgx.Tx, registry entity.ArtifactRegistryID, report artifactregistry.ScanReport) error {
+func (s *Store) apply(ctx context.Context, tx pgx.Tx, registry entity.ArtifactRegistryID, report artifactregistry.ScanReport) ([]artifactregistry.AppliedRevision, error) {
+	var out []artifactregistry.AppliedRevision
 	for _, a := range report.Artifacts {
 		id, err := s.upsertArtifact(ctx, tx, registry, a)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		for _, rev := range a.Revisions {
-			if err := s.upsertRevision(ctx, tx, id, rev); err != nil {
-				return err
+			revID, kept, err := s.upsertRevision(ctx, tx, id, rev)
+			if err != nil {
+				return nil, err
+			}
+			if kept {
+				out = append(out, artifactregistry.AppliedRevision{ID: revID, Artifact: a.Name, Version: rev.Version})
 			}
 		}
 	}
-	return nil
+	return out, nil
 }
 
 func (s *Store) upsertArtifact(ctx context.Context, tx pgx.Tx, registry entity.ArtifactRegistryID, a artifactregistry.ScannedArtifact) (entity.ArtifactID, error) {
@@ -373,24 +391,26 @@ func (s *Store) upsertArtifact(ctx context.Context, tx pgx.Tx, registry entity.A
 	return id, nil
 }
 
-func (s *Store) upsertRevision(ctx context.Context, tx pgx.Tx, artifact entity.ArtifactID, r artifactregistry.ScannedRevision) error {
+// upsertRevision adds or updates a revision and answers its id. kept is false for a revision
+// the scan does not add.
+func (s *Store) upsertRevision(ctx context.Context, tx pgx.Tx, artifact entity.ArtifactID, r artifactregistry.ScannedRevision) (id uuid.UUID, kept bool, err error) {
 	if r.RemoteState != nil && (*r.RemoteState == artifactregistry.RemoteFailed || *r.RemoteState == artifactregistry.RemoteRejected) {
-		return nil
+		return id, false, nil
 	}
 	var remoteID uuid.NullUUID
 	if r.RemoteRevisionID != nil {
 		remoteID = uuid.NullUUID{UUID: *r.RemoteRevisionID, Valid: true}
 	}
-	_, added, err := db.Optional(s.q.InsertScannedRevision(ctx, tx, sqlgen.InsertScannedRevisionParams{
+	id, added, err := db.Optional(s.q.InsertScannedRevision(ctx, tx, sqlgen.InsertScannedRevisionParams{
 		ArtifactID: artifact, Version: r.Version, Readme: text(r.Readme), SizeBytes: bigint(r.SizeBytes), Digest: text(r.Digest),
 		RemoteState: text(r.RemoteState), RemoteRevisionID: remoteID,
 		SourceCreatedAt: stamp(r.SourceCreatedAt), SourceUpdatedAt: stamp(r.SourceUpdatedAt),
 	}))
 	if err != nil {
-		return fmt.Errorf("add the revision %s: %w", r.Version, err)
+		return id, false, fmt.Errorf("add the revision %s: %w", r.Version, err)
 	}
 	if added {
-		return nil
+		return id, true, nil
 	}
 	err = s.q.UpdateScannedRevision(ctx, tx, sqlgen.UpdateScannedRevisionParams{
 		ArtifactID: artifact, Version: r.Version, Readme: text(r.Readme), RemoteState: text(r.RemoteState),
@@ -398,9 +418,13 @@ func (s *Store) upsertRevision(ctx context.Context, tx pgx.Tx, artifact entity.A
 		SizeBytes: bigint(r.SizeBytes), Digest: text(r.Digest),
 	})
 	if err != nil {
-		return fmt.Errorf("update the revision %s: %w", r.Version, err)
+		return id, false, fmt.Errorf("update the revision %s: %w", r.Version, err)
 	}
-	return nil
+	id, err = s.q.GetScannedRevision(ctx, tx, sqlgen.GetScannedRevisionParams{ArtifactID: artifact, Version: r.Version})
+	if err != nil {
+		return id, false, fmt.Errorf("read the revision %s: %w", r.Version, err)
+	}
+	return id, true, nil
 }
 
 func text(v *string) pgtype.Text {

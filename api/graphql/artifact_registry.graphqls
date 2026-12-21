@@ -172,6 +172,10 @@ type ArtifactRegistryScan implements Node {
   """
   state: ArtifactRegistryScanState!
   """
+  UUID of the revision a scan from the import of a model settled on. `null` before the scan succeeds and for a scan that does not import.
+  """
+  artifactRevisionId: UUID
+  """
   Time the scan was requested.
   """
   createdAt: DateTime!
@@ -426,6 +430,28 @@ input ScanArtifactRegistryInput {
 }
 
 """
+Added in 27.01.0. Input for the import of one model of an artifact registry. The files go into the default artifact storage, which every reader of the artifact shares, unless `targetVfolderId` is given.
+"""
+input ImportArtifactModelInput {
+  """
+  ID of the model in the registry. At least 1 character.
+  """
+  modelId: String! @goTag(key: "validate", value: "min=1")
+  """
+  Revision of the model. At least 1 character. Left out for the default revision.
+  """
+  revision: String = null @goTag(key: "validate", value: "omitnil,min=1")
+  """
+  UUID of the credential the model is read and pulled with. The credential type must be one the registry type takes, and the caller needs the read permission on it, checked when the import is requested. Left out, the credential of the artifact registry is used.
+  """
+  credentialId: UUID = null
+  """
+  UUID of the vfolder to import into. The caller needs the update permission on it. Left out, the files go to the storage namespace of the default artifact storage.
+  """
+  targetVfolderId: UUID = null
+}
+
+"""
 Added in 27.01.0. An entity extension of the artifact registry.
 """
 type ArtifactRegistryType {
@@ -561,5 +587,10 @@ extend type Mutation {
   Added in 27.01.0. Request a scan of an artifact registry. The request does not wait for the worker: poll the scan. A disabled entity extension and a registry with a scan that has not finished answer a conflict.
   """
   scanArtifactRegistry(id: UUID!, input: ScanArtifactRegistryInput!): ArtifactRegistryScan!
+
+  """
+  Added in 27.01.0. Request the import of one model of an artifact registry. The caller needs the read permission on the registry, not the update permission `scanArtifactRegistry` needs, so a caller needs a role that grants it. The request does not wait for the worker: poll the scan; its `artifactRevisionId` is the revision once the scan succeeds. The model is read with the credential given, else the credential of the registry, and the import of its revision is requested when the revision is scanned and has no request; a revision that is available, being imported or waiting for an approval is left as it is and the scan still succeeds. A disabled entity extension and a registry with a scan that has not finished answer a conflict. A registry type that holds no model is invalid input. The model is read with the credential given, and what it reads (the model id, the readme and the metadata) is written to the artifact, which every reader of the artifact registry sees, so a gated or private model is shown to them; the scan is listed under the registry too. Without a vfolder the files go to the default artifact storage, which every reader of the artifact shares.
+  """
+  importArtifactModel(id: UUID!, input: ImportArtifactModelInput!): ArtifactRegistryScan!
 
 }

@@ -158,6 +158,40 @@ func CheckImport(cur Revision, artifactReady, force bool) (ImportDecision, error
 	return ImportWrite, nil
 }
 
+// CheckImportAfterScan is the rule of the import a scan of a model requests for the revision it
+// found. A soft deleted artifact is a conflict, which fails the scan. A revision that cannot
+// take an import now (available, being imported, waiting for an approval, or with a request)
+// is ImportKeep: it is left as it is and the scan still succeeds.
+func CheckImportAfterScan(cur Revision, artifactReady bool) (ImportDecision, error) {
+	decision, err := CheckImport(cur, artifactReady, false)
+	if err != nil && artifactReady {
+		return ImportKeep, nil
+	}
+	return decision, err
+}
+
+// ImportPlace is where the files of an import go: the vfolder, else the storage namespace.
+type ImportPlace struct {
+	VFolderID          *entity.VFolderID
+	StorageNamespaceID *entity.StorageNamespaceID
+}
+
+// PlaceImport decides where an import goes. A vfolder that was asked for and is gone
+// (requested with no id) is a conflict, so the files never go to the shared storage instead.
+// With no vfolder asked for, the files go to defaultNamespace, the first namespace of the
+// default artifact storage, and nil is invalid input.
+func PlaceImport(requested bool, vfolder *entity.VFolderID, defaultNamespace *entity.StorageNamespaceID) (ImportPlace, error) {
+	switch {
+	case vfolder != nil:
+		return ImportPlace{VFolderID: vfolder}, nil
+	case requested:
+		return ImportPlace{}, conflict(errcode.Update, "the target vfolder no longer exists")
+	case defaultNamespace == nil:
+		return ImportPlace{}, NoStorageError()
+	}
+	return ImportPlace{StorageNamespaceID: defaultNamespace}, nil
+}
+
 // CheckCancel is the rule of a cancel: the revision is scanned, pulling or verifying and the
 // import is requested.
 func CheckCancel(cur Revision) error {

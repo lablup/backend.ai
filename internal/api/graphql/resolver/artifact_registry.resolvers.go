@@ -125,6 +125,15 @@ func (r *mutationResolver) ScanArtifactRegistry(ctx context.Context, id uuid.UUI
 	return artifactRegistryScanNode(v), nil
 }
 
+// ImportArtifactModel is the resolver for the importArtifactModel field.
+func (r *mutationResolver) ImportArtifactModel(ctx context.Context, id uuid.UUID, input gen.ImportArtifactModelInput) (*gen.ArtifactRegistryScan, error) {
+	v, err := r.ArtifactRegistries.ImportModel(ctx, artifactModelImportInput(id, input))
+	if err != nil {
+		return nil, err
+	}
+	return artifactRegistryScanNode(v), nil
+}
+
 // AdminArtifactRegistryAggregate is the resolver for the adminArtifactRegistryAggregate field.
 func (r *queryResolver) AdminArtifactRegistryAggregate(ctx context.Context, filter *gen.AdminArtifactRegistryFilter, groupBy *gen.ArtifactRegistryGroupBy, orderBy []*gen.ArtifactRegistryAggregateOrderBy, limit *int) (*gen.ArtifactRegistryAggregate, error) {
 	in := artifactregistry.AggregateInput{Order: artifactRegistryAggregateOrders(orderBy), Limit: limit}
