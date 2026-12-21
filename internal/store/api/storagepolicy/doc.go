@@ -10,6 +10,7 @@
 //     internal/store/api/standard with storagePolicyRows. An Update that sets is_user_default or
 //     is_project_default also needs the superadmin (SetDefaultOperation) and clears the mark of
 //     the former holder in the same transaction. PartialBulkUpdate refuses an item that sets one.
+//     Purge refuses a policy that has a mark (the conflict `PurgeDefault`); false and null are invalid input, so the default changes only by setting another policy.
 //   - ScopedSearch reads the policies that the named users, projects and domains use, after the
 //     READ decision on each scope. A scope uses a policy through its own storage policy or
 //     through an assignment of one of its storage groups.

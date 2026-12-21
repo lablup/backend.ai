@@ -186,11 +186,11 @@ input UpdateStoragePolicyInput {
   """
   permissions: [StorageVolumePermission!] = null @goTag(key: "validate", value: "omitnil,unique")
   """
-  `true` makes this the user default and takes the mark from the former default. `false` removes the mark. Setting it needs the superadmin beside the permission to update this policy.
+  `true` makes this the user default and takes the mark from the former default. `false` is rejected: the default changes by setting another policy to `true`. Setting it needs the superadmin beside the permission to update this policy.
   """
   isUserDefault: Boolean = null
   """
-  `true` makes this the project default and takes the mark from the former default. `false` removes the mark. Setting it needs the superadmin beside the permission to update this policy.
+  `true` makes this the project default and takes the mark from the former default. `false` is rejected: the default changes by setting another policy to `true`. Setting it needs the superadmin beside the permission to update this policy.
   """
   isProjectDefault: Boolean = null
 }

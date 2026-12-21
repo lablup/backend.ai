@@ -64,7 +64,7 @@ func TranslateErrorMsg(err error, owner entity.Type, op errcode.Operation, fkMes
 }
 
 // Messages are the messages of the violations of a write: ForeignKey by constraint name and
-// NotNull by column name.
+// NotNull by table and column name (`users.resource_policy_id`).
 type Messages struct {
 	ForeignKey map[string]string
 	NotNull    map[string]string
@@ -106,7 +106,7 @@ func TranslateErrorMsgs(err error, owner entity.Type, op errcode.Operation, msgs
 		return e
 	case sqlstateNotNull:
 		e := errcode.NewEntity(owner, op, errcode.InvalidInput).Wrap(err)
-		if msg, ok := msgs.NotNull[pgErr.ColumnName]; ok {
+		if msg, ok := msgs.NotNull[pgErr.TableName+"."+pgErr.ColumnName]; ok {
 			e = e.WithMsg(msg)
 		}
 		return e

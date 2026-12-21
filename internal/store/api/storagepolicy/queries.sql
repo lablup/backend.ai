@@ -59,3 +59,6 @@ SELECT EXISTS (SELECT 1 FROM users x WHERE x.storage_policy_id = @id)
     OR EXISTS (SELECT 1 FROM user_storage_group_assignments x WHERE x.storage_policy_id = @id)
     OR EXISTS (SELECT 1 FROM project_storage_group_assignments x WHERE x.storage_policy_id = @id)
     OR EXISTS (SELECT 1 FROM domain_storage_group_assignments x WHERE x.storage_policy_id = @id);
+
+-- name: StoragePolicyIsDefault :one
+SELECT EXISTS (SELECT 1 FROM storage_policies WHERE id = @id AND (is_user_default OR is_project_default))::boolean;

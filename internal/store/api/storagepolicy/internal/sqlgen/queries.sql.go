@@ -224,6 +224,17 @@ func (q *Queries) StoragePolicyInUse(ctx context.Context, db DBTX, id *entity.St
 	return column_1, err
 }
 
+const storagePolicyIsDefault = `-- name: StoragePolicyIsDefault :one
+SELECT EXISTS (SELECT 1 FROM storage_policies WHERE id = $1 AND (is_user_default OR is_project_default))::boolean
+`
+
+func (q *Queries) StoragePolicyIsDefault(ctx context.Context, db DBTX, id entity.StoragePolicyID) (bool, error) {
+	row := db.QueryRow(ctx, storagePolicyIsDefault, id)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const updateStoragePolicy = `-- name: UpdateStoragePolicy :one
 UPDATE storage_policies
 SET max_vfolder_count = CASE

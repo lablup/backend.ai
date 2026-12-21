@@ -1196,10 +1196,10 @@ type UpdateResourcePolicyInput struct {
 	// DefaultForUnspecified How a slot that is not in a list of limits is handled: limited or unlimited.
 	DefaultForUnspecified *DefaultForUnspecified `json:"default_for_unspecified,omitempty"`
 
-	// IsProjectDefault true makes this the project default and takes the mark from the former default. false removes the mark. Setting it needs the superadmin beside the permission to update this policy.
+	// IsProjectDefault true makes this the project default and takes the mark from the former default. false is rejected. The default changes by setting another policy to true. Setting it needs the superadmin beside the permission to update this policy.
 	IsProjectDefault *bool `json:"is_project_default,omitempty"`
 
-	// IsUserDefault true makes this the user default and takes the mark from the former default. false removes the mark. Setting it needs the superadmin beside the permission to update this policy.
+	// IsUserDefault true makes this the user default and takes the mark from the former default. false is rejected. The default changes by setting another policy to true. Setting it needs the superadmin beside the permission to update this policy.
 	IsUserDefault *bool `json:"is_user_default,omitempty"`
 
 	// MaxConcurrentLogins Maximum number of concurrent logins. 0 or more. null clears the limit.

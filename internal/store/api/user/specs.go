@@ -64,8 +64,8 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (user.User, error) {
 // and no policy has the user default mark.
 func missingPolicy() map[string]string {
 	return map[string]string{
-		"resource_policy_id": "no resource policy is given and no resource policy is the user default",
-		"storage_policy_id":  "no storage policy is given and no storage policy is the user default",
+		"users.resource_policy_id": "no resource policy is given and no resource policy is the user default",
+		"users.storage_policy_id":  "no storage policy is given and no storage policy is the user default",
 	}
 }
 

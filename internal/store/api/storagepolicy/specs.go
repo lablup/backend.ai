@@ -198,7 +198,9 @@ func (p purgeSpec) Target() entity.RuntimeID { return p.id.Runtime() }
 
 func (purgeSpec) Guards() []row.Guard { return nil }
 
-func (p purgeSpec) Conflicts() []row.Conflict { return []row.Conflict{inUse(p)} }
+func (p purgeSpec) Conflicts() []row.Conflict {
+	return []row.Conflict{inUse(p), isDefault(p)}
+}
 
 // inUse holds while a user, a project, a domain or an assignment names the storage policy.
 type inUse struct {
@@ -215,3 +217,20 @@ func (c inUse) Exists(ctx context.Context, tx pgx.Tx) (bool, error) {
 }
 
 func (inUse) Err() error { return storagepolicy.PurgeBlocked() }
+
+// isDefault holds while the policy is the user default or the project default: a purge would
+// leave no default, and a user create would stop on it.
+type isDefault struct {
+	q  *sqlgen.Queries
+	id entity.StoragePolicyID
+}
+
+func (c isDefault) Exists(ctx context.Context, tx pgx.Tx) (bool, error) {
+	held, err := c.q.StoragePolicyIsDefault(ctx, tx, c.id)
+	if err != nil {
+		return false, db.TranslateError(err, storagepolicy.Type(), errcode.Purge)
+	}
+	return held, nil
+}
+
+func (isDefault) Err() error { return storagepolicy.PurgeDefault() }

@@ -11,7 +11,8 @@
 //     the name alone and replaces the list of slots it is given. An Update that sets
 //     is_user_default or is_project_default also needs the superadmin (SetDefaultOperation) and
 //     clears the mark of the former holder in the same transaction. PartialBulkUpdate refuses an
-//     item that sets one.
+//     item that sets one. Purge refuses a policy that has a mark (the conflict `PurgeDefault`);
+//     false and null are invalid input, so the default changes only by setting another policy.
 //   - ScopedSearch reads the resource policies of the users, projects and domains of the scopes
 //     (the rows whose resource_policy_id is the policy) after the READ decision on each scope.
 //   - Purge and PartialBulkPurge delete the row in the request, and its slot rows go with it. A

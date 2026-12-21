@@ -91,7 +91,7 @@ func (e *env) userOf(t *testing.T, p resourcepolicy.ResourcePolicy) entity.UserI
 func TestCreateWithTwoSlotLimitsThenGet(t *testing.T) {
 	e := newEnv(t)
 	e.slotTypes(t, "cpu", "mem")
-	in := input("default")
+	in := input("base")
 	in.TotalResourceSlots = []resourcepolicy.Limit{limit("cpu", "8"), {SlotName: "mem"}}
 	in.Counts.MaxConcurrentSessions = ptr(3)
 	created, err := e.store.Create(e.admin, in)
@@ -241,6 +241,7 @@ func TestSearchAndAggregate(t *testing.T) {
 		}
 	}
 	e.create(t, "none")
+	// The policy the migration made has no count limit and is in every count of a search.
 	res, err := e.store.GlobalSearch(e.admin, resourcepolicy.SearchInput{Filter: resourcepolicy.Filter{Name: stringEq("a")}})
 	if err != nil || len(res.Items) != 1 || len(res.Items[0].TotalResourceSlots) != 1 {
 		t.Fatalf("GlobalSearch by name = %+v, %v", res, err)
@@ -249,13 +250,13 @@ func TestSearchAndAggregate(t *testing.T) {
 	not, err := e.store.GlobalSearch(e.admin, resourcepolicy.SearchInput{Filter: resourcepolicy.Filter{
 		MaxConcurrentSessions: &query.IntFilter{NotEquals: &notTwo},
 	}})
-	if err != nil || not.Total != 3 {
-		t.Fatalf("a not filter on a nullable column = %+v, %v (want the two others and the one with no limit)", not, err)
+	if err != nil || not.Total != 4 {
+		t.Fatalf("a not filter on a nullable column = %+v, %v (want the two others and the two with no limit)", not, err)
 	}
 	ordered, err := e.store.GlobalSearch(e.admin, resourcepolicy.SearchInput{
 		Order: []query.Order[resourcepolicy.OrderField]{{Field: resourcepolicy.OrderName, Direction: query.Asc}},
 	})
-	if err != nil || len(ordered.Items) != 4 || ordered.Items[0].Name != "a" {
+	if err != nil || len(ordered.Items) != 5 || ordered.Items[0].Name != "a" {
 		t.Fatalf("GlobalSearch by name = %+v, %v", ordered, err)
 	}
 	if _, err := e.store.GlobalSearch(e.user, resourcepolicy.SearchInput{}); !errors.Is(err, errcode.Forbidden) {
@@ -598,13 +599,9 @@ func TestUpdateMovesTheDefaultMarks(t *testing.T) {
 	if err != nil || was.IsUserDefault || !was.IsProjectDefault {
 		t.Fatalf("a = %+v, %v, want only the project default", was, err)
 	}
-	cleared, err := e.store.Update(e.admin, b.ID, resourcepolicy.UpdateInput{IsUserDefault: patch.Set(false)})
-	if err != nil || cleared.IsUserDefault {
-		t.Fatalf("b = %+v, %v, want no mark", cleared, err)
-	}
 }
 
-// A default mark is set by a superadmin, not by a bulk update, and not to null.
+// A default mark is set by a superadmin, not by a bulk update, and not to null or false.
 func TestUpdateDefaultMarkIsGuarded(t *testing.T) {
 	e := newEnv(t)
 	p := e.create(t, "guarded")
@@ -615,11 +612,35 @@ func TestUpdateDefaultMarkIsGuarded(t *testing.T) {
 	if _, err := e.store.Update(e.admin, p.ID, resourcepolicy.UpdateInput{IsUserDefault: patch.Null[bool]()}); !errors.Is(err, errcode.InvalidInput) {
 		t.Fatalf("null = %v, want InvalidInput", err)
 	}
+	for _, off := range []resourcepolicy.UpdateInput{{IsUserDefault: patch.Set(false)}, {IsProjectDefault: patch.Set(false)}} {
+		if _, err := e.store.Update(e.admin, p.ID, off); !errors.Is(err, errcode.InvalidInput) {
+			t.Fatalf("false = %v, want InvalidInput", err)
+		}
+	}
 	if _, err := e.store.PartialBulkUpdate(e.admin, []resourcepolicy.UpdateItem{{ID: p.ID, Input: in}}); !errors.Is(err, errcode.InvalidInput) {
 		t.Fatalf("bulk update = %v, want InvalidInput", err)
 	}
 	got, err := e.store.Get(e.admin, p.ID)
 	if err != nil || got.IsUserDefault {
 		t.Fatalf("policy = %+v, %v, want no mark", got, err)
+	}
+}
+
+// The policy that is the user default or the project default cannot be purged.
+func TestPurgeRefusesADefaultPolicy(t *testing.T) {
+	e := newEnv(t)
+	p := e.create(t, "to-keep")
+	if _, err := e.store.Update(e.admin, p.ID, resourcepolicy.UpdateInput{IsProjectDefault: patch.Set(true)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Purge(e.admin, p.ID); !errors.Is(err, errcode.Conflict) {
+		t.Fatalf("purge of the default = %v, want Conflict", err)
+	}
+	other := e.create(t, "other")
+	if _, err := e.store.Update(e.admin, other.ID, resourcepolicy.UpdateInput{IsProjectDefault: patch.Set(true)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Purge(e.admin, p.ID); err != nil {
+		t.Fatalf("purge after the default moved = %v", err)
 	}
 }

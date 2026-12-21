@@ -98,7 +98,7 @@ type UpdateInput struct {
 	MaxQuotaScopeSize patch.Value[int64]
 	Permissions       []Permission
 	// IsUserDefault true makes the policy the user default and takes the mark from the former
-	// default; false removes the mark. It cannot be null.
+	// default. false and null are invalid input: the default changes by setting another policy.
 	IsUserDefault patch.Value[bool]
 	// IsProjectDefault is IsUserDefault for the project default.
 	IsProjectDefault patch.Value[bool]
@@ -118,6 +118,12 @@ func (in UpdateInput) SetsDefault() bool {
 func (in UpdateInput) Validate() error {
 	if in.IsUserDefault.IsNull() || in.IsProjectDefault.IsNull() {
 		return invalid(errcode.Update, "is_user_default and is_project_default cannot be null")
+	}
+	if v, ok := in.IsUserDefault.Get(); ok && !v {
+		return invalid(errcode.Update, "is_user_default cannot be false: the default changes by setting another policy to true")
+	}
+	if v, ok := in.IsProjectDefault.Get(); ok && !v {
+		return invalid(errcode.Update, "is_project_default cannot be false: the default changes by setting another policy to true")
 	}
 	if v, ok := in.MaxVfolderCount.Get(); ok {
 		if err := checkCount(errcode.Update, v); err != nil {
@@ -212,4 +218,11 @@ func ValidateBulkIDs(op errcode.Operation, ids []entity.StoragePolicyID) error {
 func PurgeBlocked() error {
 	return errcode.NewEntity(Type(), errcode.Purge, errcode.Conflict).
 		WithMsg("a user, a project, a domain or a storage group assignment still uses the storage policy")
+}
+
+// PurgeDefault is the conflict of a purge of the policy that is the user default or the project
+// default: the default changes by setting another policy.
+func PurgeDefault() error {
+	return errcode.NewEntity(Type(), errcode.Purge, errcode.Conflict).
+		WithMsg("the storage policy is the user default or the project default: set another policy as the default first")
 }

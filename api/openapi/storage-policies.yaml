@@ -350,10 +350,10 @@ components:
       description: A field left out stays as it is, and a limit sent as null is cleared. permissions replaces the list.
       properties:
         is_project_default:
-          description: true makes this the project default and takes the mark from the former default. false removes the mark. Setting it needs the superadmin beside the permission to update this policy.
+          description: true makes this the project default and takes the mark from the former default. false is rejected. The default changes by setting another policy to true. Setting it needs the superadmin beside the permission to update this policy.
           type: boolean
         is_user_default:
-          description: true makes this the user default and takes the mark from the former default. false removes the mark. Setting it needs the superadmin beside the permission to update this policy.
+          description: true makes this the user default and takes the mark from the former default. false is rejected. The default changes by setting another policy to true. Setting it needs the superadmin beside the permission to update this policy.
           type: boolean
         max_quota_scope_size:
           allOf:

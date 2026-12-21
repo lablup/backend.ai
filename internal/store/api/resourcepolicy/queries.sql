@@ -142,3 +142,6 @@ SELECT id FROM domains WHERE resource_policy_id IN (
     UNION SELECT resource_policy_id FROM projects WHERE id = ANY(@project_ids::uuid[])
     UNION SELECT resource_policy_id FROM domains WHERE id = ANY(@domain_ids::uuid[]))
 ORDER BY id LIMIT sqlc.arg(page_limit)::int OFFSET sqlc.arg(page_offset)::int;
+
+-- name: ResourcePolicyIsDefault :one
+SELECT EXISTS (SELECT 1 FROM resource_policies WHERE id = @id AND (is_user_default OR is_project_default))::boolean;

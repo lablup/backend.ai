@@ -5,12 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/google/uuid"
-
-	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/user"
-	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/resourcepolicy/resourcepolicystoretest"
+	"github.com/lablup/backend.ai/internal/store/api/storagepolicy/storagepolicystoretest"
 )
 
 func (e env) newUser(t *testing.T) (user.User, error) {
@@ -24,25 +22,8 @@ func (e env) newUser(t *testing.T) (user.User, error) {
 // default is no default.
 func TestCreateTakesThePolicyThatBecameTheUserDefault(t *testing.T) {
 	e := newEnv(t)
-	// The marks move as the update of a policy moves them: the former holder loses the mark first.
-	for _, table := range []string{"resource_policies", "storage_policies"} {
-		if _, err := e.pool.Exec(t.Context(), `UPDATE `+table+` SET is_user_default = false`); err != nil {
-			t.Fatal(err)
-		}
-	}
-	var rpID, spID uuid.UUID
-	if err := e.pool.QueryRow(t.Context(), `INSERT INTO resource_policies (name, is_user_default, default_for_unspecified) VALUES ('second', true, 'UNLIMITED') RETURNING id`).Scan(&rpID); err != nil {
-		t.Fatal(err)
-	}
-	if err := e.pool.QueryRow(t.Context(), `INSERT INTO storage_policies (name, is_user_default) VALUES ('second', true) RETURNING id`).Scan(&spID); err != nil {
-		t.Fatal(err)
-	}
-	singletons, err := rbacstore.LoadSingletons(t.Context(), e.pool)
-	if err != nil {
-		t.Fatal(err)
-	}
-	provisionPolicies(t, e.pool, singletons.Global)
-	newRP, newSP := entity.NewID[entity.ResourcePolicyKind](rpID), entity.NewID[entity.StoragePolicyKind](spID)
+	newRP := resourcepolicystoretest.MakeUserDefault(t, e.pool, "second")
+	newSP := storagepolicystoretest.MakeUserDefault(t, e.pool, "second")
 	u, err := e.newUser(t)
 	if err != nil {
 		t.Fatal(err)

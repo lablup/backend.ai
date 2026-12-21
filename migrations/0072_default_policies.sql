@@ -1,10 +1,35 @@
 -- A new install has no resource policy and no storage policy, so a user or a project made with no
 -- policy names no default and the insert stops on NOT NULL. A policy named `default` with no limit
--- takes the mark of the user default and of the project default when no policy has it, and the
--- policy gets the node and the edges of a policy created in the global scope. A policy that has
--- the mark stays as it is, so a second run changes nothing.
+-- takes the mark of the user default and of the project default when no policy has it. A policy
+-- of either table that has no node gets the node, the self edges and the edges of the global
+-- node, as a policy created in the global scope has. A policy that has a mark stays as it is, so
+-- a second run changes nothing.
 
 -- +goose Up
+
+-- A policy named default that exists without the mark takes it: the count goes in a NOTICE.
+-- +goose StatementBegin
+DO $$
+DECLARE
+    n bigint;
+BEGIN
+    SELECT count(*) INTO n FROM public.resource_policies p
+    WHERE p.name = 'default' AND NOT (p.is_user_default AND p.is_project_default)
+      AND (NOT EXISTS (SELECT 1 FROM public.resource_policies WHERE is_user_default)
+           OR NOT EXISTS (SELECT 1 FROM public.resource_policies WHERE is_project_default));
+    IF n > 0 THEN
+        RAISE NOTICE 'the resource policy default exists without a default mark and takes the mark that no policy has';
+    END IF;
+    SELECT count(*) INTO n FROM public.storage_policies p
+    WHERE p.name = 'default' AND NOT (p.is_user_default AND p.is_project_default)
+      AND (NOT EXISTS (SELECT 1 FROM public.storage_policies WHERE is_user_default)
+           OR NOT EXISTS (SELECT 1 FROM public.storage_policies WHERE is_project_default));
+    IF n > 0 THEN
+        RAISE NOTICE 'the storage policy default exists without a default mark and takes the mark that no policy has';
+    END IF;
+END
+$$;
+-- +goose StatementEnd
 
 INSERT INTO public.resource_policies (name, default_for_unspecified, is_user_default, is_project_default)
 SELECT 'default', 'UNLIMITED',

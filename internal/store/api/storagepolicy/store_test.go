@@ -189,7 +189,7 @@ func TestUpdateMovesTheDefaultMarks(t *testing.T) {
 	}
 }
 
-// A default mark is set by a superadmin, not by a bulk update, and not to null.
+// A default mark is set by a superadmin, not by a bulk update, and not to null or false.
 func TestUpdateDefaultMarkIsGuarded(t *testing.T) {
 	e := newEnv(t)
 	p, err := e.store.Create(e.admin, storagepolicy.CreateInput{Name: "guarded"})
@@ -203,7 +203,37 @@ func TestUpdateDefaultMarkIsGuarded(t *testing.T) {
 	if _, err := e.store.Update(e.admin, p.ID, storagepolicy.UpdateInput{IsUserDefault: patch.Null[bool]()}); !errors.Is(err, errcode.InvalidInput) {
 		t.Fatalf("null = %v, want InvalidInput", err)
 	}
+	for _, off := range []storagepolicy.UpdateInput{{IsUserDefault: patch.Set(false)}, {IsProjectDefault: patch.Set(false)}} {
+		if _, err := e.store.Update(e.admin, p.ID, off); !errors.Is(err, errcode.InvalidInput) {
+			t.Fatalf("false = %v, want InvalidInput", err)
+		}
+	}
 	if _, err := e.store.PartialBulkUpdate(e.admin, []storagepolicy.UpdateItem{{ID: p.ID, Input: in}}); !errors.Is(err, errcode.InvalidInput) {
 		t.Fatalf("bulk update = %v, want InvalidInput", err)
+	}
+}
+
+// The policy that is the user default or the project default cannot be purged.
+func TestPurgeRefusesADefaultPolicy(t *testing.T) {
+	e := newEnv(t)
+	p, err := e.store.Create(e.admin, storagepolicy.CreateInput{Name: "to-keep"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Update(e.admin, p.ID, storagepolicy.UpdateInput{IsProjectDefault: patch.Set(true)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Purge(e.admin, p.ID); !errors.Is(err, errcode.Conflict) {
+		t.Fatalf("purge of the default = %v, want Conflict", err)
+	}
+	other, err := e.store.Create(e.admin, storagepolicy.CreateInput{Name: "other"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Update(e.admin, other.ID, storagepolicy.UpdateInput{IsProjectDefault: patch.Set(true)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Purge(e.admin, p.ID); err != nil {
+		t.Fatalf("purge after the default moved = %v", err)
 	}
 }
