@@ -137,9 +137,31 @@ func TestADeletedDomainAdminRoleStopsTheMigrationAndIsNotRestored(t *testing.T) 
 	mustExec(t, db, `UPDATE public.roles SET state = 'deleted', deleted_at = now()`)
 	mustExec(t, db, `INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES ('domain', '0192a1b2-0790-7000-8000-000000000001') ON CONFLICT DO NOTHING`)
 	err := upThrough(t, db, adminRoleDeprecationStep)
-	wantError(t, err, "restore the deleted domain_admin role", "0192a1b2-0790-7000-8000-0000000000a1")
+	wantError(t, err, "restore the deleted domain_admin role", "set users.role to user", "0192a1b2-0790-7000-8000-0000000000a1")
 	wantText(t, db, "deleted", `SELECT state FROM public.roles`)
 	wantText(t, db, "admin", `SELECT role FROM public.users WHERE username = 'boss'`)
+}
+
+// The two ways the message names that need no seed pass the check: restoring the role, and
+// setting the role of the listed user to user.
+func TestTheWaysTheStopMessageNamesPassTheCheck(t *testing.T) {
+	t.Parallel()
+	for name, fix := range map[string]string{
+		"restore the role": `UPDATE public.roles SET state = 'ready', deleted_at = NULL`,
+		"set users.role":   `UPDATE public.users SET role = 'user' WHERE username = 'boss'`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			db := adminFixture(t, true)
+			mustExec(t, db, `UPDATE public.roles SET state = 'deleted', deleted_at = now()`)
+			if err := upThrough(t, db, adminRoleDeprecationStep); err == nil {
+				t.Fatal("the migration passed with a deleted role")
+			}
+			mustExec(t, db, fix)
+			mustUpThrough(t, db, adminRoleDeprecationStep)
+			wantText(t, db, "user", `SELECT role FROM public.users WHERE username = 'boss'`)
+		})
+	}
 }
 
 // Each ready preset of the name that fits the domain gets a role, as the creation of a domain
