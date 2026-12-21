@@ -101,7 +101,7 @@ When the api records the session and kernel rows, `create_kernels` of the sessio
 
 | Kernel spec | Pod spec |
 |---|---|
-| Name, session | The Pod name is the kernel id; a Job's Pod has the kernel id as `hostname`. The management labels carry the session id, kernel id and kernel group role. `restartPolicy: Never` |
+| Name, session | The Pod name is the kernel id; a Job's Pod has the kernel id as `hostname`. The management labels carry the session id, kernel id and kernel group role. The metric scope labels carry the domain, project, user (session owner) and resource group ids, and the deployment id of a replica session; they are not in the spec hash. `restartPolicy: Never` |
 | Image, architecture | Container image, `kubernetes.io/arch` nodeSelector. The kernel spec gains a reference to the registry credential; one pull Secret per registry, created by `PrepareKernel` under a separate label. The watch routine of the Manager worker, every period (`PullSecretSyncPeriod`), deletes the pull Secret of a registry that has no credential any more and replaces the one whose credential changed. When a credential is removed, a Pod that is pulling or is rescheduled gets `ErrImagePull`, and a prepared kernel waits with the reason `missing` |
 | Node | The `AgentID` of the kernel spec (the node sokovan chose) is a preferred nodeAffinity. The actual node is the agent id of the observed Pod, `<cluster ref>_<node name>` |
 | Resource slots | CPU and memory with requests = limits (shmem included). Accelerator slots are a ResourceClaim of a device class (BEP-1091) |

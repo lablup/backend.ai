@@ -100,7 +100,14 @@ type KernelRequest struct {
 	NetworkID        *entity.NetworkID
 	// ProjectID is the project of the session. A runtime that isolates the kernels of a network
 	// reads it to let the kernels of a project reach each other.
-	ProjectID       entity.ProjectID
+	ProjectID entity.ProjectID
+	// DomainID, OwnerID and ResourceGroupID are the domain, the owner and the resource group of the
+	// session. OwnerID is nil when the owner user is deleted. DeploymentID is the deployment of a
+	// replica session, nil for a session that is not a replica.
+	DomainID        entity.DomainID
+	OwnerID         *entity.UserID
+	ResourceGroupID entity.ResourceGroupID
+	DeploymentID    *entity.DeploymentID
 	UseSudo         bool
 	BootstrapScript *string
 	StartupCommand  *string

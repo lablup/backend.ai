@@ -3,6 +3,7 @@ package kubernetes
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 
@@ -45,6 +46,26 @@ func kernelLabels(req session.KernelRequest, kind string) map[string]string {
 	return l
 }
 
+// scopeLabels are the labels the metrics of a Pod are scoped by. They are put on the object after
+// stamp, so that they are not in its hash: a CreateKernel that repeats for a Pod made before the
+// labels existed still finds the same spec.
+func scopeLabels(req session.KernelRequest) map[string]string {
+	l := map[string]string{}
+	if !req.DomainID.IsZero() {
+		l[LabelDomain] = req.DomainID.String()
+	}
+	if req.OwnerID != nil {
+		l[LabelUser] = req.OwnerID.String()
+	}
+	if !req.ResourceGroupID.IsZero() {
+		l[LabelResourceGroup] = req.ResourceGroupID.String()
+	}
+	if req.DeploymentID != nil {
+		l[LabelDeployment] = req.DeploymentID.String()
+	}
+	return l
+}
+
 // isBatch reports whether the kernel runs as a Job: it has a startup command.
 func isBatch(req session.KernelRequest) bool {
 	return req.StartupCommand != nil && *req.StartupCommand != ""
@@ -61,6 +82,7 @@ func (r *Runtime) pod(ctx context.Context, req session.KernelRequest, p plan, ha
 	if err != nil {
 		return nil, err
 	}
+	maps.Copy(pod.Labels, scopeLabels(req))
 	pod.Spec.Affinity, err = r.affinity(ctx, req)
 	return pod, err
 }
@@ -83,6 +105,7 @@ func (r *Runtime) job(ctx context.Context, req session.KernelRequest, p plan, ha
 	if err != nil {
 		return nil, err
 	}
+	maps.Copy(job.Spec.Template.Labels, scopeLabels(req))
 	job.Spec.Template.Spec.Affinity, err = r.affinity(ctx, req)
 	return job, err
 }

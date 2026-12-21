@@ -168,7 +168,11 @@ func (s *Store) kernelSpecs(ctx context.Context, db sqlgen.DBTX, sc specScan) ([
 			PreopenPorts: r.PreopenPorts, SupplementaryGID: r.SupplementaryGids,
 			ClusterMode: session.ClusterMode(r.ClusterMode), ClusterSize: r.ClusterSize, ClusterRole: r.Role,
 			ClusterIdx: r.ClusterIdx, LocalRank: r.LocalRank, ClusterHostname: r.ClusterHostname,
-			NetworkID: r.NetworkID, ProjectID: r.ProjectID, UseSudo: r.UseSudo, EnvironmentID: r.ExecutionEnvironmentID,
+			NetworkID: r.NetworkID, ProjectID: r.ProjectID, DomainID: r.DomainID, OwnerID: r.UserID, ResourceGroupID: r.ResourceGroupID, UseSudo: r.UseSudo, EnvironmentID: r.ExecutionEnvironmentID,
+		}
+		if r.DeploymentID != uuid.Nil {
+			id := entity.NewID[entity.DeploymentKind](r.DeploymentID)
+			req.DeploymentID = &id
 		}
 		if r.RegistryID != uuid.Nil {
 			id := entity.NewID[entity.ContainerRegistryKind](r.RegistryID)
