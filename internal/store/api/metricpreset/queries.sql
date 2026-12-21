@@ -20,6 +20,25 @@ VALUES (
 RETURNING id, name, description, rank, category_id, target_type, metric_name, query_template, time_window,
     filter_labels, group_labels, created_at, updated_at;
 
+-- name: LookupMetricPresetIDByIdentity :many
+SELECT id
+FROM metric_presets
+WHERE name = @name AND metric_name = @metric_name AND category_id IS NOT DISTINCT FROM sqlc.narg(category_id)::uuid
+ORDER BY created_at, id
+LIMIT 1;
+
+-- name: FillMetricPresetSeedCategory :one
+UPDATE metric_presets
+SET category_id = @category_id, updated_at = now()
+WHERE id = @id AND category_id IS NULL AND updated_at = created_at
+RETURNING id, name, description, rank, category_id, target_type, metric_name, query_template, time_window,
+    filter_labels, group_labels, created_at, updated_at;
+
+-- name: ListExistingMetricPresetCategoryIDs :many
+SELECT id
+FROM metric_preset_categories
+WHERE id = ANY(@ids::uuid[]);
+
 -- name: GetMetricPreset :one
 SELECT id, name, description, rank, category_id, target_type, metric_name, query_template, time_window,
     filter_labels, group_labels, created_at, updated_at

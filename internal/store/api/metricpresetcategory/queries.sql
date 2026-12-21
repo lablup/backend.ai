@@ -8,6 +8,11 @@ INSERT INTO metric_preset_categories (id, name, description)
 VALUES (@id, @name, sqlc.narg(description))
 RETURNING id, name, description, created_at, updated_at;
 
+-- name: LookupMetricPresetCategoryIDByName :many
+SELECT id
+FROM metric_preset_categories
+WHERE name = @name;
+
 -- name: GetMetricPresetCategory :one
 SELECT id, name, description, created_at, updated_at
 FROM metric_preset_categories

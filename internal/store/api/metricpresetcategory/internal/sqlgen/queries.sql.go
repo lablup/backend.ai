@@ -100,6 +100,32 @@ func (q *Queries) LockMetricPresetCategory(ctx context.Context, db DBTX, id enti
 	return i, err
 }
 
+const lookupMetricPresetCategoryIDByName = `-- name: LookupMetricPresetCategoryIDByName :many
+SELECT id
+FROM metric_preset_categories
+WHERE name = $1
+`
+
+func (q *Queries) LookupMetricPresetCategoryIDByName(ctx context.Context, db DBTX, name string) ([]entity.MetricPresetCategoryID, error) {
+	rows, err := db.Query(ctx, lookupMetricPresetCategoryIDByName, name)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.MetricPresetCategoryID{}
+	for rows.Next() {
+		var id entity.MetricPresetCategoryID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const purgeMetricPresetCategory = `-- name: PurgeMetricPresetCategory :execrows
 DELETE FROM metric_preset_categories
 WHERE id = $1

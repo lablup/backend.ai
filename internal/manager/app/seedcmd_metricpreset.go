@@ -78,15 +78,25 @@ func readMetricPresetSeeds(dir string) (metricPresetSeeds, error) {
 	if out.presets, err = readSeedKind(filepath.Join(dir, metricPresetSeedKind), readMetricPresetSeedFile); err != nil {
 		return metricPresetSeeds{}, err
 	}
+	seen := map[uuid.UUID]string{}
 	for _, in := range out.categories {
 		if err := in.Validate(); err != nil {
 			return metricPresetSeeds{}, fmt.Errorf("%s %s: %w", metricPresetCategorySeedKind, in.Name, err)
 		}
+		if other, ok := seen[in.ID.UUID()]; ok {
+			return metricPresetSeeds{}, fmt.Errorf("%s %s: the id %s is also the id of %s", metricPresetCategorySeedKind, in.Name, in.ID.UUID(), other)
+		}
+		seen[in.ID.UUID()] = in.Name
 	}
+	seen = map[uuid.UUID]string{}
 	for _, in := range out.presets {
 		if err := in.Validate(); err != nil {
 			return metricPresetSeeds{}, fmt.Errorf("%s %s: %w", metricPresetSeedKind, in.Name, err)
 		}
+		if other, ok := seen[in.ID.UUID()]; ok {
+			return metricPresetSeeds{}, fmt.Errorf("%s %s: the id %s is also the id of %s", metricPresetSeedKind, in.Name, in.ID.UUID(), other)
+		}
+		seen[in.ID.UUID()] = in.Name
 	}
 	return out, nil
 }
@@ -174,6 +184,9 @@ func applyMetricPresetSeeds(ctx context.Context, pools *db.Pools, seeds metricPr
 	if err != nil {
 		return err
 	}
+	if err := checkSeedCategories(ctx, presets, seeds); err != nil {
+		return err
+	}
 	for _, in := range seeds.categories {
 		res, err := categories.Seed(ctx, in)
 		if err != nil {
@@ -186,7 +199,40 @@ func applyMetricPresetSeeds(ctx context.Context, pools *db.Pools, seeds metricPr
 		if err != nil {
 			return fmt.Errorf("%s %s: %w", metricPresetSeedKind, in.Name, err)
 		}
-		_, _ = fmt.Fprintf(stdout, "%s %s: %s\n", metricPresetSeedKind, in.Name, createdOrUnchanged(res.Created))
+		outcome := createdOrUnchanged(res.Created)
+		switch {
+		case res.Updated:
+			outcome = "updated"
+		case res.ExistingID != nil:
+			outcome = fmt.Sprintf("unchanged (id %s)", res.ExistingID.UUID())
+		}
+		_, _ = fmt.Fprintf(stdout, "%s %s: %s\n", metricPresetSeedKind, in.Name, outcome)
+	}
+	return nil
+}
+
+// checkSeedCategories fails before any row is written when a preset names a category that neither
+// the seed files nor the database has.
+func checkSeedCategories(ctx context.Context, presets *metricpresetstore.Store, seeds metricPresetSeeds) error {
+	inSeed := map[entity.MetricPresetCategoryID]bool{}
+	for _, c := range seeds.categories {
+		inSeed[c.ID] = true
+	}
+	var outside []entity.MetricPresetCategoryID
+	for _, p := range seeds.presets {
+		if p.CategoryID != nil && !inSeed[*p.CategoryID] {
+			outside = append(outside, *p.CategoryID)
+		}
+	}
+	if len(outside) == 0 {
+		return nil
+	}
+	missing, err := presets.MissingCategories(ctx, outside)
+	if err != nil {
+		return err
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("%s: no seed file or database row has the metric preset category %s", metricPresetSeedKind, missing[0].UUID())
 	}
 	return nil
 }
