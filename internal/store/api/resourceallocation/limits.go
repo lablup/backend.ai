@@ -129,10 +129,8 @@ func errUnusable() error {
 		WithMsg("the resource group is not active or not assigned to the project and its domain, or the user is not a member of the project")
 }
 
-// checkUsable reads the domain of the project and whether the resource group is usable: it is
-// active, is assigned to both the project and its domain, and the user is a member of the
-// project. A project, a resource group or a user that does not exist is not found; a group that
-// exists and is not usable is reported as not usable with no error.
+// checkUsable reads the domain of the project and whether the resource group is usable
+// (resourceallocation.CheckUsable). A project that does not exist is not found.
 func (s *Store) checkUsable(ctx context.Context, tx pgx.Tx, in resourceallocation.LimitsInput) (entity.DomainID, bool, error) {
 	fail := func(err error) (entity.DomainID, bool, error) {
 		return entity.DomainID{}, false, db.TranslateError(err, resourceallocation.Type(), errcode.Read)
@@ -141,24 +139,17 @@ func (s *Store) checkUsable(ctx context.Context, tx pgx.Tx, in resourceallocatio
 	if err != nil {
 		return fail(err)
 	}
-	usable, err := s.q.IsResourceGroupUsable(ctx, tx, sqlgen.IsResourceGroupUsableParams{
+	f, err := s.q.GetResourceGroupUsability(ctx, tx, sqlgen.GetResourceGroupUsabilityParams{
 		ProjectID: in.ProjectID, DomainID: domain, UserID: in.UserID.UUID(), ResourceGroupID: in.ResourceGroupID,
 	})
 	if err != nil {
 		return fail(err)
 	}
-	if usable.Valid && usable.Bool {
-		return domain, true, nil
-	}
-	exist, err := s.q.ResourceGroupAndUserExist(ctx, tx, sqlgen.ResourceGroupAndUserExistParams{ResourceGroupID: in.ResourceGroupID, UserID: *in.UserID})
-	if err != nil {
-		return fail(err)
-	}
-	if !exist.ResourceGroupExists || !exist.UserExists {
-		return entity.DomainID{}, false, errcode.NewEntity(resourceallocation.Type(), errcode.Read, errcode.NotFound).
-			WithMsg("the resource group or the user does not exist")
-	}
-	return domain, false, nil
+	usable, err := resourceallocation.CheckUsable(resourceallocation.UsabilityFacts{
+		GroupExists: f.GroupExists, GroupActive: f.GroupActive, AssignedToProject: f.AssignedToProject,
+		AssignedToDomain: f.AssignedToDomain, ProjectMember: f.ProjectMember, UserExists: f.UserExists,
+	})
+	return domain, usable, err
 }
 
 // effective reads the policies, the occupied quantities and the free resources of a usable

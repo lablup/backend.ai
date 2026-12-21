@@ -1,6 +1,9 @@
 package resourceallocation
 
-import "github.com/lablup/backend.ai/internal/domain/entity"
+import (
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+)
 
 // Limit is the limit of one resource slot. A nil Quantity is no limit; otherwise it is a
 // decimal text.
@@ -63,4 +66,24 @@ type PresetAvailability struct {
 	SharedMemory    *int64
 	ResourceGroupID *entity.ResourceGroupID
 	Available       bool
+}
+
+// UsabilityFacts are the facts that make a resource group usable by a user in a project.
+type UsabilityFacts struct {
+	GroupExists       bool
+	GroupActive       bool
+	AssignedToProject bool
+	AssignedToDomain  bool
+	ProjectMember     bool
+	UserExists        bool
+}
+
+// CheckUsable reports whether the resource group is usable: it is active, is assigned to both
+// the project and its domain, and the user is a member of the project. A resource group or a
+// user that does not exist is not found; one that exists and cannot be used is not usable.
+func CheckUsable(f UsabilityFacts) (bool, error) {
+	if !f.GroupExists || !f.UserExists {
+		return false, errcode.NewEntity(Type(), errcode.Read, errcode.NotFound).WithMsg("the resource group or the user does not exist")
+	}
+	return f.GroupActive && f.AssignedToProject && f.AssignedToDomain && f.ProjectMember, nil
 }

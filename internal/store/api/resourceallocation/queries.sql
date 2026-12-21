@@ -67,17 +67,15 @@ SELECT slot_name FROM resource_slot_types WHERE enabled ORDER BY rank, slot_name
 -- name: GetProjectDomain :one
 SELECT domain_id FROM projects WHERE id = @id;
 
--- name: IsResourceGroupUsable :one
--- The project and its domain are both assigned the active resource group, and the user is a member of the project.
-SELECT EXISTS (SELECT 1 FROM project_resource_group_relations prr WHERE prr.project_id = @project_id AND prr.resource_group_id = @resource_group_id)
-   AND EXISTS (SELECT 1 FROM domain_resource_group_relations drr WHERE drr.domain_id = @domain_id AND drr.resource_group_id = @resource_group_id)
-   AND EXISTS (SELECT 1 FROM entity_memberships em
+-- name: GetResourceGroupUsability :one
+-- The facts that make a resource group usable by a user in a project. "exists" ignores the state of the user and of the group.
+SELECT EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = @resource_group_id) AS group_exists,
+       EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = @resource_group_id AND rg.is_active) AS group_active,
+       EXISTS (SELECT 1 FROM project_resource_group_relations prr WHERE prr.project_id = @project_id AND prr.resource_group_id = @resource_group_id) AS assigned_to_project,
+       EXISTS (SELECT 1 FROM domain_resource_group_relations drr WHERE drr.domain_id = @domain_id AND drr.resource_group_id = @resource_group_id) AS assigned_to_domain,
+       EXISTS (SELECT 1 FROM entity_memberships em
                JOIN virtual_entities pn ON pn.id = em.virtual_entity_id AND pn.entity_type = 'project' AND pn.entity_id = @project_id
-               JOIN virtual_entities un ON un.id = em.member_entity_id AND un.entity_type = 'user' AND un.entity_id = @user_id)
-   AND EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = @resource_group_id AND rg.is_active) AS usable;
-
--- name: ResourceGroupAndUserExist :one
-SELECT EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = @resource_group_id) AS resource_group_exists,
+               JOIN virtual_entities un ON un.id = em.member_entity_id AND un.entity_type = 'user' AND un.entity_id = @user_id) AS project_member,
        EXISTS (SELECT 1 FROM users u WHERE u.id = @user_id) AS user_exists;
 
 -- name: ListApplicablePolicies :many

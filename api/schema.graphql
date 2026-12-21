@@ -32656,11 +32656,11 @@ extend type Query {
   """
   scopedResourceAllocationAggregates(scope: [ResourceAllocationAggregateScope!]!, filter: ScopedResourceAllocationFilter = null, groupBy: ResourceAllocationGroupBy = null, orderBy: [ResourceAllocationAggregateOrderBy!] = null, limit: Int = null): [ScopedResourceAllocationAggregate!]!
   """
-  Added in 27.01.0. Get the resources the caller can assign, with every scope constraint applied. When the resource group exists but is not usable for the project and the user, the result is empty: `assignable` and the scope limits are empty, `resourceGroup` is null, and nothing can be assigned.
+  Added in 27.01.0. Get the resources the caller can assign, with every scope constraint applied. When the resource group exists but is not usable for the project and the user, the result is empty: every list of the breakdown is empty, `resourceGroup` is null, and an empty `assignable` means nothing can be assigned.
   """
   effectiveResourceLimits(input: EffectiveResourceLimitsInput!): EffectiveResourceLimits!
   """
-  Added in 27.01.0. Get the resources a user can assign (superadmin only). When the resource group exists but is not usable for the project and the user, the result is empty: `assignable` and the scope limits are empty, `resourceGroup` is null, and nothing can be assigned.
+  Added in 27.01.0. Get the resources a user can assign (superadmin only). When the resource group exists but is not usable for the project and the user, the result is empty: every list of the breakdown is empty, `resourceGroup` is null, and an empty `assignable` means nothing can be assigned.
   """
   adminEffectiveResourceLimits(input: AdminEffectiveResourceLimitsInput!): EffectiveResourceLimits!
   """

@@ -43874,7 +43874,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EffectiveResourceLimits'
-          description: 'The assignable resources and the breakdown by scope. When the resource group exists but is not usable for the project and the user, the result is empty: `assignable` and the scope limits are empty, `resource_group` is null, and nothing can be assigned.'
+          description: 'The assignable resources and the breakdown by scope. When the resource group exists but is not usable for the project and the user, the result is empty: every list of the breakdown is empty, `resource_group` is null, and an empty `assignable` means nothing can be assigned.'
         "400":
           content:
             application/problem+json:
@@ -43911,7 +43911,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EffectiveResourceLimits'
-          description: 'The assignable resources and the breakdown by scope. When the resource group exists but is not usable for the project and the user, the result is empty: `assignable` and the scope limits are empty, `resource_group` is null, and nothing can be assigned.'
+          description: 'The assignable resources and the breakdown by scope. When the resource group exists but is not usable for the project and the user, the result is empty: every list of the breakdown is empty, `resource_group` is null, and an empty `assignable` means nothing can be assigned.'
         "400":
           content:
             application/problem+json:

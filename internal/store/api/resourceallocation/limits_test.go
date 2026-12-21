@@ -3,6 +3,7 @@ package resourceallocationstore
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 
 	"github.com/google/uuid"
@@ -173,7 +174,7 @@ func TestEffectiveLimitsOfAMemberWithNoUserResourceGroupLinkAndNeedAUsableResour
 			t.Errorf("%s = %v, want an empty result", what, err)
 			return
 		}
-		if len(got.Assignable) != 0 || len(got.User.Limits) != 0 || len(got.Domain.Limits) != 0 || got.Project != nil || got.ResourceGroup != nil {
+		if !reflect.DeepEqual(got, resourceallocation.EffectiveLimits{}) {
 			t.Errorf("%s = %+v, want an empty result", what, got)
 		}
 	}
@@ -238,9 +239,23 @@ func TestEffectiveLimitsOfAMemberWithNoUserResourceGroupLinkAndNeedAUsableResour
 		t.Errorf("AdminEffectiveLimits of a project that does not exist = %v, want not found", err)
 	}
 	noProject.UserID = nil
-	if _, err := e.store.EffectiveLimits(e.user, noProject); !errors.Is(err, errcode.NotFound) && !errors.Is(err, errcode.Forbidden) {
-		t.Errorf("EffectiveLimits of a project that does not exist = %v, want not found or forbidden", err)
+	if _, err := e.store.EffectiveLimits(e.user, noProject); !errors.Is(err, errcode.Forbidden) {
+		t.Errorf("EffectiveLimits of a project that does not exist = %v, want forbidden", err)
 	}
+
+	stranger := sessionstoretest.Actor(e.f.User(e.domain), rbac.User)
+	forbidden := func(what string, err error) {
+		t.Helper()
+		if !errors.Is(err, errcode.Forbidden) {
+			t.Errorf("%s = %v, want forbidden", what, err)
+		}
+	}
+	_, err = e.store.EffectiveLimits(stranger, in)
+	forbidden("EffectiveLimits of an unusable group without the READ of the project", err)
+	_, err = e.store.PresetAvailabilities(stranger, in)
+	forbidden("PresetAvailabilities of an unusable group without the READ of the project", err)
+	_, err = e.store.AdminEffectiveLimits(e.user, resourceallocation.LimitsInput{UserID: &outsider, ProjectID: e.project, ResourceGroupID: group})
+	forbidden("AdminEffectiveLimits by a plain user", err)
 }
 
 // A preset is available when the effective limits and the largest agent allow it; a slot that is
