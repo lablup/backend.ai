@@ -111,7 +111,7 @@ func TestTheStatusOfACallbackErrorFollowsItsKind(t *testing.T) {
 	for kind, want := range map[errcode.Kind]int{
 		errcode.InvalidInput: http.StatusBadRequest, errcode.Unauthorized: http.StatusUnauthorized, errcode.Forbidden: http.StatusForbidden,
 		errcode.NotFound: http.StatusNotFound, errcode.TooManyRequests: http.StatusTooManyRequests, errcode.BadGateway: http.StatusBadGateway,
-		errcode.Conflict: http.StatusConflict, errcode.NotImplemented: http.StatusNotImplemented, errcode.Internal: http.StatusInternalServerError,
+		errcode.Conflict: http.StatusConflict, errcode.NotImplemented: http.StatusNotImplemented, errcode.Unavailable: http.StatusServiceUnavailable, errcode.Internal: http.StatusInternalServerError,
 	} {
 		ops := &fakeOps{err: errcode.NewSystem(login.ErrorDomain, errcode.Read, kind)}
 		rec := serve(ops, httptest.NewRequest(http.MethodGet, "/api/v2/auth/redirect/oidc/callback?state=s", nil))
