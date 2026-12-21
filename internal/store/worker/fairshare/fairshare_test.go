@@ -161,6 +161,37 @@ func TestObserveWithoutAStartedKernelWritesNothing(t *testing.T) {
 	}
 }
 
+func TestObserveOfAKernelStartedLongAgoGoesOnADayAtATime(t *testing.T) {
+	w := newWorld(t)
+	exec(t, w.pool, `UPDATE kernels SET started_at = $2 WHERE id = $1`, w.kernel, w.now.Add(-10*24*time.Hour))
+	first, err := w.store.Observe(t.Context(), w.now, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Kernels != 1 {
+		t.Fatalf("first observation = %+v, want the kernel", first)
+	}
+	if got := w.recorded(t).records; got != 288 {
+		t.Fatalf("records after the first pass = %d, want the 288 slices of one day", got)
+	}
+	passes := 1
+	for ; passes < 20; passes++ {
+		res, err := w.store.Observe(t.Context(), w.now, 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Kernels == 0 {
+			break
+		}
+	}
+	if passes < 10 || passes >= 20 {
+		t.Fatalf("passes = %d, want about 10 for ten days", passes)
+	}
+	if got, want := w.recorded(t).observed, w.now.Truncate(5*time.Minute); !got.Equal(want) {
+		t.Fatalf("last observation = %v, want %v", got, want)
+	}
+}
+
 // shares is the calculated rows of the user in a text, with the decayed usage of its slots.
 func (w world) shares(t *testing.T) string {
 	t.Helper()

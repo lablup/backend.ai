@@ -15,6 +15,10 @@ const SliceSeconds = 300
 
 const slice = SliceSeconds * time.Second
 
+// MaxPassSlices is the most slices a pass records for one kernel: one day. A kernel that
+// has more time to observe goes on in the next pass.
+const MaxPassSlices = 24 * 3600 / SliceSeconds
+
 // SliceBoundary is the last slice boundary at or before t.
 func SliceBoundary(t time.Time) time.Time { return t.Truncate(slice) }
 
@@ -58,7 +62,8 @@ func later(a, b time.Time) time.Time {
 // Plan returns the records of the kernel from its last observation, or its start, to the end
 // of its observation, and that end. A running kernel is observed up to the last slice
 // boundary before now; a terminated kernel up to its termination, so its last slice may be
-// partial. It returns no record when the kernel has no time to observe.
+// partial. A pass goes on for MaxPassSlices at most, and the returned end is where it stopped.
+// It returns no record when the kernel has no time to observe.
 func (k ObservedKernel) Plan(now time.Time) ([]UsageRecord, time.Time) {
 	from := k.StartedAt
 	if k.LastObservedAt != nil {
@@ -70,6 +75,9 @@ func (k ObservedKernel) Plan(now time.Time) ([]UsageRecord, time.Time) {
 	to := SliceBoundary(now)
 	if k.TerminatedAt != nil {
 		to = *k.TerminatedAt
+	}
+	if limit := SliceBoundary(from).Add(MaxPassSlices * slice); limit.Before(to) {
+		to = limit
 	}
 	if !to.After(from) {
 		return nil, from

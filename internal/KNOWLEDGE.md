@@ -227,6 +227,7 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 | The role, role preset, role user and idle checker stores serve every order field of their schema, and their tests check the order of the result as well as the index | `internal/store/api/role/store_test.go` |
 | The aggregate of the search frame measures a column of the Spec table only. The usage bucket aggregate, which measures a child table (the usage in the slot table), builds its own `GROUPING SETS` statement | `internal/store/api/usagebucket/aggregate.go`, `internal/store/api/search/aggregate.go` |
 | The worker registers the observation and the calculation as routines under the leases `fair-share-observe` (1m) and `fair-share-calculate` (5m); `-fair-share-observe-interval` and `-fair-share-calculate-interval` set the periods. The calculation writes `scheduling_rank` and the factors, which the fair share reads of the API serve. The session scheduling of the worker does not read them, so turning the routines on changes no scheduling order | `internal/worker/app/jobs.go`, `internal/worker/machines/fairshare` |
+| BEP-1026 observes at the batch scheduler trigger. The routine observes every 1m, which keeps the delay inside one slice, and records the gap of a kernel that was never observed up to the lookback of its profile, a day of slices per pass | `internal/domain/fairshare/observe.go`, `internal/worker/machines/fairshare` |
 
 ## User and project search
 

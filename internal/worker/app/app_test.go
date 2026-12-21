@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -76,9 +77,10 @@ func TestWorkerRegistersTheFairShareRoutines(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	got := app.Routines(w)
 	for _, name := range []string{fairsharemachine.ObserveName, fairsharemachine.CalculateName} {
-		if err := app.RegisterRoutine(w, name); err == nil || !strings.Contains(err.Error(), "duplicate routine") {
-			t.Errorf("RegisterRoutine(%q) error = %v, want a duplicate error: New did not register it", name, err)
+		if !slices.Contains(got, name) {
+			t.Errorf("Routines() = %v, want %q in it", got, name)
 		}
 	}
 }
@@ -88,11 +90,12 @@ func TestFairShareIntervals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if o.FairShareObserveInterval != 30*time.Second || o.FairShareCalculateInterval != 2*time.Minute {
-		t.Errorf("intervals = %s, %s, want 30s and 2m", o.FairShareObserveInterval, o.FairShareCalculateInterval)
+	if o.FairShareObserve.Interval != 30*time.Second || o.FairShareCalculate.Interval != 2*time.Minute {
+		t.Errorf("intervals = %s, %s, want 30s and 2m", o.FairShareObserve.Interval, o.FairShareCalculate.Interval)
 	}
-	if _, err := (app.Options{Postgres: db.Options{URL: unreachableURL}, FairShareObserveInterval: -time.Second}).Complete(); err == nil {
-		t.Error("Complete() with a negative interval error = nil, want an error")
+	_, err = (app.Options{Postgres: db.Options{URL: unreachableURL}, FairShareObserve: fairsharemachine.Options{Interval: -time.Second}}).Complete()
+	if err == nil || !strings.Contains(err.Error(), "-fair-share-observe-interval") {
+		t.Errorf("Complete() with a negative interval error = %v, want one that names the flag", err)
 	}
 }
 

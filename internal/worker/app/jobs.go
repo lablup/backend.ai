@@ -31,8 +31,12 @@ type jobDeps struct {
 	notification notificationjob.Options
 	// identityRecheck tunes the recheck of the external identities.
 	identityRecheck identityrecheckjob.Options
-	// fairShareObserve and fairShareCalculate tune the observation and the calculation of the fair share.
-	fairShareObserve, fairShareCalculate fairsharemachine.Options
+	fairShare       fairShareOptions
+}
+
+// fairShareOptions tune the observation and the calculation of the fair share.
+type fairShareOptions struct {
+	observe, calculate fairsharemachine.Options
 }
 
 // registerJobs registers on w the periodic jobs that have no Machine. Each runs on the server
@@ -76,14 +80,14 @@ func registerFairShare(w *reconcile.Worker, d jobDeps, clock reconcile.Clock) er
 	if err != nil {
 		return err
 	}
-	observer, err := fairsharemachine.NewObserver(store, clock, d.fairShareObserve)
+	observer, err := fairsharemachine.NewObserver(store, clock, d.fairShare.observe)
 	if err != nil {
 		return err
 	}
 	if err := w.RegisterRoutine(fairsharemachine.ObserveName, observer); err != nil {
 		return err
 	}
-	calculator, err := fairsharemachine.NewCalculator(store, clock, d.fairShareCalculate)
+	calculator, err := fairsharemachine.NewCalculator(store, clock, d.fairShare.calculate)
 	if err != nil {
 		return err
 	}

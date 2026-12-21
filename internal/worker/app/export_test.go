@@ -43,11 +43,8 @@ func (w *Worker) AddRuntime(f func(ctx context.Context) error) {
 	w.runtimes = append(w.runtimes, funcLoop{name: "runtime", run: f})
 }
 
-// RegisterRoutine registers a routine of the given name on the reconcile worker: it fails with a
-// duplicate error when New already registered that name.
-func RegisterRoutine(w *Worker, name string) error {
-	return w.rec.RegisterRoutine(name, funcLoop{name: name, run: func(context.Context) error { return nil }})
-}
+// Routines returns the names of the routines New registered.
+func Routines(w *Worker) []string { return w.rec.Routines() }
 
 // Machines returns the entity types whose Machine New registered.
 func Machines(w *Worker) []entity.Type { return w.rec.Types() }
