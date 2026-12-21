@@ -73,7 +73,8 @@ type ScopedOffsetSearcher[S query.Scope, In query.OffsetInput, T any] interface 
 }
 
 // ParentLister reads the rows under one parent, the list field of a parent entity. A parent
-// the acting user may not read has an empty page, not an error.
+// scope in which the acting user lacks the READ of the child type has an empty page, not an
+// error.
 type ParentLister[S query.Scope, In query.OffsetInput, T any] interface {
 	ListUnder(ctx context.Context, parent S, in In) (query.Result[T], error)
 }

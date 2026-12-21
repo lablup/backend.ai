@@ -177,7 +177,7 @@ type Writer[T any] interface {
 | `AnyOfRequirement` | Tries the options in order and passes with the first that passes. When all reject, the rejection of the first. An `AnyOfRequirement` in `References()` does not change the kind and targets of the audit entry; the references are decided after the main requirement, and the flag that says so is reset on any exit |
 | `SuperadminRequirement` | The role superadmin. Does not read the permission graph |
 | `BulkRequirement` | `Targets` of each item. Only a rejected item fails |
-| `ScopeEachRequirement` | Each parent as a scope on its own, for the READ of the child type. A rejected parent has an empty list and the others are read |
+| `ScopeEachRequirement` | Each parent as a scope on its own, for the READ of the child type. A rejected parent has an empty list (`ReadUnder` is this for one parent and rejects a scope that names no parent or several as InvalidInput) and the others are read |
 | `NestedRequirement` | Each parent, each end |
 
 - `Referencer.References()` adds requirements decided after the main one (the READ of the image a session refers to, the superadmin gate of a field the input sets). One rejection rejects the call. A read before the login is `pipeline.ReadPublic` (no actor, no gate, the public scope only), and its rows are read through `PublicSearch`, which fixes the public singleton as the scope. Its route is put outside authentication with `middleware.Open("POST /api/...").Except(Authenticate)`, by method and full path with the `/api` prefix; an encoded path is authenticated. A rejected field owner is audited as a refusal, and an any-of write is audited with the shape of the option that passed. Usage is in `store/api/pipeline/AGENTS.md`.

@@ -38,8 +38,8 @@ func (s *Store) ScopedSearch(ctx context.Context, scope vfolder.Scope, in vfolde
 }
 
 // ListUnder reads the vfolders of one domain, project or user, the list field under a parent.
-// The gate is the one of ScopedSearch, but a parent the acting user may not read has an empty
-// page, not an error. A scope that names no parent or several is InvalidInput.
+// The gate is the one of ScopedSearch, but a parent scope in which the acting user lacks the
+// READ of the vfolder has an empty page, not an error. A scope that names no parent or several is InvalidInput.
 func (s *Store) ListUnder(ctx context.Context, scope vfolder.Scope, in vfolder.SearchInput) (query.Result[vfolder.VFolder], error) {
 	return pipeline.ReadUnder(ctx, s.std.Pipeline, vfolder.ScopedSearchOperation(), scope.Runtime(), scopedSearchRead{s: s, scope: scope, in: in})
 }

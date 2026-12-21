@@ -418,6 +418,12 @@ func TestListUnderAnswersTheRowsOfAParentTheUserMayRead(t *testing.T) {
 	if err != nil || len(res.Items) != 0 || res.Total != 0 {
 		t.Fatalf("ListUnder as another user = %+v, %v, want an empty page", res, err)
 	}
+	holder := w.addUser(t)
+	w.grantIn(t, holder, personal.Runtime(), rbac.PermissionRead)
+	res, err = s.ListUnder(userCtx(holder), vfolder.Scope{Projects: []entity.ProjectID{personal}}, vfolder.SearchInput{})
+	if err != nil || len(res.Items) != 1 || res.Items[0].ID != v.ID {
+		t.Fatalf("ListUnder as a holder of READ in the project who is not the owner = %+v, %v, want the vfolder", res, err)
+	}
 	two := vfolder.Scope{Users: []entity.UserID{owner, other}}
 	if _, err := s.ListUnder(w.admin, two, vfolder.SearchInput{}); !errors.Is(err, errcode.InvalidInput) {
 		t.Fatalf("ListUnder of two parents = %v, want InvalidInput", err)
