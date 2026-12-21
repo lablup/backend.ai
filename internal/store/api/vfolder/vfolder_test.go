@@ -387,6 +387,23 @@ func TestAnotherUserCannotReadAPersonalVFolder(t *testing.T) {
 	}
 }
 
+// provisionGlobal gives the entity its permission graph node and its virtual entities, which a
+// role of its scope needs.
+func (w world) provisionGlobal(t *testing.T, id entity.RuntimeID) {
+	t.Helper()
+	tx, err := w.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	if err := graph.New().ProvisionGlobal(t.Context(), tx, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestListUnderAnswersTheRowsOfAParentTheUserMayRead(t *testing.T) {
 	pool := dbtest.New(t)
 	w := newWorld(t, pool)
@@ -396,6 +413,7 @@ func TestListUnderAnswersTheRowsOfAParentTheUserMayRead(t *testing.T) {
 	ownerID := owner.UUID()
 	personal := w.addProject(t, "personal", &ownerID)
 	w.grantIn(t, owner, personal.Runtime(), rbac.PermissionRead)
+	w.provisionGlobal(t, owner.Runtime())
 	w.grantIn(t, owner, owner.Runtime(), rbac.PermissionRead)
 	v, err := s.Create(w.admin, vfolder.CreateInput{Name: "mine-" + suffix(), ProjectID: &personal, StorageVolumeID: volumeID(vol)})
 	if err != nil {

@@ -37,7 +37,7 @@ func (s *Store) ScopedSearch(ctx context.Context, scopes []network.Scope, in net
 // of ScopedSearch, but a parent the acting user may not read has an empty page, not an error.
 // A read records no audit entry.
 func (s *Store) ListUnder(ctx context.Context, scope network.Scope, in network.SearchInput) (query.Result[network.Network], error) {
-	return pipeline.ReadUnder(ctx, s.std.Pipeline, network.ScopedSearchOperation(), []entity.RuntimeID{scope.Runtime()}, scopedRead{s: s, scopes: []network.Scope{scope}, in: in})
+	return pipeline.ReadUnder(ctx, s.std.Pipeline, pipeline.Under{Op: network.ScopedSearchOperation(), Parents: []entity.RuntimeID{scope.Runtime()}}, scopedRead{s: s, scopes: []network.Scope{scope}, in: in})
 }
 
 // scopedRead is the read of ScopedSearch.

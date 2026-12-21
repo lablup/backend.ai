@@ -12,7 +12,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/project"
 	"github.com/lablup/backend.ai/internal/domain/query"
-	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -54,20 +53,17 @@ func newDeploymentSearch() (deploymentSearch, error) {
 	}, nil
 }
 
-// SearchDeployments searches the deployments of a project. The caller needs the READ of the
-// deployments in the project. A read records no audit entry.
+// SearchDeployments searches the deployments of a project, the list field under a parent. The
+// gate is the READ of the deployments in the project, but a project in which the acting user
+// lacks it has an empty page, not an error. A read records no audit entry.
 func (s *Store) SearchDeployments(ctx context.Context, id entity.ProjectID, in deployment.SearchInput) (query.Result[deployment.Deployment], error) {
-	return pipeline.Read(ctx, s.std.Pipeline, deploymentsRead{s: s, id: id, in: in})
+	return pipeline.ReadUnder(ctx, s.std.Pipeline, pipeline.Under{Op: project.SearchDeploymentsOperation(), Parents: []entity.RuntimeID{id.Runtime()}}, deploymentsRead{s: s, id: id, in: in})
 }
 
 type deploymentsRead struct {
 	s  *Store
 	id entity.ProjectID
 	in deployment.SearchInput
-}
-
-func (r deploymentsRead) Requirement() rbac.Requirement {
-	return rbac.ScopeRequirement{Op: project.SearchDeploymentsOperation(), Scopes: []entity.RuntimeID{r.id.Runtime()}}
 }
 
 func (deploymentsRead) ReadTarget() db.ReadTarget { return db.ReadStandby }

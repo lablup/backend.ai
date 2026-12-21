@@ -314,7 +314,7 @@ func TestListUnderLeavesOutAParentTheUserMayNotRead(t *testing.T) {
 		t.Fatalf("ListUnder as a holder of READ in the project = %+v, %v, want the auto mount", res, err)
 	}
 	two := vfolderautomount.Scope{Projects: []entity.ProjectID{project}, VFolders: []entity.VFolderID{vf}}
-	if _, err := s.ListUnder(adminCtx(), two, vfolderautomount.SearchInput{}); codeOf(t, err) != "vfolder-auto-mount_search_invalid-input" {
+	if _, err := s.ListUnder(adminCtx(), two, vfolderautomount.SearchInput{}); codeOf(t, err) != "vfolder-auto-mount_search_bad-request" {
 		t.Errorf("two parents: %v, want invalid input", err)
 	}
 }

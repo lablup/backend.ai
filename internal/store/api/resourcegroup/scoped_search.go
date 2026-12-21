@@ -31,7 +31,7 @@ func (s *Store) ScopedSearch(ctx context.Context, scopes []resourcegroup.Scope, 
 // bit has an empty page, not an error. It reads from the standby when the standby replayed the
 // write positions of the request and records no audit entry.
 func (s *Store) ListUnder(ctx context.Context, scope resourcegroup.Scope, in resourcegroup.SearchInput) (query.Result[resourcegroup.ResourceGroup], error) {
-	return pipeline.ReadUnder(ctx, s.std.Pipeline, resourcegroup.ScopedSearchOperation(), []entity.RuntimeID{scope.Runtime()}, scopedSearchRead{s: s, scopes: []resourcegroup.Scope{scope}, in: in})
+	return pipeline.ReadUnder(ctx, s.std.Pipeline, pipeline.Under{Op: resourcegroup.ScopedSearchOperation(), Parents: []entity.RuntimeID{scope.Runtime()}}, scopedSearchRead{s: s, scopes: []resourcegroup.Scope{scope}, in: in})
 }
 
 // scopedSearchRead is the read of Store.ScopedSearch.

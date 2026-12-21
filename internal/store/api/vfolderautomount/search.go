@@ -67,7 +67,7 @@ func (r scopedSearchRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Grante
 // reads from the standby when the standby replayed the write positions of the request and
 // records no audit entry.
 func (s *Store) ListUnder(ctx context.Context, scope vfolderautomount.Scope, in vfolderautomount.SearchInput) (query.Result[vfolderautomount.AutoMount], error) {
-	return pipeline.ReadUnder(ctx, s.std.Pipeline, vfolderautomount.ScopedSearchOperation(), scope.Runtime(), scopedSearchRead{s: s, scope: scope, in: in})
+	return pipeline.ReadUnder(ctx, s.std.Pipeline, pipeline.Under{Op: vfolderautomount.ScopedSearchOperation(), Parents: scope.Runtime()}, scopedSearchRead{s: s, scope: scope, in: in})
 }
 
 // searchQuery turns the input into a query of the search frame.

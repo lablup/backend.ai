@@ -155,7 +155,7 @@ func WriteBulk[K comparable, T any](ctx context.Context, env Env, w BulkWriter[K
 func ReadBulk[K comparable, T any](ctx context.Context, env Env, r BulkReader[K, T]) (query.Partial[K, T], error)
 func ReadNested[I ID, T any](ctx context.Context, env Env, r NestedReader[I, T]) (query.Partial[I, T], error)
 func ReadScopeEach[I ID, T any](ctx context.Context, env Env, r ScopeEachReader[I, T]) ([]T, error)
-func ReadUnder[E any](ctx context.Context, env Env, op rbac.ScopeOp, parents []entity.RuntimeID, r UnderReader[query.Result[E]]) (query.Result[E], error)
+func ReadUnder[E any](ctx context.Context, env Env, u Under, r UnderReader[query.Result[E]]) (query.Result[E], error)
 func ReadPublic[T any](ctx context.Context, env Env, r PublicReader[T]) (T, error)
 
 type Writer[T any] interface {

@@ -17,6 +17,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/api/vfolderapi"
 	"github.com/lablup/backend.ai/internal/api/vfolderautomountapi"
+	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/project"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -46,6 +47,10 @@ func (parentProjects) Get(_ context.Context, id entity.ProjectID) (project.Proje
 
 func (parentProjects) ListUnder(context.Context, project.Scope, project.SearchInput) (query.Result[project.Project], error) {
 	return query.Result[project.Project]{Items: []project.Project{}}, nil
+}
+
+func (parentProjects) SearchDeployments(context.Context, entity.ProjectID, deployment.SearchInput) (query.Result[deployment.Deployment], error) {
+	return query.Result[deployment.Deployment]{Items: []deployment.Deployment{}}, nil
 }
 
 type parentUsers struct{ userapi.Ops }
@@ -81,6 +86,7 @@ func TestListFieldsUnderAParentAnswerAnEmptyPage(t *testing.T) {
 		"Project.autoMounts":     `query { project(id: "` + id + `") { vfolderAutoMounts { totalCount } } }`,
 		"Project.resourceGroups": `query { project(id: "` + id + `") { resourceGroups { totalCount } } }`,
 		"User.resourceGroups":    `query { user(id: "` + id + `") { resourceGroups { totalCount } } }`,
+		"Project.deployments":    `query { project(id: "` + id + `") { deployments { totalCount } } }`,
 		"Project.users":          `query { project(id: "` + id + `") { users { totalCount } } }`,
 		"Project.vfolders":       `query { project(id: "` + id + `") { vfolders { totalCount } } }`,
 		"User.autoMounts":        `query { user(id: "` + id + `") { vfolderAutoMounts { totalCount } } }`,

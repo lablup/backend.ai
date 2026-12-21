@@ -18,16 +18,22 @@ type UnderReader[T any] interface {
 	Read(ctx context.Context, tx pgx.Tx, g Granted) (T, error)
 }
 
+// Under is the gate of ReadUnder: the operation and the scope of the list.
+type Under struct {
+	Op      rbac.ScopeOp
+	Parents []entity.RuntimeID
+}
+
 // ReadUnder runs the read of a list field under one parent (a project, a user, a vfolder).
 // The gate is the bit of op in the parent as a scope, as for the scoped search of the list. A
 // parent in which the acting user lacks the bit is not an error: the answer is an empty page.
-// parents is the scope of the list and must name exactly one parent, else it is InvalidInput.
+// u.Parents is the scope of the list and must name exactly one parent, else it is InvalidInput.
 // It runs no References.
-func ReadUnder[E any](ctx context.Context, env Env, op rbac.ScopeOp, parents []entity.RuntimeID, r UnderReader[query.Result[E]]) (query.Result[E], error) {
-	if len(parents) != 1 {
-		return query.Result[E]{}, invalidInput(op.Operation, "name exactly one parent")
+func ReadUnder[E any](ctx context.Context, env Env, u Under, r UnderReader[query.Result[E]]) (query.Result[E], error) {
+	if len(u.Parents) != 1 {
+		return query.Result[E]{}, invalidInput(u.Op.Operation, "name exactly one parent")
 	}
-	lists, err := ReadScopeEach[underParent, query.Result[E]](ctx, env, underRead[E]{op: op, parent: underParent{id: parents[0]}, r: r})
+	lists, err := ReadScopeEach[underParent, query.Result[E]](ctx, env, underRead[E]{op: u.Op, parent: underParent{id: u.Parents[0]}, r: r})
 	if err != nil {
 		return query.Result[E]{}, err
 	}
