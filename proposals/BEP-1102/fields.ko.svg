@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" font-family="sans-serif" font-size="13" width="900" height="300" viewBox="0 0 900 300"><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker></defs>
+<rect width="900" height="300" fill="#fff"/>
+<rect x="20" y="30" width="260" height="70" rx="8" fill="#eaf0fd" stroke="#2f5fd0"/><text x="150" y="61" text-anchor="middle">entity 종류</text>
+<text x="150" y="79" text-anchor="middle" font-size="11">권한 타입 = entity 종류</text>
+<rect x="320" y="30" width="260" height="70" rx="8" fill="#eaf0fd" stroke="#2f5fd0"/><text x="450" y="61" text-anchor="middle">owner 있는 field</text>
+<text x="450" y="79" text-anchor="middle" font-size="11">error_log, entity_label, kernel_group: 권한 타입 없음</text>
+<rect x="620" y="30" width="260" height="70" rx="8" fill="#e8f6ee" stroke="#1f8a4c"/><text x="750" y="61" text-anchor="middle">dangling field</text>
+<text x="750" y="79" text-anchor="middle" font-size="11">audit_log, transition_history: READ</text>
+<rect x="20" y="160" width="260" height="70" rx="8" fill="#f0ecfb" stroke="#6b4fbb"/><text x="150" y="191" text-anchor="middle">entity_extension</text>
+<text x="150" y="209" text-anchor="middle" font-size="11">권한 타입 없음, superadmin</text>
+<rect x="320" y="160" width="270" height="70" rx="8" fill="#fff" stroke="#2f5fd0"/><text x="455" y="195" text-anchor="middle">owner 의 비트 또는 global READ 로 판단</text>
+<rect x="610" y="160" width="270" height="70" rx="8" fill="#e8f6ee" stroke="#1f8a4c"/><text x="745" y="191" text-anchor="middle">권한 전용 타입</text><text x="745" y="209" text-anchor="middle" font-size="11">session_metric, agent_metric, scope_admin</text>
+</svg>

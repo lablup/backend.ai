@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" font-family="sans-serif" font-size="13" width="900" height="250" viewBox="0 0 900 250"><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker></defs>
+<rect width="900" height="250" fill="#fff"/>
+<rect x="20" y="90" width="200" height="60" rx="8" fill="#eaf0fd" stroke="#2f5fd0"/><text x="120" y="120" text-anchor="middle">권한 타입 목록</text>
+<rect x="290" y="20" width="260" height="50" rx="8" fill="#eaf0fd" stroke="#2f5fd0"/><text x="420" y="45" text-anchor="middle">entityTypes</text>
+<rect x="290" y="100" width="260" height="50" rx="8" fill="#eaf0fd" stroke="#2f5fd0"/><text x="420" y="125" text-anchor="middle">entityOperationCombinations</text>
+<rect x="290" y="180" width="260" height="50" rx="8" fill="#eaf0fd" stroke="#2f5fd0"/><text x="420" y="205" text-anchor="middle">scopeEntityCombinations, permissionMatrix</text>
+<rect x="620" y="90" width="260" height="60" rx="8" fill="#e8f6ee" stroke="#1f8a4c"/><text x="750" y="116" text-anchor="middle">migration</text>
+<text x="750" y="134" text-anchor="middle" font-size="11">제거한 쌍의 row 삭제</text>
+<line x1="220" y1="120" x2="290" y2="45" stroke="#555" marker-end="url(#a)"/>
+<line x1="220" y1="120" x2="290" y2="125" stroke="#555" marker-end="url(#a)"/>
+<line x1="220" y1="120" x2="290" y2="205" stroke="#555" marker-end="url(#a)"/>
+<line x1="550" y1="125" x2="620" y2="120" stroke="#555" marker-end="url(#a)"/>
+</svg>

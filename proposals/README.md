@@ -171,6 +171,7 @@ BEP numbers start from 1000.
 | [1099](BEP-1099-v2-kubernetes-runtime.md) | v2 Kubernetes Runtime | HyeokJin Kim | Draft |
 | [1100](BEP-1100-v2-storage-proxy.md) | v2 Storage Proxy | HyeokJin Kim | Draft |
 | [1101](BEP-1101-v2-login-methods.md) | v2 Login Methods | HyeokJin Kim | Draft |
+| [1102](BEP-1102-v2-permission-model.md) | v2 Permission Model | HyeokJin Kim | Draft |
 | _next_ | _(reserve your number here)_ | | |
 
 ## File Structure
