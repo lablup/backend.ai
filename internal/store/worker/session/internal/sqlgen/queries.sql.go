@@ -1744,8 +1744,7 @@ SELECT EXISTS (SELECT 1 FROM project_resource_group_relations prr WHERE prr.proj
    AND EXISTS (SELECT 1 FROM domain_resource_group_relations drr WHERE drr.domain_id = $3 AND drr.resource_group_id = $2)
    AND EXISTS (SELECT 1 FROM entity_memberships em
                JOIN virtual_entities pn ON pn.id = em.virtual_entity_id AND pn.entity_type = 'project' AND pn.entity_id = $1
-               JOIN virtual_entities un ON un.id = em.member_entity_id AND un.entity_type = 'user' AND un.entity_id = $4
-               WHERE NOT em.capped)
+               JOIN virtual_entities un ON un.id = em.member_entity_id AND un.entity_type = 'user' AND un.entity_id = $4)
    AND EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = $2 AND rg.is_active) AS usable
 `
 

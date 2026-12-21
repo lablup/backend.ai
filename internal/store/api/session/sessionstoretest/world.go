@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
@@ -95,7 +96,10 @@ func New(t *testing.T, pool *pgxpool.Pool) *World {
 	if err := graph.New().ProvisionIn(t.Context(), tx, project, []entity.RuntimeID{domain}); err != nil {
 		t.Fatal(err)
 	}
-	if err := graph.New().ProvisionIn(t.Context(), tx, entity.RuntimeID{Type: entity.UserKind{}.Type(), UUID: w.User}, []entity.RuntimeID{domain, project}); err != nil {
+	if err := graph.New().ProvisionIn(t.Context(), tx, entity.RuntimeID{Type: entity.UserKind{}.Type(), UUID: w.User}, []entity.RuntimeID{domain}); err != nil {
+		t.Fatal(err)
+	}
+	if err := graph.New().ResetShare(t.Context(), tx, graph.Link{Scope: project, Entity: entity.RuntimeID{Type: entity.UserKind{}.Type(), UUID: w.User}}, rbac.PermissionRead); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(t.Context()); err != nil {

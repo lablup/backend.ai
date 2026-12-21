@@ -294,11 +294,11 @@ func (f *Fixture) Relate(scope entity.RuntimeID, group entity.ResourceGroupID) {
 	f.exec(`INSERT INTO `+table[0]+` (`+table[1]+`, resource_group_id) VALUES (@scope, @group)`, named{"scope": scope.UUID, "group": group.UUID()})
 }
 
-// Member makes the user a member of the project.
+// Member enrols the user in the project as production does: a share capped to the READ.
 func (f *Fixture) Member(user entity.UserID, project entity.ProjectID) {
 	f.T.Helper()
 	err := pgx.BeginFunc(f.T.Context(), f.Pool, func(tx pgx.Tx) error {
-		return graph.New().AddMembership(f.T.Context(), tx, []entity.RuntimeID{project.Runtime()}, []entity.RuntimeID{user.Runtime()})
+		return graph.New().ResetShare(f.T.Context(), tx, graph.Link{Scope: project.Runtime(), Entity: user.Runtime()}, rbac.PermissionRead)
 	})
 	if err != nil {
 		f.T.Fatal(err)

@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	workersession "github.com/lablup/backend.ai/internal/store/worker/session"
@@ -72,7 +73,7 @@ func newReplicaWorld(t *testing.T) *replicaWorld {
 				return err
 			}
 		}
-		return graph.New().AddMembership(t.Context(), tx, []entity.RuntimeID{{Type: entity.ProjectKind{}.Type(), UUID: e.Project}}, []entity.RuntimeID{{Type: entity.UserKind{}.Type(), UUID: e.User}})
+		return graph.New().ResetShare(t.Context(), tx, graph.Link{Scope: entity.RuntimeID{Type: entity.ProjectKind{}.Type(), UUID: e.Project}, Entity: entity.RuntimeID{Type: entity.UserKind{}.Type(), UUID: e.User}}, rbac.PermissionRead)
 	})
 	if err != nil {
 		t.Fatal(err)

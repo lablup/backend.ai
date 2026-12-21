@@ -16,9 +16,8 @@ func (e *env) provision(t *testing.T) {
 	t.Helper()
 	user := entity.RuntimeID{Type: entity.UserKind{}.Type(), UUID: e.User}
 	domain := entity.RuntimeID{Type: entity.DomainKind{}.Type(), UUID: e.Domain}
-	project := entity.RuntimeID{Type: entity.ProjectKind{}.Type(), UUID: e.Project}
 	if err := pgx.BeginFunc(t.Context(), e.Pool, func(tx pgx.Tx) error {
-		return graph.New().ProvisionIn(t.Context(), tx, user, []entity.RuntimeID{domain, project})
+		return graph.New().ProvisionIn(t.Context(), tx, user, []entity.RuntimeID{domain})
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -177,11 +176,18 @@ func TestCreateOfAMemberWithNoUserResourceGroupLinkSucceeds(t *testing.T) {
 	}
 }
 
-// The owner of a create on behalf of another user must be a member of the project.
+// The owner of a create on behalf of another user must be a member of the project: a user of the
+// domain who is not a member is refused.
 func TestCreateOnBehalfOfAUserWhoIsNotAMemberIsRefused(t *testing.T) {
 	e := newEnvWithDriver(t, "kubernetes")
 	e.provision(t)
 	owner := entity.NewID[entity.UserKind](e.NewUser(t))
+	domain := entity.RuntimeID{Type: entity.DomainKind{}.Type(), UUID: e.Domain}
+	if err := pgx.BeginFunc(t.Context(), e.Pool, func(tx pgx.Tx) error {
+		return graph.New().ProvisionIn(t.Context(), tx, owner.Runtime(), []entity.RuntimeID{domain})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	image := entity.NewID[entity.ImageKind](e.Image)
 	name := "outsider"
 	_, err := e.store.Create(e.admin, session.CreateInput{
