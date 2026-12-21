@@ -164,7 +164,7 @@ func (profileScanner) Scan(r search.Row) (schedulingprofile.Profile, error) {
 	)
 	if err := r.Scan(&p.ID, &p.Name, &p.Scheduler, &schedulerSettings, &p.AgentSelector, &selectorConfig,
 		&p.PendingTimeoutSeconds, &p.AllowFractionalResourceFragmentation, &tier, &priority, &p.DefaultIsPreemptible,
-		&agentPolicy, &handler, &depPolicy, &timeout, &statuses, &p.Preemption.Enabled, &order, &mode,
+		&agentPolicy, &p.CudaShareUnitMemory, &handler, &depPolicy, &timeout, &statuses, &p.Preemption.Enabled, &order, &mode,
 		&p.Preemption.MinRuntimeSeconds, &victim, &halfLife, &lookback, &weight, &p.CreatedAt, &p.UpdatedAt); err != nil {
 		return schedulingprofile.Profile{}, err
 	}
