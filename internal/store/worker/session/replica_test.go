@@ -317,6 +317,23 @@ func TestReplicaSessionRefusals(t *testing.T) {
 	}
 }
 
+// A new install has cpu and mem as required slots (migration 0072): a request that leaves one out
+// is refused, and one that asks both is made.
+func TestReplicaSessionRequiresCPUAndMemoryAsOnAnInstall(t *testing.T) {
+	w := newReplicaWorld(t)
+	if _, err := w.e.Pool.Exec(t.Context(), `UPDATE resource_slot_types SET required = true WHERE slot_name IN ('cpu', 'mem')`); err != nil {
+		t.Fatal(err)
+	}
+	noMem := w.replica()
+	noMem.Resources = []deployment.Slot{slotOf(w.e.Slot, "1")}
+	if res := w.create(t, noMem); !strings.Contains(res.Rejected, "does not request the required slot mem") {
+		t.Fatalf("a request without mem: rejected = %q, want the required slot mem named", res.Rejected)
+	}
+	if res := w.create(t, w.replica()); res.Rejected != "" {
+		t.Fatalf("a request of cpu and mem: rejected = %q, want it made", res.Rejected)
+	}
+}
+
 // The termination of a session writes desired_state terminated and the history row once; a force
 // sets force_requested_at; a session that ended is left as it is.
 func TestReplicaSessionTerminate(t *testing.T) {

@@ -152,7 +152,7 @@ func TestSeedCommandAppliesTheRolePresetsAndRunsAgainUnchanged(t *testing.T) {
 	if count(`SELECT count(*) FROM role_presets`) != presets || count(`SELECT count(*) FROM role_permission_presets`) != perms {
 		t.Fatal("a second run changed the rows")
 	}
-	// A rank that differs from the file is made equal to it.
+	// A rank an operator changed stays.
 	if _, err := pool.Exec(t.Context(), `UPDATE app_config_allow_list SET rank = 999 WHERE scope_type = 'user'`); err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +160,7 @@ func TestSeedCommandAppliesTheRolePresetsAndRunsAgainUnchanged(t *testing.T) {
 	if code := runSeed(t.Context(), args, seedProcess{getenv: noEnv, stdout: &out, stderr: &errOut}); code != 0 {
 		t.Fatalf("third run = %d: %s", code, errOut.String())
 	}
-	if !strings.Contains(out.String(), "app_config_allow_list userConfig/user: updated") || count(`SELECT count(*) FROM app_config_allow_list WHERE rank = 999`) != 0 {
+	if !strings.Contains(out.String(), "app_config_allow_list userConfig/user: unchanged") || count(`SELECT count(*) FROM app_config_allow_list WHERE rank = 999`) != 1 {
 		t.Fatalf("third run = %q", out.String())
 	}
 }

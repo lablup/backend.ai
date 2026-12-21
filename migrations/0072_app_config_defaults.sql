@@ -4,6 +4,7 @@
 -- the self own and govern rows, and the scopes it is created in (a definition in global, a slot
 -- type in global and public, as 0063 makes them). A row that exists keeps its values.
 -- The allow list of the definitions is an operator's value and comes with `manager seed apply`.
+-- This file is the source of the three definitions; their seed file only repeats them.
 
 -- +goose Up
 
@@ -11,6 +12,8 @@ INSERT INTO public.app_config_definitions (name)
 VALUES ('userConfig'), ('domainConfig'), ('publicConfigByDomain')
 ON CONFLICT DO NOTHING;
 
+-- A cpu or mem row that exists is kept as it is, also when it is disabled or in decimal units: it
+-- was made on purpose or by an earlier migration from a name, and this file does not change it.
 INSERT INTO public.resource_slot_types (id, slot_name, slot_type, required, enabled, display_name, description, display_unit, display_icon, number_format_binary, number_format_round_length, rank)
 VALUES
     ('eff6619c-a85c-40f4-ae59-608b0f683b4f', 'cpu', 'count', true, true, 'CPU', 'CPU', 'Core', 'cpu', false, 0, 100),

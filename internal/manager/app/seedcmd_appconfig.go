@@ -206,11 +206,8 @@ func applyAppConfigSeeds(ctx context.Context, pools *db.Pools, seeds appConfigSe
 			return fmt.Errorf("%s %s/%s: %w", appConfigAllowListSeedKind, in.DefinitionName, in.ScopeType, err)
 		}
 		outcome := "unchanged"
-		switch {
-		case res.Created:
+		if res.Created {
 			outcome = "created"
-		case res.Changed:
-			outcome = "updated"
 		}
 		_, _ = fmt.Fprintf(stdout, "%s %s/%s: %s\n", appConfigAllowListSeedKind, in.DefinitionName, in.ScopeType, outcome)
 	}

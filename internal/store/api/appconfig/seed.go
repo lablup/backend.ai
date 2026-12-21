@@ -14,7 +14,8 @@ import (
 )
 
 // Seed makes the definition of a seed file: it creates the definition of in.Name with its node in
-// the global scope, and leaves one that exists as it is. It runs as the worker
+// the global scope, and leaves one that exists as it is. The migration 0072 makes the three
+// definitions of the WebUI first, so on an install this finds them. It runs as the worker
 // (pipeline.WriteAsWorker): no acting user, gate decision or audit entry. A second run changes
 // nothing.
 func (s *DefinitionStore) Seed(ctx context.Context, in appconfig.DefinitionCreateInput) (appconfig.DefinitionSeedResult, error) {
@@ -49,9 +50,9 @@ func (w definitionSeed) Write(ctx context.Context, tx pgx.Tx) (appconfig.Definit
 }
 
 // Seed makes the item of a seed file: it creates the item of the definition and scope type with
-// its node in the global scope, or makes the rank of the one that exists equal to the file. The
-// definition of the name must exist. It runs as the worker (pipeline.WriteAsWorker). A second
-// run changes nothing.
+// its node in the global scope, and leaves one that exists as it is, so a rank an operator
+// changed stays. The definition of the name must exist. It runs as the worker
+// (pipeline.WriteAsWorker). A second run changes nothing.
 func (s *AllowListStore) Seed(ctx context.Context, in appconfig.AllowListItemSeedInput) (appconfig.AllowListItemSeedResult, error) {
 	return pipeline.WriteAsWorker(ctx, s.std.Pipeline, allowListSeed{s: s, in: in})
 }
@@ -88,15 +89,7 @@ func (w allowListSeed) Write(ctx context.Context, tx pgx.Tx) (appconfig.AllowLis
 		if err != nil {
 			return appconfig.AllowListItemSeedResult{}, err
 		}
-		return appconfig.AllowListItemSeedResult{Item: it, Created: true, Changed: true}, nil
+		return appconfig.AllowListItemSeedResult{Item: it, Created: true}, nil
 	}
-	item := toAllowListItem(sqlgen.GetAppConfigAllowListItemRow(cur))
-	if item.Rank == w.in.Rank {
-		return appconfig.AllowListItemSeedResult{Item: item}, nil
-	}
-	got, err := w.s.q.UpdateAppConfigAllowListItem(ctx, tx, sqlgen.UpdateAppConfigAllowListItemParams{ID: item.ID, Rank: w.in.Rank})
-	if err != nil {
-		return appconfig.AllowListItemSeedResult{}, db.TranslateError(err, appconfig.AllowListItemType(), errcode.Update)
-	}
-	return appconfig.AllowListItemSeedResult{Item: toAllowListItem(sqlgen.GetAppConfigAllowListItemRow(got)), Changed: true}, nil
+	return appconfig.AllowListItemSeedResult{Item: toAllowListItem(sqlgen.GetAppConfigAllowListItemRow(cur))}, nil
 }

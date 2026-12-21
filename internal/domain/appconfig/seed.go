@@ -32,10 +32,9 @@ func (in AllowListItemSeedInput) Validate() error {
 	return AllowListItemCreateInput{ScopeType: in.ScopeType}.Validate()
 }
 
-// AllowListItemSeedResult is the answer of a seed of one item: the item after the seed, and
-// whether the seed made it or changed its rank. An item that equals the seed is neither.
+// AllowListItemSeedResult is the answer of a seed of one item: the item, and whether the seed
+// made it. An item that exists is not changed.
 type AllowListItemSeedResult struct {
 	Item    AllowListItem
 	Created bool
-	Changed bool
 }

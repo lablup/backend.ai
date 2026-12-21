@@ -82,7 +82,6 @@ Five files (`*_users_projects.sql`, `*_roles_permissions.sql`, `*_login_sessions
 - `roles.status` becomes `state` and `user_roles` becomes `role_user_relations` with the key `(user_id, role_id)`. A `role_permission_presets` row holds one bit. The roles and the presets that read `session` or `agent` also read `session_metric` or `agent_metric`.
 - `login_sessions` holds the hash of the token. The rows of main are deleted. `login_history.domain_name` becomes `domain_id`.
 - `app_config_allow_list` and `app_config_fragments` refer to `app_config_definitions` by `definition_id`. `config` is `settings`.
-- `*_app_config_defaults.sql` installs the definitions `userConfig`, `domainConfig` and `publicConfigByDomain` and the slot types `cpu` and `mem` (binary display) with `ON CONFLICT DO NOTHING`, with the node and edges a row created through the API has. The allow list is an operator's value and comes with `manager seed apply`. The DB tests start from these rows: a test that adds a slot type `cpu` or `mem` or a definition of those names uses `ON CONFLICT DO NOTHING` or reads the id.
 - `audit_logs.triggered_by` is a uuid (a value that is not a UUID becomes NULL). `error_logs."user"` is `user_id`. `event_logs` is dropped. `notification_channels.config` becomes `settings` and `secret` (a plaintext JSON that the secret re-encryption encrypts later). `notification_deliveries` is new.
 - A value a conversion cannot map raises an exception with the ids. A row that has no target (a label with no entity node, a rule with no channel, a fragment with no owner scope) is deleted and the count is a `NOTICE`. A column dropped with values (`users.status_info`, `audit_logs.lookup_kind` and `lookup_key`, `error_logs.is_read`) reports the count of rows that held a value in a `NOTICE`.
 - The columns the policy and registry areas read (`resource_policy`, `sudo_session_enabled`, `container_gids`, `total_resource_slots`, `container_registry`, `allowed_vfolder_hosts`) and `keypairs` stay. The tests are in `internal/store/common/migrate/user_area_test.go`.
@@ -174,3 +173,7 @@ The SQL rules (no `SELECT *`, no `INSERT` without a column list, no `COPY`) and 
 ## Why the SQL rules
 
 A first-install database (`0001_initial_schema.sql`) and an existing database upgraded with alembic differ in column order in 5 tables (schema comparison on 2026-11-26). They also differ in constraints and indexes: `0012_align_alembic_names.sql` aligns the ones found by reading the alembic revisions. The types, nullability and defaults of the columns were not compared.
+
+## Seed rows
+
+- `*_app_config_defaults.sql` installs the definitions `userConfig`, `domainConfig` and `publicConfigByDomain` and the slot types `cpu` and `mem` (binary display) with `ON CONFLICT DO NOTHING`, with the node and edges a row created through the API has. The allow list is an operator's value and comes with `manager seed apply`. The two slot types are required, so a session or replica that leaves out cpu or mem is rejected. The DB tests start from these rows: a test that adds a slot type `cpu` or `mem` or a definition of those names uses `ON CONFLICT DO NOTHING` or reads the id.

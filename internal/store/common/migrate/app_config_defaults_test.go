@@ -3,7 +3,11 @@ package migrate_test
 import (
 	"database/sql"
 	"io/fs"
+	"os"
+	"strconv"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
 
 	"github.com/lablup/backend.ai/migrations"
 )
@@ -118,3 +122,68 @@ func TestAppConfigDefaultsStatementsAreIdempotent(t *testing.T) {
 		t.Fatalf("after the second run %s, before %s", after, before)
 	}
 }
+
+type slotTypeSeedFile struct {
+	Items []struct {
+		UUID         string `yaml:"uuid"`
+		SlotName     string `yaml:"slot_name"`
+		SlotType     string `yaml:"slot_type"`
+		Required     bool   `yaml:"required"`
+		DisplayName  string `yaml:"display_name"`
+		Description  string `yaml:"description"`
+		DisplayUnit  string `yaml:"display_unit"`
+		DisplayIcon  string `yaml:"display_icon"`
+		NumberFormat struct {
+			Binary      bool `yaml:"binary"`
+			RoundLength int  `yaml:"round_length"`
+		} `yaml:"number_format"`
+		Rank int `yaml:"rank"`
+	} `yaml:"items"`
+}
+
+// The cpu and mem rows of 0072 equal the items of seeds/manager/resource_slot_type.
+func TestAppConfigDefaultsSlotTypesEqualTheSeedFile(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile("../../../../seeds/manager/resource_slot_type/defaults.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file slotTypeSeedFile
+	if err := yaml.Unmarshal(data, &file); err != nil {
+		t.Fatal(err)
+	}
+	db := openThrough(t, appConfigDefaultsStep)
+	checked := 0
+	for _, it := range file.Items {
+		if it.SlotName != "cpu" && it.SlotName != "mem" {
+			continue
+		}
+		checked++
+		want := []string{it.UUID, it.SlotName, it.SlotType, fmtBool(it.Required), it.DisplayName, it.Description, it.DisplayUnit, it.DisplayIcon,
+			fmtBool(it.NumberFormat.Binary), itoa(it.NumberFormat.RoundLength), itoa(it.Rank)}
+		var got [11]string
+		err := db.QueryRowContext(t.Context(), `SELECT id::text, slot_name, slot_type, required::text, display_name, description, display_unit, display_icon,
+			number_format_binary::text, number_format_round_length::text, rank::text FROM public.resource_slot_types WHERE slot_name = $1`, it.SlotName).
+			Scan(&got[0], &got[1], &got[2], &got[3], &got[4], &got[5], &got[6], &got[7], &got[8], &got[9], &got[10])
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Errorf("%s column %d: migration %q, seed file %q", it.SlotName, i, got[i], want[i])
+			}
+		}
+	}
+	if checked != 2 {
+		t.Fatalf("the seed file has %d of cpu and mem, want 2", checked)
+	}
+}
+
+func fmtBool(b bool) string {
+	if b {
+		return "true"
+	}
+	return "false"
+}
+
+func itoa(n int) string { return strconv.Itoa(n) }
