@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/permission"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -81,15 +82,26 @@ func readDeclared(t *testing.T) declared {
 			if !ok || fn.Recv == nil || len(fn.Recv.List) != 1 {
 				continue
 			}
+			if fn.Name.Name != "Type" && fn.Name.Name != "FieldType" && fn.Name.Name != "Dangling" {
+				continue
+			}
 			recv, ok := fn.Recv.List[0].Type.(*ast.Ident)
 			if !ok {
+				// The generic ID[K] has a Type and a FieldType method; nothing else may
+				// have a pointer receiver.
+				if _, generic := fn.Recv.List[0].Type.(*ast.IndexExpr); generic {
+					continue
+				}
+				t.Fatalf("%s: %s has a receiver that is not a plain kind type", fset.Position(fn.Pos()), fn.Name.Name)
+			}
+			if !strings.HasSuffix(recv.Name, "Kind") {
 				continue
 			}
 			switch fn.Name.Name {
 			case "Type":
-				d.entities = append(d.entities, returned(t, fn))
+				d.entities = append(d.entities, returned(t, fset, fn))
 			case "FieldType":
-				d.fields[recv.Name] = returned(t, fn)
+				d.fields[recv.Name] = returned(t, fset, fn)
 			case "Dangling":
 				dangling = append(dangling, recv.Name)
 			}
@@ -104,15 +116,19 @@ func readDeclared(t *testing.T) declared {
 }
 
 // returned is the string literal a Type or FieldType method returns.
-func returned(t *testing.T, fn *ast.FuncDecl) string {
+func returned(t *testing.T, fset *token.FileSet, fn *ast.FuncDecl) string {
 	t.Helper()
+	where := fset.Position(fn.Pos())
+	if fn.Body == nil || len(fn.Body.List) != 1 {
+		t.Fatalf("%s: %s does not have a single return statement", where, fn.Name.Name)
+	}
 	ret, ok := fn.Body.List[0].(*ast.ReturnStmt)
 	if !ok || len(ret.Results) != 1 {
-		t.Fatalf("%s does not return one value", fn.Name.Name)
+		t.Fatalf("%s: %s does not return one value", where, fn.Name.Name)
 	}
 	lit, ok := ret.Results[0].(*ast.BasicLit)
 	if !ok {
-		t.Fatalf("%s does not return a string literal", fn.Name.Name)
+		t.Fatalf("%s: %s does not return a string literal", where, fn.Name.Name)
 	}
 	s, err := strconv.Unquote(lit.Value)
 	if err != nil {
@@ -124,7 +140,8 @@ func returned(t *testing.T, fn *ast.FuncDecl) string {
 func TestEntityTypesAreTheDeclaredEntityKinds(t *testing.T) {
 	d := readDeclared(t)
 	// storage_backend_type is declared and no permission names it.
-	want := slices.DeleteFunc(slices.Clone(d.entities), func(s string) bool { return s == "storage_backend_type" })
+	unnamed := string(entity.StorageBackendTypeKind{}.Type())
+	want := slices.DeleteFunc(slices.Clone(d.entities), func(s string) bool { return s == unnamed })
 	if got := permission.EntityTypes(); !slices.Equal(got, want) {
 		t.Errorf("entity types differ from the declared kinds\n got  %v\n want %v", got, want)
 	}

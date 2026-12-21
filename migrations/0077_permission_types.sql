@@ -6,10 +6,20 @@
 
 -- +goose Up
 
-DELETE FROM public.permissions
-WHERE entity_type IN ('error_log', 'entity_label', 'kernel_group', 'entity_extension')
-   OR (entity_type IN ('audit_log', 'transition_history') AND permission <> 1);
+-- A role and a preset that lose a row get a new `updated_at`, as every change of the permission
+-- list does.
+WITH removed AS (
+    DELETE FROM public.permissions
+    WHERE entity_type IN ('error_log', 'entity_label', 'kernel_group', 'entity_extension')
+       OR (entity_type IN ('audit_log', 'transition_history') AND permission <> 1)
+    RETURNING role_id
+)
+UPDATE public.roles SET updated_at = now() WHERE id IN (SELECT role_id FROM removed);
 
-DELETE FROM public.role_permission_presets
-WHERE entity_type IN ('error_log', 'entity_label', 'kernel_group', 'entity_extension')
-   OR (entity_type IN ('audit_log', 'transition_history') AND permission <> 1);
+WITH removed AS (
+    DELETE FROM public.role_permission_presets
+    WHERE entity_type IN ('error_log', 'entity_label', 'kernel_group', 'entity_extension')
+       OR (entity_type IN ('audit_log', 'transition_history') AND permission <> 1)
+    RETURNING role_preset_id
+)
+UPDATE public.role_presets SET updated_at = now() WHERE id IN (SELECT role_preset_id FROM removed);

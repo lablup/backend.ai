@@ -6,22 +6,21 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
 
-// EntityType is the entity type of the operations below. It has no node in the permission
-// graph and no role holds a bit on it, so only a superadmin passes the global decision of an
-// enable and a disable.
+// EntityType is the entity type of the operations below. It is not a permission type (BEP-1102):
+// it has no node in the permission graph and no role holds a bit on it.
 const EntityType entity.Type = "entity_extension"
 
-// The operations on the enabled state of the entity extensions of every kind. All are global:
-// they need no id and are decided on the global singleton.
+// The operations on the enabled state of the entity extensions of every kind need no id. An
+// enable and a disable are superadmin operations and the list is a global operation.
 
-// EnableOperation is the enable of an entity extension.
-func EnableOperation() rbac.GlobalOp {
-	return rbac.GlobalOp{Operation: operation(rbac.PermissionUpdate, "enable_entity_extension", errcode.Update)}
+// EnableOperation is the enable of an entity extension: a superadmin only.
+func EnableOperation() rbac.SuperadminOp {
+	return rbac.SuperadminOp{Operation: operation(rbac.PermissionUpdate, "enable_entity_extension", errcode.Update)}
 }
 
-// DisableOperation is the disable of an entity extension.
-func DisableOperation() rbac.GlobalOp {
-	return rbac.GlobalOp{Operation: operation(rbac.PermissionUpdate, "disable_entity_extension", errcode.Update)}
+// DisableOperation is the disable of an entity extension: a superadmin only.
+func DisableOperation() rbac.SuperadminOp {
+	return rbac.SuperadminOp{Operation: operation(rbac.PermissionUpdate, "disable_entity_extension", errcode.Update)}
 }
 
 // ListAllOperation is the list that shows the disabled entity extensions too. A superadmin

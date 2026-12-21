@@ -142,16 +142,16 @@ type switched struct {
 	changed bool
 }
 
-// switchWrite is the write of one state, a global operation.
+// switchWrite is the write of one state, a superadmin operation.
 type switchWrite struct {
 	s       *Store
-	op      rbac.GlobalOp
+	op      rbac.SuperadminOp
 	kind    entityext.Kind
 	name    entityext.Name
 	enabled bool
 }
 
-func (w switchWrite) Requirement() rbac.Requirement { return rbac.GlobalRequirement{Op: w.op} }
+func (w switchWrite) Requirement() rbac.Requirement { return rbac.SuperadminRequirement{Op: w.op} }
 
 // maxDetail bounds the name of a request in the audit description: the name is input.
 const maxDetail = 140

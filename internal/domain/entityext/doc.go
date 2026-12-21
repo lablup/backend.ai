@@ -17,7 +17,8 @@
 //     or boolean, at most MaxQueryKeys). Registry.CheckQuery accepts a condition on declared
 //     keys only.
 //   - The operations of the enabled state (EnableOperation, DisableOperation,
-//     ListAllOperation) are global and decided on the entity type EntityType.
+//     ListAllOperation) are decided on the entity type EntityType: the enable and the disable
+//     are superadmin operations and the list is a global operation.
 //
 // A disabled entity extension is left out of Registry.List(false), a write with one is invalid
 // input (Registry.CheckChange), and an entity extension that cannot be disabled
