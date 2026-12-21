@@ -104,11 +104,16 @@ func TestHeldPermissionsFollowTheScopesAboveAndSkipADeletedRole(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO role_user_relations (role_id, user_id) VALUES ($1, $2)`, role, user); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := pool.Exec(ctx, `INSERT INTO permissions (role_id, entity_type, permission) VALUES ($1, 'scope_admin', $2)`, role, int16(rbac.PermissionUpdate)); err != nil {
+		t.Fatal(err)
+	}
 	actor := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](user), Role: rbac.User}
 	asks := []permission.HeldQuery{
 		{ScopeType: d.Runtime().Type, ScopeID: domain, EntityType: "session"},
 		{ScopeType: project.Runtime().Type, ScopeID: project.UUID(), EntityType: "session"},
 		{ScopeType: project.Runtime().Type, ScopeID: project.UUID(), EntityType: "vfolder"},
+		{ScopeType: d.Runtime().Type, ScopeID: domain, EntityType: permission.ScopeAdmin},
+		{ScopeType: project.Runtime().Type, ScopeID: project.UUID(), EntityType: permission.ScopeAdmin},
 	}
 	got, err := permissionstore.HeldOf(ctx, s, pool, permissionstore.HeldAs{Actor: actor, Queries: asks})
 	if err != nil {
@@ -117,6 +122,11 @@ func TestHeldPermissionsFollowTheScopesAboveAndSkipADeletedRole(t *testing.T) {
 	if len(got[0].Bits) != 1 || len(got[1].Bits) != 1 || len(got[2].Bits) != 0 {
 		t.Fatalf("held = %+v, want READ of the session in the domain and in its project, nothing of the vfolder", got)
 	}
+	// scope_admin comes from the role owned by the scope itself: the domain role is not the
+	// administrator of the project below.
+	if len(got[3].Bits) != 1 || got[3].Bits[0] != rbac.PermissionUpdate || len(got[4].Bits) != 0 {
+		t.Fatalf("held scope_admin = %+v, want UPDATE in the domain and nothing in its project", got[3:])
+	}
 	if _, err := pool.Exec(ctx, `UPDATE roles SET state = 'deleted', deleted_at = now() WHERE id = $1`, role); err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +134,7 @@ func TestHeldPermissionsFollowTheScopesAboveAndSkipADeletedRole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got[0].Bits)+len(got[1].Bits) != 0 {
+	if len(got[0].Bits)+len(got[1].Bits)+len(got[3].Bits) != 0 {
 		t.Fatalf("held with a deleted role = %+v, want nothing", got)
 	}
 }
@@ -135,6 +145,7 @@ func TestHeldPermissionsOfASuperadminAndAMonitorFollowTheGate(t *testing.T) {
 	pool := dbtest.New(t)
 	s := newStore(t, pool)
 	ask := []permission.HeldQuery{{ScopeType: entity.DomainKind{}.Type(), ScopeID: uuid.Must(uuid.NewV7()), EntityType: "session"}}
+	scopeAdmin := []permission.HeldQuery{{ScopeType: entity.DomainKind{}.Type(), ScopeID: uuid.Must(uuid.NewV7()), EntityType: permission.ScopeAdmin}}
 	for _, c := range []struct {
 		role rbac.SystemRole
 		want int
@@ -146,6 +157,13 @@ func TestHeldPermissionsOfASuperadminAndAMonitorFollowTheGate(t *testing.T) {
 		}
 		if len(got[0].Bits) != c.want {
 			t.Errorf("role %d holds %v, want %d operations", c.role, got[0].Bits, c.want)
+		}
+		got, err = permissionstore.HeldOf(t.Context(), s, pool, permissionstore.HeldAs{Actor: actor, Queries: scopeAdmin})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got[0].Bits) != 0 {
+			t.Errorf("role %d holds %v of scope_admin, want none without a role of the scope", c.role, got[0].Bits)
 		}
 	}
 }

@@ -40,6 +40,7 @@ items:
       role_preset:                      []
       runtime_variant:                  []
       runtime_variant_preset:           []
+      scope_admin:                      [update]
       session:                          [read, update, create, soft_delete, hard_delete]
       session_metric:                   [read]
       session_group:                    [read, update, create, soft_delete, hard_delete]

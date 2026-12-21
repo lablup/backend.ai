@@ -183,3 +183,4 @@ A first-install database (`0001_initial_schema.sql`) and an existing database up
 ## Permission types
 
 - `*_permission_types.sql` (BEP-1102) deletes the `permissions` and `role_permission_presets` rows of the pairs that left the permission matrix: every bit of `error_log`, `entity_label`, `kernel_group` and `entity_extension`, and the bits other than READ of `audit_log` and `transition_history`. It changes no schema and is the same on an empty database.
+- `*_scope_admin.sql` (BEP-1102) deletes the `scope_admin` rows that are not UPDATE or that sit in a role or preset of a scope other than a domain or a project, then adds `scope_admin` UPDATE to the presets `domain_admin` and `project_admin` (scope id NULL) and to the roles made from them. It must apply before the file that grants `domain_admin` to admin users.

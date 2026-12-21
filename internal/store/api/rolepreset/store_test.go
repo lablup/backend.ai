@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/permission"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
@@ -430,5 +431,32 @@ func TestListPermissionsKeepsThePresetIDOfTheFilter(t *testing.T) {
 	}
 	if n := list(other.ID); n != 0 {
 		t.Errorf("the id of another preset = %d permissions, want 0", n)
+	}
+}
+
+// scope_admin is held by a role of a domain or a project: a preset of another scope type takes it
+// as neither a create, an add nor a replace.
+func TestScopeAdminIsInvalidInAPresetOfAUserScope(t *testing.T) {
+	e := newEnv(t)
+	item := rolepreset.PermissionItem{EntityType: permission.ScopeAdmin, Bit: rbac.PermissionUpdate}
+	if _, err := e.presets.Create(e.admin, rolepreset.CreateInput{Name: "u-" + suffix(), ScopeType: entity.UserKind{}.Type(), Permissions: []rolepreset.PermissionItem{item}}); !errors.Is(err, errcode.InvalidInput) {
+		t.Fatalf("create: %v, want invalid input", err)
+	}
+	user, err := e.presets.Create(e.admin, rolepreset.CreateInput{Name: "u-" + suffix(), ScopeType: entity.UserKind{}.Type()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.presets.AddPermissions(e.admin, user.ID, []rolepreset.PermissionItem{item}); !errors.Is(err, errcode.InvalidInput) {
+		t.Fatalf("add: %v, want invalid input", err)
+	}
+	if _, err := e.presets.ReplacePermissions(e.admin, user.ID, []rolepreset.PermissionItem{item}, nil); !errors.Is(err, errcode.InvalidInput) {
+		t.Fatalf("replace: %v, want invalid input", err)
+	}
+	domain, err := e.presets.Create(e.admin, rolepreset.CreateInput{Name: "d-" + suffix(), ScopeType: entity.DomainKind{}.Type()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res, err := e.presets.AddPermissions(e.admin, domain.ID, []rolepreset.PermissionItem{item}); err != nil || len(res.Successes) != 1 {
+		t.Fatalf("add to a domain preset = %+v, %v", res, err)
 	}
 }

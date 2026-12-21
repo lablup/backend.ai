@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/patch"
@@ -172,6 +173,9 @@ func ValidateSeed(in rolepreset.CreateInput) error {
 		if err := permission.ValidateItems(errcode.Create, toItems(list), 0); err != nil {
 			return err
 		}
+	}
+	if err := permission.CheckScope(errcode.Create, entity.Type(in.ScopeType), toItems(items)); err != nil {
+		return err
 	}
 	return nil
 }

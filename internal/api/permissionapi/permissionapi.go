@@ -96,7 +96,9 @@ func ScopeEntityCombinations() []ScopeEntity {
 	var out []ScopeEntity
 	for _, s := range permission.ScopeTypes() {
 		for _, t := range permission.PermissionTypes() {
-			out = append(out, ScopeEntity{ScopeType: string(s), EntityType: t})
+			if permission.AllowedIn(s, t) {
+				out = append(out, ScopeEntity{ScopeType: string(s), EntityType: t})
+			}
 		}
 	}
 	return out
@@ -133,6 +135,9 @@ func Matrix() []MatrixRow {
 	var out []MatrixRow
 	for _, s := range permission.ScopeTypes() {
 		for _, t := range permission.PermissionTypes() {
+			if !permission.AllowedIn(s, t) {
+				continue
+			}
 			row := MatrixRow{ScopeType: string(s), EntityType: t}
 			for _, b := range permission.Bits() {
 				if permission.Allowed(t, b) {

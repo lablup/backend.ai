@@ -28,6 +28,17 @@ func ValidateItem(op errcode.Operation, it Item) error {
 	return nil
 }
 
+// CheckScope is the invalid input of a permission type the role of the scope type may not hold:
+// `scope_admin` in a role that is not owned by a domain or a project.
+func CheckScope(op errcode.Operation, scopeType entity.Type, items []Item) error {
+	for _, it := range items {
+		if !AllowedIn(scopeType, it.EntityType) {
+			return invalid(op, fmt.Sprintf("%q is held only by a role of a domain or a project, not of a %q scope", it.EntityType, scopeType))
+		}
+	}
+	return nil
+}
+
 // ValidateItems checks a list of permissions: at most MaxItems, each in the matrix, and no
 // pair twice. min is the fewest items.
 func ValidateItems(op errcode.Operation, items []Item, min int) error {
