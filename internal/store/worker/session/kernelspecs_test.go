@@ -106,3 +106,17 @@ func TestKernelRequestsCarryTheScopeOfTheSession(t *testing.T) {
 		}
 	}
 }
+
+// A session whose owner was deleted has no owner in its request.
+func TestKernelRequestsOfASessionWithoutAnOwnerHaveNone(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	id, kernel := e.AddSession(e.GroupA, "orphan")
+	waiting(t, e, stay{session: id, kernel: kernel, state: "creating", age: time.Second})
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `UPDATE sessions SET user_id = NULL WHERE id = @session`, pgx.NamedArgs{"session": id})
+	})
+	got, err := newStore(t, e).KernelRequests(t.Context(), []entity.SessionID{sid(id)})
+	if err != nil || len(got) != 1 || got[0].OwnerID != nil || got[0].DomainID.UUID() != e.Domain {
+		t.Fatalf("requests = %+v, %v, want one with no owner in the domain %s", got, err, e.Domain)
+	}
+}

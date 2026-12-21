@@ -11,6 +11,9 @@
 // The Pod of a kernel (the Pod template of a Job) also has the labels that scope its metrics: the
 // project, domain, user (owner) and resource group ids, and the deployment id of a replica session.
 // They are put on after the hash of the object is made, so that they are not in it.
+// A scrape maps them to the metric labels `backendai_<kind>_id` with an explicit allow list,
+// `__meta_kubernetes_pod_label_backend_ai_(domain|project|user|resource_group|deployment|session|kernel)_id`.
+// Do not use a wide `(.+)_id` rule: it also matches `network-id`.
 //
 // Objects of a kernel, all with the management labels (session id, kernel id, object kind):
 //

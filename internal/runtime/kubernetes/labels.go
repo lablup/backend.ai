@@ -9,7 +9,8 @@ const (
 	LabelRole    = "backend.ai/kernel-role"
 	LabelNetwork = "backend.ai/network-id"
 	LabelProject = "backend.ai/project-id"
-	// LabelDomain, LabelUser, LabelDeployment and LabelResourceGroup scope the metrics of a Pod.
+	// LabelSession, LabelKernel, LabelProject and the four labels below are the scope labels of the
+	// metrics of a Pod.
 	LabelDomain        = "backend.ai/domain-id"
 	LabelUser          = "backend.ai/user-id"
 	LabelDeployment    = "backend.ai/deployment-id"
