@@ -226,3 +226,25 @@ func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 	spec, orders := schedulingprofilestore.SpecOf(e.store)
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
 }
+
+func TestGlobalSearchReadsEveryColumn(t *testing.T) {
+	e := newEnv(t)
+	const cudaShare = int64(1 << 30)
+	v, err := e.store.Create(e.admin, schedulingprofile.CreateInput{Name: "searched", Changes: schedulingprofile.Changes{CudaShareUnitMemory: &[]int64{cudaShare}[0]}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.store.GlobalSearch(e.admin, schedulingprofile.SearchInput{})
+	if err != nil {
+		t.Fatalf("GlobalSearch() = %v", err)
+	}
+	for _, p := range res.Items {
+		if p.ID == v.ID {
+			if p.CudaShareUnitMemory != cudaShare {
+				t.Errorf("CudaShareUnitMemory = %d, want %d", p.CudaShareUnitMemory, cudaShare)
+			}
+			return
+		}
+	}
+	t.Fatalf("the created profile is not in %d search results", len(res.Items))
+}
