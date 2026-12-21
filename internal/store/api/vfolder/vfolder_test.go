@@ -626,7 +626,7 @@ func TestSharedPersonalVFolderShowsTheOwnerToTheRecipient(t *testing.T) {
 			got = &res.Items[i]
 		}
 	}
-	if got == nil || got.OwnerUserEmail == nil || *got.OwnerUserEmail != email || got.OwnerProjectName != nil || !isType(*got, project.KindPersonal) {
-		t.Fatalf("the shared vfolder in MySearch = %+v, want the owner email %q, no project name and the type personal", got, email)
+	if got == nil || got.OwnerUserEmail == nil || *got.OwnerUserEmail != email || got.OwnerProjectName != nil || !isType(*got, project.KindPersonal) || !got.Permissions.Covers(rbac.PermissionRead) {
+		t.Fatalf("the shared vfolder in MySearch = %+v, want the owner email %q, no project name, the type personal and READ", got, email)
 	}
 }

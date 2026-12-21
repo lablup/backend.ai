@@ -148,6 +148,7 @@ SELECT v.id, (p.type = 'personal' AND p.creator_id = @user_id)::bool AS personal
 FROM vfolders v
 JOIN projects p ON p.id = v.project_id
 LEFT JOIN users u ON p.type = 'personal' AND u.id = p.creator_id
+-- A CASE for the name has no nullable type in sqlc, so a join gives the name of a project that is not personal.
 LEFT JOIN projects gp ON gp.id = p.id AND p.type <> 'personal'
 LEFT JOIN vfolder_user_mount_policies mp ON mp.vfolder_id = v.id AND mp.user_id = @user_id
 WHERE v.id = ANY(@ids::uuid[]);

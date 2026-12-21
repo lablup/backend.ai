@@ -715,6 +715,7 @@ type MountContextRow struct {
 }
 
 // For the vfolders of ids and the user: whether the user owns the personal project of the vfolder, the permission of the mount policy of the user, which is NULL when there is none, and the owner of the vfolder: the email of the user of a personal project (NULL when the user is gone), the name of another project, and the type of the project.
+// A CASE for the name has no nullable type in sqlc, so a join gives the name of a project that is not personal.
 func (q *Queries) MountContext(ctx context.Context, db DBTX, arg MountContextParams) ([]MountContextRow, error) {
 	rows, err := db.Query(ctx, mountContext, arg.UserID, arg.Ids)
 	if err != nil {

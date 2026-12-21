@@ -57,6 +57,6 @@ func TestResponseCarriesTheOwnerEmailAndTheOwnerProjectName(t *testing.T) {
 	}
 	none := response(vfolder.VFolder{})
 	if none.OwnerUserEmail != nil || none.OwnerProjectName != nil || none.OwnerProjectType != nil {
-		t.Errorf("an unfilled vfolder = %+v, %+v, want null", none.OwnerUserEmail, none.OwnerProjectName)
+		t.Errorf("an unfilled vfolder = %+v, %+v, %+v, want null", none.OwnerUserEmail, none.OwnerProjectName, none.OwnerProjectType)
 	}
 }
