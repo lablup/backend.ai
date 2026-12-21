@@ -378,6 +378,14 @@ func TestEveryMigrationAppliesToRowsOfTheUserArea(t *testing.T) {
 		"app config fragments":   `SELECT count(*) FROM public.app_config_fragments`,
 		"retention policies":     `SELECT count(*) FROM public.retention_policies`,
 	})
+	// 0079: the domain of the admin user gets a role of the preset domain_admin, named by the
+	// preset and the domain, with its graph node.
+	wantText(t, db, "domain_admin-"+uDomain[:8]+"|system|ready|domain|"+uDomain+"|true",
+		`SELECT r.name || '|' || r.source || '|' || r.state || '|' || r.scope_type || '|' || r.scope_id || '|' ||
+			(r.role_preset_id = (SELECT id FROM public.role_presets WHERE name = 'domain_admin'))::text
+		 FROM public.roles r WHERE r.role_preset_id = (SELECT id FROM public.role_presets WHERE name = 'domain_admin')`)
+	wantText(t, db, "1", `SELECT count(*)::text FROM public.virtual_entities v JOIN public.roles r ON r.id = v.entity_id
+		WHERE v.entity_type = 'role' AND r.name = 'domain_admin-`+uDomain[:8]+`'`)
 	// 0073: the three definitions of the WebUI come after the two of main.
 	wantText(t, db, "domainConfig,limits,publicConfigByDomain,theme,userConfig", `SELECT string_agg(name, ',' ORDER BY name) FROM public.app_config_definitions`)
 	// 0042: the status becomes the state and the flags.

@@ -126,4 +126,48 @@ func TestADomainWithTheDomainAdminRoleGetsNoSecondRole(t *testing.T) {
 	db := adminFixture(t, true)
 	mustUpThrough(t, db, adminRoleDeprecationStep)
 	wantText(t, db, "1", `SELECT count(*)::text FROM public.roles`)
+	wantText(t, db, "0", `SELECT count(*)::text FROM public.virtual_entities WHERE entity_type = 'role'`)
+}
+
+// A deleted role of the preset is not made again and not restored: the unique index of (preset,
+// scope) counts it, and the user deleted it. The migration stops and names the admin user.
+func TestADeletedDomainAdminRoleStopsTheMigrationAndIsNotRestored(t *testing.T) {
+	t.Parallel()
+	db := adminFixture(t, true)
+	mustExec(t, db, `UPDATE public.roles SET state = 'deleted', deleted_at = now()`)
+	mustExec(t, db, `INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES ('domain', '0192a1b2-0790-7000-8000-000000000001') ON CONFLICT DO NOTHING`)
+	err := upThrough(t, db, adminRoleDeprecationStep)
+	wantError(t, err, "restore the deleted domain_admin role", "0192a1b2-0790-7000-8000-0000000000a1")
+	wantText(t, db, "deleted", `SELECT state FROM public.roles`)
+	wantText(t, db, "admin", `SELECT role FROM public.users WHERE username = 'boss'`)
+}
+
+// Each ready preset of the name that fits the domain gets a role, as the creation of a domain
+// makes them: a preset of every domain with no template is named by the preset and the domain id,
+// and a preset of the domain with a template by the template.
+func TestEachFittingPresetGetsARoleInTheDomain(t *testing.T) {
+	t.Parallel()
+	db := adminFixture(t, false)
+	mustExec(t, db, `INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES ('domain', '0192a1b2-0790-7000-8000-000000000001')`)
+	mustExec(t, db, `INSERT INTO public.role_presets (id, name, role_name_template, scope_type, scope_id) VALUES
+		('0192a1b2-0790-7000-8000-000000000002', 'domain_admin', NULL, 'domain', NULL),
+		('0192a1b2-0790-7000-8000-000000000004', 'domain_admin', '  {{scope.type}}:{{ scope.name }}:{{ scope.owner }}  ', 'domain', '0192a1b2-0790-7000-8000-000000000001'),
+		('0192a1b2-0790-7000-8000-000000000005', 'domain_admin', '{{ scope.type }}:{{ scope.name }}', 'domain', '0192a1b2-0790-7000-8000-000000000009')`)
+	mustUpThrough(t, db, adminRoleDeprecationStep)
+	// The template of the second preset names an unknown variable, so it falls back; the third
+	// preset belongs to another domain and gets no role.
+	wantText(t, db, "domain-0192a1b2-role,domain_admin-0192a1b2", `SELECT string_agg(name, ',' ORDER BY name) FROM public.roles`)
+	wantText(t, db, "2", `SELECT count(*)::text FROM public.role_user_relations`)
+}
+
+func TestARoleNameTemplateIsReplacedInOnePass(t *testing.T) {
+	t.Parallel()
+	db := adminFixture(t, false)
+	mustExec(t, db, `INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES ('domain', '0192a1b2-0790-7000-8000-000000000001')`)
+	mustExec(t, db, `UPDATE public.domains SET name = '{{ scope.id }}\x' WHERE id = '0192a1b2-0790-7000-8000-000000000001'`)
+	mustExec(t, db, `INSERT INTO public.role_presets (name, role_name_template, scope_type) VALUES ('domain_admin', E'\t{{scope.type}}:{{ scope.name }}\n', 'domain')`)
+	mustUpThrough(t, db, adminRoleDeprecationStep)
+	// A placeholder in the domain name is not replaced again: the name keeps `{{`, so the role
+	// falls back to the generated name, as the Go side does.
+	wantText(t, db, "domain-0192a1b2-role", `SELECT name FROM public.roles`)
 }
