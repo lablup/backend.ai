@@ -134,7 +134,7 @@ func (q *Queries) ListRolePermissions(ctx context.Context, db DBTX, roleIds []uu
 }
 
 const lockPermissionRole = `-- name: LockPermissionRole :one
-SELECT id, state, source, updated_at
+SELECT id, state, source, scope_type, updated_at
 FROM roles
 WHERE id = $1
 FOR UPDATE
@@ -144,6 +144,7 @@ type LockPermissionRoleRow struct {
 	ID        entity.RoleID
 	State     string
 	Source    string
+	ScopeType string
 	UpdatedAt pgtype.Timestamptz
 }
 
@@ -155,6 +156,7 @@ func (q *Queries) LockPermissionRole(ctx context.Context, db DBTX, id entity.Rol
 		&i.ID,
 		&i.State,
 		&i.Source,
+		&i.ScopeType,
 		&i.UpdatedAt,
 	)
 	return i, err
@@ -179,6 +181,50 @@ func (q *Queries) PermissionOwnerRoles(ctx context.Context, db DBTX, ids []uuid.
 	for rows.Next() {
 		var i PermissionOwnerRolesRow
 		if err := rows.Scan(&i.ID, &i.RoleID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const selectScopeAdminBits = `-- name: SelectScopeAdminBits :many
+SELECT r.scope_type::text AS scope_type, r.scope_id::uuid AS scope_id, bit_or(p.permission)::smallint AS granted
+FROM unnest($1::text[]) WITH ORDINALITY AS t(scope_type, ord)
+JOIN unnest($2::uuid[]) WITH ORDINALITY AS i(scope_id, ord) ON i.ord = t.ord
+JOIN roles AS r ON r.scope_type = t.scope_type AND r.scope_id = i.scope_id AND r.state = 'ready'
+JOIN role_user_relations AS ur ON ur.role_id = r.id AND ur.user_id = $3
+JOIN permissions AS p ON p.role_id = r.id AND p.entity_type = 'scope_admin' AND p.all_fields
+GROUP BY r.scope_type, r.scope_id
+`
+
+type SelectScopeAdminBitsParams struct {
+	ScopeTypes []string
+	ScopeIds   []uuid.UUID
+	UserID     entity.UserID
+}
+
+type SelectScopeAdminBitsRow struct {
+	ScopeType string
+	ScopeID   uuid.UUID
+	Granted   int16
+}
+
+// The bits of `scope_admin` the user holds through the ready roles owned by each scope itself.
+// A role of an upper scope, a superadmin and a monitor do not count.
+func (q *Queries) SelectScopeAdminBits(ctx context.Context, db DBTX, arg SelectScopeAdminBitsParams) ([]SelectScopeAdminBitsRow, error) {
+	rows, err := db.Query(ctx, selectScopeAdminBits, arg.ScopeTypes, arg.ScopeIds, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SelectScopeAdminBitsRow{}
+	for rows.Next() {
+		var i SelectScopeAdminBitsRow
+		if err := rows.Scan(&i.ScopeType, &i.ScopeID, &i.Granted); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

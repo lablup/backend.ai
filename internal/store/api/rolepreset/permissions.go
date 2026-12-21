@@ -45,7 +45,11 @@ func (w addWrite) AuditTargets(rolepreset.AddResult) []entity.RuntimeID {
 }
 
 func (w addWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (rolepreset.AddResult, error) {
-	if err := w.s.lockPreset(ctx, tx, w.id, errcode.Create); err != nil {
+	scopeType, err := w.s.lockPreset(ctx, tx, w.id, errcode.Create)
+	if err != nil {
+		return rolepreset.AddResult{}, err
+	}
+	if err := permission.CheckScope(errcode.Create, scopeType, toItems(w.items)); err != nil {
 		return rolepreset.AddResult{}, err
 	}
 	var out rolepreset.AddResult
@@ -66,13 +70,16 @@ func (w addWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (rol
 }
 
 // lockPreset locks the preset that owns permission presets.
-func (s *Store) lockPreset(ctx context.Context, tx pgx.Tx, id entity.RolePresetID, op errcode.Operation) error {
-	if _, found, err := db.Optional(s.q.LockRolePreset(ctx, tx, id)); err != nil {
-		return db.TranslateError(err, rolepreset.Type(), op)
-	} else if !found {
-		return errcode.NewEntity(rolepreset.Type(), op, errcode.NotFound).WithMsg(fmt.Sprintf("role preset %s does not exist", id))
+// It returns the stored scope type of the preset.
+func (s *Store) lockPreset(ctx context.Context, tx pgx.Tx, id entity.RolePresetID, op errcode.Operation) (entity.Type, error) {
+	cur, found, err := db.Optional(s.q.LockRolePreset(ctx, tx, id))
+	if err != nil {
+		return "", db.TranslateError(err, rolepreset.Type(), op)
 	}
-	return nil
+	if !found {
+		return "", errcode.NewEntity(rolepreset.Type(), op, errcode.NotFound).WithMsg(fmt.Sprintf("role preset %s does not exist", id))
+	}
+	return entity.Type(cur.ScopeType), nil
 }
 
 // afterChange touches the preset and passes its permission presets to the roles made from it.
@@ -133,7 +140,7 @@ func (w *removeWrite) Write(ctx context.Context, tx pgx.Tx, id uuid.UUID) (rolep
 	if !found {
 		return rolepreset.PermissionPreset{}, rolepreset.Missing(id)
 	}
-	if err := w.s.lockPreset(ctx, tx, row.RolePresetID, errcode.Update); err != nil {
+	if _, err := w.s.lockPreset(ctx, tx, row.RolePresetID, errcode.Update); err != nil {
 		return rolepreset.PermissionPreset{}, err
 	}
 	if _, err := w.s.q.DeleteRolePresetPermission(ctx, tx, id); err != nil {
@@ -177,6 +184,9 @@ func (w replaceWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) 
 	}
 	if w.expected != nil && !w.expected.Equal(cur.UpdatedAt.Time) {
 		return rolepreset.RolePreset{}, rolepreset.Stale()
+	}
+	if err := permission.CheckScope(errcode.Update, entity.Type(cur.ScopeType), toItems(w.items)); err != nil {
+		return rolepreset.RolePreset{}, err
 	}
 	if _, err := w.s.syncPermissions(ctx, tx, w.id, w.items); err != nil {
 		return rolepreset.RolePreset{}, err

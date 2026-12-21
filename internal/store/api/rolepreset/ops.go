@@ -39,6 +39,9 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 	if err := permission.ValidateItems(errcode.Create, toItems(w.in.Permissions), 0); err != nil {
 		return rolepreset.RolePreset{}, err
 	}
+	if err := permission.CheckScope(errcode.Create, entity.Type(w.in.ScopeType), toItems(w.in.Permissions)); err != nil {
+		return rolepreset.RolePreset{}, err
+	}
 	return row.Create(ctx, w.s.std.Graph, tx, createSpec(w))
 }
 

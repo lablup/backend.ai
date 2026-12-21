@@ -3,6 +3,7 @@ package permissionstore
 import (
 	"context"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -11,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/role"
+	"github.com/lablup/backend.ai/internal/store/api/permission/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -43,8 +45,13 @@ func (heldRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 func (r heldRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) ([]permission.Held, error) {
 	scopesOf := map[string][]entity.RuntimeID{}
 	var types []string
+	var adminScopes []entity.RuntimeID
 	for _, q := range r.queries {
 		if !permission.Known(q.EntityType) {
+			continue
+		}
+		if q.EntityType == permission.ScopeAdmin {
+			adminScopes = append(adminScopes, entity.RuntimeID{Type: q.ScopeType, UUID: q.ScopeID})
 			continue
 		}
 		if _, ok := scopesOf[q.EntityType]; !ok {
@@ -75,9 +82,22 @@ func (r heldRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) ([]pe
 		}
 		granted[typ] = got
 	}
+	admin, err := r.scopeAdminBits(ctx, tx, adminScopes)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]permission.Held, len(r.queries))
 	for i, q := range r.queries {
 		out[i] = permission.Held{HeldQuery: q}
+		if q.EntityType == permission.ScopeAdmin {
+			// Only the roles owned by the scope give it: a superadmin, a monitor and a role of an upper scope do not.
+			for _, b := range permission.Bits() {
+				if admin[entity.RuntimeID{Type: q.ScopeType, UUID: q.ScopeID}]&b != 0 && permission.Allowed(q.EntityType, b) {
+					out[i].Bits = append(out[i].Bits, b)
+				}
+			}
+			continue
+		}
 		mask := free[q.EntityType] | granted[q.EntityType][entity.RuntimeID{Type: q.ScopeType, UUID: q.ScopeID}]
 		for _, b := range permission.Bits() {
 			if mask&b != 0 && permission.Allowed(q.EntityType, b) {
@@ -94,4 +114,26 @@ func allOf(bits []rbac.Permission) rbac.Permission {
 		m |= b
 	}
 	return m
+}
+
+// scopeAdminBits reads the bits of `scope_admin` that the roles owned by each scope give the
+// acting user.
+func (r heldRead) scopeAdminBits(ctx context.Context, tx pgx.Tx, scopes []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error) {
+	out := make(map[entity.RuntimeID]rbac.Permission, len(scopes))
+	if len(scopes) == 0 {
+		return out, nil
+	}
+	types := make([]string, len(scopes))
+	ids := make([]uuid.UUID, len(scopes))
+	for i, s := range scopes {
+		types[i], ids[i] = string(s.Type), s.UUID
+	}
+	rows, err := r.s.q.SelectScopeAdminBits(ctx, tx, sqlgen.SelectScopeAdminBitsParams{ScopeTypes: types, ScopeIds: ids, UserID: r.actor.ID})
+	if err != nil {
+		return nil, db.TranslateError(err, role.Type(), errcode.Read)
+	}
+	for _, row := range rows {
+		out[entity.RuntimeID{Type: entity.Type(row.ScopeType), UUID: row.ScopeID}] = rbac.Permission(row.Granted)
+	}
+	return out, nil
 }

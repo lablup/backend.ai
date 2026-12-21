@@ -160,8 +160,8 @@ func TestPermissionTypesAreEntityKindsDanglingFieldsAndPermissionOnlyTypes(t *te
 	if len(d.dangling) == 0 {
 		t.Fatal("no dangling field is declared")
 	}
-	// The metric types are the permission types that are neither an entity kind nor a field.
-	want := slices.Concat(permission.EntityTypes(), d.dangling, []string{permission.SessionMetric, permission.AgentMetric})
+	// The metric types and scope_admin are the permission types that are neither an entity kind nor a field.
+	want := slices.Concat(permission.EntityTypes(), d.dangling, []string{permission.SessionMetric, permission.AgentMetric, permission.ScopeAdmin})
 	sort.Strings(want)
 	if got := permission.PermissionTypes(); !slices.Equal(got, want) {
 		t.Errorf("permission types\n got  %v\n want %v", got, want)
@@ -189,5 +189,45 @@ func TestDanglingFieldsAllowReadOnly(t *testing.T) {
 		if slices.Contains(permission.EntityTypes(), typ) {
 			t.Errorf("%s is an entity type", typ)
 		}
+	}
+}
+
+func TestScopeAdminIsAnUpdateOnlyTypeOfADomainAndAProject(t *testing.T) {
+	if !slices.Contains(permission.PermissionTypes(), permission.ScopeAdmin) || slices.Contains(permission.EntityTypes(), permission.ScopeAdmin) {
+		t.Fatal("scope_admin is not a permission type or is an entity type")
+	}
+	for _, b := range permission.Bits() {
+		if got, want := permission.Allowed(permission.ScopeAdmin, b), b == rbac.PermissionUpdate; got != want {
+			t.Errorf("Allowed(scope_admin, %d) = %v, want %v", b, got, want)
+		}
+	}
+	for _, c := range []struct {
+		scope entity.Type
+		want  bool
+	}{
+		{entity.DomainKind{}.Type(), true},
+		{entity.ProjectKind{}.Type(), true},
+		{entity.UserKind{}.Type(), false},
+		{entity.Type("global"), false},
+	} {
+		if got := permission.AllowedIn(c.scope, permission.ScopeAdmin); got != c.want {
+			t.Errorf("AllowedIn(%s, scope_admin) = %v, want %v", c.scope, got, c.want)
+		}
+		if !permission.AllowedIn(c.scope, "session") {
+			t.Errorf("AllowedIn(%s, session) = false", c.scope)
+		}
+	}
+}
+
+func TestCheckScopeRejectsScopeAdminOutsideADomainAndAProject(t *testing.T) {
+	items := []permission.Item{{EntityType: "session", Bit: rbac.PermissionRead}, {EntityType: permission.ScopeAdmin, Bit: rbac.PermissionUpdate}}
+	if err := permission.CheckScope(errcode.Create, entity.DomainKind{}.Type(), items); err != nil {
+		t.Errorf("domain: %v", err)
+	}
+	if err := permission.CheckScope(errcode.Create, entity.UserKind{}.Type(), items); err == nil {
+		t.Error("a user scope role took scope_admin")
+	}
+	if err := permission.CheckScope(errcode.Update, entity.Type("global"), items); err == nil {
+		t.Error("a global scope role took scope_admin")
 	}
 }

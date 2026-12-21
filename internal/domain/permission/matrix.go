@@ -14,6 +14,10 @@ const (
 	AgentMetric   = "agent_metric"
 )
 
+// ScopeAdmin is the permission type that marks a role as the administrator of its scope. It
+// carries the bit UPDATE only and only a role of a domain or a project holds it (BEP-1102).
+const ScopeAdmin = "scope_admin"
+
 // entityKinds are the entity kinds declared in the entity package that a label or a share may
 // name: every kind but `storage_backend_type`. A field kind is not in the list.
 func entityKinds() []entity.Kind {
@@ -65,20 +69,24 @@ func danglingFields() []entity.DanglingFieldKind {
 }
 
 // PermissionTypes returns the types a permission may name, sorted: the entity types, the
-// dangling fields and the two metric types.
+// dangling fields, the two metric types and `scope_admin`.
 func PermissionTypes() []string {
 	out := EntityTypes()
 	for _, f := range danglingFields() {
 		out = append(out, string(f.FieldType()))
 	}
-	out = append(out, SessionMetric, AgentMetric)
+	out = append(out, SessionMetric, AgentMetric, ScopeAdmin)
 	sort.Strings(out)
 	return out
 }
 
 // Allowed reports whether the matrix has the pair of a permission type and an operation: a
-// metric type and a dangling field have READ and an entity type has every operation.
+// metric type and a dangling field have READ, `scope_admin` has UPDATE and an entity type has
+// every operation.
 func Allowed(permissionType string, bit rbac.Permission) bool {
+	if permissionType == ScopeAdmin {
+		return bit == rbac.PermissionUpdate
+	}
 	if readOnly(permissionType) {
 		return bit == rbac.PermissionRead
 	}
@@ -96,6 +104,15 @@ func readOnly(permissionType string) bool {
 
 // Known reports whether a permission may name the type.
 func Known(permissionType string) bool { return slices.Contains(PermissionTypes(), permissionType) }
+
+// AllowedIn reports whether a role of the scope type may hold the permission type: every type
+// but `scope_admin`, which a role of a domain or a project holds only.
+func AllowedIn(scopeType entity.Type, permissionType string) bool {
+	if permissionType != ScopeAdmin {
+		return true
+	}
+	return scopeType == entity.DomainKind{}.Type() || scopeType == entity.ProjectKind{}.Type()
+}
 
 // ScopeTypes are the types of the scope a role is owned by.
 func ScopeTypes() []entity.Type {

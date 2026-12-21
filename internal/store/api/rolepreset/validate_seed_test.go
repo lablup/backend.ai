@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/lablup/backend.ai/internal/domain/permission"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/rolepreset"
 	rolepresetstore "github.com/lablup/backend.ai/internal/store/api/rolepreset"
 )
@@ -19,6 +20,15 @@ func TestValidateSeed(t *testing.T) {
 	if err := rolepresetstore.ValidateSeed(in); err == nil {
 		t.Error("a type outside the matrix is accepted")
 	}
+	in.Permissions = []rolepreset.PermissionItem{{EntityType: permission.ScopeAdmin, Bit: rbac.PermissionUpdate}}
+	if err := rolepresetstore.ValidateSeed(in); err != nil {
+		t.Errorf("scope_admin in a domain preset: %v", err)
+	}
+	in.ScopeType = "user"
+	if err := rolepresetstore.ValidateSeed(in); err == nil {
+		t.Error("scope_admin in a user preset is accepted")
+	}
+	in.ScopeType = "domain"
 	in.Permissions = nil
 	for _, typ := range permission.EntityTypes()[:30] {
 		for _, bit := range permission.Bits() {

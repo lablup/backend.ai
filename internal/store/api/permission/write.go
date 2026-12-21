@@ -42,7 +42,11 @@ func (w addWrite) AuditTargets(permission.AddResult) []entity.RuntimeID {
 }
 
 func (w addWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (permission.AddResult, error) {
-	if _, err := w.s.lockRole(ctx, tx, w.in.RoleID, errcode.Create); err != nil {
+	locked, err := w.s.lockRole(ctx, tx, w.in.RoleID, errcode.Create)
+	if err != nil {
+		return permission.AddResult{}, err
+	}
+	if err := permission.CheckScope(errcode.Create, entity.Type(locked.ScopeType), w.in.Items); err != nil {
 		return permission.AddResult{}, err
 	}
 	var out permission.AddResult
@@ -183,6 +187,9 @@ func (w replaceWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) 
 	}
 	if exp := w.in.ExpectedUpdatedAt; exp != nil && !exp.Equal(locked.UpdatedAt.Time) {
 		return nil, permission.Stale()
+	}
+	if err := permission.CheckScope(errcode.Update, entity.Type(locked.ScopeType), w.in.Items); err != nil {
+		return nil, err
 	}
 	have, err := w.s.q.ListRolePermissions(ctx, tx, []uuid.UUID{w.in.RoleID.UUID()})
 	if err != nil {
