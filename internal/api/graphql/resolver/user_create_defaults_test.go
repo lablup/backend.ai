@@ -34,9 +34,14 @@ type createdUser struct {
 // user.CreateInput.WithDefaults.
 type userOpsFake struct {
 	userapi.Ops
+	// received is the input the API passed, before the defaults.
+	received *user.CreateInput
 }
 
-func (userOpsFake) Create(_ context.Context, in user.CreateInput) (user.User, error) {
+func (f userOpsFake) Create(_ context.Context, in user.CreateInput) (user.User, error) {
+	if f.received != nil {
+		*f.received = in
+	}
 	in = in.WithDefaults()
 	return user.User{
 		ID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), Username: in.Username, Email: in.Email,
@@ -80,10 +85,10 @@ func createUserByREST(t *testing.T, body string) createdUser {
 	return createdUser{strings.ToLower(out.Role), out.IsActive, out.EmailVerified, out.Password.ChangeRequired}
 }
 
-func createUserByGraphQL(t *testing.T, input string) createdUser {
+func createUserByGraphQL(t *testing.T, input string, received *user.CreateInput) createdUser {
 	t.Helper()
 	root := &resolver.Resolver{}
-	root.UseUsers(userOpsFake{})
+	root.UseUsers(userOpsFake{received: received})
 	h := resolver.NewHandler(gen.NewExecutableSchema(gen.Config{Resolvers: root}), validate.New(), root)
 	body, err := json.Marshal(map[string]any{
 		"query": `mutation { createUser(input: ` + input + `) { role isActive emailVerified password { changeRequired } } }`,
@@ -140,7 +145,7 @@ func TestCreateUserTakesTheSameValuesThroughRESTAndGraphQL(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			rest, gql := createUserByREST(t, c.rest), createUserByGraphQL(t, c.gql)
+			rest, gql := createUserByREST(t, c.rest), createUserByGraphQL(t, c.gql, nil)
 			if rest != gql {
 				t.Errorf("REST made %+v, GraphQL made %+v", rest, gql)
 			}
@@ -148,5 +153,21 @@ func TestCreateUserTakesTheSameValuesThroughRESTAndGraphQL(t *testing.T) {
 				t.Errorf("made %+v, want %+v", rest, c.want)
 			}
 		})
+	}
+}
+
+// gqlgen fills the defaults of the SDL before the resolver runs, so the domain defaults never
+// reach a GraphQL create. The two have to be the same values.
+func TestGraphQLSDLDefaultsOfUserCreateAreTheDomainDefaults(t *testing.T) {
+	var in user.CreateInput
+	domain := uuid.Must(uuid.NewV7()).String()
+	createUserByGraphQL(t, `{domainId: "`+domain+`", email: "a@example.com", username: "a"}`, &in)
+	if in.Role == nil || in.IsActive == nil || in.EmailVerified == nil || in.NeedPasswordChg == nil {
+		t.Fatalf("input = %+v, want every default filled by the SDL", in)
+	}
+	if *in.Role != user.DefaultRole || *in.IsActive != user.DefaultIsActive ||
+		*in.EmailVerified != user.DefaultEmailVerified || *in.NeedPasswordChg != user.DefaultNeedPasswordChange {
+		t.Errorf("SDL defaults = %v %v %v %v, domain defaults = %v %v %v %v", *in.Role, *in.IsActive, *in.EmailVerified, *in.NeedPasswordChg,
+			user.DefaultRole, user.DefaultIsActive, user.DefaultEmailVerified, user.DefaultNeedPasswordChange)
 	}
 }

@@ -543,18 +543,19 @@ type Query { domain: Domain }`))
 }
 
 func TestRESTDefaultIsComparedWithTheGraphQLDefault(t *testing.T) {
-	gql := gqlShapesOf(t, "enum Role { USER ADMIN }\ninput A { on: Boolean = true off: Boolean = false role: Role = USER note: String = null tags: [String!] = [] }")
+	gql := gqlShapesOf(t, "enum Role { USER ADMIN }\ninput A { on: Boolean = true off: Boolean = false role: Role = USER note: String = null tags: [String!] = [] pair: [String!] = [\"a\", \"b\"] }")
 	rest := func(props string) map[string]*shapeType {
 		return restShapesOf(t, "Role: {type: string, enum: [user, admin]}\nA:\n  type: object\n  properties:\n    "+props+"\n")
 	}
-	const same = "on: {type: boolean, default: true}\n    off: {type: boolean, default: false}\n    role: {$ref: '#/components/schemas/Role', default: user}\n    note: {type: string}\n    tags: {type: array, items: {type: string}, default: []}"
+	const same = "on: {type: boolean, default: true}\n    off: {type: boolean, default: false}\n    role: {$ref: '#/components/schemas/Role', default: user}\n    note: {type: string}\n    tags: {type: array, items: {type: string}, default: []}\n    pair: {type: array, items: {type: string}, default: [a, b]}"
 	wantProblem(t, pairProblems(gql, rest(same)), "")
 	for name, c := range map[string]struct{ from, to, want string }{
 		"no default":        {"on: {type: boolean, default: true}", "on: {type: boolean}", `A.on: default "true" in GraphQL, "" in REST`},
 		"different value":   {"off: {type: boolean, default: false}", "off: {type: boolean, default: true}", `A.off: default "false" in GraphQL, "true" in REST`},
-		"different enum":    {"default: user", "default: admin", `A.role: default "USER" in GraphQL, "admin" in REST`},
-		"default on a null": {"note: {type: string}", "note: {type: string, default: x}", `A.note: default "" in GraphQL, "x" in REST`},
-		"different list":    {"default: []", "default: [a]", `A.tags: default "[]" in GraphQL, "[a]" in REST`},
+		"different enum":    {"default: user", "default: admin", `A.role: default "\"user\"" in GraphQL, "\"admin\"" in REST`},
+		"default on a null": {"note: {type: string}", "note: {type: string, default: x}", `A.note: default "" in GraphQL, "\"x\"" in REST`},
+		"different list":    {"default: []", "default: [a]", `A.tags: default "[]" in GraphQL, "[\"a\"]" in REST`},
+		"list of two":       {"default: [a, b]", "default: [b, a]", `A.pair: default "[\"a\",\"b\"]" in GraphQL, "[\"b\",\"a\"]" in REST`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			wantProblem(t, pairProblems(gql, rest(strings.Replace(same, c.from, c.to, 1))), c.want)

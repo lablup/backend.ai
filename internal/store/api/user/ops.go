@@ -76,7 +76,7 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 	if err != nil {
 		return user.User{}, err
 	}
-	spec := createSpec{q: w.s.q, in: w.in, password: hash, global: w.s.global, history: w.s.history}
+	spec := newCreateSpec(w.s, w.in, hash)
 	if err := checkPreconditions(ctx, tx, spec.Preconditions()); err != nil {
 		return user.User{}, err
 	}

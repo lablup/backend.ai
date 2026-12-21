@@ -163,6 +163,19 @@ func actorCtx(id entity.UserID, role rbac.SystemRole) context.Context {
 	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
 }
 
+func TestCreateWithTheOptionalFieldsLeftOutTakesTheDefaults(t *testing.T) {
+	e := newEnv(t)
+	d := newDomain(t, e.pool)
+	name := "u" + suffix()
+	u, err := e.store.Create(e.admin, user.CreateInput{DomainID: d, Email: name + "@example.com", Username: name})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Role != user.DefaultRole || u.IsActive != user.DefaultIsActive || u.EmailVerified != user.DefaultEmailVerified {
+		t.Errorf("user = role %q active %v verified %v, want the defaults", u.Role, u.IsActive, u.EmailVerified)
+	}
+}
+
 func TestCreateWithoutAPasswordMakesAPersonalProjectOwnedByTheUser(t *testing.T) {
 	e := newEnv(t)
 	d := newDomain(t, e.pool)

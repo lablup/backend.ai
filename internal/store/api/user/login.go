@@ -28,7 +28,7 @@ func (s *Store) CreateLoginUser(ctx context.Context, tx pgx.Tx, in user.CreateIn
 		return user.User{}, errcode.NewEntity(user.Type(), errcode.Create, errcode.InvalidInput).
 			WithMsg("a login creates a user with no password and no named project")
 	}
-	spec := createSpec{q: s.q, in: in, global: s.global, history: s.history}
+	spec := newCreateSpec(s, in, nil)
 	if err := checkPreconditions(ctx, tx, spec.Preconditions()); err != nil {
 		return user.User{}, err
 	}
