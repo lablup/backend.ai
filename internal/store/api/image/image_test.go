@@ -669,3 +669,17 @@ func TestSearchOfProjectShowsTheReadyAndOwnCustomizedImagesOnly(t *testing.T) {
 		t.Errorf("images = %v (total %d), want the ready shared image and the caller's customized image, not the deleted or another user's", got, res.Total)
 	}
 }
+
+func TestSearchOfAMissingProjectHasNoProjectOrDomainImages(t *testing.T) {
+	e := newEnv(t)
+	public := e.Image(t, e.Namespace(t, "public"), "a", scanned)
+	hidden := private(t, e, "hidden")
+	e.Image(t, hidden, "b", scanned)
+	missing := entity.NewID[entity.ProjectKind](uuid.Must(uuid.NewV7()))
+	res, err := e.Store.SearchOfProject(e.Admin, missing, image.SearchInput{})
+	if err != nil || res.Total != 1 || res.Items[0].ID != public {
+		t.Errorf("missing project = %+v, %v, want the public image only", res, err)
+	}
+	_, err = e.Store.SearchOfProject(e.User, missing, image.SearchInput{})
+	wantKind(t, err, errcode.Forbidden)
+}

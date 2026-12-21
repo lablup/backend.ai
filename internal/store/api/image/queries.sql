@@ -94,22 +94,6 @@ FROM container_registry_namespaces
 WHERE is_global
 ORDER BY id;
 
--- name: ListProjectImageNamespaceIDs :many
--- The namespaces whose images a project may use: the public ones, the ones related to the
--- project and the ones related to its domain.
-SELECT id
-FROM container_registry_namespaces
-WHERE is_global
-UNION
-SELECT namespace_id
-FROM project_container_registry_relations
-WHERE project_id = @project_id
-UNION
-SELECT d.namespace_id
-FROM domain_container_registry_relations d
-JOIN projects p ON p.domain_id = d.domain_id
-WHERE p.id = @project_id;
-
 -- name: ListAgentImageIDs :many
 SELECT image_id
 FROM agent_image_relations

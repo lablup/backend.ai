@@ -308,43 +308,6 @@ func (q *Queries) ListImageSessionIDs(ctx context.Context, db DBTX, imageID *ent
 	return items, nil
 }
 
-const listProjectImageNamespaceIDs = `-- name: ListProjectImageNamespaceIDs :many
-SELECT id
-FROM container_registry_namespaces
-WHERE is_global
-UNION
-SELECT namespace_id
-FROM project_container_registry_relations
-WHERE project_id = $1
-UNION
-SELECT d.namespace_id
-FROM domain_container_registry_relations d
-JOIN projects p ON p.domain_id = d.domain_id
-WHERE p.id = $1
-`
-
-// The namespaces whose images a project may use: the public ones, the ones related to the
-// project and the ones related to its domain.
-func (q *Queries) ListProjectImageNamespaceIDs(ctx context.Context, db DBTX, projectID entity.ProjectID) ([]entity.ContainerRegistryNamespaceID, error) {
-	rows, err := db.Query(ctx, listProjectImageNamespaceIDs, projectID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []entity.ContainerRegistryNamespaceID{}
-	for rows.Next() {
-		var id entity.ContainerRegistryNamespaceID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listPublicNamespaceIDs = `-- name: ListPublicNamespaceIDs :many
 SELECT id
 FROM container_registry_namespaces

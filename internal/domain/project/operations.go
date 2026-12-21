@@ -110,9 +110,9 @@ func SearchDeploymentsOperation() rbac.ScopeOp {
 	}}
 }
 
-// ImagesOperation is the search of the images a project may use: the READ of the project. The
+// SearchImagesOperation is the search of the images a project may use: the READ of the project. The
 // images themselves are read through the image Ops, which apply the filter of the image search
 // and no permission on the namespaces.
-func ImagesOperation() rbac.SingleOp {
-	return rbac.SingleOp{Operation: operation(rbac.PermissionRead, "list_project_images", errcode.Search)}
+func SearchImagesOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: operation(rbac.PermissionRead, "search_project_images", errcode.Search)}
 }

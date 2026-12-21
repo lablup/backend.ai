@@ -47185,7 +47185,7 @@ type Project implements Node {
   """
   resourceGroups(filter: ResourceGroupFilter = null, orderBy: [ResourceGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourceGroupPage!
   """
-  Added in 27.01.0. The images the project may use: the images of the public container registry namespaces and of the namespaces related to the project and to its domain. The caller needs the read permission on the project, and no permission on the namespaces. Without a condition on ` + "`" + `state` + "`" + `, only the ready images are returned, and a customized image only to the user who made it. With no ` + "`" + `limit` + "`" + ` the page has 10 images.
+  Added in 27.01.0. The images the project may use: the images of the public container registry namespaces and of the namespaces related to the project and to its domain. The caller needs the read permission on the project, and no permission on the namespaces. Without a condition on ` + "`" + `state` + "`" + `, only the ready images are returned, and a customized image only to the user who made it (a superadmin and a monitor read them all). With no ` + "`" + `limit` + "`" + ` the page has 10 images.
   """
   images(filter: ImageFilter = null, orderBy: [ImageOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ImagePage!
   """
