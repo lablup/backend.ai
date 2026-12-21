@@ -2,6 +2,7 @@ package artifactregistrystore_test
 
 import (
 	"context"
+	"errors"
 	"net/netip"
 	"testing"
 
@@ -307,8 +308,10 @@ func TestImportModelRefusesAPurgingCredential(t *testing.T) {
 	}
 }
 
-// A scan of the registry that has not finished (an admin scan) makes the import a conflict.
-func TestImportModelConflictsWithAnAdminScanInProgress(t *testing.T) {
+// A scan of the whole registry that has not finished does not block an import, and an import of
+// the model that has not finished blocks another import of it (the case of the id does not matter)
+// with a code of its own, while an import of another model goes through.
+func TestImportModelIsNotBlockedByAnAdminScanAndOnlyConflictsWithTheSameModel(t *testing.T) {
 	e := newEnv(t)
 	v, err := e.store.Create(e.admin, newInput("import-model-5"))
 	if err != nil {
@@ -317,9 +320,20 @@ func TestImportModelConflictsWithAnAdminScanInProgress(t *testing.T) {
 	if _, err := e.store.RequestScan(e.admin, artifactregistry.ScanInput{RegistryID: v.ID}); err != nil {
 		t.Fatal(err)
 	}
-	_, err = e.store.ImportModel(e.admin, artifactregistry.ImportModelInput{RegistryID: v.ID, ModelID: "org/model"})
-	if k, ok := errcode.KindOf(err); !ok || k != errcode.Conflict {
-		t.Fatalf("ImportModel() kind = %v, %v, want Conflict", k, err)
+	first, err := e.store.ImportModel(e.admin, artifactregistry.ImportModelInput{RegistryID: v.ID, ModelID: "org/model"})
+	if err != nil || first.State != artifactregistry.ScanPending {
+		t.Fatalf("ImportModel() during an admin scan = %+v, %v, want a pending scan", first, err)
+	}
+	_, err = e.store.ImportModel(e.admin, artifactregistry.ImportModelInput{RegistryID: v.ID, ModelID: "ORG/Model"})
+	var coded *errcode.Error
+	if !errors.As(err, &coded) || coded.Code() != "artifact-registry-scan_create_conflict" {
+		t.Fatalf("second ImportModel() of the same model = %v, want artifact-registry-scan_create_conflict", err)
+	}
+	if _, err := e.store.ImportModel(e.admin, artifactregistry.ImportModelInput{RegistryID: v.ID, ModelID: "org/other"}); err != nil {
+		t.Fatalf("ImportModel() of another model = %v, want it to go through", err)
+	}
+	if _, err := e.store.RequestScan(e.admin, artifactregistry.ScanInput{RegistryID: v.ID}); err == nil {
+		t.Error("a second scan of the whole registry is a conflict")
 	}
 }
 
