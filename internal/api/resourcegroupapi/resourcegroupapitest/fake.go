@@ -31,6 +31,9 @@ type Fake struct {
 	// Scoped and ScopedIn are the scopes and the input of the last ScopedSearch.
 	Scoped   []resourcegroup.Scope
 	ScopedIn resourcegroup.SearchInput
+	// Usable and UsableIn are the project and the input of the last SearchUsable.
+	Usable   entity.ProjectID
+	UsableIn resourcegroup.SearchInput
 	// InfoCalls counts the calls of Info, which fields of one request may make together.
 	InfoCalls  int
 	infoMu     sync.Mutex
@@ -114,6 +117,11 @@ func (f *Fake) GlobalSearch(_ context.Context, in resourcegroup.SearchInput) (qu
 
 func (f *Fake) ScopedSearch(_ context.Context, scopes []resourcegroup.Scope, in resourcegroup.SearchInput) (query.Result[resourcegroup.ResourceGroup], error) {
 	f.Scoped, f.ScopedIn = scopes, in
+	return query.Result[resourcegroup.ResourceGroup]{Items: f.all(), Total: len(f.all())}, nil
+}
+
+func (f *Fake) SearchUsable(_ context.Context, id entity.ProjectID, in resourcegroup.SearchInput) (query.Result[resourcegroup.ResourceGroup], error) {
+	f.Usable, f.UsableIn = id, in
 	return query.Result[resourcegroup.ResourceGroup]{Items: f.all(), Total: len(f.all())}, nil
 }
 

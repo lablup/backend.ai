@@ -23,6 +23,9 @@ type Ops interface {
 	capability.GlobalOffsetSearcher[resourcegroup.SearchInput, resourcegroup.ResourceGroup]
 	capability.ScopedOffsetSearcher[resourcegroup.Scope, resourcegroup.SearchInput, resourcegroup.ResourceGroup]
 	capability.GlobalAggregator[resourcegroup.AggregateInput]
+	// SearchUsable searches the active resource groups assigned to a project and to its
+	// domain. It needs the READ of the project.
+	SearchUsable(ctx context.Context, id entity.ProjectID, in resourcegroup.SearchInput) (query.Result[resourcegroup.ResourceGroup], error)
 	// Info reads the resources of each resource group of ids from its alive agents.
 	Info(ctx context.Context, ids []entity.ResourceGroupID) (query.Partial[entity.ResourceGroupID, resourcegroup.Info], error)
 	// ListSessions reads one page of the session ids under each resource group of the input,

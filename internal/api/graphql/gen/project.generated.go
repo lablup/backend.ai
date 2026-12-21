@@ -29,6 +29,7 @@ type ProjectResolver interface {
 	ContainerRegistries(ctx context.Context, obj *Project, filter *ProjectContainerRegistryFilter, limit *int, offset *int) (*ProjectContainerRegistryPage, error)
 	ResourceGroups(ctx context.Context, obj *Project, filter *ResourceGroupFilter, orderBy []*ResourceGroupOrderBy, limit *int, offset *int) (*ResourceGroupPage, error)
 	Images(ctx context.Context, obj *Project, filter *ImageFilter, orderBy []*ImageOrderBy, limit *int, offset *int) (*ImagePage, error)
+	UsableResourceGroups(ctx context.Context, obj *Project, filter *ResourceGroupFilter, orderBy []*ResourceGroupOrderBy, limit *int, offset *int) (*ResourceGroupPage, error)
 	Deployments(ctx context.Context, obj *Project, filter *DeploymentFilter, orderBy []*DeploymentOrderBy, limit *int, offset *int) (*DeploymentPage, error)
 	IdleCheckers(ctx context.Context, obj *Project, filter *IdleCheckerBindingFilter, orderBy []*IdleCheckerBindingOrderBy, limit *int, offset *int) (*IdleCheckerBindingPage, error)
 	ModelCards(ctx context.Context, obj *Project, filter *ModelCardFilter, orderBy []*ModelCardOrderBy, limit *int, offset *int) (*ModelCardPage, error)
@@ -353,6 +354,44 @@ func (ec *executionContext) field_Project_sessionGroups_args(ctx context.Context
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "orderBy",
 		func(ctx context.Context, v any) ([]*SessionGroupOrderBy, error) {
 			return ec.unmarshalOSessionGroupOrderBy2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionGroupOrderByᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["orderBy"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "limit",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["limit"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "offset",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["offset"] = arg3
+	return args, nil
+}
+
+func (ec *executionContext) field_Project_usableResourceGroups_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "filter",
+		func(ctx context.Context, v any) (*ResourceGroupFilter, error) {
+			return ec.unmarshalOResourceGroupFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐResourceGroupFilter(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["filter"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "orderBy",
+		func(ctx context.Context, v any) ([]*ResourceGroupOrderBy, error) {
+			return ec.unmarshalOResourceGroupOrderBy2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐResourceGroupOrderByᚄ(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -1417,6 +1456,50 @@ func (ec *executionContext) fieldContext_Project_images(ctx context.Context, fie
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Project_images_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Project_usableResourceGroups(ctx context.Context, field graphql.CollectedField, obj *Project) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Project_usableResourceGroups(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Project().UsableResourceGroups(ctx, obj, fc.Args["filter"].(*ResourceGroupFilter), fc.Args["orderBy"].([]*ResourceGroupOrderBy), fc.Args["limit"].(*int), fc.Args["offset"].(*int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *ResourceGroupPage) graphql.Marshaler {
+			return ec.marshalNResourceGroupPage2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐResourceGroupPage(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Project_usableResourceGroups(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Project",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ResourceGroupPage(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Project_usableResourceGroups_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -4003,6 +4086,12 @@ func (ec *executionContext) _Project(ctx context.Context, sel ast.SelectionSet, 
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Project_images(ctx, field, obj)
+				})
+		case "usableResourceGroups":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Project_usableResourceGroups(ctx, field, obj)
 				})
 		case "deployments":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,

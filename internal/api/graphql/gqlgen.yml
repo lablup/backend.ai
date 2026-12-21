@@ -386,6 +386,8 @@ models:
         resolver: true
       resourceGroups:
         resolver: true
+      usableResourceGroups:
+        resolver: true
       deployments:
         resolver: true
       images:

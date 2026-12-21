@@ -27,6 +27,8 @@
 //   - ScopedSearch searches the resource groups of the domains, projects and users named
 //     through search.Spec.ScopeLinks over the three relation tables. The relation, not an
 //     assignment, makes a resource group visible to a scope.
+//   - SearchUsable searches the active resource groups assigned to a project and to its domain
+//     (usableCond), behind the READ of the project.
 //   - Domains, Projects and Users return a RelationStore: Link, Unlink, BulkGet,
 //     PartialBulkLink and PartialBulkUnlink write the relation row through row.CreateRelation
 //     and row.PurgeRelation (the scope governs the resource group), and GlobalSearch and List

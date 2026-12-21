@@ -2915,6 +2915,7 @@ type ComplexityRoot struct {
 		StorageProfileID         func(childComplexity int) int
 		Type                     func(childComplexity int) int
 		UpdatedAt                func(childComplexity int) int
+		UsableResourceGroups     func(childComplexity int, filter *ResourceGroupFilter, orderBy []*ResourceGroupOrderBy, limit *int, offset *int) int
 		Users                    func(childComplexity int, filter *UserFilter, orderBy []*UserOrderBy, limit *int, offset *int) int
 		VfolderAutoMounts        func(childComplexity int, filter *VFolderAutoMountFilter, orderBy []*VFolderAutoMountOrderBy, limit *int, offset *int) int
 		Vfolders                 func(childComplexity int, filter *VFolderFilter, orderBy []*VFolderOrderBy, limit *int, offset *int) int
@@ -18682,6 +18683,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Project.UpdatedAt(childComplexity), true
+	case "Project.usableResourceGroups":
+		if e.ComplexityRoot.Project.UsableResourceGroups == nil {
+			break
+		}
+
+		args, err := ec.field_Project_usableResourceGroups_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Project.UsableResourceGroups(childComplexity, args["filter"].(*ResourceGroupFilter), args["orderBy"].([]*ResourceGroupOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Project.users":
 		if e.ComplexityRoot.Project.Users == nil {
 			break
@@ -47193,6 +47205,10 @@ type Project implements Node {
   """
   images(filter: ImageFilter = null, orderBy: [ImageOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ImagePage!
   """
+  Added in 27.01.0. The resource groups a session of the project may be created in: the active resource groups assigned to both the project and the domain of the project. The caller needs the read permission of the project. The default order is ` + "`" + `createdAt` + "`" + ` descending, not the default group first: get the default group with the filter ` + "`" + `isDefault` + "`" + `. ` + "`" + `filter` + "`" + ` selects resource groups; with no ` + "`" + `limit` + "`" + ` the page has 10 resource groups.
+  """
+  usableResourceGroups(filter: ResourceGroupFilter = null, orderBy: [ResourceGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ResourceGroupPage!
+  """
   Added in 27.01.0. The deployments of the project. ` + "`" + `filter` + "`" + ` selects deployments; with no ` + "`" + `limit` + "`" + ` the page has 10 deployments.
   """
   deployments(filter: DeploymentFilter = null, orderBy: [DeploymentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentPage!
@@ -67397,6 +67413,8 @@ func (ec *executionContext) childFields_Project(ctx context.Context, field graph
 		return ec.fieldContext_Project_resourceGroups(ctx, field)
 	case "images":
 		return ec.fieldContext_Project_images(ctx, field)
+	case "usableResourceGroups":
+		return ec.fieldContext_Project_usableResourceGroups(ctx, field)
 	case "deployments":
 		return ec.fieldContext_Project_deployments(ctx, field)
 	case "idleCheckers":
