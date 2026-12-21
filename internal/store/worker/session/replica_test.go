@@ -58,7 +58,7 @@ func newReplicaWorld(t *testing.T) *replicaWorld {
 	for _, rel := range []struct {
 		table, column string
 		id            uuid.UUID
-	}{{"project_resource_group_relations", "project_id", e.Project}, {"domain_resource_group_relations", "domain_id", e.Domain}, {"user_resource_group_relations", "user_id", e.User}} {
+	}{{"project_resource_group_relations", "project_id", e.Project}, {"domain_resource_group_relations", "domain_id", e.Domain}} {
 		scan(`INSERT INTO `+rel.table+` (`+rel.column+`, resource_group_id) VALUES ($1, $2) RETURNING `+rel.column, rel.id, w.group)
 	}
 	w.sg = scan(`INSERT INTO session_groups (project_id, owner_user_id, placement_direction, placement_enforcement) VALUES ($1, $2, 'spread', 'preferred') RETURNING id`, e.Project, e.User)

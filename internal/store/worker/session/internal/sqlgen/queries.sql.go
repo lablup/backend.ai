@@ -1742,7 +1742,6 @@ func (q *Queries) InsertSessionNetwork(ctx context.Context, db DBTX, arg InsertS
 const isReplicaGroupUsable = `-- name: IsReplicaGroupUsable :one
 SELECT EXISTS (SELECT 1 FROM project_resource_group_relations prr WHERE prr.project_id = $1 AND prr.resource_group_id = $2)
    AND EXISTS (SELECT 1 FROM domain_resource_group_relations drr WHERE drr.domain_id = $3 AND drr.resource_group_id = $2)
-   AND EXISTS (SELECT 1 FROM user_resource_group_relations urr WHERE urr.user_id = $4 AND urr.resource_group_id = $2)
    AND EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = $2 AND rg.is_active) AS usable
 `
 
@@ -1750,16 +1749,10 @@ type IsReplicaGroupUsableParams struct {
 	ProjectID       entity.ProjectID
 	ResourceGroupID entity.ResourceGroupID
 	DomainID        entity.DomainID
-	UserID          entity.UserID
 }
 
 func (q *Queries) IsReplicaGroupUsable(ctx context.Context, db DBTX, arg IsReplicaGroupUsableParams) (pgtype.Bool, error) {
-	row := db.QueryRow(ctx, isReplicaGroupUsable,
-		arg.ProjectID,
-		arg.ResourceGroupID,
-		arg.DomainID,
-		arg.UserID,
-	)
+	row := db.QueryRow(ctx, isReplicaGroupUsable, arg.ProjectID, arg.ResourceGroupID, arg.DomainID)
 	var usable pgtype.Bool
 	err := row.Scan(&usable)
 	return usable, err

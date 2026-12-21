@@ -1172,7 +1172,6 @@ WHERE d.id = @id;
 -- name: IsReplicaGroupUsable :one
 SELECT EXISTS (SELECT 1 FROM project_resource_group_relations prr WHERE prr.project_id = @project_id AND prr.resource_group_id = @resource_group_id)
    AND EXISTS (SELECT 1 FROM domain_resource_group_relations drr WHERE drr.domain_id = @domain_id AND drr.resource_group_id = @resource_group_id)
-   AND EXISTS (SELECT 1 FROM user_resource_group_relations urr WHERE urr.user_id = @user_id AND urr.resource_group_id = @resource_group_id)
    AND EXISTS (SELECT 1 FROM resource_groups rg WHERE rg.id = @resource_group_id AND rg.is_active) AS usable;
 
 -- name: GetReplicaProjectAssignment :one

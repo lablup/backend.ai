@@ -66,7 +66,6 @@ func newEnv(t *testing.T) *env {
 	for _, g := range []entity.ResourceGroupID{groupA, groupB} {
 		f.Relate(e.domain.Runtime(), g)
 		f.Relate(e.project.Runtime(), g)
-		f.Relate(e.userID.Runtime(), g)
 	}
 	var kernels [2]uuid.UUID
 	for i, s := range []sessionstoretest.SessionSpec{

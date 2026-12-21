@@ -20,7 +20,6 @@ func (h *harness) realSessions(revision uuid.UUID) {
 	h.t.Helper()
 	h.exec(`INSERT INTO project_resource_group_relations (project_id, resource_group_id) VALUES ($1, $2)`, h.proj, h.rg)
 	h.exec(`INSERT INTO domain_resource_group_relations (domain_id, resource_group_id) VALUES ($1, $2)`, h.domain, h.rg)
-	h.exec(`INSERT INTO user_resource_group_relations (user_id, resource_group_id) VALUES ($1, $2)`, h.owner, h.rg)
 	image := h.scan(`WITH r AS (INSERT INTO container_registries (registry_name, url, type) VALUES ('r'||gen_random_uuid()::text, 'https://r.example.com', 'docker') RETURNING id),
 		n AS (INSERT INTO container_registry_namespaces (registry_id, namespace) SELECT id, 'lib' FROM r RETURNING id)
 		INSERT INTO images (name, registry, project, image, tag, namespace_id, architecture, config_digest, size_bytes, type, labels)

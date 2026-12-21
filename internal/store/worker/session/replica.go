@@ -175,12 +175,12 @@ func (r *ReplicaSessions) settle(ctx context.Context, tx pgx.Tx, in deployment.R
 	}
 	ids := deploymentIDs{project: in.ProjectID, user: in.OwnerID, domain: in.DomainID, group: in.ResourceGroupID}
 	usable, err := r.q.IsReplicaGroupUsable(ctx, tx, sqlgen.IsReplicaGroupUsableParams{
-		ProjectID: ids.project, ResourceGroupID: ids.group, DomainID: ids.domain, UserID: ids.user})
+		ProjectID: ids.project, ResourceGroupID: ids.group, DomainID: ids.domain})
 	if err != nil {
 		return c, fmt.Errorf("check the resource group of the replica: %w", err)
 	}
 	if !found || !rg.IsActive || !usable.Bool {
-		c.refusal = "the resource group is not usable by the project, the domain and the owner"
+		c.refusal = "the resource group is not usable by the project and the domain"
 		return c, nil
 	}
 	if len(rg.AllowedSessionTypes) > 0 && !slices.ContainsFunc(rg.AllowedSessionTypes, func(t string) bool { return strings.EqualFold(t, string(session.KindInference)) }) {

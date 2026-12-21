@@ -561,7 +561,7 @@ type CreateSessionInput struct {
 	// ProjectId UUID of the project. It must be `READY`.
 	ProjectId openapi_types.UUID `json:"project_id" validate:"required"`
 
-	// ResourceGroupId UUID of the resource group. Left out picks one the project, the domain and the user may use.
+	// ResourceGroupId UUID of the resource group. Left out picks one the project and the domain may use.
 	ResourceGroupId *openapi_types.UUID `json:"resource_group_id,omitempty"`
 
 	// Resources Requested resource slots. The GPU is asked as one of `cuda.mem` (bytes, a whole number), `cuda.shares` (becomes `cuda.mem` of the number times the `cuda_share_unit_memory` of the scheduling profile, rounded up to a byte) or `cuda.device` (a whole number of GPU devices, each kernel takes the whole devices of a node); a request that gives more than one of them is rejected.

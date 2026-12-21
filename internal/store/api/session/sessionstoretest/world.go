@@ -130,12 +130,11 @@ func (w *World) NewGroup(t *testing.T, usable bool) uuid.UUID {
 	return id
 }
 
-// Relate lets the domain, the project and the user of the world use the resource group.
+// Relate lets the domain and the project of the world use the resource group.
 func (w *World) Relate(t *testing.T, group uuid.UUID) {
 	t.Helper()
 	w.Exec(t, `INSERT INTO domain_resource_group_relations (domain_id, resource_group_id) VALUES (@p1, @p2)`, pgx.NamedArgs{"p1": w.Domain, "p2": group})
 	w.Exec(t, `INSERT INTO project_resource_group_relations (project_id, resource_group_id) VALUES (@p1, @p2)`, pgx.NamedArgs{"p1": w.Project, "p2": group})
-	w.Exec(t, `INSERT INTO user_resource_group_relations (user_id, resource_group_id) VALUES (@p1, @p2)`, pgx.NamedArgs{"p1": w.User, "p2": group})
 }
 
 // Agent inserts an alive, schedulable agent of the group with the capacity of each slot.

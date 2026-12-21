@@ -68,9 +68,6 @@ func TestReplicaSessionRefusalsOfTheOwnersAndTheResourceGroup(t *testing.T) {
 		{"a resource group the domain may not use", func(t *testing.T, w *replicaWorld, _ *deployment.ReplicaSession) {
 			w.exec(t, `DELETE FROM domain_resource_group_relations WHERE domain_id = $1`, w.e.Domain)
 		}, "resource group"},
-		{"a resource group the owner may not use", func(t *testing.T, w *replicaWorld, _ *deployment.ReplicaSession) {
-			w.exec(t, `DELETE FROM user_resource_group_relations WHERE user_id = $1`, w.e.User)
-		}, "resource group"},
 		{"a resource group that allows no inference session", func(t *testing.T, w *replicaWorld, _ *deployment.ReplicaSession) {
 			w.exec(t, `UPDATE resource_groups SET allowed_session_types = '{interactive}' WHERE id = $1`, w.group)
 		}, "inference"},
