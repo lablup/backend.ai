@@ -36,18 +36,29 @@ func text(s *string) pgtype.Text {
 }
 
 // createSpec is the row.EntityCreator of a metric preset category: the row and the node created
-// in the public scope.
+// in the public scope. A non-nil id is the id of the row (a seed), else the table makes one.
 type createSpec struct {
 	q      *sqlgen.Queries
 	in     metricpresetcategory.CreateInput
+	id     *entity.MetricPresetCategoryID
 	public entity.RuntimeID
 }
 
 func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (metricpresetcategory.MetricPresetCategory, error) {
-	created, err := c.q.CreateMetricPresetCategory(ctx, tx, sqlgen.CreateMetricPresetCategoryParams{
-		Name:        c.in.Name,
-		Description: text(c.in.Description),
-	})
+	var created sqlgen.MetricPresetCategory
+	var err error
+	if c.id == nil {
+		created, err = c.q.CreateMetricPresetCategory(ctx, tx, sqlgen.CreateMetricPresetCategoryParams{
+			Name:        c.in.Name,
+			Description: text(c.in.Description),
+		})
+	} else {
+		created, err = c.q.CreateMetricPresetCategoryWithID(ctx, tx, sqlgen.CreateMetricPresetCategoryWithIDParams{
+			ID:          *c.id,
+			Name:        c.in.Name,
+			Description: text(c.in.Description),
+		})
+	}
 	if err != nil {
 		return metricpresetcategory.MetricPresetCategory{}, db.TranslateError(err, metricpresetcategory.Type(), errcode.Create)
 	}

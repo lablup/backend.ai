@@ -139,8 +139,15 @@ func TestSeedCommandAppliesTheRolePresetsAndRunsAgainUnchanged(t *testing.T) {
 	if code := runSeed(t.Context(), args, seedProcess{getenv: noEnv, stdout: &out, stderr: &errOut}); code != 0 {
 		t.Fatalf("first run = %d: %s", code, errOut.String())
 	}
-	if n := strings.Count(out.String(), "role_preset "); n != 6 || strings.Count(out.String(), ": created") != 6+4 {
-		t.Fatalf("role preset lines = %d in %q, want 6 and 4 allow list items created", n, out.String())
+	mp, err := readMetricPresetSeeds("../../../seeds/manager")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Migration 0047 makes three of the metric presets, so the run finds them.
+	const migratedMetricPresets = 3
+	newMetricRows := len(mp.categories) + len(mp.presets) - migratedMetricPresets
+	if n := strings.Count(out.String(), "role_preset "); n != 6 || strings.Count(out.String(), ": created") != 6+4+newMetricRows {
+		t.Fatalf("role preset lines = %d in %q, want 6, 4 allow list items and %d metric rows created", n, out.String(), newMetricRows)
 	}
 	count := func(q string) int {
 		var n int
@@ -161,8 +168,26 @@ func TestSeedCommandAppliesTheRolePresetsAndRunsAgainUnchanged(t *testing.T) {
 	if code := runSeed(t.Context(), args, seedProcess{getenv: noEnv, stdout: &out, stderr: &errOut}); code != 0 {
 		t.Fatalf("second run = %d: %s", code, errOut.String())
 	}
-	if n := strings.Count(out.String(), ": unchanged"); n != 6+3+4 || strings.Count(out.String(), ": created") != 0 {
-		t.Fatalf("unchanged lines = %d in %q, want 6 presets, 3 definitions and 4 allow list items", n, out.String())
+	if n := strings.Count(out.String(), ": unchanged"); n != 6+3+4+len(mp.categories)+len(mp.presets) || strings.Count(out.String(), ": created") != 0 {
+		t.Fatalf("unchanged lines = %d in %q, want 6 presets, 3 definitions, 4 allow list items and every metric row", n, out.String())
+	}
+	if n := count(`SELECT count(*) FROM metric_presets`); n != len(mp.presets) {
+		t.Fatalf("metric presets = %d, want %d", n, len(mp.presets))
+	}
+	if n := count(`SELECT count(*) FROM metric_preset_categories`); n != len(mp.categories) {
+		t.Fatalf("metric preset categories = %d, want %d", n, len(mp.categories))
+	}
+	// Each preset and category has its node in the public scope, so a signed-in user reads them.
+	for _, kind := range []string{"metric_preset", "metric_preset_category"} {
+		q := `SELECT count(*) FROM virtual_entities node
+		JOIN entity_memberships m ON m.member_entity_id = node.id
+		JOIN virtual_entities scope ON scope.id = m.virtual_entity_id AND scope.entity_type = 'global'
+		JOIN global_entities pub ON pub.id = scope.entity_id AND pub.name = 'public'
+		WHERE node.entity_type = '` + kind + `'`
+		want := map[string]int{"metric_preset": len(mp.presets), "metric_preset_category": len(mp.categories)}[kind]
+		if n := count(q); n != want {
+			t.Fatalf("%s nodes in the public scope = %d, want %d", kind, n, want)
+		}
 	}
 	if count(`SELECT count(*) FROM app_config_definitions`) != 3 || count(`SELECT count(*) FROM app_config_allow_list`) != 4 {
 		t.Fatal("want 3 definitions and 4 allow list items")
@@ -249,5 +274,49 @@ func TestSeedCommandChecksEveryPresetBeforeItOpensTheDatabase(t *testing.T) {
 	code := runSeed(t.Context(), []string{"apply", dir, "-postgres-url", "postgres://nobody@127.0.0.1:1/none"}, seedProcess{getenv: noEnv, stdout: &out, stderr: &errOut})
 	if code != 1 || !strings.Contains(errOut.String(), "role_preset b") || !strings.Contains(errOut.String(), "twice") || out.Len() != 0 {
 		t.Fatalf("code = %d, stdout = %q, stderr = %q", code, out.String(), errOut.String())
+	}
+}
+
+// The metric preset seed files of the repository pass the checks of a create, and a key the file
+// format does not have, a template that does not parse and a kind that is not the directory's are
+// errors.
+func TestMetricPresetSeedFilesOfTheRepositoryAreValid(t *testing.T) {
+	seeds, err := readMetricPresetSeeds("../../../seeds/manager")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(seeds.categories) == 0 || len(seeds.presets) == 0 {
+		t.Fatalf("categories = %d, presets = %d, want some of each", len(seeds.categories), len(seeds.presets))
+	}
+	const head = "kind: metric_preset\nversion: 1\nitems:\n  - id: ff5df9a1-e92d-4636-af73-eb491d5aeaca\n    name: a\n    metric_name: m\n"
+	for name, body := range map[string]string{
+		"unknown key":      head + "    query_template: m{${{labels}}}\n    rnak: 1\n",
+		"bad template":     head + "    query_template: m{${{unknown}}}\n",
+		"bad target type":  head + "    query_template: m{${{labels}}}\n    target_type: node\n",
+		"bad id":           strings.Replace(head, "ff5df9a1-e92d-4636-af73-eb491d5aeaca", "x", 1) + "    query_template: m{${{labels}}}\n",
+		"other kind":       strings.Replace(head, "kind: metric_preset", "kind: role_preset", 1) + "    query_template: m{${{labels}}}\n",
+		"jinja expression": head + "    query_template: m{${{labels}}}{% x %}\n",
+	} {
+		dir := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(dir, "metric_preset"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "metric_preset", "a.yaml"), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := readMetricPresetSeeds(dir); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "metric_preset_category"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := "kind: metric_preset_category\nversion: 1\nitems:\n  - id: 9a8382a2-73df-458f-ad40-a0797a9b0909\n    name: a\n    colour: red\n"
+	if err := os.WriteFile(filepath.Join(dir, "metric_preset_category", "a.yaml"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readMetricPresetSeeds(dir); err == nil {
+		t.Error("a category with an unknown key is no error")
 	}
 }

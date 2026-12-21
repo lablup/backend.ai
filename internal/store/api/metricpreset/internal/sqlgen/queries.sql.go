@@ -86,6 +86,81 @@ func (q *Queries) CreateMetricPreset(ctx context.Context, db DBTX, arg CreateMet
 	return i, err
 }
 
+const createMetricPresetWithID = `-- name: CreateMetricPresetWithID :one
+INSERT INTO metric_presets (
+    id, name, description, rank, category_id, target_type, metric_name, query_template, time_window, filter_labels, group_labels
+)
+VALUES (
+    $1, $2, $3, $4, $5, $6, $7,
+    $8, $9, $10::text[], $11::text[]
+)
+RETURNING id, name, description, rank, category_id, target_type, metric_name, query_template, time_window,
+    filter_labels, group_labels, created_at, updated_at
+`
+
+type CreateMetricPresetWithIDParams struct {
+	ID            entity.MetricPresetID
+	Name          string
+	Description   pgtype.Text
+	Rank          int32
+	CategoryID    *entity.MetricPresetCategoryID
+	TargetType    pgtype.Text
+	MetricName    string
+	QueryTemplate string
+	TimeWindow    pgtype.Text
+	FilterLabels  []string
+	GroupLabels   []string
+}
+
+type CreateMetricPresetWithIDRow struct {
+	ID            entity.MetricPresetID
+	Name          string
+	Description   pgtype.Text
+	Rank          int32
+	CategoryID    *entity.MetricPresetCategoryID
+	TargetType    pgtype.Text
+	MetricName    string
+	QueryTemplate string
+	TimeWindow    pgtype.Text
+	FilterLabels  []string
+	GroupLabels   []string
+	CreatedAt     pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
+}
+
+func (q *Queries) CreateMetricPresetWithID(ctx context.Context, db DBTX, arg CreateMetricPresetWithIDParams) (CreateMetricPresetWithIDRow, error) {
+	row := db.QueryRow(ctx, createMetricPresetWithID,
+		arg.ID,
+		arg.Name,
+		arg.Description,
+		arg.Rank,
+		arg.CategoryID,
+		arg.TargetType,
+		arg.MetricName,
+		arg.QueryTemplate,
+		arg.TimeWindow,
+		arg.FilterLabels,
+		arg.GroupLabels,
+	)
+	var i CreateMetricPresetWithIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Description,
+		&i.Rank,
+		&i.CategoryID,
+		&i.TargetType,
+		&i.MetricName,
+		&i.QueryTemplate,
+		&i.TimeWindow,
+		&i.FilterLabels,
+		&i.GroupLabels,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getMetricPreset = `-- name: GetMetricPreset :one
 SELECT id, name, description, rank, category_id, target_type, metric_name, query_template, time_window,
     filter_labels, group_labels, created_at, updated_at

@@ -9,6 +9,17 @@ VALUES (
 RETURNING id, name, description, rank, category_id, target_type, metric_name, query_template, time_window,
     filter_labels, group_labels, created_at, updated_at;
 
+-- name: CreateMetricPresetWithID :one
+INSERT INTO metric_presets (
+    id, name, description, rank, category_id, target_type, metric_name, query_template, time_window, filter_labels, group_labels
+)
+VALUES (
+    @id, @name, sqlc.narg(description), @rank, sqlc.narg(category_id), sqlc.narg(target_type), @metric_name,
+    @query_template, sqlc.narg(time_window), @filter_labels::text[], @group_labels::text[]
+)
+RETURNING id, name, description, rank, category_id, target_type, metric_name, query_template, time_window,
+    filter_labels, group_labels, created_at, updated_at;
+
 -- name: GetMetricPreset :one
 SELECT id, name, description, rank, category_id, target_type, metric_name, query_template, time_window,
     filter_labels, group_labels, created_at, updated_at

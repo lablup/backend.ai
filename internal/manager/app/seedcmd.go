@@ -60,7 +60,9 @@ type seedProcess struct {
 // presets of the file the way the API does (rolepresetstore.Seed): a preset of that name is
 // made, or made equal to the file when it exists, so a second run changes nothing. Then it makes
 // the definitions of <dir>/app_config_definition and the allow list items of
-// <dir>/app_config_allow_list (a directory that is absent has none). The pass has no acting
+// <dir>/app_config_allow_list, then the metric preset categories of <dir>/metric_preset_category
+// and the metric presets of <dir>/metric_preset, each by the id of the file and left as it is
+// when it exists (a directory that is absent has none). The pass has no acting
 // user and runs as the worker.
 func runSeed(ctx context.Context, args []string, p seedProcess) int {
 	stdout, stderr := p.stdout, p.stderr
@@ -112,6 +114,11 @@ func runSeed(ctx context.Context, args []string, p seedProcess) int {
 		_, _ = fmt.Fprintf(stderr, "seed: %v\n", err)
 		return 1
 	}
+	metricPresets, err := readMetricPresetSeeds(dir)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "seed: %v\n", err)
+		return 1
+	}
 	pools, err := db.OpenPools(ctx, c.postgres)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "seed: %v\n", err)
@@ -132,6 +139,10 @@ func runSeed(ctx context.Context, args []string, p seedProcess) int {
 		_, _ = fmt.Fprintf(stdout, "role_preset %s: %s\n", in.Name, seedOutcome(res))
 	}
 	if err := applyAppConfigSeeds(ctx, pools, appConfigs, stdout); err != nil {
+		_, _ = fmt.Fprintf(stderr, "seed: %v\n", err)
+		return 1
+	}
+	if err := applyMetricPresetSeeds(ctx, pools, metricPresets, stdout); err != nil {
 		_, _ = fmt.Fprintf(stderr, "seed: %v\n", err)
 		return 1
 	}

@@ -63,10 +63,11 @@ func text(s *string) pgtype.Text {
 }
 
 // createSpec is the row.EntityCreator of a metric preset: the row and the node created
-// in the public scope.
+// in the public scope. A non-nil id is the id of the row (a seed), else the table makes one.
 type createSpec struct {
 	q      *sqlgen.Queries
 	in     metricpreset.CreateInput
+	id     *entity.MetricPresetID
 	public entity.RuntimeID
 }
 
@@ -87,7 +88,19 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (metricpreset.MetricP
 	if c.in.TargetType != nil {
 		p.TargetType = pgtype.Text{String: string(*c.in.TargetType), Valid: true}
 	}
-	created, err := c.q.CreateMetricPreset(ctx, tx, p)
+	var created sqlgen.CreateMetricPresetRow
+	var err error
+	if c.id == nil {
+		created, err = c.q.CreateMetricPreset(ctx, tx, p)
+	} else {
+		var r sqlgen.CreateMetricPresetWithIDRow
+		r, err = c.q.CreateMetricPresetWithID(ctx, tx, sqlgen.CreateMetricPresetWithIDParams{
+			ID: *c.id, Name: p.Name, Description: p.Description, Rank: p.Rank, CategoryID: p.CategoryID,
+			TargetType: p.TargetType, MetricName: p.MetricName, QueryTemplate: p.QueryTemplate,
+			TimeWindow: p.TimeWindow, FilterLabels: p.FilterLabels, GroupLabels: p.GroupLabels,
+		})
+		created = sqlgen.CreateMetricPresetRow(r)
+	}
 	if err != nil {
 		return metricpreset.MetricPreset{}, db.TranslateError(err, metricpreset.Type(), errcode.Create)
 	}
