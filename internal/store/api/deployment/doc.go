@@ -35,7 +35,10 @@
 //     open_to_public sets route_changed_at.
 //   - A revision's model definition override is the one of its preset with the one of the
 //     request over it (deployment.MergeModelDefinitions).
-//   - managed_by is written by no operation of this store yet and is read only.
+//   - managed_by is written by no operation of this store yet and is read only. A scoped search
+//     and aggregate show a deployment with no model_deployments row for the READ of deployments
+//     and one with a row for the READ of model deployments in the scope. A global search and
+//     aggregate check the global READ of deployments only and return both.
 //   - An access token is "<row id>.<secret>"; the SHA-256 of the secret is the only value stored.
 //
 // It imports internal/domain and internal/store/common and internal/store/api.

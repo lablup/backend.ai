@@ -489,13 +489,13 @@ WHERE d.state IN ('ready', 'deploying', 'rolling_back') AND d.state = @from_stat
 ORDER BY d.id
 LIMIT @lim;
 
--- name: RouteDeployments :many
--- FOR SHARE waits for a write of the row under way. The snapshot is the start of the
--- statement, so it is not later than the read.
+-- name: RouteDeployment :many
+-- FOR SHARE waits for a write of the row under way. One row for each statement, so that at most
+-- one lock is held and a bulk write cannot deadlock with the read. The snapshot is the start of
+-- the statement, so it is not later than the read.
 SELECT d.id, d.open_to_public, d.route_port, now()::timestamptz AS snapshot
 FROM deployments d
-WHERE d.id = ANY(@ids::uuid[]) AND d.state IN ('ready', 'deploying', 'rolling_back')
-ORDER BY d.id
+WHERE d.id = @id AND d.state IN ('ready', 'deploying', 'rolling_back')
 FOR SHARE;
 
 -- name: RouteGroups :many

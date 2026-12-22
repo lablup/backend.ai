@@ -16,6 +16,34 @@
 // one that is gone. An entry that cannot be read, a replaced directory, a directory on another file
 // system and the end of the context fail it.
 //
+// Uploads are the files being received into a vfolder (tus). Their state and bytes are in the
+// staging directory `.uploads` of the quota scope directory, outside every vfolder, so no kernel
+// mounts it and no listing shows it, and every replica of the Storage Proxy api sees them. The
+// worker makes it, 2770 and the data group, when it makes a vfolder and at every usage refresh; its
+// bytes count in the usage of the quota scope. An upload is `<vfolder id>.<upload id>.info` and
+// `.data`: the info file is written after the data file and removed before it, so an info file with
+// no data file is a complete upload, and the modification time of the data file is when bytes last
+// arrived. One request at a time changes an upload: UploadLocks inside a process and a fcntl lock
+// of the data file between processes, neither of which is waited for. A complete upload is renamed
+// to its target, with no replacement unless it says so (as Rename does, linkat then unlinkat where
+// the file system has no such rename). The scope directory is `<kind>/<scope id>`, or the first
+// name of a relative path that starts with the scope id, as the layout of main; a folder under
+// neither has no staging directory. The offset of an upload is its length only when the file is at
+// the target: Offset publishes an upload that has all its bytes first. A failure to write or sync an
+// append truncates to where it started, and an upload that cannot be truncated, or whose complete file
+// cannot be synced, is ended.
+//
+// VFS.SweepUploads, which the worker runs on a period, deletes the uploads that got no bytes for
+// the retention period: by the modification time of the data file, and, with no data file, of the
+// info file, which a publish sets to its time. It takes the fcntl lock of a data file without
+// waiting and reads its time again under the lock, so an upload that is being received or was
+// continued stays. It deletes the info file first, follows no link, leaves an entry that is not of
+// an upload and keeps the staging directory. A failure of a quota scope or an upload is counted and
+// the others go on. A purge deletes the uploads of its vfolder, locked or not, after the vfolder
+// directory, so none of them can be published; a creation checks the vfolder again after it wrote the
+// info file and removes its files when the vfolder is gone. A sweep deletes without the lock an
+// expired data file that it may not open and whose mode is not the one of an upload being received.
+//
 // A volume is a directory tree. Every path of a Backend is relative to the volume root and is
 // opened through os.Root, so no path escapes the root, and `.bai` is not a path of a vfolder.
 // The management directory holds:

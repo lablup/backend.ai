@@ -216,7 +216,7 @@ func (r *Resolver) resourceGroupDeployments(ctx context.Context, group uuid.UUID
 		f, err := adminDeploymentFilter(gen.AdminDeploymentFilter{
 			EntityID: filter.EntityID, Name: filter.Name, DomainID: filter.DomainID, ProjectID: filter.ProjectID,
 			ResourceGroupID: filter.ResourceGroupID, CreatorID: filter.CreatorID, OwnerID: filter.OwnerID,
-			DesiredState: filter.DesiredState, State: filter.State, Strategy: filter.Strategy, ReplicaCount: filter.ReplicaCount,
+			ManagedBy: filter.ManagedBy, DesiredState: filter.DesiredState, State: filter.State, Strategy: filter.Strategy, ReplicaCount: filter.ReplicaCount,
 			DesiredReplicaCount: filter.DesiredReplicaCount, OpenToPublic: filter.OpenToPublic, URL: filter.URL, Tags: filter.Tags,
 			CreatedAt: filter.CreatedAt, UpdatedAt: filter.UpdatedAt, TerminatedAt: filter.TerminatedAt,
 		})

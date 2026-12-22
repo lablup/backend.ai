@@ -84,6 +84,9 @@ type VFS struct {
 	// beforeDetach is called by a purge with the path of a directory it found, before it moves it.
 	// Tests set it.
 	beforeDetach func(path string)
+	// beforeSweepLock is called by a sweep with an expired upload, before it takes its lock. Tests
+	// set it.
+	beforeSweepLock func(upload string)
 	// warnMu guards warned.
 	warnMu sync.Mutex
 	// warned holds the vfolders the usage logged as too deep, by directory name.
@@ -156,7 +159,28 @@ func checkFolderPath(p string, vf fmt.Stringer) error {
 	return nil
 }
 
-// ensureScope makes the parents of the vfolder path, 0755, and sets the mode of the ones that exist.
+// ensureStaging makes the staging directory of the uploads in the quota scope directory scope,
+// writable by the data group, so the Storage Proxy api can use it. It sets the group and the mode
+// of one that exists again.
+func (v *VFS) ensureStaging(scope string) error {
+	name := scope + "/" + StagingDir
+	if err := v.root.Mkdir(name, 0o700); err != nil {
+		if !isExist(err) {
+			return internalFailure("make "+name, err)
+		}
+		info, err := v.root.Lstat(name)
+		if err != nil {
+			return internalFailure("read "+name, err)
+		}
+		if !info.IsDir() {
+			return Fail(storageproxy.CodePathConflict, name+" is not a directory", nil)
+		}
+	}
+	return v.setFolder(name, stagingMode)
+}
+
+// ensureScope makes the parents of the vfolder path, 0755, with the staging directory in the quota
+// scope, and sets the mode of the ones that exist.
 func (v *VFS) ensureScope(folder string) error {
 	kind, rest, _ := strings.Cut(folder, "/")
 	scope := kind + "/" + strings.SplitN(rest, "/", 2)[0]
@@ -177,7 +201,7 @@ func (v *VFS) ensureScope(folder string) error {
 			}
 		}
 	}
-	return nil
+	return v.ensureStaging(scope)
 }
 
 // setFolder sets the group and the mode of the directory name.
@@ -498,8 +522,8 @@ func (v *VFS) copyFile(ctx context.Context, p pair, name string, info fs.FileInf
 	return nil
 }
 
-// PurgeFolder removes the vfolder, its user directories and what is left of its copies. A vfolder
-// that is gone is not an error. A path that is not `<kind>/<scope id>/<vfolder id>` of the vfolder
+// PurgeFolder removes the vfolder, its user directories, what is left of its copies and its uploads
+// in the staging directory. A vfolder that is gone is not an error. A path that is not `<kind>/<scope id>/<vfolder id>` of the vfolder
 // is refused, so no other directory of the volume is deleted. A link inside the vfolder is removed,
 // not followed.
 func (v *VFS) PurgeFolder(ctx context.Context, in Purge) error {
@@ -523,7 +547,8 @@ func (v *VFS) purge(ctx context.Context, folder string) error {
 			return err
 		}
 	}
-	return nil
+	// After the vfolder: once it is gone no upload of it can be created or published.
+	return v.purgeUploads(ctx, folder)
 }
 
 // partials lists the temporary copies of the vfolder.
@@ -634,7 +659,8 @@ func (v *VFS) makeUserDirectory(in UserDirectory) error {
 
 // RefreshUsage sums the size of the files of each quota scope directory and writes the usage
 // file `.bai/usage/usage.json`, replacing the one before. It walks with lstat and does not follow
-// a link. A directory that cannot be read counts for what could be read.
+// a link. A directory that cannot be read counts for what could be read. It also makes the staging
+// directory of every quota scope that has none.
 func (v *VFS) RefreshUsage(ctx context.Context) error {
 	usage := Usage{Volume: v.name, UpdatedAt: v.now().UTC(), Scopes: map[string]int64{}}
 	for _, kind := range []string{storageproxy.QuotaScopeUser, storageproxy.QuotaScopeProject} {
@@ -646,12 +672,18 @@ func (v *VFS) RefreshUsage(ctx context.Context) error {
 			return internalFailure("read "+kind, err)
 		}
 		for _, s := range scopes {
+			if s.IsDir() {
+				v.refreshStaging(kind + "/" + s.Name())
+			}
 			size, err := v.scopeSize(ctx, kind+"/"+s.Name())
 			if err != nil {
 				return err
 			}
 			usage.Scopes[kind+":"+s.Name()] = size
 		}
+	}
+	if err := v.refreshMainStaging(); err != nil {
+		return err
 	}
 	data, err := json.Marshal(usage)
 	if err != nil {
@@ -666,6 +698,42 @@ func (v *VFS) RefreshUsage(ctx context.Context) error {
 		return internalFailure("write the usage file", err)
 	}
 	return nil
+}
+
+// refreshMainStaging makes the staging directory of the quota scopes of the layout of main.
+func (v *VFS) refreshMainStaging() error {
+	scopes, err := v.mainScopes()
+	if err != nil {
+		return internalFailure("read the volume root", err)
+	}
+	for _, s := range scopes {
+		v.refreshStaging(s)
+	}
+	return nil
+}
+
+// mainScopes lists the quota scope directories of the layout of main, the directories of the
+// volume root named by a scope id in hex.
+func (v *VFS) mainScopes() ([]string, error) {
+	entries, err := v.readDir(".")
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, e := range entries {
+		if id, err := uuid.Parse(e.Name()); err == nil && e.IsDir() && strings.ReplaceAll(id.String(), "-", "") == e.Name() {
+			out = append(out, e.Name())
+		}
+	}
+	return out, nil
+}
+
+// refreshStaging makes the staging directory of a quota scope and logs a failure, which must not
+// fail the usage of the volume.
+func (v *VFS) refreshStaging(scope string) {
+	if err := v.ensureStaging(scope); err != nil {
+		v.log.Warn("vfs usage: the staging directory of a quota scope could not be made", "volume", v.name, "scope", scope, "error", err)
+	}
 }
 
 func (v *VFS) scopeSize(ctx context.Context, dir string) (int64, error) {

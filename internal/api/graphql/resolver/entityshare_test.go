@@ -22,6 +22,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/clientipmasking"
 	"github.com/lablup/backend.ai/internal/domain/deploymentrevisionpreset"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/entityshare"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/permission"
@@ -219,9 +220,10 @@ func TestTheTargetOfAShareIsNilWhenTheReadAnswersNoRow(t *testing.T) {
 }
 
 // unmappedEntityTypes are the entity types of permission.EntityTypes that have no node: an
-// auth_provider is a login method with no GraphQL type, so a share of it has no target to read.
+// auth_provider is a login method with no GraphQL type, and a model deployment has no GraphQL
+// type yet, so a share of either has no target to read.
 func unmappedEntityTypes() []entity.Type {
-	return []entity.Type{entity.AuthProviderKind{}.Type()}
+	return []entity.Type{entity.AuthProviderKind{}.Type(), modeldeployment.Kind{}.Type()}
 }
 
 func TestEveryEntityTypeAShareMayNameHasANodeLoaderOrIsExcluded(t *testing.T) {

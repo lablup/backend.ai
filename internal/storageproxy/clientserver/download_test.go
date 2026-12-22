@@ -154,7 +154,7 @@ func TestQueryToken(t *testing.T) {
 	do("no path", "/v1/files/content?"+query[1:], http.Header{}, http.StatusBadRequest)
 	do("a path outside", contentURL("../x")+query, http.Header{}, http.StatusBadRequest)
 	do("a bad token", contentURL("f")+query+"x", http.Header{}, http.StatusUnauthorized)
-	// The query token is taken by the download only.
+	// The query token is taken by the download of a file and of a zip.
 	do("query token on the listing", "/v1/files?"+query[1:], http.Header{}, http.StatusUnauthorized)
 	signature := token[strings.LastIndexByte(token, '.')+1:]
 	if !strings.Contains(log.String(), "request") {

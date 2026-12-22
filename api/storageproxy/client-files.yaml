@@ -9,6 +9,11 @@
 # path prefix or whose operation the token does not allow is 403. A full volume or quota is 409 with
 # the error_code storage-proxy-space_<operation>_conflict and a msg that starts with
 # `insufficient_storage`.
+#
+# Uploads follow tus 1.0.0 (https://tus.io/protocols/resumable-upload) with the extensions
+# `creation` and `termination`. Every request but OPTIONS carries `Tus-Resumable: 1.0.0`, else 412,
+# and every response carries it. OPTIONS takes no token. `X-HTTP-Method-Override` on a POST of an
+# upload URL stands for PATCH, HEAD or DELETE.
 components:
   schemas:
     FileEntry:
@@ -404,5 +409,325 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: The new path exists, or the volume or the quota is full (storage-proxy-space_update_conflict).
       summary: Rename a file or a directory.
+      tags:
+      - client-files
+  /v1/uploads:
+    options:
+      description: 'The tus discovery. Takes no token.'
+      operationId: uploadOptions
+      responses:
+        '204':
+          description: The tus version, the extensions and, when the server limits it, the largest file.
+          headers:
+            Tus-Version:
+              schema:
+                type: string
+            Tus-Extension:
+              schema:
+                type: string
+            Tus-Max-Size:
+              schema:
+                type: integer
+                format: int64
+      summary: Describe the upload server.
+      tags:
+      - client-files
+    post:
+      description: 'Needs the operation `upload`. Creates an upload of a file. Upload-Metadata holds the target under the key `path` (base64), a path relative to the vfolder root inside the path prefix, and `overwrite` (base64 of `true`) to replace a file. A file of length 0 is complete at once. The request has no body; Upload-Defer-Length is not supported.'
+      operationId: createUpload
+      parameters:
+      - in: header
+        name: Tus-Resumable
+        required: true
+        schema:
+          type: string
+      - in: header
+        name: Upload-Length
+        schema:
+          type: integer
+          format: int64
+      - in: header
+        name: Upload-Metadata
+        schema:
+          type: string
+      - in: header
+        name: Upload-Defer-Length
+        description: Not supported; a request with it is 400.
+        schema:
+          type: string
+      responses:
+        '201':
+          description: Created. Location is the URL of the upload, relative to /v1/uploads.
+          headers:
+            Location:
+              schema:
+                type: string
+            Upload-Offset:
+              schema:
+                type: integer
+                format: int64
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A request with a body, a missing or negative Upload-Length, Upload-Defer-Length, malformed Upload-Metadata or an invalid path.
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No valid file token.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The token does not allow the operation `upload` or the target path (error_code storage-proxy-token_read_forbidden), or the permission of the files does not (permission_denied).
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The parent directory of the target does not exist.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The target is a directory or exists without `overwrite`, the staging directory of the quota scope does not exist yet (msg starts with `upload_staging_unavailable`), or the volume or the quota is full.
+        '412':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Tus-Resumable is not 1.0.0.
+        '413':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Upload-Length is larger than Tus-Max-Size.
+      summary: Create an upload.
+      tags:
+      - client-files
+  /v1/uploads/{id}:
+    delete:
+      description: 'Needs the operation `upload`. Ends an upload and removes what it has received. The file of a complete upload stays.'
+      operationId: terminateUpload
+      parameters:
+      - in: path
+        name: id
+        description: The upload id of the Location of the creation.
+        required: true
+        schema:
+          type: string
+          maxLength: 64
+      - in: header
+        name: Tus-Resumable
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: Ended.
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No valid file token.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The token does not allow the operation `upload` or the target path (error_code storage-proxy-token_read_forbidden), or the permission of the files does not (permission_denied).
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No upload of this id, of this vfolder and this user.
+        '412':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Tus-Resumable is not 1.0.0.
+        '423':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Another request holds the upload (msg starts with `upload_locked`). The same request is to be sent again later.
+      summary: End an upload.
+      tags:
+      - client-files
+    head:
+      description: 'Needs the operation `upload`. The received bytes of an upload. Upload-Offset equals Upload-Length only for a file that is at the target: an upload that has all its bytes and was not moved there is moved by this request first, and a failure of that is its error.'
+      operationId: getUpload
+      parameters:
+      - in: path
+        name: id
+        description: The upload id of the Location of the creation.
+        required: true
+        schema:
+          type: string
+          maxLength: 64
+      - in: header
+        name: Tus-Resumable
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The state of the upload.
+          headers:
+            Upload-Offset:
+              schema:
+                type: integer
+                format: int64
+            Upload-Length:
+              schema:
+                type: integer
+                format: int64
+            Upload-Metadata:
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No valid file token.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The token does not allow the operation `upload` or the target path (error_code storage-proxy-token_read_forbidden), or the permission of the files does not (permission_denied).
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No upload of this id, of this vfolder and this user.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The upload has all its bytes and cannot be moved to the target, as when it is a directory or exists without `overwrite` or the volume or the quota is full.
+        '412':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Tus-Resumable is not 1.0.0.
+        '423':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Another request holds the upload (msg starts with `upload_locked`). The same request is to be sent again later.
+      summary: Read the offset of an upload.
+      tags:
+      - client-files
+    patch:
+      description: 'Needs the operation `upload`. Appends the body at Upload-Offset. What arrives before a connection ends or stalls for the transfer idle timeout stays, and the upload continues from HEAD with a new token. When the last byte arrives the file is moved to the target, mode 0664 and the data group. If that fails the bytes stay, and a HEAD, or a PATCH at Upload-Offset equal to Upload-Length with an empty body, tries again. If the body cannot be written or synced, as on a full volume, none of it is kept.'
+      operationId: appendUpload
+      parameters:
+      - in: path
+        name: id
+        description: The upload id of the Location of the creation.
+        required: true
+        schema:
+          type: string
+          maxLength: 64
+      - in: header
+        name: Tus-Resumable
+        required: true
+        schema:
+          type: string
+      - in: header
+        name: Upload-Offset
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/offset+octet-stream:
+            schema:
+              format: binary
+              type: string
+        required: true
+      responses:
+        '204':
+          description: Appended. Upload-Offset is the number of bytes received.
+          headers:
+            Upload-Offset:
+              schema:
+                type: integer
+                format: int64
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A negative Upload-Offset.
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No valid file token.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The token does not allow the operation `upload` or the target path (error_code storage-proxy-token_read_forbidden), or the permission of the files does not (permission_denied).
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No upload of this id, of this vfolder and this user.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Upload-Offset is not the number of bytes received, the target is a directory or exists without `overwrite`, or the volume or the quota is full.
+        '412':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Tus-Resumable is not 1.0.0.
+        '413':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The body is longer than the rest of Upload-Length; none of it is kept.
+        '415':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Content-Type is not application/offset+octet-stream.
+        '423':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Another request holds the upload (msg starts with `upload_locked`). The same request is to be sent again later.
+      summary: Append to an upload.
       tags:
       - client-files

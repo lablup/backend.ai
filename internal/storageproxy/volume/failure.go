@@ -46,6 +46,13 @@ func internalFailure(op string, err error) error {
 	return Fail(storageproxy.CodeInternal, op, err)
 }
 
+// ErrUploadLocked is wrapped by the error of an upload that another request holds. The client
+// api answers it 423, a status no errcode kind has.
+var ErrUploadLocked = errors.New("the upload is locked")
+
+// IsUploadLocked reports whether err is of an upload that another request holds.
+func IsUploadLocked(err error) bool { return errors.Is(err, ErrUploadLocked) }
+
 // isWouldBlock reports whether err says that a lock is held by another process.
 func isWouldBlock(err error) bool { return errors.Is(err, syscall.EWOULDBLOCK) }
 

@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/entityshare"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -27,6 +28,23 @@ func (s *Store) invalid(op errcode.Operation, msg string) error {
 
 func (s *Store) notFound(op errcode.Operation) error {
 	return errcode.NewEntity(entityshare.Type(), op, errcode.NotFound)
+}
+
+// refuseOwned refuses a share of a deployment that a model deployment owns: its permission is
+// decided by the model deployment (internal/store/KNOWLEDGE.md), so such a share would give
+// nothing.
+func (s *Store) refuseOwned(ctx context.Context, tx pgx.Tx, target entity.RuntimeID, op errcode.Operation) error {
+	if target.Type != (entity.DeploymentKind{}).Type() {
+		return nil
+	}
+	owned, err := s.q.SelectModelDeploymentExists(ctx, tx, entity.NewID[modeldeployment.Kind](target.UUID))
+	if err != nil {
+		return db.TranslateError(err, entityshare.Type(), op)
+	}
+	if owned {
+		return s.invalid(op, "a model deployment owns this deployment; share the model_deployment of the same id")
+	}
+	return nil
 }
 
 // capOrFull is the mask the graph edge of a share takes: every operation when the share has no cap.
@@ -91,6 +109,9 @@ func (w createWrite) create(ctx context.Context, tx pgx.Tx) (entityshare.EntityS
 	actor, ok := requestctx.ActingUser(ctx)
 	if !ok {
 		return entityshare.EntityShare{}, errcode.NewEntity(entityshare.Type(), errcode.Create, errcode.Unauthorized).WithMsg("no acting user")
+	}
+	if err := s.refuseOwned(ctx, tx, in.Target, errcode.Create); err != nil {
+		return entityshare.EntityShare{}, err
 	}
 	p, err := s.recipientOf(ctx, tx, in.Recipient)
 	if err != nil {
@@ -408,6 +429,11 @@ func (s *Store) apply(ctx context.Context, tx pgx.Tx, a answer) (entityshare.Ent
 	}
 	if t.live && cur.Expired(s.now()) {
 		return entityshare.EntityShare{}, s.conflict(t.code, "the offer has expired")
+	}
+	if t.effect == effectShare {
+		if err := s.refuseOwned(ctx, tx, cur.Target, t.code); err != nil {
+			return entityshare.EntityShare{}, err
+		}
 	}
 	got, err := s.q.SetEntityShareStatus(ctx, tx, sqlgen.SetEntityShareStatusParams{ID: id, Status: string(t.to)})
 	if err != nil {

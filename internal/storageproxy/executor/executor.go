@@ -556,6 +556,22 @@ func (e *Executor) dispatchScoped(ctx context.Context, req storageproxy.Request,
 	return "", fmt.Errorf("operation %q", req.Operation)
 }
 
+// SweepUploads deletes the abandoned uploads of the volume and logs what it did: one line for the
+// failures and one for the entries that are not of an upload. It returns an error when ctx ends.
+func (e *Executor) SweepUploads(ctx context.Context, in volume.UploadSweep) error {
+	r, err := e.backend.SweepUploads(ctx, in)
+	if r.Removed > 0 {
+		e.log.Info("storage proxy worker: abandoned uploads deleted", "uploads", r.Removed)
+	}
+	if r.Unknown > 0 {
+		e.log.Warn("storage proxy worker: entries of the staging directories that are not of an upload are left", "entries", r.Unknown)
+	}
+	if r.Failed > 0 {
+		e.log.Error("storage proxy worker: uploads not swept", "failures", r.Failed, "error", r.FirstError)
+	}
+	return err
+}
+
 // Cleanup deletes the request files and the state files that are older than the retention. It
 // deletes a request file before its state file, and keeps the state file when it cannot delete
 // the request file, so a request is never run twice. A request file with no state file that is

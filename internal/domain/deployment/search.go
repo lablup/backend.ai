@@ -5,6 +5,9 @@ import "github.com/lablup/backend.ai/internal/domain/query"
 // Filter is the filter of the deployment search. The conditions that are set apply together,
 // and And, Or and Not nest filters.
 type Filter struct {
+	// ManagedBy matches the entity that owns the deployment. A not operator also matches a
+	// deployment nothing owns.
+	ManagedBy       *query.EnumFilter[Manager]
 	EntityID        *query.UUIDFilter
 	Name            *query.StringFilter
 	DomainID        *query.UUIDFilter
