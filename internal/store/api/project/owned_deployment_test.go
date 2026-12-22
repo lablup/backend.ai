@@ -27,14 +27,17 @@ func TestSearchDeploymentsSplitsByTheOwner(t *testing.T) {
 	}
 	profile := scan(`INSERT INTO scheduling_profiles (name, scheduler, handler_options) VALUES ($1, 'fifo', '{}') RETURNING id`, "sp"+suffix())
 	group := scan(`INSERT INTO resource_groups (name, scheduling_profile_id) VALUES ($1, $2) RETURNING id`, "rg"+suffix(), profile)
-	insert := func(name string, managedBy *string) {
-		scan(`INSERT INTO deployments (name, domain_id, project_id, resource_group_id, owner_id, desired_state, state, state_changed_at,
+	insert := func(name string, managedBy *string) uuid.UUID {
+		return scan(`INSERT INTO deployments (name, domain_id, project_id, resource_group_id, owner_id, desired_state, state, state_changed_at,
 			replica_count, open_to_public, updated_at, managed_by)
 			VALUES ($1, $2, $3, $4, $5, 'ready', 'ready', now(), 1, false, now(), $6) RETURNING id`, name, d.UUID(), projectID, group, owner, managedBy)
 	}
 	manager := string(deployment.ManagerModelDeployment)
 	insert("generic", nil)
-	insert("owned", &manager)
+	owned := insert("owned", &manager)
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO model_deployments (id) VALUES ($1)`, owned); err != nil {
+		t.Fatal(err)
+	}
 
 	for name, c := range map[string]struct {
 		types []string
