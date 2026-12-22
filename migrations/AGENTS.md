@@ -96,7 +96,7 @@ Five files (`*_users_projects.sql`, `*_roles_permissions.sql`, `*_login_sessions
 
 ## Metric charts
 
-- `0086_metric_charts.sql` adds `metric_charts` (BEP-1097): the charts a user saves, a field of the user (`ON DELETE CASCADE`). `target_id` has no foreign key. `source` is `session_metric` or `agent_metric`, and `agent_metric` takes an `agent` or a `resource_group` target only.
+- `0085_metric_charts.sql` adds `metric_charts` (BEP-1097): the charts a user saves, a field of the user (`ON DELETE CASCADE`). `target_id` has no foreign key. `source` is `session_metric` or `agent_metric`, and `agent_metric` takes an `agent` or a `resource_group` target only.
 
 ## Data sources
 
