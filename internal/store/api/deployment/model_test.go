@@ -1,0 +1,192 @@
+package deploymentstore_test
+
+import (
+	"context"
+	"slices"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/domain/deployment"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+)
+
+// modelInput is the input of a model deployment of the variant of the env, whose default
+// definition gives a port, a health check, a command and a pre-start action.
+func (e *env) modelInput(t *testing.T) deployment.CreateInput {
+	t.Helper()
+	e.exec(t, `UPDATE runtime_variants SET metrics_port = 9100, metrics_path = '/metrics', default_model_definition = $2 WHERE id = $1`, e.variant,
+		`{"models":[{"name":"m","model_path":"/models","service":{"port":8000,"start_command":"serve {model_path}",
+		  "health_check":{"enable":true},"pre_start_actions":[{"action":"mkdir","args":{"path":"/tmp/x"}}]}}]}`)
+	return deployment.CreateInput{
+		ProjectID: entity.NewID[entity.ProjectKind](e.project), ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.group), Name: "model",
+		Revision: e.revisionInput(t, e.image(t), e.modelFolder(t)),
+	}
+}
+
+func (e *env) preset(t *testing.T, target, key string) entity.RuntimeVariantPresetID {
+	t.Helper()
+	id := e.scan(t, `INSERT INTO runtime_variant_presets (runtime_variant_id, name, rank, preset_target, value_type, key)
+		VALUES ($1, $2, 100, $3, 'str', $4) RETURNING id`, e.variant, "p"+suffix(), target, key)
+	return entity.NewID[entity.RuntimeVariantPresetKind](id)
+}
+
+func TestCreateModelWritesTheModelRevisionAndTheDeploymentRevision(t *testing.T) {
+	e := newEnv(t)
+	in := e.modelInput(t)
+	in.Revision.PresetValues = []deployment.PresetValueInput{
+		{RuntimeVariantPresetID: e.preset(t, "env", "MODE"), Value: "fast"},
+		{RuntimeVariantPresetID: e.preset(t, "args", "--max-len"), Value: "10"},
+	}
+	in.Revision.Environ = []byte(`{"A":"1"}`)
+	got, err := e.store.CreateModel(e.admin, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := got.ID.UUID()
+	if e.wake.n.Load() != 1 || got.CurrentRevisionID != nil {
+		t.Fatalf("notifications = %d, current revision = %v", e.wake.n.Load(), got.CurrentRevisionID)
+	}
+
+	d, err := e.store.Get(e.admin, entity.NewID[entity.DeploymentKind](id))
+	if err != nil || d.ManagedBy == nil || *d.ManagedBy != deployment.ManagerModelDeployment || d.TargetRevisionID == nil {
+		t.Fatalf("deployment = %+v, %v", d, err)
+	}
+	rev, err := e.store.GetRevision(e.admin, entity.NewFieldID[deployment.RevisionKind](*d.TargetRevisionID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	command := "serve /models --max-len 10"
+	if rev.StartupCommand == nil || *rev.StartupCommand != command || rev.BootstrapScript == nil || *rev.BootstrapScript != "mkdir -p -- /tmp/x" {
+		t.Fatalf("command = %v, bootstrap = %v", rev.StartupCommand, rev.BootstrapScript)
+	}
+	if rev.ModelMount != nil || rev.RuntimeVariantID != nil || rev.ModelDefinition != nil || len(rev.PresetValues) != 0 {
+		t.Fatalf("the deployment revision keeps no model column: %+v", rev)
+	}
+	wantPorts := []deployment.Port{{Port: 8000, Protocol: deployment.PortPreopen}, {Port: 9100, Protocol: deployment.PortPreopen}}
+	if !slices.Equal(rev.Ports, wantPorts) || rev.HealthCheck == nil || rev.HealthCheck.Port != 8000 || rev.MetricsEndpoint == nil || rev.MetricsEndpoint.Port != 9100 {
+		t.Fatalf("serving = %v %+v %+v", rev.Ports, rev.HealthCheck, rev.MetricsEndpoint)
+	}
+	if len(rev.Mounts) != 1 || *rev.Mounts[0].Destination != "/models" || rev.Mounts[0].Permission != deployment.MountReadOnly {
+		t.Fatalf("mounts = %+v", rev.Mounts)
+	}
+	var environ string
+	if err := e.pool.QueryRow(t.Context(), `SELECT environ->>'MODE' || environ->>'A' FROM deployment_revisions WHERE id = $1`, *d.TargetRevisionID).Scan(&environ); err != nil || environ != "fast1" {
+		t.Fatalf("environ = %q, %v", environ, err)
+	}
+
+	page, err := e.store.SearchModelRevisions(e.admin, got.ID, query.Page{})
+	if err != nil || page.Total != 1 || len(page.Items) != 1 {
+		t.Fatalf("revisions = %+v, %v", page, err)
+	}
+	m := page.Items[0]
+	if m.RevisionNumber != 1 || m.DeploymentRevisionID == nil || m.DeploymentRevisionID.UUID() != *d.TargetRevisionID {
+		t.Fatalf("model revision = %+v", m)
+	}
+	if m.RuntimeVariantID == nil || m.ModelMount.Destination != "/models" || len(m.PresetValues) != 2 || string(m.Environ) != `{"A": "1"}` || m.ModelDefinitionOverride != nil {
+		t.Fatalf("model revision keeps the inputs: %+v environ %s", m, m.Environ)
+	}
+	bulk, err := e.store.BulkGetModelRevision(e.admin, []deployment.ModelRevisionID{m.ID, entity.NewFieldID[deployment.ModelRevisionKind](uuid.Must(uuid.NewV7()))})
+	if err != nil || len(bulk.Successes) != 1 || len(bulk.Failed) != 1 {
+		t.Fatalf("bulk = %+v, %v", bulk, err)
+	}
+
+	// The current revision follows the current revision of the primary replica group.
+	e.exec(t, `UPDATE replica_groups SET current_revision_id = $2 WHERE deployment_id = $1`, id, *d.TargetRevisionID)
+	read, err := e.store.GetModel(e.admin, got.ID)
+	if err != nil || read.CurrentRevisionID == nil || *read.CurrentRevisionID != m.ID {
+		t.Fatalf("current revision = %v, %v", read.CurrentRevisionID, err)
+	}
+}
+
+func TestCreateModelThatFailsLeavesNoRow(t *testing.T) {
+	e := newEnv(t)
+	for name, change := range map[string]func(*deployment.CreateInput){
+		"a definition that breaks a rule": func(in *deployment.CreateInput) {
+			in.Revision.ModelDefinition = []byte(`{"models":[{"service":{"pre_start_actions":[{"action":"write_tempfile"}]}}]}`)
+		},
+		"a route port the definition has not": func(in *deployment.CreateInput) { in.RoutePort = new(int32(1)) },
+		"no model folder":                     func(in *deployment.CreateInput) { in.Revision.ModelMount = nil },
+	} {
+		in := e.modelInput(t)
+		change(&in)
+		_, err := e.store.CreateModel(e.admin, in)
+		wantKind(t, err, errcode.InvalidInput)
+		for _, table := range []string{"deployments", "model_deployments", "model_revisions", "deployment_revisions", "replica_groups"} {
+			if n := e.count(t, `SELECT count(*) FROM `+table); n != 0 {
+				t.Errorf("%s: %s has %d rows", name, table, n)
+			}
+		}
+	}
+	if e.wake.n.Load() != 0 {
+		t.Fatal("a refused create does not wake the worker")
+	}
+}
+
+// grantedUser is a user that holds the permission on each type in the project.
+func (e *env) grantedUser(t *testing.T, grants map[entity.Type]rbac.Permission) context.Context {
+	t.Helper()
+	var out []roleGrant
+	for typ, p := range grants {
+		out = append(out, roleGrant{ScopeType: entity.ProjectKind{}.Type(), ScopeID: e.project, On: typ, Perm: p})
+	}
+	return e.userWithRole(t, e.newUser(t), out...)
+}
+
+func TestModelDeploymentPermissions(t *testing.T) {
+	e := newEnv(t)
+	in := e.modelInput(t)
+	project := in.ProjectID.Runtime()
+	e.provisionIn(t, in.Revision.ImageID.Runtime(), project)
+	e.provisionIn(t, in.Revision.ModelMount.VFolderID.Runtime(), project)
+	references := map[entity.Type]rbac.Permission{entity.ImageKind{}.Type(): rbac.PermissionRead, entity.VFolderKind{}.Type(): rbac.PermissionRead}
+	with := func(typ entity.Type, p rbac.Permission) context.Context {
+		grants := map[entity.Type]rbac.Permission{typ: p}
+		for k, v := range references {
+			grants[k] = v
+		}
+		return e.grantedUser(t, grants)
+	}
+
+	_, err := e.store.CreateModel(with(deployment.Type(), rbac.PermissionCreate), in)
+	wantKind(t, err, errcode.Forbidden)
+	_, err = e.store.CreateModel(with(modeldeployment.Kind{}.Type(), rbac.PermissionRead), in)
+	wantKind(t, err, errcode.Forbidden)
+	got, err := e.store.CreateModel(with(modeldeployment.Kind{}.Type(), rbac.PermissionCreate), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	id := entity.NewID[entity.DeploymentKind](got.ID.UUID())
+	page, err := e.store.SearchModelRevisions(e.admin, got.ID, query.Page{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	revisions := []deployment.ModelRevisionID{page.Items[0].ID}
+
+	reader := e.grantedUser(t, map[entity.Type]rbac.Permission{modeldeployment.Kind{}.Type(): rbac.PermissionRead})
+	if _, err := e.store.GetModel(reader, got.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Get(reader, id); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := e.store.BulkGetModelRevision(reader, revisions); err != nil || len(res.Successes) != 1 {
+		t.Fatalf("model revisions = %+v, %v", res, err)
+	}
+
+	other := e.grantedUser(t, map[entity.Type]rbac.Permission{deployment.Type(): rbac.PermissionRead})
+	_, err = e.store.GetModel(other, got.ID)
+	wantKind(t, err, errcode.Forbidden)
+	_, err = e.store.Get(other, id)
+	wantKind(t, err, errcode.Forbidden)
+	_, err = e.store.SearchModelRevisions(other, got.ID, query.Page{})
+	wantKind(t, err, errcode.Forbidden)
+	if res, err := e.store.BulkGetModelRevision(other, revisions); err != nil || len(res.Successes) != 0 || len(res.Failed) != 1 {
+		t.Fatalf("model revisions = %+v, %v", res, err)
+	}
+}
