@@ -297,3 +297,34 @@ func TestAKernelReadyAfterTheCandidateScanIsNotFailedByTheApply(t *testing.T) {
 		t.Fatalf("moved %v, state %s, want nothing moved", out.Moved, e.State(id))
 	}
 }
+
+// A session past the wait timeout with no current kernel fails: an empty set of kernels is not
+// every kernel ready.
+func TestASessionWithNoCurrentKernelPastTheWaitTimeoutFails(t *testing.T) {
+	for _, from := range []session.State{session.StatePreparing, session.StateCreating} {
+		t.Run(string(from), func(t *testing.T) {
+			e := sessiontest.New(t, dbtest.New(t))
+			id, kernel := e.AddSession(e.GroupA, "no current kernel")
+			waiting(t, e, stay{session: id, kernel: kernel, state: string(from), age: time.Hour})
+			e.Tx(func(tx pgx.Tx) {
+				e.Exec(tx, `UPDATE kernels SET is_current = false WHERE id = @id`, pgx.NamedArgs{"id": kernel})
+			})
+			s := newStore(t, e)
+			tr := failTransition(t, from)
+			got, err := s.Candidates(t.Context(), tr, session.Scan{Base: time.Second, Maximum: time.Minute, Limit: 10, WaitTimeout: time.Minute})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != 1 || got[0] != sid(id) {
+				t.Fatalf("candidates = %v, want the session", got)
+			}
+			out, err := s.Apply(workerCtx(t), tr, []entity.SessionID{sid(id)}, time.Minute)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(out.Moved) != 1 || e.State(id) != "terminating" {
+				t.Fatalf("moved %v, state %s, want the session terminating", out.Moved, e.State(id))
+			}
+		})
+	}
+}
