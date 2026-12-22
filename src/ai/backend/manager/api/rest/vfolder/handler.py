@@ -1679,10 +1679,16 @@ class VFolderHandler:
             else:
                 to_update.append((mapping.user_id, VFolderMountPolicy(mapping.perm.value)))
 
+        # Taking a share back asks for PURGE, as `/_/shared` does.
+        for user_id in to_delete:
+            await self._vfolder_invite.revoke_invited_vfolder.run(
+                RevokeInvitedVFolderAction(
+                    vfolder_uuid=VFolderUUID(vfolder_id), shared_user_id=user_id
+                )
+            )
         await self._vfolder_sharing.update_sharing_status.run(
             UpdateVFolderSharingStatusAction(
                 vfolder_uuid=VFolderUUID(vfolder_id),
-                to_delete=to_delete,
                 to_update=to_update,
             )
         )
