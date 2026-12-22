@@ -400,6 +400,74 @@ func TestSetDefaultNeedsTheGlobalPermission(t *testing.T) {
 	}
 }
 
+func TestBulkUpdateOfDefaultNeedsTheGlobalPermission(t *testing.T) {
+	for _, mark := range []bool{true, false} {
+		t.Run(fmt.Sprintf("is_default=%t", mark), func(t *testing.T) {
+			g := &grants{owned: map[entity.RuntimeID]rbac.Permission{}}
+			e := newEnvWith(t, g)
+			first := objectInput("first")
+			first.IsDefault = true
+			a, err := e.store.Create(e.admin, first)
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, err := e.store.Create(e.admin, objectInput("second"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			g.owned[a.ID.Runtime()] = rbac.PermissionUpdate
+			g.owned[b.ID.Runtime()] = rbac.PermissionUpdate
+			marked := a.ID
+			plain := b.ID
+			if mark {
+				marked, plain = b.ID, a.ID
+			}
+			before := len(e.audit.results)
+			res, err := e.store.PartialBulkUpdate(e.user, []artifactstorage.UpdateItem{
+				{ID: marked, Input: artifactstorage.UpdateInput{IsDefault: patch.Set(mark)}},
+				{ID: plain, Input: artifactstorage.UpdateInput{Name: patch.Set("renamed")}},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(res.Successes) != 1 || res.Successes[0].ID != plain || res.Successes[0].Name != "renamed" {
+				t.Errorf("successes = %+v, want the renamed %v", res.Successes, plain)
+			}
+			if len(res.Failed) != 1 || res.Failed[0].ID != marked {
+				t.Fatalf("failed = %+v, want %v", res.Failed, marked)
+			}
+			if k, ok := errcode.KindOf(res.Failed[0].Err); !ok || k != errcode.Forbidden {
+				t.Errorf("failure kind = %v, %v, want Forbidden", k, res.Failed[0].Err)
+			}
+			if got, want := e.audit.results[before:], []audit.Result{audit.Succeeded, audit.Refused}; !slices.Equal(got, want) {
+				t.Errorf("audit results = %v, want %v", got, want)
+			}
+			if got, err := e.store.Get(e.admin, a.ID); err != nil || !got.IsDefault {
+				t.Errorf("after the refusal the default = %+v, %v, want unchanged", got, err)
+			}
+		})
+	}
+}
+
+func TestBulkUpdateKeepsTheRequestOrder(t *testing.T) {
+	e := newEnv(t)
+	a, err := e.store.Create(e.admin, objectInput("a"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := e.store.Create(e.admin, objectInput("b"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.store.PartialBulkUpdate(e.admin, []artifactstorage.UpdateItem{
+		{ID: b.ID, Input: artifactstorage.UpdateInput{IsDefault: patch.Set(true)}},
+		{ID: a.ID, Input: artifactstorage.UpdateInput{Name: patch.Set("renamed")}},
+	})
+	if err != nil || len(res.Successes) != 2 || res.Successes[0].ID != b.ID || res.Successes[1].ID != a.ID {
+		t.Errorf("PartialBulkUpdate() = %+v, %v, want %v then %v", res, err, b.ID, a.ID)
+	}
+}
+
 func TestBulkUpdateSetsAtMostOneDefault(t *testing.T) {
 	e := newEnv(t)
 	a, err := e.store.Create(e.admin, objectInput("a"))
