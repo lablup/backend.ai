@@ -66,7 +66,8 @@ func (s *Store) EnsureDefault(ctx context.Context, b datasource.Bootstrap) (bool
 	return n > 0, nil
 }
 
-// Default returns the default data source of signal, and false when there is none.
+// Default returns the default data source of signal, and false when there is none. A secret that
+// cannot be read is a *datasource.SecretError with true.
 func (s *Store) Default(ctx context.Context, signal datasource.Signal) (datasource.Connection, bool, error) {
 	rows, err := s.q.GetDefaultDataSource(ctx, s.pool, string(signal))
 	if err != nil {
@@ -80,7 +81,7 @@ func (s *Store) Default(ctx context.Context, signal datasource.Signal) (datasour
 	if r.Secret.Valid {
 		plain, err := s.secret.Decrypt(ctx, r.Secret.String)
 		if err != nil {
-			return datasource.Connection{}, false, err
+			return conn, true, &datasource.SecretError{Name: r.Name, Err: err}
 		}
 		conn.Secret = json.RawMessage(plain)
 	}

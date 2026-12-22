@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/lablup/backend.ai/internal/domain/metric"
+
 	"github.com/lablup/backend.ai/internal/domain/datasource"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/metricpreset"
@@ -13,7 +15,9 @@ import (
 
 // Reader reads the default data source of a signal. The data source stores implement it.
 type Reader interface {
-	// Default returns the default data source of signal, and false when there is none.
+	// Default returns the default data source of signal, and false when there is none. An error
+	// with true is a *datasource.SecretError: there is a default data source and its secret
+	// cannot be read.
 	Default(ctx context.Context, signal datasource.Signal) (datasource.Connection, bool, error)
 }
 
@@ -36,19 +40,19 @@ func NewDefaultMetrics(reader Reader, registry *Registry) (*DefaultMetrics, erro
 }
 
 // Instant runs the query at one time.
-func (m *DefaultMetrics) Instant(ctx context.Context, expr string, at time.Time) (metricpreset.Result, error) {
+func (m *DefaultMetrics) Instant(ctx context.Context, expr string, at time.Time) (metric.Result, error) {
 	src, err := m.source(ctx)
 	if err != nil {
-		return metricpreset.Result{}, err
+		return metric.Result{}, err
 	}
 	return src.Instant(ctx, expr, at)
 }
 
 // Range runs the query over a range.
-func (m *DefaultMetrics) Range(ctx context.Context, expr string, r metricpreset.TimeRange) (metricpreset.Result, error) {
+func (m *DefaultMetrics) Range(ctx context.Context, expr string, r metric.TimeRange) (metric.Result, error) {
 	src, err := m.source(ctx)
 	if err != nil {
-		return metricpreset.Result{}, err
+		return metric.Result{}, err
 	}
 	return src.Range(ctx, expr, r)
 }
@@ -57,7 +61,10 @@ func (m *DefaultMetrics) Range(ctx context.Context, expr string, r metricpreset.
 // cannot be used, answer 503.
 func (m *DefaultMetrics) source(ctx context.Context) (MetricSource, error) {
 	conn, found, err := m.reader.Default(ctx, datasource.SignalMetric)
-	if err != nil {
+	switch {
+	case err != nil && found:
+		return nil, metricpreset.StoreUnusable(err)
+	case err != nil:
 		return nil, err
 	}
 	if !found {

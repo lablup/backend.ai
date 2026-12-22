@@ -58,7 +58,7 @@ The store is split by the server that uses it. A package only the Manager api us
 | `store/api/pipeline` `ReadStream`, `store/api/search` `GlobalStream`, `ScopedStream` and `standard.GlobalExport` | The CSV export of a search: the gate of the matching search, a count and a page-less iteration (the stream builds its statement under the same `checktx.Reached` mark as the search), and one audit entry (the only audit entry a read records) after the rows are sent and flushed, where only the commit and the audit entry run beyond the time limit of the export (`internal/KNOWLEDGE.md`) | `store/api/<entity>` |
 | `store/api/rbac`, `audit`, `writepos` | Gate, audit record, write position | `pipeline` |
 | `store/api/entityext` | Enabled states of the entity extensions, their NOTIFY and reload | `manager/app` |
-| `store/api/datasource`, `store/worker/datasource` | Create and read the default data source (`data_sources`). A data source has no permission type, so they run sqlc queries on the pool with no gate and no audit record | `manager/app`, `worker/app` |
+| `store/api/datasource`, `store/worker/datasource` | Create and read the default data source (`data_sources`). A data source has no permission type, so there is no gate and no audit record: the API server store runs them as `pipeline.ReadPublic` and `WriteAsWorker`, the worker store on the pool | `manager/app`, `worker/app` |
 | `store/worker/<entity>` | Worker store | `worker/app` |
 | `store/worker/lease`, `listen`, `history` | Lease, wake-up notification receiver and failure records shared by the worker. `Options.Validate` of `listen` runs the checks of `New`, for `worker/app` to check its settings | `worker/app` |
 | `store/common/row` | Create and purge statements (with the graph) | Both servers |

@@ -11,7 +11,8 @@
 //   - Source is a configured data source. Every Source has Check. The Source of a `metric` plugin
 //     is also a MetricSource.
 //   - DefaultMetrics queries the default metric data source: it reads the row on each query, so a
-//     changed address applies without a restart.
+//     changed address applies without a restart. A query answers in the types of domain/metric.
+//   - EnsureDefault creates the default data source of the start-up.
 //
 // The errors of a query are those of domain/metricpreset (StoreDownError and its constructors).
 // The subpackage prometheus is the plugin of a store with the Prometheus query API.
@@ -24,9 +25,10 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/lablup/backend.ai/internal/domain/metric"
+
 	"github.com/lablup/backend.ai/internal/domain/datasource"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
-	"github.com/lablup/backend.ai/internal/domain/metricpreset"
 )
 
 // Kind is the entity kind of the entity extensions of a data source.
@@ -72,9 +74,9 @@ type Source interface {
 type MetricSource interface {
 	Source
 	// Instant runs the PromQL query at one time.
-	Instant(ctx context.Context, expr string, at time.Time) (metricpreset.Result, error)
+	Instant(ctx context.Context, expr string, at time.Time) (metric.Result, error)
 	// Range runs the PromQL query over a range.
-	Range(ctx context.Context, expr string, r metricpreset.TimeRange) (metricpreset.Result, error)
+	Range(ctx context.Context, expr string, r metric.TimeRange) (metric.Result, error)
 }
 
 // Spec is what core reads of an entity extension: the Provider.

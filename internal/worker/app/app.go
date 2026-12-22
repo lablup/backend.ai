@@ -47,6 +47,7 @@ const (
 	defaultBackoffMax      = 5 * time.Minute
 	defaultPollInterval    = time.Minute
 	defaultScanGap         = 100 * time.Millisecond
+	defaultDataSourceRetry = 30 * time.Second
 
 	defaultAgentHeartbeatTimeout = time.Minute
 	defaultAgentCheckInterval    = 10 * time.Second
@@ -131,6 +132,9 @@ type Options struct {
 	// default one and does not read it otherwise. The auto scaling rules of the deployments query
 	// the default data source, and every read fails as not configured while there is none.
 	MetricStoreURL string
+	// DataSourceRetry is the gap between two attempts to create the data source of
+	// MetricStoreURL after one failed. Zero is 30s.
+	DataSourceRetry time.Duration
 	// Environments configures the runtimes of the sessions and the networks. Nil leaves the
 	// Machines of the sessions and networks with no Actions.
 	Environments *EnvironmentsOptions
@@ -155,6 +159,7 @@ type Completed struct {
 	fairShare       fairShareOptions
 	historyImport   historyimport.Options
 	metricBootstrap *datasource.Bootstrap
+	dataSourceRetry time.Duration
 	storageProxies  []storageproxyclient.Config
 	storageProxy    storageproxyclient.Options
 	proxyKeys       *secret.Pool
@@ -235,6 +240,12 @@ func (o Options) Complete() (Completed, error) {
 	if err != nil {
 		return Completed{}, fmt.Errorf("-fair-share-calculate-interval: %w", err)
 	}
+	if o.DataSourceRetry < 0 {
+		return Completed{}, fmt.Errorf("data source retry must not be negative: %s", o.DataSourceRetry)
+	}
+	if o.DataSourceRetry == 0 {
+		o.DataSourceRetry = defaultDataSourceRetry
+	}
 	var metricBootstrap *datasource.Bootstrap
 	if o.MetricStoreURL != "" {
 		b, err := datasourceprometheus.Bootstrap(o.MetricStoreURL)
@@ -250,6 +261,7 @@ func (o Options) Complete() (Completed, error) {
 	c := Completed{
 		environments:    envs,
 		metricBootstrap: metricBootstrap,
+		dataSourceRetry: o.DataSourceRetry,
 		secrets:         secrets,
 		storageProxies:  o.StorageProxies.configs(),
 		storageProxy:    storageProxy,
@@ -305,7 +317,6 @@ type Worker struct {
 	runtimes     []routine.Routine
 	rec          *reconcile.Worker
 	environments *environment.Registry
-	sources      dataSources
 
 	mu      sync.Mutex
 	group   *routine.Group
@@ -356,7 +367,7 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 	if err != nil {
 		return nil, err
 	}
-	sources, err := newDataSources(pool, c.secrets, c.metricBootstrap)
+	sources, err := newDataSources(dataSourceDeps{pool: pool, secrets: c.secrets, bootstrap: c.metricBootstrap, retry: c.dataSourceRetry})
 	if err != nil {
 		return nil, err
 	}
@@ -371,7 +382,7 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 		registry:      registry,
 		storageProxy:  storageProxy,
 	}
-	var runtimes []routine.Routine
+	runtimes := []routine.Routine{sources}
 	var envRegistry *environment.Registry
 	if c.environments != nil {
 		syncer, err := c.environments.register(rec, pool, c.secrets)
@@ -399,16 +410,13 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Worker{pool: pool, sources: sources, runtimes: append(runtimes, imports), reconcilers: []routine.Routine{listener, rec, wakeupSender{notifier: wake}}, rec: rec, environments: envRegistry}, nil
+	return &Worker{pool: pool, runtimes: append(runtimes, imports), reconcilers: []routine.Routine{listener, rec, wakeupSender{notifier: wake}}, rec: rec, environments: envRegistry}, nil
 }
 
 // Start runs every reconciler and runtime in its own routine and returns. Every change
 // the worker makes has the worker as its actor.
 func (w *Worker) Start(ctx context.Context) error {
 	ctx = requestctx.WithActor(ctx, requestctx.WorkerActor())
-	if err := w.sources.ensureDefaults(ctx); err != nil {
-		return err
-	}
 	group, err := w.markStarted(ctx)
 	if err != nil {
 		return err
