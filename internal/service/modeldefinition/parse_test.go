@@ -1,6 +1,8 @@
 package modeldefinitionservice_test
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
@@ -17,6 +19,9 @@ func TestParse(t *testing.T) {
 		{"yaml", "m.yaml", "models:\n- name: m\n  service:\n    port: 8000\n    health-check:\n      path: /ready\n", 8000, "/ready"},
 		{"toml", "m.toml", "[[models]]\nname = \"m\"\n[models.service]\nport = 8000\n[models.service.health_check]\npath = \"/ready\"\n", 8000, "/ready"},
 		{"a quoted port and no health check keeps the one below", "m.yml", "models: [{service: {port: '8000'}}]", 8000, "/base"},
+		{"keys and numbers JSON cannot hold", "m.yml", "models: [{service: {port: 8000}, metadata: {1: a, x: .nan, y: .inf}}]", 8000, "/base"},
+		{"a toml number JSON cannot hold", "m.toml", "[[models]]\nx = nan\n[models.service]\nport = 8000\n", 8000, "/base"},
+		{"an alias", "m.yml", "p: &p 8000\nmodels: [{service: {port: *p}}]", 8000, "/base"},
 		{"a null health check is off", "m.yml", "models: [{service: {health_check: null}}]", 1234, ""},
 		{"an empty health check is off", "m.yml", "models: [{service: {health_check: {}}}]", 1234, ""},
 	} {
@@ -46,6 +51,38 @@ func TestParse(t *testing.T) {
 	for file, content := range map[string]string{"m.yaml": "- a", "n.yaml": "a: [", "m.toml": "a =", "m.json": "{}", "o.yaml": "models: 1"} {
 		if _, _, err := modeldefinitionservice.Parse(file, []byte(content)); err == nil {
 			t.Errorf("%s %q: no error", file, content)
+		}
+	}
+}
+
+// A YAML file that its aliases make huge is refused before it is expanded.
+func TestParseRefusesAnAliasBomb(t *testing.T) {
+	refs := func(name string, n int) string { return "[" + strings.Repeat("*"+name+",", n) + "]" }
+	nested := func(open, close string) string {
+		doc := "a0: &a0 " + open + "x" + close + "\n"
+		for i := 1; i < 10; i++ {
+			prev := fmt.Sprintf("*a%d", i-1)
+			items := make([]string, 10)
+			for k := range items {
+				if open == "{" {
+					items[k] = fmt.Sprintf("k%d: %s", k, prev)
+				} else {
+					items[k] = prev
+				}
+			}
+			doc += fmt.Sprintf("a%d: &a%d %s%s%s\n", i, i, open, strings.Join(items, ", "), close)
+		}
+		return doc
+	}
+	for name, content := range map[string]string{
+		"a large string named often": "a: &a " + strings.Repeat("x", 500_000) + "\nb: " + refs("a", 100_000),
+		"nested sequences":           nested("[", "]"),
+		"nested mappings":            strings.Replace(nested("{", "}"), "{x}", "{x: y}", 1),
+		"an alias of itself":         "a: &a [*a]",
+		"a mapping of itself":        "a: &a {b: *a}",
+	} {
+		if _, _, err := modeldefinitionservice.Parse("m.yaml", []byte(content)); err == nil || !strings.Contains(err.Error(), "aliases written out") {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }

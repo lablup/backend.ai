@@ -18,6 +18,8 @@ import (
 type fakeFiles struct {
 	files map[string]string
 	down  map[string]bool
+	// hung holds the keys whose read times out.
+	hung  map[string]bool
 	reads []string
 }
 
@@ -28,6 +30,9 @@ func (f *fakeFiles) ReadFile(_ context.Context, folder vfolder.Folder, path stri
 	f.reads = append(f.reads, key)
 	if f.down[folder.VolumeName] {
 		return vfolder.FileContent{}, errors.New("no answer")
+	}
+	if f.hung[key] {
+		return vfolder.FileContent{State: vfolder.FileTimedOut}, nil
 	}
 	data, ok := f.files[key]
 	if !ok {
@@ -113,6 +118,53 @@ func TestOnceReadsFilesInTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range [][]string{{"a/m.yaml", "b/m.yaml"}, {"c/m.yaml"}} {
+		files.reads = nil
+		if err := j.Once(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(files.reads, want) {
+			t.Errorf("read %v, want %v", files.reads, want)
+		}
+	}
+}
+
+// A read that times out does not hold the revisions of its volume after it.
+func TestOnceReadsPastAHungFolder(t *testing.T) {
+	store := &fakeStore{filled: map[deployment.RevisionID]deployment.Serving{}, rows: []deployment.PortlessRevision{
+		fileRevision(1, "a", "hung", "m.yaml"), fileRevision(2, "a", "ok", "m.yaml"),
+	}}
+	files := &fakeFiles{hung: map[string]bool{"hung/m.yaml": true}, files: map[string]string{"ok/m.yaml": yamlPort}}
+	clock := &stoppedClock{now: time.Unix(1000, 0)}
+	j, err := New(store, files, Options{Interval: time.Minute}, clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range [][]string{{"hung/m.yaml"}, {"ok/m.yaml", "hung/m.yaml"}} {
+		files.reads = nil
+		if err := j.Once(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(files.reads, want) {
+			t.Errorf("read %v, want %v", files.reads, want)
+		}
+		clock.now = clock.now.Add(time.Minute)
+	}
+	if _, ok := store.filled[store.rows[1].ID]; !ok {
+		t.Errorf("filled = %v", store.filled)
+	}
+}
+
+// The reads of a pass stop at the first revision that does not fit, which the next pass starts with.
+func TestOnceStartsWithTheRevisionThatDidNotFit(t *testing.T) {
+	store := &fakeStore{filled: map[deployment.RevisionID]deployment.Serving{}, rows: []deployment.PortlessRevision{
+		fileRevision(1, "a", "a", "m.yaml"), fileRevision(2, "a", "b", ""), fileRevision(3, "a", "c", "m.yaml"),
+	}}
+	files := &fakeFiles{}
+	j, err := New(store, files, Options{FileReads: 2}, &stoppedClock{now: time.Unix(1000, 0)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range [][]string{{"a/m.yaml"}, {"b/model-definition.yaml", "b/model-definition.yml"}} {
 		files.reads = nil
 		if err := j.Once(t.Context()); err != nil {
 			t.Fatal(err)
