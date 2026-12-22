@@ -225,6 +225,33 @@ SELECT id FROM deployments WHERE resource_group_id IN (
   SELECT resource_group_id FROM user_resource_group_relations WHERE user_id = ANY(@user_ids::uuid[])
 );
 
+-- name: ListDomainIDsOfScopedGroups :many
+SELECT DISTINCT domain_id FROM domain_resource_group_relations WHERE resource_group_id IN (
+  SELECT resource_group_id FROM domain_resource_group_relations WHERE domain_id = ANY(@domain_ids::uuid[])
+  UNION
+  SELECT resource_group_id FROM project_resource_group_relations WHERE project_id = ANY(@project_ids::uuid[])
+  UNION
+  SELECT resource_group_id FROM user_resource_group_relations WHERE user_id = ANY(@user_ids::uuid[])
+);
+
+-- name: ListProjectIDsOfScopedGroups :many
+SELECT DISTINCT project_id FROM project_resource_group_relations WHERE resource_group_id IN (
+  SELECT resource_group_id FROM domain_resource_group_relations WHERE domain_id = ANY(@domain_ids::uuid[])
+  UNION
+  SELECT resource_group_id FROM project_resource_group_relations WHERE project_id = ANY(@project_ids::uuid[])
+  UNION
+  SELECT resource_group_id FROM user_resource_group_relations WHERE user_id = ANY(@user_ids::uuid[])
+);
+
+-- name: ListUserIDsOfScopedGroups :many
+SELECT DISTINCT user_id FROM user_resource_group_relations WHERE resource_group_id IN (
+  SELECT resource_group_id FROM domain_resource_group_relations WHERE domain_id = ANY(@domain_ids::uuid[])
+  UNION
+  SELECT resource_group_id FROM project_resource_group_relations WHERE project_id = ANY(@project_ids::uuid[])
+  UNION
+  SELECT resource_group_id FROM user_resource_group_relations WHERE user_id = ANY(@user_ids::uuid[])
+);
+
 -- name: ExistingResourcePolicies :many
 SELECT id FROM resource_policies WHERE id = ANY(@ids::uuid[]);
 

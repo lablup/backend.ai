@@ -38,7 +38,11 @@ func (r usableSearchRead) Requirement() rbac.Requirement {
 func (usableSearchRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r usableSearchRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (query.Result[resourcegroup.ResourceGroup], error) {
-	q, err := r.s.rows.searchQuery(r.in, readableRelated{})
+	related, err := r.s.readableRelated(ctx, tx, []entity.RuntimeID{r.project.Runtime()}, r.in.Filter)
+	if err != nil {
+		return query.Result[resourcegroup.ResourceGroup]{}, err
+	}
+	q, err := r.s.rows.searchQuery(r.in, related)
 	if err != nil {
 		return query.Result[resourcegroup.ResourceGroup]{}, err
 	}

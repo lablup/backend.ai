@@ -63,11 +63,11 @@ func (r scopedSearchRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Grante
 	return r.s.searcher.Scoped(ctx, tx, g.Scopes, q)
 }
 
-// readableRelated reads the sessions and the deployments of the resource groups of the scopes
-// that the acting user may read, when the filter reads them. The acting user who passes every
+// readableRelated reads the domains, projects, users, sessions and deployments of the resource
+// groups of the scopes that the acting user may read, when the filter reads them. The acting user who passes every
 // decision reads all of them, and the filter is not limited.
 func (s *Store) readableRelated(ctx context.Context, tx pgx.Tx, scopes []entity.RuntimeID, f resourcegroup.Filter) (readableRelated, error) {
-	if !readsSessions(f) && !readsDeployments(f) {
+	if !readsDomains(f) && !readsProjects(f) && !readsUsers(f) && !readsSessions(f) && !readsDeployments(f) {
 		return readableRelated{}, nil
 	}
 	op := resourcegroup.FilterRelatedOperation()
@@ -88,6 +88,33 @@ func (s *Store) readableRelated(ctx context.Context, tx pgx.Tx, scopes []entity.
 	}
 	gate := relatedGate{s: s, op: op}
 	out := readableRelated{limited: true}
+	if readsDomains(f) {
+		ids, err := s.q.ListDomainIDsOfScopedGroups(ctx, tx, sqlgen.ListDomainIDsOfScopedGroupsParams(arg))
+		if err != nil {
+			return readableRelated{}, db.TranslateError(err, resourcegroup.Type(), errcode.Search)
+		}
+		if out.domains, err = readable[entity.DomainKind](ctx, tx, gate, ids); err != nil {
+			return readableRelated{}, err
+		}
+	}
+	if readsProjects(f) {
+		ids, err := s.q.ListProjectIDsOfScopedGroups(ctx, tx, sqlgen.ListProjectIDsOfScopedGroupsParams(arg))
+		if err != nil {
+			return readableRelated{}, db.TranslateError(err, resourcegroup.Type(), errcode.Search)
+		}
+		if out.projects, err = readable[entity.ProjectKind](ctx, tx, gate, ids); err != nil {
+			return readableRelated{}, err
+		}
+	}
+	if readsUsers(f) {
+		ids, err := s.q.ListUserIDsOfScopedGroups(ctx, tx, sqlgen.ListUserIDsOfScopedGroupsParams(arg))
+		if err != nil {
+			return readableRelated{}, db.TranslateError(err, resourcegroup.Type(), errcode.Search)
+		}
+		if out.users, err = readable[entity.UserKind](ctx, tx, gate, ids); err != nil {
+			return readableRelated{}, err
+		}
+	}
 	if readsSessions(f) {
 		ids, err := s.q.ListSessionIDsOfScopedGroups(ctx, tx, arg)
 		if err != nil {
@@ -137,6 +164,21 @@ func readable[K entity.Kind](ctx context.Context, tx pgx.Tx, g relatedGate, ids 
 		out = append(out, id)
 	}
 	return out, nil
+}
+
+// readsDomains tells whether the filter, nested filters included, has a filter on the domains.
+func readsDomains(f resourcegroup.Filter) bool {
+	return f.Domains != nil || anyFilter(f, readsDomains)
+}
+
+// readsProjects tells whether the filter, nested filters included, has a filter on the projects.
+func readsProjects(f resourcegroup.Filter) bool {
+	return f.Projects != nil || anyFilter(f, readsProjects)
+}
+
+// readsUsers tells whether the filter, nested filters included, has a filter on the users.
+func readsUsers(f resourcegroup.Filter) bool {
+	return f.Users != nil || anyFilter(f, readsUsers)
 }
 
 // readsSessions tells whether the filter, nested filters included, has a filter on the sessions.

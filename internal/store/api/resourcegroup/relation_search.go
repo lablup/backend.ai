@@ -153,12 +153,17 @@ func relationCond[K resourcegroup.ScopeKind](scope schema.Col[entity.ID[K]], gro
 	return search.And(cs...)
 }
 
-// scopeRelation registers the relation of a resource group to the scopes of the kind of t: the
-// rows of the relation table of the group.
-func scopeRelation[K resourcegroup.ScopeKind](t relationTable[K]) search.Relation[resourcegroup.RelationFilter[K]] {
+// scopeRelationIn registers the relation of a resource group to the scopes of the kind of t: the
+// rows of the relation table of the group. When limited is true, only the rows of the scopes of
+// ids count.
+func scopeRelationIn[K resourcegroup.ScopeKind](t relationTable[K], limited bool, ids []entity.ID[K]) search.Relation[resourcegroup.RelationFilter[K]] {
+	link := search.Link{Child: t.group, Parent: schema.ResourceGroupsID}
+	if limited {
+		link.Where = search.In(t.scope, ids)
+	}
 	return search.NewRelation(func(f resourcegroup.RelationFilter[K]) search.Cond {
 		return relationCond(t.scope, t.group, f)
-	}, search.Link{Child: t.group, Parent: schema.ResourceGroupsID})
+	}, link)
 }
 
 // relationScanner reads a row of a relation table.
