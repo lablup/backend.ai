@@ -2,11 +2,8 @@ package deploymentstore_test
 
 import (
 	"context"
-	"net/netip"
 	"slices"
 	"testing"
-
-	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -17,7 +14,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/metricpreset"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
-	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	entitylabelstore "github.com/lablup/backend.ai/internal/store/api/entitylabel"
 	historystore "github.com/lablup/backend.ai/internal/store/api/history"
 	metricpresetstore "github.com/lablup/backend.ai/internal/store/api/metricpreset"
@@ -27,93 +23,21 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
-// globalReader is a user that holds the global READ of the types.
-func (e *env) globalReader(t *testing.T, types ...entity.Type) context.Context {
-	t.Helper()
-	global := e.scan(t, `SELECT id FROM global_entities WHERE name = 'global'`)
-	grants := []roleGrant{}
-	for _, typ := range types {
-		grants = append(grants, roleGrant{ScopeType: rbacstore.GlobalType, ScopeID: global, On: typ, Perm: rbac.PermissionRead})
-	}
-	return e.userWithRole(t, e.newUser(t), grants...)
-}
-
-func monitor(userID uuid.UUID) context.Context {
-	u := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](userID), Role: rbac.Monitor}
-	ctx := requestctx.WithRequestID(context.Background(), "request-monitor")
-	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
-	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
-}
-
-// children adds a revision and a replica to the deployment.
-func (e *env) children(t *testing.T, id entity.DeploymentID) {
-	t.Helper()
-	revision := e.revision(t, id, 1)
-	group := e.replicaGroup(t, id, revision)
-	e.exec(t, `INSERT INTO replicas (deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic)
-		VALUES ($1, $2, $3, 'running', now(), 'active')`, id.UUID(), group, revision)
-}
-
-func TestGlobalReadsAreSplitByTheOwner(t *testing.T) {
+// A list reads the owner as a single read does, by the model_deployments row, so a managed_by
+// that disagrees with it does not split the two.
+func TestListFollowsTheRowOfTheOwner(t *testing.T) {
 	e := newEnv(t)
 	s := e.ownedSetup(t)
-	e.children(t, s.generic)
-	e.children(t, s.owned)
-	cases := []struct {
-		name string
-		ctx  context.Context
-		want []entity.DeploymentID
-	}{
-		{"deployment", e.globalReader(t, deployment.Type()), []entity.DeploymentID{s.generic}},
-		{"model deployment", e.globalReader(t, modeldeployment.Kind{}.Type()), []entity.DeploymentID{s.owned}},
-		{"both", e.globalReader(t, deployment.Type(), modeldeployment.Kind{}.Type()), []entity.DeploymentID{s.generic, s.owned}},
-		{"superadmin", e.admin, []entity.DeploymentID{s.generic, s.owned}},
-		{"monitor", monitor(e.newUser(t)), []entity.DeploymentID{s.generic, s.owned}},
+	e.exec(t, `UPDATE deployments SET managed_by = NULL WHERE id = $1`, s.owned.UUID())
+	model := e.projectUser(t, modeldeployment.Kind{}.Type())
+	if got := e.searchNames(t, model); !slices.Equal(got, []string{"owned"}) {
+		t.Fatalf("names = %v", got)
 	}
-	sorted := func(ids []entity.DeploymentID) []string {
-		out := make([]string, len(ids))
-		for i, id := range ids {
-			out[i] = id.String()
-		}
-		slices.Sort(out)
-		return out
+	if got := e.searchNames(t, e.projectUser(t, deployment.Type())); !slices.Equal(got, []string{"generic"}) {
+		t.Fatalf("names = %v", got)
 	}
-	for _, c := range cases {
-		want := sorted(c.want)
-		found, err := e.store.GlobalSearch(c.ctx, deployment.SearchInput{})
-		if err != nil {
-			t.Fatalf("%s: %v", c.name, err)
-		}
-		agg, err := e.store.GlobalAggregate(c.ctx, deployment.AggregateInput{})
-		if err != nil {
-			t.Fatalf("%s: %v", c.name, err)
-		}
-		replicas, err := e.store.AdminSearchReplicas(c.ctx, deployment.Search[deployment.ReplicaFilter, deployment.ReplicaOrder]{})
-		if err != nil {
-			t.Fatalf("%s: %v", c.name, err)
-		}
-		revisions, err := e.store.AdminSearchRevisions(c.ctx, deployment.Search[deployment.RevisionFilter, deployment.RevisionOrder]{})
-		if err != nil {
-			t.Fatalf("%s: %v", c.name, err)
-		}
-		var ofSearch, ofReplica, ofRevision []entity.DeploymentID
-		for _, d := range found.Items {
-			ofSearch = append(ofSearch, d.ID)
-		}
-		for _, r := range replicas.Items {
-			ofReplica = append(ofReplica, r.DeploymentID)
-		}
-		for _, r := range revisions.Items {
-			ofRevision = append(ofRevision, r.DeploymentID)
-		}
-		for what, got := range map[string][]entity.DeploymentID{"search": ofSearch, "replicas": ofReplica, "revisions": ofRevision} {
-			if !slices.Equal(sorted(got), want) {
-				t.Errorf("%s: %s = %v, want %v", c.name, what, sorted(got), want)
-			}
-		}
-		if agg.Total.Count != len(want) || found.Total != len(want) || replicas.Total != len(want) || revisions.Total != len(want) {
-			t.Errorf("%s: counts = %d, %d, %d, %d, want %d", c.name, agg.Total.Count, found.Total, replicas.Total, revisions.Total, len(want))
-		}
+	if _, err := e.store.Get(model, s.owned); err != nil {
+		t.Fatal(err)
 	}
 }
 

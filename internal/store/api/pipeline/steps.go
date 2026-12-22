@@ -217,13 +217,6 @@ type gateStep struct {
 
 // checkGranted is what the gate grants a read under checktx: the scopes of the requirement.
 func checkGranted(req rbac.Requirement) Granted {
-	if g, ok := req.(rbac.GlobalRequirement); ok && len(g.Also) > 0 {
-		held := map[entity.Type][]entity.RuntimeID{g.Op.EntityType: nil}
-		for _, op := range g.Also {
-			held[op.EntityType] = nil
-		}
-		return Granted{Held: held}
-	}
 	if s, ok := req.(rbac.ScopeRequirement); ok {
 		if len(s.Also) == 0 {
 			return Granted{Scopes: s.Scopes}

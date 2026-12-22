@@ -105,14 +105,16 @@ func (r deploymentsRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted
 }
 
 // deploymentHeldCond holds for the deployments the granted READs show: the ones nothing owns
-// for the READ of deployments, and the owned ones for the READ of model deployments.
+// for the READ of deployments, and the owned ones for the READ of model deployments. Owned is
+// having a model_deployments row, as in the deployment store.
 func deploymentHeldCond(held map[entity.Type][]entity.RuntimeID) search.Cond {
+	owned := search.Reach([]search.Link{{Child: schema.ModelDeploymentsID, Parent: schema.DeploymentsID}}, search.Cond{})
 	var cs []search.Cond
 	if len(held[entity.DeploymentKind{}.Type()]) > 0 {
-		cs = append(cs, search.IsNull(schema.DeploymentsManagedBy))
+		cs = append(cs, search.Not(owned))
 	}
 	if len(held[modeldeployment.Kind{}.Type()]) > 0 {
-		cs = append(cs, search.Eq(schema.DeploymentsManagedBy, string(deployment.ManagerModelDeployment)))
+		cs = append(cs, owned)
 	}
 	return search.Or(cs...)
 }

@@ -182,7 +182,7 @@ func (s *Store) AdminSearchRevisions(ctx context.Context, in deployment.Search[d
 	if err != nil {
 		return query.Result[deployment.Revision]{}, err
 	}
-	return pipeline.Read(ctx, s.std.Pipeline, adminChildRead[deployment.Revision]{op: deployment.AdminSearchRevisionsOperation(), of: s.revisionSearch, q: q, parent: schema.DeploymentRevisionsDeploymentID})
+	return pipeline.Read(ctx, s.std.Pipeline, childRead[deployment.Revision]{req: rbac.GlobalRequirement{Op: deployment.AdminSearchRevisionsOperation()}, run: s.revisionSearch.global(q)})
 }
 
 // GetRevision reads a revision by id with the READ of its deployment. A revision that does not

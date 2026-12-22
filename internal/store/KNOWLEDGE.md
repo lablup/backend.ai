@@ -198,8 +198,9 @@ type Writer[T any] interface {
 
 - A `deployment` key with a `model_deployments` row is decided as `model_deployment` with the same id (BEP-1104): the node, the permission type and the share cap are those of the model deployment.
 - The rule is in `SelectGrantedBits` (`store/api/rbac/queries.sql`) and in no operation, so every path that decides a deployment or a field of it (single, bulk, field owner, relation) follows it without a change; it costs one primary key lookup in that query and no extra query.
-- A list of deployments is decided on the scope, which names no row. It asks the READ of `deployment` and of `model_deployment` (`Also` of `ScopeRequirement` and `ScopeEachRequirement`), one query for each, and shows by `managed_by` the rows of the bits each scope holds.
-- A search or aggregate of the whole table (deployments, revisions, replicas) decides the global READ of both types and filters by the same rule (`Also` of `GlobalRequirement`), and an entity share of a `deployment` that a model deployment owns is rejected.
+- A list of deployments is decided on the scope, which names no row. It asks the READ of `deployment` and of `model_deployment` (`Also` of `ScopeRequirement` and `ScopeEachRequirement`), one query for each, and shows the rows of the bits each scope holds. A list tells an owned deployment by its `model_deployments` row, as a single read does, and not by `managed_by`.
+- Exception: a search or aggregate of the whole table (deployments, revisions, replicas) checks the global READ of `deployment` only and returns owned deployments too. It is an API for a superadmin and a monitor.
+- An entity share of a `deployment` that a model deployment owns is rejected.
 
 ## The API calls a store through capability bundles
 

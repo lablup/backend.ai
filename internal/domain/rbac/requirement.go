@@ -19,8 +19,6 @@ type SingleRequirement struct {
 // the entity type.
 type GlobalRequirement struct {
 	Op GlobalOp
-	// Also is as ScopeRequirement.Also: the request passes when Op or one of Also passes it.
-	Also []GlobalOp
 }
 
 // ScopeRequirement needs the bit in every scope. One refused scope refuses all, and no
