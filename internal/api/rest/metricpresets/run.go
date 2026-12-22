@@ -3,6 +3,8 @@ package metricpresetsrest
 import (
 	"context"
 
+	"github.com/lablup/backend.ai/internal/domain/metric"
+
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/api/metricpresetapi"
@@ -81,11 +83,11 @@ func scopeOf(s *gen.MetricPresetScope) (metricpreset.Scope, error) {
 func executeInput(rng *gen.MetricPresetTimeRangeInput, filter *[]gen.MetricPresetLabelInput, group *[]string, window *string) metricpreset.ExecuteInput {
 	in := metricpreset.ExecuteInput{TimeWindow: window}
 	if rng != nil {
-		in.TimeRange = &metricpreset.TimeRange{Start: rng.Start, End: rng.End, Step: rng.Step}
+		in.TimeRange = &metric.TimeRange{Start: rng.Start, End: rng.End, Step: rng.Step}
 	}
 	if filter != nil {
 		for _, f := range *filter {
-			in.FilterLabels = append(in.FilterLabels, metricpreset.LabelFilter{Key: f.Key, Value: f.Value})
+			in.FilterLabels = append(in.FilterLabels, metric.LabelFilter{Key: f.Key, Value: f.Value})
 		}
 	}
 	if group != nil {
@@ -94,7 +96,7 @@ func executeInput(rng *gen.MetricPresetTimeRangeInput, filter *[]gen.MetricPrese
 	return in
 }
 
-func resultResponse(r metricpreset.Result) gen.MetricPresetResult {
+func resultResponse(r metric.Result) gen.MetricPresetResult {
 	out := gen.MetricPresetResult{Status: r.Status, ResultType: r.ResultType, Result: make([]gen.MetricPresetSeries, len(r.Result))}
 	for i, s := range r.Result {
 		series := gen.MetricPresetSeries{Metric: make([]gen.MetricPresetLabel, len(s.Metric)), Values: make([]gen.MetricPresetValue, len(s.Values))}

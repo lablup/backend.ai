@@ -51,8 +51,7 @@ type machineDeps struct {
 	// secrets encrypts and decrypts the secret columns: a store with one takes it in its
 	// constructor and builds its columns with secretcol.New(secrets, col).
 	secrets *secret.Pool
-	// metricStore is the Prometheus query API of the auto scaling rules. Unconfigured when no
-	// address is set.
+	// metricStore queries the default metric data source for the auto scaling rules.
 	metricStore metricpresetservice.MetricStore
 	// registry reads the container registries.
 	registry registryclient.Client

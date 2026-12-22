@@ -58,6 +58,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 | `store/api/pipeline` `ReadStream`, `store/api/search` `GlobalStream`, `ScopedStream`, `standard.GlobalExport` | search 의 CSV export. 같은 search 의 gate, 개수와 page 없는 순회(search 와 같은 `checktx.Reached` 표시 아래에서 statement 를 만든다), row 를 보내고 flush 한 뒤 audit 항목 하나(read 가 남기는 유일한 audit 항목)(commit 과 audit 항목만 시간 상한과 무관하게 실행)(`internal/KNOWLEDGE.md`) | `store/api/<entity>` |
 | `store/api/rbac`, `audit`, `writepos` | gate, audit 기록, write position | `pipeline` |
 | `store/api/entityext` | entity extension 의 활성 상태, 그 NOTIFY 와 다시 읽기 | `manager/app` |
+| `store/api/datasource`, `store/worker/datasource` | 기본 data source(`data_sources`)의 생성과 읽기. data source 는 권한 타입이 없어 gate, audit 이 없다. API server store 는 `pipeline.ReadPublic` 과 `WriteAsWorker` 로, worker store 는 pool 에서 실행한다 | `manager/app`, `worker/app` |
 | `store/worker/<entity>` | worker store | `worker/app` |
 | `store/worker/lease`, `listen`, `history` | worker 가 같이 쓰는 lease, 깨우기 알림 수신, 실패 기록. `listen` 의 `Options.Validate` 는 `New` 와 같은 검사이고 `worker/app` 이 설정을 검사할 때 사용한다 | `worker/app` |
 | `store/common/row` | 생성과 purge 문장 (graph 포함) | 두 서버 |
@@ -328,3 +329,4 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - login store(`store/api/login`)는 gate 를 사용하지 않고, credential, challenge, 세션 cookie 가 요청을 증명한다. challenge 는 text 의 hash 와 login-start cookie 의 hash 를 함께 찾고, 사용하면 삭제하므로 다른 cookie 로는 그대로 남는다. 실패 한도를 넘은 login key 의 답은 `errcode.TooManyRequests`(429)이다.
 - `errcode.Unavailable`(503)은 설치에 설정되지 않은 기능(metric store 주소 없이 metric preset 실행)이고, `errcode.BadGateway`(502)는 외부 service 가 응답하지 않거나 실패한 경우이다.
 - `db.TranslateErrorMsgs` 는 not-null 위반에 column 의 message(`Messages.NotNull`, table 과 column 이름이 key)를 붙인다. 없는 기본값 행에서 값을 얻는 생성이 빠진 값을 이름으로 알린다.
+- `db.TranslateError` 는 CHECK 이름의 접미사로 메시지를 붙인다: `_settings_object`, `_settings_size`, 그리고 `config` column(`data_sources.config`)의 `_config_object`, `_config_size`.

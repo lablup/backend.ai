@@ -65,7 +65,7 @@ func siblingGroups() []string {
 
 // sharedDomain lists the subdirectories of internal/domain every entity may import.
 func sharedDomain() []string {
-	return []string{"entity", "query", "patch", "errcode", "rbac", "lifecycle", "worker", "entityext", "resourceopts", "metricsendpoint", "export"}
+	return []string{"entity", "query", "patch", "errcode", "rbac", "lifecycle", "worker", "entityext", "resourceopts", "metricsendpoint", "export", "metric"}
 }
 
 // sharedAPIStore lists the subdirectories of internal/store/api every entity may import.

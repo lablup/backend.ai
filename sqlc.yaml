@@ -30,6 +30,8 @@ sql:
           # name and the columns that refer to it. A nullable column is a pointer.
           # `go generate` types the same columns in store/common/schema/tables.go.
           # `go test ./tools/dbschema` fails when a foreign key to one of them is missing.
+          - {column: agent_data_sources.agent_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: AgentID}}
+          - {column: agent_data_sources.data_source_id, go_type: &data_source_id {import: github.com/lablup/backend.ai/internal/domain/entity/datasource, type: DataSourceID}}
           - {column: agent_deployment_relations.agent_id, go_type: &agent_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: AgentID}}
           - {column: agent_deployment_relations.deployment_id, go_type: &deployment_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: DeploymentID}}
           - {column: agent_image_purge_images.image_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ImageID, pointer: true}}
@@ -80,6 +82,8 @@ sql:
           - {column: container_registry_namespaces.id, go_type: *container_registry_namespace_id}
           - {column: container_registry_namespaces.registry_id, go_type: *container_registry_id}
           - {column: credentials.id, go_type: *credential_id}
+          - {column: data_sources.config, go_type: {import: github.com/lablup/backend.ai/internal/domain/entityext, type: Settings}}
+          - {column: data_sources.id, go_type: *data_source_id}
           - {column: deployment_access_tokens.deployment_id, go_type: *deployment_id}
           - {column: deployment_auto_scaling_rules.deployment_id, go_type: *deployment_id}
           - {column: deployment_auto_scaling_rules.metric_preset_id, go_type: &metric_preset_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: MetricPresetID}}
@@ -607,6 +611,8 @@ sql:
   - {<<: *store, queries: internal/store/api/containerregistrynamespacescan/queries.sql, gen: {go: {<<: *go, out: internal/store/api/containerregistrynamespacescan/internal/sqlgen}}}
   # credential
   - {<<: *store, queries: internal/store/api/credential/queries.sql, gen: {go: {<<: *go, out: internal/store/api/credential/internal/sqlgen}}}
+  # datasource
+  - {<<: *store, queries: internal/store/api/datasource/queries.sql, gen: {go: {<<: *go, out: internal/store/api/datasource/internal/sqlgen}}}
   # deploymentrevisionpreset
   - {<<: *store, queries: internal/store/api/deploymentrevisionpreset/queries.sql, gen: {go: {<<: *go, out: internal/store/api/deploymentrevisionpreset/internal/sqlgen}}}
   # domainfairshare
@@ -732,6 +738,8 @@ sql:
   - {<<: *store, queries: internal/store/worker/executionenvironment/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/executionenvironment/internal/sqlgen}}}
   # worker credential
   - {<<: *store, queries: internal/store/worker/credential/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/credential/internal/sqlgen}}}
+  # worker datasource
+  - {<<: *store, queries: internal/store/worker/datasource/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/datasource/internal/sqlgen}}}
   # worker deployment
   - {<<: *store, queries: internal/store/worker/deployment/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/deployment/internal/sqlgen}}}
   # worker image

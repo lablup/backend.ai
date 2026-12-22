@@ -76,14 +76,10 @@ func (s *Service) Issue(ctx context.Context, id entity.VFolderID, in vfolder.Fil
 	}
 	now := s.now().Truncate(time.Second)
 	exp := now.Add(grant.TTL())
-	ops := make([]string, len(grant.Operations))
-	for i, o := range grant.Operations {
-		ops[i] = string(o)
-	}
-	tok, err := sign(p.activeKID, p.keys[p.activeKID], Claims{
-		Aud: p.name, Sub: user.ID.String(), Iat: unix(now), Exp: unix(exp),
+	tok, err := vfolder.SignFileToken(p.activeKID, p.keys[p.activeKID], vfolder.FileTokenClaims{
+		Aud: p.name, Sub: user.ID.String(), Iat: now.Unix(), Exp: exp.Unix(),
 		VFolderID: target.VFolderID.String(), QuotaScopeID: target.QuotaScopeID, Volume: target.VolumeName,
-		Operations: ops, PathPrefix: grant.PathPrefix, ReadOnly: grant.ReadOnly(),
+		Operations: grant.Operations, PathPrefix: grant.PathPrefix, ReadOnly: grant.ReadOnly(),
 	})
 	if err != nil {
 		return vfolder.FileToken{}, errcode.NewEntity(vfolder.Type(), code, errcode.Internal).WithMsg("the file token could not be signed")

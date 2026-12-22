@@ -197,6 +197,7 @@ linters:
         storage-proxy-packages:
           files:
             - ${base-path}/internal/storageproxy/server/**
+            - ${base-path}/internal/storageproxy/clientserver/**
             - ${base-path}/internal/storageproxy/executor/**
             - ${base-path}/internal/storageproxy/volume/**
             - "!$test"
@@ -269,6 +270,7 @@ linters:
             - "!${base-path}/internal/domain/rbac/**"
             - "!${base-path}/internal/domain/lifecycle/**"
             - "!${base-path}/internal/domain/export/**"
+            - "!${base-path}/internal/domain/metric/**"
             - "!$test"
           allow:
             - github.com/lablup/backend.ai/internal/domain/entity$
@@ -290,9 +292,10 @@ linters:
             - github.com/lablup/backend.ai/internal/domain/resourceopts$
             - github.com/lablup/backend.ai/internal/domain/metricsendpoint$
             - github.com/lablup/backend.ai/internal/domain/export$
+            - github.com/lablup/backend.ai/internal/domain/metric$
           deny:
             - pkg: github.com/lablup/backend.ai/internal/domain
-              desc: an entity package imports only entity, query, patch, errcode, rbac, lifecycle, worker, entityext, resourceopts, metricsendpoint and export of domain
+              desc: an entity package imports only entity, query, patch, errcode, rbac, lifecycle, worker, entityext, resourceopts, metricsendpoint, export and metric of domain
         api:
           list-mode: lax
           files:
@@ -480,6 +483,19 @@ linters:
             - github.com/lablup/backend.ai/internal/authplugin
             - github.com/lablup/backend.ai/internal/domain/entityext
             - github.com/lablup/backend.ai/internal/domain/errcode
+        datasourceplugin:
+          list-mode: original
+          files:
+            - ${base-path}/internal/datasourceplugin/**
+            - "!$test"
+          allow:
+            - $gostd
+            - github.com/lablup/backend.ai/internal/datasourceplugin
+            - github.com/lablup/backend.ai/internal/domain/datasource
+            - github.com/lablup/backend.ai/internal/domain/entityext
+            - github.com/lablup/backend.ai/internal/domain/errcode
+            - github.com/lablup/backend.ai/internal/domain/metric$
+            - github.com/lablup/backend.ai/internal/domain/metricpreset
         contract:
           list-mode: lax
           files:

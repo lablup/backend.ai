@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/datasource"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"net/netip"
 	"time"
@@ -13,6 +14,7 @@ import (
 
 // Tables of the migrations.
 const (
+	AgentDataSources                             Table = "agent_data_sources"
 	AgentDeploymentRelations                     Table = "agent_deployment_relations"
 	AgentImagePurgeImages                        Table = "agent_image_purge_images"
 	AgentImagePurges                             Table = "agent_image_purges"
@@ -42,6 +44,7 @@ const (
 	ContainerRegistryNamespaceScans              Table = "container_registry_namespace_scans"
 	ContainerRegistryNamespaces                  Table = "container_registry_namespaces"
 	Credentials                                  Table = "credentials"
+	DataSources                                  Table = "data_sources"
 	DeploymentAccessTokens                       Table = "deployment_access_tokens"
 	DeploymentAutoScalingRules                   Table = "deployment_auto_scaling_rules"
 	DeploymentHistory                            Table = "deployment_history"
@@ -193,6 +196,9 @@ const (
 
 // Columns of the migrations, named <Table><Column>.
 const (
+	AgentDataSourcesAgentID                                            Col[entity.AgentID]                      = "agent_data_sources.agent_id"
+	AgentDataSourcesDataSourceID                                       Col[datasource.DataSourceID]             = "agent_data_sources.data_source_id"
+	AgentDataSourcesSignal                                             Col[string]                              = "agent_data_sources.signal"
 	AgentDeploymentRelationsAgentID                                    Col[entity.AgentID]                      = "agent_deployment_relations.agent_id"
 	AgentDeploymentRelationsDeploymentID                               Col[entity.DeploymentID]                 = "agent_deployment_relations.deployment_id"
 	AgentImagePurgeImagesError                                         Col[string]                              = "agent_image_purge_images.error"
@@ -432,6 +438,15 @@ const (
 	CredentialsState                                                   Col[string]                              = "credentials.state"
 	CredentialsType                                                    Col[string]                              = "credentials.type"
 	CredentialsUpdatedAt                                               Col[time.Time]                           = "credentials.updated_at"
+	DataSourcesConfig                                                  Col[entityext.Settings]                  = "data_sources.config"
+	DataSourcesCreatedAt                                               Col[time.Time]                           = "data_sources.created_at"
+	DataSourcesID                                                      Col[datasource.DataSourceID]             = "data_sources.id"
+	DataSourcesIsDefault                                               Col[bool]                                = "data_sources.is_default"
+	DataSourcesKind                                                    Col[string]                              = "data_sources.kind"
+	DataSourcesName                                                    Col[string]                              = "data_sources.name"
+	DataSourcesSecret                                                  Col[string]                              = "data_sources.secret"
+	DataSourcesSignal                                                  Col[string]                              = "data_sources.signal"
+	DataSourcesUpdatedAt                                               Col[time.Time]                           = "data_sources.updated_at"
 	DeploymentAccessTokensCreatedAt                                    Col[time.Time]                           = "deployment_access_tokens.created_at"
 	DeploymentAccessTokensDeploymentID                                 Col[entity.DeploymentID]                 = "deployment_access_tokens.deployment_id"
 	DeploymentAccessTokensExpiresAt                                    Col[time.Time]                           = "deployment_access_tokens.expires_at"

@@ -10,9 +10,13 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/lablup/backend.ai/internal/domain/metric"
+
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
+	"github.com/lablup/backend.ai/internal/datasourceplugin"
+	datasourceprometheus "github.com/lablup/backend.ai/internal/datasourceplugin/prometheus"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/metricpreset"
@@ -25,10 +29,10 @@ func sessionPreset() metricpreset.MetricPreset {
 	return metricpreset.MetricPreset{QueryTemplate: `avg(utilization{${{labels}}})`, TargetType: &target}
 }
 
-func series(values ...string) metricpreset.Result {
-	var out metricpreset.Result
+func series(values ...string) metric.Result {
+	var out metric.Result
 	for _, v := range values {
-		out.Result = append(out.Result, metricpreset.Series{Values: []metricpreset.Point{{Value: v}}})
+		out.Result = append(out.Result, metric.Series{Values: []metric.Point{{Value: v}}})
 	}
 	return out
 }
@@ -40,6 +44,28 @@ func newDeploymentMetrics(t *testing.T, store metricpresetservice.MetricStore) *
 		t.Fatal(err)
 	}
 	return m
+}
+
+// httpStore is the source of the prometheus plugin that queries address.
+func httpStore(t *testing.T, o datasourceprometheus.Options, address string) metricpresetservice.MetricStore {
+	t.Helper()
+	provider, err := datasourceprometheus.NewProvider(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := datasourceprometheus.Bootstrap(address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, err := provider.Configure(datasourceplugin.Config{Settings: b.Config, Secret: b.Secret})
+	if err != nil {
+		t.Fatal(err)
+	}
+	metrics, ok := src.(datasourceplugin.MetricSource)
+	if !ok {
+		t.Fatalf("%T is not a metric source", src)
+	}
+	return metrics
 }
 
 func newDeploymentID() entity.DeploymentID {
@@ -60,9 +86,9 @@ func TestDeploymentMetricsQueriesTheDeploymentAndReturnsTheFirstValue(t *testing
 }
 
 func TestDeploymentMetricsHasNoValueForAnEmptyOrNotFiniteAnswer(t *testing.T) {
-	for name, res := range map[string]metricpreset.Result{
+	for name, res := range map[string]metric.Result{
 		"no series": {},
-		"no point":  {Result: []metricpreset.Series{{}}},
+		"no point":  {Result: []metric.Series{{}}},
 		"NaN":       series("NaN"),
 		"infinite":  series("+Inf"),
 	} {
@@ -106,7 +132,7 @@ func TestTheReasonOfAFailureHasNoCause(t *testing.T) {
 }
 
 func TestNoMetricStoreIsAStoreFailure(t *testing.T) {
-	got := newDeploymentMetrics(t, metricpresetservice.Unconfigured{}).Value(t.Context(), sessionPreset(), newDeploymentID())
+	got := newDeploymentMetrics(t, &metricpresettest.Fake{Err: metricpreset.StoreNotConfigured()}).Value(t.Context(), sessionPreset(), newDeploymentID())
 	if got.Failure == nil || !got.Failure.StoreDown || got.Failure.Reason != "the metric store is not configured" {
 		t.Fatalf("failure = %+v", got.Failure)
 	}
@@ -133,10 +159,7 @@ func TestOnlyAConnectionFailureOrA5xxMarksTheStoreDown(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			server := httptest.NewServer(c.handler)
 			t.Cleanup(server.Close)
-			prometheus, err := metricpresetservice.NewPrometheus(metricpresetservice.PrometheusOptions{BaseURL: server.URL, MaxResponseBytes: 1024})
-			if err != nil {
-				t.Fatal(err)
-			}
+			prometheus := httpStore(t, datasourceprometheus.Options{MaxResponseBytes: 1024}, server.URL)
 			got := newDeploymentMetrics(t, prometheus).Value(t.Context(), sessionPreset(), newDeploymentID())
 			if got.Failure == nil || got.Failure.StoreDown != c.down {
 				t.Fatalf("failure = %+v, want StoreDown %v", got.Failure, c.down)
@@ -148,10 +171,7 @@ func TestOnlyAConnectionFailureOrA5xxMarksTheStoreDown(t *testing.T) {
 		defer closed.Close()
 		return closed.URL
 	}()
-	prometheus, err := metricpresetservice.NewPrometheus(metricpresetservice.PrometheusOptions{BaseURL: url})
-	if err != nil {
-		t.Fatal(err)
-	}
+	prometheus := httpStore(t, datasourceprometheus.Options{}, url)
 	got := newDeploymentMetrics(t, prometheus).Value(t.Context(), sessionPreset(), newDeploymentID())
 	if got.Failure == nil || !got.Failure.StoreDown || strings.Contains(got.Failure.Reason, "127.0.0.1") {
 		t.Fatalf("a refused connection: %+v", got.Failure)
@@ -164,10 +184,7 @@ func TestALongRefusalOfTheMetricStoreIsCut(t *testing.T) {
 		_, _ = w.Write([]byte(`{"status":"error","error":"` + strings.Repeat("x", 5000) + `"}`))
 	}))
 	t.Cleanup(server.Close)
-	prometheus, err := metricpresetservice.NewPrometheus(metricpresetservice.PrometheusOptions{BaseURL: server.URL})
-	if err != nil {
-		t.Fatal(err)
-	}
+	prometheus := httpStore(t, datasourceprometheus.Options{}, server.URL)
 	got := newDeploymentMetrics(t, prometheus).Value(t.Context(), sessionPreset(), newDeploymentID())
 	if got.Failure == nil || len(got.Failure.Reason) > metricpresetservice.MaxReasonLength {
 		t.Fatalf("failure = %+v", got.Failure)
@@ -182,10 +199,7 @@ func TestDeploymentMetricsReadsAnHTTPMetricStore(t *testing.T) {
 		_, _ = w.Write([]byte(`{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1700000000,"95"]}]}}`))
 	}))
 	t.Cleanup(server.Close)
-	prometheus, err := metricpresetservice.NewPrometheus(metricpresetservice.PrometheusOptions{BaseURL: server.URL})
-	if err != nil {
-		t.Fatal(err)
-	}
+	prometheus := httpStore(t, datasourceprometheus.Options{}, server.URL)
 	id := entity.NewID[entity.DeploymentKind](uuid.Must(uuid.NewV7()))
 	got := newDeploymentMetrics(t, prometheus).Value(context.Background(), sessionPreset(), id)
 	if got.Failure != nil || !got.Found || got.Value != 95 {
@@ -214,17 +228,14 @@ func TestAStoreDownErrorIsAnsweredAsAnUpstreamErrorAndNoStoreAs503(t *testing.T)
 	status := func(handler http.HandlerFunc) (int, string) {
 		server := httptest.NewServer(handler)
 		t.Cleanup(server.Close)
-		prometheus, err := metricpresetservice.NewPrometheus(metricpresetservice.PrometheusOptions{BaseURL: server.URL})
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, err = prometheus.Instant(t.Context(), "up", time.Now())
+		prometheus := httpStore(t, datasourceprometheus.Options{}, server.URL)
+		_, err := prometheus.Instant(t.Context(), "up", time.Now())
 		code, body := problem.Of(err)
 		return code, body.ErrorCode
 	}
 	upstreamStatus, upstreamCode := status(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(503) })
 	downStatus, downCode := status(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(500) })
-	_, unconfigured := metricpresetservice.Unconfigured{}.Instant(t.Context(), "up", time.Now())
+	_, unconfigured := (&metricpresettest.Fake{Err: metricpreset.StoreNotConfigured()}).Instant(t.Context(), "up", time.Now())
 	unconfiguredStatus, unconfiguredBody := problem.Of(unconfigured)
 	if downStatus != upstreamStatus || downCode != upstreamCode || upstreamStatus != 502 {
 		t.Fatalf("upstream %d %s, down %d %s", upstreamStatus, upstreamCode, downStatus, downCode)

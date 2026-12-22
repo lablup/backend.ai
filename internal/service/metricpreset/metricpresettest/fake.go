@@ -6,6 +6,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/lablup/backend.ai/internal/domain/metric"
+
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/metricpreset"
@@ -15,13 +17,13 @@ import (
 type Call struct {
 	Expr  string
 	At    time.Time
-	Range *metricpreset.TimeRange
+	Range *metric.TimeRange
 }
 
 // Fake is a MetricStore that keeps the queries it got and answers Result, or Err when it is
 // set. Its zero value answers an empty successful result.
 type Fake struct {
-	Result metricpreset.Result
+	Result metric.Result
 	Err    error
 
 	mu    sync.Mutex
@@ -29,16 +31,16 @@ type Fake struct {
 }
 
 // Instant keeps the query and answers.
-func (f *Fake) Instant(_ context.Context, expr string, at time.Time) (metricpreset.Result, error) {
+func (f *Fake) Instant(_ context.Context, expr string, at time.Time) (metric.Result, error) {
 	return f.answer(Call{Expr: expr, At: at})
 }
 
 // Range keeps the query and answers.
-func (f *Fake) Range(_ context.Context, expr string, r metricpreset.TimeRange) (metricpreset.Result, error) {
+func (f *Fake) Range(_ context.Context, expr string, r metric.TimeRange) (metric.Result, error) {
 	return f.answer(Call{Expr: expr, Range: &r})
 }
 
-func (f *Fake) answer(c Call) (metricpreset.Result, error) {
+func (f *Fake) answer(c Call) (metric.Result, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, c)

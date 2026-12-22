@@ -6,6 +6,8 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/lablup/backend.ai/internal/domain/metric"
+
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/domain/capability"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -32,11 +34,11 @@ type Ops interface {
 // implements it; each method documents its permission there.
 type Runner interface {
 	// ScopedExecute runs the preset for one scope the acting user may read.
-	ScopedExecute(ctx context.Context, id entity.MetricPresetID, scope metricpreset.Scope, in metricpreset.ExecuteInput) (metricpreset.Result, error)
+	ScopedExecute(ctx context.Context, id entity.MetricPresetID, scope metricpreset.Scope, in metricpreset.ExecuteInput) (metric.Result, error)
 	// AdminExecute runs the preset over the whole system.
-	AdminExecute(ctx context.Context, id entity.MetricPresetID, in metricpreset.ExecuteInput) (metricpreset.Result, error)
+	AdminExecute(ctx context.Context, id entity.MetricPresetID, in metricpreset.ExecuteInput) (metric.Result, error)
 	// AdminPreview runs a template that is not stored over the whole system.
-	AdminPreview(ctx context.Context, in metricpreset.PreviewInput) (metricpreset.Result, error)
+	AdminPreview(ctx context.Context, in metricpreset.PreviewInput) (metric.Result, error)
 }
 
 // InvalidFilter is the error of a filter operator the search does not support.

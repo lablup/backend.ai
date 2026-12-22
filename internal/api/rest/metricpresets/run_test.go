@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/lablup/backend.ai/internal/domain/metric"
+
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/api/validate"
@@ -28,28 +30,28 @@ type captureRunner struct {
 	stamp float64
 }
 
-func (c *captureRunner) answer() (metricpreset.Result, error) {
+func (c *captureRunner) answer() (metric.Result, error) {
 	stamp := 1.5
 	if c.stamp != 0 {
 		stamp = c.stamp
 	}
-	return metricpreset.Result{Status: "success", ResultType: "vector", Result: []metricpreset.Series{{
-		Metric: []metricpreset.LabelFilter{{Key: "backendai_project_id", Value: "p"}},
-		Values: []metricpreset.Point{{Timestamp: stamp, Value: "0.5"}},
+	return metric.Result{Status: "success", ResultType: "vector", Result: []metric.Series{{
+		Metric: []metric.LabelFilter{{Key: "backendai_project_id", Value: "p"}},
+		Values: []metric.Point{{Timestamp: stamp, Value: "0.5"}},
 	}}}, c.err
 }
 
-func (c *captureRunner) ScopedExecute(_ context.Context, id entity.MetricPresetID, scope metricpreset.Scope, in metricpreset.ExecuteInput) (metricpreset.Result, error) {
+func (c *captureRunner) ScopedExecute(_ context.Context, id entity.MetricPresetID, scope metricpreset.Scope, in metricpreset.ExecuteInput) (metric.Result, error) {
 	c.id, c.scope, c.input = id, scope, in
 	return c.answer()
 }
 
-func (c *captureRunner) AdminExecute(_ context.Context, id entity.MetricPresetID, in metricpreset.ExecuteInput) (metricpreset.Result, error) {
+func (c *captureRunner) AdminExecute(_ context.Context, id entity.MetricPresetID, in metricpreset.ExecuteInput) (metric.Result, error) {
 	c.id, c.input, c.admin = id, in, true
 	return c.answer()
 }
 
-func (c *captureRunner) AdminPreview(_ context.Context, in metricpreset.PreviewInput) (metricpreset.Result, error) {
+func (c *captureRunner) AdminPreview(_ context.Context, in metricpreset.PreviewInput) (metric.Result, error) {
 	c.preview = in
 	return c.answer()
 }
@@ -124,7 +126,7 @@ func TestScopedExecuteKeepsTheScopeAndTheInput(t *testing.T) {
 		t.Errorf("id = %v, scope = %+v", run.id, run.scope)
 	}
 	in := run.input
-	if len(in.FilterLabels) != 1 || in.FilterLabels[0] != (metricpreset.LabelFilter{Key: "a", Value: "1"}) || len(in.GroupLabels) != 1 ||
+	if len(in.FilterLabels) != 1 || in.FilterLabels[0] != (metric.LabelFilter{Key: "a", Value: "1"}) || len(in.GroupLabels) != 1 ||
 		in.TimeWindow == nil || *in.TimeWindow != "10m" || in.TimeRange == nil || in.TimeRange.Step != "60s" {
 		t.Errorf("input = %+v", in)
 	}

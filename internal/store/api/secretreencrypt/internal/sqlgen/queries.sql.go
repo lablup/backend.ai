@@ -88,6 +88,44 @@ func (q *Queries) ListCredentialSecrets(ctx context.Context, db DBTX, arg ListCr
 	return items, nil
 }
 
+const listDataSourceSecrets = `-- name: ListDataSourceSecrets :many
+SELECT id::uuid AS id, secret::text AS stored
+FROM data_sources
+WHERE id > $1::uuid AND secret IS NOT NULL
+ORDER BY id
+LIMIT $2
+`
+
+type ListDataSourceSecretsParams struct {
+	After    uuid.UUID
+	PageSize int32
+}
+
+type ListDataSourceSecretsRow struct {
+	ID     uuid.UUID
+	Stored string
+}
+
+func (q *Queries) ListDataSourceSecrets(ctx context.Context, db DBTX, arg ListDataSourceSecretsParams) ([]ListDataSourceSecretsRow, error) {
+	rows, err := db.Query(ctx, listDataSourceSecrets, arg.After, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDataSourceSecretsRow{}
+	for rows.Next() {
+		var i ListDataSourceSecretsRow
+		if err := rows.Scan(&i.ID, &i.Stored); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLoginChallengeCarries = `-- name: ListLoginChallengeCarries :many
 SELECT id::uuid AS id, carry::text AS stored
 FROM login_challenges
@@ -350,6 +388,26 @@ type ReplaceCredentialSecretParams struct {
 
 func (q *Queries) ReplaceCredentialSecret(ctx context.Context, db DBTX, arg ReplaceCredentialSecretParams) (int64, error) {
 	result, err := db.Exec(ctx, replaceCredentialSecret, arg.NewValue, arg.ID, arg.OldValue)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const replaceDataSourceSecret = `-- name: ReplaceDataSourceSecret :execrows
+UPDATE data_sources
+SET secret = $1
+WHERE id = $2::uuid AND secret = $3
+`
+
+type ReplaceDataSourceSecretParams struct {
+	NewValue pgtype.Text
+	ID       uuid.UUID
+	OldValue pgtype.Text
+}
+
+func (q *Queries) ReplaceDataSourceSecret(ctx context.Context, db DBTX, arg ReplaceDataSourceSecretParams) (int64, error) {
+	result, err := db.Exec(ctx, replaceDataSourceSecret, arg.NewValue, arg.ID, arg.OldValue)
 	if err != nil {
 		return 0, err
 	}

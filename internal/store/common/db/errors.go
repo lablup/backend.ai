@@ -31,6 +31,13 @@ const (
 	settingsSizeCheck   = "_settings_size"
 )
 
+// The suffixes of the CHECK constraints of a `config` column, the settings of a data source
+// (`data_sources.config`, BEP-1097).
+const (
+	configObjectCheck = "_config_object"
+	configSizeCheck   = "_config_size"
+)
+
 // Optional reads the result of a `:one` query that may match no row, as
 // db.Optional(q.Select(ctx, ...)). pgx.ErrNoRows gives (zero, false, nil);
 // another error passes through.
@@ -102,6 +109,10 @@ func TranslateErrorMsgs(err error, owner entity.Type, op errcode.Operation, msgs
 			e = e.WithMsg("settings is over the size limit")
 		case strings.HasSuffix(pgErr.ConstraintName, settingsObjectCheck):
 			e = e.WithMsg("settings must be a JSON object")
+		case strings.HasSuffix(pgErr.ConstraintName, configSizeCheck):
+			e = e.WithMsg("config is over the size limit")
+		case strings.HasSuffix(pgErr.ConstraintName, configObjectCheck):
+			e = e.WithMsg("config must be a JSON object")
 		}
 		return e
 	case sqlstateNotNull:
