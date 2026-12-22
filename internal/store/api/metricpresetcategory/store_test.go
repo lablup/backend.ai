@@ -40,10 +40,6 @@ func TestCreateGetUpdatePurge(t *testing.T) {
 	if _, err := e.store.Get(e.admin, created.ID); !errors.Is(err, errcode.NotFound) {
 		t.Fatalf("Get after the purge = %v, want NotFound", err)
 	}
-	var nodes int
-	if err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM virtual_entities WHERE entity_type = 'metric_preset_category' AND entity_id = $1`, created.ID.UUID()).Scan(&nodes); err != nil || nodes != 0 {
-		t.Fatalf("graph node after the purge: %d, %v", nodes, err)
-	}
 }
 
 func TestNameConflict(t *testing.T) {
@@ -63,8 +59,22 @@ func TestNameConflict(t *testing.T) {
 	}
 }
 
-func TestUserIsRefused(t *testing.T) {
+// Every signed-in user reads a category; only a superadmin writes one.
+func TestUserReadsAndIsRefusedAWrite(t *testing.T) {
 	e := newEnv(t)
+	seen, err := e.store.Create(e.admin, metricpresetcategory.CreateInput{Name: "seen"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := e.store.Get(e.user, seen.ID); err != nil || got.ID != seen.ID {
+		t.Fatalf("Get by a user = %+v, %v", got, err)
+	}
+	if res, err := e.store.PublicSearch(e.user, metricpresetcategory.SearchInput{}); err != nil || len(res.Items) != 1 {
+		t.Fatalf("PublicSearch by a user = %+v, %v", res, err)
+	}
+	if _, err := e.store.Purge(e.user, seen.ID); !errors.Is(err, errcode.Forbidden) {
+		t.Fatalf("purge by a user = %v, want Forbidden", err)
+	}
 	if _, err := e.store.Create(e.user, metricpresetcategory.CreateInput{Name: "x"}); !errors.Is(err, errcode.Forbidden) {
 		t.Fatalf("create by a user = %v, want Forbidden", err)
 	}

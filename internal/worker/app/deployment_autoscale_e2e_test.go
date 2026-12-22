@@ -62,7 +62,7 @@ func (h *harness) brokenAutoScaleRule(dep uuid.UUID) {
 
 func (h *harness) autoScaleRuleOf(dep uuid.UUID, targetType string, cooldown int) {
 	preset := h.scan(`INSERT INTO metric_presets (name, rank, target_type, metric_name, query_template, filter_labels, group_labels)
-		VALUES ($1, 0, `+targetType+`, 'utilization', 'avg(utilization{${{labels}}})', '{}', '{}') RETURNING id`, "mp"+tail())
+		VALUES ($1, 0, `+targetType+`, 'utilization', 'avg(utilization)', '{}', '{}') RETURNING id`, "mp"+tail())
 	h.exec(`INSERT INTO deployment_auto_scaling_rules (deployment_id, metric_preset_id, step_size, cooldown_seconds, min_threshold, max_threshold, min_replicas, max_replicas)
 		VALUES ($1, $2, 1, $3, 20, 80, 1, 3)`, dep, preset, cooldown)
 }

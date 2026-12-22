@@ -15,18 +15,13 @@ func TestCheckTemplate(t *testing.T) {
 		template string
 		ok       bool
 	}{
-		"all three":      {`sum(rate(m{${{labels}}}[${{window}}])) by (${{group_by}})`, true},
-		"inner space":    {`m{${{ labels }}}`, true},
-		"no placeholder": {`up`, true},
-		"plain selector": {`m{job="x"}`, true},
-		"unknown name":   {`m{${{filters}}}`, false},
-		"sentence":       {`m{${{ the labels }}}`, false},
-		"comment":        {`m{${{labels # all}}}`, false},
-		"old labels":     {`m{{labels}}`, false},
-		"old window":     {`rate(m[{window}])`, false},
-		"old group":      {`sum(m) by ({group_by})`, false},
-		"triple brace":   {`m{{{labels}}}`, false},
-		"unclosed":       {`m{${{labels}`, false},
+		"plain":          {`up`, true},
+		"selector":       {`sum(rate(m{job="x"}[5m])) by (y)`, true},
+		"old labels":     {`m{${{labels}}}`, false},
+		"old window":     {`rate(m[${{window}}])`, false},
+		"old group":      {`sum by (${{group_by}})(m)`, false},
+		"other variable": {`m{${{filters}}}`, false},
+		"unclosed":       {`m{${{`, false},
 		"empty":          {`  `, false},
 	}
 	for name, c := range cases {
@@ -40,29 +35,28 @@ func TestCheckTemplate(t *testing.T) {
 }
 
 func TestCreateInput(t *testing.T) {
-	valid := metricpreset.CreateInput{Name: "cpu", MetricName: "cpu_util", QueryTemplate: "m{${{labels}}}"}
+	valid := metricpreset.CreateInput{Name: "cpu", MetricName: "cpu_util", QueryTemplate: "m"}
 	if err := valid.Validate(); err != nil {
 		t.Fatalf("a valid input was refused: %v", err)
 	}
 	neg, huge, window, agent, bad := -1, math.MaxInt32+1, "5m", metricpreset.TargetAgent, metricpreset.TargetType("node")
 	badWindow := "5 minutes"
 	cases := map[string]func(in *metricpreset.CreateInput){
-		"blank name":     func(in *metricpreset.CreateInput) { in.Name = "  " },
-		"long name":      func(in *metricpreset.CreateInput) { in.Name = strings.Repeat("a", 257) },
-		"no metric name": func(in *metricpreset.CreateInput) { in.MetricName = "" },
-		"negative rank":  func(in *metricpreset.CreateInput) { in.Rank = &neg },
-		"huge rank":      func(in *metricpreset.CreateInput) { in.Rank = &huge },
-		"block template": func(in *metricpreset.CreateInput) { in.QueryTemplate = "{% if x %}m{${{labels}}}{% endif %}" },
-		"comment":        func(in *metricpreset.CreateInput) { in.QueryTemplate = "{# note #}m{${{labels}}}" },
+		"blank name":      func(in *metricpreset.CreateInput) { in.Name = "  " },
+		"long name":       func(in *metricpreset.CreateInput) { in.Name = strings.Repeat("a", 257) },
+		"no metric name":  func(in *metricpreset.CreateInput) { in.MetricName = "" },
+		"negative rank":   func(in *metricpreset.CreateInput) { in.Rank = &neg },
+		"huge rank":       func(in *metricpreset.CreateInput) { in.Rank = &huge },
+		"labels variable": func(in *metricpreset.CreateInput) { in.QueryTemplate = "m{${{labels}}}" },
+		"window variable": func(in *metricpreset.CreateInput) { in.QueryTemplate = "m[${{window}}]" },
 		"agent label": func(in *metricpreset.CreateInput) {
 			in.TargetType, in.FilterLabels = &agent, []string{"backendai_session_id"}
 		},
 		"agent group label": func(in *metricpreset.CreateInput) {
 			in.TargetType, in.GroupLabels = &agent, []string{"backendai_agent_id", "backendai_kernel_id"}
 		},
-		"target type":  func(in *metricpreset.CreateInput) { in.TargetType = &bad },
-		"time window":  func(in *metricpreset.CreateInput) { in.TimeWindow = &badWindow },
-		"old template": func(in *metricpreset.CreateInput) { in.QueryTemplate = "m{{labels}}" },
+		"target type": func(in *metricpreset.CreateInput) { in.TargetType = &bad },
+		"time window": func(in *metricpreset.CreateInput) { in.TimeWindow = &badWindow },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -95,7 +89,7 @@ func TestUpdateInput(t *testing.T) {
 	if err := (metricpreset.UpdateInput{TargetType: patch.Null[metricpreset.TargetType]()}).Validate(); err == nil {
 		t.Fatal("a null target type was accepted")
 	}
-	if err := (metricpreset.UpdateInput{QueryTemplate: patch.Set("m{{labels}}")}).Validate(); err == nil {
+	if err := (metricpreset.UpdateInput{QueryTemplate: patch.Set("m{${{labels}}}")}).Validate(); err == nil {
 		t.Fatal("an old template was accepted")
 	}
 }

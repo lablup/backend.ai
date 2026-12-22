@@ -20,6 +20,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/rolepreset"
+	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	metricpresetstore "github.com/lablup/backend.ai/internal/store/api/metricpreset"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
@@ -288,7 +289,7 @@ func TestSeedCommandAppliesTheRolePresetsAndRunsAgainUnchanged(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(dir, "metric_preset_category")); err != nil {
 		t.Fatal(err)
 	}
-	preset := "kind: metric_preset\nversion: 1\nitems:\n  - id: " + uuid.Must(uuid.NewV7()).String() + "\n    name: orphan\n    metric_name: m\n    query_template: m{${{labels}}}\n    category_id: " + other.String() + "\n"
+	preset := "kind: metric_preset\nversion: 1\nitems:\n  - id: " + uuid.Must(uuid.NewV7()).String() + "\n    name: orphan\n    metric_name: m\n    query_template: m\n    category_id: " + other.String() + "\n"
 	if err := os.WriteFile(filepath.Join(dir, "metric_preset", "a.yaml"), []byte(preset), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -384,11 +385,11 @@ func TestMetricPresetSeedFilesOfTheRepositoryAreValid(t *testing.T) {
 	}
 	const head = "kind: metric_preset\nversion: 1\nitems:\n  - id: ff5df9a1-e92d-4636-af73-eb491d5aeaca\n    name: a\n    metric_name: m\n"
 	for name, body := range map[string]string{
-		"unknown key":      head + "    query_template: m{${{labels}}}\n    rnak: 1\n",
+		"unknown key":      head + "    query_template: m\n    rnak: 1\n",
 		"bad template":     head + "    query_template: m{${{unknown}}}\n",
-		"bad target type":  head + "    query_template: m{${{labels}}}\n    target_type: node\n",
-		"bad id":           strings.Replace(head, "ff5df9a1-e92d-4636-af73-eb491d5aeaca", "x", 1) + "    query_template: m{${{labels}}}\n",
-		"other kind":       strings.Replace(head, "kind: metric_preset", "kind: role_preset", 1) + "    query_template: m{${{labels}}}\n",
+		"bad target type":  head + "    query_template: m\n    target_type: node\n",
+		"bad id":           strings.Replace(head, "ff5df9a1-e92d-4636-af73-eb491d5aeaca", "x", 1) + "    query_template: m\n",
+		"other kind":       strings.Replace(head, "kind: metric_preset", "kind: role_preset", 1) + "    query_template: m\n",
 		"jinja expression": head + "    query_template: m{${{labels}}}{% x %}\n",
 	} {
 		dir := t.TempDir()
@@ -438,6 +439,7 @@ func assertPublicMemberReadsButCannotUpdate(t *testing.T, pool *pgxpool.Pool, id
 	store, err := metricpresetstore.New(metricpresetstore.Deps{
 		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
 		Audit: audit.New(), Graph: graph.New(), Positions: writepos.New(),
+		Queries: metricpresetservice.Parser{},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -461,7 +463,7 @@ func TestMetricPresetSeedFilesRejectADuplicateId(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, "metric_preset"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	preset := "kind: metric_preset\nversion: 1\nitems:\n  - id: " + id + "\n    name: a\n    metric_name: m\n    query_template: m{${{labels}}}\n"
+	preset := "kind: metric_preset\nversion: 1\nitems:\n  - id: " + id + "\n    name: a\n    metric_name: m\n    query_template: m\n"
 	if err := os.WriteFile(filepath.Join(dir, "metric_preset", "a.yaml"), []byte(preset), 0o600); err != nil {
 		t.Fatal(err)
 	}

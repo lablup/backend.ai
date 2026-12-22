@@ -2,7 +2,9 @@ package metricpresetstore_test
 
 import (
 	"context"
+	"errors"
 	"net/netip"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -26,50 +28,29 @@ type dropAudit struct{}
 func (dropAudit) Record(context.Context, pgx.Tx, audit.Entry) error { return nil }
 
 type env struct {
-	pool  *pgxpool.Pool
-	store *metricpresetstore.Store
-	admin context.Context
-	user  context.Context
-	// reader holds a role with READ on the presets and the categories in the public scope.
-	reader context.Context
-	public entity.RuntimeID
+	pool    *pgxpool.Pool
+	store   *metricpresetstore.Store
+	admin   context.Context
+	monitor context.Context
+	user    context.Context
 }
 
 func userCtx(role rbac.SystemRole) context.Context {
-	ctx, _ := userCtxWithID(role)
-	return ctx
-}
-
-func userCtxWithID(role rbac.SystemRole) (context.Context, entity.UserID) {
 	ctx := requestctx.WithRequestID(context.Background(), "request-1")
 	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
 	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
 	u := requestctx.ActorUser{ID: user, Role: role}
-	return requestctx.WithActor(ctx, requestctx.UserActor(u, u)), user
+	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
 }
 
-// grantPublicRead gives the user a role of the public scope with READ on the presets and the
-// categories. The users table is outside the graph, so the foreign key of the relation is dropped.
-func grantPublicRead(t *testing.T, pool *pgxpool.Pool, public entity.RuntimeID, user entity.UserID) {
-	t.Helper()
-	ctx := t.Context()
-	if _, err := pool.Exec(ctx, `ALTER TABLE role_user_relations DROP CONSTRAINT IF EXISTS fk_role_user_relations_user_id_users`); err != nil {
-		t.Fatal(err)
+// queries takes a query with balanced braces and refuses any other one.
+type queries struct{}
+
+func (queries) CheckQuery(expr string) error {
+	if strings.Count(expr, "{") != strings.Count(expr, "}") {
+		return errors.New("unbalanced braces")
 	}
-	var role uuid.UUID
-	if err := pool.QueryRow(ctx, `INSERT INTO roles (name, source, state, scope_type, scope_id)
-		VALUES ('public-reader', 'custom', 'ready', $1, $2) RETURNING id`, string(public.Type), public.UUID).Scan(&role); err != nil {
-		t.Fatal(err)
-	}
-	for _, typ := range []entity.Type{entity.MetricPresetKind{}.Type(), entity.MetricPresetCategoryKind{}.Type()} {
-		if _, err := pool.Exec(ctx, `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`,
-			role, string(typ), int16(rbac.PermissionRead)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := pool.Exec(ctx, `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, user.UUID(), role); err != nil {
-		t.Fatal(err)
-	}
+	return nil
 }
 
 // newEnv builds the store on a test database; the test is skipped under -short.
@@ -87,11 +68,10 @@ func newEnv(t *testing.T) *env {
 		Audit:     dropAudit{},
 		Graph:     graph.New(),
 		Positions: writepos.New(),
+		Queries:   queries{},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	reader, readerID := userCtxWithID(rbac.User)
-	grantPublicRead(t, pool, gate.PublicID(), readerID)
-	return &env{pool: pool, store: store, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User), reader: reader, public: gate.PublicID()}
+	return &env{pool: pool, store: store, admin: userCtx(rbac.Superadmin), monitor: userCtx(rbac.Monitor), user: userCtx(rbac.User)}
 }
