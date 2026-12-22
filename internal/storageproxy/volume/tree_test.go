@@ -8,6 +8,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"golang.org/x/sys/unix"
@@ -149,6 +150,22 @@ func TestDeleteRefusesAReplacedDirectory(t *testing.T) {
 	}
 }
 
+// Entries that are listed and cannot be read, as a stale cache of NFS shows them, end the deletion.
+func TestDeleteWithoutProgressEnds(t *testing.T) {
+	tree, folder := newTree(t, 0)
+	deep(t, folder, 1)
+	tree.FailStat(unix.ENOENT)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	err := tree.Delete(ctx, "top", true)
+	if err == nil || !strings.Contains(err.Error(), "storage-proxy-file_purge_conflict: the entries") {
+		t.Fatalf("got %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(folder, "top", "f")); err != nil {
+		t.Errorf("the file is gone: %v", err)
+	}
+}
+
 // A FIFO is refused at once: an open that blocked would hang the test.
 func TestAFIFOIsNotADirectory(t *testing.T) {
 	tree, folder := newTree(t, 0)
@@ -223,7 +240,7 @@ func TestRenameByLinkWhenTheUnlinkFails(t *testing.T) {
 			tree.WithoutExclusiveRename()
 			tree.FailUnlinkSource(c.unlink, c.removed)
 			if c.stat != nil {
-				tree.FailStatSource(c.stat)
+				tree.FailStat(c.stat)
 			}
 			if err := os.WriteFile(filepath.Join(folder, "a"), []byte("data"), 0o664); err != nil {
 				t.Fatal(err)

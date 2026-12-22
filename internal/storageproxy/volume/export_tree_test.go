@@ -30,9 +30,10 @@ func (t *Tree) FailUnlinkSource(err error, removed bool) {
 	}
 }
 
-// FailStatSource makes the check of the old name after a failed unlink return err.
-func (t *Tree) FailStatSource(err error) {
-	t.statSource = func(*os.File, string) (unix.Stat_t, error) { return unix.Stat_t{}, err }
+// FailStat makes the check of the old name after a failed unlink, and the read of every entry of
+// a recursive deletion, return err.
+func (t *Tree) FailStat(err error) {
+	t.statEntry = func(*os.File, string) (unix.Stat_t, error) { return unix.Stat_t{}, err }
 }
 
 // FileError is fileError.
