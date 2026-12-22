@@ -52,7 +52,7 @@ Session metrics (`session_metric`) and node metrics (`agent_metric`) are danglin
 |---|---|
 | API | `scopedSessionMetric(scope: SessionMetricScope)`, `scopedAgentMetric(scope: AgentMetricScope)`, metric name lists `scopedSessionMetricNames`, `scopedAgentMetricNames`, a list of `container_metric_name` values within the scope. Input is PromQL, an instant or a range, and a data source. Global uses the `admin` prefix. REST has the same shape, such as `POST /v2/session-metrics/scoped/query` |
 | Rejected queries | A `backendai_*` matcher that differs from the scope, experimental functions, `label_replace` and `label_join` targeting `backendai_*` (a result would look like another session's). 400 |
-| Added matchers | Added to every series selector. Session metrics get `backendai_session_id!=""`, so agent, resource group and global scopes do not add them on top of the node series. Node metrics get the agent id matcher plus `backendai_session_id=""` and `backendai_project_id=""`, so session and project series do not come back |
+| Added matchers | Added per series selector. Session metrics get `backendai_session_id!=""` in agent, resource group and global scopes only, so they are not added on top of the node series. Node metrics get the agent id matcher plus `backendai_session_id=""` and `backendai_project_id=""`, so session and project series do not come back |
 | Session id list | The cap is a server setting; above it, 400. The store's `extra_filters` limits it once more |
 | Cost limits | Query range, step, range selector and subquery ranges, response size, and concurrent queries per user. The store limits run time, series count and sample count |
 | Metric preset | Name, category, order, target, PromQL, unit, default chart flag. Managed by superadmin; authenticated users read the list. node-exporter presets for node CPU, memory, filesystem, disk and network are included by default, and the ids of default presets are fixed. A default chart shows only in scopes where its category's metrics are collected |
@@ -105,7 +105,7 @@ On Kubernetes, one OpenTelemetry Collector per node reads kubelet `/metrics/cadv
 | node-exporter | Optional; an existing one can be used | Node OS metrics are empty |
 | Per-node data source | Manager generates the Collector configuration with an exporter per node name | Sent to the default data source |
 | Inference engine metric presets | Included by default as a category per engine (requests, KV cache usage, time to first token, tokens per second) | Users query with PromQL |
-| Recording rules | Scope sums for long-range graphs and heavy percentiles, keeping the scope labels | Computed from the original series |
+| Recording rules | Scope sums for long-range graphs and heavy percentiles, keeping the scope labels. Sums without per-session labels do not show in session metric queries of agent, resource group and global scopes | Computed from the original series |
 | Dropped series | Series of Pods Backend.AI did not create, and labels such as container id and image | Not applicable |
 | Local k8s stack | An optional variable of `scripts/k8s-local-stack.sh` runs Prometheus, the Collector and node-exporter in kind and passes the store address to Manager and worker | Metric results are empty |
 

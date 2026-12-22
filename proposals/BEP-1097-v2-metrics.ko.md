@@ -43,7 +43,7 @@
 |---|---|
 | API | `scopedSessionMetric(scope: SessionMetricScope)`, `scopedAgentMetric(scope: AgentMetricScope)`, 지표 이름 목록 `scopedSessionMetricNames`, `scopedAgentMetricNames`, scope 안의 `container_metric_name` 값 목록. 입력은 PromQL, 시각 또는 구간, data source. global 은 `admin` 접두어. REST 는 `POST /v2/session-metrics/scoped/query` 와 같은 모양 |
 | 거절하는 쿼리 | `backendai_*` 에 scope 와 다른 조건, 실험 함수, `label_replace` 와 `label_join` 의 대상이 `backendai_*`(다른 세션의 결과처럼 보임). 400 |
-| 추가하는 조건 | 모든 series selector 에 추가. 세션 지표는 `backendai_session_id!=""` 를 추가해 agent, resource group, global scope 에서 노드 series 와 두 번 더하지 않음. 노드 지표는 agent id 조건과 `backendai_session_id=""`, `backendai_project_id=""` 를 추가해 세션과 project 의 series 가 나오지 않음 |
+| 추가하는 조건 | series selector 마다 추가. 세션 지표는 agent, resource group, global scope 에만 `backendai_session_id!=""` 를 추가해 노드 series 와 두 번 더하지 않음. 노드 지표는 agent id 조건과 `backendai_session_id=""`, `backendai_project_id=""` 를 추가해 세션과 project 의 series 가 나오지 않음 |
 | session id 목록 | 상한은 서버 설정. 넘으면 400. 저장소의 `extra_filters` 로 한 번 더 제한 |
 | 비용 한도 | 조회 기간, step, 범위 selector 와 subquery 의 기간, 응답 크기, 사용자의 동시 실행 수. 저장소에 실행 시간, series 수, sample 수 한도 |
 | metric preset | 이름, category, 순서, 대상, PromQL, 단위, 기본 차트 표시. superadmin 이 관리하고 인증한 사용자가 목록을 읽음. 노드 CPU, 메모리, 파일시스템, 디스크, 네트워크의 node-exporter preset 을 기본 포함하고, 기본 preset 의 id 는 고정. 기본 차트는 category 의 지표가 수집되는 scope 에만 표시 |
@@ -96,7 +96,7 @@ Kubernetes 는 노드마다 하나인 OpenTelemetry Collector 가 kubelet `/metr
 | node-exporter | 선택. 이미 있는 것을 사용 가능 | 노드의 OS 지표가 비어 있음 |
 | 노드별 data source | Manager 가 노드 이름별 exporter 를 담은 Collector 설정을 생성 | 기본 data source 로 보냄 |
 | 추론 엔진의 metric preset | 엔진별 category 로 기본 포함(요청 수, KV cache 사용률, 첫 token 지연, 초당 token) | 사용자가 PromQL 로 조회 |
-| recording rule | 긴 기간 그래프용 scope 합계, 무거운 percentile. scope 의 label 을 유지 | 원래 series 로 계산 |
+| recording rule | 긴 기간 그래프용 scope 합계, 무거운 percentile. scope 의 label 을 유지. 세션별 label 이 없는 합계는 agent, resource group, global scope 의 세션 지표 조회에 나오지 않음 | 원래 series 로 계산 |
 | 제외하는 series | Backend.AI 가 만들지 않은 Pod 의 series, container id 와 image 같은 label | 해당 없음 |
 | 로컬 k8s 스택 | `scripts/k8s-local-stack.sh` 의 선택 변수로 kind 에 Prometheus, Collector, node-exporter 를 띄우고 Manager, worker 에 저장소 주소를 전달 | 지표 결과가 비어 있음 |
 
