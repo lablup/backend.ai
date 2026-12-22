@@ -78,6 +78,13 @@ func (w activateWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted)
 	}
 	changed := !cur.TargetRevisionID.Valid || cur.TargetRevisionID.UUID != w.in.RevisionID.UUID()
 	if changed {
+		if err := w.s.checkActivation(ctx, tx, activationOf{
+			route:    deployment.RouteSettings{OpenToPublic: cur.OpenToPublic, Port: int4Ptr(cur.RoutePort)},
+			serving:  []uuid.NullUUID{cur.CurrentRevisionID, cur.TargetRevisionID},
+			revision: w.in.RevisionID.UUID(),
+		}); err != nil {
+			return activated{}, err
+		}
 		if err := w.s.setTarget(ctx, tx, w.in.DeploymentID, w.in.RevisionID.UUID()); err != nil {
 			return activated{}, err
 		}
@@ -87,6 +94,30 @@ func (w activateWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted)
 		return activated{}, db.TranslateError(err, typ, op)
 	}
 	return activated{deployment: toDeployment(got), changed: changed}, nil
+}
+
+// activationOf is the revision an activation makes the target of a deployment, with the route
+// settings and the revisions that are active.
+type activationOf struct {
+	route    deployment.RouteSettings
+	serving  []uuid.NullUUID
+	revision uuid.UUID
+}
+
+// checkActivation refuses a revision the route of the deployment cannot take.
+func (s *Store) checkActivation(ctx context.Context, tx pgx.Tx, a activationOf) error {
+	serving, err := s.revisionPorts(ctx, tx, errcode.Update, a.serving...)
+	if err != nil {
+		return err
+	}
+	next, err := s.revisionPorts(ctx, tx, errcode.Update, uuid.NullUUID{UUID: a.revision, Valid: true})
+	if err != nil {
+		return err
+	}
+	if len(next) == 0 {
+		return deployment.NotFound(errcode.Update)
+	}
+	return deployment.Activation{Route: a.route, Serving: serving, Next: next[0]}.Check(errcode.Update)
 }
 
 // setTarget writes the target revision of a deployment whose termination is not requested.

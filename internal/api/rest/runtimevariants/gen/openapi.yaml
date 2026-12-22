@@ -107,6 +107,9 @@ components:
         description:
           description: Description.
           type: string
+        metrics_endpoint:
+          $ref: '#/components/schemas/RuntimeVariantMetricsEndpointInput'
+          description: Where the metrics of a replica of this runtime are read. `null` for none.
         name:
           description: Name. 1 to 128 characters, unique.
           maxLength: 128
@@ -582,6 +585,11 @@ components:
           description: UUID of the runtime variant.
           format: uuid
           type: string
+        metrics_endpoint:
+          allOf:
+            - $ref: '#/components/schemas/RuntimeVariantMetricsEndpoint'
+          description: Where the metrics of a replica of this runtime are read. `null` for none.
+          nullable: true
         name:
           description: Name of the runtime variant, unique.
           type: string
@@ -615,6 +623,40 @@ components:
           type: boolean
         updated_at:
           $ref: '#/components/schemas/DateTimeFilter'
+      type: object
+    RuntimeVariantMetricsEndpoint:
+      description: Where the metrics of a replica of a runtime variant are read.
+      properties:
+        path:
+          description: Path of the metrics.
+          type: string
+        port:
+          description: Port of the metrics.
+          type: integer
+      required:
+        - port
+        - path
+      type: object
+    RuntimeVariantMetricsEndpointInput:
+      description: Where the metrics of a replica of a runtime variant are read.
+      properties:
+        path:
+          description: Path of the metrics, 1 to 1024 characters.
+          maxLength: 1024
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=1024
+        port:
+          description: Port of the metrics.
+          maximum: 65535
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=65535
+      required:
+        - port
+        - path
       type: object
     RuntimeVariantOrderBy:
       description: Order of the runtime variant search. Set exactly one field. In a list of these, the list order is the priority.
@@ -1039,6 +1081,16 @@ components:
           nullable: true
           type: string
           x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        metrics_endpoint:
+          allOf:
+            - $ref: '#/components/schemas/RuntimeVariantMetricsEndpointInput'
+          description: Where the metrics of a replica of this runtime are read. `null` for none.
+          nullable: true
+          x-go-type: patch.Value[RuntimeVariantMetricsEndpointInput]
           x-go-type-import:
             path: github.com/lablup/backend.ai/internal/domain/patch
           x-go-type-skip-optional-pointer: true

@@ -25,6 +25,9 @@ func (h *Handler) CreateDeployment(ctx context.Context, req gen.CreateDeployment
 		in.Tags = *b.Tags
 	}
 	var err error
+	if in.RoutePort, err = int32Ptr(errcode.Create, "route_port", b.RoutePort); err != nil {
+		return nil, err
+	}
 	if in.ReplicaCount, err = int32Ptr(errcode.Create, "replica_count", b.ReplicaCount); err != nil {
 		return nil, err
 	}

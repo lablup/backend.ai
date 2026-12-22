@@ -24,11 +24,22 @@ import (
 type variantOps struct {
 	runtimevariantapi.VariantOps
 	variant runtimevariant.Variant
+	// inputs records the create and update inputs; nil records none.
+	inputs *variantInputs
+}
+
+type variantInputs struct {
+	created []runtimevariant.VariantCreateInput
+	updated []runtimevariant.VariantUpdateInput
 }
 
 func (o variantOps) Create(_ context.Context, in runtimevariant.VariantCreateInput) (runtimevariant.Variant, error) {
+	if o.inputs != nil {
+		o.inputs.created = append(o.inputs.created, in)
+	}
 	v := o.variant
 	v.Name = in.Name
+	v.MetricsEndpoint = in.MetricsEndpoint
 	return v, nil
 }
 
@@ -44,7 +55,10 @@ func (o variantOps) GlobalSearch(context.Context, runtimevariant.VariantSearchIn
 	return query.Result[runtimevariant.Variant]{Items: []runtimevariant.Variant{o.variant}, Total: 1}, nil
 }
 
-func (o variantOps) Update(context.Context, entity.RuntimeVariantID, runtimevariant.VariantUpdateInput) (runtimevariant.Variant, error) {
+func (o variantOps) Update(_ context.Context, _ entity.RuntimeVariantID, in runtimevariant.VariantUpdateInput) (runtimevariant.Variant, error) {
+	if o.inputs != nil {
+		o.inputs.updated = append(o.inputs.updated, in)
+	}
 	return o.variant, nil
 }
 
@@ -82,6 +96,7 @@ func (o presetOps) ListByVariant(_ context.Context, in runtimevariant.VariantLis
 
 // fixture is the mux with the rows its fake operations answer.
 type fixture struct {
+	inputs  *variantInputs
 	mux     *http.ServeMux
 	variant runtimevariant.Variant
 	preset  runtimevariant.Preset
@@ -99,11 +114,12 @@ func newFixture(t *testing.T) fixture {
 		Rank: 100, Target: runtimevariant.TargetArgs, ValueType: runtimevariant.ValueStr, Key: "--dtype",
 		UIOption: []byte(`{"ui_type":"checkbox"}`), CreatedAt: now, UpdatedAt: now,
 	}
+	inputs := &variantInputs{}
 	mux := http.NewServeMux()
 	runtimevariantsrest.Mount(mux, "/api", runtimevariantsrest.Ops{
-		Variants: variantOps{variant: variant}, Presets: presetOps{preset: preset},
+		Variants: variantOps{variant: variant, inputs: inputs}, Presets: presetOps{preset: preset},
 	}, validate.New())
-	return fixture{mux: mux, variant: variant, preset: preset}
+	return fixture{mux: mux, variant: variant, preset: preset, inputs: inputs}
 }
 
 // request is a request of a test.
@@ -189,5 +205,28 @@ func TestBadBodyIsRefused(t *testing.T) {
 	f := newFixture(t)
 	if status, _ := f.do(t, request{http.MethodPost, "/v2/runtime-variants", `{"name":""}`}); status != http.StatusBadRequest {
 		t.Errorf("an empty name = %d, want 400", status)
+	}
+}
+
+func TestMetricsEndpoint(t *testing.T) {
+	f := newFixture(t)
+	url := "/v2/runtime-variants/" + f.variant.ID.UUID().String()
+	status, got := f.do(t, request{http.MethodPost, "/v2/runtime-variants", `{"name":"tgi","metrics_endpoint":{"port":9100,"path":"/metrics"}}`})
+	if m, _ := got["metrics_endpoint"].(map[string]any); status != http.StatusCreated || m["port"] != float64(9100) || m["path"] != "/metrics" {
+		t.Fatalf("create = %d %v", status, got)
+	}
+	if status, got := f.do(t, request{http.MethodGet, url, ""}); status != http.StatusOK || got["metrics_endpoint"] != nil {
+		t.Fatalf("get with none = %d %v", status, got)
+	}
+	for _, body := range []string{`{"metrics_endpoint":{"port":9100,"path":"/m"}}`, `{"metrics_endpoint":null}`, `{"name":"x"}`} {
+		if status, got := f.do(t, request{http.MethodPatch, url, body}); status != http.StatusOK {
+			t.Fatalf("update %s = %d %v", body, status, got)
+		}
+	}
+	if m, ok := f.inputs.updated[0].MetricsEndpoint.Get(); !ok || m.Port != 9100 || m.Path != "/m" {
+		t.Errorf("set = %+v %v", m, ok)
+	}
+	if !f.inputs.updated[1].MetricsEndpoint.IsNull() || !f.inputs.updated[2].MetricsEndpoint.IsOmitted() {
+		t.Errorf("null and left out = %+v", f.inputs.updated[1:])
 	}
 }

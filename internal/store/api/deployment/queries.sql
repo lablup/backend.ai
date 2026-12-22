@@ -15,6 +15,7 @@ SELECT d.id,
        d.replica_count,
        d.desired_replica_count,
        d.open_to_public,
+       d.route_port,
        d.url,
        d.strategy,
        d.strategy_settings,
@@ -47,6 +48,7 @@ SELECT d.id,
        d.replica_count,
        d.desired_replica_count,
        d.open_to_public,
+       d.route_port,
        d.url,
        d.strategy,
        d.strategy_settings,
@@ -74,6 +76,14 @@ UPDATE deployments
 SET name = COALESCE(sqlc.narg(name)::varchar, name),
     tags = COALESCE(sqlc.narg(tags)::varchar[], tags),
     open_to_public = COALESCE(sqlc.narg(open_to_public)::boolean, open_to_public),
+    route_port = CASE WHEN @clear_route_port::boolean THEN NULL ELSE COALESCE(sqlc.narg(route_port)::int, route_port) END,
+    -- The time of the write, not of the transaction: a route read before it is older.
+    route_changed_at = CASE
+        WHEN (CASE WHEN @clear_route_port::boolean THEN NULL ELSE COALESCE(sqlc.narg(route_port)::int, route_port) END) IS DISTINCT FROM route_port
+            OR COALESCE(sqlc.narg(open_to_public)::boolean, open_to_public) IS DISTINCT FROM open_to_public
+            THEN clock_timestamp()
+        ELSE route_changed_at
+    END,
     replica_count = COALESCE(sqlc.narg(replica_count)::int, replica_count),
     desired_replica_count = CASE
         WHEN sqlc.narg(replica_count)::int IS NOT NULL THEN NULL
@@ -110,9 +120,9 @@ WHERE g.id = @id;
 
 -- name: CreateDeployment :one
 INSERT INTO deployments (name, domain_id, project_id, resource_group_id, creator_id, owner_id, tags, desired_state, state,
-    state_changed_at, replica_count, open_to_public, strategy, strategy_settings, revision_history_limit, updated_at)
+    state_changed_at, replica_count, open_to_public, route_port, strategy, strategy_settings, revision_history_limit, updated_at)
 VALUES (@name, @domain_id, @project_id, @resource_group_id, @creator_id, @owner_id, @tags::varchar[], 'ready', 'pending',
-    now(), @replica_count, @open_to_public, @strategy, @strategy_settings::jsonb, @revision_history_limit, now())
+    now(), @replica_count, @open_to_public, sqlc.narg(route_port), @strategy, @strategy_settings::jsonb, @revision_history_limit, now())
 RETURNING id;
 
 -- name: InsertSessionGroup :one
@@ -194,10 +204,12 @@ WHERE v.id = ANY(@ids::uuid[]) AND v.state = 'ready';
 
 -- name: LockDeploymentForRevision :one
 -- The deployment row is held, so the revision numbers of one deployment are given one after the other.
-SELECT d.id, d.desired_state, d.revision_history_limit, d.target_revision_id, d.resource_group_id
+SELECT d.id, d.desired_state, d.revision_history_limit, d.target_revision_id, d.resource_group_id,
+    d.open_to_public, d.route_port, rg.current_revision_id
 FROM deployments d
+LEFT JOIN replica_groups rg ON rg.id = d.primary_replica_group_id
 WHERE d.id = @id
-FOR UPDATE;
+FOR UPDATE OF d;
 
 -- name: NextRevisionNumber :one
 SELECT COALESCE(MAX(v.revision_number), 0)::int + 1 AS revision_number
@@ -287,6 +299,12 @@ SELECT p.deployment_revision_id, p.port, p.protocol
 FROM deployment_revision_ports p
 WHERE p.deployment_revision_id = ANY(@revision_ids::uuid[])
 ORDER BY p.deployment_revision_id, p.position;
+
+-- name: ListRevisionModels :many
+-- Whether each revision names a model, for the route rules.
+SELECT v.id, (v.runtime_variant_id IS NOT NULL)::boolean AS names_model
+FROM deployment_revisions v
+WHERE v.id = ANY(@revision_ids::uuid[]);
 
 -- name: RevisionOwners :many
 SELECT v.id, v.deployment_id

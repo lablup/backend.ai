@@ -8,6 +8,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/metricsendpoint"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/runtimevariant"
@@ -192,9 +193,25 @@ func toVariant(r sqlgen.RuntimeVariant) runtimevariant.Variant {
 		Description:             textPtr(r.Description),
 		ReadsVfolderConfigFiles: r.ReadsVfolderConfigFiles,
 		DefaultModelDefinition:  r.DefaultModelDefinition,
+		MetricsEndpoint:         metricsEndpointOf(int4Ptr(r.MetricsPort), textPtr(r.MetricsPath)),
 		CreatedAt:               r.CreatedAt.Time,
 		UpdatedAt:               r.UpdatedAt.Time,
 	}
+}
+
+// metricsEndpointOf is the endpoint of the two columns, which are both NULL or neither.
+func metricsEndpointOf(port *int32, path *string) *metricsendpoint.Endpoint {
+	if port == nil || path == nil {
+		return nil
+	}
+	return &metricsendpoint.Endpoint{Port: *port, Path: *path}
+}
+
+func int4Ptr(v pgtype.Int4) *int32 {
+	if !v.Valid {
+		return nil
+	}
+	return &v.Int32
 }
 
 // variantCreateSpec is the row.EntityCreator of a runtime variant: the row and the node created
@@ -206,10 +223,11 @@ type variantCreateSpec struct {
 }
 
 func (c variantCreateSpec) Insert(ctx context.Context, tx pgx.Tx) (runtimevariant.Variant, error) {
-	created, err := c.q.CreateRuntimeVariant(ctx, tx, sqlgen.CreateRuntimeVariantParams{
-		Name:        c.in.Name,
-		Description: text(c.in.Description),
-	})
+	p := sqlgen.CreateRuntimeVariantParams{Name: c.in.Name, Description: text(c.in.Description)}
+	if m := c.in.MetricsEndpoint; m != nil {
+		p.MetricsPort, p.MetricsPath = pgtype.Int4{Int32: m.Port, Valid: true}, pgtype.Text{String: m.Path, Valid: true}
+	}
+	created, err := c.q.CreateRuntimeVariant(ctx, tx, p)
 	if err != nil {
 		return runtimevariant.Variant{}, db.TranslateError(err, runtimevariant.VariantType(), errcode.Create)
 	}
@@ -240,6 +258,10 @@ func (u variantUpdater) Update(ctx context.Context, tx pgx.Tx) (row.Updated[runt
 		p.Description = pgtype.Text{String: desc, Valid: true}
 	}
 	p.ClearDescription = u.in.Description.IsNull()
+	if m, ok := u.in.MetricsEndpoint.Get(); ok {
+		p.MetricsPort, p.MetricsPath = pgtype.Int4{Int32: m.Port, Valid: true}, pgtype.Text{String: m.Path, Valid: true}
+	}
+	p.ClearMetricsEndpoint = u.in.MetricsEndpoint.IsNull()
 	r, found, err := db.Optional(u.q.UpdateRuntimeVariant(ctx, tx, p))
 	if err != nil {
 		return row.Updated[runtimevariant.Variant]{}, db.TranslateError(err, runtimevariant.VariantType(), errcode.Update)

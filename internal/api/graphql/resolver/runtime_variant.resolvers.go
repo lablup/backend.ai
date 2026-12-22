@@ -16,7 +16,7 @@ import (
 
 // AdminCreateRuntimeVariant is the resolver for the adminCreateRuntimeVariant field.
 func (r *mutationResolver) AdminCreateRuntimeVariant(ctx context.Context, input gen.CreateRuntimeVariantInput) (*gen.RuntimeVariant, error) {
-	v, err := r.RuntimeVariants.Create(ctx, runtimevariant.VariantCreateInput{Name: input.Name, Description: input.Description})
+	v, err := r.RuntimeVariants.Create(ctx, runtimevariant.VariantCreateInput{Name: input.Name, Description: input.Description, MetricsEndpoint: metricsEndpointInput(input.MetricsEndpoint)})
 	if err != nil {
 		return nil, err
 	}

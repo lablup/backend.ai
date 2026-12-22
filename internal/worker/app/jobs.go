@@ -17,10 +17,12 @@ import (
 	workeridentityrecheck "github.com/lablup/backend.ai/internal/store/worker/identityrecheck"
 	workernotification "github.com/lablup/backend.ai/internal/store/worker/notification"
 	workerretention "github.com/lablup/backend.ai/internal/store/worker/retention"
+	workerrevisionports "github.com/lablup/backend.ai/internal/store/worker/revisionports"
 	identityrecheckjob "github.com/lablup/backend.ai/internal/worker/identityrecheck"
 	fairsharemachine "github.com/lablup/backend.ai/internal/worker/machines/fairshare"
 	notificationjob "github.com/lablup/backend.ai/internal/worker/notification"
 	retentionjob "github.com/lablup/backend.ai/internal/worker/retention"
+	revisionportsjob "github.com/lablup/backend.ai/internal/worker/revisionports"
 )
 
 // jobDeps are the shared objects and the options the periodic jobs are built from.
@@ -29,6 +31,8 @@ type jobDeps struct {
 	secrets      *secret.Pool
 	retention    retentionjob.Options
 	notification notificationjob.Options
+	// revisionPorts tunes the fill of the ports of the revisions.
+	revisionPorts revisionportsjob.Options
 	// identityRecheck tunes the recheck of the external identities.
 	identityRecheck identityrecheckjob.Options
 	fairShare       fairShareOptions
@@ -67,10 +71,26 @@ func registerJobs(w *reconcile.Worker, d jobDeps) error {
 	if err := w.RegisterRoutine(notificationjob.Name, notification); err != nil {
 		return err
 	}
+	if err := registerRevisionPorts(w, d, clock); err != nil {
+		return err
+	}
 	if err := registerFairShare(w, d, clock); err != nil {
 		return err
 	}
 	return registerIdentityRecheck(w, d, clock)
+}
+
+// registerRevisionPorts registers the fill of the ports of the model revisions that have none.
+func registerRevisionPorts(w *reconcile.Worker, d jobDeps, clock reconcile.Clock) error {
+	store, err := workerrevisionports.New(d.pool)
+	if err != nil {
+		return err
+	}
+	job, err := revisionportsjob.New(store, d.revisionPorts, clock)
+	if err != nil {
+		return err
+	}
+	return w.RegisterRoutine(revisionportsjob.Name, job)
 }
 
 // registerFairShare registers the observation of the usage of the kernels and the calculation of

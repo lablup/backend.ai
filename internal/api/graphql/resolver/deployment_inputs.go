@@ -165,6 +165,9 @@ func deploymentCreateInput(in gen.CreateDeploymentInput) (deployment.CreateInput
 		Name: in.Name, Tags: in.Tags, OpenToPublic: in.OpenToPublic, Strategy: in.Strategy,
 	}
 	var err error
+	if out.RoutePort, err = optInt32(errcode.Create, "routePort", in.RoutePort); err != nil {
+		return out, err
+	}
 	if out.ReplicaCount, err = optInt32(errcode.Create, "replicaCount", in.ReplicaCount); err != nil {
 		return out, err
 	}

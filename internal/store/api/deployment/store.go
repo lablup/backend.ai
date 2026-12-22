@@ -172,6 +172,9 @@ func toDeployment(r sqlgen.GetDeploymentRow) deployment.Deployment {
 	if r.ManagedBy.Valid {
 		d.ManagedBy = managerOf(&r.ManagedBy.String)
 	}
+	if r.RoutePort.Valid {
+		d.RoutePort = &r.RoutePort.Int32
+	}
 	if r.TargetRevisionID.Valid {
 		d.TargetRevisionID = &r.TargetRevisionID.UUID
 	}
@@ -211,7 +214,7 @@ func searchColumns() []schema.AnyCol {
 		schema.DeploymentsResourceGroupID, schema.DeploymentsCreatorID, schema.DeploymentsOwnerID, schema.DeploymentsTags,
 		schema.DeploymentsDesiredState, schema.DeploymentsState, schema.DeploymentsTargetRevisionID,
 		schema.DeploymentsPrimaryReplicaGroupID, schema.DeploymentsTargetReplicaGroupID, schema.DeploymentsReplicaCount,
-		schema.DeploymentsDesiredReplicaCount, schema.DeploymentsOpenToPublic, schema.DeploymentsURL,
+		schema.DeploymentsDesiredReplicaCount, schema.DeploymentsOpenToPublic, schema.DeploymentsRoutePort, schema.DeploymentsURL,
 		schema.DeploymentsStrategy, schema.DeploymentsStrategySettings, schema.DeploymentsRevisionHistoryLimit,
 		schema.DeploymentsDeployingTimeoutSeconds, schema.DeploymentsAgentSelectionPolicy, schema.DeploymentsManagedBy,
 		schema.DeploymentsCreatedAt,
@@ -230,7 +233,7 @@ func (deploymentScanner) Scan(r search.Row) (deployment.Deployment, error) {
 	if err := r.Scan(
 		&d.ID, &d.Name, &d.DomainID, &d.ProjectID, &d.ResourceGroupID, &creator, &d.OwnerID, &d.Tags,
 		&desired, &state, &d.TargetRevisionID, &d.PrimaryReplicaGroup, &d.TargetReplicaGroup, &d.ReplicaCount,
-		&d.DesiredReplicaCount, &d.OpenToPublic, &d.URL, &d.Strategy, &d.StrategySettings, &d.RevisionHistoryLimit,
+		&d.DesiredReplicaCount, &d.OpenToPublic, &d.RoutePort, &d.URL, &d.Strategy, &d.StrategySettings, &d.RevisionHistoryLimit,
 		&d.DeployingTimeoutSecs, &policy, &managedBy, &d.CreatedAt, &d.UpdatedAt, &d.TerminatedAt,
 	); err != nil {
 		return deployment.Deployment{}, err

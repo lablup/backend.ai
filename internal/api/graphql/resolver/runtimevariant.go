@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/runtimevariantapi"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/metricsendpoint"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/runtimevariant"
@@ -83,8 +84,16 @@ func jsonAny(raw []byte) any {
 	return v
 }
 
+func metricsEndpointInput(m *gen.RuntimeVariantMetricsEndpointInput) *metricsendpoint.Endpoint {
+	if m == nil {
+		return nil
+	}
+	out := runtimevariantapi.MetricsEndpoint(m.Port, m.Path)
+	return &out
+}
+
 func runtimeVariantNode(v runtimevariant.Variant) *gen.RuntimeVariant {
-	return &gen.RuntimeVariant{
+	out := &gen.RuntimeVariant{
 		ID:                      compat.EncodeID(runtimeVariantTypeName, v.ID),
 		EntityID:                v.ID.UUID(),
 		Name:                    v.Name,
@@ -94,6 +103,10 @@ func runtimeVariantNode(v runtimevariant.Variant) *gen.RuntimeVariant {
 		CreatedAt:               v.CreatedAt,
 		UpdatedAt:               v.UpdatedAt,
 	}
+	if m := v.MetricsEndpoint; m != nil {
+		out.MetricsEndpoint = &gen.RuntimeVariantMetricsEndpoint{Port: int(m.Port), Path: m.Path}
+	}
+	return out
 }
 
 func runtimeVariantPresetNode(v runtimevariant.Preset) *gen.RuntimeVariantPreset {
@@ -170,6 +183,13 @@ func runtimeVariantUpdateInput(in gen.UpdateRuntimeVariantInput) runtimevariant.
 	}
 	if v, ok := in.Description.ValueOK(); ok {
 		out.Description = nullable(v)
+	}
+	if v, ok := in.MetricsEndpoint.ValueOK(); ok {
+		if m := metricsEndpointInput(v); m != nil {
+			out.MetricsEndpoint = patch.Set(*m)
+		} else {
+			out.MetricsEndpoint = patch.Null[metricsendpoint.Endpoint]()
+		}
 	}
 	return out
 }

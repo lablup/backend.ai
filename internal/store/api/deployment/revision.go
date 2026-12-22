@@ -2,6 +2,7 @@ package deploymentstore
 
 import (
 	"context"
+	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -249,6 +250,36 @@ func (s *Store) readRevision(ctx context.Context, tx pgx.Tx, id uuid.UUID, op er
 	return items[0], nil
 }
 
+// revisionPorts reads the ports of the revisions of ids that are set, one entry for each
+// revision, for the route rules.
+func (s *Store) revisionPorts(ctx context.Context, tx pgx.Tx, op errcode.Operation, ids ...uuid.NullUUID) ([]deployment.RevisionPorts, error) {
+	typ := deployment.Type()
+	list := make([]uuid.UUID, 0, len(ids))
+	for _, id := range ids {
+		if id.Valid && !slices.Contains(list, id.UUID) {
+			list = append(list, id.UUID)
+		}
+	}
+	models, err := s.q.ListRevisionModels(ctx, tx, list)
+	if err != nil {
+		return nil, db.TranslateError(err, typ, op)
+	}
+	ports, err := s.q.ListRevisionPorts(ctx, tx, list)
+	if err != nil {
+		return nil, db.TranslateError(err, typ, op)
+	}
+	out := make([]deployment.RevisionPorts, len(models))
+	for i, m := range models {
+		out[i].NamesModel = m.NamesModel
+		for _, p := range ports {
+			if p.DeploymentRevisionID == m.ID {
+				out[i].Ports = append(out[i].Ports, deployment.Port{Port: p.Port, Protocol: deployment.PortProtocol(p.Protocol)})
+			}
+		}
+	}
+	return out, nil
+}
+
 // fillRevisions reads the slots, the mounts, the preset values and the ports of the
 // revisions in one statement each.
 func (s *Store) fillRevisions(ctx context.Context, tx pgx.Tx, items []deployment.Revision) error {
@@ -367,6 +398,13 @@ func (w addRevisionWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Grant
 		return addedRevision{}, err
 	}
 	if w.in.Revision.Activate {
+		if err := s.checkActivation(ctx, tx, activationOf{
+			route:    deployment.RouteSettings{OpenToPublic: cur.OpenToPublic, Port: int4Ptr(cur.RoutePort)},
+			serving:  []uuid.NullUUID{cur.CurrentRevisionID, cur.TargetRevisionID},
+			revision: id,
+		}); err != nil {
+			return addedRevision{}, err
+		}
 		if err := s.setTarget(ctx, tx, w.in.DeploymentID, id); err != nil {
 			return addedRevision{}, err
 		}

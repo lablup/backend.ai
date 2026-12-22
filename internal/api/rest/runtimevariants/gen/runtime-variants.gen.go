@@ -221,6 +221,9 @@ type CreateRuntimeVariantInput struct {
 	// Description Description.
 	Description *string `json:"description,omitempty"`
 
+	// MetricsEndpoint Where the metrics of a replica of a runtime variant are read.
+	MetricsEndpoint *RuntimeVariantMetricsEndpointInput `json:"metrics_endpoint,omitempty"`
+
 	// Name Name. 1 to 128 characters, unique.
 	Name string `json:"name" validate:"min=1,max=128"`
 }
@@ -537,6 +540,9 @@ type RuntimeVariant struct {
 	// Id UUID of the runtime variant.
 	Id openapi_types.UUID `json:"id"`
 
+	// MetricsEndpoint Where the metrics of a replica of this runtime are read. `null` for none.
+	MetricsEndpoint *RuntimeVariantMetricsEndpoint `json:"metrics_endpoint"`
+
 	// Name Name of the runtime variant, unique.
 	Name string `json:"name"`
 
@@ -574,6 +580,24 @@ type RuntimeVariantFilter struct {
 
 	// UpdatedAt Filter for datetime fields supporting range and equality operations.
 	UpdatedAt *DateTimeFilter `json:"updated_at,omitempty"`
+}
+
+// RuntimeVariantMetricsEndpoint Where the metrics of a replica of a runtime variant are read.
+type RuntimeVariantMetricsEndpoint struct {
+	// Path Path of the metrics.
+	Path string `json:"path"`
+
+	// Port Port of the metrics.
+	Port int `json:"port"`
+}
+
+// RuntimeVariantMetricsEndpointInput Where the metrics of a replica of a runtime variant are read.
+type RuntimeVariantMetricsEndpointInput struct {
+	// Path Path of the metrics, 1 to 1024 characters.
+	Path string `json:"path" validate:"min=1,max=1024"`
+
+	// Port Port of the metrics.
+	Port int `json:"port" validate:"min=1,max=65535"`
 }
 
 // RuntimeVariantOrderBy Order of the runtime variant search. Set exactly one field. In a list of these, the list order is the priority.
@@ -849,6 +873,9 @@ type UUIDFilter struct {
 type UpdateRuntimeVariantInput struct {
 	// Description Description.
 	Description patch.Value[string] `json:"description,omitzero"`
+
+	// MetricsEndpoint Where the metrics of a replica of this runtime are read. `null` for none.
+	MetricsEndpoint patch.Value[RuntimeVariantMetricsEndpointInput] `json:"metrics_endpoint,omitzero"`
 
 	// Name New name. 1 to 128 characters, unique.
 	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=128"`

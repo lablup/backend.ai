@@ -14,19 +14,26 @@ import (
 )
 
 const createRuntimeVariant = `-- name: CreateRuntimeVariant :one
-INSERT INTO runtime_variants (name, description, reads_vfolder_config_files, default_model_definition)
-VALUES ($1, $2, false, '{}'::jsonb)
-RETURNING id, name, description, reads_vfolder_config_files, default_model_definition, created_at, updated_at
+INSERT INTO runtime_variants (name, description, reads_vfolder_config_files, default_model_definition, metrics_port, metrics_path)
+VALUES ($1, $2, false, '{}'::jsonb, $3, $4)
+RETURNING id, name, description, reads_vfolder_config_files, default_model_definition, created_at, updated_at, metrics_port, metrics_path
 `
 
 type CreateRuntimeVariantParams struct {
 	Name        string
 	Description pgtype.Text
+	MetricsPort pgtype.Int4
+	MetricsPath pgtype.Text
 }
 
 // The model definition starts empty and the worker does not read the model folder: no call changes them.
 func (q *Queries) CreateRuntimeVariant(ctx context.Context, db DBTX, arg CreateRuntimeVariantParams) (RuntimeVariant, error) {
-	row := db.QueryRow(ctx, createRuntimeVariant, arg.Name, arg.Description)
+	row := db.QueryRow(ctx, createRuntimeVariant,
+		arg.Name,
+		arg.Description,
+		arg.MetricsPort,
+		arg.MetricsPath,
+	)
 	var i RuntimeVariant
 	err := row.Scan(
 		&i.ID,
@@ -36,6 +43,8 @@ func (q *Queries) CreateRuntimeVariant(ctx context.Context, db DBTX, arg CreateR
 		&i.DefaultModelDefinition,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MetricsPort,
+		&i.MetricsPath,
 	)
 	return i, err
 }
@@ -186,7 +195,7 @@ func (q *Queries) DeleteRuntimeVariantPresetsOfVariant(ctx context.Context, db D
 }
 
 const getRuntimeVariant = `-- name: GetRuntimeVariant :one
-SELECT id, name, description, reads_vfolder_config_files, default_model_definition, created_at, updated_at
+SELECT id, name, description, reads_vfolder_config_files, default_model_definition, created_at, updated_at, metrics_port, metrics_path
 FROM runtime_variants
 WHERE id = $1
 `
@@ -202,6 +211,8 @@ func (q *Queries) GetRuntimeVariant(ctx context.Context, db DBTX, id entity.Runt
 		&i.DefaultModelDefinition,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MetricsPort,
+		&i.MetricsPath,
 	)
 	return i, err
 }
@@ -285,7 +296,7 @@ func (q *Queries) ListPresetsOfRuntimeVariants(ctx context.Context, db DBTX, var
 }
 
 const lockRuntimeVariant = `-- name: LockRuntimeVariant :one
-SELECT id, name, description, reads_vfolder_config_files, default_model_definition, created_at, updated_at
+SELECT id, name, description, reads_vfolder_config_files, default_model_definition, created_at, updated_at, metrics_port, metrics_path
 FROM runtime_variants
 WHERE id = $1
 FOR UPDATE
@@ -302,6 +313,8 @@ func (q *Queries) LockRuntimeVariant(ctx context.Context, db DBTX, id entity.Run
 		&i.DefaultModelDefinition,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MetricsPort,
+		&i.MetricsPath,
 	)
 	return i, err
 }
@@ -403,16 +416,21 @@ SET name = COALESCE($1::varchar, name),
         WHEN $2::boolean THEN NULL
         ELSE COALESCE($3::text, description)
     END,
+    metrics_port = CASE WHEN $4::boolean THEN NULL ELSE COALESCE($5::int, metrics_port) END,
+    metrics_path = CASE WHEN $4::boolean THEN NULL ELSE COALESCE($6::varchar, metrics_path) END,
     updated_at = now()
-WHERE id = $4
-RETURNING id, name, description, reads_vfolder_config_files, default_model_definition, created_at, updated_at
+WHERE id = $7
+RETURNING id, name, description, reads_vfolder_config_files, default_model_definition, created_at, updated_at, metrics_port, metrics_path
 `
 
 type UpdateRuntimeVariantParams struct {
-	Name             pgtype.Text
-	ClearDescription bool
-	Description      pgtype.Text
-	ID               entity.RuntimeVariantID
+	Name                 pgtype.Text
+	ClearDescription     bool
+	Description          pgtype.Text
+	ClearMetricsEndpoint bool
+	MetricsPort          pgtype.Int4
+	MetricsPath          pgtype.Text
+	ID                   entity.RuntimeVariantID
 }
 
 func (q *Queries) UpdateRuntimeVariant(ctx context.Context, db DBTX, arg UpdateRuntimeVariantParams) (RuntimeVariant, error) {
@@ -420,6 +438,9 @@ func (q *Queries) UpdateRuntimeVariant(ctx context.Context, db DBTX, arg UpdateR
 		arg.Name,
 		arg.ClearDescription,
 		arg.Description,
+		arg.ClearMetricsEndpoint,
+		arg.MetricsPort,
+		arg.MetricsPath,
 		arg.ID,
 	)
 	var i RuntimeVariant
@@ -431,6 +452,8 @@ func (q *Queries) UpdateRuntimeVariant(ctx context.Context, db DBTX, arg UpdateR
 		&i.DefaultModelDefinition,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MetricsPort,
+		&i.MetricsPath,
 	)
 	return i, err
 }

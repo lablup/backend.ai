@@ -440,6 +440,13 @@ components:
           type: integer
           x-oapi-codegen-extra-tags:
             validate: omitnil,min=1
+        route_port:
+          description: The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision. A revision activated before its ports were filled may lack the port, and the route takes its first port.
+          maximum: 65535
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=65535
         strategy:
           description: Deployment strategy, a name `deploymentStrategies` returns.
           maxLength: 64
@@ -589,6 +596,10 @@ components:
           type: string
         revision_history_limit:
           description: Number of revisions to keep.
+          type: integer
+        route_port:
+          description: The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision. A revision activated before its ports were filled may lack the port, and the route takes its first port.
+          nullable: true
           type: integer
         state:
           $ref: '#/components/schemas/DeploymentState'
@@ -3124,6 +3135,19 @@ components:
           type: integer
           x-oapi-codegen-extra-tags:
             validate: omitnil,min=1
+        route_port:
+          description: The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision. A revision activated before its ports were filled may lack the port, and the route takes its first port.
+          maximum: 65535
+          minimum: 1
+          nullable: true
+          type: integer
+          x-go-type: patch.Value[int]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=65535
+          x-omitzero: true
         strategy:
           description: Deployment strategy.
           maxLength: 64

@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/metricsendpoint"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
@@ -91,10 +92,7 @@ type HealthCheckInput struct {
 }
 
 // MetricsEndpoint is where the metrics of a replica are read.
-type MetricsEndpoint struct {
-	Port int32
-	Path string
-}
+type MetricsEndpoint = metricsendpoint.Endpoint
 
 // The mount permissions, as the database stores them.
 const (
@@ -241,11 +239,13 @@ type RevisionInput struct {
 
 // CreateInput is the input of the creation of a deployment with its first revision.
 type CreateInput struct {
-	ProjectID            entity.ProjectID
-	ResourceGroupID      entity.ResourceGroupID
-	Name                 string
-	Tags                 []string
-	OpenToPublic         *bool
+	ProjectID       entity.ProjectID
+	ResourceGroupID entity.ResourceGroupID
+	Name            string
+	Tags            []string
+	OpenToPublic    *bool
+	// RoutePort is the port the route opens; nil chooses none.
+	RoutePort            *int32
 	ReplicaCount         *int32
 	Strategy             *string
 	StrategySettings     json.RawMessage

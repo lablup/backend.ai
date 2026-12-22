@@ -17,4 +17,6 @@ type RuntimeVariant struct {
 	DefaultModelDefinition  []byte
 	CreatedAt               pgtype.Timestamptz
 	UpdatedAt               pgtype.Timestamptz
+	MetricsPort             pgtype.Int4
+	MetricsPath             pgtype.Text
 }

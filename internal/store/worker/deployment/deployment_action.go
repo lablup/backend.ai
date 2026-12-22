@@ -645,10 +645,27 @@ func (s *Store) readRoutes(ctx context.Context, ids []entity.DeploymentID) (rout
 	if err != nil {
 		return routeRead{}, fmt.Errorf("read the replicas of the routes: %w", err)
 	}
+	revisions, err := s.routeRevisions(ctx, replicas)
+	if err != nil {
+		return routeRead{}, err
+	}
 	var snapshot pgtype.Timestamptz
-	byGroup := make(map[uuid.UUID][]deployment.ReplicaID)
+	chosen := make(map[entity.DeploymentID]*int32, len(deployments))
+	for _, d := range deployments {
+		chosen[d.ID] = int4Pointer(d.RoutePort)
+	}
+	byGroup := make(map[uuid.UUID][]deployment.RouteReplica)
 	for _, r := range replicas {
-		byGroup[r.ReplicaGroupID] = append(byGroup[r.ReplicaGroupID], replicaIDs([]uuid.UUID{r.ID})[0])
+		replica := deployment.RouteReplica{ReplicaID: replicaIDs([]uuid.UUID{r.ID})[0]}
+		// A replica with no revision has no port that is known.
+		if ports, ok := revisions[r.RevisionID.UUID]; r.RevisionID.Valid && ok {
+			port, served := ports.RoutePort(chosen[r.DeploymentID])
+			if !served {
+				continue
+			}
+			replica.Port = port
+		}
+		byGroup[r.ReplicaGroupID] = append(byGroup[r.ReplicaGroupID], replica)
 	}
 	byDeployment := make(map[entity.DeploymentID][]deployment.RouteGroup)
 	for _, g := range groups {
@@ -661,6 +678,34 @@ func (s *Store) readRoutes(ctx context.Context, ids []entity.DeploymentID) (rout
 		out = append(out, deployment.Route{DeploymentID: d.ID, OpenToPublic: d.OpenToPublic, Groups: byDeployment[d.ID]})
 	}
 	return routeRead{routes: out, at: snapshot}, nil
+}
+
+// routeRevisions reads the ports of the revisions of the replicas.
+func (s *Store) routeRevisions(ctx context.Context, replicas []sqlgen.RouteReplicasRow) (map[uuid.UUID]deployment.RevisionPorts, error) {
+	ids := make([]uuid.UUID, 0, len(replicas))
+	for _, r := range replicas {
+		if r.RevisionID.Valid && !slices.Contains(ids, r.RevisionID.UUID) {
+			ids = append(ids, r.RevisionID.UUID)
+		}
+	}
+	models, err := s.q.RouteRevisions(ctx, s.pool, ids)
+	if err != nil {
+		return nil, fmt.Errorf("read the revisions of the routes: %w", err)
+	}
+	ports, err := s.q.RouteRevisionPorts(ctx, s.pool, ids)
+	if err != nil {
+		return nil, fmt.Errorf("read the ports of the routes: %w", err)
+	}
+	out := make(map[uuid.UUID]deployment.RevisionPorts, len(models))
+	for _, m := range models {
+		out[m.ID] = deployment.RevisionPorts{NamesModel: m.NamesModel}
+	}
+	for _, p := range ports {
+		r := out[p.DeploymentRevisionID]
+		r.Ports = append(r.Ports, deployment.Port{Port: p.Port, Protocol: deployment.PortProtocol(p.Protocol)})
+		out[p.DeploymentRevisionID] = r
+	}
+	return out, nil
 }
 
 // markRoute registers the route object of the deployment, sets its address and the time of

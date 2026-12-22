@@ -452,6 +452,38 @@ func (ec *executionContext) fieldContext_RuntimeVariant_defaultModelDefinition(_
 	return graphql.NewScalarFieldContext("RuntimeVariant", field, false, false, "JSON")
 }
 
+func (ec *executionContext) _RuntimeVariant_metricsEndpoint(ctx context.Context, field graphql.CollectedField, obj *RuntimeVariant) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RuntimeVariant_metricsEndpoint(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.MetricsEndpoint, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *RuntimeVariantMetricsEndpoint) graphql.Marshaler {
+			return ec.marshalORuntimeVariantMetricsEndpoint2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRuntimeVariantMetricsEndpoint(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_RuntimeVariant_metricsEndpoint(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RuntimeVariant",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_RuntimeVariantMetricsEndpoint(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _RuntimeVariant_createdAt(ctx context.Context, field graphql.CollectedField, obj *RuntimeVariant) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -628,6 +660,52 @@ func (ec *executionContext) fieldContext_RuntimeVariant_entityLabels(ctx context
 		return fc, err
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _RuntimeVariantMetricsEndpoint_port(ctx context.Context, field graphql.CollectedField, obj *RuntimeVariantMetricsEndpoint) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RuntimeVariantMetricsEndpoint_port(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Port, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RuntimeVariantMetricsEndpoint_port(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RuntimeVariantMetricsEndpoint", field, false, false, "Int")
+}
+
+func (ec *executionContext) _RuntimeVariantMetricsEndpoint_path(ctx context.Context, field graphql.CollectedField, obj *RuntimeVariantMetricsEndpoint) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RuntimeVariantMetricsEndpoint_path(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Path, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RuntimeVariantMetricsEndpoint_path(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RuntimeVariantMetricsEndpoint", field, false, false, "String")
 }
 
 func (ec *executionContext) _RuntimeVariantPage_items(ctx context.Context, field graphql.CollectedField, obj *RuntimeVariantPage) (ret graphql.Marshaler) {
@@ -1497,7 +1575,7 @@ func (ec *executionContext) unmarshalInputCreateRuntimeVariantInput(ctx context.
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "description"}
+	fieldsInOrder := [...]string{"name", "description", "metricsEndpoint"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -1518,6 +1596,13 @@ func (ec *executionContext) unmarshalInputCreateRuntimeVariantInput(ctx context.
 				return it, err
 			}
 			it.Description = data
+		case "metricsEndpoint":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("metricsEndpoint"))
+			data, err := ec.unmarshalORuntimeVariantMetricsEndpointInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRuntimeVariantMetricsEndpointInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.MetricsEndpoint = data
 		}
 	}
 	return it, nil
@@ -2134,6 +2219,55 @@ func UnmarshalRuntimeVariantFilter(ctx context.Context, raw any) (RuntimeVariant
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputRuntimeVariantMetricsEndpointInput(ctx context.Context, obj any) (RuntimeVariantMetricsEndpointInput, error) {
+	var it RuntimeVariantMetricsEndpointInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"port", "path"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "port":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("port"))
+			data, err := ec.unmarshalNInt2int(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Port = data
+		case "path":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("path"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Path = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalRuntimeVariantMetricsEndpointInput unmarshals raw into the RuntimeVariantMetricsEndpointInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalRuntimeVariantMetricsEndpointInput(ctx context.Context, raw any) (RuntimeVariantMetricsEndpointInput, error) {
+	var out RuntimeVariantMetricsEndpointInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "RuntimeVariantMetricsEndpointInput", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputRuntimeVariantOrderBy(ctx context.Context, obj any) (RuntimeVariantOrderBy, error) {
 	var it RuntimeVariantOrderBy
 	if obj == nil {
@@ -2453,7 +2587,7 @@ func (ec *executionContext) unmarshalInputUpdateRuntimeVariantInput(ctx context.
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "description"}
+	fieldsInOrder := [...]string{"name", "description", "metricsEndpoint"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -2474,6 +2608,13 @@ func (ec *executionContext) unmarshalInputUpdateRuntimeVariantInput(ctx context.
 				return it, err
 			}
 			it.Description = graphql.OmittableOf(data)
+		case "metricsEndpoint":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("metricsEndpoint"))
+			data, err := ec.unmarshalORuntimeVariantMetricsEndpointInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRuntimeVariantMetricsEndpointInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.MetricsEndpoint = graphql.OmittableOf(data)
 		}
 	}
 	return it, nil
@@ -2742,6 +2883,11 @@ func (ec *executionContext) _RuntimeVariant(ctx context.Context, sel ast.Selecti
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "metricsEndpoint":
+			out.Values[i] = ec._RuntimeVariant_metricsEndpoint(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "createdAt":
 			out.Values[i] = ec._RuntimeVariant_createdAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -2770,6 +2916,44 @@ func (ec *executionContext) _RuntimeVariant(ctx context.Context, sel ast.Selecti
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._RuntimeVariant_entityLabels(ctx, field, obj)
 				})
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var runtimeVariantMetricsEndpointImplementors = []string{"RuntimeVariantMetricsEndpoint"}
+
+func (ec *executionContext) _RuntimeVariantMetricsEndpoint(ctx context.Context, sel ast.SelectionSet, obj *RuntimeVariantMetricsEndpoint) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, runtimeVariantMetricsEndpointImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("RuntimeVariantMetricsEndpoint")
+		case "port":
+			out.Values[i] = ec._RuntimeVariantMetricsEndpoint_port(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "path":
+			out.Values[i] = ec._RuntimeVariantMetricsEndpoint_path(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -3387,6 +3571,21 @@ func (ec *executionContext) unmarshalORuntimeVariantFilter2ᚖgithubᚗcomᚋlab
 		return nil, nil
 	}
 	res, err := ec.unmarshalInputRuntimeVariantFilter(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalORuntimeVariantMetricsEndpoint2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRuntimeVariantMetricsEndpoint(ctx context.Context, sel ast.SelectionSet, v *RuntimeVariantMetricsEndpoint) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._RuntimeVariantMetricsEndpoint(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalORuntimeVariantMetricsEndpointInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRuntimeVariantMetricsEndpointInput(ctx context.Context, v any) (*RuntimeVariantMetricsEndpointInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputRuntimeVariantMetricsEndpointInput(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
 

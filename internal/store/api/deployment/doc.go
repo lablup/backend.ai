@@ -28,6 +28,13 @@
 //     model definition or preset value; its runtime_variant_id is NULL and it is answered with no
 //     model mount. A request that names a model needs a runtime variant (or a preset) and a
 //     model folder. The health check and the metrics endpoint name a port of the revision.
+//   - route_port is the port the route opens, one of the active revisions (the current and the
+//     target one). A create or update that names another one, or opens a deployment whose
+//     active revision has no port, is refused (deployment.CheckRouteRequest); an activation is
+//     checked by deployment.Activation. A change of it or of
+//     open_to_public sets route_changed_at.
+//   - A revision's model definition override is the one of its preset with the one of the
+//     request over it (deployment.MergeModelDefinitions).
 //   - managed_by is written by no operation of this store yet and is read only.
 //   - An access token is "<row id>.<secret>"; the SHA-256 of the secret is the only value stored.
 //

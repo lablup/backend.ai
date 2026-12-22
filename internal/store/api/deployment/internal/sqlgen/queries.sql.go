@@ -179,9 +179,9 @@ func (q *Queries) CountAgents(ctx context.Context, db DBTX, ids []uuid.UUID) (in
 
 const createDeployment = `-- name: CreateDeployment :one
 INSERT INTO deployments (name, domain_id, project_id, resource_group_id, creator_id, owner_id, tags, desired_state, state,
-    state_changed_at, replica_count, open_to_public, strategy, strategy_settings, revision_history_limit, updated_at)
+    state_changed_at, replica_count, open_to_public, route_port, strategy, strategy_settings, revision_history_limit, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7::varchar[], 'ready', 'pending',
-    now(), $8, $9, $10, $11::jsonb, $12, now())
+    now(), $8, $9, $10, $11, $12::jsonb, $13, now())
 RETURNING id
 `
 
@@ -195,6 +195,7 @@ type CreateDeploymentParams struct {
 	Tags                 []string
 	ReplicaCount         int32
 	OpenToPublic         bool
+	RoutePort            pgtype.Int4
 	Strategy             string
 	StrategySettings     []byte
 	RevisionHistoryLimit int32
@@ -211,6 +212,7 @@ func (q *Queries) CreateDeployment(ctx context.Context, db DBTX, arg CreateDeplo
 		arg.Tags,
 		arg.ReplicaCount,
 		arg.OpenToPublic,
+		arg.RoutePort,
 		arg.Strategy,
 		arg.StrategySettings,
 		arg.RevisionHistoryLimit,
@@ -512,6 +514,7 @@ SELECT d.id,
        d.replica_count,
        d.desired_replica_count,
        d.open_to_public,
+       d.route_port,
        d.url,
        d.strategy,
        d.strategy_settings,
@@ -545,6 +548,7 @@ type GetDeploymentRow struct {
 	ReplicaCount            int32
 	DesiredReplicaCount     pgtype.Int4
 	OpenToPublic            bool
+	RoutePort               pgtype.Int4
 	Url                     pgtype.Text
 	Strategy                string
 	StrategySettings        []byte
@@ -578,6 +582,7 @@ func (q *Queries) GetDeployment(ctx context.Context, db DBTX, id entity.Deployme
 		&i.ReplicaCount,
 		&i.DesiredReplicaCount,
 		&i.OpenToPublic,
+		&i.RoutePort,
 		&i.Url,
 		&i.Strategy,
 		&i.StrategySettings,
@@ -1151,6 +1156,38 @@ func (q *Queries) ListResourceSlotTypesByName(ctx context.Context, db DBTX, name
 	return items, nil
 }
 
+const listRevisionModels = `-- name: ListRevisionModels :many
+SELECT v.id, (v.runtime_variant_id IS NOT NULL)::boolean AS names_model
+FROM deployment_revisions v
+WHERE v.id = ANY($1::uuid[])
+`
+
+type ListRevisionModelsRow struct {
+	ID         uuid.UUID
+	NamesModel bool
+}
+
+// Whether each revision names a model, for the route rules.
+func (q *Queries) ListRevisionModels(ctx context.Context, db DBTX, revisionIds []uuid.UUID) ([]ListRevisionModelsRow, error) {
+	rows, err := db.Query(ctx, listRevisionModels, revisionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRevisionModelsRow{}
+	for rows.Next() {
+		var i ListRevisionModelsRow
+		if err := rows.Scan(&i.ID, &i.NamesModel); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRevisionMounts = `-- name: ListRevisionMounts :many
 SELECT m.deployment_revision_id, m.vfolder_id, m.mount_destination, m.mount_permission, m.subpath
 FROM deployment_revision_mounts m
@@ -1466,6 +1503,7 @@ SELECT d.id,
        d.replica_count,
        d.desired_replica_count,
        d.open_to_public,
+       d.route_port,
        d.url,
        d.strategy,
        d.strategy_settings,
@@ -1500,6 +1538,7 @@ type LockDeploymentRow struct {
 	ReplicaCount            int32
 	DesiredReplicaCount     pgtype.Int4
 	OpenToPublic            bool
+	RoutePort               pgtype.Int4
 	Url                     pgtype.Text
 	Strategy                string
 	StrategySettings        []byte
@@ -1533,6 +1572,7 @@ func (q *Queries) LockDeployment(ctx context.Context, db DBTX, id entity.Deploym
 		&i.ReplicaCount,
 		&i.DesiredReplicaCount,
 		&i.OpenToPublic,
+		&i.RoutePort,
 		&i.Url,
 		&i.Strategy,
 		&i.StrategySettings,
@@ -1549,10 +1589,12 @@ func (q *Queries) LockDeployment(ctx context.Context, db DBTX, id entity.Deploym
 }
 
 const lockDeploymentForRevision = `-- name: LockDeploymentForRevision :one
-SELECT d.id, d.desired_state, d.revision_history_limit, d.target_revision_id, d.resource_group_id
+SELECT d.id, d.desired_state, d.revision_history_limit, d.target_revision_id, d.resource_group_id,
+    d.open_to_public, d.route_port, rg.current_revision_id
 FROM deployments d
+LEFT JOIN replica_groups rg ON rg.id = d.primary_replica_group_id
 WHERE d.id = $1
-FOR UPDATE
+FOR UPDATE OF d
 `
 
 type LockDeploymentForRevisionRow struct {
@@ -1561,6 +1603,9 @@ type LockDeploymentForRevisionRow struct {
 	RevisionHistoryLimit int32
 	TargetRevisionID     uuid.NullUUID
 	ResourceGroupID      entity.ResourceGroupID
+	OpenToPublic         bool
+	RoutePort            pgtype.Int4
+	CurrentRevisionID    uuid.NullUUID
 }
 
 // The deployment row is held, so the revision numbers of one deployment are given one after the other.
@@ -1573,6 +1618,9 @@ func (q *Queries) LockDeploymentForRevision(ctx context.Context, db DBTX, id ent
 		&i.RevisionHistoryLimit,
 		&i.TargetRevisionID,
 		&i.ResourceGroupID,
+		&i.OpenToPublic,
+		&i.RoutePort,
+		&i.CurrentRevisionID,
 	)
 	return i, err
 }
@@ -2061,18 +2109,26 @@ UPDATE deployments
 SET name = COALESCE($1::varchar, name),
     tags = COALESCE($2::varchar[], tags),
     open_to_public = COALESCE($3::boolean, open_to_public),
-    replica_count = COALESCE($4::int, replica_count),
+    route_port = CASE WHEN $4::boolean THEN NULL ELSE COALESCE($5::int, route_port) END,
+    -- The time of the write, not of the transaction: a route read before it is older.
+    route_changed_at = CASE
+        WHEN (CASE WHEN $4::boolean THEN NULL ELSE COALESCE($5::int, route_port) END) IS DISTINCT FROM route_port
+            OR COALESCE($3::boolean, open_to_public) IS DISTINCT FROM open_to_public
+            THEN clock_timestamp()
+        ELSE route_changed_at
+    END,
+    replica_count = COALESCE($6::int, replica_count),
     desired_replica_count = CASE
-        WHEN $4::int IS NOT NULL THEN NULL
+        WHEN $6::int IS NOT NULL THEN NULL
         ELSE desired_replica_count
     END,
-    strategy = COALESCE($5::varchar, strategy),
-    strategy_settings = COALESCE($6::jsonb, strategy_settings),
-    revision_history_limit = COALESCE($7::int, revision_history_limit),
-    deploying_timeout_seconds = COALESCE($8::int, deploying_timeout_seconds),
-    agent_selection_policy = COALESCE($9::varchar, agent_selection_policy),
+    strategy = COALESCE($7::varchar, strategy),
+    strategy_settings = COALESCE($8::jsonb, strategy_settings),
+    revision_history_limit = COALESCE($9::int, revision_history_limit),
+    deploying_timeout_seconds = COALESCE($10::int, deploying_timeout_seconds),
+    agent_selection_policy = COALESCE($11::varchar, agent_selection_policy),
     updated_at = now()
-WHERE deployments.id = $10 AND deployments.desired_state <> 'terminated'
+WHERE deployments.id = $12 AND deployments.desired_state <> 'terminated'
 RETURNING deployments.id
 `
 
@@ -2080,6 +2136,8 @@ type UpdateDeploymentParams struct {
 	Name                    pgtype.Text
 	Tags                    []string
 	OpenToPublic            pgtype.Bool
+	ClearRoutePort          bool
+	RoutePort               pgtype.Int4
 	ReplicaCount            pgtype.Int4
 	Strategy                pgtype.Text
 	StrategySettings        []byte
@@ -2094,6 +2152,8 @@ func (q *Queries) UpdateDeployment(ctx context.Context, db DBTX, arg UpdateDeplo
 		arg.Name,
 		arg.Tags,
 		arg.OpenToPublic,
+		arg.ClearRoutePort,
+		arg.RoutePort,
 		arg.ReplicaCount,
 		arg.Strategy,
 		arg.StrategySettings,

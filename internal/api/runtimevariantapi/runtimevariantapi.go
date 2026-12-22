@@ -4,12 +4,14 @@ package runtimevariantapi
 
 import (
 	"context"
+	"math"
 	"net/http"
 
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/domain/capability"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/metricsendpoint"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/runtimevariant"
 )
@@ -57,4 +59,14 @@ func FailureMessage(err error) string {
 		return body.Title
 	}
 	return body.Msg
+}
+
+// MetricsEndpoint converts the port and path of a request. A port that is no port number is
+// kept as none, which the domain rules refuse.
+func MetricsEndpoint(port int, path string) metricsendpoint.Endpoint {
+	const maxPortNumber = math.MaxUint16
+	if port < 0 || port > maxPortNumber {
+		port = 0
+	}
+	return metricsendpoint.Endpoint{Port: int32(port), Path: path}
 }

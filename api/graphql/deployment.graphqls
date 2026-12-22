@@ -134,6 +134,10 @@ type Deployment implements Node {
   """
   openToPublic: Boolean!
   """
+  The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision. A revision activated before its ports were filled may lack the port, and the route takes its first port.
+  """
+  routePort: Int
+  """
   The entity that owns the deployment. `null` for a deployment nothing owns. Read only.
   """
   managedBy: DeploymentManager
@@ -1080,6 +1084,10 @@ input CreateDeploymentInput {
   """
   openToPublic: Boolean = null
   """
+  The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision. A revision activated before its ports were filled may lack the port, and the route takes its first port.
+  """
+  routePort: Int = null @goTag(key: "validate", value: "omitnil,min=1,max=65535")
+  """
   Number of replicas, 0 or more.
   """
   replicaCount: Int = null @goTag(key: "validate", value: "omitnil,min=0")
@@ -1121,6 +1129,10 @@ input UpdateDeploymentInput {
   Whether the deployment is open to the public.
   """
   openToPublic: Boolean = null
+  """
+  The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision. A revision activated before its ports were filled may lack the port, and the route takes its first port.
+  """
+  routePort: Int = null @goTag(key: "validate", value: "omitnil,min=1,max=65535") @goField(omittable: true)
   """
   Number of replicas, 0 or more.
   """
