@@ -40,7 +40,7 @@ const (
 	// preflightMaxAge is how long, in seconds, a browser may keep the answer of a preflight.
 	preflightMaxAge = "600"
 	// exposedHeaders are the response headers a script of an allowed origin reads.
-	exposedHeaders = middleware.RequestIDHeader + ", Accept-Ranges, Content-Disposition, Content-Range, ETag"
+	exposedHeaders = middleware.RequestIDHeader + ", Accept-Ranges, Content-Disposition, Content-Range, ETag, " + tusExposedHeaders
 )
 
 // Options are the settings of the client listener.
@@ -76,6 +76,8 @@ type Options struct {
 	// TransferIdleTimeout limits each write of the response of a file transfer, in place of
 	// ResponseWriteTimeout: a transfer lasts as long as the client keeps reading. Zero means 1m.
 	TransferIdleTimeout time.Duration
+	// MaxUploadSize is the largest file of an upload, in bytes. Zero means no limit.
+	MaxUploadSize int64
 	// Now is the clock of the token expiry. Nil means time.Now.
 	Now func() time.Time
 }
@@ -95,6 +97,8 @@ type Handler struct {
 	writeTimeout   time.Duration
 	idleTimeout    time.Duration
 	now            func() time.Time
+	maxUpload      int64
+	locks          volume.UploadLocks
 }
 
 // New returns the Handler. It checks the options.
@@ -115,6 +119,9 @@ func New(o Options) (*Handler, error) {
 	}
 	if o.MaxListEntries < 0 {
 		return nil, fmt.Errorf("storage proxy client api: the list limit must not be negative")
+	}
+	if o.MaxUploadSize < 0 {
+		return nil, fmt.Errorf("storage proxy client api: the upload size limit must not be negative")
 	}
 	if o.MaxOpenDirs < 0 || o.BodyReadTimeout < 0 || o.ResponseWriteTimeout < 0 || o.TransferIdleTimeout < 0 {
 		return nil, fmt.Errorf("storage proxy client api: the directory limit and the timeouts must not be negative")
@@ -151,6 +158,7 @@ func New(o Options) (*Handler, error) {
 		volumes: map[string]string{}, keys: o.Keys, gid: o.DataGID, origins: o.AllowedOrigins, listMax: o.MaxListEntries,
 		maxOpen: o.MaxOpenDirs, readTimeout: o.BodyReadTimeout, writeTimeout: o.ResponseWriteTimeout,
 		idleTimeout: o.TransferIdleTimeout, now: o.Now,
+		maxUpload: o.MaxUploadSize,
 	}
 	for _, v := range o.Volumes {
 		h.volumes[v.Name] = v.Root
@@ -164,11 +172,11 @@ func New(o Options) (*Handler, error) {
 func (h *Handler) Routes() http.Handler {
 	strict := gen.NewStrictHandlerWithOptions(h, []gen.StrictMiddlewareFunc{validate.New().Middleware()}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  problem.RequestError,
-		ResponseErrorHandlerFunc: problem.ResponseError,
+		ResponseErrorHandlerFunc: responseError,
 	})
 	mux := http.NewServeMux()
 	routes := gen.HandlerWithOptions(strict, gen.StdHTTPServerOptions{BaseRouter: mux, ErrorHandlerFunc: problem.RequestError})
-	return middleware.Chain(middleware.RequestID, middleware.Log, middleware.Recover, h.deadlines(mux), h.headers, h.buffered, h.authenticate(mux))(routes)
+	return middleware.Chain(middleware.RequestID, middleware.Log, middleware.Recover, methodOverride, h.deadlines(mux), h.headers, h.tus, h.buffered, h.authenticate(mux))(routes)
 }
 
 // headers sets the response headers of every response, the CORS headers of an allowed origin, and
@@ -191,8 +199,8 @@ func (h *Handler) headers(next http.Handler) http.Handler {
 		}
 		if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
 			if allowed {
-				out.Set("Access-Control-Allow-Methods", "GET, POST, DELETE")
-				out.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, If-Range, Range")
+				out.Set("Access-Control-Allow-Methods", corsMethods)
+				out.Set("Access-Control-Allow-Headers", corsRequestHeaders)
 				out.Set("Access-Control-Max-Age", preflightMaxAge)
 			}
 			w.WriteHeader(http.StatusNoContent)
@@ -212,7 +220,7 @@ func (h *Handler) authenticate(mux *http.ServeMux) middleware.Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			_, pattern := mux.Handler(r)
-			if pattern == "" {
+			if pattern == "" || pattern == uploadOptionsRoute {
 				next.ServeHTTP(w, r)
 				return
 			}
@@ -286,9 +294,14 @@ func (h *Handler) deadlines(mux *http.ServeMux) middleware.Middleware {
 }
 
 // buffered reads the body of a request whole and clears the read deadline, so the operation has no
-// deadline: one that passes during it would end the context of the request.
+// deadline: one that passes during it would end the context of the request. The body of an append
+// is the file and is not read here.
 func (h *Handler) buffered(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if isAppend(r) {
+			next.ServeHTTP(w, r)
+			return
+		}
 		if r.ContentLength != 0 {
 			body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
 			if err != nil {
@@ -381,36 +394,53 @@ func invalidPath() error {
 // open checks that the token allows the operation on every path, then opens its vfolder. Close
 // the result.
 func (h *Handler) open(ctx context.Context, op vfolder.FileOperation, paths ...string) (*volume.Tree, error) {
+	g, err := h.grant(ctx, op, paths...)
+	if err != nil {
+		return nil, err
+	}
+	return volume.OpenTree(g.spec)
+}
+
+// grant is what the token of a request gives: its claims and its vfolder.
+type grant struct {
+	spec   volume.TreeSpec
+	claims vfolder.FileTokenClaims
+}
+
+// grant checks that the token allows the operation on every path and returns its vfolder.
+func (h *Handler) grant(ctx context.Context, op vfolder.FileOperation, paths ...string) (grant, error) {
+	var none grant
 	claims, ok := ctx.Value(claimsKey{}).(vfolder.FileTokenClaims)
 	if !ok {
-		return nil, unauthorized()
+		return none, unauthorized()
 	}
 	if !claims.Allows(op) {
-		return nil, forbidden("the token does not allow the operation " + string(op))
+		return none, forbidden("the token does not allow the operation " + string(op))
 	}
 	for _, p := range paths {
 		if !vfolder.ValidFilePath(p) {
-			return nil, invalidPath()
+			return none, invalidPath()
 		}
 		if !claims.Covers(p) {
-			return nil, forbidden("the path is outside the path prefix of the token")
+			return none, forbidden("the path is outside the path prefix of the token")
 		}
 	}
 	root, ok := h.volumes[claims.Volume]
 	if !ok {
-		return nil, errcode.NewSystem(volume.FileErrorDomain, errcode.Read, errcode.NotFound).WithMsg("the volume is not served by this Storage Proxy")
+		return none, errcode.NewSystem(volume.FileErrorDomain, errcode.Read, errcode.NotFound).WithMsg("the volume is not served by this Storage Proxy")
 	}
 	scope, err := storageproxy.ParseQuotaScopeID(claims.QuotaScopeID)
 	if err != nil {
-		return nil, unauthorized().Wrap(err)
+		return none, unauthorized().Wrap(err)
 	}
 	id, err := entity.ParseID[entity.VFolderKind](claims.VFolderID)
 	if err != nil {
-		return nil, unauthorized().Wrap(err)
+		return none, unauthorized().Wrap(err)
 	}
-	return volume.OpenTree(volume.TreeSpec{
+	spec := volume.TreeSpec{
 		VolumeRoot: root, Scope: scope, VFolder: id, RelativePath: claims.RelativePath, DataGID: h.gid, MaxOpenDirs: h.maxOpen,
-	})
+	}
+	return grant{spec: spec, claims: claims}, nil
 }
 
 // ListFiles lists a directory.

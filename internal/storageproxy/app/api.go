@@ -52,6 +52,8 @@ type APIOptions struct {
 	ClientResponseWriteTimeout time.Duration
 	// ClientTransferIdleTimeout is TransferIdleTimeout of clientserver.Options.
 	ClientTransferIdleTimeout time.Duration
+	// ClientMaxUploadSize is MaxUploadSize of clientserver.Options.
+	ClientMaxUploadSize int64
 	// ClientIdleTimeout is how long a connection of a client waits for its next request. Zero means 2m.
 	ClientIdleTimeout time.Duration
 	// ShutdownTimeout is how long the server waits for the open requests after the stop. Zero means 30s.
@@ -139,7 +141,8 @@ func NewAPI(o APIOptions) (*API, error) {
 	client, err := clientserver.New(clientserver.Options{
 		Volumes: o.Volumes, Keys: o.ClientKeys, DataGID: o.DataGID, AllowedOrigins: o.AllowedOrigins,
 		MaxListEntries: o.MaxListEntries, BodyReadTimeout: o.ClientBodyReadTimeout,
-		ResponseWriteTimeout: o.ClientResponseWriteTimeout, TransferIdleTimeout: o.ClientTransferIdleTimeout, Now: o.Now,
+		ResponseWriteTimeout: o.ClientResponseWriteTimeout, TransferIdleTimeout: o.ClientTransferIdleTimeout,
+		MaxUploadSize: o.ClientMaxUploadSize, Now: o.Now,
 	})
 	if err != nil {
 		return nil, err

@@ -1,6 +1,6 @@
 // Package clientserver is the client listener of the Storage Proxy api (BEP-1100): the strict
-// server of the generated internal/api/storageproxy/clientfiles, which lists, makes, renames and
-// deletes the files of one vfolder, and downloads one file or a zip of files and directories, for
+// server of the generated internal/api/storageproxy/clientfiles, which lists, uploads, makes, renames
+// and deletes the files of one vfolder, and downloads one file or a zip of files and directories, for
 // the holder of a file token. It serves no path of the Manager worker.
 //
 // A request carries `Authorization: Bearer <file token>`. The download of a file and of an archive also
@@ -39,6 +39,17 @@
 // most MaxArchiveEntries, and the header of every written entry for the central directory, counted
 // against MaxArchiveIndexBytes. The deadline of the archive is the idle one of the download, and
 // also starts again at every step of the walk.
+//
+// Uploads are tus 1.0.0 with `creation` and `termination`, on `/v1/uploads`. The server implements
+// it itself: tusd always takes `creation-with-upload` and its locker waits for the holder of an
+// upload to release it. An upload needs the operation `upload`, is bound to the vfolder and the
+// user of the token that created it (another is 404) and its target stays inside the path prefix.
+// The target is checked at the creation and again when the file is complete. A second request on an
+// upload is 423 with a message that starts with `upload_locked`. The body of an append has an idle
+// read deadline (TransferIdleTimeout) in place of BodyReadTimeout, and the end of the context of
+// the request ends the read; what arrived is synced and kept. 412, 413, 415 and 423, which no errcode
+// kind has, are written by writeStatus. The discovery OPTIONS takes no token. volume.Uploads holds
+// the files.
 //
 // Every response has `Content-Disposition: attachment` (the download adds the file name, RFC 6266), `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox` and
 // `Referrer-Policy: no-referrer`. A request from an allowed origin gets the CORS headers, and a
