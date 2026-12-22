@@ -255,7 +255,7 @@ paths:
               schema:
                 format: binary
                 type: string
-          description: The file, with Content-Disposition `attachment` and its name (RFC 6266), ETag, Last-Modified and Accept-Ranges.
+          description: The file, with Content-Disposition `attachment` and its name (RFC 6266), ETag, Last-Modified, Accept-Ranges and Cache-Control `no-store`.
         "206":
           content:
             application/octet-stream:
