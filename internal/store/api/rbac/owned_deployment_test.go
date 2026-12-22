@@ -173,8 +173,13 @@ func TestLabelHistoryAndMetricRunFollowTheOwner(t *testing.T) {
 	generic := w.actorWith(w.newUser("owned-generic"), rbac.User, ownedRole{project, entity.DeploymentKind{}.Type(), []rbac.Permission{read, update}})
 	model := w.actorWith(w.newUser("owned-model"), rbac.User, ownedRole{project, modeldeployment.Kind{}.Type(), []rbac.Permission{read, update}})
 	for name, call := range calls {
+		// The history search does not tell a refused target from a missing one.
+		refused := errcode.Forbidden
+		if name == "history" {
+			refused = errcode.InvalidInput
+		}
 		t.Run(name, func(t *testing.T) {
-			wantOwnedKind(t, call(generic), errcode.Forbidden)
+			wantOwnedKind(t, call(generic), refused)
 			if err := call(model); err != nil {
 				t.Fatal(err)
 			}
