@@ -433,6 +433,36 @@ type AdminCreateSystemSessionEnvironInput struct {
 	ValueSource string `json:"valueSource" validate:"min=1,max=64"`
 }
 
+// Added in 27.01.0. Filter for the top-level search of the relations: the fields of `DataSourceAgentFilter` and `AND`, `OR`, `NOT`.
+type AdminDataSourceAgentFilter struct {
+	DataSourceID *UUIDFilter                 `json:"dataSourceId,omitempty"`
+	AgentID      *UUIDFilter                 `json:"agentId,omitempty"`
+	Signal       *DataSourceSignalEnumFilter `json:"signal,omitempty"`
+	// All of these conditions apply. At least one condition.
+	And []*AdminDataSourceAgentFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
+	// At least one of these conditions applies. At least one condition.
+	Or []*AdminDataSourceAgentFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
+	// None of these conditions applies. At least one condition.
+	Not []*AdminDataSourceAgentFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
+}
+
+// Added in 27.01.0. Filter for the top-level data source search: the fields of `DataSourceFilter` and `AND`, `OR`, `NOT`.
+type AdminDataSourceFilter struct {
+	EntityID  *UUIDFilter                 `json:"entityId,omitempty"`
+	Name      *StringFilter               `json:"name,omitempty"`
+	Signal    *DataSourceSignalEnumFilter `json:"signal,omitempty"`
+	Kind      *StringFilter               `json:"kind,omitempty"`
+	IsDefault *bool                       `json:"isDefault,omitempty"`
+	CreatedAt *DateTimeFilter             `json:"createdAt,omitempty"`
+	UpdatedAt *DateTimeFilter             `json:"updatedAt,omitempty"`
+	// All of these conditions apply. At least one condition.
+	And []*AdminDataSourceFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
+	// At least one of these conditions applies. At least one condition.
+	Or []*AdminDataSourceFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
+	// None of these conditions applies. At least one condition.
+	Not []*AdminDataSourceFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
+}
+
 // Added in 27.01.0. Filter for the top-level search of a deployment: the fields of `DeploymentFilter`, `revisions`, `replicas`, `agents`, `labels`, `AND`, `OR`, `NOT`.
 type AdminDeploymentFilter struct {
 	EntityID            *UUIDFilter                       `json:"entityId,omitempty"`
@@ -1735,6 +1765,8 @@ type Agent struct {
 	Kernels *KernelPage `json:"kernels"`
 	// The labels on the entity.
 	EntityLabels *EntityLabelPage `json:"entityLabels"`
+	// Added in 27.01.0. The data sources the agent is linked to, at most one for each signal. Empty when the caller may not read data sources; a signal with none uses the default data source.
+	DataSources []*DataSourceAgent `json:"dataSources"`
 }
 
 func (Agent) IsNode() {}
@@ -3922,6 +3954,22 @@ type CreateCredentialInput struct {
 	Scope *CredentialScope `json:"scope,omitempty"`
 }
 
+// Added in 27.01.0. Input for creating a data source.
+type CreateDataSourceInput struct {
+	// Name, 1 to 64 characters, unique. A taken name answers a conflict.
+	Name string `json:"name" validate:"min=1,max=64"`
+	// What the data source stores.
+	Signal DataSourceSignal `json:"signal"`
+	// Name of a registered data source plugin of the signal.
+	Kind string `json:"kind" validate:"min=1,max=64"`
+	// The settings of the plugin that are not secret.
+	Config any `json:"config"`
+	// The secret values of the plugin. It is stored encrypted and never returned.
+	Secret any `json:"secret,omitempty"`
+	// Whether it is the default data source of its signal. A signal that has one answers a conflict. Left out is `false`.
+	IsDefault *bool `json:"isDefault,omitempty"`
+}
+
 // Added in 27.01.0. Input for creating an access token.
 type CreateDeploymentAccessTokenInput struct {
 	// Time the token expires. Leave it out for no expiry.
@@ -4866,6 +4914,120 @@ type CredentialType struct {
 	SecretSchema any `json:"secretSchema"`
 	// The names of the secret fields in declaration order.
 	SecretFields []string `json:"secretFields"`
+}
+
+// Added in 27.01.0. A store of metrics or logs registered in the database. A superadmin manages it and a superadmin or a monitor reads it.
+type DataSource struct {
+	// The Globally Unique ID of this object
+	ID string `json:"id"`
+	// UUID of the data source.
+	EntityID uuid.UUID `json:"entityId"`
+	// Name, 1 to 64 characters, unique.
+	Name string `json:"name"`
+	// What the data source stores. It does not change.
+	Signal DataSourceSignal `json:"signal"`
+	// Name of the data source plugin that reads it. It does not change.
+	Kind string `json:"kind"`
+	// The settings of the plugin that are not secret.
+	Config any `json:"config"`
+	// Whether a secret is set. The secret itself is never returned.
+	HasSecret bool `json:"hasSecret"`
+	// Whether it is the default data source of its signal. A signal has one at most.
+	IsDefault bool `json:"isDefault"`
+	// Time the data source was created.
+	CreatedAt time.Time `json:"createdAt"`
+	// Time the data source was last updated.
+	UpdatedAt time.Time `json:"updatedAt"`
+	// The agents linked to the data source, as the relations. With no `limit` the page has 10 relations. The order is the agent id.
+	Agents *DataSourceAgentPage `json:"agents"`
+}
+
+func (DataSource) IsNode() {}
+
+// The Globally Unique ID of this object
+func (this DataSource) GetID() string { return this.ID }
+
+// Added in 27.01.0. The data source an agent sends a signal to. An agent with none for a signal uses the default data source of it.
+type DataSourceAgent struct {
+	// UUID of the data source.
+	DataSourceID uuid.UUID `json:"dataSourceId"`
+	// UUID of the agent.
+	AgentID uuid.UUID `json:"agentId"`
+	// The signal of the data source.
+	Signal DataSourceSignal `json:"signal"`
+	// The data source. `null` when the caller may not read it.
+	DataSource *DataSource `json:"dataSource,omitempty"`
+	// The agent. `null` when the caller may not read it.
+	Agent *Agent `json:"agent,omitempty"`
+}
+
+// Added in 27.01.0. One pair a partial bulk link or unlink did not process.
+type DataSourceAgentFailure struct {
+	// UUID of the data source of the pair.
+	DataSourceID uuid.UUID `json:"dataSourceId"`
+	// UUID of the agent of the pair.
+	AgentID uuid.UUID `json:"agentId"`
+	// Reason the pair failed.
+	Message string `json:"message"`
+}
+
+// Added in 27.01.0. Filter on the fields of a data source relation of an agent. The conditions that are set apply together.
+type DataSourceAgentFilter struct {
+	DataSourceID *UUIDFilter                 `json:"dataSourceId,omitempty"`
+	AgentID      *UUIDFilter                 `json:"agentId,omitempty"`
+	Signal       *DataSourceSignalEnumFilter `json:"signal,omitempty"`
+}
+
+// Added in 27.01.0. One page of the data source relations of agents.
+type DataSourceAgentPage struct {
+	// The relations of the page.
+	Items []*DataSourceAgent `json:"items"`
+	// Number of relations that match the filter, not only those of the page.
+	TotalCount int `json:"totalCount"`
+}
+
+// Added in 27.01.0. One data source and one agent, the two ends of a relation.
+type DataSourceAgentPairInput struct {
+	// UUID of the data source.
+	DataSourceID uuid.UUID `json:"dataSourceId" validate:"required"`
+	// UUID of the agent.
+	AgentID uuid.UUID `json:"agentId" validate:"required"`
+}
+
+// Added in 27.01.0. Filter on the fields of a data source. The conditions that are set apply together.
+type DataSourceFilter struct {
+	EntityID  *UUIDFilter                 `json:"entityId,omitempty"`
+	Name      *StringFilter               `json:"name,omitempty"`
+	Signal    *DataSourceSignalEnumFilter `json:"signal,omitempty"`
+	Kind      *StringFilter               `json:"kind,omitempty"`
+	IsDefault *bool                       `json:"isDefault,omitempty"`
+	CreatedAt *DateTimeFilter             `json:"createdAt,omitempty"`
+	UpdatedAt *DateTimeFilter             `json:"updatedAt,omitempty"`
+}
+
+// Added in 27.01.0. Order of the data source search. Set exactly one field. In a list of these, the list order is the priority.
+type DataSourceOrderBy struct {
+	Name      *OrderDirection `json:"name,omitempty" validate:"required_without_all=CreatedAt UpdatedAt,excluded_with=CreatedAt UpdatedAt"`
+	CreatedAt *OrderDirection `json:"createdAt,omitempty" validate:"required_without_all=Name UpdatedAt,excluded_with=Name UpdatedAt"`
+	UpdatedAt *OrderDirection `json:"updatedAt,omitempty" validate:"required_without_all=Name CreatedAt,excluded_with=Name CreatedAt"`
+}
+
+// Added in 27.01.0. One page of data sources.
+type DataSourcePage struct {
+	// The data sources of the page.
+	Items []*DataSource `json:"items"`
+	// Number of data sources that match the filter, not only those of the page.
+	TotalCount int `json:"totalCount"`
+}
+
+// Added in 27.01.0. Filter for `DataSourceSignal`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+type DataSourceSignalEnumFilter struct {
+	Equals *DataSourceSignal `json:"equals,omitempty"`
+	// At least one value.
+	In        []DataSourceSignal `json:"in,omitempty" validate:"omitnil,min=1"`
+	NotEquals *DataSourceSignal  `json:"notEquals,omitempty"`
+	// At least one value.
+	NotIn []DataSourceSignal `json:"notIn,omitempty" validate:"omitnil,min=1"`
 }
 
 // Added in 27.01.0. Filter for date fields (not datetime) supporting range and equality operations.
@@ -8936,6 +9098,20 @@ type PartialBulkImportArtifactRevisionItemInput struct {
 	Input *ImportArtifactRevisionInput `json:"input"`
 }
 
+// Added in 27.01.0. Input for linking several data sources and agents, each pair answered for separately.
+type PartialBulkLinkDataSourceAgentInput struct {
+	// The pairs. At least one and at most 100, and a pair at most once.
+	Items []*DataSourceAgentPairInput `json:"items" validate:"min=1,max=100,unique,dive"`
+}
+
+// Added in 27.01.0. Result of a partial bulk link. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.
+type PartialBulkLinkDataSourceAgentPayload struct {
+	// The relations this request linked.
+	Successes []*DataSourceAgent `json:"successes"`
+	// The pairs not processed, each with the reason.
+	Failed []*DataSourceAgentFailure `json:"failed"`
+}
+
 // Added in 27.01.0. Input for relating several deployments and agents, each pair answered for separately.
 type PartialBulkLinkDeploymentAgentInput struct {
 	// The deployment and agent pairs. At least one and at most 100, and a pair at most once.
@@ -9752,6 +9928,20 @@ type PartialBulkTerminateSessionInput struct {
 	Ids []uuid.UUID `json:"ids" validate:"min=1,max=100,unique"`
 	// Terminate without waiting for the runtime. `false` or left out waits.
 	Force *bool `json:"force,omitempty"`
+}
+
+// Added in 27.01.0. Input for unlinking several data sources and agents, each pair answered for separately.
+type PartialBulkUnlinkDataSourceAgentInput struct {
+	// The pairs. At least one and at most 100, and a pair at most once.
+	Items []*DataSourceAgentPairInput `json:"items" validate:"min=1,max=100,unique,dive"`
+}
+
+// Added in 27.01.0. Result of a partial bulk unlink. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.
+type PartialBulkUnlinkDataSourceAgentPayload struct {
+	// The relations this request removed.
+	Successes []*UnlinkedDataSourceAgent `json:"successes"`
+	// The pairs not processed, each with the reason.
+	Failed []*DataSourceAgentFailure `json:"failed"`
 }
 
 // Added in 27.01.0. Input for unrelating several deployments and agents, each pair answered for separately.
@@ -15843,6 +16033,16 @@ type UnlinkedCredentialContainerRegistry struct {
 }
 
 // Added in 27.01.0. A relation an unlink removed.
+type UnlinkedDataSourceAgent struct {
+	// UUID of the data source.
+	DataSourceID uuid.UUID `json:"dataSourceId"`
+	// UUID of the agent.
+	AgentID uuid.UUID `json:"agentId"`
+	// The signal of the data source.
+	Signal DataSourceSignal `json:"signal"`
+}
+
+// Added in 27.01.0. A relation an unlink removed.
 type UnlinkedDeploymentAgent struct {
 	// The Globally Unique ID the relation had, for a client to delete it from its store.
 	PurgedID string `json:"purgedId"`
@@ -16094,6 +16294,18 @@ type UpdateCredentialInput struct {
 	Settings any `json:"settings,omitempty"`
 	// The secret fields to change, an object. Each secret value is at most 8192 bytes.
 	Secret any `json:"secret,omitempty"`
+}
+
+// Added in 27.01.0. Input for updating a data source. A field left out stays as it is. The signal and the kind do not change.
+type UpdateDataSourceInput struct {
+	// New name, 1 to 64 characters, unique.
+	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=64"`
+	// New settings of the plugin. They replace the old ones.
+	Config any `json:"config,omitempty"`
+	// The secret keys to change: a key left out stays and a key sent as `null` is removed. `null` removes the secret.
+	Secret graphql.Omittable[any] `json:"secret,omitempty"`
+	// `true` moves the default of the signal to this data source, `false` leaves the signal with no default.
+	IsDefault *bool `json:"isDefault,omitempty"`
 }
 
 // Added in 27.01.0. Input for updating an auto scaling rule. A field left out stays as it is and a field sent as `null` is cleared where the field allows it. The result needs at least one threshold.
@@ -19408,6 +19620,62 @@ func (e *CredentialState) UnmarshalJSON(b []byte) error {
 }
 
 func (e CredentialState) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. What a data source stores: `METRIC` or `LOG`.
+type DataSourceSignal string
+
+const (
+	DataSourceSignalMetric DataSourceSignal = "METRIC"
+	DataSourceSignalLog    DataSourceSignal = "LOG"
+)
+
+var AllDataSourceSignal = []DataSourceSignal{
+	DataSourceSignalMetric,
+	DataSourceSignalLog,
+}
+
+func (e DataSourceSignal) IsValid() bool {
+	switch e {
+	case DataSourceSignalMetric, DataSourceSignalLog:
+		return true
+	}
+	return false
+}
+
+func (e DataSourceSignal) String() string {
+	return string(e)
+}
+
+func (e *DataSourceSignal) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = DataSourceSignal(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid DataSourceSignal", str)
+	}
+	return nil
+}
+
+func (e DataSourceSignal) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *DataSourceSignal) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e DataSourceSignal) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

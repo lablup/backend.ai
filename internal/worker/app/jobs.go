@@ -33,6 +33,8 @@ type jobDeps struct {
 	notification notificationjob.Options
 	// revisionPorts tunes the fill of the ports of the revisions.
 	revisionPorts revisionportsjob.Options
+	// modelFiles reads the model definition files; nil when no Storage Proxy is configured.
+	modelFiles revisionportsjob.Files
 	// identityRecheck tunes the recheck of the external identities.
 	identityRecheck identityrecheckjob.Options
 	fairShare       fairShareOptions
@@ -86,7 +88,7 @@ func registerRevisionPorts(w *reconcile.Worker, d jobDeps, clock reconcile.Clock
 	if err != nil {
 		return err
 	}
-	job, err := revisionportsjob.New(store, d.revisionPorts, clock)
+	job, err := revisionportsjob.New(store, d.modelFiles, d.revisionPorts, clock)
 	if err != nil {
 		return err
 	}

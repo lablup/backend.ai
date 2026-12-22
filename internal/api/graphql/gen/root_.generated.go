@@ -36,6 +36,8 @@ type ResolverRoot interface {
 	ContainerRegistry() ContainerRegistryResolver
 	ContainerRegistryNamespace() ContainerRegistryNamespaceResolver
 	Credential() CredentialResolver
+	DataSource() DataSourceResolver
+	DataSourceAgent() DataSourceAgentResolver
 	Deployment() DeploymentResolver
 	DeploymentRevision() DeploymentRevisionResolver
 	DeploymentRevisionPreset() DeploymentRevisionPresetResolver
@@ -120,6 +122,7 @@ type ComplexityRoot struct {
 		Architecture    func(childComplexity int) int
 		ComputePlugins  func(childComplexity int) int
 		CreatedAt       func(childComplexity int) int
+		DataSources     func(childComplexity int) int
 		EntityID        func(childComplexity int) int
 		EntityLabels    func(childComplexity int, filter *EntityLabelFilter, orderBy []*EntityLabelOrderBy, limit *int, offset *int) int
 		FirstContactAt  func(childComplexity int) int
@@ -839,6 +842,44 @@ type ComplexityRoot struct {
 		SecretFields   func(childComplexity int) int
 		SecretSchema   func(childComplexity int) int
 		SettingsSchema func(childComplexity int) int
+	}
+
+	DataSource struct {
+		Agents    func(childComplexity int, limit *int, offset *int) int
+		Config    func(childComplexity int) int
+		CreatedAt func(childComplexity int) int
+		EntityID  func(childComplexity int) int
+		HasSecret func(childComplexity int) int
+		ID        func(childComplexity int) int
+		IsDefault func(childComplexity int) int
+		Kind      func(childComplexity int) int
+		Name      func(childComplexity int) int
+		Signal    func(childComplexity int) int
+		UpdatedAt func(childComplexity int) int
+	}
+
+	DataSourceAgent struct {
+		Agent        func(childComplexity int) int
+		AgentID      func(childComplexity int) int
+		DataSource   func(childComplexity int) int
+		DataSourceID func(childComplexity int) int
+		Signal       func(childComplexity int) int
+	}
+
+	DataSourceAgentFailure struct {
+		AgentID      func(childComplexity int) int
+		DataSourceID func(childComplexity int) int
+		Message      func(childComplexity int) int
+	}
+
+	DataSourceAgentPage struct {
+		Items      func(childComplexity int) int
+		TotalCount func(childComplexity int) int
+	}
+
+	DataSourcePage struct {
+		Items      func(childComplexity int) int
+		TotalCount func(childComplexity int) int
 	}
 
 	Deployment struct {
@@ -1850,6 +1891,7 @@ type ComplexityRoot struct {
 		AdminCreateClientIPMaskingPolicy             func(childComplexity int, input CreateClientIPMaskingPolicyInput) int
 		AdminCreateContainerRegistry                 func(childComplexity int, input CreateContainerRegistryInput) int
 		AdminCreateContainerRegistryNamespace        func(childComplexity int, input CreateContainerRegistryNamespaceInput) int
+		AdminCreateDataSource                        func(childComplexity int, input CreateDataSourceInput) int
 		AdminCreateDeploymentRevisionPreset          func(childComplexity int, input CreateDeploymentRevisionPresetInput) int
 		AdminCreateDomain                            func(childComplexity int, input CreateDomainInput) int
 		AdminCreateExecutionEnvironment              func(childComplexity int, input CreateExecutionEnvironmentInput) int
@@ -1941,6 +1983,7 @@ type ComplexityRoot struct {
 		LeaveEntityShare                             func(childComplexity int, id uuid.UUID) int
 		LeaveProjectUsers                            func(childComplexity int, id uuid.UUID, input LeaveProjectUsersInput) int
 		LinkCredentialContainerRegistry              func(childComplexity int, input CredentialContainerRegistryPairInput) int
+		LinkDataSourceAgent                          func(childComplexity int, input DataSourceAgentPairInput) int
 		LinkDeploymentAgent                          func(childComplexity int, input DeploymentAgentPairInput) int
 		LinkDomainContainerRegistry                  func(childComplexity int, input DomainContainerRegistryPairInput) int
 		LinkDomainIdleChecker                        func(childComplexity int, id uuid.UUID, input LinkIdleCheckerInput) int
@@ -1982,6 +2025,7 @@ type ComplexityRoot struct {
 		PartialBulkEnableResourceGroupIdleChecker    func(childComplexity int, input PartialBulkEnableResourceGroupIdleCheckerInput) int
 		PartialBulkEnableUserIdleChecker             func(childComplexity int, input PartialBulkEnableUserIdleCheckerInput) int
 		PartialBulkImportArtifactRevision            func(childComplexity int, input PartialBulkImportArtifactRevisionInput) int
+		PartialBulkLinkDataSourceAgent               func(childComplexity int, input PartialBulkLinkDataSourceAgentInput) int
 		PartialBulkLinkDeploymentAgent               func(childComplexity int, input PartialBulkLinkDeploymentAgentInput) int
 		PartialBulkLinkDomainContainerRegistry       func(childComplexity int, input PartialBulkLinkDomainContainerRegistryInput) int
 		PartialBulkLinkDomainResourceGroup           func(childComplexity int, input PartialBulkLinkDomainResourceGroupInput) int
@@ -2056,6 +2100,7 @@ type ComplexityRoot struct {
 		PartialBulkSetEntityLabel                    func(childComplexity int, input PartialBulkSetEntityLabelInput) int
 		PartialBulkTerminateDeployment               func(childComplexity int, input PartialBulkTerminateDeploymentInput) int
 		PartialBulkTerminateSession                  func(childComplexity int, input PartialBulkTerminateSessionInput) int
+		PartialBulkUnlinkDataSourceAgent             func(childComplexity int, input PartialBulkUnlinkDataSourceAgentInput) int
 		PartialBulkUnlinkDeploymentAgent             func(childComplexity int, input PartialBulkUnlinkDeploymentAgentInput) int
 		PartialBulkUnlinkDomainContainerRegistry     func(childComplexity int, input PartialBulkUnlinkDomainContainerRegistryInput) int
 		PartialBulkUnlinkDomainIdleChecker           func(childComplexity int, input PartialBulkUnlinkDomainIdleCheckerInput) int
@@ -2117,6 +2162,7 @@ type ComplexityRoot struct {
 		PurgeContainerRegistry                       func(childComplexity int, id uuid.UUID) int
 		PurgeContainerRegistryNamespace              func(childComplexity int, id uuid.UUID) int
 		PurgeCredential                              func(childComplexity int, id uuid.UUID) int
+		PurgeDataSource                              func(childComplexity int, id uuid.UUID) int
 		PurgeDeploymentAccessToken                   func(childComplexity int, id uuid.UUID) int
 		PurgeDeploymentAutoScalingRule               func(childComplexity int, id uuid.UUID) int
 		PurgeDeploymentRevisionPreset                func(childComplexity int, id uuid.UUID) int
@@ -2197,6 +2243,7 @@ type ComplexityRoot struct {
 		TestNotificationRule                         func(childComplexity int, id uuid.UUID, input TestNotificationRuleInput) int
 		UnblockUserLogin                             func(childComplexity int, id uuid.UUID) int
 		UnlinkCredentialContainerRegistry            func(childComplexity int, input CredentialContainerRegistryPairInput) int
+		UnlinkDataSourceAgent                        func(childComplexity int, input DataSourceAgentPairInput) int
 		UnlinkDeploymentAgent                        func(childComplexity int, input DeploymentAgentPairInput) int
 		UnlinkDomainContainerRegistry                func(childComplexity int, input DomainContainerRegistryPairInput) int
 		UnlinkDomainIdleChecker                      func(childComplexity int, id uuid.UUID, input IdleCheckerTargetInput) int
@@ -2223,6 +2270,7 @@ type ComplexityRoot struct {
 		UpdateContainerRegistryNamespaceIsGlobal     func(childComplexity int, id uuid.UUID, input UpdateContainerRegistryNamespaceIsGlobalInput) int
 		UpdateContainerRegistryNamespaceQuota        func(childComplexity int, id uuid.UUID, input UpdateContainerRegistryNamespaceQuotaInput) int
 		UpdateCredential                             func(childComplexity int, id uuid.UUID, input UpdateCredentialInput) int
+		UpdateDataSource                             func(childComplexity int, id uuid.UUID, input UpdateDataSourceInput) int
 		UpdateDeployment                             func(childComplexity int, id uuid.UUID, input UpdateDeploymentInput) int
 		UpdateDeploymentAutoScalingRule              func(childComplexity int, id uuid.UUID, input UpdateDeploymentAutoScalingRuleInput) int
 		UpdateDeploymentRevisionPreset               func(childComplexity int, id uuid.UUID, input UpdateDeploymentRevisionPresetInput) int
@@ -2583,6 +2631,11 @@ type ComplexityRoot struct {
 		Successes func(childComplexity int) int
 	}
 
+	PartialBulkLinkDataSourceAgentPayload struct {
+		Failed    func(childComplexity int) int
+		Successes func(childComplexity int) int
+	}
+
 	PartialBulkLinkDeploymentAgentPayload struct {
 		Failed    func(childComplexity int) int
 		Successes func(childComplexity int) int
@@ -2800,6 +2853,11 @@ type ComplexityRoot struct {
 	}
 
 	PartialBulkSystemSessionEnvironPayload struct {
+		Failed    func(childComplexity int) int
+		Successes func(childComplexity int) int
+	}
+
+	PartialBulkUnlinkDataSourceAgentPayload struct {
 		Failed    func(childComplexity int) int
 		Successes func(childComplexity int) int
 	}
@@ -3144,6 +3202,8 @@ type ComplexityRoot struct {
 		AdminContainerRegistryAggregate          func(childComplexity int, filter *AdminContainerRegistryFilter, groupBy *ContainerRegistryGroupBy, orderBy []*ContainerRegistryAggregateOrderBy, limit *int) int
 		AdminContainerRegistryNamespaceAggregate func(childComplexity int, filter *AdminContainerRegistryNamespaceFilter, groupBy *ContainerRegistryNamespaceGroupBy, orderBy []*ContainerRegistryNamespaceAggregateOrderBy, limit *int) int
 		AdminContainerRegistryNamespaces         func(childComplexity int, filter *AdminContainerRegistryNamespaceFilter, orderBy []*ContainerRegistryNamespaceOrderBy, limit *int, offset *int) int
+		AdminDataSourceAgents                    func(childComplexity int, filter *AdminDataSourceAgentFilter, limit *int, offset *int) int
+		AdminDataSources                         func(childComplexity int, filter *AdminDataSourceFilter, orderBy []*DataSourceOrderBy, limit *int, offset *int) int
 		AdminDeploymentAggregate                 func(childComplexity int, filter *AdminDeploymentFilter, groupBy *DeploymentGroupBy, orderBy []*DeploymentAggregateOrderBy, limit *int) int
 		AdminDeploymentRevisionPresets           func(childComplexity int, filter *AdminDeploymentRevisionPresetFilter, orderBy []*DeploymentRevisionPresetOrderBy, limit *int, offset *int) int
 		AdminDeploymentRevisions                 func(childComplexity int, filter *AdminDeploymentRevisionFilter, orderBy []*DeploymentRevisionOrderBy, limit *int, offset *int) int
@@ -3257,6 +3317,7 @@ type ComplexityRoot struct {
 		ContainerRegistryTypes                   func(childComplexity int) int
 		Credential                               func(childComplexity int, id uuid.UUID) int
 		CredentialTypes                          func(childComplexity int) int
+		DataSource                               func(childComplexity int, id uuid.UUID) int
 		Deployment                               func(childComplexity int, id uuid.UUID) int
 		DeploymentRevision                       func(childComplexity int, id uuid.UUID) int
 		DeploymentRevisionPreset                 func(childComplexity int, id uuid.UUID) int
@@ -4545,6 +4606,12 @@ type ComplexityRoot struct {
 		PurgedID            func(childComplexity int) int
 	}
 
+	UnlinkedDataSourceAgent struct {
+		AgentID      func(childComplexity int) int
+		DataSourceID func(childComplexity int) int
+		Signal       func(childComplexity int) int
+	}
+
 	UnlinkedDeploymentAgent struct {
 		AgentID      func(childComplexity int) int
 		DeploymentID func(childComplexity int) int
@@ -4980,6 +5047,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Agent.CreatedAt(childComplexity), true
+	case "Agent.dataSources":
+		if e.ComplexityRoot.Agent.DataSources == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Agent.DataSources(childComplexity), true
 	case "Agent.entityId":
 		if e.ComplexityRoot.Agent.EntityID == nil {
 			break
@@ -7802,6 +7875,154 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.CredentialType.SettingsSchema(childComplexity), true
+
+	case "DataSource.agents":
+		if e.ComplexityRoot.DataSource.Agents == nil {
+			break
+		}
+
+		args, err := ec.field_DataSource_agents_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.DataSource.Agents(childComplexity, args["limit"].(*int), args["offset"].(*int)), true
+	case "DataSource.config":
+		if e.ComplexityRoot.DataSource.Config == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DataSource.Config(childComplexity), true
+	case "DataSource.createdAt":
+		if e.ComplexityRoot.DataSource.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DataSource.CreatedAt(childComplexity), true
+	case "DataSource.entityId":
+		if e.ComplexityRoot.DataSource.EntityID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DataSource.EntityID(childComplexity), true
+	case "DataSource.hasSecret":
+		if e.ComplexityRoot.DataSource.HasSecret == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DataSource.HasSecret(childComplexity), true
+	case "DataSource.id":
+		if e.ComplexityRoot.DataSource.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DataSource.ID(childComplexity), true
+	case "DataSource.isDefault":
+		if e.ComplexityRoot.DataSource.IsDefault == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DataSource.IsDefault(childComplexity), true
+	case "DataSource.kind":
+		if e.ComplexityRoot.DataSource.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DataSource.Kind(childComplexity), true
+	case "DataSource.name":
+		if e.ComplexityRoot.DataSource.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DataSource.Name(childComplexity), true
+	case "DataSource.signal":
+		if e.ComplexityRoot.DataSource.Signal == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DataSource.Signal(childComplexity), true
+	case "DataSource.updatedAt":
+		if e.ComplexityRoot.DataSource.UpdatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DataSource.UpdatedAt(childComplexity), true
+
+	case "DataSourceAgent.agent":
+		if e.ComplexityRoot.DataSourceAgent.Agent == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DataSourceAgent.Agent(childComplexity), true
+	case "DataSourceAgent.agentId":
+		if e.ComplexityRoot.DataSourceAgent.AgentID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DataSourceAgent.AgentID(childComplexity), true
+	case "DataSourceAgent.dataSource":
+		if e.ComplexityRoot.DataSourceAgent.DataSource == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DataSourceAgent.DataSource(childComplexity), true
+	case "DataSourceAgent.dataSourceId":
+		if e.ComplexityRoot.DataSourceAgent.DataSourceID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DataSourceAgent.DataSourceID(childComplexity), true
+	case "DataSourceAgent.signal":
+		if e.ComplexityRoot.DataSourceAgent.Signal == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DataSourceAgent.Signal(childComplexity), true
+
+	case "DataSourceAgentFailure.agentId":
+		if e.ComplexityRoot.DataSourceAgentFailure.AgentID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DataSourceAgentFailure.AgentID(childComplexity), true
+	case "DataSourceAgentFailure.dataSourceId":
+		if e.ComplexityRoot.DataSourceAgentFailure.DataSourceID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DataSourceAgentFailure.DataSourceID(childComplexity), true
+	case "DataSourceAgentFailure.message":
+		if e.ComplexityRoot.DataSourceAgentFailure.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DataSourceAgentFailure.Message(childComplexity), true
+
+	case "DataSourceAgentPage.items":
+		if e.ComplexityRoot.DataSourceAgentPage.Items == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DataSourceAgentPage.Items(childComplexity), true
+	case "DataSourceAgentPage.totalCount":
+		if e.ComplexityRoot.DataSourceAgentPage.TotalCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DataSourceAgentPage.TotalCount(childComplexity), true
+
+	case "DataSourcePage.items":
+		if e.ComplexityRoot.DataSourcePage.Items == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DataSourcePage.Items(childComplexity), true
+	case "DataSourcePage.totalCount":
+		if e.ComplexityRoot.DataSourcePage.TotalCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DataSourcePage.TotalCount(childComplexity), true
 
 	case "Deployment.accessTokens":
 		if e.ComplexityRoot.Deployment.AccessTokens == nil {
@@ -12077,6 +12298,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.AdminCreateContainerRegistryNamespace(childComplexity, args["input"].(CreateContainerRegistryNamespaceInput)), true
+	case "Mutation.adminCreateDataSource":
+		if e.ComplexityRoot.Mutation.AdminCreateDataSource == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_adminCreateDataSource_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.AdminCreateDataSource(childComplexity, args["input"].(CreateDataSourceInput)), true
 	case "Mutation.adminCreateDeploymentRevisionPreset":
 		if e.ComplexityRoot.Mutation.AdminCreateDeploymentRevisionPreset == nil {
 			break
@@ -13078,6 +13310,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.LinkCredentialContainerRegistry(childComplexity, args["input"].(CredentialContainerRegistryPairInput)), true
+	case "Mutation.linkDataSourceAgent":
+		if e.ComplexityRoot.Mutation.LinkDataSourceAgent == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_linkDataSourceAgent_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.LinkDataSourceAgent(childComplexity, args["input"].(DataSourceAgentPairInput)), true
 	case "Mutation.linkDeploymentAgent":
 		if e.ComplexityRoot.Mutation.LinkDeploymentAgent == nil {
 			break
@@ -13529,6 +13772,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PartialBulkImportArtifactRevision(childComplexity, args["input"].(PartialBulkImportArtifactRevisionInput)), true
+	case "Mutation.partialBulkLinkDataSourceAgent":
+		if e.ComplexityRoot.Mutation.PartialBulkLinkDataSourceAgent == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_partialBulkLinkDataSourceAgent_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PartialBulkLinkDataSourceAgent(childComplexity, args["input"].(PartialBulkLinkDataSourceAgentInput)), true
 	case "Mutation.partialBulkLinkDeploymentAgent":
 		if e.ComplexityRoot.Mutation.PartialBulkLinkDeploymentAgent == nil {
 			break
@@ -14343,6 +14597,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PartialBulkTerminateSession(childComplexity, args["input"].(PartialBulkTerminateSessionInput)), true
+	case "Mutation.partialBulkUnlinkDataSourceAgent":
+		if e.ComplexityRoot.Mutation.PartialBulkUnlinkDataSourceAgent == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_partialBulkUnlinkDataSourceAgent_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PartialBulkUnlinkDataSourceAgent(childComplexity, args["input"].(PartialBulkUnlinkDataSourceAgentInput)), true
 	case "Mutation.partialBulkUnlinkDeploymentAgent":
 		if e.ComplexityRoot.Mutation.PartialBulkUnlinkDeploymentAgent == nil {
 			break
@@ -15014,6 +15279,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PurgeCredential(childComplexity, args["id"].(uuid.UUID)), true
+	case "Mutation.purgeDataSource":
+		if e.ComplexityRoot.Mutation.PurgeDataSource == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_purgeDataSource_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PurgeDataSource(childComplexity, args["id"].(uuid.UUID)), true
 	case "Mutation.purgeDeploymentAccessToken":
 		if e.ComplexityRoot.Mutation.PurgeDeploymentAccessToken == nil {
 			break
@@ -15894,6 +16170,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UnlinkCredentialContainerRegistry(childComplexity, args["input"].(CredentialContainerRegistryPairInput)), true
+	case "Mutation.unlinkDataSourceAgent":
+		if e.ComplexityRoot.Mutation.UnlinkDataSourceAgent == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_unlinkDataSourceAgent_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UnlinkDataSourceAgent(childComplexity, args["input"].(DataSourceAgentPairInput)), true
 	case "Mutation.unlinkDeploymentAgent":
 		if e.ComplexityRoot.Mutation.UnlinkDeploymentAgent == nil {
 			break
@@ -16180,6 +16467,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UpdateCredential(childComplexity, args["id"].(uuid.UUID), args["input"].(UpdateCredentialInput)), true
+	case "Mutation.updateDataSource":
+		if e.ComplexityRoot.Mutation.UpdateDataSource == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_updateDataSource_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpdateDataSource(childComplexity, args["id"].(uuid.UUID), args["input"].(UpdateDataSourceInput)), true
 	case "Mutation.updateDeployment":
 		if e.ComplexityRoot.Mutation.UpdateDeployment == nil {
 			break
@@ -17698,6 +17996,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.PartialBulkImagePayload.Successes(childComplexity), true
 
+	case "PartialBulkLinkDataSourceAgentPayload.failed":
+		if e.ComplexityRoot.PartialBulkLinkDataSourceAgentPayload.Failed == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PartialBulkLinkDataSourceAgentPayload.Failed(childComplexity), true
+	case "PartialBulkLinkDataSourceAgentPayload.successes":
+		if e.ComplexityRoot.PartialBulkLinkDataSourceAgentPayload.Successes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PartialBulkLinkDataSourceAgentPayload.Successes(childComplexity), true
+
 	case "PartialBulkLinkDeploymentAgentPayload.failed":
 		if e.ComplexityRoot.PartialBulkLinkDeploymentAgentPayload.Failed == nil {
 			break
@@ -18292,6 +18603,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PartialBulkSystemSessionEnvironPayload.Successes(childComplexity), true
+
+	case "PartialBulkUnlinkDataSourceAgentPayload.failed":
+		if e.ComplexityRoot.PartialBulkUnlinkDataSourceAgentPayload.Failed == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PartialBulkUnlinkDataSourceAgentPayload.Failed(childComplexity), true
+	case "PartialBulkUnlinkDataSourceAgentPayload.successes":
+		if e.ComplexityRoot.PartialBulkUnlinkDataSourceAgentPayload.Successes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PartialBulkUnlinkDataSourceAgentPayload.Successes(childComplexity), true
 
 	case "PartialBulkUnlinkDeploymentAgentPayload.failed":
 		if e.ComplexityRoot.PartialBulkUnlinkDeploymentAgentPayload.Failed == nil {
@@ -19742,6 +20066,28 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.AdminContainerRegistryNamespaces(childComplexity, args["filter"].(*AdminContainerRegistryNamespaceFilter), args["orderBy"].([]*ContainerRegistryNamespaceOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "Query.adminDataSourceAgents":
+		if e.ComplexityRoot.Query.AdminDataSourceAgents == nil {
+			break
+		}
+
+		args, err := ec.field_Query_adminDataSourceAgents_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.AdminDataSourceAgents(childComplexity, args["filter"].(*AdminDataSourceAgentFilter), args["limit"].(*int), args["offset"].(*int)), true
+	case "Query.adminDataSources":
+		if e.ComplexityRoot.Query.AdminDataSources == nil {
+			break
+		}
+
+		args, err := ec.field_Query_adminDataSources_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.AdminDataSources(childComplexity, args["filter"].(*AdminDataSourceFilter), args["orderBy"].([]*DataSourceOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Query.adminDeploymentAggregate":
 		if e.ComplexityRoot.Query.AdminDeploymentAggregate == nil {
 			break
@@ -20960,6 +21306,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.CredentialTypes(childComplexity), true
+	case "Query.dataSource":
+		if e.ComplexityRoot.Query.DataSource == nil {
+			break
+		}
+
+		args, err := ec.field_Query_dataSource_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.DataSource(childComplexity, args["id"].(uuid.UUID)), true
 	case "Query.deployment":
 		if e.ComplexityRoot.Query.Deployment == nil {
 			break
@@ -27030,6 +27387,25 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.UnlinkedCredentialContainerRegistry.PurgedID(childComplexity), true
 
+	case "UnlinkedDataSourceAgent.agentId":
+		if e.ComplexityRoot.UnlinkedDataSourceAgent.AgentID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UnlinkedDataSourceAgent.AgentID(childComplexity), true
+	case "UnlinkedDataSourceAgent.dataSourceId":
+		if e.ComplexityRoot.UnlinkedDataSourceAgent.DataSourceID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UnlinkedDataSourceAgent.DataSourceID(childComplexity), true
+	case "UnlinkedDataSourceAgent.signal":
+		if e.ComplexityRoot.UnlinkedDataSourceAgent.Signal == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UnlinkedDataSourceAgent.Signal(childComplexity), true
+
 	case "UnlinkedDeploymentAgent.agentId":
 		if e.ComplexityRoot.UnlinkedDeploymentAgent.AgentID == nil {
 			break
@@ -28662,6 +29038,8 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("AdminCreateAppConfigFragmentInput", ec.unmarshalInputAdminCreateAppConfigFragmentInput),
 			graphql.NewInputUnmarshaler("AdminCreateResourcePresetInput", ec.unmarshalInputAdminCreateResourcePresetInput),
 			graphql.NewInputUnmarshaler("AdminCreateSystemSessionEnvironInput", ec.unmarshalInputAdminCreateSystemSessionEnvironInput),
+			graphql.NewInputUnmarshaler("AdminDataSourceAgentFilter", ec.unmarshalInputAdminDataSourceAgentFilter),
+			graphql.NewInputUnmarshaler("AdminDataSourceFilter", ec.unmarshalInputAdminDataSourceFilter),
 			graphql.NewInputUnmarshaler("AdminDeploymentFilter", ec.unmarshalInputAdminDeploymentFilter),
 			graphql.NewInputUnmarshaler("AdminDeploymentRevisionFilter", ec.unmarshalInputAdminDeploymentRevisionFilter),
 			graphql.NewInputUnmarshaler("AdminDeploymentRevisionPresetFilter", ec.unmarshalInputAdminDeploymentRevisionPresetFilter),
@@ -28829,6 +29207,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("CreateContainerRegistryInput", ec.unmarshalInputCreateContainerRegistryInput),
 			graphql.NewInputUnmarshaler("CreateContainerRegistryNamespaceInput", ec.unmarshalInputCreateContainerRegistryNamespaceInput),
 			graphql.NewInputUnmarshaler("CreateCredentialInput", ec.unmarshalInputCreateCredentialInput),
+			graphql.NewInputUnmarshaler("CreateDataSourceInput", ec.unmarshalInputCreateDataSourceInput),
 			graphql.NewInputUnmarshaler("CreateDeploymentAccessTokenInput", ec.unmarshalInputCreateDeploymentAccessTokenInput),
 			graphql.NewInputUnmarshaler("CreateDeploymentAutoScalingRuleInput", ec.unmarshalInputCreateDeploymentAutoScalingRuleInput),
 			graphql.NewInputUnmarshaler("CreateDeploymentInput", ec.unmarshalInputCreateDeploymentInput),
@@ -28877,6 +29256,11 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("CredentialOrderBy", ec.unmarshalInputCredentialOrderBy),
 			graphql.NewInputUnmarshaler("CredentialScope", ec.unmarshalInputCredentialScope),
 			graphql.NewInputUnmarshaler("CredentialStateEnumFilter", ec.unmarshalInputCredentialStateEnumFilter),
+			graphql.NewInputUnmarshaler("DataSourceAgentFilter", ec.unmarshalInputDataSourceAgentFilter),
+			graphql.NewInputUnmarshaler("DataSourceAgentPairInput", ec.unmarshalInputDataSourceAgentPairInput),
+			graphql.NewInputUnmarshaler("DataSourceFilter", ec.unmarshalInputDataSourceFilter),
+			graphql.NewInputUnmarshaler("DataSourceOrderBy", ec.unmarshalInputDataSourceOrderBy),
+			graphql.NewInputUnmarshaler("DataSourceSignalEnumFilter", ec.unmarshalInputDataSourceSignalEnumFilter),
 			graphql.NewInputUnmarshaler("DateFilter", ec.unmarshalInputDateFilter),
 			graphql.NewInputUnmarshaler("DateTimeFilter", ec.unmarshalInputDateTimeFilter),
 			graphql.NewInputUnmarshaler("DateTimeGroup", ec.unmarshalInputDateTimeGroup),
@@ -29062,6 +29446,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("PartialBulkEnableUserIdleCheckerInput", ec.unmarshalInputPartialBulkEnableUserIdleCheckerInput),
 			graphql.NewInputUnmarshaler("PartialBulkImportArtifactRevisionInput", ec.unmarshalInputPartialBulkImportArtifactRevisionInput),
 			graphql.NewInputUnmarshaler("PartialBulkImportArtifactRevisionItemInput", ec.unmarshalInputPartialBulkImportArtifactRevisionItemInput),
+			graphql.NewInputUnmarshaler("PartialBulkLinkDataSourceAgentInput", ec.unmarshalInputPartialBulkLinkDataSourceAgentInput),
 			graphql.NewInputUnmarshaler("PartialBulkLinkDeploymentAgentInput", ec.unmarshalInputPartialBulkLinkDeploymentAgentInput),
 			graphql.NewInputUnmarshaler("PartialBulkLinkDomainContainerRegistryInput", ec.unmarshalInputPartialBulkLinkDomainContainerRegistryInput),
 			graphql.NewInputUnmarshaler("PartialBulkLinkDomainResourceGroupInput", ec.unmarshalInputPartialBulkLinkDomainResourceGroupInput),
@@ -29137,6 +29522,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("PartialBulkSetEntityLabelItemInput", ec.unmarshalInputPartialBulkSetEntityLabelItemInput),
 			graphql.NewInputUnmarshaler("PartialBulkTerminateDeploymentInput", ec.unmarshalInputPartialBulkTerminateDeploymentInput),
 			graphql.NewInputUnmarshaler("PartialBulkTerminateSessionInput", ec.unmarshalInputPartialBulkTerminateSessionInput),
+			graphql.NewInputUnmarshaler("PartialBulkUnlinkDataSourceAgentInput", ec.unmarshalInputPartialBulkUnlinkDataSourceAgentInput),
 			graphql.NewInputUnmarshaler("PartialBulkUnlinkDeploymentAgentInput", ec.unmarshalInputPartialBulkUnlinkDeploymentAgentInput),
 			graphql.NewInputUnmarshaler("PartialBulkUnlinkDomainContainerRegistryInput", ec.unmarshalInputPartialBulkUnlinkDomainContainerRegistryInput),
 			graphql.NewInputUnmarshaler("PartialBulkUnlinkDomainIdleCheckerInput", ec.unmarshalInputPartialBulkUnlinkDomainIdleCheckerInput),
@@ -29475,6 +29861,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("UpdateContainerRegistryNamespaceIsGlobalInput", ec.unmarshalInputUpdateContainerRegistryNamespaceIsGlobalInput),
 			graphql.NewInputUnmarshaler("UpdateContainerRegistryNamespaceQuotaInput", ec.unmarshalInputUpdateContainerRegistryNamespaceQuotaInput),
 			graphql.NewInputUnmarshaler("UpdateCredentialInput", ec.unmarshalInputUpdateCredentialInput),
+			graphql.NewInputUnmarshaler("UpdateDataSourceInput", ec.unmarshalInputUpdateDataSourceInput),
 			graphql.NewInputUnmarshaler("UpdateDeploymentAutoScalingRuleInput", ec.unmarshalInputUpdateDeploymentAutoScalingRuleInput),
 			graphql.NewInputUnmarshaler("UpdateDeploymentInput", ec.unmarshalInputUpdateDeploymentInput),
 			graphql.NewInputUnmarshaler("UpdateDeploymentRevisionPresetInput", ec.unmarshalInputUpdateDeploymentRevisionPresetInput),
@@ -36132,6 +36519,414 @@ extend type Mutation {
   Added in 27.01.0. Stop a credential from serving a container registry server. The permission is asked of the credential and of the server. A pair that is not related answers not found. The access relation of the credential is removed with it. The answer has the ` + "`" + `purgedId` + "`" + ` the relation had and both ends.
   """
   unlinkCredentialContainerRegistry(input: CredentialContainerRegistryPairInput!): UnlinkedCredentialContainerRegistry!
+}
+`, BuiltIn: false},
+	{Name: "../../../../api/graphql/data_source.graphqls", Input: `"""
+Added in 27.01.0. What a data source stores: ` + "`" + `METRIC` + "`" + ` or ` + "`" + `LOG` + "`" + `.
+"""
+enum DataSourceSignal {
+  METRIC
+  LOG
+}
+
+"""
+Added in 27.01.0. Filter for ` + "`" + `DataSourceSignal` + "`" + `: ` + "`" + `equals` + "`" + `, ` + "`" + `in` + "`" + `, ` + "`" + `notEquals` + "`" + ` and ` + "`" + `notIn` + "`" + `. The operators that are set apply together.
+"""
+input DataSourceSignalEnumFilter {
+  equals: DataSourceSignal = null
+  """
+  At least one value.
+  """
+  in: [DataSourceSignal!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: DataSourceSignal = null
+  """
+  At least one value.
+  """
+  notIn: [DataSourceSignal!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. A store of metrics or logs registered in the database. A superadmin manages it and a superadmin or a monitor reads it.
+"""
+type DataSource implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the data source.
+  """
+  entityId: UUID!
+  """
+  Name, 1 to 64 characters, unique.
+  """
+  name: String!
+  """
+  What the data source stores. It does not change.
+  """
+  signal: DataSourceSignal!
+  """
+  Name of the data source plugin that reads it. It does not change.
+  """
+  kind: String!
+  """
+  The settings of the plugin that are not secret.
+  """
+  config: JSON!
+  """
+  Whether a secret is set. The secret itself is never returned.
+  """
+  hasSecret: Boolean!
+  """
+  Whether it is the default data source of its signal. A signal has one at most.
+  """
+  isDefault: Boolean!
+  """
+  Time the data source was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the data source was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The agents linked to the data source, as the relations. With no ` + "`" + `limit` + "`" + ` the page has 10 relations. The order is the agent id.
+  """
+  agents(limit: Int = null, offset: Int = null): DataSourceAgentPage!
+}
+
+"""
+Added in 27.01.0. One page of data sources.
+"""
+type DataSourcePage {
+  """
+  The data sources of the page.
+  """
+  items: [DataSource!]!
+  """
+  Number of data sources that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. The data source an agent sends a signal to. An agent with none for a signal uses the default data source of it.
+"""
+type DataSourceAgent {
+  """
+  UUID of the data source.
+  """
+  dataSourceId: UUID!
+  """
+  UUID of the agent.
+  """
+  agentId: UUID!
+  """
+  The signal of the data source.
+  """
+  signal: DataSourceSignal!
+  """
+  The data source. ` + "`" + `null` + "`" + ` when the caller may not read it.
+  """
+  dataSource: DataSource
+  """
+  The agent. ` + "`" + `null` + "`" + ` when the caller may not read it.
+  """
+  agent: Agent
+}
+
+"""
+Added in 27.01.0. One page of the data source relations of agents.
+"""
+type DataSourceAgentPage {
+  """
+  The relations of the page.
+  """
+  items: [DataSourceAgent!]!
+  """
+  Number of relations that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+extend type Agent {
+  """
+  Added in 27.01.0. The data sources the agent is linked to, at most one for each signal. Empty when the caller may not read data sources; a signal with none uses the default data source.
+  """
+  dataSources: [DataSourceAgent!]!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a data source. The conditions that are set apply together.
+"""
+input DataSourceFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  signal: DataSourceSignalEnumFilter = null
+  kind: StringFilter = null
+  isDefault: Boolean = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level data source search: the fields of ` + "`" + `DataSourceFilter` + "`" + ` and ` + "`" + `AND` + "`" + `, ` + "`" + `OR` + "`" + `, ` + "`" + `NOT` + "`" + `.
+"""
+input AdminDataSourceFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  signal: DataSourceSignalEnumFilter = null
+  kind: StringFilter = null
+  isDefault: Boolean = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminDataSourceFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminDataSourceFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminDataSourceFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a data source relation of an agent. The conditions that are set apply together.
+"""
+input DataSourceAgentFilter {
+  dataSourceId: UUIDFilter = null
+  agentId: UUIDFilter = null
+  signal: DataSourceSignalEnumFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search of the relations: the fields of ` + "`" + `DataSourceAgentFilter` + "`" + ` and ` + "`" + `AND` + "`" + `, ` + "`" + `OR` + "`" + `, ` + "`" + `NOT` + "`" + `.
+"""
+input AdminDataSourceAgentFilter {
+  dataSourceId: UUIDFilter = null
+  agentId: UUIDFilter = null
+  signal: DataSourceSignalEnumFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminDataSourceAgentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminDataSourceAgentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminDataSourceAgentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the data source search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input DataSourceOrderBy @oneOf {
+  name: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt UpdatedAt,excluded_with=CreatedAt UpdatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name UpdatedAt,excluded_with=Name UpdatedAt")
+  updatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name CreatedAt,excluded_with=Name CreatedAt")
+}
+
+"""
+Added in 27.01.0. Input for creating a data source.
+"""
+input CreateDataSourceInput {
+  """
+  Name, 1 to 64 characters, unique. A taken name answers a conflict.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=64")
+  """
+  What the data source stores.
+  """
+  signal: DataSourceSignal!
+  """
+  Name of a registered data source plugin of the signal.
+  """
+  kind: String! @goTag(key: "validate", value: "min=1,max=64")
+  """
+  The settings of the plugin that are not secret.
+  """
+  config: JSON!
+  """
+  The secret values of the plugin. It is stored encrypted and never returned.
+  """
+  secret: JSON = null
+  """
+  Whether it is the default data source of its signal. A signal that has one answers a conflict. Left out is ` + "`" + `false` + "`" + `.
+  """
+  isDefault: Boolean = null
+}
+
+"""
+Added in 27.01.0. Input for updating a data source. A field left out stays as it is. The signal and the kind do not change.
+"""
+input UpdateDataSourceInput {
+  """
+  New name, 1 to 64 characters, unique.
+  """
+  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=64")
+  """
+  New settings of the plugin. They replace the old ones.
+  """
+  config: JSON = null
+  """
+  The secret keys to change: a key left out stays and a key sent as ` + "`" + `null` + "`" + ` is removed. ` + "`" + `null` + "`" + ` removes the secret.
+  """
+  secret: JSON @goField(omittable: true)
+  """
+  ` + "`" + `true` + "`" + ` moves the default of the signal to this data source, ` + "`" + `false` + "`" + ` leaves the signal with no default.
+  """
+  isDefault: Boolean = null
+}
+
+"""
+Added in 27.01.0. A relation an unlink removed.
+"""
+type UnlinkedDataSourceAgent {
+  """
+  UUID of the data source.
+  """
+  dataSourceId: UUID!
+  """
+  UUID of the agent.
+  """
+  agentId: UUID!
+  """
+  The signal of the data source.
+  """
+  signal: DataSourceSignal!
+}
+
+"""
+Added in 27.01.0. One data source and one agent, the two ends of a relation.
+"""
+input DataSourceAgentPairInput {
+  """
+  UUID of the data source.
+  """
+  dataSourceId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the agent.
+  """
+  agentId: UUID! @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. One pair a partial bulk link or unlink did not process.
+"""
+type DataSourceAgentFailure {
+  """
+  UUID of the data source of the pair.
+  """
+  dataSourceId: UUID!
+  """
+  UUID of the agent of the pair.
+  """
+  agentId: UUID!
+  """
+  Reason the pair failed.
+  """
+  message: String!
+}
+
+"""
+Added in 27.01.0. Input for linking several data sources and agents, each pair answered for separately.
+"""
+input PartialBulkLinkDataSourceAgentInput {
+  """
+  The pairs. At least one and at most 100, and a pair at most once.
+  """
+  items: [DataSourceAgentPairInput!]! @goTag(key: "validate", value: "min=1,max=100,unique,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk link. A pair that could not be processed is in ` + "`" + `failed` + "`" + ` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check ` + "`" + `failed` + "`" + `.
+"""
+type PartialBulkLinkDataSourceAgentPayload {
+  """
+  The relations this request linked.
+  """
+  successes: [DataSourceAgent!]!
+  """
+  The pairs not processed, each with the reason.
+  """
+  failed: [DataSourceAgentFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for unlinking several data sources and agents, each pair answered for separately.
+"""
+input PartialBulkUnlinkDataSourceAgentInput {
+  """
+  The pairs. At least one and at most 100, and a pair at most once.
+  """
+  items: [DataSourceAgentPairInput!]! @goTag(key: "validate", value: "min=1,max=100,unique,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk unlink. A pair that could not be processed is in ` + "`" + `failed` + "`" + ` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check ` + "`" + `failed` + "`" + `.
+"""
+type PartialBulkUnlinkDataSourceAgentPayload {
+  """
+  The relations this request removed.
+  """
+  successes: [UnlinkedDataSourceAgent!]!
+  """
+  The pairs not processed, each with the reason.
+  """
+  failed: [DataSourceAgentFailure!]!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a data source by its UUID (a superadmin or a monitor).
+  """
+  dataSource(id: UUID!): DataSource
+  """
+  Added in 27.01.0. Search the data sources (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 rows. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; leaving it out is the default order.
+  """
+  adminDataSources(filter: AdminDataSourceFilter = null, orderBy: [DataSourceOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DataSourcePage!
+  """
+  Added in 27.01.0. Search the data source relations of agents (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 rows. The order is the agent id, then the signal.
+  """
+  adminDataSourceAgents(filter: AdminDataSourceAgentFilter = null, limit: Int = null, offset: Int = null): DataSourceAgentPage!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a data source (a superadmin).
+  """
+  adminCreateDataSource(input: CreateDataSourceInput!): DataSource!
+  """
+  Added in 27.01.0. Update a data source (a superadmin). Only the fields sent are changed.
+  """
+  updateDataSource(id: UUID!, input: UpdateDataSourceInput!): DataSource!
+  """
+  Added in 27.01.0. Delete a data source (a superadmin). The default data source and one agents are linked to answer a conflict.
+  """
+  purgeDataSource(id: UUID!): DataSource!
+  """
+  Added in 27.01.0. Link an agent to a data source (a superadmin). It replaces the data source the agent had for the signal.
+  """
+  linkDataSourceAgent(input: DataSourceAgentPairInput!): DataSourceAgent!
+  """
+  Added in 27.01.0. Unlink an agent from a data source (a superadmin). The agent uses the default data source of the signal.
+  """
+  unlinkDataSourceAgent(input: DataSourceAgentPairInput!): UnlinkedDataSourceAgent!
+  """
+  Added in 27.01.0. Link several pairs. Each pair is answered for separately.
+  """
+  partialBulkLinkDataSourceAgent(input: PartialBulkLinkDataSourceAgentInput!): PartialBulkLinkDataSourceAgentPayload!
+  """
+  Added in 27.01.0. Unlink several pairs. Each pair is answered for separately.
+  """
+  partialBulkUnlinkDataSourceAgent(input: PartialBulkUnlinkDataSourceAgentInput!): PartialBulkUnlinkDataSourceAgentPayload!
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/deployment.graphqls", Input: `"""
@@ -63269,6 +64064,8 @@ func (ec *executionContext) childFields_Agent(ctx context.Context, field graphql
 		return ec.fieldContext_Agent_kernels(ctx, field)
 	case "entityLabels":
 		return ec.fieldContext_Agent_entityLabels(ctx, field)
+	case "dataSources":
+		return ec.fieldContext_Agent_dataSources(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Agent", field.Name)
 }
@@ -64675,6 +65472,82 @@ func (ec *executionContext) childFields_CredentialType(ctx context.Context, fiel
 		return ec.fieldContext_CredentialType_secretFields(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type CredentialType", field.Name)
+}
+
+func (ec *executionContext) childFields_DataSource(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_DataSource_id(ctx, field)
+	case "entityId":
+		return ec.fieldContext_DataSource_entityId(ctx, field)
+	case "name":
+		return ec.fieldContext_DataSource_name(ctx, field)
+	case "signal":
+		return ec.fieldContext_DataSource_signal(ctx, field)
+	case "kind":
+		return ec.fieldContext_DataSource_kind(ctx, field)
+	case "config":
+		return ec.fieldContext_DataSource_config(ctx, field)
+	case "hasSecret":
+		return ec.fieldContext_DataSource_hasSecret(ctx, field)
+	case "isDefault":
+		return ec.fieldContext_DataSource_isDefault(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_DataSource_createdAt(ctx, field)
+	case "updatedAt":
+		return ec.fieldContext_DataSource_updatedAt(ctx, field)
+	case "agents":
+		return ec.fieldContext_DataSource_agents(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DataSource", field.Name)
+}
+
+func (ec *executionContext) childFields_DataSourceAgent(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "dataSourceId":
+		return ec.fieldContext_DataSourceAgent_dataSourceId(ctx, field)
+	case "agentId":
+		return ec.fieldContext_DataSourceAgent_agentId(ctx, field)
+	case "signal":
+		return ec.fieldContext_DataSourceAgent_signal(ctx, field)
+	case "dataSource":
+		return ec.fieldContext_DataSourceAgent_dataSource(ctx, field)
+	case "agent":
+		return ec.fieldContext_DataSourceAgent_agent(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DataSourceAgent", field.Name)
+}
+
+func (ec *executionContext) childFields_DataSourceAgentFailure(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "dataSourceId":
+		return ec.fieldContext_DataSourceAgentFailure_dataSourceId(ctx, field)
+	case "agentId":
+		return ec.fieldContext_DataSourceAgentFailure_agentId(ctx, field)
+	case "message":
+		return ec.fieldContext_DataSourceAgentFailure_message(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DataSourceAgentFailure", field.Name)
+}
+
+func (ec *executionContext) childFields_DataSourceAgentPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "items":
+		return ec.fieldContext_DataSourceAgentPage_items(ctx, field)
+	case "totalCount":
+		return ec.fieldContext_DataSourceAgentPage_totalCount(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DataSourceAgentPage", field.Name)
+}
+
+func (ec *executionContext) childFields_DataSourcePage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "items":
+		return ec.fieldContext_DataSourcePage_items(ctx, field)
+	case "totalCount":
+		return ec.fieldContext_DataSourcePage_totalCount(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DataSourcePage", field.Name)
 }
 
 func (ec *executionContext) childFields_Deployment(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -67285,6 +68158,16 @@ func (ec *executionContext) childFields_PartialBulkImagePayload(ctx context.Cont
 	return nil, fmt.Errorf("no field named %q was found under type PartialBulkImagePayload", field.Name)
 }
 
+func (ec *executionContext) childFields_PartialBulkLinkDataSourceAgentPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "successes":
+		return ec.fieldContext_PartialBulkLinkDataSourceAgentPayload_successes(ctx, field)
+	case "failed":
+		return ec.fieldContext_PartialBulkLinkDataSourceAgentPayload_failed(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PartialBulkLinkDataSourceAgentPayload", field.Name)
+}
+
 func (ec *executionContext) childFields_PartialBulkLinkDeploymentAgentPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "successes":
@@ -67725,6 +68608,16 @@ func (ec *executionContext) childFields_PartialBulkSystemSessionEnvironPayload(c
 		return ec.fieldContext_PartialBulkSystemSessionEnvironPayload_failed(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type PartialBulkSystemSessionEnvironPayload", field.Name)
+}
+
+func (ec *executionContext) childFields_PartialBulkUnlinkDataSourceAgentPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "successes":
+		return ec.fieldContext_PartialBulkUnlinkDataSourceAgentPayload_successes(ctx, field)
+	case "failed":
+		return ec.fieldContext_PartialBulkUnlinkDataSourceAgentPayload_failed(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PartialBulkUnlinkDataSourceAgentPayload", field.Name)
 }
 
 func (ec *executionContext) childFields_PartialBulkUnlinkDeploymentAgentPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -70631,6 +71524,18 @@ func (ec *executionContext) childFields_UnlinkedCredentialContainerRegistry(ctx 
 		return ec.fieldContext_UnlinkedCredentialContainerRegistry_containerRegistryId(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type UnlinkedCredentialContainerRegistry", field.Name)
+}
+
+func (ec *executionContext) childFields_UnlinkedDataSourceAgent(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "dataSourceId":
+		return ec.fieldContext_UnlinkedDataSourceAgent_dataSourceId(ctx, field)
+	case "agentId":
+		return ec.fieldContext_UnlinkedDataSourceAgent_agentId(ctx, field)
+	case "signal":
+		return ec.fieldContext_UnlinkedDataSourceAgent_signal(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type UnlinkedDataSourceAgent", field.Name)
 }
 
 func (ec *executionContext) childFields_UnlinkedDeploymentAgent(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

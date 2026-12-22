@@ -3,9 +3,9 @@
 //
 //   - MainAPI is `cmd/storage-proxy-api`: the Storage Proxy api on two listeners of the config, with
 //     no worker key. The one of the Manager worker (internal/storageproxy/server) writes only
-//     `.bai/requests/`. The one of the clients (internal/storageproxy/clientserver) makes, renames and
-//     deletes the files of the vfolder a file token names (volume.Tree). Neither serves a path of the
-//     other.
+//     `.bai/requests/`. The one of the clients (internal/storageproxy/clientserver) lists, downloads (one
+//     file, or several files and directories as a zip), makes, renames and deletes the files of the
+//     vfolder a file token names (volume.Tree). Neither serves a path of the other.
 //   - MainWorker is `cmd/storage-proxy-worker`: the Storage Proxy worker with no listening port. For
 //     each volume a scanner routine lists the requests, a heartbeat routine writes the heartbeat file
 //     and a cleanup routine deletes the old files, and `Concurrency` runner routines run the requests

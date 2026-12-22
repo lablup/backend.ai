@@ -37,6 +37,7 @@ import (
 	containerregistrynamespacesgen "github.com/lablup/backend.ai/internal/api/rest/containerregistrynamespaces/gen"
 	containerregistrynamespacescansgen "github.com/lablup/backend.ai/internal/api/rest/containerregistrynamespacescans/gen"
 	credentialsgen "github.com/lablup/backend.ai/internal/api/rest/credentials/gen"
+	datasourcesgen "github.com/lablup/backend.ai/internal/api/rest/datasources/gen"
 	deploymentrevisionpresetsgen "github.com/lablup/backend.ai/internal/api/rest/deploymentrevisionpresets/gen"
 	deploymentsgen "github.com/lablup/backend.ai/internal/api/rest/deployments/gen"
 	domainfairsharesgen "github.com/lablup/backend.ai/internal/api/rest/domainfairshares/gen"
@@ -120,6 +121,7 @@ func restServers() map[string]reflect.Type {
 		"containerregistrynamespaces":     reflect.TypeFor[containerregistrynamespacesgen.StrictServerInterface](),
 		"containerregistrynamespacescans": reflect.TypeFor[containerregistrynamespacescansgen.StrictServerInterface](),
 		"credentials":                     reflect.TypeFor[credentialsgen.StrictServerInterface](),
+		"datasources":                     reflect.TypeFor[datasourcesgen.StrictServerInterface](),
 		"deploymentrevisionpresets":       reflect.TypeFor[deploymentrevisionpresetsgen.StrictServerInterface](),
 		"deployments":                     reflect.TypeFor[deploymentsgen.StrictServerInterface](),
 		"domainfairshares":                reflect.TypeFor[domainfairsharesgen.StrictServerInterface](),

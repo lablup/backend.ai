@@ -24,7 +24,7 @@ const (
 const (
 	// listBatch is how many entries of a directory a listing reads at once.
 	listBatch = 1024
-	// defaultMaxOpenDirs is the number of directories a deletion holds open when
+	// defaultMaxOpenDirs is the number of directories a deletion or a walk holds open when
 	// TreeSpec.MaxOpenDirs is 0.
 	defaultMaxOpenDirs = 32
 )
@@ -65,8 +65,8 @@ type Tree struct {
 	// check of that name and for a recursive deletion. Tests replace them.
 	unlinkSource func(dir *os.File, name string) error
 	statEntry    func(dir *os.File, name string) (unix.Stat_t, error)
-	// onStep is called by a deletion before each step with the depth it is at and the number of
-	// directories it holds open. Tests set it.
+	// onStep is called by a deletion and a walk before each step with the depth it is at and the
+	// number of directories it holds open. Tests set it.
 	onStep func(depth, open int)
 }
 
@@ -81,7 +81,8 @@ type TreeSpec struct {
 	RelativePath string
 	// DataGID is the group of a directory the tree makes. Nil leaves it.
 	DataGID *int
-	// MaxOpenDirs is the most directories below the start a deletion holds open. Zero means 32.
+	// MaxOpenDirs is the most directories below the start a deletion or a walk holds open. Zero
+	// means 32.
 	MaxOpenDirs int
 }
 

@@ -666,6 +666,52 @@ input AdminCreateSystemSessionEnvironInput {
 }
 
 """
+Added in 27.01.0. Filter for the top-level search of the relations: the fields of `DataSourceAgentFilter` and `AND`, `OR`, `NOT`.
+"""
+input AdminDataSourceAgentFilter {
+  dataSourceId: UUIDFilter = null
+  agentId: UUIDFilter = null
+  signal: DataSourceSignalEnumFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminDataSourceAgentFilter!] = null
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminDataSourceAgentFilter!] = null
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminDataSourceAgentFilter!] = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level data source search: the fields of `DataSourceFilter` and `AND`, `OR`, `NOT`.
+"""
+input AdminDataSourceFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  signal: DataSourceSignalEnumFilter = null
+  kind: StringFilter = null
+  isDefault: Boolean = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminDataSourceFilter!] = null
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminDataSourceFilter!] = null
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminDataSourceFilter!] = null
+}
+
+"""
 Added in 27.01.0. Filter for the top-level search of a deployment: the fields of `DeploymentFilter`, `revisions`, `replicas`, `agents`, `labels`, `AND`, `OR`, `NOT`.
 """
 input AdminDeploymentFilter {
@@ -6440,6 +6486,36 @@ input CreateCredentialInput {
 }
 
 """
+Added in 27.01.0. Input for creating a data source.
+"""
+input CreateDataSourceInput {
+  """
+  Name, 1 to 64 characters, unique. A taken name answers a conflict.
+  """
+  name: String!
+  """
+  What the data source stores.
+  """
+  signal: DataSourceSignal!
+  """
+  Name of a registered data source plugin of the signal.
+  """
+  kind: String!
+  """
+  The settings of the plugin that are not secret.
+  """
+  config: JSON!
+  """
+  The secret values of the plugin. It is stored encrypted and never returned.
+  """
+  secret: JSON = null
+  """
+  Whether it is the default data source of its signal. A signal that has one answers a conflict. Left out is `false`.
+  """
+  isDefault: Boolean = null
+}
+
+"""
 Added in 27.01.0. Input for creating an access token.
 """
 input CreateDeploymentAccessTokenInput {
@@ -8204,6 +8280,197 @@ type CredentialType {
   The names of the secret fields in declaration order.
   """
   secretFields: [String!]!
+}
+
+"""
+Added in 27.01.0. A store of metrics or logs registered in the database. A superadmin manages it and a superadmin or a monitor reads it.
+"""
+type DataSource implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the data source.
+  """
+  entityId: UUID!
+  """
+  Name, 1 to 64 characters, unique.
+  """
+  name: String!
+  """
+  What the data source stores. It does not change.
+  """
+  signal: DataSourceSignal!
+  """
+  Name of the data source plugin that reads it. It does not change.
+  """
+  kind: String!
+  """
+  The settings of the plugin that are not secret.
+  """
+  config: JSON!
+  """
+  Whether a secret is set. The secret itself is never returned.
+  """
+  hasSecret: Boolean!
+  """
+  Whether it is the default data source of its signal. A signal has one at most.
+  """
+  isDefault: Boolean!
+  """
+  Time the data source was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the data source was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The agents linked to the data source, as the relations. With no `limit` the page has 10 relations. The order is the agent id.
+  """
+  agents(limit: Int = null, offset: Int = null): DataSourceAgentPage!
+}
+
+"""
+Added in 27.01.0. The data source an agent sends a signal to. An agent with none for a signal uses the default data source of it.
+"""
+type DataSourceAgent {
+  """
+  UUID of the data source.
+  """
+  dataSourceId: UUID!
+  """
+  UUID of the agent.
+  """
+  agentId: UUID!
+  """
+  The signal of the data source.
+  """
+  signal: DataSourceSignal!
+  """
+  The data source. `null` when the caller may not read it.
+  """
+  dataSource: DataSource
+  """
+  The agent. `null` when the caller may not read it.
+  """
+  agent: Agent
+}
+
+"""
+Added in 27.01.0. One pair a partial bulk link or unlink did not process.
+"""
+type DataSourceAgentFailure {
+  """
+  UUID of the data source of the pair.
+  """
+  dataSourceId: UUID!
+  """
+  UUID of the agent of the pair.
+  """
+  agentId: UUID!
+  """
+  Reason the pair failed.
+  """
+  message: String!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a data source relation of an agent. The conditions that are set apply together.
+"""
+input DataSourceAgentFilter {
+  dataSourceId: UUIDFilter = null
+  agentId: UUIDFilter = null
+  signal: DataSourceSignalEnumFilter = null
+}
+
+"""
+Added in 27.01.0. One page of the data source relations of agents.
+"""
+type DataSourceAgentPage {
+  """
+  The relations of the page.
+  """
+  items: [DataSourceAgent!]!
+  """
+  Number of relations that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. One data source and one agent, the two ends of a relation.
+"""
+input DataSourceAgentPairInput {
+  """
+  UUID of the data source.
+  """
+  dataSourceId: UUID!
+  """
+  UUID of the agent.
+  """
+  agentId: UUID!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a data source. The conditions that are set apply together.
+"""
+input DataSourceFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  signal: DataSourceSignalEnumFilter = null
+  kind: StringFilter = null
+  isDefault: Boolean = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Order of the data source search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input DataSourceOrderBy @oneOf {
+  name: OrderDirection = null
+  createdAt: OrderDirection = null
+  updatedAt: OrderDirection = null
+}
+
+"""
+Added in 27.01.0. One page of data sources.
+"""
+type DataSourcePage {
+  """
+  The data sources of the page.
+  """
+  items: [DataSource!]!
+  """
+  Number of data sources that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. What a data source stores: `METRIC` or `LOG`.
+"""
+enum DataSourceSignal {
+  METRIC
+  LOG
+}
+
+"""
+Added in 27.01.0. Filter for `DataSourceSignal`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input DataSourceSignalEnumFilter {
+  equals: DataSourceSignal = null
+  """
+  At least one value.
+  """
+  in: [DataSourceSignal!] = null
+  notEquals: DataSourceSignal = null
+  """
+  At least one value.
+  """
+  notIn: [DataSourceSignal!] = null
 }
 
 """
@@ -15230,6 +15497,30 @@ input PartialBulkImportArtifactRevisionItemInput {
 }
 
 """
+Added in 27.01.0. Input for linking several data sources and agents, each pair answered for separately.
+"""
+input PartialBulkLinkDataSourceAgentInput {
+  """
+  The pairs. At least one and at most 100, and a pair at most once.
+  """
+  items: [DataSourceAgentPairInput!]!
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk link. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.
+"""
+type PartialBulkLinkDataSourceAgentPayload {
+  """
+  The relations this request linked.
+  """
+  successes: [DataSourceAgent!]!
+  """
+  The pairs not processed, each with the reason.
+  """
+  failed: [DataSourceAgentFailure!]!
+}
+
+"""
 Added in 27.01.0. Input for relating several deployments and agents, each pair answered for separately.
 """
 input PartialBulkLinkDeploymentAgentInput {
@@ -16627,6 +16918,30 @@ input PartialBulkTerminateSessionInput {
   Terminate without waiting for the runtime. `false` or left out waits.
   """
   force: Boolean = null
+}
+
+"""
+Added in 27.01.0. Input for unlinking several data sources and agents, each pair answered for separately.
+"""
+input PartialBulkUnlinkDataSourceAgentInput {
+  """
+  The pairs. At least one and at most 100, and a pair at most once.
+  """
+  items: [DataSourceAgentPairInput!]!
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk unlink. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.
+"""
+type PartialBulkUnlinkDataSourceAgentPayload {
+  """
+  The relations this request removed.
+  """
+  successes: [UnlinkedDataSourceAgent!]!
+  """
+  The pairs not processed, each with the reason.
+  """
+  failed: [DataSourceAgentFailure!]!
 }
 
 """
@@ -26856,6 +27171,24 @@ type UnlinkedCredentialContainerRegistry {
 """
 Added in 27.01.0. A relation an unlink removed.
 """
+type UnlinkedDataSourceAgent {
+  """
+  UUID of the data source.
+  """
+  dataSourceId: UUID!
+  """
+  UUID of the agent.
+  """
+  agentId: UUID!
+  """
+  The signal of the data source.
+  """
+  signal: DataSourceSignal!
+}
+
+"""
+Added in 27.01.0. A relation an unlink removed.
+"""
 type UnlinkedDeploymentAgent {
   """
   The Globally Unique ID the relation had, for a client to delete it from its store.
@@ -27305,6 +27638,28 @@ input UpdateCredentialInput {
   The secret fields to change, an object. Each secret value is at most 8192 bytes.
   """
   secret: JSON = null
+}
+
+"""
+Added in 27.01.0. Input for updating a data source. A field left out stays as it is. The signal and the kind do not change.
+"""
+input UpdateDataSourceInput {
+  """
+  New name, 1 to 64 characters, unique.
+  """
+  name: String = null
+  """
+  New settings of the plugin. They replace the old ones.
+  """
+  config: JSON = null
+  """
+  The secret keys to change: a key left out stays and a key sent as `null` is removed. `null` removes the secret.
+  """
+  secret: JSON
+  """
+  `true` moves the default of the signal to this data source, `false` leaves the signal with no default.
+  """
+  isDefault: Boolean = null
 }
 
 """
@@ -30320,6 +30675,13 @@ input VFolderUsageModeEnumFilter {
   notIn: [VFolderUsageMode!] = null
 }
 
+extend type Agent {
+  """
+  Added in 27.01.0. The data sources the agent is linked to, at most one for each signal. Empty when the caller may not read data sources; a signal with none uses the default data source.
+  """
+  dataSources: [DataSourceAgent!]!
+}
+
 extend type Mutation {
   """
   Added in 27.01.0. Update an agent. Only `schedulable` can be written. Needs the update permission of the agent.
@@ -30677,6 +31039,37 @@ extend type Mutation {
   Added in 27.01.0. Stop a credential from serving a container registry server. The permission is asked of the credential and of the server. A pair that is not related answers not found. The access relation of the credential is removed with it. The answer has the `purgedId` the relation had and both ends.
   """
   unlinkCredentialContainerRegistry(input: CredentialContainerRegistryPairInput!): UnlinkedCredentialContainerRegistry!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a data source (a superadmin).
+  """
+  adminCreateDataSource(input: CreateDataSourceInput!): DataSource!
+  """
+  Added in 27.01.0. Update a data source (a superadmin). Only the fields sent are changed.
+  """
+  updateDataSource(id: UUID!, input: UpdateDataSourceInput!): DataSource!
+  """
+  Added in 27.01.0. Delete a data source (a superadmin). The default data source and one agents are linked to answer a conflict.
+  """
+  purgeDataSource(id: UUID!): DataSource!
+  """
+  Added in 27.01.0. Link an agent to a data source (a superadmin). It replaces the data source the agent had for the signal.
+  """
+  linkDataSourceAgent(input: DataSourceAgentPairInput!): DataSourceAgent!
+  """
+  Added in 27.01.0. Unlink an agent from a data source (a superadmin). The agent uses the default data source of the signal.
+  """
+  unlinkDataSourceAgent(input: DataSourceAgentPairInput!): UnlinkedDataSourceAgent!
+  """
+  Added in 27.01.0. Link several pairs. Each pair is answered for separately.
+  """
+  partialBulkLinkDataSourceAgent(input: PartialBulkLinkDataSourceAgentInput!): PartialBulkLinkDataSourceAgentPayload!
+  """
+  Added in 27.01.0. Unlink several pairs. Each pair is answered for separately.
+  """
+  partialBulkUnlinkDataSourceAgent(input: PartialBulkUnlinkDataSourceAgentInput!): PartialBulkUnlinkDataSourceAgentPayload!
 }
 
 extend type Mutation {
@@ -32453,6 +32846,21 @@ extend type Query {
   Added in 27.01.0. The credential kinds with the schema of their values. Every authenticated account may call it.
   """
   credentialTypes: [CredentialType!]!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a data source by its UUID (a superadmin or a monitor).
+  """
+  dataSource(id: UUID!): DataSource
+  """
+  Added in 27.01.0. Search the data sources (a superadmin or a monitor). With no `limit` the page has 10 rows. `orderBy` lists the order keys, the first key first; leaving it out is the default order.
+  """
+  adminDataSources(filter: AdminDataSourceFilter = null, orderBy: [DataSourceOrderBy!] = null, limit: Int = null, offset: Int = null): DataSourcePage!
+  """
+  Added in 27.01.0. Search the data source relations of agents (a superadmin or a monitor). With no `limit` the page has 10 rows. The order is the agent id, then the signal.
+  """
+  adminDataSourceAgents(filter: AdminDataSourceAgentFilter = null, limit: Int = null, offset: Int = null): DataSourceAgentPage!
 }
 
 extend type Query {
