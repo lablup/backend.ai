@@ -58,7 +58,7 @@ func noSpace(s string) string {
 // The templates of the seed presets of the earlier release turn into the ones the seed files hold.
 func TestMetricPresetCatalogTurnsTheSeedTemplatesIntoPromQL(t *testing.T) {
 	t.Parallel()
-	before := catalogSeedPresets(t, "../../../service/metricpreset/testdata/before_0085")
+	before := catalogSeedPresets(t, "../../../service/metricpreset/testdata/before_0086")
 	after := catalogSeedPresets(t, "../../../../seeds/manager/metric_preset")
 	db := openBefore(t, metricPresetCatalogStep)
 	for id, p := range before {

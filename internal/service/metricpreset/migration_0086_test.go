@@ -49,9 +49,9 @@ func readPresets(t *testing.T, dir string) map[string]seedPreset {
 	return out
 }
 
-// runBefore0085 is the query a run of a template with variables sent for matchers: the run gave
+// runBefore0086 is the query a run of a template with variables sent for matchers: the run gave
 // no group label and the server default window was 5m.
-func runBefore0085(t *testing.T, p seedPreset, matchers []metricpreset.Matcher) string {
+func runBefore0086(t *testing.T, p seedPreset, matchers []metricpreset.Matcher) string {
 	t.Helper()
 	conditions := make([]string, len(matchers))
 	for i, m := range matchers {
@@ -89,7 +89,7 @@ func meaning(t *testing.T, expr string, matchers []metricpreset.Matcher) string 
 // Every seed preset keeps its id and metric name, and its template without variables sends the
 // metric store a query of the same meaning, with the conditions of a deployment and of a filter.
 func TestSeedPresetsKeepTheirMeaningWithoutVariables(t *testing.T) {
-	before := readPresets(t, "testdata/before_0085")
+	before := readPresets(t, "testdata/before_0086")
 	after := readPresets(t, "../../../seeds/manager/metric_preset")
 	if len(before) == 0 {
 		t.Fatal("no preset of before")
@@ -104,7 +104,7 @@ func TestSeedPresetsKeepTheirMeaningWithoutVariables(t *testing.T) {
 			t.Errorf("%s: the id or the metric name changed: %+v", old.Name, now)
 			continue
 		}
-		got, want := meaning(t, now.Template, matchers), meaning(t, runBefore0085(t, old, matchers), matchers)
+		got, want := meaning(t, now.Template, matchers), meaning(t, runBefore0086(t, old, matchers), matchers)
 		if got != want {
 			t.Errorf("%s:\n got %s\nwant %s", old.Name, got, want)
 		}

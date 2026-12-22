@@ -195,4 +195,4 @@ A first-install database (`0001_initial_schema.sql`) and an existing database up
 
 ## Metric presets
 
-- `0085_metric_preset_catalog.sql` rewrites `query_template` of every metric preset to the PromQL that runs (`${{labels}}` removed, `${{window}}` replaced by `time_window` or `5m`, the `by (${{group_by}})` clause removed), without changing `updated_at` (the seed fills the category of an unchanged row). A template it may not have converted right is reported in a `NOTICE` with its id and does not stop the migration. It deletes the permissions, entity labels and graph nodes of the presets and their categories.
+- `0086_metric_preset_catalog.sql` rewrites `query_template` of every metric preset to the PromQL that runs (`${{labels}}` removed, `${{window}}` replaced by `time_window` or `5m`, the `by (${{group_by}})` clause removed), without changing `updated_at` (the seed fills the category of an unchanged row). A template it may not have converted right is reported in a `NOTICE` with its id and does not stop the migration. It deletes the permissions, entity labels and graph nodes of the presets and their categories.
