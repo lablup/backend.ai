@@ -16,7 +16,7 @@
 
 - 서버 구성 요소(manager, worker, api)의 로그 조회 API: 운영 도구에서 봅니다.
 - bare-metal 노드의 로그 수집: 이후 BEP 에서 다룹니다.
-- Kubernetes 노드와 agent 의 대응: 후속 BEP 에서 다룹니다. 이 BEP 는 지금의 대응을 따릅니다.
+- Kubernetes 노드와 agent 의 대응 방식: 후속 BEP. 지금의 대응을 Node label 에 씁니다.
 - main 의 background task 로그(`/_/logs`)
 - 로그 기반 알림과 화면 구성
 - 로그 저장소의 보관 기간 값: 저장소의 운영 문서에서 다룹니다.
@@ -61,7 +61,7 @@
 |---|---|
 | 첫 plugin | `victorialogs`. Collector 는 OTLP 로 보내고, 조회는 LogsQL 로 변환 |
 | 원격 사이트, 원격 클러스터 | 사이트의 Collector 가 그 노드의 data source 로 보냄 |
-| data source 가 없을 때 | session scope 만 조회. api 가 요청 row 를 기록하고 lease 를 가진 worker 가 `pods/log` 로 받을 때까지 정한 시간 대기(BEP-1099). 다른 scope 는 503 |
+| data source 가 없을 때 | session scope 만 조회. api 가 요청 row 를 기록하고 lease 를 가진 worker 가 `pods/log` 로 받을 때까지 정한 시간 대기(BEP-1099). 다른 scope 는 503. 응답은 data source 가 있을 때와 같은 모양이고, stream 과 커서는 없음 값이며 시각은 `pods/log` 의 `timestamps` 로 채움. 기간과 포함 문자열 조건은 저장한 출력에 적용하고, stream 조건은 400(invalid input) |
 | 저장소 오류 | 저장소 미설정과 저장소 실패를 지표 조회와 같은 오류(503, 502)로 구분 |
 | 이전 로그 | 이관한 세션의 `kernels.container_log` 는 저장소에 줄이 없을 때 session 조회의 결과로 반환 |
 
@@ -73,7 +73,7 @@
 
 ![노드의 로그 수집](BEP-1103/collect.ko.svg)
 
-지표를 모으는 노드의 OpenTelemetry Collector(BEP-1097)가 로그 pipeline 을 따로 두고 로그 저장소로 보냅니다. label 은 지표와 같은 `backendai_<종류>_id` 이고, Collector 가 Pod label 에서만 붙여 저장소의 stream field 로 둡니다. 스스로 끝난 kernel 의 Job 과 Pod 는 유예 시간이 지나서 삭제하고, 종료 요청을 받은 kernel 은 바로 삭제하며 Collector 가 그때까지 읽은 줄을 보냅니다.
+지표를 모으는 노드의 OpenTelemetry Collector(BEP-1097)가 로그 pipeline 을 따로 두고 로그 저장소로 보냅니다. label 은 지표와 같은 `backendai_<종류>_id` 이고, Collector 가 Pod label 에서, agent id 는 BEP-1097 의 Node label `backend.ai/agent-id` 에서 붙여 저장소의 stream field 로 둡니다. 스스로 끝난 kernel 의 Job 과 Pod 는 유예 시간이 지나서 삭제하고, 종료 요청을 받은 kernel 은 바로 삭제하며 Collector 가 그때까지 읽은 줄을 보냅니다.
 
 | 항목 | 규칙 |
 |---|---|

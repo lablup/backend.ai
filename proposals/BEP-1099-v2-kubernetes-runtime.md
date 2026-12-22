@@ -125,7 +125,7 @@ Rejected: hostPath (the Python Kubernetes agent approach). Every node needs a st
 
 ![Components and permissions a cluster needs](BEP-1099/cluster.svg)
 
-The chart installs the namespace, the ServiceAccount, the permissions below and, when enabled, the Collector (BEP-1097); the other components must be in the cluster before installation. The permissions cover the requests and watches the Manager worker sends with that ServiceAccount, and cluster-scoped permissions are read-only. The kernel namespace is Pod Security baseline, and a cluster without the PodGroup API accepts only single-kernel sessions as a capability.
+The chart installs the namespace, the ServiceAccount, the permissions below and, when enabled, the Collector (BEP-1097); the other components must be in the cluster before installation. The permissions cover the requests and watches the Manager worker sends with that ServiceAccount, and cluster-scoped permissions are read-only except the Node label patch. The kernel namespace is Pod Security baseline, and a cluster without the PodGroup API accepts only single-kernel sessions as a capability.
 
 | Requirement | Content |
 |---|---|
@@ -135,13 +135,14 @@ The chart installs the namespace, the ServiceAccount, the permissions below and,
 | Storage | A ReadWriteMany PVC per volume. NFS with numeric ids |
 | Nodes | A taint on a dedicated node pool; kernel Pods are placed with a toleration |
 | Network | Reachable from the Manager worker to kube-apiserver, and from Envoy to the Manager api (ext_authz). The isolation of the kernel Pods needs a CNI that enforces NetworkPolicy |
-| Metrics | `nodes/stats` read when the Collector is enabled (BEP-1097) |
+| Metrics | `nodes/metrics` read and watch on pods and nodes when the Collector is enabled (BEP-1097) |
 
 | Permission | Resources |
 |---|---|
 | Namespace-scoped, read and write | pods, pods/exec, pods/status (readinessGates), jobs, deployments, services, resourceclaims, resourceclaimtemplates, podgroups, httproutes, securitypolicies, networkpolicies, secrets. `deletecollection` except secrets |
 | Namespace-scoped, read | pods/log, replicasets, persistentvolumeclaims, events, gateways |
 | Cluster-scoped, read | nodes, resourceslices, deviceclasses |
+| Cluster-scoped, write | patch on nodes (label, BEP-1097) |
 
 ## Impact
 

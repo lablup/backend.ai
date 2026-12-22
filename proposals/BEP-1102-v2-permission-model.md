@@ -15,11 +15,7 @@ The v2 permission types represent a scope administrator as `scope_admin`, fields
 
 | Goal | Current | Done when | Related issue |
 |---|---|---|---|
-| `scope_admin` permission type | Done (`internal/domain/permission/matrix.go`) | A role from the `domain_admin` or `project_admin` preset holds it | BAI-2521 |
-| Administrator decision rule | Done (`internal/KNOWLEDGE.md`) | Decided by `scope_admin` of a role granted directly in the scope | BAI-2521 |
-| Entity-only list and fields with an owner | Done (`entityTypes()`, `PermissionTypes()`) | The `entityTypes` response holds entity types only, and a field with an owner has no type | BAI-2521 |
-| Decision of dangling fields | `audit_log`, `transition_history` and metrics are READ permission types (`internal/domain/permission/matrix.go`) | Absent from the permission type list and read with READ on the parent entity (node logs: superadmin, monitor) | (no issue yet) |
-| System roles without ADMIN | Done (`internal/store/api/login/authenticate.go`) | `users.role` has no `admin` and the API marks it deprecated | BAI-2521 |
+| Decision of dangling fields | Does not exist yet (`internal/domain/permission/matrix.go`) | Absent from the permission type list and read with READ on the parent entity (node logs: superadmin, monitor) | (no issue yet) |
 
 ## Non-goals
 
@@ -99,10 +95,10 @@ The system roles that remain are superadmin, monitor and user. An admin user bec
 
 ## Implementation Order
 
-1. Permission type cleanup: entity list, field classes, response changes and removed permission rows resolve goal 3
-2. `scope_admin`: the permission type, the seed preset yaml and the added rows of existing presets resolve goals 1 and 2
-3. ADMIN deprecation: migration, system role decision, API mark and login method cleanup resolve goal 5
-4. Dangling fields: type and seed cleanup, preset permission row deletion and parent READ resolve goal 4
+1. Permission type cleanup: entity list, field classes, responses and removed rows give the entity-only list
+2. `scope_admin`: the permission type, seed preset yaml and existing preset rows give the administrator decision
+3. ADMIN deprecation: migration, system role decision, API mark and login method cleanup remove ADMIN
+4. Dangling fields: type and seed cleanup, preset permission row deletion and parent READ resolve the dangling field goal
 
 ## References
 

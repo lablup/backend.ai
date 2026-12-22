@@ -116,7 +116,7 @@ api 가 세션과 커널 row 를 기록하면 session Machine 의 `create_kernel
 
 ![클러스터에 필요한 구성 요소와 권한](BEP-1099/cluster.ko.svg)
 
-chart 는 namespace, ServiceAccount, 아래 권한과 켠 경우 Collector(BEP-1097)를 설치하고, 나머지 구성 요소는 설치 전에 클러스터에 있어야 합니다. 권한은 Manager worker 가 그 ServiceAccount 로 보내는 요청과 watch 에 필요한 만큼이고, 클러스터 범위 권한은 조회만 둡니다. 커널 namespace 는 Pod Security baseline 이고, PodGroup API 가 없는 클러스터는 단일 커널 세션만 capability 로 받습니다.
+chart 는 namespace, ServiceAccount, 아래 권한과 켠 경우 Collector(BEP-1097)를 설치하고, 나머지 구성 요소는 설치 전에 클러스터에 있어야 합니다. 권한은 Manager worker 가 그 ServiceAccount 로 보내는 요청과 watch 에 필요한 만큼이고, 클러스터 범위 권한은 Node label patch 를 제외하면 조회만 둡니다. 커널 namespace 는 Pod Security baseline 이고, PodGroup API 가 없는 클러스터는 단일 커널 세션만 capability 로 받습니다.
 
 | 요구 | 내용 |
 |---|---|
@@ -126,13 +126,14 @@ chart 는 namespace, ServiceAccount, 아래 권한과 켠 경우 Collector(BEP-1
 | storage | volume 마다 ReadWriteMany PVC. NFS 는 numeric id |
 | 노드 | 전용 노드 pool 의 taint, 커널 Pod 는 toleration 으로 배치 |
 | 네트워크 | Manager worker 에서 kube-apiserver 로, Envoy 에서 Manager api(ext_authz)로 연결 가능. 커널 Pod 격리는 NetworkPolicy 를 집행하는 CNI 가 필요 |
-| 지표 | Collector 를 켠 경우 `nodes/stats` 조회(BEP-1097) |
+| 지표 | Collector 를 켠 경우 `nodes/metrics` 조회와 pods, nodes 의 watch(BEP-1097) |
 
 | 권한 | 대상 |
 |---|---|
 | namespace 범위, 조회와 변경 | pods, pods/exec, pods/status(readinessGates), jobs, deployments, services, resourceclaims, resourceclaimtemplates, podgroups, httproutes, securitypolicies, networkpolicies, secrets. `deletecollection` 은 secrets 제외 |
 | namespace 범위, 조회 | pods/log, replicasets, persistentvolumeclaims, events, gateways |
 | 클러스터 범위, 조회 | nodes, resourceslices, deviceclasses |
+| 클러스터 범위, 변경 | nodes 의 patch(label, BEP-1097) |
 
 ## 영향
 
