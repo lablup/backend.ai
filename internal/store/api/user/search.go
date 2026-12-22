@@ -85,7 +85,7 @@ func (s *Store) filterCondLimited(f user.Filter, lim relationLimits) search.Cond
 		cs = append(cs, search.Eq(schema.UsersTotpActivated, *f.TOTPActivated))
 	}
 	if f.TOTPActivatedAt != nil {
-		cs = append(cs, nullableTime(schema.UsersTotpActivatedAt, *f.TOTPActivatedAt))
+		cs = append(cs, search.TimeNullable(schema.UsersTotpActivatedAt, *f.TOTPActivatedAt))
 	}
 	if f.ContainerUID != nil {
 		cs = append(cs, nullableInt(schema.UsersContainerUid, *f.ContainerUID))

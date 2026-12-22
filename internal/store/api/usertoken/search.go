@@ -31,10 +31,10 @@ func filterCond(f usertoken.Filter) search.Cond {
 		cs = append(cs, search.Time(schema.UserTokensExpiresAt, *f.ExpiresAt))
 	}
 	if f.LastUsedAt != nil {
-		cs = append(cs, search.Time(schema.UserTokensLastUsedAt, *f.LastUsedAt))
+		cs = append(cs, search.TimeNullable(schema.UserTokensLastUsedAt, *f.LastUsedAt))
 	}
 	if f.RevokedAt != nil {
-		cs = append(cs, search.Time(schema.UserTokensRevokedAt, *f.RevokedAt))
+		cs = append(cs, search.TimeNullable(schema.UserTokensRevokedAt, *f.RevokedAt))
 	}
 	nested := []struct {
 		list []usertoken.Filter

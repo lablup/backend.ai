@@ -1,8 +1,6 @@
 package userstore
 
 import (
-	"time"
-
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -234,20 +232,6 @@ func plainUUIDConds(col schema.Col[uuid.UUID], f *query.UUIDFilter) []search.Con
 		cs = append(cs, search.NotOrNull(col, search.Or(eqs(f.NotIn)...)))
 	}
 	return cs
-}
-
-// nullableTime is search.Time for a nullable column: a not-equals matches the NULL rows.
-func nullableTime(col schema.Col[time.Time], f query.TimeFilter) search.Cond {
-	if f.NotEquals == nil {
-		return search.Time(col, f)
-	}
-	rest := f
-	rest.NotEquals = nil
-	notEquals := search.NotOrNull(col, search.Time(col, query.TimeFilter{Equals: f.NotEquals}))
-	if rest == (query.TimeFilter{}) {
-		return notEquals
-	}
-	return search.And(search.Time(col, rest), notEquals)
 }
 
 // nullableInt is search.Int for a nullable column: a notEquals and a notIn match the NULL rows.

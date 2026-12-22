@@ -68,7 +68,7 @@ func tokenCond(f deployment.AccessTokenFilter) search.Cond {
 		cs = append(cs, uuidFilterCond(schema.DeploymentAccessTokensID, *f.ID, plainUUID, false))
 	}
 	if f.ExpiresAt != nil {
-		cs = append(cs, nullableTime(schema.DeploymentAccessTokensExpiresAt, *f.ExpiresAt))
+		cs = append(cs, search.TimeNullable(schema.DeploymentAccessTokensExpiresAt, *f.ExpiresAt))
 	}
 	if f.CreatedAt != nil {
 		cs = append(cs, search.Time(schema.DeploymentAccessTokensCreatedAt, *f.CreatedAt))

@@ -60,7 +60,7 @@ func filterCond(f storagevolume.Filter) search.Cond {
 		cs = append(cs, search.Time(schema.StorageVolumesUpdatedAt, *f.UpdatedAt))
 	}
 	if f.DeletedAt != nil {
-		cs = append(cs, search.Time(schema.StorageVolumesDeletedAt, *f.DeletedAt))
+		cs = append(cs, search.TimeNullable(schema.StorageVolumesDeletedAt, *f.DeletedAt))
 	}
 	if f.Labels != nil {
 		cs = append(cs, search.Labels(storagevolume.Type(), *f.Labels))

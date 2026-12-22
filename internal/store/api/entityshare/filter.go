@@ -37,7 +37,7 @@ func filterCond(f entityshare.Filter) search.Cond {
 		cs = append(cs, valueCond(schema.EntitySharesStatus, enumValues(*f.Status), notNull))
 	}
 	if f.ExpiresAt != nil {
-		cs = append(cs, search.Time(schema.EntitySharesExpiresAt, *f.ExpiresAt))
+		cs = append(cs, search.TimeNullable(schema.EntitySharesExpiresAt, *f.ExpiresAt))
 	}
 	if f.CreatedAt != nil {
 		cs = append(cs, search.Time(schema.EntitySharesCreatedAt, *f.CreatedAt))

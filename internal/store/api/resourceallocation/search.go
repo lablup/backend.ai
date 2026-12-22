@@ -208,7 +208,7 @@ func (s *Store) cond(ctx context.Context, tx pgx.Tx, f resourceallocation.Filter
 		cs = append(cs, search.Numeric(schema.ResourceAllocationsUsed, *f.Used))
 	}
 	if f.FreedAt != nil {
-		cs = append(cs, search.Time(schema.ResourceAllocationsFreedAt, *f.FreedAt))
+		cs = append(cs, search.TimeNullable(schema.ResourceAllocationsFreedAt, *f.FreedAt))
 	}
 	for _, sub := range []struct {
 		list []resourceallocation.Filter

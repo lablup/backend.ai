@@ -163,15 +163,15 @@ func kernelCond(f agent.KernelFilter) search.Cond {
 		cs = append(cs, enumCond(schema.KernelsResult, f.Result, false))
 	}
 	for _, t := range []struct {
-		col      schema.Col[time.Time]
-		f        *query.TimeFilter
-		nullable bool
+		col  schema.Col[time.Time]
+		f    *query.TimeFilter
+		cond func(schema.Col[time.Time], query.TimeFilter) search.Cond
 	}{
-		{schema.KernelsCreatedAt, f.CreatedAt, false}, {schema.KernelsStartedAt, f.StartedAt, true},
-		{schema.KernelsTerminatedAt, f.TerminatedAt, true},
+		{schema.KernelsCreatedAt, f.CreatedAt, search.Time}, {schema.KernelsStartedAt, f.StartedAt, search.TimeNullable},
+		{schema.KernelsTerminatedAt, f.TerminatedAt, search.TimeNullable},
 	} {
 		if t.f != nil {
-			cs = append(cs, timeCond(t.col, *t.f, t.nullable))
+			cs = append(cs, t.cond(t.col, *t.f))
 		}
 	}
 	return search.And(cs...)

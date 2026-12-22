@@ -35,7 +35,7 @@ func filterCond(f retentionpolicy.Filter) search.Cond {
 		cs = append(cs, search.Eq(schema.RetentionPoliciesEnabled, *f.Enabled))
 	}
 	if f.LastSweptAt != nil {
-		cs = append(cs, search.Time(schema.RetentionPoliciesLastSweptAt, *f.LastSweptAt))
+		cs = append(cs, search.TimeNullable(schema.RetentionPoliciesLastSweptAt, *f.LastSweptAt))
 	}
 	if f.CreatedAt != nil {
 		cs = append(cs, search.Time(schema.RetentionPoliciesCreatedAt, *f.CreatedAt))

@@ -196,7 +196,7 @@ func (s *Store) filterCond(f vfolder.Filter) search.Cond {
 		cs = append(cs, search.Time(schema.VfoldersUpdatedAt, *f.UpdatedAt))
 	}
 	if f.DeletedAt != nil {
-		cs = append(cs, search.Time(schema.VfoldersDeletedAt, *f.DeletedAt))
+		cs = append(cs, search.TimeNullable(schema.VfoldersDeletedAt, *f.DeletedAt))
 	}
 	if f.AutoMounts != nil {
 		cs = append(cs, autoMountRelationCond(*f.AutoMounts))
@@ -281,7 +281,7 @@ func autoMountChildCond(f vfolder.AutoMountFilter) search.Cond {
 		cs = append(cs, search.Time(schema.VfolderAutoMountsUpdatedAt, *f.UpdatedAt))
 	}
 	if f.DeletedAt != nil {
-		cs = append(cs, search.Time(schema.VfolderAutoMountsDeletedAt, *f.DeletedAt))
+		cs = append(cs, search.TimeNullable(schema.VfolderAutoMountsDeletedAt, *f.DeletedAt))
 	}
 	return search.And(cs...)
 }

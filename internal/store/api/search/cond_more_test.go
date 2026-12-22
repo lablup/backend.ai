@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -254,6 +255,34 @@ func TestMatchNullableSQL(t *testing.T) {
 		t.Errorf("sql = %s\nwant %s", sql, want)
 	}
 	_, err := newSpec(t).Statement(search.Query{Columns: itemColumns(), Where: search.MatchNullable(colName, query.StringFilter{})})
+	if !errors.Is(err, errcode.InvalidInput) {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestTimeNullableSQL(t *testing.T) {
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name   string
+		filter query.TimeFilter
+		want   string
+	}{
+		{"before", query.TimeFilter{Before: &at}, `("search_items"."created_at" < $1)`},
+		{"after", query.TimeFilter{After: &at}, `("search_items"."created_at" > $1)`},
+		{"equals", query.TimeFilter{Equals: &at}, `("search_items"."created_at" = $1)`},
+		{"not equals", query.TimeFilter{NotEquals: &at},
+			`("search_items"."created_at" IS NULL OR NOT (("search_items"."created_at" = $1)))`},
+		{"not equals with after", query.TimeFilter{After: &at, NotEquals: &at},
+			`(("search_items"."created_at" > $1) AND ("search_items"."created_at" IS NULL OR NOT (("search_items"."created_at" = $2))))`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if sql, _ := whereSQL(t, search.TimeNullable(colCreated, c.filter)); sql != c.want {
+				t.Errorf("sql = %s\nwant %s", sql, c.want)
+			}
+		})
+	}
+	_, err := newSpec(t).Statement(search.Query{Columns: itemColumns(), Where: search.TimeNullable(colCreated, query.TimeFilter{})})
 	if !errors.Is(err, errcode.InvalidInput) {
 		t.Errorf("err = %v", err)
 	}
