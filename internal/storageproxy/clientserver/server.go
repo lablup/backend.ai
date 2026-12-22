@@ -34,6 +34,7 @@ const (
 	defaultTransferIdleTimeout  = time.Minute
 	defaultArchivePaths         = 1000
 	defaultArchiveEntries       = 100_000
+	defaultArchiveIndexBytes    = 64 << 20
 	// maxBodyBytes holds two paths of MaxPathPrefixBytes, each byte escaped in JSON.
 	maxBodyBytes = 2*6*vfolder.MaxPathPrefixBytes + 1024
 	// preflightMaxAge is how long, in seconds, a browser may keep the answer of a preflight.
@@ -56,12 +57,17 @@ type Options struct {
 	AllowedOrigins []string
 	// MaxListEntries is the most entries one listing returns. Zero means 1000.
 	MaxListEntries int
-	// MaxOpenDirs is the most directories a recursive deletion holds open. Zero means 32.
+	// MaxOpenDirs is the most directories a recursive deletion or an archive holds open. Zero means
+	// 32.
 	MaxOpenDirs int
 	// MaxArchivePaths is the most paths one archive takes. Zero means 1000.
 	MaxArchivePaths int
-	// MaxArchiveEntries is the most files and directories one archive holds. Zero means 100000.
+	// MaxArchiveEntries is the most entries one archive takes: its paths and every name read from
+	// its directories, also of an entry it leaves out. Zero means 100000.
 	MaxArchiveEntries int
+	// MaxArchiveIndexBytes is the most bytes the central directory of one archive is counted as: the
+	// name of each entry and 256 bytes for its header. Zero means 64 MiB.
+	MaxArchiveIndexBytes int
 	// BodyReadTimeout limits reading the body of a request. Zero means 30s.
 	BodyReadTimeout time.Duration
 	// ResponseWriteTimeout limits writing the response of a request, from its first byte. Zero
@@ -78,6 +84,7 @@ type Options struct {
 type Handler struct {
 	archivePaths   int
 	archiveEntries int
+	archiveIndex   int
 	volumes        map[string]string
 	keys           vfolder.FileTokenKeys
 	gid            *int
@@ -112,7 +119,7 @@ func New(o Options) (*Handler, error) {
 	if o.MaxOpenDirs < 0 || o.BodyReadTimeout < 0 || o.ResponseWriteTimeout < 0 || o.TransferIdleTimeout < 0 {
 		return nil, fmt.Errorf("storage proxy client api: the directory limit and the timeouts must not be negative")
 	}
-	if o.MaxArchivePaths < 0 || o.MaxArchiveEntries < 0 {
+	if o.MaxArchivePaths < 0 || o.MaxArchiveEntries < 0 || o.MaxArchiveIndexBytes < 0 {
 		return nil, fmt.Errorf("storage proxy client api: the archive limits must not be negative")
 	}
 	if o.MaxArchivePaths == 0 {
@@ -120,6 +127,9 @@ func New(o Options) (*Handler, error) {
 	}
 	if o.MaxArchiveEntries == 0 {
 		o.MaxArchiveEntries = defaultArchiveEntries
+	}
+	if o.MaxArchiveIndexBytes == 0 {
+		o.MaxArchiveIndexBytes = defaultArchiveIndexBytes
 	}
 	if o.BodyReadTimeout == 0 {
 		o.BodyReadTimeout = defaultBodyReadTimeout
@@ -137,7 +147,7 @@ func New(o Options) (*Handler, error) {
 		o.Now = time.Now
 	}
 	h := &Handler{
-		archivePaths: o.MaxArchivePaths, archiveEntries: o.MaxArchiveEntries,
+		archivePaths: o.MaxArchivePaths, archiveEntries: o.MaxArchiveEntries, archiveIndex: o.MaxArchiveIndexBytes,
 		volumes: map[string]string{}, keys: o.Keys, gid: o.DataGID, origins: o.AllowedOrigins, listMax: o.MaxListEntries,
 		maxOpen: o.MaxOpenDirs, readTimeout: o.BodyReadTimeout, writeTimeout: o.ResponseWriteTimeout,
 		idleTimeout: o.TransferIdleTimeout, now: o.Now,

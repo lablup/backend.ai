@@ -10,6 +10,7 @@ import (
 	"mime"
 	"net/http"
 	"path"
+	"strings"
 
 	"github.com/lablup/backend.ai/internal/api/storageproxy/clientfiles/gen"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -27,6 +28,11 @@ const (
 	rootArchiveName = "archive"
 	archiveSuffix   = ".zip"
 	copyBufferBytes = 32 * 1024
+	// entryIndexBytes is what an entry is counted as in the central directory besides its name.
+	entryIndexBytes = 256
+	// escapedBackslash replaces `\` in a name: an unzip of Windows reads it as a separator, so that
+	// `..\` would leave the folder.
+	escapedBackslash = "%5C"
 	// The permissions of the entries: not those of the files, which hold the data group.
 	entryFileMode = 0o644
 	entryDirMode  = 0o755
@@ -61,7 +67,7 @@ func (h *Handler) DownloadArchive(ctx context.Context, r gen.DownloadArchiveRequ
 		}
 	}
 	keep = true
-	return archive{req: req, tree: tree, paths: paths, maxEntries: h.archiveEntries}, nil
+	return archive{req: req, tree: tree, paths: paths, maxEntries: h.archiveEntries, maxIndex: h.archiveIndex}, nil
 }
 
 func invalidSelection(msg string) error {
@@ -99,6 +105,7 @@ type archive struct {
 	tree       *volume.Tree
 	paths      []string
 	maxEntries int
+	maxIndex   int
 }
 
 // VisitDownloadArchiveResponse writes the zip and closes the tree. A failure after the response
@@ -139,11 +146,14 @@ func (a archive) write(ctx context.Context, w http.ResponseWriter) (err error) {
 			err = out.Close()
 		}
 	}()
-	z := &zipper{ctx: ctx, zip: out, buf: make([]byte, copyBufferBytes), maxEntries: a.maxEntries}
+	z := &zipper{
+		ctx: ctx, zip: out, buf: make([]byte, copyBufferBytes),
+		entries: len(a.paths), maxEntries: a.maxEntries, maxIndex: a.maxIndex,
+	}
 	// An empty write starts the idle deadline again while the walk reads and writes nothing.
 	step := func() { _, _ = w.Write(nil) }
 	for _, p := range a.paths {
-		if err := a.tree.Walk(ctx, volume.WalkInput{Path: p, Visit: z.add, Step: step}); err != nil {
+		if err := a.tree.Walk(ctx, volume.WalkInput{Path: p, Visit: z.add, Read: z.count, Step: step}); err != nil {
 			return err
 		}
 	}
@@ -156,23 +166,37 @@ type zipper struct {
 	ctx context.Context
 	zip *zip.Writer
 	buf []byte
-	// entries counts the added entries. The zip keeps the header of each for its central directory,
-	// so maxEntries bounds the memory, as MaxPathPrefixBytes bounds a name.
+	// entries counts the paths and the names read, which the walk keeps until it takes them, and
+	// index the central directory, which the zip keeps until its end. maxEntries and maxIndex bound
+	// the memory.
 	entries    int
 	maxEntries int
+	index      int
+	maxIndex   int
+}
+
+// count adds the names read from a directory.
+func (z *zipper) count(names int) error {
+	if z.entries += names; z.entries > z.maxEntries {
+		return fmt.Errorf("more than %d entries", z.maxEntries)
+	}
+	return nil
 }
 
 func (z *zipper) add(e volume.WalkEntry) error {
-	if z.entries++; z.entries > z.maxEntries {
-		return fmt.Errorf("%q: more than %d entries", e.Name, z.maxEntries)
+	name := strings.ReplaceAll(e.Name, `\`, escapedBackslash)
+	if e.Dir {
+		name += "/"
 	}
-	if len(e.Name) > vfolder.MaxPathPrefixBytes {
+	if len(name) > vfolder.MaxPathPrefixBytes {
 		return fmt.Errorf("%q: the name of the entry is longer than %d bytes", e.Name, vfolder.MaxPathPrefixBytes)
 	}
-	header := &zip.FileHeader{Name: e.Name, Method: zip.Store, Modified: e.ModTime}
+	if z.index += len(name) + entryIndexBytes; z.index > z.maxIndex {
+		return fmt.Errorf("%q: the central directory is more than %d bytes", e.Name, z.maxIndex)
+	}
+	header := &zip.FileHeader{Name: name, Method: zip.Store, Modified: e.ModTime}
 	mode := fs.FileMode(entryFileMode)
 	if e.Dir {
-		header.Name += "/"
 		mode = fs.ModeDir | entryDirMode
 	}
 	// SetMode marks the entry as made on Unix. Without it an unzip reads the name in the code page of

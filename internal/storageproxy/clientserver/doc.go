@@ -1,7 +1,7 @@
 // Package clientserver is the client listener of the Storage Proxy api (BEP-1100): the strict
-// server of the generated internal/api/storageproxy/clientfiles, which lists, downloads, makes,
-// renames and deletes the files and downloads them as a zip, of one vfolder for the holder of a file token. It serves no path of the
-// Manager worker.
+// server of the generated internal/api/storageproxy/clientfiles, which lists, makes, renames and
+// deletes the files of one vfolder, and downloads one file or a zip of files and directories, for
+// the holder of a file token. It serves no path of the Manager worker.
 //
 // A request carries `Authorization: Bearer <file token>`. The download of a file and of an archive also
 // takes it in the query `token`, for a link that sends no header; a request with both is 400. The query token is removed
@@ -29,14 +29,16 @@
 // The archive (GET /v1/archives) takes one or more paths, at most Options.MaxArchivePaths, and
 // writes a zip of stored entries while volume.Tree.Walk reads them; no whole zip is made in memory
 // or on disk, and the header Range is ignored. The entry names start with the name of their path,
-// and those of the root at the top. Every path is in the path prefix, has a name of its own and is
-// not inside another, and is opened before the response starts. A failure after that (a file that
-// cannot be read, a directory that was replaced, more than Options.MaxArchiveEntries entries, a
-// name of more than 4096 bytes, the end of the request) aborts the connection, so the response has
-// no end and no central directory, and logs the path. An entry that is gone is left out, and a
-// file is stored as it was read up to its size at the open. The zip keeps the header of every
-// entry for its central directory, so the two limits bound the memory. The deadline of the archive
-// is the idle one of the download, and also starts again at every step of the walk.
+// and those of the root at the top; a `\` in a name is stored as `%5C`. Every path is in the path
+// prefix, has a name of its own and is not inside another, and is opened before the response starts.
+// A failure after that (a file that cannot be read, a directory that was replaced, more entries than
+// Options.MaxArchiveEntries, a central directory over Options.MaxArchiveIndexBytes, a name of more
+// than 4096 bytes, the end of the request) aborts the connection, so the response has no end and no
+// central directory, and logs the path. An entry that is gone is left out, and a file is stored as
+// it was read up to its size at the open. The memory holds the names read and not yet written, at
+// most MaxArchiveEntries, and the header of every written entry for the central directory, counted
+// against MaxArchiveIndexBytes. The deadline of the archive is the idle one of the download, and
+// also starts again at every step of the walk.
 //
 // Every response has `Content-Disposition: attachment` (the download adds the file name, RFC 6266), `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox` and
 // `Referrer-Policy: no-referrer`. A request from an allowed origin gets the CORS headers, and a

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path"
+	"slices"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -12,7 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
 
-// walkBatch is how many names of a directory a walk holds at once.
+// walkBatch is how many names of a directory a walk reads at once.
 const walkBatch = 1024
 
 // WalkEntry is a directory or a regular file a walk reached.
@@ -34,7 +35,12 @@ type WalkInput struct {
 	// Visit is called for every entry, a directory before its entries. Its error ends the walk and
 	// is returned as it is.
 	Visit func(WalkEntry) error
-	// Step is called before each step of the walk, also one that visits nothing. Nil does nothing.
+	// Read is called with the number of names of every batch a directory is read in, also of names
+	// the walk leaves out. Its error ends the walk and is returned as it is, which bounds the names
+	// the walk holds. Nil does nothing.
+	Read func(names int) error
+	// Step is called before each step of the walk and after each batch it reads, also when it visits
+	// nothing. Nil does nothing.
 	Step func()
 }
 
@@ -78,9 +84,9 @@ func (t *Tree) CheckSelection(p string) error {
 
 // walk goes depth first through the directory Path with a stack of frames and holds only the
 // deepest Tree.maxOpen of them open, as a recursive deletion does. A closed directory is opened
-// again from its parent, name by name, and each one is checked to be the directory it was. A frame
-// keeps the last name it took, so a directory is read in the order of the bytes of its names and no
-// name is taken twice.
+// again from its parent, name by name, and each one is checked to be the directory it was. A
+// directory is read once, when the walk comes to it, and its frame keeps the names not yet taken in
+// the order of their bytes, so the reads are linear in the names and no name is taken twice.
 type walk struct {
 	t  *Tree
 	in WalkInput
@@ -98,11 +104,9 @@ type walkFrame struct {
 	ino  uint64
 	// dir is nil while the frame is closed.
 	dir *os.File
-	// pending are the names read and not yet taken, after the last name taken, and more reports
-	// that the directory has names after them.
+	// pending are the names not yet taken, once the directory is listed.
 	pending []string
-	after   string
-	more    bool
+	listed  bool
 }
 
 // Close closes the directory of the frame. It does nothing for a closed one.
@@ -115,14 +119,13 @@ func (f *walkFrame) Close() error {
 	return err
 }
 
-// drop closes the directory of the frame i and forgets the names it read.
+// drop closes the directory of the frame i.
 func (w *walk) drop(i int) {
 	f := w.frames[i]
 	if f.dir == nil {
 		return
 	}
 	defer func() { _ = f.Close() }()
-	f.pending, f.more = nil, true
 	w.open--
 }
 
@@ -137,8 +140,8 @@ func (w *walk) Close() error {
 // Walk visits Path and what is below it. No link is followed, and a link or another kind of entry
 // is left out. An entry that is gone, or has become another kind, before it is opened is left out.
 // An entry that cannot be read, a directory that was replaced while the walk was below it and the
-// end of ctx fail the walk. The memory and the open descriptors of a walk do not grow with the
-// size of the tree.
+// end of ctx fail the walk. The open descriptors of a walk do not grow with the size of the tree,
+// and its memory holds at most the names passed to WalkInput.Read.
 func (t *Tree) Walk(ctx context.Context, in WalkInput) error {
 	w := &walk{t: t, in: in, base: t.root}
 	defer func() { _ = w.Close() }()
@@ -203,7 +206,7 @@ func (w *walk) enter(parent *os.File, f *walkFrame) error {
 	if err != nil {
 		return w.skipGone(err, f.path)
 	}
-	f.dir, f.more = dir, true
+	f.dir = dir
 	w.frames = append(w.frames, f)
 	w.open++
 	var st unix.Stat_t
@@ -280,8 +283,8 @@ func (w *walk) step(ctx context.Context) error {
 		return err
 	}
 	f := w.frames[i]
-	if len(f.pending) == 0 && f.more {
-		if err := w.read(ctx, f); err != nil {
+	if !f.listed {
+		if err := w.list(ctx, f); err != nil {
 			return err
 		}
 	}
@@ -291,7 +294,7 @@ func (w *walk) step(ctx context.Context) error {
 		return nil
 	}
 	name := f.pending[0]
-	f.pending, f.after = f.pending[1:], name
+	f.pending = f.pending[1:]
 	entry := name
 	if f.path != "" {
 		entry = f.path + "/" + name
@@ -308,23 +311,32 @@ func (w *walk) step(ctx context.Context) error {
 	return nil
 }
 
-// read reads the next names of the frame through a handle of its own, so each read starts at the
-// beginning of the directory.
-func (w *walk) read(ctx context.Context, f *walkFrame) error {
-	d, err := openDirAt(f.dir, ".")
-	if err != nil {
-		// A directory that was removed has no more names.
-		f.more = false
-		return w.skipGone(err, f.path)
+// list reads all the names of the directory of the frame, whose handle has not been read.
+func (w *walk) list(ctx context.Context, f *walkFrame) error {
+	f.listed = true
+	for {
+		if err := ctx.Err(); err != nil {
+			return fileError(errcode.Read, err)
+		}
+		names, err := f.dir.Readdirnames(walkBatch)
+		if len(names) > 0 && w.in.Read != nil {
+			if err := w.in.Read(len(names)); err != nil {
+				return err
+			}
+		}
+		f.pending = append(f.pending, names...)
+		if w.in.Step != nil {
+			w.in.Step()
+		}
+		if err != nil {
+			slices.Sort(f.pending)
+			// A directory that was removed has no more names.
+			if isEOF(err) {
+				return nil
+			}
+			return w.skipGone(err, f.path)
+		}
 	}
-	defer func() { _ = d.Close() }()
-	names, more, err := pageNames(ctx, d, ListInput{After: f.after, Limit: walkBatch})
-	if err != nil {
-		f.more = false
-		return w.skipGone(err, f.path)
-	}
-	f.pending, f.more = names, more
-	return nil
 }
 
 // file visits the regular file at, which entry names. It opens it here, not with openRegular, to

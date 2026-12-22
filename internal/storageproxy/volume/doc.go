@@ -8,10 +8,11 @@
 // a link and without blocking on a FIFO or a device. A recursive deletion holds a bounded number of
 // descriptors at any depth, stops when its context ends and renames nothing.
 //
-// Tree.Walk visits the directories and regular files of a path for an archive. It takes a directory
-// in the order of the bytes of the names, holds the deepest TreeSpec.MaxOpenDirs directories open
-// and the names of one batch for each of those, and opens a closed directory again as a deletion
-// does, checking that it is the one it was. A link or another kind of entry is left out, and so is
+// Tree.Walk visits the directories and regular files of a path for an archive. It reads each
+// directory once and takes it in the order of the bytes of the names, holds the deepest
+// TreeSpec.MaxOpenDirs directories open, and opens a closed directory again as a deletion does,
+// checking that it is the one it was. It keeps the names not yet taken; WalkInput.Read, which gets
+// the count of every batch read, bounds them. A link or another kind of entry is left out, and so is
 // one that is gone. An entry that cannot be read, a replaced directory, a directory on another file
 // system and the end of the context fail it.
 //
