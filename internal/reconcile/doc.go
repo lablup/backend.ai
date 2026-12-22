@@ -85,13 +85,16 @@
 //     of the store operation with result failure, phase, error code and message, and its
 //     from_state and to_state differ. An error or a panic of Candidates or Current is
 //     logged, not recorded.
-//   - The lease of a type decides which server runs its Machine; it does not fence the writes. The
-//     Machines of a server that lost the lease can run until they stop after the expiry. A
-//     store operation applies a transition once by the lock of the row in the From state.
+//   - The lease of a type decides which server runs its Machine; it does not fence the writes of
+//     a Machine (the report of an execution environment checks the term of its lease,
+//     store/worker/agent). The Machines of a server that lost the lease can run until they stop
+//     after the expiry. A store operation applies a transition once by the lock of the row in
+//     the From state.
 //     A late failure row does not delay a target, since the Backoff uses only a last
 //     failure row whose from_state is the current state.
 //   - Release keeps the row and sets `expires_at = now()` on the condition of the holder
-//     and the term; a row of `leases` is never deleted, so the term only grows.
+//     and the term. The only rows of `leases` that are deleted are the expired leases of the
+//     execution environments that no longer exist, so the term of a lease in use only grows.
 //   - A Machine that uses only the DB runs under the lease named by its entity type, so the
 //     types spread over the servers. A server waits Config.AcquireDelay for each lease it
 //     holds or is acquiring before TryAcquire, so of servers that try at the same time the

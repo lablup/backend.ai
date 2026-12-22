@@ -356,26 +356,6 @@ func (q *Queries) InsertScopeBindings(ctx context.Context, db DBTX, arg InsertSc
 	return err
 }
 
-const presetRoleExists = `-- name: PresetRoleExists :one
-SELECT EXISTS (
-    SELECT 1 FROM roles
-    WHERE role_preset_id = $1 AND scope_type = $2 AND scope_id = $3
-)
-`
-
-type PresetRoleExistsParams struct {
-	RolePresetID *entity.RolePresetID
-	ScopeType    string
-	ScopeID      uuid.UUID
-}
-
-func (q *Queries) PresetRoleExists(ctx context.Context, db DBTX, arg PresetRoleExistsParams) (bool, error) {
-	row := db.QueryRow(ctx, presetRoleExists, arg.RolePresetID, arg.ScopeType, arg.ScopeID)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
 const selectGraphNode = `-- name: SelectGraphNode :one
 SELECT id
 FROM virtual_entities
@@ -392,6 +372,26 @@ func (q *Queries) SelectGraphNode(ctx context.Context, db DBTX, arg SelectGraphN
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const selectPresetRoleExists = `-- name: SelectPresetRoleExists :one
+SELECT EXISTS (
+    SELECT 1 FROM roles
+    WHERE role_preset_id = $1 AND scope_type = $2 AND scope_id = $3
+)
+`
+
+type SelectPresetRoleExistsParams struct {
+	RolePresetID *entity.RolePresetID
+	ScopeType    string
+	ScopeID      uuid.UUID
+}
+
+func (q *Queries) SelectPresetRoleExists(ctx context.Context, db DBTX, arg SelectPresetRoleExistsParams) (bool, error) {
+	row := db.QueryRow(ctx, selectPresetRoleExists, arg.RolePresetID, arg.ScopeType, arg.ScopeID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const selectReachedMembers = `-- name: SelectReachedMembers :many

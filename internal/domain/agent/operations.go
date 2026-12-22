@@ -72,8 +72,8 @@ func PartialBulkPurgeOperation() rbac.BulkOp {
 
 // InstalledImagesOperation is the read of the images of an agent: the READ of the agent. The
 // images themselves are read through the image Ops, which apply the gate of the image read.
-func InstalledImagesOperation() rbac.SingleOp {
-	return rbac.SingleOp{Operation: operation(rbac.PermissionRead, "list_agent_installed_images", errcode.Search)}
+func InstalledImagesOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "list_agent_installed_images", errcode.Search)}
 }
 
 // PurgeImagesOperation is the request to delete images from the disk of an agent. It is decided

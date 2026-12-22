@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -25,6 +26,13 @@ import (
 type credentials struct {
 	mu     sync.Mutex
 	logins map[entity.ContainerRegistryID]containerregistry.Login
+	calls  int
+}
+
+func (c *credentials) called() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.calls
 }
 
 func (c *credentials) set(id entity.ContainerRegistryID, l containerregistry.Login) {
@@ -42,6 +50,7 @@ func (c *credentials) remove(id entity.ContainerRegistryID) {
 func (c *credentials) Login(_ context.Context, id entity.ContainerRegistryID) (containerregistry.Login, bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.calls++
 	l, ok := c.logins[id]
 	return l, ok, nil
 }
@@ -58,6 +67,15 @@ func eventually(t *testing.T, what string, ok func() bool) {
 		}
 		time.Sleep(time.Millisecond)
 	}
+}
+
+// awaitSync waits until a whole sync has run after the call. count is the number of times a sync
+// reached a step it takes once: the second step from now on belongs to a sync that began after the
+// one of the first had ended.
+func awaitSync(t *testing.T, count func() int) {
+	t.Helper()
+	before := count()
+	eventually(t, "a sync runs to its end", func() bool { return count() >= before+2 })
 }
 
 func preparedWith(t *testing.T, creds *credentials) (*env, entity.ContainerRegistryID) {
@@ -107,7 +125,7 @@ func TestTheSyncUpdatesThePullSecretWhenTheCredentialChanged(t *testing.T) {
 func TestTheSyncLeavesAnUnchangedPullSecretAlone(t *testing.T) {
 	creds := &credentials{logins: map[entity.ContainerRegistryID]containerregistry.Login{}}
 	e, _ := preparedWith(t, creds)
-	time.Sleep(20 * syncPeriod)
+	awaitSync(t, creds.called)
 	for _, a := range e.client.Actions() {
 		if v := a.GetVerb(); (v == "update" || v == "delete") && a.GetResource().Resource == "secrets" {
 			t.Fatalf("the sync did a %s of a secret although nothing changed", v)
@@ -147,9 +165,12 @@ func TestTheCacheListsTheSecretsAsMetadataOnly(t *testing.T) {
 }
 
 // failing fails every Login.
-type failing struct{}
+type failing struct{ calls atomic.Int64 }
 
-func (failing) Login(context.Context, entity.ContainerRegistryID) (containerregistry.Login, bool, error) {
+func (f *failing) called() int { return int(f.calls.Load()) }
+
+func (f *failing) Login(context.Context, entity.ContainerRegistryID) (containerregistry.Login, bool, error) {
+	f.calls.Add(1)
 	return containerregistry.Login{}, false, errors.New("the store is down")
 }
 
@@ -157,9 +178,10 @@ func TestTheSyncChangesNothingWhenTheCredentialCannotBeRead(t *testing.T) {
 	creds := &credentials{logins: map[entity.ContainerRegistryID]containerregistry.Login{}}
 	e, registry := preparedWith(t, creds)
 	// the same runtime cannot change its source, so a second runtime reads the same cluster
-	broken := newEnv(t, func(o *kubernetes.Options) { o.Registries, o.PullSecretSyncPeriod = failing{}, syncPeriod }, secretsOf(t, e)...)
+	source := &failing{}
+	broken := newEnv(t, func(o *kubernetes.Options) { o.Registries, o.PullSecretSyncPeriod = source, syncPeriod }, secretsOf(t, e)...)
 	broken.start(t)
-	time.Sleep(20 * syncPeriod)
+	awaitSync(t, source.called)
 	if got := len(mutations(broken)); got != 0 {
 		t.Fatalf("%d secret mutations although Login failed", got)
 	}
@@ -175,7 +197,16 @@ func TestTheSyncMakesNoRequestWithoutRegistries(t *testing.T) {
 		o.Registries, o.PullSecretSyncPeriod, o.DisableNetworkIsolation = nil, syncPeriod, true
 	}, secretsOf(t, e)...)
 	none.start(t)
-	time.Sleep(20 * syncPeriod)
+	// With the network isolation off, each sync lists the NetworkPolicies to delete them.
+	awaitSync(t, func() int {
+		n := 0
+		for _, a := range none.client.Actions() {
+			if a.GetVerb() == "list" && a.GetResource().Resource == "networkpolicies" {
+				n++
+			}
+		}
+		return n
+	})
 	for _, a := range none.client.Actions() {
 		// the get with no resource is the discovery of the PodGroup API
 		if v := a.GetVerb(); v != "list" && v != "watch" && a.GetResource().Resource != "resource" {

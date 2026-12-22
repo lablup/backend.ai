@@ -18,8 +18,8 @@ generated:
   by: claude-code/sonnet-5.5
   at: 2026-12-13
 updated:
-  by: claude-code/sonnet-5.5
-  at: 2026-12-16
+  by: claude-code/sonnet-5.6
+  at: 2026-12-23
 status: draft
 ---
 
@@ -94,8 +94,8 @@ The contract is in `doc.go` and `reconcile.go`. BAI-2199 adds the implementation
 | Run | Every server checks the lease: once at the start, then a third of the TTL after each check ends. It runs `TryAcquire` when it does not hold the lease and `Renew` when it does. Only the server that holds the lease of a type runs the Machine of the type, and the Machine does not receive the lease |
 | `TryAcquire` | `false` means another server holds it; the next check tries again. Its deadline is a third of the TTL |
 | `Renew` | Extends only while the term is unchanged. `false` means the lease was lost, and the Machines stop. An error keeps the lease until it expires. It expires the TTL after the last successful `TryAcquire` or `Renew` was sent. `Renew` is sent with that time as its deadline, and an expired lease is dropped without a `Renew` |
-| `Release` | Does not delete the row; expires it with `expires_at = now()` only when the holder and the term match. Rows of `leases` are never deleted, so the term only grows. It is called when the server stops, after the Machines stop, with a third of the TTL as its deadline. A lost lease is not released |
-| Correctness | The lease keeps servers from doing the same work at the same time. It does not keep the writes correct: the Machines of a server that lost the lease can run until they stop after the expiry, and their writes can commit late. A store operation locks the row with `state = From` and checks the conditions, so it applies a transition once. A late failure row does not delay a target, since the Backoff uses only the last failure row of the phase after the last state change. There is no term check (fencing). Only `store/worker/lease` reads and writes the `leases` table |
+| `Release` | Does not delete the row; expires it with `expires_at = now()` only when the holder and the term match. The only rows of `leases` that are deleted are the expired leases of execution environments that no longer exist (`DeleteRemovedEnvironmentLeases`), so the term of a lease in use only grows. It is called when the server stops, after the Machines stop, with a third of the TTL as its deadline. A lost lease is not released |
+| Correctness | The lease keeps servers from doing the same work at the same time. It does not keep the writes correct: the Machines of a server that lost the lease can run until they stop after the expiry, and their writes can commit late. A store operation locks the row with `state = From` and checks the conditions, so it applies a transition once. A late failure row does not delay a target, since the Backoff uses only the last failure row of the phase after the last state change. The Machines do not check the term (fencing). The one term check is in the report of an execution environment (`ReportFromEnvironment` of `store/worker/agent`), which reads the row of the environment lease `FOR SHARE` and writes only while the holder and the term hold and the lease has not expired. `store/worker/lease` writes the `leases` table, and `store/worker/agent` reads it for that check |
 | Restart | A panic of the code of a Machine (`Current`, `Candidates` and `Apply` of a Step) and of `RecordFailures` is recovered where it is called. When a routine of the Machines returns or panics otherwise, it is cleaned up at once and the next check starts it again under the same lease. A panic in a check is logged and the next check follows. It does not end before the server stops |
 | Notifications | A routine of `store/worker/listen` receives the notifications on a direct connection separate from the pool and sends them on the `Deps.Notifications` channel. The worker app starts it in its own group, and it always runs, whether or not this server holds the lease. Each time it starts to listen, the first time included, it sends a `Connected` notification, and the Reconciler wakes the scan of every Step, since the notifications sent while it did not listen are lost. When the channel closes, the Reconciler scans only on the poll |
 
