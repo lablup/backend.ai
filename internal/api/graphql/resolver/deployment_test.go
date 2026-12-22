@@ -304,3 +304,33 @@ func TestDeploymentRevisionServingFields(t *testing.T) {
 		}
 	}
 }
+
+func TestDeploymentRoutePort(t *testing.T) {
+	ops := newDeploymentFake()
+	h := deploymentHandler(t, ops)
+	chosen := int32(8001)
+	ops.row.RoutePort = &chosen
+	query := `query($id: UUID!) { deployment(id: $id) { routePort } }`
+	out := postDeployment(t, h, query, map[string]any{"id": ops.row.ID.String()})
+	if out["errors"] != nil || out["data"].(map[string]any)["deployment"].(map[string]any)["routePort"] != float64(8001) {
+		t.Fatalf("get = %v", out)
+	}
+	for _, input := range []string{"routePort: 8001", "routePort: null", `name: "x"`} {
+		out = postDeployment(t, h, `mutation($id: UUID!) { updateDeployment(id: $id, input: {`+input+`}) { name } }`,
+			map[string]any{"id": ops.row.ID.String()})
+		if out["errors"] != nil {
+			t.Fatalf("update %s: %v", input, out["errors"])
+		}
+	}
+	if v, ok := ops.updated[0].Input.RoutePort.Get(); !ok || v != 8001 {
+		t.Errorf("chosen = %v %v", v, ok)
+	}
+	if !ops.updated[1].Input.RoutePort.IsNull() || !ops.updated[2].Input.RoutePort.IsOmitted() {
+		t.Errorf("null and left out = %+v %+v", ops.updated[1].Input.RoutePort, ops.updated[2].Input.RoutePort)
+	}
+	out = postDeployment(t, h, `mutation($id: UUID!) { updateDeployment(id: $id, input: {routePort: 70000}) { name } }`,
+		map[string]any{"id": ops.row.ID.String()})
+	if out["errors"] == nil || len(ops.updated) != 3 {
+		t.Errorf("out of range: %v", out)
+	}
+}

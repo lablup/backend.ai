@@ -267,3 +267,38 @@ func TestAddRevisionTakesAndAnswersThePorts(t *testing.T) {
 		t.Fatalf("revision = %v", got)
 	}
 }
+
+func TestRoutePort(t *testing.T) {
+	srv, ops := newServer(t)
+	url := srv.URL + "/api/v2/deployments/" + ops.row.ID.String()
+	chosen := int32(8001)
+	ops.row.RoutePort = &chosen
+	if status, got := do(t, http.MethodGet, url, nil); status != http.StatusOK || got["route_port"] != float64(8001) {
+		t.Fatalf("get = %d %v", status, got)
+	}
+	ops.row.RoutePort = nil
+	if status, got := do(t, http.MethodGet, url, nil); status != http.StatusOK || got["route_port"] != nil {
+		t.Fatalf("get with none chosen = %d %v", status, got)
+	}
+	for _, body := range []map[string]any{{"route_port": 8001}, {"route_port": nil}, {"name": "x"}} {
+		if status, got := do(t, http.MethodPatch, url, body); status != http.StatusOK {
+			t.Fatalf("update %v = %d %v", body, status, got)
+		}
+	}
+	if v, ok := ops.updated[0].Input.RoutePort.Get(); !ok || v != 8001 {
+		t.Errorf("chosen = %v %v", v, ok)
+	}
+	if !ops.updated[1].Input.RoutePort.IsNull() || !ops.updated[2].Input.RoutePort.IsOmitted() {
+		t.Errorf("null and left out = %+v %+v", ops.updated[1].Input.RoutePort, ops.updated[2].Input.RoutePort)
+	}
+	if status, _ := do(t, http.MethodPatch, url, map[string]any{"route_port": 70000}); status != http.StatusBadRequest {
+		t.Errorf("out of range = %d, want 400", status)
+	}
+	status, got := do(t, http.MethodPost, srv.URL+"/api/v2/deployments", map[string]any{
+		"project_id": uuid.Must(uuid.NewV7()), "resource_group_id": uuid.Must(uuid.NewV7()), "name": "web", "route_port": 8000,
+		"initial_revision": map[string]any{"image_id": uuid.Must(uuid.NewV7())},
+	})
+	if status != http.StatusCreated || ops.created[0].RoutePort == nil || *ops.created[0].RoutePort != 8000 {
+		t.Fatalf("create = %d %v", status, got)
+	}
+}
