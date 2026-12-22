@@ -518,6 +518,42 @@ func TestANewTargetGivesTheTrafficBackToThePrimaryGroup(t *testing.T) {
 	}
 }
 
+// A rolling deployment can start before the scaling fills the raised count of the current
+// revision: the counts then ask for more current replicas than there are, and a deploying group
+// makes none.
+func TestARolloutThatStartsBeforeAScaleOutFinishesWithTheNewCount(t *testing.T) {
+	h := newHarness(t)
+	d := h.newDeployed(deployment.StrategyRolling, `{}`, 1)
+	next := h.activate(d.id, 2, deployment.StrategyRolling, `{}`)
+	h.exec(`UPDATE deployments SET replica_count = 2 WHERE id = $1`, d.id)
+	h.exec(`UPDATE replica_groups SET desired_current_replica_count = 2 WHERE id = $1`, d.group)
+	h.settle(true, func() bool { return h.depState(d.id) == "ready" })
+	h.wantOnly(d.id, next, 2)
+}
+
+func TestARolloutFinishesWhenAReplicaOfTheCurrentRevisionIsLost(t *testing.T) {
+	h := newHarness(t)
+	d := h.newDeployed(deployment.StrategyRolling, `{}`, 3)
+	next := h.activate(d.id, 2, deployment.StrategyRolling, `{}`)
+	h.settle(false, func() bool {
+		return h.count(`SELECT count(*) FROM replicas WHERE revision_id = $1 AND state = 'creating'`, next) > 0
+	})
+	h.exec(`UPDATE replicas SET state = 'terminated', traffic = 'inactive' WHERE id = (SELECT id FROM replicas WHERE revision_id = $1 AND state = 'running' LIMIT 1)`, d.current)
+	h.settle(true, func() bool { return h.depState(d.id) == "ready" })
+	h.wantOnly(d.id, next, 3)
+}
+
+// wantOnly checks that the deployment has n running replicas, all of the revision.
+func (h *harness) wantOnly(dep, revision uuid.UUID, n int) {
+	h.t.Helper()
+	if got := h.count(`SELECT count(*) FROM replicas WHERE deployment_id = $1 AND revision_id = $2 AND state = 'running' AND traffic = 'active'`, dep, revision); got != n {
+		h.t.Fatalf("replicas of the new revision that serve = %d, want %d", got, n)
+	}
+	if got := h.count(`SELECT count(*) FROM replicas WHERE deployment_id = $1 AND revision_id <> $2 AND state IN ('creating', 'running')`, dep, revision); got != 0 {
+		h.t.Fatalf("%d replicas of another revision remain", got)
+	}
+}
+
 func TestReactivatingTheCurrentRevisionWhileDeployingFillsTheCurrentSide(t *testing.T) {
 	h := newHarness(t)
 	d := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
