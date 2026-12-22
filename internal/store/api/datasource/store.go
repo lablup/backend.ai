@@ -124,7 +124,25 @@ func (s *Store) Default(ctx context.Context, signal datasource.Signal) (datasour
 	if len(rows) == 0 {
 		return datasource.Connection{}, false, nil
 	}
-	r := rows[0]
+	return s.connection(ctx, rows[0])
+}
+
+// Connection returns the data source of id with its secret, and false when there is none. A secret
+// that cannot be read is a *datasource.SecretError with true. It asks no gate: the caller decided
+// what it queries.
+func (s *Store) Connection(ctx context.Context, id datasourceentity.DataSourceID) (datasource.Connection, bool, error) {
+	rows, err := pipeline.ReadPublic(ctx, s.env, readConnection{s: s, id: id})
+	if err != nil {
+		return datasource.Connection{}, false, err
+	}
+	if len(rows) == 0 {
+		return datasource.Connection{}, false, nil
+	}
+	return s.connection(ctx, sqlgen.GetDefaultDataSourceRow(rows[0]))
+}
+
+// connection decrypts the secret of a row.
+func (s *Store) connection(ctx context.Context, r sqlgen.GetDefaultDataSourceRow) (datasource.Connection, bool, error) {
 	conn := datasource.Connection{ID: r.ID, Name: r.Name, Kind: r.Kind, Config: r.Config}
 	if r.Secret.Valid {
 		plain, err := s.secret.Decrypt(ctx, r.Secret.String)
@@ -152,6 +170,28 @@ func (readDefault) ReadTarget() db.ReadTarget { return db.ReadPrimary }
 
 func (r readDefault) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) ([]sqlgen.GetDefaultDataSourceRow, error) {
 	rows, err := r.s.q.GetDefaultDataSource(ctx, tx, string(r.signal))
+	if err != nil {
+		return nil, db.TranslateError(err, datasourceentity.Kind{}.Type(), errcode.Read)
+	}
+	return rows, nil
+}
+
+// readConnection is the read of Connection, on the primary like readDefault.
+type readConnection struct {
+	s  *Store
+	id datasourceentity.DataSourceID
+}
+
+func (readConnection) Operation() rbac.Operation {
+	return rbac.Operation{
+		EntityType: datasourceentity.Kind{}.Type(), Permission: rbac.PermissionRead, ActionName: "read_data_source_connection", CodeOperation: errcode.Read,
+	}
+}
+
+func (readConnection) ReadTarget() db.ReadTarget { return db.ReadPrimary }
+
+func (r readConnection) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) ([]sqlgen.GetDataSourceConnectionRow, error) {
+	rows, err := r.s.q.GetDataSourceConnection(ctx, tx, r.id)
 	if err != nil {
 		return nil, db.TranslateError(err, datasourceentity.Kind{}.Type(), errcode.Read)
 	}

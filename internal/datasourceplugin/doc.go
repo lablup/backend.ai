@@ -12,10 +12,13 @@
 //     is also a MetricSource.
 //   - DefaultMetrics queries the default metric data source: it reads the row on each query, so a
 //     changed address applies without a restart. A query answers in the types of domain/metric.
+//   - Metrics queries a data source a caller chose with MetricSource.Query, which applies the
+//     limits of a metric.Query and answers in the errors of domain/metric.
 //   - EnsureDefault creates the default data source of the start-up.
 //   - Kinds checks a write of a data source of the API against its plugin and names the field at
 //     fault (datasource.Kinds). The tests build one with datasourceplugintest.
 //
-// The errors of a query are those of domain/metricpreset (StoreDownError and its constructors).
+// The errors of Instant and Range are those of domain/metricpreset (StoreDownError and its
+// constructors), and those of Query are those of domain/metric.
 // The subpackage prometheus is the plugin of a store with the Prometheus query API.
 package datasourceplugin
