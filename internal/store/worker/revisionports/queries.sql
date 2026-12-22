@@ -1,0 +1,40 @@
+-- name: ListPortlessRevisions :many
+-- The model revisions with no port after @after, in the order of their ids.
+SELECT v.id, v.model_definition, v.model_definition_override, r.default_model_definition, r.reads_vfolder_config_files
+FROM deployment_revisions v
+JOIN runtime_variants r ON r.id = v.runtime_variant_id
+WHERE v.id > @after::uuid
+    AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id)
+ORDER BY v.id
+LIMIT @lim;
+
+-- name: LockRevision :many
+SELECT v.deployment_id
+FROM deployment_revisions v
+WHERE v.id = @id
+FOR NO KEY UPDATE;
+
+-- name: RevisionHasPorts :one
+SELECT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = @revision_id) AS found;
+
+-- name: InsertPort :exec
+INSERT INTO deployment_revision_ports (deployment_revision_id, position, port, protocol)
+VALUES (@revision_id, @position, @port, @protocol);
+
+-- name: SetHealthCheck :exec
+-- A health check the revision holds already stays.
+UPDATE deployment_revisions
+SET health_check_port = @health_check_port::int,
+    health_check_path = @health_check_path::varchar,
+    health_check_interval = @health_check_interval::float8,
+    health_check_max_retries = @health_check_max_retries::int,
+    health_check_initial_delay = @health_check_initial_delay::float8,
+    health_check_max_wait_time = @health_check_max_wait_time::float8,
+    health_check_expected_status_code = @health_check_expected_status_code::int
+WHERE id = @id AND health_check_port IS NULL;
+
+-- name: MarkRouteChanged :exec
+-- The route of the deployment is put again with the ports just filled.
+UPDATE deployments
+SET route_changed_at = now()
+WHERE id = @id;

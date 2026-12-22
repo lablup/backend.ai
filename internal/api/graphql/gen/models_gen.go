@@ -3964,6 +3964,8 @@ type CreateDeploymentInput struct {
 	Tags []string `json:"tags,omitempty"`
 	// Whether the deployment is open to the public.
 	OpenToPublic *bool `json:"openToPublic,omitempty"`
+	// The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision.
+	RoutePort *int `json:"routePort,omitempty" validate:"omitnil,min=1,max=65535"`
 	// Number of replicas, 0 or more.
 	ReplicaCount *int `json:"replicaCount,omitempty" validate:"omitnil,min=0"`
 	// Deployment strategy, a name `deploymentStrategies` returns.
@@ -4402,6 +4404,8 @@ type CreateRuntimeVariantInput struct {
 	Name string `json:"name" validate:"min=1,max=128"`
 	// Description.
 	Description *string `json:"description,omitempty"`
+	// Where the metrics of a replica of this runtime are read. `null` for none.
+	MetricsEndpoint *RuntimeVariantMetricsEndpointInput `json:"metricsEndpoint,omitempty"`
 }
 
 // Added in 27.01.0. Input for creating a runtime variant preset. The rank is not an input: it is the largest rank of the runtime variant plus 100.
@@ -4934,6 +4938,8 @@ type Deployment struct {
 	DesiredReplicaCount *int `json:"desiredReplicaCount,omitempty"`
 	// Whether the deployment is open to the public.
 	OpenToPublic bool `json:"openToPublic"`
+	// The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision.
+	RoutePort *int `json:"routePort,omitempty"`
 	// The entity that owns the deployment. `null` for a deployment nothing owns. Read only.
 	ManagedBy *DeploymentManager `json:"managedBy,omitempty"`
 	// URL of the deployment. It is set after the route is recorded.
@@ -12702,6 +12708,8 @@ type RuntimeVariant struct {
 	ReadsVfolderConfigFiles bool `json:"readsVfolderConfigFiles"`
 	// The model definition the runtime variant starts from. Read only.
 	DefaultModelDefinition any `json:"defaultModelDefinition"`
+	// Where the metrics of a replica of this runtime are read. `null` for none.
+	MetricsEndpoint *RuntimeVariantMetricsEndpoint `json:"metricsEndpoint,omitempty"`
 	// Time the runtime variant was created.
 	CreatedAt time.Time `json:"createdAt"`
 	// Time the runtime variant was last updated.
@@ -12727,6 +12735,22 @@ type RuntimeVariantFilter struct {
 	ReadsVfolderConfigFiles *bool           `json:"readsVfolderConfigFiles,omitempty"`
 	CreatedAt               *DateTimeFilter `json:"createdAt,omitempty"`
 	UpdatedAt               *DateTimeFilter `json:"updatedAt,omitempty"`
+}
+
+// Added in 27.01.0. Where the metrics of a replica of a runtime variant are read.
+type RuntimeVariantMetricsEndpoint struct {
+	// Port of the metrics.
+	Port int `json:"port"`
+	// Path of the metrics.
+	Path string `json:"path"`
+}
+
+// Added in 27.01.0. Where the metrics of a replica of a runtime variant are read.
+type RuntimeVariantMetricsEndpointInput struct {
+	// Port of the metrics.
+	Port int `json:"port" validate:"min=1,max=65535"`
+	// Path of the metrics, 1 to 1024 characters.
+	Path string `json:"path" validate:"min=1,max=1024"`
 }
 
 // Added in 27.01.0. Order of the runtime variant search. Set exactly one field. In a list of these, the list order is the priority.
@@ -16082,6 +16106,8 @@ type UpdateDeploymentInput struct {
 	Tags []string `json:"tags,omitempty"`
 	// Whether the deployment is open to the public.
 	OpenToPublic *bool `json:"openToPublic,omitempty"`
+	// The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision.
+	RoutePort graphql.Omittable[*int] `json:"routePort,omitempty" validate:"omitnil,min=1,max=65535"`
 	// Number of replicas, 0 or more.
 	ReplicaCount *int `json:"replicaCount,omitempty" validate:"omitnil,min=0"`
 	// Deployment strategy.
@@ -16520,6 +16546,8 @@ type UpdateRuntimeVariantInput struct {
 	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=128"`
 	// Description.
 	Description graphql.Omittable[*string] `json:"description,omitempty"`
+	// Where the metrics of a replica of this runtime are read. `null` for none.
+	MetricsEndpoint graphql.Omittable[*RuntimeVariantMetricsEndpointInput] `json:"metricsEndpoint,omitempty"`
 }
 
 // Added in 27.01.0. Input for updating a runtime variant preset. A field left out stays as it is and a field sent as `null` is cleared where the field allows it. The runtime variant cannot change.

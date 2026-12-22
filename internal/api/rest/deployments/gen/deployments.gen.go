@@ -756,6 +756,9 @@ type CreateDeploymentInput struct {
 	// RevisionHistoryLimit Number of revisions to keep, 1 or more.
 	RevisionHistoryLimit *int `json:"revision_history_limit,omitempty" validate:"omitnil,min=1"`
 
+	// RoutePort The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision.
+	RoutePort *int `json:"route_port,omitempty" validate:"omitnil,min=1,max=65535"`
+
 	// Strategy Deployment strategy, a name `deploymentStrategies` returns.
 	Strategy *string `json:"strategy,omitempty" validate:"omitnil,min=1,max=64"`
 
@@ -848,6 +851,9 @@ type Deployment struct {
 
 	// RevisionHistoryLimit Number of revisions to keep.
 	RevisionHistoryLimit int `json:"revision_history_limit"`
+
+	// RoutePort The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision.
+	RoutePort *int `json:"route_port"`
 
 	// State The state of a deployment: `PENDING`, `DEPLOYING`, `ROLLING_BACK`, `READY`, `TERMINATING` or `TERMINATED`. Read only.
 	State DeploymentState `json:"state"`
@@ -2595,6 +2601,9 @@ type UpdateDeploymentInput struct {
 
 	// RevisionHistoryLimit Number of revisions to keep, 1 or more.
 	RevisionHistoryLimit *int `json:"revision_history_limit,omitempty" validate:"omitnil,min=1"`
+
+	// RoutePort The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision.
+	RoutePort patch.Value[int] `json:"route_port,omitzero" validate:"omitnil,min=1,max=65535"`
 
 	// Strategy Deployment strategy.
 	Strategy *string `json:"strategy,omitempty" validate:"omitnil,min=1,max=64"`

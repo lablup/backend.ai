@@ -874,6 +874,7 @@ type ComplexityRoot struct {
 		ResourceGroupID         func(childComplexity int) int
 		RevisionHistoryLimit    func(childComplexity int) int
 		Revisions               func(childComplexity int, filter *DeploymentRevisionFilter, orderBy []*DeploymentRevisionOrderBy, limit *int, offset *int) int
+		RoutePort               func(childComplexity int) int
 		Sessions                func(childComplexity int, filter *SessionFilter, orderBy []*SessionOrderBy, limit *int, offset *int) int
 		State                   func(childComplexity int) int
 		Strategy                func(childComplexity int) int
@@ -3879,10 +3880,16 @@ type ComplexityRoot struct {
 		EntityID                  func(childComplexity int) int
 		EntityLabels              func(childComplexity int, filter *EntityLabelFilter, orderBy []*EntityLabelOrderBy, limit *int, offset *int) int
 		ID                        func(childComplexity int) int
+		MetricsEndpoint           func(childComplexity int) int
 		Name                      func(childComplexity int) int
 		Presets                   func(childComplexity int, filter *RuntimeVariantPresetFilter, orderBy []*RuntimeVariantPresetOrderBy, limit *int, offset *int) int
 		ReadsVfolderConfigFiles   func(childComplexity int) int
 		UpdatedAt                 func(childComplexity int) int
+	}
+
+	RuntimeVariantMetricsEndpoint struct {
+		Path func(childComplexity int) int
+		Port func(childComplexity int) int
 	}
 
 	RuntimeVariantPage struct {
@@ -8023,6 +8030,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Deployment.Revisions(childComplexity, args["filter"].(*DeploymentRevisionFilter), args["orderBy"].([]*DeploymentRevisionOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "Deployment.routePort":
+		if e.ComplexityRoot.Deployment.RoutePort == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Deployment.RoutePort(childComplexity), true
 	case "Deployment.sessions":
 		if e.ComplexityRoot.Deployment.Sessions == nil {
 			break
@@ -24407,6 +24420,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.RuntimeVariant.ID(childComplexity), true
+	case "RuntimeVariant.metricsEndpoint":
+		if e.ComplexityRoot.RuntimeVariant.MetricsEndpoint == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RuntimeVariant.MetricsEndpoint(childComplexity), true
 	case "RuntimeVariant.name":
 		if e.ComplexityRoot.RuntimeVariant.Name == nil {
 			break
@@ -24436,6 +24455,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.RuntimeVariant.UpdatedAt(childComplexity), true
+
+	case "RuntimeVariantMetricsEndpoint.path":
+		if e.ComplexityRoot.RuntimeVariantMetricsEndpoint.Path == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RuntimeVariantMetricsEndpoint.Path(childComplexity), true
+	case "RuntimeVariantMetricsEndpoint.port":
+		if e.ComplexityRoot.RuntimeVariantMetricsEndpoint.Port == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RuntimeVariantMetricsEndpoint.Port(childComplexity), true
 
 	case "RuntimeVariantPage.items":
 		if e.ComplexityRoot.RuntimeVariantPage.Items == nil {
@@ -29292,6 +29324,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("RoleUserRelationFilter", ec.unmarshalInputRoleUserRelationFilter),
 			graphql.NewInputUnmarshaler("RoleUserScope", ec.unmarshalInputRoleUserScope),
 			graphql.NewInputUnmarshaler("RuntimeVariantFilter", ec.unmarshalInputRuntimeVariantFilter),
+			graphql.NewInputUnmarshaler("RuntimeVariantMetricsEndpointInput", ec.unmarshalInputRuntimeVariantMetricsEndpointInput),
 			graphql.NewInputUnmarshaler("RuntimeVariantOrderBy", ec.unmarshalInputRuntimeVariantOrderBy),
 			graphql.NewInputUnmarshaler("RuntimeVariantPresetFilter", ec.unmarshalInputRuntimeVariantPresetFilter),
 			graphql.NewInputUnmarshaler("RuntimeVariantPresetOrderBy", ec.unmarshalInputRuntimeVariantPresetOrderBy),
@@ -36236,6 +36269,10 @@ type Deployment implements Node {
   """
   openToPublic: Boolean!
   """
+  The port the route opens, one of the ports of the active revision. ` + "`" + `null` + "`" + ` chooses none, and each replica takes the first port of its revision.
+  """
+  routePort: Int
+  """
   The entity that owns the deployment. ` + "`" + `null` + "`" + ` for a deployment nothing owns. Read only.
   """
   managedBy: DeploymentManager
@@ -37182,6 +37219,10 @@ input CreateDeploymentInput {
   """
   openToPublic: Boolean = null
   """
+  The port the route opens, one of the ports of the active revision. ` + "`" + `null` + "`" + ` chooses none, and each replica takes the first port of its revision.
+  """
+  routePort: Int = null @goTag(key: "validate", value: "omitnil,min=1,max=65535")
+  """
   Number of replicas, 0 or more.
   """
   replicaCount: Int = null @goTag(key: "validate", value: "omitnil,min=0")
@@ -37223,6 +37264,10 @@ input UpdateDeploymentInput {
   Whether the deployment is open to the public.
   """
   openToPublic: Boolean = null
+  """
+  The port the route opens, one of the ports of the active revision. ` + "`" + `null` + "`" + ` chooses none, and each replica takes the first port of its revision.
+  """
+  routePort: Int = null @goTag(key: "validate", value: "omitnil,min=1,max=65535") @goField(omittable: true)
   """
   Number of replicas, 0 or more.
   """
@@ -53858,6 +53903,34 @@ input PresetValueTypeEnumFilter {
 }
 
 """
+Added in 27.01.0. Where the metrics of a replica of a runtime variant are read.
+"""
+type RuntimeVariantMetricsEndpoint {
+  """
+  Port of the metrics.
+  """
+  port: Int!
+  """
+  Path of the metrics.
+  """
+  path: String!
+}
+
+"""
+Added in 27.01.0. Where the metrics of a replica of a runtime variant are read.
+"""
+input RuntimeVariantMetricsEndpointInput {
+  """
+  Port of the metrics.
+  """
+  port: Int! @goTag(key: "validate", value: "min=1,max=65535")
+  """
+  Path of the metrics, 1 to 1024 characters.
+  """
+  path: String! @goTag(key: "validate", value: "min=1,max=1024")
+}
+
+"""
 Added in 27.01.0. A serving runtime, such as vllm or sglang, that a deployment revision runs on.
 """
 type RuntimeVariant implements Node {
@@ -53885,6 +53958,10 @@ type RuntimeVariant implements Node {
   The model definition the runtime variant starts from. Read only.
   """
   defaultModelDefinition: JSON!
+  """
+  Where the metrics of a replica of this runtime are read. ` + "`" + `null` + "`" + ` for none.
+  """
+  metricsEndpoint: RuntimeVariantMetricsEndpoint
   """
   Time the runtime variant was created.
   """
@@ -54008,6 +54085,10 @@ input CreateRuntimeVariantInput {
   Description.
   """
   description: String = null
+  """
+  Where the metrics of a replica of this runtime are read. ` + "`" + `null` + "`" + ` for none.
+  """
+  metricsEndpoint: RuntimeVariantMetricsEndpointInput = null
 }
 
 """
@@ -54022,6 +54103,10 @@ input UpdateRuntimeVariantInput {
   Description.
   """
   description: String = null @goField(omittable: true)
+  """
+  Where the metrics of a replica of this runtime are read. ` + "`" + `null` + "`" + ` for none.
+  """
+  metricsEndpoint: RuntimeVariantMetricsEndpointInput = null @goField(omittable: true)
 }
 
 """
@@ -64601,6 +64686,8 @@ func (ec *executionContext) childFields_Deployment(ctx context.Context, field gr
 		return ec.fieldContext_Deployment_desiredReplicaCount(ctx, field)
 	case "openToPublic":
 		return ec.fieldContext_Deployment_openToPublic(ctx, field)
+	case "routePort":
+		return ec.fieldContext_Deployment_routePort(ctx, field)
 	case "managedBy":
 		return ec.fieldContext_Deployment_managedBy(ctx, field)
 	case "url":
@@ -69203,6 +69290,8 @@ func (ec *executionContext) childFields_RuntimeVariant(ctx context.Context, fiel
 		return ec.fieldContext_RuntimeVariant_readsVfolderConfigFiles(ctx, field)
 	case "defaultModelDefinition":
 		return ec.fieldContext_RuntimeVariant_defaultModelDefinition(ctx, field)
+	case "metricsEndpoint":
+		return ec.fieldContext_RuntimeVariant_metricsEndpoint(ctx, field)
 	case "createdAt":
 		return ec.fieldContext_RuntimeVariant_createdAt(ctx, field)
 	case "updatedAt":
@@ -69215,6 +69304,16 @@ func (ec *executionContext) childFields_RuntimeVariant(ctx context.Context, fiel
 		return ec.fieldContext_RuntimeVariant_entityLabels(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type RuntimeVariant", field.Name)
+}
+
+func (ec *executionContext) childFields_RuntimeVariantMetricsEndpoint(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "port":
+		return ec.fieldContext_RuntimeVariantMetricsEndpoint_port(ctx, field)
+	case "path":
+		return ec.fieldContext_RuntimeVariantMetricsEndpoint_path(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type RuntimeVariantMetricsEndpoint", field.Name)
 }
 
 func (ec *executionContext) childFields_RuntimeVariantPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

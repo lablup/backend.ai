@@ -776,6 +776,29 @@ func (ec *executionContext) fieldContext_Deployment_openToPublic(_ context.Conte
 	return graphql.NewScalarFieldContext("Deployment", field, false, false, "Boolean")
 }
 
+func (ec *executionContext) _Deployment_routePort(ctx context.Context, field graphql.CollectedField, obj *Deployment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Deployment_routePort(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RoutePort, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *int) graphql.Marshaler {
+			return ec.marshalOInt2ᚖint(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Deployment_routePort(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Deployment", field, false, false, "Int")
+}
+
 func (ec *executionContext) _Deployment_managedBy(ctx context.Context, field graphql.CollectedField, obj *Deployment) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -3604,7 +3627,7 @@ func (ec *executionContext) unmarshalInputCreateDeploymentInput(ctx context.Cont
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"projectId", "resourceGroupId", "name", "tags", "openToPublic", "replicaCount", "strategy", "strategySettings", "revisionHistoryLimit", "agentIds", "initialRevision"}
+	fieldsInOrder := [...]string{"projectId", "resourceGroupId", "name", "tags", "openToPublic", "routePort", "replicaCount", "strategy", "strategySettings", "revisionHistoryLimit", "agentIds", "initialRevision"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -3646,6 +3669,13 @@ func (ec *executionContext) unmarshalInputCreateDeploymentInput(ctx context.Cont
 				return it, err
 			}
 			it.OpenToPublic = data
+		case "routePort":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("routePort"))
+			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.RoutePort = data
 		case "replicaCount":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("replicaCount"))
 			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
@@ -5411,7 +5441,7 @@ func (ec *executionContext) unmarshalInputUpdateDeploymentInput(ctx context.Cont
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "tags", "openToPublic", "replicaCount", "strategy", "strategySettings", "revisionHistoryLimit", "deployingTimeoutSeconds", "agentSelectionPolicy"}
+	fieldsInOrder := [...]string{"name", "tags", "openToPublic", "routePort", "replicaCount", "strategy", "strategySettings", "revisionHistoryLimit", "deployingTimeoutSeconds", "agentSelectionPolicy"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -5439,6 +5469,13 @@ func (ec *executionContext) unmarshalInputUpdateDeploymentInput(ctx context.Cont
 				return it, err
 			}
 			it.OpenToPublic = data
+		case "routePort":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("routePort"))
+			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.RoutePort = graphql.OmittableOf(data)
 		case "replicaCount":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("replicaCount"))
 			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
@@ -5643,6 +5680,11 @@ func (ec *executionContext) _Deployment(ctx context.Context, sel ast.SelectionSe
 		case "openToPublic":
 			out.Values[i] = ec._Deployment_openToPublic(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "routePort":
+			out.Values[i] = ec._Deployment_routePort(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "managedBy":

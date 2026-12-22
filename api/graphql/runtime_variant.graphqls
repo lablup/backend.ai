@@ -50,6 +50,34 @@ input PresetValueTypeEnumFilter {
 }
 
 """
+Added in 27.01.0. Where the metrics of a replica of a runtime variant are read.
+"""
+type RuntimeVariantMetricsEndpoint {
+  """
+  Port of the metrics.
+  """
+  port: Int!
+  """
+  Path of the metrics.
+  """
+  path: String!
+}
+
+"""
+Added in 27.01.0. Where the metrics of a replica of a runtime variant are read.
+"""
+input RuntimeVariantMetricsEndpointInput {
+  """
+  Port of the metrics.
+  """
+  port: Int! @goTag(key: "validate", value: "min=1,max=65535")
+  """
+  Path of the metrics, 1 to 1024 characters.
+  """
+  path: String! @goTag(key: "validate", value: "min=1,max=1024")
+}
+
+"""
 Added in 27.01.0. A serving runtime, such as vllm or sglang, that a deployment revision runs on.
 """
 type RuntimeVariant implements Node {
@@ -77,6 +105,10 @@ type RuntimeVariant implements Node {
   The model definition the runtime variant starts from. Read only.
   """
   defaultModelDefinition: JSON!
+  """
+  Where the metrics of a replica of this runtime are read. `null` for none.
+  """
+  metricsEndpoint: RuntimeVariantMetricsEndpoint
   """
   Time the runtime variant was created.
   """
@@ -200,6 +232,10 @@ input CreateRuntimeVariantInput {
   Description.
   """
   description: String = null
+  """
+  Where the metrics of a replica of this runtime are read. `null` for none.
+  """
+  metricsEndpoint: RuntimeVariantMetricsEndpointInput = null
 }
 
 """
@@ -214,6 +250,10 @@ input UpdateRuntimeVariantInput {
   Description.
   """
   description: String = null @goField(omittable: true)
+  """
+  Where the metrics of a replica of this runtime are read. `null` for none.
+  """
+  metricsEndpoint: RuntimeVariantMetricsEndpointInput = null @goField(omittable: true)
 }
 
 """

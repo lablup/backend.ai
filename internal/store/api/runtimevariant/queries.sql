@@ -1,16 +1,16 @@
 -- name: CreateRuntimeVariant :one
 -- The model definition starts empty and the worker does not read the model folder: no call changes them.
-INSERT INTO runtime_variants (name, description, reads_vfolder_config_files, default_model_definition)
-VALUES (@name, sqlc.narg(description), false, '{}'::jsonb)
-RETURNING id, name, description, reads_vfolder_config_files, default_model_definition, created_at, updated_at;
+INSERT INTO runtime_variants (name, description, reads_vfolder_config_files, default_model_definition, metrics_port, metrics_path)
+VALUES (@name, sqlc.narg(description), false, '{}'::jsonb, sqlc.narg(metrics_port), sqlc.narg(metrics_path))
+RETURNING id, name, description, reads_vfolder_config_files, default_model_definition, created_at, updated_at, metrics_port, metrics_path;
 
 -- name: GetRuntimeVariant :one
-SELECT id, name, description, reads_vfolder_config_files, default_model_definition, created_at, updated_at
+SELECT id, name, description, reads_vfolder_config_files, default_model_definition, created_at, updated_at, metrics_port, metrics_path
 FROM runtime_variants
 WHERE id = @id;
 
 -- name: LockRuntimeVariant :one
-SELECT id, name, description, reads_vfolder_config_files, default_model_definition, created_at, updated_at
+SELECT id, name, description, reads_vfolder_config_files, default_model_definition, created_at, updated_at, metrics_port, metrics_path
 FROM runtime_variants
 WHERE id = @id
 FOR UPDATE;
@@ -22,9 +22,11 @@ SET name = COALESCE(sqlc.narg(name)::varchar, name),
         WHEN @clear_description::boolean THEN NULL
         ELSE COALESCE(sqlc.narg(description)::text, description)
     END,
+    metrics_port = CASE WHEN @clear_metrics_endpoint::boolean THEN NULL ELSE COALESCE(sqlc.narg(metrics_port)::int, metrics_port) END,
+    metrics_path = CASE WHEN @clear_metrics_endpoint::boolean THEN NULL ELSE COALESCE(sqlc.narg(metrics_path)::varchar, metrics_path) END,
     updated_at = now()
 WHERE id = @id
-RETURNING id, name, description, reads_vfolder_config_files, default_model_definition, created_at, updated_at;
+RETURNING id, name, description, reads_vfolder_config_files, default_model_definition, created_at, updated_at, metrics_port, metrics_path;
 
 -- name: RuntimeVariantUsedByRevision :one
 SELECT EXISTS (SELECT 1 FROM deployment_revisions WHERE runtime_variant_id = @id);

@@ -8469,6 +8469,11 @@ components:
           description: Number of revisions to keep, 1 or more.
           minimum: 1
           type: integer
+        route_port:
+          description: The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision.
+          maximum: 65535
+          minimum: 1
+          type: integer
         strategy:
           description: Deployment strategy, a name `deploymentStrategies` returns.
           maxLength: 64
@@ -9327,6 +9332,9 @@ components:
         description:
           description: Description.
           type: string
+        metrics_endpoint:
+          $ref: '#/components/schemas/RuntimeVariantMetricsEndpointInput'
+          description: Where the metrics of a replica of this runtime are read. `null` for none.
         name:
           description: Name. 1 to 128 characters, unique.
           maxLength: 128
@@ -10400,6 +10408,10 @@ components:
           type: string
         revision_history_limit:
           description: Number of revisions to keep.
+          type: integer
+        route_port:
+          description: The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision.
+          nullable: true
           type: integer
         state:
           $ref: '#/components/schemas/DeploymentState'
@@ -25454,6 +25466,11 @@ components:
           description: UUID of the runtime variant.
           format: uuid
           type: string
+        metrics_endpoint:
+          allOf:
+            - $ref: '#/components/schemas/RuntimeVariantMetricsEndpoint'
+          description: Where the metrics of a replica of this runtime are read. `null` for none.
+          nullable: true
         name:
           description: Name of the runtime variant, unique.
           type: string
@@ -25487,6 +25504,36 @@ components:
           type: boolean
         updated_at:
           $ref: '#/components/schemas/DateTimeFilter'
+      type: object
+    RuntimeVariantMetricsEndpoint:
+      description: Where the metrics of a replica of a runtime variant are read.
+      properties:
+        path:
+          description: Path of the metrics.
+          type: string
+        port:
+          description: Port of the metrics.
+          type: integer
+      required:
+        - port
+        - path
+      type: object
+    RuntimeVariantMetricsEndpointInput:
+      description: Where the metrics of a replica of a runtime variant are read.
+      properties:
+        path:
+          description: Path of the metrics, 1 to 1024 characters.
+          maxLength: 1024
+          minLength: 1
+          type: string
+        port:
+          description: Port of the metrics.
+          maximum: 65535
+          minimum: 1
+          type: integer
+      required:
+        - port
+        - path
       type: object
     RuntimeVariantOrderBy:
       description: Order of the runtime variant search. Set exactly one field. In a list of these, the list order is the priority.
@@ -32532,6 +32579,12 @@ components:
           description: Number of revisions to keep, 1 or more.
           minimum: 1
           type: integer
+        route_port:
+          description: The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision.
+          maximum: 65535
+          minimum: 1
+          nullable: true
+          type: integer
         strategy:
           description: Deployment strategy.
           maxLength: 64
@@ -33353,6 +33406,11 @@ components:
           description: Description.
           nullable: true
           type: string
+        metrics_endpoint:
+          allOf:
+            - $ref: '#/components/schemas/RuntimeVariantMetricsEndpointInput'
+          description: Where the metrics of a replica of this runtime are read. `null` for none.
+          nullable: true
         name:
           description: New name. 1 to 128 characters, unique.
           maxLength: 128

@@ -469,6 +469,7 @@ WHERE d.state IN ('ready', 'deploying', 'rolling_back') AND d.state = @from_stat
         OR EXISTS (SELECT 1 FROM replica_groups g WHERE g.deployment_id = d.id
             AND GREATEST(g.traffic_weight_changed_at, g.state_changed_at) > ro.observed_at)
         OR EXISTS (SELECT 1 FROM replicas r WHERE r.deployment_id = d.id AND r.state_changed_at > ro.observed_at)
+        OR d.route_changed_at > ro.observed_at
     )
     AND (sqlc.narg(ids)::uuid[] IS NULL OR d.id = ANY(sqlc.narg(ids)::uuid[]))
     AND (sqlc.narg(skip)::uuid[] IS NULL OR NOT d.id = ANY(sqlc.narg(skip)::uuid[]))
@@ -489,7 +490,7 @@ ORDER BY d.id
 LIMIT @lim;
 
 -- name: RouteDeployments :many
-SELECT d.id, d.open_to_public, now()::timestamptz AS snapshot
+SELECT d.id, d.open_to_public, d.route_port, now()::timestamptz AS snapshot
 FROM deployments d
 WHERE d.id = ANY(@ids::uuid[]) AND d.state IN ('ready', 'deploying', 'rolling_back')
 ORDER BY d.id;
@@ -501,10 +502,22 @@ WHERE g.deployment_id = ANY(@deployment_ids::uuid[]) AND g.state <> 'terminated'
 ORDER BY g.deployment_id, g.created_at, g.id;
 
 -- name: RouteReplicas :many
-SELECT r.deployment_id, r.replica_group_id, r.id
+SELECT r.deployment_id, r.replica_group_id, r.id, r.revision_id
 FROM replicas r
 WHERE r.deployment_id = ANY(@deployment_ids::uuid[]) AND r.state = 'running' AND r.traffic = 'active'
 ORDER BY r.deployment_id, r.replica_group_id, r.created_at, r.id;
+
+-- name: RouteRevisions :many
+-- Whether each revision names a model, for the port of its replicas.
+SELECT v.id, (v.runtime_variant_id IS NOT NULL)::boolean AS names_model
+FROM deployment_revisions v
+WHERE v.id = ANY(@revision_ids::uuid[]);
+
+-- name: RouteRevisionPorts :many
+SELECT p.deployment_revision_id, p.port, p.protocol
+FROM deployment_revision_ports p
+WHERE p.deployment_revision_id = ANY(@revision_ids::uuid[])
+ORDER BY p.deployment_revision_id, p.position;
 
 -- name: MarkRoutePut :exec
 UPDATE runtime_objects

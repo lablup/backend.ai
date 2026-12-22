@@ -2217,7 +2217,7 @@ func (q *Queries) RollbackTargets(ctx context.Context, db DBTX, arg RollbackTarg
 }
 
 const routeDeployments = `-- name: RouteDeployments :many
-SELECT d.id, d.open_to_public, now()::timestamptz AS snapshot
+SELECT d.id, d.open_to_public, d.route_port, now()::timestamptz AS snapshot
 FROM deployments d
 WHERE d.id = ANY($1::uuid[]) AND d.state IN ('ready', 'deploying', 'rolling_back')
 ORDER BY d.id
@@ -2226,6 +2226,7 @@ ORDER BY d.id
 type RouteDeploymentsRow struct {
 	ID           entity.DeploymentID
 	OpenToPublic bool
+	RoutePort    pgtype.Int4
 	Snapshot     pgtype.Timestamptz
 }
 
@@ -2238,7 +2239,12 @@ func (q *Queries) RouteDeployments(ctx context.Context, db DBTX, ids []uuid.UUID
 	items := []RouteDeploymentsRow{}
 	for rows.Next() {
 		var i RouteDeploymentsRow
-		if err := rows.Scan(&i.ID, &i.OpenToPublic, &i.Snapshot); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.OpenToPublic,
+			&i.RoutePort,
+			&i.Snapshot,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -2343,7 +2349,7 @@ func (q *Queries) RouteRemovalTargets(ctx context.Context, db DBTX, arg RouteRem
 }
 
 const routeReplicas = `-- name: RouteReplicas :many
-SELECT r.deployment_id, r.replica_group_id, r.id
+SELECT r.deployment_id, r.replica_group_id, r.id, r.revision_id
 FROM replicas r
 WHERE r.deployment_id = ANY($1::uuid[]) AND r.state = 'running' AND r.traffic = 'active'
 ORDER BY r.deployment_id, r.replica_group_id, r.created_at, r.id
@@ -2353,6 +2359,7 @@ type RouteReplicasRow struct {
 	DeploymentID   entity.DeploymentID
 	ReplicaGroupID uuid.UUID
 	ID             uuid.UUID
+	RevisionID     uuid.NullUUID
 }
 
 func (q *Queries) RouteReplicas(ctx context.Context, db DBTX, deploymentIds []uuid.UUID) ([]RouteReplicasRow, error) {
@@ -2364,7 +2371,77 @@ func (q *Queries) RouteReplicas(ctx context.Context, db DBTX, deploymentIds []uu
 	items := []RouteReplicasRow{}
 	for rows.Next() {
 		var i RouteReplicasRow
-		if err := rows.Scan(&i.DeploymentID, &i.ReplicaGroupID, &i.ID); err != nil {
+		if err := rows.Scan(
+			&i.DeploymentID,
+			&i.ReplicaGroupID,
+			&i.ID,
+			&i.RevisionID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const routeRevisionPorts = `-- name: RouteRevisionPorts :many
+SELECT p.deployment_revision_id, p.port, p.protocol
+FROM deployment_revision_ports p
+WHERE p.deployment_revision_id = ANY($1::uuid[])
+ORDER BY p.deployment_revision_id, p.position
+`
+
+type RouteRevisionPortsRow struct {
+	DeploymentRevisionID uuid.UUID
+	Port                 int32
+	Protocol             string
+}
+
+func (q *Queries) RouteRevisionPorts(ctx context.Context, db DBTX, revisionIds []uuid.UUID) ([]RouteRevisionPortsRow, error) {
+	rows, err := db.Query(ctx, routeRevisionPorts, revisionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RouteRevisionPortsRow{}
+	for rows.Next() {
+		var i RouteRevisionPortsRow
+		if err := rows.Scan(&i.DeploymentRevisionID, &i.Port, &i.Protocol); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const routeRevisions = `-- name: RouteRevisions :many
+SELECT v.id, (v.runtime_variant_id IS NOT NULL)::boolean AS names_model
+FROM deployment_revisions v
+WHERE v.id = ANY($1::uuid[])
+`
+
+type RouteRevisionsRow struct {
+	ID         uuid.UUID
+	NamesModel bool
+}
+
+// Whether each revision names a model, for the port of its replicas.
+func (q *Queries) RouteRevisions(ctx context.Context, db DBTX, revisionIds []uuid.UUID) ([]RouteRevisionsRow, error) {
+	rows, err := db.Query(ctx, routeRevisions, revisionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RouteRevisionsRow{}
+	for rows.Next() {
+		var i RouteRevisionsRow
+		if err := rows.Scan(&i.ID, &i.NamesModel); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -2385,6 +2462,7 @@ WHERE d.state IN ('ready', 'deploying', 'rolling_back') AND d.state = $1::text
         OR EXISTS (SELECT 1 FROM replica_groups g WHERE g.deployment_id = d.id
             AND GREATEST(g.traffic_weight_changed_at, g.state_changed_at) > ro.observed_at)
         OR EXISTS (SELECT 1 FROM replicas r WHERE r.deployment_id = d.id AND r.state_changed_at > ro.observed_at)
+        OR d.route_changed_at > ro.observed_at
     )
     AND ($2::uuid[] IS NULL OR d.id = ANY($2::uuid[]))
     AND ($3::uuid[] IS NULL OR NOT d.id = ANY($3::uuid[]))
