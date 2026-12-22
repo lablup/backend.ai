@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"time"
 
@@ -71,6 +72,24 @@ func (e DomainState) Valid() bool {
 	case DomainStatePurging:
 		return true
 	case DomainStateReady:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportEncoding.
+const (
+	Utf8    ExportEncoding = "utf-8"
+	Utf8Bom ExportEncoding = "utf-8-bom"
+)
+
+// Valid indicates whether the value is a known member of the ExportEncoding enum.
+func (e ExportEncoding) Valid() bool {
+	switch e {
+	case Utf8:
+		return true
+	case Utf8Bom:
 		return true
 	default:
 		return false
@@ -161,6 +180,51 @@ const (
 func (e ProjectDesiredState) Valid() bool {
 	switch e {
 	case ProjectDesiredStatePurged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProjectExportField.
+const (
+	ProjectExportFieldCreatedAt       ProjectExportField = "created_at"
+	ProjectExportFieldCreatorId       ProjectExportField = "creator_id"
+	ProjectExportFieldDescription     ProjectExportField = "description"
+	ProjectExportFieldDesiredState    ProjectExportField = "desired_state"
+	ProjectExportFieldDomainId        ProjectExportField = "domain_id"
+	ProjectExportFieldId              ProjectExportField = "id"
+	ProjectExportFieldIntegrationName ProjectExportField = "integration_name"
+	ProjectExportFieldName            ProjectExportField = "name"
+	ProjectExportFieldState           ProjectExportField = "state"
+	ProjectExportFieldType            ProjectExportField = "type"
+	ProjectExportFieldUpdatedAt       ProjectExportField = "updated_at"
+)
+
+// Valid indicates whether the value is a known member of the ProjectExportField enum.
+func (e ProjectExportField) Valid() bool {
+	switch e {
+	case ProjectExportFieldCreatedAt:
+		return true
+	case ProjectExportFieldCreatorId:
+		return true
+	case ProjectExportFieldDescription:
+		return true
+	case ProjectExportFieldDesiredState:
+		return true
+	case ProjectExportFieldDomainId:
+		return true
+	case ProjectExportFieldId:
+		return true
+	case ProjectExportFieldIntegrationName:
+		return true
+	case ProjectExportFieldName:
+		return true
+	case ProjectExportFieldState:
+		return true
+	case ProjectExportFieldType:
+		return true
+	case ProjectExportFieldUpdatedAt:
 		return true
 	default:
 		return false
@@ -282,6 +346,24 @@ type AdminAggregateProjectsInput struct {
 
 	// OrderBy Order of the groups, the first key first. An empty list is rejected with 400; leave the property out for the group keys ascending.
 	OrderBy *[]ProjectAggregateOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
+}
+
+// AdminExportProjectsInput Added in 27.01.0. The filter and the order of the search of projects to export, the columns of the CSV and the limit.
+type AdminExportProjectsInput struct {
+	// Encoding Added in 27.01.0. The encoding of the CSV of an export: `utf-8`, or `utf-8-bom`, UTF-8 with the byte order mark a spreadsheet application reads as the sign of UTF-8.
+	Encoding *ExportEncoding `json:"encoding,omitempty"`
+
+	// Fields Added in 27.01.0. The columns of the CSV, in the order of the header. At least one and at most 11; a column once.
+	Fields []ProjectExportField `json:"fields" validate:"required,min=1,max=11,unique"`
+
+	// Filter Filter for the top-level project search: the fields of ProjectFilter, domain, users, containerRegistries, labels, and AND, OR, NOT.
+	Filter *AdminProjectFilter `json:"filter,omitempty"`
+
+	// Limit Added in 27.01.0. Cut the output to this many rows. Without it, a search that matches more rows than the export cap of the server is rejected with 400 before any row is sent.
+	Limit *int `json:"limit,omitempty" validate:"omitnil,min=1"`
+
+	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+	OrderBy *[]ProjectOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
 }
 
 // AdminProjectFilter Filter for the top-level project search: the fields of ProjectFilter, domain, users, containerRegistries, labels, and AND, OR, NOT.
@@ -605,6 +687,9 @@ type EnumGroup struct {
 	// IncludeEmpty Reserved: also return the enum values with no rows. true is rejected until it is supported.
 	IncludeEmpty *bool `json:"include_empty,omitempty"`
 }
+
+// ExportEncoding Added in 27.01.0. The encoding of the CSV of an export: `utf-8`, or `utf-8-bom`, UTF-8 with the byte order mark a spreadsheet application reads as the sign of UTF-8.
+type ExportEncoding string
 
 // FieldError An input field that broke a rule.
 type FieldError struct {
@@ -936,6 +1021,24 @@ type LeaveProjectUsersInput struct {
 	UserIds []openapi_types.UUID `json:"user_ids" validate:"min=1,max=100,unique"`
 }
 
+// MyExportProjectsInput Added in 27.01.0. The filter and the order of the search of projects to export, the columns of the CSV and the limit.
+type MyExportProjectsInput struct {
+	// Encoding Added in 27.01.0. The encoding of the CSV of an export: `utf-8`, or `utf-8-bom`, UTF-8 with the byte order mark a spreadsheet application reads as the sign of UTF-8.
+	Encoding *ExportEncoding `json:"encoding,omitempty"`
+
+	// Fields Added in 27.01.0. The columns of the CSV, in the order of the header. At least one and at most 11; a column once.
+	Fields []ProjectExportField `json:"fields" validate:"required,min=1,max=11,unique"`
+
+	// Filter Filter for the scoped project search: the fields of ProjectFilter, domain, users, containerRegistries, labels, and AND, OR, NOT.
+	Filter *ScopedProjectFilter `json:"filter,omitempty"`
+
+	// Limit Added in 27.01.0. Cut the output to this many rows. Without it, a search that matches more rows than the export cap of the server is rejected with 400 before any row is sent.
+	Limit *int `json:"limit,omitempty" validate:"omitnil,min=1"`
+
+	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+	OrderBy *[]ProjectOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
+}
+
 // MySearchProjectsInput The filter, the order and the page of the search of the caller's own projects. The page arguments are those of PageInput.
 type MySearchProjectsInput struct {
 	// Filter Filter for the scoped project search: the fields of ProjectFilter, domain, users, containerRegistries, labels, and AND, OR, NOT.
@@ -1239,6 +1342,9 @@ type ProjectEdge struct {
 	Node Project `json:"node"`
 }
 
+// ProjectExportField Added in 27.01.0. A column of the CSV export of projects.
+type ProjectExportField string
+
 // ProjectFilter Filter on the fields of a project. The conditions that are set apply together.
 type ProjectFilter struct {
 	// CreatedAt Filter for datetime fields supporting range and equality operations.
@@ -1454,6 +1560,27 @@ type ProjectTypeEnumFilter struct {
 
 	// NotIn At least one value.
 	NotIn *[]ProjectType `json:"not_in,omitempty" validate:"omitnil,min=1"`
+}
+
+// ScopedExportProjectsInput Added in 27.01.0. The scope, the filter and the order of the search of projects to export, the columns of the CSV and the limit.
+type ScopedExportProjectsInput struct {
+	// Encoding Added in 27.01.0. The encoding of the CSV of an export: `utf-8`, or `utf-8-bom`, UTF-8 with the byte order mark a spreadsheet application reads as the sign of UTF-8.
+	Encoding *ExportEncoding `json:"encoding,omitempty"`
+
+	// Fields Added in 27.01.0. The columns of the CSV, in the order of the header. At least one and at most 11; a column once.
+	Fields []ProjectExportField `json:"fields" validate:"required,min=1,max=11,unique"`
+
+	// Filter Filter for the scoped project search: the fields of ProjectFilter, domain, users, containerRegistries, labels, and AND, OR, NOT.
+	Filter *ScopedProjectFilter `json:"filter,omitempty"`
+
+	// Limit Added in 27.01.0. Cut the output to this many rows. Without it, a search that matches more rows than the export cap of the server is rejected with 400 before any row is sent.
+	Limit *int `json:"limit,omitempty" validate:"omitnil,min=1"`
+
+	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+	OrderBy *[]ProjectOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
+
+	// Scope The scopes of the scoped project search. The ids of every list are ORed, and at least one id is needed.
+	Scope ProjectScope `json:"scope" validate:"required"`
 }
 
 // ScopedProjectFilter Filter for the scoped project search: the fields of ProjectFilter, domain, users, containerRegistries, labels, and AND, OR, NOT.
@@ -1869,6 +1996,12 @@ type CreateProjectJSONRequestBody = CreateProjectInput
 // AdminAggregateProjectsJSONRequestBody defines body for AdminAggregateProjects for application/json ContentType.
 type AdminAggregateProjectsJSONRequestBody = AdminAggregateProjectsInput
 
+// AdminExportProjectsJSONRequestBody defines body for AdminExportProjects for application/json ContentType.
+type AdminExportProjectsJSONRequestBody = AdminExportProjectsInput
+
+// MyExportProjectsJSONRequestBody defines body for MyExportProjects for application/json ContentType.
+type MyExportProjectsJSONRequestBody = MyExportProjectsInput
+
 // MySearchProjectsJSONRequestBody defines body for MySearchProjects for application/json ContentType.
 type MySearchProjectsJSONRequestBody = MySearchProjectsInput
 
@@ -1886,6 +2019,9 @@ type PartialBulkRestoreProjectJSONRequestBody = PartialBulkRestoreProjectInput
 
 // PartialBulkUpdateProjectJSONRequestBody defines body for PartialBulkUpdateProject for application/json ContentType.
 type PartialBulkUpdateProjectJSONRequestBody = PartialBulkUpdateProjectInput
+
+// ScopedExportProjectsJSONRequestBody defines body for ScopedExportProjects for application/json ContentType.
+type ScopedExportProjectsJSONRequestBody = ScopedExportProjectsInput
 
 // ScopedSearchProjectsJSONRequestBody defines body for ScopedSearchProjects for application/json ContentType.
 type ScopedSearchProjectsJSONRequestBody = ScopedSearchProjectsInput
@@ -1916,6 +2052,12 @@ type ServerInterface interface {
 	// AdminAggregateProjects Aggregate projects in total and by group (a superadmin, a monitor, or a role with the global read of projects). The filter is that of adminProjects, so with no state condition only the ready projects count.
 	// (POST /v2/projects/aggregate)
 	AdminAggregateProjects(w http.ResponseWriter, r *http.Request)
+	// AdminExportProjects Added in 27.01.0. Export the projects of the search as CSV (a superadmin, a monitor or a role with the global read of projects). Without a condition on `state`, the ready projects are exported.
+	// (POST /v2/projects/export)
+	AdminExportProjects(w http.ResponseWriter, r *http.Request)
+	// MyExportProjects Added in 27.01.0. Export the projects the caller is in as CSV. Without a condition on `state`, the ready projects are exported.
+	// (POST /v2/projects/my/export)
+	MyExportProjects(w http.ResponseWriter, r *http.Request)
 	// MySearchProjects Search the projects the caller belongs to. With no limit the page has 10 rows.
 	// (POST /v2/projects/my/search)
 	MySearchProjects(w http.ResponseWriter, r *http.Request)
@@ -1934,6 +2076,9 @@ type ServerInterface interface {
 	// PartialBulkUpdateProject Update several projects. Each item is answered for separately.
 	// (POST /v2/projects/partial-bulk-update)
 	PartialBulkUpdateProject(w http.ResponseWriter, r *http.Request)
+	// ScopedExportProjects Added in 27.01.0. Export the projects of the search in a scope as CSV (the caller needs the read permission of the projects in every scope named). Without a condition on `state`, the ready projects are exported.
+	// (POST /v2/projects/scoped/export)
+	ScopedExportProjects(w http.ResponseWriter, r *http.Request)
 	// ScopedSearchProjects Search the projects of domains, users or container registry namespaces. The caller needs the read permission on the projects of every scope named. With no limit the page has 10 rows.
 	// (POST /v2/projects/scoped/search)
 	ScopedSearchProjects(w http.ResponseWriter, r *http.Request)
@@ -1997,6 +2142,34 @@ func (siw *ServerInterfaceWrapper) AdminAggregateProjects(w http.ResponseWriter,
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AdminAggregateProjects(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminExportProjects operation middleware
+func (siw *ServerInterfaceWrapper) AdminExportProjects(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminExportProjects(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// MyExportProjects operation middleware
+func (siw *ServerInterfaceWrapper) MyExportProjects(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MyExportProjects(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2081,6 +2254,20 @@ func (siw *ServerInterfaceWrapper) PartialBulkUpdateProject(w http.ResponseWrite
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PartialBulkUpdateProject(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScopedExportProjects operation middleware
+func (siw *ServerInterfaceWrapper) ScopedExportProjects(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScopedExportProjects(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2470,12 +2657,15 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/projects/{project_id}/users/join", wrapper.JoinProjectUsers)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/projects/{project_id}/users/leave", wrapper.LeaveProjectUsers)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/projects/aggregate", wrapper.AdminAggregateProjects)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/projects/export", wrapper.AdminExportProjects)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/projects/my/export", wrapper.MyExportProjects)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/projects/my/search", wrapper.MySearchProjects)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/projects/partial-bulk-create", wrapper.PartialBulkCreateProject)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/projects/partial-bulk-delete", wrapper.PartialBulkDeleteProject)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/projects/partial-bulk-purge", wrapper.PartialBulkPurgeProject)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/projects/partial-bulk-restore", wrapper.PartialBulkRestoreProject)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/projects/partial-bulk-update", wrapper.PartialBulkUpdateProject)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/projects/scoped/export", wrapper.ScopedExportProjects)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/projects/scoped/search", wrapper.ScopedSearchProjects)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/projects/search", wrapper.AdminSearchProjects)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/projects/search/cursor", wrapper.AdminSearchProjectsCursor)
@@ -2593,6 +2783,174 @@ func (response AdminAggregateProjects403ApplicationProblemPlusJSONResponse) Visi
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminExportProjectsRequestObject struct {
+	Body *AdminExportProjectsJSONRequestBody
+}
+
+type AdminExportProjectsResponseObject interface {
+	VisitAdminExportProjectsResponse(w http.ResponseWriter) error
+}
+
+type AdminExportProjects200TextcsvResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response AdminExportProjects200TextcsvResponse) VisitAdminExportProjectsResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/csv")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type AdminExportProjects400ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminExportProjects400ApplicationProblemPlusJSONResponse) VisitAdminExportProjectsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminExportProjects403ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminExportProjects403ApplicationProblemPlusJSONResponse) VisitAdminExportProjectsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminExportProjects429ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminExportProjects429ApplicationProblemPlusJSONResponse) VisitAdminExportProjectsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminExportProjects503ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminExportProjects503ApplicationProblemPlusJSONResponse) VisitAdminExportProjectsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MyExportProjectsRequestObject struct {
+	Body *MyExportProjectsJSONRequestBody
+}
+
+type MyExportProjectsResponseObject interface {
+	VisitMyExportProjectsResponse(w http.ResponseWriter) error
+}
+
+type MyExportProjects200TextcsvResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response MyExportProjects200TextcsvResponse) VisitMyExportProjectsResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/csv")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type MyExportProjects400ApplicationProblemPlusJSONResponse Problem
+
+func (response MyExportProjects400ApplicationProblemPlusJSONResponse) VisitMyExportProjectsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MyExportProjects403ApplicationProblemPlusJSONResponse Problem
+
+func (response MyExportProjects403ApplicationProblemPlusJSONResponse) VisitMyExportProjectsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MyExportProjects429ApplicationProblemPlusJSONResponse Problem
+
+func (response MyExportProjects429ApplicationProblemPlusJSONResponse) VisitMyExportProjectsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MyExportProjects503ApplicationProblemPlusJSONResponse Problem
+
+func (response MyExportProjects503ApplicationProblemPlusJSONResponse) VisitMyExportProjectsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -2823,6 +3181,90 @@ func (response PartialBulkUpdateProject400ApplicationProblemPlusJSONResponse) Vi
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedExportProjectsRequestObject struct {
+	Body *ScopedExportProjectsJSONRequestBody
+}
+
+type ScopedExportProjectsResponseObject interface {
+	VisitScopedExportProjectsResponse(w http.ResponseWriter) error
+}
+
+type ScopedExportProjects200TextcsvResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response ScopedExportProjects200TextcsvResponse) VisitScopedExportProjectsResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/csv")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ScopedExportProjects400ApplicationProblemPlusJSONResponse Problem
+
+func (response ScopedExportProjects400ApplicationProblemPlusJSONResponse) VisitScopedExportProjectsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedExportProjects403ApplicationProblemPlusJSONResponse Problem
+
+func (response ScopedExportProjects403ApplicationProblemPlusJSONResponse) VisitScopedExportProjectsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedExportProjects429ApplicationProblemPlusJSONResponse Problem
+
+func (response ScopedExportProjects429ApplicationProblemPlusJSONResponse) VisitScopedExportProjectsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedExportProjects503ApplicationProblemPlusJSONResponse Problem
+
+func (response ScopedExportProjects503ApplicationProblemPlusJSONResponse) VisitScopedExportProjectsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -3529,6 +3971,12 @@ type StrictServerInterface interface {
 	// AdminAggregateProjects Aggregate projects in total and by group (a superadmin, a monitor, or a role with the global read of projects). The filter is that of adminProjects, so with no state condition only the ready projects count.
 	// (POST /v2/projects/aggregate)
 	AdminAggregateProjects(ctx context.Context, request AdminAggregateProjectsRequestObject) (AdminAggregateProjectsResponseObject, error)
+	// AdminExportProjects Added in 27.01.0. Export the projects of the search as CSV (a superadmin, a monitor or a role with the global read of projects). Without a condition on `state`, the ready projects are exported.
+	// (POST /v2/projects/export)
+	AdminExportProjects(ctx context.Context, request AdminExportProjectsRequestObject) (AdminExportProjectsResponseObject, error)
+	// MyExportProjects Added in 27.01.0. Export the projects the caller is in as CSV. Without a condition on `state`, the ready projects are exported.
+	// (POST /v2/projects/my/export)
+	MyExportProjects(ctx context.Context, request MyExportProjectsRequestObject) (MyExportProjectsResponseObject, error)
 	// MySearchProjects Search the projects the caller belongs to. With no limit the page has 10 rows.
 	// (POST /v2/projects/my/search)
 	MySearchProjects(ctx context.Context, request MySearchProjectsRequestObject) (MySearchProjectsResponseObject, error)
@@ -3547,6 +3995,9 @@ type StrictServerInterface interface {
 	// PartialBulkUpdateProject Update several projects. Each item is answered for separately.
 	// (POST /v2/projects/partial-bulk-update)
 	PartialBulkUpdateProject(ctx context.Context, request PartialBulkUpdateProjectRequestObject) (PartialBulkUpdateProjectResponseObject, error)
+	// ScopedExportProjects Added in 27.01.0. Export the projects of the search in a scope as CSV (the caller needs the read permission of the projects in every scope named). Without a condition on `state`, the ready projects are exported.
+	// (POST /v2/projects/scoped/export)
+	ScopedExportProjects(ctx context.Context, request ScopedExportProjectsRequestObject) (ScopedExportProjectsResponseObject, error)
 	// ScopedSearchProjects Search the projects of domains, users or container registry namespaces. The caller needs the read permission on the projects of every scope named. With no limit the page has 10 rows.
 	// (POST /v2/projects/scoped/search)
 	ScopedSearchProjects(ctx context.Context, request ScopedSearchProjectsRequestObject) (ScopedSearchProjectsResponseObject, error)
@@ -3679,6 +4130,68 @@ func (sh *strictHandler) AdminAggregateProjects(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AdminAggregateProjectsResponseObject); ok {
 		if err := validResponse.VisitAdminAggregateProjectsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminExportProjects operation middleware
+func (sh *strictHandler) AdminExportProjects(w http.ResponseWriter, r *http.Request) {
+	var request AdminExportProjectsRequestObject
+
+	var body AdminExportProjectsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AdminExportProjects(ctx, request.(AdminExportProjectsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminExportProjects")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminExportProjectsResponseObject); ok {
+		if err := validResponse.VisitAdminExportProjectsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// MyExportProjects operation middleware
+func (sh *strictHandler) MyExportProjects(w http.ResponseWriter, r *http.Request) {
+	var request MyExportProjectsRequestObject
+
+	var body MyExportProjectsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.MyExportProjects(ctx, request.(MyExportProjectsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "MyExportProjects")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(MyExportProjectsResponseObject); ok {
+		if err := validResponse.VisitMyExportProjectsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -3865,6 +4378,37 @@ func (sh *strictHandler) PartialBulkUpdateProject(w http.ResponseWriter, r *http
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PartialBulkUpdateProjectResponseObject); ok {
 		if err := validResponse.VisitPartialBulkUpdateProjectResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScopedExportProjects operation middleware
+func (sh *strictHandler) ScopedExportProjects(w http.ResponseWriter, r *http.Request) {
+	var request ScopedExportProjectsRequestObject
+
+	var body ScopedExportProjectsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScopedExportProjects(ctx, request.(ScopedExportProjectsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScopedExportProjects")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScopedExportProjectsResponseObject); ok {
+		if err := validResponse.VisitScopedExportProjectsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

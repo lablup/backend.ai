@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/lablup/backend.ai/internal/api/auditlogapi"
+	"github.com/lablup/backend.ai/internal/api/exportapi"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/api/rest/auditlogs/gen"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
@@ -16,14 +17,22 @@ import (
 
 // Handler implements the generated strict server interface of the tag.
 type Handler struct {
-	ops auditlogapi.Ops
+	ops    auditlogapi.Ops
+	export *exportapi.Exporter
+}
+
+// Stores are what the routes of the tag read: the Ops of the entity and the limits of the exports.
+type Stores struct {
+	Ops auditlogapi.Ops
+	// Export holds the limits of the CSV exports.
+	Export *exportapi.Exporter
 }
 
 // Mount registers the routes of the tag on mux below baseURL. The strict server checks the
 // request body with v before a handler runs. It is the line the routes of the manager app
 // add for the tag.
-func Mount(mux *http.ServeMux, baseURL string, ops auditlogapi.Ops, v *validate.Validator) {
-	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: ops}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
+func Mount(mux *http.ServeMux, baseURL string, stores Stores, v *validate.Validator) {
+	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: stores.Ops, export: stores.Export}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  problem.RequestError,
 		ResponseErrorHandlerFunc: problem.ResponseError,
 	})

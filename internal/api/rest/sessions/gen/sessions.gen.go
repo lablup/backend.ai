@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"time"
 
@@ -47,6 +48,24 @@ func (e ClusterMode) Valid() bool {
 	case MultiNode:
 		return true
 	case SingleNode:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportEncoding.
+const (
+	Utf8    ExportEncoding = "utf-8"
+	Utf8Bom ExportEncoding = "utf-8-bom"
+)
+
+// Valid indicates whether the value is a known member of the ExportEncoding enum.
+func (e ExportEncoding) Valid() bool {
+	switch e {
+	case Utf8:
+		return true
+	case Utf8Bom:
 		return true
 	default:
 		return false
@@ -152,6 +171,78 @@ func (e SessionDesiredState) Valid() bool {
 	case SessionDesiredStateStopped:
 		return true
 	case SessionDesiredStateTerminated:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SessionExportField.
+const (
+	SessionExportFieldClusterMode     SessionExportField = "cluster_mode"
+	SessionExportFieldClusterSize     SessionExportField = "cluster_size"
+	SessionExportFieldCreatedAt       SessionExportField = "created_at"
+	SessionExportFieldDesiredState    SessionExportField = "desired_state"
+	SessionExportFieldId              SessionExportField = "id"
+	SessionExportFieldIsPreemptible   SessionExportField = "is_preemptible"
+	SessionExportFieldName            SessionExportField = "name"
+	SessionExportFieldPriority        SessionExportField = "priority"
+	SessionExportFieldProjectId       SessionExportField = "project_id"
+	SessionExportFieldResourceGroupId SessionExportField = "resource_group_id"
+	SessionExportFieldResult          SessionExportField = "result"
+	SessionExportFieldSessionGroupId  SessionExportField = "session_group_id"
+	SessionExportFieldSessionType     SessionExportField = "session_type"
+	SessionExportFieldStartedAt       SessionExportField = "started_at"
+	SessionExportFieldState           SessionExportField = "state"
+	SessionExportFieldTag             SessionExportField = "tag"
+	SessionExportFieldTerminatedAt    SessionExportField = "terminated_at"
+	SessionExportFieldTier            SessionExportField = "tier"
+	SessionExportFieldUpdatedAt       SessionExportField = "updated_at"
+	SessionExportFieldUserId          SessionExportField = "user_id"
+)
+
+// Valid indicates whether the value is a known member of the SessionExportField enum.
+func (e SessionExportField) Valid() bool {
+	switch e {
+	case SessionExportFieldClusterMode:
+		return true
+	case SessionExportFieldClusterSize:
+		return true
+	case SessionExportFieldCreatedAt:
+		return true
+	case SessionExportFieldDesiredState:
+		return true
+	case SessionExportFieldId:
+		return true
+	case SessionExportFieldIsPreemptible:
+		return true
+	case SessionExportFieldName:
+		return true
+	case SessionExportFieldPriority:
+		return true
+	case SessionExportFieldProjectId:
+		return true
+	case SessionExportFieldResourceGroupId:
+		return true
+	case SessionExportFieldResult:
+		return true
+	case SessionExportFieldSessionGroupId:
+		return true
+	case SessionExportFieldSessionType:
+		return true
+	case SessionExportFieldStartedAt:
+		return true
+	case SessionExportFieldState:
+		return true
+	case SessionExportFieldTag:
+		return true
+	case SessionExportFieldTerminatedAt:
+		return true
+	case SessionExportFieldTier:
+		return true
+	case SessionExportFieldUpdatedAt:
+		return true
+	case SessionExportFieldUserId:
 		return true
 	default:
 		return false
@@ -300,6 +391,24 @@ type AdminAggregateSessionsInput struct {
 
 	// OrderBy Order of the groups, the first key first. An empty list is rejected with 400; leave the property out for the group keys ascending.
 	OrderBy *[]SessionAggregateOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
+}
+
+// AdminExportSessionsInput Added in 27.01.0. The filter and the order of the search of sessions to export, the columns of the CSV and the limit.
+type AdminExportSessionsInput struct {
+	// Encoding Added in 27.01.0. The encoding of the CSV of an export: `utf-8`, or `utf-8-bom`, UTF-8 with the byte order mark a spreadsheet application reads as the sign of UTF-8.
+	Encoding *ExportEncoding `json:"encoding,omitempty"`
+
+	// Fields Added in 27.01.0. The columns of the CSV, in the order of the header. At least one and at most 20; a column once.
+	Fields []SessionExportField `json:"fields" validate:"required,min=1,max=20,unique"`
+
+	// Filter Filter for the top-level search of a session: the properties of SessionFilter, the relations, and AND, OR, NOT.
+	Filter *AdminSessionFilter `json:"filter,omitempty"`
+
+	// Limit Added in 27.01.0. Cut the output to this many rows. Without it, a search that matches more rows than the export cap of the server is rejected with 400 before any row is sent.
+	Limit *int `json:"limit,omitempty" validate:"omitnil,min=1"`
+
+	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+	OrderBy *[]SessionOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
 }
 
 // AdminSearchSessionsInput The filter, the order and the page of the search of sessions. The page arguments are those of PageInput.
@@ -719,6 +828,9 @@ type EnumGroup struct {
 	IncludeEmpty *bool `json:"include_empty,omitempty"`
 }
 
+// ExportEncoding Added in 27.01.0. The encoding of the CSV of an export: `utf-8`, or `utf-8-bom`, UTF-8 with the byte order mark a spreadsheet application reads as the sign of UTF-8.
+type ExportEncoding string
+
 // FieldError An input field that broke a rule.
 type FieldError struct {
 	// Field The path of the field in the request body. Keys are the JSON names; a list element is `[index]`, for example `parts[0].label`.
@@ -1068,6 +1180,24 @@ type KernelStateEnumFilter struct {
 	NotIn *[]KernelState `json:"not_in,omitempty" validate:"omitnil,min=1"`
 }
 
+// MyExportSessionsInput Added in 27.01.0. The filter and the order of the search of sessions to export, the columns of the CSV and the limit.
+type MyExportSessionsInput struct {
+	// Encoding Added in 27.01.0. The encoding of the CSV of an export: `utf-8`, or `utf-8-bom`, UTF-8 with the byte order mark a spreadsheet application reads as the sign of UTF-8.
+	Encoding *ExportEncoding `json:"encoding,omitempty"`
+
+	// Fields Added in 27.01.0. The columns of the CSV, in the order of the header. At least one and at most 20; a column once.
+	Fields []SessionExportField `json:"fields" validate:"required,min=1,max=20,unique"`
+
+	// Filter Filter for the scoped search of a session: the properties of SessionFilter, the relations, and AND, OR, NOT.
+	Filter *ScopedSessionFilter `json:"filter,omitempty"`
+
+	// Limit Added in 27.01.0. Cut the output to this many rows. Without it, a search that matches more rows than the export cap of the server is rejected with 400 before any row is sent.
+	Limit *int `json:"limit,omitempty" validate:"omitnil,min=1"`
+
+	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+	OrderBy *[]SessionOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
+}
+
 // MySearchSessionsInput The filter, the order and the page of the search of sessions. The page arguments are those of PageInput.
 type MySearchSessionsInput struct {
 	// Filter Filter for the scoped search of a session: the properties of SessionFilter, the relations, and AND, OR, NOT.
@@ -1204,6 +1334,27 @@ type ScopedAggregateSessionsInput struct {
 
 	// Scope The scopes to answer for, at least one and at most 100.
 	Scope []SessionAggregateScope `json:"scope" validate:"min=1,max=100,dive"`
+}
+
+// ScopedExportSessionsInput Added in 27.01.0. The scope, the filter and the order of the search of sessions to export, the columns of the CSV and the limit.
+type ScopedExportSessionsInput struct {
+	// Encoding Added in 27.01.0. The encoding of the CSV of an export: `utf-8`, or `utf-8-bom`, UTF-8 with the byte order mark a spreadsheet application reads as the sign of UTF-8.
+	Encoding *ExportEncoding `json:"encoding,omitempty"`
+
+	// Fields Added in 27.01.0. The columns of the CSV, in the order of the header. At least one and at most 20; a column once.
+	Fields []SessionExportField `json:"fields" validate:"required,min=1,max=20,unique"`
+
+	// Filter Filter for the scoped search of a session: the properties of SessionFilter, the relations, and AND, OR, NOT.
+	Filter *ScopedSessionFilter `json:"filter,omitempty"`
+
+	// Limit Added in 27.01.0. Cut the output to this many rows. Without it, a search that matches more rows than the export cap of the server is rejected with 400 before any row is sent.
+	Limit *int `json:"limit,omitempty" validate:"omitnil,min=1"`
+
+	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+	OrderBy *[]SessionOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
+
+	// Scope The scope of a scoped session search. The ids of every list are ORed, and at least one id is needed.
+	Scope SessionScope `json:"scope" validate:"required"`
 }
 
 // ScopedSearchSessionsInput The scope, filter, the order and the page of the search of sessions. The page arguments are those of PageInput.
@@ -1621,6 +1772,9 @@ type SessionDesiredStateEnumFilter struct {
 	// NotIn At least one value.
 	NotIn *[]SessionDesiredState `json:"not_in,omitempty" validate:"omitnil,min=1"`
 }
+
+// SessionExportField Added in 27.01.0. A column of the CSV export of sessions.
+type SessionExportField string
 
 // SessionFilter Filter on the fields of a session. The conditions that are set apply together.
 type SessionFilter struct {
@@ -2040,6 +2194,12 @@ type AdminAggregateSessionsJSONRequestBody = AdminAggregateSessionsInput
 // ComputeScheduleJSONRequestBody defines body for ComputeSchedule for application/json ContentType.
 type ComputeScheduleJSONRequestBody = ComputeScheduleInput
 
+// AdminExportSessionsJSONRequestBody defines body for AdminExportSessions for application/json ContentType.
+type AdminExportSessionsJSONRequestBody = AdminExportSessionsInput
+
+// MyExportSessionsJSONRequestBody defines body for MyExportSessions for application/json ContentType.
+type MyExportSessionsJSONRequestBody = MyExportSessionsInput
+
 // MySearchSessionsJSONRequestBody defines body for MySearchSessions for application/json ContentType.
 type MySearchSessionsJSONRequestBody = MySearchSessionsInput
 
@@ -2051,6 +2211,9 @@ type PartialBulkTerminateSessionJSONRequestBody = PartialBulkTerminateSessionInp
 
 // ScopedAggregateSessionsJSONRequestBody defines body for ScopedAggregateSessions for application/json ContentType.
 type ScopedAggregateSessionsJSONRequestBody = ScopedAggregateSessionsInput
+
+// ScopedExportSessionsJSONRequestBody defines body for ScopedExportSessions for application/json ContentType.
+type ScopedExportSessionsJSONRequestBody = ScopedExportSessionsInput
 
 // ScopedSearchSessionsJSONRequestBody defines body for ScopedSearchSessions for application/json ContentType.
 type ScopedSearchSessionsJSONRequestBody = ScopedSearchSessionsInput
@@ -2084,6 +2247,12 @@ type ServerInterface interface {
 	// ComputeSchedule Compute whether a session could be placed on a resource group, without writing a row.
 	// (POST /v2/sessions/compute-schedule)
 	ComputeSchedule(w http.ResponseWriter, r *http.Request)
+	// AdminExportSessions Added in 27.01.0. Export the sessions of the search as CSV (a superadmin, a monitor or a role with the global read of sessions). Without a condition on `state`, every state is exported.
+	// (POST /v2/sessions/export)
+	AdminExportSessions(w http.ResponseWriter, r *http.Request)
+	// MyExportSessions Added in 27.01.0. Export the sessions of the caller as CSV.
+	// (POST /v2/sessions/my/export)
+	MyExportSessions(w http.ResponseWriter, r *http.Request)
 	// MySearchSessions Search sessions of the caller.
 	// (POST /v2/sessions/my/search)
 	MySearchSessions(w http.ResponseWriter, r *http.Request)
@@ -2096,6 +2265,9 @@ type ServerInterface interface {
 	// ScopedAggregateSessions Aggregate sessions in total and by group for each scope named, answered per scope in the request order.
 	// (POST /v2/sessions/scoped/aggregate)
 	ScopedAggregateSessions(w http.ResponseWriter, r *http.Request)
+	// ScopedExportSessions Added in 27.01.0. Export the sessions of the search in a scope as CSV (the caller needs the read permission of the scope).
+	// (POST /v2/sessions/scoped/export)
+	ScopedExportSessions(w http.ResponseWriter, r *http.Request)
 	// ScopedSearchSessions Search sessions in a scope (the caller needs the read permission of the scope). Without a condition on `state`, every state is returned.
 	// (POST /v2/sessions/scoped/search)
 	ScopedSearchSessions(w http.ResponseWriter, r *http.Request)
@@ -2179,6 +2351,34 @@ func (siw *ServerInterfaceWrapper) ComputeSchedule(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// AdminExportSessions operation middleware
+func (siw *ServerInterfaceWrapper) AdminExportSessions(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminExportSessions(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// MyExportSessions operation middleware
+func (siw *ServerInterfaceWrapper) MyExportSessions(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MyExportSessions(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // MySearchSessions operation middleware
 func (siw *ServerInterfaceWrapper) MySearchSessions(w http.ResponseWriter, r *http.Request) {
 
@@ -2226,6 +2426,20 @@ func (siw *ServerInterfaceWrapper) ScopedAggregateSessions(w http.ResponseWriter
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ScopedAggregateSessions(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScopedExportSessions operation middleware
+func (siw *ServerInterfaceWrapper) ScopedExportSessions(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScopedExportSessions(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2602,10 +2816,13 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/sessions/{session_id}/terminate", wrapper.TerminateSession)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/sessions/aggregate", wrapper.AdminAggregateSessions)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/sessions/compute-schedule", wrapper.ComputeSchedule)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/sessions/export", wrapper.AdminExportSessions)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/sessions/my/export", wrapper.MyExportSessions)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/sessions/my/search", wrapper.MySearchSessions)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/sessions/partial-bulk-create", wrapper.PartialBulkCreateSession)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/sessions/partial-bulk-terminate", wrapper.PartialBulkTerminateSession)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/sessions/scoped/aggregate", wrapper.ScopedAggregateSessions)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/sessions/scoped/export", wrapper.ScopedExportSessions)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/sessions/scoped/search", wrapper.ScopedSearchSessions)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/sessions/search", wrapper.AdminSearchSessions)
 
@@ -2804,6 +3021,174 @@ func (response ComputeSchedule404ApplicationProblemPlusJSONResponse) VisitComput
 	return err
 }
 
+type AdminExportSessionsRequestObject struct {
+	Body *AdminExportSessionsJSONRequestBody
+}
+
+type AdminExportSessionsResponseObject interface {
+	VisitAdminExportSessionsResponse(w http.ResponseWriter) error
+}
+
+type AdminExportSessions200TextcsvResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response AdminExportSessions200TextcsvResponse) VisitAdminExportSessionsResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/csv")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type AdminExportSessions400ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminExportSessions400ApplicationProblemPlusJSONResponse) VisitAdminExportSessionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminExportSessions403ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminExportSessions403ApplicationProblemPlusJSONResponse) VisitAdminExportSessionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminExportSessions429ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminExportSessions429ApplicationProblemPlusJSONResponse) VisitAdminExportSessionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminExportSessions503ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminExportSessions503ApplicationProblemPlusJSONResponse) VisitAdminExportSessionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MyExportSessionsRequestObject struct {
+	Body *MyExportSessionsJSONRequestBody
+}
+
+type MyExportSessionsResponseObject interface {
+	VisitMyExportSessionsResponse(w http.ResponseWriter) error
+}
+
+type MyExportSessions200TextcsvResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response MyExportSessions200TextcsvResponse) VisitMyExportSessionsResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/csv")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type MyExportSessions400ApplicationProblemPlusJSONResponse Problem
+
+func (response MyExportSessions400ApplicationProblemPlusJSONResponse) VisitMyExportSessionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MyExportSessions403ApplicationProblemPlusJSONResponse Problem
+
+func (response MyExportSessions403ApplicationProblemPlusJSONResponse) VisitMyExportSessionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MyExportSessions429ApplicationProblemPlusJSONResponse Problem
+
+func (response MyExportSessions429ApplicationProblemPlusJSONResponse) VisitMyExportSessionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MyExportSessions503ApplicationProblemPlusJSONResponse Problem
+
+func (response MyExportSessions503ApplicationProblemPlusJSONResponse) VisitMyExportSessionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type MySearchSessionsRequestObject struct {
 	Body *MySearchSessionsJSONRequestBody
 }
@@ -2986,6 +3371,90 @@ func (response ScopedAggregateSessions403ApplicationProblemPlusJSONResponse) Vis
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedExportSessionsRequestObject struct {
+	Body *ScopedExportSessionsJSONRequestBody
+}
+
+type ScopedExportSessionsResponseObject interface {
+	VisitScopedExportSessionsResponse(w http.ResponseWriter) error
+}
+
+type ScopedExportSessions200TextcsvResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response ScopedExportSessions200TextcsvResponse) VisitScopedExportSessionsResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/csv")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ScopedExportSessions400ApplicationProblemPlusJSONResponse Problem
+
+func (response ScopedExportSessions400ApplicationProblemPlusJSONResponse) VisitScopedExportSessionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedExportSessions403ApplicationProblemPlusJSONResponse Problem
+
+func (response ScopedExportSessions403ApplicationProblemPlusJSONResponse) VisitScopedExportSessionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedExportSessions429ApplicationProblemPlusJSONResponse Problem
+
+func (response ScopedExportSessions429ApplicationProblemPlusJSONResponse) VisitScopedExportSessionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedExportSessions503ApplicationProblemPlusJSONResponse Problem
+
+func (response ScopedExportSessions503ApplicationProblemPlusJSONResponse) VisitScopedExportSessionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -3604,6 +4073,12 @@ type StrictServerInterface interface {
 	// ComputeSchedule Compute whether a session could be placed on a resource group, without writing a row.
 	// (POST /v2/sessions/compute-schedule)
 	ComputeSchedule(ctx context.Context, request ComputeScheduleRequestObject) (ComputeScheduleResponseObject, error)
+	// AdminExportSessions Added in 27.01.0. Export the sessions of the search as CSV (a superadmin, a monitor or a role with the global read of sessions). Without a condition on `state`, every state is exported.
+	// (POST /v2/sessions/export)
+	AdminExportSessions(ctx context.Context, request AdminExportSessionsRequestObject) (AdminExportSessionsResponseObject, error)
+	// MyExportSessions Added in 27.01.0. Export the sessions of the caller as CSV.
+	// (POST /v2/sessions/my/export)
+	MyExportSessions(ctx context.Context, request MyExportSessionsRequestObject) (MyExportSessionsResponseObject, error)
 	// MySearchSessions Search sessions of the caller.
 	// (POST /v2/sessions/my/search)
 	MySearchSessions(ctx context.Context, request MySearchSessionsRequestObject) (MySearchSessionsResponseObject, error)
@@ -3616,6 +4091,9 @@ type StrictServerInterface interface {
 	// ScopedAggregateSessions Aggregate sessions in total and by group for each scope named, answered per scope in the request order.
 	// (POST /v2/sessions/scoped/aggregate)
 	ScopedAggregateSessions(ctx context.Context, request ScopedAggregateSessionsRequestObject) (ScopedAggregateSessionsResponseObject, error)
+	// ScopedExportSessions Added in 27.01.0. Export the sessions of the search in a scope as CSV (the caller needs the read permission of the scope).
+	// (POST /v2/sessions/scoped/export)
+	ScopedExportSessions(ctx context.Context, request ScopedExportSessionsRequestObject) (ScopedExportSessionsResponseObject, error)
 	// ScopedSearchSessions Search sessions in a scope (the caller needs the read permission of the scope). Without a condition on `state`, every state is returned.
 	// (POST /v2/sessions/scoped/search)
 	ScopedSearchSessions(ctx context.Context, request ScopedSearchSessionsRequestObject) (ScopedSearchSessionsResponseObject, error)
@@ -3783,6 +4261,68 @@ func (sh *strictHandler) ComputeSchedule(w http.ResponseWriter, r *http.Request)
 	}
 }
 
+// AdminExportSessions operation middleware
+func (sh *strictHandler) AdminExportSessions(w http.ResponseWriter, r *http.Request) {
+	var request AdminExportSessionsRequestObject
+
+	var body AdminExportSessionsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AdminExportSessions(ctx, request.(AdminExportSessionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminExportSessions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminExportSessionsResponseObject); ok {
+		if err := validResponse.VisitAdminExportSessionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// MyExportSessions operation middleware
+func (sh *strictHandler) MyExportSessions(w http.ResponseWriter, r *http.Request) {
+	var request MyExportSessionsRequestObject
+
+	var body MyExportSessionsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.MyExportSessions(ctx, request.(MyExportSessionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "MyExportSessions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(MyExportSessionsResponseObject); ok {
+		if err := validResponse.VisitMyExportSessionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // MySearchSessions operation middleware
 func (sh *strictHandler) MySearchSessions(w http.ResponseWriter, r *http.Request) {
 	var request MySearchSessionsRequestObject
@@ -3900,6 +4440,37 @@ func (sh *strictHandler) ScopedAggregateSessions(w http.ResponseWriter, r *http.
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ScopedAggregateSessionsResponseObject); ok {
 		if err := validResponse.VisitScopedAggregateSessionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScopedExportSessions operation middleware
+func (sh *strictHandler) ScopedExportSessions(w http.ResponseWriter, r *http.Request) {
+	var request ScopedExportSessionsRequestObject
+
+	var body ScopedExportSessionsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScopedExportSessions(ctx, request.(ScopedExportSessionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScopedExportSessions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScopedExportSessionsResponseObject); ok {
+		if err := validResponse.VisitScopedExportSessionsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

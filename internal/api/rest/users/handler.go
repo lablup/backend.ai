@@ -10,6 +10,7 @@ import (
 	"github.com/oapi-codegen/runtime"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
+	"github.com/lablup/backend.ai/internal/api/exportapi"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/api/rest/users/gen"
@@ -30,6 +31,7 @@ import (
 type Handler struct {
 	ops     userapi.Ops
 	storage StorageAssignments
+	export  *exportapi.Exporter
 }
 
 // Stores are what the routes of the tag read: the Ops of the entity and the storage group
@@ -37,6 +39,8 @@ type Handler struct {
 type Stores struct {
 	Ops     userapi.Ops
 	Storage StorageAssignments
+	// Export holds the limits of the CSV exports.
+	Export *exportapi.Exporter
 }
 
 // StorageAssignments reads the storage group assignments of each user, for the field of the
@@ -53,7 +57,7 @@ type Renderer struct {
 
 // NewRenderer returns the Renderer of stores.
 func NewRenderer(stores Stores) Renderer {
-	return Renderer{h: &Handler{ops: stores.Ops, storage: stores.Storage}}
+	return Renderer{h: &Handler{ops: stores.Ops, storage: stores.Storage, export: stores.Export}}
 }
 
 // UserJSON returns the JSON of u. As after a write, a user whose assignments are not readable has
@@ -70,7 +74,7 @@ func (r Renderer) UserJSON(ctx context.Context, u user.User) ([]byte, error) {
 // request body with v before a handler runs. It is the line the routes of the manager app
 // add for the tag.
 func Mount(mux *http.ServeMux, baseURL string, stores Stores, v *validate.Validator) {
-	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: stores.Ops, storage: stores.Storage}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
+	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: stores.Ops, storage: stores.Storage, export: stores.Export}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  problem.RequestError,
 		ResponseErrorHandlerFunc: problem.ResponseError,
 	})

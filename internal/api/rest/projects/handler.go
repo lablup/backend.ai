@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
+	"github.com/lablup/backend.ai/internal/api/exportapi"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/api/projectapi"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
@@ -29,6 +30,7 @@ type Handler struct {
 	ops     projectapi.Ops
 	storage StorageAssignments
 	images  projectapi.ImageReader
+	export  *exportapi.Exporter
 }
 
 // Stores are what the routes of the tag read: the Ops of the entity, the storage group
@@ -37,6 +39,8 @@ type Stores struct {
 	Ops     projectapi.Ops
 	Storage StorageAssignments
 	Images  projectapi.ImageReader
+	// Export holds the limits of the CSV exports.
+	Export *exportapi.Exporter
 }
 
 // StorageAssignments reads the storage group assignments of each project, for the field of the
@@ -49,7 +53,7 @@ type StorageAssignments interface {
 // request body with v before a handler runs. It is the line the routes of the manager app
 // add for the tag.
 func Mount(mux *http.ServeMux, baseURL string, stores Stores, v *validate.Validator) {
-	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: stores.Ops, storage: stores.Storage, images: stores.Images}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
+	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: stores.Ops, storage: stores.Storage, images: stores.Images, export: stores.Export}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  problem.RequestError,
 		ResponseErrorHandlerFunc: problem.ResponseError,
 	})

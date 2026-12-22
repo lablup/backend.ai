@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"time"
 
@@ -71,6 +72,24 @@ func (e DomainState) Valid() bool {
 	case DomainStatePurging:
 		return true
 	case DomainStateReady:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportEncoding.
+const (
+	Utf8    ExportEncoding = "utf-8"
+	Utf8Bom ExportEncoding = "utf-8-bom"
+)
+
+// Valid indicates whether the value is a known member of the ExportEncoding enum.
+func (e ExportEncoding) Valid() bool {
+	switch e {
+	case Utf8:
+		return true
+	case Utf8Bom:
 		return true
 	default:
 		return false
@@ -167,6 +186,60 @@ func (e UserDesiredState) Valid() bool {
 	}
 }
 
+// Defines values for UserExportField.
+const (
+	UserExportFieldCreatedAt       UserExportField = "created_at"
+	UserExportFieldDescription     UserExportField = "description"
+	UserExportFieldDesiredState    UserExportField = "desired_state"
+	UserExportFieldDomainId        UserExportField = "domain_id"
+	UserExportFieldEmail           UserExportField = "email"
+	UserExportFieldEmailVerified   UserExportField = "email_verified"
+	UserExportFieldFullName        UserExportField = "full_name"
+	UserExportFieldId              UserExportField = "id"
+	UserExportFieldIntegrationName UserExportField = "integration_name"
+	UserExportFieldIsActive        UserExportField = "is_active"
+	UserExportFieldRole            UserExportField = "role"
+	UserExportFieldState           UserExportField = "state"
+	UserExportFieldUpdatedAt       UserExportField = "updated_at"
+	UserExportFieldUsername        UserExportField = "username"
+)
+
+// Valid indicates whether the value is a known member of the UserExportField enum.
+func (e UserExportField) Valid() bool {
+	switch e {
+	case UserExportFieldCreatedAt:
+		return true
+	case UserExportFieldDescription:
+		return true
+	case UserExportFieldDesiredState:
+		return true
+	case UserExportFieldDomainId:
+		return true
+	case UserExportFieldEmail:
+		return true
+	case UserExportFieldEmailVerified:
+		return true
+	case UserExportFieldFullName:
+		return true
+	case UserExportFieldId:
+		return true
+	case UserExportFieldIntegrationName:
+		return true
+	case UserExportFieldIsActive:
+		return true
+	case UserExportFieldRole:
+		return true
+	case UserExportFieldState:
+		return true
+	case UserExportFieldUpdatedAt:
+		return true
+	case UserExportFieldUsername:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for UserRole.
 const (
 	UserRoleAdmin      UserRole = "admin"
@@ -225,6 +298,24 @@ type AdminAggregateUsersInput struct {
 
 	// OrderBy Order of the groups, the first key first. An empty list is rejected with 400; leave the property out for the group keys ascending.
 	OrderBy *[]UserAggregateOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
+}
+
+// AdminExportUsersInput Added in 27.01.0. The filter and the order of the search of users to export, the columns of the CSV and the limit.
+type AdminExportUsersInput struct {
+	// Encoding Added in 27.01.0. The encoding of the CSV of an export: `utf-8`, or `utf-8-bom`, UTF-8 with the byte order mark a spreadsheet application reads as the sign of UTF-8.
+	Encoding *ExportEncoding `json:"encoding,omitempty"`
+
+	// Fields Added in 27.01.0. The columns of the CSV, in the order of the header. At least one and at most 14; a column once.
+	Fields []UserExportField `json:"fields" validate:"required,min=1,max=14,unique"`
+
+	// Filter Filter for the top-level user search: the fields of UserFilter, domain, projects, roles, labels, and AND, OR, NOT.
+	Filter *AdminUserFilter `json:"filter,omitempty"`
+
+	// Limit Added in 27.01.0. Cut the output to this many rows. Without it, a search that matches more rows than the export cap of the server is rejected with 400 before any row is sent.
+	Limit *int `json:"limit,omitempty" validate:"omitnil,min=1"`
+
+	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+	OrderBy *[]UserOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
 }
 
 // AdminSearchUsersCursorInput The filter and the page of the cursor search of users. The order is fixed to created_at descending.
@@ -610,6 +701,9 @@ type EnumGroup struct {
 	IncludeEmpty *bool `json:"include_empty,omitempty"`
 }
 
+// ExportEncoding Added in 27.01.0. The encoding of the CSV of an export: `utf-8`, or `utf-8-bom`, UTF-8 with the byte order mark a spreadsheet application reads as the sign of UTF-8.
+type ExportEncoding string
+
 // FieldError An input field that broke a rule.
 type FieldError struct {
 	// Field The path of the field in the request body. Keys are the JSON names; a list element is `[index]`, for example `parts[0].label`.
@@ -952,6 +1046,27 @@ type RoleUserRelationFilter struct {
 
 	// Some Filter on the fields of a relation between a role and a user. The conditions that are set apply together.
 	Some *RoleUserFilter `json:"some,omitempty"`
+}
+
+// ScopedExportUsersInput Added in 27.01.0. The scope, the filter and the order of the search of users to export, the columns of the CSV and the limit.
+type ScopedExportUsersInput struct {
+	// Encoding Added in 27.01.0. The encoding of the CSV of an export: `utf-8`, or `utf-8-bom`, UTF-8 with the byte order mark a spreadsheet application reads as the sign of UTF-8.
+	Encoding *ExportEncoding `json:"encoding,omitempty"`
+
+	// Fields Added in 27.01.0. The columns of the CSV, in the order of the header. At least one and at most 14; a column once.
+	Fields []UserExportField `json:"fields" validate:"required,min=1,max=14,unique"`
+
+	// Filter Filter for the scoped user search: the fields of UserFilter, domain, projects, roles, labels, and AND, OR, NOT.
+	Filter *ScopedUserFilter `json:"filter,omitempty"`
+
+	// Limit Added in 27.01.0. Cut the output to this many rows. Without it, a search that matches more rows than the export cap of the server is rejected with 400 before any row is sent.
+	Limit *int `json:"limit,omitempty" validate:"omitnil,min=1"`
+
+	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+	OrderBy *[]UserOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
+
+	// Scope The scopes of the scoped user search. The ids of every list are ORed, and at least one id is needed.
+	Scope UserScope `json:"scope" validate:"required"`
 }
 
 // ScopedSearchUsersInput The scope, the filter, the order and the page of the scoped user search. The page arguments are those of PageInput.
@@ -1413,6 +1528,9 @@ type UserEdge struct {
 	Node User `json:"node"`
 }
 
+// UserExportField Added in 27.01.0. A column of the CSV export of users.
+type UserExportField string
+
 // UserFilter Filter on the fields of a user. The conditions that are set apply together.
 type UserFilter struct {
 	// ContainerMainGid Filter for integer fields supporting equality and comparison operations.
@@ -1674,6 +1792,9 @@ type CreateUserJSONRequestBody = CreateUserInput
 // AdminAggregateUsersJSONRequestBody defines body for AdminAggregateUsers for application/json ContentType.
 type AdminAggregateUsersJSONRequestBody = AdminAggregateUsersInput
 
+// AdminExportUsersJSONRequestBody defines body for AdminExportUsers for application/json ContentType.
+type AdminExportUsersJSONRequestBody = AdminExportUsersInput
+
 // UpdateMyUserJSONRequestBody defines body for UpdateMyUser for application/json ContentType.
 type UpdateMyUserJSONRequestBody = UpdateMyUserInput
 
@@ -1691,6 +1812,9 @@ type PartialBulkRestoreUserJSONRequestBody = PartialBulkRestoreUserInput
 
 // PartialBulkUpdateUserJSONRequestBody defines body for PartialBulkUpdateUser for application/json ContentType.
 type PartialBulkUpdateUserJSONRequestBody = PartialBulkUpdateUserInput
+
+// ScopedExportUsersJSONRequestBody defines body for ScopedExportUsers for application/json ContentType.
+type ScopedExportUsersJSONRequestBody = ScopedExportUsersInput
 
 // ScopedSearchUsersJSONRequestBody defines body for ScopedSearchUsers for application/json ContentType.
 type ScopedSearchUsersJSONRequestBody = ScopedSearchUsersInput
@@ -1712,6 +1836,9 @@ type ServerInterface interface {
 	// AdminAggregateUsers Aggregate users in total and by group (a superadmin, a monitor, or a role with the global read of users). The filter is that of adminUsers, so with no state condition only the ready users count.
 	// (POST /v2/users/aggregate)
 	AdminAggregateUsers(w http.ResponseWriter, r *http.Request)
+	// AdminExportUsers Added in 27.01.0. Export the users of the search as CSV (a superadmin, a monitor or a role with the global read of users). The password, the TOTP key and the keypairs are not columns. Without a condition on `state`, the ready users are exported.
+	// (POST /v2/users/export)
+	AdminExportUsers(w http.ResponseWriter, r *http.Request)
 	// GetMyUser Get the caller's own user.
 	// (GET /v2/users/my)
 	GetMyUser(w http.ResponseWriter, r *http.Request)
@@ -1736,6 +1863,9 @@ type ServerInterface interface {
 	// PartialBulkUpdateUser Update several users. Each item is answered for separately.
 	// (POST /v2/users/partial-bulk-update)
 	PartialBulkUpdateUser(w http.ResponseWriter, r *http.Request)
+	// ScopedExportUsers Added in 27.01.0. Export the users of the search in domains, projects or roles as CSV (the caller needs the read permission on the users of every scope named). Without a condition on `state`, the ready users are exported.
+	// (POST /v2/users/scoped/export)
+	ScopedExportUsers(w http.ResponseWriter, r *http.Request)
 	// ScopedSearchUsers Search the users of domains, projects or roles. The caller needs the read permission on the users of every scope named. With no limit the page has 10 rows.
 	// (POST /v2/users/scoped/search)
 	ScopedSearchUsers(w http.ResponseWriter, r *http.Request)
@@ -1790,6 +1920,20 @@ func (siw *ServerInterfaceWrapper) AdminAggregateUsers(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AdminAggregateUsers(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminExportUsers operation middleware
+func (siw *ServerInterfaceWrapper) AdminExportUsers(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminExportUsers(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1902,6 +2046,20 @@ func (siw *ServerInterfaceWrapper) PartialBulkUpdateUser(w http.ResponseWriter, 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PartialBulkUpdateUser(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScopedExportUsers operation middleware
+func (siw *ServerInterfaceWrapper) ScopedExportUsers(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScopedExportUsers(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2210,6 +2368,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/users/{user_id}/purge", wrapper.PurgeUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/users/{user_id}/restore", wrapper.RestoreUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/users/aggregate", wrapper.AdminAggregateUsers)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/users/export", wrapper.AdminExportUsers)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/users/my", wrapper.GetMyUser)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v2/users/my", wrapper.UpdateMyUser)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/users/my/client-ip", wrapper.GetMyClientIp)
@@ -2218,6 +2377,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/users/partial-bulk-purge", wrapper.PartialBulkPurgeUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/users/partial-bulk-restore", wrapper.PartialBulkRestoreUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/users/partial-bulk-update", wrapper.PartialBulkUpdateUser)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/users/scoped/export", wrapper.ScopedExportUsers)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/users/scoped/search", wrapper.ScopedSearchUsers)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/users/search", wrapper.AdminSearchUsers)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/users/search/cursor", wrapper.AdminSearchUsersCursor)
@@ -2335,6 +2495,90 @@ func (response AdminAggregateUsers403ApplicationProblemPlusJSONResponse) VisitAd
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminExportUsersRequestObject struct {
+	Body *AdminExportUsersJSONRequestBody
+}
+
+type AdminExportUsersResponseObject interface {
+	VisitAdminExportUsersResponse(w http.ResponseWriter) error
+}
+
+type AdminExportUsers200TextcsvResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response AdminExportUsers200TextcsvResponse) VisitAdminExportUsersResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/csv")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type AdminExportUsers400ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminExportUsers400ApplicationProblemPlusJSONResponse) VisitAdminExportUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminExportUsers403ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminExportUsers403ApplicationProblemPlusJSONResponse) VisitAdminExportUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminExportUsers429ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminExportUsers429ApplicationProblemPlusJSONResponse) VisitAdminExportUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminExportUsers503ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminExportUsers503ApplicationProblemPlusJSONResponse) VisitAdminExportUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -2663,6 +2907,90 @@ func (response PartialBulkUpdateUser400ApplicationProblemPlusJSONResponse) Visit
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedExportUsersRequestObject struct {
+	Body *ScopedExportUsersJSONRequestBody
+}
+
+type ScopedExportUsersResponseObject interface {
+	VisitScopedExportUsersResponse(w http.ResponseWriter) error
+}
+
+type ScopedExportUsers200TextcsvResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response ScopedExportUsers200TextcsvResponse) VisitScopedExportUsersResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/csv")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ScopedExportUsers400ApplicationProblemPlusJSONResponse Problem
+
+func (response ScopedExportUsers400ApplicationProblemPlusJSONResponse) VisitScopedExportUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedExportUsers403ApplicationProblemPlusJSONResponse Problem
+
+func (response ScopedExportUsers403ApplicationProblemPlusJSONResponse) VisitScopedExportUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedExportUsers429ApplicationProblemPlusJSONResponse Problem
+
+func (response ScopedExportUsers429ApplicationProblemPlusJSONResponse) VisitScopedExportUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedExportUsers503ApplicationProblemPlusJSONResponse Problem
+
+func (response ScopedExportUsers503ApplicationProblemPlusJSONResponse) VisitScopedExportUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -3146,6 +3474,9 @@ type StrictServerInterface interface {
 	// AdminAggregateUsers Aggregate users in total and by group (a superadmin, a monitor, or a role with the global read of users). The filter is that of adminUsers, so with no state condition only the ready users count.
 	// (POST /v2/users/aggregate)
 	AdminAggregateUsers(ctx context.Context, request AdminAggregateUsersRequestObject) (AdminAggregateUsersResponseObject, error)
+	// AdminExportUsers Added in 27.01.0. Export the users of the search as CSV (a superadmin, a monitor or a role with the global read of users). The password, the TOTP key and the keypairs are not columns. Without a condition on `state`, the ready users are exported.
+	// (POST /v2/users/export)
+	AdminExportUsers(ctx context.Context, request AdminExportUsersRequestObject) (AdminExportUsersResponseObject, error)
 	// GetMyUser Get the caller's own user.
 	// (GET /v2/users/my)
 	GetMyUser(ctx context.Context, request GetMyUserRequestObject) (GetMyUserResponseObject, error)
@@ -3170,6 +3501,9 @@ type StrictServerInterface interface {
 	// PartialBulkUpdateUser Update several users. Each item is answered for separately.
 	// (POST /v2/users/partial-bulk-update)
 	PartialBulkUpdateUser(ctx context.Context, request PartialBulkUpdateUserRequestObject) (PartialBulkUpdateUserResponseObject, error)
+	// ScopedExportUsers Added in 27.01.0. Export the users of the search in domains, projects or roles as CSV (the caller needs the read permission on the users of every scope named). Without a condition on `state`, the ready users are exported.
+	// (POST /v2/users/scoped/export)
+	ScopedExportUsers(ctx context.Context, request ScopedExportUsersRequestObject) (ScopedExportUsersResponseObject, error)
 	// ScopedSearchUsers Search the users of domains, projects or roles. The caller needs the read permission on the users of every scope named. With no limit the page has 10 rows.
 	// (POST /v2/users/scoped/search)
 	ScopedSearchUsers(ctx context.Context, request ScopedSearchUsersRequestObject) (ScopedSearchUsersResponseObject, error)
@@ -3293,6 +3627,37 @@ func (sh *strictHandler) AdminAggregateUsers(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AdminAggregateUsersResponseObject); ok {
 		if err := validResponse.VisitAdminAggregateUsersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminExportUsers operation middleware
+func (sh *strictHandler) AdminExportUsers(w http.ResponseWriter, r *http.Request) {
+	var request AdminExportUsersRequestObject
+
+	var body AdminExportUsersJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AdminExportUsers(ctx, request.(AdminExportUsersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminExportUsers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminExportUsersResponseObject); ok {
+		if err := validResponse.VisitAdminExportUsersResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -3527,6 +3892,37 @@ func (sh *strictHandler) PartialBulkUpdateUser(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PartialBulkUpdateUserResponseObject); ok {
 		if err := validResponse.VisitPartialBulkUpdateUserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScopedExportUsers operation middleware
+func (sh *strictHandler) ScopedExportUsers(w http.ResponseWriter, r *http.Request) {
+	var request ScopedExportUsersRequestObject
+
+	var body ScopedExportUsersJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScopedExportUsers(ctx, request.(ScopedExportUsersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScopedExportUsers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScopedExportUsersResponseObject); ok {
+		if err := validResponse.VisitScopedExportUsersResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

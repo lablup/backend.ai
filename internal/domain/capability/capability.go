@@ -9,6 +9,7 @@ import (
 	"context"
 
 	"github.com/lablup/backend.ai/internal/domain/entityext"
+	"github.com/lablup/backend.ai/internal/domain/export"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
@@ -97,4 +98,16 @@ type GlobalAggregator[In any] interface {
 // ScopedAggregator aggregates the rows within the scopes.
 type ScopedAggregator[S query.Scope, In any] interface {
 	ScopedAggregate(ctx context.Context, scopes []S, in In) (query.AggregateResult, error)
+}
+
+// GlobalExporter streams the rows of the global search of an input In to a sink as an export, with
+// the gate of the search. A successful export records an audit entry.
+type GlobalExporter[In, T any] interface {
+	GlobalExport(ctx context.Context, in In, sink export.Sink[T]) error
+}
+
+// ScopedExporter streams the rows of the scoped search of an input In within the scopes to a sink
+// as an export, with the gate of the search.
+type ScopedExporter[S query.Scope, In, T any] interface {
+	ScopedExport(ctx context.Context, scopes []S, in In, sink export.Sink[T]) error
 }

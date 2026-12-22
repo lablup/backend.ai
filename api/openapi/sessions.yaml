@@ -22,6 +22,39 @@ components:
           x-oapi-codegen-extra-tags:
             validate: omitnil,min=1,dive
       type: object
+    AdminExportSessionsInput:
+      description: "Added in 27.01.0. The filter and the order of the search of sessions to export, the columns of the CSV and the limit."
+      properties:
+        encoding:
+          $ref: "#/components/schemas/ExportEncoding"
+        fields:
+          description: "Added in 27.01.0. The columns of the CSV, in the order of the header. At least one and at most 20; a column once."
+          items:
+            $ref: "#/components/schemas/SessionExportField"
+          maxItems: 20
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "required,min=1,max=20,unique"
+        filter:
+          $ref: "#/components/schemas/AdminSessionFilter"
+        limit:
+          description: "Added in 27.01.0. Cut the output to this many rows. Without it, a search that matches more rows than the export cap of the server is rejected with 400 before any row is sent."
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,min=1"
+        order_by:
+          description: "Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order."
+          items:
+            $ref: "#/components/schemas/SessionOrderBy"
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,min=1,dive"
+      required:
+      - fields
+      type: object
     AdminSearchSessionsInput:
       allOf:
       - $ref: '#/components/schemas/PageInput'
@@ -417,6 +450,39 @@ components:
       required:
       - vfolder_id
       type: object
+    MyExportSessionsInput:
+      description: "Added in 27.01.0. The filter and the order of the search of sessions to export, the columns of the CSV and the limit."
+      properties:
+        encoding:
+          $ref: "#/components/schemas/ExportEncoding"
+        fields:
+          description: "Added in 27.01.0. The columns of the CSV, in the order of the header. At least one and at most 20; a column once."
+          items:
+            $ref: "#/components/schemas/SessionExportField"
+          maxItems: 20
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "required,min=1,max=20,unique"
+        filter:
+          $ref: "#/components/schemas/ScopedSessionFilter"
+        limit:
+          description: "Added in 27.01.0. Cut the output to this many rows. Without it, a search that matches more rows than the export cap of the server is rejected with 400 before any row is sent."
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,min=1"
+        order_by:
+          description: "Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order."
+          items:
+            $ref: "#/components/schemas/SessionOrderBy"
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,min=1,dive"
+      required:
+      - fields
+      type: object
     MySearchSessionsInput:
       allOf:
       - $ref: '#/components/schemas/PageInput'
@@ -520,6 +586,44 @@ components:
           x-oapi-codegen-extra-tags:
             validate: min=1,max=100,dive
       required:
+      - scope
+      type: object
+    ScopedExportSessionsInput:
+      description: "Added in 27.01.0. The scope, the filter and the order of the search of sessions to export, the columns of the CSV and the limit."
+      properties:
+        encoding:
+          $ref: "#/components/schemas/ExportEncoding"
+        fields:
+          description: "Added in 27.01.0. The columns of the CSV, in the order of the header. At least one and at most 20; a column once."
+          items:
+            $ref: "#/components/schemas/SessionExportField"
+          maxItems: 20
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "required,min=1,max=20,unique"
+        filter:
+          $ref: "#/components/schemas/ScopedSessionFilter"
+        limit:
+          description: "Added in 27.01.0. Cut the output to this many rows. Without it, a search that matches more rows than the export cap of the server is rejected with 400 before any row is sent."
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,min=1"
+        order_by:
+          description: "Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order."
+          items:
+            $ref: "#/components/schemas/SessionOrderBy"
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,min=1,dive"
+        scope:
+          $ref: "#/components/schemas/SessionScope"
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - fields
       - scope
       type: object
     ScopedSearchSessionsInput:
@@ -773,6 +877,51 @@ components:
       required:
       - startup_command
       type: object
+    SessionExportField:
+      description: "Added in 27.01.0. A column of the CSV export of sessions."
+      enum:
+      - id
+      - name
+      - session_type
+      - state
+      - desired_state
+      - result
+      - tier
+      - priority
+      - is_preemptible
+      - cluster_mode
+      - cluster_size
+      - tag
+      - project_id
+      - user_id
+      - resource_group_id
+      - session_group_id
+      - created_at
+      - started_at
+      - terminated_at
+      - updated_at
+      type: string
+      x-enum-varnames:
+      - SessionExportFieldId
+      - SessionExportFieldName
+      - SessionExportFieldSessionType
+      - SessionExportFieldState
+      - SessionExportFieldDesiredState
+      - SessionExportFieldResult
+      - SessionExportFieldTier
+      - SessionExportFieldPriority
+      - SessionExportFieldIsPreemptible
+      - SessionExportFieldClusterMode
+      - SessionExportFieldClusterSize
+      - SessionExportFieldTag
+      - SessionExportFieldProjectId
+      - SessionExportFieldUserId
+      - SessionExportFieldResourceGroupId
+      - SessionExportFieldSessionGroupId
+      - SessionExportFieldCreatedAt
+      - SessionExportFieldStartedAt
+      - SessionExportFieldTerminatedAt
+      - SessionExportFieldUpdatedAt
     SessionGroupBy:
       description: The fields the session aggregate groups by. Set a field to group by it. At most two fields.
       properties:
@@ -1028,6 +1177,94 @@ paths:
       summary: Compute whether a session could be placed on a resource group, without writing a row.
       tags:
       - sessions
+  /v2/sessions/export:
+    post:
+      operationId: adminExportSessions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminExportSessionsInput"
+        required: true
+      responses:
+        "200":
+          content:
+            text/csv:
+              schema:
+                format: binary
+                type: string
+          description: "Added in 27.01.0. The CSV: the header row, then one row per row of the search. The rows come in chunks."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule, the limit is over the export cap, or the search matches more rows than the export cap and the request has no limit. Nothing is sent."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+        "429":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Too many exports are running."
+        "503":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The export took longer than the time limit of the server before it sent the header. Nothing is sent."
+      summary: "Added in 27.01.0. Export the sessions of the search as CSV (a superadmin, a monitor or a role with the global read of sessions). Without a condition on `state`, every state is exported."
+      tags:
+      - sessions
+  /v2/sessions/my/export:
+    post:
+      operationId: myExportSessions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MyExportSessionsInput"
+        required: true
+      responses:
+        "200":
+          content:
+            text/csv:
+              schema:
+                format: binary
+                type: string
+          description: "Added in 27.01.0. The CSV: the header row, then one row per row of the search. The rows come in chunks."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule, the limit is over the export cap, or the search matches more rows than the export cap and the request has no limit. Nothing is sent."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+        "429":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Too many exports are running."
+        "503":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The export took longer than the time limit of the server before it sent the header. Nothing is sent."
+      summary: "Added in 27.01.0. Export the sessions of the caller as CSV."
+      tags:
+      - sessions
   /v2/sessions/my/search:
     post:
       operationId: mySearchSessions
@@ -1144,6 +1381,50 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: The caller lacks the permission.
       summary: Aggregate sessions in total and by group for each scope named, answered per scope in the request order.
+      tags:
+      - sessions
+  /v2/sessions/scoped/export:
+    post:
+      operationId: scopedExportSessions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScopedExportSessionsInput"
+        required: true
+      responses:
+        "200":
+          content:
+            text/csv:
+              schema:
+                format: binary
+                type: string
+          description: "Added in 27.01.0. The CSV: the header row, then one row per row of the search. The rows come in chunks."
+        "400":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule, the limit is over the export cap, or the search matches more rows than the export cap and the request has no limit. Nothing is sent."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+        "429":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Too many exports are running."
+        "503":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The export took longer than the time limit of the server before it sent the header. Nothing is sent."
+      summary: "Added in 27.01.0. Export the sessions of the search in a scope as CSV (the caller needs the read permission of the scope)."
       tags:
       - sessions
   /v2/sessions/scoped/search:

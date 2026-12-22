@@ -8,6 +8,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/capability"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/export"
 	"github.com/lablup/backend.ai/internal/domain/idlechecker"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/session"
@@ -24,6 +25,10 @@ type Ops interface {
 	capability.ParentLister[session.Scope, session.SearchInput, session.Session]
 	// MySearch searches the sessions of the acting user.
 	MySearch(ctx context.Context, in session.SearchInput) (query.Result[session.Session], error)
+	capability.GlobalExporter[session.ExportInput, session.Session]
+	capability.ScopedExporter[session.Scope, session.ExportInput, session.Session]
+	// MyExport streams the sessions of the acting user the search of in matches to sink.
+	MyExport(ctx context.Context, in session.ExportInput, sink export.Sink[session.Session]) error
 	// Terminate requests the end of a session.
 	Terminate(ctx context.Context, req session.TerminateRequest) (session.Session, error)
 	// PartialBulkTerminate requests the end of each session of items.

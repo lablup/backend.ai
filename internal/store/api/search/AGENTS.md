@@ -1,6 +1,6 @@
 # store/api/search: Guardrails
 
-`search` builds every global search, scoped search and aggregate. A store builds `search.New[T](spec, scanner)` once in its constructor (a `Scanner[T]` whose `Scan` calls `Row.Scan` once) and calls `Global(ctx, db, q)` or `Scoped(ctx, db, scopes, q)` (separate methods, one per store method) with a `Query`.
+`search` builds every global search, scoped search and aggregate. A store builds `search.New[T](spec, scanner)` once in its constructor (a `Scanner[T]` whose `Scan` calls `Row.Scan` once) and calls `Global(ctx, db, q)` or `Scoped(ctx, db, scopes, q)` (separate methods, one per store method) with a `Query`. `GlobalStream` and `ScopedStream` are the same frame for an export: they count the rows and iterate them with no page (Stream row below), and they call `checktx.Reached` like the others.
 
 | Part | Rule |
 |---|---|
