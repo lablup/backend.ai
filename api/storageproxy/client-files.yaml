@@ -3,7 +3,7 @@
 # The client listener serves these paths and no path of storage-proxy.yaml.
 #
 # Every request carries `Authorization: Bearer <file token>`, the token the Manager api issued for
-# one vfolder. A path is relative to the root of that vfolder, not to the path prefix of the token:
+# one vfolder; the download of a file also takes it in the query `token`. A path is relative to the root of that vfolder, not to the path prefix of the token:
 # `/` separates the names, `.` is the root, and an absolute path, an empty name and a `.` or `..`
 # name are invalid input. A symbolic link is never followed. A request whose path is outside the
 # path prefix or whose operation the token does not allow is 403. A full volume or quota is 409 with
@@ -189,6 +189,71 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: The path does not exist.
       summary: List a directory.
+      tags:
+      - client-files
+  /v1/files/content:
+    get:
+      description: 'Needs the operation `download`. Returns the content of a regular file. One range of the header Range is served (206); more than one range is ignored and the whole file is returned. If-Range takes the ETag or the Last-Modified of an earlier response. HEAD answers the headers only. The file has to be read at a steady pace: a transfer with no progress for the transfer idle timeout of the server is cut.'
+      operationId: downloadFile
+      parameters:
+      - in: query
+        name: path
+        required: true
+        schema:
+          maxLength: 4096
+          minLength: 1
+          type: string
+      - description: The file token, for a link that sends no header. A request with both this and the header Authorization is 400. The server removes it before the request is processed and never logs it.
+        in: query
+        name: token
+        schema:
+          type: string
+      responses:
+        '200':
+          content:
+            application/octet-stream:
+              schema:
+                format: binary
+                type: string
+          description: The file, with Content-Disposition `attachment` and its name (RFC 6266), ETag, Last-Modified and Accept-Ranges.
+        '206':
+          content:
+            application/octet-stream:
+              schema:
+                format: binary
+                type: string
+          description: The range of the file, with Content-Range.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: An invalid path, a path that is not a regular file or goes through a symbolic link, or a token both in the query and in the header.
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No valid file token.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The token does not allow the operation or the path, or the permission of the files does not (permission_denied).
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The path does not exist.
+        '416':
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: The range does not overlap the file, or the header Range is malformed. Content-Range names the size of the file when the range does not overlap it.
+      summary: Download a file.
       tags:
       - client-files
   /v1/files/mkdir:
