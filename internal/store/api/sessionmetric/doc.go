@@ -10,9 +10,11 @@
 //     counts the kernels that ran between Request.From and Request.To.
 //   - A user with no READ of sessions in a user, project or domain scope reads the sessions of
 //     the scope that lived between From and To, decided page by page from the newest until
-//     MaxSessions+1 are allowed. More than MaxScanned sessions to decide is refused.
-//   - Source reads the data source Authorize chose with its secret decrypted. It asks no gate:
-//     Authorize decided the query.
+//     MaxSessions+1 are allowed. More than MaxScanned sessions to decide is refused. No readable
+//     session is a Grant.Empty, not a refusal, and so is a deployment none of whose kernels ran
+//     in that time.
+//
+// The data source itself is read by the data source store (datasourcestore.Store.Connection).
 //
 // It imports internal/domain, internal/store/common and internal/store/api.
 package sessionmetricstore

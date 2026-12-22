@@ -35,8 +35,13 @@ const (
 type Store interface {
 	// Authorize decides the query for the acting user and chooses its data source.
 	Authorize(ctx context.Context, req sessionmetric.Request) (sessionmetric.Grant, error)
-	// Source reads the data source Authorize chose.
-	Source(ctx context.Context, id datasourceentity.DataSourceID) (datasource.Connection, error)
+}
+
+// Sources reads the data source Authorize chose. The data source store implements it.
+type Sources interface {
+	// Connection returns the data source of id with its secret, and false when there is none; an
+	// error with true is a secret that cannot be read.
+	Connection(ctx context.Context, id datasourceentity.DataSourceID) (datasource.Connection, bool, error)
 }
 
 // MetricStore queries the metric store of a data source. A call holds no database connection.
@@ -56,6 +61,7 @@ func (systemClock) Now() time.Time { return time.Now() }
 // Deps are the objects the service calls.
 type Deps struct {
 	Store   Store
+	Sources Sources
 	Metrics MetricStore
 }
 
@@ -122,6 +128,7 @@ func (o Options) completed() Options {
 // Service runs the queries of session metrics. Build it with New.
 type Service struct {
 	store   Store
+	sources Sources
 	metrics MetricStore
 	options Options
 	running *running
@@ -132,11 +139,13 @@ func New(d Deps, o Options) (*Service, error) {
 	switch {
 	case d.Store == nil:
 		return nil, errors.New("session metric service: Store is required")
+	case d.Sources == nil:
+		return nil, errors.New("session metric service: Sources is required")
 	case d.Metrics == nil:
 		return nil, errors.New("session metric service: Metrics is required")
 	}
 	o = o.completed()
-	return &Service{store: d.Store, metrics: d.Metrics, options: o, running: &running{byUser: map[entity.UserID]int{}, max: o.MaxConcurrent}}, nil
+	return &Service{store: d.Store, sources: d.Sources, metrics: d.Metrics, options: o, running: &running{byUser: map[entity.UserID]int{}, max: o.MaxConcurrent}}, nil
 }
 
 // ScopedQuery runs the query over one scope.
@@ -178,6 +187,9 @@ func (s *Service) query(ctx context.Context, scope sessionmetric.Scope, in sessi
 		span = period{start: r.Start, end: r.End}
 	}
 	read := q.window(span)
+	if !read.storable() {
+		return none, sessionmetric.Invalid("the query reads times outside the years 1 to 9999")
+	}
 	grant, err := s.store.Authorize(ctx, sessionmetric.Request{
 		Scope: scope, DataSource: in.DataSource, From: read.start, To: read.end,
 		MaxSessions: s.options.MaxSessions, MaxScanned: s.options.MaxScannedSessions,
@@ -194,7 +206,10 @@ func (s *Service) query(ctx context.Context, scope sessionmetric.Scope, in sessi
 	if err != nil {
 		return none, err
 	}
-	conn, err := s.store.Source(ctx, grant.DataSource)
+	if grant.Empty {
+		return q.empty(in), nil
+	}
+	conn, err := s.connection(ctx, grant.DataSource)
 	if err != nil {
 		return none, err
 	}
@@ -202,6 +217,19 @@ func (s *Service) query(ctx context.Context, scope sessionmetric.Scope, in sessi
 		Expr: expr, Conditions: conditions, At: at, Range: in.Range,
 		Timeout: s.options.Timeout, MaxResponseBytes: s.options.MaxResponseBytes,
 	})
+}
+
+// connection is the data source of id. One removed since Authorize, and one whose secret cannot
+// be read, leave no usable store.
+func (s *Service) connection(ctx context.Context, id datasourceentity.DataSourceID) (datasource.Connection, error) {
+	conn, found, err := s.sources.Connection(ctx, id)
+	switch {
+	case err != nil && !found:
+		return datasource.Connection{}, err
+	case err != nil || !found:
+		return datasource.Connection{}, metric.NoStore(err)
+	}
+	return conn, nil
 }
 
 // send calls the metric store within the time limit of a query.

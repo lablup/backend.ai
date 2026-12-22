@@ -90,6 +90,8 @@ type Grant struct {
 	// Partial says the acting user reads only the sessions of Sessions in the scope.
 	Partial  bool
 	Sessions []entity.SessionID
+	// Empty says the query has no series to read, so the metric store is not asked.
+	Empty bool
 	// DataSource is the data source the query runs on.
 	DataSource datasourceentity.DataSourceID
 }

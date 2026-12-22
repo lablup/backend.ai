@@ -293,6 +293,7 @@ paths:
         - session-metrics
   /v2/session-metrics/scoped/query:
     post:
+      description: A user, project or domain none of whose sessions the caller may read, and a deployment that ran nothing in the time of the query, give an empty result.
       operationId: scopedQuerySessionMetric
       requestBody:
         content:

@@ -73,6 +73,8 @@ type storeDeps struct {
 	metrics metricpresetservice.MetricStore
 	// sessionMetricMaxSessions is Options.SessionMetricMaxSessions.
 	sessionMetricMaxSessions int
+	// sessionMetricMaxRewrittenBytes is Options.SessionMetricMaxRewrittenBytes.
+	sessionMetricMaxRewrittenBytes int
 	// registry calls the container registries.
 	registry registryclient.Client
 	// storageProxies are the Storage Proxies a file token is issued for.

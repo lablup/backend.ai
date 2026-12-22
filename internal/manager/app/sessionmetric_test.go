@@ -36,8 +36,8 @@ func (*metricRecorder) Authorize(context.Context, sessionmetric.Request) (sessio
 	return sessionmetric.Grant{}, nil
 }
 
-func (*metricRecorder) Source(context.Context, datasourceentity.DataSourceID) (datasource.Connection, error) {
-	return datasource.Connection{}, nil
+func (*metricRecorder) Connection(context.Context, datasourceentity.DataSourceID) (datasource.Connection, bool, error) {
+	return datasource.Connection{}, true, nil
 }
 
 func (m *metricRecorder) Query(_ context.Context, _ datasource.Connection, q metric.Query) (metric.Result, error) {
@@ -51,7 +51,7 @@ func (m *metricRecorder) Query(_ context.Context, _ datasource.Connection, q met
 // A project scoped query of both APIs reaches the metric store with the project condition.
 func TestSessionMetricAPIsSendTheScopeCondition(t *testing.T) {
 	rec := &metricRecorder{}
-	svc, err := sessionmetricservice.New(sessionmetricservice.Deps{Store: rec, Metrics: rec}, sessionmetricservice.Options{})
+	svc, err := sessionmetricservice.New(sessionmetricservice.Deps{Store: rec, Sources: rec, Metrics: rec}, sessionmetricservice.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

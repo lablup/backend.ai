@@ -296,6 +296,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: No metric data source is usable.
+      description: A user, project or domain none of whose sessions the caller may read, and a deployment that ran nothing in the time of the query, give an empty result.
       summary: Query session metrics with PromQL in one scope. The server adds the labels of the scope to every series selector.
       tags:
       - session-metrics

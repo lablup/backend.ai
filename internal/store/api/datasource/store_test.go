@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/datasourceplugin"
@@ -18,6 +20,7 @@ import (
 	datasourceprometheus "github.com/lablup/backend.ai/internal/datasourceplugin/prometheus"
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/datasource"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	datasourceentity "github.com/lablup/backend.ai/internal/domain/entity/datasource"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/secret"
@@ -148,6 +151,13 @@ func TestTheSecretIsStoredEncrypted(t *testing.T) {
 	conn, _, err := s.Default(t.Context(), datasource.SignalMetric)
 	if err != nil || !strings.Contains(string(conn.Secret), "pa55word") {
 		t.Fatalf("decrypted secret = %s, err = %v", conn.Secret, err)
+	}
+	byID, found, err := s.Connection(t.Context(), conn.ID)
+	if err != nil || !found || string(byID.Secret) != string(conn.Secret) || byID.Name != conn.Name {
+		t.Fatalf("by id = %+v, %v, %v", byID, found, err)
+	}
+	if _, found, err := s.Connection(t.Context(), entity.NewID[datasourceentity.Kind](uuid.Must(uuid.NewV7()))); err != nil || found {
+		t.Fatalf("missing: found = %v, %v", found, err)
 	}
 }
 

@@ -75,6 +75,12 @@ type Options struct {
 	// some sessions of a scope holds; a scope with more is rejected with 400. Zero means
 	// sessionmetricservice.DefaultMaxSessions.
 	SessionMetricMaxSessions int
+	// SessionMetricMaxRewrittenBytes is the longest metric query sent to the metric store, with
+	// the conditions of the server. Zero means sessionmetricservice.DefaultMaxRewrittenBytes. Each
+	// series selector of a query by session ids holds about 37 bytes per session, so it has to
+	// hold SessionMetricMaxSessions of them per selector, and the metric store has to take a
+	// query of this length (-search.maxQueryLen of VictoriaMetrics).
+	SessionMetricMaxRewrittenBytes int
 	// TrustedOrigins are the origins (scheme://host[:port], no `*`, no path) of a WebUI served
 	// from another host whose write requests the server accepts (BEP-1093).
 	TrustedOrigins []string
@@ -112,8 +118,9 @@ type Completed struct {
 	storageProxies    *vfolderservice.Registry
 	publicURL         string
 	// sessionMetricMaxSessions is Options.SessionMetricMaxSessions.
-	sessionMetricMaxSessions int
-	export                   *exportapi.Exporter
+	sessionMetricMaxSessions       int
+	sessionMetricMaxRewrittenBytes int
+	export                         *exportapi.Exporter
 	// webOrigins and webDefault are the addresses a login returns to.
 	webOrigins []string
 	webDefault string
@@ -138,6 +145,12 @@ func (o Options) Complete() (Completed, error) {
 	}
 	if o.ReadHeaderTimeout == 0 {
 		o.ReadHeaderTimeout = defaultReadHeaderTimeout
+	}
+	if o.SessionMetricMaxSessions < 0 {
+		return Completed{}, fmt.Errorf("session metric max sessions must not be negative: %d", o.SessionMetricMaxSessions)
+	}
+	if o.SessionMetricMaxRewrittenBytes < 0 {
+		return Completed{}, fmt.Errorf("session metric max rewritten bytes must not be negative: %d", o.SessionMetricMaxRewrittenBytes)
 	}
 	if o.NodeWait < 0 {
 		return Completed{}, fmt.Errorf("node wait must not be negative: %s", o.NodeWait)
@@ -193,24 +206,25 @@ func (o Options) Complete() (Completed, error) {
 		return Completed{}, err
 	}
 	return Completed{
-		listenAddr:               o.ListenAddr,
-		postgres:                 pg,
-		shutdownTimeout:          o.ShutdownTimeout,
-		readHeaderTimeout:        o.ReadHeaderTimeout,
-		nodeWait:                 o.NodeWait,
-		wakeupInterval:           o.WakeupInterval,
-		extReloadInterval:        o.EntityExtensionReloadInterval,
-		authenticator:            o.Authenticator,
-		lastUsedInterval:         o.LastUsedInterval,
-		origin:                   origin,
-		secrets:                  secrets,
-		metricBootstrap:          metricBootstrap,
-		sessionMetricMaxSessions: o.SessionMetricMaxSessions,
-		storageProxies:           proxies,
-		publicURL:                publicURL,
-		export:                   exporter,
-		webOrigins:               webOrigins(publicURL, o.TrustedOrigins),
-		webDefault:               webDefault(o.TrustedOrigins),
+		listenAddr:                     o.ListenAddr,
+		postgres:                       pg,
+		shutdownTimeout:                o.ShutdownTimeout,
+		readHeaderTimeout:              o.ReadHeaderTimeout,
+		nodeWait:                       o.NodeWait,
+		wakeupInterval:                 o.WakeupInterval,
+		extReloadInterval:              o.EntityExtensionReloadInterval,
+		authenticator:                  o.Authenticator,
+		lastUsedInterval:               o.LastUsedInterval,
+		origin:                         origin,
+		secrets:                        secrets,
+		metricBootstrap:                metricBootstrap,
+		sessionMetricMaxSessions:       o.SessionMetricMaxSessions,
+		sessionMetricMaxRewrittenBytes: o.SessionMetricMaxRewrittenBytes,
+		storageProxies:                 proxies,
+		publicURL:                      publicURL,
+		export:                         exporter,
+		webOrigins:                     webOrigins(publicURL, o.TrustedOrigins),
+		webDefault:                     webDefault(o.TrustedOrigins),
 	}, nil
 }
 
@@ -266,7 +280,8 @@ type Server struct {
 	// metricBootstrap is the data source of -metric-store-url, nil with none.
 	metricBootstrap *datasource.Bootstrap
 	// sessionMetricMaxSessions is Options.SessionMetricMaxSessions.
-	sessionMetricMaxSessions int
+	sessionMetricMaxSessions       int
+	sessionMetricMaxRewrittenBytes int
 	// registry calls the container registries.
 	registry registryclient.Client
 	http     *http.Server
@@ -297,27 +312,28 @@ func New(ctx context.Context, c Completed) (*Server, error) {
 	}
 	writePositions := writepos.New()
 	return &Server{
-		pools:                    pools,
-		postgres:                 c.postgres,
-		positions:                writePositions,
-		wakeupInterval:           c.wakeupInterval,
-		extReloadInterval:        c.extReloadInterval,
-		reader:                   newPositionReader(pools, writePositions),
-		auth:                     c.authenticator,
-		lastUsedInterval:         c.lastUsedInterval,
-		origin:                   c.origin,
-		nodeWait:                 c.nodeWait,
-		secrets:                  c.secrets,
-		metricBootstrap:          c.metricBootstrap,
-		sessionMetricMaxSessions: c.sessionMetricMaxSessions,
-		registry:                 containerregistryservice.New(containerregistryservice.Options{}),
-		storageProxies:           c.storageProxies,
-		publicURL:                c.publicURL,
-		export:                   c.export,
-		webOrigins:               c.webOrigins,
-		webDefault:               c.webDefault,
-		http:                     &http.Server{ReadHeaderTimeout: c.readHeaderTimeout},
-		addr:                     c.listenAddr,
+		pools:                          pools,
+		postgres:                       c.postgres,
+		positions:                      writePositions,
+		wakeupInterval:                 c.wakeupInterval,
+		extReloadInterval:              c.extReloadInterval,
+		reader:                         newPositionReader(pools, writePositions),
+		auth:                           c.authenticator,
+		lastUsedInterval:               c.lastUsedInterval,
+		origin:                         c.origin,
+		nodeWait:                       c.nodeWait,
+		secrets:                        c.secrets,
+		metricBootstrap:                c.metricBootstrap,
+		sessionMetricMaxSessions:       c.sessionMetricMaxSessions,
+		sessionMetricMaxRewrittenBytes: c.sessionMetricMaxRewrittenBytes,
+		registry:                       containerregistryservice.New(containerregistryservice.Options{}),
+		storageProxies:                 c.storageProxies,
+		publicURL:                      c.publicURL,
+		export:                         c.export,
+		webOrigins:                     c.webOrigins,
+		webDefault:                     c.webDefault,
+		http:                           &http.Server{ReadHeaderTimeout: c.readHeaderTimeout},
+		addr:                           c.listenAddr,
 	}, nil
 }
 
@@ -377,13 +393,14 @@ func (s *Server) Start(ctx context.Context) error {
 		pools: s.pools, gate: s.gate, positions: s.positions, wake: s.wakeup,
 		registries: regs.switchables(), entityExtNotifier: s.entityExtNotifier,
 		secrets: s.secrets, metrics: metrics,
-		storageProxies:           s.storageProxies,
-		sessionMetricMaxSessions: s.sessionMetricMaxSessions,
-		registry:                 s.registry,
-		publicURL:                s.publicURL,
-		export:                   s.export,
-		webOrigins:               s.webOrigins,
-		webDefault:               s.webDefault,
+		storageProxies:                 s.storageProxies,
+		sessionMetricMaxSessions:       s.sessionMetricMaxSessions,
+		sessionMetricMaxRewrittenBytes: s.sessionMetricMaxRewrittenBytes,
+		registry:                       s.registry,
+		publicURL:                      s.publicURL,
+		export:                         s.export,
+		webOrigins:                     s.webOrigins,
+		webDefault:                     s.webDefault,
 	})
 	if err != nil {
 		return fmt.Errorf("build the stores: %w", err)

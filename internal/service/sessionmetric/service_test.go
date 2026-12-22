@@ -30,8 +30,8 @@ func (s *fakeStore) Authorize(_ context.Context, req sessionmetric.Request) (ses
 	return s.grant, nil
 }
 
-func (s *fakeStore) Source(context.Context, datasourceentity.DataSourceID) (datasource.Connection, error) {
-	return datasource.Connection{}, nil
+func (s *fakeStore) Connection(context.Context, datasourceentity.DataSourceID) (datasource.Connection, bool, error) {
+	return datasource.Connection{}, true, nil
 }
 
 type fakeMetrics struct {
@@ -60,7 +60,7 @@ func userContext() context.Context {
 
 func newService(t *testing.T, grant sessionmetric.Grant, m *fakeMetrics, o sessionmetricservice.Options) *sessionmetricservice.Service {
 	t.Helper()
-	s, err := sessionmetricservice.New(sessionmetricservice.Deps{Store: &fakeStore{grant: grant}, Metrics: m}, o)
+	s, err := sessionmetricservice.New(sessionmetricservice.Deps{Store: &fakeStore{grant: grant}, Sources: &fakeStore{}, Metrics: m}, o)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,7 +322,7 @@ func TestTheTimeTheQueryReads(t *testing.T) {
 	}
 	for _, tt := range tests {
 		store := &fakeStore{}
-		s, err := sessionmetricservice.New(sessionmetricservice.Deps{Store: store, Metrics: &fakeMetrics{}}, sessionmetricservice.Options{})
+		s, err := sessionmetricservice.New(sessionmetricservice.Deps{Store: store, Sources: store, Metrics: &fakeMetrics{}}, sessionmetricservice.Options{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -336,5 +336,46 @@ func TestTheTimeTheQueryReads(t *testing.T) {
 		if got := store.requests[0]; !got.From.Equal(tt.from) || !got.To.Equal(tt.to) {
 			t.Errorf("%s: read %s to %s, want %s to %s", tt.expr, got.From, got.To, tt.from, tt.to)
 		}
+	}
+}
+
+// A grant with nothing to read answers an empty result and asks no metric store; the checks of
+// the query apply.
+func TestNothingToReadAsksNoStore(t *testing.T) {
+	m := &fakeMetrics{}
+	s := newService(t, sessionmetric.Grant{Partial: true, Empty: true}, m, sessionmetricservice.Options{})
+	now := time.Now()
+	res, err := s.ScopedQuery(userContext(), projectScope(), sessionmetric.Input{Query: `up`})
+	if err != nil || res.Status != "success" || res.ResultType != "vector" || len(res.Result) != 0 {
+		t.Fatalf("res = %+v, %v", res, err)
+	}
+	res, err = s.ScopedQuery(userContext(), projectScope(), sessionmetric.Input{Query: `up`, Range: &metric.TimeRange{Start: now.Add(-time.Hour), End: now, Step: "1m"}})
+	if err != nil || res.ResultType != "matrix" {
+		t.Fatalf("res = %+v, %v", res, err)
+	}
+	_, err = s.ScopedQuery(userContext(), projectScope(), sessionmetric.Input{Query: `up{backendai_project_id="x"}`})
+	wantKind(t, err, errcode.InvalidInput)
+	if len(m.queries) != 0 {
+		t.Fatalf("%d queries reached the store", len(m.queries))
+	}
+}
+
+func TestTimesTheDatabaseCannotTakeAreRefused(t *testing.T) {
+	m := &fakeMetrics{}
+	s := newService(t, sessionmetric.Grant{}, m, sessionmetricservice.Options{})
+	far := time.Date(9999, 12, 31, 23, 0, 0, 0, time.UTC)
+	for _, in := range []sessionmetric.Input{
+		{Query: `up @ 1000000000000000`},
+		{Query: `up @ -1000000000000000`},
+		{Query: `up offset 100y`, Time: new(time.Date(10, 1, 1, 0, 0, 0, 0, time.UTC))},
+		{Query: `up offset -100y`, Time: &far},
+	} {
+		_, err := s.ScopedQuery(userContext(), projectScope(), in)
+		if got, ok := errcode.KindOf(err); !ok || got != errcode.InvalidInput {
+			t.Errorf("%s: err = %v", in.Query, err)
+		}
+	}
+	if len(m.queries) != 0 {
+		t.Fatalf("%d queries reached the store", len(m.queries))
 	}
 }

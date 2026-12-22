@@ -12,7 +12,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/datasource"
-	"github.com/lablup/backend.ai/internal/domain/entityext"
 )
 
 const agentSource = `-- name: AgentSource :many
@@ -100,31 +99,6 @@ func (q *Queries) DeploymentNodeSources(ctx context.Context, db DBTX, arg Deploy
 	return items, nil
 }
 
-const getSource = `-- name: GetSource :one
-SELECT id, name, kind, config, secret FROM data_sources WHERE id = $1
-`
-
-type GetSourceRow struct {
-	ID     datasource.DataSourceID
-	Name   string
-	Kind   string
-	Config entityext.Settings
-	Secret pgtype.Text
-}
-
-func (q *Queries) GetSource(ctx context.Context, db DBTX, id datasource.DataSourceID) (GetSourceRow, error) {
-	row := db.QueryRow(ctx, getSource, id)
-	var i GetSourceRow
-	err := row.Scan(
-		&i.ID,
-		&i.Name,
-		&i.Kind,
-		&i.Config,
-		&i.Secret,
-	)
-	return i, err
-}
-
 const metricSourceExists = `-- name: MetricSourceExists :one
 SELECT EXISTS (SELECT 1 FROM data_sources WHERE id = $1 AND signal = 'metric')::boolean
 `
@@ -165,21 +139,31 @@ func (q *Queries) SessionNodeSources(ctx context.Context, db DBTX, sessionID ent
 }
 
 const sessionsOfDomain = `-- name: SessionsOfDomain :many
-SELECT s.id, s.created_at FROM sessions s
-JOIN projects p ON p.id = s.project_id
-WHERE p.domain_id = $1::uuid
-  AND (s.created_at, s.id) < ($2::timestamptz, $3::uuid)
-  AND (s.terminated_at IS NULL OR s.terminated_at >= $4::timestamptz)
-ORDER BY s.created_at DESC, s.id DESC
-LIMIT $5
+SELECT c.id, c.created_at FROM (
+  (SELECT s.id, s.created_at FROM sessions s JOIN projects p ON p.id = s.project_id
+   WHERE p.domain_id = $1::uuid
+     AND s.terminated_at IS NULL
+     AND (s.created_at, s.id) < ($2::timestamptz, $3::uuid)
+   ORDER BY s.created_at DESC, s.id DESC
+   LIMIT $4)
+  UNION ALL
+  (SELECT s.id, s.created_at FROM sessions s JOIN projects p ON p.id = s.project_id
+   WHERE p.domain_id = $1::uuid
+     AND s.terminated_at >= $5::timestamptz
+     AND (s.created_at, s.id) < ($2::timestamptz, $3::uuid)
+   ORDER BY s.created_at DESC, s.id DESC
+   LIMIT $4)
+) AS c
+ORDER BY c.created_at DESC, c.id DESC
+LIMIT $4
 `
 
 type SessionsOfDomainParams struct {
 	DomainID uuid.UUID
 	BeforeAt pgtype.Timestamptz
 	BeforeID uuid.UUID
-	Since    pgtype.Timestamptz
 	PageSize int32
+	Since    pgtype.Timestamptz
 }
 
 type SessionsOfDomainRow struct {
@@ -192,8 +176,8 @@ func (q *Queries) SessionsOfDomain(ctx context.Context, db DBTX, arg SessionsOfD
 		arg.DomainID,
 		arg.BeforeAt,
 		arg.BeforeID,
-		arg.Since,
 		arg.PageSize,
+		arg.Since,
 	)
 	if err != nil {
 		return nil, err
@@ -214,20 +198,31 @@ func (q *Queries) SessionsOfDomain(ctx context.Context, db DBTX, arg SessionsOfD
 }
 
 const sessionsOfProject = `-- name: SessionsOfProject :many
-SELECT id, created_at FROM sessions
-WHERE project_id = $1
-  AND (created_at, id) < ($2::timestamptz, $3::uuid)
-  AND (terminated_at IS NULL OR terminated_at >= $4::timestamptz)
-ORDER BY created_at DESC, id DESC
-LIMIT $5
+SELECT c.id, c.created_at FROM (
+  (SELECT id, created_at FROM sessions
+   WHERE project_id = $1::uuid
+     AND terminated_at IS NULL
+     AND (created_at, id) < ($2::timestamptz, $3::uuid)
+   ORDER BY created_at DESC, id DESC
+   LIMIT $4)
+  UNION ALL
+  (SELECT id, created_at FROM sessions
+   WHERE project_id = $1::uuid
+     AND terminated_at >= $5::timestamptz
+     AND (created_at, id) < ($2::timestamptz, $3::uuid)
+   ORDER BY created_at DESC, id DESC
+   LIMIT $4)
+) AS c
+ORDER BY c.created_at DESC, c.id DESC
+LIMIT $4
 `
 
 type SessionsOfProjectParams struct {
-	ProjectID entity.ProjectID
+	ProjectID uuid.UUID
 	BeforeAt  pgtype.Timestamptz
 	BeforeID  uuid.UUID
-	Since     pgtype.Timestamptz
 	PageSize  int32
+	Since     pgtype.Timestamptz
 }
 
 type SessionsOfProjectRow struct {
@@ -240,8 +235,8 @@ func (q *Queries) SessionsOfProject(ctx context.Context, db DBTX, arg SessionsOf
 		arg.ProjectID,
 		arg.BeforeAt,
 		arg.BeforeID,
-		arg.Since,
 		arg.PageSize,
+		arg.Since,
 	)
 	if err != nil {
 		return nil, err
@@ -262,20 +257,31 @@ func (q *Queries) SessionsOfProject(ctx context.Context, db DBTX, arg SessionsOf
 }
 
 const sessionsOfUser = `-- name: SessionsOfUser :many
-SELECT id, created_at FROM sessions
-WHERE user_id = $1::uuid
-  AND (created_at, id) < ($2::timestamptz, $3::uuid)
-  AND (terminated_at IS NULL OR terminated_at >= $4::timestamptz)
-ORDER BY created_at DESC, id DESC
-LIMIT $5
+SELECT c.id, c.created_at FROM (
+  (SELECT id, created_at FROM sessions
+   WHERE user_id = $1::uuid
+     AND terminated_at IS NULL
+     AND (created_at, id) < ($2::timestamptz, $3::uuid)
+   ORDER BY created_at DESC, id DESC
+   LIMIT $4)
+  UNION ALL
+  (SELECT id, created_at FROM sessions
+   WHERE user_id = $1::uuid
+     AND terminated_at >= $5::timestamptz
+     AND (created_at, id) < ($2::timestamptz, $3::uuid)
+   ORDER BY created_at DESC, id DESC
+   LIMIT $4)
+) AS c
+ORDER BY c.created_at DESC, c.id DESC
+LIMIT $4
 `
 
 type SessionsOfUserParams struct {
 	UserID   uuid.UUID
 	BeforeAt pgtype.Timestamptz
 	BeforeID uuid.UUID
-	Since    pgtype.Timestamptz
 	PageSize int32
+	Since    pgtype.Timestamptz
 }
 
 type SessionsOfUserRow struct {
@@ -283,15 +289,16 @@ type SessionsOfUserRow struct {
 	CreatedAt pgtype.Timestamptz
 }
 
-// The pages of the sessions of a scope that lived between since and the first cursor, newest
-// first. A page starts below (before_at, before_id).
+// The pages of the sessions of a scope that lived after since, newest first. A page starts below
+// (before_at, before_id). The unfinished sessions (no terminated_at, the stopped ones included)
+// and those that ended since are read apart, so each reads an index.
 func (q *Queries) SessionsOfUser(ctx context.Context, db DBTX, arg SessionsOfUserParams) ([]SessionsOfUserRow, error) {
 	rows, err := db.Query(ctx, sessionsOfUser,
 		arg.UserID,
 		arg.BeforeAt,
 		arg.BeforeID,
-		arg.Since,
 		arg.PageSize,
+		arg.Since,
 	)
 	if err != nil {
 		return nil, err

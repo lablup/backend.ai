@@ -22,7 +22,6 @@ import (
 	sessionmetricstore "github.com/lablup/backend.ai/internal/store/api/sessionmetric"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
-	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 )
 
 type env struct {
@@ -32,6 +31,7 @@ type env struct {
 		QueryRow(context.Context, string, ...any) pgx.Row
 	}
 	store                          *sessionmetricstore.Store
+	env                            pipeline.Env
 	domain, project, group         uuid.UUID
 	owner, member, outsider, admin uuid.UUID
 	source                         uuid.UUID
@@ -135,18 +135,14 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	secrets, err := secretcol.Config{}.Pool()
-	if err != nil {
-		t.Fatal(err)
-	}
+	pipe := pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons)}
 	store, err := sessionmetricstore.New(sessionmetricstore.Deps{
-		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons)},
-		Secrets:  secrets,
+		Pipeline: pipe,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &env{t: t, pool: pool, store: store}
+	e := &env{t: t, pool: pool, store: store, env: pipe}
 	e.domain = e.scan(`INSERT INTO domains (name, state) VALUES ('home', 'ready') RETURNING id`)
 	e.provision(entity.NewID[entity.DomainKind](e.domain).Runtime())
 	e.tx(func(tx pgx.Tx) error {
@@ -205,8 +201,13 @@ func TestAuthorizeScopes(t *testing.T) {
 		}
 	}
 
-	_, err = e.authorize(e.as(e.outsider, rbac.User), sessionmetric.Request{Scope: e.projectScope()})
-	wantKind(t, err, errcode.Forbidden)
+	// Nothing readable is an empty grant, the same for a scope that does not exist.
+	for _, scope := range []sessionmetric.Scope{e.projectScope(), {Kind: sessionmetric.ScopeProject, ID: uuid.Must(uuid.NewV7())}} {
+		got, err := e.authorize(e.as(e.outsider, rbac.User), sessionmetric.Request{Scope: scope})
+		if err != nil || !got.Empty || len(got.Sessions) != 0 {
+			t.Fatalf("outsider = %+v, %v", got, err)
+		}
+	}
 	_, err = e.authorize(e.as(e.outsider, rbac.User), sessionmetric.Request{Scope: sessionmetric.Scope{Kind: sessionmetric.ScopeSession, ID: mine.UUID()}})
 	wantKind(t, err, errcode.Forbidden)
 
@@ -238,10 +239,6 @@ func TestAuthorizeDataSource(t *testing.T) {
 	got, err := ofSession(one, nil)
 	if err != nil || got.DataSource.UUID() != other {
 		t.Fatalf("got = %+v, %v", got, err)
-	}
-	conn, err := e.store.Source(admin, got.DataSource)
-	if err != nil || conn.Name != "other" {
-		t.Fatalf("conn = %+v, %v", conn, err)
 	}
 	_, err = ofSession(two, nil)
 	wantKind(t, err, errcode.InvalidInput)
@@ -349,6 +346,12 @@ func TestAuthorizeDeploymentAndUserScopes(t *testing.T) {
 		t.Fatalf("after the old kernel: %+v, %v", got, err)
 	}
 
+	// No kernel ran in the time of the query: nothing to read.
+	long := sessionmetric.Request{Scope: scope, From: time.Now().Add(-30 * 24 * time.Hour), To: time.Now().Add(-20 * 24 * time.Hour), MaxSessions: 200, MaxScanned: 10}
+	if got, err := e.authorize(reader, long); err != nil || !got.Empty {
+		t.Fatalf("no kernel: %+v, %v", got, err)
+	}
+
 	// The user scope: the own sessions, none of another user.
 	userScope := sessionmetric.Scope{Kind: sessionmetric.ScopeUser, ID: e.member}
 	self := e.as(e.member, rbac.User, entity.NewID[entity.UserKind](e.member).Runtime())
@@ -356,8 +359,9 @@ func TestAuthorizeDeploymentAndUserScopes(t *testing.T) {
 		t.Fatalf("own user scope: %+v, %v", got, err)
 	}
 	stranger := e.as(e.outsider, rbac.User, entity.NewID[entity.UserKind](e.outsider).Runtime())
-	_, err = e.authorize(stranger, sessionmetric.Request{Scope: userScope})
-	wantKind(t, err, errcode.Forbidden)
+	if got, err := e.authorize(stranger, sessionmetric.Request{Scope: userScope}); err != nil || !got.Empty {
+		t.Fatalf("user scope of another: %+v, %v", got, err)
+	}
 
 	// A session shared with the user is read through the user scope of the user.
 	shared := e.session(e.owner)
@@ -379,4 +383,42 @@ func TestAuthorizeDeploymentAndUserScopes(t *testing.T) {
 	def := entity.NewID[datasourceentity.Kind](e.source)
 	_, err = e.authorize(admin, sessionmetric.Request{Scope: agent, DataSource: &def})
 	wantKind(t, err, errcode.InvalidInput)
+}
+
+// The pages go through the unfinished sessions, the stopped ones included, and the ended ones in
+// one order, with none left out or read twice.
+func TestSessionPagesCoverEveryState(t *testing.T) {
+	e := newEnv(t)
+	paged, err := sessionmetricstore.New(sessionmetricstore.Deps{Pipeline: e.env, CandidatePage: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.store = paged
+	now := time.Now()
+	var want []entity.SessionID
+	for i := range 9 {
+		id := e.session(e.member)
+		created := now.Add(-time.Duration(20-i) * time.Minute)
+		switch i % 3 {
+		case 0:
+			e.scan(`UPDATE sessions SET created_at = $2, state = 'running', desired_state = 'running', terminated_at = NULL WHERE id = $1 RETURNING id`, id.UUID(), created)
+		case 1:
+			e.scan(`UPDATE sessions SET created_at = $2, state = 'stopped', desired_state = 'stopped', terminated_at = NULL WHERE id = $1 RETURNING id`, id.UUID(), created)
+		default:
+			e.scan(`UPDATE sessions SET created_at = $2, terminated_at = $3 WHERE id = $1 RETURNING id`, id.UUID(), created, now)
+		}
+		want = append(want, id)
+	}
+	member := e.as(e.member, rbac.User, entity.NewID[entity.UserKind](e.member).Runtime())
+	for _, scope := range []sessionmetric.Scope{e.projectScope(), {Kind: sessionmetric.ScopeDomain, ID: e.domain}} {
+		got, err := e.authorize(member, sessionmetric.Request{Scope: scope})
+		if err != nil || len(got.Sessions) != len(want) {
+			t.Fatalf("%s: sessions = %d, %v, want %d", scope.Kind, len(got.Sessions), err, len(want))
+		}
+		for _, id := range want {
+			if !slices.Contains(got.Sessions, id) {
+				t.Fatalf("%s: %s is missing", scope.Kind, id.UUID())
+			}
+		}
+	}
 }

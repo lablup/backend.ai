@@ -9,8 +9,11 @@ import (
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/datasourceplugin"
 	sessionmetricservice "github.com/lablup/backend.ai/internal/service/sessionmetric"
+	"github.com/lablup/backend.ai/internal/store/api/audit"
+	datasourcestore "github.com/lablup/backend.ai/internal/store/api/datasource"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	sessionmetricstore "github.com/lablup/backend.ai/internal/store/api/sessionmetric"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
 // sessionMetricSlot is the slot of the session metric queries (REST tag session-metrics).
@@ -22,7 +25,6 @@ type sessionMetricSlot struct {
 func (s *sessionMetricSlot) build(d storeDeps) error {
 	store, err := sessionmetricstore.New(sessionmetricstore.Deps{
 		Pipeline: pipeline.Env{Pools: d.pools, Gate: d.gate, Positions: d.positions},
-		Secrets:  d.secrets,
 	})
 	if err != nil {
 		return err
@@ -31,13 +33,17 @@ func (s *sessionMetricSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
+	sources, err := newDataSourceStore(datasourcestore.Deps{Pools: d.pools, Gate: d.gate, Audit: audit.New(), Graph: graph.New(), Positions: d.positions, Secrets: d.secrets}, registry)
+	if err != nil {
+		return err
+	}
 	metrics, err := datasourceplugin.NewMetrics(registry)
 	if err != nil {
 		return err
 	}
 	s.runner, err = sessionmetricservice.New(
-		sessionmetricservice.Deps{Store: store, Metrics: metrics},
-		sessionmetricservice.Options{MaxSessions: d.sessionMetricMaxSessions},
+		sessionmetricservice.Deps{Store: store, Sources: sources, Metrics: metrics},
+		sessionmetricservice.Options{MaxSessions: d.sessionMetricMaxSessions, MaxRewrittenBytes: d.sessionMetricMaxRewrittenBytes},
 	)
 	return err
 }

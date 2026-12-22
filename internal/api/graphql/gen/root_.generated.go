@@ -56619,7 +56619,7 @@ type SessionMetricResult {
 
 extend type Query {
   """
-  Added in 27.01.0. Query session metrics with PromQL in one scope. The server adds the labels of the scope to every series selector. A session or a deployment needs its read permission. A user, project or domain reads the sessions of the scope the caller may read. An agent or a resource group is for a superadmin and a monitor.
+  Added in 27.01.0. Query session metrics with PromQL in one scope. The server adds the labels of the scope to every series selector. A session or a deployment needs its read permission. A user, project or domain reads the sessions of the scope the caller may read. A user, project or domain none of whose sessions the caller may read, and a deployment that ran nothing in the time of the query, give an empty result. An agent or a resource group is for a superadmin and a monitor.
   """
   scopedSessionMetric(scope: SessionMetricScope!, input: SessionMetricQueryInput!): SessionMetricResult!
   """

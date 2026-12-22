@@ -2,7 +2,6 @@ package sessionmetricstore
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -11,34 +10,34 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/lablup/backend.ai/internal/domain/datasource"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	datasourceentity "github.com/lablup/backend.ai/internal/domain/entity/datasource"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/metric"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
-	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/domain/sessionmetric"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/sessionmetric/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/db"
-	"github.com/lablup/backend.ai/internal/store/common/schema"
-	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 )
 
 // Deps are the objects the app builds once and shares with the other stores.
 type Deps struct {
 	// Pipeline runs the reads; a read needs no Audit and no Positions.
 	Pipeline pipeline.Env
-	// Secrets decrypts the secret column of a data source.
-	Secrets *secret.Pool
+	// CandidatePage is the sessions one statement reads and one decision takes. Zero means
+	// DefaultCandidatePage.
+	CandidatePage int
 }
+
+// DefaultCandidatePage is the default of Deps.CandidatePage.
+const DefaultCandidatePage = 1000
 
 // Store decides the queries of session metrics. Build it with New.
 type Store struct {
-	env    pipeline.Env
-	q      *sqlgen.Queries
-	secret *secretcol.Column
+	env  pipeline.Env
+	q    *sqlgen.Queries
+	page int
 }
 
 // New returns the Store.
@@ -48,14 +47,11 @@ func New(d Deps) (*Store, error) {
 		return nil, errors.New("session metric store: Pools is required")
 	case d.Pipeline.Gate == nil:
 		return nil, errors.New("session metric store: Gate is required")
-	case d.Secrets == nil:
-		return nil, errors.New("session metric store: Secrets is required")
 	}
-	col, err := secretcol.New(d.Secrets, schema.DataSourcesSecret)
-	if err != nil {
-		return nil, fmt.Errorf("session metric store: %w", err)
+	if d.CandidatePage <= 0 {
+		d.CandidatePage = DefaultCandidatePage
 	}
-	return &Store{env: d.Pipeline, q: sqlgen.New(), secret: col}, nil
+	return &Store{env: d.Pipeline, q: sqlgen.New(), page: d.CandidatePage}, nil
 }
 
 // Authorize decides the query of req for the acting user and returns what it allows.
@@ -120,7 +116,9 @@ func (r entityRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (se
 		linked[i] = entity.NewID[datasourceentity.Kind](id)
 	}
 	source, err := r.s.ofNodes(ctx, tx, nodeSources{linked: linked, asked: r.req.DataSource})
-	return sessionmetric.Grant{DataSource: source}, err
+	// A deployment none of whose kernels ran in the time of the query has nothing to read.
+	empty := r.req.Scope.Kind == sessionmetric.ScopeDeployment && len(linked) == 0
+	return sessionmetric.Grant{DataSource: source, Empty: empty}, err
 }
 
 // scopeGrant is the answer of scopeRead: allowed is false for a scope the acting user lacks the
@@ -165,9 +163,6 @@ type partialRead struct {
 
 func (partialRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
 
-// candidatePage is the number of sessions one statement reads and one decision takes.
-const candidatePage = 1000
-
 // Candidates returns the sessions of the scope that lived in the time of the query and the acting
 // user may read, page by page from the newest. It stops one over Request.MaxSessions, and rejects
 // a scope with more than Request.MaxScanned sessions to decide.
@@ -175,7 +170,7 @@ func (r partialRead) Candidates(ctx context.Context, tx pgx.Tx) ([]entity.Runtim
 	var allowed []entity.RuntimeID
 	cursor := sessionCursor{at: r.req.To, id: uuid.Max}
 	for scanned := 0; ; {
-		size := min(candidatePage, r.req.MaxScanned+1-scanned)
+		size := min(r.s.page, r.req.MaxScanned+1-scanned)
 		got, err := r.page(ctx, tx, cursor, size)
 		if err != nil {
 			return nil, translate(err)
@@ -231,7 +226,7 @@ func (r partialRead) page(ctx context.Context, tx pgx.Tx, from sessionCursor, si
 		return out, err
 	case sessionmetric.ScopeProject:
 		rows, err := r.s.q.SessionsOfProject(ctx, tx, sqlgen.SessionsOfProjectParams{
-			ProjectID: entity.NewID[entity.ProjectKind](r.req.Scope.ID), BeforeAt: timestamp(from.at), BeforeID: from.id, Since: timestamp(r.req.From), PageSize: int32(size),
+			ProjectID: r.req.Scope.ID, BeforeAt: timestamp(from.at), BeforeID: from.id, Since: timestamp(r.req.From), PageSize: int32(size),
 		})
 		for _, row := range rows {
 			add(row.ID, row.CreatedAt.Time)
@@ -252,10 +247,9 @@ func (r partialRead) page(ctx context.Context, tx pgx.Tx, from sessionCursor, si
 }
 
 func (r partialRead) Read(ctx context.Context, tx pgx.Tx, readable pipeline.Readable) (sessionmetric.Grant, error) {
-	if len(readable.IDs) == 0 {
-		return sessionmetric.Grant{}, sessionmetric.Forbidden()
-	}
-	grant := sessionmetric.Grant{Partial: true, Sessions: make([]entity.SessionID, len(readable.IDs))}
+	// No readable session is an empty answer, not a refusal, so a scope that does not exist is
+	// not told from one the user reads nothing of.
+	grant := sessionmetric.Grant{Partial: true, Empty: len(readable.IDs) == 0, Sessions: make([]entity.SessionID, len(readable.IDs))}
 	for i, rt := range readable.IDs {
 		id, err := entity.As[entity.SessionKind](rt)
 		if err != nil {
@@ -358,54 +352,6 @@ func (s *Store) defaultSource(ctx context.Context, tx pgx.Tx) (datasourceentity.
 		return none, metric.NoStore(nil)
 	}
 	return ids[0], nil
-}
-
-// Source returns the data source of id with its secret decrypted. A secret that cannot be read,
-// and a data source removed since Authorize, leave no usable store.
-func (s *Store) Source(ctx context.Context, id datasourceentity.DataSourceID) (datasource.Connection, error) {
-	var none datasource.Connection
-	rows, err := pipeline.ReadPublic(ctx, s.env, sourceRead{s: s, id: id})
-	if err != nil {
-		return none, err
-	}
-	if len(rows) == 0 {
-		return none, metric.NoStore(nil)
-	}
-	r := rows[0]
-	conn := datasource.Connection{ID: r.ID, Name: r.Name, Kind: r.Kind, Config: r.Config}
-	if r.Secret.Valid {
-		plain, err := s.secret.Decrypt(ctx, r.Secret.String)
-		if err != nil {
-			return none, metric.NoStore(&datasource.SecretError{Name: r.Name, Err: err})
-		}
-		conn.Secret = json.RawMessage(plain)
-	}
-	return conn, nil
-}
-
-// sourceRead is the read of Source.
-type sourceRead struct {
-	s  *Store
-	id datasourceentity.DataSourceID
-}
-
-func (sourceRead) Operation() rbac.Operation {
-	return rbac.Operation{
-		EntityType: datasourceentity.Kind{}.Type(), Permission: rbac.PermissionRead, ActionName: "read_metric_data_source", CodeOperation: errcode.Read,
-	}
-}
-
-func (sourceRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
-
-func (r sourceRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) ([]sqlgen.GetSourceRow, error) {
-	got, found, err := db.Optional(r.s.q.GetSource(ctx, tx, r.id))
-	if err != nil {
-		return nil, translate(err)
-	}
-	if !found {
-		return nil, nil
-	}
-	return []sqlgen.GetSourceRow{got}, nil
 }
 
 func timestamp(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }

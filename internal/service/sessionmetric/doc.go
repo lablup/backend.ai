@@ -18,6 +18,9 @@
 //   - A rewritten query over Options.MaxRewrittenBytes. The metric store has to take a query of
 //     that length (-search.maxQueryLen of VictoriaMetrics, 16384 by default).
 //
+// A grant with nothing to read answers an empty result without a call to the metric store. A
+// query that reads times outside the years 1 to 9999 is refused.
+//
 // The limits of Options hold for one query. The queries of a user that run at once are counted
 // in the process, so each Manager counts on its own. The query text is not logged and a read
 // records no audit entry; the errors hold no text of the metric store.
