@@ -71,6 +71,8 @@ type storeDeps struct {
 	secrets *secret.Pool
 	// metrics queries the default metric data source for the metric preset runs.
 	metrics metricpresetservice.MetricStore
+	// sessionMetricMaxSessions is Options.SessionMetricMaxSessions.
+	sessionMetricMaxSessions int
 	// registry calls the container registries.
 	registry registryclient.Client
 	// storageProxies are the Storage Proxies a file token is issued for.
