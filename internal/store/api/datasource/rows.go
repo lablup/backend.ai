@@ -89,7 +89,7 @@ func (r sourceRows) Read(ctx context.Context, tx pgx.Tx, id datasourceentity.Dat
 
 // Lock reads the data source of id and holds its lock until the end of the transaction.
 func (r sourceRows) Lock(ctx context.Context, tx pgx.Tx, id datasourceentity.DataSourceID, op errcode.Operation) (datasource.DataSource, error) {
-	if _, err := r.s.q.LockDataSource(ctx, tx, id); err != nil {
+	if _, err := r.s.q.LockDataSourceForPurge(ctx, tx, id); err != nil {
 		return datasource.DataSource{}, translate(err, op)
 	}
 	return r.Read(ctx, tx, id, op)

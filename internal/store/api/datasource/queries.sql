@@ -20,10 +20,21 @@ WHERE id = @id;
 SELECT signal FROM data_sources WHERE id = @id;
 
 -- name: LockDataSourcesOfSignal :many
-SELECT id FROM data_sources WHERE signal = @signal ORDER BY id FOR UPDATE;
+SELECT id FROM data_sources WHERE signal = @signal ORDER BY id FOR NO KEY UPDATE;
 
+-- The lock of an update: a link, which holds KEY SHARE for its foreign key check, runs with it.
 -- name: LockDataSource :one
-SELECT name, signal, kind, config, secret, is_default FROM data_sources WHERE id = @id FOR UPDATE;
+SELECT name, signal, kind, config, secret, is_default FROM data_sources WHERE id = @id FOR NO KEY UPDATE;
+
+-- The lock of a purge: it waits for the links and they wait for it.
+-- name: LockDataSourceForPurge :one
+SELECT is_default FROM data_sources WHERE id = @id FOR UPDATE;
+
+-- name: ShareDataSourceSignal :one
+SELECT signal FROM data_sources WHERE id = @id FOR KEY SHARE;
+
+-- name: LockDataSourceLinks :exec
+SELECT pg_advisory_xact_lock(hashtextextended(@key::text, 0));
 
 -- name: ClearDefaultDataSource :exec
 UPDATE data_sources SET is_default = false, updated_at = now()
@@ -51,8 +62,8 @@ SELECT EXISTS (SELECT 1 FROM agent_data_sources WHERE data_source_id = @data_sou
 -- name: PurgeDataSource :execrows
 DELETE FROM data_sources WHERE id = @id;
 
--- name: DataSourceAgentExists :one
-SELECT EXISTS (SELECT 1 FROM agents WHERE id = @id)::boolean;
+-- name: ShareDataSourceAgent :one
+SELECT id FROM agents WHERE id = @id FOR KEY SHARE;
 
 -- name: SetAgentDataSource :execrows
 INSERT INTO agent_data_sources (agent_id, signal, data_source_id)

@@ -2,9 +2,12 @@ package app
 
 import (
 	"context"
+	"errors"
 	"log/slog"
+	"net"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/datasourceplugin"
@@ -61,28 +64,52 @@ func (dataSources) Name() string { return "default data source" }
 // retry, until the metrics have a default data source. A warning is logged when the state or the
 // cause of a failure changes, not on every attempt.
 func (d dataSources) Run(ctx context.Context) error {
-	last, lastCause := ensureDone, ""
+	var last attempt
 	for {
 		state, err := d.ensure(ctx)
 		if state == ensureDone || ctx.Err() != nil {
 			return nil
 		}
-		cause := ""
-		if err != nil {
-			cause = err.Error()
-		}
-		if state == last && cause == lastCause {
-			slog.DebugContext(ctx, logTryingAgain, "retry", d.retry, "error", err)
-		} else {
-			d.warn(ctx, state, err)
-		}
-		last, lastCause = state, cause
+		last = d.report(ctx, last, state, err)
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-time.After(d.retry):
 		}
 	}
+}
+
+// attempt is what a warning of the routine tells apart.
+type attempt struct {
+	state ensureState
+	cause string
+}
+
+// report logs what the attempt left, a warning when it differs from last and a debug message
+// when it does not, and returns it.
+func (d dataSources) report(ctx context.Context, last attempt, state ensureState, err error) attempt {
+	next := attempt{state: state}
+	if err != nil {
+		next.cause = causeOf(err)
+	}
+	if next == last {
+		slog.DebugContext(ctx, logTryingAgain, "retry", d.retry, "error", err)
+	} else {
+		d.warn(ctx, state, err)
+	}
+	return next
+}
+
+// causeOf is the part of err that stays the same between attempts that fail for one reason: the
+// code and the message of a database error, and a network error without its addresses.
+func causeOf(err error) string {
+	if e, ok := errors.AsType[*pgconn.PgError](err); ok {
+		return e.Code + " " + e.Message
+	}
+	if e, ok := errors.AsType[*net.OpError](err); ok {
+		return e.Op + " " + causeOf(e.Err)
+	}
+	return err.Error()
 }
 
 // warn logs the state an attempt left.

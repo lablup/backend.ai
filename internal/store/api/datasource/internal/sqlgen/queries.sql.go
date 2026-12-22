@@ -81,17 +81,6 @@ func (q *Queries) CreateDataSource(ctx context.Context, db DBTX, arg CreateDataS
 	return i, err
 }
 
-const dataSourceAgentExists = `-- name: DataSourceAgentExists :one
-SELECT EXISTS (SELECT 1 FROM agents WHERE id = $1)::boolean
-`
-
-func (q *Queries) DataSourceAgentExists(ctx context.Context, db DBTX, id entity.AgentID) (bool, error) {
-	row := db.QueryRow(ctx, dataSourceAgentExists, id)
-	var column_1 bool
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
 const dataSourceHasAgents = `-- name: DataSourceHasAgents :one
 SELECT EXISTS (SELECT 1 FROM agent_data_sources WHERE data_source_id = $1)::boolean
 `
@@ -333,7 +322,7 @@ func (q *Queries) ListDataSourcesWithSecret(ctx context.Context, db DBTX, ids []
 }
 
 const lockDataSource = `-- name: LockDataSource :one
-SELECT name, signal, kind, config, secret, is_default FROM data_sources WHERE id = $1 FOR UPDATE
+SELECT name, signal, kind, config, secret, is_default FROM data_sources WHERE id = $1 FOR NO KEY UPDATE
 `
 
 type LockDataSourceRow struct {
@@ -345,6 +334,7 @@ type LockDataSourceRow struct {
 	IsDefault bool
 }
 
+// The lock of an update: a link, which holds KEY SHARE for its foreign key check, runs with it.
 func (q *Queries) LockDataSource(ctx context.Context, db DBTX, id datasource.DataSourceID) (LockDataSourceRow, error) {
 	row := db.QueryRow(ctx, lockDataSource, id)
 	var i LockDataSourceRow
@@ -359,8 +349,29 @@ func (q *Queries) LockDataSource(ctx context.Context, db DBTX, id datasource.Dat
 	return i, err
 }
 
+const lockDataSourceForPurge = `-- name: LockDataSourceForPurge :one
+SELECT is_default FROM data_sources WHERE id = $1 FOR UPDATE
+`
+
+// The lock of a purge: it waits for the links and they wait for it.
+func (q *Queries) LockDataSourceForPurge(ctx context.Context, db DBTX, id datasource.DataSourceID) (bool, error) {
+	row := db.QueryRow(ctx, lockDataSourceForPurge, id)
+	var is_default bool
+	err := row.Scan(&is_default)
+	return is_default, err
+}
+
+const lockDataSourceLinks = `-- name: LockDataSourceLinks :exec
+SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
+`
+
+func (q *Queries) LockDataSourceLinks(ctx context.Context, db DBTX, key string) error {
+	_, err := db.Exec(ctx, lockDataSourceLinks, key)
+	return err
+}
+
 const lockDataSourcesOfSignal = `-- name: LockDataSourcesOfSignal :many
-SELECT id FROM data_sources WHERE signal = $1 ORDER BY id FOR UPDATE
+SELECT id FROM data_sources WHERE signal = $1 ORDER BY id FOR NO KEY UPDATE
 `
 
 func (q *Queries) LockDataSourcesOfSignal(ctx context.Context, db DBTX, signal string) ([]datasource.DataSourceID, error) {
@@ -413,6 +424,28 @@ func (q *Queries) SetAgentDataSource(ctx context.Context, db DBTX, arg SetAgentD
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const shareDataSourceAgent = `-- name: ShareDataSourceAgent :one
+SELECT id FROM agents WHERE id = $1 FOR KEY SHARE
+`
+
+func (q *Queries) ShareDataSourceAgent(ctx context.Context, db DBTX, id entity.AgentID) (entity.AgentID, error) {
+	row := db.QueryRow(ctx, shareDataSourceAgent, id)
+	var id_2 entity.AgentID
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
+const shareDataSourceSignal = `-- name: ShareDataSourceSignal :one
+SELECT signal FROM data_sources WHERE id = $1 FOR KEY SHARE
+`
+
+func (q *Queries) ShareDataSourceSignal(ctx context.Context, db DBTX, id datasource.DataSourceID) (string, error) {
+	row := db.QueryRow(ctx, shareDataSourceSignal, id)
+	var signal string
+	err := row.Scan(&signal)
+	return signal, err
 }
 
 const updateDataSource = `-- name: UpdateDataSource :one

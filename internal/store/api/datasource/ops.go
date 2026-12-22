@@ -146,11 +146,11 @@ func (p purgeSpec) Conflicts() []row.Conflict {
 type defaultConflict purgeSpec
 
 func (c defaultConflict) Exists(ctx context.Context, tx pgx.Tx) (bool, error) {
-	cur, err := c.s.q.LockDataSource(ctx, tx, c.id)
+	isDefault, err := c.s.q.LockDataSourceForPurge(ctx, tx, c.id)
 	if err != nil {
 		return false, translate(err, errcode.Purge)
 	}
-	return cur.IsDefault, nil
+	return isDefault, nil
 }
 
 func (defaultConflict) Err() error {

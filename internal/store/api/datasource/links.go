@@ -1,7 +1,9 @@
 package datasourcestore
 
 import (
+	"bytes"
 	"context"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 
@@ -36,6 +38,8 @@ func (s *Store) Unlink(ctx context.Context, p datasource.AgentPair) (datasource.
 type AgentLinkResults = query.Partial[datasource.AgentPair, datasource.AgentLink]
 
 // PartialBulkLink links each pair. A pair that fails is in Failed and does not undo the others.
+// The pairs are processed in the order of the agent id and then the data source id, so that
+// two requests take their locks in the same order, and answered in the order given.
 func (s *Store) PartialBulkLink(ctx context.Context, pairs []datasource.AgentPair) (AgentLinkResults, error) {
 	return s.bulkLink(ctx, bulkLinkWrite{s: s, pairs: pairs, link: true})
 }
@@ -49,7 +53,28 @@ func (s *Store) bulkLink(ctx context.Context, w bulkLinkWrite) (AgentLinkResults
 	if err := datasource.ValidatePairs(errcode.Update, w.pairs); err != nil {
 		return AgentLinkResults{}, err
 	}
-	return pipeline.WriteBulk(ctx, s.env, w)
+	given := make(map[datasource.AgentPair]int, len(w.pairs))
+	for i, p := range w.pairs {
+		given[p] = i
+	}
+	w.pairs = slices.Clone(w.pairs)
+	slices.SortFunc(w.pairs, comparePairs)
+	res, err := pipeline.WriteBulk(ctx, s.env, w)
+	if err != nil {
+		return AgentLinkResults{}, err
+	}
+	slices.SortFunc(res.Successes, func(a, b datasource.AgentLink) int { return given[a.AgentPair] - given[b.AgentPair] })
+	slices.SortFunc(res.Failed, func(a, b query.Failure[datasource.AgentPair]) int { return given[a.ID] - given[b.ID] })
+	return res, nil
+}
+
+func comparePairs(a, b datasource.AgentPair) int {
+	x, y := a.AgentID.UUID(), b.AgentID.UUID()
+	if c := bytes.Compare(x[:], y[:]); c != 0 {
+		return c
+	}
+	x, y = a.DataSourceID.UUID(), b.DataSourceID.UUID()
+	return bytes.Compare(x[:], y[:])
 }
 
 // SearchAgents searches the links of the whole table (a superadmin or a monitor).
@@ -118,6 +143,11 @@ type linkChange struct {
 func (s *Store) apply(ctx context.Context, tx pgx.Tx, c linkChange) (datasource.AgentLink, error) {
 	op, p := errcode.Update, c.pair
 	out := datasource.AgentLink{AgentPair: p}
+	// The changes of the links of one agent run one at a time: the order of the pairs does not
+	// give the order of their rows, which are keyed by the signal.
+	if err := s.q.LockDataSourceLinks(ctx, tx, "agent_data_sources:"+p.AgentID.UUID().String()); err != nil {
+		return out, translate(err, op)
+	}
 	if !c.link {
 		signal, found, err := db.Optional(s.q.DeleteAgentDataSource(ctx, tx, sqlgen.DeleteAgentDataSourceParams{AgentID: p.AgentID, DataSourceID: p.DataSourceID}))
 		if err != nil {
@@ -129,14 +159,14 @@ func (s *Store) apply(ctx context.Context, tx pgx.Tx, c linkChange) (datasource.
 		out.Signal = datasource.Signal(signal)
 		return out, nil
 	}
-	signal, found, err := db.Optional(s.q.GetDataSourceSignal(ctx, tx, p.DataSourceID))
+	signal, found, err := db.Optional(s.q.ShareDataSourceSignal(ctx, tx, p.DataSourceID))
 	if err != nil {
 		return out, translate(err, op)
 	}
 	if !found {
 		return out, errcode.NewEntity(datasource.Type(), op, errcode.NotFound).WithMsg("the data source does not exist")
 	}
-	exists, err := s.q.DataSourceAgentExists(ctx, tx, p.AgentID)
+	_, exists, err := db.Optional(s.q.ShareDataSourceAgent(ctx, tx, p.AgentID))
 	if err != nil {
 		return out, translate(err, op)
 	}
