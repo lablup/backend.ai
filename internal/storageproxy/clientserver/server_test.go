@@ -29,8 +29,9 @@ const (
 )
 
 type env struct {
-	t *testing.T
-	h http.Handler
+	t    *testing.T
+	h    http.Handler
+	root string
 	// folder is the vfolder root and outside a directory of the volume that no token reaches.
 	folder  string
 	outside string
@@ -61,7 +62,7 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &env{t: t, h: h.Routes(), folder: folder, outside: outside, key: key, claims: vfolder.FileTokenClaims{
+	e := &env{t: t, h: h.Routes(), root: root, folder: folder, outside: outside, key: key, claims: vfolder.FileTokenClaims{
 		Aud: proxyName, Exp: time.Now().Add(time.Hour).Unix(), Volume: volumeName, QuotaScopeID: "user:" + scope,
 		VFolderID: vf, PathPrefix: vfolder.RootPath,
 		Operations: []vfolder.FileOperation{vfolder.FileList, vfolder.FileMkdir, vfolder.FileRename, vfolder.FileDelete},
@@ -303,10 +304,74 @@ func TestHeadersAndCORS(t *testing.T) {
 	if w.Code != http.StatusNoContent || w.Header().Get("Access-Control-Allow-Origin") != origin || w.Header().Get("Access-Control-Allow-Headers") == "" {
 		t.Errorf("preflight: %d %v", w.Code, w.Header())
 	}
+	w = e.do(http.MethodOptions, "/v1/files", http.Header{"Origin": {"https://other.example.com"}, "Access-Control-Request-Method": {"DELETE"}}, nil)
+	for name := range w.Header() {
+		if strings.HasPrefix(name, "Access-Control-") {
+			t.Errorf("preflight of an origin not in the list has %s", name)
+		}
+	}
+	w = e.do(http.MethodGet, "/v1/files", http.Header{"Origin": {origin}, "Authorization": {"Bearer " + e.token()}}, nil)
+	if w.Code != http.StatusOK || w.Header().Get("Access-Control-Allow-Origin") != origin || w.Header().Get("Content-Disposition") != "attachment" {
+		t.Errorf("response to an allowed origin: %d %v", w.Code, w.Header())
+	}
 	w = e.do(http.MethodGet, "/v1/files", http.Header{"Origin": {"https://other.example.com"}}, nil)
 	h := w.Header()
 	if h.Get("Access-Control-Allow-Origin") != "" || h.Get("X-Content-Type-Options") != "nosniff" ||
-		h.Get("Content-Security-Policy") != "sandbox" || h.Get("Referrer-Policy") != "no-referrer" {
+		h.Get("Content-Disposition") != "attachment" || h.Get("Content-Security-Policy") != "sandbox" || h.Get("Referrer-Policy") != "no-referrer" {
 		t.Errorf("headers: %v", h)
 	}
+}
+
+func TestNoKeyRefusesEveryToken(t *testing.T) {
+	e := newEnv(t)
+	h, err := clientserver.New(clientserver.Options{Volumes: []volume.Location{{Name: volumeName, Root: e.root}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.h = h.Routes()
+	expect(t, "list with no key", e.list(".", "").Code, http.StatusUnauthorized)
+}
+
+func TestVolumeNotServed(t *testing.T) {
+	e := newEnv(t)
+	e.claims.Volume = "vol2"
+	expect(t, "list", e.list(".", "").Code, http.StatusNotFound)
+}
+
+// The file systems of macOS refuse a name that is not UTF-8.
+func TestNameThatIsNotUTF8(t *testing.T) {
+	e := newEnv(t)
+	if err := os.WriteFile(filepath.Join(e.folder, "a\xff"), nil, 0o664); err != nil {
+		t.Skipf("the file system refuses the name: %v", err)
+	}
+	if w := e.list(".", ""); !strings.Contains(w.Body.String(), `"invalid_name":true`) {
+		t.Errorf("list = %d %s", w.Code, w.Body)
+	}
+}
+
+// A body that does not arrive ends the request at the read timeout.
+func TestSlowBody(t *testing.T) {
+	if testing.Short() {
+		t.Skip("waits for a deadline")
+	}
+	h, err := clientserver.New(clientserver.Options{BodyReadTimeout: 100 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h.Routes())
+	t.Cleanup(srv.Close)
+	body, send := io.Pipe()
+	t.Cleanup(func() { _ = send.Close() })
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL+"/v1/files/mkdir", body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.ContentLength = 100
+	client := &http.Client{Timeout: 10 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	expect(t, "a body that does not arrive", resp.StatusCode, http.StatusBadRequest)
 }
