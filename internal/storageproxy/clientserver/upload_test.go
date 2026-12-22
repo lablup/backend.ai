@@ -486,6 +486,17 @@ func TestASweptOrPurgedUploadIsNotFound(t *testing.T) {
 	expect(t, "head", e.head(url).Code, http.StatusNotFound)
 	expect(t, "patch", e.patch(url, 1, "bc").Code, http.StatusNotFound)
 	expect(t, "delete", e.do(http.MethodDelete, url, e.tus(nil), nil).Code, http.StatusNotFound)
+	// What the purge of the vfolder leaves: no folder and no file of the upload.
+	url = e.start("g", 3)
+	if err := os.RemoveAll(e.folder); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(e.staging()); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, "head of a purged vfolder", e.head(url).Code, http.StatusNotFound)
+	expect(t, "patch of a purged vfolder", e.patch(url, 0, "abc").Code, http.StatusNotFound)
+	expect(t, "delete of a purged vfolder", e.do(http.MethodDelete, url, e.tus(nil), nil).Code, http.StatusNotFound)
 }
 
 // serveUploads serves an environment on a real connection with short deadlines. stop ends the
