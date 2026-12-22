@@ -142,6 +142,7 @@ func newSlots() []slot {
 		&containerRegistryNamespaceSlot{},
 		&containerRegistryNamespaceScanSlot{},
 		&credentialSlot{},
+		&dataSourceSlot{},
 		&deploymentRevisionPresetSlot{},
 		&deploymentSlot{},
 		&domainFairShareSlot{},

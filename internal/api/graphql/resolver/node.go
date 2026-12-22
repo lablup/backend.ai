@@ -80,6 +80,7 @@ type requestLoaders struct {
 	resourceGroups      *resourceGroupLoaders
 	artifacts           *artifactLoaders
 	latest              *latestRevisions
+	dataSources         *dataSourceLoaders
 }
 
 // newLoaders returns the loaders of a request. A loader caches what it read, so it lives as
@@ -120,6 +121,7 @@ func (r *Resolver) newLoaders() *requestLoaders {
 		resourceGroups:      newResourceGroupLoaders(r, nodes[resourceGroupTypeName], opts...),
 		artifacts:           newArtifactLoaders(r, opts...),
 		latest:              newLatestRevisions(r, opts...),
+		dataSources:         newDataSourceLoaders(r, opts...),
 	}
 }
 

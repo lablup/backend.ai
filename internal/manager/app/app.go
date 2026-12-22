@@ -9,7 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/lablup/backend.ai/internal/store/api/pipeline"
+	"github.com/lablup/backend.ai/internal/store/api/audit"
+	datasourcestore "github.com/lablup/backend.ai/internal/store/api/datasource"
 
 	"github.com/lablup/backend.ai/internal/api/exportapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
@@ -25,6 +26,7 @@ import (
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 )
@@ -354,7 +356,10 @@ func (s *Server) Start(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("build the entity extension registries: %w", err)
 	}
-	metrics, err := defaultMetrics(ctx, defaultMetricsDeps{env: pipeline.Env{Pools: s.pools, Gate: s.gate, Positions: s.positions}, secrets: s.secrets, bootstrap: s.metricBootstrap})
+	metrics, err := defaultMetrics(ctx, defaultMetricsDeps{
+		store:     datasourcestore.Deps{Pools: s.pools, Gate: s.gate, Audit: audit.New(), Graph: graph.New(), Positions: s.positions, Secrets: s.secrets},
+		bootstrap: s.metricBootstrap,
+	})
 	if err != nil {
 		return fmt.Errorf("build the metric data source: %w", err)
 	}

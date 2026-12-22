@@ -13,6 +13,8 @@
 //   - DefaultMetrics queries the default metric data source: it reads the row on each query, so a
 //     changed address applies without a restart. A query answers in the types of domain/metric.
 //   - EnsureDefault creates the default data source of the start-up.
+//   - Kinds checks a write of a data source of the API against its plugin and names the field at
+//     fault (datasource.Kinds). The tests build one with datasourceplugintest.
 //
 // The errors of a query are those of domain/metricpreset (StoreDownError and its constructors).
 // The subpackage prometheus is the plugin of a store with the Prometheus query API.

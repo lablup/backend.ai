@@ -24,6 +24,7 @@ type AgentResolver interface {
 	Sessions(ctx context.Context, obj *Agent, filter *SessionFilter, orderBy []*SessionOrderBy, limit *int, offset *int) (*SessionPage, error)
 	Kernels(ctx context.Context, obj *Agent, filter *KernelFilter, orderBy []*KernelOrderBy, limit *int, offset *int) (*KernelPage, error)
 	EntityLabels(ctx context.Context, obj *Agent, filter *EntityLabelFilter, orderBy []*EntityLabelOrderBy, limit *int, offset *int) (*EntityLabelPage, error)
+	DataSources(ctx context.Context, obj *Agent) ([]*DataSourceAgent, error)
 }
 
 // endregion ************************** generated!.gotpl **************************
@@ -776,6 +777,38 @@ func (ec *executionContext) fieldContext_Agent_entityLabels(ctx context.Context,
 	if fc.Args, err = ec.field_Agent_entityLabels_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Agent_dataSources(ctx context.Context, field graphql.CollectedField, obj *Agent) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Agent_dataSources(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Agent().DataSources(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*DataSourceAgent) graphql.Marshaler {
+			return ec.marshalNDataSourceAgent2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDataSourceAgentᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Agent_dataSources(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Agent",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_DataSourceAgent(ctx, field)
+		},
 	}
 	return fc, nil
 }
@@ -2272,6 +2305,12 @@ func (ec *executionContext) _Agent(ctx context.Context, sel ast.SelectionSet, ob
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Agent_entityLabels(ctx, field, obj)
+				})
+		case "dataSources":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Agent_dataSources(ctx, field, obj)
 				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))

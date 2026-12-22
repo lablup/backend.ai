@@ -8,10 +8,169 @@ package sqlgen
 import (
 	"context"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/datasource"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 )
+
+const clearDefaultDataSource = `-- name: ClearDefaultDataSource :exec
+UPDATE data_sources SET is_default = false, updated_at = now()
+WHERE signal = $1 AND is_default AND id <> $2
+`
+
+type ClearDefaultDataSourceParams struct {
+	Signal string
+	ID     datasource.DataSourceID
+}
+
+func (q *Queries) ClearDefaultDataSource(ctx context.Context, db DBTX, arg ClearDefaultDataSourceParams) error {
+	_, err := db.Exec(ctx, clearDefaultDataSource, arg.Signal, arg.ID)
+	return err
+}
+
+const createDataSource = `-- name: CreateDataSource :one
+INSERT INTO data_sources (name, signal, kind, config, secret, is_default)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id, name, signal, kind, config, (secret IS NOT NULL)::boolean AS has_secret, is_default, created_at, updated_at
+`
+
+type CreateDataSourceParams struct {
+	Name      string
+	Signal    string
+	Kind      string
+	Config    entityext.Settings
+	Secret    pgtype.Text
+	IsDefault bool
+}
+
+type CreateDataSourceRow struct {
+	ID        datasource.DataSourceID
+	Name      string
+	Signal    string
+	Kind      string
+	Config    entityext.Settings
+	HasSecret bool
+	IsDefault bool
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) CreateDataSource(ctx context.Context, db DBTX, arg CreateDataSourceParams) (CreateDataSourceRow, error) {
+	row := db.QueryRow(ctx, createDataSource,
+		arg.Name,
+		arg.Signal,
+		arg.Kind,
+		arg.Config,
+		arg.Secret,
+		arg.IsDefault,
+	)
+	var i CreateDataSourceRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Signal,
+		&i.Kind,
+		&i.Config,
+		&i.HasSecret,
+		&i.IsDefault,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const dataSourceHasAgents = `-- name: DataSourceHasAgents :one
+SELECT EXISTS (SELECT 1 FROM agent_data_sources WHERE data_source_id = $1)::boolean
+`
+
+func (q *Queries) DataSourceHasAgents(ctx context.Context, db DBTX, dataSourceID datasource.DataSourceID) (bool, error) {
+	row := db.QueryRow(ctx, dataSourceHasAgents, dataSourceID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const dataSourceNameTaken = `-- name: DataSourceNameTaken :one
+SELECT EXISTS (SELECT 1 FROM data_sources WHERE name = $1 AND id IS DISTINCT FROM $2::uuid)::boolean
+`
+
+type DataSourceNameTakenParams struct {
+	Name string
+	ID   uuid.NullUUID
+}
+
+func (q *Queries) DataSourceNameTaken(ctx context.Context, db DBTX, arg DataSourceNameTakenParams) (bool, error) {
+	row := db.QueryRow(ctx, dataSourceNameTaken, arg.Name, arg.ID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const deleteAgentDataSource = `-- name: DeleteAgentDataSource :one
+DELETE FROM agent_data_sources
+WHERE agent_id = $1 AND data_source_id = $2
+RETURNING signal
+`
+
+type DeleteAgentDataSourceParams struct {
+	AgentID      entity.AgentID
+	DataSourceID datasource.DataSourceID
+}
+
+func (q *Queries) DeleteAgentDataSource(ctx context.Context, db DBTX, arg DeleteAgentDataSourceParams) (string, error) {
+	row := db.QueryRow(ctx, deleteAgentDataSource, arg.AgentID, arg.DataSourceID)
+	var signal string
+	err := row.Scan(&signal)
+	return signal, err
+}
+
+const getDataSource = `-- name: GetDataSource :one
+SELECT id, name, signal, kind, config, (secret IS NOT NULL)::boolean AS has_secret, is_default, created_at, updated_at
+FROM data_sources
+WHERE id = $1
+`
+
+type GetDataSourceRow struct {
+	ID        datasource.DataSourceID
+	Name      string
+	Signal    string
+	Kind      string
+	Config    entityext.Settings
+	HasSecret bool
+	IsDefault bool
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) GetDataSource(ctx context.Context, db DBTX, id datasource.DataSourceID) (GetDataSourceRow, error) {
+	row := db.QueryRow(ctx, getDataSource, id)
+	var i GetDataSourceRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Signal,
+		&i.Kind,
+		&i.Config,
+		&i.HasSecret,
+		&i.IsDefault,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getDataSourceSignal = `-- name: GetDataSourceSignal :one
+SELECT signal FROM data_sources WHERE id = $1
+`
+
+func (q *Queries) GetDataSourceSignal(ctx context.Context, db DBTX, id datasource.DataSourceID) (string, error) {
+	row := db.QueryRow(ctx, getDataSourceSignal, id)
+	var signal string
+	err := row.Scan(&signal)
+	return signal, err
+}
 
 const getDefaultDataSource = `-- name: GetDefaultDataSource :many
 SELECT id, name, kind, config, secret FROM data_sources WHERE signal = $1 AND is_default
@@ -51,6 +210,17 @@ func (q *Queries) GetDefaultDataSource(ctx context.Context, db DBTX, signal stri
 	return items, nil
 }
 
+const hasDefaultDataSource = `-- name: HasDefaultDataSource :one
+SELECT EXISTS (SELECT 1 FROM data_sources WHERE signal = $1 AND is_default)::boolean
+`
+
+func (q *Queries) HasDefaultDataSource(ctx context.Context, db DBTX, signal string) (bool, error) {
+	row := db.QueryRow(ctx, hasDefaultDataSource, signal)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const insertDefaultDataSource = `-- name: InsertDefaultDataSource :execrows
 INSERT INTO data_sources (name, signal, kind, config, secret, is_default)
 VALUES ($1, $2, $3, $4, $5, true)
@@ -77,4 +247,259 @@ func (q *Queries) InsertDefaultDataSource(ctx context.Context, db DBTX, arg Inse
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const listAgentDataSourceTargets = `-- name: ListAgentDataSourceTargets :many
+SELECT DISTINCT data_source_id FROM agent_data_sources WHERE agent_id = ANY($1::uuid[])
+`
+
+func (q *Queries) ListAgentDataSourceTargets(ctx context.Context, db DBTX, agentIds []uuid.UUID) ([]datasource.DataSourceID, error) {
+	rows, err := db.Query(ctx, listAgentDataSourceTargets, agentIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []datasource.DataSourceID{}
+	for rows.Next() {
+		var data_source_id datasource.DataSourceID
+		if err := rows.Scan(&data_source_id); err != nil {
+			return nil, err
+		}
+		items = append(items, data_source_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDataSourceAgentTargets = `-- name: ListDataSourceAgentTargets :many
+SELECT DISTINCT agent_id FROM agent_data_sources WHERE data_source_id = ANY($1::uuid[])
+`
+
+func (q *Queries) ListDataSourceAgentTargets(ctx context.Context, db DBTX, dataSourceIds []uuid.UUID) ([]entity.AgentID, error) {
+	rows, err := db.Query(ctx, listDataSourceAgentTargets, dataSourceIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.AgentID{}
+	for rows.Next() {
+		var agent_id entity.AgentID
+		if err := rows.Scan(&agent_id); err != nil {
+			return nil, err
+		}
+		items = append(items, agent_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDataSourcesWithSecret = `-- name: ListDataSourcesWithSecret :many
+SELECT id FROM data_sources WHERE id = ANY($1::uuid[]) AND secret IS NOT NULL
+`
+
+func (q *Queries) ListDataSourcesWithSecret(ctx context.Context, db DBTX, ids []uuid.UUID) ([]datasource.DataSourceID, error) {
+	rows, err := db.Query(ctx, listDataSourcesWithSecret, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []datasource.DataSourceID{}
+	for rows.Next() {
+		var id datasource.DataSourceID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockDataSource = `-- name: LockDataSource :one
+SELECT name, signal, kind, config, secret, is_default FROM data_sources WHERE id = $1 FOR NO KEY UPDATE
+`
+
+type LockDataSourceRow struct {
+	Name      string
+	Signal    string
+	Kind      string
+	Config    entityext.Settings
+	Secret    pgtype.Text
+	IsDefault bool
+}
+
+// The lock of an update: a link, which holds KEY SHARE for its foreign key check, runs with it.
+func (q *Queries) LockDataSource(ctx context.Context, db DBTX, id datasource.DataSourceID) (LockDataSourceRow, error) {
+	row := db.QueryRow(ctx, lockDataSource, id)
+	var i LockDataSourceRow
+	err := row.Scan(
+		&i.Name,
+		&i.Signal,
+		&i.Kind,
+		&i.Config,
+		&i.Secret,
+		&i.IsDefault,
+	)
+	return i, err
+}
+
+const lockDataSourceForPurge = `-- name: LockDataSourceForPurge :one
+SELECT is_default FROM data_sources WHERE id = $1 FOR UPDATE
+`
+
+// The lock of a purge: it waits for the links and they wait for it.
+func (q *Queries) LockDataSourceForPurge(ctx context.Context, db DBTX, id datasource.DataSourceID) (bool, error) {
+	row := db.QueryRow(ctx, lockDataSourceForPurge, id)
+	var is_default bool
+	err := row.Scan(&is_default)
+	return is_default, err
+}
+
+const lockDataSourceLinks = `-- name: LockDataSourceLinks :exec
+SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
+`
+
+func (q *Queries) LockDataSourceLinks(ctx context.Context, db DBTX, key string) error {
+	_, err := db.Exec(ctx, lockDataSourceLinks, key)
+	return err
+}
+
+const lockDataSourcesOfSignal = `-- name: LockDataSourcesOfSignal :many
+SELECT id FROM data_sources WHERE signal = $1 ORDER BY id FOR NO KEY UPDATE
+`
+
+func (q *Queries) LockDataSourcesOfSignal(ctx context.Context, db DBTX, signal string) ([]datasource.DataSourceID, error) {
+	rows, err := db.Query(ctx, lockDataSourcesOfSignal, signal)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []datasource.DataSourceID{}
+	for rows.Next() {
+		var id datasource.DataSourceID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const purgeDataSource = `-- name: PurgeDataSource :execrows
+DELETE FROM data_sources WHERE id = $1
+`
+
+func (q *Queries) PurgeDataSource(ctx context.Context, db DBTX, id datasource.DataSourceID) (int64, error) {
+	result, err := db.Exec(ctx, purgeDataSource, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setAgentDataSource = `-- name: SetAgentDataSource :execrows
+INSERT INTO agent_data_sources (agent_id, signal, data_source_id)
+VALUES ($1, $2, $3)
+ON CONFLICT (agent_id, signal) DO UPDATE SET data_source_id = EXCLUDED.data_source_id
+`
+
+type SetAgentDataSourceParams struct {
+	AgentID      entity.AgentID
+	Signal       string
+	DataSourceID datasource.DataSourceID
+}
+
+func (q *Queries) SetAgentDataSource(ctx context.Context, db DBTX, arg SetAgentDataSourceParams) (int64, error) {
+	result, err := db.Exec(ctx, setAgentDataSource, arg.AgentID, arg.Signal, arg.DataSourceID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const shareDataSourceAgent = `-- name: ShareDataSourceAgent :one
+SELECT id FROM agents WHERE id = $1 FOR KEY SHARE
+`
+
+func (q *Queries) ShareDataSourceAgent(ctx context.Context, db DBTX, id entity.AgentID) (entity.AgentID, error) {
+	row := db.QueryRow(ctx, shareDataSourceAgent, id)
+	var id_2 entity.AgentID
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
+const shareDataSourceSignal = `-- name: ShareDataSourceSignal :one
+SELECT signal FROM data_sources WHERE id = $1 FOR KEY SHARE
+`
+
+func (q *Queries) ShareDataSourceSignal(ctx context.Context, db DBTX, id datasource.DataSourceID) (string, error) {
+	row := db.QueryRow(ctx, shareDataSourceSignal, id)
+	var signal string
+	err := row.Scan(&signal)
+	return signal, err
+}
+
+const updateDataSource = `-- name: UpdateDataSource :one
+UPDATE data_sources
+SET name = COALESCE($1::varchar, name),
+    config = COALESCE($2::jsonb, config),
+    secret = CASE WHEN $3::boolean THEN $4::text ELSE secret END,
+    is_default = COALESCE($5::boolean, is_default),
+    updated_at = now()
+WHERE id = $6
+RETURNING id, name, signal, kind, config, (secret IS NOT NULL)::boolean AS has_secret, is_default, created_at, updated_at
+`
+
+type UpdateDataSourceParams struct {
+	Name      pgtype.Text
+	Config    []byte
+	SetSecret bool
+	Secret    pgtype.Text
+	IsDefault pgtype.Bool
+	ID        datasource.DataSourceID
+}
+
+type UpdateDataSourceRow struct {
+	ID        datasource.DataSourceID
+	Name      string
+	Signal    string
+	Kind      string
+	Config    entityext.Settings
+	HasSecret bool
+	IsDefault bool
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) UpdateDataSource(ctx context.Context, db DBTX, arg UpdateDataSourceParams) (UpdateDataSourceRow, error) {
+	row := db.QueryRow(ctx, updateDataSource,
+		arg.Name,
+		arg.Config,
+		arg.SetSecret,
+		arg.Secret,
+		arg.IsDefault,
+		arg.ID,
+	)
+	var i UpdateDataSourceRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Signal,
+		&i.Kind,
+		&i.Config,
+		&i.HasSecret,
+		&i.IsDefault,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }

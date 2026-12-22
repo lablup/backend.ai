@@ -2,9 +2,13 @@ package app
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
+	"net"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/datasourceplugin"
@@ -58,27 +62,59 @@ func (dataSources) Name() string { return "default data source" }
 
 // Run creates the data source of -metric-store-url when the metrics have no default one, and with
 // no address warns when there is none. A failure does not stop the worker: it is tried again every
-// retry, until the metrics have a default data source. A warning is logged when the state changes,
-// not on every attempt.
+// retry, until the metrics have a default data source. A warning is logged when the state or the
+// cause of a failure changes, not on every attempt.
 func (d dataSources) Run(ctx context.Context) error {
-	last := ensureDone
+	var last attempt
 	for {
 		state, err := d.ensure(ctx)
 		if state == ensureDone || ctx.Err() != nil {
 			return nil
 		}
-		if state == last {
-			slog.DebugContext(ctx, logTryingAgain, "retry", d.retry)
-		} else {
-			d.warn(ctx, state, err)
-		}
-		last = state
+		last = d.report(ctx, last, state, err)
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-time.After(d.retry):
 		}
 	}
+}
+
+// attempt is what a warning of the routine tells apart.
+type attempt struct {
+	state ensureState
+	cause string
+}
+
+// report logs what the attempt left, a warning when it differs from last and a debug message
+// when it does not, and returns it.
+func (d dataSources) report(ctx context.Context, last attempt, state ensureState, err error) attempt {
+	next := attempt{state: state}
+	if err != nil {
+		next.cause = causeOf(err)
+	}
+	if next == last {
+		slog.DebugContext(ctx, logTryingAgain, "retry", d.retry, "error", err)
+	} else {
+		d.warn(ctx, state, err)
+	}
+	return next
+}
+
+// causeOf is the part of err that stays the same between attempts that fail for one reason: the
+// code and the message of a database error, and a network error without its addresses. A DNS
+// error is told apart first: its message holds the local port of the query.
+func causeOf(err error) string {
+	if e, ok := errors.AsType[*net.DNSError](err); ok {
+		return fmt.Sprintf("lookup %s: timeout=%t not_found=%t temporary=%t", e.Name, e.IsTimeout, e.IsNotFound, e.IsTemporary)
+	}
+	if e, ok := errors.AsType[*pgconn.PgError](err); ok {
+		return e.Code + " " + e.Message
+	}
+	if e, ok := errors.AsType[*net.OpError](err); ok {
+		return e.Op + " " + causeOf(e.Err)
+	}
+	return err.Error()
 }
 
 // warn logs the state an attempt left.
