@@ -31951,11 +31951,11 @@ extend type Mutation {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Create a metric chart of a user. The caller needs the update permission on the user.
+  Added in 27.01.0. Create a metric chart of a user. The caller needs the update permission on the user. A user that has the most charts allowed gets a conflict.
   """
   createMetricChart(input: CreateMetricChartInput!): MetricChart!
   """
-  Added in 27.01.0. Create a metric chart of the caller.
+  Added in 27.01.0. Create a metric chart of the caller. A caller that has the most charts allowed gets a conflict.
   """
   createMyMetricChart(input: CreateMyMetricChartInput!): MetricChart!
   """

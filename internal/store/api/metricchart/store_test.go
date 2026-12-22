@@ -251,8 +251,8 @@ func TestConcurrentCreatesDoNotPassTheLimit(t *testing.T) {
 	for err := range errs {
 		if err == nil {
 			made++
-		} else if kind, _ := errcode.KindOf(err); kind != errcode.InvalidInput {
-			t.Errorf("Create = %v, want InvalidInput", err)
+		} else if kind, _ := errcode.KindOf(err); kind != errcode.Conflict {
+			t.Errorf("Create = %v, want Conflict", err)
 		}
 	}
 	res, err := s.MySearch(ctx, metricchart.SearchInput{})

@@ -26,7 +26,7 @@ func noActor(op errcode.Operation) error {
 }
 
 // Create makes a chart of a user. The gate is the UPDATE of the user. The target is not read. A
-// user that has Options.MaxPerUser charts gets InvalidInput, and one that is not ready a
+// user that has Options.MaxPerUser charts gets Conflict, and one that is not ready a
 // conflict.
 func (s *Store) Create(ctx context.Context, in metricchart.CreateInput) (metricchart.Chart, error) {
 	c, err := in.Chart(s.checker)

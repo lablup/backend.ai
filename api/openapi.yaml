@@ -48459,6 +48459,7 @@ paths:
         - manager
   /v2/metric-charts:
     post:
+      description: A user that has the most charts allowed gets a conflict.
       operationId: createMetricChart
       requestBody:
         content:
@@ -48615,6 +48616,7 @@ paths:
         - metric-charts
   /v2/metric-charts/my:
     post:
+      description: A caller that has the most charts allowed gets a conflict.
       operationId: createMyMetricChart
       requestBody:
         content:

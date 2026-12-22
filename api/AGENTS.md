@@ -165,7 +165,7 @@ Order:
 - Order fields only on indexed columns. Give no order field to an id, a reference id, a JSON field or a list field.
 - An enum value has no request-side priority. An entity that needs one exposes an indexed rank field.
 - Nest `<relation>: <Y>OrderBy` only for a to-one relation where reading the parent implies reading the related row. Do not nest a to-many relation.
-- The default is `createdAt DESC`. The search frame appends the id as the last key.
+- The default is `createdAt DESC`. The search frame appends the id as the last key. An entity whose order a person sets with a `rank` field (metric charts, deployment revision presets, runtime variant presets) defaults to `rank ASC`.
 
 Enum:
 

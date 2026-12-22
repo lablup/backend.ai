@@ -448,6 +448,7 @@ paths:
   /v2/metric-charts:
     post:
       operationId: createMetricChart
+      description: "A user that has the most charts allowed gets a conflict."
       requestBody:
         content:
           application/json:
@@ -485,6 +486,7 @@ paths:
   /v2/metric-charts/my:
     post:
       operationId: createMyMetricChart
+      description: "A caller that has the most charts allowed gets a conflict."
       requestBody:
         content:
           application/json:

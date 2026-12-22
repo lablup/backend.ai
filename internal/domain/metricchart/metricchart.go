@@ -261,7 +261,7 @@ func invalid(op errcode.Operation, msg string) error {
 
 // TooMany is the error of a create over the limit of the charts of a user.
 func TooMany(limit int) error {
-	return invalid(errcode.Create, fmt.Sprintf("a user has at most %d charts", limit))
+	return errcode.NewEntity(Type(), errcode.Create, errcode.Conflict).WithMsg(fmt.Sprintf("a user has at most %d charts", limit))
 }
 
 // UserNotReady is the conflict of a write on the charts of a user that is not ready.
