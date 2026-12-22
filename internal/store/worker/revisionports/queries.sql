@@ -8,6 +8,13 @@ WHERE v.id > @after::uuid
 ORDER BY v.id
 LIMIT @lim;
 
+-- name: LockDeploymentOfRevision :many
+-- The deployment is locked before its revision, as the API server locks them.
+SELECT d.id
+FROM deployments d
+WHERE d.id = (SELECT v.deployment_id FROM deployment_revisions v WHERE v.id = @revision_id)
+FOR NO KEY UPDATE;
+
 -- name: LockRevision :many
 SELECT v.deployment_id
 FROM deployment_revisions v
@@ -36,5 +43,5 @@ WHERE id = @id AND health_check_port IS NULL;
 -- name: MarkRouteChanged :exec
 -- The route of the deployment is put again with the ports just filled.
 UPDATE deployments
-SET route_changed_at = now()
+SET route_changed_at = clock_timestamp()
 WHERE id = @id;

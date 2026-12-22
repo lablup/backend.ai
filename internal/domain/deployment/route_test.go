@@ -26,7 +26,7 @@ func TestRoutePort(t *testing.T) {
 	}{
 		"the first port":            {ports(80, 90), nil, 80, true},
 		"the chosen port":           {ports(80, 90), &two, 90, true},
-		"the chosen port is absent": {ports(80, 90), &other, 0, false},
+		"the chosen port is absent": {ports(80, 90), &other, 80, true},
 		"no ports":                  {ports(), nil, 0, false},
 		"a port not filled yet":     {pending, &two, 0, true},
 	} {

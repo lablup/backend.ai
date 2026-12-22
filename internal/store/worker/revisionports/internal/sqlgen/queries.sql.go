@@ -84,6 +84,34 @@ func (q *Queries) ListPortlessRevisions(ctx context.Context, db DBTX, arg ListPo
 	return items, nil
 }
 
+const lockDeploymentOfRevision = `-- name: LockDeploymentOfRevision :many
+SELECT d.id
+FROM deployments d
+WHERE d.id = (SELECT v.deployment_id FROM deployment_revisions v WHERE v.id = $1)
+FOR NO KEY UPDATE
+`
+
+// The deployment is locked before its revision, as the API server locks them.
+func (q *Queries) LockDeploymentOfRevision(ctx context.Context, db DBTX, revisionID uuid.UUID) ([]entity.DeploymentID, error) {
+	rows, err := db.Query(ctx, lockDeploymentOfRevision, revisionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.DeploymentID{}
+	for rows.Next() {
+		var id entity.DeploymentID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockRevision = `-- name: LockRevision :many
 SELECT v.deployment_id
 FROM deployment_revisions v
@@ -113,7 +141,7 @@ func (q *Queries) LockRevision(ctx context.Context, db DBTX, id uuid.UUID) ([]en
 
 const markRouteChanged = `-- name: MarkRouteChanged :exec
 UPDATE deployments
-SET route_changed_at = now()
+SET route_changed_at = clock_timestamp()
 WHERE id = $1
 `
 

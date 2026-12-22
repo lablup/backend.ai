@@ -36269,7 +36269,7 @@ type Deployment implements Node {
   """
   openToPublic: Boolean!
   """
-  The port the route opens, one of the ports of the active revision. ` + "`" + `null` + "`" + ` chooses none, and each replica takes the first port of its revision.
+  The port the route opens, one of the ports of the active revision. ` + "`" + `null` + "`" + ` chooses none, and each replica takes the first port of its revision. A revision activated before its ports were filled may lack the port, and the route takes its first port.
   """
   routePort: Int
   """
@@ -37219,7 +37219,7 @@ input CreateDeploymentInput {
   """
   openToPublic: Boolean = null
   """
-  The port the route opens, one of the ports of the active revision. ` + "`" + `null` + "`" + ` chooses none, and each replica takes the first port of its revision.
+  The port the route opens, one of the ports of the active revision. ` + "`" + `null` + "`" + ` chooses none, and each replica takes the first port of its revision. A revision activated before its ports were filled may lack the port, and the route takes its first port.
   """
   routePort: Int = null @goTag(key: "validate", value: "omitnil,min=1,max=65535")
   """
@@ -37265,7 +37265,7 @@ input UpdateDeploymentInput {
   """
   openToPublic: Boolean = null
   """
-  The port the route opens, one of the ports of the active revision. ` + "`" + `null` + "`" + ` chooses none, and each replica takes the first port of its revision.
+  The port the route opens, one of the ports of the active revision. ` + "`" + `null` + "`" + ` chooses none, and each replica takes the first port of its revision. A revision activated before its ports were filled may lack the port, and the route takes its first port.
   """
   routePort: Int = null @goTag(key: "validate", value: "omitnil,min=1,max=65535") @goField(omittable: true)
   """

@@ -2110,8 +2110,11 @@ SET name = COALESCE($1::varchar, name),
     tags = COALESCE($2::varchar[], tags),
     open_to_public = COALESCE($3::boolean, open_to_public),
     route_port = CASE WHEN $4::boolean THEN NULL ELSE COALESCE($5::int, route_port) END,
+    -- The time of the write, not of the transaction: a route read before it is older.
     route_changed_at = CASE
-        WHEN (CASE WHEN $4::boolean THEN NULL ELSE COALESCE($5::int, route_port) END) IS DISTINCT FROM route_port THEN now()
+        WHEN (CASE WHEN $4::boolean THEN NULL ELSE COALESCE($5::int, route_port) END) IS DISTINCT FROM route_port
+            OR COALESCE($3::boolean, open_to_public) IS DISTINCT FROM open_to_public
+            THEN clock_timestamp()
         ELSE route_changed_at
     END,
     replica_count = COALESCE($6::int, replica_count),

@@ -8470,7 +8470,7 @@ components:
           minimum: 1
           type: integer
         route_port:
-          description: The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision.
+          description: The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision. A revision activated before its ports were filled may lack the port, and the route takes its first port.
           maximum: 65535
           minimum: 1
           type: integer
@@ -10410,7 +10410,7 @@ components:
           description: Number of revisions to keep.
           type: integer
         route_port:
-          description: The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision.
+          description: The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision. A revision activated before its ports were filled may lack the port, and the route takes its first port.
           nullable: true
           type: integer
         state:
@@ -32580,7 +32580,7 @@ components:
           minimum: 1
           type: integer
         route_port:
-          description: The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision.
+          description: The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision. A revision activated before its ports were filled may lack the port, and the route takes its first port.
           maximum: 65535
           minimum: 1
           nullable: true

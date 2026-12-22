@@ -4,7 +4,7 @@
 //   - Portless returns the model revisions with no port after an id, in the order of the ids,
 //     with the model definitions the database holds for each.
 //   - Fill writes the ports and the health check of one revision in one transaction that locks
-//     the revision. A revision that has ports, or is gone, is left as it is, so two servers
+//     its deployment and then the revision. A revision that has ports, or is gone, is left as it is, so two servers
 //     that fill one revision write it once; a health check it holds stays. It marks the
 //     deployment of the revision, so the worker puts its route again.
 package workerrevisionports

@@ -99,6 +99,12 @@ func (j *Job) Run(ctx context.Context) error {
 func (j *Job) Once(ctx context.Context) error {
 	var after deployment.RevisionID
 	var errs []error
+	invalid := 0
+	defer func() {
+		if invalid > 0 {
+			slog.WarnContext(ctx, "model revisions have a model definition that is not valid", "count", invalid)
+		}
+	}()
 	for {
 		if err := ctx.Err(); err != nil {
 			return errors.Join(append(errs, err)...)
@@ -109,8 +115,15 @@ func (j *Job) Once(ctx context.Context) error {
 		}
 		for _, r := range revisions {
 			after = r.ID
-			if err := j.fill(ctx, r); err != nil {
-				errs = append(errs, err)
+			serving, ok, err := j.serving(r)
+			switch {
+			case err != nil:
+				invalid++
+				slog.DebugContext(ctx, "the model definition of a revision is not valid", "revision", r.ID.UUID(), "error", err)
+			case ok:
+				if _, err := j.store.Fill(ctx, r.ID, serving); err != nil {
+					errs = append(errs, err)
+				}
 			}
 		}
 		if len(revisions) < j.opts.Batch {
@@ -119,19 +132,12 @@ func (j *Job) Once(ctx context.Context) error {
 	}
 }
 
-func (j *Job) fill(ctx context.Context, r deployment.PortlessRevision) error {
+// serving reads what the revision serves; ok is false for one the database has no port for.
+func (j *Job) serving(r deployment.PortlessRevision) (serving deployment.Serving, ok bool, err error) {
 	layers, ok := r.Layers()
 	if !ok {
-		return nil
+		return deployment.Serving{}, false, nil
 	}
-	serving, err := deployment.ServingOf(layers...)
-	if err != nil {
-		slog.WarnContext(ctx, "the model definition of a revision is not valid", "revision", r.ID.UUID(), "error", err)
-		return nil
-	}
-	if len(serving.Ports) == 0 {
-		return nil
-	}
-	_, err = j.store.Fill(ctx, r.ID, serving)
-	return err
+	serving, err = deployment.ServingOf(layers...)
+	return serving, len(serving.Ports) > 0, err
 }

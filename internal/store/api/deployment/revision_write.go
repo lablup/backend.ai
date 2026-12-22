@@ -162,7 +162,7 @@ func (s *Store) resolveRevision(ctx context.Context, tx pgx.Tx, op errcode.Opera
 	if in.HasModelDefinition() {
 		overrides = append(overrides, in.ModelDefinition)
 	}
-	if v.override, err = mergeAll(overrides); err != nil {
+	if v.override, err = deployment.MergeModelDefinitions(overrides...); err != nil {
 		return v, invalid("modelDefinition is a JSON object")
 	}
 	if in.StartupCommand != nil {
@@ -441,20 +441,4 @@ func mergeObjects(base []byte, over json.RawMessage) ([]byte, error) {
 		}
 	}
 	return json.Marshal(out)
-}
-
-// mergeAll merges JSON objects in order, a later key replacing an earlier one at the top
-// level. It returns nil for none.
-func mergeAll(list [][]byte) ([]byte, error) {
-	if len(list) == 0 {
-		return nil, nil
-	}
-	var out []byte
-	for _, l := range list {
-		var err error
-		if out, err = mergeObjects(out, l); err != nil {
-			return nil, err
-		}
-	}
-	return out, nil
 }

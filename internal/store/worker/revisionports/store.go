@@ -60,8 +60,12 @@ func (s *Store) Fill(ctx context.Context, id deployment.RevisionID, serving depl
 
 func (s *Store) fill(ctx context.Context, tx pgx.Tx, id uuid.UUID, serving deployment.Serving) (bool, error) {
 	// No row is a revision that was removed after it was listed.
-	owners, err := s.q.LockRevision(ctx, tx, id)
+	owners, err := s.q.LockDeploymentOfRevision(ctx, tx, id)
 	if err != nil || len(owners) == 0 {
+		return false, err
+	}
+	locked, err := s.q.LockRevision(ctx, tx, id)
+	if err != nil || len(locked) == 0 {
 		return false, err
 	}
 	// Read after the lock, so the ports another server wrote while this one waited are seen.

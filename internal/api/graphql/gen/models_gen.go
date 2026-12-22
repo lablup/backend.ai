@@ -3964,7 +3964,7 @@ type CreateDeploymentInput struct {
 	Tags []string `json:"tags,omitempty"`
 	// Whether the deployment is open to the public.
 	OpenToPublic *bool `json:"openToPublic,omitempty"`
-	// The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision.
+	// The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision. A revision activated before its ports were filled may lack the port, and the route takes its first port.
 	RoutePort *int `json:"routePort,omitempty" validate:"omitnil,min=1,max=65535"`
 	// Number of replicas, 0 or more.
 	ReplicaCount *int `json:"replicaCount,omitempty" validate:"omitnil,min=0"`
@@ -4938,7 +4938,7 @@ type Deployment struct {
 	DesiredReplicaCount *int `json:"desiredReplicaCount,omitempty"`
 	// Whether the deployment is open to the public.
 	OpenToPublic bool `json:"openToPublic"`
-	// The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision.
+	// The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision. A revision activated before its ports were filled may lack the port, and the route takes its first port.
 	RoutePort *int `json:"routePort,omitempty"`
 	// The entity that owns the deployment. `null` for a deployment nothing owns. Read only.
 	ManagedBy *DeploymentManager `json:"managedBy,omitempty"`
@@ -16106,7 +16106,7 @@ type UpdateDeploymentInput struct {
 	Tags []string `json:"tags,omitempty"`
 	// Whether the deployment is open to the public.
 	OpenToPublic *bool `json:"openToPublic,omitempty"`
-	// The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision.
+	// The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision. A revision activated before its ports were filled may lack the port, and the route takes its first port.
 	RoutePort graphql.Omittable[*int] `json:"routePort,omitempty" validate:"omitnil,min=1,max=65535"`
 	// Number of replicas, 0 or more.
 	ReplicaCount *int `json:"replicaCount,omitempty" validate:"omitnil,min=0"`

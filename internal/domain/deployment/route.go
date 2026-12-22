@@ -27,22 +27,21 @@ func (r RevisionPorts) Has(port int32) bool {
 func (r RevisionPorts) Routable() bool { return len(r.Ports) > 0 || r.PortPending() }
 
 // RoutePort returns the port of a replica of the revision that takes the traffic, chosen when
-// set and the first port otherwise. A nil port with served true is a port not known yet; served
-// is false for a replica that has no port to give the traffic to.
+// the revision has it and the first port otherwise. Only a revision activated before its ports
+// were filled lacks the chosen port: every other activation without it is refused. A nil port
+// with served true is a port not known yet; served is false for a revision with no port.
 func (r RevisionPorts) RoutePort(chosen *int32) (port *Port, served bool) {
 	switch {
 	case r.PortPending():
 		return nil, true
 	case len(r.Ports) == 0:
 		return nil, false
-	case chosen == nil:
-		return &r.Ports[0], true
+	case chosen != nil:
+		if i := slices.IndexFunc(r.Ports, func(p Port) bool { return p.Port == *chosen }); i >= 0 {
+			return &r.Ports[i], true
+		}
 	}
-	i := slices.IndexFunc(r.Ports, func(p Port) bool { return p.Port == *chosen })
-	if i < 0 {
-		return nil, false
-	}
-	return &r.Ports[i], true
+	return &r.Ports[0], true
 }
 
 // RouteSettings are the settings of a deployment that need a port.

@@ -1,6 +1,7 @@
 package workerrevisionports_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -37,6 +38,8 @@ func TestFillWritesTheRevisionsWithNoPortOnce(t *testing.T) {
 	exec(`SET session_replication_role = replica`)
 	variant := scan(`INSERT INTO runtime_variants (name, default_model_definition) VALUES ('rv-fill', $1) RETURNING id`, definition)
 	dep := uuid.Must(uuid.NewV7())
+	exec(`INSERT INTO deployments (id, name, owner_id, project_id, domain_id, resource_group_id, open_to_public, state, desired_state, state_changed_at, updated_at, replica_count)
+		VALUES ($1, 'fill', gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), false, 'ready', 'ready', now(), now(), 1)`, dep)
 	revision := func(number int, override string) uuid.UUID {
 		return scan(`INSERT INTO deployment_revisions (deployment_id, revision_number, runtime_variant_id, model_definition_override, termination_grace_period)
 			VALUES ($1, $2, $3, NULLIF($4, '')::jsonb, 0) RETURNING id`, dep, number, variant, override)
@@ -75,8 +78,39 @@ func TestFillWritesTheRevisionsWithNoPortOnce(t *testing.T) {
 		}
 		return wrote
 	}
+	// The ids in pages of one, as the job reads them.
+	var after deployment.RevisionID
+	var listed []uuid.UUID
+	for {
+		page, err := store.Portless(ctx, after, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(page) == 0 {
+			break
+		}
+		after = page[0].ID
+		listed = append(listed, after.UUID())
+	}
+	if !slices.Equal(listed, []uuid.UUID{plain, overridden}) {
+		t.Fatalf("portless = %v, want %s and %s", listed, plain, overridden)
+	}
+	changed := func() bool {
+		t.Helper()
+		var ok bool
+		if err := conn.QueryRow(ctx, `SELECT route_changed_at IS NOT NULL FROM deployments WHERE id = $1`, dep).Scan(&ok); err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if changed() {
+		t.Fatal("the route changed before a fill")
+	}
 	if n := pass(); n != 2 {
 		t.Fatalf("first pass wrote %d, want 2", n)
+	}
+	if !changed() {
+		t.Error("a fill does not mark the route")
 	}
 	if n := pass(); n != 0 {
 		t.Errorf("second pass wrote %d, want 0", n)

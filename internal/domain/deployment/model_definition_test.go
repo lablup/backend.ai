@@ -29,6 +29,15 @@ func TestServingOfMerges(t *testing.T) {
 	}{
 		"the default alone": {"", "", serving(8000, check(8000, "/health", 1800))},
 		"the override port": {"", `{"models": [{"service": {"port": 9000}}]}`, serving(9000, check(9000, "/health", 1800))},
+		"the default is not under a stored definition": {
+			`{"models": [{"service": {"port": 8100, "health_check": null}}]}`, "", serving(8100, nil),
+		},
+		"a check that does not meet the rules is left out": {
+			"", `{"models": [{"service": {"health_check": {"interval": -1}}}]}`, serving(8000, nil),
+		},
+		"a check that cannot be read is left out": {
+			"", `{"models": [{"service": {"health_check": {"interval": "often"}}}]}`, serving(8000, nil),
+		},
 		"the stored under the override": {
 			`{"models": [{"service": {"port": 8100, "health_check": {"enable": true, "path": "/stored"}}}]}`,
 			`{"models": [{"service": {"health-check": {"initial-delay": 5}}}]}`, serving(8100, check(8100, "/stored", 5)),
@@ -60,7 +69,6 @@ func TestServingOfModelsAndErrors(t *testing.T) {
 	}
 	for _, raw := range []string{
 		`[1]`, `{"models": [{"service": 1}]}`, `{"models": [{"service": {"port": "x"}}]}`, `{"models": [{"service": {"port": 70000}}]}`,
-		`{"models": [{"service": {"port": 80, "health_check": {"enable": true, "interval": -1}}}]}`,
 	} {
 		if _, err := deployment.ServingOf(deployment.DefinitionLayer{Raw: json.RawMessage(raw)}); err == nil {
 			t.Errorf("%s: no error", raw)
@@ -79,4 +87,43 @@ func TestLayersOfAFileDefinition(t *testing.T) {
 	if _, ok := r.Layers(); !ok {
 		t.Error("the stored definition holds the file")
 	}
+}
+
+// The request is over the preset model by model and key by key, and a null does not count.
+func TestMergeModelDefinitions(t *testing.T) {
+	const preset = `{"models": [{"name": "m", "service": {"port": 8000, "shell": "/bin/sh", "health-check": {"enable": true, "path": "/h"}}, "metadata": {"title": "t"}}, {"name": "n"}]}`
+	for name, tt := range map[string]struct{ request, want string }{
+		"a port alone": {
+			`{"models": [{"service": {"port": 9000, "health_check": {"path": null}}, "name": null}]}`,
+			`{"models": [{"name": "m", "service": {"port": 9000, "shell": "/bin/sh", "health_check": {"enable": true, "path": "/h"}}, "metadata": {"title": "t"}}, {"name": "n"}]}`,
+		},
+		"a null shell and metadata value": {
+			`{"models": [{"service": {"shell": null}, "metadata": {"title": null}}]}`,
+			`{"models": [{"name": "m", "service": {"port": 8000, "shell": null, "health_check": {"enable": true, "path": "/h"}}, "metadata": {"title": null}}, {"name": "n"}]}`,
+		},
+		"no model": {`{"models": []}`, `{"models": [{"name": "m", "service": {"port": 8000, "shell": "/bin/sh", "health-check": {"enable": true, "path": "/h"}}, "metadata": {"title": "t"}}, {"name": "n"}]}`},
+	} {
+		got, err := deployment.MergeModelDefinitions([]byte(preset), []byte(tt.request))
+		if err != nil || !sameJSON(t, got, []byte(tt.want)) {
+			t.Errorf("%s: %s %v, want %s", name, got, err, tt.want)
+		}
+	}
+	if got, err := deployment.MergeModelDefinitions(nil, []byte("null")); got != nil || err != nil {
+		t.Errorf("none = %s %v", got, err)
+	}
+	if _, err := deployment.MergeModelDefinitions([]byte(`[1]`)); err == nil {
+		t.Error("a list is taken")
+	}
+}
+
+func sameJSON(t *testing.T, a, b []byte) bool {
+	t.Helper()
+	var x, y any
+	if err := json.Unmarshal(a, &x); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &y); err != nil {
+		t.Fatal(err)
+	}
+	return reflect.DeepEqual(x, y)
 }

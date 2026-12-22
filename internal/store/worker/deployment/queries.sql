@@ -490,10 +490,13 @@ ORDER BY d.id
 LIMIT @lim;
 
 -- name: RouteDeployments :many
+-- FOR SHARE waits for a write of the row under way. The snapshot is the start of the
+-- statement, so it is not later than the read.
 SELECT d.id, d.open_to_public, d.route_port, now()::timestamptz AS snapshot
 FROM deployments d
 WHERE d.id = ANY(@ids::uuid[]) AND d.state IN ('ready', 'deploying', 'rolling_back')
-ORDER BY d.id;
+ORDER BY d.id
+FOR SHARE;
 
 -- name: RouteGroups :many
 SELECT g.deployment_id, g.id, g.traffic_weight

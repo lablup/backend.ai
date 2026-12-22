@@ -44,6 +44,40 @@ type fakeClock struct{}
 func (fakeClock) Now() time.Time                       { return time.Unix(0, 0) }
 func (fakeClock) After(time.Duration) <-chan time.Time { return nil }
 
+// Revisions that are skipped on every pass do not keep the ones after them from their turn.
+func TestOnceReachesPastTheRevisionsItSkips(t *testing.T) {
+	const port = `{"models": [{"service": {"port": 8000}}]}`
+	f := &fakeStore{filled: map[deployment.RevisionID]deployment.Serving{}}
+	for n := range byte(7) {
+		def, readsFiles := `{}`, false
+		switch n % 3 {
+		case 0:
+			def = `{"models": 1}`
+		case 1:
+			def, readsFiles = port, true
+		}
+		if n == 6 {
+			def, readsFiles = port, false
+		}
+		f.rows = append(f.rows, deployment.PortlessRevision{
+			ID: entity.NewFieldID[deployment.RevisionKind](uuid.UUID{15: n + 1}), Default: json.RawMessage(def), ReadsFiles: readsFiles,
+		})
+	}
+	j, err := New(f, Options{Batch: 2}, fakeClock{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		clear(f.filled)
+		if err := j.Once(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := f.filled[f.rows[6].ID]; !ok || len(f.filled) != 1 {
+			t.Errorf("filled = %v", f.filled)
+		}
+	}
+}
+
 // One pass reads every page; a revision that is not valid, has no definition in the database or
 // cannot be written does not stop the others.
 func TestOnceFillsPastBadRevisions(t *testing.T) {

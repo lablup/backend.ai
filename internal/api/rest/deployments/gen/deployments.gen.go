@@ -756,7 +756,7 @@ type CreateDeploymentInput struct {
 	// RevisionHistoryLimit Number of revisions to keep, 1 or more.
 	RevisionHistoryLimit *int `json:"revision_history_limit,omitempty" validate:"omitnil,min=1"`
 
-	// RoutePort The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision.
+	// RoutePort The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision. A revision activated before its ports were filled may lack the port, and the route takes its first port.
 	RoutePort *int `json:"route_port,omitempty" validate:"omitnil,min=1,max=65535"`
 
 	// Strategy Deployment strategy, a name `deploymentStrategies` returns.
@@ -852,7 +852,7 @@ type Deployment struct {
 	// RevisionHistoryLimit Number of revisions to keep.
 	RevisionHistoryLimit int `json:"revision_history_limit"`
 
-	// RoutePort The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision.
+	// RoutePort The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision. A revision activated before its ports were filled may lack the port, and the route takes its first port.
 	RoutePort *int `json:"route_port"`
 
 	// State The state of a deployment: `PENDING`, `DEPLOYING`, `ROLLING_BACK`, `READY`, `TERMINATING` or `TERMINATED`. Read only.
@@ -2602,7 +2602,7 @@ type UpdateDeploymentInput struct {
 	// RevisionHistoryLimit Number of revisions to keep, 1 or more.
 	RevisionHistoryLimit *int `json:"revision_history_limit,omitempty" validate:"omitnil,min=1"`
 
-	// RoutePort The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision.
+	// RoutePort The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision. A revision activated before its ports were filled may lack the port, and the route takes its first port.
 	RoutePort patch.Value[int] `json:"route_port,omitzero" validate:"omitnil,min=1,max=65535"`
 
 	// Strategy Deployment strategy.

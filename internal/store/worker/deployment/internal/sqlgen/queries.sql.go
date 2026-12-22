@@ -2221,6 +2221,7 @@ SELECT d.id, d.open_to_public, d.route_port, now()::timestamptz AS snapshot
 FROM deployments d
 WHERE d.id = ANY($1::uuid[]) AND d.state IN ('ready', 'deploying', 'rolling_back')
 ORDER BY d.id
+FOR SHARE
 `
 
 type RouteDeploymentsRow struct {
@@ -2230,6 +2231,8 @@ type RouteDeploymentsRow struct {
 	Snapshot     pgtype.Timestamptz
 }
 
+// FOR SHARE waits for a write of the row under way. The snapshot is the start of the
+// statement, so it is not later than the read.
 func (q *Queries) RouteDeployments(ctx context.Context, db DBTX, ids []uuid.UUID) ([]RouteDeploymentsRow, error) {
 	rows, err := db.Query(ctx, routeDeployments, ids)
 	if err != nil {

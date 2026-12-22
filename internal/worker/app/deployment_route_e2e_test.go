@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	workerdeployment "github.com/lablup/backend.ai/internal/store/worker/deployment"
+	workerrevisionports "github.com/lablup/backend.ai/internal/store/worker/revisionports"
 )
 
 // recordedRoutes keeps the last route put for each deployment.
@@ -81,4 +82,52 @@ func TestARouteHoldsThePortOfTheRevisionOfEachReplica(t *testing.T) {
 	h.exec(`UPDATE deployments SET route_port = 8001, route_changed_at = clock_timestamp() WHERE id = $1`, d.id)
 	changed()
 	want(8001, 8001)
+}
+
+// A pending revision is activated on a deployment with a chosen port and then filled with other
+// ports: the route is put again and its replica takes the first port of the revision.
+func TestAFilledRevisionWithoutTheChosenPortKeepsItsReplicasInTheRoute(t *testing.T) {
+	routes := recordedRoutes{put: map[entity.DeploymentID]deployment.Route{}}
+	h := newHarnessCollab(t, workerdeployment.Collaborators{Sessions: fakeSessions{}, Routes: routes})
+	d := h.newDeployed("rolling", `{}`, 1)
+	id := entity.NewID[entity.DeploymentKind](d.id)
+	h.ports(d.current, 8001)
+	h.exec(`UPDATE deployments SET route_port = 8001 WHERE id = $1`, d.id)
+	next := h.activate(d.id, 2, "rolling", `{}`)
+	h.exec(`UPDATE replicas SET revision_id = $2 WHERE deployment_id = $1`, d.id, next)
+	put := func() *deployment.Port {
+		t.Helper()
+		ids, err := h.store.PutRoutes(h.ctx, []entity.DeploymentID{id})
+		if err != nil || len(ids) != 1 {
+			t.Fatalf("put = %v %v", ids, err)
+		}
+		var replicas []deployment.RouteReplica
+		for _, g := range routes.put[id].Groups {
+			replicas = append(replicas, g.Replicas...)
+		}
+		if len(replicas) != 1 {
+			t.Fatalf("replicas = %v, want one", replicas)
+		}
+		return replicas[0].Port
+	}
+	if port := put(); port != nil {
+		t.Fatalf("before the fill: %v, want a port not known", port)
+	}
+	store, err := workerrevisionports.New(h.pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	filled, err := store.Fill(h.ctx, entity.NewFieldID[deployment.RevisionKind](next), deployment.Serving{
+		Ports: []deployment.Port{{Port: 9000, Protocol: deployment.PortPreopen}},
+	})
+	if err != nil || !filled {
+		t.Fatalf("fill = %v %v", filled, err)
+	}
+	candidates, err := h.store.RouteCandidates(h.ctx, deployment.StateReady, deployment.Scan[entity.DeploymentKind]{Backoff: deployment.Backoff{Base: time.Second, Max: time.Minute}, Limit: 10})
+	if err != nil || !slices.Contains(candidates, id) {
+		t.Fatalf("the route is not put again: %v %v", candidates, err)
+	}
+	if port := put(); port == nil || port.Port != 9000 {
+		t.Fatalf("after the fill: %v, want 9000", port)
+	}
 }

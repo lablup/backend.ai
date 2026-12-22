@@ -77,8 +77,11 @@ SET name = COALESCE(sqlc.narg(name)::varchar, name),
     tags = COALESCE(sqlc.narg(tags)::varchar[], tags),
     open_to_public = COALESCE(sqlc.narg(open_to_public)::boolean, open_to_public),
     route_port = CASE WHEN @clear_route_port::boolean THEN NULL ELSE COALESCE(sqlc.narg(route_port)::int, route_port) END,
+    -- The time of the write, not of the transaction: a route read before it is older.
     route_changed_at = CASE
-        WHEN (CASE WHEN @clear_route_port::boolean THEN NULL ELSE COALESCE(sqlc.narg(route_port)::int, route_port) END) IS DISTINCT FROM route_port THEN now()
+        WHEN (CASE WHEN @clear_route_port::boolean THEN NULL ELSE COALESCE(sqlc.narg(route_port)::int, route_port) END) IS DISTINCT FROM route_port
+            OR COALESCE(sqlc.narg(open_to_public)::boolean, open_to_public) IS DISTINCT FROM open_to_public
+            THEN clock_timestamp()
         ELSE route_changed_at
     END,
     replica_count = COALESCE(sqlc.narg(replica_count)::int, replica_count),

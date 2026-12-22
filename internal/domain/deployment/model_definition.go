@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
@@ -22,14 +21,18 @@ type PortlessRevision struct {
 	ReadsFiles bool
 }
 
-// Layers returns the definitions of the database from the lowest priority to the highest. ok is
-// false for a revision whose definition can be in the model folder only: a runtime variant that
+// Layers returns the definitions of the database from the lowest priority to the highest. A
+// stored definition is resolved, so the default of the runtime variant is not under it, not even
+// for a value it stores as null. ok is false for a revision whose definition can be in the model folder only: a runtime variant that
 // reads it and no stored definition, which would hold what the file said.
 func (r PortlessRevision) Layers() (layers []DefinitionLayer, ok bool) {
 	if r.ReadsFiles && !hasDefinition(r.Stored) {
 		return nil, false
 	}
-	return []DefinitionLayer{{Raw: r.Default}, {Raw: r.Stored, Resolved: true}, {Raw: r.Override}}, true
+	if hasDefinition(r.Stored) {
+		return []DefinitionLayer{{Raw: r.Stored, Resolved: true}, {Raw: r.Override}}, true
+	}
+	return []DefinitionLayer{{Raw: r.Default}, {Raw: r.Override}}, true
 }
 
 // DefinitionLayer is one model definition of the sources of a revision. Resolved marks a
@@ -48,7 +51,8 @@ type Serving struct {
 // ServingOf merges the layers, from the lowest priority to the highest, as the model
 // definitions of the manager are merged: the models by their position, and each value a layer
 // gives over the one below, null not counting. The ports are the service ports of the models
-// and the health check is the one of the first model, when it is enabled.
+// and the health check is the one of the first model, when it is enabled. A health check that
+// does not meet the rules is left out; the ports stay.
 func ServingOf(layers ...DefinitionLayer) (Serving, error) {
 	var merged []definedModel
 	for _, l := range layers {
@@ -84,15 +88,15 @@ func ServingOf(layers ...DefinitionLayer) (Serving, error) {
 		return out, nil
 	}
 	h := merged[0].Service.HealthCheck
-	if h.Enable == nil || !*h.Enable {
+	if merged[0].badCheck || h.Enable == nil || !*h.Enable {
 		return out, nil
 	}
 	check := HealthCheckInput{
 		Port: *merged[0].Service.Port, Path: h.Path, Interval: h.Interval, MaxRetries: h.MaxRetries,
 		InitialDelay: h.InitialDelay, MaxWaitTime: h.MaxWaitTime, ExpectedStatusCode: h.ExpectedStatusCode,
 	}
-	if err := check.check(errcode.Update); err != nil {
-		return Serving{}, err
+	if check.check(errcode.Update) != nil {
+		return out, nil
 	}
 	resolved := check.Resolve()
 	out.HealthCheck = &resolved
@@ -103,21 +107,26 @@ func ServingOf(layers ...DefinitionLayer) (Serving, error) {
 // value is not given.
 type definedModel struct {
 	Service struct {
-		Port        *int32 `json:"port"`
-		HealthCheck struct {
-			Enable             *bool    `json:"enable"`
-			Path               *string  `json:"path"`
-			Interval           *float64 `json:"interval"`
-			MaxRetries         *int32   `json:"max_retries"`
-			InitialDelay       *float64 `json:"initial_delay"`
-			MaxWaitTime        *float64 `json:"max_wait_time"`
-			ExpectedStatusCode *int32   `json:"expected_status_code"`
-		} `json:"health_check"`
-	} `json:"service"`
+		Port        *int32
+		HealthCheck definedHealthCheck
+	}
+	// badCheck is set for a health check whose values cannot be read.
+	badCheck bool
+}
+
+type definedHealthCheck struct {
+	Enable             *bool    `json:"enable"`
+	Path               *string  `json:"path"`
+	Interval           *float64 `json:"interval"`
+	MaxRetries         *int32   `json:"max_retries"`
+	InitialDelay       *float64 `json:"initial_delay"`
+	MaxWaitTime        *float64 `json:"max_wait_time"`
+	ExpectedStatusCode *int32   `json:"expected_status_code"`
 }
 
 // under returns the values of over on m.
 func (m definedModel) under(over definedModel) definedModel {
+	m.badCheck = m.badCheck || over.badCheck
 	s, o := &m.Service, over.Service
 	s.Port = pick(s.Port, o.Port)
 	h, oh := &s.HealthCheck, o.HealthCheck
@@ -157,32 +166,35 @@ func parseDefinition(l DefinitionLayer) ([]definedModel, error) {
 		if err != nil {
 			return nil, err
 		}
-		if !hasDefinition(service["health_check"]) {
-			delete(service, "health_check")
-		}
-		health, err := snakeKeys(service["health_check"])
-		if err != nil {
-			return nil, err
-		}
-		if health != nil {
-			if _, ok := health["enable"]; !ok && l.Resolved {
-				health["enable"] = json.RawMessage("false")
-			}
-			if service["health_check"], err = json.Marshal(health); err != nil {
-				return nil, fmt.Errorf("read the health check: %w", err)
+		if raw := service["port"]; hasDefinition(raw) {
+			if err := json.Unmarshal(raw, &out[i].Service.Port); err != nil {
+				return nil, fmt.Errorf("read the port: %w", err)
 			}
 		}
-		raw, err := json.Marshal(struct {
-			Service map[string]json.RawMessage `json:"service"`
-		}{service})
-		if err != nil {
-			return nil, fmt.Errorf("read the service: %w", err)
-		}
-		if err := json.Unmarshal(raw, &out[i]); err != nil {
-			return nil, fmt.Errorf("read the service: %w", err)
-		}
+		check, ok := parseHealthCheck(service["health_check"], l.Resolved)
+		out[i].Service.HealthCheck, out[i].badCheck = check, !ok
 	}
 	return out, nil
+}
+
+// parseHealthCheck reads the health check of a service; ok is false for one that cannot be
+// read. In a resolved layer a health check that names no `enable` is off.
+func parseHealthCheck(raw json.RawMessage, resolved bool) (check definedHealthCheck, ok bool) {
+	if !hasDefinition(raw) {
+		return definedHealthCheck{}, true
+	}
+	obj, err := snakeKeys(raw)
+	if err != nil {
+		return definedHealthCheck{}, false
+	}
+	if _, named := obj["enable"]; !named && resolved {
+		obj["enable"] = json.RawMessage("false")
+	}
+	b, err := json.Marshal(obj)
+	if err != nil || json.Unmarshal(b, &check) != nil {
+		return definedHealthCheck{}, false
+	}
+	return check, true
 }
 
 // snakeKeys reads a JSON object with `-` of each key as `_`; nil for none.
@@ -194,9 +206,5 @@ func snakeKeys(raw json.RawMessage) (map[string]json.RawMessage, error) {
 	if err := json.Unmarshal(raw, &obj); err != nil {
 		return nil, fmt.Errorf("read the model definition: %w", err)
 	}
-	out := make(map[string]json.RawMessage, len(obj))
-	for k, v := range obj {
-		out[strings.ReplaceAll(k, "-", "_")] = v
-	}
-	return out, nil
+	return snakeCase(obj), nil
 }
