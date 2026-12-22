@@ -141,7 +141,9 @@ func (a *applying) satisfied(ctx context.Context, locked []sqlgen.LockSessionsRo
 	case session.PhaseKernelTerminated:
 		met, err = a.s.q.AnyKernelTerminated(ctx, a.tx, ids)
 	case session.PhaseFail:
-		met, err = a.s.q.AnyKernelFailed(ctx, a.tx, sqlgen.AnyKernelFailedParams{Ids: ids, WaitTimeoutSeconds: a.waitTimeout.Seconds()})
+		met, err = a.s.q.AnyKernelFailed(ctx, a.tx, sqlgen.AnyKernelFailedParams{
+			Ids: ids, WaitTimeoutSeconds: a.waitTimeout.Seconds(), NextKernelState: string(nextKernelState(a.t.From)),
+		})
 	case session.PhaseExpireBatch:
 		met, err = a.s.q.ExpiredBatch(ctx, a.tx, ids)
 	case session.PhaseExpireIdle:
