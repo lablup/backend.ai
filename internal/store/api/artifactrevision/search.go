@@ -205,7 +205,7 @@ func filterCond(f artifactrevision.Filter) search.Cond {
 		cs = append(cs, search.Time(schema.ArtifactRevisionsUpdatedAt, *f.UpdatedAt))
 	}
 	if f.SourceUpdatedAt != nil {
-		cs = append(cs, search.Time(schema.ArtifactRevisionsSourceUpdatedAt, *f.SourceUpdatedAt))
+		cs = append(cs, search.TimeNullable(schema.ArtifactRevisionsSourceUpdatedAt, *f.SourceUpdatedAt))
 	}
 	if f.And != nil {
 		cs = append(cs, search.And(filterConds(f.And)...))

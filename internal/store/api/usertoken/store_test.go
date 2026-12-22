@@ -436,3 +436,22 @@ func TestSystemRoleMapsTheRolesOfAUserAndRejectsTheOthers(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchByRevokedAtNotEqualsKeepsTheTokensNotRevoked(t *testing.T) {
+	pool := dbtest.New(t)
+	s := newStore(t, pool)
+	user := insertUser(t, pool, "ut-revoked-at")
+	a, _ := issue(t, s, "ut-revoked-at@example.com", "alpha")
+	b, _ := issue(t, s, "ut-revoked-at@example.com", "beta")
+	ctx := actorCtx(user, rbac.Superadmin)
+	revoked, err := s.Revoke(ctx, a.ID)
+	if err != nil || revoked.RevokedAt == nil {
+		t.Fatalf("Revoke = %+v, %v; want a revoked token", revoked, err)
+	}
+	res, err := s.GlobalSearch(ctx, usertoken.SearchInput{Filter: usertoken.Filter{
+		RevokedAt: &query.TimeFilter{NotEquals: revoked.RevokedAt},
+	}})
+	if err != nil || len(res.Items) != 1 || res.Items[0].ID != b.ID {
+		t.Fatalf("by revokedAt notEquals = %+v, %v; want the token not revoked", res.Items, err)
+	}
+}

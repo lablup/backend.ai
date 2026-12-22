@@ -28,10 +28,10 @@ func filterCond(f loginsession.Filter) search.Cond {
 		cs = append(cs, search.Time(schema.LoginSessionsCreatedAt, *f.CreatedAt))
 	}
 	if f.LastAccessedAt != nil {
-		cs = append(cs, search.Time(schema.LoginSessionsLastAccessedAt, *f.LastAccessedAt))
+		cs = append(cs, search.TimeNullable(schema.LoginSessionsLastAccessedAt, *f.LastAccessedAt))
 	}
 	if f.InvalidatedAt != nil {
-		cs = append(cs, search.Time(schema.LoginSessionsInvalidatedAt, *f.InvalidatedAt))
+		cs = append(cs, search.TimeNullable(schema.LoginSessionsInvalidatedAt, *f.InvalidatedAt))
 	}
 	nested := []struct {
 		list []loginsession.Filter

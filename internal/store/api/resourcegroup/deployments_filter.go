@@ -58,7 +58,7 @@ func deploymentFilterCond(f deployment.Filter) search.Cond {
 		add(search.Time(schema.DeploymentsUpdatedAt, *f.UpdatedAt))
 	}
 	if f.TerminatedAt != nil {
-		add(sessionTimeCond(schema.DeploymentsTerminatedAt, *f.TerminatedAt, true))
+		add(search.TimeNullable(schema.DeploymentsTerminatedAt, *f.TerminatedAt))
 	}
 	if f.Tags != nil {
 		add(search.ArrayAny(schema.DeploymentsTags, *f.Tags))

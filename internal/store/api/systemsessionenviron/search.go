@@ -139,7 +139,7 @@ func filterCond(f systemsessionenviron.Filter) search.Cond {
 		cs = append(cs, search.Time(schema.SystemSessionEnvironUpdatedAt, *f.UpdatedAt))
 	}
 	if f.DeletedAt != nil {
-		cs = append(cs, deletedAtCond(*f.DeletedAt))
+		cs = append(cs, search.TimeNullable(schema.SystemSessionEnvironDeletedAt, *f.DeletedAt))
 	}
 	if f.Labels != nil {
 		cs = append(cs, search.Labels(systemsessionenviron.Type(), *f.Labels))
@@ -174,20 +174,6 @@ func storedScope(t systemsessionenviron.ScopeType) string {
 
 func scopeTypeCond(f query.EnumFilter[systemsessionenviron.ScopeType]) search.Cond {
 	return enumCond(schema.SystemSessionEnvironScopeType, f, storedScope)
-}
-
-// deletedAtCond turns a time filter on the nullable deleted_at into a condition. The
-// NotEquals matches the NULL rows too.
-func deletedAtCond(f query.TimeFilter) search.Cond {
-	if f.NotEquals == nil {
-		return search.Time(schema.SystemSessionEnvironDeletedAt, f)
-	}
-	not := search.NotOrNull(schema.SystemSessionEnvironDeletedAt, search.Time(schema.SystemSessionEnvironDeletedAt, query.TimeFilter{Equals: f.NotEquals}))
-	f.NotEquals = nil
-	if f == (query.TimeFilter{}) {
-		return not
-	}
-	return search.And(search.Time(schema.SystemSessionEnvironDeletedAt, f), not)
 }
 
 func uuidCond(col schema.Col[entity.SystemSessionEnvironID], f query.UUIDFilter) search.Cond {

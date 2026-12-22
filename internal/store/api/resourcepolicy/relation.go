@@ -219,20 +219,6 @@ func domainsRelation(limit *[]entity.DomainID, r query.Relation[resourcepolicy.D
 	return search.NewRelation(domainCond, policyLink(schema.DomainsResourcePolicyID, schema.DomainsID, limit)).WithDefault(ready).Cond(r)
 }
 
-// nullableTime is search.Time for a nullable column: a not-equals matches the NULL rows.
-func nullableTime(col schema.Col[time.Time], f query.TimeFilter) search.Cond {
-	if f.NotEquals == nil {
-		return search.Time(col, f)
-	}
-	rest := f
-	rest.NotEquals = nil
-	notEquals := search.NotOrNull(col, search.Time(col, query.TimeFilter{Equals: f.NotEquals}))
-	if rest == (query.TimeFilter{}) {
-		return notEquals
-	}
-	return search.And(search.Time(col, rest), notEquals)
-}
-
 // userCond turns a filter on the users of a policy into a condition on the columns of users.
 func userCond(f resourcepolicy.UserFilter) search.Cond {
 	var cs []search.Cond
@@ -277,7 +263,7 @@ func userCond(f resourcepolicy.UserFilter) search.Cond {
 		cs = append(cs, search.Eq(schema.UsersTotpActivated, *f.TotpActivated))
 	}
 	if f.TotpActivatedAt != nil {
-		cs = append(cs, nullableTime(schema.UsersTotpActivatedAt, *f.TotpActivatedAt))
+		cs = append(cs, search.TimeNullable(schema.UsersTotpActivatedAt, *f.TotpActivatedAt))
 	}
 	if f.NeedPasswordChange != nil {
 		cs = append(cs, search.Eq(schema.UsersNeedPasswordChange, *f.NeedPasswordChange))

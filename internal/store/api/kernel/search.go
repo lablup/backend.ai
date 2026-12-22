@@ -162,15 +162,15 @@ func filterCond(f kernel.Filter) search.Cond {
 		cs = append(cs, enumCond(schema.KernelsResult, *f.Result))
 	}
 	for _, t := range []struct {
-		col      schema.Col[time.Time]
-		f        *query.TimeFilter
-		nullable bool
+		col  schema.Col[time.Time]
+		f    *query.TimeFilter
+		cond func(schema.Col[time.Time], query.TimeFilter) search.Cond
 	}{
-		{schema.KernelsCreatedAt, f.CreatedAt, false}, {schema.KernelsStartedAt, f.StartedAt, true},
-		{schema.KernelsTerminatedAt, f.TerminatedAt, true},
+		{schema.KernelsCreatedAt, f.CreatedAt, search.Time}, {schema.KernelsStartedAt, f.StartedAt, search.TimeNullable},
+		{schema.KernelsTerminatedAt, f.TerminatedAt, search.TimeNullable},
 	} {
 		if t.f != nil {
-			cs = append(cs, timeCond(t.col, *t.f, t.nullable))
+			cs = append(cs, t.cond(t.col, *t.f))
 		}
 	}
 	if f.And != nil {
@@ -225,20 +225,6 @@ func enumCond(col schema.Col[string], f query.EnumFilter[string]) search.Cond {
 		return search.Or()
 	}
 	return search.And(cs...)
-}
-
-// timeCond turns a time filter on col into a condition. The NotEquals of a column that may be
-// NULL matches its NULL rows too.
-func timeCond(col schema.Col[time.Time], f query.TimeFilter, nullable bool) search.Cond {
-	if !nullable || f.NotEquals == nil {
-		return search.Time(col, f)
-	}
-	not := search.NotOrNull(col, search.Time(col, query.TimeFilter{Equals: f.NotEquals}))
-	f.NotEquals = nil
-	if f == (query.TimeFilter{}) {
-		return not
-	}
-	return search.And(search.Time(col, f), not)
 }
 
 // uuidCond turns a UUID filter on a typed id column into a condition. The not operators of a

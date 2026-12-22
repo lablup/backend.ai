@@ -194,6 +194,7 @@ LIMIT @lim;
 
 -- name: AnyKernelFailedCandidates :many
 -- A session with a kernel observed failed, a user directory of its user in a vfolder it mounts failed, its own network failed, or in preparing or creating for longer than the wait timeout (zero: no timeout).
+-- The timeout does not take a session whose current kernels, at least one, are all in next_kernel_state.
 SELECT s.id
 FROM sessions s
 WHERE s.state = @from_state AND s.desired_state = @desired_state
@@ -202,7 +203,9 @@ WHERE s.state = @from_state AND s.desired_state = @desired_state
             EXISTS (SELECT 1 FROM kernels k JOIN runtime_objects o ON o.target_type = 'kernel' AND o.target_id = k.id WHERE k.session_id = s.id AND k.is_current AND o.observed_state = 'failed')
             OR EXISTS (SELECT 1 FROM kernel_groups g JOIN kernel_group_vfolder_mounts m ON m.kernel_group_id = g.id JOIN vfolder_user_directories d ON d.vfolder_id = m.vfolder_id AND d.user_id = s.user_id WHERE g.session_id = s.id AND d.state = 'failed')
             OR EXISTS (SELECT 1 FROM networks n WHERE n.owner_session_id = s.id AND n.state = 'failed')
-            OR (sqlc.arg(wait_timeout_seconds)::float8 > 0 AND s.state_changed_at + sqlc.arg(wait_timeout_seconds)::float8 * interval '1 second' < now())
+            OR (sqlc.arg(wait_timeout_seconds)::float8 > 0 AND s.state_changed_at + sqlc.arg(wait_timeout_seconds)::float8 * interval '1 second' < now()
+                AND NOT (EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current)
+                    AND NOT EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current AND k.state <> @next_kernel_state::text)))
         )
     AND NOT EXISTS (
         SELECT 1
@@ -290,6 +293,7 @@ FROM sessions s
 WHERE s.id = ANY(@ids::uuid[]) AND EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current AND k.state = 'terminated');
 
 -- name: AnyKernelFailed :many
+-- The condition of AnyKernelFailedCandidates.
 SELECT s.id
 FROM sessions s
 WHERE s.id = ANY(@ids::uuid[]) AND NOT EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current AND k.state = 'terminated')
@@ -297,7 +301,9 @@ WHERE s.id = ANY(@ids::uuid[]) AND NOT EXISTS (SELECT 1 FROM kernels k WHERE k.s
         EXISTS (SELECT 1 FROM kernels k JOIN runtime_objects o ON o.target_type = 'kernel' AND o.target_id = k.id WHERE k.session_id = s.id AND k.is_current AND o.observed_state = 'failed')
         OR EXISTS (SELECT 1 FROM kernel_groups g JOIN kernel_group_vfolder_mounts m ON m.kernel_group_id = g.id JOIN vfolder_user_directories d ON d.vfolder_id = m.vfolder_id AND d.user_id = s.user_id WHERE g.session_id = s.id AND d.state = 'failed')
         OR EXISTS (SELECT 1 FROM networks n WHERE n.owner_session_id = s.id AND n.state = 'failed')
-        OR (sqlc.arg(wait_timeout_seconds)::float8 > 0 AND s.state_changed_at + sqlc.arg(wait_timeout_seconds)::float8 * interval '1 second' < now())
+        OR (sqlc.arg(wait_timeout_seconds)::float8 > 0 AND s.state_changed_at + sqlc.arg(wait_timeout_seconds)::float8 * interval '1 second' < now()
+            AND NOT (EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current)
+                AND NOT EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current AND k.state <> @next_kernel_state::text)))
     );
 
 -- name: ExpiredBatch :many

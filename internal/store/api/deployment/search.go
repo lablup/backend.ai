@@ -1,8 +1,6 @@
 package deploymentstore
 
 import (
-	"time"
-
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
@@ -58,7 +56,7 @@ func filterCond(f deployment.Filter) search.Cond {
 		cs = append(cs, search.Time(schema.DeploymentsUpdatedAt, *f.UpdatedAt))
 	}
 	if f.TerminatedAt != nil {
-		cs = append(cs, nullableTime(schema.DeploymentsTerminatedAt, *f.TerminatedAt))
+		cs = append(cs, search.TimeNullable(schema.DeploymentsTerminatedAt, *f.TerminatedAt))
 	}
 	if f.Tags != nil {
 		cs = append(cs, search.ArrayAny(schema.DeploymentsTags, *f.Tags))
@@ -174,20 +172,6 @@ func nullableUUIDCond[K entity.Kind](col schema.Col[entity.ID[K]], f query.UUIDF
 		cs = append(cs, search.NotOrNull(col, search.Or(uuidConds(col, f.NotIn)...)))
 	}
 	return search.And(cs...)
-}
-
-// nullableTime is search.Time for a nullable column: a not-equals matches the NULL rows.
-func nullableTime(col schema.Col[time.Time], f query.TimeFilter) search.Cond {
-	if f.NotEquals == nil {
-		return search.Time(col, f)
-	}
-	rest := f
-	rest.NotEquals = nil
-	notEquals := search.NotOrNull(col, search.Time(col, query.TimeFilter{Equals: f.NotEquals}))
-	if rest == (query.TimeFilter{}) {
-		return notEquals
-	}
-	return search.And(search.Time(col, rest), notEquals)
 }
 
 // deploymentRelation registers a to-many relation of the deployment: the child rows whose
