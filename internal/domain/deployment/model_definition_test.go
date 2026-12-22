@@ -127,3 +127,15 @@ func sameJSON(t *testing.T, a, b []byte) bool {
 	}
 	return reflect.DeepEqual(x, y)
 }
+
+// A named definition path is cleaned, unless it has `..`.
+func TestDefinitionCandidates(t *testing.T) {
+	for in, want := range map[string]string{
+		"./model-definition.yaml": "model-definition.yaml", "conf//m.yaml": "conf/m.yaml",
+		"a/../m.yaml": "a/../m.yaml", "../m.yaml": "../m.yaml", "/etc//m.yaml": "/etc/m.yaml",
+	} {
+		if got := (deployment.ModelFolder{DefinitionPath: in}).Candidates(); len(got) != 1 || got[0] != want {
+			t.Errorf("%q: %v, want %q", in, got, want)
+		}
+	}
+}

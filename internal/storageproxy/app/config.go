@@ -62,6 +62,8 @@ type APIFile struct {
 	IndexSettle Duration `json:"index_settle"`
 	IndexMaxAge Duration `json:"index_max_age"`
 	MaxListBody int      `json:"max_list_body"`
+	// MaxReadFile is the setting of the same name of the api. Zero means 1 MiB.
+	MaxReadFile int `json:"max_read_file"`
 	// ClientListenAddr is the address of the clients. Empty means 127.0.0.1:6021.
 	ClientListenAddr string `json:"client_listen_addr"`
 	// FileTokenKeyFile is the file of the keys that verify the file tokens (ReadFileTokenKeys).
@@ -176,6 +178,7 @@ func (f File) APIOptions() (APIOptions, error) {
 		IndexSettle:                time.Duration(f.API.IndexSettle),
 		IndexMaxAge:                time.Duration(f.API.IndexMaxAge),
 		MaxListBody:                f.API.MaxListBody,
+		MaxReadFile:                f.API.MaxReadFile,
 	}, nil
 }
 

@@ -373,7 +373,7 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 		return nil, err
 	}
 	registry := containerregistryservice.New(containerregistryservice.Options{})
-	storageProxy, err := newStorageProxy(pool, c)
+	proxies, err := newStorageProxy(pool, c)
 	if err != nil {
 		return nil, err
 	}
@@ -390,7 +390,11 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 		secrets:       c.secrets,
 		metricStore:   sources.metrics,
 		registry:      registry,
-		storageProxy:  storageProxy,
+	}
+	// A nil client must stay a nil interface.
+	var modelFiles revisionportsjob.Files
+	if proxies != nil {
+		deps.storageProxy, modelFiles = proxies, proxies
 	}
 	runtimes := []routine.Routine{sources}
 	var envRegistry *environment.Registry
@@ -413,7 +417,7 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 	if err := registerAgentImagePurge(rec, pool, c.agentRuntime, c.agentImagePurge); err != nil {
 		return nil, err
 	}
-	if err := registerJobs(rec, jobDeps{pool: pool, secrets: c.secrets, retention: c.retention, revisionPorts: c.revisionPorts, notification: c.notification, identityRecheck: c.identityRecheck, fairShare: c.fairShare}); err != nil {
+	if err := registerJobs(rec, jobDeps{pool: pool, secrets: c.secrets, retention: c.retention, revisionPorts: c.revisionPorts, modelFiles: modelFiles, notification: c.notification, identityRecheck: c.identityRecheck, fairShare: c.fairShare}); err != nil {
 		return nil, err
 	}
 	imports, err := newHistoryImport(pool, c.historyImport)

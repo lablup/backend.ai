@@ -63,7 +63,7 @@ func TestOnceReachesPastTheRevisionsItSkips(t *testing.T) {
 			ID: entity.NewFieldID[deployment.RevisionKind](uuid.UUID{15: n + 1}), Default: json.RawMessage(def), ReadsFiles: readsFiles,
 		})
 	}
-	j, err := New(f, Options{Batch: 2}, fakeClock{})
+	j, err := New(f, nil, Options{Batch: 2}, fakeClock{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestOnceFillsPastBadRevisions(t *testing.T) {
 		filled: map[deployment.RevisionID]deployment.Serving{},
 	}
 	f.fails = map[deployment.RevisionID]bool{f.rows[3].ID: true}
-	j, err := New(f, Options{Batch: 2}, fakeClock{})
+	j, err := New(f, nil, Options{Batch: 2}, fakeClock{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,10 +108,10 @@ func TestOnceFillsPastBadRevisions(t *testing.T) {
 }
 
 func TestOptions(t *testing.T) {
-	if o, err := (Options{}).Complete(); err != nil || o.Interval != defaultInterval || o.Batch != defaultBatch {
+	if o, err := (Options{}).Complete(); err != nil || o.Interval != defaultInterval || o.Batch != defaultBatch || o.FileReads != defaultFileReads {
 		t.Errorf("defaults = %+v %v", o, err)
 	}
-	for _, o := range []Options{{Interval: time.Second}, {Batch: 1001}, {Batch: -1}} {
+	for _, o := range []Options{{Interval: time.Second}, {Batch: 1001}, {Batch: -1}, {FileReads: 1}, {FileReads: 1001}} {
 		if _, err := o.Complete(); err == nil {
 			t.Errorf("%+v: no error", o)
 		}

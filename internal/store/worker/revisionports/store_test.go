@@ -47,6 +47,10 @@ func TestFillWritesTheRevisionsWithNoPortOnce(t *testing.T) {
 	plain := revision(1, "")
 	overridden := revision(2, `{"models": [{"service": {"port": 9000}}]}`)
 	filled := revision(3, "")
+	volume := scan(`INSERT INTO storage_volumes (name, storage_group_id) VALUES ('vol-fill', gen_random_uuid()) RETURNING id`)
+	folder := scan(`INSERT INTO vfolders (name, project_id, storage_volume_id, quota_scope_id, usage_mode, default_mount_permission, cloneable, state, relative_path)
+		VALUES ('m', gen_random_uuid(), $1, 'project:x', 'model', 'ro', false, 'ready', 'a/b') RETURNING id`, volume)
+	exec(`UPDATE deployment_revisions SET model_vfolder_id = $1, model_definition_path = 'm.toml' WHERE id = $2`, folder, plain)
 	exec(`INSERT INTO deployment_revision_ports (deployment_revision_id, position, port, protocol) VALUES ($1, 0, 7000, 'http')`, filled)
 
 	store, err := workerrevisionports.New(pool)
@@ -94,6 +98,16 @@ func TestFillWritesTheRevisionsWithNoPortOnce(t *testing.T) {
 	}
 	if !slices.Equal(listed, []uuid.UUID{plain, overridden}) {
 		t.Fatalf("portless = %v, want %s and %s", listed, plain, overridden)
+	}
+	all, err := store.Portless(ctx, deployment.RevisionID{}, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := all[0].Folder; f.VolumeName != "vol-fill" || f.QuotaScopeID != "project:x" || f.VFolderID.UUID() != folder || f.RelativePath != "a/b" || f.DefinitionPath != "m.toml" {
+		t.Errorf("folder = %+v", f)
+	}
+	if f := all[1].Folder; f.VolumeName != "" {
+		t.Errorf("folder of a revision with no model = %+v", f)
 	}
 	changed := func() bool {
 		t.Helper()

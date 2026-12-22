@@ -19,14 +19,25 @@ type PortlessRevision struct {
 	Override   json.RawMessage
 	Default    json.RawMessage
 	ReadsFiles bool
+	// Folder is where the model definition file is.
+	Folder ModelFolder
+}
+
+// NeedsFile reports a revision whose definition can be in the model folder only: a runtime
+// variant that reads it and no stored definition, which would hold what the file said.
+func (r PortlessRevision) NeedsFile() bool { return r.ReadsFiles && !hasDefinition(r.Stored) }
+
+// LayersWithFile returns the definitions of a revision that NeedsFile with the definition of the
+// file, from the lowest priority to the highest.
+func (r PortlessRevision) LayersWithFile(file json.RawMessage) []DefinitionLayer {
+	return []DefinitionLayer{{Raw: r.Default}, {Raw: file}, {Raw: r.Override}}
 }
 
 // Layers returns the definitions of the database from the lowest priority to the highest. A
 // stored definition is resolved, so the default of the runtime variant is not under it, not even
-// for a value it stores as null. ok is false for a revision whose definition can be in the model folder only: a runtime variant that
-// reads it and no stored definition, which would hold what the file said.
+// for a value it stores as null. ok is false for a revision that NeedsFile.
 func (r PortlessRevision) Layers() (layers []DefinitionLayer, ok bool) {
-	if r.ReadsFiles && !hasDefinition(r.Stored) {
+	if r.NeedsFile() {
 		return nil, false
 	}
 	if hasDefinition(r.Stored) {

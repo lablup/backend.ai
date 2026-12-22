@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"time"
 
@@ -383,6 +384,20 @@ type PurgeFolderRequestOperation string
 // QuotaLimit The size limit of the quota scope in bytes. Leave it out or 0 for no limit.
 type QuotaLimit = int64
 
+// ReadFolderFileRequest A file of a vfolder to read.
+type ReadFolderFileRequest struct {
+	// Path The path of the file relative to the vfolder root.
+	Path string `json:"path" validate:"min=1,max=4096"`
+
+	// QuotaScopeId The quota scope, `user:<id>` or `project:<id>` with a lower case id.
+	QuotaScopeId string `json:"quota_scope_id" validate:"min=1,max=44"`
+
+	// RelativePath The folder of the vfolder relative to the volume root. Absent means `<kind>/<scope id>/<vfolder id>`.
+	RelativePath *string            `json:"relative_path,omitempty" validate:"omitempty,max=4096"`
+	VfolderId    openapi_types.UUID `json:"vfolder_id" validate:"required"`
+	Volume       string             `json:"volume" validate:"min=1,max=128"`
+}
+
 // RefreshUsageRequest Compute the usage of the volume per quota scope. The operation id is `refresh_usage:<volume>:<request time>`, with the volume name. The Storage Proxy worker runs only the latest of several requests for a volume.
 type RefreshUsageRequest struct {
 	// Attempt The number of the try, starting at 1. The request file is named `<operation_id>.<attempt>`.
@@ -423,6 +438,9 @@ type CloneFolderJSONRequestBody = CloneFolderRequest
 // PurgeFolderJSONRequestBody defines body for PurgeFolder for application/json ContentType.
 type PurgeFolderJSONRequestBody = PurgeFolderRequest
 
+// ReadFolderFileJSONRequestBody defines body for ReadFolderFile for application/json ContentType.
+type ReadFolderFileJSONRequestBody = ReadFolderFileRequest
+
 // ListOperationsJSONRequestBody defines body for ListOperations for application/json ContentType.
 type ListOperationsJSONRequestBody = ListOperationsRequest
 
@@ -443,6 +461,9 @@ type ServerInterface interface {
 	// PurgeFolder Request the deletion of a vfolder.
 	// (POST /v1/folders/purge)
 	PurgeFolder(w http.ResponseWriter, r *http.Request)
+	// ReadFolderFile Read a small file of a vfolder.
+	// (POST /v1/folders/read-file)
+	ReadFolderFile(w http.ResponseWriter, r *http.Request)
 	// GetHeartbeat Read the heartbeat of the Storage Proxy worker.
 	// (GET /v1/heartbeat)
 	GetHeartbeat(w http.ResponseWriter, r *http.Request)
@@ -499,6 +520,20 @@ func (siw *ServerInterfaceWrapper) PurgeFolder(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PurgeFolder(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReadFolderFile operation middleware
+func (siw *ServerInterfaceWrapper) ReadFolderFile(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReadFolderFile(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -687,6 +722,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/folders", wrapper.CreateFolder)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/folders/clone", wrapper.CloneFolder)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/folders/purge", wrapper.PurgeFolder)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/folders/read-file", wrapper.ReadFolderFile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/heartbeat", wrapper.GetHeartbeat)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/operations/search", wrapper.ListOperations)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/usage/refresh", wrapper.RefreshUsage)
@@ -967,6 +1003,90 @@ func (response PurgeFolder409ApplicationProblemPlusJSONResponse) VisitPurgeFolde
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReadFolderFileRequestObject struct {
+	Body *ReadFolderFileJSONRequestBody
+}
+
+type ReadFolderFileResponseObject interface {
+	VisitReadFolderFileResponse(w http.ResponseWriter) error
+}
+
+type ReadFolderFile200ApplicationoctetStreamResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response ReadFolderFile200ApplicationoctetStreamResponse) VisitReadFolderFileResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/octet-stream")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ReadFolderFile400ApplicationProblemPlusJSONResponse Problem
+
+func (response ReadFolderFile400ApplicationProblemPlusJSONResponse) VisitReadFolderFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReadFolderFile401ApplicationProblemPlusJSONResponse Problem
+
+func (response ReadFolderFile401ApplicationProblemPlusJSONResponse) VisitReadFolderFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReadFolderFile403ApplicationProblemPlusJSONResponse Problem
+
+func (response ReadFolderFile403ApplicationProblemPlusJSONResponse) VisitReadFolderFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReadFolderFile404ApplicationProblemPlusJSONResponse Problem
+
+func (response ReadFolderFile404ApplicationProblemPlusJSONResponse) VisitReadFolderFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1279,6 +1399,9 @@ type StrictServerInterface interface {
 	// PurgeFolder Request the deletion of a vfolder.
 	// (POST /v1/folders/purge)
 	PurgeFolder(ctx context.Context, request PurgeFolderRequestObject) (PurgeFolderResponseObject, error)
+	// ReadFolderFile Read a small file of a vfolder.
+	// (POST /v1/folders/read-file)
+	ReadFolderFile(ctx context.Context, request ReadFolderFileRequestObject) (ReadFolderFileResponseObject, error)
 	// GetHeartbeat Read the heartbeat of the Storage Proxy worker.
 	// (GET /v1/heartbeat)
 	GetHeartbeat(ctx context.Context, request GetHeartbeatRequestObject) (GetHeartbeatResponseObject, error)
@@ -1421,6 +1544,37 @@ func (sh *strictHandler) PurgeFolder(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PurgeFolderResponseObject); ok {
 		if err := validResponse.VisitPurgeFolderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReadFolderFile operation middleware
+func (sh *strictHandler) ReadFolderFile(w http.ResponseWriter, r *http.Request) {
+	var request ReadFolderFileRequestObject
+
+	var body ReadFolderFileJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReadFolderFile(ctx, request.(ReadFolderFileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReadFolderFile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReadFolderFileResponseObject); ok {
+		if err := validResponse.VisitReadFolderFileResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
