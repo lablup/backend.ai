@@ -81,7 +81,7 @@ items:
   description: Bytes received per second by the network devices of a node
   rank: 150
   metric_name: node_network_receive_bytes_total
-  query_template: 'sum by (backendai_agent_id) (rate(node_network_receive_bytes_total{device!~"lo|veth.*|docker.*|br-.*|cali.*|cilium_.*|lxc.*|flannel.*|cni.*|vxlan.*|virbr.*|tun.*|bond.*|vlan.*|.*[.][0-9]+"}[5m]))'
+  query_template: 'sum by (backendai_agent_id) (rate(node_network_receive_bytes_total{device!~"lo|veth.*|docker.*|br.*|vmbr.*|cali.*|cilium_.*|lxc.*|flannel.*|cni.*|vxlan.*|virbr.*|tun.*|bond.*|vlan.*|.*[.][0-9]+"}[5m]))'
   time_window: 5m
   target_type: agent
   filter_labels:
@@ -96,7 +96,7 @@ items:
   description: Bytes sent per second by the network devices of a node
   rank: 160
   metric_name: node_network_transmit_bytes_total
-  query_template: 'sum by (backendai_agent_id) (rate(node_network_transmit_bytes_total{device!~"lo|veth.*|docker.*|br-.*|cali.*|cilium_.*|lxc.*|flannel.*|cni.*|vxlan.*|virbr.*|tun.*|bond.*|vlan.*|.*[.][0-9]+"}[5m]))'
+  query_template: 'sum by (backendai_agent_id) (rate(node_network_transmit_bytes_total{device!~"lo|veth.*|docker.*|br.*|vmbr.*|cali.*|cilium_.*|lxc.*|flannel.*|cni.*|vxlan.*|virbr.*|tun.*|bond.*|vlan.*|.*[.][0-9]+"}[5m]))'
   time_window: 5m
   target_type: agent
   filter_labels:

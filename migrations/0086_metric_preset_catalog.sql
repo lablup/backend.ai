@@ -35,9 +35,46 @@ END
 $$;
 -- +goose StatementEnd
 
+-- Whether a selector with no metric name keeps a matcher PromQL takes: one that does not match the
+-- empty string. It reads double and single quoted values only, so a PromQL selector it does not
+-- understand is reported too: a notice for a right template costs less than a missed one.
+-- +goose StatementBegin
+CREATE FUNCTION pg_temp.selects_series(body text) RETURNS boolean
+    LANGUAGE plpgsql IMMUTABLE
+    AS $$
+DECLARE
+    m text[];
+    value text;
+    matches_empty boolean;
+BEGIN
+    FOR m IN
+        SELECT pg_catalog.regexp_matches(body,
+            '(?:^|,)\s*[a-zA-Z_][a-zA-Z0-9_]*\s*(=~|!~|!=|=)\s*(?:"((?:[^"\\]|\\.)*)"|''((?:[^''\\]|\\.)*)'')', 'g')
+    LOOP
+        value := COALESCE(m[2], m[3], '');
+        IF m[1] IN ('=', '!=') THEN
+            matches_empty := (value = '') = (m[1] = '=');
+        ELSE
+            BEGIN
+                matches_empty := '' ~ ('^(?:' || pg_catalog.replace(value, '\\', '\') || ')$');
+            EXCEPTION WHEN invalid_regular_expression THEN
+                CONTINUE;
+            END;
+            matches_empty := matches_empty = (m[1] = '=~');
+        END IF;
+        IF NOT matches_empty THEN
+            RETURN true;
+        END IF;
+    END LOOP;
+    RETURN false;
+END
+$$;
+-- +goose StatementEnd
+
 -- A template the statement above may not turn into PromQL is named: a variable in a place it is
 -- not expected, a variable left over, and a window that is not a duration. So is a selector with
--- `${{labels}}` and no metric name that keeps no condition of a non-empty value: PromQL refuses it. The preset keeps the converted text; an update fixes it.
+-- `${{labels}}` and no metric name that keeps no matcher that leaves out the empty string: PromQL
+-- refuses it. The preset keeps the converted text; an update fixes it.
 -- +goose StatementBegin
 DO $$
 DECLARE
@@ -58,7 +95,7 @@ BEGIN
                         '(?:([a-zA-Z_:][a-zA-Z0-9_:]*)\s*)?\{([^{}]*@@labels@@[^{}]*)\}', 'g') AS s(g)
                     WHERE (s.g[1] IS NULL
                             OR pg_catalog.lower(s.g[1]) IN ('and', 'or', 'unless', 'bool', 'atan2', 'group_left', 'group_right'))
-                        AND s.g[2] !~ '(^|,)\s*[a-zA-Z_][a-zA-Z0-9_]*\s*(=\s*"[^"]|=~\s*"[^"*?|]+")'
+                        AND NOT pg_temp.selects_series(s.g[2])
                 )
                 OR (m.query_template ~ '\$\{\{\s*window\s*\}\}' AND COALESCE(NULLIF(m.time_window, ''), '5m') !~ '^([0-9]+(ms|s|m|h|d|w|y))+$')
             )
@@ -76,6 +113,7 @@ UPDATE public.metric_presets SET
 WHERE query_template ~ '\$\{\{';
 
 DROP FUNCTION pg_temp.plain_promql(text, text);
+DROP FUNCTION pg_temp.selects_series(text);
 
 -- A role and a preset that lose a row get a new `updated_at`, as every change of the permission
 -- list does.
