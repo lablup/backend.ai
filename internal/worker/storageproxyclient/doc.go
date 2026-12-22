@@ -11,6 +11,10 @@
 // attempt. A 404 (the Storage Proxy does not own the volume) is an error, retried by the requester:
 // it is a configuration to fix.
 //
+// Files. ReadFile reads one file of a vfolder with the component token and no signature. A Storage
+// Proxy that does not answer, refuses the token or does not serve the volume is the error; a file
+// that is missing, refused or too large, and any other failed answer, is the state of the content.
+//
 // States. ListOperations reads the states through listOperations and verifies each with
 // VerifyState: the operation asked, this Storage Proxy and the volume of its query, signed with a
 // worker key. A state that does not verify is the Err of its own Listing, never a report; so is the

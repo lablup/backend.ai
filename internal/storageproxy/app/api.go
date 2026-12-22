@@ -64,6 +64,8 @@ type APIOptions struct {
 	IndexSettle time.Duration
 	IndexMaxAge time.Duration
 	MaxListBody int
+	// MaxReadFile is the setting of the same name of server.Options.
+	MaxReadFile int
 	// Now is the clock. Nil means time.Now.
 	Now func() time.Time
 	// Log is the logger. Nil means slog.Default.
@@ -129,7 +131,7 @@ func NewAPI(o APIOptions) (*API, error) {
 	}
 	h, err := server.New(server.Options{
 		StorageProxyID: o.StorageProxyID, Volumes: o.Volumes, Token: o.Token, Files: o.Files,
-		IndexSettle: o.IndexSettle, IndexMaxAge: o.IndexMaxAge, MaxListBody: o.MaxListBody, Now: o.Now, Log: o.Log,
+		IndexSettle: o.IndexSettle, IndexMaxAge: o.IndexMaxAge, MaxListBody: o.MaxListBody, MaxReadFile: o.MaxReadFile, Now: o.Now, Log: o.Log,
 	})
 	if err != nil {
 		return nil, err

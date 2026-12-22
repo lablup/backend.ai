@@ -20,6 +20,7 @@ import (
 //   - internal/api/validate: validator takes the input as `any`, and the strict server middleware
 //     of oapi-codegen and the field middleware of gqlgen pass the request and the arguments as `any`.
 //   - internal/runtime/kubernetes/informer: a client-go informer transform takes and returns the object as `any`.
+//   - internal/service/modeldefinition: a user file of no fixed schema is decoded into `any`.
 //
 // No directory of `internal/domain`, `store/api/<entity>`,
 // `store/worker/<entity>` or an entity api package is listed.
@@ -31,6 +32,7 @@ func anyBoundaries() []string {
 		"internal/api/graphql/scalar",
 		"internal/api/validate",
 		"internal/runtime/kubernetes/informer",
+		"internal/service/modeldefinition",
 	}
 }
 
