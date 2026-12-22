@@ -173,7 +173,7 @@ func deploymentColumns() []schema.AnyCol {
 		schema.DeploymentsResourceGroupID, schema.DeploymentsCreatorID, schema.DeploymentsOwnerID, schema.DeploymentsTags,
 		schema.DeploymentsDesiredState, schema.DeploymentsState, schema.DeploymentsTargetRevisionID,
 		schema.DeploymentsPrimaryReplicaGroupID, schema.DeploymentsTargetReplicaGroupID, schema.DeploymentsReplicaCount,
-		schema.DeploymentsDesiredReplicaCount, schema.DeploymentsOpenToPublic, schema.DeploymentsURL,
+		schema.DeploymentsDesiredReplicaCount, schema.DeploymentsOpenToPublic, schema.DeploymentsRoutePort, schema.DeploymentsURL,
 		schema.DeploymentsStrategy, schema.DeploymentsStrategySettings, schema.DeploymentsRevisionHistoryLimit,
 		schema.DeploymentsDeployingTimeoutSeconds, schema.DeploymentsAgentSelectionPolicy, schema.DeploymentsCreatedAt,
 		schema.DeploymentsUpdatedAt, schema.DeploymentsTerminatedAt,
@@ -190,7 +190,7 @@ func (deploymentScanner) Scan(r search.Row) (deployment.Deployment, error) {
 	if err := r.Scan(
 		&d.ID, &d.Name, &d.DomainID, &d.ProjectID, &d.ResourceGroupID, &creator, &d.OwnerID, &d.Tags,
 		&desired, &state, &d.TargetRevisionID, &d.PrimaryReplicaGroup, &d.TargetReplicaGroup, &d.ReplicaCount,
-		&d.DesiredReplicaCount, &d.OpenToPublic, &d.URL, &d.Strategy, &d.StrategySettings, &d.RevisionHistoryLimit,
+		&d.DesiredReplicaCount, &d.OpenToPublic, &d.RoutePort, &d.URL, &d.Strategy, &d.StrategySettings, &d.RevisionHistoryLimit,
 		&d.DeployingTimeoutSecs, &policy, &d.CreatedAt, &d.UpdatedAt, &d.TerminatedAt,
 	); err != nil {
 		return deployment.Deployment{}, err

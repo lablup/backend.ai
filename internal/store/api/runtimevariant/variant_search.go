@@ -141,6 +141,7 @@ func variantColumns() []schema.AnyCol {
 		schema.RuntimeVariantsID, schema.RuntimeVariantsName, schema.RuntimeVariantsDescription,
 		schema.RuntimeVariantsReadsVfolderConfigFiles, schema.RuntimeVariantsDefaultModelDefinition,
 		schema.RuntimeVariantsCreatedAt, schema.RuntimeVariantsUpdatedAt,
+		schema.RuntimeVariantsMetricsPort, schema.RuntimeVariantsMetricsPath,
 	}
 }
 
@@ -149,9 +150,12 @@ type variantScanner struct{}
 
 func (variantScanner) Scan(r search.Row) (runtimevariant.Variant, error) {
 	var v runtimevariant.Variant
+	var port *int32
+	var path *string
 	if err := r.Scan(&v.ID, &v.Name, &v.Description, &v.ReadsVfolderConfigFiles, &v.DefaultModelDefinition,
-		&v.CreatedAt, &v.UpdatedAt); err != nil {
+		&v.CreatedAt, &v.UpdatedAt, &port, &path); err != nil {
 		return runtimevariant.Variant{}, err
 	}
+	v.MetricsEndpoint = metricsEndpointOf(port, path)
 	return v, nil
 }

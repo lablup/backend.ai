@@ -164,6 +164,16 @@ func updateInput(b gen.UpdateDeploymentInput) (deployment.UpdateInput, error) {
 		}
 		in.ReplicaCount = patch.Set(v)
 	}
+	switch v, ok := b.RoutePort.Get(); {
+	case ok:
+		port, err := deploymentapi.Int32(errcode.Update, "route_port", v)
+		if err != nil {
+			return in, err
+		}
+		in.RoutePort = patch.Set(port)
+	case b.RoutePort.IsNull():
+		in.RoutePort = patch.Null[int32]()
+	}
 	if b.Strategy != nil {
 		in.Strategy = patch.Set(*b.Strategy)
 	}
@@ -228,6 +238,10 @@ func response(d deployment.Deployment) gen.Deployment {
 	if d.CreatorID != nil {
 		id := d.CreatorID.UUID()
 		out.CreatorId = &id
+	}
+	if d.RoutePort != nil {
+		n := int(*d.RoutePort)
+		out.RoutePort = &n
 	}
 	if d.DesiredReplicaCount != nil {
 		n := int(*d.DesiredReplicaCount)

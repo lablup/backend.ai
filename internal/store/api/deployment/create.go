@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -114,6 +115,10 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (deployment.Deploymen
 	if err != nil {
 		return deployment.Deployment{}, err
 	}
+	first := deployment.RevisionPorts{Ports: in.Revision.Ports, NamesModel: rv.variant != nil}
+	if err := deployment.CheckRouteRequest(op, deployment.RouteSettings{OpenToPublic: p.OpenToPublic, Port: in.RoutePort}, []deployment.RevisionPorts{first}); err != nil {
+		return deployment.Deployment{}, err
+	}
 	id, err := s.q.CreateDeployment(ctx, tx, p)
 	if err != nil {
 		return deployment.Deployment{}, db.TranslateError(err, typ, op)
@@ -194,9 +199,13 @@ func (c createSpec) params(domain entity.DomainID, rv revisionValues) (sqlgen.Cr
 		tags = []string{}
 	}
 	user := c.user
+	var routePort pgtype.Int4
+	if in.RoutePort != nil {
+		routePort = int4(*in.RoutePort)
+	}
 	return sqlgen.CreateDeploymentParams{
 		Name: in.Name, DomainID: domain, ProjectID: in.ProjectID, ResourceGroupID: in.ResourceGroupID, CreatorID: &user,
-		OwnerID: c.user, Tags: tags, ReplicaCount: count, OpenToPublic: open, Strategy: strategy,
+		OwnerID: c.user, Tags: tags, ReplicaCount: count, OpenToPublic: open, RoutePort: routePort, Strategy: strategy,
 		StrategySettings: json.RawMessage(settings), RevisionHistoryLimit: limit,
 	}, nil
 }

@@ -26,7 +26,7 @@ const (
 	minRuleStepAndCooled = 1
 	// MaxPorts is the number of ports of a revision at most.
 	MaxPorts = 32
-	// MaxURLPathLength is the length of the path of a health check or a metrics endpoint.
+	// MaxURLPathLength is the length of the path of a health check.
 	MaxURLPathLength = 1024
 	maxPortNumber    = 65535
 	minStatusCode    = 100
@@ -53,6 +53,9 @@ func NotFound(op errcode.Operation) error {
 func (in CreateInput) Validate() error {
 	if n := utf8.RuneCountInString(in.Name); n < 1 || n > MaxNameLength || strings.TrimSpace(in.Name) == "" {
 		return invalid(errcode.Create, fmt.Sprintf("name is 1 to %d characters and not only spaces", MaxNameLength))
+	}
+	if p := in.RoutePort; p != nil && (*p < 1 || *p > maxPortNumber) {
+		return invalid(errcode.Create, fmt.Sprintf("routePort is 1 to %d", maxPortNumber))
 	}
 	if in.ReplicaCount != nil && *in.ReplicaCount < 0 {
 		return invalid(errcode.Create, "replicaCount is 0 or more")
@@ -179,8 +182,8 @@ func (in RevisionInput) checkPorts(op errcode.Operation) error {
 		if !ports[m.Port] {
 			return invalid(op, "the port of metricsEndpoint is not in ports")
 		}
-		if err := checkURLPath(op, "metricsEndpoint", m.Path); err != nil {
-			return err
+		if err := m.Check(); err != nil {
+			return invalid(op, err.Error())
 		}
 	}
 	if h := in.HealthCheck; h != nil {

@@ -10,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/restfilter"
 	"github.com/lablup/backend.ai/internal/api/runtimevariantapi"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/metricsendpoint"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/runtimevariant"
@@ -17,7 +18,7 @@ import (
 
 // AdminCreateRuntimeVariant creates a runtime variant.
 func (h *Handler) AdminCreateRuntimeVariant(ctx context.Context, req gen.AdminCreateRuntimeVariantRequestObject) (gen.AdminCreateRuntimeVariantResponseObject, error) {
-	v, err := h.variants.Create(ctx, runtimevariant.VariantCreateInput{Name: req.Body.Name, Description: req.Body.Description})
+	v, err := h.variants.Create(ctx, runtimevariant.VariantCreateInput{Name: req.Body.Name, Description: req.Body.Description, MetricsEndpoint: metricsEndpoint(req.Body.MetricsEndpoint)})
 	if err != nil {
 		return nil, err
 	}
@@ -140,14 +141,32 @@ func variantUpdateInput(b gen.UpdateRuntimeVariantInput) runtimevariant.VariantU
 	if b.Name != nil {
 		in.Name = patch.Set(*b.Name)
 	}
+	switch m, ok := b.MetricsEndpoint.Get(); {
+	case ok:
+		in.MetricsEndpoint = patch.Set(runtimevariantapi.MetricsEndpoint(m.Port, m.Path))
+	case b.MetricsEndpoint.IsNull():
+		in.MetricsEndpoint = patch.Null[metricsendpoint.Endpoint]()
+	}
 	return in
 }
 
+func metricsEndpoint(m *gen.RuntimeVariantMetricsEndpointInput) *metricsendpoint.Endpoint {
+	if m == nil {
+		return nil
+	}
+	out := runtimevariantapi.MetricsEndpoint(m.Port, m.Path)
+	return &out
+}
+
 func variantResponse(v runtimevariant.Variant) gen.RuntimeVariant {
-	return gen.RuntimeVariant{
+	out := gen.RuntimeVariant{
 		Id: v.ID.UUID(), Name: v.Name, Description: v.Description, ReadsVfolderConfigFiles: v.ReadsVfolderConfigFiles,
 		DefaultModelDefinition: jsonValue(v.DefaultModelDefinition), CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
 	}
+	if m := v.MetricsEndpoint; m != nil {
+		out.MetricsEndpoint = &gen.RuntimeVariantMetricsEndpoint{Port: int(m.Port), Path: m.Path}
+	}
+	return out
 }
 
 func variantPage(res query.Result[runtimevariant.Variant]) gen.RuntimeVariantPage {

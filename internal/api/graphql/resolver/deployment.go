@@ -72,6 +72,10 @@ func deploymentNode(d deployment.Deployment) *gen.Deployment {
 		id := d.CreatorID.UUID()
 		out.CreatorID = &id
 	}
+	if d.RoutePort != nil {
+		n := int(*d.RoutePort)
+		out.RoutePort = &n
+	}
 	if d.DesiredReplicaCount != nil {
 		n := int(*d.DesiredReplicaCount)
 		out.DesiredReplicaCount = &n
@@ -108,6 +112,17 @@ func deploymentUpdateInput(in gen.UpdateDeploymentInput) (deployment.UpdateInput
 	}
 	if in.OpenToPublic != nil {
 		out.OpenToPublic = patch.Set(*in.OpenToPublic)
+	}
+	if v, ok := in.RoutePort.ValueOK(); ok {
+		if v == nil {
+			out.RoutePort = patch.Null[int32]()
+		} else {
+			port, err := deploymentapi.Int32(errcode.Update, "routePort", *v)
+			if err != nil {
+				return deployment.UpdateInput{}, err
+			}
+			out.RoutePort = patch.Set(port)
+		}
 	}
 	if in.ReplicaCount != nil {
 		v, err := deploymentapi.Int32(errcode.Update, "replicaCount", *in.ReplicaCount)

@@ -7,6 +7,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/metricsendpoint"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
@@ -26,8 +27,10 @@ type Variant struct {
 	Description             *string
 	ReadsVfolderConfigFiles bool
 	DefaultModelDefinition  []byte
-	CreatedAt               time.Time
-	UpdatedAt               time.Time
+	// MetricsEndpoint is nil when the runtime serves no metrics.
+	MetricsEndpoint *metricsendpoint.Endpoint
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 // VariantType is the entity type of a runtime variant.
@@ -36,22 +39,31 @@ func VariantType() entity.Type { return entity.RuntimeVariantKind{}.Type() }
 // VariantCreateInput is the input of a create. The model definition and whether the worker
 // reads the model folder are set by the store.
 type VariantCreateInput struct {
-	Name        string
-	Description *string
+	Name            string
+	Description     *string
+	MetricsEndpoint *metricsendpoint.Endpoint
 }
 
 // Validate checks the input.
-func (in VariantCreateInput) Validate() error { return checkVariantName(errcode.Create, in.Name) }
+func (in VariantCreateInput) Validate() error {
+	if err := checkVariantName(errcode.Create, in.Name); err != nil {
+		return err
+	}
+	return checkMetricsEndpoint(errcode.Create, in.MetricsEndpoint)
+}
 
 // VariantUpdateInput is the input of an update. A field left out stays, and a description set
-// to null is cleared; the name is not cleared.
+// or metrics endpoint set to null is cleared; the name is not cleared.
 type VariantUpdateInput struct {
-	Name        patch.Value[string]
-	Description patch.Value[string]
+	Name            patch.Value[string]
+	Description     patch.Value[string]
+	MetricsEndpoint patch.Value[metricsendpoint.Endpoint]
 }
 
 // IsEmpty reports whether the input changes nothing.
-func (in VariantUpdateInput) IsEmpty() bool { return in.Name.IsOmitted() && in.Description.IsOmitted() }
+func (in VariantUpdateInput) IsEmpty() bool {
+	return in.Name.IsOmitted() && in.Description.IsOmitted() && in.MetricsEndpoint.IsOmitted()
+}
 
 // Validate checks the input.
 func (in VariantUpdateInput) Validate() error {
@@ -59,7 +71,12 @@ func (in VariantUpdateInput) Validate() error {
 		return variantInvalid(errcode.Update, "name cannot be null")
 	}
 	if name, ok := in.Name.Get(); ok {
-		return checkVariantName(errcode.Update, name)
+		if err := checkVariantName(errcode.Update, name); err != nil {
+			return err
+		}
+	}
+	if m, ok := in.MetricsEndpoint.Get(); ok {
+		return checkMetricsEndpoint(errcode.Update, &m)
 	}
 	return nil
 }
@@ -78,6 +95,16 @@ func (it VariantUpdateItem) ItemInput() VariantUpdateInput { return it.Input }
 
 func variantInvalid(op errcode.Operation, msg string) error {
 	return errcode.NewEntity(VariantType(), op, errcode.InvalidInput).WithMsg(msg)
+}
+
+func checkMetricsEndpoint(op errcode.Operation, m *metricsendpoint.Endpoint) error {
+	if m == nil {
+		return nil
+	}
+	if err := m.Check(); err != nil {
+		return variantInvalid(op, err.Error())
+	}
+	return nil
 }
 
 func checkVariantName(op errcode.Operation, name string) error {

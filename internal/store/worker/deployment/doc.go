@@ -16,6 +16,10 @@
 //     and the Machines of the networks and the user directories the creations report. A scale
 //     locks the owners of every group that creates a replica once, sorted, before it creates.
 //     Metrics and Routes are optional: an Action that needs one is served only when it is set.
+//   - A route holds for each replica the port of its own revision (RevisionPorts.RoutePort):
+//     none for a model revision whose ports are not known yet. A replica whose revision cannot
+//     be served (no port, or not the chosen one) is left out. route_changed_at later than the
+//     last put makes the route a candidate again.
 //   - AutoScale reads the metric of the cooled rules of a deployment outside the transaction, in
 //     order, until a rule changes the count. A rule whose metric cannot be read is skipped. A
 //     deployment that no rule scaled and that had such a rule keeps its count and gets a failure

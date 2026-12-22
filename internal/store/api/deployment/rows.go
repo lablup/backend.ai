@@ -54,7 +54,7 @@ func (deploymentRows) Updatable(cur deployment.Deployment) error {
 }
 
 func (r deploymentRows) UpdateRow(id entity.DeploymentID, in deployment.UpdateInput) row.Updater[deployment.Deployment] {
-	return updateSpec{q: r.s.q, id: id, in: in, woke: r.woke}
+	return updateSpec{q: r.s.q, store: r.s, id: id, in: in, woke: r.woke}
 }
 
 func (deploymentRows) SearchOp() rbac.GlobalOp { return deployment.SearchOperation() }

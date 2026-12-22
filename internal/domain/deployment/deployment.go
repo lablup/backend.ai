@@ -47,23 +47,25 @@ const ManagerModelDeployment Manager = "model_deployment"
 
 // Deployment is a deployment as the layers exchange it.
 type Deployment struct {
-	ID                   entity.DeploymentID
-	Name                 string
-	DomainID             entity.DomainID
-	ProjectID            entity.ProjectID
-	ResourceGroupID      entity.ResourceGroupID
-	CreatorID            *entity.UserID
-	OwnerID              entity.UserID
-	Tags                 []string
-	DesiredState         DesiredState
-	State                State
-	TargetRevisionID     *uuid.UUID
-	CurrentRevisionID    *uuid.UUID
-	PrimaryReplicaGroup  *uuid.UUID
-	TargetReplicaGroup   *uuid.UUID
-	ReplicaCount         int32
-	DesiredReplicaCount  *int32
-	OpenToPublic         bool
+	ID                  entity.DeploymentID
+	Name                string
+	DomainID            entity.DomainID
+	ProjectID           entity.ProjectID
+	ResourceGroupID     entity.ResourceGroupID
+	CreatorID           *entity.UserID
+	OwnerID             entity.UserID
+	Tags                []string
+	DesiredState        DesiredState
+	State               State
+	TargetRevisionID    *uuid.UUID
+	CurrentRevisionID   *uuid.UUID
+	PrimaryReplicaGroup *uuid.UUID
+	TargetReplicaGroup  *uuid.UUID
+	ReplicaCount        int32
+	DesiredReplicaCount *int32
+	OpenToPublic        bool
+	// RoutePort is the port the route opens; nil is the first port of each revision.
+	RoutePort            *int32
 	URL                  *string
 	Strategy             string
 	StrategySettings     []byte

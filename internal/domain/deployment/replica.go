@@ -122,12 +122,19 @@ type ReplicaSession struct {
 	AgentSelectionPolicy AgentSelectionPolicy
 }
 
+// RouteReplica is a replica of a route and the port of it that takes the traffic. Port is nil
+// while the port of the model revision of the replica is not known.
+type RouteReplica struct {
+	ReplicaID ReplicaID
+	Port      *Port
+}
+
 // RouteGroup is one replica group of a route: its traffic weight and the replicas that take
 // the traffic.
 type RouteGroup struct {
 	ReplicaGroupID ReplicaGroupID
 	Weight         int32
-	Replicas       []ReplicaID
+	Replicas       []RouteReplica
 }
 
 // Route is the access path of a deployment: the weight of each replica group and the replicas

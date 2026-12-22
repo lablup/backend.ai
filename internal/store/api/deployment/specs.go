@@ -17,9 +17,10 @@ import (
 // updateSpec is the row.Updater of the fields a user edits. A deployment whose termination
 // is requested is not updated: the statement skips it and the guard names the conflict.
 type updateSpec struct {
-	q  *sqlgen.Queries
-	id entity.DeploymentID
-	in deployment.UpdateInput
+	q     *sqlgen.Queries
+	store *Store
+	id    entity.DeploymentID
+	in    deployment.UpdateInput
 	// woke, when set, is set to true when the update changes a value the worker reads. The
 	// values are compared in the transaction of the update, with the row it locked. An item of
 	// a bulk update that is rolled back later can still set it: the worker wakes once more.
@@ -40,6 +41,9 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[deployme
 			return row.Updated[deployment.Deployment]{}, err
 		}
 	}
+	if err := u.checkRoute(ctx, tx, cur); err != nil {
+		return row.Updated[deployment.Deployment]{}, err
+	}
 	p := u.params()
 	id, found, err := db.Optional(u.q.UpdateDeployment(ctx, tx, p))
 	if err != nil {
@@ -59,6 +63,24 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[deployme
 	return row.Updated[deployment.Deployment]{Value: after, Change: row.Changed}, nil
 }
 
+// checkRoute refuses a request to open the deployment or to choose a port that an active
+// revision cannot take.
+func (u updateSpec) checkRoute(ctx context.Context, tx pgx.Tx, cur sqlgen.LockDeploymentRow) error {
+	var asked deployment.RouteSettings
+	asked.OpenToPublic, _ = u.in.OpenToPublic.Get()
+	if v, ok := u.in.RoutePort.Get(); ok {
+		asked.Port = &v
+	}
+	if !asked.OpenToPublic && asked.Port == nil {
+		return nil
+	}
+	serving, err := u.store.revisionPorts(ctx, tx, errcode.Update, cur.CurrentRevisionID, cur.TargetRevisionID)
+	if err != nil {
+		return err
+	}
+	return deployment.CheckRouteRequest(errcode.Update, asked, serving)
+}
+
 // params builds the statement arguments.
 func (u updateSpec) params() sqlgen.UpdateDeploymentParams {
 	in := u.in
@@ -75,6 +97,10 @@ func (u updateSpec) params() sqlgen.UpdateDeploymentParams {
 	if v, ok := in.OpenToPublic.Get(); ok {
 		p.OpenToPublic = pgtype.Bool{Bool: v, Valid: true}
 	}
+	if v, ok := in.RoutePort.Get(); ok {
+		p.RoutePort = int4(v)
+	}
+	p.ClearRoutePort = in.RoutePort.IsNull()
 	if v, ok := in.ReplicaCount.Get(); ok {
 		p.ReplicaCount = pgtype.Int4{Int32: v, Valid: true}
 	}
