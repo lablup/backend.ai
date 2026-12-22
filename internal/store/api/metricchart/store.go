@@ -320,22 +320,29 @@ func (r bulkGetRead) Read(ctx context.Context, tx pgx.Tx, id metricchart.ID) (me
 // Every write locks the row of the user before a row of metric_charts, the order of the purge of
 // a user (the user, then its charts by cascade). A create takes countLock, which holds back the
 // other creates of the user so the count is exact; the other writes take shareLock.
-func (s *Store) userReady(ctx context.Context, tx pgx.Tx, id entity.UserID, lock userLock, op errcode.Operation) error {
+func (s *Store) userReady(ctx context.Context, tx pgx.Tx, l userRowLock) error {
 	var state string
 	var err error
-	switch lock {
+	switch l.lock {
 	case shareLock:
-		state, err = s.q.LockUserState(ctx, tx, id)
+		state, err = s.q.LockUserState(ctx, tx, l.user)
 	case countLock:
-		state, err = s.q.LockUserStateToCount(ctx, tx, id)
+		state, err = s.q.LockUserStateToCount(ctx, tx, l.user)
 	}
 	if err != nil {
-		return db.TranslateError(err, metricchart.Type(), op)
+		return db.TranslateError(err, metricchart.Type(), l.op)
 	}
 	if lifecycle.State(state) != lifecycle.StateReady {
-		return metricchart.UserNotReady(op)
+		return metricchart.UserNotReady(l.op)
 	}
 	return nil
+}
+
+// userRowLock is the lock a write takes on the row of the user.
+type userRowLock struct {
+	user entity.UserID
+	lock userLock
+	op   errcode.Operation
 }
 
 type userLock int
@@ -354,7 +361,7 @@ func (s *Store) lockChart(ctx context.Context, tx pgx.Tx, id metricchart.ID, op 
 	if len(rows) == 0 {
 		return sqlgen.MetricChart{}, errcode.NewEntity(metricchart.Type(), op, errcode.NotFound)
 	}
-	if err := s.userReady(ctx, tx, rows[0].UserID, shareLock, op); err != nil {
+	if err := s.userReady(ctx, tx, userRowLock{user: rows[0].UserID, lock: shareLock, op: op}); err != nil {
 		return sqlgen.MetricChart{}, err
 	}
 	row, err := s.q.LockMetricChart(ctx, tx, id.UUID())

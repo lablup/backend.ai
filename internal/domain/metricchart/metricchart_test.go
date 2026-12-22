@@ -68,7 +68,7 @@ func TestUpdateInputRules(t *testing.T) {
 }
 
 func TestATargetIDDoesNotMoveToAnotherKind(t *testing.T) {
-	id := uuid.New()
+	id := uuid.Must(uuid.NewV7())
 	cur := metricchart.Chart{TargetType: metricchart.TargetAgent, TargetID: &id, Source: metricchart.SourceSessionMetric, Name: "n", Query: "up"}
 	move := patch.Set(metricchart.TargetResourceGroup)
 
@@ -77,7 +77,7 @@ func TestATargetIDDoesNotMoveToAnotherKind(t *testing.T) {
 		t.Fatalf("a new target type without a target id: %v, want InvalidInput", err)
 	}
 	for name, in := range map[string]metricchart.UpdateInput{
-		"new id":    {TargetType: move, TargetID: patch.Set(uuid.New())},
+		"new id":    {TargetType: move, TargetID: patch.Set(uuid.Must(uuid.NewV7()))},
 		"null id":   {TargetType: move, TargetID: patch.Null[uuid.UUID]()},
 		"same type": {TargetType: patch.Set(metricchart.TargetAgent)},
 	} {

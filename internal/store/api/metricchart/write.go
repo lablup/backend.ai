@@ -59,7 +59,7 @@ func (createWrite) AuditDetail() string { return "metric chart" }
 
 func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (metricchart.Chart, error) {
 	c := w.chart
-	if err := w.s.userReady(ctx, tx, c.UserID, countLock, errcode.Create); err != nil {
+	if err := w.s.userReady(ctx, tx, userRowLock{user: c.UserID, lock: countLock, op: errcode.Create}); err != nil {
 		return metricchart.Chart{}, err
 	}
 	n, err := w.s.q.CountMetricCharts(ctx, tx, c.UserID)
