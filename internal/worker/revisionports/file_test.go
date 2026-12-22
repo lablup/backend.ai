@@ -1,0 +1,124 @@
+package revisionportsjob
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/domain/deployment"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/vfolder"
+)
+
+// fakeFiles answers the files by `<folder>/<path>`; a volume of down does not answer.
+type fakeFiles struct {
+	files map[string]string
+	down  map[string]bool
+	reads []string
+}
+
+func (f *fakeFiles) Serves(volume string) bool { return volume != "unknown" }
+
+func (f *fakeFiles) ReadFile(_ context.Context, folder vfolder.Folder, path string) (vfolder.FileContent, error) {
+	key := folder.RelativePath + "/" + path
+	f.reads = append(f.reads, key)
+	if f.down[folder.VolumeName] {
+		return vfolder.FileContent{}, errors.New("no answer")
+	}
+	data, ok := f.files[key]
+	if !ok {
+		return vfolder.FileContent{State: vfolder.FileMissing}, nil
+	}
+	return vfolder.FileContent{State: vfolder.FileRead, Data: []byte(data)}, nil
+}
+
+type stoppedClock struct{ now time.Time }
+
+func (c *stoppedClock) Now() time.Time                     { return c.now }
+func (*stoppedClock) After(time.Duration) <-chan time.Time { return nil }
+
+func fileRevision(n byte, volume, folder, path string) deployment.PortlessRevision {
+	return deployment.PortlessRevision{
+		ID: entity.NewFieldID[deployment.RevisionKind](uuid.UUID{15: n}), ReadsFiles: true,
+		Folder: deployment.ModelFolder{VolumeName: volume, RelativePath: folder, DefinitionPath: path},
+	}
+}
+
+const yamlPort = "models: [{service: {port: 8000}}]"
+
+// A revision is filled from the file it names or from the default names; one with a bad or no file
+// is left, is read less often and does not stop the others, and a volume that does not answer is
+// tried again by the next pass.
+func TestOnceFillsFromFiles(t *testing.T) {
+	store := &fakeStore{filled: map[deployment.RevisionID]deployment.Serving{}, rows: []deployment.PortlessRevision{
+		fileRevision(1, "a", "missing", ""), fileRevision(2, "a", "bad", ""), fileRevision(3, "a", "yml", ""),
+		fileRevision(4, "a", "named", "conf/m.toml"), fileRevision(5, "b", "b1", ""), fileRevision(6, "b", "b2", ""),
+		fileRevision(7, "", "not-ready", ""), fileRevision(8, "unknown", "x", ""),
+	}}
+	files := &fakeFiles{down: map[string]bool{"b": true}, files: map[string]string{
+		"bad/model-definition.yaml": "models: [", "yml/model-definition.yml": yamlPort,
+		"named/conf/m.toml":        "[[models]]\n[models.service]\nport = 8001\n",
+		"b1/model-definition.yaml": yamlPort, "b2/model-definition.yaml": yamlPort,
+	}}
+	clock := &stoppedClock{now: time.Unix(1000, 0)}
+	j, err := New(store, files, Options{Interval: time.Minute}, clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pass := func() []string {
+		t.Helper()
+		files.reads = nil
+		if err := j.Once(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		return files.reads
+	}
+	pass()
+	filled := func(i int) bool { _, ok := store.filled[store.rows[i].ID]; return ok }
+	if len(store.filled) != 2 || !filled(2) || store.filled[store.rows[3].ID].Ports[0].Port != 8001 {
+		t.Fatalf("filled = %v", store.filled)
+	}
+	// The filled ones are not listed again.
+	store.rows = slices.DeleteFunc(store.rows, func(r deployment.PortlessRevision) bool { _, ok := store.filled[r.ID]; return ok })
+	files.down = nil
+	if got := pass(); !slices.Equal(got, []string{"b1/model-definition.yaml", "b2/model-definition.yaml"}) {
+		t.Errorf("second pass read %v", got)
+	}
+	store.rows = slices.DeleteFunc(store.rows, func(r deployment.PortlessRevision) bool { _, ok := store.filled[r.ID]; return ok })
+	// After the interval the failed ones are read again, then after twice the interval.
+	for _, step := range []struct {
+		wait  time.Duration
+		reads int
+	}{{time.Minute, 3}, {time.Minute, 0}, {time.Minute, 3}} {
+		clock.now = clock.now.Add(step.wait)
+		if got := pass(); len(got) != step.reads {
+			t.Errorf("read %v, want %d reads", got, step.reads)
+		}
+	}
+}
+
+// A pass reads at most Options.FileReads files and the next one goes on after it.
+func TestOnceReadsFilesInTurn(t *testing.T) {
+	store := &fakeStore{filled: map[deployment.RevisionID]deployment.Serving{}}
+	for n := range byte(3) {
+		store.rows = append(store.rows, fileRevision(n+1, "a", string(rune('a'+n)), "m.yaml"))
+	}
+	files := &fakeFiles{down: map[string]bool{}}
+	j, err := New(store, files, Options{FileReads: 2}, &stoppedClock{now: time.Unix(1000, 0)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range [][]string{{"a/m.yaml", "b/m.yaml"}, {"c/m.yaml"}} {
+		files.reads = nil
+		if err := j.Once(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(files.reads, want) {
+			t.Errorf("read %v, want %v", files.reads, want)
+		}
+	}
+}
