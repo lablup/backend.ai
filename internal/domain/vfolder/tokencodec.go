@@ -43,6 +43,9 @@ type FileTokenClaims struct {
 	Operations   []FileOperation `json:"operations"`
 	PathPrefix   string          `json:"path_prefix"`
 	ReadOnly     bool            `json:"read_only"`
+	// RelativePath is the folder of the vfolder relative to the volume root, as the Storage Proxy
+	// reported it. Empty means `<kind>/<scope id>/<vfolder id>`.
+	RelativePath string `json:"relative_path,omitempty"`
 }
 
 // Allows reports whether the token allows the operation. A read-only token allows no operation

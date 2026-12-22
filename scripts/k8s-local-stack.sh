@@ -25,7 +25,7 @@
 #   3. the PostgreSQL container, `manager migrate up` and `manager seed apply` (the role presets)
 #   4. the domain, policies and user `setup` (SQL: no command makes the first superadmin)
 #   5. the worker key of the Storage Proxy (`worker storage-proxy-key put`)
-#   6. the Manager, and its token for `setup`
+#   6. the Manager, with the Storage Proxy and its file token key, and its token for `setup`
 #   7. through the API as `setup`: the domain default, the policies, the slot types, the resource
 #      group, the project, the user admin@example.com (a superadmin), the credential and the
 #      execution environment of the cluster, the container registry and its global namespace; by SQL
@@ -36,8 +36,8 @@
 # API calls of that user, not the permission paths of plain users.
 #
 # Requires docker (or OrbStack), kind, kubectl, go, curl, jq, psql and uuidgen. Two stacks at once
-# need their own BAI_K8S_CLUSTER, BAI_LOCAL_MANAGER_PORT, BAI_LOCAL_DB_PORT and
-# BAI_STORAGE_PROXY_PORT. Run from any
+# need their own BAI_K8S_CLUSTER, BAI_LOCAL_MANAGER_PORT, BAI_LOCAL_DB_PORT,
+# BAI_STORAGE_PROXY_PORT and BAI_STORAGE_PROXY_CLIENT_PORT. Run from any
 # directory; the files are in <state dir>/stack, <state dir> being the one of k8s-local.sh
 # (${XDG_CACHE_HOME:-$HOME/.cache}/bai-local-k8s/<cluster name>). The script does not touch
 # halfstack or ~/.kube/config. Never commit the files of the state directory: they hold tokens.
@@ -85,6 +85,7 @@ db_url="postgres://postgres:$db_password@127.0.0.1:$db_port/backend?sslmode=disa
 
 bin_dir=$stack_dir/bin
 proxy_port=${BAI_STORAGE_PROXY_PORT:-6022}
+proxy_client_port=${BAI_STORAGE_PROXY_CLIENT_PORT:-6021}
 export BACKEND_AI_POSTGRES_URL=$db_url
 # migrate up connects to the listen URL when it is set.
 export BACKEND_AI_POSTGRES_LISTEN_URL=$db_url
@@ -162,8 +163,8 @@ preflight() {
 	[ ! -e "$stack_dir/up" ] || die "the stack is up; run $0 down first"
 	! cluster_exists || die "the cluster $cluster exists"
 	! db_exists || die "the container $db_name exists"
-	for port in "$manager_port" "$db_port" "$proxy_port"; do
-		! port_in_use "$port" || die "the port $port is in use; set BAI_LOCAL_MANAGER_PORT, BAI_LOCAL_DB_PORT or BAI_STORAGE_PROXY_PORT"
+	for port in "$manager_port" "$db_port" "$proxy_port" "$proxy_client_port"; do
+		! port_in_use "$port" || die "the port $port is in use; set BAI_LOCAL_MANAGER_PORT, BAI_LOCAL_DB_PORT, BAI_STORAGE_PROXY_PORT or BAI_STORAGE_PROXY_CLIENT_PORT"
 	done
 }
 
@@ -291,7 +292,7 @@ configure() {
 	. "$stack_dir/k8s.env"
 	domain=$(call_api "$token" POST /domains 201 '{"name":"default"}' | id_of)
 	policy=$(call_api "$token" POST /resource-policies 201 '{"name":"default","total_resource_slots":[],"default_for_unspecified":"unlimited"}' | id_of)
-	storage_policy=$(call_api "$token" POST /storage-policies 201 '{"name":"default","permissions":["create","delete","mount_in_session"]}' | id_of)
+	storage_policy=$(call_api "$token" POST /storage-policies 201 '{"name":"default","permissions":["create","delete","mount_in_session","upload-file","download-file","modify-vfolder"]}' | id_of)
 	for f in '{"slot_name":"cpu","slot_type":"count"}' '{"slot_name":"mem","slot_type":"bytes"}'; do
 		call_api "$token" POST /resource-slot-types 201 "$f" >/dev/null
 	done
@@ -336,6 +337,19 @@ EOF
 		printf 'BAI_LOCAL_RESOURCE_GROUP_ID=%s\n' "$group"
 		printf 'BAI_LOCAL_IMAGE_ID=%s\n' "$(sql -c "SELECT id FROM images WHERE name = '$kernel_image'")"
 	} >"$stack_dir/ids.env"
+}
+
+# write_manager_files writes the Storage Proxies file of the Manager: the address of the client
+# listener and the key that signs the file tokens, the one proxy-up made.
+write_manager_files() {
+	# shellcheck disable=SC1091
+	. "$stack_dir/k8s.env"
+	(
+		umask 077
+		jq -n --arg n "$BAI_STORAGE_PROXY_NAME" --arg api "$BAI_STORAGE_PROXY_CLIENT_API" --arg v "$BAI_STORAGE_VOLUME_NAME" \
+			--arg kid "$BAI_STORAGE_PROXY_FILE_TOKEN_KID" --arg key "$BAI_STORAGE_PROXY_FILE_TOKEN_KEY_BASE64" \
+			'{proxies: {($n): {client_api: $api, volumes: [$v], active_kid: $kid, keys: {($kid): $key}}}}' >"$stack_dir/manager-storage-proxies.json"
+	)
 }
 
 # write_worker_files writes the config files of the worker and stores the worker key of the
@@ -388,9 +402,11 @@ up() {
 	# The role presets give the users of a domain and a project their permissions when they are made.
 	"$bin_dir/manager" seed apply "$repo_root/seeds/manager" >/dev/null
 	write_worker_files
+	write_manager_files
 
 	# The Manager runs first, so the superadmin token can configure the rows through the API.
-	start_one manager -listen "127.0.0.1:$manager_port" -shutdown-timeout 5s
+	BACKEND_AI_STORAGE_PROXIES_FILE=$stack_dir/manager-storage-proxies.json \
+		start_one manager -listen "127.0.0.1:$manager_port" -shutdown-timeout 5s
 	wait_started manager grep -q "manager started" "$stack_dir/manager.log"
 	admin_token=$(issue_token "$setup_email" setup)
 	configure "$admin_token"
@@ -588,6 +604,7 @@ smoke() {
 	poll_until "the file on the storage" 20 test -f "$file"
 	[ "$(cat "$file")" = hello ] || smoke_fail "$file does not hold hello"
 	echo "file written in the kernel is on the storage: $file"
+	smoke_files "$vfolder" "$dir"
 
 	call_api "$token" POST "/sessions/$session/terminate" 202 '{}' >/dev/null || smoke_fail "terminate the session"
 	poll_until "the session to be terminated" 90 state_is "/sessions/$session" terminated
@@ -611,6 +628,46 @@ smoke() {
 	smoke_cluster "groups-$sfx" groups
 	smoke_deployment "deploy-$sfx"
 	echo "smoke: ok (the API calls are those of the stack user; the permission paths of plain users are not checked)"
+}
+
+# curl_files sends a request to the client listener of the Storage Proxy with the file token, keeps
+# the body in $stack_dir/last.json and fails unless the status is the wanted one.
+# usage: curl_files <file token> <method> <url> <want> [json body]
+curl_files() {
+	local file_token=$1 method=$2 url=$3 want=$4 body=${5:-} got
+	local args=(-sS --connect-timeout 5 --max-time 30 -o "$stack_dir/last.json" -w '%{http_code}' -X "$method" -H "Authorization: Bearer $file_token")
+	if [ -n "$body" ]; then
+		args+=(-H 'Content-Type: application/json' --data "$body")
+	fi
+	got=$(curl "${args[@]}" "$url")
+	if [ "$got" != "$want" ]; then
+		echo "$method ${url%%\?*}: $got, want $want: $(cat "$stack_dir/last.json")" >&2
+		return 1
+	fi
+}
+
+# smoke_files asks a file token of the vfolder and lists, makes a directory, renames, downloads and
+# deletes with it on the Storage Proxy. The vfolder holds hello.txt and its folder is $2.
+smoke_files() {
+	local vfolder=$1 dir=$2 issued file_token files got
+	issued=$(call_api "$token" POST "/vfolders/$vfolder/file-token" 200 '{"operations":["list","download","mkdir","rename","delete"]}') || smoke_fail "issue a file token"
+	file_token=$(jq -er .token <<<"$issued")
+	files=$(jq -er .url <<<"$issued")/v1/files
+
+	curl_files "$file_token" GET "$files" 200 || smoke_fail "list the files"
+	jq -e 'any(.entries[]; .name == "hello.txt")' "$stack_dir/last.json" >/dev/null || smoke_fail "the listing has no hello.txt"
+	curl_files "$file_token" POST "$files/mkdir" 204 '{"path":"smoke"}' || smoke_fail "make a directory"
+	curl_files "$file_token" POST "$files/rename" 204 '{"path":"hello.txt","new_path":"smoke/hello.txt"}' || smoke_fail "rename a file"
+	[ -f "$dir/smoke/hello.txt" ] || smoke_fail "the renamed file is not on the storage"
+
+	curl_files "$file_token" GET "$files/content?path=smoke/hello.txt" 200 || smoke_fail "download a file"
+	[ "$(cat "$stack_dir/last.json")" = hello ] || smoke_fail "the download does not hold hello"
+	got=$(curl -sS --connect-timeout 5 --max-time 30 -r 1-3 -w ' %{http_code}' "$files/content?path=smoke/hello.txt&token=$file_token")
+	[ "$got" = "ell 206" ] || smoke_fail "the range download with the token in the query got '$got', want 'ell 206'"
+
+	curl_files "$file_token" DELETE "$files?path=smoke&recursive=true" 204 || smoke_fail "delete a directory"
+	[ ! -e "$dir/smoke" ] || smoke_fail "the deleted directory is on the storage"
+	echo "vfolder $vfolder: listed, made a directory, renamed, downloaded and deleted with a file token"
 }
 
 # smoke_environment_settings reads the GPU and Pod settings of the execution environment of the

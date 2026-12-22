@@ -71,10 +71,11 @@ type APIFile struct {
 	AllowedOrigins []string `json:"allowed_origins"`
 	// MaxListEntries is the most entries one listing returns. Zero means 1000.
 	MaxListEntries int `json:"max_list_entries"`
-	// ClientBodyReadTimeout, ClientResponseWriteTimeout and ClientIdleTimeout are the settings of the
-	// same names of APIOptions. Zero means the default.
+	// ClientBodyReadTimeout, ClientResponseWriteTimeout, ClientTransferIdleTimeout and
+	// ClientIdleTimeout are the settings of the same names of APIOptions. Zero means the default.
 	ClientBodyReadTimeout      Duration `json:"client_body_read_timeout"`
 	ClientResponseWriteTimeout Duration `json:"client_response_write_timeout"`
+	ClientTransferIdleTimeout  Duration `json:"client_transfer_idle_timeout"`
 	ClientIdleTimeout          Duration `json:"client_idle_timeout"`
 }
 
@@ -163,6 +164,7 @@ func (f File) APIOptions() (APIOptions, error) {
 		MaxListEntries:             f.API.MaxListEntries,
 		ClientBodyReadTimeout:      time.Duration(f.API.ClientBodyReadTimeout),
 		ClientResponseWriteTimeout: time.Duration(f.API.ClientResponseWriteTimeout),
+		ClientTransferIdleTimeout:  time.Duration(f.API.ClientTransferIdleTimeout),
 		ClientIdleTimeout:          time.Duration(f.API.ClientIdleTimeout),
 		StorageProxyID:             f.StorageProxyID,
 		Volumes:                    f.locations(),

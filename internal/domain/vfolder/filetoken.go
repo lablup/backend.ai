@@ -134,6 +134,8 @@ type FileTarget struct {
 	VFolderID    entity.VFolderID
 	VolumeName   string
 	QuotaScopeID string
+	// RelativePath is the stored folder relative to the volume root. Empty when none is stored.
+	RelativePath string
 }
 
 // The permissions of a storage policy a file operation needs, as the storage policy names them.

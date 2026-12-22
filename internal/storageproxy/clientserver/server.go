@@ -31,10 +31,13 @@ const (
 	defaultListEntries          = 1000
 	defaultBodyReadTimeout      = 30 * time.Second
 	defaultResponseWriteTimeout = 30 * time.Second
+	defaultTransferIdleTimeout  = time.Minute
 	// maxBodyBytes holds two paths of MaxPathPrefixBytes, each byte escaped in JSON.
 	maxBodyBytes = 2*6*vfolder.MaxPathPrefixBytes + 1024
 	// preflightMaxAge is how long, in seconds, a browser may keep the answer of a preflight.
 	preflightMaxAge = "600"
+	// exposedHeaders are the response headers a script of an allowed origin reads.
+	exposedHeaders = middleware.RequestIDHeader + ", Accept-Ranges, Content-Disposition, Content-Range, ETag"
 )
 
 // Options are the settings of the client listener.
@@ -58,6 +61,9 @@ type Options struct {
 	// ResponseWriteTimeout limits writing the response of a request, from its first byte. Zero
 	// means 30s.
 	ResponseWriteTimeout time.Duration
+	// TransferIdleTimeout limits each write of the response of a file transfer, in place of
+	// ResponseWriteTimeout: a transfer lasts as long as the client keeps reading. Zero means 1m.
+	TransferIdleTimeout time.Duration
 	// Now is the clock of the token expiry. Nil means time.Now.
 	Now func() time.Time
 }
@@ -72,6 +78,7 @@ type Handler struct {
 	maxOpen      int
 	readTimeout  time.Duration
 	writeTimeout time.Duration
+	idleTimeout  time.Duration
 	now          func() time.Time
 }
 
@@ -94,7 +101,7 @@ func New(o Options) (*Handler, error) {
 	if o.MaxListEntries < 0 {
 		return nil, fmt.Errorf("storage proxy client api: the list limit must not be negative")
 	}
-	if o.MaxOpenDirs < 0 || o.BodyReadTimeout < 0 || o.ResponseWriteTimeout < 0 {
+	if o.MaxOpenDirs < 0 || o.BodyReadTimeout < 0 || o.ResponseWriteTimeout < 0 || o.TransferIdleTimeout < 0 {
 		return nil, fmt.Errorf("storage proxy client api: the directory limit and the timeouts must not be negative")
 	}
 	if o.BodyReadTimeout == 0 {
@@ -102,6 +109,9 @@ func New(o Options) (*Handler, error) {
 	}
 	if o.ResponseWriteTimeout == 0 {
 		o.ResponseWriteTimeout = defaultResponseWriteTimeout
+	}
+	if o.TransferIdleTimeout == 0 {
+		o.TransferIdleTimeout = defaultTransferIdleTimeout
 	}
 	if o.MaxListEntries == 0 {
 		o.MaxListEntries = defaultListEntries
@@ -111,7 +121,8 @@ func New(o Options) (*Handler, error) {
 	}
 	h := &Handler{
 		volumes: map[string]string{}, keys: o.Keys, gid: o.DataGID, origins: o.AllowedOrigins, listMax: o.MaxListEntries,
-		maxOpen: o.MaxOpenDirs, readTimeout: o.BodyReadTimeout, writeTimeout: o.ResponseWriteTimeout, now: o.Now,
+		maxOpen: o.MaxOpenDirs, readTimeout: o.BodyReadTimeout, writeTimeout: o.ResponseWriteTimeout,
+		idleTimeout: o.TransferIdleTimeout, now: o.Now,
 	}
 	for _, v := range o.Volumes {
 		h.volumes[v.Name] = v.Root
@@ -129,7 +140,7 @@ func (h *Handler) Routes() http.Handler {
 	})
 	mux := http.NewServeMux()
 	routes := gen.HandlerWithOptions(strict, gen.StdHTTPServerOptions{BaseRouter: mux, ErrorHandlerFunc: problem.RequestError})
-	return middleware.Chain(middleware.RequestID, middleware.Log, middleware.Recover, h.deadlines, h.headers, h.buffered, h.authenticate(mux))(routes)
+	return middleware.Chain(middleware.RequestID, middleware.Log, middleware.Recover, h.deadlines(mux), h.headers, h.buffered, h.authenticate(mux))(routes)
 }
 
 // headers sets the response headers of every response, the CORS headers of an allowed origin, and
@@ -148,12 +159,12 @@ func (h *Handler) headers(next http.Handler) http.Handler {
 		}
 		if allowed {
 			out.Set("Access-Control-Allow-Origin", origin)
-			out.Set("Access-Control-Expose-Headers", middleware.RequestIDHeader)
+			out.Set("Access-Control-Expose-Headers", exposedHeaders)
 		}
 		if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
 			if allowed {
 				out.Set("Access-Control-Allow-Methods", "GET, POST, DELETE")
-				out.Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+				out.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, If-Range, Range")
 				out.Set("Access-Control-Max-Age", preflightMaxAge)
 			}
 			w.WriteHeader(http.StatusNoContent)
@@ -166,15 +177,30 @@ func (h *Handler) headers(next http.Handler) http.Handler {
 type claimsKey struct{}
 
 // authenticate answers 401 to a request of a route of mux without a valid file token and puts the
-// claims of the token in the context. A request of no route passes on to the 404 of mux.
+// claims of the token and the request in the context. The download route also takes the token in
+// the query, which it removes from the request before anything can log or repeat it. A request of
+// no route passes on to the 404 of mux.
 func (h *Handler) authenticate(mux *http.ServeMux) middleware.Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if _, pattern := mux.Handler(r); pattern == "" {
+			_, pattern := mux.Handler(r)
+			if pattern == "" {
 				next.ServeHTTP(w, r)
 				return
 			}
 			token, ok := strings.CutPrefix(r.Header.Get("Authorization"), bearerPrefix)
+			if query := r.URL.Query(); pattern == downloadRoute && query.Has(tokenQuery) {
+				if len(query[tokenQuery]) > 1 || len(r.Header.Values("Authorization")) > 0 {
+					problem.Write(w, r, errcode.NewSystem(tokenDomain, errcode.Read, errcode.InvalidInput).
+						WithMsg("send one file token, in the header Authorization or in the query"))
+					return
+				}
+				token, ok = query.Get(tokenQuery), true
+				query.Del(tokenQuery)
+				r = r.Clone(r.Context())
+				r.URL.RawQuery = query.Encode()
+				r.RequestURI = r.URL.RequestURI()
+			}
 			if !ok {
 				problem.Write(w, r, unauthorized())
 				return
@@ -184,7 +210,8 @@ func (h *Handler) authenticate(mux *http.ServeMux) middleware.Middleware {
 				problem.Write(w, r, unauthorized().Wrap(err))
 				return
 			}
-			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), claimsKey{}, claims)))
+			ctx := context.WithValue(r.Context(), claimsKey{}, claims)
+			next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, requestKey{}, r)))
 		})
 	}
 }
@@ -193,18 +220,37 @@ func unauthorized() *errcode.Error {
 	return errcode.NewSystem(tokenDomain, errcode.Read, errcode.Unauthorized).WithMsg("no valid file token")
 }
 
-// deadlines starts the read deadline of the request and gives the write of its response the write
-// timeout. It comes before everything that answers, so an unread body does not hold a connection.
-// A route that transfers a file has to lift them.
-func (h *Handler) deadlines(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		conn := http.NewResponseController(w)
-		// A writer of no connection, as in a test, has no deadline.
-		_ = conn.SetReadDeadline(time.Now().Add(h.readTimeout))
-		out := &deadlineWriter{ResponseWriter: w, conn: conn, timeout: h.writeTimeout}
-		defer out.finish()
-		next.ServeHTTP(out, r)
-	})
+// writeDeadline is how the write of a response is limited.
+type writeDeadline struct {
+	timeout time.Duration
+	// idle starts the timeout again at every write, so it limits the time without progress and not
+	// the whole response.
+	idle bool
+}
+
+// writeDeadlineOf is the write deadline of the route of the pattern.
+func (h *Handler) writeDeadlineOf(pattern string) writeDeadline {
+	if pattern == downloadRoute {
+		return writeDeadline{timeout: h.idleTimeout, idle: true}
+	}
+	return writeDeadline{timeout: h.writeTimeout}
+}
+
+// deadlines starts the read deadline of the request and gives the write of its response the
+// deadline of its route. It comes before everything that answers, so an unread body does not hold
+// a connection.
+func (h *Handler) deadlines(mux *http.ServeMux) middleware.Middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			conn := http.NewResponseController(w)
+			// A writer of no connection, as in a test, has no deadline.
+			_ = conn.SetReadDeadline(time.Now().Add(h.readTimeout))
+			_, pattern := mux.Handler(r)
+			out := &deadlineWriter{ResponseWriter: w, conn: conn, deadline: h.writeDeadlineOf(pattern)}
+			defer out.finish()
+			next.ServeHTTP(out, r)
+		})
+	}
 }
 
 // buffered reads the body of a request whole and clears the read deadline, so the operation has no
@@ -225,18 +271,19 @@ func (h *Handler) buffered(next http.Handler) http.Handler {
 	})
 }
 
-// deadlineWriter sets the write deadline at the first write of the response.
+// deadlineWriter sets the write deadline at the first write of the response, and again at every
+// write of an idle one.
 type deadlineWriter struct {
 	http.ResponseWriter
-	conn    *http.ResponseController
-	timeout time.Duration
-	started bool
+	conn     *http.ResponseController
+	deadline writeDeadline
+	started  bool
 }
 
 func (d *deadlineWriter) start() {
-	if !d.started {
+	if !d.started || d.deadline.idle {
 		d.started = true
-		_ = d.conn.SetWriteDeadline(time.Now().Add(d.timeout))
+		_ = d.conn.SetWriteDeadline(time.Now().Add(d.deadline.timeout))
 	}
 }
 
@@ -300,7 +347,9 @@ func (h *Handler) open(ctx context.Context, op vfolder.FileOperation, paths ...s
 	if err != nil {
 		return nil, unauthorized().Wrap(err)
 	}
-	return volume.OpenTree(volume.TreeSpec{VolumeRoot: root, Scope: scope, VFolder: id, DataGID: h.gid, MaxOpenDirs: h.maxOpen})
+	return volume.OpenTree(volume.TreeSpec{
+		VolumeRoot: root, Scope: scope, VFolder: id, RelativePath: claims.RelativePath, DataGID: h.gid, MaxOpenDirs: h.maxOpen,
+	})
 }
 
 // ListFiles lists a directory.
@@ -321,7 +370,7 @@ func (h *Handler) ListFiles(ctx context.Context, r gen.ListFilesRequestObject) (
 		return nil, err
 	}
 	defer func() { _ = tree.Close() }()
-	page, err := tree.List(volume.ListInput{Dir: dir, After: string(after), Limit: h.listMax})
+	page, err := tree.List(ctx, volume.ListInput{Dir: dir, After: string(after), Limit: h.listMax})
 	if err != nil {
 		return nil, err
 	}
