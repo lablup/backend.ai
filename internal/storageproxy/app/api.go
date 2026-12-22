@@ -24,6 +24,7 @@ const (
 	defaultClientListenAddr  = "127.0.0.1:6021"
 	defaultReadHeaderTimeout = 10 * time.Second
 	defaultShutdownTimeout   = 30 * time.Second
+	defaultClientIdleTimeout = 2 * time.Minute
 	defaultHeartbeatPoll     = time.Second
 	minHeartbeatPoll         = 100 * time.Millisecond
 )
@@ -45,6 +46,12 @@ type APIOptions struct {
 	DataGID        *int
 	AllowedOrigins []string
 	MaxListEntries int
+	// ClientBodyReadTimeout and ClientResponseWriteTimeout are BodyReadTimeout and
+	// ResponseWriteTimeout of clientserver.Options.
+	ClientBodyReadTimeout      time.Duration
+	ClientResponseWriteTimeout time.Duration
+	// ClientIdleTimeout is how long a connection of a client waits for its next request. Zero means 2m.
+	ClientIdleTimeout time.Duration
 	// ShutdownTimeout is how long the server waits for the open requests after the stop. Zero means 30s.
 	ShutdownTimeout time.Duration
 	// ReadHeaderTimeout limits reading a request header. Zero means 10s.
@@ -78,7 +85,10 @@ func (o APIOptions) Complete() (APIOptions, error) {
 	if err := sameRoot(o.Volumes); err != nil {
 		return o, err
 	}
-	if o.ShutdownTimeout < 0 || o.ReadHeaderTimeout < 0 {
+	if o.ClientIdleTimeout == 0 {
+		o.ClientIdleTimeout = defaultClientIdleTimeout
+	}
+	if o.ShutdownTimeout < 0 || o.ReadHeaderTimeout < 0 || o.ClientIdleTimeout < 0 {
 		return o, fmt.Errorf("a timeout must not be negative")
 	}
 	if o.ShutdownTimeout == 0 {
@@ -103,6 +113,7 @@ type API struct {
 	client          *clientserver.Handler
 	listenAddr      string
 	clientAddr      string
+	clientIdle      time.Duration
 	shutdownTimeout time.Duration
 	readHeader      time.Duration
 	poll            time.Duration
@@ -123,12 +134,13 @@ func NewAPI(o APIOptions) (*API, error) {
 	}
 	client, err := clientserver.New(clientserver.Options{
 		Volumes: o.Volumes, Keys: o.ClientKeys, DataGID: o.DataGID, AllowedOrigins: o.AllowedOrigins,
-		MaxListEntries: o.MaxListEntries, Now: o.Now, Log: o.Log,
+		MaxListEntries: o.MaxListEntries, BodyReadTimeout: o.ClientBodyReadTimeout,
+		ResponseWriteTimeout: o.ClientResponseWriteTimeout, Now: o.Now, Log: o.Log,
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &API{handler: h, client: client, clientAddr: o.ClientListenAddr, listenAddr: o.ListenAddr, shutdownTimeout: o.ShutdownTimeout, readHeader: o.ReadHeaderTimeout, poll: o.HeartbeatPoll}, nil
+	return &API{handler: h, client: client, clientIdle: o.ClientIdleTimeout, clientAddr: o.ClientListenAddr, listenAddr: o.ListenAddr, shutdownTimeout: o.ShutdownTimeout, readHeader: o.ReadHeaderTimeout, poll: o.HeartbeatPoll}, nil
 }
 
 // Handler returns the HTTP handler of the server of the Manager worker.
@@ -161,9 +173,10 @@ func (a *API) Serve(ctx context.Context, ln Listeners) error {
 	}
 	for _, s := range []serving{
 		{name: "storage-proxy-api", handler: a.Handler(), ln: ln.Worker},
-		{name: "storage-proxy-client-api", handler: a.ClientHandler(), ln: ln.Client},
+		{name: "storage-proxy-client-api", handler: a.ClientHandler(), ln: ln.Client, idle: a.clientIdle},
 	} {
-		srv := &http.Server{Handler: s.handler, ReadHeaderTimeout: a.readHeader}
+		// No ReadTimeout or WriteTimeout: a transfer takes as long as its file.
+		srv := &http.Server{Handler: s.handler, ReadHeaderTimeout: a.readHeader, IdleTimeout: s.idle}
 		g.Go(serveRoutine{name: s.name, srv: srv, ln: s.ln})
 		g.Go(shutdownRoutine{name: s.name, srv: srv, timeout: a.shutdownTimeout})
 	}
@@ -175,6 +188,8 @@ type serving struct {
 	name    string
 	handler http.Handler
 	ln      net.Listener
+	// idle is the IdleTimeout of the server. Zero leaves it to ReadHeaderTimeout.
+	idle time.Duration
 }
 
 // RefreshHeartbeats reads the heartbeat file of every volume once. Serve does it on a timer.

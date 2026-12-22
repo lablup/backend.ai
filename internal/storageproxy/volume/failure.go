@@ -98,3 +98,23 @@ func isCrossDevice(err error) bool { return errors.Is(err, syscall.EXDEV) }
 
 // isNameTooLong reports whether err says that a name is too long.
 func isNameTooLong(err error) bool { return errors.Is(err, syscall.ENAMETOOLONG) }
+
+// isNotDirectory reports whether err says that an entry is not a directory or is a link that was
+// not followed.
+func isNotDirectory(err error) bool {
+	return errors.Is(err, syscall.ENOTDIR) || errors.Is(err, syscall.ELOOP)
+}
+
+// isNoSpace reports whether err says that the volume or the quota is full.
+func isNoSpace(err error) bool {
+	return errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EDQUOT)
+}
+
+// isLinkRefused reports whether err says that a hard link cannot be made of the file: the file
+// system has none, the file has too many, or the kernel protects a file of another user.
+func isLinkRefused(err error) bool {
+	return isNotSupported(err) || errors.Is(err, syscall.EOPNOTSUPP) || errors.Is(err, syscall.EMLINK) || errors.Is(err, syscall.EPERM)
+}
+
+// isInterrupted reports whether err says that a signal interrupted a system call.
+func isInterrupted(err error) bool { return errors.Is(err, syscall.EINTR) }

@@ -71,6 +71,11 @@ type APIFile struct {
 	AllowedOrigins []string `json:"allowed_origins"`
 	// MaxListEntries is the most entries one listing returns. Zero means 1000.
 	MaxListEntries int `json:"max_list_entries"`
+	// ClientBodyReadTimeout, ClientResponseWriteTimeout and ClientIdleTimeout are the settings of the
+	// same names of APIOptions. Zero means the default.
+	ClientBodyReadTimeout      Duration `json:"client_body_read_timeout"`
+	ClientResponseWriteTimeout Duration `json:"client_response_write_timeout"`
+	ClientIdleTimeout          Duration `json:"client_idle_timeout"`
 }
 
 // WorkerFile is the section of the Storage Proxy worker of the config file.
@@ -151,21 +156,24 @@ func (f File) APIOptions() (APIOptions, error) {
 		}
 	}
 	return APIOptions{
-		ClientListenAddr: f.API.ClientListenAddr,
-		ClientKeys:       keys,
-		DataGID:          f.Worker.DataGID,
-		AllowedOrigins:   f.API.AllowedOrigins,
-		MaxListEntries:   f.API.MaxListEntries,
-		StorageProxyID:   f.StorageProxyID,
-		Volumes:          f.locations(),
-		Token:            strings.TrimSpace(string(raw)),
-		Files:            f.files(),
-		ListenAddr:       f.API.ListenAddr,
-		ShutdownTimeout:  time.Duration(f.API.ShutdownTimeout),
-		HeartbeatPoll:    time.Duration(f.API.HeartbeatPoll),
-		IndexSettle:      time.Duration(f.API.IndexSettle),
-		IndexMaxAge:      time.Duration(f.API.IndexMaxAge),
-		MaxListBody:      f.API.MaxListBody,
+		ClientListenAddr:           f.API.ClientListenAddr,
+		ClientKeys:                 keys,
+		DataGID:                    f.Worker.DataGID,
+		AllowedOrigins:             f.API.AllowedOrigins,
+		MaxListEntries:             f.API.MaxListEntries,
+		ClientBodyReadTimeout:      time.Duration(f.API.ClientBodyReadTimeout),
+		ClientResponseWriteTimeout: time.Duration(f.API.ClientResponseWriteTimeout),
+		ClientIdleTimeout:          time.Duration(f.API.ClientIdleTimeout),
+		StorageProxyID:             f.StorageProxyID,
+		Volumes:                    f.locations(),
+		Token:                      strings.TrimSpace(string(raw)),
+		Files:                      f.files(),
+		ListenAddr:                 f.API.ListenAddr,
+		ShutdownTimeout:            time.Duration(f.API.ShutdownTimeout),
+		HeartbeatPoll:              time.Duration(f.API.HeartbeatPoll),
+		IndexSettle:                time.Duration(f.API.IndexSettle),
+		IndexMaxAge:                time.Duration(f.API.IndexMaxAge),
+		MaxListBody:                f.API.MaxListBody,
 	}, nil
 }
 

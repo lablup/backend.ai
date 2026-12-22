@@ -1,9 +1,15 @@
 // Package volume is the volume side of the Storage Proxy (BEP-1100): the Backend interface the
-// operations of a volume run through, the vfs implementation, and the management directory
-// `.bai/` that the Storage Proxy api and worker share.
+// operations of a volume run through, the vfs implementation, the Tree the file requests of the
+// clients run through, and the management directory `.bai/` that the Storage Proxy api and worker
+// share.
 //
-// A volume is a directory tree. Every path an operation takes is relative to the volume root and
-// is opened through os.Root, so no path escapes the root, and `.bai` is not a path of a vfolder.
+// A Tree is one vfolder, which the Storage Proxy api writes: it lists, makes a directory, renames and
+// deletes. It opens each directory from its parent with openat (openat2 on Linux) without following
+// a link and without blocking on a FIFO or a device. A recursive deletion holds a bounded number of
+// descriptors at any depth, stops when its context ends and renames nothing.
+//
+// A volume is a directory tree. Every path of a Backend is relative to the volume root and is
+// opened through os.Root, so no path escapes the root, and `.bai` is not a path of a vfolder.
 // The management directory holds:
 //
 //   - `requests/`: the request files. The Storage Proxy api creates them and the worker deletes them.

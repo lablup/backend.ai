@@ -1,15 +1,18 @@
 package clientserver
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/lablup/backend.ai/internal/api/middleware"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
@@ -25,8 +28,10 @@ import (
 const tokenDomain errcode.ErrorDomain = "storage-proxy-token"
 
 const (
-	bearerPrefix       = "Bearer "
-	defaultListEntries = 1000
+	bearerPrefix                = "Bearer "
+	defaultListEntries          = 1000
+	defaultBodyReadTimeout      = 30 * time.Second
+	defaultResponseWriteTimeout = 30 * time.Second
 	// maxBodyBytes holds two paths of MaxPathPrefixBytes, each byte escaped in JSON.
 	maxBodyBytes = 2*6*vfolder.MaxPathPrefixBytes + 1024
 	// preflightMaxAge is how long, in seconds, a browser may keep the answer of a preflight.
@@ -47,6 +52,13 @@ type Options struct {
 	AllowedOrigins []string
 	// MaxListEntries is the most entries one listing returns. Zero means 1000.
 	MaxListEntries int
+	// MaxOpenDirs is the most directories a recursive deletion holds open. Zero means 32.
+	MaxOpenDirs int
+	// BodyReadTimeout limits reading the body of a JSON request. Zero means 30s.
+	BodyReadTimeout time.Duration
+	// ResponseWriteTimeout limits writing the response of a JSON request, from its first byte. Zero
+	// means 30s.
+	ResponseWriteTimeout time.Duration
 	// Now is the clock of the token expiry. Nil means time.Now.
 	Now func() time.Time
 	// Log is the logger. Nil means slog.Default.
@@ -55,13 +67,16 @@ type Options struct {
 
 // Handler implements the generated strict server interface.
 type Handler struct {
-	volumes map[string]string
-	keys    vfolder.FileTokenKeys
-	gid     *int
-	origins []string
-	listMax int
-	now     func() time.Time
-	log     *slog.Logger
+	volumes      map[string]string
+	keys         vfolder.FileTokenKeys
+	gid          *int
+	origins      []string
+	listMax      int
+	maxOpen      int
+	readTimeout  time.Duration
+	writeTimeout time.Duration
+	now          func() time.Time
+	log          *slog.Logger
 }
 
 // New returns the Handler. It checks the options.
@@ -83,6 +98,15 @@ func New(o Options) (*Handler, error) {
 	if o.MaxListEntries < 0 {
 		return nil, fmt.Errorf("storage proxy client api: the list limit must not be negative")
 	}
+	if o.MaxOpenDirs < 0 || o.BodyReadTimeout < 0 || o.ResponseWriteTimeout < 0 {
+		return nil, fmt.Errorf("storage proxy client api: the directory limit and the timeouts must not be negative")
+	}
+	if o.BodyReadTimeout == 0 {
+		o.BodyReadTimeout = defaultBodyReadTimeout
+	}
+	if o.ResponseWriteTimeout == 0 {
+		o.ResponseWriteTimeout = defaultResponseWriteTimeout
+	}
 	if o.MaxListEntries == 0 {
 		o.MaxListEntries = defaultListEntries
 	}
@@ -92,7 +116,10 @@ func New(o Options) (*Handler, error) {
 	if o.Log == nil {
 		o.Log = slog.Default()
 	}
-	h := &Handler{volumes: map[string]string{}, keys: o.Keys, gid: o.DataGID, origins: o.AllowedOrigins, listMax: o.MaxListEntries, now: o.Now, log: o.Log}
+	h := &Handler{
+		volumes: map[string]string{}, keys: o.Keys, gid: o.DataGID, origins: o.AllowedOrigins, listMax: o.MaxListEntries,
+		maxOpen: o.MaxOpenDirs, readTimeout: o.BodyReadTimeout, writeTimeout: o.ResponseWriteTimeout, now: o.Now, log: o.Log,
+	}
 	for _, v := range o.Volumes {
 		h.volumes[v.Name] = v.Root
 	}
@@ -109,7 +136,7 @@ func (h *Handler) Routes() http.Handler {
 	})
 	mux := http.NewServeMux()
 	routes := gen.HandlerWithOptions(strict, gen.StdHTTPServerOptions{BaseRouter: mux, ErrorHandlerFunc: problem.RequestError})
-	return middleware.Chain(middleware.RequestID, middleware.Log, middleware.Recover, h.headers, h.authenticate(mux), limitBody)(routes)
+	return middleware.Chain(middleware.RequestID, middleware.Log, middleware.Recover, h.headers, h.bounded, h.authenticate(mux))(routes)
 }
 
 // headers sets the response headers of every response, the CORS headers of an allowed origin, and
@@ -117,6 +144,7 @@ func (h *Handler) Routes() http.Handler {
 func (h *Handler) headers(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		out := w.Header()
+		out.Set("Content-Disposition", "attachment")
 		out.Set("X-Content-Type-Options", "nosniff")
 		out.Set("Content-Security-Policy", "sandbox")
 		out.Set("Referrer-Policy", "no-referrer")
@@ -172,11 +200,87 @@ func unauthorized() *errcode.Error {
 	return errcode.NewSystem(tokenDomain, errcode.Read, errcode.Unauthorized).WithMsg("no valid file token")
 }
 
-func limitBody(next http.Handler) http.Handler {
+// jsonRoute reports whether the request is one with a JSON body and response. A route that
+// transfers a file is not one: it takes as long as the file.
+func jsonRoute(r *http.Request) bool {
+	switch r.Method + " " + r.URL.Path {
+	case "GET /v1/files", "DELETE /v1/files", "POST /v1/files/mkdir", "POST /v1/files/rename":
+		return true
+	}
+	return false
+}
+
+// bounded reads the body of a JSON request whole within the read timeout and gives the write of its
+// response the write timeout. The operation itself has no deadline.
+func (h *Handler) bounded(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
-		next.ServeHTTP(w, r)
+		if !jsonRoute(r) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		conn := http.NewResponseController(w)
+		out := &deadlineWriter{ResponseWriter: w, conn: conn, timeout: h.writeTimeout}
+		defer out.finish()
+		if r.ContentLength != 0 {
+			body, err := h.readBody(w, r, conn)
+			if err != nil {
+				problem.Write(out, r, errcode.NewSystem(volume.FileErrorDomain, errcode.Read, errcode.InvalidInput).
+					WithMsg("the request body could not be read").Wrap(err))
+				return
+			}
+			r.Body = io.NopCloser(bytes.NewReader(body))
+		}
+		next.ServeHTTP(out, r)
 	})
+}
+
+// readBody reads the body within the read timeout. The deadline is cleared after it, since one that
+// passes during the operation would end the context of the request.
+func (h *Handler) readBody(w http.ResponseWriter, r *http.Request, conn *http.ResponseController) ([]byte, error) {
+	// A writer of no connection, as in a test, has no deadline.
+	_ = conn.SetReadDeadline(time.Now().Add(h.readTimeout))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
+	if err != nil {
+		return nil, err
+	}
+	_ = conn.SetReadDeadline(time.Time{})
+	return body, nil
+}
+
+// deadlineWriter sets the write deadline at the first write of the response.
+type deadlineWriter struct {
+	http.ResponseWriter
+	conn    *http.ResponseController
+	timeout time.Duration
+	started bool
+}
+
+func (d *deadlineWriter) start() {
+	if !d.started {
+		d.started = true
+		_ = d.conn.SetWriteDeadline(time.Now().Add(d.timeout))
+	}
+}
+
+func (d *deadlineWriter) WriteHeader(status int) {
+	d.start()
+	d.ResponseWriter.WriteHeader(status)
+}
+
+func (d *deadlineWriter) Write(b []byte) (int, error) {
+	d.start()
+	return d.ResponseWriter.Write(b)
+}
+
+// Unwrap lets http.ResponseController reach the wrapped writer.
+func (d *deadlineWriter) Unwrap() http.ResponseWriter { return d.ResponseWriter }
+
+// finish sends the response within the deadline and clears it, so the next request of the
+// connection does not inherit it.
+func (d *deadlineWriter) finish() {
+	if d.started && d.conn.Flush() == nil {
+		_ = d.conn.SetWriteDeadline(time.Time{})
+	}
 }
 
 func forbidden(msg string) error {
@@ -218,7 +322,7 @@ func (h *Handler) open(ctx context.Context, op vfolder.FileOperation, paths ...s
 	if err != nil {
 		return nil, unauthorized().Wrap(err)
 	}
-	return volume.OpenTree(volume.TreeSpec{VolumeRoot: root, Scope: scope, VFolder: id, DataGID: h.gid})
+	return volume.OpenTree(volume.TreeSpec{VolumeRoot: root, Scope: scope, VFolder: id, DataGID: h.gid, MaxOpenDirs: h.maxOpen})
 }
 
 // ListFiles lists a directory.
@@ -239,18 +343,19 @@ func (h *Handler) ListFiles(ctx context.Context, r gen.ListFilesRequestObject) (
 		return nil, err
 	}
 	defer func() { _ = tree.Close() }()
-	entries, more, err := tree.List(volume.ListInput{Dir: dir, After: string(after), Limit: h.listMax})
+	page, err := tree.List(volume.ListInput{Dir: dir, After: string(after), Limit: h.listMax})
 	if err != nil {
 		return nil, err
 	}
-	out := gen.FileList{Entries: make([]gen.FileEntry, len(entries))}
-	for i, e := range entries {
+	out := gen.FileList{Entries: make([]gen.FileEntry, len(page.Entries))}
+	for i, e := range page.Entries {
 		out.Entries[i] = gen.FileEntry{
 			Name: e.Name, Type: gen.FileEntryType(e.Type), Size: e.Size, ModifiedAt: e.ModTime, Mode: fmt.Sprintf("%04o", e.Mode),
+			InvalidName: !utf8.ValidString(e.Name),
 		}
 	}
-	if more && len(entries) > 0 {
-		next := base64.RawURLEncoding.EncodeToString([]byte(entries[len(entries)-1].Name))
+	if page.Next != "" {
+		next := base64.RawURLEncoding.EncodeToString([]byte(page.Next))
 		out.NextCursor = &next
 	}
 	return gen.ListFiles200JSONResponse(out), nil
@@ -289,7 +394,7 @@ func (h *Handler) DeleteFile(ctx context.Context, r gen.DeleteFileRequestObject)
 		return nil, err
 	}
 	defer func() { _ = tree.Close() }()
-	if err := tree.Delete(r.Params.Path, r.Params.Recursive != nil && *r.Params.Recursive); err != nil {
+	if err := tree.Delete(ctx, r.Params.Path, r.Params.Recursive != nil && *r.Params.Recursive); err != nil {
 		return nil, err
 	}
 	return gen.DeleteFile204Response{}, nil
