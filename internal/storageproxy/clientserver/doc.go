@@ -1,10 +1,10 @@
 // Package clientserver is the client listener of the Storage Proxy api (BEP-1100): the strict
 // server of the generated internal/api/storageproxy/clientfiles, which lists, downloads, makes,
-// renames and deletes the files of one vfolder for the holder of a file token. It serves no path of the
+// renames and deletes the files and downloads them as a zip, of one vfolder for the holder of a file token. It serves no path of the
 // Manager worker.
 //
-// A request carries `Authorization: Bearer <file token>`. The download also takes it in the query
-// `token`, for a link that sends no header; a request with both is 400. The query token is removed
+// A request carries `Authorization: Bearer <file token>`. The download of a file and of an archive also
+// takes it in the query `token`, for a link that sends no header; a request with both is 400. The query token is removed
 // from the request before it is processed, so no log or response holds it. The token is verified with the keys of
 // the Storage Proxy (domain/vfolder.FileTokenKeys: HS256 only, the key by kid, aud, expiry), and
 // the request is served only for the volume, quota scope and vfolder the token names, in the folder
@@ -25,6 +25,18 @@
 //
 // The download serves a regular file only, with http.ServeContent: one Range (several are ignored),
 // If-Range with the ETag or the Last-Modified, and 416 as text for a range outside the file.
+//
+// The archive (GET /v1/archives) takes one or more paths, at most Options.MaxArchivePaths, and
+// writes a zip of stored entries while volume.Tree.Walk reads them; no whole zip is made in memory
+// or on disk, and the header Range is ignored. The entry names start with the name of their path,
+// and those of the root at the top. Every path is in the path prefix, has a name of its own and is
+// not inside another, and is opened before the response starts. A failure after that (a file that
+// cannot be read, a directory that was replaced, more than Options.MaxArchiveEntries entries, a
+// name of more than 4096 bytes, the end of the request) aborts the connection, so the response has
+// no end and no central directory, and logs the path. An entry that is gone is left out, and a
+// file is stored as it was read up to its size at the open. The zip keeps the header of every
+// entry for its central directory, so the two limits bound the memory. The deadline of the archive
+// is the idle one of the download, and also starts again at every step of the walk.
 //
 // Every response has `Content-Disposition: attachment` (the download adds the file name, RFC 6266), `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox` and
 // `Referrer-Policy: no-referrer`. A request from an allowed origin gets the CORS headers, and a

@@ -3,10 +3,17 @@
 // clients run through, and the management directory `.bai/` that the Storage Proxy api and worker
 // share.
 //
-// A Tree is one vfolder, which the Storage Proxy api writes: it lists, makes a directory, renames and
-// deletes. It opens each directory from its parent with openat (openat2 on Linux) without following
+// A Tree is one vfolder, which the Storage Proxy api reads and writes: it lists, opens a file to
+// download, walks a directory for an archive, makes a directory, renames and deletes. It opens each directory from its parent with openat (openat2 on Linux) without following
 // a link and without blocking on a FIFO or a device. A recursive deletion holds a bounded number of
 // descriptors at any depth, stops when its context ends and renames nothing.
+//
+// Tree.Walk visits the directories and regular files of a path for an archive. It takes a directory
+// in the order of the bytes of the names, holds the deepest TreeSpec.MaxOpenDirs directories open
+// and the names of one batch for each of those, and opens a closed directory again as a deletion
+// does, checking that it is the one it was. A link or another kind of entry is left out, and so is
+// one that is gone. An entry that cannot be read, a replaced directory, a directory on another file
+// system and the end of the context fail it.
 //
 // A volume is a directory tree. Every path of a Backend is relative to the volume root and is
 // opened through os.Root, so no path escapes the root, and `.bai` is not a path of a vfolder.

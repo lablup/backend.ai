@@ -32,6 +32,8 @@ const (
 	defaultBodyReadTimeout      = 30 * time.Second
 	defaultResponseWriteTimeout = 30 * time.Second
 	defaultTransferIdleTimeout  = time.Minute
+	defaultArchivePaths         = 1000
+	defaultArchiveEntries       = 100_000
 	// maxBodyBytes holds two paths of MaxPathPrefixBytes, each byte escaped in JSON.
 	maxBodyBytes = 2*6*vfolder.MaxPathPrefixBytes + 1024
 	// preflightMaxAge is how long, in seconds, a browser may keep the answer of a preflight.
@@ -56,6 +58,10 @@ type Options struct {
 	MaxListEntries int
 	// MaxOpenDirs is the most directories a recursive deletion holds open. Zero means 32.
 	MaxOpenDirs int
+	// MaxArchivePaths is the most paths one archive takes. Zero means 1000.
+	MaxArchivePaths int
+	// MaxArchiveEntries is the most files and directories one archive holds. Zero means 100000.
+	MaxArchiveEntries int
 	// BodyReadTimeout limits reading the body of a request. Zero means 30s.
 	BodyReadTimeout time.Duration
 	// ResponseWriteTimeout limits writing the response of a request, from its first byte. Zero
@@ -70,16 +76,18 @@ type Options struct {
 
 // Handler implements the generated strict server interface.
 type Handler struct {
-	volumes      map[string]string
-	keys         vfolder.FileTokenKeys
-	gid          *int
-	origins      []string
-	listMax      int
-	maxOpen      int
-	readTimeout  time.Duration
-	writeTimeout time.Duration
-	idleTimeout  time.Duration
-	now          func() time.Time
+	archivePaths   int
+	archiveEntries int
+	volumes        map[string]string
+	keys           vfolder.FileTokenKeys
+	gid            *int
+	origins        []string
+	listMax        int
+	maxOpen        int
+	readTimeout    time.Duration
+	writeTimeout   time.Duration
+	idleTimeout    time.Duration
+	now            func() time.Time
 }
 
 // New returns the Handler. It checks the options.
@@ -104,6 +112,15 @@ func New(o Options) (*Handler, error) {
 	if o.MaxOpenDirs < 0 || o.BodyReadTimeout < 0 || o.ResponseWriteTimeout < 0 || o.TransferIdleTimeout < 0 {
 		return nil, fmt.Errorf("storage proxy client api: the directory limit and the timeouts must not be negative")
 	}
+	if o.MaxArchivePaths < 0 || o.MaxArchiveEntries < 0 {
+		return nil, fmt.Errorf("storage proxy client api: the archive limits must not be negative")
+	}
+	if o.MaxArchivePaths == 0 {
+		o.MaxArchivePaths = defaultArchivePaths
+	}
+	if o.MaxArchiveEntries == 0 {
+		o.MaxArchiveEntries = defaultArchiveEntries
+	}
 	if o.BodyReadTimeout == 0 {
 		o.BodyReadTimeout = defaultBodyReadTimeout
 	}
@@ -120,6 +137,7 @@ func New(o Options) (*Handler, error) {
 		o.Now = time.Now
 	}
 	h := &Handler{
+		archivePaths: o.MaxArchivePaths, archiveEntries: o.MaxArchiveEntries,
 		volumes: map[string]string{}, keys: o.Keys, gid: o.DataGID, origins: o.AllowedOrigins, listMax: o.MaxListEntries,
 		maxOpen: o.MaxOpenDirs, readTimeout: o.BodyReadTimeout, writeTimeout: o.ResponseWriteTimeout,
 		idleTimeout: o.TransferIdleTimeout, now: o.Now,
@@ -177,8 +195,8 @@ func (h *Handler) headers(next http.Handler) http.Handler {
 type claimsKey struct{}
 
 // authenticate answers 401 to a request of a route of mux without a valid file token and puts the
-// claims of the token and the request in the context. The download route also takes the token in
-// the query, which it removes from the request before anything can log or repeat it. A request of
+// claims of the token and the request in the context. The download and archive routes also take the
+// token in the query, which it removes from the request before anything can log or repeat it. A request of
 // no route passes on to the 404 of mux.
 func (h *Handler) authenticate(mux *http.ServeMux) middleware.Middleware {
 	return func(next http.Handler) http.Handler {
@@ -189,7 +207,7 @@ func (h *Handler) authenticate(mux *http.ServeMux) middleware.Middleware {
 				return
 			}
 			token, ok := strings.CutPrefix(r.Header.Get("Authorization"), bearerPrefix)
-			if query := r.URL.Query(); pattern == downloadRoute && query.Has(tokenQuery) {
+			if query := r.URL.Query(); (pattern == downloadRoute || pattern == archiveRoute) && query.Has(tokenQuery) {
 				if len(query[tokenQuery]) > 1 || len(r.Header.Values("Authorization")) > 0 {
 					problem.Write(w, r, errcode.NewSystem(tokenDomain, errcode.Read, errcode.InvalidInput).
 						WithMsg("send one file token, in the header Authorization or in the query"))
@@ -230,7 +248,7 @@ type writeDeadline struct {
 
 // writeDeadlineOf is the write deadline of the route of the pattern.
 func (h *Handler) writeDeadlineOf(pattern string) writeDeadline {
-	if pattern == downloadRoute {
+	if pattern == downloadRoute || pattern == archiveRoute {
 		return writeDeadline{timeout: h.idleTimeout, idle: true}
 	}
 	return writeDeadline{timeout: h.writeTimeout}

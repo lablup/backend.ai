@@ -15,8 +15,8 @@ import (
 	"github.com/lablup/backend.ai/internal/storageproxy/volume"
 )
 
-// downloadRoute is the pattern of the route that downloads a file. It alone takes the token in the
-// query and has an idle write deadline.
+// downloadRoute is the pattern of the route that downloads a file. It takes the token in the query
+// and has an idle write deadline.
 const downloadRoute = http.MethodGet + " /v1/files/content"
 
 // tokenQuery is the query parameter of the file token.
