@@ -54,7 +54,7 @@ func TestDownload(t *testing.T) {
 		t.Errorf("whole: %d %q %v", w.Code, w.Body, h)
 	}
 	if h.Get("Content-Type") != "application/octet-stream" || h.Get("Content-Disposition") != "attachment; filename=f.html" ||
-		h.Get("X-Content-Type-Options") != "nosniff" || h.Get("Content-Security-Policy") != "sandbox" || h.Get("ETag") == "" || h.Get("Last-Modified") == "" {
+		h.Get("X-Content-Type-Options") != "nosniff" || h.Get("Content-Security-Policy") != "sandbox" || h.Get("Cache-Control") != "no-store" || h.Get("ETag") == "" || h.Get("Last-Modified") == "" {
 		t.Errorf("headers: %v", h)
 	}
 	for r, c := range map[string]struct {
@@ -258,20 +258,18 @@ func (l smallBuffers) Accept() (net.Conn, error) {
 	return c, nil
 }
 
-// largeDownload is the download of a large file that is being sent.
-type largeDownload struct {
-	resp *http.Response
+// largeFile is a server of a large file.
+type largeFile struct {
+	srv   *httptest.Server
+	token string
 	// stop ends the context of the server, as its stop does.
 	stop context.CancelFunc
 }
 
-// serveLarge serves a file of size bytes with the idle timeout and starts its download, read with a
-// small receive buffer.
-func serveLarge(t *testing.T, size int64, idle time.Duration) largeDownload {
+// serveFile serves a file `large` of size bytes with the idle timeout.
+func serveFile(t *testing.T, size int64, idle time.Duration) largeFile {
 	t.Helper()
-	var d largeDownload
 	ctx, stop := context.WithCancel(t.Context())
-	d.stop = stop
 	t.Cleanup(stop)
 	e := newEnv(t)
 	e.put("large", "")
@@ -292,6 +290,20 @@ func serveLarge(t *testing.T, size int64, idle time.Duration) largeDownload {
 	srv.Config.BaseContext = func(net.Listener) context.Context { return ctx }
 	srv.Start()
 	t.Cleanup(srv.Close)
+	return largeFile{srv: srv, token: e.token(), stop: stop}
+}
+
+// largeDownload is the download of a large file that is being sent.
+type largeDownload struct {
+	resp *http.Response
+	stop context.CancelFunc
+}
+
+// serveLarge serves a file of size bytes with the idle timeout and starts its download, read with a
+// small receive buffer.
+func serveLarge(t *testing.T, size int64, idle time.Duration) largeDownload {
+	t.Helper()
+	l := serveFile(t, size, idle)
 	transport := &http.Transport{DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
 		c, err := (&net.Dialer{}).DialContext(ctx, network, addr)
 		if tcp, ok := c.(*net.TCPConn); ok && err == nil {
@@ -300,18 +312,17 @@ func serveLarge(t *testing.T, size int64, idle time.Duration) largeDownload {
 		return c, err
 	}}
 	t.Cleanup(transport.CloseIdleConnections)
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+contentURL("large"), nil)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, l.srv.URL+contentURL("large"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	req.Header.Set("Authorization", "Bearer "+e.token())
+	req.Header.Set("Authorization", "Bearer "+l.token)
 	resp, err := (&http.Client{Transport: transport, Timeout: time.Minute}).Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = resp.Body.Close() })
-	d.resp = resp
-	return d
+	return largeDownload{resp: resp, stop: l.stop}
 }
 
 // pause waits for d, which makes the client slow.
@@ -359,6 +370,36 @@ func TestStalledDownloadIsCut(t *testing.T) {
 	n, err := io.Copy(io.Discard, resp.Body)
 	if err == nil || n >= size {
 		t.Errorf("read %d of %d bytes: %v", n, size, err)
+	}
+}
+
+// A client that does not read does not delay the shutdown, though the idle timeout is long.
+func TestStalledDownloadDoesNotDelayTheShutdown(t *testing.T) {
+	if testing.Short() {
+		t.Skip("waits for the write to block")
+	}
+	l := serveFile(t, 32<<20, time.Minute)
+	conn, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", l.srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	if tcp, ok := conn.(*net.TCPConn); ok {
+		if err := tcp.SetReadBuffer(socketBuffer); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The request is sent and nothing of the response is read.
+	if _, err := io.WriteString(conn, "GET "+contentURL("large")+" HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer "+l.token+"\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	pause(t, 500*time.Millisecond)
+	l.stop()
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	start := time.Now()
+	if err := l.srv.Config.Shutdown(ctx); err != nil {
+		t.Fatalf("shutdown after %s: %v", time.Since(start), err)
 	}
 }
 
