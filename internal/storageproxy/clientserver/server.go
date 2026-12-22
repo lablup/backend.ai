@@ -54,9 +54,9 @@ type Options struct {
 	MaxListEntries int
 	// MaxOpenDirs is the most directories a recursive deletion holds open. Zero means 32.
 	MaxOpenDirs int
-	// BodyReadTimeout limits reading the body of a JSON request. Zero means 30s.
+	// BodyReadTimeout limits reading the body of a request. Zero means 30s.
 	BodyReadTimeout time.Duration
-	// ResponseWriteTimeout limits writing the response of a JSON request, from its first byte. Zero
+	// ResponseWriteTimeout limits writing the response of a request, from its first byte. Zero
 	// means 30s.
 	ResponseWriteTimeout time.Duration
 	// Now is the clock of the token expiry. Nil means time.Now.
@@ -136,7 +136,7 @@ func (h *Handler) Routes() http.Handler {
 	})
 	mux := http.NewServeMux()
 	routes := gen.HandlerWithOptions(strict, gen.StdHTTPServerOptions{BaseRouter: mux, ErrorHandlerFunc: problem.RequestError})
-	return middleware.Chain(middleware.RequestID, middleware.Log, middleware.Recover, h.headers, h.bounded, h.authenticate(mux))(routes)
+	return middleware.Chain(middleware.RequestID, middleware.Log, middleware.Recover, h.deadlines, h.headers, h.buffered, h.authenticate(mux))(routes)
 }
 
 // headers sets the response headers of every response, the CORS headers of an allowed origin, and
@@ -200,51 +200,36 @@ func unauthorized() *errcode.Error {
 	return errcode.NewSystem(tokenDomain, errcode.Read, errcode.Unauthorized).WithMsg("no valid file token")
 }
 
-// jsonRoute reports whether the request is one with a JSON body and response. A route that
-// transfers a file is not one: it takes as long as the file.
-func jsonRoute(r *http.Request) bool {
-	switch r.Method + " " + r.URL.Path {
-	case "GET /v1/files", "DELETE /v1/files", "POST /v1/files/mkdir", "POST /v1/files/rename":
-		return true
-	}
-	return false
-}
-
-// bounded reads the body of a JSON request whole within the read timeout and gives the write of its
-// response the write timeout. The operation itself has no deadline.
-func (h *Handler) bounded(next http.Handler) http.Handler {
+// deadlines starts the read deadline of the request and gives the write of its response the write
+// timeout. It comes before everything that answers, so an unread body does not hold a connection.
+// A route that transfers a file has to lift them.
+func (h *Handler) deadlines(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !jsonRoute(r) {
-			next.ServeHTTP(w, r)
-			return
-		}
 		conn := http.NewResponseController(w)
+		// A writer of no connection, as in a test, has no deadline.
+		_ = conn.SetReadDeadline(time.Now().Add(h.readTimeout))
 		out := &deadlineWriter{ResponseWriter: w, conn: conn, timeout: h.writeTimeout}
 		defer out.finish()
+		next.ServeHTTP(out, r)
+	})
+}
+
+// buffered reads the body of a request whole and clears the read deadline, so the operation has no
+// deadline: one that passes during it would end the context of the request.
+func (h *Handler) buffered(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.ContentLength != 0 {
-			body, err := h.readBody(w, r, conn)
+			body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
 			if err != nil {
-				problem.Write(out, r, errcode.NewSystem(volume.FileErrorDomain, errcode.Read, errcode.InvalidInput).
+				problem.Write(w, r, errcode.NewSystem(volume.FileErrorDomain, errcode.Read, errcode.InvalidInput).
 					WithMsg("the request body could not be read").Wrap(err))
 				return
 			}
 			r.Body = io.NopCloser(bytes.NewReader(body))
 		}
-		next.ServeHTTP(out, r)
+		_ = http.NewResponseController(w).SetReadDeadline(time.Time{})
+		next.ServeHTTP(w, r)
 	})
-}
-
-// readBody reads the body within the read timeout. The deadline is cleared after it, since one that
-// passes during the operation would end the context of the request.
-func (h *Handler) readBody(w http.ResponseWriter, r *http.Request, conn *http.ResponseController) ([]byte, error) {
-	// A writer of no connection, as in a test, has no deadline.
-	_ = conn.SetReadDeadline(time.Now().Add(h.readTimeout))
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
-	if err != nil {
-		return nil, err
-	}
-	_ = conn.SetReadDeadline(time.Time{})
-	return body, nil
 }
 
 // deadlineWriter sets the write deadline at the first write of the response.

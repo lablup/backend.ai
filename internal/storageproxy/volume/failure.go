@@ -1,6 +1,7 @@
 package volume
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -115,6 +116,9 @@ func isNoSpace(err error) bool {
 func isLinkRefused(err error) bool {
 	return isNotSupported(err) || errors.Is(err, syscall.EOPNOTSUPP) || errors.Is(err, syscall.EMLINK) || errors.Is(err, syscall.EPERM)
 }
+
+// isCanceled reports whether err says that the context of the request was cancelled.
+func isCanceled(err error) bool { return errors.Is(err, context.Canceled) }
 
 // isInterrupted reports whether err says that a signal interrupted a system call.
 func isInterrupted(err error) bool { return errors.Is(err, syscall.EINTR) }

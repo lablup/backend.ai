@@ -13,8 +13,8 @@
 // the files refuses is 403 with a message that starts with `permission_denied`, and no permission
 // is changed.
 //
-// A JSON request has a deadline for reading its body and one for writing its response, and none for
-// the operation or the server, since a route that transfers a file takes as long as the file.
+// A request has a deadline for reading its body and one for writing its response, and none for
+// the operation or the server, since a route that transfers a file takes as long as the file and lifts the two deadlines.
 //
 // Every response has `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox` and
 // `Referrer-Policy: no-referrer`. A request from an allowed origin gets the CORS headers, and a

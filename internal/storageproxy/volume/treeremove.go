@@ -170,13 +170,16 @@ func (r *removal) step(ctx context.Context) error {
 	if len(names) == 0 {
 		return r.pop(ctx)
 	}
-	f.stalls = 0
 	for _, name := range names {
 		if err := ctx.Err(); err != nil {
 			return fileError(errcode.Purge, err)
 		}
-		if err := removeFile(f, name); err != nil {
+		progressed, err := removeFile(f, name)
+		if err != nil {
 			return fileError(errcode.Purge, err)
+		}
+		if progressed {
+			f.stalls = 0
 		}
 	}
 	return nil
@@ -197,20 +200,24 @@ func readBatch(dir *os.File) ([]string, error) {
 	return names, nil
 }
 
-// removeFile removes the entry name of the frame if it is not a directory, else records it.
-func removeFile(f *frame, name string) error {
+// removeFile removes the entry name of the frame if it is not a directory, else records it. It
+// reports false for an entry that is gone.
+func removeFile(f *frame, name string) (bool, error) {
 	st, err := statAt(f.dir, name)
 	if err == nil {
 		if isDirStat(st) {
 			f.subdirs = append(f.subdirs, name)
-			return nil
+			return true, nil
 		}
-		err = unix.Unlinkat(int(f.dir.Fd()), name, 0)
+		err = unlinkAt(f.dir, name)
 	}
-	if err != nil && !isNotExist(err) {
-		return err
+	if err != nil {
+		if isNotExist(err) {
+			return false, nil
+		}
+		return false, err
 	}
-	return nil
+	return true, nil
 }
 
 // pop removes the deepest directory, which read as empty. One that got an entry since stays and is

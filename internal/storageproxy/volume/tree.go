@@ -61,6 +61,10 @@ type Tree struct {
 	maxOpen int
 	// exclusive renames an entry unless the new one exists. Tests replace it.
 	exclusive func(from, to entryRef) error
+	// unlinkSource and statSource remove and read the old name of a file renamed by a link. Tests
+	// replace them.
+	unlinkSource func(dir *os.File, name string) error
+	statSource   func(dir *os.File, name string) (unix.Stat_t, error)
 	// onStep is called by a deletion before each step with the depth it is at and the number of
 	// directories it holds open. Tests set it.
 	onStep func(depth, open int)
@@ -111,6 +115,10 @@ func statAt(dir *os.File, name string) (unix.Stat_t, error) {
 	return st, err
 }
 
+func unlinkAt(dir *os.File, name string) error {
+	return unix.Unlinkat(int(dir.Fd()), name, 0)
+}
+
 func isDirStat(st unix.Stat_t) bool { return uint32(st.Mode)&unix.S_IFMT == unix.S_IFDIR }
 
 // OpenTree opens the vfolder `<kind>/<scope id>/<vfolder id>` of a volume. A quota scope may be a
@@ -135,7 +143,10 @@ func OpenTree(s TreeSpec) (*Tree, error) {
 	if maxOpen <= 0 {
 		maxOpen = defaultMaxOpenDirs
 	}
-	return &Tree{root: cur, gid: s.DataGID, maxOpen: maxOpen, exclusive: renameExclusive}, nil
+	return &Tree{
+		root: cur, gid: s.DataGID, maxOpen: maxOpen,
+		exclusive: renameExclusive, unlinkSource: unlinkAt, statSource: statAt,
+	}, nil
 }
 
 // Close releases the vfolder root.
@@ -152,6 +163,9 @@ func conflict(op errcode.Operation, msg string) *errcode.Error {
 // fileError is the error of a file system call that failed.
 func fileError(op errcode.Operation, err error) error {
 	switch {
+	case isCanceled(err):
+		// The client is gone or the server stops: not a failure of the server, so not a 5xx.
+		return conflict(op, "the request was cancelled before the operation ended").Wrap(err)
 	case isNotExist(err):
 		return errcode.NewSystem(FileErrorDomain, op, errcode.NotFound).WithMsg("the path does not exist").Wrap(err)
 	case isNotDirectory(err):
@@ -386,7 +400,7 @@ func (t *Tree) Rename(from, to string) error {
 	b := entryRef{fd: int(dst.dir.Fd()), name: dst.name}
 	err = t.exclusive(a, b)
 	if err != nil && isNotSupported(err) {
-		err = renameWithoutFlag(src, dst)
+		err = t.renameWithoutFlag(src, dst)
 	}
 	switch {
 	case err == nil:
@@ -400,10 +414,12 @@ func (t *Tree) Rename(from, to string) error {
 }
 
 // renameWithoutFlag renames where the file system has no rename that replaces nothing, as NFS. A
-// regular file is linked to the new name, which fails when it exists, and then unlinked. A
+// regular file is linked to the new name, which fails when it exists, and then unlinked. When the
+// unlink fails, the new name is removed only if the old one still names the file: a server may
+// have removed it and answered with an error, and the new name is then all there is. A
 // directory, another kind of entry and a file that cannot be linked are checked and then renamed,
 // which replaces what is made at the new path in between.
-func renameWithoutFlag(src, dst location) error {
+func (t *Tree) renameWithoutFlag(src, dst location) error {
 	a, b := int(src.dir.Fd()), int(dst.dir.Fd())
 	st, err := statAt(src.dir, src.name)
 	if err != nil {
@@ -412,11 +428,14 @@ func renameWithoutFlag(src, dst location) error {
 	if uint32(st.Mode)&unix.S_IFMT == unix.S_IFREG {
 		err := unix.Linkat(a, src.name, b, dst.name, 0)
 		if err == nil {
-			if err := unix.Unlinkat(a, src.name, 0); err != nil {
-				_ = unix.Unlinkat(b, dst.name, 0)
-				return err
+			err := t.unlinkSource(src.dir, src.name)
+			if err == nil || isNotExist(err) {
+				return nil
 			}
-			return nil
+			if now, serr := t.statSource(src.dir, src.name); serr == nil && now.Dev == st.Dev && now.Ino == st.Ino {
+				_ = unix.Unlinkat(b, dst.name, 0)
+			}
+			return err
 		}
 		if !isLinkRefused(err) {
 			return err

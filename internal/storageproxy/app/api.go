@@ -173,10 +173,13 @@ func (a *API) Serve(ctx context.Context, ln Listeners) error {
 	}
 	for _, s := range []serving{
 		{name: "storage-proxy-api", handler: a.Handler(), ln: ln.Worker},
-		{name: "storage-proxy-client-api", handler: a.ClientHandler(), ln: ln.Client, idle: a.clientIdle},
+		{name: "storage-proxy-client-api", handler: a.ClientHandler(), ln: ln.Client, idle: a.clientIdle, cancelOnStop: true},
 	} {
 		// No ReadTimeout or WriteTimeout: a transfer takes as long as its file.
 		srv := &http.Server{Handler: s.handler, ReadHeaderTimeout: a.readHeader, IdleTimeout: s.idle}
+		if s.cancelOnStop {
+			srv.BaseContext = func(net.Listener) context.Context { return group }
+		}
 		g.Go(serveRoutine{name: s.name, srv: srv, ln: s.ln})
 		g.Go(shutdownRoutine{name: s.name, srv: srv, timeout: a.shutdownTimeout})
 	}
@@ -188,8 +191,12 @@ type serving struct {
 	name    string
 	handler http.Handler
 	ln      net.Listener
-	// idle is the IdleTimeout of the server. Zero leaves it to ReadHeaderTimeout.
+	// idle is the IdleTimeout of the server. Zero means a connection waits with no limit, since the
+	// server has no ReadTimeout.
 	idle time.Duration
+	// cancelOnStop ends the context of an open request when the stop begins, so a long deletion
+	// does not outlast the shutdown.
+	cancelOnStop bool
 }
 
 // RefreshHeartbeats reads the heartbeat file of every volume once. Serve does it on a timer.
