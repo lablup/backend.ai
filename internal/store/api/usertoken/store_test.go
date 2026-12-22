@@ -169,6 +169,45 @@ func TestIssueRefusesAnUnknownOrInactiveUserAndABadInput(t *testing.T) {
 	}
 }
 
+func TestIssueOfAUserDeletedByAnotherTransactionIsNotFound(t *testing.T) {
+	pool := dbtest.New(t)
+	s := newStore(t, pool)
+	insertUser(t, pool, "ut-deleting")
+	tx, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	if _, err := tx.Exec(t.Context(), `DELETE FROM users WHERE email = 'ut-deleting@example.com'`); err != nil {
+		t.Fatal(err)
+	}
+
+	in := usertoken.IssueInput{Email: "ut-deleting@example.com", Name: "x", Kind: usertoken.KindPersonal, Lifetime: time.Hour}
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.Issue(t.Context(), in, time.Now())
+		done <- err
+	}()
+	// Issue waits for the row lock of the delete.
+	for waiting := 0; waiting == 0; {
+		if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case err := <-done:
+			t.Fatalf("Issue = %v before the delete committed, want it to wait for the lock", err)
+		default:
+		}
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; !errors.Is(err, errcode.NotFound) {
+		t.Fatalf("Issue = %v, want NotFound", err)
+	}
+}
+
 func TestIssueRefusesTheNameOfAnActiveToken(t *testing.T) {
 	pool := dbtest.New(t)
 	s := newStore(t, pool)

@@ -126,6 +126,27 @@ func (q *Queries) ListUserTokenOwners(ctx context.Context, db DBTX, ids []uuid.U
 	return items, nil
 }
 
+const lockUserByEmail = `-- name: LockUserByEmail :one
+SELECT id, is_active AND state = 'ready' AS user_active
+FROM users
+WHERE email = $1
+FOR NO KEY UPDATE
+`
+
+type LockUserByEmailRow struct {
+	ID         entity.UserID
+	UserActive pgtype.Bool
+}
+
+// NO KEY UPDATE blocks a delete and a change of the user, and does not block the foreign key
+// checks of the rows that refer to the user.
+func (q *Queries) LockUserByEmail(ctx context.Context, db DBTX, email string) (LockUserByEmailRow, error) {
+	row := db.QueryRow(ctx, lockUserByEmail, email)
+	var i LockUserByEmailRow
+	err := row.Scan(&i.ID, &i.UserActive)
+	return i, err
+}
+
 const lockUserToken = `-- name: LockUserToken :one
 SELECT id, user_id, kind, name, expires_at, last_used_at, revoked_at, created_at
 FROM user_tokens
@@ -158,37 +179,6 @@ func (q *Queries) LockUserToken(ctx context.Context, db DBTX, id uuid.UUID) (Loc
 		&i.CreatedAt,
 	)
 	return i, err
-}
-
-const lookupUserByEmail = `-- name: LookupUserByEmail :many
-SELECT id, is_active AND state = 'ready' AS user_active
-FROM users
-WHERE email = $1
-`
-
-type LookupUserByEmailRow struct {
-	ID         entity.UserID
-	UserActive pgtype.Bool
-}
-
-func (q *Queries) LookupUserByEmail(ctx context.Context, db DBTX, email string) ([]LookupUserByEmailRow, error) {
-	rows, err := db.Query(ctx, lookupUserByEmail, email)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []LookupUserByEmailRow{}
-	for rows.Next() {
-		var i LookupUserByEmailRow
-		if err := rows.Scan(&i.ID, &i.UserActive); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const lookupUserTokenCredential = `-- name: LookupUserTokenCredential :many
