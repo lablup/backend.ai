@@ -58,6 +58,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 | `store/api/pipeline` `ReadStream`, `store/api/search` `GlobalStream`, `ScopedStream`, `standard.GlobalExport` | search 의 CSV export. 같은 search 의 gate, 개수와 page 없는 순회(search 와 같은 `checktx.Reached` 표시 아래에서 statement 를 만든다), row 를 보내고 flush 한 뒤 audit 항목 하나(read 가 남기는 유일한 audit 항목)(commit 과 audit 항목만 시간 상한과 무관하게 실행)(`internal/KNOWLEDGE.md`) | `store/api/<entity>` |
 | `store/api/rbac`, `audit`, `writepos` | gate, audit 기록, write position | `pipeline` |
 | `store/api/entityext` | entity extension 의 활성 상태, 그 NOTIFY 와 다시 읽기 | `manager/app` |
+| `store/api/datasource`, `store/worker/datasource` | 기본 data source(`data_sources`)의 생성과 읽기. data source 는 권한 타입이 없어 gate, audit 없이 pool 에서 sqlc 쿼리를 실행한다 | `manager/app`, `worker/app` |
 | `store/worker/<entity>` | worker store | `worker/app` |
 | `store/worker/lease`, `listen`, `history` | worker 가 같이 쓰는 lease, 깨우기 알림 수신, 실패 기록. `listen` 의 `Options.Validate` 는 `New` 와 같은 검사이고 `worker/app` 이 설정을 검사할 때 사용한다 | `worker/app` |
 | `store/common/row` | 생성과 purge 문장 (graph 포함) | 두 서버 |
