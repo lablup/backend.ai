@@ -2,6 +2,7 @@ package deploymentapi
 
 import (
 	"context"
+	"encoding/json"
 	"math"
 	"net/http"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/capability"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/session"
@@ -28,6 +30,16 @@ type Ops interface {
 	Tokens
 	Rules
 	Groups
+	Models
+}
+
+// Models creates and reads model deployments and their model revisions.
+type Models interface {
+	CreateModel(ctx context.Context, in deployment.CreateInput) (deployment.ModelDeployment, error)
+	GetModel(ctx context.Context, id modeldeployment.ModelDeploymentID) (deployment.ModelDeployment, error)
+	BulkGetModel(ctx context.Context, ids []modeldeployment.ModelDeploymentID) (query.Partial[modeldeployment.ModelDeploymentID, deployment.ModelDeployment], error)
+	SearchModelRevisions(ctx context.Context, id modeldeployment.ModelDeploymentID, page query.Page) (query.Result[deployment.ModelRevision], error)
+	BulkGetModelRevision(ctx context.Context, ids []deployment.ModelRevisionID) (query.Partial[deployment.ModelRevisionID, deployment.ModelRevision], error)
 }
 
 // Creator creates a deployment and changes its target revision.
@@ -129,4 +141,37 @@ func Int32[T ~int | ~int32 | ~int64](op errcode.Operation, field string, v T) (i
 		return 0, InvalidInput(op, field+" is out of range")
 	}
 	return int32(v), nil
+}
+
+// Int32Ptr is Int32 of a value a request may leave out.
+func Int32Ptr(op errcode.Operation, field string, v *int) (*int32, error) {
+	if v == nil {
+		return nil, nil
+	}
+	n, err := Int32(op, field, *v)
+	if err != nil {
+		return nil, err
+	}
+	return &n, nil
+}
+
+// RawJSON encodes a JSON value of a request; nil for none.
+func RawJSON[T any](op errcode.Operation, field string, v *T) (json.RawMessage, error) {
+	if v == nil {
+		return nil, nil
+	}
+	raw, err := json.Marshal(*v)
+	if err != nil {
+		return nil, InvalidInput(op, field+" is not JSON")
+	}
+	return raw, nil
+}
+
+// MountPermission is the mount permission of the name a request gives.
+func MountPermission(op errcode.Operation, name string) (*string, error) {
+	p, ok := deployment.MountPermissionOf(name)
+	if !ok {
+		return nil, InvalidInput(op, "the mount permission is read_only or read_write")
+	}
+	return &p, nil
 }

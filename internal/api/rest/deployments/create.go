@@ -25,13 +25,13 @@ func (h *Handler) CreateDeployment(ctx context.Context, req gen.CreateDeployment
 		in.Tags = *b.Tags
 	}
 	var err error
-	if in.RoutePort, err = int32Ptr(errcode.Create, "route_port", b.RoutePort); err != nil {
+	if in.RoutePort, err = deploymentapi.Int32Ptr(errcode.Create, "route_port", b.RoutePort); err != nil {
 		return nil, err
 	}
-	if in.ReplicaCount, err = int32Ptr(errcode.Create, "replica_count", b.ReplicaCount); err != nil {
+	if in.ReplicaCount, err = deploymentapi.Int32Ptr(errcode.Create, "replica_count", b.ReplicaCount); err != nil {
 		return nil, err
 	}
-	if in.RevisionHistoryLimit, err = int32Ptr(errcode.Create, "revision_history_limit", b.RevisionHistoryLimit); err != nil {
+	if in.RevisionHistoryLimit, err = deploymentapi.Int32Ptr(errcode.Create, "revision_history_limit", b.RevisionHistoryLimit); err != nil {
 		return nil, err
 	}
 	if b.StrategySettings != nil {
@@ -66,17 +66,6 @@ func (h *Handler) ActivateDeploymentRevision(ctx context.Context, req gen.Activa
 		return nil, err
 	}
 	return gen.ActivateDeploymentRevision202JSONResponse(response(d)), nil
-}
-
-func int32Ptr(op errcode.Operation, field string, v *int) (*int32, error) {
-	if v == nil {
-		return nil, nil
-	}
-	n, err := deploymentapi.Int32(op, field, *v)
-	if err != nil {
-		return nil, err
-	}
-	return &n, nil
 }
 
 // rawJSON encodes a JSON value of a request.
@@ -116,7 +105,7 @@ func revisionInput(op errcode.Operation, b gen.InitialDeploymentRevisionInput) (
 		}
 		in.ClusterMode = &m
 	}
-	if in.ClusterSize, err = int32Ptr(op, "cluster_size", b.ClusterSize); err != nil {
+	if in.ClusterSize, err = deploymentapi.Int32Ptr(op, "cluster_size", b.ClusterSize); err != nil {
 		return in, err
 	}
 	if b.TerminationGracePeriod != nil {
@@ -150,7 +139,7 @@ func revisionInput(op errcode.Operation, b gen.InitialDeploymentRevisionInput) (
 			VFolderID: entity.NewID[entity.VFolderKind](m.VfolderId), Destination: m.MountDestination, Subpath: m.Subpath, DefinitionPath: m.DefinitionPath,
 		}
 		if m.Permission != nil {
-			if mount.Permission, err = mountPermission(op, string(*m.Permission)); err != nil {
+			if mount.Permission, err = deploymentapi.MountPermission(op, string(*m.Permission)); err != nil {
 				return in, err
 			}
 		}
@@ -163,7 +152,7 @@ func revisionInput(op errcode.Operation, b gen.InitialDeploymentRevisionInput) (
 		for _, x := range *b.Mounts {
 			mi := deployment.MountInput{VFolderID: entity.NewID[entity.VFolderKind](x.VfolderId), Destination: x.MountDestination, Subpath: x.Subpath}
 			if x.MountPermission != nil {
-				if mi.Permission, err = mountPermission(op, string(*x.MountPermission)); err != nil {
+				if mi.Permission, err = deploymentapi.MountPermission(op, string(*x.MountPermission)); err != nil {
 					return in, err
 				}
 			}
@@ -200,20 +189,12 @@ func setServing(op errcode.Operation, b gen.InitialDeploymentRevisionInput, in *
 		return err
 	}
 	check := deployment.HealthCheckInput{Port: port, Path: h.Path, Interval: h.Interval, InitialDelay: h.InitialDelay, MaxWaitTime: h.MaxWaitTime}
-	if check.MaxRetries, err = int32Ptr(op, "max_retries", h.MaxRetries); err != nil {
+	if check.MaxRetries, err = deploymentapi.Int32Ptr(op, "max_retries", h.MaxRetries); err != nil {
 		return err
 	}
-	if check.ExpectedStatusCode, err = int32Ptr(op, "expected_status_code", h.ExpectedStatusCode); err != nil {
+	if check.ExpectedStatusCode, err = deploymentapi.Int32Ptr(op, "expected_status_code", h.ExpectedStatusCode); err != nil {
 		return err
 	}
 	in.HealthCheck = &check
 	return nil
-}
-
-func mountPermission(op errcode.Operation, name string) (*string, error) {
-	p, ok := deployment.MountPermissionOf(name)
-	if !ok {
-		return nil, deploymentapi.InvalidInput(op, "the mount permission is read_only or read_write")
-	}
-	return &p, nil
 }

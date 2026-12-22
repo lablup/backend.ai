@@ -69,7 +69,7 @@ func (w createWrite) References() []rbac.Requirement {
 }
 
 func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (deployment.Deployment, error) {
-	return row.Create(ctx, w.s.std.Graph, tx, createSpec(w))
+	return row.Create(ctx, w.s.std.Graph, tx, createSpec{s: w.s, in: w.in, user: w.user})
 }
 
 func (createWrite) AuditTargets(d deployment.Deployment) []entity.RuntimeID {
@@ -82,6 +82,8 @@ type createSpec struct {
 	s    *Store
 	in   deployment.CreateInput
 	user entity.UserID
+	// owned is set for the deployment a model deployment owns, nil for a general one.
+	owned *ownedRevision
 }
 
 func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (deployment.Deployment, error) {
@@ -115,9 +117,12 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (deployment.Deploymen
 	if err != nil {
 		return deployment.Deployment{}, err
 	}
-	first := deployment.RevisionPorts{Ports: in.Revision.Ports, NamesModel: rv.variant != nil}
-	if err := deployment.CheckRouteRequest(op, deployment.RouteSettings{OpenToPublic: p.OpenToPublic, Port: in.RoutePort}, []deployment.RevisionPorts{first}); err != nil {
-		return deployment.Deployment{}, err
+	route := deployment.RouteSettings{OpenToPublic: p.OpenToPublic, Port: in.RoutePort}
+	if c.owned == nil {
+		first := deployment.RevisionPorts{Ports: in.Revision.Ports, NamesModel: rv.variant != nil}
+		if err := deployment.CheckRouteRequest(op, route, []deployment.RevisionPorts{first}); err != nil {
+			return deployment.Deployment{}, err
+		}
 	}
 	id, err := s.q.CreateDeployment(ctx, tx, p)
 	if err != nil {
@@ -131,9 +136,22 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (deployment.Deploymen
 	if err != nil {
 		return deployment.Deployment{}, db.TranslateError(err, typ, op)
 	}
-	rev, err := s.insertRevision(ctx, tx, op, newRevision{dep: id, group: in.ResourceGroupID, in: in.Revision, v: rv})
+	first := newRevision{dep: id, group: in.ResourceGroupID, in: in.Revision, v: rv}
+	if c.owned != nil {
+		// The served model name is the id of the deployment, so the revision is made here.
+		if first, err = s.serveModel(ctx, tx, op, first); err != nil {
+			return deployment.Deployment{}, err
+		}
+		if err := deployment.CheckRouteRequest(op, route, []deployment.RevisionPorts{{Ports: first.in.Ports}}); err != nil {
+			return deployment.Deployment{}, err
+		}
+	}
+	rev, err := s.insertRevision(ctx, tx, op, first)
 	if err != nil {
 		return deployment.Deployment{}, err
+	}
+	if c.owned != nil {
+		c.owned.values, c.owned.deploymentRevision = rv, rev
 	}
 	err = s.q.SetDeploymentGroupAndRevision(ctx, tx, sqlgen.SetDeploymentGroupAndRevisionParams{
 		ID: id, PrimaryReplicaGroupID: uuid.NullUUID{UUID: primary, Valid: true}, TargetRevisionID: uuid.NullUUID{UUID: rev, Valid: true},
@@ -206,8 +224,16 @@ func (c createSpec) params(domain entity.DomainID, rv revisionValues) (sqlgen.Cr
 	return sqlgen.CreateDeploymentParams{
 		Name: in.Name, DomainID: domain, ProjectID: in.ProjectID, ResourceGroupID: in.ResourceGroupID, CreatorID: &user,
 		OwnerID: c.user, Tags: tags, ReplicaCount: count, OpenToPublic: open, RoutePort: routePort, Strategy: strategy,
-		StrategySettings: json.RawMessage(settings), RevisionHistoryLimit: limit,
+		StrategySettings: json.RawMessage(settings), RevisionHistoryLimit: limit, ManagedBy: c.managedBy(),
 	}, nil
+}
+
+// managedBy names the entity that owns the deployment.
+func (c createSpec) managedBy() pgtype.Text {
+	if c.owned == nil {
+		return pgtype.Text{}
+	}
+	return pgtype.Text{String: string(deployment.ManagerModelDeployment), Valid: true}
 }
 
 func (c createSpec) Record(ctx context.Context, tx pgx.Tx, d deployment.Deployment) error {
