@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/datasourceplugin"
+	"github.com/lablup/backend.ai/internal/datasourceplugin/datasourceplugintest"
 	datasourceprometheus "github.com/lablup/backend.ai/internal/datasourceplugin/prometheus"
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/datasource"
@@ -59,7 +60,7 @@ func storeWith(t *testing.T, pool *pgxpool.Pool, secrets *secret.Pool) *datasour
 		t.Fatal(err)
 	}
 	env := pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons)}
-	s, err := datasourcestore.New(env, secrets)
+	s, err := datasourcestore.New(env, secrets, datasourceplugintest.Kinds(t))
 	if err != nil {
 		t.Fatal(err)
 	}
