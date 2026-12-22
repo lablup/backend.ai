@@ -28,6 +28,8 @@ models:
     model: github.com/99designs/gqlgen/graphql.Any
   Agent:
     fields:
+      dataSources:
+        resolver: true
       resources:
         resolver: true
       resourceGroup:
@@ -289,6 +291,16 @@ models:
   KernelGroupVFolderMount:
     fields:
       vfolder:
+        resolver: true
+  DataSource:
+    fields:
+      agents:
+        resolver: true
+  DataSourceAgent:
+    fields:
+      dataSource:
+        resolver: true
+      agent:
         resolver: true
   LoginClientType:
     fields:

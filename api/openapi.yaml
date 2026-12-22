@@ -1096,6 +1096,54 @@ components:
         - key
         - value_source
       type: object
+    AdminDataSourceAgentFilter:
+      allOf:
+        - $ref: '#/components/schemas/DataSourceAgentFilter'
+        - properties:
+            AND:
+              description: All of these conditions apply. At least one condition.
+              items:
+                $ref: '#/components/schemas/AdminDataSourceAgentFilter'
+              minItems: 1
+              type: array
+            NOT:
+              description: None of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/AdminDataSourceAgentFilter'
+              minItems: 1
+              type: array
+            OR:
+              description: At least one of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/AdminDataSourceAgentFilter'
+              minItems: 1
+              type: array
+          type: object
+      description: 'Filter for the top-level search of the relations: the fields of DataSourceAgentFilter and AND, OR, NOT.'
+    AdminDataSourceFilter:
+      allOf:
+        - $ref: '#/components/schemas/DataSourceFilter'
+        - properties:
+            AND:
+              description: All of these conditions apply. At least one condition.
+              items:
+                $ref: '#/components/schemas/AdminDataSourceFilter'
+              minItems: 1
+              type: array
+            NOT:
+              description: None of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/AdminDataSourceFilter'
+              minItems: 1
+              type: array
+            OR:
+              description: At least one of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/AdminDataSourceFilter'
+              minItems: 1
+              type: array
+          type: object
+      description: 'Filter for the top-level data source search: the fields of DataSourceFilter and AND, OR, NOT.'
     AdminDeploymentFilter:
       allOf:
         - $ref: '#/components/schemas/DeploymentFilter'
@@ -2578,6 +2626,28 @@ components:
               type: array
           type: object
       description: The filter, the order and the page of the container registry namespace search. The page arguments are those of PageInput.
+    AdminSearchDataSourceAgentsInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/AdminDataSourceAgentFilter'
+          type: object
+      description: The filter and the page of the search of the relations. The order is the agent id, then the signal.
+    AdminSearchDataSourcesInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/AdminDataSourceFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+              items:
+                $ref: '#/components/schemas/DataSourceOrderBy'
+              minItems: 1
+              type: array
+          type: object
+      description: The filter, the order and the page of the data source search.
     AdminSearchDeploymentRevisionPresetsInput:
       allOf:
         - $ref: '#/components/schemas/PageInput'
@@ -8380,6 +8450,36 @@ components:
         - type
         - secret
       type: object
+    CreateDataSourceInput:
+      description: Input for creating a data source.
+      properties:
+        config:
+          $ref: '#/components/schemas/JSON'
+          description: The settings of the plugin that are not secret.
+        is_default:
+          description: Whether it is the default data source of its signal. A signal that has one answers a conflict. Left out is false.
+          type: boolean
+        kind:
+          description: Name of a registered data source plugin of the signal.
+          maxLength: 64
+          minLength: 1
+          type: string
+        name:
+          description: Name, 1 to 64 characters, unique. A taken name answers a conflict.
+          maxLength: 64
+          minLength: 1
+          type: string
+        secret:
+          $ref: '#/components/schemas/JSON'
+          description: The secret values of the plugin. It is stored encrypted and never returned.
+        signal:
+          $ref: '#/components/schemas/DataSourceSignal'
+      required:
+        - name
+        - signal
+        - kind
+        - config
+      type: object
     CreateDeploymentAccessTokenInput:
       description: Input for creating an access token.
       properties:
@@ -10205,6 +10305,197 @@ components:
           type: array
       required:
         - items
+      type: object
+    DataSource:
+      description: A store of metrics or logs registered in the database. A superadmin manages it and a superadmin or a monitor reads it.
+      properties:
+        config:
+          $ref: '#/components/schemas/JSON'
+          description: The settings of the plugin that are not secret.
+        created_at:
+          description: Time the data source was created.
+          format: date-time
+          type: string
+        has_secret:
+          description: Whether a secret is set. The secret itself is never returned.
+          type: boolean
+        id:
+          description: UUID of the data source.
+          format: uuid
+          type: string
+        is_default:
+          description: Whether it is the default data source of its signal. A signal has one at most.
+          type: boolean
+        kind:
+          description: Name of the data source plugin that reads it. It does not change.
+          type: string
+        name:
+          description: Name, 1 to 64 characters, unique.
+          type: string
+        signal:
+          $ref: '#/components/schemas/DataSourceSignal'
+        updated_at:
+          description: Time the data source was last updated.
+          format: date-time
+          type: string
+      required:
+        - id
+        - name
+        - signal
+        - kind
+        - config
+        - has_secret
+        - is_default
+        - created_at
+        - updated_at
+      type: object
+    DataSourceAgent:
+      description: The data source an agent sends a signal to. An agent with none for a signal uses the default data source of it.
+      properties:
+        agent_id:
+          description: UUID of the agent.
+          format: uuid
+          type: string
+        data_source_id:
+          description: UUID of the data source.
+          format: uuid
+          type: string
+        signal:
+          $ref: '#/components/schemas/DataSourceSignal'
+      required:
+        - data_source_id
+        - agent_id
+        - signal
+      type: object
+    DataSourceAgentFailure:
+      description: One pair a partial bulk link or unlink did not process.
+      properties:
+        agent_id:
+          description: UUID of the agent of the pair.
+          format: uuid
+          type: string
+        data_source_id:
+          description: UUID of the data source of the pair.
+          format: uuid
+          type: string
+        message:
+          description: Reason the pair failed.
+          type: string
+      required:
+        - data_source_id
+        - agent_id
+        - message
+      type: object
+    DataSourceAgentFilter:
+      description: Filter on the fields of a data source relation of an agent. The conditions that are set apply together.
+      properties:
+        agent_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        data_source_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        signal:
+          $ref: '#/components/schemas/DataSourceSignalEnumFilter'
+      type: object
+    DataSourceAgentPage:
+      description: One page of the data source relations of agents.
+      properties:
+        items:
+          description: The rows of the page.
+          items:
+            $ref: '#/components/schemas/DataSourceAgent'
+          type: array
+        total_count:
+          description: Number of rows that match the filter, not only those of the page.
+          type: integer
+      required:
+        - items
+        - total_count
+      type: object
+    DataSourceAgentPairInput:
+      description: One data source and one agent, the two ends of a relation.
+      properties:
+        agent_id:
+          description: UUID of the agent.
+          format: uuid
+          type: string
+        data_source_id:
+          description: UUID of the data source.
+          format: uuid
+          type: string
+      required:
+        - data_source_id
+        - agent_id
+      type: object
+    DataSourceFilter:
+      description: Filter on the fields of a data source. The conditions that are set apply together.
+      properties:
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        is_default:
+          type: boolean
+        kind:
+          $ref: '#/components/schemas/StringFilter'
+        name:
+          $ref: '#/components/schemas/StringFilter'
+        signal:
+          $ref: '#/components/schemas/DataSourceSignalEnumFilter'
+        updated_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+      type: object
+    DataSourceOrderBy:
+      description: Order of the data source search. Set exactly one field. In a list of these, the list order is the priority.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+        name:
+          $ref: '#/components/schemas/OrderDirection'
+        updated_at:
+          $ref: '#/components/schemas/OrderDirection'
+      type: object
+    DataSourcePage:
+      description: One page of data sources.
+      properties:
+        items:
+          description: The rows of the page.
+          items:
+            $ref: '#/components/schemas/DataSource'
+          type: array
+        total_count:
+          description: Number of rows that match the filter, not only those of the page.
+          type: integer
+      required:
+        - items
+        - total_count
+      type: object
+    DataSourceSignal:
+      description: 'What a data source stores: metric or log.'
+      enum:
+        - metric
+        - log
+      type: string
+    DataSourceSignalEnumFilter:
+      description: 'Filter for DataSourceSignal: equals, in, not_equals and not_in. The operators that are set apply together.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/DataSourceSignal'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/DataSourceSignal'
+          minItems: 1
+          type: array
+        not_equals:
+          $ref: '#/components/schemas/DataSourceSignal'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/DataSourceSignal'
+          minItems: 1
+          type: array
       type: object
     Date:
       description: Date (isoformat, 2026-01-31).
@@ -18119,6 +18410,36 @@ components:
         - id
         - input
       type: object
+    PartialBulkLinkDataSourceAgentInput:
+      description: Input for linking several data sources and agents, each pair answered for separately.
+      properties:
+        items:
+          description: The pairs. At least one and at most 100, and a pair at most once.
+          items:
+            $ref: '#/components/schemas/DataSourceAgentPairInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+      required:
+        - items
+      type: object
+    PartialBulkLinkDataSourceAgentPayload:
+      description: Result of a partial bulk link. A pair that could not be processed is in failed and is not an error of the request.
+      properties:
+        failed:
+          description: The pairs not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/DataSourceAgentFailure'
+          type: array
+        successes:
+          description: The relations this request linked.
+          items:
+            $ref: '#/components/schemas/DataSourceAgent'
+          type: array
+      required:
+        - successes
+        - failed
+      type: object
     PartialBulkLinkDeploymentAgentInput:
       description: Input for relating several deployments and agents, each pair answered for separately.
       properties:
@@ -19933,6 +20254,36 @@ components:
           type: array
       required:
         - ids
+      type: object
+    PartialBulkUnlinkDataSourceAgentInput:
+      description: Input for unlinking several data sources and agents, each pair answered for separately.
+      properties:
+        items:
+          description: The pairs. At least one and at most 100, and a pair at most once.
+          items:
+            $ref: '#/components/schemas/DataSourceAgentPairInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+      required:
+        - items
+      type: object
+    PartialBulkUnlinkDataSourceAgentPayload:
+      description: Result of a partial bulk unlink. A pair that could not be processed is in failed and is not an error of the request.
+      properties:
+        failed:
+          description: The pairs not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/DataSourceAgentFailure'
+          type: array
+        successes:
+          description: The relations this request removed.
+          items:
+            $ref: '#/components/schemas/UnlinkedDataSourceAgent'
+          type: array
+      required:
+        - successes
+        - failed
       type: object
     PartialBulkUnlinkDeploymentAgentInput:
       description: Input for unrelating several deployments and agents, each pair answered for separately.
@@ -32051,6 +32402,24 @@ components:
         - credential_id
         - container_registry_id
       type: object
+    UnlinkedDataSourceAgent:
+      description: A relation an unlink removed.
+      properties:
+        agent_id:
+          description: UUID of the agent.
+          format: uuid
+          type: string
+        data_source_id:
+          description: UUID of the data source.
+          format: uuid
+          type: string
+        signal:
+          $ref: '#/components/schemas/DataSourceSignal'
+      required:
+        - data_source_id
+        - agent_id
+        - signal
+      type: object
     UnlinkedDeploymentAgent:
       description: A relation an unlink removed.
       properties:
@@ -32516,6 +32885,26 @@ components:
         settings:
           $ref: '#/components/schemas/JSON'
           description: The public values of the kind. The object replaces the old one whole.
+      type: object
+    UpdateDataSourceInput:
+      description: Input for updating a data source. A field left out stays as it is. The signal and the kind do not change.
+      properties:
+        config:
+          $ref: '#/components/schemas/JSON'
+          description: New settings of the plugin. They replace the old ones.
+        is_default:
+          description: true moves the default of the signal to this data source, false leaves the signal with no default.
+          type: boolean
+        name:
+          description: New name, 1 to 64 characters, unique.
+          maxLength: 64
+          minLength: 1
+          type: string
+        secret:
+          allOf:
+            - $ref: '#/components/schemas/JSON'
+          description: 'The secret keys to change: a key left out stays and a key sent as null is removed. null removes the secret.'
+          nullable: true
       type: object
     UpdateDeploymentAutoScalingRuleInput:
       description: Input for updating an auto scaling rule. A field left out stays as it is and a field sent as `null` is cleared where the field allows it. The result needs at least one threshold.
@@ -41846,6 +42235,348 @@ paths:
       summary: List the credential kinds with the schema of their values. Every authenticated account may call it.
       tags:
         - credentials
+  /v2/data-sources:
+    post:
+      operationId: adminCreateDataSource
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDataSourceInput'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataSource'
+          description: The new data source.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The request conflicts with the state of the row.
+      summary: Create a data source (a superadmin).
+      tags:
+        - data-sources
+  /v2/data-sources/{data_source_id}:
+    get:
+      operationId: getDataSource
+      parameters:
+        - in: path
+          name: data_source_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataSource'
+          description: The data source.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such row.
+      summary: Get a data source.
+      tags:
+        - data-sources
+    patch:
+      operationId: updateDataSource
+      parameters:
+        - in: path
+          name: data_source_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateDataSourceInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataSource'
+          description: The updated data source.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such row.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The request conflicts with the state of the row.
+      summary: Update a data source. Only the fields sent are changed.
+      tags:
+        - data-sources
+  /v2/data-sources/{data_source_id}/purge:
+    post:
+      operationId: purgeDataSource
+      parameters:
+        - in: path
+          name: data_source_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataSource'
+          description: The data source as it was before the deletion.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such row.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The request conflicts with the state of the row.
+      summary: Delete a data source. The default data source and one agents are linked to answer a conflict.
+      tags:
+        - data-sources
+  /v2/data-sources/agents/link:
+    post:
+      operationId: linkDataSourceAgent
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DataSourceAgentPairInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataSourceAgent'
+          description: The relation.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such row.
+      summary: Link an agent to a data source. It replaces the data source the agent had for the signal.
+      tags:
+        - data-sources
+  /v2/data-sources/agents/partial-bulk-link:
+    post:
+      operationId: partialBulkLinkDataSourceAgent
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkLinkDataSourceAgentInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkLinkDataSourceAgentPayload'
+          description: The relations linked and the pairs that failed, each with the reason.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Link several pairs. Each pair is answered for separately.
+      tags:
+        - data-sources
+  /v2/data-sources/agents/partial-bulk-unlink:
+    post:
+      operationId: partialBulkUnlinkDataSourceAgent
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUnlinkDataSourceAgentInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkUnlinkDataSourceAgentPayload'
+          description: The relations removed and the pairs that failed, each with the reason.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Unlink several pairs. Each pair is answered for separately.
+      tags:
+        - data-sources
+  /v2/data-sources/agents/search:
+    post:
+      operationId: adminSearchDataSourceAgents
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchDataSourceAgentsInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataSourceAgentPage'
+          description: A page of relations.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+      summary: Search the data source relations of agents (a superadmin or a monitor). With no limit the page has 10 rows.
+      tags:
+        - data-sources
+  /v2/data-sources/agents/unlink:
+    post:
+      operationId: unlinkDataSourceAgent
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DataSourceAgentPairInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnlinkedDataSourceAgent'
+          description: The relation removed.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such row.
+      summary: Unlink an agent from a data source.
+      tags:
+        - data-sources
+  /v2/data-sources/search:
+    post:
+      operationId: adminSearchDataSources
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchDataSourcesInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataSourcePage'
+          description: A page of data sources.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+      summary: Search the data sources (a superadmin or a monitor). With no limit the page has 10 rows.
+      tags:
+        - data-sources
   /v2/deployment-access-tokens/{deployment_access_token_id}/purge:
     post:
       operationId: purgeDeploymentAccessToken
