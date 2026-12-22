@@ -659,6 +659,42 @@ func (q *Queries) ListDeploymentIDsOfScopedGroups(ctx context.Context, db DBTX, 
 	return items, nil
 }
 
+const listDomainIDsOfScopedGroups = `-- name: ListDomainIDsOfScopedGroups :many
+SELECT DISTINCT domain_id FROM domain_resource_group_relations WHERE resource_group_id IN (
+  SELECT resource_group_id FROM domain_resource_group_relations WHERE domain_id = ANY($1::uuid[])
+  UNION
+  SELECT resource_group_id FROM project_resource_group_relations WHERE project_id = ANY($2::uuid[])
+  UNION
+  SELECT resource_group_id FROM user_resource_group_relations WHERE user_id = ANY($3::uuid[])
+)
+`
+
+type ListDomainIDsOfScopedGroupsParams struct {
+	DomainIds  []uuid.UUID
+	ProjectIds []uuid.UUID
+	UserIds    []uuid.UUID
+}
+
+func (q *Queries) ListDomainIDsOfScopedGroups(ctx context.Context, db DBTX, arg ListDomainIDsOfScopedGroupsParams) ([]entity.DomainID, error) {
+	rows, err := db.Query(ctx, listDomainIDsOfScopedGroups, arg.DomainIds, arg.ProjectIds, arg.UserIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.DomainID{}
+	for rows.Next() {
+		var domain_id entity.DomainID
+		if err := rows.Scan(&domain_id); err != nil {
+			return nil, err
+		}
+		items = append(items, domain_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDomainsOfResourceGroups = `-- name: ListDomainsOfResourceGroups :many
 SELECT DISTINCT domain_id
 FROM domain_resource_group_relations
@@ -686,6 +722,42 @@ func (q *Queries) ListDomainsOfResourceGroups(ctx context.Context, db DBTX, arg 
 			return nil, err
 		}
 		items = append(items, domain_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectIDsOfScopedGroups = `-- name: ListProjectIDsOfScopedGroups :many
+SELECT DISTINCT project_id FROM project_resource_group_relations WHERE resource_group_id IN (
+  SELECT resource_group_id FROM domain_resource_group_relations WHERE domain_id = ANY($1::uuid[])
+  UNION
+  SELECT resource_group_id FROM project_resource_group_relations WHERE project_id = ANY($2::uuid[])
+  UNION
+  SELECT resource_group_id FROM user_resource_group_relations WHERE user_id = ANY($3::uuid[])
+)
+`
+
+type ListProjectIDsOfScopedGroupsParams struct {
+	DomainIds  []uuid.UUID
+	ProjectIds []uuid.UUID
+	UserIds    []uuid.UUID
+}
+
+func (q *Queries) ListProjectIDsOfScopedGroups(ctx context.Context, db DBTX, arg ListProjectIDsOfScopedGroupsParams) ([]entity.ProjectID, error) {
+	rows, err := db.Query(ctx, listProjectIDsOfScopedGroups, arg.DomainIds, arg.ProjectIds, arg.UserIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.ProjectID{}
+	for rows.Next() {
+		var project_id entity.ProjectID
+		if err := rows.Scan(&project_id); err != nil {
+			return nil, err
+		}
+		items = append(items, project_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -868,6 +940,42 @@ func (q *Queries) ListStorageVolumesOfResourceGroups(ctx context.Context, db DBT
 			return nil, err
 		}
 		items = append(items, storage_volume_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUserIDsOfScopedGroups = `-- name: ListUserIDsOfScopedGroups :many
+SELECT DISTINCT user_id FROM user_resource_group_relations WHERE resource_group_id IN (
+  SELECT resource_group_id FROM domain_resource_group_relations WHERE domain_id = ANY($1::uuid[])
+  UNION
+  SELECT resource_group_id FROM project_resource_group_relations WHERE project_id = ANY($2::uuid[])
+  UNION
+  SELECT resource_group_id FROM user_resource_group_relations WHERE user_id = ANY($3::uuid[])
+)
+`
+
+type ListUserIDsOfScopedGroupsParams struct {
+	DomainIds  []uuid.UUID
+	ProjectIds []uuid.UUID
+	UserIds    []uuid.UUID
+}
+
+func (q *Queries) ListUserIDsOfScopedGroups(ctx context.Context, db DBTX, arg ListUserIDsOfScopedGroupsParams) ([]entity.UserID, error) {
+	rows, err := db.Query(ctx, listUserIDsOfScopedGroups, arg.DomainIds, arg.ProjectIds, arg.UserIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.UserID{}
+	for rows.Next() {
+		var user_id entity.UserID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

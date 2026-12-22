@@ -281,3 +281,201 @@ func TestScopedSearchIgnoresTheSessionsTheUserMayNotRead(t *testing.T) {
 		t.Errorf("superadmin, sessions none b1 = %v, want all but %v", got, shared.ID)
 	}
 }
+
+// relationOf is the filter of one mode of the links of a kind: "some", "none" and "every" take
+// the filter on the scope id, "exists" takes exists.
+func relationOf[K resourcegroup.ScopeKind](mode string, id *query.UUIDFilter, exists bool) *query.Relation[resourcegroup.RelationFilter[K]] {
+	f := &resourcegroup.RelationFilter[K]{ScopeID: id}
+	switch mode {
+	case "some":
+		return &query.Relation[resourcegroup.RelationFilter[K]]{Some: f}
+	case "none":
+		return &query.Relation[resourcegroup.RelationFilter[K]]{None: f}
+	case "every":
+		return &query.Relation[resourcegroup.RelationFilter[K]]{Every: f}
+	default:
+		return &query.Relation[resourcegroup.RelationFilter[K]]{Exists: &exists}
+	}
+}
+
+func relationOn(kind, mode string, id *query.UUIDFilter, exists bool) resourcegroup.Filter {
+	switch kind {
+	case "domains":
+		return resourcegroup.Filter{Domains: relationOf[entity.DomainKind](mode, id, exists)}
+	case "projects":
+		return resourcegroup.Filter{Projects: relationOf[entity.ProjectKind](mode, id, exists)}
+	default:
+		return resourcegroup.Filter{Users: relationOf[entity.UserKind](mode, id, exists)}
+	}
+}
+
+// relationLinks is a member of a project, the two groups of that project, and the domains,
+// projects and users the groups are linked to: the hidden ones to the group "hidden-links", the
+// readable ones to the group "shown-links".
+type relationLinks struct {
+	member           context.Context
+	project          entity.ProjectID
+	hidden, shown    resourcegroup.ResourceGroup
+	unreadable, read map[string]uuid.UUID
+}
+
+func newRelationLinks(t *testing.T, e *env) relationLinks {
+	t.Helper()
+	l := relationLinks{project: e.addProject(t), hidden: e.create(t, "hidden-links"), shown: e.create(t, "shown-links")}
+	domain := e.domainOf(t, l.project)
+	for _, rg := range []resourcegroup.ResourceGroup{l.hidden, l.shown} {
+		e.linkProject(t, l.project, rg)
+		e.linkDomain(t, domain, rg)
+	}
+	link := func(rg resourcegroup.ResourceGroup) map[string]uuid.UUID {
+		d, p, u := e.addDomain(t), e.addProject(t), e.addUserID(t)
+		e.linkDomain(t, d, rg)
+		e.linkProject(t, p, rg)
+		if _, err := e.store.Users().Link(e.admin, resourcegroup.UserRelation{ScopeID: u, ResourceGroupID: rg.ID}); err != nil {
+			t.Fatal(err)
+		}
+		return map[string]uuid.UUID{"domains": d.UUID(), "projects": p.UUID(), "users": u.UUID()}
+	}
+	l.unreadable, l.read = link(l.hidden), link(l.shown)
+	_, userID := e.addUser(t)
+	project := entity.ProjectKind{}.Type()
+	e.userWithRole(t, userID, roleGrant{ScopeType: project, ScopeID: l.project.UUID(), On: resourcegroup.Type(), Perm: rbac.PermissionRead})
+	l.member = e.userWithRole(t, userID, roleGrant{ScopeType: project, ScopeID: l.project.UUID(), On: project, Perm: rbac.PermissionRead})
+	for kind, typ := range map[string]entity.Type{"domains": entity.DomainKind{}.Type(), "projects": project, "users": entity.UserKind{}.Type()} {
+		l.member = e.userWithRole(t, userID, roleGrant{ScopeType: typ, ScopeID: l.read[kind], On: typ, Perm: rbac.PermissionRead})
+	}
+	return l
+}
+
+// The domains, projects and users filters count the targets the user may read only, in nested
+// filters and in the list under the project too. The superadmin counts every target.
+func TestScopedSearchIgnoresTheLinksTheUserMayNotRead(t *testing.T) {
+	e := newEnv(t)
+	l := newRelationLinks(t, e)
+	searches := map[string]func(context.Context, resourcegroup.Filter) []string{
+		"scoped": func(ctx context.Context, f resourcegroup.Filter) []string {
+			t.Helper()
+			res, err := e.store.ScopedSearch(ctx, []resourcegroup.Scope{resourcegroup.ProjectScope(l.project)}, resourcegroup.SearchInput{Filter: f})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return namesOf(res.Items)
+		},
+		"list under": func(ctx context.Context, f resourcegroup.Filter) []string {
+			t.Helper()
+			res, err := e.store.ListUnder(ctx, resourcegroup.ProjectScope(l.project), resourcegroup.SearchInput{Filter: f})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return namesOf(res.Items)
+		},
+	}
+	// The member reads the project of the scope, so every group has a readable project link.
+	existing := map[string]struct{ with, without []string }{
+		"domains":  {[]string{"shown-links"}, []string{"hidden-links"}},
+		"projects": {[]string{"hidden-links", "shown-links"}, nil},
+		"users":    {[]string{"shown-links"}, []string{"hidden-links"}},
+	}
+	both := []string{"hidden-links", "shown-links"}
+	for _, kind := range []string{"domains", "projects", "users"} {
+		hidden, shown := l.unreadable[kind], l.read[kind]
+		byHidden, byShown := &query.UUIDFilter{Equals: &hidden}, &query.UUIDFilter{Equals: &shown}
+		some := relationOn(kind, "some", byHidden, false)
+		notHidden := &query.UUIDFilter{NotEquals: &hidden}
+		tests := []struct {
+			name          string
+			filter        resourcegroup.Filter
+			member, admin []string
+		}{
+			{"some unreadable", some, nil, []string{"hidden-links"}},
+			{"some readable", relationOn(kind, "some", byShown, false), []string{"shown-links"}, []string{"shown-links"}},
+			{"none unreadable", relationOn(kind, "none", byHidden, false), both, []string{"shown-links"}},
+			{"or", resourcegroup.Filter{Or: []resourcegroup.Filter{some}}, nil, []string{"hidden-links"}},
+			{"not", resourcegroup.Filter{Not: []resourcegroup.Filter{some}}, both, []string{"shown-links"}},
+			{"and", resourcegroup.Filter{And: []resourcegroup.Filter{some}}, nil, []string{"hidden-links"}},
+			{"every not unreadable", relationOn(kind, "every", notHidden, false), both, []string{"shown-links"}},
+			{"exists", relationOn(kind, "exists", nil, true), existing[kind].with, both},
+			{"not exists", relationOn(kind, "exists", nil, false), existing[kind].without, nil},
+		}
+		for _, tt := range tests {
+			for via, search := range searches {
+				if got := search(l.member, tt.filter); !slices.Equal(got, tt.member) {
+					t.Errorf("member, %s, %s %s = %v, want %v", via, kind, tt.name, got, tt.member)
+				}
+				if got := search(e.admin, tt.filter); !slices.Equal(got, tt.admin) {
+					t.Errorf("superadmin, %s, %s %s = %v, want %v", via, kind, tt.name, got, tt.admin)
+				}
+			}
+		}
+	}
+}
+
+// The usable search of a project limits the links of the filter as the scoped search does.
+func TestSearchUsableIgnoresTheLinksTheUserMayNotRead(t *testing.T) {
+	e := newEnv(t)
+	l := newRelationLinks(t, e)
+	for _, kind := range []string{"domains", "projects", "users"} {
+		for name, tt := range map[string]struct {
+			id            uuid.UUID
+			member, admin []string
+		}{
+			"unreadable": {l.unreadable[kind], nil, []string{"hidden-links"}},
+			"readable":   {l.read[kind], []string{"shown-links"}, []string{"shown-links"}},
+		} {
+			f := relationOn(kind, "some", &query.UUIDFilter{Equals: &tt.id}, false)
+			for who, c := range map[string]struct {
+				ctx  context.Context
+				want []string
+			}{"member": {l.member, tt.member}, "superadmin": {e.admin, tt.admin}} {
+				res, err := e.store.SearchUsable(c.ctx, l.project, resourcegroup.SearchInput{Filter: f})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := namesOf(res.Items); !slices.Equal(got, c.want) {
+					t.Errorf("%s, %s %s = %v, want %v", who, kind, name, got, c.want)
+				}
+			}
+		}
+	}
+}
+
+// The usable search of a project does not see the sessions and deployments the user may not
+// read.
+func TestSearchUsableIgnoresTheSessionsAndDeploymentsTheUserMayNotRead(t *testing.T) {
+	e := newEnv(t)
+	l := newRelationLinks(t, e)
+	other := e.addProject(t)
+	e.sessionIn(t, sessionSeed{"other", 0, l.hidden, other})
+	e.sessionIn(t, sessionSeed{"mine", 0, l.shown, l.project})
+	e.deploymentIn(t, "other-deploy", l.hidden, other)
+	e.deploymentIn(t, "my-deploy", l.shown, l.project)
+	_, userID := e.addUser(t)
+	project := entity.ProjectKind{}.Type()
+	grant := func(on entity.Type) context.Context {
+		return e.userWithRole(t, userID, roleGrant{ScopeType: project, ScopeID: l.project.UUID(), On: on, Perm: rbac.PermissionRead})
+	}
+	grant(project)
+	grant(entity.SessionKind{}.Type())
+	member := grant(entity.DeploymentKind{}.Type())
+
+	for name, f := range map[string]resourcegroup.Filter{
+		"sessions":    {Sessions: &query.Relation[resourcegroup.SessionFilter]{Exists: new(true)}},
+		"deployments": {Deployments: &query.Relation[resourcegroup.DeploymentFilter]{Exists: new(true)}},
+	} {
+		for who, c := range map[string]struct {
+			ctx  context.Context
+			want []string
+		}{
+			"member":     {member, []string{"shown-links"}},
+			"superadmin": {e.admin, []string{"hidden-links", "shown-links"}},
+		} {
+			res, err := e.store.SearchUsable(c.ctx, l.project, resourcegroup.SearchInput{Filter: f})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := namesOf(res.Items); !slices.Equal(got, c.want) {
+				t.Errorf("%s, %s exists = %v, want %v", who, name, got, c.want)
+			}
+		}
+	}
+}

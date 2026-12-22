@@ -25,10 +25,13 @@ func (s *Store) GlobalSearch(ctx context.Context, in resourcegroup.SearchInput) 
 	return standard.GlobalSearch(ctx, s.std, s.rows, in)
 }
 
-// readableRelated limits the sessions and the deployments a relation filter reads to the ones
-// the acting user may read. The zero value limits nothing.
+// readableRelated limits the rows a relation filter reads to the ones the acting user may read.
+// The zero value limits nothing.
 type readableRelated struct {
 	limited     bool
+	domains     []entity.DomainID
+	projects    []entity.ProjectID
+	users       []entity.UserID
 	sessions    []entity.SessionID
 	deployments []entity.DeploymentID
 }
@@ -36,8 +39,8 @@ type readableRelated struct {
 // filterCond turns a filter into a condition: the conditions that are set apply together.
 func filterCond(f resourcegroup.Filter) search.Cond { return filterCondIn(f, readableRelated{}) }
 
-// filterCondIn is filterCond with the sessions and deployments of the relation filters limited
-// to those of related. A row that is not readable is not a related row: it makes no `some` or
+// filterCondIn is filterCond with the rows of the relation filters limited to those of related.
+// A row that is not readable is not a related row: it makes no `some` or
 // `exists` match and no `every` or `none` miss.
 func filterCondIn(f resourcegroup.Filter, related readableRelated) search.Cond {
 	var cs []search.Cond
@@ -72,13 +75,13 @@ func filterCondIn(f resourcegroup.Filter, related readableRelated) search.Cond {
 		cs = append(cs, search.Labels(resourcegroup.Type(), *f.Labels))
 	}
 	if f.Domains != nil {
-		cs = append(cs, scopeRelation(domainRelationTable()).Cond(*f.Domains))
+		cs = append(cs, scopeRelationIn(domainRelationTable(), related.limited, related.domains).Cond(*f.Domains))
 	}
 	if f.Projects != nil {
-		cs = append(cs, scopeRelation(projectRelationTable()).Cond(*f.Projects))
+		cs = append(cs, scopeRelationIn(projectRelationTable(), related.limited, related.projects).Cond(*f.Projects))
 	}
 	if f.Users != nil {
-		cs = append(cs, scopeRelation(userRelationTable()).Cond(*f.Users))
+		cs = append(cs, scopeRelationIn(userRelationTable(), related.limited, related.users).Cond(*f.Users))
 	}
 	if f.Sessions != nil {
 		link := search.Link{Child: schema.SessionsResourceGroupID, Parent: schema.ResourceGroupsID, ID: schema.SessionsID}
