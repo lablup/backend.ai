@@ -1,8 +1,11 @@
 // Package app assembles the two Storage Proxy binaries of BEP-1100, each with the skeleton of the
 // manager and the worker app: Options, Complete, New and Main.
 //
-//   - MainAPI is `cmd/storage-proxy-api`: the Storage Proxy api (internal/storageproxy/server) on a
-//     listener of the config, with no worker key and no write outside `.bai/requests/`.
+//   - MainAPI is `cmd/storage-proxy-api`: the Storage Proxy api on two listeners of the config, with
+//     no worker key. The one of the Manager worker (internal/storageproxy/server) writes only
+//     `.bai/requests/`. The one of the clients (internal/storageproxy/clientserver) makes, renames and
+//     deletes the files of the vfolder a file token names (volume.Tree). Neither serves a path of the
+//     other.
 //   - MainWorker is `cmd/storage-proxy-worker`: the Storage Proxy worker with no listening port. For
 //     each volume a scanner routine lists the requests, a heartbeat routine writes the heartbeat file
 //     and a cleanup routine deletes the old files, and `Concurrency` runner routines run the requests
@@ -30,7 +33,8 @@
 // backend), the limits of a request file and a section for each binary. A secret is a file the config
 // names, not a value of the config: the component token of the api (`api.component_token_file`, the
 // token on one line) and the worker keys of the worker (`worker.key_set_file`). The api never reads
-// the key set.
+// the key set. The keys that verify the file tokens are a file too (`api.file_token_key_file`); with
+// it `worker.data_gid` is required, the group of a directory a client makes.
 //
 // The worker needs these Linux capabilities, besides the uid of the config: CAP_CHOWN (the group of a
 // vfolder and the owner of a user directory), CAP_DAC_OVERRIDE and CAP_FOWNER (to purge and to set the
