@@ -23,16 +23,12 @@ type defaultMetricsDeps struct {
 // defaultMetrics creates the data source of -metric-store-url when the metrics have no default one
 // and returns the queries of the default one.
 func defaultMetrics(ctx context.Context, d defaultMetricsDeps) (*datasourceplugin.DefaultMetrics, error) {
-	store, err := datasourcestore.New(d.env, d.secrets)
+	registry, err := dataSourceRegistry()
 	if err != nil {
 		return nil, err
 	}
-	registry := datasourceplugin.NewRegistry()
-	prometheus, err := datasourceprometheus.NewProvider(datasourceprometheus.Options{})
+	store, err := newDataSourceStore(d.env, d.secrets, registry)
 	if err != nil {
-		return nil, err
-	}
-	if err := datasourceplugin.Register(registry, prometheus); err != nil {
 		return nil, err
 	}
 	if d.bootstrap != nil {
@@ -45,4 +41,25 @@ func defaultMetrics(ctx context.Context, d defaultMetricsDeps) (*datasourceplugi
 		}
 	}
 	return datasourceplugin.NewDefaultMetrics(store, registry)
+}
+
+// dataSourceRegistry returns the registry of the built-in data source plugins.
+func dataSourceRegistry() (*datasourceplugin.Registry, error) {
+	registry := datasourceplugin.NewRegistry()
+	prometheus, err := datasourceprometheus.NewProvider(datasourceprometheus.Options{})
+	if err != nil {
+		return nil, err
+	}
+	if err := datasourceplugin.Register(registry, prometheus); err != nil {
+		return nil, err
+	}
+	return registry, nil
+}
+
+func newDataSourceStore(env pipeline.Env, secrets *secret.Pool, registry *datasourceplugin.Registry) (*datasourcestore.Store, error) {
+	kinds, err := datasourceplugin.NewKinds(registry)
+	if err != nil {
+		return nil, err
+	}
+	return datasourcestore.New(env, secrets, kinds)
 }

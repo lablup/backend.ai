@@ -24,6 +24,7 @@ type entityResolvers struct {
 	containerRegistryNamespaceResolvers
 	containerRegistryNamespaceScanResolvers
 	credentialResolvers
+	dataSourceResolvers
 	deploymentRevisionPresetResolvers
 	deploymentResolvers
 	domainFairShareResolvers
@@ -99,6 +100,7 @@ func (e *entityResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option,
 	e.containerRegistryNamespaceResolvers.addNodeLoaders(r, opts, nodes)
 	e.containerRegistryNamespaceScanResolvers.addNodeLoaders(r, opts, nodes)
 	e.credentialResolvers.addNodeLoaders(r, opts, nodes)
+	e.dataSourceResolvers.addNodeLoaders(r, opts, nodes)
 	e.deploymentRevisionPresetResolvers.addNodeLoaders(r, opts, nodes)
 	e.deploymentResolvers.addNodeLoaders(r, opts, nodes)
 	e.domainFairShareResolvers.addNodeLoaders(r, opts, nodes)

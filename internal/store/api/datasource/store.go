@@ -16,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/datasource/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
+	"github.com/lablup/backend.ai/internal/store/api/standard"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 	"github.com/lablup/backend.ai/internal/store/common/secretcol"
@@ -24,20 +25,35 @@ import (
 // Store reads and creates the data sources. Build it with New.
 type Store struct {
 	env    pipeline.Env
+	std    standard.Env
 	q      *sqlgen.Queries
 	secret *secretcol.Column
+	kinds  datasource.Kinds
+	rows   sourceRows
+	links  linkRows
 }
 
-// New returns the Store on env. secrets encrypts and decrypts the secret column.
-func New(env pipeline.Env, secrets *secret.Pool) (*Store, error) {
+// New returns the Store on env. secrets encrypts and decrypts the secret column, and kinds
+// checks a write against the data source plugins. A write of the API needs env.Audit.
+func New(env pipeline.Env, secrets *secret.Pool, kinds datasource.Kinds) (*Store, error) {
 	if env.Pools == nil || env.Gate == nil {
 		return nil, errors.New("data source store: Pools and Gate are required")
+	}
+	if kinds == nil {
+		return nil, errors.New("data source store: Kinds is required")
 	}
 	col, err := secretcol.New(secrets, schema.DataSourcesSecret)
 	if err != nil {
 		return nil, fmt.Errorf("data source store: %w", err)
 	}
-	return &Store{env: env, q: sqlgen.New(), secret: col}, nil
+	s := &Store{env: env, std: standard.Env{Pipeline: env}, q: sqlgen.New(), secret: col, kinds: kinds}
+	if s.rows, err = newSourceRows(s); err != nil {
+		return nil, fmt.Errorf("data source store: %w", err)
+	}
+	if s.links, err = newLinkRows(s); err != nil {
+		return nil, fmt.Errorf("data source store: %w", err)
+	}
+	return s, nil
 }
 
 // EnsureDefault creates b as the default data source of its signal and reports whether it did. A

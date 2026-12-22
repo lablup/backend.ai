@@ -58,21 +58,25 @@ func (dataSources) Name() string { return "default data source" }
 
 // Run creates the data source of -metric-store-url when the metrics have no default one, and with
 // no address warns when there is none. A failure does not stop the worker: it is tried again every
-// retry, until the metrics have a default data source. A warning is logged when the state changes,
-// not on every attempt.
+// retry, until the metrics have a default data source. A warning is logged when the state or the
+// cause of a failure changes, not on every attempt.
 func (d dataSources) Run(ctx context.Context) error {
-	last := ensureDone
+	last, lastCause := ensureDone, ""
 	for {
 		state, err := d.ensure(ctx)
 		if state == ensureDone || ctx.Err() != nil {
 			return nil
 		}
-		if state == last {
-			slog.DebugContext(ctx, logTryingAgain, "retry", d.retry)
+		cause := ""
+		if err != nil {
+			cause = err.Error()
+		}
+		if state == last && cause == lastCause {
+			slog.DebugContext(ctx, logTryingAgain, "retry", d.retry, "error", err)
 		} else {
 			d.warn(ctx, state, err)
 		}
-		last = state
+		last, lastCause = state, cause
 		select {
 		case <-ctx.Done():
 			return nil
