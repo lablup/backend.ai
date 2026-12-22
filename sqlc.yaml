@@ -171,6 +171,7 @@ sql:
           - {column: login_sessions.login_client_type_id, go_type: &login_client_type_id_ptr {import: github.com/lablup/backend.ai/internal/domain/entity, type: LoginClientTypeID, pointer: true}}
           - {column: login_sessions.user_id, go_type: *user_id}
           - {column: metric_preset_categories.id, go_type: &metric_preset_category_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: MetricPresetCategoryID}}
+          - {column: metric_charts.user_id, go_type: *user_id}
           - {column: metric_presets.category_id, go_type: &metric_preset_category_id_ptr {import: github.com/lablup/backend.ai/internal/domain/entity, type: MetricPresetCategoryID, pointer: true}}
           - {column: metric_presets.id, go_type: *metric_preset_id}
           - {column: model_card_resource_requirements.model_card_id, go_type: &model_card_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: ModelCardID}}
@@ -689,6 +690,8 @@ sql:
   # - {<<: *store, queries: internal/store/api/session/queries.sql, gen: {go: {<<: *go, out: internal/store/api/session/internal/sqlgen}}}
   # sessiontemplate
   - {<<: *store, queries: internal/store/api/sessiontemplate/queries.sql, gen: {go: {<<: *go, out: internal/store/api/sessiontemplate/internal/sqlgen}}}
+  # metricchart
+  - {<<: *store, queries: internal/store/api/metricchart/queries.sql, gen: {go: {<<: *go, out: internal/store/api/metricchart/internal/sqlgen}}}
   # sshkey
   - {<<: *store, queries: internal/store/api/sshkey/queries.sql, gen: {go: {<<: *go, out: internal/store/api/sshkey/internal/sqlgen}}}
   # storagebackend

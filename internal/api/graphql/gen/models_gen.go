@@ -4172,6 +4172,26 @@ type CreateLoginClientTypeInput struct {
 	Description *string `json:"description,omitempty"`
 }
 
+// Added in 27.01.0. Input for creating a metric chart of a user.
+type CreateMetricChartInput struct {
+	// UUID of the user.
+	UserID uuid.UUID `json:"userId" validate:"required"`
+	// Kind of the targets the chart is drawn for.
+	TargetType MetricChartTargetType `json:"targetType"`
+	// UUID of the target. Left out means every target of the kind. The target is not looked up.
+	TargetID *uuid.UUID `json:"targetId,omitempty"`
+	// Metrics the query reads.
+	Source MetricChartSource `json:"source"`
+	// Name of the chart. 1 to 256 characters, not only spaces.
+	Name string `json:"name" validate:"min=1,max=256"`
+	// PromQL of the chart, 1 to 8192 characters. A query that does not parse is rejected.
+	Query string `json:"query" validate:"min=1,max=8192"`
+	// Unit of the values. 1 to 32 characters.
+	Unit *string `json:"unit,omitempty" validate:"omitnil,min=1,max=32"`
+	// Position of the chart, 0 when left out.
+	Rank *int `json:"rank,omitempty" validate:"omitnil,min=0,max=2147483647"`
+}
+
 // Added in 27.01.0. Input for creating a metric preset category.
 type CreateMetricPresetCategoryInput struct {
 	// Name. 1 to 128 characters, unique.
@@ -4238,6 +4258,24 @@ type CreateModelCardInput struct {
 	AccessLevel *ModelCardAccessLevel `json:"accessLevel,omitempty"`
 	// The least resources the model needs.
 	ResourceRequirements []*ModelCardResourceRequirementInput `json:"resourceRequirements,omitempty" validate:"omitnil,dive"`
+}
+
+// Added in 27.01.0. Input for creating a metric chart of the caller.
+type CreateMyMetricChartInput struct {
+	// Kind of the targets the chart is drawn for.
+	TargetType MetricChartTargetType `json:"targetType"`
+	// UUID of the target. Left out means every target of the kind. The target is not looked up.
+	TargetID *uuid.UUID `json:"targetId,omitempty"`
+	// Metrics the query reads.
+	Source MetricChartSource `json:"source"`
+	// Name of the chart. 1 to 256 characters, not only spaces.
+	Name string `json:"name" validate:"min=1,max=256"`
+	// PromQL of the chart, 1 to 8192 characters. A query that does not parse is rejected.
+	Query string `json:"query" validate:"min=1,max=8192"`
+	// Unit of the values. 1 to 32 characters.
+	Unit *string `json:"unit,omitempty" validate:"omitnil,min=1,max=32"`
+	// Position of the chart, 0 when left out.
+	Rank *int `json:"rank,omitempty" validate:"omitnil,min=0,max=2147483647"`
 }
 
 // Added in 27.01.0. Input for registering a public key of the caller.
@@ -7891,6 +7929,91 @@ type ManagerVersion struct {
 	Commit string `json:"commit"`
 }
 
+// Added in 27.01.0. A chart a user saved, a field of the user.
+type MetricChart struct {
+	// The Globally Unique ID of this object
+	ID string `json:"id"`
+	// UUID of the chart.
+	FieldID uuid.UUID `json:"fieldId"`
+	// UUID of the user the chart belongs to.
+	UserID uuid.UUID `json:"userId"`
+	// Kind of the targets the chart is drawn for.
+	TargetType MetricChartTargetType `json:"targetType"`
+	// UUID of the target. `null` means every target of the kind. The chart stays when the target is deleted.
+	TargetID *uuid.UUID `json:"targetId,omitempty"`
+	// Metrics the query reads.
+	Source MetricChartSource `json:"source"`
+	// Name of the chart.
+	Name string `json:"name"`
+	// PromQL of the chart. The server checks its syntax only.
+	Query string `json:"query"`
+	// Unit of the values.
+	Unit *string `json:"unit,omitempty"`
+	// Position of the chart; the smaller comes first.
+	Rank int `json:"rank"`
+	// Time the chart was created.
+	CreatedAt time.Time `json:"createdAt"`
+	// Time the chart was last updated.
+	UpdatedAt time.Time `json:"updatedAt"`
+	// The user the chart belongs to.
+	User *User `json:"user,omitempty"`
+}
+
+func (MetricChart) IsNode() {}
+
+// The Globally Unique ID of this object
+func (this MetricChart) GetID() string { return this.ID }
+
+// Added in 27.01.0. Filter on the fields of a metric chart. The conditions that are set apply together. `notEquals` and `notIn` of `targetId` match the charts with no target id too.
+type MetricChartFilter struct {
+	FieldID    *UUIDFilter                      `json:"fieldId,omitempty"`
+	UserID     *UUIDFilter                      `json:"userId,omitempty"`
+	TargetType *MetricChartTargetTypeEnumFilter `json:"targetType,omitempty"`
+	TargetID   *UUIDFilter                      `json:"targetId,omitempty"`
+	Source     *MetricChartSourceEnumFilter     `json:"source,omitempty"`
+	Name       *StringFilter                    `json:"name,omitempty"`
+	CreatedAt  *DateTimeFilter                  `json:"createdAt,omitempty"`
+	UpdatedAt  *DateTimeFilter                  `json:"updatedAt,omitempty"`
+}
+
+// Added in 27.01.0. Order of the metric chart search. Set exactly one field. In a list of these, the list order is the priority. With no order the charts come by `rank`, ascending.
+type MetricChartOrderBy struct {
+	Rank      *OrderDirection `json:"rank,omitempty" validate:"required_without_all=Name CreatedAt UpdatedAt,excluded_with=Name CreatedAt UpdatedAt"`
+	Name      *OrderDirection `json:"name,omitempty" validate:"required_without_all=Rank CreatedAt UpdatedAt,excluded_with=Rank CreatedAt UpdatedAt"`
+	CreatedAt *OrderDirection `json:"createdAt,omitempty" validate:"required_without_all=Rank Name UpdatedAt,excluded_with=Rank Name UpdatedAt"`
+	UpdatedAt *OrderDirection `json:"updatedAt,omitempty" validate:"required_without_all=Rank Name CreatedAt,excluded_with=Rank Name CreatedAt"`
+}
+
+// Added in 27.01.0. One page of metric charts.
+type MetricChartPage struct {
+	// The metric charts of the page.
+	Items []*MetricChart `json:"items"`
+	// Number of metric charts that match the filter, not only those of the page.
+	TotalCount int `json:"totalCount"`
+}
+
+// Added in 27.01.0. The scopes of the scoped metric chart search. The ids are ORed, and at least one id is needed.
+type MetricChartScope struct {
+	// UUIDs of the users. At most 100.
+	UserIds []uuid.UUID `json:"userIds" validate:"min=1,max=100,unique"`
+}
+
+// Added in 27.01.0. Filter on a `MetricChartSource`. The operators that are set apply together.
+type MetricChartSourceEnumFilter struct {
+	Equals    *MetricChartSource  `json:"equals,omitempty"`
+	In        []MetricChartSource `json:"in,omitempty" validate:"omitnil,min=1"`
+	NotEquals *MetricChartSource  `json:"notEquals,omitempty"`
+	NotIn     []MetricChartSource `json:"notIn,omitempty" validate:"omitnil,min=1"`
+}
+
+// Added in 27.01.0. Filter on a `MetricChartTargetType`. The operators that are set apply together.
+type MetricChartTargetTypeEnumFilter struct {
+	Equals    *MetricChartTargetType  `json:"equals,omitempty"`
+	In        []MetricChartTargetType `json:"in,omitempty" validate:"omitnil,min=1"`
+	NotEquals *MetricChartTargetType  `json:"notEquals,omitempty"`
+	NotIn     []MetricChartTargetType `json:"notIn,omitempty" validate:"omitnil,min=1"`
+}
+
 // Added in 27.01.0. A PromQL template an administrator stores. A user runs it for a scope the user may read.
 type MetricPreset struct {
 	// The Globally Unique ID of this object
@@ -9212,6 +9335,14 @@ type PartialBulkLoginSessionPayload struct {
 	Failed []*PartialBulkFailure `json:"failed"`
 }
 
+// Added in 27.01.0. Result of a partial bulk operation on metric charts. A row that could not be processed is in `failed` and is not an error of the request, so the client has to check `failed`.
+type PartialBulkMetricChartPayload struct {
+	// The metric charts processed.
+	Successes []*MetricChart `json:"successes"`
+	// The metric charts not processed, each with the reason.
+	Failed []*PartialBulkFailure `json:"failed"`
+}
+
 // Added in 27.01.0. Result of a partial bulk operation on metric preset categories. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.
 type PartialBulkMetricPresetCategoryPayload struct {
 	// The metric preset categories this request removed, as they were before the purge.
@@ -9409,6 +9540,12 @@ type PartialBulkPurgeImageInput struct {
 // Added in 27.01.0. Input for the bulk `purge` of several login client types, each answered for separately.
 type PartialBulkPurgeLoginClientTypeInput struct {
 	// UUIDs of the login client types to process. At least one and at most 100, and a row at most once.
+	Ids []uuid.UUID `json:"ids" validate:"min=1,max=100,unique"`
+}
+
+// Added in 27.01.0. Input for the bulk `purge` of several metric charts, each answered for separately.
+type PartialBulkPurgeMetricChartInput struct {
+	// UUIDs of the metric charts to process. At least one and at most 100, and a row at most once.
 	Ids []uuid.UUID `json:"ids" validate:"min=1,max=100,unique"`
 }
 
@@ -13745,6 +13882,24 @@ type ScopedLoginSessionFilter struct {
 	Not []*ScopedLoginSessionFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
 }
 
+// Added in 27.01.0. Filter for the scoped metric chart search: the fields of `MetricChartFilter` and `AND`, `OR`, `NOT`.
+type ScopedMetricChartFilter struct {
+	FieldID    *UUIDFilter                      `json:"fieldId,omitempty"`
+	UserID     *UUIDFilter                      `json:"userId,omitempty"`
+	TargetType *MetricChartTargetTypeEnumFilter `json:"targetType,omitempty"`
+	TargetID   *UUIDFilter                      `json:"targetId,omitempty"`
+	Source     *MetricChartSourceEnumFilter     `json:"source,omitempty"`
+	Name       *StringFilter                    `json:"name,omitempty"`
+	CreatedAt  *DateTimeFilter                  `json:"createdAt,omitempty"`
+	UpdatedAt  *DateTimeFilter                  `json:"updatedAt,omitempty"`
+	// All of these conditions apply. At least one condition.
+	And []*ScopedMetricChartFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
+	// At least one of these conditions applies. At least one condition.
+	Or []*ScopedMetricChartFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
+	// None of these conditions applies. At least one condition.
+	Not []*ScopedMetricChartFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
+}
+
 // Added in 27.01.0. Filter for the scoped search of a model card: the fields of `ModelCardFilter`, `labels`, `AND`, `OR`, `NOT`.
 type ScopedModelCardFilter struct {
 	EntityID     *UUIDFilter   `json:"entityId,omitempty"`
@@ -16454,6 +16609,24 @@ type UpdateLoginClientTypeInput struct {
 	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=64"`
 	// Description.
 	Description graphql.Omittable[*string] `json:"description,omitempty"`
+}
+
+// Added in 27.01.0. Input for updating a metric chart. A field left out stays as it is, and `targetId` and `unit` sent as `null` are cleared.
+type UpdateMetricChartInput struct {
+	// Kind of the targets.
+	TargetType *MetricChartTargetType `json:"targetType,omitempty"`
+	// UUID of the target; `null` clears it.
+	TargetID graphql.Omittable[*uuid.UUID] `json:"targetId,omitempty"`
+	// Metrics the query reads.
+	Source *MetricChartSource `json:"source,omitempty"`
+	// New name. 1 to 256 characters, not only spaces.
+	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=256"`
+	// New PromQL, 1 to 8192 characters.
+	Query *string `json:"query,omitempty" validate:"omitnil,min=1,max=8192"`
+	// New unit; `null` clears it.
+	Unit graphql.Omittable[*string] `json:"unit,omitempty" validate:"omitnil,min=1,max=32"`
+	// New position.
+	Rank *int `json:"rank,omitempty" validate:"omitnil,min=0,max=2147483647"`
 }
 
 // Added in 27.01.0. Input for updating a metric preset category. A field left out stays as it is and `description` sent as `null` is cleared.
@@ -20742,6 +20915,128 @@ func (e *LoginSessionStatus) UnmarshalJSON(b []byte) error {
 }
 
 func (e LoginSessionStatus) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. Metrics the query of a metric chart reads. `AGENT_METRIC` takes an `AGENT` or a `RESOURCE_GROUP` target only.
+type MetricChartSource string
+
+const (
+	MetricChartSourceSessionMetric MetricChartSource = "SESSION_METRIC"
+	MetricChartSourceAgentMetric   MetricChartSource = "AGENT_METRIC"
+)
+
+var AllMetricChartSource = []MetricChartSource{
+	MetricChartSourceSessionMetric,
+	MetricChartSourceAgentMetric,
+}
+
+func (e MetricChartSource) IsValid() bool {
+	switch e {
+	case MetricChartSourceSessionMetric, MetricChartSourceAgentMetric:
+		return true
+	}
+	return false
+}
+
+func (e MetricChartSource) String() string {
+	return string(e)
+}
+
+func (e *MetricChartSource) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = MetricChartSource(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid MetricChartSource", str)
+	}
+	return nil
+}
+
+func (e MetricChartSource) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *MetricChartSource) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e MetricChartSource) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. Kind of the targets a metric chart is drawn for: a scope of the metric query.
+type MetricChartTargetType string
+
+const (
+	MetricChartTargetTypeSession       MetricChartTargetType = "SESSION"
+	MetricChartTargetTypeDeployment    MetricChartTargetType = "DEPLOYMENT"
+	MetricChartTargetTypeUser          MetricChartTargetType = "USER"
+	MetricChartTargetTypeProject       MetricChartTargetType = "PROJECT"
+	MetricChartTargetTypeDomain        MetricChartTargetType = "DOMAIN"
+	MetricChartTargetTypeAgent         MetricChartTargetType = "AGENT"
+	MetricChartTargetTypeResourceGroup MetricChartTargetType = "RESOURCE_GROUP"
+)
+
+var AllMetricChartTargetType = []MetricChartTargetType{
+	MetricChartTargetTypeSession,
+	MetricChartTargetTypeDeployment,
+	MetricChartTargetTypeUser,
+	MetricChartTargetTypeProject,
+	MetricChartTargetTypeDomain,
+	MetricChartTargetTypeAgent,
+	MetricChartTargetTypeResourceGroup,
+}
+
+func (e MetricChartTargetType) IsValid() bool {
+	switch e {
+	case MetricChartTargetTypeSession, MetricChartTargetTypeDeployment, MetricChartTargetTypeUser, MetricChartTargetTypeProject, MetricChartTargetTypeDomain, MetricChartTargetTypeAgent, MetricChartTargetTypeResourceGroup:
+		return true
+	}
+	return false
+}
+
+func (e MetricChartTargetType) String() string {
+	return string(e)
+}
+
+func (e *MetricChartTargetType) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = MetricChartTargetType(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid MetricChartTargetType", str)
+	}
+	return nil
+}
+
+func (e MetricChartTargetType) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *MetricChartTargetType) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e MetricChartTargetType) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil
