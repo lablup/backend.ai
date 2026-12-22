@@ -532,7 +532,7 @@ func TestNullValuesAreSkipped(t *testing.T) {
 	}
 }
 
-// The columns of the pass are the eight secret columns.
+// The columns of the pass are the nine secret columns.
 func TestTargets(t *testing.T) {
 	e := newEnv(t)
 	got := e.store(t, secretPool(t, "", nil)).Targets()
@@ -543,6 +543,7 @@ func TestTargets(t *testing.T) {
 		secretreencrypt.Column(schema.LoginChallengesCarry),
 		secretreencrypt.Column(schema.LoginSessionsIDToken),
 		secretreencrypt.Column(schema.UsersTotpKey),
+		secretreencrypt.Column(schema.DataSourcesSecret),
 	}
 	if len(got) != len(want) {
 		t.Fatalf("targets = %v, want %v", got, want)
@@ -557,4 +558,27 @@ func TestTargets(t *testing.T) {
 func TestStoreImplementsSecrets(t *testing.T) {
 	var s secretreencrypt.Secrets = (*secretreencryptstore.Store)(nil)
 	_ = s
+}
+
+// The secret of a data source is written again under the active key.
+func TestReencryptMovesTheSecretOfADataSource(t *testing.T) {
+	e := newEnv(t)
+	old := secretPool(t, "v1", map[string]byte{"v1": 1})
+	col, err := secretcol.New(old, schema.DataSourcesSecret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := col.Encrypt(t.Context(), `{"password":"p"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO data_sources (name, signal, kind, secret) VALUES ('m', 'metric', 'prometheus', $1)`, stored); err != nil {
+		t.Fatal(err)
+	}
+	rotated := secretPool(t, "v2", map[string]byte{"v1": 1, "v2": 2})
+	res, err := e.store(t, rotated).Reencrypt(e.admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantCounts(t, res.Status, map[string]int{string(schema.DataSourcesSecret) + " config v2": 1})
 }

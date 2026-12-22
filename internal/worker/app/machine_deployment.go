@@ -1,8 +1,6 @@
 package app
 
 import (
-	"log/slog"
-
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/reconcile"
@@ -32,17 +30,10 @@ func (deploymentSlot) fieldTypes() []entity.Type {
 
 func (deploymentSlot) register(w *reconcile.Worker, d machineDeps) error {
 	// The route collaborator is not set, so its Actions are not registered. The metric
-	// collaborator always is: with no metric store address the auto scaling reads fail as not
-	// configured.
+	// collaborator always is: with no default metric data source the auto scaling reads fail as
+	// not configured.
 	collab := workerdeployment.Collaborators{Sessions: workersession.NewReplicaSessions()}
-	metricStore := d.metricStore
-	if metricStore == nil {
-		metricStore = metricpresetservice.Unconfigured{}
-	}
-	if _, none := metricStore.(metricpresetservice.Unconfigured); none {
-		slog.Warn("metric store is not configured: the auto scaling rules of the deployments fail until -metric-store-url is set")
-	}
-	metrics, err := metricpresetservice.NewDeploymentMetrics(metricStore, metricpresetservice.Options{})
+	metrics, err := metricpresetservice.NewDeploymentMetrics(d.metricStore, metricpresetservice.Options{})
 	if err != nil {
 		return err
 	}

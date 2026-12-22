@@ -93,3 +93,15 @@ LIMIT @page_size;
 UPDATE login_sessions
 SET id_token = @new_value
 WHERE id = @id::uuid AND id_token = @old_value;
+
+-- name: ListDataSourceSecrets :many
+SELECT id::uuid AS id, secret::text AS stored
+FROM data_sources
+WHERE id > @after::uuid AND secret IS NOT NULL
+ORDER BY id
+LIMIT @page_size;
+
+-- name: ReplaceDataSourceSecret :execrows
+UPDATE data_sources
+SET secret = @new_value
+WHERE id = @id::uuid AND secret = @old_value;

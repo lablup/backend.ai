@@ -119,6 +119,8 @@ func TestTranslateErrorMessagesOfTheSettingsChecks(t *testing.T) {
 	cases := map[string]string{
 		"ck_container_registries_settings_size":   "settings is over the size limit",
 		"ck_container_registries_settings_object": "settings must be a JSON object",
+		"ck_data_sources_config_size":             "config is over the size limit",
+		"ck_data_sources_config_object":           "config must be a JSON object",
 		"ck_container_registries_other":           "",
 	}
 	for constraint, msg := range cases {

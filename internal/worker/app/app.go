@@ -12,12 +12,13 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	datasourceprometheus "github.com/lablup/backend.ai/internal/datasourceplugin/prometheus"
+	"github.com/lablup/backend.ai/internal/domain/datasource"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/reconcile"
 	"github.com/lablup/backend.ai/internal/routine"
 	containerregistryservice "github.com/lablup/backend.ai/internal/service/containerregistry"
-	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 	"github.com/lablup/backend.ai/internal/store/common/wakeup"
@@ -46,6 +47,7 @@ const (
 	defaultBackoffMax      = 5 * time.Minute
 	defaultPollInterval    = time.Minute
 	defaultScanGap         = 100 * time.Millisecond
+	defaultDataSourceRetry = 30 * time.Second
 
 	defaultAgentHeartbeatTimeout = time.Minute
 	defaultAgentCheckInterval    = 10 * time.Second
@@ -125,10 +127,14 @@ type Options struct {
 	// Proxies, in the format of SecretEncryption. Only the config of the worker has them, so the API
 	// server cannot decrypt the keys. It is required with StorageProxies.
 	StorageProxyKeyEncryption secretcol.Config
-	// MetricStoreURL is the address of the Prometheus query API the auto scaling rules of the
-	// deployments read their metric from, such as http://prometheus:9090. Empty makes every
-	// read fail as not configured.
+	// MetricStoreURL is the address of the Prometheus query API of the default metric data source,
+	// such as http://prometheus:9090: Start creates that data source when the metrics have no
+	// default one and does not read it otherwise. The auto scaling rules of the deployments query
+	// the default data source, and every read fails as not configured while there is none.
 	MetricStoreURL string
+	// DataSourceRetry is the gap between two attempts to create the data source of
+	// MetricStoreURL after one failed. Zero is 30s.
+	DataSourceRetry time.Duration
 	// Environments configures the runtimes of the sessions and the networks. Nil leaves the
 	// Machines of the sessions and networks with no Actions.
 	Environments *EnvironmentsOptions
@@ -152,7 +158,8 @@ type Completed struct {
 	identityRecheck identityrecheckjob.Options
 	fairShare       fairShareOptions
 	historyImport   historyimport.Options
-	metricStore     metricpresetservice.MetricStore
+	metricBootstrap *datasource.Bootstrap
+	dataSourceRetry time.Duration
 	storageProxies  []storageproxyclient.Config
 	storageProxy    storageproxyclient.Options
 	proxyKeys       *secret.Pool
@@ -233,13 +240,19 @@ func (o Options) Complete() (Completed, error) {
 	if err != nil {
 		return Completed{}, fmt.Errorf("-fair-share-calculate-interval: %w", err)
 	}
-	var metricStore metricpresetservice.MetricStore = metricpresetservice.Unconfigured{}
+	if o.DataSourceRetry < 0 {
+		return Completed{}, fmt.Errorf("data source retry must not be negative: %s", o.DataSourceRetry)
+	}
+	if o.DataSourceRetry == 0 {
+		o.DataSourceRetry = defaultDataSourceRetry
+	}
+	var metricBootstrap *datasource.Bootstrap
 	if o.MetricStoreURL != "" {
-		prometheus, err := metricpresetservice.NewPrometheus(metricpresetservice.PrometheusOptions{BaseURL: o.MetricStoreURL, Timeout: metricQueryTimeout})
+		b, err := datasourceprometheus.Bootstrap(o.MetricStoreURL)
 		if err != nil {
 			return Completed{}, err
 		}
-		metricStore = prometheus
+		metricBootstrap = &b
 	}
 	envs, err := o.Environments.complete()
 	if err != nil {
@@ -247,7 +260,8 @@ func (o Options) Complete() (Completed, error) {
 	}
 	c := Completed{
 		environments:    envs,
-		metricStore:     metricStore,
+		metricBootstrap: metricBootstrap,
+		dataSourceRetry: o.DataSourceRetry,
 		secrets:         secrets,
 		storageProxies:  o.StorageProxies.configs(),
 		storageProxy:    storageProxy,
@@ -353,6 +367,10 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 	if err != nil {
 		return nil, err
 	}
+	sources, err := newDataSources(dataSourceDeps{pool: pool, secrets: c.secrets, bootstrap: c.metricBootstrap, retry: c.dataSourceRetry})
+	if err != nil {
+		return nil, err
+	}
 	deps := machineDeps{
 		pool:          pool,
 		wake:          wake,
@@ -360,11 +378,11 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 		sessionWait:   c.sessionWait,
 		networkCreate: c.networkCreate,
 		secrets:       c.secrets,
-		metricStore:   c.metricStore,
+		metricStore:   sources.metrics,
 		registry:      registry,
 		storageProxy:  storageProxy,
 	}
-	var runtimes []routine.Routine
+	runtimes := []routine.Routine{sources}
 	var envRegistry *environment.Registry
 	if c.environments != nil {
 		syncer, err := c.environments.register(rec, pool, c.secrets)

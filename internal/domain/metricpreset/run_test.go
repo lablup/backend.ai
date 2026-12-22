@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lablup/backend.ai/internal/domain/metric"
+
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -155,7 +157,7 @@ func plan(t *testing.T, p metricpreset.MetricPreset, a metricpreset.Access, in m
 func TestPlanFillsTheTemplate(t *testing.T) {
 	p := presetOf(targetOf(metricpreset.TargetSession))
 	pl := plan(t, p, metricpreset.Access{}, metricpreset.ExecuteInput{
-		FilterLabels: []metricpreset.LabelFilter{{Key: "a", Value: "1"}, {Key: "b", Value: `x"y\z` + "\n"}},
+		FilterLabels: []metric.LabelFilter{{Key: "a", Value: "1"}, {Key: "b", Value: `x"y\z` + "\n"}},
 		GroupLabels:  []string{"z", "a", "z"},
 	})
 	want := `sum(rate(m{a="1",b="x\"y\\z\n"}[5m])) by (a,z)`
@@ -190,7 +192,7 @@ func strPtr(s string) *string { return &s }
 func TestAValueCannotFillAPlaceholderAgain(t *testing.T) {
 	p := presetOf(nil)
 	pl := plan(t, p, metricpreset.Access{}, metricpreset.ExecuteInput{
-		FilterLabels: []metricpreset.LabelFilter{{Key: "a", Value: "${{window}}"}},
+		FilterLabels: []metric.LabelFilter{{Key: "a", Value: "${{window}}"}},
 	})
 	if !strings.Contains(pl.Expr, `a="${{window}}"`) {
 		t.Errorf("expr = %s", pl.Expr)
@@ -202,14 +204,14 @@ func TestPlanRefusesALabelThePresetDoesNotAllow(t *testing.T) {
 	p.FilterLabels = []string{"backendai_kernel_id"}
 	p.GroupLabels = []string{"backendai_user_id"}
 	ok := metricpreset.ExecuteInput{
-		FilterLabels: []metricpreset.LabelFilter{{Key: "backendai_kernel_id", Value: "k"}},
+		FilterLabels: []metric.LabelFilter{{Key: "backendai_kernel_id", Value: "k"}},
 		GroupLabels:  []string{"backendai_user_id"},
 	}
 	if _, err := p.PlanRun(metricpreset.Access{}, ok, "5m"); err != nil {
 		t.Fatalf("allowed labels: %v", err)
 	}
 	bad := map[string]metricpreset.ExecuteInput{
-		"filter": {FilterLabels: []metricpreset.LabelFilter{{Key: "other", Value: "k"}}},
+		"filter": {FilterLabels: []metric.LabelFilter{{Key: "other", Value: "k"}}},
 		"group":  {GroupLabels: []string{"other"}},
 	}
 	for name, in := range bad {
@@ -231,7 +233,7 @@ func TestPlanRefusesTheLabelOfTheScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	in := metricpreset.ExecuteInput{FilterLabels: []metricpreset.LabelFilter{{Key: metricpreset.LabelProject, Value: uuid.Must(uuid.NewV7()).String()}}}
+	in := metricpreset.ExecuteInput{FilterLabels: []metric.LabelFilter{{Key: metricpreset.LabelProject, Value: uuid.Must(uuid.NewV7()).String()}}}
 	if _, err := p.PlanRun(a, in, "5m"); !hasKind(err, errcode.InvalidInput) {
 		t.Errorf("err = %v, want InvalidInput", err)
 	}
@@ -241,11 +243,11 @@ func TestPlanChecksTheInput(t *testing.T) {
 	p := presetOf(nil)
 	now := time.Now()
 	bad := map[string]metricpreset.ExecuteInput{
-		"label name":   {FilterLabels: []metricpreset.LabelFilter{{Key: `a="x"} or {b`, Value: "v"}}},
+		"label name":   {FilterLabels: []metric.LabelFilter{{Key: `a="x"} or {b`, Value: "v"}}},
 		"group name":   {GroupLabels: []string{"a b"}},
 		"window":       {TimeWindow: strPtr("5 minutes")},
-		"step":         {TimeRange: &metricpreset.TimeRange{Start: now, End: now.Add(time.Hour), Step: "often"}},
-		"reversed":     {TimeRange: &metricpreset.TimeRange{Start: now, End: now.Add(-time.Hour), Step: "60s"}},
+		"step":         {TimeRange: &metric.TimeRange{Start: now, End: now.Add(time.Hour), Step: "often"}},
+		"reversed":     {TimeRange: &metric.TimeRange{Start: now, End: now.Add(-time.Hour), Step: "60s"}},
 		"empty window": {TimeWindow: strPtr("")},
 	}
 	for name, in := range bad {
@@ -253,7 +255,7 @@ func TestPlanChecksTheInput(t *testing.T) {
 			t.Errorf("%s: err = %v, want InvalidInput", name, err)
 		}
 	}
-	ok := metricpreset.ExecuteInput{TimeRange: &metricpreset.TimeRange{Start: now, End: now.Add(time.Hour), Step: "60s"}}
+	ok := metricpreset.ExecuteInput{TimeRange: &metric.TimeRange{Start: now, End: now.Add(time.Hour), Step: "60s"}}
 	pl, err := p.PlanRun(metricpreset.Access{}, ok, "5m")
 	if err != nil || pl.Range == nil {
 		t.Errorf("range = %+v, %v", pl.Range, err)
@@ -266,7 +268,7 @@ func TestPlanPreviewChecksTheTemplate(t *testing.T) {
 	}
 	pl, err := metricpreset.PlanPreview(metricpreset.PreviewAccess(), metricpreset.PreviewInput{
 		QueryTemplate: "up{${{labels}}}",
-		Run:           metricpreset.ExecuteInput{FilterLabels: []metricpreset.LabelFilter{{Key: "job", Value: "x"}}},
+		Run:           metricpreset.ExecuteInput{FilterLabels: []metric.LabelFilter{{Key: "job", Value: "x"}}},
 	}, "5m")
 	if err != nil || pl.Expr != `up{job="x"}` {
 		t.Errorf("plan = %+v, %v", pl, err)
@@ -283,7 +285,7 @@ func TestPlanPutsTheConditionsOfTheAccessInTheLabels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pl := plan(t, p, a, metricpreset.ExecuteInput{FilterLabels: []metricpreset.LabelFilter{{Key: "x", Value: "1"}}})
+	pl := plan(t, p, a, metricpreset.ExecuteInput{FilterLabels: []metric.LabelFilter{{Key: "x", Value: "1"}}})
 	want := `avg(m{backendai_project_id="` + scope.ID.String() + `",x="1",kind="cuda"})`
 	if pl.Expr != want {
 		t.Errorf("expr = %s, want %s", pl.Expr, want)
@@ -324,7 +326,7 @@ func TestARangeOverTheLimitOfPointsIsRefused(t *testing.T) {
 			if c.start.Year() == 1 {
 				stop = time.Date(9999, 12, 31, 0, 0, 0, 0, time.UTC)
 			}
-			in := metricpreset.ExecuteInput{TimeRange: &metricpreset.TimeRange{Start: c.start, End: stop, Step: c.step}}
+			in := metricpreset.ExecuteInput{TimeRange: &metric.TimeRange{Start: c.start, End: stop, Step: c.step}}
 			_, err := p.PlanRun(metricpreset.Access{}, in, "5m")
 			if c.ok && err != nil {
 				t.Fatalf("err = %v", err)

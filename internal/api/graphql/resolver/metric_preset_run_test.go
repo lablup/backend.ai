@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/lablup/backend.ai/internal/domain/metric"
+
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
@@ -27,24 +29,24 @@ type recordingRunner struct {
 	err     error
 }
 
-func (c *recordingRunner) answer() (metricpreset.Result, error) {
-	return metricpreset.Result{Status: "success", ResultType: "matrix", Result: []metricpreset.Series{{
-		Metric: []metricpreset.LabelFilter{{Key: "backendai_project_id", Value: "p"}},
-		Values: []metricpreset.Point{{Timestamp: 1.5, Value: "0.5"}},
+func (c *recordingRunner) answer() (metric.Result, error) {
+	return metric.Result{Status: "success", ResultType: "matrix", Result: []metric.Series{{
+		Metric: []metric.LabelFilter{{Key: "backendai_project_id", Value: "p"}},
+		Values: []metric.Point{{Timestamp: 1.5, Value: "0.5"}},
 	}}}, c.err
 }
 
-func (c *recordingRunner) ScopedExecute(_ context.Context, id entity.MetricPresetID, scope metricpreset.Scope, in metricpreset.ExecuteInput) (metricpreset.Result, error) {
+func (c *recordingRunner) ScopedExecute(_ context.Context, id entity.MetricPresetID, scope metricpreset.Scope, in metricpreset.ExecuteInput) (metric.Result, error) {
 	c.id, c.scope, c.input = id, scope, in
 	return c.answer()
 }
 
-func (c *recordingRunner) AdminExecute(_ context.Context, id entity.MetricPresetID, in metricpreset.ExecuteInput) (metricpreset.Result, error) {
+func (c *recordingRunner) AdminExecute(_ context.Context, id entity.MetricPresetID, in metricpreset.ExecuteInput) (metric.Result, error) {
 	c.id, c.input, c.admin = id, in, true
 	return c.answer()
 }
 
-func (c *recordingRunner) AdminPreview(_ context.Context, in metricpreset.PreviewInput) (metricpreset.Result, error) {
+func (c *recordingRunner) AdminPreview(_ context.Context, in metricpreset.PreviewInput) (metric.Result, error) {
 	c.preview = in
 	return c.answer()
 }

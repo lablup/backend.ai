@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lablup/backend.ai/internal/domain/metric"
+
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -43,7 +45,7 @@ func newWorldWith(t *testing.T, store *metricpresettest.Store, presets ...metric
 	for _, p := range presets {
 		store.Presets[p.ID] = p
 	}
-	metrics := &metricpresettest.Fake{Result: metricpreset.Result{Status: "success", ResultType: "vector"}}
+	metrics := &metricpresettest.Fake{Result: metric.Result{Status: "success", ResultType: "vector"}}
 	svc, err := metricpresetservice.New(metricpresetservice.Deps{Store: store, Metrics: metrics}, metricpresetservice.Options{Clock: fixedClock(now())})
 	if err != nil {
 		t.Fatal(err)
@@ -223,7 +225,7 @@ func TestANodeMetricIsReadWithNoSession(t *testing.T) {
 func TestARangeRunCallsTheRange(t *testing.T) {
 	p := preset(target(metricpreset.TargetSession), `up{${{labels}}}`)
 	w := newWorld(t, p)
-	r := &metricpreset.TimeRange{Start: now().Add(-time.Hour), End: now(), Step: "60s"}
+	r := &metric.TimeRange{Start: now().Add(-time.Hour), End: now(), Step: "60s"}
 	if _, err := w.svc.ScopedExecute(t.Context(), p.ID, scope(metricpreset.ScopeUser), metricpreset.ExecuteInput{TimeRange: r}); err != nil {
 		t.Fatal(err)
 	}
@@ -280,10 +282,10 @@ func TestAFailureOfTheMetricStoreIsAnError(t *testing.T) {
 	}
 }
 
-func TestUnconfiguredIsAnErrorThatSaysSo(t *testing.T) {
+func TestNoMetricStoreIsAnErrorThatSaysSo(t *testing.T) {
 	p := preset(target(metricpreset.TargetSession), `up{${{labels}}}`)
 	store := &metricpresettest.Store{Presets: map[entity.MetricPresetID]metricpreset.MetricPreset{p.ID: p}}
-	svc, err := metricpresetservice.New(metricpresetservice.Deps{Store: store, Metrics: metricpresetservice.Unconfigured{}}, metricpresetservice.Options{})
+	svc, err := metricpresetservice.New(metricpresetservice.Deps{Store: store, Metrics: &metricpresettest.Fake{Err: metricpreset.StoreNotConfigured()}}, metricpresetservice.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

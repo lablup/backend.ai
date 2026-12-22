@@ -13,6 +13,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/metric"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
 
@@ -96,23 +97,10 @@ type Access struct {
 	Matchers    []Matcher
 }
 
-// LabelFilter is a label a run filters by.
-type LabelFilter struct {
-	Key   string
-	Value string
-}
-
-// TimeRange is the range of a range query.
-type TimeRange struct {
-	Start time.Time
-	End   time.Time
-	Step  string
-}
-
 // ExecuteInput is the input of a run. A nil TimeRange is a query at one time.
 type ExecuteInput struct {
-	TimeRange    *TimeRange
-	FilterLabels []LabelFilter
+	TimeRange    *metric.TimeRange
+	FilterLabels []metric.LabelFilter
 	GroupLabels  []string
 	TimeWindow   *string
 }
@@ -123,31 +111,12 @@ type PreviewInput struct {
 	Run           ExecuteInput
 }
 
-// Point is one value of a series.
-type Point struct {
-	Timestamp float64
-	Value     string
-}
-
-// Series is one series of a result.
-type Series struct {
-	Metric []LabelFilter
-	Values []Point
-}
-
-// Result is what the metric store answered.
-type Result struct {
-	Status     string
-	ResultType string
-	Result     []Series
-}
-
 // Plan is a run before the query is parsed: the template filled in, the conditions the server
 // adds to every series selector and the range.
 type Plan struct {
 	Expr     string
 	Matchers []Matcher
-	Range    *TimeRange
+	Range    *metric.TimeRange
 }
 
 func invalidRun(msg string) error { return invalid(errcode.Read, msg) }
@@ -300,7 +269,7 @@ func plan(src source, a Access, in ExecuteInput, defaultWindow string) (Plan, er
 	}, nil
 }
 
-func filterMatchers(filter []LabelFilter) []Matcher {
+func filterMatchers(filter []metric.LabelFilter) []Matcher {
 	out := make([]Matcher, len(filter))
 	for i, f := range filter {
 		out[i] = Matcher{Name: f.Key, Value: f.Value}
@@ -329,7 +298,7 @@ func (in ExecuteInput) validate() error {
 		}
 	}
 	if r := in.TimeRange; r != nil {
-		return r.validate()
+		return validateRange(*r)
 	}
 	return nil
 }
@@ -341,7 +310,7 @@ func checkLabelName(names *regexp.Regexp, name string) error {
 	return nil
 }
 
-func (r TimeRange) validate() error {
+func validateRange(r metric.TimeRange) error {
 	if r.End.Before(r.Start) {
 		return invalidRun("the end of the time range is before its start")
 	}

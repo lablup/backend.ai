@@ -1,16 +1,23 @@
 package app_test
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
+
+	"github.com/lablup/backend.ai/internal/domain/metric"
 
 	"github.com/google/uuid"
 
+	"github.com/lablup/backend.ai/internal/datasourceplugin"
+	datasourceprometheus "github.com/lablup/backend.ai/internal/datasourceplugin/prometheus"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
+	"github.com/lablup/backend.ai/internal/domain/metricpreset"
 	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
 	workerdeployment "github.com/lablup/backend.ai/internal/store/worker/deployment"
 )
@@ -83,11 +90,23 @@ func newAutoScaleHarness(t *testing.T) (*harness, *metricStoreServer) {
 
 func newAutoScaleHarnessOn(t *testing.T, url string) *harness {
 	t.Helper()
-	prometheus, err := metricpresetservice.NewPrometheus(metricpresetservice.PrometheusOptions{BaseURL: url})
+	provider, err := datasourceprometheus.NewProvider(datasourceprometheus.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return newAutoScaleHarnessWith(t, prometheus)
+	b, err := datasourceprometheus.Bootstrap(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, err := provider.Configure(datasourceplugin.Config{Settings: b.Config, Secret: b.Secret})
+	if err != nil {
+		t.Fatal(err)
+	}
+	metrics, ok := src.(datasourceplugin.MetricSource)
+	if !ok {
+		t.Fatalf("%T is not a metric source", src)
+	}
+	return newAutoScaleHarnessWith(t, metrics)
 }
 
 func newAutoScaleHarnessWith(t *testing.T, store metricpresetservice.MetricStore) *harness {
@@ -241,7 +260,7 @@ func TestAFailedMetricStoreIsAskedOncePerPass(t *testing.T) {
 }
 
 func TestWithNoMetricStoreARuleFailsAsNotConfigured(t *testing.T) {
-	h := newAutoScaleHarnessWith(t, metricpresetservice.Unconfigured{})
+	h := newAutoScaleHarnessWith(t, notConfigured{})
 	h.retry = true
 	d := h.newDeployed(deployment.StrategyRolling, `{}`, 2)
 	h.autoScaleRule(d.id)
@@ -284,4 +303,15 @@ func TestARefusedQueryOfOneDeploymentDoesNotStopTheNext(t *testing.T) {
 	if scaled != 1 || failed != 1 {
 		t.Fatalf("scaled %d and failed %d deployments, want 1 and 1", scaled, failed)
 	}
+}
+
+// notConfigured is the MetricStore of an installation with no default metric data source.
+type notConfigured struct{}
+
+func (notConfigured) Instant(context.Context, string, time.Time) (metric.Result, error) {
+	return metric.Result{}, metricpreset.StoreNotConfigured()
+}
+
+func (notConfigured) Range(context.Context, string, metric.TimeRange) (metric.Result, error) {
+	return metric.Result{}, metricpreset.StoreNotConfigured()
 }

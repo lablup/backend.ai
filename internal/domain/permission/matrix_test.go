@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/datasource"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/permission"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -147,9 +148,9 @@ func returned(t *testing.T, fset *token.FileSet, fn *ast.FuncDecl) string {
 
 func TestEntityTypesAreTheDeclaredEntityKinds(t *testing.T) {
 	d := readDeclared(t)
-	// storage_backend_type is declared and no permission names it.
-	unnamed := string(entity.StorageBackendTypeKind{}.Type())
-	want := slices.DeleteFunc(slices.Clone(d.entities), func(s string) bool { return s == unnamed })
+	// storage_backend_type and data_source are declared and no permission names them.
+	unnamed := []string{string(entity.StorageBackendTypeKind{}.Type()), string(datasource.Kind{}.Type())}
+	want := slices.DeleteFunc(slices.Clone(d.entities), func(s string) bool { return slices.Contains(unnamed, s) })
 	if got := permission.EntityTypes(); !slices.Equal(got, want) {
 		t.Errorf("entity types differ from the declared kinds\n got  %v\n want %v", got, want)
 	}
