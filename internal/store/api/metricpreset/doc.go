@@ -6,8 +6,10 @@
 //     template that is not PromQL is refused, on create and on update (QueryChecker).
 //   - Update, PartialBulkUpdate and GlobalSearch are one line each that calls
 //     internal/store/api/standard with metricPresetRows.
-//   - Get, BulkGet, PublicSearch and ListByCategory are reads of every signed-in user
-//     (pipeline.ReadSignedIn). ListByCategory reads one page of the presets under each category.
+//   - Get, BulkGet and PublicSearch are reads of every signed-in user, one line each
+//     (standard.SignedInGet, SignedInBulkGet, SignedInSearch).
+//   - ListByCategory reads one page of the presets under each category, for every signed-in
+//     user (pipeline.ReadSignedIn).
 //   - Purge and PartialBulkPurge delete the row in the request. A preset that an auto scaling
 //     rule or an idle checker uses is a conflict (the RESTRICT foreign keys). An update of the
 //     target type of such a preset is a conflict too.

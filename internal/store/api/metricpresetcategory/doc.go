@@ -5,7 +5,8 @@
 //   - Create inserts the row. The gate is the global CREATE, so a superadmin only.
 //   - Update and GlobalSearch are one line each that calls internal/store/api/standard with
 //     metricPresetCategoryRows.
-//   - Get, BulkGet and PublicSearch are reads of every signed-in user (pipeline.ReadSignedIn).
+//   - Get, BulkGet and PublicSearch are reads of every signed-in user (standard.SignedInGet, SignedInBulkGet,
+//     SignedInSearch).
 //   - Purge and PartialBulkPurge delete the row in the request. The presets of the category keep
 //     their row and their category becomes NULL.
 package metricpresetcategorystore

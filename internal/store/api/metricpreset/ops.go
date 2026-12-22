@@ -3,7 +3,6 @@ package metricpresetstore
 import (
 	"context"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -11,10 +10,8 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/metricpreset"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
-	sqlgen "github.com/lablup/backend.ai/internal/store/api/metricpreset/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/api/standard"
-	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
 // Create makes a metric preset. The gate is the global CREATE, so a superadmin only. The name is
@@ -56,68 +53,16 @@ func (s *Store) checkQuery(op errcode.Operation, expr string) error {
 	return nil
 }
 
-// Get returns a metric preset, read from the primary. Every signed-in user reads it, and a read
-// records no audit entry.
+// Get returns a metric preset, read from the primary. Every signed-in user reads it, and a
+// read records no audit entry.
 func (s *Store) Get(ctx context.Context, id entity.MetricPresetID) (metricpreset.MetricPreset, error) {
-	return pipeline.ReadSignedIn(ctx, s.std.Pipeline, getRead{s: s, id: id})
-}
-
-// getRead is the read of Get.
-type getRead struct {
-	s  *Store
-	id entity.MetricPresetID
-}
-
-func (getRead) Operation() rbac.Operation { return metricpreset.GetOperation() }
-
-func (getRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
-
-func (r getRead) Read(ctx context.Context, tx pgx.Tx) (metricpreset.MetricPreset, error) {
-	return r.s.rows.Read(ctx, tx, r.id, errcode.Read)
+	return standard.SignedInGet(ctx, s.std, s.rows, id)
 }
 
 // BulkGet reads each metric preset of ids, for every signed-in user. One that does not exist is
 // in Failed.
 func (s *Store) BulkGet(ctx context.Context, ids []entity.MetricPresetID) (query.Partial[entity.MetricPresetID, metricpreset.MetricPreset], error) {
-	if err := metricpreset.ValidateBulkIDs(errcode.Read, ids); err != nil {
-		return query.Partial[entity.MetricPresetID, metricpreset.MetricPreset]{}, err
-	}
-	return pipeline.ReadSignedIn(ctx, s.std.Pipeline, bulkGetRead{s: s, ids: ids})
-}
-
-// bulkGetRead is the read of BulkGet.
-type bulkGetRead struct {
-	s   *Store
-	ids []entity.MetricPresetID
-}
-
-func (bulkGetRead) Operation() rbac.Operation { return metricpreset.BulkGetOperation() }
-
-func (bulkGetRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
-
-func (r bulkGetRead) Read(ctx context.Context, tx pgx.Tx) (query.Partial[entity.MetricPresetID, metricpreset.MetricPreset], error) {
-	var out query.Partial[entity.MetricPresetID, metricpreset.MetricPreset]
-	raw := make([]uuid.UUID, len(r.ids))
-	for i, id := range r.ids {
-		raw[i] = id.UUID()
-	}
-	rows, err := r.s.q.ListMetricPresetsByIDs(ctx, tx, raw)
-	if err != nil {
-		return out, db.TranslateError(err, metricpreset.Type(), errcode.Read)
-	}
-	found := make(map[entity.MetricPresetID]metricpreset.MetricPreset, len(rows))
-	for _, row := range rows {
-		found[row.ID] = toMetricPreset(sqlgen.GetMetricPresetRow(row))
-	}
-	for _, id := range r.ids {
-		if v, ok := found[id]; ok {
-			out.Successes = append(out.Successes, v)
-		} else {
-			err := errcode.NewEntity(metricpreset.Type(), errcode.Read, errcode.NotFound)
-			out.Failed = append(out.Failed, query.Failure[entity.MetricPresetID]{ID: id, Err: err})
-		}
-	}
-	return out, nil
+	return standard.SignedInBulkGet(ctx, s.std, s.rows, ids)
 }
 
 // Update changes the fields sent: a field left out stays and a null description is cleared.

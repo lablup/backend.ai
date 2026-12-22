@@ -5,16 +5,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/metricpresetcategory"
 	"github.com/lablup/backend.ai/internal/domain/query"
-	"github.com/lablup/backend.ai/internal/domain/rbac"
-	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/standard"
-	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
@@ -28,27 +24,7 @@ func (s *Store) GlobalSearch(ctx context.Context, in metricpresetcategory.Search
 // PublicSearch searches the whole table for every signed-in user. It reads from the standby when
 // the standby replayed the write positions of the request and records no audit entry.
 func (s *Store) PublicSearch(ctx context.Context, in metricpresetcategory.SearchInput) (query.Result[metricpresetcategory.MetricPresetCategory], error) {
-	return pipeline.ReadSignedIn(ctx, s.std.Pipeline, publicSearchRead{s: s, in: in})
-}
-
-// publicSearchRead is the read of PublicSearch.
-type publicSearchRead struct {
-	s  *Store
-	in metricpresetcategory.SearchInput
-}
-
-func (publicSearchRead) Operation() rbac.Operation {
-	return metricpresetcategory.PublicSearchOperation()
-}
-
-func (publicSearchRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
-
-func (r publicSearchRead) Read(ctx context.Context, tx pgx.Tx) (query.Result[metricpresetcategory.MetricPresetCategory], error) {
-	q, err := r.s.searchQuery(r.in)
-	if err != nil {
-		return query.Result[metricpresetcategory.MetricPresetCategory]{}, err
-	}
-	return r.s.searcher.Global(ctx, tx, q)
+	return standard.SignedInSearch(ctx, s.std, s.rows, in)
 }
 
 func (s *Store) searchQuery(in metricpresetcategory.SearchInput) (search.Query, error) {

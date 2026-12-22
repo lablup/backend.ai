@@ -356,7 +356,7 @@ func (s *Server) Start(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("build the entity extension registries: %w", err)
 	}
-	metrics, err := defaultMetrics(ctx, defaultMetricsDeps{
+	err = ensureMetricSource(ctx, metricSourceDeps{
 		store:     datasourcestore.Deps{Pools: s.pools, Gate: s.gate, Audit: audit.New(), Graph: graph.New(), Positions: s.positions, Secrets: s.secrets},
 		bootstrap: s.metricBootstrap,
 	})
@@ -366,7 +366,7 @@ func (s *Server) Start(ctx context.Context) error {
 	s.stores, err = newStores(storeDeps{
 		pools: s.pools, gate: s.gate, positions: s.positions, wake: s.wakeup,
 		registries: regs.switchables(), entityExtNotifier: s.entityExtNotifier,
-		secrets: s.secrets, metrics: metrics,
+		secrets:        s.secrets,
 		storageProxies: s.storageProxies,
 		registry:       s.registry,
 		publicURL:      s.publicURL,

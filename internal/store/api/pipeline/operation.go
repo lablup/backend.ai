@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline/checktx"
 )
 
 // Write runs one write as one transaction: caller, guard, position, tx, audit, gate, body. The
@@ -101,6 +102,30 @@ func ReadSignedIn[T any](ctx context.Context, env Env, r SignedInReader[T]) (T, 
 		return zero, err
 	}
 	return body.value, nil
+}
+
+// ReadSignedInBulk is ReadSignedIn for several items: each item is read in its own savepoint,
+// and one that fails is in Failed, as in ReadBulk. No item is InvalidInput, and so is an item
+// named twice.
+func ReadSignedInBulk[K comparable, T any](ctx context.Context, env Env, r SignedInBulkReader[K, T]) (query.Partial[K, T], error) {
+	op := r.Operation()
+	items := r.Items()
+	c := &call{env: env, op: op}
+	var g guard
+	switch {
+	case op.Permission != rbac.PermissionRead:
+		g.err = auditError("a signed-in read is a READ")
+	case len(items) == 0:
+		g.err = invalidInput(op, "no entity is named")
+	case hasDuplicate(items):
+		g.err = invalidInput(op, "an entity is named twice")
+	}
+	body := &signedInBulkBody[K, T]{r: r}
+	steps := chain{readCaller{}, g, readTx{target: r.ReadTarget()}, body}
+	if err := steps.run(ctx, c); err != nil {
+		return query.Partial[K, T]{}, err
+	}
+	return body.out, nil
 }
 
 // WriteBulk runs a partial bulk write as one transaction. Gate.Bulk decides the targets of
@@ -418,6 +443,33 @@ func (s *signedInBody[T]) around(ctx context.Context, c *call, next chain) error
 		return err
 	}
 	s.value = v
+	return next.run(ctx, c)
+}
+
+// signedInBulkBody reads each item of a SignedInBulkReader in its own savepoint.
+type signedInBulkBody[K comparable, T any] struct {
+	r   SignedInBulkReader[K, T]
+	out query.Partial[K, T]
+}
+
+func (s *signedInBulkBody[K, T]) around(ctx context.Context, c *call, next chain) error {
+	// A checked request runs no statement, so the call fails and not each item.
+	if checktx.IsTx(c.tx) {
+		return checktx.Err()
+	}
+	for _, item := range s.r.Items() {
+		var value T
+		err := pgx.BeginFunc(ctx, c.tx, func(sp pgx.Tx) error {
+			v, err := s.r.Read(ctx, sp, item)
+			value = v
+			return err
+		})
+		if err != nil {
+			s.out.Failed = append(s.out.Failed, query.Failure[K]{ID: item, Err: err})
+			continue
+		}
+		s.out.Successes = append(s.out.Successes, value)
+	}
 	return next.run(ctx, c)
 }
 

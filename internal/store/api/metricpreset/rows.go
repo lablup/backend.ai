@@ -17,7 +17,7 @@ import (
 )
 
 // metricPresetRows is the metric preset table as the standard operations see it:
-// standard.Rows, standard.Edit and standard.Searchable. The table has no state, so it has no
+// standard.Rows, standard.Edit and standard.PublicSearchable. The table has no state, so it has no
 // soft delete, restore or purge request.
 type metricPresetRows struct {
 	s *Store
@@ -27,6 +27,8 @@ func (metricPresetRows) Type() entity.Type { return metricpreset.Type() }
 
 func (metricPresetRows) Ops() standard.Ops {
 	return standard.Ops{
+		Get:               metricpreset.GetOperation(),
+		BulkGet:           metricpreset.BulkGetOperation(),
 		Update:            metricpreset.UpdateOperation(),
 		Purge:             metricpreset.PurgeOperation(),
 		PartialBulkUpdate: metricpreset.PartialBulkUpdateOperation(),
@@ -74,3 +76,5 @@ func (r metricPresetRows) Searcher() *search.Searcher[metricpreset.MetricPreset]
 func (r metricPresetRows) SearchQuery(in metricpreset.SearchInput) (search.Query, error) {
 	return r.s.searchQuery(in)
 }
+
+func (metricPresetRows) PublicSearchOp() rbac.Operation { return metricpreset.PublicSearchOperation() }

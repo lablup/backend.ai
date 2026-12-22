@@ -29,7 +29,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	containerregistryservice "github.com/lablup/backend.ai/internal/service/containerregistry"
-	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
 	vfolderservice "github.com/lablup/backend.ai/internal/service/vfolder"
 	entityextstore "github.com/lablup/backend.ai/internal/store/api/entityext"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline/checktx"
@@ -114,12 +113,9 @@ func noDBHandler(t *testing.T) (*ast.Schema, http.Handler) {
 		entityExtNotifier: ext,
 		registries:        regs.switchables(),
 		secrets:           secrets,
-		metrics: struct {
-			metricpresetservice.MetricStore
-		}{},
-		registry:       containerregistryservice.New(containerregistryservice.Options{}),
-		storageProxies: &vfolderservice.Registry{},
-		export:         exporter,
+		registry:          containerregistryservice.New(containerregistryservice.Options{}),
+		storageProxies:    &vfolderservice.Registry{},
+		export:            exporter,
 	})
 	if err != nil {
 		t.Fatal(err)

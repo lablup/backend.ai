@@ -16,7 +16,7 @@ import (
 )
 
 // metricPresetCategoryRows is the metric preset category table as the standard operations see it:
-// standard.Rows, standard.Edit and standard.Searchable. The table has no state, so it has no
+// standard.Rows, standard.Edit and standard.PublicSearchable. The table has no state, so it has no
 // soft delete, restore or purge request.
 type metricPresetCategoryRows struct {
 	s *Store
@@ -26,6 +26,8 @@ func (metricPresetCategoryRows) Type() entity.Type { return metricpresetcategory
 
 func (metricPresetCategoryRows) Ops() standard.Ops {
 	return standard.Ops{
+		Get:              metricpresetcategory.GetOperation(),
+		BulkGet:          metricpresetcategory.BulkGetOperation(),
 		Update:           metricpresetcategory.UpdateOperation(),
 		Purge:            metricpresetcategory.PurgeOperation(),
 		PartialBulkPurge: metricpresetcategory.PartialBulkPurgeOperation(),
@@ -75,4 +77,8 @@ func (r metricPresetCategoryRows) Searcher() *search.Searcher[metricpresetcatego
 
 func (r metricPresetCategoryRows) SearchQuery(in metricpresetcategory.SearchInput) (search.Query, error) {
 	return r.s.searchQuery(in)
+}
+
+func (metricPresetCategoryRows) PublicSearchOp() rbac.Operation {
+	return metricpresetcategory.PublicSearchOperation()
 }

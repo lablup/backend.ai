@@ -281,63 +281,6 @@ func (q *Queries) ListExistingMetricPresetCategoryIDs(ctx context.Context, db DB
 	return items, nil
 }
 
-const listMetricPresetsByIDs = `-- name: ListMetricPresetsByIDs :many
-SELECT id, name, description, rank, category_id, target_type, metric_name, query_template, time_window,
-    filter_labels, group_labels, created_at, updated_at
-FROM metric_presets
-WHERE id = ANY($1::uuid[])
-`
-
-type ListMetricPresetsByIDsRow struct {
-	ID            entity.MetricPresetID
-	Name          string
-	Description   pgtype.Text
-	Rank          int32
-	CategoryID    *entity.MetricPresetCategoryID
-	TargetType    pgtype.Text
-	MetricName    string
-	QueryTemplate string
-	TimeWindow    pgtype.Text
-	FilterLabels  []string
-	GroupLabels   []string
-	CreatedAt     pgtype.Timestamptz
-	UpdatedAt     pgtype.Timestamptz
-}
-
-func (q *Queries) ListMetricPresetsByIDs(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListMetricPresetsByIDsRow, error) {
-	rows, err := db.Query(ctx, listMetricPresetsByIDs, ids)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListMetricPresetsByIDsRow{}
-	for rows.Next() {
-		var i ListMetricPresetsByIDsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Name,
-			&i.Description,
-			&i.Rank,
-			&i.CategoryID,
-			&i.TargetType,
-			&i.MetricName,
-			&i.QueryTemplate,
-			&i.TimeWindow,
-			&i.FilterLabels,
-			&i.GroupLabels,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const lockMetricPreset = `-- name: LockMetricPreset :one
 SELECT id, name, description, rank, category_id, target_type, metric_name, query_template, time_window,
     filter_labels, group_labels, created_at, updated_at
