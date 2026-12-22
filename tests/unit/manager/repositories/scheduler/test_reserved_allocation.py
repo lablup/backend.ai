@@ -14,6 +14,7 @@ from __future__ import annotations
 import uuid
 from decimal import Decimal
 
+import pytest
 import sqlalchemy as sa
 
 from ai.backend.common.data.entity.domain import DomainID
@@ -457,7 +458,16 @@ class TestReservedOnlyRelease:
                 assert alloc.free_at is not None
                 assert alloc.used is None
 
-    async def test_c2b_cancel_pending_session_releases_reserved(
+    @pytest.fixture
+    def db_source(self, db_with_cleanup: ExtendedAsyncSAEngine) -> ScheduleDBSource:
+        return ScheduleDBSource(
+            db_with_cleanup,
+            ReconcileOpsProvider(db_with_cleanup),
+            KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
+        )
+
+    @pytest.fixture
+    async def allocated_session(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
         test_domain_id: DomainID,
@@ -469,21 +479,15 @@ class TestReservedOnlyRelease:
         test_access_key: AccessKey,
         test_agent_id: str,
         resource_slot_types: None,
-    ) -> None:
-        """C2b: cancelling a session that is still PENDING after its kernels were
-        reserved releases reserved, not only free_at."""
+    ) -> tuple[SessionId, KernelId]:
+        """PENDING session with a SCHEDULED kernel holding reserved."""
         await seed_agent_resources(
             db_with_cleanup,
             test_agent_id,
             cpu_capacity=Decimal("10"),
             mem_capacity=Decimal("10240"),
         )
-        db_source = ScheduleDBSource(
-            db_with_cleanup,
-            ReconcileOpsProvider(db_with_cleanup),
-            KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
-        )
-        session_id, kernel_id = await self._allocate_one(
+        return await self._allocate_one(
             db_with_cleanup,
             domain_id=test_domain_id,
             domain_name=test_domain.domain_name,
@@ -494,6 +498,16 @@ class TestReservedOnlyRelease:
             access_key=test_access_key,
             agent_id=test_agent_id,
         )
+
+    async def test_c2b_cancel_pending_session_releases_reserved(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        db_source: ScheduleDBSource,
+        allocated_session: tuple[SessionId, KernelId],
+        test_agent_id: str,
+    ) -> None:
+        """C2b: cancelling a PENDING session with SCHEDULED kernels releases reserved."""
+        session_id, kernel_id = allocated_session
         before = await fetch_agent_resources(db_with_cleanup, test_agent_id)
         assert before["cpu"].reserved == Decimal("2")
 

@@ -1597,8 +1597,7 @@ class ScheduleDBSource:
                 .returning(KernelRow.id)
             )
             cancelled_kernel_ids = [row.id for row in kernel_update_result]
-            # The scheduler reserves kernels while the session is still PENDING,
-            # so the cancelled kernels can hold agent_resources.
+            # SCHEDULED kernels of a PENDING session already hold agent reserved.
             await self._free_allocations_and_release(db_sess, cancelled_kernel_ids, now)
 
             # Record scheduling history for cancel transition
