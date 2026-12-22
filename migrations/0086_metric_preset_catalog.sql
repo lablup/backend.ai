@@ -21,6 +21,8 @@ BEGIN
     IF q !~ '\$\{\{' THEN
         RETURN q;
     END IF;
+    -- `name{${{labels}}}` becomes `name`
+    q := pg_catalog.regexp_replace(q, '([a-zA-Z0-9_:])\{\s*\$\{\{\s*labels\s*\}\}\s*\}', '\1', 'g');
     q := pg_catalog.regexp_replace(q, '\$\{\{\s*labels\s*\}\}\s*,\s*', '', 'g');
     q := pg_catalog.regexp_replace(q, '\s*,\s*\$\{\{\s*labels\s*\}\}', '', 'g');
     q := pg_catalog.regexp_replace(q, '\$\{\{\s*labels\s*\}\}', '', 'g');
@@ -28,16 +30,14 @@ BEGIN
     q := pg_catalog.regexp_replace(q, '\s*\mby\s*\(\s*\$\{\{\s*group_by\s*\}\}\s*\)', '', 'gi');
     q := pg_catalog.regexp_replace(q, '\s*,\s*\$\{\{\s*group_by\s*\}\}', '', 'g');
     q := pg_catalog.regexp_replace(q, '\$\{\{\s*group_by\s*\}\}\s*,\s*', '', 'g');
-    q := pg_catalog.regexp_replace(q, '\$\{\{\s*group_by\s*\}\}', '', 'g');
-    -- the empty braces a metric name is left with
-    RETURN pg_catalog.regexp_replace(q, '([a-zA-Z0-9_:])\{\s*\}', '\1', 'g');
+    RETURN pg_catalog.regexp_replace(q, '\$\{\{\s*group_by\s*\}\}', '', 'g');
 END
 $$;
 -- +goose StatementEnd
 
 -- A template the statement above may not turn into PromQL is named: a variable in a place it is
--- not expected, a variable left over, a selector with no metric name and no condition, and a
--- window that is not a duration. The preset keeps the converted text; an update fixes it.
+-- not expected, a variable left over, and a window that is not a duration. So is a selector with
+-- `${{labels}}` and no metric name that keeps no condition of a non-empty value: PromQL refuses it. The preset keeps the converted text; an update fixes it.
 -- +goose StatementBegin
 DO $$
 DECLARE
@@ -50,7 +50,16 @@ BEGIN
             AND (
                 pg_catalog.regexp_replace(m.query_template, '([{,])\s*\$\{\{\s*labels\s*\}\}(?=\s*[,}])', '\1', 'g') ~ '\$\{\{\s*labels\s*\}\}'
                 OR pg_catalog.regexp_replace(m.query_template, '([(,])\s*\$\{\{\s*group_by\s*\}\}(?=\s*[,)])', '\1', 'g') ~ '\$\{\{\s*group_by\s*\}\}'
-                OR pg_temp.plain_promql(m.query_template, COALESCE(NULLIF(m.time_window, ''), '5m')) ~ '\$\{\{|(^|[^a-zA-Z0-9_:\s])\s*\{\s*\}'
+                OR pg_temp.plain_promql(m.query_template, COALESCE(NULLIF(m.time_window, ''), '5m')) ~ '\$\{\{'
+                -- s.g is a selector with the labels: its metric name and the text in the braces
+                OR EXISTS (
+                    SELECT 1 FROM pg_catalog.regexp_matches(
+                        pg_catalog.regexp_replace(m.query_template, '\$\{\{\s*labels\s*\}\}', '@@labels@@', 'g'),
+                        '(?:([a-zA-Z_:][a-zA-Z0-9_:]*)\s*)?\{([^{}]*@@labels@@[^{}]*)\}', 'g') AS s(g)
+                    WHERE (s.g[1] IS NULL
+                            OR pg_catalog.lower(s.g[1]) IN ('and', 'or', 'unless', 'bool', 'atan2', 'group_left', 'group_right'))
+                        AND s.g[2] !~ '(^|,)\s*[a-zA-Z_][a-zA-Z0-9_]*\s*(=\s*"[^"]|=~\s*"[^"*?|]+")'
+                )
                 OR (m.query_template ~ '\$\{\{\s*window\s*\}\}' AND COALESCE(NULLIF(m.time_window, ''), '5m') !~ '^([0-9]+(ms|s|m|h|d|w|y))+$')
             )
         ORDER BY m.id

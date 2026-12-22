@@ -198,34 +198,9 @@ func TestSeedCommandAppliesTheRolePresetsAndRunsAgainUnchanged(t *testing.T) {
 	if n := count(`SELECT count(*) FROM metric_presets WHERE category_id IS NULL`); n != 0 {
 		t.Fatalf("presets without a category = %d, want 0", n)
 	}
-	// Each preset and category has its node with the self rows and the public scope rows.
-	for _, q := range []struct {
-		name, sql string
-		want      int
-	}{
-		{"self memberships", `SELECT count(*) FROM entity_memberships m JOIN virtual_entities n ON n.id = m.virtual_entity_id
-			WHERE m.member_entity_id = m.virtual_entity_id AND n.entity_type IN ('metric_preset', 'metric_preset_category')`, len(mp.presets) + len(mp.categories)},
-		{"self scope bindings", `SELECT count(*) FROM scope_bindings b JOIN virtual_entities n ON n.id = b.virtual_entity_id
-			WHERE b.scope_entity_id = b.virtual_entity_id AND n.entity_type IN ('metric_preset', 'metric_preset_category')`, len(mp.presets) + len(mp.categories)},
-		{"public scope bindings", `SELECT count(*) FROM scope_bindings b JOIN virtual_entities n ON n.id = b.virtual_entity_id
-			JOIN virtual_entities scope ON scope.id = b.scope_entity_id AND scope.entity_type = 'global'
-			JOIN global_entities pub ON pub.id = scope.entity_id AND pub.name = 'public'
-			WHERE n.entity_type IN ('metric_preset', 'metric_preset_category')`, len(mp.presets) + len(mp.categories)},
-	} {
-		if n := count(q.sql); n != q.want {
-			t.Fatalf("%s = %d, want %d", q.name, n, q.want)
-		}
-	}
-	for _, kind := range []string{"metric_preset", "metric_preset_category"} {
-		q := `SELECT count(*) FROM virtual_entities node
-		JOIN entity_memberships m ON m.member_entity_id = node.id
-		JOIN virtual_entities scope ON scope.id = m.virtual_entity_id AND scope.entity_type = 'global'
-		JOIN global_entities pub ON pub.id = scope.entity_id AND pub.name = 'public'
-		WHERE node.entity_type = '` + kind + `'`
-		want := map[string]int{"metric_preset": len(mp.presets), "metric_preset_category": len(mp.categories)}[kind]
-		if n := count(q); n != want {
-			t.Fatalf("%s nodes in the public scope = %d, want %d", kind, n, want)
-		}
+	// A preset and a category are catalogs: they have no node.
+	if n := count(`SELECT count(*) FROM virtual_entities WHERE entity_type IN ('metric_preset', 'metric_preset_category')`); n != 0 {
+		t.Fatalf("metric preset nodes = %d, want 0", n)
 	}
 	if count(`SELECT count(*) FROM app_config_definitions`) != 3 || count(`SELECT count(*) FROM app_config_allow_list`) != 4 {
 		t.Fatal("want 3 definitions and 4 allow list items")

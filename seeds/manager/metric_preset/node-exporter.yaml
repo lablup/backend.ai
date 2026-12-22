@@ -36,7 +36,7 @@ items:
   description: Used space (%) of each filesystem of a node
   rank: 120
   metric_name: node_filesystem_avail_bytes
-  query_template: '100 * (1 - node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs"})'
+  query_template: 'max by (backendai_agent_id, device, fstype) (100 * (1 - node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs"}))'
   time_window: null
   target_type: agent
   filter_labels:
@@ -51,7 +51,7 @@ items:
   description: Bytes read per second from the disks of a node
   rank: 130
   metric_name: node_disk_read_bytes_total
-  query_template: 'sum by (backendai_agent_id) (rate(node_disk_read_bytes_total[5m]))'
+  query_template: 'sum by (backendai_agent_id) (rate(node_disk_read_bytes_total{device!~"dm-.*|md.*"}[5m]))'
   time_window: 5m
   target_type: agent
   filter_labels:
@@ -66,7 +66,7 @@ items:
   description: Bytes written per second to the disks of a node
   rank: 140
   metric_name: node_disk_written_bytes_total
-  query_template: 'sum by (backendai_agent_id) (rate(node_disk_written_bytes_total[5m]))'
+  query_template: 'sum by (backendai_agent_id) (rate(node_disk_written_bytes_total{device!~"dm-.*|md.*"}[5m]))'
   time_window: 5m
   target_type: agent
   filter_labels:
@@ -81,7 +81,7 @@ items:
   description: Bytes received per second by the network devices of a node
   rank: 150
   metric_name: node_network_receive_bytes_total
-  query_template: 'sum by (backendai_agent_id) (rate(node_network_receive_bytes_total{device!~"lo|veth.*|docker.*|br-.*"}[5m]))'
+  query_template: 'sum by (backendai_agent_id) (rate(node_network_receive_bytes_total{device!~"lo|veth.*|docker.*|br-.*|cali.*|cilium_.*|lxc.*|flannel.*|cni.*|vxlan.*|virbr.*|tun.*|bond.*|vlan.*|.*[.][0-9]+"}[5m]))'
   time_window: 5m
   target_type: agent
   filter_labels:
@@ -96,7 +96,7 @@ items:
   description: Bytes sent per second by the network devices of a node
   rank: 160
   metric_name: node_network_transmit_bytes_total
-  query_template: 'sum by (backendai_agent_id) (rate(node_network_transmit_bytes_total{device!~"lo|veth.*|docker.*|br-.*"}[5m]))'
+  query_template: 'sum by (backendai_agent_id) (rate(node_network_transmit_bytes_total{device!~"lo|veth.*|docker.*|br-.*|cali.*|cilium_.*|lxc.*|flannel.*|cni.*|vxlan.*|virbr.*|tun.*|bond.*|vlan.*|.*[.][0-9]+"}[5m]))'
   time_window: 5m
   target_type: agent
   filter_labels:
