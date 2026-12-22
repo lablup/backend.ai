@@ -57,7 +57,7 @@ The entity list (`entityTypes`) holds only the entity types declared in the enti
 |---|---|---|---|
 | `error_log`, `entity_label`, `kernel_group`, `metric_chart` | Field with an owner (reporting user, labeled entity, session, creating user) | None | Owner's bit |
 | `audit_log`, `transition_history` | Dangling field (the recorded entity) | None | READ on the entity type of a candidate owner |
-| `session_metric`, `session_log` | Dangling field (session, BEP-1097, BEP-1103) | None | session READ |
+| `session_metric`, `session_log` | Dangling field (session, BEP-1097, BEP-1103) | None | session READ. superadmin, monitor in agent, resource group and global scopes |
 | `agent_metric` | Dangling field (agent, BEP-1097) | None | agent READ |
 | `agent_log` | Dangling field (agent, BEP-1103) | None | superadmin, monitor (as a global operation) |
 | `entity_extension`, `metric_preset`, `metric_preset_category`, `data_source` | Neither field nor entity (global operation, BEP-1097) | None | Managed by superadmin. List READ: monitor too for `entity_extension`, authenticated users for the others |

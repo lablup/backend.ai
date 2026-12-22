@@ -48,7 +48,7 @@ entity 목록(`entityTypes`)은 entity 패키지에 선언한 entity 종류만 �
 |---|---|---|---|
 | `error_log`, `entity_label`, `kernel_group`, `metric_chart` | owner 있는 field(보고한 사용자, 붙은 entity, 세션, 만든 사용자) | 없음 | owner 의 비트 |
 | `audit_log`, `transition_history` | dangling field(기록한 entity) | 없음 | 후보 owner 의 entity 종류의 READ |
-| `session_metric`, `session_log` | dangling field(session, BEP-1097, BEP-1103) | 없음 | session READ |
+| `session_metric`, `session_log` | dangling field(session, BEP-1097, BEP-1103) | 없음 | session READ. agent, resource group, global scope 는 superadmin, monitor |
 | `agent_metric` | dangling field(agent, BEP-1097) | 없음 | agent READ |
 | `agent_log` | dangling field(agent, BEP-1103) | 없음 | superadmin, monitor(global 연산과 같음) |
 | `entity_extension`, `metric_preset`, `metric_preset_category`, `data_source` | field 도 entity 도 아님(global 연산, BEP-1097) | 없음 | superadmin 이 관리. 목록 READ 는 `entity_extension` 은 monitor 도, 그 밖은 인증한 사용자 |
