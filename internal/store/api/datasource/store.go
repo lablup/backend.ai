@@ -14,14 +14,30 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/secret"
+	"github.com/lablup/backend.ai/internal/store/api/audit"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/datasource/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/standard"
+	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 )
+
+// Deps are the objects the app builds once and shares with the other stores.
+type Deps struct {
+	Pools     *db.Pools
+	Gate      *rbacstore.Gate
+	Audit     audit.Recorder
+	Graph     *graph.Writer
+	Positions *writepos.Recorder
+	// Secrets encrypts and decrypts the secret column.
+	Secrets *secret.Pool
+	// Kinds checks a write against the data source plugins.
+	Kinds datasource.Kinds
+}
 
 // Store reads and creates the data sources. Build it with New.
 type Store struct {
@@ -34,20 +50,30 @@ type Store struct {
 	links  linkRows
 }
 
-// New returns the Store on env. secrets encrypts and decrypts the secret column, and kinds
-// checks a write against the data source plugins. A write of the API needs env.Audit.
-func New(env pipeline.Env, secrets *secret.Pool, kinds datasource.Kinds) (*Store, error) {
-	if env.Pools == nil || env.Gate == nil {
-		return nil, errors.New("data source store: Pools and Gate are required")
-	}
-	if kinds == nil {
+// New returns the Store.
+func New(d Deps) (*Store, error) {
+	switch {
+	case d.Pools == nil:
+		return nil, errors.New("data source store: Pools is required")
+	case d.Gate == nil:
+		return nil, errors.New("data source store: Gate is required")
+	case d.Audit == nil:
+		return nil, errors.New("data source store: Audit is required")
+	case d.Graph == nil:
+		return nil, errors.New("data source store: Graph is required")
+	case d.Positions == nil:
+		return nil, errors.New("data source store: Positions is required")
+	case d.Secrets == nil:
+		return nil, errors.New("data source store: Secrets is required")
+	case d.Kinds == nil:
 		return nil, errors.New("data source store: Kinds is required")
 	}
-	col, err := secretcol.New(secrets, schema.DataSourcesSecret)
+	col, err := secretcol.New(d.Secrets, schema.DataSourcesSecret)
 	if err != nil {
 		return nil, fmt.Errorf("data source store: %w", err)
 	}
-	s := &Store{env: env, std: standard.Env{Pipeline: env, Graph: graph.New()}, q: sqlgen.New(), secret: col, kinds: kinds}
+	env := pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}
+	s := &Store{env: env, std: standard.Env{Pipeline: env, Graph: d.Graph}, q: sqlgen.New(), secret: col, kinds: d.Kinds}
 	if s.rows, err = newSourceRows(s); err != nil {
 		return nil, fmt.Errorf("data source store: %w", err)
 	}

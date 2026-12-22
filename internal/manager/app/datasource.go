@@ -7,15 +7,13 @@ import (
 	"github.com/lablup/backend.ai/internal/datasourceplugin"
 	datasourceprometheus "github.com/lablup/backend.ai/internal/datasourceplugin/prometheus"
 	"github.com/lablup/backend.ai/internal/domain/datasource"
-	"github.com/lablup/backend.ai/internal/domain/secret"
 	datasourcestore "github.com/lablup/backend.ai/internal/store/api/datasource"
-	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 )
 
 // defaultMetricsDeps are what defaultMetrics takes.
 type defaultMetricsDeps struct {
-	env     pipeline.Env
-	secrets *secret.Pool
+	// store is the Deps of the data source store but Kinds.
+	store datasourcestore.Deps
 	// bootstrap is the data source of -metric-store-url, nil with none.
 	bootstrap *datasource.Bootstrap
 }
@@ -27,7 +25,7 @@ func defaultMetrics(ctx context.Context, d defaultMetricsDeps) (*datasourceplugi
 	if err != nil {
 		return nil, err
 	}
-	store, err := newDataSourceStore(d.env, d.secrets, registry)
+	store, err := newDataSourceStore(d.store, registry)
 	if err != nil {
 		return nil, err
 	}
@@ -56,10 +54,12 @@ func dataSourceRegistry() (*datasourceplugin.Registry, error) {
 	return registry, nil
 }
 
-func newDataSourceStore(env pipeline.Env, secrets *secret.Pool, registry *datasourceplugin.Registry) (*datasourcestore.Store, error) {
+// newDataSourceStore builds the data source store of d with the checks of registry.
+func newDataSourceStore(d datasourcestore.Deps, registry *datasourceplugin.Registry) (*datasourcestore.Store, error) {
 	kinds, err := datasourceplugin.NewKinds(registry)
 	if err != nil {
 		return nil, err
 	}
-	return datasourcestore.New(env, secrets, kinds)
+	d.Kinds = kinds
+	return datasourcestore.New(d)
 }

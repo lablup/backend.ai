@@ -21,10 +21,12 @@ import (
 	datasourceentity "github.com/lablup/backend.ai/internal/domain/entity/datasource"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/secret"
+	"github.com/lablup/backend.ai/internal/store/api/audit"
 	datasourcestore "github.com/lablup/backend.ai/internal/store/api/datasource"
-	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 )
 
@@ -59,8 +61,15 @@ func storeWith(t *testing.T, pool *pgxpool.Pool, secrets *secret.Pool) *datasour
 	if err != nil {
 		t.Fatal(err)
 	}
-	env := pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons)}
-	s, err := datasourcestore.New(env, secrets, datasourceplugintest.Kinds(t))
+	s, err := datasourcestore.New(datasourcestore.Deps{
+		Pools:     db.NewPools(pool, nil, nil, ""),
+		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
+		Audit:     audit.New(),
+		Graph:     graph.New(),
+		Positions: writepos.New(),
+		Secrets:   secrets,
+		Kinds:     datasourceplugintest.Kinds(t),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -49,3 +49,28 @@ func TestAFailureThatDiffersByThePortWarnsOnce(t *testing.T) {
 		t.Fatalf("%d warnings, cause %q, want a second warning and no address", n, last.cause)
 	}
 }
+
+func TestADNSFailureThatDiffersByThePortWarnsOnce(t *testing.T) {
+	n := 0
+	previous := slog.Default()
+	slog.SetDefault(slog.New(warnings{n: &n}))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	lookup := func(port int) error {
+		return &net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{
+			Name: "prometheus", IsTimeout: true,
+			Err: fmt.Sprintf("read udp 127.0.0.1:%d->127.0.0.1:53: i/o timeout", port),
+		}}
+	}
+	var d dataSources
+	var last attempt
+	for _, port := range []int{40001, 40002} {
+		last = d.report(t.Context(), last, ensureFailed, lookup(port))
+	}
+	if n != 1 {
+		t.Fatalf("%d warnings of two lookups that differ by the port, want one", n)
+	}
+	d.report(t.Context(), last, ensureFailed, &net.DNSError{Name: "prometheus", IsNotFound: true})
+	if n != 2 {
+		t.Fatalf("%d warnings, want a second one for another cause", n)
+	}
+}

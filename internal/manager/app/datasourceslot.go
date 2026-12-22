@@ -9,7 +9,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	datasourcestore "github.com/lablup/backend.ai/internal/store/api/datasource"
-	"github.com/lablup/backend.ai/internal/store/api/pipeline"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
 // dataSourceSlot is the slot of the data sources (REST tag data-sources).
@@ -23,7 +23,7 @@ func (s *dataSourceSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
-	store, err := newDataSourceStore(pipeline.Env{Pools: d.pools, Gate: d.gate, Audit: audit.New(), Positions: d.positions}, d.secrets, registry)
+	store, err := newDataSourceStore(datasourcestore.Deps{Pools: d.pools, Gate: d.gate, Audit: audit.New(), Graph: graph.New(), Positions: d.positions, Secrets: d.secrets}, registry)
 	if err != nil {
 		return err
 	}

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"time"
@@ -101,8 +102,12 @@ func (d dataSources) report(ctx context.Context, last attempt, state ensureState
 }
 
 // causeOf is the part of err that stays the same between attempts that fail for one reason: the
-// code and the message of a database error, and a network error without its addresses.
+// code and the message of a database error, and a network error without its addresses. A DNS
+// error is told apart first: its message holds the local port of the query.
 func causeOf(err error) string {
+	if e, ok := errors.AsType[*net.DNSError](err); ok {
+		return fmt.Sprintf("lookup %s: timeout=%t not_found=%t temporary=%t", e.Name, e.IsTimeout, e.IsNotFound, e.IsTemporary)
+	}
 	if e, ok := errors.AsType[*pgconn.PgError](err); ok {
 		return e.Code + " " + e.Message
 	}
