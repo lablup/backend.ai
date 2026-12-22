@@ -280,10 +280,10 @@ func TestAFailureOfTheMetricStoreIsAnError(t *testing.T) {
 	}
 }
 
-func TestUnconfiguredIsAnErrorThatSaysSo(t *testing.T) {
+func TestNoMetricStoreIsAnErrorThatSaysSo(t *testing.T) {
 	p := preset(target(metricpreset.TargetSession), `up{${{labels}}}`)
 	store := &metricpresettest.Store{Presets: map[entity.MetricPresetID]metricpreset.MetricPreset{p.ID: p}}
-	svc, err := metricpresetservice.New(metricpresetservice.Deps{Store: store, Metrics: metricpresetservice.Unconfigured{}}, metricpresetservice.Options{})
+	svc, err := metricpresetservice.New(metricpresetservice.Deps{Store: store, Metrics: &metricpresettest.Fake{Err: metricpreset.StoreNotConfigured()}}, metricpresetservice.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

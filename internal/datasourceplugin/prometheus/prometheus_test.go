@@ -1,18 +1,55 @@
-package metricpresetservice_test
+package prometheus_test
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/lablup/backend.ai/internal/datasourceplugin"
+	"github.com/lablup/backend.ai/internal/datasourceplugin/prometheus"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/metricpreset"
-	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
 )
 
-func serve(t *testing.T, status int, body string, seen *http.Request) *metricpresetservice.Prometheus {
+func newProvider(t *testing.T, o prometheus.Options) *prometheus.Provider {
+	t.Helper()
+	p, err := prometheus.NewProvider(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// configure is the source of the data source Bootstrap makes of address.
+func configure(t *testing.T, o prometheus.Options, address string) datasourceplugin.MetricSource {
+	t.Helper()
+	b, err := prometheus.Bootstrap(address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, err := newProvider(t, o).Configure(datasourceplugin.Config{Settings: b.Config, Secret: b.Secret})
+	if err != nil {
+		t.Fatal(err)
+	}
+	metrics, ok := src.(datasourceplugin.MetricSource)
+	if !ok {
+		t.Fatalf("%T is not a metric source", src)
+	}
+	return metrics
+}
+
+func wantKind(t *testing.T, err error, k errcode.Kind) {
+	t.Helper()
+	if !errors.Is(err, k) {
+		t.Fatalf("err = %v, want kind %s", err, k)
+	}
+}
+
+func serve(t *testing.T, status int, body string, seen *http.Request) datasourceplugin.MetricSource {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if seen != nil {
@@ -23,11 +60,7 @@ func serve(t *testing.T, status int, body string, seen *http.Request) *metricpre
 		_, _ = w.Write([]byte(body))
 	}))
 	t.Cleanup(srv.Close)
-	p, err := metricpresetservice.NewPrometheus(metricpresetservice.PrometheusOptions{BaseURL: srv.URL})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return p
+	return configure(t, prometheus.Options{}, srv.URL)
 }
 
 func TestPrometheusInstantReadsAVector(t *testing.T) {
@@ -107,11 +140,8 @@ func TestPrometheusDoesNotAnswerInTime(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-release }))
 	t.Cleanup(srv.Close)
 	t.Cleanup(func() { close(release) })
-	p, err := metricpresetservice.NewPrometheus(metricpresetservice.PrometheusOptions{BaseURL: srv.URL, Timeout: 50 * time.Millisecond})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = p.Instant(t.Context(), `up`, time.Now())
+	p := configure(t, prometheus.Options{Timeout: 50 * time.Millisecond}, srv.URL)
+	_, err := p.Instant(t.Context(), `up`, time.Now())
 	wantKind(t, err, errcode.BadGateway)
 }
 
@@ -120,26 +150,77 @@ func TestPrometheusAnswerOverTheLimit(t *testing.T) {
 		_, _ = w.Write([]byte(`{"status":"success","data":{"resultType":"vector","result":[` + strings.Repeat(" ", 200) + `]}}`))
 	}))
 	t.Cleanup(srv.Close)
-	p, err := metricpresetservice.NewPrometheus(metricpresetservice.PrometheusOptions{BaseURL: srv.URL, MaxResponseBytes: 100})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = p.Instant(t.Context(), `up`, time.Now())
+	p := configure(t, prometheus.Options{MaxResponseBytes: 100}, srv.URL)
+	_, err := p.Instant(t.Context(), `up`, time.Now())
 	wantKind(t, err, errcode.BadGateway)
 }
 
-func TestNewPrometheusChecksTheAddress(t *testing.T) {
+func TestBootstrapChecksTheAddress(t *testing.T) {
 	for _, base := range []string{"", "prometheus:9090", "ftp://x", "http://"} {
-		if _, err := metricpresetservice.NewPrometheus(metricpresetservice.PrometheusOptions{BaseURL: base}); err == nil {
+		if _, err := prometheus.Bootstrap(base); err == nil {
 			t.Errorf("%q was accepted", base)
 		}
 	}
 }
 
 // The error of an address does not show the password of its userinfo.
-func TestNewPrometheusErrorHidesThePassword(t *testing.T) {
-	_, err := metricpresetservice.NewPrometheus(metricpresetservice.PrometheusOptions{BaseURL: "ftp://user:secret@host"})
+func TestBootstrapErrorHidesThePassword(t *testing.T) {
+	_, err := prometheus.Bootstrap("ftp://user:secret@host")
 	if err == nil || strings.Contains(err.Error(), "secret") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// The userinfo of the address goes to the secret, and the queries authenticate with it.
+func TestTheUserInformationOfTheAddressBecomesTheSecret(t *testing.T) {
+	var user, password string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		user, password, _ = r.BasicAuth()
+		_, _ = w.Write([]byte(`{"status":"success","data":{"resultType":"scalar","result":[1,"1"]}}`))
+	}))
+	t.Cleanup(srv.Close)
+	address := strings.Replace(srv.URL, "://", "://reader:pa55word@", 1)
+	b, err := prometheus.Bootstrap(address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if config := string(b.Config.JSON()); strings.Contains(config, "pa55word") || strings.Contains(config, "reader") {
+		t.Fatalf("config = %s, want no user information", config)
+	}
+	if err := configure(t, prometheus.Options{}, address).Check(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if user != "reader" || password != "pa55word" {
+		t.Fatalf("basic authentication = %q, %q", user, password)
+	}
+}
+
+func TestTheRegistryChecksTheConfigAndTheSecret(t *testing.T) {
+	registry := datasourceplugin.NewRegistry()
+	if err := datasourceplugin.Register(registry, newProvider(t, prometheus.Options{})); err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string]struct {
+		config, secret string
+		ok             bool
+	}{
+		"an address":              {`{"query_url":"http://prometheus:9090"}`, `{"username":"u","password":"p"}`, true},
+		"no address":              {`{}`, ``, false},
+		"not an http address":     {`{"query_url":"prometheus:9090"}`, ``, false},
+		"user information in it":  {`{"query_url":"http://u:p@prometheus:9090"}`, ``, false},
+		"an unknown config field": {`{"query_url":"http://p:9090","x":1}`, ``, false},
+		"an unknown secret field": {`{"query_url":"http://p:9090"}`, `{"token":"t"}`, false},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			var secret []byte
+			if c.secret != "" {
+				secret = []byte(c.secret)
+			}
+			_, err := registry.Validate(errcode.Create, entityext.Name(prometheus.Name), []byte(c.config), secret)
+			if (err == nil) != c.ok {
+				t.Fatalf("Validate error = %v, want ok %v", err, c.ok)
+			}
+		})
 	}
 }
