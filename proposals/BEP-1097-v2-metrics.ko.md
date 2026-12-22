@@ -83,7 +83,7 @@ Kubernetes 는 노드마다 하나인 OpenTelemetry Collector 가 kubelet `/metr
 
 | 지표 | bare-metal | Kubernetes |
 |---|---|---|
-| 세션의 CPU, 메모리, 네트워크, 디스크 IO | node agent | Collector 가 읽은 값을 `backendai_container_utilization{container_metric_name, value_type}` 으로 변환. `container_metric_name` 은 cpu_util, mem, net_rx, net_tx, io_read, io_write, `value_type` 은 current, capacity, pct. `pct` 는 current / capacity x 100 이고 capacity 는 cpu_util 이 1000(core 하나의 millicore), mem 이 메모리 한도 |
+| 세션의 CPU, 메모리, 네트워크, 디스크 IO | node agent | Collector 가 읽은 값을 `backendai_container_utilization{container_metric_name, value_type}` 으로 변환. `container_metric_name` 은 cpu_util, mem, net_rx, net_tx, io_read, io_write, `value_type` 은 current, capacity, pct. `pct` 는 current / capacity x 100 이고 capacity 는 cpu_util 이 1000(core 하나의 millicore), mem 이 메모리 한도. `current` 의 단위는 cpu_util 이 millicore(초당 변화율), mem 이 byte, net_rx, net_tx 가 초당 byte, io_read, io_write 가 누적 byte. net 과 io 는 `capacity`, `pct` 를 내지 않음 |
 | 세션의 GPU | node agent | dcgm-exporter 4.8.3 이상을 `--kubernetes`, `--kubernetes-enable-dra`, `--kubernetes-enable-pod-labels` 와 `backend.ai` label 허용 목록으로 실행하며, 이미 있는 것도 같아야 하고 아니면 세션 GPU 지표가 비어 있음. Collector 는 원래 series 대신 두 series 를 저장소에 보냄. 세션 지표는 `backendai_container_utilization` 의 `cuda_util`(capacity 는 GPU 수 x 100), `cuda_mem`(capacity 는 GPU 메모리). 노드 지표는 GPU 번호, UUID, 모델, agent id, resource group id label 만 남기고 `dra_claim_name`, Pod label 을 포함한 나머지는 삭제. 여러 세션이 나눠 쓰는 GPU 의 노드 series 는 GPU 마다 하나이고, 세션 지표는 그 세션의 몫이 아닌 GPU 전체 값 |
 | 추론 엔진(vLLM, SGLang) | deployment 의 지표 주소(포트, 경로) | 같음 |
 | 노드 | node agent 의 장치 지표, node-exporter | node-exporter, dcgm-exporter |
@@ -92,7 +92,7 @@ Kubernetes 는 노드마다 하나인 OpenTelemetry Collector 가 kubelet `/metr
 
 | 구성 요소 | 설치 | 없을 때 |
 |---|---|---|
-| Collector, dcgm-exporter | chart 에 포함하고 끌 수 있음. GPU Operator 의 것처럼 이미 있는 dcgm-exporter 사용 가능. Collector 의 권한은 `nodes/metrics`, pods 와 nodes 의 watch, chart 로 설치하는 dcgm-exporter 의 권한은 `resourceslices` list, watch | 해당 지표의 결과가 비어 있음 |
+| Collector, dcgm-exporter | chart 에 포함하고 끌 수 있음. GPU Operator 의 것처럼 이미 있는 dcgm-exporter 사용 가능. Collector 의 권한은 `nodes/metrics`, pods 와 nodes 의 watch, chart 로 설치하는 dcgm-exporter 의 권한은 pods 와 `resourceslices` 의 get, list, watch | 해당 지표의 결과가 비어 있음 |
 | node-exporter | 선택. 이미 있는 것을 사용 가능 | 노드의 OS 지표가 비어 있음 |
 | 노드별 data source | Manager 가 노드 이름별 exporter 를 담은 Collector 설정을 생성 | 기본 data source 로 보냄 |
 | 추론 엔진의 metric preset | 엔진별 category 로 기본 포함(요청 수, KV cache 사용률, 첫 token 지연, 초당 token) | 사용자가 PromQL 로 조회 |

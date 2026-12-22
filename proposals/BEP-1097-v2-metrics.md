@@ -92,7 +92,7 @@ On Kubernetes, one OpenTelemetry Collector per node reads kubelet `/metrics/cadv
 
 | Metric | Bare-metal | Kubernetes |
 |---|---|---|
-| Session CPU, memory, network, disk I/O | node agent | The Collector renames the values it reads to `backendai_container_utilization{container_metric_name, value_type}`. `container_metric_name` is cpu_util, mem, net_rx, net_tx, io_read or io_write, and `value_type` is current, capacity or pct. `pct` is current / capacity x 100, with capacity 1000 for cpu_util (millicores of one core) and the memory limit for mem |
+| Session CPU, memory, network, disk I/O | node agent | The Collector renames the values it reads to `backendai_container_utilization{container_metric_name, value_type}`. `container_metric_name` is cpu_util, mem, net_rx, net_tx, io_read or io_write, and `value_type` is current, capacity or pct. `pct` is current / capacity x 100, with capacity 1000 for cpu_util (millicores of one core) and the memory limit for mem. `current` is in millicores (rate per second) for cpu_util, bytes for mem, bytes per second for net_rx and net_tx and cumulative bytes for io_read and io_write. net and io have no `capacity` or `pct` |
 | Session GPU | node agent | Run dcgm-exporter 4.8.3 or later with `--kubernetes`, `--kubernetes-enable-dra`, `--kubernetes-enable-pod-labels` and an allow list of `backend.ai` labels; an existing one needs the same, otherwise session GPU metrics are empty. The Collector sends two series to the store instead of the original. The session metric is `cuda_util` (capacity: GPU count x 100) and `cuda_mem` (capacity: GPU memory) of `backendai_container_utilization`. The node metric keeps only the GPU number, UUID, model, agent id and resource group id labels and deletes the rest, `dra_claim_name` and Pod labels included. A GPU shared by several sessions has one node series, and the session metric is the value of the whole GPU, not the share of the session |
 | Inference engine (vLLM, SGLang) | The deployment's metric endpoint (port, path) | Same |
 | Node | node agent device metrics, node-exporter | node-exporter, dcgm-exporter |
@@ -101,7 +101,7 @@ On Kubernetes, one OpenTelemetry Collector per node reads kubelet `/metrics/cadv
 
 | Component | Install | When absent |
 |---|---|---|
-| Collector, dcgm-exporter | Included in the chart and can be turned off. An existing dcgm-exporter, such as the GPU Operator's, can be used. The Collector needs `nodes/metrics` and watch on pods and nodes, and the dcgm-exporter the chart installs needs list and watch on `resourceslices` | Those metrics are empty |
+| Collector, dcgm-exporter | Included in the chart and can be turned off. An existing dcgm-exporter, such as the GPU Operator's, can be used. The Collector needs `nodes/metrics` and watch on pods and nodes, and the dcgm-exporter the chart installs needs get, list and watch on pods and `resourceslices` | Those metrics are empty |
 | node-exporter | Optional; an existing one can be used | Node OS metrics are empty |
 | Per-node data source | Manager generates the Collector configuration with an exporter per node name | Sent to the default data source |
 | Inference engine metric presets | Included by default as a category per engine (requests, KV cache usage, time to first token, tokens per second) | Users query with PromQL |
