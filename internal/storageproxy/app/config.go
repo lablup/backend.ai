@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/storageproxy"
+	"github.com/lablup/backend.ai/internal/domain/vfolder"
 	"github.com/lablup/backend.ai/internal/storageproxy/volume"
 )
 
@@ -61,6 +62,15 @@ type APIFile struct {
 	IndexSettle Duration `json:"index_settle"`
 	IndexMaxAge Duration `json:"index_max_age"`
 	MaxListBody int      `json:"max_list_body"`
+	// ClientListenAddr is the address of the clients. Empty means 127.0.0.1:6021.
+	ClientListenAddr string `json:"client_listen_addr"`
+	// FileTokenKeyFile is the file of the keys that verify the file tokens (ReadFileTokenKeys).
+	// Empty means no key: every client request is 401.
+	FileTokenKeyFile string `json:"file_token_key_file"`
+	// AllowedOrigins are the origins of the CORS headers. Empty means no CORS header.
+	AllowedOrigins []string `json:"allowed_origins"`
+	// MaxListEntries is the most entries one listing returns. Zero means 1000.
+	MaxListEntries int `json:"max_list_entries"`
 }
 
 // WorkerFile is the section of the Storage Proxy worker of the config file.
@@ -130,18 +140,64 @@ func (f File) APIOptions() (APIOptions, error) {
 	if err != nil {
 		return APIOptions{}, fmt.Errorf("read the component token: %w", err)
 	}
+	var keys vfolder.FileTokenKeys
+	if f.API.FileTokenKeyFile != "" {
+		if keys, err = ReadFileTokenKeys(f.API.FileTokenKeyFile); err != nil {
+			return APIOptions{}, err
+		}
+		// A directory the api makes has the data group, which one value of the config names.
+		if f.Worker.DataGID == nil {
+			return APIOptions{}, fmt.Errorf("config: worker.data_gid is required with api.file_token_key_file")
+		}
+	}
 	return APIOptions{
-		StorageProxyID:  f.StorageProxyID,
-		Volumes:         f.locations(),
-		Token:           strings.TrimSpace(string(raw)),
-		Files:           f.files(),
-		ListenAddr:      f.API.ListenAddr,
-		ShutdownTimeout: time.Duration(f.API.ShutdownTimeout),
-		HeartbeatPoll:   time.Duration(f.API.HeartbeatPoll),
-		IndexSettle:     time.Duration(f.API.IndexSettle),
-		IndexMaxAge:     time.Duration(f.API.IndexMaxAge),
-		MaxListBody:     f.API.MaxListBody,
+		ClientListenAddr: f.API.ClientListenAddr,
+		ClientKeys:       keys,
+		DataGID:          f.Worker.DataGID,
+		AllowedOrigins:   f.API.AllowedOrigins,
+		MaxListEntries:   f.API.MaxListEntries,
+		StorageProxyID:   f.StorageProxyID,
+		Volumes:          f.locations(),
+		Token:            strings.TrimSpace(string(raw)),
+		Files:            f.files(),
+		ListenAddr:       f.API.ListenAddr,
+		ShutdownTimeout:  time.Duration(f.API.ShutdownTimeout),
+		HeartbeatPoll:    time.Duration(f.API.HeartbeatPoll),
+		IndexSettle:      time.Duration(f.API.IndexSettle),
+		IndexMaxAge:      time.Duration(f.API.IndexMaxAge),
+		MaxListBody:      f.API.MaxListBody,
 	}, nil
+}
+
+// fileTokenKeyFile is the file token key file: the name of the Storage Proxy and the signing keys by
+// kid, each standard base64, as `proxies.<name>.keys` of the storage proxies config of the Manager.
+type fileTokenKeyFile struct {
+	Name string            `json:"name"`
+	Keys map[string]string `json:"keys"`
+}
+
+// ReadFileTokenKeys reads the file token key file
+// `{"name": "<proxy name>", "keys": {"<kid>": "<base64>"}}`. An unknown field is an error. The
+// error does not repeat a key.
+func ReadFileTokenKeys(path string) (vfolder.FileTokenKeys, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return vfolder.FileTokenKeys{}, fmt.Errorf("read the file token keys: %w", err)
+	}
+	var f fileTokenKeyFile
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&f); err != nil {
+		return vfolder.FileTokenKeys{}, fmt.Errorf("file token keys %s: %w", path, err)
+	}
+	if f.Name == "" || len(f.Keys) == 0 {
+		return vfolder.FileTokenKeys{}, fmt.Errorf("file token keys %s: name and keys are required", path)
+	}
+	keys, err := vfolder.DecodeFileTokenKeys(f.Keys)
+	if err != nil {
+		return vfolder.FileTokenKeys{}, fmt.Errorf("file token keys %s: %w", path, err)
+	}
+	return vfolder.FileTokenKeys{Name: f.Name, Keys: keys}, nil
 }
 
 // keySetFile is the key set file: the worker keys by version, each standard base64.

@@ -2,7 +2,6 @@ package vfolderservice
 
 import (
 	"bytes"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,10 +12,9 @@ import (
 	"os"
 	"slices"
 	"strings"
-)
 
-// MinKeyBytes is the shortest key: 256 bits.
-const MinKeyBytes = 32
+	"github.com/lablup/backend.ai/internal/domain/vfolder"
+)
 
 // Proxy is one Storage Proxy as the server config names it.
 type Proxy struct {
@@ -110,7 +108,7 @@ type Registry struct {
 }
 
 // NewRegistry validates the config. A proxy needs an absolute http or https address, an active
-// key that is in its keys, and keys of at least MinKeyBytes. A volume belongs to one proxy.
+// key that is in its keys, and keys of at least vfolder.MinFileTokenKeyBytes. A volume belongs to one proxy.
 // The error does not repeat a key.
 func NewRegistry(c Config) (*Registry, error) {
 	r := &Registry{byVolume: map[string]*proxy{}}
@@ -128,20 +126,11 @@ func NewRegistry(c Config) (*Registry, error) {
 		if _, ok := p.Keys[p.ActiveKID]; !ok || p.ActiveKID == "" {
 			return nil, fmt.Errorf("storage proxy %q: active_kid is not in keys", name)
 		}
-		v := &proxy{name: name, clientAPI: p.ClientAPI, activeKID: p.ActiveKID, keys: map[string][]byte{}}
-		for kid, enc := range p.Keys {
-			if kid == "" {
-				return nil, fmt.Errorf("storage proxy %q: a key has an empty kid", name)
-			}
-			key, err := base64.StdEncoding.DecodeString(enc)
-			if err != nil {
-				return nil, fmt.Errorf("storage proxy %q: key %q is not base64", name, kid)
-			}
-			if len(key) < MinKeyBytes {
-				return nil, fmt.Errorf("storage proxy %q: key %q is shorter than %d bytes", name, kid, MinKeyBytes)
-			}
-			v.keys[kid] = key
+		keys, err := vfolder.DecodeFileTokenKeys(p.Keys)
+		if err != nil {
+			return nil, fmt.Errorf("storage proxy %q: %w", name, err)
 		}
+		v := &proxy{name: name, clientAPI: p.ClientAPI, activeKID: p.ActiveKID, keys: keys}
 		if slices.Contains(p.Volumes, "") {
 			return nil, fmt.Errorf("storage proxy %q: a volume name is empty", name)
 		}

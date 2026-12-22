@@ -12,13 +12,16 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/storageproxy"
+	"github.com/lablup/backend.ai/internal/domain/vfolder"
 	"github.com/lablup/backend.ai/internal/routine"
+	"github.com/lablup/backend.ai/internal/storageproxy/clientserver"
 	"github.com/lablup/backend.ai/internal/storageproxy/server"
 	"github.com/lablup/backend.ai/internal/storageproxy/volume"
 )
 
 const (
 	defaultListenAddr        = "127.0.0.1:6022"
+	defaultClientListenAddr  = "127.0.0.1:6021"
 	defaultReadHeaderTimeout = 10 * time.Second
 	defaultShutdownTimeout   = 30 * time.Second
 	defaultHeartbeatPoll     = time.Second
@@ -33,8 +36,15 @@ type APIOptions struct {
 	Token string
 	// Files are the limits of a request file.
 	Files storageproxy.Options
-	// ListenAddr is the address of the HTTP server. Empty means 127.0.0.1:6022.
+	// ListenAddr is the address of the HTTP server of the Manager worker. Empty means 127.0.0.1:6022.
 	ListenAddr string
+	// ClientListenAddr is the address of the HTTP server of the clients. Empty means 127.0.0.1:6021.
+	ClientListenAddr string
+	// ClientKeys, DataGID, AllowedOrigins and MaxListEntries are the settings of clientserver.Options.
+	ClientKeys     vfolder.FileTokenKeys
+	DataGID        *int
+	AllowedOrigins []string
+	MaxListEntries int
 	// ShutdownTimeout is how long the server waits for the open requests after the stop. Zero means 30s.
 	ShutdownTimeout time.Duration
 	// ReadHeaderTimeout limits reading a request header. Zero means 10s.
@@ -59,6 +69,12 @@ func (o APIOptions) Complete() (APIOptions, error) {
 	if _, _, err := net.SplitHostPort(o.ListenAddr); err != nil {
 		return o, fmt.Errorf("listen addr %q: %w", o.ListenAddr, err)
 	}
+	if o.ClientListenAddr == "" {
+		o.ClientListenAddr = defaultClientListenAddr
+	}
+	if _, _, err := net.SplitHostPort(o.ClientListenAddr); err != nil {
+		return o, fmt.Errorf("client listen addr %q: %w", o.ClientListenAddr, err)
+	}
 	if err := sameRoot(o.Volumes); err != nil {
 		return o, err
 	}
@@ -80,10 +96,13 @@ func (o APIOptions) Complete() (APIOptions, error) {
 	return o, nil
 }
 
-// API is the Storage Proxy api: the handler and the HTTP server.
+// API is the Storage Proxy api: the handlers and the HTTP servers of the Manager worker and of the
+// clients.
 type API struct {
 	handler         *server.Handler
+	client          *clientserver.Handler
 	listenAddr      string
+	clientAddr      string
 	shutdownTimeout time.Duration
 	readHeader      time.Duration
 	poll            time.Duration
@@ -102,28 +121,60 @@ func NewAPI(o APIOptions) (*API, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &API{handler: h, listenAddr: o.ListenAddr, shutdownTimeout: o.ShutdownTimeout, readHeader: o.ReadHeaderTimeout, poll: o.HeartbeatPoll}, nil
+	client, err := clientserver.New(clientserver.Options{
+		Volumes: o.Volumes, Keys: o.ClientKeys, DataGID: o.DataGID, AllowedOrigins: o.AllowedOrigins,
+		MaxListEntries: o.MaxListEntries, Now: o.Now, Log: o.Log,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &API{handler: h, client: client, clientAddr: o.ClientListenAddr, listenAddr: o.ListenAddr, shutdownTimeout: o.ShutdownTimeout, readHeader: o.ReadHeaderTimeout, poll: o.HeartbeatPoll}, nil
 }
 
-// Handler returns the HTTP handler of the server.
+// Handler returns the HTTP handler of the server of the Manager worker.
 func (a *API) Handler() http.Handler { return a.handler.Routes() }
 
-// ListenAddr is the address Main listens on.
+// ClientHandler returns the HTTP handler of the server of the clients.
+func (a *API) ClientHandler() http.Handler { return a.client.Routes() }
+
+// ListenAddr is the address Main listens on for the Manager worker.
 func (a *API) ListenAddr() string { return a.listenAddr }
+
+// ClientListenAddr is the address Main listens on for the clients.
+func (a *API) ClientListenAddr() string { return a.clientAddr }
 
 // ShutdownTimeout is how long the server waits for the open requests after the stop.
 func (a *API) ShutdownTimeout() time.Duration { return a.shutdownTimeout }
 
-// Serve serves on ln until ctx ends, then shuts the server down within the shutdown timeout.
-func (a *API) Serve(ctx context.Context, ln net.Listener) error {
+// Listeners are the listeners of the two servers.
+type Listeners struct {
+	Worker net.Listener
+	Client net.Listener
+}
+
+// Serve serves on the listeners until ctx ends, then shuts the servers down within the shutdown
+// timeout.
+func (a *API) Serve(ctx context.Context, ln Listeners) error {
 	g, group := routine.NewGroup(ctx)
-	srv := &http.Server{Handler: a.Handler(), ReadHeaderTimeout: a.readHeader}
 	for _, name := range a.handler.Volumes() {
 		g.Go(beatRoutine{h: a.handler, volume: name, poll: a.poll})
 	}
-	g.Go(serveRoutine{srv: srv, ln: ln})
-	g.Go(shutdownRoutine{srv: srv, timeout: a.shutdownTimeout})
+	for _, s := range []serving{
+		{name: "storage-proxy-api", handler: a.Handler(), ln: ln.Worker},
+		{name: "storage-proxy-client-api", handler: a.ClientHandler(), ln: ln.Client},
+	} {
+		srv := &http.Server{Handler: s.handler, ReadHeaderTimeout: a.readHeader}
+		g.Go(serveRoutine{name: s.name, srv: srv, ln: s.ln})
+		g.Go(shutdownRoutine{name: s.name, srv: srv, timeout: a.shutdownTimeout})
+	}
 	return wait(group, g, a.shutdownTimeout)
+}
+
+// serving is one of the servers of Serve.
+type serving struct {
+	name    string
+	handler http.Handler
+	ln      net.Listener
 }
 
 // RefreshHeartbeats reads the heartbeat file of every volume once. Serve does it on a timer.
@@ -158,11 +209,12 @@ func (b beatRoutine) Run(ctx context.Context) error {
 
 // serveRoutine calls Serve of the server. It ends with the server, so the group ends with it.
 type serveRoutine struct {
-	srv *http.Server
-	ln  net.Listener
+	name string
+	srv  *http.Server
+	ln   net.Listener
 }
 
-func (serveRoutine) Name() string { return "storage-proxy-api-serve" }
+func (s serveRoutine) Name() string { return s.name + "-serve" }
 
 func (s serveRoutine) Run(context.Context) error {
 	if err := s.srv.Serve(s.ln); !errors.Is(err, http.ErrServerClosed) {
@@ -173,11 +225,12 @@ func (s serveRoutine) Run(context.Context) error {
 
 // shutdownRoutine shuts the server down when the group ends.
 type shutdownRoutine struct {
+	name    string
 	srv     *http.Server
 	timeout time.Duration
 }
 
-func (shutdownRoutine) Name() string { return "storage-proxy-api-shutdown" }
+func (s shutdownRoutine) Name() string { return s.name + "-shutdown" }
 
 func (s shutdownRoutine) Run(ctx context.Context) error {
 	<-ctx.Done()

@@ -83,3 +83,18 @@ func isExist(err error) bool { return errors.Is(err, fs.ErrExist) }
 
 // isPermission reports whether err says that the permission is denied.
 func isPermission(err error) bool { return errors.Is(err, fs.ErrPermission) }
+
+// isNotSupported reports whether err says that the file system does not have the operation, as
+// NFS does for a rename that replaces nothing.
+func isNotSupported(err error) bool {
+	return errors.Is(err, syscall.EINVAL) || errors.Is(err, syscall.ENOTSUP) || errors.Is(err, syscall.ENOSYS)
+}
+
+// isInvalidArgument reports whether err says EINVAL, as a rename of a directory into itself does.
+func isInvalidArgument(err error) bool { return errors.Is(err, syscall.EINVAL) }
+
+// isCrossDevice reports whether err says that two paths are on different file systems.
+func isCrossDevice(err error) bool { return errors.Is(err, syscall.EXDEV) }
+
+// isNameTooLong reports whether err says that a name is too long.
+func isNameTooLong(err error) bool { return errors.Is(err, syscall.ENAMETOOLONG) }
