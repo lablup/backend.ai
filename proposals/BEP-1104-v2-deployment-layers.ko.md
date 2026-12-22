@@ -27,7 +27,7 @@ deployment 는 모델을 참조하지 않는 장기 실행 workload 입니다. r
 
 | revision 칸 | 의미 |
 |---|---|
-| `ports` | 컨테이너가 받는 포트와 protocol 의 목록 |
+| `ports` | 컨테이너가 받는 포트와 protocol 의 목록. 포트를 고르지 않은 route 는 활성 revision 의 첫 항목을 사용하고, route 가 고른 포트가 없는 revision 의 활성화는 409 |
 | `healthCheck` | 포트, 경로, 주기, 실패 횟수, 처음 대기, 최대 대기, 기대 status code. 없으면 프로세스 실행 여부로 판단 |
 | `metricsEndpoint` | 지표 포트와 경로. 있으면 지표 수집 대상(BEP-1097) |
 | `mounts` | vfolder, 대상 경로, 권한, subpath |
@@ -36,9 +36,9 @@ deployment 는 모델을 참조하지 않는 장기 실행 workload 입니다. r
 |---|---|
 | revision, 배포 전략과 설정, `deployingTimeoutSeconds`, `revisionHistoryLimit`, 이름 | model deployment API. deployment API 는 409 |
 | replica 수, 오토스케일링 규칙, 배포 토큰, `openToPublic`, tag, 배포 에이전트 지정 | deployment API 그대로 |
-| route | 공개할 포트 하나를 선택하거나 route 를 두지 않음 |
+| route | 공개할 포트 하나를 선택하거나 route 를 두지 않음. model deployment 는 포트를 고르지 않는 것이 기본이라 새 model revision 의 포트를 따름 |
 
-기각한 대안: deployment revision 에 모델 칸을 nullable 로 남김. 일반 deployment 의 revision 에 빈 칸이 남고, runtime variant 와 preset 값의 검증이 deployment 에 남습니다.
+기각한 대안: 모델 칸 삭제 후에도 deployment revision 에 모델 칸을 nullable 로 남김. 일반 deployment 의 revision 에 빈 칸이 남고, runtime variant 와 preset 값의 검증이 deployment 에 남습니다.
 
 ### model deployment
 
@@ -78,10 +78,10 @@ deployment group 은 서비스 하나를 이루는 component(model deployment, d
 | group | 이름(project 안에서 고유), desired state, state(`creating`, `ready`, `failed`, `terminating`, `terminated`), 의존 대기 시간 |
 | component | 이름(소문자, 숫자, `-`, group 안에서 고유), 종류, 그 생성 입력, 의존하는 component 이름 |
 | 주소 전달 | 의존하는 component 마다 `BACKENDAI_COMPONENT_<이름>_URL`, `_TOKEN`. 이름은 대문자로, `-` 는 `_` 로 변환. 의존 대상은 route 가 있어야 함 |
-| 배포 토큰 | group 이 의존마다 발급하고 만료 없음. 의존 대상을 다시 생성하면 교체. group 의 암호화 칼럼에 두고 세션을 생성할 때 environ 에 추가 |
-| 순서 | 의존하는 component 의 replica 가 health check 를 통과한 후 생성. 대기 시간을 넘으면 group 은 `failed`. 순환 의존은 400 |
+| 배포 토큰 | group 이 의존마다 발급하고 만료 없음. 토큰에 발급한 group 을 기록하고, deployment API 의 purge 는 409. 의존 대상을 다시 생성할 때 group 이 교체. group 의 암호화 칼럼에 두고 세션을 생성할 때 environ 에 추가. 사용자가 만든 토큰은 지금처럼 deployment API 로 purge |
+| 순서 | 의존하는 component 의 replica 가 health check 를 통과한 후 생성. 대기 시간을 넘으면 group 은 `failed`. 만들어진 component 는 그대로 두고, `failed` 인 group 은 종료만 가능하며 만들어진 component 를 역순으로 종료. 순환 의존은 400 |
 | 외부 공개 | 선택한 component 만 `openToPublic`. 나머지는 배포 토큰이 있어야 호출 |
-| component 수정 | 각 component 의 API. group 은 component 의 추가와 삭제만. component 는 group 하나에만 속하고, group 밖에서 만든 배포는 추가하지 않음 |
+| component 수정 | 각 component 의 API. group 은 component 의 추가와 삭제만. group 에서 삭제한 component 는 종료. 다른 component 가 의존하는 component 의 삭제는 409. component 는 group 하나에만 속하고, group 밖에서 만든 배포는 추가하지 않음 |
 
 기각한 대안: group 이 template 과 변수까지 가짐. template 문법, 변수 검증, 버전 관리가 범위에 들어오고, 묶음의 계약이 정해지기 전에 template 의 모양을 정하게 됩니다.
 
@@ -98,11 +98,14 @@ deployment group 은 서비스 하나를 이루는 component(model deployment, d
 | owned deployment 의 READ, UPDATE | model deployment 의 같은 비트 |
 | owned deployment 의 생성, 종료, purge | model deployment 의 CREATE, SOFT_DELETE, HARD_DELETE. deployment API 는 409 |
 | deployment 조회(`scopedDeployments`) | owned deployment 는 `model_deployment` READ 로 거름. `managedBy` 필터로 구분 |
-| group 의 생성, 종료 | group 의 비트와 각 component 의 같은 비트 |
+| group 의 생성 | component 가 아직 없으므로 project scope 의 `deployment_group` CREATE, 그리고 component 종류(`model_deployment`, `deployment`)마다 project scope 의 CREATE |
+| group 의 종료 | group 의 SOFT_DELETE 와 각 component 의 SOFT_DELETE |
 
 | 이관 대상 | 규칙 |
 |---|---|
-| 모델 칸 | `model_vfolder_id`, `model_mount_*`, `model_definition_path`, `model_definition`, `model_definition_override`, `runtime_variant_id`, `revision_preset_id`, `deployment_revision_runtime_variant_preset_values` 를 model revision 으로 이동 |
+| 모델 칸 | `model_vfolder_id`, `model_mount_*`, `model_definition_path`, `model_definition`, `model_definition_override`, `runtime_variant_id`, `revision_preset_id`, `deployment_revision_runtime_variant_preset_values` 의 값을 model deployment 단계에서 model revision 으로 옮김. table 의 옛 칼럼은 이관의 원본으로만 남고 새로 쓰지 않으며 모델 칸 삭제 단계에서 삭제 |
+| deprecated 기간의 조회 | model deployment 단계부터 모델 칸 삭제 단계까지 deployment API 의 모델 칸은 deprecated 이고 model revision 의 값을 돌려줌 |
+| deprecated 기간의 쓰기 | 모델 칸을 준 deployment 생성과 revision 추가는 409 대신 같은 id 의 model deployment 생성과 model revision 추가로 처리. 모델 칸이 없는 owned deployment 의 수정은 409 |
 | 포트, health check | override 와 runtime variant 의 기본값으로 채움. 파일만 있는 revision 은 worker 의 이관 작업이 storage proxy 로 읽어 채움. 채우기 전에는 기존 route 와 replica 를 유지 |
 | 권한 | `deployment` 의 권한 row, 역할 프리셋, entity share 를 같은 id 의 `model_deployment` 로 복사 |
 | API 이름 | main 의 `ModelDeployment`, `ModelRevision` 과 같은 이름의 v2 타입은 새 모양. `apischema compat` 의 보고에 나옴 |
@@ -112,7 +115,7 @@ deployment group 은 서비스 하나를 이루는 component(model deployment, d
 ## 영향
 
 - API: deployment revision 의 모델 칸과 `runtimeVariantId` 가 model revision 으로 옮겨 갑니다.
-- API: v2 는 출시 전이라 breaking 이 아니고, 옮긴 칸은 한 단계 동안 deprecated 로 둡니다.
+- API: v2 는 출시 전이라 breaking 이 아니고, 옮긴 칸은 모델 칸 삭제 단계까지 deprecated 로 둡니다.
 - runtime variant: 지표 포트와 경로 칸이 추가됩니다.
 - 권한: entity 종류 `model_deployment`, `deployment_group` 이 추가됩니다(BEP-1102).
 - 용어집: deployment 의 정의를 수정하고 model deployment, deployment group 을 추가합니다.

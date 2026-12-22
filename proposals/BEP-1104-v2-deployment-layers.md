@@ -36,7 +36,7 @@ A deployment is a long-running workload that references no model. Its revision h
 
 | Revision field | Meaning |
 |---|---|
-| `ports` | Ports and protocols the container accepts |
+| `ports` | Ports and protocols the container accepts. A route that selects no port uses the first entry of the active revision, and activating a revision without the port a route selected is 409 |
 | `healthCheck` | Port, path, interval, failure count, initial delay, maximum wait, expected status code. Without it, the process running is the check |
 | `metricsEndpoint` | Metric port and path. A collection target when set (BEP-1097) |
 | `mounts` | vfolder, target path, permission, subpath |
@@ -45,9 +45,9 @@ A deployment is a long-running workload that references no model. Its revision h
 |---|---|
 | Revision, deployment strategy and settings, `deployingTimeoutSeconds`, `revisionHistoryLimit`, name | Model deployment API. The deployment API returns 409 |
 | Replica count, auto scaling rules, deployment tokens, `openToPublic`, tags, designated agents | Deployment API as before |
-| Route | Selects one port to expose, or no route |
+| Route | Selects one port to expose, or no route. A model deployment selects no port by default, so it follows the ports of a new model revision |
 
-Rejected: keep the model fields nullable on deployment revisions. Generic deployment revisions keep empty fields, and runtime variant and preset value checks stay in the deployment.
+Rejected: keep the model fields nullable on deployment revisions after model field removal. Generic deployment revisions keep empty fields, and runtime variant and preset value checks stay in the deployment.
 
 ### Model deployment
 
@@ -87,10 +87,10 @@ A deployment group holds the relations and order of the components (model deploy
 | Group | Name (unique in the project), desired state, state (`creating`, `ready`, `failed`, `terminating`, `terminated`), dependency wait time |
 | Component | Name (lowercase letters, digits, `-`, unique in the group), kind, its create input, names of the components it depends on |
 | Address passing | `BACKENDAI_COMPONENT_<name>_URL` and `_TOKEN` per dependency. The name is upper-cased and `-` becomes `_`. The dependency must have a route |
-| Deployment token | Issued by the group per dependency, with no expiry. Replaced when the dependency is recreated. Kept in an encrypted column of the group and added to environ when a session is created |
-| Order | Created after the dependency's replicas pass the health check. Past the wait time the group is `failed`. A dependency cycle is 400 |
+| Deployment token | Issued by the group per dependency, with no expiry. The token records the issuing group, and purging it through the deployment API is 409. The group replaces it when it recreates the dependency. Kept in an encrypted column of the group and added to environ when a session is created. Tokens a user created are purged through the deployment API as before |
+| Order | Created after the dependency's replicas pass the health check. Past the wait time the group is `failed`. The components already created stay, a `failed` group can only be terminated, and terminating it terminates them in reverse order. A dependency cycle is 400 |
 | External exposure | Only selected components are `openToPublic`. Others need a deployment token to be called |
-| Component changes | Through each component's API. The group only adds and removes components. A component belongs to one group, and a deployment created outside the group is not added |
+| Component changes | Through each component's API. The group only adds and removes components. A component removed from the group is terminated. Removing a component that another depends on is 409. A component belongs to one group, and a deployment created outside the group is not added |
 
 Rejected: the group also holds templates and variables. Template syntax, variable checks and versioning come into scope, and the template shape would be fixed before the group contract.
 
@@ -107,11 +107,14 @@ Rejected: call by a name that resolves only inside the group (`<component>.<grou
 | READ, UPDATE on an owned deployment | The same bit on the model deployment |
 | Create, terminate, purge of an owned deployment | CREATE, SOFT_DELETE, HARD_DELETE on the model deployment. The deployment API returns 409 |
 | Deployment search (`scopedDeployments`) | Owned deployments are filtered by `model_deployment` READ. The `managedBy` filter tells them apart |
-| Group create, terminate | The group's bit and the same bit on each component |
+| Group create | No component exists yet, so CREATE on `deployment_group` in the project scope, and CREATE in the project scope for each component kind (`model_deployment`, `deployment`) |
+| Group terminate | SOFT_DELETE on the group and SOFT_DELETE on each component |
 
 | Migration target | Rule |
 |---|---|
-| Model fields | `model_vfolder_id`, `model_mount_*`, `model_definition_path`, `model_definition`, `model_definition_override`, `runtime_variant_id`, `revision_preset_id` and `deployment_revision_runtime_variant_preset_values` move to the model revision |
+| Model fields | `model_vfolder_id`, `model_mount_*`, `model_definition_path`, `model_definition`, `model_definition_override`, `runtime_variant_id`, `revision_preset_id` and `deployment_revision_runtime_variant_preset_values` values move to the model revision in the model deployment step. The old table columns stay as the migration source only, take no new writes and are deleted at model field removal |
+| Reads in the deprecated period | From the model deployment step until model field removal, the model fields of the deployment API are deprecated and return the model revision's values |
+| Writes in the deprecated period | A deployment create or revision add with model fields is handled as a model deployment create with the same id or a model revision add, not as 409. A change to an owned deployment without model fields is 409 |
 | Ports, health check | Filled from the override and the runtime variant defaults. For revisions with only a file, a worker migration task reads it through the storage proxy. Until then the existing routes and replicas stay |
 | Permission | Permission rows, role presets and entity shares of `deployment` are copied to `model_deployment` with the same id |
 | API names | v2 types named like main's `ModelDeployment` and `ModelRevision` have the new shape and appear in the `apischema compat` report |
@@ -121,7 +124,7 @@ Rejected: model deployments and groups as fields and relations of deployment (on
 ## Impact
 
 - API: the model fields and `runtimeVariantId` of deployment revisions move to the model revision.
-- API: v2 is unreleased, so this is not breaking, and the moved fields stay deprecated for one step.
+- API: v2 is unreleased, so this is not breaking, and the moved fields stay deprecated until model field removal.
 - Runtime variant: metric port and path fields are added.
 - Permission: entity types `model_deployment` and `deployment_group` are added (BEP-1102).
 - Glossary: the deployment definition is revised, and model deployment and deployment group are added.
