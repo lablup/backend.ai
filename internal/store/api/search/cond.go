@@ -194,6 +194,46 @@ func Numeric(c schema.Col[pgtype.Numeric], f query.DecimalFilter) Cond {
 	return Cond{kind: condNumeric, table: c.Table(), col: c.Name(), dec: f}
 }
 
+// IntNullable is Int for a column that may be NULL: notEquals and notIn match the NULL rows too.
+// Each is the NotOrNull of its positive twin (`equals`, `in`), and the other operators apply as in
+// Int.
+func IntNullable[T ~int | ~int16 | ~int32 | ~int64](c schema.Col[T], f query.IntFilter) Cond {
+	if f.IsEmpty() {
+		return invalidCond("IntNullable with an empty filter")
+	}
+	pos := f
+	pos.NotEquals, pos.NotIn = nil, nil
+	var cs []Cond
+	if !pos.IsEmpty() {
+		cs = append(cs, Int(c, pos))
+	}
+	if f.NotEquals != nil {
+		cs = append(cs, NotOrNull(c, Int(c, query.IntFilter{Equals: f.NotEquals})))
+	}
+	if f.NotIn != nil {
+		cs = append(cs, NotOrNull(c, Int(c, query.IntFilter{In: f.NotIn})))
+	}
+	return And(cs...)
+}
+
+// NumericNullable is Numeric for a column that may be NULL: notEquals matches the NULL rows too.
+// It is the NotOrNull of equals, and the other operators apply as in Numeric.
+func NumericNullable(c schema.Col[pgtype.Numeric], f query.DecimalFilter) Cond {
+	if f.IsEmpty() {
+		return invalidCond("NumericNullable with an empty filter")
+	}
+	if f.NotEquals == nil {
+		return Numeric(c, f)
+	}
+	pos := f
+	pos.NotEquals = nil
+	notEquals := NotOrNull(c, Numeric(c, query.DecimalFilter{Equals: f.NotEquals}))
+	if pos.IsEmpty() {
+		return notEquals
+	}
+	return And(Numeric(c, pos), notEquals)
+}
+
 // ArrayAny matches the rows whose text or varchar array column has an element that matches f.
 // Only Equals, or only In, is `column && list`, which a GIN index on the column serves; any
 // other filter reads the elements, and its operators apply to the same element. A not
