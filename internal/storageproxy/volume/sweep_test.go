@@ -341,32 +341,38 @@ func TestAnUploadBeingReceivedCannotBringBackAPurgedVFolder(t *testing.T) {
 	s.left()
 }
 
+// A purge that runs before the creation makes its files, or while the info file is written.
 func TestACreationDuringAPurgeLeavesNothing(t *testing.T) {
-	v, root := newVFS(t, nil)
-	create(t, v, 2)
-	s := staging(t, root, filepath.Dir(rel(2)))
-	var locks volume.UploadLocks
-	u, err := volume.OpenUploads(volume.TreeSpec{
-		VolumeRoot: root, Scope: storageproxy.QuotaScope{Kind: storageproxy.QuotaScopeProject, ID: id(9)}, VFolder: vf(2),
-	}, &locks)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer closeNow(u)
-	// The purge runs while the info file is written, before it has its name.
-	var once sync.Once
-	u.OnSync(func() {
-		once.Do(func() {
-			if err := v.PurgeFolder(context.Background(), volume.Purge{VFolder: vf(2), Path: rel(2)}); err != nil {
-				t.Error(err)
+	for name, whileWritten := range map[string]bool{"before the files": false, "while the info file is written": true} {
+		t.Run(name, func(t *testing.T) {
+			v, root := newVFS(t, nil)
+			create(t, v, 2)
+			s := staging(t, root, filepath.Dir(rel(2)))
+			var locks volume.UploadLocks
+			u, err := volume.OpenUploads(volume.TreeSpec{
+				VolumeRoot: root, Scope: storageproxy.QuotaScope{Kind: storageproxy.QuotaScopeProject, ID: id(9)}, VFolder: vf(2),
+			}, &locks)
+			if err != nil {
+				t.Fatal(err)
 			}
+			defer closeNow(u)
+			purge := sync.OnceFunc(func() {
+				if err := v.PurgeFolder(context.Background(), volume.Purge{VFolder: vf(2), Path: rel(2)}); err != nil {
+					t.Error(err)
+				}
+			})
+			if whileWritten {
+				u.OnSync(purge)
+			} else {
+				purge()
+			}
+			_, err = u.Create(volume.UploadInfo{Path: "f", Length: 3})
+			if kind, _ := errcode.KindOf(err); kind != errcode.NotFound {
+				t.Errorf("create = %v, want not found", err)
+			}
+			s.left()
 		})
-	})
-	_, err = u.Create(volume.UploadInfo{Path: "f", Length: 3})
-	if kind, _ := errcode.KindOf(err); kind != errcode.NotFound {
-		t.Errorf("create = %v, want not found", err)
 	}
-	s.left()
 }
 
 func TestSweepDeletesAnExpiredDataFileItCannotOpen(t *testing.T) {
