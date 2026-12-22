@@ -38,7 +38,8 @@ const (
 // the allocations and the agents, and writes the history rows of the moves. A session that is
 // not in the From of t, or does not meet its condition, is neither moved nor waiting.
 // waitTimeout is the time a session may stay in preparing or creating before `fail` moves it;
-// zero turns it off.
+// zero turns it off. The timeout does not move a session whose current kernels are all in the
+// next state.
 func (s *Store) Apply(ctx context.Context, t session.Transition, ids []entity.SessionID, waitTimeout time.Duration) (session.Outcome, error) {
 	var out session.Outcome
 	err := s.inTx(ctx, func(tx pgx.Tx) ([]entity.Type, error) {
@@ -141,7 +142,9 @@ func (a *applying) satisfied(ctx context.Context, locked []sqlgen.LockSessionsRo
 	case session.PhaseKernelTerminated:
 		met, err = a.s.q.AnyKernelTerminated(ctx, a.tx, ids)
 	case session.PhaseFail:
-		met, err = a.s.q.AnyKernelFailed(ctx, a.tx, sqlgen.AnyKernelFailedParams{Ids: ids, WaitTimeoutSeconds: a.waitTimeout.Seconds()})
+		met, err = a.s.q.AnyKernelFailed(ctx, a.tx, sqlgen.AnyKernelFailedParams{
+			Ids: ids, WaitTimeoutSeconds: a.waitTimeout.Seconds(), NextKernelState: string(nextKernelState(a.t.From)),
+		})
 	case session.PhaseExpireBatch:
 		met, err = a.s.q.ExpiredBatch(ctx, a.tx, ids)
 	case session.PhaseExpireIdle:

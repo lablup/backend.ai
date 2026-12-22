@@ -5,7 +5,9 @@
 // the runtime reported what the transition reads. The transition `fail` also moves a session that
 // stayed in preparing or creating for longer than Options.WaitTimeout since its last state
 // change; the history row of the failure holds the reason (`prepare_timeout`, `start_timeout`)
-// with the wait reason of the kernel. It also moves a session whose user, in a `.local` vfolder of
+// with the wait reason of the kernel. The timeout does not take a session whose current kernels,
+// at least one, are all in the state its next transition needs (`prepared` in preparing, `running`
+// in creating). It also moves a session whose user, in a `.local` vfolder of
 // a project the session mounts, has a user directory in the state failed (BEP-1100); the reason
 // is the code and the message of the report of the Storage Proxy (`user_directory_failed` with
 // none). create_kernels requests only a session whose user directory in each such vfolder is

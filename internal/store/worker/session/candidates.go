@@ -57,6 +57,22 @@ type kernelsHold struct {
 	sc            session.Scan
 }
 
+// nextKernelState is the state the kernels of a session in from reach before the session advances;
+// the wait timeout does not take a session whose kernels are all in it. It is empty, a state of no
+// kernel, for a state the transition `fail` does not start from.
+func nextKernelState(from session.State) session.KernelState {
+	switch from {
+	case session.StatePreparing:
+		return session.KernelPrepared
+	case session.StateCreating:
+		return session.KernelRunning
+	case session.StatePending, session.StateReserved, session.StateRunning, session.StateStopping,
+		session.StateStopped, session.StateTerminating, session.StateTerminated, session.StateCancelled:
+		return ""
+	}
+	return ""
+}
+
 func (s *Store) allKernels(ctx context.Context, k kernelsHold) ([]entity.SessionID, error) {
 	return s.q.AllKernelsCandidates(ctx, s.pool, sqlgen.AllKernelsCandidatesParams{
 		FromState: string(k.t.From), DesiredState: string(k.t.Desired), KernelState: string(k.state), WithoutFailed: k.withoutFailed,
@@ -95,7 +111,7 @@ func anyFailedParams(t session.Transition, sc session.Scan) sqlgen.AnyKernelFail
 	return sqlgen.AnyKernelFailedCandidatesParams{
 		FromState: string(t.From), DesiredState: string(t.Desired), Phase: phaseOf(t.Phase),
 		BaseSeconds: sc.Base.Seconds(), MaxSeconds: sc.Maximum.Seconds(), MaxExponent: maxExponent, Lim: lim(sc.Limit),
-		WaitTimeoutSeconds: sc.WaitTimeout.Seconds(),
+		WaitTimeoutSeconds: sc.WaitTimeout.Seconds(), NextKernelState: string(nextKernelState(t.From)),
 	}
 }
 

@@ -89,7 +89,7 @@ The Steps of the session, kernel and network Machines read only DB values (obser
 | kernel `prepared`, `run` | Observed `prepared`, `running` |
 | kernel `self_terminate` | Observed `terminated` in `creating`, `running` |
 | kernel `terminate` | Observed `terminated` in `terminating` |
-| session `fail` | In `preparing`, `creating`: observed `failed`, preparation and start wait timeout (by `state_changed_at`), user directory row `failed`. The wait reason is read from the observation and kept in the history |
+| session `fail` | In `preparing`, `creating`: observed `failed`, preparation and start wait timeout (by `state_changed_at`; not when the current kernels are all `prepared` in `preparing` or `running` in `creating`), user directory row `failed`. The wait reason is read from the observation and kept in the history |
 | session `kernel_terminated` | One kernel ended by itself. When the start refusal reason is a target mismatch of the user directory, the same transaction sets that row back to `creating` (BEP-1100) |
 | network `ready`, `fail`, `timeout` | Observation of the headless Service, rejection, create timeout (by the registration time of the runtime object) |
 

@@ -80,7 +80,7 @@ session, kernel, network Machine 의 Step 은 DB 의 값(관측, 요청, `state_
 | kernel `prepared`, `run` | 관측 `prepared`, `running` |
 | kernel `self_terminate` | `creating`, `running` 에서 관측 `terminated` |
 | kernel `terminate` | `terminating` 에서 관측 `terminated` |
-| session `fail` | `preparing`, `creating` 에서 관측 `failed`, 준비와 시작 대기의 시간 초과(`state_changed_at` 기준), 사용자 디렉터리 row 의 `failed`. 대기 사유는 관측에서 읽어 history 에 남김 |
+| session `fail` | `preparing`, `creating` 에서 관측 `failed`, 준비와 시작 대기의 시간 초과(`state_changed_at` 기준. 현재 커널이 모두 `preparing` 에서 `prepared`, `creating` 에서 `running` 인 경우는 제외), 사용자 디렉터리 row 의 `failed`. 대기 사유는 관측에서 읽어 history 에 남김 |
 | session `kernel_terminated` | 커널 하나가 스스로 끝남. 시작 거부 사유가 사용자 디렉터리의 대상 불일치면 같은 transaction 에서 그 row 를 `creating` 으로 되돌림(BEP-1100) |
 | network `ready`, `fail`, `timeout` | headless Service 의 관측, 거절, 생성 시간 초과(runtime 객체 등록 시각 기준) |
 
