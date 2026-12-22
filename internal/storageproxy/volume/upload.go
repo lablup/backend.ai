@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"os"
 	"strings"
 	"sync"
@@ -79,6 +80,12 @@ type Uploads struct {
 	dir     *os.File
 	vfolder string
 	locks   *UploadLocks
+	// sync, writeAt, truncate and unlink are the calls on the files of the staging directory.
+	// Tests replace them.
+	sync     func(f *os.File) error
+	writeAt  func(f *os.File, b []byte, at int64) (int, error)
+	truncate func(f *os.File, size int64) error
+	unlink   func(dir *os.File, name string) error
 }
 
 // OpenUploads opens the vfolder and the staging directory of its quota scope. Close the result.
@@ -98,7 +105,10 @@ func OpenUploads(s TreeSpec, locks *UploadLocks) (*Uploads, error) {
 		return nil, err
 	}
 	keep = true
-	return &Uploads{tree: tree, dir: dir, vfolder: s.VFolder.String(), locks: locks}, nil
+	return &Uploads{
+		tree: tree, dir: dir, vfolder: s.VFolder.String(), locks: locks,
+		sync: (*os.File).Sync, writeAt: (*os.File).WriteAt, truncate: (*os.File).Truncate, unlink: unlinkAt,
+	}, nil
 }
 
 // Close releases the vfolder and the staging directory.
@@ -195,14 +205,35 @@ func (u *Uploads) Info(id string) (UploadInfo, error) {
 	return info, nil
 }
 
-// Offset is the number of bytes received: the size of the data file after it is opened, which
-// reads fresh attributes on NFS, and the length of a complete upload. While another request of
-// this process holds the upload the file is not opened, since its close would drop the lock.
+// Offset is the number of bytes received, and the length of a complete upload. An upload that has
+// all its bytes and was not published, because the move failed or the process ended before it, is
+// published first: a tus client takes an offset equal to the length for success, so the length is
+// reported only for a file in place. Its failure, and another request that holds the upload, is the
+// error.
 func (u *Uploads) Offset(id string, info UploadInfo) (int64, error) {
+	size, present, err := u.received(id)
+	switch {
+	case err != nil:
+		return 0, err
+	case !present:
+		// Removed by the publish or by the end of the upload.
+		if _, err := u.Info(id); err != nil {
+			return 0, err
+		}
+		return info.Length, nil
+	case size < info.Length:
+		return size, nil
+	}
+	return u.finish(id)
+}
+
+// received is the size of the data file after it is opened, which reads fresh attributes on NFS.
+// While another request of this process holds the upload the file is not opened, since its close
+// would drop the lock. present is false when there is no data file.
+func (u *Uploads) received(id string) (size int64, present bool, err error) {
 	name := u.name(id, dataSuffix)
 	release, free := u.locks.try(name)
 	var st unix.Stat_t
-	var err error
 	if free {
 		defer release()
 		st, err = openStat(u.dir, name)
@@ -210,16 +241,39 @@ func (u *Uploads) Offset(id string, info UploadInfo) (int64, error) {
 		st, err = statAt(u.dir, name)
 	}
 	if isNotExist(err) {
-		// Removed by the publish or by the end of the upload.
-		if _, err := u.Info(id); err != nil {
-			return 0, err
-		}
-		return info.Length, nil
+		return 0, false, nil
 	}
 	if err != nil {
-		return 0, fileError(errcode.Read, err)
+		return 0, false, fileError(errcode.Read, err)
 	}
-	return st.Size, nil
+	return st.Size, true, nil
+}
+
+// finish publishes an upload that has all its bytes, holding it, and returns its offset.
+func (u *Uploads) finish(id string) (int64, error) {
+	h, err := u.hold(id, errcode.Update)
+	if err != nil {
+		return 0, err
+	}
+	defer h.Close()
+	info, err := u.Info(id)
+	if err != nil {
+		return 0, err
+	}
+	if h.file == nil {
+		return info.Length, nil
+	}
+	st, err := h.file.Stat()
+	if err != nil {
+		return 0, fileError(errcode.Update, err)
+	}
+	if st.Size() < info.Length {
+		return st.Size(), nil
+	}
+	if err := u.publish(h.file, id, info); err != nil {
+		return 0, err
+	}
+	return info.Length, nil
 }
 
 func openStat(dir *os.File, name string) (unix.Stat_t, error) {
@@ -273,7 +327,8 @@ func (u *Uploads) Create(info UploadInfo) (string, error) {
 	}
 	defer release()
 	if err := u.create(id, info); err != nil {
-		u.remove(id)
+		// The error of the creation is the one to report.
+		_ = u.remove(id)
 		return "", err
 	}
 	return id, nil
@@ -359,11 +414,15 @@ func (u *Uploads) writeInfo(id string, info UploadInfo) error {
 	return nil
 }
 
-// remove deletes the files of an upload, the info file first.
-func (u *Uploads) remove(id string) {
+// remove deletes the files of an upload, the info file first. It stops at the first that stays: a
+// data file removed from under its info file would make the upload complete.
+func (u *Uploads) remove(id string) error {
 	for _, name := range []string{u.name(id, infoSuffix), TempPrefix + u.name(id, infoSuffix), u.name(id, dataSuffix)} {
-		_ = unlinkAt(u.dir, name)
+		if err := u.unlink(u.dir, name); err != nil && !isNotExist(err) {
+			return fileError(errcode.Purge, err)
+		}
 	}
+	return nil
 }
 
 // heldUpload is an upload locked for this request. file is nil when the upload is complete.
@@ -454,8 +513,7 @@ func (u *Uploads) Terminate(id string) error {
 		return err
 	}
 	defer h.Close()
-	u.remove(id)
-	return nil
+	return u.remove(id)
 }
 
 // Chunk is the input of an append.
@@ -468,7 +526,8 @@ type Chunk struct {
 }
 
 // Append writes the body at its offset and returns the bytes received, synced to the volume. A body
-// that ends in an error keeps what arrived. tooLarge reports a body that is longer than the rest of
+// that ends in an error keeps what arrived, and a failure to write or to sync it keeps nothing of
+// this body. tooLarge reports a body that is longer than the rest of
 // the upload, of which nothing is kept. When the last byte arrives the file is published; if that
 // fails the bytes stay, and an empty append at the length publishes again.
 func (u *Uploads) Append(id string, c Chunk) (offset int64, tooLarge bool, err error) {
@@ -503,22 +562,18 @@ func (u *Uploads) Append(id string, c Chunk) (offset int64, tooLarge bool, err e
 		}
 		return at, false, nil
 	}
-	written, over, werr := receive(h.file, c.Body, at, info.Length)
-	if over {
-		if err := h.file.Truncate(at); err != nil {
-			return 0, false, fileError(errcode.Update, err)
+	written, over, werr := u.receive(h.file, c.Body, at, info.Length)
+	if !over && werr == nil {
+		werr = u.sync(h.file)
+	}
+	if over || werr != nil {
+		u.discard(h.file, id, at)
+		if over {
+			return 0, true, nil
 		}
-		written = at
-	}
-	if err := h.file.Sync(); err != nil {
-		return 0, false, fileError(errcode.Update, err)
-	}
-	switch {
-	case over:
-		return 0, true, nil
-	case werr != nil:
 		return 0, false, fileError(errcode.Update, werr)
-	case written == info.Length:
+	}
+	if written == info.Length {
 		if err := u.publish(h.file, id, info); err != nil {
 			return 0, false, err
 		}
@@ -526,9 +581,30 @@ func (u *Uploads) Append(id string, c Chunk) (offset int64, tooLarge bool, err e
 	return written, false, nil
 }
 
+// discard cuts the data file back to the size before an append. When that fails the file may hold
+// bytes that were not received, so the upload is ended: its info file is removed, or, when that
+// fails too, its data file is made unreadable to every replica.
+func (u *Uploads) discard(f *os.File, id string, size int64) {
+	err := u.truncate(f, size)
+	if err == nil {
+		// The bytes before size were synced by the appends that wrote them.
+		_ = u.sync(f)
+		return
+	}
+	slog.Error("storage proxy upload: the bytes of a failed append could not be removed, the upload is ended",
+		"vfolder", u.vfolder, "upload", id, "offset", size, "error", err)
+	if err := u.unlink(u.dir, u.name(id, infoSuffix)); err != nil {
+		slog.Error("storage proxy upload: the info file of a damaged upload stays, the data file is made unreadable",
+			"vfolder", u.vfolder, "upload", id, "error", err)
+		if err := f.Chmod(0); err != nil {
+			slog.Error("storage proxy upload: a damaged upload stays readable", "vfolder", u.vfolder, "upload", id, "error", err)
+		}
+	}
+}
+
 // receive writes body to f from the offset at until it ends, by its end or by an error of the
 // reading. over reports more bytes than length. werr is an error of the writing.
-func receive(f *os.File, body io.Reader, at, length int64) (end int64, over bool, werr error) {
+func (u *Uploads) receive(f *os.File, body io.Reader, at, length int64) (end int64, over bool, werr error) {
 	buf := make([]byte, uploadBuffer)
 	for {
 		n, rerr := body.Read(buf)
@@ -536,7 +612,7 @@ func receive(f *os.File, body io.Reader, at, length int64) (end int64, over bool
 			return at, true, nil
 		}
 		if n > 0 {
-			written, err := f.WriteAt(buf[:n], at)
+			written, err := u.writeAt(f, buf[:n], at)
 			at += int64(written)
 			if err != nil {
 				return at, false, err
