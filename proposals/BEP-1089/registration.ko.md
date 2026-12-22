@@ -56,6 +56,6 @@ depends-on: [requests.ko.md, webhook.ko.md]
 
 | 구분 | 내용 |
 |---|---|
-| chart 가 설치 | namespace, ServiceAccount, namespace 범위 RBAC, cluster gateway. 지표의 Collector 를 켠 경우 클러스터 범위의 `nodes/stats` 읽기 권한(BEP-1097) |
+| chart 가 설치 | namespace, ServiceAccount, namespace 범위 RBAC, cluster gateway. 지표의 Collector 를 켠 경우 클러스터 범위의 `nodes/metrics` 읽기와 pods, nodes 의 watch 권한(BEP-1097) |
 | 등록 | 가입 토큰 등록 |
 | 미리 있어야 함 | Envoy Gateway, DRA driver(없으면 device plugin), vfolder 용 storage |

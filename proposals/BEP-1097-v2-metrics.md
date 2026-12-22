@@ -157,7 +157,7 @@ Rejected: merge results from the data sources of the nodes in a scope. `sum`, `t
 3. Metric presets and user charts: the preset list switch, migration and chart storage resolve the user chart goal
 4. Auto scaling and idle checker: per-source rules, observed state and migration resolve that goal
 5. Bare-metal collection: node agent labels and service discovery resolve the common label goal
-6. Kubernetes collection: Node label, Collector, chart and local stack resolve the Kubernetes goals
+6. Kubernetes collection: Node label, Collector, engine metrics, chart, local stack resolve session and engine goals
 
 ## References
 

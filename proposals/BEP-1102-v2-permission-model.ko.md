@@ -86,8 +86,8 @@ entity 목록(`entityTypes`)은 entity 패키지에 선언한 entity 종류만 �
 
 ## 구현 순서
 
-1. 권한 타입 정리: entity 목록과 field 분류, 응답 변경, 제거한 권한 row 삭제로 entity 만의 목록을 해소
-2. `scope_admin`: 권한 타입, 시드 프리셋 yaml, 기존 프리셋 row 추가로 관리자 판단을 해소
+1. 권한 타입 정리: entity 목록과 field 분류, 응답 변경, 제거한 권한 row 삭제로 entity 만의 목록을 둠
+2. `scope_admin`: 권한 타입, 시드 프리셋 yaml, 기존 프리셋 row 추가로 `scope_admin` 관리자 판단을 둠
 3. ADMIN deprecation: migration, 시스템 역할 판단, API 표기, 로그인 방식 정리로 ADMIN 을 제거
 4. dangling field: 권한 타입과 시드 정리, preset 권한 row 삭제, 상위 READ 조회로 판단 목표를 해소
 

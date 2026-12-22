@@ -148,7 +148,7 @@ Kubernetes 는 노드마다 하나인 OpenTelemetry Collector 가 kubelet `/metr
 3. metric preset 과 사용자 차트: preset 목록 전환, 이관, 차트 저장으로 사용자 차트 목표를 해소
 4. auto scaling 과 idle checker: source 별 규칙, 관측 상태, 이관으로 해당 목표를 해소
 5. bare-metal 수집: node agent 의 label, service discovery 로 공통 label 목표를 해소
-6. Kubernetes 수집: Node label, Collector, chart, 로컬 스택으로 Kubernetes 와 추론 엔진 목표를 해소
+6. Kubernetes: Node label, Collector, 추론 엔진 지표, chart, 로컬 스택으로 세션, 추론 지표 목표를 해소
 
 ## 참고
 

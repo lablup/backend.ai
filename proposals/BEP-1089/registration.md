@@ -56,6 +56,6 @@ One chart (namespace, ServiceAccount, namespace-scoped RBAC, cluster gateway) is
 
 | Item | Content |
 |---|---|
-| Installed by the chart | namespace, ServiceAccount, namespace-scoped RBAC, cluster gateway. With the metrics Collector on, the cluster-wide read permission on `nodes/stats` (BEP-1097) |
+| Installed by the chart | namespace, ServiceAccount, namespace-scoped RBAC, cluster gateway. With the metrics Collector on, the cluster-wide permissions to read `nodes/metrics` and watch pods and nodes (BEP-1097) |
 | Registration | Register the join token |
 | Must exist beforehand | Envoy Gateway, DRA driver (device plugin if absent), storage for vfolders |

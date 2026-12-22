@@ -95,8 +95,8 @@ The system roles that remain are superadmin, monitor and user. An admin user bec
 
 ## Implementation Order
 
-1. Permission type cleanup: entity list, field classes, responses and removed rows resolve the entity-only list
-2. `scope_admin`: the permission type, seed preset yaml and existing preset rows resolve the administrator decision
+1. Permission type cleanup: entity list, field classes, responses and removed rows give the entity-only list
+2. `scope_admin`: the permission type, seed preset yaml and existing preset rows give the administrator decision
 3. ADMIN deprecation: migration, system role decision, API mark and login method cleanup remove ADMIN
 4. Dangling fields: type and seed cleanup, preset permission row deletion and parent READ resolve the dangling field goal
 
