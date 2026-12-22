@@ -57,6 +57,15 @@ func TestReadFile(t *testing.T) {
 			t.Errorf("%s: %+v %v, want %s", path, got, err, want)
 		}
 	}
+	low, err := storageproxyclient.New([]storageproxyclient.Config{{
+		ID: proxy, Name: "sp", URL: srv.URL, Token: token, RequesterUID: 1000, Volumes: []string{"vol1"},
+	}}, &staticKeys{}, storageproxyclient.Options{Attempts: &storageproxyclient.MemoryAttempts{}, MaxResponseBytes: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := low.ReadFile(t.Context(), f, "small"); err != nil || got.State != vfolder.FileTooLarge {
+		t.Errorf("over the limit of the client: %+v %v", got, err)
+	}
 	gone := f
 	gone.RelativePath = "gone"
 	if got, err := c.ReadFile(t.Context(), gone, "small"); err != nil || got.State != vfolder.FileUnavailable {

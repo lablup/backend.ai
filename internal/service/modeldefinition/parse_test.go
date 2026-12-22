@@ -86,3 +86,36 @@ func TestParseRefusesAnAliasBomb(t *testing.T) {
 		}
 	}
 }
+
+// A file nested too deep or with too many keys in a mapping is refused before it is built. The
+// sizes are small, so a parser with no limit would still not take much memory.
+func TestParseLimits(t *testing.T) {
+	deep := strings.Repeat("a.", 2000) + "a"
+	var tables, keys, yamlKeys strings.Builder
+	for i := range 1001 {
+		fmt.Fprintf(&tables, "[t%d]\n", i)
+		fmt.Fprintf(&keys, "k%d = 1\n", i)
+		fmt.Fprintf(&yamlKeys, "k%d: 1\n", i)
+	}
+	for name, c := range map[string]struct{ file, content, want string }{
+		"a long table name":   {"m.toml", "[" + deep + "]\n", "nested over"},
+		"a long dotted key":   {"m.toml", deep + " = 1\n", "nested over"},
+		"deep inline tables":  {"m.toml", "x = " + strings.Repeat("{a=", 500) + "1" + strings.Repeat("}", 500), "nested over"},
+		"deep arrays":         {"m.toml", "x = " + strings.Repeat("[", 500) + strings.Repeat("]", 500), "nested over"},
+		"deep YAML":           {"m.yaml", "x: " + strings.Repeat("[", 500) + strings.Repeat("]", 500), "nested over"},
+		"many tables":         {"m.toml", tables.String(), "over 1000 keys"},
+		"many keys":           {"m.toml", keys.String(), "over 1000 keys"},
+		"many YAML keys":      {"m.yaml", yamlKeys.String(), "over 1000 keys"},
+		"many inline entries": {"m.toml", "x = {" + strings.ReplaceAll(strings.TrimSpace(keys.String()), "\n", ", ") + "}", "over 1000 keys"},
+	} {
+		if _, _, err := modeldefinitionservice.Parse(c.file, []byte(c.content)); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v, want %q", name, err, c.want)
+		}
+	}
+	dots := strings.Repeat("a.{[", 1000)
+	normal := "# " + dots + "\n[[models]]\nname = \"" + dots + "\"\nbasic = \"\"\"\n" + dots + "\n\"\"\"\nliteral = '''\n" + dots +
+		"\n'''\n\"" + dots + "\" = 1\n[models.service]\nport = 8000\n" + strings.Repeat("[[models]]\n", 2000)
+	if _, ok, err := modeldefinitionservice.Parse("m.toml", []byte(normal)); !ok || err != nil {
+		t.Errorf("dots and brackets in strings and comments: %v %v", ok, err)
+	}
+}

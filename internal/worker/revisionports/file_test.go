@@ -19,7 +19,9 @@ type fakeFiles struct {
 	files map[string]string
 	down  map[string]bool
 	// hung holds the keys whose read times out.
-	hung  map[string]bool
+	hung map[string]bool
+	// gone holds the keys whose folder cannot be opened.
+	gone  map[string]bool
 	reads []string
 }
 
@@ -33,6 +35,9 @@ func (f *fakeFiles) ReadFile(_ context.Context, folder vfolder.Folder, path stri
 	}
 	if f.hung[key] {
 		return vfolder.FileContent{State: vfolder.FileTimedOut}, nil
+	}
+	if f.gone[key] {
+		return vfolder.FileContent{State: vfolder.FileUnavailable}, nil
 	}
 	data, ok := f.files[key]
 	if !ok {
@@ -172,5 +177,39 @@ func TestOnceStartsWithTheRevisionThatDidNotFit(t *testing.T) {
 		if !slices.Equal(files.reads, want) {
 			t.Errorf("read %v, want %v", files.reads, want)
 		}
+	}
+}
+
+// Folders that are gone are put off, so a revision whose read timed out gets its turn.
+func TestOnceReadsASlowRevisionAmongGoneFolders(t *testing.T) {
+	store := &fakeStore{filled: map[deployment.RevisionID]deployment.Serving{}, rows: []deployment.PortlessRevision{
+		fileRevision(1, "a", "hung", "m.yaml"), fileRevision(2, "b", "gone1", "m.yaml"), fileRevision(3, "b", "gone2", "m.yaml"),
+	}}
+	files := &fakeFiles{
+		hung: map[string]bool{"hung/m.yaml": true},
+		gone: map[string]bool{"gone1/m.yaml": true, "gone2/m.yaml": true},
+	}
+	clock := &stoppedClock{now: time.Unix(1000, 0)}
+	j, err := New(store, files, Options{Interval: time.Minute, FileReads: 2}, clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reads []string
+	for range 4 {
+		files.reads = nil
+		if err := j.Once(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		reads = append(reads, files.reads...)
+		clock.now = clock.now.Add(time.Minute)
+	}
+	hung := 0
+	for _, r := range reads {
+		if r == "hung/m.yaml" {
+			hung++
+		}
+	}
+	if hung < 2 {
+		t.Errorf("read %v, want the hung one again", reads)
 	}
 }
