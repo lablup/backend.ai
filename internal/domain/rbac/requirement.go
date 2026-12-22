@@ -26,6 +26,10 @@ type GlobalRequirement struct {
 type ScopeRequirement struct {
 	Op     ScopeOp
 	Scopes []entity.RuntimeID
+	// Also are more operations for a list of rows that are decided by different entity types:
+	// a scope passes when Op or one of Also passes it, and the gate tells the body which
+	// passed in which scope.
+	Also []ScopeOp
 }
 
 // RelationRequirement needs the bit on every end of the relations. A repeated end counts
@@ -159,4 +163,6 @@ type NestedRequirement struct {
 // one scope is refused.
 type ScopeEachRequirement struct {
 	Op ScopeOp
+	// Also is as ScopeRequirement.Also: a parent passes when Op or one of Also passes it.
+	Also []ScopeOp
 }

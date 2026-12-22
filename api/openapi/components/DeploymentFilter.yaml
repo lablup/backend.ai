@@ -13,6 +13,9 @@ DeploymentFilter:
       $ref: '#/components/schemas/UUIDFilter'
     id:
       $ref: '#/components/schemas/UUIDFilter'
+    managed_by:
+      $ref: '#/components/schemas/DeploymentManagerEnumFilter'
+      description: The entity that owns the deployment.
     name:
       $ref: '#/components/schemas/StringFilter'
     open_to_public:

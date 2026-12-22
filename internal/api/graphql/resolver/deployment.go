@@ -186,7 +186,7 @@ func deploymentOrders(keys []*gen.DeploymentOrderBy) []query.Order[deployment.Or
 func adminDeploymentFilter(f gen.AdminDeploymentFilter) (deployment.Filter, error) {
 	out := baseDeploymentFilter(gen.DeploymentFilter{
 		EntityID: f.EntityID, Name: f.Name, DomainID: f.DomainID, ProjectID: f.ProjectID, ResourceGroupID: f.ResourceGroupID,
-		CreatorID: f.CreatorID, OwnerID: f.OwnerID, DesiredState: f.DesiredState, State: f.State, Strategy: f.Strategy,
+		CreatorID: f.CreatorID, OwnerID: f.OwnerID, ManagedBy: f.ManagedBy, DesiredState: f.DesiredState, State: f.State, Strategy: f.Strategy,
 		OpenToPublic: f.OpenToPublic, URL: f.URL, CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt, TerminatedAt: f.TerminatedAt,
 		Tags: f.Tags, ReplicaCount: f.ReplicaCount, DesiredReplicaCount: f.DesiredReplicaCount,
 	})
@@ -249,6 +249,9 @@ func baseDeploymentFilter(f gen.DeploymentFilter) deployment.Filter {
 	out.ResourceGroupID, out.CreatorID, out.OwnerID = uuidFilter(f.ResourceGroupID), uuidFilter(f.CreatorID), uuidFilter(f.OwnerID)
 	if s := f.State; s != nil {
 		out.State = enumFilter[gen.DeploymentState, deployment.State](s.Equals, s.NotEquals, s.In, s.NotIn)
+	}
+	if s := f.ManagedBy; s != nil {
+		out.ManagedBy = enumFilter[gen.DeploymentManager, deployment.Manager](s.Equals, s.NotEquals, s.In, s.NotIn)
 	}
 	if s := f.DesiredState; s != nil {
 		out.DesiredState = enumFilter[gen.DeploymentDesiredState, deployment.DesiredState](s.Equals, s.NotEquals, s.In, s.NotIn)

@@ -20,7 +20,9 @@ type UnderReader[T any] interface {
 
 // Under is the gate of ReadUnder: the operation and the scope of the list.
 type Under struct {
-	Op      rbac.ScopeOp
+	Op rbac.ScopeOp
+	// Also is as rbac.ScopeEachRequirement.Also.
+	Also    []rbac.ScopeOp
 	Parents []entity.RuntimeID
 }
 
@@ -33,7 +35,7 @@ func ReadUnder[E any](ctx context.Context, env Env, u Under, r UnderReader[query
 	if len(u.Parents) != 1 {
 		return query.Result[E]{}, invalidInput(u.Op.Operation, "name exactly one parent")
 	}
-	lists, err := ReadScopeEach[underParent, query.Result[E]](ctx, env, underRead[E]{op: u.Op, parent: underParent{id: u.Parents[0]}, r: r})
+	lists, err := ReadScopeEach[underParent, query.Result[E]](ctx, env, underRead[E]{op: u.Op, also: u.Also, parent: underParent{id: u.Parents[0]}, r: r})
 	if err != nil {
 		return query.Result[E]{}, err
 	}
@@ -47,12 +49,13 @@ func (p underParent) Runtime() entity.RuntimeID { return p.id }
 
 type underRead[E any] struct {
 	op     rbac.ScopeOp
+	also   []rbac.ScopeOp
 	parent underParent
 	r      UnderReader[query.Result[E]]
 }
 
 func (u underRead[E]) Requirement() rbac.ScopeEachRequirement {
-	return rbac.ScopeEachRequirement{Op: u.op}
+	return rbac.ScopeEachRequirement{Op: u.op, Also: u.also}
 }
 func (u underRead[E]) ReadTarget() db.ReadTarget { return u.r.ReadTarget() }
 func (u underRead[E]) Parents() []underParent    { return []underParent{u.parent} }

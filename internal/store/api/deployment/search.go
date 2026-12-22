@@ -34,6 +34,9 @@ func filterCond(f deployment.Filter) search.Cond {
 	if f.OwnerID != nil {
 		cs = append(cs, uuidCond(schema.DeploymentsOwnerID, *f.OwnerID))
 	}
+	if f.ManagedBy != nil {
+		cs = append(cs, managedByCond(f.ManagedBy))
+	}
 	if f.DesiredState != nil {
 		cs = append(cs, enumCond(schema.DeploymentsDesiredState, f.DesiredState))
 	}
@@ -97,6 +100,30 @@ func filterConds(fs []deployment.Filter) []search.Cond {
 		out[i] = filterCond(f)
 	}
 	return out
+}
+
+// managedByCond turns the filter on managed_by into a condition. The column is NULL for a
+// deployment nothing owns, which matches the not operators.
+func managedByCond(f *query.EnumFilter[deployment.Manager]) search.Cond {
+	col := schema.DeploymentsManagedBy
+	var cs []search.Cond
+	if f.Equals != nil {
+		cs = append(cs, search.Eq(col, string(*f.Equals)))
+	}
+	if f.NotEquals != nil {
+		cs = append(cs, search.NotOrNull(col, search.Eq(col, string(*f.NotEquals))))
+	}
+	if f.In != nil {
+		cs = append(cs, enumAnyOf(col, f.In))
+	}
+	if f.NotIn != nil {
+		cs = append(cs, search.NotOrNull(col, enumAnyOf(col, f.NotIn)))
+	}
+	if len(cs) == 0 {
+		// A filter with no operator is rejected, as an empty string filter is.
+		return search.Or()
+	}
+	return search.And(cs...)
 }
 
 // enumCond turns an enum filter on a NOT NULL column into a condition.

@@ -11092,6 +11092,9 @@ components:
           $ref: '#/components/schemas/UUIDFilter'
         id:
           $ref: '#/components/schemas/UUIDFilter'
+        managed_by:
+          $ref: '#/components/schemas/DeploymentManagerEnumFilter'
+          description: The entity that owns the deployment.
         name:
           $ref: '#/components/schemas/StringFilter'
         open_to_public:
@@ -11234,6 +11237,26 @@ components:
       enum:
         - model_deployment
       type: string
+    DeploymentManagerEnumFilter:
+      description: 'Filter for DeploymentManager: equals, in, not_equals and not_in. The operators that are set apply together. A deployment nothing owns matches the not operators.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/DeploymentManager'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/DeploymentManager'
+          minItems: 1
+          type: array
+        not_equals:
+          $ref: '#/components/schemas/DeploymentManager'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/DeploymentManager'
+          minItems: 1
+          type: array
+      type: object
     DeploymentMetricsEndpoint:
       description: Where the metrics of a replica are read.
       properties:
@@ -44008,7 +44031,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The caller lacks the permission in a scope named.
-      summary: Search the deployments of the scopes named. The caller needs the read permission of deployments in every scope named. With no limit the page has 10 deployments.
+      summary: Search the deployments of the scopes named. The caller needs the read permission of deployments or of model deployments in every scope named. A scope shows the deployments of the permission it holds, the ones nothing owns and the ones a model deployment owns. With no limit the page has 10 deployments.
       tags:
         - deployments
   /v2/deployments/search:

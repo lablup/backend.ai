@@ -5,6 +5,7 @@ import (
 	"sort"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
 
@@ -18,7 +19,7 @@ const (
 // carries the bit UPDATE only and only a role of a domain or a project holds it (BEP-1102).
 const ScopeAdmin = "scope_admin"
 
-// entityKinds are the entity kinds declared in the entity package that a label or a share may
+// entityKinds are the entity kinds declared in the entity packages that a label or a share may
 // name: every kind but `storage_backend_type`. A field kind is not in the list.
 func entityKinds() []entity.Kind {
 	return []entity.Kind{
@@ -30,7 +31,7 @@ func entityKinds() []entity.Kind {
 		entity.DeploymentPresetKind{}, entity.DomainKind{}, entity.EntityShareKind{},
 		entity.ExecutionEnvironmentKind{}, entity.IdleCheckerKind{}, entity.ImageKind{},
 		entity.LoginClientTypeKind{}, entity.MetricPresetCategoryKind{}, entity.MetricPresetKind{},
-		entity.ModelCardKind{}, entity.NetworkKind{}, entity.NotificationChannelKind{},
+		entity.ModelCardKind{}, modeldeployment.Kind{}, entity.NetworkKind{}, entity.NotificationChannelKind{},
 		entity.NotificationRuleKind{}, entity.ProjectKind{}, entity.ResourceGroupKind{},
 		entity.ResourcePolicyKind{}, entity.ResourcePresetKind{}, entity.ResourceSlotTypeKind{},
 		entity.RetentionPolicyKind{}, entity.RoleKind{}, entity.RolePresetKind{},

@@ -375,6 +375,31 @@ func (e relationEnv) actor(t *testing.T, d entity.DomainID, readable ...uuid.UUI
 	return requestctx.WithActor(ctx, requestctx.UserActor(a, a))
 }
 
+// actorOfProject is actor with the READ of each type in the project.
+func (e relationEnv) actorOfProject(t *testing.T, d entity.DomainID, projectID uuid.UUID, types ...string) context.Context {
+	t.Helper()
+	ctx := e.actor(t, d)
+	a, ok := requestctx.ActingUser(ctx)
+	if !ok {
+		t.Fatal("no acting user")
+	}
+	for _, typ := range types {
+		var role uuid.UUID
+		err := e.pool.QueryRow(t.Context(), `INSERT INTO roles (name, source, state, scope_type, scope_id) VALUES ('r-'||$1::text, 'custom', 'ready', 'project', $2) RETURNING id`,
+			suffix(), projectID).Scan(&role)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.pool.Exec(t.Context(), `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`, role, typ, int16(rbac.PermissionRead)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.pool.Exec(t.Context(), `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, a.ID.UUID(), role); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return ctx
+}
+
 // SearchDeployments is a ReadUnder: a user without the READ of the deployments in the project
 // gets an empty page and a holder of it gets no error, while the project still reads.
 func TestSearchDeploymentsAnswersAnEmptyPageWithoutTheBit(t *testing.T) {

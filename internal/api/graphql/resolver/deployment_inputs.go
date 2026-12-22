@@ -221,7 +221,7 @@ func aggregateScopeOf(s gen.DeploymentAggregateScopeInput) deployment.Scope {
 func adminDeploymentOf(f gen.ScopedDeploymentFilter) gen.AdminDeploymentFilter {
 	out := gen.AdminDeploymentFilter{
 		EntityID: f.EntityID, Name: f.Name, DomainID: f.DomainID, ProjectID: f.ProjectID, ResourceGroupID: f.ResourceGroupID,
-		CreatorID: f.CreatorID, OwnerID: f.OwnerID, DesiredState: f.DesiredState, State: f.State, Strategy: f.Strategy,
+		CreatorID: f.CreatorID, OwnerID: f.OwnerID, ManagedBy: f.ManagedBy, DesiredState: f.DesiredState, State: f.State, Strategy: f.Strategy,
 		ReplicaCount: f.ReplicaCount, DesiredReplicaCount: f.DesiredReplicaCount, OpenToPublic: f.OpenToPublic, URL: f.URL,
 		Tags: f.Tags, CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt, TerminatedAt: f.TerminatedAt,
 		Revisions: f.Revisions, Replicas: f.Replicas, Agents: f.Agents, Labels: f.Labels,
