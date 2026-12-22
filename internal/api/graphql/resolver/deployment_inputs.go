@@ -104,9 +104,14 @@ func deploymentRevisionInput(op errcode.Operation, in gen.InitialDeploymentRevis
 	if out.ModelDefinition, err = jsonRaw(op, "modelDefinition", in.ModelDefinition); err != nil {
 		return out, err
 	}
-	m := in.ModelMountConfig
-	out.ModelMount = deployment.ModelMountInput{VFolderID: entity.NewID[entity.VFolderKind](m.VfolderID), Destination: m.MountDestination, Subpath: m.Subpath, DefinitionPath: m.DefinitionPath}
-	if out.ModelMount.Permission, err = mountPermissionPtr(op, m.Permission); err != nil {
+	if m := in.ModelMountConfig; m != nil {
+		mount := deployment.ModelMountInput{VFolderID: entity.NewID[entity.VFolderKind](m.VfolderID), Destination: m.MountDestination, Subpath: m.Subpath, DefinitionPath: m.DefinitionPath}
+		if mount.Permission, err = mountPermissionPtr(op, m.Permission); err != nil {
+			return out, err
+		}
+		out.ModelMount = &mount
+	}
+	if err = setDeploymentServing(op, in, &out); err != nil {
 		return out, err
 	}
 	for _, x := range in.Mounts {
@@ -117,6 +122,41 @@ func deploymentRevisionInput(op errcode.Operation, in gen.InitialDeploymentRevis
 		out.Mounts = append(out.Mounts, mi)
 	}
 	return out, nil
+}
+
+// setDeploymentServing converts the ports, the health check and the metrics endpoint.
+func setDeploymentServing(op errcode.Operation, in gen.InitialDeploymentRevisionInput, out *deployment.RevisionInput) error {
+	for _, p := range in.Ports {
+		n, err := deploymentapi.Int32(op, "port", p.Port)
+		if err != nil {
+			return err
+		}
+		out.Ports = append(out.Ports, deployment.Port{Port: n, Protocol: deployment.PortProtocol(strings.ToLower(string(p.Protocol)))})
+	}
+	if m := in.MetricsEndpoint; m != nil {
+		n, err := deploymentapi.Int32(op, "port", m.Port)
+		if err != nil {
+			return err
+		}
+		out.MetricsEndpoint = &deployment.MetricsEndpoint{Port: n, Path: m.Path}
+	}
+	h := in.HealthCheck
+	if h == nil {
+		return nil
+	}
+	port, err := deploymentapi.Int32(op, "port", h.Port)
+	if err != nil {
+		return err
+	}
+	check := deployment.HealthCheckInput{Port: port, Path: h.Path, Interval: h.Interval, InitialDelay: h.InitialDelay, MaxWaitTime: h.MaxWaitTime}
+	if check.MaxRetries, err = optInt32(op, "maxRetries", h.MaxRetries); err != nil {
+		return err
+	}
+	if check.ExpectedStatusCode, err = optInt32(op, "expectedStatusCode", h.ExpectedStatusCode); err != nil {
+		return err
+	}
+	out.HealthCheck = &check
+	return nil
 }
 
 func deploymentCreateInput(in gen.CreateDeploymentInput) (deployment.CreateInput, error) {

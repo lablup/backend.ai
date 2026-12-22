@@ -302,7 +302,7 @@ type revisionUses struct {
 }
 
 func (c revisionUses) Exists(ctx context.Context, tx pgx.Tx) (bool, error) {
-	used, err := c.q.RuntimeVariantUsedByRevision(ctx, tx, c.id)
+	used, err := c.q.RuntimeVariantUsedByRevision(ctx, tx, &c.id)
 	if err != nil {
 		return false, db.TranslateError(err, runtimevariant.VariantType(), errcode.Purge)
 	}

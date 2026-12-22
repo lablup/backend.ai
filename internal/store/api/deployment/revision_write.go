@@ -22,7 +22,7 @@ import (
 // what the request left out.
 type revisionValues struct {
 	preset      *entity.DeploymentPresetID
-	variant     entity.RuntimeVariantID
+	variant     *entity.RuntimeVariantID
 	image       entity.ImageID
 	mode        deployment.ClusterMode
 	size        int32
@@ -54,7 +54,7 @@ func revisionReferences(op errcode.Operation, in deployment.RevisionInput) []rba
 		refs = append(refs, rbac.SingleRequirement{Op: deployment.ReadImageOperation(op), ID: in.ImageID.Runtime()})
 	}
 	seen := map[entity.VFolderID]bool{}
-	for _, id := range append([]entity.VFolderID{in.ModelMount.VFolderID}, mountIDs(in.Mounts)...) {
+	for _, id := range folderIDs(in) {
 		if !seen[id] {
 			seen[id] = true
 			refs = append(refs, rbac.SingleRequirement{Op: deployment.ReadVFolderOperation(op), ID: id.Runtime()})
@@ -63,10 +63,14 @@ func revisionReferences(op errcode.Operation, in deployment.RevisionInput) []rba
 	return refs
 }
 
-func mountIDs(ms []deployment.MountInput) []entity.VFolderID {
-	out := make([]entity.VFolderID, len(ms))
-	for i, m := range ms {
-		out[i] = m.VFolderID
+// folderIDs are the model folder and the mounted folders of a request.
+func folderIDs(in deployment.RevisionInput) []entity.VFolderID {
+	out := make([]entity.VFolderID, 0, len(in.Mounts)+1)
+	if in.ModelMount != nil {
+		out = append(out, in.ModelMount.VFolderID)
+	}
+	for _, m := range in.Mounts {
+		out = append(out, m.VFolderID)
 	}
 	return out
 }
@@ -123,10 +127,15 @@ func (s *Store) resolveRevision(ctx context.Context, tx pgx.Tx, op errcode.Opera
 	if in.RuntimeVariantID != nil {
 		variant = in.RuntimeVariantID
 	}
-	if variant == nil {
-		return v, invalid("runtimeVariantId is needed when there is no revision preset")
+	if in.NamesModel() {
+		if variant == nil {
+			return v, invalid("runtimeVariantId is needed for a model when there is no revision preset")
+		}
+		if in.ModelMount == nil {
+			return v, invalid("modelMountConfig is needed for a model")
+		}
 	}
-	v.variant = *variant
+	v.variant = variant
 	if in.ImageID != nil {
 		image = in.ImageID
 	}
@@ -150,7 +159,7 @@ func (s *Store) resolveRevision(ctx context.Context, tx pgx.Tx, op errcode.Opera
 	if v.environ, err = mergeObjects(v.environ, in.Environ); err != nil {
 		return v, invalid("environ is a JSON object")
 	}
-	if len(in.ModelDefinition) > 0 && string(in.ModelDefinition) != "null" {
+	if in.HasModelDefinition() {
 		overrides = append(overrides, in.ModelDefinition)
 	}
 	if v.override, err = mergeAll(overrides); err != nil {
@@ -165,10 +174,12 @@ func (s *Store) resolveRevision(ctx context.Context, tx pgx.Tx, op errcode.Opera
 	if in.TerminationGracePeriod != nil {
 		v.termination = *in.TerminationGracePeriod
 	}
-	if ok, err := s.q.RuntimeVariantExists(ctx, tx, v.variant); err != nil {
-		return v, db.TranslateError(err, typ, op)
-	} else if !ok {
-		return v, invalid("the runtime variant does not exist")
+	if v.variant != nil {
+		if ok, err := s.q.RuntimeVariantExists(ctx, tx, *v.variant); err != nil {
+			return v, db.TranslateError(err, typ, op)
+		} else if !ok {
+			return v, invalid("the runtime variant does not exist")
+		}
 	}
 	if ok, err := s.q.ImageExists(ctx, tx, v.image); err != nil {
 		return v, db.TranslateError(err, typ, op)
@@ -178,8 +189,10 @@ func (s *Store) resolveRevision(ctx context.Context, tx pgx.Tx, op errcode.Opera
 	if v.slots, err = s.resolveSlots(ctx, tx, op, slotRequest{fromPreset: slotByType, in: in.Slots}); err != nil {
 		return v, err
 	}
-	if v.presets, err = s.resolvePresetValues(ctx, tx, op, presetRequest{variant: v.variant, fromPreset: values, in: in.PresetValues}); err != nil {
-		return v, err
+	if v.variant != nil {
+		if v.presets, err = s.resolvePresetValues(ctx, tx, op, presetRequest{variant: *v.variant, fromPreset: values, in: in.PresetValues}); err != nil {
+			return v, err
+		}
 	}
 	return v, nil
 }
@@ -302,26 +315,43 @@ func (s *Store) insertRevision(ctx context.Context, tx pgx.Tx, op errcode.Operat
 	if err := s.checkFolders(ctx, tx, op, in); err != nil {
 		return uuid.Nil, err
 	}
-	mount := in.ModelMount
-	perm := deployment.MountReadOnly
-	if mount.Permission != nil {
-		perm = *mount.Permission
-	}
-	dest := deployment.DefaultModelMountDestination
-	if mount.Destination != nil {
-		dest = *mount.Destination
-	}
-	folder := mount.VFolderID
-	id, err := s.q.CreateRevision(ctx, tx, sqlgen.CreateRevisionParams{
+	params := sqlgen.CreateRevisionParams{
 		DeploymentID: dep, RevisionNumber: num, ImageID: &v.image, ResourceGroupID: &group,
 		ClusterMode: string(v.mode), ClusterSize: v.size, ResourceOpts: v.opts, RuntimeVariantID: v.variant,
-		Environ: v.environ, ModelVfolderID: &folder, ModelMountDestination: dest, ModelMountSubpath: text(mount.Subpath),
-		ModelMountPermission: perm, ModelDefinitionPath: text(mount.DefinitionPath), ModelDefinitionOverride: v.override,
-		StartupCommand: text(v.startup), BootstrapScript: text(v.bootstrap), CallbackUrl: text(in.CallbackURL),
-		TerminationGracePeriod: v.termination, RevisionPresetID: v.preset,
-	})
+		Environ: v.environ, ModelMountDestination: deployment.DefaultModelMountDestination, ModelMountPermission: deployment.MountReadOnly,
+		ModelDefinitionOverride: v.override, StartupCommand: text(v.startup), BootstrapScript: text(v.bootstrap),
+		CallbackUrl: text(in.CallbackURL), TerminationGracePeriod: v.termination, RevisionPresetID: v.preset,
+	}
+	if m := in.ModelMount; m != nil {
+		folder := m.VFolderID
+		params.ModelVfolderID, params.ModelMountSubpath, params.ModelDefinitionPath = &folder, text(m.Subpath), text(m.DefinitionPath)
+		if m.Permission != nil {
+			params.ModelMountPermission = *m.Permission
+		}
+		if m.Destination != nil {
+			params.ModelMountDestination = *m.Destination
+		}
+	}
+	if in.HealthCheck != nil {
+		h := in.HealthCheck.Resolve()
+		params.HealthCheckPort, params.HealthCheckPath = int4(h.Port), text(&h.Path)
+		params.HealthCheckInterval, params.HealthCheckMaxRetries = float8(h.Interval), int4(h.MaxRetries)
+		params.HealthCheckInitialDelay, params.HealthCheckMaxWaitTime = float8(h.InitialDelay), float8(h.MaxWaitTime)
+		params.HealthCheckExpectedStatusCode = int4(h.ExpectedStatusCode)
+	}
+	if m := in.MetricsEndpoint; m != nil {
+		params.MetricsPort, params.MetricsPath = int4(m.Port), text(&m.Path)
+	}
+	id, err := s.q.CreateRevision(ctx, tx, params)
 	if err != nil {
 		return uuid.Nil, db.TranslateError(err, typ, op)
+	}
+	for i, port := range in.Ports {
+		if err := s.q.InsertRevisionPort(ctx, tx, sqlgen.InsertRevisionPortParams{
+			RevisionID: id, Position: int32(i), Port: port.Port, Protocol: string(port.Protocol),
+		}); err != nil {
+			return uuid.Nil, db.TranslateError(err, typ, op)
+		}
 	}
 	for _, sl := range v.slots {
 		var q pgtype.Numeric
@@ -357,9 +387,9 @@ func (s *Store) insertRevision(ctx context.Context, tx pgx.Tx, op errcode.Operat
 
 // checkFolders checks that each folder the request mounts exists and is ready.
 func (s *Store) checkFolders(ctx context.Context, tx pgx.Tx, op errcode.Operation, in deployment.RevisionInput) error {
-	want := map[entity.VFolderID]bool{in.ModelMount.VFolderID: true}
-	for _, m := range in.Mounts {
-		want[m.VFolderID] = true
+	want := map[entity.VFolderID]bool{}
+	for _, id := range folderIDs(in) {
+		want[id] = true
 	}
 	ids := make([]uuid.UUID, 0, len(want))
 	for id := range want {
@@ -381,6 +411,10 @@ func text(p *string) pgtype.Text {
 	}
 	return pgtype.Text{String: *p, Valid: true}
 }
+
+func int4(v int32) pgtype.Int4 { return pgtype.Int4{Int32: v, Valid: true} }
+
+func float8(v float64) pgtype.Float8 { return pgtype.Float8{Float64: v, Valid: true} }
 
 func textPtr(t pgtype.Text) *string {
 	if !t.Valid {

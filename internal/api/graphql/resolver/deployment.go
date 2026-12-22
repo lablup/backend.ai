@@ -76,6 +76,10 @@ func deploymentNode(d deployment.Deployment) *gen.Deployment {
 		n := int(*d.DesiredReplicaCount)
 		out.DesiredReplicaCount = &n
 	}
+	if d.ManagedBy != nil {
+		m := gen.DeploymentManager(strings.ToUpper(string(*d.ManagedBy)))
+		out.ManagedBy = &m
+	}
 	return out
 }
 

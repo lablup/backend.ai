@@ -35,17 +35,20 @@ func revisionNode(v deployment.Revision) *gen.DeploymentRevision {
 	out := &gen.DeploymentRevision{
 		ID: compat.EncodeRelayID(deploymentRevisionTypeName, v.ID.UUID()), FieldID: v.ID.UUID(), DeploymentID: v.DeploymentID.UUID(),
 		RevisionNumber: int(v.RevisionNumber), ClusterMode: gen.ClusterMode(upper(deployment.ClusterModeName(v.ClusterMode))), ClusterSize: int(v.ClusterSize),
-		ResourceOpts: jsonValue(v.ResourceOpts), Environ: jsonValue(v.Environ), RuntimeVariantID: v.RuntimeVariantID.UUID(),
+		ResourceOpts: jsonValue(v.ResourceOpts), Environ: jsonValue(v.Environ), RuntimeVariantID: uuidOf(v.RuntimeVariantID),
 		ModelDefinition: jsonValue(v.ModelDefinition), StartupCommand: v.StartupCommand, BootstrapScript: v.BootstrapScript, CallbackURL: v.CallbackURL,
 		TerminationGracePeriod: v.TerminationGracePeriod, CreatedAt: v.CreatedAt,
 		ResourceSlots: make([]*gen.ResourceSlotQuantity, 0, len(v.Slots)), Mounts: make([]*gen.DeploymentRevisionMount, 0, len(v.Mounts)),
 		PresetValues: make([]*gen.DeploymentRevisionPresetValue, 0, len(v.PresetValues)),
-		ModelMountConfig: &gen.ModelMountConfig{
-			VfolderID: uuidOf(v.ModelMount.VFolderID), MountDestination: v.ModelMount.Destination, Subpath: v.ModelMount.Subpath,
-			Permission: gen.VFolderMountPermission(upper(deployment.MountPermissionName(v.ModelMount.Permission))), DefinitionPath: v.ModelMount.DefinitionPath,
-		},
 	}
 	out.ImageID, out.ResourceGroupID = uuidOf(v.ImageID), uuidOf(v.ResourceGroupID)
+	if m := v.ModelMount; m != nil {
+		out.ModelMountConfig = &gen.ModelMountConfig{
+			VfolderID: uuidOf(m.VFolderID), MountDestination: m.Destination, Subpath: m.Subpath,
+			Permission: gen.VFolderMountPermission(upper(deployment.MountPermissionName(m.Permission))), DefinitionPath: m.DefinitionPath,
+		}
+	}
+	setRevisionServing(out, v)
 	out.RevisionPresetID = uuidOf(v.RevisionPresetID)
 	for _, s := range v.Slots {
 		out.ResourceSlots = append(out.ResourceSlots, &gen.ResourceSlotQuantity{SlotName: s.SlotName, Quantity: scalar.Decimal(s.Quantity)})
@@ -63,6 +66,23 @@ func revisionNode(v deployment.Revision) *gen.DeploymentRevision {
 		})
 	}
 	return out
+}
+
+// setRevisionServing sets the ports, the health check and the metrics endpoint of a node.
+func setRevisionServing(out *gen.DeploymentRevision, v deployment.Revision) {
+	out.Ports = make([]*gen.DeploymentRevisionPort, 0, len(v.Ports))
+	for _, p := range v.Ports {
+		out.Ports = append(out.Ports, &gen.DeploymentRevisionPort{Port: int(p.Port), Protocol: gen.DeploymentPortProtocol(upper(string(p.Protocol)))})
+	}
+	if h := v.HealthCheck; h != nil {
+		out.HealthCheck = &gen.DeploymentHealthCheck{
+			Port: int(h.Port), Path: h.Path, Interval: h.Interval, MaxRetries: int(h.MaxRetries), InitialDelay: h.InitialDelay,
+			MaxWaitTime: h.MaxWaitTime, ExpectedStatusCode: int(h.ExpectedStatusCode),
+		}
+	}
+	if m := v.MetricsEndpoint; m != nil {
+		out.MetricsEndpoint = &gen.DeploymentMetricsEndpoint{Port: int(m.Port), Path: m.Path}
+	}
 }
 
 // uuidOf is the uuid of an optional id.

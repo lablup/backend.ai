@@ -142,14 +142,19 @@ func revisionInput(op errcode.Operation, b gen.InitialDeploymentRevisionInput) (
 			}
 		}
 	}
-	m := b.ModelMountConfig
-	in.ModelMount = deployment.ModelMountInput{
-		VFolderID: entity.NewID[entity.VFolderKind](m.VfolderId), Destination: m.MountDestination, Subpath: m.Subpath, DefinitionPath: m.DefinitionPath,
-	}
-	if m.Permission != nil {
-		if in.ModelMount.Permission, err = mountPermission(op, string(*m.Permission)); err != nil {
-			return in, err
+	if m := b.ModelMountConfig; m != nil {
+		mount := deployment.ModelMountInput{
+			VFolderID: entity.NewID[entity.VFolderKind](m.VfolderId), Destination: m.MountDestination, Subpath: m.Subpath, DefinitionPath: m.DefinitionPath,
 		}
+		if m.Permission != nil {
+			if mount.Permission, err = mountPermission(op, string(*m.Permission)); err != nil {
+				return in, err
+			}
+		}
+		in.ModelMount = &mount
+	}
+	if err = setServing(op, b, &in); err != nil {
+		return in, err
 	}
 	if b.Mounts != nil {
 		for _, x := range *b.Mounts {
@@ -163,6 +168,43 @@ func revisionInput(op errcode.Operation, b gen.InitialDeploymentRevisionInput) (
 		}
 	}
 	return in, nil
+}
+
+// setServing converts the ports, the health check and the metrics endpoint.
+func setServing(op errcode.Operation, b gen.InitialDeploymentRevisionInput, in *deployment.RevisionInput) error {
+	if b.Ports != nil {
+		for _, p := range *b.Ports {
+			n, err := deploymentapi.Int32(op, "port", p.Port)
+			if err != nil {
+				return err
+			}
+			in.Ports = append(in.Ports, deployment.Port{Port: n, Protocol: deployment.PortProtocol(p.Protocol)})
+		}
+	}
+	if m := b.MetricsEndpoint; m != nil {
+		n, err := deploymentapi.Int32(op, "port", m.Port)
+		if err != nil {
+			return err
+		}
+		in.MetricsEndpoint = &deployment.MetricsEndpoint{Port: n, Path: m.Path}
+	}
+	h := b.HealthCheck
+	if h == nil {
+		return nil
+	}
+	port, err := deploymentapi.Int32(op, "port", h.Port)
+	if err != nil {
+		return err
+	}
+	check := deployment.HealthCheckInput{Port: port, Path: h.Path, Interval: h.Interval, InitialDelay: h.InitialDelay, MaxWaitTime: h.MaxWaitTime}
+	if check.MaxRetries, err = int32Ptr(op, "max_retries", h.MaxRetries); err != nil {
+		return err
+	}
+	if check.ExpectedStatusCode, err = int32Ptr(op, "expected_status_code", h.ExpectedStatusCode); err != nil {
+		return err
+	}
+	in.HealthCheck = &check
+	return nil
 }
 
 func mountPermission(op errcode.Operation, name string) (*string, error) {
