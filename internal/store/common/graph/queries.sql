@@ -66,7 +66,7 @@ SELECT id, name, role_name_template, auto_assign
 FROM role_presets
 WHERE id = @id AND state = 'ready';
 
--- name: PresetRoleExists :one
+-- name: SelectPresetRoleExists :one
 SELECT EXISTS (
     SELECT 1 FROM roles
     WHERE role_preset_id = @role_preset_id AND scope_type = @scope_type AND scope_id = @scope_id

@@ -31,7 +31,7 @@ The layout and the design background are in `KNOWLEDGE.md`. This document lists 
 | It writes the conditional update or delete and the transition record in one transaction | tests |
 | It does not decide. A Step of `worker/machines/<entity>` passes the failure content of each fact to the operation and decides the result (`Done`, `Stale`, `Retry`, `Wait`); the store returns the facts. The precondition check and the effect are in the same transaction | review, tests |
 | An entity store writes the successes and the failures of a batch with one `history.Writer.Record` in the transaction of the transition. `store/worker/history` (`reconcile.FailureStore`) records only the failures the loop finds: a Step that did not commit or returned a wrong result | review |
-| A write does not check the lease term. The lock of the row with `state = From` applies a transition once. Only `store/worker/lease` reads and writes the `leases` table | review, tests |
+| A write does not check the lease term, except `ReportFromEnvironment` of `store/worker/agent`, which reads the lease row `FOR SHARE` in its transaction and rejects a write under another term or holder. The lock of the row with `state = From` applies a transition once. `store/worker/lease` writes the `leases` table, and the one read of it outside is that check | review, tests |
 
 ### Worker store packages
 

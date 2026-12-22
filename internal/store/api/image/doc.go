@@ -26,8 +26,8 @@
 //     READ of the project, so the images of a namespace the caller may not read are returned.
 //     Filter, order, state and customized images are those of ScopedSearch.
 //   - SearchInstalled is the search of the images installed on an agent (`agent_image_relations`),
-//     a pipeline.Read after the READ of the agent. It filters and orders as GlobalSearch does,
-//     leaves out the images the acting user may not read (the decision of BulkGet) and, as
+//     a pipeline.ReadNested: after the READ of the agent, the READ of each image. It filters and
+//     orders as GlobalSearch does, leaves out the images the acting user may not read and, as
 //     the search does, returns the ready images only for a filter with no `state`.
 //   - ListUnderNamespaces is the list of ContainerRegistryNamespace.images: each namespace is
 //     decided as a scope on its own, and the list of a refused namespace is empty.

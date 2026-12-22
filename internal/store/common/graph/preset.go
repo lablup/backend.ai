@@ -66,7 +66,7 @@ func (w *Writer) ProvisionPresetRole(ctx context.Context, tx pgx.Tx, ps PresetSc
 	if err != nil {
 		return translate(err, id, errcode.Create, "read the role preset")
 	}
-	exists, err := w.q.PresetRoleExists(ctx, tx, sqlgen.PresetRoleExistsParams{
+	exists, err := w.q.SelectPresetRoleExists(ctx, tx, sqlgen.SelectPresetRoleExistsParams{
 		RolePresetID: &p.ID, ScopeType: string(id.Type), ScopeID: id.UUID,
 	})
 	if err != nil {

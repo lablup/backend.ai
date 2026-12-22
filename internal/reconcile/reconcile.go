@@ -123,7 +123,9 @@ type LeaseStore interface {
 	// Renew extends the lease while its term is unchanged; false means the lease is lost.
 	Renew(ctx context.Context, l worker.Lease, ttl time.Duration) (bool, error)
 	// Release expires the lease: it keeps the row and sets expires_at to now, on the condition
-	// of the holder and the term. A row is never deleted, so the term only grows.
+	// of the holder and the term. The only rows of `leases` that are deleted are the expired
+	// leases of the execution environments that no longer exist, so the term of a lease in use
+	// only grows.
 	Release(ctx context.Context, l worker.Lease) error
 }
 

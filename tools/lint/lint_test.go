@@ -26,7 +26,22 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-const fixtureMod = "module github.com/lablup/backend.ai\n\ngo 1.27\n\nrequire github.com/google/uuid v1.6.0\n"
+// The Kubernetes modules are replaced with the stubs of fixtureFiles, so no module is downloaded.
+const fixtureMod = `module github.com/lablup/backend.ai
+
+go 1.27
+
+require (
+	github.com/google/uuid v1.6.0
+	k8s.io/stub v0.0.0
+	sigs.k8s.io/stub v0.0.0
+)
+
+replace (
+	k8s.io/stub => ./stubs/k8s
+	sigs.k8s.io/stub => ./stubs/sigs
+)
+`
 
 // errorsSrc has the four calls of the error boundaries rule on lines 10 to 13.
 const errorsSrc = `package p
@@ -55,6 +70,26 @@ func K(err error) { _ = errcode.KindOf(err) }
 `
 
 const uuidSrc = "package p\n\nimport \"github.com/google/uuid\"\n\nfunc U() {\n\t_ = uuid.New()\n\t_, _ = uuid.NewV7()\n}\n"
+
+// kubernetesSrc imports the two Kubernetes paths on lines 4 and 5.
+const kubernetesSrc = `package p
+
+import (
+	"k8s.io/stub"
+	sigs "sigs.k8s.io/stub"
+)
+
+func K8s() { stub.F(); sigs.F() }
+`
+
+// markDepguard appends `// want depguard` to the given lines of src.
+func markDepguard(src string, lines ...int) string {
+	parts := strings.Split(src, "\n")
+	for _, n := range lines {
+		parts[n-1] += " // want depguard"
+	}
+	return strings.Join(parts, "\n")
+}
 
 // markLines appends `// want forbidigo` to the given lines of src.
 func markLines(src string, lines ...int) string {
@@ -105,6 +140,16 @@ func fixtureFiles() map[string]string {
 		// A boundary does not exempt the uuid rule.
 		"internal/store/common/db/uuid.go": markLines(uuidSrc, 6),
 		"internal/service/x/uuid.go":       markLines(uuidSrc, 6),
+
+		// Kubernetes imports
+		"stubs/k8s/go.mod":                     "module k8s.io/stub\n\ngo 1.27\n",
+		"stubs/k8s/stub.go":                    "package stub\n\nfunc F() {}\n",
+		"stubs/sigs/go.mod":                    "module sigs.k8s.io/stub\n\ngo 1.27\n",
+		"stubs/sigs/stub.go":                   "package stub\n\nfunc F() {}\n",
+		"internal/service/k/k.go":              markDepguard(kubernetesSrc, 4, 5),
+		"internal/runtime/kubernetes/k.go":     kubernetesSrc,
+		"internal/runtime/kubernetes/sub/k.go": kubernetesSrc,
+		"internal/service/k/k_test.go":         strings.Replace(kubernetesSrc, "func K8s(", "func L(", 1),
 
 		// func init
 		"internal/service/x/init.go":      "package p\n\nfunc init() {} // want gochecknoinits\n",
