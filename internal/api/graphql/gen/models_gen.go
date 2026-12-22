@@ -52,7 +52,7 @@ type AddBootstrapScriptRevisionInput struct {
 type AddDeploymentRevisionInput struct {
 	// UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.
 	RevisionPresetID *uuid.UUID `json:"revisionPresetId,omitempty"`
-	// UUID of the runtime variant. Without it the preset's runtime variant is used, and with neither the request is rejected.
+	// UUID of the runtime variant. Without it the preset's runtime variant is used. A request with a model folder, a model definition or preset values needs one. With none of these the deployment names no model.
 	RuntimeVariantID *uuid.UUID `json:"runtimeVariantId,omitempty"`
 	// UUID of the image. The caller needs the read permission of the image.
 	ImageID *uuid.UUID `json:"imageId,omitempty"`
@@ -68,8 +68,14 @@ type AddDeploymentRevisionInput struct {
 	Environ any `json:"environ,omitempty"`
 	// The values of the runtime variant presets. Each preset belongs to the runtime variant.
 	PresetValues []*RuntimeVariantPresetValueInput `json:"presetValues,omitempty" validate:"omitnil,dive"`
-	// The model folder and where it is mounted.
-	ModelMountConfig *ModelMountConfigInput `json:"modelMountConfig"`
+	// The model folder and where it is mounted. A request with a preset, a runtime variant, a model definition or preset values needs one.
+	ModelMountConfig *ModelMountConfigInput `json:"modelMountConfig,omitempty"`
+	// The ports the containers take.
+	Ports []*DeploymentRevisionPortInput `json:"ports,omitempty" validate:"omitnil,max=32,dive"`
+	// The health check. Without it a replica is healthy while its process runs.
+	HealthCheck *DeploymentHealthCheckInput `json:"healthCheck,omitempty"`
+	// Where the metrics are read.
+	MetricsEndpoint *DeploymentMetricsEndpointInput `json:"metricsEndpoint,omitempty"`
 	// The model definition. It is merged over the runtime variant's default, the preset's and the model folder's `model-definition.yaml`.
 	ModelDefinition any `json:"modelDefinition,omitempty"`
 	// The extra folders to mount.
@@ -4890,7 +4896,7 @@ type DecimalFilter struct {
 	LessThanOrEqual    *scalar.Decimal `json:"lessThanOrEqual,omitempty"`
 }
 
-// Added in 27.01.0. A model service. It has a target revision, a number of replicas, a deployment strategy and an access setting, and the worker brings its replica groups to them.
+// Added in 27.01.0. A long-running service that may name no model. It has a target revision, a number of replicas, a deployment strategy and an access setting, and the worker brings its replica groups to them.
 type Deployment struct {
 	// The Globally Unique ID of this object
 	ID string `json:"id"`
@@ -4928,6 +4934,8 @@ type Deployment struct {
 	DesiredReplicaCount *int `json:"desiredReplicaCount,omitempty"`
 	// Whether the deployment is open to the public.
 	OpenToPublic bool `json:"openToPublic"`
+	// The entity that owns the deployment. `null` for a deployment nothing owns. Read only.
+	ManagedBy *DeploymentManager `json:"managedBy,omitempty"`
 	// URL of the deployment. It is set after the route is recorded.
 	URL *string `json:"url,omitempty"`
 	// Deployment strategy: `rolling`, `blue_green` or `canary`.
@@ -5211,6 +5219,58 @@ type DeploymentGroupKey struct {
 	CreatedAt    *time.Time              `json:"createdAt,omitempty"`
 }
 
+// Added in 27.01.0. How the replicas of a revision are checked. The times are seconds.
+type DeploymentHealthCheck struct {
+	// Port the check calls.
+	Port int `json:"port"`
+	// Path the check calls.
+	Path string `json:"path"`
+	// Seconds between checks.
+	Interval float64 `json:"interval"`
+	// Consecutive failures before a replica is unhealthy.
+	MaxRetries int `json:"maxRetries"`
+	// Seconds a new replica may take to pass its first check.
+	InitialDelay float64 `json:"initialDelay"`
+	// Seconds to wait for the response of a check.
+	MaxWaitTime float64 `json:"maxWaitTime"`
+	// Status code of a healthy response.
+	ExpectedStatusCode int `json:"expectedStatusCode"`
+}
+
+// Added in 27.01.0. How the replicas of a revision are checked. The times are seconds.
+type DeploymentHealthCheckInput struct {
+	// Port the check calls, one of `ports`.
+	Port int `json:"port" validate:"min=1,max=65535"`
+	// Path the check calls, 1 to 1024 characters. Default `/health`.
+	Path *string `json:"path,omitempty" validate:"omitnil,min=1,max=1024"`
+	// Seconds between checks, more than 0. Default 10.
+	Interval *float64 `json:"interval,omitempty" validate:"omitnil,gt=0"`
+	// Consecutive failures before a replica is unhealthy, 1 or more. Default 10.
+	MaxRetries *int `json:"maxRetries,omitempty" validate:"omitnil,min=1"`
+	// Seconds a new replica may take to pass its first check, 0 or more. Default 60.
+	InitialDelay *float64 `json:"initialDelay,omitempty" validate:"omitnil,min=0"`
+	// Seconds to wait for the response of a check, more than 0. Default 15.
+	MaxWaitTime *float64 `json:"maxWaitTime,omitempty" validate:"omitnil,gt=0"`
+	// Status code of a healthy response, 101 to 599. Default 200.
+	ExpectedStatusCode *int `json:"expectedStatusCode,omitempty" validate:"omitnil,min=101,max=599"`
+}
+
+// Added in 27.01.0. Where the metrics of a replica are read.
+type DeploymentMetricsEndpoint struct {
+	// Port of the metrics.
+	Port int `json:"port"`
+	// Path of the metrics.
+	Path string `json:"path"`
+}
+
+// Added in 27.01.0. Where the metrics of a replica are read.
+type DeploymentMetricsEndpointInput struct {
+	// Port of the metrics, one of `ports`.
+	Port int `json:"port" validate:"min=1,max=65535"`
+	// Path of the metrics, 1 to 1024 characters.
+	Path string `json:"path" validate:"min=1,max=1024"`
+}
+
 // Added in 27.01.0. Order of the deployment search. Set exactly one field. In a list of these, the list order is the priority.
 type DeploymentOrderBy struct {
 	Name         *OrderDirection `json:"name,omitempty" validate:"required_without_all=State CreatedAt UpdatedAt TerminatedAt,excluded_with=State CreatedAt UpdatedAt TerminatedAt"`
@@ -5262,14 +5322,14 @@ type DeploymentRevision struct {
 	ResourceOpts any `json:"resourceOpts"`
 	// The resources of the revision.
 	ResourceSlots []*ResourceSlotQuantity `json:"resourceSlots"`
-	// UUID of the runtime variant.
-	RuntimeVariantID uuid.UUID `json:"runtimeVariantId"`
+	// UUID of the runtime variant. `null` for a revision that names no model.
+	RuntimeVariantID *uuid.UUID `json:"runtimeVariantId,omitempty"`
 	// Environment variables, names and text values.
 	Environ any `json:"environ"`
 	// The values of the runtime variant presets.
 	PresetValues []*DeploymentRevisionPresetValue `json:"presetValues"`
-	// The model folder.
-	ModelMountConfig *ModelMountConfig `json:"modelMountConfig"`
+	// The model folder. `null` for a revision that names no model.
+	ModelMountConfig *ModelMountConfig `json:"modelMountConfig,omitempty"`
 	// The merged model definition. `null` until the worker has read the model folder.
 	ModelDefinition any `json:"modelDefinition,omitempty"`
 	// The extra folders.
@@ -5284,6 +5344,12 @@ type DeploymentRevision struct {
 	TerminationGracePeriod float64 `json:"terminationGracePeriod"`
 	// UUID of the deployment revision preset the revision started from.
 	RevisionPresetID *uuid.UUID `json:"revisionPresetId,omitempty"`
+	// The ports the containers take.
+	Ports []*DeploymentRevisionPort `json:"ports"`
+	// The health check. `null` checks that the process runs.
+	HealthCheck *DeploymentHealthCheck `json:"healthCheck,omitempty"`
+	// Where the metrics are read. `null` collects none.
+	MetricsEndpoint *DeploymentMetricsEndpoint `json:"metricsEndpoint,omitempty"`
 	// Time the revision was created.
 	CreatedAt time.Time `json:"createdAt"`
 	// The deployment of the revision.
@@ -5355,6 +5421,22 @@ type DeploymentRevisionPage struct {
 	Items []*DeploymentRevision `json:"items"`
 	// Number of deployment revisions that match the filter, not only those of the page.
 	TotalCount int `json:"totalCount"`
+}
+
+// Added in 27.01.0. A port the containers of a revision take.
+type DeploymentRevisionPort struct {
+	// Port number.
+	Port int `json:"port"`
+	// Protocol of the port.
+	Protocol DeploymentPortProtocol `json:"protocol"`
+}
+
+// Added in 27.01.0. A port the containers of a revision take.
+type DeploymentRevisionPortInput struct {
+	// Port number, 1 to 65535. A port is given once.
+	Port int `json:"port" validate:"min=1,max=65535"`
+	// Protocol of the port.
+	Protocol DeploymentPortProtocol `json:"protocol"`
 }
 
 // Added in 27.01.0. A template for creating a deployment: the revision values and the defaults of the deployment, for one runtime variant.
@@ -6947,7 +7029,7 @@ type IncludeSessionIdleChecksPayload struct {
 type InitialDeploymentRevisionInput struct {
 	// UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.
 	RevisionPresetID *uuid.UUID `json:"revisionPresetId,omitempty"`
-	// UUID of the runtime variant. Without it the preset's runtime variant is used, and with neither the request is rejected.
+	// UUID of the runtime variant. Without it the preset's runtime variant is used. A request with a model folder, a model definition or preset values needs one. With none of these the deployment names no model.
 	RuntimeVariantID *uuid.UUID `json:"runtimeVariantId,omitempty"`
 	// UUID of the image. The caller needs the read permission of the image.
 	ImageID *uuid.UUID `json:"imageId,omitempty"`
@@ -6963,8 +7045,14 @@ type InitialDeploymentRevisionInput struct {
 	Environ any `json:"environ,omitempty"`
 	// The values of the runtime variant presets. Each preset belongs to the runtime variant.
 	PresetValues []*RuntimeVariantPresetValueInput `json:"presetValues,omitempty" validate:"omitnil,dive"`
-	// The model folder and where it is mounted.
-	ModelMountConfig *ModelMountConfigInput `json:"modelMountConfig"`
+	// The model folder and where it is mounted. A request with a preset, a runtime variant, a model definition or preset values needs one.
+	ModelMountConfig *ModelMountConfigInput `json:"modelMountConfig,omitempty"`
+	// The ports the containers take.
+	Ports []*DeploymentRevisionPortInput `json:"ports,omitempty" validate:"omitnil,max=32,dive"`
+	// The health check. Without it a replica is healthy while its process runs.
+	HealthCheck *DeploymentHealthCheckInput `json:"healthCheck,omitempty"`
+	// Where the metrics are read.
+	MetricsEndpoint *DeploymentMetricsEndpointInput `json:"metricsEndpoint,omitempty"`
 	// The model definition. It is merged over the runtime variant's default, the preset's and the model folder's `model-definition.yaml`.
 	ModelDefinition any `json:"modelDefinition,omitempty"`
 	// The extra folders to mount.
@@ -19388,6 +19476,122 @@ func (e *DeploymentDesiredState) UnmarshalJSON(b []byte) error {
 }
 
 func (e DeploymentDesiredState) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. The entity that owns a deployment and is the only one to change its revisions.
+type DeploymentManager string
+
+const (
+	DeploymentManagerModelDeployment DeploymentManager = "MODEL_DEPLOYMENT"
+)
+
+var AllDeploymentManager = []DeploymentManager{
+	DeploymentManagerModelDeployment,
+}
+
+func (e DeploymentManager) IsValid() bool {
+	switch e {
+	case DeploymentManagerModelDeployment:
+		return true
+	}
+	return false
+}
+
+func (e DeploymentManager) String() string {
+	return string(e)
+}
+
+func (e *DeploymentManager) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = DeploymentManager(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid DeploymentManager", str)
+	}
+	return nil
+}
+
+func (e DeploymentManager) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *DeploymentManager) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e DeploymentManager) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. The protocol of a port of a deployment revision.
+type DeploymentPortProtocol string
+
+const (
+	DeploymentPortProtocolTCP     DeploymentPortProtocol = "TCP"
+	DeploymentPortProtocolHTTP    DeploymentPortProtocol = "HTTP"
+	DeploymentPortProtocolPreopen DeploymentPortProtocol = "PREOPEN"
+	DeploymentPortProtocolVnc     DeploymentPortProtocol = "VNC"
+	DeploymentPortProtocolRdp     DeploymentPortProtocol = "RDP"
+)
+
+var AllDeploymentPortProtocol = []DeploymentPortProtocol{
+	DeploymentPortProtocolTCP,
+	DeploymentPortProtocolHTTP,
+	DeploymentPortProtocolPreopen,
+	DeploymentPortProtocolVnc,
+	DeploymentPortProtocolRdp,
+}
+
+func (e DeploymentPortProtocol) IsValid() bool {
+	switch e {
+	case DeploymentPortProtocolTCP, DeploymentPortProtocolHTTP, DeploymentPortProtocolPreopen, DeploymentPortProtocolVnc, DeploymentPortProtocolRdp:
+		return true
+	}
+	return false
+}
+
+func (e DeploymentPortProtocol) String() string {
+	return string(e)
+}
+
+func (e *DeploymentPortProtocol) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = DeploymentPortProtocol(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid DeploymentPortProtocol", str)
+	}
+	return nil
+}
+
+func (e DeploymentPortProtocol) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *DeploymentPortProtocol) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e DeploymentPortProtocol) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

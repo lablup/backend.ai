@@ -197,6 +197,7 @@ linters:
         storage-proxy-packages:
           files:
             - ${base-path}/internal/storageproxy/server/**
+            - ${base-path}/internal/storageproxy/clientserver/**
             - ${base-path}/internal/storageproxy/executor/**
             - ${base-path}/internal/storageproxy/volume/**
             - "!$test"

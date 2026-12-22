@@ -35,6 +35,213 @@ type ModelMountConfigResolver interface {
 
 // region    **************************** field.gotpl *****************************
 
+func (ec *executionContext) _DeploymentHealthCheck_port(ctx context.Context, field graphql.CollectedField, obj *DeploymentHealthCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeploymentHealthCheck_port(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Port, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeploymentHealthCheck_port(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeploymentHealthCheck", field, false, false, "Int")
+}
+
+func (ec *executionContext) _DeploymentHealthCheck_path(ctx context.Context, field graphql.CollectedField, obj *DeploymentHealthCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeploymentHealthCheck_path(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Path, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeploymentHealthCheck_path(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeploymentHealthCheck", field, false, false, "String")
+}
+
+func (ec *executionContext) _DeploymentHealthCheck_interval(ctx context.Context, field graphql.CollectedField, obj *DeploymentHealthCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeploymentHealthCheck_interval(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Interval, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeploymentHealthCheck_interval(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeploymentHealthCheck", field, false, false, "Float")
+}
+
+func (ec *executionContext) _DeploymentHealthCheck_maxRetries(ctx context.Context, field graphql.CollectedField, obj *DeploymentHealthCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeploymentHealthCheck_maxRetries(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.MaxRetries, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeploymentHealthCheck_maxRetries(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeploymentHealthCheck", field, false, false, "Int")
+}
+
+func (ec *executionContext) _DeploymentHealthCheck_initialDelay(ctx context.Context, field graphql.CollectedField, obj *DeploymentHealthCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeploymentHealthCheck_initialDelay(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.InitialDelay, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeploymentHealthCheck_initialDelay(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeploymentHealthCheck", field, false, false, "Float")
+}
+
+func (ec *executionContext) _DeploymentHealthCheck_maxWaitTime(ctx context.Context, field graphql.CollectedField, obj *DeploymentHealthCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeploymentHealthCheck_maxWaitTime(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.MaxWaitTime, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeploymentHealthCheck_maxWaitTime(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeploymentHealthCheck", field, false, false, "Float")
+}
+
+func (ec *executionContext) _DeploymentHealthCheck_expectedStatusCode(ctx context.Context, field graphql.CollectedField, obj *DeploymentHealthCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeploymentHealthCheck_expectedStatusCode(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ExpectedStatusCode, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeploymentHealthCheck_expectedStatusCode(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeploymentHealthCheck", field, false, false, "Int")
+}
+
+func (ec *executionContext) _DeploymentMetricsEndpoint_port(ctx context.Context, field graphql.CollectedField, obj *DeploymentMetricsEndpoint) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeploymentMetricsEndpoint_port(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Port, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeploymentMetricsEndpoint_port(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeploymentMetricsEndpoint", field, false, false, "Int")
+}
+
+func (ec *executionContext) _DeploymentMetricsEndpoint_path(ctx context.Context, field graphql.CollectedField, obj *DeploymentMetricsEndpoint) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeploymentMetricsEndpoint_path(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Path, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeploymentMetricsEndpoint_path(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeploymentMetricsEndpoint", field, false, false, "String")
+}
+
 func (ec *executionContext) _DeploymentRevision_id(ctx context.Context, field graphql.CollectedField, obj *DeploymentRevision) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -286,11 +493,11 @@ func (ec *executionContext) _DeploymentRevision_runtimeVariantId(ctx context.Con
 			return obj.RuntimeVariantID, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v uuid.UUID) graphql.Marshaler {
-			return ec.marshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *uuid.UUID) graphql.Marshaler {
+			return ec.marshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
 		},
 		true,
-		true,
+		false,
 	)
 }
 func (ec *executionContext) fieldContext_DeploymentRevision_runtimeVariantId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
@@ -365,10 +572,10 @@ func (ec *executionContext) _DeploymentRevision_modelMountConfig(ctx context.Con
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *ModelMountConfig) graphql.Marshaler {
-			return ec.marshalNModelMountConfig2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐModelMountConfig(ctx, selections, v)
+			return ec.marshalOModelMountConfig2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐModelMountConfig(ctx, selections, v)
 		},
 		true,
-		true,
+		false,
 	)
 }
 func (ec *executionContext) fieldContext_DeploymentRevision_modelMountConfig(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
@@ -552,6 +759,102 @@ func (ec *executionContext) _DeploymentRevision_revisionPresetId(ctx context.Con
 }
 func (ec *executionContext) fieldContext_DeploymentRevision_revisionPresetId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("DeploymentRevision", field, false, false, "UUID")
+}
+
+func (ec *executionContext) _DeploymentRevision_ports(ctx context.Context, field graphql.CollectedField, obj *DeploymentRevision) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeploymentRevision_ports(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Ports, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*DeploymentRevisionPort) graphql.Marshaler {
+			return ec.marshalNDeploymentRevisionPort2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentRevisionPortᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeploymentRevision_ports(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DeploymentRevision",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_DeploymentRevisionPort(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DeploymentRevision_healthCheck(ctx context.Context, field graphql.CollectedField, obj *DeploymentRevision) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeploymentRevision_healthCheck(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.HealthCheck, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *DeploymentHealthCheck) graphql.Marshaler {
+			return ec.marshalODeploymentHealthCheck2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentHealthCheck(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_DeploymentRevision_healthCheck(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DeploymentRevision",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_DeploymentHealthCheck(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DeploymentRevision_metricsEndpoint(ctx context.Context, field graphql.CollectedField, obj *DeploymentRevision) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeploymentRevision_metricsEndpoint(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.MetricsEndpoint, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *DeploymentMetricsEndpoint) graphql.Marshaler {
+			return ec.marshalODeploymentMetricsEndpoint2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentMetricsEndpoint(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_DeploymentRevision_metricsEndpoint(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DeploymentRevision",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_DeploymentMetricsEndpoint(ctx, field)
+		},
+	}
+	return fc, nil
 }
 
 func (ec *executionContext) _DeploymentRevision_createdAt(ctx context.Context, field graphql.CollectedField, obj *DeploymentRevision) (ret graphql.Marshaler) {
@@ -884,6 +1187,52 @@ func (ec *executionContext) fieldContext_DeploymentRevisionPage_totalCount(_ con
 	return graphql.NewScalarFieldContext("DeploymentRevisionPage", field, false, false, "Int")
 }
 
+func (ec *executionContext) _DeploymentRevisionPort_port(ctx context.Context, field graphql.CollectedField, obj *DeploymentRevisionPort) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeploymentRevisionPort_port(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Port, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeploymentRevisionPort_port(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeploymentRevisionPort", field, false, false, "Int")
+}
+
+func (ec *executionContext) _DeploymentRevisionPort_protocol(ctx context.Context, field graphql.CollectedField, obj *DeploymentRevisionPort) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeploymentRevisionPort_protocol(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Protocol, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v DeploymentPortProtocol) graphql.Marshaler {
+			return ec.marshalNDeploymentPortProtocol2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentPortProtocol(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeploymentRevisionPort_protocol(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeploymentRevisionPort", field, false, false, "DeploymentPortProtocol")
+}
+
 func (ec *executionContext) _DeploymentRevisionPresetValue_runtimeVariantPresetId(ctx context.Context, field graphql.CollectedField, obj *DeploymentRevisionPresetValue) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -1165,7 +1514,7 @@ func (ec *executionContext) unmarshalInputAddDeploymentRevisionInput(ctx context
 		asMap["activate"] = false
 	}
 
-	fieldsInOrder := [...]string{"revisionPresetId", "runtimeVariantId", "imageId", "clusterMode", "clusterSize", "resourceSlots", "resourceOpts", "environ", "presetValues", "modelMountConfig", "modelDefinition", "mounts", "startupCommand", "bootstrapScript", "callbackUrl", "terminationGracePeriod", "activate"}
+	fieldsInOrder := [...]string{"revisionPresetId", "runtimeVariantId", "imageId", "clusterMode", "clusterSize", "resourceSlots", "resourceOpts", "environ", "presetValues", "modelMountConfig", "ports", "healthCheck", "metricsEndpoint", "modelDefinition", "mounts", "startupCommand", "bootstrapScript", "callbackUrl", "terminationGracePeriod", "activate"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -1237,11 +1586,32 @@ func (ec *executionContext) unmarshalInputAddDeploymentRevisionInput(ctx context
 			it.PresetValues = data
 		case "modelMountConfig":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("modelMountConfig"))
-			data, err := ec.unmarshalNModelMountConfigInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐModelMountConfigInput(ctx, v)
+			data, err := ec.unmarshalOModelMountConfigInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐModelMountConfigInput(ctx, v)
 			if err != nil {
 				return it, err
 			}
 			it.ModelMountConfig = data
+		case "ports":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("ports"))
+			data, err := ec.unmarshalODeploymentRevisionPortInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentRevisionPortInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Ports = data
+		case "healthCheck":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("healthCheck"))
+			data, err := ec.unmarshalODeploymentHealthCheckInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentHealthCheckInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.HealthCheck = data
+		case "metricsEndpoint":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("metricsEndpoint"))
+			data, err := ec.unmarshalODeploymentMetricsEndpointInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentMetricsEndpointInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.MetricsEndpoint = data
 		case "modelDefinition":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("modelDefinition"))
 			data, err := ec.unmarshalOJSON2interface(ctx, v)
@@ -1504,6 +1874,158 @@ func UnmarshalClusterModeEnumFilter(ctx context.Context, raw any) (ClusterModeEn
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputDeploymentHealthCheckInput(ctx context.Context, obj any) (DeploymentHealthCheckInput, error) {
+	var it DeploymentHealthCheckInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	if _, present := asMap["path"]; !present {
+		asMap["path"] = "/health"
+	}
+	if _, present := asMap["interval"]; !present {
+		asMap["interval"] = 10
+	}
+	if _, present := asMap["maxRetries"]; !present {
+		asMap["maxRetries"] = 10
+	}
+	if _, present := asMap["initialDelay"]; !present {
+		asMap["initialDelay"] = 60
+	}
+	if _, present := asMap["maxWaitTime"]; !present {
+		asMap["maxWaitTime"] = 15
+	}
+	if _, present := asMap["expectedStatusCode"]; !present {
+		asMap["expectedStatusCode"] = 200
+	}
+
+	fieldsInOrder := [...]string{"port", "path", "interval", "maxRetries", "initialDelay", "maxWaitTime", "expectedStatusCode"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "port":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("port"))
+			data, err := ec.unmarshalNInt2int(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Port = data
+		case "path":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("path"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Path = data
+		case "interval":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("interval"))
+			data, err := ec.unmarshalOFloat2ᚖfloat64(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Interval = data
+		case "maxRetries":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("maxRetries"))
+			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.MaxRetries = data
+		case "initialDelay":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("initialDelay"))
+			data, err := ec.unmarshalOFloat2ᚖfloat64(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.InitialDelay = data
+		case "maxWaitTime":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("maxWaitTime"))
+			data, err := ec.unmarshalOFloat2ᚖfloat64(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.MaxWaitTime = data
+		case "expectedStatusCode":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("expectedStatusCode"))
+			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ExpectedStatusCode = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalDeploymentHealthCheckInput unmarshals raw into the DeploymentHealthCheckInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalDeploymentHealthCheckInput(ctx context.Context, raw any) (DeploymentHealthCheckInput, error) {
+	var out DeploymentHealthCheckInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "DeploymentHealthCheckInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputDeploymentMetricsEndpointInput(ctx context.Context, obj any) (DeploymentMetricsEndpointInput, error) {
+	var it DeploymentMetricsEndpointInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"port", "path"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "port":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("port"))
+			data, err := ec.unmarshalNInt2int(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Port = data
+		case "path":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("path"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Path = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalDeploymentMetricsEndpointInput unmarshals raw into the DeploymentMetricsEndpointInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalDeploymentMetricsEndpointInput(ctx context.Context, raw any) (DeploymentMetricsEndpointInput, error) {
+	var out DeploymentMetricsEndpointInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "DeploymentMetricsEndpointInput", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputDeploymentRevisionFilter(ctx context.Context, obj any) (DeploymentRevisionFilter, error) {
 	var it DeploymentRevisionFilter
 	if obj == nil {
@@ -1728,6 +2250,55 @@ func UnmarshalDeploymentRevisionOrderBy(ctx context.Context, raw any) (Deploymen
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputDeploymentRevisionPortInput(ctx context.Context, obj any) (DeploymentRevisionPortInput, error) {
+	var it DeploymentRevisionPortInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"port", "protocol"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "port":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("port"))
+			data, err := ec.unmarshalNInt2int(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Port = data
+		case "protocol":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("protocol"))
+			data, err := ec.unmarshalNDeploymentPortProtocol2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentPortProtocol(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Protocol = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalDeploymentRevisionPortInput unmarshals raw into the DeploymentRevisionPortInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalDeploymentRevisionPortInput(ctx context.Context, raw any) (DeploymentRevisionPortInput, error) {
+	var out DeploymentRevisionPortInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "DeploymentRevisionPortInput", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputInitialDeploymentRevisionInput(ctx context.Context, obj any) (InitialDeploymentRevisionInput, error) {
 	var it InitialDeploymentRevisionInput
 	if obj == nil {
@@ -1739,7 +2310,7 @@ func (ec *executionContext) unmarshalInputInitialDeploymentRevisionInput(ctx con
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"revisionPresetId", "runtimeVariantId", "imageId", "clusterMode", "clusterSize", "resourceSlots", "resourceOpts", "environ", "presetValues", "modelMountConfig", "modelDefinition", "mounts", "startupCommand", "bootstrapScript", "callbackUrl", "terminationGracePeriod"}
+	fieldsInOrder := [...]string{"revisionPresetId", "runtimeVariantId", "imageId", "clusterMode", "clusterSize", "resourceSlots", "resourceOpts", "environ", "presetValues", "modelMountConfig", "ports", "healthCheck", "metricsEndpoint", "modelDefinition", "mounts", "startupCommand", "bootstrapScript", "callbackUrl", "terminationGracePeriod"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -1811,11 +2382,32 @@ func (ec *executionContext) unmarshalInputInitialDeploymentRevisionInput(ctx con
 			it.PresetValues = data
 		case "modelMountConfig":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("modelMountConfig"))
-			data, err := ec.unmarshalNModelMountConfigInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐModelMountConfigInput(ctx, v)
+			data, err := ec.unmarshalOModelMountConfigInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐModelMountConfigInput(ctx, v)
 			if err != nil {
 				return it, err
 			}
 			it.ModelMountConfig = data
+		case "ports":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("ports"))
+			data, err := ec.unmarshalODeploymentRevisionPortInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentRevisionPortInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Ports = data
+		case "healthCheck":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("healthCheck"))
+			data, err := ec.unmarshalODeploymentHealthCheckInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentHealthCheckInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.HealthCheck = data
+		case "metricsEndpoint":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("metricsEndpoint"))
+			data, err := ec.unmarshalODeploymentMetricsEndpointInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentMetricsEndpointInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.MetricsEndpoint = data
 		case "modelDefinition":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("modelDefinition"))
 			data, err := ec.unmarshalOJSON2interface(ctx, v)
@@ -1953,6 +2545,107 @@ func UnmarshalModelMountConfigInput(ctx context.Context, raw any) (ModelMountCon
 
 // region    **************************** object.gotpl ****************************
 
+var deploymentHealthCheckImplementors = []string{"DeploymentHealthCheck"}
+
+func (ec *executionContext) _DeploymentHealthCheck(ctx context.Context, sel ast.SelectionSet, obj *DeploymentHealthCheck) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, deploymentHealthCheckImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("DeploymentHealthCheck")
+		case "port":
+			out.Values[i] = ec._DeploymentHealthCheck_port(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "path":
+			out.Values[i] = ec._DeploymentHealthCheck_path(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "interval":
+			out.Values[i] = ec._DeploymentHealthCheck_interval(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "maxRetries":
+			out.Values[i] = ec._DeploymentHealthCheck_maxRetries(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "initialDelay":
+			out.Values[i] = ec._DeploymentHealthCheck_initialDelay(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "maxWaitTime":
+			out.Values[i] = ec._DeploymentHealthCheck_maxWaitTime(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "expectedStatusCode":
+			out.Values[i] = ec._DeploymentHealthCheck_expectedStatusCode(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var deploymentMetricsEndpointImplementors = []string{"DeploymentMetricsEndpoint"}
+
+func (ec *executionContext) _DeploymentMetricsEndpoint(ctx context.Context, sel ast.SelectionSet, obj *DeploymentMetricsEndpoint) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, deploymentMetricsEndpointImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("DeploymentMetricsEndpoint")
+		case "port":
+			out.Values[i] = ec._DeploymentMetricsEndpoint_port(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "path":
+			out.Values[i] = ec._DeploymentMetricsEndpoint_path(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var deploymentRevisionImplementors = []string{"DeploymentRevision", "Node"}
 
 func (ec *executionContext) _DeploymentRevision(ctx context.Context, sel ast.SelectionSet, obj *DeploymentRevision) graphql.Marshaler {
@@ -2016,7 +2709,7 @@ func (ec *executionContext) _DeploymentRevision(ctx context.Context, sel ast.Sel
 			}
 		case "runtimeVariantId":
 			out.Values[i] = ec._DeploymentRevision_runtimeVariantId(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
+			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "environ":
@@ -2031,7 +2724,7 @@ func (ec *executionContext) _DeploymentRevision(ctx context.Context, sel ast.Sel
 			}
 		case "modelMountConfig":
 			out.Values[i] = ec._DeploymentRevision_modelMountConfig(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
+			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "modelDefinition":
@@ -2066,6 +2759,21 @@ func (ec *executionContext) _DeploymentRevision(ctx context.Context, sel ast.Sel
 			}
 		case "revisionPresetId":
 			out.Values[i] = ec._DeploymentRevision_revisionPresetId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "ports":
+			out.Values[i] = ec._DeploymentRevision_ports(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "healthCheck":
+			out.Values[i] = ec._DeploymentRevision_healthCheck(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "metricsEndpoint":
+			out.Values[i] = ec._DeploymentRevision_metricsEndpoint(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
@@ -2187,6 +2895,44 @@ func (ec *executionContext) _DeploymentRevisionPage(ctx context.Context, sel ast
 			}
 		case "totalCount":
 			out.Values[i] = ec._DeploymentRevisionPage_totalCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var deploymentRevisionPortImplementors = []string{"DeploymentRevisionPort"}
+
+func (ec *executionContext) _DeploymentRevisionPort(ctx context.Context, sel ast.SelectionSet, obj *DeploymentRevisionPort) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, deploymentRevisionPortImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("DeploymentRevisionPort")
+		case "port":
+			out.Values[i] = ec._DeploymentRevisionPort_port(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "protocol":
+			out.Values[i] = ec._DeploymentRevisionPort_protocol(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -2333,6 +3079,16 @@ func (ec *executionContext) unmarshalNAdminDeploymentRevisionFilter2ᚖgithubᚗ
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) unmarshalNDeploymentPortProtocol2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentPortProtocol(ctx context.Context, v any) (DeploymentPortProtocol, error) {
+	var res DeploymentPortProtocol
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNDeploymentPortProtocol2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentPortProtocol(ctx context.Context, sel ast.SelectionSet, v DeploymentPortProtocol) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) marshalNDeploymentRevision2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentRevisionᚄ(ctx context.Context, sel ast.SelectionSet, v []*DeploymentRevision) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -2399,6 +3155,35 @@ func (ec *executionContext) marshalNDeploymentRevisionPage2ᚖgithubᚗcomᚋlab
 	return ec._DeploymentRevisionPage(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNDeploymentRevisionPort2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentRevisionPortᚄ(ctx context.Context, sel ast.SelectionSet, v []*DeploymentRevisionPort) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNDeploymentRevisionPort2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentRevisionPort(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNDeploymentRevisionPort2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentRevisionPort(ctx context.Context, sel ast.SelectionSet, v *DeploymentRevisionPort) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "DeploymentRevisionPort!")
+		return graphql.Null
+	}
+	return ec._DeploymentRevisionPort(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNDeploymentRevisionPortInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentRevisionPortInput(ctx context.Context, v any) (*DeploymentRevisionPortInput, error) {
+	res, err := ec.unmarshalInputDeploymentRevisionPortInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) marshalNDeploymentRevisionPresetValue2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentRevisionPresetValueᚄ(ctx context.Context, sel ast.SelectionSet, v []*DeploymentRevisionPresetValue) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -2425,19 +3210,6 @@ func (ec *executionContext) marshalNDeploymentRevisionPresetValue2ᚖgithubᚗco
 
 func (ec *executionContext) unmarshalNInitialDeploymentRevisionInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐInitialDeploymentRevisionInput(ctx context.Context, v any) (*InitialDeploymentRevisionInput, error) {
 	res, err := ec.unmarshalInputInitialDeploymentRevisionInput(ctx, v)
-	return &res, graphql.ErrorOnPath(ctx, err)
-}
-
-func (ec *executionContext) marshalNModelMountConfig2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐModelMountConfig(ctx context.Context, sel ast.SelectionSet, v *ModelMountConfig) graphql.Marshaler {
-	if v == nil {
-		graphql.AddInvalidNullError(ctx, "ModelMountConfig!")
-		return graphql.Null
-	}
-	return ec._ModelMountConfig(ctx, sel, v)
-}
-
-func (ec *executionContext) unmarshalNModelMountConfigInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐModelMountConfigInput(ctx context.Context, v any) (*ModelMountConfigInput, error) {
-	res, err := ec.unmarshalInputModelMountConfigInput(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
@@ -2471,6 +3243,36 @@ func (ec *executionContext) unmarshalOClusterModeEnumFilter2ᚖgithubᚗcomᚋla
 		return nil, nil
 	}
 	res, err := ec.unmarshalInputClusterModeEnumFilter(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalODeploymentHealthCheck2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentHealthCheck(ctx context.Context, sel ast.SelectionSet, v *DeploymentHealthCheck) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._DeploymentHealthCheck(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalODeploymentHealthCheckInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentHealthCheckInput(ctx context.Context, v any) (*DeploymentHealthCheckInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputDeploymentHealthCheckInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalODeploymentMetricsEndpoint2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentMetricsEndpoint(ctx context.Context, sel ast.SelectionSet, v *DeploymentMetricsEndpoint) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._DeploymentMetricsEndpoint(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalODeploymentMetricsEndpointInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentMetricsEndpointInput(ctx context.Context, v any) (*DeploymentMetricsEndpointInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputDeploymentMetricsEndpointInput(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
@@ -2521,6 +3323,38 @@ func (ec *executionContext) unmarshalODeploymentRevisionOrderBy2ᚕᚖgithubᚗc
 		}
 	}
 	return res, nil
+}
+
+func (ec *executionContext) unmarshalODeploymentRevisionPortInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentRevisionPortInputᚄ(ctx context.Context, v any) ([]*DeploymentRevisionPortInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]*DeploymentRevisionPortInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNDeploymentRevisionPortInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentRevisionPortInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) marshalOModelMountConfig2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐModelMountConfig(ctx context.Context, sel ast.SelectionSet, v *ModelMountConfig) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._ModelMountConfig(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalOModelMountConfigInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐModelMountConfigInput(ctx context.Context, v any) (*ModelMountConfigInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputModelMountConfigInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
 // endregion ***************************** type.gotpl *****************************

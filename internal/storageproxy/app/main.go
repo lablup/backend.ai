@@ -91,8 +91,15 @@ func runAPI(ctx context.Context, args []string, p process) int {
 		p.log.Error("storage-proxy-api: listen failed", "error", err)
 		return 1
 	}
-	p.log.Info("storage proxy api started", "addr", ln.Addr().String())
-	if err := a.Serve(ctx, ln); err != nil {
+	// Serve closes the listeners; this covers the return before it.
+	defer func() { _ = ln.Close() }()
+	clientLn, err := net.Listen("tcp", a.ClientListenAddr())
+	if err != nil {
+		p.log.Error("storage-proxy-api: listen failed", "error", err)
+		return 1
+	}
+	p.log.Info("storage proxy api started", "addr", ln.Addr().String(), "client_addr", clientLn.Addr().String())
+	if err := a.Serve(ctx, Listeners{Worker: ln, Client: clientLn}); err != nil {
 		p.log.Error("storage-proxy-api: stopped with an error", "error", err)
 		return 1
 	}

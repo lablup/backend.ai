@@ -30,6 +30,7 @@ type fakeDeployments struct {
 	updated []deployment.UpdateItem
 	search  []deployment.SearchInput
 	stopped []deployment.BulkTerminateInput
+	created []deployment.RevisionInput
 }
 
 func (f *fakeDeployments) Get(_ context.Context, id entity.DeploymentID) (deployment.Deployment, error) {
@@ -197,5 +198,109 @@ func TestUpdateDeploymentOutOfRangeCountIsInvalid(t *testing.T) {
 		map[string]any{"id": ops.row.ID.String()})
 	if out["errors"] == nil || len(ops.updated) != 0 {
 		t.Fatalf("out of range: %v", out)
+	}
+}
+
+func TestDeploymentManagedByIsReadOnly(t *testing.T) {
+	ops := newDeploymentFake()
+	h := deploymentHandler(t, ops)
+	out := postDeployment(t, h, `query($id: UUID!) { deployment(id: $id) { managedBy } }`, map[string]any{"id": ops.row.ID.String()})
+	if out["errors"] != nil {
+		t.Fatalf("errors: %v", out["errors"])
+	}
+	if v, ok := out["data"].(map[string]any)["deployment"].(map[string]any)["managedBy"]; !ok || v != nil {
+		t.Fatalf("managedBy = %v, %v, want null", v, ok)
+	}
+	out = postDeployment(t, h, `mutation($input: CreateDeploymentInput!) { createDeployment(input: $input) { name } }`,
+		map[string]any{"input": map[string]any{"name": "web", "managedBy": "MODEL_DEPLOYMENT"}})
+	if out["errors"] == nil {
+		t.Fatal("managedBy is not an input")
+	}
+}
+
+func (f *fakeDeployments) Create(_ context.Context, in deployment.CreateInput) (deployment.Deployment, error) {
+	f.created = append(f.created, in.Revision)
+	return f.row, nil
+}
+
+func (f *fakeDeployments) AddRevision(_ context.Context, in deployment.AddRevisionInput) (deployment.Revision, error) {
+	f.created = append(f.created, in.Revision)
+	return servedRevision(in.Revision), nil
+}
+
+func (f *fakeDeployments) GetRevision(context.Context, deployment.RevisionID) (deployment.Revision, error) {
+	return servedRevision(f.created[len(f.created)-1]), nil
+}
+
+// servedRevision is the revision the store would answer for a request.
+func servedRevision(in deployment.RevisionInput) deployment.Revision {
+	out := deployment.Revision{Ports: in.Ports, MetricsEndpoint: in.MetricsEndpoint}
+	if in.HealthCheck != nil {
+		h := in.HealthCheck.Resolve()
+		out.HealthCheck = &h
+	}
+	return out
+}
+
+const servingSelection = `{ runtimeVariantId runtimeVariant { name } modelMountConfig { vfolderId } ports { port protocol }
+	healthCheck { port path interval maxRetries initialDelay maxWaitTime expectedStatusCode } metricsEndpoint { port path } }`
+
+func TestDeploymentRevisionServingFields(t *testing.T) {
+	ops := newDeploymentFake()
+	h := deploymentHandler(t, ops)
+	revision := map[string]any{
+		"imageId":         uuid.Must(uuid.NewV7()).String(),
+		"ports":           []any{map[string]any{"port": 8000, "protocol": "HTTP"}},
+		"healthCheck":     map[string]any{"port": 8000},
+		"metricsEndpoint": map[string]any{"port": 8000, "path": "/metrics"},
+	}
+	out := postDeployment(t, h, `mutation($input: CreateDeploymentInput!) { createDeployment(input: $input) { name } }`,
+		map[string]any{"input": map[string]any{
+			"projectId": uuid.Must(uuid.NewV7()).String(), "resourceGroupId": uuid.Must(uuid.NewV7()).String(), "name": "web",
+			"initialRevision": revision,
+		}})
+	if out["errors"] != nil {
+		t.Fatalf("createDeployment: %v", out["errors"])
+	}
+	out = postDeployment(t, h, `mutation($id: UUID!, $input: AddDeploymentRevisionInput!) { addDeploymentRevision(deploymentId: $id, input: $input) `+servingSelection+` }`,
+		map[string]any{"id": ops.row.ID.String(), "input": revision})
+	if out["errors"] != nil {
+		t.Fatalf("addDeploymentRevision: %v", out["errors"])
+	}
+	added := out["data"].(map[string]any)["addDeploymentRevision"]
+	out = postDeployment(t, h, `query($id: UUID!) { deploymentRevision(id: $id) `+servingSelection+` }`,
+		map[string]any{"id": uuid.Must(uuid.NewV7()).String()})
+	if out["errors"] != nil {
+		t.Fatalf("deploymentRevision: %v", out["errors"])
+	}
+	if len(ops.created) != 2 {
+		t.Fatalf("inputs = %d, want the create and the add", len(ops.created))
+	}
+	// gqlgen fills the defaults of the SDL, which must be those of the domain.
+	want := deployment.HealthCheckInput{Port: 8000}.Resolve()
+	for _, in := range ops.created {
+		c := in.HealthCheck
+		if in.NamesModel() || c == nil || c.Path == nil || c.Interval == nil || c.MaxRetries == nil || c.InitialDelay == nil ||
+			c.MaxWaitTime == nil || c.ExpectedStatusCode == nil {
+			t.Fatalf("input = %+v, want no model and every default filled by the SDL", in)
+		}
+		if got := c.Resolve(); got != want {
+			t.Errorf("SDL defaults = %+v, domain defaults = %+v", got, want)
+		}
+		if len(in.Ports) != 1 || in.Ports[0] != (deployment.Port{Port: 8000, Protocol: deployment.PortHTTP}) {
+			t.Errorf("ports = %v", in.Ports)
+		}
+	}
+	const wantJSON = `{"healthCheck":{"expectedStatusCode":200,"initialDelay":60,"interval":10,"maxRetries":10,"maxWaitTime":15,"path":"/health","port":8000},` +
+		`"metricsEndpoint":{"path":"/metrics","port":8000},"modelMountConfig":null,"ports":[{"port":8000,"protocol":"HTTP"}],` +
+		`"runtimeVariant":null,"runtimeVariantId":null}`
+	for name, got := range map[string]any{"addDeploymentRevision": added, "deploymentRevision": out["data"].(map[string]any)["deploymentRevision"]} {
+		b, err := json.Marshal(got)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(b) != wantJSON {
+			t.Errorf("%s = %s, want %s", name, b, wantJSON)
+		}
 	}
 }

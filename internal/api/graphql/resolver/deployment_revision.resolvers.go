@@ -38,7 +38,10 @@ func (r *deploymentRevisionResolver) ResourceGroup(ctx context.Context, obj *gen
 
 // RuntimeVariant is the resolver for the runtimeVariant field.
 func (r *deploymentRevisionResolver) RuntimeVariant(ctx context.Context, obj *gen.DeploymentRevision) (*gen.RuntimeVariant, error) {
-	return linkedNode[*gen.RuntimeVariant](ctx, r.Resolver, runtimeVariantTypeName, obj.RuntimeVariantID)
+	if obj.RuntimeVariantID == nil {
+		return nil, nil
+	}
+	return linkedNode[*gen.RuntimeVariant](ctx, r.Resolver, runtimeVariantTypeName, *obj.RuntimeVariantID)
 }
 
 // RevisionPreset is the resolver for the revisionPreset field.
@@ -65,6 +68,7 @@ func (r *mutationResolver) AddDeploymentRevision(ctx context.Context, deployment
 		PresetValues: input.PresetValues, ModelMountConfig: input.ModelMountConfig, ModelDefinition: input.ModelDefinition, Mounts: input.Mounts,
 		StartupCommand: input.StartupCommand, BootstrapScript: input.BootstrapScript, CallbackURL: input.CallbackURL,
 		TerminationGracePeriod: input.TerminationGracePeriod,
+		Ports:                  input.Ports, HealthCheck: input.HealthCheck, MetricsEndpoint: input.MetricsEndpoint,
 	})
 	if err != nil {
 		return nil, err

@@ -221,6 +221,10 @@ func response(d deployment.Deployment) gen.Deployment {
 		UpdatedAt:               d.UpdatedAt,
 		TerminatedAt:            d.TerminatedAt,
 	}
+	if d.ManagedBy != nil {
+		m := gen.DeploymentManager(*d.ManagedBy)
+		out.ManagedBy = &m
+	}
 	if d.CreatorID != nil {
 		id := d.CreatorID.UUID()
 		out.CreatorId = &id

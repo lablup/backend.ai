@@ -47,6 +47,55 @@ const (
 	ClusterMultiNode  ClusterMode = "multi-node"
 )
 
+// PortProtocol is the protocol of a port of a revision, one of the protocols of a service port
+// of an image.
+type PortProtocol string
+
+// The port protocols.
+const (
+	PortTCP     PortProtocol = "tcp"
+	PortHTTP    PortProtocol = "http"
+	PortPreopen PortProtocol = "preopen"
+	PortVNC     PortProtocol = "vnc"
+	PortRDP     PortProtocol = "rdp"
+)
+
+// Port is a port the containers of a revision take.
+type Port struct {
+	Port     int32
+	Protocol PortProtocol
+}
+
+// HealthCheck is how the replicas of a revision are checked. A revision without it is
+// healthy while its process runs. The times are seconds.
+type HealthCheck struct {
+	Port               int32
+	Path               string
+	Interval           float64
+	MaxRetries         int32
+	InitialDelay       float64
+	MaxWaitTime        float64
+	ExpectedStatusCode int32
+}
+
+// HealthCheckInput is the health check of a request. A value left out takes the default of
+// the health check of a model definition.
+type HealthCheckInput struct {
+	Port               int32
+	Path               *string
+	Interval           *float64
+	MaxRetries         *int32
+	InitialDelay       *float64
+	MaxWaitTime        *float64
+	ExpectedStatusCode *int32
+}
+
+// MetricsEndpoint is where the metrics of a replica are read.
+type MetricsEndpoint struct {
+	Port int32
+	Path string
+}
+
 // The mount permissions, as the database stores them.
 const (
 	MountReadOnly  = "ro"
@@ -59,6 +108,13 @@ const (
 	DefaultRevisionHistoryLimit   int32 = 10
 	DefaultModelMountDestination        = "/models"
 	DefaultTerminationGracePeriod       = 30.0
+	// The defaults of a health check.
+	DefaultHealthCheckPath                     = "/health"
+	DefaultHealthCheckInterval                 = 10.0
+	DefaultHealthCheckMaxRetries         int32 = 10
+	DefaultHealthCheckInitialDelay             = 60.0
+	DefaultHealthCheckMaxWaitTime              = 15.0
+	DefaultHealthCheckExpectedStatusCode int32 = 200
 	// MaxAgents is the number of agents a deployment links at creation at most.
 	MaxAgents = 100
 )
@@ -100,19 +156,20 @@ type RevisionMount struct {
 
 // Revision is a revision of a deployment as the layers exchange it.
 type Revision struct {
-	ID                     RevisionID
-	DeploymentID           entity.DeploymentID
-	RevisionNumber         int32
-	ImageID                *entity.ImageID
-	ResourceGroupID        *entity.ResourceGroupID
-	ClusterMode            ClusterMode
-	ClusterSize            int32
-	ResourceOpts           json.RawMessage
-	Slots                  []SlotQuantity
-	RuntimeVariantID       entity.RuntimeVariantID
+	ID              RevisionID
+	DeploymentID    entity.DeploymentID
+	RevisionNumber  int32
+	ImageID         *entity.ImageID
+	ResourceGroupID *entity.ResourceGroupID
+	ClusterMode     ClusterMode
+	ClusterSize     int32
+	ResourceOpts    json.RawMessage
+	Slots           []SlotQuantity
+	// RuntimeVariantID and ModelMount are nil for a revision that names no model.
+	RuntimeVariantID       *entity.RuntimeVariantID
 	Environ                json.RawMessage
 	PresetValues           []PresetValue
-	ModelMount             ModelMount
+	ModelMount             *ModelMount
 	ModelDefinition        json.RawMessage
 	Mounts                 []RevisionMount
 	StartupCommand         *string
@@ -120,6 +177,9 @@ type Revision struct {
 	CallbackURL            *string
 	TerminationGracePeriod float64
 	RevisionPresetID       *entity.DeploymentPresetID
+	Ports                  []Port
+	HealthCheck            *HealthCheck
+	MetricsEndpoint        *MetricsEndpoint
 	CreatedAt              time.Time
 }
 
@@ -164,7 +224,10 @@ type RevisionInput struct {
 	ResourceOpts           json.RawMessage
 	Environ                json.RawMessage
 	PresetValues           []PresetValueInput
-	ModelMount             ModelMountInput
+	ModelMount             *ModelMountInput
+	Ports                  []Port
+	HealthCheck            *HealthCheckInput
+	MetricsEndpoint        *MetricsEndpoint
 	ModelDefinition        json.RawMessage
 	Mounts                 []MountInput
 	StartupCommand         *string

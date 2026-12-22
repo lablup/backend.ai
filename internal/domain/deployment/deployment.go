@@ -39,6 +39,12 @@ const (
 	AgentSelectionPreferred AgentSelectionPolicy = "preferred"
 )
 
+// Manager is the entity that owns a deployment and is the only one to change its revisions.
+type Manager string
+
+// ManagerModelDeployment is a model deployment.
+const ManagerModelDeployment Manager = "model_deployment"
+
 // Deployment is a deployment as the layers exchange it.
 type Deployment struct {
 	ID                   entity.DeploymentID
@@ -64,9 +70,11 @@ type Deployment struct {
 	RevisionHistoryLimit int32
 	DeployingTimeoutSecs int32
 	AgentSelectionPolicy AgentSelectionPolicy
-	CreatedAt            time.Time
-	UpdatedAt            time.Time
-	TerminatedAt         *time.Time
+	// ManagedBy is nil for a deployment nothing owns.
+	ManagedBy    *Manager
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	TerminatedAt *time.Time
 }
 
 // Type is the entity type of a deployment.

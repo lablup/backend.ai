@@ -26,5 +26,5 @@
 <polygon class="ah" points="186.4,194 193.6,194 190,200"/>
 <path class="ln" d="M330 245 L390 245"/>
 <polygon class="al" points="384,241.4 384,248.6 390,245"/>
-<text class="s" x="255" y="178" text-anchor="middle">creates and activates revisions</text>
+<text class="s" x="255" y="178" text-anchor="middle">creates revisions</text>
 </svg>

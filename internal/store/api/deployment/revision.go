@@ -5,6 +5,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -29,7 +30,12 @@ func revisionColumns() []schema.AnyCol {
 		schema.DeploymentRevisionsModelMountSubpath, schema.DeploymentRevisionsModelMountPermission,
 		schema.DeploymentRevisionsModelDefinitionPath, schema.DeploymentRevisionsModelDefinition,
 		schema.DeploymentRevisionsStartupCommand, schema.DeploymentRevisionsBootstrapScript, schema.DeploymentRevisionsCallbackURL,
-		schema.DeploymentRevisionsTerminationGracePeriod, schema.DeploymentRevisionsRevisionPresetID, schema.DeploymentRevisionsCreatedAt,
+		schema.DeploymentRevisionsTerminationGracePeriod, schema.DeploymentRevisionsRevisionPresetID,
+		schema.DeploymentRevisionsHealthCheckPort, schema.DeploymentRevisionsHealthCheckPath,
+		schema.DeploymentRevisionsHealthCheckInterval, schema.DeploymentRevisionsHealthCheckMaxRetries,
+		schema.DeploymentRevisionsHealthCheckInitialDelay, schema.DeploymentRevisionsHealthCheckMaxWaitTime,
+		schema.DeploymentRevisionsHealthCheckExpectedStatusCode, schema.DeploymentRevisionsMetricsPort,
+		schema.DeploymentRevisionsMetricsPath, schema.DeploymentRevisionsCreatedAt,
 	}
 }
 
@@ -40,17 +46,49 @@ func (revisionScanner) Scan(r search.Row) (deployment.Revision, error) {
 	var id uuid.UUID
 	var mode string
 	var opts, environ, def []byte
+	var mount deployment.ModelMount
+	var checks revisionChecks
 	if err := r.Scan(
 		&id, &v.DeploymentID, &v.RevisionNumber, &v.ImageID, &v.ResourceGroupID, &mode, &v.ClusterSize, &opts, &v.RuntimeVariantID,
-		&environ, &v.ModelMount.VFolderID, &v.ModelMount.Destination, &v.ModelMount.Subpath, &v.ModelMount.Permission,
-		&v.ModelMount.DefinitionPath, &def, &v.StartupCommand, &v.BootstrapScript, &v.CallbackURL, &v.TerminationGracePeriod,
-		&v.RevisionPresetID, &v.CreatedAt,
+		&environ, &mount.VFolderID, &mount.Destination, &mount.Subpath, &mount.Permission,
+		&mount.DefinitionPath, &def, &v.StartupCommand, &v.BootstrapScript, &v.CallbackURL, &v.TerminationGracePeriod,
+		&v.RevisionPresetID, &checks.port, &checks.path, &checks.interval, &checks.maxRetries, &checks.initialDelay,
+		&checks.maxWaitTime, &checks.statusCode, &checks.metricsPort, &checks.metricsPath, &v.CreatedAt,
 	); err != nil {
 		return deployment.Revision{}, err
 	}
 	v.ID = entity.NewFieldID[deployment.RevisionKind](id)
 	v.ClusterMode, v.ResourceOpts, v.Environ, v.ModelDefinition = deployment.ClusterMode(mode), opts, environ, def
+	if v.RuntimeVariantID != nil {
+		v.ModelMount = &mount
+	}
+	v.HealthCheck, v.MetricsEndpoint = checks.healthCheck(), checks.metricsEndpoint()
 	return v, nil
+}
+
+// revisionChecks are the columns of the health check and the metrics endpoint. The columns of
+// each are all NULL or none, which the table checks.
+type revisionChecks struct {
+	port, maxRetries, statusCode, metricsPort *int32
+	path, metricsPath                         *string
+	interval, initialDelay, maxWaitTime       *float64
+}
+
+func (c revisionChecks) healthCheck() *deployment.HealthCheck {
+	if c.port == nil {
+		return nil
+	}
+	return &deployment.HealthCheck{
+		Port: *c.port, Path: *c.path, Interval: *c.interval, MaxRetries: *c.maxRetries, InitialDelay: *c.initialDelay,
+		MaxWaitTime: *c.maxWaitTime, ExpectedStatusCode: *c.statusCode,
+	}
+}
+
+func (c revisionChecks) metricsEndpoint() *deployment.MetricsEndpoint {
+	if c.metricsPort == nil {
+		return nil
+	}
+	return &deployment.MetricsEndpoint{Port: *c.metricsPort, Path: *c.metricsPath}
 }
 
 func (s *Store) initRevisions() error {
@@ -93,7 +131,7 @@ func revisionCond(f deployment.RevisionFilter) search.Cond {
 		cs = append(cs, uuidFilterCond(schema.DeploymentRevisionsResourceGroupID, *f.ResourceGroupID, entity.NewID[entity.ResourceGroupKind], true))
 	}
 	if f.RuntimeVariantID != nil {
-		cs = append(cs, uuidFilterCond(schema.DeploymentRevisionsRuntimeVariantID, *f.RuntimeVariantID, entity.NewID[entity.RuntimeVariantKind], false))
+		cs = append(cs, uuidFilterCond(schema.DeploymentRevisionsRuntimeVariantID, *f.RuntimeVariantID, entity.NewID[entity.RuntimeVariantKind], true))
 	}
 	if f.RevisionPresetID != nil {
 		cs = append(cs, uuidFilterCond(schema.DeploymentRevisionsRevisionPresetID, *f.RevisionPresetID, entity.NewID[entity.DeploymentPresetKind], true))
@@ -187,14 +225,23 @@ func (s *Store) readRevision(ctx context.Context, tx pgx.Tx, id uuid.UUID, op er
 		ID: entity.NewFieldID[deployment.RevisionKind](got.ID), DeploymentID: got.DeploymentID, RevisionNumber: got.RevisionNumber,
 		ImageID: got.ImageID, ResourceGroupID: got.ResourceGroupID, ClusterMode: deployment.ClusterMode(got.ClusterMode),
 		ClusterSize: got.ClusterSize, ResourceOpts: got.ResourceOpts, RuntimeVariantID: got.RuntimeVariantID, Environ: got.Environ,
-		ModelMount: deployment.ModelMount{
-			VFolderID: got.ModelVfolderID, Destination: got.ModelMountDestination, Subpath: textPtr(got.ModelMountSubpath),
-			Permission: got.ModelMountPermission, DefinitionPath: textPtr(got.ModelDefinitionPath),
-		},
 		ModelDefinition: got.ModelDefinition, StartupCommand: textPtr(got.StartupCommand), BootstrapScript: textPtr(got.BootstrapScript),
 		CallbackURL: textPtr(got.CallbackUrl), TerminationGracePeriod: got.TerminationGracePeriod, RevisionPresetID: got.RevisionPresetID,
 		CreatedAt: got.CreatedAt.Time,
 	}
+	if got.RuntimeVariantID != nil {
+		v.ModelMount = &deployment.ModelMount{
+			VFolderID: got.ModelVfolderID, Destination: got.ModelMountDestination, Subpath: textPtr(got.ModelMountSubpath),
+			Permission: got.ModelMountPermission, DefinitionPath: textPtr(got.ModelDefinitionPath),
+		}
+	}
+	checks := revisionChecks{
+		port: int4Ptr(got.HealthCheckPort), path: textPtr(got.HealthCheckPath), interval: float8Ptr(got.HealthCheckInterval),
+		maxRetries: int4Ptr(got.HealthCheckMaxRetries), initialDelay: float8Ptr(got.HealthCheckInitialDelay),
+		maxWaitTime: float8Ptr(got.HealthCheckMaxWaitTime), statusCode: int4Ptr(got.HealthCheckExpectedStatusCode),
+		metricsPort: int4Ptr(got.MetricsPort), metricsPath: textPtr(got.MetricsPath),
+	}
+	v.HealthCheck, v.MetricsEndpoint = checks.healthCheck(), checks.metricsEndpoint()
 	items := []deployment.Revision{v}
 	if err := s.fillRevisions(ctx, tx, items); err != nil {
 		return deployment.Revision{}, err
@@ -202,8 +249,8 @@ func (s *Store) readRevision(ctx context.Context, tx pgx.Tx, id uuid.UUID, op er
 	return items[0], nil
 }
 
-// fillRevisions reads the slots, the mounts and the preset values of the revisions in one
-// statement each.
+// fillRevisions reads the slots, the mounts, the preset values and the ports of the
+// revisions in one statement each.
 func (s *Store) fillRevisions(ctx context.Context, tx pgx.Tx, items []deployment.Revision) error {
 	typ, op := deployment.Type(), errcode.Read
 	ids := make([]uuid.UUID, len(items))
@@ -241,6 +288,14 @@ func (s *Store) fillRevisions(ctx context.Context, tx pgx.Tx, items []deployment
 	for _, m := range mounts {
 		i := at[m.DeploymentRevisionID]
 		items[i].Mounts = append(items[i].Mounts, deployment.RevisionMount{VFolderID: m.VfolderID, Destination: textPtr(m.MountDestination), Permission: m.MountPermission, Subpath: textPtr(m.Subpath)})
+	}
+	ports, err := s.q.ListRevisionPorts(ctx, tx, ids)
+	if err != nil {
+		return db.TranslateError(err, typ, op)
+	}
+	for _, p := range ports {
+		i := at[p.DeploymentRevisionID]
+		items[i].Ports = append(items[i].Ports, deployment.Port{Port: p.Port, Protocol: deployment.PortProtocol(p.Protocol)})
 	}
 	values, err := s.q.ListRevisionPresetValuesOf(ctx, tx, ids)
 	if err != nil {
@@ -328,4 +383,11 @@ func (w addRevisionWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Grant
 
 func (w addRevisionWrite) AuditTargets(addedRevision) []entity.RuntimeID {
 	return []entity.RuntimeID{w.in.DeploymentID.Runtime()}
+}
+
+func float8Ptr(v pgtype.Float8) *float64 {
+	if !v.Valid {
+		return nil
+	}
+	return &v.Float64
 }

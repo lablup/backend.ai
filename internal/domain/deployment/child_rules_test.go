@@ -1,6 +1,7 @@
 package deployment_test
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
@@ -92,5 +93,42 @@ func TestWeightChangeCheck(t *testing.T) {
 		if ec, ok := err.(*errcode.Error); !ok || ec.Kind != errcode.Conflict {
 			t.Fatalf("%s: err = %v, want a conflict", name, err)
 		}
+	}
+}
+
+func TestRevisionPorts(t *testing.T) {
+	http := func(port int32) deployment.Port { return deployment.Port{Port: port, Protocol: deployment.PortHTTP} }
+	ports := []deployment.Port{http(8000)}
+	text, zero := "", 0.0
+	for name, c := range map[string]struct {
+		in deployment.RevisionInput
+		ok bool
+	}{
+		"ports, health check and metrics": {deployment.RevisionInput{Ports: []deployment.Port{http(1), http(65535)}, HealthCheck: &deployment.HealthCheckInput{Port: 1}, MetricsEndpoint: &deployment.MetricsEndpoint{Port: 65535, Path: "/metrics"}}, true},
+		"a port of 0":                     {deployment.RevisionInput{Ports: []deployment.Port{http(0)}}, false},
+		"a port over 65535":               {deployment.RevisionInput{Ports: []deployment.Port{http(65536)}}, false},
+		"a port named twice":              {deployment.RevisionInput{Ports: []deployment.Port{http(80), http(80)}}, false},
+		"an unknown protocol":             {deployment.RevisionInput{Ports: []deployment.Port{{Port: 80, Protocol: "pty"}}}, false},
+		"a health check of no port":       {deployment.RevisionInput{Ports: ports, HealthCheck: &deployment.HealthCheckInput{Port: 8001}}, false},
+		"a metrics endpoint of no port":   {deployment.RevisionInput{Ports: ports, MetricsEndpoint: &deployment.MetricsEndpoint{Port: 8001, Path: "/m"}}, false},
+		"an empty health check path":      {deployment.RevisionInput{Ports: ports, HealthCheck: &deployment.HealthCheckInput{Port: 8000, Path: &text}}, false},
+		"an interval of 0":                {deployment.RevisionInput{Ports: ports, HealthCheck: &deployment.HealthCheckInput{Port: 8000, Interval: &zero}}, false},
+	} {
+		err := c.in.Validate(errcode.Create)
+		if c.ok && err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if !c.ok && !errors.Is(err, errcode.InvalidInput) {
+			t.Fatalf("%s = %v, want InvalidInput", name, err)
+		}
+	}
+}
+
+func TestNamesModel(t *testing.T) {
+	if (deployment.RevisionInput{ModelDefinition: []byte("null")}).NamesModel() {
+		t.Fatal("a null model definition names no model")
+	}
+	if !(deployment.RevisionInput{ModelDefinition: []byte(`{}`)}).NamesModel() {
+		t.Fatal("a model definition names a model")
 	}
 }
