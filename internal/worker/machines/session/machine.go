@@ -61,14 +61,15 @@ type Runtime interface {
 }
 
 // DefaultWaitTimeout is how long a session may stay in preparing or creating before `fail`
-// moves it to terminating.
+// moves it to terminating, unless its current kernels are all in the next state.
 const DefaultWaitTimeout = 10 * time.Minute
 
 // Options tunes the Machine.
 type Options struct {
 	// WaitTimeout is how long a session may stay in preparing or creating, counted from the
 	// time of its last state change, before `fail` moves it. Zero means DefaultWaitTimeout, not
-	// no timeout: the store reads zero as off, so the Machine never passes it.
+	// no timeout: the store reads zero as off, so the Machine never passes it. A session whose
+	// current kernels are all in the next state is not timed out.
 	WaitTimeout time.Duration
 }
 

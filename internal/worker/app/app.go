@@ -76,7 +76,8 @@ type Options struct {
 	// Workers 4, Batch 64, Backoff 1s up to 5m, PollInterval 1m, ScanGap 100ms.
 	Machine reconcile.Options
 	// SessionWaitTimeout is how long a session may stay in preparing or creating before it
-	// fails. Zero means the default of the session Machine (10m).
+	// fails, unless its current kernels are all in the next state. Zero means the default of the
+	// session Machine (10m).
 	SessionWaitTimeout time.Duration
 	// NetworkCreateTimeout is how long a network may stay in creating before it fails with the
 	// code create_timeout. Zero means the default of the network Machine (10m).
