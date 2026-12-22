@@ -119,3 +119,22 @@ func TestPolicyRelationKeepsTheLimitOfAModeThatNamesNoState(t *testing.T) {
 		t.Errorf("sql = %s, want the state of the some filter and the ready limit of the none filter", st.SQL)
 	}
 }
+
+func TestPolicyDomainDescriptionFilterKeepsTheNullRows(t *testing.T) {
+	text := "about"
+	for name, c := range map[string]struct {
+		filter query.StringFilter
+		null   bool
+	}{
+		"equals":     {query.StringFilter{Equals: &text}, false},
+		"not equals": {query.StringFilter{NotEquals: &text}, true},
+	} {
+		st, err := statement(t, resourcepolicy.Filter{Domains: &query.Relation[resourcepolicy.DomainFilter]{Some: &resourcepolicy.DomainFilter{Description: &c.filter}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(st.SQL, `"description" IS NULL OR NOT`); got != c.null {
+			t.Errorf("%s: matches NULL = %v, want %v: %s", name, got, c.null, st.SQL)
+		}
+	}
+}

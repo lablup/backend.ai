@@ -603,3 +603,26 @@ func (e *env) addProfile(t *testing.T) entity.SchedulingProfileID {
 	}
 	return entity.NewID[entity.SchedulingProfileKind](id)
 }
+
+func TestSearchNegationsKeepTheGroupsWithoutASessionProfile(t *testing.T) {
+	e := newEnv(t)
+	set, none := e.create(t, "profiled"), e.create(t, "unprofiled")
+	_, profile := e.addPolicy(t)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE resource_groups SET session_profile_id = $2 WHERE id = $1`, set.ID.UUID(), profile.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	id := profile.UUID()
+	for name, c := range map[string]struct {
+		filter query.UUIDFilter
+		want   string
+	}{
+		"equals":     {query.UUIDFilter{Equals: &id}, set.Name},
+		"not equals": {query.UUIDFilter{NotEquals: &id}, none.Name},
+		"not in":     {query.UUIDFilter{NotIn: []uuid.UUID{id}}, none.Name},
+	} {
+		res, err := e.store.GlobalSearch(e.admin, resourcegroup.SearchInput{Filter: resourcegroup.Filter{SessionProfileID: &c.filter}})
+		if err != nil || len(res.Items) != 1 || res.Items[0].Name != c.want {
+			t.Errorf("%s: search = %+v, %v, want %s", name, res.Items, err, c.want)
+		}
+	}
+}

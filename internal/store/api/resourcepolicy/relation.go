@@ -304,7 +304,7 @@ func projectCond(f resourcepolicy.ProjectFilter) search.Cond {
 func domainCond(f resourcepolicy.DomainFilter) search.Cond {
 	var cs []search.Cond
 	cs = append(cs, stringCond(schema.DomainsName, f.Name, false)...)
-	cs = append(cs, stringCond(schema.DomainsDescription, f.Description, false)...)
+	cs = append(cs, stringCond(schema.DomainsDescription, f.Description, true)...)
 	cs = append(cs, relUUIDConds(schema.DomainsID, f.EntityID, false)...)
 	if f.State != nil {
 		cs = append(cs, relEnumCond(schema.DomainsState, f.State, false))

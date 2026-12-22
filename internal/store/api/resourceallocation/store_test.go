@@ -342,3 +342,20 @@ func TestSearchByFreedAtNotEqualsKeepsTheAllocationsInUse(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchByUsedNotEqualsKeepsTheAllocationsWithoutAUsage(t *testing.T) {
+	e := newEnv(t)
+	one := query.Decimal("1")
+	for name, c := range map[string]struct {
+		filter query.DecimalFilter
+		want   int
+	}{
+		"equals":     {query.DecimalFilter{Equals: &one}, 1},
+		"not equals": {query.DecimalFilter{NotEquals: &one}, 3},
+	} {
+		res, err := e.store.Search(e.admin, resourceallocation.SearchInput{Filter: resourceallocation.Filter{Used: &c.filter}})
+		if err != nil || res.Total != c.want {
+			t.Errorf("%s: search = %+v, %v, want %d rows", name, res, err, c.want)
+		}
+	}
+}

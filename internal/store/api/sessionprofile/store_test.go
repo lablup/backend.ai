@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/sessionprofile"
@@ -194,4 +195,30 @@ func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 	e := newEnv(t)
 	spec, orders := sessionprofilestore.SpecOf(e.store)
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+}
+
+func TestSearchNegationsKeepTheProfilesWithoutAContainerUID(t *testing.T) {
+	e := newEnv(t)
+	for _, name := range []string{"uid-set", "uid-none"} {
+		if _, err := e.store.Create(e.admin, sessionprofile.CreateInput{Name: name}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := e.pool.Exec(t.Context(), `UPDATE session_profiles SET container_uid = 1000 WHERE name = 'uid-set'`); err != nil {
+		t.Fatal(err)
+	}
+	uid := int64(1000)
+	for name, c := range map[string]struct {
+		filter query.IntFilter
+		want   string
+	}{
+		"equals":     {query.IntFilter{Equals: &uid}, "uid-set"},
+		"not equals": {query.IntFilter{NotEquals: &uid}, "uid-none"},
+		"not in":     {query.IntFilter{NotIn: []int64{uid}}, "uid-none"},
+	} {
+		res, err := e.store.GlobalSearch(e.admin, sessionprofile.SearchInput{Filter: sessionprofile.Filter{ContainerUID: &c.filter}})
+		if err != nil || len(res.Items) != 1 || res.Items[0].Name != c.want {
+			t.Errorf("%s: search = %+v, %v, want %s", name, res.Items, err, c.want)
+		}
+	}
 }

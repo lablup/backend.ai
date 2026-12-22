@@ -131,7 +131,7 @@ func domainConds(f project.DomainFilter) []search.Cond {
 		cs = append(cs, search.Match(schema.DomainsName, *f.Name))
 	}
 	if f.Description != nil {
-		cs = append(cs, search.Match(schema.DomainsDescription, *f.Description))
+		cs = append(cs, search.MatchNullable(schema.DomainsDescription, *f.Description))
 	}
 	if f.State != nil {
 		cs = append(cs, enumCond(schema.DomainsState, f.State, false))

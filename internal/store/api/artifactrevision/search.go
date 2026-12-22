@@ -175,28 +175,28 @@ func filterCond(f artifactrevision.Filter) search.Cond {
 		cs = append(cs, plainUUIDCond(schema.ArtifactRevisionsID, *f.FieldID))
 	}
 	if f.ArtifactID != nil {
-		cs = append(cs, uuidCond(schema.ArtifactRevisionsArtifactID, *f.ArtifactID, entity.NewID[entity.ArtifactKind]))
+		cs = append(cs, uuidCond(schema.ArtifactRevisionsArtifactID, *f.ArtifactID, false, entity.NewID[entity.ArtifactKind]))
 	}
 	if f.Version != nil {
 		cs = append(cs, search.Match(schema.ArtifactRevisionsVersion, *f.Version))
 	}
 	if f.SizeBytes != nil {
-		cs = append(cs, search.Int(schema.ArtifactRevisionsSizeBytes, *f.SizeBytes))
+		cs = append(cs, search.IntNullable(schema.ArtifactRevisionsSizeBytes, *f.SizeBytes))
 	}
 	if f.DesiredState != nil {
-		cs = append(cs, enumCond(schema.ArtifactRevisionsDesiredState, f.DesiredState))
+		cs = append(cs, enumCond(schema.ArtifactRevisionsDesiredState, f.DesiredState, true))
 	}
 	if f.State != nil {
-		cs = append(cs, enumCond(schema.ArtifactRevisionsState, f.State))
+		cs = append(cs, enumCond(schema.ArtifactRevisionsState, f.State, false))
 	}
 	if f.RemoteState != nil {
-		cs = append(cs, enumCond(schema.ArtifactRevisionsRemoteState, f.RemoteState))
+		cs = append(cs, enumCond(schema.ArtifactRevisionsRemoteState, f.RemoteState, true))
 	}
 	if f.StorageNamespaceID != nil {
-		cs = append(cs, uuidCond(schema.ArtifactRevisionsStorageNamespaceID, *f.StorageNamespaceID, entity.NewID[entity.StorageNamespaceKind]))
+		cs = append(cs, uuidCond(schema.ArtifactRevisionsStorageNamespaceID, *f.StorageNamespaceID, true, entity.NewID[entity.StorageNamespaceKind]))
 	}
 	if f.TargetVFolderID != nil {
-		cs = append(cs, uuidCond(schema.ArtifactRevisionsTargetVfolderID, *f.TargetVFolderID, entity.NewID[entity.VFolderKind]))
+		cs = append(cs, uuidCond(schema.ArtifactRevisionsTargetVfolderID, *f.TargetVFolderID, true, entity.NewID[entity.VFolderKind]))
 	}
 	if f.CreatedAt != nil {
 		cs = append(cs, search.Time(schema.ArtifactRevisionsCreatedAt, *f.CreatedAt))
@@ -227,20 +227,21 @@ func filterConds(fs []artifactrevision.Filter) []search.Cond {
 	return out
 }
 
-// uuidCond turns a UUID filter on the typed id column col into a condition.
-func uuidCond[T search.TypedID](col schema.Col[T], f query.UUIDFilter, conv func(uuid.UUID) T) search.Cond {
+// uuidCond turns a UUID filter on the typed id column col into a condition. The not operators
+// of a column that may be NULL match its NULL rows too.
+func uuidCond[T search.TypedID](col schema.Col[T], f query.UUIDFilter, nullable bool, conv func(uuid.UUID) T) search.Cond {
 	var cs []search.Cond
 	if f.Equals != nil {
 		cs = append(cs, search.Eq(col, conv(*f.Equals)))
 	}
 	if f.NotEquals != nil {
-		cs = append(cs, search.Not(search.Eq(col, conv(*f.NotEquals))))
+		cs = append(cs, negate(col, search.Eq(col, conv(*f.NotEquals)), nullable))
 	}
 	if f.In != nil {
 		cs = append(cs, search.Or(uuidConds(col, f.In, conv)...))
 	}
 	if f.NotIn != nil {
-		cs = append(cs, search.Not(search.Or(uuidConds(col, f.NotIn, conv)...)))
+		cs = append(cs, negate(col, search.Or(uuidConds(col, f.NotIn, conv)...), nullable))
 	}
 	return search.And(cs...)
 }
@@ -254,19 +255,19 @@ func uuidConds[T search.TypedID](col schema.Col[T], ids []uuid.UUID, conv func(u
 }
 
 // enumCond turns an enum filter on col into a condition.
-func enumCond[T ~string](col schema.Col[string], f *query.EnumFilter[T]) search.Cond {
+func enumCond[T ~string](col schema.Col[string], f *query.EnumFilter[T], nullable bool) search.Cond {
 	var cs []search.Cond
 	if f.Equals != nil {
 		cs = append(cs, search.Eq(col, string(*f.Equals)))
 	}
 	if f.NotEquals != nil {
-		cs = append(cs, search.Not(search.Eq(col, string(*f.NotEquals))))
+		cs = append(cs, negate(col, search.Eq(col, string(*f.NotEquals)), nullable))
 	}
 	if f.In != nil {
 		cs = append(cs, enumAnyOf(col, f.In))
 	}
 	if f.NotIn != nil {
-		cs = append(cs, search.Not(enumAnyOf(col, f.NotIn)))
+		cs = append(cs, negate(col, enumAnyOf(col, f.NotIn), nullable))
 	}
 	if len(cs) == 0 {
 		return search.Or()
@@ -306,4 +307,12 @@ func plainUUIDs(col schema.Col[uuid.UUID], ids []uuid.UUID) []search.Cond {
 		out[i] = search.Eq(col, id)
 	}
 	return out
+}
+
+// negate is the not of c on col: a column that may be NULL matches its NULL rows too.
+func negate[T any](col schema.Col[T], c search.Cond, nullable bool) search.Cond {
+	if nullable {
+		return search.NotOrNull(col, c)
+	}
+	return search.Not(c)
 }

@@ -445,3 +445,46 @@ func TestScopedSearchLimitsTheUsersOfTheRelationToTheReadableOnes(t *testing.T) 
 		t.Errorf("superadmin some of the hidden user did not match the project %v", hidden)
 	}
 }
+
+func TestProjectDeploymentFilterKeepsTheNullDesiredReplicaCounts(t *testing.T) {
+	two := int64(2)
+	for name, c := range map[string]struct {
+		filter query.IntFilter
+		null   bool
+	}{
+		"equals":     {query.IntFilter{Equals: &two}, false},
+		"not equals": {query.IntFilter{NotEquals: &two}, true},
+	} {
+		st, err := deploymentSpec(t).Statement(search.Query{
+			Where: projectstore.DeploymentCond(deployment.Filter{DesiredReplicaCount: &c.filter}), Columns: []schema.AnyCol{schema.DeploymentsID},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(st.SQL, `"desired_replica_count" IS NULL OR NOT`); got != c.null {
+			t.Errorf("%s: matches NULL = %v, want %v: %s", name, got, c.null, st.SQL)
+		}
+	}
+}
+
+func TestProjectDomainDescriptionFilterKeepsTheNullRows(t *testing.T) {
+	text := "about"
+	for name, c := range map[string]struct {
+		filter query.StringFilter
+		null   bool
+	}{
+		"equals":     {query.StringFilter{Equals: &text}, false},
+		"not equals": {query.StringFilter{NotEquals: &text}, true},
+	} {
+		st, err := projectSpec(t).Statement(search.Query{
+			Where:   projectstore.FilterCond(project.Filter{Domain: &query.Relation[project.DomainFilter]{Some: &project.DomainFilter{Description: &c.filter}}}),
+			Columns: []schema.AnyCol{schema.ProjectsID},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(st.SQL, `"description" IS NULL OR NOT`); got != c.null {
+			t.Errorf("%s: matches NULL = %v, want %v: %s", name, got, c.null, st.SQL)
+		}
+	}
+}

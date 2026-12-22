@@ -178,7 +178,7 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 | A to-one reference field (`definition` of an allow list item) is read through the node loader of the target and is null when the target cannot be read | `internal/api/graphql/resolver/app-config-allow-list-item.resolvers.go` |
 | An error log is a field of a user: the create asks the update of the requester, and the search asks the read of the owner user or the global read. A get, update or bulk update by id reads the owner user in the transaction and asks the gate with `FieldOwnerRequirement` or `BulkFieldOwners`. A log with no owner names itself as its owner, so only a superadmin (read, write) and a monitor (read) pass | `internal/store/api/errorlog/store.go` |
 | The settings of a fragment are a JSON object, and an update computes `(settings || set) - unset` in one statement so a key changed at the same time is kept | `internal/store/api/appconfig/queries.sql` |
-| A negation (`notEquals`, `notIn`) on a nullable column includes the rows with NULL | `internal/store/api/search/cond.go` |
+| In the search and the merged read of fragments, a negation (`notEquals`, `notIn`) on a nullable column includes the rows with NULL | `internal/store/api/appconfig/search.go` |
 | An integer input (`rank` of an allow list item, `requestStatus` of an error log) is range checked to 32 bits by the API conversion layer and a value outside is 400. The scope type of a REST response is the declared lower case enum value; GraphQL uses the upper case enum | `internal/api/appconfigapi/appconfigapi.go` |
 
 ## Resource group moved with gaps

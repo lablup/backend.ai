@@ -379,3 +379,25 @@ func TestContainerAccountFilterReadsTheNullRows(t *testing.T) {
 		t.Errorf("equals: users %v, want %v", got, set)
 	}
 }
+
+func TestUserDomainDescriptionFilterKeepsTheNullRows(t *testing.T) {
+	text := "about"
+	for name, c := range map[string]struct {
+		filter query.StringFilter
+		null   bool
+	}{
+		"equals":     {query.StringFilter{Equals: &text}, false},
+		"not equals": {query.StringFilter{NotEquals: &text}, true},
+	} {
+		st, err := userSpec(t).Statement(search.Query{
+			Where:   userstore.FilterCond(user.Filter{Domain: &query.Relation[user.DomainFilter]{Some: &user.DomainFilter{Description: &c.filter}}}),
+			Columns: []schema.AnyCol{schema.UsersID},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(st.SQL, `"description" IS NULL OR NOT`); got != c.null {
+			t.Errorf("%s: matches NULL = %v, want %v: %s", name, got, c.null, st.SQL)
+		}
+	}
+}

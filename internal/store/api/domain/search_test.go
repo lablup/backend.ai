@@ -86,6 +86,8 @@ func TestSearchFilters(t *testing.T) {
 		{"name equals", domain.Filter{Name: &query.StringFilter{Equals: new("alpha")}}, []string{"alpha"}},
 		{"name starts with and does not end with", domain.Filter{Name: &query.StringFilter{IStartsWith: new("a"), NotEndsWith: new("a")}}, []string{}},
 		{"description contains", domain.Filter{Description: &query.StringFilter{Contains: new("about")}, State: ready}, []string{"alpha"}},
+		{"description not equals keeps the domains with no description", domain.Filter{Description: &query.StringFilter{NotEquals: new("about alpha")}, State: ready}, []string{"delta", "beta"}},
+		{"description not contains keeps the domains with no description", domain.Filter{Description: &query.StringFilter{NotContains: new("about")}, State: ready}, []string{"delta", "beta"}},
 		{"entity id equals", domain.Filter{EntityID: &query.UUIDFilter{Equals: new(id("beta"))}}, []string{"beta"}},
 		{"entity id in", domain.Filter{State: anyState, EntityID: &query.UUIDFilter{In: []uuid.UUID{id("beta"), id("delta"), id("gamma")}}}, []string{"delta", "gamma", "beta"}},
 		{"entity id not equals", domain.Filter{State: anyState, EntityID: &query.UUIDFilter{NotEquals: new(id("beta"))}}, []string{"zeta", "epsilon", "delta", "gamma", "alpha"}},
