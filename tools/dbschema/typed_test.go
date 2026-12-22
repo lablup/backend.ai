@@ -40,6 +40,7 @@ func typedRoots() typedColumns {
 		"idle_checkers.id":                 {Import: entityImport, Type: "IdleCheckerID"},
 		"images.id":                        {Import: entityImport, Type: "ImageID"},
 		"login_client_types.id":            {Import: entityImport, Type: "LoginClientTypeID"},
+		"model_deployments.id":             {Import: entityImport + "/modeldeployment", Type: "ModelDeploymentID"},
 		"metric_presets.id":                {Import: entityImport, Type: "MetricPresetID"},
 		"model_cards.id":                   {Import: entityImport, Type: "ModelCardID"},
 		"networks.id":                      {Import: entityImport, Type: "NetworkID"},
@@ -87,7 +88,8 @@ func missingTypes(c *constraints, typed typedColumns) []string {
 	}
 	for _, fk := range c.foreignKeys {
 		want, isRoot := roots[fk.RefTable+"."+fk.RefColumn]
-		if !isRoot {
+		// A root column that refers to another root keeps its own type.
+		if _, own := roots[fk.Table+"."+fk.Column]; !isRoot || own {
 			continue
 		}
 		key := fk.Table + "." + fk.Column

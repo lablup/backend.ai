@@ -444,6 +444,9 @@ type AdminDeploymentFilter struct {
 	// Labels Condition on the labels of a parent. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected as invalid input.
 	Labels *EntityLabelRelationFilter `json:"labels,omitempty"`
 
+	// ManagedBy Filter for DeploymentManager: equals, in, not_equals and not_in. The operators that are set apply together. A deployment nothing owns matches the not operators.
+	ManagedBy *DeploymentManagerEnumFilter `json:"managed_by,omitempty"`
+
 	// Name Comprehensive string field filter supporting multiple match operations.
 	//
 	// Provides flexible string matching with four operation types (equals, contains,
@@ -1132,6 +1135,9 @@ type DeploymentFilter struct {
 	// Provides UUID matching with equals/not_equals and in/not_in operations.
 	Id *UUIDFilter `json:"id,omitempty"`
 
+	// ManagedBy Filter for DeploymentManager: equals, in, not_equals and not_in. The operators that are set apply together. A deployment nothing owns matches the not operators.
+	ManagedBy *DeploymentManagerEnumFilter `json:"managed_by,omitempty"`
+
 	// Name Comprehensive string field filter supporting multiple match operations.
 	//
 	// Provides flexible string matching with four operation types (equals, contains,
@@ -1262,6 +1268,21 @@ type DeploymentHealthCheckInput struct {
 
 // DeploymentManager The entity that owns a deployment and is the only one to change its revisions.
 type DeploymentManager string
+
+// DeploymentManagerEnumFilter Filter for DeploymentManager: equals, in, not_equals and not_in. The operators that are set apply together. A deployment nothing owns matches the not operators.
+type DeploymentManagerEnumFilter struct {
+	// Equals The entity that owns a deployment and is the only one to change its revisions.
+	Equals *DeploymentManager `json:"equals,omitempty"`
+
+	// In At least one value.
+	In *[]DeploymentManager `json:"in,omitempty" validate:"omitnil,min=1"`
+
+	// NotEquals The entity that owns a deployment and is the only one to change its revisions.
+	NotEquals *DeploymentManager `json:"not_equals,omitempty"`
+
+	// NotIn At least one value.
+	NotIn *[]DeploymentManager `json:"not_in,omitempty" validate:"omitnil,min=1"`
+}
 
 // DeploymentMetricsEndpoint Where the metrics of a replica are read.
 type DeploymentMetricsEndpoint struct {
@@ -2309,6 +2330,9 @@ type ScopedDeploymentFilter struct {
 	// Labels Condition on the labels of a parent. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected as invalid input.
 	Labels *EntityLabelRelationFilter `json:"labels,omitempty"`
 
+	// ManagedBy Filter for DeploymentManager: equals, in, not_equals and not_in. The operators that are set apply together. A deployment nothing owns matches the not operators.
+	ManagedBy *DeploymentManagerEnumFilter `json:"managed_by,omitempty"`
+
 	// Name Comprehensive string field filter supporting multiple match operations.
 	//
 	// Provides flexible string matching with four operation types (equals, contains,
@@ -2767,7 +2791,7 @@ type ServerInterface interface {
 	// ScopedAggregateDeployments Aggregate the deployments of each scope named, as the scoped search. The answers are in the order of the scopes, and a scope the caller may not read has an error and no values.
 	// (POST /v2/deployments/scoped/aggregate)
 	ScopedAggregateDeployments(w http.ResponseWriter, r *http.Request)
-	// ScopedSearchDeployments Search the deployments of the scopes named. The caller needs the read permission of deployments in every scope named. With no limit the page has 10 deployments.
+	// ScopedSearchDeployments Search the deployments of the scopes named. The caller needs the read permission of deployments or of model deployments in every scope named. A scope shows the deployments of the permission it holds, the ones nothing owns and the ones a model deployment owns. With no limit the page has 10 deployments.
 	// (POST /v2/deployments/scoped/search)
 	ScopedSearchDeployments(w http.ResponseWriter, r *http.Request)
 	// AdminSearchDeployments Search deployments (a superadmin or a monitor). With no limit the page has 10 deployments.
@@ -5935,7 +5959,7 @@ type StrictServerInterface interface {
 	// ScopedAggregateDeployments Aggregate the deployments of each scope named, as the scoped search. The answers are in the order of the scopes, and a scope the caller may not read has an error and no values.
 	// (POST /v2/deployments/scoped/aggregate)
 	ScopedAggregateDeployments(ctx context.Context, request ScopedAggregateDeploymentsRequestObject) (ScopedAggregateDeploymentsResponseObject, error)
-	// ScopedSearchDeployments Search the deployments of the scopes named. The caller needs the read permission of deployments in every scope named. With no limit the page has 10 deployments.
+	// ScopedSearchDeployments Search the deployments of the scopes named. The caller needs the read permission of deployments or of model deployments in every scope named. A scope shows the deployments of the permission it holds, the ones nothing owns and the ones a model deployment owns. With no limit the page has 10 deployments.
 	// (POST /v2/deployments/scoped/search)
 	ScopedSearchDeployments(ctx context.Context, request ScopedSearchDeploymentsRequestObject) (ScopedSearchDeploymentsResponseObject, error)
 	// AdminSearchDeployments Search deployments (a superadmin or a monitor). With no limit the page has 10 deployments.

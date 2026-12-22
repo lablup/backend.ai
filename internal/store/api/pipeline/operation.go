@@ -537,22 +537,32 @@ func (s *scopeEachRead[I, T]) around(ctx context.Context, c *call, _ chain) erro
 	for i, id := range parents {
 		keys[i] = id.Runtime()
 	}
-	decision, err := c.env.Gate.ScopeEach(ctx, c.tx, s.req.Op, keys)
-	if err != nil {
-		return err
-	}
-	passed := make(map[entity.RuntimeID]struct{}, len(decision.Allowed))
-	for _, id := range decision.Allowed {
-		passed[id] = struct{}{}
-	}
-	var read []T
-	if len(decision.Allowed) > 0 {
-		read, err = s.r.Read(ctx, c.tx, Granted{Scopes: decision.Allowed})
+	var granted Granted
+	if len(s.req.Also) > 0 {
+		var err error
+		if granted, err = c.scopesHeld(ctx, append([]rbac.ScopeOp{s.req.Op}, s.req.Also...), keys); err != nil {
+			return err
+		}
+	} else {
+		decision, err := c.env.Gate.ScopeEach(ctx, c.tx, s.req.Op, keys)
 		if err != nil {
 			return err
 		}
-		if len(read) != len(decision.Allowed) {
-			return fmt.Errorf("scope each read of %s: %d lists for %d parents", s.req.Op.EntityType, len(read), len(decision.Allowed))
+		granted.Scopes = decision.Allowed
+	}
+	passed := make(map[entity.RuntimeID]struct{}, len(granted.Scopes))
+	for _, id := range granted.Scopes {
+		passed[id] = struct{}{}
+	}
+	var read []T
+	if len(granted.Scopes) > 0 {
+		var err error
+		read, err = s.r.Read(ctx, c.tx, granted)
+		if err != nil {
+			return err
+		}
+		if len(read) != len(granted.Scopes) {
+			return fmt.Errorf("scope each read of %s: %d lists for %d parents", s.req.Op.EntityType, len(read), len(granted.Scopes))
 		}
 	}
 	s.out = make([]T, len(parents))

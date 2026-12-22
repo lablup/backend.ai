@@ -479,6 +479,8 @@ type AdminDeploymentFilter struct {
 	DesiredReplicaCount *IntFilter                        `json:"desiredReplicaCount,omitempty"`
 	OpenToPublic        *bool                             `json:"openToPublic,omitempty"`
 	URL                 *StringFilter                     `json:"url,omitempty"`
+	// The entity that owns the deployment.
+	ManagedBy *DeploymentManagerEnumFilter `json:"managedBy,omitempty"`
 	// Matches the deployments that have a tag satisfying the condition.
 	Tags         *StringFilter   `json:"tags,omitempty"`
 	CreatedAt    *DateTimeFilter `json:"createdAt,omitempty"`
@@ -5360,6 +5362,8 @@ type DeploymentFilter struct {
 	DesiredReplicaCount *IntFilter                        `json:"desiredReplicaCount,omitempty"`
 	OpenToPublic        *bool                             `json:"openToPublic,omitempty"`
 	URL                 *StringFilter                     `json:"url,omitempty"`
+	// The entity that owns the deployment.
+	ManagedBy *DeploymentManagerEnumFilter `json:"managedBy,omitempty"`
 	// Matches the deployments that have a tag satisfying the condition.
 	Tags         *StringFilter   `json:"tags,omitempty"`
 	CreatedAt    *DateTimeFilter `json:"createdAt,omitempty"`
@@ -5417,6 +5421,16 @@ type DeploymentHealthCheckInput struct {
 	MaxWaitTime *float64 `json:"maxWaitTime,omitempty" validate:"omitnil,gt=0"`
 	// Status code of a healthy response, 101 to 599. Default 200.
 	ExpectedStatusCode *int `json:"expectedStatusCode,omitempty" validate:"omitnil,min=101,max=599"`
+}
+
+// Added in 27.01.0. Filter for `DeploymentManager`. The operators that are set apply together. A deployment nothing owns matches the not operators.
+type DeploymentManagerEnumFilter struct {
+	Equals *DeploymentManager `json:"equals,omitempty"`
+	// At least one value.
+	In        []DeploymentManager `json:"in,omitempty" validate:"omitnil,min=1"`
+	NotEquals *DeploymentManager  `json:"notEquals,omitempty"`
+	// At least one value.
+	NotIn []DeploymentManager `json:"notIn,omitempty" validate:"omitnil,min=1"`
 }
 
 // Added in 27.01.0. Where the metrics of a replica are read.
@@ -10710,7 +10724,7 @@ type Project struct {
 	Images *ImagePage `json:"images"`
 	// Added in 27.01.0. The resource groups a session of the project may be created in: the active resource groups assigned to both the project and the domain of the project. The caller needs the read permission of the project. The default order is `createdAt` descending, not the default group first: get the default group with the filter `isDefault`. `filter` selects resource groups; with no `limit` the page has 10 resource groups.
 	UsableResourceGroups *ResourceGroupPage `json:"usableResourceGroups"`
-	// Added in 27.01.0. The deployments of the project. `filter` selects deployments; with no `limit` the page has 10 deployments.
+	// Added in 27.01.0. The deployments of the project, of the read permission held in it: the ones nothing owns for deployments, the ones a model deployment owns for model deployments. `filter` selects deployments; with no `limit` the page has 10 deployments.
 	Deployments *DeploymentPage `json:"deployments"`
 	// Added in 27.01.0. The idle checkers bound to the project. `filter` selects bindings; with no `limit` the page has 10 bindings.
 	IdleCheckers *IdleCheckerBindingPage `json:"idleCheckers"`
@@ -13454,6 +13468,8 @@ type ScopedDeploymentFilter struct {
 	DesiredReplicaCount *IntFilter                        `json:"desiredReplicaCount,omitempty"`
 	OpenToPublic        *bool                             `json:"openToPublic,omitempty"`
 	URL                 *StringFilter                     `json:"url,omitempty"`
+	// The entity that owns the deployment.
+	ManagedBy *DeploymentManagerEnumFilter `json:"managedBy,omitempty"`
 	// Matches the deployments that have a tag satisfying the condition.
 	Tags         *StringFilter   `json:"tags,omitempty"`
 	CreatedAt    *DateTimeFilter `json:"createdAt,omitempty"`

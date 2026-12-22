@@ -36,6 +36,9 @@ func deploymentFilterCond(f deployment.Filter) search.Cond {
 	if f.OwnerID != nil {
 		add(sessionUUIDCond(schema.DeploymentsOwnerID, *f.OwnerID, false))
 	}
+	if f.ManagedBy != nil {
+		add(sessionEnumCond(schema.DeploymentsManagedBy, f.ManagedBy, true))
+	}
 	if f.DesiredState != nil {
 		add(sessionEnumCond(schema.DeploymentsDesiredState, f.DesiredState, false))
 	}
@@ -75,7 +78,8 @@ func deploymentFilterCond(f deployment.Filter) search.Cond {
 // deploymentRelationCond is the condition of the filter of the deployments of a resource group.
 func deploymentRelationCond(f resourcegroup.DeploymentFilter) search.Cond {
 	return deploymentFilterCond(deployment.Filter{
-		EntityID: f.EntityID, Name: f.Name, DomainID: f.DomainID, ProjectID: f.ProjectID, ResourceGroupID: f.ResourceGroupID,
+		ManagedBy: enumOf[deployment.Manager](f.ManagedBy),
+		EntityID:  f.EntityID, Name: f.Name, DomainID: f.DomainID, ProjectID: f.ProjectID, ResourceGroupID: f.ResourceGroupID,
 		CreatorID: f.CreatorID, OwnerID: f.OwnerID, DesiredState: enumOf[deployment.DesiredState](f.DesiredState),
 		State: enumOf[deployment.State](f.State), Strategy: f.Strategy, OpenToPublic: f.OpenToPublic, URL: f.URL,
 		CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt, TerminatedAt: f.TerminatedAt, Tags: f.Tags,

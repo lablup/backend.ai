@@ -22,7 +22,11 @@ const (
 	defaultHeartbeatInterval = 5 * time.Second
 	defaultCleanupInterval   = 10 * time.Minute
 	defaultRetention         = 48 * time.Hour
-	minInterval              = 10 * time.Millisecond
+	defaultUploadRetention   = 24 * time.Hour
+	defaultSweepInterval     = 10 * time.Minute
+	// defaultSweepLimit is the most uploads one sweep of a volume deletes.
+	defaultSweepLimit = 1000
+	minInterval       = 10 * time.Millisecond
 )
 
 // VolumeOptions is a volume of the worker and the backend that runs its operations.
@@ -66,6 +70,12 @@ type WorkerOptions struct {
 	CleanupInterval time.Duration
 	// Retention is how long a finished request and its state file stay. Zero means 48h.
 	Retention time.Duration
+	// UploadRetention is how long an upload stays after it last got bytes. Zero means 24h.
+	UploadRetention time.Duration
+	// UploadSweepInterval is the time between two sweeps of the abandoned uploads. Zero means 10m.
+	UploadSweepInterval time.Duration
+	// UploadSweepLimit is the most uploads one sweep of a volume deletes. Zero means 1000.
+	UploadSweepLimit int
 	// ShutdownTimeout is how long a running operation may go on after the stop. Zero means 30s.
 	ShutdownTimeout time.Duration
 	// Now is the clock. Nil means time.Now.
@@ -94,6 +104,8 @@ func (o WorkerOptions) Complete() (WorkerOptions, error) {
 		{"heartbeat interval", &o.HeartbeatInterval, defaultHeartbeatInterval},
 		{"cleanup interval", &o.CleanupInterval, defaultCleanupInterval},
 		{"shutdown timeout", &o.ShutdownTimeout, defaultShutdownTimeout},
+		{"upload retention", &o.UploadRetention, defaultUploadRetention},
+		{"upload sweep interval", &o.UploadSweepInterval, defaultSweepInterval},
 	} {
 		if *p.v == 0 {
 			*p.v = p.def
@@ -104,6 +116,12 @@ func (o WorkerOptions) Complete() (WorkerOptions, error) {
 	}
 	if o.Retention == 0 {
 		o.Retention = defaultRetention
+	}
+	if o.UploadSweepLimit < 0 {
+		return o, fmt.Errorf("upload sweep limit must not be negative: %d", o.UploadSweepLimit)
+	}
+	if o.UploadSweepLimit == 0 {
+		o.UploadSweepLimit = defaultSweepLimit
 	}
 	if o.DataGID < 0 {
 		return o, fmt.Errorf("data gid must not be negative: %d", o.DataGID)
@@ -133,6 +151,8 @@ type Worker struct {
 	scan        time.Duration
 	heartbeat   time.Duration
 	cleanup     time.Duration
+	sweepEvery  time.Duration
+	sweep       volume.UploadSweep
 	log         *slog.Logger
 }
 
@@ -148,7 +168,8 @@ func NewWorker(o WorkerOptions) (*Worker, error) {
 	}
 	w := &Worker{
 		concurrency: o.Concurrency, grace: o.ShutdownTimeout, scan: o.ScanInterval, heartbeat: o.HeartbeatInterval,
-		cleanup: o.CleanupInterval, log: o.Log,
+		cleanup: o.CleanupInterval, sweepEvery: o.UploadSweepInterval,
+		sweep: volume.UploadSweep{Retention: o.UploadRetention, Limit: o.UploadSweepLimit}, log: o.Log,
 	}
 	ok := false
 	defer func() {
@@ -210,7 +231,7 @@ func (w *Worker) Close() (err error) {
 }
 
 // Pass does one turn of every loop in order: the heartbeat, the scan with the runs of what it finds,
-// and the cleanup. Run does the same on its timers and at its concurrency.
+// the cleanup and the sweep of the uploads. Run does the same on its timers and at its concurrency.
 func (w *Worker) Pass(ctx context.Context) error {
 	if err := eachExec(w.execs, (*executor.Executor).Heartbeat); err != nil {
 		return err
@@ -220,13 +241,18 @@ func (w *Worker) Pass(ctx context.Context) error {
 			return err
 		}
 	}
-	return eachExec(w.execs, (*executor.Executor).Cleanup)
+	return eachExec(w.execs, func(e *executor.Executor) error {
+		if err := e.Cleanup(); err != nil {
+			return err
+		}
+		return e.SweepUploads(ctx, w.sweep)
+	})
 }
 
 // Executors returns the Executor of each volume, in the order of the options.
 func (w *Worker) Executors() []*executor.Executor { return w.execs }
 
-// Run works until ctx ends: it scans, runs, writes the heartbeat and cleans up. It returns the
+// Run works until ctx ends: it scans, runs, writes the heartbeat, cleans up and sweeps the uploads. It returns the
 // first error of a routine. After the stop it claims no request, and an operation that runs has
 // the shutdown timeout to finish; a later one is cancelled and gets the state `interrupted`.
 func (w *Worker) Run(ctx context.Context) error {
@@ -242,6 +268,9 @@ func (w *Worker) Run(ctx context.Context) error {
 		g.Go(scanner{exec: e, tasks: tasks, interval: w.scan, log: w.log})
 		g.Go(ticker{name: "heartbeat", interval: w.heartbeat, log: w.log, work: e.Heartbeat})
 		g.Go(ticker{name: "cleanup", interval: w.cleanup, log: w.log, work: e.Cleanup})
+		g.Go(ticker{name: "upload-sweep", interval: w.sweepEvery, log: w.log, work: func() error {
+			return e.SweepUploads(group, w.sweep)
+		}})
 		for range w.concurrency {
 			g.Go(runner{exec: e, tasks: tasks, op: op, pool: pool})
 		}

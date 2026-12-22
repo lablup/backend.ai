@@ -42,6 +42,9 @@ func (e Env) readPool(ctx context.Context, target db.ReadTarget) *pgxpool.Pool {
 // or the parents that passed a ScopeEachRequirement.
 type Granted struct {
 	Scopes []entity.RuntimeID
+	// Held is set for a requirement with Also: by the entity type of each operation, the scopes
+	// of Scopes in which it passed.
+	Held map[entity.Type][]entity.RuntimeID
 }
 
 // Readable is the entities the acting user may read: the entities on the other side of the

@@ -2,6 +2,9 @@ package volume
 
 import "golang.org/x/sys/unix"
 
+// utimeNow is the nanoseconds of a time that utimensat sets to the current one.
+const utimeNow = unix.UTIME_NOW
+
 // openBeneath opens the entry name of the directory dirfd. It uses openat2, which keeps the
 // lookup below the directory and, unless crossMount, on its file system; a kernel or a sandbox
 // without openat2 gets openat.

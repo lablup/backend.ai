@@ -37,6 +37,7 @@ type SessionFilter struct {
 // resource group search, as SessionFilter is for the sessions. The conditions that are set apply
 // together.
 type DeploymentFilter struct {
+	ManagedBy           *query.EnumFilter[string]
 	EntityID            *query.UUIDFilter
 	Name                *query.StringFilter
 	DomainID            *query.UUIDFilter

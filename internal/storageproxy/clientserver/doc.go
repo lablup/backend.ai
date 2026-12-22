@@ -47,7 +47,9 @@
 // The target is checked at the creation and again when the file is complete. A second request on an
 // upload is 423 with a message that starts with `upload_locked`. The body of an append has an idle
 // read deadline (TransferIdleTimeout) in place of BodyReadTimeout, and the end of the context of
-// the request ends the read; what arrived is synced and kept. 412, 413, 415 and 423, which no errcode
+// the request ends the read; what arrived is synced and kept. The worker deletes an upload that got
+// no bytes for its retention period and every upload of a purged vfolder, and a request with such an
+// id is 404. 412, 413, 415 and 423, which no errcode
 // kind has, are written by writeStatus. The discovery OPTIONS takes no token. volume.Uploads holds
 // the files.
 //

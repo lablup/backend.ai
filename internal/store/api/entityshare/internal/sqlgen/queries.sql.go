@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	modeldeployment "github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 )
 
 const getEntityShare = `-- name: GetEntityShare :one
@@ -322,6 +323,17 @@ func (q *Queries) SelectEntityNode(ctx context.Context, db DBTX, arg SelectEntit
 	return id, err
 }
 
+const selectModelDeploymentExists = `-- name: SelectModelDeploymentExists :one
+SELECT EXISTS (SELECT 1 FROM model_deployments WHERE id = $1)
+`
+
+func (q *Queries) SelectModelDeploymentExists(ctx context.Context, db DBTX, id modeldeployment.ModelDeploymentID) (bool, error) {
+	row := db.QueryRow(ctx, selectModelDeploymentExists, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const selectOwnerOf = `-- name: SelectOwnerOf :one
 SELECT EXISTS (
     SELECT 1
@@ -415,6 +427,11 @@ FROM deployment_revision_presets t JOIN pairs p ON p.entity_type = 'deployment_p
 UNION ALL
 SELECT 'deployment'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
 FROM deployments t JOIN pairs p ON p.entity_type = 'deployment' AND p.entity_id = t.id
+UNION ALL
+SELECT 'model_deployment'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM model_deployments m
+JOIN deployments t ON t.id = m.id
+JOIN pairs p ON p.entity_type = 'model_deployment' AND p.entity_id = m.id
 UNION ALL
 SELECT 'domain'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
 FROM domains t JOIN pairs p ON p.entity_type = 'domain' AND p.entity_id = t.id

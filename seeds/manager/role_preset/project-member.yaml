@@ -25,6 +25,7 @@ items:
       image:                            [read]
       login_client_type:                []
       model_card:                       [read]
+      model_deployment:                 [create]
       network:                          []
       notification_channel:             []
       notification_rule:                []

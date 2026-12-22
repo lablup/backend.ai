@@ -1,0 +1,24 @@
+DeploymentManagerEnumFilter:
+  description: "Filter for DeploymentManager: equals, in, not_equals and not_in. The operators that are set apply together. A deployment nothing owns matches the not operators."
+  properties:
+    equals:
+      $ref: '#/components/schemas/DeploymentManager'
+    in:
+      description: At least one value.
+      items:
+        $ref: '#/components/schemas/DeploymentManager'
+      minItems: 1
+      type: array
+      x-oapi-codegen-extra-tags:
+        validate: omitnil,min=1
+    not_equals:
+      $ref: '#/components/schemas/DeploymentManager'
+    not_in:
+      description: At least one value.
+      items:
+        $ref: '#/components/schemas/DeploymentManager'
+      minItems: 1
+      type: array
+      x-oapi-codegen-extra-tags:
+        validate: omitnil,min=1
+  type: object
