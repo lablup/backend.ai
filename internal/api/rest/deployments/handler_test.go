@@ -29,6 +29,7 @@ type fakeOps struct {
 	revisionScopes []entity.DeploymentID
 	tokenScopes    []entity.DeploymentID
 	created        []deployment.CreateInput
+	added          []deployment.AddRevisionInput
 }
 
 func (f *fakeOps) Get(context.Context, entity.DeploymentID) (deployment.Deployment, error) {
@@ -237,5 +238,32 @@ func TestCreateOfAGeneralDeploymentTakesAndAnswersThePorts(t *testing.T) {
 	}
 	if string(b) != want {
 		t.Fatalf("revision = %s, want %s", b, want)
+	}
+}
+
+func (f *fakeOps) AddRevision(_ context.Context, in deployment.AddRevisionInput) (deployment.Revision, error) {
+	f.added = append(f.added, in)
+	check := in.Revision.HealthCheck.Resolve()
+	return deployment.Revision{Ports: in.Revision.Ports, HealthCheck: &check, MetricsEndpoint: in.Revision.MetricsEndpoint}, nil
+}
+
+func TestAddRevisionTakesAndAnswersThePorts(t *testing.T) {
+	srv, ops := newServer(t)
+	status, got := do(t, http.MethodPost, srv.URL+"/api/v2/deployments/"+ops.row.ID.String()+"/revisions", map[string]any{
+		"image_id":         uuid.Must(uuid.NewV7()),
+		"ports":            []any{map[string]any{"port": 8000, "protocol": "http"}},
+		"health_check":     map[string]any{"port": 8000},
+		"metrics_endpoint": map[string]any{"port": 8000, "path": "/metrics"},
+	})
+	if status != http.StatusCreated {
+		t.Fatalf("add = %d %v", status, got)
+	}
+	in := ops.added[0].Revision
+	if in.NamesModel() || len(in.Ports) != 1 || in.HealthCheck == nil || in.HealthCheck.Port != 8000 || in.MetricsEndpoint == nil {
+		t.Fatalf("input = %+v", in)
+	}
+	check, ok := got["health_check"].(map[string]any)
+	if !ok || check["path"] != "/health" || got["model_mount_config"] != nil || got["runtime_variant_id"] != nil || got["metrics_endpoint"] == nil {
+		t.Fatalf("revision = %v", got)
 	}
 }
