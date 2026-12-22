@@ -21,8 +21,9 @@
 //     empty and is read again after Interval, doubled each time, at most a day. The pass logs how
 //     many failed for the first time, and each at debug. This is kept in memory: a restart reads
 //     them again.
-//   - A vfolder that is not ready, a volume no Storage Proxy serves, a folder that cannot be opened
-//     or read and a Storage Proxy that cannot be reached are tried again by the next pass. The pass
+//   - A vfolder that is not ready, a volume no Storage Proxy serves and a Storage Proxy that cannot
+//     be reached are tried again by the next pass. A folder that cannot be opened or read is put off
+//     as a failed file is, so it is tried again by the next pass the first time. The pass
 //     logs their number once, and each at debug. A volume whose Storage Proxy does not answer is not
 //     asked again in the same pass; the other volumes go on.
 //   - A read that times out also leaves its volume to the next pass. Its revision is put off like a

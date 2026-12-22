@@ -45,6 +45,10 @@ func (c *Client) ReadFile(ctx context.Context, folder vfolder.Folder, path strin
 	if res.timedOut {
 		return vfolder.FileContent{State: vfolder.FileTimedOut, Reason: err.Error()}, nil
 	}
+	if res.tooLarge {
+		// The read limit of the Storage Proxy is over what this client takes.
+		return vfolder.FileContent{State: vfolder.FileTooLarge, Reason: err.Error()}, nil
+	}
 	if err != nil {
 		return vfolder.FileContent{}, err
 	}

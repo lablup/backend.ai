@@ -1015,6 +1015,8 @@ type problem struct {
 type response struct {
 	// timedOut is set with the error of a call that got no answer in time.
 	timedOut bool
+	// tooLarge is set with the error of an answer over MaxResponseBytes.
+	tooLarge bool
 	status   int
 	body     []byte
 	problem  problem
@@ -1065,7 +1067,7 @@ func (c *Client) call(ctx context.Context, t *target, path string, body []byte) 
 		return response{timedOut: os.IsTimeout(err)}, fmt.Errorf("read the answer of the Storage Proxy %s: %w", t.cfg.Name, err)
 	}
 	if int64(len(data)) > c.opts.MaxResponseBytes {
-		return response{}, fmt.Errorf("the answer of the Storage Proxy %s is over %d bytes", t.cfg.Name, c.opts.MaxResponseBytes)
+		return response{tooLarge: true}, fmt.Errorf("the answer of the Storage Proxy %s is over %d bytes", t.cfg.Name, c.opts.MaxResponseBytes)
 	}
 	res := response{status: resp.StatusCode, body: data}
 	if resp.StatusCode >= http.StatusBadRequest {

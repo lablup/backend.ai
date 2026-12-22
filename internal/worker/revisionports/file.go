@@ -18,6 +18,8 @@ type failure struct {
 	next  time.Time
 	// slow is set for a read that timed out; the revision is read after all the others.
 	slow bool
+	// reported is set once the revision is counted as one its file cannot fill.
+	reported bool
 	// seen is set by the pass that found the revision still with no port.
 	seen bool
 }
@@ -190,6 +192,10 @@ func (j *Job) readDefinition(ctx context.Context, p *filePass, r deployment.Port
 			reason = content.Reason
 		case vfolder.FileUnavailable:
 			p.unavailable++
+			// Put off, so the folders that are gone do not take every read of the passes.
+			f := j.putOff(r.ID)
+			f.slow = false
+			j.failed[r.ID] = f
 			slog.DebugContext(ctx, "a model definition file could not be read", "revision", r.ID.UUID(), "error", content.Reason)
 			return nil, false
 		case vfolder.FileTimedOut:
@@ -210,11 +216,11 @@ func (j *Job) readDefinition(ctx context.Context, p *filePass, r deployment.Port
 // fail records a file that cannot fill the revision. A revision is counted in the report of the
 // pass the first time.
 func (j *Job) fail(ctx context.Context, p *filePass, id deployment.RevisionID, reason string) {
-	if j.failed[id].count == 0 {
+	f := j.putOff(id)
+	if !f.reported {
 		p.failed++
 	}
-	f := j.putOff(id)
-	f.slow = false
+	f.slow, f.reported = false, true
 	j.failed[id] = f
 	slog.DebugContext(ctx, "a model definition file does not fill a revision", "revision", id.UUID(), "reason", reason)
 }
