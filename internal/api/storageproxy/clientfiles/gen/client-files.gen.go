@@ -54,6 +54,9 @@ type FieldError struct {
 
 // FileEntry defines model for FileEntry.
 type FileEntry struct {
+	// InvalidName The name is not UTF-8, and name holds it with U+FFFD in place of the bytes that are not. No request can name the entry, so it cannot be renamed or deleted by itself; a recursive deletion of its directory removes it.
+	InvalidName bool `json:"invalid_name"`
+
 	// Mode The permission bits with setuid, setgid and sticky, as four octal digits.
 	Mode       string    `json:"mode"`
 	ModifiedAt time.Time `json:"modified_at"`

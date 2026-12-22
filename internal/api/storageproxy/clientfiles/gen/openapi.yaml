@@ -18,6 +18,9 @@ components:
       type: object
     FileEntry:
       properties:
+        invalid_name:
+          description: The name is not UTF-8, and name holds it with U+FFFD in place of the bytes that are not. No request can name the entry, so it cannot be renamed or deleted by itself; a recursive deletion of its directory removes it.
+          type: boolean
         mode:
           description: The permission bits with setuid, setgid and sticky, as four octal digits.
           pattern: ^[0-7]{4}$
@@ -40,6 +43,7 @@ components:
           type: string
       required:
         - name
+        - invalid_name
         - type
         - size
         - modified_at
@@ -125,7 +129,7 @@ openapi: 3.0.3
 paths:
   /v1/files:
     delete:
-      description: Needs the operation `delete`. Deletes a file, a symbolic link (not its target) or a directory. The root of the vfolder is not deleted.
+      description: Needs the operation `delete`. Deletes a file, a symbolic link (not its target) or a directory. The root of the vfolder is not deleted. A recursive deletion that fails or whose request ends leaves what it has not removed under the same names.
       operationId: deleteFile
       parameters:
         - in: query
@@ -269,13 +273,13 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The path exists.
+          description: The path exists, or the volume or the quota is full (storage-proxy-space_create_conflict).
       summary: Make a directory.
       tags:
         - client-files
   /v1/files/rename:
     post:
-      description: 'Needs the operation `rename`. Renames or moves a file, a directory or a symbolic link within the vfolder. Both paths are inside the path prefix. The new path does not exist: nothing is replaced.'
+      description: 'Needs the operation `rename`. Renames or moves a file, a directory or a symbolic link within the vfolder. Both paths are inside the path prefix. The new path does not exist: nothing is replaced. On a file system with no rename that replaces nothing, such as NFS, a regular file is linked to the new path and then unlinked; a directory, another kind of entry and a file that cannot be linked are checked and then renamed, so one that another writer makes at the new path in between is replaced.'
       operationId: renameFile
       requestBody:
         content:
@@ -315,7 +319,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The new path exists.
+          description: The new path exists, or the volume or the quota is full (storage-proxy-space_update_conflict).
       summary: Rename a file or a directory.
       tags:
         - client-files
