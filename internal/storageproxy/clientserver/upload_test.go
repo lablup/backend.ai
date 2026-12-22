@@ -390,10 +390,10 @@ func TestOneAppendAtATimeInAProcess(t *testing.T) {
 	url := e.start("f", 3)
 	body, done := e.send(url)
 	w := e.patch(url, 0, "zzz")
-	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "upload_locked") {
+	if w.Code != http.StatusLocked || !strings.Contains(w.Body.String(), "upload_locked") {
 		t.Errorf("second append: %d %s", w.Code, w.Body)
 	}
-	expect(t, "terminate while appending", e.do(http.MethodDelete, url, e.tus(nil), nil).Code, http.StatusConflict)
+	expect(t, "terminate while appending", e.do(http.MethodDelete, url, e.tus(nil), nil).Code, http.StatusLocked)
 	expect(t, "head while appending", e.head(url).Code, http.StatusOK)
 	if _, err := body.Write([]byte("bc")); err != nil {
 		t.Fatal(err)
@@ -449,12 +449,12 @@ func TestOneAppendAtATimeAcrossProcesses(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := e.patch(url, 0, "abc")
-	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "upload_locked") {
+	if w.Code != http.StatusLocked || !strings.Contains(w.Body.String(), "upload_locked") {
 		t.Errorf("append while another process holds it: %d %s", w.Code, w.Body)
 	}
 	// All the bytes and not moved yet: a held upload is not reported as complete.
 	e.fill(url, "abc")
-	expect(t, "head of a full upload another process holds", e.head(url).Code, http.StatusConflict)
+	expect(t, "head of a full upload another process holds", e.head(url).Code, http.StatusLocked)
 }
 
 // serveUploads serves an environment on a real connection with short deadlines. stop ends the

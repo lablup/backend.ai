@@ -190,6 +190,25 @@ func TestAnUploadThatCannotBeTruncatedIsEnded(t *testing.T) {
 	}
 }
 
+func TestAFailedSyncAtThePublishEndsTheUpload(t *testing.T) {
+	e := newUploads(t)
+	upload := e.create(3)
+	if err := os.WriteFile(e.data(upload), []byte("abc"), 0o664); err != nil {
+		t.Fatal(err)
+	}
+	e.u.FailSync(syscall.EIO)
+	if _, err := e.offset(upload); err == nil {
+		t.Fatal("no error")
+	}
+	_, err := e.offset(upload)
+	if kind, _ := errcode.KindOf(err); kind != errcode.NotFound {
+		t.Errorf("offset = %v, want not found", err)
+	}
+	if _, err := os.Lstat(filepath.Join(e.folder, "f")); err == nil {
+		t.Error("published")
+	}
+}
+
 func TestTheDataStaysWhileTheInfoCannotBeRemoved(t *testing.T) {
 	e := newUploads(t)
 	upload := e.create(4)
