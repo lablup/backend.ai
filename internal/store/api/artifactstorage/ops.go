@@ -140,10 +140,12 @@ func (s *Store) update(ctx context.Context, tx pgx.Tx, spec updateSpec) (artifac
 
 // PartialBulkUpdate updates each storage of items. An item that fails is in Failed and does
 // not undo the others. At most one item sets is_default to true. A bulk write has no
-// References, so an item that sends is_default, true or false, runs as an Update of its own,
-// and the other items run as one bulk write. An error of an item that is not an entity error
-// (a failed audit record, no acting user, a canceled context) is returned as the error of the
-// call; the items done before it stay committed.
+// References, so an item that sends is_default, true or false, runs as an Update of its own.
+// Those run first, so the other items, which run as one bulk write, are returned with the
+// default mark already moved. An error that is not an entity error (a failed audit record, a
+// canceled context) is returned as the error of the call, and what committed before it stays.
+// Without an acting user an item that sends is_default is in Failed as Unauthorized, and the
+// bulk write of the other items returns it as the error of the call.
 func (s *Store) PartialBulkUpdate(ctx context.Context, items []artifactstorage.UpdateItem) (query.Partial[entity.ArtifactStorageID, artifactstorage.Storage], error) {
 	ids := make([]entity.ArtifactStorageID, len(items))
 	for i, it := range items {
@@ -168,6 +170,17 @@ func (s *Store) PartialBulkUpdate(ctx context.Context, items []artifactstorage.U
 	}
 	done := make(map[entity.ArtifactStorageID]artifactstorage.Storage, len(items))
 	failed := make(map[entity.ArtifactStorageID]query.Failure[entity.ArtifactStorageID], len(items))
+	for _, it := range marked {
+		v, err := s.Update(ctx, it.ID, it.Input)
+		if err != nil {
+			if _, ok := err.(*errcode.Error); !ok {
+				return query.Partial[entity.ArtifactStorageID, artifactstorage.Storage]{}, err
+			}
+			failed[it.ID] = query.Failure[entity.ArtifactStorageID]{ID: it.ID, Err: err}
+			continue
+		}
+		done[it.ID] = v
+	}
 	if len(plain) > 0 {
 		res, err := s.bulkUpdate(ctx, plain)
 		if err != nil {
@@ -179,17 +192,6 @@ func (s *Store) PartialBulkUpdate(ctx context.Context, items []artifactstorage.U
 		for _, f := range res.Failed {
 			failed[f.ID] = f
 		}
-	}
-	for _, it := range marked {
-		v, err := s.Update(ctx, it.ID, it.Input)
-		if err != nil {
-			if _, ok := err.(*errcode.Error); !ok {
-				return query.Partial[entity.ArtifactStorageID, artifactstorage.Storage]{}, err
-			}
-			failed[it.ID] = query.Failure[entity.ArtifactStorageID]{ID: it.ID, Err: err}
-			continue
-		}
-		done[it.ID] = v
 	}
 	var out query.Partial[entity.ArtifactStorageID, artifactstorage.Storage]
 	for _, it := range items {

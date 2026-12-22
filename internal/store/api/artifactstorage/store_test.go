@@ -439,7 +439,7 @@ func TestBulkUpdateOfDefaultNeedsTheGlobalPermission(t *testing.T) {
 			if k, ok := errcode.KindOf(res.Failed[0].Err); !ok || k != errcode.Forbidden {
 				t.Errorf("failure kind = %v, %v, want Forbidden", k, res.Failed[0].Err)
 			}
-			if got, want := e.audit.results[before:], []audit.Result{audit.Succeeded, audit.Refused}; !slices.Equal(got, want) {
+			if got, want := e.audit.results[before:], []audit.Result{audit.Refused, audit.Succeeded}; !slices.Equal(got, want) {
 				t.Errorf("audit results = %v, want %v", got, want)
 			}
 			if got, err := e.store.Get(e.admin, a.ID); err != nil || !got.IsDefault {
@@ -465,6 +465,30 @@ func TestBulkUpdateKeepsTheRequestOrder(t *testing.T) {
 	})
 	if err != nil || len(res.Successes) != 2 || res.Successes[0].ID != b.ID || res.Successes[1].ID != a.ID {
 		t.Errorf("PartialBulkUpdate() = %+v, %v, want %v then %v", res, err, b.ID, a.ID)
+	}
+}
+
+func TestBulkUpdateReturnsTheFormerDefaultWithoutTheMark(t *testing.T) {
+	e := newEnv(t)
+	in := objectInput("former")
+	in.IsDefault = true
+	former, err := e.store.Create(e.admin, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, err := e.store.Create(e.admin, objectInput("next"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.store.PartialBulkUpdate(e.admin, []artifactstorage.UpdateItem{
+		{ID: next.ID, Input: artifactstorage.UpdateInput{IsDefault: patch.Set(true)}},
+		{ID: former.ID, Input: artifactstorage.UpdateInput{Name: patch.Set("renamed")}},
+	})
+	if err != nil || len(res.Successes) != 2 {
+		t.Fatalf("PartialBulkUpdate() = %+v, %v", res, err)
+	}
+	if !res.Successes[0].IsDefault || res.Successes[1].IsDefault {
+		t.Errorf("is_default = %t, %t, want true, false", res.Successes[0].IsDefault, res.Successes[1].IsDefault)
 	}
 }
 
