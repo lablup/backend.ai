@@ -6,11 +6,11 @@ v2 의 권한 타입이 scope 관리자를 `scope_admin` 으로 나타내고, fi
 
 | 목표 | 현재 | 완료 기준 | 관련 이슈 |
 |---|---|---|---|
-| `scope_admin` 권한 타입 | 완료(`internal/domain/permission/matrix.go`) | `domain_admin`, `project_admin` 프리셋의 역할이 보유 | BAI-2521 |
-| 관리자 판단 규칙 | 완료(`internal/KNOWLEDGE.md`) | scope 에 직접 부여된 역할의 `scope_admin` 으로 판단 | BAI-2521 |
-| entity 만의 목록과 owner 있는 field | 완료(`entityTypes()`, `PermissionTypes()`) | `entityTypes` 응답이 entity 종류만 포함, owner 있는 field 는 타입 없음 | BAI-2521 |
-| dangling field 의 판단 | `audit_log`, `transition_history`, 지표가 READ 권한 타입(`internal/domain/permission/matrix.go`) | 권한 타입 목록에 없고, 상위 entity 의 READ(노드 로그는 superadmin, monitor)로 조회됨 | (이슈 미정) |
-| ADMIN 없는 시스템 역할 | 완료(`internal/store/api/login/authenticate.go`) | `users.role` 에 `admin` 이 없고 API 가 deprecated 로 표기 | BAI-2521 |
+| `scope_admin` 권한 타입 | 아직 없음(`internal/domain/permission/matrix.go`) | `domain_admin`, `project_admin` 프리셋의 역할이 보유 | BAI-2521 |
+| 관리자 판단 규칙 | 아직 없음(`internal/KNOWLEDGE.md`) | scope 에 직접 부여된 역할의 `scope_admin` 으로 판단 | BAI-2521 |
+| entity 만의 목록과 owner 있는 field | 아직 없음(`entityTypes()`, `PermissionTypes()`) | `entityTypes` 응답이 entity 종류만 포함, owner 있는 field 는 타입 없음 | BAI-2521 |
+| dangling field 의 판단 | 아직 없음(`internal/domain/permission/matrix.go`) | 권한 타입 목록에 없고, 상위 entity 의 READ(노드 로그는 superadmin, monitor)로 조회됨 | (이슈 미정) |
+| ADMIN 없는 시스템 역할 | 아직 없음(`internal/store/api/login/authenticate.go`) | `users.role` 에 `admin` 이 없고 API 가 deprecated 로 표기 | BAI-2521 |
 
 ## 목표가 아닌 것
 

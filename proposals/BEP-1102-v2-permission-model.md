@@ -15,11 +15,11 @@ The v2 permission types represent a scope administrator as `scope_admin`, fields
 
 | Goal | Current | Done when | Related issue |
 |---|---|---|---|
-| `scope_admin` permission type | Done (`internal/domain/permission/matrix.go`) | A role from the `domain_admin` or `project_admin` preset holds it | BAI-2521 |
-| Administrator decision rule | Done (`internal/KNOWLEDGE.md`) | Decided by `scope_admin` of a role granted directly in the scope | BAI-2521 |
-| Entity-only list and fields with an owner | Done (`entityTypes()`, `PermissionTypes()`) | The `entityTypes` response holds entity types only, and a field with an owner has no type | BAI-2521 |
-| Decision of dangling fields | `audit_log`, `transition_history` and metrics are READ permission types (`internal/domain/permission/matrix.go`) | Absent from the permission type list and read with READ on the parent entity (node logs: superadmin, monitor) | (no issue yet) |
-| System roles without ADMIN | Done (`internal/store/api/login/authenticate.go`) | `users.role` has no `admin` and the API marks it deprecated | BAI-2521 |
+| `scope_admin` permission type | Does not exist yet (`internal/domain/permission/matrix.go`) | A role from the `domain_admin` or `project_admin` preset holds it | BAI-2521 |
+| Administrator decision rule | Does not exist yet (`internal/KNOWLEDGE.md`) | Decided by `scope_admin` of a role granted directly in the scope | BAI-2521 |
+| Entity-only list and fields with an owner | Does not exist yet (`entityTypes()`, `PermissionTypes()`) | The `entityTypes` response holds entity types only, and a field with an owner has no type | BAI-2521 |
+| Decision of dangling fields | Does not exist yet (`internal/domain/permission/matrix.go`) | Absent from the permission type list and read with READ on the parent entity (node logs: superadmin, monitor) | (no issue yet) |
+| System roles without ADMIN | Does not exist yet (`internal/store/api/login/authenticate.go`) | `users.role` has no `admin` and the API marks it deprecated | BAI-2521 |
 
 ## Non-goals
 

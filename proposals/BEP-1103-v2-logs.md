@@ -25,7 +25,7 @@ Users query the logs of the sessions and nodes they can see by scope, and read t
 
 - A log query API for server components (manager, worker, api): seen in operations tools.
 - Log collection on bare-metal nodes: a later BEP.
-- Mapping between Kubernetes nodes and agents: a follow-up BEP. This BEP follows the current mapping.
+- How Kubernetes nodes map to agents: a follow-up BEP. The current mapping goes to the Node label.
 - Background task logs of main (`/_/logs`)
 - Log-based alerts and views
 - Retention values of the log store: the store's operations documents.
@@ -70,7 +70,7 @@ The log store is a BEP-1097 data source (signal `log`), a data source is selecte
 |---|---|
 | First plugin | `victorialogs`. The Collector sends over OTLP, and queries are converted to LogsQL |
 | Remote sites, remote clusters | The site's Collector sends to the data source of its node |
-| Without a data source | Only the session scope is queried. The api records a request row and waits a set time until the worker with the lease receives the logs through `pods/log` (BEP-1099). Other scopes return 503 |
+| Without a data source | Only the session scope is queried. The api records a request row and waits a set time until the worker with the lease receives the logs through `pods/log` (BEP-1099). Other scopes return 503. The response has the same shape as with a data source: stream and cursor have no value, and time is filled from `timestamps` of `pods/log` |
 | Store errors | No store and store failure are told apart with the same errors as metric queries (503, 502) |
 | Earlier logs | `kernels.container_log` of a migrated session is returned as the session query result when the store has no lines |
 
@@ -82,7 +82,7 @@ Rejected: query running sessions through the Kubernetes API even with a store. O
 
 ![Log collection on a node](BEP-1103/collect.svg)
 
-The node's OpenTelemetry Collector that gathers metrics (BEP-1097) runs a separate log pipeline and sends to the log store. Labels are the same `backendai_<kind>_id` as metrics; the Collector sets them only from Pod labels and stores them as stream fields. The Job and Pod of a kernel that ended by itself are deleted after a grace period, a kernel with a terminate request is deleted at once, and the Collector sends the lines read up to then.
+The node's OpenTelemetry Collector that gathers metrics (BEP-1097) runs a separate log pipeline and sends to the log store. Labels are the same `backendai_<kind>_id` as metrics; the Collector sets them from Pod labels, and the agent id from the BEP-1097 Node label `backend.ai/agent-id`, and stores them as stream fields. The Job and Pod of a kernel that ended by itself are deleted after a grace period, a kernel with a terminate request is deleted at once, and the Collector sends the lines read up to then.
 
 | Item | Rule |
 |---|---|
