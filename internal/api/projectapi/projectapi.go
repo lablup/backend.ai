@@ -9,6 +9,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/export"
 	"github.com/lablup/backend.ai/internal/domain/project"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
@@ -26,6 +27,10 @@ type Ops interface {
 	capability.ScopedOffsetSearcher[project.Scope, project.SearchInput, project.Project]
 	capability.ParentLister[project.Scope, project.SearchInput, project.Project]
 	capability.GlobalCursorSearcher[project.CursorInput, project.CursorPage]
+	capability.GlobalExporter[project.ExportInput, project.Project]
+	capability.ScopedExporter[project.Scope, project.ExportInput, project.Project]
+	// MyExport streams the projects the acting user is in that the search of in matches to sink.
+	MyExport(ctx context.Context, in project.ExportInput, sink export.Sink[project.Project]) error
 	capability.GlobalAggregator[project.AggregateInput]
 	// PartialBulkCreate creates each item; a failed item is in Failed with its index.
 	PartialBulkCreate(ctx context.Context, items []project.CreateInput) (query.Partial[int, project.Project], error)

@@ -20,6 +20,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	"github.com/lablup/backend.ai/internal/store/api/audit"
 	auditlogstore "github.com/lablup/backend.ai/internal/store/api/auditlog"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search"
@@ -80,6 +81,7 @@ func newEnv(t *testing.T, settle time.Duration) *env {
 		Pools:     db.NewPools(pool, nil, nil, ""),
 		Gate:      rbacstore.NewGate(grant, singletons),
 		Positions: writepos.New(),
+		Audit:     audit.New(),
 		Options:   auditlogstore.Options{Settle: settle},
 	})
 	if err != nil {

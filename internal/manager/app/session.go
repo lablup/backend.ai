@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/lablup/backend.ai/internal/api/exportapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	sessionsrest "github.com/lablup/backend.ai/internal/api/rest/sessions"
 	"github.com/lablup/backend.ai/internal/api/sessionapi"
@@ -28,6 +29,7 @@ type sessionSlot struct {
 
 	agents       capability.Getter[entity.AgentID, agent.Agent]
 	idleCheckers sessionapi.SessionCheckLister
+	export       *exportapi.Exporter
 }
 
 func (s *sessionSlot) build(d storeDeps) error {
@@ -55,14 +57,14 @@ func (s *sessionSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
-	s.agents, s.idleCheckers = agents.store, checkers.store
+	s.agents, s.idleCheckers, s.export = agents.store, checkers.store, d.export
 	s.store = store
 	s.ops = sessiontemplateapi.WithTemplates(store, templates.store)
 	return nil
 }
 
 func (s *sessionSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
-	sessionsrest.Mount(mux, baseURL, sessionsrest.Stores{Sessions: s.ops, IdleCheckers: s.idleCheckers}, v)
+	sessionsrest.Mount(mux, baseURL, sessionsrest.Stores{Sessions: s.ops, IdleCheckers: s.idleCheckers, Export: s.export}, v)
 }
 
 func (s *sessionSlot) connect(r *resolver.Resolver) error {

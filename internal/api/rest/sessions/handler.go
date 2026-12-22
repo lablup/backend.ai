@@ -6,6 +6,7 @@ import (
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
+	"github.com/lablup/backend.ai/internal/api/exportapi"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/api/rest/sessions/gen"
@@ -21,19 +22,22 @@ import (
 type Handler struct {
 	ops    sessionapi.Ops
 	checks sessionapi.SessionCheckLister
+	export *exportapi.Exporter
 }
 
 // Stores are the stores the handler reads: the sessions and the idle checks of a session.
 type Stores struct {
 	Sessions     sessionapi.Ops
 	IdleCheckers sessionapi.SessionCheckLister
+	// Export holds the limits of the CSV exports.
+	Export *exportapi.Exporter
 }
 
 // Mount registers the routes of the tag on mux below baseURL. The strict server checks the
 // request body with v before a handler runs. It is the line the routes of the manager app
 // add for the tag.
 func Mount(mux *http.ServeMux, baseURL string, st Stores, v *validate.Validator) {
-	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: st.Sessions, checks: st.IdleCheckers}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
+	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: st.Sessions, checks: st.IdleCheckers, export: st.Export}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  problem.RequestError,
 		ResponseErrorHandlerFunc: problem.ResponseError,
 	})

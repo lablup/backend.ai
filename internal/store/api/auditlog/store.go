@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/auditlog"
+	"github.com/lablup/backend.ai/internal/store/api/audit"
 	"github.com/lablup/backend.ai/internal/store/api/auditlog/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
@@ -31,7 +32,9 @@ type Deps struct {
 	Pools     *db.Pools
 	Gate      *rbacstore.Gate
 	Positions *writepos.Recorder
-	Options   Options
+	// Audit records the entry of a successful export. A search records none.
+	Audit   audit.Recorder
+	Options Options
 }
 
 // Store runs the reads of audit_logs. Build it with New.
@@ -51,6 +54,8 @@ func New(d Deps) (*Store, error) {
 		return nil, errors.New("audit log store: Gate is required")
 	case d.Positions == nil:
 		return nil, errors.New("audit log store: Positions is required")
+	case d.Audit == nil:
+		return nil, errors.New("audit log store: Audit is required")
 	case d.Options.Settle < 0:
 		return nil, fmt.Errorf("audit log store: settle window must not be negative: %s", d.Options.Settle)
 	}
@@ -69,8 +74,8 @@ func New(d Deps) (*Store, error) {
 		return nil, err
 	}
 	return &Store{
-		// A read records no audit entry, so the env has no recorder.
-		env:      pipeline.Env{Pools: d.Pools, Gate: d.Gate, Positions: d.Positions},
+		// A search records no audit entry: the recorder is for an export.
+		env:      pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions},
 		q:        sqlgen.New(),
 		spec:     spec,
 		searcher: search.New(spec, recordScanner{}),

@@ -268,6 +268,7 @@ linters:
             - "!${base-path}/internal/domain/errcode/**"
             - "!${base-path}/internal/domain/rbac/**"
             - "!${base-path}/internal/domain/lifecycle/**"
+            - "!${base-path}/internal/domain/export/**"
             - "!$test"
           allow:
             - github.com/lablup/backend.ai/internal/domain/entity$
@@ -287,9 +288,10 @@ linters:
             - github.com/lablup/backend.ai/internal/domain/entityext$
             - github.com/lablup/backend.ai/internal/domain/entityext/
             - github.com/lablup/backend.ai/internal/domain/resourceopts$
+            - github.com/lablup/backend.ai/internal/domain/export$
           deny:
             - pkg: github.com/lablup/backend.ai/internal/domain
-              desc: an entity package imports only entity, query, patch, errcode, rbac, lifecycle, worker, entityext and resourceopts of domain
+              desc: an entity package imports only entity, query, patch, errcode, rbac, lifecycle, worker, entityext, resourceopts and export of domain
         api:
           list-mode: lax
           files:
@@ -344,6 +346,7 @@ linters:
             - github.com/lablup/backend.ai/internal/domain/errcode$
             - github.com/lablup/backend.ai/internal/domain/rbac$
             - github.com/lablup/backend.ai/internal/domain/lifecycle$
+            - github.com/lablup/backend.ai/internal/domain/export$
             - github.com/lablup/backend.ai/internal/domain/requestctx$
             # entityext is the entity-agnostic part of BEP-1096: search.SettingsContains takes its
             # query keys and Settings. secret is the stored form of a secret that secretcol

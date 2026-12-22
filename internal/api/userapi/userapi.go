@@ -25,6 +25,8 @@ type Ops interface {
 	capability.ScopedOffsetSearcher[user.Scope, user.SearchInput, user.User]
 	capability.ParentLister[user.Scope, user.SearchInput, user.User]
 	capability.GlobalCursorSearcher[user.CursorInput, user.CursorPage]
+	capability.GlobalExporter[user.ExportInput, user.User]
+	capability.ScopedExporter[user.Scope, user.ExportInput, user.User]
 	capability.GlobalAggregator[user.AggregateInput]
 	// PartialBulkCreate creates each item; a failed item is in Failed with its index.
 	PartialBulkCreate(ctx context.Context, items []user.CreateInput) (query.Partial[int, user.User], error)

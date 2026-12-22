@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/lablup/backend.ai/internal/api/exportapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/middleware"
 	"github.com/lablup/backend.ai/internal/domain/registryclient"
@@ -74,6 +75,14 @@ type Options struct {
 	// https://api.example.com: scheme and host with no path. The addresses an administrator
 	// registers at an IdP are made from it. Empty means a login method instance shows none.
 	PublicURL string
+	// ExportMaxRows is the number of rows a CSV export with no limit may match; an export that
+	// matches more is rejected with 400 before it sends a row. Zero means exportapi.DefaultMaxRows.
+	ExportMaxRows int
+	// ExportMaxConcurrent is the number of CSV exports that run at once; the next one answers 429.
+	// Zero means exportapi.DefaultMaxConcurrent.
+	ExportMaxConcurrent int
+	// ExportMaxDuration is the time one CSV export may take. Zero means exportapi.DefaultMaxDuration.
+	ExportMaxDuration time.Duration
 }
 
 // Completed is the validated form of Options. Build it with Options.Complete.
@@ -92,6 +101,7 @@ type Completed struct {
 	metrics           metricpresetservice.MetricStore
 	storageProxies    *vfolderservice.Registry
 	publicURL         string
+	export            *exportapi.Exporter
 	// webOrigins and webDefault are the addresses a login returns to.
 	webOrigins []string
 	webDefault string
@@ -162,6 +172,10 @@ func (o Options) Complete() (Completed, error) {
 	if err != nil {
 		return Completed{}, err
 	}
+	exporter, err := exportapi.New(exportapi.Options{MaxRows: o.ExportMaxRows, MaxConcurrent: o.ExportMaxConcurrent, MaxDuration: o.ExportMaxDuration})
+	if err != nil {
+		return Completed{}, err
+	}
 	secrets, err := o.SecretEncryption.Pool()
 	if err != nil {
 		return Completed{}, err
@@ -181,6 +195,7 @@ func (o Options) Complete() (Completed, error) {
 		metrics:           metrics,
 		storageProxies:    proxies,
 		publicURL:         publicURL,
+		export:            exporter,
 		webOrigins:        webOrigins(publicURL, o.TrustedOrigins),
 		webDefault:        webDefault(o.TrustedOrigins),
 	}, nil
@@ -245,6 +260,8 @@ type Server struct {
 	storageProxies *vfolderservice.Registry
 	// publicURL is the public address of the API server, empty when not configured.
 	publicURL string
+	// export holds the limits of the CSV exports.
+	export *exportapi.Exporter
 	// webOrigins and webDefault are the addresses a login returns to.
 	webOrigins []string
 	webDefault string
@@ -280,6 +297,7 @@ func New(ctx context.Context, c Completed) (*Server, error) {
 		registry:          containerregistryservice.New(containerregistryservice.Options{}),
 		storageProxies:    c.storageProxies,
 		publicURL:         c.publicURL,
+		export:            c.export,
 		webOrigins:        c.webOrigins,
 		webDefault:        c.webDefault,
 		http:              &http.Server{ReadHeaderTimeout: c.readHeaderTimeout},
@@ -339,6 +357,7 @@ func (s *Server) Start(ctx context.Context) error {
 		storageProxies: s.storageProxies,
 		registry:       s.registry,
 		publicURL:      s.publicURL,
+		export:         s.export,
 		webOrigins:     s.webOrigins,
 		webDefault:     s.webDefault,
 	})

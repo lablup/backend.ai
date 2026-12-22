@@ -19,4 +19,4 @@
 
 - `audit_logs.status` is `success` (`Succeeded`), `denied` (`Refused`) or `error` (`Failed`), the `OperationStatus` of the Python manager. `triggered_by` is the requester and `acted_as` the user the request runs as (`Entry.Requester`, `Entry.ActedAs`).
 - `description` is `Success`, or the error code and message of an errcode error, or the Go type of any other error, which can carry SQL. The row of a field row ends with ` (<field type>:<id>)`.
-- A read records no row.
+- A read records no row. The exception is an export (`pipeline.ReadStream`): each successful export records one entry after its last flush, in a write transaction of its own.

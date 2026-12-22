@@ -1,0 +1,7 @@
+ExportEncoding:
+  default: utf-8
+  description: 'Added in 27.01.0. The encoding of the CSV of an export: `utf-8`, or `utf-8-bom`, UTF-8 with the byte order mark a spreadsheet application reads as the sign of UTF-8.'
+  enum:
+  - utf-8
+  - utf-8-bom
+  type: string

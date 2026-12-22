@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/lablup/backend.ai/internal/api/exportapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	usersrest "github.com/lablup/backend.ai/internal/api/rest/users"
 	"github.com/lablup/backend.ai/internal/api/validate"
@@ -19,6 +20,7 @@ type userSlot struct {
 	store *userstore.Store
 	// storage reads the storage group assignments the response of the REST tag lists.
 	storage *storageGroupSlot
+	export  *exportapi.Exporter
 }
 
 func (s *userSlot) build(d storeDeps) error {
@@ -40,12 +42,12 @@ func (s *userSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
-	s.store = st
+	s.store, s.export = st, d.export
 	return nil
 }
 
 func (s *userSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
-	usersrest.Mount(mux, baseURL, usersrest.Stores{Ops: s.store, Storage: s.storage.store}, v)
+	usersrest.Mount(mux, baseURL, usersrest.Stores{Ops: s.store, Storage: s.storage.store, Export: s.export}, v)
 }
 
 func (s *userSlot) connect(r *resolver.Resolver) error {

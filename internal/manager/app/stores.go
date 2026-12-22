@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/lablup/backend.ai/internal/api/exportapi"
 	"github.com/lablup/backend.ai/internal/api/middleware"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
@@ -76,6 +77,8 @@ type storeDeps struct {
 	storageProxies *vfolderservice.Registry
 	// publicURL is the public address of the API server, empty when not configured.
 	publicURL string
+	// export holds the limits of the CSV exports, shared by every tag that exports.
+	export *exportapi.Exporter
 	// webOrigins are the origins of the WebUI a login may return to, and webDefault is the address
 	// it returns to when the request names none (empty is `/`).
 	webOrigins []string

@@ -11,7 +11,7 @@
 | `api/schema.graphql`, `api/openapi.yaml` | The merged schema files, generated from the new sources only (no legacy). Do not edit them |
 | `api/legacy/graphql/v2-schema.graphql`, `api/legacy/rest/openapi.json` | The snapshots. Do not edit them: they are the baseline of `apischema compat` |
 | `api/legacy/graphql/v2/common.graphqls`, `service_catalog.graphqls` | What no new entity replaces: `@oneOf`, the secrets and presigned URL operations, `backgroundTaskEvents`, the service catalog and the federation stubs |
-| `api/legacy/rest/v2/{root,export,secrets,service-catalogs}.yaml` | The `/v2` paths no new entity replaces |
+| `api/legacy/rest/v2/{root,export,secrets,service-catalogs}.yaml` | The `/v2` paths no new entity replaces. The `/v2/export/*/csv` paths of `export.yaml` are replaced by `POST /v2/<tag>/export`, `/scoped/export` and `/my/export` of `sessions`, `users`, `projects` and `audit-logs` (`ExportEncoding` is shared in `components/`) |
 
 `api/legacy/appproxy/` and `api/legacy/graphql/{schema,supergraph,v2-public-schema}.graphql` are not split.
 

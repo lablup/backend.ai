@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"time"
 
@@ -41,6 +42,60 @@ func (e AuditLogActionKind) Valid() bool {
 	case Scope:
 		return true
 	case SingleEntity:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AuditLogExportField.
+const (
+	AuditLogExportFieldActedAs     AuditLogExportField = "acted_as"
+	AuditLogExportFieldActionId    AuditLogExportField = "action_id"
+	AuditLogExportFieldActionKind  AuditLogExportField = "action_kind"
+	AuditLogExportFieldActionName  AuditLogExportField = "action_name"
+	AuditLogExportFieldCreatedAt   AuditLogExportField = "created_at"
+	AuditLogExportFieldDescription AuditLogExportField = "description"
+	AuditLogExportFieldDurationMs  AuditLogExportField = "duration_ms"
+	AuditLogExportFieldEntityId    AuditLogExportField = "entity_id"
+	AuditLogExportFieldEntityType  AuditLogExportField = "entity_type"
+	AuditLogExportFieldId          AuditLogExportField = "id"
+	AuditLogExportFieldOperation   AuditLogExportField = "operation"
+	AuditLogExportFieldRequestId   AuditLogExportField = "request_id"
+	AuditLogExportFieldStatus      AuditLogExportField = "status"
+	AuditLogExportFieldTriggeredBy AuditLogExportField = "triggered_by"
+)
+
+// Valid indicates whether the value is a known member of the AuditLogExportField enum.
+func (e AuditLogExportField) Valid() bool {
+	switch e {
+	case AuditLogExportFieldActedAs:
+		return true
+	case AuditLogExportFieldActionId:
+		return true
+	case AuditLogExportFieldActionKind:
+		return true
+	case AuditLogExportFieldActionName:
+		return true
+	case AuditLogExportFieldCreatedAt:
+		return true
+	case AuditLogExportFieldDescription:
+		return true
+	case AuditLogExportFieldDurationMs:
+		return true
+	case AuditLogExportFieldEntityId:
+		return true
+	case AuditLogExportFieldEntityType:
+		return true
+	case AuditLogExportFieldId:
+		return true
+	case AuditLogExportFieldOperation:
+		return true
+	case AuditLogExportFieldRequestId:
+		return true
+	case AuditLogExportFieldStatus:
+		return true
+	case AuditLogExportFieldTriggeredBy:
 		return true
 	default:
 		return false
@@ -95,6 +150,24 @@ func (e AuditLogStatus) Valid() bool {
 	case Error:
 		return true
 	case Success:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportEncoding.
+const (
+	Utf8    ExportEncoding = "utf-8"
+	Utf8Bom ExportEncoding = "utf-8-bom"
+)
+
+// Valid indicates whether the value is a known member of the ExportEncoding enum.
+func (e ExportEncoding) Valid() bool {
+	switch e {
+	case Utf8:
+		return true
+	case Utf8Bom:
 		return true
 	default:
 		return false
@@ -197,6 +270,21 @@ type AdminAuditLogFilter struct {
 	//
 	// Provides UUID matching with equals/not_equals and in/not_in operations.
 	TriggeredBy *UUIDFilter `json:"triggered_by,omitempty"`
+}
+
+// AdminExportAuditLogsInput Added in 27.01.0. The filter of the search of audit logs to export, the columns of the CSV and the limit.
+type AdminExportAuditLogsInput struct {
+	// Encoding Added in 27.01.0. The encoding of the CSV of an export: `utf-8`, or `utf-8-bom`, UTF-8 with the byte order mark a spreadsheet application reads as the sign of UTF-8.
+	Encoding *ExportEncoding `json:"encoding,omitempty"`
+
+	// Fields Added in 27.01.0. The columns of the CSV, in the order of the header. At least one and at most 14; a column once.
+	Fields []AuditLogExportField `json:"fields" validate:"required,min=1,max=14,unique"`
+
+	// Filter Filter for the top-level audit log search: the fields of AuditLogFilter and AND, OR, NOT.
+	Filter *AdminAuditLogFilter `json:"filter,omitempty"`
+
+	// Limit Added in 27.01.0. Cut the output to this many rows. Without it, a search that matches more rows than the export cap of the server is rejected with 400 before any row is sent.
+	Limit *int `json:"limit,omitempty" validate:"omitnil,min=1"`
 }
 
 // AdminSearchAuditLogsCursorInput The filter and the page of the cursor search of audit logs. The order is fixed to created_at descending.
@@ -363,6 +451,9 @@ type AuditLogEntityTargetInput struct {
 	// Type Entity type.
 	Type string `json:"type" validate:"min=1"`
 }
+
+// AuditLogExportField Added in 27.01.0. A column of the CSV export of audit logs.
+type AuditLogExportField string
 
 // AuditLogFilter Filter on the fields of an audit log. The conditions that are set apply together.
 type AuditLogFilter struct {
@@ -540,6 +631,9 @@ type EnumGroup struct {
 	IncludeEmpty *bool `json:"include_empty,omitempty"`
 }
 
+// ExportEncoding Added in 27.01.0. The encoding of the CSV of an export: `utf-8`, or `utf-8-bom`, UTF-8 with the byte order mark a spreadsheet application reads as the sign of UTF-8.
+type ExportEncoding string
+
 // FieldError An input field that broke a rule.
 type FieldError struct {
 	// Field The path of the field in the request body. Keys are the JSON names; a list element is `[index]`, for example `parts[0].label`.
@@ -666,6 +760,24 @@ type ScopedAuditLogFilter struct {
 	//
 	// Provides UUID matching with equals/not_equals and in/not_in operations.
 	TriggeredBy *UUIDFilter `json:"triggered_by,omitempty"`
+}
+
+// ScopedExportAuditLogsInput Added in 27.01.0. The target, the filter of the search of audit logs to export, the columns of the CSV and the limit.
+type ScopedExportAuditLogsInput struct {
+	// Encoding Added in 27.01.0. The encoding of the CSV of an export: `utf-8`, or `utf-8-bom`, UTF-8 with the byte order mark a spreadsheet application reads as the sign of UTF-8.
+	Encoding *ExportEncoding `json:"encoding,omitempty"`
+
+	// Fields Added in 27.01.0. The columns of the CSV, in the order of the header. At least one and at most 14; a column once.
+	Fields []AuditLogExportField `json:"fields" validate:"required,min=1,max=14,unique"`
+
+	// Filter Filter for the scoped audit log search: the fields of AuditLogFilter and AND, OR, NOT.
+	Filter *ScopedAuditLogFilter `json:"filter,omitempty"`
+
+	// Limit Added in 27.01.0. Cut the output to this many rows. Without it, a search that matches more rows than the export cap of the server is rejected with 400 before any row is sent.
+	Limit *int `json:"limit,omitempty" validate:"omitnil,min=1"`
+
+	// Target The target of the scoped audit log search: exactly one of an entity or a user who made the requests.
+	Target AuditLogTargetInput `json:"target" validate:"required"`
 }
 
 // ScopedSearchAuditLogsCursorInput The filter and the page of the cursor search of audit logs. The order is fixed to created_at descending.
@@ -797,6 +909,12 @@ type UUIDGroup struct {
 // AdminAggregateAuditLogsJSONRequestBody defines body for AdminAggregateAuditLogs for application/json ContentType.
 type AdminAggregateAuditLogsJSONRequestBody = AdminAggregateAuditLogsInput
 
+// AdminExportAuditLogsJSONRequestBody defines body for AdminExportAuditLogs for application/json ContentType.
+type AdminExportAuditLogsJSONRequestBody = AdminExportAuditLogsInput
+
+// ScopedExportAuditLogsJSONRequestBody defines body for ScopedExportAuditLogs for application/json ContentType.
+type ScopedExportAuditLogsJSONRequestBody = ScopedExportAuditLogsInput
+
 // ScopedSearchAuditLogsJSONRequestBody defines body for ScopedSearchAuditLogs for application/json ContentType.
 type ScopedSearchAuditLogsJSONRequestBody = ScopedSearchAuditLogsInput
 
@@ -817,6 +935,12 @@ type ServerInterface interface {
 	// AdminAggregateAuditLogs Aggregate audit logs in total and by group (a superadmin, a monitor, or a role with the global read of audit logs). The filter is required and has to hold a condition on createdAt, or the request is a bad request.
 	// (POST /v2/audit-logs/aggregate)
 	AdminAggregateAuditLogs(w http.ResponseWriter, r *http.Request)
+	// AdminExportAuditLogs Added in 27.01.0. Export the records of the search as CSV, newest first (a superadmin, a monitor or a role with the global read of the records). The client address and the scopes of a record are not columns.
+	// (POST /v2/audit-logs/export)
+	AdminExportAuditLogs(w http.ResponseWriter, r *http.Request)
+	// ScopedExportAuditLogs Added in 27.01.0. Export the records of one target as CSV, newest first (the caller needs the read permission of the target, or the global read of the records). The client address and the scopes of a record are not columns.
+	// (POST /v2/audit-logs/scoped/export)
+	ScopedExportAuditLogs(w http.ResponseWriter, r *http.Request)
 	// ScopedSearchAuditLogs Search the audit logs of a target. The order is fixed to the creation time, newest first. A target that does not exist and one the caller cannot read answer the same bad request, and the records of a purged target are read with the global read only. With no limit the page has 10 rows.
 	// (POST /v2/audit-logs/scoped/search)
 	ScopedSearchAuditLogs(w http.ResponseWriter, r *http.Request)
@@ -848,6 +972,34 @@ func (siw *ServerInterfaceWrapper) AdminAggregateAuditLogs(w http.ResponseWriter
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AdminAggregateAuditLogs(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminExportAuditLogs operation middleware
+func (siw *ServerInterfaceWrapper) AdminExportAuditLogs(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminExportAuditLogs(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScopedExportAuditLogs operation middleware
+func (siw *ServerInterfaceWrapper) ScopedExportAuditLogs(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScopedExportAuditLogs(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1061,6 +1213,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/audit-logs/{audit_log_id}/scopes/search", wrapper.SearchAuditLogScopes)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/audit-logs/aggregate", wrapper.AdminAggregateAuditLogs)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/audit-logs/export", wrapper.AdminExportAuditLogs)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/audit-logs/scoped/export", wrapper.ScopedExportAuditLogs)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/audit-logs/scoped/search", wrapper.ScopedSearchAuditLogs)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/audit-logs/scoped/search/cursor", wrapper.ScopedSearchAuditLogsCursor)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/audit-logs/search", wrapper.AdminSearchAuditLogs)
@@ -1115,6 +1269,174 @@ func (response AdminAggregateAuditLogs403ApplicationProblemPlusJSONResponse) Vis
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminExportAuditLogsRequestObject struct {
+	Body *AdminExportAuditLogsJSONRequestBody
+}
+
+type AdminExportAuditLogsResponseObject interface {
+	VisitAdminExportAuditLogsResponse(w http.ResponseWriter) error
+}
+
+type AdminExportAuditLogs200TextcsvResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response AdminExportAuditLogs200TextcsvResponse) VisitAdminExportAuditLogsResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/csv")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type AdminExportAuditLogs400ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminExportAuditLogs400ApplicationProblemPlusJSONResponse) VisitAdminExportAuditLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminExportAuditLogs403ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminExportAuditLogs403ApplicationProblemPlusJSONResponse) VisitAdminExportAuditLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminExportAuditLogs429ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminExportAuditLogs429ApplicationProblemPlusJSONResponse) VisitAdminExportAuditLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminExportAuditLogs503ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminExportAuditLogs503ApplicationProblemPlusJSONResponse) VisitAdminExportAuditLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedExportAuditLogsRequestObject struct {
+	Body *ScopedExportAuditLogsJSONRequestBody
+}
+
+type ScopedExportAuditLogsResponseObject interface {
+	VisitScopedExportAuditLogsResponse(w http.ResponseWriter) error
+}
+
+type ScopedExportAuditLogs200TextcsvResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response ScopedExportAuditLogs200TextcsvResponse) VisitScopedExportAuditLogsResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/csv")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ScopedExportAuditLogs400ApplicationProblemPlusJSONResponse Problem
+
+func (response ScopedExportAuditLogs400ApplicationProblemPlusJSONResponse) VisitScopedExportAuditLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedExportAuditLogs403ApplicationProblemPlusJSONResponse Problem
+
+func (response ScopedExportAuditLogs403ApplicationProblemPlusJSONResponse) VisitScopedExportAuditLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedExportAuditLogs429ApplicationProblemPlusJSONResponse Problem
+
+func (response ScopedExportAuditLogs429ApplicationProblemPlusJSONResponse) VisitScopedExportAuditLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedExportAuditLogs503ApplicationProblemPlusJSONResponse Problem
+
+func (response ScopedExportAuditLogs503ApplicationProblemPlusJSONResponse) VisitScopedExportAuditLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1389,6 +1711,12 @@ type StrictServerInterface interface {
 	// AdminAggregateAuditLogs Aggregate audit logs in total and by group (a superadmin, a monitor, or a role with the global read of audit logs). The filter is required and has to hold a condition on createdAt, or the request is a bad request.
 	// (POST /v2/audit-logs/aggregate)
 	AdminAggregateAuditLogs(ctx context.Context, request AdminAggregateAuditLogsRequestObject) (AdminAggregateAuditLogsResponseObject, error)
+	// AdminExportAuditLogs Added in 27.01.0. Export the records of the search as CSV, newest first (a superadmin, a monitor or a role with the global read of the records). The client address and the scopes of a record are not columns.
+	// (POST /v2/audit-logs/export)
+	AdminExportAuditLogs(ctx context.Context, request AdminExportAuditLogsRequestObject) (AdminExportAuditLogsResponseObject, error)
+	// ScopedExportAuditLogs Added in 27.01.0. Export the records of one target as CSV, newest first (the caller needs the read permission of the target, or the global read of the records). The client address and the scopes of a record are not columns.
+	// (POST /v2/audit-logs/scoped/export)
+	ScopedExportAuditLogs(ctx context.Context, request ScopedExportAuditLogsRequestObject) (ScopedExportAuditLogsResponseObject, error)
 	// ScopedSearchAuditLogs Search the audit logs of a target. The order is fixed to the creation time, newest first. A target that does not exist and one the caller cannot read answer the same bad request, and the records of a purged target are read with the global read only. With no limit the page has 10 rows.
 	// (POST /v2/audit-logs/scoped/search)
 	ScopedSearchAuditLogs(ctx context.Context, request ScopedSearchAuditLogsRequestObject) (ScopedSearchAuditLogsResponseObject, error)
@@ -1472,6 +1800,68 @@ func (sh *strictHandler) AdminAggregateAuditLogs(w http.ResponseWriter, r *http.
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AdminAggregateAuditLogsResponseObject); ok {
 		if err := validResponse.VisitAdminAggregateAuditLogsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminExportAuditLogs operation middleware
+func (sh *strictHandler) AdminExportAuditLogs(w http.ResponseWriter, r *http.Request) {
+	var request AdminExportAuditLogsRequestObject
+
+	var body AdminExportAuditLogsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AdminExportAuditLogs(ctx, request.(AdminExportAuditLogsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminExportAuditLogs")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminExportAuditLogsResponseObject); ok {
+		if err := validResponse.VisitAdminExportAuditLogsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScopedExportAuditLogs operation middleware
+func (sh *strictHandler) ScopedExportAuditLogs(w http.ResponseWriter, r *http.Request) {
+	var request ScopedExportAuditLogsRequestObject
+
+	var body ScopedExportAuditLogsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScopedExportAuditLogs(ctx, request.(ScopedExportAuditLogsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScopedExportAuditLogs")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScopedExportAuditLogsResponseObject); ok {
+		if err := validResponse.VisitScopedExportAuditLogsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

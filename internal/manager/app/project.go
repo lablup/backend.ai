@@ -51,7 +51,7 @@ func (s *projectSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Vali
 		// leaves out an entity the projects tag needs.
 		panic("mount the project tag: " + err.Error())
 	}
-	projectsrest.Mount(mux, baseURL, projectsrest.Stores{Ops: s.store, Storage: s.storage.store, Images: images.store}, v)
+	projectsrest.Mount(mux, baseURL, projectsrest.Stores{Ops: s.store, Storage: s.storage.store, Images: images.store, Export: s.deps.export}, v)
 }
 
 func (s *projectSlot) connect(r *resolver.Resolver) error {

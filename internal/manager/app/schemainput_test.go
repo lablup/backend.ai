@@ -21,6 +21,7 @@ import (
 	"github.com/vektah/gqlparser/v2/ast"
 	"go.yaml.in/yaml/v3"
 
+	"github.com/lablup/backend.ai/internal/api/exportapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
@@ -62,6 +63,9 @@ import (
 // with checktx.Err before the mark are skipped, and an accepted or rejected result is judged like
 // any other.
 
+// schemaInputExportSlots lets every request of the test run at once: the test sends them in parallel.
+const schemaInputExportSlots = 1 << 12
+
 const (
 	adminGQLPath = apiPrefix + "/admin/gql"
 	openAPIPath  = "../../../api/openapi.yaml"
@@ -98,6 +102,10 @@ func noDBHandler(t *testing.T) (*ast.Schema, http.Handler) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	exporter, err := exportapi.New(exportapi.Options{MaxConcurrent: schemaInputExportSlots})
+	if err != nil {
+		t.Fatal(err)
+	}
 	st, err := newStores(storeDeps{
 		pools:             db.NewPools(closed, nil, nil, ""),
 		gate:              rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}),
@@ -111,6 +119,7 @@ func noDBHandler(t *testing.T) (*ast.Schema, http.Handler) {
 		}{},
 		registry:       containerregistryservice.New(containerregistryservice.Options{}),
 		storageProxies: &vfolderservice.Registry{},
+		export:         exporter,
 	})
 	if err != nil {
 		t.Fatal(err)
