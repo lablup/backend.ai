@@ -84,6 +84,9 @@ type VFS struct {
 	// beforeDetach is called by a purge with the path of a directory it found, before it moves it.
 	// Tests set it.
 	beforeDetach func(path string)
+	// beforeSweepLock is called by a sweep with an expired upload, before it takes its lock. Tests
+	// set it.
+	beforeSweepLock func(upload string)
 	// warnMu guards warned.
 	warnMu sync.Mutex
 	// warned holds the vfolders the usage logged as too deep, by directory name.
@@ -519,8 +522,8 @@ func (v *VFS) copyFile(ctx context.Context, p pair, name string, info fs.FileInf
 	return nil
 }
 
-// PurgeFolder removes the vfolder, its user directories and what is left of its copies. A vfolder
-// that is gone is not an error. A path that is not `<kind>/<scope id>/<vfolder id>` of the vfolder
+// PurgeFolder removes the vfolder, its user directories, what is left of its copies and its uploads
+// in the staging directory. A vfolder that is gone is not an error. A path that is not `<kind>/<scope id>/<vfolder id>` of the vfolder
 // is refused, so no other directory of the volume is deleted. A link inside the vfolder is removed,
 // not followed.
 func (v *VFS) PurgeFolder(ctx context.Context, in Purge) error {
@@ -544,7 +547,8 @@ func (v *VFS) purge(ctx context.Context, folder string) error {
 			return err
 		}
 	}
-	return nil
+	// After the vfolder: once it is gone no upload of it can be created or published.
+	return v.purgeUploads(ctx, folder)
 }
 
 // partials lists the temporary copies of the vfolder.
@@ -696,19 +700,32 @@ func (v *VFS) RefreshUsage(ctx context.Context) error {
 	return nil
 }
 
-// refreshMainStaging makes the staging directory of the quota scopes of the layout of main, the
-// directories of the volume root named by a scope id in hex.
+// refreshMainStaging makes the staging directory of the quota scopes of the layout of main.
 func (v *VFS) refreshMainStaging() error {
-	entries, err := v.readDir(".")
+	scopes, err := v.mainScopes()
 	if err != nil {
 		return internalFailure("read the volume root", err)
 	}
-	for _, e := range entries {
-		if id, err := uuid.Parse(e.Name()); err == nil && e.IsDir() && strings.ReplaceAll(id.String(), "-", "") == e.Name() {
-			v.refreshStaging(e.Name())
-		}
+	for _, s := range scopes {
+		v.refreshStaging(s)
 	}
 	return nil
+}
+
+// mainScopes lists the quota scope directories of the layout of main, the directories of the
+// volume root named by a scope id in hex.
+func (v *VFS) mainScopes() ([]string, error) {
+	entries, err := v.readDir(".")
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, e := range entries {
+		if id, err := uuid.Parse(e.Name()); err == nil && e.IsDir() && strings.ReplaceAll(id.String(), "-", "") == e.Name() {
+			out = append(out, e.Name())
+		}
+	}
+	return out, nil
 }
 
 // refreshStaging makes the staging directory of a quota scope and logs a failure, which must not

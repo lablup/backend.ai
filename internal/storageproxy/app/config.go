@@ -102,6 +102,8 @@ type WorkerFile struct {
 	CleanupInterval   Duration `json:"cleanup_interval"`
 	Retention         Duration `json:"retention"`
 	ShutdownTimeout   Duration `json:"shutdown_timeout"`
+	// UploadRetention is how long an upload stays after it last got bytes. Zero means 24h.
+	UploadRetention Duration `json:"upload_retention"`
 }
 
 // File is the config file of the Storage Proxy.
@@ -290,6 +292,7 @@ func (f File) WorkerOptions() (WorkerOptions, error) {
 		CleanupInterval:   time.Duration(w.CleanupInterval),
 		Retention:         time.Duration(w.Retention),
 		ShutdownTimeout:   time.Duration(w.ShutdownTimeout),
+		UploadRetention:   time.Duration(w.UploadRetention),
 	}, nil
 }
 

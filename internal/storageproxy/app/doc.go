@@ -7,8 +7,8 @@
 //     file, or several files and directories as a zip), makes, renames and deletes the files of the
 //     vfolder a file token names (volume.Tree). Neither serves a path of the other.
 //   - MainWorker is `cmd/storage-proxy-worker`: the Storage Proxy worker with no listening port. For
-//     each volume a scanner routine lists the requests, a heartbeat routine writes the heartbeat file
-//     and a cleanup routine deletes the old files, and `Concurrency` runner routines run the requests
+//     each volume a scanner routine lists the requests, a heartbeat routine writes the heartbeat file,
+//     a cleanup routine deletes the old files and a sweep routine deletes the abandoned uploads, and `Concurrency` runner routines run the requests
 //     of the volume (internal/storageproxy/executor). Every volume has its own routines and its own
 //     runners, so a volume that hangs holds only them.
 //     The api has a routine for each volume that reads its heartbeat file, so a response never waits
