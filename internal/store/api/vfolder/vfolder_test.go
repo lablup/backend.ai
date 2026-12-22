@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/permission"
+	"github.com/lablup/backend.ai/internal/domain/project"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/vfolder"
@@ -535,4 +536,97 @@ func TestSessionOrdersAreServedByAnIndex(t *testing.T) {
 	pool := dbtest.New(t)
 	spec, orders := vfolderstore.SessionSpecOf(newStore(t, pool))
 	searchtest.CheckOrderIndexes(t, pool, spec, orders)
+}
+
+func TestReadFillsTheOwnerEmailAndTheOwnerProjectName(t *testing.T) {
+	pool := dbtest.New(t)
+	w := newWorld(t, pool)
+	s := newStore(t, pool)
+	_, vol := w.addGroup(t)
+	owner := w.addUser(t)
+	ownerID := owner.UUID()
+	var email, projectName string
+	if err := pool.QueryRow(t.Context(), `SELECT email FROM users WHERE id = $1`, ownerID).Scan(&email); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(t.Context(), `SELECT name FROM projects WHERE id = $1`, w.project.UUID()).Scan(&projectName); err != nil {
+		t.Fatal(err)
+	}
+	personal := w.addProject(t, "personal", &ownerID)
+	mine, shared := w.readyVFolder(t, personal, vol), w.readyVFolder(t, w.project, vol)
+	// The superadmin reads every vfolder. The share recipient case is the next test.
+
+	got, err := s.Get(w.admin, mine)
+	if err != nil || got.OwnerUserEmail == nil || *got.OwnerUserEmail != email || got.OwnerProjectName != nil || !isType(got, project.KindPersonal) {
+		t.Fatalf("a personal vfolder = %+v, %v, want the owner email %q, no project name and the type personal", got, err, email)
+	}
+	got, err = s.Get(w.admin, shared)
+	if err != nil || got.OwnerUserEmail != nil || got.OwnerProjectName == nil || *got.OwnerProjectName != projectName || !isType(got, project.KindGeneral) {
+		t.Fatalf("a project vfolder = %+v, %v, want the project name %q, no email and the type general", got, err, projectName)
+	}
+	res, err := s.ListUnder(w.admin, vfolder.Scope{Projects: []entity.ProjectID{personal}}, vfolder.SearchInput{})
+	if err != nil || len(res.Items) != 1 || res.Items[0].OwnerUserEmail == nil || *res.Items[0].OwnerUserEmail != email {
+		t.Fatalf("a search = %+v, %v, want the owner email %q", res, err, email)
+	}
+
+	w.exec(t, `UPDATE projects SET creator_id = NULL WHERE id = $1`, personal.UUID())
+	got, err = s.Get(w.admin, mine)
+	if err != nil || got.OwnerUserEmail != nil || got.OwnerProjectName != nil || !isType(got, project.KindPersonal) {
+		t.Fatalf("a vfolder whose owner is purged = %+v, %v, want no email, no project name and the type personal", got, err)
+	}
+}
+
+func isType(v vfolder.VFolder, k project.Kind) bool {
+	return v.OwnerProjectType != nil && *v.OwnerProjectType == string(k)
+}
+
+func TestSharedPersonalVFolderShowsTheOwnerToTheRecipient(t *testing.T) {
+	pool := dbtest.New(t)
+	w := newWorld(t, pool)
+	s := newStore(t, pool)
+	_, vol := w.addGroup(t)
+	owner, recipient := w.addUser(t), w.addUser(t)
+	ownerID, recipientID := owner.UUID(), recipient.UUID()
+	var email string
+	if err := pool.QueryRow(t.Context(), `SELECT email FROM users WHERE id = $1`, ownerID).Scan(&email); err != nil {
+		t.Fatal(err)
+	}
+	ownerProject := w.addProject(t, "personal", &ownerID)
+	recipientProject := w.addProject(t, "personal", &recipientID)
+	v := w.readyVFolder(t, ownerProject, vol)
+	w.provisionGlobal(t, v.Runtime())
+	w.provisionGlobal(t, recipient.Runtime())
+	// The recipient searches the vfolders of its own personal project and has no role in the
+	// project of the owner.
+	w.grantIn(t, recipient, recipientProject.Runtime(), rbac.PermissionRead)
+
+	// The accepted share of the vfolder with the recipient and its edge of the permission graph,
+	// as the entity share store writes them on Accept.
+	w.exec(t, `INSERT INTO entity_shares (sharer_user_id, recipient_entity_type, recipient_entity_id, target_entity_type, target_entity_id, status)
+		VALUES ($1, 'user', $2, 'vfolder', $3, 'accepted')`, ownerID, recipientID, v.UUID())
+	tx, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	if err := graph.New().WidenShare(t.Context(), tx, graph.Link{Scope: recipientProject.Runtime(), Entity: v.Runtime()}, rbac.PermissionFull()); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := s.MySearch(userCtx(recipient), vfolder.SearchInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got *vfolder.VFolder
+	for i := range res.Items {
+		if res.Items[i].ID == v {
+			got = &res.Items[i]
+		}
+	}
+	if got == nil || got.OwnerUserEmail == nil || *got.OwnerUserEmail != email || got.OwnerProjectName != nil || !isType(*got, project.KindPersonal) || !got.Permissions.Covers(rbac.PermissionRead) {
+		t.Fatalf("the shared vfolder in MySearch = %+v, want the owner email %q, no project name, the type personal and READ", got, email)
+	}
 }

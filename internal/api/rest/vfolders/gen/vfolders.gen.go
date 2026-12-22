@@ -88,6 +88,27 @@ func (e PermissionBit) Valid() bool {
 	}
 }
 
+// Defines values for ProjectType.
+const (
+	ProjectTypeGeneral    ProjectType = "general"
+	ProjectTypeModelStore ProjectType = "model_store"
+	ProjectTypePersonal   ProjectType = "personal"
+)
+
+// Valid indicates whether the value is a known member of the ProjectType enum.
+func (e ProjectType) Valid() bool {
+	switch e {
+	case ProjectTypeGeneral:
+		return true
+	case ProjectTypeModelStore:
+		return true
+	case ProjectTypePersonal:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for VFolderAutoMountState.
 const (
 	VFolderAutoMountStateDeleted VFolderAutoMountState = "deleted"
@@ -171,19 +192,19 @@ func (e VFolderState) Valid() bool {
 
 // Defines values for VFolderUsageMode.
 const (
-	Data    VFolderUsageMode = "data"
-	General VFolderUsageMode = "general"
-	Model   VFolderUsageMode = "model"
+	VFolderUsageModeData    VFolderUsageMode = "data"
+	VFolderUsageModeGeneral VFolderUsageMode = "general"
+	VFolderUsageModeModel   VFolderUsageMode = "model"
 )
 
 // Valid indicates whether the value is a known member of the VFolderUsageMode enum.
 func (e VFolderUsageMode) Valid() bool {
 	switch e {
-	case Data:
+	case VFolderUsageModeData:
 		return true
-	case General:
+	case VFolderUsageModeGeneral:
 		return true
-	case Model:
+	case VFolderUsageModeModel:
 		return true
 	default:
 		return false
@@ -555,6 +576,9 @@ type ProblemData struct {
 	Errors *[]FieldError `json:"errors,omitempty"`
 }
 
+// ProjectType The kind of a project: GENERAL, MODEL_STORE or PERSONAL.
+type ProjectType string
+
 // PurgeVFolderInput Options of the purge of a vfolder.
 type PurgeVFolderInput struct {
 	// CascadeModelCard Remove the model card that points to the vfolder in the same request. false when left out.
@@ -782,6 +806,15 @@ type VFolder struct {
 
 	// Name Name of the vfolder, 1 to 128 characters.
 	Name string `json:"name"`
+
+	// OwnerProjectName Added in 27.01.0. The name of the project that owns the vfolder. null for the vfolder of a user. Whoever reads the vfolder sees it, with no permission on the project.
+	OwnerProjectName *string `json:"owner_project_name"`
+
+	// OwnerProjectType Added in 27.01.0. The type of the project that owns the vfolder, personal for the vfolder of a user. Whoever reads the vfolder sees it, with no permission on the project.
+	OwnerProjectType *ProjectType `json:"owner_project_type"`
+
+	// OwnerUserEmail Added in 27.01.0. The email of the user whose personal project owns the vfolder. null for the vfolder of a project and where the owner is purged. Whoever reads the vfolder sees it, with no permission on the user.
+	OwnerUserEmail *string `json:"owner_user_email"`
 
 	// Permissions The permissions the caller has on the vfolder.
 	Permissions []PermissionBit `json:"permissions"`

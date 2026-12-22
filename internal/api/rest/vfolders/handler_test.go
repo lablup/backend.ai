@@ -5,6 +5,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/rest/vfolders/gen"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/domain/project"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/vfolder"
 )
@@ -15,7 +16,7 @@ func TestResponseUsesTheNamesOfTheEnums(t *testing.T) {
 		DefaultMountPermission: vfolder.MountReadOnly, MountPermission: vfolder.MountReadWrite,
 		Permissions: rbac.PermissionRead | rbac.PermissionUpdate,
 	})
-	if got.State != gen.VFolderStateReady || got.UsageMode != gen.Model || got.DefaultMountPermission != gen.VFolderMountPermission("read_only") ||
+	if got.State != gen.VFolderStateReady || got.UsageMode != gen.VFolderUsageModeModel || got.DefaultMountPermission != gen.VFolderMountPermission("read_only") ||
 		got.MountPermission != gen.VFolderMountPermission("read_write") {
 		t.Errorf("response = %+v", got)
 	}
@@ -44,5 +45,18 @@ func TestAutoMountFilterNamesThePermissionOfTheDomain(t *testing.T) {
 func TestPermissionOfRejectsAnotherName(t *testing.T) {
 	if _, err := permissionOf(gen.VFolderMountPermission("rw"), "update"); err == nil {
 		t.Error("rw is the stored value, not a name of the enum: want an error")
+	}
+}
+
+func TestResponseCarriesTheOwnerEmailAndTheOwnerProjectName(t *testing.T) {
+	email, name, kind := "owner@example.com", "team", string(project.KindModelStore)
+	got := response(vfolder.VFolder{OwnerUserEmail: &email, OwnerProjectName: &name, OwnerProjectType: &kind})
+	if got.OwnerUserEmail == nil || *got.OwnerUserEmail != email || got.OwnerProjectName == nil || *got.OwnerProjectName != name ||
+		got.OwnerProjectType == nil || *got.OwnerProjectType != gen.ProjectTypeModelStore {
+		t.Errorf("response = %+v, %+v, %+v", got.OwnerUserEmail, got.OwnerProjectName, got.OwnerProjectType)
+	}
+	none := response(vfolder.VFolder{})
+	if none.OwnerUserEmail != nil || none.OwnerProjectName != nil || none.OwnerProjectType != nil {
+		t.Errorf("an unfilled vfolder = %+v, %+v, %+v, want null", none.OwnerUserEmail, none.OwnerProjectName, none.OwnerProjectType)
 	}
 }

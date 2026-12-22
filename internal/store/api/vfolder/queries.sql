@@ -142,10 +142,14 @@ ORDER BY created_at, user_id
 LIMIT @lim OFFSET @off;
 
 -- name: MountContext :many
--- For the vfolders of ids and the user: whether the user owns the personal project of the vfolder, and the permission of the mount policy of the user, which is NULL when there is none.
-SELECT v.id, (p.type = 'personal' AND p.creator_id = @user_id)::bool AS personal_owner, mp.permission AS policy
+-- For the vfolders of ids and the user: whether the user owns the personal project of the vfolder, the permission of the mount policy of the user, which is NULL when there is none, and the owner of the vfolder: the email of the user of a personal project (NULL when the user is gone), the name of another project, and the type of the project.
+SELECT v.id, COALESCE(p.type = 'personal' AND p.creator_id = @user_id, false)::bool AS personal_owner, mp.permission AS policy,
+    u.email AS owner_user_email, gp.name AS owner_project_name, p.type AS owner_project_type
 FROM vfolders v
 JOIN projects p ON p.id = v.project_id
+LEFT JOIN users u ON p.type = 'personal' AND u.id = p.creator_id
+-- A CASE for the name has no nullable type in sqlc, so a join gives the name of a project that is not personal.
+LEFT JOIN projects gp ON gp.id = p.id AND p.type <> 'personal'
 LEFT JOIN vfolder_user_mount_policies mp ON mp.vfolder_id = v.id AND mp.user_id = @user_id
 WHERE v.id = ANY(@ids::uuid[]);
 

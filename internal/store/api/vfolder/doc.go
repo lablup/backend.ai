@@ -8,7 +8,8 @@
 //     the CREATE of each item in its own project, which a bulk requirement does not express.
 //   - Get, BulkGet, Update, PartialBulkUpdate and GlobalSearch are one line each that calls
 //     internal/store/api/standard. The store fills Permissions and MountPermission of the
-//     acting user on every vfolder it returns.
+//     acting user on every vfolder it returns, and OwnerUserEmail, OwnerProjectName and
+//     OwnerProjectType of the owning project, with no permission on the user or the project.
 //   - SoftDelete, Restore and Purge, with their partial bulk forms, move the vfolder between
 //     ready (or failed) and deleted, and request the purge, which the worker finishes.
 //   - Purge and PartialBulkPurge wake the worker only when a request changed a row.

@@ -4821,6 +4821,9 @@ type ComplexityRoot struct {
 		MountPermission        func(childComplexity int) int
 		MountPolicies          func(childComplexity int, limit *int, offset *int) int
 		Name                   func(childComplexity int) int
+		OwnerProjectName       func(childComplexity int) int
+		OwnerProjectType       func(childComplexity int) int
+		OwnerUserEmail         func(childComplexity int) int
 		Permissions            func(childComplexity int) int
 		Project                func(childComplexity int) int
 		ProjectID              func(childComplexity int) int
@@ -28110,6 +28113,24 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.VFolder.Name(childComplexity), true
+	case "VFolder.ownerProjectName":
+		if e.ComplexityRoot.VFolder.OwnerProjectName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VFolder.OwnerProjectName(childComplexity), true
+	case "VFolder.ownerProjectType":
+		if e.ComplexityRoot.VFolder.OwnerProjectType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VFolder.OwnerProjectType(childComplexity), true
+	case "VFolder.ownerUserEmail":
+		if e.ComplexityRoot.VFolder.OwnerUserEmail == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VFolder.OwnerUserEmail(childComplexity), true
 	case "VFolder.permissions":
 		if e.ComplexityRoot.VFolder.Permissions == nil {
 			break
@@ -61697,6 +61718,18 @@ type VFolder implements Node {
   """
   mountPermission: VFolderMountPermission!
   """
+  Added in 27.01.0. The email of the user whose personal project owns the vfolder. ` + "`" + `null` + "`" + ` for the vfolder of a project and where the owner is purged. Whoever reads the vfolder sees it, with no permission on the user.
+  """
+  ownerUserEmail: String
+  """
+  Added in 27.01.0. The name of the project that owns the vfolder. ` + "`" + `null` + "`" + ` for the vfolder of a user. Whoever reads the vfolder sees it, with no permission on the project.
+  """
+  ownerProjectName: String
+  """
+  Added in 27.01.0. The type of the project that owns the vfolder: ` + "`" + `PERSONAL` + "`" + ` for the vfolder of a user. Whoever reads the vfolder sees it, with no permission on the project.
+  """
+  ownerProjectType: ProjectType
+  """
   The project of the vfolder. ` + "`" + `null` + "`" + ` where the caller may not read it.
   """
   project: Project
@@ -70727,6 +70760,12 @@ func (ec *executionContext) childFields_VFolder(ctx context.Context, field graph
 		return ec.fieldContext_VFolder_permissions(ctx, field)
 	case "mountPermission":
 		return ec.fieldContext_VFolder_mountPermission(ctx, field)
+	case "ownerUserEmail":
+		return ec.fieldContext_VFolder_ownerUserEmail(ctx, field)
+	case "ownerProjectName":
+		return ec.fieldContext_VFolder_ownerProjectName(ctx, field)
+	case "ownerProjectType":
+		return ec.fieldContext_VFolder_ownerProjectType(ctx, field)
 	case "project":
 		return ec.fieldContext_VFolder_project(ctx, field)
 	case "creator":

@@ -690,9 +690,12 @@ func (q *Queries) LockVFolder(ctx context.Context, db DBTX, id entity.VFolderID)
 }
 
 const mountContext = `-- name: MountContext :many
-SELECT v.id, (p.type = 'personal' AND p.creator_id = $1)::bool AS personal_owner, mp.permission AS policy
+SELECT v.id, COALESCE(p.type = 'personal' AND p.creator_id = $1, false)::bool AS personal_owner, mp.permission AS policy,
+    u.email AS owner_user_email, gp.name AS owner_project_name, p.type AS owner_project_type
 FROM vfolders v
 JOIN projects p ON p.id = v.project_id
+LEFT JOIN users u ON p.type = 'personal' AND u.id = p.creator_id
+LEFT JOIN projects gp ON gp.id = p.id AND p.type <> 'personal'
 LEFT JOIN vfolder_user_mount_policies mp ON mp.vfolder_id = v.id AND mp.user_id = $1
 WHERE v.id = ANY($2::uuid[])
 `
@@ -703,12 +706,16 @@ type MountContextParams struct {
 }
 
 type MountContextRow struct {
-	ID            entity.VFolderID
-	PersonalOwner bool
-	Policy        pgtype.Text
+	ID               entity.VFolderID
+	PersonalOwner    bool
+	Policy           pgtype.Text
+	OwnerUserEmail   pgtype.Text
+	OwnerProjectName pgtype.Text
+	OwnerProjectType string
 }
 
-// For the vfolders of ids and the user: whether the user owns the personal project of the vfolder, and the permission of the mount policy of the user, which is NULL when there is none.
+// For the vfolders of ids and the user: whether the user owns the personal project of the vfolder, the permission of the mount policy of the user, which is NULL when there is none, and the owner of the vfolder: the email of the user of a personal project (NULL when the user is gone), the name of another project, and the type of the project.
+// A CASE for the name has no nullable type in sqlc, so a join gives the name of a project that is not personal.
 func (q *Queries) MountContext(ctx context.Context, db DBTX, arg MountContextParams) ([]MountContextRow, error) {
 	rows, err := db.Query(ctx, mountContext, arg.UserID, arg.Ids)
 	if err != nil {
@@ -718,7 +725,14 @@ func (q *Queries) MountContext(ctx context.Context, db DBTX, arg MountContextPar
 	items := []MountContextRow{}
 	for rows.Next() {
 		var i MountContextRow
-		if err := rows.Scan(&i.ID, &i.PersonalOwner, &i.Policy); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.PersonalOwner,
+			&i.Policy,
+			&i.OwnerUserEmail,
+			&i.OwnerProjectName,
+			&i.OwnerProjectType,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

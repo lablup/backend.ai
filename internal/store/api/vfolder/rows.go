@@ -72,7 +72,7 @@ func (r vfolderRows) SearchQuery(in vfolder.SearchInput) (search.Query, error) {
 	return r.s.searchQuery(in)
 }
 
-// Fill sets the permissions and the mount permission of the acting user on the items.
+// Fill sets the permissions, the mount permission and the owner fields on the items.
 func (r vfolderRows) Fill(ctx context.Context, tx pgx.Tx, items []vfolder.VFolder) error {
 	return r.s.fill(ctx, tx, items)
 }
@@ -80,7 +80,8 @@ func (r vfolderRows) Fill(ctx context.Context, tx pgx.Tx, items []vfolder.VFolde
 // fill sets Permissions to the bits the acting user holds on each vfolder, and MountPermission
 // to the mount level: NONE without READ, READ_WRITE for the owner of a personal project, the
 // mount policy of the user, then the default mount permission. A request with no acting user
-// holds nothing.
+// holds nothing and its items have no owner fields. The owner fields are the email, the project
+// name and the project type of the owner, read with the mount context.
 func (s *Store) fill(ctx context.Context, tx pgx.Tx, items []vfolder.VFolder) error {
 	actor, ok := requestctx.ActingUser(ctx)
 	if !ok || len(items) == 0 {
@@ -106,8 +107,22 @@ func (s *Store) fill(ctx context.Context, tx pgx.Tx, items []vfolder.VFolder) er
 	for i := range items {
 		items[i].Permissions = owned[items[i].ID.Runtime()]
 		items[i].MountPermission = mountLevel(items[i], byID[items[i].ID])
+		setOwner(&items[i], byID[items[i].ID])
 	}
 	return nil
+}
+
+// setOwner sets the owner fields from the row of MountContext.
+func setOwner(v *vfolder.VFolder, c sqlgen.MountContextRow) {
+	if c.OwnerUserEmail.Valid {
+		v.OwnerUserEmail = &c.OwnerUserEmail.String
+	}
+	if c.OwnerProjectName.Valid {
+		v.OwnerProjectName = &c.OwnerProjectName.String
+	}
+	if c.OwnerProjectType != "" {
+		v.OwnerProjectType = &c.OwnerProjectType
+	}
 }
 
 func mountLevel(v vfolder.VFolder, c sqlgen.MountContextRow) vfolder.MountPermission {
