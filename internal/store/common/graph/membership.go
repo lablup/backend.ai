@@ -62,3 +62,20 @@ func (w *Writer) Reached(ctx context.Context, tx pgx.Tx, scope entity.RuntimeID,
 	})
 	return out, translate(err, scope, errcode.Read, "read the reached members")
 }
+
+// Held returns the ids of the members that the scope itself holds, as own or as a share. A
+// member that only a node the scope governs holds, such as a user of a resource group linked to
+// a project, is reached and not held. The members share one entity type.
+func (w *Writer) Held(ctx context.Context, tx pgx.Tx, scope entity.RuntimeID, members []entity.RuntimeID) ([]uuid.UUID, error) {
+	if len(members) == 0 {
+		return nil, nil
+	}
+	ids := make([]uuid.UUID, len(members))
+	for i, m := range members {
+		ids[i] = m.UUID
+	}
+	out, err := w.q.SelectHeldMembers(ctx, tx, sqlgen.SelectHeldMembersParams{
+		ScopeType: string(scope.Type), ScopeID: scope.UUID, MemberType: string(members[0].Type), MemberIds: ids,
+	})
+	return out, translate(err, scope, errcode.Read, "read the held members")
+}

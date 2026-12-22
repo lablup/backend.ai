@@ -27,19 +27,23 @@ func NewRoster(g *graph.Writer) *Roster { return &Roster{q: sqlgen.New(), g: g} 
 
 // Enroll puts the user of l.Entity on the scope of l.Scope: a share capped to READ
 // (graph.ResetShare) and the active auto_assign roles of the scope; with owner the roles of
-// the presets that auto_assign_to_owner too. A user the scope reaches already is left as it
-// is: graph.Reached counts a node the scope governs that holds the user, as own or as a share,
-// so a user that a project of a domain holds is reached by the domain. l.Entity must be a user
+// the presets that auto_assign_to_owner too. A user already on the scope is left as it is: a
+// project must hold the user itself (graph.Held), and for another scope a node it governs that
+// holds the user counts (graph.Reached), so a project of a domain does. l.Entity must be a user
 // (InvalidInput otherwise). Both nodes must exist.
 func (r *Roster) Enroll(ctx context.Context, tx pgx.Tx, l graph.Link, owner bool) error {
 	if l.Entity.Type != (entity.UserID{}).Runtime().Type {
 		return errcode.NewEntity(l.Entity.Type, errcode.Create, errcode.InvalidInput).WithMsg("only a user is enrolled")
 	}
-	reached, err := r.g.Reached(ctx, tx, l.Scope, []entity.RuntimeID{l.Entity})
+	find := r.g.Reached
+	if l.Scope.Type == (entity.ProjectKind{}).Type() {
+		find = r.g.Held
+	}
+	present, err := find(ctx, tx, l.Scope, []entity.RuntimeID{l.Entity})
 	if err != nil {
 		return err
 	}
-	if len(reached) > 0 {
+	if len(present) > 0 {
 		return nil
 	}
 	if err := r.g.ResetShare(ctx, tx, l, rbac.PermissionRead); err != nil {

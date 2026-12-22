@@ -165,3 +165,11 @@ JOIN scope_bindings AS sb ON sb.virtual_entity_id = em.virtual_entity_id
 JOIN virtual_entities AS governor ON governor.id = sb.scope_entity_id
 WHERE governor.entity_type = @scope_type AND governor.entity_id = @scope_id
   AND member.entity_type = @member_type AND member.entity_id = ANY(@member_ids::uuid[]);
+
+-- name: SelectHeldMembers :many
+SELECT member.entity_id::uuid AS entity_id
+FROM entity_memberships AS em
+JOIN virtual_entities AS member ON member.id = em.member_entity_id
+JOIN virtual_entities AS scope ON scope.id = em.virtual_entity_id
+WHERE scope.entity_type = @scope_type AND scope.entity_id = @scope_id
+  AND member.entity_type = @member_type AND member.entity_id = ANY(@member_ids::uuid[]);

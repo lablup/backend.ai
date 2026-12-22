@@ -29,9 +29,9 @@ type MembershipChange interface {
 }
 
 // Join puts the members on the project as one write: caller, guard, position, tx, audit,
-// gate, admit, body. Each admitted member the project does not reach yet gets a share of
+// gate, admit, body. Each admitted member the project does not hold yet gets a share of
 // the project capped to READ, the active auto_assign roles of the project and the role of
-// the requirement. A member already reached is left as it stands. It returns the members
+// the requirement. A member already held is left as it stands. It returns the members
 // that joined. A role that is not an active role of the project is NotFound. No member
 // returns nothing after the gate, without Admit.
 func Join(ctx context.Context, env Env, m MembershipChange) ([]entity.UserID, error) {
@@ -143,13 +143,13 @@ func (w membershipWrite) join(ctx context.Context) ([]entity.UserID, error) {
 			return nil, err
 		}
 	}
-	reached, err := w.reached(ctx)
+	held, err := w.held(ctx)
 	if err != nil {
 		return nil, err
 	}
 	var joining []entity.UserID
 	for _, u := range w.admitted {
-		if !slices.Contains(reached, u.UUID()) {
+		if !slices.Contains(held, u.UUID()) {
 			joining = append(joining, u)
 		}
 	}
@@ -181,7 +181,7 @@ func (w membershipWrite) leave(ctx context.Context) ([]entity.UserID, error) {
 	if len(w.admitted) == 0 {
 		return nil, nil
 	}
-	reached, err := w.reached(ctx)
+	held, err := w.held(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -191,7 +191,7 @@ func (w membershipWrite) leave(ctx context.Context) ([]entity.UserID, error) {
 		if err := w.g.Disown(ctx, w.tx, graph.Link{Scope: project, Entity: u.Runtime()}); err != nil {
 			return nil, err
 		}
-		if slices.Contains(reached, u.UUID()) {
+		if slices.Contains(held, u.UUID()) {
 			left = append(left, u)
 		}
 	}
@@ -202,13 +202,13 @@ func (w membershipWrite) leave(ctx context.Context) ([]entity.UserID, error) {
 	return left, nil
 }
 
-// reached returns the admitted members the project reaches.
-func (w membershipWrite) reached(ctx context.Context) ([]uuid.UUID, error) {
+// held returns the admitted members the project holds.
+func (w membershipWrite) held(ctx context.Context) ([]uuid.UUID, error) {
 	members := make([]entity.RuntimeID, len(w.admitted))
 	for i, u := range w.admitted {
 		members[i] = u.Runtime()
 	}
-	return w.g.Reached(ctx, w.tx, w.req.Project.Runtime(), members)
+	return w.g.Held(ctx, w.tx, w.req.Project.Runtime(), members)
 }
 
 // checkRole refuses a role that is not an active role of the project. A role that is not

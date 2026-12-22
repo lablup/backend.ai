@@ -394,6 +394,47 @@ func (q *Queries) SelectGraphNode(ctx context.Context, db DBTX, arg SelectGraphN
 	return id, err
 }
 
+const selectHeldMembers = `-- name: SelectHeldMembers :many
+SELECT member.entity_id::uuid AS entity_id
+FROM entity_memberships AS em
+JOIN virtual_entities AS member ON member.id = em.member_entity_id
+JOIN virtual_entities AS scope ON scope.id = em.virtual_entity_id
+WHERE scope.entity_type = $1 AND scope.entity_id = $2
+  AND member.entity_type = $3 AND member.entity_id = ANY($4::uuid[])
+`
+
+type SelectHeldMembersParams struct {
+	ScopeType  string
+	ScopeID    uuid.UUID
+	MemberType string
+	MemberIds  []uuid.UUID
+}
+
+func (q *Queries) SelectHeldMembers(ctx context.Context, db DBTX, arg SelectHeldMembersParams) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, selectHeldMembers,
+		arg.ScopeType,
+		arg.ScopeID,
+		arg.MemberType,
+		arg.MemberIds,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var entity_id uuid.UUID
+		if err := rows.Scan(&entity_id); err != nil {
+			return nil, err
+		}
+		items = append(items, entity_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const selectReachedMembers = `-- name: SelectReachedMembers :many
 SELECT DISTINCT member.entity_id::uuid AS entity_id
 FROM entity_memberships AS em

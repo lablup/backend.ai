@@ -27,6 +27,7 @@ The relation and share functions (`relation.go`) are the scope-edge primitives o
 | `Writer.ResetShare(ctx, tx, link, cap)` | `_reset_share`, `_insert_caps` | the own row of the pair goes, capped or not, and a capped own row with a cap row per bit on every field takes its place |
 | `Writer.Disown(ctx, tx, link)` | `_disown` | the own row of the pair goes, capped or not; the govern row stays |
 | `Writer.Reached(ctx, tx, scope, members)` | `scope_membership_exists` | the ids of the members held by a node the scope governs |
+| `Writer.Held(ctx, tx, scope, members)` | none (v2) | the ids of the members the scope itself holds. A project membership is this, not `Reached`: a project governs its resource groups, which hold users that are not members |
 
 - `Link{Scope, Entity}` names the pair of the govern and share functions, and `Move{From, To}` the scopes of `Transfer`. The cap is `rbac.Permission` and the share caps are on every field.
 - `graph.New()` builds the `Writer` once (it holds the sqlc `Queries`). An entity store calls its methods in its own transaction and passes the `pgx.Tx`. A create calls `ProvisionIn`, then `ProvisionPresetRoles` for a role-managed entity; a purge calls `Teardown`.

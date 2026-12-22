@@ -110,6 +110,20 @@ func TestRosterEnrollLeavesAUserTheScopeReachesAlready(t *testing.T) {
 	}
 }
 
+func TestRosterEnrollPutsAUserReachedThroughAResourceGroupOnTheProject(t *testing.T) {
+	w := newMembershipWorld(t)
+	u := w.newMember(t)
+	w.reachThroughGroup(t, u)
+	auto := w.rosterRole(t, w.project.Runtime(), true, nil)
+
+	w.inTx(t, func(tx pgx.Tx) error {
+		return pipeline.NewRoster(graph.New()).Enroll(t.Context(), tx, graph.Link{Scope: w.project.Runtime(), Entity: u.Runtime()}, false)
+	})
+
+	w.wantShares(t, u)
+	w.wantRoles(t, u, entity.NewID[entity.RoleKind](auto))
+}
+
 func TestRosterMoveUserChangesScopesAndRoles(t *testing.T) {
 	w := newMembershipWorld(t)
 	user := w.newMember(t)

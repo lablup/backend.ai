@@ -111,6 +111,23 @@ func (w *membershipWorld) share(t *testing.T, u entity.UserID) {
 	})
 }
 
+// reachThroughGroup links the project and u to one resource group: the project governs the
+// group and the group holds the user, so the project reaches u and does not hold it.
+func (w *membershipWorld) reachThroughGroup(t *testing.T, u entity.UserID) {
+	t.Helper()
+	group := entity.NewID[entity.ResourceGroupKind](uuid.Must(uuid.NewV7())).Runtime()
+	w.inTx(t, func(tx pgx.Tx) error {
+		g := graph.New()
+		if err := g.ProvisionGlobal(t.Context(), tx, group); err != nil {
+			return err
+		}
+		if err := g.Govern(t.Context(), tx, graph.Link{Scope: w.project.Runtime(), Entity: group}, rbac.PermissionRead); err != nil {
+			return err
+		}
+		return g.WidenShare(t.Context(), tx, graph.Link{Scope: group, Entity: u.Runtime()}, rbac.PermissionRead)
+	})
+}
+
 // own makes the project own u.
 func (w *membershipWorld) own(t *testing.T, u entity.UserID) {
 	t.Helper()
@@ -274,6 +291,29 @@ func TestJoin(t *testing.T) {
 		w.wantHeld(t, shared, owned, fresh)
 		w.wantRoles(t, shared)
 		w.wantRoles(t, owned)
+	})
+	t.Run("a user the project reaches only through a resource group joins", func(t *testing.T) {
+		w := newMembershipWorld(t)
+		auto := w.newRole(t, role{project: w.project, autoAssign: true, status: "ready"})
+		u := w.newMember(t)
+		w.reachThroughGroup(t, u)
+		joined, err := w.join(ctxOf(rbac.Superadmin), nil, u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantUsers(t, joined, u)
+		w.wantShares(t, u)
+		w.wantRoles(t, u, auto)
+		left, err := w.leave(ctxOf(rbac.Superadmin), u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantUsers(t, left, u)
+		again, err := w.leave(ctxOf(rbac.Superadmin), u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantUsers(t, again)
 	})
 	t.Run("a project with no auto_assign role grants nothing", func(t *testing.T) {
 		w := newMembershipWorld(t)

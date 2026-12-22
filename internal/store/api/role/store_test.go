@@ -250,6 +250,29 @@ func TestLinkToAUserOutsideTheProjectOfAProjectRoleIsAConflict(t *testing.T) {
 	}
 }
 
+func TestLinkRefusesAUserTheProjectReachesOnlyThroughAResourceGroup(t *testing.T) {
+	e := newEnv(t)
+	d := e.domain(t)
+	u := e.user(t, d)
+	p, r := e.projectRole(t, d)
+	err := pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+		g, group := graph.New(), entity.NewID[entity.ResourceGroupKind](uuid.Must(uuid.NewV7())).Runtime()
+		if err := g.ProvisionGlobal(t.Context(), tx, group); err != nil {
+			return err
+		}
+		if err := g.Govern(t.Context(), tx, graph.Link{Scope: p.Runtime(), Entity: group}, rbac.PermissionRead); err != nil {
+			return err
+		}
+		return g.WidenShare(t.Context(), tx, graph.Link{Scope: group, Entity: u.Runtime()}, rbac.PermissionRead)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.roles.Users().Link(e.admin, role.UserPair{RoleID: r.ID, UserID: u}); !errors.Is(err, errcode.Conflict) {
+		t.Fatalf("err = %v, want a conflict: the user is not a member of the project", err)
+	}
+}
+
 func TestUnlinkOfTheLastRoleKeepsTheProjectMembership(t *testing.T) {
 	e := newEnv(t)
 	d := e.domain(t)
@@ -271,9 +294,9 @@ func TestUnlinkOfTheLastRoleKeepsTheProjectMembership(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(t.Context()) }()
-	reached, err := graph.New().Reached(t.Context(), tx, p.Runtime(), []entity.RuntimeID{u.Runtime()})
-	if err != nil || len(reached) != 1 {
-		t.Fatalf("the project still reaches the user = %v, %v", reached, err)
+	held, err := graph.New().Held(t.Context(), tx, p.Runtime(), []entity.RuntimeID{u.Runtime()})
+	if err != nil || len(held) != 1 {
+		t.Fatalf("the project still holds the user = %v, %v", held, err)
 	}
 	if _, err := e.roles.Users().Link(e.admin, pair); err != nil {
 		t.Fatalf("link again: %v", err)

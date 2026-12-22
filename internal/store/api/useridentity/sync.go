@@ -96,15 +96,15 @@ func (s *Store) mappedProjects(ctx context.Context, tx pgx.Tx, m member) ([]enti
 
 // join puts the user on the project and marks the membership with the instance. The query of
 // mappedProjects keeps what Admit does for a Join (the project exists, is general and ready, in
-// the domain of the user). A user the project reaches already keeps what it has and the
+// the domain of the user). A user the project holds already keeps what it has and the
 // membership is not marked. It reports whether it added the membership.
 func (s *Store) join(ctx context.Context, tx pgx.Tx, m member, pr entity.ProjectID) (bool, error) {
 	scope := pr.Runtime()
-	reached, err := s.graph.Reached(ctx, tx, scope, []entity.RuntimeID{m.user.Runtime()})
+	held, err := s.graph.Held(ctx, tx, scope, []entity.RuntimeID{m.user.Runtime()})
 	if err != nil {
 		return false, err
 	}
-	if len(reached) > 0 {
+	if len(held) > 0 {
 		return false, nil
 	}
 	if err := s.graph.ProvisionGlobal(ctx, tx, scope); err != nil {

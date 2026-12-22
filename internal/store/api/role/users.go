@@ -114,11 +114,11 @@ func (s *Store) grant(ctx context.Context, tx pgx.Tx, code errcode.Operation, pa
 	}
 	if entity.Type(got.ScopeType) == (entity.ProjectKind{}).Type() {
 		scope := entity.RuntimeID{Type: entity.ProjectKind{}.Type(), UUID: got.ScopeID}
-		reached, err := s.graph.Reached(ctx, tx, scope, []entity.RuntimeID{pair.UserID.Runtime()})
+		held, err := s.graph.Held(ctx, tx, scope, []entity.RuntimeID{pair.UserID.Runtime()})
 		if err != nil {
 			return role.RoleUser{}, err
 		}
-		if len(reached) == 0 {
+		if len(held) == 0 {
 			return role.RoleUser{}, role.NotProjectMember(code, got.ScopeID)
 		}
 	}

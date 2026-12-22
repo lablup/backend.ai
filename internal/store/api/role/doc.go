@@ -14,7 +14,7 @@
 //     soft deleted is a conflict.
 //   - Link, Unlink and their partial bulk forms write role_user_relations and no graph row: the
 //     membership of a project is changed by a join and a leave of the project only. A role of a
-//     project is granted to a user the project holds (graph.Writer.Reached).
+//     project is granted to a user the project holds (graph.Writer.Held).
 //   - GlobalAggregate and GlobalCursorSearch read the roles of the whole table.
 //   - The rolePreset filter is a to-one relation to role_presets (search.NewRelation). A preset is
 //     not owned by the role: it is read with the READ of the preset, so a scoped search whose
