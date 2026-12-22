@@ -83,5 +83,5 @@ func (r fileTargetRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted)
 			return vfolder.FileTarget{}, vfolder.ErrFileVolumeForbidden()
 		}
 	}
-	return vfolder.FileTarget{VFolderID: r.id, VolumeName: got.VolumeName, QuotaScopeID: got.QuotaScopeID}, nil
+	return vfolder.FileTarget{VFolderID: r.id, VolumeName: got.VolumeName, QuotaScopeID: got.QuotaScopeID, RelativePath: got.RelativePath}, nil
 }

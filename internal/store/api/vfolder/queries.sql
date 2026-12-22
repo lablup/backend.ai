@@ -258,8 +258,8 @@ JOIN kernel_groups ON kernel_groups.id = kernel_group_vfolder_mounts.kernel_grou
 WHERE kernel_group_vfolder_mounts.vfolder_id = @vfolder_id;
 
 -- name: GetFileTarget :one
--- The state of a vfolder, the volume its files are on, and the domain and the storage group the storage policy decides on. A vfolder with no volume, or on a deleted volume, has an empty volume name.
-SELECT v.state, COALESCE(v.desired_state, '')::text AS desired_state, v.quota_scope_id, COALESCE(sv.name, '')::text AS volume_name,
+-- The state of a vfolder, the volume and the folder its files are in (an empty relative path: none is stored), and the domain and the storage group the storage policy decides on. A vfolder with no volume, or on a deleted volume, has an empty volume name.
+SELECT v.state, COALESCE(v.desired_state, '')::text AS desired_state, v.quota_scope_id, COALESCE(v.relative_path, '')::text AS relative_path, COALESCE(sv.name, '')::text AS volume_name,
     p.domain_id, sv.storage_group_id
 FROM vfolders v
 JOIN projects p ON p.id = v.project_id

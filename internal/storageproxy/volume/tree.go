@@ -76,6 +76,9 @@ type TreeSpec struct {
 	VolumeRoot string
 	Scope      storageproxy.QuotaScope
 	VFolder    entity.VFolderID
+	// RelativePath is the folder of the vfolder relative to the volume root. Empty means
+	// `<kind>/<scope id>/<vfolder id>`.
+	RelativePath string
 	// DataGID is the group of a directory the tree makes. Nil leaves it.
 	DataGID *int
 	// MaxOpenDirs is the most directories below the start a deletion holds open. Zero means 32.
@@ -121,10 +124,17 @@ func unlinkAt(dir *os.File, name string) error {
 
 func isDirStat(st unix.Stat_t) bool { return uint32(st.Mode)&unix.S_IFMT == unix.S_IFDIR }
 
-// OpenTree opens the vfolder `<kind>/<scope id>/<vfolder id>` of a volume. A quota scope may be a
-// file system of its own, so the way to the vfolder crosses mounts; nothing below it does. Close
-// the result.
+// OpenTree opens the folder of a vfolder of a volume. A quota scope may be a file system of its
+// own, so the way to the vfolder crosses mounts; nothing below it does. No link on the way is
+// followed, and a RelativePath that is not a path inside the volume is invalid input. Close the
+// result.
 func OpenTree(s TreeSpec) (*Tree, error) {
+	folder := s.RelativePath
+	if folder == "" {
+		folder = folderPath(s.Scope, s.VFolder)
+	} else if storageproxy.ValidateRelativePath(folder) != nil {
+		return nil, invalidPath(errcode.Read, "the folder of the vfolder is not a path inside the volume")
+	}
 	vol, err := os.Open(s.VolumeRoot)
 	if err != nil {
 		return nil, fileError(errcode.Read, err)
@@ -134,7 +144,7 @@ func OpenTree(s TreeSpec) (*Tree, error) {
 	if err != nil {
 		return nil, fileError(errcode.Read, err)
 	}
-	for name := range strings.SplitSeq(folderPath(s.Scope, s.VFolder), "/") {
+	for name := range strings.SplitSeq(folder, "/") {
 		if cur, err = step(cur, name, openFlags{open: unix.O_RDONLY | unix.O_DIRECTORY, crossMount: true}); err != nil {
 			return nil, fileError(errcode.Read, err)
 		}
@@ -245,14 +255,15 @@ type ListPage struct {
 	Next string
 }
 
-// List returns at most Limit entries of the directory in the order of the bytes of their names.
-func (t *Tree) List(in ListInput) (ListPage, error) {
+// List returns at most Limit entries of the directory in the order of the bytes of their names. It
+// stops reading when ctx ends.
+func (t *Tree) List(ctx context.Context, in ListInput) (ListPage, error) {
 	dir, err := t.descend(in.Dir, errcode.Search)
 	if err != nil {
 		return ListPage{}, err
 	}
 	defer func() { _ = dir.Close() }()
-	names, more, err := pageNames(dir, in)
+	names, more, err := pageNames(ctx, dir, in)
 	if err != nil {
 		return ListPage{}, fileError(errcode.Search, err)
 	}
@@ -261,7 +272,10 @@ func (t *Tree) List(in ListInput) (ListPage, error) {
 		page.Next = names[len(names)-1]
 	}
 	for _, name := range names {
-		st, err := statAt(dir, name)
+		if err := ctx.Err(); err != nil {
+			return ListPage{}, fileError(errcode.Search, err)
+		}
+		st, err := t.statEntry(dir, name)
 		if err != nil {
 			if isNotExist(err) {
 				continue
@@ -275,10 +289,13 @@ func (t *Tree) List(in ListInput) (ListPage, error) {
 
 // pageNames reads the directory in batches and keeps the first Limit names after After, so the
 // memory of a listing does not grow with the directory.
-func pageNames(dir *os.File, in ListInput) ([]string, bool, error) {
+func pageNames(ctx context.Context, dir *os.File, in ListInput) ([]string, bool, error) {
 	var names []string
 	more := false
 	for {
+		if err := ctx.Err(); err != nil {
+			return nil, false, err
+		}
 		batch, err := dir.Readdirnames(listBatch)
 		for _, name := range batch {
 			if in.After == "" || name > in.After {

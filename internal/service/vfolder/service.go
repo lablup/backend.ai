@@ -80,6 +80,7 @@ func (s *Service) Issue(ctx context.Context, id entity.VFolderID, in vfolder.Fil
 		Aud: p.name, Sub: user.ID.String(), Iat: now.Unix(), Exp: exp.Unix(),
 		VFolderID: target.VFolderID.String(), QuotaScopeID: target.QuotaScopeID, Volume: target.VolumeName,
 		Operations: grant.Operations, PathPrefix: grant.PathPrefix, ReadOnly: grant.ReadOnly(),
+		RelativePath: target.RelativePath,
 	})
 	if err != nil {
 		return vfolder.FileToken{}, errcode.NewEntity(vfolder.Type(), code, errcode.Internal).WithMsg("the file token could not be signed")

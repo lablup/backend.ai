@@ -28,6 +28,8 @@
 # `env` prints the values of the Kubernetes runtime config of the Manager worker
 # (API address, CA certificate, token) and of its Storage Proxy config: BAI_STORAGE_PROXY_API,
 # _ID, _TOKEN, _WORKER_KEY_BASE64 (the worker key, version 1) and _UID (the uid of the folders),
+# the client listener values BAI_STORAGE_PROXY_CLIENT_API, _NAME (the aud of the file tokens),
+# _FILE_TOKEN_KID and _FILE_TOKEN_KEY_BASE64 (the signing key, made by proxy-up),
 # and BAI_STORAGE_VOLUME_NAME, _ID, _DIR (the host directory of the volume root) and
 # BAI_STORAGE_DATA_GID. The output goes to stdout only; never commit it.
 #
@@ -55,6 +57,10 @@
 #                       `/`, $HOME, its parent, the cache root and symlinks are refused.
 #   BAI_K8S_TOKEN_TTL   lifetime of the token `env` prints (default 1h)
 #   BAI_STORAGE_PROXY_PORT  port of the Storage Proxy api on 127.0.0.1 (default 6022)
+#   BAI_STORAGE_PROXY_CLIENT_PORT  port of the client listener of the Storage Proxy api on
+#                       127.0.0.1 (default 6021)
+#   BAI_STORAGE_PROXY_ALLOWED_ORIGIN  origin of the WebUI that may call the client listener from a
+#                       browser (default http://localhost:9081)
 #   BAI_STORAGE_VOLUME_NAME name of the volume in the Storage Proxy; the Manager worker
 #                       names the same volume (default local)
 #   BAI_STORAGE_DATA_GID    group of every vfolder directory, one the user belongs to
@@ -82,6 +88,11 @@ fi
 work=
 proxy_dir=$state_dir/storage-proxy
 proxy_port=${BAI_STORAGE_PROXY_PORT:-6022}
+proxy_client_port=${BAI_STORAGE_PROXY_CLIENT_PORT:-6021}
+proxy_origin=${BAI_STORAGE_PROXY_ALLOWED_ORIGIN:-http://localhost:9081}
+# The name of the Storage Proxy is the aud of the file tokens.
+proxy_name=local
+file_token_kid=local-1
 volume_name=${BAI_STORAGE_VOLUME_NAME:-local}
 data_gid=${BAI_STORAGE_DATA_GID:-$(id -g)}
 
@@ -212,7 +223,7 @@ remove_volume_dir() {
 }
 
 proxy_binaries="storage-proxy-api storage-proxy-worker"
-proxy_state="config.json component-token worker-keys.json proxy-id worker-key env api.pid worker.pid api.log worker.log"
+proxy_state="config.json component-token file-token-keys.json file-token-key worker-keys.json proxy-id worker-key env api.pid worker.pid api.log worker.log"
 
 # proxy_pid_running returns 0 when the pid file names a live process of the binary of this
 # script, so a recycled pid is never signalled.
@@ -239,6 +250,8 @@ proxy_stop_one() {
 proxy_validate() {
 	validate
 	[[ $proxy_port =~ ^[0-9]+$ ]] || die "BAI_STORAGE_PROXY_PORT must be a number: $proxy_port"
+	[[ $proxy_client_port =~ ^[0-9]+$ ]] || die "BAI_STORAGE_PROXY_CLIENT_PORT must be a number: $proxy_client_port"
+	[[ $proxy_origin =~ ^https?://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || die "BAI_STORAGE_PROXY_ALLOWED_ORIGIN must be http(s)://host[:port]: $proxy_origin"
 	[[ $volume_name =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$ ]] || die "BAI_STORAGE_VOLUME_NAME must be a DNS label: $volume_name"
 	[[ $data_gid =~ ^[0-9]+$ ]] || die "BAI_STORAGE_DATA_GID must be a number: $data_gid"
 	[[ $volume_dir != *\"* && $proxy_dir != *\"* ]] || die "the volume and state directories must not contain a double quote"
@@ -268,6 +281,8 @@ proxy_up() {
 		head -c 24 /dev/urandom | base64 | tr -d '=+/\n' >"$proxy_dir/component-token"
 		head -c 32 /dev/urandom | base64 | tr -d '\n' >"$proxy_dir/worker-key"
 		printf '{"keys":[{"version":1,"key":"%s"}]}\n' "$(cat "$proxy_dir/worker-key")" >"$proxy_dir/worker-keys.json"
+		head -c 32 /dev/urandom | base64 | tr -d '\n' >"$proxy_dir/file-token-key"
+		printf '{"name":"%s","keys":{"%s":"%s"}}\n' "$proxy_name" "$file_token_kid" "$(cat "$proxy_dir/file-token-key")" >"$proxy_dir/file-token-keys.json"
 		# The settings proxy-env prints, as the running Storage Proxy was started.
 		{
 			printf 'BAI_STORAGE_PROXY_API=%q\n' "http://127.0.0.1:$proxy_port"
@@ -275,6 +290,10 @@ proxy_up() {
 			printf 'BAI_STORAGE_PROXY_TOKEN=%q\n' "$(cat "$proxy_dir/component-token")"
 			printf 'BAI_STORAGE_PROXY_WORKER_KEY_BASE64=%q\n' "$(cat "$proxy_dir/worker-key")"
 			printf 'BAI_STORAGE_PROXY_UID=%q\n' "$(id -u)"
+			printf 'BAI_STORAGE_PROXY_CLIENT_API=%q\n' "http://127.0.0.1:$proxy_client_port"
+			printf 'BAI_STORAGE_PROXY_NAME=%q\n' "$proxy_name"
+			printf 'BAI_STORAGE_PROXY_FILE_TOKEN_KID=%q\n' "$file_token_kid"
+			printf 'BAI_STORAGE_PROXY_FILE_TOKEN_KEY_BASE64=%q\n' "$(cat "$proxy_dir/file-token-key")"
 			printf 'BAI_STORAGE_VOLUME_NAME=%q\n' "$volume_name"
 			printf 'BAI_STORAGE_VOLUME_ID=%q\n' "$volume_id"
 			printf 'BAI_STORAGE_VOLUME_DIR=%q\n' "$volume_dir/$volume_id"
@@ -284,7 +303,11 @@ proxy_up() {
 {
   "storage_proxy_id": "$id",
   "volumes": [{"name": "$volume_name", "root": "$volume_dir/$volume_id"}],
-  "api": {"listen_addr": "127.0.0.1:$proxy_port", "component_token_file": "$proxy_dir/component-token"},
+  "api": {
+    "listen_addr": "127.0.0.1:$proxy_port", "component_token_file": "$proxy_dir/component-token",
+    "client_listen_addr": "127.0.0.1:$proxy_client_port", "file_token_key_file": "$proxy_dir/file-token-keys.json",
+    "allowed_origins": ["$proxy_origin"]
+  },
   "worker": {"data_gid": $data_gid, "key_set_file": "$proxy_dir/worker-keys.json", "scan_interval": "200ms"}
 }
 EOF

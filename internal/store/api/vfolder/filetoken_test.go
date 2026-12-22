@@ -59,8 +59,15 @@ func TestFileTargetGatesTheReadAndTheWriteOfTheVFolder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the reader reads: %v", err)
 	}
-	if got.VFolderID != v.ID || got.VolumeName == "" || got.QuotaScopeID != v.QuotaScopeID {
+	if got.VFolderID != v.ID || got.VolumeName == "" || got.QuotaScopeID != v.QuotaScopeID || got.RelativePath != "" {
 		t.Errorf("target = %+v", got)
+	}
+	if _, err := pool.Exec(t.Context(), "UPDATE vfolders SET relative_path = 'ab/cd/y' WHERE id = $1", v.ID); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := s.FileTarget(userCtx(reader), v.ID, grantOf(t, "download"))
+	if err != nil || stored.RelativePath != "ab/cd/y" {
+		t.Errorf("target of a stored folder = %+v (%v)", stored, err)
 	}
 	if _, err := s.FileTarget(userCtx(reader), v.ID, grantOf(t, "upload")); !errors.Is(err, errcode.Forbidden) {
 		t.Errorf("the reader uploads: %v, want forbidden", err)
