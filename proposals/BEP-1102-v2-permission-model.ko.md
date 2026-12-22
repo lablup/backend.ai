@@ -6,11 +6,7 @@ v2 의 권한 타입이 scope 관리자를 `scope_admin` 으로 나타내고, fi
 
 | 목표 | 현재 | 완료 기준 | 관련 이슈 |
 |---|---|---|---|
-| `scope_admin` 권한 타입 | 아직 없음(`internal/domain/permission/matrix.go`) | `domain_admin`, `project_admin` 프리셋의 역할이 보유 | BAI-2521 |
-| 관리자 판단 규칙 | 아직 없음(`internal/KNOWLEDGE.md`) | scope 에 직접 부여된 역할의 `scope_admin` 으로 판단 | BAI-2521 |
-| entity 만의 목록과 owner 있는 field | 아직 없음(`entityTypes()`, `PermissionTypes()`) | `entityTypes` 응답이 entity 종류만 포함, owner 있는 field 는 타입 없음 | BAI-2521 |
 | dangling field 의 판단 | 아직 없음(`internal/domain/permission/matrix.go`) | 권한 타입 목록에 없고, 상위 entity 의 READ(노드 로그는 superadmin, monitor)로 조회됨 | (이슈 미정) |
-| ADMIN 없는 시스템 역할 | 아직 없음(`internal/store/api/login/authenticate.go`) | `users.role` 에 `admin` 이 없고 API 가 deprecated 로 표기 | BAI-2521 |
 
 ## 목표가 아닌 것
 
@@ -90,10 +86,10 @@ entity 목록(`entityTypes`)은 entity 패키지에 선언한 entity 종류만 �
 
 ## 구현 순서
 
-1. 권한 타입 정리: entity 목록과 field 분류, 응답 변경, 제거한 권한 row 삭제로 목표 3 을 해소
-2. `scope_admin`: 권한 타입, 시드 프리셋 yaml, 기존 프리셋 row 추가로 목표 1, 2 를 해소
-3. ADMIN deprecation: migration, 시스템 역할 판단, API 표기, 로그인 방식 정리로 목표 5 를 해소
-4. dangling field: 권한 타입과 시드 정리, preset 권한 row 삭제, 상위 READ 조회로 목표 4 를 해소
+1. 권한 타입 정리: entity 목록과 field 분류, 응답 변경, 제거한 권한 row 삭제로 entity 만의 목록을 해소
+2. `scope_admin`: 권한 타입, 시드 프리셋 yaml, 기존 프리셋 row 추가로 관리자 판단을 해소
+3. ADMIN deprecation: migration, 시스템 역할 판단, API 표기, 로그인 방식 정리로 ADMIN 을 제거
+4. dangling field: 권한 타입과 시드 정리, preset 권한 row 삭제, 상위 READ 조회로 판단 목표를 해소
 
 ## 참고
 

@@ -31,8 +31,8 @@
 <text class="m" x="274" y="278">namespace, ServiceAccount</text>
 <text class="m" x="274" y="296">Role, ClusterRole</text>
 <rect class="box" x="490" y="80" width="230" height="88" rx="10"/>
-<text class="t" x="504" y="102">클러스터 범위 조회</text>
-<text class="m" x="504" y="122">Node</text>
+<text class="t" x="504" y="102">클러스터 범위 권한</text>
+<text class="m" x="504" y="122">Node(조회, label patch)</text>
 <text class="m" x="504" y="140">ResourceSlice</text>
 <text class="m" x="504" y="158">DeviceClass</text>
 <rect class="ext" x="40" y="336" width="680" height="70" rx="10"/>
@@ -49,5 +49,5 @@
 <polygon class="al" points="144,154 156,154 150,160"/>
 <path class="ac" d="M220 80 L220 66 L605 66 L605 80"/>
 <polygon class="ah" points="599,74 611,74 605,80"/>
-<text class="s" x="20" y="468" text-anchor="start">클러스터 범위 권한은 조회만 둠. PodGroup API 가 없으면 단일 커널 세션만. nodes/stats 는 Collector 를 켠 경우만(BEP-1097)</text>
+<text class="s" x="20" y="468" text-anchor="start">클러스터 범위 변경은 Node label patch 만. PodGroup API 가 없으면 단일 커널 세션만. nodes/metrics 는 Collector 를 켠 경우(BEP-1097)</text>
 </svg>

@@ -43,7 +43,7 @@
 |---|---|
 | API | `scopedSessionMetric(scope: SessionMetricScope)`, `scopedAgentMetric(scope: AgentMetricScope)`, 지표 이름 목록 `scopedSessionMetricNames`, `scopedAgentMetricNames`, scope 안의 `container_metric_name` 값 목록. 입력은 PromQL, 시각 또는 구간, data source. global 은 `admin` 접두어. REST 는 `POST /v2/session-metrics/scoped/query` 와 같은 모양 |
 | 거절하는 쿼리 | `backendai_*` 에 scope 와 다른 조건, 실험 함수, `label_replace` 와 `label_join` 의 대상이 `backendai_*`(다른 세션의 결과처럼 보임). 400 |
-| 노드 지표 | 모든 series selector 에 agent id 조건과 `backendai_session_id=""`, `backendai_project_id=""` 를 추가. 세션과 project 의 series 가 나오지 않음. |
+| 추가하는 조건 | 모든 series selector 에 추가. 세션 지표는 `backendai_session_id!=""` 를 추가해 agent, resource group, global scope 에서 노드 series 와 두 번 더하지 않음. 노드 지표는 agent id 조건과 `backendai_session_id=""`, `backendai_project_id=""` 를 추가해 세션과 project 의 series 가 나오지 않음 |
 | session id 목록 | 상한은 서버 설정. 넘으면 400. 저장소의 `extra_filters` 로 한 번 더 제한 |
 | 비용 한도 | 조회 기간, step, 범위 selector 와 subquery 의 기간, 응답 크기, 사용자의 동시 실행 수. 저장소에 실행 시간, series 수, sample 수 한도 |
 | metric preset | 이름, category, 순서, 대상, PromQL, 단위, 기본 차트 표시. superadmin 이 관리하고 인증한 사용자가 목록을 읽음. 노드 CPU, 메모리, 파일시스템, 디스크, 네트워크의 node-exporter preset 을 기본 포함하고, 기본 preset 의 id 는 고정. 기본 차트는 category 의 지표가 수집되는 scope 에만 표시 |
@@ -61,7 +61,7 @@
 
 ![label 이 붙는 경로](BEP-1097/labels.ko.svg)
 
-세션 지표에는 domain, project, resource group, user, deployment, session, kernel, agent 의 id 를, 노드 지표에는 agent 와 resource group 의 id 를 붙입니다. label 이름은 `backendai_<종류>_id` 로 고정하고 서버 코드에 둡니다. 값은 커널을 생성할 때 worker 가 정하고, 수집하는 쪽만 붙입니다.
+세션 지표에는 domain, project, resource group, user, deployment, session, kernel, agent 의 id 를, 노드 지표에는 agent 와 resource group 의 id 를 붙입니다(Kubernetes 는 Node 의 `backend.ai/agent-id`, `backend.ai/resource-group-id` label). label 이름은 `backendai_<종류>_id` 로 고정하고 서버 코드에 둡니다. 값은 커널을 생성할 때 worker 가 정하고, 수집하는 쪽만 붙입니다.
 
 | 항목 | 규칙 |
 |---|---|
@@ -69,7 +69,7 @@
 | 컨테이너가 같은 label 을 내보낸 경우 | 수집 대상에 붙인 값을 사용(`honor_labels: false`). 컨테이너의 값인 `exported_backendai_*` 는 삭제 |
 | OTLP 로 받은 지표 | resource 와 datapoint 의 `backendai_*` 를 삭제한 후 Pod label 로 붙임. Pod 대응은 연결의 주소로만 함 |
 | 사용자 컨테이너의 `backendai_` 지표 | 수집할 때 제외. 시스템 지표로 속일 수 없음 |
-| Kubernetes | Pod label 에 값을 두고 수집할 때 allow list 로 지표의 label 로 옮김. agent 는 worker 가 환경 동기화 때 Node 에 쓰는 `backend.ai/agent-id` label 에서 읽음. worker 는 Node patch 권한을 가짐 |
+| Kubernetes | Pod label 에 값을 두고 수집할 때 allow list 로 지표의 label 로 옮김. agent 와 노드 지표의 resource group 은 worker 가 환경 동기화 때 Node 에 쓰는 `backend.ai/agent-id`, `backend.ai/resource-group-id` label 에서 읽고, agent 의 자원 그룹이 바뀌면 갱신. worker 는 Node patch 권한을 가짐 |
 | Kubernetes 의 복제본 Pod | session, kernel 은 Pod 가 등록된 후 cluster gateway 가 추가. 그 전에는 `undefined` |
 | 저장소 접근 | chart 가 저장소에 NetworkPolicy 를 두어 Collector, Manager, vmauth 만 접근. 클러스터 밖의 전송은 vmauth 가 data source 의 인증 secret 으로 확인 |
 
@@ -79,12 +79,12 @@
 
 ![지표의 수집 경로](BEP-1097/collect.ko.svg)
 
-Kubernetes 는 노드마다 하나인 OpenTelemetry Collector 가 kubelet `/metrics/cadvisor`, exporter, 추론 엔진의 지표 주소를 읽고 `k8sattributes` 로 Pod label 과 Node 의 agent id 를 붙여 그 노드의 data source 로 보냅니다(remote write). bare-metal 과 원격 사이트는 Prometheus agent 가 node agent 와 추론 엔진을 읽고, Manager 는 읽을 대상의 목록, label, 보낼 data source 를 service discovery 로 제공합니다. 세션마다 지표용 sidecar 를 두지 않습니다.
+Kubernetes 는 노드마다 하나인 OpenTelemetry Collector 가 kubelet `/metrics/cadvisor`, exporter, 추론 엔진의 지표 주소를 읽고 Pod label 과 Node label 을 붙여 그 노드의 data source 로 보내며(remote write), cAdvisor 값은 `pod`, `namespace` label 을 `groupbyattrs` 로 resource 속성에 옮긴 후 그 두 값으로 `k8sattributes` 가 Pod 를 찾습니다. bare-metal 과 원격 사이트는 Prometheus agent 가 node agent 와 추론 엔진을 읽고, Manager 는 읽을 대상의 목록, label, 보낼 data source 를 service discovery 로 제공합니다. 세션마다 지표용 sidecar 를 두지 않습니다.
 
 | 지표 | bare-metal | Kubernetes |
 |---|---|---|
-| 세션의 CPU, 메모리, 네트워크, 디스크 IO | node agent | Collector 가 읽은 값을 `backendai_container_utilization{container_metric_name, value_type}` 으로 변환하고 비율 값을 계산 |
-| 세션의 GPU | node agent | dcgm-exporter 4.8.3 이상을 `--kubernetes`, `--kubernetes-enable-dra`, `--kubernetes-enable-pod-labels` 와 `backend.ai` label 허용 목록으로 실행. Collector 가 Pod 별 값을 두 series 로 내고 원래 series 는 저장소에 보내지 않음. 세션 지표는 label 이름을 변경해 변환. 노드 지표는 session, project, user, kernel, deployment, domain 의 `backendai_*` label 과 Pod, namespace, container 식별 label 을 뺀 후 agent, resource group 의 id 만 붙여, 세션에 할당된 GPU 도 포함. 이미 있는 dcgm-exporter 도 Collector 가 읽어 같게 변환 |
+| 세션의 CPU, 메모리, 네트워크, 디스크 IO | node agent | Collector 가 읽은 값을 `backendai_container_utilization{container_metric_name, value_type}` 으로 변환. `container_metric_name` 은 cpu_util, mem, net_rx, net_tx, io_read, io_write, `value_type` 은 current, capacity, pct. `pct` 는 current / capacity x 100 이고 capacity 는 cpu_util 이 1000(core 하나의 millicore), mem 이 메모리 한도 |
+| 세션의 GPU | node agent | dcgm-exporter 4.8.3 이상을 `--kubernetes`, `--kubernetes-enable-dra`, `--kubernetes-enable-pod-labels` 와 `backend.ai` label 허용 목록으로 실행하며, 이미 있는 것도 같아야 하고 아니면 세션 GPU 지표가 비어 있음. Collector 는 원래 series 대신 두 series 를 저장소에 보냄. 세션 지표는 `backendai_container_utilization` 의 `cuda_util`(capacity 는 GPU 수 x 100), `cuda_mem`(capacity 는 GPU 메모리). 노드 지표는 GPU 번호, UUID, 모델, agent id, resource group id label 만 남기고 `dra_claim_name`, Pod label 을 포함한 나머지는 삭제. 여러 세션이 나눠 쓰는 GPU 의 노드 series 는 GPU 마다 하나이고, 세션 지표는 그 세션의 몫이 아닌 GPU 전체 값 |
 | 추론 엔진(vLLM, SGLang) | deployment 의 지표 주소(포트, 경로) | 같음 |
 | 노드 | node agent 의 장치 지표, node-exporter | node-exporter, dcgm-exporter |
 | 로그에서 만든 지표 | 해당 없음 | Collector 의 count connector 가 조건과 속성별 줄 수를 지표로 보냄 |
@@ -92,7 +92,7 @@ Kubernetes 는 노드마다 하나인 OpenTelemetry Collector 가 kubelet `/metr
 
 | 구성 요소 | 설치 | 없을 때 |
 |---|---|---|
-| Collector, dcgm-exporter | chart 에 포함하고 끌 수 있음. GPU Operator 의 것처럼 이미 있는 dcgm-exporter 사용 가능. Collector 의 권한은 `nodes/metrics`, pods 와 nodes 의 watch | 해당 지표의 결과가 비어 있음 |
+| Collector, dcgm-exporter | chart 에 포함하고 끌 수 있음. GPU Operator 의 것처럼 이미 있는 dcgm-exporter 사용 가능. Collector 의 권한은 `nodes/metrics`, pods 와 nodes 의 watch, chart 로 설치하는 dcgm-exporter 의 권한은 `resourceslices` list, watch | 해당 지표의 결과가 비어 있음 |
 | node-exporter | 선택. 이미 있는 것을 사용 가능 | 노드의 OS 지표가 비어 있음 |
 | 노드별 data source | Manager 가 노드 이름별 exporter 를 담은 Collector 설정을 생성 | 기본 data source 로 보냄 |
 | 추론 엔진의 metric preset | 엔진별 category 로 기본 포함(요청 수, KV cache 사용률, 첫 token 지연, 초당 token) | 사용자가 PromQL 로 조회 |
@@ -136,7 +136,7 @@ Kubernetes 는 노드마다 하나인 OpenTelemetry Collector 가 kubelet `/metr
 - API: metric preset 실행 API 가 PromQL 조회 API 로 대체되고, metric preset 은 목록만 남습니다.
 - auto scaling, idle checker: `metric_preset_id` 대신 source 와 조건을 가집니다.
 - 권한: 지표 권한 타입과 metric preset 의 RBAC entity 가 없어집니다(BEP-1102).
-- 수집: `nodes/metrics`, pods, nodes watch, Node patch 권한, 지표 주소가 추가됩니다.
+- 수집: `nodes/metrics`, pods, nodes watch, Node patch, deployment revision 의 지표 주소
 - 운영자: data source 를 등록해야 지표를 조회하고, 이전 label 의 dashboard 를 수정합니다.
 - 운영자: staging 과 운영은 HA 저장소를 설치하고, 저장소에 비용 한도를 설정합니다.
 - WebUI: 지표 화면이 PromQL 조회 API, 사용자 차트, data source 이름을 사용합니다.
