@@ -122,17 +122,21 @@ WHERE s.id = ANY($1::uuid[]) AND NOT EXISTS (SELECT 1 FROM kernels k WHERE k.ses
         EXISTS (SELECT 1 FROM kernels k JOIN runtime_objects o ON o.target_type = 'kernel' AND o.target_id = k.id WHERE k.session_id = s.id AND k.is_current AND o.observed_state = 'failed')
         OR EXISTS (SELECT 1 FROM kernel_groups g JOIN kernel_group_vfolder_mounts m ON m.kernel_group_id = g.id JOIN vfolder_user_directories d ON d.vfolder_id = m.vfolder_id AND d.user_id = s.user_id WHERE g.session_id = s.id AND d.state = 'failed')
         OR EXISTS (SELECT 1 FROM networks n WHERE n.owner_session_id = s.id AND n.state = 'failed')
-        OR ($2::float8 > 0 AND s.state_changed_at + $2::float8 * interval '1 second' < now())
+        OR ($2::float8 > 0 AND s.state_changed_at + $2::float8 * interval '1 second' < now()
+            AND NOT (EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current)
+                AND NOT EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current AND k.state <> $3::text)))
     )
 `
 
 type AnyKernelFailedParams struct {
 	Ids                []uuid.UUID
 	WaitTimeoutSeconds float64
+	NextKernelState    string
 }
 
+// The condition of AnyKernelFailedCandidates.
 func (q *Queries) AnyKernelFailed(ctx context.Context, db DBTX, arg AnyKernelFailedParams) ([]entity.SessionID, error) {
-	rows, err := db.Query(ctx, anyKernelFailed, arg.Ids, arg.WaitTimeoutSeconds)
+	rows, err := db.Query(ctx, anyKernelFailed, arg.Ids, arg.WaitTimeoutSeconds, arg.NextKernelState)
 	if err != nil {
 		return nil, err
 	}
@@ -160,7 +164,9 @@ WHERE s.state = $1 AND s.desired_state = $2
             EXISTS (SELECT 1 FROM kernels k JOIN runtime_objects o ON o.target_type = 'kernel' AND o.target_id = k.id WHERE k.session_id = s.id AND k.is_current AND o.observed_state = 'failed')
             OR EXISTS (SELECT 1 FROM kernel_groups g JOIN kernel_group_vfolder_mounts m ON m.kernel_group_id = g.id JOIN vfolder_user_directories d ON d.vfolder_id = m.vfolder_id AND d.user_id = s.user_id WHERE g.session_id = s.id AND d.state = 'failed')
             OR EXISTS (SELECT 1 FROM networks n WHERE n.owner_session_id = s.id AND n.state = 'failed')
-            OR ($3::float8 > 0 AND s.state_changed_at + $3::float8 * interval '1 second' < now())
+            OR ($3::float8 > 0 AND s.state_changed_at + $3::float8 * interval '1 second' < now()
+                AND NOT (EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current)
+                    AND NOT EXISTS (SELECT 1 FROM kernels k WHERE k.session_id = s.id AND k.is_current AND k.state <> $4::text)))
         )
     AND NOT EXISTS (
         SELECT 1
@@ -168,21 +174,22 @@ WHERE s.state = $1 AND s.desired_state = $2
             SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
             FROM transition_history h
             WHERE h.target_id = s.id AND h.target_type = 'session' AND h.category = 'state'
-                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = $4)
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = $5)
             ORDER BY h.created_at DESC, h.id DESC
             LIMIT 1
         ) l
         WHERE l.result = 'failure' AND l.from_state = s.state AND l.to_state = s.state
-            AND l.updated_at + LEAST($5::float8 * power(2, LEAST(l.attempts - 1, $6::int)), $7::float8) * interval '1 second' > now()
+            AND l.updated_at + LEAST($6::float8 * power(2, LEAST(l.attempts - 1, $7::int)), $8::float8) * interval '1 second' > now()
     )
 ORDER BY s.id
-LIMIT $8
+LIMIT $9
 `
 
 type AnyKernelFailedCandidatesParams struct {
 	FromState          string
 	DesiredState       string
 	WaitTimeoutSeconds float64
+	NextKernelState    string
 	Phase              pgtype.Text
 	BaseSeconds        float64
 	MaxExponent        int32
@@ -191,11 +198,13 @@ type AnyKernelFailedCandidatesParams struct {
 }
 
 // A session with a kernel observed failed, a user directory of its user in a vfolder it mounts failed, its own network failed, or in preparing or creating for longer than the wait timeout (zero: no timeout).
+// The timeout does not take a session whose current kernels, at least one, are all in next_kernel_state.
 func (q *Queries) AnyKernelFailedCandidates(ctx context.Context, db DBTX, arg AnyKernelFailedCandidatesParams) ([]entity.SessionID, error) {
 	rows, err := db.Query(ctx, anyKernelFailedCandidates,
 		arg.FromState,
 		arg.DesiredState,
 		arg.WaitTimeoutSeconds,
+		arg.NextKernelState,
 		arg.Phase,
 		arg.BaseSeconds,
 		arg.MaxExponent,
