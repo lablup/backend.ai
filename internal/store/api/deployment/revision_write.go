@@ -220,7 +220,9 @@ type presetRequest struct {
 // newRevision is a revision to write: the deployment and its resource group, the request and
 // the values after the preset and the defaults.
 type newRevision struct {
-	dep   entity.DeploymentID
+	dep entity.DeploymentID
+	// name is the name of the deployment; set for the revision of a model deployment.
+	name  string
 	group entity.ResourceGroupID
 	in    deployment.RevisionInput
 	v     revisionValues

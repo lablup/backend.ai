@@ -184,7 +184,7 @@ func (s *Store) serveModel(ctx context.Context, tx pgx.Tx, op errcode.Operation,
 		return r, errcode.NewEntity(deployment.Type(), op, errcode.InvalidInput).WithMsg("the runtime variant does not exist")
 	}
 	src := deployment.ModelSources{
-		ServedName: r.dep.String(), VariantName: variant.Name, ReadsFiles: variant.ReadsVfolderConfigFiles,
+		ServedName: r.dep.String(), DeploymentName: r.name, VariantName: variant.Name, ReadsFiles: variant.ReadsVfolderConfigFiles,
 		Definitions: append([]json.RawMessage{variant.DefaultModelDefinition}, v.definitions...),
 		Startup:     v.startup, Bootstrap: v.bootstrap, Values: v.presets, Environ: v.environ, Destination: mount.Destination,
 	}

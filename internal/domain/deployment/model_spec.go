@@ -33,8 +33,10 @@ const (
 // ModelSources are the sources of the deployment revision of a model revision.
 type ModelSources struct {
 	// ServedName is the name a model server answers as: the id of the deployment.
-	ServedName  string
-	VariantName string
+	ServedName string
+	// DeploymentName is the value of BACKEND_MODEL_NAME when the environment names none.
+	DeploymentName string
+	VariantName    string
 	// ReadsFiles reports a runtime variant that reads the definition of the model folder.
 	ReadsFiles bool
 	// Definitions are the model definitions from the lowest priority to the highest: the
@@ -67,15 +69,21 @@ type ModelServing struct {
 	Destination string
 }
 
-// servedModel is the first model of a merged model definition.
+// modelNameVariable tells a model server the name of its deployment.
+const modelNameVariable = "BACKEND_MODEL_NAME"
+
+// servedModel is the first model of a merged model definition. definition is the merged one.
 type servedModel struct {
-	path    *string
-	service map[string]json.RawMessage
+	definition []byte
+	path       *string
+	service    map[string]json.RawMessage
 }
 
 // ServeModel merges the definitions of the sources and returns what the deployment revision
-// takes from them. The values of the first model count. A definition that gives no port or
-// breaks a rule is invalid input, and the message names the field.
+// takes from them. The ports are the service ports of every model, as ServingOf reads them,
+// with the port of the metrics endpoint; the other values are those of the first model. A
+// first model with no port or a definition that breaks a rule is invalid input, and the
+// message names the field.
 func ServeModel(op errcode.Operation, src ModelSources) (ModelServing, error) {
 	var zero ModelServing
 	model, err := firstModel(op, src.Definitions)
@@ -96,14 +104,13 @@ func ServeModel(op errcode.Operation, src ModelSources) (ModelServing, error) {
 	if err != nil {
 		return zero, err
 	}
-	out.Ports = []Port{{Port: port, Protocol: PortPreopen}}
-	if m := src.Metrics; m != nil && !slices.ContainsFunc(out.Ports, func(p Port) bool { return p.Port == m.Port }) {
-		out.Ports = append(out.Ports, Port{Port: m.Port, Protocol: PortPreopen})
+	if out.Ports, err = model.ports(op, src.Metrics); err != nil {
+		return zero, err
 	}
 	if out.HealthCheck, err = model.healthCheck(op, port); err != nil {
 		return zero, err
 	}
-	preset, err := presetArguments(src.Environ, src.Values)
+	preset, err := presetArguments(src)
 	if err != nil {
 		return zero, invalid(op, "environ is a JSON object")
 	}
@@ -140,7 +147,7 @@ func firstModel(op errcode.Operation, definitions []json.RawMessage) (servedMode
 			return servedModel{}, invalid(op, "models is a list of objects")
 		}
 	}
-	var out servedModel
+	out := servedModel{definition: merged}
 	if len(tree.Models) == 0 {
 		return out, nil
 	}
@@ -218,6 +225,22 @@ func (m servedModel) port(op errcode.Operation, readsFiles bool) (int32, error) 
 	return *port, nil
 }
 
+// ports are the service ports of the models with the port of the metrics endpoint.
+func (m servedModel) ports(op errcode.Operation, metrics *MetricsEndpoint) ([]Port, error) {
+	serving, err := ServingOf(DefinitionLayer{Raw: m.definition})
+	if err != nil {
+		return nil, invalid(op, "models[].service.port: "+err.Error())
+	}
+	out := serving.Ports
+	if metrics != nil && !slices.ContainsFunc(out, func(p Port) bool { return p.Port == metrics.Port }) {
+		out = append(out, Port{Port: metrics.Port, Protocol: PortPreopen})
+	}
+	if len(out) > MaxPorts {
+		return nil, invalid(op, fmt.Sprintf("models[].service.port and the metrics port are at most %d ports", MaxPorts))
+	}
+	return out, nil
+}
+
 // healthCheck is the health check of the model when it is enabled.
 func (m servedModel) healthCheck(op errcode.Operation, port int32) (*HealthCheckInput, error) {
 	h, ok := parseHealthCheck(m.service["health_check"], false)
@@ -244,9 +267,11 @@ type appliedPresets struct {
 	args    []string
 }
 
-// presetArguments puts the environment values of the runtime variant presets on environ and
+// presetArguments puts the environment values of the runtime variant presets on the
+// environment, with the name of the deployment as BACKEND_MODEL_NAME when nothing names it, and
 // returns the arguments of the others, in the order of the preset ids.
-func presetArguments(environ json.RawMessage, values []PresetValue) (appliedPresets, error) {
+func presetArguments(src ModelSources) (appliedPresets, error) {
+	environ, values := src.Environ, src.Values
 	env := map[string]json.RawMessage{}
 	if hasDefinition(environ) {
 		if err := json.Unmarshal(environ, &env); err != nil {
@@ -271,6 +296,13 @@ func presetArguments(environ json.RawMessage, values []PresetValue) (appliedPres
 				args = append(args, v.Key)
 			}
 		}
+	}
+	if _, named := env[modelNameVariable]; !named {
+		b, err := json.Marshal(src.DeploymentName)
+		if err != nil {
+			return appliedPresets{}, err
+		}
+		env[modelNameVariable] = b
 	}
 	out, err := json.Marshal(env)
 	return appliedPresets{environ: out, args: args}, err
