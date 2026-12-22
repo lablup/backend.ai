@@ -3,7 +3,10 @@ package deployment
 import (
 	"encoding/json"
 	"fmt"
+	"path"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
@@ -22,8 +25,12 @@ type ModelFolder struct {
 
 // Candidates returns the paths the model definition file is looked for at, in order.
 func (f ModelFolder) Candidates() []string {
-	if f.DefinitionPath != "" {
-		return []string{f.DefinitionPath}
+	if p := f.DefinitionPath; p != "" {
+		// `./m.yaml` and `conf//m.yaml` are cleaned. A path with `..` stays as it is, to be refused.
+		if !slices.Contains(strings.Split(p, "/"), "..") {
+			p = path.Clean(p)
+		}
+		return []string{p}
 	}
 	return []string{"model-definition.yaml", "model-definition.yml"}
 }

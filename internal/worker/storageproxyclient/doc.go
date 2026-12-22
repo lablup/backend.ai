@@ -12,8 +12,9 @@
 // it is a configuration to fix.
 //
 // Files. ReadFile reads one file of a vfolder with the component token and no signature. A Storage
-// Proxy that does not answer, refuses the token or does not serve the volume is the error; a file
-// that is missing, refused or too large, and any other failed answer, is the state of the content.
+// Proxy that cannot be reached, refuses the token or does not serve the volume is the error; a
+// call that times out, a file that is missing, refused or too large, and any other failed answer,
+// is the state of the content.
 //
 // States. ListOperations reads the states through listOperations and verifies each with
 // VerifyState: the operation asked, this Storage Proxy and the volume of its query, signed with a

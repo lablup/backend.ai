@@ -21,9 +21,12 @@
 //     empty and is read again after Interval, doubled each time, at most a day. The pass logs how
 //     many failed for the first time, and each at debug. This is kept in memory: a restart reads
 //     them again.
-//   - A vfolder that is not ready, a folder that cannot be opened or read and a Storage Proxy that
-//     does not answer are read again by the next pass. A volume whose Storage Proxy does not answer
-//     is not asked again in the same pass; the other volumes go on.
+//   - A vfolder that is not ready, a volume no Storage Proxy serves, a folder that cannot be opened
+//     or read and a Storage Proxy that cannot be reached are tried again by the next pass. The pass
+//     logs their number once, and each at debug. A volume whose Storage Proxy does not answer is not
+//     asked again in the same pass; the other volumes go on.
+//   - A read that times out also leaves its volume to the next pass. Its revision is put off like a
+//     failed one and read after all the others, so a folder that hangs does not hold them.
 //
 // The job does not import the store, the database driver or `internal/routine`: it defines the
 // interfaces of its store and of the files, and it implements the methods of a routine.

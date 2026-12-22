@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -1012,9 +1013,11 @@ type problem struct {
 }
 
 type response struct {
-	status  int
-	body    []byte
-	problem problem
+	// timedOut is set with the error of a call that got no answer in time.
+	timedOut bool
+	status   int
+	body     []byte
+	problem  problem
 }
 
 // failure is the error of a response that is not the expected one. It names the status and the
@@ -1053,12 +1056,13 @@ func (c *Client) call(ctx context.Context, t *target, path string, body []byte) 
 	req.Header.Set("Accept", "application/json, application/problem+json")
 	resp, err := c.opts.HTTPClient.Do(req)
 	if err != nil {
-		return response{}, fmt.Errorf("the Storage Proxy %s did not answer: %w", t.cfg.Name, err)
+		// os.IsTimeout does not unwrap, so it is asked of the error as it comes.
+		return response{timedOut: os.IsTimeout(err)}, fmt.Errorf("the Storage Proxy %s did not answer: %w", t.cfg.Name, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, c.opts.MaxResponseBytes+1))
 	if err != nil {
-		return response{}, fmt.Errorf("read the answer of the Storage Proxy %s: %w", t.cfg.Name, err)
+		return response{timedOut: os.IsTimeout(err)}, fmt.Errorf("read the answer of the Storage Proxy %s: %w", t.cfg.Name, err)
 	}
 	if int64(len(data)) > c.opts.MaxResponseBytes {
 		return response{}, fmt.Errorf("the answer of the Storage Proxy %s is over %d bytes", t.cfg.Name, c.opts.MaxResponseBytes)

@@ -23,8 +23,9 @@ const (
 )
 
 // ReadFile reads the file at path, relative to the vfolder root, of the vfolder. The error is a
-// Storage Proxy that cannot serve the request at all: it does not answer, refuses the component
-// token or does not serve the volume. Every other answer is in the state of the content.
+// Storage Proxy that cannot serve the request at all: it cannot be reached, refuses the component
+// token or does not serve the volume. A call that times out and every other answer are in the
+// state of the content.
 func (c *Client) ReadFile(ctx context.Context, folder vfolder.Folder, path string) (vfolder.FileContent, error) {
 	t, err := c.target(folder.VolumeName)
 	if err != nil {
@@ -41,6 +42,9 @@ func (c *Client) ReadFile(ctx context.Context, folder vfolder.Folder, path strin
 		return vfolder.FileContent{}, fmt.Errorf("encode the file read: %w", err)
 	}
 	res, err := c.call(ctx, t, pathReadFile, body)
+	if res.timedOut {
+		return vfolder.FileContent{State: vfolder.FileTimedOut, Reason: err.Error()}, nil
+	}
 	if err != nil {
 		return vfolder.FileContent{}, err
 	}

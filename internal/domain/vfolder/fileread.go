@@ -17,6 +17,8 @@ const (
 	// FileUnavailable is a failure that may not repeat: the folder cannot be opened or the Storage
 	// Proxy failed to read.
 	FileUnavailable FileState = "unavailable"
+	// FileTimedOut is a read that got no answer in time: the folder may hang.
+	FileTimedOut FileState = "timed_out"
 )
 
 // FileContent is the answer of a file read. Data is set for FileRead and Reason for the others.

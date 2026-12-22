@@ -16,6 +16,8 @@ import (
 type failure struct {
 	count int
 	next  time.Time
+	// slow is set for a read that timed out; the revision is read after all the others.
+	slow bool
 	// seen is set by the pass that found the revision still with no port.
 	seen bool
 }
@@ -29,6 +31,8 @@ type filePass struct {
 	down map[string]bool
 	// earlier holds the revisions before the resume point, read after the others.
 	earlier []deployment.PortlessRevision
+	// slow holds the revisions whose read timed out before, read last.
+	slow []deployment.PortlessRevision
 	// failed and unavailable are the numbers of revisions the pass reports.
 	failed, unavailable int
 }
@@ -47,15 +51,27 @@ func (p *filePass) report(ctx context.Context) {
 }
 
 // visit reads the file of a revision in its turn: at once after the resume point, after the
-// others before it.
+// others before it, and last when its read timed out before. A revision whose folder cannot be
+// asked for is counted and left.
 func (j *Job) visit(ctx context.Context, p *filePass, r deployment.PortlessRevision) error {
 	f, failed := j.failed[r.ID]
 	if failed {
 		f.seen = true
 		j.failed[r.ID] = f
-		if j.clock.Now().Before(f.next) {
-			return nil
+	}
+	if reason := j.unreadable(r); reason != "" {
+		p.unavailable++
+		slog.DebugContext(ctx, "the model definition file of a revision cannot be asked for", "revision", r.ID.UUID(), "reason", reason)
+		return nil
+	}
+	if failed && j.clock.Now().Before(f.next) {
+		return nil
+	}
+	if f.slow {
+		if len(p.slow) < j.opts.FileReads {
+			p.slow = append(p.slow, r)
 		}
+		return nil
 	}
 	id, resume := r.ID.UUID(), j.resume.UUID()
 	if bytes.Compare(id[:], resume[:]) <= 0 && j.resume != (deployment.RevisionID{}) {
@@ -67,8 +83,21 @@ func (j *Job) visit(ctx context.Context, p *filePass, r deployment.PortlessRevis
 	return j.fillFromFile(ctx, p, r)
 }
 
-// finish reads the revisions before the resume point, keeps where the next pass starts and
-// forgets the failures of the revisions that are gone or filled.
+// unreadable says why the file of the revision cannot be asked for; empty when it can.
+func (j *Job) unreadable(r deployment.PortlessRevision) string {
+	switch volume := r.Folder.VolumeName; {
+	case volume == "":
+		return "the model vfolder is gone or not ready"
+	case j.files == nil:
+		return "no Storage Proxy is configured"
+	case !j.files.Serves(volume):
+		return "no Storage Proxy serves the volume " + volume
+	}
+	return ""
+}
+
+// finish reads the revisions before the resume point and then the slow ones, keeps where the next
+// pass starts and forgets the failures of the revisions that are gone or filled.
 func (j *Job) finish(ctx context.Context, p *filePass) []error {
 	var errs []error
 	for _, r := range p.earlier {
@@ -76,9 +105,16 @@ func (j *Job) finish(ctx context.Context, p *filePass) []error {
 			errs = append(errs, err)
 		}
 	}
+	// The slow ones have their own order, so they do not move the resume point.
+	last := p.last
+	for _, r := range p.slow {
+		if err := j.fillFromFile(ctx, p, r); err != nil {
+			errs = append(errs, err)
+		}
+	}
 	j.resume = deployment.RevisionID{}
 	if p.exhausted {
-		j.resume = p.last
+		j.resume = last
 	}
 	for id, f := range j.failed {
 		if !f.seen {
@@ -94,11 +130,11 @@ func (j *Job) finish(ctx context.Context, p *filePass) []error {
 // fillFromFile fills the revision from the definition of its model vfolder. It holds no lock while
 // the file is read. The error is a write that failed.
 func (j *Job) fillFromFile(ctx context.Context, p *filePass, r deployment.PortlessRevision) error {
-	volume := r.Folder.VolumeName
-	if j.files == nil || volume == "" || !j.files.Serves(volume) || p.down[volume] || ctx.Err() != nil {
+	if p.down[r.Folder.VolumeName] || ctx.Err() != nil {
 		return nil
 	}
-	if p.left < len(r.Folder.Candidates()) {
+	// Once one revision does not fit, none is read after it, so the next pass starts with it.
+	if p.exhausted || p.left < len(r.Folder.Candidates()) {
 		p.exhausted = true
 		return nil
 	}
@@ -156,19 +192,37 @@ func (j *Job) readDefinition(ctx context.Context, p *filePass, r deployment.Port
 			p.unavailable++
 			slog.DebugContext(ctx, "a model definition file could not be read", "revision", r.ID.UUID(), "error", content.Reason)
 			return nil, false
+		case vfolder.FileTimedOut:
+			// The volume may hang as a whole, so it is left to the next pass.
+			p.down[folder.VolumeName] = true
+			p.unavailable++
+			f := j.putOff(r.ID)
+			f.slow = true
+			j.failed[r.ID] = f
+			slog.DebugContext(ctx, "the read of a model definition file timed out", "revision", r.ID.UUID(), "error", content.Reason)
+			return nil, false
 		}
 	}
 	j.fail(ctx, p, r.ID, reason)
 	return nil, false
 }
 
-// fail puts the next read of the revision off: Options.Interval after the first failure, doubled
-// each time, at most a day. A revision is counted in the report of the pass the first time.
+// fail records a file that cannot fill the revision. A revision is counted in the report of the
+// pass the first time.
 func (j *Job) fail(ctx context.Context, p *filePass, id deployment.RevisionID, reason string) {
-	f := j.failed[id]
-	if f.count == 0 {
+	if j.failed[id].count == 0 {
 		p.failed++
 	}
+	f := j.putOff(id)
+	f.slow = false
+	j.failed[id] = f
+	slog.DebugContext(ctx, "a model definition file does not fill a revision", "revision", id.UUID(), "reason", reason)
+}
+
+// putOff puts the next read of the revision off: Options.Interval after the first failure,
+// doubled each time, at most a day.
+func (j *Job) putOff(id deployment.RevisionID) failure {
+	f := j.failed[id]
 	f.count++
 	f.seen = true
 	wait := j.opts.Interval
@@ -177,5 +231,5 @@ func (j *Job) fail(ctx context.Context, p *filePass, id deployment.RevisionID, r
 	}
 	f.next = j.clock.Now().Add(min(wait, maxInterval))
 	j.failed[id] = f
-	slog.DebugContext(ctx, "a model definition file does not fill a revision", "revision", id.UUID(), "reason", reason)
+	return f
 }
