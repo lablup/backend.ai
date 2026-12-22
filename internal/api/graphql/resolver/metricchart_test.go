@@ -1,11 +1,23 @@
 package resolver
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/domain/metricchart"
 )
+
+// gqlgen fills the default of the schema before a resolver runs, so it must be that of the domain.
+func TestMetricChartRankDefaultsToThatOfTheDomain(t *testing.T) {
+	schema := gen.NewExecutableSchema(gen.Config{}).Schema()
+	for _, name := range []string{"CreateMetricChartInput", "CreateMyMetricChartInput"} {
+		def := schema.Types[name].Fields.ForName("rank").DefaultValue
+		if def == nil || def.Raw != strconv.Itoa(metricchart.DefaultRank) {
+			t.Errorf("%s.rank default = %v, want %d", name, def, metricchart.DefaultRank)
+		}
+	}
+}
 
 func TestMetricChartEnumsRoundTrip(t *testing.T) {
 	for _, v := range metricchart.TargetTypes() {

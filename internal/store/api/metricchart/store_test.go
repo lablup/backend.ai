@@ -3,8 +3,10 @@ package metricchartstore_test
 import (
 	"context"
 	"net/netip"
+	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -38,7 +40,20 @@ func exec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
 	}
 }
 
+// keepAudit keeps the descriptions of the entries.
+type keepAudit struct{ descriptions *[]string }
+
+func (k keepAudit) Record(_ context.Context, _ pgx.Tx, e audit.Entry) error {
+	*k.descriptions = append(*k.descriptions, e.Description)
+	return nil
+}
+
 func newStore(t *testing.T, pool *pgxpool.Pool, limit int) *metricchartstore.Store {
+	t.Helper()
+	return newAuditedStore(t, pool, limit, dropAudit{})
+}
+
+func newAuditedStore(t *testing.T, pool *pgxpool.Pool, limit int, recorder audit.Recorder) *metricchartstore.Store {
 	t.Helper()
 	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
 	if err != nil {
@@ -46,7 +61,7 @@ func newStore(t *testing.T, pool *pgxpool.Pool, limit int) *metricchartstore.Sto
 	}
 	s, err := metricchartstore.New(metricchartstore.Deps{
 		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit: dropAudit{}, Positions: writepos.New(), Queries: metricchartservice.Checker{},
+		Audit: recorder, Positions: writepos.New(), Queries: metricchartservice.Checker{},
 	}, metricchartstore.Options{MaxPerUser: limit})
 	if err != nil {
 		t.Fatal(err)
@@ -274,4 +289,108 @@ func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
 	pool := dbtest.New(t)
 	spec, orders := metricchartstore.SpecOf(newStore(t, pool, 0))
 	searchtest.CheckOrderIndexes(t, pool, spec, orders)
+}
+
+// The purge of a user locks the user and then its charts by cascade. A write on a chart takes the
+// same order, so it waits for the purge instead of deadlocking with it.
+func TestAWriteWaitsForThePurgeOfTheUser(t *testing.T) {
+	for name, write := range map[string]func(context.Context, *metricchartstore.Store, metricchart.ID) error{
+		"update": func(ctx context.Context, s *metricchartstore.Store, id metricchart.ID) error {
+			_, err := s.Update(ctx, id, metricchart.UpdateInput{Name: patch.Set("renamed")})
+			return err
+		},
+		"purge": func(ctx context.Context, s *metricchartstore.Store, id metricchart.ID) error {
+			_, err := s.Purge(ctx, id)
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			pool := dbtest.New(t)
+			s := newStore(t, pool, 0)
+			user := insertUser(t, pool, "mc-lock-"+name)
+			ctx := actorCtx(user, rbac.Superadmin)
+			created, err := s.Create(ctx, input(user, "c", 0))
+			if err != nil {
+				t.Fatal(err)
+			}
+			tx, err := pool.Begin(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(context.Background()) }()
+			if _, err := tx.Exec(t.Context(), `SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, user.UUID()); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() { done <- write(ctx, s, created.ID) }()
+			time.Sleep(500 * time.Millisecond) // the write now waits for the lock of the user
+			if _, err := tx.Exec(t.Context(), `DELETE FROM users WHERE id = $1`, user.UUID()); err != nil {
+				t.Fatalf("purge of the user: %v", err)
+			}
+			if err := tx.Commit(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if kind, _ := errcode.KindOf(<-done); kind != errcode.NotFound {
+				t.Fatalf("the write = %v, want NotFound", kind)
+			}
+		})
+	}
+}
+
+func TestCreatesAndBulkPurgesDoNotDeadlock(t *testing.T) {
+	pool := dbtest.New(t)
+	s := newStore(t, pool, 0)
+	users := []entity.UserID{insertUser(t, pool, "mc-bulk-a"), insertUser(t, pool, "mc-bulk-b")}
+	ctx := actorCtx(users[0], rbac.Superadmin)
+
+	for range 10 {
+		var ids []metricchart.ID
+		for _, u := range users {
+			c, err := s.Create(ctx, input(u, "c", 0))
+			if err != nil {
+				t.Fatal(err)
+			}
+			ids = append(ids, c.ID)
+		}
+		var wg sync.WaitGroup
+		for _, u := range users {
+			wg.Go(func() {
+				if _, err := s.Create(ctx, input(u, "c", 0)); err != nil {
+					t.Errorf("Create: %v", err)
+				}
+			})
+		}
+		wg.Go(func() {
+			res, err := s.PartialBulkPurge(ctx, ids)
+			if err != nil || len(res.Failed) != 0 {
+				t.Errorf("PartialBulkPurge = %+v, %v", res.Failed, err)
+			}
+		})
+		wg.Wait()
+	}
+}
+
+func TestABulkPurgeRecordsTheChartOfEachEntry(t *testing.T) {
+	pool := dbtest.New(t)
+	var descriptions []string
+	s := newAuditedStore(t, pool, 0, keepAudit{descriptions: &descriptions})
+	user := insertUser(t, pool, "mc-audit")
+	ctx := actorCtx(user, rbac.Superadmin)
+	var ids []metricchart.ID
+	for _, name := range []string{"a", "b"} {
+		c, err := s.Create(ctx, input(user, name, 0))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, c.ID)
+	}
+	descriptions = nil
+	if _, err := s.PartialBulkPurge(ctx, ids); err != nil {
+		t.Fatal(err)
+	}
+	for i, id := range ids {
+		if len(descriptions) != len(ids) || !strings.Contains(descriptions[i], id.String()) {
+			t.Fatalf("descriptions = %q, want one per chart %v", descriptions, ids)
+		}
+	}
 }

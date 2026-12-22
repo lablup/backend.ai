@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/metricchart"
 	"github.com/lablup/backend.ai/internal/domain/patch"
@@ -61,6 +63,26 @@ func TestUpdateInputRules(t *testing.T) {
 	} {
 		if kind, _ := errcode.KindOf(in.Validate(checker{})); kind != errcode.InvalidInput {
 			t.Errorf("%s: want InvalidInput", name)
+		}
+	}
+}
+
+func TestATargetIDDoesNotMoveToAnotherKind(t *testing.T) {
+	id := uuid.New()
+	cur := metricchart.Chart{TargetType: metricchart.TargetAgent, TargetID: &id, Source: metricchart.SourceSessionMetric, Name: "n", Query: "up"}
+	move := patch.Set(metricchart.TargetResourceGroup)
+
+	_, err := metricchart.UpdateInput{TargetType: move}.Apply(cur)
+	if kind, _ := errcode.KindOf(err); kind != errcode.InvalidInput {
+		t.Fatalf("a new target type without a target id: %v, want InvalidInput", err)
+	}
+	for name, in := range map[string]metricchart.UpdateInput{
+		"new id":    {TargetType: move, TargetID: patch.Set(uuid.New())},
+		"null id":   {TargetType: move, TargetID: patch.Null[uuid.UUID]()},
+		"same type": {TargetType: patch.Set(metricchart.TargetAgent)},
+	} {
+		if _, err := in.Apply(cur); err != nil {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }
