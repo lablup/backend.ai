@@ -125,6 +125,141 @@ type DeploymentRevisionPresetValue {
 }
 
 """
+Added in 27.01.0. The protocol of a port of a deployment revision.
+"""
+enum DeploymentPortProtocol {
+  TCP
+  HTTP
+  PREOPEN
+  VNC
+  RDP
+}
+
+"""
+Added in 27.01.0. A port the containers of a revision take.
+"""
+type DeploymentRevisionPort {
+  """
+  Port number.
+  """
+  port: Int!
+  """
+  Protocol of the port.
+  """
+  protocol: DeploymentPortProtocol!
+}
+
+"""
+Added in 27.01.0. A port the containers of a revision take.
+"""
+input DeploymentRevisionPortInput {
+  """
+  Port number, 1 to 65535. A port is given once.
+  """
+  port: Int! @goTag(key: "validate", value: "min=1,max=65535")
+  """
+  Protocol of the port.
+  """
+  protocol: DeploymentPortProtocol!
+}
+
+"""
+Added in 27.01.0. How the replicas of a revision are checked. The times are seconds.
+"""
+type DeploymentHealthCheck {
+  """
+  Port the check calls.
+  """
+  port: Int!
+  """
+  Path the check calls.
+  """
+  path: String!
+  """
+  Seconds between checks.
+  """
+  interval: Float!
+  """
+  Consecutive failures before a replica is unhealthy.
+  """
+  maxRetries: Int!
+  """
+  Seconds a new replica may take to pass its first check.
+  """
+  initialDelay: Float!
+  """
+  Seconds to wait for the response of a check.
+  """
+  maxWaitTime: Float!
+  """
+  Status code of a healthy response.
+  """
+  expectedStatusCode: Int!
+}
+
+"""
+Added in 27.01.0. How the replicas of a revision are checked. The times are seconds.
+"""
+input DeploymentHealthCheckInput {
+  """
+  Port the check calls, one of `ports`.
+  """
+  port: Int! @goTag(key: "validate", value: "min=1,max=65535")
+  """
+  Path the check calls, 1 to 1024 characters. Default `/health`.
+  """
+  path: String = null @goTag(key: "validate", value: "omitnil,min=1,max=1024")
+  """
+  Seconds between checks, more than 0. Default 10.
+  """
+  interval: Float = null @goTag(key: "validate", value: "omitnil,gt=0")
+  """
+  Consecutive failures before a replica is unhealthy, 1 or more. Default 10.
+  """
+  maxRetries: Int = null @goTag(key: "validate", value: "omitnil,min=1")
+  """
+  Seconds a new replica may take to pass its first check, 0 or more. Default 60.
+  """
+  initialDelay: Float = null @goTag(key: "validate", value: "omitnil,min=0")
+  """
+  Seconds to wait for the response of a check, more than 0. Default 15.
+  """
+  maxWaitTime: Float = null @goTag(key: "validate", value: "omitnil,gt=0")
+  """
+  Status code of a healthy response, 101 to 599. Default 200.
+  """
+  expectedStatusCode: Int = null @goTag(key: "validate", value: "omitnil,min=101,max=599")
+}
+
+"""
+Added in 27.01.0. Where the metrics of a replica are read.
+"""
+type DeploymentMetricsEndpoint {
+  """
+  Port of the metrics.
+  """
+  port: Int!
+  """
+  Path of the metrics.
+  """
+  path: String!
+}
+
+"""
+Added in 27.01.0. Where the metrics of a replica are read.
+"""
+input DeploymentMetricsEndpointInput {
+  """
+  Port of the metrics, one of `ports`.
+  """
+  port: Int! @goTag(key: "validate", value: "min=1,max=65535")
+  """
+  Path of the metrics, 1 to 1024 characters.
+  """
+  path: String! @goTag(key: "validate", value: "min=1,max=1024")
+}
+
+"""
 Added in 27.01.0. A numbered, unchanging record of the settings of a deployment. Activating it makes it the target revision, and a replica creates its session with the values of its revision.
 """
 type DeploymentRevision implements Node {
@@ -169,9 +304,9 @@ type DeploymentRevision implements Node {
   """
   resourceSlots: [ResourceSlotQuantity!]!
   """
-  UUID of the runtime variant.
+  UUID of the runtime variant. `null` for a revision that names no model.
   """
-  runtimeVariantId: UUID!
+  runtimeVariantId: UUID
   """
   Environment variables, names and text values.
   """
@@ -181,9 +316,9 @@ type DeploymentRevision implements Node {
   """
   presetValues: [DeploymentRevisionPresetValue!]!
   """
-  The model folder.
+  The model folder. `null` for a revision that names no model.
   """
-  modelMountConfig: ModelMountConfig!
+  modelMountConfig: ModelMountConfig
   """
   The merged model definition. `null` until the worker has read the model folder.
   """
@@ -212,6 +347,18 @@ type DeploymentRevision implements Node {
   UUID of the deployment revision preset the revision started from.
   """
   revisionPresetId: UUID
+  """
+  The ports the containers take.
+  """
+  ports: [DeploymentRevisionPort!]!
+  """
+  The health check. `null` checks that the process runs.
+  """
+  healthCheck: DeploymentHealthCheck
+  """
+  Where the metrics are read. `null` collects none.
+  """
+  metricsEndpoint: DeploymentMetricsEndpoint
   """
   Time the revision was created.
   """
@@ -337,7 +484,7 @@ input AddDeploymentRevisionInput {
   """
   revisionPresetId: UUID = null
   """
-  UUID of the runtime variant. Without it the preset's runtime variant is used, and with neither the request is rejected.
+  UUID of the runtime variant. Without it the preset's runtime variant is used. A request with a model folder, a model definition or preset values needs one. With none of these the deployment names no model.
   """
   runtimeVariantId: UUID = null
   """
@@ -369,9 +516,21 @@ input AddDeploymentRevisionInput {
   """
   presetValues: [RuntimeVariantPresetValueInput!] = null @goTag(key: "validate", value: "omitnil,dive")
   """
-  The model folder and where it is mounted.
+  The model folder and where it is mounted. A request with a runtime variant needs one.
   """
-  modelMountConfig: ModelMountConfigInput!
+  modelMountConfig: ModelMountConfigInput = null
+  """
+  The ports the containers take.
+  """
+  ports: [DeploymentRevisionPortInput!] = null @goTag(key: "validate", value: "omitnil,max=32,dive")
+  """
+  The health check. Without it a replica is healthy while its process runs.
+  """
+  healthCheck: DeploymentHealthCheckInput = null
+  """
+  Where the metrics are read.
+  """
+  metricsEndpoint: DeploymentMetricsEndpointInput = null
   """
   The model definition. It is merged over the runtime variant's default, the preset's and the model folder's `model-definition.yaml`.
   """
@@ -411,7 +570,7 @@ input InitialDeploymentRevisionInput {
   """
   revisionPresetId: UUID = null
   """
-  UUID of the runtime variant. Without it the preset's runtime variant is used, and with neither the request is rejected.
+  UUID of the runtime variant. Without it the preset's runtime variant is used. A request with a model folder, a model definition or preset values needs one. With none of these the deployment names no model.
   """
   runtimeVariantId: UUID = null
   """
@@ -443,9 +602,21 @@ input InitialDeploymentRevisionInput {
   """
   presetValues: [RuntimeVariantPresetValueInput!] = null @goTag(key: "validate", value: "omitnil,dive")
   """
-  The model folder and where it is mounted.
+  The model folder and where it is mounted. A request with a runtime variant needs one.
   """
-  modelMountConfig: ModelMountConfigInput!
+  modelMountConfig: ModelMountConfigInput = null
+  """
+  The ports the containers take.
+  """
+  ports: [DeploymentRevisionPortInput!] = null @goTag(key: "validate", value: "omitnil,max=32,dive")
+  """
+  The health check. Without it a replica is healthy while its process runs.
+  """
+  healthCheck: DeploymentHealthCheckInput = null
+  """
+  Where the metrics are read.
+  """
+  metricsEndpoint: DeploymentMetricsEndpointInput = null
   """
   The model definition. It is merged over the runtime variant's default, the preset's and the model folder's `model-definition.yaml`.
   """

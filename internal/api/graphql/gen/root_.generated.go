@@ -859,6 +859,7 @@ type ComplexityRoot struct {
 		EntityID                func(childComplexity int) int
 		EntityLabels            func(childComplexity int, filter *EntityLabelFilter, orderBy []*EntityLabelOrderBy, limit *int, offset *int) int
 		ID                      func(childComplexity int) int
+		ManagedBy               func(childComplexity int) int
 		Name                    func(childComplexity int) int
 		OpenToPublic            func(childComplexity int) int
 		Owner                   func(childComplexity int) int
@@ -964,6 +965,21 @@ type ComplexityRoot struct {
 		Strategy     func(childComplexity int) int
 	}
 
+	DeploymentHealthCheck struct {
+		ExpectedStatusCode func(childComplexity int) int
+		InitialDelay       func(childComplexity int) int
+		Interval           func(childComplexity int) int
+		MaxRetries         func(childComplexity int) int
+		MaxWaitTime        func(childComplexity int) int
+		Path               func(childComplexity int) int
+		Port               func(childComplexity int) int
+	}
+
+	DeploymentMetricsEndpoint struct {
+		Path func(childComplexity int) int
+		Port func(childComplexity int) int
+	}
+
 	DeploymentPage struct {
 		Items      func(childComplexity int) int
 		TotalCount func(childComplexity int) int
@@ -979,12 +995,15 @@ type ComplexityRoot struct {
 		DeploymentID           func(childComplexity int) int
 		Environ                func(childComplexity int) int
 		FieldID                func(childComplexity int) int
+		HealthCheck            func(childComplexity int) int
 		ID                     func(childComplexity int) int
 		Image                  func(childComplexity int) int
 		ImageID                func(childComplexity int) int
+		MetricsEndpoint        func(childComplexity int) int
 		ModelDefinition        func(childComplexity int) int
 		ModelMountConfig       func(childComplexity int) int
 		Mounts                 func(childComplexity int) int
+		Ports                  func(childComplexity int) int
 		PresetValues           func(childComplexity int) int
 		ResourceGroup          func(childComplexity int) int
 		ResourceGroupID        func(childComplexity int) int
@@ -1009,6 +1028,11 @@ type ComplexityRoot struct {
 	DeploymentRevisionPage struct {
 		Items      func(childComplexity int) int
 		TotalCount func(childComplexity int) int
+	}
+
+	DeploymentRevisionPort struct {
+		Port     func(childComplexity int) int
+		Protocol func(childComplexity int) int
 	}
 
 	DeploymentRevisionPreset struct {
@@ -7894,6 +7918,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Deployment.ID(childComplexity), true
+	case "Deployment.managedBy":
+		if e.ComplexityRoot.Deployment.ManagedBy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Deployment.ManagedBy(childComplexity), true
 	case "Deployment.name":
 		if e.ComplexityRoot.Deployment.Name == nil {
 			break
@@ -8329,6 +8359,62 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.DeploymentGroupKey.Strategy(childComplexity), true
 
+	case "DeploymentHealthCheck.expectedStatusCode":
+		if e.ComplexityRoot.DeploymentHealthCheck.ExpectedStatusCode == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentHealthCheck.ExpectedStatusCode(childComplexity), true
+	case "DeploymentHealthCheck.initialDelay":
+		if e.ComplexityRoot.DeploymentHealthCheck.InitialDelay == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentHealthCheck.InitialDelay(childComplexity), true
+	case "DeploymentHealthCheck.interval":
+		if e.ComplexityRoot.DeploymentHealthCheck.Interval == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentHealthCheck.Interval(childComplexity), true
+	case "DeploymentHealthCheck.maxRetries":
+		if e.ComplexityRoot.DeploymentHealthCheck.MaxRetries == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentHealthCheck.MaxRetries(childComplexity), true
+	case "DeploymentHealthCheck.maxWaitTime":
+		if e.ComplexityRoot.DeploymentHealthCheck.MaxWaitTime == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentHealthCheck.MaxWaitTime(childComplexity), true
+	case "DeploymentHealthCheck.path":
+		if e.ComplexityRoot.DeploymentHealthCheck.Path == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentHealthCheck.Path(childComplexity), true
+	case "DeploymentHealthCheck.port":
+		if e.ComplexityRoot.DeploymentHealthCheck.Port == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentHealthCheck.Port(childComplexity), true
+
+	case "DeploymentMetricsEndpoint.path":
+		if e.ComplexityRoot.DeploymentMetricsEndpoint.Path == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentMetricsEndpoint.Path(childComplexity), true
+	case "DeploymentMetricsEndpoint.port":
+		if e.ComplexityRoot.DeploymentMetricsEndpoint.Port == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentMetricsEndpoint.Port(childComplexity), true
+
 	case "DeploymentPage.items":
 		if e.ComplexityRoot.DeploymentPage.Items == nil {
 			break
@@ -8396,6 +8482,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DeploymentRevision.FieldID(childComplexity), true
+	case "DeploymentRevision.healthCheck":
+		if e.ComplexityRoot.DeploymentRevision.HealthCheck == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentRevision.HealthCheck(childComplexity), true
 	case "DeploymentRevision.id":
 		if e.ComplexityRoot.DeploymentRevision.ID == nil {
 			break
@@ -8414,6 +8506,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DeploymentRevision.ImageID(childComplexity), true
+	case "DeploymentRevision.metricsEndpoint":
+		if e.ComplexityRoot.DeploymentRevision.MetricsEndpoint == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentRevision.MetricsEndpoint(childComplexity), true
 	case "DeploymentRevision.modelDefinition":
 		if e.ComplexityRoot.DeploymentRevision.ModelDefinition == nil {
 			break
@@ -8432,6 +8530,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DeploymentRevision.Mounts(childComplexity), true
+	case "DeploymentRevision.ports":
+		if e.ComplexityRoot.DeploymentRevision.Ports == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentRevision.Ports(childComplexity), true
 	case "DeploymentRevision.presetValues":
 		if e.ComplexityRoot.DeploymentRevision.PresetValues == nil {
 			break
@@ -8542,6 +8646,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DeploymentRevisionPage.TotalCount(childComplexity), true
+
+	case "DeploymentRevisionPort.port":
+		if e.ComplexityRoot.DeploymentRevisionPort.Port == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentRevisionPort.Port(childComplexity), true
+	case "DeploymentRevisionPort.protocol":
+		if e.ComplexityRoot.DeploymentRevisionPort.Protocol == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentRevisionPort.Protocol(childComplexity), true
 
 	case "DeploymentRevisionPreset.bootstrapScript":
 		if e.ComplexityRoot.DeploymentRevisionPreset.BootstrapScript == nil {
@@ -28740,11 +28857,14 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("DeploymentDesiredStateEnumFilter", ec.unmarshalInputDeploymentDesiredStateEnumFilter),
 			graphql.NewInputUnmarshaler("DeploymentFilter", ec.unmarshalInputDeploymentFilter),
 			graphql.NewInputUnmarshaler("DeploymentGroupBy", ec.unmarshalInputDeploymentGroupBy),
+			graphql.NewInputUnmarshaler("DeploymentHealthCheckInput", ec.unmarshalInputDeploymentHealthCheckInput),
+			graphql.NewInputUnmarshaler("DeploymentMetricsEndpointInput", ec.unmarshalInputDeploymentMetricsEndpointInput),
 			graphql.NewInputUnmarshaler("DeploymentOrderBy", ec.unmarshalInputDeploymentOrderBy),
 			graphql.NewInputUnmarshaler("DeploymentRelationFilter", ec.unmarshalInputDeploymentRelationFilter),
 			graphql.NewInputUnmarshaler("DeploymentRevisionFilter", ec.unmarshalInputDeploymentRevisionFilter),
 			graphql.NewInputUnmarshaler("DeploymentRevisionMountInput", ec.unmarshalInputDeploymentRevisionMountInput),
 			graphql.NewInputUnmarshaler("DeploymentRevisionOrderBy", ec.unmarshalInputDeploymentRevisionOrderBy),
+			graphql.NewInputUnmarshaler("DeploymentRevisionPortInput", ec.unmarshalInputDeploymentRevisionPortInput),
 			graphql.NewInputUnmarshaler("DeploymentRevisionPresetFilter", ec.unmarshalInputDeploymentRevisionPresetFilter),
 			graphql.NewInputUnmarshaler("DeploymentRevisionPresetOrderBy", ec.unmarshalInputDeploymentRevisionPresetOrderBy),
 			graphql.NewInputUnmarshaler("DeploymentRevisionRelationFilter", ec.unmarshalInputDeploymentRevisionRelationFilter),
@@ -36033,6 +36153,13 @@ input DeploymentStateEnumFilter {
 }
 
 """
+Added in 27.01.0. The entity that owns a deployment and is the only one to change its revisions.
+"""
+enum DeploymentManager {
+  MODEL_DEPLOYMENT
+}
+
+"""
 Added in 27.01.0. A model service. It has a target revision, a number of replicas, a deployment strategy and an access setting, and the worker brings its replica groups to them.
 """
 type Deployment implements Node {
@@ -36108,6 +36235,10 @@ type Deployment implements Node {
   Whether the deployment is open to the public.
   """
   openToPublic: Boolean!
+  """
+  The entity that owns the deployment. ` + "`" + `null` + "`" + ` for a deployment nothing owns. Read only.
+  """
+  managedBy: DeploymentManager
   """
   URL of the deployment. It is set after the route is recorded.
   """
@@ -37423,6 +37554,141 @@ type DeploymentRevisionPresetValue {
 }
 
 """
+Added in 27.01.0. The protocol of a port of a deployment revision.
+"""
+enum DeploymentPortProtocol {
+  TCP
+  HTTP
+  PREOPEN
+  VNC
+  RDP
+}
+
+"""
+Added in 27.01.0. A port the containers of a revision take.
+"""
+type DeploymentRevisionPort {
+  """
+  Port number.
+  """
+  port: Int!
+  """
+  Protocol of the port.
+  """
+  protocol: DeploymentPortProtocol!
+}
+
+"""
+Added in 27.01.0. A port the containers of a revision take.
+"""
+input DeploymentRevisionPortInput {
+  """
+  Port number, 1 to 65535. A port is given once.
+  """
+  port: Int! @goTag(key: "validate", value: "min=1,max=65535")
+  """
+  Protocol of the port.
+  """
+  protocol: DeploymentPortProtocol!
+}
+
+"""
+Added in 27.01.0. How the replicas of a revision are checked. The times are seconds.
+"""
+type DeploymentHealthCheck {
+  """
+  Port the check calls.
+  """
+  port: Int!
+  """
+  Path the check calls.
+  """
+  path: String!
+  """
+  Seconds between checks.
+  """
+  interval: Float!
+  """
+  Consecutive failures before a replica is unhealthy.
+  """
+  maxRetries: Int!
+  """
+  Seconds a new replica may take to pass its first check.
+  """
+  initialDelay: Float!
+  """
+  Seconds to wait for the response of a check.
+  """
+  maxWaitTime: Float!
+  """
+  Status code of a healthy response.
+  """
+  expectedStatusCode: Int!
+}
+
+"""
+Added in 27.01.0. How the replicas of a revision are checked. The times are seconds.
+"""
+input DeploymentHealthCheckInput {
+  """
+  Port the check calls, one of ` + "`" + `ports` + "`" + `.
+  """
+  port: Int! @goTag(key: "validate", value: "min=1,max=65535")
+  """
+  Path the check calls, 1 to 1024 characters. Default ` + "`" + `/health` + "`" + `.
+  """
+  path: String = null @goTag(key: "validate", value: "omitnil,min=1,max=1024")
+  """
+  Seconds between checks, more than 0. Default 10.
+  """
+  interval: Float = null @goTag(key: "validate", value: "omitnil,gt=0")
+  """
+  Consecutive failures before a replica is unhealthy, 1 or more. Default 10.
+  """
+  maxRetries: Int = null @goTag(key: "validate", value: "omitnil,min=1")
+  """
+  Seconds a new replica may take to pass its first check, 0 or more. Default 60.
+  """
+  initialDelay: Float = null @goTag(key: "validate", value: "omitnil,min=0")
+  """
+  Seconds to wait for the response of a check, more than 0. Default 15.
+  """
+  maxWaitTime: Float = null @goTag(key: "validate", value: "omitnil,gt=0")
+  """
+  Status code of a healthy response, 101 to 599. Default 200.
+  """
+  expectedStatusCode: Int = null @goTag(key: "validate", value: "omitnil,min=101,max=599")
+}
+
+"""
+Added in 27.01.0. Where the metrics of a replica are read.
+"""
+type DeploymentMetricsEndpoint {
+  """
+  Port of the metrics.
+  """
+  port: Int!
+  """
+  Path of the metrics.
+  """
+  path: String!
+}
+
+"""
+Added in 27.01.0. Where the metrics of a replica are read.
+"""
+input DeploymentMetricsEndpointInput {
+  """
+  Port of the metrics, one of ` + "`" + `ports` + "`" + `.
+  """
+  port: Int! @goTag(key: "validate", value: "min=1,max=65535")
+  """
+  Path of the metrics, 1 to 1024 characters.
+  """
+  path: String! @goTag(key: "validate", value: "min=1,max=1024")
+}
+
+"""
 Added in 27.01.0. A numbered, unchanging record of the settings of a deployment. Activating it makes it the target revision, and a replica creates its session with the values of its revision.
 """
 type DeploymentRevision implements Node {
@@ -37467,9 +37733,9 @@ type DeploymentRevision implements Node {
   """
   resourceSlots: [ResourceSlotQuantity!]!
   """
-  UUID of the runtime variant.
+  UUID of the runtime variant. ` + "`" + `null` + "`" + ` for a revision that names no model.
   """
-  runtimeVariantId: UUID!
+  runtimeVariantId: UUID
   """
   Environment variables, names and text values.
   """
@@ -37479,9 +37745,9 @@ type DeploymentRevision implements Node {
   """
   presetValues: [DeploymentRevisionPresetValue!]!
   """
-  The model folder.
+  The model folder. ` + "`" + `null` + "`" + ` for a revision that names no model.
   """
-  modelMountConfig: ModelMountConfig!
+  modelMountConfig: ModelMountConfig
   """
   The merged model definition. ` + "`" + `null` + "`" + ` until the worker has read the model folder.
   """
@@ -37510,6 +37776,18 @@ type DeploymentRevision implements Node {
   UUID of the deployment revision preset the revision started from.
   """
   revisionPresetId: UUID
+  """
+  The ports the containers take.
+  """
+  ports: [DeploymentRevisionPort!]!
+  """
+  The health check. ` + "`" + `null` + "`" + ` checks that the process runs.
+  """
+  healthCheck: DeploymentHealthCheck
+  """
+  Where the metrics are read. ` + "`" + `null` + "`" + ` collects none.
+  """
+  metricsEndpoint: DeploymentMetricsEndpoint
   """
   Time the revision was created.
   """
@@ -37635,7 +37913,7 @@ input AddDeploymentRevisionInput {
   """
   revisionPresetId: UUID = null
   """
-  UUID of the runtime variant. Without it the preset's runtime variant is used, and with neither the request is rejected.
+  UUID of the runtime variant. Without it the preset's runtime variant is used. A request with a model folder, a model definition or preset values needs one. With none of these the deployment names no model.
   """
   runtimeVariantId: UUID = null
   """
@@ -37667,9 +37945,21 @@ input AddDeploymentRevisionInput {
   """
   presetValues: [RuntimeVariantPresetValueInput!] = null @goTag(key: "validate", value: "omitnil,dive")
   """
-  The model folder and where it is mounted.
+  The model folder and where it is mounted. A request with a runtime variant needs one.
   """
-  modelMountConfig: ModelMountConfigInput!
+  modelMountConfig: ModelMountConfigInput = null
+  """
+  The ports the containers take.
+  """
+  ports: [DeploymentRevisionPortInput!] = null @goTag(key: "validate", value: "omitnil,max=32,dive")
+  """
+  The health check. Without it a replica is healthy while its process runs.
+  """
+  healthCheck: DeploymentHealthCheckInput = null
+  """
+  Where the metrics are read.
+  """
+  metricsEndpoint: DeploymentMetricsEndpointInput = null
   """
   The model definition. It is merged over the runtime variant's default, the preset's and the model folder's ` + "`" + `model-definition.yaml` + "`" + `.
   """
@@ -37709,7 +37999,7 @@ input InitialDeploymentRevisionInput {
   """
   revisionPresetId: UUID = null
   """
-  UUID of the runtime variant. Without it the preset's runtime variant is used, and with neither the request is rejected.
+  UUID of the runtime variant. Without it the preset's runtime variant is used. A request with a model folder, a model definition or preset values needs one. With none of these the deployment names no model.
   """
   runtimeVariantId: UUID = null
   """
@@ -37741,9 +38031,21 @@ input InitialDeploymentRevisionInput {
   """
   presetValues: [RuntimeVariantPresetValueInput!] = null @goTag(key: "validate", value: "omitnil,dive")
   """
-  The model folder and where it is mounted.
+  The model folder and where it is mounted. A request with a runtime variant needs one.
   """
-  modelMountConfig: ModelMountConfigInput!
+  modelMountConfig: ModelMountConfigInput = null
+  """
+  The ports the containers take.
+  """
+  ports: [DeploymentRevisionPortInput!] = null @goTag(key: "validate", value: "omitnil,max=32,dive")
+  """
+  The health check. Without it a replica is healthy while its process runs.
+  """
+  healthCheck: DeploymentHealthCheckInput = null
+  """
+  Where the metrics are read.
+  """
+  metricsEndpoint: DeploymentMetricsEndpointInput = null
   """
   The model definition. It is merged over the runtime variant's default, the preset's and the model folder's ` + "`" + `model-definition.yaml` + "`" + `.
   """
@@ -64299,6 +64601,8 @@ func (ec *executionContext) childFields_Deployment(ctx context.Context, field gr
 		return ec.fieldContext_Deployment_desiredReplicaCount(ctx, field)
 	case "openToPublic":
 		return ec.fieldContext_Deployment_openToPublic(ctx, field)
+	case "managedBy":
+		return ec.fieldContext_Deployment_managedBy(ctx, field)
 	case "url":
 		return ec.fieldContext_Deployment_url(ctx, field)
 	case "strategy":
@@ -64507,6 +64811,36 @@ func (ec *executionContext) childFields_DeploymentGroupKey(ctx context.Context, 
 	return nil, fmt.Errorf("no field named %q was found under type DeploymentGroupKey", field.Name)
 }
 
+func (ec *executionContext) childFields_DeploymentHealthCheck(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "port":
+		return ec.fieldContext_DeploymentHealthCheck_port(ctx, field)
+	case "path":
+		return ec.fieldContext_DeploymentHealthCheck_path(ctx, field)
+	case "interval":
+		return ec.fieldContext_DeploymentHealthCheck_interval(ctx, field)
+	case "maxRetries":
+		return ec.fieldContext_DeploymentHealthCheck_maxRetries(ctx, field)
+	case "initialDelay":
+		return ec.fieldContext_DeploymentHealthCheck_initialDelay(ctx, field)
+	case "maxWaitTime":
+		return ec.fieldContext_DeploymentHealthCheck_maxWaitTime(ctx, field)
+	case "expectedStatusCode":
+		return ec.fieldContext_DeploymentHealthCheck_expectedStatusCode(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DeploymentHealthCheck", field.Name)
+}
+
+func (ec *executionContext) childFields_DeploymentMetricsEndpoint(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "port":
+		return ec.fieldContext_DeploymentMetricsEndpoint_port(ctx, field)
+	case "path":
+		return ec.fieldContext_DeploymentMetricsEndpoint_path(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DeploymentMetricsEndpoint", field.Name)
+}
+
 func (ec *executionContext) childFields_DeploymentPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "items":
@@ -64561,6 +64895,12 @@ func (ec *executionContext) childFields_DeploymentRevision(ctx context.Context, 
 		return ec.fieldContext_DeploymentRevision_terminationGracePeriod(ctx, field)
 	case "revisionPresetId":
 		return ec.fieldContext_DeploymentRevision_revisionPresetId(ctx, field)
+	case "ports":
+		return ec.fieldContext_DeploymentRevision_ports(ctx, field)
+	case "healthCheck":
+		return ec.fieldContext_DeploymentRevision_healthCheck(ctx, field)
+	case "metricsEndpoint":
+		return ec.fieldContext_DeploymentRevision_metricsEndpoint(ctx, field)
 	case "createdAt":
 		return ec.fieldContext_DeploymentRevision_createdAt(ctx, field)
 	case "deployment":
@@ -64599,6 +64939,16 @@ func (ec *executionContext) childFields_DeploymentRevisionPage(ctx context.Conte
 		return ec.fieldContext_DeploymentRevisionPage_totalCount(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type DeploymentRevisionPage", field.Name)
+}
+
+func (ec *executionContext) childFields_DeploymentRevisionPort(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "port":
+		return ec.fieldContext_DeploymentRevisionPort_port(ctx, field)
+	case "protocol":
+		return ec.fieldContext_DeploymentRevisionPort_protocol(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DeploymentRevisionPort", field.Name)
 }
 
 func (ec *executionContext) childFields_DeploymentRevisionPreset(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

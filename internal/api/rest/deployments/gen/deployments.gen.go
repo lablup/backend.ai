@@ -97,6 +97,48 @@ func (e DeploymentDesiredState) Valid() bool {
 	}
 }
 
+// Defines values for DeploymentManager.
+const (
+	ModelDeployment DeploymentManager = "model_deployment"
+)
+
+// Valid indicates whether the value is a known member of the DeploymentManager enum.
+func (e DeploymentManager) Valid() bool {
+	switch e {
+	case ModelDeployment:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeploymentPortProtocol.
+const (
+	Http    DeploymentPortProtocol = "http"
+	Preopen DeploymentPortProtocol = "preopen"
+	Rdp     DeploymentPortProtocol = "rdp"
+	Tcp     DeploymentPortProtocol = "tcp"
+	Vnc     DeploymentPortProtocol = "vnc"
+)
+
+// Valid indicates whether the value is a known member of the DeploymentPortProtocol enum.
+func (e DeploymentPortProtocol) Valid() bool {
+	switch e {
+	case Http:
+		return true
+	case Preopen:
+		return true
+	case Rdp:
+		return true
+	case Tcp:
+		return true
+	case Vnc:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DeploymentState.
 const (
 	DeploymentStateDeploying   DeploymentState = "deploying"
@@ -303,17 +345,26 @@ type AddDeploymentRevisionInput struct {
 	// Environ Any JSON value.
 	Environ *JSON `json:"environ,omitempty"`
 
+	// HealthCheck How the replicas of a revision are checked. The times are seconds.
+	HealthCheck *DeploymentHealthCheckInput `json:"health_check,omitempty"`
+
 	// ImageId UUID of the image. The caller needs the read permission of the image.
 	ImageId *openapi_types.UUID `json:"image_id,omitempty"`
+
+	// MetricsEndpoint Where the metrics of a replica are read.
+	MetricsEndpoint *DeploymentMetricsEndpointInput `json:"metrics_endpoint,omitempty"`
 
 	// ModelDefinition Any JSON value.
 	ModelDefinition *JSON `json:"model_definition,omitempty"`
 
 	// ModelMountConfig The model folder of a revision and where it is mounted.
-	ModelMountConfig *ModelMountConfigInput `json:"model_mount_config" validate:"required"`
+	ModelMountConfig *ModelMountConfigInput `json:"model_mount_config,omitempty"`
 
 	// Mounts The extra folders to mount.
 	Mounts *[]DeploymentRevisionMountInput `json:"mounts,omitempty" validate:"omitnil,dive"`
+
+	// Ports The ports the containers take.
+	Ports *[]DeploymentRevisionPortInput `json:"ports,omitempty" validate:"omitnil,max=32,dive"`
 
 	// PresetValues The values of the runtime variant presets. Each preset belongs to the runtime variant.
 	PresetValues *[]RuntimeVariantPresetValueInput `json:"preset_values,omitempty" validate:"omitnil,dive"`
@@ -327,7 +378,7 @@ type AddDeploymentRevisionInput struct {
 	// RevisionPresetId UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.
 	RevisionPresetId *openapi_types.UUID `json:"revision_preset_id,omitempty"`
 
-	// RuntimeVariantId UUID of the runtime variant. Without it the preset's runtime variant is used, and with neither the request is rejected.
+	// RuntimeVariantId UUID of the runtime variant. Without it the preset's runtime variant is used. A request with a model folder, a model definition or preset values needs one. With none of these the deployment names no model.
 	RuntimeVariantId *openapi_types.UUID `json:"runtime_variant_id,omitempty"`
 
 	// StartupCommand Startup command.
@@ -771,6 +822,9 @@ type Deployment struct {
 	// Id UUID of the deployment.
 	Id openapi_types.UUID `json:"id"`
 
+	// ManagedBy The entity that owns the deployment. `null` for a deployment nothing owns. Read only.
+	ManagedBy *DeploymentManager `json:"managed_by"`
+
 	// Name Name of the deployment.
 	Name string `json:"name"`
 
@@ -1152,6 +1206,75 @@ type DeploymentGroupKey struct {
 	Strategy     patch.Value[string] `json:"strategy,omitzero"`
 }
 
+// DeploymentHealthCheck How the replicas of a revision are checked. The times are seconds.
+type DeploymentHealthCheck struct {
+	// ExpectedStatusCode Status code of a healthy response.
+	ExpectedStatusCode int `json:"expected_status_code"`
+
+	// InitialDelay Seconds a new replica may take to pass its first check.
+	InitialDelay float64 `json:"initial_delay"`
+
+	// Interval Seconds between checks.
+	Interval float64 `json:"interval"`
+
+	// MaxRetries Consecutive failures before a replica is unhealthy.
+	MaxRetries int `json:"max_retries"`
+
+	// MaxWaitTime Seconds to wait for the response of a check.
+	MaxWaitTime float64 `json:"max_wait_time"`
+
+	// Path Path the check calls.
+	Path string `json:"path"`
+
+	// Port Port the check calls.
+	Port int `json:"port"`
+}
+
+// DeploymentHealthCheckInput How the replicas of a revision are checked. The times are seconds.
+type DeploymentHealthCheckInput struct {
+	// ExpectedStatusCode Status code of a healthy response, 101 to 599. Default 200.
+	ExpectedStatusCode *int `json:"expected_status_code,omitempty" validate:"omitnil,min=101,max=599"`
+
+	// InitialDelay Seconds a new replica may take to pass its first check, 0 or more. Default 60.
+	InitialDelay *float64 `json:"initial_delay,omitempty" validate:"omitnil,min=0"`
+
+	// Interval Seconds between checks, more than 0. Default 10.
+	Interval *float64 `json:"interval,omitempty" validate:"omitnil,gt=0"`
+
+	// MaxRetries Consecutive failures before a replica is unhealthy, 1 or more. Default 10.
+	MaxRetries *int `json:"max_retries,omitempty" validate:"omitnil,min=1"`
+
+	// MaxWaitTime Seconds to wait for the response of a check, more than 0. Default 15.
+	MaxWaitTime *float64 `json:"max_wait_time,omitempty" validate:"omitnil,gt=0"`
+
+	// Path Path the check calls, 1 to 1024 characters. Default `/health`.
+	Path *string `json:"path,omitempty" validate:"omitnil,min=1,max=1024"`
+
+	// Port Port the check calls, one of `ports`.
+	Port int `json:"port" validate:"min=1,max=65535"`
+}
+
+// DeploymentManager The entity that owns a deployment and is the only one to change its revisions.
+type DeploymentManager string
+
+// DeploymentMetricsEndpoint Where the metrics of a replica are read.
+type DeploymentMetricsEndpoint struct {
+	// Path Path of the metrics.
+	Path string `json:"path"`
+
+	// Port Port of the metrics.
+	Port int `json:"port"`
+}
+
+// DeploymentMetricsEndpointInput Where the metrics of a replica are read.
+type DeploymentMetricsEndpointInput struct {
+	// Path Path of the metrics, 1 to 1024 characters.
+	Path string `json:"path" validate:"min=1,max=1024"`
+
+	// Port Port of the metrics, one of `ports`.
+	Port int `json:"port" validate:"min=1,max=65535"`
+}
+
 // DeploymentOrderBy Order of the deployment search. Set exactly one field. In a list of these, the list order is the priority.
 type DeploymentOrderBy struct {
 	// CreatedAt Order direction for sorting.
@@ -1179,6 +1302,9 @@ type DeploymentPage struct {
 	TotalCount int `json:"total_count"`
 }
 
+// DeploymentPortProtocol The protocol of a port of a deployment revision.
+type DeploymentPortProtocol string
+
 // DeploymentRevision A numbered, unchanging record of the settings of a deployment. Activating it makes it the target revision, and a replica creates its session with the values of its revision.
 type DeploymentRevision struct {
 	// BootstrapScript Bootstrap script.
@@ -1202,20 +1328,29 @@ type DeploymentRevision struct {
 	// Environ Any JSON value.
 	Environ JSON `json:"environ"`
 
+	// HealthCheck The health check. `null` checks that the process runs.
+	HealthCheck *DeploymentHealthCheck `json:"health_check"`
+
 	// Id UUID of the revision.
 	Id openapi_types.UUID `json:"id"`
 
 	// ImageId UUID of the image. `null` after the image is purged.
 	ImageId *openapi_types.UUID `json:"image_id"`
 
+	// MetricsEndpoint Where the metrics are read. `null` collects none.
+	MetricsEndpoint *DeploymentMetricsEndpoint `json:"metrics_endpoint"`
+
 	// ModelDefinition The merged model definition. `null` until the worker has read the model folder.
 	ModelDefinition *JSON `json:"model_definition"`
 
-	// ModelMountConfig The model folder of a revision and where it is mounted.
-	ModelMountConfig ModelMountConfig `json:"model_mount_config"`
+	// ModelMountConfig The model folder. `null` for a revision that names no model.
+	ModelMountConfig *ModelMountConfig `json:"model_mount_config"`
 
 	// Mounts The extra folders.
 	Mounts []DeploymentRevisionMount `json:"mounts"`
+
+	// Ports The ports the containers take.
+	Ports []DeploymentRevisionPort `json:"ports"`
 
 	// PresetValues The values of the runtime variant presets.
 	PresetValues []DeploymentRevisionPresetValue `json:"preset_values"`
@@ -1235,8 +1370,8 @@ type DeploymentRevision struct {
 	// RevisionPresetId UUID of the deployment revision preset the revision started from.
 	RevisionPresetId *openapi_types.UUID `json:"revision_preset_id"`
 
-	// RuntimeVariantId UUID of the runtime variant.
-	RuntimeVariantId openapi_types.UUID `json:"runtime_variant_id"`
+	// RuntimeVariantId UUID of the runtime variant. `null` for a revision that names no model.
+	RuntimeVariantId *openapi_types.UUID `json:"runtime_variant_id"`
 
 	// StartupCommand Startup command.
 	StartupCommand *string `json:"startup_command"`
@@ -1341,6 +1476,24 @@ type DeploymentRevisionPage struct {
 
 	// TotalCount Number of deployment revisions that match the filter, not only those of the page.
 	TotalCount int `json:"total_count"`
+}
+
+// DeploymentRevisionPort A port the containers of a revision take.
+type DeploymentRevisionPort struct {
+	// Port Port number.
+	Port int `json:"port"`
+
+	// Protocol The protocol of a port of a deployment revision.
+	Protocol DeploymentPortProtocol `json:"protocol"`
+}
+
+// DeploymentRevisionPortInput A port the containers of a revision take.
+type DeploymentRevisionPortInput struct {
+	// Port Port number, 1 to 65535. A port is given once.
+	Port int `json:"port" validate:"min=1,max=65535"`
+
+	// Protocol The protocol of a port of a deployment revision.
+	Protocol DeploymentPortProtocol `json:"protocol"`
 }
 
 // DeploymentRevisionPresetValue The value of a runtime variant preset a revision keeps. It is copied, so it stays when the preset changes or is deleted.
@@ -1510,17 +1663,26 @@ type InitialDeploymentRevisionInput struct {
 	// Environ Any JSON value.
 	Environ *JSON `json:"environ,omitempty"`
 
+	// HealthCheck How the replicas of a revision are checked. The times are seconds.
+	HealthCheck *DeploymentHealthCheckInput `json:"health_check,omitempty"`
+
 	// ImageId UUID of the image. The caller needs the read permission of the image.
 	ImageId *openapi_types.UUID `json:"image_id,omitempty"`
+
+	// MetricsEndpoint Where the metrics of a replica are read.
+	MetricsEndpoint *DeploymentMetricsEndpointInput `json:"metrics_endpoint,omitempty"`
 
 	// ModelDefinition Any JSON value.
 	ModelDefinition *JSON `json:"model_definition,omitempty"`
 
 	// ModelMountConfig The model folder of a revision and where it is mounted.
-	ModelMountConfig *ModelMountConfigInput `json:"model_mount_config" validate:"required"`
+	ModelMountConfig *ModelMountConfigInput `json:"model_mount_config,omitempty"`
 
 	// Mounts The extra folders to mount.
 	Mounts *[]DeploymentRevisionMountInput `json:"mounts,omitempty" validate:"omitnil,dive"`
+
+	// Ports The ports the containers take.
+	Ports *[]DeploymentRevisionPortInput `json:"ports,omitempty" validate:"omitnil,max=32,dive"`
 
 	// PresetValues The values of the runtime variant presets. Each preset belongs to the runtime variant.
 	PresetValues *[]RuntimeVariantPresetValueInput `json:"preset_values,omitempty" validate:"omitnil,dive"`
@@ -1534,7 +1696,7 @@ type InitialDeploymentRevisionInput struct {
 	// RevisionPresetId UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.
 	RevisionPresetId *openapi_types.UUID `json:"revision_preset_id,omitempty"`
 
-	// RuntimeVariantId UUID of the runtime variant. Without it the preset's runtime variant is used, and with neither the request is rejected.
+	// RuntimeVariantId UUID of the runtime variant. Without it the preset's runtime variant is used. A request with a model folder, a model definition or preset values needs one. With none of these the deployment names no model.
 	RuntimeVariantId *openapi_types.UUID `json:"runtime_variant_id,omitempty"`
 
 	// StartupCommand Startup command.

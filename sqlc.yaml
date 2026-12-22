@@ -98,7 +98,7 @@ sql:
           - {column: deployment_revisions.model_vfolder_id, go_type: *v_folder_id_ptr}
           - {column: deployment_revisions.resource_group_id, go_type: &resource_group_id_ptr {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceGroupID, pointer: true}}
           - {column: deployment_revisions.revision_preset_id, go_type: &deployment_preset_id_ptr {import: github.com/lablup/backend.ai/internal/domain/entity, type: DeploymentPresetID, pointer: true}}
-          - {column: deployment_revisions.runtime_variant_id, go_type: *runtime_variant_id}
+          - {column: deployment_revisions.runtime_variant_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: RuntimeVariantID, pointer: true}}
           - {column: deployments.creator_id, go_type: *user_id_ptr}
           - {column: deployments.domain_id, go_type: &domain_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: DomainID}}
           - {column: deployments.id, go_type: *deployment_id}

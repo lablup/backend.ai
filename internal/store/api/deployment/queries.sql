@@ -21,6 +21,7 @@ SELECT d.id,
        d.revision_history_limit,
        d.deploying_timeout_seconds,
        d.agent_selection_policy,
+       d.managed_by,
        d.created_at,
        d.updated_at,
        d.terminated_at,
@@ -52,6 +53,7 @@ SELECT d.id,
        d.revision_history_limit,
        d.deploying_timeout_seconds,
        d.agent_selection_policy,
+       d.managed_by,
        d.created_at,
        d.updated_at,
        d.terminated_at,
@@ -206,12 +208,17 @@ WHERE v.deployment_id = @deployment_id;
 INSERT INTO deployment_revisions (deployment_id, revision_number, image_id, resource_group_id, cluster_mode, cluster_size,
     resource_opts, runtime_variant_id, environ, model_vfolder_id, model_mount_destination, model_mount_subpath,
     model_mount_permission, model_definition_path, model_definition, model_definition_override, startup_command,
-    bootstrap_script, callback_url, termination_grace_period, revision_preset_id)
+    bootstrap_script, callback_url, termination_grace_period, revision_preset_id, health_check_port, health_check_path,
+    health_check_interval, health_check_max_retries, health_check_initial_delay, health_check_max_wait_time,
+    health_check_expected_status_code, metrics_port, metrics_path)
 VALUES (@deployment_id, @revision_number, @image_id, @resource_group_id, @cluster_mode, @cluster_size,
     @resource_opts::jsonb, @runtime_variant_id, @environ::jsonb, @model_vfolder_id, @model_mount_destination,
     @model_mount_subpath, @model_mount_permission, @model_definition_path, sqlc.narg(model_definition)::jsonb,
     sqlc.narg(model_definition_override)::jsonb, @startup_command, @bootstrap_script, @callback_url,
-    @termination_grace_period, @revision_preset_id)
+    @termination_grace_period, @revision_preset_id, sqlc.narg(health_check_port), sqlc.narg(health_check_path),
+    sqlc.narg(health_check_interval), sqlc.narg(health_check_max_retries), sqlc.narg(health_check_initial_delay),
+    sqlc.narg(health_check_max_wait_time), sqlc.narg(health_check_expected_status_code), sqlc.narg(metrics_port),
+    sqlc.narg(metrics_path))
 RETURNING id;
 
 -- name: InsertRevisionSlots :exec
@@ -247,7 +254,9 @@ WHERE v.deployment_id = @deployment_id
 SELECT v.id, v.deployment_id, v.revision_number, v.image_id, v.resource_group_id, v.cluster_mode, v.cluster_size,
     v.resource_opts, v.runtime_variant_id, v.environ, v.model_vfolder_id, v.model_mount_destination, v.model_mount_subpath,
     v.model_mount_permission, v.model_definition_path, v.model_definition, v.startup_command, v.bootstrap_script,
-    v.callback_url, v.termination_grace_period, v.revision_preset_id, v.created_at
+    v.callback_url, v.termination_grace_period, v.revision_preset_id, v.health_check_port, v.health_check_path,
+    v.health_check_interval, v.health_check_max_retries, v.health_check_initial_delay, v.health_check_max_wait_time,
+    v.health_check_expected_status_code, v.metrics_port, v.metrics_path, v.created_at
 FROM deployment_revisions v
 WHERE v.id = @id;
 
@@ -268,6 +277,16 @@ SELECT v.deployment_revision_id, v.runtime_variant_preset_id, v.preset_target, v
 FROM deployment_revision_runtime_variant_preset_values v
 WHERE v.deployment_revision_id = ANY(@revision_ids::uuid[])
 ORDER BY v.deployment_revision_id, v.id;
+
+-- name: InsertRevisionPort :exec
+INSERT INTO deployment_revision_ports (deployment_revision_id, position, port, protocol)
+VALUES (@revision_id, @position, @port, @protocol);
+
+-- name: ListRevisionPorts :many
+SELECT p.deployment_revision_id, p.port, p.protocol
+FROM deployment_revision_ports p
+WHERE p.deployment_revision_id = ANY(@revision_ids::uuid[])
+ORDER BY p.deployment_revision_id, p.position;
 
 -- name: RevisionOwners :many
 SELECT v.id, v.deployment_id
