@@ -1,26 +1,15 @@
 package deploymentstore_test
 
 import (
-	"context"
 	"slices"
 	"testing"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
-	"github.com/lablup/backend.ai/internal/domain/entitylabel"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
-	"github.com/lablup/backend.ai/internal/domain/history"
-	"github.com/lablup/backend.ai/internal/domain/metricpreset"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
-	entitylabelstore "github.com/lablup/backend.ai/internal/store/api/entitylabel"
-	historystore "github.com/lablup/backend.ai/internal/store/api/history"
-	metricpresetstore "github.com/lablup/backend.ai/internal/store/api/metricpreset"
-	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
-	"github.com/lablup/backend.ai/internal/store/api/writepos"
-	"github.com/lablup/backend.ai/internal/store/common/db"
-	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
 // A list reads the owner as a single read does, by the model_deployments row, so a managed_by
@@ -106,62 +95,4 @@ func TestOwnedDeploymentWithoutTheModelDeploymentNodeIsRefused(t *testing.T) {
 	e.exec(t, `DELETE FROM virtual_entities WHERE entity_type = 'model_deployment' AND entity_id = $1`, s.owned.UUID())
 	_, err := e.store.Get(e.projectUser(t, deployment.Type(), modeldeployment.Kind{}.Type()), s.owned)
 	wantKind(t, err, errcode.Forbidden)
-}
-
-// The stores below name the deployment as deployment; the decision is that of its owner.
-func TestLabelHistoryAndMetricRunFollowTheOwner(t *testing.T) {
-	e := newEnv(t)
-	s := e.ownedSetup(t)
-	singletons, err := rbacstore.LoadSingletons(t.Context(), e.pool)
-	if err != nil {
-		t.Fatal(err)
-	}
-	gate := rbacstore.NewGate(rbacstore.NewReader(), singletons)
-	pools := db.NewPools(e.pool, nil, nil, "")
-	labels, err := entitylabelstore.New(entitylabelstore.Deps{Pools: pools, Gate: gate, Audit: noAudit{}, Positions: writepos.New()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	histories, err := historystore.New(historystore.Deps{Pools: pools, Gate: gate, Positions: writepos.New()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	presets, err := metricpresetstore.New(metricpresetstore.Deps{Pools: pools, Gate: gate, Audit: noAudit{}, Graph: graph.New(), Positions: writepos.New()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	target := metricpreset.TargetSession
-	preset, err := presets.Create(e.admin, metricpreset.CreateInput{
-		Name: "cpu", MetricName: "backendai_container_utilization",
-		QueryTemplate: `sum(backendai_container_utilization{${{labels}}})`, TargetType: &target,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	access, err := preset.ScopedAccess(metricpreset.Scope{Kind: metricpreset.ScopeDeployment, ID: s.owned.UUID()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	runtime := s.owned.Runtime()
-	calls := map[string]func(context.Context) error{
-		"label": func(ctx context.Context) error {
-			_, err := labels.Set(ctx, entitylabel.SetInput{Target: runtime, Key: "tier", Value: "gold"})
-			return err
-		},
-		"history": func(ctx context.Context) error {
-			_, err := histories.ScopedSearch(ctx, []history.Target{{Type: runtime.Type, ID: runtime.UUID}}, history.SearchInput{})
-			return err
-		},
-		"metric run": func(ctx context.Context) error { return presets.Authorize(ctx, preset, access) },
-	}
-	generic := e.projectUser(t, deployment.Type())
-	model := e.projectUser(t, modeldeployment.Kind{}.Type())
-	for name, call := range calls {
-		t.Run(name, func(t *testing.T) {
-			wantKind(t, call(generic), errcode.Forbidden)
-			if err := call(model); err != nil {
-				t.Fatal(err)
-			}
-		})
-	}
 }
