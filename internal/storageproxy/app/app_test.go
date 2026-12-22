@@ -174,8 +174,8 @@ func TestCreateAndPurgeThroughTheApiAndTheWorker(t *testing.T) {
 		t.Fatalf("create again: status %d, body %s", code, body)
 	}
 	s.pass()
-	if entries, err := os.ReadDir(filepath.Join(s.root, "user", id(3).String())); err != nil || len(entries) != 1 {
-		t.Errorf("directories = %v (%v), want one", entries, err)
+	if entries, err := os.ReadDir(filepath.Join(s.root, "user", id(3).String())); err != nil || len(entries) != 2 {
+		t.Errorf("directories = %v (%v), want one and the staging directory", entries, err)
 	}
 
 	purge := s.sign(storageproxy.Request{

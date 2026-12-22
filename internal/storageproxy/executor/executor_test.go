@@ -272,8 +272,8 @@ func TestCreateFolderIsIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) != 1 {
-		t.Errorf("%d directories in the quota scope, want 1", len(entries))
+	if len(entries) != 2 {
+		t.Errorf("%d directories in the quota scope, want 1 and the staging directory", len(entries))
 	}
 }
 
