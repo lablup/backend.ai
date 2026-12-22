@@ -135,7 +135,7 @@ func NewAPI(o APIOptions) (*API, error) {
 	client, err := clientserver.New(clientserver.Options{
 		Volumes: o.Volumes, Keys: o.ClientKeys, DataGID: o.DataGID, AllowedOrigins: o.AllowedOrigins,
 		MaxListEntries: o.MaxListEntries, BodyReadTimeout: o.ClientBodyReadTimeout,
-		ResponseWriteTimeout: o.ClientResponseWriteTimeout, Now: o.Now, Log: o.Log,
+		ResponseWriteTimeout: o.ClientResponseWriteTimeout, Now: o.Now,
 	})
 	if err != nil {
 		return nil, err

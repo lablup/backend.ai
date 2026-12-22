@@ -61,10 +61,10 @@ type Tree struct {
 	maxOpen int
 	// exclusive renames an entry unless the new one exists. Tests replace it.
 	exclusive func(from, to entryRef) error
-	// unlinkSource and statSource remove and read the old name of a file renamed by a link. Tests
-	// replace them.
+	// unlinkSource removes the old name of a file renamed by a link. statEntry reads an entry for the
+	// check of that name and for a recursive deletion. Tests replace them.
 	unlinkSource func(dir *os.File, name string) error
-	statSource   func(dir *os.File, name string) (unix.Stat_t, error)
+	statEntry    func(dir *os.File, name string) (unix.Stat_t, error)
 	// onStep is called by a deletion before each step with the depth it is at and the number of
 	// directories it holds open. Tests set it.
 	onStep func(depth, open int)
@@ -145,7 +145,7 @@ func OpenTree(s TreeSpec) (*Tree, error) {
 	}
 	return &Tree{
 		root: cur, gid: s.DataGID, maxOpen: maxOpen,
-		exclusive: renameExclusive, unlinkSource: unlinkAt, statSource: statAt,
+		exclusive: renameExclusive, unlinkSource: unlinkAt, statEntry: statAt,
 	}, nil
 }
 
@@ -432,7 +432,7 @@ func (t *Tree) renameWithoutFlag(src, dst location) error {
 			if err == nil || isNotExist(err) {
 				return nil
 			}
-			if now, serr := t.statSource(src.dir, src.name); serr == nil && now.Dev == st.Dev && now.Ino == st.Ino {
+			if now, serr := t.statEntry(src.dir, src.name); serr == nil && now.Dev == st.Dev && now.Ino == st.Ino {
 				_ = unix.Unlinkat(b, dst.name, 0)
 			}
 			return err

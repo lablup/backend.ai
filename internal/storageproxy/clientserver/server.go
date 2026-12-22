@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
@@ -61,8 +60,6 @@ type Options struct {
 	ResponseWriteTimeout time.Duration
 	// Now is the clock of the token expiry. Nil means time.Now.
 	Now func() time.Time
-	// Log is the logger. Nil means slog.Default.
-	Log *slog.Logger
 }
 
 // Handler implements the generated strict server interface.
@@ -76,7 +73,6 @@ type Handler struct {
 	readTimeout  time.Duration
 	writeTimeout time.Duration
 	now          func() time.Time
-	log          *slog.Logger
 }
 
 // New returns the Handler. It checks the options.
@@ -113,12 +109,9 @@ func New(o Options) (*Handler, error) {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	if o.Log == nil {
-		o.Log = slog.Default()
-	}
 	h := &Handler{
 		volumes: map[string]string{}, keys: o.Keys, gid: o.DataGID, origins: o.AllowedOrigins, listMax: o.MaxListEntries,
-		maxOpen: o.MaxOpenDirs, readTimeout: o.BodyReadTimeout, writeTimeout: o.ResponseWriteTimeout, now: o.Now, log: o.Log,
+		maxOpen: o.MaxOpenDirs, readTimeout: o.BodyReadTimeout, writeTimeout: o.ResponseWriteTimeout, now: o.Now,
 	}
 	for _, v := range o.Volumes {
 		h.volumes[v.Name] = v.Root

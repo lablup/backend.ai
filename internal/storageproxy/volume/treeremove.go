@@ -31,7 +31,9 @@ type frame struct {
 	dir *os.File
 	// subdirs are the subdirectories found and not yet removed.
 	subdirs []string
-	// stalls counts the times in a row the directory read as empty and could not be removed.
+	// stalls counts the times in a row the deletion made no progress in the directory: a batch of
+	// which nothing could be removed or gone into, or a directory that read as empty and could not be
+	// removed.
 	stalls int
 }
 
@@ -170,17 +172,23 @@ func (r *removal) step(ctx context.Context) error {
 	if len(names) == 0 {
 		return r.pop(ctx)
 	}
+	progress := false
 	for _, name := range names {
 		if err := ctx.Err(); err != nil {
 			return fileError(errcode.Purge, err)
 		}
-		progressed, err := removeFile(f, name)
+		progressed, err := r.removeFile(f, name)
 		if err != nil {
 			return fileError(errcode.Purge, err)
 		}
-		if progressed {
-			f.stalls = 0
-		}
+		progress = progress || progressed
+	}
+	if progress {
+		f.stalls = 0
+		return nil
+	}
+	if f.stalls++; f.stalls >= defaultMaxStallRounds {
+		return conflict(errcode.Purge, "the entries of a directory cannot be removed")
 	}
 	return nil
 }
@@ -202,8 +210,8 @@ func readBatch(dir *os.File) ([]string, error) {
 
 // removeFile removes the entry name of the frame if it is not a directory, else records it. It
 // reports false for an entry that is gone.
-func removeFile(f *frame, name string) (bool, error) {
-	st, err := statAt(f.dir, name)
+func (r *removal) removeFile(f *frame, name string) (bool, error) {
+	st, err := r.t.statEntry(f.dir, name)
 	if err == nil {
 		if isDirStat(st) {
 			f.subdirs = append(f.subdirs, name)
