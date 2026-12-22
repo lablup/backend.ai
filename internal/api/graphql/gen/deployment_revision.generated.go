@@ -3213,6 +3213,19 @@ func (ec *executionContext) unmarshalNInitialDeploymentRevisionInput2ᚖgithub�
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) marshalNModelMountConfig2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐModelMountConfig(ctx context.Context, sel ast.SelectionSet, v *ModelMountConfig) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "ModelMountConfig!")
+		return graphql.Null
+	}
+	return ec._ModelMountConfig(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNModelMountConfigInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐModelMountConfigInput(ctx context.Context, v any) (*ModelMountConfigInput, error) {
+	res, err := ec.unmarshalInputModelMountConfigInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) unmarshalOAdminDeploymentRevisionFilter2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐAdminDeploymentRevisionFilterᚄ(ctx context.Context, v any) ([]*AdminDeploymentRevisionFilter, error) {
 	if v == nil {
 		return nil, nil

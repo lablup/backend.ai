@@ -1,0 +1,393 @@
+paths:
+  /v2/model-deployments:
+    post:
+      operationId: createModelDeployment
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/CreateModelDeploymentInput'
+        required: true
+      responses:
+        '201':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/ModelDeployment'
+          description: The new model deployment.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or the model definition has no port or an invalid value.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission on the project, the image, a folder or an agent.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such project, resource group, preset, runtime variant, image or folder.
+        '409':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The project or the resource group does not take new deployments.
+      summary: 'Create a model deployment and the deployment of the same UUID, with the first model revision and deployment revision, in one transaction. The model definition file of the model folder is not read yet.'
+      tags:
+      - model-deployments
+  /v2/model-deployments/{model_deployment_id}:
+    get:
+      operationId: getModelDeployment
+      parameters:
+      - in: path
+        name: model_deployment_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/ModelDeployment'
+          description: The model deployment.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the model deployment.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such model deployment.
+      summary: 'Get a model deployment.'
+      tags:
+      - model-deployments
+  /v2/model-deployments/{model_deployment_id}/revisions/search:
+    post:
+      operationId: searchModelRevisionsOfModelDeployment
+      parameters:
+      - in: path
+        name: model_deployment_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/SearchModelRevisionsOfModelDeploymentInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/ModelRevisionPage'
+          description: A page of model revisions.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the model deployment.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such model deployment.
+      summary: 'List the model revisions of one model deployment, revision number descending. With no limit the page has 10 model revisions.'
+      tags:
+      - model-deployments
+components:
+  schemas:
+    CreateModelDeploymentInput:
+      description: 'Input of the creation of a model deployment. The deployment, the model deployment, the model revision and the deployment revision are created in one transaction.'
+      properties:
+        agent_ids:
+          description: UUIDs of the agents to link. They have to be in the resource group.
+          items:
+            format: uuid
+            type: string
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,unique
+        initial_revision:
+          $ref: '#/components/schemas/InitialModelRevisionInput'
+          x-go-type: '*InitialModelRevisionInput'
+          x-oapi-codegen-extra-tags:
+            validate: required
+        name:
+          description: Name. 1 to 256 characters, not only spaces.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=256
+        open_to_public:
+          description: Whether the deployment is open to the public.
+          type: boolean
+        project_id:
+          description: 'UUID of the project.'
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        replica_count:
+          description: 'Number of replicas, 0 or more.'
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        resource_group_id:
+          description: 'UUID of the resource group.'
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        revision_history_limit:
+          description: 'Number of revisions to keep, 1 or more.'
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        route_port:
+          description: 'The port the route opens, one of the ports of the model definition. `null` chooses none.'
+          maximum: 65535
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=65535
+        strategy:
+          description: 'Deployment strategy, a name `deploymentStrategies` returns.'
+          maxLength: 64
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=64
+        strategy_settings:
+          $ref: '#/components/schemas/JSON'
+          description: 'Settings of the strategy, validated against the strategy.'
+        tags:
+          description: Tags.
+          items:
+            type: string
+          type: array
+      required:
+      - project_id
+      - resource_group_id
+      - name
+      - initial_revision
+      type: object
+    InitialModelRevisionInput:
+      description: 'The first model revision of a model deployment. It is always activated. The ports, the health check, the command and the bootstrap script come from the model definition: the default of the runtime variant, the one of the revision preset and `model_definition`, merged in that order.'
+      properties:
+        cluster_mode:
+          $ref: '#/components/schemas/ClusterMode'
+          description: 'Cluster mode.'
+        cluster_size:
+          description: 'Number of nodes, 1 or more.'
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        environ:
+          $ref: '#/components/schemas/JSON'
+          description: 'Environment variables, names and text values.'
+        image_id:
+          description: 'UUID of the image. The caller needs the read permission of the image.'
+          format: uuid
+          type: string
+        model_definition:
+          $ref: '#/components/schemas/JSON'
+          description: 'The model definition override. The model definition file of the model folder is not read yet, so the merged definition has to give a port without it.'
+        model_mount_config:
+          $ref: '#/components/schemas/ModelMountConfigInput'
+          description: 'The model folder and where it is mounted. The `model_path` of the model definition replaces `mount_destination`.'
+          x-oapi-codegen-extra-tags:
+            validate: required
+        mounts:
+          description: 'The extra folders to mount.'
+          items:
+            $ref: '#/components/schemas/DeploymentRevisionMountInput'
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,dive
+        preset_values:
+          description: 'The values of the runtime variant presets. Each preset belongs to the runtime variant. A value of the `env` target goes to the environment, one of the `args` target after the start command.'
+          items:
+            $ref: '#/components/schemas/RuntimeVariantPresetValueInput'
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,dive
+        resource_opts:
+          $ref: '#/components/schemas/JSON'
+          description: 'Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.'
+        resource_slots:
+          description: 'The resources of the revision.'
+          items:
+            $ref: '#/components/schemas/ResourceSlotQuantityInput'
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,dive
+        revision_preset_id:
+          description: 'UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.'
+          format: uuid
+          type: string
+        runtime_variant_id:
+          description: 'UUID of the runtime variant. Without it the preset''s runtime variant is used.'
+          format: uuid
+          type: string
+      required:
+      - model_mount_config
+      type: object
+    ModelDeployment:
+      description: 'A model served by the deployment of the same id. It keeps the inputs of each model revision, and each model revision makes one deployment revision.'
+      properties:
+        created_at:
+          description: 'Time the model deployment was created.'
+          format: date-time
+          type: string
+        current_revision_id:
+          description: 'UUID of the model revision of the current revision of the deployment. `null` until the worker has deployed one.'
+          format: uuid
+          nullable: true
+          type: string
+        deployment_id:
+          description: 'UUID of the deployment of the same UUID.'
+          format: uuid
+          nullable: true
+          type: string
+        id:
+          description: 'UUID of the model deployment, the same as the UUID of its deployment.'
+          format: uuid
+          type: string
+      required:
+      - id
+      - created_at
+      type: object
+    ModelRevision:
+      description: 'A numbered, unchanging record of the model inputs of a model deployment. Its values are those after the revision preset filled what the request left out.'
+      properties:
+        cluster_mode:
+          $ref: '#/components/schemas/ClusterMode'
+        cluster_size:
+          description: 'Number of nodes.'
+          type: integer
+        created_at:
+          description: 'Time the model revision was created.'
+          format: date-time
+          type: string
+        deployment_revision_id:
+          description: 'UUID of the deployment revision made from it. `null` after the revision history limit removed that revision.'
+          format: uuid
+          nullable: true
+          type: string
+        environ:
+          $ref: '#/components/schemas/JSON'
+          description: 'Environment variables of the revision preset and the request, without the values of the runtime variant presets.'
+        id:
+          description: 'UUID of the model revision.'
+          format: uuid
+          type: string
+        image_id:
+          description: 'UUID of the image. `null` after the image is purged.'
+          format: uuid
+          nullable: true
+          type: string
+        model_definition_override:
+          allOf:
+          - $ref: '#/components/schemas/JSON'
+          description: 'The model definition of the request. `null` for none.'
+          nullable: true
+        model_deployment_id:
+          description: 'UUID of the model deployment.'
+          format: uuid
+          type: string
+        model_mount_config:
+          $ref: '#/components/schemas/ModelMountConfig'
+          description: 'The model folder and where the request asked to mount it.'
+        mounts:
+          description: 'The extra folders.'
+          items:
+            $ref: '#/components/schemas/DeploymentRevisionMount'
+          type: array
+        preset_values:
+          description: 'The values of the runtime variant presets the request set.'
+          items:
+            $ref: '#/components/schemas/DeploymentRevisionPresetValue'
+          type: array
+        resource_opts:
+          $ref: '#/components/schemas/JSON'
+          description: 'Resource options. The only key is `shmem`.'
+        resource_slots:
+          description: 'The resources of the model revision.'
+          items:
+            $ref: '#/components/schemas/ResourceSlotQuantity'
+          type: array
+        revision_number:
+          description: 'Number of the model revision in its model deployment, from 1.'
+          type: integer
+        revision_preset_id:
+          description: 'UUID of the deployment revision preset the model revision started from.'
+          format: uuid
+          nullable: true
+          type: string
+        runtime_variant_id:
+          description: 'UUID of the runtime variant of the request. `null` when the one of the revision preset was used.'
+          format: uuid
+          nullable: true
+          type: string
+      required:
+      - id
+      - model_deployment_id
+      - revision_number
+      - cluster_mode
+      - cluster_size
+      - resource_opts
+      - resource_slots
+      - environ
+      - preset_values
+      - model_mount_config
+      - mounts
+      - created_at
+      type: object
+    ModelRevisionPage:
+      description: 'A page of model revisions.'
+      properties:
+        items:
+          description: 'The model revisions of the page.'
+          items:
+            $ref: '#/components/schemas/ModelRevision'
+          type: array
+        total_count:
+          description: 'Number of model revisions of the model deployment, not only those of the page.'
+          type: integer
+      required:
+      - items
+      - total_count
+      type: object
+    SearchModelRevisionsOfModelDeploymentInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - type: object
+      description: The page of the model revisions of one model deployment. The page arguments are those of PageInput.

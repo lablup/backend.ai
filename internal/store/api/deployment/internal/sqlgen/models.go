@@ -5,10 +5,17 @@
 package sqlgen
 
 import (
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	modeldeployment "github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 )
 
 type AgentDeploymentRelation struct {
 	DeploymentID entity.DeploymentID
 	AgentID      entity.AgentID
+}
+
+type ModelDeployment struct {
+	ID        modeldeployment.ModelDeploymentID
+	CreatedAt pgtype.Timestamptz
 }

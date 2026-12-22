@@ -1,0 +1,35 @@
+ModelMountConfigInput:
+  description: The model folder of a revision and where it is mounted.
+  properties:
+    definition_path:
+      description: Path of the model definition file in the folder, at most 128 characters.
+      maxLength: 128
+      type: string
+      x-oapi-codegen-extra-tags:
+        validate: omitnil,max=128
+    mount_destination:
+      description: 'Path the folder is mounted at, at most 1024 characters. Default `/models`.'
+      maxLength: 1024
+      type: string
+      x-oapi-codegen-extra-tags:
+        validate: omitnil,max=1024
+    permission:
+      $ref: '#/components/schemas/VFolderMountPermission'
+      description: "Permission of the mount: `read_only` or `read_write`. Without it the permission of the caller is used, and a value above the caller's is rejected."
+      x-oapi-codegen-extra-tags:
+        validate: omitnil,oneof=read_only read_write
+    subpath:
+      description: Path inside the folder, at most 1024 characters. Leave it out for the root.
+      maxLength: 1024
+      type: string
+      x-oapi-codegen-extra-tags:
+        validate: omitnil,max=1024
+    vfolder_id:
+      description: UUID of the model folder. The caller needs the read permission of the folder.
+      format: uuid
+      type: string
+      x-oapi-codegen-extra-tags:
+        validate: required
+  required:
+  - vfolder_id
+  type: object

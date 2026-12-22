@@ -153,6 +153,7 @@ type QueryResolver interface {
 	ModelCard(ctx context.Context, id uuid.UUID) (*ModelCard, error)
 	AdminModelCards(ctx context.Context, filter *AdminModelCardFilter, orderBy []*ModelCardOrderBy, limit *int, offset *int) (*ModelCardPage, error)
 	ScopedModelCards(ctx context.Context, scope ModelCardScope, filter *ScopedModelCardFilter, orderBy []*ModelCardOrderBy, limit *int, offset *int) (*ModelCardPage, error)
+	ModelDeployment(ctx context.Context, id uuid.UUID) (*ModelDeployment, error)
 	Network(ctx context.Context, id uuid.UUID) (*Network, error)
 	AdminNetworks(ctx context.Context, filter *AdminNetworkFilter, orderBy []*NetworkOrderBy, limit *int, offset *int) (*NetworkPage, error)
 	ScopedNetworks(ctx context.Context, scope NetworkScope, filter *ScopedNetworkFilter, orderBy []*NetworkOrderBy, limit *int, offset *int) (*NetworkPage, error)
@@ -4911,6 +4912,20 @@ func (ec *executionContext) field_Query_metricPreset_args(ctx context.Context, r
 }
 
 func (ec *executionContext) field_Query_modelCard_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (uuid.UUID, error) {
+			return ec.unmarshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_modelDeployment_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
@@ -14764,6 +14779,50 @@ func (ec *executionContext) fieldContext_Query_scopedModelCards(ctx context.Cont
 	return fc, nil
 }
 
+func (ec *executionContext) _Query_modelDeployment(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_modelDeployment(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().ModelDeployment(ctx, fc.Args["id"].(uuid.UUID))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *ModelDeployment) graphql.Marshaler {
+			return ec.marshalOModelDeployment2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐModelDeployment(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Query_modelDeployment(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ModelDeployment(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_modelDeployment_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Query_network(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -22466,6 +22525,20 @@ func (ec *executionContext) _Node(ctx context.Context, sel ast.SelectionSet, obj
 			return graphql.Null
 		}
 		return ec._Network(ctx, sel, obj)
+	case ModelRevision:
+		return ec._ModelRevision(ctx, sel, &obj)
+	case *ModelRevision:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._ModelRevision(ctx, sel, obj)
+	case ModelDeployment:
+		return ec._ModelDeployment(ctx, sel, &obj)
+	case *ModelDeployment:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._ModelDeployment(ctx, sel, obj)
 	case ModelCard:
 		return ec._ModelCard(ctx, sel, &obj)
 	case *ModelCard:
@@ -23935,6 +24008,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_scopedModelCards(ctx, field)
+				})
+		case "modelDeployment":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_modelDeployment(ctx, field)
 				})
 		case "network":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,

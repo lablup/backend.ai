@@ -239,6 +239,7 @@ type MutationResolver interface {
 	PurgeModelCard(ctx context.Context, id uuid.UUID) (*ModelCard, error)
 	PartialBulkUpdateModelCard(ctx context.Context, input PartialBulkUpdateModelCardInput) (*PartialBulkModelCardPayload, error)
 	PartialBulkPurgeModelCard(ctx context.Context, input PartialBulkPurgeModelCardInput) (*PartialBulkModelCardPayload, error)
+	CreateModelDeployment(ctx context.Context, input CreateModelDeploymentInput) (*ModelDeployment, error)
 	CreateNetwork(ctx context.Context, input CreateNetworkInput) (*Network, error)
 	UpdateNetwork(ctx context.Context, id uuid.UUID, input UpdateNetworkInput) (*Network, error)
 	PurgeNetwork(ctx context.Context, id uuid.UUID) (*Network, error)
@@ -1466,6 +1467,20 @@ func (ec *executionContext) field_Mutation_createModelCard_args(ctx context.Cont
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
 		func(ctx context.Context, v any) (CreateModelCardInput, error) {
 			return ec.unmarshalNCreateModelCardInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐCreateModelCardInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_createModelDeployment_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (CreateModelDeploymentInput, error) {
+			return ec.unmarshalNCreateModelDeploymentInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐCreateModelDeploymentInput(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -18138,6 +18153,50 @@ func (ec *executionContext) fieldContext_Mutation_partialBulkPurgeModelCard(ctx 
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_createModelDeployment(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_createModelDeployment(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().CreateModelDeployment(ctx, fc.Args["input"].(CreateModelDeploymentInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *ModelDeployment) graphql.Marshaler {
+			return ec.marshalNModelDeployment2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐModelDeployment(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_createModelDeployment(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ModelDeployment(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_createModelDeployment_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_createNetwork(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -31566,6 +31625,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "partialBulkPurgeModelCard":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_partialBulkPurgeModelCard(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "createModelDeployment":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_createModelDeployment(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++

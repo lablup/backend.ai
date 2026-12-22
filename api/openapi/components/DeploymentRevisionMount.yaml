@@ -1,0 +1,21 @@
+DeploymentRevisionMount:
+  description: An extra folder a revision mounts.
+  properties:
+    mount_destination:
+      description: 'Path the folder is mounted at. `null` lets the session choose the default path.'
+      nullable: true
+      type: string
+    mount_permission:
+      $ref: '#/components/schemas/VFolderMountPermission'
+    subpath:
+      description: Path inside the folder.
+      nullable: true
+      type: string
+    vfolder_id:
+      description: 'UUID of the folder. `null` after the folder is purged.'
+      format: uuid
+      nullable: true
+      type: string
+  required:
+  - mount_permission
+  type: object
