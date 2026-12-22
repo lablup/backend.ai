@@ -93,6 +93,15 @@ func TestWalkDeeperThanTheOpenDirectoriesAndWiderThanABatch(t *testing.T) {
 	}
 }
 
+// A read of a directory may give a name that was made again twice; the walk takes it once. The read
+// cannot be made to do that, so the step that orders the names is checked.
+func TestWalkTakesARepeatedNameOnce(t *testing.T) {
+	got := volume.SortedNames([]string{"b", "a", "b", "c", "a", "b"})
+	if want := []string{"a", "b", "c"}; !slices.Equal(got, want) {
+		t.Errorf("%q, want %q", got, want)
+	}
+}
+
 // Every name is read once, also of a wide directory whose entries are left out and of a parent
 // that is closed and opened again.
 func TestWalkReadsEachNameOnce(t *testing.T) {

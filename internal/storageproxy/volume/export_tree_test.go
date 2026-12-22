@@ -42,5 +42,8 @@ func (t *Tree) StatAs() {
 	t.statEntry = func(*os.File, string) (unix.Stat_t, error) { return unix.Stat_t{Mode: unix.S_IFREG}, nil }
 }
 
+// SortedNames is sortedNames.
+func SortedNames(names []string) []string { return sortedNames(names) }
+
 // FileError is fileError.
 func FileError(op errcode.Operation, err error) error { return fileError(op, err) }
