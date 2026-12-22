@@ -77,6 +77,8 @@ type APIFile struct {
 	ClientResponseWriteTimeout Duration `json:"client_response_write_timeout"`
 	ClientTransferIdleTimeout  Duration `json:"client_transfer_idle_timeout"`
 	ClientIdleTimeout          Duration `json:"client_idle_timeout"`
+	// ClientMaxUploadSize is the largest file of an upload in bytes. Zero means no limit.
+	ClientMaxUploadSize int64 `json:"client_max_upload_size"`
 }
 
 // WorkerFile is the section of the Storage Proxy worker of the config file.
@@ -166,6 +168,7 @@ func (f File) APIOptions() (APIOptions, error) {
 		ClientResponseWriteTimeout: time.Duration(f.API.ClientResponseWriteTimeout),
 		ClientTransferIdleTimeout:  time.Duration(f.API.ClientTransferIdleTimeout),
 		ClientIdleTimeout:          time.Duration(f.API.ClientIdleTimeout),
+		ClientMaxUploadSize:        f.API.ClientMaxUploadSize,
 		StorageProxyID:             f.StorageProxyID,
 		Volumes:                    f.locations(),
 		Token:                      strings.TrimSpace(string(raw)),

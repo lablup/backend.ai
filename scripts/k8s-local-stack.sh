@@ -643,6 +643,65 @@ curl_files() {
 	fi
 }
 
+# tus_upload sends a tus request with the file token and prints the status; the response headers are
+# in $stack_dir/last.headers and the body in $stack_dir/last.json.
+# usage: tus_upload <file token> <method> <url> [curl args]
+tus_upload() {
+	local file_token=$1 method=$2 url=$3
+	shift 3
+	local verb=(-X "$method")
+	[ "$method" != HEAD ] || verb=(-I)
+	curl -sS --connect-timeout 5 --max-time 60 "${verb[@]}" -D "$stack_dir/last.headers" -o "$stack_dir/last.json" -w '%{http_code}' \
+		-H "Authorization: Bearer $file_token" -H 'Tus-Resumable: 1.0.0' "$@" "$url"
+}
+
+# tus_header prints a header of the last tus response.
+tus_header() {
+	awk -v name="$1:" 'tolower($1) == tolower(name) { sub(/\r$/, "", $2); print $2 }' "$stack_dir/last.headers"
+}
+
+# smoke_upload uploads a file of 4 MiB into the vfolder, cuts the first request midway, continues it
+# with a new token and compares the download.
+smoke_upload() {
+	local vfolder=$1 dir=$2 issued file_token base url got size=4194304
+	local source=$stack_dir/upload.bin
+	head -c "$size" /dev/urandom >"$source"
+	issued=$(call_api "$token" POST "/vfolders/$vfolder/file-token" 200 '{"operations":["upload","download"]}') || smoke_fail "issue an upload token"
+	file_token=$(jq -er .token <<<"$issued")
+	base=$(jq -er .url <<<"$issued")/v1
+
+	got=$(tus_upload "$file_token" POST "$base/uploads" -H "Upload-Length: $size" -H "Upload-Metadata: path $(printf upload.bin | base64)")
+	[ "$got" = 201 ] || smoke_fail "create an upload: $got $(cat "$stack_dir/last.json")"
+	url=$base/$(tus_header Location)
+
+	# 1 MiB a second for 2 seconds, then the client gives up.
+	head -c "$size" "$source" | curl -sS --limit-rate 1M --max-time 2 -X PATCH -o /dev/null -H "Authorization: Bearer $file_token" \
+		-H 'Tus-Resumable: 1.0.0' -H 'Upload-Offset: 0' -H 'Content-Type: application/offset+octet-stream' \
+		--data-binary @- "$url" >/dev/null 2>&1 && smoke_fail "the cut upload ended by itself"
+	[ ! -e "$dir/upload.bin" ] || smoke_fail "the file is visible before it is complete"
+	file_token=$(call_api "$token" POST "/vfolders/$vfolder/file-token" 200 '{"operations":["upload","download"]}' | jq -er .token) || smoke_fail "issue another upload token"
+	poll_until "the cut request to be over" 40 tus_resume "$file_token" "$url" "$source" "$size"
+	got=$(tus_header Upload-Offset)
+	[ "$got" = "$size" ] || smoke_fail "the resumed upload ends at $got, want $size"
+
+	curl -sS --connect-timeout 5 --max-time 60 -o "$stack_dir/download.bin" -H "Authorization: Bearer $file_token" "$base/files/content?path=upload.bin"
+	cmp -s "$source" "$stack_dir/download.bin" || smoke_fail "the download differs from the uploaded file"
+	cmp -s "$source" "$dir/upload.bin" || smoke_fail "the file on the storage differs from the uploaded file"
+	rm -f "$source" "$stack_dir/download.bin" "$dir/upload.bin"
+	echo "vfolder $vfolder: uploaded, cut midway, resumed with a new token and downloaded"
+}
+
+# tus_resume reads the offset of an upload and sends the rest of the file.
+# usage: tus_resume <file token> <upload url> <source file> <size>
+tus_resume() {
+	local file_token=$1 url=$2 source=$3 size=$4 offset
+	[ "$(tus_upload "$file_token" HEAD "$url")" = 200 ] || return 1
+	offset=$(tus_header Upload-Offset)
+	[ "$offset" -gt 0 ] && [ "$offset" -lt "$size" ] || return 1
+	[ "$(tail -c +$((offset + 1)) "$source" | tus_upload "$file_token" PATCH "$url" -H "Upload-Offset: $offset" \
+		-H 'Content-Type: application/offset+octet-stream' --data-binary @-)" = 204 ]
+}
+
 # smoke_files asks a file token of the vfolder and lists, makes a directory, renames, downloads and
 # deletes with it on the Storage Proxy. The vfolder holds hello.txt and its folder is $2.
 smoke_files() {
@@ -665,6 +724,7 @@ smoke_files() {
 	curl_files "$file_token" DELETE "$files?path=smoke&recursive=true" 204 || smoke_fail "delete a directory"
 	[ ! -e "$dir/smoke" ] || smoke_fail "the deleted directory is on the storage"
 	echo "vfolder $vfolder: listed, made a directory, renamed, downloaded and deleted with a file token"
+	smoke_upload "$vfolder" "$dir"
 }
 
 # smoke_environment_settings reads the GPU and Pod settings of the execution environment of the

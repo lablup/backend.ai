@@ -1,6 +1,6 @@
 // Package clientserver is the client listener of the Storage Proxy api (BEP-1100): the strict
-// server of the generated internal/api/storageproxy/clientfiles, which lists, downloads, makes,
-// renames and deletes the files of one vfolder for the holder of a file token. It serves no path of the
+// server of the generated internal/api/storageproxy/clientfiles, which lists, uploads, downloads,
+// makes, renames and deletes the files of one vfolder for the holder of a file token. It serves no path of the
 // Manager worker.
 //
 // A request carries `Authorization: Bearer <file token>`. The download also takes it in the query
@@ -25,6 +25,17 @@
 //
 // The download serves a regular file only, with http.ServeContent: one Range (several are ignored),
 // If-Range with the ETag or the Last-Modified, and 416 as text for a range outside the file.
+//
+// Uploads are tus 1.0.0 with `creation` and `termination`, on `/v1/uploads`. The server implements
+// it itself: tusd always takes `creation-with-upload` and its locker waits for the holder of an
+// upload to release it. An upload needs the operation `upload`, is bound to the vfolder and the
+// user of the token that created it (another is 404) and its target stays inside the path prefix.
+// The target is checked at the creation and again when the file is complete. A second request on an
+// upload is 409 with a message that starts with `upload_locked`. The body of an append has an idle
+// read deadline (TransferIdleTimeout) in place of BodyReadTimeout, and the end of the context of
+// the request ends the read; what arrived is synced and kept. 412, 413 and 415, which no errcode
+// kind has, are written by writeStatus. The discovery OPTIONS takes no token. volume.Uploads holds
+// the files.
 //
 // Every response has `Content-Disposition: attachment` (the download adds the file name, RFC 6266), `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox` and
 // `Referrer-Policy: no-referrer`. A request from an allowed origin gets the CORS headers, and a
