@@ -7,7 +7,7 @@ items:
     grouping
   rank: 100
   metric_name: backendai_container_utilization
-  query_template: sum by (${{group_by}})(backendai_container_utilization{${{labels}}})
+  query_template: sum(backendai_container_utilization)
   time_window: null
   target_type: session
   filter_labels:
@@ -34,7 +34,7 @@ items:
     grouping
   rank: 110
   metric_name: backendai_container_utilization
-  query_template: avg by (${{group_by}})(backendai_container_utilization{${{labels}}})
+  query_template: avg(backendai_container_utilization)
   time_window: null
   target_type: session
   filter_labels:
@@ -61,7 +61,7 @@ items:
     grouping
   rank: 120
   metric_name: backendai_container_utilization
-  query_template: max by (${{group_by}})(backendai_container_utilization{${{labels}}})
+  query_template: max(backendai_container_utilization)
   time_window: null
   target_type: session
   filter_labels:
@@ -88,7 +88,7 @@ items:
     grouping
   rank: 130
   metric_name: backendai_container_utilization
-  query_template: min by (${{group_by}})(backendai_container_utilization{${{labels}}})
+  query_template: min(backendai_container_utilization)
   time_window: null
   target_type: session
   filter_labels:
@@ -115,7 +115,7 @@ items:
     across the selected grouping
   rank: 200
   metric_name: backendai_container_utilization
-  query_template: sum by (${{group_by}})(rate(backendai_container_utilization{${{labels}}}[${{window}}]))
+  query_template: sum(rate(backendai_container_utilization[5m]))
   time_window: 5m
   target_type: session
   filter_labels:
@@ -142,7 +142,7 @@ items:
     across the selected grouping
   rank: 210
   metric_name: backendai_container_utilization
-  query_template: avg by (${{group_by}})(rate(backendai_container_utilization{${{labels}}}[${{window}}]))
+  query_template: avg(rate(backendai_container_utilization[5m]))
   time_window: 5m
   target_type: session
   filter_labels:
@@ -169,7 +169,7 @@ items:
     across the selected grouping
   rank: 220
   metric_name: backendai_container_utilization
-  query_template: max by (${{group_by}})(rate(backendai_container_utilization{${{labels}}}[${{window}}]))
+  query_template: max(rate(backendai_container_utilization[5m]))
   time_window: 5m
   target_type: session
   filter_labels:
@@ -196,7 +196,7 @@ items:
     across the selected grouping
   rank: 230
   metric_name: backendai_container_utilization
-  query_template: min by (${{group_by}})(rate(backendai_container_utilization{${{labels}}}[${{window}}]))
+  query_template: min(rate(backendai_container_utilization[5m]))
   time_window: 5m
   target_type: session
   filter_labels:
@@ -222,7 +222,7 @@ items:
   description: Average CPU utilization (%) of the kernels of a deployment
   rank: 300
   metric_name: backendai_container_utilization
-  query_template: avg(backendai_container_utilization{${{labels}},container_metric_name="cpu_util",value_type="pct"})
+  query_template: avg(backendai_container_utilization{container_metric_name="cpu_util",value_type="pct"})
   time_window: null
   target_type: session
   filter_labels: []
@@ -233,7 +233,7 @@ items:
   description: Average memory utilization (%) of the kernels of a deployment
   rank: 310
   metric_name: backendai_container_utilization
-  query_template: avg(backendai_container_utilization{${{labels}},container_metric_name="mem",value_type="pct"})
+  query_template: avg(backendai_container_utilization{container_metric_name="mem",value_type="pct"})
   time_window: null
   target_type: session
   filter_labels: []
@@ -244,7 +244,7 @@ items:
   description: Average GPU utilization (%) of the kernels of a deployment
   rank: 320
   metric_name: backendai_container_utilization
-  query_template: avg(backendai_container_utilization{${{labels}},container_metric_name="cuda_util",value_type="pct"})
+  query_template: avg(backendai_container_utilization{container_metric_name="cuda_util",value_type="pct"})
   time_window: null
   target_type: session
   filter_labels: []

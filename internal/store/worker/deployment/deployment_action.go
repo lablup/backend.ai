@@ -461,7 +461,7 @@ func (m *metricReader) value(ctx context.Context, r sqlgen.AutoScaleRulesRow) de
 		slog.WarnContext(ctx, "auto scaling metric preset not found", "deployment_id", r.DeploymentID, "rule_id", r.ID, "preset_id", r.MetricPresetID)
 		return deployment.MetricReading{Failure: &deployment.MetricFailure{Reason: "the metric preset of the rule does not exist"}}
 	}
-	if _, err := preset.ScopedAccess(metricpreset.Scope{Kind: metricpreset.ScopeDeployment, ID: r.DeploymentID.UUID()}); err != nil {
+	if _, err := preset.DeploymentMatchers(r.DeploymentID.UUID()); err != nil {
 		slog.WarnContext(ctx, "auto scaling metric preset does not serve a deployment", "deployment_id", r.DeploymentID, "rule_id", r.ID, "preset_id", r.MetricPresetID, "error", err)
 		reason := "the metric preset of the rule does not serve a deployment"
 		if e, ok := err.(*errcode.Error); ok && e.Msg != "" {
@@ -554,9 +554,6 @@ func (s *Store) metricPresets(ctx context.Context, rules []sqlgen.AutoScaleRules
 		if r.TargetType.Valid {
 			t := metricpreset.TargetType(r.TargetType.String)
 			p.TargetType = &t
-		}
-		if r.TimeWindow.Valid {
-			p.TimeWindow = &r.TimeWindow.String
 		}
 		out[r.ID] = p
 	}

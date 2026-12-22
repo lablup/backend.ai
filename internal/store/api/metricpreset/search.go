@@ -24,11 +24,10 @@ func (s *Store) GlobalSearch(ctx context.Context, in metricpreset.SearchInput) (
 	return standard.GlobalSearch(ctx, s.std, s.rows, in)
 }
 
-// PublicSearch searches the whole table for an account that may read in the public scope. It
-// reads from the standby when the standby replayed the write positions of the request and
-// records no audit entry.
+// PublicSearch searches the whole table for every signed-in user. It reads from the standby when
+// the standby replayed the write positions of the request and records no audit entry.
 func (s *Store) PublicSearch(ctx context.Context, in metricpreset.SearchInput) (query.Result[metricpreset.MetricPreset], error) {
-	return pipeline.Read(ctx, s.std.Pipeline, publicSearchRead{s: s, in: in})
+	return pipeline.ReadSignedIn(ctx, s.std.Pipeline, publicSearchRead{s: s, in: in})
 }
 
 // publicSearchRead is the read of PublicSearch.
@@ -37,13 +36,11 @@ type publicSearchRead struct {
 	in metricpreset.SearchInput
 }
 
-func (r publicSearchRead) Requirement() rbac.Requirement {
-	return rbac.ScopeRequirement{Op: metricpreset.PublicSearchOperation(), Scopes: []entity.RuntimeID{r.s.public}}
-}
+func (publicSearchRead) Operation() rbac.Operation { return metricpreset.PublicSearchOperation() }
 
 func (publicSearchRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
-func (r publicSearchRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (query.Result[metricpreset.MetricPreset], error) {
+func (r publicSearchRead) Read(ctx context.Context, tx pgx.Tx) (query.Result[metricpreset.MetricPreset], error) {
 	q, err := r.s.searchQuery(r.in)
 	if err != nil {
 		return query.Result[metricpreset.MetricPreset]{}, err
@@ -79,9 +76,6 @@ func filterCond(f metricpreset.Filter) search.Cond {
 	}
 	if f.UpdatedAt != nil {
 		cs = append(cs, search.Time(schema.MetricPresetsUpdatedAt, *f.UpdatedAt))
-	}
-	if f.Labels != nil {
-		cs = append(cs, search.Labels(metricpreset.Type(), *f.Labels))
 	}
 	if f.Category != nil {
 		cs = append(cs, categoryRelation().Cond(*f.Category))

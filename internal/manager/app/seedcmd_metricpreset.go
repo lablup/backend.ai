@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/metricpreset"
 	"github.com/lablup/backend.ai/internal/domain/metricpresetcategory"
+	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	metricpresetstore "github.com/lablup/backend.ai/internal/store/api/metricpreset"
 	metricpresetcategorystore "github.com/lablup/backend.ai/internal/store/api/metricpresetcategory"
@@ -180,6 +181,7 @@ func applyMetricPresetSeeds(ctx context.Context, pools *db.Pools, seeds metricPr
 	}
 	presets, err := metricpresetstore.New(metricpresetstore.Deps{
 		Pools: pools, Gate: gate, Audit: audit.New(), Graph: graph.New(), Positions: writepos.New(),
+		Queries: metricpresetservice.Parser{},
 	})
 	if err != nil {
 		return err

@@ -19,7 +19,7 @@ const (
 const ScopeAdmin = "scope_admin"
 
 // entityKinds are the entity kinds declared in the entity package that a label or a share may
-// name: every kind but `storage_backend_type`. A field kind is not in the list.
+// name: every kind but `storage_backend_type`, `metric_preset` and `metric_preset_category`. A field kind is not in the list.
 func entityKinds() []entity.Kind {
 	return []entity.Kind{
 		entity.AgentKind{}, entity.AppConfigAllowListItemKind{}, entity.AppConfigDefinitionKind{},
@@ -29,7 +29,7 @@ func entityKinds() []entity.Kind {
 		entity.ContainerRegistryNamespaceKind{}, entity.CredentialKind{}, entity.DeploymentKind{},
 		entity.DeploymentPresetKind{}, entity.DomainKind{}, entity.EntityShareKind{},
 		entity.ExecutionEnvironmentKind{}, entity.IdleCheckerKind{}, entity.ImageKind{},
-		entity.LoginClientTypeKind{}, entity.MetricPresetCategoryKind{}, entity.MetricPresetKind{},
+		entity.LoginClientTypeKind{},
 		entity.ModelCardKind{}, entity.NetworkKind{}, entity.NotificationChannelKind{},
 		entity.NotificationRuleKind{}, entity.ProjectKind{}, entity.ResourceGroupKind{},
 		entity.ResourcePolicyKind{}, entity.ResourcePresetKind{}, entity.ResourceSlotTypeKind{},

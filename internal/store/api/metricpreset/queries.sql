@@ -90,7 +90,8 @@ SELECT EXISTS (SELECT 1 FROM idle_checkers WHERE metric_preset_id = @id);
 DELETE FROM metric_presets
 WHERE id = @id;
 
--- name: ListPresetsOfCategories :many
-SELECT id
+-- name: ListMetricPresetsByIDs :many
+SELECT id, name, description, rank, category_id, target_type, metric_name, query_template, time_window,
+    filter_labels, group_labels, created_at, updated_at
 FROM metric_presets
-WHERE category_id = ANY(@category_ids::uuid[]);
+WHERE id = ANY(@ids::uuid[]);

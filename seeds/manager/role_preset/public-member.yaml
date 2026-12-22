@@ -29,8 +29,6 @@ items:
       notification_channel:             []
       notification_rule:                []
       project:                          []
-      metric_preset:                    [read]
-      metric_preset_category:           [read]
       resource_group:                   []
       resource_policy:                  []
       resource_preset:                  [read]

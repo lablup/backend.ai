@@ -26,10 +26,8 @@ func (metricPresetCategoryRows) Type() entity.Type { return metricpresetcategory
 
 func (metricPresetCategoryRows) Ops() standard.Ops {
 	return standard.Ops{
-		Get:              metricpresetcategory.GetOperation(),
 		Update:           metricpresetcategory.UpdateOperation(),
 		Purge:            metricpresetcategory.PurgeOperation(),
-		BulkGet:          metricpresetcategory.BulkGetOperation(),
 		PartialBulkPurge: metricpresetcategory.PartialBulkPurgeOperation(),
 	}
 }

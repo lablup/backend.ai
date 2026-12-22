@@ -1,0 +1,108 @@
+kind: metric_preset
+version: 1
+items:
+- id: c7cd6523-58ab-46e2-84fa-b0e29811c929
+  name: Node CPU Utilization
+  description: CPU utilization (%) of a node
+  rank: 100
+  metric_name: node_cpu_seconds_total
+  query_template: '100 * (1 - avg by (backendai_agent_id) (rate(node_cpu_seconds_total{mode="idle"}[5m])))'
+  time_window: 5m
+  target_type: agent
+  filter_labels:
+  - backendai_resource_group_id
+  - backendai_agent_id
+  group_labels:
+  - backendai_resource_group_id
+  - backendai_agent_id
+  category_id: 5e333943-6d51-42c7-94de-2af52fcefc69  # node-exporter
+- id: 293dd484-f9ec-4107-89d2-bcc409eaf1b8
+  name: Node Memory Utilization
+  description: Memory utilization (%) of a node
+  rank: 110
+  metric_name: node_memory_MemAvailable_bytes
+  query_template: '100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)'
+  time_window: null
+  target_type: agent
+  filter_labels:
+  - backendai_resource_group_id
+  - backendai_agent_id
+  group_labels:
+  - backendai_resource_group_id
+  - backendai_agent_id
+  category_id: 5e333943-6d51-42c7-94de-2af52fcefc69  # node-exporter
+- id: 8cf3ce70-e3e0-4591-bcd0-738aabebaf8e
+  name: Node Filesystem Utilization
+  description: Used space (%) of each filesystem of a node
+  rank: 120
+  metric_name: node_filesystem_avail_bytes
+  query_template: '100 * (1 - node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs"})'
+  time_window: null
+  target_type: agent
+  filter_labels:
+  - backendai_resource_group_id
+  - backendai_agent_id
+  group_labels:
+  - backendai_resource_group_id
+  - backendai_agent_id
+  category_id: 5e333943-6d51-42c7-94de-2af52fcefc69  # node-exporter
+- id: 4ead16c8-d720-4a25-ba83-56ff455859af
+  name: Node Disk Read Bytes per Second
+  description: Bytes read per second from the disks of a node
+  rank: 130
+  metric_name: node_disk_read_bytes_total
+  query_template: 'sum by (backendai_agent_id) (rate(node_disk_read_bytes_total[5m]))'
+  time_window: 5m
+  target_type: agent
+  filter_labels:
+  - backendai_resource_group_id
+  - backendai_agent_id
+  group_labels:
+  - backendai_resource_group_id
+  - backendai_agent_id
+  category_id: 5e333943-6d51-42c7-94de-2af52fcefc69  # node-exporter
+- id: 4fe05355-ea12-4b79-bbc6-84a1753e2aa6
+  name: Node Disk Written Bytes per Second
+  description: Bytes written per second to the disks of a node
+  rank: 140
+  metric_name: node_disk_written_bytes_total
+  query_template: 'sum by (backendai_agent_id) (rate(node_disk_written_bytes_total[5m]))'
+  time_window: 5m
+  target_type: agent
+  filter_labels:
+  - backendai_resource_group_id
+  - backendai_agent_id
+  group_labels:
+  - backendai_resource_group_id
+  - backendai_agent_id
+  category_id: 5e333943-6d51-42c7-94de-2af52fcefc69  # node-exporter
+- id: cf0f5c2f-b5e0-4f3c-8221-70f4d4a6ebcb
+  name: Node Network Received Bytes per Second
+  description: Bytes received per second by the network devices of a node
+  rank: 150
+  metric_name: node_network_receive_bytes_total
+  query_template: 'sum by (backendai_agent_id) (rate(node_network_receive_bytes_total{device!~"lo|veth.*|docker.*|br-.*"}[5m]))'
+  time_window: 5m
+  target_type: agent
+  filter_labels:
+  - backendai_resource_group_id
+  - backendai_agent_id
+  group_labels:
+  - backendai_resource_group_id
+  - backendai_agent_id
+  category_id: 5e333943-6d51-42c7-94de-2af52fcefc69  # node-exporter
+- id: c608f418-407c-41c1-ab9b-cea1aaa4e133
+  name: Node Network Transmitted Bytes per Second
+  description: Bytes sent per second by the network devices of a node
+  rank: 160
+  metric_name: node_network_transmit_bytes_total
+  query_template: 'sum by (backendai_agent_id) (rate(node_network_transmit_bytes_total{device!~"lo|veth.*|docker.*|br-.*"}[5m]))'
+  time_window: 5m
+  target_type: agent
+  filter_labels:
+  - backendai_resource_group_id
+  - backendai_agent_id
+  group_labels:
+  - backendai_resource_group_id
+  - backendai_agent_id
+  category_id: 5e333943-6d51-42c7-94de-2af52fcefc69  # node-exporter

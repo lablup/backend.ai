@@ -141,6 +141,16 @@ type PublicReader[T any] interface {
 	Read(ctx context.Context, tx pgx.Tx, public Public) (T, error)
 }
 
+// SignedInReader reads rows every signed-in user may read, such as a catalog with no
+// permission type. There is no gate decision.
+type SignedInReader[T any] interface {
+	// Operation is a READ. The error of the read names it.
+	Operation() rbac.Operation
+	ReadTarget() db.ReadTarget
+	// Read runs in a read-only transaction.
+	Read(ctx context.Context, tx pgx.Tx) (T, error)
+}
+
 // Reader is one read: what it asks the gate, the pool it reads from and the body.
 type Reader[T any] interface {
 	Requirement() rbac.Requirement

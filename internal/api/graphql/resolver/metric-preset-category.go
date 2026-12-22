@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/vikstrous/dataloadgen"
 
-	"github.com/lablup/backend.ai/internal/api/compat"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/metricpresetcategoryapi"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -13,9 +13,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
-
-// metricPresetCategoryTypeName is the GraphQL type name of a login client type, the type name of its Relay id.
-const metricPresetCategoryTypeName = "MetricPresetCategory"
 
 func metricPresetCategoryID(id uuid.UUID) entity.MetricPresetCategoryID {
 	return entity.NewID[entity.MetricPresetCategoryKind](id)
@@ -31,7 +28,6 @@ func metricPresetCategoryIDs(ids []uuid.UUID) []entity.MetricPresetCategoryID {
 
 func metricPresetCategoryNode(v metricpresetcategory.MetricPresetCategory) *gen.MetricPresetCategory {
 	return &gen.MetricPresetCategory{
-		ID:          compat.EncodeID(metricPresetCategoryTypeName, v.ID),
 		EntityID:    v.ID.UUID(),
 		Name:        v.Name,
 		Description: v.Description,
@@ -115,7 +111,6 @@ func metricPresetCategoryAdminFilter(f gen.AdminMetricPresetCategoryFilter) (met
 			return out, err
 		}
 	}
-	out.Labels = entityLabelRelationFilter(f.Labels)
 	if out.And, err = metricPresetCategoryNestedFilters(f.And); err != nil {
 		return out, err
 	}
@@ -141,21 +136,13 @@ func metricPresetCategoryNestedFilters(list []*gen.AdminMetricPresetCategoryFilt
 	return out, nil
 }
 
-// metricPresetCategoryNodes is the batch function of the MetricPresetCategory loader: it reads the
-// login client types of keys in one bulk get and answers one node per key, in the order of
-// keys. One that is missing or unreadable, and a key that is not of a row, is a nil node.
-func (r *Resolver) metricPresetCategoryNodes(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {
-	out := make([]gen.Node, len(keys))
-	var want []entity.MetricPresetCategoryID
-	for _, k := range keys {
-		if k.isRow() {
-			want = append(want, metricPresetCategoryID(k.First))
-		}
-	}
-	if len(want) == 0 {
-		return out, nil
-	}
-	res, err := r.MetricPresetCategories.BulkGet(ctx, want)
+// metricPresetCategoryLoader reads metric preset categories by id, batched within a request.
+type metricPresetCategoryLoader = dataloadgen.Loader[uuid.UUID, *gen.MetricPresetCategory]
+
+// metricPresetCategoryBatch is the batch function of the metricPresetCategoryLoader: it reads the metric preset categories of keys in one bulk
+// get and answers them in the order of keys. One that does not exist is nil.
+func (r *Resolver) metricPresetCategoryBatch(ctx context.Context, keys []uuid.UUID) ([]*gen.MetricPresetCategory, []error) {
+	res, err := r.MetricPresetCategories.BulkGet(ctx, metricPresetCategoryIDs(keys))
 	if err != nil {
 		return nil, []error{err}
 	}
@@ -163,10 +150,9 @@ func (r *Resolver) metricPresetCategoryNodes(ctx context.Context, keys []nodeKey
 	for _, v := range res.Successes {
 		found[v.ID.UUID()] = metricPresetCategoryNode(v)
 	}
+	out := make([]*gen.MetricPresetCategory, len(keys))
 	for i, k := range keys {
-		if v, ok := found[k.First]; ok && k.isRow() {
-			out[i] = v
-		}
+		out[i] = found[k]
 	}
 	return out, nil
 }

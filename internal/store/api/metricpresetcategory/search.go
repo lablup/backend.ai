@@ -25,11 +25,10 @@ func (s *Store) GlobalSearch(ctx context.Context, in metricpresetcategory.Search
 	return standard.GlobalSearch(ctx, s.std, s.rows, in)
 }
 
-// PublicSearch searches the whole table for an account that may read in the public scope. It
-// reads from the standby when the standby replayed the write positions of the request and
-// records no audit entry.
+// PublicSearch searches the whole table for every signed-in user. It reads from the standby when
+// the standby replayed the write positions of the request and records no audit entry.
 func (s *Store) PublicSearch(ctx context.Context, in metricpresetcategory.SearchInput) (query.Result[metricpresetcategory.MetricPresetCategory], error) {
-	return pipeline.Read(ctx, s.std.Pipeline, publicSearchRead{s: s, in: in})
+	return pipeline.ReadSignedIn(ctx, s.std.Pipeline, publicSearchRead{s: s, in: in})
 }
 
 // publicSearchRead is the read of PublicSearch.
@@ -38,13 +37,13 @@ type publicSearchRead struct {
 	in metricpresetcategory.SearchInput
 }
 
-func (r publicSearchRead) Requirement() rbac.Requirement {
-	return rbac.ScopeRequirement{Op: metricpresetcategory.PublicSearchOperation(), Scopes: []entity.RuntimeID{r.s.public}}
+func (publicSearchRead) Operation() rbac.Operation {
+	return metricpresetcategory.PublicSearchOperation()
 }
 
 func (publicSearchRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
-func (r publicSearchRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (query.Result[metricpresetcategory.MetricPresetCategory], error) {
+func (r publicSearchRead) Read(ctx context.Context, tx pgx.Tx) (query.Result[metricpresetcategory.MetricPresetCategory], error) {
 	q, err := r.s.searchQuery(r.in)
 	if err != nil {
 		return query.Result[metricpresetcategory.MetricPresetCategory]{}, err
@@ -74,9 +73,6 @@ func filterCond(f metricpresetcategory.Filter) search.Cond {
 	}
 	if f.UpdatedAt != nil {
 		cs = append(cs, search.Time(schema.MetricPresetCategoriesUpdatedAt, *f.UpdatedAt))
-	}
-	if f.Labels != nil {
-		cs = append(cs, search.Labels(metricpresetcategory.Type(), *f.Labels))
 	}
 	if f.Presets != nil {
 		cs = append(cs, presetRelation().Cond(*f.Presets))

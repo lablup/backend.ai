@@ -179,9 +179,6 @@ func categoryAdminFilter(f gen.AdminMetricPresetCategoryFilter) (metricpresetcat
 	if f.Presets != nil {
 		out.Presets = presetRelation(f.Presets)
 	}
-	if f.Labels != nil {
-		out.Labels = restfilter.Labels(labelRelationInput(*f.Labels))
-	}
 	if out.And, err = categoryNested(f.AND); err != nil {
 		return out, err
 	}

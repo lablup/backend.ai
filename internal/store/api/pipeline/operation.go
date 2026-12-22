@@ -84,6 +84,25 @@ func ReadPublic[T any](ctx context.Context, env Env, r PublicReader[T]) (T, erro
 	return body.value, nil
 }
 
+// ReadSignedIn runs a read any acting user may do as one transaction on the pool of its read
+// target: caller, guard, tx, body. It makes no gate decision and records no audit entry. Only
+// a READ is read this way; any other permission is an error.
+func ReadSignedIn[T any](ctx context.Context, env Env, r SignedInReader[T]) (T, error) {
+	var zero T
+	op := r.Operation()
+	c := &call{env: env, op: op}
+	var g guard
+	if op.Permission != rbac.PermissionRead {
+		g.err = auditError("a signed-in read is a READ")
+	}
+	body := &signedInBody[T]{r: r}
+	steps := chain{readCaller{}, g, readTx{target: r.ReadTarget()}, body}
+	if err := steps.run(ctx, c); err != nil {
+		return zero, err
+	}
+	return body.value, nil
+}
+
 // WriteBulk runs a partial bulk write as one transaction. Gate.Bulk decides the targets of
 // every item first; an item with a denied end is a failure with a Forbidden error and its
 // body does not run. Each other item runs the audit and body steps in its own savepoint,
@@ -380,6 +399,21 @@ type publicBody[T any] struct {
 
 func (s *publicBody[T]) around(ctx context.Context, c *call, next chain) error {
 	v, err := s.r.Read(ctx, c.tx, Public{Scope: c.env.Gate.PublicID()})
+	if err != nil {
+		return err
+	}
+	s.value = v
+	return next.run(ctx, c)
+}
+
+// signedInBody runs the body of a SignedInReader.
+type signedInBody[T any] struct {
+	r     SignedInReader[T]
+	value T
+}
+
+func (s *signedInBody[T]) around(ctx context.Context, c *call, next chain) error {
+	v, err := s.r.Read(ctx, c.tx)
 	if err != nil {
 		return err
 	}

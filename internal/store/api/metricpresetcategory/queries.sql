@@ -38,3 +38,8 @@ RETURNING id, name, description, created_at, updated_at;
 -- name: PurgeMetricPresetCategory :execrows
 DELETE FROM metric_preset_categories
 WHERE id = @id;
+
+-- name: ListMetricPresetCategoriesByIDs :many
+SELECT id, name, description, created_at, updated_at
+FROM metric_preset_categories
+WHERE id = ANY(@ids::uuid[]);

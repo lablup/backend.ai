@@ -20,31 +20,12 @@ func (r *metricPresetResolver) Category(ctx context.Context, obj *gen.MetricPres
 	if obj.CategoryID == nil {
 		return nil, nil
 	}
-	loader, ok := r.loadersOf(ctx).nodes[metricPresetCategoryTypeName]
-	if !ok {
-		return nil, nil
-	}
-	n, err := loader.Load(ctx, nodeKey{First: *obj.CategoryID})
-	if err != nil {
-		return nil, err
-	}
-	category, _ := n.(*gen.MetricPresetCategory)
-	return category, nil
-}
-
-// EntityLabels is the resolver for the entityLabels field.
-func (r *metricPresetResolver) EntityLabels(ctx context.Context, obj *gen.MetricPreset, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	return r.entityLabelsOf(ctx, metricpreset.Type(), obj.EntityID, filter, orderBy, limit, offset)
+	return r.loadersOf(ctx).presetCategories.Load(ctx, *obj.CategoryID)
 }
 
 // Presets is the resolver for the presets field.
 func (r *metricPresetCategoryResolver) Presets(ctx context.Context, obj *gen.MetricPresetCategory, filter *gen.MetricPresetFilter, orderBy []*gen.MetricPresetOrderBy, limit *int, offset *int) (*gen.MetricPresetPage, error) {
 	return metricPresetPageOf(ctx, r.loadersOf(ctx).presets, obj.EntityID, filter, orderBy, limit, offset, pageSkip(ctx))
-}
-
-// EntityLabels is the resolver for the entityLabels field.
-func (r *metricPresetCategoryResolver) EntityLabels(ctx context.Context, obj *gen.MetricPresetCategory, filter *gen.EntityLabelFilter, orderBy []*gen.EntityLabelOrderBy, limit *int, offset *int) (*gen.EntityLabelPage, error) {
-	return r.entityLabelsOf(ctx, metricpresetcategory.Type(), obj.EntityID, filter, orderBy, limit, offset)
 }
 
 // AdminCreateMetricPreset is the resolver for the adminCreateMetricPreset field.
@@ -236,42 +217,6 @@ func (r *queryResolver) PublicMetricPresetCategories(ctx context.Context, filter
 		return nil, err
 	}
 	return metricPresetCategoryPage(res), nil
-}
-
-// ScopedMetricPresetResult is the resolver for the scopedMetricPresetResult field.
-func (r *queryResolver) ScopedMetricPresetResult(ctx context.Context, id uuid.UUID, scope gen.MetricPresetScope, input *gen.ExecuteMetricPresetInput) (*gen.MetricPresetResult, error) {
-	s, err := metricPresetScope(scope)
-	if err != nil {
-		return nil, err
-	}
-	res, err := r.MetricPresetRunner.ScopedExecute(ctx, metricPresetID(id), s, metricPresetRunInput(input))
-	if err != nil {
-		return nil, err
-	}
-	return metricPresetResultNode(res), nil
-}
-
-// AdminMetricPresetResult is the resolver for the adminMetricPresetResult field.
-func (r *queryResolver) AdminMetricPresetResult(ctx context.Context, id uuid.UUID, input *gen.ExecuteMetricPresetInput) (*gen.MetricPresetResult, error) {
-	res, err := r.MetricPresetRunner.AdminExecute(ctx, metricPresetID(id), metricPresetRunInput(input))
-	if err != nil {
-		return nil, err
-	}
-	return metricPresetResultNode(res), nil
-}
-
-// AdminMetricPresetPreview is the resolver for the adminMetricPresetPreview field.
-func (r *queryResolver) AdminMetricPresetPreview(ctx context.Context, input gen.PreviewMetricPresetInput) (*gen.MetricPresetResult, error) {
-	res, err := r.MetricPresetRunner.AdminPreview(ctx, metricpreset.PreviewInput{
-		QueryTemplate: input.QueryTemplate,
-		Run: metricPresetRunInput(&gen.ExecuteMetricPresetInput{
-			TimeRange: input.TimeRange, FilterLabels: input.FilterLabels, GroupLabels: input.GroupLabels, TimeWindow: input.TimeWindow,
-		}),
-	})
-	if err != nil {
-		return nil, err
-	}
-	return metricPresetResultNode(res), nil
 }
 
 // MetricPreset returns gen.MetricPresetResolver implementation.

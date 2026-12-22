@@ -1,6 +1,6 @@
 package entity
 
-// MetricPresetKind is the entity kind of a metric preset.
+// MetricPresetKind is the kind, with no permission type, of a metric preset.
 type MetricPresetKind struct{}
 
 // Type returns "metric_preset".
