@@ -1,0 +1,136 @@
+# v2 배포 계층
+
+## 목표
+
+모델을 참조하지 않는 deployment 위에 model deployment 와 deployment group 을 두어, 모델과 모델이 아닌 서비스를 같은 배포 기능으로 배포합니다.
+
+| 목표 | 현재 | 완료 기준 | 관련 이슈 |
+|---|---|---|---|
+| 일반 deployment | 아직 없음. revision 이 runtime variant 와 모델 칸을 요구(`migrations/0051_deployments.sql`) | 모델 칸 없이 image, 명령, 포트, health check 로 `createDeployment` | (이슈 미정) |
+| model deployment | 아직 없음. deployment 가 겸함(`api/graphql/deployment_revision.graphqls`) | `createModelDeployment` 로 생성하면 같은 id 의 deployment 와 revision 이 생성됨 | (이슈 미정) |
+| deployment group | 아직 없음(`api/graphql/`) | group 의 web component 가 environ 의 주소와 배포 토큰으로 llm component 를 호출하고, group 을 종료하면 component 가 모두 종료 | (이슈 미정) |
+
+## 목표가 아닌 것
+
+- 모델 이름의 게시, 분할 비율, 모델 API 키: BEP-1053 에서 다룹니다. 게시 대상은 model deployment 입니다.
+- group template 과 template 카탈로그: group 의 입력을 저장하는 후속 BEP 에서 다룹니다.
+- 배포 전략(rolling, blue-green)의 동작: BEP-1006, BEP-1049 를 따릅니다.
+- 지표 수집과 조회: BEP-1097 에서 다룹니다.
+
+## 설계
+
+### deployment
+
+![배포 계층](BEP-1104/layers.ko.svg)
+
+deployment 는 모델을 참조하지 않는 장기 실행 workload 입니다. revision 이 image, 자원, 명령, environ, mount, 포트, health check, 지표 주소를 가지고, 모델 vfolder 는 mount 하나입니다. model deployment 가 소유한 deployment 는 `managed_by` 가 `model_deployment` 이고, 그 revision 과 배포 설정은 model deployment API 로만 수정합니다.
+
+| revision 칸 | 의미 |
+|---|---|
+| `ports` | 컨테이너가 받는 포트와 protocol 의 목록 |
+| `healthCheck` | 포트, 경로, 주기, 실패 횟수, 처음 대기, 최대 대기, 기대 status code. 없으면 프로세스 실행 여부로 판단 |
+| `metricsEndpoint` | 지표 포트와 경로. 있으면 지표 수집 대상(BEP-1097) |
+| `mounts` | vfolder, 대상 경로, 권한, subpath |
+
+| deployment 칸 | owned deployment 의 수정 |
+|---|---|
+| revision, 배포 전략과 설정, `deployingTimeoutSeconds`, `revisionHistoryLimit`, 이름 | model deployment API. deployment API 는 409 |
+| replica 수, 오토스케일링 규칙, 배포 토큰, `openToPublic`, tag, 배포 에이전트 지정 | deployment API 그대로 |
+| route | 공개할 포트 하나를 선택하거나 route 를 두지 않음 |
+
+기각한 대안: deployment revision 에 모델 칸을 nullable 로 남김. 일반 deployment 의 revision 에 빈 칸이 남고, runtime variant 와 preset 값의 검증이 deployment 에 남습니다.
+
+### model deployment
+
+![model deployment 가 deployment revision 을 생성하는 흐름](BEP-1104/model-deployment.ko.svg)
+
+model deployment 는 같은 id 의 deployment 하나를 소유하고, model revision 마다 deployment revision 하나를 생성해 활성화합니다. runtime variant 의 `default_model_definition`, 배포 프리셋의 model definition, 파일, override 를 차례로 우선 적용해 칸을 채우고, preset 값은 environ 과 명령 인자로 전달합니다. 지금 model revision 은 deployment 의 `currentRevisionId` 로 정하므로 rollback 도 deployment 를 따릅니다.
+
+| model definition | deployment revision |
+|---|---|
+| `models[].service.port` | `ports` |
+| `models[].service.health_check` | `healthCheck` 의 같은 이름 칸. 첫 model 의 값 |
+| `models[].service.start_command`, `shell` | 명령 |
+| `models[].service.pre_start_actions` | `bootstrapScript` |
+| `models[].model_path` | 모델 vfolder 의 mount 대상 경로 |
+| runtime variant 의 지표 포트와 경로(새 칸) | `metricsEndpoint` |
+
+| 항목 | 규칙 |
+|---|---|
+| model revision | image, 자원, cluster, environ, 추가 mount, 모델 vfolder 와 mount, runtime variant, preset 값, model definition 경로와 override, 배포 프리셋. 배포 프리셋의 replica 수, `openToPublic`, `revisionHistoryLimit`, 전략은 생성할 때 deployment 에 적용 |
+| model definition 파일 | deployment revision 을 생성할 때 Manager 가 storage proxy 로 읽음. 파일이 없거나 형식이 틀리면 400, storage proxy 장애는 503 |
+| revision 정리 | `revisionHistoryLimit` 이 deployment revision 을 삭제하면 model revision 의 참조는 null |
+| 종료 | model deployment 를 종료하면 소유한 deployment 를 종료 |
+| model card 배포 | main 의 `deployModelCardV2` 는 model card 를 입력으로 한 `createModelDeployment` 로 대체 |
+
+기각한 대안: model deployment 가 resource group 별 deployment 여럿과 분할 비율을 소유. 분할과 여러 배포의 묶음이 BEP-1053 의 모델 게시와 겹칩니다.
+
+기각한 대안: owned deployment 의 직접 수정을 받고 다음 활성화 때 우선 적용. 그때 조정이 사라지고, 화면에서 어느 값이 맞는지 구분하기 어렵습니다.
+
+### deployment group
+
+![group 의 component 와 주소](BEP-1104/group.ko.svg)
+
+deployment group 은 서비스 하나를 이루는 component(model deployment, deployment)의 relation 과 순서를 가지고, 권한은 component 마다 따로 판단합니다. component 는 다른 component 의 route 주소와 배포 토큰을 environ 으로 받아 호출하므로 bare-metal 과 Kubernetes 에서 같게 동작합니다. group 을 생성하면 의존 순서대로 component 를 생성하고, 종료하면 역순으로 종료합니다.
+
+| 항목 | 규칙 |
+|---|---|
+| group | 이름(project 안에서 고유), desired state, state(`creating`, `ready`, `failed`, `terminating`, `terminated`), 의존 대기 시간 |
+| component | 이름(소문자, 숫자, `-`, group 안에서 고유), 종류, 그 생성 입력, 의존하는 component 이름 |
+| 주소 전달 | 의존하는 component 마다 `BACKENDAI_COMPONENT_<이름>_URL`, `_TOKEN`. 이름은 대문자로, `-` 는 `_` 로 변환. 의존 대상은 route 가 있어야 함 |
+| 배포 토큰 | group 이 의존마다 발급하고 만료 없음. 의존 대상을 다시 생성하면 교체. group 의 암호화 칼럼에 두고 세션을 생성할 때 environ 에 추가 |
+| 순서 | 의존하는 component 의 replica 가 health check 를 통과한 후 생성. 대기 시간을 넘으면 group 은 `failed`. 순환 의존은 400 |
+| 외부 공개 | 선택한 component 만 `openToPublic`. 나머지는 배포 토큰이 있어야 호출 |
+| component 수정 | 각 component 의 API. group 은 component 의 추가와 삭제만. component 는 group 하나에만 속하고, group 밖에서 만든 배포는 추가하지 않음 |
+
+기각한 대안: group 이 template 과 변수까지 가짐. template 문법, 변수 검증, 버전 관리가 범위에 들어오고, 묶음의 계약이 정해지기 전에 template 의 모양을 정하게 됩니다.
+
+기각한 대안: group 안에서만 풀리는 이름(`<component>.<group>`)으로 호출. bare-metal 의 replica 는 세션마다 network 가 따로 있고 그 이름을 풀 DNS 가 없습니다.
+
+### 권한과 이관
+
+![권한 판단과 이관](BEP-1104/permission.ko.svg)
+
+`model_deployment` 와 `deployment_group` 은 entity 종류이고 다섯 비트를 모두 가집니다. owned deployment 는 model deployment 의 owner 있는 field 로 판단하고(BEP-1102), group 의 component 는 자기 권한으로 판단합니다. 기존 deployment 는 모두 model deployment 가 되고, model deployment 의 id 는 그 deployment 의 id 와 같습니다.
+
+| 대상 | 판단 |
+|---|---|
+| owned deployment 의 READ, UPDATE | model deployment 의 같은 비트 |
+| owned deployment 의 생성, 종료, purge | model deployment 의 CREATE, SOFT_DELETE, HARD_DELETE. deployment API 는 409 |
+| deployment 조회(`scopedDeployments`) | owned deployment 는 `model_deployment` READ 로 거름. `managedBy` 필터로 구분 |
+| group 의 생성, 종료 | group 의 비트와 각 component 의 같은 비트 |
+
+| 이관 대상 | 규칙 |
+|---|---|
+| 모델 칸 | `model_vfolder_id`, `model_mount_*`, `model_definition_path`, `model_definition`, `model_definition_override`, `runtime_variant_id`, `revision_preset_id`, `deployment_revision_runtime_variant_preset_values` 를 model revision 으로 이동 |
+| 포트, health check | override 와 runtime variant 의 기본값으로 채움. 파일만 있는 revision 은 worker 의 이관 작업이 storage proxy 로 읽어 채움. 채우기 전에는 기존 route 와 replica 를 유지 |
+| 권한 | `deployment` 의 권한 row, 역할 프리셋, entity share 를 같은 id 의 `model_deployment` 로 복사 |
+| API 이름 | main 의 `ModelDeployment`, `ModelRevision` 과 같은 이름의 v2 타입은 새 모양. `apischema compat` 의 보고에 나옴 |
+
+기각한 대안: model deployment 와 group 을 deployment 의 field 와 relation 으로 둠(entity 종류 `deployment` 하나). model deployment 를 따로 공유하거나 역할을 줄 수 없습니다.
+
+## 영향
+
+- API: deployment revision 의 모델 칸과 `runtimeVariantId` 가 model revision 으로 옮겨 갑니다.
+- API: v2 는 출시 전이라 breaking 이 아니고, 옮긴 칸은 한 단계 동안 deprecated 로 둡니다.
+- runtime variant: 지표 포트와 경로 칸이 추가됩니다.
+- 권한: entity 종류 `model_deployment`, `deployment_group` 이 추가됩니다(BEP-1102).
+- 용어집: deployment 의 정의를 수정하고 model deployment, deployment group 을 추가합니다.
+- WebUI: v2 배포 화면이 model deployment API 를 사용합니다.
+- 운영자: 이관 후 기존 배포의 URL, 배포 토큰, 오토스케일링 규칙은 그대로입니다.
+
+## 구현 순서
+
+1. deployment 일반화: 포트, health check, 지표 주소, `managed_by` 로 일반 deployment 목표를 해소
+2. model deployment: entity, model revision, 이관으로 model deployment 목표를 해소
+3. WebUI 와 CLI: v2 배포 화면과 명령을 model deployment API 로 전환
+4. 모델 칸 삭제: deployment API 와 table 에서 deprecated 칸을 삭제
+5. deployment group: component, 주소 전달, 순서, 종료로 deployment group 목표를 해소
+
+## 참고
+
+- [BEP-1006](BEP-1006-service-deployment-strategy.ko.md): 배포 전략
+- [BEP-1049](BEP-1049-deployment-strategy-handler.ko.md): 배포 전략 handler
+- [BEP-1053](BEP-1053-router-frontend-mode.ko.md): 모델 게시와 모델 API 키
+- [BEP-1097](BEP-1097-v2-metrics.ko.md): 지표 주소와 수집
+- [BEP-1102](BEP-1102-v2-permission-model.ko.md): entity 종류와 owner 있는 field
