@@ -403,7 +403,7 @@ func resourceGroupSessionFilter(f gen.SessionFilter) (resourcegroup.SessionFilte
 func resourceGroupDeploymentFilter(v deployment.Filter) resourcegroup.DeploymentFilter {
 	return resourcegroup.DeploymentFilter{
 		EntityID: v.EntityID, Name: v.Name, DomainID: v.DomainID, ProjectID: v.ProjectID, ResourceGroupID: v.ResourceGroupID,
-		CreatorID: v.CreatorID, OwnerID: v.OwnerID, DesiredState: enumString(v.DesiredState), State: enumString(v.State),
+		CreatorID: v.CreatorID, OwnerID: v.OwnerID, ManagedBy: enumString(v.ManagedBy), DesiredState: enumString(v.DesiredState), State: enumString(v.State),
 		Strategy: v.Strategy, OpenToPublic: v.OpenToPublic, URL: v.URL, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
 		TerminatedAt: v.TerminatedAt, Tags: v.Tags, ReplicaCount: v.ReplicaCount, DesiredReplicaCount: v.DesiredReplicaCount,
 	}

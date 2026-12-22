@@ -25,6 +25,7 @@ items:
       image:                            [read, update, create, soft_delete, hard_delete]
       login_client_type:                []
       model_card:                       [read, update, create, soft_delete, hard_delete]
+      model_deployment:                 [read, update, create, soft_delete, hard_delete]
       network:                          [read, update, create, soft_delete, hard_delete]
       notification_channel:             []
       notification_rule:                []
