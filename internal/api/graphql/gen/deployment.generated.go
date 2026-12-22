@@ -3291,7 +3291,7 @@ func (ec *executionContext) unmarshalInputAdminDeploymentFilter(ctx context.Cont
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"entityId", "name", "domainId", "projectId", "resourceGroupId", "creatorId", "ownerId", "desiredState", "state", "strategy", "replicaCount", "desiredReplicaCount", "openToPublic", "url", "tags", "createdAt", "updatedAt", "terminatedAt", "revisions", "replicas", "agents", "labels", "AND", "OR", "NOT"}
+	fieldsInOrder := [...]string{"entityId", "name", "domainId", "projectId", "resourceGroupId", "creatorId", "ownerId", "desiredState", "state", "strategy", "replicaCount", "desiredReplicaCount", "openToPublic", "url", "managedBy", "tags", "createdAt", "updatedAt", "terminatedAt", "revisions", "replicas", "agents", "labels", "AND", "OR", "NOT"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -3396,6 +3396,13 @@ func (ec *executionContext) unmarshalInputAdminDeploymentFilter(ctx context.Cont
 				return it, err
 			}
 			it.URL = data
+		case "managedBy":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("managedBy"))
+			data, err := ec.unmarshalODeploymentManagerEnumFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentManagerEnumFilter(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ManagedBy = data
 		case "tags":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("tags"))
 			data, err := ec.unmarshalOStringFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐStringFilter(ctx, v)
@@ -4096,7 +4103,7 @@ func (ec *executionContext) unmarshalInputDeploymentFilter(ctx context.Context, 
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"entityId", "name", "domainId", "projectId", "resourceGroupId", "creatorId", "ownerId", "desiredState", "state", "strategy", "replicaCount", "desiredReplicaCount", "openToPublic", "url", "tags", "createdAt", "updatedAt", "terminatedAt"}
+	fieldsInOrder := [...]string{"entityId", "name", "domainId", "projectId", "resourceGroupId", "creatorId", "ownerId", "desiredState", "state", "strategy", "replicaCount", "desiredReplicaCount", "openToPublic", "url", "managedBy", "tags", "createdAt", "updatedAt", "terminatedAt"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -4201,6 +4208,13 @@ func (ec *executionContext) unmarshalInputDeploymentFilter(ctx context.Context, 
 				return it, err
 			}
 			it.URL = data
+		case "managedBy":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("managedBy"))
+			data, err := ec.unmarshalODeploymentManagerEnumFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentManagerEnumFilter(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ManagedBy = data
 		case "tags":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("tags"))
 			data, err := ec.unmarshalOStringFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐStringFilter(ctx, v)
@@ -4306,6 +4320,69 @@ func (ec *executionContext) unmarshalInputDeploymentGroupBy(ctx context.Context,
 func UnmarshalDeploymentGroupBy(ctx context.Context, raw any) (DeploymentGroupBy, error) {
 	var out DeploymentGroupBy
 	err := graphql.UnmarshalNamedInputFromContext(ctx, "DeploymentGroupBy", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputDeploymentManagerEnumFilter(ctx context.Context, obj any) (DeploymentManagerEnumFilter, error) {
+	var it DeploymentManagerEnumFilter
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"equals", "in", "notEquals", "notIn"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "equals":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("equals"))
+			data, err := ec.unmarshalODeploymentManager2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentManager(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Equals = data
+		case "in":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("in"))
+			data, err := ec.unmarshalODeploymentManager2ᚕgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentManagerᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.In = data
+		case "notEquals":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("notEquals"))
+			data, err := ec.unmarshalODeploymentManager2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentManager(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.NotEquals = data
+		case "notIn":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("notIn"))
+			data, err := ec.unmarshalODeploymentManager2ᚕgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentManagerᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.NotIn = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalDeploymentManagerEnumFilter unmarshals raw into the DeploymentManagerEnumFilter input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalDeploymentManagerEnumFilter(ctx context.Context, raw any) (DeploymentManagerEnumFilter, error) {
+	var out DeploymentManagerEnumFilter
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "DeploymentManagerEnumFilter", raw, &out)
 	return out, err
 }
 
@@ -5101,7 +5178,7 @@ func (ec *executionContext) unmarshalInputScopedDeploymentFilter(ctx context.Con
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"entityId", "name", "domainId", "projectId", "resourceGroupId", "creatorId", "ownerId", "desiredState", "state", "strategy", "replicaCount", "desiredReplicaCount", "openToPublic", "url", "tags", "createdAt", "updatedAt", "terminatedAt", "revisions", "replicas", "agents", "labels", "AND", "OR", "NOT"}
+	fieldsInOrder := [...]string{"entityId", "name", "domainId", "projectId", "resourceGroupId", "creatorId", "ownerId", "desiredState", "state", "strategy", "replicaCount", "desiredReplicaCount", "openToPublic", "url", "managedBy", "tags", "createdAt", "updatedAt", "terminatedAt", "revisions", "replicas", "agents", "labels", "AND", "OR", "NOT"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -5206,6 +5283,13 @@ func (ec *executionContext) unmarshalInputScopedDeploymentFilter(ctx context.Con
 				return it, err
 			}
 			it.URL = data
+		case "managedBy":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("managedBy"))
+			data, err := ec.unmarshalODeploymentManagerEnumFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentManagerEnumFilter(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ManagedBy = data
 		case "tags":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("tags"))
 			data, err := ec.unmarshalOStringFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐStringFilter(ctx, v)
@@ -7042,6 +7126,16 @@ func (ec *executionContext) marshalNDeploymentGroupKey2ᚖgithubᚗcomᚋlablup�
 	return ec._DeploymentGroupKey(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalNDeploymentManager2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentManager(ctx context.Context, v any) (DeploymentManager, error) {
+	var res DeploymentManager
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNDeploymentManager2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentManager(ctx context.Context, sel ast.SelectionSet, v DeploymentManager) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) unmarshalNDeploymentOrderBy2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentOrderBy(ctx context.Context, v any) (*DeploymentOrderBy, error) {
 	res, err := ec.unmarshalInputDeploymentOrderBy(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
@@ -7428,6 +7522,42 @@ func (ec *executionContext) unmarshalODeploymentGroupBy2ᚖgithubᚗcomᚋlablup
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) unmarshalODeploymentManager2ᚕgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentManagerᚄ(ctx context.Context, v any) ([]DeploymentManager, error) {
+	if v == nil {
+		return nil, nil
+	}
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]DeploymentManager, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNDeploymentManager2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentManager(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) marshalODeploymentManager2ᚕgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentManagerᚄ(ctx context.Context, sel ast.SelectionSet, v []DeploymentManager) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNDeploymentManager2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentManager(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
 func (ec *executionContext) unmarshalODeploymentManager2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentManager(ctx context.Context, v any) (*DeploymentManager, error) {
 	if v == nil {
 		return nil, nil
@@ -7442,6 +7572,14 @@ func (ec *executionContext) marshalODeploymentManager2ᚖgithubᚗcomᚋlablup�
 		return graphql.Null
 	}
 	return v
+}
+
+func (ec *executionContext) unmarshalODeploymentManagerEnumFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentManagerEnumFilter(ctx context.Context, v any) (*DeploymentManagerEnumFilter, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputDeploymentManagerEnumFilter(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
 func (ec *executionContext) unmarshalODeploymentOrderBy2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentOrderByᚄ(ctx context.Context, v any) ([]*DeploymentOrderBy, error) {

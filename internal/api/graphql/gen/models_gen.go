@@ -449,6 +449,8 @@ type AdminDeploymentFilter struct {
 	DesiredReplicaCount *IntFilter                        `json:"desiredReplicaCount,omitempty"`
 	OpenToPublic        *bool                             `json:"openToPublic,omitempty"`
 	URL                 *StringFilter                     `json:"url,omitempty"`
+	// The entity that owns the deployment.
+	ManagedBy *DeploymentManagerEnumFilter `json:"managedBy,omitempty"`
 	// Matches the deployments that have a tag satisfying the condition.
 	Tags         *StringFilter   `json:"tags,omitempty"`
 	CreatedAt    *DateTimeFilter `json:"createdAt,omitempty"`
@@ -5202,6 +5204,8 @@ type DeploymentFilter struct {
 	DesiredReplicaCount *IntFilter                        `json:"desiredReplicaCount,omitempty"`
 	OpenToPublic        *bool                             `json:"openToPublic,omitempty"`
 	URL                 *StringFilter                     `json:"url,omitempty"`
+	// The entity that owns the deployment.
+	ManagedBy *DeploymentManagerEnumFilter `json:"managedBy,omitempty"`
 	// Matches the deployments that have a tag satisfying the condition.
 	Tags         *StringFilter   `json:"tags,omitempty"`
 	CreatedAt    *DateTimeFilter `json:"createdAt,omitempty"`
@@ -5259,6 +5263,16 @@ type DeploymentHealthCheckInput struct {
 	MaxWaitTime *float64 `json:"maxWaitTime,omitempty" validate:"omitnil,gt=0"`
 	// Status code of a healthy response, 101 to 599. Default 200.
 	ExpectedStatusCode *int `json:"expectedStatusCode,omitempty" validate:"omitnil,min=101,max=599"`
+}
+
+// Added in 27.01.0. Filter for `DeploymentManager`. The operators that are set apply together. A deployment nothing owns matches the not operators.
+type DeploymentManagerEnumFilter struct {
+	Equals *DeploymentManager `json:"equals,omitempty"`
+	// At least one value.
+	In        []DeploymentManager `json:"in,omitempty" validate:"omitnil,min=1"`
+	NotEquals *DeploymentManager  `json:"notEquals,omitempty"`
+	// At least one value.
+	NotIn []DeploymentManager `json:"notIn,omitempty" validate:"omitnil,min=1"`
 }
 
 // Added in 27.01.0. Where the metrics of a replica are read.
@@ -13382,6 +13396,8 @@ type ScopedDeploymentFilter struct {
 	DesiredReplicaCount *IntFilter                        `json:"desiredReplicaCount,omitempty"`
 	OpenToPublic        *bool                             `json:"openToPublic,omitempty"`
 	URL                 *StringFilter                     `json:"url,omitempty"`
+	// The entity that owns the deployment.
+	ManagedBy *DeploymentManagerEnumFilter `json:"managedBy,omitempty"`
 	// Matches the deployments that have a tag satisfying the condition.
 	Tags         *StringFilter   `json:"tags,omitempty"`
 	CreatedAt    *DateTimeFilter `json:"createdAt,omitempty"`

@@ -444,6 +444,9 @@ type AdminDeploymentFilter struct {
 	// Labels Condition on the labels of a parent. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected as invalid input.
 	Labels *EntityLabelRelationFilter `json:"labels,omitempty"`
 
+	// ManagedBy Filter for DeploymentManager: equals, in, not_equals and not_in. The operators that are set apply together. A deployment nothing owns matches the not operators.
+	ManagedBy *DeploymentManagerEnumFilter `json:"managed_by,omitempty"`
+
 	// Name Comprehensive string field filter supporting multiple match operations.
 	//
 	// Provides flexible string matching with four operation types (equals, contains,
@@ -1132,6 +1135,9 @@ type DeploymentFilter struct {
 	// Provides UUID matching with equals/not_equals and in/not_in operations.
 	Id *UUIDFilter `json:"id,omitempty"`
 
+	// ManagedBy Filter for DeploymentManager: equals, in, not_equals and not_in. The operators that are set apply together. A deployment nothing owns matches the not operators.
+	ManagedBy *DeploymentManagerEnumFilter `json:"managed_by,omitempty"`
+
 	// Name Comprehensive string field filter supporting multiple match operations.
 	//
 	// Provides flexible string matching with four operation types (equals, contains,
@@ -1262,6 +1268,21 @@ type DeploymentHealthCheckInput struct {
 
 // DeploymentManager The entity that owns a deployment and is the only one to change its revisions.
 type DeploymentManager string
+
+// DeploymentManagerEnumFilter Filter for DeploymentManager: equals, in, not_equals and not_in. The operators that are set apply together. A deployment nothing owns matches the not operators.
+type DeploymentManagerEnumFilter struct {
+	// Equals The entity that owns a deployment and is the only one to change its revisions.
+	Equals *DeploymentManager `json:"equals,omitempty"`
+
+	// In At least one value.
+	In *[]DeploymentManager `json:"in,omitempty" validate:"omitnil,min=1"`
+
+	// NotEquals The entity that owns a deployment and is the only one to change its revisions.
+	NotEquals *DeploymentManager `json:"not_equals,omitempty"`
+
+	// NotIn At least one value.
+	NotIn *[]DeploymentManager `json:"not_in,omitempty" validate:"omitnil,min=1"`
+}
 
 // DeploymentMetricsEndpoint Where the metrics of a replica are read.
 type DeploymentMetricsEndpoint struct {
@@ -2308,6 +2329,9 @@ type ScopedDeploymentFilter struct {
 
 	// Labels Condition on the labels of a parent. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected as invalid input.
 	Labels *EntityLabelRelationFilter `json:"labels,omitempty"`
+
+	// ManagedBy Filter for DeploymentManager: equals, in, not_equals and not_in. The operators that are set apply together. A deployment nothing owns matches the not operators.
+	ManagedBy *DeploymentManagerEnumFilter `json:"managed_by,omitempty"`
 
 	// Name Comprehensive string field filter supporting multiple match operations.
 	//

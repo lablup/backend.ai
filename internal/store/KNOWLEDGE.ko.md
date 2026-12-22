@@ -194,6 +194,11 @@ type Writer[T any] interface {
 - `Referencer.References()` 는 주 요구 다음에 판정할 요구를 추가한다(세션이 참조하는 image 의 READ, 입력이 정한 field 의 superadmin). 하나라도 거부되면 호출이 거부된다. 로그인 전 읽기는 `pipeline.ReadPublic`(actor 도 gate 도 없이 public scope 만 읽음)이고, row 는 public singleton 을 scope 로 고정한 `PublicSearch` 로 읽는다. 그 경로는 method 와 `/api` 를 붙인 전체 경로로 `middleware.Open("POST /api/...").Except(Authenticate)` 에 두며, 인코딩된 경로는 인증한다. field 소유자 거부는 감사에 거부로 남고, any-of 쓰기는 통과한 선택지의 모양으로 남는다. 사용법은 `store/api/pipeline/AGENTS.md`.
 - `rbac.Permission` 은 권한 비트입니다. `Requirement` 는 동작(비트를 담은 `Operation`)과 그 비트가 필요한 대상을 함께 담습니다.
 
+## 소유된 deployment 는 model deployment 로 판단한다
+
+- `model_deployments` row 가 있는 `deployment` key 는 같은 id 의 `model_deployment` 로 판단합니다(BEP-1104). node, 권한 타입, share cap 모두 model deployment 의 것입니다.
+- 규칙은 `SelectGrantedBits`(`store/api/rbac/queries.sql`) 한 곳에 있고 operation 에는 없습니다. deployment 나 그 field 를 판단하는 모든 경로(단건, bulk, field owner, relation)가 변경 없이 따르며, 그 query 에 primary key 조회 하나가 늘 뿐 query 수는 늘지 않습니다.
+
 ## API 는 capability 묶음으로 store 를 호출한다
 
 ![interface 와 구현체](docs/implementations.ko.svg)

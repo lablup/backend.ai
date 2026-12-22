@@ -194,6 +194,11 @@ type Writer[T any] interface {
 - `Referencer.References()` adds requirements decided after the main one (the READ of the image a session refers to, the superadmin gate of a field the input sets). One rejection rejects the call. A read before the login is `pipeline.ReadPublic` (no actor, no gate, the public scope only), and its rows are read through `PublicSearch`, which fixes the public singleton as the scope. Its route is put outside authentication with `middleware.Open("POST /api/...").Except(Authenticate)`, by method and full path with the `/api` prefix; an encoded path is authenticated. A rejected field owner is audited as a refusal, and an any-of write is audited with the shape of the option that passed. Usage is in `store/api/pipeline/AGENTS.md`.
 - `rbac.Permission` is the permission bits. A `Requirement` holds the operation (an `Operation` with its bit) and the entities that need the bit.
 
+## An owned deployment is decided as its model deployment
+
+- A `deployment` key with a `model_deployments` row is decided as `model_deployment` with the same id (BEP-1104): the node, the permission type and the share cap are those of the model deployment.
+- The rule is in `SelectGrantedBits` (`store/api/rbac/queries.sql`) and in no operation, so every path that decides a deployment or a field of it (single, bulk, field owner, relation) follows it without a change; it costs one primary key lookup in that query and no extra query.
+
 ## The API calls a store through capability bundles
 
 ![interfaces and implementations](docs/implementations.svg)

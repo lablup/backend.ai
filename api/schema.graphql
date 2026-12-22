@@ -684,6 +684,10 @@ input AdminDeploymentFilter {
   openToPublic: Boolean = null
   url: StringFilter = null
   """
+  The entity that owns the deployment.
+  """
+  managedBy: DeploymentManagerEnumFilter = null
+  """
   Matches the deployments that have a tag satisfying the condition.
   """
   tags: StringFilter = null
@@ -8784,6 +8788,10 @@ input DeploymentFilter {
   openToPublic: Boolean = null
   url: StringFilter = null
   """
+  The entity that owns the deployment.
+  """
+  managedBy: DeploymentManagerEnumFilter = null
+  """
   Matches the deployments that have a tag satisfying the condition.
   """
   tags: StringFilter = null
@@ -8885,6 +8893,22 @@ Added in 27.01.0. The entity that owns a deployment and is the only one to chang
 """
 enum DeploymentManager {
   MODEL_DEPLOYMENT
+}
+
+"""
+Added in 27.01.0. Filter for `DeploymentManager`. The operators that are set apply together. A deployment nothing owns matches the not operators.
+"""
+input DeploymentManagerEnumFilter {
+  equals: DeploymentManager = null
+  """
+  At least one value.
+  """
+  in: [DeploymentManager!] = null
+  notEquals: DeploymentManager = null
+  """
+  At least one value.
+  """
+  notIn: [DeploymentManager!] = null
 }
 
 """
@@ -22757,6 +22781,10 @@ input ScopedDeploymentFilter {
   desiredReplicaCount: IntFilter = null
   openToPublic: Boolean = null
   url: StringFilter = null
+  """
+  The entity that owns the deployment.
+  """
+  managedBy: DeploymentManagerEnumFilter = null
   """
   Matches the deployments that have a tag satisfying the condition.
   """

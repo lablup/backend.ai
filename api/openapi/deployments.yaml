@@ -1034,11 +1034,6 @@ components:
       required:
       - port
       type: object
-    DeploymentManager:
-      description: The entity that owns a deployment and is the only one to change its revisions.
-      enum:
-      - model_deployment
-      type: string
     DeploymentMetricsEndpoint:
       description: Where the metrics of a replica are read.
       properties:

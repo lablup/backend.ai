@@ -15,18 +15,21 @@ import (
 
 const selectGrantedBits = `-- name: SelectGrantedBits :many
 WITH keys AS (
-    SELECT t.entity_type, i.entity_id, COALESCE($1::text, t.entity_type) AS subject_type
+    SELECT t.entity_type, i.entity_id,
+           CASE WHEN m.id IS NULL THEN t.entity_type ELSE 'model_deployment' END AS node_type,
+           COALESCE($1::text, CASE WHEN m.id IS NULL THEN t.entity_type ELSE 'model_deployment' END) AS subject_type
     FROM unnest($2::text[]) WITH ORDINALITY AS t(entity_type, ord)
     JOIN unnest($3::uuid[]) WITH ORDINALITY AS i(entity_id, ord) ON i.ord = t.ord
+    LEFT JOIN model_deployments AS m ON t.entity_type = 'deployment' AND m.id = i.entity_id
 )
 SELECT k.entity_type::text AS entity_type, k.entity_id::uuid AS entity_id, 31::smallint AS granted
 FROM keys AS k
-JOIN virtual_entities AS n ON n.entity_type = k.entity_type AND n.entity_id = k.entity_id
+JOIN virtual_entities AS n ON n.entity_type = k.node_type AND n.entity_id = k.entity_id
 WHERE $4::boolean
 UNION ALL
 SELECT k.entity_type::text AS entity_type, k.entity_id::uuid AS entity_id, bit_or(p.permission & COALESCE(sb.permission_cap, 31::smallint))::smallint AS granted
 FROM keys AS k
-JOIN virtual_entities AS n ON n.entity_type = k.entity_type AND n.entity_id = k.entity_id
+JOIN virtual_entities AS n ON n.entity_type = k.node_type AND n.entity_id = k.entity_id
 JOIN entity_memberships AS em ON em.member_entity_id = n.id
 JOIN scope_bindings AS sb ON sb.virtual_entity_id = em.virtual_entity_id
 JOIN virtual_entities AS g ON g.id = sb.scope_entity_id
@@ -63,6 +66,8 @@ type SelectGrantedBitsRow struct {
 	Granted    int16
 }
 
+// node_type is the type a key is decided as: a deployment that a model deployment owns is the
+// model deployment of the same id (internal/store/KNOWLEDGE.md). The result keeps the type of the key.
 func (q *Queries) SelectGrantedBits(ctx context.Context, db DBTX, arg SelectGrantedBitsParams) ([]SelectGrantedBitsRow, error) {
 	rows, err := db.Query(ctx, selectGrantedBits,
 		arg.SubjectType,

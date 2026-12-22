@@ -28890,6 +28890,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("DeploymentFilter", ec.unmarshalInputDeploymentFilter),
 			graphql.NewInputUnmarshaler("DeploymentGroupBy", ec.unmarshalInputDeploymentGroupBy),
 			graphql.NewInputUnmarshaler("DeploymentHealthCheckInput", ec.unmarshalInputDeploymentHealthCheckInput),
+			graphql.NewInputUnmarshaler("DeploymentManagerEnumFilter", ec.unmarshalInputDeploymentManagerEnumFilter),
 			graphql.NewInputUnmarshaler("DeploymentMetricsEndpointInput", ec.unmarshalInputDeploymentMetricsEndpointInput),
 			graphql.NewInputUnmarshaler("DeploymentOrderBy", ec.unmarshalInputDeploymentOrderBy),
 			graphql.NewInputUnmarshaler("DeploymentRelationFilter", ec.unmarshalInputDeploymentRelationFilter),
@@ -36193,6 +36194,22 @@ enum DeploymentManager {
 }
 
 """
+Added in 27.01.0. Filter for ` + "`" + `DeploymentManager` + "`" + `. The operators that are set apply together. A deployment nothing owns matches the not operators.
+"""
+input DeploymentManagerEnumFilter {
+  equals: DeploymentManager = null
+  """
+  At least one value.
+  """
+  in: [DeploymentManager!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: DeploymentManager = null
+  """
+  At least one value.
+  """
+  notIn: [DeploymentManager!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
 Added in 27.01.0. A long-running service that may name no model. It has a target revision, a number of replicas, a deployment strategy and an access setting, and the worker brings its replica groups to them.
 """
 type Deployment implements Node {
@@ -36919,6 +36936,10 @@ input DeploymentFilter {
   openToPublic: Boolean = null
   url: StringFilter = null
   """
+  The entity that owns the deployment.
+  """
+  managedBy: DeploymentManagerEnumFilter = null
+  """
   Matches the deployments that have a tag satisfying the condition.
   """
   tags: StringFilter = null
@@ -36967,6 +36988,10 @@ input AdminDeploymentFilter {
   desiredReplicaCount: IntFilter = null
   openToPublic: Boolean = null
   url: StringFilter = null
+  """
+  The entity that owns the deployment.
+  """
+  managedBy: DeploymentManagerEnumFilter = null
   """
   Matches the deployments that have a tag satisfying the condition.
   """
@@ -37022,6 +37047,10 @@ input ScopedDeploymentFilter {
   desiredReplicaCount: IntFilter = null
   openToPublic: Boolean = null
   url: StringFilter = null
+  """
+  The entity that owns the deployment.
+  """
+  managedBy: DeploymentManagerEnumFilter = null
   """
   Matches the deployments that have a tag satisfying the condition.
   """

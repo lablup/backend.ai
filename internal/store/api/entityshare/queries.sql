@@ -127,6 +127,11 @@ UNION ALL
 SELECT 'deployment'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
 FROM deployments t JOIN pairs p ON p.entity_type = 'deployment' AND p.entity_id = t.id
 UNION ALL
+SELECT 'model_deployment'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
+FROM model_deployments m
+JOIN deployments t ON t.id = m.id
+JOIN pairs p ON p.entity_type = 'model_deployment' AND p.entity_id = m.id
+UNION ALL
 SELECT 'domain'::text AS entity_type, t.id::uuid AS entity_id, t.name::text AS name
 FROM domains t JOIN pairs p ON p.entity_type = 'domain' AND p.entity_id = t.id
 WHERE t.deleted_at IS NULL

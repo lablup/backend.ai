@@ -1013,6 +1013,9 @@ components:
           $ref: '#/components/schemas/UUIDFilter'
         id:
           $ref: '#/components/schemas/UUIDFilter'
+        managed_by:
+          $ref: '#/components/schemas/DeploymentManagerEnumFilter'
+          description: The entity that owns the deployment.
         name:
           $ref: '#/components/schemas/StringFilter'
         open_to_public:
@@ -1189,6 +1192,30 @@ components:
       enum:
         - model_deployment
       type: string
+    DeploymentManagerEnumFilter:
+      description: 'Filter for DeploymentManager: equals, in, not_equals and not_in. The operators that are set apply together. A deployment nothing owns matches the not operators.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/DeploymentManager'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/DeploymentManager'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          $ref: '#/components/schemas/DeploymentManager'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/DeploymentManager'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
     DeploymentMetricsEndpoint:
       description: Where the metrics of a replica are read.
       properties:
