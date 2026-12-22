@@ -40,7 +40,9 @@
 // continued stays. It deletes the info file first, follows no link, leaves an entry that is not of
 // an upload and keeps the staging directory. A failure of a quota scope or an upload is counted and
 // the others go on. A purge deletes the uploads of its vfolder, locked or not, after the vfolder
-// directory, so none of them can be published.
+// directory, so none of them can be published; a creation checks the vfolder again after it wrote the
+// info file and removes its files when the vfolder is gone. A sweep deletes without the lock an
+// expired data file that it may not open and whose mode is not the one of an upload being received.
 //
 // A volume is a directory tree. Every path of a Backend is relative to the volume root and is
 // opened through os.Root, so no path escapes the root, and `.bai` is not a path of a vfolder.

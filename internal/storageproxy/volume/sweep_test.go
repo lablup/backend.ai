@@ -19,6 +19,7 @@ import (
 	"github.com/google/uuid"
 	"golang.org/x/sys/unix"
 
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/storageproxy"
 	"github.com/lablup/backend.ai/internal/storageproxy/volume"
 )
@@ -340,6 +341,57 @@ func TestAnUploadBeingReceivedCannotBringBackAPurgedVFolder(t *testing.T) {
 	s.left()
 }
 
+func TestACreationDuringAPurgeLeavesNothing(t *testing.T) {
+	v, root := newVFS(t, nil)
+	create(t, v, 2)
+	s := staging(t, root, filepath.Dir(rel(2)))
+	var locks volume.UploadLocks
+	u, err := volume.OpenUploads(volume.TreeSpec{
+		VolumeRoot: root, Scope: storageproxy.QuotaScope{Kind: storageproxy.QuotaScopeProject, ID: id(9)}, VFolder: vf(2),
+	}, &locks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeNow(u)
+	// The purge runs while the info file is written, before it has its name.
+	var once sync.Once
+	u.OnSync(func() {
+		once.Do(func() {
+			if err := v.PurgeFolder(context.Background(), volume.Purge{VFolder: vf(2), Path: rel(2)}); err != nil {
+				t.Error(err)
+			}
+		})
+	})
+	_, err = u.Create(volume.UploadInfo{Path: "f", Length: 3})
+	if kind, _ := errcode.KindOf(err); kind != errcode.NotFound {
+		t.Errorf("create = %v, want not found", err)
+	}
+	s.left()
+}
+
+func TestSweepDeletesAnExpiredDataFileItCannotOpen(t *testing.T) {
+	v, root := newVFS(t, nil)
+	s := staging(t, root, userScope(1))
+	cut, damaged, fresh, normal := upload(1, 1), upload(1, 2), upload(1, 3), upload(1, 4)
+	s.put(old, cut+".data", damaged+".data", damaged+".info", normal+".data")
+	s.put(0, fresh+".data")
+	// The owner cannot open these for writing. The last one has the group bits of an upload that is
+	// being received.
+	for name, mode := range map[string]os.FileMode{cut: 0o400, damaged: 0, fresh: 0, normal: 0o464} {
+		if err := os.Chmod(filepath.Join(s.dir, name+".data"), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := sweep(t, v, 100)
+	if os.Getuid() == 0 {
+		return // Root opens a file of any mode.
+	}
+	if r.Removed != 2 || r.Failed != 1 {
+		t.Errorf("result = %+v", r)
+	}
+	s.left(fresh+".data", normal+".data")
+}
+
 func TestACompleteUploadIsKeptFromItsPublish(t *testing.T) {
 	e := newUploads(t)
 	made := e.create(3)
@@ -351,11 +403,16 @@ func TestACompleteUploadIsKeptFromItsPublish(t *testing.T) {
 	if _, err := e.append(made, 0, "abc"); err != nil {
 		t.Fatal(err)
 	}
-	st, err := os.Stat(info)
+	v, err := volume.NewVFS(volume.VFSOptions{Name: "vol1", Root: e.root, DataGID: os.Getgid()})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.ModTime().Before(time.Now().Add(-time.Minute)) {
-		t.Errorf("the info file is of %s", st.ModTime())
+	defer closeNow(v)
+	// A sweep right after the publish.
+	if r := sweep(t, v, 100); r.Removed != 0 || r.Failed != 0 {
+		t.Errorf("sweep = %+v", r)
+	}
+	if got, err := e.offset(made); err != nil || got != 3 {
+		t.Errorf("offset = %d, %v", got, err)
 	}
 }

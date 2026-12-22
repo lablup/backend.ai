@@ -179,6 +179,9 @@ func (s *sweeping) removeData(dir *os.File, upload string) error {
 		s.beforeLock(upload)
 	}
 	f, busy, err := lockFile(dir, upload+dataSuffix)
+	if isPermission(err) {
+		return s.removeUnopened(dir, upload, err)
+	}
 	if err != nil || busy || f == nil {
 		return err
 	}
@@ -193,6 +196,23 @@ func (s *sweeping) removeData(dir *os.File, upload string) error {
 	return s.removeUpload(dir, upload)
 }
 
+// removeUnopened deletes an expired upload whose data file the worker may not open, without its
+// lock: one left with mode 0600 by a creation that was cut short, or 0 by a damaged upload. An
+// upload that is being received has the mode 0664, which the data group opens (createFile), so a
+// file its group can read and write stays and openErr is the failure.
+func (s *sweeping) removeUnopened(dir *os.File, upload string, openErr error) error {
+	st, err := statAt(dir, upload+dataSuffix)
+	switch {
+	case isNotExist(err):
+		return nil
+	case err != nil:
+		return err
+	case os.FileMode(st.Mode)&groupRW == groupRW:
+		return openErr
+	}
+	return s.removeUpload(dir, upload)
+}
+
 func (s *sweeping) removeUpload(dir *os.File, upload string) error {
 	if err := removeUploadFiles(dir, upload, unlinkAt); err != nil {
 		return err
@@ -202,7 +222,8 @@ func (s *sweeping) removeUpload(dir *os.File, upload string) error {
 }
 
 // purgeUploads deletes every file of the staging directory that is of the vfolder at folder, locked
-// or not: a request that still writes into one cannot publish it. The data files go last, so an
+// or not: a request that still writes into one cannot publish it, and a creation that makes files
+// after this finds the vfolder gone and removes them (Uploads.create). The data files go last, so an
 // upload whose info file stays does not look complete.
 func (v *VFS) purgeUploads(ctx context.Context, folder string) error {
 	scope, vfolder := path.Split(folder)

@@ -9,7 +9,6 @@ import (
 	"os"
 	"strings"
 	"sync"
-	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -77,6 +76,8 @@ func (l *UploadLocks) try(key string) (release func(), ok bool) {
 // bytes last arrived.
 type Uploads struct {
 	tree *Tree
+	// spec is what tree was opened from.
+	spec TreeSpec
 	// dir is the staging directory, nil while the worker has not made it.
 	dir     *os.File
 	vfolder string
@@ -107,7 +108,7 @@ func OpenUploads(s TreeSpec, locks *UploadLocks) (*Uploads, error) {
 	}
 	keep = true
 	return &Uploads{
-		tree: tree, dir: dir, vfolder: s.VFolder.String(), locks: locks,
+		tree: tree, spec: s, dir: dir, vfolder: s.VFolder.String(), locks: locks,
 		sync: (*os.File).Sync, writeAt: (*os.File).WriteAt, truncate: (*os.File).Truncate, unlink: unlinkAt,
 	}, nil
 }
@@ -351,8 +352,34 @@ func (u *Uploads) create(id string, info UploadInfo) error {
 	if err := u.writeInfo(id, info); err != nil {
 		return err
 	}
+	// A purge removes the vfolder and then its uploads. A vfolder that is still there means the
+	// purge of the uploads is yet to run; one that is gone may have run before these files were made.
+	if err := u.checkVFolder(); err != nil {
+		return err
+	}
 	if info.Length == 0 {
 		return u.publish(f, id, info)
+	}
+	return nil
+}
+
+// checkVFolder checks that the path of the vfolder still names the directory that was opened.
+func (u *Uploads) checkVFolder() error {
+	now, err := OpenTree(u.spec)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = now.Close() }()
+	a, err := u.tree.root.Stat()
+	if err != nil {
+		return fileError(errcode.Create, err)
+	}
+	b, err := now.root.Stat()
+	if err != nil {
+		return fileError(errcode.Create, err)
+	}
+	if !os.SameFile(a, b) {
+		return errcode.NewSystem(FileErrorDomain, errcode.Create, errcode.NotFound).WithMsg("the vfolder is gone")
 	}
 	return nil
 }
@@ -412,7 +439,7 @@ func (u *Uploads) writeInfo(id string, info UploadInfo) error {
 	if _, err := f.Write(data); err != nil {
 		return fileError(errcode.Create, err)
 	}
-	if err := f.Sync(); err != nil {
+	if err := u.sync(f); err != nil {
 		return fileError(errcode.Create, err)
 	}
 	fd := int(u.dir.Fd())
@@ -677,16 +704,18 @@ func (u *Uploads) publish(f *os.File, id string, info UploadInfo) error {
 		return err
 	}
 	defer func() { _ = dst.dir.Close() }()
+	// The info file of a complete upload is kept for the retention period from its modification
+	// time (SweepUploads). It is set before the move, so no sweep sees the record of a complete
+	// upload with the time of its creation; UTIME_NOW takes the clock of the file server. When this
+	// fails the period counts from the creation.
+	now := unix.Timespec{Nsec: utimeNow}
+	_ = unix.UtimesNanoAt(int(u.dir.Fd()), u.name(id, infoSuffix), []unix.Timespec{now, now}, unix.AT_SYMLINK_NOFOLLOW)
 	src := location{dir: u.dir, name: u.name(id, dataSuffix)}
 	if err := u.move(src, dst, info.Overwrite); err != nil {
 		return err
 	}
 	// The file is in place; a failure to sync its directory does not undo that.
 	_ = dst.dir.Sync()
-	// The info file of a complete upload is kept for the retention period from now (SweepUploads).
-	// When this fails it counts from the creation.
-	now := unix.NsecToTimespec(time.Now().UnixNano())
-	_ = unix.UtimesNanoAt(int(u.dir.Fd()), u.name(id, infoSuffix), []unix.Timespec{now, now}, unix.AT_SYMLINK_NOFOLLOW)
 	return nil
 }
 
