@@ -20,6 +20,8 @@ type sweeping struct {
 	cutoff time.Time
 	limit  int
 	result UploadSweepResult
+	// beforeLock is VFS.beforeSweepLock.
+	beforeLock func(upload string)
 }
 
 func (s *sweeping) full() bool { return s.result.Removed >= s.limit }
@@ -42,7 +44,7 @@ func (s *sweeping) expired(st unix.Stat_t) bool {
 // that another process holds stays. A link is not followed and an entry that is not of an upload
 // stays.
 func (v *VFS) SweepUploads(ctx context.Context, in UploadSweep) (UploadSweepResult, error) {
-	s := &sweeping{cutoff: v.now().Add(-in.Retention), limit: in.Limit}
+	s := &sweeping{cutoff: v.now().Add(-in.Retention), limit: in.Limit, beforeLock: v.beforeSweepLock}
 	for _, scope := range v.sweepScopes(s) {
 		if s.full() {
 			break
@@ -173,6 +175,9 @@ func (s *sweeping) expire(dir *os.File, f uploadFile) error {
 // removeData deletes an upload with a data file, holding its lock. One that another process holds,
 // or that got bytes before the lock was taken, stays.
 func (s *sweeping) removeData(dir *os.File, upload string) error {
+	if s.beforeLock != nil {
+		s.beforeLock(upload)
+	}
 	f, busy, err := lockFile(dir, upload+dataSuffix)
 	if err != nil || busy || f == nil {
 		return err

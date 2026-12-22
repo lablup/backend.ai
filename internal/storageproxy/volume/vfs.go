@@ -84,6 +84,9 @@ type VFS struct {
 	// beforeDetach is called by a purge with the path of a directory it found, before it moves it.
 	// Tests set it.
 	beforeDetach func(path string)
+	// beforeSweepLock is called by a sweep with an expired upload, before it takes its lock. Tests
+	// set it.
+	beforeSweepLock func(upload string)
 	// warnMu guards warned.
 	warnMu sync.Mutex
 	// warned holds the vfolders the usage logged as too deep, by directory name.

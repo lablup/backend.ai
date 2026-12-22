@@ -271,7 +271,7 @@ func TestConfigFile(t *testing.T) {
 		"volumes": [{"name": "vol1", "root": "`+dir+`"}],
 		"files": {"max_request_ttl": "30m"},
 		"api": {"listen_addr": "127.0.0.1:0", "component_token_file": "`+tokenFile+`"},
-		"worker": {"data_gid": 100, "key_set_file": "`+keyFile+`", "concurrency": 2, "scan_interval": "250ms", "retention": "72h"}
+		"worker": {"data_gid": 100, "key_set_file": "`+keyFile+`", "concurrency": 2, "scan_interval": "250ms", "retention": "72h", "upload_retention": "36h"}
 	}`)
 	f, err := app.ReadFile(cfg)
 	if err != nil {
@@ -283,7 +283,7 @@ func TestConfigFile(t *testing.T) {
 	}
 	wo, err := f.WorkerOptions()
 	if err != nil || wo.DataGID != 100 || wo.Concurrency != 2 || wo.ScanInterval != 250*time.Millisecond || wo.Retention != 72*time.Hour ||
-		wo.ExpectedUID != -1 || len(wo.Keys) != 1 || wo.Keys[0].Version() != 2 {
+		wo.UploadRetention != 36*time.Hour || wo.ExpectedUID != -1 || len(wo.Keys) != 1 || wo.Keys[0].Version() != 2 {
 		t.Errorf("worker options = %+v (%v)", wo, err)
 	}
 	if _, err := app.ReadFile(write("unknown.json", `{"nope": 1}`)); err == nil {

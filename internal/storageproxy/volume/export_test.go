@@ -10,3 +10,6 @@ func (v *VFS) SetBeforeDetach(f func(path string)) { v.beforeDetach = f }
 
 // SetBeforeRead sets the function a purge calls with the path of a directory before each read of it.
 func (v *VFS) SetBeforeRead(f func(dir string)) { v.beforeRead = f }
+
+// SetBeforeSweepLock sets the function a sweep calls with an expired upload before it locks it.
+func (v *VFS) SetBeforeSweepLock(f func(upload string)) { v.beforeSweepLock = f }
