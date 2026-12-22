@@ -1,7 +1,7 @@
 import asyncio
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 from typing import Any, Final, Self, cast
 from unittest.mock import AsyncMock, MagicMock
@@ -14,7 +14,7 @@ from aiohttp.test_utils import make_mocked_request
 from aiohttp.typedefs import Handler
 
 from ai.backend.common.clients.http_client.client_pool import ClientPool
-from ai.backend.common.web.session import SESSION_KEY, Session
+from ai.backend.common.web.session import SESSION_KEY, STORAGE_KEY, Session
 from ai.backend.web.clients.endpoint_pool import (
     EndpointPoolSpec,
     HealthyEndpointPool,
@@ -290,6 +290,125 @@ class TestClientDisconnect:
             )
 
         assert resp.status == 499
+
+
+@dataclass
+class _SessionStore:
+    session: Session
+    saved: asyncio.Event
+    updates: list[Mapping[str, Any]] = field(default_factory=list)
+
+
+@pytest.fixture
+async def ws_upstream(aiohttp_server: Any) -> str:
+    """Echoes each websocket text message back once."""
+
+    async def handler(request: web.Request) -> web.WebSocketResponse:
+        ws = web.WebSocketResponse()
+        await ws.prepare(request)
+        async for msg in ws:
+            if msg.type == aiohttp.WSMsgType.TEXT:
+                await ws.send_str(msg.data)
+        return ws
+
+    app = web.Application()
+    app.router.add_route("GET", "/{path:.*}", handler)
+    server = await aiohttp_server(app)
+    return str(server.make_url("/"))
+
+
+async def _ws_proxy_client(
+    aiohttp_client: Any,
+    client_pool: ClientPool,
+    endpoint_pool: HealthyEndpointPool,
+    store: _SessionStore,
+) -> Any:
+    async def update_session(
+        _request: web.Request,
+        _response: web.StreamResponse,
+        values: Mapping[str, Any],
+        *_args: Any,
+    ) -> None:
+        store.updates.append(values)
+        store.saved.set()
+
+    storage = MagicMock()
+    storage.update_session = AsyncMock(side_effect=update_session)
+
+    @web.middleware
+    async def session_middleware(request: web.Request, handler: Handler) -> web.StreamResponse:
+        request[SESSION_KEY] = store.session
+        request[STORAGE_KEY] = storage
+        return await handler(request)
+
+    app = web.Application(middlewares=[session_middleware])
+    app["config"] = MagicMock(
+        api=MagicMock(domain="default", ssl_verify=False),
+        service=MagicMock(enable_signup=True),
+        session=MagicMock(login_session_extension_sec=None),
+    )
+    app["client_pool"] = client_pool
+    app.router.add_route(
+        "*",
+        "/func/{path:.*$}",
+        partial(web_handler, endpoint_pool=endpoint_pool, is_anonymous=True),
+    )
+    return await aiohttp_client(app)
+
+
+def _stored_session() -> Session:
+    return Session(
+        "session-key",
+        data={"session": {"authenticated": True, "token": {"type": "keypair"}}},
+        new=False,
+    )
+
+
+class TestStickyWebsocket:
+    async def test_healthy_saved_endpoint_is_kept(
+        self,
+        aiohttp_client: Any,
+        server_client_pool: ClientPool,
+        ws_upstream: str,
+    ) -> None:
+        session = _stored_session()
+        session["api_endpoints"] = {"app1": ws_upstream}
+        store = _SessionStore(session=session, saved=asyncio.Event())
+        async with _endpoint_pool([ws_upstream]) as endpoint_pool:
+            client = await _ws_proxy_client(
+                aiohttp_client, server_client_pool, endpoint_pool, store
+            )
+
+            async with client.ws_connect("/func/stream?app=app1") as ws:
+                await ws.send_str("ping")
+                reply = await ws.receive_str()
+
+            assert reply == "ping"
+            assert not store.saved.is_set()
+
+    async def test_the_endpoint_is_added_to_the_ones_recorded_for_other_apps(
+        self,
+        aiohttp_client: Any,
+        server_client_pool: ClientPool,
+        ws_upstream: str,
+    ) -> None:
+        session = _stored_session()
+        session["api_endpoints"] = {"app0": "http://other-manager"}
+        store = _SessionStore(session=session, saved=asyncio.Event())
+        async with _endpoint_pool([ws_upstream]) as endpoint_pool:
+            client = await _ws_proxy_client(
+                aiohttp_client, server_client_pool, endpoint_pool, store
+            )
+
+            async with client.ws_connect("/func/stream?app=app1") as ws:
+                await ws.send_str("ping")
+                await ws.receive_str()
+            async with asyncio.timeout(5):
+                await store.saved.wait()
+
+            assert store.updates == [
+                {"api_endpoints": {"app0": "http://other-manager", "app1": ws_upstream}}
+            ]
 
 
 class _ClientWebSocketStub:

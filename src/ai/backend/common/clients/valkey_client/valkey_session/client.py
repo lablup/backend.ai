@@ -57,6 +57,12 @@ else
 end
 """)
 
+COMPARE_AND_SET_SESSION_DATA_SCRIPT = Script("""
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+    redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3])
+end
+""")
+
 
 class ValkeySessionClient:
     """
@@ -136,6 +142,22 @@ class ValkeySessionClient:
                 session_key,
                 session_data,
                 expiry=ExpirySet(ExpiryType.SEC, ttl_seconds),
+            )
+
+    @valkey_session_resilience.apply()
+    async def compare_and_set_session_data(
+        self,
+        session_key: str,
+        expected_data: bytes,
+        session_data: str | bytes,
+        ttl_seconds: int,
+    ) -> None:
+        """Set session data only when the stored value still equals `expected_data`."""
+        async with self._client.client() as conn:
+            await conn.invoke_script(
+                COMPARE_AND_SET_SESSION_DATA_SCRIPT,
+                keys=[session_key],
+                args=[expected_data, session_data, str(ttl_seconds)],
             )
 
     @valkey_session_resilience.apply()
