@@ -542,7 +542,7 @@ paths:
       tags:
         - client-files
     head:
-      description: Needs the operation `upload`. The received bytes of an upload. A complete upload has Upload-Offset equal to Upload-Length.
+      description: 'Needs the operation `upload`. The received bytes of an upload. Upload-Offset equals Upload-Length only for a file that is at the target: an upload that has all its bytes and was not moved there is moved by this request first, and a failure of that is its error.'
       operationId: getUpload
       parameters:
         - description: The upload id of the Location of the creation.
@@ -593,6 +593,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: No upload of this id, of this vfolder and this user.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The upload has all its bytes and cannot be moved to the target, as when it is a directory or exists without `overwrite` or the volume or the quota is full, or another request holds it (msg starts with `upload_locked`).
         "412":
           content:
             application/problem+json:
@@ -603,7 +609,7 @@ paths:
       tags:
         - client-files
     patch:
-      description: Needs the operation `upload`. Appends the body at Upload-Offset. What arrives before a connection ends or stalls for the transfer idle timeout stays, and the upload continues from HEAD with a new token. When the last byte arrives the file is moved to the target, mode 0664 and the data group. If that fails the bytes stay, and a PATCH at Upload-Offset equal to Upload-Length with an empty body tries again.
+      description: Needs the operation `upload`. Appends the body at Upload-Offset. What arrives before a connection ends or stalls for the transfer idle timeout stays, and the upload continues from HEAD with a new token. When the last byte arrives the file is moved to the target, mode 0664 and the data group. If that fails the bytes stay, and a HEAD, or a PATCH at Upload-Offset equal to Upload-Length with an empty body, tries again. If the body cannot be written or synced, as on a full volume, none of it is kept.
       operationId: appendUpload
       parameters:
         - description: The upload id of the Location of the creation.

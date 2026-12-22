@@ -1644,6 +1644,20 @@ func (response GetUpload404ApplicationProblemPlusJSONResponse) VisitGetUploadRes
 	return err
 }
 
+type GetUpload409ApplicationProblemPlusJSONResponse Problem
+
+func (response GetUpload409ApplicationProblemPlusJSONResponse) VisitGetUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetUpload412ApplicationProblemPlusJSONResponse Problem
 
 func (response GetUpload412ApplicationProblemPlusJSONResponse) VisitGetUploadResponse(w http.ResponseWriter) error {
