@@ -172,6 +172,7 @@ BEP numbers start from 1000.
 | [1100](BEP-1100-v2-storage-proxy.md) | v2 Storage Proxy | HyeokJin Kim | Draft |
 | [1101](BEP-1101-v2-login-methods.md) | v2 Login Methods | HyeokJin Kim | Draft |
 | [1102](BEP-1102-v2-permission-model.md) | v2 Permission Model | HyeokJin Kim | Draft |
+| [1104](BEP-1104-v2-deployment-layers.md) | v2 Deployment Layers | HyeokJin Kim | Draft |
 | _next_ | _(reserve your number here)_ | | |
 
 ## File Structure

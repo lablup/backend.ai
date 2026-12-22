@@ -1,0 +1,145 @@
+---
+Author: HyeokJin Kim (hyeokjin@lablup.com)
+Status: Draft
+Created: 2026-12-22
+Created-Version: 26.10.0
+Target-Version:
+Implemented-Version:
+---
+
+# v2 Deployment Layers
+
+## Goals
+
+A model deployment and a deployment group sit on top of a deployment that references no model, so models and non-model services are deployed with the same deployment features.
+
+| Goal | Current | Done when | Related issue |
+|---|---|---|---|
+| Generic deployment | Does not exist yet. A revision requires a runtime variant and model fields (`migrations/0051_deployments.sql`) | `createDeployment` with image, command, ports and health check and no model fields | (no issue yet) |
+| Model deployment | Does not exist yet. The deployment plays both roles (`api/graphql/deployment_revision.graphqls`) | `createModelDeployment` creates a deployment with the same id and its revision | (no issue yet) |
+| Deployment group | Does not exist yet (`api/graphql/`) | The group's web component calls the llm component with the address and deployment token in its environ, and terminating the group terminates every component | (no issue yet) |
+
+## Non-goals
+
+- Publishing model names, split ratios and model API keys: BEP-1053. The published target is the model deployment.
+- Group templates and a template catalog: a follow-up BEP that stores the group's input.
+- Behavior of deployment strategies (rolling, blue-green): follows BEP-1006 and BEP-1049.
+- Metric collection and queries: BEP-1097.
+
+## Design
+
+### Deployment
+
+![Deployment layers](BEP-1104/layers.svg)
+
+A deployment is a long-running workload that references no model. Its revision holds image, resources, command, environ, mounts, ports, health check and metric endpoint, and the model vfolder is one mount. A deployment owned by a model deployment has `managed_by` set to `model_deployment`, and its revisions and deployment settings change only through the model deployment API.
+
+| Revision field | Meaning |
+|---|---|
+| `ports` | Ports and protocols the container accepts |
+| `healthCheck` | Port, path, interval, failure count, initial delay, maximum wait, expected status code. Without it, the process running is the check |
+| `metricsEndpoint` | Metric port and path. A collection target when set (BEP-1097) |
+| `mounts` | vfolder, target path, permission, subpath |
+
+| Deployment field | Change on an owned deployment |
+|---|---|
+| Revision, deployment strategy and settings, `deployingTimeoutSeconds`, `revisionHistoryLimit`, name | Model deployment API. The deployment API returns 409 |
+| Replica count, auto scaling rules, deployment tokens, `openToPublic`, tags, designated agents | Deployment API as before |
+| Route | Selects one port to expose, or no route |
+
+Rejected: keep the model fields nullable on deployment revisions. Generic deployment revisions keep empty fields, and runtime variant and preset value checks stay in the deployment.
+
+### Model deployment
+
+![How a model deployment creates deployment revisions](BEP-1104/model-deployment.svg)
+
+A model deployment owns one deployment with the same id and creates and activates one deployment revision per model revision. The fields are filled by applying, in order, the runtime variant's `default_model_definition`, the deployment preset's model definition, the file and the override, and preset values go to environ and command arguments. The current model revision follows the deployment's `currentRevisionId`, so rollback follows the deployment too.
+
+| Model definition | Deployment revision |
+|---|---|
+| `models[].service.port` | `ports` |
+| `models[].service.health_check` | Fields of the same name in `healthCheck`, from the first model |
+| `models[].service.start_command`, `shell` | Command |
+| `models[].service.pre_start_actions` | `bootstrapScript` |
+| `models[].model_path` | Mount target path of the model vfolder |
+| Metric port and path of the runtime variant (new fields) | `metricsEndpoint` |
+
+| Item | Rule |
+|---|---|
+| Model revision | Image, resources, cluster, environ, extra mounts, model vfolder and its mount, runtime variant, preset values, model definition path and override, deployment preset. The preset's replica count, `openToPublic`, `revisionHistoryLimit` and strategy apply to the deployment at creation |
+| Model definition file | Manager reads it through the storage proxy when it creates a deployment revision. 400 if the file is missing or malformed, 503 on storage proxy failure |
+| Revision cleanup | When `revisionHistoryLimit` deletes a deployment revision, the model revision's reference becomes null |
+| Termination | Terminating a model deployment terminates the deployment it owns |
+| Model card deploy | `deployModelCardV2` of main is replaced by `createModelDeployment` with a model card as input |
+
+Rejected: a model deployment owns several deployments per resource group with split ratios. Splitting and grouping several deployments overlap the model publishing of BEP-1053.
+
+Rejected: accept direct changes to an owned deployment and override them at the next activation. Those adjustments disappear then, and views cannot tell which value is right.
+
+### Deployment group
+
+![Components and addresses of a group](BEP-1104/group.svg)
+
+A deployment group holds the relations and order of the components (model deployments, deployments) that make up one service, and permission is decided per component. A component receives the route address and deployment token of another component in its environ and calls it, so it works the same on bare-metal and Kubernetes. Creating a group creates the components in dependency order, and terminating it terminates them in reverse order.
+
+| Item | Rule |
+|---|---|
+| Group | Name (unique in the project), desired state, state (`creating`, `ready`, `failed`, `terminating`, `terminated`), dependency wait time |
+| Component | Name (lowercase letters, digits, `-`, unique in the group), kind, its create input, names of the components it depends on |
+| Address passing | `BACKENDAI_COMPONENT_<name>_URL` and `_TOKEN` per dependency. The name is upper-cased and `-` becomes `_`. The dependency must have a route |
+| Deployment token | Issued by the group per dependency, with no expiry. Replaced when the dependency is recreated. Kept in an encrypted column of the group and added to environ when a session is created |
+| Order | Created after the dependency's replicas pass the health check. Past the wait time the group is `failed`. A dependency cycle is 400 |
+| External exposure | Only selected components are `openToPublic`. Others need a deployment token to be called |
+| Component changes | Through each component's API. The group only adds and removes components. A component belongs to one group, and a deployment created outside the group is not added |
+
+Rejected: the group also holds templates and variables. Template syntax, variable checks and versioning come into scope, and the template shape would be fixed before the group contract.
+
+Rejected: call by a name that resolves only inside the group (`<component>.<group>`). On bare-metal each replica session has its own network, and no DNS resolves that name.
+
+### Permission and migration
+
+![Permission and migration](BEP-1104/permission.svg)
+
+`model_deployment` and `deployment_group` are entity types with all five bits. An owned deployment is judged as a field with an owner of its model deployment (BEP-1102), and a group's components are judged by their own permission. Every existing deployment becomes a model deployment whose id equals that deployment's id.
+
+| Target | Decision |
+|---|---|
+| READ, UPDATE on an owned deployment | The same bit on the model deployment |
+| Create, terminate, purge of an owned deployment | CREATE, SOFT_DELETE, HARD_DELETE on the model deployment. The deployment API returns 409 |
+| Deployment search (`scopedDeployments`) | Owned deployments are filtered by `model_deployment` READ. The `managedBy` filter tells them apart |
+| Group create, terminate | The group's bit and the same bit on each component |
+
+| Migration target | Rule |
+|---|---|
+| Model fields | `model_vfolder_id`, `model_mount_*`, `model_definition_path`, `model_definition`, `model_definition_override`, `runtime_variant_id`, `revision_preset_id` and `deployment_revision_runtime_variant_preset_values` move to the model revision |
+| Ports, health check | Filled from the override and the runtime variant defaults. For revisions with only a file, a worker migration task reads it through the storage proxy. Until then the existing routes and replicas stay |
+| Permission | Permission rows, role presets and entity shares of `deployment` are copied to `model_deployment` with the same id |
+| API names | v2 types named like main's `ModelDeployment` and `ModelRevision` have the new shape and appear in the `apischema compat` report |
+
+Rejected: model deployments and groups as fields and relations of deployment (one entity type `deployment`). A model deployment could not be shared or given roles on its own.
+
+## Impact
+
+- API: the model fields and `runtimeVariantId` of deployment revisions move to the model revision.
+- API: v2 is unreleased, so this is not breaking, and the moved fields stay deprecated for one step.
+- Runtime variant: metric port and path fields are added.
+- Permission: entity types `model_deployment` and `deployment_group` are added (BEP-1102).
+- Glossary: the deployment definition is revised, and model deployment and deployment group are added.
+- WebUI: v2 deployment views use the model deployment API.
+- Operators: after migration, the URLs, deployment tokens and auto scaling rules of existing deployments stay the same.
+
+## Implementation Order
+
+1. Generic deployment: ports, health check, metric endpoint and `managed_by` resolve the generic deployment goal
+2. Model deployment: the entity, model revisions and migration resolve the model deployment goal
+3. WebUI and CLI: v2 deployment views and commands switch to the model deployment API
+4. Model field removal: deprecated fields are deleted from the deployment API and tables
+5. Deployment group: components, address passing, order and termination resolve the deployment group goal
+
+## References
+
+- [BEP-1006](BEP-1006-service-deployment-strategy.md): deployment strategies
+- [BEP-1049](BEP-1049-deployment-strategy-handler.md): deployment strategy handler
+- [BEP-1053](BEP-1053-router-frontend-mode.md): model publishing and model API keys
+- [BEP-1097](BEP-1097-v2-metrics.md): metric endpoint and collection
+- [BEP-1102](BEP-1102-v2-permission-model.md): entity types and fields with an owner
