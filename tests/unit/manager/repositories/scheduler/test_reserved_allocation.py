@@ -457,6 +457,68 @@ class TestReservedOnlyRelease:
                 assert alloc.free_at is not None
                 assert alloc.used is None
 
+    async def test_c2b_cancel_pending_session_releases_reserved(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        test_domain_id: DomainID,
+        test_domain: DomainFixtureData,
+        test_scaling_group_id: ResourceGroupID,
+        test_scaling_group_name: str,
+        test_group_id: uuid.UUID,
+        test_user_uuid: uuid.UUID,
+        test_access_key: AccessKey,
+        test_agent_id: str,
+        resource_slot_types: None,
+    ) -> None:
+        """C2b: cancelling a session that is still PENDING after its kernels were
+        reserved releases reserved, not only free_at."""
+        await seed_agent_resources(
+            db_with_cleanup,
+            test_agent_id,
+            cpu_capacity=Decimal("10"),
+            mem_capacity=Decimal("10240"),
+        )
+        db_source = ScheduleDBSource(
+            db_with_cleanup,
+            ReconcileOpsProvider(db_with_cleanup),
+            KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
+        )
+        session_id, kernel_id = await self._allocate_one(
+            db_with_cleanup,
+            domain_id=test_domain_id,
+            domain_name=test_domain.domain_name,
+            resource_group_id=test_scaling_group_id,
+            resource_group_name=test_scaling_group_name,
+            group_id=test_group_id,
+            user_uuid=test_user_uuid,
+            access_key=test_access_key,
+            agent_id=test_agent_id,
+        )
+        before = await fetch_agent_resources(db_with_cleanup, test_agent_id)
+        assert before["cpu"].reserved == Decimal("2")
+
+        result = await db_source.mark_sessions_terminating([session_id])
+        assert result.cancelled_sessions == [session_id]
+
+        after = await fetch_agent_resources(db_with_cleanup, test_agent_id)
+        assert after["cpu"].reserved == Decimal("0")
+        assert after["mem"].reserved == Decimal("0")
+
+        async with db_with_cleanup.begin_readonly_session() as db_sess:
+            allocs = (
+                (
+                    await db_sess.execute(
+                        sa.select(ResourceAllocationRow).where(
+                            ResourceAllocationRow.kernel_id == kernel_id
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            assert len(allocs) == 2
+            assert all(alloc.free_at is not None for alloc in allocs)
+
     async def test_c3_bulk_terminate_releases_reserved(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
