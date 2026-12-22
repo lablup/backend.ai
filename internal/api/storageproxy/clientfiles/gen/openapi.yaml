@@ -176,7 +176,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The directory is not empty.
+          description: The directory is not empty, or the deletion was cancelled before it ended, as when the server stops.
       summary: Delete a file or a directory.
       tags:
         - client-files
