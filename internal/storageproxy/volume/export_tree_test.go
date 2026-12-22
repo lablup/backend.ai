@@ -42,5 +42,28 @@ func (t *Tree) StatAs() {
 	t.statEntry = func(*os.File, string) (unix.Stat_t, error) { return unix.Stat_t{Mode: unix.S_IFREG}, nil }
 }
 
+// Tree is the tree of the vfolder of the uploads.
+func (u *Uploads) Tree() *Tree { return u.tree }
+
+// FailSync makes every sync of the files of an upload return err.
+func (u *Uploads) FailSync(err error) { u.sync = func(*os.File) error { return err } }
+
+// FailWrite makes a write of an upload write half and return err.
+func (u *Uploads) FailWrite(err error) {
+	u.writeAt = func(f *os.File, b []byte, at int64) (int, error) {
+		n, werr := f.WriteAt(b[:len(b)/2], at)
+		if werr != nil {
+			return n, werr
+		}
+		return n, err
+	}
+}
+
+// FailTruncate makes every truncation of an upload return err.
+func (u *Uploads) FailTruncate(err error) { u.truncate = func(*os.File, int64) error { return err } }
+
+// FailUnlink makes every removal from the staging directory return err.
+func (u *Uploads) FailUnlink(err error) { u.unlink = func(*os.File, string) error { return err } }
+
 // FileError is fileError.
 func FileError(op errcode.Operation, err error) error { return fileError(op, err) }

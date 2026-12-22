@@ -260,15 +260,71 @@ func TestUploadOverwriteAndTargetThatAppears(t *testing.T) {
 	url := e.start("late", 3)
 	e.put("late", "old")
 	expect(t, "a file that appeared", e.patch(url, 0, "new").Code, http.StatusConflict)
-	if e.content("late") != "old" || e.offset(url) != "3" {
-		t.Errorf("content %q, offset %s", e.content("late"), e.offset(url))
+	// The bytes are all there and the file is not: not a success.
+	w = e.head(url)
+	if w.Code != http.StatusConflict || w.Header().Get("Upload-Offset") != "" || e.content("late") != "old" {
+		t.Errorf("head of an unpublished upload: %d %v, content %q", w.Code, w.Header(), e.content("late"))
 	}
 	if err := os.Remove(filepath.Join(e.folder, "late")); err != nil {
 		t.Fatal(err)
 	}
 	expect(t, "again", e.patch(url, 3, "").Code, http.StatusNoContent)
-	if e.content("late") != "new" {
+	if e.content("late") != "new" || e.offset(url) != "3" {
 		t.Errorf("content %q", e.content("late"))
+	}
+}
+
+// fill writes the bytes of an upload as a server that ended before the move leaves them.
+func (e *env) fill(url, body string) string {
+	e.t.Helper()
+	name := filepath.Join(e.staging(), e.claims.VFolderID+"."+url[strings.LastIndex(url, "/")+1:]+".data")
+	if err := os.WriteFile(name, []byte(body), 0o664); err != nil {
+		e.t.Fatal(err)
+	}
+	return name
+}
+
+func TestHeadPublishesAnUploadThatWasNotMoved(t *testing.T) {
+	e := newUploadEnv(t)
+	url := e.start("f", 3)
+	data := e.fill(url, "abc")
+	if got := e.offset(url); got != "3" || e.content("f") != "abc" || e.exists(data) {
+		t.Errorf("offset %s", got)
+	}
+
+	url = e.start("late", 3)
+	e.fill(url, "new")
+	e.put("late", "old")
+	expect(t, "head with the target taken", e.head(url).Code, http.StatusConflict)
+	if e.content("late") != "old" {
+		t.Errorf("content %q", e.content("late"))
+	}
+	if err := os.Remove(filepath.Join(e.folder, "late")); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.offset(url); got != "3" || e.content("late") != "new" {
+		t.Errorf("offset %s after the target is free", got)
+	}
+}
+
+func TestUploadInAFolderOfTheLayoutOfMain(t *testing.T) {
+	e := newUploadEnv(t)
+	scope := strings.ReplaceAll(strings.TrimPrefix(e.claims.QuotaScopeID, "user:"), "-", "")
+	e.claims.RelativePath = scope + "/02/00/rest"
+	e.folder = filepath.Join(e.root, e.claims.RelativePath)
+	for _, d := range []string{e.folder, filepath.Join(e.root, scope, volume.StagingDir)} {
+		if err := os.MkdirAll(d, 0o775); err != nil {
+			t.Fatal(err)
+		}
+	}
+	url := e.start("f", 3)
+	expect(t, "append", e.patch(url, 0, "abc").Code, http.StatusNoContent)
+	if e.content("f") != "abc" || e.offset(url) != "3" {
+		t.Errorf("content %q", e.content("f"))
+	}
+	infos, err := os.ReadDir(filepath.Join(e.root, scope, volume.StagingDir))
+	if err != nil || len(infos) != 1 {
+		t.Errorf("staging of the scope of main = %v (%v), want the info file", infos, err)
 	}
 }
 
@@ -396,6 +452,9 @@ func TestOneAppendAtATimeAcrossProcesses(t *testing.T) {
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "upload_locked") {
 		t.Errorf("append while another process holds it: %d %s", w.Code, w.Body)
 	}
+	// All the bytes and not moved yet: a held upload is not reported as complete.
+	e.fill(url, "abc")
+	expect(t, "head of a full upload another process holds", e.head(url).Code, http.StatusConflict)
 }
 
 // serveUploads serves an environment on a real connection with short deadlines. stop ends the
