@@ -131,7 +131,7 @@ Metric and log stores are registered as data sources in the Manager DB, and the 
 | Metric query, utilization views | Instant or range | 503 without a store, 502 on store failure, an empty list without results |
 | Auto scaling | The rule's source (`session_metric`, `agent_metric`, `session_log`, `agent_log`) and condition, queried at one instant by the deployment and the agents of its replicas. A metric gives one PromQL value, a log gives the line count in the window (conditions as in the BEP-1103 query conditions). Threshold, step, cooldown and replica range are the current rule fields. Records the last value, evaluation time and status (`ok`, `no_data`, `multiple_values`, `query_failed`) | No decision; the replica count is kept |
 | Idle checker | The same sources and conditions, queried by the session and the agents of its kernels. For logs, zero lines in the window means idle | No decision; the session is not terminated |
-| Rule permission | Creating or updating a rule checks query permission on its source (node logs: superadmin, monitor). The system runs the evaluation | Not applicable |
+| Rule permission | The creator's query permission on the source is checked on create, update and every evaluation (node logs: superadmin, monitor). Without it at evaluation the status is `query_failed`. The last value is returned only to users with query permission on the source | Not applicable |
 
 Rejected: keep the store address only in server settings. Every address change redeploys Manager api and the worker, and nodes cannot use different stores.
 

@@ -122,7 +122,7 @@ Kubernetes 는 노드마다 하나인 OpenTelemetry Collector 가 kubelet, expor
 | 지표 조회, 사용률 화면 | 한 시점 또는 구간 | 저장소가 없으면 503, 저장소 실패는 502, 결과가 없으면 빈 목록 |
 | auto scaling | 규칙의 source(`session_metric`, `agent_metric`, `session_log`, `agent_log`)와 조건을 deployment 와 그 replica 의 agent 로 한 시점 조회. 지표는 PromQL 의 값 하나, 로그는 구간 안의 줄 수(조건은 BEP-1103 의 조회 조건). 임계값, step, cooldown, replica 범위는 지금 규칙의 칸. 최근 값, 판정 시각, 상태(`ok`, `no_data`, `multiple_values`, `query_failed`)를 기록 | 판정하지 않음. replica 수를 유지 |
 | idle checker | 같은 source 와 조건을 session 과 그 kernel 의 agent 로 조회. 로그는 구간 안의 줄 수가 0 이면 idle | 판정하지 않음. 세션을 종료하지 않음 |
-| 규칙의 권한 | 규칙을 생성, 수정할 때 그 source 의 조회 권한을 확인(노드 로그는 superadmin, monitor). 판정은 시스템이 실행 | 해당 없음 |
+| 규칙의 권한 | 규칙을 생성, 수정할 때와 판정할 때마다 만든 사용자의 그 source 조회 권한을 확인(노드 로그는 superadmin, monitor). 판정 때 권한이 없으면 `query_failed`. 최근 값은 그 source 의 조회 권한이 있는 사용자에게만 반환 | 해당 없음 |
 
 기각한 대안: 저장소 주소를 서버 설정에만 둠. 주소를 변경할 때마다 Manager api 와 worker 를 다시 배포하고, 노드마다 다른 저장소를 둘 수 없습니다.
 
