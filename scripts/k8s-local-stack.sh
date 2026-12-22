@@ -292,7 +292,7 @@ configure() {
 	. "$stack_dir/k8s.env"
 	domain=$(call_api "$token" POST /domains 201 '{"name":"default"}' | id_of)
 	policy=$(call_api "$token" POST /resource-policies 201 '{"name":"default","total_resource_slots":[],"default_for_unspecified":"unlimited"}' | id_of)
-	storage_policy=$(call_api "$token" POST /storage-policies 201 '{"name":"default","permissions":["create","delete","mount_in_session","upload-file","download-file","modify-vfolder"]}' | id_of)
+	storage_policy=$(call_api "$token" POST /storage-policies 201 '{"name":"default","permissions":["create","modify","delete","mount_in_session","upload_file","download_file"]}' | id_of)
 	for f in '{"slot_name":"cpu","slot_type":"count"}' '{"slot_name":"mem","slot_type":"bytes"}'; do
 		call_api "$token" POST /resource-slot-types 201 "$f" >/dev/null
 	done

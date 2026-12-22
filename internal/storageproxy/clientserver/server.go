@@ -238,7 +238,8 @@ func (h *Handler) writeDeadlineOf(pattern string) writeDeadline {
 
 // deadlines starts the read deadline of the request and gives the write of its response the
 // deadline of its route. It comes before everything that answers, so an unread body does not hold
-// a connection.
+// a connection. On a route with an idle deadline, the end of the context of the request also ends
+// the write, so a client that does not read holds neither the request nor the shutdown.
 func (h *Handler) deadlines(mux *http.ServeMux) middleware.Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -246,7 +247,10 @@ func (h *Handler) deadlines(mux *http.ServeMux) middleware.Middleware {
 			// A writer of no connection, as in a test, has no deadline.
 			_ = conn.SetReadDeadline(time.Now().Add(h.readTimeout))
 			_, pattern := mux.Handler(r)
-			out := &deadlineWriter{ResponseWriter: w, conn: conn, deadline: h.writeDeadlineOf(pattern)}
+			out := &deadlineWriter{ResponseWriter: w, conn: conn, ctx: r.Context(), deadline: h.writeDeadlineOf(pattern)}
+			if out.deadline.idle {
+				defer out.expireWithContext()()
+			}
 			defer out.finish()
 			next.ServeHTTP(out, r)
 		})
@@ -275,15 +279,44 @@ func (h *Handler) buffered(next http.Handler) http.Handler {
 // write of an idle one.
 type deadlineWriter struct {
 	http.ResponseWriter
-	conn     *http.ResponseController
+	conn *http.ResponseController
+	// ctx is the context of the request. Once it has ended an idle deadline is not extended.
+	ctx      context.Context
 	deadline writeDeadline
 	started  bool
 }
 
 func (d *deadlineWriter) start() {
-	if !d.started || d.deadline.idle {
-		d.started = true
-		_ = d.conn.SetWriteDeadline(time.Now().Add(d.deadline.timeout))
+	if d.started && !d.deadline.idle {
+		return
+	}
+	d.started = true
+	if d.deadline.idle && d.ctx.Err() != nil {
+		d.expire()
+		return
+	}
+	_ = d.conn.SetWriteDeadline(time.Now().Add(d.deadline.timeout))
+	// The context may have ended since the check, and its expiry been overwritten.
+	if d.deadline.idle && d.ctx.Err() != nil {
+		d.expire()
+	}
+}
+
+// expire fails the write that is waiting and every later one.
+func (d *deadlineWriter) expire() { _ = d.conn.SetWriteDeadline(time.Now()) }
+
+// expireWithContext expires the write when the context of the request ends. The result releases
+// that, and returns after an expiry that has started.
+func (d *deadlineWriter) expireWithContext() (release func()) {
+	done := make(chan struct{})
+	stop := context.AfterFunc(d.ctx, func() {
+		defer close(done)
+		d.expire()
+	})
+	return func() {
+		if !stop() {
+			<-done
+		}
 	}
 }
 

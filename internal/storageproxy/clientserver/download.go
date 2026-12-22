@@ -61,6 +61,8 @@ func (d download) VisitDownloadFileResponse(w http.ResponseWriter) error {
 	}
 	out := w.Header()
 	out.Set("Content-Type", "application/octet-stream")
+	// The token may be in the URL, and the content is of one holder of a token.
+	out.Set("Cache-Control", "no-store")
 	out.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": d.name}))
 	out.Set("ETag", fmt.Sprintf(`"%x-%x-%x"`, d.file.Inode, d.file.Size, d.file.ModTime.UnixNano()))
 	http.ServeContent(w, req, "", d.file.ModTime, stoppable{ctx: req.Context(), ReadSeeker: d.file})

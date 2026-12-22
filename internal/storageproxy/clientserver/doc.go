@@ -20,7 +20,8 @@
 // A request has a deadline for reading its body and one for writing its response, and none for
 // the operation or the server, since a route that transfers a file takes as long as the file. The
 // deadline of the download is an idle one: it starts again at every write, so a client that keeps
-// reading is not cut and one that stops is.
+// reading is not cut and one that stops is. It also ends with the context of the request, so a
+// client that does not read does not delay the shutdown.
 //
 // The download serves a regular file only, with http.ServeContent: one Range (several are ignored),
 // If-Range with the ETag or the Last-Modified, and 416 as text for a range outside the file.
