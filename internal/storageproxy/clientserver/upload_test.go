@@ -1,6 +1,8 @@
 package clientserver_test
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/base64"
 	"io"
@@ -133,6 +135,16 @@ func TestUploadInParts(t *testing.T) {
 	expect(t, "longer repeat", e.patch(url, len(digits), "x").Code, http.StatusRequestEntityTooLarge)
 	if e.content("f") != digits || e.offset(url) != "10" {
 		t.Errorf("after the repeats: %q, head %s", e.content("f"), e.offset(url))
+	}
+	// The zip of the whole vfolder has the uploaded file and nothing of the staging directory.
+	archive := e.call(http.MethodGet, "/v1/archives?path=.", "")
+	expect(t, "zip", archive.Code, http.StatusOK)
+	z, err := zip.NewReader(bytes.NewReader(archive.Body.Bytes()), int64(archive.Body.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(z.File) != 1 || z.File[0].Name != "f" {
+		t.Errorf("zip entries = %v", z.File)
 	}
 	expect(t, "terminate", e.do(http.MethodDelete, url, e.tus(nil), nil).Code, http.StatusNoContent)
 	expect(t, "head after the end", e.head(url).Code, http.StatusNotFound)

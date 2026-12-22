@@ -1,8 +1,14 @@
 -- name: ListPortlessRevisions :many
 -- The model revisions with no port after @after, in the order of their ids.
-SELECT v.id, v.model_definition, v.model_definition_override, r.default_model_definition, r.reads_vfolder_config_files
+-- The model folder is given for a vfolder that is ready on a volume.
+SELECT v.id, v.model_definition, v.model_definition_override, r.default_model_definition, r.reads_vfolder_config_files,
+    v.model_vfolder_id, COALESCE(v.model_definition_path, '')::text AS model_definition_path,
+    COALESCE(f.quota_scope_id, '')::text AS quota_scope_id, COALESCE(f.relative_path, '')::text AS relative_path,
+    COALESCE(sv.name, '')::text AS volume_name
 FROM deployment_revisions v
 JOIN runtime_variants r ON r.id = v.runtime_variant_id
+LEFT JOIN vfolders f ON f.id = v.model_vfolder_id AND f.state = 'ready' AND f.unmanaged_path IS NULL
+LEFT JOIN storage_volumes sv ON sv.id = f.storage_volume_id AND sv.state <> 'deleted'
 WHERE v.id > @after::uuid
     AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id)
 ORDER BY v.id

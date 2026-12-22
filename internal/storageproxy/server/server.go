@@ -36,6 +36,7 @@ const (
 	defaultIndexSettle                     = 2 * time.Second
 	defaultIndexMaxAge                     = 30 * time.Second
 	defaultListBody                        = 1 << 20
+	defaultMaxReadFile                     = 1 << 20
 	listPathSuffix                         = "/operations/search"
 	// writeTries is how many times a request file that vanishes after it was found is written again.
 	writeTries = 3
@@ -62,6 +63,9 @@ type Options struct {
 	// MaxListBody is the size limit of the body of listOperations, in bytes. The other requests are
 	// limited by Files.MaxFileSize. Zero means 1 MiB.
 	MaxListBody int
+	// MaxReadFile is the size of the largest file readFolderFile answers, in bytes. A larger file
+	// is refused. Zero means 1 MiB.
+	MaxReadFile int
 	// Now is the clock of the state index. Nil means time.Now.
 	Now func() time.Time
 	// Log is the logger. Nil means slog.Default.
@@ -79,6 +83,7 @@ type Handler struct {
 	settle  time.Duration
 	maxAge  time.Duration
 	listMax int64
+	readMax int64
 	log     *slog.Logger
 	beats   map[string]*atomic.Pointer[time.Time]
 
@@ -112,8 +117,8 @@ func New(o Options) (*Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	if o.IndexSettle < 0 || o.IndexMaxAge < 0 || o.MaxListBody < 0 {
-		return nil, fmt.Errorf("storage proxy api: the index settle time, the index max age and the list body limit must not be negative")
+	if o.IndexSettle < 0 || o.IndexMaxAge < 0 || o.MaxListBody < 0 || o.MaxReadFile < 0 {
+		return nil, fmt.Errorf("storage proxy api: the index settle time, the index max age, the list body limit and the read file limit must not be negative")
 	}
 	if o.IndexSettle == 0 {
 		o.IndexSettle = defaultIndexSettle
@@ -124,6 +129,9 @@ func New(o Options) (*Handler, error) {
 	if o.MaxListBody == 0 {
 		o.MaxListBody = defaultListBody
 	}
+	if o.MaxReadFile == 0 {
+		o.MaxReadFile = defaultMaxReadFile
+	}
 	if o.Now == nil {
 		o.Now = time.Now
 	}
@@ -132,7 +140,7 @@ func New(o Options) (*Handler, error) {
 	}
 	h := &Handler{
 		id: o.StorageProxyID, volumes: map[string]string{}, token: sha256.Sum256([]byte(o.Token)), parser: parser,
-		now: o.Now, settle: o.IndexSettle, maxAge: o.IndexMaxAge, listMax: int64(o.MaxListBody), log: o.Log, beats: map[string]*atomic.Pointer[time.Time]{},
+		now: o.Now, settle: o.IndexSettle, maxAge: o.IndexMaxAge, listMax: int64(o.MaxListBody), readMax: int64(o.MaxReadFile), log: o.Log, beats: map[string]*atomic.Pointer[time.Time]{},
 		index: map[string]stateIndex{}, finished: map[string]gen.OperationState{},
 	}
 	for _, v := range o.Volumes {

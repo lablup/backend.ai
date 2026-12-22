@@ -53,7 +53,7 @@ func (vFolderMachineSlot) register(w *reconcile.Worker, d machineDeps) error {
 
 // newStorageProxy returns the client of the Storage Proxies of the config, which reads the worker
 // keys and keeps the attempt state of its requests in the database, or nil when none is configured.
-func newStorageProxy(pool *pgxpool.Pool, c Completed) (vfoldermachine.StorageProxy, error) {
+func newStorageProxy(pool *pgxpool.Pool, c Completed) (*storageproxyclient.Client, error) {
 	if len(c.storageProxies) == 0 {
 		return nil, nil
 	}

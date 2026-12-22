@@ -574,6 +574,7 @@ smoke() {
 	require curl
 	require psql
 	require kubectl
+	require unzip
 	sfx=$(date +%s)-$RANDOM
 	trap smoke_cleanup EXIT
 
@@ -702,8 +703,9 @@ tus_resume() {
 		-H 'Content-Type: application/offset+octet-stream' --data-binary @-)" = 204 ]
 }
 
-# smoke_files asks a file token of the vfolder and lists, makes a directory, renames, downloads and
-# deletes with it on the Storage Proxy. The vfolder holds hello.txt and its folder is $2.
+# smoke_files asks a file token of the vfolder and lists, makes a directory, renames, downloads one
+# file and a zip and deletes with it on the Storage Proxy. The vfolder holds hello.txt and its folder
+# is $2.
 smoke_files() {
 	local vfolder=$1 dir=$2 issued file_token files got
 	issued=$(call_api "$token" POST "/vfolders/$vfolder/file-token" 200 '{"operations":["list","download","mkdir","rename","delete"]}') || smoke_fail "issue a file token"
@@ -721,10 +723,30 @@ smoke_files() {
 	got=$(curl -sS --connect-timeout 5 --max-time 30 -r 1-3 -w ' %{http_code}' "$files/content?path=smoke/hello.txt&token=$file_token")
 	[ "$got" = "ell 206" ] || smoke_fail "the range download with the token in the query got '$got', want 'ell 206'"
 
+	smoke_archive "$file_token" "${files%/files}/archives" "$dir"
+
 	curl_files "$file_token" DELETE "$files?path=smoke&recursive=true" 204 || smoke_fail "delete a directory"
 	[ ! -e "$dir/smoke" ] || smoke_fail "the deleted directory is on the storage"
 	echo "vfolder $vfolder: listed, made a directory, renamed, downloaded and deleted with a file token"
 	smoke_upload "$vfolder" "$dir"
+}
+
+# smoke_archive downloads a directory and files of the vfolder folder ($3) as one zip and compares
+# the unpacked files. The folder holds smoke/hello.txt.
+# usage: smoke_archive <file token> <archives url> <folder>
+smoke_archive() {
+	local file_token=$1 url=$2 dir=$3 out=$stack_dir/unzipped
+	mkdir -p "$dir/zip/sub" "$dir/zip/empty"
+	printf 'one\n' >"$dir/zip/sub/한글 파일.txt"
+	printf 'two\n' >"$dir/two.txt"
+	curl_files "$file_token" GET "$url?path=zip&path=smoke/hello.txt&path=two.txt" 200 || smoke_fail "download a zip"
+	rm -rf "$out"
+	unzip -q "$stack_dir/last.json" -d "$out" || smoke_fail "unzip the archive"
+	diff -r "$dir/zip" "$out/zip" || smoke_fail "the directory of the zip differs"
+	cmp "$dir/smoke/hello.txt" "$out/hello.txt" || smoke_fail "hello.txt of the zip differs"
+	cmp "$dir/two.txt" "$out/two.txt" || smoke_fail "two.txt of the zip differs"
+	rm -rf "$out" "$dir/zip" "$dir/two.txt"
+	echo "a directory and two files: downloaded as a zip and compared"
 }
 
 # smoke_environment_settings reads the GPU and Pod settings of the execution environment of the

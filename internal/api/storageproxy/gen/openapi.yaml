@@ -352,6 +352,47 @@ components:
       format: int64
       minimum: 0
       type: integer
+    ReadFolderFileRequest:
+      description: A file of a vfolder to read.
+      properties:
+        path:
+          description: The path of the file relative to the vfolder root.
+          maxLength: 4096
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=4096
+        quota_scope_id:
+          description: The quota scope, `user:<id>` or `project:<id>` with a lower case id.
+          maxLength: 44
+          minLength: 1
+          pattern: ^(user|project):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=44
+        relative_path:
+          description: The folder of the vfolder relative to the volume root. Absent means `<kind>/<scope id>/<vfolder id>`.
+          maxLength: 4096
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitempty,max=4096
+        vfolder_id:
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+        volume:
+          maxLength: 128
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=128
+      required:
+        - volume
+        - quota_scope_id
+        - vfolder_id
+        - path
+      type: object
     RefreshUsageRequest:
       allOf:
         - $ref: '#/components/schemas/OperationRequestBase'
@@ -523,6 +564,51 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: The request file of the same name has other bytes (error_code storage-proxy-request_create_conflict), or storage_proxy_id is not this Storage Proxy (error_code storage-proxy-target_create_conflict).
       summary: Request the deletion of a vfolder.
+      tags:
+        - storage-proxy
+  /v1/folders/read-file:
+    post:
+      description: A query, with no request file and no HMAC. It answers the content of one regular file of a vfolder, at most the size limit of the Storage Proxy. No link is followed and no path leaves the vfolder.
+      operationId: readFolderFile
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReadFolderFileRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/octet-stream:
+              schema:
+                format: binary
+                type: string
+          description: The content of the file.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the path is not inside the vfolder or goes through a symbolic link, or the target is not a regular file (error_code storage-proxy-file_read_bad-request), or the file is over the size limit (storage-proxy-file-size_read_bad-request).
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No valid component token.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The permission of the files does not allow the read (error_code storage-proxy-file_read_forbidden).
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: There is no file at the path (error_code storage-proxy-file_read_not-found), the folder of the vfolder does not exist (storage-proxy-folder_read_not-found) or the volume is not served (storage-proxy-volume_read_not-found).
+      summary: Read a small file of a vfolder.
       tags:
         - storage-proxy
   /v1/heartbeat:

@@ -65,5 +65,8 @@ func (u *Uploads) FailTruncate(err error) { u.truncate = func(*os.File, int64) e
 // FailUnlink makes every removal from the staging directory return err.
 func (u *Uploads) FailUnlink(err error) { u.unlink = func(*os.File, string) error { return err } }
 
+// SortedNames is sortedNames.
+func SortedNames(names []string) []string { return sortedNames(names) }
+
 // FileError is fileError.
 func FileError(op errcode.Operation, err error) error { return fileError(op, err) }

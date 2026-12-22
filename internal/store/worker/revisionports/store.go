@@ -39,6 +39,12 @@ func (s *Store) Portless(ctx context.Context, after deployment.RevisionID, limit
 		out[i] = deployment.PortlessRevision{
 			ID: entity.NewFieldID[deployment.RevisionKind](r.ID), Stored: r.ModelDefinition, Override: r.ModelDefinitionOverride,
 			Default: r.DefaultModelDefinition, ReadsFiles: r.ReadsVfolderConfigFiles,
+			Folder: deployment.ModelFolder{
+				VolumeName: r.VolumeName, QuotaScopeID: r.QuotaScopeID, RelativePath: r.RelativePath, DefinitionPath: r.ModelDefinitionPath,
+			},
+		}
+		if r.ModelVfolderID != nil {
+			out[i].Folder.VFolderID = *r.ModelVfolderID
 		}
 	}
 	return out, nil
