@@ -8,9 +8,7 @@ package gen
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"time"
 
@@ -55,7 +53,7 @@ func (e OrderDirection) Valid() bool {
 	}
 }
 
-// AdminMetricPresetCategoryFilter Filter for the top-level search of a metric preset category: the fields of `MetricPresetCategoryFilter`, `presets`, `labels`, `AND`, `OR`, `NOT`.
+// AdminMetricPresetCategoryFilter Filter for the top-level search of a metric preset category: the fields of `MetricPresetCategoryFilter`, `presets`, `AND`, `OR`, `NOT`.
 type AdminMetricPresetCategoryFilter struct {
 	// AND All of these conditions apply. At least one condition.
 	AND *[]AdminMetricPresetCategoryFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
@@ -74,9 +72,6 @@ type AdminMetricPresetCategoryFilter struct {
 	// Provides UUID matching with equals/not_equals and in/not_in operations.
 	Id *UUIDFilter `json:"id,omitempty"`
 
-	// Labels Condition on the labels of a parent. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected as invalid input.
-	Labels *EntityLabelRelationFilter `json:"labels,omitempty"`
-
 	// Name Comprehensive string field filter supporting multiple match operations.
 	//
 	// Provides flexible string matching with four operation types (equals, contains,
@@ -91,7 +86,7 @@ type AdminMetricPresetCategoryFilter struct {
 	UpdatedAt *DateTimeFilter `json:"updated_at,omitempty"`
 }
 
-// AdminMetricPresetFilter Filter for the top-level search of a metric preset: the fields of `MetricPresetFilter`, `category`, `labels`, `AND`, `OR`, `NOT`.
+// AdminMetricPresetFilter Filter for the top-level search of a metric preset: the fields of `MetricPresetFilter`, `category`, `AND`, `OR`, `NOT`.
 type AdminMetricPresetFilter struct {
 	// AND All of these conditions apply. At least one condition.
 	AND *[]AdminMetricPresetFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
@@ -118,9 +113,6 @@ type AdminMetricPresetFilter struct {
 	// Provides UUID matching with equals/not_equals and in/not_in operations.
 	Id *UUIDFilter `json:"id,omitempty"`
 
-	// Labels Condition on the labels of a parent. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected as invalid input.
-	Labels *EntityLabelRelationFilter `json:"labels,omitempty"`
-
 	// MetricName Comprehensive string field filter supporting multiple match operations.
 	//
 	// Provides flexible string matching with four operation types (equals, contains,
@@ -141,7 +133,7 @@ type AdminMetricPresetFilter struct {
 
 // AdminSearchMetricPresetCategoriesInput The filter, the order and the page of the metric preset category search. The page arguments are those of PageInput.
 type AdminSearchMetricPresetCategoriesInput struct {
-	// Filter Filter for the top-level search of a metric preset category: the fields of `MetricPresetCategoryFilter`, `presets`, `labels`, `AND`, `OR`, `NOT`.
+	// Filter Filter for the top-level search of a metric preset category: the fields of `MetricPresetCategoryFilter`, `presets`, `AND`, `OR`, `NOT`.
 	Filter *AdminMetricPresetCategoryFilter `json:"filter,omitempty"`
 
 	// Limit The number of rows of the page.
@@ -156,7 +148,7 @@ type AdminSearchMetricPresetCategoriesInput struct {
 
 // AdminSearchMetricPresetsInput The filter, the order and the page of the metric preset search. The page arguments are those of PageInput.
 type AdminSearchMetricPresetsInput struct {
-	// Filter Filter for the top-level search of a metric preset: the fields of `MetricPresetFilter`, `category`, `labels`, `AND`, `OR`, `NOT`.
+	// Filter Filter for the top-level search of a metric preset: the fields of `MetricPresetFilter`, `category`, `AND`, `OR`, `NOT`.
 	Filter *AdminMetricPresetFilter `json:"filter,omitempty"`
 
 	// Limit The number of rows of the page.
@@ -178,7 +170,7 @@ type CreateMetricPresetCategoryInput struct {
 	Name string `json:"name" validate:"min=1,max=128"`
 }
 
-// CreateMetricPresetInput Input for creating a metric preset. The template is checked before it is stored.
+// CreateMetricPresetInput Input for creating a metric preset. The query is checked before it is stored.
 type CreateMetricPresetInput struct {
 	// CategoryId UUID of the category.
 	CategoryId *openapi_types.UUID `json:"category_id,omitempty"`
@@ -186,10 +178,10 @@ type CreateMetricPresetInput struct {
 	// Description Description.
 	Description *string `json:"description,omitempty"`
 
-	// FilterLabels The labels a run may filter by. Empty means no limit.
+	// FilterLabels The labels of the series a user may filter by. Empty means no limit.
 	FilterLabels []string `json:"filter_labels"`
 
-	// GroupLabels The labels a run may group by. Empty means no limit.
+	// GroupLabels The labels of the series a user may group by. Empty means no limit.
 	GroupLabels []string `json:"group_labels"`
 
 	// MetricName Name of the metric, at most 256 characters.
@@ -198,16 +190,16 @@ type CreateMetricPresetInput struct {
 	// Name Name. 1 to 256 characters, not only spaces.
 	Name string `json:"name" validate:"min=1,max=256"`
 
-	// QueryTemplate The PromQL template. It takes only `${{labels}}`, `${{window}}` and `${{group_by}}`.
+	// QueryTemplate The PromQL that runs. It takes no `${{ }}` variable.
 	QueryTemplate string `json:"query_template" validate:"min=1"`
 
 	// Rank Position in the list, 0 or more. Default 0.
 	Rank *int `json:"rank,omitempty" validate:"omitnil,min=0"`
 
-	// TargetType What a metric preset reads: `SESSION` (the metrics of sessions, such as the use of a container or the metrics of a model service) or `AGENT` (the metrics of nodes). A preset with no target type runs only as a whole-system query.
+	// TargetType What a metric preset reads: `SESSION` (the metrics of sessions, such as the use of a container or the metrics of a model service) or `AGENT` (the metrics of nodes).
 	TargetType *MetricPresetTargetType `json:"target_type,omitempty"`
 
-	// TimeWindow The default time window, at most 32 characters.
+	// TimeWindow The time window, at most 32 characters.
 	TimeWindow *string `json:"time_window,omitempty" validate:"omitnil,max=32"`
 }
 
@@ -226,76 +218,6 @@ type DateTimeFilter struct {
 	NotEquals *time.Time `json:"not_equals,omitempty"`
 }
 
-// EntityLabelFilter Filter on the fields of a label. The conditions that are set apply together.
-type EntityLabelFilter struct {
-	// CreatedAt Filter for datetime fields supporting range and equality operations.
-	CreatedAt *DateTimeFilter `json:"created_at,omitempty"`
-
-	// EntityId Filter for UUID fields supporting equality and set operations.
-	//
-	// Provides UUID matching with equals/not_equals and in/not_in operations.
-	EntityId *UUIDFilter `json:"entity_id,omitempty"`
-
-	// EntityType Comprehensive string field filter supporting multiple match operations.
-	//
-	// Provides flexible string matching with four operation types (equals, contains,
-	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
-	// and negated variants for complete filtering control.
-	EntityType *StringFilter `json:"entity_type,omitempty"`
-
-	// Id Filter for UUID fields supporting equality and set operations.
-	//
-	// Provides UUID matching with equals/not_equals and in/not_in operations.
-	Id *UUIDFilter `json:"id,omitempty"`
-
-	// Key Comprehensive string field filter supporting multiple match operations.
-	//
-	// Provides flexible string matching with four operation types (equals, contains,
-	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
-	// and negated variants for complete filtering control.
-	Key *StringFilter `json:"key,omitempty"`
-
-	// UpdatedAt Filter for datetime fields supporting range and equality operations.
-	UpdatedAt *DateTimeFilter `json:"updated_at,omitempty"`
-
-	// Value Comprehensive string field filter supporting multiple match operations.
-	//
-	// Provides flexible string matching with four operation types (equals, contains,
-	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
-	// and negated variants for complete filtering control.
-	Value *StringFilter `json:"value,omitempty"`
-}
-
-// EntityLabelRelationFilter Condition on the labels of a parent. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected as invalid input.
-type EntityLabelRelationFilter struct {
-	// Every Filter on the fields of a label. The conditions that are set apply together.
-	Every *EntityLabelFilter `json:"every,omitempty"`
-
-	// Exists true for a parent with labels, false for a parent with none.
-	Exists *bool `json:"exists,omitempty"`
-
-	// None Filter on the fields of a label. The conditions that are set apply together.
-	None *EntityLabelFilter `json:"none,omitempty"`
-
-	// Some Filter on the fields of a label. The conditions that are set apply together.
-	Some *EntityLabelFilter `json:"some,omitempty"`
-}
-
-// ExecuteMetricPresetInput Input for a run. With `timeRange` the run is a range query, and without it a query at one time. A label in `filterLabels` or `groupLabels` the preset does not allow is rejected by name, and an empty list in the preset means no limit. The time window is the one sent, the preset's, or the default of the server.
-type ExecuteMetricPresetInput struct {
-	// FilterLabels Labels to filter by.
-	FilterLabels *[]MetricPresetLabelInput `json:"filter_labels,omitempty" validate:"omitnil,dive"`
-
-	// GroupLabels Label names to group by.
-	GroupLabels *[]string `json:"group_labels,omitempty"`
-
-	// TimeRange The time range of a run.
-	TimeRange *MetricPresetTimeRangeInput `json:"time_range,omitempty"`
-
-	// TimeWindow Time window, in the Prometheus duration format.
-	TimeWindow *string `json:"time_window,omitempty" validate:"omitnil,max=32"`
-}
-
 // FieldError An input field that broke a rule.
 type FieldError struct {
 	// Field The path of the field in the request body. Keys are the JSON names; a list element is `[index]`, for example `parts[0].label`.
@@ -308,7 +230,7 @@ type FieldError struct {
 	Rule string `json:"rule"`
 }
 
-// MetricPreset A PromQL template an administrator stores. A user runs it for a scope the user may read.
+// MetricPreset A PromQL query a superadmin stores. Every signed-in user reads it.
 type MetricPreset struct {
 	// CategoryId UUID of the category.
 	CategoryId *openapi_types.UUID `json:"category_id"`
@@ -319,10 +241,10 @@ type MetricPreset struct {
 	// Description Description of the preset.
 	Description *string `json:"description"`
 
-	// FilterLabels The labels a run may filter by. Empty means no limit.
+	// FilterLabels The labels of the series a user may filter by. Empty means no limit.
 	FilterLabels []string `json:"filter_labels"`
 
-	// GroupLabels The labels a run may group by. Empty means no limit.
+	// GroupLabels The labels of the series a user may group by. Empty means no limit.
 	GroupLabels []string `json:"group_labels"`
 
 	// Id UUID of the preset.
@@ -334,16 +256,16 @@ type MetricPreset struct {
 	// Name Name of the preset. Names may repeat.
 	Name string `json:"name"`
 
-	// QueryTemplate The PromQL template.
+	// QueryTemplate The PromQL that runs. It takes no `${{ }}` variable.
 	QueryTemplate string `json:"query_template"`
 
 	// Rank Position in the list. A smaller value comes first.
 	Rank int `json:"rank"`
 
-	// TargetType What the preset reads. `null` means the preset runs only as a whole-system query.
+	// TargetType What the preset reads. `null` means it is not set.
 	TargetType *MetricPresetTargetType `json:"target_type"`
 
-	// TimeWindow The default time window, in the Prometheus duration format, such as `5m`.
+	// TimeWindow The time window of the query, in the Prometheus duration format, such as `5m`.
 	TimeWindow *string `json:"time_window"`
 
 	// UpdatedAt Time the preset was last updated.
@@ -455,24 +377,6 @@ type MetricPresetFilter struct {
 	UpdatedAt *DateTimeFilter `json:"updated_at,omitempty"`
 }
 
-// MetricPresetLabel A label of a series.
-type MetricPresetLabel struct {
-	// Key Name of the label.
-	Key string `json:"key"`
-
-	// Value Value of the label.
-	Value string `json:"value"`
-}
-
-// MetricPresetLabelInput A label to filter a run by.
-type MetricPresetLabelInput struct {
-	// Key Name of the label.
-	Key string `json:"key" validate:"min=1,max=256"`
-
-	// Value Value of the label.
-	Value string `json:"value"`
-}
-
 // MetricPresetOrderBy Order of the metric preset search. Set exactly one field. In a list of these, the list order is the priority.
 type MetricPresetOrderBy struct {
 	// CreatedAt Order direction for sorting.
@@ -512,74 +416,8 @@ type MetricPresetRelationFilter struct {
 	Some *MetricPresetFilter `json:"some,omitempty"`
 }
 
-// MetricPresetResult The result of a run.
-type MetricPresetResult struct {
-	// Result The series.
-	Result []MetricPresetSeries `json:"result"`
-
-	// ResultType Type of the result.
-	ResultType string `json:"result_type"`
-
-	// Status Status of the query.
-	Status string `json:"status"`
-}
-
-// MetricPresetScope The scope a run reads. Set exactly one field: the id of the session, deployment, user, project, domain, agent or resource group.
-type MetricPresetScope struct {
-	// AgentId UUID of an agent.
-	AgentId *openapi_types.UUID `json:"agent_id,omitempty" validate:"required_without_all=SessionId DeploymentId UserId ProjectId DomainId ResourceGroupId,excluded_with=SessionId DeploymentId UserId ProjectId DomainId ResourceGroupId"`
-
-	// DeploymentId UUID of a deployment.
-	DeploymentId *openapi_types.UUID `json:"deployment_id,omitempty" validate:"required_without_all=SessionId UserId ProjectId DomainId AgentId ResourceGroupId,excluded_with=SessionId UserId ProjectId DomainId AgentId ResourceGroupId"`
-
-	// DomainId UUID of a domain.
-	DomainId *openapi_types.UUID `json:"domain_id,omitempty" validate:"required_without_all=SessionId DeploymentId UserId ProjectId AgentId ResourceGroupId,excluded_with=SessionId DeploymentId UserId ProjectId AgentId ResourceGroupId"`
-
-	// ProjectId UUID of a project.
-	ProjectId *openapi_types.UUID `json:"project_id,omitempty" validate:"required_without_all=SessionId DeploymentId UserId DomainId AgentId ResourceGroupId,excluded_with=SessionId DeploymentId UserId DomainId AgentId ResourceGroupId"`
-
-	// ResourceGroupId UUID of a resource group.
-	ResourceGroupId *openapi_types.UUID `json:"resource_group_id,omitempty" validate:"required_without_all=SessionId DeploymentId UserId ProjectId DomainId AgentId,excluded_with=SessionId DeploymentId UserId ProjectId DomainId AgentId"`
-
-	// SessionId UUID of a session. A kernel is a field of the session: filter by `backendai_kernel_id`.
-	SessionId *openapi_types.UUID `json:"session_id,omitempty" validate:"required_without_all=DeploymentId UserId ProjectId DomainId AgentId ResourceGroupId,excluded_with=DeploymentId UserId ProjectId DomainId AgentId ResourceGroupId"`
-
-	// UserId UUID of a user.
-	UserId *openapi_types.UUID `json:"user_id,omitempty" validate:"required_without_all=SessionId DeploymentId ProjectId DomainId AgentId ResourceGroupId,excluded_with=SessionId DeploymentId ProjectId DomainId AgentId ResourceGroupId"`
-}
-
-// MetricPresetSeries One series of a result.
-type MetricPresetSeries struct {
-	// Metric The labels of the series.
-	Metric []MetricPresetLabel `json:"metric"`
-
-	// Values The points of the series.
-	Values []MetricPresetValue `json:"values"`
-}
-
-// MetricPresetTargetType What a metric preset reads: `SESSION` (the metrics of sessions, such as the use of a container or the metrics of a model service) or `AGENT` (the metrics of nodes). A preset with no target type runs only as a whole-system query.
+// MetricPresetTargetType What a metric preset reads: `SESSION` (the metrics of sessions, such as the use of a container or the metrics of a model service) or `AGENT` (the metrics of nodes).
 type MetricPresetTargetType string
-
-// MetricPresetTimeRangeInput The time range of a run.
-type MetricPresetTimeRangeInput struct {
-	// End End of the range.
-	End time.Time `json:"end"`
-
-	// Start Start of the range.
-	Start time.Time `json:"start"`
-
-	// Step Resolution of the query, in the Prometheus duration format, such as `60s`.
-	Step string `json:"step" validate:"min=1,max=32"`
-}
-
-// MetricPresetValue One point of a series.
-type MetricPresetValue struct {
-	// Timestamp Unix time of the point.
-	Timestamp float64 `json:"timestamp"`
-
-	// Value The value, as text to keep the precision.
-	Value string `json:"value"`
-}
 
 // OrderDirection Order direction for sorting.
 type OrderDirection string
@@ -616,7 +454,7 @@ type PartialBulkMetricPresetPayload struct {
 	// Failed The items not processed, each with the reason.
 	Failed []PartialBulkFailure `json:"failed"`
 
-	// Successes The presets processed, as they stand after the request. A preset whose template fails the check is in `failed`.
+	// Successes The presets processed, as they stand after the request. A preset whose query fails the check is in `failed`.
 	Successes []MetricPreset `json:"successes"`
 }
 
@@ -645,24 +483,6 @@ type PartialBulkUpdateMetricPresetItemInput struct {
 
 	// Input Input for updating a metric preset. A field left out stays as it is, and `description`, `categoryId` and `timeWindow` sent as `null` are cleared. `targetType` cannot change while an auto scaling rule or an idle checker uses the preset.
 	Input *UpdateMetricPresetInput `json:"input" validate:"required"`
-}
-
-// PreviewMetricPresetInput Input for running a template that is not stored. The template is checked as when a preset is created.
-type PreviewMetricPresetInput struct {
-	// FilterLabels Labels to filter by.
-	FilterLabels *[]MetricPresetLabelInput `json:"filter_labels,omitempty" validate:"omitnil,dive"`
-
-	// GroupLabels Label names to group by.
-	GroupLabels *[]string `json:"group_labels,omitempty"`
-
-	// QueryTemplate The PromQL template.
-	QueryTemplate string `json:"query_template" validate:"min=1"`
-
-	// TimeRange The time range of a run.
-	TimeRange *MetricPresetTimeRangeInput `json:"time_range,omitempty"`
-
-	// TimeWindow Time window, in the Prometheus duration format.
-	TimeWindow *string `json:"time_window,omitempty" validate:"omitnil,max=32"`
 }
 
 // Problem The body of an error response (application/problem+json).
@@ -717,21 +537,6 @@ type PublicSearchMetricPresetsInput struct {
 
 	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
 	OrderBy *[]MetricPresetOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
-}
-
-// ScopedExecuteMetricPresetInput The scope and the input of a run. The properties of the input are at the top level.
-type ScopedExecuteMetricPresetInput struct {
-	FilterLabels *[]MetricPresetLabelInput `json:"filter_labels,omitempty" validate:"omitnil,dive"`
-	GroupLabels  *[]string                 `json:"group_labels,omitempty"`
-
-	// Scope The scope a run reads. Set exactly one field: the id of the session, deployment, user, project, domain, agent or resource group.
-	Scope *MetricPresetScope `json:"scope" validate:"required"`
-
-	// TimeRange The time range of a run.
-	TimeRange *MetricPresetTimeRangeInput `json:"time_range,omitempty"`
-
-	// TimeWindow Time window, in the Prometheus duration format.
-	TimeWindow *string `json:"time_window,omitempty" validate:"omitnil,max=32"`
 }
 
 // StringFilter Comprehensive string field filter supporting multiple match operations.
@@ -835,10 +640,10 @@ type UpdateMetricPresetInput struct {
 	// Description Description.
 	Description patch.Value[string] `json:"description,omitzero"`
 
-	// FilterLabels The labels a run may filter by.
+	// FilterLabels The labels of the series a user may filter by.
 	FilterLabels *[]string `json:"filter_labels,omitempty"`
 
-	// GroupLabels The labels a run may group by.
+	// GroupLabels The labels of the series a user may group by.
 	GroupLabels *[]string `json:"group_labels,omitempty"`
 
 	// MetricName Name of the metric, at most 256 characters.
@@ -847,16 +652,16 @@ type UpdateMetricPresetInput struct {
 	// Name New name. 1 to 256 characters, not only spaces.
 	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=256"`
 
-	// QueryTemplate The PromQL template.
+	// QueryTemplate The PromQL that runs. It takes no `${{ }}` variable.
 	QueryTemplate *string `json:"query_template,omitempty" validate:"omitnil,min=1"`
 
 	// Rank Position in the list, 0 or more.
 	Rank *int `json:"rank,omitempty" validate:"omitnil,min=0"`
 
-	// TargetType What a metric preset reads: `SESSION` (the metrics of sessions, such as the use of a container or the metrics of a model service) or `AGENT` (the metrics of nodes). A preset with no target type runs only as a whole-system query.
+	// TargetType What a metric preset reads: `SESSION` (the metrics of sessions, such as the use of a container or the metrics of a model service) or `AGENT` (the metrics of nodes).
 	TargetType *MetricPresetTargetType `json:"target_type,omitempty"`
 
-	// TimeWindow The default time window, at most 32 characters.
+	// TimeWindow The time window, at most 32 characters.
 	TimeWindow patch.Value[string] `json:"time_window,omitzero" validate:"omitnil,max=32"`
 }
 
@@ -884,9 +689,6 @@ type PartialBulkPurgeMetricPresetJSONRequestBody = PartialBulkPurgeMetricPresetI
 // PartialBulkUpdateMetricPresetJSONRequestBody defines body for PartialBulkUpdateMetricPreset for application/json ContentType.
 type PartialBulkUpdateMetricPresetJSONRequestBody = PartialBulkUpdateMetricPresetInput
 
-// AdminPreviewMetricPresetJSONRequestBody defines body for AdminPreviewMetricPreset for application/json ContentType.
-type AdminPreviewMetricPresetJSONRequestBody = PreviewMetricPresetInput
-
 // PublicSearchMetricPresetsJSONRequestBody defines body for PublicSearchMetricPresets for application/json ContentType.
 type PublicSearchMetricPresetsJSONRequestBody = PublicSearchMetricPresetsInput
 
@@ -896,15 +698,9 @@ type AdminSearchMetricPresetsJSONRequestBody = AdminSearchMetricPresetsInput
 // UpdateMetricPresetJSONRequestBody defines body for UpdateMetricPreset for application/json ContentType.
 type UpdateMetricPresetJSONRequestBody = UpdateMetricPresetInput
 
-// AdminExecuteMetricPresetJSONRequestBody defines body for AdminExecuteMetricPreset for application/json ContentType.
-type AdminExecuteMetricPresetJSONRequestBody = ExecuteMetricPresetInput
-
-// ScopedExecuteMetricPresetJSONRequestBody defines body for ScopedExecuteMetricPreset for application/json ContentType.
-type ScopedExecuteMetricPresetJSONRequestBody = ScopedExecuteMetricPresetInput
-
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// AdminCreateMetricPresetCategory Create a metric preset category (the global create permission of metric presets).
+	// AdminCreateMetricPresetCategory Create a metric preset category (a superadmin).
 	// (POST /v2/metric-preset-categories)
 	AdminCreateMetricPresetCategory(w http.ResponseWriter, r *http.Request)
 	// PartialBulkPurgeMetricPresetCategory Purge several metric preset categories. Each item is answered for separately.
@@ -913,7 +709,7 @@ type ServerInterface interface {
 	// PublicSearchMetricPresetCategories Search metric preset categories (any signed-in user). With no limit the page has 10 rows.
 	// (POST /v2/metric-preset-categories/public/search)
 	PublicSearchMetricPresetCategories(w http.ResponseWriter, r *http.Request)
-	// AdminSearchMetricPresetCategories Search metric preset categories (the global read of metric presets). With no limit the page has 10 rows.
+	// AdminSearchMetricPresetCategories Search metric preset categories (a superadmin or a monitor). With no limit the page has 10 rows.
 	// (POST /v2/metric-preset-categories/search)
 	AdminSearchMetricPresetCategories(w http.ResponseWriter, r *http.Request)
 	// GetMetricPresetCategory Get a metric preset category (any signed-in user).
@@ -925,7 +721,7 @@ type ServerInterface interface {
 	// PurgeMetricPresetCategory Delete a metric preset category at once.
 	// (POST /v2/metric-preset-categories/{metric_preset_category_id}/purge)
 	PurgeMetricPresetCategory(w http.ResponseWriter, r *http.Request, metricPresetCategoryId openapi_types.UUID)
-	// AdminCreateMetricPreset Create a metric preset (the global create permission of metric presets).
+	// AdminCreateMetricPreset Create a metric preset (a superadmin).
 	// (POST /v2/metric-presets)
 	AdminCreateMetricPreset(w http.ResponseWriter, r *http.Request)
 	// PartialBulkPurgeMetricPreset Purge several metric presets. Each item is answered for separately.
@@ -934,13 +730,10 @@ type ServerInterface interface {
 	// PartialBulkUpdateMetricPreset Update several metric presets. Each item is answered for separately.
 	// (POST /v2/metric-presets/partial-bulk-update)
 	PartialBulkUpdateMetricPreset(w http.ResponseWriter, r *http.Request)
-	// AdminPreviewMetricPreset Run a template that is not stored, over the whole system.
-	// (POST /v2/metric-presets/preview)
-	AdminPreviewMetricPreset(w http.ResponseWriter, r *http.Request)
 	// PublicSearchMetricPresets Search metric presets (any signed-in user). With no limit the page has 10 rows.
 	// (POST /v2/metric-presets/public/search)
 	PublicSearchMetricPresets(w http.ResponseWriter, r *http.Request)
-	// AdminSearchMetricPresets Search metric presets (the global read of metric presets). With no limit the page has 10 rows.
+	// AdminSearchMetricPresets Search metric presets (a superadmin or a monitor). With no limit the page has 10 rows.
 	// (POST /v2/metric-presets/search)
 	AdminSearchMetricPresets(w http.ResponseWriter, r *http.Request)
 	// GetMetricPreset Get a metric preset (any signed-in user).
@@ -949,15 +742,9 @@ type ServerInterface interface {
 	// UpdateMetricPreset Update a metric preset. A field left out stays as it is.
 	// (PATCH /v2/metric-presets/{metric_preset_id})
 	UpdateMetricPreset(w http.ResponseWriter, r *http.Request, metricPresetId openapi_types.UUID)
-	// AdminExecuteMetricPreset Run a metric preset over the whole system, with no scope label (a superadmin or a monitor).
-	// (POST /v2/metric-presets/{metric_preset_id}/execute)
-	AdminExecuteMetricPreset(w http.ResponseWriter, r *http.Request, metricPresetId openapi_types.UUID)
 	// PurgeMetricPreset Delete a metric preset at once.
 	// (POST /v2/metric-presets/{metric_preset_id}/purge)
 	PurgeMetricPreset(w http.ResponseWriter, r *http.Request, metricPresetId openapi_types.UUID)
-	// ScopedExecuteMetricPreset Run a metric preset for one scope. The server checks the permission and adds the label of the scope to every series condition.
-	// (POST /v2/metric-presets/{metric_preset_id}/scoped/execute)
-	ScopedExecuteMetricPreset(w http.ResponseWriter, r *http.Request, metricPresetId openapi_types.UUID)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -1145,20 +932,6 @@ func (siw *ServerInterfaceWrapper) PartialBulkUpdateMetricPreset(w http.Response
 	handler.ServeHTTP(w, r)
 }
 
-// AdminPreviewMetricPreset operation middleware
-func (siw *ServerInterfaceWrapper) AdminPreviewMetricPreset(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.AdminPreviewMetricPreset(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // PublicSearchMetricPresets operation middleware
 func (siw *ServerInterfaceWrapper) PublicSearchMetricPresets(w http.ResponseWriter, r *http.Request) {
 
@@ -1239,32 +1012,6 @@ func (siw *ServerInterfaceWrapper) UpdateMetricPreset(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
-// AdminExecuteMetricPreset operation middleware
-func (siw *ServerInterfaceWrapper) AdminExecuteMetricPreset(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "metric_preset_id" -------------
-	var metricPresetId openapi_types.UUID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "metric_preset_id", r.PathValue("metric_preset_id"), &metricPresetId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "metric_preset_id", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.AdminExecuteMetricPreset(w, r, metricPresetId)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // PurgeMetricPreset operation middleware
 func (siw *ServerInterfaceWrapper) PurgeMetricPreset(w http.ResponseWriter, r *http.Request) {
 
@@ -1282,32 +1029,6 @@ func (siw *ServerInterfaceWrapper) PurgeMetricPreset(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PurgeMetricPreset(w, r, metricPresetId)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ScopedExecuteMetricPreset operation middleware
-func (siw *ServerInterfaceWrapper) ScopedExecuteMetricPreset(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "metric_preset_id" -------------
-	var metricPresetId openapi_types.UUID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "metric_preset_id", r.PathValue("metric_preset_id"), &metricPresetId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "metric_preset_id", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ScopedExecuteMetricPreset(w, r, metricPresetId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1447,12 +1168,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/metric-presets", wrapper.AdminCreateMetricPreset)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/metric-presets/{metric_preset_id}", wrapper.GetMetricPreset)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v2/metric-presets/{metric_preset_id}", wrapper.UpdateMetricPreset)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/metric-presets/{metric_preset_id}/execute", wrapper.AdminExecuteMetricPreset)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/metric-presets/{metric_preset_id}/purge", wrapper.PurgeMetricPreset)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/metric-presets/{metric_preset_id}/scoped/execute", wrapper.ScopedExecuteMetricPreset)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/metric-presets/partial-bulk-purge", wrapper.PartialBulkPurgeMetricPreset)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/metric-presets/partial-bulk-update", wrapper.PartialBulkUpdateMetricPreset)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/metric-presets/preview", wrapper.AdminPreviewMetricPreset)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/metric-presets/public/search", wrapper.PublicSearchMetricPresets)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/metric-presets/search", wrapper.AdminSearchMetricPresets)
 
@@ -1988,84 +1706,6 @@ func (response PartialBulkUpdateMetricPreset400ApplicationProblemPlusJSONRespons
 	return err
 }
 
-type AdminPreviewMetricPresetRequestObject struct {
-	Body *AdminPreviewMetricPresetJSONRequestBody
-}
-
-type AdminPreviewMetricPresetResponseObject interface {
-	VisitAdminPreviewMetricPresetResponse(w http.ResponseWriter) error
-}
-
-type AdminPreviewMetricPreset200JSONResponse MetricPresetResult
-
-func (response AdminPreviewMetricPreset200JSONResponse) VisitAdminPreviewMetricPresetResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type AdminPreviewMetricPreset400ApplicationProblemPlusJSONResponse Problem
-
-func (response AdminPreviewMetricPreset400ApplicationProblemPlusJSONResponse) VisitAdminPreviewMetricPresetResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type AdminPreviewMetricPreset403ApplicationProblemPlusJSONResponse Problem
-
-func (response AdminPreviewMetricPreset403ApplicationProblemPlusJSONResponse) VisitAdminPreviewMetricPresetResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type AdminPreviewMetricPreset502ApplicationProblemPlusJSONResponse Problem
-
-func (response AdminPreviewMetricPreset502ApplicationProblemPlusJSONResponse) VisitAdminPreviewMetricPresetResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(502)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type AdminPreviewMetricPreset503ApplicationProblemPlusJSONResponse Problem
-
-func (response AdminPreviewMetricPreset503ApplicationProblemPlusJSONResponse) VisitAdminPreviewMetricPresetResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(503)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type PublicSearchMetricPresetsRequestObject struct {
 	Body *PublicSearchMetricPresetsJSONRequestBody
 }
@@ -2267,99 +1907,6 @@ func (response UpdateMetricPreset409ApplicationProblemPlusJSONResponse) VisitUpd
 	return err
 }
 
-type AdminExecuteMetricPresetRequestObject struct {
-	MetricPresetId openapi_types.UUID `json:"metric_preset_id"`
-	Body           *AdminExecuteMetricPresetJSONRequestBody
-}
-
-type AdminExecuteMetricPresetResponseObject interface {
-	VisitAdminExecuteMetricPresetResponse(w http.ResponseWriter) error
-}
-
-type AdminExecuteMetricPreset200JSONResponse MetricPresetResult
-
-func (response AdminExecuteMetricPreset200JSONResponse) VisitAdminExecuteMetricPresetResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type AdminExecuteMetricPreset400ApplicationProblemPlusJSONResponse Problem
-
-func (response AdminExecuteMetricPreset400ApplicationProblemPlusJSONResponse) VisitAdminExecuteMetricPresetResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type AdminExecuteMetricPreset403ApplicationProblemPlusJSONResponse Problem
-
-func (response AdminExecuteMetricPreset403ApplicationProblemPlusJSONResponse) VisitAdminExecuteMetricPresetResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type AdminExecuteMetricPreset404ApplicationProblemPlusJSONResponse Problem
-
-func (response AdminExecuteMetricPreset404ApplicationProblemPlusJSONResponse) VisitAdminExecuteMetricPresetResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type AdminExecuteMetricPreset502ApplicationProblemPlusJSONResponse Problem
-
-func (response AdminExecuteMetricPreset502ApplicationProblemPlusJSONResponse) VisitAdminExecuteMetricPresetResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(502)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type AdminExecuteMetricPreset503ApplicationProblemPlusJSONResponse Problem
-
-func (response AdminExecuteMetricPreset503ApplicationProblemPlusJSONResponse) VisitAdminExecuteMetricPresetResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(503)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type PurgeMetricPresetRequestObject struct {
 	MetricPresetId openapi_types.UUID `json:"metric_preset_id"`
 }
@@ -2424,102 +1971,9 @@ func (response PurgeMetricPreset409ApplicationProblemPlusJSONResponse) VisitPurg
 	return err
 }
 
-type ScopedExecuteMetricPresetRequestObject struct {
-	MetricPresetId openapi_types.UUID `json:"metric_preset_id"`
-	Body           *ScopedExecuteMetricPresetJSONRequestBody
-}
-
-type ScopedExecuteMetricPresetResponseObject interface {
-	VisitScopedExecuteMetricPresetResponse(w http.ResponseWriter) error
-}
-
-type ScopedExecuteMetricPreset200JSONResponse MetricPresetResult
-
-func (response ScopedExecuteMetricPreset200JSONResponse) VisitScopedExecuteMetricPresetResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ScopedExecuteMetricPreset400ApplicationProblemPlusJSONResponse Problem
-
-func (response ScopedExecuteMetricPreset400ApplicationProblemPlusJSONResponse) VisitScopedExecuteMetricPresetResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ScopedExecuteMetricPreset403ApplicationProblemPlusJSONResponse Problem
-
-func (response ScopedExecuteMetricPreset403ApplicationProblemPlusJSONResponse) VisitScopedExecuteMetricPresetResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ScopedExecuteMetricPreset404ApplicationProblemPlusJSONResponse Problem
-
-func (response ScopedExecuteMetricPreset404ApplicationProblemPlusJSONResponse) VisitScopedExecuteMetricPresetResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ScopedExecuteMetricPreset502ApplicationProblemPlusJSONResponse Problem
-
-func (response ScopedExecuteMetricPreset502ApplicationProblemPlusJSONResponse) VisitScopedExecuteMetricPresetResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(502)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ScopedExecuteMetricPreset503ApplicationProblemPlusJSONResponse Problem
-
-func (response ScopedExecuteMetricPreset503ApplicationProblemPlusJSONResponse) VisitScopedExecuteMetricPresetResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(503)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
-	// AdminCreateMetricPresetCategory Create a metric preset category (the global create permission of metric presets).
+	// AdminCreateMetricPresetCategory Create a metric preset category (a superadmin).
 	// (POST /v2/metric-preset-categories)
 	AdminCreateMetricPresetCategory(ctx context.Context, request AdminCreateMetricPresetCategoryRequestObject) (AdminCreateMetricPresetCategoryResponseObject, error)
 	// PartialBulkPurgeMetricPresetCategory Purge several metric preset categories. Each item is answered for separately.
@@ -2528,7 +1982,7 @@ type StrictServerInterface interface {
 	// PublicSearchMetricPresetCategories Search metric preset categories (any signed-in user). With no limit the page has 10 rows.
 	// (POST /v2/metric-preset-categories/public/search)
 	PublicSearchMetricPresetCategories(ctx context.Context, request PublicSearchMetricPresetCategoriesRequestObject) (PublicSearchMetricPresetCategoriesResponseObject, error)
-	// AdminSearchMetricPresetCategories Search metric preset categories (the global read of metric presets). With no limit the page has 10 rows.
+	// AdminSearchMetricPresetCategories Search metric preset categories (a superadmin or a monitor). With no limit the page has 10 rows.
 	// (POST /v2/metric-preset-categories/search)
 	AdminSearchMetricPresetCategories(ctx context.Context, request AdminSearchMetricPresetCategoriesRequestObject) (AdminSearchMetricPresetCategoriesResponseObject, error)
 	// GetMetricPresetCategory Get a metric preset category (any signed-in user).
@@ -2540,7 +1994,7 @@ type StrictServerInterface interface {
 	// PurgeMetricPresetCategory Delete a metric preset category at once.
 	// (POST /v2/metric-preset-categories/{metric_preset_category_id}/purge)
 	PurgeMetricPresetCategory(ctx context.Context, request PurgeMetricPresetCategoryRequestObject) (PurgeMetricPresetCategoryResponseObject, error)
-	// AdminCreateMetricPreset Create a metric preset (the global create permission of metric presets).
+	// AdminCreateMetricPreset Create a metric preset (a superadmin).
 	// (POST /v2/metric-presets)
 	AdminCreateMetricPreset(ctx context.Context, request AdminCreateMetricPresetRequestObject) (AdminCreateMetricPresetResponseObject, error)
 	// PartialBulkPurgeMetricPreset Purge several metric presets. Each item is answered for separately.
@@ -2549,13 +2003,10 @@ type StrictServerInterface interface {
 	// PartialBulkUpdateMetricPreset Update several metric presets. Each item is answered for separately.
 	// (POST /v2/metric-presets/partial-bulk-update)
 	PartialBulkUpdateMetricPreset(ctx context.Context, request PartialBulkUpdateMetricPresetRequestObject) (PartialBulkUpdateMetricPresetResponseObject, error)
-	// AdminPreviewMetricPreset Run a template that is not stored, over the whole system.
-	// (POST /v2/metric-presets/preview)
-	AdminPreviewMetricPreset(ctx context.Context, request AdminPreviewMetricPresetRequestObject) (AdminPreviewMetricPresetResponseObject, error)
 	// PublicSearchMetricPresets Search metric presets (any signed-in user). With no limit the page has 10 rows.
 	// (POST /v2/metric-presets/public/search)
 	PublicSearchMetricPresets(ctx context.Context, request PublicSearchMetricPresetsRequestObject) (PublicSearchMetricPresetsResponseObject, error)
-	// AdminSearchMetricPresets Search metric presets (the global read of metric presets). With no limit the page has 10 rows.
+	// AdminSearchMetricPresets Search metric presets (a superadmin or a monitor). With no limit the page has 10 rows.
 	// (POST /v2/metric-presets/search)
 	AdminSearchMetricPresets(ctx context.Context, request AdminSearchMetricPresetsRequestObject) (AdminSearchMetricPresetsResponseObject, error)
 	// GetMetricPreset Get a metric preset (any signed-in user).
@@ -2564,15 +2015,9 @@ type StrictServerInterface interface {
 	// UpdateMetricPreset Update a metric preset. A field left out stays as it is.
 	// (PATCH /v2/metric-presets/{metric_preset_id})
 	UpdateMetricPreset(ctx context.Context, request UpdateMetricPresetRequestObject) (UpdateMetricPresetResponseObject, error)
-	// AdminExecuteMetricPreset Run a metric preset over the whole system, with no scope label (a superadmin or a monitor).
-	// (POST /v2/metric-presets/{metric_preset_id}/execute)
-	AdminExecuteMetricPreset(ctx context.Context, request AdminExecuteMetricPresetRequestObject) (AdminExecuteMetricPresetResponseObject, error)
 	// PurgeMetricPreset Delete a metric preset at once.
 	// (POST /v2/metric-presets/{metric_preset_id}/purge)
 	PurgeMetricPreset(ctx context.Context, request PurgeMetricPresetRequestObject) (PurgeMetricPresetResponseObject, error)
-	// ScopedExecuteMetricPreset Run a metric preset for one scope. The server checks the permission and adds the label of the scope to every series condition.
-	// (POST /v2/metric-presets/{metric_preset_id}/scoped/execute)
-	ScopedExecuteMetricPreset(ctx context.Context, request ScopedExecuteMetricPresetRequestObject) (ScopedExecuteMetricPresetResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -2919,37 +2364,6 @@ func (sh *strictHandler) PartialBulkUpdateMetricPreset(w http.ResponseWriter, r 
 	}
 }
 
-// AdminPreviewMetricPreset operation middleware
-func (sh *strictHandler) AdminPreviewMetricPreset(w http.ResponseWriter, r *http.Request) {
-	var request AdminPreviewMetricPresetRequestObject
-
-	var body AdminPreviewMetricPresetJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.AdminPreviewMetricPreset(ctx, request.(AdminPreviewMetricPresetRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "AdminPreviewMetricPreset")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(AdminPreviewMetricPresetResponseObject); ok {
-		if err := validResponse.VisitAdminPreviewMetricPresetResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
 // PublicSearchMetricPresets operation middleware
 func (sh *strictHandler) PublicSearchMetricPresets(w http.ResponseWriter, r *http.Request) {
 	var request PublicSearchMetricPresetsRequestObject
@@ -3071,42 +2485,6 @@ func (sh *strictHandler) UpdateMetricPreset(w http.ResponseWriter, r *http.Reque
 	}
 }
 
-// AdminExecuteMetricPreset operation middleware
-func (sh *strictHandler) AdminExecuteMetricPreset(w http.ResponseWriter, r *http.Request, metricPresetId openapi_types.UUID) {
-	var request AdminExecuteMetricPresetRequestObject
-
-	request.MetricPresetId = metricPresetId
-
-	var body AdminExecuteMetricPresetJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		if !errors.Is(err, io.EOF) {
-			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-			return
-		}
-	} else {
-		request.Body = &body
-	}
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.AdminExecuteMetricPreset(ctx, request.(AdminExecuteMetricPresetRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "AdminExecuteMetricPreset")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(AdminExecuteMetricPresetResponseObject); ok {
-		if err := validResponse.VisitAdminExecuteMetricPresetResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
 // PurgeMetricPreset operation middleware
 func (sh *strictHandler) PurgeMetricPreset(w http.ResponseWriter, r *http.Request, metricPresetId openapi_types.UUID) {
 	var request PurgeMetricPresetRequestObject
@@ -3126,39 +2504,6 @@ func (sh *strictHandler) PurgeMetricPreset(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PurgeMetricPresetResponseObject); ok {
 		if err := validResponse.VisitPurgeMetricPresetResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// ScopedExecuteMetricPreset operation middleware
-func (sh *strictHandler) ScopedExecuteMetricPreset(w http.ResponseWriter, r *http.Request, metricPresetId openapi_types.UUID) {
-	var request ScopedExecuteMetricPresetRequestObject
-
-	request.MetricPresetId = metricPresetId
-
-	var body ScopedExecuteMetricPresetJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.ScopedExecuteMetricPreset(ctx, request.(ScopedExecuteMetricPresetRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "ScopedExecuteMetricPreset")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(ScopedExecuteMetricPresetResponseObject); ok {
-		if err := validResponse.VisitScopedExecuteMetricPresetResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

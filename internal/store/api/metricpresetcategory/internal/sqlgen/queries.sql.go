@@ -8,6 +8,7 @@ package sqlgen
 import (
 	"context"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
@@ -78,6 +79,38 @@ func (q *Queries) GetMetricPresetCategory(ctx context.Context, db DBTX, id entit
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const listMetricPresetCategoriesByIDs = `-- name: ListMetricPresetCategoriesByIDs :many
+SELECT id, name, description, created_at, updated_at
+FROM metric_preset_categories
+WHERE id = ANY($1::uuid[])
+`
+
+func (q *Queries) ListMetricPresetCategoriesByIDs(ctx context.Context, db DBTX, ids []uuid.UUID) ([]MetricPresetCategory, error) {
+	rows, err := db.Query(ctx, listMetricPresetCategoriesByIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MetricPresetCategory{}
+	for rows.Next() {
+		var i MetricPresetCategory
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Description,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockMetricPresetCategory = `-- name: LockMetricPresetCategory :one

@@ -322,13 +322,9 @@ models:
     fields:
       category:
         resolver: true
-      entityLabels:
-        resolver: true
   MetricPresetCategory:
     fields:
       presets:
-        resolver: true
-      entityLabels:
         resolver: true
   ModelCard:
     fields:

@@ -35,7 +35,7 @@ func (q *Queries) ApplyAutoScale(ctx context.Context, db DBTX, arg ApplyAutoScal
 }
 
 const autoScaleMetricPresets = `-- name: AutoScaleMetricPresets :many
-SELECT id, target_type, metric_name, query_template, time_window, filter_labels, group_labels
+SELECT id, target_type, metric_name, query_template, filter_labels, group_labels
 FROM metric_presets
 WHERE id = ANY($1::uuid[])
 `
@@ -45,7 +45,6 @@ type AutoScaleMetricPresetsRow struct {
 	TargetType    pgtype.Text
 	MetricName    string
 	QueryTemplate string
-	TimeWindow    pgtype.Text
 	FilterLabels  []string
 	GroupLabels   []string
 }
@@ -64,7 +63,6 @@ func (q *Queries) AutoScaleMetricPresets(ctx context.Context, db DBTX, ids []uui
 			&i.TargetType,
 			&i.MetricName,
 			&i.QueryTemplate,
-			&i.TimeWindow,
 			&i.FilterLabels,
 			&i.GroupLabels,
 		); err != nil {
