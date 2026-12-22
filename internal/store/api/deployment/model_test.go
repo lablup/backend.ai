@@ -75,7 +75,8 @@ func TestCreateModelWritesTheModelRevisionAndTheDeploymentRevision(t *testing.T)
 		t.Fatalf("mounts = %+v", rev.Mounts)
 	}
 	var environ string
-	if err := e.pool.QueryRow(t.Context(), `SELECT environ->>'MODE' || environ->>'A' FROM deployment_revisions WHERE id = $1`, *d.TargetRevisionID).Scan(&environ); err != nil || environ != "fast1" {
+	const sql = `SELECT concat_ws(' ', environ::jsonb->>'MODE', environ::jsonb->>'A', environ::jsonb->>'BACKEND_MODEL_NAME') FROM deployment_revisions WHERE id = $1`
+	if err := e.pool.QueryRow(t.Context(), sql, *d.TargetRevisionID).Scan(&environ); err != nil || environ != "fast 1 model" {
 		t.Fatalf("environ = %q, %v", environ, err)
 	}
 
@@ -134,7 +135,10 @@ func (e *env) grantedUser(t *testing.T, grants map[entity.Type]rbac.Permission) 
 	for typ, p := range grants {
 		out = append(out, roleGrant{ScopeType: entity.ProjectKind{}.Type(), ScopeID: e.project, On: typ, Perm: p})
 	}
-	return e.userWithRole(t, e.newUser(t), out...)
+	user := e.newUser(t)
+	// What a user creates is in the scope of the user too.
+	e.provision(t, entity.NewID[entity.UserKind](user).Runtime())
+	return e.userWithRole(t, user, out...)
 }
 
 func TestModelDeploymentPermissions(t *testing.T) {
@@ -188,5 +192,25 @@ func TestModelDeploymentPermissions(t *testing.T) {
 	wantKind(t, err, errcode.Forbidden)
 	if res, err := e.store.BulkGetModelRevision(other, revisions); err != nil || len(res.Successes) != 0 || len(res.Failed) != 1 {
 		t.Fatalf("model revisions = %+v, %v", res, err)
+	}
+}
+
+// A failure of the last write leaves nothing of the earlier ones.
+func TestCreateModelIsOneTransaction(t *testing.T) {
+	e := newEnv(t)
+	in := e.modelInput(t)
+	e.exec(t, `CREATE FUNCTION refuse_model_revisions() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'closed'; END $$`)
+	e.exec(t, `CREATE TRIGGER refuse_model_revisions BEFORE INSERT ON model_revisions FOR EACH ROW EXECUTE FUNCTION refuse_model_revisions()`)
+	nodes := e.count(t, `SELECT count(*) FROM virtual_entities`)
+	if _, err := e.store.CreateModel(e.admin, in); err == nil {
+		t.Fatal("expected an error")
+	}
+	for _, table := range []string{"deployments", "model_deployments", "model_revisions", "deployment_revisions", "replica_groups", "session_groups"} {
+		if n := e.count(t, `SELECT count(*) FROM `+table); n != 0 {
+			t.Errorf("%s has %d rows", table, n)
+		}
+	}
+	if n := e.count(t, `SELECT count(*) FROM virtual_entities`); n != nodes || e.wake.n.Load() != 0 {
+		t.Errorf("graph nodes = %d, want %d; notifications = %d", n, nodes, e.wake.n.Load())
 	}
 }

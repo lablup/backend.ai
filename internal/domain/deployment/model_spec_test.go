@@ -71,8 +71,9 @@ func TestServeModelMergesTheDefinitionsInOrder(t *testing.T) {
 
 func TestServeModelAppliesThePresetValues(t *testing.T) {
 	got := serve(t, deployment.ModelSources{
-		Definitions: definitions(`{"models":[{"service":{"port":8000,"start_command":"serve"}}]}`),
-		Environ:     json.RawMessage(`{"A":"1","B":"2"}`),
+		DeploymentName: "web",
+		Definitions:    definitions(`{"models":[{"service":{"port":8000,"start_command":"serve"}}]}`),
+		Environ:        json.RawMessage(`{"A":"1","B":"2"}`),
 		Values: []deployment.PresetValue{
 			presetValue("env", "str", "B", "3"),
 			presetValue("args", "str", "--name", "it's $HOME"),
@@ -81,7 +82,7 @@ func TestServeModelAppliesThePresetValues(t *testing.T) {
 		},
 	})
 	var environ map[string]string
-	if err := json.Unmarshal(got.Environ, &environ); err != nil || environ["A"] != "1" || environ["B"] != "3" {
+	if err := json.Unmarshal(got.Environ, &environ); err != nil || environ["A"] != "1" || environ["B"] != "3" || environ["BACKEND_MODEL_NAME"] != "web" {
 		t.Errorf("environ = %s, %v", got.Environ, err)
 	}
 	for _, part := range []string{"serve ", `--name 'it'"'"'s $HOME'`, "--on"} {
@@ -214,3 +215,17 @@ func TestServeModelRefusesABadDefinition(t *testing.T) {
 
 // servedUUID is a stable id of a preset value: the ids order the arguments.
 func servedUUID(key string) uuid.UUID { return uuid.NewSHA1(uuid.Nil, []byte(key)) }
+
+func TestServeModelTakesThePortsOfEveryModel(t *testing.T) {
+	got := serve(t, deployment.ModelSources{
+		Definitions: definitions(`{"models":[{"service":{"port":8000,"health_check":{"enable":true}}},{"service":{"port":8001,"start_command":"other"}},{"service":{"port":8000}}]}`),
+		Environ:     json.RawMessage(`{"BACKEND_MODEL_NAME":"mine"}`),
+	})
+	want := []deployment.Port{{Port: 8000, Protocol: deployment.PortPreopen}, {Port: 8001, Protocol: deployment.PortPreopen}}
+	if !slices.Equal(got.Ports, want) || got.HealthCheck == nil || got.HealthCheck.Port != 8000 || got.Startup != nil {
+		t.Errorf("serving = %v %+v %v", got.Ports, got.HealthCheck, got.Startup)
+	}
+	if string(got.Environ) != `{"BACKEND_MODEL_NAME":"mine"}` {
+		t.Errorf("environ = %s", got.Environ)
+	}
+}
