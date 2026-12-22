@@ -1,0 +1,277 @@
+package metricchartstore_test
+
+import (
+	"context"
+	"net/netip"
+	"sync"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/metricchart"
+	"github.com/lablup/backend.ai/internal/domain/patch"
+	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	metricchartservice "github.com/lablup/backend.ai/internal/service/metricchart"
+	"github.com/lablup/backend.ai/internal/store/api/audit"
+	metricchartstore "github.com/lablup/backend.ai/internal/store/api/metricchart"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
+	"github.com/lablup/backend.ai/internal/store/api/writepos"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+)
+
+type dropAudit struct{}
+
+func (dropAudit) Record(context.Context, pgx.Tx, audit.Entry) error { return nil }
+
+func exec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
+	t.Helper()
+	if _, err := pool.Exec(t.Context(), sql, args...); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+}
+
+func newStore(t *testing.T, pool *pgxpool.Pool, limit int) *metricchartstore.Store {
+	t.Helper()
+	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := metricchartstore.New(metricchartstore.Deps{
+		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
+		Audit: dropAudit{}, Positions: writepos.New(), Queries: metricchartservice.Checker{},
+	}, metricchartstore.Options{MaxPerUser: limit})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func actorCtx(id entity.UserID, role rbac.SystemRole) context.Context {
+	u := requestctx.ActorUser{ID: id, Role: role}
+	ctx := requestctx.WithRequestID(context.Background(), "request-chart")
+	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
+	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
+}
+
+func insertUser(t *testing.T, pool *pgxpool.Pool, name string) entity.UserID {
+	t.Helper()
+	ctx := t.Context()
+	var domainID uuid.UUID
+	if err := pool.QueryRow(ctx, `INSERT INTO domains (name, state) VALUES ('d-'||$1::text, 'ready') RETURNING id`, name).Scan(&domainID); err != nil {
+		t.Fatal(err)
+	}
+	exec(t, pool, `INSERT INTO user_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_session_count_per_model_session, max_customized_image_count)
+		VALUES ('p-'||$1::text, 0, 0, 0, 0)`, name)
+	var id uuid.UUID
+	err := pool.QueryRow(ctx, `WITH rp AS (INSERT INTO resource_policies (name, default_for_unspecified) VALUES (gen_random_uuid()::text, 'UNLIMITED') RETURNING id),
+		sp AS (INSERT INTO storage_policies (name) VALUES (gen_random_uuid()::text) RETURNING id)
+		INSERT INTO users (username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id)
+		SELECT $1::text, $1::text||'@example.com', $2, 'user', 'p-'||$1::text, false, rp.id, sp.id FROM rp, sp RETURNING id`, name, domainID).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return entity.NewID[entity.UserKind](id)
+}
+
+// addNode adds the permission graph node of the user, which owns and governs itself.
+func addNode(t *testing.T, pool *pgxpool.Pool, user entity.UserID) {
+	t.Helper()
+	var node uuid.UUID
+	err := pool.QueryRow(t.Context(), `INSERT INTO virtual_entities (entity_type, entity_id) VALUES ($1, $2) RETURNING id`,
+		string(entity.UserKind{}.Type()), user.UUID()).Scan(&node)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(t, pool, `INSERT INTO entity_memberships (virtual_entity_id, member_entity_id, capped) VALUES ($1, $1, false)`, node)
+	exec(t, pool, `INSERT INTO scope_bindings (virtual_entity_id, scope_entity_id, permission_cap) VALUES ($1, $1, NULL)`, node)
+}
+
+// grantSelf gives the user a role of its own scope that holds the permission on the user type.
+func grantSelf(t *testing.T, pool *pgxpool.Pool, user entity.UserID, p rbac.Permission) {
+	t.Helper()
+	var role uuid.UUID
+	err := pool.QueryRow(t.Context(), `INSERT INTO roles (name, source, state, scope_type, scope_id) VALUES ($1, 'custom', 'ready', $2, $3) RETURNING id`,
+		"role-"+uuid.Must(uuid.NewV7()).String(), string(user.Runtime().Type), user.UUID()).Scan(&role)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(t, pool, `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`,
+		role, string(entity.UserKind{}.Type()), int16(p))
+	exec(t, pool, `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, user.UUID(), role)
+}
+
+func input(user entity.UserID, name string, rank int) metricchart.CreateInput {
+	return metricchart.CreateInput{
+		UserID: user, TargetType: metricchart.TargetSession, Source: metricchart.SourceSessionMetric,
+		Name: name, Query: "sum(backendai_container_utilization)", Rank: &rank,
+	}
+}
+
+func names(res query.Result[metricchart.Chart]) []string {
+	out := make([]string, len(res.Items))
+	for i, c := range res.Items {
+		out[i] = c.Name
+	}
+	return out
+}
+
+func TestTheSavedChartsComeBackByRank(t *testing.T) {
+	pool := dbtest.New(t)
+	s := newStore(t, pool, 0)
+	user := insertUser(t, pool, "mc-order")
+	ctx := actorCtx(user, rbac.Superadmin)
+
+	target, unit := uuid.Must(uuid.NewV7()), "%"
+	in := input(user, "second", 2)
+	in.TargetID, in.Unit = &target, &unit
+	second, err := s.Create(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Create(ctx, input(user, "first", 1)); err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.MySearch(ctx, metricchart.SearchInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := names(res); len(got) != 2 || got[0] != "first" || got[1] != "second" {
+		t.Fatalf("names = %v", got)
+	}
+	got := res.Items[1]
+	if got.TargetID == nil || *got.TargetID != target || got.Unit == nil || *got.Unit != unit || got.Query != in.Query {
+		t.Fatalf("chart = %+v", got)
+	}
+
+	other := uuid.Must(uuid.NewV7())
+	res, err = s.MySearch(ctx, metricchart.SearchInput{Filter: metricchart.Filter{TargetID: &query.UUIDFilter{NotEquals: &other}}})
+	if err != nil || len(res.Items) != 2 {
+		t.Fatalf("notEquals = %v, %v; want the chart with no target too", names(res), err)
+	}
+
+	updated, err := s.Update(ctx, second.ID, metricchart.UpdateInput{
+		TargetID: patch.Null[uuid.UUID](), Unit: patch.Null[string](), Rank: patch.Set(0),
+	})
+	if err != nil || updated.TargetID != nil || updated.Unit != nil || updated.Rank != 0 || updated.Name != "second" {
+		t.Fatalf("Update = %+v, %v", updated, err)
+	}
+	_, err = s.Update(ctx, second.ID, metricchart.UpdateInput{Source: patch.Set(metricchart.SourceAgentMetric)})
+	if kind, _ := errcode.KindOf(err); kind != errcode.InvalidInput {
+		t.Fatalf("Update to node metrics of a session = %v, want InvalidInput", err)
+	}
+}
+
+func TestAnotherUserDoesNotReachTheCharts(t *testing.T) {
+	pool := dbtest.New(t)
+	s := newStore(t, pool, 0)
+	owner := insertUser(t, pool, "mc-gate-owner")
+	other := insertUser(t, pool, "mc-gate-other")
+	for _, u := range []entity.UserID{owner, other} {
+		addNode(t, pool, u)
+		grantSelf(t, pool, u, rbac.PermissionRead)
+		grantSelf(t, pool, u, rbac.PermissionUpdate)
+	}
+	created, err := s.Create(actorCtx(owner, rbac.User), input(owner, "mine", 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := actorCtx(other, rbac.User)
+	missing := entity.NewFieldID[metricchart.Kind](uuid.Must(uuid.NewV7()))
+	change := metricchart.UpdateInput{Name: patch.Set("taken")}
+
+	for name, op := range map[string]func(metricchart.ID) error{
+		"get":    func(id metricchart.ID) error { _, err := s.Get(ctx, id); return err },
+		"update": func(id metricchart.ID) error { _, err := s.Update(ctx, id, change); return err },
+		"purge":  func(id metricchart.ID) error { _, err := s.Purge(ctx, id); return err },
+	} {
+		theirs, none := op(created.ID), op(missing)
+		theirKind, _ := errcode.KindOf(theirs)
+		noneKind, _ := errcode.KindOf(none)
+		if theirKind == "" || theirKind != noneKind {
+			t.Errorf("%s: %v for a chart of another user, %v for a missing id", name, theirs, none)
+		}
+	}
+	res, err := s.PartialBulkPurge(ctx, []metricchart.ID{created.ID})
+	if err != nil || len(res.Successes) != 0 || len(res.Failed) != 1 {
+		t.Errorf("PartialBulkPurge = %+v, %v; want the chart failed", res, err)
+	}
+	if _, err := s.ScopedSearch(ctx, metricchart.ScopedSearchInput{UserIDs: []entity.UserID{owner}}); err == nil {
+		t.Error("ScopedSearch: want a refusal")
+	}
+	if _, err := s.Create(ctx, input(owner, "planted", 0)); err == nil {
+		t.Error("Create: want a refusal")
+	}
+	mine, err := s.MySearch(actorCtx(owner, rbac.User), metricchart.SearchInput{})
+	if err != nil || len(mine.Items) != 1 || mine.Items[0].Name != "mine" {
+		t.Fatalf("MySearch = %v, %v; want the chart unchanged", names(mine), err)
+	}
+}
+
+func TestConcurrentCreatesDoNotPassTheLimit(t *testing.T) {
+	pool := dbtest.New(t)
+	const limit, tries = 3, 8
+	s := newStore(t, pool, limit)
+	user := insertUser(t, pool, "mc-limit")
+	ctx := actorCtx(user, rbac.Superadmin)
+
+	errs := make(chan error, tries)
+	var wg sync.WaitGroup
+	for range tries {
+		wg.Go(func() {
+			_, err := s.Create(ctx, input(user, "c", 0))
+			errs <- err
+		})
+	}
+	wg.Wait()
+	close(errs)
+	made := 0
+	for err := range errs {
+		if err == nil {
+			made++
+		} else if kind, _ := errcode.KindOf(err); kind != errcode.InvalidInput {
+			t.Errorf("Create = %v, want InvalidInput", err)
+		}
+	}
+	res, err := s.MySearch(ctx, metricchart.SearchInput{})
+	if err != nil || made != limit || res.Total != limit {
+		t.Fatalf("made %d, total %d, %v; want %d", made, res.Total, err, limit)
+	}
+}
+
+func TestAChartLeavesWithItsUserAndStaysWithoutItsTarget(t *testing.T) {
+	pool := dbtest.New(t)
+	s := newStore(t, pool, 0)
+	user := insertUser(t, pool, "mc-owner")
+	target := insertUser(t, pool, "mc-target")
+	ctx := actorCtx(user, rbac.Superadmin)
+	in := input(user, "of a user", 0)
+	id := target.UUID()
+	in.TargetType, in.TargetID = metricchart.TargetUser, &id
+	created, err := s.Create(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(t, pool, `DELETE FROM users WHERE id = $1`, target.UUID())
+	if got, err := s.Get(ctx, created.ID); err != nil || got.TargetID == nil || *got.TargetID != id {
+		t.Fatalf("after the delete of the target, Get = %+v, %v", got, err)
+	}
+	exec(t, pool, `DELETE FROM users WHERE id = $1`, user.UUID())
+	var n int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM metric_charts`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("charts after the delete of the user = %d, %v", n, err)
+	}
+}
+
+func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
+	pool := dbtest.New(t)
+	spec, orders := metricchartstore.SpecOf(newStore(t, pool, 0))
+	searchtest.CheckOrderIndexes(t, pool, spec, orders)
+}
