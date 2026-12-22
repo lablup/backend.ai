@@ -10,6 +10,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/lablup/backend.ai/internal/domain/metric"
+
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
@@ -27,10 +29,10 @@ func sessionPreset() metricpreset.MetricPreset {
 	return metricpreset.MetricPreset{QueryTemplate: `avg(utilization{${{labels}}})`, TargetType: &target}
 }
 
-func series(values ...string) metricpreset.Result {
-	var out metricpreset.Result
+func series(values ...string) metric.Result {
+	var out metric.Result
 	for _, v := range values {
-		out.Result = append(out.Result, metricpreset.Series{Values: []metricpreset.Point{{Value: v}}})
+		out.Result = append(out.Result, metric.Series{Values: []metric.Point{{Value: v}}})
 	}
 	return out
 }
@@ -84,9 +86,9 @@ func TestDeploymentMetricsQueriesTheDeploymentAndReturnsTheFirstValue(t *testing
 }
 
 func TestDeploymentMetricsHasNoValueForAnEmptyOrNotFiniteAnswer(t *testing.T) {
-	for name, res := range map[string]metricpreset.Result{
+	for name, res := range map[string]metric.Result{
 		"no series": {},
-		"no point":  {Result: []metricpreset.Series{{}}},
+		"no point":  {Result: []metric.Series{{}}},
 		"NaN":       series("NaN"),
 		"infinite":  series("+Inf"),
 	} {

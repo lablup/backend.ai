@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lablup/backend.ai/internal/domain/metric"
+
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/datasourceplugin"
@@ -306,10 +308,10 @@ func TestARefusedQueryOfOneDeploymentDoesNotStopTheNext(t *testing.T) {
 // notConfigured is the MetricStore of an installation with no default metric data source.
 type notConfigured struct{}
 
-func (notConfigured) Instant(context.Context, string, time.Time) (metricpreset.Result, error) {
-	return metricpreset.Result{}, metricpreset.StoreNotConfigured()
+func (notConfigured) Instant(context.Context, string, time.Time) (metric.Result, error) {
+	return metric.Result{}, metricpreset.StoreNotConfigured()
 }
 
-func (notConfigured) Range(context.Context, string, metricpreset.TimeRange) (metricpreset.Result, error) {
-	return metricpreset.Result{}, metricpreset.StoreNotConfigured()
+func (notConfigured) Range(context.Context, string, metric.TimeRange) (metric.Result, error) {
+	return metric.Result{}, metricpreset.StoreNotConfigured()
 }

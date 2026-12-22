@@ -8,11 +8,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lablup/backend.ai/internal/domain/metric"
+
 	"github.com/lablup/backend.ai/internal/datasourceplugin"
 	"github.com/lablup/backend.ai/internal/datasourceplugin/prometheus"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
-	"github.com/lablup/backend.ai/internal/domain/metricpreset"
 )
 
 func newProvider(t *testing.T, o prometheus.Options) *prometheus.Provider {
@@ -87,7 +88,7 @@ func TestPrometheusRangeReadsAMatrix(t *testing.T) {
 	var seen http.Request
 	p := serve(t, 200, `{"status":"success","data":{"resultType":"matrix","result":[
 		{"metric":{},"values":[[1,"1"],[2,"2"]]}]}}`, &seen)
-	r := metricpreset.TimeRange{Start: time.Unix(1, 0), End: time.Unix(2, 0), Step: "60s"}
+	r := metric.TimeRange{Start: time.Unix(1, 0), End: time.Unix(2, 0), Step: "60s"}
 	got, err := p.Range(t.Context(), `up`, r)
 	if err != nil {
 		t.Fatal(err)
@@ -164,10 +165,12 @@ func TestBootstrapChecksTheAddress(t *testing.T) {
 }
 
 // The error of an address does not show the password of its userinfo.
-func TestBootstrapErrorHidesThePassword(t *testing.T) {
-	_, err := prometheus.Bootstrap("ftp://user:secret@host")
-	if err == nil || strings.Contains(err.Error(), "secret") {
-		t.Errorf("err = %v", err)
+func TestBootstrapErrorHidesTheAddress(t *testing.T) {
+	for _, address := range []string{"ftp://user:pa55word@host", "reader:pa55word@prometheus:9090", "http://reader:pa55word@[bad"} {
+		_, err := prometheus.Bootstrap(address)
+		if err == nil || strings.Contains(err.Error(), "pa55word") || strings.Contains(err.Error(), "reader") {
+			t.Errorf("Bootstrap(%q) err = %v, want an error without the address", address, err)
+		}
 	}
 }
 

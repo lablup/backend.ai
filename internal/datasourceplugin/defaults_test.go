@@ -9,15 +9,17 @@ import (
 	"github.com/lablup/backend.ai/internal/datasourceplugin"
 	"github.com/lablup/backend.ai/internal/domain/datasource"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/metricpreset"
 )
 
 type reader struct {
 	conn  datasource.Connection
 	found bool
+	err   error
 }
 
 func (r reader) Default(context.Context, datasource.Signal) (datasource.Connection, bool, error) {
-	return r.conn, r.found, nil
+	return r.conn, r.found, r.err
 }
 
 func TestADefaultDataSourceThatIsMissingOrHasNoPluginAnswers503(t *testing.T) {
@@ -37,5 +39,18 @@ func TestADefaultDataSourceThatIsMissingOrHasNoPluginAnswers503(t *testing.T) {
 				t.Fatalf("err = %v, want code metric-preset_read_unavailable", err)
 			}
 		})
+	}
+}
+
+func TestAFailedReadOfTheDefaultDataSourceIsNotNotConfigured(t *testing.T) {
+	failed := errors.New("database is down")
+	m, err := datasourceplugin.NewDefaultMetrics(reader{err: failed}, datasourceplugin.NewRegistry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = m.Instant(t.Context(), "up", time.Now())
+	var down *metricpreset.StoreDownError
+	if !errors.Is(err, failed) || errors.As(err, &down) {
+		t.Fatalf("err = %v, want the error of the read as it is", err)
 	}
 }

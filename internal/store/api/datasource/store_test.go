@@ -3,6 +3,7 @@ package datasourcestore_test
 import (
 	"bytes"
 	"encoding/base64"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -16,17 +17,27 @@ import (
 	datasourceprometheus "github.com/lablup/backend.ai/internal/datasourceplugin/prometheus"
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/datasource"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	datasourcestore "github.com/lablup/backend.ai/internal/store/api/datasource"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 )
 
 func encrypting(t *testing.T) *secret.Pool {
 	t.Helper()
+	return keyed(t, 1)
+}
+
+// keyed returns a secret pool whose key is made of the byte b.
+func keyed(t *testing.T, b byte) *secret.Pool {
+	t.Helper()
 	p, err := secretcol.Config{
 		WriteProviderType: secret.ProviderConfig,
 		ConfigProvider: &secret.ConfigProviderOptions{ActiveKeyID: "v1", Keys: map[string]string{
-			"v1": base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, secret.KeySize)),
+			"v1": base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{b}, secret.KeySize)),
 		}},
 	}.Pool()
 	if err != nil {
@@ -37,7 +48,17 @@ func encrypting(t *testing.T) *secret.Pool {
 
 func newStore(t *testing.T, pool *pgxpool.Pool) *datasourcestore.Store {
 	t.Helper()
-	s, err := datasourcestore.New(pool, encrypting(t))
+	return storeWith(t, pool, encrypting(t))
+}
+
+func storeWith(t *testing.T, pool *pgxpool.Pool, secrets *secret.Pool) *datasourcestore.Store {
+	t.Helper()
+	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons)}
+	s, err := datasourcestore.New(env, secrets)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,13 +165,60 @@ func TestTheSchemaRejectsASecondDefaultAndANodeMappingOfAnotherSignal(t *testing
 	rejected(exec(insert, "d", "metric", true), "uq_data_sources_default_signal")
 	rejected(exec(insert, "a", "metric", false), "uq_data_sources_name")
 
-	// The mapping needs an agent row; the foreign key of the data source is checked without one.
-	must(exec(`ALTER TABLE agent_data_sources DROP CONSTRAINT fk_agent_data_sources_agent_id_agents`))
+	var profile, group, agent string
+	scan := func(dst *string, sql string, args ...any) {
+		t.Helper()
+		must(pool.QueryRow(t.Context(), sql, args...).Scan(dst))
+	}
+	scan(&profile, `INSERT INTO scheduling_profiles (name, scheduler, handler_options) VALUES ('sp', 'fifo', '{}') RETURNING id`)
+	scan(&group, `INSERT INTO resource_groups (name, scheduling_profile_id) VALUES ('rg', $1) RETURNING id`, profile)
+	scan(&agent, `INSERT INTO agents (name, resource_group_id, version, architecture) VALUES ('a1', $1, '1', 'x86_64') RETURNING id`, group)
 	const mapping = `INSERT INTO agent_data_sources (agent_id, signal, data_source_id)
-		SELECT uuid_generate_v7(), $1, id FROM data_sources WHERE name = $2`
-	rejected(exec(mapping, "log", "a"), "fk_agent_data_sources_data_source_id_data_sources")
-	must(exec(mapping, "metric", "a"))
+		SELECT $1, $2, id FROM data_sources WHERE name = $3`
+	rejected(exec(mapping, agent, "log", "a"), "fk_agent_data_sources_data_source_id_data_sources")
+	must(exec(mapping, agent, "metric", "a"))
 	rejected(exec(`DELETE FROM data_sources WHERE name = 'a'`), "fk_agent_data_sources_data_source_id_data_sources")
+	must(exec(`DELETE FROM agents WHERE id = $1`, agent))
+	var left int
+	must(pool.QueryRow(t.Context(), `SELECT count(*) FROM agent_data_sources`).Scan(&left))
+	if left != 0 {
+		t.Fatalf("%d mappings left after the agent was deleted, want none", left)
+	}
+	must(exec(`DELETE FROM data_sources WHERE name = 'a'`))
+}
+
+func TestASecretThatCannotBeReadAnswers503(t *testing.T) {
+	pool := dbtest.New(t)
+	if _, err := newStore(t, pool).EnsureDefault(t.Context(), bootstrap(t, "http://reader:pa55word@prometheus:9090")); err != nil {
+		t.Fatal(err)
+	}
+	other := storeWith(t, pool, keyed(t, 2))
+	_, found, err := other.Default(t.Context(), datasource.SignalMetric)
+	var unreadable *datasource.SecretError
+	if !found || !errors.As(err, &unreadable) {
+		t.Fatalf("found = %v, err = %v, want a SecretError", found, err)
+	}
+	metrics, err := datasourceplugin.NewDefaultMetrics(other, datasourceplugin.NewRegistry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = metrics.Instant(t.Context(), "1", time.Now())
+	var e *errcode.Error
+	if !errors.As(err, &e) || e.Code() != "metric-preset_read_unavailable" || !strings.Contains(err.Error(), "the secret cannot be read") {
+		t.Fatalf("err = %v, want unavailable with the secret as the reason", err)
+	}
+}
+
+// A data source of the bootstrap name that is not the default leaves the signal without one.
+func TestANameThatIsTakenCreatesNoDefault(t *testing.T) {
+	pool := dbtest.New(t)
+	if _, err := pool.Exec(t.Context(), `INSERT INTO data_sources (name, signal, kind) VALUES ($1, 'metric', 'prometheus')`, datasourceprometheus.DefaultName); err != nil {
+		t.Fatal(err)
+	}
+	done, err := datasourceplugin.EnsureDefault(t.Context(), newStore(t, pool), bootstrap(t, "http://first:9090"))
+	if err != nil || done {
+		t.Fatalf("done = %v, err = %v, want no default", done, err)
+	}
 }
 
 // The queries go to the default data source as the row is at each query.
