@@ -245,6 +245,64 @@ func (e *env) request(s server, target string) *http.Response {
 	return resp
 }
 
+// nest makes a chain of depth directories below dir, each from its parent, since the whole path is
+// longer than the system takes.
+func nest(t *testing.T, dir, name string, depth int) {
+	t.Helper()
+	fd, err := unix.Open(dir, unix.O_RDONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range depth {
+		fd = child(t, fd, name)
+	}
+	defer func() { _ = unix.Close(fd) }()
+}
+
+// child makes the directory name in fd, opens it and closes fd.
+func child(t *testing.T, fd int, name string) int {
+	t.Helper()
+	defer func() { _ = unix.Close(fd) }()
+	if err := unix.Mkdirat(fd, name, 0o775); err != nil {
+		t.Fatal(err)
+	}
+	next, err := unix.Openat(fd, name, unix.O_RDONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return next
+}
+
+// A `\` in a name is stored escaped, so no unzip takes it for a separator. An entry that is left out
+// counts as an entry.
+func TestArchiveNames(t *testing.T) {
+	e := newEnv(t)
+	e.mkdir("d")
+	e.put(`d/..\..\evil.bat`, "x")
+	e.put(`d/a\b`, "y")
+	w := e.archive("d")
+	expect(t, "backslashes", w.Code, http.StatusOK)
+	equalEntries(t, "backslashes", unzip(t, w.Body.Bytes()), map[string]string{"d/": "", "d/..%5C..%5Cevil.bat": "x", "d/a%5Cb": "y"})
+	e.mkdir("links")
+	for _, name := range []string{"1", "2", "3"} {
+		e.link("x", "links/"+name)
+	}
+	s := e.serve(t.Context(), clientserver.Options{MaxArchiveEntries: 3})
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, s.url+archiveURL("links"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+e.token())
+	resp, err := http.DefaultClient.Do(req)
+	if err == nil {
+		defer func() { _ = resp.Body.Close() }()
+		_, err = io.ReadAll(resp.Body)
+	}
+	if err == nil {
+		t.Errorf("links over the limit: the response ended")
+	}
+}
+
 // A failure after the response started cuts the response, so the client sees an error, and the log
 // names the path.
 func TestArchiveCut(t *testing.T) {
@@ -272,7 +330,15 @@ func TestArchiveCut(t *testing.T) {
 			t.Errorf("%s: log %s", what, log)
 		}
 	}
-	cut("too many entries", e.serve(t.Context(), clientserver.Options{MaxArchiveEntries: 2}), "d/b")
+	// The path, d/a, d/b and d/z are within the limit, and the name below d/z is over it.
+	e.mkdir("d/z")
+	e.put("d/z/y", "x")
+	cut("too many entries", e.serve(t.Context(), clientserver.Options{MaxArchiveEntries: 4}), "more than 4 entries")
+	// d/ and d/a are within 600 bytes, and d/b is over them.
+	cut("a central directory too large", e.serve(t.Context(), clientserver.Options{MaxArchiveIndexBytes: 600}), "d/b")
+	long := strings.Repeat("n", 250)
+	nest(t, filepath.Join(e.folder, "d", "z"), long, vfolder.MaxPathPrefixBytes/len(long)+1)
+	cut("a name too long", e.serve(t.Context(), clientserver.Options{}), "longer than 4096 bytes")
 	if os.Getuid() == 0 {
 		return
 	}

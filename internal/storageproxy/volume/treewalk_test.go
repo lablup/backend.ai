@@ -93,6 +93,35 @@ func TestWalkDeeperThanTheOpenDirectoriesAndWiderThanABatch(t *testing.T) {
 	}
 }
 
+// Every name is read once, also of a wide directory whose entries are left out and of a parent
+// that is closed and opened again.
+func TestWalkReadsEachNameOnce(t *testing.T) {
+	tree, folder := newTree(t, 1)
+	const links = 3000
+	for i := range 3 {
+		put(t, filepath.Join(folder, "d", fmt.Sprintf("sub%d", i), "deeper", "f"), "")
+	}
+	for i := range links {
+		if err := os.Symlink("sub0", filepath.Join(folder, "d", fmt.Sprintf("%05d", i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read, visited := 0, 0
+	err := tree.Walk(t.Context(), volume.WalkInput{
+		Path:  "d",
+		Read:  func(names int) error { read += names; return nil },
+		Visit: func(volume.WalkEntry) error { visited++; return nil },
+	})
+	// d holds the links and three directories, each with deeper and its file.
+	if want := links + 3*3; err != nil || read != want || visited != 1+3*3 {
+		t.Errorf("read %d names, want %d, and visited %d: %v", read, want, visited, err)
+	}
+	stopped := tree.Walk(t.Context(), volume.WalkInput{Path: "d", Read: func(int) error { return io.ErrShortBuffer }, Visit: func(volume.WalkEntry) error { return nil }})
+	if stopped != io.ErrShortBuffer {
+		t.Errorf("the error of the read: %v", stopped)
+	}
+}
+
 func TestWalkLeavesOutWhatIsGone(t *testing.T) {
 	tree, folder := newTree(t, 1)
 	put(t, filepath.Join(folder, "d/a"), "x")
@@ -155,7 +184,7 @@ func TestWalkStops(t *testing.T) {
 		}
 		return nil
 	}})
-	if err == nil || visited != 2 || steps != 1 {
+	if err == nil || visited != 2 || steps != 3 {
 		t.Errorf("%d entries, %d steps: %v", visited, steps, err)
 	}
 	failed := tree.Walk(t.Context(), volume.WalkInput{Path: "d", Visit: func(volume.WalkEntry) error { return io.ErrClosedPipe }})
