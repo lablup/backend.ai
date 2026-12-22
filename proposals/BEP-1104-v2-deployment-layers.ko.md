@@ -35,7 +35,7 @@ deployment 는 모델을 참조하지 않는 장기 실행 workload 입니다. r
 | deployment 칸 | owned deployment 의 수정 |
 |---|---|
 | revision, 배포 전략과 설정, `deployingTimeoutSeconds`, `revisionHistoryLimit`, 이름 | model deployment API. deployment API 는 409 |
-| replica 수, 오토스케일링 규칙, 배포 토큰, `openToPublic`, tag, 배포 에이전트 지정 | deployment API 그대로 |
+| replica 수, 오토스케일링 규칙, 배포 토큰, `openToPublic`, tag, 배포 에이전트 지정 | deployment API 그대로. group 이 발급한 토큰의 purge 는 409(deployment group 의 배포 토큰 규칙) |
 | route | 공개할 포트 하나를 선택하거나 route 를 두지 않음. model deployment 는 포트를 고르지 않는 것이 기본이라 새 model revision 의 포트를 따름 |
 
 기각한 대안: 모델 칸 삭제 후에도 deployment revision 에 모델 칸을 nullable 로 남김. 일반 deployment 의 revision 에 빈 칸이 남고, runtime variant 와 preset 값의 검증이 deployment 에 남습니다.
@@ -100,6 +100,8 @@ deployment group 은 서비스 하나를 이루는 component(model deployment, d
 | deployment 조회(`scopedDeployments`) | owned deployment 는 `model_deployment` READ 로 거름. `managedBy` 필터로 구분 |
 | group 의 생성 | component 가 아직 없으므로 project scope 의 `deployment_group` CREATE, 그리고 component 종류(`model_deployment`, `deployment`)마다 project scope 의 CREATE |
 | group 의 종료 | group 의 SOFT_DELETE 와 각 component 의 SOFT_DELETE |
+| group 의 component 추가 | group 의 UPDATE 와 그 component 종류의 project scope CREATE |
+| group 의 component 삭제 | component 를 종료하므로 group 의 UPDATE 와 그 component 의 SOFT_DELETE |
 
 | 이관 대상 | 규칙 |
 |---|---|

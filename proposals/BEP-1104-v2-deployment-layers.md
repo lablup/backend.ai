@@ -44,7 +44,7 @@ A deployment is a long-running workload that references no model. Its revision h
 | Deployment field | Change on an owned deployment |
 |---|---|
 | Revision, deployment strategy and settings, `deployingTimeoutSeconds`, `revisionHistoryLimit`, name | Model deployment API. The deployment API returns 409 |
-| Replica count, auto scaling rules, deployment tokens, `openToPublic`, tags, designated agents | Deployment API as before |
+| Replica count, auto scaling rules, deployment tokens, `openToPublic`, tags, designated agents | Deployment API as before. Purging a group-issued token is 409 (the deployment token rule of the deployment group) |
 | Route | Selects one port to expose, or no route. A model deployment selects no port by default, so it follows the ports of a new model revision |
 
 Rejected: keep the model fields nullable on deployment revisions after model field removal. Generic deployment revisions keep empty fields, and runtime variant and preset value checks stay in the deployment.
@@ -109,6 +109,8 @@ Rejected: call by a name that resolves only inside the group (`<component>.<grou
 | Deployment search (`scopedDeployments`) | Owned deployments are filtered by `model_deployment` READ. The `managedBy` filter tells them apart |
 | Group create | No component exists yet, so CREATE on `deployment_group` in the project scope, and CREATE in the project scope for each component kind (`model_deployment`, `deployment`) |
 | Group terminate | SOFT_DELETE on the group and SOFT_DELETE on each component |
+| Component add to a group | UPDATE on the group, and CREATE in the project scope for the component's kind |
+| Component removal from a group | The component is terminated, so UPDATE on the group and SOFT_DELETE on the component |
 
 | Migration target | Rule |
 |---|---|
