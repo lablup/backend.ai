@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	datasourcesrest "github.com/lablup/backend.ai/internal/api/rest/datasources"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/datasourceplugin/datasourceplugintest"
@@ -87,5 +89,17 @@ func TestTheRESTDataSourceOperations(t *testing.T) {
 	do(e.User, http.MethodPost, "/"+id+"/purge", "", http.StatusForbidden)
 	do(e.Admin, http.MethodPost, "/"+id+"/purge", "", http.StatusConflict)
 	do(e.Admin, http.MethodPost, "/agents/unlink", pair, http.StatusOK)
+	missing := `{"data_source_id":"` + uuid.Must(uuid.NewV7()).String() + `","agent_id":"` + agent + `"}`
+	check := func(name, path, body string) {
+		t.Helper()
+		got := do(e.Admin, http.MethodPost, path, body, http.StatusOK)
+		successes, _ := got["successes"].([]any)
+		failed, _ := got["failed"].([]any)
+		if len(successes) != 1 || len(failed) != 1 || failed[0].(map[string]any)["message"] == "" {
+			t.Errorf("%s = %v, want one success and one failure with the reason", name, got)
+		}
+	}
+	check("partial bulk link", "/agents/partial-bulk-link", `{"items":[`+missing+`,`+pair+`]}`)
+	check("partial bulk unlink", "/agents/partial-bulk-unlink", `{"items":[`+missing+`,`+pair+`]}`)
 	do(e.Admin, http.MethodPost, "/"+id+"/purge", "", http.StatusOK)
 }

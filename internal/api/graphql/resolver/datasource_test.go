@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/lablup/backend.ai/internal/api/agentapi"
 	"github.com/lablup/backend.ai/internal/api/compat"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
@@ -108,6 +110,19 @@ func TestTheGraphQLDataSourceOperations(t *testing.T) {
 	if b, _ := json.Marshal(found); strings.Count(string(b), `"totalCount":1`) != 2 {
 		t.Errorf("search = %s", b)
 	}
+
+	missing := map[string]any{"dataSourceId": uuid.Must(uuid.NewV7()).String(), "agentId": agentID.UUID().String()}
+	items := map[string]any{"in": map[string]any{"items": []any{missing, pair["in"]}}}
+	for _, name := range []string{"partialBulkLinkDataSourceAgent", "partialBulkUnlinkDataSourceAgent"} {
+		input := strings.ToUpper(name[:1]) + name[1:] + "Input"
+		got := ok(e.Admin, `mutation($in: `+input+`!) { `+name+`(input: $in) { successes { agentId } failed { dataSourceId message } } }`, items)[name].(map[string]any)
+		successes, _ := got["successes"].([]any)
+		failed, _ := got["failed"].([]any)
+		if len(successes) != 1 || len(failed) != 1 || failed[0].(map[string]any)["message"] == "" {
+			t.Errorf("%s = %v, want one success and one failure with the reason", name, got)
+		}
+	}
+	ok(e.Admin, `mutation($in: DataSourceAgentPairInput!) { linkDataSourceAgent(input: $in) { signal } }`, pair)
 
 	for _, q := range []string{
 		`{ adminDataSources { totalCount } }`,
