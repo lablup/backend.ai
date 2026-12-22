@@ -692,6 +692,32 @@ sql:
   - {<<: *store, queries: internal/store/api/schedulingprofile/queries.sql, gen: {go: {<<: *go, out: internal/store/api/schedulingprofile/internal/sqlgen}}}
   # sessiongroup
   - {<<: *store, queries: internal/store/api/sessiongroup/queries.sql, gen: {go: {<<: *go, out: internal/store/api/sessiongroup/internal/sqlgen}}}
+  # sessionmetric
+  # Written without the aliases of the first entry: each use of &go counts toward the alias limit
+  # of the yaml parser of sqlc, which one more would pass. It lists the columns its queries read.
+  - engine: postgresql
+    schema: migrations
+    queries: internal/store/api/sessionmetric/queries.sql
+    gen:
+      go:
+        package: sqlgen
+        out: internal/store/api/sessionmetric/internal/sqlgen
+        sql_package: pgx/v5
+        emit_methods_with_db_argument: true
+        emit_empty_slices: true
+        omit_unused_structs: true
+        overrides:
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+          - db_type: uuid
+            nullable: true
+            go_type: github.com/google/uuid.NullUUID
+          - {column: agent_data_sources.agent_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: AgentID}}
+          - {column: agent_data_sources.data_source_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/datasource, type: DataSourceID}}
+          - {column: data_sources.id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/datasource, type: DataSourceID}}
+          - {column: kernels.session_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: SessionID}}
+          - {column: replicas.deployment_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: DeploymentID}}
+          - {column: sessions.id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: SessionID}}
   # sessionprofile
   - {<<: *store, queries: internal/store/api/sessionprofile/queries.sql, gen: {go: {<<: *go, out: internal/store/api/sessionprofile/internal/sqlgen}}}
   # session
