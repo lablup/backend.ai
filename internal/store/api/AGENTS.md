@@ -42,7 +42,7 @@
 |---|---|---|
 | `SingleRequirement` | `Single`: the id | one row of the id (`single_entity`) |
 | `GlobalRequirement` | `Global` | one row per entity of `AuditTargets`, or one row with no entity that names the entity type of the operation (`global`) |
-| `ScopeRequirement` | `Scope`: one denied scope rejects all; no scope is `InvalidInput` | one row per entity of `AuditTargets`, or one row with no entity; every row names every scope (`scope`) |
+| `ScopeRequirement` | `Scope`, with `Also` `ScopeEach` for `Op` and each of `Also`: a scope that none of them passes rejects all; no scope is `InvalidInput` | one row per entity of `AuditTargets`, or one row with no entity; every row names every scope (`scope`) |
 | `RelationRequirement` | `Relation`: every end (at least one; a repeated end counts once) | one row with no entity and no type, naming each end once as a scope (`relation`) |
 | `MembershipRequirement` (`Join`, `Leave` only) | `Membership`: the bit for the `user` type in the project | one row per member, every row naming the project as a scope (`membership`) |
 | `FieldRequirement` (read only) | `Single` on every owner, else `Global` of the field rows; a caller that passes neither gets `InvalidInput` whether the owner exists or not | none |

@@ -178,7 +178,7 @@ type Writer[T any] interface {
 |---|---|
 | `SingleRequirement` | One id |
 | `GlobalRequirement` | Global |
-| `ScopeRequirement` | Every scope. One rejected scope rejects all |
+| `ScopeRequirement` | Every scope. A scope passes when `Op` or one of `Also` passes it. One scope that none of them passes rejects all |
 | `RelationRequirement` | Both ends of a relation |
 | `MembershipRequirement` | The bit for the `user` type in the project. Only `pipeline.Join` and `pipeline.Leave` take it |
 | `FieldRequirement` | READ of every owner. One rejected owner falls back to the global READ of the field rows |
