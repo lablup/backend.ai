@@ -171,7 +171,8 @@ func noUpload(op errcode.Operation) error {
 }
 
 func locked(op errcode.Operation) error {
-	return uploadConflict(op, "upload_locked: another request holds the upload")
+	return errcode.NewSystem(UploadErrorDomain, op, errcode.Conflict).
+		WithMsg("upload_locked: another request holds the upload").Wrap(ErrUploadLocked)
 }
 
 func validUploadID(id string) bool {
@@ -582,8 +583,7 @@ func (u *Uploads) Append(id string, c Chunk) (offset int64, tooLarge bool, err e
 }
 
 // discard cuts the data file back to the size before an append. When that fails the file may hold
-// bytes that were not received, so the upload is ended: its info file is removed, or, when that
-// fails too, its data file is made unreadable to every replica.
+// bytes that were not received, so the upload is ended.
 func (u *Uploads) discard(f *os.File, id string, size int64) {
 	err := u.truncate(f, size)
 	if err == nil {
@@ -593,6 +593,12 @@ func (u *Uploads) discard(f *os.File, id string, size int64) {
 	}
 	slog.Error("storage proxy upload: the bytes of a failed append could not be removed, the upload is ended",
 		"vfolder", u.vfolder, "upload", id, "offset", size, "error", err)
+	u.end(f, id)
+}
+
+// end makes an upload whose data file cannot be trusted impossible to continue or publish: its
+// info file is removed, or, when that fails too, its data file is made unreadable to every replica.
+func (u *Uploads) end(f *os.File, id string) {
 	if err := u.unlink(u.dir, u.name(id, infoSuffix)); err != nil {
 		slog.Error("storage proxy upload: the info file of a damaged upload stays, the data file is made unreadable",
 			"vfolder", u.vfolder, "upload", id, "error", err)
@@ -625,12 +631,16 @@ func (u *Uploads) receive(f *os.File, body io.Reader, at, length int64) (end int
 }
 
 // publish moves the data file to the target of the upload. It replaces nothing unless the upload
-// says so, and on a failure the data file stays.
+// says so, and when the move fails the data file stays. When the sync fails, how much of the file
+// is on the volume is unknown, so the upload is ended.
 func (u *Uploads) publish(f *os.File, id string, info UploadInfo) error {
 	if err := u.setFile(f); err != nil {
 		return err
 	}
-	if err := f.Sync(); err != nil {
+	if err := u.sync(f); err != nil {
+		slog.Error("storage proxy upload: a complete file could not be synced, the upload is ended",
+			"vfolder", u.vfolder, "upload", id, "error", err)
+		u.end(f, id)
 		return fileError(errcode.Create, err)
 	}
 	dst, err := u.tree.locate(info.Path, errcode.Create)

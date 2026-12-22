@@ -144,7 +144,7 @@ func New(o Options) (*Handler, error) {
 func (h *Handler) Routes() http.Handler {
 	strict := gen.NewStrictHandlerWithOptions(h, []gen.StrictMiddlewareFunc{validate.New().Middleware()}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  problem.RequestError,
-		ResponseErrorHandlerFunc: problem.ResponseError,
+		ResponseErrorHandlerFunc: responseError,
 	})
 	mux := http.NewServeMux()
 	routes := gen.HandlerWithOptions(strict, gen.StdHTTPServerOptions{BaseRouter: mux, ErrorHandlerFunc: problem.RequestError})

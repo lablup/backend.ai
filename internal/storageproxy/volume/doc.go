@@ -22,7 +22,8 @@
 // name of a relative path that starts with the scope id, as the layout of main; a folder under
 // neither has no staging directory. The offset of an upload is its length only when the file is at
 // the target: Offset publishes an upload that has all its bytes first. A failure to write or sync an
-// append truncates to where it started, and an upload that cannot be truncated is ended.
+// append truncates to where it started, and an upload that cannot be truncated, or whose complete file
+// cannot be synced, is ended.
 //
 // A volume is a directory tree. Every path of a Backend is relative to the volume root and is
 // opened through os.Root, so no path escapes the root, and `.bai` is not a path of a vfolder.

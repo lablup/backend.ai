@@ -90,6 +90,17 @@ func (h *Handler) tus(next http.Handler) http.Handler {
 	})
 }
 
+// responseError writes the error a handler returned: 423 for a held upload, which a tus client
+// tries again at the same URL, where a 409 of HEAD would make it upload anew.
+func responseError(w http.ResponseWriter, r *http.Request, err error) {
+	if volume.IsUploadLocked(err) {
+		writeStatus(w, r, http.StatusLocked, errcode.NewSystem(volume.UploadErrorDomain, errcode.Update, errcode.Conflict).
+			WithMsg("upload_locked: another request holds the upload").Wrap(err))
+		return
+	}
+	problem.ResponseError(w, r, err)
+}
+
 // writeStatus writes err as a problem with a status no errcode kind has.
 func writeStatus(w http.ResponseWriter, r *http.Request, status int, err *errcode.Error) {
 	_, body := problem.Of(err)
