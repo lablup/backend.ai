@@ -254,10 +254,10 @@ func userCond(f resourcepolicy.UserFilter) search.Cond {
 		cs = append(cs, search.Eq(schema.UsersEmailVerified, *f.EmailVerified))
 	}
 	if f.ContainerUID != nil {
-		cs = append(cs, intCond(schema.UsersContainerUid, *f.ContainerUID))
+		cs = append(cs, search.IntNullable(schema.UsersContainerUid, *f.ContainerUID))
 	}
 	if f.ContainerMainGid != nil {
-		cs = append(cs, intCond(schema.UsersContainerMainGid, *f.ContainerMainGid))
+		cs = append(cs, search.IntNullable(schema.UsersContainerMainGid, *f.ContainerMainGid))
 	}
 	if f.TotpActivated != nil {
 		cs = append(cs, search.Eq(schema.UsersTotpActivated, *f.TotpActivated))

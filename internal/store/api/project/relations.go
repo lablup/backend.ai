@@ -198,10 +198,10 @@ func userConds(f project.UserFilter) []search.Cond {
 		cs = append(cs, search.TimeNullable(schema.UsersTotpActivatedAt, *f.TOTPActivatedAt))
 	}
 	if f.ContainerUID != nil {
-		cs = append(cs, nullableInt(schema.UsersContainerUid, *f.ContainerUID))
+		cs = append(cs, search.IntNullable(schema.UsersContainerUid, *f.ContainerUID))
 	}
 	if f.ContainerMainGid != nil {
-		cs = append(cs, nullableInt(schema.UsersContainerMainGid, *f.ContainerMainGid))
+		cs = append(cs, search.IntNullable(schema.UsersContainerMainGid, *f.ContainerMainGid))
 	}
 	if f.CreatedAt != nil {
 		cs = append(cs, search.Time(schema.UsersCreatedAt, *f.CreatedAt))
@@ -221,24 +221,4 @@ func registryConds(f project.RegistryFilter) []search.Cond {
 		cs = append(cs, search.Eq(schema.ProjectContainerRegistryRelationsIsDefault, *f.IsDefault))
 	}
 	return cs
-}
-
-// nullableInt is search.Int for a nullable column: a notEquals and a notIn match the NULL rows.
-func nullableInt(col schema.Col[int32], f query.IntFilter) search.Cond {
-	rest := f
-	rest.NotEquals, rest.NotIn = nil, nil
-	var cs []search.Cond
-	if !rest.IsEmpty() {
-		cs = append(cs, search.Int(col, rest))
-	}
-	if f.NotEquals != nil {
-		cs = append(cs, search.NotOrNull(col, search.Int(col, query.IntFilter{Equals: f.NotEquals})))
-	}
-	if f.NotIn != nil {
-		cs = append(cs, search.NotOrNull(col, search.Int(col, query.IntFilter{In: f.NotIn})))
-	}
-	if len(cs) == 0 {
-		return search.Int(col, f)
-	}
-	return search.And(cs...)
 }

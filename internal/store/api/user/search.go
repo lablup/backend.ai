@@ -88,10 +88,10 @@ func (s *Store) filterCondLimited(f user.Filter, lim relationLimits) search.Cond
 		cs = append(cs, search.TimeNullable(schema.UsersTotpActivatedAt, *f.TOTPActivatedAt))
 	}
 	if f.ContainerUID != nil {
-		cs = append(cs, nullableInt(schema.UsersContainerUid, *f.ContainerUID))
+		cs = append(cs, search.IntNullable(schema.UsersContainerUid, *f.ContainerUID))
 	}
 	if f.ContainerMainGid != nil {
-		cs = append(cs, nullableInt(schema.UsersContainerMainGid, *f.ContainerMainGid))
+		cs = append(cs, search.IntNullable(schema.UsersContainerMainGid, *f.ContainerMainGid))
 	}
 	if f.State != nil {
 		cs = append(cs, enumCond(schema.UsersState, f.State, false))

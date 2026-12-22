@@ -231,15 +231,15 @@ func sessionFilterCond(f session.Filter) search.Cond {
 		}
 	}
 	for _, n := range []struct {
-		col      schema.Col[int32]
-		f        *query.IntFilter
-		nullable bool
+		col  schema.Col[int32]
+		f    *query.IntFilter
+		cond func(schema.Col[int32], query.IntFilter) search.Cond
 	}{
-		{schema.SessionsTier, f.Tier, false}, {schema.SessionsPriority, f.Priority, false},
-		{schema.SessionsClusterSize, f.ClusterSize, false}, {schema.SessionsBatchTimeoutSec, f.BatchTimeoutSec, true},
+		{schema.SessionsTier, f.Tier, search.Int[int32]}, {schema.SessionsPriority, f.Priority, search.Int[int32]},
+		{schema.SessionsClusterSize, f.ClusterSize, search.Int[int32]}, {schema.SessionsBatchTimeoutSec, f.BatchTimeoutSec, search.IntNullable[int32]},
 	} {
 		if n.f != nil {
-			add(sessionIntCond(n.col, *n.f, n.nullable))
+			add(n.cond(n.col, *n.f))
 		}
 	}
 	if f.Labels != nil {
@@ -295,25 +295,6 @@ func sessionEnumCond[T ~string](col schema.Col[string], f *query.EnumFilter[T], 
 	}
 	if len(cs) == 0 {
 		return search.Or()
-	}
-	return search.And(cs...)
-}
-
-func sessionIntCond(col schema.Col[int32], f query.IntFilter, nullable bool) search.Cond {
-	if !nullable || (f.NotEquals == nil && f.NotIn == nil) {
-		return search.Int(col, f)
-	}
-	var cs []search.Cond
-	if f.NotEquals != nil {
-		cs = append(cs, sessionNot(col, search.Int(col, query.IntFilter{Equals: f.NotEquals}), true))
-		f.NotEquals = nil
-	}
-	if f.NotIn != nil {
-		cs = append(cs, sessionNot(col, search.Int(col, query.IntFilter{In: f.NotIn}), true))
-		f.NotIn = nil
-	}
-	if !f.IsEmpty() {
-		cs = append(cs, search.Int(col, f))
 	}
 	return search.And(cs...)
 }

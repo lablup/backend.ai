@@ -233,23 +233,3 @@ func plainUUIDConds(col schema.Col[uuid.UUID], f *query.UUIDFilter) []search.Con
 	}
 	return cs
 }
-
-// nullableInt is search.Int for a nullable column: a notEquals and a notIn match the NULL rows.
-func nullableInt(col schema.Col[int32], f query.IntFilter) search.Cond {
-	rest := f
-	rest.NotEquals, rest.NotIn = nil, nil
-	var cs []search.Cond
-	if !rest.IsEmpty() {
-		cs = append(cs, search.Int(col, rest))
-	}
-	if f.NotEquals != nil {
-		cs = append(cs, search.NotOrNull(col, search.Int(col, query.IntFilter{Equals: f.NotEquals})))
-	}
-	if f.NotIn != nil {
-		cs = append(cs, search.NotOrNull(col, search.Int(col, query.IntFilter{In: f.NotIn})))
-	}
-	if len(cs) == 0 {
-		return search.Int(col, f)
-	}
-	return search.And(cs...)
-}
