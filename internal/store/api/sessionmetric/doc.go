@@ -11,7 +11,8 @@
 //   - A user with no READ of sessions in a user, project or domain scope reads the sessions of
 //     the scope that lived between From and To, decided page by page from the newest until
 //     MaxSessions+1 are allowed. More than MaxScanned sessions to decide is refused. No readable
-//     session is a partial Grant with none, not a refusal. A deployment with no node in that
+//     session is a partial Grant with none, not a refusal, as for a scope that does not exist;
+//     a scope over MaxScanned is refused even then. A deployment with no node in that
 //     time takes the data source of the request, else the default one.
 //
 // The data source itself is read by the data source store (datasourcestore.Store.Connection).

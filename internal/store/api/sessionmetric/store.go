@@ -192,6 +192,8 @@ func (r partialRead) Candidates(ctx context.Context, tx pgx.Tx) ([]entity.Runtim
 		if len(got.ids) < size {
 			return allowed, nil
 		}
+		// Refused even for a user that reads none of the sessions: an answer that leaves out the
+		// sessions not decided must not be a success.
 		if scanned += len(got.ids); scanned > r.req.MaxScanned {
 			return nil, sessionmetric.Invalid(fmt.Sprintf(
 				"the scope has over %d sessions in the time of the query: query a shorter time or a smaller scope", r.req.MaxScanned))
@@ -252,7 +254,8 @@ func (r partialRead) page(ctx context.Context, tx pgx.Tx, from sessionCursor, si
 
 func (r partialRead) Read(ctx context.Context, tx pgx.Tx, readable pipeline.Readable) (sessionmetric.Grant, error) {
 	// No readable session is not a refusal, so a scope that does not exist is not told from one
-	// the user reads nothing of.
+	// the user reads nothing of. The exception is a scope with more than MaxScanned sessions to
+	// decide, which Candidates refuses.
 	grant := sessionmetric.Grant{Partial: true, Sessions: make([]entity.SessionID, len(readable.IDs))}
 	for i, rt := range readable.IDs {
 		id, err := entity.As[entity.SessionKind](rt)

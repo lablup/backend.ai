@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	datasourceentity "github.com/lablup/backend.ai/internal/domain/entity/datasource"
+	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
@@ -438,5 +439,38 @@ func TestSessionPagesCoverEveryState(t *testing.T) {
 				t.Fatalf("%s: %s is missing", scope.Kind, id.UUID())
 			}
 		}
+	}
+}
+
+// A deployment with a model_deployments row is owned: its scope is decided by the READ of the
+// model deployment of the same id, not by the READ of the deployment.
+func TestAuthorizeAnOwnedDeployment(t *testing.T) {
+	e := newEnv(t)
+	project := entity.NewID[entity.ProjectKind](e.project).Runtime()
+	id := uuid.Must(uuid.NewV7())
+	e.tx(func(tx pgx.Tx) error {
+		if _, err := tx.Exec(t.Context(), `SET LOCAL session_replication_role = replica`); err != nil {
+			return err
+		}
+		_, err := tx.Exec(t.Context(), `INSERT INTO model_deployments (id) VALUES ($1)`, id)
+		return err
+	})
+	e.provision(entity.NewID[entity.DeploymentKind](id).Runtime(), project)
+	e.provision(entity.NewID[modeldeployment.Kind](id).Runtime(), project)
+	req := sessionmetric.Request{Scope: sessionmetric.Scope{Kind: sessionmetric.ScopeDeployment, ID: id}}
+	reader := e.as(e.owner, rbac.User)
+	grant := func(entityType entity.Type) {
+		role := e.scan(`INSERT INTO roles (name, source, state, scope_type, scope_id) VALUES (gen_random_uuid()::text, 'custom', 'ready', 'project', $1) RETURNING id`, e.project)
+		e.scan(`INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true) RETURNING role_id`, role, string(entityType), int16(rbac.PermissionRead))
+		e.scan(`INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2) RETURNING role_id`, e.owner, role)
+	}
+
+	grant(entity.DeploymentKind{}.Type())
+	_, err := e.authorize(reader, req)
+	wantKind(t, err, errcode.Forbidden)
+
+	grant(modeldeployment.Kind{}.Type())
+	if got, err := e.authorize(reader, req); err != nil || got.DataSource.UUID() != e.source {
+		t.Fatalf("got = %+v, %v", got, err)
 	}
 }
