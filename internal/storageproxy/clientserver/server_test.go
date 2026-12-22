@@ -349,7 +349,7 @@ func TestNameThatIsNotUTF8(t *testing.T) {
 	}
 }
 
-// A body that does not arrive ends the request at the read timeout.
+// A body that does not arrive ends at the read timeout, whatever answers the request.
 func TestSlowBody(t *testing.T) {
 	if testing.Short() {
 		t.Skip("waits for a deadline")
@@ -360,18 +360,30 @@ func TestSlowBody(t *testing.T) {
 	}
 	srv := httptest.NewServer(h.Routes())
 	t.Cleanup(srv.Close)
-	body, send := io.Pipe()
-	t.Cleanup(func() { _ = send.Close() })
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL+"/v1/files/mkdir", body)
-	if err != nil {
-		t.Fatal(err)
+	for _, c := range []struct {
+		method, path string
+		want         int
+	}{
+		{http.MethodPost, "/v1/files/mkdir", http.StatusBadRequest},
+		{http.MethodPost, "/nope", http.StatusBadRequest},
+		{http.MethodOptions, "/v1/files", http.StatusNoContent},
+	} {
+		t.Run(c.method+" "+c.path, func(t *testing.T) {
+			body, send := io.Pipe()
+			t.Cleanup(func() { _ = send.Close() })
+			req, err := http.NewRequestWithContext(t.Context(), c.method, srv.URL+c.path, body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.ContentLength = 100
+			req.Header.Set("Access-Control-Request-Method", http.MethodPost)
+			client := &http.Client{Timeout: 10 * time.Second}
+			resp, err := client.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = resp.Body.Close() }()
+			expect(t, "a body that does not arrive", resp.StatusCode, c.want)
+		})
 	}
-	req.ContentLength = 100
-	client := &http.Client{Timeout: 10 * time.Second}
-	resp, err := client.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	expect(t, "a body that does not arrive", resp.StatusCode, http.StatusBadRequest)
 }

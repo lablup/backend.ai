@@ -1,6 +1,8 @@
 package volume
 
 import (
+	"os"
+
 	"golang.org/x/sys/unix"
 
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -13,6 +15,24 @@ func (t *Tree) OnStep(f func(depth, open int)) { t.onStep = f }
 // nothing.
 func (t *Tree) WithoutExclusiveRename() {
 	t.exclusive = func(entryRef, entryRef) error { return unix.EINVAL }
+}
+
+// FailUnlinkSource makes the unlink of the old name of a rename by a link return err, after
+// removing the name when removed.
+func (t *Tree) FailUnlinkSource(err error, removed bool) {
+	t.unlinkSource = func(dir *os.File, name string) error {
+		if removed {
+			if uerr := unlinkAt(dir, name); uerr != nil {
+				return uerr
+			}
+		}
+		return err
+	}
+}
+
+// FailStatSource makes the check of the old name after a failed unlink return err.
+func (t *Tree) FailStatSource(err error) {
+	t.statSource = func(*os.File, string) (unix.Stat_t, error) { return unix.Stat_t{}, err }
 }
 
 // FileError is fileError.

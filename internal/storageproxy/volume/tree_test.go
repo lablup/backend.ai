@@ -103,8 +103,9 @@ func TestDeleteStopsWithTheContext(t *testing.T) {
 			ctx.stopped = true
 		}
 	})
-	if err := tree.Delete(ctx, "top", true); err == nil {
-		t.Fatal("a cancelled deletion ended without an error")
+	// A cancellation is no error of the server.
+	if err := tree.Delete(ctx, "top", true); err == nil || !strings.Contains(err.Error(), "storage-proxy-file_purge_conflict") {
+		t.Fatalf("a cancelled deletion: %v", err)
 	}
 	// Nothing is renamed: what is left is under the names it had.
 	err := filepath.WalkDir(folder, func(p string, d os.DirEntry, err error) error {
@@ -199,6 +200,47 @@ func TestRenameWithoutTheExclusiveFlag(t *testing.T) {
 	}
 	if data, err := os.ReadFile(filepath.Join(folder, "g", "a")); err != nil || string(data) != "a" {
 		t.Errorf("g/a = %q %v", data, err)
+	}
+}
+
+func TestRenameByLinkWhenTheUnlinkFails(t *testing.T) {
+	cases := map[string]struct {
+		// unlink is what the unlink of the old name returns, removed whether it removed it.
+		unlink  error
+		removed bool
+		stat    error
+		fails   bool
+		want    []string
+	}{
+		"the old name is gone already":   {unlink: unix.ENOENT, removed: true, want: []string{"b"}},
+		"the old name is still there":    {unlink: unix.EIO, fails: true, want: []string{"a"}},
+		"the old name was removed":       {unlink: unix.EIO, removed: true, fails: true, want: []string{"b"}},
+		"the old name cannot be checked": {unlink: unix.EIO, stat: unix.EIO, fails: true, want: []string{"a", "b"}},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			tree, folder := newTree(t, 0)
+			tree.WithoutExclusiveRename()
+			tree.FailUnlinkSource(c.unlink, c.removed)
+			if c.stat != nil {
+				tree.FailStatSource(c.stat)
+			}
+			if err := os.WriteFile(filepath.Join(folder, "a"), []byte("data"), 0o664); err != nil {
+				t.Fatal(err)
+			}
+			if err := tree.Rename("a", "b"); (err != nil) != c.fails {
+				t.Errorf("error = %v", err)
+			}
+			got := names(t, folder)
+			if !slices.Equal(got, c.want) {
+				t.Fatalf("entries = %v, want %v", got, c.want)
+			}
+			for _, n := range got {
+				if data, err := os.ReadFile(filepath.Join(folder, n)); err != nil || string(data) != "data" {
+					t.Errorf("%s = %q %v", n, data, err)
+				}
+			}
+		})
 	}
 }
 
