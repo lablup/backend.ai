@@ -44,6 +44,9 @@ const (
 	resultString = "string"
 )
 
+// errorTypeTimeout is the errorType of a query over the time limit of the store.
+const errorTypeTimeout = "timeout"
+
 // Options are the settings of every data source of the kind.
 type Options struct {
 	// Timeout limits one call. Zero means DefaultTimeout.
@@ -187,6 +190,50 @@ func (p *source) Range(ctx context.Context, expr string, r metric.TimeRange) (me
 	return p.call(ctx, "/api/v1/query_range", form)
 }
 
+// Query runs q. The conditions of q go in `extra_filters[]` too, one selector with every
+// condition (a store ORs several), which VictoriaMetrics applies and Prometheus ignores.
+func (p *source) Query(ctx context.Context, q metric.Query) (metric.Result, error) {
+	path, form := "/api/v1/query", url.Values{"query": {q.Expr}, "time": {unixTime(q.At)}}
+	if r := q.Range; r != nil {
+		path, form = "/api/v1/query_range", url.Values{"query": {q.Expr}, "start": {unixTime(r.Start)}, "end": {unixTime(r.End)}, "step": {r.Step}}
+	}
+	if len(q.Conditions) > 0 {
+		form.Set("extra_filters[]", selector(q.Conditions))
+	}
+	if q.Timeout > 0 {
+		form.Set("timeout", strconv.FormatInt(q.Timeout.Milliseconds(), 10)+"ms")
+	}
+	limit := p.max
+	if q.MaxResponseBytes > 0 && q.MaxResponseBytes < limit {
+		limit = q.MaxResponseBytes
+	}
+	got, failed := p.send(ctx, path, form, limit)
+	switch {
+	case failed != nil:
+		return metric.Result{}, metric.Failed(failed)
+	case got.tooLarge:
+		return metric.Result{}, metric.Refused("the answer of the query is too large", nil)
+	case got.refused():
+		return metric.Result{}, metric.Refused("the metric store refused the query", errors.New(got.answer.Error))
+	case got.status != http.StatusOK:
+		return metric.Result{}, metric.Failed(fmt.Errorf("the metric store answered %d: %s", got.status, got.answer.Error))
+	}
+	res, err := got.result()
+	if err != nil {
+		return metric.Result{}, metric.Failed(err)
+	}
+	return res, nil
+}
+
+// selector is the series selector of the conditions.
+func selector(conditions []metric.Condition) string {
+	parts := make([]string, len(conditions))
+	for i, c := range conditions {
+		parts[i] = c.Label + string(c.Operator) + strconv.Quote(c.Value)
+	}
+	return "{" + strings.Join(parts, ",") + "}"
+}
+
 func unixTime(t time.Time) string {
 	return strconv.FormatFloat(float64(t.Unix())+float64(t.Nanosecond())/float64(time.Second), 'f', 3, 64)
 }
@@ -202,11 +249,47 @@ type answer struct {
 	} `json:"data"`
 }
 
-func (p *source) call(ctx context.Context, path string, form url.Values) (metric.Result, error) {
+// response is what the store answered to one request.
+type response struct {
+	status    int
+	line      string
+	answer    answer
+	decodeErr error
+	tooLarge  bool
+}
+
+// refused reports that the store does not run the query as it is: a query it cannot read or
+// evaluate, one over its limits (its timeout included) and one too large to take.
+func (r response) refused() bool {
+	switch r.status {
+	case http.StatusBadRequest, http.StatusUnprocessableEntity, http.StatusRequestEntityTooLarge, http.StatusRequestURITooLong:
+		return true
+	}
+	return r.answer.ErrorType == errorTypeTimeout
+}
+
+// result reads the series of an answer of status 200.
+func (r response) result() (metric.Result, error) {
+	switch {
+	case r.decodeErr != nil:
+		return metric.Result{}, fmt.Errorf("the answer is not JSON: %w", r.decodeErr)
+	case r.answer.Status != "success":
+		return metric.Result{}, fmt.Errorf("%s: %s", r.answer.ErrorType, r.answer.Error)
+	}
+	series, err := readSeries(r.answer.Data.ResultType, r.answer.Data.Result)
+	if err != nil {
+		return metric.Result{}, err
+	}
+	return metric.Result{Status: r.answer.Status, ResultType: r.answer.Data.ResultType, Result: series}, nil
+}
+
+// send posts form to path and reads an answer of up to limit bytes. Its error is that of a
+// request that got no readable answer.
+func (p *source) send(ctx context.Context, path string, form url.Values, limit int64) (response, *sendError) {
 	target := p.base.JoinPath(path)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target.String(), strings.NewReader(form.Encode()))
 	if err != nil {
-		return metric.Result{}, metricpreset.StoreDown("the metric store request cannot be made", err)
+		return response{}, &sendError{msg: "the metric store request cannot be made", err: err}
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	if p.secret != (Secret{}) {
@@ -214,36 +297,61 @@ func (p *source) call(ctx context.Context, path string, form url.Values) (metric
 	}
 	resp, err := p.client.Do(req)
 	if err != nil {
-		return metric.Result{}, metricpreset.StoreDown("the metric store did not answer", err)
+		return response{}, &sendError{msg: "the metric store did not answer", err: err}
 	}
 	defer func() { _ = resp.Body.Close() }()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, p.max+1))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
-		return metric.Result{}, metricpreset.Upstream("the metric store answer cannot be read", err)
+		return response{}, &sendError{msg: "the metric store answer cannot be read", err: err, answered: true}
 	}
-	if int64(len(body)) > p.max {
-		return metric.Result{}, metricpreset.Upstream("the metric store answer is too large", nil)
+	out := response{status: resp.StatusCode, line: resp.Status}
+	if int64(len(body)) > limit {
+		out.tooLarge = true
+		return out, nil
 	}
-	var a answer
-	decodeErr := json.Unmarshal(body, &a)
+	out.decodeErr = json.Unmarshal(body, &out.answer)
+	return out, nil
+}
+
+// sendError is the failure of a request with no readable answer. answered says the store
+// started to answer.
+type sendError struct {
+	msg      string
+	err      error
+	answered bool
+}
+
+func (e *sendError) Error() string { return e.msg + ": " + e.err.Error() }
+
+// call runs one query and answers in the errors of domain/metricpreset.
+func (p *source) call(ctx context.Context, path string, form url.Values) (metric.Result, error) {
+	got, failed := p.send(ctx, path, form, p.max)
 	switch {
-	case resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusUnprocessableEntity:
-		return metric.Result{}, metricpreset.QueryRefused("the metric store refused the query: " + a.Error)
-	case resp.StatusCode != http.StatusOK:
-		if resp.StatusCode >= http.StatusInternalServerError && resp.StatusCode != http.StatusServiceUnavailable {
-			return metric.Result{}, metricpreset.StoreDown("the metric store answered "+resp.Status, nil)
-		}
-		return metric.Result{}, metricpreset.Upstream("the metric store answered "+resp.Status, nil)
-	case decodeErr != nil:
-		return metric.Result{}, metricpreset.Upstream("the metric store answer is not JSON", decodeErr)
-	case a.Status != "success":
-		return metric.Result{}, metricpreset.Upstream("the metric store failed: "+a.ErrorType+": "+a.Error, nil)
+	case failed != nil && failed.answered:
+		return metric.Result{}, metricpreset.Upstream(failed.msg, failed.err)
+	case failed != nil:
+		return metric.Result{}, metricpreset.StoreDown(failed.msg, failed.err)
 	}
-	series, err := readSeries(a.Data.ResultType, a.Data.Result)
+	switch {
+	case got.tooLarge:
+		return metric.Result{}, metricpreset.Upstream("the metric store answer is too large", nil)
+	case got.status == http.StatusBadRequest || got.status == http.StatusUnprocessableEntity:
+		return metric.Result{}, metricpreset.QueryRefused("the metric store refused the query: " + got.answer.Error)
+	case got.status != http.StatusOK:
+		if got.status >= http.StatusInternalServerError && got.status != http.StatusServiceUnavailable {
+			return metric.Result{}, metricpreset.StoreDown("the metric store answered "+got.line, nil)
+		}
+		return metric.Result{}, metricpreset.Upstream("the metric store answered "+got.line, nil)
+	case got.decodeErr != nil:
+		return metric.Result{}, metricpreset.Upstream("the metric store answer is not JSON", got.decodeErr)
+	case got.answer.Status != "success":
+		return metric.Result{}, metricpreset.Upstream("the metric store failed: "+got.answer.ErrorType+": "+got.answer.Error, nil)
+	}
+	series, err := readSeries(got.answer.Data.ResultType, got.answer.Data.Result)
 	if err != nil {
 		return metric.Result{}, metricpreset.Upstream("the metric store answer cannot be read", err)
 	}
-	return metric.Result{Status: a.Status, ResultType: a.Data.ResultType, Result: series}, nil
+	return metric.Result{Status: got.answer.Status, ResultType: got.answer.Data.ResultType, Result: series}, nil
 }
 
 // pair is a point of the answer: `[unix time, "value"]`.

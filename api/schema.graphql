@@ -25227,6 +25227,140 @@ input SessionIdleCheckTargetInput {
 }
 
 """
+Added in 27.01.0. A label of a series.
+"""
+type SessionMetricLabel {
+  """
+  Name of the label.
+  """
+  key: String!
+  """
+  Value of the label.
+  """
+  value: String!
+}
+
+"""
+Added in 27.01.0. A PromQL query of session metrics. With `timeRange` it is a range query, and without it a query at `time`, or now.
+"""
+input SessionMetricQueryInput {
+  """
+  The PromQL query.
+  """
+  query: String!
+  """
+  The time of a query at one time.
+  """
+  time: DateTime = null
+  """
+  The time range.
+  """
+  timeRange: SessionMetricTimeRangeInput = null
+  """
+  The data source to query. The default one when left out. A session, deployment or agent scope takes only the one its nodes send to.
+  """
+  dataSourceId: UUID = null
+}
+
+"""
+Added in 27.01.0. The result of a query.
+"""
+type SessionMetricResult {
+  """
+  Status of the query.
+  """
+  status: String!
+  """
+  Type of the result.
+  """
+  resultType: String!
+  """
+  The series.
+  """
+  result: [SessionMetricSeries!]!
+}
+
+"""
+Added in 27.01.0. The scope a query reads. Set exactly one field: the id of the session, deployment, user, project, domain, agent or resource group.
+"""
+input SessionMetricScope @oneOf {
+  """
+  UUID of a session. A kernel is a field of the session: filter by `backendai_kernel_id`.
+  """
+  sessionId: UUID = null
+  """
+  UUID of a deployment.
+  """
+  deploymentId: UUID = null
+  """
+  UUID of a user.
+  """
+  userId: UUID = null
+  """
+  UUID of a project.
+  """
+  projectId: UUID = null
+  """
+  UUID of a domain.
+  """
+  domainId: UUID = null
+  """
+  UUID of a agent.
+  """
+  agentId: UUID = null
+  """
+  UUID of a resource group.
+  """
+  resourceGroupId: UUID = null
+}
+
+"""
+Added in 27.01.0. One series of a result.
+"""
+type SessionMetricSeries {
+  """
+  The labels of the series.
+  """
+  metric: [SessionMetricLabel!]!
+  """
+  The points of the series.
+  """
+  values: [SessionMetricValue!]!
+}
+
+"""
+Added in 27.01.0. The time range of a range query.
+"""
+input SessionMetricTimeRangeInput {
+  """
+  Start of the range.
+  """
+  start: DateTime!
+  """
+  End of the range.
+  """
+  end: DateTime!
+  """
+  Resolution of the query, in the Prometheus duration format, such as `60s`.
+  """
+  step: String!
+}
+
+"""
+Added in 27.01.0. One point of a series.
+"""
+type SessionMetricValue {
+  """
+  Unix time of the point.
+  """
+  timestamp: Float!
+  """
+  The value, as text to keep the precision.
+  """
+  value: String!
+}
+
+"""
 Added in 27.01.0. The network of a session: `VOLATILE` (made for the session), `PERSISTENT` (a `Network` of a project) or `HOST`.
 """
 enum SessionNetworkType {
@@ -33916,6 +34050,17 @@ extend type Query {
   Added in 27.01.0. Search session groups in a scope (the caller needs the read permission of the scope). A group a replica group owns is left out. With no `limit` the page has 10 session groups.
   """
   scopedSessionGroups(scope: SessionGroupScope!, filter: ScopedSessionGroupFilter = null, orderBy: [SessionGroupOrderBy!] = null, limit: Int = null, offset: Int = null): SessionGroupPage!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Query session metrics with PromQL in one scope. The server adds the labels of the scope to every series selector. A session or a deployment needs its read permission. A user, project or domain reads the sessions of the scope the caller may read. A user, project or domain none of whose sessions the caller may read reads no series. An agent or a resource group is for a superadmin and a monitor.
+  """
+  scopedSessionMetric(scope: SessionMetricScope!, input: SessionMetricQueryInput!): SessionMetricResult!
+  """
+  Added in 27.01.0. Query session metrics with PromQL over the whole system (a superadmin or a monitor).
+  """
+  adminSessionMetric(input: SessionMetricQueryInput!): SessionMetricResult!
 }
 
 extend type Query {

@@ -181,6 +181,7 @@ func newSlots() []slot {
 		&runtimeVariantSlot{},
 		&schedulingProfileSlot{},
 		&sessionGroupSlot{},
+		&sessionMetricSlot{},
 		&sessionProfileSlot{},
 		&sessionSlot{},
 		&sessionTemplateSlot{},

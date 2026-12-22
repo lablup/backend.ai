@@ -1,0 +1,302 @@
+components:
+  schemas:
+    ScopedSessionMetricQueryInput:
+      description: A PromQL query of session metrics over one scope.
+      properties:
+        data_source_id:
+          description: The data source to query. The default one when left out. A session, deployment or agent scope takes only the one its nodes send to.
+          format: uuid
+          type: string
+        query:
+          description: The PromQL query.
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1
+        scope:
+          $ref: '#/components/schemas/SessionMetricScope'
+          x-go-type: '*SessionMetricScope'
+          x-oapi-codegen-extra-tags:
+            validate: required
+        time:
+          description: The time of a query at one time.
+          format: date-time
+          type: string
+        time_range:
+          $ref: '#/components/schemas/SessionMetricTimeRangeInput'
+      required:
+      - scope
+      - query
+      type: object
+    SessionMetricLabel:
+      description: A label of a series.
+      properties:
+        key:
+          description: Name of the label.
+          type: string
+        value:
+          description: Value of the label.
+          type: string
+      required:
+      - key
+      - value
+      type: object
+    SessionMetricQueryInput:
+      description: A PromQL query of session metrics. With `time_range` it is a range query, and without it a query at `time`, or now.
+      properties:
+        data_source_id:
+          description: The data source to query. The default one when left out.
+          format: uuid
+          type: string
+        query:
+          description: The PromQL query.
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1
+        time:
+          description: The time of a query at one time.
+          format: date-time
+          type: string
+        time_range:
+          $ref: '#/components/schemas/SessionMetricTimeRangeInput'
+      required:
+      - query
+      type: object
+    SessionMetricResult:
+      description: The result of a query.
+      properties:
+        result:
+          description: The series.
+          items:
+            $ref: '#/components/schemas/SessionMetricSeries'
+          type: array
+        result_type:
+          description: Type of the result.
+          type: string
+        status:
+          description: Status of the query.
+          type: string
+      required:
+      - status
+      - result_type
+      - result
+      type: object
+    SessionMetricScope:
+      description: "The scope a query reads. Set exactly one field: the id of the session, deployment, user, project, domain, agent or resource group."
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        agent_id:
+          description: "UUID of a agent."
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=SessionId DeploymentId UserId ProjectId DomainId ResourceGroupId,excluded_with=SessionId DeploymentId UserId ProjectId DomainId ResourceGroupId
+        deployment_id:
+          description: "UUID of a deployment."
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=SessionId UserId ProjectId DomainId AgentId ResourceGroupId,excluded_with=SessionId UserId ProjectId DomainId AgentId ResourceGroupId
+        domain_id:
+          description: "UUID of a domain."
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=SessionId DeploymentId UserId ProjectId AgentId ResourceGroupId,excluded_with=SessionId DeploymentId UserId ProjectId AgentId ResourceGroupId
+        project_id:
+          description: "UUID of a project."
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=SessionId DeploymentId UserId DomainId AgentId ResourceGroupId,excluded_with=SessionId DeploymentId UserId DomainId AgentId ResourceGroupId
+        resource_group_id:
+          description: "UUID of a resource group."
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=SessionId DeploymentId UserId ProjectId DomainId AgentId,excluded_with=SessionId DeploymentId UserId ProjectId DomainId AgentId
+        session_id:
+          description: "UUID of a session. A kernel is a field of the session: filter by `backendai_kernel_id`."
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=DeploymentId UserId ProjectId DomainId AgentId ResourceGroupId,excluded_with=DeploymentId UserId ProjectId DomainId AgentId ResourceGroupId
+        user_id:
+          description: "UUID of a user."
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=SessionId DeploymentId ProjectId DomainId AgentId ResourceGroupId,excluded_with=SessionId DeploymentId ProjectId DomainId AgentId ResourceGroupId
+      type: object
+    SessionMetricSeries:
+      description: One series of a result.
+      properties:
+        metric:
+          description: The labels of the series.
+          items:
+            $ref: '#/components/schemas/SessionMetricLabel'
+          type: array
+        values:
+          description: The points of the series.
+          items:
+            $ref: '#/components/schemas/SessionMetricValue'
+          type: array
+      required:
+      - metric
+      - values
+      type: object
+    SessionMetricTimeRangeInput:
+      description: The time range of a range query.
+      properties:
+        end:
+          description: End of the range.
+          format: date-time
+          type: string
+        start:
+          description: Start of the range.
+          format: date-time
+          type: string
+        step:
+          description: Resolution of the query, in the Prometheus duration format, such as `60s`.
+          maxLength: 32
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=32
+      required:
+      - start
+      - end
+      - step
+      type: object
+    SessionMetricValue:
+      description: One point of a series.
+      properties:
+        timestamp:
+          description: Unix time of the point.
+          format: double
+          type: number
+        value:
+          description: The value, as text to keep the precision.
+          type: string
+      required:
+      - timestamp
+      - value
+      type: object
+info:
+  title: Backend.AI session metrics
+  version: 27.01.0
+openapi: 3.0.3
+paths:
+  /v2/session-metrics/query:
+    post:
+      operationId: adminQuerySessionMetric
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/SessionMetricQueryInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/SessionMetricResult'
+          description: The result.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the query is refused or over a limit, or the scope spans several data sources.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the session metrics of the scope.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such data source.
+        '429':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Too many queries of the caller are running.
+        '502':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The metric store failed.
+        '503':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No metric data source is usable.
+      summary: Query session metrics with PromQL over the whole system (a superadmin or a monitor).
+      tags:
+      - session-metrics
+  /v2/session-metrics/scoped/query:
+    post:
+      operationId: scopedQuerySessionMetric
+      requestBody:
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/ScopedSessionMetricQueryInput'
+        required: true
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/SessionMetricResult'
+          description: The result.
+        '400':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the query is refused or over a limit, or the scope spans several data sources.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the session metrics of the scope.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such data source.
+        '429':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Too many queries of the caller are running.
+        '502':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The metric store failed.
+        '503':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No metric data source is usable.
+      description: A user, project or domain none of whose sessions the caller may read reads no series.
+      summary: Query session metrics with PromQL in one scope. The server adds the labels of the scope to every series selector.
+      tags:
+      - session-metrics

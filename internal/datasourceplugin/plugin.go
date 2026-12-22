@@ -59,6 +59,8 @@ type MetricSource interface {
 	Instant(ctx context.Context, expr string, at time.Time) (metric.Result, error)
 	// Range runs the PromQL query over a range.
 	Range(ctx context.Context, expr string, r metric.TimeRange) (metric.Result, error)
+	// Query runs q under its limits. Its errors are those of domain/metric.
+	Query(ctx context.Context, q metric.Query) (metric.Result, error)
 }
 
 // Spec is what core reads of an entity extension: the Provider.

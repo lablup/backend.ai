@@ -1,0 +1,21 @@
+// Package sessionmetricstore is the store of a PromQL query of session metrics (BEP-1097) that the
+// API server uses. It reads only: it decides the permission of a query and finds the data source
+// the query runs on. A read records no audit entry.
+//
+//   - Authorize decides the READ of sessions the scope of the request needs
+//     (internal/domain/sessionmetric) and resolves the data source in the transaction of the
+//     decision. A session, deployment or agent scope takes the data source its nodes are linked
+//     to, the default one for a node with none, and refuses two or more. The nodes of a session
+//     and a deployment are those of every kernel they had, terminated ones included; a deployment
+//     counts the kernels that ran between Request.From and Request.To.
+//   - A user with no READ of sessions in a user, project or domain scope reads the sessions of
+//     the scope that lived between From and To, decided page by page from the newest until
+//     MaxSessions+1 are allowed. More than MaxScanned sessions to decide is refused. No readable
+//     session is a partial Grant with none, not a refusal, as for a scope that does not exist;
+//     a scope over MaxScanned is refused even then. A deployment with no node in that
+//     time takes the data source of the request, else the default one.
+//
+// The data source itself is read by the data source store (datasourcestore.Store.Connection).
+//
+// It imports internal/domain, internal/store/common and internal/store/api.
+package sessionmetricstore
