@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -142,7 +143,13 @@ func openStaging(s TreeSpec) (*os.File, error) {
 	if !ok {
 		return nil, nil
 	}
-	vol, err := os.Open(s.VolumeRoot)
+	return openStagingDir(s.VolumeRoot, scope)
+}
+
+// openStagingDir opens the staging directory of the quota scope directory scope of the volume at
+// root, without following a link, or returns nil when there is none.
+func openStagingDir(root, scope string) (*os.File, error) {
+	vol, err := os.Open(root)
 	if err != nil {
 		return nil, fileError(errcode.Read, err)
 	}
@@ -415,12 +422,21 @@ func (u *Uploads) writeInfo(id string, info UploadInfo) error {
 	return nil
 }
 
-// remove deletes the files of an upload, the info file first. It stops at the first that stays: a
-// data file removed from under its info file would make the upload complete.
+// remove deletes the files of an upload.
 func (u *Uploads) remove(id string) error {
-	for _, name := range []string{u.name(id, infoSuffix), TempPrefix + u.name(id, infoSuffix), u.name(id, dataSuffix)} {
-		if err := u.unlink(u.dir, name); err != nil && !isNotExist(err) {
-			return fileError(errcode.Purge, err)
+	if err := removeUploadFiles(u.dir, u.vfolder+"."+id, u.unlink); err != nil {
+		return fileError(errcode.Purge, err)
+	}
+	return nil
+}
+
+// removeUploadFiles deletes the files of the upload `<vfolder id>.<upload id>` of a staging
+// directory, the info file first. It stops at the first that stays: a data file removed from under
+// its info file would make the upload complete.
+func removeUploadFiles(dir *os.File, upload string, unlink func(dir *os.File, name string) error) error {
+	for _, name := range []string{upload + infoSuffix, TempPrefix + upload + infoSuffix, upload + dataSuffix} {
+		if err := unlink(dir, name); err != nil && !isNotExist(err) {
+			return err
 		}
 	}
 	return nil
@@ -469,12 +485,25 @@ func (u *Uploads) hold(id string, op errcode.Operation) (heldUpload, error) {
 
 // lockData opens and locks the data file, or returns nil when there is none.
 func (u *Uploads) lockData(name string, op errcode.Operation) (*os.File, error) {
-	f, err := openAt(u.dir, name, openFlags{open: unix.O_RDWR})
+	f, busy, err := lockFile(u.dir, name)
+	switch {
+	case err != nil:
+		return nil, fileError(op, err)
+	case busy:
+		return nil, locked(op)
+	}
+	return f, nil
+}
+
+// lockFile opens the file name of dir and takes its fcntl write lock without waiting. busy reports
+// that another process holds it. The file is nil when there is none. Close the file.
+func lockFile(dir *os.File, name string) (file *os.File, busy bool, err error) {
+	f, err := openAt(dir, name, openFlags{open: unix.O_RDWR})
 	if err != nil {
 		if isNotExist(err) {
-			return nil, nil
+			return nil, false, nil
 		}
-		return nil, fileError(op, err)
+		return nil, false, err
 	}
 	keep := false
 	defer func() {
@@ -485,26 +514,26 @@ func (u *Uploads) lockData(name string, op errcode.Operation) (*os.File, error) 
 	lock := unix.Flock_t{Type: unix.F_WRLCK, Whence: io.SeekStart}
 	if err := unix.FcntlFlock(f.Fd(), unix.F_SETLK, &lock); err != nil {
 		if isWouldBlock(err) || isPermission(err) {
-			return nil, locked(op)
+			return nil, true, nil
 		}
-		return nil, fileError(op, err)
+		return nil, false, err
 	}
 	// The holder before may have published or removed the file this handle was opened from.
 	var opened unix.Stat_t
 	if err := unix.Fstat(int(f.Fd()), &opened); err != nil {
-		return nil, fileError(op, err)
+		return nil, false, err
 	}
-	named, err := statAt(u.dir, name)
+	named, err := statAt(dir, name)
 	switch {
 	case isNotExist(err):
-		return nil, nil
+		return nil, false, nil
 	case err != nil:
-		return nil, fileError(op, err)
+		return nil, false, err
 	case named.Ino != opened.Ino || named.Dev != opened.Dev:
-		return nil, nil
+		return nil, false, nil
 	}
 	keep = true
-	return f, nil
+	return f, false, nil
 }
 
 // Terminate ends an upload. The file of a complete one stays.
@@ -654,6 +683,10 @@ func (u *Uploads) publish(f *os.File, id string, info UploadInfo) error {
 	}
 	// The file is in place; a failure to sync its directory does not undo that.
 	_ = dst.dir.Sync()
+	// The info file of a complete upload is kept for the retention period from now (SweepUploads).
+	// When this fails it counts from the creation.
+	now := unix.NsecToTimespec(time.Now().UnixNano())
+	_ = unix.UtimesNanoAt(int(u.dir.Fd()), u.name(id, infoSuffix), []unix.Timespec{now, now}, unix.AT_SYMLINK_NOFOLLOW)
 	return nil
 }
 

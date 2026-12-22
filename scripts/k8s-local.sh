@@ -308,7 +308,7 @@ proxy_up() {
     "client_listen_addr": "127.0.0.1:$proxy_client_port", "file_token_key_file": "$proxy_dir/file-token-keys.json",
     "allowed_origins": ["$proxy_origin"]
   },
-  "worker": {"data_gid": $data_gid, "key_set_file": "$proxy_dir/worker-keys.json", "scan_interval": "200ms"}
+  "worker": {"data_gid": $data_gid, "key_set_file": "$proxy_dir/worker-keys.json", "scan_interval": "200ms", "upload_retention": "24h"}
 }
 EOF
 	)
