@@ -76,7 +76,7 @@ components:
           description: The model definition. It is merged over the runtime variant's default, the preset's and the model folder's `model-definition.yaml`.
         model_mount_config:
           $ref: '#/components/schemas/ModelMountConfigInput'
-          description: The model folder and where it is mounted. A request with a runtime variant needs one.
+          description: The model folder and where it is mounted. A request with a preset, a runtime variant, a model definition or preset values needs one.
         mounts:
           description: The extra folders to mount.
           items:
@@ -10332,7 +10332,7 @@ components:
         - unlimited
       type: string
     Deployment:
-      description: A model service. It has a target revision, a number of replicas, a deployment strategy and an access setting, and the worker brings its replica groups to them.
+      description: A long-running service that may name no model. It has a target revision, a number of replicas, a deployment strategy and an access setting, and the worker brings its replica groups to them.
       properties:
         agent_selection_policy:
           $ref: '#/components/schemas/AgentSelectionPolicy'
@@ -10886,28 +10886,34 @@ components:
       description: How the replicas of a revision are checked. The times are seconds.
       properties:
         expected_status_code:
+          default: 200
           description: Status code of a healthy response, 101 to 599. Default 200.
           maximum: 599
           minimum: 101
           type: integer
         initial_delay:
+          default: 60
           description: Seconds a new replica may take to pass its first check, 0 or more. Default 60.
           format: double
           minimum: 0
           type: number
         interval:
+          default: 10
           description: Seconds between checks, more than 0. Default 10.
           format: double
           type: number
         max_retries:
+          default: 10
           description: Consecutive failures before a replica is unhealthy, 1 or more. Default 10.
           minimum: 1
           type: integer
         max_wait_time:
+          default: 15
           description: Seconds to wait for the response of a check, more than 0. Default 15.
           format: double
           type: number
         path:
+          default: /health
           description: Path the check calls, 1 to 1024 characters. Default `/health`.
           maxLength: 1024
           minLength: 1
@@ -14169,7 +14175,7 @@ components:
           description: The model definition. It is merged over the runtime variant's default, the preset's and the model folder's `model-definition.yaml`.
         model_mount_config:
           $ref: '#/components/schemas/ModelMountConfigInput'
-          description: The model folder and where it is mounted. A request with a runtime variant needs one.
+          description: The model folder and where it is mounted. A request with a preset, a runtime variant, a model definition or preset values needs one.
         mounts:
           description: The extra folders to mount.
           items:

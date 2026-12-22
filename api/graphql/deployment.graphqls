@@ -58,7 +58,7 @@ enum DeploymentManager {
 }
 
 """
-Added in 27.01.0. A model service. It has a target revision, a number of replicas, a deployment strategy and an access setting, and the worker brings its replica groups to them.
+Added in 27.01.0. A long-running service that may name no model. It has a target revision, a number of replicas, a deployment strategy and an access setting, and the worker brings its replica groups to them.
 """
 type Deployment implements Node {
   """

@@ -793,7 +793,7 @@ type DateTimeGroup struct {
 // Decimal Decimal (fixed-point), written as a string.
 type Decimal = string
 
-// Deployment A model service. It has a target revision, a number of replicas, a deployment strategy and an access setting, and the worker brings its replica groups to them.
+// Deployment A long-running service that may name no model. It has a target revision, a number of replicas, a deployment strategy and an access setting, and the worker brings its replica groups to them.
 type Deployment struct {
 	// AgentSelectionPolicy Whether the agents a session names are a hard condition: `STRICT` or `PREFERRED`.
 	AgentSelectionPolicy AgentSelectionPolicy `json:"agent_selection_policy"`

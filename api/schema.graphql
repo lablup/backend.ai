@@ -79,7 +79,7 @@ input AddDeploymentRevisionInput {
   """
   presetValues: [RuntimeVariantPresetValueInput!] = null
   """
-  The model folder and where it is mounted. A request with a runtime variant needs one.
+  The model folder and where it is mounted. A request with a preset, a runtime variant, a model definition or preset values needs one.
   """
   modelMountConfig: ModelMountConfigInput = null
   """
@@ -8264,7 +8264,7 @@ enum DefaultForUnspecified {
 }
 
 """
-Added in 27.01.0. A model service. It has a target revision, a number of replicas, a deployment strategy and an access setting, and the worker brings its replica groups to them.
+Added in 27.01.0. A long-running service that may name no model. It has a target revision, a number of replicas, a deployment strategy and an access setting, and the worker brings its replica groups to them.
 """
 type Deployment implements Node {
   """
@@ -8845,27 +8845,27 @@ input DeploymentHealthCheckInput {
   """
   Path the check calls, 1 to 1024 characters. Default `/health`.
   """
-  path: String = null
+  path: String = "/health"
   """
   Seconds between checks, more than 0. Default 10.
   """
-  interval: Float = null
+  interval: Float = 10
   """
   Consecutive failures before a replica is unhealthy, 1 or more. Default 10.
   """
-  maxRetries: Int = null
+  maxRetries: Int = 10
   """
   Seconds a new replica may take to pass its first check, 0 or more. Default 60.
   """
-  initialDelay: Float = null
+  initialDelay: Float = 60
   """
   Seconds to wait for the response of a check, more than 0. Default 15.
   """
-  maxWaitTime: Float = null
+  maxWaitTime: Float = 15
   """
   Status code of a healthy response, 101 to 599. Default 200.
   """
-  expectedStatusCode: Int = null
+  expectedStatusCode: Int = 200
 }
 
 """
@@ -11930,7 +11930,7 @@ input InitialDeploymentRevisionInput {
   """
   presetValues: [RuntimeVariantPresetValueInput!] = null
   """
-  The model folder and where it is mounted. A request with a runtime variant needs one.
+  The model folder and where it is mounted. A request with a preset, a runtime variant, a model definition or preset values needs one.
   """
   modelMountConfig: ModelMountConfigInput = null
   """

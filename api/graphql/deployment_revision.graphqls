@@ -208,27 +208,27 @@ input DeploymentHealthCheckInput {
   """
   Path the check calls, 1 to 1024 characters. Default `/health`.
   """
-  path: String = null @goTag(key: "validate", value: "omitnil,min=1,max=1024")
+  path: String = "/health" @goTag(key: "validate", value: "omitnil,min=1,max=1024")
   """
   Seconds between checks, more than 0. Default 10.
   """
-  interval: Float = null @goTag(key: "validate", value: "omitnil,gt=0")
+  interval: Float = 10 @goTag(key: "validate", value: "omitnil,gt=0")
   """
   Consecutive failures before a replica is unhealthy, 1 or more. Default 10.
   """
-  maxRetries: Int = null @goTag(key: "validate", value: "omitnil,min=1")
+  maxRetries: Int = 10 @goTag(key: "validate", value: "omitnil,min=1")
   """
   Seconds a new replica may take to pass its first check, 0 or more. Default 60.
   """
-  initialDelay: Float = null @goTag(key: "validate", value: "omitnil,min=0")
+  initialDelay: Float = 60 @goTag(key: "validate", value: "omitnil,min=0")
   """
   Seconds to wait for the response of a check, more than 0. Default 15.
   """
-  maxWaitTime: Float = null @goTag(key: "validate", value: "omitnil,gt=0")
+  maxWaitTime: Float = 15 @goTag(key: "validate", value: "omitnil,gt=0")
   """
   Status code of a healthy response, 101 to 599. Default 200.
   """
-  expectedStatusCode: Int = null @goTag(key: "validate", value: "omitnil,min=101,max=599")
+  expectedStatusCode: Int = 200 @goTag(key: "validate", value: "omitnil,min=101,max=599")
 }
 
 """
@@ -516,7 +516,7 @@ input AddDeploymentRevisionInput {
   """
   presetValues: [RuntimeVariantPresetValueInput!] = null @goTag(key: "validate", value: "omitnil,dive")
   """
-  The model folder and where it is mounted. A request with a runtime variant needs one.
+  The model folder and where it is mounted. A request with a preset, a runtime variant, a model definition or preset values needs one.
   """
   modelMountConfig: ModelMountConfigInput = null
   """
@@ -602,7 +602,7 @@ input InitialDeploymentRevisionInput {
   """
   presetValues: [RuntimeVariantPresetValueInput!] = null @goTag(key: "validate", value: "omitnil,dive")
   """
-  The model folder and where it is mounted. A request with a runtime variant needs one.
+  The model folder and where it is mounted. A request with a preset, a runtime variant, a model definition or preset values needs one.
   """
   modelMountConfig: ModelMountConfigInput = null
   """

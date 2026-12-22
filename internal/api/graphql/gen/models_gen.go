@@ -68,7 +68,7 @@ type AddDeploymentRevisionInput struct {
 	Environ any `json:"environ,omitempty"`
 	// The values of the runtime variant presets. Each preset belongs to the runtime variant.
 	PresetValues []*RuntimeVariantPresetValueInput `json:"presetValues,omitempty" validate:"omitnil,dive"`
-	// The model folder and where it is mounted. A request with a runtime variant needs one.
+	// The model folder and where it is mounted. A request with a preset, a runtime variant, a model definition or preset values needs one.
 	ModelMountConfig *ModelMountConfigInput `json:"modelMountConfig,omitempty"`
 	// The ports the containers take.
 	Ports []*DeploymentRevisionPortInput `json:"ports,omitempty" validate:"omitnil,max=32,dive"`
@@ -4896,7 +4896,7 @@ type DecimalFilter struct {
 	LessThanOrEqual    *scalar.Decimal `json:"lessThanOrEqual,omitempty"`
 }
 
-// Added in 27.01.0. A model service. It has a target revision, a number of replicas, a deployment strategy and an access setting, and the worker brings its replica groups to them.
+// Added in 27.01.0. A long-running service that may name no model. It has a target revision, a number of replicas, a deployment strategy and an access setting, and the worker brings its replica groups to them.
 type Deployment struct {
 	// The Globally Unique ID of this object
 	ID string `json:"id"`
@@ -7045,7 +7045,7 @@ type InitialDeploymentRevisionInput struct {
 	Environ any `json:"environ,omitempty"`
 	// The values of the runtime variant presets. Each preset belongs to the runtime variant.
 	PresetValues []*RuntimeVariantPresetValueInput `json:"presetValues,omitempty" validate:"omitnil,dive"`
-	// The model folder and where it is mounted. A request with a runtime variant needs one.
+	// The model folder and where it is mounted. A request with a preset, a runtime variant, a model definition or preset values needs one.
 	ModelMountConfig *ModelMountConfigInput `json:"modelMountConfig,omitempty"`
 	// The ports the containers take.
 	Ports []*DeploymentRevisionPortInput `json:"ports,omitempty" validate:"omitnil,max=32,dive"`

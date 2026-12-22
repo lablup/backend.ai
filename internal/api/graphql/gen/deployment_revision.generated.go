@@ -1885,6 +1885,25 @@ func (ec *executionContext) unmarshalInputDeploymentHealthCheckInput(ctx context
 		asMap[k] = v
 	}
 
+	if _, present := asMap["path"]; !present {
+		asMap["path"] = "/health"
+	}
+	if _, present := asMap["interval"]; !present {
+		asMap["interval"] = 10
+	}
+	if _, present := asMap["maxRetries"]; !present {
+		asMap["maxRetries"] = 10
+	}
+	if _, present := asMap["initialDelay"]; !present {
+		asMap["initialDelay"] = 60
+	}
+	if _, present := asMap["maxWaitTime"]; !present {
+		asMap["maxWaitTime"] = 15
+	}
+	if _, present := asMap["expectedStatusCode"]; !present {
+		asMap["expectedStatusCode"] = 200
+	}
+
 	fieldsInOrder := [...]string{"port", "path", "interval", "maxRetries", "initialDelay", "maxWaitTime", "expectedStatusCode"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
