@@ -16,13 +16,24 @@ import (
 
 func failTransition(t *testing.T, from session.State) session.Transition {
 	t.Helper()
+	return transitionOf(t, session.PhaseFail, from)
+}
+
+func transitionOf(t *testing.T, phase string, from session.State) session.Transition {
+	t.Helper()
 	for _, tr := range session.Transitions() {
-		if tr.Phase == session.PhaseFail && tr.From == from {
+		if tr.Phase == phase && tr.From == from {
 			return tr
 		}
 	}
-	t.Fatalf("no fail transition from %s", from)
+	t.Fatalf("no %s transition from %s", phase, from)
 	return session.Transition{}
+}
+
+func setKernelState(e *sessiontest.Env, kernel uuid.UUID, state string) {
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `UPDATE kernels SET state = @state, agent_id = @agent WHERE id = @id`, pgx.NamedArgs{"id": kernel, "state": state, "agent": agentA()})
+	})
 }
 
 // stay is a session and its kernel in state for the age.
@@ -155,5 +166,134 @@ func TestAnAbsentKernelWithAWaitReasonInCreatingCausesNoTransition(t *testing.T)
 	}
 	if e.State(id) != "creating" || e.KernelState(kernel) != "creating" {
 		t.Fatalf("states = %s, %s, want creating", e.State(id), e.KernelState(kernel))
+	}
+}
+
+// A session past the wait timeout whose current kernels are all in the next state is no
+// candidate of fail and is not failed; it advances.
+func TestASessionWithEveryKernelReadyPastTheWaitTimeoutAdvances(t *testing.T) {
+	for _, c := range []struct {
+		from          session.State
+		kernel, phase string
+		to            string
+	}{
+		{from: session.StatePreparing, kernel: "prepared", phase: session.PhaseCreate, to: "creating"},
+		{from: session.StateCreating, kernel: "running", phase: session.PhaseRun, to: "running"},
+	} {
+		t.Run(string(c.from), func(t *testing.T) {
+			e := sessiontest.New(t, dbtest.New(t))
+			id, kernel := e.AddSession(e.GroupA, "slow but ready")
+			waiting(t, e, stay{session: id, kernel: kernel, state: string(c.from), age: time.Hour})
+			setKernelState(e, kernel, c.kernel)
+			s := newStore(t, e)
+			scan := session.Scan{Base: time.Second, Maximum: time.Minute, Limit: 10, WaitTimeout: time.Minute}
+			fail := failTransition(t, c.from)
+			got, err := s.Candidates(t.Context(), fail, scan)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != 0 {
+				t.Fatalf("fail candidates = %v, want none", got)
+			}
+			out, err := s.Apply(workerCtx(t), fail, []entity.SessionID{sid(id)}, time.Minute)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(out.Moved) != 0 || e.State(id) != string(c.from) {
+				t.Fatalf("moved %v, state %s, want nothing moved", out.Moved, e.State(id))
+			}
+			advance := transitionOf(t, c.phase, c.from)
+			got, err = s.Candidates(t.Context(), advance, scan)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != 1 || got[0] != sid(id) {
+				t.Fatalf("%s candidates = %v, want the session", c.phase, got)
+			}
+			out, err = s.Apply(workerCtx(t), advance, []entity.SessionID{sid(id)}, time.Minute)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(out.Moved) != 1 || e.State(id) != c.to {
+				t.Fatalf("moved %v, state %s, want %s", out.Moved, e.State(id), c.to)
+			}
+		})
+	}
+}
+
+// A session past the wait timeout with one kernel not in the next state still fails.
+func TestASessionWithAKernelNotReadyPastTheWaitTimeoutFails(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	id, kernel := e.AddSession(e.GroupA, "half ready")
+	waiting(t, e, stay{session: id, kernel: kernel, state: "creating", age: time.Hour})
+	setKernelState(e, kernel, "running")
+	setKernelState(e, e.AddKernel(id, 1), "creating")
+	s := newStore(t, e)
+	tr := failTransition(t, session.StateCreating)
+	got, err := s.Candidates(t.Context(), tr, session.Scan{Base: time.Second, Maximum: time.Minute, Limit: 10, WaitTimeout: time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0] != sid(id) {
+		t.Fatalf("candidates = %v, want the session", got)
+	}
+	out, err := s.Apply(workerCtx(t), tr, []entity.SessionID{sid(id)}, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Moved) != 1 || e.State(id) != "terminating" {
+		t.Fatalf("moved %v, state %s, want the session terminating", out.Moved, e.State(id))
+	}
+}
+
+// A kernel reported failed fails the session even when every kernel is in the next state.
+func TestASessionWithAFailedKernelFailsThoughEveryKernelIsReady(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	id, kernel := e.AddSession(e.GroupA, "ready then failed")
+	waiting(t, e, stay{session: id, kernel: kernel, state: "creating", age: time.Hour})
+	setKernelState(e, kernel, "running")
+	e.Observe(kernel, "failed", `{}`)
+	s := newStore(t, e)
+	tr := failTransition(t, session.StateCreating)
+	got, err := s.Candidates(t.Context(), tr, session.Scan{Base: time.Second, Maximum: time.Minute, Limit: 10, WaitTimeout: time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0] != sid(id) {
+		t.Fatalf("candidates = %v, want the session", got)
+	}
+	out, err := s.Apply(workerCtx(t), tr, []entity.SessionID{sid(id)}, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Moved) != 1 || e.State(id) != "terminating" {
+		t.Fatalf("moved %v, state %s, want the session terminating", out.Moved, e.State(id))
+	}
+	if code, message := failureOf(t, e, id); code != "runtime_failed" {
+		t.Fatalf("failure = %s %q, want runtime_failed", code, message)
+	}
+}
+
+// A candidate whose kernels all become ready before the apply is not failed.
+func TestAKernelReadyAfterTheCandidateScanIsNotFailedByTheApply(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	id, kernel := e.AddSession(e.GroupA, "ready just in time")
+	waiting(t, e, stay{session: id, kernel: kernel, state: "creating", age: time.Hour})
+	s := newStore(t, e)
+	tr := failTransition(t, session.StateCreating)
+	got, err := s.Candidates(t.Context(), tr, session.Scan{Base: time.Second, Maximum: time.Minute, Limit: 10, WaitTimeout: time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("candidates = %v, want the session", got)
+	}
+	setKernelState(e, kernel, "running")
+	out, err := s.Apply(workerCtx(t), tr, got, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Moved) != 0 || e.State(id) != "creating" {
+		t.Fatalf("moved %v, state %s, want nothing moved", out.Moved, e.State(id))
 	}
 }
