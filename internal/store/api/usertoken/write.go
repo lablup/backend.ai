@@ -93,36 +93,46 @@ func (w revokeWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 }
 
 // Issue makes a token of the kind of in for the user with the email of in, and returns it with
-// the plain token text. The text is not stored and cannot be read again. It asks no gate and
-// writes no audit entry: the caller is the admin command of the server. A user that does not
+// the plain token text. The text is not stored and cannot be read again. It runs as the worker
+// (pipeline.WriteAsWorker): the caller is the admin command of the server, so no gate decision or
+// audit entry is made. The user row is locked until the token is stored. A user that does not
 // exist is NotFound and one that is not active is InvalidInput.
 func (s *Store) Issue(ctx context.Context, in usertoken.IssueInput, now time.Time) (usertoken.Issued, error) {
 	if err := in.Validate(); err != nil {
 		return usertoken.Issued{}, err
 	}
-	pool := s.env.Pools.Primary()
-	users, err := s.q.LookupUserByEmail(ctx, pool, in.Email)
+	return pipeline.WriteAsWorker(ctx, s.env, issueWrite{s: s, in: in, now: now})
+}
+
+type issueWrite struct {
+	s   *Store
+	in  usertoken.IssueInput
+	now time.Time
+}
+
+func (w issueWrite) Write(ctx context.Context, tx pgx.Tx) (usertoken.Issued, error) {
+	u, found, err := db.Optional(w.s.q.LockUserByEmail(ctx, tx, w.in.Email))
 	if err != nil {
 		return usertoken.Issued{}, db.TranslateError(err, usertoken.Type(), errcode.Create)
 	}
 	switch {
-	case len(users) == 0:
+	case !found:
 		return usertoken.Issued{}, errcode.NewEntity(usertoken.Type(), errcode.Create, errcode.NotFound).WithMsg("no such user")
-	case !users[0].UserActive.Bool:
+	case !u.UserActive.Bool:
 		return usertoken.Issued{}, errcode.NewEntity(usertoken.Type(), errcode.Create, errcode.InvalidInput).WithMsg("the user is not active")
 	}
 	secret, err := usertoken.NewSecretFromSystem()
 	if err != nil {
 		return usertoken.Issued{}, err
 	}
-	row, err := s.q.CreateUserToken(ctx, pool, sqlgen.CreateUserTokenParams{
-		UserID: users[0].ID, Kind: string(in.Kind), Name: in.Name, TokenHash: usertoken.Hash(secret),
-		ExpiresAt: pgtype.Timestamptz{Time: now.Add(in.Lifetime), Valid: true},
+	row, err := w.s.q.CreateUserToken(ctx, tx, sqlgen.CreateUserTokenParams{
+		UserID: u.ID, Kind: string(w.in.Kind), Name: w.in.Name, TokenHash: usertoken.Hash(secret),
+		ExpiresAt: pgtype.Timestamptz{Time: w.now.Add(w.in.Lifetime), Valid: true},
 	})
 	if err != nil {
 		return usertoken.Issued{}, db.TranslateError(err, usertoken.Type(), errcode.Create)
 	}
-	return usertoken.Issued{Token: tokenOf(sqlgen.GetUserTokenRow(row)), Plain: usertoken.Compose(in.Kind, row.ID, secret)}, nil
+	return usertoken.Issued{Token: tokenOf(sqlgen.GetUserTokenRow(row)), Plain: usertoken.Compose(w.in.Kind, row.ID, secret)}, nil
 }
 
 // Lookup reads the credential of the token row id and of its user on the primary. The bool is
