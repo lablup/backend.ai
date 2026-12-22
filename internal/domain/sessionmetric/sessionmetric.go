@@ -136,7 +136,7 @@ func Busy() error {
 		WithMsg("too many metric queries are running")
 }
 
-// Forbidden is the error of a scope none of whose sessions the acting user may read.
+// Forbidden is the error of a scope only an acting user that reads every session may query.
 func Forbidden() error {
 	return errcode.NewField(entity.SessionKind{}.Type(), metricField, errcode.Read, errcode.Forbidden)
 }

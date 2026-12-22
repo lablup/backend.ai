@@ -8,7 +8,7 @@
 //   - session, deployment: the READ of that entity.
 //   - user, project, domain: the READ of sessions in the scope reads the label of the scope; with
 //     the READ of some of its sessions only, the ids of those sessions are a condition too; with
-//     none it is Forbidden.
+//     none it is not refused: the condition is the nil UUID, so the answer holds no series.
 //   - agent, resource group, global: a superadmin and a monitor. Only these add
 //     `backendai_session_id!=""`, so the series of a node are not counted twice.
 package sessionmetric
