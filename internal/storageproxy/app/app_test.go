@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -271,7 +272,7 @@ func TestConfigFile(t *testing.T) {
 		"volumes": [{"name": "vol1", "root": "`+dir+`"}],
 		"files": {"max_request_ttl": "30m"},
 		"api": {"listen_addr": "127.0.0.1:0", "component_token_file": "`+tokenFile+`"},
-		"worker": {"data_gid": 100, "key_set_file": "`+keyFile+`", "concurrency": 2, "scan_interval": "250ms", "retention": "72h"}
+		"worker": {"data_gid": 100, "key_set_file": "`+keyFile+`", "concurrency": 2, "scan_interval": "250ms", "retention": "72h", "upload_retention": "36h"}
 	}`)
 	f, err := app.ReadFile(cfg)
 	if err != nil {
@@ -283,7 +284,7 @@ func TestConfigFile(t *testing.T) {
 	}
 	wo, err := f.WorkerOptions()
 	if err != nil || wo.DataGID != 100 || wo.Concurrency != 2 || wo.ScanInterval != 250*time.Millisecond || wo.Retention != 72*time.Hour ||
-		wo.ExpectedUID != -1 || len(wo.Keys) != 1 || wo.Keys[0].Version() != 2 {
+		wo.UploadRetention != 36*time.Hour || wo.ExpectedUID != -1 || len(wo.Keys) != 1 || wo.Keys[0].Version() != 2 {
 		t.Errorf("worker options = %+v (%v)", wo, err)
 	}
 	if _, err := app.ReadFile(write("unknown.json", `{"nope": 1}`)); err == nil {
@@ -314,5 +315,46 @@ func TestWorkerRefusesAnotherUID(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("a worker of another uid started")
+	}
+}
+
+func TestAPassDeletesTheExpiredUploadsAlone(t *testing.T) {
+	s := newStack(t)
+	dir := filepath.Join(s.root, "user", id(2).String(), volume.StagingDir)
+	if err := os.MkdirAll(dir, 0o770); err != nil {
+		t.Fatal(err)
+	}
+	stem := id(3).String() + "." + strings.Repeat("0", 31)
+	old, fresh := filepath.Join(dir, stem+"1.data"), filepath.Join(dir, stem+"2.data")
+	// The default retention period is 24 hours.
+	for name, age := range map[string]time.Duration{old: 25 * time.Hour, fresh: 23 * time.Hour} {
+		if err := os.WriteFile(name, []byte("x"), 0o664); err != nil {
+			t.Fatal(err)
+		}
+		at := time.Now().Add(-age)
+		if err := os.Chtimes(name, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.worker.Pass(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(old); err == nil {
+		t.Error("the expired upload stays")
+	}
+	if _, err := os.Lstat(fresh); err != nil {
+		t.Errorf("the upload within the period: %v", err)
+	}
+}
+
+func TestUploadRetentionOption(t *testing.T) {
+	o := app.WorkerOptions{Volumes: []app.VolumeOptions{{Location: volume.Location{Name: volumeName, Root: t.TempDir()}}}}
+	got, err := o.Complete()
+	if err != nil || got.UploadRetention != 24*time.Hour {
+		t.Errorf("retention = %s, %v, want 24h", got.UploadRetention, err)
+	}
+	o.UploadRetention = -time.Hour
+	if _, err := o.Complete(); err == nil {
+		t.Error("a negative retention is accepted")
 	}
 }

@@ -77,7 +77,7 @@ func scopedInput(f *gen.ScopedDeploymentFilter, o *[]gen.DeploymentOrderBy, limi
 func adminOf(f gen.ScopedDeploymentFilter) gen.AdminDeploymentFilter {
 	out := gen.AdminDeploymentFilter{
 		Agents: f.Agents, CreatedAt: f.CreatedAt, CreatorId: f.CreatorId, DesiredReplicaCount: f.DesiredReplicaCount,
-		DesiredState: f.DesiredState, DomainId: f.DomainId, Id: f.Id, Labels: f.Labels, Name: f.Name,
+		ManagedBy: f.ManagedBy, DesiredState: f.DesiredState, DomainId: f.DomainId, Id: f.Id, Labels: f.Labels, Name: f.Name,
 		OpenToPublic: f.OpenToPublic, OwnerId: f.OwnerId, ProjectId: f.ProjectId, ReplicaCount: f.ReplicaCount,
 		Replicas: f.Replicas, ResourceGroupId: f.ResourceGroupId, Revisions: f.Revisions, State: f.State,
 		Strategy: f.Strategy, Tags: f.Tags, TerminatedAt: f.TerminatedAt, UpdatedAt: f.UpdatedAt, Url: f.Url,

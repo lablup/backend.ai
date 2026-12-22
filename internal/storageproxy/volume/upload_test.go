@@ -71,6 +71,7 @@ func TestWorkerMakesTheStagingDirectoryAndTheUsageCountsIt(t *testing.T) {
 
 type uploadEnv struct {
 	t       *testing.T
+	root    string
 	u       *volume.Uploads
 	folder  string
 	staging string
@@ -93,7 +94,7 @@ func newUploads(t *testing.T) uploadEnv {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = u.Close() })
-	return uploadEnv{t: t, u: u, folder: folder, staging: staging}
+	return uploadEnv{t: t, root: root, u: u, folder: folder, staging: staging}
 }
 
 func (e uploadEnv) create(length int64) string {

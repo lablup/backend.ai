@@ -125,6 +125,9 @@ func deploymentFilter(f gen.DeploymentFilter) (resourcegroup.DeploymentFilter, e
 		ReplicaCount: restfilter.Int((*restfilter.IntInput)(f.ReplicaCount)), DesiredReplicaCount: restfilter.Int((*restfilter.IntInput)(f.DesiredReplicaCount)),
 	}
 	var err error
+	if out.ManagedBy, err = restfilter.EnumFilter[gen.DeploymentManager, string](resourcegroupapi.InvalidFilter, (*restfilter.EnumInput[gen.DeploymentManager])(f.ManagedBy)); err != nil {
+		return out, err
+	}
 	if out.State, err = restfilter.EnumFilter[gen.DeploymentState, string](resourcegroupapi.InvalidFilter, (*restfilter.EnumInput[gen.DeploymentState])(f.State)); err != nil {
 		return out, err
 	}

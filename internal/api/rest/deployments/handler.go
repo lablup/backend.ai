@@ -291,7 +291,7 @@ func orders(keys []gen.DeploymentOrderBy) ([]query.Order[deployment.OrderField],
 // adminFilter converts a filter of the global search.
 func adminFilter(f gen.AdminDeploymentFilter) (deployment.Filter, error) {
 	out, err := baseFilter(gen.DeploymentFilter{
-		CreatedAt: f.CreatedAt, CreatorId: f.CreatorId, DesiredState: f.DesiredState, DomainId: f.DomainId, Id: f.Id,
+		CreatedAt: f.CreatedAt, CreatorId: f.CreatorId, ManagedBy: f.ManagedBy, DesiredState: f.DesiredState, DomainId: f.DomainId, Id: f.Id,
 		Name: f.Name, OpenToPublic: f.OpenToPublic, OwnerId: f.OwnerId, ProjectId: f.ProjectId,
 		ResourceGroupId: f.ResourceGroupId, State: f.State, Strategy: f.Strategy, TerminatedAt: f.TerminatedAt,
 		UpdatedAt: f.UpdatedAt, Url: f.Url, Tags: f.Tags, ReplicaCount: f.ReplicaCount, DesiredReplicaCount: f.DesiredReplicaCount,
@@ -350,6 +350,9 @@ func baseFilter(f gen.DeploymentFilter) (deployment.Filter, error) {
 	out.OwnerID = restfilter.UUID((*restfilter.UUIDInput)(f.OwnerId))
 	if out.State, err = restfilter.EnumFilter[gen.DeploymentState, deployment.State](deploymentapi.InvalidFilter, (*restfilter.EnumInput[gen.DeploymentState])(f.State)); err != nil {
 		return out, err
+	}
+	if out.ManagedBy, err = restfilter.EnumFilter[gen.DeploymentManager, deployment.Manager](deploymentapi.InvalidFilter, (*restfilter.EnumInput[gen.DeploymentManager])(f.ManagedBy)); err != nil {
+		return deployment.Filter{}, err
 	}
 	if out.DesiredState, err = restfilter.EnumFilter[gen.DeploymentDesiredState, deployment.DesiredState](deploymentapi.InvalidFilter, (*restfilter.EnumInput[gen.DeploymentDesiredState])(f.DesiredState)); err != nil {
 		return out, err

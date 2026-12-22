@@ -1,6 +1,7 @@
 package workerdeployment
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"log/slog"
@@ -633,9 +634,9 @@ type routeRead struct {
 // route a candidate again.
 func (s *Store) readRoutes(ctx context.Context, ids []entity.DeploymentID) (routeRead, error) {
 	list := deploymentUUIDs(ids)
-	deployments, err := s.q.RouteDeployments(ctx, s.pool, list)
+	deployments, err := s.routeDeployments(ctx, list)
 	if err != nil {
-		return routeRead{}, fmt.Errorf("read the deployments of the routes: %w", err)
+		return routeRead{}, err
 	}
 	groups, err := s.q.RouteGroups(ctx, s.pool, list)
 	if err != nil {
@@ -650,6 +651,10 @@ func (s *Store) readRoutes(ctx context.Context, ids []entity.DeploymentID) (rout
 		return routeRead{}, err
 	}
 	var snapshot pgtype.Timestamptz
+	if len(deployments) > 0 {
+		// The first read is the earliest.
+		snapshot = deployments[0].Snapshot
+	}
 	chosen := make(map[entity.DeploymentID]*int32, len(deployments))
 	for _, d := range deployments {
 		chosen[d.ID] = int4Pointer(d.RoutePort)
@@ -674,10 +679,25 @@ func (s *Store) readRoutes(ctx context.Context, ids []entity.DeploymentID) (rout
 	}
 	out := make([]deployment.Route, 0, len(deployments))
 	for _, d := range deployments {
-		snapshot = d.Snapshot
 		out = append(out, deployment.Route{DeploymentID: d.ID, OpenToPublic: d.OpenToPublic, Groups: byDeployment[d.ID]})
 	}
 	return routeRead{routes: out, at: snapshot}, nil
+}
+
+// routeDeployments reads the deployments of ids that have a route, in the order of the ids, one
+// statement for each.
+func (s *Store) routeDeployments(ctx context.Context, ids []uuid.UUID) ([]sqlgen.RouteDeploymentRow, error) {
+	ordered := slices.Clone(ids)
+	slices.SortFunc(ordered, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
+	out := make([]sqlgen.RouteDeploymentRow, 0, len(ordered))
+	for _, id := range ordered {
+		rows, err := s.q.RouteDeployment(ctx, s.pool, entity.NewID[entity.DeploymentKind](id))
+		if err != nil {
+			return nil, fmt.Errorf("read the deployments of the routes: %w", err)
+		}
+		out = append(out, rows...)
+	}
+	return out, nil
 }
 
 // routeRevisions reads the ports of the revisions of the replicas.

@@ -35,6 +35,21 @@ func (e DeploymentDesiredState) Valid() bool {
 	}
 }
 
+// Defines values for DeploymentManager.
+const (
+	ModelDeployment DeploymentManager = "model_deployment"
+)
+
+// Valid indicates whether the value is a known member of the DeploymentManager enum.
+func (e DeploymentManager) Valid() bool {
+	switch e {
+	case ModelDeployment:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DeploymentState.
 const (
 	DeploymentStateDeploying   DeploymentState = "deploying"
@@ -556,6 +571,9 @@ type DeploymentFilter struct {
 	// Provides UUID matching with equals/not_equals and in/not_in operations.
 	Id *UUIDFilter `json:"id,omitempty"`
 
+	// ManagedBy Filter for DeploymentManager: equals, in, not_equals and not_in. The operators that are set apply together. A deployment nothing owns matches the not operators.
+	ManagedBy *DeploymentManagerEnumFilter `json:"managed_by,omitempty"`
+
 	// Name Comprehensive string field filter supporting multiple match operations.
 	//
 	// Provides flexible string matching with four operation types (equals, contains,
@@ -611,6 +629,24 @@ type DeploymentFilter struct {
 	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
 	// and negated variants for complete filtering control.
 	Url *StringFilter `json:"url,omitempty"`
+}
+
+// DeploymentManager The entity that owns a deployment and is the only one to change its revisions.
+type DeploymentManager string
+
+// DeploymentManagerEnumFilter Filter for DeploymentManager: equals, in, not_equals and not_in. The operators that are set apply together. A deployment nothing owns matches the not operators.
+type DeploymentManagerEnumFilter struct {
+	// Equals The entity that owns a deployment and is the only one to change its revisions.
+	Equals *DeploymentManager `json:"equals,omitempty"`
+
+	// In At least one value.
+	In *[]DeploymentManager `json:"in,omitempty" validate:"omitnil,min=1"`
+
+	// NotEquals The entity that owns a deployment and is the only one to change its revisions.
+	NotEquals *DeploymentManager `json:"not_equals,omitempty"`
+
+	// NotIn At least one value.
+	NotIn *[]DeploymentManager `json:"not_in,omitempty" validate:"omitnil,min=1"`
 }
 
 // DeploymentRelationFilter Condition on the deployment of a parent. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected as invalid input.

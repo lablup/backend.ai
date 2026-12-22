@@ -20,6 +20,9 @@ func (c *call) decide(ctx context.Context, req rbac.Requirement) (Granted, error
 	case rbac.GlobalRequirement:
 		return Granted{}, g.Global(ctx, c.tx, r.Op)
 	case rbac.ScopeRequirement:
+		if len(r.Also) > 0 {
+			return c.decideEither(ctx, r)
+		}
 		if err := g.Scope(ctx, c.tx, r.Op, r.Scopes); err != nil {
 			return Granted{}, err
 		}
@@ -38,6 +41,42 @@ func (c *call) decide(ctx context.Context, req rbac.Requirement) (Granted, error
 		return Granted{}, c.decideFieldOwnerCandidates(ctx, r)
 	}
 	return Granted{}, unknownRequirement(req)
+}
+
+// decideEither passes when every scope is passed by one of the operations of r.
+func (c *call) decideEither(ctx context.Context, r rbac.ScopeRequirement) (Granted, error) {
+	granted, err := c.scopesHeld(ctx, append([]rbac.ScopeOp{r.Op}, r.Also...), r.Scopes)
+	if err != nil {
+		return Granted{}, err
+	}
+	for _, scope := range r.Scopes {
+		if !slices.Contains(granted.Scopes, scope) {
+			return Granted{}, forbidden(r.Op.Operation)
+		}
+	}
+	return granted, nil
+}
+
+// scopesHeld decides each operation in each scope on its own. Scopes of the answer are the
+// scopes any operation passed, in input order.
+func (c *call) scopesHeld(ctx context.Context, ops []rbac.ScopeOp, scopes []entity.RuntimeID) (Granted, error) {
+	out := Granted{Held: make(map[entity.Type][]entity.RuntimeID, len(ops))}
+	for _, op := range ops {
+		decision, err := c.env.Gate.ScopeEach(ctx, c.tx, op, scopes)
+		if err != nil {
+			return Granted{}, err
+		}
+		out.Held[op.EntityType] = decision.Allowed
+	}
+	for _, scope := range scopes {
+		for _, held := range out.Held {
+			if slices.Contains(held, scope) {
+				out.Scopes = append(out.Scopes, scope)
+				break
+			}
+		}
+	}
+	return out, nil
 }
 
 // decideAnyOf passes with the first option that passes. A refusal moves on to the next option

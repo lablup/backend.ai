@@ -152,7 +152,7 @@ func TestScopedSearchRejectsAnEmptyScope(t *testing.T) {
 
 func TestScopedSearchConvertsTheRelationFilters(t *testing.T) {
 	mux, f := newAPI(t)
-	body := `{"scope":{"domain_ids":["` + uuid.Must(uuid.NewV7()).String() + `"]},"filter":{"domains":{"exists":true},"sessions":{"some":{"name":{"equals":"s1"}}},"deployments":{"none":{"state":{"equals":"ready"}}}}}`
+	body := `{"scope":{"domain_ids":["` + uuid.Must(uuid.NewV7()).String() + `"]},"filter":{"domains":{"exists":true},"sessions":{"some":{"name":{"equals":"s1"}}},"deployments":{"none":{"state":{"equals":"ready"},"managed_by":{"equals":"model_deployment"}}}}}`
 	if status, b := post(t, mux, "/resource-groups/scoped/search", body); status != http.StatusOK {
 		t.Fatalf("status = %d, want 200: %v", status, b)
 	}
@@ -163,7 +163,8 @@ func TestScopedSearchConvertsTheRelationFilters(t *testing.T) {
 	if fl.Sessions == nil || fl.Sessions.Some == nil || fl.Sessions.Some.Name == nil {
 		t.Errorf("sessions = %+v", fl.Sessions)
 	}
-	if fl.Deployments == nil || fl.Deployments.None == nil || fl.Deployments.None.State == nil {
+	if fl.Deployments == nil || fl.Deployments.None == nil || fl.Deployments.None.State == nil ||
+		fl.Deployments.None.ManagedBy == nil || fl.Deployments.None.ManagedBy.Equals == nil || *fl.Deployments.None.ManagedBy.Equals != "model_deployment" {
 		t.Errorf("deployments = %+v", fl.Deployments)
 	}
 }

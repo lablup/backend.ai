@@ -2216,32 +2216,32 @@ func (q *Queries) RollbackTargets(ctx context.Context, db DBTX, arg RollbackTarg
 	return items, nil
 }
 
-const routeDeployments = `-- name: RouteDeployments :many
+const routeDeployment = `-- name: RouteDeployment :many
 SELECT d.id, d.open_to_public, d.route_port, now()::timestamptz AS snapshot
 FROM deployments d
-WHERE d.id = ANY($1::uuid[]) AND d.state IN ('ready', 'deploying', 'rolling_back')
-ORDER BY d.id
+WHERE d.id = $1 AND d.state IN ('ready', 'deploying', 'rolling_back')
 FOR SHARE
 `
 
-type RouteDeploymentsRow struct {
+type RouteDeploymentRow struct {
 	ID           entity.DeploymentID
 	OpenToPublic bool
 	RoutePort    pgtype.Int4
 	Snapshot     pgtype.Timestamptz
 }
 
-// FOR SHARE waits for a write of the row under way. The snapshot is the start of the
-// statement, so it is not later than the read.
-func (q *Queries) RouteDeployments(ctx context.Context, db DBTX, ids []uuid.UUID) ([]RouteDeploymentsRow, error) {
-	rows, err := db.Query(ctx, routeDeployments, ids)
+// FOR SHARE waits for a write of the row under way. One row for each statement, so that at most
+// one lock is held and a bulk write cannot deadlock with the read. The snapshot is the start of
+// the statement, so it is not later than the read.
+func (q *Queries) RouteDeployment(ctx context.Context, db DBTX, id entity.DeploymentID) ([]RouteDeploymentRow, error) {
+	rows, err := db.Query(ctx, routeDeployment, id)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []RouteDeploymentsRow{}
+	items := []RouteDeploymentRow{}
 	for rows.Next() {
-		var i RouteDeploymentsRow
+		var i RouteDeploymentRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.OpenToPublic,
