@@ -11,15 +11,15 @@ Implemented-Version:
 
 ## Goals
 
-The v2 permission types represent a scope administrator as `scope_admin`, separate entities from fields, and drop ADMIN from the system roles.
+The v2 permission types represent a scope administrator as `scope_admin`, fields have no permission type and are decided by the permission of their parent entity, and ADMIN is removed from the system roles.
 
 | Goal | Current | Done when | Related issue |
 |---|---|---|---|
-| `scope_admin` permission type | Does not exist yet (`internal/domain/permission/matrix.go`) | A role from the `domain_admin` or `project_admin` preset holds it | BAI-2511 |
-| Administrator decision rule | Does not exist yet (`internal/KNOWLEDGE.md`) | Decided by `scope_admin` of a role granted directly in the scope | BAI-2511 |
-| Entity-only list | Does not exist yet (`entityTypes()`) | The `entityTypes` response holds entity types only | BAI-2511 |
-| Permission types of fields | Does not exist yet (`PermissionTypes()`) | A field with an owner has no type, a dangling field has READ only | BAI-2511 |
-| System roles without ADMIN | Does not exist yet (`internal/store/api/login/authenticate.go`) | `users.role` has no `admin` and the API marks it deprecated | BAI-2511 |
+| `scope_admin` permission type | Done (`internal/domain/permission/matrix.go`) | A role from the `domain_admin` or `project_admin` preset holds it | BAI-2521 |
+| Administrator decision rule | Done (`internal/KNOWLEDGE.md`) | Decided by `scope_admin` of a role granted directly in the scope | BAI-2521 |
+| Entity-only list and fields with an owner | Done (`entityTypes()`, `PermissionTypes()`) | The `entityTypes` response holds entity types only, and a field with an owner has no type | BAI-2521 |
+| Decision of dangling fields | `audit_log`, `transition_history` and metrics are READ permission types (`internal/domain/permission/matrix.go`) | Absent from the permission type list and read with READ on the parent entity (node logs: superadmin, monitor) | (no issue yet) |
+| System roles without ADMIN | Done (`internal/store/api/login/authenticate.go`) | `users.role` has no `admin` and the API marks it deprecated | BAI-2521 |
 
 ## Non-goals
 
@@ -51,28 +51,28 @@ The v2 permission types represent a scope administrator as `scope_admin`, separa
 
 ![Entity, field and permission type](BEP-1102/fields.svg)
 
-The entity list (`entityTypes`) holds only the entity types declared in the entity package. A field with an owner has no permission type and is decided by the owner's bit, and a dangling field has READ only. The entity package declares a dangling field apart from an entity type, and the permission type list is the entity types (without `storage_backend_type`), the dangling fields and the permission-only types of the table, which a test matches to these declarations.
+The entity list (`entityTypes`) holds only the entity types declared in the entity package, and fields have no permission type. A field with an owner is decided by the owner's bit, and a dangling field by READ on the parent entity, except node logs, which mix other projects' content and are decided by superadmin and monitor. The permission type list is the entity types (without `storage_backend_type`) and `scope_admin`, and a dangling field follows the same rule even when it lives outside the DB (metric store, log store).
 
 | Kind | Class | Permission type | Decision |
 |---|---|---|---|
-| `error_log` | Field with an owner (the reporting user) | None | Owner's bit |
-| `entity_label` | Field with an owner (the labeled entity) | None | Owner's bit |
-| `kernel_group` | Field with an owner (the session) | None | Owner's bit |
-| `audit_log` | Dangling field | READ | Bit of a candidate owner, or global READ |
-| `transition_history` | Dangling field | READ | Bit of a candidate owner, or global READ |
-| `entity_extension` | Neither field nor entity (global operation) | None | superadmin (monitor too for the list READ) |
-| `session_metric`, `agent_metric`, `scope_admin` | Permission-only types (neither entity nor field) | READ (`scope_admin`: UPDATE) | Metric reads, the administrator mark |
+| `error_log`, `entity_label`, `kernel_group`, `metric_chart` | Field with an owner (reporting user, labeled entity, session, creating user) | None | Owner's bit |
+| `audit_log`, `transition_history` | Dangling field (the recorded entity) | None | READ on the entity type of a candidate owner |
+| `session_metric`, `session_log` | Dangling field (session, BEP-1097, BEP-1103) | None | session READ. superadmin, monitor in agent, resource group and global scopes |
+| `agent_metric` | Dangling field (agent, BEP-1097) | None | agent READ |
+| `agent_log` | Dangling field (agent, BEP-1103) | None | superadmin, monitor (as a global operation) |
+| `entity_extension`, `metric_preset`, `metric_preset_category`, `data_source` | Neither field nor entity (global operation, BEP-1097) | None | Managed by superadmin. List READ: monitor too for `entity_extension`, authenticated users for the others |
+| `scope_admin` | Permission-only type (neither entity nor field) | UPDATE | The administrator mark |
 
 ### The permission API output
 
 ![Permission type list and responses](BEP-1102/outputs.svg)
 
-The permission type list changes the responses below and keeps the response schemas. A removed (type, bit) is invalid input in a permission add and replace request, and a migration deletes the `permissions` and permission preset rows of that pair. The whole-table read of a field with an owner passes only for superadmin and monitor (READ), since no role can hold a bit on it.
+The permission type list changes the responses below and keeps the response schemas. A removed (type, bit) is invalid input in a permission add and replace request, and a migration deletes the `permissions` and permission preset rows of that pair. The whole-table read of a field passes only for superadmin and monitor (READ), since no role can hold a bit on it.
 
 | Response (GraphQL, REST) | Change |
 |---|---|
-| `entityTypes`, `GET /v2/entity-types` | Remove `audit_log`, `entity_label`, `error_log` and `kernel_group` |
-| `rbacEntityOperationCombinations`, `GET /v2/permissions/entity-operation-combinations` | Add `scope_admin` UPDATE. Remove the pairs of `error_log`, `entity_label` and `entity_extension`. `audit_log` and `transition_history` keep READ only |
+| `entityTypes`, `GET /v2/entity-types` | Remove `audit_log`, `entity_label`, `error_log`, `kernel_group`, `metric_preset` and `metric_preset_category` |
+| `rbacEntityOperationCombinations`, `GET /v2/permissions/entity-operation-combinations` | Add `scope_admin` UPDATE. Remove the pairs of `error_log`, `entity_label`, `entity_extension`, `audit_log`, `transition_history`, `session_metric`, `agent_metric`, `metric_preset` and `metric_preset_category` |
 | `rbacScopeEntityCombinations`, `permissionMatrix` | Add `scope_admin` to domain and project. Remove the same pairs |
 
 ### Deprecating the ADMIN role
@@ -90,16 +90,19 @@ The system roles that remain are superadmin, monitor and user. An admin user bec
 
 ## Impact
 
-- `internal/KNOWLEDGE.md`: revise the "no `scope_admin` permission type" statement in en and ko together
+- `internal/KNOWLEDGE.md`: revise the statements on permission types and READ of dangling fields in en and ko together
 - API users: items are removed from the permission responses, `scope_admin` is added, and `UserRole.ADMIN` is deprecated
 - Existing data: an admin user gets user and the `domain_admin` role, and the permission rows of removed pairs are deleted
+- Permission: default roles are unchanged. A role with only metric, audit log or history READ loses those reads
+- WebUI: dangling fields leave the permission type list of the role views
 - BEP-1101: revise its "role cap" item in the same implementation PR
 
 ## Implementation Order
 
-1. Permission type cleanup: entity list, field classes, response changes and removed permission rows resolve goals 3 and 4
+1. Permission type cleanup: entity list, field classes, response changes and removed permission rows resolve goal 3
 2. `scope_admin`: the permission type, the seed preset yaml and the added rows of existing presets resolve goals 1 and 2
 3. ADMIN deprecation: migration, system role decision, API mark and login method cleanup resolve goal 5
+4. Dangling fields: type and seed cleanup, preset permission row deletion and parent READ resolve goal 4
 
 ## References
 
@@ -107,4 +110,6 @@ The system roles that remain are superadmin, monitor and user. An admin user bec
 - BEP-1048 RBAC entity relationship model
 - BEP-1085 v2 Go code (row classes: entity, field, dangling field)
 - BEP-1095 v2 Transition History
+- BEP-1097 v2 Metrics
 - BEP-1101 v2 Login Methods
+- BEP-1103 v2 Logs
