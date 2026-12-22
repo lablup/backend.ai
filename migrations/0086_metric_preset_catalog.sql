@@ -72,7 +72,9 @@ $$;
 -- +goose StatementEnd
 
 -- A template the statement above may not turn into PromQL is named: a variable in a place it is
--- not expected, a variable left over, and a window that is not a duration. So is a selector with
+-- not expected, a variable left over, and a window that is not a duration. So is
+-- `${{group_by}}` outside a `by` clause (`without`, `on`, `ignoring`, `group_left`): its list is
+-- left empty, which changes a preset that was run with group labels. So is a selector with
 -- `${{labels}}` and no metric name that keeps no matcher that leaves out the empty string: PromQL
 -- refuses it. The preset keeps the converted text; an update fixes it.
 -- +goose StatementBegin
@@ -87,6 +89,8 @@ BEGIN
             AND (
                 pg_catalog.regexp_replace(m.query_template, '([{,])\s*\$\{\{\s*labels\s*\}\}(?=\s*[,}])', '\1', 'g') ~ '\$\{\{\s*labels\s*\}\}'
                 OR pg_catalog.regexp_replace(m.query_template, '([(,])\s*\$\{\{\s*group_by\s*\}\}(?=\s*[,)])', '\1', 'g') ~ '\$\{\{\s*group_by\s*\}\}'
+                -- What is left without the `by` clauses
+                OR pg_catalog.regexp_replace(m.query_template, '\mby\s*\([^()]*\)', '', 'gi') ~ '\$\{\{\s*group_by\s*\}\}'
                 OR pg_temp.plain_promql(m.query_template, COALESCE(NULLIF(m.time_window, ''), '5m')) ~ '\$\{\{'
                 -- s.g is a selector with the labels: its metric name and the text in the braces
                 OR EXISTS (
