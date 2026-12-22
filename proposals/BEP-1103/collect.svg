@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 280" width="680" height="280" role="img" aria-label="Log collection on a node"><style>
+.bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
+.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}.c{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;fill:#334155}
+.ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.t{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.c{fill:#cbd5e1}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
+</style>
+<rect class="bg" width="680" height="280" rx="12"/>
+<rect class="ext" x="20" y="20" width="420" height="240" rx="10"/>
+<text class="h" x="32" y="40">Node</text>
+<rect class="box" x="40" y="50" width="170" height="56" rx="10"/>
+<text class="t" x="125.0" y="73.5" text-anchor="middle">kernel Pod</text>
+<text class="s" x="125.0" y="91.5" text-anchor="middle">stdout, stderr</text>
+<rect class="box" x="40" y="130" width="170" height="56" rx="10"/>
+<text class="t" x="125.0" y="153.5" text-anchor="middle">kubelet, runtime</text>
+<text class="s" x="125.0" y="171.5" text-anchor="middle">Node logs</text>
+<rect class="acc" x="250" y="90" width="170" height="72" rx="10"/>
+<text class="t" x="335.0" y="112.5" text-anchor="middle">OpenTelemetry</text>
+<text class="s" x="335.0" y="130.5" text-anchor="middle">Collector</text>
+<text class="s" x="335.0" y="148.5" text-anchor="middle">Log pipeline</text>
+<rect class="box" x="40" y="196" width="170" height="50" rx="10"/>
+<text class="t" x="125.0" y="216.5" text-anchor="middle">worker</text>
+<text class="s" x="125.0" y="234.5" text-anchor="middle">Deletes ended Pods after grace</text>
+<rect class="box" x="490" y="60" width="170" height="56" rx="10"/>
+<text class="t" x="575.0" y="83.5" text-anchor="middle">Log store</text>
+<text class="s" x="575.0" y="101.5" text-anchor="middle">The node's data source</text>
+<rect class="box" x="490" y="170" width="170" height="56" rx="10"/>
+<text class="t" x="575.0" y="193.5" text-anchor="middle">Metric store</text>
+<text class="s" x="575.0" y="211.5" text-anchor="middle">Metric pipeline (BEP-1097)</text>
+<path class="ln" d="M210 78 L250 110"/>
+<polygon class="al" points="244,106.4 244,113.6 250,110"/>
+<path class="ln" d="M210 158 L250 140"/>
+<polygon class="al" points="244,136.4 244,143.6 250,140"/>
+<path class="ac" d="M420 112 L490 88"/>
+<polygon class="ah" points="484,84.4 484,91.6 490,88"/>
+<path class="ln" d="M420 140 L490 198"/>
+<polygon class="al" points="484,194.4 484,201.6 490,198"/>
+</svg>

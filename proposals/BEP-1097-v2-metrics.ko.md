@@ -2,71 +2,76 @@
 
 ## 목표
 
-사용자가 자기가 볼 수 있는 세션과 노드의 지표를 scope 로 조회하고, auto scaling 과 idle checker 가 같은 지표를 읽습니다.
+사용자가 자기가 볼 수 있는 세션과 노드의 지표를 PromQL 로 조회하고, auto scaling 과 idle checker 가 같은 조회로 지표와 로그를 읽습니다.
 
 | 목표 | 현재 | 완료 기준 | 관련 이슈 |
 |---|---|---|---|
-| scope 별 지표 조회 | preset 실행은 superadmin, monitor 만 가능(main 의 `services/prometheus_query_preset/processors.py`) | 세션 지표의 READ 가 있는 project 의 지표만 조회됨 | (이슈 미정) |
-| 공통 label | 컨테이너와 모델 서비스의 label 이름이 다름(main 의 `agent/metrics/metric.py`) | 두 지표를 같은 label 로 조회 | (이슈 미정) |
-| Kubernetes 세션 지표 | 세션별로 모으는 구성이 없음(`internal/`) | bare-metal 과 같은 지표 이름으로 조회 | (이슈 미정) |
-| 지표 기준 auto scaling | 기준이 세 종류이고 둘은 Valkey 를 읽음(`migrations/0001_initial_schema.sql` 의 `metric_source`) | metric preset 하나를 deployment id 로 조회 | (이슈 미정) |
+| PromQL 지표 조회 | 등록한 metric preset 만 실행(`internal/domain/metricpreset/run.go`) | 사용자가 작성한 PromQL 로 조회하고, session READ 가 있는 세션의 지표만 나옴 | (이슈 미정) |
+| 공통 label | 컨테이너와 모델 서비스의 label 이름이 다름(main 의 `agent/metrics/metric.py`) | bare-metal 과 Kubernetes 의 지표를 같은 label 로 조회 | (이슈 미정) |
+| Kubernetes 세션 지표 | 세션별로 모으는 구성이 없음(`internal/runtime/kubernetes/`) | bare-metal 과 같은 지표 이름으로 조회 | (이슈 미정) |
+| 추론 엔진 지표 | 모으는 구성이 없음(`internal/runtime/`) | vLLM, SGLang 의 지표를 deployment 로 조회 | (이슈 미정) |
+| data source | 저장소 주소 하나(`internal/manager/app/app.go`, `internal/worker/app/main.go`) | 지표, 로그 저장소를 data source 로 등록하고 노드마다 선택 | (이슈 미정) |
+| 사용자 차트 | 없음(`api/graphql/metric_preset.graphqls`) | 사용자가 PromQL 차트를 저장하고 다른 기기에서 조회 | (이슈 미정) |
+| 지표, 로그 기준 auto scaling 과 idle checker | 규칙이 metric preset 하나를 참조(`migrations/0051_deployments.sql`, `migrations/0019_idle_checkers.sql`) | 규칙이 세션 지표, 노드 지표, 세션 로그, 노드 로그 중 하나를 조회하고, 결과가 없는 조건도 저장 | (이슈 미정) |
 
 ## 목표가 아닌 것
 
-- 대시보드와 panel 의 저장, 화면 구성
-- 과금과 fair share 의 사용량: 할당한 자원으로 계산하며 지표를 쓰지 않습니다.
+- 대시보드의 배치와 panel 의 화면 구성: WebUI 에서 다룹니다.
+- 과금과 fair share 의 사용량: 할당한 자원으로 계산하며 지표를 사용하지 않습니다.
 - 가속기 plugin 이 값을 읽는 방법: BEP-1091 에서 다룹니다.
 - node agent 의 등록과 보고 형식: BEP-1089 에서 다룹니다.
-- 지표 저장소의 장기 보존, 이중화, remote write 의 인증 구성
 - NVIDIA 가 아닌 가속기의 Kubernetes 지표
+- Kubernetes 노드와 agent 의 대응: 후속 BEP 에서 다룹니다. 이 BEP 는 지금의 대응을 따릅니다.
+- 여러 data source 에 걸친 PromQL 의 합산: 쿼리 하나는 data source 하나에서 실행합니다.
 
 ## 설계
 
-### metric preset 과 scope 조회
+### PromQL 조회와 scope
 
-![metric preset 의 scope 조회](BEP-1097/scope-read.ko.svg)
+![PromQL 의 scope 조회](BEP-1097/scope-read.ko.svg)
 
-metric preset 은 관리자가 저장하는 PromQL template 이고, 지표의 대상(`target_type`)이 세션(`session`)인지 노드(`agent`)인지를 가집니다. 권한 종류 `session_metric`, `agent_metric` 을 추가하고 READ 만 둡니다. 서버는 scope 에서 이 READ 를 확인한 후 PromQL 을 파싱해 모든 series 조건에 그 scope 의 label 을 추가하고, 파싱하지 못하면 실행하지 않습니다.
+세션 지표(`session_metric`)와 노드 지표(`agent_metric`)는 session, agent 의 dangling field 이고 권한 타입이 없습니다(BEP-1102). 사용자는 PromQL 을 등록 없이 보내고, 서버는 상위 entity 의 READ 를 확인한 후 PromQL 을 파싱해 모든 series selector 에 scope 의 label 을 추가하고, 다시 직렬화한 쿼리만 저장소에 보냅니다. metric preset 은 기본 차트와 예시 쿼리의 목록이고 RBAC entity 가 아닙니다.
 
 | scope | 세션 지표의 권한 | 노드 지표의 권한 |
 |---|---|---|
 | session, deployment | 그 session, deployment 의 READ | 조회 안 됨 |
-| user, project, domain | 그 scope 의 `session_metric` READ | 조회 안 됨 |
-| agent, resource group | 전역 `session_metric` READ | 그 scope 의 `agent_metric` READ |
-| global | 전역 `session_metric` READ | 전역 `agent_metric` READ |
-| 기본 역할 | 사용자 본인, project 관리자, domain 관리자 | 왼쪽과 project 멤버 |
+| user, project, domain | scope 전체의 session READ 는 scope label, 일부만 READ 하면 그 session id 목록 | 조회 안 됨 |
+| agent, resource group | superadmin, monitor | 그 scope 의 agent READ |
+| global | superadmin, monitor | superadmin, monitor |
 
 | 항목 | 규칙 |
 |---|---|
-| 이름 | main 의 Prometheus query preset 을 대체. 저장소 종류를 이름에 넣지 않음 |
-| 대상이 없는 preset | global 조회만 가능. label 이 없는 지표(PostgreSQL 등)에 사용 |
-| template 의 변수 | `${{labels}}`, `${{window}}`, `${{group_by}}`. 값을 채운 후 파싱. 한 시점과 구간 조회가 같은 template 을 씀 |
-| 이미 있는 조건 | 유지하고 조건을 추가. 다른 scope 의 id 를 적어도 빈 결과 |
-| 노드 지표, 대상이 없는 preset | 모든 series 조건에 `backendai_session_id=""` 을 추가. 사용자 컨테이너가 같은 이름으로 내보낸 지표와 세션 지표가 나오지 않음 |
-| 공유받은 세션 | 세션 id 로 조회. user, project 의 조회에는 원래 소유자의 것만 포함 |
+| API | `scopedSessionMetric(scope: SessionMetricScope)`, `scopedAgentMetric(scope: AgentMetricScope)`, 지표 이름 목록 `scopedSessionMetricNames`, `scopedAgentMetricNames`. 입력은 PromQL, 시각 또는 구간, data source. global 은 `admin` 접두어. REST 는 `POST /v2/session-metrics/scoped/query` 와 같은 모양 |
+| 거절하는 쿼리 | `backendai_*` 에 scope 와 다른 조건, 실험 함수, `label_replace` 와 `label_join` 의 대상이 `backendai_*`(다른 세션의 결과처럼 보임). 400 |
+| 노드 지표 | 모든 series selector 에 agent id 조건과 `backendai_session_id=""`, `backendai_project_id=""` 를 추가. 세션과 project 의 series 가 나오지 않음 |
+| session id 목록 | 상한은 서버 설정. 넘으면 400. 저장소의 `extra_filters` 로 한 번 더 제한 |
+| 비용 한도 | 조회 기간, step, 범위 selector 와 subquery 의 기간, 응답 크기, 사용자의 동시 실행 수. 저장소에 실행 시간, series 수, sample 수 한도 |
+| metric preset | 이름, category, 순서, 대상, PromQL, 단위, 기본 차트 표시. superadmin 이 관리하고 인증한 사용자가 목록을 읽음. 기본 차트는 category 의 지표가 수집되는 scope 에만 표시 |
+| 사용자 차트(`metric_chart`) | 만든 사용자가 owner 인 field(BEP-1102). 대상 종류, 대상 id(없으면 그 종류 전부), 이름, PromQL, 단위, 순서 |
+
+기각한 대안: 등록한 metric preset 만 실행(BEP-1050). `sum`, `histogram_quantile` 같은 조합마다 등록이 필요하고, preset 이 RBAC entity 가 되어 데이터의 권한과 preset 의 권한이 겹칩니다.
 
 기각한 대안: scope 자신의 READ 로 판정. 기본 역할 project_member 는 project READ 가 있어, 다른 멤버의 세션 지표를 보게 됩니다.
 
-기각한 대안: resource group scope 의 `session_metric` READ 로 세션 지표를 조회. project 와 resource group 을 연결하면 project 의 역할이 그 resource group 에도 적용되어, 같은 resource group 을 쓰는 다른 project 의 지표를 보게 됩니다.
+기각한 대안: resource group scope 의 session READ 로 세션 지표를 조회. project 의 역할이 그 resource group 에도 적용되어, 같은 resource group 을 사용하는 다른 project 의 지표를 보게 됩니다.
 
-기각한 대안: 세션 지표를 session READ 로 판정. 세션 목록의 권한과 지표의 권한을 따로 부여할 수 없습니다.
-
-기각한 대안: scope 종류와 지표를 잇는 table(BEP-1056). 조회할 수 있는 scope 는 지표의 대상이 정하므로 따로 저장할 값이 없습니다.
+기각한 대안: 지표 전용 권한 타입(`session_metric`, `agent_metric` 의 READ). 기본 역할은 session, agent 의 READ 와 지표의 READ 를 늘 같이 부여하고, dangling field 의 판단을 하나로 둡니다.
 
 ### 지표의 label
 
 ![label 이 붙는 경로](BEP-1097/labels.ko.svg)
 
-세션 지표에는 domain, project, resource group, user, deployment, session, kernel, agent 의 id 를, 노드 지표에는 agent 와 resource group 의 id 를 붙입니다. label 이름은 `backendai_<종류>_id` 로 고정하고 서버 코드에 둡니다. 값은 커널을 생성할 때 worker 가 정합니다.
+세션 지표에는 domain, project, resource group, user, deployment, session, kernel, agent 의 id 를, 노드 지표에는 agent 와 resource group 의 id 를 붙입니다. label 이름은 `backendai_<종류>_id` 로 고정하고 서버 코드에 둡니다. 값은 커널을 생성할 때 worker 가 정하고, 수집하는 쪽만 붙입니다.
 
 | 항목 | 규칙 |
 |---|---|
-| 값 | id 만. 바뀔 수 있는 이름은 넣지 않음 |
-| deployment 가 없는 세션 | `undefined` |
-| 컨테이너가 같은 label 을 내보낸 경우 | 수집 대상에 붙인 값을 씀(`honor_labels: false`) |
-| 사용자 컨테이너의 `backendai_` 지표 | 수집할 때 버림. 시스템 지표로 속일 수 없음 |
-| Kubernetes | Pod label 에 값을 두고 수집할 때 지표의 label 로 옮김. agent 는 Node label 에서 읽음 |
+| 값 | id 만. 바뀔 수 있는 이름은 넣지 않음. deployment 가 없는 세션은 `undefined` |
+| 컨테이너가 같은 label 을 내보낸 경우 | 수집 대상에 붙인 값을 사용(`honor_labels: false`). 컨테이너의 값인 `exported_backendai_*` 는 삭제 |
+| OTLP 로 받은 지표 | resource 와 datapoint 의 `backendai_*` 를 삭제한 후 Pod label 로 붙임. Pod 대응은 연결의 주소로만 함 |
+| 사용자 컨테이너의 `backendai_` 지표 | 수집할 때 제외. 시스템 지표로 속일 수 없음 |
+| Kubernetes | Pod label 에 값을 두고 수집할 때 allow list 로 지표의 label 로 옮김. agent 는 Node label 에서 읽음 |
 | Kubernetes 의 복제본 Pod | session, kernel 은 Pod 가 등록된 후 cluster gateway 가 추가. 그 전에는 `undefined` |
+| 저장소 접근 | chart 가 저장소에 NetworkPolicy 를 두어 Collector, Manager, vmauth 만 접근. 클러스터 밖의 전송은 vmauth 가 data source 의 인증 secret 으로 확인 |
 
 기각한 대안: 기존 지표에 label 을 추가하지 않고 조회할 때 다른 지표와 join. 원래 지표에 label 이 없어 서버가 조건을 추가할 수 없습니다.
 
@@ -74,59 +79,84 @@ metric preset 은 관리자가 저장하는 PromQL template 이고, 지표의 �
 
 ![지표의 수집 경로](BEP-1097/collect.ko.svg)
 
-Prometheus 가 대상을 주기적으로 읽고, Manager 는 읽을 대상의 목록과 label 만 service discovery 로 제공합니다. NAT 안쪽 사이트와 원격 클러스터에는 Prometheus agent 를 한 벌씩 두어 중앙 저장소로 보냅니다(remote write). 세션마다 지표용 sidecar 를 두지 않습니다.
+Kubernetes 는 노드마다 하나인 OpenTelemetry Collector 가 kubelet, exporter, 추론 엔진의 지표 주소를 읽어 그 노드의 data source 로 보냅니다(remote write). bare-metal 과 원격 사이트는 Prometheus agent 가 node agent 와 추론 엔진을 읽고, Manager 는 읽을 대상의 목록, label, 보낼 data source 를 service discovery 로 제공합니다. 세션마다 지표용 sidecar 를 두지 않습니다.
 
 | 지표 | bare-metal | Kubernetes |
 |---|---|---|
-| 세션의 CPU, 메모리 | node agent | 노드마다 하나인 OpenTelemetry Collector 가 kubelet 에서 읽음 |
-| 세션의 GPU | node agent | dcgm-exporter 의 Pod 별 값을 세션 지표로 변환 |
-| 모델 서비스 | 앱의 지표 주소를 직접 읽음 | 같음 |
+| 세션의 CPU, 메모리 | node agent | Collector 가 자기 노드의 kubelet 에서 읽음 |
+| 세션의 GPU | node agent | dcgm-exporter 의 Pod 별 값을 세션 지표로 변환하고 원래 series 는 삭제 |
+| 추론 엔진(vLLM, SGLang) | deployment 의 지표 주소(포트, 경로) | 같음 |
 | 노드 | node agent 의 장치 지표, node-exporter | node-exporter, dcgm-exporter |
+| 로그에서 만든 지표 | 해당 없음 | Collector 의 count connector 가 조건과 속성별 줄 수를 지표로 보냄 |
+| 기본 항목 | kernel 마다 CPU, 메모리, 네트워크, 디스크 입출력. GPU 마다 사용률, 메모리 | 같음. 그 밖은 설정으로 추가 |
 
 | 구성 요소 | 설치 | 없을 때 |
 |---|---|---|
-| node agent 의 지표 | 제품에 포함 | 해당 없음 |
 | Collector, dcgm-exporter | chart 에 포함하고 끌 수 있음. 이미 있는 dcgm-exporter 사용 가능 | 해당 지표의 결과가 비어 있음 |
-| node-exporter | 선택 | 노드의 OS 지표가 비어 있음 |
+| node-exporter | 선택. 이미 있는 것을 사용 가능 | 노드의 OS 지표가 비어 있음 |
+| 노드별 data source | Manager 가 노드 이름별 exporter 를 담은 Collector 설정을 생성 | 기본 data source 로 보냄 |
+| 추론 엔진의 metric preset | 엔진별 category 로 기본 포함(요청 수, KV cache 사용률, 첫 token 지연, 초당 token) | 사용자가 PromQL 로 조회 |
+| recording rule | 긴 기간 그래프용 scope 합계, 무거운 percentile. scope 의 label 을 유지 | 원래 series 로 계산 |
+| 제외하는 series | Backend.AI 가 만들지 않은 Pod 의 series, container id 와 image 같은 label | 해당 없음 |
 
-기각한 대안: 세션마다 sidecar. 노드에서 하나가 모든 컨테이너를 읽을 수 있고, sidecar 는 세션마다 자원을 쓰며 GPU 를 읽을 장치 권한이 더 필요합니다.
+기각한 대안: 세션마다 sidecar. 노드에서 하나가 모든 컨테이너를 읽을 수 있고, sidecar 는 세션마다 자원을 사용하며 GPU 를 읽을 장치 권한이 더 필요합니다.
 
-### 저장소와 지표를 쓰는 기능
+### data source 와 저장소
 
-![지표를 쓰는 기능](BEP-1097/consumers.ko.svg)
+![지표를 사용하는 기능](BEP-1097/consumers.ko.svg)
 
-지표는 Prometheus 조회 API(`/api/v1/query`, `/api/v1/query_range`)를 제공하는 저장소에만 있고 Manager DB 에 저장하지 않습니다. 설치할 때 저장소를 함께 설치하는 것이 기본이고, 이미 있는 저장소는 주소로 설정합니다. 저장소가 없어도 세션과 배포는 동작합니다.
+지표와 로그의 저장소는 data source 로 Manager DB 에 등록하고, 저장소 종류(`kind`)는 그 이름의 plugin 이 조회와 설정 검증을 맡습니다. 노드마다 보낼 data source 를 선택할 수 있고, 지표 쿼리 하나는 data source 하나에서 실행합니다. 지표 plugin 은 Prometheus 조회 API 하나이고, 기본 저장소는 VictoriaMetrics 와 VictoriaLogs 입니다(Apache 2.0).
+
+| 항목 | 규칙 |
+|---|---|
+| data source | 이름, signal(`metric`, `log`), `kind`, `config`(조회 주소, 전송 주소, secret 참조), signal 마다 기본 하나. superadmin 이 관리하고 인증한 사용자가 이름을 읽음 |
+| 노드 대응 | 노드와 signal 마다 data source 하나. session, deployment, agent scope 는 그 노드들의 data source 에서 실행하고, 둘 이상이면 400. 그 밖의 scope 는 입력의 data source, 없으면 기본 data source |
+| plugin | 설정 검증, 조회, 상태 확인, Collector 의 exporter 설정. 외부 시스템의 공개 프로토콜로 구현하고 그 server module 과 코드를 가져오지 않음 |
+| 서버 설정 | Manager 와 worker 의 `-metric-store-url` 은 기본 data source 가 없을 때 처음 만드는 값. 그 후에는 읽지 않음 |
+| 로컬 설치 | VictoriaMetrics, VictoriaLogs 단일 노드 |
+| staging, 운영 | 항상 HA. VictoriaMetrics cluster(replication factor 2, vmstorage 3), vmauth 두 대. VictoriaLogs 두 대에 Collector 가 함께 보내고, 조회는 한 대를 사용하다 장애 시 다른 대로 전환 |
+| 이관 | preset 의 `${{labels}}` 는 빈 값, `${{window}}` 는 `time_window`(비면 서버 기본값), `${{group_by}}` 는 `group_labels` 로 변환. auto scaling 규칙과 utilization idle checker 는 source `session_metric` 과 preset 의 PromQL 로 이관. preset 의 권한 row, entity label, GraphQL Node 는 삭제 |
 
 | 기능 | 조회 | 저장소나 결과가 없을 때 |
 |---|---|---|
-| 지표 조회, 사용률 화면 | 한 시점 또는 구간 | 저장소가 없으면 오류, 결과가 없으면 빈 목록 |
-| auto scaling | 규칙의 metric preset(세션 대상만)을 deployment id 로 한 시점 조회하고 첫 값을 사용 | 판정하지 않음. replica 수를 유지 |
-| 사용률 기준 idle checker | metric preset(세션 대상만)을 session id 로 한 시점 조회 | 판정하지 않음. 세션을 종료하지 않음 |
+| 지표 조회, 사용률 화면 | 한 시점 또는 구간 | 저장소가 없으면 503, 저장소 실패는 502, 결과가 없으면 빈 목록 |
+| auto scaling | 규칙의 source(`session_metric`, `agent_metric`, `session_log`, `agent_log`)와 조건을 deployment 와 그 replica 의 agent 로 한 시점 조회. 지표는 PromQL 의 값 하나, 로그는 구간 안의 줄 수(조건은 BEP-1103 의 조회 조건). 임계값, step, cooldown, replica 범위는 지금 규칙의 칸. 최근 값, 판정 시각, 상태(`ok`, `no_data`, `multiple_values`, `query_failed`)를 기록 | 판정하지 않음. replica 수를 유지 |
+| idle checker | 같은 source 와 조건을 session 과 그 kernel 의 agent 로 조회. 로그는 구간 안의 줄 수가 0 이면 idle | 판정하지 않음. 세션을 종료하지 않음 |
+| 규칙의 권한 | 규칙을 생성, 수정할 때 그 source 의 조회 권한을 확인(노드 로그는 superadmin, monitor). 판정은 시스템이 실행 | 해당 없음 |
 
-기각한 대안: 현재 사용률을 Valkey 에도 저장(main). v2 는 Valkey 를 두지 않고(BEP-1084), 같은 값을 두 곳에서 관리하게 됩니다.
+기각한 대안: 저장소 주소를 서버 설정에만 둠. 주소를 변경할 때마다 Manager api 와 worker 를 다시 배포하고, 노드마다 다른 저장소를 둘 수 없습니다.
+
+기각한 대안: AGPL 저장소(Loki, Mimir)를 기본으로 둠. 함께 배포하면 고객의 라이선스 정책에 걸릴 수 있고, 같은 기능의 Apache 2.0 저장소가 있습니다.
+
+기각한 대안: scope 안 노드들의 data source 결과를 합침. `sum`, `topk`, `histogram_quantile` 이 저장소마다 따로 계산되어 틀린 값이 나옵니다.
 
 ## 영향
 
-- API: `prometheus-query-presets` 가 `metric-presets` 로 바뀝니다.
-- auto scaling: `KERNEL`, `INFERENCE_FRAMEWORK` 기준과 지표 이름 입력이 없어집니다.
-- 이관: `KERNEL` 의 CPU, 메모리, GPU 규칙은 기본 preset 으로 변경하고 임계값을 유지합니다.
-- 이관: preset 을 쓰던 `PROMETHEUS` 규칙은 그대로 옮기고, 나머지 규칙은 deployment 와 지표 이름만 로그에 남깁니다.
-- 이관: 기존 preset 의 대상은 허용 label 로 정하고, 정하지 못하면 비워 둡니다.
-- 운영자: 저장소가 없으면 현재 사용률도 볼 수 없습니다. 이전 label 이름을 쓰는 dashboard 를 수정해야 합니다.
-- 권한: Collector 가 클러스터 범위의 `nodes/stats` 읽기 권한을 요구합니다.
+- API: metric preset 실행 API 가 PromQL 조회 API 로 대체되고, metric preset 은 목록만 남습니다.
+- auto scaling, idle checker: `metric_preset_id` 대신 source 와 조건을 가집니다.
+- 권한: 지표 권한 타입과 metric preset 의 RBAC entity 가 없어집니다(BEP-1102).
+- 수집: Collector 가 `nodes/stats`, `pods` 를 읽고, deployment revision 에 지표 주소가 추가됩니다.
+- 운영자: data source 를 등록해야 지표를 조회하고, 이전 label 의 dashboard 를 수정합니다.
+- 운영자: staging 과 운영은 HA 저장소를 설치하고, 저장소에 비용 한도를 설정합니다.
+- WebUI: 지표 화면이 PromQL 조회 API, 사용자 차트, data source 이름을 사용합니다.
 
 ## 구현 순서
 
-1. metric preset 이관: 새 이름의 API 와 table, 지표의 대상
-2. scope 조회: 권한 확인과 label 추가, auto scaling 의 조회
-3. bare-metal 수집: node agent 의 label, service discovery 와 그 인증
-4. Kubernetes 수집: Collector, GPU 지표의 변환, chart
+1. data source: 저장소 등록과 노드별 선택, Prometheus 조회 plugin 으로 data source 목표를 해소
+2. PromQL 조회: scope 의 label 추가와 거절 규칙으로 PromQL 지표 조회 목표를 해소
+3. metric preset 과 사용자 차트: preset 목록 전환, 이관, 차트 저장으로 사용자 차트 목표를 해소
+4. auto scaling 과 idle checker: source 별 규칙, 관측 상태, 이관으로 해당 목표를 해소
+5. bare-metal 수집: node agent 의 label, service discovery 로 공통 label 목표를 해소
+6. Kubernetes 수집: Collector, label 규칙, 추론 엔진 지표, chart 로 Kubernetes 와 추론 엔진 목표를 해소
 
 ## 참고
 
-- [BEP-1050](BEP-1050-prometheus-query-preset-system.ko.md): 이 BEP 로 대체됨
+- [BEP-1050](BEP-1050-prometheus-query-preset-system.ko.md): 이 BEP 가 preset 실행을 대체
 - [BEP-1056](BEP-1056-scope-linked-metric-catalog.ko.md): 이 BEP 로 대체됨
 - [BEP-1084](BEP-1084-v2-architecture.ko.md): 컴포넌트 구성과 지표의 전송
 - [BEP-1086 aggregate](BEP-1086/aggregate.ko.md): scope 별 집계의 권한
 - [BEP-1089](BEP-1089-v2-agent-contract.ko.md): node agent 의 등록과 보고
 - [BEP-1091](BEP-1091-v2-accelerator-plugins.ko.md): 가속기 plugin
+- [BEP-1099](BEP-1099-v2-kubernetes-runtime.ko.md): kernel Pod 의 label
+- [BEP-1102](BEP-1102-v2-permission-model.ko.md): dangling field 의 판단
+- [BEP-1103](BEP-1103-v2-logs.ko.md): 로그의 수집과 scope 조회

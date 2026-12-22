@@ -11,131 +11,161 @@ Implemented-Version:
 
 ## Goals
 
-A user reads the metrics of the sessions and nodes they may see by scope, and auto scaling and the idle checker read the same metrics.
+Users query the metrics of the sessions and nodes they can see with PromQL, and auto scaling and the idle checker read metrics and logs through the same queries.
 
 | Goal | Current | Done when | Related issue |
 |---|---|---|---|
-| Metric reads by scope | Only superadmin and monitor can run a preset (`services/prometheus_query_preset/processors.py` of main) | Only the metrics of a project whose session metrics the caller may read are returned | (issue pending) |
-| Common labels | Container and model service metrics have different label names (`agent/metrics/metric.py` of main) | Both are read by the same labels | (issue pending) |
-| Kubernetes session metrics | Nothing collects them per session (`internal/`) | Read by the same metric names as on bare metal | (issue pending) |
-| Metric-based auto scaling | Three kinds of source, two of them read Valkey (`metric_source` of `migrations/0001_initial_schema.sql`) | One metric preset is read by deployment id | (issue pending) |
+| PromQL metric query | Only registered metric presets run (`internal/domain/metricpreset/run.go`) | A query with the user's own PromQL returns only the metrics of sessions the user has session READ on | (no issue yet) |
+| Common labels | Containers and model services use different label names (`agent/metrics/metric.py` on main) | Bare-metal and Kubernetes metrics are queried with the same labels | (no issue yet) |
+| Kubernetes session metrics | Nothing collects them per session (`internal/runtime/kubernetes/`) | Queried with the same metric names as bare-metal | (no issue yet) |
+| Inference engine metrics | Nothing collects them (`internal/runtime/`) | vLLM and SGLang metrics are queried by deployment | (no issue yet) |
+| Data source | One store address (`internal/manager/app/app.go`, `internal/worker/app/main.go`) | Metric and log stores are registered as data sources and selected per node | (no issue yet) |
+| User charts | None (`api/graphql/metric_preset.graphqls`) | A user saves a PromQL chart and reads it from another device | (no issue yet) |
+| Auto scaling and idle checker on metrics and logs | A rule references one metric preset (`migrations/0051_deployments.sql`, `migrations/0019_idle_checkers.sql`) | A rule queries one of session metrics, node metrics, session logs and node logs, and a condition with no result yet can be saved | (no issue yet) |
 
 ## Non-goals
 
-- Storing dashboards and panels, and their screens
-- Usage for billing and fair share: it is computed from allocated resources, not from metrics.
-- How an accelerator plugin reads a value: BEP-1091 covers it.
-- Registration and the report format of the node agent: BEP-1089 covers them.
-- Long-term retention, redundancy and remote write authentication of the metric store
-- Kubernetes metrics of accelerators other than NVIDIA
+- Dashboard layout and panel arrangement: handled in the WebUI.
+- Usage for billing and fair share: computed from allocated resources, not from metrics.
+- How accelerator plugins read values: BEP-1091.
+- Registration and report format of the node agent: BEP-1089.
+- Kubernetes metrics of non-NVIDIA accelerators
+- Mapping between Kubernetes nodes and agents: a follow-up BEP. This BEP follows the current mapping.
+- Combining PromQL across data sources: one query runs on one data source.
 
 ## Design
 
-### Metric preset and reads by scope
+### PromQL query and scope
 
-![Reading a metric preset by scope](BEP-1097/scope-read.svg)
+![Reading by scope with PromQL](BEP-1097/scope-read.svg)
 
-A metric preset is a PromQL template an administrator stores, and it has a target (`target_type`): a session (`session`) or a node (`agent`). Two permission types, `session_metric` and `agent_metric`, are added with READ only. The server checks that READ on the scope, parses the PromQL and adds the label of that scope to every series selector; a PromQL it cannot parse is not run.
+Session metrics (`session_metric`) and node metrics (`agent_metric`) are dangling fields of session and agent and have no permission type (BEP-1102). Users send PromQL without registering it; the server checks READ on the parent entity, parses the PromQL, adds the scope labels to every series selector and sends only the re-serialized query to the store. A metric preset is a catalog entry for default charts and example queries, not an RBAC entity.
 
-| Scope | Permission for a session metric | Permission for a node metric |
+| Scope | Permission for session metrics | Permission for node metrics |
 |---|---|---|
-| session, deployment | READ of that session or deployment | Not readable |
-| user, project, domain | `session_metric` READ in that scope | Not readable |
-| agent, resource group | Global `session_metric` READ | `agent_metric` READ in that scope |
-| global | Global `session_metric` READ | Global `agent_metric` READ |
-| Default roles | The user, project admin, domain admin | The same and project member |
+| session, deployment | READ on that session or deployment | Not queried |
+| user, project, domain | Scope label with session READ on the whole scope, the session id list with READ on only some | Not queried |
+| agent, resource group | superadmin, monitor | agent READ in that scope |
+| global | superadmin, monitor | superadmin, monitor |
 
 | Item | Rule |
 |---|---|
-| Name | Replaces the Prometheus query preset of main. The name does not contain the kind of store |
-| Preset without a target | Global reads only. For metrics without the labels (PostgreSQL and others) |
-| Template variables | `${{labels}}`, `${{window}}`, `${{group_by}}`. Parsed after the values are filled in. An instant read and a range read use the same template |
-| Existing matchers | Kept, and the condition is added. Naming the id of another scope gives an empty result |
-| Node metric, preset without a target | `backendai_session_id=""` is added to every series selector. Session metrics, and metrics a user container exposes under the same name, are not returned |
-| Shared session | Read by the session id. A user or project read contains only those of the original owner |
+| API | `scopedSessionMetric(scope: SessionMetricScope)`, `scopedAgentMetric(scope: AgentMetricScope)`, metric name lists `scopedSessionMetricNames`, `scopedAgentMetricNames`. Input is PromQL, an instant or a range, and a data source. Global uses the `admin` prefix. REST has the same shape, such as `POST /v2/session-metrics/scoped/query` |
+| Rejected queries | A `backendai_*` matcher that differs from the scope, experimental functions, `label_replace` and `label_join` targeting `backendai_*` (a result would look like another session's). 400 |
+| Node metrics | Every series selector gets the agent id matcher plus `backendai_session_id=""` and `backendai_project_id=""`. Session and project series do not come back |
+| Session id list | The cap is a server setting; above it, 400. The store's `extra_filters` limits it once more |
+| Cost limits | Query range, step, range selector and subquery ranges, response size, and concurrent queries per user. The store limits run time, series count and sample count |
+| Metric preset | Name, category, order, target, PromQL, unit, default chart flag. Managed by superadmin; authenticated users read the list. A default chart shows only in scopes where its category's metrics are collected |
+| User chart (`metric_chart`) | A field owned by the user who created it (BEP-1102). Target type, target id (all of that type if empty), name, PromQL, unit, order |
 
-Rejected: checking the READ of the scope itself. The default role project_member has project READ, so a member would see the session metrics of other members.
+Rejected: run only registered metric presets (BEP-1050). Each combination such as `sum` or `histogram_quantile` needs a registration, and the preset becomes an RBAC entity whose permission overlaps the data's.
 
-Rejected: reading session metrics by the `session_metric` READ in the resource group scope. Linking a project to a resource group makes the roles of the project apply to that resource group, so they would see the metrics of other projects that use it.
+Rejected: judge by READ on the scope itself. The default role project_member has project READ and would see other members' session metrics.
 
-Rejected: checking session READ for session metrics. The permission on the session list and the permission on metrics could not be granted separately.
+Rejected: query session metrics with session READ in a resource group scope. A project role also applies to that resource group, so the user would see metrics of other projects that use the same resource group.
 
-Rejected: a table that links scope types to metrics (BEP-1056). The target of the metric decides the readable scopes, so there is no separate value to store.
+Rejected: a metric-only permission type (READ on `session_metric`, `agent_metric`). Default roles always grant READ on session or agent together with the metric READ, and dangling fields are judged in one way.
 
 ### Metric labels
 
-![Where the labels are attached](BEP-1097/labels.svg)
+![How labels are attached](BEP-1097/labels.svg)
 
-A session metric has the ids of the domain, project, resource group, user, deployment, session, kernel and agent, and a node metric has the ids of the agent and resource group. The label name is fixed as `backendai_<kind>_id` in the server code. The worker sets the values when it creates the kernel.
+Session metrics carry the ids of domain, project, resource group, user, deployment, session, kernel and agent; node metrics carry the agent and resource group ids. Label names are fixed as `backendai_<kind>_id` and live in server code. The worker sets the values when it creates a kernel, and only the collecting side attaches them.
 
 | Item | Rule |
 |---|---|
-| Value | Ids only. A name that can change is not used |
-| Session without a deployment | `undefined` |
-| A container exposes the same label | The value attached to the scrape target is used (`honor_labels: false`) |
-| `backendai_` metrics of a user container | Dropped at scrape time, so they cannot pose as system metrics |
-| Kubernetes | The values are Pod labels and become metric labels at scrape time. The agent is read from the Node label |
-| Replica Pod on Kubernetes | The cluster gateway adds the session and kernel after the Pod registers. `undefined` until then |
+| Values | Ids only, never names that can change. A session without a deployment gets `undefined` |
+| A container exports the same label | The value attached to the scrape target wins (`honor_labels: false`). The container's value, `exported_backendai_*`, is deleted |
+| Metrics received over OTLP | `backendai_*` on resources and data points is deleted, then attached from Pod labels. The Pod is matched only by the connection address |
+| `backendai_` metrics from user containers | Dropped on collection, so they cannot pose as system metrics |
+| Kubernetes | Values sit in Pod labels and are copied to metric labels through an allow list on collection. The agent comes from the Node label |
+| Replica Pods on Kubernetes | The cluster gateway adds session and kernel after the Pod is registered; before that they are `undefined` |
+| Store access | The chart puts a NetworkPolicy on the stores so only the Collector, Manager and vmauth reach them. vmauth checks sends from outside the cluster with the data source's auth secret |
 
-Rejected: joining another metric at query time instead of adding labels to the existing metrics. The original metric has no label, so the server cannot add the condition.
+Rejected: leave existing metrics without labels and join with other metrics at query time. The original metric has no label, so the server cannot add the matcher.
 
 ### Collection
 
-![Collection paths of the metrics](BEP-1097/collect.svg)
+![Metric collection paths](BEP-1097/collect.svg)
 
-Prometheus scrapes the targets periodically, and the Manager only provides the list of targets and their labels through service discovery. A site behind NAT and a remote cluster each have one Prometheus agent that sends to the central store (remote write). No session has a metrics sidecar.
+On Kubernetes, one OpenTelemetry Collector per node reads kubelet, exporters and inference engine metric endpoints and sends to that node's data source (remote write). On bare-metal and remote sites a Prometheus agent reads the node agent and inference engines, and Manager provides the target list, labels and destination data source through service discovery. No metrics sidecar runs per session.
 
-| Metric | Bare metal | Kubernetes |
+| Metric | Bare-metal | Kubernetes |
 |---|---|---|
-| CPU and memory of a session | node agent | One OpenTelemetry Collector per node reads the kubelet |
-| GPU of a session | node agent | The per-Pod values of dcgm-exporter are converted to session metrics |
-| Model service | The metrics address of the app is scraped directly | Same |
-| Node | Device metrics of the node agent, node-exporter | node-exporter, dcgm-exporter |
+| Session CPU, memory | node agent | The Collector reads its own node's kubelet |
+| Session GPU | node agent | dcgm-exporter per-Pod values become session metrics, and the original series are deleted |
+| Inference engine (vLLM, SGLang) | The deployment's metric endpoint (port, path) | Same |
+| Node | node agent device metrics, node-exporter | node-exporter, dcgm-exporter |
+| Metrics from logs | Not applicable | The Collector's count connector sends line counts per condition and attribute as metrics |
+| Default items | CPU, memory, network and disk I/O per kernel; utilization and memory per GPU | Same; others are added by configuration |
 
-| Component | Installation | When missing |
+| Component | Install | When absent |
 |---|---|---|
-| Metrics of the node agent | Part of the product | Not applicable |
-| Collector, dcgm-exporter | In the chart and can be turned off. An existing dcgm-exporter can be used | The result of those metrics is empty |
-| node-exporter | Optional | The OS metrics of the node are empty |
+| Collector, dcgm-exporter | Included in the chart and can be turned off. An existing dcgm-exporter can be used | Those metrics are empty |
+| node-exporter | Optional; an existing one can be used | Node OS metrics are empty |
+| Per-node data source | Manager generates the Collector configuration with an exporter per node name | Sent to the default data source |
+| Inference engine metric presets | Included by default as a category per engine (requests, KV cache usage, time to first token, tokens per second) | Users query with PromQL |
+| Recording rules | Scope sums for long-range graphs and heavy percentiles, keeping the scope labels | Computed from the original series |
+| Dropped series | Series of Pods Backend.AI did not create, and labels such as container id and image | Not applicable |
 
-Rejected: a sidecar per session. One process per node can read every container, while a sidecar uses resources in each session and needs extra device permission to read the GPU.
+Rejected: a sidecar per session. One process per node can read all containers, while a sidecar uses resources per session and needs extra device permission to read GPUs.
 
-### Store and the features that use metrics
+### Data sources and stores
 
 ![Features that use metrics](BEP-1097/consumers.svg)
 
-Metrics are only in a store that provides the Prometheus query API (`/api/v1/query`, `/api/v1/query_range`) and are not stored in the Manager DB. The store is installed with the product by default, and an existing store is set by its address. Sessions and deployments work without a store.
+Metric and log stores are registered as data sources in the Manager DB, and the plugin named by the store kind (`kind`) handles queries and configuration checks. A data source can be selected per node, and one metric query runs on one data source. The metric plugin is the Prometheus query API, and the default stores are VictoriaMetrics and VictoriaLogs (Apache 2.0).
 
-| Feature | Read | Without a store or a result |
+| Item | Rule |
+|---|---|
+| Data source | Name, signal (`metric`, `log`), `kind`, `config` (query address, send address, secret references), one default per signal. Managed by superadmin; authenticated users read the names |
+| Node mapping | One data source per node and signal. session, deployment and agent scopes run on the data source of their nodes, 400 if there are several. Other scopes use the input data source, or the default |
+| Plugin | Configuration checks, queries, health checks, Collector exporter configuration. Implemented against the external system's public protocol without importing its server module or code |
+| Server setting | `-metric-store-url` of Manager and worker creates the default data source when none exists, and is not read afterwards |
+| Local install | VictoriaMetrics and VictoriaLogs single node |
+| Staging, production | Always HA. VictoriaMetrics cluster (replication factor 2, 3 vmstorage), two vmauth. The Collector sends to two VictoriaLogs; queries use one and switch to the other on failure |
+| Migration | Preset `${{labels}}` becomes empty, `${{window}}` becomes `time_window` (the server default if empty), `${{group_by}}` becomes `group_labels`. Auto scaling rules and utilization idle checkers move to source `session_metric` with the preset's PromQL. Preset permission rows, entity labels and the GraphQL Node are deleted |
+
+| Feature | Query | When there is no store or result |
 |---|---|---|
-| Metric read, utilization screen | Instant or range | An error without a store, an empty list without a result |
-| Auto scaling | Instant read of the metric preset of the rule (session target only) by deployment id, using the first value | No decision. The replica count stays |
-| Utilization idle checker | Instant read of the metric preset (session target only) by session id | No decision. The session is not terminated |
+| Metric query, utilization views | Instant or range | 503 without a store, 502 on store failure, an empty list without results |
+| Auto scaling | The rule's source (`session_metric`, `agent_metric`, `session_log`, `agent_log`) and condition, queried at one instant by the deployment and the agents of its replicas. A metric gives one PromQL value, a log gives the line count in the window (conditions as in the BEP-1103 query conditions). Threshold, step, cooldown and replica range are the current rule fields. Records the last value, evaluation time and status (`ok`, `no_data`, `multiple_values`, `query_failed`) | No decision; the replica count is kept |
+| Idle checker | The same sources and conditions, queried by the session and the agents of its kernels. For logs, zero lines in the window means idle | No decision; the session is not terminated |
+| Rule permission | Creating or updating a rule checks query permission on its source (node logs: superadmin, monitor). The system runs the evaluation | Not applicable |
 
-Rejected: also storing the current utilization in Valkey (main). v2 has no Valkey (BEP-1084), and the same value would be kept in two places.
+Rejected: keep the store address only in server settings. Every address change redeploys Manager api and the worker, and nodes cannot use different stores.
+
+Rejected: AGPL stores (Loki, Mimir) as the default. Shipping them can conflict with customer license policies, and Apache 2.0 stores with the same features exist.
+
+Rejected: merge results from the data sources of the nodes in a scope. `sum`, `topk` and `histogram_quantile` would be computed per store and give wrong values.
 
 ## Impact
 
-- API: `prometheus-query-presets` becomes `metric-presets`.
-- Auto scaling: the `KERNEL` and `INFERENCE_FRAMEWORK` sources and the metric name input are removed.
-- Migration: `KERNEL` rules on CPU, memory and GPU move to default presets and keep their thresholds.
-- Migration: `PROMETHEUS` rules with a preset move as they are. The others are only logged.
-- Migration: the permitted labels decide the target of a preset. It stays empty otherwise.
-- Operators: without a store, there is no current utilization. Dashboards need the new label names.
-- Permission: the Collector needs the cluster-wide read permission on `nodes/stats`.
+- API: the metric preset run API is replaced by the PromQL query API, and metric presets remain as a list only.
+- Auto scaling, idle checker: hold a source and condition instead of `metric_preset_id`.
+- Permission: the metric permission types and the metric preset RBAC entity are removed (BEP-1102).
+- Collection: the Collector reads `nodes/stats` and `pods`, and deployment revisions gain a metric endpoint.
+- Operators: register a data source to query metrics, and update dashboards that use the old labels.
+- Operators: install HA stores on staging and production, and set cost limits on the stores.
+- WebUI: metric views use the PromQL query API, user charts and data source names.
 
 ## Implementation Order
 
-1. Metric preset: the API and table under the new name, and the target of a metric
-2. Reads by scope: the permission check, adding the labels, and the reads of auto scaling
-3. Bare-metal collection: the labels of the node agent, service discovery and its authentication
-4. Kubernetes collection: the Collector, the conversion of GPU metrics, the chart
+1. Data source: store registration, per-node selection and the Prometheus query plugin resolve the data source goal
+2. PromQL query: scope label injection and rejection rules resolve the PromQL metric query goal
+3. Metric presets and user charts: the preset list switch, migration and chart storage resolve the user chart goal
+4. Auto scaling and idle checker: per-source rules, observed state and migration resolve that goal
+5. Bare-metal collection: node agent labels and service discovery resolve the common label goal
+6. Kubernetes collection: Collector, label rules, engine metrics and the chart resolve the Kubernetes goals
 
 ## References
 
-- [BEP-1050](BEP-1050-prometheus-query-preset-system.md): superseded by this BEP
+- [BEP-1050](BEP-1050-prometheus-query-preset-system.md): this BEP replaces preset execution
 - [BEP-1056](BEP-1056-scope-linked-metric-catalog.md): superseded by this BEP
 - [BEP-1084](BEP-1084-v2-architecture.md): components and the transport of metrics
 - [BEP-1086 aggregate](BEP-1086/aggregate.md): permission of aggregates by scope
 - [BEP-1089](BEP-1089-v2-agent-contract.md): registration and reports of the node agent
 - [BEP-1091](BEP-1091-v2-accelerator-plugins.md): accelerator plugins
+- [BEP-1099](BEP-1099-v2-kubernetes-runtime.md): kernel Pod labels
+- [BEP-1102](BEP-1102-v2-permission-model.md): judging dangling fields
+- [BEP-1103](BEP-1103-v2-logs.md): log collection and reads by scope
