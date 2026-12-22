@@ -130,7 +130,7 @@ const lockUserByEmail = `-- name: LockUserByEmail :one
 SELECT id, is_active AND state = 'ready' AS user_active
 FROM users
 WHERE email = $1
-FOR UPDATE
+FOR NO KEY UPDATE
 `
 
 type LockUserByEmailRow struct {
@@ -138,6 +138,8 @@ type LockUserByEmailRow struct {
 	UserActive pgtype.Bool
 }
 
+// NO KEY UPDATE blocks a delete and a change of the user, and does not block the foreign key
+// checks of the rows that refer to the user.
 func (q *Queries) LockUserByEmail(ctx context.Context, db DBTX, email string) (LockUserByEmailRow, error) {
 	row := db.QueryRow(ctx, lockUserByEmail, email)
 	var i LockUserByEmailRow

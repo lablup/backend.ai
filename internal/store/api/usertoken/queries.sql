@@ -33,11 +33,13 @@ UPDATE user_tokens
 SET last_used_at = now()
 WHERE id = @id AND (last_used_at IS NULL OR last_used_at <= now() - sqlc.arg(min_interval)::interval);
 
+-- NO KEY UPDATE blocks a delete and a change of the user, and does not block the foreign key
+-- checks of the rows that refer to the user.
 -- name: LockUserByEmail :one
 SELECT id, is_active AND state = 'ready' AS user_active
 FROM users
 WHERE email = @email
-FOR UPDATE;
+FOR NO KEY UPDATE;
 
 -- name: CreateUserToken :one
 INSERT INTO user_tokens (user_id, kind, name, token_hash, expires_at)
