@@ -139,13 +139,17 @@ func (s *Store) update(ctx context.Context, tx pgx.Tx, spec updateSpec) (artifac
 }
 
 // PartialBulkUpdate updates each storage of items. An item that fails is in Failed and does
-// not undo the others. At most one item sets is_default to true.
+// not undo the others. At most one item sets is_default to true. A bulk write has no
+// References, so an item that sends is_default, true or false, runs as an Update of its own.
+// Those run first, so the other items, which run as one bulk write, are returned with the
+// default mark already moved. An error that is not an entity error (a failed audit record, a
+// canceled context) is returned as the error of the call, and what committed before it stays.
+// Without an acting user an item that sends is_default is in Failed as Unauthorized, and the
+// bulk write of the other items returns it as the error of the call.
 func (s *Store) PartialBulkUpdate(ctx context.Context, items []artifactstorage.UpdateItem) (query.Partial[entity.ArtifactStorageID, artifactstorage.Storage], error) {
 	ids := make([]entity.ArtifactStorageID, len(items))
-	inputs := make(map[entity.ArtifactStorageID]artifactstorage.UpdateInput, len(items))
 	for i, it := range items {
 		ids[i] = it.ID
-		inputs[it.ID] = it.Input
 	}
 	if err := artifactstorage.ValidateBulkIDs(errcode.Update, ids); err != nil {
 		return query.Partial[entity.ArtifactStorageID, artifactstorage.Storage]{}, err
@@ -153,23 +157,68 @@ func (s *Store) PartialBulkUpdate(ctx context.Context, items []artifactstorage.U
 	if err := artifactstorage.ValidateUpdateItems(items); err != nil {
 		return query.Partial[entity.ArtifactStorageID, artifactstorage.Storage]{}, err
 	}
-	w := &bulkUpdate{s: s, ids: ids, inputs: inputs, cleared: map[entity.ArtifactStorageID][]entity.RuntimeID{}}
+	var plain, marked []artifactstorage.UpdateItem
 	for _, it := range items {
-		if v, ok := it.Input.IsDefault.Get(); ok && v {
-			w.setsDefault = true
+		if it.Input.IsDefault.IsOmitted() {
+			plain = append(plain, it)
+		} else {
+			marked = append(marked, it)
 		}
+	}
+	if len(marked) == 0 {
+		return s.bulkUpdate(ctx, plain)
+	}
+	done := make(map[entity.ArtifactStorageID]artifactstorage.Storage, len(items))
+	failed := make(map[entity.ArtifactStorageID]query.Failure[entity.ArtifactStorageID], len(items))
+	for _, it := range marked {
+		v, err := s.Update(ctx, it.ID, it.Input)
+		if err != nil {
+			if _, ok := err.(*errcode.Error); !ok {
+				return query.Partial[entity.ArtifactStorageID, artifactstorage.Storage]{}, err
+			}
+			failed[it.ID] = query.Failure[entity.ArtifactStorageID]{ID: it.ID, Err: err}
+			continue
+		}
+		done[it.ID] = v
+	}
+	if len(plain) > 0 {
+		res, err := s.bulkUpdate(ctx, plain)
+		if err != nil {
+			return query.Partial[entity.ArtifactStorageID, artifactstorage.Storage]{}, err
+		}
+		for _, v := range res.Successes {
+			done[v.ID] = v
+		}
+		for _, f := range res.Failed {
+			failed[f.ID] = f
+		}
+	}
+	var out query.Partial[entity.ArtifactStorageID, artifactstorage.Storage]
+	for _, it := range items {
+		if v, ok := done[it.ID]; ok {
+			out.Successes = append(out.Successes, v)
+		} else if f, ok := failed[it.ID]; ok {
+			out.Failed = append(out.Failed, f)
+		}
+	}
+	return out, nil
+}
+
+// bulkUpdate runs items that leave is_default out as one bulk write.
+func (s *Store) bulkUpdate(ctx context.Context, items []artifactstorage.UpdateItem) (query.Partial[entity.ArtifactStorageID, artifactstorage.Storage], error) {
+	w := &bulkUpdate{s: s, ids: make([]entity.ArtifactStorageID, len(items)), inputs: make(map[entity.ArtifactStorageID]artifactstorage.UpdateInput, len(items))}
+	for i, it := range items {
+		w.ids[i] = it.ID
+		w.inputs[it.ID] = it.Input
 	}
 	return pipeline.WriteBulk(ctx, s.std.Pipeline, w)
 }
 
-// bulkUpdate is the write of PartialBulkUpdate.
+// bulkUpdate is the bulk write of PartialBulkUpdate. No input of it sets is_default.
 type bulkUpdate struct {
-	s       *Store
-	ids     []entity.ArtifactStorageID
-	inputs  map[entity.ArtifactStorageID]artifactstorage.UpdateInput
-	cleared map[entity.ArtifactStorageID][]entity.RuntimeID
-	// setsDefault is true when an item sets is_default to true.
-	setsDefault bool
+	s      *Store
+	ids    []entity.ArtifactStorageID
+	inputs map[entity.ArtifactStorageID]artifactstorage.UpdateInput
 }
 
 func (*bulkUpdate) Requirement() rbac.BulkRequirement {
@@ -183,29 +232,7 @@ func (*bulkUpdate) Targets(id entity.ArtifactStorageID) []entity.RuntimeID {
 }
 
 func (w *bulkUpdate) Write(ctx context.Context, tx pgx.Tx, id entity.ArtifactStorageID) (artifactstorage.Storage, error) {
-	// The permission of an item that sets is_default is decided before the lock, so a refusal
-	// does not wait for it. The lock is taken before the first row lock of the run, in every
-	// item: a rolled back item releases it.
-	if _, ok := w.inputs[id].IsDefault.Get(); ok {
-		if err := w.s.std.Pipeline.Gate.Global(ctx, tx, artifactstorage.CreateOperation()); err != nil {
-			return artifactstorage.Storage{}, err
-		}
-	}
-	if w.setsDefault {
-		if err := w.s.lockDefault(ctx, tx, errcode.Update); err != nil {
-			return artifactstorage.Storage{}, err
-		}
-	}
-	var cleared []entity.RuntimeID
-	v, err := w.s.update(ctx, tx, updateSpec{s: w.s, id: id, in: w.inputs[id], cleared: &cleared})
-	if err == nil {
-		w.cleared[id] = cleared
-	}
-	return v, err
-}
-
-func (w *bulkUpdate) AuditTargets(id entity.ArtifactStorageID, _ artifactstorage.Storage) []entity.RuntimeID {
-	return w.cleared[id]
+	return w.s.update(ctx, tx, updateSpec{s: w.s, id: id, in: w.inputs[id]})
 }
 
 // Purge deletes the row and its graph node in the request, and returns the row as it was. A

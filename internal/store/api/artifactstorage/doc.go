@@ -8,10 +8,12 @@
 //     the type, and the credential against its credential types.
 //     `is_default` marks the storage an import with no vfolder goes to; a create or an update that
 //     sets it clears the mark of the former default in the same transaction.
-//   - Get, BulkGet, Update, PartialBulkUpdate, Purge, PartialBulkPurge and GlobalSearch are one
-//     line each that calls internal/store/api/standard with storageRows. The table has no state,
-//     so a purge deletes the row in the request, and a namespace that names the storage makes it
-//     a conflict.
+//   - Get, BulkGet, Purge, PartialBulkPurge and GlobalSearch are one line each that calls
+//     internal/store/api/standard with storageRows. The table has no state, so a purge deletes
+//     the row in the request, and a namespace that names the storage makes it a conflict.
+//   - Update is its own pipeline write: an input that sends is_default needs the global
+//     permission of a create beside the update. PartialBulkUpdate runs each such item as an
+//     Update and the other items as one bulk write.
 //   - GlobalAggregate computes the storages in total and by group with the gate and the filter
 //     of GlobalSearch.
 //   - ListNamespaces reads one page of the namespaces under each of several storages.
