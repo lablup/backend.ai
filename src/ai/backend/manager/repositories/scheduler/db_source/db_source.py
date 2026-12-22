@@ -1514,33 +1514,11 @@ class ScheduleDBSource:
         await savepoint.commit()
         return True
 
-    async def _free_kernel_allocations(
-        self,
-        db_sess: SASession,
-        kernel_ids: Sequence[UUID],
-        now: datetime,
-    ) -> None:
-        """Set ``free_at`` on the given kernels' active allocations. Only sets
-        ``free_at`` and does not adjust ``agent_resources.used`` -- callers
-        whose source statuses can include RUNNING/TERMINATING must use
-        ``update_kernel_status_terminated`` instead. Idempotent.
-        """
-        if not kernel_ids:
-            return
-        await db_sess.execute(
-            sa.update(ResourceAllocationRow)
-            .where(
-                ResourceAllocationRow.kernel_id.in_(kernel_ids),
-                ResourceAllocationRow.free_at.is_(None),
-            )
-            .values(free_at=now)
-        )
-
     async def _cancel_pending_sessions(
         self, db_sess: SASession, session_ids: list[SessionId], reason: str, now: datetime
     ) -> list[SessionStatusTransition]:
         """Cancel PENDING and DEPRIORITIZING sessions and their kernels, and free the kernels'
-        ``resource_allocations`` rows in the same transaction.
+        ``resource_allocations`` rows and their agent holds in the same transaction.
         """
         # Lock the rows and capture from_statuses before update
         status_query = (
@@ -1599,7 +1577,8 @@ class ScheduleDBSource:
                 .returning(KernelRow.id)
             )
             cancelled_kernel_ids = [row.id for row in kernel_update_result]
-            await self._free_kernel_allocations(db_sess, cancelled_kernel_ids, now)
+            # SCHEDULED kernels of a PENDING session already hold agent reserved.
+            await self._free_allocations_and_release(db_sess, cancelled_kernel_ids, now)
 
             # Record scheduling history for cancel transition
             histories = [
