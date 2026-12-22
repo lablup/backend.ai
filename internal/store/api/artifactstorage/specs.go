@@ -124,7 +124,8 @@ type updateSpec struct {
 	s  *Store
 	id entity.ArtifactStorageID
 	in artifactstorage.UpdateInput
-	// cleared receives the storages that lost the default mark.
+	// cleared receives the storages that lost the default mark. It is nil for an input that
+	// leaves is_default out.
 	cleared *[]entity.RuntimeID
 }
 

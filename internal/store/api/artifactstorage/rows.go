@@ -16,8 +16,8 @@ import (
 )
 
 // storageRows is the artifact_storages table as the standard operations see it: standard.Rows,
-// standard.Edit, standard.Immediate and standard.Searchable. The table has no state, so it has
-// no soft delete, restore or purge request.
+// standard.Immediate and standard.Searchable. Update and PartialBulkUpdate are the store's own.
+// The table has no state, so it has no soft delete, restore or purge request.
 type storageRows struct {
 	s *Store
 }
