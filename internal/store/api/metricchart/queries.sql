@@ -2,6 +2,12 @@
 SELECT state
 FROM users
 WHERE id = @id
+FOR SHARE;
+
+-- name: LockUserStateToCount :one
+SELECT state
+FROM users
+WHERE id = @id
 FOR NO KEY UPDATE;
 
 -- name: CountMetricCharts :one

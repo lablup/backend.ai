@@ -16611,7 +16611,7 @@ type UpdateLoginClientTypeInput struct {
 	Description graphql.Omittable[*string] `json:"description,omitempty"`
 }
 
-// Added in 27.01.0. Input for updating a metric chart. A field left out stays as it is, and `targetId` and `unit` sent as `null` are cleared.
+// Added in 27.01.0. Input for updating a metric chart. A field left out stays as it is, and `targetId` and `unit` sent as `null` are cleared. A chart that has a `targetId` changes `targetType` only with `targetId`, the new one or `null`.
 type UpdateMetricChartInput struct {
 	// Kind of the targets.
 	TargetType *MetricChartTargetType `json:"targetType,omitempty"`

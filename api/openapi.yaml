@@ -8901,6 +8901,7 @@ components:
           minLength: 1
           type: string
         rank:
+          default: 0
           description: Position of the chart, 0 when left out.
           maximum: 2147483647
           minimum: 0
@@ -9082,6 +9083,7 @@ components:
           minLength: 1
           type: string
         rank:
+          default: 0
           description: Position of the chart, 0 when left out.
           maximum: 2147483647
           minimum: 0
@@ -33564,7 +33566,7 @@ components:
           type: string
       type: object
     UpdateMetricChartInput:
-      description: Input for updating a metric chart. A field left out stays as it is, and target_id and unit sent as null are cleared.
+      description: Input for updating a metric chart. A field left out stays as it is, and target_id and unit sent as null are cleared. A chart that has a target_id changes target_type only with target_id, the new one or null.
       properties:
         name:
           description: New name.

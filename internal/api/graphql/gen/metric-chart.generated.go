@@ -470,6 +470,10 @@ func (ec *executionContext) unmarshalInputCreateMetricChartInput(ctx context.Con
 		asMap[k] = v
 	}
 
+	if _, present := asMap["rank"]; !present {
+		asMap["rank"] = 0
+	}
+
 	fieldsInOrder := [...]string{"userId", "targetType", "targetId", "source", "name", "query", "unit", "rank"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
@@ -559,6 +563,10 @@ func (ec *executionContext) unmarshalInputCreateMyMetricChartInput(ctx context.C
 	asMap := map[string]any{}
 	for k, v := range obj.(map[string]any) {
 		asMap[k] = v
+	}
+
+	if _, present := asMap["rank"]; !present {
+		asMap["rank"] = 0
 	}
 
 	fieldsInOrder := [...]string{"targetType", "targetId", "source", "name", "query", "unit", "rank"}

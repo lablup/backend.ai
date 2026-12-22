@@ -206,7 +206,7 @@ input CreateMetricChartInput {
   """
   Position of the chart, 0 when left out.
   """
-  rank: Int = null @goTag(key: "validate", value: "omitnil,min=0,max=2147483647")
+  rank: Int = 0 @goTag(key: "validate", value: "omitnil,min=0,max=2147483647")
 }
 
 """
@@ -240,11 +240,11 @@ input CreateMyMetricChartInput {
   """
   Position of the chart, 0 when left out.
   """
-  rank: Int = null @goTag(key: "validate", value: "omitnil,min=0,max=2147483647")
+  rank: Int = 0 @goTag(key: "validate", value: "omitnil,min=0,max=2147483647")
 }
 
 """
-Added in 27.01.0. Input for updating a metric chart. A field left out stays as it is, and `targetId` and `unit` sent as `null` are cleared.
+Added in 27.01.0. Input for updating a metric chart. A field left out stays as it is, and `targetId` and `unit` sent as `null` are cleared. A chart that has a `targetId` changes `targetType` only with `targetId`, the new one or `null`.
 """
 input UpdateMetricChartInput {
   """

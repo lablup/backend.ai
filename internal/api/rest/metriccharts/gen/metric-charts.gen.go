@@ -515,7 +515,7 @@ type UUIDFilter struct {
 	NotIn *[]openapi_types.UUID `json:"not_in,omitempty"`
 }
 
-// UpdateMetricChartInput Input for updating a metric chart. A field left out stays as it is, and target_id and unit sent as null are cleared.
+// UpdateMetricChartInput Input for updating a metric chart. A field left out stays as it is, and target_id and unit sent as null are cleared. A chart that has a target_id changes target_type only with target_id, the new one or null.
 type UpdateMetricChartInput struct {
 	// Name New name.
 	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=256"`

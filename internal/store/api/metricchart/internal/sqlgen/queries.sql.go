@@ -157,11 +157,25 @@ const lockUserState = `-- name: LockUserState :one
 SELECT state
 FROM users
 WHERE id = $1
-FOR NO KEY UPDATE
+FOR SHARE
 `
 
 func (q *Queries) LockUserState(ctx context.Context, db DBTX, id entity.UserID) (string, error) {
 	row := db.QueryRow(ctx, lockUserState, id)
+	var state string
+	err := row.Scan(&state)
+	return state, err
+}
+
+const lockUserStateToCount = `-- name: LockUserStateToCount :one
+SELECT state
+FROM users
+WHERE id = $1
+FOR NO KEY UPDATE
+`
+
+func (q *Queries) LockUserStateToCount(ctx context.Context, db DBTX, id entity.UserID) (string, error) {
+	row := db.QueryRow(ctx, lockUserStateToCount, id)
 	var state string
 	err := row.Scan(&state)
 	return state, err

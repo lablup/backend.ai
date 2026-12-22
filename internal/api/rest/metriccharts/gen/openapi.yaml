@@ -18,6 +18,7 @@ components:
           x-oapi-codegen-extra-tags:
             validate: min=1,max=8192
         rank:
+          default: 0
           description: Position of the chart, 0 when left out.
           maximum: 2147483647
           minimum: 0
@@ -74,6 +75,7 @@ components:
           x-oapi-codegen-extra-tags:
             validate: min=1,max=8192
         rank:
+          default: 0
           description: Position of the chart, 0 when left out.
           maximum: 2147483647
           minimum: 0
@@ -710,7 +712,7 @@ components:
       title: UUIDFilter
       type: object
     UpdateMetricChartInput:
-      description: Input for updating a metric chart. A field left out stays as it is, and target_id and unit sent as null are cleared.
+      description: Input for updating a metric chart. A field left out stays as it is, and target_id and unit sent as null are cleared. A chart that has a target_id changes target_type only with target_id, the new one or null.
       properties:
         name:
           description: New name.
