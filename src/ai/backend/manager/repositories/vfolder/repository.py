@@ -12,6 +12,7 @@ from sqlalchemy.orm import contains_eager, selectinload
 
 from ai.backend.common.bgtask.bgtask import BackgroundTaskManager
 from ai.backend.common.contexts.user import current_user
+from ai.backend.common.data.user.types import UserData
 from ai.backend.common.exception import BackendAIError
 from ai.backend.common.identifier.vfolder import VFolderUUID
 from ai.backend.common.metrics.metric import DomainType, LayerType
@@ -986,27 +987,63 @@ class VfolderRepository:
         Delete a VFolder permission entry.
         """
         async with self._db.begin_session() as session:
-            # Get user's role_id
-            user_role_id = await self._get_user_role_id(session, user_id)
+            await self._delete_vfolder_permission(session, vfolder_id, user_id)
 
-            # Delete VFolderPermissionRow (legacy compatibility)
-            query = sa.delete(VFolderPermissionRow).where(
-                (VFolderPermissionRow.vfolder == vfolder_id)
-                & (VFolderPermissionRow.user == user_id)
-            )
-            await session.execute(query)
+    @vfolder_repository_resilience.apply()
+    async def revoke_vfolder_permission(
+        self, vfolder_id: uuid.UUID, user_id: uuid.UUID, requester: UserData
+    ) -> None:
+        """
+        Take a share back from a user, when the requester may manage the folder's shares.
+        """
+        async with self._db.begin_session_read_committed() as session:
+            await self._validate_share_management_permission(session, vfolder_id, requester)
+            await self._delete_vfolder_permission(session, vfolder_id, user_id)
 
-            # Revoke permission from user's role using RBACRevoker
-            revoker = RBACRevoker(
-                entity_id=ObjectId(
-                    entity_type=EntityType.VFOLDER,
-                    entity_id=str(vfolder_id),
-                ),
-                entity_scope_type=RBACElementType.VFOLDER,
-                target_role_ids=[user_role_id],
-                operations=None,  # Revoke all operations
-            )
-            await execute_rbac_revoker(session, revoker)
+    async def _delete_vfolder_permission(
+        self, session: SASession, vfolder_id: uuid.UUID, user_id: uuid.UUID
+    ) -> None:
+        # Get user's role_id
+        user_role_id = await self._get_user_role_id(session, user_id)
+
+        # Delete VFolderPermissionRow (legacy compatibility)
+        query = sa.delete(VFolderPermissionRow).where(
+            (VFolderPermissionRow.vfolder == vfolder_id) & (VFolderPermissionRow.user == user_id)
+        )
+        await session.execute(query)
+
+        # Revoke permission from user's role using RBACRevoker
+        revoker = RBACRevoker(
+            entity_id=ObjectId(
+                entity_type=EntityType.VFOLDER,
+                entity_id=str(vfolder_id),
+            ),
+            entity_scope_type=RBACElementType.VFOLDER,
+            target_role_ids=[user_role_id],
+            operations=None,  # Revoke all operations
+        )
+        await execute_rbac_revoker(session, revoker)
+
+    async def _validate_share_management_permission(
+        self, session: SASession, vfolder_id: uuid.UUID, requester: UserData
+    ) -> None:
+        """
+        Allow the owner of a user folder, an admin of the folder's domain, or a superadmin.
+        Others get `VFolderNotFound`, the same as for a missing folder.
+        """
+        vfolder_row = await self._get_vfolder_by_id(session, vfolder_id)
+        if vfolder_row is None:
+            raise VFolderNotFound()
+        if requester.role == UserRole.SUPERADMIN:
+            return
+        if requester.role == UserRole.ADMIN and vfolder_row.domain_name == requester.domain_name:
+            return
+        if (
+            vfolder_row.ownership_type == VFolderOwnershipType.USER
+            and vfolder_row.user == requester.user_id
+        ):
+            return
+        raise VFolderNotFound()
 
     @vfolder_repository_resilience.apply()
     async def get_vfolder_invitations_by_vfolder(
@@ -1516,12 +1553,17 @@ class VfolderRepository:
 
     @vfolder_repository_resilience.apply()
     async def update_invited_vfolder_mount_permission(
-        self, vfolder_id: uuid.UUID, user_id: uuid.UUID, permission: VFolderPermission
+        self,
+        vfolder_id: uuid.UUID,
+        user_id: uuid.UUID,
+        permission: VFolderPermission,
+        requester: UserData,
     ) -> None:
         """
         Update the permission of an invited user for a specific vfolder.
         """
         async with self._db.begin_session() as session:
+            await self._validate_share_management_permission(session, vfolder_id, requester)
             query = (
                 sa.update(VFolderPermissionRow)
                 .where(
@@ -2045,11 +2087,13 @@ class VfolderRepository:
         vfolder_id: uuid.UUID,
         to_delete: list[uuid.UUID],
         to_update: list[tuple[uuid.UUID, VFolderPermission]],
+        requester: UserData,
     ) -> None:
         """
         Batch update and/or delete sharing permissions for a vfolder.
         """
         async with self._db.begin_session() as session:
+            await self._validate_share_management_permission(session, vfolder_id, requester)
             if to_delete:
                 delete_stmt = (
                     sa.delete(VFolderPermissionRow)

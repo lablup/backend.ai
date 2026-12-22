@@ -5,11 +5,14 @@ Tests for VFolderSharingService and VFolderInviteService functionality.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from ai.backend.common.contexts.user import with_user
+from ai.backend.common.data.user import types as common_user_types
 from ai.backend.manager.data.user.types import UserData
 from ai.backend.manager.data.vfolder.types import (
     VFolderData,
@@ -61,6 +64,20 @@ def user_uuid() -> uuid.UUID:
 @pytest.fixture
 def vfolder_uuid() -> uuid.UUID:
     return uuid.uuid4()
+
+
+@pytest.fixture
+def requester() -> Iterator[common_user_types.UserData]:
+    caller = common_user_types.UserData(
+        user_id=uuid.uuid4(),
+        is_authorized=True,
+        is_admin=False,
+        is_superadmin=False,
+        role=UserRole.USER,
+        domain_name="default",
+    )
+    with with_user(caller):
+        yield caller
 
 
 @pytest.fixture
@@ -372,6 +389,7 @@ class TestUpdateVFolderSharingStatusAction:
         sharing_service: VFolderSharingService,
         mock_vfolder_repo: MagicMock,
         vfolder_uuid: uuid.UUID,
+        requester: common_user_types.UserData,
     ) -> None:
         user_id = uuid.uuid4()
         mock_vfolder_repo.update_vfolder_sharing_status = AsyncMock()
@@ -384,7 +402,7 @@ class TestUpdateVFolderSharingStatusAction:
         await sharing_service.update_sharing_status(action)
 
         mock_vfolder_repo.update_vfolder_sharing_status.assert_called_once_with(
-            vfolder_uuid, [], [(user_id, VFolderMountPermission.READ_WRITE)]
+            vfolder_uuid, [], [(user_id, VFolderMountPermission.READ_WRITE)], requester
         )
 
     async def test_delete_multiple_users(
@@ -392,6 +410,7 @@ class TestUpdateVFolderSharingStatusAction:
         sharing_service: VFolderSharingService,
         mock_vfolder_repo: MagicMock,
         vfolder_uuid: uuid.UUID,
+        requester: common_user_types.UserData,
     ) -> None:
         user_ids = [uuid.uuid4(), uuid.uuid4()]
         mock_vfolder_repo.update_vfolder_sharing_status = AsyncMock()
@@ -404,7 +423,7 @@ class TestUpdateVFolderSharingStatusAction:
         await sharing_service.update_sharing_status(action)
 
         mock_vfolder_repo.update_vfolder_sharing_status.assert_called_once_with(
-            vfolder_uuid, user_ids, []
+            vfolder_uuid, user_ids, [], requester
         )
 
     async def test_simultaneous_update_and_delete(
@@ -412,6 +431,7 @@ class TestUpdateVFolderSharingStatusAction:
         sharing_service: VFolderSharingService,
         mock_vfolder_repo: MagicMock,
         vfolder_uuid: uuid.UUID,
+        requester: common_user_types.UserData,
     ) -> None:
         update_user = uuid.uuid4()
         delete_user = uuid.uuid4()
@@ -428,6 +448,7 @@ class TestUpdateVFolderSharingStatusAction:
             vfolder_uuid,
             [delete_user],
             [(update_user, VFolderMountPermission.READ_WRITE)],
+            requester,
         )
 
 
@@ -997,11 +1018,12 @@ class TestRevokeInvitedVFolderAction:
         self,
         invite_service: VFolderInviteService,
         mock_vfolder_repo: MagicMock,
+        requester: common_user_types.UserData,
     ) -> None:
         vfolder_uuid = uuid.uuid4()
         shared_user_uuid = uuid.uuid4()
 
-        mock_vfolder_repo.delete_vfolder_permission = AsyncMock()
+        mock_vfolder_repo.revoke_vfolder_permission = AsyncMock()
 
         action = RevokeInvitedVFolderAction(
             vfolder_id=vfolder_uuid,
@@ -1011,8 +1033,8 @@ class TestRevokeInvitedVFolderAction:
 
         assert result.vfolder_id == vfolder_uuid
         assert result.shared_user_id == shared_user_uuid
-        mock_vfolder_repo.delete_vfolder_permission.assert_called_once_with(
-            vfolder_uuid, shared_user_uuid
+        mock_vfolder_repo.revoke_vfolder_permission.assert_called_once_with(
+            vfolder_uuid, shared_user_uuid, requester
         )
 
 
@@ -1026,6 +1048,7 @@ class TestUpdateInvitedVFolderMountPermissionAction:
         self,
         invite_service: VFolderInviteService,
         mock_vfolder_repo: MagicMock,
+        requester: common_user_types.UserData,
     ) -> None:
         vfolder_uuid = uuid.uuid4()
         user_id = uuid.uuid4()
@@ -1043,7 +1066,7 @@ class TestUpdateInvitedVFolderMountPermissionAction:
         assert result.user_id == user_id
         assert result.permission == VFolderMountPermission.RW_DELETE
         mock_vfolder_repo.update_invited_vfolder_mount_permission.assert_called_once_with(
-            vfolder_uuid, user_id, VFolderMountPermission.RW_DELETE
+            vfolder_uuid, user_id, VFolderMountPermission.RW_DELETE, requester
         )
 
 

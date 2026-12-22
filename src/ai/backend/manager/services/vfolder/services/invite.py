@@ -1,5 +1,7 @@
 import asyncio
 
+from ai.backend.common.contexts.user import current_user
+from ai.backend.common.exception import UnreachableError
 from ai.backend.manager.config.provider import ManagerConfigProvider
 from ai.backend.manager.errors.auth import InsufficientPrivilege
 from ai.backend.manager.errors.common import Forbidden, InternalServerError
@@ -283,16 +285,22 @@ class VFolderInviteService:
     async def revoke_invited_vfolder(
         self, action: RevokeInvitedVFolderAction
     ) -> RevokeInvitedVFolderActionResult:
-        await self._vfolder_repository.delete_vfolder_permission(
-            action.vfolder_id, action.shared_user_id
+        requester = current_user()
+        if requester is None:
+            raise UnreachableError("User context is not available")
+        await self._vfolder_repository.revoke_vfolder_permission(
+            action.vfolder_id, action.shared_user_id, requester
         )
         return RevokeInvitedVFolderActionResult(action.vfolder_id, action.shared_user_id)
 
     async def update_invited_vfolder_mount_permission(
         self, action: UpdateInvitedVFolderMountPermissionAction
     ) -> UpdateInvitedVFolderMountPermissionActionResult:
+        requester = current_user()
+        if requester is None:
+            raise UnreachableError("User context is not available")
         await self._vfolder_repository.update_invited_vfolder_mount_permission(
-            action.vfolder_id, action.user_id, action.permission
+            action.vfolder_id, action.user_id, action.permission, requester
         )
         return UpdateInvitedVFolderMountPermissionActionResult(
             action.vfolder_id, action.user_id, action.permission
