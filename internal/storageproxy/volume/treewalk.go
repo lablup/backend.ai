@@ -329,7 +329,7 @@ func (w *walk) list(ctx context.Context, f *walkFrame) error {
 			w.in.Step()
 		}
 		if err != nil {
-			slices.Sort(f.pending)
+			f.pending = sortedNames(f.pending)
 			// A directory that was removed has no more names.
 			if isEOF(err) {
 				return nil
@@ -337,6 +337,13 @@ func (w *walk) list(ctx context.Context, f *walkFrame) error {
 			return w.skipGone(err, f.path)
 		}
 	}
+}
+
+// sortedNames sorts the names read from a directory and drops a repeated one: a read may give a
+// name twice when it is removed and made again while the directory is read.
+func sortedNames(names []string) []string {
+	slices.Sort(names)
+	return slices.Compact(names)
 }
 
 // file visits the regular file at, which entry names. It opens it here, not with openRegular, to
