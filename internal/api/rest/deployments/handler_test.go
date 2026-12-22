@@ -28,6 +28,7 @@ type fakeOps struct {
 
 	revisionScopes []entity.DeploymentID
 	tokenScopes    []entity.DeploymentID
+	created        []deployment.CreateInput
 }
 
 func (f *fakeOps) Get(context.Context, entity.DeploymentID) (deployment.Deployment, error) {
@@ -186,5 +187,55 @@ func TestTokenCreateReturnsThePlaintext(t *testing.T) {
 	status, got := do(t, http.MethodPost, srv.URL+"/api/v2/deployments/"+id.String()+"/access-tokens", map[string]any{})
 	if status != http.StatusCreated || got["token"] != "plaintext" || len(ops.tokenScopes) != 1 {
 		t.Fatalf("token = %d %v", status, got)
+	}
+}
+
+func (f *fakeOps) Create(_ context.Context, in deployment.CreateInput) (deployment.Deployment, error) {
+	f.created = append(f.created, in)
+	return f.row, nil
+}
+
+func (f *fakeOps) GetRevision(context.Context, deployment.RevisionID) (deployment.Revision, error) {
+	in := f.created[len(f.created)-1].Revision
+	check := in.HealthCheck.Resolve()
+	return deployment.Revision{Ports: in.Ports, HealthCheck: &check, MetricsEndpoint: in.MetricsEndpoint}, nil
+}
+
+func TestCreateOfAGeneralDeploymentTakesAndAnswersThePorts(t *testing.T) {
+	srv, ops := newServer(t)
+	status, got := do(t, http.MethodPost, srv.URL+"/api/v2/deployments", map[string]any{
+		"project_id": uuid.Must(uuid.NewV7()), "resource_group_id": uuid.Must(uuid.NewV7()), "name": "web", "managed_by": "model_deployment",
+		"initial_revision": map[string]any{
+			"image_id":         uuid.Must(uuid.NewV7()),
+			"ports":            []any{map[string]any{"port": 8000, "protocol": "http"}},
+			"health_check":     map[string]any{"port": 8000, "path": "/ready"},
+			"metrics_endpoint": map[string]any{"port": 8000, "path": "/metrics"},
+		},
+	})
+	if status != http.StatusCreated {
+		t.Fatalf("create = %d %v", status, got)
+	}
+	if v, ok := got["managed_by"]; !ok || v != nil {
+		t.Fatalf("managed_by = %v, %v, want null", v, ok)
+	}
+	if ops.created[0].Revision.ModelMount != nil || ops.created[0].Revision.NamesModel() {
+		t.Fatalf("revision = %+v, want no model", ops.created[0].Revision)
+	}
+	status, got = do(t, http.MethodGet, srv.URL+"/api/v2/deployment-revisions/"+uuid.Must(uuid.NewV7()).String(), nil)
+	if status != http.StatusOK {
+		t.Fatalf("get = %d %v", status, got)
+	}
+	want := `{"health_check":{"expected_status_code":200,"initial_delay":60,"interval":10,"max_retries":10,"max_wait_time":15,"path":"/ready","port":8000},` +
+		`"metrics_endpoint":{"path":"/metrics","port":8000},"model_mount_config":null,"ports":[{"port":8000,"protocol":"http"}],"runtime_variant_id":null}`
+	part := map[string]any{}
+	for _, k := range []string{"health_check", "metrics_endpoint", "model_mount_config", "ports", "runtime_variant_id"} {
+		part[k] = got[k]
+	}
+	b, err := json.Marshal(part)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(b) != want {
+		t.Fatalf("revision = %s, want %s", b, want)
 	}
 }

@@ -199,3 +199,20 @@ func TestUpdateDeploymentOutOfRangeCountIsInvalid(t *testing.T) {
 		t.Fatalf("out of range: %v", out)
 	}
 }
+
+func TestDeploymentManagedByIsReadOnly(t *testing.T) {
+	ops := newDeploymentFake()
+	h := deploymentHandler(t, ops)
+	out := postDeployment(t, h, `query($id: UUID!) { deployment(id: $id) { managedBy } }`, map[string]any{"id": ops.row.ID.String()})
+	if out["errors"] != nil {
+		t.Fatalf("errors: %v", out["errors"])
+	}
+	if v, ok := out["data"].(map[string]any)["deployment"].(map[string]any)["managedBy"]; !ok || v != nil {
+		t.Fatalf("managedBy = %v, %v, want null", v, ok)
+	}
+	out = postDeployment(t, h, `mutation($input: CreateDeploymentInput!) { createDeployment(input: $input) { name } }`,
+		map[string]any{"input": map[string]any{"name": "web", "managedBy": "MODEL_DEPLOYMENT"}})
+	if out["errors"] == nil {
+		t.Fatal("managedBy is not an input")
+	}
+}
