@@ -479,6 +479,18 @@ linters:
             - github.com/lablup/backend.ai/internal/authplugin
             - github.com/lablup/backend.ai/internal/domain/entityext
             - github.com/lablup/backend.ai/internal/domain/errcode
+        datasourceplugin:
+          list-mode: original
+          files:
+            - ${base-path}/internal/datasourceplugin/**
+            - "!$test"
+          allow:
+            - $gostd
+            - github.com/lablup/backend.ai/internal/datasourceplugin
+            - github.com/lablup/backend.ai/internal/domain/datasource
+            - github.com/lablup/backend.ai/internal/domain/entityext
+            - github.com/lablup/backend.ai/internal/domain/errcode
+            - github.com/lablup/backend.ai/internal/domain/metricpreset
         contract:
           list-mode: lax
           files:

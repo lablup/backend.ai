@@ -138,7 +138,7 @@ func parseOptionsWith(args []string, getenv func(string) string, stderr io.Write
 	})
 	fs.DurationVar(&o.ShutdownTimeout, "shutdown-timeout", 0, "time to wait for requests on stop")
 	fs.DurationVar(&o.NodeWait, "node-wait", 0, "time a GraphQL node loader waits for more ids (default 2ms)")
-	fs.StringVar(&o.MetricStoreURL, "metric-store-url", getenv("BACKEND_AI_METRIC_STORE_URL"), "Prometheus query API address of the metric preset runs (env BACKEND_AI_METRIC_STORE_URL)")
+	fs.StringVar(&o.MetricStoreURL, "metric-store-url", getenv("BACKEND_AI_METRIC_STORE_URL"), "Prometheus query API address the default metric data source is created with when there is none (env BACKEND_AI_METRIC_STORE_URL)")
 	fs.StringVar(&o.PublicURL, "public-url", getenv("BACKEND_AI_PUBLIC_URL"), "origin of the API server (scheme and host, no path; the server adds /api), from which the callback addresses of the login methods are made (env BACKEND_AI_PUBLIC_URL)")
 	trusted := fs.String("trusted-origin", getenv("BACKEND_AI_TRUSTED_ORIGIN"), "origins (scheme://host[:port], comma separated) of the WebUIs served from another host whose write requests are accepted (env BACKEND_AI_TRUSTED_ORIGIN)")
 	proxiesFile := fs.String("storage-proxies-file", getenv("BACKEND_AI_STORAGE_PROXIES_FILE"), "JSON file of the Storage Proxies and their file token keys (env BACKEND_AI_STORAGE_PROXIES_FILE)")

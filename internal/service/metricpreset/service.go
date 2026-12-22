@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/metricpreset"
 )
 
@@ -24,8 +23,8 @@ type Store interface {
 	AuthorizePreview(ctx context.Context) error
 }
 
-// MetricStore is the store of the metrics: a system with a Prometheus query API. A call holds
-// no database connection.
+// MetricStore queries the metrics: the default metric data source. A call holds no database
+// connection.
 type MetricStore interface {
 	// Instant runs the query at one time.
 	Instant(ctx context.Context, expr string, at time.Time) (metricpreset.Result, error)
@@ -146,30 +145,4 @@ func (s *Service) run(ctx context.Context, pl metricpreset.Plan) (metricpreset.R
 }
 
 // invalid is the error of a query that cannot run.
-func invalid(msg string) error {
-	return errcode.NewEntity(metricpreset.Type(), errcode.Read, errcode.InvalidInput).WithMsg(msg)
-}
-
-// upstream is the error of a metric store that failed or did not answer. It answers 502.
-func upstream(msg string, cause error) error {
-	return newUpstream(msg, cause)
-}
-
-func newUpstream(msg string, cause error) *errcode.Error {
-	return errcode.NewEntity(metricpreset.Type(), errcode.Read, errcode.BadGateway).WithMsg(msg).Wrap(cause)
-}
-
-// storeDownError is an upstream error that says the metric store cannot be reached or is failing
-// itself: no request, no answer, a 5xx other than 503, or no store configured. Any other
-// upstream error is the failure of one query. It unwraps to its errcode.Error, whose kind sets
-// the status: BadGateway (502), or Unavailable (503) when no store is configured.
-type storeDownError struct{ inner *errcode.Error }
-
-func (e *storeDownError) Error() string { return e.inner.Error() }
-
-func (e *storeDownError) Unwrap() error { return e.inner }
-
-// storeDown is the error of a metric store that cannot be reached or is failing itself.
-func storeDown(msg string, cause error) error {
-	return &storeDownError{inner: newUpstream(msg, cause)}
-}
+func invalid(msg string) error { return metricpreset.QueryRefused(msg) }

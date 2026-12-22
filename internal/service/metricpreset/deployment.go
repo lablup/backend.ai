@@ -64,8 +64,8 @@ const MaxReasonLength = 256
 func failureOf(err error) *deployment.MetricFailure {
 	f := &deployment.MetricFailure{Reason: unreadableReason, Err: err}
 	e, _ := err.(*errcode.Error)
-	if down, ok := err.(*storeDownError); ok {
-		e, f.StoreDown = down.inner, true
+	if down, ok := err.(*metricpreset.StoreDownError); ok {
+		e, f.StoreDown = down.Err, true
 	}
 	if e != nil && e.Msg != "" {
 		f.Reason = cutReason(strings.Map(dropControl, e.Msg))

@@ -12,12 +12,13 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	datasourceprometheus "github.com/lablup/backend.ai/internal/datasourceplugin/prometheus"
+	"github.com/lablup/backend.ai/internal/domain/datasource"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/reconcile"
 	"github.com/lablup/backend.ai/internal/routine"
 	containerregistryservice "github.com/lablup/backend.ai/internal/service/containerregistry"
-	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 	"github.com/lablup/backend.ai/internal/store/common/wakeup"
@@ -125,9 +126,10 @@ type Options struct {
 	// Proxies, in the format of SecretEncryption. Only the config of the worker has them, so the API
 	// server cannot decrypt the keys. It is required with StorageProxies.
 	StorageProxyKeyEncryption secretcol.Config
-	// MetricStoreURL is the address of the Prometheus query API the auto scaling rules of the
-	// deployments read their metric from, such as http://prometheus:9090. Empty makes every
-	// read fail as not configured.
+	// MetricStoreURL is the address of the Prometheus query API of the default metric data source,
+	// such as http://prometheus:9090: Start creates that data source when the metrics have no
+	// default one and does not read it otherwise. The auto scaling rules of the deployments query
+	// the default data source, and every read fails as not configured while there is none.
 	MetricStoreURL string
 	// Environments configures the runtimes of the sessions and the networks. Nil leaves the
 	// Machines of the sessions and networks with no Actions.
@@ -152,7 +154,7 @@ type Completed struct {
 	identityRecheck identityrecheckjob.Options
 	fairShare       fairShareOptions
 	historyImport   historyimport.Options
-	metricStore     metricpresetservice.MetricStore
+	metricBootstrap *datasource.Bootstrap
 	storageProxies  []storageproxyclient.Config
 	storageProxy    storageproxyclient.Options
 	proxyKeys       *secret.Pool
@@ -233,13 +235,13 @@ func (o Options) Complete() (Completed, error) {
 	if err != nil {
 		return Completed{}, fmt.Errorf("-fair-share-calculate-interval: %w", err)
 	}
-	var metricStore metricpresetservice.MetricStore = metricpresetservice.Unconfigured{}
+	var metricBootstrap *datasource.Bootstrap
 	if o.MetricStoreURL != "" {
-		prometheus, err := metricpresetservice.NewPrometheus(metricpresetservice.PrometheusOptions{BaseURL: o.MetricStoreURL, Timeout: metricQueryTimeout})
+		b, err := datasourceprometheus.Bootstrap(o.MetricStoreURL)
 		if err != nil {
 			return Completed{}, err
 		}
-		metricStore = prometheus
+		metricBootstrap = &b
 	}
 	envs, err := o.Environments.complete()
 	if err != nil {
@@ -247,7 +249,7 @@ func (o Options) Complete() (Completed, error) {
 	}
 	c := Completed{
 		environments:    envs,
-		metricStore:     metricStore,
+		metricBootstrap: metricBootstrap,
 		secrets:         secrets,
 		storageProxies:  o.StorageProxies.configs(),
 		storageProxy:    storageProxy,
@@ -303,6 +305,7 @@ type Worker struct {
 	runtimes     []routine.Routine
 	rec          *reconcile.Worker
 	environments *environment.Registry
+	sources      dataSources
 
 	mu      sync.Mutex
 	group   *routine.Group
@@ -353,6 +356,10 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 	if err != nil {
 		return nil, err
 	}
+	sources, err := newDataSources(pool, c.secrets, c.metricBootstrap)
+	if err != nil {
+		return nil, err
+	}
 	deps := machineDeps{
 		pool:          pool,
 		wake:          wake,
@@ -360,7 +367,7 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 		sessionWait:   c.sessionWait,
 		networkCreate: c.networkCreate,
 		secrets:       c.secrets,
-		metricStore:   c.metricStore,
+		metricStore:   sources.metrics,
 		registry:      registry,
 		storageProxy:  storageProxy,
 	}
@@ -392,13 +399,16 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Worker{pool: pool, runtimes: append(runtimes, imports), reconcilers: []routine.Routine{listener, rec, wakeupSender{notifier: wake}}, rec: rec, environments: envRegistry}, nil
+	return &Worker{pool: pool, sources: sources, runtimes: append(runtimes, imports), reconcilers: []routine.Routine{listener, rec, wakeupSender{notifier: wake}}, rec: rec, environments: envRegistry}, nil
 }
 
 // Start runs every reconciler and runtime in its own routine and returns. Every change
 // the worker makes has the worker as its actor.
 func (w *Worker) Start(ctx context.Context) error {
 	ctx = requestctx.WithActor(ctx, requestctx.WorkerActor())
+	if err := w.sources.ensureDefaults(ctx); err != nil {
+		return err
+	}
 	group, err := w.markStarted(ctx)
 	if err != nil {
 		return err

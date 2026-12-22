@@ -12,11 +12,12 @@ import (
 	"github.com/lablup/backend.ai/internal/api/exportapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/middleware"
+	datasourceprometheus "github.com/lablup/backend.ai/internal/datasourceplugin/prometheus"
+	"github.com/lablup/backend.ai/internal/domain/datasource"
 	"github.com/lablup/backend.ai/internal/domain/registryclient"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/routine"
 	containerregistryservice "github.com/lablup/backend.ai/internal/service/containerregistry"
-	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
 	vfolderservice "github.com/lablup/backend.ai/internal/service/vfolder"
 	entityextstore "github.com/lablup/backend.ai/internal/store/api/entityext"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
@@ -62,8 +63,9 @@ type Options struct {
 	// SecretEncryption configures the encryption of the secret columns. The zero value
 	// stores plaintext.
 	SecretEncryption secretcol.Config
-	// MetricStoreURL is the address of the Prometheus query API a metric preset runs against,
-	// such as http://prometheus:9090. Empty means a metric preset run fails as not configured.
+	// MetricStoreURL is the address of the Prometheus query API of the default metric data source:
+	// Start creates that data source when the metrics have no default one and does not read it
+	// otherwise.
 	MetricStoreURL string
 	// TrustedOrigins are the origins (scheme://host[:port], no `*`, no path) of a WebUI served
 	// from another host whose write requests the server accepts (BEP-1093).
@@ -98,7 +100,7 @@ type Completed struct {
 	lastUsedInterval  time.Duration
 	origin            *http.CrossOriginProtection
 	secrets           *secret.Pool
-	metrics           metricpresetservice.MetricStore
+	metricBootstrap   *datasource.Bootstrap
 	storageProxies    *vfolderservice.Registry
 	publicURL         string
 	export            *exportapi.Exporter
@@ -148,13 +150,13 @@ func (o Options) Complete() (Completed, error) {
 	if o.NodeWait == 0 {
 		o.NodeWait = resolver.DefaultNodeWait
 	}
-	var metrics metricpresetservice.MetricStore = metricpresetservice.Unconfigured{}
+	var metricBootstrap *datasource.Bootstrap
 	if o.MetricStoreURL != "" {
-		prometheus, err := metricpresetservice.NewPrometheus(metricpresetservice.PrometheusOptions{BaseURL: o.MetricStoreURL})
+		b, err := datasourceprometheus.Bootstrap(o.MetricStoreURL)
 		if err != nil {
 			return Completed{}, err
 		}
-		metrics = prometheus
+		metricBootstrap = &b
 	}
 	origin, err := middleware.TrustedOrigins(o.TrustedOrigins)
 	if err != nil {
@@ -192,7 +194,7 @@ func (o Options) Complete() (Completed, error) {
 		lastUsedInterval:  o.LastUsedInterval,
 		origin:            origin,
 		secrets:           secrets,
-		metrics:           metrics,
+		metricBootstrap:   metricBootstrap,
 		storageProxies:    proxies,
 		publicURL:         publicURL,
 		export:            exporter,
@@ -250,8 +252,8 @@ type Server struct {
 	nodeWait time.Duration
 	// secrets encrypts and decrypts the secret columns of the stores.
 	secrets *secret.Pool
-	// metrics is the metric store of the metric preset runs.
-	metrics metricpresetservice.MetricStore
+	// metricBootstrap is the data source of -metric-store-url, nil with none.
+	metricBootstrap *datasource.Bootstrap
 	// registry calls the container registries.
 	registry registryclient.Client
 	http     *http.Server
@@ -293,7 +295,7 @@ func New(ctx context.Context, c Completed) (*Server, error) {
 		origin:            c.origin,
 		nodeWait:          c.nodeWait,
 		secrets:           c.secrets,
-		metrics:           c.metrics,
+		metricBootstrap:   c.metricBootstrap,
 		registry:          containerregistryservice.New(containerregistryservice.Options{}),
 		storageProxies:    c.storageProxies,
 		publicURL:         c.publicURL,
@@ -350,10 +352,14 @@ func (s *Server) Start(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("build the entity extension registries: %w", err)
 	}
+	metrics, err := defaultMetrics(ctx, defaultMetricsDeps{pool: s.pools.Primary(), secrets: s.secrets, bootstrap: s.metricBootstrap})
+	if err != nil {
+		return fmt.Errorf("build the metric data source: %w", err)
+	}
 	s.stores, err = newStores(storeDeps{
 		pools: s.pools, gate: s.gate, positions: s.positions, wake: s.wakeup,
 		registries: regs.switchables(), entityExtNotifier: s.entityExtNotifier,
-		secrets: s.secrets, metrics: s.metrics,
+		secrets: s.secrets, metrics: metrics,
 		storageProxies: s.storageProxies,
 		registry:       s.registry,
 		publicURL:      s.publicURL,

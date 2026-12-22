@@ -72,6 +72,10 @@ func newTargets(q *sqlgen.Queries, pool *secret.Pool) ([]target, error) {
 	if err != nil {
 		return nil, err
 	}
+	source, err := secretcol.New(pool, schema.DataSourcesSecret)
+	if err != nil {
+		return nil, err
+	}
 	return []target{
 		credentialSecret{q: q, col: cred},
 		notificationChannelSecret{q: q, col: channel},
@@ -81,6 +85,7 @@ func newTargets(q *sqlgen.Queries, pool *secret.Pool) ([]target, error) {
 		loginChallengeCarry{q: q, col: carry},
 		loginSessionIDToken{q: q, col: idToken},
 		userTotpKey{q: q, col: totp},
+		dataSourceSecret{q: q, col: source},
 	}, nil
 }
 
@@ -293,5 +298,30 @@ func (t userTotpKey) list(ctx context.Context, db sqlgen.DBTX, after uuid.UUID, 
 
 func (t userTotpKey) replace(ctx context.Context, db sqlgen.DBTX, sw swap) (bool, error) {
 	n, err := t.q.ReplaceUserTotpKey(ctx, db, sqlgen.ReplaceUserTotpKeyParams{ID: sw.id, OldValue: text(sw.prev), NewValue: text(sw.next)})
+	return n > 0, err
+}
+
+type dataSourceSecret struct {
+	q   *sqlgen.Queries
+	col *secretcol.Column
+}
+
+func (t dataSourceSecret) column() *secretcol.Column    { return t.col }
+func (t dataSourceSecret) name() secretreencrypt.Column { return secretreencrypt.Column(t.col.AAD()) }
+
+func (t dataSourceSecret) list(ctx context.Context, db sqlgen.DBTX, after uuid.UUID, limit int32) ([]stored, error) {
+	rows, err := t.q.ListDataSourceSecrets(ctx, db, sqlgen.ListDataSourceSecretsParams{After: after, PageSize: limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]stored, len(rows))
+	for i, r := range rows {
+		out[i] = stored{id: r.ID, value: r.Stored}
+	}
+	return out, nil
+}
+
+func (t dataSourceSecret) replace(ctx context.Context, db sqlgen.DBTX, sw swap) (bool, error) {
+	n, err := t.q.ReplaceDataSourceSecret(ctx, db, sqlgen.ReplaceDataSourceSecretParams{ID: sw.id, OldValue: text(sw.prev), NewValue: text(sw.next)})
 	return n > 0, err
 }
