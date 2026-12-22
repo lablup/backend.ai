@@ -18239,7 +18239,7 @@ type Project implements Node {
   """
   usableResourceGroups(filter: ResourceGroupFilter = null, orderBy: [ResourceGroupOrderBy!] = null, limit: Int = null, offset: Int = null): ResourceGroupPage!
   """
-  Added in 27.01.0. The deployments of the project. `filter` selects deployments; with no `limit` the page has 10 deployments.
+  Added in 27.01.0. The deployments of the project, of the read permission held in it: the ones nothing owns for deployments, the ones a model deployment owns for model deployments. `filter` selects deployments; with no `limit` the page has 10 deployments.
   """
   deployments(filter: DeploymentFilter = null, orderBy: [DeploymentOrderBy!] = null, limit: Int = null, offset: Int = null): DeploymentPage!
   """
@@ -32465,7 +32465,7 @@ extend type Query {
   """
   adminDeployments(filter: AdminDeploymentFilter = null, orderBy: [DeploymentOrderBy!] = null, limit: Int = null, offset: Int = null): DeploymentPage!
   """
-  Added in 27.01.0. Search the deployments of the scopes named. The caller needs the read permission of deployments in every scope named. With no `limit` the page has 10 deployments. The default order is `createdAt` descending.
+  Added in 27.01.0. Search the deployments of the scopes named. The caller needs the read permission of deployments or of model deployments in every scope named. A scope shows the deployments of the permission it holds: the ones nothing owns, and the ones a model deployment owns. With no `limit` the page has 10 deployments. The default order is `createdAt` descending.
   """
   scopedDeployments(scope: DeploymentScope!, filter: ScopedDeploymentFilter = null, orderBy: [DeploymentOrderBy!] = null, limit: Int = null, offset: Int = null): DeploymentPage!
   """

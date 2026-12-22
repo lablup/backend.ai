@@ -1269,7 +1269,7 @@ extend type Query {
   """
   adminDeployments(filter: AdminDeploymentFilter = null, orderBy: [DeploymentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentPage!
   """
-  Added in 27.01.0. Search the deployments of the scopes named. The caller needs the read permission of deployments in every scope named. With no `limit` the page has 10 deployments. The default order is `createdAt` descending.
+  Added in 27.01.0. Search the deployments of the scopes named. The caller needs the read permission of deployments or of model deployments in every scope named. A scope shows the deployments of the permission it holds: the ones nothing owns, and the ones a model deployment owns. With no `limit` the page has 10 deployments. The default order is `createdAt` descending.
   """
   scopedDeployments(scope: DeploymentScope!, filter: ScopedDeploymentFilter = null, orderBy: [DeploymentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): DeploymentPage!
   """

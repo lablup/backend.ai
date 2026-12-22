@@ -10652,7 +10652,7 @@ type Project struct {
 	Images *ImagePage `json:"images"`
 	// Added in 27.01.0. The resource groups a session of the project may be created in: the active resource groups assigned to both the project and the domain of the project. The caller needs the read permission of the project. The default order is `createdAt` descending, not the default group first: get the default group with the filter `isDefault`. `filter` selects resource groups; with no `limit` the page has 10 resource groups.
 	UsableResourceGroups *ResourceGroupPage `json:"usableResourceGroups"`
-	// Added in 27.01.0. The deployments of the project. `filter` selects deployments; with no `limit` the page has 10 deployments.
+	// Added in 27.01.0. The deployments of the project, of the read permission held in it: the ones nothing owns for deployments, the ones a model deployment owns for model deployments. `filter` selects deployments; with no `limit` the page has 10 deployments.
 	Deployments *DeploymentPage `json:"deployments"`
 	// Added in 27.01.0. The idle checkers bound to the project. `filter` selects bindings; with no `limit` the page has 10 bindings.
 	IdleCheckers *IdleCheckerBindingPage `json:"idleCheckers"`

@@ -43300,7 +43300,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The caller lacks the permission in a scope named.
-      summary: Search the deployments of the scopes named. The caller needs the read permission of deployments in every scope named. With no limit the page has 10 deployments.
+      summary: Search the deployments of the scopes named. The caller needs the read permission of deployments or of model deployments in every scope named. A scope shows the deployments of the permission it holds, the ones nothing owns and the ones a model deployment owns. With no limit the page has 10 deployments.
       tags:
         - deployments
   /v2/deployments/search:

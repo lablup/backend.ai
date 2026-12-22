@@ -201,7 +201,7 @@ func (s *Store) AdminSearchReplicas(ctx context.Context, in deployment.Search[de
 	if err != nil {
 		return query.Result[deployment.Replica]{}, err
 	}
-	return pipeline.Read(ctx, s.std.Pipeline, childRead[deployment.Replica]{req: rbac.GlobalRequirement{Op: deployment.AdminSearchReplicasOperation()}, run: s.replicaSearch.global(q)})
+	return pipeline.Read(ctx, s.std.Pipeline, adminChildRead[deployment.Replica]{op: deployment.AdminSearchReplicasOperation(), of: s.replicaSearch, q: q, parent: schema.ReplicasDeploymentID})
 }
 
 // fillReplicas reads the session and the health state of the replicas in one statement each.

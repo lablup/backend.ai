@@ -2791,7 +2791,7 @@ type ServerInterface interface {
 	// ScopedAggregateDeployments Aggregate the deployments of each scope named, as the scoped search. The answers are in the order of the scopes, and a scope the caller may not read has an error and no values.
 	// (POST /v2/deployments/scoped/aggregate)
 	ScopedAggregateDeployments(w http.ResponseWriter, r *http.Request)
-	// ScopedSearchDeployments Search the deployments of the scopes named. The caller needs the read permission of deployments in every scope named. With no limit the page has 10 deployments.
+	// ScopedSearchDeployments Search the deployments of the scopes named. The caller needs the read permission of deployments or of model deployments in every scope named. A scope shows the deployments of the permission it holds, the ones nothing owns and the ones a model deployment owns. With no limit the page has 10 deployments.
 	// (POST /v2/deployments/scoped/search)
 	ScopedSearchDeployments(w http.ResponseWriter, r *http.Request)
 	// AdminSearchDeployments Search deployments (a superadmin or a monitor). With no limit the page has 10 deployments.
@@ -5959,7 +5959,7 @@ type StrictServerInterface interface {
 	// ScopedAggregateDeployments Aggregate the deployments of each scope named, as the scoped search. The answers are in the order of the scopes, and a scope the caller may not read has an error and no values.
 	// (POST /v2/deployments/scoped/aggregate)
 	ScopedAggregateDeployments(ctx context.Context, request ScopedAggregateDeploymentsRequestObject) (ScopedAggregateDeploymentsResponseObject, error)
-	// ScopedSearchDeployments Search the deployments of the scopes named. The caller needs the read permission of deployments in every scope named. With no limit the page has 10 deployments.
+	// ScopedSearchDeployments Search the deployments of the scopes named. The caller needs the read permission of deployments or of model deployments in every scope named. A scope shows the deployments of the permission it holds, the ones nothing owns and the ones a model deployment owns. With no limit the page has 10 deployments.
 	// (POST /v2/deployments/scoped/search)
 	ScopedSearchDeployments(ctx context.Context, request ScopedSearchDeploymentsRequestObject) (ScopedSearchDeploymentsResponseObject, error)
 	// AdminSearchDeployments Search deployments (a superadmin or a monitor). With no limit the page has 10 deployments.

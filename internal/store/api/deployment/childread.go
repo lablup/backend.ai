@@ -32,6 +32,28 @@ func (r childRead[T]) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 	return r.run(ctx, tx)
 }
 
+// adminChildRead is childRead for a search of the rows of the whole table: it shows the rows
+// of the deployments the granted READs show.
+type adminChildRead[T any] struct {
+	op rbac.GlobalOp
+	of searchOf[T]
+	q  search.Query
+	// parent is the column of the rows that names their deployment.
+	parent schema.AnyCol
+}
+
+func (r adminChildRead[T]) Requirement() rbac.Requirement { return globalRequirement(r.op) }
+
+func (adminChildRead[T]) ReadTarget() db.ReadTarget { return db.ReadStandby }
+
+func (r adminChildRead[T]) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted) (query.Result[T], error) {
+	q := r.q
+	if cond, all := ownerCond(g.Held); !all {
+		q.Where = search.And(q.Where, search.Reach([]search.Link{{Child: schema.DeploymentsID, Parent: r.parent, ID: schema.DeploymentsID}}, cond))
+	}
+	return r.of.global(q)(ctx, tx)
+}
+
 // searchOf is the search of the rows a spec describes, under one deployment (scope not nil) or
 // in the whole table.
 type searchOf[T any] struct {

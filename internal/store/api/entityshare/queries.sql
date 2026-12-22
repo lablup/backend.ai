@@ -58,6 +58,9 @@ SELECT type FROM projects WHERE id = @id;
 -- name: SelectPersonalProject :one
 SELECT id FROM projects WHERE creator_id = @user_id AND type = 'personal';
 
+-- name: SelectModelDeploymentExists :one
+SELECT EXISTS (SELECT 1 FROM model_deployments WHERE id = @id);
+
 -- name: SelectEntityNode :one
 SELECT id FROM virtual_entities WHERE entity_type = @entity_type AND entity_id = @entity_id;
 

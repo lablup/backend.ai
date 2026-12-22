@@ -43,7 +43,8 @@ func (e Env) readPool(ctx context.Context, target db.ReadTarget) *pgxpool.Pool {
 type Granted struct {
 	Scopes []entity.RuntimeID
 	// Held is set for a requirement with Also: by the entity type of each operation, the scopes
-	// of Scopes in which it passed.
+	// of Scopes in which it passed. A GlobalRequirement names no scope: an entity type has a key
+	// when its operation passed.
 	Held map[entity.Type][]entity.RuntimeID
 }
 

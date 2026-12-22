@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	modeldeployment "github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 )
 
 const getEntityShare = `-- name: GetEntityShare :one
@@ -320,6 +321,17 @@ func (q *Queries) SelectEntityNode(ctx context.Context, db DBTX, arg SelectEntit
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const selectModelDeploymentExists = `-- name: SelectModelDeploymentExists :one
+SELECT EXISTS (SELECT 1 FROM model_deployments WHERE id = $1)
+`
+
+func (q *Queries) SelectModelDeploymentExists(ctx context.Context, db DBTX, id modeldeployment.ModelDeploymentID) (bool, error) {
+	row := db.QueryRow(ctx, selectModelDeploymentExists, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const selectOwnerOf = `-- name: SelectOwnerOf :one

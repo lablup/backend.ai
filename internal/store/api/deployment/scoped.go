@@ -72,7 +72,7 @@ func (r scopedSearchRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Grante
 // the total is the total of a search with the same filter. One statement reads the total and
 // the groups.
 func (s *Store) GlobalAggregate(ctx context.Context, in deployment.AggregateInput) (query.AggregateResult, error) {
-	return pipeline.Read(ctx, s.std.Pipeline, aggregateRead{s: s, in: in, req: rbac.GlobalRequirement{Op: deployment.AggregateOperation()}})
+	return pipeline.Read(ctx, s.std.Pipeline, aggregateRead{s: s, in: in, req: globalRequirement(deployment.AggregateOperation())})
 }
 
 // ScopedAggregate aggregates the deployments of each scope, one answer for each scope in the
@@ -115,6 +115,8 @@ func (r aggregateRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted) 
 	where := filterCond(r.in.Filter)
 	if r.scopes != nil {
 		where = search.And(where, heldCond(g.Held))
+	} else if cond, all := ownerCond(g.Held); !all {
+		where = search.And(where, cond)
 	}
 	return r.s.spec.Aggregate(ctx, tx, search.AggregateQuery{Where: where, Groups: groups, Order: order, Limit: r.in.Limit})
 }
@@ -195,6 +197,59 @@ func aggregateOrder(in deployment.AggregateInput) ([]query.AggregateOrder, error
 		out[i] = ao
 	}
 	return out, nil
+}
+
+// globalRequirement passes with the global READ of deployments or of model deployments.
+func globalRequirement(op rbac.GlobalOp) rbac.GlobalRequirement {
+	return rbac.GlobalRequirement{Op: op, Also: []rbac.GlobalOp{deployment.OwnedGlobalOperation(op)}}
+}
+
+// ownerCond holds for the deployments of the granted READs, by managed_by. all is true when
+// both are granted, where no condition is needed.
+func ownerCond(held map[entity.Type][]entity.RuntimeID) (cond search.Cond, all bool) {
+	_, generic := held[deployment.Type()]
+	_, owned := held[modeldeployment.Kind{}.Type()]
+	switch {
+	case generic && owned:
+		return search.Cond{}, true
+	case owned:
+		return search.Eq(schema.DeploymentsManagedBy, string(deployment.ManagerModelDeployment)), false
+	case generic:
+		return search.IsNull(schema.DeploymentsManagedBy), false
+	}
+	return search.Invalid("no READ is granted"), false
+}
+
+// globalSearchRead is the search of the deployments of the whole table.
+type globalSearchRead struct {
+	s  *Store
+	in deployment.SearchInput
+}
+
+func (r globalSearchRead) Requirement() rbac.Requirement {
+	return globalRequirement(r.s.rows.SearchOp())
+}
+
+func (globalSearchRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
+
+func (r globalSearchRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted) (query.Result[deployment.Deployment], error) {
+	q, err := r.s.rows.SearchQuery(r.in)
+	if err != nil {
+		return query.Result[deployment.Deployment]{}, err
+	}
+	if cond, all := ownerCond(g.Held); !all {
+		q.Where = search.And(q.Where, cond)
+	}
+	res, err := r.s.searcher.Global(ctx, tx, q)
+	if err != nil {
+		return query.Result[deployment.Deployment]{}, err
+	}
+	if len(res.Items) > 0 {
+		if err := r.s.rows.Fill(ctx, tx, res.Items); err != nil {
+			return query.Result[deployment.Deployment]{}, err
+		}
+	}
+	return res, nil
 }
 
 // scopedRequirement passes a scope with the READ of deployments or of model deployments.

@@ -29,6 +29,12 @@ func OwnedOperation(op rbac.ScopeOp) rbac.ScopeOp {
 	return op
 }
 
+// OwnedGlobalOperation is OwnedOperation for a search of the whole table.
+func OwnedGlobalOperation(op rbac.GlobalOp) rbac.GlobalOp {
+	op.EntityType = modeldeployment.Kind{}.Type()
+	return op
+}
+
 // AggregateOperation is the aggregate of the whole table.
 func AggregateOperation() rbac.GlobalOp {
 	return rbac.GlobalOp{Operation: operation(rbac.PermissionRead, "aggregate_deployments", errcode.Search)}

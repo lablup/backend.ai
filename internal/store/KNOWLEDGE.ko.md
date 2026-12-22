@@ -199,6 +199,7 @@ type Writer[T any] interface {
 - `model_deployments` row 가 있는 `deployment` key 는 같은 id 의 `model_deployment` 로 판단합니다(BEP-1104). node, 권한 타입, share cap 모두 model deployment 의 것입니다.
 - 규칙은 `SelectGrantedBits`(`store/api/rbac/queries.sql`) 한 곳에 있고 operation 에는 없습니다. deployment 나 그 field 를 판단하는 모든 경로(단건, bulk, field owner, relation)가 변경 없이 따르며, 그 query 에 primary key 조회 하나가 늘 뿐 query 수는 늘지 않습니다.
 - deployment 목록은 row 가 없는 scope 로 판단합니다. `deployment` 와 `model_deployment` 의 READ 를 각각 query 하나로 확인하고(`ScopeRequirement`, `ScopeEachRequirement` 의 `Also`), 각 scope 가 가진 비트의 row 를 `managed_by` 로 골라 보여 줍니다.
+- 전체 table 의 검색과 집계(deployment, revision, replica)는 두 타입의 전역 READ 를 따로 판단해 같은 규칙으로 거르고(`GlobalRequirement` 의 `Also`), `deployment` target 의 entity share 는 model deployment 가 own 하는 경우 거부합니다.
 
 ## API 는 capability 묶음으로 store 를 호출한다
 

@@ -18,6 +18,9 @@ func (c *call) decide(ctx context.Context, req rbac.Requirement) (Granted, error
 	case rbac.SingleRequirement:
 		return Granted{}, g.Single(ctx, c.tx, r.Op, r.ID)
 	case rbac.GlobalRequirement:
+		if len(r.Also) > 0 {
+			return c.decideGlobalEither(ctx, r)
+		}
 		return Granted{}, g.Global(ctx, c.tx, r.Op)
 	case rbac.ScopeRequirement:
 		if len(r.Also) > 0 {
@@ -41,6 +44,28 @@ func (c *call) decide(ctx context.Context, req rbac.Requirement) (Granted, error
 		return Granted{}, c.decideFieldOwnerCandidates(ctx, r)
 	}
 	return Granted{}, unknownRequirement(req)
+}
+
+// decideGlobalEither passes when one of the operations of r passes. A refusal of one moves on
+// to the next, any other error stops, and when all refuse, the refusal of the first is returned.
+func (c *call) decideGlobalEither(ctx context.Context, r rbac.GlobalRequirement) (Granted, error) {
+	out := Granted{Held: map[entity.Type][]entity.RuntimeID{}}
+	var first error
+	for _, op := range append([]rbac.GlobalOp{r.Op}, r.Also...) {
+		err := c.env.Gate.Global(ctx, c.tx, op)
+		switch {
+		case err == nil:
+			out.Held[op.EntityType] = nil
+		case !errors.Is(err, errcode.Forbidden):
+			return Granted{}, err
+		case first == nil:
+			first = err
+		}
+	}
+	if len(out.Held) == 0 {
+		return Granted{}, first
+	}
+	return out, nil
 }
 
 // decideEither passes when every scope is passed by one of the operations of r.
