@@ -18,6 +18,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/api/standard"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 )
@@ -46,7 +47,7 @@ func New(env pipeline.Env, secrets *secret.Pool, kinds datasource.Kinds) (*Store
 	if err != nil {
 		return nil, fmt.Errorf("data source store: %w", err)
 	}
-	s := &Store{env: env, std: standard.Env{Pipeline: env}, q: sqlgen.New(), secret: col, kinds: kinds}
+	s := &Store{env: env, std: standard.Env{Pipeline: env, Graph: graph.New()}, q: sqlgen.New(), secret: col, kinds: kinds}
 	if s.rows, err = newSourceRows(s); err != nil {
 		return nil, fmt.Errorf("data source store: %w", err)
 	}

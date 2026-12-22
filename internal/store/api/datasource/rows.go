@@ -17,7 +17,8 @@ import (
 )
 
 // sourceRows is the data_sources table as the standard operations see it: standard.Rows,
-// standard.Edit and standard.Searchable.
+// standard.Immediate, standard.Edit and
+// standard.Searchable.
 type sourceRows struct {
 	s        *Store
 	spec     *search.Spec
@@ -84,6 +85,18 @@ func (r sourceRows) Read(ctx context.Context, tx pgx.Tx, id datasourceentity.Dat
 		return datasource.DataSource{}, translate(err, op)
 	}
 	return toSource(got), nil
+}
+
+// Lock reads the data source of id and holds its lock until the end of the transaction.
+func (r sourceRows) Lock(ctx context.Context, tx pgx.Tx, id datasourceentity.DataSourceID, op errcode.Operation) (datasource.DataSource, error) {
+	if _, err := r.s.q.LockDataSource(ctx, tx, id); err != nil {
+		return datasource.DataSource{}, translate(err, op)
+	}
+	return r.Read(ctx, tx, id, op)
+}
+
+func (r sourceRows) PurgeRow(id datasourceentity.DataSourceID) row.Purger {
+	return purgeSpec{s: r.s, id: id}
 }
 
 func (sourceRows) Updatable(datasource.DataSource) error { return nil }

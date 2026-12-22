@@ -51,7 +51,7 @@ func (s *Store) Update(ctx context.Context, id datasourceentity.DataSourceID, in
 // Purge deletes a data source and returns it as it was. The default data source and one that
 // agents are linked to are a conflict.
 func (s *Store) Purge(ctx context.Context, id datasourceentity.DataSourceID) (datasource.DataSource, error) {
-	return pipeline.Write(ctx, s.env, purgeWrite{s: s, id: id})
+	return standard.PurgeNow(ctx, s.std, s.rows, id)
 }
 
 type updateItem struct {
@@ -119,42 +119,57 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 	return toSource(sqlgen.GetDataSourceRow(got)), nil
 }
 
-// purgeWrite is the write of Purge. The row lock serializes it with a move of the default, and
-// a link waits for it on the foreign key.
-type purgeWrite struct {
+// purgeSpec is the row.Purger of a data source. PurgeNow locks the row first, which serializes
+// it with a move of the default, and a link waits for it on the foreign key.
+type purgeSpec struct {
 	s  *Store
 	id datasourceentity.DataSourceID
 }
 
-func (w purgeWrite) Requirement() rbac.Requirement {
-	return rbac.SingleRequirement{Op: datasource.PurgeOperation(), ID: w.id.Runtime()}
+func (p purgeSpec) Purge(ctx context.Context, tx pgx.Tx) (bool, error) {
+	n, err := p.s.q.PurgeDataSource(ctx, tx, p.id)
+	if err != nil {
+		return false, translate(err, errcode.Purge)
+	}
+	return n > 0, nil
 }
 
-func (w purgeWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (datasource.DataSource, error) {
-	var none datasource.DataSource
-	s, op := w.s, errcode.Purge
-	cur, err := s.q.LockDataSource(ctx, tx, w.id)
+func (p purgeSpec) Target() entity.RuntimeID { return p.id.Runtime() }
+
+func (purgeSpec) Guards() []row.Guard { return nil }
+
+func (p purgeSpec) Conflicts() []row.Conflict {
+	return []row.Conflict{defaultConflict(p), linkedConflict(p)}
+}
+
+// defaultConflict refuses the purge of the default data source of a signal.
+type defaultConflict purgeSpec
+
+func (c defaultConflict) Exists(ctx context.Context, tx pgx.Tx) (bool, error) {
+	cur, err := c.s.q.LockDataSource(ctx, tx, c.id)
 	if err != nil {
-		return none, translate(err, op)
+		return false, translate(err, errcode.Purge)
 	}
-	if cur.IsDefault {
-		return none, conflict(op, "the default data source cannot be purged")
-	}
-	linked, err := s.q.DataSourceHasAgents(ctx, tx, w.id)
+	return cur.IsDefault, nil
+}
+
+func (defaultConflict) Err() error {
+	return conflict(errcode.Purge, "the default data source cannot be purged")
+}
+
+// linkedConflict refuses the purge of a data source that agents are linked to.
+type linkedConflict purgeSpec
+
+func (c linkedConflict) Exists(ctx context.Context, tx pgx.Tx) (bool, error) {
+	linked, err := c.s.q.DataSourceHasAgents(ctx, tx, c.id)
 	if err != nil {
-		return none, translate(err, op)
+		return false, translate(err, errcode.Purge)
 	}
-	if linked {
-		return none, conflict(op, "agents are linked to the data source")
-	}
-	got, err := s.rows.Read(ctx, tx, w.id, op)
-	if err != nil {
-		return none, err
-	}
-	if _, err := s.q.PurgeDataSource(ctx, tx, w.id); err != nil {
-		return none, translate(err, op)
-	}
-	return got, nil
+	return linked, nil
+}
+
+func (linkedConflict) Err() error {
+	return conflict(errcode.Purge, "agents are linked to the data source")
 }
 
 // updateSpec is the row.Updater of a data source.
