@@ -330,4 +330,4 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - `errcode.Unavailable`(503)은 설치에 설정되지 않은 기능(metric store 주소 없이 metric preset 실행)이고, `errcode.BadGateway`(502)는 외부 service 가 응답하지 않거나 실패한 경우이다.
 - `db.TranslateErrorMsgs` 는 not-null 위반에 column 의 message(`Messages.NotNull`, table 과 column 이름이 key)를 붙인다. 없는 기본값 행에서 값을 얻는 생성이 빠진 값을 이름으로 알린다.
 - `db.TranslateError` 는 CHECK 이름의 접미사로 메시지를 붙인다: `_settings_object`, `_settings_size`, 그리고 `config` column(`data_sources.config`)의 `_config_object`, `_config_size`.
-- `metric_charts.target_id` 에는 외래 키가 없다. 대상 entity 를 purge 해도 차트는 남는다. 사용자당 상한은 생성 transaction 이 `users` row 를 `FOR NO KEY UPDATE` 로 잠근 후 세어 동시 생성도 넘지 않는다.
+- `metric_charts.target_id` 에는 외래 키가 없다. 대상 entity 를 purge 해도 차트는 남는다. 사용자당 상한은 생성 transaction 이 `users` row 를 `FOR NO KEY UPDATE` 로 잠근 후 세어 동시 생성도 넘지 않는다. 차트의 모든 쓰기는 user purge(`users`, 그다음 cascade)와 같이 `users` row 를 먼저 잠그고(생성 외에는 `FOR SHARE`) 차트 row 를 잠근다.

@@ -59,7 +59,7 @@ func (createWrite) AuditDetail() string { return "metric chart" }
 
 func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (metricchart.Chart, error) {
 	c := w.chart
-	if err := w.s.userReady(ctx, tx, c.UserID, errcode.Create); err != nil {
+	if err := w.s.userReady(ctx, tx, c.UserID, countLock, errcode.Create); err != nil {
 		return metricchart.Chart{}, err
 	}
 	n, err := w.s.q.CountMetricCharts(ctx, tx, c.UserID)
@@ -105,11 +105,8 @@ func (w updateWrite) FieldOwners(ctx context.Context, tx pgx.Tx) ([]entity.Runti
 func (w updateWrite) AuditDetail() string { return "metric chart " + w.id.String() }
 
 func (w updateWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (metricchart.Chart, error) {
-	row, err := w.s.q.LockMetricChart(ctx, tx, w.id.UUID())
+	row, err := w.s.lockChart(ctx, tx, w.id, errcode.Update)
 	if err != nil {
-		return metricchart.Chart{}, db.TranslateError(err, metricchart.Type(), errcode.Update)
-	}
-	if err := w.s.userReady(ctx, tx, row.UserID, errcode.Update); err != nil {
 		return metricchart.Chart{}, err
 	}
 	c, err := w.in.Apply(chartOf(row))
@@ -144,7 +141,7 @@ func (w purgeWrite) FieldOwners(ctx context.Context, tx pgx.Tx) ([]entity.Runtim
 	return w.s.ownerIn(ctx, tx, w.id, errcode.Purge)
 }
 
-// AuditDetail names the chart. A bulk purge has no detail: its entries name the users.
+// AuditDetail names the chart.
 func (w purgeWrite) AuditDetail() string { return "metric chart " + w.id.String() }
 
 func (w purgeWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (metricchart.Chart, error) {
@@ -153,11 +150,8 @@ func (w purgeWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (m
 
 // purge deletes the chart and returns it as it was, or NotFound.
 func (s *Store) purge(ctx context.Context, tx pgx.Tx, id metricchart.ID) (metricchart.Chart, error) {
-	row, err := s.q.LockMetricChart(ctx, tx, id.UUID())
+	row, err := s.lockChart(ctx, tx, id, errcode.Purge)
 	if err != nil {
-		return metricchart.Chart{}, db.TranslateError(err, metricchart.Type(), errcode.Purge)
-	}
-	if err := s.userReady(ctx, tx, row.UserID, errcode.Purge); err != nil {
 		return metricchart.Chart{}, err
 	}
 	n, err := s.q.PurgeMetricChart(ctx, tx, id.UUID())
@@ -189,6 +183,9 @@ func (bulkPurgeWrite) Requirement() rbac.BulkRequirement {
 }
 
 func (w bulkPurgeWrite) Items() []metricchart.ID { return w.ids }
+
+// AuditItemDetail names the chart of the entry, whose target is the user.
+func (bulkPurgeWrite) AuditItemDetail(id metricchart.ID) string { return "metric chart " + id.String() }
 
 // Targets is not called: the users are read by FieldOwners.
 func (bulkPurgeWrite) Targets(metricchart.ID) []entity.RuntimeID { return nil }

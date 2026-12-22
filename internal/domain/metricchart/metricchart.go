@@ -26,6 +26,9 @@ const (
 	MaxScopes      = 100
 )
 
+// DefaultRank is the rank of a chart created without one.
+const DefaultRank = 0
+
 // Kind is the field kind of a row of metric_charts. The owner of a row is the user who made it.
 type Kind struct{}
 
@@ -89,7 +92,7 @@ type Chart struct {
 	UpdatedAt  time.Time
 }
 
-// CreateInput is the input of a create. A nil Rank is 0.
+// CreateInput is the input of a create. A nil Rank takes its default (WithDefaults).
 type CreateInput struct {
 	UserID     entity.UserID
 	TargetType TargetType
@@ -101,12 +104,18 @@ type CreateInput struct {
 	Rank       *int
 }
 
+// WithDefaults returns in with the values left nil set to their defaults.
+func (in CreateInput) WithDefaults() CreateInput {
+	if in.Rank == nil {
+		rank := DefaultRank
+		in.Rank = &rank
+	}
+	return in
+}
+
 // Chart checks the input and returns the chart it creates, without the columns the store sets.
 func (in CreateInput) Chart(checker QueryChecker) (Chart, error) {
-	rank := 0
-	if in.Rank != nil {
-		rank = *in.Rank
-	}
+	rank := *in.WithDefaults().Rank
 	c := Chart{UserID: in.UserID, TargetType: in.TargetType, TargetID: in.TargetID, Source: in.Source, Name: in.Name, Query: in.Query, Unit: in.Unit}
 	if err := checkRank(errcode.Create, rank); err != nil {
 		return Chart{}, err
@@ -159,9 +168,13 @@ func (in UpdateInput) Validate(checker QueryChecker) error {
 }
 
 // Apply returns cur with the changes of a validated input, checked as a whole: the source and the
-// target kind are a pair.
+// target kind are a pair. A target id belongs to its kind: a chart that has one does not change its
+// target type without a targetId, sent as the new id or as null.
 func (in UpdateInput) Apply(cur Chart) (Chart, error) {
 	if v, ok := in.TargetType.Get(); ok {
+		if v != cur.TargetType && cur.TargetID != nil && in.TargetID.IsOmitted() {
+			return Chart{}, invalid(errcode.Update, "a chart with a target id changes its target type with a targetId, the new one or null")
+		}
 		cur.TargetType = v
 	}
 	if v, ok := in.TargetID.Get(); ok {

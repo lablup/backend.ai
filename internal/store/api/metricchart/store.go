@@ -314,11 +314,21 @@ func (r bulkGetRead) Read(ctx context.Context, tx pgx.Tx, id metricchart.ID) (me
 	return r.s.read(ctx, tx, id)
 }
 
-// userReady locks the row of the user and fails with a conflict when the user is not ready. A
-// user that does not exist is NotFound. The lock holds back the other writes on the charts of
-// the user, which makes the count of a create exact.
-func (s *Store) userReady(ctx context.Context, tx pgx.Tx, id entity.UserID, op errcode.Operation) error {
-	state, err := s.q.LockUserState(ctx, tx, id)
+// userReady fails with a conflict when the user is not ready. A user that does not exist is
+// NotFound.
+//
+// Every write locks the row of the user before a row of metric_charts, the order of the purge of
+// a user (the user, then its charts by cascade). A create takes countLock, which holds back the
+// other creates of the user so the count is exact; the other writes take shareLock.
+func (s *Store) userReady(ctx context.Context, tx pgx.Tx, id entity.UserID, lock userLock, op errcode.Operation) error {
+	var state string
+	var err error
+	switch lock {
+	case shareLock:
+		state, err = s.q.LockUserState(ctx, tx, id)
+	case countLock:
+		state, err = s.q.LockUserStateToCount(ctx, tx, id)
+	}
 	if err != nil {
 		return db.TranslateError(err, metricchart.Type(), op)
 	}
@@ -326,4 +336,30 @@ func (s *Store) userReady(ctx context.Context, tx pgx.Tx, id entity.UserID, op e
 		return metricchart.UserNotReady(op)
 	}
 	return nil
+}
+
+type userLock int
+
+const (
+	shareLock userLock = iota
+	countLock
+)
+
+// lockChart locks the user of the chart, which has to be ready, then the chart, and returns it.
+func (s *Store) lockChart(ctx context.Context, tx pgx.Tx, id metricchart.ID, op errcode.Operation) (sqlgen.MetricChart, error) {
+	rows, err := s.q.ListMetricChartOwners(ctx, tx, []uuid.UUID{id.UUID()})
+	if err != nil {
+		return sqlgen.MetricChart{}, db.TranslateError(err, metricchart.Type(), op)
+	}
+	if len(rows) == 0 {
+		return sqlgen.MetricChart{}, errcode.NewEntity(metricchart.Type(), op, errcode.NotFound)
+	}
+	if err := s.userReady(ctx, tx, rows[0].UserID, shareLock, op); err != nil {
+		return sqlgen.MetricChart{}, err
+	}
+	row, err := s.q.LockMetricChart(ctx, tx, id.UUID())
+	if err != nil {
+		return sqlgen.MetricChart{}, db.TranslateError(err, metricchart.Type(), op)
+	}
+	return row, nil
 }

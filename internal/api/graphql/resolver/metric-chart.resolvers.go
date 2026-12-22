@@ -7,11 +7,11 @@ package resolver
 
 import (
 	"context"
-	"github.com/lablup/backend.ai/internal/api/metricchartapi"
-	"github.com/lablup/backend.ai/internal/domain/metricchart"
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/metricchartapi"
+	"github.com/lablup/backend.ai/internal/domain/metricchart"
 )
 
 // User is the resolver for the user field.
