@@ -26,7 +26,8 @@
 #   4. the domain, policies and user `setup` (SQL: no command makes the first superadmin)
 #   5. the worker key of the Storage Proxy (`worker storage-proxy-key put`)
 #   6. the Manager, with the Storage Proxy and its file token key, and its token for `setup`
-#   7. through the API as `setup`: the domain default, the policies, the slot types, the resource
+#   7. through the API as `setup`: the domain default, the policies named local (a migration makes
+#      the ones named default, and the slot types cpu and mem), the resource
 #      group, the project, the user admin@example.com (a superadmin), the credential and the
 #      execution environment of the cluster, the container registry and its global namespace; by SQL
 #      the storage volume and the image row of the kernel image (no API registers them)
@@ -287,15 +288,11 @@ id_of() {
 # configure makes the rows of the cluster and the Storage Proxy through the API and the database.
 configure() {
 	local token=$1 domain policy storage_policy group project user volume cred arch k8s_api k8s_ca registry namespace_id
-	local f
 	# shellcheck disable=SC1091
 	. "$stack_dir/k8s.env"
 	domain=$(call_api "$token" POST /domains 201 '{"name":"default"}' | id_of)
-	policy=$(call_api "$token" POST /resource-policies 201 '{"name":"default","total_resource_slots":[],"default_for_unspecified":"unlimited"}' | id_of)
-	storage_policy=$(call_api "$token" POST /storage-policies 201 '{"name":"default","permissions":["create","modify","delete","mount_in_session","upload_file","download_file"]}' | id_of)
-	for f in '{"slot_name":"cpu","slot_type":"count"}' '{"slot_name":"mem","slot_type":"bytes"}'; do
-		call_api "$token" POST /resource-slot-types 201 "$f" >/dev/null
-	done
+	policy=$(call_api "$token" POST /resource-policies 201 '{"name":"local","total_resource_slots":[],"default_for_unspecified":"unlimited"}' | id_of)
+	storage_policy=$(call_api "$token" POST /storage-policies 201 '{"name":"local","permissions":["create","modify","delete","mount_in_session","upload_file","download_file"]}' | id_of)
 	group=$(call_api "$token" POST /resource-groups 201 '{"name":"default","is_default":true,"network_driver":"kubernetes"}' | id_of)
 	project=$(call_api "$token" POST /projects 201 "$(jq -n --arg d "$domain" '{domain_id: $d, name: "default"}')" | id_of)
 	call_api "$token" POST /domain-resource-groups/link 200 "$(jq -n --arg d "$domain" --arg g "$group" '{domain_id: $d, resource_group_id: $g}')" >/dev/null
