@@ -28,6 +28,12 @@ func SearchOperation() rbac.GlobalOp {
 	return rbac.GlobalOp{Operation: operation(rbac.PermissionRead, "search_artifact_registries", errcode.Search)}
 }
 
+// SearchReadableOperation is the search of the registries the caller may read, decided on each
+// registry as the partial bulk get is.
+func SearchReadableOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "search_readable_artifact_registries", errcode.Search)}
+}
+
 // AggregateOperation is the global aggregate, decided as the search.
 func AggregateOperation() rbac.GlobalOp {
 	return rbac.GlobalOp{Operation: operation(rbac.PermissionRead, "aggregate_artifact_registries", errcode.Search)}

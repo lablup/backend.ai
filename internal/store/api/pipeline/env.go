@@ -44,8 +44,9 @@ type Granted struct {
 	Scopes []entity.RuntimeID
 }
 
-// Readable is the entities on the other side of the rows that the acting user may read: all
-// of them for a user that passes every decision, else the ones in IDs.
+// Readable is the entities the acting user may read: the entities on the other side of the
+// rows (ReadNested) or the rows themselves (ReadReadable). All of them for a user that passes
+// every decision, else the ones in IDs.
 type Readable struct {
 	All bool
 	IDs []entity.RuntimeID

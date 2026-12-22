@@ -32040,6 +32040,10 @@ extend type Query {
   """
   adminArtifactRegistries(filter: AdminArtifactRegistryFilter = null, orderBy: [ArtifactRegistryOrderBy!] = null, limit: Int = null, offset: Int = null): ArtifactRegistryPage!
   """
+  Added in 27.01.0. Search the artifact registries the caller may read. A superadmin and a monitor read every registry; any other caller reads the registries it holds the read permission on, and with none the page is empty, not an error. With no `limit` the page has 10 registries. `orderBy` lists the order keys, the first key first; leaving it out is the default order. The filter is `ArtifactRegistryFilter`, so `type` selects the registry type.
+  """
+  readableArtifactRegistries(filter: ArtifactRegistryFilter = null, orderBy: [ArtifactRegistryOrderBy!] = null, limit: Int = null, offset: Int = null): ArtifactRegistryPage!
+  """
   Added in 27.01.0. List the entity extensions of the artifact registry. A disabled one is shown to a superadmin and a monitor only.
   """
   artifactRegistryTypes: [ArtifactRegistryType!]!

@@ -53,7 +53,7 @@ The store is split by the server that uses it. A package only the Manager api us
 |---|---|---|
 | `store/api/<entity>` | Entity store, one package per entity | `manager/app` |
 | `store/api/standard` | Common implementation of the BEP-1086 standard operations | `store/api/<entity>` |
-| `store/api/pipeline` | Read and write middleware (`ReadUnder` runs `ReadScopeEach`); `checktx.With` makes a read build and check its input without a database, up to the first search statement of a request | `standard`, `store/api/<entity>` |
+| `store/api/pipeline` | Read and write middleware (`ReadUnder` runs `ReadScopeEach`, `ReadReadable` reads the rows the caller may read); `checktx.With` makes a read build and check its input without a database, up to the first search statement of a request | `standard`, `store/api/<entity>` |
 | `store/api/search` | Search by condition, aggregate. Conditions such as `Int`, `Numeric`, `ArrayAny`, `NotOrNull`; a scope is a column or `ScopeLinks` through another table; aggregate groups such as `BoolGroup`. A relation filter (`query.Relation`: `some`, `every`, `none`, `exists`) is a `search.Relation` registered from `Link`s, for a to-many relation, a two-step relation, a to-one relation and a path through one table twice (each link has its own table alias), instead of a conversion copied into each store. `WithDefault` adds a default condition on the related rows of each of `some`, `every`, `none` (by that mode's filter) and `exists`. `Match` is not used on an enum column, and a nullable column takes `MatchNullable` | `standard`, `store/api/<entity>` |
 | `store/api/rbac`, `audit`, `writepos` | Gate, audit record, write position | `pipeline` |
 | `store/api/entityext` | Enabled states of the entity extensions, their NOTIFY and reload | `manager/app` |
@@ -162,6 +162,7 @@ func ReadBulk[K comparable, T any](ctx context.Context, env Env, r BulkReader[K,
 func ReadNested[I ID, T any](ctx context.Context, env Env, r NestedReader[I, T]) (query.Partial[I, T], error)
 func ReadScopeEach[I ID, T any](ctx context.Context, env Env, r ScopeEachReader[I, T]) ([]T, error)
 func ReadUnder[E any](ctx context.Context, env Env, u Under, r UnderReader[query.Result[E]]) (query.Result[E], error)
+func ReadReadable[T any](ctx context.Context, env Env, op rbac.BulkOp, r ReadableReader[T]) (T, error)
 func ReadPublic[T any](ctx context.Context, env Env, r PublicReader[T]) (T, error)
 
 type Writer[T any] interface {
@@ -185,6 +186,7 @@ type Writer[T any] interface {
 | `BulkRequirement` | `Targets` of each item. Only a rejected item fails |
 | `ScopeEachRequirement` | Each parent as a scope on its own, for the READ of the child type. A rejected parent has an empty list (`ReadUnder` is this for one parent and rejects a scope that names no parent or several as InvalidInput) and the others are read |
 | `NestedRequirement` | Each parent, each end |
+| `rbac.BulkOp` of `ReadReadable` | The entities the caller may read in a top-level search with no parent scope. A superadmin and a monitor read every entity (`Gate.Unrestricted`); any other caller reads the ids of `Candidates` that `Gate.Bulk` allows. No readable entity is an empty result, not a refusal. `Candidates` must be a bounded set (the gate decides every one): for a large table list the ids page by page and narrow them with the filter of the search |
 
 - `Referencer.References()` adds requirements decided after the main one (the READ of the image a session refers to, the superadmin gate of a field the input sets). One rejection rejects the call. A read before the login is `pipeline.ReadPublic` (no actor, no gate, the public scope only), and its rows are read through `PublicSearch`, which fixes the public singleton as the scope. Its route is put outside authentication with `middleware.Open("POST /api/...").Except(Authenticate)`, by method and full path with the `/api` prefix; an encoded path is authenticated. A rejected field owner is audited as a refusal, and an any-of write is audited with the shape of the option that passed. Usage is in `store/api/pipeline/AGENTS.md`.
 - `rbac.Permission` is the permission bits. A `Requirement` holds the operation (an `Operation` with its bit) and the entities that need the bit.

@@ -53,7 +53,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 |---|---|---|
 | `store/api/<entity>` | entity store. entity 마다 패키지 하나 | `manager/app` |
 | `store/api/standard` | BEP-1086 표준 동작의 공통 구현 | `store/api/<entity>` |
-| `store/api/pipeline` | read, write middleware(`ReadUnder` 는 `ReadScopeEach` 를 거침). `checktx.With` 는 read 가 DB 없이 입력만 만들고 검사하게 하며 한 요청의 첫 검색 statement 까지만 본다 | `standard`, `store/api/<entity>` |
+| `store/api/pipeline` | read, write middleware(`ReadUnder` 는 `ReadScopeEach` 를 거침, `ReadReadable` 은 호출자가 읽을 수 있는 row 를 읽음). `checktx.With` 는 read 가 DB 없이 입력만 만들고 검사하게 하며 한 요청의 첫 검색 statement 까지만 본다 | `standard`, `store/api/<entity>` |
 | `store/api/search` | 조건 조회, 집계. 조건은 `Int`, `Numeric`, `ArrayAny`, `NotOrNull` 등, scope 는 column 이나 다른 table 을 거치는 `ScopeLinks`, 집계 묶음은 `BoolGroup` 등. 관계 필터(`query.Relation`: `some`, `every`, `none`, `exists`)는 store 마다 변환을 복사하지 않고 `Link` 로 등록한 `search.Relation` 이 to-many, 두 단계, to-one, 같은 table 을 두 번 지나는 경로(link 마다 table alias)를 조건으로 만든다. `WithDefault` 는 `some`, `every`, `none`(그 모드의 필터로 정함)과 `exists` 마다 관련 row 의 기본 조건을 더한다. `Match` 는 enum column 에 쓰지 않고, NULL 허용 column 은 `MatchNullable` 을 쓴다 | `standard`, `store/api/<entity>` |
 | `store/api/rbac`, `audit`, `writepos` | gate, audit 기록, write position | `pipeline` |
 | `store/api/entityext` | entity extension 의 활성 상태, 그 NOTIFY 와 다시 읽기 | `manager/app` |
@@ -162,6 +162,7 @@ func ReadBulk[K comparable, T any](ctx context.Context, env Env, r BulkReader[K,
 func ReadNested[I ID, T any](ctx context.Context, env Env, r NestedReader[I, T]) (query.Partial[I, T], error)
 func ReadScopeEach[I ID, T any](ctx context.Context, env Env, r ScopeEachReader[I, T]) ([]T, error)
 func ReadUnder[E any](ctx context.Context, env Env, u Under, r UnderReader[query.Result[E]]) (query.Result[E], error)
+func ReadReadable[T any](ctx context.Context, env Env, op rbac.BulkOp, r ReadableReader[T]) (T, error)
 func ReadPublic[T any](ctx context.Context, env Env, r PublicReader[T]) (T, error)
 
 type Writer[T any] interface {
@@ -185,6 +186,7 @@ type Writer[T any] interface {
 | `BulkRequirement` | 항목마다 `Targets`. 거부된 항목만 실패 |
 | `ScopeEachRequirement` | 부모마다 따로 scope 로, 하위 종류의 READ 로 판정. 거부된 부모의 목록은 비고 나머지는 읽음(`ReadUnder` 는 부모 하나의 경우이고 부모가 없거나 둘 이상인 scope 는 InvalidInput) |
 | `NestedRequirement` | 부모마다, 끝마다 |
+| `ReadReadable` 의 `rbac.BulkOp` | 부모 scope 가 없는 최상위 검색에서 호출자가 READ 를 가진 entity. superadmin 과 monitor 는 `Gate.Unrestricted` 로 전체를 읽고, 그 밖의 호출자는 `Candidates` 중 `Gate.Bulk` 가 허용한 id 만 읽는다. 읽을 수 있는 entity 가 없으면 거부가 아니라 빈 결과이다. `Candidates` 는 크기가 제한된 집합이어야 한다(gate 가 모두 판정한다). 큰 table 은 id 를 page 로 나눠 읽고 검색의 필터로 좁힌다 |
 
 - `Referencer.References()` 는 주 요구 다음에 판정할 요구를 추가한다(세션이 참조하는 image 의 READ, 입력이 정한 field 의 superadmin). 하나라도 거부되면 호출이 거부된다. 로그인 전 읽기는 `pipeline.ReadPublic`(actor 도 gate 도 없이 public scope 만 읽음)이고, row 는 public singleton 을 scope 로 고정한 `PublicSearch` 로 읽는다. 그 경로는 method 와 `/api` 를 붙인 전체 경로로 `middleware.Open("POST /api/...").Except(Authenticate)` 에 두며, 인코딩된 경로는 인증한다. field 소유자 거부는 감사에 거부로 남고, any-of 쓰기는 통과한 선택지의 모양으로 남는다. 사용법은 `store/api/pipeline/AGENTS.md`.
 - `rbac.Permission` 은 권한 비트입니다. `Requirement` 는 동작(비트를 담은 `Operation`)과 그 비트가 필요한 대상을 함께 담습니다.

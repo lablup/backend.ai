@@ -21,6 +21,8 @@
 //     ImportModel is the same scan for one model with a credential and a vfolder, under the READ
 //     of the registry; the worker requests the import of the revision it finds.
 //     ListScans reads the scans under several registries, GetScans reads scans by id.
+//   - SearchReadable searches the registries the caller holds READ on (pipeline.ReadReadable;
+//     a superadmin and a monitor read all), and the page is empty when there is none.
 //   - Types lists the entity extensions of the registry type.
 //
 // It imports internal/domain and internal/store/common and internal/store/api.

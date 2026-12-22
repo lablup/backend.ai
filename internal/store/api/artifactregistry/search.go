@@ -209,3 +209,61 @@ func groupKeyIndex(groups []query.Group[artifactregistry.GroupField], f artifact
 func invalidSearch(msg string) error {
 	return errcode.NewEntity(artifactregistry.Type(), errcode.Search, errcode.InvalidInput).WithMsg(msg)
 }
+
+// SearchReadable searches the registries the acting user may read. A superadmin and a monitor
+// read every registry; any other user reads the ones it holds READ on, and none is an empty
+// page. A read records no audit entry.
+func (s *Store) SearchReadable(ctx context.Context, in artifactregistry.SearchInput) (query.Result[artifactregistry.Registry], error) {
+	return pipeline.ReadReadable(ctx, s.std.Pipeline, artifactregistry.SearchReadableOperation(), readableSearch{s: s, in: in})
+}
+
+// readableSearch is the read of SearchReadable.
+type readableSearch struct {
+	s  *Store
+	in artifactregistry.SearchInput
+}
+
+func (readableSearch) ReadTarget() db.ReadTarget { return db.ReadStandby }
+
+// candidatePage is the number of registries one statement reads when the candidates are listed:
+// the page limit of the search.
+const candidatePage = search.DefaultMaxLimit
+
+// Candidates are the ids of the registries that match the filter, page by page. The set is the
+// registries of the filter, not the page of the answer: the gate decides them all.
+func (r readableSearch) Candidates(ctx context.Context, tx pgx.Tx) ([]entity.RuntimeID, error) {
+	var out []entity.RuntimeID
+	limit := candidatePage
+	for {
+		offset := len(out)
+		res, err := r.s.searcher.Global(ctx, tx, search.Query{
+			Where: r.s.filterCond(r.in.Filter), Page: query.Page{Limit: &limit, Offset: &offset},
+			Columns: registryColumns(), Skip: query.Skip{Total: true},
+		})
+		if err != nil {
+			return nil, db.TranslateError(err, artifactregistry.Type(), errcode.Search)
+		}
+		for _, v := range res.Items {
+			out = append(out, v.ID.Runtime())
+		}
+		if len(res.Items) < limit {
+			return out, nil
+		}
+	}
+}
+
+func (r readableSearch) Read(ctx context.Context, tx pgx.Tx, readable pipeline.Readable) (query.Result[artifactregistry.Registry], error) {
+	q, err := r.s.rows.SearchQuery(r.in)
+	if err != nil {
+		return query.Result[artifactregistry.Registry]{}, err
+	}
+	if !readable.All {
+		// No readable id matches no row, and the search still checks the page.
+		ids := make([]entity.ArtifactRegistryID, len(readable.IDs))
+		for i, id := range readable.IDs {
+			ids[i] = entity.NewID[entity.ArtifactRegistryKind](id.UUID)
+		}
+		q.Where = search.And(q.Where, search.In(schema.ArtifactRegistriesID, ids))
+	}
+	return r.s.searcher.Global(ctx, tx, q)
+}

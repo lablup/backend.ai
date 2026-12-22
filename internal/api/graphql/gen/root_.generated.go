@@ -3291,6 +3291,7 @@ type ComplexityRoot struct {
 		PublicSystemSessionEnvirons              func(childComplexity int, filter *SystemSessionEnvironFilter, orderBy []*SystemSessionEnvironOrderBy, limit *int, offset *int) int
 		RbacEntityOperationCombinations          func(childComplexity int) int
 		RbacScopeEntityCombinations              func(childComplexity int) int
+		ReadableArtifactRegistries               func(childComplexity int, filter *ArtifactRegistryFilter, orderBy []*ArtifactRegistryOrderBy, limit *int, offset *int) int
 		Replica                                  func(childComplexity int, id uuid.UUID) int
 		ReplicaGroup                             func(childComplexity int, id uuid.UUID) int
 		ResourceGroup                            func(childComplexity int, id uuid.UUID) int
@@ -21419,6 +21420,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.RbacScopeEntityCombinations(childComplexity), true
+	case "Query.readableArtifactRegistries":
+		if e.ComplexityRoot.Query.ReadableArtifactRegistries == nil {
+			break
+		}
+
+		args, err := ec.field_Query_readableArtifactRegistries_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.ReadableArtifactRegistries(childComplexity, args["filter"].(*ArtifactRegistryFilter), args["orderBy"].([]*ArtifactRegistryOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Query.replica":
 		if e.ComplexityRoot.Query.Replica == nil {
 			break
@@ -32479,6 +32491,11 @@ extend type Query {
   Added in 27.01.0. Search artifact registries (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 registries. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; leaving it out is the default order.
   """
   adminArtifactRegistries(filter: AdminArtifactRegistryFilter = null, orderBy: [ArtifactRegistryOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ArtifactRegistryPage!
+
+  """
+  Added in 27.01.0. Search the artifact registries the caller may read. A superadmin and a monitor read every registry; any other caller reads the registries it holds the read permission on, and with none the page is empty, not an error. With no ` + "`" + `limit` + "`" + ` the page has 10 registries. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; leaving it out is the default order. The filter is ` + "`" + `ArtifactRegistryFilter` + "`" + `, so ` + "`" + `type` + "`" + ` selects the registry type.
+  """
+  readableArtifactRegistries(filter: ArtifactRegistryFilter = null, orderBy: [ArtifactRegistryOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ArtifactRegistryPage!
 
   """
   Added in 27.01.0. List the entity extensions of the artifact registry. A disabled one is shown to a superadmin and a monitor only.

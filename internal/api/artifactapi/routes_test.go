@@ -29,6 +29,7 @@ func TestEveryPathOfTheTagsIsRouted(t *testing.T) {
 	routes := []struct{ method, path string }{
 		{"POST", "/v2/artifact-registries"},
 		{"POST", "/v2/artifact-registries/search"},
+		{"POST", "/v2/artifact-registries/readable/search"},
 		{"POST", "/v2/artifact-registries/aggregate"},
 		{"GET", "/v2/artifact-registries/types"},
 		{"POST", "/v2/artifact-registries/partial-bulk-update"},

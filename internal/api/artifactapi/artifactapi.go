@@ -33,6 +33,7 @@ type RegistryOps interface {
 	Purge(ctx context.Context, id entity.ArtifactRegistryID) (artifactregistry.Registry, error)
 	PartialBulkPurge(ctx context.Context, ids []entity.ArtifactRegistryID) (query.Partial[entity.ArtifactRegistryID, artifactregistry.Registry], error)
 	GlobalSearch(ctx context.Context, in artifactregistry.SearchInput) (query.Result[artifactregistry.Registry], error)
+	SearchReadable(ctx context.Context, in artifactregistry.SearchInput) (query.Result[artifactregistry.Registry], error)
 	GlobalAggregate(ctx context.Context, in artifactregistry.AggregateInput) (query.AggregateResult, error)
 	Types(ctx context.Context) ([]artifactregistry.TypeInfo, error)
 	RequestScan(ctx context.Context, in artifactregistry.ScanInput) (artifactregistry.Scan, error)

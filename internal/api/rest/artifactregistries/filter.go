@@ -13,24 +13,14 @@ import (
 
 // globalFilter converts the filter of the search.
 func globalFilter(f gen.AdminArtifactRegistryFilter) (artifactregistry.Filter, error) {
-	var out artifactregistry.Filter
-	var err error
-	out.Name = restfilter.String((*restfilter.StringInput)(f.Name))
-	out.URL = restfilter.String((*restfilter.StringInput)(f.Url))
-	out.Type = restfilter.String((*restfilter.StringInput)(f.Type))
-	out.EntityID = restfilter.UUID((*restfilter.UUIDInput)(f.Id))
-	out.CredentialID = restfilter.UUID((*restfilter.UUIDInput)(f.CredentialId))
-	out.CreatedAt, out.UpdatedAt = restfilter.DateTime((*restfilter.DateTimeInput)(f.CreatedAt)), restfilter.DateTime((*restfilter.DateTimeInput)(f.UpdatedAt))
-	out.Labels = labelRelation(f.Labels)
-	if f.Settings != nil {
-		raw, err := json.Marshal(*f.Settings)
-		if err != nil {
-			return out, artifactapi.RegistryInvalidFilter("settings is not valid JSON")
-		}
-		if out.Settings, err = artifactapi.SettingsConds(raw, artifactapi.RegistryInvalidFilter); err != nil {
-			return out, err
-		}
+	out, err := readableFilter(gen.ArtifactRegistryFilter{
+		CreatedAt: f.CreatedAt, CredentialId: f.CredentialId, Id: f.Id, Name: f.Name,
+		Settings: f.Settings, Type: f.Type, UpdatedAt: f.UpdatedAt, Url: f.Url,
+	})
+	if err != nil {
+		return out, err
 	}
+	out.Labels = labelRelation(f.Labels)
 	if r := f.Artifacts; r != nil {
 		if out.Artifacts, err = relation(relationIn[gen.ArtifactFilter](*r), artifactFilter); err != nil {
 			return out, err
@@ -44,6 +34,27 @@ func globalFilter(f gen.AdminArtifactRegistryFilter) (artifactregistry.Filter, e
 	}
 	if out.Not, err = nested(f.NOT); err != nil {
 		return out, err
+	}
+	return out, nil
+}
+
+// readableFilter converts the filter of the search of the readable registries.
+func readableFilter(f gen.ArtifactRegistryFilter) (artifactregistry.Filter, error) {
+	var out artifactregistry.Filter
+	out.Name = restfilter.String((*restfilter.StringInput)(f.Name))
+	out.URL = restfilter.String((*restfilter.StringInput)(f.Url))
+	out.Type = restfilter.String((*restfilter.StringInput)(f.Type))
+	out.EntityID = restfilter.UUID((*restfilter.UUIDInput)(f.Id))
+	out.CredentialID = restfilter.UUID((*restfilter.UUIDInput)(f.CredentialId))
+	out.CreatedAt, out.UpdatedAt = restfilter.DateTime((*restfilter.DateTimeInput)(f.CreatedAt)), restfilter.DateTime((*restfilter.DateTimeInput)(f.UpdatedAt))
+	if f.Settings != nil {
+		raw, err := json.Marshal(*f.Settings)
+		if err != nil {
+			return out, artifactapi.RegistryInvalidFilter("settings is not valid JSON")
+		}
+		if out.Settings, err = artifactapi.SettingsConds(raw, artifactapi.RegistryInvalidFilter); err != nil {
+			return out, err
+		}
 	}
 	return out, nil
 }
