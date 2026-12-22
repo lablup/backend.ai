@@ -9,7 +9,7 @@ v2 의 권한 타입이 scope 관리자를 `scope_admin` 으로 나타내고, fi
 | `scope_admin` 권한 타입 | 완료(`internal/domain/permission/matrix.go`) | `domain_admin`, `project_admin` 프리셋의 역할이 보유 | BAI-2521 |
 | 관리자 판단 규칙 | 완료(`internal/KNOWLEDGE.md`) | scope 에 직접 부여된 역할의 `scope_admin` 으로 판단 | BAI-2521 |
 | entity 만의 목록과 owner 있는 field | 완료(`entityTypes()`, `PermissionTypes()`) | `entityTypes` 응답이 entity 종류만 포함, owner 있는 field 는 타입 없음 | BAI-2521 |
-| dangling field 의 판단 | `audit_log`, `transition_history`, 지표가 READ 권한 타입(`internal/domain/permission/matrix.go`) | 권한 타입 목록에 없고, 상위 entity 의 READ 로 조회됨 | (이슈 미정) |
+| dangling field 의 판단 | `audit_log`, `transition_history`, 지표가 READ 권한 타입(`internal/domain/permission/matrix.go`) | 권한 타입 목록에 없고, 상위 entity 의 READ(노드 로그는 superadmin, monitor)로 조회됨 | (이슈 미정) |
 | ADMIN 없는 시스템 역할 | 완료(`internal/store/api/login/authenticate.go`) | `users.role` 에 `admin` 이 없고 API 가 deprecated 로 표기 | BAI-2521 |
 
 ## 목표가 아닌 것
@@ -42,7 +42,7 @@ v2 의 권한 타입이 scope 관리자를 `scope_admin` 으로 나타내고, fi
 
 ![entity, field, 권한 타입의 구분](BEP-1102/fields.ko.svg)
 
-entity 목록(`entityTypes`)은 entity 패키지에 선언한 entity 종류만 담고, field 는 권한 타입이 없습니다. owner 가 있는 field 는 owner 의 비트로, dangling field 는 상위 entity 의 READ 로 판단합니다. 권한 타입 목록은 entity 종류(`storage_backend_type` 제외)와 `scope_admin` 이고, dangling field 는 DB 밖(지표 저장소, 로그 저장소)에 있어도 같은 규칙을 따릅니다.
+entity 목록(`entityTypes`)은 entity 패키지에 선언한 entity 종류만 담고, field 는 권한 타입이 없습니다. owner 가 있는 field 는 owner 의 비트로, dangling field 는 상위 entity 의 READ 로 판단하며, 다른 project 의 내용이 섞인 노드 로그만 superadmin, monitor 로 판단합니다. 권한 타입 목록은 entity 종류(`storage_backend_type` 제외)와 `scope_admin` 이고, dangling field 는 DB 밖(지표 저장소, 로그 저장소)에 있어도 같은 규칙을 따릅니다.
 
 | 종류 | 분류 | 권한 타입 | 판단 |
 |---|---|---|---|

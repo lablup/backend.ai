@@ -16,7 +16,7 @@ Users query the metrics of the sessions and nodes they can see with PromQL, and 
 | Goal | Current | Done when | Related issue |
 |---|---|---|---|
 | PromQL metric query | Only registered metric presets run (`internal/domain/metricpreset/run.go`) | A query with the user's own PromQL returns only the metrics of sessions the user has session READ on | (no issue yet) |
-| Common labels | Containers and model services use different label names (`agent/metrics/metric.py` on main) | Bare-metal and Kubernetes metrics are queried with the same labels | (no issue yet) |
+| Common labels | Does not exist yet (`internal/runtime/`) | Bare-metal and Kubernetes metrics are queried with the same labels | (no issue yet) |
 | Kubernetes session metrics | Nothing collects them per session (`internal/runtime/kubernetes/`) | Queried with the same metric names as bare-metal | (no issue yet) |
 | Inference engine metrics | Nothing collects them (`internal/runtime/`) | vLLM and SGLang metrics are queried by deployment | (no issue yet) |
 | Data source | One store address (`internal/manager/app/app.go`, `internal/worker/app/main.go`) | Metric and log stores are registered as data sources and selected per node | (no issue yet) |
@@ -119,7 +119,7 @@ Metric and log stores are registered as data sources in the Manager DB, and the 
 | Item | Rule |
 |---|---|
 | Data source | Name, signal (`metric`, `log`), `kind`, `config` (query address, send address, secret references), one default per signal. Managed by superadmin; authenticated users read the names |
-| Node mapping | One data source per node and signal. session, deployment and agent scopes run on the data source of their nodes, 400 if there are several. Other scopes use the input data source, or the default |
+| Node mapping | One data source per node and signal. Metric queries of session, deployment and agent scopes run on the data source of their nodes, 400 if there are several. Log queries and line counts merge per data source results (BEP-1103). Other scopes use the input data source, or the default |
 | Plugin | Configuration checks, queries, health checks, Collector exporter configuration. Implemented against the external system's public protocol without importing its server module or code |
 | Server setting | `-metric-store-url` of Manager and worker creates the default data source when none exists, and is not read afterwards |
 | Local install | VictoriaMetrics and VictoriaLogs single node |

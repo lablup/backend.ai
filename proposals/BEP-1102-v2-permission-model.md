@@ -18,7 +18,7 @@ The v2 permission types represent a scope administrator as `scope_admin`, fields
 | `scope_admin` permission type | Done (`internal/domain/permission/matrix.go`) | A role from the `domain_admin` or `project_admin` preset holds it | BAI-2521 |
 | Administrator decision rule | Done (`internal/KNOWLEDGE.md`) | Decided by `scope_admin` of a role granted directly in the scope | BAI-2521 |
 | Entity-only list and fields with an owner | Done (`entityTypes()`, `PermissionTypes()`) | The `entityTypes` response holds entity types only, and a field with an owner has no type | BAI-2521 |
-| Decision of dangling fields | `audit_log`, `transition_history` and metrics are READ permission types (`internal/domain/permission/matrix.go`) | Absent from the permission type list and read with READ on the parent entity | (no issue yet) |
+| Decision of dangling fields | `audit_log`, `transition_history` and metrics are READ permission types (`internal/domain/permission/matrix.go`) | Absent from the permission type list and read with READ on the parent entity (node logs: superadmin, monitor) | (no issue yet) |
 | System roles without ADMIN | Done (`internal/store/api/login/authenticate.go`) | `users.role` has no `admin` and the API marks it deprecated | BAI-2521 |
 
 ## Non-goals
@@ -51,7 +51,7 @@ The v2 permission types represent a scope administrator as `scope_admin`, fields
 
 ![Entity, field and permission type](BEP-1102/fields.svg)
 
-The entity list (`entityTypes`) holds only the entity types declared in the entity package, and fields have no permission type. A field with an owner is decided by the owner's bit, and a dangling field by READ on the parent entity. The permission type list is the entity types (without `storage_backend_type`) and `scope_admin`, and a dangling field follows the same rule even when it lives outside the DB (metric store, log store).
+The entity list (`entityTypes`) holds only the entity types declared in the entity package, and fields have no permission type. A field with an owner is decided by the owner's bit, and a dangling field by READ on the parent entity, except node logs, which mix other projects' content and are decided by superadmin and monitor. The permission type list is the entity types (without `storage_backend_type`) and `scope_admin`, and a dangling field follows the same rule even when it lives outside the DB (metric store, log store).
 
 | Kind | Class | Permission type | Decision |
 |---|---|---|---|

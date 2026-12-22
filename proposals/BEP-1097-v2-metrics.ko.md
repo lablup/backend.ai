@@ -7,7 +7,7 @@
 | 목표 | 현재 | 완료 기준 | 관련 이슈 |
 |---|---|---|---|
 | PromQL 지표 조회 | 등록한 metric preset 만 실행(`internal/domain/metricpreset/run.go`) | 사용자가 작성한 PromQL 로 조회하고, session READ 가 있는 세션의 지표만 나옴 | (이슈 미정) |
-| 공통 label | 컨테이너와 모델 서비스의 label 이름이 다름(main 의 `agent/metrics/metric.py`) | bare-metal 과 Kubernetes 의 지표를 같은 label 로 조회 | (이슈 미정) |
+| 공통 label | 아직 없음(`internal/runtime/`) | bare-metal 과 Kubernetes 의 지표를 같은 label 로 조회 | (이슈 미정) |
 | Kubernetes 세션 지표 | 세션별로 모으는 구성이 없음(`internal/runtime/kubernetes/`) | bare-metal 과 같은 지표 이름으로 조회 | (이슈 미정) |
 | 추론 엔진 지표 | 모으는 구성이 없음(`internal/runtime/`) | vLLM, SGLang 의 지표를 deployment 로 조회 | (이슈 미정) |
 | data source | 저장소 주소 하나(`internal/manager/app/app.go`, `internal/worker/app/main.go`) | 지표, 로그 저장소를 data source 로 등록하고 노드마다 선택 | (이슈 미정) |
@@ -110,7 +110,7 @@ Kubernetes 는 노드마다 하나인 OpenTelemetry Collector 가 kubelet, expor
 | 항목 | 규칙 |
 |---|---|
 | data source | 이름, signal(`metric`, `log`), `kind`, `config`(조회 주소, 전송 주소, secret 참조), signal 마다 기본 하나. superadmin 이 관리하고 인증한 사용자가 이름을 읽음 |
-| 노드 대응 | 노드와 signal 마다 data source 하나. session, deployment, agent scope 는 그 노드들의 data source 에서 실행하고, 둘 이상이면 400. 그 밖의 scope 는 입력의 data source, 없으면 기본 data source |
+| 노드 대응 | 노드와 signal 마다 data source 하나. session, deployment, agent scope 의 지표 쿼리는 그 노드들의 data source 에서 실행하고, 둘 이상이면 400. 로그 조회와 줄 수는 data source 별 결과를 합침(BEP-1103). 그 밖의 scope 는 입력의 data source, 없으면 기본 data source |
 | plugin | 설정 검증, 조회, 상태 확인, Collector 의 exporter 설정. 외부 시스템의 공개 프로토콜로 구현하고 그 server module 과 코드를 가져오지 않음 |
 | 서버 설정 | Manager 와 worker 의 `-metric-store-url` 은 기본 data source 가 없을 때 처음 만드는 값. 그 후에는 읽지 않음 |
 | 로컬 설치 | VictoriaMetrics, VictoriaLogs 단일 노드 |
