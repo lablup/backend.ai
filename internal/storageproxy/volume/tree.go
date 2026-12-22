@@ -300,6 +300,7 @@ func pageNames(dir *os.File, in ListInput) ([]string, bool, error) {
 
 func entryOf(name string, st unix.Stat_t) Entry {
 	mode := uint32(st.Mode)
+	// Stat_t of golang.org/x/sys/unix names the field Mtim on darwin too; Mtimespec is the name in the standard syscall package.
 	sec, nsec := st.Mtim.Unix()
 	e := Entry{Name: name, Type: EntryOther, Size: st.Size, ModTime: time.Unix(sec, nsec).UTC(), Mode: mode & 0o7777}
 	switch mode & unix.S_IFMT {
