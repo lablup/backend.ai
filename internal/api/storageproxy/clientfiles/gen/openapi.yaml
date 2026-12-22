@@ -526,18 +526,18 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: No upload of this id, of this vfolder and this user.
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: Another request holds the upload (msg starts with `upload_locked`).
         "412":
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: Tus-Resumable is not 1.0.0.
+        "423":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Another request holds the upload (msg starts with `upload_locked`). The same request is to be sent again later.
       summary: End an upload.
       tags:
         - client-files
@@ -598,13 +598,19 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The upload has all its bytes and cannot be moved to the target, as when it is a directory or exists without `overwrite` or the volume or the quota is full, or another request holds it (msg starts with `upload_locked`).
+          description: The upload has all its bytes and cannot be moved to the target, as when it is a directory or exists without `overwrite` or the volume or the quota is full.
         "412":
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: Tus-Resumable is not 1.0.0.
+        "423":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Another request holds the upload (msg starts with `upload_locked`). The same request is to be sent again later.
       summary: Read the offset of an upload.
       tags:
         - client-files
@@ -674,7 +680,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: Upload-Offset is not the number of bytes received, another request holds the upload (msg starts with `upload_locked`), the target is a directory or exists without `overwrite`, or the volume or the quota is full.
+          description: Upload-Offset is not the number of bytes received, the target is a directory or exists without `overwrite`, or the volume or the quota is full.
         "412":
           content:
             application/problem+json:
@@ -693,6 +699,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: Content-Type is not application/offset+octet-stream.
+        "423":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Another request holds the upload (msg starts with `upload_locked`). The same request is to be sent again later.
       summary: Append to an upload.
       tags:
         - client-files

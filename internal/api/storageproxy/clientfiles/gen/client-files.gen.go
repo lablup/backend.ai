@@ -1513,20 +1513,6 @@ func (response TerminateUpload404ApplicationProblemPlusJSONResponse) VisitTermin
 	return err
 }
 
-type TerminateUpload409ApplicationProblemPlusJSONResponse Problem
-
-func (response TerminateUpload409ApplicationProblemPlusJSONResponse) VisitTerminateUploadResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(409)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type TerminateUpload412ApplicationProblemPlusJSONResponse Problem
 
 func (response TerminateUpload412ApplicationProblemPlusJSONResponse) VisitTerminateUploadResponse(w http.ResponseWriter) error {
@@ -1537,6 +1523,20 @@ func (response TerminateUpload412ApplicationProblemPlusJSONResponse) VisitTermin
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TerminateUpload423ApplicationProblemPlusJSONResponse Problem
+
+func (response TerminateUpload423ApplicationProblemPlusJSONResponse) VisitTerminateUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(423)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1668,6 +1668,20 @@ func (response GetUpload412ApplicationProblemPlusJSONResponse) VisitGetUploadRes
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetUpload423ApplicationProblemPlusJSONResponse Problem
+
+func (response GetUpload423ApplicationProblemPlusJSONResponse) VisitGetUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(423)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1812,6 +1826,20 @@ func (response AppendUpload415ApplicationProblemPlusJSONResponse) VisitAppendUpl
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AppendUpload423ApplicationProblemPlusJSONResponse Problem
+
+func (response AppendUpload423ApplicationProblemPlusJSONResponse) VisitAppendUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(423)
 	_, err := buf.WriteTo(w)
 	return err
 }
