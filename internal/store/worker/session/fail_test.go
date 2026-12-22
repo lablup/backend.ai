@@ -227,7 +227,7 @@ func TestASessionWithAKernelNotReadyPastTheWaitTimeoutFails(t *testing.T) {
 	id, kernel := e.AddSession(e.GroupA, "half ready")
 	waiting(t, e, stay{session: id, kernel: kernel, state: "creating", age: time.Hour})
 	setKernelState(e, kernel, "running")
-	setKernelState(e, e.AddKernel(id, 1), "creating")
+	setKernelState(e, e.AddKernel(id, 2), "creating")
 	s := newStore(t, e)
 	tr := failTransition(t, session.StateCreating)
 	got, err := s.Candidates(t.Context(), tr, session.Scan{Base: time.Second, Maximum: time.Minute, Limit: 10, WaitTimeout: time.Minute})
@@ -252,7 +252,7 @@ func TestASessionWithAFailedKernelFailsThoughEveryKernelIsReady(t *testing.T) {
 	id, kernel := e.AddSession(e.GroupA, "ready then failed")
 	waiting(t, e, stay{session: id, kernel: kernel, state: "creating", age: time.Hour})
 	setKernelState(e, kernel, "running")
-	e.Observe(kernel, "failed", `{}`)
+	e.Observe(kernel, "failed", `{"message": "exec format error"}`)
 	s := newStore(t, e)
 	tr := failTransition(t, session.StateCreating)
 	got, err := s.Candidates(t.Context(), tr, session.Scan{Base: time.Second, Maximum: time.Minute, Limit: 10, WaitTimeout: time.Minute})
@@ -269,8 +269,8 @@ func TestASessionWithAFailedKernelFailsThoughEveryKernelIsReady(t *testing.T) {
 	if len(out.Moved) != 1 || e.State(id) != "terminating" {
 		t.Fatalf("moved %v, state %s, want the session terminating", out.Moved, e.State(id))
 	}
-	if code, message := failureOf(t, e, id); code != "runtime_failed" {
-		t.Fatalf("failure = %s %q, want runtime_failed", code, message)
+	if code, message := failureOf(t, e, id); code != "runtime_failed" || message != "exec format error" {
+		t.Fatalf("failure = %s %q, want runtime_failed with the message of the runtime", code, message)
 	}
 }
 
