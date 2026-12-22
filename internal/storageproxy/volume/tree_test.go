@@ -173,8 +173,8 @@ func TestAFIFOIsNotADirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, err := range map[string]error{
-		"list":        second(tree.List(volume.ListInput{Dir: "fifo", Limit: 1})),
-		"list below":  second(tree.List(volume.ListInput{Dir: "fifo/x", Limit: 1})),
+		"list":        second(tree.List(t.Context(), volume.ListInput{Dir: "fifo", Limit: 1})),
+		"list below":  second(tree.List(t.Context(), volume.ListInput{Dir: "fifo/x", Limit: 1})),
 		"mkdir below": tree.Mkdir("fifo/x"),
 	} {
 		if err == nil || !strings.Contains(err.Error(), "bad-request") {

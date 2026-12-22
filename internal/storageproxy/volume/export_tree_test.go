@@ -36,5 +36,11 @@ func (t *Tree) FailStat(err error) {
 	t.statEntry = func(*os.File, string) (unix.Stat_t, error) { return unix.Stat_t{}, err }
 }
 
+// StatAs makes every look at an entry report a regular file, as for an entry that is replaced
+// after the look.
+func (t *Tree) StatAs() {
+	t.statEntry = func(*os.File, string) (unix.Stat_t, error) { return unix.Stat_t{Mode: unix.S_IFREG}, nil }
+}
+
 // FileError is fileError.
 func FileError(op errcode.Operation, err error) error { return fileError(op, err) }

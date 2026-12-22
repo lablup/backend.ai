@@ -57,6 +57,7 @@ type fakeStore struct {
 	write  bool
 	asked  []vfolder.FileGrant
 	volume string
+	folder string
 }
 
 func (f *fakeStore) FileTarget(_ context.Context, id entity.VFolderID, g vfolder.FileGrant) (vfolder.FileTarget, error) {
@@ -64,7 +65,7 @@ func (f *fakeStore) FileTarget(_ context.Context, id entity.VFolderID, g vfolder
 	if g.Writes() && !f.write {
 		return vfolder.FileTarget{}, errcode.NewEntity(vfolder.Type(), errcode.Create, errcode.Forbidden)
 	}
-	return vfolder.FileTarget{VFolderID: id, VolumeName: f.volume, QuotaScopeID: quotaScope}, nil
+	return vfolder.FileTarget{VFolderID: id, VolumeName: f.volume, QuotaScopeID: quotaScope, RelativePath: f.folder}, nil
 }
 
 func newService(t *testing.T, st *fakeStore, c service.Config) *service.Service {
@@ -101,6 +102,7 @@ type claims struct {
 	Operations   []string `json:"operations"`
 	PathPrefix   string   `json:"path_prefix"`
 	ReadOnly     bool     `json:"read_only"`
+	RelativePath string   `json:"relative_path"`
 }
 
 // verify is the check of the Storage Proxy of BEP-1086 and BEP-1093: the algorithm is fixed
@@ -151,7 +153,7 @@ func verify(token, aud string, keys map[string][]byte, now time.Time) (claims, e
 }
 
 func TestIssueSignsADownloadTokenTheStorageProxyVerifies(t *testing.T) {
-	st := &fakeStore{volume: volume}
+	st := &fakeStore{volume: volume, folder: "ab/cd/y"}
 	s := newService(t, st, config())
 	id, user := ids()
 	prefix := "data"
@@ -170,7 +172,7 @@ func TestIssueSignsADownloadTokenTheStorageProxyVerifies(t *testing.T) {
 	want := claims{
 		Aud: proxyName, Sub: user.String(), Iat: issuedAt().Unix(), Exp: issuedAt().Add(vfolder.FileTokenReadTTL).Unix(),
 		VFolderID: id.String(), QuotaScopeID: quotaScope, Volume: volume,
-		Operations: []string{"download", "list"}, PathPrefix: "data", ReadOnly: true,
+		Operations: []string{"download", "list"}, PathPrefix: "data", ReadOnly: true, RelativePath: "ab/cd/y",
 	}
 	if !slices.Equal(c.Operations, want.Operations) {
 		t.Errorf("operations = %v", c.Operations)

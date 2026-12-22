@@ -65,7 +65,7 @@ func newEnv(t *testing.T) *env {
 	e := &env{t: t, h: h.Routes(), root: root, folder: folder, outside: outside, key: key, claims: vfolder.FileTokenClaims{
 		Aud: proxyName, Exp: time.Now().Add(time.Hour).Unix(), Volume: volumeName, QuotaScopeID: "user:" + scope,
 		VFolderID: vf, PathPrefix: vfolder.RootPath,
-		Operations: []vfolder.FileOperation{vfolder.FileList, vfolder.FileMkdir, vfolder.FileRename, vfolder.FileDelete},
+		Operations: []vfolder.FileOperation{vfolder.FileList, vfolder.FileMkdir, vfolder.FileRename, vfolder.FileDelete, vfolder.FileDownload},
 	}}
 	e.write(filepath.Join(outside, "secret"))
 	return e
