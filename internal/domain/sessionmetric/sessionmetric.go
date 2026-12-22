@@ -90,11 +90,13 @@ type Grant struct {
 	// Partial says the acting user reads only the sessions of Sessions in the scope.
 	Partial  bool
 	Sessions []entity.SessionID
-	// Empty says the query has no series to read, so the metric store is not asked.
-	Empty bool
 	// DataSource is the data source the query runs on.
 	DataSource datasourceentity.DataSourceID
 }
+
+// noSessionID is the nil UUID, which no session has: the condition of a user that reads no
+// session of the scope.
+const noSessionID = "00000000-0000-0000-0000-000000000000"
 
 // Conditions are the conditions the server adds to every series selector.
 func Conditions(s Scope, g Grant) []metric.Condition {
@@ -106,6 +108,10 @@ func Conditions(s Scope, g Grant) []metric.Condition {
 		ids := make([]string, len(g.Sessions))
 		for i, id := range g.Sessions {
 			ids[i] = id.UUID().String()
+		}
+		if len(ids) == 0 {
+			// An empty value would match the series with no session label.
+			ids = []string{noSessionID}
 		}
 		out = append(out, metric.Condition{Label: metric.LabelSession, Operator: metric.Regexp, Value: strings.Join(ids, "|")})
 	}

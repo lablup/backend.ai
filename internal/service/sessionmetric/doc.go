@@ -18,8 +18,9 @@
 //   - A rewritten query over Options.MaxRewrittenBytes. The metric store has to take a query of
 //     that length (-search.maxQueryLen of VictoriaMetrics, 16384 by default).
 //
-// A grant with nothing to read answers an empty result without a call to the metric store. A
-// query that reads times outside the years 1 to 9999 is refused.
+// A user that reads no session of a scope gets a condition no series meets, so the metric store
+// answers the query as PromQL does over no series. A query that reads times outside the years 1
+// to 9999 is refused.
 //
 // The limits of Options hold for one query. The queries of a user that run at once are counted
 // in the process, so each Manager counts on its own. The query text is not logged and a read

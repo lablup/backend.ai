@@ -201,10 +201,11 @@ func TestAuthorizeScopes(t *testing.T) {
 		}
 	}
 
-	// Nothing readable is an empty grant, the same for a scope that does not exist.
+	// Nothing readable is a partial grant with no session, the same for a scope that does not
+	// exist.
 	for _, scope := range []sessionmetric.Scope{e.projectScope(), {Kind: sessionmetric.ScopeProject, ID: uuid.Must(uuid.NewV7())}} {
 		got, err := e.authorize(e.as(e.outsider, rbac.User), sessionmetric.Request{Scope: scope})
-		if err != nil || !got.Empty || len(got.Sessions) != 0 {
+		if err != nil || !got.Partial || len(got.Sessions) != 0 {
 			t.Fatalf("outsider = %+v, %v", got, err)
 		}
 	}
@@ -346,11 +347,28 @@ func TestAuthorizeDeploymentAndUserScopes(t *testing.T) {
 		t.Fatalf("after the old kernel: %+v, %v", got, err)
 	}
 
-	// No kernel ran in the time of the query: nothing to read.
+	// No node in the time of the query: the data source of the request, else the default one.
 	long := sessionmetric.Request{Scope: scope, From: time.Now().Add(-30 * 24 * time.Hour), To: time.Now().Add(-20 * 24 * time.Hour), MaxSessions: 200, MaxScanned: 10}
-	if got, err := e.authorize(reader, long); err != nil || !got.Empty {
+	if got, err := e.authorize(reader, long); err != nil || got.DataSource.UUID() != e.source {
 		t.Fatalf("no kernel: %+v, %v", got, err)
 	}
+	ofNode := entity.NewID[datasourceentity.Kind](other)
+	long.DataSource = &ofNode
+	if got, err := e.authorize(reader, long); err != nil || got.DataSource != ofNode {
+		t.Fatalf("no kernel, asked: %+v, %v", got, err)
+	}
+	// The retention removed the kernel rows: the deployment on X still takes X.
+	e.tx(func(tx pgx.Tx) error {
+		_, err := tx.Exec(t.Context(), `DELETE FROM kernels WHERE session_id = ANY($1)`, []uuid.UUID{mine.UUID(), second.UUID()})
+		return err
+	})
+	if got, err := e.authorize(reader, sessionmetric.Request{Scope: scope, DataSource: &ofNode}); err != nil || got.DataSource != ofNode {
+		t.Fatalf("no kernel rows: %+v, %v", got, err)
+	}
+	e.scan(`UPDATE data_sources SET is_default = false WHERE id = $1 RETURNING id`, e.source)
+	_, err = e.authorize(reader, sessionmetric.Request{Scope: scope})
+	wantKind(t, err, errcode.Unavailable)
+	e.scan(`UPDATE data_sources SET is_default = true WHERE id = $1 RETURNING id`, e.source)
 
 	// The user scope: the own sessions, none of another user.
 	userScope := sessionmetric.Scope{Kind: sessionmetric.ScopeUser, ID: e.member}
@@ -359,7 +377,7 @@ func TestAuthorizeDeploymentAndUserScopes(t *testing.T) {
 		t.Fatalf("own user scope: %+v, %v", got, err)
 	}
 	stranger := e.as(e.outsider, rbac.User, entity.NewID[entity.UserKind](e.outsider).Runtime())
-	if got, err := e.authorize(stranger, sessionmetric.Request{Scope: userScope}); err != nil || !got.Empty {
+	if got, err := e.authorize(stranger, sessionmetric.Request{Scope: userScope}); err != nil || !got.Partial || len(got.Sessions) != 0 {
 		t.Fatalf("user scope of another: %+v, %v", got, err)
 	}
 

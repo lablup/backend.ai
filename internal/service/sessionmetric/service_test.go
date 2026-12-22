@@ -2,12 +2,18 @@ package sessionmetricservice_test
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/prometheus/prometheus/model/labels"
+	"github.com/prometheus/prometheus/promql"
 	"github.com/prometheus/prometheus/promql/parser"
+	"github.com/prometheus/prometheus/storage"
+	"github.com/prometheus/prometheus/tsdb/chunkenc"
+	"github.com/prometheus/prometheus/util/annotations"
 
 	"github.com/lablup/backend.ai/internal/domain/datasource"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -339,24 +345,98 @@ func TestTheTimeTheQueryReads(t *testing.T) {
 	}
 }
 
-// A grant with nothing to read answers an empty result and asks no metric store; the checks of
-// the query apply.
-func TestNothingToReadAsksNoStore(t *testing.T) {
+// seriesStore is the series a PromQL engine reads, each with one sample at the first minute.
+type seriesStore struct{ series []storage.Series }
+
+func newSeriesStore(t *testing.T, sets ...labels.Labels) seriesStore {
+	t.Helper()
+	var out seriesStore
+	for _, set := range sets {
+		chunk := chunkenc.NewXORChunk()
+		app, err := chunk.Appender()
+		if err != nil {
+			t.Fatal(err)
+		}
+		app.Append(0, time.Minute.Milliseconds(), 1)
+		out.series = append(out.series, &storage.SeriesEntry{Lset: set, SampleIteratorFn: chunk.Iterator})
+	}
+	return out
+}
+
+func (s seriesStore) Querier(int64, int64) (storage.Querier, error) {
+	return seriesStoreQuerier{series: s.series}, nil
+}
+
+// seriesStoreQuerier selects the series; the engine calls no other read of storage.Querier.
+type seriesStoreQuerier struct {
+	storage.Querier
+	series []storage.Series
+}
+
+func (q seriesStoreQuerier) Select(_ context.Context, _ bool, _ *storage.SelectHints, matchers ...*labels.Matcher) storage.SeriesSet {
+	var found []storage.Series
+	for _, series := range q.series {
+		if !slices.ContainsFunc(matchers, func(m *labels.Matcher) bool { return !m.Matches(series.Labels().Get(m.Name)) }) {
+			found = append(found, series)
+		}
+	}
+	return &seriesSet{rest: found}
+}
+
+func (seriesStoreQuerier) Close() error { return nil }
+
+type seriesSet struct {
+	rest    []storage.Series
+	current storage.Series
+}
+
+func (s *seriesSet) Next() bool {
+	if len(s.rest) == 0 {
+		return false
+	}
+	s.current, s.rest = s.rest[0], s.rest[1:]
+	return true
+}
+
+func (s *seriesSet) At() storage.Series              { return s.current }
+func (*seriesSet) Err() error                        { return nil }
+func (*seriesSet) Warnings() annotations.Annotations { return nil }
+
+// A user that reads no session of a scope queries the store with a condition no series meets:
+// PromQL answers as over no series, and no selector reads without the condition.
+func TestNoReadableSessionReadsNoSeries(t *testing.T) {
 	m := &fakeMetrics{}
-	s := newService(t, sessionmetric.Grant{Partial: true, Empty: true}, m, sessionmetricservice.Options{})
-	now := time.Now()
-	res, err := s.ScopedQuery(userContext(), projectScope(), sessionmetric.Input{Query: `up`})
-	if err != nil || res.Status != "success" || res.ResultType != "vector" || len(res.Result) != 0 {
-		t.Fatalf("res = %+v, %v", res, err)
+	s := newService(t, sessionmetric.Grant{Partial: true}, m, sessionmetricservice.Options{})
+	for _, expr := range []string{`sum(up) or vector(0)`, `absent(up)`, `up + on(job) up{job="a"}`} {
+		if _, err := s.ScopedQuery(userContext(), projectScope(), sessionmetric.Input{Query: expr}); err != nil {
+			t.Fatalf("%s: %v", expr, err)
+		}
 	}
-	res, err = s.ScopedQuery(userContext(), projectScope(), sessionmetric.Input{Query: `up`, Range: &metric.TimeRange{Start: now.Add(-time.Hour), End: now, Step: "1m"}})
-	if err != nil || res.ResultType != "matrix" {
-		t.Fatalf("res = %+v, %v", res, err)
+	none := `backendai_session_id=~"` + uuid.Nil.String() + `"`
+	for _, q := range m.queries {
+		for _, sel := range selectors(t, q.Expr) {
+			if !strings.Contains(sel, none) || !strings.Contains(sel, projectID) {
+				t.Errorf("selector %s", sel)
+			}
+		}
+		if len(q.Conditions) != 2 || q.Conditions[1].Value != uuid.Nil.String() {
+			t.Errorf("conditions = %+v", q.Conditions)
+		}
 	}
-	_, err = s.ScopedQuery(userContext(), projectScope(), sessionmetric.Input{Query: `up{backendai_project_id="x"}`})
-	wantKind(t, err, errcode.InvalidInput)
-	if len(m.queries) != 0 {
-		t.Fatalf("%d queries reached the store", len(m.queries))
+	// A node series and a session series of the project: neither meets the conditions.
+	store := newSeriesStore(t,
+		labels.FromStrings("__name__", "up", "backendai_project_id", projectID),
+		labels.FromStrings("__name__", "up", "backendai_project_id", projectID, "backendai_session_id", sessionA().UUID().String()))
+	engine := promql.NewEngine(promql.EngineOpts{MaxSamples: 1000, Timeout: time.Minute})
+	for i, want := range []float64{0, 1} {
+		query, err := engine.NewInstantQuery(t.Context(), store, nil, m.queries[i].Expr, time.Unix(60, 0))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := query.Exec(t.Context()).Vector()
+		if err != nil || len(got) != 1 || got[0].F != want {
+			t.Fatalf("%s = %v, %v, want %v", m.queries[i].Expr, got, err, want)
+		}
 	}
 }
 

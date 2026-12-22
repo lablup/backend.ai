@@ -24,8 +24,6 @@ const (
 	lookbackDelta = 5 * time.Minute
 	// maxYear is the last year of a time a query reads.
 	maxYear = 9999
-	// statusSuccess is the status of an answer of the query API.
-	statusSuccess = "success"
 )
 
 // The functions whose second argument is the label they write, and those that take the labels
@@ -209,15 +207,6 @@ type period struct{ start, end time.Time }
 // storable reports whether the database takes both ends of the period.
 func (p period) storable() bool {
 	return p.start.Year() >= 1 && p.end.Year() <= maxYear && p.start.Year() <= maxYear && p.end.Year() >= 1
-}
-
-// empty is the answer of a query with nothing to read.
-func (p parsed) empty(in sessionmetric.Input) metric.Result {
-	resultType := string(p.tree.Type())
-	if in.Range != nil {
-		resultType = string(parser.ValueTypeMatrix)
-	}
-	return metric.Result{Status: statusSuccess, ResultType: resultType, Result: []metric.Series{}}
 }
 
 // modifiers are the @ and offset of a selector or a subquery.

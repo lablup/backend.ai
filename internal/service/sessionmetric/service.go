@@ -206,9 +206,6 @@ func (s *Service) query(ctx context.Context, scope sessionmetric.Scope, in sessi
 	if err != nil {
 		return none, err
 	}
-	if grant.Empty {
-		return q.empty(in), nil
-	}
 	conn, err := s.connection(ctx, grant.DataSource)
 	if err != nil {
 		return none, err

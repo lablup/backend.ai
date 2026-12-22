@@ -115,10 +115,14 @@ func (r entityRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (se
 	for i, id := range ids {
 		linked[i] = entity.NewID[datasourceentity.Kind](id)
 	}
+	// A deployment with no node in the time of the query (no replica ran, or the kernel rows are
+	// gone) reads the data source of the request.
+	if r.req.Scope.Kind == sessionmetric.ScopeDeployment && len(linked) == 0 {
+		source, err := r.s.chosen(ctx, tx, r.req.DataSource)
+		return sessionmetric.Grant{DataSource: source}, err
+	}
 	source, err := r.s.ofNodes(ctx, tx, nodeSources{linked: linked, asked: r.req.DataSource})
-	// A deployment none of whose kernels ran in the time of the query has nothing to read.
-	empty := r.req.Scope.Kind == sessionmetric.ScopeDeployment && len(linked) == 0
-	return sessionmetric.Grant{DataSource: source, Empty: empty}, err
+	return sessionmetric.Grant{DataSource: source}, err
 }
 
 // scopeGrant is the answer of scopeRead: allowed is false for a scope the acting user lacks the
@@ -247,9 +251,9 @@ func (r partialRead) page(ctx context.Context, tx pgx.Tx, from sessionCursor, si
 }
 
 func (r partialRead) Read(ctx context.Context, tx pgx.Tx, readable pipeline.Readable) (sessionmetric.Grant, error) {
-	// No readable session is an empty answer, not a refusal, so a scope that does not exist is
-	// not told from one the user reads nothing of.
-	grant := sessionmetric.Grant{Partial: true, Empty: len(readable.IDs) == 0, Sessions: make([]entity.SessionID, len(readable.IDs))}
+	// No readable session is not a refusal, so a scope that does not exist is not told from one
+	// the user reads nothing of.
+	grant := sessionmetric.Grant{Partial: true, Sessions: make([]entity.SessionID, len(readable.IDs))}
 	for i, rt := range readable.IDs {
 		id, err := entity.As[entity.SessionKind](rt)
 		if err != nil {
