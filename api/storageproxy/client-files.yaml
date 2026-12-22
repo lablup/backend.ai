@@ -3,7 +3,7 @@
 # The client listener serves these paths and no path of storage-proxy.yaml.
 #
 # Every request carries `Authorization: Bearer <file token>`, the token the Manager api issued for
-# one vfolder; the download of a file also takes it in the query `token`. A path is relative to the root of that vfolder, not to the path prefix of the token:
+# one vfolder; the download of a file and of an archive also take it in the query `token`. A path is relative to the root of that vfolder, not to the path prefix of the token:
 # `/` separates the names, `.` is the root, and an absolute path, an empty name and a `.` or `..`
 # name are invalid input. A symbolic link is never followed. A request whose path is outside the
 # path prefix or whose operation the token does not allow is 403. A full volume or quota is 409 with
@@ -87,6 +87,64 @@ components:
       - new_path
       type: object
 paths:
+  /v1/archives:
+    get:
+      description: 'Needs the operation `download`. Returns a zip of the files and directories of the paths, written while they are read: the entries are stored without compression and the header Range is ignored. The entry names start with the name of their path; the root of the vfolder has no name, so its entries start at the top. A `\` in a name is stored as `%5C`, so two files whose names differ in that alone give two entries of one name. Two paths of one name and a path inside another are refused. A symbolic link or another kind of entry below a directory is left out. Every path is checked before the response starts. An entry that is gone while the archive is written is left out, and one whose size changes is stored as it was read, up to its size when it was opened. A failure after the response started, such as a file that cannot be read, more entries than the limit of the server (100000 by default, left out ones included) or a central directory over its limit (64 MiB by default), cuts the connection without ending the response: an archive received that way is not complete. HEAD answers the headers only. A transfer with no progress for the transfer idle timeout of the server is cut.'
+      operationId: downloadArchive
+      parameters:
+      - description: A file or a directory to put in the archive. Repeat it for more, up to the limit of the server, 1000 by default.
+        explode: true
+        in: query
+        name: path
+        required: true
+        schema:
+          items:
+            maxLength: 4096
+            minLength: 1
+            type: string
+          minItems: 1
+          type: array
+        style: form
+      - description: The file token, for a link that sends no header. A request with both this and the header Authorization is 400. The server removes it before the request is processed and never logs it.
+        in: query
+        name: token
+        schema:
+          type: string
+      responses:
+        '200':
+          content:
+            application/zip:
+              schema:
+                format: binary
+                type: string
+          description: The zip, with Content-Disposition `attachment` and the name of the path with `.zip`, or `archive.zip` for several paths or the root, Accept-Ranges `none` and Cache-Control `no-store`.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No path or too many, an invalid path, a path that is not a file or a directory or goes through a symbolic link, two paths of one name, a path inside another, or a token both in the query and in the header.
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No valid file token.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The token does not allow the operation or a path, or the permission of the files of a path does not (permission_denied).
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A path does not exist.
+      summary: Download files and directories as a zip.
+      tags:
+      - client-files
   /v1/files:
     delete:
       description: 'Needs the operation `delete`. Deletes a file, a symbolic link (not its target) or a directory. The root of the vfolder is not deleted. A recursive deletion that fails or whose request ends leaves what it has not removed under the same names.'
