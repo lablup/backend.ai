@@ -2,6 +2,7 @@ package deploymentstore_test
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -38,7 +39,7 @@ func (e *env) modelFolder(t *testing.T) entity.VFolderID {
 func (e *env) revisionInput(t *testing.T, image entity.ImageID, folder entity.VFolderID) deployment.RevisionInput {
 	t.Helper()
 	variant := entity.NewID[entity.RuntimeVariantKind](e.variant)
-	return deployment.RevisionInput{RuntimeVariantID: &variant, ImageID: &image, ModelMount: deployment.ModelMountInput{VFolderID: folder}}
+	return deployment.RevisionInput{RuntimeVariantID: &variant, ImageID: &image, ModelMount: &deployment.ModelMountInput{VFolderID: folder}}
 }
 
 func (e *env) count(t *testing.T, sql string, args ...any) int {
@@ -337,5 +338,72 @@ func TestAddRevisionChecksTheResourceOptionsMergedWithThePreset(t *testing.T) {
 	_, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: id, Revision: in})
 	if !errors.Is(err, errcode.InvalidInput) || !strings.Contains(err.Error(), "swap") {
 		t.Fatalf("AddRevision = %v, want InvalidInput that names swap", err)
+	}
+}
+
+func TestCreateOfAGeneralDeploymentKeepsThePortsTheHealthCheckAndTheMetricsEndpoint(t *testing.T) {
+	e := newEnv(t)
+	image := e.image(t)
+	got, err := e.store.Create(e.admin, deployment.CreateInput{
+		ProjectID: entity.NewID[entity.ProjectKind](e.project), ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.group), Name: "web",
+		Revision: deployment.RevisionInput{
+			ImageID:         &image,
+			Ports:           []deployment.Port{{Port: 8000, Protocol: deployment.PortHTTP}, {Port: 9100, Protocol: deployment.PortTCP}},
+			HealthCheck:     &deployment.HealthCheckInput{Port: 8000},
+			MetricsEndpoint: &deployment.MetricsEndpoint{Port: 9100, Path: "/metrics"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ManagedBy != nil || got.TargetRevisionID == nil {
+		t.Fatalf("managedBy = %v, target = %v", got.ManagedBy, got.TargetRevisionID)
+	}
+	rev, err := e.store.GetRevision(e.admin, entity.NewFieldID[deployment.RevisionKind](*got.TargetRevisionID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := e.store.SearchRevisions(e.admin, got.ID, deployment.Search[deployment.RevisionFilter, deployment.RevisionOrder]{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Items) != 1 {
+		t.Fatalf("revisions = %d", len(page.Items))
+	}
+	wantPorts := []deployment.Port{{Port: 8000, Protocol: deployment.PortHTTP}, {Port: 9100, Protocol: deployment.PortTCP}}
+	wantCheck := deployment.HealthCheck{Port: 8000, Path: "/health", Interval: 10, MaxRetries: 10, InitialDelay: 60, MaxWaitTime: 15, ExpectedStatusCode: 200}
+	for _, v := range []deployment.Revision{rev, page.Items[0]} {
+		if v.RuntimeVariantID != nil || v.ModelMount != nil {
+			t.Fatalf("a general revision names no model: %v %v", v.RuntimeVariantID, v.ModelMount)
+		}
+		if !slices.Equal(v.Ports, wantPorts) {
+			t.Fatalf("ports = %v", v.Ports)
+		}
+		if v.HealthCheck == nil || *v.HealthCheck != wantCheck {
+			t.Fatalf("healthCheck = %v", v.HealthCheck)
+		}
+		if v.MetricsEndpoint == nil || *v.MetricsEndpoint != (deployment.MetricsEndpoint{Port: 9100, Path: "/metrics"}) {
+			t.Fatalf("metricsEndpoint = %v", v.MetricsEndpoint)
+		}
+	}
+}
+
+func TestCreateOfAModelDeploymentNeedsTheRuntimeVariantAndTheModelFolder(t *testing.T) {
+	e := newEnv(t)
+	image, folder := e.image(t), e.modelFolder(t)
+	variant := entity.NewID[entity.RuntimeVariantKind](e.variant)
+	for name, rev := range map[string]deployment.RevisionInput{
+		"a model definition without a runtime variant": {ImageID: &image, ModelDefinition: []byte(`{"models": []}`)},
+		"a preset value without a runtime variant":     {ImageID: &image, PresetValues: []deployment.PresetValueInput{{RuntimeVariantPresetID: entity.NewID[entity.RuntimeVariantPresetKind](uuid.Must(uuid.NewV7())), Value: "1"}}},
+		"a model folder without a runtime variant":     {ImageID: &image, ModelMount: &deployment.ModelMountInput{VFolderID: folder}},
+		"a runtime variant without a model folder":     {ImageID: &image, RuntimeVariantID: &variant},
+	} {
+		_, err := e.store.Create(e.admin, deployment.CreateInput{
+			ProjectID: entity.NewID[entity.ProjectKind](e.project), ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.group),
+			Name: "web", Revision: rev,
+		})
+		if !errors.Is(err, errcode.InvalidInput) {
+			t.Fatalf("%s = %v, want InvalidInput", name, err)
+		}
 	}
 }

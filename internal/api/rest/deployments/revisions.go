@@ -26,6 +26,7 @@ func (h *Handler) AddDeploymentRevision(ctx context.Context, req gen.AddDeployme
 		Mounts: b.Mounts, PresetValues: b.PresetValues, ResourceOpts: b.ResourceOpts, ResourceSlots: b.ResourceSlots,
 		RevisionPresetId: b.RevisionPresetId, RuntimeVariantId: b.RuntimeVariantId, StartupCommand: b.StartupCommand,
 		TerminationGracePeriod: b.TerminationGracePeriod,
+		Ports:                  b.Ports, HealthCheck: b.HealthCheck, MetricsEndpoint: b.MetricsEndpoint,
 	})
 	if err != nil {
 		return nil, err
@@ -189,21 +190,24 @@ func jsonAny(raw json.RawMessage) gen.JSON {
 func revisionResponse(v deployment.Revision) gen.DeploymentRevision {
 	out := gen.DeploymentRevision{
 		Id: v.ID.UUID(), DeploymentId: v.DeploymentID.UUID(), RevisionNumber: int(v.RevisionNumber), ClusterMode: gen.ClusterMode(deployment.ClusterModeName(v.ClusterMode)),
-		ClusterSize: int(v.ClusterSize), ResourceOpts: jsonAny(v.ResourceOpts), Environ: jsonAny(v.Environ), RuntimeVariantId: v.RuntimeVariantID.UUID(),
+		ClusterSize: int(v.ClusterSize), ResourceOpts: jsonAny(v.ResourceOpts), Environ: jsonAny(v.Environ), RuntimeVariantId: idPtr(v.RuntimeVariantID),
 		StartupCommand: v.StartupCommand, BootstrapScript: v.BootstrapScript, CallbackUrl: v.CallbackURL,
 		TerminationGracePeriod: float32(v.TerminationGracePeriod), CreatedAt: v.CreatedAt,
 		ResourceSlots: make([]gen.ResourceSlotQuantity, 0, len(v.Slots)), Mounts: make([]gen.DeploymentRevisionMount, 0, len(v.Mounts)),
 		PresetValues: make([]gen.DeploymentRevisionPresetValue, 0, len(v.PresetValues)),
-		ModelMountConfig: gen.ModelMountConfig{
-			MountDestination: v.ModelMount.Destination, Subpath: v.ModelMount.Subpath, DefinitionPath: v.ModelMount.DefinitionPath,
-			Permission: gen.VFolderMountPermission(deployment.MountPermissionName(v.ModelMount.Permission)), VfolderId: idPtr(v.ModelMount.VFolderID),
-		},
 	}
 	if len(v.ModelDefinition) > 0 {
 		var m gen.JSON = v.ModelDefinition
 		out.ModelDefinition = &m
 	}
 	out.ImageId, out.ResourceGroupId = idPtr(v.ImageID), idPtr(v.ResourceGroupID)
+	if m := v.ModelMount; m != nil {
+		out.ModelMountConfig = &gen.ModelMountConfig{
+			MountDestination: m.Destination, Subpath: m.Subpath, DefinitionPath: m.DefinitionPath,
+			Permission: gen.VFolderMountPermission(deployment.MountPermissionName(m.Permission)), VfolderId: idPtr(m.VFolderID),
+		}
+	}
+	setRevisionServing(&out, v)
 	if v.RevisionPresetID != nil {
 		id := v.RevisionPresetID.UUID()
 		out.RevisionPresetId = &id
@@ -226,6 +230,24 @@ func revisionResponse(v deployment.Revision) gen.DeploymentRevision {
 		out.PresetValues = append(out.PresetValues, pv)
 	}
 	return out
+}
+
+// setRevisionServing sets the ports, the health check and the metrics endpoint of a
+// revision.
+func setRevisionServing(out *gen.DeploymentRevision, v deployment.Revision) {
+	out.Ports = make([]gen.DeploymentRevisionPort, 0, len(v.Ports))
+	for _, p := range v.Ports {
+		out.Ports = append(out.Ports, gen.DeploymentRevisionPort{Port: int(p.Port), Protocol: gen.DeploymentPortProtocol(p.Protocol)})
+	}
+	if h := v.HealthCheck; h != nil {
+		out.HealthCheck = &gen.DeploymentHealthCheck{
+			Port: int(h.Port), Path: h.Path, Interval: h.Interval, MaxRetries: int(h.MaxRetries), InitialDelay: h.InitialDelay,
+			MaxWaitTime: h.MaxWaitTime, ExpectedStatusCode: int(h.ExpectedStatusCode),
+		}
+	}
+	if m := v.MetricsEndpoint; m != nil {
+		out.MetricsEndpoint = &gen.DeploymentMetricsEndpoint{Port: int(m.Port), Path: m.Path}
+	}
 }
 
 // idPtr is the uuid of an optional id.

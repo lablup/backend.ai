@@ -169,6 +169,9 @@ func toDeployment(r sqlgen.GetDeploymentRow) deployment.Deployment {
 		CreatedAt:            r.CreatedAt.Time,
 		UpdatedAt:            r.UpdatedAt.Time,
 	}
+	if r.ManagedBy.Valid {
+		d.ManagedBy = managerOf(&r.ManagedBy.String)
+	}
 	if r.TargetRevisionID.Valid {
 		d.TargetRevisionID = &r.TargetRevisionID.UUID
 	}
@@ -193,6 +196,14 @@ func toDeployment(r sqlgen.GetDeploymentRow) deployment.Deployment {
 	return d
 }
 
+func managerOf(s *string) *deployment.Manager {
+	if s == nil {
+		return nil
+	}
+	m := deployment.Manager(*s)
+	return &m
+}
+
 // searchColumns are the columns deploymentScanner reads, in order.
 func searchColumns() []schema.AnyCol {
 	return []schema.AnyCol{
@@ -202,7 +213,8 @@ func searchColumns() []schema.AnyCol {
 		schema.DeploymentsPrimaryReplicaGroupID, schema.DeploymentsTargetReplicaGroupID, schema.DeploymentsReplicaCount,
 		schema.DeploymentsDesiredReplicaCount, schema.DeploymentsOpenToPublic, schema.DeploymentsURL,
 		schema.DeploymentsStrategy, schema.DeploymentsStrategySettings, schema.DeploymentsRevisionHistoryLimit,
-		schema.DeploymentsDeployingTimeoutSeconds, schema.DeploymentsAgentSelectionPolicy, schema.DeploymentsCreatedAt,
+		schema.DeploymentsDeployingTimeoutSeconds, schema.DeploymentsAgentSelectionPolicy, schema.DeploymentsManagedBy,
+		schema.DeploymentsCreatedAt,
 		schema.DeploymentsUpdatedAt, schema.DeploymentsTerminatedAt,
 	}
 }
@@ -214,15 +226,16 @@ func (deploymentScanner) Scan(r search.Row) (deployment.Deployment, error) {
 	var d deployment.Deployment
 	var desired, state, policy string
 	var creator *entity.UserID
+	var managedBy *string
 	if err := r.Scan(
 		&d.ID, &d.Name, &d.DomainID, &d.ProjectID, &d.ResourceGroupID, &creator, &d.OwnerID, &d.Tags,
 		&desired, &state, &d.TargetRevisionID, &d.PrimaryReplicaGroup, &d.TargetReplicaGroup, &d.ReplicaCount,
 		&d.DesiredReplicaCount, &d.OpenToPublic, &d.URL, &d.Strategy, &d.StrategySettings, &d.RevisionHistoryLimit,
-		&d.DeployingTimeoutSecs, &policy, &d.CreatedAt, &d.UpdatedAt, &d.TerminatedAt,
+		&d.DeployingTimeoutSecs, &policy, &managedBy, &d.CreatedAt, &d.UpdatedAt, &d.TerminatedAt,
 	); err != nil {
 		return deployment.Deployment{}, err
 	}
-	d.CreatorID = creator
+	d.CreatorID, d.ManagedBy = creator, managerOf(managedBy)
 	d.DesiredState, d.State = deployment.DesiredState(desired), deployment.State(state)
 	d.AgentSelectionPolicy = deployment.AgentSelectionPolicy(policy)
 	return d, nil

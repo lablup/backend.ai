@@ -776,6 +776,29 @@ func (ec *executionContext) fieldContext_Deployment_openToPublic(_ context.Conte
 	return graphql.NewScalarFieldContext("Deployment", field, false, false, "Boolean")
 }
 
+func (ec *executionContext) _Deployment_managedBy(ctx context.Context, field graphql.CollectedField, obj *Deployment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Deployment_managedBy(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ManagedBy, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *DeploymentManager) graphql.Marshaler {
+			return ec.marshalODeploymentManager2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentManager(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Deployment_managedBy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Deployment", field, false, false, "DeploymentManager")
+}
+
 func (ec *executionContext) _Deployment_url(ctx context.Context, field graphql.CollectedField, obj *Deployment) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -5622,6 +5645,11 @@ func (ec *executionContext) _Deployment(ctx context.Context, sel ast.SelectionSe
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "managedBy":
+			out.Values[i] = ec._Deployment_managedBy(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "url":
 			out.Values[i] = ec._Deployment_url(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
@@ -7356,6 +7384,22 @@ func (ec *executionContext) unmarshalODeploymentGroupBy2ᚖgithubᚗcomᚋlablup
 	}
 	res, err := ec.unmarshalInputDeploymentGroupBy(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalODeploymentManager2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentManager(ctx context.Context, v any) (*DeploymentManager, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(DeploymentManager)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalODeploymentManager2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentManager(ctx context.Context, sel ast.SelectionSet, v *DeploymentManager) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
 }
 
 func (ec *executionContext) unmarshalODeploymentOrderBy2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentOrderByᚄ(ctx context.Context, v any) ([]*DeploymentOrderBy, error) {

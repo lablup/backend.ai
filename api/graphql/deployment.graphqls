@@ -51,7 +51,14 @@ input DeploymentStateEnumFilter {
 }
 
 """
-Added in 27.01.0. A model service. It has a target revision, a number of replicas, a deployment strategy and an access setting, and the worker brings its replica groups to them.
+Added in 27.01.0. The entity that owns a deployment and is the only one to change its revisions.
+"""
+enum DeploymentManager {
+  MODEL_DEPLOYMENT
+}
+
+"""
+Added in 27.01.0. A long-running service that may name no model. It has a target revision, a number of replicas, a deployment strategy and an access setting, and the worker brings its replica groups to them.
 """
 type Deployment implements Node {
   """
@@ -126,6 +133,10 @@ type Deployment implements Node {
   Whether the deployment is open to the public.
   """
   openToPublic: Boolean!
+  """
+  The entity that owns the deployment. `null` for a deployment nothing owns. Read only.
+  """
+  managedBy: DeploymentManager
   """
   URL of the deployment. It is set after the route is recorded.
   """

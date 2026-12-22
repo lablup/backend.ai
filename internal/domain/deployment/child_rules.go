@@ -24,6 +24,13 @@ const (
 	MaxStrategyNameLen   = 64
 	maxTrafficWeightPct  = 100
 	minRuleStepAndCooled = 1
+	// MaxPorts is the number of ports of a revision at most.
+	MaxPorts = 32
+	// MaxURLPathLength is the length of the path of a health check or a metrics endpoint.
+	MaxURLPathLength = 1024
+	maxPortNumber    = 65535
+	minStatusCode    = 100
+	maxStatusCode    = 599
 )
 
 func invalid(op errcode.Operation, msg string) error {
@@ -105,11 +112,16 @@ func (in RevisionInput) Validate(op errcode.Operation) error {
 		}
 		presets[v.RuntimeVariantPresetID] = true
 	}
-	if err := checkMount(op, "modelMountConfig", mountText{in.ModelMount.Destination, in.ModelMount.Subpath, in.ModelMount.Permission}); err != nil {
-		return err
+	if m := in.ModelMount; m != nil {
+		if err := checkMount(op, "modelMountConfig", mountText{m.Destination, m.Subpath, m.Permission}); err != nil {
+			return err
+		}
+		if p := m.DefinitionPath; p != nil && utf8.RuneCountInString(*p) > MaxDefinitionPath {
+			return invalid(op, fmt.Sprintf("definitionPath is at most %d characters", MaxDefinitionPath))
+		}
 	}
-	if p := in.ModelMount.DefinitionPath; p != nil && utf8.RuneCountInString(*p) > MaxDefinitionPath {
-		return invalid(op, fmt.Sprintf("definitionPath is at most %d characters", MaxDefinitionPath))
+	if err := in.checkPorts(op); err != nil {
+		return err
 	}
 	if len(in.Mounts) > MaxMounts {
 		return invalid(op, fmt.Sprintf("mounts takes at most %d folders", MaxMounts))
@@ -129,6 +141,114 @@ func (in RevisionInput) Validate(op errcode.Operation) error {
 		return err
 	}
 	return checkTextObject(op, "environ", in.Environ)
+}
+
+// NamesModel reports whether the request names a model: a preset, a runtime variant, a model
+// folder, a model definition or a preset value. Without one the deployment is a general one.
+func (in RevisionInput) NamesModel() bool {
+	return in.PresetID != nil || in.RuntimeVariantID != nil || in.ModelMount != nil || in.HasModelDefinition() || len(in.PresetValues) > 0
+}
+
+// HasModelDefinition reports whether the request gives a model definition other than null.
+func (in RevisionInput) HasModelDefinition() bool {
+	return len(in.ModelDefinition) > 0 && string(in.ModelDefinition) != "null"
+}
+
+// checkPorts checks the ports, and that the health check and the metrics endpoint name one
+// of them.
+func (in RevisionInput) checkPorts(op errcode.Operation) error {
+	if len(in.Ports) > MaxPorts {
+		return invalid(op, fmt.Sprintf("ports takes at most %d ports", MaxPorts))
+	}
+	ports := make(map[int32]bool, len(in.Ports))
+	for _, p := range in.Ports {
+		if p.Port < 1 || p.Port > maxPortNumber {
+			return invalid(op, fmt.Sprintf("a port is 1 to %d", maxPortNumber))
+		}
+		if ports[p.Port] {
+			return invalid(op, "ports names a port more than once")
+		}
+		ports[p.Port] = true
+		switch p.Protocol {
+		case PortTCP, PortHTTP, PortPreopen, PortVNC, PortRDP:
+		default:
+			return invalid(op, fmt.Sprintf("%q is not a port protocol", string(p.Protocol)))
+		}
+	}
+	if m := in.MetricsEndpoint; m != nil {
+		if !ports[m.Port] {
+			return invalid(op, "the port of metricsEndpoint is not in ports")
+		}
+		if err := checkURLPath(op, "metricsEndpoint", m.Path); err != nil {
+			return err
+		}
+	}
+	if h := in.HealthCheck; h != nil {
+		if !ports[h.Port] {
+			return invalid(op, "the port of healthCheck is not in ports")
+		}
+		return h.check(op)
+	}
+	return nil
+}
+
+func (h HealthCheckInput) check(op errcode.Operation) error {
+	if h.Path != nil {
+		if err := checkURLPath(op, "healthCheck", *h.Path); err != nil {
+			return err
+		}
+	}
+	if h.Interval != nil && *h.Interval <= 0 {
+		return invalid(op, "the interval of healthCheck is more than 0")
+	}
+	if h.MaxRetries != nil && *h.MaxRetries < 1 {
+		return invalid(op, "the maxRetries of healthCheck is 1 or more")
+	}
+	if h.InitialDelay != nil && *h.InitialDelay < 0 {
+		return invalid(op, "the initialDelay of healthCheck is 0 or more")
+	}
+	if h.MaxWaitTime != nil && *h.MaxWaitTime <= 0 {
+		return invalid(op, "the maxWaitTime of healthCheck is more than 0")
+	}
+	if c := h.ExpectedStatusCode; c != nil && (*c <= minStatusCode || *c > maxStatusCode) {
+		return invalid(op, fmt.Sprintf("the expectedStatusCode of healthCheck is %d to %d", minStatusCode+1, maxStatusCode))
+	}
+	return nil
+}
+
+func checkURLPath(op errcode.Operation, field, path string) error {
+	if n := utf8.RuneCountInString(path); n < 1 || n > MaxURLPathLength {
+		return invalid(op, fmt.Sprintf("the path of %s is 1 to %d characters", field, MaxURLPathLength))
+	}
+	return nil
+}
+
+// Resolve returns the health check with the values left out set to their defaults.
+func (h HealthCheckInput) Resolve() HealthCheck {
+	out := HealthCheck{
+		Port: h.Port, Path: DefaultHealthCheckPath, Interval: DefaultHealthCheckInterval, MaxRetries: DefaultHealthCheckMaxRetries,
+		InitialDelay: DefaultHealthCheckInitialDelay, MaxWaitTime: DefaultHealthCheckMaxWaitTime,
+		ExpectedStatusCode: DefaultHealthCheckExpectedStatusCode,
+	}
+	if h.Path != nil {
+		out.Path = *h.Path
+	}
+	if h.Interval != nil {
+		out.Interval = *h.Interval
+	}
+	if h.MaxRetries != nil {
+		out.MaxRetries = *h.MaxRetries
+	}
+	if h.InitialDelay != nil {
+		out.InitialDelay = *h.InitialDelay
+	}
+	if h.MaxWaitTime != nil {
+		out.MaxWaitTime = *h.MaxWaitTime
+	}
+	if h.ExpectedStatusCode != nil {
+		out.ExpectedStatusCode = *h.ExpectedStatusCode
+	}
+	return out
 }
 
 // CheckResourceOpts checks the resource options of a revision made of a preset and a request:

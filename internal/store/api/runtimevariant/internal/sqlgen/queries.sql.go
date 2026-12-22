@@ -389,7 +389,7 @@ const runtimeVariantUsedByRevision = `-- name: RuntimeVariantUsedByRevision :one
 SELECT EXISTS (SELECT 1 FROM deployment_revisions WHERE runtime_variant_id = $1)
 `
 
-func (q *Queries) RuntimeVariantUsedByRevision(ctx context.Context, db DBTX, id entity.RuntimeVariantID) (bool, error) {
+func (q *Queries) RuntimeVariantUsedByRevision(ctx context.Context, db DBTX, id *entity.RuntimeVariantID) (bool, error) {
 	row := db.QueryRow(ctx, runtimeVariantUsedByRevision, id)
 	var exists bool
 	err := row.Scan(&exists)

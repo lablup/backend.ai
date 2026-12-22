@@ -224,37 +224,51 @@ const createRevision = `-- name: CreateRevision :one
 INSERT INTO deployment_revisions (deployment_id, revision_number, image_id, resource_group_id, cluster_mode, cluster_size,
     resource_opts, runtime_variant_id, environ, model_vfolder_id, model_mount_destination, model_mount_subpath,
     model_mount_permission, model_definition_path, model_definition, model_definition_override, startup_command,
-    bootstrap_script, callback_url, termination_grace_period, revision_preset_id)
+    bootstrap_script, callback_url, termination_grace_period, revision_preset_id, health_check_port, health_check_path,
+    health_check_interval, health_check_max_retries, health_check_initial_delay, health_check_max_wait_time,
+    health_check_expected_status_code, metrics_port, metrics_path)
 VALUES ($1, $2, $3, $4, $5, $6,
     $7::jsonb, $8, $9::jsonb, $10, $11,
     $12, $13, $14, $15::jsonb,
     $16::jsonb, $17, $18, $19,
-    $20, $21)
+    $20, $21, $22, $23,
+    $24, $25, $26,
+    $27, $28, $29,
+    $30)
 RETURNING id
 `
 
 type CreateRevisionParams struct {
-	DeploymentID            entity.DeploymentID
-	RevisionNumber          int32
-	ImageID                 *entity.ImageID
-	ResourceGroupID         *entity.ResourceGroupID
-	ClusterMode             string
-	ClusterSize             int32
-	ResourceOpts            []byte
-	RuntimeVariantID        entity.RuntimeVariantID
-	Environ                 []byte
-	ModelVfolderID          *entity.VFolderID
-	ModelMountDestination   string
-	ModelMountSubpath       pgtype.Text
-	ModelMountPermission    string
-	ModelDefinitionPath     pgtype.Text
-	ModelDefinition         []byte
-	ModelDefinitionOverride []byte
-	StartupCommand          pgtype.Text
-	BootstrapScript         pgtype.Text
-	CallbackUrl             pgtype.Text
-	TerminationGracePeriod  float64
-	RevisionPresetID        *entity.DeploymentPresetID
+	DeploymentID                  entity.DeploymentID
+	RevisionNumber                int32
+	ImageID                       *entity.ImageID
+	ResourceGroupID               *entity.ResourceGroupID
+	ClusterMode                   string
+	ClusterSize                   int32
+	ResourceOpts                  []byte
+	RuntimeVariantID              *entity.RuntimeVariantID
+	Environ                       []byte
+	ModelVfolderID                *entity.VFolderID
+	ModelMountDestination         string
+	ModelMountSubpath             pgtype.Text
+	ModelMountPermission          string
+	ModelDefinitionPath           pgtype.Text
+	ModelDefinition               []byte
+	ModelDefinitionOverride       []byte
+	StartupCommand                pgtype.Text
+	BootstrapScript               pgtype.Text
+	CallbackUrl                   pgtype.Text
+	TerminationGracePeriod        float64
+	RevisionPresetID              *entity.DeploymentPresetID
+	HealthCheckPort               pgtype.Int4
+	HealthCheckPath               pgtype.Text
+	HealthCheckInterval           pgtype.Float8
+	HealthCheckMaxRetries         pgtype.Int4
+	HealthCheckInitialDelay       pgtype.Float8
+	HealthCheckMaxWaitTime        pgtype.Float8
+	HealthCheckExpectedStatusCode pgtype.Int4
+	MetricsPort                   pgtype.Int4
+	MetricsPath                   pgtype.Text
 }
 
 func (q *Queries) CreateRevision(ctx context.Context, db DBTX, arg CreateRevisionParams) (uuid.UUID, error) {
@@ -280,6 +294,15 @@ func (q *Queries) CreateRevision(ctx context.Context, db DBTX, arg CreateRevisio
 		arg.CallbackUrl,
 		arg.TerminationGracePeriod,
 		arg.RevisionPresetID,
+		arg.HealthCheckPort,
+		arg.HealthCheckPath,
+		arg.HealthCheckInterval,
+		arg.HealthCheckMaxRetries,
+		arg.HealthCheckInitialDelay,
+		arg.HealthCheckMaxWaitTime,
+		arg.HealthCheckExpectedStatusCode,
+		arg.MetricsPort,
+		arg.MetricsPath,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -495,6 +518,7 @@ SELECT d.id,
        d.revision_history_limit,
        d.deploying_timeout_seconds,
        d.agent_selection_policy,
+       d.managed_by,
        d.created_at,
        d.updated_at,
        d.terminated_at,
@@ -527,6 +551,7 @@ type GetDeploymentRow struct {
 	RevisionHistoryLimit    int32
 	DeployingTimeoutSeconds int32
 	AgentSelectionPolicy    string
+	ManagedBy               pgtype.Text
 	CreatedAt               pgtype.Timestamptz
 	UpdatedAt               pgtype.Timestamptz
 	TerminatedAt            pgtype.Timestamptz
@@ -559,6 +584,7 @@ func (q *Queries) GetDeployment(ctx context.Context, db DBTX, id entity.Deployme
 		&i.RevisionHistoryLimit,
 		&i.DeployingTimeoutSeconds,
 		&i.AgentSelectionPolicy,
+		&i.ManagedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.TerminatedAt,
@@ -644,34 +670,45 @@ const getRevision = `-- name: GetRevision :one
 SELECT v.id, v.deployment_id, v.revision_number, v.image_id, v.resource_group_id, v.cluster_mode, v.cluster_size,
     v.resource_opts, v.runtime_variant_id, v.environ, v.model_vfolder_id, v.model_mount_destination, v.model_mount_subpath,
     v.model_mount_permission, v.model_definition_path, v.model_definition, v.startup_command, v.bootstrap_script,
-    v.callback_url, v.termination_grace_period, v.revision_preset_id, v.created_at
+    v.callback_url, v.termination_grace_period, v.revision_preset_id, v.health_check_port, v.health_check_path,
+    v.health_check_interval, v.health_check_max_retries, v.health_check_initial_delay, v.health_check_max_wait_time,
+    v.health_check_expected_status_code, v.metrics_port, v.metrics_path, v.created_at
 FROM deployment_revisions v
 WHERE v.id = $1
 `
 
 type GetRevisionRow struct {
-	ID                     uuid.UUID
-	DeploymentID           entity.DeploymentID
-	RevisionNumber         int32
-	ImageID                *entity.ImageID
-	ResourceGroupID        *entity.ResourceGroupID
-	ClusterMode            string
-	ClusterSize            int32
-	ResourceOpts           []byte
-	RuntimeVariantID       entity.RuntimeVariantID
-	Environ                []byte
-	ModelVfolderID         *entity.VFolderID
-	ModelMountDestination  string
-	ModelMountSubpath      pgtype.Text
-	ModelMountPermission   string
-	ModelDefinitionPath    pgtype.Text
-	ModelDefinition        []byte
-	StartupCommand         pgtype.Text
-	BootstrapScript        pgtype.Text
-	CallbackUrl            pgtype.Text
-	TerminationGracePeriod float64
-	RevisionPresetID       *entity.DeploymentPresetID
-	CreatedAt              pgtype.Timestamptz
+	ID                            uuid.UUID
+	DeploymentID                  entity.DeploymentID
+	RevisionNumber                int32
+	ImageID                       *entity.ImageID
+	ResourceGroupID               *entity.ResourceGroupID
+	ClusterMode                   string
+	ClusterSize                   int32
+	ResourceOpts                  []byte
+	RuntimeVariantID              *entity.RuntimeVariantID
+	Environ                       []byte
+	ModelVfolderID                *entity.VFolderID
+	ModelMountDestination         string
+	ModelMountSubpath             pgtype.Text
+	ModelMountPermission          string
+	ModelDefinitionPath           pgtype.Text
+	ModelDefinition               []byte
+	StartupCommand                pgtype.Text
+	BootstrapScript               pgtype.Text
+	CallbackUrl                   pgtype.Text
+	TerminationGracePeriod        float64
+	RevisionPresetID              *entity.DeploymentPresetID
+	HealthCheckPort               pgtype.Int4
+	HealthCheckPath               pgtype.Text
+	HealthCheckInterval           pgtype.Float8
+	HealthCheckMaxRetries         pgtype.Int4
+	HealthCheckInitialDelay       pgtype.Float8
+	HealthCheckMaxWaitTime        pgtype.Float8
+	HealthCheckExpectedStatusCode pgtype.Int4
+	MetricsPort                   pgtype.Int4
+	MetricsPath                   pgtype.Text
+	CreatedAt                     pgtype.Timestamptz
 }
 
 func (q *Queries) GetRevision(ctx context.Context, db DBTX, id uuid.UUID) (GetRevisionRow, error) {
@@ -699,6 +736,15 @@ func (q *Queries) GetRevision(ctx context.Context, db DBTX, id uuid.UUID) (GetRe
 		&i.CallbackUrl,
 		&i.TerminationGracePeriod,
 		&i.RevisionPresetID,
+		&i.HealthCheckPort,
+		&i.HealthCheckPath,
+		&i.HealthCheckInterval,
+		&i.HealthCheckMaxRetries,
+		&i.HealthCheckInitialDelay,
+		&i.HealthCheckMaxWaitTime,
+		&i.HealthCheckExpectedStatusCode,
+		&i.MetricsPort,
+		&i.MetricsPath,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -893,6 +939,28 @@ func (q *Queries) InsertRevisionMounts(ctx context.Context, db DBTX, arg InsertR
 		arg.MountDestination,
 		arg.MountPermission,
 		arg.Subpath,
+	)
+	return err
+}
+
+const insertRevisionPort = `-- name: InsertRevisionPort :exec
+INSERT INTO deployment_revision_ports (deployment_revision_id, position, port, protocol)
+VALUES ($1, $2, $3, $4)
+`
+
+type InsertRevisionPortParams struct {
+	RevisionID uuid.UUID
+	Position   int32
+	Port       int32
+	Protocol   string
+}
+
+func (q *Queries) InsertRevisionPort(ctx context.Context, db DBTX, arg InsertRevisionPortParams) error {
+	_, err := db.Exec(ctx, insertRevisionPort,
+		arg.RevisionID,
+		arg.Position,
+		arg.Port,
+		arg.Protocol,
 	)
 	return err
 }
@@ -1114,6 +1182,39 @@ func (q *Queries) ListRevisionMounts(ctx context.Context, db DBTX, revisionIds [
 			&i.MountPermission,
 			&i.Subpath,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRevisionPorts = `-- name: ListRevisionPorts :many
+SELECT p.deployment_revision_id, p.port, p.protocol
+FROM deployment_revision_ports p
+WHERE p.deployment_revision_id = ANY($1::uuid[])
+ORDER BY p.deployment_revision_id, p.position
+`
+
+type ListRevisionPortsRow struct {
+	DeploymentRevisionID uuid.UUID
+	Port                 int32
+	Protocol             string
+}
+
+func (q *Queries) ListRevisionPorts(ctx context.Context, db DBTX, revisionIds []uuid.UUID) ([]ListRevisionPortsRow, error) {
+	rows, err := db.Query(ctx, listRevisionPorts, revisionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRevisionPortsRow{}
+	for rows.Next() {
+		var i ListRevisionPortsRow
+		if err := rows.Scan(&i.DeploymentRevisionID, &i.Port, &i.Protocol); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1371,6 +1472,7 @@ SELECT d.id,
        d.revision_history_limit,
        d.deploying_timeout_seconds,
        d.agent_selection_policy,
+       d.managed_by,
        d.created_at,
        d.updated_at,
        d.terminated_at,
@@ -1404,6 +1506,7 @@ type LockDeploymentRow struct {
 	RevisionHistoryLimit    int32
 	DeployingTimeoutSeconds int32
 	AgentSelectionPolicy    string
+	ManagedBy               pgtype.Text
 	CreatedAt               pgtype.Timestamptz
 	UpdatedAt               pgtype.Timestamptz
 	TerminatedAt            pgtype.Timestamptz
@@ -1436,6 +1539,7 @@ func (q *Queries) LockDeployment(ctx context.Context, db DBTX, id entity.Deploym
 		&i.RevisionHistoryLimit,
 		&i.DeployingTimeoutSeconds,
 		&i.AgentSelectionPolicy,
+		&i.ManagedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.TerminatedAt,

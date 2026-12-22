@@ -24,6 +24,11 @@
 //     external_kind is health_check and target_type replica.
 //   - ReadableSessionIDs is a pipeline.ReadNested: the READ of the deployment, then the READ of
 //     each session of its replicas.
+//   - A revision names no model when the request gives no preset, runtime variant, model folder,
+//     model definition or preset value; its runtime_variant_id is NULL and it is answered with no
+//     model mount. A request that names a model needs a runtime variant (or a preset) and a
+//     model folder. The health check and the metrics endpoint name a port of the revision.
+//   - managed_by is written by no operation of this store yet and is read only.
 //   - An access token is "<row id>.<secret>"; the SHA-256 of the secret is the only value stored.
 //
 // It imports internal/domain and internal/store/common and internal/store/api.

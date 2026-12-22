@@ -40,18 +40,22 @@ components:
         environ:
           $ref: '#/components/schemas/JSON'
           description: Environment variables, names and text values.
+        health_check:
+          $ref: '#/components/schemas/DeploymentHealthCheckInput'
+          description: The health check. Without it a replica is healthy while its process runs.
         image_id:
           description: UUID of the image. The caller needs the read permission of the image.
           format: uuid
           type: string
+        metrics_endpoint:
+          $ref: '#/components/schemas/DeploymentMetricsEndpointInput'
+          description: Where the metrics are read.
         model_definition:
           $ref: '#/components/schemas/JSON'
           description: The model definition. It is merged over the runtime variant's default, the preset's and the model folder's `model-definition.yaml`.
         model_mount_config:
           $ref: '#/components/schemas/ModelMountConfigInput'
-          x-go-type: '*ModelMountConfigInput'
-          x-oapi-codegen-extra-tags:
-            validate: required
+          description: The model folder and where it is mounted. A request with a preset, a runtime variant, a model definition or preset values needs one.
         mounts:
           description: The extra folders to mount.
           items:
@@ -59,6 +63,14 @@ components:
           type: array
           x-oapi-codegen-extra-tags:
             validate: omitnil,dive
+        ports:
+          description: The ports the containers take.
+          items:
+            $ref: '#/components/schemas/DeploymentRevisionPortInput'
+          maxItems: 32
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=32,dive
         preset_values:
           description: The values of the runtime variant presets. Each preset belongs to the runtime variant.
           items:
@@ -81,7 +93,7 @@ components:
           format: uuid
           type: string
         runtime_variant_id:
-          description: UUID of the runtime variant. Without it the preset's runtime variant is used, and with neither the request is rejected.
+          description: UUID of the runtime variant. Without it the preset's runtime variant is used. A request with a model folder, a model definition or preset values needs one. With none of these the deployment names no model.
           format: uuid
           type: string
         startup_command:
@@ -93,8 +105,6 @@ components:
           type: number
           x-oapi-codegen-extra-tags:
             validate: omitnil,min=0
-      required:
-        - model_mount_config
       type: object
     AdminAggregateDeploymentsInput:
       description: The filter, the group fields, the order and the group limit of the deployment aggregate.
@@ -511,7 +521,7 @@ components:
       pattern: ^-?[0-9]+(\.[0-9]+)?$
       type: string
     Deployment:
-      description: A model service. It has a target revision, a number of replicas, a deployment strategy and an access setting, and the worker brings its replica groups to them.
+      description: A long-running service that may name no model. It has a target revision, a number of replicas, a deployment strategy and an access setting, and the worker brings its replica groups to them.
       properties:
         agent_selection_policy:
           $ref: '#/components/schemas/AgentSelectionPolicy'
@@ -546,6 +556,11 @@ components:
           description: UUID of the deployment.
           format: uuid
           type: string
+        managed_by:
+          allOf:
+            - $ref: '#/components/schemas/DeploymentManager'
+          description: The entity that owns the deployment. `null` for a deployment nothing owns. Read only.
+          nullable: true
         name:
           description: Name of the deployment.
           type: string
@@ -1064,6 +1079,139 @@ components:
           x-go-type-skip-optional-pointer: true
           x-omitzero: true
       type: object
+    DeploymentHealthCheck:
+      description: How the replicas of a revision are checked. The times are seconds.
+      properties:
+        expected_status_code:
+          description: Status code of a healthy response.
+          type: integer
+        initial_delay:
+          description: Seconds a new replica may take to pass its first check.
+          format: double
+          type: number
+        interval:
+          description: Seconds between checks.
+          format: double
+          type: number
+        max_retries:
+          description: Consecutive failures before a replica is unhealthy.
+          type: integer
+        max_wait_time:
+          description: Seconds to wait for the response of a check.
+          format: double
+          type: number
+        path:
+          description: Path the check calls.
+          type: string
+        port:
+          description: Port the check calls.
+          type: integer
+      required:
+        - port
+        - path
+        - interval
+        - max_retries
+        - initial_delay
+        - max_wait_time
+        - expected_status_code
+      type: object
+    DeploymentHealthCheckInput:
+      description: How the replicas of a revision are checked. The times are seconds.
+      properties:
+        expected_status_code:
+          default: 200
+          description: Status code of a healthy response, 101 to 599. Default 200.
+          maximum: 599
+          minimum: 101
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=101,max=599
+        initial_delay:
+          default: 60
+          description: Seconds a new replica may take to pass its first check, 0 or more. Default 60.
+          format: double
+          minimum: 0
+          type: number
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0
+        interval:
+          default: 10
+          description: Seconds between checks, more than 0. Default 10.
+          format: double
+          type: number
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,gt=0
+        max_retries:
+          default: 10
+          description: Consecutive failures before a replica is unhealthy, 1 or more. Default 10.
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        max_wait_time:
+          default: 15
+          description: Seconds to wait for the response of a check, more than 0. Default 15.
+          format: double
+          type: number
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,gt=0
+        path:
+          default: /health
+          description: Path the check calls, 1 to 1024 characters. Default `/health`.
+          maxLength: 1024
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=1024
+        port:
+          description: Port the check calls, one of `ports`.
+          maximum: 65535
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=65535
+      required:
+        - port
+      type: object
+    DeploymentManager:
+      description: The entity that owns a deployment and is the only one to change its revisions.
+      enum:
+        - model_deployment
+      type: string
+    DeploymentMetricsEndpoint:
+      description: Where the metrics of a replica are read.
+      properties:
+        path:
+          description: Path of the metrics.
+          type: string
+        port:
+          description: Port of the metrics.
+          type: integer
+      required:
+        - port
+        - path
+      type: object
+    DeploymentMetricsEndpointInput:
+      description: Where the metrics of a replica are read.
+      properties:
+        path:
+          description: Path of the metrics, 1 to 1024 characters.
+          maxLength: 1024
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=1024
+        port:
+          description: Port of the metrics, one of `ports`.
+          maximum: 65535
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=65535
+      required:
+        - port
+        - path
+      type: object
     DeploymentOrderBy:
       description: Order of the deployment search. Set exactly one field. In a list of these, the list order is the priority.
       maxProperties: 1
@@ -1105,6 +1253,15 @@ components:
         - items
         - total_count
       type: object
+    DeploymentPortProtocol:
+      description: The protocol of a port of a deployment revision.
+      enum:
+        - tcp
+        - http
+        - preopen
+        - vnc
+        - rdp
+      type: string
     DeploymentRevision:
       description: A numbered, unchanging record of the settings of a deployment. Activating it makes it the target revision, and a replica creates its session with the values of its revision.
       properties:
@@ -1131,6 +1288,11 @@ components:
           type: string
         environ:
           $ref: '#/components/schemas/JSON'
+        health_check:
+          allOf:
+            - $ref: '#/components/schemas/DeploymentHealthCheck'
+          description: The health check. `null` checks that the process runs.
+          nullable: true
         id:
           description: UUID of the revision.
           format: uuid
@@ -1140,17 +1302,30 @@ components:
           format: uuid
           nullable: true
           type: string
+        metrics_endpoint:
+          allOf:
+            - $ref: '#/components/schemas/DeploymentMetricsEndpoint'
+          description: Where the metrics are read. `null` collects none.
+          nullable: true
         model_definition:
           allOf:
             - $ref: '#/components/schemas/JSON'
           description: The merged model definition. `null` until the worker has read the model folder.
           nullable: true
         model_mount_config:
-          $ref: '#/components/schemas/ModelMountConfig'
+          allOf:
+            - $ref: '#/components/schemas/ModelMountConfig'
+          description: The model folder. `null` for a revision that names no model.
+          nullable: true
         mounts:
           description: The extra folders.
           items:
             $ref: '#/components/schemas/DeploymentRevisionMount'
+          type: array
+        ports:
+          description: The ports the containers take.
+          items:
+            $ref: '#/components/schemas/DeploymentRevisionPort'
           type: array
         preset_values:
           description: The values of the runtime variant presets.
@@ -1178,8 +1353,9 @@ components:
           nullable: true
           type: string
         runtime_variant_id:
-          description: UUID of the runtime variant.
+          description: UUID of the runtime variant. `null` for a revision that names no model.
           format: uuid
+          nullable: true
           type: string
         startup_command:
           description: Startup command.
@@ -1196,10 +1372,9 @@ components:
         - cluster_size
         - resource_opts
         - resource_slots
-        - runtime_variant_id
         - environ
         - preset_values
-        - model_mount_config
+        - ports
         - mounts
         - termination_grace_period
         - created_at
@@ -1309,6 +1484,34 @@ components:
       required:
         - items
         - total_count
+      type: object
+    DeploymentRevisionPort:
+      description: A port the containers of a revision take.
+      properties:
+        port:
+          description: Port number.
+          type: integer
+        protocol:
+          $ref: '#/components/schemas/DeploymentPortProtocol'
+      required:
+        - port
+        - protocol
+      type: object
+    DeploymentRevisionPortInput:
+      description: A port the containers of a revision take.
+      properties:
+        port:
+          description: Port number, 1 to 65535. A port is given once.
+          maximum: 65535
+          minimum: 1
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=65535
+        protocol:
+          $ref: '#/components/schemas/DeploymentPortProtocol'
+      required:
+        - port
+        - protocol
       type: object
     DeploymentRevisionPresetValue:
       description: The value of a runtime variant preset a revision keeps. It is copied, so it stays when the preset changes or is deleted.
@@ -1521,18 +1724,22 @@ components:
         environ:
           $ref: '#/components/schemas/JSON'
           description: Environment variables, names and text values.
+        health_check:
+          $ref: '#/components/schemas/DeploymentHealthCheckInput'
+          description: The health check. Without it a replica is healthy while its process runs.
         image_id:
           description: UUID of the image. The caller needs the read permission of the image.
           format: uuid
           type: string
+        metrics_endpoint:
+          $ref: '#/components/schemas/DeploymentMetricsEndpointInput'
+          description: Where the metrics are read.
         model_definition:
           $ref: '#/components/schemas/JSON'
           description: The model definition. It is merged over the runtime variant's default, the preset's and the model folder's `model-definition.yaml`.
         model_mount_config:
           $ref: '#/components/schemas/ModelMountConfigInput'
-          x-go-type: '*ModelMountConfigInput'
-          x-oapi-codegen-extra-tags:
-            validate: required
+          description: The model folder and where it is mounted. A request with a preset, a runtime variant, a model definition or preset values needs one.
         mounts:
           description: The extra folders to mount.
           items:
@@ -1540,6 +1747,14 @@ components:
           type: array
           x-oapi-codegen-extra-tags:
             validate: omitnil,dive
+        ports:
+          description: The ports the containers take.
+          items:
+            $ref: '#/components/schemas/DeploymentRevisionPortInput'
+          maxItems: 32
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=32,dive
         preset_values:
           description: The values of the runtime variant presets. Each preset belongs to the runtime variant.
           items:
@@ -1562,7 +1777,7 @@ components:
           format: uuid
           type: string
         runtime_variant_id:
-          description: UUID of the runtime variant. Without it the preset's runtime variant is used, and with neither the request is rejected.
+          description: UUID of the runtime variant. Without it the preset's runtime variant is used. A request with a model folder, a model definition or preset values needs one. With none of these the deployment names no model.
           format: uuid
           type: string
         startup_command:
@@ -1574,8 +1789,6 @@ components:
           type: number
           x-oapi-codegen-extra-tags:
             validate: omitnil,min=0
-      required:
-        - model_mount_config
       type: object
     IntFilter:
       description: Filter for integer fields supporting equality and comparison operations.
