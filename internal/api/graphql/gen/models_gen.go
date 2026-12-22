@@ -14731,6 +14731,80 @@ type SessionIdleCheckTargetInput struct {
 	SessionID uuid.UUID `json:"sessionId" validate:"required"`
 }
 
+// Added in 27.01.0. A label of a series.
+type SessionMetricLabel struct {
+	// Name of the label.
+	Key string `json:"key"`
+	// Value of the label.
+	Value string `json:"value"`
+}
+
+// Added in 27.01.0. A PromQL query of session metrics. With `timeRange` it is a range query, and without it a query at `time`, or now.
+type SessionMetricQueryInput struct {
+	// The PromQL query.
+	Query string `json:"query" validate:"min=1"`
+	// The time of a query at one time.
+	Time *time.Time `json:"time,omitempty"`
+	// The time range.
+	TimeRange *SessionMetricTimeRangeInput `json:"timeRange,omitempty"`
+	// The data source to query. The default one when left out. A session, deployment or agent scope takes only the one its nodes send to.
+	DataSourceID *uuid.UUID `json:"dataSourceId,omitempty"`
+}
+
+// Added in 27.01.0. The result of a query.
+type SessionMetricResult struct {
+	// Status of the query.
+	Status string `json:"status"`
+	// Type of the result.
+	ResultType string `json:"resultType"`
+	// The series.
+	Result []*SessionMetricSeries `json:"result"`
+}
+
+// Added in 27.01.0. The scope a query reads. Set exactly one field: the id of the session, deployment, user, project, domain, agent or resource group.
+type SessionMetricScope struct {
+	// UUID of a session. A kernel is a field of the session: filter by `backendai_kernel_id`.
+	SessionID *uuid.UUID `json:"sessionId,omitempty" validate:"required_without_all=DeploymentID UserID ProjectID DomainID AgentID ResourceGroupID,excluded_with=DeploymentID UserID ProjectID DomainID AgentID ResourceGroupID"`
+	// UUID of a deployment.
+	DeploymentID *uuid.UUID `json:"deploymentId,omitempty" validate:"required_without_all=SessionID UserID ProjectID DomainID AgentID ResourceGroupID,excluded_with=SessionID UserID ProjectID DomainID AgentID ResourceGroupID"`
+	// UUID of a user.
+	UserID *uuid.UUID `json:"userId,omitempty" validate:"required_without_all=SessionID DeploymentID ProjectID DomainID AgentID ResourceGroupID,excluded_with=SessionID DeploymentID ProjectID DomainID AgentID ResourceGroupID"`
+	// UUID of a project.
+	ProjectID *uuid.UUID `json:"projectId,omitempty" validate:"required_without_all=SessionID DeploymentID UserID DomainID AgentID ResourceGroupID,excluded_with=SessionID DeploymentID UserID DomainID AgentID ResourceGroupID"`
+	// UUID of a domain.
+	DomainID *uuid.UUID `json:"domainId,omitempty" validate:"required_without_all=SessionID DeploymentID UserID ProjectID AgentID ResourceGroupID,excluded_with=SessionID DeploymentID UserID ProjectID AgentID ResourceGroupID"`
+	// UUID of a agent.
+	AgentID *uuid.UUID `json:"agentId,omitempty" validate:"required_without_all=SessionID DeploymentID UserID ProjectID DomainID ResourceGroupID,excluded_with=SessionID DeploymentID UserID ProjectID DomainID ResourceGroupID"`
+	// UUID of a resource group.
+	ResourceGroupID *uuid.UUID `json:"resourceGroupId,omitempty" validate:"required_without_all=SessionID DeploymentID UserID ProjectID DomainID AgentID,excluded_with=SessionID DeploymentID UserID ProjectID DomainID AgentID"`
+}
+
+// Added in 27.01.0. One series of a result.
+type SessionMetricSeries struct {
+	// The labels of the series.
+	Metric []*SessionMetricLabel `json:"metric"`
+	// The points of the series.
+	Values []*SessionMetricValue `json:"values"`
+}
+
+// Added in 27.01.0. The time range of a range query.
+type SessionMetricTimeRangeInput struct {
+	// Start of the range.
+	Start time.Time `json:"start"`
+	// End of the range.
+	End time.Time `json:"end"`
+	// Resolution of the query, in the Prometheus duration format, such as `60s`.
+	Step string `json:"step" validate:"min=1,max=32"`
+}
+
+// Added in 27.01.0. One point of a series.
+type SessionMetricValue struct {
+	// Unix time of the point.
+	Timestamp float64 `json:"timestamp"`
+	// The value, as text to keep the precision.
+	Value string `json:"value"`
+}
+
 // Added in 27.01.0. Filter for `SessionNetworkType`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
 type SessionNetworkTypeEnumFilter struct {
 	Equals *SessionNetworkType `json:"equals,omitempty"`

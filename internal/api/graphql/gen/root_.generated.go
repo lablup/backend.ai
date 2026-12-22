@@ -3268,6 +3268,7 @@ type ComplexityRoot struct {
 		AdminSchedulingProfiles                  func(childComplexity int, filter *AdminSchedulingProfileFilter, orderBy []*SchedulingProfileOrderBy, limit *int, offset *int) int
 		AdminSessionAggregate                    func(childComplexity int, filter *AdminSessionFilter, groupBy *SessionGroupBy, orderBy []*SessionAggregateOrderBy, limit *int) int
 		AdminSessionGroups                       func(childComplexity int, filter *AdminSessionGroupFilter, orderBy []*SessionGroupOrderBy, limit *int, offset *int) int
+		AdminSessionMetric                       func(childComplexity int, input SessionMetricQueryInput) int
 		AdminSessionProfileAggregate             func(childComplexity int, filter *AdminSessionProfileFilter) int
 		AdminSessionProfiles                     func(childComplexity int, filter *AdminSessionProfileFilter, orderBy []*SessionProfileOrderBy, limit *int, offset *int) int
 		AdminSessionTemplates                    func(childComplexity int, filter *AdminSessionTemplateFilter, orderBy []*SessionTemplateOrderBy, limit *int, offset *int) int
@@ -3430,6 +3431,7 @@ type ComplexityRoot struct {
 		ScopedSSHKeys                            func(childComplexity int, scope SSHKeyScope, filter *ScopedSSHKeyFilter, orderBy []*SSHKeyOrderBy, limit *int, offset *int) int
 		ScopedSessionAggregates                  func(childComplexity int, scope []*SessionAggregateScope, filter *ScopedSessionFilter, groupBy *SessionGroupBy, orderBy []*SessionAggregateOrderBy, limit *int) int
 		ScopedSessionGroups                      func(childComplexity int, scope SessionGroupScope, filter *ScopedSessionGroupFilter, orderBy []*SessionGroupOrderBy, limit *int, offset *int) int
+		ScopedSessionMetric                      func(childComplexity int, scope SessionMetricScope, input SessionMetricQueryInput) int
 		ScopedSessionProfiles                    func(childComplexity int, scope SessionProfileScope, filter *ScopedSessionProfileFilter, orderBy []*SessionProfileOrderBy, limit *int, offset *int) int
 		ScopedSessionTemplates                   func(childComplexity int, scope SessionTemplateScope, filter *ScopedSessionTemplateFilter, orderBy []*SessionTemplateOrderBy, limit *int, offset *int) int
 		ScopedSessions                           func(childComplexity int, scope SessionScope, filter *ScopedSessionFilter, orderBy []*SessionOrderBy, limit *int, offset *int) int
@@ -4246,6 +4248,27 @@ type ComplexityRoot struct {
 		IdleCheckerID func(childComplexity int) int
 		Message       func(childComplexity int) int
 		SessionID     func(childComplexity int) int
+	}
+
+	SessionMetricLabel struct {
+		Key   func(childComplexity int) int
+		Value func(childComplexity int) int
+	}
+
+	SessionMetricResult struct {
+		Result     func(childComplexity int) int
+		ResultType func(childComplexity int) int
+		Status     func(childComplexity int) int
+	}
+
+	SessionMetricSeries struct {
+		Metric func(childComplexity int) int
+		Values func(childComplexity int) int
+	}
+
+	SessionMetricValue struct {
+		Timestamp func(childComplexity int) int
+		Value     func(childComplexity int) int
 	}
 
 	SessionPage struct {
@@ -20792,6 +20815,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.AdminSessionGroups(childComplexity, args["filter"].(*AdminSessionGroupFilter), args["orderBy"].([]*SessionGroupOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "Query.adminSessionMetric":
+		if e.ComplexityRoot.Query.AdminSessionMetric == nil {
+			break
+		}
+
+		args, err := ec.field_Query_adminSessionMetric_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.AdminSessionMetric(childComplexity, args["input"].(SessionMetricQueryInput)), true
 	case "Query.adminSessionProfileAggregate":
 		if e.ComplexityRoot.Query.AdminSessionProfileAggregate == nil {
 			break
@@ -22485,6 +22519,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.ScopedSessionGroups(childComplexity, args["scope"].(SessionGroupScope), args["filter"].(*ScopedSessionGroupFilter), args["orderBy"].([]*SessionGroupOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "Query.scopedSessionMetric":
+		if e.ComplexityRoot.Query.ScopedSessionMetric == nil {
+			break
+		}
+
+		args, err := ec.field_Query_scopedSessionMetric_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.ScopedSessionMetric(childComplexity, args["scope"].(SessionMetricScope), args["input"].(SessionMetricQueryInput)), true
 	case "Query.scopedSessionProfiles":
 		if e.ComplexityRoot.Query.ScopedSessionProfiles == nil {
 			break
@@ -26033,6 +26078,64 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.SessionIdleCheckTargetFailure.SessionID(childComplexity), true
+
+	case "SessionMetricLabel.key":
+		if e.ComplexityRoot.SessionMetricLabel.Key == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SessionMetricLabel.Key(childComplexity), true
+	case "SessionMetricLabel.value":
+		if e.ComplexityRoot.SessionMetricLabel.Value == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SessionMetricLabel.Value(childComplexity), true
+
+	case "SessionMetricResult.result":
+		if e.ComplexityRoot.SessionMetricResult.Result == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SessionMetricResult.Result(childComplexity), true
+	case "SessionMetricResult.resultType":
+		if e.ComplexityRoot.SessionMetricResult.ResultType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SessionMetricResult.ResultType(childComplexity), true
+	case "SessionMetricResult.status":
+		if e.ComplexityRoot.SessionMetricResult.Status == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SessionMetricResult.Status(childComplexity), true
+
+	case "SessionMetricSeries.metric":
+		if e.ComplexityRoot.SessionMetricSeries.Metric == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SessionMetricSeries.Metric(childComplexity), true
+	case "SessionMetricSeries.values":
+		if e.ComplexityRoot.SessionMetricSeries.Values == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SessionMetricSeries.Values(childComplexity), true
+
+	case "SessionMetricValue.timestamp":
+		if e.ComplexityRoot.SessionMetricValue.Timestamp == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SessionMetricValue.Timestamp(childComplexity), true
+	case "SessionMetricValue.value":
+		if e.ComplexityRoot.SessionMetricValue.Value == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SessionMetricValue.Value(childComplexity), true
 
 	case "SessionPage.items":
 		if e.ComplexityRoot.SessionPage.Items == nil {
@@ -29785,6 +29888,9 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("SessionGroupPlacementEnforcementEnumFilter", ec.unmarshalInputSessionGroupPlacementEnforcementEnumFilter),
 			graphql.NewInputUnmarshaler("SessionGroupScope", ec.unmarshalInputSessionGroupScope),
 			graphql.NewInputUnmarshaler("SessionIdleCheckTargetInput", ec.unmarshalInputSessionIdleCheckTargetInput),
+			graphql.NewInputUnmarshaler("SessionMetricQueryInput", ec.unmarshalInputSessionMetricQueryInput),
+			graphql.NewInputUnmarshaler("SessionMetricScope", ec.unmarshalInputSessionMetricScope),
+			graphql.NewInputUnmarshaler("SessionMetricTimeRangeInput", ec.unmarshalInputSessionMetricTimeRangeInput),
 			graphql.NewInputUnmarshaler("SessionNetworkTypeEnumFilter", ec.unmarshalInputSessionNetworkTypeEnumFilter),
 			graphql.NewInputUnmarshaler("SessionOrderBy", ec.unmarshalInputSessionOrderBy),
 			graphql.NewInputUnmarshaler("SessionProfileFilter", ec.unmarshalInputSessionProfileFilter),
@@ -56377,6 +56483,151 @@ extend type Mutation {
   partialBulkPurgeSessionGroup(input: PartialBulkPurgeSessionGroupInput!): PartialBulkSessionGroupPayload!
 }
 `, BuiltIn: false},
+	{Name: "../../../../api/graphql/session-metric.graphqls", Input: `"""
+Added in 27.01.0. The time range of a range query.
+"""
+input SessionMetricTimeRangeInput {
+  """
+  Start of the range.
+  """
+  start: DateTime!
+  """
+  End of the range.
+  """
+  end: DateTime!
+  """
+  Resolution of the query, in the Prometheus duration format, such as ` + "`" + `60s` + "`" + `.
+  """
+  step: String! @goTag(key: "validate", value: "min=1,max=32")
+}
+
+"""
+Added in 27.01.0. A PromQL query of session metrics. With ` + "`" + `timeRange` + "`" + ` it is a range query, and without it a query at ` + "`" + `time` + "`" + `, or now.
+"""
+input SessionMetricQueryInput {
+  """
+  The PromQL query.
+  """
+  query: String! @goTag(key: "validate", value: "min=1")
+  """
+  The time of a query at one time.
+  """
+  time: DateTime = null
+  """
+  The time range.
+  """
+  timeRange: SessionMetricTimeRangeInput = null
+  """
+  The data source to query. The default one when left out. A session, deployment or agent scope takes only the one its nodes send to.
+  """
+  dataSourceId: UUID = null
+}
+
+"""
+Added in 27.01.0. The scope a query reads. Set exactly one field: the id of the session, deployment, user, project, domain, agent or resource group.
+"""
+input SessionMetricScope @oneOf {
+  """
+  UUID of a session. A kernel is a field of the session: filter by ` + "`" + `backendai_kernel_id` + "`" + `.
+  """
+  sessionId: UUID = null @goTag(key: "validate", value: "required_without_all=DeploymentID UserID ProjectID DomainID AgentID ResourceGroupID,excluded_with=DeploymentID UserID ProjectID DomainID AgentID ResourceGroupID")
+  """
+  UUID of a deployment.
+  """
+  deploymentId: UUID = null @goTag(key: "validate", value: "required_without_all=SessionID UserID ProjectID DomainID AgentID ResourceGroupID,excluded_with=SessionID UserID ProjectID DomainID AgentID ResourceGroupID")
+  """
+  UUID of a user.
+  """
+  userId: UUID = null @goTag(key: "validate", value: "required_without_all=SessionID DeploymentID ProjectID DomainID AgentID ResourceGroupID,excluded_with=SessionID DeploymentID ProjectID DomainID AgentID ResourceGroupID")
+  """
+  UUID of a project.
+  """
+  projectId: UUID = null @goTag(key: "validate", value: "required_without_all=SessionID DeploymentID UserID DomainID AgentID ResourceGroupID,excluded_with=SessionID DeploymentID UserID DomainID AgentID ResourceGroupID")
+  """
+  UUID of a domain.
+  """
+  domainId: UUID = null @goTag(key: "validate", value: "required_without_all=SessionID DeploymentID UserID ProjectID AgentID ResourceGroupID,excluded_with=SessionID DeploymentID UserID ProjectID AgentID ResourceGroupID")
+  """
+  UUID of a agent.
+  """
+  agentId: UUID = null @goTag(key: "validate", value: "required_without_all=SessionID DeploymentID UserID ProjectID DomainID ResourceGroupID,excluded_with=SessionID DeploymentID UserID ProjectID DomainID ResourceGroupID")
+  """
+  UUID of a resource group.
+  """
+  resourceGroupId: UUID = null @goTag(key: "validate", value: "required_without_all=SessionID DeploymentID UserID ProjectID DomainID AgentID,excluded_with=SessionID DeploymentID UserID ProjectID DomainID AgentID")
+}
+
+"""
+Added in 27.01.0. A label of a series.
+"""
+type SessionMetricLabel {
+  """
+  Name of the label.
+  """
+  key: String!
+  """
+  Value of the label.
+  """
+  value: String!
+}
+
+"""
+Added in 27.01.0. One point of a series.
+"""
+type SessionMetricValue {
+  """
+  Unix time of the point.
+  """
+  timestamp: Float!
+  """
+  The value, as text to keep the precision.
+  """
+  value: String!
+}
+
+"""
+Added in 27.01.0. One series of a result.
+"""
+type SessionMetricSeries {
+  """
+  The labels of the series.
+  """
+  metric: [SessionMetricLabel!]!
+  """
+  The points of the series.
+  """
+  values: [SessionMetricValue!]!
+}
+
+"""
+Added in 27.01.0. The result of a query.
+"""
+type SessionMetricResult {
+  """
+  Status of the query.
+  """
+  status: String!
+  """
+  Type of the result.
+  """
+  resultType: String!
+  """
+  The series.
+  """
+  result: [SessionMetricSeries!]!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Query session metrics with PromQL in one scope. The server adds the labels of the scope to every series selector. A session or a deployment needs its read permission. A user, project or domain reads the sessions of the scope the caller may read. An agent or a resource group is for a superadmin and a monitor.
+  """
+  scopedSessionMetric(scope: SessionMetricScope!, input: SessionMetricQueryInput!): SessionMetricResult!
+  """
+  Added in 27.01.0. Query session metrics with PromQL over the whole system (a superadmin or a monitor).
+  """
+  adminSessionMetric(input: SessionMetricQueryInput!): SessionMetricResult!
+}
+`, BuiltIn: false},
 	{Name: "../../../../api/graphql/session-profile.graphqls", Input: `"""
 Added in 27.01.0. A mount a session profile adds to a kernel.
 """
@@ -70797,6 +71048,48 @@ func (ec *executionContext) childFields_SessionIdleCheckTargetFailure(ctx contex
 		return ec.fieldContext_SessionIdleCheckTargetFailure_message(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type SessionIdleCheckTargetFailure", field.Name)
+}
+
+func (ec *executionContext) childFields_SessionMetricLabel(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "key":
+		return ec.fieldContext_SessionMetricLabel_key(ctx, field)
+	case "value":
+		return ec.fieldContext_SessionMetricLabel_value(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type SessionMetricLabel", field.Name)
+}
+
+func (ec *executionContext) childFields_SessionMetricResult(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "status":
+		return ec.fieldContext_SessionMetricResult_status(ctx, field)
+	case "resultType":
+		return ec.fieldContext_SessionMetricResult_resultType(ctx, field)
+	case "result":
+		return ec.fieldContext_SessionMetricResult_result(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type SessionMetricResult", field.Name)
+}
+
+func (ec *executionContext) childFields_SessionMetricSeries(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "metric":
+		return ec.fieldContext_SessionMetricSeries_metric(ctx, field)
+	case "values":
+		return ec.fieldContext_SessionMetricSeries_values(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type SessionMetricSeries", field.Name)
+}
+
+func (ec *executionContext) childFields_SessionMetricValue(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "timestamp":
+		return ec.fieldContext_SessionMetricValue_timestamp(ctx, field)
+	case "value":
+		return ec.fieldContext_SessionMetricValue_value(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type SessionMetricValue", field.Name)
 }
 
 func (ec *executionContext) childFields_SessionPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

@@ -233,6 +233,8 @@ type QueryResolver interface {
 	SessionGroup(ctx context.Context, id uuid.UUID) (*SessionGroup, error)
 	AdminSessionGroups(ctx context.Context, filter *AdminSessionGroupFilter, orderBy []*SessionGroupOrderBy, limit *int, offset *int) (*SessionGroupPage, error)
 	ScopedSessionGroups(ctx context.Context, scope SessionGroupScope, filter *ScopedSessionGroupFilter, orderBy []*SessionGroupOrderBy, limit *int, offset *int) (*SessionGroupPage, error)
+	ScopedSessionMetric(ctx context.Context, scope SessionMetricScope, input SessionMetricQueryInput) (*SessionMetricResult, error)
+	AdminSessionMetric(ctx context.Context, input SessionMetricQueryInput) (*SessionMetricResult, error)
 	SessionProfile(ctx context.Context, id uuid.UUID) (*SessionProfile, error)
 	AdminSessionProfiles(ctx context.Context, filter *AdminSessionProfileFilter, orderBy []*SessionProfileOrderBy, limit *int, offset *int) (*SessionProfilePage, error)
 	ScopedSessionProfiles(ctx context.Context, scope SessionProfileScope, filter *ScopedSessionProfileFilter, orderBy []*SessionProfileOrderBy, limit *int, offset *int) (*SessionProfilePage, error)
@@ -3523,6 +3525,20 @@ func (ec *executionContext) field_Query_adminSessionGroups_args(ctx context.Cont
 		return nil, err
 	}
 	args["offset"] = arg3
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_adminSessionMetric_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (SessionMetricQueryInput, error) {
+			return ec.unmarshalNSessionMetricQueryInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionMetricQueryInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg0
 	return args, nil
 }
 
@@ -7735,6 +7751,28 @@ func (ec *executionContext) field_Query_scopedSessionGroups_args(ctx context.Con
 		return nil, err
 	}
 	args["offset"] = arg4
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_scopedSessionMetric_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "scope",
+		func(ctx context.Context, v any) (SessionMetricScope, error) {
+			return ec.unmarshalNSessionMetricScope2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionMetricScope(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["scope"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (SessionMetricQueryInput, error) {
+			return ec.unmarshalNSessionMetricQueryInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionMetricQueryInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg1
 	return args, nil
 }
 
@@ -18188,6 +18226,94 @@ func (ec *executionContext) fieldContext_Query_scopedSessionGroups(ctx context.C
 	return fc, nil
 }
 
+func (ec *executionContext) _Query_scopedSessionMetric(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_scopedSessionMetric(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().ScopedSessionMetric(ctx, fc.Args["scope"].(SessionMetricScope), fc.Args["input"].(SessionMetricQueryInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *SessionMetricResult) graphql.Marshaler {
+			return ec.marshalNSessionMetricResult2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionMetricResult(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_scopedSessionMetric(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_SessionMetricResult(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_scopedSessionMetric_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_adminSessionMetric(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_adminSessionMetric(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().AdminSessionMetric(ctx, fc.Args["input"].(SessionMetricQueryInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *SessionMetricResult) graphql.Marshaler {
+			return ec.marshalNSessionMetricResult2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionMetricResult(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_adminSessionMetric(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_SessionMetricResult(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_adminSessionMetric_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Query_sessionProfile(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -24415,6 +24541,18 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_scopedSessionGroups(ctx, field)
+				})
+		case "scopedSessionMetric":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_scopedSessionMetric(ctx, field)
+				})
+		case "adminSessionMetric":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_adminSessionMetric(ctx, field)
 				})
 		case "sessionProfile":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
