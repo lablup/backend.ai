@@ -15,7 +15,9 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	datasourcestore "github.com/lablup/backend.ai/internal/store/api/datasource"
 	"github.com/lablup/backend.ai/internal/store/api/datasource/datasourcestoretest"
+	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 )
 
 func input(name string, isDefault bool) datasource.CreateInput {
@@ -178,6 +180,8 @@ func TestLinksAndPurge(t *testing.T) {
 	wantKind(t, err, errcode.Conflict)
 	_, err = e.Store.Purge(e.Admin, b.ID)
 	wantKind(t, err, errcode.Conflict)
+	_, err = e.Store.Purge(e.Admin, entity.NewID[datasourceentity.Kind](agent.UUID()))
+	wantKind(t, err, errcode.NotFound)
 	if _, err := e.Store.Unlink(e.Admin, link(b)); err != nil {
 		t.Fatal(err)
 	}
@@ -235,4 +239,10 @@ func TestTheDataSourceOfTheStartUpIsInTheAPI(t *testing.T) {
 	if err != nil || len(page.Items) != 1 || !page.Items[0].IsDefault || !page.Items[0].HasSecret {
 		t.Fatalf("page = %+v, %v", page, err)
 	}
+}
+
+func TestTheSearchOrdersOfDataSourcesAreServedByAnIndex(t *testing.T) {
+	e := datasourcestoretest.New(t, dbtest.New(t), datasourceplugintest.Kinds(t))
+	spec, orders := datasourcestore.SpecOf(e.Store)
+	searchtest.CheckOrderIndexes(t, e.Pool, spec, orders)
 }
