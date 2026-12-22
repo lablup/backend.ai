@@ -17,6 +17,7 @@ import (
 	datasourceprometheus "github.com/lablup/backend.ai/internal/datasourceplugin/prometheus"
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/datasource"
+	datasourceentity "github.com/lablup/backend.ai/internal/domain/entity/datasource"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	datasourcestore "github.com/lablup/backend.ai/internal/store/api/datasource"
@@ -266,5 +267,19 @@ func TestTheDefaultMetricsFollowTheRow(t *testing.T) {
 	}
 	if got := query(); got != "2" {
 		t.Fatalf("value = %s, want the changed address to apply", got)
+	}
+}
+
+func TestAConfigTheSchemaRejectsNamesTheField(t *testing.T) {
+	pool := dbtest.New(t)
+	for config, want := range map[string]string{
+		`[]`: "config must be a JSON object",
+		`{"query_url":"` + strings.Repeat("a", 8192) + `"}`: "config is over the size limit",
+	} {
+		_, err := pool.Exec(t.Context(), `INSERT INTO data_sources (name, signal, kind, config) VALUES ('a', 'metric', 'prometheus', $1::jsonb)`, config)
+		var e *errcode.Error
+		if got := db.TranslateError(err, datasourceentity.Kind{}.Type(), errcode.Create); !errors.As(got, &e) || e.Kind != errcode.InvalidInput || e.Msg != want {
+			t.Errorf("error = %v, want InvalidInput %q", got, want)
+		}
 	}
 }

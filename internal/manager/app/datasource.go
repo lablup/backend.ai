@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/lablup/backend.ai/internal/datasourceplugin"
 	datasourceprometheus "github.com/lablup/backend.ai/internal/datasourceplugin/prometheus"
@@ -35,8 +36,12 @@ func defaultMetrics(ctx context.Context, d defaultMetricsDeps) (*datasourceplugi
 		return nil, err
 	}
 	if d.bootstrap != nil {
-		if _, err := datasourceplugin.EnsureDefault(ctx, store, *d.bootstrap); err != nil {
+		done, err := datasourceplugin.EnsureDefault(ctx, store, *d.bootstrap)
+		if err != nil {
 			return nil, err
+		}
+		if !done {
+			slog.WarnContext(ctx, datasourceplugin.LogNameTaken, "signal", d.bootstrap.Signal, "name", d.bootstrap.Name)
 		}
 	}
 	return datasourceplugin.NewDefaultMetrics(store, registry)

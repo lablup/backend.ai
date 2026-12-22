@@ -138,7 +138,7 @@ CREATE INDEX ix_<table>_settings ON public.<table> USING gin (settings jsonb_pat
 
 - The name column keeps the name of the entity (`type`, `driver`). The DB checks neither the name nor the shape of `settings`.
 - The size limit is `entityext.MaxSettingsSize`, counted in the jsonb text form. Do not write another number.
-- `db.TranslateError` gives the two CHECKs a message by the suffix of the constraint name (`_settings_object`, `_settings_size`).
+- `db.TranslateError` gives the two CHECKs a message by the suffix of the constraint name (`_settings_object`, `_settings_size`). A column named `config` (`data_sources.config`, BEP-1097) takes the same CHECKs with the suffixes `_config_object` and `_config_size`.
 - One GIN index serves every query key. Add no index per key. A key that needs a range, a sort or a uniqueness is a normal column.
 - Several entity extension slots in one row use `<slot>` and `<slot>_settings` and a CHECK and an index per slot.
 - `0009_entity_extensions.sql` creates `entity_extensions(kind, name, enabled, updated_at)`, the enabled state an operator set. It has no foreign key: the code registers the entity extensions, and a row of a name that is not registered is ignored.

@@ -57,17 +57,22 @@ func newDataSources(d dataSourceDeps) (dataSources, error) {
 func (dataSources) Name() string { return "default data source" }
 
 // Run creates the data source of -metric-store-url when the metrics have no default one, and with
-// no address warns when there is none. A failure does not stop the worker: it is logged and tried
-// again every retry, until the metrics have a default data source.
+// no address warns when there is none. A failure does not stop the worker: it is tried again every
+// retry, until the metrics have a default data source. A warning is logged when the state changes,
+// not on every attempt.
 func (d dataSources) Run(ctx context.Context) error {
+	last := ensureDone
 	for {
-		done, err := d.ensure(ctx)
-		if err != nil && ctx.Err() == nil {
-			slog.WarnContext(ctx, "the default metric data source was not checked or created, trying again", "retry", d.retry, "error", err)
-		}
-		if done {
+		state, err := d.ensure(ctx)
+		if state == ensureDone || ctx.Err() != nil {
 			return nil
 		}
+		if state == last {
+			slog.DebugContext(ctx, logTryingAgain, "retry", d.retry)
+		} else {
+			d.warn(ctx, state, err)
+		}
+		last = state
 		select {
 		case <-ctx.Done():
 			return nil
@@ -76,17 +81,50 @@ func (d dataSources) Run(ctx context.Context) error {
 	}
 }
 
-// ensure reports whether there is nothing left to do.
-func (d dataSources) ensure(ctx context.Context) (bool, error) {
+// warn logs the state an attempt left.
+func (d dataSources) warn(ctx context.Context, state ensureState, err error) {
+	switch state {
+	case ensureNameTaken:
+		slog.WarnContext(ctx, datasourceplugin.LogNameTaken, "signal", d.bootstrap.Signal, "name", d.bootstrap.Name, "retry", d.retry)
+	case ensureFailed:
+		slog.WarnContext(ctx, "the default metric data source was not checked or created, trying again", "retry", d.retry, "error", err)
+	case ensureDone:
+	}
+}
+
+// logTryingAgain is the debug message of an attempt that left the state as it was.
+const logTryingAgain = "the default metric data source is still missing, trying again"
+
+// ensureState is what an attempt of the routine left.
+type ensureState int
+
+const (
+	// ensureDone leaves nothing to do.
+	ensureDone ensureState = iota
+	// ensureNameTaken is a data source of the name of the bootstrap that is not the default.
+	ensureNameTaken
+	// ensureFailed is an attempt that returned an error.
+	ensureFailed
+)
+
+// ensure makes one attempt.
+func (d dataSources) ensure(ctx context.Context) (ensureState, error) {
 	if d.bootstrap != nil {
-		return datasourceplugin.EnsureDefault(ctx, d.store, *d.bootstrap)
+		done, err := datasourceplugin.EnsureDefault(ctx, d.store, *d.bootstrap)
+		switch {
+		case err != nil:
+			return ensureFailed, err
+		case !done:
+			return ensureNameTaken, nil
+		}
+		return ensureDone, nil
 	}
 	_, found, err := d.store.Default(ctx, datasource.SignalMetric)
 	if err != nil && !found {
-		return false, err
+		return ensureFailed, err
 	}
 	if !found {
 		slog.WarnContext(ctx, "metric store is not configured: the auto scaling rules of the deployments fail until -metric-store-url is set")
 	}
-	return true, nil
+	return ensureDone, nil
 }
