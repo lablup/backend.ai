@@ -76,6 +76,13 @@ type Input struct {
 type Request struct {
 	Scope      Scope
 	DataSource *datasourceentity.DataSourceID
+	// From and To are the first and the last time of the series the query reads.
+	From, To time.Time
+	// MaxSessions stops the list of the sessions a user reads one by one at MaxSessions+1.
+	MaxSessions int
+	// MaxScanned is the most sessions of a scope decided one by one; a scope with more sessions
+	// between From and To is rejected.
+	MaxScanned int
 }
 
 // Grant is what the decision of a Request allows.

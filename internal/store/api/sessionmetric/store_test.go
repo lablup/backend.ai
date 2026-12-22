@@ -5,6 +5,7 @@ import (
 	"net/netip"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -161,6 +162,17 @@ func newEnv(t *testing.T) *env {
 	return e
 }
 
+// authorize fills the time and the limits of the service into the request.
+func (e *env) authorize(ctx context.Context, req sessionmetric.Request) (sessionmetric.Grant, error) {
+	if req.From.IsZero() {
+		req.From, req.To = time.Now().Add(-time.Hour), time.Now().Add(time.Hour)
+	}
+	if req.MaxSessions == 0 {
+		req.MaxSessions, req.MaxScanned = 200, 10000
+	}
+	return e.store.Authorize(ctx, req)
+}
+
 func (e *env) projectScope() sessionmetric.Scope {
 	return sessionmetric.Scope{Kind: sessionmetric.ScopeProject, ID: e.project}
 }
@@ -179,7 +191,7 @@ func TestAuthorizeScopes(t *testing.T) {
 	project := entity.NewID[entity.ProjectKind](e.project).Runtime()
 	user := entity.NewID[entity.UserKind](e.member).Runtime()
 
-	whole, err := e.store.Authorize(e.as(e.owner, rbac.User, project), sessionmetric.Request{Scope: e.projectScope()})
+	whole, err := e.authorize(e.as(e.owner, rbac.User, project), sessionmetric.Request{Scope: e.projectScope()})
 	if err != nil || whole.Partial || whole.DataSource.UUID() != e.source {
 		t.Fatalf("whole = %+v, %v", whole, err)
 	}
@@ -187,15 +199,15 @@ func TestAuthorizeScopes(t *testing.T) {
 	// The roles of the own user scope reach the own sessions of the project only.
 	member := e.as(e.member, rbac.User, user)
 	for _, scope := range []sessionmetric.Scope{e.projectScope(), {Kind: sessionmetric.ScopeDomain, ID: e.domain}} {
-		part, err := e.store.Authorize(member, sessionmetric.Request{Scope: scope})
+		part, err := e.authorize(member, sessionmetric.Request{Scope: scope})
 		if err != nil || !part.Partial || !slices.Equal(part.Sessions, []entity.SessionID{mine}) {
 			t.Fatalf("%s: part = %+v, %v", scope.Kind, part, err)
 		}
 	}
 
-	_, err = e.store.Authorize(e.as(e.outsider, rbac.User), sessionmetric.Request{Scope: e.projectScope()})
+	_, err = e.authorize(e.as(e.outsider, rbac.User), sessionmetric.Request{Scope: e.projectScope()})
 	wantKind(t, err, errcode.Forbidden)
-	_, err = e.store.Authorize(e.as(e.outsider, rbac.User), sessionmetric.Request{Scope: sessionmetric.Scope{Kind: sessionmetric.ScopeSession, ID: mine.UUID()}})
+	_, err = e.authorize(e.as(e.outsider, rbac.User), sessionmetric.Request{Scope: sessionmetric.Scope{Kind: sessionmetric.ScopeSession, ID: mine.UUID()}})
 	wantKind(t, err, errcode.Forbidden)
 
 	for _, scope := range []sessionmetric.Scope{
@@ -203,10 +215,10 @@ func TestAuthorizeScopes(t *testing.T) {
 		{Kind: sessionmetric.ScopeResourceGroup, ID: e.group},
 		{Kind: sessionmetric.ScopeGlobal},
 	} {
-		_, err := e.store.Authorize(e.as(e.owner, rbac.User), sessionmetric.Request{Scope: scope})
+		_, err := e.authorize(e.as(e.owner, rbac.User), sessionmetric.Request{Scope: scope})
 		wantKind(t, err, errcode.Forbidden)
 		for _, role := range []rbac.SystemRole{rbac.Superadmin, rbac.Monitor} {
-			if _, err := e.store.Authorize(e.as(e.admin, role), sessionmetric.Request{Scope: scope}); err != nil {
+			if _, err := e.authorize(e.as(e.admin, role), sessionmetric.Request{Scope: scope}); err != nil {
 				t.Fatalf("%s as %v: %v", scope.Kind, role, err)
 			}
 		}
@@ -220,7 +232,7 @@ func TestAuthorizeDataSource(t *testing.T) {
 	one, two := e.session(e.owner, linked), e.session(e.owner, linked, unlinked)
 	admin := e.as(e.admin, rbac.Superadmin)
 	ofSession := func(id entity.SessionID, asked *datasourceentity.DataSourceID) (sessionmetric.Grant, error) {
-		return e.store.Authorize(admin, sessionmetric.Request{Scope: sessionmetric.Scope{Kind: sessionmetric.ScopeSession, ID: id.UUID()}, DataSource: asked})
+		return e.authorize(admin, sessionmetric.Request{Scope: sessionmetric.Scope{Kind: sessionmetric.ScopeSession, ID: id.UUID()}, DataSource: asked})
 	}
 
 	got, err := ofSession(one, nil)
@@ -238,9 +250,133 @@ func TestAuthorizeDataSource(t *testing.T) {
 	wantKind(t, err, errcode.InvalidInput)
 
 	missing := entity.NewID[datasourceentity.Kind](uuid.Must(uuid.NewV7()))
-	_, err = e.store.Authorize(admin, sessionmetric.Request{Scope: e.projectScope(), DataSource: &missing})
+	_, err = e.authorize(admin, sessionmetric.Request{Scope: e.projectScope(), DataSource: &missing})
 	wantKind(t, err, errcode.NotFound)
 	e.scan(`UPDATE data_sources SET is_default = false WHERE id = $1 RETURNING id`, e.source)
-	_, err = e.store.Authorize(admin, sessionmetric.Request{Scope: e.projectScope()})
+	_, err = e.authorize(admin, sessionmetric.Request{Scope: e.projectScope()})
 	wantKind(t, err, errcode.Unavailable)
+}
+
+// The sessions a user reads one by one are those that lived in the time of the query, up to one
+// over the maximum; a scope with more sessions than are scanned is rejected.
+func TestAuthorizeBoundsTheSessions(t *testing.T) {
+	e := newEnv(t)
+	user := entity.NewID[entity.UserKind](e.member).Runtime()
+	member := e.as(e.member, rbac.User, user)
+	now := time.Now()
+	lived := func(id entity.SessionID, from, to time.Time) {
+		e.scan(`UPDATE sessions SET created_at = $2, terminated_at = $3 WHERE id = $1 RETURNING id`, id.UUID(), from, to)
+	}
+	since, until := now.Add(-2*time.Hour), now.Add(-time.Hour)
+	atStart, atEnd, before, after := e.session(e.member), e.session(e.member), e.session(e.member), e.session(e.member)
+	lived(atStart, since.Add(-time.Hour), since)
+	lived(atEnd, until, now)
+	lived(before, since.Add(-time.Hour), since.Add(-time.Second))
+	lived(after, until.Add(time.Second), now)
+	req := sessionmetric.Request{Scope: e.projectScope(), From: since, To: until, MaxSessions: 200, MaxScanned: 10000}
+	got, err := e.authorize(member, req)
+	if err != nil || len(got.Sessions) != 2 || !slices.Contains(got.Sessions, atStart) || !slices.Contains(got.Sessions, atEnd) {
+		t.Fatalf("got = %+v, %v, want the sessions at both ends", got, err)
+	}
+
+	for range 199 {
+		e.session(e.member)
+	}
+	for _, want := range []int{200, 201} {
+		if want == 201 {
+			e.session(e.member)
+			e.session(e.member)
+		}
+		all := sessionmetric.Request{Scope: e.projectScope(), From: now.Add(-24 * time.Hour), To: now.Add(time.Hour), MaxSessions: 200, MaxScanned: 10000}
+		if want == 200 {
+			all.From, all.To = now.Add(-30*time.Minute), now.Add(time.Hour)
+			// atEnd ran until now.
+			lived(atEnd, since, since)
+		}
+		got, err := e.authorize(member, all)
+		if err != nil || len(got.Sessions) != min(want, 201) {
+			t.Fatalf("sessions = %d, %v, want %d", len(got.Sessions), err, want)
+		}
+	}
+
+	few := sessionmetric.Request{Scope: e.projectScope(), From: now.Add(-30 * time.Minute), To: now.Add(time.Hour), MaxSessions: 200, MaxScanned: 10}
+	_, err = e.authorize(e.as(e.outsider, rbac.User), few)
+	wantKind(t, err, errcode.InvalidInput)
+}
+
+func TestAuthorizeDeploymentAndUserScopes(t *testing.T) {
+	e := newEnv(t)
+	other := e.scan(`INSERT INTO data_sources (name, signal, kind, is_default) VALUES ('other', 'metric', 'prometheus', false) RETURNING id`)
+	linked, unlinked := e.agent("linked", &other), e.agent("unlinked", nil)
+	project := entity.NewID[entity.ProjectKind](e.project).Runtime()
+	deployment := entity.NewID[entity.DeploymentKind](uuid.Must(uuid.NewV7()))
+	e.provision(deployment.Runtime(), project)
+	replicate := func(id entity.SessionID) {
+		replica := uuid.Must(uuid.NewV7())
+		e.tx(func(tx pgx.Tx) error {
+			ctx := t.Context()
+			if _, err := tx.Exec(ctx, `SET LOCAL session_replication_role = replica`); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO replicas (id, deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic)
+				VALUES ($1, $2, $3, $4, 'running', now(), 'active')`, replica, deployment.UUID(), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())); err != nil {
+				return err
+			}
+			_, err := tx.Exec(ctx, `UPDATE sessions SET replica_id = $2 WHERE id = $1`, id.UUID(), replica)
+			return err
+		})
+	}
+	mine := e.session(e.member, linked)
+	replicate(mine)
+	scope := sessionmetric.Scope{Kind: sessionmetric.ScopeDeployment, ID: deployment.UUID()}
+	reader := e.as(e.owner, rbac.User)
+	_, err := e.authorize(reader, sessionmetric.Request{Scope: scope})
+	wantKind(t, err, errcode.Forbidden)
+	grant := e.scan(`INSERT INTO roles (name, source, state, scope_type, scope_id) VALUES (gen_random_uuid()::text, 'custom', 'ready', 'project', $1) RETURNING id`, e.project)
+	e.scan(`INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, 'deployment', $2, true) RETURNING role_id`, grant, int16(rbac.PermissionRead))
+	e.scan(`INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2) RETURNING role_id`, e.owner, grant)
+	got, err := e.authorize(reader, sessionmetric.Request{Scope: scope})
+	if err != nil || got.DataSource.UUID() != other {
+		t.Fatalf("got = %+v, %v", got, err)
+	}
+	second := e.session(e.member, unlinked)
+	replicate(second)
+	_, err = e.authorize(reader, sessionmetric.Request{Scope: scope})
+	wantKind(t, err, errcode.InvalidInput)
+	// A kernel that ended before the time of the query does not count.
+	e.scan(`UPDATE kernels SET created_at = now() - interval '3 days', terminated_at = now() - interval '2 days' WHERE session_id = $1 RETURNING id`, second.UUID())
+	if got, err = e.authorize(reader, sessionmetric.Request{Scope: scope}); err != nil || got.DataSource.UUID() != other {
+		t.Fatalf("after the old kernel: %+v, %v", got, err)
+	}
+
+	// The user scope: the own sessions, none of another user.
+	userScope := sessionmetric.Scope{Kind: sessionmetric.ScopeUser, ID: e.member}
+	self := e.as(e.member, rbac.User, entity.NewID[entity.UserKind](e.member).Runtime())
+	if got, err := e.authorize(self, sessionmetric.Request{Scope: userScope}); err != nil || got.Partial {
+		t.Fatalf("own user scope: %+v, %v", got, err)
+	}
+	stranger := e.as(e.outsider, rbac.User, entity.NewID[entity.UserKind](e.outsider).Runtime())
+	_, err = e.authorize(stranger, sessionmetric.Request{Scope: userScope})
+	wantKind(t, err, errcode.Forbidden)
+
+	// A session shared with the user is read through the user scope of the user.
+	shared := e.session(e.owner)
+	e.tx(func(tx pgx.Tx) error {
+		link := graph.Link{Scope: entity.NewID[entity.UserKind](e.outsider).Runtime(), Entity: shared.Runtime()}
+		return graph.New().ResetShare(t.Context(), tx, link, rbac.PermissionRead)
+	})
+	part, err := e.authorize(stranger, sessionmetric.Request{Scope: e.projectScope()})
+	if err != nil || !part.Partial || !slices.Equal(part.Sessions, []entity.SessionID{shared}) {
+		t.Fatalf("shared = %+v, %v", part, err)
+	}
+
+	// An agent scope runs on the data source of the agent.
+	admin := e.as(e.admin, rbac.Superadmin)
+	agent := sessionmetric.Scope{Kind: sessionmetric.ScopeAgent, ID: linked}
+	if got, err := e.authorize(admin, sessionmetric.Request{Scope: agent}); err != nil || got.DataSource.UUID() != other {
+		t.Fatalf("agent = %+v, %v", got, err)
+	}
+	def := entity.NewID[datasourceentity.Kind](e.source)
+	_, err = e.authorize(admin, sessionmetric.Request{Scope: agent, DataSource: &def})
+	wantKind(t, err, errcode.InvalidInput)
 }

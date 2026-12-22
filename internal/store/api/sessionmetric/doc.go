@@ -6,7 +6,11 @@
 //     (internal/domain/sessionmetric) and resolves the data source in the transaction of the
 //     decision. A session, deployment or agent scope takes the data source its nodes are linked
 //     to, the default one for a node with none, and refuses two or more. The nodes of a session
-//     and a deployment are those of every kernel they had, terminated ones included.
+//     and a deployment are those of every kernel they had, terminated ones included; a deployment
+//     counts the kernels that ran between Request.From and Request.To.
+//   - A user with no READ of sessions in a user, project or domain scope reads the sessions of
+//     the scope that lived between From and To, decided page by page from the newest until
+//     MaxSessions+1 are allowed. More than MaxScanned sessions to decide is refused.
 //   - Source reads the data source Authorize chose with its secret decrypted. It asks no gate:
 //     Authorize decided the query.
 //

@@ -18,8 +18,10 @@ const (
 	// maxPoints is the most steps of a range query and of its subqueries: Prometheus refuses a
 	// range of more than 11000 times its step.
 	maxPoints = 11000
-	// defaultSubqueryStep is the step of a subquery that names none in a query at one time.
+	// defaultSubqueryStep is the longest step taken for a subquery that names none.
 	defaultSubqueryStep = time.Minute
+	// lookbackDelta is how far back an instant selector reads, the default of Prometheus.
+	lookbackDelta = 5 * time.Minute
 )
 
 // The functions whose second argument is the label they write, and those that take the labels
@@ -60,6 +62,8 @@ func (s *Service) checkTime(in sessionmetric.Input) error {
 type parsed struct {
 	tree      parser.Expr
 	selectors []*parser.VectorSelector
+	// paths are the nodes above each selector of selectors.
+	paths [][]parser.Node
 	// absent are the selectors whose equality matchers become labels of the answer.
 	absent map[*parser.VectorSelector]bool
 }
@@ -75,13 +79,13 @@ func (s *Service) parse(in sessionmetric.Input) (parsed, error) {
 	if err != nil {
 		return none, sessionmetric.Invalid("the query is not valid PromQL: " + err.Error())
 	}
-	step := defaultSubqueryStep
-	if in.Range != nil {
-		d, err := model.ParseDuration(in.Range.Step)
+	step, span := defaultSubqueryStep, time.Duration(0)
+	if r := in.Range; r != nil {
+		d, err := model.ParseDuration(r.Step)
 		if err != nil {
 			return none, sessionmetric.Invalid("the step is not a Prometheus duration")
 		}
-		step = time.Duration(d)
+		step, span = min(time.Duration(d), defaultSubqueryStep), r.End.Sub(r.Start)
 	}
 	out := parsed{tree: tree, absent: map[*parser.VectorSelector]bool{}}
 	parser.Inspect(tree, func(n parser.Node, path []parser.Node) error {
@@ -91,6 +95,7 @@ func (s *Service) parse(in sessionmetric.Input) (parsed, error) {
 		switch node := n.(type) {
 		case *parser.VectorSelector:
 			out.selectors = append(out.selectors, node)
+			out.paths = append(out.paths, slices.Clone(path))
 		case *parser.Call:
 			err = out.checkCall(node)
 		case *parser.AggregateExpr:
@@ -98,9 +103,9 @@ func (s *Service) parse(in sessionmetric.Input) (parsed, error) {
 				err = checkWritten(node.Param)
 			}
 		case *parser.MatrixSelector:
-			err = s.checkLookback(lookback{path: path, window: node.Range, step: step})
+			err = s.checkLookback(lookback{path: path, window: node.Range, step: step, span: span})
 		case *parser.SubqueryExpr:
-			err = s.checkLookback(lookback{path: path, window: node.Range, step: step, subquery: node})
+			err = s.checkLookback(lookback{path: path, window: node.Range, step: step, span: span, subquery: node})
 		}
 		return err
 	})
@@ -154,19 +159,19 @@ func unparen(e parser.Expr) parser.Expr {
 	}
 }
 
-// lookback is a range selector or a subquery under the nodes of path.
+// lookback is a range selector or a subquery under the nodes of path, in a query of span.
 type lookback struct {
 	path     []parser.Node
 	window   time.Duration
 	step     time.Duration
+	span     time.Duration
 	subquery *parser.SubqueryExpr
 }
 
-// checkLookback adds up the ranges of a node and of the subqueries around it, and multiplies the
-// points of the subqueries.
+// checkLookback adds up the ranges of a node and of the subqueries around it, and counts the
+// points of each subquery over the span of the query and the ranges down to it.
 func (s *Service) checkLookback(l lookback) error {
 	total := l.window
-	points := int64(1)
 	var subqueries []*parser.SubqueryExpr
 	for _, n := range l.path {
 		if sub, ok := n.(*parser.SubqueryExpr); ok {
@@ -180,23 +185,76 @@ func (s *Service) checkLookback(l lookback) error {
 	if total > s.options.MaxLookback || total < 0 {
 		return sessionmetric.Invalid(fmt.Sprintf("the ranges of the query are longer than %s", model.Duration(s.options.MaxLookback)))
 	}
+	covered := l.span
 	for _, sub := range subqueries {
+		covered += sub.Range
 		step := sub.Step
 		if step <= 0 {
 			step = l.step
 		}
-		points *= max(int64(sub.Range/step), 1)
-		if points > maxPoints {
-			return sessionmetric.Invalid(fmt.Sprintf("the subqueries hold over %d points: use a longer step", maxPoints))
+		if covered/step > maxPoints {
+			return sessionmetric.Invalid(fmt.Sprintf("a subquery holds over %d points: use a longer step", maxPoints))
 		}
 	}
 	return nil
 }
 
+// period is a span of time from start to end.
+type period struct{ start, end time.Time }
+
+// modifiers are the @ and offset of a selector or a subquery.
+type modifiers struct {
+	at         *int64
+	startOrEnd parser.ItemType
+	offset     time.Duration
+}
+
+// apply returns the times the node reads when its parent evaluates it over in, in a query over
+// whole.
+func (m modifiers) apply(in, whole period) period {
+	switch {
+	case m.at != nil:
+		t := time.UnixMilli(*m.at)
+		in = period{start: t, end: t}
+	case m.startOrEnd == parser.START:
+		in = period{start: whole.start, end: whole.start}
+	case m.startOrEnd == parser.END:
+		in = period{start: whole.end, end: whole.end}
+	}
+	return period{start: in.start.Add(-m.offset), end: in.end.Add(-m.offset)}
+}
+
+// window returns the first and the last time of the samples a query over whole reads.
+func (p parsed) window(whole period) period {
+	out := whole
+	for i, selector := range p.selectors {
+		read, back := whole, lookbackDelta
+		for _, n := range p.paths[i] {
+			switch node := n.(type) {
+			case *parser.SubqueryExpr:
+				read = modifiers{at: node.Timestamp, startOrEnd: node.StartOrEnd, offset: node.OriginalOffset}.apply(read, whole)
+				read.start = read.start.Add(-node.Range)
+			case *parser.MatrixSelector:
+				back = node.Range
+			}
+		}
+		read = modifiers{at: selector.Timestamp, startOrEnd: selector.StartOrEnd, offset: selector.OriginalOffset}.apply(read, whole)
+		read.start = read.start.Add(-back)
+		if i == 0 || read.start.Before(out.start) {
+			out.start = read.start
+		}
+		if i == 0 || read.end.After(out.end) {
+			out.end = read.end
+		}
+	}
+	return out
+}
+
 // restrict checks the `backendai_` matchers of the query against the conditions, adds each
 // condition to every series selector and returns the query printed from the tree, which is the
-// text the metric store gets.
-func (p parsed) restrict(conditions []metric.Condition, grant sessionmetric.Grant) (string, error) {
+// text the metric store gets. A matcher of the query on a label the server does not fix to one
+// value stays beside the condition. maxBytes is the longest text.
+func (p parsed) restrict(conditions []metric.Condition, maxBytes int) (string, error) {
 	added := make([]*labels.Matcher, len(conditions))
 	for i, c := range conditions {
 		m, err := labels.NewMatcher(matchType(c.Operator), c.Label, c.Value)
@@ -205,38 +263,47 @@ func (p parsed) restrict(conditions []metric.Condition, grant sessionmetric.Gran
 		}
 		added[i] = m
 	}
-	listed := make(map[string]bool, len(grant.Sessions))
-	for _, id := range grant.Sessions {
-		listed[id.UUID().String()] = true
-	}
-	for _, selector := range p.selectors {
+	tooLong := sessionmetric.Invalid(fmt.Sprintf(
+		"the query with the conditions of the scope is over %d bytes: query a smaller scope or fewer series selectors", maxBytes))
+	length := 0
+	for i, selector := range p.selectors {
 		for _, have := range selector.LabelMatchers {
 			if !strings.HasPrefix(have.Name, metric.LabelPrefix) {
 				continue
 			}
-			set, same := false, false
+			set, same, fixed := false, false, false
 			for _, c := range added {
 				if c.Name != have.Name {
 					continue
 				}
 				set = true
 				same = same || (c.Type == have.Type && c.Value == have.Value)
+				fixed = fixed || c.Type == labels.MatchEqual
 			}
-			narrows := grant.Partial && have.Name == metric.LabelSession && have.Type == labels.MatchEqual && listed[have.Value]
 			switch {
-			case set && !same && !narrows:
+			case fixed && !same:
 				return "", sessionmetric.Invalid("the condition on " + have.Name + " is not the one of the scope")
-			case !set && p.absent[selector] && have.Type == labels.MatchEqual:
+			case p.absent[p.selectors[i]] && have.Type == labels.MatchEqual && (!set || !same):
 				return "", sessionmetric.Invalid("absent does not take a value of " + have.Name)
 			}
 		}
 		for _, c := range added {
-			if !slices.ContainsFunc(selector.LabelMatchers, func(have *labels.Matcher) bool { return have.String() == c.String() }) {
-				selector.LabelMatchers = append(selector.LabelMatchers, c)
+			text := c.String()
+			if slices.ContainsFunc(selector.LabelMatchers, func(have *labels.Matcher) bool { return have.String() == text }) {
+				continue
+			}
+			selector.LabelMatchers = append(selector.LabelMatchers, c)
+			// The text is not printed once the added conditions alone are over the limit.
+			if length += len(text); length > maxBytes {
+				return "", tooLong
 			}
 		}
 	}
-	return p.tree.String(), nil
+	out := p.tree.String()
+	if len(out) > maxBytes {
+		return "", tooLong
+	}
+	return out, nil
 }
 
 func matchType(op metric.Operator) labels.MatchType {

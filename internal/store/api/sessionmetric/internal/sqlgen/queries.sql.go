@@ -70,10 +70,18 @@ JOIN sessions s ON s.replica_id = r.id
 JOIN kernels k ON k.session_id = s.id
 LEFT JOIN agent_data_sources l ON l.agent_id = k.agent_id AND l.signal = 'metric'
 WHERE r.deployment_id = $1 AND k.agent_id IS NOT NULL
+  AND k.created_at <= $2::timestamptz AND (k.terminated_at IS NULL OR k.terminated_at >= $3::timestamptz)
 `
 
-func (q *Queries) DeploymentNodeSources(ctx context.Context, db DBTX, deploymentID entity.DeploymentID) ([]uuid.UUID, error) {
-	rows, err := db.Query(ctx, deploymentNodeSources, deploymentID)
+type DeploymentNodeSourcesParams struct {
+	DeploymentID entity.DeploymentID
+	Until        pgtype.Timestamptz
+	Since        pgtype.Timestamptz
+}
+
+// The nodes of the kernels that ran between since and until.
+func (q *Queries) DeploymentNodeSources(ctx context.Context, db DBTX, arg DeploymentNodeSourcesParams) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, deploymentNodeSources, arg.DeploymentID, arg.Until, arg.Since)
 	if err != nil {
 		return nil, err
 	}
@@ -157,22 +165,47 @@ func (q *Queries) SessionNodeSources(ctx context.Context, db DBTX, sessionID ent
 }
 
 const sessionsOfDomain = `-- name: SessionsOfDomain :many
-SELECT s.id FROM projects p JOIN sessions s ON s.project_id = p.id WHERE p.domain_id = $1::uuid
+SELECT s.id, s.created_at FROM sessions s
+JOIN projects p ON p.id = s.project_id
+WHERE p.domain_id = $1::uuid
+  AND (s.created_at, s.id) < ($2::timestamptz, $3::uuid)
+  AND (s.terminated_at IS NULL OR s.terminated_at >= $4::timestamptz)
+ORDER BY s.created_at DESC, s.id DESC
+LIMIT $5
 `
 
-func (q *Queries) SessionsOfDomain(ctx context.Context, db DBTX, domainID uuid.UUID) ([]entity.SessionID, error) {
-	rows, err := db.Query(ctx, sessionsOfDomain, domainID)
+type SessionsOfDomainParams struct {
+	DomainID uuid.UUID
+	BeforeAt pgtype.Timestamptz
+	BeforeID uuid.UUID
+	Since    pgtype.Timestamptz
+	PageSize int32
+}
+
+type SessionsOfDomainRow struct {
+	ID        entity.SessionID
+	CreatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) SessionsOfDomain(ctx context.Context, db DBTX, arg SessionsOfDomainParams) ([]SessionsOfDomainRow, error) {
+	rows, err := db.Query(ctx, sessionsOfDomain,
+		arg.DomainID,
+		arg.BeforeAt,
+		arg.BeforeID,
+		arg.Since,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []entity.SessionID{}
+	items := []SessionsOfDomainRow{}
 	for rows.Next() {
-		var id entity.SessionID
-		if err := rows.Scan(&id); err != nil {
+		var i SessionsOfDomainRow
+		if err := rows.Scan(&i.ID, &i.CreatedAt); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -181,22 +214,46 @@ func (q *Queries) SessionsOfDomain(ctx context.Context, db DBTX, domainID uuid.U
 }
 
 const sessionsOfProject = `-- name: SessionsOfProject :many
-SELECT id FROM sessions WHERE project_id = $1
+SELECT id, created_at FROM sessions
+WHERE project_id = $1
+  AND (created_at, id) < ($2::timestamptz, $3::uuid)
+  AND (terminated_at IS NULL OR terminated_at >= $4::timestamptz)
+ORDER BY created_at DESC, id DESC
+LIMIT $5
 `
 
-func (q *Queries) SessionsOfProject(ctx context.Context, db DBTX, projectID entity.ProjectID) ([]entity.SessionID, error) {
-	rows, err := db.Query(ctx, sessionsOfProject, projectID)
+type SessionsOfProjectParams struct {
+	ProjectID entity.ProjectID
+	BeforeAt  pgtype.Timestamptz
+	BeforeID  uuid.UUID
+	Since     pgtype.Timestamptz
+	PageSize  int32
+}
+
+type SessionsOfProjectRow struct {
+	ID        entity.SessionID
+	CreatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) SessionsOfProject(ctx context.Context, db DBTX, arg SessionsOfProjectParams) ([]SessionsOfProjectRow, error) {
+	rows, err := db.Query(ctx, sessionsOfProject,
+		arg.ProjectID,
+		arg.BeforeAt,
+		arg.BeforeID,
+		arg.Since,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []entity.SessionID{}
+	items := []SessionsOfProjectRow{}
 	for rows.Next() {
-		var id entity.SessionID
-		if err := rows.Scan(&id); err != nil {
+		var i SessionsOfProjectRow
+		if err := rows.Scan(&i.ID, &i.CreatedAt); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -205,22 +262,48 @@ func (q *Queries) SessionsOfProject(ctx context.Context, db DBTX, projectID enti
 }
 
 const sessionsOfUser = `-- name: SessionsOfUser :many
-SELECT id FROM sessions WHERE user_id = $1::uuid
+SELECT id, created_at FROM sessions
+WHERE user_id = $1::uuid
+  AND (created_at, id) < ($2::timestamptz, $3::uuid)
+  AND (terminated_at IS NULL OR terminated_at >= $4::timestamptz)
+ORDER BY created_at DESC, id DESC
+LIMIT $5
 `
 
-func (q *Queries) SessionsOfUser(ctx context.Context, db DBTX, userID uuid.UUID) ([]entity.SessionID, error) {
-	rows, err := db.Query(ctx, sessionsOfUser, userID)
+type SessionsOfUserParams struct {
+	UserID   uuid.UUID
+	BeforeAt pgtype.Timestamptz
+	BeforeID uuid.UUID
+	Since    pgtype.Timestamptz
+	PageSize int32
+}
+
+type SessionsOfUserRow struct {
+	ID        entity.SessionID
+	CreatedAt pgtype.Timestamptz
+}
+
+// The pages of the sessions of a scope that lived between since and the first cursor, newest
+// first. A page starts below (before_at, before_id).
+func (q *Queries) SessionsOfUser(ctx context.Context, db DBTX, arg SessionsOfUserParams) ([]SessionsOfUserRow, error) {
+	rows, err := db.Query(ctx, sessionsOfUser,
+		arg.UserID,
+		arg.BeforeAt,
+		arg.BeforeID,
+		arg.Since,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []entity.SessionID{}
+	items := []SessionsOfUserRow{}
 	for rows.Next() {
-		var id entity.SessionID
-		if err := rows.Scan(&id); err != nil {
+		var i SessionsOfUserRow
+		if err := rows.Scan(&i.ID, &i.CreatedAt); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

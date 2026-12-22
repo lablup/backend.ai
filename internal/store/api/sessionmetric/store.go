@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/lablup/backend.ai/internal/domain/datasource"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -106,7 +108,9 @@ func (r entityRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (se
 	if r.req.Scope.Kind == sessionmetric.ScopeSession {
 		ids, err = r.s.q.SessionNodeSources(ctx, tx, entity.NewID[entity.SessionKind](r.req.Scope.ID))
 	} else {
-		ids, err = r.s.q.DeploymentNodeSources(ctx, tx, entity.NewID[entity.DeploymentKind](r.req.Scope.ID))
+		ids, err = r.s.q.DeploymentNodeSources(ctx, tx, sqlgen.DeploymentNodeSourcesParams{
+			DeploymentID: entity.NewID[entity.DeploymentKind](r.req.Scope.ID), Since: timestamp(r.req.From), Until: timestamp(r.req.To),
+		})
 	}
 	if err != nil {
 		return sessionmetric.Grant{}, translate(err)
@@ -161,25 +165,88 @@ type partialRead struct {
 
 func (partialRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
 
+// candidatePage is the number of sessions one statement reads and one decision takes.
+const candidatePage = 1000
+
+// Candidates returns the sessions of the scope that lived in the time of the query and the acting
+// user may read, page by page from the newest. It stops one over Request.MaxSessions, and rejects
+// a scope with more than Request.MaxScanned sessions to decide.
 func (r partialRead) Candidates(ctx context.Context, tx pgx.Tx) ([]entity.RuntimeID, error) {
-	var ids []entity.SessionID
-	var err error
+	var allowed []entity.RuntimeID
+	cursor := sessionCursor{at: r.req.To, id: uuid.Max}
+	for scanned := 0; ; {
+		size := min(candidatePage, r.req.MaxScanned+1-scanned)
+		got, err := r.page(ctx, tx, cursor, size)
+		if err != nil {
+			return nil, translate(err)
+		}
+		if len(got.ids) > 0 {
+			decision, err := r.s.env.Gate.Bulk(ctx, tx, sessionReadOp(), got.ids)
+			if err != nil {
+				return nil, err
+			}
+			allowed = append(allowed, decision.Allowed...)
+		}
+		if len(allowed) > r.req.MaxSessions {
+			return allowed[:r.req.MaxSessions+1], nil
+		}
+		if len(got.ids) < size {
+			return allowed, nil
+		}
+		if scanned += len(got.ids); scanned > r.req.MaxScanned {
+			return nil, sessionmetric.Invalid(fmt.Sprintf(
+				"the scope has over %d sessions in the time of the query: query a shorter time or a smaller scope", r.req.MaxScanned))
+		}
+		cursor = got.next
+	}
+}
+
+// sessionCursor is the session a page starts below.
+type sessionCursor struct {
+	at time.Time
+	id uuid.UUID
+}
+
+// sessionPage are the sessions of one page and the cursor of the next one.
+type sessionPage struct {
+	ids  []entity.RuntimeID
+	next sessionCursor
+}
+
+// page reads the sessions of the scope below from.
+func (r partialRead) page(ctx context.Context, tx pgx.Tx, from sessionCursor, size int) (sessionPage, error) {
+	out := sessionPage{next: from}
+	add := func(id entity.SessionID, at time.Time) {
+		out.ids = append(out.ids, id.Runtime())
+		out.next = sessionCursor{at: at, id: id.UUID()}
+	}
 	switch r.req.Scope.Kind {
 	case sessionmetric.ScopeUser:
-		ids, err = r.s.q.SessionsOfUser(ctx, tx, r.req.Scope.ID)
+		rows, err := r.s.q.SessionsOfUser(ctx, tx, sqlgen.SessionsOfUserParams{
+			UserID: r.req.Scope.ID, BeforeAt: timestamp(from.at), BeforeID: from.id, Since: timestamp(r.req.From), PageSize: int32(size),
+		})
+		for _, row := range rows {
+			add(row.ID, row.CreatedAt.Time)
+		}
+		return out, err
 	case sessionmetric.ScopeProject:
-		ids, err = r.s.q.SessionsOfProject(ctx, tx, entity.NewID[entity.ProjectKind](r.req.Scope.ID))
+		rows, err := r.s.q.SessionsOfProject(ctx, tx, sqlgen.SessionsOfProjectParams{
+			ProjectID: entity.NewID[entity.ProjectKind](r.req.Scope.ID), BeforeAt: timestamp(from.at), BeforeID: from.id, Since: timestamp(r.req.From), PageSize: int32(size),
+		})
+		for _, row := range rows {
+			add(row.ID, row.CreatedAt.Time)
+		}
+		return out, err
 	case sessionmetric.ScopeDomain:
-		ids, err = r.s.q.SessionsOfDomain(ctx, tx, r.req.Scope.ID)
+		rows, err := r.s.q.SessionsOfDomain(ctx, tx, sqlgen.SessionsOfDomainParams{
+			DomainID: r.req.Scope.ID, BeforeAt: timestamp(from.at), BeforeID: from.id, Since: timestamp(r.req.From), PageSize: int32(size),
+		})
+		for _, row := range rows {
+			add(row.ID, row.CreatedAt.Time)
+		}
+		return out, err
 	case sessionmetric.ScopeSession, sessionmetric.ScopeDeployment, sessionmetric.ScopeAgent,
 		sessionmetric.ScopeResourceGroup, sessionmetric.ScopeGlobal:
-	}
-	if err != nil {
-		return nil, translate(err)
-	}
-	out := make([]entity.RuntimeID, len(ids))
-	for i, id := range ids {
-		out[i] = id.Runtime()
 	}
 	return out, nil
 }
@@ -340,6 +407,8 @@ func (r sourceRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) ([]s
 	}
 	return []sqlgen.GetSourceRow{got}, nil
 }
+
+func timestamp(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
 
 func translate(err error) error {
 	return db.TranslateError(err, entity.SessionKind{}.Type(), errcode.Read)

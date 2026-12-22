@@ -18,13 +18,17 @@ import (
 
 // The defaults of Options.
 const (
-	DefaultMaxSessions      = 200
-	DefaultMaxQueryBytes    = 8 << 10
-	DefaultMaxTimeRange     = 90 * 24 * time.Hour
-	DefaultMaxLookback      = 31 * 24 * time.Hour
-	DefaultMaxResponseBytes = 8 << 20
-	DefaultMaxConcurrent    = 5
-	DefaultTimeout          = 30 * time.Second
+	DefaultMaxSessions = 200
+	// DefaultMaxScannedSessions bounds the decisions of one query.
+	DefaultMaxScannedSessions = 10000
+	// DefaultMaxRewrittenBytes is the default of -search.maxQueryLen of VictoriaMetrics.
+	DefaultMaxRewrittenBytes = 16 << 10
+	DefaultMaxQueryBytes     = 8 << 10
+	DefaultMaxTimeRange      = 90 * 24 * time.Hour
+	DefaultMaxLookback       = 31 * 24 * time.Hour
+	DefaultMaxResponseBytes  = 8 << 20
+	DefaultMaxConcurrent     = 5
+	DefaultTimeout           = 30 * time.Second
 )
 
 // Store is what the service asks the database. The store of the session metrics implements it.
@@ -59,6 +63,12 @@ type Deps struct {
 type Options struct {
 	// MaxSessions is the most session ids a query of some of the sessions of a scope holds.
 	MaxSessions int
+	// MaxScannedSessions is the most sessions of a scope decided one by one for a user that
+	// reads only some of them.
+	MaxScannedSessions int
+	// MaxRewrittenBytes is the longest query sent to the metric store, with the conditions of the
+	// server. The metric store has to take a query of this length.
+	MaxRewrittenBytes int
 	// MaxQueryBytes is the longest query of a request.
 	MaxQueryBytes int
 	// MaxTimeRange is the longest time range of a range query.
@@ -78,6 +88,12 @@ type Options struct {
 func (o Options) completed() Options {
 	if o.MaxSessions <= 0 {
 		o.MaxSessions = DefaultMaxSessions
+	}
+	if o.MaxScannedSessions <= 0 {
+		o.MaxScannedSessions = DefaultMaxScannedSessions
+	}
+	if o.MaxRewrittenBytes <= 0 {
+		o.MaxRewrittenBytes = DefaultMaxRewrittenBytes
 	}
 	if o.MaxQueryBytes <= 0 {
 		o.MaxQueryBytes = DefaultMaxQueryBytes
@@ -153,7 +169,19 @@ func (s *Service) query(ctx context.Context, scope sessionmetric.Scope, in sessi
 		return none, sessionmetric.Busy()
 	}
 	defer s.running.leave(user.ID)
-	grant, err := s.store.Authorize(ctx, sessionmetric.Request{Scope: scope, DataSource: in.DataSource})
+	at := s.options.Clock.Now()
+	if in.Time != nil {
+		at = *in.Time
+	}
+	span := period{start: at, end: at}
+	if r := in.Range; r != nil {
+		span = period{start: r.Start, end: r.End}
+	}
+	read := q.window(span)
+	grant, err := s.store.Authorize(ctx, sessionmetric.Request{
+		Scope: scope, DataSource: in.DataSource, From: read.start, To: read.end,
+		MaxSessions: s.options.MaxSessions, MaxScanned: s.options.MaxScannedSessions,
+	})
 	if err != nil {
 		return none, err
 	}
@@ -162,17 +190,13 @@ func (s *Service) query(ctx context.Context, scope sessionmetric.Scope, in sessi
 			"you read only some sessions of the scope and they are over %d: query a smaller scope", s.options.MaxSessions))
 	}
 	conditions := sessionmetric.Conditions(scope, grant)
-	expr, err := q.restrict(conditions, grant)
+	expr, err := q.restrict(conditions, s.options.MaxRewrittenBytes)
 	if err != nil {
 		return none, err
 	}
 	conn, err := s.store.Source(ctx, grant.DataSource)
 	if err != nil {
 		return none, err
-	}
-	at := s.options.Clock.Now()
-	if in.Time != nil {
-		at = *in.Time
 	}
 	return s.send(ctx, conn, metric.Query{
 		Expr: expr, Conditions: conditions, At: at, Range: in.Range,

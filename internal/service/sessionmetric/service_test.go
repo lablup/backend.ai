@@ -20,9 +20,13 @@ import (
 	sessionmetricservice "github.com/lablup/backend.ai/internal/service/sessionmetric"
 )
 
-type fakeStore struct{ grant sessionmetric.Grant }
+type fakeStore struct {
+	grant    sessionmetric.Grant
+	requests []sessionmetric.Request
+}
 
-func (s *fakeStore) Authorize(context.Context, sessionmetric.Request) (sessionmetric.Grant, error) {
+func (s *fakeStore) Authorize(_ context.Context, req sessionmetric.Request) (sessionmetric.Grant, error) {
+	s.requests = append(s.requests, req)
 	return s.grant, nil
 }
 
@@ -143,8 +147,19 @@ func TestPartialGrantReadsTheSessionIDs(t *testing.T) {
 			t.Errorf("query = %+v", q)
 		}
 	}
-	_, err := s.ScopedQuery(userContext(), projectScope(), sessionmetric.Input{Query: `up{backendai_session_id="other"}`})
+	// A condition of the query on the session label stays beside the list.
+	for _, own := range []string{`backendai_session_id="other"`, `backendai_session_id!="x"`, `backendai_session_id=~"a.*"`} {
+		m.queries = m.queries[:2]
+		if _, err := s.ScopedQuery(userContext(), projectScope(), sessionmetric.Input{Query: "up{" + own + "}"}); err != nil {
+			t.Fatalf("%s: %v", own, err)
+		}
+		if got := m.queries[2].Expr; !strings.Contains(got, own) || !strings.Contains(got, ids) {
+			t.Errorf("%s: query = %s", own, got)
+		}
+	}
+	_, err := s.ScopedQuery(userContext(), projectScope(), sessionmetric.Input{Query: `absent(up{backendai_session_id="` + sessionA().UUID().String() + `"})`})
 	wantKind(t, err, errcode.InvalidInput)
+	m.queries = m.queries[:2]
 
 	over := newService(t, grant, m, sessionmetricservice.Options{MaxSessions: 1})
 	_, err = over.ScopedQuery(userContext(), projectScope(), sessionmetric.Input{Query: `up`})
@@ -210,7 +225,9 @@ func TestRefusedQueries(t *testing.T) {
 		{Query: `rate(up[32d])`},
 		{Query: `max_over_time(rate(up[20d])[20d:1h])`},
 		{Query: `max_over_time(up[1d:1s])`},
-		{Query: `max_over_time(max_over_time(up[1h:1s])[1h:1s])`},
+		{Query: `max_over_time(max_over_time(up[2h:1s])[2h:1s])`},
+		{Query: `max_over_time(up[1h:1s])`, Range: rng(3*time.Hour, "1h")},
+		{Query: `max_over_time(up[8d:])`},
 		{Query: `up`, Range: rng(91*24*time.Hour, "1d")},
 		{Query: `up`, Range: rng(24*time.Hour, "1s")},
 		{Query: `up`, Range: rng(time.Hour, "0s")},
@@ -249,5 +266,75 @@ func TestTimeLimitAndConcurrency(t *testing.T) {
 	close(held.release)
 	if err := <-first; err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A node scope keeps the condition of the query on the session label beside its own; a session
+// scope takes no other session.
+func TestSessionLabelBesideTheCondition(t *testing.T) {
+	m := &fakeMetrics{}
+	s := newService(t, sessionmetric.Grant{}, m, sessionmetricservice.Options{})
+	in := sessionmetric.Input{Query: `up{backendai_session_id="x"}`}
+	if _, err := s.AdminQuery(userContext(), in); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.queries[0].Expr; got != `up{backendai_session_id!="",backendai_session_id="x"}` && got != `up{backendai_session_id="x",backendai_session_id!=""}` {
+		t.Fatalf("query = %s", got)
+	}
+	_, err := s.ScopedQuery(userContext(), sessionmetric.Scope{Kind: sessionmetric.ScopeSession, ID: uuid.MustParse(projectID)}, in)
+	wantKind(t, err, errcode.InvalidInput)
+}
+
+func TestTheRewrittenQueryHasALimit(t *testing.T) {
+	m := &fakeMetrics{}
+	s := newService(t, sessionmetric.Grant{}, m, sessionmetricservice.Options{MaxRewrittenBytes: 100})
+	if _, err := s.ScopedQuery(userContext(), projectScope(), sessionmetric.Input{Query: `up`}); err != nil {
+		t.Fatal(err)
+	}
+	for _, expr := range []string{`a + b`, `up{job="` + strings.Repeat("x", 90) + `"}`} {
+		_, err := s.ScopedQuery(userContext(), projectScope(), sessionmetric.Input{Query: expr})
+		wantKind(t, err, errcode.InvalidInput)
+	}
+	if len(m.queries) != 1 {
+		t.Fatalf("%d queries reached the store", len(m.queries))
+	}
+}
+
+// The store is asked for the sessions of the times the query reads.
+func TestTheTimeTheQueryReads(t *testing.T) {
+	at := time.Date(2026, 6, 10, 0, 0, 0, 0, time.UTC)
+	start := at.Add(-time.Hour)
+	const day = 24 * time.Hour
+	tests := []struct {
+		expr     string
+		ranged   bool
+		from, to time.Time
+	}{
+		{`up`, false, at.Add(-5 * time.Minute), at},
+		{`rate(up[1h] offset 1d)`, false, at.Add(-day - time.Hour), at.Add(-day)},
+		{`up offset -1h`, false, at.Add(time.Hour - 5*time.Minute), at.Add(time.Hour)},
+		{`up @ 1000`, false, time.Unix(1000, 0).Add(-5 * time.Minute), time.Unix(1000, 0)},
+		{`max_over_time(rate(up[10m])[1h:] offset 1h)`, false, at.Add(-2*time.Hour - 10*time.Minute), at.Add(-time.Hour)},
+		{`up + a offset 2d`, false, at.Add(-2*day - 5*time.Minute), at},
+		{`up`, true, start.Add(-5 * time.Minute), at},
+		{`up @ start()`, true, start.Add(-5 * time.Minute), start},
+		{`vector(1)`, true, start, at},
+	}
+	for _, tt := range tests {
+		store := &fakeStore{}
+		s, err := sessionmetricservice.New(sessionmetricservice.Deps{Store: store, Metrics: &fakeMetrics{}}, sessionmetricservice.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		in := sessionmetric.Input{Query: tt.expr, Time: &at}
+		if tt.ranged {
+			in = sessionmetric.Input{Query: tt.expr, Range: &metric.TimeRange{Start: start, End: at, Step: "1m"}}
+		}
+		if _, err := s.ScopedQuery(userContext(), projectScope(), in); err != nil {
+			t.Fatalf("%s: %v", tt.expr, err)
+		}
+		if got := store.requests[0]; !got.From.Equal(tt.from) || !got.To.Equal(tt.to) {
+			t.Errorf("%s: read %s to %s, want %s to %s", tt.expr, got.From, got.To, tt.from, tt.to)
+		}
 	}
 }
