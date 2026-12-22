@@ -30,7 +30,7 @@ func (s *Store) GlobalSearch(ctx context.Context, in artifactregistry.SearchInpu
 func (s *Store) filterCond(f artifactregistry.Filter) search.Cond {
 	var cs []search.Cond
 	if f.EntityID != nil {
-		cs = append(cs, uuidCond(schema.ArtifactRegistriesID, *f.EntityID, entity.NewID[entity.ArtifactRegistryKind]))
+		cs = append(cs, uuidCond(schema.ArtifactRegistriesID, *f.EntityID, false, entity.NewID[entity.ArtifactRegistryKind]))
 	}
 	if f.Name != nil {
 		cs = append(cs, search.Match(schema.ArtifactRegistriesName, *f.Name))
@@ -48,7 +48,7 @@ func (s *Store) filterCond(f artifactregistry.Filter) search.Cond {
 		))
 	}
 	if f.CredentialID != nil {
-		cs = append(cs, uuidCond(schema.ArtifactRegistriesCredentialID, *f.CredentialID, entity.NewID[entity.CredentialKind]))
+		cs = append(cs, uuidCond(schema.ArtifactRegistriesCredentialID, *f.CredentialID, true, entity.NewID[entity.CredentialKind]))
 	}
 	if f.CreatedAt != nil {
 		cs = append(cs, search.Time(schema.ArtifactRegistriesCreatedAt, *f.CreatedAt))
@@ -95,20 +95,21 @@ func (s *Store) filterConds(fs []artifactregistry.Filter) []search.Cond {
 	return out
 }
 
-// uuidCond turns a UUID filter on the typed id column col into a condition.
-func uuidCond[T search.TypedID](col schema.Col[T], f query.UUIDFilter, conv func(uuid.UUID) T) search.Cond {
+// uuidCond turns a UUID filter on the typed id column col into a condition. The not operators
+// of a column that may be NULL match its NULL rows too.
+func uuidCond[T search.TypedID](col schema.Col[T], f query.UUIDFilter, nullable bool, conv func(uuid.UUID) T) search.Cond {
 	var cs []search.Cond
 	if f.Equals != nil {
 		cs = append(cs, search.Eq(col, conv(*f.Equals)))
 	}
 	if f.NotEquals != nil {
-		cs = append(cs, search.Not(search.Eq(col, conv(*f.NotEquals))))
+		cs = append(cs, negate(col, search.Eq(col, conv(*f.NotEquals)), nullable))
 	}
 	if f.In != nil {
 		cs = append(cs, search.Or(uuidConds(col, f.In, conv)...))
 	}
 	if f.NotIn != nil {
-		cs = append(cs, search.Not(search.Or(uuidConds(col, f.NotIn, conv)...)))
+		cs = append(cs, negate(col, search.Or(uuidConds(col, f.NotIn, conv)...), nullable))
 	}
 	return search.And(cs...)
 }
@@ -119,6 +120,14 @@ func uuidConds[T search.TypedID](col schema.Col[T], ids []uuid.UUID, conv func(u
 		out[i] = search.Eq(col, conv(id))
 	}
 	return out
+}
+
+// negate is the not of c on col: a column that may be NULL matches its NULL rows too.
+func negate[T any](col schema.Col[T], c search.Cond, nullable bool) search.Cond {
+	if nullable {
+		return search.NotOrNull(col, c)
+	}
+	return search.Not(c)
 }
 
 // GlobalAggregate computes the registries of the whole table in total and for each group (a

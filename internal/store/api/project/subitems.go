@@ -135,7 +135,7 @@ func deploymentCond(f deployment.Filter) search.Cond {
 		cs = append(cs, search.Int(schema.DeploymentsReplicaCount, *f.ReplicaCount))
 	}
 	if f.DesiredReplicaCount != nil {
-		cs = append(cs, search.Int(schema.DeploymentsDesiredReplicaCount, *f.DesiredReplicaCount))
+		cs = append(cs, search.IntNullable(schema.DeploymentsDesiredReplicaCount, *f.DesiredReplicaCount))
 	}
 	if f.CreatedAt != nil {
 		cs = append(cs, search.Time(schema.DeploymentsCreatedAt, *f.CreatedAt))

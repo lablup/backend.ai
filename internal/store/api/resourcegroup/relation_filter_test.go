@@ -479,3 +479,24 @@ func TestSearchUsableIgnoresTheSessionsAndDeploymentsTheUserMayNotRead(t *testin
 		}
 	}
 }
+
+func TestFilterNegationOfADesiredReplicaCountKeepsTheNullRows(t *testing.T) {
+	two := int64(2)
+	for name, c := range map[string]struct {
+		filter query.IntFilter
+		null   bool
+	}{
+		"equals":     {query.IntFilter{Equals: &two}, false},
+		"not equals": {query.IntFilter{NotEquals: &two}, true},
+	} {
+		sql, err := relationSQL(t, resourcegroup.Filter{Deployments: &query.Relation[resourcegroup.DeploymentFilter]{
+			Some: &resourcegroup.DeploymentFilter{DesiredReplicaCount: &c.filter},
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(sql, `"desired_replica_count" IS NULL OR NOT`); got != c.null {
+			t.Errorf("%s: matches NULL = %v, want %v: %s", name, got, c.null, sql)
+		}
+	}
+}

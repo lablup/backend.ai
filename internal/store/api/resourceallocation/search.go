@@ -205,7 +205,7 @@ func (s *Store) cond(ctx context.Context, tx pgx.Tx, f resourceallocation.Filter
 		cs = append(cs, search.Numeric(schema.ResourceAllocationsRequested, *f.Requested))
 	}
 	if f.Used != nil {
-		cs = append(cs, search.Numeric(schema.ResourceAllocationsUsed, *f.Used))
+		cs = append(cs, search.NumericNullable(schema.ResourceAllocationsUsed, *f.Used))
 	}
 	if f.FreedAt != nil {
 		cs = append(cs, search.TimeNullable(schema.ResourceAllocationsFreedAt, *f.FreedAt))

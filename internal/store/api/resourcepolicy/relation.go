@@ -254,10 +254,10 @@ func userCond(f resourcepolicy.UserFilter) search.Cond {
 		cs = append(cs, search.Eq(schema.UsersEmailVerified, *f.EmailVerified))
 	}
 	if f.ContainerUID != nil {
-		cs = append(cs, intCond(schema.UsersContainerUid, *f.ContainerUID))
+		cs = append(cs, search.IntNullable(schema.UsersContainerUid, *f.ContainerUID))
 	}
 	if f.ContainerMainGid != nil {
-		cs = append(cs, intCond(schema.UsersContainerMainGid, *f.ContainerMainGid))
+		cs = append(cs, search.IntNullable(schema.UsersContainerMainGid, *f.ContainerMainGid))
 	}
 	if f.TotpActivated != nil {
 		cs = append(cs, search.Eq(schema.UsersTotpActivated, *f.TotpActivated))
@@ -304,7 +304,7 @@ func projectCond(f resourcepolicy.ProjectFilter) search.Cond {
 func domainCond(f resourcepolicy.DomainFilter) search.Cond {
 	var cs []search.Cond
 	cs = append(cs, stringCond(schema.DomainsName, f.Name, false)...)
-	cs = append(cs, stringCond(schema.DomainsDescription, f.Description, false)...)
+	cs = append(cs, stringCond(schema.DomainsDescription, f.Description, true)...)
 	cs = append(cs, relUUIDConds(schema.DomainsID, f.EntityID, false)...)
 	if f.State != nil {
 		cs = append(cs, relEnumCond(schema.DomainsState, f.State, false))

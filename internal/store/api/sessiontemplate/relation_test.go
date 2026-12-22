@@ -64,3 +64,30 @@ func TestSearchByTheLabelsOfTheTemplate(t *testing.T) {
 	none := sessiontemplate.Filter{Labels: &query.EntityLabelRelationFilter{Exists: ptr(false)}}
 	require.Equal(t, []string{prefix + "plain"}, e.names(t, prefix, none))
 }
+
+func TestSearchNegationsKeepTheTemplatesWithoutAProject(t *testing.T) {
+	e := newEnv(t)
+	e.addSlot(t, "cpu")
+	prefix := "project-" + uuid.Must(uuid.NewV7()).String() + "-"
+	set, err := e.store.Create(e.admin, input(prefix+"set"))
+	require.NoError(t, err)
+	_, err = e.store.Create(e.admin, input(prefix+"none"))
+	require.NoError(t, err)
+
+	// The project is not created: the foreign keys are off.
+	project := uuid.Must(uuid.NewV7())
+	ctx := t.Context()
+	tx, err := e.pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(ctx) }()
+	_, err = tx.Exec(ctx, `SET LOCAL session_replication_role = replica`)
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, `UPDATE session_templates SET project_id = $2 WHERE id = $1`, set.ID.UUID(), project)
+	require.NoError(t, err)
+	require.NoError(t, tx.Commit(ctx))
+
+	by := func(f query.UUIDFilter) []string { return e.names(t, prefix, sessiontemplate.Filter{ProjectID: &f}) }
+	require.Equal(t, []string{prefix + "set"}, by(query.UUIDFilter{Equals: &project}))
+	require.Equal(t, []string{prefix + "none"}, by(query.UUIDFilter{NotEquals: &project}))
+	require.Equal(t, []string{prefix + "none"}, by(query.UUIDFilter{NotIn: []uuid.UUID{project}}))
+}

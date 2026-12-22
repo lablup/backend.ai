@@ -56,7 +56,7 @@ func hasState(f sessiontemplate.Filter) bool {
 func filterCond(f sessiontemplate.Filter) search.Cond {
 	var cs []search.Cond
 	if f.EntityID != nil {
-		cs = append(cs, uuidCond(schema.SessionTemplatesID, *f.EntityID))
+		cs = append(cs, uuidCond(schema.SessionTemplatesID, *f.EntityID, false))
 	}
 	if f.Name != nil {
 		cs = append(cs, search.Match(schema.SessionTemplatesName, *f.Name))
@@ -65,10 +65,10 @@ func filterCond(f sessiontemplate.Filter) search.Cond {
 		cs = append(cs, search.Match(schema.SessionTemplatesSessionType, *f.SessionType))
 	}
 	if f.ProjectID != nil {
-		cs = append(cs, uuidCond(schema.SessionTemplatesProjectID, *f.ProjectID))
+		cs = append(cs, uuidCond(schema.SessionTemplatesProjectID, *f.ProjectID, true))
 	}
 	if f.UserID != nil {
-		cs = append(cs, uuidCond(schema.SessionTemplatesUserID, *f.UserID))
+		cs = append(cs, uuidCond(schema.SessionTemplatesUserID, *f.UserID, false))
 	}
 	if f.State != nil {
 		cs = append(cs, stateCond(*f.State))
@@ -177,20 +177,21 @@ func stateConds(vs []lifecycle.State) []search.Cond {
 	return out
 }
 
-// uuidCond turns a UUID filter on the id column col into a condition.
-func uuidCond[K entity.Kind](col schema.Col[entity.ID[K]], f query.UUIDFilter) search.Cond {
+// uuidCond turns a UUID filter on the id column col into a condition. The not operators of a
+// column that may be NULL match its NULL rows too.
+func uuidCond[K entity.Kind](col schema.Col[entity.ID[K]], f query.UUIDFilter, nullable bool) search.Cond {
 	var cs []search.Cond
 	if f.Equals != nil {
 		cs = append(cs, search.Eq(col, entity.NewID[K](*f.Equals)))
 	}
 	if f.NotEquals != nil {
-		cs = append(cs, search.Not(search.Eq(col, entity.NewID[K](*f.NotEquals))))
+		cs = append(cs, negate(col, search.Eq(col, entity.NewID[K](*f.NotEquals)), nullable))
 	}
 	if f.In != nil {
 		cs = append(cs, search.Or(uuidConds(col, f.In)...))
 	}
 	if f.NotIn != nil {
-		cs = append(cs, search.Not(search.Or(uuidConds(col, f.NotIn)...)))
+		cs = append(cs, negate(col, search.Or(uuidConds(col, f.NotIn)...), nullable))
 	}
 	return search.And(cs...)
 }
@@ -251,4 +252,12 @@ func (r scopedRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted) (qu
 		}
 	}
 	return res, nil
+}
+
+// negate is the not of c on col: a column that may be NULL matches its NULL rows too.
+func negate[T any](col schema.Col[T], c search.Cond, nullable bool) search.Cond {
+	if nullable {
+		return search.NotOrNull(col, c)
+	}
+	return search.Not(c)
 }

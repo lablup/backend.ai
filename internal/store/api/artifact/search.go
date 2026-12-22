@@ -40,7 +40,7 @@ func (s *Store) withDefaultState(f artifact.Filter) search.Cond {
 func (s *Store) filterCond(f artifact.Filter) search.Cond {
 	var cs []search.Cond
 	if f.EntityID != nil {
-		cs = append(cs, uuidCond(schema.ArtifactsID, *f.EntityID, entity.NewID[entity.ArtifactKind]))
+		cs = append(cs, uuidCond(schema.ArtifactsID, *f.EntityID, false, entity.NewID[entity.ArtifactKind]))
 	}
 	if f.Type != nil {
 		cs = append(cs, enumCond(schema.ArtifactsType, f.Type, false))
@@ -49,7 +49,7 @@ func (s *Store) filterCond(f artifact.Filter) search.Cond {
 		cs = append(cs, search.Match(schema.ArtifactsName, *f.Name))
 	}
 	if f.RegistryID != nil {
-		cs = append(cs, uuidCond(schema.ArtifactsRegistryID, *f.RegistryID, entity.NewID[entity.ArtifactRegistryKind]))
+		cs = append(cs, uuidCond(schema.ArtifactsRegistryID, *f.RegistryID, false, entity.NewID[entity.ArtifactRegistryKind]))
 	}
 	if f.SourceRegistryType != nil {
 		cs = append(cs, search.MatchNullable(schema.ArtifactsSourceRegistryType, *f.SourceRegistryType))
@@ -98,20 +98,21 @@ func (s *Store) filterConds(fs []artifact.Filter) []search.Cond {
 	return out
 }
 
-// uuidCond turns a UUID filter on the typed id column col into a condition.
-func uuidCond[T search.TypedID](col schema.Col[T], f query.UUIDFilter, conv func(uuid.UUID) T) search.Cond {
+// uuidCond turns a UUID filter on the typed id column col into a condition. The not operators
+// of a column that may be NULL match its NULL rows too.
+func uuidCond[T search.TypedID](col schema.Col[T], f query.UUIDFilter, nullable bool, conv func(uuid.UUID) T) search.Cond {
 	var cs []search.Cond
 	if f.Equals != nil {
 		cs = append(cs, search.Eq(col, conv(*f.Equals)))
 	}
 	if f.NotEquals != nil {
-		cs = append(cs, search.Not(search.Eq(col, conv(*f.NotEquals))))
+		cs = append(cs, negate(col, search.Eq(col, conv(*f.NotEquals)), nullable))
 	}
 	if f.In != nil {
 		cs = append(cs, search.Or(uuidConds(col, f.In, conv)...))
 	}
 	if f.NotIn != nil {
-		cs = append(cs, search.Not(search.Or(uuidConds(col, f.NotIn, conv)...)))
+		cs = append(cs, negate(col, search.Or(uuidConds(col, f.NotIn, conv)...), nullable))
 	}
 	return search.And(cs...)
 }
@@ -131,13 +132,13 @@ func enumCond[T ~string](col schema.Col[string], f *query.EnumFilter[T], nullabl
 		cs = append(cs, search.Eq(col, string(*f.Equals)))
 	}
 	if f.NotEquals != nil {
-		cs = append(cs, notEnum(col, search.Eq(col, string(*f.NotEquals)), nullable))
+		cs = append(cs, negate(col, search.Eq(col, string(*f.NotEquals)), nullable))
 	}
 	if f.In != nil {
 		cs = append(cs, enumAnyOf(col, f.In))
 	}
 	if f.NotIn != nil {
-		cs = append(cs, notEnum(col, enumAnyOf(col, f.NotIn), nullable))
+		cs = append(cs, negate(col, enumAnyOf(col, f.NotIn), nullable))
 	}
 	if len(cs) == 0 {
 		return search.Or()
@@ -153,9 +154,10 @@ func enumAnyOf[T ~string](col schema.Col[string], vs []T) search.Cond {
 	return search.Or(cs...)
 }
 
-func notEnum(col schema.Col[string], c search.Cond, nullable bool) search.Cond {
+// negate is the not of c on col: a column that may be NULL matches its NULL rows too.
+func negate[T any](col schema.Col[T], c search.Cond, nullable bool) search.Cond {
 	if nullable {
-		return search.Or(search.IsNull(col), search.Not(c))
+		return search.NotOrNull(col, c)
 	}
 	return search.Not(c)
 }

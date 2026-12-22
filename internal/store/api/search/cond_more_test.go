@@ -287,3 +287,69 @@ func TestTimeNullableSQL(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestIntNullableSQL(t *testing.T) {
+	one, two := int64(1), int64(2)
+	const notEq = `("search_items"."rank" IS NULL OR NOT (("search_items"."rank" = $1::bigint)))`
+	cases := []struct {
+		name   string
+		filter query.IntFilter
+		want   string
+	}{
+		{"equals", query.IntFilter{Equals: &one}, `("search_items"."rank" = $1::bigint)`},
+		{"in", query.IntFilter{In: []int64{1}}, `("search_items"."rank" = ANY($1::bigint[]))`},
+		{"greater than", query.IntFilter{GreaterThan: &one}, `("search_items"."rank" > $1::bigint)`},
+		{"greater than or equal", query.IntFilter{GreaterThanOrEqual: &one}, `("search_items"."rank" >= $1::bigint)`},
+		{"less than", query.IntFilter{LessThan: &one}, `("search_items"."rank" < $1::bigint)`},
+		{"less than or equal", query.IntFilter{LessThanOrEqual: &one}, `("search_items"."rank" <= $1::bigint)`},
+		{"not equals", query.IntFilter{NotEquals: &one}, notEq},
+		{"not in", query.IntFilter{NotIn: []int64{1}},
+			`("search_items"."rank" IS NULL OR NOT (("search_items"."rank" = ANY($1::bigint[]))))`},
+		{"not equals and not in with equals", query.IntFilter{Equals: &two, NotEquals: &one, NotIn: []int64{1}},
+			`(("search_items"."rank" = $1::bigint) AND ("search_items"."rank" IS NULL OR NOT (("search_items"."rank" = $2::bigint))) AND ("search_items"."rank" IS NULL OR NOT (("search_items"."rank" = ANY($3::bigint[])))))`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if sql, _ := whereSQL(t, search.IntNullable(colRank, c.filter)); sql != c.want {
+				t.Errorf("sql = %s\nwant %s", sql, c.want)
+			}
+		})
+	}
+	_, err := newSpec(t).Statement(search.Query{Columns: itemColumns(), Where: search.IntNullable(colRank, query.IntFilter{})})
+	if !errors.Is(err, errcode.InvalidInput) {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestNumericNullableSQL(t *testing.T) {
+	one, two := query.Decimal("1"), query.Decimal("2")
+	cases := []struct {
+		name   string
+		filter query.DecimalFilter
+		want   string
+	}{
+		{"equals", query.DecimalFilter{Equals: &one}, `("search_items"."price" = $1::text::numeric)`},
+		{"greater than", query.DecimalFilter{GreaterThan: &one}, `("search_items"."price" > $1::text::numeric)`},
+		{"greater than or equal", query.DecimalFilter{GreaterThanOrEqual: &one}, `("search_items"."price" >= $1::text::numeric)`},
+		{"less than", query.DecimalFilter{LessThan: &one}, `("search_items"."price" < $1::text::numeric)`},
+		{"less than or equal", query.DecimalFilter{LessThanOrEqual: &one}, `("search_items"."price" <= $1::text::numeric)`},
+		{"not equals", query.DecimalFilter{NotEquals: &one},
+			`("search_items"."price" IS NULL OR NOT (("search_items"."price" = $1::text::numeric)))`},
+		{"not equals with less than", query.DecimalFilter{NotEquals: &one, LessThan: &two},
+			`(("search_items"."price" < $1::text::numeric) AND ("search_items"."price" IS NULL OR NOT (("search_items"."price" = $2::text::numeric))))`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if sql, _ := whereSQL(t, search.NumericNullable(colPrice, c.filter)); sql != c.want {
+				t.Errorf("sql = %s\nwant %s", sql, c.want)
+			}
+		})
+	}
+	bad := query.Decimal("x")
+	for _, f := range []query.DecimalFilter{{}, {NotEquals: &bad}} {
+		_, err := newSpec(t).Statement(search.Query{Columns: itemColumns(), Where: search.NumericNullable(colPrice, f)})
+		if !errors.Is(err, errcode.InvalidInput) {
+			t.Errorf("err = %v", err)
+		}
+	}
+}

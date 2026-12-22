@@ -91,3 +91,71 @@ func TestSearchFiltersOnTheSettingsOfTheRegistryOfAnArtifact(t *testing.T) {
 	}}
 	wantArtifacts(t, "api_version", e.search(t, artifact.Filter{Registry: settings}), ids[1])
 }
+
+func TestRelationNegationsKeepTheRowsWithoutAValue(t *testing.T) {
+	e := newEnv(t)
+	set, none := e.seed(t, "null-set"), e.seed(t, "null-none")
+	e.addRevision(t, set, "scanned")
+	e.addRevision(t, none, "scanned")
+	namespace, folder, credential := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	ctx := t.Context()
+	tx, err := e.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	// The namespace, the folder and the credential are not created: the foreign keys are off.
+	for _, st := range []struct {
+		sql  string
+		args []any
+	}{
+		{`SET LOCAL session_replication_role = replica`, nil},
+		{`UPDATE artifact_revisions SET desired_state = 'scanned', remote_state = 'scanned', size_bytes = 10,
+			storage_namespace_id = $2, target_vfolder_id = $3 WHERE artifact_id = $1`, []any{set.UUID(), namespace, folder}},
+		{`UPDATE artifact_registries SET credential_id = $2 WHERE name = $1`, []any{"null-set", credential}},
+	} {
+		if _, err := tx.Exec(ctx, st.sql, st.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	ten := int64(10)
+	state := "scanned"
+	revision := func(f artifact.RevisionFilter) artifact.Filter {
+		return artifact.Filter{Revisions: &query.Relation[artifact.RevisionFilter]{Some: &f}}
+	}
+	registry := func(f artifact.RegistryFilter) artifact.Filter {
+		return artifact.Filter{Registry: &query.Relation[artifact.RegistryFilter]{Some: &f}}
+	}
+	for name, c := range map[string]struct{ positive, negative artifact.Filter }{
+		"desired state": {
+			revision(artifact.RevisionFilter{DesiredState: &query.EnumFilter[string]{Equals: &state}}),
+			revision(artifact.RevisionFilter{DesiredState: &query.EnumFilter[string]{NotEquals: &state}}),
+		},
+		"remote state": {
+			revision(artifact.RevisionFilter{RemoteState: &query.EnumFilter[string]{Equals: &state}}),
+			revision(artifact.RevisionFilter{RemoteState: &query.EnumFilter[string]{NotEquals: &state}}),
+		},
+		"size": {
+			revision(artifact.RevisionFilter{SizeBytes: &query.IntFilter{Equals: &ten}}),
+			revision(artifact.RevisionFilter{SizeBytes: &query.IntFilter{NotEquals: &ten}}),
+		},
+		"storage namespace": {
+			revision(artifact.RevisionFilter{StorageNamespaceID: &query.UUIDFilter{Equals: &namespace}}),
+			revision(artifact.RevisionFilter{StorageNamespaceID: &query.UUIDFilter{NotEquals: &namespace}}),
+		},
+		"target vfolder": {
+			revision(artifact.RevisionFilter{TargetVFolderID: &query.UUIDFilter{Equals: &folder}}),
+			revision(artifact.RevisionFilter{TargetVFolderID: &query.UUIDFilter{NotEquals: &folder}}),
+		},
+		"registry credential": {
+			registry(artifact.RegistryFilter{CredentialID: &query.UUIDFilter{Equals: &credential}}),
+			registry(artifact.RegistryFilter{CredentialID: &query.UUIDFilter{NotEquals: &credential}}),
+		},
+	} {
+		wantArtifacts(t, name+" positive", e.search(t, c.positive), set)
+		wantArtifacts(t, name+" negative", e.search(t, c.negative), none)
+	}
+}

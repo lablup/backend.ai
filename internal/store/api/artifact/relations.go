@@ -33,7 +33,7 @@ func revisionRelation() search.Relation[artifact.RevisionFilter] {
 func (s *Store) registryCond(f artifact.RegistryFilter) search.Cond {
 	var cs []search.Cond
 	if f.EntityID != nil {
-		cs = append(cs, uuidCond(schema.ArtifactRegistriesID, *f.EntityID, entity.NewID[entity.ArtifactRegistryKind]))
+		cs = append(cs, uuidCond(schema.ArtifactRegistriesID, *f.EntityID, false, entity.NewID[entity.ArtifactRegistryKind]))
 	}
 	if f.Name != nil {
 		cs = append(cs, search.Match(schema.ArtifactRegistriesName, *f.Name))
@@ -51,7 +51,7 @@ func (s *Store) registryCond(f artifact.RegistryFilter) search.Cond {
 		))
 	}
 	if f.CredentialID != nil {
-		cs = append(cs, uuidCond(schema.ArtifactRegistriesCredentialID, *f.CredentialID, entity.NewID[entity.CredentialKind]))
+		cs = append(cs, uuidCond(schema.ArtifactRegistriesCredentialID, *f.CredentialID, true, entity.NewID[entity.CredentialKind]))
 	}
 	if f.CreatedAt != nil {
 		cs = append(cs, search.Time(schema.ArtifactRegistriesCreatedAt, *f.CreatedAt))
@@ -82,28 +82,28 @@ func revisionCond(f artifact.RevisionFilter) search.Cond {
 		cs = append(cs, plainUUIDCond(schema.ArtifactRevisionsID, *f.FieldID))
 	}
 	if f.ArtifactID != nil {
-		cs = append(cs, uuidCond(schema.ArtifactRevisionsArtifactID, *f.ArtifactID, entity.NewID[entity.ArtifactKind]))
+		cs = append(cs, uuidCond(schema.ArtifactRevisionsArtifactID, *f.ArtifactID, false, entity.NewID[entity.ArtifactKind]))
 	}
 	if f.Version != nil {
 		cs = append(cs, search.Match(schema.ArtifactRevisionsVersion, *f.Version))
 	}
 	if f.SizeBytes != nil {
-		cs = append(cs, search.Int(schema.ArtifactRevisionsSizeBytes, *f.SizeBytes))
+		cs = append(cs, search.IntNullable(schema.ArtifactRevisionsSizeBytes, *f.SizeBytes))
 	}
 	if f.DesiredState != nil {
-		cs = append(cs, enumCond(schema.ArtifactRevisionsDesiredState, f.DesiredState, false))
+		cs = append(cs, enumCond(schema.ArtifactRevisionsDesiredState, f.DesiredState, true))
 	}
 	if f.State != nil {
 		cs = append(cs, enumCond(schema.ArtifactRevisionsState, f.State, false))
 	}
 	if f.RemoteState != nil {
-		cs = append(cs, enumCond(schema.ArtifactRevisionsRemoteState, f.RemoteState, false))
+		cs = append(cs, enumCond(schema.ArtifactRevisionsRemoteState, f.RemoteState, true))
 	}
 	if f.StorageNamespaceID != nil {
-		cs = append(cs, uuidCond(schema.ArtifactRevisionsStorageNamespaceID, *f.StorageNamespaceID, entity.NewID[entity.StorageNamespaceKind]))
+		cs = append(cs, uuidCond(schema.ArtifactRevisionsStorageNamespaceID, *f.StorageNamespaceID, true, entity.NewID[entity.StorageNamespaceKind]))
 	}
 	if f.TargetVFolderID != nil {
-		cs = append(cs, uuidCond(schema.ArtifactRevisionsTargetVfolderID, *f.TargetVFolderID, entity.NewID[entity.VFolderKind]))
+		cs = append(cs, uuidCond(schema.ArtifactRevisionsTargetVfolderID, *f.TargetVFolderID, true, entity.NewID[entity.VFolderKind]))
 	}
 	if f.CreatedAt != nil {
 		cs = append(cs, search.Time(schema.ArtifactRevisionsCreatedAt, *f.CreatedAt))

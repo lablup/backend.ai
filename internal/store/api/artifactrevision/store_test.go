@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/artifactrevision"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	artifactrevisionstore "github.com/lablup/backend.ai/internal/store/api/artifactrevision"
@@ -437,5 +438,79 @@ func TestImportWithAnUnreadableCredentialIsForbidden(t *testing.T) {
 	owned[cred.Runtime()] = rbac.PermissionRead
 	if _, err := e.store.Import(e.user, id, artifactrevision.ImportInput{CredentialID: &cred}); err != nil {
 		t.Fatalf("a readable credential is taken: %v", err)
+	}
+}
+
+// setWithoutForeignKeys runs one update with the foreign keys off, for a column that names a row
+// the test does not create.
+func (e env) setWithoutForeignKeys(t *testing.T, sql string, args ...any) {
+	t.Helper()
+	ctx := t.Context()
+	tx, err := e.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SET LOCAL session_replication_role = replica`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, sql, args...); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSearchNegationsKeepTheRevisionsWithoutAValue(t *testing.T) {
+	e := newEnv(t)
+	set, none := e.seed(t, "set", "scanned"), e.seed(t, "none", "scanned")
+	namespace, folder := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	e.setWithoutForeignKeys(t, `UPDATE artifact_revisions SET desired_state = 'scanned', remote_state = 'scanned', size_bytes = 10,
+		storage_namespace_id = $2, target_vfolder_id = $3 WHERE id = $1`, set.UUID(), namespace, folder)
+	search := func(f artifactrevision.Filter) []entity.ArtifactRevisionID {
+		t.Helper()
+		res, err := e.store.GlobalSearch(e.admin, artifactrevision.SearchInput{Filter: f, Page: query.Page{Limit: new(10)}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := make([]entity.ArtifactRevisionID, len(res.Items))
+		for i, v := range res.Items {
+			out[i] = v.ID
+		}
+		return out
+	}
+	ten := int64(10)
+	desired, remote := artifactrevision.DesiredScanned, artifactrevision.RemoteScanned
+	for name, c := range map[string]struct {
+		positive, negative artifactrevision.Filter
+	}{
+		"desired state": {
+			artifactrevision.Filter{DesiredState: &query.EnumFilter[artifactrevision.DesiredState]{Equals: &desired}},
+			artifactrevision.Filter{DesiredState: &query.EnumFilter[artifactrevision.DesiredState]{NotEquals: &desired}},
+		},
+		"remote state": {
+			artifactrevision.Filter{RemoteState: &query.EnumFilter[artifactrevision.RemoteState]{In: []artifactrevision.RemoteState{remote}}},
+			artifactrevision.Filter{RemoteState: &query.EnumFilter[artifactrevision.RemoteState]{NotIn: []artifactrevision.RemoteState{remote}}},
+		},
+		"size": {
+			artifactrevision.Filter{SizeBytes: &query.IntFilter{Equals: &ten}},
+			artifactrevision.Filter{SizeBytes: &query.IntFilter{NotEquals: &ten}},
+		},
+		"storage namespace": {
+			artifactrevision.Filter{StorageNamespaceID: &query.UUIDFilter{Equals: &namespace}},
+			artifactrevision.Filter{StorageNamespaceID: &query.UUIDFilter{NotEquals: &namespace}},
+		},
+		"target vfolder": {
+			artifactrevision.Filter{TargetVFolderID: &query.UUIDFilter{In: []uuid.UUID{folder}}},
+			artifactrevision.Filter{TargetVFolderID: &query.UUIDFilter{NotIn: []uuid.UUID{folder}}},
+		},
+	} {
+		if got := search(c.positive); len(got) != 1 || got[0] != set {
+			t.Errorf("%s: positive = %v, want the revision with a value", name, got)
+		}
+		if got := search(c.negative); len(got) != 1 || got[0] != none {
+			t.Errorf("%s: negative = %v, want the revision without a value", name, got)
+		}
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -293,6 +294,14 @@ func TestSearchWithNegativeFiltersMatchesTheNullRows(t *testing.T) {
 	}
 	if got := names(deployment.Filter{TerminatedAt: &query.TimeFilter{NotEquals: &ended}}); len(got) != 1 || got[0] != "none" {
 		t.Fatalf("terminated_at not_equals = %v, want none", got)
+	}
+	count := int64(3)
+	e.insert(t, fixture{name: "counted", desiredCount: new(3)})
+	if got := names(deployment.Filter{DesiredReplicaCount: &query.IntFilter{Equals: &count}}); len(got) != 1 || got[0] != "counted" {
+		t.Fatalf("desired_replica_count equals = %v, want counted", got)
+	}
+	if got := names(deployment.Filter{DesiredReplicaCount: &query.IntFilter{NotEquals: &count}}); len(got) != 2 || slices.Contains(got, "counted") {
+		t.Fatalf("desired_replica_count not_equals = %v, want the two without a count", got)
 	}
 	// A top-level NOT negates the whole condition as SQL does: the NULL rows are not in it.
 	if got := names(deployment.Filter{Not: []deployment.Filter{{URL: &query.StringFilter{Equals: &url}}}}); len(got) != 0 {

@@ -66,7 +66,7 @@ func filterCondIn(f resourcegroup.Filter, related readableRelated) search.Cond {
 		cs = append(cs, uuidCond(schema.ResourceGroupsSchedulingProfileID, *f.SchedulingProfileID))
 	}
 	if f.SessionProfileID != nil {
-		cs = append(cs, uuidCond(schema.ResourceGroupsSessionProfileID, *f.SessionProfileID))
+		cs = append(cs, sessionUUIDCond(schema.ResourceGroupsSessionProfileID, *f.SessionProfileID, true))
 	}
 	if f.CreatedAt != nil {
 		cs = append(cs, search.Time(schema.ResourceGroupsCreatedAt, *f.CreatedAt))

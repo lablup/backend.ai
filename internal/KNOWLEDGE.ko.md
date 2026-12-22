@@ -42,6 +42,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | 부모 아래 목록과 관계 필터의 하위 조건이 받은 부모 id 필드(`RolePresetId`, `RoleId`, `VfolderId`)는 버리지 않고 join 조건과 AND 로 적용한다 | `internal/store/api/rolepreset/search.go`, `internal/store/api/role/search.go`, `internal/store/api/vfolder/search.go` |
 | role 의 `rolePreset` 필터와 resource policy 의 `users`, `projects`, `domains` 필터는 공통 relation 부품(`search.NewRelation(...).WithDefault`)으로 만든다. some, every, none 은 각각 자기 필터가 상태를 쓰지 않으면 READY row(`state = 'ready'`, `deleted_at` null)만 관련 row 로 보고(한 모드가 상태를 쓴다고 다른 모드의 제한을 빼지 않는다), exists 는 READY row 를 센다. scoped 조회에서 필터가 그 relation 을 쓸 때만 후보 id 를 모아(1000 개씩 page 로, count 없음) 부모가 아닌 관련 entity 의 READ(`Gate.Unrestricted`, `Gate.Bulk`)로 읽을 수 있는 id 를 정하고 `Link.Where` 의 `In` 으로 제한한다. 읽을 수 없는 row 는 없는 것으로 보며 필터를 거부하지 않는다. 형제 entity 패키지를 import 할 수 없어 resource policy 는 자기 `UserFilter`, `ProjectFilter`, `DomainFilter` 와 조건을 둔다 | `internal/store/api/role/search.go`, `internal/store/api/resourcepolicy/relation.go`, `internal/store/api/search/relation.go`, `internal/domain/resourcepolicy/relation.go` |
 | 부모 아래 session 목록의 부모 scope 판정과 session 별 판정이 다르면(session 은 project 나 user 에 속한다) 부모 READ 와 session 별 READ 를 `ReadNested` 로 판정하고 읽을 수 있는 session 으로 page 를 자른다. total 은 읽을 수 있는 session 만 센다 | `internal/store/api/resourcegroup/sessions.go` |
+| 자원 그룹의 session, deployment relation filter 는 NULL 을 허용하는 숫자 column 의 부정 조건에 NULL row 를 포함한다(`search.IntNullable`) | `internal/store/api/resourcegroup/sessions.go`, `internal/store/api/resourcegroup/deployments_filter.go` |
 | to-one relation filter 중 `domain`, `registry` 는 아직 잘못된 입력으로 거부한다. `channel`(rule), `category`(metric preset), `definition`(app config fragment)은 `search.Relation` 의 to-one `Link` 로 받는다 | `internal/store/api/notificationrule/search.go`, `internal/store/api/appconfig/search.go`, `internal/api/rest/artifacts/filter.go` |
 
 ## relation 동작은 이름과 권한을 정해 두었다
@@ -126,7 +127,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | to-one 참조 field(allow list item 의 `definition`)는 참조 대상의 node loader 로 읽고, 읽을 수 없으면 null 이다 | `internal/api/graphql/resolver/app-config-allow-list-item.resolvers.go` |
 | error log 는 user 의 field 라서 생성은 요청자 user 의 UPDATE, 검색은 owner user 의 READ 또는 전역 READ 로 gate 를 묻는다. id 로 받는 get, update, bulk update 는 owner user 를 트랜잭션 안에서 읽어 `FieldOwnerRequirement`, `BulkFieldOwners` 로 gate 를 묻는다. owner 없는 log 는 자기 자신을 owner 로 삼아 superadmin(읽기, 쓰기)과 monitor(읽기)만 통과한다 | `internal/store/api/errorlog/store.go` |
 | fragment 의 settings 는 JSON object 이고, 갱신은 한 문장 `(settings || set) - unset` 으로 계산해 동시에 바뀐 다른 key 를 유지한다 | `internal/store/api/appconfig/queries.sql` |
-| fragment 검색과 병합 읽기는 NULL 을 허용하는 column 의 부정 조건(`notEquals`, `notIn`)에 NULL row 를 포함한다 | `internal/store/api/search/cond.go` |
+| fragment 검색과 병합 읽기는 NULL 을 허용하는 column 의 부정 조건(`notEquals`, `notIn`)에 NULL row 를 포함한다 | `internal/store/api/appconfig/search.go` |
 | 정수 입력(allow list item 의 `rank`, error log 의 `requestStatus`)은 API 변환 계층이 32비트 범위를 검사하고 범위 밖이면 400 이다. REST 응답의 scope type 은 선언한 enum 값(소문자)이고 GraphQL 은 대문자 enum 이다 | `internal/api/appconfigapi/appconfigapi.go` |
 
 ## 자원 그룹은 빈 곳을 두고 옮겼다

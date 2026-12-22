@@ -67,7 +67,7 @@ func deploymentFilterCond(f deployment.Filter) search.Cond {
 		add(search.Int(schema.DeploymentsReplicaCount, *f.ReplicaCount))
 	}
 	if f.DesiredReplicaCount != nil {
-		add(search.Int(schema.DeploymentsDesiredReplicaCount, *f.DesiredReplicaCount))
+		add(search.IntNullable(schema.DeploymentsDesiredReplicaCount, *f.DesiredReplicaCount))
 	}
 	return search.And(cs...)
 }

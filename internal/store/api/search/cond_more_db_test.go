@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -207,6 +208,56 @@ func TestTimeNullableRunsOnTheDatabase(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			got := numIDs(t, pool, search.SpecOptions{}, numQuery{where: search.TimeNullable(seenAt, c.filter)})
+			if !slices.Equal(got, c.want) {
+				t.Errorf("ids = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+func TestIntNullableRunsOnTheDatabase(t *testing.T) {
+	pool, _ := seedNums(t)
+	small := schema.Col[int32]("search_nums.small")
+	one := int64(1)
+	cases := []struct {
+		name   string
+		filter query.IntFilter
+		want   []string
+	}{
+		{"equals", query.IntFilter{Equals: &one}, []string{"a"}},
+		{"in", query.IntFilter{In: []int64{1, 2}}, []string{"a", "b"}},
+		{"greater than", query.IntFilter{GreaterThan: &one}, []string{"b", "c"}},
+		{"not equals matches NULL", query.IntFilter{NotEquals: &one}, []string{"b", "c", "d", "e"}},
+		{"not in matches NULL", query.IntFilter{NotIn: []int64{1, 2}}, []string{"c", "d", "e"}},
+		{"not equals with greater than leaves NULL out", query.IntFilter{GreaterThan: &one, NotEquals: &one}, []string{"b", "c"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := numIDs(t, pool, search.SpecOptions{}, numQuery{where: search.IntNullable(small, c.filter)})
+			if !slices.Equal(got, c.want) {
+				t.Errorf("ids = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+func TestNumericNullableRunsOnTheDatabase(t *testing.T) {
+	pool, _ := seedNums(t)
+	price := schema.Col[pgtype.Numeric]("search_nums.price")
+	low, high := query.Decimal("0.25"), query.Decimal("1.50")
+	cases := []struct {
+		name   string
+		filter query.DecimalFilter
+		want   []string
+	}{
+		{"equals", query.DecimalFilter{Equals: &low}, []string{"b"}},
+		{"greater than", query.DecimalFilter{GreaterThan: &low}, []string{"a"}},
+		{"not equals matches NULL", query.DecimalFilter{NotEquals: &low}, []string{"a", "c", "d", "e"}},
+		{"not equals with less than leaves NULL out", query.DecimalFilter{LessThan: &high, NotEquals: &high}, []string{"b"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := numIDs(t, pool, search.SpecOptions{}, numQuery{where: search.NumericNullable(price, c.filter)})
 			if !slices.Equal(got, c.want) {
 				t.Errorf("ids = %v, want %v", got, c.want)
 			}

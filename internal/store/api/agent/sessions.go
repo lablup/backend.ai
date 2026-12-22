@@ -226,15 +226,15 @@ func sessionCond(f session.Filter) search.Cond {
 		}
 	}
 	for _, n := range []struct {
-		col      schema.Col[int32]
-		f        *query.IntFilter
-		nullable bool
+		col  schema.Col[int32]
+		f    *query.IntFilter
+		cond func(schema.Col[int32], query.IntFilter) search.Cond
 	}{
-		{schema.SessionsTier, f.Tier, false}, {schema.SessionsPriority, f.Priority, false},
-		{schema.SessionsClusterSize, f.ClusterSize, false}, {schema.SessionsBatchTimeoutSec, f.BatchTimeoutSec, true},
+		{schema.SessionsTier, f.Tier, search.Int[int32]}, {schema.SessionsPriority, f.Priority, search.Int[int32]},
+		{schema.SessionsClusterSize, f.ClusterSize, search.Int[int32]}, {schema.SessionsBatchTimeoutSec, f.BatchTimeoutSec, search.IntNullable[int32]},
 	} {
 		if n.f != nil {
-			add(intCond(n.col, *n.f, n.nullable))
+			add(n.cond(n.col, *n.f))
 		}
 	}
 	if f.Labels != nil {
@@ -296,27 +296,6 @@ func notCond[T comparable](col schema.Col[T], c search.Cond, nullable bool) sear
 		return search.NotOrNull(col, c)
 	}
 	return search.Not(c)
-}
-
-// intCond turns an integer filter on col into a condition. The not operators of a column that
-// may be NULL match its NULL rows too.
-func intCond(col schema.Col[int32], f query.IntFilter, nullable bool) search.Cond {
-	if !nullable || (f.NotEquals == nil && f.NotIn == nil) {
-		return search.Int(col, f)
-	}
-	var cs []search.Cond
-	if f.NotEquals != nil {
-		cs = append(cs, notCond(col, search.Int(col, query.IntFilter{Equals: f.NotEquals}), true))
-		f.NotEquals = nil
-	}
-	if f.NotIn != nil {
-		cs = append(cs, notCond(col, search.Int(col, query.IntFilter{In: f.NotIn}), true))
-		f.NotIn = nil
-	}
-	if !f.IsEmpty() {
-		cs = append(cs, search.Int(col, f))
-	}
-	return search.And(cs...)
 }
 
 // sessionUUIDCond turns a UUID filter on a typed id column into a condition.

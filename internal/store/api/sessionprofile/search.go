@@ -89,7 +89,7 @@ func filterCond(f sessionprofile.Filter) search.Cond {
 		cs = append(cs, search.Match(schema.SessionProfilesName, *f.Name))
 	}
 	if f.ContainerUID != nil {
-		cs = append(cs, search.Int(schema.SessionProfilesContainerUid, *f.ContainerUID))
+		cs = append(cs, search.IntNullable(schema.SessionProfilesContainerUid, *f.ContainerUID))
 	}
 	if f.UseSudo != nil {
 		cs = append(cs, search.Eq(schema.SessionProfilesUseSudo, *f.UseSudo))

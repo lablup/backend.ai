@@ -115,7 +115,7 @@ func filterCond(f resourcepolicy.Filter, lim *relatedLimit) search.Cond {
 	}
 	for _, p := range intFilters(f) {
 		if p.f != nil {
-			cs = append(cs, intCond(p.col, *p.f))
+			cs = append(cs, search.IntNullable(p.col, *p.f))
 		}
 	}
 	if f.AllowSudo != nil {
@@ -151,27 +151,6 @@ func filterConds(fs []resourcepolicy.Filter, lim *relatedLimit) []search.Cond {
 		out[i] = filterCond(f, lim)
 	}
 	return out
-}
-
-// intCond turns an integer filter on a nullable column into a condition: the not operators
-// match its NULL rows too.
-func intCond(col schema.Col[int32], f query.IntFilter) search.Cond {
-	if f.NotEquals == nil && f.NotIn == nil {
-		return search.Int(col, f)
-	}
-	var cs []search.Cond
-	if f.NotEquals != nil {
-		cs = append(cs, search.NotOrNull(col, search.Int(col, query.IntFilter{Equals: f.NotEquals})))
-		f.NotEquals = nil
-	}
-	if f.NotIn != nil {
-		cs = append(cs, search.NotOrNull(col, search.Int(col, query.IntFilter{In: f.NotIn})))
-		f.NotIn = nil
-	}
-	if !f.IsEmpty() {
-		cs = append(cs, search.Int(col, f))
-	}
-	return search.And(cs...)
 }
 
 // uuidCond turns a UUID filter on the id column into a condition.

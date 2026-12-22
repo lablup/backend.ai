@@ -130,3 +130,20 @@ func TestArtifactModesOfARegistryDecideTheirOwnDefaultState(t *testing.T) {
 	yes := true
 	wantRegistries(t, "exists counts the ready", e.search(t, artifactregistry.Filter{Artifacts: &query.Relation[artifactregistry.ArtifactFilter]{Exists: &yes}}), both, other)
 }
+
+func TestSearchNegationsKeepTheRegistriesWithoutACredential(t *testing.T) {
+	e := newEnv(t)
+	set, none := e.newRegistry(t, "with-credential", artifactregistry.Huggingface, `{}`),
+		e.newRegistry(t, "no-credential", artifactregistry.Huggingface, `{}`)
+	var credential uuid.UUID
+	if err := e.pool.QueryRow(t.Context(),
+		`INSERT INTO credentials (name, type, secret) VALUES ('registry-token', 'token', 'x') RETURNING id`).Scan(&credential); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `UPDATE artifact_registries SET credential_id = $2 WHERE id = $1`, set.UUID(), credential); err != nil {
+		t.Fatal(err)
+	}
+	wantRegistries(t, "equals", e.search(t, artifactregistry.Filter{CredentialID: &query.UUIDFilter{Equals: &credential}}), set)
+	wantRegistries(t, "not equals", e.search(t, artifactregistry.Filter{CredentialID: &query.UUIDFilter{NotEquals: &credential}}), none)
+	wantRegistries(t, "not in", e.search(t, artifactregistry.Filter{CredentialID: &query.UUIDFilter{NotIn: []uuid.UUID{credential}}}), none)
+}

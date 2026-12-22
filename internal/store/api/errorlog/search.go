@@ -156,19 +156,5 @@ func requestStatusCond(f query.IntFilter) search.Cond {
 	if f.IsEmpty() {
 		return search.Invalid("requestStatus with an empty filter")
 	}
-	col := schema.ErrorLogsRequestStatus
-	pos := f
-	var cs []search.Cond
-	if f.NotEquals != nil {
-		cs = append(cs, search.NotOrNull(col, search.Int(col, query.IntFilter{Equals: f.NotEquals})))
-		pos.NotEquals = nil
-	}
-	if f.NotIn != nil {
-		cs = append(cs, search.NotOrNull(col, search.Int(col, query.IntFilter{In: f.NotIn})))
-		pos.NotIn = nil
-	}
-	if !pos.IsEmpty() {
-		cs = append([]search.Cond{search.Int(col, pos)}, cs...)
-	}
-	return search.And(cs...)
+	return search.IntNullable(schema.ErrorLogsRequestStatus, f)
 }

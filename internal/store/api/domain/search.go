@@ -67,7 +67,7 @@ func (s *Store) filterCond(f domain.Filter) search.Cond {
 		cs = append(cs, search.Match(schema.DomainsName, *f.Name))
 	}
 	if f.Description != nil {
-		cs = append(cs, search.Match(schema.DomainsDescription, *f.Description))
+		cs = append(cs, search.MatchNullable(schema.DomainsDescription, *f.Description))
 	}
 	if f.EntityID != nil {
 		cs = append(cs, uuidCond(schema.DomainsID, *f.EntityID))

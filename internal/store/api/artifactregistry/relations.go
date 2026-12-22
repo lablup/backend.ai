@@ -65,7 +65,7 @@ func artifactChildCond(f artifactregistry.ArtifactFilter) search.Cond {
 func artifactCond(f artifactregistry.ArtifactFilter) search.Cond {
 	var cs []search.Cond
 	if f.EntityID != nil {
-		cs = append(cs, uuidCond(schema.ArtifactsID, *f.EntityID, entity.NewID[entity.ArtifactKind]))
+		cs = append(cs, uuidCond(schema.ArtifactsID, *f.EntityID, false, entity.NewID[entity.ArtifactKind]))
 	}
 	if f.Type != nil {
 		cs = append(cs, enumCond(schema.ArtifactsType, f.Type))
@@ -74,7 +74,7 @@ func artifactCond(f artifactregistry.ArtifactFilter) search.Cond {
 		cs = append(cs, search.Match(schema.ArtifactsName, *f.Name))
 	}
 	if f.RegistryID != nil {
-		cs = append(cs, uuidCond(schema.ArtifactsRegistryID, *f.RegistryID, entity.NewID[entity.ArtifactRegistryKind]))
+		cs = append(cs, uuidCond(schema.ArtifactsRegistryID, *f.RegistryID, false, entity.NewID[entity.ArtifactRegistryKind]))
 	}
 	if f.SourceRegistryType != nil {
 		cs = append(cs, search.MatchNullable(schema.ArtifactsSourceRegistryType, *f.SourceRegistryType))
