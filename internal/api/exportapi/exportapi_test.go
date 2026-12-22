@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
 	"strings"
 	"testing"
 	"time"
@@ -223,6 +225,50 @@ func TestTimeLimit(t *testing.T) {
 		_ = response(e, request{cols{"name"}, export.EncodingUTF8, 0}, src).Write(httptest.NewRecorder())
 		t.Fatal("the timeout after the header was returned as an error")
 	})
+}
+
+func TestDeadlineEndsWithTheExport(t *testing.T) {
+	const limit = 300 * time.Millisecond
+	e := newExporter(t, exportapi.Options{MaxDuration: limit})
+	mux := http.NewServeMux()
+	mux.HandleFunc("/export", func(w http.ResponseWriter, r *http.Request) {
+		err := exportapi.Response[row]{
+			Context: r.Context(), Exporter: e, Entity: "session", File: "sessions",
+			Table: cols{"name"}, Source: rowsSource(1, 1),
+		}.Write(w)
+		if err != nil {
+			problem.ResponseError(w, r, err)
+		}
+	})
+	// plain is a request of the same connection that starts no export, so nothing sets a new deadline.
+	mux.HandleFunc("/plain", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	client := srv.Client()
+	get := func(path string) (reused bool) {
+		trace := &httptrace.ClientTrace{GotConn: func(i httptrace.GotConnInfo) { reused = i.Reused }}
+		req, err := http.NewRequestWithContext(httptrace.WithClientTrace(t.Context(), trace), http.MethodGet, srv.URL+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = res.Body.Close() }()
+		if _, err := io.Copy(io.Discard, res.Body); err != nil {
+			t.Fatal(err)
+		}
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("status = %d, want 200", res.StatusCode)
+		}
+		return reused
+	}
+	get("/export")
+	time.Sleep(2 * limit)
+	if !get("/plain") {
+		t.Fatal("the second request did not reuse the connection, so the test does not check the deadline")
+	}
 }
 
 func TestConcurrentCap(t *testing.T) {

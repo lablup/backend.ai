@@ -131,6 +131,9 @@ func (r Response[T]) Write(w http.ResponseWriter) error {
 	defer cancel()
 	s := &sink[T]{r: r, ctx: ctx, w: w, out: csv.NewWriter(w), deadline: time.Now().Add(r.Exporter.maxDuration)}
 	s.out.UseCRLF = true
+	// The deadline of the connection ends with the export, so the next request of a keep-alive
+	// connection is not cut by it.
+	defer s.clearDeadline()
 	err = r.Source.Export(ctx, s)
 	if err == nil && !s.ended {
 		err = errors.New("export: the store sent no row count")
@@ -213,6 +216,13 @@ func (s *sink[T]) Write(item T) error {
 		return s.flush()
 	}
 	return nil
+}
+
+// clearDeadline lifts the write deadline Begin set.
+func (s *sink[T]) clearDeadline() {
+	if s.started {
+		_ = http.NewResponseController(s.w).SetWriteDeadline(time.Time{})
+	}
 }
 
 // End writes what is buffered and sends it. The store records the audit entry of the export only
