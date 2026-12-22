@@ -43,7 +43,7 @@
 |---|---|
 | API | `scopedSessionMetric(scope: SessionMetricScope)`, `scopedAgentMetric(scope: AgentMetricScope)`, 지표 이름 목록 `scopedSessionMetricNames`, `scopedAgentMetricNames`, scope 안의 `container_metric_name` 값 목록. 입력은 PromQL, 시각 또는 구간, data source. global 은 `admin` 접두어. REST 는 `POST /v2/session-metrics/scoped/query` 와 같은 모양 |
 | 거절하는 쿼리 | `backendai_*` 에 scope 와 다른 조건, 실험 함수, `label_replace` 와 `label_join` 의 대상이 `backendai_*`(다른 세션의 결과처럼 보임). 400 |
-| 노드 지표 | 모든 series selector 에 agent id 조건과 `backendai_session_id=""`, `backendai_project_id=""` 를 추가. 세션과 project 의 series 가 나오지 않음. 예외인 GPU 노드 지표는 세션에 할당된 GPU 도 포함하도록 두 조건을 빼고, 결과에서 agent, resource group 외의 `backendai_*` label 을 뺌 |
+| 노드 지표 | 모든 series selector 에 agent id 조건과 `backendai_session_id=""`, `backendai_project_id=""` 를 추가. 세션과 project 의 series 가 나오지 않음. |
 | session id 목록 | 상한은 서버 설정. 넘으면 400. 저장소의 `extra_filters` 로 한 번 더 제한 |
 | 비용 한도 | 조회 기간, step, 범위 selector 와 subquery 의 기간, 응답 크기, 사용자의 동시 실행 수. 저장소에 실행 시간, series 수, sample 수 한도 |
 | metric preset | 이름, category, 순서, 대상, PromQL, 단위, 기본 차트 표시. superadmin 이 관리하고 인증한 사용자가 목록을 읽음. 노드 CPU, 메모리, 파일시스템, 디스크, 네트워크의 node-exporter preset 을 기본 포함하고, 기본 preset 의 id 는 고정. 기본 차트는 category 의 지표가 수집되는 scope 에만 표시 |
@@ -84,7 +84,7 @@ Kubernetes 는 노드마다 하나인 OpenTelemetry Collector 가 kubelet `/metr
 | 지표 | bare-metal | Kubernetes |
 |---|---|---|
 | 세션의 CPU, 메모리, 네트워크, 디스크 IO | node agent | Collector 가 읽은 값을 `backendai_container_utilization{container_metric_name, value_type}` 으로 변환하고 비율 값을 계산 |
-| 세션의 GPU | node agent | dcgm-exporter 4.8.3 이상을 `--kubernetes`, `--kubernetes-enable-dra`, `--kubernetes-enable-pod-labels` 와 `backend.ai` label 허용 목록으로 실행. scrape 때 label 이름을 변경해 Pod 별 값을 세션 지표로 변환하고, 원래 series 는 노드 지표로 유지 |
+| 세션의 GPU | node agent | dcgm-exporter 4.8.3 이상을 `--kubernetes`, `--kubernetes-enable-dra`, `--kubernetes-enable-pod-labels` 와 `backend.ai` label 허용 목록으로 실행. Collector 가 Pod 별 값을 두 series 로 내고 원래 series 는 저장소에 보내지 않음. 세션 지표는 label 이름을 변경해 변환. 노드 지표는 session, project, user, kernel, deployment, domain 의 `backendai_*` label 과 Pod, namespace, container 식별 label 을 뺀 후 agent, resource group 의 id 만 붙여, 세션에 할당된 GPU 도 포함. 이미 있는 dcgm-exporter 도 Collector 가 읽어 같게 변환 |
 | 추론 엔진(vLLM, SGLang) | deployment 의 지표 주소(포트, 경로) | 같음 |
 | 노드 | node agent 의 장치 지표, node-exporter | node-exporter, dcgm-exporter |
 | 로그에서 만든 지표 | 해당 없음 | Collector 의 count connector 가 조건과 속성별 줄 수를 지표로 보냄 |

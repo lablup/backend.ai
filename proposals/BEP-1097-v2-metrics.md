@@ -52,7 +52,7 @@ Session metrics (`session_metric`) and node metrics (`agent_metric`) are danglin
 |---|---|
 | API | `scopedSessionMetric(scope: SessionMetricScope)`, `scopedAgentMetric(scope: AgentMetricScope)`, metric name lists `scopedSessionMetricNames`, `scopedAgentMetricNames`, a list of `container_metric_name` values within the scope. Input is PromQL, an instant or a range, and a data source. Global uses the `admin` prefix. REST has the same shape, such as `POST /v2/session-metrics/scoped/query` |
 | Rejected queries | A `backendai_*` matcher that differs from the scope, experimental functions, `label_replace` and `label_join` targeting `backendai_*` (a result would look like another session's). 400 |
-| Node metrics | Every series selector gets the agent id matcher plus `backendai_session_id=""` and `backendai_project_id=""`. Session and project series do not come back. The exception is GPU node metrics: to include GPUs allocated to sessions they get neither matcher, and `backendai_*` labels other than agent and resource group are removed from the result |
+| Node metrics | Every series selector gets the agent id matcher plus `backendai_session_id=""` and `backendai_project_id=""`. Session and project series do not come back. |
 | Session id list | The cap is a server setting; above it, 400. The store's `extra_filters` limits it once more |
 | Cost limits | Query range, step, range selector and subquery ranges, response size, and concurrent queries per user. The store limits run time, series count and sample count |
 | Metric preset | Name, category, order, target, PromQL, unit, default chart flag. Managed by superadmin; authenticated users read the list. node-exporter presets for node CPU, memory, filesystem, disk and network are included by default, and the ids of default presets are fixed. A default chart shows only in scopes where its category's metrics are collected |
@@ -93,7 +93,7 @@ On Kubernetes, one OpenTelemetry Collector per node reads kubelet `/metrics/cadv
 | Metric | Bare-metal | Kubernetes |
 |---|---|---|
 | Session CPU, memory, network, disk I/O | node agent | The Collector renames the values it reads to `backendai_container_utilization{container_metric_name, value_type}` and computes the ratio values |
-| Session GPU | node agent | Run dcgm-exporter 4.8.3 or later with `--kubernetes`, `--kubernetes-enable-dra`, `--kubernetes-enable-pod-labels` and an allow list of `backend.ai` labels. Labels are renamed on scrape, per-Pod values become session metrics and the original series stay as node metrics |
+| Session GPU | node agent | Run dcgm-exporter 4.8.3 or later with `--kubernetes`, `--kubernetes-enable-dra`, `--kubernetes-enable-pod-labels` and an allow list of `backend.ai` labels. The Collector emits per-Pod values as two series and does not send the original series to the store. The session metric is converted with renamed labels. The node metric drops the `backendai_*` labels of session, project, user, kernel, deployment and domain and the labels identifying the Pod, namespace and container, then gets only the agent and resource group ids, so it includes GPUs allocated to sessions. The Collector reads an existing dcgm-exporter and converts it the same way |
 | Inference engine (vLLM, SGLang) | The deployment's metric endpoint (port, path) | Same |
 | Node | node agent device metrics, node-exporter | node-exporter, dcgm-exporter |
 | Metrics from logs | Not applicable | The Collector's count connector sends line counts per condition and attribute as metrics |

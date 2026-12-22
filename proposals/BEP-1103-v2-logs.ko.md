@@ -61,7 +61,7 @@
 |---|---|
 | 첫 plugin | `victorialogs`. Collector 는 OTLP 로 보내고, 조회는 LogsQL 로 변환 |
 | 원격 사이트, 원격 클러스터 | 사이트의 Collector 가 그 노드의 data source 로 보냄 |
-| data source 가 없을 때 | session scope 만 조회. api 가 요청 row 를 기록하고 lease 를 가진 worker 가 `pods/log` 로 받을 때까지 정한 시간 대기(BEP-1099). 다른 scope 는 503. 응답은 data source 가 있을 때와 같은 모양이고, stream 과 커서는 없음 값이며 시각은 `pods/log` 의 `timestamps` 로 채움 |
+| data source 가 없을 때 | session scope 만 조회. api 가 요청 row 를 기록하고 lease 를 가진 worker 가 `pods/log` 로 받을 때까지 정한 시간 대기(BEP-1099). 다른 scope 는 503. 응답은 data source 가 있을 때와 같은 모양이고, stream 과 커서는 없음 값이며 시각은 `pods/log` 의 `timestamps` 로 채움. 기간과 포함 문자열 조건은 저장한 출력에 적용하고, stream 조건은 400(invalid input) |
 | 저장소 오류 | 저장소 미설정과 저장소 실패를 지표 조회와 같은 오류(503, 502)로 구분 |
 | 이전 로그 | 이관한 세션의 `kernels.container_log` 는 저장소에 줄이 없을 때 session 조회의 결과로 반환 |
 
