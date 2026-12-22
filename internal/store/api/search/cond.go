@@ -247,6 +247,24 @@ func Time(c schema.Col[time.Time], f query.TimeFilter) Cond {
 	return Cond{kind: condTime, table: c.Table(), col: c.Name(), tm: f}
 }
 
+// TimeNullable is Time for a column that may be NULL: notEquals matches the NULL rows too. It is
+// the NotOrNull of equals, and the other operators apply as in Time.
+func TimeNullable(c schema.Col[time.Time], f query.TimeFilter) Cond {
+	if f == (query.TimeFilter{}) {
+		return invalidCond("TimeNullable with an empty filter")
+	}
+	if f.NotEquals == nil {
+		return Time(c, f)
+	}
+	pos := f
+	pos.NotEquals = nil
+	notEquals := NotOrNull(c, Time(c, query.TimeFilter{Equals: f.NotEquals}))
+	if pos == (query.TimeFilter{}) {
+		return notEquals
+	}
+	return And(Time(c, pos), notEquals)
+}
+
 // SettingsColumns are the columns of an entity table with entity extensions: the entity
 // extension name and `settings`.
 type SettingsColumns struct {

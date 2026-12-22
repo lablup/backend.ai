@@ -2,7 +2,6 @@ package projectstore
 
 import (
 	"context"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -145,7 +144,7 @@ func deploymentCond(f deployment.Filter) search.Cond {
 		cs = append(cs, search.Time(schema.DeploymentsUpdatedAt, *f.UpdatedAt))
 	}
 	if f.TerminatedAt != nil {
-		cs = append(cs, nullableTime(schema.DeploymentsTerminatedAt, *f.TerminatedAt))
+		cs = append(cs, search.TimeNullable(schema.DeploymentsTerminatedAt, *f.TerminatedAt))
 	}
 	if f.And != nil {
 		cs = append(cs, search.And(deploymentConds(f.And)...))
@@ -165,20 +164,6 @@ func deploymentConds(fs []deployment.Filter) []search.Cond {
 		out[i] = deploymentCond(f)
 	}
 	return out
-}
-
-// nullableTime is search.Time for a nullable column: a not-equals matches the NULL rows.
-func nullableTime(col schema.Col[time.Time], f query.TimeFilter) search.Cond {
-	if f.NotEquals == nil {
-		return search.Time(col, f)
-	}
-	rest := f
-	rest.NotEquals = nil
-	notEquals := search.NotOrNull(col, search.Time(col, query.TimeFilter{Equals: f.NotEquals}))
-	if rest == (query.TimeFilter{}) {
-		return notEquals
-	}
-	return search.And(search.Time(col, rest), notEquals)
 }
 
 // deploymentColumns are the columns deploymentScanner reads, in order.

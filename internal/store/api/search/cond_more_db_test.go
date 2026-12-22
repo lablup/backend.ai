@@ -3,6 +3,7 @@ package search_test
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -180,4 +181,35 @@ func TestAggregateGroupsByBool(t *testing.T) {
 			t.Fatalf("result = %+v, %v", res, err)
 		}
 	})
+}
+
+func TestTimeNullableRunsOnTheDatabase(t *testing.T) {
+	pool, _ := seedNums(t)
+	first := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	second := first.Add(time.Hour)
+	if _, err := pool.Exec(t.Context(), `ALTER TABLE search_nums ADD COLUMN seen_at timestamptz`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE search_nums SET seen_at = CASE id WHEN 'a' THEN $1::timestamptz ELSE $2::timestamptz END
+		WHERE id IN ('a', 'b')`, first, second); err != nil {
+		t.Fatal(err)
+	}
+	seenAt := schema.Col[time.Time]("search_nums.seen_at")
+	cases := []struct {
+		name   string
+		filter query.TimeFilter
+		want   []string
+	}{
+		{"equals", query.TimeFilter{Equals: &first}, []string{"a"}},
+		{"not equals matches NULL", query.TimeFilter{NotEquals: &first}, []string{"b", "c", "d", "e"}},
+		{"not equals with after leaves NULL out", query.TimeFilter{After: new(first.Add(-time.Hour)), NotEquals: &first}, []string{"b"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := numIDs(t, pool, search.SpecOptions{}, numQuery{where: search.TimeNullable(seenAt, c.filter)})
+			if !slices.Equal(got, c.want) {
+				t.Errorf("ids = %v, want %v", got, c.want)
+			}
+		})
+	}
 }

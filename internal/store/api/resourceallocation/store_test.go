@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math/big"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -317,5 +318,27 @@ func TestASlotNameFilterIsNotCut(t *testing.T) {
 	name := "cpu"
 	if _, err := e.store.Search(e.admin, resourceallocation.SearchInput{Filter: resourceallocation.Filter{SlotName: &query.StringFilter{Equals: &name}}}); err != nil {
 		t.Fatalf("Search by one slot name: %v", err)
+	}
+}
+
+func TestSearchByFreedAtNotEqualsKeepsTheAllocationsInUse(t *testing.T) {
+	e := newEnv(t)
+	epoch := time.Unix(0, 0)
+	freed, err := e.store.Search(e.admin, resourceallocation.SearchInput{Filter: resourceallocation.Filter{
+		FreedAt: &query.TimeFilter{After: &epoch},
+	}})
+	if err != nil || len(freed.Items) != 1 || freed.Items[0].FreedAt == nil {
+		t.Fatalf("Search of the freed rows = %+v, %v; want 1", freed, err)
+	}
+	res, err := e.store.Search(e.admin, resourceallocation.SearchInput{Filter: resourceallocation.Filter{
+		FreedAt: &query.TimeFilter{NotEquals: freed.Items[0].FreedAt},
+	}})
+	if err != nil || res.Total != 3 {
+		t.Fatalf("Search by freedAt notEquals = %+v, %v; want the 3 rows in use", res, err)
+	}
+	for _, a := range res.Items {
+		if a.FreedAt != nil {
+			t.Errorf("freed row in the result: %+v", a)
+		}
 	}
 }

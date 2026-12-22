@@ -148,7 +148,7 @@ func filterCondOf(f sessiongroup.Filter, r readable) search.Cond {
 		cs = append(cs, search.Time(schema.SessionGroupsUpdatedAt, *f.UpdatedAt))
 	}
 	if f.DeletedAt != nil {
-		cs = append(cs, deletedAtCond(*f.DeletedAt))
+		cs = append(cs, search.TimeNullable(schema.SessionGroupsDeletedAt, *f.DeletedAt))
 	}
 	if f.Labels != nil {
 		cs = append(cs, search.Labels(sessiongroup.Type(), *f.Labels))
@@ -174,20 +174,6 @@ func filterConds(fs []sessiongroup.Filter, r readable) []search.Cond {
 		out[i] = filterCondOf(f, r)
 	}
 	return out
-}
-
-// deletedAtCond turns a time filter on the nullable deleted_at into a condition. The
-// NotEquals matches the NULL rows too.
-func deletedAtCond(f query.TimeFilter) search.Cond {
-	if f.NotEquals == nil {
-		return search.Time(schema.SessionGroupsDeletedAt, f)
-	}
-	not := search.NotOrNull(schema.SessionGroupsDeletedAt, search.Time(schema.SessionGroupsDeletedAt, query.TimeFilter{Equals: f.NotEquals}))
-	f.NotEquals = nil
-	if f == (query.TimeFilter{}) {
-		return not
-	}
-	return search.And(search.Time(schema.SessionGroupsDeletedAt, f), not)
 }
 
 // uuidCond turns a UUID filter on the typed id column col into a condition.

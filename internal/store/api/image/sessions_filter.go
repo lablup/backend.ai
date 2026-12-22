@@ -62,16 +62,16 @@ func sessionFilterCond(f session.Filter) search.Cond {
 		add(sessPlainUUIDCond(schema.SessionsReplicaID, *f.ReplicaID, true))
 	}
 	for _, t := range []struct {
-		col      schema.Col[time.Time]
-		f        *query.TimeFilter
-		nullable bool
+		col  schema.Col[time.Time]
+		f    *query.TimeFilter
+		cond func(schema.Col[time.Time], query.TimeFilter) search.Cond
 	}{
-		{schema.SessionsRequestedStartsAt, f.RequestedStartsAt, true}, {schema.SessionsStartedAt, f.StartedAt, true},
-		{schema.SessionsTerminatedAt, f.TerminatedAt, true}, {schema.SessionsCreatedAt, f.CreatedAt, false},
-		{schema.SessionsUpdatedAt, f.UpdatedAt, false},
+		{schema.SessionsRequestedStartsAt, f.RequestedStartsAt, search.TimeNullable}, {schema.SessionsStartedAt, f.StartedAt, search.TimeNullable},
+		{schema.SessionsTerminatedAt, f.TerminatedAt, search.TimeNullable}, {schema.SessionsCreatedAt, f.CreatedAt, search.Time},
+		{schema.SessionsUpdatedAt, f.UpdatedAt, search.Time},
 	} {
 		if t.f != nil {
-			add(sessTimeCond(t.col, *t.f, t.nullable))
+			add(t.cond(t.col, *t.f))
 		}
 	}
 	for _, n := range []struct {
@@ -152,20 +152,6 @@ func sessNotCond[T comparable](col schema.Col[T], c search.Cond, nullable bool) 
 		return search.NotOrNull(col, c)
 	}
 	return search.Not(c)
-}
-
-// sessTimeCond turns a time filter on col into a condition. The NotEquals of a column that may be
-// NULL matches its NULL rows too.
-func sessTimeCond(col schema.Col[time.Time], f query.TimeFilter, nullable bool) search.Cond {
-	if !nullable || f.NotEquals == nil {
-		return search.Time(col, f)
-	}
-	not := sessNotCond(col, search.Time(col, query.TimeFilter{Equals: f.NotEquals}), true)
-	f.NotEquals = nil
-	if f == (query.TimeFilter{}) {
-		return not
-	}
-	return search.And(search.Time(col, f), not)
 }
 
 // sessIntCond turns an integer filter on col into a condition. The not operators of a column that
