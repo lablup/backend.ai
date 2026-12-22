@@ -96,7 +96,7 @@ Five files (`*_users_projects.sql`, `*_roles_permissions.sql`, `*_login_sessions
 
 ## Data sources
 
-- `0080_data_sources.sql` creates `data_sources` (BEP-1097), with at most one default for each signal (a partial unique index), and `agent_data_sources`, the data source of each node and signal. The foreign key of the mapping holds the signal too, so a mapping to a data source of another signal is rejected. The Manager and the worker create the default metric data source at start-up.
+- `0081_data_sources.sql` creates `data_sources` (BEP-1097), with at most one default for each signal (a partial unique index), and `agent_data_sources`, the data source of each node and signal. The foreign key of the mapping holds the signal too, so a mapping to a data source of another signal is rejected. The Manager and the worker create the default metric data source at start-up.
 
 ## Storage Proxy
 

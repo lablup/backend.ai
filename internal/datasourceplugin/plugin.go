@@ -1,21 +1,3 @@
-// Package datasourceplugin is the contract between core and a data source plugin (BEP-1097). Core
-// keeps the `data_sources` rows, picks the data source of a query and encrypts the secret. A plugin
-// handles the configuration and the protocol of one kind of store and nothing else: it has no
-// database.
-//
-// A kind is an entity extension of the kind `data_source` (BEP-1096, Kind). Register puts a
-// Provider into a Registry, and a `data_sources` row selects it by `kind`.
-//
-//   - Provider is one kind: Descriptor declares the signal and the `config` and `secret` shapes
-//     (Registry.Validate checks a write against them), and Configure makes the Source of one row.
-//   - Source is a configured data source. Every Source has Check. The Source of a `metric` plugin
-//     is also a MetricSource.
-//   - DefaultMetrics queries the default metric data source: it reads the row on each query, so a
-//     changed address applies without a restart. A query answers in the types of domain/metric.
-//   - EnsureDefault creates the default data source of the start-up.
-//
-// The errors of a query are those of domain/metricpreset (StoreDownError and its constructors).
-// The subpackage prometheus is the plugin of a store with the Prometheus query API.
 package datasourceplugin
 
 import (

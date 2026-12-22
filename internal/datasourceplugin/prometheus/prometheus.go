@@ -1,9 +1,3 @@
-// Package prometheus is the data source plugin of a store with the Prometheus query API
-// (`/api/v1/query` and `/api/v1/query_range`), such as Prometheus and VictoriaMetrics. Its kind is
-// `prometheus` and its signal `metric`.
-//
-// The `config` holds `query_url`, an http or https address with no user information, and the
-// `secret` the basic authentication (`username`, `password`).
 package prometheus
 
 import (
