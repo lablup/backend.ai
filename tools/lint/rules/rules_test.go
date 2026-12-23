@@ -422,3 +422,75 @@ func TestAllHaveUniqueNames(t *testing.T) {
 		t.Fatalf("duplicate analyzer name in %q", names)
 	}
 }
+
+func TestStandardOperation(t *testing.T) {
+	const (
+		file  = "internal/store/api/thing/ops.go"
+		head  = "package thing\n\nimport \"github.com/lablup/backend.ai/internal/store/api/standard\"\n\ntype Store struct{}\n\n"
+		bare  = "package thing\n\ntype Store struct{}\n\n"
+		mixed = "package thing\n\nimport (\n\t\"github.com/lablup/backend.ai/internal/store/api/pipeline\"\n\t\"github.com/lablup/backend.ai/internal/store/api/standard\"\n)\n\ntype Store struct{}\n\n"
+	)
+	stubs := map[string]string{
+		"internal/store/api/standard/standard.go": "package standard\n\nfunc Get() int { return 0 }\n\nfunc SignedInGet() int { return 0 }\n\nfunc BulkGet() int { return 0 }\n\nfunc Purge() int { return 0 }\n\nfunc PurgeNow() int { return 0 }\n",
+		"internal/store/api/pipeline/pipeline.go": "package pipeline\n\nfunc Read() int { return 0 }\n",
+		"internal/store/api/search/search.go":     "package search\n\ntype Base struct{}\n\nfunc (Base) Get() int { return 0 }\n",
+	}
+	msg := func(method, want string) string { return method + " does not call standard." + want }
+	get := msg("Store.Get", "Get or standard.SignedInGet")
+	runCases(t, StandardOperation, []testCase{
+		{name: "get that runs its own query", file: file, src: head + "var _ = standard.Get\n\nfunc (s *Store) Get() int { return query() }\n\nfunc query() int { return 1 }\n",
+			want: []want{{9, get}}, stubs: stubs},
+		{name: "get of an entity with no standard interface", file: file, src: bare + "func (s *Store) Get() int { return 1 }\n", want: []want{{5, get}}},
+		{name: "get through a helper", file: file, src: head + "func (s *Store) Get() int { return s.get() }\n\nfunc (s *Store) get() int { return standard.Get() }\n",
+			want: []want{{7, get}}, stubs: stubs},
+		{name: "function of another operation", file: file, src: head + "func (s *Store) Get() int { return standard.BulkGet() }\n", want: []want{{7, get}}, stubs: stubs},
+		{name: "allowed functions", file: file, src: head + "func (s *Store) Get() int { return standard.SignedInGet() }\n\nfunc (s *Store) Purge() int { return standard.PurgeNow() }\n", stubs: stubs},
+		{name: "steps around the call", file: file, src: head + "func (s *Store) Get() int {\n\tv := standard.Get()\n\treturn v + 1\n}\n", stubs: stubs},
+		{name: "standard beside a pipeline operation", file: file, src: mixed + "func (s *Store) Get() int {\n\tif s == nil {\n\t\treturn pipeline.Read()\n\t}\n\treturn standard.Get()\n}\n",
+			want: []want{{10, "Store.Get calls standard beside its own operation"}}, stubs: stubs},
+		{name: "standard beside another standard operation of the store", file: file, src: head + "func (s *Store) BulkGet() int { return standard.BulkGet() + s.Get() }\n\nfunc (s *Store) Get() int { return standard.Get() }\n",
+			want: []want{{7, "Store.BulkGet calls standard beside its own operation"}}, stubs: stubs},
+		{name: "method of a type of another package", file: file, src: "package thing\n\nimport \"github.com/lablup/backend.ai/internal/store/api/search\"\n\ntype Store struct{ search.Base }\n",
+			want: []want{{5, "Store.Get comes from a type of another package"}}, stubs: stubs},
+		{name: "no Store type", file: file, src: "package thing\n\ntype Repo struct{}\n\nfunc (Repo) Get() int { return 1 }\n",
+			want: []want{{1, "entity store package with no exported *Store type"}}},
+		{name: "other names and types", file: file, src: bare + "func (s *Store) Find() int { return 1 }\n\ntype rows struct{}\n\nfunc (rows) Get() int { return 1 }\n\ntype Spec struct{}\n\nfunc (Spec) Update() {}\n"},
+		{name: "embedded type", file: file,
+			src:  "package thing\n\ntype ops[T any] struct{}\n\nfunc (o *ops[T]) Get() int { return 1 }\n\ntype AStore struct{ *ops[int] }\n\ntype BStore struct{ *ops[string] }\n",
+			want: []want{{5, msg("ops.Get", "Get or standard.SignedInGet")}}},
+		{name: "shared package", file: "internal/store/api/pipeline/m.go", src: "package pipeline\n\ntype Store struct{}\n\nfunc (s *Store) Get() int { return 1 }\n"},
+		{name: "test support package", file: "internal/store/api/thing/thingstoretest/m.go", src: "package thingstoretest\n\ntype Store struct{}\n\nfunc (s *Store) Get() int { return 1 }\n"},
+		{name: "worker store", file: "internal/store/worker/thing/m.go", src: bare + "func (s *Store) Get() int { return 1 }\n"},
+	})
+}
+
+func TestStandardOperationException(t *testing.T) {
+	const (
+		file = "internal/store/api/thing/ops.go"
+		head = "package thing\n\ntype Store struct{}\n\n"
+	)
+	excepted := func() *analysis.Analyzer {
+		return standardOperation([]standardException{{pkg: "thing", typ: "Store", methods: []string{"Get"}, reason: "x"}})
+	}
+	unneeded := "exception Store.Get of standardExceptions is not needed"
+	runCases(t, excepted, []testCase{
+		{name: "excepted method", file: file, src: head + "func (s *Store) Get() int { return 1 }\n"},
+		{name: "method that is gone", file: file, src: head, want: []want{{1, unneeded}}},
+		{name: "method that calls standard", file: file,
+			src:   "package thing\n\nimport \"github.com/lablup/backend.ai/internal/store/api/standard\"\n\ntype Store struct{}\n\nfunc (s *Store) Get() int { return standard.Get() }\n",
+			want:  []want{{1, unneeded}},
+			stubs: map[string]string{"internal/store/api/standard/standard.go": "package standard\n\nfunc Get() int { return 0 }\n"}},
+	})
+}
+
+// An exception of a removed package is not analyzed, so it is checked here.
+func TestStandardExceptions(t *testing.T) {
+	for _, e := range standardExceptions() {
+		if _, err := os.Stat(filepath.Join("..", "..", "..", apiStoreDir, e.pkg)); err != nil {
+			t.Errorf("standardExceptions: %v", err)
+		}
+		if e.reason == "" || len(e.methods) == 0 {
+			t.Errorf("standardExceptions: %s.%s has no reason or method", e.pkg, e.typ)
+		}
+	}
+}

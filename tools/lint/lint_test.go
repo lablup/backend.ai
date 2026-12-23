@@ -118,7 +118,7 @@ func fixtureFiles() map[string]string {
 		"internal/store/common/db/kind.go":      kindSrc,
 		"internal/store/api/pipeline/x.go":      errorsSrc,
 		"internal/store/api/pipeline/kind.go":   kindSrc,
-		"internal/store/api/domain/x.go":        rejected,
+		"internal/store/api/thing/x.go":         rejected + "\ntype Store struct{}\n",
 		"internal/api/rest/problem/x.go":        errorsSrc,
 		"internal/api/rest/problem/kind.go":     kindSrc,
 		"internal/api/middleware/x.go":          errorsSrc,
