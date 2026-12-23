@@ -3,7 +3,6 @@ package resourcepolicystore
 import (
 	"context"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -78,105 +77,72 @@ func (s *Store) searchQuery(in resourcepolicy.SearchInput, lim *relatedLimit) (s
 	return search.Query{Where: filterCond(in.Filter, lim), Order: order, Page: in.Page, Columns: searchColumns(), Skip: in.Skip}, nil
 }
 
-// intFilters pairs the integer filters of a Filter with their columns. Every column may be NULL.
-func intFilters(f resourcepolicy.Filter) []struct {
-	col schema.Col[int32]
-	f   *query.IntFilter
-} {
-	return []struct {
-		col schema.Col[int32]
-		f   *query.IntFilter
-	}{
-		{schema.ResourcePoliciesMaxConcurrentSessions, f.MaxConcurrentSessions},
-		{schema.ResourcePoliciesMaxConcurrentSftpSessions, f.MaxConcurrentSftpSessions},
-		{schema.ResourcePoliciesMaxContainersPerSession, f.MaxContainersPerSession},
-		{schema.ResourcePoliciesMaxPendingSessionCount, f.MaxPendingSessionCount},
-		{schema.ResourcePoliciesMaxTier, f.MaxTier},
-		{schema.ResourcePoliciesContainerUidMin, f.ContainerUidMin},
-		{schema.ResourcePoliciesContainerUidMax, f.ContainerUidMax},
-		{schema.ResourcePoliciesMaxSessionCountPerModelSession, f.MaxSessionCountPerModelSession},
-		{schema.ResourcePoliciesMaxCustomizedImageCount, f.MaxCustomizedImageCount},
-		{schema.ResourcePoliciesMaxConcurrentLogins, f.MaxConcurrentLogins},
-		{schema.ResourcePoliciesMaxNetworkCount, f.MaxNetworkCount},
+// newFilters declares the filter of the resource policies. lim limits the rows the relation
+// filters see, so a request builds its own declaration.
+func newFilters(lim *relatedLimit) search.FilterSpec[resourcepolicy.Filter] {
+	type F = resourcepolicy.Filter
+	return search.FilterSpec[F]{
+		Fields: []search.Field[F]{
+			search.UUIDField(schema.ResourcePoliciesID, func(f F) *query.UUIDFilter { return f.EntityID }),
+			search.StringField(schema.ResourcePoliciesName, func(f F) *query.StringFilter { return f.Name }),
+			search.TimeField(schema.ResourcePoliciesCreatedAt, func(f F) *query.TimeFilter { return f.CreatedAt }),
+			intField(schema.ResourcePoliciesMaxConcurrentSessions, func(f F) *query.IntFilter { return f.MaxConcurrentSessions }),
+			intField(schema.ResourcePoliciesMaxConcurrentSftpSessions, func(f F) *query.IntFilter { return f.MaxConcurrentSftpSessions }),
+			intField(schema.ResourcePoliciesMaxContainersPerSession, func(f F) *query.IntFilter { return f.MaxContainersPerSession }),
+			intField(schema.ResourcePoliciesMaxPendingSessionCount, func(f F) *query.IntFilter { return f.MaxPendingSessionCount }),
+			intField(schema.ResourcePoliciesMaxTier, func(f F) *query.IntFilter { return f.MaxTier }),
+			intField(schema.ResourcePoliciesContainerUidMin, func(f F) *query.IntFilter { return f.ContainerUidMin }),
+			intField(schema.ResourcePoliciesContainerUidMax, func(f F) *query.IntFilter { return f.ContainerUidMax }),
+			intField(schema.ResourcePoliciesMaxSessionCountPerModelSession, func(f F) *query.IntFilter { return f.MaxSessionCountPerModelSession }),
+			intField(schema.ResourcePoliciesMaxCustomizedImageCount, func(f F) *query.IntFilter { return f.MaxCustomizedImageCount }),
+			intField(schema.ResourcePoliciesMaxConcurrentLogins, func(f F) *query.IntFilter { return f.MaxConcurrentLogins }),
+			intField(schema.ResourcePoliciesMaxNetworkCount, func(f F) *query.IntFilter { return f.MaxNetworkCount }),
+			func(f F) search.Cond {
+				if f.AllowSudo == nil {
+					return search.Cond{}
+				}
+				return search.Eq(schema.ResourcePoliciesAllowSudo, *f.AllowSudo)
+			},
+			search.LabelsField(resourcepolicy.Type(), func(f F) *query.EntityLabelRelationFilter { return f.Labels }),
+			func(f F) search.Cond {
+				if f.Users == nil {
+					return search.Cond{}
+				}
+				return usersRelation(lim.usersOf(), *f.Users)
+			},
+			func(f F) search.Cond {
+				if f.Projects == nil {
+					return search.Cond{}
+				}
+				return projectsRelation(lim.projectsOf(), *f.Projects)
+			},
+			func(f F) search.Cond {
+				if f.Domains == nil {
+					return search.Cond{}
+				}
+				return domainsRelation(lim.domainsOf(), *f.Domains)
+			},
+		},
+		Nested: func(f F) search.Nested[F] {
+			return search.Nested[F]{And: f.And, Or: f.Or, Not: f.Not}
+		},
+	}
+}
+
+// intField is the field of an integer filter on a column that may be NULL.
+func intField(col schema.Col[int32], get func(resourcepolicy.Filter) *query.IntFilter) search.Field[resourcepolicy.Filter] {
+	return func(f resourcepolicy.Filter) search.Cond {
+		v := get(f)
+		if v == nil {
+			return search.Cond{}
+		}
+		return search.IntNullable(col, *v)
 	}
 }
 
 // filterCond turns a filter into a condition: the conditions that are set apply together.
 func filterCond(f resourcepolicy.Filter, lim *relatedLimit) search.Cond {
-	var cs []search.Cond
-	if f.EntityID != nil {
-		cs = append(cs, uuidCond(schema.ResourcePoliciesID, *f.EntityID))
-	}
-	if f.Name != nil {
-		cs = append(cs, search.Match(schema.ResourcePoliciesName, *f.Name))
-	}
-	if f.CreatedAt != nil {
-		cs = append(cs, search.Time(schema.ResourcePoliciesCreatedAt, *f.CreatedAt))
-	}
-	for _, p := range intFilters(f) {
-		if p.f != nil {
-			cs = append(cs, search.IntNullable(p.col, *p.f))
-		}
-	}
-	if f.AllowSudo != nil {
-		cs = append(cs, search.Eq(schema.ResourcePoliciesAllowSudo, *f.AllowSudo))
-	}
-	if f.Labels != nil {
-		cs = append(cs, search.Labels(resourcepolicy.Type(), *f.Labels))
-	}
-	if f.Users != nil {
-		cs = append(cs, usersRelation(lim.usersOf(), *f.Users))
-	}
-	if f.Projects != nil {
-		cs = append(cs, projectsRelation(lim.projectsOf(), *f.Projects))
-	}
-	if f.Domains != nil {
-		cs = append(cs, domainsRelation(lim.domainsOf(), *f.Domains))
-	}
-	if f.And != nil {
-		cs = append(cs, search.And(filterConds(f.And, lim)...))
-	}
-	if f.Or != nil {
-		cs = append(cs, search.Or(filterConds(f.Or, lim)...))
-	}
-	if f.Not != nil {
-		cs = append(cs, search.Not(search.Or(filterConds(f.Not, lim)...)))
-	}
-	return search.And(cs...)
-}
-
-func filterConds(fs []resourcepolicy.Filter, lim *relatedLimit) []search.Cond {
-	out := make([]search.Cond, len(fs))
-	for i, f := range fs {
-		out[i] = filterCond(f, lim)
-	}
-	return out
-}
-
-// uuidCond turns a UUID filter on the id column into a condition.
-func uuidCond(col schema.Col[entity.ResourcePolicyID], f query.UUIDFilter) search.Cond {
-	var cs []search.Cond
-	if f.Equals != nil {
-		cs = append(cs, search.Eq(col, entity.NewID[entity.ResourcePolicyKind](*f.Equals)))
-	}
-	if f.NotEquals != nil {
-		cs = append(cs, search.Not(search.Eq(col, entity.NewID[entity.ResourcePolicyKind](*f.NotEquals))))
-	}
-	if f.In != nil {
-		cs = append(cs, search.Or(uuidConds(col, f.In)...))
-	}
-	if f.NotIn != nil {
-		cs = append(cs, search.Not(search.Or(uuidConds(col, f.NotIn)...)))
-	}
-	return search.And(cs...)
-}
-
-func uuidConds(col schema.Col[entity.ResourcePolicyID], ids []uuid.UUID) []search.Cond {
-	out := make([]search.Cond, len(ids))
-	for i, id := range ids {
-		out[i] = search.Eq(col, entity.NewID[entity.ResourcePolicyKind](id))
-	}
-	return out
+	return newFilters(lim).Cond(f)
 }
 
 // searchColumns are the columns scanner reads, in order.

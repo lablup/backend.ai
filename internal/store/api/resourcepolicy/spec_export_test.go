@@ -9,3 +9,7 @@ import (
 func SpecOf(s *Store) (*search.Spec, search.OrderMap[resourcepolicy.OrderField]) {
 	return s.spec, s.orders
 }
+
+// NewFilters builds the filter declaration of a search that limits no relation, which needs no
+// database.
+func NewFilters() search.FilterSpec[resourcepolicy.Filter] { return newFilters(nil) }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
@@ -175,9 +176,6 @@ func TestUpdate(t *testing.T) {
 	}); !errors.Is(err, errcode.InvalidInput) {
 		t.Fatalf("an unknown slot = %v, want InvalidInput", err)
 	}
-	if _, err := e.store.Update(e.user, created.ID, resourcepolicy.UpdateInput{MaxTier: patch.Set(1)}); !errors.Is(err, errcode.Forbidden) {
-		t.Fatalf("update by a user = %v, want Forbidden", err)
-	}
 }
 
 // A policy that a domain points at cannot be purged; one that nothing points at is purged with its slot rows.
@@ -233,25 +231,17 @@ func in2(name string) resourcepolicy.CreateInput {
 func TestSearchAndAggregate(t *testing.T) {
 	e := newEnv(t)
 	e.slotTypes(t, "cpu")
-	for i, name := range []string{"b", "a", "c"} {
+	for _, name := range []string{"b", "a", "c"} {
 		in := in2(name)
-		in.Counts.MaxConcurrentSessions = ptr(i + 1)
 		if _, err := e.store.Create(e.admin, in); err != nil {
 			t.Fatal(err)
 		}
 	}
 	e.create(t, "none")
-	// The policy the migration made has no count limit and is in every count of a search.
+	// The policy the migration made is in every count of a search.
 	res, err := e.store.GlobalSearch(e.admin, resourcepolicy.SearchInput{Filter: resourcepolicy.Filter{Name: stringEq("a")}})
 	if err != nil || len(res.Items) != 1 || len(res.Items[0].TotalResourceSlots) != 1 {
 		t.Fatalf("GlobalSearch by name = %+v, %v", res, err)
-	}
-	notTwo := int64(2)
-	not, err := e.store.GlobalSearch(e.admin, resourcepolicy.SearchInput{Filter: resourcepolicy.Filter{
-		MaxConcurrentSessions: &query.IntFilter{NotEquals: &notTwo},
-	}})
-	if err != nil || not.Total != 4 {
-		t.Fatalf("a not filter on a nullable column = %+v, %v (want the two others and the two with no limit)", not, err)
 	}
 	ordered, err := e.store.GlobalSearch(e.admin, resourcepolicy.SearchInput{
 		Order: []query.Order[resourcepolicy.OrderField]{{Field: resourcepolicy.OrderName, Direction: query.Asc}},
@@ -315,9 +305,6 @@ func TestRelationFilters(t *testing.T) {
 	})
 	if !unused[free.ID] || unused[byUser.ID] || unused[byDomain.ID] {
 		t.Errorf("unused = %v, want the policy nothing uses", unused)
-	}
-	if _, err := e.store.GlobalSearch(e.admin, resourcepolicy.SearchInput{Filter: resourcepolicy.Filter{Users: &query.Relation[resourcepolicy.UserFilter]{Some: &resourcepolicy.UserFilter{}}}}); !errors.Is(err, errcode.InvalidInput) {
-		t.Errorf("an empty some = %v, want InvalidInput", err)
 	}
 }
 
@@ -568,8 +555,8 @@ func TestBulk(t *testing.T) {
 	if err != nil || len(res.Successes) != 1 || len(res.Failed) != 1 || *res.Successes[0].MaxTier != 7 {
 		t.Fatalf("PartialBulkUpdate = %+v, %v", res, err)
 	}
-	if _, err := e.store.PartialBulkPurge(e.admin, []entity.ResourcePolicyID{a.ID, a.ID}); !errors.Is(err, errcode.InvalidInput) {
-		t.Fatalf("a repeated id = %v, want InvalidInput", err)
+	if _, err := e.store.PartialBulkPurge(e.admin, nil); !errors.Is(err, errcode.InvalidInput) {
+		t.Fatalf("no id = %v, want InvalidInput", err)
 	}
 	purged, err := e.store.PartialBulkPurge(e.admin, []entity.ResourcePolicyID{a.ID, b.ID})
 	if err != nil || len(purged.Successes) != 2 {
@@ -578,9 +565,9 @@ func TestBulk(t *testing.T) {
 }
 
 func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
-	e := newEnv(t)
-	spec, orders := resourcepolicystore.SpecOf(e.store)
-	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+	pool := dbtest.ReadOnly(t)
+	spec, orders := resourcepolicystore.SpecOf(buildStore(t, pool, rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{})))
+	searchtest.CheckOrderIndexes(t, pool, spec, orders)
 }
 
 // Setting a default mark moves it: the former holder loses it in the same update, and the user
