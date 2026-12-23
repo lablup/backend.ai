@@ -9,12 +9,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
 
-// The permission types that carry only the bit READ and are neither entity kinds nor fields.
-const (
-	SessionMetric = "session_metric"
-	AgentMetric   = "agent_metric"
-)
-
 // ScopeAdmin is the permission type that marks a role as the administrator of its scope. It
 // carries the bit UPDATE only and only a role of a domain or a project holds it (BEP-1102).
 const ScopeAdmin = "scope_admin"
@@ -64,44 +58,22 @@ func EntityTypes() []string {
 	return out
 }
 
-// danglingFields are the field kinds whose rows outlive their target. A permission may name them
-// and gives READ only. A field with an owner has no permission type: the bits of its owner decide.
-func danglingFields() []entity.DanglingFieldKind {
-	return []entity.DanglingFieldKind{entity.AuditLogKind{}, entity.TransitionHistoryKind{}}
-}
-
-// PermissionTypes returns the types a permission may name, sorted: the entity types, the
-// dangling fields, the two metric types and `scope_admin`.
+// PermissionTypes returns the types a permission may name, sorted: the entity types and
+// `scope_admin`. A field has no permission type: the bits of its owner decide a field with an
+// owner, and the READ of the entity a row records decides a dangling field.
 func PermissionTypes() []string {
-	out := EntityTypes()
-	for _, f := range danglingFields() {
-		out = append(out, string(f.FieldType()))
-	}
-	out = append(out, SessionMetric, AgentMetric, ScopeAdmin)
+	out := append(EntityTypes(), ScopeAdmin)
 	sort.Strings(out)
 	return out
 }
 
-// Allowed reports whether the matrix has the pair of a permission type and an operation: a
-// metric type and a dangling field have READ, `scope_admin` has UPDATE and an entity type has
-// every operation.
+// Allowed reports whether the matrix has the pair of a permission type and an operation:
+// `scope_admin` has UPDATE and an entity type has every operation.
 func Allowed(permissionType string, bit rbac.Permission) bool {
 	if permissionType == ScopeAdmin {
 		return bit == rbac.PermissionUpdate
 	}
-	if readOnly(permissionType) {
-		return bit == rbac.PermissionRead
-	}
-	return slices.Contains(PermissionTypes(), permissionType) && slices.Contains(Bits(), bit)
-}
-
-func readOnly(permissionType string) bool {
-	if permissionType == SessionMetric || permissionType == AgentMetric {
-		return true
-	}
-	return slices.ContainsFunc(danglingFields(), func(f entity.DanglingFieldKind) bool {
-		return string(f.FieldType()) == permissionType
-	})
+	return Known(permissionType) && slices.Contains(Bits(), bit)
 }
 
 // Known reports whether a permission may name the type.
