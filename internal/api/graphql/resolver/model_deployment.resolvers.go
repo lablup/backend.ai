@@ -189,6 +189,75 @@ func (r *queryResolver) ModelDeployment(ctx context.Context, id uuid.UUID) (*gen
 	return modelDeploymentNode(m), nil
 }
 
+// AdminModelDeployments is the resolver for the adminModelDeployments field.
+func (r *queryResolver) AdminModelDeployments(ctx context.Context, filter *gen.AdminModelDeploymentFilter, orderBy []*gen.ModelDeploymentOrderBy, limit *int, offset *int) (*gen.ModelDeploymentPage, error) {
+	in, err := modelSearchInput(ctx, filter, orderBy, pageinput.Args{Limit: limit, Offset: offset})
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.Deployments.GlobalSearchModels(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return modelDeploymentPage(res), nil
+}
+
+// ScopedModelDeployments is the resolver for the scopedModelDeployments field.
+func (r *queryResolver) ScopedModelDeployments(ctx context.Context, scope gen.ModelDeploymentScope, filter *gen.ScopedModelDeploymentFilter, orderBy []*gen.ModelDeploymentOrderBy, limit *int, offset *int) (*gen.ModelDeploymentPage, error) {
+	in, err := modelSearchInput(ctx, adminModelOf(filter), orderBy, pageinput.Args{Limit: limit, Offset: offset})
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.Deployments.ScopedSearchModels(ctx, deploymentScope(gen.DeploymentScope(scope)), in)
+	if err != nil {
+		return nil, err
+	}
+	return modelDeploymentPage(res), nil
+}
+
+// MyModelDeployments is the resolver for the myModelDeployments field.
+func (r *queryResolver) MyModelDeployments(ctx context.Context, filter *gen.ScopedModelDeploymentFilter, orderBy []*gen.ModelDeploymentOrderBy, limit *int, offset *int) (*gen.ModelDeploymentPage, error) {
+	in, err := modelSearchInput(ctx, adminModelOf(filter), orderBy, pageinput.Args{Limit: limit, Offset: offset})
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.Deployments.MySearchModels(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return modelDeploymentPage(res), nil
+}
+
+// AdminModelDeploymentAggregate is the resolver for the adminModelDeploymentAggregate field.
+func (r *queryResolver) AdminModelDeploymentAggregate(ctx context.Context, filter *gen.AdminModelDeploymentFilter, groupBy *gen.ModelDeploymentGroupBy, orderBy []*gen.ModelDeploymentAggregateOrderBy, limit *int) (*gen.ModelDeploymentAggregate, error) {
+	in, err := modelAggregateInput(filter, groupBy, orderBy, limit)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.Deployments.GlobalAggregateModels(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return modelDeploymentAggregate(in.GroupBy, res), nil
+}
+
+// ScopedModelDeploymentAggregates is the resolver for the scopedModelDeploymentAggregates field.
+func (r *queryResolver) ScopedModelDeploymentAggregates(ctx context.Context, scope []*gen.ModelDeploymentAggregateScopeInput, filter *gen.ScopedModelDeploymentFilter, groupBy *gen.ModelDeploymentGroupBy, orderBy []*gen.ModelDeploymentAggregateOrderBy, limit *int) ([]*gen.ScopedModelDeploymentAggregate, error) {
+	in, err := modelAggregateInput(adminModelOf(filter), groupBy, orderBy, limit)
+	if err != nil {
+		return nil, err
+	}
+	scopes := make([]deployment.Scope, len(scope))
+	for i, s := range scope {
+		scopes[i] = aggregateScopeOf(gen.DeploymentAggregateScopeInput(*s))
+	}
+	res, err := r.Deployments.ScopedAggregateModels(ctx, scopes, in)
+	if err != nil {
+		return nil, err
+	}
+	return scopedModelDeploymentAggregates(in.GroupBy, res), nil
+}
+
 // ModelDeployment returns gen.ModelDeploymentResolver implementation.
 func (r *Resolver) ModelDeployment() gen.ModelDeploymentResolver { return &modelDeploymentResolver{r} }
 

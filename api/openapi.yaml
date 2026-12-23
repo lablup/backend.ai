@@ -492,6 +492,24 @@ components:
           minItems: 1
           type: array
       type: object
+    AdminAggregateModelDeploymentsInput:
+      description: The filter, the group fields, the order and the group limit of the model deployment aggregate.
+      properties:
+        filter:
+          $ref: '#/components/schemas/AdminModelDeploymentFilter'
+        group_by:
+          $ref: '#/components/schemas/ModelDeploymentGroupBy'
+        limit:
+          description: The number of groups. With no limit there are 10 groups, and the limit is at most 100.
+          minimum: 0
+          type: integer
+        order_by:
+          description: Order of the groups, the first key first. An empty list is rejected with 400; leave the property out for the group keys ascending.
+          items:
+            $ref: '#/components/schemas/ModelDeploymentAggregateOrderBy'
+          minItems: 1
+          type: array
+      type: object
     AdminAggregateProjectUsageBucketsInput:
       description: The filter, the group fields, the order and the group limit of the project usage bucket aggregate.
       properties:
@@ -1827,6 +1845,33 @@ components:
               description: The labels of the row. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
           type: object
       description: 'Filter for the top-level search of a model card: the fields of `ModelCardFilter`, `labels`, `AND`, `OR`, `NOT`.'
+    AdminModelDeploymentFilter:
+      allOf:
+        - $ref: '#/components/schemas/ModelDeploymentFilter'
+        - properties:
+            AND:
+              description: All of these conditions apply. At least one condition.
+              items:
+                $ref: '#/components/schemas/AdminModelDeploymentFilter'
+              minItems: 1
+              type: array
+            NOT:
+              description: None of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/AdminModelDeploymentFilter'
+              minItems: 1
+              type: array
+            OR:
+              description: At least one of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/AdminModelDeploymentFilter'
+              minItems: 1
+              type: array
+            current_revision:
+              $ref: '#/components/schemas/ModelRevisionRelationFilter'
+              description: The model revision of the current revision of the deployment. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+          type: object
+      description: 'Filter for the top-level search of a model deployment: the fields of `ModelDeploymentFilter`, `currentRevision`, `AND`, `OR`, `NOT`.'
     AdminNetworkFilter:
       allOf:
         - $ref: '#/components/schemas/NetworkFilter'
@@ -2974,6 +3019,20 @@ components:
               type: array
           type: object
       description: The filter, the order and the page of the model card search. The page arguments are those of PageInput.
+    AdminSearchModelDeploymentsInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/AdminModelDeploymentFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+              items:
+                $ref: '#/components/schemas/ModelDeploymentOrderBy'
+              minItems: 1
+              type: array
+          type: object
+      description: The filter, the order and the page of the model deployment search. The page arguments are those of PageInput.
     AdminSearchNetworksInput:
       allOf:
         - $ref: '#/components/schemas/PageInput'
@@ -16952,6 +17011,226 @@ components:
         - id
         - created_at
       type: object
+    ModelDeploymentAggregate:
+      description: The answer of the model deployments aggregate.
+      properties:
+        groups:
+          description: The groups, in the order requested. Empty with no `groupBy`.
+          items:
+            $ref: '#/components/schemas/ModelDeploymentAggregateGroup'
+          type: array
+        total:
+          $ref: '#/components/schemas/ModelDeploymentAggregateValues'
+      required:
+        - total
+        - groups
+      type: object
+    ModelDeploymentAggregateGroup:
+      description: 'A group of the model deployments aggregate: its key and the values of its rows.'
+      properties:
+        count:
+          description: Number of model deployments of the group.
+          type: integer
+        key:
+          $ref: '#/components/schemas/ModelDeploymentGroupKey'
+      required:
+        - key
+        - count
+      type: object
+    ModelDeploymentAggregateOrderBy:
+      description: Order of the groups of the model deployments aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. `state`, `desiredState`, `strategy`, `createdAt` order by the group key (a field that is not in `groupBy` is rejected) and `count` by the number of rows of a group.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        count:
+          $ref: '#/components/schemas/OrderDirection'
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+        desired_state:
+          $ref: '#/components/schemas/OrderDirection'
+        state:
+          $ref: '#/components/schemas/OrderDirection'
+        strategy:
+          $ref: '#/components/schemas/OrderDirection'
+      type: object
+    ModelDeploymentAggregateScope:
+      description: The scope an answer of a scoped aggregate is for. Exactly one field is set.
+      properties:
+        domain_id:
+          description: UUID of a domain.
+          format: uuid
+          nullable: true
+          type: string
+        project_id:
+          description: UUID of a project.
+          format: uuid
+          nullable: true
+          type: string
+        user_id:
+          description: UUID of a user.
+          format: uuid
+          nullable: true
+          type: string
+      type: object
+    ModelDeploymentAggregateScopeInput:
+      description: One scope of a scoped aggregate. Set exactly one field.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        domain_id:
+          description: UUID of a domain.
+          format: uuid
+          type: string
+        project_id:
+          description: UUID of a project.
+          format: uuid
+          type: string
+        user_id:
+          description: UUID of a user.
+          format: uuid
+          type: string
+      type: object
+    ModelDeploymentAggregateValues:
+      description: The values of the model deployments of the whole result.
+      properties:
+        count:
+          description: Number of model deployments. It equals the `totalCount` of the search with the same filter.
+          type: integer
+      required:
+        - count
+      type: object
+    ModelDeploymentFilter:
+      description: Filter on the fields of a model deployment and of its deployment. The conditions that are set apply together. `id` and `created_at` are those of the model deployment; the others are those of its deployment.
+      properties:
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        creator_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        desired_replica_count:
+          $ref: '#/components/schemas/IntFilter'
+        desired_state:
+          $ref: '#/components/schemas/DeploymentDesiredStateEnumFilter'
+        domain_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        name:
+          $ref: '#/components/schemas/StringFilter'
+          description: Name of the deployment.
+        open_to_public:
+          type: boolean
+        owner_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        project_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        replica_count:
+          $ref: '#/components/schemas/IntFilter'
+        resource_group_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        state:
+          $ref: '#/components/schemas/DeploymentStateEnumFilter'
+        strategy:
+          $ref: '#/components/schemas/StringFilter'
+        tags:
+          $ref: '#/components/schemas/StringFilter'
+          description: Matches the model deployments whose deployment has a tag satisfying the condition.
+        terminated_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        updated_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        url:
+          $ref: '#/components/schemas/StringFilter'
+      type: object
+    ModelDeploymentGroupBy:
+      description: 'The fields the model deployments aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning: the keys are in the fixed order `state`, `desiredState`, `strategy`, `createdAt`. `createdAt` is that of the model deployment; the others are those of its deployment.'
+      properties:
+        created_at:
+          $ref: '#/components/schemas/DateTimeGroup'
+        desired_state:
+          $ref: '#/components/schemas/EnumGroup'
+        state:
+          $ref: '#/components/schemas/EnumGroup'
+        strategy:
+          $ref: '#/components/schemas/StringGroup'
+      type: object
+    ModelDeploymentGroupKey:
+      description: The key of a group, the value of each field in group_by. A field that is not in group_by is left out, and a field whose value is none is null. A date key is the UTC instant at which the bucket starts in the requested time zone.
+      properties:
+        created_at:
+          format: date-time
+          nullable: true
+          type: string
+        desired_state:
+          allOf:
+            - $ref: '#/components/schemas/DeploymentDesiredState'
+          nullable: true
+        state:
+          allOf:
+            - $ref: '#/components/schemas/DeploymentState'
+          nullable: true
+        strategy:
+          nullable: true
+          type: string
+      type: object
+    ModelDeploymentOrderBy:
+      description: Order of the model deployment search. Set exactly one field. In a list of these, the list order is the priority. `created_at` is that of the model deployment; the others are those of its deployment.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+        name:
+          $ref: '#/components/schemas/OrderDirection'
+        state:
+          $ref: '#/components/schemas/OrderDirection'
+        terminated_at:
+          $ref: '#/components/schemas/OrderDirection'
+        updated_at:
+          $ref: '#/components/schemas/OrderDirection'
+      type: object
+    ModelDeploymentPage:
+      description: One page of model deployments.
+      properties:
+        items:
+          description: The model deployments of the page.
+          items:
+            $ref: '#/components/schemas/ModelDeployment'
+          type: array
+        total_count:
+          description: Number of model deployments that match the filter, not only those of the page.
+          type: integer
+      required:
+        - items
+        - total_count
+      type: object
+    ModelDeploymentScope:
+      description: The scopes whose model deployments a scoped search reads. Each list is ORed within itself and across lists, and every scope named is authorized before the read runs. At least one list with at least one id.
+      properties:
+        domain_ids:
+          description: UUIDs of domains. At least one and at most 100, and a domain at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+        project_ids:
+          description: UUIDs of projects. At least one and at most 100, and a project at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+        user_ids:
+          description: UUIDs of users. At least one and at most 100, and a user at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+      type: object
     ModelMountConfig:
       description: The model folder of a revision and where it is mounted.
       properties:
@@ -17088,6 +17367,16 @@ components:
         - mounts
         - created_at
       type: object
+    ModelRevisionFilter:
+      description: Filter on a model revision. The conditions that are set apply together.
+      properties:
+        model_vfolder_id:
+          $ref: '#/components/schemas/UUIDFilter'
+          description: UUID of the model folder.
+        runtime_variant_id:
+          $ref: '#/components/schemas/UUIDFilter'
+          description: UUID of the runtime variant.
+      type: object
     ModelRevisionPage:
       description: A page of model revisions.
       properties:
@@ -17102,6 +17391,22 @@ components:
       required:
         - items
         - total_count
+      type: object
+    ModelRevisionRelationFilter:
+      description: Condition on the current model revision of a model deployment. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input. A model deployment has at most one current model revision, and none until the worker has deployed one.
+      properties:
+        every:
+          $ref: '#/components/schemas/ModelRevisionFilter'
+          description: The current model revision, if any, matches. A model deployment with none satisfies it; use `exists` to ask for one.
+        exists:
+          description: '`true` for a model deployment with a current model revision, `false` for one with none.'
+          type: boolean
+        none:
+          $ref: '#/components/schemas/ModelRevisionFilter'
+          description: No current model revision matches.
+        some:
+          $ref: '#/components/schemas/ModelRevisionFilter'
+          description: The current model revision matches.
       type: object
     MyClientIp:
       description: The client IP address the server sees for the request.
@@ -17293,6 +17598,20 @@ components:
               type: array
           type: object
       description: The filter, the order and the page of the metric chart search.
+    MySearchModelDeploymentsInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/ScopedModelDeploymentFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+              items:
+                $ref: '#/components/schemas/ModelDeploymentOrderBy'
+              minItems: 1
+              type: array
+          type: object
+      description: The filter, the order and the page of the search of the model deployments of the caller. The page arguments are those of PageInput.
     MySearchProjectsInput:
       allOf:
         - $ref: '#/components/schemas/PageInput'
@@ -27529,6 +27848,33 @@ components:
       required:
         - scope
       type: object
+    ScopedAggregateModelDeploymentsInput:
+      description: The filter, the group fields, the order and the group limit of the model deployment aggregate.
+      properties:
+        filter:
+          $ref: '#/components/schemas/ScopedModelDeploymentFilter'
+        group_by:
+          $ref: '#/components/schemas/ModelDeploymentGroupBy'
+        limit:
+          description: The number of groups. With no limit there are 10 groups, and the limit is at most 100.
+          minimum: 0
+          type: integer
+        order_by:
+          description: Order of the groups, the first key first. An empty list is rejected with 400; leave the property out for the group keys ascending.
+          items:
+            $ref: '#/components/schemas/ModelDeploymentAggregateOrderBy'
+          minItems: 1
+          type: array
+        scope:
+          description: The scopes to aggregate, at least one and at most 100, and a scope at most once.
+          items:
+            $ref: '#/components/schemas/ModelDeploymentAggregateScopeInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+      required:
+        - scope
+      type: object
     ScopedAggregateResourceAllocationsInput:
       description: The scopes, the filter, the group fields, the order and the group limit of the scoped aggregate of resource allocations.
       properties:
@@ -28178,6 +28524,66 @@ components:
               description: The labels of the row. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
           type: object
       description: 'Filter for the scoped search of a model card: the fields of `ModelCardFilter`, `labels`, `AND`, `OR`, `NOT`.'
+    ScopedModelDeploymentAggregate:
+      description: 'The answer of a scoped aggregate for one scope: the aggregate, or the error when the aggregate of that scope failed.'
+      properties:
+        error:
+          description: Reason the scope could not be answered. `null` when it was.
+          nullable: true
+          type: string
+        groups:
+          description: The groups, in the order requested. Empty with no `groupBy` or an `error`.
+          items:
+            $ref: '#/components/schemas/ModelDeploymentAggregateGroup'
+          type: array
+        scope:
+          $ref: '#/components/schemas/ModelDeploymentAggregateScope'
+        total:
+          allOf:
+            - $ref: '#/components/schemas/ModelDeploymentAggregateValues'
+          description: The values of every row of the scope that matches the filter. `null` when `error` is set.
+          nullable: true
+      required:
+        - scope
+        - groups
+      type: object
+    ScopedModelDeploymentAggregateList:
+      description: The answers of a scoped aggregate, in the order of the scopes requested.
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ScopedModelDeploymentAggregate'
+          type: array
+      required:
+        - items
+      type: object
+    ScopedModelDeploymentFilter:
+      allOf:
+        - $ref: '#/components/schemas/ModelDeploymentFilter'
+        - properties:
+            AND:
+              description: All of these conditions apply. At least one condition.
+              items:
+                $ref: '#/components/schemas/ScopedModelDeploymentFilter'
+              minItems: 1
+              type: array
+            NOT:
+              description: None of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/ScopedModelDeploymentFilter'
+              minItems: 1
+              type: array
+            OR:
+              description: At least one of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/ScopedModelDeploymentFilter'
+              minItems: 1
+              type: array
+            current_revision:
+              $ref: '#/components/schemas/ModelRevisionRelationFilter'
+              description: The model revision of the current revision of the deployment. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+          type: object
+      description: 'Filter for the scoped search of a model deployment: the fields of `ModelDeploymentFilter`, `currentRevision`, `AND`, `OR`, `NOT`.'
     ScopedNetworkFilter:
       allOf:
         - $ref: '#/components/schemas/NetworkFilter'
@@ -28912,6 +29318,24 @@ components:
             - scope
           type: object
       description: The scope, the filter, the order and the page of the model card search. The page arguments are those of PageInput.
+    ScopedSearchModelDeploymentsInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/ScopedModelDeploymentFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+              items:
+                $ref: '#/components/schemas/ModelDeploymentOrderBy'
+              minItems: 1
+              type: array
+            scope:
+              $ref: '#/components/schemas/ModelDeploymentScope'
+          required:
+            - scope
+          type: object
+      description: The scope, the filter, the order and the page of the model deployment search. The page arguments are those of PageInput.
     ScopedSearchNetworksInput:
       allOf:
         - $ref: '#/components/schemas/PageInput'
@@ -50848,6 +51272,62 @@ paths:
       summary: Request the termination of the deployment a model deployment owns. The request does not wait for the worker.
       tags:
         - model-deployments
+  /v2/model-deployments/aggregate:
+    post:
+      operationId: adminAggregateModelDeployments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminAggregateModelDeploymentsInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelDeploymentAggregate'
+          description: The total and the groups.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, a group field is repeated or a time zone is unknown, or the order or the limit is out of range.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is neither a superadmin nor a monitor.
+      summary: Aggregate model deployments in total and by group (a superadmin or a monitor, as the search). At most two group fields; with none the answer has the total only. With no limit there are 10 groups. A deployment that has not been migrated to a model deployment is not listed.
+      tags:
+        - model-deployments
+  /v2/model-deployments/my/search:
+    post:
+      operationId: mySearchModelDeployments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MySearchModelDeploymentsInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelDeploymentPage'
+          description: The result.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or the order is empty or repeats a key.
+      summary: Search the model deployments of the caller. With no limit the page has 10 model deployments. A deployment that has not been migrated to a model deployment is not listed.
+      tags:
+        - model-deployments
   /v2/model-deployments/partial-bulk-terminate:
     post:
       operationId: partialBulkTerminateModelDeployment
@@ -50896,6 +51376,93 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: A field broke an input rule, the list is empty, or a model deployment is named twice.
       summary: Update several model deployments. Each item is answered for separately.
+      tags:
+        - model-deployments
+  /v2/model-deployments/scoped/aggregate:
+    post:
+      operationId: scopedAggregateModelDeployments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedAggregateModelDeploymentsInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScopedModelDeploymentAggregateList'
+          description: One answer for each scope.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the scope list is empty or names a scope twice, a group field is repeated or a time zone is unknown, or the order or the limit is out of range.
+      summary: Aggregate the model deployments of each scope named, as the scoped search. The answers are in the order of the scopes, and a scope the caller may not read has an error and no values.
+      tags:
+        - model-deployments
+  /v2/model-deployments/scoped/search:
+    post:
+      operationId: scopedSearchModelDeployments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedSearchModelDeploymentsInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelDeploymentPage'
+          description: The result.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, a scope list is empty, or the order is empty or repeats a key.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission in a scope named.
+      summary: Search the model deployments of the scopes named. The caller needs the read permission of model deployments in every scope named. With no limit the page has 10 model deployments. A deployment that has not been migrated to a model deployment is not listed.
+      tags:
+        - model-deployments
+  /v2/model-deployments/search:
+    post:
+      operationId: adminSearchModelDeployments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchModelDeploymentsInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelDeploymentPage'
+          description: The result.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or the order is empty or repeats a key.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is neither a superadmin nor a monitor.
+      summary: Search model deployments (a superadmin or a monitor). With no limit the page has 10 model deployments. A deployment that has not been migrated to a model deployment is not listed.
       tags:
         - model-deployments
   /v2/networks:

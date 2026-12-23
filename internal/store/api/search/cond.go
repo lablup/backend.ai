@@ -362,6 +362,10 @@ func SettingsContains(cols SettingsColumns, f SettingsFilter) Cond {
 	return And(byName, contains)
 }
 
+// IsZero reports the zero Cond, no condition. A store that wraps the condition of a related
+// row (Reach) wraps only one that is not zero, so an empty condition stays empty.
+func (c Cond) IsZero() bool { return c.kind == condNone && c.msg == "" }
+
 // And matches the rows every condition matches. A zero Cond is dropped.
 func And(cs ...Cond) Cond {
 	subs := nonZero(cs)

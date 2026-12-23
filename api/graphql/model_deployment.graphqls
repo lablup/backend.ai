@@ -249,6 +249,331 @@ input CreateModelDeploymentInput {
 }
 
 """
+Added in 27.01.0. One page of model deployments.
+"""
+type ModelDeploymentPage {
+  """
+  The model deployments of the page.
+  """
+  items: [ModelDeployment!]!
+  """
+  Number of model deployments that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. The scopes whose model deployments a scoped search reads. Each list is ORed within itself and across lists, and every scope named is authorized before the read runs. At least one list with at least one id.
+"""
+input ModelDeploymentScope {
+  """
+  UUIDs of domains. At least one and at most 100, and a domain at most once.
+  """
+  domainIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=ProjectIds UserIds,omitnil,min=1,max=100,unique")
+  """
+  UUIDs of projects. At least one and at most 100, and a project at most once.
+  """
+  projectIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds UserIds,omitnil,min=1,max=100,unique")
+  """
+  UUIDs of users. At least one and at most 100, and a user at most once.
+  """
+  userIds: [UUID!] = null @goTag(key: "validate", value: "required_without_all=DomainIds ProjectIds,omitnil,min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Filter on a model revision. The conditions that are set apply together.
+"""
+input ModelRevisionFilter {
+  """
+  UUID of the model folder.
+  """
+  modelVfolderId: UUIDFilter = null
+  """
+  UUID of the runtime variant.
+  """
+  runtimeVariantId: UUIDFilter = null
+}
+
+"""
+Added in 27.01.0. Condition on the current model revision of a model deployment. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input. A model deployment has at most one current model revision, and none until the worker has deployed one.
+"""
+input ModelRevisionRelationFilter {
+  """
+  The current model revision matches.
+  """
+  some: ModelRevisionFilter = null
+  """
+  The current model revision, if any, matches. A model deployment with none satisfies it; use `exists` to ask for one.
+  """
+  every: ModelRevisionFilter = null
+  """
+  No current model revision matches.
+  """
+  none: ModelRevisionFilter = null
+  """
+  `true` for a model deployment with a current model revision, `false` for one with none.
+  """
+  exists: Boolean = null
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a model deployment and of its deployment. The conditions that are set apply together. `entityId` and `createdAt` are those of the model deployment; the others are those of its deployment.
+"""
+input ModelDeploymentFilter {
+  entityId: UUIDFilter = null
+  """
+  Name of the deployment.
+  """
+  name: StringFilter = null
+  domainId: UUIDFilter = null
+  projectId: UUIDFilter = null
+  resourceGroupId: UUIDFilter = null
+  creatorId: UUIDFilter = null
+  ownerId: UUIDFilter = null
+  desiredState: DeploymentDesiredStateEnumFilter = null
+  state: DeploymentStateEnumFilter = null
+  strategy: StringFilter = null
+  replicaCount: IntFilter = null
+  desiredReplicaCount: IntFilter = null
+  openToPublic: Boolean = null
+  url: StringFilter = null
+  """
+  Matches the model deployments whose deployment has a tag satisfying the condition.
+  """
+  tags: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  terminatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search of a model deployment: the fields of `ModelDeploymentFilter`, `currentRevision`, `AND`, `OR`, `NOT`.
+"""
+input AdminModelDeploymentFilter {
+  entityId: UUIDFilter = null
+  """
+  Name of the deployment.
+  """
+  name: StringFilter = null
+  domainId: UUIDFilter = null
+  projectId: UUIDFilter = null
+  resourceGroupId: UUIDFilter = null
+  creatorId: UUIDFilter = null
+  ownerId: UUIDFilter = null
+  desiredState: DeploymentDesiredStateEnumFilter = null
+  state: DeploymentStateEnumFilter = null
+  strategy: StringFilter = null
+  replicaCount: IntFilter = null
+  desiredReplicaCount: IntFilter = null
+  openToPublic: Boolean = null
+  url: StringFilter = null
+  """
+  Matches the model deployments whose deployment has a tag satisfying the condition.
+  """
+  tags: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  terminatedAt: DateTimeFilter = null
+  """
+  The model revision of the current revision of the deployment. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  currentRevision: ModelRevisionRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminModelDeploymentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminModelDeploymentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminModelDeploymentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the scoped search of a model deployment: the fields of `ModelDeploymentFilter`, `currentRevision`, `AND`, `OR`, `NOT`.
+"""
+input ScopedModelDeploymentFilter {
+  entityId: UUIDFilter = null
+  """
+  Name of the deployment.
+  """
+  name: StringFilter = null
+  domainId: UUIDFilter = null
+  projectId: UUIDFilter = null
+  resourceGroupId: UUIDFilter = null
+  creatorId: UUIDFilter = null
+  ownerId: UUIDFilter = null
+  desiredState: DeploymentDesiredStateEnumFilter = null
+  state: DeploymentStateEnumFilter = null
+  strategy: StringFilter = null
+  replicaCount: IntFilter = null
+  desiredReplicaCount: IntFilter = null
+  openToPublic: Boolean = null
+  url: StringFilter = null
+  """
+  Matches the model deployments whose deployment has a tag satisfying the condition.
+  """
+  tags: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  terminatedAt: DateTimeFilter = null
+  """
+  The model revision of the current revision of the deployment. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  currentRevision: ModelRevisionRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedModelDeploymentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedModelDeploymentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedModelDeploymentFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the model deployment search. Set exactly one field. In a list of these, the list order is the priority. `createdAt` is that of the model deployment; the others are those of its deployment.
+"""
+input ModelDeploymentOrderBy @oneOf {
+  name: OrderDirection = null @goTag(key: "validate", value: "required_without_all=State CreatedAt UpdatedAt TerminatedAt,excluded_with=State CreatedAt UpdatedAt TerminatedAt")
+  state: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name CreatedAt UpdatedAt TerminatedAt,excluded_with=Name CreatedAt UpdatedAt TerminatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name State UpdatedAt TerminatedAt,excluded_with=Name State UpdatedAt TerminatedAt")
+  updatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name State CreatedAt TerminatedAt,excluded_with=Name State CreatedAt TerminatedAt")
+  terminatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name State CreatedAt UpdatedAt,excluded_with=Name State CreatedAt UpdatedAt")
+}
+
+"""
+Added in 27.01.0. The fields the model deployments aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning: the keys are in the fixed order `state`, `desiredState`, `strategy`, `createdAt`. `createdAt` is that of the model deployment; the others are those of its deployment.
+"""
+input ModelDeploymentGroupBy {
+  state: EnumGroup = null
+  desiredState: EnumGroup = null
+  strategy: StringGroup = null
+  createdAt: DateTimeGroup = null
+}
+
+"""
+Added in 27.01.0. Order of the groups of the model deployments aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. `state`, `desiredState`, `strategy`, `createdAt` order by the group key (a field that is not in `groupBy` is rejected) and `count` by the number of rows of a group.
+"""
+input ModelDeploymentAggregateOrderBy @oneOf {
+  state: OrderDirection = null @goTag(key: "validate", value: "required_without_all=DesiredState Strategy CreatedAt Count,excluded_with=DesiredState Strategy CreatedAt Count")
+  desiredState: OrderDirection = null @goTag(key: "validate", value: "required_without_all=State Strategy CreatedAt Count,excluded_with=State Strategy CreatedAt Count")
+  strategy: OrderDirection = null @goTag(key: "validate", value: "required_without_all=State DesiredState CreatedAt Count,excluded_with=State DesiredState CreatedAt Count")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=State DesiredState Strategy Count,excluded_with=State DesiredState Strategy Count")
+  count: OrderDirection = null @goTag(key: "validate", value: "required_without_all=State DesiredState Strategy CreatedAt,excluded_with=State DesiredState Strategy CreatedAt")
+}
+
+"""
+Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null. A date key is the UTC instant at which the bucket starts in the requested time zone.
+"""
+type ModelDeploymentGroupKey {
+  state: DeploymentState
+  desiredState: DeploymentDesiredState
+  strategy: String
+  createdAt: DateTime
+}
+
+"""
+Added in 27.01.0. The values of the model deployments of the whole result.
+"""
+type ModelDeploymentAggregateValues {
+  """
+  Number of model deployments. It equals the `totalCount` of the search with the same filter.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. A group of the model deployments aggregate: its key and the values of its rows.
+"""
+type ModelDeploymentAggregateGroup {
+  key: ModelDeploymentGroupKey!
+  """
+  Number of model deployments of the group.
+  """
+  count: Int!
+}
+
+"""
+Added in 27.01.0. The answer of the model deployments aggregate.
+"""
+type ModelDeploymentAggregate {
+  """
+  The values of every row that matches the filter. A `limit` cuts the groups and not the total.
+  """
+  total: ModelDeploymentAggregateValues!
+  """
+  The groups, in the order requested. Empty with no `groupBy`.
+  """
+  groups: [ModelDeploymentAggregateGroup!]!
+}
+
+"""
+Added in 27.01.0. One scope of a scoped aggregate. Set exactly one field.
+"""
+input ModelDeploymentAggregateScopeInput @oneOf {
+  """
+  UUID of a domain.
+  """
+  domainId: UUID = null @goTag(key: "validate", value: "required_without_all=ProjectID UserID,excluded_with=ProjectID UserID")
+  """
+  UUID of a project.
+  """
+  projectId: UUID = null @goTag(key: "validate", value: "required_without_all=DomainID UserID,excluded_with=DomainID UserID")
+  """
+  UUID of a user.
+  """
+  userId: UUID = null @goTag(key: "validate", value: "required_without_all=DomainID ProjectID,excluded_with=DomainID ProjectID")
+}
+
+"""
+Added in 27.01.0. The scope an answer of a scoped aggregate is for. Exactly one field is set.
+"""
+type ModelDeploymentAggregateScope {
+  """
+  UUID of a domain.
+  """
+  domainId: UUID
+  """
+  UUID of a project.
+  """
+  projectId: UUID
+  """
+  UUID of a user.
+  """
+  userId: UUID
+}
+
+"""
+Added in 27.01.0. The answer of a scoped aggregate for one scope: the aggregate, or the error when the aggregate of that scope failed.
+"""
+type ScopedModelDeploymentAggregate {
+  """
+  The scope.
+  """
+  scope: ModelDeploymentAggregateScope!
+  """
+  Reason the scope could not be answered. `null` when it was.
+  """
+  error: String
+  """
+  The values of every row of the scope that matches the filter. `null` when `error` is set.
+  """
+  total: ModelDeploymentAggregateValues
+  """
+  The groups, in the order requested. Empty with no `groupBy` or an `error`.
+  """
+  groups: [ModelDeploymentAggregateGroup!]!
+}
+
+"""
 Added in 27.01.0. A new model revision of a model deployment. The values are filled and merged as those of the first model revision.
 """
 input AddModelRevisionInput {
@@ -409,6 +734,26 @@ extend type Query {
   Added in 27.01.0. Get a model deployment by its UUID.
   """
   modelDeployment(id: UUID!): ModelDeployment
+  """
+  Added in 27.01.0. Search model deployments (a superadmin or a monitor). With no `limit` the page has 10 model deployments. The default order is `createdAt` descending. A deployment that has not been migrated to a model deployment is not listed.
+  """
+  adminModelDeployments(filter: AdminModelDeploymentFilter = null, orderBy: [ModelDeploymentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ModelDeploymentPage!
+  """
+  Added in 27.01.0. Search the model deployments of the scopes named. The caller needs the read permission of model deployments in every scope named. With no `limit` the page has 10 model deployments. The default order is `createdAt` descending. A deployment that has not been migrated to a model deployment is not listed.
+  """
+  scopedModelDeployments(scope: ModelDeploymentScope!, filter: ScopedModelDeploymentFilter = null, orderBy: [ModelDeploymentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ModelDeploymentPage!
+  """
+  Added in 27.01.0. Search the model deployments of the caller. With no `limit` the page has 10 model deployments. The default order is `createdAt` descending. A deployment that has not been migrated to a model deployment is not listed.
+  """
+  myModelDeployments(filter: ScopedModelDeploymentFilter = null, orderBy: [ModelDeploymentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ModelDeploymentPage!
+  """
+  Added in 27.01.0. Aggregate model deployments in total and by group (a superadmin or a monitor, as `adminModelDeployments`). `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100. A deployment that has not been migrated to a model deployment is not listed.
+  """
+  adminModelDeploymentAggregate(filter: AdminModelDeploymentFilter = null, groupBy: ModelDeploymentGroupBy = null, orderBy: [ModelDeploymentAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): ModelDeploymentAggregate!
+  """
+  Added in 27.01.0. Aggregate the model deployments of each scope named, as `scopedModelDeployments`. The answers are in the order of `scope`, and a scope the caller may not read has an `error` and no values. The other arguments are those of `adminModelDeploymentAggregate`. `scope` takes at least one and at most 100 scopes.
+  """
+  scopedModelDeploymentAggregates(scope: [ModelDeploymentAggregateScopeInput!]! @goTag(key: "validate", value: "min=1,max=100"), filter: ScopedModelDeploymentFilter = null, groupBy: ModelDeploymentGroupBy = null, orderBy: [ModelDeploymentAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): [ScopedModelDeploymentAggregate!]!
 }
 
 extend type Mutation {

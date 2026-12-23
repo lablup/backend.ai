@@ -625,6 +625,120 @@ func (q *Queries) GetDeployment(ctx context.Context, db DBTX, id entity.Deployme
 	return i, err
 }
 
+const getDeployments = `-- name: GetDeployments :many
+SELECT d.id,
+       d.name,
+       d.domain_id,
+       d.project_id,
+       d.resource_group_id,
+       d.creator_id,
+       d.owner_id,
+       d.tags,
+       d.desired_state,
+       d.state,
+       d.target_revision_id,
+       d.primary_replica_group_id,
+       d.target_replica_group_id,
+       d.replica_count,
+       d.desired_replica_count,
+       d.open_to_public,
+       d.route_port,
+       d.url,
+       d.strategy,
+       d.strategy_settings,
+       d.revision_history_limit,
+       d.deploying_timeout_seconds,
+       d.agent_selection_policy,
+       d.managed_by,
+       d.created_at,
+       d.updated_at,
+       d.terminated_at,
+       rg.current_revision_id
+FROM deployments d
+LEFT JOIN replica_groups rg ON rg.id = d.primary_replica_group_id
+WHERE d.id = ANY($1::uuid[])
+`
+
+type GetDeploymentsRow struct {
+	ID                      entity.DeploymentID
+	Name                    string
+	DomainID                entity.DomainID
+	ProjectID               entity.ProjectID
+	ResourceGroupID         entity.ResourceGroupID
+	CreatorID               *entity.UserID
+	OwnerID                 entity.UserID
+	Tags                    []string
+	DesiredState            string
+	State                   string
+	TargetRevisionID        uuid.NullUUID
+	PrimaryReplicaGroupID   uuid.NullUUID
+	TargetReplicaGroupID    uuid.NullUUID
+	ReplicaCount            int32
+	DesiredReplicaCount     pgtype.Int4
+	OpenToPublic            bool
+	RoutePort               pgtype.Int4
+	Url                     pgtype.Text
+	Strategy                string
+	StrategySettings        []byte
+	RevisionHistoryLimit    int32
+	DeployingTimeoutSeconds int32
+	AgentSelectionPolicy    string
+	ManagedBy               pgtype.Text
+	CreatedAt               pgtype.Timestamptz
+	UpdatedAt               pgtype.Timestamptz
+	TerminatedAt            pgtype.Timestamptz
+	CurrentRevisionID       uuid.NullUUID
+}
+
+func (q *Queries) GetDeployments(ctx context.Context, db DBTX, ids []uuid.UUID) ([]GetDeploymentsRow, error) {
+	rows, err := db.Query(ctx, getDeployments, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetDeploymentsRow{}
+	for rows.Next() {
+		var i GetDeploymentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.DomainID,
+			&i.ProjectID,
+			&i.ResourceGroupID,
+			&i.CreatorID,
+			&i.OwnerID,
+			&i.Tags,
+			&i.DesiredState,
+			&i.State,
+			&i.TargetRevisionID,
+			&i.PrimaryReplicaGroupID,
+			&i.TargetReplicaGroupID,
+			&i.ReplicaCount,
+			&i.DesiredReplicaCount,
+			&i.OpenToPublic,
+			&i.RoutePort,
+			&i.Url,
+			&i.Strategy,
+			&i.StrategySettings,
+			&i.RevisionHistoryLimit,
+			&i.DeployingTimeoutSeconds,
+			&i.AgentSelectionPolicy,
+			&i.ManagedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.TerminatedAt,
+			&i.CurrentRevisionID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getModelDeployments = `-- name: GetModelDeployments :many
 SELECT m.id, m.created_at, d.desired_state, r.id AS current_revision_id
 FROM model_deployments m

@@ -47,6 +47,15 @@ type Rows[I pipeline.ID, T any] interface {
 	Read(ctx context.Context, tx pgx.Tx, id I, op errcode.Operation) (T, error)
 }
 
+// BulkRows is the optional part of Rows of an entity whose rows are read several at once:
+// BulkGet reads the ids of a request with it, in statements that do not grow with their number.
+type BulkRows[I pipeline.ID, T any] interface {
+	Rows[I, T]
+	// ReadMany reads the rows of ids, keyed by id. An id with no row is absent. An error of
+	// the database names op.
+	ReadMany(ctx context.Context, tx pgx.Tx, ids []I, op errcode.Operation) (map[I]T, error)
+}
+
 // Lifetime builds the statements of the lifetime requests of one row. Each returns Missing
 // for a row that does not exist and Unchanged for a row that holds the asked value already.
 // SoftDeleteRow changes only a ready row with no request, RestoreRow only a deleted row with

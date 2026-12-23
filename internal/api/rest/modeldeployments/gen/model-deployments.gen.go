@@ -14,9 +14,34 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/oapi-codegen/runtime"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
+
+// Defines values for AggregateInterval.
+const (
+	Day   AggregateInterval = "day"
+	Hour  AggregateInterval = "hour"
+	Month AggregateInterval = "month"
+	Week  AggregateInterval = "week"
+)
+
+// Valid indicates whether the value is a known member of the AggregateInterval enum.
+func (e AggregateInterval) Valid() bool {
+	switch e {
+	case Day:
+		return true
+	case Hour:
+		return true
+	case Month:
+		return true
+	case Week:
+		return true
+	default:
+		return false
+	}
+}
 
 // Defines values for ClusterMode.
 const (
@@ -30,6 +55,72 @@ func (e ClusterMode) Valid() bool {
 	case MultiNode:
 		return true
 	case SingleNode:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeploymentDesiredState.
+const (
+	DeploymentDesiredStateReady      DeploymentDesiredState = "ready"
+	DeploymentDesiredStateTerminated DeploymentDesiredState = "terminated"
+)
+
+// Valid indicates whether the value is a known member of the DeploymentDesiredState enum.
+func (e DeploymentDesiredState) Valid() bool {
+	switch e {
+	case DeploymentDesiredStateReady:
+		return true
+	case DeploymentDesiredStateTerminated:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeploymentState.
+const (
+	DeploymentStateDeploying   DeploymentState = "deploying"
+	DeploymentStatePending     DeploymentState = "pending"
+	DeploymentStateReady       DeploymentState = "ready"
+	DeploymentStateRollingBack DeploymentState = "rolling_back"
+	DeploymentStateTerminated  DeploymentState = "terminated"
+	DeploymentStateTerminating DeploymentState = "terminating"
+)
+
+// Valid indicates whether the value is a known member of the DeploymentState enum.
+func (e DeploymentState) Valid() bool {
+	switch e {
+	case DeploymentStateDeploying:
+		return true
+	case DeploymentStatePending:
+		return true
+	case DeploymentStateReady:
+		return true
+	case DeploymentStateRollingBack:
+		return true
+	case DeploymentStateTerminated:
+		return true
+	case DeploymentStateTerminating:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OrderDirection.
+const (
+	Asc  OrderDirection = "asc"
+	Desc OrderDirection = "desc"
+)
+
+// Valid indicates whether the value is a known member of the OrderDirection enum.
+func (e OrderDirection) Valid() bool {
+	switch e {
+	case Asc:
+		return true
+	case Desc:
 		return true
 	default:
 		return false
@@ -150,6 +241,134 @@ type AddModelRevisionInput struct {
 	RuntimeVariantId *openapi_types.UUID `json:"runtime_variant_id,omitempty"`
 }
 
+// AdminAggregateModelDeploymentsInput The filter, the group fields, the order and the group limit of the model deployment aggregate.
+type AdminAggregateModelDeploymentsInput struct {
+	// Filter Filter for the top-level search of a model deployment: the fields of `ModelDeploymentFilter`, `currentRevision`, `AND`, `OR`, `NOT`.
+	Filter *AdminModelDeploymentFilter `json:"filter,omitempty"`
+
+	// GroupBy The fields the model deployments aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning: the keys are in the fixed order `state`, `desiredState`, `strategy`, `createdAt`. `createdAt` is that of the model deployment; the others are those of its deployment.
+	GroupBy *ModelDeploymentGroupBy `json:"group_by,omitempty"`
+
+	// Limit The number of groups. With no limit there are 10 groups, and the limit is at most 100.
+	Limit *int `json:"limit,omitempty" validate:"omitnil,min=0"`
+
+	// OrderBy Order of the groups, the first key first. An empty list is rejected with 400; leave the property out for the group keys ascending.
+	OrderBy *[]ModelDeploymentAggregateOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
+}
+
+// AdminModelDeploymentFilter Filter for the top-level search of a model deployment: the fields of `ModelDeploymentFilter`, `currentRevision`, `AND`, `OR`, `NOT`.
+type AdminModelDeploymentFilter struct {
+	// AND All of these conditions apply. At least one condition.
+	AND *[]AdminModelDeploymentFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
+
+	// NOT None of these conditions applies. At least one condition.
+	NOT *[]AdminModelDeploymentFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
+
+	// OR At least one of these conditions applies. At least one condition.
+	OR *[]AdminModelDeploymentFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
+
+	// CreatedAt Filter for datetime fields supporting range and equality operations.
+	CreatedAt *DateTimeFilter `json:"created_at,omitempty"`
+
+	// CreatorId Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	CreatorId *UUIDFilter `json:"creator_id,omitempty"`
+
+	// CurrentRevision Condition on the current model revision of a model deployment. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input. A model deployment has at most one current model revision, and none until the worker has deployed one.
+	CurrentRevision *ModelRevisionRelationFilter `json:"current_revision,omitempty"`
+
+	// DesiredReplicaCount Filter for integer fields supporting equality and comparison operations.
+	DesiredReplicaCount *IntFilter `json:"desired_replica_count,omitempty"`
+
+	// DesiredState Filter for DeploymentDesiredState: equals, in, not_equals and not_in. The operators that are set apply together.
+	DesiredState *DeploymentDesiredStateEnumFilter `json:"desired_state,omitempty"`
+
+	// DomainId Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	DomainId *UUIDFilter `json:"domain_id,omitempty"`
+
+	// Id Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	Id *UUIDFilter `json:"id,omitempty"`
+
+	// Name Comprehensive string field filter supporting multiple match operations.
+	//
+	// Provides flexible string matching with four operation types (equals, contains,
+	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+	// and negated variants for complete filtering control.
+	Name         *StringFilter `json:"name,omitempty"`
+	OpenToPublic *bool         `json:"open_to_public,omitempty"`
+
+	// OwnerId Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	OwnerId *UUIDFilter `json:"owner_id,omitempty"`
+
+	// ProjectId Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	ProjectId *UUIDFilter `json:"project_id,omitempty"`
+
+	// ReplicaCount Filter for integer fields supporting equality and comparison operations.
+	ReplicaCount *IntFilter `json:"replica_count,omitempty"`
+
+	// ResourceGroupId Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	ResourceGroupId *UUIDFilter `json:"resource_group_id,omitempty"`
+
+	// State Filter for DeploymentState: equals, in, not_equals and not_in. The operators that are set apply together.
+	State *DeploymentStateEnumFilter `json:"state,omitempty"`
+
+	// Strategy Comprehensive string field filter supporting multiple match operations.
+	//
+	// Provides flexible string matching with four operation types (equals, contains,
+	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+	// and negated variants for complete filtering control.
+	Strategy *StringFilter `json:"strategy,omitempty"`
+
+	// Tags Comprehensive string field filter supporting multiple match operations.
+	//
+	// Provides flexible string matching with four operation types (equals, contains,
+	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+	// and negated variants for complete filtering control.
+	Tags *StringFilter `json:"tags,omitempty"`
+
+	// TerminatedAt Filter for datetime fields supporting range and equality operations.
+	TerminatedAt *DateTimeFilter `json:"terminated_at,omitempty"`
+
+	// UpdatedAt Filter for datetime fields supporting range and equality operations.
+	UpdatedAt *DateTimeFilter `json:"updated_at,omitempty"`
+
+	// Url Comprehensive string field filter supporting multiple match operations.
+	//
+	// Provides flexible string matching with four operation types (equals, contains,
+	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+	// and negated variants for complete filtering control.
+	Url *StringFilter `json:"url,omitempty"`
+}
+
+// AdminSearchModelDeploymentsInput The filter, the order and the page of the model deployment search. The page arguments are those of PageInput.
+type AdminSearchModelDeploymentsInput struct {
+	// Filter Filter for the top-level search of a model deployment: the fields of `ModelDeploymentFilter`, `currentRevision`, `AND`, `OR`, `NOT`.
+	Filter *AdminModelDeploymentFilter `json:"filter,omitempty"`
+
+	// Limit The number of rows of the page.
+	Limit *int `json:"limit,omitempty"`
+
+	// Offset The number of rows to skip.
+	Offset *int `json:"offset,omitempty"`
+
+	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+	OrderBy *[]ModelDeploymentOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
+}
+
+// AggregateInterval Bucket size of a DateTimeGroup. A bucket is half-open and starts at the start of the interval in the time zone; its key is the UTC instant of the start.
+type AggregateInterval string
+
 // ClusterMode How the kernels of a session are placed: `SINGLE_NODE` (on one agent) or `MULTI_NODE`.
 type ClusterMode string
 
@@ -192,8 +411,50 @@ type CreateModelDeploymentInput struct {
 	Tags *[]string `json:"tags,omitempty"`
 }
 
+// DateTimeFilter Filter for datetime fields supporting range and equality operations.
+type DateTimeFilter struct {
+	// After After this datetime (exclusive)
+	After *time.Time `json:"after,omitempty"`
+
+	// Before Before this datetime (exclusive)
+	Before *time.Time `json:"before,omitempty"`
+
+	// Equals Exact datetime match
+	Equals *time.Time `json:"equals,omitempty"`
+
+	// NotEquals Not equal to this datetime
+	NotEquals *time.Time `json:"not_equals,omitempty"`
+}
+
+// DateTimeGroup Group an aggregate by the buckets of a datetime field. A row with no value is the group with a null key.
+type DateTimeGroup struct {
+	// Interval Bucket size of a DateTimeGroup. A bucket is half-open and starts at the start of the interval in the time zone; its key is the UTC instant of the start.
+	Interval AggregateInterval `json:"interval" validate:"oneof=hour day week month"`
+
+	// Timezone IANA time zone name, such as UTC or Asia/Seoul, 1 to 64 characters. The buckets start at the start of the interval in this zone, and the key of a bucket is the UTC instant of that start.
+	Timezone string `json:"timezone" validate:"min=1,max=64"`
+}
+
 // Decimal Decimal (fixed-point), written as a string.
 type Decimal = string
+
+// DeploymentDesiredState The request of a deployment: `READY` (keep it running) or `TERMINATED` (termination requested). Read only.
+type DeploymentDesiredState string
+
+// DeploymentDesiredStateEnumFilter Filter for DeploymentDesiredState: equals, in, not_equals and not_in. The operators that are set apply together.
+type DeploymentDesiredStateEnumFilter struct {
+	// Equals The request of a deployment: `READY` (keep it running) or `TERMINATED` (termination requested). Read only.
+	Equals *DeploymentDesiredState `json:"equals,omitempty"`
+
+	// In At least one value.
+	In *[]DeploymentDesiredState `json:"in,omitempty" validate:"omitnil,min=1"`
+
+	// NotEquals The request of a deployment: `READY` (keep it running) or `TERMINATED` (termination requested). Read only.
+	NotEquals *DeploymentDesiredState `json:"not_equals,omitempty"`
+
+	// NotIn At least one value.
+	NotIn *[]DeploymentDesiredState `json:"not_in,omitempty" validate:"omitnil,min=1"`
+}
 
 // DeploymentRevisionMount An extra folder a revision mounts.
 type DeploymentRevisionMount struct {
@@ -241,6 +502,30 @@ type DeploymentRevisionPresetValue struct {
 
 	// ValueType The type of the value of a runtime variant preset: `STR`, `INT`, `FLOAT`, `BOOL` or `FLAG` (an argument with no value, for `ARGS` only).
 	ValueType PresetValueType `json:"value_type"`
+}
+
+// DeploymentState The state of a deployment: `PENDING`, `DEPLOYING`, `ROLLING_BACK`, `READY`, `TERMINATING` or `TERMINATED`. Read only.
+type DeploymentState string
+
+// DeploymentStateEnumFilter Filter for DeploymentState: equals, in, not_equals and not_in. The operators that are set apply together.
+type DeploymentStateEnumFilter struct {
+	// Equals The state of a deployment: `PENDING`, `DEPLOYING`, `ROLLING_BACK`, `READY`, `TERMINATING` or `TERMINATED`. Read only.
+	Equals *DeploymentState `json:"equals,omitempty"`
+
+	// In At least one value.
+	In *[]DeploymentState `json:"in,omitempty" validate:"omitnil,min=1"`
+
+	// NotEquals The state of a deployment: `PENDING`, `DEPLOYING`, `ROLLING_BACK`, `READY`, `TERMINATING` or `TERMINATED`. Read only.
+	NotEquals *DeploymentState `json:"not_equals,omitempty"`
+
+	// NotIn At least one value.
+	NotIn *[]DeploymentState `json:"not_in,omitempty" validate:"omitnil,min=1"`
+}
+
+// EnumGroup Group an aggregate by an enum field.
+type EnumGroup struct {
+	// IncludeEmpty Reserved: also return the enum values with no rows. true is rejected until it is supported.
+	IncludeEmpty *bool `json:"include_empty,omitempty"`
 }
 
 // FieldError An input field that broke a rule.
@@ -294,6 +579,27 @@ type InitialModelRevisionInput struct {
 	RuntimeVariantId *openapi_types.UUID `json:"runtime_variant_id,omitempty"`
 }
 
+// IntFilter Filter for integer fields supporting equality and comparison operations.
+type IntFilter struct {
+	// Equals Exact match
+	Equals *int `json:"equals,omitempty"`
+
+	// GreaterThan Greater than this value
+	GreaterThan *int `json:"greater_than,omitempty"`
+
+	// GreaterThanOrEqual Greater than or equal to this value
+	GreaterThanOrEqual *int `json:"greater_than_or_equal,omitempty"`
+
+	// LessThan Less than this value
+	LessThan *int `json:"less_than,omitempty"`
+
+	// LessThanOrEqual Less than or equal to this value
+	LessThanOrEqual *int `json:"less_than_or_equal,omitempty"`
+
+	// NotEquals Not equal to this value
+	NotEquals *int `json:"not_equals,omitempty"`
+}
+
 // JSON Any JSON value.
 type JSON = any
 
@@ -310,6 +616,217 @@ type ModelDeployment struct {
 
 	// Id UUID of the model deployment, the same as the UUID of its deployment.
 	Id openapi_types.UUID `json:"id"`
+}
+
+// ModelDeploymentAggregate The answer of the model deployments aggregate.
+type ModelDeploymentAggregate struct {
+	// Groups The groups, in the order requested. Empty with no `groupBy`.
+	Groups []ModelDeploymentAggregateGroup `json:"groups"`
+
+	// Total The values of the model deployments of the whole result.
+	Total ModelDeploymentAggregateValues `json:"total"`
+}
+
+// ModelDeploymentAggregateGroup A group of the model deployments aggregate: its key and the values of its rows.
+type ModelDeploymentAggregateGroup struct {
+	// Count Number of model deployments of the group.
+	Count int `json:"count"`
+
+	// Key The key of a group, the value of each field in group_by. A field that is not in group_by is left out, and a field whose value is none is null. A date key is the UTC instant at which the bucket starts in the requested time zone.
+	Key ModelDeploymentGroupKey `json:"key"`
+}
+
+// ModelDeploymentAggregateOrderBy Order of the groups of the model deployments aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. `state`, `desiredState`, `strategy`, `createdAt` order by the group key (a field that is not in `groupBy` is rejected) and `count` by the number of rows of a group.
+type ModelDeploymentAggregateOrderBy struct {
+	// Count Order direction for sorting.
+	Count *OrderDirection `json:"count,omitempty" validate:"required_without_all=State DesiredState Strategy CreatedAt,excluded_with=State DesiredState Strategy CreatedAt"`
+
+	// CreatedAt Order direction for sorting.
+	CreatedAt *OrderDirection `json:"created_at,omitempty" validate:"required_without_all=State DesiredState Strategy Count,excluded_with=State DesiredState Strategy Count"`
+
+	// DesiredState Order direction for sorting.
+	DesiredState *OrderDirection `json:"desired_state,omitempty" validate:"required_without_all=State Strategy CreatedAt Count,excluded_with=State Strategy CreatedAt Count"`
+
+	// State Order direction for sorting.
+	State *OrderDirection `json:"state,omitempty" validate:"required_without_all=DesiredState Strategy CreatedAt Count,excluded_with=DesiredState Strategy CreatedAt Count"`
+
+	// Strategy Order direction for sorting.
+	Strategy *OrderDirection `json:"strategy,omitempty" validate:"required_without_all=State DesiredState CreatedAt Count,excluded_with=State DesiredState CreatedAt Count"`
+}
+
+// ModelDeploymentAggregateScope The scope an answer of a scoped aggregate is for. Exactly one field is set.
+type ModelDeploymentAggregateScope struct {
+	// DomainId UUID of a domain.
+	DomainId *openapi_types.UUID `json:"domain_id"`
+
+	// ProjectId UUID of a project.
+	ProjectId *openapi_types.UUID `json:"project_id"`
+
+	// UserId UUID of a user.
+	UserId *openapi_types.UUID `json:"user_id"`
+}
+
+// ModelDeploymentAggregateScopeInput One scope of a scoped aggregate. Set exactly one field.
+type ModelDeploymentAggregateScopeInput struct {
+	// DomainId UUID of a domain.
+	DomainId *openapi_types.UUID `json:"domain_id,omitempty" validate:"required_without_all=ProjectId UserId,excluded_with=ProjectId UserId"`
+
+	// ProjectId UUID of a project.
+	ProjectId *openapi_types.UUID `json:"project_id,omitempty" validate:"required_without_all=DomainId UserId,excluded_with=DomainId UserId"`
+
+	// UserId UUID of a user.
+	UserId *openapi_types.UUID `json:"user_id,omitempty" validate:"required_without_all=DomainId ProjectId,excluded_with=DomainId ProjectId"`
+}
+
+// ModelDeploymentAggregateValues The values of the model deployments of the whole result.
+type ModelDeploymentAggregateValues struct {
+	// Count Number of model deployments. It equals the `totalCount` of the search with the same filter.
+	Count int `json:"count"`
+}
+
+// ModelDeploymentFilter Filter on the fields of a model deployment and of its deployment. The conditions that are set apply together. `id` and `created_at` are those of the model deployment; the others are those of its deployment.
+type ModelDeploymentFilter struct {
+	// CreatedAt Filter for datetime fields supporting range and equality operations.
+	CreatedAt *DateTimeFilter `json:"created_at,omitempty"`
+
+	// CreatorId Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	CreatorId *UUIDFilter `json:"creator_id,omitempty"`
+
+	// DesiredReplicaCount Filter for integer fields supporting equality and comparison operations.
+	DesiredReplicaCount *IntFilter `json:"desired_replica_count,omitempty"`
+
+	// DesiredState Filter for DeploymentDesiredState: equals, in, not_equals and not_in. The operators that are set apply together.
+	DesiredState *DeploymentDesiredStateEnumFilter `json:"desired_state,omitempty"`
+
+	// DomainId Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	DomainId *UUIDFilter `json:"domain_id,omitempty"`
+
+	// Id Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	Id *UUIDFilter `json:"id,omitempty"`
+
+	// Name Comprehensive string field filter supporting multiple match operations.
+	//
+	// Provides flexible string matching with four operation types (equals, contains,
+	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+	// and negated variants for complete filtering control.
+	Name         *StringFilter `json:"name,omitempty"`
+	OpenToPublic *bool         `json:"open_to_public,omitempty"`
+
+	// OwnerId Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	OwnerId *UUIDFilter `json:"owner_id,omitempty"`
+
+	// ProjectId Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	ProjectId *UUIDFilter `json:"project_id,omitempty"`
+
+	// ReplicaCount Filter for integer fields supporting equality and comparison operations.
+	ReplicaCount *IntFilter `json:"replica_count,omitempty"`
+
+	// ResourceGroupId Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	ResourceGroupId *UUIDFilter `json:"resource_group_id,omitempty"`
+
+	// State Filter for DeploymentState: equals, in, not_equals and not_in. The operators that are set apply together.
+	State *DeploymentStateEnumFilter `json:"state,omitempty"`
+
+	// Strategy Comprehensive string field filter supporting multiple match operations.
+	//
+	// Provides flexible string matching with four operation types (equals, contains,
+	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+	// and negated variants for complete filtering control.
+	Strategy *StringFilter `json:"strategy,omitempty"`
+
+	// Tags Comprehensive string field filter supporting multiple match operations.
+	//
+	// Provides flexible string matching with four operation types (equals, contains,
+	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+	// and negated variants for complete filtering control.
+	Tags *StringFilter `json:"tags,omitempty"`
+
+	// TerminatedAt Filter for datetime fields supporting range and equality operations.
+	TerminatedAt *DateTimeFilter `json:"terminated_at,omitempty"`
+
+	// UpdatedAt Filter for datetime fields supporting range and equality operations.
+	UpdatedAt *DateTimeFilter `json:"updated_at,omitempty"`
+
+	// Url Comprehensive string field filter supporting multiple match operations.
+	//
+	// Provides flexible string matching with four operation types (equals, contains,
+	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+	// and negated variants for complete filtering control.
+	Url *StringFilter `json:"url,omitempty"`
+}
+
+// ModelDeploymentGroupBy The fields the model deployments aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning: the keys are in the fixed order `state`, `desiredState`, `strategy`, `createdAt`. `createdAt` is that of the model deployment; the others are those of its deployment.
+type ModelDeploymentGroupBy struct {
+	// CreatedAt Group an aggregate by the buckets of a datetime field. A row with no value is the group with a null key.
+	CreatedAt *DateTimeGroup `json:"created_at,omitempty"`
+
+	// DesiredState Group an aggregate by an enum field.
+	DesiredState *EnumGroup `json:"desired_state,omitempty"`
+
+	// State Group an aggregate by an enum field.
+	State *EnumGroup `json:"state,omitempty"`
+
+	// Strategy Group an aggregate by a string field.
+	Strategy *StringGroup `json:"strategy,omitempty"`
+}
+
+// ModelDeploymentGroupKey The key of a group, the value of each field in group_by. A field that is not in group_by is left out, and a field whose value is none is null. A date key is the UTC instant at which the bucket starts in the requested time zone.
+type ModelDeploymentGroupKey struct {
+	CreatedAt    patch.Value[string] `json:"created_at,omitzero"`
+	DesiredState patch.Value[string] `json:"desired_state,omitzero"`
+	State        patch.Value[string] `json:"state,omitzero"`
+	Strategy     patch.Value[string] `json:"strategy,omitzero"`
+}
+
+// ModelDeploymentOrderBy Order of the model deployment search. Set exactly one field. In a list of these, the list order is the priority. `created_at` is that of the model deployment; the others are those of its deployment.
+type ModelDeploymentOrderBy struct {
+	// CreatedAt Order direction for sorting.
+	CreatedAt *OrderDirection `json:"created_at,omitempty" validate:"required_without_all=Name State UpdatedAt TerminatedAt,excluded_with=Name State UpdatedAt TerminatedAt"`
+
+	// Name Order direction for sorting.
+	Name *OrderDirection `json:"name,omitempty" validate:"required_without_all=State CreatedAt UpdatedAt TerminatedAt,excluded_with=State CreatedAt UpdatedAt TerminatedAt"`
+
+	// State Order direction for sorting.
+	State *OrderDirection `json:"state,omitempty" validate:"required_without_all=Name CreatedAt UpdatedAt TerminatedAt,excluded_with=Name CreatedAt UpdatedAt TerminatedAt"`
+
+	// TerminatedAt Order direction for sorting.
+	TerminatedAt *OrderDirection `json:"terminated_at,omitempty" validate:"required_without_all=Name State CreatedAt UpdatedAt,excluded_with=Name State CreatedAt UpdatedAt"`
+
+	// UpdatedAt Order direction for sorting.
+	UpdatedAt *OrderDirection `json:"updated_at,omitempty" validate:"required_without_all=Name State CreatedAt TerminatedAt,excluded_with=Name State CreatedAt TerminatedAt"`
+}
+
+// ModelDeploymentPage One page of model deployments.
+type ModelDeploymentPage struct {
+	// Items The model deployments of the page.
+	Items []ModelDeployment `json:"items"`
+
+	// TotalCount Number of model deployments that match the filter, not only those of the page.
+	TotalCount int `json:"total_count"`
+}
+
+// ModelDeploymentScope The scopes whose model deployments a scoped search reads. Each list is ORed within itself and across lists, and every scope named is authorized before the read runs. At least one list with at least one id.
+type ModelDeploymentScope struct {
+	// DomainIds UUIDs of domains. At least one and at most 100, and a domain at most once.
+	DomainIds *[]openapi_types.UUID `json:"domain_ids,omitempty" validate:"required_without_all=ProjectIds UserIds,omitnil,min=1,max=100,unique"`
+
+	// ProjectIds UUIDs of projects. At least one and at most 100, and a project at most once.
+	ProjectIds *[]openapi_types.UUID `json:"project_ids,omitempty" validate:"required_without_all=DomainIds UserIds,omitnil,min=1,max=100,unique"`
+
+	// UserIds UUIDs of users. At least one and at most 100, and a user at most once.
+	UserIds *[]openapi_types.UUID `json:"user_ids,omitempty" validate:"required_without_all=DomainIds ProjectIds,omitnil,min=1,max=100,unique"`
 }
 
 // ModelMountConfig The model folder of a revision and where it is mounted.
@@ -402,6 +919,19 @@ type ModelRevision struct {
 	RuntimeVariantId *openapi_types.UUID `json:"runtime_variant_id"`
 }
 
+// ModelRevisionFilter Filter on a model revision. The conditions that are set apply together.
+type ModelRevisionFilter struct {
+	// ModelVfolderId Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	ModelVfolderId *UUIDFilter `json:"model_vfolder_id,omitempty"`
+
+	// RuntimeVariantId Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	RuntimeVariantId *UUIDFilter `json:"runtime_variant_id,omitempty"`
+}
+
 // ModelRevisionPage A page of model revisions.
 type ModelRevisionPage struct {
 	// Items The model revisions of the page.
@@ -410,6 +940,39 @@ type ModelRevisionPage struct {
 	// TotalCount Number of model revisions of the model deployment, not only those of the page.
 	TotalCount int `json:"total_count"`
 }
+
+// ModelRevisionRelationFilter Condition on the current model revision of a model deployment. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input. A model deployment has at most one current model revision, and none until the worker has deployed one.
+type ModelRevisionRelationFilter struct {
+	// Every Filter on a model revision. The conditions that are set apply together.
+	Every *ModelRevisionFilter `json:"every,omitempty"`
+
+	// Exists `true` for a model deployment with a current model revision, `false` for one with none.
+	Exists *bool `json:"exists,omitempty"`
+
+	// None Filter on a model revision. The conditions that are set apply together.
+	None *ModelRevisionFilter `json:"none,omitempty"`
+
+	// Some Filter on a model revision. The conditions that are set apply together.
+	Some *ModelRevisionFilter `json:"some,omitempty"`
+}
+
+// MySearchModelDeploymentsInput The filter, the order and the page of the search of the model deployments of the caller. The page arguments are those of PageInput.
+type MySearchModelDeploymentsInput struct {
+	// Filter Filter for the scoped search of a model deployment: the fields of `ModelDeploymentFilter`, `currentRevision`, `AND`, `OR`, `NOT`.
+	Filter *ScopedModelDeploymentFilter `json:"filter,omitempty"`
+
+	// Limit The number of rows of the page.
+	Limit *int `json:"limit,omitempty"`
+
+	// Offset The number of rows to skip.
+	Offset *int `json:"offset,omitempty"`
+
+	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+	OrderBy *[]ModelDeploymentOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
+}
+
+// OrderDirection Order direction for sorting.
+type OrderDirection string
 
 // PageInput The page arguments of a search. With no argument the page is limit 10, offset 0.
 type PageInput struct {
@@ -519,6 +1082,157 @@ type RuntimeVariantPresetValueInput struct {
 	Value string `json:"value"`
 }
 
+// ScopedAggregateModelDeploymentsInput The filter, the group fields, the order and the group limit of the model deployment aggregate.
+type ScopedAggregateModelDeploymentsInput struct {
+	// Filter Filter for the scoped search of a model deployment: the fields of `ModelDeploymentFilter`, `currentRevision`, `AND`, `OR`, `NOT`.
+	Filter *ScopedModelDeploymentFilter `json:"filter,omitempty"`
+
+	// GroupBy The fields the model deployments aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning: the keys are in the fixed order `state`, `desiredState`, `strategy`, `createdAt`. `createdAt` is that of the model deployment; the others are those of its deployment.
+	GroupBy *ModelDeploymentGroupBy `json:"group_by,omitempty"`
+
+	// Limit The number of groups. With no limit there are 10 groups, and the limit is at most 100.
+	Limit *int `json:"limit,omitempty" validate:"omitnil,min=0"`
+
+	// OrderBy Order of the groups, the first key first. An empty list is rejected with 400; leave the property out for the group keys ascending.
+	OrderBy *[]ModelDeploymentAggregateOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
+
+	// Scope The scopes to aggregate, at least one and at most 100, and a scope at most once.
+	Scope []ModelDeploymentAggregateScopeInput `json:"scope" validate:"min=1,max=100,unique,dive"`
+}
+
+// ScopedModelDeploymentAggregate The answer of a scoped aggregate for one scope: the aggregate, or the error when the aggregate of that scope failed.
+type ScopedModelDeploymentAggregate struct {
+	// Error Reason the scope could not be answered. `null` when it was.
+	Error *string `json:"error"`
+
+	// Groups The groups, in the order requested. Empty with no `groupBy` or an `error`.
+	Groups []ModelDeploymentAggregateGroup `json:"groups"`
+
+	// Scope The scope an answer of a scoped aggregate is for. Exactly one field is set.
+	Scope ModelDeploymentAggregateScope `json:"scope"`
+
+	// Total The values of every row of the scope that matches the filter. `null` when `error` is set.
+	Total *ModelDeploymentAggregateValues `json:"total"`
+}
+
+// ScopedModelDeploymentAggregateList The answers of a scoped aggregate, in the order of the scopes requested.
+type ScopedModelDeploymentAggregateList struct {
+	Items []ScopedModelDeploymentAggregate `json:"items"`
+}
+
+// ScopedModelDeploymentFilter Filter for the scoped search of a model deployment: the fields of `ModelDeploymentFilter`, `currentRevision`, `AND`, `OR`, `NOT`.
+type ScopedModelDeploymentFilter struct {
+	// AND All of these conditions apply. At least one condition.
+	AND *[]ScopedModelDeploymentFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
+
+	// NOT None of these conditions applies. At least one condition.
+	NOT *[]ScopedModelDeploymentFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
+
+	// OR At least one of these conditions applies. At least one condition.
+	OR *[]ScopedModelDeploymentFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
+
+	// CreatedAt Filter for datetime fields supporting range and equality operations.
+	CreatedAt *DateTimeFilter `json:"created_at,omitempty"`
+
+	// CreatorId Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	CreatorId *UUIDFilter `json:"creator_id,omitempty"`
+
+	// CurrentRevision Condition on the current model revision of a model deployment. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input. A model deployment has at most one current model revision, and none until the worker has deployed one.
+	CurrentRevision *ModelRevisionRelationFilter `json:"current_revision,omitempty"`
+
+	// DesiredReplicaCount Filter for integer fields supporting equality and comparison operations.
+	DesiredReplicaCount *IntFilter `json:"desired_replica_count,omitempty"`
+
+	// DesiredState Filter for DeploymentDesiredState: equals, in, not_equals and not_in. The operators that are set apply together.
+	DesiredState *DeploymentDesiredStateEnumFilter `json:"desired_state,omitempty"`
+
+	// DomainId Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	DomainId *UUIDFilter `json:"domain_id,omitempty"`
+
+	// Id Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	Id *UUIDFilter `json:"id,omitempty"`
+
+	// Name Comprehensive string field filter supporting multiple match operations.
+	//
+	// Provides flexible string matching with four operation types (equals, contains,
+	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+	// and negated variants for complete filtering control.
+	Name         *StringFilter `json:"name,omitempty"`
+	OpenToPublic *bool         `json:"open_to_public,omitempty"`
+
+	// OwnerId Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	OwnerId *UUIDFilter `json:"owner_id,omitempty"`
+
+	// ProjectId Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	ProjectId *UUIDFilter `json:"project_id,omitempty"`
+
+	// ReplicaCount Filter for integer fields supporting equality and comparison operations.
+	ReplicaCount *IntFilter `json:"replica_count,omitempty"`
+
+	// ResourceGroupId Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	ResourceGroupId *UUIDFilter `json:"resource_group_id,omitempty"`
+
+	// State Filter for DeploymentState: equals, in, not_equals and not_in. The operators that are set apply together.
+	State *DeploymentStateEnumFilter `json:"state,omitempty"`
+
+	// Strategy Comprehensive string field filter supporting multiple match operations.
+	//
+	// Provides flexible string matching with four operation types (equals, contains,
+	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+	// and negated variants for complete filtering control.
+	Strategy *StringFilter `json:"strategy,omitempty"`
+
+	// Tags Comprehensive string field filter supporting multiple match operations.
+	//
+	// Provides flexible string matching with four operation types (equals, contains,
+	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+	// and negated variants for complete filtering control.
+	Tags *StringFilter `json:"tags,omitempty"`
+
+	// TerminatedAt Filter for datetime fields supporting range and equality operations.
+	TerminatedAt *DateTimeFilter `json:"terminated_at,omitempty"`
+
+	// UpdatedAt Filter for datetime fields supporting range and equality operations.
+	UpdatedAt *DateTimeFilter `json:"updated_at,omitempty"`
+
+	// Url Comprehensive string field filter supporting multiple match operations.
+	//
+	// Provides flexible string matching with four operation types (equals, contains,
+	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+	// and negated variants for complete filtering control.
+	Url *StringFilter `json:"url,omitempty"`
+}
+
+// ScopedSearchModelDeploymentsInput The scope, the filter, the order and the page of the model deployment search. The page arguments are those of PageInput.
+type ScopedSearchModelDeploymentsInput struct {
+	// Filter Filter for the scoped search of a model deployment: the fields of `ModelDeploymentFilter`, `currentRevision`, `AND`, `OR`, `NOT`.
+	Filter *ScopedModelDeploymentFilter `json:"filter,omitempty"`
+
+	// Limit The number of rows of the page.
+	Limit *int `json:"limit,omitempty"`
+
+	// Offset The number of rows to skip.
+	Offset *int `json:"offset,omitempty"`
+
+	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+	OrderBy *[]ModelDeploymentOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
+
+	// Scope The scopes whose model deployments a scoped search reads. Each list is ORed within itself and across lists, and every scope named is authorized before the read runs. At least one list with at least one id.
+	Scope *ModelDeploymentScope `json:"scope" validate:"required"`
+}
+
 // SearchModelRevisionsOfModelDeploymentInput The page of the model revisions of one model deployment. The page arguments are those of PageInput.
 type SearchModelRevisionsOfModelDeploymentInput struct {
 	// Limit The number of rows of the page.
@@ -528,10 +1242,100 @@ type SearchModelRevisionsOfModelDeploymentInput struct {
 	Offset *int `json:"offset,omitempty"`
 }
 
+// StringFilter Comprehensive string field filter supporting multiple match operations.
+//
+// Provides flexible string matching with four operation types (equals, contains,
+// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+// and negated variants for complete filtering control.
+type StringFilter struct {
+	// Contains Contains (case-sensitive)
+	Contains *string `json:"contains,omitempty"`
+
+	// EndsWith Ends with (case-sensitive)
+	EndsWith *string `json:"ends_with,omitempty"`
+
+	// Equals Exact match (case-sensitive)
+	Equals *string `json:"equals,omitempty"`
+
+	// IContains Contains (case-insensitive)
+	IContains *string `json:"i_contains,omitempty"`
+
+	// IEndsWith Ends with (case-insensitive)
+	IEndsWith *string `json:"i_ends_with,omitempty"`
+
+	// IEquals Exact match (case-insensitive)
+	IEquals *string `json:"i_equals,omitempty"`
+
+	// IIn Value is in the provided list (case-insensitive)
+	IIn *[]string `json:"i_in,omitempty"`
+
+	// INotContains Not contains (case-insensitive)
+	INotContains *string `json:"i_not_contains,omitempty"`
+
+	// INotEndsWith Not ends with (case-insensitive)
+	INotEndsWith *string `json:"i_not_ends_with,omitempty"`
+
+	// INotEquals Not equals (case-insensitive)
+	INotEquals *string `json:"i_not_equals,omitempty"`
+
+	// INotIn Value is not in the provided list (case-insensitive)
+	INotIn *[]string `json:"i_not_in,omitempty"`
+
+	// INotStartsWith Not starts with (case-insensitive)
+	INotStartsWith *string `json:"i_not_starts_with,omitempty"`
+
+	// IStartsWith Starts with (case-insensitive)
+	IStartsWith *string `json:"i_starts_with,omitempty"`
+
+	// In Value is in the provided list (case-sensitive)
+	In *[]string `json:"in,omitempty"`
+
+	// NotContains Not contains (case-sensitive)
+	NotContains *string `json:"not_contains,omitempty"`
+
+	// NotEndsWith Not ends with (case-sensitive)
+	NotEndsWith *string `json:"not_ends_with,omitempty"`
+
+	// NotEquals Not equals (case-sensitive)
+	NotEquals *string `json:"not_equals,omitempty"`
+
+	// NotIn Value is not in the provided list (case-sensitive)
+	NotIn *[]string `json:"not_in,omitempty"`
+
+	// NotStartsWith Not starts with (case-sensitive)
+	NotStartsWith *string `json:"not_starts_with,omitempty"`
+
+	// StartsWith Starts with (case-sensitive)
+	StartsWith *string `json:"starts_with,omitempty"`
+}
+
+// StringGroup Group an aggregate by a string field.
+type StringGroup struct {
+	// IncludeNull Return the rows with no value as one group with a null key. false leaves that group out of the groups; the total still counts those rows. Default true.
+	IncludeNull *bool `json:"include_null,omitempty"`
+}
+
 // TerminateModelDeploymentInput Input of the termination of a model deployment.
 type TerminateModelDeploymentInput struct {
 	// Force Terminate without waiting for the resources to be released. It needs the permission to purge. Default `false`.
 	Force *bool `json:"force,omitempty"`
+}
+
+// UUIDFilter Filter for UUID fields supporting equality and set operations.
+//
+// Provides UUID matching with equals/not_equals and in/not_in operations.
+type UUIDFilter struct {
+	// Equals Exact UUID match
+	Equals *openapi_types.UUID `json:"equals,omitempty"`
+
+	// In UUID is in list
+	In *[]openapi_types.UUID `json:"in,omitempty"`
+
+	// NotEquals Not equals UUID
+	NotEquals *openapi_types.UUID `json:"not_equals,omitempty"`
+
+	// NotIn UUID is not in list
+	NotIn *[]openapi_types.UUID `json:"not_in,omitempty"`
 }
 
 // UpdateModelDeploymentInput Input of the update of a model deployment. A field left out stays as it is, and changing `strategy` needs `strategy_settings`.
@@ -558,11 +1362,26 @@ type VFolderMountPermission string
 // CreateModelDeploymentJSONRequestBody defines body for CreateModelDeployment for application/json ContentType.
 type CreateModelDeploymentJSONRequestBody = CreateModelDeploymentInput
 
+// AdminAggregateModelDeploymentsJSONRequestBody defines body for AdminAggregateModelDeployments for application/json ContentType.
+type AdminAggregateModelDeploymentsJSONRequestBody = AdminAggregateModelDeploymentsInput
+
+// MySearchModelDeploymentsJSONRequestBody defines body for MySearchModelDeployments for application/json ContentType.
+type MySearchModelDeploymentsJSONRequestBody = MySearchModelDeploymentsInput
+
 // PartialBulkTerminateModelDeploymentJSONRequestBody defines body for PartialBulkTerminateModelDeployment for application/json ContentType.
 type PartialBulkTerminateModelDeploymentJSONRequestBody = PartialBulkTerminateModelDeploymentInput
 
 // PartialBulkUpdateModelDeploymentJSONRequestBody defines body for PartialBulkUpdateModelDeployment for application/json ContentType.
 type PartialBulkUpdateModelDeploymentJSONRequestBody = PartialBulkUpdateModelDeploymentInput
+
+// ScopedAggregateModelDeploymentsJSONRequestBody defines body for ScopedAggregateModelDeployments for application/json ContentType.
+type ScopedAggregateModelDeploymentsJSONRequestBody = ScopedAggregateModelDeploymentsInput
+
+// ScopedSearchModelDeploymentsJSONRequestBody defines body for ScopedSearchModelDeployments for application/json ContentType.
+type ScopedSearchModelDeploymentsJSONRequestBody = ScopedSearchModelDeploymentsInput
+
+// AdminSearchModelDeploymentsJSONRequestBody defines body for AdminSearchModelDeployments for application/json ContentType.
+type AdminSearchModelDeploymentsJSONRequestBody = AdminSearchModelDeploymentsInput
 
 // UpdateModelDeploymentJSONRequestBody defines body for UpdateModelDeployment for application/json ContentType.
 type UpdateModelDeploymentJSONRequestBody = UpdateModelDeploymentInput
@@ -584,12 +1403,27 @@ type ServerInterface interface {
 	// CreateModelDeployment Create a model deployment and the deployment of the same UUID, with the first model revision and deployment revision, in one transaction. The model definition file of the model folder is not read yet.
 	// (POST /v2/model-deployments)
 	CreateModelDeployment(w http.ResponseWriter, r *http.Request)
+	// AdminAggregateModelDeployments Aggregate model deployments in total and by group (a superadmin or a monitor, as the search). At most two group fields; with none the answer has the total only. With no limit there are 10 groups. A deployment that has not been migrated to a model deployment is not listed.
+	// (POST /v2/model-deployments/aggregate)
+	AdminAggregateModelDeployments(w http.ResponseWriter, r *http.Request)
+	// MySearchModelDeployments Search the model deployments of the caller. With no limit the page has 10 model deployments. A deployment that has not been migrated to a model deployment is not listed.
+	// (POST /v2/model-deployments/my/search)
+	MySearchModelDeployments(w http.ResponseWriter, r *http.Request)
 	// PartialBulkTerminateModelDeployment Request the termination of several model deployments. Each item is answered for separately.
 	// (POST /v2/model-deployments/partial-bulk-terminate)
 	PartialBulkTerminateModelDeployment(w http.ResponseWriter, r *http.Request)
 	// PartialBulkUpdateModelDeployment Update several model deployments. Each item is answered for separately.
 	// (POST /v2/model-deployments/partial-bulk-update)
 	PartialBulkUpdateModelDeployment(w http.ResponseWriter, r *http.Request)
+	// ScopedAggregateModelDeployments Aggregate the model deployments of each scope named, as the scoped search. The answers are in the order of the scopes, and a scope the caller may not read has an error and no values.
+	// (POST /v2/model-deployments/scoped/aggregate)
+	ScopedAggregateModelDeployments(w http.ResponseWriter, r *http.Request)
+	// ScopedSearchModelDeployments Search the model deployments of the scopes named. The caller needs the read permission of model deployments in every scope named. With no limit the page has 10 model deployments. A deployment that has not been migrated to a model deployment is not listed.
+	// (POST /v2/model-deployments/scoped/search)
+	ScopedSearchModelDeployments(w http.ResponseWriter, r *http.Request)
+	// AdminSearchModelDeployments Search model deployments (a superadmin or a monitor). With no limit the page has 10 model deployments. A deployment that has not been migrated to a model deployment is not listed.
+	// (POST /v2/model-deployments/search)
+	AdminSearchModelDeployments(w http.ResponseWriter, r *http.Request)
 	// GetModelDeployment Get a model deployment.
 	// (GET /v2/model-deployments/{model_deployment_id})
 	GetModelDeployment(w http.ResponseWriter, r *http.Request, modelDeploymentId openapi_types.UUID)
@@ -636,6 +1470,34 @@ func (siw *ServerInterfaceWrapper) CreateModelDeployment(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// AdminAggregateModelDeployments operation middleware
+func (siw *ServerInterfaceWrapper) AdminAggregateModelDeployments(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminAggregateModelDeployments(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// MySearchModelDeployments operation middleware
+func (siw *ServerInterfaceWrapper) MySearchModelDeployments(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MySearchModelDeployments(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // PartialBulkTerminateModelDeployment operation middleware
 func (siw *ServerInterfaceWrapper) PartialBulkTerminateModelDeployment(w http.ResponseWriter, r *http.Request) {
 
@@ -655,6 +1517,48 @@ func (siw *ServerInterfaceWrapper) PartialBulkUpdateModelDeployment(w http.Respo
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PartialBulkUpdateModelDeployment(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScopedAggregateModelDeployments operation middleware
+func (siw *ServerInterfaceWrapper) ScopedAggregateModelDeployments(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScopedAggregateModelDeployments(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScopedSearchModelDeployments operation middleware
+func (siw *ServerInterfaceWrapper) ScopedSearchModelDeployments(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScopedSearchModelDeployments(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminSearchModelDeployments operation middleware
+func (siw *ServerInterfaceWrapper) AdminSearchModelDeployments(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminSearchModelDeployments(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -974,8 +1878,13 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/model-deployments/{model_deployment_id}/revisions", wrapper.AddModelRevision)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/model-deployments/{model_deployment_id}/revisions/search", wrapper.SearchModelRevisionsOfModelDeployment)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/model-deployments/{model_deployment_id}/terminate", wrapper.TerminateModelDeployment)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/model-deployments/aggregate", wrapper.AdminAggregateModelDeployments)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/model-deployments/my/search", wrapper.MySearchModelDeployments)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/model-deployments/partial-bulk-terminate", wrapper.PartialBulkTerminateModelDeployment)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/model-deployments/partial-bulk-update", wrapper.PartialBulkUpdateModelDeployment)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/model-deployments/scoped/aggregate", wrapper.ScopedAggregateModelDeployments)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/model-deployments/scoped/search", wrapper.ScopedSearchModelDeployments)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/model-deployments/search", wrapper.AdminSearchModelDeployments)
 
 	return m
 }
@@ -1058,6 +1967,92 @@ func (response CreateModelDeployment409ApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type AdminAggregateModelDeploymentsRequestObject struct {
+	Body *AdminAggregateModelDeploymentsJSONRequestBody
+}
+
+type AdminAggregateModelDeploymentsResponseObject interface {
+	VisitAdminAggregateModelDeploymentsResponse(w http.ResponseWriter) error
+}
+
+type AdminAggregateModelDeployments200JSONResponse ModelDeploymentAggregate
+
+func (response AdminAggregateModelDeployments200JSONResponse) VisitAdminAggregateModelDeploymentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminAggregateModelDeployments400ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminAggregateModelDeployments400ApplicationProblemPlusJSONResponse) VisitAdminAggregateModelDeploymentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminAggregateModelDeployments403ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminAggregateModelDeployments403ApplicationProblemPlusJSONResponse) VisitAdminAggregateModelDeploymentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MySearchModelDeploymentsRequestObject struct {
+	Body *MySearchModelDeploymentsJSONRequestBody
+}
+
+type MySearchModelDeploymentsResponseObject interface {
+	VisitMySearchModelDeploymentsResponse(w http.ResponseWriter) error
+}
+
+type MySearchModelDeployments200JSONResponse ModelDeploymentPage
+
+func (response MySearchModelDeployments200JSONResponse) VisitMySearchModelDeploymentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MySearchModelDeployments400ApplicationProblemPlusJSONResponse Problem
+
+func (response MySearchModelDeployments400ApplicationProblemPlusJSONResponse) VisitMySearchModelDeploymentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PartialBulkTerminateModelDeploymentRequestObject struct {
 	Body *PartialBulkTerminateModelDeploymentJSONRequestBody
 }
@@ -1126,6 +2121,142 @@ func (response PartialBulkUpdateModelDeployment400ApplicationProblemPlusJSONResp
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedAggregateModelDeploymentsRequestObject struct {
+	Body *ScopedAggregateModelDeploymentsJSONRequestBody
+}
+
+type ScopedAggregateModelDeploymentsResponseObject interface {
+	VisitScopedAggregateModelDeploymentsResponse(w http.ResponseWriter) error
+}
+
+type ScopedAggregateModelDeployments200JSONResponse ScopedModelDeploymentAggregateList
+
+func (response ScopedAggregateModelDeployments200JSONResponse) VisitScopedAggregateModelDeploymentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedAggregateModelDeployments400ApplicationProblemPlusJSONResponse Problem
+
+func (response ScopedAggregateModelDeployments400ApplicationProblemPlusJSONResponse) VisitScopedAggregateModelDeploymentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedSearchModelDeploymentsRequestObject struct {
+	Body *ScopedSearchModelDeploymentsJSONRequestBody
+}
+
+type ScopedSearchModelDeploymentsResponseObject interface {
+	VisitScopedSearchModelDeploymentsResponse(w http.ResponseWriter) error
+}
+
+type ScopedSearchModelDeployments200JSONResponse ModelDeploymentPage
+
+func (response ScopedSearchModelDeployments200JSONResponse) VisitScopedSearchModelDeploymentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedSearchModelDeployments400ApplicationProblemPlusJSONResponse Problem
+
+func (response ScopedSearchModelDeployments400ApplicationProblemPlusJSONResponse) VisitScopedSearchModelDeploymentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedSearchModelDeployments403ApplicationProblemPlusJSONResponse Problem
+
+func (response ScopedSearchModelDeployments403ApplicationProblemPlusJSONResponse) VisitScopedSearchModelDeploymentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminSearchModelDeploymentsRequestObject struct {
+	Body *AdminSearchModelDeploymentsJSONRequestBody
+}
+
+type AdminSearchModelDeploymentsResponseObject interface {
+	VisitAdminSearchModelDeploymentsResponse(w http.ResponseWriter) error
+}
+
+type AdminSearchModelDeployments200JSONResponse ModelDeploymentPage
+
+func (response AdminSearchModelDeployments200JSONResponse) VisitAdminSearchModelDeploymentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminSearchModelDeployments400ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminSearchModelDeployments400ApplicationProblemPlusJSONResponse) VisitAdminSearchModelDeploymentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminSearchModelDeployments403ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminSearchModelDeployments403ApplicationProblemPlusJSONResponse) VisitAdminSearchModelDeploymentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1588,12 +2719,27 @@ type StrictServerInterface interface {
 	// CreateModelDeployment Create a model deployment and the deployment of the same UUID, with the first model revision and deployment revision, in one transaction. The model definition file of the model folder is not read yet.
 	// (POST /v2/model-deployments)
 	CreateModelDeployment(ctx context.Context, request CreateModelDeploymentRequestObject) (CreateModelDeploymentResponseObject, error)
+	// AdminAggregateModelDeployments Aggregate model deployments in total and by group (a superadmin or a monitor, as the search). At most two group fields; with none the answer has the total only. With no limit there are 10 groups. A deployment that has not been migrated to a model deployment is not listed.
+	// (POST /v2/model-deployments/aggregate)
+	AdminAggregateModelDeployments(ctx context.Context, request AdminAggregateModelDeploymentsRequestObject) (AdminAggregateModelDeploymentsResponseObject, error)
+	// MySearchModelDeployments Search the model deployments of the caller. With no limit the page has 10 model deployments. A deployment that has not been migrated to a model deployment is not listed.
+	// (POST /v2/model-deployments/my/search)
+	MySearchModelDeployments(ctx context.Context, request MySearchModelDeploymentsRequestObject) (MySearchModelDeploymentsResponseObject, error)
 	// PartialBulkTerminateModelDeployment Request the termination of several model deployments. Each item is answered for separately.
 	// (POST /v2/model-deployments/partial-bulk-terminate)
 	PartialBulkTerminateModelDeployment(ctx context.Context, request PartialBulkTerminateModelDeploymentRequestObject) (PartialBulkTerminateModelDeploymentResponseObject, error)
 	// PartialBulkUpdateModelDeployment Update several model deployments. Each item is answered for separately.
 	// (POST /v2/model-deployments/partial-bulk-update)
 	PartialBulkUpdateModelDeployment(ctx context.Context, request PartialBulkUpdateModelDeploymentRequestObject) (PartialBulkUpdateModelDeploymentResponseObject, error)
+	// ScopedAggregateModelDeployments Aggregate the model deployments of each scope named, as the scoped search. The answers are in the order of the scopes, and a scope the caller may not read has an error and no values.
+	// (POST /v2/model-deployments/scoped/aggregate)
+	ScopedAggregateModelDeployments(ctx context.Context, request ScopedAggregateModelDeploymentsRequestObject) (ScopedAggregateModelDeploymentsResponseObject, error)
+	// ScopedSearchModelDeployments Search the model deployments of the scopes named. The caller needs the read permission of model deployments in every scope named. With no limit the page has 10 model deployments. A deployment that has not been migrated to a model deployment is not listed.
+	// (POST /v2/model-deployments/scoped/search)
+	ScopedSearchModelDeployments(ctx context.Context, request ScopedSearchModelDeploymentsRequestObject) (ScopedSearchModelDeploymentsResponseObject, error)
+	// AdminSearchModelDeployments Search model deployments (a superadmin or a monitor). With no limit the page has 10 model deployments. A deployment that has not been migrated to a model deployment is not listed.
+	// (POST /v2/model-deployments/search)
+	AdminSearchModelDeployments(ctx context.Context, request AdminSearchModelDeploymentsRequestObject) (AdminSearchModelDeploymentsResponseObject, error)
 	// GetModelDeployment Get a model deployment.
 	// (GET /v2/model-deployments/{model_deployment_id})
 	GetModelDeployment(ctx context.Context, request GetModelDeploymentRequestObject) (GetModelDeploymentResponseObject, error)
@@ -1690,6 +2836,68 @@ func (sh *strictHandler) CreateModelDeployment(w http.ResponseWriter, r *http.Re
 	}
 }
 
+// AdminAggregateModelDeployments operation middleware
+func (sh *strictHandler) AdminAggregateModelDeployments(w http.ResponseWriter, r *http.Request) {
+	var request AdminAggregateModelDeploymentsRequestObject
+
+	var body AdminAggregateModelDeploymentsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AdminAggregateModelDeployments(ctx, request.(AdminAggregateModelDeploymentsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminAggregateModelDeployments")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminAggregateModelDeploymentsResponseObject); ok {
+		if err := validResponse.VisitAdminAggregateModelDeploymentsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// MySearchModelDeployments operation middleware
+func (sh *strictHandler) MySearchModelDeployments(w http.ResponseWriter, r *http.Request) {
+	var request MySearchModelDeploymentsRequestObject
+
+	var body MySearchModelDeploymentsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.MySearchModelDeployments(ctx, request.(MySearchModelDeploymentsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "MySearchModelDeployments")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(MySearchModelDeploymentsResponseObject); ok {
+		if err := validResponse.VisitMySearchModelDeploymentsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // PartialBulkTerminateModelDeployment operation middleware
 func (sh *strictHandler) PartialBulkTerminateModelDeployment(w http.ResponseWriter, r *http.Request) {
 	var request PartialBulkTerminateModelDeploymentRequestObject
@@ -1745,6 +2953,99 @@ func (sh *strictHandler) PartialBulkUpdateModelDeployment(w http.ResponseWriter,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PartialBulkUpdateModelDeploymentResponseObject); ok {
 		if err := validResponse.VisitPartialBulkUpdateModelDeploymentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScopedAggregateModelDeployments operation middleware
+func (sh *strictHandler) ScopedAggregateModelDeployments(w http.ResponseWriter, r *http.Request) {
+	var request ScopedAggregateModelDeploymentsRequestObject
+
+	var body ScopedAggregateModelDeploymentsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScopedAggregateModelDeployments(ctx, request.(ScopedAggregateModelDeploymentsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScopedAggregateModelDeployments")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScopedAggregateModelDeploymentsResponseObject); ok {
+		if err := validResponse.VisitScopedAggregateModelDeploymentsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScopedSearchModelDeployments operation middleware
+func (sh *strictHandler) ScopedSearchModelDeployments(w http.ResponseWriter, r *http.Request) {
+	var request ScopedSearchModelDeploymentsRequestObject
+
+	var body ScopedSearchModelDeploymentsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScopedSearchModelDeployments(ctx, request.(ScopedSearchModelDeploymentsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScopedSearchModelDeployments")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScopedSearchModelDeploymentsResponseObject); ok {
+		if err := validResponse.VisitScopedSearchModelDeploymentsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminSearchModelDeployments operation middleware
+func (sh *strictHandler) AdminSearchModelDeployments(w http.ResponseWriter, r *http.Request) {
+	var request AdminSearchModelDeploymentsRequestObject
+
+	var body AdminSearchModelDeploymentsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AdminSearchModelDeployments(ctx, request.(AdminSearchModelDeploymentsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminSearchModelDeployments")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminSearchModelDeploymentsResponseObject); ok {
+		if err := validResponse.VisitAdminSearchModelDeploymentsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
