@@ -2,7 +2,9 @@ package entitysharestore_test
 
 import (
 	"errors"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -13,6 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
+	"github.com/lablup/backend.ai/internal/store/common/modelmigration"
 	workermodelmigration "github.com/lablup/backend.ai/internal/store/worker/modelmigration"
 )
 
@@ -86,13 +89,17 @@ func (f *fixture) migrate(t *testing.T, dep entity.RuntimeID) entity.RuntimeID {
 func (f *fixture) offerOf(t *testing.T, target entity.RuntimeID) entityshare.EntityShare {
 	t.Helper()
 	read := rbac.PermissionRead
-	got, err := f.store.Create(actorCtx(f.sharer, rbac.Superadmin), entityshare.CreateInput{
-		Target: target, Recipient: entityshare.Recipient{User: &f.recipient}, Cap: &read,
-	})
+	got, err := f.offerCapped(target, read)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 	return got
+}
+
+func (f *fixture) offerCapped(target entity.RuntimeID, limit rbac.Permission) (entityshare.EntityShare, error) {
+	return f.store.Create(actorCtx(f.sharer, rbac.Superadmin), entityshare.CreateInput{
+		Target: target, Recipient: entityshare.Recipient{User: &f.recipient}, Cap: &limit,
+	})
 }
 
 // The shares of a deployment move with the migration: what was accepted stays held until it is
@@ -140,5 +147,187 @@ func TestSharesMoveToTheModelDeployment(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// overlap is one action on a share of a deployment that runs while the deployment is migrated.
+type overlap struct {
+	// offered is the cap of the share made before; zero makes none.
+	offered  rbac.Permission
+	accepted bool
+	act      func(f *fixture, dep entity.RuntimeID, share entity.EntityShareID) error
+	// hold selects, FOR UPDATE, a row the action writes after it locked what a migration
+	// locks. It takes the id of the deployment and that of the recipient's personal project.
+	hold func(dep, personal uuid.UUID) (string, uuid.UUID)
+	// read and update are what the recipient holds when the action commits first.
+	read, update bool
+	// refused is set for an offer, which a migrated deployment does not take; read and update
+	// are then late.
+	refused              bool
+	lateRead, lateUpdate bool
+}
+
+func lendOf(dep, _ uuid.UUID) (string, uuid.UUID) {
+	return `SELECT em.id FROM entity_memberships em JOIN virtual_entities v ON v.id = em.member_entity_id
+		WHERE v.entity_type = 'deployment' AND v.entity_id = $1 AND em.capped FOR UPDATE OF em`, dep
+}
+
+func overlaps() map[string]overlap {
+	read, both := rbac.PermissionRead, rbac.PermissionRead|rbac.PermissionUpdate
+	answer := func(do func(f *fixture, id entity.EntityShareID) (entityshare.EntityShare, error)) func(*fixture, entity.RuntimeID, entity.EntityShareID) error {
+		return func(f *fixture, _ entity.RuntimeID, id entity.EntityShareID) error {
+			_, err := do(f, id)
+			return err
+		}
+	}
+	offer := func(limit rbac.Permission) func(*fixture, entity.RuntimeID, entity.EntityShareID) error {
+		return func(f *fixture, dep entity.RuntimeID, _ entity.EntityShareID) error {
+			_, err := f.offerCapped(dep, limit)
+			return err
+		}
+	}
+	return map[string]overlap{
+		"revoke": {offered: read, accepted: true, hold: lendOf, act: answer(func(f *fixture, id entity.EntityShareID) (entityshare.EntityShare, error) {
+			return f.store.Revoke(actorCtx(f.sharer, rbac.Superadmin), id)
+		})},
+		"leave": {offered: read, accepted: true, hold: lendOf, act: answer(func(f *fixture, id entity.EntityShareID) (entityshare.EntityShare, error) {
+			return f.store.Leave(actorCtx(f.recipient, rbac.User), id)
+		})},
+		"accept": {offered: read, read: true, lateRead: true, act: answer(func(f *fixture, id entity.EntityShareID) (entityshare.EntityShare, error) {
+			return f.store.Accept(actorCtx(f.recipient, rbac.User), id)
+		}), hold: func(_, personal uuid.UUID) (string, uuid.UUID) {
+			return `SELECT id FROM virtual_entities WHERE entity_type = 'project' AND entity_id = $1 FOR UPDATE`, personal
+		}},
+		"cap reduction": {offered: both, accepted: true, hold: lendOf, act: offer(read), read: true, refused: true, lateRead: true, lateUpdate: true},
+		"new offer": {act: offer(read), refused: true, hold: func(dep, _ uuid.UUID) (string, uuid.UUID) {
+			return `SELECT id FROM virtual_entities WHERE entity_type = 'deployment' AND entity_id = $1 FOR UPDATE`, dep
+		}},
+	}
+}
+
+// waitForLocks waits until n transactions of the database wait for a lock.
+func (f *fixture) waitForLocks(t *testing.T, n int) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		var got int
+		err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&got)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got >= n {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%d transactions wait for a lock, want %d", got, n)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func (f *fixture) prepare(t *testing.T, o overlap) (entity.RuntimeID, entity.EntityShareID) {
+	t.Helper()
+	dep := f.unmigratedDeployment(t)
+	var share entity.EntityShareID
+	if o.offered == 0 {
+		return dep, share
+	}
+	got, err := f.offerCapped(dep, o.offered)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if o.accepted {
+		if _, err := f.store.Accept(actorCtx(f.recipient, rbac.User), got.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dep, got.ID
+}
+
+func (f *fixture) wantAfterMigration(t *testing.T, dep entity.RuntimeID, read, update bool) {
+	t.Helper()
+	model := entity.NewID[modeldeployment.Kind](dep.UUID).Runtime()
+	if got, gotUpdate := f.holds(t, model, rbac.PermissionRead), f.holds(t, model, rbac.PermissionUpdate); got != read || gotUpdate != update {
+		t.Fatalf("read, update = %v, %v, want %v, %v", got, gotUpdate, read, update)
+	}
+	var left int
+	err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM entity_shares WHERE target_entity_type = 'deployment' AND target_entity_id = $1`, dep.UUID).Scan(&left)
+	if err != nil || left != 0 {
+		t.Fatalf("shares left on the deployment = %d, %v", left, err)
+	}
+}
+
+// The action locks first and commits while the migration waits for it.
+func TestAShareActionUnderWayIsMigratedAsCommitted(t *testing.T) {
+	for name, o := range overlaps() {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			dep, share := f.prepare(t, o)
+			store, err := workermodelmigration.New(f.pool)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var wg sync.WaitGroup
+			var actErr, migrateErr error
+			func() {
+				defer wg.Wait()
+				hold, err := f.pool.Begin(t.Context())
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() { _ = hold.Rollback(t.Context()) }()
+				query, id := o.hold(dep.UUID, f.personal.UUID)
+				if _, err := hold.Exec(t.Context(), query, id); err != nil {
+					t.Fatal(err)
+				}
+				wg.Go(func() { actErr = o.act(f, dep, share) })
+				f.waitForLocks(t, 1)
+				wg.Go(func() { _, migrateErr = store.Migrate(t.Context(), entity.NewID[entity.DeploymentKind](dep.UUID)) })
+				f.waitForLocks(t, 2)
+			}()
+			if actErr != nil || migrateErr != nil {
+				t.Fatalf("action = %v, migration = %v", actErr, migrateErr)
+			}
+			f.wantAfterMigration(t, dep, o.read, o.update)
+		})
+	}
+}
+
+// The migration locks first and the action waits for its commit.
+func TestAShareActionDuringAMigrationSeesTheMovedShare(t *testing.T) {
+	for name, o := range overlaps() {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			dep, share := f.prepare(t, o)
+			var wg sync.WaitGroup
+			var actErr error
+			func() {
+				defer wg.Wait()
+				tx, err := f.pool.Begin(t.Context())
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() { _ = tx.Rollback(t.Context()) }()
+				model := entity.NewID[modeldeployment.Kind](dep.UUID).Runtime()
+				if done, err := modelmigration.New(graph.New()).Migrate(t.Context(), tx, model); err != nil || !done {
+					t.Fatalf("Migrate = %v, %v", done, err)
+				}
+				wg.Go(func() { actErr = o.act(f, dep, share) })
+				f.waitForLocks(t, 1)
+				if err := tx.Commit(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+			}()
+			read, update := o.read, o.update
+			if o.refused {
+				read, update = o.lateRead, o.lateUpdate
+				if !errors.Is(actErr, errcode.InvalidInput) {
+					t.Fatalf("offer of a migrated deployment = %v, want InvalidInput", actErr)
+				}
+			} else if actErr != nil {
+				t.Fatal(actErr)
+			}
+			f.wantAfterMigration(t, dep, read, update)
+		})
 	}
 }
