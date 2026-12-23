@@ -71,7 +71,8 @@ END
 $$;
 -- +goose StatementEnd
 
--- A template the statement above may not turn into PromQL is named: a variable in a place it is
+-- A template the statement above may not turn into PromQL, or into PromQL of the same meaning,
+-- is named: a variable in a place it is
 -- not expected, a variable left over, and a window that is not a duration. So is
 -- `${{group_by}}` outside a `by` clause (`without`, `on`, `ignoring`, `group_left`): its list is
 -- left empty, which changes a preset that was run with group labels. So is a selector with
@@ -105,7 +106,7 @@ BEGIN
             )
         ORDER BY m.id
     LOOP
-        RAISE NOTICE 'the query template of the metric preset % (%) may not be PromQL after its variables were removed: check it and update it', p.id, p.name;
+        RAISE NOTICE 'the query template of the metric preset % (%) may not be PromQL, or may not mean the same, after its variables were removed: check it and update it', p.id, p.name;
     END LOOP;
 END
 $$;

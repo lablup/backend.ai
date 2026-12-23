@@ -122,8 +122,8 @@ func noticingBefore(t *testing.T, name string) (*sql.DB, func() []string) {
 	}
 }
 
-// A template a user wrote is converted by the same rules. One that may not be PromQL after that is
-// named in a NOTICE and does not stop the migration.
+// A template a user wrote is converted by the same rules. One that may not be PromQL, or may not mean
+// the same, after that is named in a NOTICE and does not stop the migration.
 func TestMetricPresetCatalogConvertsUserTemplates(t *testing.T) {
 	cases := []struct {
 		name, template, want, window string
