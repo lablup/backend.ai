@@ -8,7 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
+	"math"
 	"slices"
 
 	"github.com/google/uuid"
@@ -86,87 +86,183 @@ func (s *Store) CurrentGroups(ctx context.Context, ids []deploymentgroup.Deploym
 	return out, nil
 }
 
-// facts reads the groups of the states of sc with their components.
+// scan selects at most limit groups in state, of ids when they are set and not in skip. due
+// keeps the ones on which phase has work; backoff is for the failures of phase.
+type scan struct {
+	state   deployment.DeploymentGroupState
+	phase   string
+	due     bool
+	ids     []uuid.UUID
+	skip    []uuid.UUID
+	limit   int
+	backoff deployment.Backoff
+}
+
+// facts reads the groups sc selects with their components.
 func (s *Store) facts(ctx context.Context, db sqlgen.DBTX, sc scan) ([]deployment.GroupFact, error) {
-	states := make([]string, len(sc.states))
-	for i, st := range sc.states {
-		states[i] = string(st)
+	params := sqlgen.GroupFactsParams{
+		State: string(sc.state), Phase: sc.phase, Ids: sc.ids, Skip: sc.skip, Lim: int32(min(sc.limit, math.MaxInt32)),
+		BaseSeconds: sc.backoff.Base.Seconds(), MaxSeconds: sc.backoff.Max.Seconds(), MaxExponent: maxExponent,
+		HealthKind: deployment.HealthCheckObjectKind, Healthy: deployment.HealthStateHealthy,
 	}
-	rows, err := s.q.GroupFacts(ctx, db, sqlgen.GroupFactsParams{
-		States: states, Ids: sc.ids, BaseSeconds: sc.backoff.Base.Seconds(), MaxSeconds: sc.backoff.Max.Seconds(),
-		MaxExponent: maxExponent, HealthKind: deployment.HealthCheckObjectKind, Healthy: deployment.HealthStateHealthy,
-	})
+	if params.Skip == nil {
+		params.Skip = []uuid.UUID{}
+	}
+	if sc.due {
+		params.Due = sc.phase
+	}
+	rows, err := s.q.GroupFacts(ctx, db, params)
 	if err != nil {
 		return nil, fmt.Errorf("read the components of the deployment groups: %w", err)
 	}
-	var out []deployment.GroupFact
-	for _, r := range rows {
-		if len(out) == 0 || out[len(out)-1].ID != r.GroupID {
-			out = append(out, deployment.GroupFact{ID: r.GroupID, State: deployment.DeploymentGroupState(r.GroupState),
-				Desired: deployment.DesiredState(r.DesiredState), BackedOff: r.BackedOff})
+	out := make([]deployment.GroupFact, len(rows))
+	for i, r := range rows {
+		out[i] = deployment.GroupFact{ID: r.ID, State: deployment.DeploymentGroupState(r.State),
+			Desired: deployment.DesiredState(r.DesiredState), BackedOff: r.BackedOff}
+		if err := json.Unmarshal(r.Components, &out[i].Components); err != nil {
+			return nil, fmt.Errorf("read the components of the deployment group %s: %w", r.ID, err)
 		}
-		g := &out[len(out)-1]
-		g.Components = append(g.Components, deployment.ComponentFact{
-			ID: r.ComponentID, Name: r.Name, State: deployment.DeploymentGroupComponentState(r.State), DeploymentID: r.DeploymentID,
-			DependsOn: r.DependsOn, Ready: r.Ready, WasReady: r.WasReady, Overdue: r.Overdue, Live: r.Live, Ending: r.Ending,
-		})
-	}
-	empty, err := s.q.GroupsWithoutComponents(ctx, db, sqlgen.GroupsWithoutComponentsParams{States: states, Ids: sc.ids})
-	if err != nil {
-		return nil, fmt.Errorf("read the deployment groups with no component: %w", err)
-	}
-	for _, r := range empty {
-		out = append(out, deployment.GroupFact{ID: r.ID, State: deployment.DeploymentGroupState(r.State), Desired: deployment.DesiredState(r.DesiredState)})
 	}
 	return out, nil
-}
-
-// scan selects the groups in states, of ids when they are set.
-type scan struct {
-	states  []deployment.DeploymentGroupState
-	ids     []uuid.UUID
-	backoff deployment.Backoff
 }
 
 // GroupCandidates returns at most Limit groups in from, not in Skip, on which phase has work.
 func (s *Store) GroupCandidates(ctx context.Context, in deployment.GroupQuery) ([]deploymentgroup.DeploymentGroupID, error) {
-	groups, err := s.facts(ctx, s.deps.Pool, scan{states: []deployment.DeploymentGroupState{in.From}, backoff: in.Scan.Backoff})
+	groups, err := s.facts(ctx, s.deps.Pool, scan{state: in.From, phase: in.Phase, due: true,
+		skip: uuids(in.Scan.Skip), limit: in.Scan.Limit, backoff: in.Scan.Backoff})
 	if err != nil {
 		return nil, err
 	}
-	var out []deploymentgroup.DeploymentGroupID
-	for _, g := range groups {
-		if len(out) < in.Scan.Limit && g.Due(in.Phase) && !slices.Contains(in.Scan.Skip, g.ID) {
-			out = append(out, g.ID)
-		}
+	out := make([]deploymentgroup.DeploymentGroupID, len(groups))
+	for i, g := range groups {
+		out[i] = g.ID
 	}
 	return out, nil
 }
 
-// inGroups locks the groups of ids, reads their facts in from and runs fn for each group on
-// which phase has work, then returns those ids.
-func (s *Store) inGroups(ctx context.Context, q deployment.GroupQuery, ids []deploymentgroup.DeploymentGroupID, fn func(pgx.Tx, deployment.GroupFact) error) ([]deploymentgroup.DeploymentGroupID, error) {
+// lockDue locks the groups of ids and returns the facts of the ones in q.From on which
+// q.Phase has work.
+func (s *Store) lockDue(ctx context.Context, tx pgx.Tx, q deployment.GroupQuery, ids []deploymentgroup.DeploymentGroupID) ([]deployment.GroupFact, error) {
+	locked, err := s.q.LockGroups(ctx, tx, uuids(ids))
+	if err != nil {
+		return nil, fmt.Errorf("lock the deployment groups: %w", err)
+	}
+	if len(locked) == 0 {
+		return nil, nil
+	}
+	// A later statement reads what the writers that held the lock left.
+	groups, err := s.facts(ctx, tx, scan{state: q.From, phase: q.Phase, ids: uuids(locked), limit: len(locked)})
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(groups, func(g deployment.GroupFact) bool { return !g.Due(q.Phase) }), nil
+}
+
+// MoveGroups moves the groups of ids that are in q.From and meet the condition of q.Phase to
+// to, records the change and returns the moved ids. A move to failed marks the late
+// components failed, a move to ready records its components as ready and a move to
+// terminated marks them terminated.
+func (s *Store) MoveGroups(ctx context.Context, q deployment.GroupQuery, to deployment.DeploymentGroupState, ids []deploymentgroup.DeploymentGroupID) ([]deploymentgroup.DeploymentGroupID, error) {
 	var done []deploymentgroup.DeploymentGroupID
 	err := pgx.BeginFunc(ctx, s.deps.Pool, func(tx pgx.Tx) error {
-		done = nil
-		locked, err := s.q.LockGroups(ctx, tx, uuids(ids))
-		if err != nil {
-			return fmt.Errorf("lock the deployment groups: %w", err)
-		}
-		list := make([]uuid.UUID, len(locked))
-		for i, id := range locked {
-			list[i] = id.UUID()
-		}
-		// A later statement reads what the writers that held the lock left.
-		groups, err := s.facts(ctx, tx, scan{states: []deployment.DeploymentGroupState{q.From}, ids: list})
+		groups, err := s.lockDue(ctx, tx, q, ids)
 		if err != nil {
 			return err
 		}
+		done = nil
 		for _, g := range groups {
-			if !g.Due(q.Phase) {
-				continue
+			if err := s.move(ctx, tx, groupMove{q: q, to: to}, g); err != nil {
+				return fmt.Errorf("%s of the deployment group %s: %w", q.Phase, g.ID, err)
 			}
-			if err := fn(tx, g); err != nil {
+			done = append(done, g.ID)
+		}
+		return nil
+	})
+	// The new state has Actions of its own.
+	if err == nil && len(done) > 0 {
+		s.deps.Wake.Notify(deploymentgroup.Kind{}.Type())
+	}
+	return done, err
+}
+
+// groupMove is the move of the phase of q to the state to.
+type groupMove struct {
+	q  deployment.GroupQuery
+	to deployment.DeploymentGroupState
+}
+
+// move sets the components as the phase leaves them and moves the group.
+func (s *Store) move(ctx context.Context, tx pgx.Tx, m groupMove, g deployment.GroupFact) error {
+	change := history.StateChange{Target: g.ID.Runtime(), From: lifecycle.State(m.q.From), To: lifecycle.State(m.to)}
+	var err error
+	switch phase := m.q.Phase; phase {
+	case deployment.PhaseFailGroupCreating:
+		late := g.Targets(phase)
+		change.Result, change.ErrorCode = history.ResultFailure, "dependency_timeout"
+		change.Message = fmt.Sprintf("the component %q was not ready within the dependency timeout", late[0].Name)
+		err = s.setComponents(ctx, tx, late, deployment.ComponentFailed)
+	case deployment.PhaseFinishGroupCreating:
+		err = s.q.MarkComponentsReady(ctx, tx, componentIDs(g.Components))
+	case deployment.PhaseFinishTerminating:
+		err = s.setComponents(ctx, tx, g.Components, deployment.ComponentTerminated)
+	}
+	if err != nil {
+		return err
+	}
+	if err := s.q.MoveGroups(ctx, tx, sqlgen.MoveGroupsParams{Ids: []uuid.UUID{g.ID.UUID()}, ToState: string(m.to)}); err != nil {
+		return err
+	}
+	return s.history.Record(ctx, tx, history.Changes{States: []history.StateChange{change}})
+}
+
+func (s *Store) setComponents(ctx context.Context, tx pgx.Tx, components []deployment.ComponentFact, state deployment.DeploymentGroupComponentState) error {
+	return s.q.SetComponentState(ctx, tx, sqlgen.SetComponentStateParams{Ids: componentIDs(components), State: string(state)})
+}
+
+// MarkReady records the ready components of the groups of ids in from.
+func (s *Store) MarkReady(ctx context.Context, from deployment.DeploymentGroupState, ids []deploymentgroup.DeploymentGroupID) ([]deploymentgroup.DeploymentGroupID, error) {
+	return s.act(ctx, deployment.GroupQuery{Phase: deployment.PhaseMarkReady, From: from}, ids)
+}
+
+// FailComponents marks failed the late components of the ready groups of ids.
+func (s *Store) FailComponents(ctx context.Context, ids []deploymentgroup.DeploymentGroupID) ([]deploymentgroup.DeploymentGroupID, error) {
+	return s.act(ctx, deployment.GroupQuery{Phase: deployment.PhaseFailComponents, From: deployment.DeploymentGroupReady}, ids)
+}
+
+// EndComponents requests the termination of the deployments of the components of the groups
+// of ids in from that are due, and deletes a removed component whose deployment ended, with
+// its access tokens.
+func (s *Store) EndComponents(ctx context.Context, from deployment.DeploymentGroupState, ids []deploymentgroup.DeploymentGroupID) ([]deploymentgroup.DeploymentGroupID, error) {
+	done, err := s.act(ctx, deployment.GroupQuery{Phase: deployment.PhaseEndComponents, From: from}, ids)
+	if err == nil && len(done) > 0 {
+		s.deps.Wake.Notify(deployment.Type())
+	}
+	return done, err
+}
+
+// act applies the Action of q to the groups of ids it has work on, in one transaction, and
+// returns those ids.
+func (s *Store) act(ctx context.Context, q deployment.GroupQuery, ids []deploymentgroup.DeploymentGroupID) ([]deploymentgroup.DeploymentGroupID, error) {
+	var done []deploymentgroup.DeploymentGroupID
+	err := pgx.BeginFunc(ctx, s.deps.Pool, func(tx pgx.Tx) error {
+		groups, err := s.lockDue(ctx, tx, q, ids)
+		if err != nil {
+			return err
+		}
+		done = nil
+		for _, g := range groups {
+			switch targets := g.Targets(q.Phase); q.Phase {
+			case deployment.PhaseMarkReady:
+				err = s.q.MarkComponentsReady(ctx, tx, componentIDs(targets))
+			case deployment.PhaseFailComponents:
+				err = s.setComponents(ctx, tx, targets, deployment.ComponentFailed)
+			default:
+				err = s.end(ctx, tx, g.ID, targets)
+			}
+			if err == nil {
+				err = s.complete(ctx, tx, q, g.ID)
+			}
+			if err != nil {
 				return fmt.Errorf("%s of the deployment group %s: %w", q.Phase, g.ID, err)
 			}
 			done = append(done, g.ID)
@@ -176,128 +272,92 @@ func (s *Store) inGroups(ctx context.Context, q deployment.GroupQuery, ids []dep
 	return done, err
 }
 
-// MoveGroups moves the groups of ids that are in q.From and meet the condition of q.Phase to
-// to, records the change and returns the moved ids. A move to failed marks the late
-// components failed, a move to ready records its components as ready and a move to
-// terminated marks them terminated.
-func (s *Store) MoveGroups(ctx context.Context, q deployment.GroupQuery, to deployment.DeploymentGroupState, ids []deploymentgroup.DeploymentGroupID) ([]deploymentgroup.DeploymentGroupID, error) {
-	done, err := s.inGroups(ctx, q, ids, func(tx pgx.Tx, g deployment.GroupFact) error {
-		change := history.StateChange{Target: g.ID.Runtime(), From: lifecycle.State(q.From), To: lifecycle.State(to)}
-		var err error
-		switch q.Phase {
-		case deployment.PhaseFailGroupCreating:
-			late := g.Targets(q.Phase)
-			change.Result, change.ErrorCode = history.ResultFailure, "dependency_timeout"
-			change.Message = fmt.Sprintf("the component %q was not ready within the dependency timeout", late[0].Name)
-			err = s.setComponents(ctx, tx, late, deployment.ComponentFailed)
-		case deployment.PhaseFinishGroupCreating:
-			err = s.q.MarkComponentsReady(ctx, tx, componentIDs(g.Components))
-		case deployment.PhaseFinishTerminating:
-			err = s.setComponents(ctx, tx, g.Components, deployment.ComponentTerminated)
+// end requests the termination of the live deployments of components and deletes the others.
+func (s *Store) end(ctx context.Context, tx pgx.Tx, group deploymentgroup.DeploymentGroupID, components []deployment.ComponentFact) error {
+	for _, c := range components {
+		if c.Live {
+			if err := s.deps.Deployments.Terminate(ctx, tx, c.DeploymentID); err != nil {
+				return err
+			}
+			continue
 		}
+		if err := s.q.DeleteDependencyTokens(ctx, tx, c.ID); err != nil {
+			return fmt.Errorf("delete the access tokens of the dependencies of %q: %w", c.Name, err)
+		}
+		err := s.q.DeleteIssuedTokens(ctx, tx, sqlgen.DeleteIssuedTokensParams{DeploymentID: c.DeploymentID, DeploymentGroupID: &group})
 		if err != nil {
-			return err
+			return fmt.Errorf("delete the access tokens of %q: %w", c.Name, err)
 		}
-		if err := s.q.MoveGroups(ctx, tx, sqlgen.MoveGroupsParams{Ids: []uuid.UUID{g.ID.UUID()}, ToState: string(to)}); err != nil {
-			return err
+		if err := s.q.DeleteComponent(ctx, tx, c.ID); err != nil {
+			return fmt.Errorf("delete the component %q: %w", c.Name, err)
 		}
-		return s.history.Record(ctx, tx, history.Changes{States: []history.StateChange{change}})
-	})
-	// The new state has Actions of its own.
-	if err == nil && len(done) > 0 {
-		s.deps.Wake.Notify(deploymentgroup.Kind{}.Type())
 	}
-	return done, err
-}
-
-func (s *Store) setComponents(ctx context.Context, tx pgx.Tx, components []deployment.ComponentFact, state deployment.DeploymentGroupComponentState) error {
-	return s.q.SetComponentState(ctx, tx, sqlgen.SetComponentStateParams{Ids: componentIDs(components), State: string(state)})
-}
-
-// MarkReady records the ready components of the ready groups of ids.
-func (s *Store) MarkReady(ctx context.Context, ids []deploymentgroup.DeploymentGroupID) ([]deploymentgroup.DeploymentGroupID, error) {
-	q := deployment.GroupQuery{Phase: deployment.PhaseMarkReady, From: deployment.DeploymentGroupReady}
-	return s.inGroups(ctx, q, ids, func(tx pgx.Tx, g deployment.GroupFact) error {
-		return s.q.MarkComponentsReady(ctx, tx, componentIDs(g.Targets(q.Phase)))
-	})
-}
-
-// FailComponents marks failed the late components of the ready groups of ids.
-func (s *Store) FailComponents(ctx context.Context, ids []deploymentgroup.DeploymentGroupID) ([]deploymentgroup.DeploymentGroupID, error) {
-	q := deployment.GroupQuery{Phase: deployment.PhaseFailComponents, From: deployment.DeploymentGroupReady}
-	return s.inGroups(ctx, q, ids, func(tx pgx.Tx, g deployment.GroupFact) error {
-		return s.setComponents(ctx, tx, g.Targets(q.Phase), deployment.ComponentFailed)
-	})
-}
-
-// EndComponents requests the termination of the deployments of the components of the groups
-// of ids in from that are due, and deletes a removed component whose deployment ended, with
-// its access tokens.
-func (s *Store) EndComponents(ctx context.Context, from deployment.DeploymentGroupState, ids []deploymentgroup.DeploymentGroupID) ([]deploymentgroup.DeploymentGroupID, error) {
-	q := deployment.GroupQuery{Phase: deployment.PhaseEndComponents, From: from}
-	done, err := s.inGroups(ctx, q, ids, func(tx pgx.Tx, g deployment.GroupFact) error {
-		for _, c := range g.Targets(q.Phase) {
-			if c.Live {
-				if err := s.deps.Deployments.Terminate(ctx, tx, c.DeploymentID); err != nil {
-					return err
-				}
-				continue
-			}
-			err := s.q.DeleteComponentTokens(ctx, tx, sqlgen.DeleteComponentTokensParams{
-				ComponentID: c.ID, DeploymentID: c.DeploymentID, DeploymentGroupID: &g.ID})
-			if err != nil {
-				return fmt.Errorf("delete the access tokens of %q: %w", c.Name, err)
-			}
-			if err := s.q.DeleteComponent(ctx, tx, c.ID); err != nil {
-				return fmt.Errorf("delete the component %q: %w", c.Name, err)
-			}
-		}
-		return nil
-	})
-	if err == nil && len(done) > 0 {
-		s.deps.Wake.Notify(deployment.Type())
-	}
-	return done, err
+	return nil
 }
 
 // CreateComponents makes the deployments of the components of the groups of ids in from whose
-// dependencies are ready, each in its own transaction under the lock of the group. A
-// component that is not made writes a failure row of the group and does not stop the others.
+// dependencies are ready, each in its own transaction under the lock of the group. A refused
+// component writes a failure row of the group and does not stop the others. A component whose
+// creation ended in an error does not stop them either; the errors are returned.
 func (s *Store) CreateComponents(ctx context.Context, from deployment.DeploymentGroupState, ids []deploymentgroup.DeploymentGroupID) (deployment.ComponentsCreated, error) {
 	var out deployment.ComponentsCreated
 	q := deployment.GroupQuery{Phase: deployment.PhaseCreateComponents, From: from}
-	groups, err := s.facts(ctx, s.deps.Pool, scan{states: []deployment.DeploymentGroupState{from}, ids: uuids(ids)})
+	groups, err := s.facts(ctx, s.deps.Pool, scan{state: from, phase: q.Phase, ids: uuids(ids), limit: len(ids)})
 	if err != nil {
 		return out, err
 	}
+	var errs []error
+	woke := false
 	for _, g := range groups {
 		var reasons []string
-		made := false
+		made, failed := false, false
 		for _, c := range g.Targets(q.Phase) {
 			reason, err := s.createComponent(ctx, q, g.ID, c.ID)
-			if err != nil {
-				slog.ErrorContext(ctx, "component not made", "deployment_group_id", g.ID, "component", c.Name, "error", err)
-				reason = "its deployment could not be made"
-			}
-			if reason != "" {
+			switch {
+			case err != nil:
+				errs = append(errs, fmt.Errorf("make the component %q of the deployment group %s: %w", c.Name, g.ID, err))
+				failed = true
+			case reason != "":
 				reasons = append(reasons, fmt.Sprintf("%s: %s", c.Name, reason))
-				continue
+			default:
+				made = true
 			}
-			made = true
 		}
-		if len(reasons) > 0 {
+		woke = woke || made
+		switch {
+		case len(reasons) > 0:
 			if err := s.recordRejection(ctx, g.ID, from, reasons); err != nil {
-				return out, err
+				errs = append(errs, err)
 			}
 			out.Failed = append(out.Failed, g.ID)
-		} else if made {
+		case made:
+			if !failed {
+				err := pgx.BeginFunc(ctx, s.deps.Pool, func(tx pgx.Tx) error { return s.complete(ctx, tx, q, g.ID) })
+				if err != nil {
+					errs = append(errs, err)
+				}
+			}
 			out.Done = append(out.Done, g.ID)
 		}
 	}
-	if len(out.Done) > 0 {
+	if woke {
 		s.deps.Wake.Notify(deployment.Type())
 	}
-	return out, nil
+	return out, errors.Join(errs...)
+}
+
+// complete writes the completion row of the phase of q when its last row is a failure, so the
+// next failure counts from 1.
+func (s *Store) complete(ctx context.Context, tx pgx.Tx, q deployment.GroupQuery, id deploymentgroup.DeploymentGroupID) error {
+	failed, err := s.q.PhaseFailed(ctx, tx, sqlgen.PhaseFailedParams{ID: id.UUID(), State: string(q.From), Phase: q.Phase})
+	if err != nil {
+		return fmt.Errorf("read the last row of %s: %w", q.Phase, err)
+	}
+	if !failed {
+		return nil
+	}
+	state := lifecycle.State(q.From)
+	return s.history.Record(ctx, tx, history.Changes{States: []history.StateChange{{Target: id.Runtime(), From: state, To: state, Phase: q.Phase}}})
 }
 
 func (s *Store) recordRejection(ctx context.Context, id deploymentgroup.DeploymentGroupID, state deployment.DeploymentGroupState, reasons []string) error {
@@ -313,12 +373,17 @@ func (s *Store) recordRejection(ctx context.Context, id deploymentgroup.Deployme
 // returns the reason of a refusal.
 func (s *Store) createComponent(ctx context.Context, q deployment.GroupQuery, group deploymentgroup.DeploymentGroupID, component uuid.UUID) (string, error) {
 	var reason string
-	_, err := s.inGroups(ctx, q, []deploymentgroup.DeploymentGroupID{group}, func(tx pgx.Tx, g deployment.GroupFact) error {
-		i := slices.IndexFunc(g.Targets(q.Phase), func(c deployment.ComponentFact) bool { return c.ID == component })
+	err := pgx.BeginFunc(ctx, s.deps.Pool, func(tx pgx.Tx) error {
+		groups, err := s.lockDue(ctx, tx, q, []deploymentgroup.DeploymentGroupID{group})
+		if err != nil || len(groups) == 0 {
+			return err
+		}
+		targets := groups[0].Targets(q.Phase)
+		i := slices.IndexFunc(targets, func(c deployment.ComponentFact) bool { return c.ID == component })
 		if i < 0 {
 			return nil
 		}
-		c := g.Targets(q.Phase)[i]
+		c := targets[i]
 		raw, err := s.q.ComponentSpec(ctx, tx, c.ID)
 		if err != nil {
 			return fmt.Errorf("read the stored values: %w", err)

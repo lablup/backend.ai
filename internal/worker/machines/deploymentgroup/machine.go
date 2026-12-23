@@ -24,7 +24,7 @@ type Store interface {
 	GroupCandidates(ctx context.Context, q deployment.GroupQuery) ([]groupID, error)
 	MoveGroups(ctx context.Context, q deployment.GroupQuery, to state, ids []groupID) ([]groupID, error)
 	CreateComponents(ctx context.Context, from state, ids []groupID) (deployment.ComponentsCreated, error)
-	MarkReady(ctx context.Context, ids []groupID) ([]groupID, error)
+	MarkReady(ctx context.Context, from state, ids []groupID) ([]groupID, error)
 	FailComponents(ctx context.Context, ids []groupID) ([]groupID, error)
 	EndComponents(ctx context.Context, from state, ids []groupID) ([]groupID, error)
 }
@@ -59,6 +59,7 @@ func New(store Store) (*Machine, error) {
 	m.actions = []reconcile.Action[state, desired]{
 		create{action{store: store, phase: deployment.PhaseCreateComponents, from: deployment.DeploymentGroupCreating}},
 		create{action{store: store, phase: deployment.PhaseCreateComponents, from: deployment.DeploymentGroupReady}},
+		markReady{action{store: store, phase: deployment.PhaseMarkReady, from: deployment.DeploymentGroupCreating}},
 		markReady{action{store: store, phase: deployment.PhaseMarkReady, from: deployment.DeploymentGroupReady}},
 		failComponents{action{store: store, phase: deployment.PhaseFailComponents, from: deployment.DeploymentGroupReady}},
 	}
@@ -227,11 +228,13 @@ func (a create) Apply(ctx context.Context, rows []worker.Row[state, desired]) ([
 	return results(rows, created.Done, reconcile.Applied, created.Failed...), nil
 }
 
-// markReady records the components of a ready group that became ready.
+// markReady records the components that became ready.
 type markReady struct{ action }
 
 func (a markReady) Apply(ctx context.Context, rows []worker.Row[state, desired]) ([]reconcile.Result, error) {
-	return apply(ctx, rows, a.store.MarkReady)
+	return apply(ctx, rows, func(ctx context.Context, ids []groupID) ([]groupID, error) {
+		return a.store.MarkReady(ctx, a.from, ids)
+	})
 }
 
 // failComponents marks failed the components of a ready group that are late.

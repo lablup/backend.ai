@@ -30,22 +30,22 @@ const CodeComponentRejected = "component_rejected"
 
 // ComponentFact is what the worker reads of a component.
 type ComponentFact struct {
-	ID           uuid.UUID
-	Name         string
-	State        DeploymentGroupComponentState
-	DeploymentID entity.DeploymentID
+	ID           uuid.UUID                     `json:"id"`
+	Name         string                        `json:"name"`
+	State        DeploymentGroupComponentState `json:"state"`
+	DeploymentID entity.DeploymentID           `json:"deployment_id"`
 	// DependsOn are the ids of the components it depends on.
-	DependsOn []uuid.UUID
+	DependsOn []uuid.UUID `json:"depends_on"`
 	// Ready is whether the component is ready now, and WasReady whether it was recorded as
 	// ready.
-	Ready    bool
-	WasReady bool
+	Ready    bool `json:"ready"`
+	WasReady bool `json:"was_ready"`
 	// Overdue is whether the dependency timeout passed.
-	Overdue bool
+	Overdue bool `json:"overdue"`
 	// Live is whether the deployment exists and is not terminated, and Ending whether its
 	// termination is requested.
-	Live   bool
-	Ending bool
+	Live   bool `json:"live"`
+	Ending bool `json:"ending"`
 }
 
 // GroupFact is what the worker reads of a group.
@@ -53,7 +53,7 @@ type GroupFact struct {
 	ID      deploymentgroup.DeploymentGroupID
 	State   DeploymentGroupState
 	Desired DesiredState
-	// BackedOff is whether the creation of a component failed within its backoff.
+	// BackedOff is whether the phase the facts were read for failed within its backoff.
 	BackedOff  bool
 	Components []ComponentFact
 }
@@ -74,6 +74,9 @@ type ComponentsCreated struct {
 
 // Due reports whether phase has work on the group.
 func (g GroupFact) Due(phase string) bool {
+	if g.BackedOff {
+		return false
+	}
 	switch phase {
 	case PhaseBeginTerminating:
 		return g.Desired == DesiredTerminated && g.State != DeploymentGroupTerminating && g.State != DeploymentGroupTerminated
@@ -85,8 +88,6 @@ func (g GroupFact) Due(phase string) bool {
 		return g.State == DeploymentGroupTerminating && !slices.ContainsFunc(g.Components, func(c ComponentFact) bool {
 			return c.Live || c.State == ComponentTerminating
 		})
-	case PhaseCreateComponents:
-		return !g.BackedOff && len(g.Targets(phase)) > 0
 	default:
 		return len(g.Targets(phase)) > 0
 	}
@@ -95,9 +96,9 @@ func (g GroupFact) Due(phase string) bool {
 // Targets returns the components phase acts on:
 //
 //   - create_components: waiting ones whose dependencies are all ready.
-//   - mark_ready: ready ones of a ready group not yet recorded as ready.
-//   - fail_creating, fail_components: ones that are not ready after the timeout, in a creating
-//     group every one and in a ready group those never ready.
+//   - mark_ready: ready ones not yet recorded as ready.
+//   - fail_creating, fail_components: ones of a creating or a ready group that were never
+//     ready and are not ready after the timeout.
 //   - end_components: ones being removed, and in a terminating group those no live component
 //     depends on.
 func (g GroupFact) Targets(phase string) []ComponentFact {
@@ -108,7 +109,7 @@ func (g GroupFact) Targets(phase string) []ComponentFact {
 		keep = func(c ComponentFact) bool { return active && c.State == ComponentWaiting && g.dependenciesReady(c) }
 	case PhaseMarkReady:
 		keep = func(c ComponentFact) bool {
-			return active && g.State == DeploymentGroupReady && c.State == ComponentCreated && c.Ready && !c.WasReady
+			return active && c.State == ComponentCreated && c.Ready && !c.WasReady
 		}
 	case PhaseFailGroupCreating:
 		keep = func(c ComponentFact) bool {
@@ -116,7 +117,7 @@ func (g GroupFact) Targets(phase string) []ComponentFact {
 		}
 	case PhaseFailComponents:
 		keep = func(c ComponentFact) bool {
-			return active && g.State == DeploymentGroupReady && c.late() && !c.WasReady
+			return active && g.State == DeploymentGroupReady && c.late()
 		}
 	case PhaseEndComponents:
 		keep = g.endable
@@ -137,9 +138,10 @@ func (c ComponentFact) wanted() bool {
 	return c.State != ComponentTerminating && c.State != ComponentTerminated
 }
 
-// late reports a component that is not ready after the timeout and is not marked failed.
+// late reports a component that was never ready, is not ready after the timeout and is not
+// marked failed.
 func (c ComponentFact) late() bool {
-	return (c.State == ComponentWaiting || c.State == ComponentCreated) && !c.Ready && c.Overdue
+	return (c.State == ComponentWaiting || c.State == ComponentCreated) && !c.Ready && !c.WasReady && c.Overdue
 }
 
 func (g GroupFact) dependenciesReady(c ComponentFact) bool {
