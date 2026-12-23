@@ -27,7 +27,7 @@ Do not raise again what the checks below catch.
 | Check | Catches |
 |---|---|
 | golangci-lint of `go tool lint run` | `depguard` (the layer imports, and the `database/sql` import of the `domain` rule), `forbidigo`, `exhaustive`, `revive`, `gochecknoinits`, `bodyclose`, `rowserrcheck`, `nolintlint` |
-| `bai` analyzers of `go tool lint run` | `blankimport`, `packagevar`, `deferrelease`, `goroutine`, `resultcount`, `nameconversion`, `anyuse`, `siblingimport` |
+| `bai` analyzers of `go tool lint run` | `blankimport`, `packagevar`, `deferrelease`, `goroutine`, `resultcount`, `nameconversion`, `anyuse`, `siblingimport`, `standardop` |
 | `ci-gate` | Every required check (`.github/AGENTS.md`) |
 | `go test -short` | Tests with no external dependency |
 | sqlc vet | Query validity and the `Seq Scan` check |
