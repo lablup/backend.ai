@@ -2,6 +2,8 @@ package resolver_test
 
 import (
 	"context"
+	"encoding/json"
+	"reflect"
 	"testing"
 	"time"
 
@@ -154,10 +156,39 @@ func TestModelDeploymentChanges(t *testing.T) {
 		}
 	}
 
+	preset, variant := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	image, extra, value := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	mode, size, permission := deployment.ClusterMultiNode, int32(2), deployment.MountReadWrite
+	text := func(s string) *string { return &s }
+	presetID, variantID := entity.NewID[entity.DeploymentPresetKind](preset), entity.NewID[entity.RuntimeVariantKind](variant)
+	imageID := entity.NewID[entity.ImageKind](image)
+	want := deployment.RevisionInput{
+		PresetID: &presetID, RuntimeVariantID: &variantID, ImageID: &imageID, ClusterMode: &mode, ClusterSize: &size,
+		Slots:        []deployment.SlotInput{{SlotName: "cpu", Quantity: "1"}},
+		ResourceOpts: json.RawMessage(`{"shmem":"64m"}`), Environ: json.RawMessage(`{"A":"1"}`),
+		PresetValues: []deployment.PresetValueInput{{RuntimeVariantPresetID: entity.NewID[entity.RuntimeVariantPresetKind](value), Value: "v"}},
+		ModelMount: &deployment.ModelMountInput{
+			VFolderID: entity.NewID[entity.VFolderKind](folder), Destination: text("/models"), Subpath: text("sub"),
+			Permission: &permission, DefinitionPath: text("m.yaml"),
+		},
+		ModelDefinition: json.RawMessage(`{"models":[]}`),
+		Mounts: []deployment.MountInput{{
+			VFolderID: entity.NewID[entity.VFolderKind](extra), Destination: text("/data"), Permission: &permission, Subpath: text("d"),
+		}},
+		Activate: true,
+	}
 	call(`mutation($id: UUID!, $in: AddModelRevisionInput!) { addModelRevision(modelDeploymentId: $id, input: $in) { revisionNumber } }`,
-		map[string]any{"id": id, "in": map[string]any{"modelMountConfig": map[string]any{"vfolderId": folder}, "activate": true}})
-	if in := ops.added[0]; in.ModelDeploymentID.UUID() != id || !in.Revision.Activate || in.Revision.ModelMount == nil || in.Revision.ModelMount.VFolderID.UUID() != folder {
-		t.Fatalf("add = %+v", in)
+		map[string]any{"id": id, "in": map[string]any{
+			"revisionPresetId": preset, "runtimeVariantId": variant, "imageId": image, "clusterMode": "MULTI_NODE", "clusterSize": 2,
+			"resourceSlots": []any{map[string]any{"slotName": "cpu", "quantity": "1"}}, "resourceOpts": map[string]any{"shmem": "64m"},
+			"environ": map[string]any{"A": "1"}, "presetValues": []any{map[string]any{"runtimeVariantPresetId": value, "value": "v"}},
+			"modelMountConfig": map[string]any{"vfolderId": folder, "mountDestination": "/models", "subpath": "sub", "permission": "READ_WRITE", "definitionPath": "m.yaml"},
+			"modelDefinition":  map[string]any{"models": []any{}},
+			"mounts":           []any{map[string]any{"vfolderId": extra, "mountDestination": "/data", "mountPermission": "READ_WRITE", "subpath": "d"}},
+			"activate":         true,
+		}})
+	if got := ops.added[0]; got.ModelDeploymentID.UUID() != id || !reflect.DeepEqual(got.Revision, want) {
+		t.Fatalf("add = %+v", got)
 	}
 	call(`mutation($id: UUID!, $in: ActivateModelRevisionInput!) { activateModelRevision(modelDeploymentId: $id, input: $in) { entityId } }`,
 		map[string]any{"id": id, "in": map[string]any{"revisionId": revision}})

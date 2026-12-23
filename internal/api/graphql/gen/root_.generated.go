@@ -39616,7 +39616,7 @@ input ModelMountConfigInput {
   """
   permission: VFolderMountPermission = null @goTag(key: "validate", value: "omitnil,oneof=READ_ONLY READ_WRITE")
   """
-  Path of the model definition file in the folder, at most 128 characters.
+  Path of the model definition file in the folder, at most 128 characters. A file of an unmanaged folder, of one that is not ready or of one on a deleted volume is not read.
   """
   definitionPath: String = null @goTag(key: "validate", value: "omitnil,max=128")
 }
@@ -40223,7 +40223,7 @@ extend type Query {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Add a revision to a deployment. The caller needs the update permission of the deployment and the read permission of the image and of each folder. With ` + "`" + `activate` + "`" + ` the revision becomes the target revision in the same transaction. A deployment whose termination is requested answers a conflict. Revisions past ` + "`" + `revisionHistoryLimit` + "`" + ` are removed, except the target revision and the revisions replica groups or unfinished replicas use. A general deployment answers a conflict to a revision with a model. A revision of a deployment a model deployment owns adds a model revision: it answers a conflict without a model, and invalid input with ` + "`" + `ports` + "`" + `, ` + "`" + `healthCheck` + "`" + ` or ` + "`" + `metricsEndpoint` + "`" + `.
+  Added in 27.01.0. Add a revision to a deployment. The caller needs the update permission of the deployment and the read permission of the image and of each folder. With ` + "`" + `activate` + "`" + ` the revision becomes the target revision in the same transaction. A deployment whose termination is requested answers a conflict. Revisions past ` + "`" + `revisionHistoryLimit` + "`" + ` are removed, except the target revision and the revisions replica groups or unfinished replicas use. A general deployment answers a conflict to a revision with a model, except one that is not migrated and already has a revision with a model. A revision of a deployment a model deployment owns adds a model revision: it answers a conflict without a model, and invalid input with ` + "`" + `ports` + "`" + `, ` + "`" + `healthCheck` + "`" + ` or ` + "`" + `metricsEndpoint` + "`" + `; it reads the model definition file of the model folder as ` + "`" + `createModelDeployment` + "`" + ` does, with the same errors.
   """
   addDeploymentRevision(deploymentId: UUID!, input: AddDeploymentRevisionInput!): DeploymentRevision!
 }
@@ -48355,7 +48355,7 @@ input InitialModelRevisionInput {
   """
   modelMountConfig: ModelMountConfigInput! @goTag(key: "validate", value: "required")
   """
-  The model definition override. The model definition file of the model folder is not read yet, so the merged definition has to give a port without it.
+  The model definition override. It goes over the model definition file of the model folder, and the merged definition has to give a port.
   """
   modelDefinition: JSON = null
   """
@@ -48788,7 +48788,7 @@ input AddModelRevisionInput {
   """
   modelMountConfig: ModelMountConfigInput! @goTag(key: "validate", value: "required")
   """
-  The model definition override. The model definition file of the model folder is not read yet, so the merged definition has to give a port without it.
+  The model definition override. It goes over the model definition file of the model folder, and the merged definition has to give a port.
   """
   modelDefinition: JSON = null
   """
@@ -48928,11 +48928,11 @@ extend type Query {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Create a model deployment and the deployment of the same UUID. The caller needs the permission to create model deployments in the project, to read the image, each folder and each linked agent. A model definition without a port or with an invalid value is a bad request.
+  Added in 27.01.0. Create a model deployment and the deployment of the same UUID. The caller needs the permission to create model deployments in the project, to read the image, each folder and each linked agent. A model definition without a port or with an invalid value is a bad request, as is a model definition file of the model folder that cannot be used. A file that cannot be read now answers unavailable, and a runtime variant or revision preset that changes while the file is read a conflict.
   """
   createModelDeployment(input: CreateModelDeploymentInput!): ModelDeployment!
   """
-  Added in 27.01.0. Add a model revision and the deployment revision made from it. The caller needs the update permission of the model deployment and the read permission of the image and of each folder. With ` + "`" + `activate` + "`" + ` the deployment revision becomes the target revision in the same transaction. A deployment whose termination is requested answers a conflict. Deployment revisions past ` + "`" + `revisionHistoryLimit` + "`" + ` are removed, except the target revision and those in use.
+  Added in 27.01.0. Add a model revision and the deployment revision made from it. The caller needs the update permission of the model deployment and the read permission of the image and of each folder. With ` + "`" + `activate` + "`" + ` the deployment revision becomes the target revision in the same transaction. A deployment whose termination is requested answers a conflict. Deployment revisions past ` + "`" + `revisionHistoryLimit` + "`" + ` are removed, except the target revision and those in use. The model definition file of the model folder is read as in ` + "`" + `createModelDeployment` + "`" + `, with the same errors.
   """
   addModelRevision(modelDeploymentId: UUID!, input: AddModelRevisionInput!): ModelRevision!
   """

@@ -103,7 +103,7 @@ func (h *Handler) ActivateModelRevision(ctx context.Context, req gen.ActivateMod
 	if err != nil {
 		return nil, err
 	}
-	return gen.ActivateModelRevision200JSONResponse(response(m)), nil
+	return gen.ActivateModelRevision202JSONResponse(response(m)), nil
 }
 
 // UpdateModelDeployment changes a model deployment.

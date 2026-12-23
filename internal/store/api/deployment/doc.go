@@ -45,8 +45,14 @@
 //     preset and the request); the deployment
 //     revision takes the ports, the health check, the command, the bootstrap script, the
 //     environment, the metrics endpoint and the model folder mount of the merged model
-//     definition (deployment.ServeModel) and keeps no model column. The model definition file
-//     of the model folder is not read.
+//     definition (deployment.ServeModel) and keeps no model column. The caller reads the model
+//     definition file of the model folder with no transaction open: ModelFileRequest decides the
+//     permission of CreateModel and returns what to read, and CreateModel takes what was read.
+//     AddModelRevision does the same after ModelRevisionFileRequest, and AddRevision after
+//     RevisionFileRequest for a revision of an owned deployment.
+//     The file goes between the definition of the preset and the one of the request, in the
+//     deployment revision only. Its error answers the request when the runtime variant read in
+//     the write reads the file, and a variant that does with no file read is a conflict.
 //   - AddModelRevision writes a model revision and the deployment revision made from it as
 //     AddRevision writes one, both numbered under the lock of the deployment.
 //     ActivateModelRevision is ActivateRevision of the deployment revision of the model revision;

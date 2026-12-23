@@ -347,7 +347,7 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - `auth_providers` 의 `settings` column 은 `sqlc.yaml` 의 override 로 `entityext.Settings` 이며, notification channel 과 같고 `store/common/schema/tables.go` 는 이를 따라 생성한다.
 - `db.TranslateErrorMsg` 는 write 의 foreign key 위반에 constraint 별 메시지를 붙이는 `db.TranslateError` 이다. create 와 update 가 어느 id 가 없는 row 를 참조하는지 알려 준다(로그인 방식 인스턴스는 project, domain, resource policy 에 사용한다). `errors_test.go` 가 직접 만든 `pgconn.PgError` 로 데이터베이스 없이 시험한다.
 - login store(`store/api/login`)는 gate 를 사용하지 않고, credential, challenge, 세션 cookie 가 요청을 증명한다. challenge 는 text 의 hash 와 login-start cookie 의 hash 를 함께 찾고, 사용하면 삭제하므로 다른 cookie 로는 그대로 남는다. 실패 한도를 넘은 login key 의 답은 `errcode.TooManyRequests`(429)이다.
-- `errcode.Unavailable`(503)은 설치에 설정되지 않은 기능(metric data source 없이 지표 조회)이고, `errcode.BadGateway`(502)는 외부 service 가 응답하지 않거나 실패한 경우이다.
+- `errcode.Unavailable`(503)은 설치에 설정되지 않은 기능(metric data source 없이 지표 조회)이거나, 요청이 그것 없이는 처리되지 않는 외부 service 를 지금 사용할 수 없는 경우(model deployment 생성에서 Storage Proxy 로 모델 정의 파일 읽기 실패, BEP-1104)이고, `errcode.BadGateway`(502)는 그 밖의 외부 service 가 응답하지 않거나 실패한 경우이다.
 - `db.TranslateErrorMsgs` 는 not-null 위반에 column 의 message(`Messages.NotNull`, table 과 column 이름이 key)를 붙인다. 없는 기본값 행에서 값을 얻는 생성이 빠진 값을 이름으로 알린다.
 - `db.TranslateError` 는 CHECK 이름의 접미사로 메시지를 붙인다: `_settings_object`, `_settings_size`, 그리고 `config` column(`data_sources.config`)의 `_config_object`, `_config_size`.
 - `metric_charts.target_id` 에는 외래 키가 없다. 대상 entity 를 purge 해도 차트는 남는다. 사용자당 상한은 생성 transaction 이 `users` row 를 `FOR NO KEY UPDATE` 로 잠근 후 세어 동시 생성도 넘지 않는다. 차트의 모든 쓰기는 user purge(`users`, 그다음 cascade)와 같이 `users` row 를 먼저 잠그고(생성 외에는 `FOR SHARE`) 차트 row 를 잠근다.

@@ -15,6 +15,9 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
 
+// noFile is a model folder that was looked at and holds no definition file.
+func noFile() deployment.ModelFile { return deployment.ModelFile{Asked: true} }
+
 // modelInput is the input of a model deployment of the variant of the env, whose default
 // definition gives a port, a health check, a command and a pre-start action.
 func (e *env) modelInput(t *testing.T) deployment.CreateInput {
@@ -43,7 +46,7 @@ func TestCreateModelWritesTheModelRevisionAndTheDeploymentRevision(t *testing.T)
 		{RuntimeVariantPresetID: e.preset(t, "args", "--max-len"), Value: "10"},
 	}
 	in.Revision.Environ = []byte(`{"A":"1"}`)
-	got, err := e.store.CreateModel(e.admin, in)
+	got, err := e.store.CreateModel(e.admin, in, noFile())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +118,7 @@ func TestCreateModelThatFailsLeavesNoRow(t *testing.T) {
 	} {
 		in := e.modelInput(t)
 		change(&in)
-		_, err := e.store.CreateModel(e.admin, in)
+		_, err := e.store.CreateModel(e.admin, in, noFile())
 		wantKind(t, err, errcode.InvalidInput)
 		for _, table := range []string{"deployments", "model_deployments", "model_revisions", "deployment_revisions", "replica_groups"} {
 			if n := e.count(t, `SELECT count(*) FROM `+table); n != 0 {
@@ -156,11 +159,11 @@ func TestModelDeploymentPermissions(t *testing.T) {
 		return e.grantedUser(t, grants)
 	}
 
-	_, err := e.store.CreateModel(with(deployment.Type(), rbac.PermissionCreate), in)
+	_, err := e.store.CreateModel(with(deployment.Type(), rbac.PermissionCreate), in, noFile())
 	wantKind(t, err, errcode.Forbidden)
-	_, err = e.store.CreateModel(with(modeldeployment.Kind{}.Type(), rbac.PermissionRead), in)
+	_, err = e.store.CreateModel(with(modeldeployment.Kind{}.Type(), rbac.PermissionRead), in, noFile())
 	wantKind(t, err, errcode.Forbidden)
-	got, err := e.store.CreateModel(with(modeldeployment.Kind{}.Type(), rbac.PermissionCreate), in)
+	got, err := e.store.CreateModel(with(modeldeployment.Kind{}.Type(), rbac.PermissionCreate), in, noFile())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +205,7 @@ func TestCreateModelIsOneTransaction(t *testing.T) {
 	e.exec(t, `CREATE FUNCTION refuse_model_revisions() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'closed'; END $$`)
 	e.exec(t, `CREATE TRIGGER refuse_model_revisions BEFORE INSERT ON model_revisions FOR EACH ROW EXECUTE FUNCTION refuse_model_revisions()`)
 	nodes := e.count(t, `SELECT count(*) FROM virtual_entities`)
-	if _, err := e.store.CreateModel(e.admin, in); err == nil {
+	if _, err := e.store.CreateModel(e.admin, in, noFile()); err == nil {
 		t.Fatal("expected an error")
 	}
 	for _, table := range []string{"deployments", "model_deployments", "model_revisions", "deployment_revisions", "replica_groups", "session_groups"} {
@@ -226,7 +229,7 @@ func TestCreateModelKeepsTheValuesOfThePreset(t *testing.T) {
 	e.exec(t, `INSERT INTO deployment_revision_preset_values (deployment_revision_preset_id, runtime_variant_preset_id, value) VALUES ($1, $2, 'fast')`, preset, mode.UUID())
 	id := entity.NewID[entity.DeploymentPresetKind](preset)
 	in.Revision = deployment.RevisionInput{PresetID: &id, ModelMount: in.Revision.ModelMount}
-	got, err := e.store.CreateModel(e.admin, in)
+	got, err := e.store.CreateModel(e.admin, in, noFile())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -249,7 +252,7 @@ func TestCreateModelMountsAnEmptyDestinationAtTheDefault(t *testing.T) {
 	e := newEnv(t)
 	in := e.modelInput(t)
 	in.Revision.ModelMount.Destination = new("")
-	got, err := e.store.CreateModel(e.admin, in)
+	got, err := e.store.CreateModel(e.admin, in, noFile())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -187,7 +187,9 @@ func TestServeModelRefusesABadDefinition(t *testing.T) {
 	}{
 		{"no definition", deployment.ModelSources{Definitions: definitions(`{}`)}, "service.port"},
 		{"no port", deployment.ModelSources{Definitions: definitions(service(`{"start_command":"x"}`))}, "service.port"},
-		{"no port, files not read", deployment.ModelSources{ReadsFiles: true}, "is not read yet"},
+		{"no port and no file", deployment.ModelSources{NoFile: deployment.ModelFile{}.Absence()}, "model-definition.yaml or model-definition.yml"},
+		{"no port and an unreadable folder", deployment.ModelSources{NoFile: deployment.ModelFile{Unreadable: "the model folder is unmanaged"}.Absence()},
+			"the model folder is unmanaged"},
 		{"port out of range", deployment.ModelSources{Definitions: definitions(service(`{"port":70000}`))}, "service.port"},
 		{"port text", deployment.ModelSources{Definitions: definitions(service(`{"port":"x"}`))}, "service.port"},
 		{"relative model path", deployment.ModelSources{Definitions: definitions(`{"models":[{"model_path":"data","service":{"port":1}}]}`)}, "model_path"},

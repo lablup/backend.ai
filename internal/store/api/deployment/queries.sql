@@ -530,6 +530,14 @@ SELECT name, default_model_definition, reads_vfolder_config_files, metrics_port,
 FROM runtime_variants
 WHERE id = @id;
 
+-- name: GetModelFolder :one
+-- Where the files of a vfolder are and whether they can be read. A vfolder on a deleted volume has an empty volume name.
+SELECT f.quota_scope_id, COALESCE(f.relative_path, '')::text AS relative_path, COALESCE(sv.name, '')::text AS volume_name,
+    (f.state = 'ready')::boolean AS ready, (f.unmanaged_path IS NOT NULL)::boolean AS unmanaged
+FROM vfolders f
+LEFT JOIN storage_volumes sv ON sv.id = f.storage_volume_id AND sv.state <> 'deleted'
+WHERE f.id = @id;
+
 -- name: InsertModelDeployment :one
 INSERT INTO model_deployments (id) VALUES (@id) RETURNING id, created_at;
 

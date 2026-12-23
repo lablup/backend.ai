@@ -33,12 +33,12 @@ func (s *Store) checkModel(ctx context.Context, tx pgx.Tx, id modeldeployment.Mo
 
 // AddModelRevision adds a model revision and the deployment revision made from it, as
 // AddRevision adds one. The gate is the UPDATE of the model deployment with the READ of the
-// image and the folders.
-func (s *Store) AddModelRevision(ctx context.Context, in deployment.AddModelRevisionInput) (deployment.ModelRevision, error) {
+// image and the folders. file is what the read of ModelRevisionFileRequest gave.
+func (s *Store) AddModelRevision(ctx context.Context, in deployment.AddModelRevisionInput, file deployment.ModelFile) (deployment.ModelRevision, error) {
 	if err := in.Validate(); err != nil {
 		return deployment.ModelRevision{}, err
 	}
-	v, err := pipeline.Write(ctx, s.std.Pipeline, addModelRevisionWrite{s: s, in: in})
+	v, err := pipeline.Write(ctx, s.std.Pipeline, addModelRevisionWrite{s: s, in: in, file: file})
 	if err != nil {
 		return deployment.ModelRevision{}, err
 	}
@@ -49,8 +49,9 @@ func (s *Store) AddModelRevision(ctx context.Context, in deployment.AddModelRevi
 }
 
 type addModelRevisionWrite struct {
-	s  *Store
-	in deployment.AddModelRevisionInput
+	s    *Store
+	in   deployment.AddModelRevisionInput
+	file deployment.ModelFile
 }
 
 func (w addModelRevisionWrite) Requirement() rbac.Requirement {
@@ -71,7 +72,7 @@ func (w addModelRevisionWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.
 	if err != nil {
 		return none, err
 	}
-	added, err := s.writeRevision(ctx, tx, revisionWrite{cur: cur, in: w.in.Revision, model: true})
+	added, err := s.writeRevision(ctx, tx, revisionWrite{cur: cur, in: w.in.Revision, model: true, file: w.file})
 	if err != nil {
 		return none, err
 	}

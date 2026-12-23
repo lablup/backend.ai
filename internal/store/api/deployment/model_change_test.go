@@ -26,7 +26,7 @@ type servedModel struct {
 func (e *env) servedModel(t *testing.T) servedModel {
 	t.Helper()
 	in := e.modelInput(t)
-	got, err := e.store.CreateModel(e.admin, in)
+	got, err := e.store.CreateModel(e.admin, in, noFile())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func TestAddAndActivateModelRevision(t *testing.T) {
 	m := e.servedModel(t)
 	first := e.modelRevisions(t, m.id)[0]
 
-	added, err := e.store.AddModelRevision(e.admin, m.revisionInput(false))
+	added, err := e.store.AddModelRevision(e.admin, m.revisionInput(false), noFile())
 	if err != nil || added.RevisionNumber != 2 || added.DeploymentRevisionID == nil {
 		t.Fatalf("added = %+v, %v", added, err)
 	}
@@ -79,7 +79,7 @@ func TestAddAndActivateModelRevision(t *testing.T) {
 	if err := activate(first.ID); err != nil || e.targetRevision(t, m.dep) != *first.DeploymentRevisionID {
 		t.Fatalf("rollback: %v", err)
 	}
-	third, err := e.store.AddModelRevision(e.admin, m.revisionInput(true))
+	third, err := e.store.AddModelRevision(e.admin, m.revisionInput(true), noFile())
 	if err != nil || e.targetRevision(t, m.dep) != *third.DeploymentRevisionID {
 		t.Fatalf("add with activate = %+v, %v", third, err)
 	}
@@ -90,7 +90,7 @@ func TestAddAndActivateModelRevision(t *testing.T) {
 	if _, err := e.store.UpdateModel(e.admin, m.id, deployment.ModelUpdateInput{RevisionHistoryLimit: patch.Set(int32(1))}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.store.AddModelRevision(e.admin, m.revisionInput(false)); err != nil {
+	if _, err := e.store.AddModelRevision(e.admin, m.revisionInput(false), noFile()); err != nil {
 		t.Fatal(err)
 	}
 	if n := e.count(t, `SELECT count(*) FROM model_revisions WHERE id = $1 AND deployment_revision_id IS NULL`, added.ID.UUID()); n != 1 {
@@ -100,11 +100,11 @@ func TestAddAndActivateModelRevision(t *testing.T) {
 
 	missing := m.revisionInput(false)
 	missing.Revision.ModelMount = nil
-	_, err = e.store.AddModelRevision(e.admin, missing)
+	_, err = e.store.AddModelRevision(e.admin, missing, noFile())
 	wantKind(t, err, errcode.InvalidInput)
 	general := m.revisionInput(false)
 	general.ModelDeploymentID = entity.NewID[modeldeployment.Kind](e.insert(t, fixture{name: "general"}).UUID())
-	_, err = e.store.AddModelRevision(e.admin, general)
+	_, err = e.store.AddModelRevision(e.admin, general, noFile())
 	wantKind(t, err, errcode.NotFound)
 }
 
@@ -114,7 +114,7 @@ func TestConcurrentAddsOfModelRevisionsDoNotRepeatANumber(t *testing.T) {
 	var wg sync.WaitGroup
 	errs := make([]error, 4)
 	for i := range errs {
-		wg.Go(func() { _, errs[i] = e.store.AddModelRevision(e.admin, m.revisionInput(false)) })
+		wg.Go(func() { _, errs[i] = e.store.AddModelRevision(e.admin, m.revisionInput(false), noFile()) })
 	}
 	wg.Wait()
 	for _, err := range errs {
@@ -192,7 +192,7 @@ func TestModelDeploymentChangesNeedTheModelDeploymentPermission(t *testing.T) {
 	revision := e.modelRevisions(t, m.id)[0].ID
 	changes := map[string]func(context.Context) error{
 		"add": func(ctx context.Context) error {
-			_, err := e.store.AddModelRevision(ctx, m.revisionInput(false))
+			_, err := e.store.AddModelRevision(ctx, m.revisionInput(false), noFile())
 			return err
 		},
 		"activate": func(ctx context.Context) error {
@@ -279,7 +279,7 @@ func TestOwnedDeploymentThroughTheDeploymentAPI(t *testing.T) {
 
 	add := deployment.AddRevisionInput{DeploymentID: m.dep, Revision: m.in.Revision}
 	add.Revision.Activate = true
-	rev, err := e.store.AddRevision(e.admin, add)
+	rev, err := e.store.AddRevision(e.admin, add, noFile())
 	if err != nil || rev.RevisionNumber != 2 || rev.ModelMount != nil || e.targetRevision(t, m.dep) != rev.ID {
 		t.Fatalf("revision = %+v, %v", rev, err)
 	}
@@ -288,7 +288,7 @@ func TestOwnedDeploymentThroughTheDeploymentAPI(t *testing.T) {
 		t.Fatalf("model revisions = %+v", items)
 	}
 	image := *m.in.Revision.ImageID
-	_, err = e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: m.dep, Revision: deployment.RevisionInput{ImageID: &image}})
+	_, err = e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: m.dep, Revision: deployment.RevisionInput{ImageID: &image}}, noFile())
 	wantKind(t, err, errcode.Conflict)
 
 	first := *items[1].DeploymentRevisionID
@@ -311,7 +311,7 @@ func TestAGeneralDeploymentTakesAModelOnlyWhileItIsNotMigrated(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: general.ID, Revision: e.revisionInput(t, image, folder)})
+	_, err = e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: general.ID, Revision: e.revisionInput(t, image, folder)}, noFile())
 	wantKind(t, err, errcode.Conflict)
 
 	create.Name, create.Revision = "model", e.revisionInput(t, image, folder)
@@ -319,7 +319,7 @@ func TestAGeneralDeploymentTakesAModelOnlyWhileItIsNotMigrated(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: legacy.ID, Revision: e.revisionInput(t, image, folder)}); err != nil {
+	if _, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: legacy.ID, Revision: e.revisionInput(t, image, folder)}, noFile()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.store.Update(e.admin, legacy.ID, deployment.UpdateInput{Name: patch.Set("renamed")}); err != nil {

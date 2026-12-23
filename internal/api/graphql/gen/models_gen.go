@@ -128,7 +128,7 @@ type AddModelRevisionInput struct {
 	PresetValues []*RuntimeVariantPresetValueInput `json:"presetValues,omitempty" validate:"omitnil,dive"`
 	// The model folder and where it is mounted. The `model_path` of the model definition replaces `mountDestination`.
 	ModelMountConfig *ModelMountConfigInput `json:"modelMountConfig" validate:"required"`
-	// The model definition override. The model definition file of the model folder is not read yet, so the merged definition has to give a port without it.
+	// The model definition override. It goes over the model definition file of the model folder, and the merged definition has to give a port.
 	ModelDefinition any `json:"modelDefinition,omitempty"`
 	// The extra folders to mount.
 	Mounts []*DeploymentRevisionMountInput `json:"mounts,omitempty" validate:"omitnil,dive"`
@@ -7475,7 +7475,7 @@ type InitialModelRevisionInput struct {
 	PresetValues []*RuntimeVariantPresetValueInput `json:"presetValues,omitempty" validate:"omitnil,dive"`
 	// The model folder and where it is mounted. The `model_path` of the model definition replaces `mountDestination`.
 	ModelMountConfig *ModelMountConfigInput `json:"modelMountConfig" validate:"required"`
-	// The model definition override. The model definition file of the model folder is not read yet, so the merged definition has to give a port without it.
+	// The model definition override. It goes over the model definition file of the model folder, and the merged definition has to give a port.
 	ModelDefinition any `json:"modelDefinition,omitempty"`
 	// The extra folders to mount.
 	Mounts []*DeploymentRevisionMountInput `json:"mounts,omitempty" validate:"omitnil,dive"`
@@ -8643,7 +8643,7 @@ type ModelMountConfigInput struct {
 	Subpath *string `json:"subpath,omitempty" validate:"omitnil,max=1024"`
 	// Permission of the mount: `READ_ONLY` or `READ_WRITE`. Without it the permission of the caller is used, and a value above the caller's is rejected.
 	Permission *VFolderMountPermission `json:"permission,omitempty" validate:"omitnil,oneof=READ_ONLY READ_WRITE"`
-	// Path of the model definition file in the folder, at most 128 characters.
+	// Path of the model definition file in the folder, at most 128 characters. A file of an unmanaged folder, of one that is not ready or of one on a deleted volume is not read.
 	DefinitionPath *string `json:"definitionPath,omitempty" validate:"omitnil,max=128"`
 }
 

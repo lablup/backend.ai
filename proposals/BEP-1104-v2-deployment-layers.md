@@ -67,7 +67,7 @@ A model deployment owns one deployment with the same id and creates one deployme
 | Item | Rule |
 |---|---|
 | Model revision | Image, resources, cluster, environ, extra mounts, model vfolder and its mount, runtime variant, preset values, model definition path and override, deployment preset. The preset's replica count, `openToPublic`, `revisionHistoryLimit` and strategy apply to the deployment at creation |
-| Model definition file | Manager reads it through the storage proxy when it creates a deployment revision. 400 if the file is missing or malformed, 503 on storage proxy failure |
+| Model definition file | Manager reads it through the storage proxy when it creates a deployment revision. 400 if the file named by `definitionPath` is missing, the file is malformed or the definition merged without a file has no port, 503 on storage proxy failure |
 | Revision cleanup | When `revisionHistoryLimit` deletes a deployment revision, the model revision's reference becomes null |
 | Termination | Terminating a model deployment terminates the deployment it owns |
 | Purge | 409 unless the owned deployment is `terminated`. Deletes the rows and the permission graph nodes of both entities |

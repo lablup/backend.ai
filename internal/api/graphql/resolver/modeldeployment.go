@@ -27,11 +27,6 @@ func modelDeploymentID(id uuid.UUID) modeldeployment.ModelDeploymentID {
 	return entity.NewID[modeldeployment.Kind](id)
 }
 
-// modelDeploymentIDOf is modelDeploymentID where an argument of a resolver has its name.
-func modelDeploymentIDOf(id uuid.UUID) modeldeployment.ModelDeploymentID {
-	return modelDeploymentID(id)
-}
-
 func modelRevisionID(id uuid.UUID) deployment.ModelRevisionID {
 	return entity.NewFieldID[deployment.ModelRevisionKind](id)
 }

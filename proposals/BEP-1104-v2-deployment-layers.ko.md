@@ -58,7 +58,7 @@ model deployment 는 같은 id 의 deployment 하나를 소유하고, model revi
 | 항목 | 규칙 |
 |---|---|
 | model revision | image, 자원, cluster, environ, 추가 mount, 모델 vfolder 와 mount, runtime variant, preset 값, model definition 경로와 override, 배포 프리셋. 배포 프리셋의 replica 수, `openToPublic`, `revisionHistoryLimit`, 전략은 생성할 때 deployment 에 적용 |
-| model definition 파일 | deployment revision 을 생성할 때 Manager 가 storage proxy 로 읽음. 파일이 없거나 형식이 틀리면 400, storage proxy 장애는 503 |
+| model definition 파일 | deployment revision 을 생성할 때 Manager 가 storage proxy 로 읽음. `definitionPath` 로 지정한 파일이 없거나, 파일 형식이 틀리거나, 파일 없이 합친 정의에 포트가 없으면 400, storage proxy 장애는 503 |
 | revision 정리 | `revisionHistoryLimit` 이 deployment revision 을 삭제하면 model revision 의 참조는 null |
 | 종료 | model deployment 를 종료하면 소유한 deployment 를 종료 |
 | purge | 소유한 deployment 가 `terminated` 가 아니면 409. 두 entity 의 row 와 권한 그래프 node 를 함께 삭제 |

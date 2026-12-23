@@ -20,7 +20,7 @@ paths:
             'application/problem+json':
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: A field broke an input rule, the model definition has no port or an invalid value, or there is no such project, resource group, revision preset or runtime variant.
+          description: A field broke an input rule, the model definition has no port or an invalid value, or there is no such project, resource group, revision preset or runtime variant, or the model definition file cannot be used.
         '403':
           content:
             'application/problem+json':
@@ -38,8 +38,14 @@ paths:
             'application/problem+json':
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The project or the resource group does not take new deployments.
-      summary: 'Create a model deployment and the deployment of the same UUID, with the first model revision and deployment revision, in one transaction. The model definition file of the model folder is not read yet.'
+          description: The project or the resource group does not take new deployments, or the runtime variant or the revision preset changed while the request was read.
+        '503':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The model definition file of the model folder cannot be read now.
+      summary: 'Create a model deployment and the deployment of the same UUID, with the first model revision and deployment revision, in one transaction. The model definition file of the model folder is read with the Storage Proxy.'
       tags:
       - model-deployments
   /v2/model-deployments/partial-bulk-terminate:
@@ -190,7 +196,7 @@ paths:
               $ref: '#/components/schemas/ActivateModelRevisionInput'
         required: true
       responses:
-        '200':
+        '202':
           content:
             'application/json':
               schema:
@@ -283,7 +289,7 @@ paths:
             'application/problem+json':
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: A field broke an input rule, or the model definition has no port or an invalid value.
+          description: A field broke an input rule, the model definition has no port or an invalid value, or the model definition file cannot be used.
         '403':
           content:
             'application/problem+json':
@@ -301,7 +307,13 @@ paths:
             'application/problem+json':
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The termination of the deployment is requested.
+          description: The termination of the deployment is requested, or the runtime variant or the revision preset changed while the request was read.
+        '503':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The model definition file of the model folder cannot be read now.
       summary: 'Add a model revision and the deployment revision made from it.'
       tags:
       - model-deployments
@@ -569,7 +581,7 @@ components:
           type: string
         model_definition:
           $ref: '#/components/schemas/JSON'
-          description: 'The model definition override. The model definition file of the model folder is not read yet, so the merged definition has to give a port without it.'
+          description: 'The model definition override. It goes over the model definition file of the model folder, and the merged definition has to give a port.'
         model_mount_config:
           $ref: '#/components/schemas/ModelMountConfigInput'
           description: 'The model folder and where it is mounted. The `model_path` of the model definition replaces `mount_destination`.'
@@ -780,7 +792,7 @@ components:
           type: string
         model_definition:
           $ref: '#/components/schemas/JSON'
-          description: 'The model definition override. The model definition file of the model folder is not read yet, so the merged definition has to give a port without it.'
+          description: 'The model definition override. It goes over the model definition file of the model folder, and the merged definition has to give a port.'
         model_mount_config:
           $ref: '#/components/schemas/ModelMountConfigInput'
           description: 'The model folder and where it is mounted. The `model_path` of the model definition replaces `mount_destination`.'

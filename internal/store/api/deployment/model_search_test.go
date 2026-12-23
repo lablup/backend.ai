@@ -40,7 +40,7 @@ func (e *env) models(t *testing.T, names ...string) ([]entity.DeploymentID, []en
 		in.Name = name
 		folder := e.modelFolder(t)
 		in.Revision = e.revisionInput(t, e.image(t), folder)
-		d, err := e.store.CreateModel(e.admin, in)
+		d, err := e.store.CreateModel(e.admin, in, noFile())
 		if err != nil {
 			t.Fatal(err)
 		}

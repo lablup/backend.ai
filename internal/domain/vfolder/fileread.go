@@ -27,3 +27,7 @@ type FileContent struct {
 	Data   []byte
 	Reason string
 }
+
+// PathMissingMessage is the message of the 404 a Storage Proxy answers a client file request of a
+// path with no file. Its other 404 has the same error code, so a reader tells them by the message.
+const PathMissingMessage = "the path does not exist"

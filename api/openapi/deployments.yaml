@@ -3532,7 +3532,7 @@ paths:
             'application/problem+json':
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: A field broke an input rule.
+          description: A field broke an input rule, or the model definition file of a revision of an owned deployment cannot be used.
         '403':
           content:
             'application/problem+json':
@@ -3550,7 +3550,13 @@ paths:
             'application/problem+json':
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: 'The termination of the deployment is requested, a general deployment is given a revision with a model, or a deployment a model deployment owns is given one without. A revision of an owned deployment with ports, health_check or metrics_endpoint answers 400.'
+          description: 'The termination of the deployment is requested, a general deployment is given a revision with a model (one that is not migrated and already has a revision with a model is the exception), or a deployment a model deployment owns is given one without. A revision of an owned deployment with ports, health_check or metrics_endpoint answers 400. A revision of an owned deployment answers 409 too when the runtime variant or the revision preset changed while the request was read.'
+        '503':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The model definition file of the model folder cannot be read now.
       summary: Add a revision to a deployment.
       tags:
       - deployments

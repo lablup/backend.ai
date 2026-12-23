@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -154,11 +155,39 @@ func TestModelDeploymentChanges(t *testing.T) {
 		return got
 	}
 
-	call(http.MethodPost, one+"/revisions", `{"model_mount_config":{"vfolder_id":"`+folder.String()+`"},"activate":true}`, http.StatusCreated)
-	if in := ops.added[0]; in.ModelDeploymentID.UUID() != id || !in.Revision.Activate || in.Revision.ModelMount == nil || in.Revision.ModelMount.VFolderID.UUID() != folder {
-		t.Fatalf("add = %+v", in)
+	preset, variant := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	image, extra, value := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	mode, size, permission := deployment.ClusterMultiNode, int32(2), deployment.MountReadWrite
+	text := func(s string) *string { return &s }
+	presetID, variantID := entity.NewID[entity.DeploymentPresetKind](preset), entity.NewID[entity.RuntimeVariantKind](variant)
+	imageID := entity.NewID[entity.ImageKind](image)
+	want := deployment.RevisionInput{
+		PresetID: &presetID, RuntimeVariantID: &variantID, ImageID: &imageID, ClusterMode: &mode, ClusterSize: &size,
+		Slots:        []deployment.SlotInput{{SlotName: "cpu", Quantity: "1"}},
+		ResourceOpts: json.RawMessage(`{"shmem":"64m"}`), Environ: json.RawMessage(`{"A":"1"}`),
+		PresetValues: []deployment.PresetValueInput{{RuntimeVariantPresetID: entity.NewID[entity.RuntimeVariantPresetKind](value), Value: "v"}},
+		ModelMount: &deployment.ModelMountInput{
+			VFolderID: entity.NewID[entity.VFolderKind](folder), Destination: text("/models"), Subpath: text("sub"),
+			Permission: &permission, DefinitionPath: text("m.yaml"),
+		},
+		ModelDefinition: json.RawMessage(`{"models":[]}`),
+		Mounts: []deployment.MountInput{{
+			VFolderID: entity.NewID[entity.VFolderKind](extra), Destination: text("/data"), Permission: &permission, Subpath: text("d"),
+		}},
+		Activate: true,
 	}
-	call(http.MethodPost, one+"/activate-revision", `{"revision_id":"`+revision.String()+`"}`, http.StatusOK)
+	body := `{"revision_preset_id":"` + preset.String() + `","runtime_variant_id":"` + variant.String() + `","image_id":"` + image.String() + `",
+		"cluster_mode":"MULTI_NODE","cluster_size":2,"resource_slots":[{"slot_name":"cpu","quantity":"1"}],"resource_opts":{"shmem":"64m"},
+		"environ":{"A":"1"},"preset_values":[{"runtime_variant_preset_id":"` + value.String() + `","value":"v"}],
+		"model_mount_config":{"vfolder_id":"` + folder.String() + `","mount_destination":"/models","subpath":"sub","permission":"read_write","definition_path":"m.yaml"},
+		"model_definition":{"models":[]},
+		"mounts":[{"vfolder_id":"` + extra.String() + `","mount_destination":"/data","mount_permission":"read_write","subpath":"d"}],
+		"activate":true}`
+	call(http.MethodPost, one+"/revisions", body, http.StatusCreated)
+	if got := ops.added[0]; got.ModelDeploymentID.UUID() != id || !reflect.DeepEqual(got.Revision, want) {
+		t.Fatalf("add = %+v", got)
+	}
+	call(http.MethodPost, one+"/activate-revision", `{"revision_id":"`+revision.String()+`"}`, http.StatusAccepted)
 	if in := ops.activated[0]; in.ModelDeploymentID.UUID() != id || in.RevisionID.UUID() != revision {
 		t.Fatalf("activate = %+v", in)
 	}

@@ -2,7 +2,7 @@ ModelMountConfigInput:
   description: The model folder of a revision and where it is mounted.
   properties:
     definition_path:
-      description: Path of the model definition file in the folder, at most 128 characters.
+      description: Path of the model definition file in the folder, at most 128 characters. A file of an unmanaged folder, of one that is not ready or of one on a deleted volume is not read.
       maxLength: 128
       type: string
       x-oapi-codegen-extra-tags:

@@ -139,6 +139,7 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (deployment.Deploymen
 	first := newRevision{dep: id, name: in.Name, group: in.ResourceGroupID, in: in.Revision, v: rv}
 	if c.owned != nil {
 		// The served model name is the id of the deployment, so the revision is made here.
+		first.file = c.owned.file
 		if first, err = s.serveModel(ctx, tx, op, first); err != nil {
 			return deployment.Deployment{}, err
 		}

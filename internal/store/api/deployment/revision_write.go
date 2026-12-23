@@ -226,6 +226,8 @@ type newRevision struct {
 	group entity.ResourceGroupID
 	in    deployment.RevisionInput
 	v     revisionValues
+	// file is set for the revision of a model deployment.
+	file deployment.ModelFile
 }
 
 // resolveSlots merges the slots of the preset with those of the request by slot type.

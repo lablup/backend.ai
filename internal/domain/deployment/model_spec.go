@@ -38,11 +38,12 @@ type ModelSources struct {
 	// DeploymentName is the value of BACKEND_MODEL_NAME when the environment names none.
 	DeploymentName string
 	VariantName    string
-	// ReadsFiles reports a runtime variant that reads the definition of the model folder.
-	ReadsFiles bool
+	// NoFile is why a runtime variant that reads the definition of the model folder got none
+	// (ModelFile.Absence); empty otherwise.
+	NoFile string
 	// Definitions are the model definitions from the lowest priority to the highest: the
-	// default of the runtime variant, the one of the revision preset and the one of the
-	// request.
+	// default of the runtime variant, the one of the revision preset, the file of the model
+	// folder and the one of the request.
 	Definitions []json.RawMessage
 	// Metrics is the metrics endpoint of the runtime variant; nil for none.
 	Metrics *MetricsEndpoint
@@ -115,7 +116,7 @@ func ServeModel(op errcode.Operation, src ModelSources) (ModelServing, error) {
 	if model, err = firstModel(op, src.Definitions, &out.Destination); err != nil {
 		return zero, err
 	}
-	port, err := model.port(op, src.ReadsFiles)
+	port, err := model.port(op, src.NoFile)
 	if err != nil {
 		return zero, err
 	}
@@ -250,10 +251,10 @@ func startCommandKey(definition json.RawMessage, destination *string) ([]byte, e
 	return json.Marshal(tree)
 }
 
-func (m servedModel) port(op errcode.Operation, readsFiles bool) (int32, error) {
+func (m servedModel) port(op errcode.Operation, noFile string) (int32, error) {
 	msg := fmt.Sprintf("models[0].service.port is needed, a number from 1 to %d", maxPortNumber)
-	if readsFiles {
-		msg += "; the model definition file of the model folder is not read yet, so give it in modelDefinition or the revision preset"
+	if noFile != "" {
+		msg += "; " + noFile
 	}
 	var port *int32
 	if raw := m.service["port"]; hasDefinition(raw) {
@@ -383,9 +384,12 @@ func (m servedModel) command(op errcode.Operation, src ModelSources, parts comma
 	if command != "" {
 		var ok bool
 		if command, ok = withModelPath(command, parts.destination); !ok {
-			return nil, invalid(op, field+" takes a model path with a character a shell reads at '{model_path}' or in a command written as a list")
+			return nil, invalid(op, field+" takes a model path with a character a shell reads at '{model_path}' outside other quotes or in a command written as a list")
 		}
-		command = servedNameAppended(withoutContinuation(command), src.VariantName, src.ServedName)
+		command = withoutContinuation(command)
+		if !namesModel(src.VariantName, parts.args) {
+			command = servedNameAppended(command, src.VariantName, src.ServedName)
+		}
 	} else if src.Startup != nil {
 		field, command = "the startup command of the revision preset", withoutContinuation(*src.Startup)
 	}
@@ -427,9 +431,12 @@ func (m servedModel) command(op errcode.Operation, src ModelSources, parts comma
 
 // withModelPath puts path into a command written as text. A quoted placeholder is replaced with
 // its quotes by the quoted path. ok is false for a placeholder elsewhere and a path a shell would
-// not read as one word.
+// not read as one word, which a quoted placeholder inside another quote is too.
 func withModelPath(command, path string) (out string, ok bool) {
 	quoted := shellQuote(path)
+	if quoted != path && quotedPlaceholderInQuote(command) {
+		return command, false
+	}
 	out = strings.ReplaceAll(command, "'"+modelPathPlaceholder+"'", quoted)
 	out = strings.ReplaceAll(out, `"`+modelPathPlaceholder+`"`, quoted)
 	if strings.Contains(out, modelPathPlaceholder) && quoted != path {
@@ -438,11 +445,53 @@ func withModelPath(command, path string) (out string, ok bool) {
 	return strings.ReplaceAll(out, modelPathPlaceholder, path), true
 }
 
+// quotedPlaceholderInQuote reports a placeholder with its quotes that a shell reads inside
+// another quote, as in `sh -c 'serve "{model_path}"'`.
+func quotedPlaceholderInQuote(command string) bool {
+	var open byte
+	for i := 0; i < len(command); i++ {
+		c := command[i]
+		isQuote := c == '\'' || c == '"'
+		if isQuote && strings.HasPrefix(command[i+1:], modelPathPlaceholder+string(c)) {
+			if open != 0 {
+				return true
+			}
+			i += len(modelPathPlaceholder) + 1
+			continue
+		}
+		switch {
+		case open == '\'':
+			if c == open {
+				open = 0
+			}
+		case c == '\\':
+			i++
+		case open == '"':
+			if c == open {
+				open = 0
+			}
+		case isQuote:
+			open = c
+		case c == '#' && (i == 0 || strings.IndexByte(" \t\r\n;&|(", command[i-1]) >= 0):
+			// A quote in a comment opens nothing.
+			if end := strings.IndexByte(command[i:], '\n'); end >= 0 {
+				i += end
+			} else {
+				i = len(command)
+			}
+		}
+	}
+	return false
+}
+
+// blank is the space a shell command ends with.
+const blank = " \t\r\n"
+
 // withoutContinuation is command without a `\` at its end that would continue the line into what
-// follows.
+// follows, blank space after it or not.
 func withoutContinuation(command string) string {
 	for {
-		line := strings.TrimRight(command, "\r\n")
+		line := strings.TrimRight(command, blank)
 		if (len(line)-len(strings.TrimRight(line, `\`)))%2 == 0 {
 			return command
 		}
@@ -450,15 +499,30 @@ func withoutContinuation(command string) string {
 	}
 }
 
-// servedNameAppended appends the argument that names the served model, for a runtime variant
-// whose server takes one and a command that has none, as `_with_served_model_name` of the
-// manager does. The default name of these servers is the path the model is mounted at.
-func servedNameAppended(command, variant, name string) string {
-	flags := map[string][]string{
+// modelNameFlags are the flags that name the served model, for the runtime variants whose server
+// takes one.
+func modelNameFlags(variant string) []string {
+	return map[string][]string{
 		"vllm":   {"--served-model-name"},
 		"sglang": {"--served-model-name"},
 		"mlxcel": {"--alias", "-a"},
 	}[variant]
+}
+
+// namesModel reports arguments that hold a flag of the served model name.
+func namesModel(variant string, args []string) bool {
+	flags := modelNameFlags(variant)
+	return slices.ContainsFunc(args, func(arg string) bool {
+		name, _, _ := strings.Cut(arg, "=")
+		return slices.Contains(flags, name)
+	})
+}
+
+// servedNameAppended appends the argument that names the served model, for a runtime variant
+// whose server takes one and a command that has none, as `_with_served_model_name` of the
+// manager does. The default name of these servers is the path the model is mounted at.
+func servedNameAppended(command, variant, name string) string {
+	flags := modelNameFlags(variant)
 	if len(flags) == 0 {
 		return command
 	}
@@ -473,12 +537,11 @@ func servedNameAppended(command, variant, name string) string {
 }
 
 // appendable is command without what would end it before an appended argument: trailing blank
-// space and a `;` that terminates it.
+// space, a `\` that continues the line and a `;` that terminates it.
 func appendable(command string) string {
-	const blank = " \t\r\n"
-	out := strings.TrimRight(command, blank)
+	out := strings.TrimRight(withoutContinuation(command), blank)
 	if strings.HasSuffix(out, ";") && !strings.HasSuffix(out, `\;`) && !strings.HasSuffix(out, ";;") {
-		out = strings.TrimRight(strings.TrimSuffix(out, ";"), blank)
+		out = strings.TrimRight(withoutContinuation(strings.TrimSuffix(out, ";")), blank)
 	}
 	return out
 }
