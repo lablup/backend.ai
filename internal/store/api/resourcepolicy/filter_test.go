@@ -9,6 +9,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/resourcepolicy"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	resourcepolicystore "github.com/lablup/backend.ai/internal/store/api/resourcepolicy"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
@@ -25,11 +26,7 @@ func existsReady[F any](child schema.Col[entity.ResourcePolicyID], state schema.
 }
 
 func TestFilterColumns(t *testing.T) {
-	spec, err := search.NewSpec(search.SpecOptions{Table: schema.ResourcePolicies, Entity: resourcepolicy.Type(),
-		ID: schema.ResourcePoliciesID, CreatedAt: schema.ResourcePoliciesCreatedAt})
-	if err != nil {
-		t.Fatal(err)
-	}
+	spec, _ := resourcepolicystore.SpecOf(buildStore(t, nil, rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{})))
 	id, at, has := uuid.Must(uuid.NewV7()), time.Unix(0, 0), true
 	name := stringEq("a")
 	labels := query.EntityLabelRelationFilter{Exists: &has}

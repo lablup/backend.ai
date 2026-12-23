@@ -11,19 +11,17 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/resourceslottype"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	resourceslottypestore "github.com/lablup/backend.ai/internal/store/api/resourceslottype"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
+// slotTypeSpec is the Spec the store searches with, which needs no database.
 func slotTypeSpec(t *testing.T) *search.Spec {
 	t.Helper()
-	spec, err := search.NewSpec(search.SpecOptions{Table: schema.ResourceSlotTypes, Entity: resourceslottype.Type(),
-		ID: schema.ResourceSlotTypesID, CreatedAt: schema.ResourceSlotTypesCreatedAt})
-	if err != nil {
-		t.Fatal(err)
-	}
+	spec, _ := resourceslottypestore.SpecOf(buildStore(t, nil, rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{})))
 	return spec
 }
 

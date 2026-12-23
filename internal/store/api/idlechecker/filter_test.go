@@ -10,17 +10,14 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/idlechecker"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	idlecheckerstore "github.com/lablup/backend.ai/internal/store/api/idlechecker"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
 func TestFilterColumns(t *testing.T) {
-	spec, err := search.NewSpec(search.SpecOptions{Table: schema.IdleCheckers, Entity: idlechecker.Type(),
-		ID: schema.IdleCheckersID, CreatedAt: schema.IdleCheckersCreatedAt})
-	if err != nil {
-		t.Fatal(err)
-	}
+	spec, _ := idlecheckerstore.SpecOf(buildStore(t, nil, rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{})))
 	id, at, has := uuid.Must(uuid.NewV7()), time.Unix(0, 0), true
 	name := &query.StringFilter{Equals: new("a")}
 	labels := query.EntityLabelRelationFilter{Exists: &has}
@@ -53,12 +50,7 @@ func TestFilterColumns(t *testing.T) {
 }
 
 func TestBindingFilterColumns(t *testing.T) {
-	spec, err := search.NewSpec(search.SpecOptions{Table: schema.IdleCheckerBindings, Entity: idlechecker.Type(), Key: []schema.AnyCol{
-		schema.IdleCheckerBindingsIdleCheckerID, schema.IdleCheckerBindingsScopeType, schema.IdleCheckerBindingsScopeID,
-	}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	spec, _ := idlecheckerstore.BindingSpecOf(buildStore(t, nil, rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{})))
 	at, disabled := time.Unix(0, 0), false
 	searchtest.CheckFilterColumns(t, spec, idlecheckerstore.NewBindingFilters(), map[string]searchtest.FilterCase[idlechecker.BindingFilter]{
 		"Enabled": {

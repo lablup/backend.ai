@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math/big"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -128,6 +129,13 @@ func TestSearchFiltersAndOrders(t *testing.T) {
 	}
 	if res.Items[0].Used == nil || *res.Items[0].Used != "2" {
 		t.Fatalf("Search used = %v, want 2", res.Items[0].Used)
+	}
+	var freedAt time.Time
+	if err := e.pool.QueryRow(t.Context(), `SELECT freed_at FROM resource_allocations WHERE freed_at IS NOT NULL`).Scan(&freedAt); err != nil {
+		t.Fatal(err)
+	}
+	if got := res.Items[0].FreedAt; got == nil || !got.Equal(freedAt) || res.Items[1].FreedAt != nil {
+		t.Fatalf("Search freedAt = %v, %v; want %v of the freed row and none of the row in use", got, res.Items[1].FreedAt, freedAt)
 	}
 	group := e.groupA
 	res, err = e.store.Search(e.admin, resourceallocation.SearchInput{
