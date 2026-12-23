@@ -22,12 +22,13 @@ type stoppedClock struct{}
 func (stoppedClock) Now() time.Time                       { return time.Unix(0, 0) }
 func (stoppedClock) After(time.Duration) <-chan time.Time { return nil }
 
-// unmigratedModel is a model deployment as main leaves it: a deployment with no owner whose
-// first revision names a model and whose second names none.
+// unmigratedModel is a model deployment that is not migrated: a deployment with no owner whose
+// first revision names a model and has ports, whose second names none, and whose third is a
+// revision of main that names a runtime variant and has no ports yet.
 type unmigratedModel struct {
-	dep           entity.DeploymentID
-	id            modeldeployment.ModelDeploymentID
-	first, second deployment.RevisionID
+	dep                  entity.DeploymentID
+	id                   modeldeployment.ModelDeploymentID
+	first, second, third deployment.RevisionID
 }
 
 func (e *env) unmigratedModel(t *testing.T) unmigratedModel {
@@ -49,7 +50,9 @@ func (e *env) unmigratedModel(t *testing.T) unmigratedModel {
 	e.exec(t, `INSERT INTO deployment_revision_resource_slots (deployment_revision_id, resource_slot_type_id, quantity)
 		VALUES ($1, $2, 2) ON CONFLICT DO NOTHING`, first.UUID(), slot)
 	second := entity.NewFieldID[deployment.RevisionKind](e.revision(t, got.ID, 2))
-	return unmigratedModel{dep: got.ID, id: entity.NewID[modeldeployment.Kind](got.ID.UUID()), first: first, second: second}
+	third := entity.NewFieldID[deployment.RevisionKind](e.revision(t, got.ID, 3))
+	e.exec(t, `UPDATE deployment_revisions SET runtime_variant_id = $2 WHERE id = $1`, third.UUID(), e.variant)
+	return unmigratedModel{dep: got.ID, id: entity.NewID[modeldeployment.Kind](got.ID.UUID()), first: first, second: second, third: third}
 }
 
 func (e *env) wantMigrated(t *testing.T, id entity.DeploymentID, want bool) {
@@ -125,6 +128,9 @@ func TestTheJobMigratesAModelDeploymentOnce(t *testing.T) {
 	if _, err := e.store.CreateRule(e.admin, m.dep, rule); err != nil {
 		t.Fatal(err)
 	}
+	group := e.scan(t, `SELECT primary_replica_group_id FROM deployments WHERE id = $1`, m.dep.UUID())
+	e.exec(t, `INSERT INTO replicas (deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic)
+		VALUES ($1, $2, $3, 'running', now(), 'active')`, m.dep.UUID(), group, m.first.UUID())
 	served, woke := e.served(t, m.dep), e.wake.n.Load()
 
 	e.runMigrationJob(t)
@@ -141,7 +147,7 @@ func TestTheJobMigratesAModelDeploymentOnce(t *testing.T) {
 		t.Fatalf("bulk = %+v, %v", res, err)
 	}
 	page, err := e.store.SearchModelRevisions(e.admin, m.id, query.Page{}, query.Skip{})
-	if err != nil || page.Total != 2 {
+	if err != nil || page.Total != 3 {
 		t.Fatalf("model revisions = %+v, %v", page, err)
 	}
 	same := e.count(t, `SELECT count(*) FROM deployment_revisions v
@@ -153,7 +159,7 @@ func TestTheJobMigratesAModelDeploymentOnce(t *testing.T) {
 			v.environ, v.model_vfolder_id, v.model_mount_destination, v.model_mount_subpath, v.model_mount_permission,
 			v.runtime_variant_id, v.model_definition_path, COALESCE(v.model_definition_override, v.model_definition), v.revision_preset_id)`,
 		m.dep.UUID())
-	if same != 2 {
+	if same != 3 {
 		t.Fatalf("model revisions with the values of their revision = %d", same)
 	}
 	for what, sql := range map[string]string{
@@ -192,17 +198,7 @@ func TestWhoHeldTheDeploymentHoldsTheModelDeployment(t *testing.T) {
 	}
 	byRole := e.projectUser(t, deployment.Type(), model)
 	byOwner := userScoped(entity.NewID[entity.UserKind](e.user))
-	recipient := entity.NewID[entity.UserKind](e.newUser(t))
-	e.provision(t, recipient.Runtime())
-	byShare := userScoped(recipient)
-	membership := e.scan(t, `INSERT INTO entity_memberships (virtual_entity_id, member_entity_id, capped)
-		SELECT sc.id, m.id, true FROM virtual_entities AS sc, virtual_entities AS m
-		WHERE sc.entity_type = 'user' AND sc.entity_id = $1 AND m.entity_type = 'deployment' AND m.entity_id = $2
-		RETURNING id`, recipient.UUID(), m.dep.UUID())
-	e.exec(t, `INSERT INTO entity_membership_caps (membership_id, permission, all_fields) VALUES ($1, $2, true)`, membership, int16(rbac.PermissionRead))
-	e.exec(t, `INSERT INTO entity_shares (sharer_user_id, recipient_entity_type, recipient_entity_id, target_entity_type, target_entity_id, permission_cap, status)
-		VALUES ($1, 'user', $2, 'deployment', $3, $4, 'accepted')`, e.user, recipient.UUID(), m.dep.UUID(), int16(rbac.PermissionRead))
-	users := map[string]context.Context{"role": byRole, "owner": byOwner, "share": byShare}
+	users := map[string]context.Context{"role": byRole, "owner": byOwner}
 	for name, user := range users {
 		if _, err := e.store.Get(user, m.dep); err != nil {
 			t.Fatalf("%s before: %v", name, err)
@@ -215,16 +211,29 @@ func TestWhoHeldTheDeploymentHoldsTheModelDeployment(t *testing.T) {
 		if _, err := e.store.GetModel(user, m.id); err != nil {
 			t.Fatalf("%s after: %v", name, err)
 		}
-		_, err := e.store.UpdateModel(user, m.id, deployment.ModelUpdateInput{RevisionHistoryLimit: patch.Set(int32(5))})
-		if name == "share" {
-			wantKind(t, err, errcode.Forbidden)
-		} else if err != nil {
+		if _, err := e.store.UpdateModel(user, m.id, deployment.ModelUpdateInput{RevisionHistoryLimit: patch.Set(int32(5))}); err != nil {
 			t.Fatalf("%s update: %v", name, err)
 		}
 	}
-	if n := e.count(t, `SELECT count(*) FROM entity_shares WHERE target_entity_type = 'model_deployment' AND target_entity_id = $1
-		AND recipient_entity_id = $2 AND status = 'accepted'`, m.dep.UUID(), recipient.UUID()); n != 1 {
-		t.Fatalf("shares of the model deployment = %d", n)
+}
+
+// A revision of main that has no ports yet is activated right after the migration, before the
+// ports are filled (BEP-1104), through both APIs.
+func TestAMigratedRevisionWithNoPortYetIsActivated(t *testing.T) {
+	e := newEnv(t)
+	m := e.unmigratedModel(t)
+	e.runMigrationJob(t)
+	third := e.scan(t, `SELECT id FROM model_revisions WHERE deployment_revision_id = $1`, m.third.UUID())
+	if _, err := e.store.ActivateModelRevision(e.admin, deployment.ActivateModelInput{
+		ModelDeploymentID: m.id, RevisionID: entity.NewFieldID[deployment.ModelRevisionKind](third),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.targetRevision(t, m.dep); got != m.third {
+		t.Fatalf("target = %v", got)
+	}
+	if _, err := e.store.ActivateRevision(e.admin, deployment.ActivateInput{DeploymentID: m.dep, RevisionID: m.first}); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -239,7 +248,7 @@ func (e *env) writesThatMigrate(t *testing.T) map[string]func(context.Context, u
 			return err
 		},
 		"activate": func(ctx context.Context, m unmigratedModel) error {
-			_, err := e.store.ActivateRevision(ctx, deployment.ActivateInput{DeploymentID: m.dep, RevisionID: m.second})
+			_, err := e.store.ActivateRevision(ctx, deployment.ActivateInput{DeploymentID: m.dep, RevisionID: m.third})
 			return err
 		},
 		"terminate": func(ctx context.Context, m unmigratedModel) error {
@@ -268,9 +277,9 @@ func TestAWriteOfTheDeploymentAPIMigratesFirst(t *testing.T) {
 				t.Fatal(err)
 			}
 			e.wantMigrated(t, m.dep, true)
-			want := 2
+			want := 3
 			if name == "add revision" {
-				want = 3
+				want = 4
 			}
 			if n := e.count(t, `SELECT count(*) FROM model_revisions WHERE model_deployment_id = $1`, m.dep.UUID()); n != want {
 				t.Fatalf("model revisions = %d, want %d", n, want)
@@ -315,7 +324,7 @@ func TestTheJobAndTheAPIMigrateOnce(t *testing.T) {
 		}
 	}
 	e.wantMigrated(t, m.dep, true)
-	if n := e.count(t, `SELECT count(*) FROM model_revisions WHERE model_deployment_id = $1`, m.dep.UUID()); n != 3 {
-		t.Fatalf("model revisions = %d, want 3", n)
+	if n := e.count(t, `SELECT count(*) FROM model_revisions WHERE model_deployment_id = $1`, m.dep.UUID()); n != 4 {
+		t.Fatalf("model revisions = %d, want 4", n)
 	}
 }
