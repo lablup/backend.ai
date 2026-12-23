@@ -57,6 +57,7 @@ type ResolverRoot interface {
 	LoginClientType() LoginClientTypeResolver
 	LoginHistory() LoginHistoryResolver
 	LoginSession() LoginSessionResolver
+	MetricChart() MetricChartResolver
 	MetricPreset() MetricPresetResolver
 	MetricPresetCategory() MetricPresetCategoryResolver
 	ModelCard() ModelCardResolver
@@ -1769,6 +1770,27 @@ type ComplexityRoot struct {
 		Version func(childComplexity int) int
 	}
 
+	MetricChart struct {
+		CreatedAt  func(childComplexity int) int
+		FieldID    func(childComplexity int) int
+		ID         func(childComplexity int) int
+		Name       func(childComplexity int) int
+		Query      func(childComplexity int) int
+		Rank       func(childComplexity int) int
+		Source     func(childComplexity int) int
+		TargetID   func(childComplexity int) int
+		TargetType func(childComplexity int) int
+		Unit       func(childComplexity int) int
+		UpdatedAt  func(childComplexity int) int
+		User       func(childComplexity int) int
+		UserID     func(childComplexity int) int
+	}
+
+	MetricChartPage struct {
+		Items      func(childComplexity int) int
+		TotalCount func(childComplexity int) int
+	}
+
 	MetricPreset struct {
 		Category      func(childComplexity int) int
 		CategoryID    func(childComplexity int) int
@@ -1978,8 +2000,10 @@ type ComplexityRoot struct {
 		CreateDeploymentAutoScalingRule              func(childComplexity int, deploymentID uuid.UUID, input CreateDeploymentAutoScalingRuleInput) int
 		CreateEntityShare                            func(childComplexity int, input CreateEntityShareInput) int
 		CreateErrorLog                               func(childComplexity int, input CreateErrorLogInput) int
+		CreateMetricChart                            func(childComplexity int, input CreateMetricChartInput) int
 		CreateModelCard                              func(childComplexity int, input CreateModelCardInput) int
 		CreateModelDeployment                        func(childComplexity int, input CreateModelDeploymentInput) int
+		CreateMyMetricChart                          func(childComplexity int, input CreateMyMetricChartInput) int
 		CreateMySSHKey                               func(childComplexity int, input CreateMySSHKeyInput) int
 		CreateNetwork                                func(childComplexity int, input CreateNetworkInput) int
 		CreateProject                                func(childComplexity int, input CreateProjectInput) int
@@ -2096,6 +2120,7 @@ type ComplexityRoot struct {
 		PartialBulkPurgeIdleChecker                  func(childComplexity int, input PartialBulkPurgeIdleCheckerInput) int
 		PartialBulkPurgeImage                        func(childComplexity int, input PartialBulkPurgeImageInput) int
 		PartialBulkPurgeLoginClientType              func(childComplexity int, input PartialBulkPurgeLoginClientTypeInput) int
+		PartialBulkPurgeMetricChart                  func(childComplexity int, input PartialBulkPurgeMetricChartInput) int
 		PartialBulkPurgeMetricPreset                 func(childComplexity int, input PartialBulkPurgeMetricPresetInput) int
 		PartialBulkPurgeMetricPresetCategory         func(childComplexity int, input PartialBulkPurgeMetricPresetCategoryInput) int
 		PartialBulkPurgeModelCard                    func(childComplexity int, input PartialBulkPurgeModelCardInput) int
@@ -2215,6 +2240,7 @@ type ComplexityRoot struct {
 		PurgeIdleChecker                             func(childComplexity int, id uuid.UUID) int
 		PurgeImage                                   func(childComplexity int, id uuid.UUID) int
 		PurgeLoginClientType                         func(childComplexity int, id uuid.UUID) int
+		PurgeMetricChart                             func(childComplexity int, id uuid.UUID) int
 		PurgeMetricPreset                            func(childComplexity int, id uuid.UUID) int
 		PurgeMetricPresetCategory                    func(childComplexity int, id uuid.UUID) int
 		PurgeModelCard                               func(childComplexity int, id uuid.UUID) int
@@ -2323,6 +2349,7 @@ type ComplexityRoot struct {
 		UpdateIdleChecker                            func(childComplexity int, id uuid.UUID, input UpdateIdleCheckerInput) int
 		UpdateImage                                  func(childComplexity int, id uuid.UUID, input UpdateImageInput) int
 		UpdateLoginClientType                        func(childComplexity int, id uuid.UUID, input UpdateLoginClientTypeInput) int
+		UpdateMetricChart                            func(childComplexity int, id uuid.UUID, input UpdateMetricChartInput) int
 		UpdateMetricPreset                           func(childComplexity int, id uuid.UUID, input UpdateMetricPresetInput) int
 		UpdateMetricPresetCategory                   func(childComplexity int, id uuid.UUID, input UpdateMetricPresetCategoryInput) int
 		UpdateModelCard                              func(childComplexity int, id uuid.UUID, input UpdateModelCardInput) int
@@ -2720,6 +2747,11 @@ type ComplexityRoot struct {
 	}
 
 	PartialBulkLoginSessionPayload struct {
+		Failed    func(childComplexity int) int
+		Successes func(childComplexity int) int
+	}
+
+	PartialBulkMetricChartPayload struct {
 		Failed    func(childComplexity int) int
 		Successes func(childComplexity int) int
 	}
@@ -3379,6 +3411,7 @@ type ComplexityRoot struct {
 		Kernel                                   func(childComplexity int, id uuid.UUID) int
 		LoginClientType                          func(childComplexity int, id uuid.UUID) int
 		ManagerVersion                           func(childComplexity int) int
+		MetricChart                              func(childComplexity int, id uuid.UUID) int
 		MetricPreset                             func(childComplexity int, id uuid.UUID) int
 		MetricPresetCategory                     func(childComplexity int, id uuid.UUID) int
 		ModelCard                                func(childComplexity int, id uuid.UUID) int
@@ -3392,6 +3425,7 @@ type ComplexityRoot struct {
 		MyHeldPermissions                        func(childComplexity int, input MyHeldPermissionsInput) int
 		MyLoginHistories                         func(childComplexity int, filter *ScopedLoginHistoryFilter, orderBy []*LoginHistoryOrderBy, limit *int, offset *int) int
 		MyLoginSessions                          func(childComplexity int, filter *ScopedLoginSessionFilter, orderBy []*LoginSessionOrderBy, limit *int, offset *int) int
+		MyMetricCharts                           func(childComplexity int, filter *ScopedMetricChartFilter, orderBy []*MetricChartOrderBy, limit *int, offset *int) int
 		MyProjects                               func(childComplexity int, filter *ScopedProjectFilter, orderBy []*ProjectOrderBy, limit *int, offset *int) int
 		MyRoleUsers                              func(childComplexity int, filter *ScopedRoleUserFilter, orderBy []*RoleUserOrderBy, limit *int, offset *int) int
 		MySSHKeys                                func(childComplexity int, filter *ScopedSSHKeyFilter, orderBy []*SSHKeyOrderBy, limit *int, offset *int) int
@@ -3458,6 +3492,7 @@ type ComplexityRoot struct {
 		ScopedImages                             func(childComplexity int, scope ImageScope, filter *ScopedImageFilter, orderBy []*ImageOrderBy, limit *int, offset *int) int
 		ScopedLoginHistories                     func(childComplexity int, scope LoginHistoryScope, filter *ScopedLoginHistoryFilter, orderBy []*LoginHistoryOrderBy, limit *int, offset *int) int
 		ScopedLoginSessions                      func(childComplexity int, scope LoginSessionScope, filter *ScopedLoginSessionFilter, orderBy []*LoginSessionOrderBy, limit *int, offset *int) int
+		ScopedMetricCharts                       func(childComplexity int, scope MetricChartScope, filter *ScopedMetricChartFilter, orderBy []*MetricChartOrderBy, limit *int, offset *int) int
 		ScopedMetricPresetResult                 func(childComplexity int, id uuid.UUID, scope MetricPresetScope, input *ExecuteMetricPresetInput) int
 		ScopedModelCards                         func(childComplexity int, scope ModelCardScope, filter *ScopedModelCardFilter, orderBy []*ModelCardOrderBy, limit *int, offset *int) int
 		ScopedNetworks                           func(childComplexity int, scope NetworkScope, filter *ScopedNetworkFilter, orderBy []*NetworkOrderBy, limit *int, offset *int) int
@@ -11736,6 +11771,98 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.ManagerVersion.Version(childComplexity), true
 
+	case "MetricChart.createdAt":
+		if e.ComplexityRoot.MetricChart.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetricChart.CreatedAt(childComplexity), true
+	case "MetricChart.fieldId":
+		if e.ComplexityRoot.MetricChart.FieldID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetricChart.FieldID(childComplexity), true
+	case "MetricChart.id":
+		if e.ComplexityRoot.MetricChart.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetricChart.ID(childComplexity), true
+	case "MetricChart.name":
+		if e.ComplexityRoot.MetricChart.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetricChart.Name(childComplexity), true
+	case "MetricChart.query":
+		if e.ComplexityRoot.MetricChart.Query == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetricChart.Query(childComplexity), true
+	case "MetricChart.rank":
+		if e.ComplexityRoot.MetricChart.Rank == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetricChart.Rank(childComplexity), true
+	case "MetricChart.source":
+		if e.ComplexityRoot.MetricChart.Source == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetricChart.Source(childComplexity), true
+	case "MetricChart.targetId":
+		if e.ComplexityRoot.MetricChart.TargetID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetricChart.TargetID(childComplexity), true
+	case "MetricChart.targetType":
+		if e.ComplexityRoot.MetricChart.TargetType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetricChart.TargetType(childComplexity), true
+	case "MetricChart.unit":
+		if e.ComplexityRoot.MetricChart.Unit == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetricChart.Unit(childComplexity), true
+	case "MetricChart.updatedAt":
+		if e.ComplexityRoot.MetricChart.UpdatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetricChart.UpdatedAt(childComplexity), true
+	case "MetricChart.user":
+		if e.ComplexityRoot.MetricChart.User == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetricChart.User(childComplexity), true
+	case "MetricChart.userId":
+		if e.ComplexityRoot.MetricChart.UserID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetricChart.UserID(childComplexity), true
+
+	case "MetricChartPage.items":
+		if e.ComplexityRoot.MetricChartPage.Items == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetricChartPage.Items(childComplexity), true
+	case "MetricChartPage.totalCount":
+		if e.ComplexityRoot.MetricChartPage.TotalCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetricChartPage.TotalCount(childComplexity), true
+
 	case "MetricPreset.category":
 		if e.ComplexityRoot.MetricPreset.Category == nil {
 			break
@@ -13054,6 +13181,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CreateErrorLog(childComplexity, args["input"].(CreateErrorLogInput)), true
+	case "Mutation.createMetricChart":
+		if e.ComplexityRoot.Mutation.CreateMetricChart == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_createMetricChart_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.CreateMetricChart(childComplexity, args["input"].(CreateMetricChartInput)), true
 	case "Mutation.createModelCard":
 		if e.ComplexityRoot.Mutation.CreateModelCard == nil {
 			break
@@ -13076,6 +13214,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CreateModelDeployment(childComplexity, args["input"].(CreateModelDeploymentInput)), true
+	case "Mutation.createMyMetricChart":
+		if e.ComplexityRoot.Mutation.CreateMyMetricChart == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_createMyMetricChart_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.CreateMyMetricChart(childComplexity, args["input"].(CreateMyMetricChartInput)), true
 	case "Mutation.createMySshKey":
 		if e.ComplexityRoot.Mutation.CreateMySSHKey == nil {
 			break
@@ -14352,6 +14501,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PartialBulkPurgeLoginClientType(childComplexity, args["input"].(PartialBulkPurgeLoginClientTypeInput)), true
+	case "Mutation.partialBulkPurgeMetricChart":
+		if e.ComplexityRoot.Mutation.PartialBulkPurgeMetricChart == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_partialBulkPurgeMetricChart_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PartialBulkPurgeMetricChart(childComplexity, args["input"].(PartialBulkPurgeMetricChartInput)), true
 	case "Mutation.partialBulkPurgeMetricPreset":
 		if e.ComplexityRoot.Mutation.PartialBulkPurgeMetricPreset == nil {
 			break
@@ -15661,6 +15821,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PurgeLoginClientType(childComplexity, args["id"].(uuid.UUID)), true
+	case "Mutation.purgeMetricChart":
+		if e.ComplexityRoot.Mutation.PurgeMetricChart == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_purgeMetricChart_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PurgeMetricChart(childComplexity, args["id"].(uuid.UUID)), true
 	case "Mutation.purgeMetricPreset":
 		if e.ComplexityRoot.Mutation.PurgeMetricPreset == nil {
 			break
@@ -16849,6 +17020,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UpdateLoginClientType(childComplexity, args["id"].(uuid.UUID), args["input"].(UpdateLoginClientTypeInput)), true
+	case "Mutation.updateMetricChart":
+		if e.ComplexityRoot.Mutation.UpdateMetricChart == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_updateMetricChart_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpdateMetricChart(childComplexity, args["id"].(uuid.UUID), args["input"].(UpdateMetricChartInput)), true
 	case "Mutation.updateMetricPreset":
 		if e.ComplexityRoot.Mutation.UpdateMetricPreset == nil {
 			break
@@ -18397,6 +18579,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PartialBulkLoginSessionPayload.Successes(childComplexity), true
+
+	case "PartialBulkMetricChartPayload.failed":
+		if e.ComplexityRoot.PartialBulkMetricChartPayload.Failed == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PartialBulkMetricChartPayload.Failed(childComplexity), true
+	case "PartialBulkMetricChartPayload.successes":
+		if e.ComplexityRoot.PartialBulkMetricChartPayload.Successes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PartialBulkMetricChartPayload.Successes(childComplexity), true
 
 	case "PartialBulkMetricPresetCategoryPayload.failed":
 		if e.ComplexityRoot.PartialBulkMetricPresetCategoryPayload.Failed == nil {
@@ -21768,6 +21963,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.ManagerVersion(childComplexity), true
+	case "Query.metricChart":
+		if e.ComplexityRoot.Query.MetricChart == nil {
+			break
+		}
+
+		args, err := ec.field_Query_metricChart_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.MetricChart(childComplexity, args["id"].(uuid.UUID)), true
 	case "Query.metricPreset":
 		if e.ComplexityRoot.Query.MetricPreset == nil {
 			break
@@ -21906,6 +22112,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.MyLoginSessions(childComplexity, args["filter"].(*ScopedLoginSessionFilter), args["orderBy"].([]*LoginSessionOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "Query.myMetricCharts":
+		if e.ComplexityRoot.Query.MyMetricCharts == nil {
+			break
+		}
+
+		args, err := ec.field_Query_myMetricCharts_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.MyMetricCharts(childComplexity, args["filter"].(*ScopedMetricChartFilter), args["orderBy"].([]*MetricChartOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Query.myProjects":
 		if e.ComplexityRoot.Query.MyProjects == nil {
 			break
@@ -22592,6 +22809,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.ScopedLoginSessions(childComplexity, args["scope"].(LoginSessionScope), args["filter"].(*ScopedLoginSessionFilter), args["orderBy"].([]*LoginSessionOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "Query.scopedMetricCharts":
+		if e.ComplexityRoot.Query.ScopedMetricCharts == nil {
+			break
+		}
+
+		args, err := ec.field_Query_scopedMetricCharts_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.ScopedMetricCharts(childComplexity, args["scope"].(MetricChartScope), args["filter"].(*ScopedMetricChartFilter), args["orderBy"].([]*MetricChartOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Query.scopedMetricPresetResult":
 		if e.ComplexityRoot.Query.ScopedMetricPresetResult == nil {
 			break
@@ -29581,10 +29809,12 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("CreateExecutionEnvironmentInput", ec.unmarshalInputCreateExecutionEnvironmentInput),
 			graphql.NewInputUnmarshaler("CreateIdleCheckerInput", ec.unmarshalInputCreateIdleCheckerInput),
 			graphql.NewInputUnmarshaler("CreateLoginClientTypeInput", ec.unmarshalInputCreateLoginClientTypeInput),
+			graphql.NewInputUnmarshaler("CreateMetricChartInput", ec.unmarshalInputCreateMetricChartInput),
 			graphql.NewInputUnmarshaler("CreateMetricPresetCategoryInput", ec.unmarshalInputCreateMetricPresetCategoryInput),
 			graphql.NewInputUnmarshaler("CreateMetricPresetInput", ec.unmarshalInputCreateMetricPresetInput),
 			graphql.NewInputUnmarshaler("CreateModelCardInput", ec.unmarshalInputCreateModelCardInput),
 			graphql.NewInputUnmarshaler("CreateModelDeploymentInput", ec.unmarshalInputCreateModelDeploymentInput),
+			graphql.NewInputUnmarshaler("CreateMyMetricChartInput", ec.unmarshalInputCreateMyMetricChartInput),
 			graphql.NewInputUnmarshaler("CreateMySSHKeyInput", ec.unmarshalInputCreateMySSHKeyInput),
 			graphql.NewInputUnmarshaler("CreateNetworkInput", ec.unmarshalInputCreateNetworkInput),
 			graphql.NewInputUnmarshaler("CreateNotificationChannelInput", ec.unmarshalInputCreateNotificationChannelInput),
@@ -29755,6 +29985,11 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("LoginSessionOrderBy", ec.unmarshalInputLoginSessionOrderBy),
 			graphql.NewInputUnmarshaler("LoginSessionScope", ec.unmarshalInputLoginSessionScope),
 			graphql.NewInputUnmarshaler("LoginSessionStatusEnumFilter", ec.unmarshalInputLoginSessionStatusEnumFilter),
+			graphql.NewInputUnmarshaler("MetricChartFilter", ec.unmarshalInputMetricChartFilter),
+			graphql.NewInputUnmarshaler("MetricChartOrderBy", ec.unmarshalInputMetricChartOrderBy),
+			graphql.NewInputUnmarshaler("MetricChartScope", ec.unmarshalInputMetricChartScope),
+			graphql.NewInputUnmarshaler("MetricChartSourceEnumFilter", ec.unmarshalInputMetricChartSourceEnumFilter),
+			graphql.NewInputUnmarshaler("MetricChartTargetTypeEnumFilter", ec.unmarshalInputMetricChartTargetTypeEnumFilter),
 			graphql.NewInputUnmarshaler("MetricPresetCategoryFilter", ec.unmarshalInputMetricPresetCategoryFilter),
 			graphql.NewInputUnmarshaler("MetricPresetCategoryOrderBy", ec.unmarshalInputMetricPresetCategoryOrderBy),
 			graphql.NewInputUnmarshaler("MetricPresetCategoryRelationFilter", ec.unmarshalInputMetricPresetCategoryRelationFilter),
@@ -29839,6 +30074,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("PartialBulkPurgeIdleCheckerInput", ec.unmarshalInputPartialBulkPurgeIdleCheckerInput),
 			graphql.NewInputUnmarshaler("PartialBulkPurgeImageInput", ec.unmarshalInputPartialBulkPurgeImageInput),
 			graphql.NewInputUnmarshaler("PartialBulkPurgeLoginClientTypeInput", ec.unmarshalInputPartialBulkPurgeLoginClientTypeInput),
+			graphql.NewInputUnmarshaler("PartialBulkPurgeMetricChartInput", ec.unmarshalInputPartialBulkPurgeMetricChartInput),
 			graphql.NewInputUnmarshaler("PartialBulkPurgeMetricPresetCategoryInput", ec.unmarshalInputPartialBulkPurgeMetricPresetCategoryInput),
 			graphql.NewInputUnmarshaler("PartialBulkPurgeMetricPresetInput", ec.unmarshalInputPartialBulkPurgeMetricPresetInput),
 			graphql.NewInputUnmarshaler("PartialBulkPurgeModelCardInput", ec.unmarshalInputPartialBulkPurgeModelCardInput),
@@ -30111,6 +30347,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("ScopedImageFilter", ec.unmarshalInputScopedImageFilter),
 			graphql.NewInputUnmarshaler("ScopedLoginHistoryFilter", ec.unmarshalInputScopedLoginHistoryFilter),
 			graphql.NewInputUnmarshaler("ScopedLoginSessionFilter", ec.unmarshalInputScopedLoginSessionFilter),
+			graphql.NewInputUnmarshaler("ScopedMetricChartFilter", ec.unmarshalInputScopedMetricChartFilter),
 			graphql.NewInputUnmarshaler("ScopedModelCardFilter", ec.unmarshalInputScopedModelCardFilter),
 			graphql.NewInputUnmarshaler("ScopedNetworkFilter", ec.unmarshalInputScopedNetworkFilter),
 			graphql.NewInputUnmarshaler("ScopedPermissionFilter", ec.unmarshalInputScopedPermissionFilter),
@@ -30239,6 +30476,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("UpdateIdleCheckerInput", ec.unmarshalInputUpdateIdleCheckerInput),
 			graphql.NewInputUnmarshaler("UpdateImageInput", ec.unmarshalInputUpdateImageInput),
 			graphql.NewInputUnmarshaler("UpdateLoginClientTypeInput", ec.unmarshalInputUpdateLoginClientTypeInput),
+			graphql.NewInputUnmarshaler("UpdateMetricChartInput", ec.unmarshalInputUpdateMetricChartInput),
 			graphql.NewInputUnmarshaler("UpdateMetricPresetCategoryInput", ec.unmarshalInputUpdateMetricPresetCategoryInput),
 			graphql.NewInputUnmarshaler("UpdateMetricPresetInput", ec.unmarshalInputUpdateMetricPresetInput),
 			graphql.NewInputUnmarshaler("UpdateModelCardInput", ec.unmarshalInputUpdateModelCardInput),
@@ -45856,6 +46094,347 @@ extend type Query {
   Added in 27.01.0. Read the version and the commit of the manager. It reads no database. The GraphQL endpoint needs a logged-in caller; a client before the login reads the same values with ` + "`" + `GET /v2/manager/version` + "`" + `.
   """
   managerVersion: ManagerVersion!
+}
+`, BuiltIn: false},
+	{Name: "../../../../api/graphql/metric-chart.graphqls", Input: `"""
+Added in 27.01.0. Kind of the targets a metric chart is drawn for: a scope of the metric query.
+"""
+enum MetricChartTargetType {
+  SESSION
+  DEPLOYMENT
+  USER
+  PROJECT
+  DOMAIN
+  AGENT
+  RESOURCE_GROUP
+}
+
+"""
+Added in 27.01.0. Metrics the query of a metric chart reads. ` + "`" + `AGENT_METRIC` + "`" + ` takes an ` + "`" + `AGENT` + "`" + ` or a ` + "`" + `RESOURCE_GROUP` + "`" + ` target only.
+"""
+enum MetricChartSource {
+  SESSION_METRIC
+  AGENT_METRIC
+}
+
+"""
+Added in 27.01.0. A chart a user saved, a field of the user.
+"""
+type MetricChart implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the chart.
+  """
+  fieldId: UUID!
+  """
+  UUID of the user the chart belongs to.
+  """
+  userId: UUID!
+  """
+  Kind of the targets the chart is drawn for.
+  """
+  targetType: MetricChartTargetType!
+  """
+  UUID of the target. ` + "`" + `null` + "`" + ` means every target of the kind. The chart stays when the target is deleted.
+  """
+  targetId: UUID
+  """
+  Metrics the query reads.
+  """
+  source: MetricChartSource!
+  """
+  Name of the chart.
+  """
+  name: String!
+  """
+  PromQL of the chart. The server checks its syntax only.
+  """
+  query: String!
+  """
+  Unit of the values.
+  """
+  unit: String
+  """
+  Position of the chart; the smaller comes first.
+  """
+  rank: Int!
+  """
+  Time the chart was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the chart was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The user the chart belongs to.
+  """
+  user: User
+}
+
+"""
+Added in 27.01.0. One page of metric charts.
+"""
+type MetricChartPage {
+  """
+  The metric charts of the page.
+  """
+  items: [MetricChart!]!
+  """
+  Number of metric charts that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on a ` + "`" + `MetricChartTargetType` + "`" + `. The operators that are set apply together.
+"""
+input MetricChartTargetTypeEnumFilter {
+  equals: MetricChartTargetType = null
+  in: [MetricChartTargetType!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: MetricChartTargetType = null
+  notIn: [MetricChartTargetType!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. Filter on a ` + "`" + `MetricChartSource` + "`" + `. The operators that are set apply together.
+"""
+input MetricChartSourceEnumFilter {
+  equals: MetricChartSource = null
+  in: [MetricChartSource!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: MetricChartSource = null
+  notIn: [MetricChartSource!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a metric chart. The conditions that are set apply together. ` + "`" + `notEquals` + "`" + ` and ` + "`" + `notIn` + "`" + ` of ` + "`" + `targetId` + "`" + ` match the charts with no target id too.
+"""
+input MetricChartFilter {
+  fieldId: UUIDFilter = null
+  userId: UUIDFilter = null
+  targetType: MetricChartTargetTypeEnumFilter = null
+  targetId: UUIDFilter = null
+  source: MetricChartSourceEnumFilter = null
+  name: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the scoped metric chart search: the fields of ` + "`" + `MetricChartFilter` + "`" + ` and ` + "`" + `AND` + "`" + `, ` + "`" + `OR` + "`" + `, ` + "`" + `NOT` + "`" + `.
+"""
+input ScopedMetricChartFilter {
+  fieldId: UUIDFilter = null
+  userId: UUIDFilter = null
+  targetType: MetricChartTargetTypeEnumFilter = null
+  targetId: UUIDFilter = null
+  source: MetricChartSourceEnumFilter = null
+  name: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedMetricChartFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedMetricChartFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedMetricChartFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the metric chart search. Set exactly one field. In a list of these, the list order is the priority. With no order the charts come by ` + "`" + `rank` + "`" + `, ascending.
+"""
+input MetricChartOrderBy @oneOf {
+  rank: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name CreatedAt UpdatedAt,excluded_with=Name CreatedAt UpdatedAt")
+  name: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Rank CreatedAt UpdatedAt,excluded_with=Rank CreatedAt UpdatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Rank Name UpdatedAt,excluded_with=Rank Name UpdatedAt")
+  updatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Rank Name CreatedAt,excluded_with=Rank Name CreatedAt")
+}
+
+"""
+Added in 27.01.0. The scopes of the scoped metric chart search. The ids are ORed, and at least one id is needed.
+"""
+input MetricChartScope {
+  """
+  UUIDs of the users. At most 100.
+  """
+  userIds: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for creating a metric chart of a user.
+"""
+input CreateMetricChartInput {
+  """
+  UUID of the user.
+  """
+  userId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Kind of the targets the chart is drawn for.
+  """
+  targetType: MetricChartTargetType!
+  """
+  UUID of the target. Left out means every target of the kind. The target is not looked up.
+  """
+  targetId: UUID = null
+  """
+  Metrics the query reads.
+  """
+  source: MetricChartSource!
+  """
+  Name of the chart. 1 to 256 characters, not only spaces.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=256")
+  """
+  PromQL of the chart, 1 to 8192 characters. A query that does not parse is rejected.
+  """
+  query: String! @goTag(key: "validate", value: "min=1,max=8192")
+  """
+  Unit of the values. 1 to 32 characters.
+  """
+  unit: String = null @goTag(key: "validate", value: "omitnil,min=1,max=32")
+  """
+  Position of the chart, 0 when left out.
+  """
+  rank: Int = 0 @goTag(key: "validate", value: "omitnil,min=0,max=2147483647")
+}
+
+"""
+Added in 27.01.0. Input for creating a metric chart of the caller.
+"""
+input CreateMyMetricChartInput {
+  """
+  Kind of the targets the chart is drawn for.
+  """
+  targetType: MetricChartTargetType!
+  """
+  UUID of the target. Left out means every target of the kind. The target is not looked up.
+  """
+  targetId: UUID = null
+  """
+  Metrics the query reads.
+  """
+  source: MetricChartSource!
+  """
+  Name of the chart. 1 to 256 characters, not only spaces.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=256")
+  """
+  PromQL of the chart, 1 to 8192 characters. A query that does not parse is rejected.
+  """
+  query: String! @goTag(key: "validate", value: "min=1,max=8192")
+  """
+  Unit of the values. 1 to 32 characters.
+  """
+  unit: String = null @goTag(key: "validate", value: "omitnil,min=1,max=32")
+  """
+  Position of the chart, 0 when left out.
+  """
+  rank: Int = 0 @goTag(key: "validate", value: "omitnil,min=0,max=2147483647")
+}
+
+"""
+Added in 27.01.0. Input for updating a metric chart. A field left out stays as it is, and ` + "`" + `targetId` + "`" + ` and ` + "`" + `unit` + "`" + ` sent as ` + "`" + `null` + "`" + ` are cleared. A chart that has a ` + "`" + `targetId` + "`" + ` changes ` + "`" + `targetType` + "`" + ` only with ` + "`" + `targetId` + "`" + `, the new one or ` + "`" + `null` + "`" + `.
+"""
+input UpdateMetricChartInput {
+  """
+  Kind of the targets.
+  """
+  targetType: MetricChartTargetType = null
+  """
+  UUID of the target; ` + "`" + `null` + "`" + ` clears it.
+  """
+  targetId: UUID = null @goField(omittable: true)
+  """
+  Metrics the query reads.
+  """
+  source: MetricChartSource = null
+  """
+  New name. 1 to 256 characters, not only spaces.
+  """
+  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=256")
+  """
+  New PromQL, 1 to 8192 characters.
+  """
+  query: String = null @goTag(key: "validate", value: "omitnil,min=1,max=8192")
+  """
+  New unit; ` + "`" + `null` + "`" + ` clears it.
+  """
+  unit: String = null @goField(omittable: true) @goTag(key: "validate", value: "omitnil,min=1,max=32")
+  """
+  New position.
+  """
+  rank: Int = null @goTag(key: "validate", value: "omitnil,min=0,max=2147483647")
+}
+
+"""
+Added in 27.01.0. Input for the bulk ` + "`" + `purge` + "`" + ` of several metric charts, each answered for separately.
+"""
+input PartialBulkPurgeMetricChartInput {
+  """
+  UUIDs of the metric charts to process. At least one and at most 100, and a row at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on metric charts. A row that could not be processed is in ` + "`" + `failed` + "`" + ` and is not an error of the request, so the client has to check ` + "`" + `failed` + "`" + `.
+"""
+type PartialBulkMetricChartPayload {
+  """
+  The metric charts processed.
+  """
+  successes: [MetricChart!]!
+  """
+  The metric charts not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a metric chart by its UUID. The caller needs the read permission on the user of the chart.
+  """
+  metricChart(id: UUID!): MetricChart
+  """
+  Added in 27.01.0. Search the metric charts of users. The caller needs the read permission on every user named. With no ` + "`" + `limit` + "`" + ` the page has 10 rows.
+  """
+  scopedMetricCharts(scope: MetricChartScope!, filter: ScopedMetricChartFilter = null, orderBy: [MetricChartOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): MetricChartPage!
+  """
+  Added in 27.01.0. Search the metric charts of the caller. With no ` + "`" + `limit` + "`" + ` the page has 10 rows.
+  """
+  myMetricCharts(filter: ScopedMetricChartFilter = null, orderBy: [MetricChartOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): MetricChartPage!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a metric chart of a user. The caller needs the update permission on the user. A user that has the most charts allowed gets a conflict.
+  """
+  createMetricChart(input: CreateMetricChartInput!): MetricChart!
+  """
+  Added in 27.01.0. Create a metric chart of the caller. A caller that has the most charts allowed gets a conflict.
+  """
+  createMyMetricChart(input: CreateMyMetricChartInput!): MetricChart!
+  """
+  Added in 27.01.0. Update a metric chart. The caller needs the update permission on the user.
+  """
+  updateMetricChart(id: UUID!, input: UpdateMetricChartInput!): MetricChart!
+  """
+  Added in 27.01.0. Delete a metric chart. The caller needs the update permission on the user.
+  """
+  purgeMetricChart(id: UUID!): MetricChart!
+  """
+  Added in 27.01.0. Delete several metric charts. Each item is answered for separately.
+  """
+  partialBulkPurgeMetricChart(input: PartialBulkPurgeMetricChartInput!): PartialBulkMetricChartPayload!
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/metric_preset.graphqls", Input: `"""
@@ -68097,6 +68676,48 @@ func (ec *executionContext) childFields_ManagerVersion(ctx context.Context, fiel
 	return nil, fmt.Errorf("no field named %q was found under type ManagerVersion", field.Name)
 }
 
+func (ec *executionContext) childFields_MetricChart(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_MetricChart_id(ctx, field)
+	case "fieldId":
+		return ec.fieldContext_MetricChart_fieldId(ctx, field)
+	case "userId":
+		return ec.fieldContext_MetricChart_userId(ctx, field)
+	case "targetType":
+		return ec.fieldContext_MetricChart_targetType(ctx, field)
+	case "targetId":
+		return ec.fieldContext_MetricChart_targetId(ctx, field)
+	case "source":
+		return ec.fieldContext_MetricChart_source(ctx, field)
+	case "name":
+		return ec.fieldContext_MetricChart_name(ctx, field)
+	case "query":
+		return ec.fieldContext_MetricChart_query(ctx, field)
+	case "unit":
+		return ec.fieldContext_MetricChart_unit(ctx, field)
+	case "rank":
+		return ec.fieldContext_MetricChart_rank(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_MetricChart_createdAt(ctx, field)
+	case "updatedAt":
+		return ec.fieldContext_MetricChart_updatedAt(ctx, field)
+	case "user":
+		return ec.fieldContext_MetricChart_user(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type MetricChart", field.Name)
+}
+
+func (ec *executionContext) childFields_MetricChartPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "items":
+		return ec.fieldContext_MetricChartPage_items(ctx, field)
+	case "totalCount":
+		return ec.fieldContext_MetricChartPage_totalCount(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type MetricChartPage", field.Name)
+}
+
 func (ec *executionContext) childFields_MetricPreset(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -69113,6 +69734,16 @@ func (ec *executionContext) childFields_PartialBulkLoginSessionPayload(ctx conte
 		return ec.fieldContext_PartialBulkLoginSessionPayload_failed(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type PartialBulkLoginSessionPayload", field.Name)
+}
+
+func (ec *executionContext) childFields_PartialBulkMetricChartPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "successes":
+		return ec.fieldContext_PartialBulkMetricChartPayload_successes(ctx, field)
+	case "failed":
+		return ec.fieldContext_PartialBulkMetricChartPayload_failed(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PartialBulkMetricChartPayload", field.Name)
 }
 
 func (ec *executionContext) childFields_PartialBulkMetricPresetCategoryPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

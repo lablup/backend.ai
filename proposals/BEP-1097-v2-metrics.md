@@ -56,7 +56,7 @@ Session metrics (`session_metric`) and node metrics (`agent_metric`) are danglin
 | Session id list | The cap is a server setting; above it, 400. The store's `extra_filters` limits it once more |
 | Cost limits | Query range, step, range selector and subquery ranges, response size, and concurrent queries per user. The store limits run time, series count and sample count |
 | Metric preset | Name, category, order, target, PromQL, unit, default chart flag. Managed by superadmin; authenticated users read the list. node-exporter presets for node CPU, memory, filesystem, disk and network are included by default, and the ids of default presets are fixed. A default chart shows only in scopes where its category's metrics are collected |
-| User chart (`metric_chart`) | A field owned by the user who created it (BEP-1102). Target type, target id (all of that type if empty), name, PromQL, unit, order |
+| User chart (`metric_chart`) | A field owned by the user who created it (BEP-1102). Target type, target id (all of that type if empty), source (`session_metric`, `agent_metric`; `agent_metric` for an agent or a resource group target only), name, PromQL, unit, order |
 
 Rejected: run only registered metric presets (BEP-1050). Each combination such as `sum` or `histogram_quantile` needs a registration, and the preset becomes an RBAC entity whose permission overlaps the data's.
 

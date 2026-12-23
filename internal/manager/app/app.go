@@ -99,6 +99,9 @@ type Options struct {
 	ExportMaxConcurrent int
 	// ExportMaxDuration is the time one CSV export may take. Zero means exportapi.DefaultMaxDuration.
 	ExportMaxDuration time.Duration
+	// MaxMetricChartsPerUser is the number of metric charts a user may have. Zero means
+	// metricchartstore.DefaultMaxPerUser.
+	MaxMetricChartsPerUser int
 }
 
 // Completed is the validated form of Options. Build it with Options.Complete.
@@ -121,6 +124,7 @@ type Completed struct {
 	sessionMetricMaxSessions       int
 	sessionMetricMaxRewrittenBytes int
 	export                         *exportapi.Exporter
+	maxMetricCharts                int
 	// webOrigins and webDefault are the addresses a login returns to.
 	webOrigins []string
 	webDefault string
@@ -173,6 +177,9 @@ func (o Options) Complete() (Completed, error) {
 	if o.NodeWait == 0 {
 		o.NodeWait = resolver.DefaultNodeWait
 	}
+	if o.MaxMetricChartsPerUser < 0 {
+		return Completed{}, fmt.Errorf("max metric charts per user must not be negative: %d", o.MaxMetricChartsPerUser)
+	}
 	var metricBootstrap *datasource.Bootstrap
 	if o.MetricStoreURL != "" {
 		b, err := datasourceprometheus.Bootstrap(o.MetricStoreURL)
@@ -217,6 +224,7 @@ func (o Options) Complete() (Completed, error) {
 		lastUsedInterval:               o.LastUsedInterval,
 		origin:                         origin,
 		secrets:                        secrets,
+		maxMetricCharts:                o.MaxMetricChartsPerUser,
 		metricBootstrap:                metricBootstrap,
 		sessionMetricMaxSessions:       o.SessionMetricMaxSessions,
 		sessionMetricMaxRewrittenBytes: o.SessionMetricMaxRewrittenBytes,
@@ -292,6 +300,8 @@ type Server struct {
 	publicURL string
 	// export holds the limits of the CSV exports.
 	export *exportapi.Exporter
+	// maxMetricCharts is the limit of the metric charts of a user.
+	maxMetricCharts int
 	// webOrigins and webDefault are the addresses a login returns to.
 	webOrigins []string
 	webDefault string
@@ -330,6 +340,7 @@ func New(ctx context.Context, c Completed) (*Server, error) {
 		storageProxies:                 c.storageProxies,
 		publicURL:                      c.publicURL,
 		export:                         c.export,
+		maxMetricCharts:                c.maxMetricCharts,
 		webOrigins:                     c.webOrigins,
 		webDefault:                     c.webDefault,
 		http:                           &http.Server{ReadHeaderTimeout: c.readHeaderTimeout},
@@ -399,6 +410,7 @@ func (s *Server) Start(ctx context.Context) error {
 		registry:                       s.registry,
 		publicURL:                      s.publicURL,
 		export:                         s.export,
+		maxMetricCharts:                s.maxMetricCharts,
 		webOrigins:                     s.webOrigins,
 		webDefault:                     s.webDefault,
 	})
