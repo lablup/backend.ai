@@ -1797,10 +1797,8 @@ type ComplexityRoot struct {
 		CreatedAt     func(childComplexity int) int
 		Description   func(childComplexity int) int
 		EntityID      func(childComplexity int) int
-		EntityLabels  func(childComplexity int, filter *EntityLabelFilter, orderBy []*EntityLabelOrderBy, limit *int, offset *int) int
 		FilterLabels  func(childComplexity int) int
 		GroupLabels   func(childComplexity int) int
-		ID            func(childComplexity int) int
 		MetricName    func(childComplexity int) int
 		Name          func(childComplexity int) int
 		QueryTemplate func(childComplexity int) int
@@ -1811,14 +1809,12 @@ type ComplexityRoot struct {
 	}
 
 	MetricPresetCategory struct {
-		CreatedAt    func(childComplexity int) int
-		Description  func(childComplexity int) int
-		EntityID     func(childComplexity int) int
-		EntityLabels func(childComplexity int, filter *EntityLabelFilter, orderBy []*EntityLabelOrderBy, limit *int, offset *int) int
-		ID           func(childComplexity int) int
-		Name         func(childComplexity int) int
-		Presets      func(childComplexity int, filter *MetricPresetFilter, orderBy []*MetricPresetOrderBy, limit *int, offset *int) int
-		UpdatedAt    func(childComplexity int) int
+		CreatedAt   func(childComplexity int) int
+		Description func(childComplexity int) int
+		EntityID    func(childComplexity int) int
+		Name        func(childComplexity int) int
+		Presets     func(childComplexity int, filter *MetricPresetFilter, orderBy []*MetricPresetOrderBy, limit *int, offset *int) int
+		UpdatedAt   func(childComplexity int) int
 	}
 
 	MetricPresetCategoryPage struct {
@@ -1826,30 +1822,9 @@ type ComplexityRoot struct {
 		TotalCount func(childComplexity int) int
 	}
 
-	MetricPresetLabel struct {
-		Key   func(childComplexity int) int
-		Value func(childComplexity int) int
-	}
-
 	MetricPresetPage struct {
 		Items      func(childComplexity int) int
 		TotalCount func(childComplexity int) int
-	}
-
-	MetricPresetResult struct {
-		Result     func(childComplexity int) int
-		ResultType func(childComplexity int) int
-		Status     func(childComplexity int) int
-	}
-
-	MetricPresetSeries struct {
-		Metric func(childComplexity int) int
-		Values func(childComplexity int) int
-	}
-
-	MetricPresetValue struct {
-		Timestamp func(childComplexity int) int
-		Value     func(childComplexity int) int
 	}
 
 	ModelCard struct {
@@ -3315,8 +3290,6 @@ type ComplexityRoot struct {
 		AdminLoginHistoryAggregate               func(childComplexity int, filter *AdminLoginHistoryFilter, groupBy *LoginHistoryGroupBy, orderBy []*LoginHistoryAggregateOrderBy, limit *int) int
 		AdminLoginSessions                       func(childComplexity int, filter *AdminLoginSessionFilter, orderBy []*LoginSessionOrderBy, limit *int, offset *int) int
 		AdminMetricPresetCategories              func(childComplexity int, filter *AdminMetricPresetCategoryFilter, orderBy []*MetricPresetCategoryOrderBy, limit *int, offset *int) int
-		AdminMetricPresetPreview                 func(childComplexity int, input PreviewMetricPresetInput) int
-		AdminMetricPresetResult                  func(childComplexity int, id uuid.UUID, input *ExecuteMetricPresetInput) int
 		AdminMetricPresets                       func(childComplexity int, filter *AdminMetricPresetFilter, orderBy []*MetricPresetOrderBy, limit *int, offset *int) int
 		AdminModelCards                          func(childComplexity int, filter *AdminModelCardFilter, orderBy []*ModelCardOrderBy, limit *int, offset *int) int
 		AdminNetworks                            func(childComplexity int, filter *AdminNetworkFilter, orderBy []*NetworkOrderBy, limit *int, offset *int) int
@@ -3505,7 +3478,6 @@ type ComplexityRoot struct {
 		ScopedLoginHistories                     func(childComplexity int, scope LoginHistoryScope, filter *ScopedLoginHistoryFilter, orderBy []*LoginHistoryOrderBy, limit *int, offset *int) int
 		ScopedLoginSessions                      func(childComplexity int, scope LoginSessionScope, filter *ScopedLoginSessionFilter, orderBy []*LoginSessionOrderBy, limit *int, offset *int) int
 		ScopedMetricCharts                       func(childComplexity int, scope MetricChartScope, filter *ScopedMetricChartFilter, orderBy []*MetricChartOrderBy, limit *int, offset *int) int
-		ScopedMetricPresetResult                 func(childComplexity int, id uuid.UUID, scope MetricPresetScope, input *ExecuteMetricPresetInput) int
 		ScopedModelCards                         func(childComplexity int, scope ModelCardScope, filter *ScopedModelCardFilter, orderBy []*ModelCardOrderBy, limit *int, offset *int) int
 		ScopedNetworks                           func(childComplexity int, scope NetworkScope, filter *ScopedNetworkFilter, orderBy []*NetworkOrderBy, limit *int, offset *int) int
 		ScopedPermissions                        func(childComplexity int, scope PermissionScope, filter *ScopedPermissionFilter, orderBy []*PermissionOrderBy, limit *int, offset *int) int
@@ -11905,17 +11877,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MetricPreset.EntityID(childComplexity), true
-	case "MetricPreset.entityLabels":
-		if e.ComplexityRoot.MetricPreset.EntityLabels == nil {
-			break
-		}
-
-		args, err := ec.field_MetricPreset_entityLabels_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.MetricPreset.EntityLabels(childComplexity, args["filter"].(*EntityLabelFilter), args["orderBy"].([]*EntityLabelOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "MetricPreset.filterLabels":
 		if e.ComplexityRoot.MetricPreset.FilterLabels == nil {
 			break
@@ -11928,12 +11889,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MetricPreset.GroupLabels(childComplexity), true
-	case "MetricPreset.id":
-		if e.ComplexityRoot.MetricPreset.ID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.MetricPreset.ID(childComplexity), true
 	case "MetricPreset.metricName":
 		if e.ComplexityRoot.MetricPreset.MetricName == nil {
 			break
@@ -11995,23 +11950,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MetricPresetCategory.EntityID(childComplexity), true
-	case "MetricPresetCategory.entityLabels":
-		if e.ComplexityRoot.MetricPresetCategory.EntityLabels == nil {
-			break
-		}
-
-		args, err := ec.field_MetricPresetCategory_entityLabels_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.MetricPresetCategory.EntityLabels(childComplexity, args["filter"].(*EntityLabelFilter), args["orderBy"].([]*EntityLabelOrderBy), args["limit"].(*int), args["offset"].(*int)), true
-	case "MetricPresetCategory.id":
-		if e.ComplexityRoot.MetricPresetCategory.ID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.MetricPresetCategory.ID(childComplexity), true
 	case "MetricPresetCategory.name":
 		if e.ComplexityRoot.MetricPresetCategory.Name == nil {
 			break
@@ -12049,19 +11987,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.MetricPresetCategoryPage.TotalCount(childComplexity), true
 
-	case "MetricPresetLabel.key":
-		if e.ComplexityRoot.MetricPresetLabel.Key == nil {
-			break
-		}
-
-		return e.ComplexityRoot.MetricPresetLabel.Key(childComplexity), true
-	case "MetricPresetLabel.value":
-		if e.ComplexityRoot.MetricPresetLabel.Value == nil {
-			break
-		}
-
-		return e.ComplexityRoot.MetricPresetLabel.Value(childComplexity), true
-
 	case "MetricPresetPage.items":
 		if e.ComplexityRoot.MetricPresetPage.Items == nil {
 			break
@@ -12074,51 +11999,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MetricPresetPage.TotalCount(childComplexity), true
-
-	case "MetricPresetResult.result":
-		if e.ComplexityRoot.MetricPresetResult.Result == nil {
-			break
-		}
-
-		return e.ComplexityRoot.MetricPresetResult.Result(childComplexity), true
-	case "MetricPresetResult.resultType":
-		if e.ComplexityRoot.MetricPresetResult.ResultType == nil {
-			break
-		}
-
-		return e.ComplexityRoot.MetricPresetResult.ResultType(childComplexity), true
-	case "MetricPresetResult.status":
-		if e.ComplexityRoot.MetricPresetResult.Status == nil {
-			break
-		}
-
-		return e.ComplexityRoot.MetricPresetResult.Status(childComplexity), true
-
-	case "MetricPresetSeries.metric":
-		if e.ComplexityRoot.MetricPresetSeries.Metric == nil {
-			break
-		}
-
-		return e.ComplexityRoot.MetricPresetSeries.Metric(childComplexity), true
-	case "MetricPresetSeries.values":
-		if e.ComplexityRoot.MetricPresetSeries.Values == nil {
-			break
-		}
-
-		return e.ComplexityRoot.MetricPresetSeries.Values(childComplexity), true
-
-	case "MetricPresetValue.timestamp":
-		if e.ComplexityRoot.MetricPresetValue.Timestamp == nil {
-			break
-		}
-
-		return e.ComplexityRoot.MetricPresetValue.Timestamp(childComplexity), true
-	case "MetricPresetValue.value":
-		if e.ComplexityRoot.MetricPresetValue.Value == nil {
-			break
-		}
-
-		return e.ComplexityRoot.MetricPresetValue.Value(childComplexity), true
 
 	case "ModelCard.accessLevel":
 		if e.ComplexityRoot.ModelCard.AccessLevel == nil {
@@ -20921,28 +20801,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.AdminMetricPresetCategories(childComplexity, args["filter"].(*AdminMetricPresetCategoryFilter), args["orderBy"].([]*MetricPresetCategoryOrderBy), args["limit"].(*int), args["offset"].(*int)), true
-	case "Query.adminMetricPresetPreview":
-		if e.ComplexityRoot.Query.AdminMetricPresetPreview == nil {
-			break
-		}
-
-		args, err := ec.field_Query_adminMetricPresetPreview_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Query.AdminMetricPresetPreview(childComplexity, args["input"].(PreviewMetricPresetInput)), true
-	case "Query.adminMetricPresetResult":
-		if e.ComplexityRoot.Query.AdminMetricPresetResult == nil {
-			break
-		}
-
-		args, err := ec.field_Query_adminMetricPresetResult_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Query.AdminMetricPresetResult(childComplexity, args["id"].(uuid.UUID), args["input"].(*ExecuteMetricPresetInput)), true
 	case "Query.adminMetricPresets":
 		if e.ComplexityRoot.Query.AdminMetricPresets == nil {
 			break
@@ -22922,17 +22780,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.ScopedMetricCharts(childComplexity, args["scope"].(MetricChartScope), args["filter"].(*ScopedMetricChartFilter), args["orderBy"].([]*MetricChartOrderBy), args["limit"].(*int), args["offset"].(*int)), true
-	case "Query.scopedMetricPresetResult":
-		if e.ComplexityRoot.Query.ScopedMetricPresetResult == nil {
-			break
-		}
-
-		args, err := ec.field_Query_scopedMetricPresetResult_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Query.ScopedMetricPresetResult(childComplexity, args["id"].(uuid.UUID), args["scope"].(MetricPresetScope), args["input"].(*ExecuteMetricPresetInput)), true
 	case "Query.scopedModelCards":
 		if e.ComplexityRoot.Query.ScopedModelCards == nil {
 			break
@@ -30026,7 +29873,6 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("ErrorLogScope", ec.unmarshalInputErrorLogScope),
 			graphql.NewInputUnmarshaler("ErrorLogSeverityEnumFilter", ec.unmarshalInputErrorLogSeverityEnumFilter),
 			graphql.NewInputUnmarshaler("ExcludeSessionIdleChecksInput", ec.unmarshalInputExcludeSessionIdleChecksInput),
-			graphql.NewInputUnmarshaler("ExecuteMetricPresetInput", ec.unmarshalInputExecuteMetricPresetInput),
 			graphql.NewInputUnmarshaler("ExecutionEnvironmentFilter", ec.unmarshalInputExecutionEnvironmentFilter),
 			graphql.NewInputUnmarshaler("ExecutionEnvironmentOrderBy", ec.unmarshalInputExecutionEnvironmentOrderBy),
 			graphql.NewInputUnmarshaler("FairShareResourceWeightInput", ec.unmarshalInputFairShareResourceWeightInput),
@@ -30098,11 +29944,8 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("MetricPresetCategoryOrderBy", ec.unmarshalInputMetricPresetCategoryOrderBy),
 			graphql.NewInputUnmarshaler("MetricPresetCategoryRelationFilter", ec.unmarshalInputMetricPresetCategoryRelationFilter),
 			graphql.NewInputUnmarshaler("MetricPresetFilter", ec.unmarshalInputMetricPresetFilter),
-			graphql.NewInputUnmarshaler("MetricPresetLabelInput", ec.unmarshalInputMetricPresetLabelInput),
 			graphql.NewInputUnmarshaler("MetricPresetOrderBy", ec.unmarshalInputMetricPresetOrderBy),
 			graphql.NewInputUnmarshaler("MetricPresetRelationFilter", ec.unmarshalInputMetricPresetRelationFilter),
-			graphql.NewInputUnmarshaler("MetricPresetScope", ec.unmarshalInputMetricPresetScope),
-			graphql.NewInputUnmarshaler("MetricPresetTimeRangeInput", ec.unmarshalInputMetricPresetTimeRangeInput),
 			graphql.NewInputUnmarshaler("ModelCardAccessLevelEnumFilter", ec.unmarshalInputModelCardAccessLevelEnumFilter),
 			graphql.NewInputUnmarshaler("ModelCardFilter", ec.unmarshalInputModelCardFilter),
 			graphql.NewInputUnmarshaler("ModelCardOrderBy", ec.unmarshalInputModelCardOrderBy),
@@ -30322,7 +30165,6 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("PresetDeploymentDefaultsInput", ec.unmarshalInputPresetDeploymentDefaultsInput),
 			graphql.NewInputUnmarshaler("PresetTargetEnumFilter", ec.unmarshalInputPresetTargetEnumFilter),
 			graphql.NewInputUnmarshaler("PresetValueTypeEnumFilter", ec.unmarshalInputPresetValueTypeEnumFilter),
-			graphql.NewInputUnmarshaler("PreviewMetricPresetInput", ec.unmarshalInputPreviewMetricPresetInput),
 			graphql.NewInputUnmarshaler("ProjectAggregateOrderBy", ec.unmarshalInputProjectAggregateOrderBy),
 			graphql.NewInputUnmarshaler("ProjectContainerRegistryFilter", ec.unmarshalInputProjectContainerRegistryFilter),
 			graphql.NewInputUnmarshaler("ProjectContainerRegistryLinkInput", ec.unmarshalInputProjectContainerRegistryLinkInput),
@@ -46547,7 +46389,7 @@ extend type Mutation {
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/metric_preset.graphqls", Input: `"""
-Added in 27.01.0. What a metric preset reads: ` + "`" + `SESSION` + "`" + ` (the metrics of sessions, such as the use of a container or the metrics of a model service) or ` + "`" + `AGENT` + "`" + ` (the metrics of nodes). A preset with no target type runs only as a whole-system query.
+Added in 27.01.0. What a metric preset reads: ` + "`" + `SESSION` + "`" + ` (the metrics of sessions, such as the use of a container or the metrics of a model service) or ` + "`" + `AGENT` + "`" + ` (the metrics of nodes).
 """
 enum MetricPresetTargetType {
   SESSION
@@ -46555,13 +46397,9 @@ enum MetricPresetTargetType {
 }
 
 """
-Added in 27.01.0. A PromQL template an administrator stores. A user runs it for a scope the user may read.
+Added in 27.01.0. A PromQL query a superadmin stores. Every signed-in user reads it.
 """
-type MetricPreset implements Node {
-  """
-  The Globally Unique ID of this object
-  """
-  id: ID!
+type MetricPreset {
   """
   UUID of the preset.
   """
@@ -46583,7 +46421,7 @@ type MetricPreset implements Node {
   """
   categoryId: UUID
   """
-  What the preset reads. ` + "`" + `null` + "`" + ` means the preset runs only as a whole-system query.
+  What the preset reads. ` + "`" + `null` + "`" + ` means it is not set.
   """
   targetType: MetricPresetTargetType
   """
@@ -46591,19 +46429,19 @@ type MetricPreset implements Node {
   """
   metricName: String!
   """
-  The PromQL template.
+  The PromQL that runs.
   """
   queryTemplate: String!
   """
-  The default time window, in the Prometheus duration format, such as ` + "`" + `5m` + "`" + `.
+  The time window of the query, in the Prometheus duration format, such as ` + "`" + `5m` + "`" + `.
   """
   timeWindow: String
   """
-  The labels a run may filter by. Empty means no limit.
+  The labels of the series a user may filter by. Empty means no limit.
   """
   filterLabels: [String!]!
   """
-  The labels a run may group by. Empty means no limit.
+  The labels of the series a user may group by. Empty means no limit.
   """
   groupLabels: [String!]!
   """
@@ -46618,10 +46456,6 @@ type MetricPreset implements Node {
   The category.
   """
   category: MetricPresetCategory
-  """
-  The labels of the metric preset. With no ` + "`" + `limit` + "`" + ` the page has 10 labels.
-  """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -46639,13 +46473,9 @@ type MetricPresetPage {
 }
 
 """
-Added in 27.01.0. A group of metric presets.
+Added in 27.01.0. A group of metric presets. Every signed-in user reads it.
 """
-type MetricPresetCategory implements Node {
-  """
-  The Globally Unique ID of this object
-  """
-  id: ID!
+type MetricPresetCategory {
   """
   UUID of the category.
   """
@@ -46670,10 +46500,6 @@ type MetricPresetCategory implements Node {
   The presets of the category. ` + "`" + `filter` + "`" + ` selects presets; with no ` + "`" + `limit` + "`" + ` the page has 10 presets. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `rank` + "`" + ` ascending.
   """
   presets(filter: MetricPresetFilter = null, orderBy: [MetricPresetOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): MetricPresetPage!
-  """
-  The labels of the metric preset category. With no ` + "`" + `limit` + "`" + ` the page has 10 labels.
-  """
-  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): EntityLabelPage!
 }
 
 """
@@ -46747,7 +46573,7 @@ input MetricPresetFilter {
 }
 
 """
-Added in 27.01.0. Filter for the top-level search of a metric preset: the fields of ` + "`" + `MetricPresetFilter` + "`" + `, ` + "`" + `category` + "`" + `, ` + "`" + `labels` + "`" + `, ` + "`" + `AND` + "`" + `, ` + "`" + `OR` + "`" + `, ` + "`" + `NOT` + "`" + `.
+Added in 27.01.0. Filter for the top-level search of a metric preset: the fields of ` + "`" + `MetricPresetFilter` + "`" + `, ` + "`" + `category` + "`" + `, ` + "`" + `AND` + "`" + `, ` + "`" + `OR` + "`" + `, ` + "`" + `NOT` + "`" + `.
 """
 input AdminMetricPresetFilter {
   entityId: UUIDFilter = null
@@ -46760,10 +46586,6 @@ input AdminMetricPresetFilter {
   The category of the preset. Set ` + "`" + `some` + "`" + `, ` + "`" + `every` + "`" + `, ` + "`" + `none` + "`" + ` or ` + "`" + `exists` + "`" + `; each of ` + "`" + `some` + "`" + `, ` + "`" + `every` + "`" + ` and ` + "`" + `none` + "`" + ` needs at least one condition.
   """
   category: MetricPresetCategoryRelationFilter = null
-  """
-  The labels of the row. Set ` + "`" + `some` + "`" + `, ` + "`" + `every` + "`" + `, ` + "`" + `none` + "`" + ` or ` + "`" + `exists` + "`" + `; each of ` + "`" + `some` + "`" + `, ` + "`" + `every` + "`" + ` and ` + "`" + `none` + "`" + ` needs at least one condition.
-  """
-  labels: EntityLabelRelationFilter = null
   """
   All of these conditions apply. At least one condition.
   """
@@ -46799,7 +46621,7 @@ input MetricPresetCategoryFilter {
 }
 
 """
-Added in 27.01.0. Filter for the top-level search of a metric preset category: the fields of ` + "`" + `MetricPresetCategoryFilter` + "`" + `, ` + "`" + `presets` + "`" + `, ` + "`" + `labels` + "`" + `, ` + "`" + `AND` + "`" + `, ` + "`" + `OR` + "`" + `, ` + "`" + `NOT` + "`" + `.
+Added in 27.01.0. Filter for the top-level search of a metric preset category: the fields of ` + "`" + `MetricPresetCategoryFilter` + "`" + `, ` + "`" + `presets` + "`" + `, ` + "`" + `AND` + "`" + `, ` + "`" + `OR` + "`" + `, ` + "`" + `NOT` + "`" + `.
 """
 input AdminMetricPresetCategoryFilter {
   entityId: UUIDFilter = null
@@ -46810,10 +46632,6 @@ input AdminMetricPresetCategoryFilter {
   The presets of the category. Set ` + "`" + `some` + "`" + `, ` + "`" + `every` + "`" + `, ` + "`" + `none` + "`" + ` or ` + "`" + `exists` + "`" + `; each of ` + "`" + `some` + "`" + `, ` + "`" + `every` + "`" + ` and ` + "`" + `none` + "`" + ` needs at least one condition.
   """
   presets: MetricPresetRelationFilter = null
-  """
-  The labels of the row. Set ` + "`" + `some` + "`" + `, ` + "`" + `every` + "`" + `, ` + "`" + `none` + "`" + ` or ` + "`" + `exists` + "`" + `; each of ` + "`" + `some` + "`" + `, ` + "`" + `every` + "`" + ` and ` + "`" + `none` + "`" + ` needs at least one condition.
-  """
-  labels: EntityLabelRelationFilter = null
   """
   All of these conditions apply. At least one condition.
   """
@@ -46837,7 +46655,7 @@ input MetricPresetCategoryOrderBy @oneOf {
 }
 
 """
-Added in 27.01.0. Input for creating a metric preset. The template is checked before it is stored.
+Added in 27.01.0. Input for creating a metric preset. The query is checked before it is stored.
 """
 input CreateMetricPresetInput {
   """
@@ -46849,15 +46667,15 @@ input CreateMetricPresetInput {
   """
   metricName: String! @goTag(key: "validate", value: "min=1,max=256")
   """
-  The PromQL template. It takes only ` + "`" + `${{labels}}` + "`" + `, ` + "`" + `${{window}}` + "`" + ` and ` + "`" + `${{group_by}}` + "`" + `.
+  The PromQL that runs. It takes no ` + "`" + `${{ }}` + "`" + ` variable.
   """
   queryTemplate: String! @goTag(key: "validate", value: "min=1")
   """
-  The labels a run may filter by. Empty means no limit.
+  The labels of the series a user may filter by. Empty means no limit.
   """
   filterLabels: [String!]!
   """
-  The labels a run may group by. Empty means no limit.
+  The labels of the series a user may group by. Empty means no limit.
   """
   groupLabels: [String!]!
   """
@@ -46873,7 +46691,7 @@ input CreateMetricPresetInput {
   """
   categoryId: UUID = null
   """
-  The default time window, at most 32 characters.
+  The time window, at most 32 characters.
   """
   timeWindow: String = null @goTag(key: "validate", value: "omitnil,max=32")
   """
@@ -46895,15 +46713,15 @@ input UpdateMetricPresetInput {
   """
   metricName: String = null @goTag(key: "validate", value: "omitnil,min=1,max=256")
   """
-  The PromQL template.
+  The PromQL that runs. It takes no ` + "`" + `${{ }}` + "`" + ` variable.
   """
   queryTemplate: String = null @goTag(key: "validate", value: "omitnil,min=1")
   """
-  The labels a run may filter by.
+  The labels of the series a user may filter by.
   """
   filterLabels: [String!] = null
   """
-  The labels a run may group by.
+  The labels of the series a user may group by.
   """
   groupLabels: [String!] = null
   """
@@ -46919,7 +46737,7 @@ input UpdateMetricPresetInput {
   """
   categoryId: UUID = null @goField(omittable: true)
   """
-  The default time window, at most 32 characters.
+  The time window, at most 32 characters.
   """
   timeWindow: String = null @goTag(key: "validate", value: "omitnil,max=32") @goField(omittable: true)
   """
@@ -46957,7 +46775,7 @@ Added in 27.01.0. Result of a partial bulk operation on metric presets. An item 
 """
 type PartialBulkMetricPresetPayload {
   """
-  The presets processed, as they stand after the request. A preset whose template fails the check is in ` + "`" + `failed` + "`" + `.
+  The presets processed, as they stand after the request. A preset whose query fails the check is in ` + "`" + `failed` + "`" + `.
   """
   successes: [MetricPreset!]!
   """
@@ -47028,187 +46846,13 @@ type PartialBulkMetricPresetCategoryPayload {
   failed: [PartialBulkFailure!]!
 }
 
-"""
-Added in 27.01.0. The time range of a run.
-"""
-input MetricPresetTimeRangeInput {
-  """
-  Start of the range.
-  """
-  start: DateTime!
-  """
-  End of the range.
-  """
-  end: DateTime!
-  """
-  Resolution of the query, in the Prometheus duration format, such as ` + "`" + `60s` + "`" + `.
-  """
-  step: String! @goTag(key: "validate", value: "min=1,max=32")
-}
-
-"""
-Added in 27.01.0. A label of a series.
-"""
-type MetricPresetLabel {
-  """
-  Name of the label.
-  """
-  key: String!
-  """
-  Value of the label.
-  """
-  value: String!
-}
-
-"""
-Added in 27.01.0. A label to filter a run by.
-"""
-input MetricPresetLabelInput {
-  """
-  Name of the label.
-  """
-  key: String! @goTag(key: "validate", value: "min=1,max=256")
-  """
-  Value of the label.
-  """
-  value: String!
-}
-
-"""
-Added in 27.01.0. One point of a series.
-"""
-type MetricPresetValue {
-  """
-  Unix time of the point.
-  """
-  timestamp: Float!
-  """
-  The value, as text to keep the precision.
-  """
-  value: String!
-}
-
-"""
-Added in 27.01.0. One series of a result.
-"""
-type MetricPresetSeries {
-  """
-  The labels of the series.
-  """
-  metric: [MetricPresetLabel!]!
-  """
-  The points of the series.
-  """
-  values: [MetricPresetValue!]!
-}
-
-"""
-Added in 27.01.0. The result of a run.
-"""
-type MetricPresetResult {
-  """
-  Status of the query.
-  """
-  status: String!
-  """
-  Type of the result.
-  """
-  resultType: String!
-  """
-  The series.
-  """
-  result: [MetricPresetSeries!]!
-}
-
-"""
-Added in 27.01.0. Input for a run. With ` + "`" + `timeRange` + "`" + ` the run is a range query, and without it a query at one time. A label in ` + "`" + `filterLabels` + "`" + ` or ` + "`" + `groupLabels` + "`" + ` the preset does not allow is rejected by name, and an empty list in the preset means no limit. The time window is the one sent, the preset's, or the default of the server.
-"""
-input ExecuteMetricPresetInput {
-  """
-  The time range.
-  """
-  timeRange: MetricPresetTimeRangeInput = null
-  """
-  Labels to filter by.
-  """
-  filterLabels: [MetricPresetLabelInput!] = null @goTag(key: "validate", value: "omitnil,dive")
-  """
-  Label names to group by.
-  """
-  groupLabels: [String!] = null
-  """
-  Time window, in the Prometheus duration format.
-  """
-  timeWindow: String = null @goTag(key: "validate", value: "omitnil,max=32")
-}
-
-"""
-Added in 27.01.0. Input for running a template that is not stored. The template is checked as when a preset is created.
-"""
-input PreviewMetricPresetInput {
-  """
-  The PromQL template.
-  """
-  queryTemplate: String! @goTag(key: "validate", value: "min=1")
-  """
-  The time range.
-  """
-  timeRange: MetricPresetTimeRangeInput = null
-  """
-  Labels to filter by.
-  """
-  filterLabels: [MetricPresetLabelInput!] = null @goTag(key: "validate", value: "omitnil,dive")
-  """
-  Label names to group by.
-  """
-  groupLabels: [String!] = null
-  """
-  Time window, in the Prometheus duration format.
-  """
-  timeWindow: String = null @goTag(key: "validate", value: "omitnil,max=32")
-}
-
-"""
-Added in 27.01.0. The scope a run reads. Set exactly one field: the id of the session, deployment, user, project, domain, agent or resource group.
-"""
-input MetricPresetScope @oneOf {
-  """
-  UUID of a session. A kernel is a field of the session: filter by ` + "`" + `backendai_kernel_id` + "`" + `.
-  """
-  sessionId: UUID = null @goTag(key: "validate", value: "required_without_all=DeploymentID UserID ProjectID DomainID AgentID ResourceGroupID,excluded_with=DeploymentID UserID ProjectID DomainID AgentID ResourceGroupID")
-  """
-  UUID of a deployment.
-  """
-  deploymentId: UUID = null @goTag(key: "validate", value: "required_without_all=SessionID UserID ProjectID DomainID AgentID ResourceGroupID,excluded_with=SessionID UserID ProjectID DomainID AgentID ResourceGroupID")
-  """
-  UUID of a user.
-  """
-  userId: UUID = null @goTag(key: "validate", value: "required_without_all=SessionID DeploymentID ProjectID DomainID AgentID ResourceGroupID,excluded_with=SessionID DeploymentID ProjectID DomainID AgentID ResourceGroupID")
-  """
-  UUID of a project.
-  """
-  projectId: UUID = null @goTag(key: "validate", value: "required_without_all=SessionID DeploymentID UserID DomainID AgentID ResourceGroupID,excluded_with=SessionID DeploymentID UserID DomainID AgentID ResourceGroupID")
-  """
-  UUID of a domain.
-  """
-  domainId: UUID = null @goTag(key: "validate", value: "required_without_all=SessionID DeploymentID UserID ProjectID AgentID ResourceGroupID,excluded_with=SessionID DeploymentID UserID ProjectID AgentID ResourceGroupID")
-  """
-  UUID of an agent.
-  """
-  agentId: UUID = null @goTag(key: "validate", value: "required_without_all=SessionID DeploymentID UserID ProjectID DomainID ResourceGroupID,excluded_with=SessionID DeploymentID UserID ProjectID DomainID ResourceGroupID")
-  """
-  UUID of a resource group.
-  """
-  resourceGroupId: UUID = null @goTag(key: "validate", value: "required_without_all=SessionID DeploymentID UserID ProjectID DomainID AgentID,excluded_with=SessionID DeploymentID UserID ProjectID DomainID AgentID")
-}
-
 extend type Query {
   """
   Added in 27.01.0. Get a metric preset by its UUID (any signed-in user).
   """
   metricPreset(id: UUID!): MetricPreset
   """
-  Added in 27.01.0. Search metric presets (the global read of metric presets). With no ` + "`" + `limit` + "`" + ` the page has 10 presets. The default order is ` + "`" + `createdAt` + "`" + ` descending.
+  Added in 27.01.0. Search metric presets (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 presets. The default order is ` + "`" + `createdAt` + "`" + ` descending.
   """
   adminMetricPresets(filter: AdminMetricPresetFilter = null, orderBy: [MetricPresetOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): MetricPresetPage!
   """
@@ -47220,62 +46864,50 @@ extend type Query {
   """
   metricPresetCategory(id: UUID!): MetricPresetCategory
   """
-  Added in 27.01.0. Search metric preset categories (the global read of metric presets). With no ` + "`" + `limit` + "`" + ` the page has 10 categories. The default order is ` + "`" + `createdAt` + "`" + ` descending.
+  Added in 27.01.0. Search metric preset categories (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 categories. The default order is ` + "`" + `createdAt` + "`" + ` descending.
   """
   adminMetricPresetCategories(filter: AdminMetricPresetCategoryFilter = null, orderBy: [MetricPresetCategoryOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): MetricPresetCategoryPage!
   """
   Added in 27.01.0. Search metric preset categories (any signed-in user). With no ` + "`" + `limit` + "`" + ` the page has 10 categories. The default order is ` + "`" + `createdAt` + "`" + ` descending.
   """
   publicMetricPresetCategories(filter: MetricPresetCategoryFilter = null, orderBy: [MetricPresetCategoryOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): MetricPresetCategoryPage!
-  """
-  Added in 27.01.0. Run a metric preset for one scope. The server checks the permission, adds the ` + "`" + `backendai_` + "`" + ` label of the scope to every series condition of the PromQL, and runs it. A ` + "`" + `SESSION` + "`" + ` preset needs the read permission of the session or the deployment, the read of session metrics in the user, project or domain scope, or the global read of session metrics for an agent or a resource group. An ` + "`" + `AGENT` + "`" + ` preset needs the read of node metrics in the agent or the resource group scope. Any other combination, and a preset with no ` + "`" + `targetType` + "`" + `, is a bad request. A metric the store does not have is an empty result, and a store that is not set answers an error.
-  """
-  scopedMetricPresetResult(id: UUID!, scope: MetricPresetScope!, input: ExecuteMetricPresetInput = null): MetricPresetResult!
-  """
-  Added in 27.01.0. Run a metric preset over the whole system, with no scope label (a superadmin or a monitor). The result has the series of every user. A preset with no ` + "`" + `targetType` + "`" + ` runs only here, with the ` + "`" + `backendai_session_id` + "`" + ` condition on every series for an ` + "`" + `AGENT` + "`" + ` preset.
-  """
-  adminMetricPresetResult(id: UUID!, input: ExecuteMetricPresetInput = null): MetricPresetResult!
-  """
-  Added in 27.01.0. Run a template that is not stored, over the whole system (the global create permission of metric presets).
-  """
-  adminMetricPresetPreview(input: PreviewMetricPresetInput!): MetricPresetResult!
 }
 
 extend type Mutation {
   """
-  Added in 27.01.0. Create a metric preset (the global create permission of metric presets). The template is checked before it is stored.
+  Added in 27.01.0. Create a metric preset (a superadmin). The query is checked before it is stored.
   """
   adminCreateMetricPreset(input: CreateMetricPresetInput!): MetricPreset!
   """
-  Added in 27.01.0. Update a metric preset. Only the fields sent are changed. A changed template is checked.
+  Added in 27.01.0. Update a metric preset (a superadmin). Only the fields sent are changed. A changed query is checked.
   """
   updateMetricPreset(id: UUID!, input: UpdateMetricPresetInput!): MetricPreset!
   """
-  Added in 27.01.0. Delete a metric preset at once. A preset an auto scaling rule or an idle checker uses answers a conflict.
+  Added in 27.01.0. Delete a metric preset at once (a superadmin). A preset an auto scaling rule or an idle checker uses answers a conflict.
   """
   purgeMetricPreset(id: UUID!): MetricPreset!
   """
-  Added in 27.01.0. Update several metric presets. Each item is answered for separately, and only an item whose template fails the check fails.
+  Added in 27.01.0. Update several metric presets (a superadmin). Each item is answered for separately, and only an item whose query fails the check fails.
   """
   partialBulkUpdateMetricPreset(input: PartialBulkUpdateMetricPresetInput!): PartialBulkMetricPresetPayload!
   """
-  Added in 27.01.0. Delete several metric presets at once. Each item is answered for separately.
+  Added in 27.01.0. Delete several metric presets at once (a superadmin). Each item is answered for separately.
   """
   partialBulkPurgeMetricPreset(input: PartialBulkPurgeMetricPresetInput!): PartialBulkMetricPresetPayload!
   """
-  Added in 27.01.0. Create a metric preset category (the global create permission of metric presets). A name in use answers a conflict.
+  Added in 27.01.0. Create a metric preset category (a superadmin). A name in use answers a conflict.
   """
   adminCreateMetricPresetCategory(input: CreateMetricPresetCategoryInput!): MetricPresetCategory!
   """
-  Added in 27.01.0. Update a metric preset category. Only the fields sent are changed. A name in use answers a conflict.
+  Added in 27.01.0. Update a metric preset category (a superadmin). Only the fields sent are changed. A name in use answers a conflict.
   """
   updateMetricPresetCategory(id: UUID!, input: UpdateMetricPresetCategoryInput!): MetricPresetCategory!
   """
-  Added in 27.01.0. Delete a metric preset category at once. The ` + "`" + `categoryId` + "`" + ` of its presets becomes ` + "`" + `null` + "`" + `.
+  Added in 27.01.0. Delete a metric preset category at once (a superadmin). The ` + "`" + `categoryId` + "`" + ` of its presets becomes ` + "`" + `null` + "`" + `.
   """
   purgeMetricPresetCategory(id: UUID!): MetricPresetCategory!
   """
-  Added in 27.01.0. Delete several metric preset categories at once. Each item is answered for separately.
+  Added in 27.01.0. Delete several metric preset categories at once (a superadmin). Each item is answered for separately.
   """
   partialBulkPurgeMetricPresetCategory(input: PartialBulkPurgeMetricPresetCategoryInput!): PartialBulkMetricPresetCategoryPayload!
 }
@@ -69013,8 +68645,6 @@ func (ec *executionContext) childFields_MetricChartPage(ctx context.Context, fie
 
 func (ec *executionContext) childFields_MetricPreset(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
-	case "id":
-		return ec.fieldContext_MetricPreset_id(ctx, field)
 	case "entityId":
 		return ec.fieldContext_MetricPreset_entityId(ctx, field)
 	case "name":
@@ -69043,16 +68673,12 @@ func (ec *executionContext) childFields_MetricPreset(ctx context.Context, field 
 		return ec.fieldContext_MetricPreset_updatedAt(ctx, field)
 	case "category":
 		return ec.fieldContext_MetricPreset_category(ctx, field)
-	case "entityLabels":
-		return ec.fieldContext_MetricPreset_entityLabels(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type MetricPreset", field.Name)
 }
 
 func (ec *executionContext) childFields_MetricPresetCategory(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
-	case "id":
-		return ec.fieldContext_MetricPresetCategory_id(ctx, field)
 	case "entityId":
 		return ec.fieldContext_MetricPresetCategory_entityId(ctx, field)
 	case "name":
@@ -69065,8 +68691,6 @@ func (ec *executionContext) childFields_MetricPresetCategory(ctx context.Context
 		return ec.fieldContext_MetricPresetCategory_updatedAt(ctx, field)
 	case "presets":
 		return ec.fieldContext_MetricPresetCategory_presets(ctx, field)
-	case "entityLabels":
-		return ec.fieldContext_MetricPresetCategory_entityLabels(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type MetricPresetCategory", field.Name)
 }
@@ -69081,16 +68705,6 @@ func (ec *executionContext) childFields_MetricPresetCategoryPage(ctx context.Con
 	return nil, fmt.Errorf("no field named %q was found under type MetricPresetCategoryPage", field.Name)
 }
 
-func (ec *executionContext) childFields_MetricPresetLabel(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "key":
-		return ec.fieldContext_MetricPresetLabel_key(ctx, field)
-	case "value":
-		return ec.fieldContext_MetricPresetLabel_value(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type MetricPresetLabel", field.Name)
-}
-
 func (ec *executionContext) childFields_MetricPresetPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "items":
@@ -69099,38 +68713,6 @@ func (ec *executionContext) childFields_MetricPresetPage(ctx context.Context, fi
 		return ec.fieldContext_MetricPresetPage_totalCount(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type MetricPresetPage", field.Name)
-}
-
-func (ec *executionContext) childFields_MetricPresetResult(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "status":
-		return ec.fieldContext_MetricPresetResult_status(ctx, field)
-	case "resultType":
-		return ec.fieldContext_MetricPresetResult_resultType(ctx, field)
-	case "result":
-		return ec.fieldContext_MetricPresetResult_result(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type MetricPresetResult", field.Name)
-}
-
-func (ec *executionContext) childFields_MetricPresetSeries(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "metric":
-		return ec.fieldContext_MetricPresetSeries_metric(ctx, field)
-	case "values":
-		return ec.fieldContext_MetricPresetSeries_values(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type MetricPresetSeries", field.Name)
-}
-
-func (ec *executionContext) childFields_MetricPresetValue(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "timestamp":
-		return ec.fieldContext_MetricPresetValue_timestamp(ctx, field)
-	case "value":
-		return ec.fieldContext_MetricPresetValue_value(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type MetricPresetValue", field.Name)
 }
 
 func (ec *executionContext) childFields_ModelCard(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

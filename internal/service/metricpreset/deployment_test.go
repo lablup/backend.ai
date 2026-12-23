@@ -26,7 +26,7 @@ import (
 
 func sessionPreset() metricpreset.MetricPreset {
 	target := metricpreset.TargetSession
-	return metricpreset.MetricPreset{QueryTemplate: `avg(utilization{${{labels}}})`, TargetType: &target}
+	return metricpreset.MetricPreset{QueryTemplate: `avg(utilization)`, TargetType: &target}
 }
 
 func series(values ...string) metric.Result {
@@ -115,7 +115,7 @@ func TestDeploymentMetricsFailsForAStoreFailureAndAPresetItCannotRun(t *testing.
 }
 
 func presetWithoutTarget() metricpreset.MetricPreset {
-	return metricpreset.MetricPreset{QueryTemplate: `avg(utilization{${{labels}}})`}
+	return metricpreset.MetricPreset{QueryTemplate: `avg(utilization)`}
 }
 
 func TestTheReasonOfAFailureHasNoCause(t *testing.T) {

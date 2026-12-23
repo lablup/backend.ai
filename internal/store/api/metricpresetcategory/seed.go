@@ -10,11 +10,9 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/metricpresetcategory"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/common/db"
-	"github.com/lablup/backend.ai/internal/store/common/row"
 )
 
-// Seed makes the category of a seed file with the id of the file and its node in the public
-// scope, and leaves one with that id as it is. A category of the same name under another id is
+// Seed makes the category of a seed file with the id of the file, and leaves one with that id as it is. A category of the same name under another id is
 // a conflict that names both ids. It runs as the worker (pipeline.WriteAsWorker):
 // no acting user, gate decision or audit entry. A second run changes nothing.
 func (s *Store) Seed(ctx context.Context, in metricpresetcategory.SeedInput) (metricpresetcategory.SeedResult, error) {
@@ -46,7 +44,7 @@ func (w seedWrite) Write(ctx context.Context, tx pgx.Tx) (metricpresetcategory.S
 			WithMsg(fmt.Sprintf("the category %q has the id %s, the seed file has the id %s", w.in.Name, ids[0].UUID(), w.in.ID.UUID()))
 	}
 	id := w.in.ID
-	v, err := row.Create(ctx, w.s.graph, tx, createSpec{q: w.s.q, in: w.in.CreateInput, id: &id, public: w.s.public})
+	v, err := createSpec{q: w.s.q, in: w.in.CreateInput, id: &id}.Insert(ctx, tx)
 	if err != nil {
 		return metricpresetcategory.SeedResult{}, err
 	}

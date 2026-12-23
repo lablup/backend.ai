@@ -8,7 +8,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/lablup/backend.ai/internal/api/compat"
 	"github.com/lablup/backend.ai/internal/api/domainapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
@@ -35,17 +34,26 @@ func (fakeCategories) BulkGet(_ context.Context, ids []entity.MetricPresetCatego
 	return out, nil
 }
 
+func (fakeCategories) PublicSearch(context.Context, metricpresetcategory.SearchInput) (query.Result[metricpresetcategory.MetricPresetCategory], error) {
+	out := query.Result[metricpresetcategory.MetricPresetCategory]{Total: 2}
+	for range 2 {
+		id := entity.NewID[entity.MetricPresetCategoryKind](uuid.Must(uuid.NewV7()))
+		out.Items = append(out.Items, metricpresetcategory.MetricPresetCategory{ID: id, Name: id.String()})
+	}
+	return out, nil
+}
+
 // fakePresets counts the lists and answers one preset named after its category.
 type fakePresets struct {
 	metricpresetapi.Ops
 	lists atomic.Int64
 }
 
-func (f *fakePresets) ListByCategory(_ context.Context, in metricpreset.CategoryListInput) (metricpreset.CategoryLists, error) {
+func (f *fakePresets) ListByCategory(_ context.Context, in metricpreset.CategoryListInput) ([]metricpreset.CategoryList, error) {
 	f.lists.Add(1)
-	var out metricpreset.CategoryLists
+	var out []metricpreset.CategoryList
 	for _, id := range in.Categories {
-		out.Successes = append(out.Successes, metricpreset.CategoryList{
+		out = append(out, metricpreset.CategoryList{
 			CategoryID: id,
 			Page:       query.Result[metricpreset.MetricPreset]{Items: []metricpreset.MetricPreset{{Name: id.String()}}, Total: 1},
 		})
@@ -65,13 +73,8 @@ func TestPresetsOfCategoriesAreOneListPerRequest(t *testing.T) {
 	res.Options.NodeWait = 100 * time.Millisecond
 	a := &api{env: env, h: resolver.NewHandler(gen.NewExecutableSchema(gen.Config{Resolvers: res}), validate.New(), res)}
 
-	first, second := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
-	const q = `query($a: ID!, $b: ID!) {
-		a: node(id: $a) { ... on MetricPresetCategory { presets { items { name } } } }
-		b: node(id: $b) { ... on MetricPresetCategory { presets { items { name } } } } }`
-	r := a.admin(t, q, map[string]any{
-		"a": compat.EncodeRelayID("MetricPresetCategory", first), "b": compat.EncodeRelayID("MetricPresetCategory", second),
-	})
+	const q = `{ publicMetricPresetCategories { items { presets { items { name } } } } }`
+	r := a.admin(t, q, nil)
 	wantOK(t, r)
 	if got := presets.lists.Load(); got != 1 {
 		t.Errorf("preset lists = %d, want 1", got)

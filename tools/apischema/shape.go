@@ -99,7 +99,9 @@ func gqlTypeName(t *ast.Type) string {
 // gqlShapes reads the object, input and enum types of a document.
 func gqlShapes(doc *ast.SchemaDocument) map[string]*shapeType {
 	out := map[string]*shapeType{}
-	nodes := map[string]bool{"Node": true}
+	// A reference to a catalog, which has no permission and is not a Node, is the REST id of the
+	// target too.
+	nodes := map[string]bool{"Node": true, "MetricPreset": true, "MetricPresetCategory": true}
 	enums := map[string]bool{}
 	for _, d := range doc.Definitions {
 		if d.Kind == ast.Enum {

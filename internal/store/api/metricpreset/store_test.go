@@ -1,11 +1,10 @@
 package metricpresetstore_test
 
 import (
+	"context"
 	"errors"
 	"math"
 	"testing"
-
-	"github.com/lablup/backend.ai/internal/store/common/graph"
 
 	metricpresetstore "github.com/lablup/backend.ai/internal/store/api/metricpreset"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
@@ -21,7 +20,7 @@ import (
 
 func template() metricpreset.CreateInput {
 	return metricpreset.CreateInput{
-		Name: "cpu", MetricName: "cpu_util", QueryTemplate: "avg(m{${{labels}}}) by (${{group_by}})",
+		Name: "cpu", MetricName: "cpu_util", QueryTemplate: "avg(m)",
 		FilterLabels: []string{"backendai_agent_id"}, GroupLabels: []string{},
 	}
 }
@@ -30,17 +29,6 @@ func (e *env) category(t *testing.T, name string) entity.MetricPresetCategoryID 
 	t.Helper()
 	id := uuid.Must(uuid.NewV7())
 	if _, err := e.pool.Exec(t.Context(), `INSERT INTO metric_preset_categories (id, name) VALUES ($1, $2)`, id, name); err != nil {
-		t.Fatal(err)
-	}
-	tx, err := e.pool.Begin(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	cat := entity.NewID[entity.MetricPresetCategoryKind](id).Runtime()
-	if err := graph.New().ProvisionIn(t.Context(), tx, cat, []entity.RuntimeID{e.public}); err != nil {
-		t.Fatal(err)
-	}
-	if err := tx.Commit(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	return entity.NewID[entity.MetricPresetCategoryKind](id)
@@ -83,6 +71,34 @@ func TestCreateGetUpdatePurge(t *testing.T) {
 	}
 }
 
+// Every signed-in user reads a preset; only a superadmin writes one.
+func TestSignedInReadsAndSuperadminWrites(t *testing.T) {
+	e := newEnv(t)
+	created, err := e.store.Create(e.admin, template())
+	if err != nil {
+		t.Fatal(err)
+	}
+	missing := entity.NewID[entity.MetricPresetKind](uuid.Must(uuid.NewV7()))
+	for _, ctx := range []context.Context{e.user, e.monitor} {
+		if got, err := e.store.Get(ctx, created.ID); err != nil || got.ID != created.ID {
+			t.Fatalf("Get = %+v, %v", got, err)
+		}
+		res, err := e.store.BulkGet(ctx, []entity.MetricPresetID{created.ID, missing})
+		if err != nil || len(res.Successes) != 1 || len(res.Failed) != 1 || !errors.Is(res.Failed[0].Err, errcode.NotFound) {
+			t.Fatalf("BulkGet = %+v, %v", res, err)
+		}
+		if _, err := e.store.Create(ctx, template()); !errors.Is(err, errcode.Forbidden) {
+			t.Fatalf("Create = %v, want Forbidden", err)
+		}
+		if _, err := e.store.Update(ctx, created.ID, metricpreset.UpdateInput{Rank: patch.Set(1)}); !errors.Is(err, errcode.Forbidden) {
+			t.Fatalf("Update = %v, want Forbidden", err)
+		}
+		if _, err := e.store.Purge(ctx, created.ID); !errors.Is(err, errcode.Forbidden) {
+			t.Fatalf("Purge = %v, want Forbidden", err)
+		}
+	}
+}
+
 func TestNameMayRepeat(t *testing.T) {
 	e := newEnv(t)
 	for range 2 {
@@ -95,9 +111,13 @@ func TestNameMayRepeat(t *testing.T) {
 func TestCreateRefusesWhatTheRulesRefuse(t *testing.T) {
 	e := newEnv(t)
 	bad := template()
-	bad.QueryTemplate = "m{{labels}}"
+	bad.QueryTemplate = "m{${{labels}}}"
 	if _, err := e.store.Create(e.admin, bad); !errors.Is(err, errcode.InvalidInput) {
 		t.Fatalf("an old template = %v, want InvalidInput", err)
+	}
+	bad.QueryTemplate = "m{"
+	if _, err := e.store.Create(e.admin, bad); !errors.Is(err, errcode.InvalidInput) {
+		t.Fatalf("a text that is not PromQL = %v, want InvalidInput", err)
 	}
 	missing := entity.NewID[entity.MetricPresetCategoryKind](uuid.Must(uuid.NewV7()))
 	bad = template()
@@ -149,26 +169,26 @@ func TestSearchPublicAndList(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	res, err := e.store.PublicSearch(e.reader, metricpreset.SearchInput{Filter: metricpreset.Filter{Name: stringEq("a")}})
+	res, err := e.store.PublicSearch(e.user, metricpreset.SearchInput{Filter: metricpreset.Filter{Name: stringEq("a")}})
 	if err != nil || len(res.Items) != 1 || res.Items[0].Name != "a" {
 		t.Fatalf("PublicSearch by a reader = %+v, %v", res, err)
 	}
-	byCategory, err := e.store.PublicSearch(e.reader, metricpreset.SearchInput{Filter: metricpreset.Filter{CategoryID: &query.UUIDFilter{Equals: ptr(category.UUID())}}})
+	byCategory, err := e.store.PublicSearch(e.user, metricpreset.SearchInput{Filter: metricpreset.Filter{CategoryID: &query.UUIDFilter{Equals: ptr(category.UUID())}}})
 	if err != nil || len(byCategory.Items) != 3 {
 		t.Fatalf("PublicSearch by category = %+v, %v", byCategory, err)
 	}
-	if _, err := e.store.PublicSearch(e.user, metricpreset.SearchInput{}); !errors.Is(err, errcode.Forbidden) {
-		t.Fatalf("public search by a user without a role = %v, want Forbidden", err)
+	if _, err := e.store.PublicSearch(t.Context(), metricpreset.SearchInput{}); err == nil {
+		t.Fatal("a search with no actor was not refused")
 	}
 	if _, err := e.store.GlobalSearch(e.user, metricpreset.SearchInput{}); !errors.Is(err, errcode.Forbidden) {
 		t.Fatalf("global search by a user = %v, want Forbidden", err)
 	}
-	lists, err := e.store.ListByCategory(e.reader, metricpreset.CategoryListInput{Categories: []entity.MetricPresetCategoryID{category, other}})
-	if err != nil || len(lists.Successes) != 2 {
+	lists, err := e.store.ListByCategory(e.user, metricpreset.CategoryListInput{Categories: []entity.MetricPresetCategoryID{category, other}})
+	if err != nil || len(lists) != 2 {
 		t.Fatalf("ListByCategory = %+v, %v", lists, err)
 	}
 	var names []string
-	for _, l := range lists.Successes {
+	for _, l := range lists {
 		if l.CategoryID == category {
 			for _, p := range l.Page.Items {
 				names = append(names, p.Name)
@@ -196,7 +216,7 @@ func TestBulk(t *testing.T) {
 	}
 	res, err := e.store.PartialBulkUpdate(e.admin, []metricpreset.UpdateItem{
 		{ID: ids[0], Input: metricpreset.UpdateInput{Rank: patch.Set(7)}},
-		{ID: ids[1], Input: metricpreset.UpdateInput{QueryTemplate: patch.Set("m{{labels}}")}},
+		{ID: ids[1], Input: metricpreset.UpdateInput{QueryTemplate: patch.Set("m{${{labels}}}")}},
 	})
 	if err != nil || len(res.Successes) != 1 || len(res.Failed) != 1 || res.Successes[0].Rank != 7 {
 		t.Fatalf("PartialBulkUpdate = %+v, %v", res, err)

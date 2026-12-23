@@ -7,10 +7,6 @@ import (
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/metric"
-
-	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/errcode"
-	"github.com/lablup/backend.ai/internal/domain/metricpreset"
 )
 
 // Call is one call the Fake got.
@@ -52,54 +48,4 @@ func (f *Fake) Calls() []Call {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]Call(nil), f.calls...)
-}
-
-// Store is a service Store that answers the presets it holds and keeps what it was asked to
-// decide. Refuse is the error of every decision when it is set.
-type Store struct {
-	Presets map[entity.MetricPresetID]metricpreset.MetricPreset
-	Refuse  error
-
-	mu         sync.Mutex
-	authorized []metricpreset.Access
-	previews   int
-}
-
-// Preset answers the preset, or NotFound.
-func (s *Store) Preset(_ context.Context, id entity.MetricPresetID) (metricpreset.MetricPreset, error) {
-	p, ok := s.Presets[id]
-	if !ok {
-		return metricpreset.MetricPreset{}, errcode.NewEntity(metricpreset.Type(), errcode.Read, errcode.NotFound)
-	}
-	return p, nil
-}
-
-// Authorize keeps the access and answers Refuse.
-func (s *Store) Authorize(_ context.Context, _ metricpreset.MetricPreset, a metricpreset.Access) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.authorized = append(s.authorized, a)
-	return s.Refuse
-}
-
-// AuthorizePreview counts the decision and answers Refuse.
-func (s *Store) AuthorizePreview(context.Context) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.previews++
-	return s.Refuse
-}
-
-// Authorized returns the accesses Authorize decided, in order.
-func (s *Store) Authorized() []metricpreset.Access {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return append([]metricpreset.Access(nil), s.authorized...)
-}
-
-// Previews returns how many times AuthorizePreview ran.
-func (s *Store) Previews() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.previews
 }

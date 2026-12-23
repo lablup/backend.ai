@@ -281,32 +281,6 @@ func (q *Queries) ListExistingMetricPresetCategoryIDs(ctx context.Context, db DB
 	return items, nil
 }
 
-const listPresetsOfCategories = `-- name: ListPresetsOfCategories :many
-SELECT id
-FROM metric_presets
-WHERE category_id = ANY($1::uuid[])
-`
-
-func (q *Queries) ListPresetsOfCategories(ctx context.Context, db DBTX, categoryIds []uuid.UUID) ([]entity.MetricPresetID, error) {
-	rows, err := db.Query(ctx, listPresetsOfCategories, categoryIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []entity.MetricPresetID{}
-	for rows.Next() {
-		var id entity.MetricPresetID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const lockMetricPreset = `-- name: LockMetricPreset :one
 SELECT id, name, description, rank, category_id, target_type, metric_name, query_template, time_window,
     filter_labels, group_labels, created_at, updated_at

@@ -120,7 +120,6 @@ func (e *entityResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option,
 	e.loginSessionResolvers.addNodeLoaders(r, opts, nodes)
 	e.managerResolvers.addNodeLoaders(r, opts, nodes)
 	e.metricChartResolvers.addNodeLoaders(r, opts, nodes)
-	e.metricPresetResolvers.addNodeLoaders(r, opts, nodes)
 	e.modelCardResolvers.addNodeLoaders(r, opts, nodes)
 	e.networkResolvers.addNodeLoaders(r, opts, nodes)
 	e.notificationChannelResolvers.addNodeLoaders(r, opts, nodes)

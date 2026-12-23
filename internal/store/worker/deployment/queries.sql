@@ -444,7 +444,7 @@ WHERE r.deployment_id = ANY(@deployment_ids::uuid[])
 ORDER BY r.deployment_id, r.created_at, r.id;
 
 -- name: AutoScaleMetricPresets :many
-SELECT id, target_type, metric_name, query_template, time_window, filter_labels, group_labels
+SELECT id, target_type, metric_name, query_template, filter_labels, group_labels
 FROM metric_presets
 WHERE id = ANY(@ids::uuid[]);
 

@@ -24,17 +24,7 @@ type CategoryList struct {
 	Page       query.Result[MetricPreset]
 }
 
-// ListByCategoryOperation is the list of the metric presets under several categories. The
-// permission is asked of each category and of each preset.
-func ListByCategoryOperation() rbac.BulkOp {
-	return rbac.BulkOp{Operation: rbac.Operation{
-		EntityType:    entity.MetricPresetCategoryKind{}.Type(),
-		Permission:    rbac.PermissionRead,
-		ActionName:    "list_metric_presets_of_categories",
-		CodeOperation: errcode.Search,
-	}}
+// ListByCategoryOperation is the list of the metric presets under several categories.
+func ListByCategoryOperation() rbac.Operation {
+	return operation(rbac.PermissionRead, "list_metric_presets_of_categories", errcode.Search)
 }
-
-// CategoryLists is the answer of the list of the presets under several categories: one page
-// for each category the acting user may read, and the categories it may not in Failed.
-type CategoryLists = query.Partial[entity.MetricPresetCategoryID, CategoryList]

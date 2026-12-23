@@ -10,8 +10,8 @@ import (
 
 // The `admin` prefix marks the form without a scope of an operation that takes a scope
 // (BEP-1086 operations): a search over every row, the create of an entity no scope owns,
-// an aggregate, the form of an operation that has a scoped or a plain sibling (`adminMetricPresetResult`
-// beside `scopedMetricPresetResult`), the run of a value that is not stored (`Preview`), and
+// an aggregate, the form of an operation that has a scoped or a plain sibling (`adminUserUsageBuckets`
+// beside `scopedUserUsageBuckets`), the run of a value that is not stored (`Preview`), and
 // the enable or disable of a global state by name. An operation that names its target by
 // `id`, `ids` or `items` (get, update, delete, restore, purge and their bulk forms) differs
 // from the scoped one only by who may call it, so it is one operation and the gate checks

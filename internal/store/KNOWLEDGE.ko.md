@@ -104,10 +104,11 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 - entity extension 의 enable, disable 은 `rbac.SuperadminRequirement` 를 쓰는 `pipeline.Write` 이다: `entity_extension` 은 권한 type 이 아니라 어떤 role 도 비트를 갖지 못한다. 꺼진 것까지 보는 목록은 monitor 도 통과하는 global 동작이다(`internal/domain/entityext/operations.go`).
 - migration `0079_admin_role_deprecation.sql` 은 admin 사용자를 `user` 로 변경하고 그 domain 의 preset `domain_admin` role 을 부여하며, ready 상태 admin 사용자의 domain 에 그 role 이 없으면 preset 으로 만들고, preset 이나 domain 의 graph node 가 없거나 role 이 삭제된 경우 중단하며 삭제된 role 은 되살리지 않는다(중단 메시지가 통과 방법을 알려 준다: role 복구, 해당 사용자를 `user` 로 변경, graph node 추가, preset 시드. `migrations/AGENTS.md`).
 - main 의 container registry row 는 v2 의 namespace row 이고 id 를 유지한다. 서버와 credential 은 새 id 의 새 row 이고 권한 graph node 는 migration(`container_registry_split.sql`)이 만든다. object storage 의 키와 Hugging Face, Reservoir registry 의 token 과 키도 `credentials` row 이다(`artifact_credentials.sql`). credential settings 의 8192 byte 를 넘는 로그인이나 키는 값 없이 registry 나 storage 이름만 적고 migration 을 멈춘다. password 와 AWS 키가 모두 있는 ecr row 는 basic 과 aws_key credential 을 받고, main 에 없는 `type` 은 migration 을 멈춘다. PURGING, PURGE_ERROR 인 image 는 state purging, desired state purged 가 된다.
-- 빈 DB 에는 migration 이 넣은 node(`global` 엔티티, 기본 `scheduling_profile`, `metric_preset` 의 preset, `resource_slot_type` row)가 있다. `row` 와 `graph` 테스트는 `virtual_entities` row 를 먼저 모두 삭제하고 자기가 쓴 것만 센다. store 테스트는 type 을 지정해 세거나 제외한다(`store/api/domain/transaction_test.go`). 마이그레이션 테스트는 `graph` 로 edge 를 읽는다.
+- 빈 DB 에는 migration 이 넣은 node(`global` 엔티티, 기본 `scheduling_profile`, `resource_slot_type` row)가 있다. `row` 와 `graph` 테스트는 `virtual_entities` row 를 먼저 모두 삭제하고 자기가 쓴 것만 센다. store 테스트는 type 을 지정해 세거나 제외한다(`store/api/domain/transaction_test.go`). 마이그레이션 테스트는 `graph` 로 edge 를 읽는다.
+- `metric_preset_catalog` migration 테스트는 0086 이전 시드(`internal/service/metricpreset/testdata/before_0086`)의 template 이 지금 시드와 같아지는지, PromQL 이 아니거나 뜻이 달라질 수 있는 template 이 `NOTICE` 로 남고 다른 entity 의 권한 row 가 남는지 본다. 이름 없는 selector 는 빈 문자열에 맞지 않는 matcher 가 하나도 없을 때만 알리고, 읽지 못하는 문법은 알리는 쪽이다. `by` 절 밖의 `${{group_by}}`(`without`, `on`, `ignoring`, `group_left`)는 목록이 비게 되므로 알린다. service 테스트는 같은 파일로 저장소에 가는 쿼리의 뜻을 비교한다.
 - entity id 를 담은 column 은 `schema/tables.go` 에서 `sqlc.yaml` 의 override 에 따라 Go 타입 `entity.<Name>ID` 를 가진다. NULL 을 받는 column 은 그 포인터를 쓴다(`artifact_revisions.import_credential_id`).
 - `sqlc.yaml` 의 column override 는 최상위 `overrides.go.overrides` 에 있습니다. 공유 설정에 두면 항목마다 전체 목록을 다시 펼쳐 sqlc 의 YAML alias 한도를 넘습니다.
-- 검색의 기본 순서는 `created_at DESC` 입니다. 사람이 `rank` 칼럼으로 순서를 정하는 엔티티(metric chart, deployment revision preset, runtime variant preset)는 정한 순서가 목적이므로 `rank ASC` 가 기본입니다.
+- 검색의 기본 순서는 `created_at DESC` 입니다. 사람이 `rank` 칼럼으로 순서를 정하는 엔티티(metric chart, deployment revision preset, runtime variant preset)와 category 아래의 metric preset 목록은 정한 순서가 목적이므로 `rank ASC` 가 기본입니다.
 - 모델을 지정하지 않은 배포의 revision 은 `deployment_revisions.runtime_variant_id` 가 NULL 이다.
 - artifact revision import 가 지정한 credential(`import_credential_id`)의 READ 는 요청 시점에만 검사한다. 이후 사용자가 READ 를 잃어도 import 는 그 credential 로 pull 한다. 외래 키(ON DELETE RESTRICT)와 credential purge 가 revision 이 지정하는 동안 credential 을 남긴다.
 - 모델 하나의 import(`importArtifactModel`)는 모델 하나를 지정한 scan row 에 credential(`artifact_registry_scans.credential_id`), import 표시, 대상 vfolder 를 담는다. 게이트는 registry READ, credential READ, vfolder 를 주면 그 UPDATE 이고 artifact 권한은 묻지 않는다(artifact 는 worker 가 만든다). worker 의 `finish_scan` 이 같은 트랜잭션에서 revision 이 scanned 이고 요청이 없으면 `desired_state=available` 과 `import_credential_id` 를 쓰고 scan 에 `artifact_revision_id` 를 남긴다. revision 고르기는 `artifactregistry.PickModelRevision`, import 가능 판단은 `artifactrevision.CheckImportAfterScan`, 파일 위치는 `artifactrevision.PlaceImport` 이고 API 의 import 도 `PlaceImport` 를 쓴다. available, 진행 중, 승인 대기, 요청 있음인 revision 은 그대로 두고 scan 은 succeeded 이다. report 에 가져올 revision 이 하나가 아니거나 artifact 가 soft delete 이거나 기본 storage 가 없거나, 요청한 vfolder 가 사라졌으면(`target_vfolder_requested` 가 true 이고 `target_vfolder_id` 가 NULL) scan 이 failed 이다. scan 이 끝나면 `credential_id` 를 비워 credential purge 가 기다리지 않는다. import 는 (registry, model)마다 진행 중 하나이다(model id 는 대소문자를 가리지 않는다. `uq_artifact_registry_scans_active_import`). 같은 model 의 두 번째 요청은 Conflict 이고 code 가 `artifact-registry-scan_create_conflict` 라서 다른 Conflict(`artifact-registry_update_conflict`)와 구분된다. 다른 model, 다른 사용자, registry 전체 scan 은 서로 차단하지 않는다. 전체 scan 은 import 가 아닌 scan 이 하나만 진행 중이다. report 적용은 artifact 와 revision 을 (registry, name), (artifact, version) 으로 upsert 하고(없으면 넣고 있으면 readme, 원본 시각만 고침, 마지막에 쓴 쪽이 이김) import 는 revision 을 `FOR UPDATE` 로 잠그므로 동시에 돌아도 서로의 행을 지우거나 덮어 깨지 않는다. 사용자가 자기 범위 credential 을 만들 수 있도록 `user_owner` 에 `credential` 의 다섯 연산이 있다. `manager seed apply` 를 다시 돌리면 기존 role 에 전파되므로 migration 은 필요 없다.
@@ -169,6 +170,7 @@ func ReadScopeEach[I ID, T any](ctx context.Context, env Env, r ScopeEachReader[
 func ReadUnder[E any](ctx context.Context, env Env, u Under, r UnderReader[query.Result[E]]) (query.Result[E], error)
 func ReadReadable[T any](ctx context.Context, env Env, op rbac.BulkOp, r ReadableReader[T]) (T, error)
 func ReadPublic[T any](ctx context.Context, env Env, r PublicReader[T]) (T, error)
+func ReadSignedIn[T any](ctx context.Context, env Env, r SignedInReader[T]) (T, error)
 
 type Writer[T any] interface {
 	Requirement() rbac.Requirement
@@ -194,6 +196,7 @@ type Writer[T any] interface {
 | `ReadReadable` 의 `rbac.BulkOp` | 부모 scope 가 없는 최상위 검색에서 호출자가 READ 를 가진 entity. superadmin 과 monitor 는 `Gate.Unrestricted` 로 전체를 읽고, 그 밖의 호출자는 `Candidates` 중 `Gate.Bulk` 가 허용한 id 만 읽는다. 읽을 수 있는 entity 가 없으면 거부가 아니라 빈 결과이다. `Candidates` 는 크기가 제한된 집합이어야 한다(gate 가 모두 판정한다). 큰 table 은 id 를 page 로 나눠 읽고 검색의 필터로 좁힌다 |
 
 - `Referencer.References()` 는 주 요구 다음에 판정할 요구를 추가한다(세션이 참조하는 image 의 READ, 입력이 정한 field 의 superadmin). 하나라도 거부되면 호출이 거부된다. 로그인 전 읽기는 `pipeline.ReadPublic`(actor 도 gate 도 없이 public scope 만 읽음)이고, row 는 public singleton 을 scope 로 고정한 `PublicSearch` 로 읽는다. 그 경로는 method 와 `/api` 를 붙인 전체 경로로 `middleware.Open("POST /api/...").Except(Authenticate)` 에 두며, 인코딩된 경로는 인증한다. field 소유자 거부는 감사에 거부로 남고, any-of 쓰기는 통과한 선택지의 모양으로 남는다. 사용법은 `store/api/pipeline/AGENTS.md`.
+- 누구에게나 공개하는 목록(metric preset 등)의 읽기는 `pipeline.ReadSignedIn`, `ReadSignedInBulk` 입니다. actor 가 있으면 통과하고 권한 그래프와 audit entry 가 없습니다. 표준 동작(get, bulk get, 검색)은 `standard.SignedInGet`, `SignedInBulkGet`, `SignedInSearch` 를 거칩니다. 소유자, scope, 권한 타입이 없는 목록에만 씁니다.
 - `rbac.Permission` 은 권한 비트입니다. `Requirement` 는 동작(비트를 담은 `Operation`)과 그 비트가 필요한 대상을 함께 담습니다.
 
 ## 소유된 deployment 는 model deployment 로 판단한다
@@ -250,7 +253,7 @@ type ScopedOffsetSearcher[S query.Scope, In query.OffsetInput, T any] interface 
 
 | 패키지 | interface | 호출하는 쪽 |
 |---|---|---|
-| `store/api/standard` | `Rows`(id 로 읽기), `Lifetime`(soft delete, restore, purge 요청), `Edit`(update), `Searchable`(search spec, 입력 → 조건) | standard 의 공통 동작 |
+| `store/api/standard` | `Rows`(id 로 읽기), `Lifetime`(soft delete, restore, purge 요청), `Edit`(update), `Searchable`(search spec, 입력 → 조건), `PublicSearchable`(누구에게나 공개하는 목록의 검색) | standard 의 공통 동작 |
 | `store/api/search` | `Scanner`(행 → 값), `ParentKey`(partition 검색 행의 부모) | `Searcher`, `Partitioned` |
 | `store/common/row` | `EntityCreator`, `EntityWithRolesCreator`, `FieldCreator`, `DanglingFieldCreator`, `RelationCreator`, `RelationPurger`, `Purger`, `Guard`, `Precondition`, `Conflict` | entity store (api, Create), worker store |
 
@@ -337,7 +340,7 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - `auth_providers` 의 `settings` column 은 `sqlc.yaml` 의 override 로 `entityext.Settings` 이며, notification channel 과 같고 `store/common/schema/tables.go` 는 이를 따라 생성한다.
 - `db.TranslateErrorMsg` 는 write 의 foreign key 위반에 constraint 별 메시지를 붙이는 `db.TranslateError` 이다. create 와 update 가 어느 id 가 없는 row 를 참조하는지 알려 준다(로그인 방식 인스턴스는 project, domain, resource policy 에 사용한다). `errors_test.go` 가 직접 만든 `pgconn.PgError` 로 데이터베이스 없이 시험한다.
 - login store(`store/api/login`)는 gate 를 사용하지 않고, credential, challenge, 세션 cookie 가 요청을 증명한다. challenge 는 text 의 hash 와 login-start cookie 의 hash 를 함께 찾고, 사용하면 삭제하므로 다른 cookie 로는 그대로 남는다. 실패 한도를 넘은 login key 의 답은 `errcode.TooManyRequests`(429)이다.
-- `errcode.Unavailable`(503)은 설치에 설정되지 않은 기능(metric store 주소 없이 metric preset 실행)이고, `errcode.BadGateway`(502)는 외부 service 가 응답하지 않거나 실패한 경우이다.
+- `errcode.Unavailable`(503)은 설치에 설정되지 않은 기능(metric data source 없이 지표 조회)이고, `errcode.BadGateway`(502)는 외부 service 가 응답하지 않거나 실패한 경우이다.
 - `db.TranslateErrorMsgs` 는 not-null 위반에 column 의 message(`Messages.NotNull`, table 과 column 이름이 key)를 붙인다. 없는 기본값 행에서 값을 얻는 생성이 빠진 값을 이름으로 알린다.
 - `db.TranslateError` 는 CHECK 이름의 접미사로 메시지를 붙인다: `_settings_object`, `_settings_size`, 그리고 `config` column(`data_sources.config`)의 `_config_object`, `_config_size`.
 - `metric_charts.target_id` 에는 외래 키가 없다. 대상 entity 를 purge 해도 차트는 남는다. 사용자당 상한은 생성 transaction 이 `users` row 를 `FOR NO KEY UPDATE` 로 잠근 후 세어 동시 생성도 넘지 않는다. 차트의 모든 쓰기는 user purge(`users`, 그다음 cascade)와 같이 `users` row 를 먼저 잠그고(생성 외에는 `FOR SHARE`) 차트 row 를 잠근다.

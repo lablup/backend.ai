@@ -149,12 +149,12 @@ func TestSeedRefusesWhatCreateRefuses(t *testing.T) {
 }
 
 // A preset of the public scope type, made by Create or by Seed, has one role in the public
-// singleton with its permissions, and a user the public roles are granted to reads the metric
+// singleton with its permissions, and a user the public roles are granted to reads the resource
 // presets of the public scope.
 func TestPublicPresetMakesTheRoleOfThePublicScope(t *testing.T) {
 	e := newEnv(t)
 	public := e.gate.PublicID()
-	read := []rolepreset.PermissionItem{{EntityType: "metric_preset", Bit: rbac.PermissionRead}, {EntityType: "metric_preset_category", Bit: rbac.PermissionRead}}
+	read := []rolepreset.PermissionItem{{EntityType: "resource_preset", Bit: rbac.PermissionRead}, {EntityType: "resource_slot_type", Bit: rbac.PermissionRead}}
 	created, err := e.presets.Create(e.admin, rolepreset.CreateInput{Name: "public-created-" + suffix(), ScopeType: rolepreset.PublicScopeType, AutoAssign: true, Permissions: read})
 	if err != nil {
 		t.Fatal(err)
@@ -188,9 +188,9 @@ func TestPublicPresetMakesTheRoleOfThePublicScope(t *testing.T) {
 	if err := pipeline.NewRoster(graph.New()).GrantScopeRoles(t.Context(), tx, public, u); err != nil {
 		t.Fatal(err)
 	}
-	op := rbac.ScopeOp{Operation: rbac.Operation{EntityType: entity.MetricPresetKind{}.Type(), Permission: rbac.PermissionRead, ActionName: "test_read_metric_presets", CodeOperation: errcode.Read}}
+	op := rbac.ScopeOp{Operation: rbac.Operation{EntityType: entity.ResourcePresetKind{}.Type(), Permission: rbac.PermissionRead, ActionName: "test_read_resource_presets", CodeOperation: errcode.Read}}
 	if err := e.gate.Scope(userCtx(u), tx, op, []entity.RuntimeID{public}); err != nil {
-		t.Fatalf("READ of the metric presets in the public scope: %v", err)
+		t.Fatalf("READ of the resource presets in the public scope: %v", err)
 	}
 }
 
@@ -206,7 +206,7 @@ func TestSeedFindsThePublicPresetInTheShapeOfMain(t *testing.T) {
 		t.Fatal(err)
 	}
 	in := rolepreset.CreateInput{Name: name, ScopeType: rolepreset.PublicScopeType, AutoAssign: true,
-		Permissions: []rolepreset.PermissionItem{{EntityType: "metric_preset", Bit: rbac.PermissionRead}}}
+		Permissions: []rolepreset.PermissionItem{{EntityType: "resource_preset", Bit: rbac.PermissionRead}}}
 	for range 2 {
 		res, err := e.presets.Seed(t.Context(), in)
 		if err != nil {

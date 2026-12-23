@@ -18,54 +18,14 @@ import (
 
 type MetricPresetResolver interface {
 	Category(ctx context.Context, obj *MetricPreset) (*MetricPresetCategory, error)
-	EntityLabels(ctx context.Context, obj *MetricPreset, filter *EntityLabelFilter, orderBy []*EntityLabelOrderBy, limit *int, offset *int) (*EntityLabelPage, error)
 }
 type MetricPresetCategoryResolver interface {
 	Presets(ctx context.Context, obj *MetricPresetCategory, filter *MetricPresetFilter, orderBy []*MetricPresetOrderBy, limit *int, offset *int) (*MetricPresetPage, error)
-	EntityLabels(ctx context.Context, obj *MetricPresetCategory, filter *EntityLabelFilter, orderBy []*EntityLabelOrderBy, limit *int, offset *int) (*EntityLabelPage, error)
 }
 
 // endregion ************************** generated!.gotpl **************************
 
 // region    ***************************** args.gotpl *****************************
-
-func (ec *executionContext) field_MetricPresetCategory_entityLabels_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
-	var err error
-	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "filter",
-		func(ctx context.Context, v any) (*EntityLabelFilter, error) {
-			return ec.unmarshalOEntityLabelFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐEntityLabelFilter(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["filter"] = arg0
-	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "orderBy",
-		func(ctx context.Context, v any) ([]*EntityLabelOrderBy, error) {
-			return ec.unmarshalOEntityLabelOrderBy2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐEntityLabelOrderByᚄ(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["orderBy"] = arg1
-	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "limit",
-		func(ctx context.Context, v any) (*int, error) {
-			return ec.unmarshalOInt2ᚖint(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["limit"] = arg2
-	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "offset",
-		func(ctx context.Context, v any) (*int, error) {
-			return ec.unmarshalOInt2ᚖint(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["offset"] = arg3
-	return args, nil
-}
 
 func (ec *executionContext) field_MetricPresetCategory_presets_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
@@ -105,70 +65,9 @@ func (ec *executionContext) field_MetricPresetCategory_presets_args(ctx context.
 	return args, nil
 }
 
-func (ec *executionContext) field_MetricPreset_entityLabels_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
-	var err error
-	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "filter",
-		func(ctx context.Context, v any) (*EntityLabelFilter, error) {
-			return ec.unmarshalOEntityLabelFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐEntityLabelFilter(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["filter"] = arg0
-	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "orderBy",
-		func(ctx context.Context, v any) ([]*EntityLabelOrderBy, error) {
-			return ec.unmarshalOEntityLabelOrderBy2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐEntityLabelOrderByᚄ(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["orderBy"] = arg1
-	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "limit",
-		func(ctx context.Context, v any) (*int, error) {
-			return ec.unmarshalOInt2ᚖint(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["limit"] = arg2
-	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "offset",
-		func(ctx context.Context, v any) (*int, error) {
-			return ec.unmarshalOInt2ᚖint(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["offset"] = arg3
-	return args, nil
-}
-
 // endregion ***************************** args.gotpl *****************************
 
 // region    **************************** field.gotpl *****************************
-
-func (ec *executionContext) _MetricPreset_id(ctx context.Context, field graphql.CollectedField, obj *MetricPreset) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_MetricPreset_id(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.ID, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNID2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_MetricPreset_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("MetricPreset", field, false, false, "ID")
-}
 
 func (ec *executionContext) _MetricPreset_entityId(ctx context.Context, field graphql.CollectedField, obj *MetricPreset) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
@@ -501,73 +400,6 @@ func (ec *executionContext) fieldContext_MetricPreset_category(_ context.Context
 	return fc, nil
 }
 
-func (ec *executionContext) _MetricPreset_entityLabels(ctx context.Context, field graphql.CollectedField, obj *MetricPreset) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_MetricPreset_entityLabels(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.MetricPreset().EntityLabels(ctx, obj, fc.Args["filter"].(*EntityLabelFilter), fc.Args["orderBy"].([]*EntityLabelOrderBy), fc.Args["limit"].(*int), fc.Args["offset"].(*int))
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *EntityLabelPage) graphql.Marshaler {
-			return ec.marshalNEntityLabelPage2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐEntityLabelPage(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_MetricPreset_entityLabels(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "MetricPreset",
-		Field:      field,
-		IsMethod:   true,
-		IsResolver: true,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_EntityLabelPage(ctx, field)
-		},
-	}
-	defer func() {
-		if r := recover(); r != nil {
-			err = ec.Recover(ctx, r)
-			ec.Error(ctx, err)
-		}
-	}()
-	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_MetricPreset_entityLabels_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
-		ec.Error(ctx, err)
-		return fc, err
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _MetricPresetCategory_id(ctx context.Context, field graphql.CollectedField, obj *MetricPresetCategory) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_MetricPresetCategory_id(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.ID, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNID2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_MetricPresetCategory_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("MetricPresetCategory", field, false, false, "ID")
-}
-
 func (ec *executionContext) _MetricPresetCategory_entityId(ctx context.Context, field graphql.CollectedField, obj *MetricPresetCategory) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -727,50 +559,6 @@ func (ec *executionContext) fieldContext_MetricPresetCategory_presets(ctx contex
 	return fc, nil
 }
 
-func (ec *executionContext) _MetricPresetCategory_entityLabels(ctx context.Context, field graphql.CollectedField, obj *MetricPresetCategory) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_MetricPresetCategory_entityLabels(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.MetricPresetCategory().EntityLabels(ctx, obj, fc.Args["filter"].(*EntityLabelFilter), fc.Args["orderBy"].([]*EntityLabelOrderBy), fc.Args["limit"].(*int), fc.Args["offset"].(*int))
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *EntityLabelPage) graphql.Marshaler {
-			return ec.marshalNEntityLabelPage2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐEntityLabelPage(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_MetricPresetCategory_entityLabels(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "MetricPresetCategory",
-		Field:      field,
-		IsMethod:   true,
-		IsResolver: true,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_EntityLabelPage(ctx, field)
-		},
-	}
-	defer func() {
-		if r := recover(); r != nil {
-			err = ec.Recover(ctx, r)
-			ec.Error(ctx, err)
-		}
-	}()
-	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_MetricPresetCategory_entityLabels_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
-		ec.Error(ctx, err)
-		return fc, err
-	}
-	return fc, nil
-}
-
 func (ec *executionContext) _MetricPresetCategoryPage_items(ctx context.Context, field graphql.CollectedField, obj *MetricPresetCategoryPage) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -826,52 +614,6 @@ func (ec *executionContext) fieldContext_MetricPresetCategoryPage_totalCount(_ c
 	return graphql.NewScalarFieldContext("MetricPresetCategoryPage", field, false, false, "Int")
 }
 
-func (ec *executionContext) _MetricPresetLabel_key(ctx context.Context, field graphql.CollectedField, obj *MetricPresetLabel) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_MetricPresetLabel_key(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Key, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_MetricPresetLabel_key(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("MetricPresetLabel", field, false, false, "String")
-}
-
-func (ec *executionContext) _MetricPresetLabel_value(ctx context.Context, field graphql.CollectedField, obj *MetricPresetLabel) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_MetricPresetLabel_value(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Value, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_MetricPresetLabel_value(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("MetricPresetLabel", field, false, false, "String")
-}
-
 func (ec *executionContext) _MetricPresetPage_items(ctx context.Context, field graphql.CollectedField, obj *MetricPresetPage) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -925,194 +667,6 @@ func (ec *executionContext) _MetricPresetPage_totalCount(ctx context.Context, fi
 }
 func (ec *executionContext) fieldContext_MetricPresetPage_totalCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("MetricPresetPage", field, false, false, "Int")
-}
-
-func (ec *executionContext) _MetricPresetResult_status(ctx context.Context, field graphql.CollectedField, obj *MetricPresetResult) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_MetricPresetResult_status(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Status, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_MetricPresetResult_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("MetricPresetResult", field, false, false, "String")
-}
-
-func (ec *executionContext) _MetricPresetResult_resultType(ctx context.Context, field graphql.CollectedField, obj *MetricPresetResult) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_MetricPresetResult_resultType(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.ResultType, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_MetricPresetResult_resultType(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("MetricPresetResult", field, false, false, "String")
-}
-
-func (ec *executionContext) _MetricPresetResult_result(ctx context.Context, field graphql.CollectedField, obj *MetricPresetResult) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_MetricPresetResult_result(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Result, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v []*MetricPresetSeries) graphql.Marshaler {
-			return ec.marshalNMetricPresetSeries2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐMetricPresetSeriesᚄ(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_MetricPresetResult_result(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "MetricPresetResult",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_MetricPresetSeries(ctx, field)
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _MetricPresetSeries_metric(ctx context.Context, field graphql.CollectedField, obj *MetricPresetSeries) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_MetricPresetSeries_metric(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Metric, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v []*MetricPresetLabel) graphql.Marshaler {
-			return ec.marshalNMetricPresetLabel2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐMetricPresetLabelᚄ(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_MetricPresetSeries_metric(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "MetricPresetSeries",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_MetricPresetLabel(ctx, field)
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _MetricPresetSeries_values(ctx context.Context, field graphql.CollectedField, obj *MetricPresetSeries) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_MetricPresetSeries_values(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Values, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v []*MetricPresetValue) graphql.Marshaler {
-			return ec.marshalNMetricPresetValue2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐMetricPresetValueᚄ(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_MetricPresetSeries_values(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "MetricPresetSeries",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_MetricPresetValue(ctx, field)
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _MetricPresetValue_timestamp(ctx context.Context, field graphql.CollectedField, obj *MetricPresetValue) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_MetricPresetValue_timestamp(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Timestamp, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
-			return ec.marshalNFloat2float64(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_MetricPresetValue_timestamp(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("MetricPresetValue", field, false, false, "Float")
-}
-
-func (ec *executionContext) _MetricPresetValue_value(ctx context.Context, field graphql.CollectedField, obj *MetricPresetValue) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_MetricPresetValue_value(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Value, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_MetricPresetValue_value(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("MetricPresetValue", field, false, false, "String")
 }
 
 func (ec *executionContext) _PartialBulkMetricPresetCategoryPayload_successes(ctx context.Context, field graphql.CollectedField, obj *PartialBulkMetricPresetCategoryPayload) (ret graphql.Marshaler) {
@@ -1258,7 +812,7 @@ func (ec *executionContext) unmarshalInputAdminMetricPresetCategoryFilter(ctx co
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"entityId", "name", "createdAt", "updatedAt", "presets", "labels", "AND", "OR", "NOT"}
+	fieldsInOrder := [...]string{"entityId", "name", "createdAt", "updatedAt", "presets", "AND", "OR", "NOT"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -1300,13 +854,6 @@ func (ec *executionContext) unmarshalInputAdminMetricPresetCategoryFilter(ctx co
 				return it, err
 			}
 			it.Presets = data
-		case "labels":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("labels"))
-			data, err := ec.unmarshalOEntityLabelRelationFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐEntityLabelRelationFilter(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.Labels = data
 		case "AND":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("AND"))
 			data, err := ec.unmarshalOAdminMetricPresetCategoryFilter2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐAdminMetricPresetCategoryFilterᚄ(ctx, v)
@@ -1356,7 +903,7 @@ func (ec *executionContext) unmarshalInputAdminMetricPresetFilter(ctx context.Co
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"entityId", "name", "metricName", "categoryId", "createdAt", "updatedAt", "category", "labels", "AND", "OR", "NOT"}
+	fieldsInOrder := [...]string{"entityId", "name", "metricName", "categoryId", "createdAt", "updatedAt", "category", "AND", "OR", "NOT"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -1412,13 +959,6 @@ func (ec *executionContext) unmarshalInputAdminMetricPresetFilter(ctx context.Co
 				return it, err
 			}
 			it.Category = data
-		case "labels":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("labels"))
-			data, err := ec.unmarshalOEntityLabelRelationFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐEntityLabelRelationFilter(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.Labels = data
 		case "AND":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("AND"))
 			data, err := ec.unmarshalOAdminMetricPresetFilter2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐAdminMetricPresetFilterᚄ(ctx, v)
@@ -1608,69 +1148,6 @@ func (ec *executionContext) unmarshalInputCreateMetricPresetInput(ctx context.Co
 func UnmarshalCreateMetricPresetInput(ctx context.Context, raw any) (CreateMetricPresetInput, error) {
 	var out CreateMetricPresetInput
 	err := graphql.UnmarshalNamedInputFromContext(ctx, "CreateMetricPresetInput", raw, &out)
-	return out, err
-}
-
-func (ec *executionContext) unmarshalInputExecuteMetricPresetInput(ctx context.Context, obj any) (ExecuteMetricPresetInput, error) {
-	var it ExecuteMetricPresetInput
-	if obj == nil {
-		return it, nil
-	}
-
-	asMap := map[string]any{}
-	for k, v := range obj.(map[string]any) {
-		asMap[k] = v
-	}
-
-	fieldsInOrder := [...]string{"timeRange", "filterLabels", "groupLabels", "timeWindow"}
-	for _, k := range fieldsInOrder {
-		v, ok := asMap[k]
-		if !ok {
-			continue
-		}
-		switch k {
-		case "timeRange":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("timeRange"))
-			data, err := ec.unmarshalOMetricPresetTimeRangeInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐMetricPresetTimeRangeInput(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.TimeRange = data
-		case "filterLabels":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("filterLabels"))
-			data, err := ec.unmarshalOMetricPresetLabelInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐMetricPresetLabelInputᚄ(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.FilterLabels = data
-		case "groupLabels":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("groupLabels"))
-			data, err := ec.unmarshalOString2ᚕstringᚄ(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.GroupLabels = data
-		case "timeWindow":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("timeWindow"))
-			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.TimeWindow = data
-		}
-	}
-	return it, nil
-}
-
-// UnmarshalExecuteMetricPresetInput unmarshals raw into the ExecuteMetricPresetInput input type, using the
-// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
-// object that was not passed as a field argument.
-//
-// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
-// and the returned error says so.
-func UnmarshalExecuteMetricPresetInput(ctx context.Context, raw any) (ExecuteMetricPresetInput, error) {
-	var out ExecuteMetricPresetInput
-	err := graphql.UnmarshalNamedInputFromContext(ctx, "ExecuteMetricPresetInput", raw, &out)
 	return out, err
 }
 
@@ -1926,55 +1403,6 @@ func UnmarshalMetricPresetFilter(ctx context.Context, raw any) (MetricPresetFilt
 	return out, err
 }
 
-func (ec *executionContext) unmarshalInputMetricPresetLabelInput(ctx context.Context, obj any) (MetricPresetLabelInput, error) {
-	var it MetricPresetLabelInput
-	if obj == nil {
-		return it, nil
-	}
-
-	asMap := map[string]any{}
-	for k, v := range obj.(map[string]any) {
-		asMap[k] = v
-	}
-
-	fieldsInOrder := [...]string{"key", "value"}
-	for _, k := range fieldsInOrder {
-		v, ok := asMap[k]
-		if !ok {
-			continue
-		}
-		switch k {
-		case "key":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("key"))
-			data, err := ec.unmarshalNString2string(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.Key = data
-		case "value":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("value"))
-			data, err := ec.unmarshalNString2string(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.Value = data
-		}
-	}
-	return it, nil
-}
-
-// UnmarshalMetricPresetLabelInput unmarshals raw into the MetricPresetLabelInput input type, using the
-// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
-// object that was not passed as a field argument.
-//
-// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
-// and the returned error says so.
-func UnmarshalMetricPresetLabelInput(ctx context.Context, raw any) (MetricPresetLabelInput, error) {
-	var out MetricPresetLabelInput
-	err := graphql.UnmarshalNamedInputFromContext(ctx, "MetricPresetLabelInput", raw, &out)
-	return out, err
-}
-
 func (ec *executionContext) unmarshalInputMetricPresetOrderBy(ctx context.Context, obj any) (MetricPresetOrderBy, error) {
 	var it MetricPresetOrderBy
 	if obj == nil {
@@ -2098,146 +1526,6 @@ func (ec *executionContext) unmarshalInputMetricPresetRelationFilter(ctx context
 func UnmarshalMetricPresetRelationFilter(ctx context.Context, raw any) (MetricPresetRelationFilter, error) {
 	var out MetricPresetRelationFilter
 	err := graphql.UnmarshalNamedInputFromContext(ctx, "MetricPresetRelationFilter", raw, &out)
-	return out, err
-}
-
-func (ec *executionContext) unmarshalInputMetricPresetScope(ctx context.Context, obj any) (MetricPresetScope, error) {
-	var it MetricPresetScope
-	if obj == nil {
-		return it, nil
-	}
-
-	asMap := map[string]any{}
-	for k, v := range obj.(map[string]any) {
-		asMap[k] = v
-	}
-
-	fieldsInOrder := [...]string{"sessionId", "deploymentId", "userId", "projectId", "domainId", "agentId", "resourceGroupId"}
-	for _, k := range fieldsInOrder {
-		v, ok := asMap[k]
-		if !ok {
-			continue
-		}
-		switch k {
-		case "sessionId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("sessionId"))
-			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.SessionID = data
-		case "deploymentId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("deploymentId"))
-			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.DeploymentID = data
-		case "userId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("userId"))
-			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.UserID = data
-		case "projectId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("projectId"))
-			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.ProjectID = data
-		case "domainId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("domainId"))
-			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.DomainID = data
-		case "agentId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("agentId"))
-			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.AgentID = data
-		case "resourceGroupId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("resourceGroupId"))
-			data, err := ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.ResourceGroupID = data
-		}
-	}
-	return it, nil
-}
-
-// UnmarshalMetricPresetScope unmarshals raw into the MetricPresetScope input type, using the
-// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
-// object that was not passed as a field argument.
-//
-// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
-// and the returned error says so.
-func UnmarshalMetricPresetScope(ctx context.Context, raw any) (MetricPresetScope, error) {
-	var out MetricPresetScope
-	err := graphql.UnmarshalNamedInputFromContext(ctx, "MetricPresetScope", raw, &out)
-	return out, err
-}
-
-func (ec *executionContext) unmarshalInputMetricPresetTimeRangeInput(ctx context.Context, obj any) (MetricPresetTimeRangeInput, error) {
-	var it MetricPresetTimeRangeInput
-	if obj == nil {
-		return it, nil
-	}
-
-	asMap := map[string]any{}
-	for k, v := range obj.(map[string]any) {
-		asMap[k] = v
-	}
-
-	fieldsInOrder := [...]string{"start", "end", "step"}
-	for _, k := range fieldsInOrder {
-		v, ok := asMap[k]
-		if !ok {
-			continue
-		}
-		switch k {
-		case "start":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("start"))
-			data, err := ec.unmarshalNDateTime2timeᚐTime(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.Start = data
-		case "end":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("end"))
-			data, err := ec.unmarshalNDateTime2timeᚐTime(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.End = data
-		case "step":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("step"))
-			data, err := ec.unmarshalNString2string(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.Step = data
-		}
-	}
-	return it, nil
-}
-
-// UnmarshalMetricPresetTimeRangeInput unmarshals raw into the MetricPresetTimeRangeInput input type, using the
-// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
-// object that was not passed as a field argument.
-//
-// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
-// and the returned error says so.
-func UnmarshalMetricPresetTimeRangeInput(ctx context.Context, raw any) (MetricPresetTimeRangeInput, error) {
-	var out MetricPresetTimeRangeInput
-	err := graphql.UnmarshalNamedInputFromContext(ctx, "MetricPresetTimeRangeInput", raw, &out)
 	return out, err
 }
 
@@ -2416,76 +1704,6 @@ func UnmarshalPartialBulkUpdateMetricPresetItemInput(ctx context.Context, raw an
 	return out, err
 }
 
-func (ec *executionContext) unmarshalInputPreviewMetricPresetInput(ctx context.Context, obj any) (PreviewMetricPresetInput, error) {
-	var it PreviewMetricPresetInput
-	if obj == nil {
-		return it, nil
-	}
-
-	asMap := map[string]any{}
-	for k, v := range obj.(map[string]any) {
-		asMap[k] = v
-	}
-
-	fieldsInOrder := [...]string{"queryTemplate", "timeRange", "filterLabels", "groupLabels", "timeWindow"}
-	for _, k := range fieldsInOrder {
-		v, ok := asMap[k]
-		if !ok {
-			continue
-		}
-		switch k {
-		case "queryTemplate":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("queryTemplate"))
-			data, err := ec.unmarshalNString2string(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.QueryTemplate = data
-		case "timeRange":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("timeRange"))
-			data, err := ec.unmarshalOMetricPresetTimeRangeInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐMetricPresetTimeRangeInput(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.TimeRange = data
-		case "filterLabels":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("filterLabels"))
-			data, err := ec.unmarshalOMetricPresetLabelInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐMetricPresetLabelInputᚄ(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.FilterLabels = data
-		case "groupLabels":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("groupLabels"))
-			data, err := ec.unmarshalOString2ᚕstringᚄ(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.GroupLabels = data
-		case "timeWindow":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("timeWindow"))
-			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.TimeWindow = data
-		}
-	}
-	return it, nil
-}
-
-// UnmarshalPreviewMetricPresetInput unmarshals raw into the PreviewMetricPresetInput input type, using the
-// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
-// object that was not passed as a field argument.
-//
-// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
-// and the returned error says so.
-func UnmarshalPreviewMetricPresetInput(ctx context.Context, raw any) (PreviewMetricPresetInput, error) {
-	var out PreviewMetricPresetInput
-	err := graphql.UnmarshalNamedInputFromContext(ctx, "PreviewMetricPresetInput", raw, &out)
-	return out, err
-}
-
 func (ec *executionContext) unmarshalInputUpdateMetricPresetCategoryInput(ctx context.Context, obj any) (UpdateMetricPresetCategoryInput, error) {
 	var it UpdateMetricPresetCategoryInput
 	if obj == nil {
@@ -2648,7 +1866,7 @@ func UnmarshalUpdateMetricPresetInput(ctx context.Context, raw any) (UpdateMetri
 
 // region    **************************** object.gotpl ****************************
 
-var metricPresetImplementors = []string{"MetricPreset", "Node"}
+var metricPresetImplementors = []string{"MetricPreset"}
 
 func (ec *executionContext) _MetricPreset(ctx context.Context, sel ast.SelectionSet, obj *MetricPreset) graphql.Marshaler {
 	fields := graphql.CollectFields(ec.OperationContext, sel, metricPresetImplementors)
@@ -2659,11 +1877,6 @@ func (ec *executionContext) _MetricPreset(ctx context.Context, sel ast.Selection
 		switch field.Name {
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("MetricPreset")
-		case "id":
-			out.Values[i] = ec._MetricPreset_id(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
 		case "entityId":
 			out.Values[i] = ec._MetricPreset_entityId(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -2735,12 +1948,6 @@ func (ec *executionContext) _MetricPreset(ctx context.Context, sel ast.Selection
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._MetricPreset_category(ctx, field, obj)
 				})
-		case "entityLabels":
-			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
-				true, true,
-				func(ctx context.Context) graphql.Marshaler {
-					return ec._MetricPreset_entityLabels(ctx, field, obj)
-				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -2758,7 +1965,7 @@ func (ec *executionContext) _MetricPreset(ctx context.Context, sel ast.Selection
 	return out
 }
 
-var metricPresetCategoryImplementors = []string{"MetricPresetCategory", "Node"}
+var metricPresetCategoryImplementors = []string{"MetricPresetCategory"}
 
 func (ec *executionContext) _MetricPresetCategory(ctx context.Context, sel ast.SelectionSet, obj *MetricPresetCategory) graphql.Marshaler {
 	fields := graphql.CollectFields(ec.OperationContext, sel, metricPresetCategoryImplementors)
@@ -2769,11 +1976,6 @@ func (ec *executionContext) _MetricPresetCategory(ctx context.Context, sel ast.S
 		switch field.Name {
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("MetricPresetCategory")
-		case "id":
-			out.Values[i] = ec._MetricPresetCategory_id(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
 		case "entityId":
 			out.Values[i] = ec._MetricPresetCategory_entityId(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -2804,12 +2006,6 @@ func (ec *executionContext) _MetricPresetCategory(ctx context.Context, sel ast.S
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._MetricPresetCategory_presets(ctx, field, obj)
-				})
-		case "entityLabels":
-			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
-				true, true,
-				func(ctx context.Context) graphql.Marshaler {
-					return ec._MetricPresetCategory_entityLabels(ctx, field, obj)
 				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -2866,44 +2062,6 @@ func (ec *executionContext) _MetricPresetCategoryPage(ctx context.Context, sel a
 	return out
 }
 
-var metricPresetLabelImplementors = []string{"MetricPresetLabel"}
-
-func (ec *executionContext) _MetricPresetLabel(ctx context.Context, sel ast.SelectionSet, obj *MetricPresetLabel) graphql.Marshaler {
-	fields := graphql.CollectFields(ec.OperationContext, sel, metricPresetLabelImplementors)
-
-	out := graphql.NewFieldSet(fields)
-	deferred := graphql.NewDeferredGroup(ctx)
-	for i, field := range fields {
-		switch field.Name {
-		case "__typename":
-			out.Values[i] = graphql.MarshalString("MetricPresetLabel")
-		case "key":
-			out.Values[i] = ec._MetricPresetLabel_key(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "value":
-			out.Values[i] = ec._MetricPresetLabel_value(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		default:
-			panic("unknown field " + strconv.Quote(field.Name))
-		}
-	}
-	out.Dispatch(ctx)
-	if out.Invalids > 0 {
-		return graphql.Null
-	}
-
-	if n := len(deferred.Defers); n > 0 {
-		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
-		ec.ProcessDeferredGroup(deferred)
-	}
-
-	return out
-}
-
 var metricPresetPageImplementors = []string{"MetricPresetPage"}
 
 func (ec *executionContext) _MetricPresetPage(ctx context.Context, sel ast.SelectionSet, obj *MetricPresetPage) graphql.Marshaler {
@@ -2922,125 +2080,6 @@ func (ec *executionContext) _MetricPresetPage(ctx context.Context, sel ast.Selec
 			}
 		case "totalCount":
 			out.Values[i] = ec._MetricPresetPage_totalCount(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		default:
-			panic("unknown field " + strconv.Quote(field.Name))
-		}
-	}
-	out.Dispatch(ctx)
-	if out.Invalids > 0 {
-		return graphql.Null
-	}
-
-	if n := len(deferred.Defers); n > 0 {
-		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
-		ec.ProcessDeferredGroup(deferred)
-	}
-
-	return out
-}
-
-var metricPresetResultImplementors = []string{"MetricPresetResult"}
-
-func (ec *executionContext) _MetricPresetResult(ctx context.Context, sel ast.SelectionSet, obj *MetricPresetResult) graphql.Marshaler {
-	fields := graphql.CollectFields(ec.OperationContext, sel, metricPresetResultImplementors)
-
-	out := graphql.NewFieldSet(fields)
-	deferred := graphql.NewDeferredGroup(ctx)
-	for i, field := range fields {
-		switch field.Name {
-		case "__typename":
-			out.Values[i] = graphql.MarshalString("MetricPresetResult")
-		case "status":
-			out.Values[i] = ec._MetricPresetResult_status(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "resultType":
-			out.Values[i] = ec._MetricPresetResult_resultType(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "result":
-			out.Values[i] = ec._MetricPresetResult_result(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		default:
-			panic("unknown field " + strconv.Quote(field.Name))
-		}
-	}
-	out.Dispatch(ctx)
-	if out.Invalids > 0 {
-		return graphql.Null
-	}
-
-	if n := len(deferred.Defers); n > 0 {
-		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
-		ec.ProcessDeferredGroup(deferred)
-	}
-
-	return out
-}
-
-var metricPresetSeriesImplementors = []string{"MetricPresetSeries"}
-
-func (ec *executionContext) _MetricPresetSeries(ctx context.Context, sel ast.SelectionSet, obj *MetricPresetSeries) graphql.Marshaler {
-	fields := graphql.CollectFields(ec.OperationContext, sel, metricPresetSeriesImplementors)
-
-	out := graphql.NewFieldSet(fields)
-	deferred := graphql.NewDeferredGroup(ctx)
-	for i, field := range fields {
-		switch field.Name {
-		case "__typename":
-			out.Values[i] = graphql.MarshalString("MetricPresetSeries")
-		case "metric":
-			out.Values[i] = ec._MetricPresetSeries_metric(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "values":
-			out.Values[i] = ec._MetricPresetSeries_values(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		default:
-			panic("unknown field " + strconv.Quote(field.Name))
-		}
-	}
-	out.Dispatch(ctx)
-	if out.Invalids > 0 {
-		return graphql.Null
-	}
-
-	if n := len(deferred.Defers); n > 0 {
-		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
-		ec.ProcessDeferredGroup(deferred)
-	}
-
-	return out
-}
-
-var metricPresetValueImplementors = []string{"MetricPresetValue"}
-
-func (ec *executionContext) _MetricPresetValue(ctx context.Context, sel ast.SelectionSet, obj *MetricPresetValue) graphql.Marshaler {
-	fields := graphql.CollectFields(ec.OperationContext, sel, metricPresetValueImplementors)
-
-	out := graphql.NewFieldSet(fields)
-	deferred := graphql.NewDeferredGroup(ctx)
-	for i, field := range fields {
-		switch field.Name {
-		case "__typename":
-			out.Values[i] = graphql.MarshalString("MetricPresetValue")
-		case "timestamp":
-			out.Values[i] = ec._MetricPresetValue_timestamp(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "value":
-			out.Values[i] = ec._MetricPresetValue_value(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -3222,35 +2261,6 @@ func (ec *executionContext) marshalNMetricPresetCategoryPage2ᚖgithubᚗcomᚋl
 	return ec._MetricPresetCategoryPage(ctx, sel, v)
 }
 
-func (ec *executionContext) marshalNMetricPresetLabel2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐMetricPresetLabelᚄ(ctx context.Context, sel ast.SelectionSet, v []*MetricPresetLabel) graphql.Marshaler {
-	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
-		fc := graphql.GetFieldContext(ctx)
-		fc.Result = &v[i]
-		return ec.marshalNMetricPresetLabel2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐMetricPresetLabel(ctx, sel, v[i])
-	})
-
-	for _, e := range ret {
-		if e == graphql.Null {
-			return graphql.Null
-		}
-	}
-
-	return ret
-}
-
-func (ec *executionContext) marshalNMetricPresetLabel2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐMetricPresetLabel(ctx context.Context, sel ast.SelectionSet, v *MetricPresetLabel) graphql.Marshaler {
-	if v == nil {
-		graphql.AddInvalidNullError(ctx, "MetricPresetLabel!")
-		return graphql.Null
-	}
-	return ec._MetricPresetLabel(ctx, sel, v)
-}
-
-func (ec *executionContext) unmarshalNMetricPresetLabelInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐMetricPresetLabelInput(ctx context.Context, v any) (*MetricPresetLabelInput, error) {
-	res, err := ec.unmarshalInputMetricPresetLabelInput(ctx, v)
-	return &res, graphql.ErrorOnPath(ctx, err)
-}
-
 func (ec *executionContext) unmarshalNMetricPresetOrderBy2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐMetricPresetOrderBy(ctx context.Context, v any) (*MetricPresetOrderBy, error) {
 	res, err := ec.unmarshalInputMetricPresetOrderBy(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
@@ -3262,67 +2272,6 @@ func (ec *executionContext) marshalNMetricPresetPage2ᚖgithubᚗcomᚋlablupᚋ
 		return graphql.Null
 	}
 	return ec._MetricPresetPage(ctx, sel, v)
-}
-
-func (ec *executionContext) marshalNMetricPresetResult2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐMetricPresetResult(ctx context.Context, sel ast.SelectionSet, v *MetricPresetResult) graphql.Marshaler {
-	if v == nil {
-		graphql.AddInvalidNullError(ctx, "MetricPresetResult!")
-		return graphql.Null
-	}
-	return ec._MetricPresetResult(ctx, sel, v)
-}
-
-func (ec *executionContext) unmarshalNMetricPresetScope2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐMetricPresetScope(ctx context.Context, v any) (MetricPresetScope, error) {
-	res, err := ec.unmarshalInputMetricPresetScope(ctx, v)
-	return res, graphql.ErrorOnPath(ctx, err)
-}
-
-func (ec *executionContext) marshalNMetricPresetSeries2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐMetricPresetSeriesᚄ(ctx context.Context, sel ast.SelectionSet, v []*MetricPresetSeries) graphql.Marshaler {
-	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
-		fc := graphql.GetFieldContext(ctx)
-		fc.Result = &v[i]
-		return ec.marshalNMetricPresetSeries2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐMetricPresetSeries(ctx, sel, v[i])
-	})
-
-	for _, e := range ret {
-		if e == graphql.Null {
-			return graphql.Null
-		}
-	}
-
-	return ret
-}
-
-func (ec *executionContext) marshalNMetricPresetSeries2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐMetricPresetSeries(ctx context.Context, sel ast.SelectionSet, v *MetricPresetSeries) graphql.Marshaler {
-	if v == nil {
-		graphql.AddInvalidNullError(ctx, "MetricPresetSeries!")
-		return graphql.Null
-	}
-	return ec._MetricPresetSeries(ctx, sel, v)
-}
-
-func (ec *executionContext) marshalNMetricPresetValue2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐMetricPresetValueᚄ(ctx context.Context, sel ast.SelectionSet, v []*MetricPresetValue) graphql.Marshaler {
-	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
-		fc := graphql.GetFieldContext(ctx)
-		fc.Result = &v[i]
-		return ec.marshalNMetricPresetValue2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐMetricPresetValue(ctx, sel, v[i])
-	})
-
-	for _, e := range ret {
-		if e == graphql.Null {
-			return graphql.Null
-		}
-	}
-
-	return ret
-}
-
-func (ec *executionContext) marshalNMetricPresetValue2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐMetricPresetValue(ctx context.Context, sel ast.SelectionSet, v *MetricPresetValue) graphql.Marshaler {
-	if v == nil {
-		graphql.AddInvalidNullError(ctx, "MetricPresetValue!")
-		return graphql.Null
-	}
-	return ec._MetricPresetValue(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNPartialBulkMetricPresetCategoryPayload2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkMetricPresetCategoryPayload(ctx context.Context, sel ast.SelectionSet, v *PartialBulkMetricPresetCategoryPayload) graphql.Marshaler {
@@ -3373,11 +2322,6 @@ func (ec *executionContext) unmarshalNPartialBulkUpdateMetricPresetItemInput2ᚕ
 func (ec *executionContext) unmarshalNPartialBulkUpdateMetricPresetItemInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkUpdateMetricPresetItemInput(ctx context.Context, v any) (*PartialBulkUpdateMetricPresetItemInput, error) {
 	res, err := ec.unmarshalInputPartialBulkUpdateMetricPresetItemInput(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
-}
-
-func (ec *executionContext) unmarshalNPreviewMetricPresetInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPreviewMetricPresetInput(ctx context.Context, v any) (PreviewMetricPresetInput, error) {
-	res, err := ec.unmarshalInputPreviewMetricPresetInput(ctx, v)
-	return res, graphql.ErrorOnPath(ctx, err)
 }
 
 func (ec *executionContext) unmarshalNUpdateMetricPresetCategoryInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUpdateMetricPresetCategoryInput(ctx context.Context, v any) (UpdateMetricPresetCategoryInput, error) {
@@ -3445,14 +2389,6 @@ func (ec *executionContext) unmarshalOAdminMetricPresetFilter2ᚖgithubᚗcomᚋ
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
-func (ec *executionContext) unmarshalOExecuteMetricPresetInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐExecuteMetricPresetInput(ctx context.Context, v any) (*ExecuteMetricPresetInput, error) {
-	if v == nil {
-		return nil, nil
-	}
-	res, err := ec.unmarshalInputExecuteMetricPresetInput(ctx, v)
-	return &res, graphql.ErrorOnPath(ctx, err)
-}
-
 func (ec *executionContext) marshalOMetricPreset2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐMetricPreset(ctx context.Context, sel ast.SelectionSet, v *MetricPreset) graphql.Marshaler {
 	if v == nil {
 		return graphql.Null
@@ -3508,23 +2444,6 @@ func (ec *executionContext) unmarshalOMetricPresetFilter2ᚖgithubᚗcomᚋlablu
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
-func (ec *executionContext) unmarshalOMetricPresetLabelInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐMetricPresetLabelInputᚄ(ctx context.Context, v any) ([]*MetricPresetLabelInput, error) {
-	if v == nil {
-		return nil, nil
-	}
-	vSlice := graphql.CoerceList(v)
-	var err error
-	res := make([]*MetricPresetLabelInput, len(vSlice))
-	for i := range vSlice {
-		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
-		res[i], err = ec.unmarshalNMetricPresetLabelInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐMetricPresetLabelInput(ctx, vSlice[i])
-		if err != nil {
-			return nil, err
-		}
-	}
-	return res, nil
-}
-
 func (ec *executionContext) unmarshalOMetricPresetOrderBy2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐMetricPresetOrderByᚄ(ctx context.Context, v any) ([]*MetricPresetOrderBy, error) {
 	if v == nil {
 		return nil, nil
@@ -3564,14 +2483,6 @@ func (ec *executionContext) marshalOMetricPresetTargetType2ᚖgithubᚗcomᚋlab
 		return graphql.Null
 	}
 	return v
-}
-
-func (ec *executionContext) unmarshalOMetricPresetTimeRangeInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐMetricPresetTimeRangeInput(ctx context.Context, v any) (*MetricPresetTimeRangeInput, error) {
-	if v == nil {
-		return nil, nil
-	}
-	res, err := ec.unmarshalInputMetricPresetTimeRangeInput(ctx, v)
-	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
 // endregion ***************************** type.gotpl *****************************
