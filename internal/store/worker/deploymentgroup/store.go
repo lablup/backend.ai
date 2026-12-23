@@ -171,11 +171,11 @@ func (s *Store) MoveGroups(ctx context.Context, q deployment.GroupQuery, to depl
 			return err
 		}
 		done = nil
-		for _, g := range groups {
-			if err := s.move(ctx, tx, groupMove{q: q, to: to}, g); err != nil {
-				return fmt.Errorf("%s of the deployment group %s: %w", q.Phase, g.ID, err)
-			}
-			done = append(done, g.ID)
+		if len(groups) == 0 {
+			return nil
+		}
+		if done, err = s.move(ctx, tx, groupMove{q: q, to: to}, groups); err != nil {
+			return fmt.Errorf("%s of the deployment groups: %w", q.Phase, err)
 		}
 		return nil
 	})
@@ -192,28 +192,42 @@ type groupMove struct {
 	to deployment.DeploymentGroupState
 }
 
-// move sets the components as the phase leaves them and moves the group.
-func (s *Store) move(ctx context.Context, tx pgx.Tx, m groupMove, g deployment.GroupFact) error {
-	change := history.StateChange{Target: g.ID.Runtime(), From: lifecycle.State(m.q.From), To: lifecycle.State(m.to)}
+// move sets the components of groups as the phase leaves them, moves the groups and returns
+// their ids.
+func (s *Store) move(ctx context.Context, tx pgx.Tx, m groupMove, groups []deployment.GroupFact) ([]deploymentgroup.DeploymentGroupID, error) {
+	done := make([]deploymentgroup.DeploymentGroupID, 0, len(groups))
+	changes := make([]history.StateChange, 0, len(groups))
+	var components []deployment.ComponentFact
+	for _, g := range groups {
+		change := history.StateChange{Target: g.ID.Runtime(), From: lifecycle.State(m.q.From), To: lifecycle.State(m.to)}
+		switch phase := m.q.Phase; phase {
+		case deployment.PhaseFailGroupCreating:
+			late := g.Targets(phase)
+			change.Result, change.ErrorCode = history.ResultFailure, "dependency_timeout"
+			change.Message = fmt.Sprintf("the component %q was not ready within the dependency timeout", late[0].Name)
+			components = append(components, late...)
+		case deployment.PhaseFinishGroupCreating, deployment.PhaseFinishTerminating:
+			components = append(components, g.Components...)
+		}
+		done = append(done, g.ID)
+		changes = append(changes, change)
+	}
 	var err error
-	switch phase := m.q.Phase; phase {
+	switch m.q.Phase {
 	case deployment.PhaseFailGroupCreating:
-		late := g.Targets(phase)
-		change.Result, change.ErrorCode = history.ResultFailure, "dependency_timeout"
-		change.Message = fmt.Sprintf("the component %q was not ready within the dependency timeout", late[0].Name)
-		err = s.setComponents(ctx, tx, late, deployment.ComponentFailed)
+		err = s.setComponents(ctx, tx, components, deployment.ComponentFailed)
 	case deployment.PhaseFinishGroupCreating:
-		err = s.q.MarkComponentsReady(ctx, tx, componentIDs(g.Components))
+		err = s.q.MarkComponentsReady(ctx, tx, componentIDs(components))
 	case deployment.PhaseFinishTerminating:
-		err = s.setComponents(ctx, tx, g.Components, deployment.ComponentTerminated)
+		err = s.setComponents(ctx, tx, components, deployment.ComponentTerminated)
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if err := s.q.MoveGroups(ctx, tx, sqlgen.MoveGroupsParams{Ids: []uuid.UUID{g.ID.UUID()}, ToState: string(m.to)}); err != nil {
-		return err
+	if err := s.q.MoveGroups(ctx, tx, sqlgen.MoveGroupsParams{Ids: uuids(done), ToState: string(m.to)}); err != nil {
+		return nil, err
 	}
-	return s.history.Record(ctx, tx, history.Changes{States: []history.StateChange{change}})
+	return done, s.history.Record(ctx, tx, history.Changes{States: changes})
 }
 
 func (s *Store) setComponents(ctx context.Context, tx pgx.Tx, components []deployment.ComponentFact, state deployment.DeploymentGroupComponentState) error {
@@ -251,47 +265,66 @@ func (s *Store) act(ctx context.Context, q deployment.GroupQuery, ids []deployme
 			return err
 		}
 		done = nil
+		if len(groups) == 0 {
+			return nil
+		}
+		var targets []deployment.ComponentFact
 		for _, g := range groups {
-			switch targets := g.Targets(q.Phase); q.Phase {
-			case deployment.PhaseMarkReady:
-				err = s.q.MarkComponentsReady(ctx, tx, componentIDs(targets))
-			case deployment.PhaseFailComponents:
-				err = s.setComponents(ctx, tx, targets, deployment.ComponentFailed)
-			default:
-				err = s.end(ctx, tx, g.ID, targets)
-			}
-			if err == nil {
-				err = s.complete(ctx, tx, q, g.ID)
-			}
-			if err != nil {
-				return fmt.Errorf("%s of the deployment group %s: %w", q.Phase, g.ID, err)
-			}
 			done = append(done, g.ID)
+			targets = append(targets, g.Targets(q.Phase)...)
+		}
+		switch q.Phase {
+		case deployment.PhaseMarkReady:
+			err = s.q.MarkComponentsReady(ctx, tx, componentIDs(targets))
+		case deployment.PhaseFailComponents:
+			err = s.setComponents(ctx, tx, targets, deployment.ComponentFailed)
+		default:
+			err = s.end(ctx, tx, done, targets)
+		}
+		if err == nil {
+			err = s.complete(ctx, tx, q, done)
+		}
+		if err != nil {
+			return fmt.Errorf("%s of the deployment groups: %w", q.Phase, err)
 		}
 		return nil
 	})
-	return done, err
+	if err != nil {
+		return nil, err
+	}
+	return done, nil
 }
 
-// end requests the termination of the live deployments of components and deletes the others.
-func (s *Store) end(ctx context.Context, tx pgx.Tx, group deploymentgroup.DeploymentGroupID, components []deployment.ComponentFact) error {
+// end requests the termination of the live deployments of components, which are of groups,
+// and deletes the others. A termination is requested one deployment at a time: the history of
+// a desired state is written row by row.
+func (s *Store) end(ctx context.Context, tx pgx.Tx, groups []deploymentgroup.DeploymentGroupID, components []deployment.ComponentFact) error {
+	var removed []deployment.ComponentFact
 	for _, c := range components {
-		if c.Live {
-			if err := s.deps.Deployments.Terminate(ctx, tx, c.DeploymentID); err != nil {
-				return err
-			}
+		if !c.Live {
+			removed = append(removed, c)
 			continue
 		}
-		if err := s.q.DeleteDependencyTokens(ctx, tx, c.ID); err != nil {
-			return fmt.Errorf("delete the access tokens of the dependencies of %q: %w", c.Name, err)
+		if err := s.deps.Deployments.Terminate(ctx, tx, c.DeploymentID); err != nil {
+			return err
 		}
-		err := s.q.DeleteIssuedTokens(ctx, tx, sqlgen.DeleteIssuedTokensParams{DeploymentID: c.DeploymentID, DeploymentGroupID: &group})
-		if err != nil {
-			return fmt.Errorf("delete the access tokens of %q: %w", c.Name, err)
-		}
-		if err := s.q.DeleteComponent(ctx, tx, c.ID); err != nil {
-			return fmt.Errorf("delete the component %q: %w", c.Name, err)
-		}
+	}
+	if len(removed) == 0 {
+		return nil
+	}
+	if err := s.q.DeleteDependencyTokens(ctx, tx, componentIDs(removed)); err != nil {
+		return fmt.Errorf("delete the access tokens of the dependencies: %w", err)
+	}
+	deployments := make([]uuid.UUID, len(removed))
+	for i, c := range removed {
+		deployments[i] = c.DeploymentID.UUID()
+	}
+	err := s.q.DeleteIssuedTokens(ctx, tx, sqlgen.DeleteIssuedTokensParams{DeploymentIds: deployments, DeploymentGroupIds: uuids(groups)})
+	if err != nil {
+		return fmt.Errorf("delete the issued access tokens: %w", err)
+	}
+	if err := s.q.DeleteComponents(ctx, tx, componentIDs(removed)); err != nil {
+		return fmt.Errorf("delete the components: %w", err)
 	}
 	return nil
 }
@@ -337,7 +370,7 @@ func (s *Store) CreateComponents(ctx context.Context, from deployment.Deployment
 			}
 			out.Failed = append(out.Failed, g.ID)
 		case made:
-			if err := pgx.BeginFunc(ctx, s.deps.Pool, func(tx pgx.Tx) error { return s.complete(ctx, tx, q, g.ID) }); err != nil {
+			if err := pgx.BeginFunc(ctx, s.deps.Pool, func(tx pgx.Tx) error { return s.complete(ctx, tx, q, []deploymentgroup.DeploymentGroupID{g.ID}) }); err != nil {
 				errs = append(errs, err)
 			}
 			out.Done = append(out.Done, g.ID)
@@ -356,18 +389,20 @@ func (s *Store) CreateComponents(ctx context.Context, from deployment.Deployment
 	return out, nil
 }
 
-// complete writes the completion row of the phase of q when its last row is a failure, so the
-// next failure counts from 1.
-func (s *Store) complete(ctx context.Context, tx pgx.Tx, q deployment.GroupQuery, id deploymentgroup.DeploymentGroupID) error {
-	failed, err := s.q.PhaseFailed(ctx, tx, sqlgen.PhaseFailedParams{ID: id.UUID(), State: string(q.From), Phase: q.Phase})
+// complete writes the completion rows of the phase of q for the groups of ids whose last row
+// of it is a failure, so the next failure counts from 1.
+func (s *Store) complete(ctx context.Context, tx pgx.Tx, q deployment.GroupQuery, ids []deploymentgroup.DeploymentGroupID) error {
+	failed, err := s.q.FailedPhases(ctx, tx, sqlgen.FailedPhasesParams{Ids: uuids(ids), State: string(q.From), Phase: q.Phase})
 	if err != nil {
-		return fmt.Errorf("read the last row of %s: %w", q.Phase, err)
-	}
-	if !failed {
-		return nil
+		return fmt.Errorf("read the last rows of %s: %w", q.Phase, err)
 	}
 	state := lifecycle.State(q.From)
-	return s.history.Record(ctx, tx, history.Changes{States: []history.StateChange{{Target: id.Runtime(), From: state, To: state, Phase: q.Phase}}})
+	changes := make([]history.StateChange, len(failed))
+	for i, id := range failed {
+		target := entity.NewID[deploymentgroup.Kind](id).Runtime()
+		changes[i] = history.StateChange{Target: target, From: state, To: state, Phase: q.Phase}
+	}
+	return s.history.Record(ctx, tx, history.Changes{States: changes})
 }
 
 func (s *Store) recordFailure(ctx context.Context, f history.Failure) error {

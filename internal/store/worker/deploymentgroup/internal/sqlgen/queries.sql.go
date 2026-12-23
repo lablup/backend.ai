@@ -90,12 +90,12 @@ func (q *Queries) CurrentGroups(ctx context.Context, db DBTX, ids []uuid.UUID) (
 	return items, nil
 }
 
-const deleteComponent = `-- name: DeleteComponent :exec
-DELETE FROM deployment_group_components WHERE id = $1
+const deleteComponents = `-- name: DeleteComponents :exec
+DELETE FROM deployment_group_components WHERE id = ANY($1::uuid[])
 `
 
-func (q *Queries) DeleteComponent(ctx context.Context, db DBTX, id uuid.UUID) error {
-	_, err := db.Exec(ctx, deleteComponent, id)
+func (q *Queries) DeleteComponents(ctx context.Context, db DBTX, ids []uuid.UUID) error {
+	_, err := db.Exec(ctx, deleteComponents, ids)
 	return err
 }
 
@@ -103,30 +103,72 @@ const deleteDependencyTokens = `-- name: DeleteDependencyTokens :exec
 DELETE FROM deployment_access_tokens
 WHERE id = ANY(ARRAY(
     SELECT e.access_token_id FROM deployment_group_dependencies e
-    WHERE (e.component_id = $1 OR e.depends_on_component_id = $1) AND e.access_token_id IS NOT NULL
+    WHERE (e.component_id = ANY($1::uuid[]) OR e.depends_on_component_id = ANY($1::uuid[]))
+        AND e.access_token_id IS NOT NULL
 ))
 `
 
-// The tokens of the dependencies of the component and of the ones on it.
-func (q *Queries) DeleteDependencyTokens(ctx context.Context, db DBTX, componentID uuid.UUID) error {
-	_, err := db.Exec(ctx, deleteDependencyTokens, componentID)
+// The tokens of the dependencies of the components and of the ones on them.
+func (q *Queries) DeleteDependencyTokens(ctx context.Context, db DBTX, componentIds []uuid.UUID) error {
+	_, err := db.Exec(ctx, deleteDependencyTokens, componentIds)
 	return err
 }
 
 const deleteIssuedTokens = `-- name: DeleteIssuedTokens :exec
 DELETE FROM deployment_access_tokens
-WHERE deployment_id = $1 AND deployment_group_id = $2
+WHERE deployment_id = ANY($1::uuid[]) AND deployment_group_id = ANY($2::uuid[])
 `
 
 type DeleteIssuedTokensParams struct {
-	DeploymentID      entity.DeploymentID
-	DeploymentGroupID *deploymentgroup.DeploymentGroupID
+	DeploymentIds      []uuid.UUID
+	DeploymentGroupIds []uuid.UUID
 }
 
-// The tokens the group issued for the deployment of the component.
+// The tokens the groups issued for the deployments of their components. A group issues tokens
+// only for its own components, so the two lists do not mix the groups.
 func (q *Queries) DeleteIssuedTokens(ctx context.Context, db DBTX, arg DeleteIssuedTokensParams) error {
-	_, err := db.Exec(ctx, deleteIssuedTokens, arg.DeploymentID, arg.DeploymentGroupID)
+	_, err := db.Exec(ctx, deleteIssuedTokens, arg.DeploymentIds, arg.DeploymentGroupIds)
 	return err
+}
+
+const failedPhases = `-- name: FailedPhases :many
+SELECT w.id::uuid AS id
+FROM unnest($1::uuid[]) AS w(id)
+WHERE (
+    SELECT h.result = 'failure' AND h.from_state = $2::text AND h.to_state = $2::text
+    FROM transition_history h
+    WHERE h.target_id = w.id AND h.target_type = 'deployment_group' AND h.category = 'state'
+        AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = $3::text)
+    ORDER BY h.created_at DESC, h.id DESC
+    LIMIT 1
+)
+`
+
+type FailedPhasesParams struct {
+	Ids   []uuid.UUID
+	State string
+	Phase string
+}
+
+// The groups of ids whose last row of the phase in the state is a failure.
+func (q *Queries) FailedPhases(ctx context.Context, db DBTX, arg FailedPhasesParams) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, failedPhases, arg.Ids, arg.State, arg.Phase)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const groupFacts = `-- name: GroupFacts :many
@@ -375,31 +417,6 @@ type MoveGroupsParams struct {
 func (q *Queries) MoveGroups(ctx context.Context, db DBTX, arg MoveGroupsParams) error {
 	_, err := db.Exec(ctx, moveGroups, arg.ToState, arg.Ids)
 	return err
-}
-
-const phaseFailed = `-- name: PhaseFailed :one
-SELECT COALESCE((
-    SELECT h.result = 'failure' AND h.from_state = $1::text AND h.to_state = $1::text
-    FROM transition_history h
-    WHERE h.target_id = $2 AND h.target_type = 'deployment_group' AND h.category = 'state'
-        AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = $3::text)
-    ORDER BY h.created_at DESC, h.id DESC
-    LIMIT 1
-), false)::boolean AS failed
-`
-
-type PhaseFailedParams struct {
-	State string
-	ID    uuid.UUID
-	Phase string
-}
-
-// Whether the last row of the phase in the state is a failure.
-func (q *Queries) PhaseFailed(ctx context.Context, db DBTX, arg PhaseFailedParams) (bool, error) {
-	row := db.QueryRow(ctx, phaseFailed, arg.State, arg.ID, arg.Phase)
-	var failed bool
-	err := row.Scan(&failed)
-	return failed, err
 }
 
 const setComponentState = `-- name: SetComponentState :exec

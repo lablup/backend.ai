@@ -155,28 +155,32 @@ SET access_token_id = @access_token_id, token = @token
 WHERE id = @id;
 
 -- name: DeleteDependencyTokens :exec
--- The tokens of the dependencies of the component and of the ones on it.
+-- The tokens of the dependencies of the components and of the ones on them.
 DELETE FROM deployment_access_tokens
 WHERE id = ANY(ARRAY(
     SELECT e.access_token_id FROM deployment_group_dependencies e
-    WHERE (e.component_id = @component_id OR e.depends_on_component_id = @component_id) AND e.access_token_id IS NOT NULL
+    WHERE (e.component_id = ANY(@component_ids::uuid[]) OR e.depends_on_component_id = ANY(@component_ids::uuid[]))
+        AND e.access_token_id IS NOT NULL
 ));
 
 -- name: DeleteIssuedTokens :exec
--- The tokens the group issued for the deployment of the component.
+-- The tokens the groups issued for the deployments of their components. A group issues tokens
+-- only for its own components, so the two lists do not mix the groups.
 DELETE FROM deployment_access_tokens
-WHERE deployment_id = @deployment_id AND deployment_group_id = @deployment_group_id;
+WHERE deployment_id = ANY(@deployment_ids::uuid[]) AND deployment_group_id = ANY(@deployment_group_ids::uuid[]);
 
--- name: DeleteComponent :exec
-DELETE FROM deployment_group_components WHERE id = @id;
+-- name: DeleteComponents :exec
+DELETE FROM deployment_group_components WHERE id = ANY(@ids::uuid[]);
 
--- name: PhaseFailed :one
--- Whether the last row of the phase in the state is a failure.
-SELECT COALESCE((
+-- name: FailedPhases :many
+-- The groups of ids whose last row of the phase in the state is a failure.
+SELECT w.id::uuid AS id
+FROM unnest(@ids::uuid[]) AS w(id)
+WHERE (
     SELECT h.result = 'failure' AND h.from_state = @state::text AND h.to_state = @state::text
     FROM transition_history h
-    WHERE h.target_id = @id AND h.target_type = 'deployment_group' AND h.category = 'state'
+    WHERE h.target_id = w.id AND h.target_type = 'deployment_group' AND h.category = 'state'
         AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = @phase::text)
     ORDER BY h.created_at DESC, h.id DESC
     LIMIT 1
-), false)::boolean AS failed;
+);
