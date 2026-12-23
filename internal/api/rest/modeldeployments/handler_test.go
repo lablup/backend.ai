@@ -17,6 +17,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
@@ -24,6 +25,12 @@ type fakeModels struct {
 	deploymentapi.Models
 	model  deployment.ModelDeployment
 	inputs []deployment.CreateInput
+
+	added     []deployment.AddModelRevisionInput
+	activated []deployment.ActivateModelInput
+	updated   []deployment.ModelUpdateItem
+	stopped   []deployment.BulkTerminateModelInput
+	purged    []modeldeployment.ModelDeploymentID
 }
 
 func (f *fakeModels) CreateModel(_ context.Context, in deployment.CreateInput) (deployment.ModelDeployment, error) {
@@ -38,6 +45,49 @@ func (f *fakeModels) GetModel(context.Context, modeldeployment.ModelDeploymentID
 func (f *fakeModels) SearchModelRevisions(context.Context, modeldeployment.ModelDeploymentID, query.Page, query.Skip) (query.Result[deployment.ModelRevision], error) {
 	revision := deployment.ModelRevision{ModelDeploymentID: f.model.ID, RevisionNumber: 1}
 	return query.Result[deployment.ModelRevision]{Items: []deployment.ModelRevision{revision}, Total: 1}, nil
+}
+
+func (f *fakeModels) AddModelRevision(_ context.Context, in deployment.AddModelRevisionInput) (deployment.ModelRevision, error) {
+	f.added = append(f.added, in)
+	return deployment.ModelRevision{ModelDeploymentID: in.ModelDeploymentID, RevisionNumber: 2}, nil
+}
+
+func (f *fakeModels) ActivateModelRevision(_ context.Context, in deployment.ActivateModelInput) (deployment.ModelDeployment, error) {
+	f.activated = append(f.activated, in)
+	return f.model, nil
+}
+
+func (f *fakeModels) UpdateModel(_ context.Context, id modeldeployment.ModelDeploymentID, in deployment.ModelUpdateInput) (deployment.ModelDeployment, error) {
+	f.updated = append(f.updated, deployment.ModelUpdateItem{ID: id, Input: in})
+	return f.model, nil
+}
+
+func (f *fakeModels) PartialBulkUpdateModel(_ context.Context, items []deployment.ModelUpdateItem) (query.Partial[modeldeployment.ModelDeploymentID, deployment.ModelDeployment], error) {
+	f.updated = append(f.updated, items...)
+	return f.failed(items[0].ID), nil
+}
+
+func (f *fakeModels) TerminateModel(_ context.Context, id modeldeployment.ModelDeploymentID, in deployment.TerminateInput) (deployment.ModelDeployment, error) {
+	f.stopped = append(f.stopped, deployment.BulkTerminateModelInput{IDs: []modeldeployment.ModelDeploymentID{id}, Force: in.Force})
+	return f.model, nil
+}
+
+func (f *fakeModels) PartialBulkTerminateModel(_ context.Context, in deployment.BulkTerminateModelInput) (query.Partial[modeldeployment.ModelDeploymentID, deployment.ModelDeployment], error) {
+	f.stopped = append(f.stopped, in)
+	return f.failed(in.IDs[0]), nil
+}
+
+func (f *fakeModels) PurgeModel(_ context.Context, id modeldeployment.ModelDeploymentID) (deployment.ModelDeployment, error) {
+	f.purged = append(f.purged, id)
+	return f.model, nil
+}
+
+// failed is a bulk answer with the model deployment processed and id refused.
+func (f *fakeModels) failed(id modeldeployment.ModelDeploymentID) query.Partial[modeldeployment.ModelDeploymentID, deployment.ModelDeployment] {
+	return query.Partial[modeldeployment.ModelDeploymentID, deployment.ModelDeployment]{
+		Successes: []deployment.ModelDeployment{f.model},
+		Failed:    []query.Failure[modeldeployment.ModelDeploymentID]{{ID: id, Err: deployment.Conflict(errcode.Update, "refused")}},
+	}
 }
 
 func do(t *testing.T, method, url, body string) (int, string) {
@@ -83,5 +133,60 @@ func TestCreateAndReadModelDeployment(t *testing.T) {
 	status, got = do(t, http.MethodPost, base+"/"+id.String()+"/revisions/search", `{}`)
 	if status != http.StatusOK || !strings.Contains(got, `"revision_number":1`) || !strings.Contains(got, `"total_count":1`) {
 		t.Fatalf("revisions = %d %s", status, got)
+	}
+}
+
+func TestModelDeploymentChanges(t *testing.T) {
+	id, revision, folder := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	ops := &fakeModels{model: deployment.ModelDeployment{ID: entity.NewID[modeldeployment.Kind](id), CreatedAt: time.Unix(1, 0).UTC()}}
+	mux := http.NewServeMux()
+	modeldeploymentsrest.Mount(mux, "/api", ops, validate.New())
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	base := srv.URL + "/api/v2/model-deployments"
+	one := base + "/" + id.String()
+	call := func(method, url, body string, want int) string {
+		t.Helper()
+		status, got := do(t, method, url, body)
+		if status != want {
+			t.Fatalf("%s %s = %d %s", method, url, status, got)
+		}
+		return got
+	}
+
+	call(http.MethodPost, one+"/revisions", `{"model_mount_config":{"vfolder_id":"`+folder.String()+`"},"activate":true}`, http.StatusCreated)
+	if in := ops.added[0]; in.ModelDeploymentID.UUID() != id || !in.Revision.Activate || in.Revision.ModelMount == nil || in.Revision.ModelMount.VFolderID.UUID() != folder {
+		t.Fatalf("add = %+v", in)
+	}
+	call(http.MethodPost, one+"/activate-revision", `{"revision_id":"`+revision.String()+`"}`, http.StatusOK)
+	if in := ops.activated[0]; in.ModelDeploymentID.UUID() != id || in.RevisionID.UUID() != revision {
+		t.Fatalf("activate = %+v", in)
+	}
+	const update = `{"name":"new","strategy":"blue_green","strategy_settings":{"auto_promote":true},"revision_history_limit":3,"deploying_timeout_seconds":60}`
+	call(http.MethodPatch, one, update, http.StatusOK)
+	in := ops.updated[0].Input
+	name, _ := in.Name.Get()
+	strategy, _ := in.Strategy.Get()
+	settings, _ := in.StrategySettings.Get()
+	limit, _ := in.RevisionHistoryLimit.Get()
+	timeout, _ := in.DeployingTimeoutSecs.Get()
+	if ops.updated[0].ID.UUID() != id || name != "new" || strategy != "blue_green" || string(settings) != `{"auto_promote":true}` || limit != 3 || timeout != 60 {
+		t.Fatalf("update = %+v", ops.updated[0])
+	}
+	got := call(http.MethodPost, base+"/partial-bulk-update", `{"items":[{"id":"`+id.String()+`","input":{"name":"new"}}]}`, http.StatusOK)
+	if !strings.Contains(got, `"failed":[{`) || !strings.Contains(got, `"message":"refused"`) {
+		t.Fatalf("bulk update = %s", got)
+	}
+	call(http.MethodPost, one+"/terminate", `{"force":true}`, http.StatusAccepted)
+	if !ops.stopped[0].Force || ops.stopped[0].IDs[0].UUID() != id {
+		t.Fatalf("terminate = %+v", ops.stopped)
+	}
+	got = call(http.MethodPost, base+"/partial-bulk-terminate", `{"ids":["`+id.String()+`"],"force":true}`, http.StatusAccepted)
+	if !ops.stopped[1].Force || !strings.Contains(got, `"message":"refused"`) {
+		t.Fatalf("bulk terminate = %s %+v", got, ops.stopped)
+	}
+	call(http.MethodPost, one+"/purge", "", http.StatusOK)
+	if len(ops.purged) != 1 || ops.purged[0].UUID() != id {
+		t.Fatalf("purge = %+v", ops.purged)
 	}
 }

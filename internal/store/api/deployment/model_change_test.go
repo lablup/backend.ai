@@ -86,7 +86,16 @@ func TestAddAndActivateModelRevision(t *testing.T) {
 
 	other := e.servedModel(t)
 	wantKind(t, activate(e.modelRevisions(t, other.id)[0].ID), errcode.NotFound)
-	e.exec(t, `UPDATE model_revisions SET deployment_revision_id = NULL WHERE id = $1`, added.ID.UUID())
+	// The add past the limit removes the deployment revision of the second model revision.
+	if _, err := e.store.UpdateModel(e.admin, m.id, deployment.ModelUpdateInput{RevisionHistoryLimit: patch.Set(int32(1))}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.AddModelRevision(e.admin, m.revisionInput(false)); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM model_revisions WHERE id = $1 AND deployment_revision_id IS NULL`, added.ID.UUID()); n != 1 {
+		t.Fatal("the deployment revision of the second model revision is not removed")
+	}
 	wantKind(t, activate(added.ID), errcode.Conflict)
 
 	missing := m.revisionInput(false)
