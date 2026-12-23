@@ -169,7 +169,7 @@ jobs:
       - name: Test
         id: test
         shell: bash
-        run: go list ./... | grep -v '/internal/store/common/sql$' | xargs go test
+        run: go list ./... | grep -v '/internal/store/common/sql$' | xargs go test -count=1
       - name: Save the Go build cache
         if: ${{ !cancelled() && github.event_name == 'push' }}
         uses: ./.github/actions/go-build-cache-save
