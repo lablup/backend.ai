@@ -227,3 +227,51 @@ func TestTheRegistryChecksTheConfigAndTheSecret(t *testing.T) {
 		})
 	}
 }
+
+func TestPrometheusQuerySendsTheConditions(t *testing.T) {
+	var seen http.Request
+	src := serve(t, http.StatusOK, `{"status":"success","data":{"resultType":"vector","result":[]}}`, &seen)
+	_, err := src.Query(t.Context(), metric.Query{Expr: `up{a="b"}`, At: time.Unix(1, 0), Timeout: 2 * time.Second, Conditions: []metric.Condition{
+		{Label: "backendai_project_id", Operator: metric.Equal, Value: "p"},
+		{Label: "backendai_session_id", Operator: metric.Regexp, Value: "s1|s2"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"query":           `up{a="b"}`,
+		"time":            "1.000",
+		"timeout":         "2000ms",
+		"extra_filters[]": `{backendai_project_id="p",backendai_session_id=~"s1|s2"}`,
+	}
+	for k, v := range want {
+		if got := seen.PostForm.Get(k); got != v {
+			t.Errorf("%s = %q, want %q", k, got, v)
+		}
+	}
+}
+
+// The errors of a query do not show the message of the store, which may name its addresses.
+func TestPrometheusQueryErrors(t *testing.T) {
+	const body = `{"status":"error","errorType":"bad_data","error":"dial vmselect.internal:8481 failed"}`
+	tests := []struct {
+		status int
+		kind   errcode.Kind
+	}{
+		{http.StatusBadRequest, errcode.InvalidInput},
+		{http.StatusUnprocessableEntity, errcode.InvalidInput},
+		{http.StatusInternalServerError, errcode.BadGateway},
+		{http.StatusUnauthorized, errcode.BadGateway},
+	}
+	for _, tt := range tests {
+		_, err := serve(t, tt.status, body, nil).Query(t.Context(), metric.Query{Expr: `up`})
+		wantKind(t, err, tt.kind)
+		var coded *errcode.Error
+		if !errors.As(err, &coded) || strings.Contains(coded.Msg, "vmselect") {
+			t.Errorf("%d: err = %v", tt.status, err)
+		}
+	}
+	over := serve(t, http.StatusOK, strings.Repeat(" ", 200), nil)
+	_, err := over.Query(t.Context(), metric.Query{Expr: `up`, MaxResponseBytes: 100})
+	wantKind(t, err, errcode.InvalidInput)
+}

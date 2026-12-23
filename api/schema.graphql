@@ -6894,6 +6894,44 @@ input CreateLoginClientTypeInput {
 }
 
 """
+Added in 27.01.0. Input for creating a metric chart of a user.
+"""
+input CreateMetricChartInput {
+  """
+  UUID of the user.
+  """
+  userId: UUID!
+  """
+  Kind of the targets the chart is drawn for.
+  """
+  targetType: MetricChartTargetType!
+  """
+  UUID of the target. Left out means every target of the kind. The target is not looked up.
+  """
+  targetId: UUID = null
+  """
+  Metrics the query reads.
+  """
+  source: MetricChartSource!
+  """
+  Name of the chart. 1 to 256 characters, not only spaces.
+  """
+  name: String!
+  """
+  PromQL of the chart, 1 to 8192 characters. A query that does not parse is rejected.
+  """
+  query: String!
+  """
+  Unit of the values. 1 to 32 characters.
+  """
+  unit: String = null
+  """
+  Position of the chart, 0 when left out.
+  """
+  rank: Int = 0
+}
+
+"""
 Added in 27.01.0. Input for creating a metric preset category.
 """
 input CreateMetricPresetCategoryInput {
@@ -7021,6 +7059,40 @@ input CreateModelCardInput {
   The least resources the model needs.
   """
   resourceRequirements: [ModelCardResourceRequirementInput!] = null
+}
+
+"""
+Added in 27.01.0. Input for creating a metric chart of the caller.
+"""
+input CreateMyMetricChartInput {
+  """
+  Kind of the targets the chart is drawn for.
+  """
+  targetType: MetricChartTargetType!
+  """
+  UUID of the target. Left out means every target of the kind. The target is not looked up.
+  """
+  targetId: UUID = null
+  """
+  Metrics the query reads.
+  """
+  source: MetricChartSource!
+  """
+  Name of the chart. 1 to 256 characters, not only spaces.
+  """
+  name: String!
+  """
+  PromQL of the chart, 1 to 8192 characters. A query that does not parse is rejected.
+  """
+  query: String!
+  """
+  Unit of the values. 1 to 32 characters.
+  """
+  unit: String = null
+  """
+  Position of the chart, 0 when left out.
+  """
+  rank: Int = 0
 }
 
 """
@@ -13332,6 +13404,153 @@ type ManagerVersion {
 }
 
 """
+Added in 27.01.0. A chart a user saved, a field of the user.
+"""
+type MetricChart implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the chart.
+  """
+  fieldId: UUID!
+  """
+  UUID of the user the chart belongs to.
+  """
+  userId: UUID!
+  """
+  Kind of the targets the chart is drawn for.
+  """
+  targetType: MetricChartTargetType!
+  """
+  UUID of the target. `null` means every target of the kind. The chart stays when the target is deleted.
+  """
+  targetId: UUID
+  """
+  Metrics the query reads.
+  """
+  source: MetricChartSource!
+  """
+  Name of the chart.
+  """
+  name: String!
+  """
+  PromQL of the chart. The server checks its syntax only.
+  """
+  query: String!
+  """
+  Unit of the values.
+  """
+  unit: String
+  """
+  Position of the chart; the smaller comes first.
+  """
+  rank: Int!
+  """
+  Time the chart was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the chart was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The user the chart belongs to.
+  """
+  user: User
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a metric chart. The conditions that are set apply together. `notEquals` and `notIn` of `targetId` match the charts with no target id too.
+"""
+input MetricChartFilter {
+  fieldId: UUIDFilter = null
+  userId: UUIDFilter = null
+  targetType: MetricChartTargetTypeEnumFilter = null
+  targetId: UUIDFilter = null
+  source: MetricChartSourceEnumFilter = null
+  name: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Order of the metric chart search. Set exactly one field. In a list of these, the list order is the priority. With no order the charts come by `rank`, ascending.
+"""
+input MetricChartOrderBy @oneOf {
+  rank: OrderDirection = null
+  name: OrderDirection = null
+  createdAt: OrderDirection = null
+  updatedAt: OrderDirection = null
+}
+
+"""
+Added in 27.01.0. One page of metric charts.
+"""
+type MetricChartPage {
+  """
+  The metric charts of the page.
+  """
+  items: [MetricChart!]!
+  """
+  Number of metric charts that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. The scopes of the scoped metric chart search. The ids are ORed, and at least one id is needed.
+"""
+input MetricChartScope {
+  """
+  UUIDs of the users. At most 100.
+  """
+  userIds: [UUID!]!
+}
+
+"""
+Added in 27.01.0. Metrics the query of a metric chart reads. `AGENT_METRIC` takes an `AGENT` or a `RESOURCE_GROUP` target only.
+"""
+enum MetricChartSource {
+  SESSION_METRIC
+  AGENT_METRIC
+}
+
+"""
+Added in 27.01.0. Filter on a `MetricChartSource`. The operators that are set apply together.
+"""
+input MetricChartSourceEnumFilter {
+  equals: MetricChartSource = null
+  in: [MetricChartSource!] = null
+  notEquals: MetricChartSource = null
+  notIn: [MetricChartSource!] = null
+}
+
+"""
+Added in 27.01.0. Kind of the targets a metric chart is drawn for: a scope of the metric query.
+"""
+enum MetricChartTargetType {
+  SESSION
+  DEPLOYMENT
+  USER
+  PROJECT
+  DOMAIN
+  AGENT
+  RESOURCE_GROUP
+}
+
+"""
+Added in 27.01.0. Filter on a `MetricChartTargetType`. The operators that are set apply together.
+"""
+input MetricChartTargetTypeEnumFilter {
+  equals: MetricChartTargetType = null
+  in: [MetricChartTargetType!] = null
+  notEquals: MetricChartTargetType = null
+  notIn: [MetricChartTargetType!] = null
+}
+
+"""
 Added in 27.01.0. A PromQL query a superadmin stores. Every signed-in user reads it.
 """
 type MetricPreset {
@@ -15545,6 +15764,20 @@ type PartialBulkLoginSessionPayload {
 }
 
 """
+Added in 27.01.0. Result of a partial bulk operation on metric charts. A row that could not be processed is in `failed` and is not an error of the request, so the client has to check `failed`.
+"""
+type PartialBulkMetricChartPayload {
+  """
+  The metric charts processed.
+  """
+  successes: [MetricChart!]!
+  """
+  The metric charts not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
 Added in 27.01.0. Result of a partial bulk operation on metric preset categories. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.
 """
 type PartialBulkMetricPresetCategoryPayload {
@@ -15882,6 +16115,16 @@ Added in 27.01.0. Input for the bulk `purge` of several login client types, each
 input PartialBulkPurgeLoginClientTypeInput {
   """
   UUIDs of the login client types to process. At least one and at most 100, and a row at most once.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 27.01.0. Input for the bulk `purge` of several metric charts, each answered for separately.
+"""
+input PartialBulkPurgeMetricChartInput {
+  """
+  UUIDs of the metric charts to process. At least one and at most 100, and a row at most once.
   """
   ids: [UUID!]!
 }
@@ -23164,6 +23407,32 @@ input ScopedLoginSessionFilter {
 }
 
 """
+Added in 27.01.0. Filter for the scoped metric chart search: the fields of `MetricChartFilter` and `AND`, `OR`, `NOT`.
+"""
+input ScopedMetricChartFilter {
+  fieldId: UUIDFilter = null
+  userId: UUIDFilter = null
+  targetType: MetricChartTargetTypeEnumFilter = null
+  targetId: UUIDFilter = null
+  source: MetricChartSourceEnumFilter = null
+  name: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedMetricChartFilter!] = null
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedMetricChartFilter!] = null
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedMetricChartFilter!] = null
+}
+
+"""
 Added in 27.01.0. Filter for the scoped search of a model card: the fields of `ModelCardFilter`, `labels`, `AND`, `OR`, `NOT`.
 """
 input ScopedModelCardFilter {
@@ -24757,6 +25026,140 @@ input SessionIdleCheckTargetInput {
   UUID of the session.
   """
   sessionId: UUID!
+}
+
+"""
+Added in 27.01.0. A label of a series.
+"""
+type SessionMetricLabel {
+  """
+  Name of the label.
+  """
+  key: String!
+  """
+  Value of the label.
+  """
+  value: String!
+}
+
+"""
+Added in 27.01.0. A PromQL query of session metrics. With `timeRange` it is a range query, and without it a query at `time`, or now.
+"""
+input SessionMetricQueryInput {
+  """
+  The PromQL query.
+  """
+  query: String!
+  """
+  The time of a query at one time.
+  """
+  time: DateTime = null
+  """
+  The time range.
+  """
+  timeRange: SessionMetricTimeRangeInput = null
+  """
+  The data source to query. The default one when left out. A session, deployment or agent scope takes only the one its nodes send to.
+  """
+  dataSourceId: UUID = null
+}
+
+"""
+Added in 27.01.0. The result of a query.
+"""
+type SessionMetricResult {
+  """
+  Status of the query.
+  """
+  status: String!
+  """
+  Type of the result.
+  """
+  resultType: String!
+  """
+  The series.
+  """
+  result: [SessionMetricSeries!]!
+}
+
+"""
+Added in 27.01.0. The scope a query reads. Set exactly one field: the id of the session, deployment, user, project, domain, agent or resource group.
+"""
+input SessionMetricScope @oneOf {
+  """
+  UUID of a session. A kernel is a field of the session: filter by `backendai_kernel_id`.
+  """
+  sessionId: UUID = null
+  """
+  UUID of a deployment.
+  """
+  deploymentId: UUID = null
+  """
+  UUID of a user.
+  """
+  userId: UUID = null
+  """
+  UUID of a project.
+  """
+  projectId: UUID = null
+  """
+  UUID of a domain.
+  """
+  domainId: UUID = null
+  """
+  UUID of a agent.
+  """
+  agentId: UUID = null
+  """
+  UUID of a resource group.
+  """
+  resourceGroupId: UUID = null
+}
+
+"""
+Added in 27.01.0. One series of a result.
+"""
+type SessionMetricSeries {
+  """
+  The labels of the series.
+  """
+  metric: [SessionMetricLabel!]!
+  """
+  The points of the series.
+  """
+  values: [SessionMetricValue!]!
+}
+
+"""
+Added in 27.01.0. The time range of a range query.
+"""
+input SessionMetricTimeRangeInput {
+  """
+  Start of the range.
+  """
+  start: DateTime!
+  """
+  End of the range.
+  """
+  end: DateTime!
+  """
+  Resolution of the query, in the Prometheus duration format, such as `60s`.
+  """
+  step: String!
+}
+
+"""
+Added in 27.01.0. One point of a series.
+"""
+type SessionMetricValue {
+  """
+  Unix time of the point.
+  """
+  timestamp: Float!
+  """
+  The value, as text to keep the precision.
+  """
+  value: String!
 }
 
 """
@@ -27772,6 +28175,40 @@ input UpdateLoginClientTypeInput {
   Description.
   """
   description: String = null
+}
+
+"""
+Added in 27.01.0. Input for updating a metric chart. A field left out stays as it is, and `targetId` and `unit` sent as `null` are cleared. A chart that has a `targetId` changes `targetType` only with `targetId`, the new one or `null`.
+"""
+input UpdateMetricChartInput {
+  """
+  Kind of the targets.
+  """
+  targetType: MetricChartTargetType = null
+  """
+  UUID of the target; `null` clears it.
+  """
+  targetId: UUID = null
+  """
+  Metrics the query reads.
+  """
+  source: MetricChartSource = null
+  """
+  New name. 1 to 256 characters, not only spaces.
+  """
+  name: String = null
+  """
+  New PromQL, 1 to 8192 characters.
+  """
+  query: String = null
+  """
+  New unit; `null` clears it.
+  """
+  unit: String = null
+  """
+  New position.
+  """
+  rank: Int = null
 }
 
 """
@@ -31316,6 +31753,29 @@ extend type Mutation {
 
 extend type Mutation {
   """
+  Added in 27.01.0. Create a metric chart of a user. The caller needs the update permission on the user. A user that has the most charts allowed gets a conflict.
+  """
+  createMetricChart(input: CreateMetricChartInput!): MetricChart!
+  """
+  Added in 27.01.0. Create a metric chart of the caller. A caller that has the most charts allowed gets a conflict.
+  """
+  createMyMetricChart(input: CreateMyMetricChartInput!): MetricChart!
+  """
+  Added in 27.01.0. Update a metric chart. The caller needs the update permission on the user.
+  """
+  updateMetricChart(id: UUID!, input: UpdateMetricChartInput!): MetricChart!
+  """
+  Added in 27.01.0. Delete a metric chart. The caller needs the update permission on the user.
+  """
+  purgeMetricChart(id: UUID!): MetricChart!
+  """
+  Added in 27.01.0. Delete several metric charts. Each item is answered for separately.
+  """
+  partialBulkPurgeMetricChart(input: PartialBulkPurgeMetricChartInput!): PartialBulkMetricChartPayload!
+}
+
+extend type Mutation {
+  """
   Added in 27.01.0. Create a metric preset (a superadmin). The query is checked before it is stored.
   """
   adminCreateMetricPreset(input: CreateMetricPresetInput!): MetricPreset!
@@ -32950,6 +33410,21 @@ extend type Query {
 
 extend type Query {
   """
+  Added in 27.01.0. Get a metric chart by its UUID. The caller needs the read permission on the user of the chart.
+  """
+  metricChart(id: UUID!): MetricChart
+  """
+  Added in 27.01.0. Search the metric charts of users. The caller needs the read permission on every user named. With no `limit` the page has 10 rows.
+  """
+  scopedMetricCharts(scope: MetricChartScope!, filter: ScopedMetricChartFilter = null, orderBy: [MetricChartOrderBy!] = null, limit: Int = null, offset: Int = null): MetricChartPage!
+  """
+  Added in 27.01.0. Search the metric charts of the caller. With no `limit` the page has 10 rows.
+  """
+  myMetricCharts(filter: ScopedMetricChartFilter = null, orderBy: [MetricChartOrderBy!] = null, limit: Int = null, offset: Int = null): MetricChartPage!
+}
+
+extend type Query {
+  """
   Added in 27.01.0. Get a metric preset by its UUID (any signed-in user).
   """
   metricPreset(id: UUID!): MetricPreset
@@ -33365,6 +33840,17 @@ extend type Query {
   Added in 27.01.0. Search session groups in a scope (the caller needs the read permission of the scope). A group a replica group owns is left out. With no `limit` the page has 10 session groups.
   """
   scopedSessionGroups(scope: SessionGroupScope!, filter: ScopedSessionGroupFilter = null, orderBy: [SessionGroupOrderBy!] = null, limit: Int = null, offset: Int = null): SessionGroupPage!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Query session metrics with PromQL in one scope. The server adds the labels of the scope to every series selector. A session or a deployment needs its read permission. A user, project or domain reads the sessions of the scope the caller may read. A user, project or domain none of whose sessions the caller may read reads no series. An agent or a resource group is for a superadmin and a monitor.
+  """
+  scopedSessionMetric(scope: SessionMetricScope!, input: SessionMetricQueryInput!): SessionMetricResult!
+  """
+  Added in 27.01.0. Query session metrics with PromQL over the whole system (a superadmin or a monitor).
+  """
+  adminSessionMetric(input: SessionMetricQueryInput!): SessionMetricResult!
 }
 
 extend type Query {

@@ -1,0 +1,723 @@
+components:
+  schemas:
+    CreateMetricChartInput:
+      description: "Input for creating a metric chart of a user."
+      properties:
+        name:
+          description: "Name of the chart, not only spaces."
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: "min=1,max=256"
+        query:
+          description: "PromQL of the chart. A query that does not parse is rejected."
+          maxLength: 8192
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: "min=1,max=8192"
+        rank:
+          default: 0
+          description: "Position of the chart, 0 when left out."
+          maximum: 2147483647
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,min=0,max=2147483647"
+        source:
+          $ref: "#/components/schemas/MetricChartSource"
+          x-oapi-codegen-extra-tags:
+            validate: required
+        target_id:
+          description: "UUID of the target. Left out means every target of the kind."
+          format: uuid
+          type: string
+        target_type:
+          $ref: "#/components/schemas/MetricChartTargetType"
+          x-oapi-codegen-extra-tags:
+            validate: required
+        unit:
+          description: "Unit of the values."
+          maxLength: 32
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,min=1,max=32"
+        user_id:
+          description: "UUID of the user."
+          format: uuid
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
+      required:
+      - user_id
+      - target_type
+      - source
+      - name
+      - query
+      type: object
+    CreateMyMetricChartInput:
+      description: "Input for creating a metric chart of the caller."
+      properties:
+        name:
+          description: "Name of the chart, not only spaces."
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: "min=1,max=256"
+        query:
+          description: "PromQL of the chart. A query that does not parse is rejected."
+          maxLength: 8192
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: "min=1,max=8192"
+        rank:
+          default: 0
+          description: "Position of the chart, 0 when left out."
+          maximum: 2147483647
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,min=0,max=2147483647"
+        source:
+          $ref: "#/components/schemas/MetricChartSource"
+          x-oapi-codegen-extra-tags:
+            validate: required
+        target_id:
+          description: "UUID of the target. Left out means every target of the kind."
+          format: uuid
+          type: string
+        target_type:
+          $ref: "#/components/schemas/MetricChartTargetType"
+          x-oapi-codegen-extra-tags:
+            validate: required
+        unit:
+          description: "Unit of the values."
+          maxLength: 32
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,min=1,max=32"
+      required:
+      - target_type
+      - source
+      - name
+      - query
+      type: object
+    MetricChart:
+      description: "A chart a user saved, a field of the user."
+      properties:
+        created_at:
+          description: "Time the chart was created."
+          format: date-time
+          type: string
+        id:
+          description: "UUID of the chart."
+          format: uuid
+          type: string
+        name:
+          description: "Name of the chart."
+          type: string
+        query:
+          description: "PromQL of the chart."
+          type: string
+        rank:
+          description: "Position of the chart; the smaller comes first."
+          type: integer
+        source:
+          $ref: "#/components/schemas/MetricChartSource"
+        target_id:
+          description: "UUID of the target. null means every target of the kind."
+          format: uuid
+          nullable: true
+          type: string
+        target_type:
+          $ref: "#/components/schemas/MetricChartTargetType"
+        unit:
+          description: "Unit of the values."
+          nullable: true
+          type: string
+        updated_at:
+          description: "Time the chart was last updated."
+          format: date-time
+          type: string
+        user_id:
+          description: "UUID of the user the chart belongs to."
+          format: uuid
+          type: string
+      required:
+      - id
+      - user_id
+      - target_type
+      - source
+      - name
+      - query
+      - rank
+      - created_at
+      - updated_at
+      type: object
+    MetricChartFilter:
+      description: "Filter on the fields of a metric chart. The conditions that are set apply together."
+      properties:
+        created_at:
+          $ref: "#/components/schemas/DateTimeFilter"
+        id:
+          $ref: "#/components/schemas/UUIDFilter"
+        name:
+          $ref: "#/components/schemas/StringFilter"
+        source:
+          $ref: "#/components/schemas/MetricChartSourceEnumFilter"
+        target_id:
+          $ref: "#/components/schemas/UUIDFilter"
+        target_type:
+          $ref: "#/components/schemas/MetricChartTargetTypeEnumFilter"
+        updated_at:
+          $ref: "#/components/schemas/DateTimeFilter"
+        user_id:
+          $ref: "#/components/schemas/UUIDFilter"
+      type: object
+    MetricChartOrderBy:
+      description: "Order of the metric chart search. Set exactly one field. In a list of these, the list order is the priority."
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        created_at:
+          $ref: "#/components/schemas/OrderDirection"
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=Rank Name UpdatedAt,excluded_with=Rank Name UpdatedAt"
+        name:
+          $ref: "#/components/schemas/OrderDirection"
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=Rank CreatedAt UpdatedAt,excluded_with=Rank CreatedAt UpdatedAt"
+        rank:
+          $ref: "#/components/schemas/OrderDirection"
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=Name CreatedAt UpdatedAt,excluded_with=Name CreatedAt UpdatedAt"
+        updated_at:
+          $ref: "#/components/schemas/OrderDirection"
+          x-oapi-codegen-extra-tags:
+            validate: "required_without_all=Rank Name CreatedAt,excluded_with=Rank Name CreatedAt"
+      type: object
+    MetricChartPage:
+      description: "One page of metric charts."
+      properties:
+        items:
+          description: "The metric charts of the page."
+          items:
+            $ref: "#/components/schemas/MetricChart"
+          type: array
+        total_count:
+          description: "Number of metric charts that match the filter."
+          type: integer
+      required:
+      - items
+      - total_count
+      type: object
+    MetricChartScope:
+      description: "The scopes of the scoped metric chart search."
+      properties:
+        user_ids:
+          description: "UUIDs of the users. At most 100."
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "min=1,max=100,unique"
+      required:
+      - user_ids
+      type: object
+    MetricChartSource:
+      description: "Metrics the query of a metric chart reads. agent_metric takes an agent or a resource_group target only."
+      enum:
+      - session_metric
+      - agent_metric
+      type: string
+    MetricChartSourceEnumFilter:
+      description: "Filter on a MetricChartSource. The operators that are set apply together."
+      properties:
+        equals:
+          $ref: "#/components/schemas/MetricChartSource"
+        in:
+          items:
+            $ref: "#/components/schemas/MetricChartSource"
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,min=1"
+        not_equals:
+          $ref: "#/components/schemas/MetricChartSource"
+        not_in:
+          items:
+            $ref: "#/components/schemas/MetricChartSource"
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,min=1"
+      type: object
+    MetricChartTargetType:
+      description: "Kind of the targets a metric chart is drawn for."
+      enum:
+      - session
+      - deployment
+      - user
+      - project
+      - domain
+      - agent
+      - resource_group
+      type: string
+    MetricChartTargetTypeEnumFilter:
+      description: "Filter on a MetricChartTargetType. The operators that are set apply together."
+      properties:
+        equals:
+          $ref: "#/components/schemas/MetricChartTargetType"
+        in:
+          items:
+            $ref: "#/components/schemas/MetricChartTargetType"
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,min=1"
+        not_equals:
+          $ref: "#/components/schemas/MetricChartTargetType"
+        not_in:
+          items:
+            $ref: "#/components/schemas/MetricChartTargetType"
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,min=1"
+      type: object
+    MySearchMetricChartsInput:
+      allOf:
+      - $ref: "#/components/schemas/PageInput"
+      - properties:
+          filter:
+            $ref: "#/components/schemas/ScopedMetricChartFilter"
+          order_by:
+            description: "Order of the result, the first key first. By rank when left out."
+            items:
+              $ref: "#/components/schemas/MetricChartOrderBy"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+        type: object
+      description: "The filter, the order and the page of the metric chart search."
+    PartialBulkMetricChartPayload:
+      description: "Result of a partial bulk operation on metric charts. A row that could not be processed is in failed."
+      properties:
+        failed:
+          items:
+            $ref: "#/components/schemas/PartialBulkFailure"
+          type: array
+        successes:
+          items:
+            $ref: "#/components/schemas/MetricChart"
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkPurgeMetricChartInput:
+      description: "Input for the bulk purge of several metric charts."
+      properties:
+        ids:
+          description: "UUIDs of the metric charts to process."
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "min=1,max=100,unique"
+      required:
+      - ids
+      type: object
+    ScopedMetricChartFilter:
+      allOf:
+      - $ref: "#/components/schemas/MetricChartFilter"
+      - properties:
+          AND:
+            description: "All of these conditions apply."
+            items:
+              $ref: "#/components/schemas/ScopedMetricChartFilter"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+          NOT:
+            description: "None of these conditions applies."
+            items:
+              $ref: "#/components/schemas/ScopedMetricChartFilter"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+          OR:
+            description: "At least one of these conditions applies."
+            items:
+              $ref: "#/components/schemas/ScopedMetricChartFilter"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+        type: object
+      description: "Filter for the scoped metric chart search: the fields of MetricChartFilter and AND, OR, NOT."
+    ScopedSearchMetricChartsInput:
+      allOf:
+      - $ref: "#/components/schemas/PageInput"
+      - properties:
+          filter:
+            $ref: "#/components/schemas/ScopedMetricChartFilter"
+          order_by:
+            description: "Order of the result, the first key first. By rank when left out."
+            items:
+              $ref: "#/components/schemas/MetricChartOrderBy"
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: "omitnil,min=1,dive"
+          scope:
+            $ref: "#/components/schemas/MetricChartScope"
+            x-oapi-codegen-extra-tags:
+              validate: required
+        required:
+        - scope
+        type: object
+      description: "The filter, the order and the page of the metric chart search."
+    UpdateMetricChartInput:
+      description: "Input for updating a metric chart. A field left out stays as it is, and target_id and unit sent as null are cleared. A chart that has a target_id changes target_type only with target_id, the new one or null."
+      properties:
+        name:
+          description: "New name."
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,min=1,max=256"
+        query:
+          description: "New PromQL."
+          maxLength: 8192
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,min=1,max=8192"
+        rank:
+          description: "New position."
+          maximum: 2147483647
+          minimum: 0
+          type: integer
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,min=0,max=2147483647"
+        source:
+          $ref: "#/components/schemas/MetricChartSource"
+        target_id:
+          description: "UUID of the target; null clears it."
+          format: uuid
+          nullable: true
+          type: string
+          x-go-type: "patch.Value[openapi_types.UUID]"
+          x-go-type-import:
+            path: "github.com/lablup/backend.ai/internal/domain/patch"
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
+        target_type:
+          $ref: "#/components/schemas/MetricChartTargetType"
+        unit:
+          description: "New unit; null clears it."
+          maxLength: 32
+          minLength: 1
+          nullable: true
+          type: string
+          x-go-type: "patch.Value[string]"
+          x-go-type-import:
+            path: "github.com/lablup/backend.ai/internal/domain/patch"
+          x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: "omitnil,min=1,max=32"
+          x-omitzero: true
+      type: object
+paths:
+  /v2/metric-charts:
+    post:
+      operationId: createMetricChart
+      description: "A user that has the most charts allowed gets a conflict."
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateMetricChartInput"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetricChart"
+          description: "The new metric chart."
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule."
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The request conflicts with the state of the row."
+      summary: "Create a metric chart of a user."
+      tags:
+      - metric-charts
+  /v2/metric-charts/my:
+    post:
+      operationId: createMyMetricChart
+      description: "A caller that has the most charts allowed gets a conflict."
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateMyMetricChartInput"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetricChart"
+          description: "The new metric chart."
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule."
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The request conflicts with the state of the row."
+      summary: "Create a metric chart of the caller."
+      tags:
+      - metric-charts
+  /v2/metric-charts/my/search:
+    post:
+      operationId: mySearchMetricCharts
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MySearchMetricChartsInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetricChartPage"
+          description: "A page of metric charts."
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule."
+      summary: "Search the metric charts of the caller."
+      tags:
+      - metric-charts
+  /v2/metric-charts/partial-bulk-purge:
+    post:
+      operationId: partialBulkPurgeMetricChart
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PartialBulkPurgeMetricChartInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PartialBulkMetricChartPayload"
+          description: "The charts processed and the ones that failed."
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule."
+      summary: "Delete several metric charts."
+      tags:
+      - metric-charts
+  /v2/metric-charts/scoped/search:
+    post:
+      operationId: scopedSearchMetricCharts
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScopedSearchMetricChartsInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetricChartPage"
+          description: "A page of metric charts."
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule."
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+      summary: "Search the metric charts of users."
+      tags:
+      - metric-charts
+  "/v2/metric-charts/{metric_chart_id}":
+    get:
+      operationId: getMetricChart
+      parameters:
+      - in: path
+        name: metric_chart_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetricChart"
+          description: "The metric chart."
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "No such row."
+      summary: "Get a metric chart."
+      tags:
+      - metric-charts
+    patch:
+      operationId: updateMetricChart
+      parameters:
+      - in: path
+        name: metric_chart_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateMetricChartInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetricChart"
+          description: "The updated metric chart."
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "A field broke an input rule."
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "No such row."
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The request conflicts with the state of the row."
+      summary: "Update a metric chart."
+      tags:
+      - metric-charts
+  "/v2/metric-charts/{metric_chart_id}/purge":
+    post:
+      operationId: purgeMetricChart
+      parameters:
+      - in: path
+        name: metric_chart_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetricChart"
+          description: "The chart as it was before the deletion."
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the permission."
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "No such row."
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The request conflicts with the state of the row."
+      summary: "Delete a metric chart."
+      tags:
+      - metric-charts

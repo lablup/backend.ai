@@ -55,6 +55,7 @@ import (
 	loginhistorygen "github.com/lablup/backend.ai/internal/api/rest/loginhistory/gen"
 	loginsessionsgen "github.com/lablup/backend.ai/internal/api/rest/loginsessions/gen"
 	managergen "github.com/lablup/backend.ai/internal/api/rest/manager/gen"
+	metricchartsgen "github.com/lablup/backend.ai/internal/api/rest/metriccharts/gen"
 	metricpresetsgen "github.com/lablup/backend.ai/internal/api/rest/metricpresets/gen"
 	modelcardsgen "github.com/lablup/backend.ai/internal/api/rest/modelcards/gen"
 	networksgen "github.com/lablup/backend.ai/internal/api/rest/networks/gen"
@@ -76,6 +77,7 @@ import (
 	runtimevariantsgen "github.com/lablup/backend.ai/internal/api/rest/runtimevariants/gen"
 	schedulingprofilesgen "github.com/lablup/backend.ai/internal/api/rest/schedulingprofiles/gen"
 	sessiongroupsgen "github.com/lablup/backend.ai/internal/api/rest/sessiongroups/gen"
+	sessionmetricsgen "github.com/lablup/backend.ai/internal/api/rest/sessionmetrics/gen"
 	sessionprofilesgen "github.com/lablup/backend.ai/internal/api/rest/sessionprofiles/gen"
 	sessionsgen "github.com/lablup/backend.ai/internal/api/rest/sessions/gen"
 	sessiontemplatesgen "github.com/lablup/backend.ai/internal/api/rest/sessiontemplates/gen"
@@ -139,6 +141,7 @@ func restServers() map[string]reflect.Type {
 		"loginhistory":                    reflect.TypeFor[loginhistorygen.StrictServerInterface](),
 		"loginsessions":                   reflect.TypeFor[loginsessionsgen.StrictServerInterface](),
 		"manager":                         reflect.TypeFor[managergen.StrictServerInterface](),
+		"metriccharts":                    reflect.TypeFor[metricchartsgen.StrictServerInterface](),
 		"metricpresets":                   reflect.TypeFor[metricpresetsgen.StrictServerInterface](),
 		"modelcards":                      reflect.TypeFor[modelcardsgen.StrictServerInterface](),
 		"networks":                        reflect.TypeFor[networksgen.StrictServerInterface](),
@@ -160,6 +163,7 @@ func restServers() map[string]reflect.Type {
 		"runtimevariants":                 reflect.TypeFor[runtimevariantsgen.StrictServerInterface](),
 		"schedulingprofiles":              reflect.TypeFor[schedulingprofilesgen.StrictServerInterface](),
 		"sessiongroups":                   reflect.TypeFor[sessiongroupsgen.StrictServerInterface](),
+		"sessionmetrics":                  reflect.TypeFor[sessionmetricsgen.StrictServerInterface](),
 		"sessionprofiles":                 reflect.TypeFor[sessionprofilesgen.StrictServerInterface](),
 		"sessions":                        reflect.TypeFor[sessionsgen.StrictServerInterface](),
 		"sessiontemplates":                reflect.TypeFor[sessiontemplatesgen.StrictServerInterface](),

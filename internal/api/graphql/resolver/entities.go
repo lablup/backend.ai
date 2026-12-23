@@ -41,6 +41,7 @@ type entityResolvers struct {
 	loginHistoryResolvers
 	loginSessionResolvers
 	managerResolvers
+	metricChartResolvers
 	metricPresetResolvers
 	modelCardResolvers
 	networkResolvers
@@ -62,6 +63,7 @@ type entityResolvers struct {
 	runtimeVariantResolvers
 	schedulingProfileResolvers
 	sessionGroupResolvers
+	sessionMetricResolvers
 	sessionProfileResolvers
 	sessionResolvers
 	sessionTemplateResolvers
@@ -117,6 +119,7 @@ func (e *entityResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option,
 	e.loginHistoryResolvers.addNodeLoaders(r, opts, nodes)
 	e.loginSessionResolvers.addNodeLoaders(r, opts, nodes)
 	e.managerResolvers.addNodeLoaders(r, opts, nodes)
+	e.metricChartResolvers.addNodeLoaders(r, opts, nodes)
 	e.modelCardResolvers.addNodeLoaders(r, opts, nodes)
 	e.networkResolvers.addNodeLoaders(r, opts, nodes)
 	e.notificationChannelResolvers.addNodeLoaders(r, opts, nodes)
@@ -137,6 +140,7 @@ func (e *entityResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option,
 	e.runtimeVariantResolvers.addNodeLoaders(r, opts, nodes)
 	e.schedulingProfileResolvers.addNodeLoaders(r, opts, nodes)
 	e.sessionGroupResolvers.addNodeLoaders(r, opts, nodes)
+	e.sessionMetricResolvers.addNodeLoaders(r, opts, nodes)
 	e.sessionProfileResolvers.addNodeLoaders(r, opts, nodes)
 	e.sessionResolvers.addNodeLoaders(r, opts, nodes)
 	e.sessionTemplateResolvers.addNodeLoaders(r, opts, nodes)

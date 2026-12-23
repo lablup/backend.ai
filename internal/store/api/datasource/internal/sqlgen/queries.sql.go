@@ -161,6 +161,44 @@ func (q *Queries) GetDataSource(ctx context.Context, db DBTX, id datasource.Data
 	return i, err
 }
 
+const getDataSourceConnection = `-- name: GetDataSourceConnection :many
+SELECT id, name, kind, config, secret FROM data_sources WHERE id = $1
+`
+
+type GetDataSourceConnectionRow struct {
+	ID     datasource.DataSourceID
+	Name   string
+	Kind   string
+	Config entityext.Settings
+	Secret pgtype.Text
+}
+
+func (q *Queries) GetDataSourceConnection(ctx context.Context, db DBTX, id datasource.DataSourceID) ([]GetDataSourceConnectionRow, error) {
+	rows, err := db.Query(ctx, getDataSourceConnection, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetDataSourceConnectionRow{}
+	for rows.Next() {
+		var i GetDataSourceConnectionRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Kind,
+			&i.Config,
+			&i.Secret,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getDataSourceSignal = `-- name: GetDataSourceSignal :one
 SELECT signal FROM data_sources WHERE id = $1
 `

@@ -177,6 +177,43 @@ sql:
 	}
 }
 
+func TestParseTypedColumnsReadsTheTopLevelOverrides(t *testing.T) {
+	src := `
+overrides:
+  go:
+    overrides:
+      - {column: a.id, go_type: &id {import: example.com/e, type: AID}}
+sql:
+  - gen:
+      go:
+        overrides:
+          - {column: b.a_id, go_type: *id}
+`
+	got, err := parseTypedColumns([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := typedColumns{
+		"a.id":   {Import: "example.com/e", Type: "AID"},
+		"b.a_id": {Import: "example.com/e", Type: "AID"},
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+func TestParseTypedColumnsRejectsAFileWithoutOne(t *testing.T) {
+	for name, src := range map[string]string{
+		"empty":         "sql: []\n",
+		"db_type only":  "overrides:\n  go:\n    overrides:\n      - {db_type: uuid, go_type: github.com/google/uuid.UUID}\n",
+		"another place": "go:\n  overrides:\n    - {column: a.id, go_type: {import: x, type: Y}}\n",
+	} {
+		if _, err := parseTypedColumns([]byte(src)); err == nil {
+			t.Errorf("%s: want an error", name)
+		}
+	}
+}
+
 func TestRenderRejectsAnUnknownTypedColumn(t *testing.T) {
 	_, err := render("schema", tables{"a": {"id": "uuid"}}, typedColumns{"a.nope": {Import: "example.com/e", Type: "T"}})
 	if err == nil || !strings.Contains(err.Error(), "a.nope") {

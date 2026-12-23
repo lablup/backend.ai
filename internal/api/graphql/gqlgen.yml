@@ -564,6 +564,10 @@ models:
         resolver: true
       entityLabels:
         resolver: true
+  MetricChart:
+    fields:
+      user:
+        resolver: true
   SSHKey:
     fields:
       user:
