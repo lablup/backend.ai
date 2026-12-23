@@ -7453,7 +7453,7 @@ type InitialDeploymentRevisionInput struct {
 	TerminationGracePeriod *float64 `json:"terminationGracePeriod,omitempty" validate:"omitnil,min=0"`
 }
 
-// Added in 27.01.0. The first model revision of a model deployment. It is always activated. The ports, the health check, the command and the bootstrap script come from the model definition: the default of the runtime variant, the one of the revision preset and `modelDefinition`, merged in that order.
+// Added in 27.01.0. The first model revision of a model deployment. It is always activated. The ports, the health check, the command and the bootstrap script come from the model definition: the default of the runtime variant, the one of the revision preset, the model definition file of the model folder and `modelDefinition`, merged in that order.
 type InitialModelRevisionInput struct {
 	// UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.
 	RevisionPresetID *uuid.UUID `json:"revisionPresetId,omitempty"`

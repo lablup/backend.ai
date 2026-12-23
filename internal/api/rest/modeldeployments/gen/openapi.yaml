@@ -462,7 +462,7 @@ components:
         - rule
       type: object
     InitialModelRevisionInput:
-      description: 'The first model revision of a model deployment. It is always activated. The ports, the health check, the command and the bootstrap script come from the model definition: the default of the runtime variant, the one of the revision preset and `model_definition`, merged in that order.'
+      description: 'The first model revision of a model deployment. It is always activated. The ports, the health check, the command and the bootstrap script come from the model definition: the default of the runtime variant, the one of the revision preset, the model definition file of the model folder and `model_definition`, merged in that order.'
       properties:
         cluster_mode:
           $ref: '#/components/schemas/ClusterMode'
