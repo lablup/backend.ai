@@ -241,7 +241,7 @@ type ScopedOffsetSearcher[S query.Scope, In query.OffsetInput, T any] interface 
 
 - scoped 동작은 scope 목록을 별도 인자로 받고, global 동작은 받지 않습니다. 입력 struct 는 global 과 scoped 가 같은 타입을 씁니다.
 - 입력 타입은 `query` 의 interface(`OffsetInput`, `CursorInput`)로, scope 타입은 `query.Scope`(`Runtime()`)로 제약합니다. scoped 동작은 scope 목록으로 `ScopeRequirement` 를 만들고, `pipeline` 이 빈 목록을 거부합니다. standard 에는 아직 scoped 동작이 없습니다.
-- dangling field 는 소유 entity 의 id 들을 scope 로 받고 그 entity 들의 READ 를 검사합니다. 권한 타입은 없습니다(`store/api/history`, `store/api/auditlog` 의 `session_read_test.go`, `store/common/migrate/dangling_field_permissions_test.go`).
+- dangling field 는 소유 entity 의 id 들을 scope 로 받고 그 entity 들의 READ 를 검사합니다. 권한 타입은 없습니다(`store/api/history`, `store/api/auditlog` 의 `session_read_test.go`, `store/common/migrate/dangling_field_permissions_test.go`, `full_apply_test.go`).
 - `api/<entity>api` 의 interface 는 그 entity 가 제공하는 묶음만 embed 하고, `manager/app` 의 대입이 컴파일 시점에 검사합니다.
 - relation 은 relation 마다 store 가 따로 있습니다. entity store 가 relation store 를 돌려주고(`domainstore.Store.Registries`), relation store 가 `Linker` 와 relation 검색을 구현합니다. API 는 entity 와 relation 의 interface 를 따로 받습니다(`domainapi.Stores`).
 - soft delete 가 없는 entity 는 `standard.Lifetime` 을 구현하지 않습니다.
