@@ -39883,11 +39883,11 @@ type DeploymentRevision implements Node {
   """
   presetValues: [DeploymentRevisionPresetValue!]! @deprecated(reason: "Use the ModelRevision of the model deployment.")
   """
-  The model folder. ` + "`" + `null` + "`" + ` for a revision that names no model.
+  The model folder. ` + "`" + `null` + "`" + ` for a revision that names no model. ` + "`" + `mountDestination` + "`" + ` is the requested one: the ` + "`" + `model_path` + "`" + ` of the model definition replaces it, and ` + "`" + `mounts` + "`" + ` holds the folder where it is mounted.
   """
   modelMountConfig: ModelMountConfig @deprecated(reason: "Use the ModelRevision of the model deployment.")
   """
-  The merged model definition. ` + "`" + `null` + "`" + ` until the worker has read the model folder.
+  The model definition. A revision of a deployment a model deployment owns answers the definitions of the revision preset and of the request merged, from its creation on. A revision of a deployment not migrated yet answers the value it holds. ` + "`" + `null` + "`" + ` without one.
   """
   modelDefinition: JSON @deprecated(reason: "Use the ModelRevision of the model deployment.")
   """
@@ -40083,7 +40083,7 @@ input AddDeploymentRevisionInput {
   """
   presetValues: [RuntimeVariantPresetValueInput!] = null @deprecated(reason: "Use createModelDeployment or addModelRevision.") @goTag(key: "validate", value: "omitnil,dive")
   """
-  The model folder and where it is mounted. A request with a preset, a runtime variant, a model definition or preset values needs one.
+  The model folder and where it is mounted. A request with a preset, a runtime variant, a model definition or preset values needs one. The ` + "`" + `model_path` + "`" + ` of the model definition replaces ` + "`" + `mountDestination` + "`" + `.
   """
   modelMountConfig: ModelMountConfigInput = null @deprecated(reason: "Use createModelDeployment or addModelRevision.")
   """
@@ -40169,7 +40169,7 @@ input InitialDeploymentRevisionInput {
   """
   presetValues: [RuntimeVariantPresetValueInput!] = null @deprecated(reason: "Use createModelDeployment or addModelRevision.") @goTag(key: "validate", value: "omitnil,dive")
   """
-  The model folder and where it is mounted. A request with a preset, a runtime variant, a model definition or preset values needs one.
+  The model folder and where it is mounted. A request with a preset, a runtime variant, a model definition or preset values needs one. The ` + "`" + `model_path` + "`" + ` of the model definition replaces ` + "`" + `mountDestination` + "`" + `.
   """
   modelMountConfig: ModelMountConfigInput = null @deprecated(reason: "Use createModelDeployment or addModelRevision.")
   """

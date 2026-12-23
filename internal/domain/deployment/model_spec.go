@@ -398,6 +398,9 @@ func (m servedModel) command(op errcode.Operation, src ModelSources, parts comma
 		}
 	} else if src.Startup != nil {
 		field, command = "the startup command of the revision preset", withoutContinuation(*src.Startup)
+		if src.StartupRequested {
+			field = "startupCommand"
+		}
 	}
 	if strings.Contains(command, templateOpening) {
 		return nil, invalid(op, field+": "+templateOpening+" }} is not supported")

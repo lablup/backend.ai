@@ -120,6 +120,16 @@ func modelValueCond(own, model search.Cond) search.Cond {
 	return search.Or(search.And(search.Not(has(search.Cond{})), own), has(model))
 }
 
+// ownModelCond is the condition of f on a model column of a revision, true or false and never
+// NULL: NOT and every then answer a revision with no value as they answer a model revision.
+func ownModelCond[T comparable](col schema.Col[T], f query.UUIDFilter, wrap func(uuid.UUID) T) search.Cond {
+	c := uuidFilterCond(col, f, wrap, true)
+	if f.Equals == nil && f.In == nil {
+		return c
+	}
+	return search.And(search.Not(search.IsNull(col)), c)
+}
+
 // revisionCond turns a revision filter into a condition.
 func revisionCond(f deployment.RevisionFilter) search.Cond {
 	var cs []search.Cond
@@ -137,7 +147,7 @@ func revisionCond(f deployment.RevisionFilter) search.Cond {
 	}
 	if f.ModelVFolderID != nil {
 		cs = append(cs, modelValueCond(
-			uuidFilterCond(schema.DeploymentRevisionsModelVfolderID, *f.ModelVFolderID, entity.NewID[entity.VFolderKind], true),
+			ownModelCond(schema.DeploymentRevisionsModelVfolderID, *f.ModelVFolderID, entity.NewID[entity.VFolderKind]),
 			uuidFilterCond(schema.ModelRevisionsModelVfolderID, *f.ModelVFolderID, entity.NewID[entity.VFolderKind], true)))
 	}
 	if f.ResourceGroupID != nil {
@@ -145,12 +155,12 @@ func revisionCond(f deployment.RevisionFilter) search.Cond {
 	}
 	if f.RuntimeVariantID != nil {
 		cs = append(cs, modelValueCond(
-			uuidFilterCond(schema.DeploymentRevisionsRuntimeVariantID, *f.RuntimeVariantID, entity.NewID[entity.RuntimeVariantKind], true),
+			ownModelCond(schema.DeploymentRevisionsRuntimeVariantID, *f.RuntimeVariantID, entity.NewID[entity.RuntimeVariantKind]),
 			uuidFilterCond(schema.ModelRevisionsRuntimeVariantID, *f.RuntimeVariantID, entity.NewID[entity.RuntimeVariantKind], true)))
 	}
 	if f.RevisionPresetID != nil {
 		cs = append(cs, modelValueCond(
-			uuidFilterCond(schema.DeploymentRevisionsRevisionPresetID, *f.RevisionPresetID, entity.NewID[entity.DeploymentPresetKind], true),
+			ownModelCond(schema.DeploymentRevisionsRevisionPresetID, *f.RevisionPresetID, entity.NewID[entity.DeploymentPresetKind]),
 			uuidFilterCond(schema.ModelRevisionsRevisionPresetID, *f.RevisionPresetID, entity.NewID[entity.DeploymentPresetKind], true)))
 	}
 	if f.ClusterMode != nil {

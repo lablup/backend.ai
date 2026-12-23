@@ -46,7 +46,9 @@ components:
           type: string
         model_definition:
           deprecated: true
-          $ref: '#/components/schemas/JSON'
+          x-deprecated-reason: 'Use createModelDeployment or addModelRevision.'
+          allOf:
+          - $ref: '#/components/schemas/JSON'
           description: "The model definition. It is merged over the runtime variant's default, the preset's and the model folder's `model-definition.yaml`."
         health_check:
           $ref: '#/components/schemas/DeploymentHealthCheckInput'
@@ -56,8 +58,10 @@ components:
           description: Where the metrics are read.
         model_mount_config:
           deprecated: true
-          $ref: '#/components/schemas/ModelMountConfigInput'
-          description: The model folder and where it is mounted. A request with a preset, a runtime variant, a model definition or preset values needs one.
+          x-deprecated-reason: 'Use createModelDeployment or addModelRevision.'
+          allOf:
+          - $ref: '#/components/schemas/ModelMountConfigInput'
+          description: The model folder and where it is mounted. A request with a preset, a runtime variant, a model definition or preset values needs one. The `model_path` of the model definition replaces `mount_destination`.
         mounts:
           description: The extra folders to mount.
           items:
@@ -75,6 +79,7 @@ components:
             validate: omitnil,max=32,dive
         preset_values:
           deprecated: true
+          x-deprecated-reason: 'Use createModelDeployment or addModelRevision.'
           description: The values of the runtime variant presets. Each preset belongs to the runtime variant.
           items:
             $ref: '#/components/schemas/RuntimeVariantPresetValueInput'
@@ -93,11 +98,13 @@ components:
             validate: omitnil,dive
         revision_preset_id:
           deprecated: true
+          x-deprecated-reason: 'Use createModelDeployment or addModelRevision.'
           description: UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.
           format: uuid
           type: string
         runtime_variant_id:
           deprecated: true
+          x-deprecated-reason: 'Use createModelDeployment or addModelRevision.'
           description: "UUID of the runtime variant. Without it the preset's runtime variant is used. A request with a model folder, a model definition or preset values needs one. With none of these the deployment names no model."
           format: uuid
           type: string
@@ -1165,9 +1172,10 @@ components:
           type: string
         model_definition:
           deprecated: true
+          x-deprecated-reason: 'Use the ModelRevision of the model deployment.'
           allOf:
           - $ref: '#/components/schemas/JSON'
-          description: 'The merged model definition. `null` until the worker has read the model folder.'
+          description: 'The model definition. A revision of a deployment a model deployment owns answers the definitions of the revision preset and of the request merged, from its creation on. A revision of a deployment not migrated yet answers the value it holds. `null` without one.'
           nullable: true
         metrics_endpoint:
           allOf:
@@ -1176,9 +1184,10 @@ components:
           nullable: true
         model_mount_config:
           deprecated: true
+          x-deprecated-reason: 'Use the ModelRevision of the model deployment.'
           allOf:
           - $ref: '#/components/schemas/ModelMountConfig'
-          description: 'The model folder. `null` for a revision that names no model.'
+          description: 'The model folder. `null` for a revision that names no model. `mount_destination` is the requested one: the `model_path` of the model definition replaces it, and `mounts` holds the folder where it is mounted.'
           nullable: true
         mounts:
           description: The extra folders.
@@ -1192,6 +1201,7 @@ components:
           type: array
         preset_values:
           deprecated: true
+          x-deprecated-reason: 'Use the ModelRevision of the model deployment.'
           description: The values of the runtime variant presets.
           items:
             $ref: '#/components/schemas/DeploymentRevisionPresetValue'
@@ -1213,12 +1223,14 @@ components:
           type: integer
         revision_preset_id:
           deprecated: true
+          x-deprecated-reason: 'Use the ModelRevision of the model deployment.'
           description: UUID of the deployment revision preset the revision started from.
           format: uuid
           nullable: true
           type: string
         runtime_variant_id:
           deprecated: true
+          x-deprecated-reason: 'Use the ModelRevision of the model deployment.'
           description: 'UUID of the runtime variant. `null` for a revision that names no model.'
           format: uuid
           nullable: true
@@ -1262,7 +1274,9 @@ components:
           $ref: '#/components/schemas/UUIDFilter'
         model_vfolder_id:
           deprecated: true
-          $ref: '#/components/schemas/UUIDFilter'
+          x-deprecated-reason: 'Use the model deployment API.'
+          allOf:
+          - $ref: '#/components/schemas/UUIDFilter'
           description: UUID of the model folder.
         resource_group_id:
           $ref: '#/components/schemas/UUIDFilter'
@@ -1270,10 +1284,16 @@ components:
           $ref: '#/components/schemas/IntFilter'
         revision_preset_id:
           deprecated: true
-          $ref: '#/components/schemas/UUIDFilter'
+          x-deprecated-reason: 'Use the model deployment API.'
+          allOf:
+          - $ref: '#/components/schemas/UUIDFilter'
+          description: UUID of the deployment revision preset.
         runtime_variant_id:
           deprecated: true
-          $ref: '#/components/schemas/UUIDFilter'
+          x-deprecated-reason: 'Use the model deployment API.'
+          allOf:
+          - $ref: '#/components/schemas/UUIDFilter'
+          description: UUID of the runtime variant.
       type: object
     DeploymentRevisionOrderBy:
       description: Order of the deployment revision search. Set exactly one field. In a list of these, the list order is the priority.
@@ -1434,7 +1454,9 @@ components:
           type: string
         model_definition:
           deprecated: true
-          $ref: '#/components/schemas/JSON'
+          x-deprecated-reason: 'Use createModelDeployment or addModelRevision.'
+          allOf:
+          - $ref: '#/components/schemas/JSON'
           description: "The model definition. It is merged over the runtime variant's default, the preset's and the model folder's `model-definition.yaml`."
         health_check:
           $ref: '#/components/schemas/DeploymentHealthCheckInput'
@@ -1444,8 +1466,10 @@ components:
           description: Where the metrics are read.
         model_mount_config:
           deprecated: true
-          $ref: '#/components/schemas/ModelMountConfigInput'
-          description: The model folder and where it is mounted. A request with a preset, a runtime variant, a model definition or preset values needs one.
+          x-deprecated-reason: 'Use createModelDeployment or addModelRevision.'
+          allOf:
+          - $ref: '#/components/schemas/ModelMountConfigInput'
+          description: The model folder and where it is mounted. A request with a preset, a runtime variant, a model definition or preset values needs one. The `model_path` of the model definition replaces `mount_destination`.
         mounts:
           description: The extra folders to mount.
           items:
@@ -1463,6 +1487,7 @@ components:
             validate: omitnil,max=32,dive
         preset_values:
           deprecated: true
+          x-deprecated-reason: 'Use createModelDeployment or addModelRevision.'
           description: The values of the runtime variant presets. Each preset belongs to the runtime variant.
           items:
             $ref: '#/components/schemas/RuntimeVariantPresetValueInput'
@@ -1481,11 +1506,13 @@ components:
             validate: omitnil,dive
         revision_preset_id:
           deprecated: true
+          x-deprecated-reason: 'Use createModelDeployment or addModelRevision.'
           description: UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.
           format: uuid
           type: string
         runtime_variant_id:
           deprecated: true
+          x-deprecated-reason: 'Use createModelDeployment or addModelRevision.'
           description: "UUID of the runtime variant. Without it the preset's runtime variant is used. A request with a model folder, a model definition or preset values needs one. With none of these the deployment names no model."
           format: uuid
           type: string

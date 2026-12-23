@@ -354,10 +354,12 @@ type AddDeploymentRevisionInput struct {
 	// MetricsEndpoint Where the metrics of a replica are read.
 	MetricsEndpoint *DeploymentMetricsEndpointInput `json:"metrics_endpoint,omitempty"`
 
-	// ModelDefinition Any JSON value.
+	// ModelDefinition The model definition. It is merged over the runtime variant's default, the preset's and the model folder's `model-definition.yaml`.
+	// Deprecated: Use createModelDeployment or addModelRevision.
 	ModelDefinition *JSON `json:"model_definition,omitempty"`
 
-	// ModelMountConfig The model folder of a revision and where it is mounted.
+	// ModelMountConfig The model folder and where it is mounted. A request with a preset, a runtime variant, a model definition or preset values needs one. The `model_path` of the model definition replaces `mount_destination`.
+	// Deprecated: Use createModelDeployment or addModelRevision.
 	ModelMountConfig *ModelMountConfigInput `json:"model_mount_config,omitempty"`
 
 	// Mounts The extra folders to mount.
@@ -367,7 +369,7 @@ type AddDeploymentRevisionInput struct {
 	Ports *[]DeploymentRevisionPortInput `json:"ports,omitempty" validate:"omitnil,max=32,dive"`
 
 	// PresetValues The values of the runtime variant presets. Each preset belongs to the runtime variant.
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	// Deprecated: Use createModelDeployment or addModelRevision.
 	PresetValues *[]RuntimeVariantPresetValueInput `json:"preset_values,omitempty" validate:"omitnil,dive"`
 
 	// ResourceOpts Any JSON value.
@@ -377,11 +379,11 @@ type AddDeploymentRevisionInput struct {
 	ResourceSlots *[]ResourceSlotQuantityInput `json:"resource_slots,omitempty" validate:"omitnil,dive"`
 
 	// RevisionPresetId UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	// Deprecated: Use createModelDeployment or addModelRevision.
 	RevisionPresetId *openapi_types.UUID `json:"revision_preset_id,omitempty"`
 
 	// RuntimeVariantId UUID of the runtime variant. Without it the preset's runtime variant is used. A request with a model folder, a model definition or preset values needs one. With none of these the deployment names no model.
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	// Deprecated: Use createModelDeployment or addModelRevision.
 	RuntimeVariantId *openapi_types.UUID `json:"runtime_variant_id,omitempty"`
 
 	// StartupCommand Startup command.
@@ -548,9 +550,8 @@ type AdminDeploymentRevisionFilter struct {
 	// Provides UUID matching with equals/not_equals and in/not_in operations.
 	ImageId *UUIDFilter `json:"image_id,omitempty"`
 
-	// ModelVfolderId Filter for UUID fields supporting equality and set operations.
-	//
-	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	// ModelVfolderId UUID of the model folder.
+	// Deprecated: Use the model deployment API.
 	ModelVfolderId *UUIDFilter `json:"model_vfolder_id,omitempty"`
 
 	// ResourceGroupId Filter for UUID fields supporting equality and set operations.
@@ -561,14 +562,12 @@ type AdminDeploymentRevisionFilter struct {
 	// RevisionNumber Filter for integer fields supporting equality and comparison operations.
 	RevisionNumber *IntFilter `json:"revision_number,omitempty"`
 
-	// RevisionPresetId Filter for UUID fields supporting equality and set operations.
-	//
-	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	// RevisionPresetId UUID of the deployment revision preset.
+	// Deprecated: Use the model deployment API.
 	RevisionPresetId *UUIDFilter `json:"revision_preset_id,omitempty"`
 
-	// RuntimeVariantId Filter for UUID fields supporting equality and set operations.
-	//
-	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	// RuntimeVariantId UUID of the runtime variant.
+	// Deprecated: Use the model deployment API.
 	RuntimeVariantId *UUIDFilter `json:"runtime_variant_id,omitempty"`
 }
 
@@ -1370,12 +1369,12 @@ type DeploymentRevision struct {
 	// MetricsEndpoint Where the metrics are read. `null` collects none.
 	MetricsEndpoint *DeploymentMetricsEndpoint `json:"metrics_endpoint"`
 
-	// ModelDefinition The merged model definition. `null` until the worker has read the model folder.
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	// ModelDefinition The model definition. A revision of a deployment a model deployment owns answers the definitions of the revision preset and of the request merged, from its creation on. A revision of a deployment not migrated yet answers the value it holds. `null` without one.
+	// Deprecated: Use the ModelRevision of the model deployment.
 	ModelDefinition *JSON `json:"model_definition"`
 
-	// ModelMountConfig The model folder. `null` for a revision that names no model.
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	// ModelMountConfig The model folder. `null` for a revision that names no model. `mount_destination` is the requested one: the `model_path` of the model definition replaces it, and `mounts` holds the folder where it is mounted.
+	// Deprecated: Use the ModelRevision of the model deployment.
 	ModelMountConfig *ModelMountConfig `json:"model_mount_config"`
 
 	// Mounts The extra folders.
@@ -1385,7 +1384,7 @@ type DeploymentRevision struct {
 	Ports []DeploymentRevisionPort `json:"ports"`
 
 	// PresetValues The values of the runtime variant presets.
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	// Deprecated: Use the ModelRevision of the model deployment.
 	PresetValues []DeploymentRevisionPresetValue `json:"preset_values"`
 
 	// ResourceGroupId UUID of the resource group.
@@ -1401,11 +1400,11 @@ type DeploymentRevision struct {
 	RevisionNumber int `json:"revision_number"`
 
 	// RevisionPresetId UUID of the deployment revision preset the revision started from.
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	// Deprecated: Use the ModelRevision of the model deployment.
 	RevisionPresetId *openapi_types.UUID `json:"revision_preset_id"`
 
 	// RuntimeVariantId UUID of the runtime variant. `null` for a revision that names no model.
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	// Deprecated: Use the ModelRevision of the model deployment.
 	RuntimeVariantId *openapi_types.UUID `json:"runtime_variant_id"`
 
 	// StartupCommand Startup command.
@@ -1441,9 +1440,8 @@ type DeploymentRevisionFilter struct {
 	// Provides UUID matching with equals/not_equals and in/not_in operations.
 	ImageId *UUIDFilter `json:"image_id,omitempty"`
 
-	// ModelVfolderId Filter for UUID fields supporting equality and set operations.
-	//
-	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	// ModelVfolderId UUID of the model folder.
+	// Deprecated: Use the model deployment API.
 	ModelVfolderId *UUIDFilter `json:"model_vfolder_id,omitempty"`
 
 	// ResourceGroupId Filter for UUID fields supporting equality and set operations.
@@ -1454,14 +1452,12 @@ type DeploymentRevisionFilter struct {
 	// RevisionNumber Filter for integer fields supporting equality and comparison operations.
 	RevisionNumber *IntFilter `json:"revision_number,omitempty"`
 
-	// RevisionPresetId Filter for UUID fields supporting equality and set operations.
-	//
-	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	// RevisionPresetId UUID of the deployment revision preset.
+	// Deprecated: Use the model deployment API.
 	RevisionPresetId *UUIDFilter `json:"revision_preset_id,omitempty"`
 
-	// RuntimeVariantId Filter for UUID fields supporting equality and set operations.
-	//
-	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	// RuntimeVariantId UUID of the runtime variant.
+	// Deprecated: Use the model deployment API.
 	RuntimeVariantId *UUIDFilter `json:"runtime_variant_id,omitempty"`
 }
 
@@ -1707,10 +1703,12 @@ type InitialDeploymentRevisionInput struct {
 	// MetricsEndpoint Where the metrics of a replica are read.
 	MetricsEndpoint *DeploymentMetricsEndpointInput `json:"metrics_endpoint,omitempty"`
 
-	// ModelDefinition Any JSON value.
+	// ModelDefinition The model definition. It is merged over the runtime variant's default, the preset's and the model folder's `model-definition.yaml`.
+	// Deprecated: Use createModelDeployment or addModelRevision.
 	ModelDefinition *JSON `json:"model_definition,omitempty"`
 
-	// ModelMountConfig The model folder of a revision and where it is mounted.
+	// ModelMountConfig The model folder and where it is mounted. A request with a preset, a runtime variant, a model definition or preset values needs one. The `model_path` of the model definition replaces `mount_destination`.
+	// Deprecated: Use createModelDeployment or addModelRevision.
 	ModelMountConfig *ModelMountConfigInput `json:"model_mount_config,omitempty"`
 
 	// Mounts The extra folders to mount.
@@ -1720,7 +1718,7 @@ type InitialDeploymentRevisionInput struct {
 	Ports *[]DeploymentRevisionPortInput `json:"ports,omitempty" validate:"omitnil,max=32,dive"`
 
 	// PresetValues The values of the runtime variant presets. Each preset belongs to the runtime variant.
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	// Deprecated: Use createModelDeployment or addModelRevision.
 	PresetValues *[]RuntimeVariantPresetValueInput `json:"preset_values,omitempty" validate:"omitnil,dive"`
 
 	// ResourceOpts Any JSON value.
@@ -1730,11 +1728,11 @@ type InitialDeploymentRevisionInput struct {
 	ResourceSlots *[]ResourceSlotQuantityInput `json:"resource_slots,omitempty" validate:"omitnil,dive"`
 
 	// RevisionPresetId UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	// Deprecated: Use createModelDeployment or addModelRevision.
 	RevisionPresetId *openapi_types.UUID `json:"revision_preset_id,omitempty"`
 
 	// RuntimeVariantId UUID of the runtime variant. Without it the preset's runtime variant is used. A request with a model folder, a model definition or preset values needs one. With none of these the deployment names no model.
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	// Deprecated: Use createModelDeployment or addModelRevision.
 	RuntimeVariantId *openapi_types.UUID `json:"runtime_variant_id,omitempty"`
 
 	// StartupCommand Startup command.

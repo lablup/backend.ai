@@ -208,6 +208,10 @@ func TestCreateWithAModelRefusesWhatTheModelDeploymentDoesNotTake(t *testing.T) 
 			r.Ports = []deployment.Port{{Port: 1, Protocol: deployment.PortHTTP}}
 			r.HealthCheck = &deployment.HealthCheckInput{Port: 1}
 		}, "model definition"},
+		"a health check alone": {func(r *deployment.RevisionInput) { r.HealthCheck = &deployment.HealthCheckInput{Port: 1} }, "model definition"},
+		"a metrics endpoint alone": {func(r *deployment.RevisionInput) {
+			r.MetricsEndpoint = &deployment.MetricsEndpoint{Port: 1, Path: "/metrics"}
+		}, "model definition"},
 		"a startup command over the one of the definition": {func(r *deployment.RevisionInput) { r.StartupCommand = &command }, "startupCommand"},
 		"a definition with no port": {func(r *deployment.RevisionInput) {
 			r.ModelDefinition = []byte(`{"models":[{"service":{"port":null}}]}`)
@@ -227,4 +231,85 @@ func TestCreateWithAModelRefusesWhatTheModelDeploymentDoesNotTake(t *testing.T) 
 	if n := e.count(t, `SELECT count(*) FROM deployments`); n != 0 {
 		t.Errorf("deployments has %d rows", n)
 	}
+}
+
+// A revision with a model value and one without it answer a filter the same way before and
+// after the migration: here one revision of each kind holds the same values.
+func TestAModelFilterAnswersOwnedAndNotMigratedRevisionsAlike(t *testing.T) {
+	e := newEnv(t)
+	in := e.modelInput(t)
+	owned, err := e.store.Create(e.admin, in, noFile())
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := e.oldModel(t, deployment.CreateInput{
+		ProjectID: in.ProjectID, ResourceGroupID: in.ResourceGroupID, Name: "old",
+		Revision: deployment.RevisionInput{ImageID: in.Revision.ImageID},
+	}, in.Revision.ModelMount.VFolderID)
+	folder, variant, preset, other := in.Revision.ModelMount.VFolderID.UUID(), e.variant, uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	ids := []entity.DeploymentID{owned.ID, old.ID}
+
+	check := func(state string, column func(query.UUIDFilter) deployment.RevisionFilter, value uuid.UUID, has bool) {
+		t.Helper()
+		equals, unequal := query.UUIDFilter{Equals: &value}, query.UUIDFilter{NotEquals: &value}
+		not := func(f query.UUIDFilter) deployment.RevisionFilter {
+			return deployment.RevisionFilter{Not: []deployment.RevisionFilter{column(f)}}
+		}
+		for name, c := range map[string]struct {
+			filter deployment.RevisionFilter
+			match  bool
+		}{
+			"equals":        {column(equals), has},
+			"equals other":  {column(query.UUIDFilter{Equals: &other}), false},
+			"in":            {column(query.UUIDFilter{In: []uuid.UUID{value}}), has},
+			"not equals":    {column(unequal), !has},
+			"not in":        {column(query.UUIDFilter{NotIn: []uuid.UUID{value}}), !has},
+			"NOT equals":    {not(equals), !has},
+			"NOT notEquals": {not(unequal), has},
+		} {
+			res, err := e.store.AdminSearchRevisions(e.admin, deployment.Search[deployment.RevisionFilter, deployment.RevisionOrder]{Filter: c.filter})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, id := range ids {
+				if got := slices.ContainsFunc(res.Items, func(v deployment.Revision) bool { return v.DeploymentID == id }); got != c.match {
+					t.Errorf("%s %s, owned %v: match = %v, want %v", state, name, id == owned.ID, got, c.match)
+				}
+			}
+			for quantifier, r := range map[string]struct {
+				relation query.Relation[deployment.RevisionFilter]
+				match    bool
+			}{
+				"some":  {query.Relation[deployment.RevisionFilter]{Some: &c.filter}, c.match},
+				"every": {query.Relation[deployment.RevisionFilter]{Every: &c.filter}, c.match},
+				"none":  {query.Relation[deployment.RevisionFilter]{None: &c.filter}, !c.match},
+			} {
+				of, err := e.store.GlobalSearch(e.admin, deployment.SearchInput{Filter: deployment.Filter{Revisions: &r.relation}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, id := range ids {
+					if got := slices.ContainsFunc(of.Items, func(d deployment.Deployment) bool { return d.ID == id }); got != r.match {
+						t.Errorf("%s %s %s, owned %v: match = %v, want %v", state, quantifier, name, id == owned.ID, got, r.match)
+					}
+				}
+			}
+		}
+	}
+	folders := func(f query.UUIDFilter) deployment.RevisionFilter {
+		return deployment.RevisionFilter{ModelVFolderID: &f}
+	}
+	variants := func(f query.UUIDFilter) deployment.RevisionFilter {
+		return deployment.RevisionFilter{RuntimeVariantID: &f}
+	}
+	presets := func(f query.UUIDFilter) deployment.RevisionFilter {
+		return deployment.RevisionFilter{RevisionPresetID: &f}
+	}
+	check("folder", folders, folder, true)
+	check("variant", variants, variant, true)
+	check("no preset", presets, preset, false)
+	e.exec(t, `UPDATE model_revisions SET model_vfolder_id = NULL, runtime_variant_id = NULL`)
+	e.exec(t, `UPDATE deployment_revisions SET model_vfolder_id = NULL, runtime_variant_id = NULL`)
+	check("no folder", folders, folder, false)
+	check("no variant", variants, variant, false)
 }

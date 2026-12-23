@@ -342,3 +342,13 @@ func TestServeModelRefusesAStartupCommandOfTheRequestOverTheDefinedOne(t *testin
 		t.Errorf("startup = %q", *got.Startup)
 	}
 }
+
+func TestServeModelNamesTheStartupCommandOfTheRequestInItsError(t *testing.T) {
+	startup := "serve ${{ name }}"
+	_, err := deployment.ServeModel(errcode.Create, deployment.ModelSources{
+		Startup: &startup, StartupRequested: true, Definitions: definitions(`{"models":[{"service":{"port":8000}}]}`),
+	})
+	if !errors.Is(err, errcode.InvalidInput) || !strings.Contains(err.Error(), "startupCommand") || strings.Contains(err.Error(), "preset") {
+		t.Errorf("ServeModel = %v, want InvalidInput that names startupCommand", err)
+	}
+}
