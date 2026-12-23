@@ -561,6 +561,8 @@ smoke_cleanup() {
 	done
 	for id in $smoke_deployments; do
 		poll_quiet 120 deployment_ended "$id" || true
+		# The model folder is purged below: the purge is a conflict until the state is terminated.
+		poll_quiet 120 state_is "/deployments/$id" terminated || true
 	done
 	for id in $smoke_sessions; do
 		curl_api "$token" POST "/sessions/$id/terminate" '{}' >/dev/null || true
