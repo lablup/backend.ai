@@ -199,7 +199,7 @@ func (s *Store) kernelSpecs(ctx context.Context, db sqlgen.DBTX, sc specScan) ([
 		}
 		out = append(out, req)
 	}
-	return out, nil
+	return s.addComponentEnviron(ctx, db, out)
 }
 
 // TerminateRequests returns the kernels of the sessions whose termination the runtime has not

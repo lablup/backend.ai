@@ -11842,7 +11842,7 @@ components:
           allOf:
             - $ref: '#/components/schemas/JSON'
           deprecated: true
-          description: The model definition. A revision of a deployment a model deployment owns answers the definitions of the revision preset and of the request merged, from its creation on. A revision of a deployment not migrated yet answers the value it holds. `null` without one.
+          description: The model definition. A revision of a deployment a model deployment owns answers the definitions of the revision preset and of the request merged, from its creation on. A revision written before its deployment was moved to a model deployment answers the value moved at the migration, which may be the definition merged with the files of the model folder. A revision of a deployment not migrated yet answers the value it holds. `null` without one.
           nullable: true
           x-deprecated-reason: Use the ModelRevision of the model deployment.
         model_mount_config:
@@ -17358,7 +17358,7 @@ components:
         model_definition_override:
           allOf:
             - $ref: '#/components/schemas/JSON'
-          description: The model definition of the revision preset with the one of the request over it, without the default of the runtime variant. `null` for none.
+          description: The model definition of the revision preset with the one of the request over it, without the default of the runtime variant. `null` for none. A revision made by the migration holds the value moved, which may be the definition merged with the files of the model folder.
           nullable: true
         model_deployment_id:
           description: UUID of the model deployment.

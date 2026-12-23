@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 	workersession "github.com/lablup/backend.ai/internal/store/worker/session"
 	"github.com/lablup/backend.ai/internal/store/worker/session/sessiontest"
@@ -26,7 +27,11 @@ func newStore(t *testing.T, e *sessiontest.Env) *workersession.Store {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := workersession.New(e.Pool, wake)
+	secrets, err := secretcol.Config{}.Pool()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := workersession.New(e.Pool, wake, secrets)
 	if err != nil {
 		t.Fatal(err)
 	}

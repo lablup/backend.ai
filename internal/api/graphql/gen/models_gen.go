@@ -5728,7 +5728,7 @@ type DeploymentRevision struct {
 	PresetValues []*DeploymentRevisionPresetValue `json:"presetValues"`
 	// The model folder. `null` for a revision that names no model. In a revision written from a model revision, `mountDestination` is the requested one: the `model_path` of the model definition replaces it, and `mounts` holds the folder where it is mounted. A revision written before its deployment was moved to a model deployment, and one of a deployment not moved yet, mounts the folder at `mountDestination`, and its `mounts` does not hold it.
 	ModelMountConfig *ModelMountConfig `json:"modelMountConfig,omitempty"`
-	// The model definition. A revision of a deployment a model deployment owns answers the definitions of the revision preset and of the request merged, from its creation on. A revision of a deployment not migrated yet answers the value it holds. `null` without one.
+	// The model definition. A revision of a deployment a model deployment owns answers the definitions of the revision preset and of the request merged, from its creation on. A revision written before its deployment was moved to a model deployment answers the value moved at the migration, which may be the definition merged with the files of the model folder. A revision of a deployment not migrated yet answers the value it holds. `null` without one.
 	ModelDefinition any `json:"modelDefinition,omitempty"`
 	// The extra folders.
 	Mounts []*DeploymentRevisionMount `json:"mounts"`
@@ -8679,7 +8679,7 @@ type ModelRevision struct {
 	ModelMountConfig *ModelMountConfig `json:"modelMountConfig"`
 	// The extra folders.
 	Mounts []*DeploymentRevisionMount `json:"mounts"`
-	// The model definition of the revision preset with the one of the request over it, without the default of the runtime variant. `null` for none.
+	// The model definition of the revision preset with the one of the request over it, without the default of the runtime variant. `null` for none. A revision made by the migration holds the value moved, which may be the definition merged with the files of the model folder.
 	ModelDefinitionOverride any `json:"modelDefinitionOverride,omitempty"`
 	// UUID of the deployment revision preset the model revision started from, its source only. `null` for none, or when the preset was purged.
 	RevisionPresetID *uuid.UUID `json:"revisionPresetId,omitempty"`

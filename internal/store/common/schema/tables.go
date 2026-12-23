@@ -483,6 +483,7 @@ const (
 	DeploymentGroupComponentsID                                        Col[uuid.UUID]                           = "deployment_group_components.id"
 	DeploymentGroupComponentsKind                                      Col[string]                              = "deployment_group_components.kind"
 	DeploymentGroupComponentsName                                      Col[string]                              = "deployment_group_components.name"
+	DeploymentGroupComponentsReadyAt                                   Col[time.Time]                           = "deployment_group_components.ready_at"
 	DeploymentGroupComponentsSpec                                      Col[[]byte]                              = "deployment_group_components.spec"
 	DeploymentGroupComponentsState                                     Col[string]                              = "deployment_group_components.state"
 	DeploymentGroupComponentsStateChangedAt                            Col[time.Time]                           = "deployment_group_components.state_changed_at"

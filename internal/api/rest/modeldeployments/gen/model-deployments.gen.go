@@ -888,7 +888,7 @@ type ModelRevision struct {
 	// ImageId UUID of the image. `null` after the image is purged.
 	ImageId *openapi_types.UUID `json:"image_id"`
 
-	// ModelDefinitionOverride The model definition of the revision preset with the one of the request over it, without the default of the runtime variant. `null` for none.
+	// ModelDefinitionOverride The model definition of the revision preset with the one of the request over it, without the default of the runtime variant. `null` for none. A revision made by the migration holds the value moved, which may be the definition merged with the files of the model folder.
 	ModelDefinitionOverride *JSON `json:"model_definition_override"`
 
 	// ModelDeploymentId UUID of the model deployment.

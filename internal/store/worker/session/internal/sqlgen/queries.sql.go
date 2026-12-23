@@ -419,6 +419,51 @@ func (q *Queries) AssignKernels(ctx context.Context, db DBTX, arg AssignKernelsP
 	return items, nil
 }
 
+const componentEnviron = `-- name: ComponentEnviron :many
+SELECT c.deployment_id, t.name, e.id AS dependency_id, e.token::text AS token, d.url::text AS url
+FROM deployment_group_components c
+JOIN deployment_group_dependencies e ON e.component_id = c.id
+JOIN deployment_group_components t ON t.id = e.depends_on_component_id
+JOIN deployments d ON d.id = t.deployment_id
+WHERE c.deployment_id = ANY($1::uuid[]) AND e.token IS NOT NULL AND d.url IS NOT NULL
+`
+
+type ComponentEnvironRow struct {
+	DeploymentID entity.DeploymentID
+	Name         string
+	DependencyID uuid.UUID
+	Token        string
+	Url          string
+}
+
+// What each deployment that is a component of a deployment group gets for the components it
+// depends on.
+func (q *Queries) ComponentEnviron(ctx context.Context, db DBTX, deploymentIds []uuid.UUID) ([]ComponentEnvironRow, error) {
+	rows, err := db.Query(ctx, componentEnviron, deploymentIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ComponentEnvironRow{}
+	for rows.Next() {
+		var i ComponentEnvironRow
+		if err := rows.Scan(
+			&i.DeploymentID,
+			&i.Name,
+			&i.DependencyID,
+			&i.Token,
+			&i.Url,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const copyAllocations = `-- name: CopyAllocations :exec
 INSERT INTO resource_allocations (kernel_id, resource_slot_type_id, requested)
 SELECT t.new_id, a.resource_slot_type_id, a.requested

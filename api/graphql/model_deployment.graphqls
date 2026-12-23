@@ -97,7 +97,7 @@ type ModelRevision implements Node {
   """
   mounts: [DeploymentRevisionMount!]!
   """
-  The model definition of the revision preset with the one of the request over it, without the default of the runtime variant. `null` for none.
+  The model definition of the revision preset with the one of the request over it, without the default of the runtime variant. `null` for none. A revision made by the migration holds the value moved, which may be the definition merged with the files of the model folder.
   """
   modelDefinitionOverride: JSON
   """

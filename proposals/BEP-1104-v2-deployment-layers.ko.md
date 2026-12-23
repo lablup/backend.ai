@@ -80,7 +80,7 @@ deployment group 은 서비스 하나를 이루는 component(model deployment, d
 | component | 이름(소문자, 숫자, `-`, group 안에서 고유), 종류, 그 생성 입력, 의존하는 component 이름 |
 | 주소 전달 | 의존하는 component 마다 `BACKENDAI_COMPONENT_<이름>_URL`, `_TOKEN`. 이름은 대문자로, `-` 는 `_` 로 변환. 의존 대상은 route 가 있어야 함 |
 | 배포 토큰 | group 이 의존마다 발급하고 만료 없음. 토큰에 발급한 group 을 기록하고, deployment API 의 purge 는 409. group 의 암호화 칼럼에 두고 세션을 생성할 때 environ 에 추가. component 를 삭제하면 group 이 그 component 에 발급한 토큰과 그 component 를 대상으로 발급한 토큰을 purge. 교체는 의존하는 component 를 group 에서 삭제하고 다시 추가(새 토큰 발급). 사용자가 만든 토큰은 지금처럼 deployment API 로 purge |
-| 순서 | 의존하는 component 의 replica 가 health check 를 통과한 후 생성. group 생성 중(`creating`)에 대기 시간을 넘으면 group 은 `failed`. 만들어진 component 는 그대로 두고, `failed` 인 group 은 종료만 가능(component 추가와 삭제는 409)하며 만들어진 component 를 역순으로 종료. `ready` 인 group 에 추가한 component 가 대기 시간을 넘으면 group 은 `ready` 를 유지하고, 그 component 만 실패로 표시하며 삭제 가능. 순환 의존은 400 |
+| 순서 | 의존하는 component 의 replica 가 health check 를 통과한 후 생성. group 생성 중(`creating`)에 대기 시간을 넘으면 group 은 `failed`. 만들어진 component 는 그대로 두고, `failed` 인 group 은 종료만 가능(component 추가와 삭제는 409)하며 만들어진 component 를 역순으로 종료. `ready` 인 group 에 추가한 component 가 대기 시간을 넘으면 group 은 `ready` 를 유지하고, 그 component 만 실패로 표시하며 삭제 가능. 한 번 통과한 component 가 다시 통과하지 못해도 group 은 `ready` 로 전환됨. 순환 의존은 400 |
 | 외부 공개 | 선택한 component 만 `openToPublic`. 나머지는 배포 토큰이 있어야 호출 |
 | component 수정 | 각 component 의 API. group 은 component 의 추가와 삭제만. group 에서 삭제한 component 는 종료. group 에 속한 component 를 그 component 의 API 로 종료, purge 하면 409 이고, group 에서의 삭제나 group 종료로만 종료. purge 는 group 이 `terminated` 가 된 후 component 의 API 로 허용. 다른 component 가 의존하는 component 의 삭제는 409. component 는 group 하나에만 속하고, group 밖에서 만든 배포는 추가하지 않음 |
 

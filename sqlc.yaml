@@ -772,6 +772,8 @@ sql:
   - {<<: *store, queries: internal/store/worker/credential/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/credential/internal/sqlgen}}}
   # worker datasource
   - {<<: *store, queries: internal/store/worker/datasource/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/datasource/internal/sqlgen}}}
+  # worker deploymentgroup
+  - {<<: *store, queries: internal/store/worker/deploymentgroup/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/deploymentgroup/internal/sqlgen}}}
   # worker deployment
   - {<<: *store, queries: internal/store/worker/deployment/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/deployment/internal/sqlgen}}}
   # worker image

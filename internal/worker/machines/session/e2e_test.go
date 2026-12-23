@@ -20,6 +20,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/worker"
 	"github.com/lablup/backend.ai/internal/reconcile"
 	"github.com/lablup/backend.ai/internal/runtime/fake"
+	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 	workerhistory "github.com/lablup/backend.ai/internal/store/worker/history"
 	leasestore "github.com/lablup/backend.ai/internal/store/worker/lease"
@@ -89,7 +90,11 @@ func (e *env) startWith(rt sessionmachine.Runtime, so sessionmachine.Options) (s
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	store, err := workersession.New(e.pool, wake)
+	secrets, err := secretcol.Config{}.Pool()
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	store, err := workersession.New(e.pool, wake, secrets)
 	if err != nil {
 		e.t.Fatal(err)
 	}

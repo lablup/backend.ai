@@ -11,6 +11,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/metricpreset"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
@@ -153,6 +154,10 @@ func replicaType() entity.Type { return deployment.ReplicaKind{}.Type() }
 
 // sessionType is the type of the sessions the store makes and ends.
 func sessionType() entity.Type { return entity.SessionKind{}.Type() }
+
+// deploymentGroupType is the type of the groups, whose components wait for the state and the
+// address of a deployment and for its replicas.
+func deploymentGroupType() entity.Type { return deploymentgroup.Kind{}.Type() }
 
 // notify marks the Machines of types after the commit: a write of one type is read by the
 // Steps of the others.

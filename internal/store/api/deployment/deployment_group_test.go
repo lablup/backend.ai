@@ -342,10 +342,10 @@ func (e *env) sameAsRows(t *testing.T, spec deployment.DeploymentGroupSpec, id u
 	}
 }
 
-// The stored values of a component are the ones the rows of the standalone creation of the same
-// input hold. Every value of the input differs from its default.
-func TestDeploymentGroupSpecHoldsWhatTheStandaloneCreationWrites(t *testing.T) {
-	e := newEnv(t)
+// specInputs are a model component and a deployment component of which every value differs from
+// its default.
+func (e *env) specInputs(t *testing.T) (deployment.DeploymentGroupComponentInput, deployment.DeploymentGroupComponentInput) {
+	t.Helper()
 	count, limit, port, strategy := int32(3), int32(4), int32(8000), deployment.StrategyBlueGreen
 	callback, startup, bootstrap, destination, subpath := "https://example.com/done", "sleep 1", "echo ready", "/data", "sub"
 	slot := "test.slot" + suffix()
@@ -355,6 +355,10 @@ func TestDeploymentGroupSpecHoldsWhatTheStandaloneCreationWrites(t *testing.T) {
 	slots := []deployment.SlotInput{{SlotName: slot, Quantity: "1.5"}}
 
 	model := e.modelComponent(t, "model")
+	open, permission, definition, modelSubpath := true, "ro", "conf/model.yaml", "weights"
+	mount := model.Create.Revision.ModelMount
+	mount.Permission, mount.DefinitionPath, mount.Subpath = &permission, &definition, &modelSubpath
+	model.Create.OpenToPublic = &open
 	preset := e.scan(t, `INSERT INTO deployment_revision_presets (runtime_variant_id, name, rank, image_id, resource_opts, environ)
 		VALUES ($1, 'spec', 1, $2, '{"shmem":"1g"}', '{"FROM_PRESET":"yes"}') RETURNING id`, e.variant, model.Create.Revision.ImageID.UUID())
 	presetID := entity.NewID[entity.DeploymentPresetKind](preset)
@@ -371,14 +375,29 @@ func TestDeploymentGroupSpecHoldsWhatTheStandaloneCreationWrites(t *testing.T) {
 	plain := e.plainComponent(t, "web", []int32{8000, 8001})
 	chosen := int32(8001)
 	in = &plain.Create
+	in.OpenToPublic = &open
 	in.ReplicaCount, in.RevisionHistoryLimit, in.RoutePort, in.Strategy = &count, &limit, &chosen, &strategy
 	in.StrategySettings, in.AgentIDs = json.RawMessage(`{"auto_promote":true}`), []entity.AgentID{agent}
 	in.Revision.Slots, in.Revision.Mounts = slots, extra
 	in.Revision.HealthCheck = &deployment.HealthCheckInput{Port: 8001}
 	in.Revision.StartupCommand, in.Revision.BootstrapScript = &startup, &bootstrap
 
-	group := e.createGroup(t, e.groupOf(t, "svc", model, plain), modelFiles("model"))
-	served, err := e.store.CreateModel(e.admin, model.Create, noFile())
+	return model, plain
+}
+
+// definitionFile is the model definition file the model component of specInputs names.
+func definitionFile() map[string]deployment.ModelFile {
+	return map[string]deployment.ModelFile{"model": {Asked: true, Definition: json.RawMessage(`{"models":[{"service":{"port":8000,"start_command":"serve"}}]}`)}}
+}
+
+// The stored values of a component are the ones the rows of the standalone creation of the same
+// input hold. Every value of the input differs from its default.
+func TestDeploymentGroupSpecHoldsWhatTheStandaloneCreationWrites(t *testing.T) {
+	e := newEnv(t)
+	model, plain := e.specInputs(t)
+
+	group := e.createGroup(t, e.groupOf(t, "svc", model, plain), definitionFile())
+	served, err := e.store.CreateModel(e.admin, model.Create, definitionFile()["model"])
 	if err != nil {
 		t.Fatal(err)
 	}

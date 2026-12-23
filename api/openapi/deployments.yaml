@@ -1175,7 +1175,7 @@ components:
           x-deprecated-reason: 'Use the ModelRevision of the model deployment.'
           allOf:
           - $ref: '#/components/schemas/JSON'
-          description: 'The model definition. A revision of a deployment a model deployment owns answers the definitions of the revision preset and of the request merged, from its creation on. A revision of a deployment not migrated yet answers the value it holds. `null` without one.'
+          description: 'The model definition. A revision of a deployment a model deployment owns answers the definitions of the revision preset and of the request merged, from its creation on. A revision written before its deployment was moved to a model deployment answers the value moved at the migration, which may be the definition merged with the files of the model folder. A revision of a deployment not migrated yet answers the value it holds. `null` without one.'
           nullable: true
         metrics_endpoint:
           allOf:

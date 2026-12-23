@@ -677,25 +677,6 @@ func (q *Queries) GetDeployment(ctx context.Context, db DBTX, id entity.Deployme
 	return i, err
 }
 
-const getDeploymentActiveRevisions = `-- name: GetDeploymentActiveRevisions :one
-SELECT rg.current_revision_id, d.target_revision_id
-FROM deployments d
-LEFT JOIN replica_groups rg ON rg.id = d.primary_replica_group_id
-WHERE d.id = $1
-`
-
-type GetDeploymentActiveRevisionsRow struct {
-	CurrentRevisionID uuid.NullUUID
-	TargetRevisionID  uuid.NullUUID
-}
-
-func (q *Queries) GetDeploymentActiveRevisions(ctx context.Context, db DBTX, id entity.DeploymentID) (GetDeploymentActiveRevisionsRow, error) {
-	row := db.QueryRow(ctx, getDeploymentActiveRevisions, id)
-	var i GetDeploymentActiveRevisionsRow
-	err := row.Scan(&i.CurrentRevisionID, &i.TargetRevisionID)
-	return i, err
-}
-
 const getDeploymentGroups = `-- name: GetDeploymentGroups :many
 SELECT id, project_id, owner_id, creator_id, name, state, desired_state, dependency_timeout_seconds,
     state_changed_at, created_at, updated_at, terminated_at
@@ -1650,6 +1631,39 @@ func (q *Queries) ListCurrentRevisions(ctx context.Context, db DBTX, ids []uuid.
 	for rows.Next() {
 		var i ListCurrentRevisionsRow
 		if err := rows.Scan(&i.ID, &i.CurrentRevisionID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDeploymentActiveRevisions = `-- name: ListDeploymentActiveRevisions :many
+SELECT d.id, rg.current_revision_id, d.target_revision_id
+FROM deployments d
+LEFT JOIN replica_groups rg ON rg.id = d.primary_replica_group_id
+WHERE d.id = ANY($1::uuid[])
+`
+
+type ListDeploymentActiveRevisionsRow struct {
+	ID                entity.DeploymentID
+	CurrentRevisionID uuid.NullUUID
+	TargetRevisionID  uuid.NullUUID
+}
+
+func (q *Queries) ListDeploymentActiveRevisions(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListDeploymentActiveRevisionsRow, error) {
+	rows, err := db.Query(ctx, listDeploymentActiveRevisions, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDeploymentActiveRevisionsRow{}
+	for rows.Next() {
+		var i ListDeploymentActiveRevisionsRow
+		if err := rows.Scan(&i.ID, &i.CurrentRevisionID, &i.TargetRevisionID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

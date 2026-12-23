@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	modeldeployment "github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 )
 
 const applyAutoScale = `-- name: ApplyAutoScale :execrows
@@ -212,6 +213,62 @@ WHERE id = $1
 func (q *Queries) ClearTargetGroup(ctx context.Context, db DBTX, id entity.DeploymentID) error {
 	_, err := db.Exec(ctx, clearTargetGroup, id)
 	return err
+}
+
+const componentProject = `-- name: ComponentProject :one
+SELECT p.state
+FROM projects p
+WHERE p.id = $1
+FOR NO KEY UPDATE
+`
+
+// The project row is held until the end of the transaction, as the creates of the API do.
+func (q *Queries) ComponentProject(ctx context.Context, db DBTX, id entity.ProjectID) (string, error) {
+	row := db.QueryRow(ctx, componentProject, id)
+	var state string
+	err := row.Scan(&state)
+	return state, err
+}
+
+const componentTargetsUsable = `-- name: ComponentTargetsUsable :one
+SELECT
+    EXISTS (SELECT 1 FROM resource_groups g WHERE g.id = $1 AND g.is_active) AS resource_group,
+    EXISTS (SELECT 1 FROM images i WHERE i.id = $2 AND i.state = 'ready') AS image,
+    (SELECT count(*) FROM vfolders v WHERE v.id = ANY($3::uuid[]) AND v.state = 'ready') = cardinality($3::uuid[]) AS folders,
+    (SELECT count(*) FROM agents a WHERE a.id = ANY($4::uuid[]) AND a.resource_group_id = $1) = cardinality($4::uuid[]) AS agents
+`
+
+type ComponentTargetsUsableParams struct {
+	ResourceGroupID entity.ResourceGroupID
+	ImageID         entity.ImageID
+	FolderIds       []uuid.UUID
+	AgentIds        []uuid.UUID
+}
+
+type ComponentTargetsUsableRow struct {
+	ResourceGroup bool
+	Image         bool
+	Folders       bool
+	Agents        bool
+}
+
+// Whether the resource group is active, the image is ready, every folder is ready and every
+// agent is in the resource group.
+func (q *Queries) ComponentTargetsUsable(ctx context.Context, db DBTX, arg ComponentTargetsUsableParams) (ComponentTargetsUsableRow, error) {
+	row := db.QueryRow(ctx, componentTargetsUsable,
+		arg.ResourceGroupID,
+		arg.ImageID,
+		arg.FolderIds,
+		arg.AgentIds,
+	)
+	var i ComponentTargetsUsableRow
+	err := row.Scan(
+		&i.ResourceGroup,
+		&i.Image,
+		&i.Folders,
+		&i.Agents,
+	)
+	return i, err
 }
 
 const currentDeployments = `-- name: CurrentDeployments :many
@@ -1083,6 +1140,361 @@ func (q *Queries) GroupsOfReplicas(ctx context.Context, db DBTX, ids []uuid.UUID
 		return nil, err
 	}
 	return items, nil
+}
+
+const insertComponentAgent = `-- name: InsertComponentAgent :exec
+INSERT INTO agent_deployment_relations (deployment_id, agent_id)
+VALUES ($1, $2)
+ON CONFLICT DO NOTHING
+`
+
+type InsertComponentAgentParams struct {
+	DeploymentID entity.DeploymentID
+	AgentID      entity.AgentID
+}
+
+func (q *Queries) InsertComponentAgent(ctx context.Context, db DBTX, arg InsertComponentAgentParams) error {
+	_, err := db.Exec(ctx, insertComponentAgent, arg.DeploymentID, arg.AgentID)
+	return err
+}
+
+const insertComponentDeployment = `-- name: InsertComponentDeployment :exec
+INSERT INTO deployments (id, name, domain_id, project_id, resource_group_id, creator_id, owner_id, tags, desired_state, state,
+    state_changed_at, replica_count, open_to_public, route_port, strategy, strategy_settings, revision_history_limit, updated_at,
+    managed_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8::varchar[], 'ready', 'pending',
+    now(), $9, $10, $11, $12, $13::jsonb, $14, now(),
+    $15)
+`
+
+type InsertComponentDeploymentParams struct {
+	ID                   entity.DeploymentID
+	Name                 string
+	DomainID             entity.DomainID
+	ProjectID            entity.ProjectID
+	ResourceGroupID      entity.ResourceGroupID
+	CreatorID            *entity.UserID
+	OwnerID              entity.UserID
+	Tags                 []string
+	ReplicaCount         int32
+	OpenToPublic         bool
+	RoutePort            pgtype.Int4
+	Strategy             string
+	StrategySettings     []byte
+	RevisionHistoryLimit int32
+	ManagedBy            pgtype.Text
+}
+
+func (q *Queries) InsertComponentDeployment(ctx context.Context, db DBTX, arg InsertComponentDeploymentParams) error {
+	_, err := db.Exec(ctx, insertComponentDeployment,
+		arg.ID,
+		arg.Name,
+		arg.DomainID,
+		arg.ProjectID,
+		arg.ResourceGroupID,
+		arg.CreatorID,
+		arg.OwnerID,
+		arg.Tags,
+		arg.ReplicaCount,
+		arg.OpenToPublic,
+		arg.RoutePort,
+		arg.Strategy,
+		arg.StrategySettings,
+		arg.RevisionHistoryLimit,
+		arg.ManagedBy,
+	)
+	return err
+}
+
+const insertComponentModelDeployment = `-- name: InsertComponentModelDeployment :exec
+INSERT INTO model_deployments (id) VALUES ($1)
+`
+
+func (q *Queries) InsertComponentModelDeployment(ctx context.Context, db DBTX, id modeldeployment.ModelDeploymentID) error {
+	_, err := db.Exec(ctx, insertComponentModelDeployment, id)
+	return err
+}
+
+const insertComponentModelRevision = `-- name: InsertComponentModelRevision :one
+INSERT INTO model_revisions (model_deployment_id, revision_number, deployment_revision_id, image_id, cluster_mode, cluster_size,
+    resource_opts, environ, model_vfolder_id, model_mount_destination, model_mount_subpath, model_mount_permission,
+    runtime_variant_id, model_definition_path, model_definition_override, revision_preset_id)
+VALUES ($1, 1, $2, $3, $4, $5,
+    $6::jsonb, $7::jsonb, $8, $9, $10,
+    $11, $12, $13, $14::jsonb,
+    $15)
+RETURNING id
+`
+
+type InsertComponentModelRevisionParams struct {
+	ModelDeploymentID       modeldeployment.ModelDeploymentID
+	DeploymentRevisionID    uuid.NullUUID
+	ImageID                 *entity.ImageID
+	ClusterMode             string
+	ClusterSize             int32
+	ResourceOpts            []byte
+	Environ                 []byte
+	ModelVfolderID          *entity.VFolderID
+	ModelMountDestination   string
+	ModelMountSubpath       pgtype.Text
+	ModelMountPermission    string
+	RuntimeVariantID        *entity.RuntimeVariantID
+	ModelDefinitionPath     pgtype.Text
+	ModelDefinitionOverride []byte
+	RevisionPresetID        *entity.DeploymentPresetID
+}
+
+func (q *Queries) InsertComponentModelRevision(ctx context.Context, db DBTX, arg InsertComponentModelRevisionParams) (uuid.UUID, error) {
+	row := db.QueryRow(ctx, insertComponentModelRevision,
+		arg.ModelDeploymentID,
+		arg.DeploymentRevisionID,
+		arg.ImageID,
+		arg.ClusterMode,
+		arg.ClusterSize,
+		arg.ResourceOpts,
+		arg.Environ,
+		arg.ModelVfolderID,
+		arg.ModelMountDestination,
+		arg.ModelMountSubpath,
+		arg.ModelMountPermission,
+		arg.RuntimeVariantID,
+		arg.ModelDefinitionPath,
+		arg.ModelDefinitionOverride,
+		arg.RevisionPresetID,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertComponentModelRevisionMount = `-- name: InsertComponentModelRevisionMount :exec
+INSERT INTO model_revision_mounts (model_revision_id, vfolder_id, mount_destination, mount_permission, subpath)
+VALUES ($1, $2, $3, $4, $5)
+`
+
+type InsertComponentModelRevisionMountParams struct {
+	RevisionID       uuid.UUID
+	VfolderID        *entity.VFolderID
+	MountDestination pgtype.Text
+	MountPermission  string
+	Subpath          pgtype.Text
+}
+
+func (q *Queries) InsertComponentModelRevisionMount(ctx context.Context, db DBTX, arg InsertComponentModelRevisionMountParams) error {
+	_, err := db.Exec(ctx, insertComponentModelRevisionMount,
+		arg.RevisionID,
+		arg.VfolderID,
+		arg.MountDestination,
+		arg.MountPermission,
+		arg.Subpath,
+	)
+	return err
+}
+
+const insertComponentModelRevisionPresetValue = `-- name: InsertComponentModelRevisionPresetValue :exec
+INSERT INTO model_revision_preset_values (model_revision_id, runtime_variant_preset_id, preset_target, value_type, key, value)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type InsertComponentModelRevisionPresetValueParams struct {
+	RevisionID             uuid.UUID
+	RuntimeVariantPresetID *entity.RuntimeVariantPresetID
+	PresetTarget           string
+	ValueType              string
+	Key                    string
+	Value                  string
+}
+
+func (q *Queries) InsertComponentModelRevisionPresetValue(ctx context.Context, db DBTX, arg InsertComponentModelRevisionPresetValueParams) error {
+	_, err := db.Exec(ctx, insertComponentModelRevisionPresetValue,
+		arg.RevisionID,
+		arg.RuntimeVariantPresetID,
+		arg.PresetTarget,
+		arg.ValueType,
+		arg.Key,
+		arg.Value,
+	)
+	return err
+}
+
+const insertComponentModelRevisionSlot = `-- name: InsertComponentModelRevisionSlot :exec
+INSERT INTO model_revision_resource_slots (model_revision_id, resource_slot_type_id, quantity)
+VALUES ($1, $2, $3::numeric)
+`
+
+type InsertComponentModelRevisionSlotParams struct {
+	RevisionID         uuid.UUID
+	ResourceSlotTypeID entity.ResourceSlotTypeID
+	Quantity           pgtype.Numeric
+}
+
+func (q *Queries) InsertComponentModelRevisionSlot(ctx context.Context, db DBTX, arg InsertComponentModelRevisionSlotParams) error {
+	_, err := db.Exec(ctx, insertComponentModelRevisionSlot, arg.RevisionID, arg.ResourceSlotTypeID, arg.Quantity)
+	return err
+}
+
+const insertComponentReplicaGroup = `-- name: InsertComponentReplicaGroup :one
+INSERT INTO replica_groups (deployment_id, desired_current_replica_count, desired_target_replica_count, traffic_weight,
+    session_group_id, state, state_changed_at)
+VALUES ($1, 0, 0, 100, $2, 'ready', now())
+RETURNING id
+`
+
+type InsertComponentReplicaGroupParams struct {
+	DeploymentID   entity.DeploymentID
+	SessionGroupID entity.SessionGroupID
+}
+
+func (q *Queries) InsertComponentReplicaGroup(ctx context.Context, db DBTX, arg InsertComponentReplicaGroupParams) (uuid.UUID, error) {
+	row := db.QueryRow(ctx, insertComponentReplicaGroup, arg.DeploymentID, arg.SessionGroupID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertComponentRevision = `-- name: InsertComponentRevision :one
+INSERT INTO deployment_revisions (deployment_id, revision_number, image_id, resource_group_id, cluster_mode, cluster_size,
+    resource_opts, environ, startup_command, bootstrap_script, callback_url,
+    termination_grace_period, health_check_port, health_check_path, health_check_interval,
+    health_check_max_retries, health_check_initial_delay, health_check_max_wait_time, health_check_expected_status_code,
+    metrics_port, metrics_path)
+VALUES ($1, 1, $2, $3, $4, $5,
+    $6::jsonb, $7::jsonb, $8, $9, $10, $11,
+    $12, $13, $14,
+    $15, $16, $17,
+    $18, $19, $20)
+RETURNING id
+`
+
+type InsertComponentRevisionParams struct {
+	DeploymentID                  entity.DeploymentID
+	ImageID                       *entity.ImageID
+	ResourceGroupID               *entity.ResourceGroupID
+	ClusterMode                   string
+	ClusterSize                   int32
+	ResourceOpts                  []byte
+	Environ                       []byte
+	StartupCommand                pgtype.Text
+	BootstrapScript               pgtype.Text
+	CallbackUrl                   pgtype.Text
+	TerminationGracePeriod        float64
+	HealthCheckPort               pgtype.Int4
+	HealthCheckPath               pgtype.Text
+	HealthCheckInterval           pgtype.Float8
+	HealthCheckMaxRetries         pgtype.Int4
+	HealthCheckInitialDelay       pgtype.Float8
+	HealthCheckMaxWaitTime        pgtype.Float8
+	HealthCheckExpectedStatusCode pgtype.Int4
+	MetricsPort                   pgtype.Int4
+	MetricsPath                   pgtype.Text
+}
+
+func (q *Queries) InsertComponentRevision(ctx context.Context, db DBTX, arg InsertComponentRevisionParams) (uuid.UUID, error) {
+	row := db.QueryRow(ctx, insertComponentRevision,
+		arg.DeploymentID,
+		arg.ImageID,
+		arg.ResourceGroupID,
+		arg.ClusterMode,
+		arg.ClusterSize,
+		arg.ResourceOpts,
+		arg.Environ,
+		arg.StartupCommand,
+		arg.BootstrapScript,
+		arg.CallbackUrl,
+		arg.TerminationGracePeriod,
+		arg.HealthCheckPort,
+		arg.HealthCheckPath,
+		arg.HealthCheckInterval,
+		arg.HealthCheckMaxRetries,
+		arg.HealthCheckInitialDelay,
+		arg.HealthCheckMaxWaitTime,
+		arg.HealthCheckExpectedStatusCode,
+		arg.MetricsPort,
+		arg.MetricsPath,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertComponentRevisionMount = `-- name: InsertComponentRevisionMount :exec
+INSERT INTO deployment_revision_mounts (deployment_revision_id, vfolder_id, mount_destination, mount_permission, subpath)
+VALUES ($1, $2, $3, $4, $5)
+`
+
+type InsertComponentRevisionMountParams struct {
+	RevisionID       uuid.UUID
+	VfolderID        *entity.VFolderID
+	MountDestination pgtype.Text
+	MountPermission  string
+	Subpath          pgtype.Text
+}
+
+func (q *Queries) InsertComponentRevisionMount(ctx context.Context, db DBTX, arg InsertComponentRevisionMountParams) error {
+	_, err := db.Exec(ctx, insertComponentRevisionMount,
+		arg.RevisionID,
+		arg.VfolderID,
+		arg.MountDestination,
+		arg.MountPermission,
+		arg.Subpath,
+	)
+	return err
+}
+
+const insertComponentRevisionPort = `-- name: InsertComponentRevisionPort :exec
+INSERT INTO deployment_revision_ports (deployment_revision_id, position, port, protocol)
+VALUES ($1, $2, $3, $4)
+`
+
+type InsertComponentRevisionPortParams struct {
+	RevisionID uuid.UUID
+	Position   int32
+	Port       int32
+	Protocol   string
+}
+
+func (q *Queries) InsertComponentRevisionPort(ctx context.Context, db DBTX, arg InsertComponentRevisionPortParams) error {
+	_, err := db.Exec(ctx, insertComponentRevisionPort,
+		arg.RevisionID,
+		arg.Position,
+		arg.Port,
+		arg.Protocol,
+	)
+	return err
+}
+
+const insertComponentRevisionSlot = `-- name: InsertComponentRevisionSlot :exec
+INSERT INTO deployment_revision_resource_slots (deployment_revision_id, resource_slot_type_id, quantity)
+VALUES ($1, $2, $3::numeric)
+`
+
+type InsertComponentRevisionSlotParams struct {
+	RevisionID         uuid.UUID
+	ResourceSlotTypeID entity.ResourceSlotTypeID
+	Quantity           pgtype.Numeric
+}
+
+func (q *Queries) InsertComponentRevisionSlot(ctx context.Context, db DBTX, arg InsertComponentRevisionSlotParams) error {
+	_, err := db.Exec(ctx, insertComponentRevisionSlot, arg.RevisionID, arg.ResourceSlotTypeID, arg.Quantity)
+	return err
+}
+
+const insertComponentSessionGroup = `-- name: InsertComponentSessionGroup :one
+INSERT INTO session_groups (project_id, owner_user_id, placement_direction, placement_enforcement)
+VALUES ($1, $2, 'spread', 'preferred')
+RETURNING id
+`
+
+type InsertComponentSessionGroupParams struct {
+	ProjectID entity.ProjectID
+	OwnerID   entity.UserID
+}
+
+func (q *Queries) InsertComponentSessionGroup(ctx context.Context, db DBTX, arg InsertComponentSessionGroupParams) (entity.SessionGroupID, error) {
+	row := db.QueryRow(ctx, insertComponentSessionGroup, arg.ProjectID, arg.OwnerID)
+	var id entity.SessionGroupID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const insertReplica = `-- name: InsertReplica :one
@@ -2623,6 +3035,23 @@ func (q *Queries) SessionsToTerminate(ctx context.Context, db DBTX, ids []uuid.U
 	return items, nil
 }
 
+const setComponentGroupAndRevision = `-- name: SetComponentGroupAndRevision :exec
+UPDATE deployments
+SET primary_replica_group_id = $1, target_revision_id = $2, updated_at = now()
+WHERE id = $3
+`
+
+type SetComponentGroupAndRevisionParams struct {
+	PrimaryReplicaGroupID uuid.NullUUID
+	TargetRevisionID      uuid.NullUUID
+	ID                    entity.DeploymentID
+}
+
+func (q *Queries) SetComponentGroupAndRevision(ctx context.Context, db DBTX, arg SetComponentGroupAndRevisionParams) error {
+	_, err := db.Exec(ctx, setComponentGroupAndRevision, arg.PrimaryReplicaGroupID, arg.TargetRevisionID, arg.ID)
+	return err
+}
+
 const setDeploymentURL = `-- name: SetDeploymentURL :exec
 UPDATE deployments
 SET url = $1::text, updated_at = now()
@@ -3215,6 +3644,20 @@ WHERE id = $1
 func (q *Queries) SwitchPrimaryGroup(ctx context.Context, db DBTX, id entity.DeploymentID) error {
 	_, err := db.Exec(ctx, switchPrimaryGroup, id)
 	return err
+}
+
+const terminateComponentDeployment = `-- name: TerminateComponentDeployment :execrows
+UPDATE deployments
+SET desired_state = 'terminated', updated_at = now()
+WHERE id = $1 AND desired_state <> 'terminated'
+`
+
+func (q *Queries) TerminateComponentDeployment(ctx context.Context, db DBTX, id entity.DeploymentID) (int64, error) {
+	result, err := db.Exec(ctx, terminateComponentDeployment, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const touchAutoScaleRule = `-- name: TouchAutoScaleRule :exec

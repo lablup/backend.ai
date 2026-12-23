@@ -135,17 +135,13 @@ func (s *Store) checkDependencyPorts(ctx context.Context, tx pgx.Tx, d dependenc
 	for _, r := range rows {
 		specs[r.Name] = r.Spec
 	}
+	serving, err := s.dependencyRevisions(ctx, tx, d.targets)
+	if err != nil {
+		return err
+	}
 	for _, target := range d.targets {
 		if target.Deployed {
-			active, err := s.q.GetDeploymentActiveRevisions(ctx, tx, target.DeploymentID)
-			if err != nil {
-				return db.TranslateError(err, typ, op)
-			}
-			serving, err := s.revisionPorts(ctx, tx, op, active.CurrentRevisionID, active.TargetRevisionID)
-			if err != nil {
-				return err
-			}
-			if err := deployment.CheckDependencyRevisions(op, target.Name, serving); err != nil {
+			if err := deployment.CheckDependencyRevisions(op, target.Name, serving[target.DeploymentID]); err != nil {
 				return err
 			}
 			continue
@@ -159,6 +155,42 @@ func (s *Store) checkDependencyPorts(ctx context.Context, tx pgx.Tx, d dependenc
 		}
 	}
 	return nil
+}
+
+// dependencyRevisions reads the ports of the active revisions of the deployments of the
+// targets that have one, in one statement for the revisions and one for each of their parts.
+func (s *Store) dependencyRevisions(ctx context.Context, tx pgx.Tx, targets []sqlgen.ListDeploymentGroupComponentsRow) (map[entity.DeploymentID][]deployment.RevisionPorts, error) {
+	op := errcode.Update
+	var deployed []uuid.UUID
+	for _, t := range targets {
+		if t.Deployed {
+			deployed = append(deployed, t.DeploymentID.UUID())
+		}
+	}
+	if len(deployed) == 0 {
+		return nil, nil
+	}
+	active, err := s.q.ListDeploymentActiveRevisions(ctx, tx, deployed)
+	if err != nil {
+		return nil, db.TranslateError(err, deploymentgroup.Kind{}.Type(), op)
+	}
+	var ids []uuid.NullUUID
+	for _, a := range active {
+		ids = append(ids, a.CurrentRevisionID, a.TargetRevisionID)
+	}
+	ports, err := s.revisionPortsByID(ctx, tx, op, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[entity.DeploymentID][]deployment.RevisionPorts, len(active))
+	for _, a := range active {
+		for _, id := range []uuid.NullUUID{a.CurrentRevisionID, a.TargetRevisionID} {
+			if p, ok := ports[id.UUID]; ok && id.Valid {
+				out[a.ID] = append(out[a.ID], p)
+			}
+		}
+	}
+	return out, nil
 }
 
 func (s *Store) touchedDeploymentGroup(ctx context.Context, tx pgx.Tx, id deploymentgroup.DeploymentGroupID) (deployment.DeploymentGroup, error) {
