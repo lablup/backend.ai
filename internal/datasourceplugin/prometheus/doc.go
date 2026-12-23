@@ -4,4 +4,8 @@
 //
 // The `config` holds `query_url`, an http or https address with no user information, and the
 // `secret` the basic authentication (`username`, `password`).
+//
+// The query string of `query_url` stays on every request, and a restriction in it is not
+// weakened: with `extra_filters` or `extra_filters[]` a query sends none of its own, and with
+// `match[]` a label value list is rejected.
 package prometheus

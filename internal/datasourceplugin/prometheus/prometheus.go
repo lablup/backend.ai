@@ -191,13 +191,16 @@ func (p *source) Range(ctx context.Context, expr string, r metric.TimeRange) (me
 }
 
 // Query runs q. The conditions of q go in `extra_filters[]` too, one selector with every
-// condition (a store ORs several), which VictoriaMetrics applies and Prometheus ignores.
+// condition, which VictoriaMetrics applies and Prometheus ignores. They are left out when the
+// address holds `extra_filters` or `extra_filters[]`: a store ORs several, which would weaken the
+// restriction of the address. The selectors of q.Expr hold the conditions either way.
 func (p *source) Query(ctx context.Context, q metric.Query) (metric.Result, error) {
 	path, form := "/api/v1/query", url.Values{"query": {q.Expr}, "time": {unixTime(q.At)}}
 	if r := q.Range; r != nil {
 		path, form = "/api/v1/query_range", url.Values{"query": {q.Expr}, "start": {unixTime(r.Start)}, "end": {unixTime(r.End)}, "step": {r.Step}}
 	}
-	if len(q.Conditions) > 0 {
+	restricted := p.base.Query().Has("extra_filters") || p.base.Query().Has("extra_filters[]")
+	if len(q.Conditions) > 0 && !restricted {
 		form.Set("extra_filters[]", selector(q.Conditions))
 	}
 	if q.Timeout > 0 {
