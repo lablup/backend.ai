@@ -164,6 +164,7 @@ func TestSeedCommandAppliesTheRolePresetsAndRunsAgainUnchanged(t *testing.T) {
 	if strings.Count(out.String(), "metric_preset ") < len(mp.presets) || strings.Count(out.String(), ": updated") != migratedMetricPresets {
 		t.Fatalf("the category of the %d presets migration 0047 made is filled: %q", migratedMetricPresets, out.String())
 	}
+	out.Truncate(strings.Index(out.String(), "runtime_variant ")) // the runtime variant lines come last and have a test of their own
 	if n := strings.Count(out.String(), "role_preset "); n != 6 || strings.Count(out.String(), ": created") != 6+4+newMetricRows {
 		t.Fatalf("role preset lines = %d in %q, want 6, 4 allow list items and %d metric rows created", n, out.String(), newMetricRows)
 	}
@@ -194,6 +195,7 @@ func TestSeedCommandAppliesTheRolePresetsAndRunsAgainUnchanged(t *testing.T) {
 	if code := runSeed(t.Context(), args, seedProcess{getenv: noEnv, stdout: &out, stderr: &errOut}); code != 0 {
 		t.Fatalf("second run = %d: %s", code, errOut.String())
 	}
+	out.Truncate(strings.Index(out.String(), "runtime_variant ")) // the runtime variant lines come last and have a test of their own
 	if n := strings.Count(out.String(), ": unchanged"); n != 6+4+5+len(mp.categories)+len(mp.presets) || strings.Count(out.String(), ": created") != 0 {
 		t.Fatalf("unchanged lines = %d in %q, want 6 presets, 4 definitions, 5 allow list items and every metric row", n, out.String())
 	}

@@ -62,7 +62,9 @@ type seedProcess struct {
 // the definitions of <dir>/app_config_definition and the allow list items of
 // <dir>/app_config_allow_list, then the metric preset categories of <dir>/metric_preset_category
 // and the metric presets of <dir>/metric_preset, each by the id of the file and left as it is
-// when it exists (a directory that is absent has none). The pass has no acting
+// when it exists (a directory that is absent has none). Last it makes the runtime variants of
+// <dir>/runtime_variant and the presets of <dir>/runtime_variant_preset, each by the id of the
+// file and left as it is when a row of the id or the name exists. The pass has no acting
 // user and runs as the worker.
 func runSeed(ctx context.Context, args []string, p seedProcess) int {
 	stdout, stderr := p.stdout, p.stderr
@@ -119,12 +121,26 @@ func runSeed(ctx context.Context, args []string, p seedProcess) int {
 		_, _ = fmt.Fprintf(stderr, "seed: %v\n", err)
 		return 1
 	}
+	runtimeVariants, err := readRuntimeVariantSeeds(dir)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "seed: %v\n", err)
+		return 1
+	}
 	pools, err := db.OpenPools(ctx, c.postgres)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "seed: %v\n", err)
 		return 1
 	}
 	defer pools.Close()
+	runtimeVariantStores, err := newSeedRuntimeVariantStores(ctx, pools)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "seed: %v\n", err)
+		return 1
+	}
+	if err := runtimeVariantStores.checkVariants(ctx, runtimeVariants); err != nil {
+		_, _ = fmt.Fprintf(stderr, "seed: %v\n", err)
+		return 1
+	}
 	store, err := newSeedRolePresetStore(ctx, pools)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "seed: %v\n", err)
@@ -143,6 +159,10 @@ func runSeed(ctx context.Context, args []string, p seedProcess) int {
 		return 1
 	}
 	if err := applyMetricPresetSeeds(ctx, pools, metricPresets, stdout); err != nil {
+		_, _ = fmt.Fprintf(stderr, "seed: %v\n", err)
+		return 1
+	}
+	if err := runtimeVariantStores.apply(ctx, runtimeVariants, stdout); err != nil {
 		_, _ = fmt.Fprintf(stderr, "seed: %v\n", err)
 		return 1
 	}

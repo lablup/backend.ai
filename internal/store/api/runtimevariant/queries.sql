@@ -123,3 +123,36 @@ WHERE id = @id;
 SELECT id
 FROM runtime_variant_presets
 WHERE runtime_variant_id = ANY(@variant_ids::uuid[]);
+
+-- name: LookupRuntimeVariantIDByName :many
+SELECT id
+FROM runtime_variants
+WHERE name = @name;
+
+-- name: ListExistingRuntimeVariantIDs :many
+SELECT id
+FROM runtime_variants
+WHERE id = ANY(@variant_ids::uuid[]);
+
+-- name: CreateRuntimeVariantSeed :one
+INSERT INTO runtime_variants (id, name, description, reads_vfolder_config_files, default_model_definition)
+VALUES (@id, @name, sqlc.narg(description), @reads_vfolder_config_files, @default_model_definition::jsonb)
+RETURNING id, name, description, reads_vfolder_config_files, default_model_definition, created_at, updated_at, metrics_port, metrics_path;
+
+-- name: LookupRuntimeVariantPresetIDByName :many
+SELECT id
+FROM runtime_variant_presets
+WHERE runtime_variant_id = @runtime_variant_id AND name = @name;
+
+-- name: CreateRuntimeVariantPresetSeed :one
+INSERT INTO runtime_variant_presets (
+    id, runtime_variant_id, name, description, rank, preset_target, value_type, default_value, key, required,
+    added_version, deprecated_version, category, display_name, ui_option
+)
+VALUES (
+    @id, @runtime_variant_id, @name, sqlc.narg(description), @rank, @preset_target, @value_type, sqlc.narg(default_value),
+    @key, @required, sqlc.narg(added_version), sqlc.narg(deprecated_version), sqlc.narg(category), sqlc.narg(display_name),
+    sqlc.narg(ui_option)::jsonb
+)
+RETURNING id, runtime_variant_id, name, description, rank, preset_target, value_type, default_value, key, required,
+    added_version, deprecated_version, category, display_name, ui_option, created_at, updated_at;
