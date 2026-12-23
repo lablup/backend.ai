@@ -8,16 +8,36 @@
 | 2 | Reads, calls the rule functions of `internal/domain/<entity>` and writes | `internal/sqlgen` |
 | 3 | A create makes the permission graph node and a purge removes it | `graph` (`../common/graph/AGENTS.md`) |
 | 4 | Writes the history only when `state` or `desired_state` changed | `history` (`../common/history/AGENTS.md`) |
-| 5 | A write records the audit entry of a success, a refusal and a failure in the same transaction. Steps 1 to 4 run in a savepoint, so a refusal or a failure leaves no write and the audit entry commits. A read records none, except an export (`ReadStream`), which records one entry after its rows are sent | `audit` (`audit/AGENTS.md`), `pipeline` |
+| 5 | A write records the audit entry of a success, a refusal and a failure in the same transaction. Steps 1 to 4 run in a savepoint, so a refusal or a failure leaves no write and the audit entry commits | `audit` (`audit/AGENTS.md`), `pipeline` |
+| 5 | A read records none, except an export (`ReadStream`), which records one entry after its rows are sent | `audit`, `pipeline` |
 
 - The action name of an operation is `rbac.Operation.ActionName` (`internal/domain/rbac/AGENTS.md`).
-- An entity store method of a standard operation (Get, BulkGet, Update, SoftDelete, Restore, Purge, their partial bulk forms, GlobalSearch) is one line that calls `standard` with the row interfaces of the entity. Any other method passes one type that implements a `pipeline` interface (`Writer`, `Reader`, `BulkWriter`, `BulkReader`, `NestedReader`, `ScopeEachReader`, `ReadableReader`, `StreamReader` (the CSV export, `ReadStream`), `SignedInReader` and `SignedInBulkReader` (reads of a catalog with no permission)) to `Write`, `Read`, `ReadSignedIn`, `ReadSignedInBulk`, `WriteBulk`, `ReadBulk`, `ReadScopeEach`, `ReadUnder`, `ReadReadable`, `ReadNested` or `ReadStream`. It does not call `Gate` or `audit.Recorder`, and passes no function value. One exception: when the relation filter of a scoped search, or of a search decided by the READ of one parent that reads with `searcher.Global` (`SearchUsable`), reads rows the parent does not own (the sessions of a resource group) and the filter uses that relation, the body collects the ids of the related rows, decides the readable ones with `Gate.Unrestricted` and `Gate.Bulk`, and puts them in `Link.Where`; a row that is not readable is treated as absent.
+- An entity store method of a standard operation (Get, BulkGet, Update, SoftDelete, Restore, Purge, their partial bulk forms, GlobalSearch) is one line that calls `standard` with the row interfaces of the entity.
+- Any other method passes one type that implements a `pipeline` interface to the matching `pipeline` function. It does not call `Gate` or `audit.Recorder`, and passes no function value.
+
+| `pipeline` interface | Function |
+|---|---|
+| `Writer`, `BulkWriter` | `Write`, `WriteBulk` |
+| `Reader` | `Read` |
+| `BulkReader`, `NestedReader` | `ReadBulk`, `ReadNested` |
+| `ScopeEachReader` | `ReadScopeEach`, `ReadUnder` |
+| `ReadableReader` | `ReadReadable` |
+| `StreamReader` (the CSV export) | `ReadStream` |
+| `SignedInReader`, `SignedInBulkReader` (reads of a catalog with no permission) | `ReadSignedIn`, `ReadSignedInBulk` |
+
+- One exception, for a relation filter of a scoped search, or of a search decided by the READ of one parent that reads with `searcher.Global` (`SearchUsable`), that reads rows the parent does not own (the sessions of a resource group).
+- When the filter uses that relation, the body collects the ids of the related rows, decides the readable ones with `Gate.Unrestricted` and `Gate.Bulk`, and puts them in `Link.Where`; a row that is not readable is treated as absent.
 
 ## standard
 
-- `SignedInGet`, `SignedInBulkGet` and `SignedInSearch` (with `PublicSearchable`) are Get, BulkGet and the search with no gate, for a catalog open to everyone: rows with no owner, no scope and no permission type. Do not use them for any other entity. Exception: the search of data source names, which reads a separate type that holds the public columns only.
+- `SignedInGet`, `SignedInBulkGet` and `SignedInSearch` (with `PublicSearchable`) are Get, BulkGet and the search with no gate, for a catalog open to everyone: rows with no owner, no scope and no permission type.
+- Do not use them for any other entity. Exception: the search of data source names, which reads a separate type that holds the public columns only.
+- They go through `pipeline.ReadSignedIn` and `ReadSignedInBulk`, the only reads by an actor with no permission decision. Only a list that is not a standard operation calls `ReadSignedIn` itself (`pipeline/AGENTS.md`).
 - An entity implements `standard.Rows`, `Lifetime`, `Edit` and `Searchable` with one unexported type, and a relation implements `Searchable` for its search. The statements are the entity's; `standard` runs them through `pipeline`.
-- An entity with no state implements `Immediate` (`Rows`, `Lock`, `PurgeRow`) for `PurgeNow` and `PartialBulkPurgeNow`, and sets `Env.Graph`. They lock the row, delete it and tear down its node in one transaction, return the row, and answer NotFound for an id that does not exist once the gate passed. Only an entity gated by its own id uses them, not one gated by its owner; the `Lock` of an entity is a `FOR UPDATE` read. They write no transition record and send no wake-up.
+- An entity with no state implements `Immediate` (`Rows`, `Lock`, `PurgeRow`) for `PurgeNow` and `PartialBulkPurgeNow`, and sets `Env.Graph`.
+- `PurgeNow` and `PartialBulkPurgeNow` lock the row (the `Lock` of an entity is a `FOR UPDATE` read), delete it and tear down its node in one transaction, and return the row.
+- They answer NotFound for an id that does not exist once the gate passed. They write no transition record and send no wake-up.
+- Only an entity gated by its own id uses `Immediate`, not one gated by its owner.
 - `BulkGet` calls `ReadMany(ctx, tx, ids, op)` once for the request when the `Rows` implements `BulkRows`, so its statements that read rows do not grow with the ids; an id it does not return is read with `Read`, which answers it. Other `Rows` are read one `Read` for each id.
 - `GlobalSearch` calls `Fill(ctx, tx, items)` once with the items of a page that is not empty when the `Searchable` implements `Filler`: the read of the child rows of an entity that has child tables. `Rows.Read` fills them itself for Get, BulkGet and ReadNested.
 - `standard` maps `row.Missing` to NotFound, writes the transition record of a lifetime request that changed the row, and calls `Notify` of the wake-up after the commit of a purge request that changed `desired_state`.
@@ -34,8 +54,11 @@
 | `ReadUnder` | `ReadScopeEach` of one parent, the list field under a parent: an empty page when the gate rejects the parent. It names exactly one parent and runs no References |
 | `ReadReadable` | caller → tx (read target) → `Gate.Unrestricted`, else `Gate.Bulk` over the `Candidates` → body with the readable ids. No parent and no audit entry; no readable id is an empty answer |
 | `ReadScopeEach` | caller → guard → tx (read target) → gate of each parent → body for the parents that passed → an empty list for the others |
-| `WriteAsWorker` | tx (primary, READ COMMITTED) → body, with the worker as the actor. No caller step, no gate and no audit entry: the exceptions to steps 1 and 5, for a request that proves itself in the body (the secret of a webhook) and for a manager command that proves itself by its access to the database (`manager seed apply` and `manager token issue`, which have no HTTP path). The history rows the body writes name the worker and are the trace |
-| `WriteAsLogin` | tx (primary, READ COMMITTED) → body → the audit entries of the record (a creation, a link, a membership change), in the same transaction → write position of the user of the record after the commit (position, tx, body, audit). An error rolls everything back: a failure to commit is a value. The actor is the worker; no caller step and no gate decision: the login method plugin verified the identity before. The record of the body names the user the login is about and, for a change of entities such as the creation of a user, an entry whose requester and acted-as user are that user (`useridentity`) |
+| `WriteAsWorker` | tx (primary, READ COMMITTED) → body, with the worker as the actor. No caller step, no gate and no audit entry (the exceptions to steps 1 and 5). The history rows the body writes name the worker and are the trace |
+| `WriteAsWorker` callers | a request that proves itself in the body (the secret of a webhook); a manager command that proves itself by its access to the database (`manager seed apply`, `manager token issue`, no HTTP path) |
+| `WriteAsLogin` | tx (primary, READ COMMITTED) → body → audit entries of the record → write position of the user of the record after the commit. The actor is the worker; no caller step and no gate decision: the login method plugin verified the identity before |
+| `WriteAsLogin` record | names the user the login is about; for a change of entities (the creation of a user, a link, a membership change) an entry whose requester and acted-as user are that user (`useridentity`), written in the same transaction |
+| `WriteAsLogin` errors | an error rolls everything back: a failure to commit is a value |
 | `Join`, `Leave` | caller → guard → position → tx → audit → gate → `Admit` of the store → body (written by pipeline) |
 
 - The gate forms beyond the requirements below (any of several requirements, references, a superadmin gate of a field, field rows named by id alone, a read before the login) are in `pipeline/AGENTS.md`.
@@ -52,7 +75,8 @@
 | `FieldOwnerCandidatesRequirement` (read only) | `Bulk` on the candidate owners the reader resolves: one allowed passes, else `Global` of the field rows; a caller that passes neither gets `InvalidInput` whether the row exists or not | none |
 | `BulkRequirement` `BulkEntities` | `Bulk`: each id; a denied id is a failure and its body does not run | one row per id, one action id, each id in its own savepoint (`bulk`) |
 | `BulkRequirement` `BulkRelations` | `Bulk`: each end of each pair; a pair with a denied end is a failure | one row per pair with no entity and no type, naming the two ends as scopes (`relation`) |
-| `ScopeEachRequirement` (read only) | `ScopeEach`: each parent is a scope that needs the bit of the child type. A parent that is not allowed is not an error: its list is `Empty`. The body runs once with the passed parents in `Granted.Scopes`, and its condition comes from them only. A parent named twice is `InvalidInput`; no parent is an empty result | none |
+| `ScopeEachRequirement` (read only) | `ScopeEach`: each parent is a scope that needs the bit of the child type. A parent that is not allowed is not an error: its list is `Empty` | none |
+| `ScopeEachRequirement` body | runs once with the passed parents in `Granted.Scopes`, and its condition comes from them only. A parent named twice is `InvalidInput`; no parent is an empty result | none |
 | `NestedRequirement` (read only) | `Bulk`: each parent, then each of `Targets` of the rows under the allowed parents (skipped for a superadmin, and for a monitor on a READ). The body runs once with the readable ends | none |
 
 - A `Writer` whose target is not an entity id implements `pipeline.AuditDetailer` (`AuditDetail() string`); the detail ends the description of every entry of the run, as ` (<detail>)`.
@@ -60,13 +84,39 @@
 - A context without an acting user (`requestctx.ActingUser`) is `Unauthorized` before the gate and leaves no entry. A request id or a client address missing from the context (`internal/domain/requestctx`) is an error and nothing runs.
 - Only `Forbidden` from the gate is a refusal (`denied`). Any other error of the gate or the body is a failure (`error`).
 - A bulk write with no item returns an empty result and records nothing; a bulk read with no item is `InvalidInput`. An item named twice is `InvalidInput` before the gate and records nothing.
-- After the commit of a write, the write position of the actor is recorded (`writepos/AGENTS.md`). A write that changes the permission graph records the permission position too: the `graph.Writer` functions of a membership, a share, an ownership or a governance mark the context that `pipeline` passes to the body (`../common/graph/AGENTS.md`).
-- After the commit, a request that changed the state a reconciler reads (`standard`, not `pipeline`) calls `Notify` of the wake-up (`../common/wakeup/AGENTS.md`): `standard.Purge` when it changed `desired_state`. A repeated request does not. `PartialBulkPurge` notifies once when a succeeded item changed `desired_state`.
-- `Env.Pools` holds the primary pool, which every write uses, and the optional standby pool. A read (`Read`, `ReadBulk`, `ReadNested`, `ReadScopeEach`, `ReadReadable`) declares its `db.ReadTarget` with `ReadTarget()` (`ReadPrimary` is the zero value) and runs the gate and the body in one `REPEATABLE READ READ ONLY` transaction on `Pools.Pick(target, positions)`. The positions are those of `requestctx.WritePositionsFrom`; a request that has none reads from the primary (`store/common/db/AGENTS.md`, "Read targets").
-- A create, update and purge request of an entity store is an `row` spec (`common/row/AGENTS.md`) run inside the body of a `Writer`; the body does not write graph rows or history itself. `store/api/domain` is the first store built this way. Exception: a catalog with no graph node (metric presets and their categories) creates without `row.Create`, with the `INSERT` of its own queries.
+- After the commit of a write, the write position of the actor is recorded (`writepos/AGENTS.md`).
+- A write that changes the permission graph records the permission position too: the `graph.Writer` functions of a membership, a share, an ownership or a governance mark the context that `pipeline` passes to the body (`../common/graph/AGENTS.md`).
+- After the commit, a request that changed the state a reconciler reads calls `Notify` of the wake-up (`../common/wakeup/AGENTS.md`). `standard` does it, not `pipeline`.
+- `standard.Purge` notifies when it changed `desired_state`; a repeated request does not. `PartialBulkPurge` notifies once when a succeeded item changed `desired_state`.
+- `Env.Pools` holds the primary pool, which every write uses, and the optional standby pool.
+- A read (`Read`, `ReadBulk`, `ReadNested`, `ReadScopeEach`, `ReadReadable`) declares its `db.ReadTarget` with `ReadTarget()` (`ReadPrimary` is the zero value).
+- It runs the gate and the body in one `REPEATABLE READ READ ONLY` transaction on `Pools.Pick(target, positions)`.
+- The positions are those of `requestctx.WritePositionsFrom`; a request that has none reads from the primary (`store/common/db/AGENTS.md`, "Read targets").
+- A create, update and purge request of an entity store is a `row` spec (`common/row/AGENTS.md`) run inside the body of a `Writer`; the body does not write graph rows or history itself. `store/api/domain` is built this way.
+- Exception: a catalog with no graph node (metric presets and their categories) creates without `row.Create`, with the `INSERT` of its own queries.
 - `FieldRequirement` reads the field rows of the owners named by the request. The rows outlive the owner (`transition_history`), so an owner needs no node: the global read of the rows passes when the owner was purged. `store/api/history` uses it with one owner.
-- A project membership changes only through `Join` and `Leave`, as the roster writes of the Python manager do. The store implements `MembershipChange`: the requirement and `Admit`, which rejects what the project does not take and returns the members it takes. A join gives each admitted member the project does not reach a share of the project capped to READ (`graph.ResetShare`), the active auto_assign roles of the project and the named role; a member already reached stays as it is, and a named role that is not an active role of the project is `NotFound`. A leave disowns each admitted member (`graph.Disown`) and takes back every role of the project. A member named twice counts once; a join with no member returns nothing after the gate. It is not written as a relation. The membership sync of a login (`useridentity`) runs in the transaction of the login and cannot call `Join` or `Leave` (each opens its own transaction): it adds with `Roster.Enroll`, which writes what `Join` writes, and removes with `Roster.Withdraw`, which writes what `Leave` writes. Its query keeps what `Admit` keeps (a general, ready project of the domain of the user) and it touches only the memberships marked with its instance.
-- A query that writes `role_user_relations` goes only in `pipeline/queries.sql`. `pipeline.Roster` (`roster.go`) calls it for a user that joins a scope (`Enroll`), leaves one (`Withdraw`: the scope stops holding the user and every role of the scope is taken back), gets the auto_assign roles of an owning scope with no share (`GrantScopeRoles`) or changes its domain (`MoveUser`): the graph rows are `graph.Writer`'s, the roles are the roster's. `MoveUser` moves what the scopes hold of the user; the personal project and the owner role in the old domain, and the shares of and roles in its projects, stay and are the caller's. `association_groups_users` is not written, as in the Python manager.
+- A project membership changes only through `Join` and `Leave`. It is not written as a relation. The store implements `MembershipChange`: the requirement and `Admit`, which rejects what the project does not take and returns the members it takes.
+- A join gives each admitted member the project does not reach a share of the project capped to READ (`graph.ResetShare`), the active auto_assign roles of the project and the named role.
+- A member the project already reaches stays as it is. A named role that is not an active role of the project is `NotFound`.
+- A leave disowns each admitted member (`graph.Disown`) and takes back every role of the project.
+- A member named twice counts once; a join with no member returns nothing after the gate.
+- The membership sync of a login (`useridentity`) runs in the transaction of the login and cannot call `Join` or `Leave`, which each open their own transaction.
+- It adds with `Roster.Enroll`, which writes what `Join` writes, and removes with `Roster.Withdraw`, which writes what `Leave` writes.
+- Its query keeps what `Admit` keeps (a general, ready project of the domain of the user) and touches only the memberships marked with its instance.
+- A query that writes `role_user_relations` goes only in `pipeline/queries.sql`. `pipeline.Roster` (`roster.go`) calls it: the graph rows are `graph.Writer`'s, the roles are the roster's.
+
+| `Roster` method | Use |
+|---|---|
+| `Enroll` | A user joins a scope |
+| `Withdraw` | A user leaves one: the scope stops holding the user and every role of the scope is taken back |
+| `GrantScopeRoles` | A user gets the auto_assign roles of an owning scope with no share |
+| `MoveUser` | A user changes its domain: it moves what the scopes hold of the user |
+
+- The personal project and the owner role in the old domain, and the shares of and roles in its projects, stay after `MoveUser` and are the caller's.
+- `association_groups_users` is not written, as in the Python manager.
 - Not here yet: the used_by check of a scope read.
-- `pipeline.ReadSignedIn` and `ReadSignedInBulk` are the only reads by an actor with no permission decision: reads of a catalog open to everyone (metric presets and their categories, the names of data sources). An entity store reaches them through `standard.SignedInGet`, `SignedInBulkGet` and `SignedInSearch`; only a list that is not a standard operation calls `ReadSignedIn` itself (`pipeline/AGENTS.md`).
-- `store/api/login` is the login before the requester is known: it reads with `ReadPublic`, writes with `WriteAsWorker` (history rows, challenges, sessions) and ends a login with `WriteAsLogin` (`Complete`: the write position of the user, and the audit entry of a new password). Each operation is one struct that implements `PublicReader`, `WorkerWriter` or `LoginWriter` (`publicRead` gives it the operation and the read target). The TOTP writes of the acting user (`BeginTOTP`, `ChangeTOTP`) are the exception: they run as `pipeline.Write` with a gate decision (the UPDATE of the user), and the writers implement `pipeline.OwnActor`, so the gate step rejects a request that acts as another user with Forbidden and a `denied` audit entry.
+- `store/api/login` is the login before the requester is known: it reads with `ReadPublic`, writes with `WriteAsWorker` (history rows, challenges, sessions) and ends a login with `WriteAsLogin`.
+- `Complete` records the write position of the user and the audit entry of a new password.
+- Each operation is one struct that implements `PublicReader`, `WorkerWriter` or `LoginWriter` (`publicRead` gives it the operation and the read target).
+- Exception: the TOTP writes of the acting user (`BeginTOTP`, `ChangeTOTP`) run as `pipeline.Write` with a gate decision (the UPDATE of the user).
+- Their writers implement `pipeline.OwnActor`, so the gate step rejects a request that acts as another user with Forbidden and a `denied` audit entry.

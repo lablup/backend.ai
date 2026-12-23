@@ -9,8 +9,13 @@
 | `Membership` | `(ctx, tx, op, project)` (`project` is an `entity.ProjectID`) |
 | `Superadmin` | `(ctx, op)` (`op` is an `rbac.SuperadminOp`) |
 
-- `NewGate(reader, singletons)`: `singletons` comes from `LoadSingletons`, which reads the `global` and `public` rows of `global_entities` that have a node and fails when one is missing (`app.Server.Start` calls it, so the manager does not start without them). Every decision reads in the transaction of the operation, `Global` included.
-- A superadmin passes every method without the reader, as the validators of the Python manager do: an id with no node reaches the operation and comes back as the miss it is. A monitor passes `Single`, `Bulk`, `Unrestricted`, `Scope`, `ScopeEach`, `Membership`, `Relation` and `Global` the same way when `op.Permission` is `PermissionRead`; for any other permission it is decided like the other roles. A context without an acting user (`requestctx.ActingUser`) is Unauthorized: no actor, the worker, or no role. The gate decides for the user the request runs as, not the requester. A refusal is errcode Forbidden.
+- `NewGate(reader, singletons)`: `singletons` comes from `LoadSingletons`, which reads the `global` and `public` rows of `global_entities` that have a node and fails when one is missing.
+- `app.Server.Start` calls `LoadSingletons`, so the manager does not start without them.
+- Every decision reads in the transaction of the operation, `Global` included.
+- A superadmin passes every method without the reader, as the validators of the Python manager do: an id with no node reaches the operation and comes back as the miss it is.
+- A monitor passes `Single`, `Bulk`, `Unrestricted`, `Scope`, `ScopeEach`, `Membership`, `Relation` and `Global` the same way when `op.Permission` is `PermissionRead`; for any other permission it is decided like the other roles.
+- A context without an acting user (`requestctx.ActingUser`) is Unauthorized: no actor, the worker, or no role.
+- The gate decides for the user the request runs as, not the requester. A refusal is errcode Forbidden.
 - The other roles are decided by the bits the `PermissionReader` reads, in the transaction of the operation:
 
 | Method | Decision |

@@ -16,11 +16,17 @@ The layout and the design background are in `KNOWLEDGE.md`. This document lists 
 
 | Rule | Check |
 |---|---|
-| The API server (`internal/api`, `internal/manager`, `internal/store/api`) reaches the database only through `pipeline`: outside it, no `pgx.BeginFunc`, `pgx.BeginTxFunc` or `pgxpool.Pool` method that begins a transaction or runs a query. Test files and test support packages are out of the rule. The exceptions are the singleton load at startup (`rbacstore.LoadSingletons`), the write position read of the middleware and the record after a commit (`writepos`), the wakeup sender (`wakeup.Notifier`), and the load of the entity extension states (`entityextstore.Store.Reload`) and its sender (a `wakeup.Notifier` of the channel `entity_extensions`), which run sqlc queries on the pool. | forbidigo, review for the exceptions |
+| The API server (`internal/api`, `internal/manager`, `internal/store/api`) reaches the database only through `pipeline`: outside it, no `pgx.BeginFunc`, `pgx.BeginTxFunc` or `pgxpool.Pool` method that begins a transaction or runs a query | forbidigo |
+| Exception: test files and test support packages | review |
+| Exception: the singleton load at startup (`rbacstore.LoadSingletons`), the write position read of the middleware and the record after a commit (`writepos`), and the wakeup sender (`wakeup.Notifier`) | review |
+| Exception: the load of the entity extension states (`entityextstore.Store.Reload`) and its sender (a `wakeup.Notifier` of the channel `entity_extensions`), which run sqlc queries on the pool | review |
 | A public method of a BEP-1086 standard operation is one line that calls a function of `standard`. Only a non-standard operation calls `pipeline` directly | review |
-| `standard.SignedInGet`, `SignedInBulkGet` and `SignedInSearch` make no permission decision. Only a catalog open to everyone (no owner, no scope, no permission type: metric presets and their categories) uses them. Exception: the search of data source names, which reads a separate type that holds the public columns only | review |
+| `standard.SignedInGet`, `SignedInBulkGet` and `SignedInSearch` make no permission decision. Only a catalog open to everyone (no owner, no scope, no permission type: metric presets and their categories) uses them | review |
+| Exception to the row above: the search of data source names, which reads a separate type that holds the public columns only | review |
 | Public methods are provided in `domain/capability` bundles. An operation that names its target by id has its single and Partial forms together | the bundle embedding of `api/<entity>api` and the assignment in `manager/app` (compile) |
-| A scoped operation takes the scopes as its own argument (`query.Scope`) and runs with a `ScopeRequirement` (`ListUnder`, the list field under one parent, takes the same argument and runs with a `ScopeEachRequirement` through `pipeline.ReadUnder`), and the scopes of its search condition come only from `Granted.Scopes`. A dangling field (history) runs with a `FieldRequirement` over its owners, and its condition is the owners the gate passed | review |
+| A scoped operation takes the scopes as its own argument (`query.Scope`) and runs with a `ScopeRequirement`. The scopes of its search condition come only from `Granted.Scopes` | review |
+| `ListUnder`, the list field under one parent, takes the same argument and runs with a `ScopeEachRequirement` through `pipeline.ReadUnder` | review |
+| A dangling field (history) runs with a `FieldRequirement` over its owners, and its condition is the owners the gate passed | review |
 | `standard` writes the transition record and the wakeup from `Updated[T].Change`. An entity store does not call `history.Writer` or `wakeup`, except the first record of Create until Create moves to `standard` | review |
 | A read writes no audit row and no write position. The exception is an export (`pipeline.ReadStream`): after its last flush it writes one audit entry and records the write position of that write | the read step list of `pipeline`, tests |
 
@@ -32,7 +38,9 @@ The layout and the design background are in `KNOWLEDGE.md`. This document lists 
 | It writes the conditional update or delete and the transition record in one transaction | tests |
 | It does not decide. A Step of `worker/machines/<entity>` passes the failure content of each fact to the operation and decides the result (`Done`, `Stale`, `Retry`, `Wait`); the store returns the facts. The precondition check and the effect are in the same transaction | review, tests |
 | An entity store writes the successes and the failures of a batch with one `history.Writer.Record` in the transaction of the transition. `store/worker/history` (`reconcile.FailureStore`) records only the failures the loop finds: a Step that did not commit or returned a wrong result | review |
-| A write does not check the lease term, except `ReportFromEnvironment` of `store/worker/agent`, which reads the lease row `FOR SHARE` in its transaction and rejects a write under another term or holder. The lock of the row with `state = From` applies a transition once. `store/worker/lease` writes the `leases` table, and the one read of it outside is that check | review, tests |
+| A write does not check the lease term. The lock of the row with `state = From` applies a transition once | review, tests |
+| Exception: `ReportFromEnvironment` of `store/worker/agent` reads the lease row `FOR SHARE` in its transaction and rejects a write under another term or holder | review, tests |
+| `store/worker/lease` writes the `leases` table, and the one read of it outside is the check of `ReportFromEnvironment` | review, tests |
 
 ### Worker store packages
 
@@ -42,8 +50,11 @@ The worker's store packages are under `store/worker/`. `lease`, `listen` and `hi
 |---|---|---|
 | `worker/lease` (package `leasestore`) | `reconcile.LeaseStore`. The times come from the database clock | `leases` |
 | `worker/listen` (package `listenstore`) | `Listener`, a routine the worker app starts. It sends the notifications on `Notifications` (`reconcile.Deps.Notifications`), connects again after a loss and pings an idle connection | none (a LISTEN connection on `wakeup.Channel`) |
-| `worker/identityrecheck` (package `workeridentityrecheck`) | the store of `worker/identityrecheck`: `Claim` takes the due identities with `FOR UPDATE SKIP LOCKED` and moves `rechecked_at`; `ReplaceToken` writes a refresh token only while the stored value is the one read; `Revoke` revokes the sessions and tokens of the user in the order user, session, token. Static SQL: the worker has no acting user | `user_identities`, `auth_providers`, `login_sessions`, `user_tokens`, `login_history` |
-| `worker/history` (package `workerhistory`) | `reconcile.FailureStore`. Records a failure without a condition. A repeated failure of an attempt that did not move the row (`from_state` equal to `to_state`) raises `attempts` of the last failure row of its phase after the last state change instead of adding a row | `transition_history` |
+| `worker/identityrecheck` (package `workeridentityrecheck`) | the store of `worker/identityrecheck`, static SQL because the worker has no acting user | `user_identities`, `auth_providers`, `login_sessions`, `user_tokens`, `login_history` |
+| `worker/identityrecheck` | `Claim` takes the due identities with `FOR UPDATE SKIP LOCKED` and moves `rechecked_at` | the same |
+| `worker/identityrecheck` | `ReplaceToken` writes a refresh token only while the stored value is the one read. `Revoke` revokes the sessions and tokens of the user in the lock order user, session, token | the same |
+| `worker/history` (package `workerhistory`) | `reconcile.FailureStore`. Records a failure without a condition | `transition_history` |
+| `worker/history` | A repeated failure of an attempt that did not move the row (`from_state` equal to `to_state`) raises `attempts` of the last failure row of its phase after the last state change instead of adding a row | the same |
 | `store/worker/<entity>` | the store interface defined by `worker/machines/<entity>` (candidates, the current state, one transition in one transaction) | the tables of the entity |
 
 ## common
@@ -51,14 +62,16 @@ The worker's store packages are under `store/worker/`. `lease`, `listen` and `hi
 | Rule | Check |
 |---|---|
 | `row`, `graph` and `history` run in the transaction of the caller and do not open one | review |
-| `runtimeobject` (`runtime_objects`, `runtime_observations`) is called by the worker (registration, comparison of missed reports, purge) and by the API server (reports, the first report of an object); a report overwrites the latest values only when `observed_at` is newer and adds a history row only when the state changes | tests |
+| `runtimeobject` (`runtime_objects`, `runtime_observations`) is called by the worker (registration, comparison of missed reports, purge) and by the API server (reports, the first report of an object) | tests |
+| A `runtimeobject` report overwrites the latest values only when `observed_at` is newer and adds a history row only when the state changes | tests |
 | `wakeup.Notifier` sends after the commit, on its own connection of the primary pool | tests |
 | The actor of a transition record is the actor of the context (`requestctx.ActorFrom`). A context with no actor is an error and writes no row | tests |
 
 ## All packages
 
 - A read transaction is `REPEATABLE READ READ ONLY`; a write transaction is `READ COMMITTED` with row locks. The tx step of `pipeline` sets them, and no other code sets an isolation level.
-- A store package passes no operation as a function-typed field, function argument or function literal. The exceptions are an argument of a function outside this module (`pgx.BeginFunc`, `pgx.CollectRows`) and a helper inside a package that does not express an operation (the clock of `db.Replay`, the walk of `plan`).
+- A store package passes no operation as a function-typed field, function argument or function literal.
+- Exceptions: an argument of a function outside this module (`pgx.BeginFunc`, `pgx.CollectRows`) and a helper inside a package that does not express an operation (the clock of `db.Replay`, the walk of `plan`).
 
 ## Package guides
 
