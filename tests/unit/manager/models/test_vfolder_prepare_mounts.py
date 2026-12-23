@@ -66,6 +66,9 @@ from ai.backend.manager.models.vfolder.row import (
     VFolderUserMountPolicyRow,
 )
 from ai.backend.manager.models.virtual_entity.entity_membership import EntityMembershipRow
+from ai.backend.manager.models.virtual_entity.entity_membership_cap import (
+    EntityMembershipCapRow,
+)
 from ai.backend.manager.models.virtual_entity.scope_binding import ScopeBindingRow
 from ai.backend.manager.models.virtual_entity.virtual_entity import VirtualEntityRow
 from ai.backend.manager.repositories.vfolder.mount import prepare_vfolder_mounts
@@ -105,6 +108,8 @@ class _SameNamedVFolders:
 class _FolderProject(enum.Enum):
     OWNER_PERSONAL = enum.auto()
     OTHER = enum.auto()
+    SHARED_TO_OWNER = enum.auto()
+    SHARED_TO_SESSION_PROJECT = enum.auto()
 
 
 @dataclass(frozen=True)
@@ -226,6 +231,7 @@ class TestPrepareVFolderMountsSubpathFlow:
                 RoutingRow,
                 VirtualEntityRow,
                 EntityMembershipRow,
+                EntityMembershipCapRow,
                 ScopeBindingRow,
             ],
         ):
@@ -743,10 +749,12 @@ class TestPrepareVFolderMountsSubpathFlow:
         db_with_cleanup: ExtendedAsyncSAEngine,
         fixture_vfolder: tuple[UUID, str, UUID, UUID],
     ) -> _ProjectFoldersOutsideSession:
-        """A project folder of the owner's personal project and one of another project the
-        owner joined, both outside the session's project."""
+        """Project folders outside the session's project: the owner's personal one, one of
+        another joined project, and another user's shared to the owner or to the session's
+        project."""
         user_uuid, domain_name, session_project_id, _ = fixture_vfolder
         other_project_id = uuid4()
+        sharer_project_id = uuid4()
         vfolder_ids = {folder_project: uuid4() for folder_project in _FolderProject}
         async with db_with_cleanup.begin_session() as db_sess:
             personal_project = await db_sess.scalar(
@@ -768,10 +776,29 @@ class TestPrepareVFolderMountsSubpathFlow:
                     allowed_vfolder_hosts={"proxy:noop": ["mount-in-session"]},
                 )
             )
+            db_sess.add(
+                ProjectRow(
+                    id=sharer_project_id,
+                    name=f"sharer-{sharer_project_id.hex[:6]}",
+                    description="",
+                    is_active=True,
+                    domain_name=domain_name,
+                    resource_policy=personal_project.resource_policy,
+                    total_resource_slots=ResourceSlot(),
+                    allowed_vfolder_hosts={},
+                    type=ProjectType.PERSONAL,
+                )
+            )
             await db_sess.flush()
             folder_projects = {
                 _FolderProject.OWNER_PERSONAL: personal_project.id,
                 _FolderProject.OTHER: other_project_id,
+                _FolderProject.SHARED_TO_OWNER: sharer_project_id,
+                _FolderProject.SHARED_TO_SESSION_PROJECT: sharer_project_id,
+            }
+            share_recipients = {
+                _FolderProject.SHARED_TO_OWNER: personal_project.id,
+                _FolderProject.SHARED_TO_SESSION_PROJECT: session_project_id,
             }
             for folder_project, project_id in folder_projects.items():
                 db_sess.add(
@@ -789,6 +816,7 @@ class TestPrepareVFolderMountsSubpathFlow:
                 )
             await db_sess.flush()
             seeder = VirtualEntitySeeder()
+            await seeder.enroll_user_in_project(db_sess, session_project_id, user_uuid)
             await seeder.enroll_user_in_project(db_sess, other_project_id, user_uuid)
             for folder_project, project_id in folder_projects.items():
                 await seeder.create_in(
@@ -796,6 +824,15 @@ class TestPrepareVFolderMountsSubpathFlow:
                     VFolderEntityType(),
                     vfolder_ids[folder_project],
                     [(ProjectEntityType(), project_id)],
+                )
+            for folder_project, recipient_id in share_recipients.items():
+                await seeder.cap_edge(
+                    db_sess,
+                    await seeder.get_or_create_node(db_sess, ProjectEntityType(), recipient_id),
+                    await seeder.get_or_create_node(
+                        db_sess, VFolderEntityType(), vfolder_ids[folder_project]
+                    ),
+                    Permission.READ,
                 )
         return _ProjectFoldersOutsideSession(
             user_scope=UserScope(
@@ -812,10 +849,14 @@ class TestPrepareVFolderMountsSubpathFlow:
         [
             _ProjectFolderMountCase(folder_project=_FolderProject.OWNER_PERSONAL, mounted=True),
             _ProjectFolderMountCase(folder_project=_FolderProject.OTHER, mounted=False),
+            _ProjectFolderMountCase(folder_project=_FolderProject.SHARED_TO_OWNER, mounted=True),
+            _ProjectFolderMountCase(
+                folder_project=_FolderProject.SHARED_TO_SESSION_PROJECT, mounted=True
+            ),
         ],
         ids=lambda case: case.folder_project.name.lower(),
     )
-    async def test_a_project_folder_outside_the_session_mounts_only_from_the_personal_project(
+    async def test_a_project_folder_outside_the_session_mounts_when_the_session_or_its_owner_reaches_it(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
         mock_storage_manager: MagicMock,
