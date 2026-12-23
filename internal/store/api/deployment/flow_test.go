@@ -143,7 +143,7 @@ func TestAddRevisionPrunesPastTheHistoryLimit(t *testing.T) {
 	e.exec(t, `UPDATE deployments SET target_revision_id = $2, revision_history_limit = 2 WHERE id = $1`, id.UUID(), first)
 	image, folder := e.image(t), e.modelFolder(t)
 	for range 3 {
-		if _, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: id, Revision: e.revisionInput(t, image, folder)}); err != nil {
+		if _, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: id, Revision: e.revisionInput(t, image, folder)}, noFile()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -335,7 +335,7 @@ func TestAddRevisionChecksTheResourceOptionsMergedWithThePreset(t *testing.T) {
 	in := e.revisionInput(t, image, folder)
 	presetID := entity.NewID[entity.DeploymentPresetKind](preset)
 	in.PresetID = &presetID
-	_, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: id, Revision: in})
+	_, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: id, Revision: in}, noFile())
 	if !errors.Is(err, errcode.InvalidInput) || !strings.Contains(err.Error(), "swap") {
 		t.Fatalf("AddRevision = %v, want InvalidInput that names swap", err)
 	}

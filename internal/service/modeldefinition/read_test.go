@@ -7,6 +7,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/vfolder"
@@ -120,6 +124,61 @@ func (s *creatorStore) CreateModel(_ context.Context, _ deployment.CreateInput, 
 	return deployment.ModelDeployment{}, nil
 }
 
+func (s *creatorStore) ModelRevisionFileRequest(ctx context.Context, _ deployment.AddModelRevisionInput) (deployment.ModelFileRequest, error) {
+	return s.ModelFileRequest(ctx, deployment.CreateInput{})
+}
+
+func (s *creatorStore) RevisionFileRequest(ctx context.Context, _ deployment.AddRevisionInput) (deployment.ModelFileRequest, error) {
+	return s.ModelFileRequest(ctx, deployment.CreateInput{})
+}
+
+func (s *creatorStore) AddModelRevision(ctx context.Context, _ deployment.AddModelRevisionInput, file deployment.ModelFile) (deployment.ModelRevision, error) {
+	_, err := s.CreateModel(ctx, deployment.CreateInput{}, file)
+	return deployment.ModelRevision{}, err
+}
+
+func (s *creatorStore) AddRevision(ctx context.Context, _ deployment.AddRevisionInput, file deployment.ModelFile) (deployment.Revision, error) {
+	_, err := s.CreateModel(ctx, deployment.CreateInput{}, file)
+	return deployment.Revision{}, err
+}
+
+func TestAddsReadBetweenTheRequestAndTheWrite(t *testing.T) {
+	folder := entity.NewID[entity.VFolderKind](uuid.Must(uuid.NewV7()))
+	model := deployment.RevisionInput{ModelMount: &deployment.ModelMountInput{VFolderID: folder}}
+	for _, c := range []struct {
+		name  string
+		add   func(w *modeldefinitionservice.Writer) error
+		calls []string
+	}{
+		{"model revision", func(w *modeldefinitionservice.Writer) error {
+			_, err := w.AddModelRevision(t.Context(), deployment.AddModelRevisionInput{Revision: model})
+			return err
+		}, []string{"request", "read", "create"}},
+		{"revision with a model", func(w *modeldefinitionservice.Writer) error {
+			_, err := w.AddRevision(t.Context(), deployment.AddRevisionInput{Revision: model})
+			return err
+		}, []string{"request", "read", "create"}},
+		{"revision with no model", func(w *modeldefinitionservice.Writer) error {
+			_, err := w.AddRevision(t.Context(), deployment.AddRevisionInput{})
+			return err
+		}, []string{"create"}},
+	} {
+		f := &files{}
+		s := &creatorStore{request: deployment.ModelFileRequest{Needed: true, Folder: deployment.ModelFolder{VolumeName: "v"}}, files: f}
+		reader, err := modeldefinitionservice.NewReader(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writer, err := modeldefinitionservice.NewWriter(s, reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := c.add(writer); err != nil || !slices.Equal(s.calls, c.calls) {
+			t.Errorf("%s: calls = %v, %v", c.name, s.calls, err)
+		}
+	}
+}
+
 func TestCreateModelReadsBetweenTheRequestAndTheWrite(t *testing.T) {
 	needed := deployment.ModelFileRequest{Needed: true, Folder: deployment.ModelFolder{VolumeName: "v"}}
 	for _, c := range []struct {
@@ -139,12 +198,12 @@ func TestCreateModelReadsBetweenTheRequestAndTheWrite(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		creator, err := modeldefinitionservice.NewCreator(s, reader)
+		writer, err := modeldefinitionservice.NewWriter(s, reader)
 		if err != nil {
 			t.Fatal(err)
 		}
 		in := deployment.CreateInput{Name: "m", Revision: deployment.RevisionInput{ModelMount: &deployment.ModelMountInput{}}}
-		_, err = creator.CreateModel(t.Context(), in)
+		_, err = writer.CreateModel(t.Context(), in)
 		if err != nil || !slices.Equal(s.calls, c.calls) || s.got.Asked != slices.Contains(c.calls, "read") {
 			t.Errorf("%s: calls = %v, file = %+v, %v", c.name, s.calls, s.got, err)
 		}

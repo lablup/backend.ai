@@ -65,7 +65,7 @@ func TestTheRoutePortIsOneOfThePortsOfTheActiveRevision(t *testing.T) {
 	}
 
 	add := func(ports ...int32) deployment.RevisionID {
-		rev, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: d.ID, Revision: revisionOfPorts(e.image(t), ports...)})
+		rev, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: d.ID, Revision: revisionOfPorts(e.image(t), ports...)}, noFile())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -79,7 +79,7 @@ func TestTheRoutePortIsOneOfThePortsOfTheActiveRevision(t *testing.T) {
 	wantKind(t, activate(add()), errcode.Conflict)
 	in := revisionOfPorts(e.image(t), 8000)
 	in.Activate = true
-	_, err = e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: d.ID, Revision: in})
+	_, err = e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: d.ID, Revision: in}, noFile())
 	wantKind(t, err, errcode.Conflict)
 	if err := activate(add(8001)); err != nil {
 		t.Fatalf("a revision with the chosen port: %v", err)
