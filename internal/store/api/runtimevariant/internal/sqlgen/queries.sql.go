@@ -142,6 +142,136 @@ func (q *Queries) CreateRuntimeVariantPreset(ctx context.Context, db DBTX, arg C
 	return i, err
 }
 
+const createRuntimeVariantPresetSeed = `-- name: CreateRuntimeVariantPresetSeed :one
+INSERT INTO runtime_variant_presets (
+    id, runtime_variant_id, name, description, rank, preset_target, value_type, default_value, key, required,
+    added_version, deprecated_version, category, display_name, ui_option
+)
+VALUES (
+    $1, $2, $3, $4, $5, $6, $7, $8,
+    $9, $10, $11, $12, $13, $14,
+    $15::jsonb
+)
+RETURNING id, runtime_variant_id, name, description, rank, preset_target, value_type, default_value, key, required,
+    added_version, deprecated_version, category, display_name, ui_option, created_at, updated_at
+`
+
+type CreateRuntimeVariantPresetSeedParams struct {
+	ID                entity.RuntimeVariantPresetID
+	RuntimeVariantID  entity.RuntimeVariantID
+	Name              string
+	Description       pgtype.Text
+	Rank              int32
+	PresetTarget      string
+	ValueType         string
+	DefaultValue      pgtype.Text
+	Key               string
+	Required          bool
+	AddedVersion      pgtype.Text
+	DeprecatedVersion pgtype.Text
+	Category          pgtype.Text
+	DisplayName       pgtype.Text
+	UiOption          []byte
+}
+
+type CreateRuntimeVariantPresetSeedRow struct {
+	ID                entity.RuntimeVariantPresetID
+	RuntimeVariantID  entity.RuntimeVariantID
+	Name              string
+	Description       pgtype.Text
+	Rank              int32
+	PresetTarget      string
+	ValueType         string
+	DefaultValue      pgtype.Text
+	Key               string
+	Required          bool
+	AddedVersion      pgtype.Text
+	DeprecatedVersion pgtype.Text
+	Category          pgtype.Text
+	DisplayName       pgtype.Text
+	UiOption          []byte
+	CreatedAt         pgtype.Timestamptz
+	UpdatedAt         pgtype.Timestamptz
+}
+
+func (q *Queries) CreateRuntimeVariantPresetSeed(ctx context.Context, db DBTX, arg CreateRuntimeVariantPresetSeedParams) (CreateRuntimeVariantPresetSeedRow, error) {
+	row := db.QueryRow(ctx, createRuntimeVariantPresetSeed,
+		arg.ID,
+		arg.RuntimeVariantID,
+		arg.Name,
+		arg.Description,
+		arg.Rank,
+		arg.PresetTarget,
+		arg.ValueType,
+		arg.DefaultValue,
+		arg.Key,
+		arg.Required,
+		arg.AddedVersion,
+		arg.DeprecatedVersion,
+		arg.Category,
+		arg.DisplayName,
+		arg.UiOption,
+	)
+	var i CreateRuntimeVariantPresetSeedRow
+	err := row.Scan(
+		&i.ID,
+		&i.RuntimeVariantID,
+		&i.Name,
+		&i.Description,
+		&i.Rank,
+		&i.PresetTarget,
+		&i.ValueType,
+		&i.DefaultValue,
+		&i.Key,
+		&i.Required,
+		&i.AddedVersion,
+		&i.DeprecatedVersion,
+		&i.Category,
+		&i.DisplayName,
+		&i.UiOption,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const createRuntimeVariantSeed = `-- name: CreateRuntimeVariantSeed :one
+INSERT INTO runtime_variants (id, name, description, reads_vfolder_config_files, default_model_definition)
+VALUES ($1, $2, $3, $4, $5::jsonb)
+RETURNING id, name, description, reads_vfolder_config_files, default_model_definition, created_at, updated_at, metrics_port, metrics_path
+`
+
+type CreateRuntimeVariantSeedParams struct {
+	ID                      entity.RuntimeVariantID
+	Name                    string
+	Description             pgtype.Text
+	ReadsVfolderConfigFiles bool
+	DefaultModelDefinition  []byte
+}
+
+func (q *Queries) CreateRuntimeVariantSeed(ctx context.Context, db DBTX, arg CreateRuntimeVariantSeedParams) (RuntimeVariant, error) {
+	row := db.QueryRow(ctx, createRuntimeVariantSeed,
+		arg.ID,
+		arg.Name,
+		arg.Description,
+		arg.ReadsVfolderConfigFiles,
+		arg.DefaultModelDefinition,
+	)
+	var i RuntimeVariant
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Description,
+		&i.ReadsVfolderConfigFiles,
+		&i.DefaultModelDefinition,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.MetricsPort,
+		&i.MetricsPath,
+	)
+	return i, err
+}
+
 const deleteDeploymentPresetsOfVariant = `-- name: DeleteDeploymentPresetsOfVariant :many
 DELETE FROM deployment_revision_presets
 WHERE runtime_variant_id = $1
@@ -269,6 +399,32 @@ func (q *Queries) GetRuntimeVariantPreset(ctx context.Context, db DBTX, id entit
 	return i, err
 }
 
+const listExistingRuntimeVariantIDs = `-- name: ListExistingRuntimeVariantIDs :many
+SELECT id
+FROM runtime_variants
+WHERE id = ANY($1::uuid[])
+`
+
+func (q *Queries) ListExistingRuntimeVariantIDs(ctx context.Context, db DBTX, variantIds []uuid.UUID) ([]entity.RuntimeVariantID, error) {
+	rows, err := db.Query(ctx, listExistingRuntimeVariantIDs, variantIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.RuntimeVariantID{}
+	for rows.Next() {
+		var id entity.RuntimeVariantID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPresetsOfRuntimeVariants = `-- name: ListPresetsOfRuntimeVariants :many
 SELECT id
 FROM runtime_variant_presets
@@ -370,6 +526,63 @@ func (q *Queries) LockRuntimeVariantPreset(ctx context.Context, db DBTX, id enti
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const lookupRuntimeVariantIDByName = `-- name: LookupRuntimeVariantIDByName :many
+SELECT id
+FROM runtime_variants
+WHERE name = $1
+`
+
+func (q *Queries) LookupRuntimeVariantIDByName(ctx context.Context, db DBTX, name string) ([]entity.RuntimeVariantID, error) {
+	rows, err := db.Query(ctx, lookupRuntimeVariantIDByName, name)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.RuntimeVariantID{}
+	for rows.Next() {
+		var id entity.RuntimeVariantID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lookupRuntimeVariantPresetIDByName = `-- name: LookupRuntimeVariantPresetIDByName :many
+SELECT id
+FROM runtime_variant_presets
+WHERE runtime_variant_id = $1 AND name = $2
+`
+
+type LookupRuntimeVariantPresetIDByNameParams struct {
+	RuntimeVariantID entity.RuntimeVariantID
+	Name             string
+}
+
+func (q *Queries) LookupRuntimeVariantPresetIDByName(ctx context.Context, db DBTX, arg LookupRuntimeVariantPresetIDByNameParams) ([]entity.RuntimeVariantPresetID, error) {
+	rows, err := db.Query(ctx, lookupRuntimeVariantPresetIDByName, arg.RuntimeVariantID, arg.Name)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.RuntimeVariantPresetID{}
+	for rows.Next() {
+		var id entity.RuntimeVariantPresetID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const purgeRuntimeVariant = `-- name: PurgeRuntimeVariant :execrows
