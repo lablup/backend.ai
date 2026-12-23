@@ -87,7 +87,8 @@ func TestModelFileRequestNeedsThePermissionOfTheCreate(t *testing.T) {
 	if err != nil || !got.Needed || got.Folder.VFolderID != in.Revision.ModelMount.VFolderID || got.Folder.DefinitionPath != path || got.Folder.VolumeName != "" {
 		t.Fatalf("an unmanaged folder is on no volume: %+v, %v", got, err)
 	}
-	volume := e.scan(t, `INSERT INTO storage_volumes (name, storage_group_id) VALUES ('vol-'||$1::text, gen_random_uuid()) RETURNING id`, suffix())
+	group := e.scan(t, `INSERT INTO storage_groups (name) VALUES ('g-'||$1::text) RETURNING id`, suffix())
+	volume := e.scan(t, `INSERT INTO storage_volumes (name, storage_group_id) VALUES ('vol-'||$1::text, $2) RETURNING id`, suffix(), group)
 	e.exec(t, `UPDATE vfolders SET unmanaged_path = NULL, storage_volume_id = $2, relative_path = 'a/b' WHERE id = $1`, in.Revision.ModelMount.VFolderID, volume)
 	got, err = e.store.ModelFileRequest(e.admin, in)
 	if err != nil || got.Folder.VolumeName == "" || got.Folder.QuotaScopeID != "user:x" || got.Folder.RelativePath != "a/b" {
