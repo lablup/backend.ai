@@ -532,7 +532,7 @@ func TestNullValuesAreSkipped(t *testing.T) {
 	}
 }
 
-// The columns of the pass are the nine secret columns.
+// The columns of the pass are the ten secret columns.
 func TestTargets(t *testing.T) {
 	e := newEnv(t)
 	got := e.store(t, secretPool(t, "", nil)).Targets()
@@ -544,6 +544,7 @@ func TestTargets(t *testing.T) {
 		secretreencrypt.Column(schema.LoginSessionsIDToken),
 		secretreencrypt.Column(schema.UsersTotpKey),
 		secretreencrypt.Column(schema.DataSourcesSecret),
+		secretreencrypt.Column(schema.DeploymentGroupDependenciesToken),
 	}
 	if len(got) != len(want) {
 		t.Fatalf("targets = %v, want %v", got, want)
@@ -581,4 +582,48 @@ func TestReencryptMovesTheSecretOfADataSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantCounts(t, res.Status, map[string]int{string(schema.DataSourcesSecret) + " config v2": 1})
+}
+
+// The token a deployment group keeps in a dependency stays bound to its row.
+func TestReencryptMovesTheTokenOfADeploymentGroupDependency(t *testing.T) {
+	e := newEnv(t)
+	col, err := secretcol.NewRowBound(secretPool(t, "v1", map[string]byte{"v1": 1}), schema.DeploymentGroupDependenciesToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := uuid.Must(uuid.NewV7())
+	stored, err := col.EncryptFor(t.Context(), id, "access-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The rows the dependency belongs to are not what this checks.
+	err = pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(t.Context(), `SET LOCAL session_replication_role = replica`); err != nil {
+			return err
+		}
+		_, err := tx.Exec(t.Context(), `INSERT INTO deployment_group_dependencies (id, component_id, depends_on_component_id, token)
+			VALUES ($1, gen_random_uuid(), gen_random_uuid(), $2)`, id, stored)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rotated := secretPool(t, "v2", map[string]byte{"v1": 1, "v2": 2})
+	res, err := e.store(t, rotated).Reencrypt(e.admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantCounts(t, res.Status, map[string]int{string(schema.DeploymentGroupDependenciesToken) + " config v2": 1})
+
+	var again string
+	if err := e.pool.QueryRow(t.Context(), `SELECT token FROM deployment_group_dependencies WHERE id = $1`, id).Scan(&again); err != nil {
+		t.Fatal(err)
+	}
+	moved, err := secretcol.NewRowBound(rotated, schema.DeploymentGroupDependenciesToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plain, err := moved.DecryptFor(t.Context(), id, again); err != nil || plain != "access-token" || again == stored {
+		t.Fatalf("token = %q, %v", plain, err)
+	}
 }

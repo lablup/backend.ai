@@ -618,6 +618,9 @@ func (s *Store) PutRoutes(ctx context.Context, ids []entity.DeploymentID) ([]ent
 		}
 		put = append(put, r.DeploymentID)
 	}
+	if len(put) > 0 {
+		s.notify(deploymentGroupType())
+	}
 	return put, nil
 }
 

@@ -9,7 +9,10 @@
 //   - A move locks the rows, checks the condition of its phase again in a later statement,
 //     writes the effect and records the change once. A force ends the replica groups, the
 //     replicas and the sessions of the deployments in the same transaction.
-//   - A write wakes the Machines of the other types after the commit.
+//   - A write wakes the Machines of the other types after the commit; a move of a deployment or
+//     of a replica and a route put also wake the deployment groups.
+//   - ComponentDeployments makes and ends the deployments of the components of the deployment
+//     groups in the transaction of their store.
 //   - Sessions makes and ends the sessions of the replicas inside the transaction of the store
 //     (`workersession.ReplicaSessions`). After the commit the store wakes the Machines of the
 //     sessions for the sessions a scale made, also in a group that was refused after it made one,

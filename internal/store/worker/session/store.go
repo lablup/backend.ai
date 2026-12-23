@@ -11,10 +11,13 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/domain/worker"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/runtimeobject"
+	"github.com/lablup/backend.ai/internal/store/common/schema"
+	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/session/internal/sqlgen"
 )
@@ -36,18 +39,24 @@ type Store struct {
 	history *history.Writer
 	objects *runtimeobject.Writer
 	wake    *wakeup.Notifier
+	// token decrypts the access tokens of the deployment group dependencies.
+	token *secretcol.Column
 }
 
 // New returns a Store on the primary pool. The notifier wakes the Machine of the other entity
 // type after a commit.
-func New(pool *pgxpool.Pool, wake *wakeup.Notifier) (*Store, error) {
+func New(pool *pgxpool.Pool, wake *wakeup.Notifier, secrets *secret.Pool) (*Store, error) {
 	switch {
 	case pool == nil:
 		return nil, errors.New("worker session store: pool is required")
 	case wake == nil:
 		return nil, errors.New("worker session store: wake-up notifier is required")
 	}
-	return &Store{pool: pool, q: sqlgen.New(), history: history.New(), objects: runtimeobject.New(), wake: wake}, nil
+	token, err := secretcol.NewRowBound(secrets, schema.DeploymentGroupDependenciesToken)
+	if err != nil {
+		return nil, fmt.Errorf("worker session store: %w", err)
+	}
+	return &Store{pool: pool, q: sqlgen.New(), history: history.New(), objects: runtimeobject.New(), wake: wake, token: token}, nil
 }
 
 // Current returns the rows of the sessions of ids that exist.

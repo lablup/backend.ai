@@ -126,6 +126,44 @@ func (q *Queries) ListDataSourceSecrets(ctx context.Context, db DBTX, arg ListDa
 	return items, nil
 }
 
+const listDeploymentGroupDependencyTokens = `-- name: ListDeploymentGroupDependencyTokens :many
+SELECT id::uuid AS id, token::text AS stored
+FROM deployment_group_dependencies
+WHERE id > $1::uuid AND token IS NOT NULL
+ORDER BY id
+LIMIT $2
+`
+
+type ListDeploymentGroupDependencyTokensParams struct {
+	After    uuid.UUID
+	PageSize int32
+}
+
+type ListDeploymentGroupDependencyTokensRow struct {
+	ID     uuid.UUID
+	Stored string
+}
+
+func (q *Queries) ListDeploymentGroupDependencyTokens(ctx context.Context, db DBTX, arg ListDeploymentGroupDependencyTokensParams) ([]ListDeploymentGroupDependencyTokensRow, error) {
+	rows, err := db.Query(ctx, listDeploymentGroupDependencyTokens, arg.After, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDeploymentGroupDependencyTokensRow{}
+	for rows.Next() {
+		var i ListDeploymentGroupDependencyTokensRow
+		if err := rows.Scan(&i.ID, &i.Stored); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLoginChallengeCarries = `-- name: ListLoginChallengeCarries :many
 SELECT id::uuid AS id, carry::text AS stored
 FROM login_challenges
@@ -408,6 +446,26 @@ type ReplaceDataSourceSecretParams struct {
 
 func (q *Queries) ReplaceDataSourceSecret(ctx context.Context, db DBTX, arg ReplaceDataSourceSecretParams) (int64, error) {
 	result, err := db.Exec(ctx, replaceDataSourceSecret, arg.NewValue, arg.ID, arg.OldValue)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const replaceDeploymentGroupDependencyToken = `-- name: ReplaceDeploymentGroupDependencyToken :execrows
+UPDATE deployment_group_dependencies
+SET token = $1
+WHERE id = $2::uuid AND token = $3
+`
+
+type ReplaceDeploymentGroupDependencyTokenParams struct {
+	NewValue pgtype.Text
+	ID       uuid.UUID
+	OldValue pgtype.Text
+}
+
+func (q *Queries) ReplaceDeploymentGroupDependencyToken(ctx context.Context, db DBTX, arg ReplaceDeploymentGroupDependencyTokenParams) (int64, error) {
+	result, err := db.Exec(ctx, replaceDeploymentGroupDependencyToken, arg.NewValue, arg.ID, arg.OldValue)
 	if err != nil {
 		return 0, err
 	}

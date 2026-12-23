@@ -105,3 +105,15 @@ LIMIT @page_size;
 UPDATE data_sources
 SET secret = @new_value
 WHERE id = @id::uuid AND secret = @old_value;
+
+-- name: ListDeploymentGroupDependencyTokens :many
+SELECT id::uuid AS id, token::text AS stored
+FROM deployment_group_dependencies
+WHERE id > @after::uuid AND token IS NOT NULL
+ORDER BY id
+LIMIT @page_size;
+
+-- name: ReplaceDeploymentGroupDependencyToken :execrows
+UPDATE deployment_group_dependencies
+SET token = @new_value
+WHERE id = @id::uuid AND token = @old_value;

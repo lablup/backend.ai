@@ -121,7 +121,7 @@ func (s *Store) MoveReplicas(ctx context.Context, step deployment.ReplicaStep, i
 		return nil, err
 	}
 	if len(moved) > 0 {
-		s.notify(groupType(), deploymentType())
+		s.notify(groupType(), deploymentType(), deploymentGroupType())
 	}
 	return moved, nil
 }
