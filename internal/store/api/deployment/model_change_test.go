@@ -153,7 +153,7 @@ func TestUpdateTerminateAndPurgeAModelDeployment(t *testing.T) {
 	_, err = e.store.UpdateModel(e.admin, m.id, deployment.ModelUpdateInput{Name: patch.Set("late")})
 	wantKind(t, err, errcode.Conflict)
 
-	e.exec(t, `UPDATE deployments SET state = 'terminated' WHERE id = $1`, m.dep.UUID())
+	e.exec(t, `UPDATE deployments SET state = 'terminated', terminated_at = now() WHERE id = $1`, m.dep.UUID())
 	// The worker gives a session group it makes a node.
 	group := entity.NewID[entity.SessionGroupKind](e.scan(t, `SELECT session_group_id FROM replica_groups WHERE deployment_id = $1`, m.dep.UUID()))
 	e.provision(t, group.Runtime())
