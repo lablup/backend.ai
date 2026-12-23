@@ -1170,7 +1170,8 @@ deployment_replica_count() {
 
 # smoke_deployment runs a deployment of two replicas on a runtime variant and a model folder: two
 # replica sessions run in two Pods; with the replica count 1 one session ends and its Pod is gone;
-# the termination of the deployment ends the session that is left, and no Pod remains.
+# the termination of the deployment ends the session that is left, and no Pod remains. The model
+# definition of the request gives the service port: a runtime variant made here has none.
 smoke_deployment() {
 	local name=$1 variant folder deployment body sessions session kernels=
 	variant=$(call_api "$token" POST /runtime-variants 201 "$(jq -n --arg n "$name" '{name: $n}')" | id_of) || smoke_fail "create the runtime variant"
@@ -1182,6 +1183,7 @@ smoke_deployment() {
 		--arg v "$variant" --arg f "$folder" --arg m "$mount_path" '
 		{project_id: $p, resource_group_id: $g, name: $n, replica_count: 2,
 		 initial_revision: {image_id: $i, runtime_variant_id: $v,
+		   model_definition: {models: [{name: "smoke", service: {port: 8000}}]},
 		   resource_slots: [{slot_name: "cpu", quantity: "0.1"}, {slot_name: "mem", quantity: "67108864"}],
 		   model_mount_config: {vfolder_id: $f, mount_destination: $m, permission: "read_write"}}}')
 	deployment=$(call_api "$token" POST /deployments 201 "$body" | id_of) || smoke_fail "create the deployment"
