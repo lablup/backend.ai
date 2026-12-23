@@ -1,6 +1,6 @@
 import asyncio
 import socket
-from collections.abc import AsyncGenerator, AsyncIterator, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from functools import partial
@@ -462,6 +462,7 @@ class TestClientDisconnect:
 class _SessionStore:
     session: Session
     saved: asyncio.Event
+    updates: list[Mapping[str, Any]] = field(default_factory=list)
 
 
 @pytest.fixture
@@ -491,8 +492,17 @@ async def _ws_proxy_client(
     endpoint_pool: HealthyEndpointPool,
     store: _SessionStore,
 ) -> Any:
+    async def update_session(
+        _request: web.Request,
+        _response: web.StreamResponse,
+        values: Mapping[str, Any],
+        *_args: Any,
+    ) -> None:
+        store.updates.append(values)
+        store.saved.set()
+
     storage = MagicMock()
-    storage.save_session = AsyncMock(side_effect=lambda *_args: store.saved.set())
+    storage.update_session = AsyncMock(side_effect=update_session)
 
     @web.middleware
     async def session_middleware(request: web.Request, handler: Handler) -> web.StreamResponse:
@@ -515,6 +525,14 @@ async def _ws_proxy_client(
     return await aiohttp_client(app)
 
 
+def _stored_session() -> Session:
+    return Session(
+        "session-key",
+        data={"session": {"authenticated": True, "token": {"type": "keypair"}}},
+        new=False,
+    )
+
+
 class TestStickyWebsocket:
     async def test_refused_saved_endpoint_reconnects_to_another_and_saves_it(
         self,
@@ -523,7 +541,7 @@ class TestStickyWebsocket:
         refused_endpoint: str,
         ws_upstream: _Upstream,
     ) -> None:
-        session = Session(None, data=None, new=True)
+        session = _stored_session()
         session["api_endpoints"] = {"app1": refused_endpoint}
         store = _SessionStore(session=session, saved=asyncio.Event())
         async with _endpoint_pool([refused_endpoint, ws_upstream.url]) as endpoint_pool:
@@ -537,7 +555,7 @@ class TestStickyWebsocket:
 
             assert reply == "ping"
             assert ws_upstream.received == [b"ping"]
-            assert session["api_endpoints"]["app1"] == ws_upstream.url
+            assert store.updates == [{"api_endpoints": {"app1": ws_upstream.url}}]
             assert not endpoint_pool.is_healthy(refused_endpoint)
 
     async def test_healthy_saved_endpoint_is_kept(
@@ -547,7 +565,7 @@ class TestStickyWebsocket:
         refused_endpoint: str,
         ws_upstream: _Upstream,
     ) -> None:
-        session = Session(None, data=None, new=True)
+        session = _stored_session()
         session["api_endpoints"] = {"app1": ws_upstream.url}
         store = _SessionStore(session=session, saved=asyncio.Event())
         async with _endpoint_pool([refused_endpoint, ws_upstream.url]) as endpoint_pool:
@@ -561,6 +579,28 @@ class TestStickyWebsocket:
             assert ws_upstream.received == [b"ping"]
             assert not store.saved.is_set()
             assert endpoint_pool.is_healthy(refused_endpoint)
+
+    async def test_the_endpoint_is_added_to_the_ones_recorded_for_other_apps(
+        self,
+        aiohttp_client: Any,
+        client_pool: ClientPool,
+        ws_upstream: _Upstream,
+    ) -> None:
+        session = _stored_session()
+        session["api_endpoints"] = {"app0": "http://other-manager"}
+        store = _SessionStore(session=session, saved=asyncio.Event())
+        async with _endpoint_pool([ws_upstream.url]) as endpoint_pool:
+            client = await _ws_proxy_client(aiohttp_client, client_pool, endpoint_pool, store)
+
+            async with client.ws_connect("/func/stream?app=app1") as ws:
+                await ws.send_str("ping")
+                await ws.receive_str()
+            async with asyncio.timeout(5):
+                await store.saved.wait()
+
+            assert store.updates == [
+                {"api_endpoints": {"app0": "http://other-manager", "app1": ws_upstream.url}}
+            ]
 
 
 class _ClientWebSocketStub:
