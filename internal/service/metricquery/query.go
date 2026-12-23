@@ -297,16 +297,14 @@ func (p parsed) restrict(conditions []metric.Condition, maxBytes int) (string, e
 				return "", metric.Invalid(p.kind, "absent does not take a value of "+have.Name)
 			}
 		}
-		for _, c := range added {
-			text := c.String()
-			if slices.ContainsFunc(selector.LabelMatchers, func(have *labels.Matcher) bool { return have.String() == text }) {
-				continue
-			}
-			selector.LabelMatchers = append(selector.LabelMatchers, c)
-			// The text is not printed once the added conditions alone are over the limit.
-			if length += len(text); length > maxBytes {
-				return "", tooLong
-			}
+		had := len(selector.LabelMatchers)
+		selector.LabelMatchers = metric.Attach(selector.LabelMatchers, added)
+		// The text is not printed once the added conditions alone are over the limit.
+		for _, c := range selector.LabelMatchers[had:] {
+			length += len(c.String())
+		}
+		if length > maxBytes {
+			return "", tooLong
 		}
 	}
 	out := p.tree.String()
