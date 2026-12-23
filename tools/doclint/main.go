@@ -18,9 +18,9 @@
 // files in it are relative to the file. --stdin checks the words of the standard input as one
 // Markdown document named <stdin>; it takes no files, --base or --staged.
 //
-// With --base, a check covers the documents changed since the ref, and the words check the
-// lines added since it. --staged does the same for the staged changes. With files, a check
-// covers those files. With none of these, it covers all.
+// With --base, a check covers the documents changed since the ref, and the words check and the
+// line limit of guide-chars the lines added since it. --staged does the same for the staged
+// changes. With files, a check covers those files. With none of these, it covers all.
 // --allow-one-side reports a change to one document of a pair for review instead of failing.
 // With --base or --staged, the frontmatter check also fails for a path in the `sources` of a
 // KNOWLEDGE.md that changed while neither the KNOWLEDGE.md nor its .ko.md did; --allow-one-side
