@@ -332,3 +332,35 @@ func TestPrometheusLabelValuesKeepsTheQueryOfTheAddress(t *testing.T) {
 		t.Errorf("the store was asked: %v", seen.URL)
 	}
 }
+
+// A store ORs several extra_filters[], so a query adds none to those of the address.
+func TestPrometheusQueryAddsNoExtraFiltersToThoseOfTheAddress(t *testing.T) {
+	tests := []struct {
+		address string
+		body    bool
+	}{
+		{"", true},
+		{"/?extra_label=tenant%3Da", true},
+		{"/?extra_filters%5B%5D=%7Bb%3D%22c%22%7D", false},
+		{"/?extra_filters=%7Bb%3D%22c%22%7D", false},
+	}
+	for _, tt := range tests {
+		var seen http.Request
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_ = r.ParseForm()
+			seen = *r
+			_, _ = w.Write([]byte(`{"status":"success","data":{"resultType":"vector","result":[]}}`))
+		}))
+		t.Cleanup(srv.Close)
+		_, err := configure(t, prometheus.Options{}, srv.URL+tt.address).Query(t.Context(), metric.Query{
+			Expr: "up", At: time.Unix(1, 0),
+			Conditions: []metric.Condition{{Label: metric.LabelAgent, Operator: metric.Equal, Value: "x"}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := seen.PostForm.Has("extra_filters[]"); got != tt.body {
+			t.Errorf("%q: extra_filters[] in the body = %v, want %v", tt.address, got, tt.body)
+		}
+	}
+}
