@@ -1,6 +1,7 @@
 // Package dbtest gives a test an isolated PostgreSQL database with the migrations applied.
-// A template database per set of migration files, and per seed of NewSeeded, is kept as `tmpl_*`;
-// drop the stale ones with `DROP DATABASE`.
+// A template database per set of migration files, and per seed of NewSeeded, is kept as `tmpl_*`,
+// and the database of ReadOnly per set of migration files as `ro_*`; drop the stale ones with
+// `DROP DATABASE`.
 package dbtest
 
 import (
@@ -13,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net/url"
 	"os"
 	"slices"
@@ -39,6 +41,8 @@ const (
 	// builderVersion is part of the name of a template: raise it when the way the migrations are
 	// applied (`migrate`) changes, so the templates built before are not used.
 	builderVersion = 1
+
+	readOnlySetting = "default_transaction_read_only"
 )
 
 // emptyLockName is the lock of CREATE DATABASE without a template.
@@ -145,7 +149,27 @@ type source struct {
 	seed   string
 }
 
-func open(t *testing.T, src source) *pgxpool.Pool {
+// ReadOnly returns a pool on the database with the migrations applied that the tests of every
+// package and process share. It is for a test that writes nothing, such as a check of query plans.
+// The test is skipped as with New. The pool is closed on test cleanup and the database is kept.
+//
+// The database and the sessions of the pool default to read-only transactions, so a write is an
+// error. This does not stop a test that asks for a read-write transaction (`SET
+// default_transaction_read_only = off`, `BEGIN READ WRITE`); such a test must use New.
+func ReadOnly(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	adminURL := requireAdminURL(t)
+	ctx, cancel := context.WithTimeout(t.Context(), templateTimeout)
+	defer cancel()
+	name, err := ensureReadOnly(ctx, adminURL, migrations.Files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return connect(t, adminURL, name, map[string]string{readOnlySetting: "on"})
+}
+
+// requireAdminURL skips the test under -short or without TEST_DATABASE_URL.
+func requireAdminURL(t *testing.T) string {
 	t.Helper()
 	if testing.Short() {
 		t.Skip("skipped by -short")
@@ -157,6 +181,12 @@ func open(t *testing.T, src source) *pgxpool.Pool {
 		}
 		t.Skipf("%s is not set", urlEnv)
 	}
+	return adminURL
+}
+
+func open(t *testing.T, src source) *pgxpool.Pool {
+	t.Helper()
+	adminURL := requireAdminURL(t)
 
 	createCtx, createCancel := context.WithTimeout(t.Context(), templateTimeout)
 	defer createCancel()
@@ -171,11 +201,19 @@ func open(t *testing.T, src source) *pgxpool.Pool {
 		}
 	})
 
+	return connect(t, adminURL, name, nil)
+}
+
+// connect returns a pool on the database name whose sessions start with params. It is closed on
+// test cleanup.
+func connect(t *testing.T, adminURL, name string, params map[string]string) *pgxpool.Pool {
+	t.Helper()
 	poolCfg, err := pgxpool.ParseConfig(adminURL)
 	if err != nil {
 		t.Fatalf("parse %s: %v", urlEnv, err)
 	}
 	poolCfg.ConnConfig.Database = name
+	maps.Copy(poolCfg.ConnConfig.RuntimeParams, params)
 	ctx, cancel := context.WithTimeout(t.Context(), timeout)
 	defer cancel()
 	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
@@ -240,6 +278,70 @@ func createDatabase(ctx context.Context, adminURL string, src source) (string, e
 		return "", fmt.Errorf("create database: %w", err)
 	}
 	return name, nil
+}
+
+// ensureReadOnly returns the name of the read-only database of files, which it creates from their
+// template when it does not exist. The database is complete once its read-only setting is stored,
+// which is the last step: one without it was left by a process that stopped, and is created again.
+func ensureReadOnly(ctx context.Context, adminURL string, files fs.FS) (string, error) {
+	cfg, err := pgx.ParseConfig(adminURL)
+	if err != nil {
+		return "", fmt.Errorf("parse %s: %w", urlEnv, err)
+	}
+	list, err := readMigrations(files)
+	if err != nil {
+		return "", err
+	}
+	tmpl := templateDB{name: templateName(list), files: files}
+	name := "ro_" + strings.TrimPrefix(tmpl.name, "tmpl_")
+
+	admin, err := pgx.ConnectConfig(ctx, cfg)
+	if err != nil {
+		return "", fmt.Errorf("connect to %s: %w", urlEnv, err)
+	}
+	defer func() {
+		closeCtx, closeCancel := context.WithTimeout(context.Background(), timeout)
+		defer closeCancel()
+		_ = admin.Close(closeCtx)
+	}()
+	ready, err := isReadOnly(ctx, admin, name)
+	if err != nil || ready {
+		return name, err
+	}
+	// The lock of the template, as CREATE DATABASE copies it. Closing admin releases it.
+	if _, err := admin.Exec(ctx, "SELECT pg_advisory_lock($1)", lockKey(tmpl.name)); err != nil {
+		return "", fmt.Errorf("lock: %w", err)
+	}
+	ready, err = isReadOnly(ctx, admin, name)
+	if err != nil || ready {
+		return name, err
+	}
+	if err := ensureTemplate(ctx, admin, cfg, tmpl); err != nil {
+		return "", err
+	}
+	quoted := pgx.Identifier{name}.Sanitize()
+	if _, err := admin.Exec(ctx, "DROP DATABASE IF EXISTS "+quoted+" WITH (FORCE)"); err != nil {
+		return "", fmt.Errorf("drop the unfinished read-only database: %w", err)
+	}
+	if _, err := admin.Exec(ctx, "CREATE DATABASE "+quoted+" TEMPLATE "+pgx.Identifier{tmpl.name}.Sanitize()); err != nil {
+		return "", fmt.Errorf("create the read-only database: %w", err)
+	}
+	if _, err := admin.Exec(ctx, "ALTER DATABASE "+quoted+" SET "+readOnlySetting+" = on"); err != nil {
+		return "", fmt.Errorf("make the database read-only: %w", err)
+	}
+	return name, nil
+}
+
+// isReadOnly reports whether the database name has the read-only setting.
+func isReadOnly(ctx context.Context, admin *pgx.Conn, name string) (bool, error) {
+	var ok bool
+	err := admin.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_db_role_setting s
+		JOIN pg_database d ON d.oid = s.setdatabase
+		WHERE d.datname = $1 AND s.setrole = 0 AND $2 = ANY (s.setconfig))`, name, readOnlySetting+"=on").Scan(&ok)
+	if err != nil {
+		return false, fmt.Errorf("look up the read-only database: %w", err)
+	}
+	return ok, nil
 }
 
 // templateDB is a template database and the migration files it is built from. A seeded template
