@@ -383,6 +383,19 @@ func (q *Queries) DeleteAutoScalingRule(ctx context.Context, db DBTX, id uuid.UU
 	return i, err
 }
 
+const deleteDeployment = `-- name: DeleteDeployment :execrows
+DELETE FROM deployments WHERE id = $1
+`
+
+// The revisions, the replica groups, the replicas and the model deployment go with the row.
+func (q *Queries) DeleteDeployment(ctx context.Context, db DBTX, id entity.DeploymentID) (int64, error) {
+	result, err := db.Exec(ctx, deleteDeployment, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteDeploymentAgent = `-- name: DeleteDeploymentAgent :execrows
 DELETE FROM agent_deployment_relations
 WHERE deployment_id = $1 AND agent_id = $2
@@ -399,6 +412,15 @@ func (q *Queries) DeleteDeploymentAgent(ctx context.Context, db DBTX, arg Delete
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const deleteSessionGroups = `-- name: DeleteSessionGroups :exec
+DELETE FROM session_groups WHERE id = ANY($1::uuid[])
+`
+
+func (q *Queries) DeleteSessionGroups(ctx context.Context, db DBTX, ids []uuid.UUID) error {
+	_, err := db.Exec(ctx, deleteSessionGroups, ids)
+	return err
 }
 
 const deploymentIsUpdatable = `-- name: DeploymentIsUpdatable :one
@@ -604,7 +626,7 @@ func (q *Queries) GetDeployment(ctx context.Context, db DBTX, id entity.Deployme
 }
 
 const getModelDeployments = `-- name: GetModelDeployments :many
-SELECT m.id, m.created_at, r.id AS current_revision_id
+SELECT m.id, m.created_at, d.desired_state, r.id AS current_revision_id
 FROM model_deployments m
 JOIN deployments d ON d.id = m.id
 LEFT JOIN replica_groups g ON g.id = d.primary_replica_group_id
@@ -615,6 +637,7 @@ WHERE m.id = ANY($1::uuid[])
 type GetModelDeploymentsRow struct {
 	ID                modeldeployment.ModelDeploymentID
 	CreatedAt         pgtype.Timestamptz
+	DesiredState      string
 	CurrentRevisionID uuid.NullUUID
 }
 
@@ -629,7 +652,12 @@ func (q *Queries) GetModelDeployments(ctx context.Context, db DBTX, ids []uuid.U
 	items := []GetModelDeploymentsRow{}
 	for rows.Next() {
 		var i GetModelDeploymentsRow
-		if err := rows.Scan(&i.ID, &i.CreatedAt, &i.CurrentRevisionID); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.DesiredState,
+			&i.CurrentRevisionID,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -638,6 +666,24 @@ func (q *Queries) GetModelDeployments(ctx context.Context, db DBTX, ids []uuid.U
 		return nil, err
 	}
 	return items, nil
+}
+
+const getModelRevisionTarget = `-- name: GetModelRevisionTarget :one
+SELECT v.deployment_revision_id
+FROM model_revisions v
+WHERE v.id = $1 AND v.model_deployment_id = $2
+`
+
+type GetModelRevisionTargetParams struct {
+	ID                uuid.UUID
+	ModelDeploymentID modeldeployment.ModelDeploymentID
+}
+
+func (q *Queries) GetModelRevisionTarget(ctx context.Context, db DBTX, arg GetModelRevisionTargetParams) (uuid.NullUUID, error) {
+	row := db.QueryRow(ctx, getModelRevisionTarget, arg.ID, arg.ModelDeploymentID)
+	var deployment_revision_id uuid.NullUUID
+	err := row.Scan(&deployment_revision_id)
+	return deployment_revision_id, err
 }
 
 const getReplica = `-- name: GetReplica :one
@@ -869,6 +915,22 @@ func (q *Queries) GetRuntimeVariantDefinition(ctx context.Context, db DBTX, id e
 		&i.MetricsPath,
 	)
 	return i, err
+}
+
+const hasModelColumnRevision = `-- name: HasModelColumnRevision :one
+SELECT EXISTS (
+    SELECT 1 FROM deployment_revisions v
+    WHERE v.deployment_id = $1
+        AND (v.runtime_variant_id IS NOT NULL OR v.model_vfolder_id IS NOT NULL OR v.model_definition IS NOT NULL)
+) AS found
+`
+
+// Whether a revision of the deployment has a model column: a model deployment that is not migrated yet.
+func (q *Queries) HasModelColumnRevision(ctx context.Context, db DBTX, deploymentID entity.DeploymentID) (bool, error) {
+	row := db.QueryRow(ctx, hasModelColumnRevision, deploymentID)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
 }
 
 const imageExists = `-- name: ImageExists :one
@@ -1411,6 +1473,32 @@ func (q *Queries) ListModelRevisionSlots(ctx context.Context, db DBTX, revisionI
 	return items, nil
 }
 
+const listReplicaGroupSessionGroups = `-- name: ListReplicaGroupSessionGroups :many
+SELECT g.session_group_id
+FROM replica_groups g
+WHERE g.deployment_id = $1
+`
+
+func (q *Queries) ListReplicaGroupSessionGroups(ctx context.Context, db DBTX, deploymentID entity.DeploymentID) ([]entity.SessionGroupID, error) {
+	rows, err := db.Query(ctx, listReplicaGroupSessionGroups, deploymentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.SessionGroupID{}
+	for rows.Next() {
+		var session_group_id entity.SessionGroupID
+		if err := rows.Scan(&session_group_id); err != nil {
+			return nil, err
+		}
+		items = append(items, session_group_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listResourceSlotTypesByID = `-- name: ListResourceSlotTypesByID :many
 SELECT t.id, t.slot_name
 FROM resource_slot_types t
@@ -1906,8 +1994,8 @@ func (q *Queries) LockDeployment(ctx context.Context, db DBTX, id entity.Deploym
 }
 
 const lockDeploymentForRevision = `-- name: LockDeploymentForRevision :one
-SELECT d.id, d.desired_state, d.revision_history_limit, d.target_revision_id, d.resource_group_id,
-    d.open_to_public, d.route_port, rg.current_revision_id
+SELECT d.id, d.name, d.managed_by, d.desired_state, d.revision_history_limit, d.target_revision_id,
+    d.resource_group_id, d.open_to_public, d.route_port, rg.current_revision_id
 FROM deployments d
 LEFT JOIN replica_groups rg ON rg.id = d.primary_replica_group_id
 WHERE d.id = $1
@@ -1916,6 +2004,8 @@ FOR UPDATE OF d
 
 type LockDeploymentForRevisionRow struct {
 	ID                   entity.DeploymentID
+	Name                 string
+	ManagedBy            pgtype.Text
 	DesiredState         string
 	RevisionHistoryLimit int32
 	TargetRevisionID     uuid.NullUUID
@@ -1931,6 +2021,8 @@ func (q *Queries) LockDeploymentForRevision(ctx context.Context, db DBTX, id ent
 	var i LockDeploymentForRevisionRow
 	err := row.Scan(
 		&i.ID,
+		&i.Name,
+		&i.ManagedBy,
 		&i.DesiredState,
 		&i.RevisionHistoryLimit,
 		&i.TargetRevisionID,
@@ -1940,6 +2032,22 @@ func (q *Queries) LockDeploymentForRevision(ctx context.Context, db DBTX, id ent
 		&i.CurrentRevisionID,
 	)
 	return i, err
+}
+
+const lockModelDeployment = `-- name: LockModelDeployment :one
+SELECT d.state
+FROM model_deployments m
+JOIN deployments d ON d.id = m.id
+WHERE m.id = $1
+FOR UPDATE OF d
+`
+
+// The deployment row of the model deployment is held until the end of the transaction.
+func (q *Queries) LockModelDeployment(ctx context.Context, db DBTX, id modeldeployment.ModelDeploymentID) (string, error) {
+	row := db.QueryRow(ctx, lockModelDeployment, id)
+	var state string
+	err := row.Scan(&state)
+	return state, err
 }
 
 const lockProjectForDeployment = `-- name: LockProjectForDeployment :one
@@ -2026,6 +2134,20 @@ func (q *Queries) ModelRevisionOwners(ctx context.Context, db DBTX, ids []uuid.U
 		return nil, err
 	}
 	return items, nil
+}
+
+const nextModelRevisionNumber = `-- name: NextModelRevisionNumber :one
+SELECT COALESCE(MAX(v.revision_number), 0)::int + 1 AS revision_number
+FROM model_revisions v
+WHERE v.model_deployment_id = $1
+`
+
+// The caller holds the lock of the deployment of the model deployment.
+func (q *Queries) NextModelRevisionNumber(ctx context.Context, db DBTX, modelDeploymentID modeldeployment.ModelDeploymentID) (int32, error) {
+	row := db.QueryRow(ctx, nextModelRevisionNumber, modelDeploymentID)
+	var revision_number int32
+	err := row.Scan(&revision_number)
+	return revision_number, err
 }
 
 const nextRevisionNumber = `-- name: NextRevisionNumber :one
