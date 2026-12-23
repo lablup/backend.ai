@@ -324,12 +324,14 @@ func TestPrometheusLabelValuesKeepsTheQueryOfTheAddress(t *testing.T) {
 	if got.Get("extra_label") != "tenant=a" || got.Get("extra_filters[]") != `{b="c"}` || got.Get("timeout") != "1s" || !slices.Equal(got["match[]"], []string{`{backendai_agent_id="x"}`}) {
 		t.Errorf("query = %v", got)
 	}
-	seen = http.Request{}
-	widened := configure(t, prometheus.Options{}, srv.URL+"/?match%5B%5D=up")
-	_, err := widened.LabelValues(t.Context(), ask)
-	wantKind(t, err, errcode.BadGateway)
-	if seen.URL != nil {
-		t.Errorf("the store was asked: %v", seen.URL)
+	for _, query := range []string{"/?match%5B%5D=up", "/?match=up"} {
+		seen = http.Request{}
+		widened := configure(t, prometheus.Options{}, srv.URL+query)
+		_, err := widened.LabelValues(t.Context(), ask)
+		wantKind(t, err, errcode.BadGateway)
+		if seen.URL != nil {
+			t.Errorf("%s: the store was asked: %v", query, seen.URL)
+		}
 	}
 }
 
@@ -361,6 +363,32 @@ func TestPrometheusQueryAddsNoExtraFiltersToThoseOfTheAddress(t *testing.T) {
 		}
 		if got := seen.PostForm.Has("extra_filters[]"); got != tt.body {
 			t.Errorf("%q: extra_filters[] in the body = %v, want %v", tt.address, got, tt.body)
+		}
+	}
+}
+
+// A pair that does not parse would be dropped from a GET, so the address is rejected, and the
+// error does not show the query.
+func TestAnAddressWhoseQueryDoesNotParseIsRejected(t *testing.T) {
+	registry := datasourceplugin.NewRegistry()
+	if err := datasourceplugin.Register(registry, newProvider(t, prometheus.Options{})); err != nil {
+		t.Fatal(err)
+	}
+	for _, query := range []string{"?extra_label=team=a;token=s3cret", "?extra_label=s3cret%zz"} {
+		address := "http://prometheus:9090/" + query
+		config := []byte(`{"query_url":"` + address + `"}`)
+		if _, err := registry.Validate(errcode.Create, entityext.Name(prometheus.Name), config, nil); err == nil || strings.Contains(err.Error(), "s3cret") {
+			t.Errorf("Validate(%q) err = %v", query, err)
+		}
+		stored, err := entityext.EncodeSettings(prometheus.Settings{QueryURL: address})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := newProvider(t, prometheus.Options{}).Configure(datasourceplugin.Config{Settings: stored}); err == nil || strings.Contains(err.Error(), "s3cret") {
+			t.Errorf("Configure(%q) err = %v", query, err)
+		}
+		if _, err := prometheus.Bootstrap(address); err == nil || strings.Contains(err.Error(), "s3cret") {
+			t.Errorf("Bootstrap(%q) err = %v", query, err)
 		}
 	}
 }
