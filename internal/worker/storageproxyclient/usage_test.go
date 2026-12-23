@@ -64,8 +64,33 @@ func TestReadUsageStoresOnlyAVerifiedFile(t *testing.T) {
 			t.Errorf("%s: %q, %d, want invalid", name, invalid, size)
 		}
 	}
+	if name, answered := e.client.LastAnswer(clienttest.Volume); name == "" || !answered {
+		t.Errorf("LastAnswer() = %q, %v after an answer", name, answered)
+	}
 	e.server.SetDown(true)
 	if _, err := e.client.ReadUsage(context.Background(), clienttest.Volume); err == nil {
 		t.Error("a Storage Proxy that is down is no error")
+	}
+}
+
+func TestLastAnswerReportsAStorageProxyThatGaveNoAnswer(t *testing.T) {
+	e := newEnv(t)
+	e.server.DropNextAnswer()
+	op := storageproxy.UsageOperationID(clienttest.Volume, e.clock.now)
+	if _, err := e.client.RefreshUsage(context.Background(), clienttest.Volume, op); err == nil {
+		t.Fatal("RefreshUsage() with a lost answer is no error")
+	}
+	if _, answered := e.client.LastAnswer(clienttest.Volume); answered {
+		t.Error("LastAnswer() reports an answer")
+	}
+	// The same id is sent again, as the same attempt.
+	if _, err := e.client.RefreshUsage(context.Background(), clienttest.Volume, op); err != nil {
+		t.Fatal(err)
+	}
+	if _, answered := e.client.LastAnswer(clienttest.Volume); !answered {
+		t.Error("LastAnswer() reports no answer after one")
+	}
+	if seen := e.server.Seen(); len(seen) != 1 || seen[0].Attempt != 1 {
+		t.Errorf("requests = %+v, want attempt 1 once", seen)
 	}
 }

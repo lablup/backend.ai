@@ -679,3 +679,51 @@ func TestHeartbeatIsWritten(t *testing.T) {
 		t.Errorf("heartbeat = %v (%v), want %v", hb.UpdatedAt, err, e.now)
 	}
 }
+
+func TestInitInterruptsWhatAKilledWorkerLeftRunning(t *testing.T) {
+	e := newEnv(t)
+	refresh := e.submit(e.key, storageproxy.Request{
+		OperationID: "refresh_usage:" + volumeName + ":2027-01-15T08:00:00Z", Operation: storageproxy.OperationRefreshUsage, Attempt: 1,
+	})
+	create := e.submit(e.key, createReq(2, 1))
+	// The state a worker leaves when it is killed during a run: claimed, with no result.
+	for _, name := range []string{refresh, create} {
+		fid, err := storageproxy.ParseFileName(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		signed, err := storageproxy.SignState(e.key, storageproxy.OperationState{
+			OperationID: fid.OperationID, Attempt: fid.Attempt, StorageProxyID: id(1), Volume: volumeName, State: storageproxy.StateRunning,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := signed.Encode()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := volume.PublishExclusive(e.dir(volume.StateDir), name, data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	release(t, e.exec)
+	if err := e.exec.Init(); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{refresh, create} {
+		st := e.state(name)
+		if st == nil || st.State != storageproxy.StateFailed || st.ErrorCode != storageproxy.CodeInterrupted {
+			t.Errorf("state of %s = %+v, want failed, interrupted", name, st)
+		}
+	}
+}
+
+// release releases the lock of the volume, as the end of the worker process does.
+func release(t *testing.T, x *executor.Executor) {
+	t.Helper()
+	defer func() {
+		if err := x.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+}

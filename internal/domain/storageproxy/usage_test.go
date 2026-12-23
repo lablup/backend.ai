@@ -39,6 +39,8 @@ func TestVerifyUsage(t *testing.T) {
 	}
 	other := want
 	other.Volume = "vol2"
+	otherProxy := want
+	otherProxy.StorageProxyID = uuid.Must(uuid.NewV7())
 	edit := func(old, new string) []byte { return []byte(strings.Replace(string(data), old, new, 1)) }
 	unsigned := []byte(`{"volume":"vol1","updated_at":"2027-01-15T08:00:00Z","scopes":{"` + scope + `":10}}`)
 	for name, c := range map[string]struct {
@@ -47,13 +49,14 @@ func TestVerifyUsage(t *testing.T) {
 	}{
 		"changed bytes":   {edit(`":10`, `":11`), want},
 		"other volume":    {data, other},
+		"other proxy":     {data, otherProxy},
 		"unsigned":        {unsigned, want},
 		"not a scope":     {edit(scope, "nobody"), want},
 		"negative":        {edit(`":10`, `":-1`), want},
 		"unknown field":   {edit(`{`, `{"x":1,`), want},
 		"not JSON":        {[]byte("usage"), want},
 		"over size":       {append(data, bytes.Repeat([]byte(" "), storageproxy.MaxUsageSize)...), want},
-		"state signature": {edit(signed.HMAC, strings.Repeat("0", 64)), want},
+		"wrong signature": {edit(signed.HMAC, strings.Repeat("0", 64)), want},
 	} {
 		if _, err := v.VerifyUsage(c.data, c.want); err == nil {
 			t.Errorf("%s: VerifyUsage() succeeded", name)

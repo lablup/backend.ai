@@ -73,11 +73,13 @@ func TestUsagesAreStoredForTheRecordedComputationAlone(t *testing.T) {
 		}
 		return n
 	}
-	save := func(v storagevolume.UsageTarget, at time.Time, sizes map[string]int64) {
+	save := func(v storagevolume.UsageTarget, at time.Time, sizes map[string]int64) bool {
 		t.Helper()
-		if err := store.Save(ctx, v, storagevolume.ScopeUsages{ComputedAt: at, Bytes: sizes}); err != nil {
+		stored, err := store.Save(ctx, v, storagevolume.ScopeUsages{ComputedAt: at, Bytes: sizes})
+		if err != nil {
 			t.Fatal(err)
 		}
+		return stored
 	}
 	a, b, c := "user:"+uuid.Must(uuid.NewV7()).String(), "user:"+uuid.Must(uuid.NewV7()).String(), "project:"+uuid.Must(uuid.NewV7()).String()
 	at := time.Date(2027, 1, 15, 8, 0, 0, 0, time.UTC)
@@ -105,8 +107,9 @@ func TestUsagesAreStoredForTheRecordedComputationAlone(t *testing.T) {
 
 	// An older result, and one of a computation that is not recorded, are not stored.
 	third := begin("refresh_usage:vol1:2027-01-15T08:10:00Z")
-	save(third, at, map[string]int64{a: 100})
-	save(second, at.Add(time.Hour), map[string]int64{a: 200})
+	if save(third, at, map[string]int64{a: 100}) || save(second, at.Add(time.Hour), map[string]int64{a: 200}) {
+		t.Fatal("Save reports an old result or one of a computation that is not recorded as stored")
+	}
 	if sizes, _ = rows(); !maps.Equal(sizes, map[string]int64{a: 1, c: 3}) || targets()[0].OperationID != "" {
 		t.Fatalf("after an old result: %v", sizes)
 	}

@@ -1,9 +1,12 @@
 package volumeusagejob_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -24,6 +27,7 @@ func (c *clock) After(time.Duration) <-chan time.Time { return nil }
 type store struct {
 	targets []*storagevolume.UsageTarget
 	saved   map[string]storagevolume.ScopeUsages
+	old     bool
 }
 
 func (s *store) Targets(context.Context, []string) ([]storagevolume.UsageTarget, error) {
@@ -59,9 +63,11 @@ func (s *store) End(_ context.Context, id entity.StorageVolumeID, op string) err
 	return nil
 }
 
-func (s *store) Save(ctx context.Context, t storagevolume.UsageTarget, u storagevolume.ScopeUsages) error {
-	s.saved[t.Name] = u
-	return s.End(ctx, t.ID, t.OperationID)
+func (s *store) Save(ctx context.Context, t storagevolume.UsageTarget, u storagevolume.ScopeUsages) (bool, error) {
+	if !s.old {
+		s.saved[t.Name] = u
+	}
+	return !s.old, s.End(ctx, t.ID, t.OperationID)
 }
 
 // proxy answers what the test sets, by volume.
@@ -71,31 +77,59 @@ type proxy struct {
 	reads     map[string]storagevolume.UsageRead
 	down      map[string]bool
 	refuse    bool
+	// ids are the operation ids requested, and calls the calls made to each Storage Proxy.
+	ids     []string
+	calls   map[string]int
+	lists   int
+	volumes []string
+	owners  map[string]string
+	silent  map[string]bool
 }
 
-func (p *proxy) Volumes() []string { return []string{"a", "b"} }
+func (p *proxy) Volumes() []string { return p.volumes }
+
+func (p *proxy) LastAnswer(volume string) (string, bool) {
+	owner := p.owners[volume]
+	return owner, !p.silent[owner]
+}
+
+// call records a call to the Storage Proxy of the volume and reports whether it answers.
+func (p *proxy) call(volume string) bool {
+	owner := p.owners[volume]
+	p.calls[owner]++
+	p.silent[owner] = p.down[volume]
+	return !p.down[volume]
+}
 
 func (p *proxy) RefreshUsage(_ context.Context, volume, op string) (vfolder.Status, error) {
-	if p.down[volume] {
+	if !p.call(volume) {
 		return vfolder.Status{}, errors.New("no answer")
 	}
 	p.requested = append(p.requested, volume)
+	p.ids = append(p.ids, op)
 	if p.refuse {
 		return vfolder.Status{ID: op, State: vfolder.ObservedFailed, Code: "request_rejected"}, nil
 	}
 	return vfolder.Status{ID: op, State: vfolder.ObservedRunning}, nil
 }
 
-func (p *proxy) ListOperations(_ context.Context, q []vfolder.OperationQuery) ([]vfolder.Listing, error) {
-	if p.down[q[0].Volume] {
-		return []vfolder.Listing{{ID: q[0].ID, Err: errors.New("no answer")}}, nil
+func (p *proxy) ListOperations(_ context.Context, queries []vfolder.OperationQuery) ([]vfolder.Listing, error) {
+	p.lists++
+	var out []vfolder.Listing
+	asked := map[string]bool{}
+	for _, q := range queries {
+		if owner := p.owners[q.Volume]; !asked[owner] {
+			asked[owner] = true
+			p.call(q.Volume)
+		}
+		if p.down[q.Volume] {
+			out = append(out, vfolder.Listing{ID: q.ID, Err: errors.New("no answer")})
+		} else if l, ok := p.listings[q.Volume]; ok {
+			l.ID = q.ID
+			out = append(out, l)
+		}
 	}
-	l, ok := p.listings[q[0].Volume]
-	if !ok {
-		return nil, nil
-	}
-	l.ID = q[0].ID
-	return []vfolder.Listing{l}, nil
+	return out, nil
 }
 
 func (p *proxy) ReadUsage(_ context.Context, volume string) (storagevolume.UsageRead, error) {
@@ -117,9 +151,10 @@ type env struct {
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	e := &env{t: t, clock: &clock{now: time.Unix(1_800_000_000, 0)}, store: &store{saved: map[string]storagevolume.ScopeUsages{}},
-		proxy: &proxy{listings: map[string]vfolder.Listing{}, reads: map[string]storagevolume.UsageRead{}, down: map[string]bool{}}}
+		proxy: &proxy{listings: map[string]vfolder.Listing{}, reads: map[string]storagevolume.UsageRead{}, down: map[string]bool{},
+			calls: map[string]int{}, silent: map[string]bool{}, volumes: []string{"a", "b"}, owners: map[string]string{"a": "one", "b": "two"}}}
 	for _, n := range []string{"a", "b"} {
-		e.store.targets = append(e.store.targets, &storagevolume.UsageTarget{ID: entity.NewID[entity.StorageVolumeKind](uuid.Must(uuid.NewV7())), Name: n})
+		e.addTarget(n)
 	}
 	job, err := volumeusagejob.New(e.store, e.proxy, volumeusagejob.Options{Interval: time.Minute}, e.clock)
 	if err != nil {
@@ -127,6 +162,19 @@ func newEnv(t *testing.T) *env {
 	}
 	e.job = job
 	return e
+}
+
+func (e *env) addTarget(name string) {
+	e.store.targets = append(e.store.targets, &storagevolume.UsageTarget{ID: entity.NewID[entity.StorageVolumeKind](uuid.Must(uuid.NewV7())), Name: name})
+}
+
+// logs captures the warnings of the job.
+func (e *env) logs() *bytes.Buffer {
+	var out bytes.Buffer
+	last := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&out, &slog.HandlerOptions{Level: slog.LevelWarn})))
+	e.t.Cleanup(func() { slog.SetDefault(last) })
+	return &out
 }
 
 // pass advances the clock and makes one pass.
@@ -193,15 +241,105 @@ func TestAUsageThatCannotBeUsedIsNotStored(t *testing.T) {
 	}
 }
 
-func TestAComputationTheStorageProxyForgotIsRequestedAgain(t *testing.T) {
+func TestAComputationToBeRequestedAgainKeepsItsOperationID(t *testing.T) {
 	e := newEnv(t)
 	e.pass(0)
 	first := e.store.targets[0].OperationID
-	// The request is gone: the client says to send it again.
+	// The answer of the request was lost, or the request is gone: the client says to send it again.
 	e.proxy.listings["a"] = vfolder.Listing{Resend: true}
+	for range 3 {
+		e.proxy.ids = nil
+		e.want(e.pass(time.Hour), "a")
+		if !slices.Equal(e.proxy.ids, []string{first}) || e.store.targets[0].OperationID != first {
+			t.Errorf("requested %v, recorded %q, want %q", e.proxy.ids, e.store.targets[0].OperationID, first)
+		}
+	}
+}
+
+func TestASupersededComputationIsRequestedUnderANewID(t *testing.T) {
+	e := newEnv(t)
+	e.pass(0)
+	first := e.store.targets[0].OperationID
+	e.proxy.listings["a"] = vfolder.Listing{Resend: true, Status: vfolder.Status{State: vfolder.ObservedFailed, Code: "superseded"}}
 	e.want(e.pass(time.Hour), "a")
 	if got := e.store.targets[0].OperationID; got == first || got == "" {
 		t.Errorf("operation = %q, want a new one", got)
+	}
+}
+
+func TestTheCauseOfARepeatedFailureIsLoggedOnce(t *testing.T) {
+	e := newEnv(t)
+	logs := e.logs()
+	e.pass(0)
+	failed := vfolder.Status{State: vfolder.ObservedFailed, Code: "unknown_key_version", Message: "no key of version 2"}
+	for range 3 {
+		e.proxy.listings["a"] = vfolder.Listing{Resend: true, Status: failed}
+		e.pass(time.Minute)
+		delete(e.proxy.listings, "a")
+		e.pass(time.Minute)
+	}
+	if got := strings.Count(logs.String(), "unknown_key_version: no key of version 2"); got != 1 {
+		t.Errorf("%d warnings, want 1: %s", got, logs.String())
+	}
+	e.proxy.listings["a"] = vfolder.Listing{Resend: true, Status: vfolder.Status{State: vfolder.ObservedFailed, Code: "interrupted"}}
+	e.pass(time.Minute)
+	if !strings.Contains(logs.String(), "interrupted") {
+		t.Errorf("another cause is not logged: %s", logs.String())
+	}
+}
+
+func TestAResultFromTheFutureIsNotStored(t *testing.T) {
+	e := newEnv(t)
+	logs := e.logs()
+	e.pass(0)
+	e.proxy.listings["a"] = succeeded()
+	e.proxy.reads["a"] = storagevolume.UsageRead{Usages: storagevolume.ScopeUsages{ComputedAt: e.clock.now.Add(time.Hour)}}
+	e.want(e.pass(time.Second))
+	if len(e.store.saved) != 0 || e.store.targets[0].OperationID != "" || !strings.Contains(logs.String(), "ahead of the clock") {
+		t.Fatalf("saved %v, operation %q, logs %s", e.store.saved, e.store.targets[0].OperationID, logs.String())
+	}
+	delete(e.proxy.listings, "a")
+	e.want(e.pass(time.Minute), "a")
+	e.proxy.listings["a"] = succeeded()
+	// Within the skew the result is stored.
+	e.proxy.reads["a"] = storagevolume.UsageRead{Usages: storagevolume.ScopeUsages{ComputedAt: e.clock.now.Add(30 * time.Second)}}
+	e.pass(time.Second)
+	if _, ok := e.store.saved["a"]; !ok {
+		t.Error("the later result is not stored")
+	}
+}
+
+func TestAResultThatIsNotStoredIsLogged(t *testing.T) {
+	e := newEnv(t)
+	logs := e.logs()
+	e.pass(0)
+	e.store.old = true
+	e.proxy.listings["a"] = succeeded()
+	e.proxy.reads["a"] = storagevolume.UsageRead{Usages: storagevolume.ScopeUsages{ComputedAt: e.clock.now}}
+	e.pass(time.Second)
+	if !strings.Contains(logs.String(), "no later than the stored one") {
+		t.Errorf("logs: %s", logs.String())
+	}
+}
+
+func TestOnePassAsksOnceAndASilentStorageProxyIsCalledOnce(t *testing.T) {
+	e := newEnv(t)
+	for _, n := range []string{"c", "d"} {
+		e.proxy.volumes = append(e.proxy.volumes, n)
+		e.proxy.owners[n] = "one"
+		e.proxy.down[n] = true
+		e.addTarget(n)
+	}
+	e.proxy.down["a"] = true
+	// The volumes a, c and d are of the silent Storage Proxy: a is the only one tried.
+	e.want(e.pass(0), "b")
+	if e.proxy.calls["one"] != 1 {
+		t.Errorf("%d requests to the silent Storage Proxy, want 1", e.proxy.calls["one"])
+	}
+	e.proxy.calls, e.proxy.lists = map[string]int{}, 0
+	e.pass(time.Minute)
+	if e.proxy.lists != 1 || e.proxy.calls["one"] != 1 {
+		t.Errorf("%d lists and %d calls to the silent Storage Proxy, want 1 and 1", e.proxy.lists, e.proxy.calls["one"])
 	}
 }
 
