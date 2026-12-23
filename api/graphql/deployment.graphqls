@@ -1292,7 +1292,7 @@ extend type Query {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Create a deployment. The caller needs the permission to create deployments in the project, to read the image and to read each folder.
+  Added in 27.01.0. Create a deployment. The caller needs the permission to create deployments in the project, to read the image and to read each folder. A revision with a model field (deprecated) creates a model deployment of the same id as `createModelDeployment` does: the caller needs the permission to create model deployments instead, it takes `modelMountConfig`, the model definition file is read with the same errors, and `ports`, `healthCheck`, `metricsEndpoint` and a `startupCommand` over the start command of the model definition answer invalid input.
   """
   createDeployment(input: CreateDeploymentInput!): Deployment!
   """

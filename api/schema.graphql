@@ -55,11 +55,11 @@ input AddDeploymentRevisionInput {
   """
   UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.
   """
-  revisionPresetId: UUID = null
+  revisionPresetId: UUID = null@deprecated(reason: "Use createModelDeployment or addModelRevision.")
   """
   UUID of the runtime variant. Without it the preset's runtime variant is used. A request with a model folder, a model definition or preset values needs one. With none of these the deployment names no model.
   """
-  runtimeVariantId: UUID = null
+  runtimeVariantId: UUID = null@deprecated(reason: "Use createModelDeployment or addModelRevision.")
   """
   UUID of the image. The caller needs the read permission of the image.
   """
@@ -87,11 +87,11 @@ input AddDeploymentRevisionInput {
   """
   The values of the runtime variant presets. Each preset belongs to the runtime variant.
   """
-  presetValues: [RuntimeVariantPresetValueInput!] = null
+  presetValues: [RuntimeVariantPresetValueInput!] = null@deprecated(reason: "Use createModelDeployment or addModelRevision.")
   """
   The model folder and where it is mounted. A request with a preset, a runtime variant, a model definition or preset values needs one.
   """
-  modelMountConfig: ModelMountConfigInput = null
+  modelMountConfig: ModelMountConfigInput = null@deprecated(reason: "Use createModelDeployment or addModelRevision.")
   """
   The ports the containers take.
   """
@@ -107,7 +107,7 @@ input AddDeploymentRevisionInput {
   """
   The model definition. It is merged over the runtime variant's default, the preset's and the model folder's `model-definition.yaml`.
   """
-  modelDefinition: JSON = null
+  modelDefinition: JSON = null@deprecated(reason: "Use createModelDeployment or addModelRevision.")
   """
   The extra folders to mount.
   """
@@ -849,10 +849,10 @@ input AdminDeploymentRevisionFilter {
   """
   UUID of the model folder.
   """
-  modelVfolderId: UUIDFilter = null
+  modelVfolderId: UUIDFilter = null@deprecated(reason: "Use the model deployment API.")
   resourceGroupId: UUIDFilter = null
-  runtimeVariantId: UUIDFilter = null
-  revisionPresetId: UUIDFilter = null
+  runtimeVariantId: UUIDFilter = null@deprecated(reason: "Use the model deployment API.")
+  revisionPresetId: UUIDFilter = null@deprecated(reason: "Use the model deployment API.")
   clusterMode: ClusterModeEnumFilter = null
   clusterSize: IntFilter = null
   createdAt: DateTimeFilter = null
@@ -9697,7 +9697,7 @@ type DeploymentRevision implements Node {
   """
   UUID of the runtime variant. `null` for a revision that names no model.
   """
-  runtimeVariantId: UUID
+  runtimeVariantId: UUID @deprecated(reason: "Use the ModelRevision of the model deployment.")
   """
   Environment variables, names and text values.
   """
@@ -9705,15 +9705,15 @@ type DeploymentRevision implements Node {
   """
   The values of the runtime variant presets.
   """
-  presetValues: [DeploymentRevisionPresetValue!]!
+  presetValues: [DeploymentRevisionPresetValue!]! @deprecated(reason: "Use the ModelRevision of the model deployment.")
   """
   The model folder. `null` for a revision that names no model.
   """
-  modelMountConfig: ModelMountConfig
+  modelMountConfig: ModelMountConfig @deprecated(reason: "Use the ModelRevision of the model deployment.")
   """
   The merged model definition. `null` until the worker has read the model folder.
   """
-  modelDefinition: JSON
+  modelDefinition: JSON @deprecated(reason: "Use the ModelRevision of the model deployment.")
   """
   The extra folders.
   """
@@ -9737,7 +9737,7 @@ type DeploymentRevision implements Node {
   """
   UUID of the deployment revision preset the revision started from.
   """
-  revisionPresetId: UUID
+  revisionPresetId: UUID @deprecated(reason: "Use the ModelRevision of the model deployment.")
   """
   The ports the containers take.
   """
@@ -9769,11 +9769,11 @@ type DeploymentRevision implements Node {
   """
   The runtime variant.
   """
-  runtimeVariant: RuntimeVariant
+  runtimeVariant: RuntimeVariant @deprecated(reason: "Use the ModelRevision of the model deployment.")
   """
   The preset the revision started from.
   """
-  revisionPreset: DeploymentRevisionPreset
+  revisionPreset: DeploymentRevisionPreset @deprecated(reason: "Use the ModelRevision of the model deployment.")
 }
 
 """
@@ -9787,10 +9787,10 @@ input DeploymentRevisionFilter {
   """
   UUID of the model folder.
   """
-  modelVfolderId: UUIDFilter = null
+  modelVfolderId: UUIDFilter = null@deprecated(reason: "Use the model deployment API.")
   resourceGroupId: UUIDFilter = null
-  runtimeVariantId: UUIDFilter = null
-  revisionPresetId: UUIDFilter = null
+  runtimeVariantId: UUIDFilter = null@deprecated(reason: "Use the model deployment API.")
+  revisionPresetId: UUIDFilter = null@deprecated(reason: "Use the model deployment API.")
   clusterMode: ClusterModeEnumFilter = null
   clusterSize: IntFilter = null
   createdAt: DateTimeFilter = null
@@ -12563,11 +12563,11 @@ input InitialDeploymentRevisionInput {
   """
   UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.
   """
-  revisionPresetId: UUID = null
+  revisionPresetId: UUID = null@deprecated(reason: "Use createModelDeployment or addModelRevision.")
   """
   UUID of the runtime variant. Without it the preset's runtime variant is used. A request with a model folder, a model definition or preset values needs one. With none of these the deployment names no model.
   """
-  runtimeVariantId: UUID = null
+  runtimeVariantId: UUID = null@deprecated(reason: "Use createModelDeployment or addModelRevision.")
   """
   UUID of the image. The caller needs the read permission of the image.
   """
@@ -12595,11 +12595,11 @@ input InitialDeploymentRevisionInput {
   """
   The values of the runtime variant presets. Each preset belongs to the runtime variant.
   """
-  presetValues: [RuntimeVariantPresetValueInput!] = null
+  presetValues: [RuntimeVariantPresetValueInput!] = null@deprecated(reason: "Use createModelDeployment or addModelRevision.")
   """
   The model folder and where it is mounted. A request with a preset, a runtime variant, a model definition or preset values needs one.
   """
-  modelMountConfig: ModelMountConfigInput = null
+  modelMountConfig: ModelMountConfigInput = null@deprecated(reason: "Use createModelDeployment or addModelRevision.")
   """
   The ports the containers take.
   """
@@ -12615,7 +12615,7 @@ input InitialDeploymentRevisionInput {
   """
   The model definition. It is merged over the runtime variant's default, the preset's and the model folder's `model-definition.yaml`.
   """
-  modelDefinition: JSON = null
+  modelDefinition: JSON = null@deprecated(reason: "Use createModelDeployment or addModelRevision.")
   """
   The extra folders to mount.
   """
@@ -32284,7 +32284,7 @@ extend type Mutation {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Create a deployment. The caller needs the permission to create deployments in the project, to read the image and to read each folder.
+  Added in 27.01.0. Create a deployment. The caller needs the permission to create deployments in the project, to read the image and to read each folder. A revision with a model field (deprecated) creates a model deployment of the same id as `createModelDeployment` does: the caller needs the permission to create model deployments instead, it takes `modelMountConfig`, the model definition file is read with the same errors, and `ports`, `healthCheck`, `metricsEndpoint` and a `startupCommand` over the start command of the model definition answer invalid input.
   """
   createDeployment(input: CreateDeploymentInput!): Deployment!
   """
@@ -32359,7 +32359,7 @@ extend type Mutation {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Add a revision to a deployment. The caller needs the update permission of the deployment and the read permission of the image and of each folder. With `activate` the revision becomes the target revision in the same transaction. A deployment whose termination is requested answers a conflict. Revisions past `revisionHistoryLimit` are removed, except the target revision and the revisions replica groups or unfinished replicas use. A general deployment answers a conflict to a revision with a model. A model deployment that is not migrated yet (it has a revision with a model and no owner) is migrated first and then takes the revision as one a model deployment owns. A revision of a deployment a model deployment owns adds a model revision: it answers a conflict without a model, and invalid input with `ports`, `healthCheck` or `metricsEndpoint`; it reads the model definition file of the model folder as `createModelDeployment` does, with the same errors.
+  Added in 27.01.0. Add a revision to a deployment. The caller needs the update permission of the deployment and the read permission of the image and of each folder. With `activate` the revision becomes the target revision in the same transaction. A deployment whose termination is requested answers a conflict. Revisions past `revisionHistoryLimit` are removed, except the target revision and the revisions replica groups or unfinished replicas use. A general deployment answers a conflict to a revision with a model. A model deployment that is not migrated yet (it has a revision with a model and no owner) is migrated first and then takes the revision as one a model deployment owns. A revision of a deployment a model deployment owns adds a model revision: it answers a conflict without a model, and invalid input with `ports`, `healthCheck`, `metricsEndpoint` or a `startupCommand` over the start command of the model definition; it reads the model definition file of the model folder as `createModelDeployment` does, with the same errors.
   """
   addDeploymentRevision(deploymentId: UUID!, input: AddDeploymentRevisionInput!): DeploymentRevision!
 }

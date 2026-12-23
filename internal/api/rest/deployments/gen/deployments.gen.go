@@ -367,6 +367,7 @@ type AddDeploymentRevisionInput struct {
 	Ports *[]DeploymentRevisionPortInput `json:"ports,omitempty" validate:"omitnil,max=32,dive"`
 
 	// PresetValues The values of the runtime variant presets. Each preset belongs to the runtime variant.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	PresetValues *[]RuntimeVariantPresetValueInput `json:"preset_values,omitempty" validate:"omitnil,dive"`
 
 	// ResourceOpts Any JSON value.
@@ -376,9 +377,11 @@ type AddDeploymentRevisionInput struct {
 	ResourceSlots *[]ResourceSlotQuantityInput `json:"resource_slots,omitempty" validate:"omitnil,dive"`
 
 	// RevisionPresetId UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	RevisionPresetId *openapi_types.UUID `json:"revision_preset_id,omitempty"`
 
 	// RuntimeVariantId UUID of the runtime variant. Without it the preset's runtime variant is used. A request with a model folder, a model definition or preset values needs one. With none of these the deployment names no model.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	RuntimeVariantId *openapi_types.UUID `json:"runtime_variant_id,omitempty"`
 
 	// StartupCommand Startup command.
@@ -1368,9 +1371,11 @@ type DeploymentRevision struct {
 	MetricsEndpoint *DeploymentMetricsEndpoint `json:"metrics_endpoint"`
 
 	// ModelDefinition The merged model definition. `null` until the worker has read the model folder.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	ModelDefinition *JSON `json:"model_definition"`
 
 	// ModelMountConfig The model folder. `null` for a revision that names no model.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	ModelMountConfig *ModelMountConfig `json:"model_mount_config"`
 
 	// Mounts The extra folders.
@@ -1380,6 +1385,7 @@ type DeploymentRevision struct {
 	Ports []DeploymentRevisionPort `json:"ports"`
 
 	// PresetValues The values of the runtime variant presets.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	PresetValues []DeploymentRevisionPresetValue `json:"preset_values"`
 
 	// ResourceGroupId UUID of the resource group.
@@ -1395,9 +1401,11 @@ type DeploymentRevision struct {
 	RevisionNumber int `json:"revision_number"`
 
 	// RevisionPresetId UUID of the deployment revision preset the revision started from.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	RevisionPresetId *openapi_types.UUID `json:"revision_preset_id"`
 
 	// RuntimeVariantId UUID of the runtime variant. `null` for a revision that names no model.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	RuntimeVariantId *openapi_types.UUID `json:"runtime_variant_id"`
 
 	// StartupCommand Startup command.
@@ -1712,6 +1720,7 @@ type InitialDeploymentRevisionInput struct {
 	Ports *[]DeploymentRevisionPortInput `json:"ports,omitempty" validate:"omitnil,max=32,dive"`
 
 	// PresetValues The values of the runtime variant presets. Each preset belongs to the runtime variant.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	PresetValues *[]RuntimeVariantPresetValueInput `json:"preset_values,omitempty" validate:"omitnil,dive"`
 
 	// ResourceOpts Any JSON value.
@@ -1721,9 +1730,11 @@ type InitialDeploymentRevisionInput struct {
 	ResourceSlots *[]ResourceSlotQuantityInput `json:"resource_slots,omitempty" validate:"omitnil,dive"`
 
 	// RevisionPresetId UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	RevisionPresetId *openapi_types.UUID `json:"revision_preset_id,omitempty"`
 
 	// RuntimeVariantId UUID of the runtime variant. Without it the preset's runtime variant is used. A request with a model folder, a model definition or preset values needs one. With none of these the deployment names no model.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	RuntimeVariantId *openapi_types.UUID `json:"runtime_variant_id,omitempty"`
 
 	// StartupCommand Startup command.
@@ -4301,6 +4312,34 @@ func (response CreateDeployment404ApplicationProblemPlusJSONResponse) VisitCreat
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDeployment409ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateDeployment409ApplicationProblemPlusJSONResponse) VisitCreateDeploymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDeployment503ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateDeployment503ApplicationProblemPlusJSONResponse) VisitCreateDeploymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
