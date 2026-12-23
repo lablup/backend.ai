@@ -1354,18 +1354,15 @@ func (q *Queries) InsertComponentReplicaGroup(ctx context.Context, db DBTX, arg 
 
 const insertComponentRevision = `-- name: InsertComponentRevision :one
 INSERT INTO deployment_revisions (deployment_id, revision_number, image_id, resource_group_id, cluster_mode, cluster_size,
-    resource_opts, runtime_variant_id, environ, model_vfolder_id, model_mount_destination, model_mount_subpath,
-    model_mount_permission, model_definition_path, model_definition_override, startup_command, bootstrap_script, callback_url,
-    termination_grace_period, revision_preset_id, health_check_port, health_check_path, health_check_interval,
+    resource_opts, environ, startup_command, bootstrap_script, callback_url,
+    termination_grace_period, health_check_port, health_check_path, health_check_interval,
     health_check_max_retries, health_check_initial_delay, health_check_max_wait_time, health_check_expected_status_code,
     metrics_port, metrics_path)
 VALUES ($1, 1, $2, $3, $4, $5,
-    $6::jsonb, $7, $8::jsonb, $9, $10,
-    $11, $12, $13, $14::jsonb,
-    $15, $16, $17, $18, $19,
-    $20, $21, $22,
-    $23, $24, $25,
-    $26, $27, $28)
+    $6::jsonb, $7::jsonb, $8, $9, $10, $11,
+    $12, $13, $14,
+    $15, $16, $17,
+    $18, $19, $20)
 RETURNING id
 `
 
@@ -1376,19 +1373,11 @@ type InsertComponentRevisionParams struct {
 	ClusterMode                   string
 	ClusterSize                   int32
 	ResourceOpts                  []byte
-	RuntimeVariantID              *entity.RuntimeVariantID
 	Environ                       []byte
-	ModelVfolderID                *entity.VFolderID
-	ModelMountDestination         string
-	ModelMountSubpath             pgtype.Text
-	ModelMountPermission          string
-	ModelDefinitionPath           pgtype.Text
-	ModelDefinitionOverride       []byte
 	StartupCommand                pgtype.Text
 	BootstrapScript               pgtype.Text
 	CallbackUrl                   pgtype.Text
 	TerminationGracePeriod        float64
-	RevisionPresetID              *entity.DeploymentPresetID
 	HealthCheckPort               pgtype.Int4
 	HealthCheckPath               pgtype.Text
 	HealthCheckInterval           pgtype.Float8
@@ -1408,19 +1397,11 @@ func (q *Queries) InsertComponentRevision(ctx context.Context, db DBTX, arg Inse
 		arg.ClusterMode,
 		arg.ClusterSize,
 		arg.ResourceOpts,
-		arg.RuntimeVariantID,
 		arg.Environ,
-		arg.ModelVfolderID,
-		arg.ModelMountDestination,
-		arg.ModelMountSubpath,
-		arg.ModelMountPermission,
-		arg.ModelDefinitionPath,
-		arg.ModelDefinitionOverride,
 		arg.StartupCommand,
 		arg.BootstrapScript,
 		arg.CallbackUrl,
 		arg.TerminationGracePeriod,
-		arg.RevisionPresetID,
 		arg.HealthCheckPort,
 		arg.HealthCheckPath,
 		arg.HealthCheckInterval,
@@ -1478,32 +1459,6 @@ func (q *Queries) InsertComponentRevisionPort(ctx context.Context, db DBTX, arg 
 		arg.Position,
 		arg.Port,
 		arg.Protocol,
-	)
-	return err
-}
-
-const insertComponentRevisionPresetValue = `-- name: InsertComponentRevisionPresetValue :exec
-INSERT INTO deployment_revision_runtime_variant_preset_values (deployment_revision_id, runtime_variant_preset_id, preset_target, key, value, value_type)
-VALUES ($1, $2, $3, $4, $5, $6)
-`
-
-type InsertComponentRevisionPresetValueParams struct {
-	RevisionID             uuid.UUID
-	RuntimeVariantPresetID *entity.RuntimeVariantPresetID
-	PresetTarget           string
-	Key                    string
-	Value                  string
-	ValueType              string
-}
-
-func (q *Queries) InsertComponentRevisionPresetValue(ctx context.Context, db DBTX, arg InsertComponentRevisionPresetValueParams) error {
-	_, err := db.Exec(ctx, insertComponentRevisionPresetValue,
-		arg.RevisionID,
-		arg.RuntimeVariantPresetID,
-		arg.PresetTarget,
-		arg.Key,
-		arg.Value,
-		arg.ValueType,
 	)
 	return err
 }

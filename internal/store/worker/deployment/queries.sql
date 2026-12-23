@@ -1108,15 +1108,12 @@ RETURNING id;
 
 -- name: InsertComponentRevision :one
 INSERT INTO deployment_revisions (deployment_id, revision_number, image_id, resource_group_id, cluster_mode, cluster_size,
-    resource_opts, runtime_variant_id, environ, model_vfolder_id, model_mount_destination, model_mount_subpath,
-    model_mount_permission, model_definition_path, model_definition_override, startup_command, bootstrap_script, callback_url,
-    termination_grace_period, revision_preset_id, health_check_port, health_check_path, health_check_interval,
+    resource_opts, environ, startup_command, bootstrap_script, callback_url,
+    termination_grace_period, health_check_port, health_check_path, health_check_interval,
     health_check_max_retries, health_check_initial_delay, health_check_max_wait_time, health_check_expected_status_code,
     metrics_port, metrics_path)
 VALUES (@deployment_id, 1, @image_id, @resource_group_id, @cluster_mode, @cluster_size,
-    @resource_opts::jsonb, @runtime_variant_id, @environ::jsonb, @model_vfolder_id, @model_mount_destination,
-    @model_mount_subpath, @model_mount_permission, @model_definition_path, sqlc.narg(model_definition_override)::jsonb,
-    @startup_command, @bootstrap_script, @callback_url, @termination_grace_period, @revision_preset_id,
+    @resource_opts::jsonb, @environ::jsonb, @startup_command, @bootstrap_script, @callback_url, @termination_grace_period,
     sqlc.narg(health_check_port), sqlc.narg(health_check_path), sqlc.narg(health_check_interval),
     sqlc.narg(health_check_max_retries), sqlc.narg(health_check_initial_delay), sqlc.narg(health_check_max_wait_time),
     sqlc.narg(health_check_expected_status_code), sqlc.narg(metrics_port), sqlc.narg(metrics_path))
@@ -1129,10 +1126,6 @@ VALUES (@revision_id, @resource_slot_type_id, @quantity::numeric);
 -- name: InsertComponentRevisionMount :exec
 INSERT INTO deployment_revision_mounts (deployment_revision_id, vfolder_id, mount_destination, mount_permission, subpath)
 VALUES (@revision_id, @vfolder_id, @mount_destination, @mount_permission, @subpath);
-
--- name: InsertComponentRevisionPresetValue :exec
-INSERT INTO deployment_revision_runtime_variant_preset_values (deployment_revision_id, runtime_variant_preset_id, preset_target, key, value, value_type)
-VALUES (@revision_id, @runtime_variant_preset_id, @preset_target, @key, @value, @value_type);
 
 -- name: InsertComponentRevisionPort :exec
 INSERT INTO deployment_revision_ports (deployment_revision_id, position, port, protocol)

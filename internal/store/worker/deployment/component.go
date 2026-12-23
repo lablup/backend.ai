@@ -170,15 +170,11 @@ func (w *componentDeployment) Insert(ctx context.Context, tx pgx.Tx) (entity.Dep
 
 func (w *componentDeployment) insertRevision(ctx context.Context, tx pgx.Tx) error {
 	q, r := w.c.q, w.spec.Revision
-	m := r.ModelMount
 	params := sqlgen.InsertComponentRevisionParams{
 		DeploymentID: w.id, ImageID: r.ImageID, ResourceGroupID: &w.spec.Deployment.ResourceGroupID,
 		ClusterMode: string(r.ClusterMode), ClusterSize: r.ClusterSize, ResourceOpts: r.ResourceOpts,
-		RuntimeVariantID: r.RuntimeVariantID, Environ: r.Environ, ModelVfolderID: m.VFolderID,
-		ModelMountDestination: m.Destination, ModelMountSubpath: optional(m.Subpath), ModelMountPermission: m.Permission,
-		ModelDefinitionPath: optional(m.DefinitionPath), ModelDefinitionOverride: r.ModelDefinitionOverride,
-		StartupCommand: optional(r.StartupCommand), BootstrapScript: optional(r.BootstrapScript), CallbackUrl: optional(r.CallbackURL),
-		TerminationGracePeriod: r.TerminationGracePeriod, RevisionPresetID: r.RevisionPresetID,
+		Environ: r.Environ, StartupCommand: optional(r.StartupCommand), BootstrapScript: optional(r.BootstrapScript), CallbackUrl: optional(r.CallbackURL),
+		TerminationGracePeriod: r.TerminationGracePeriod,
 	}
 	if h := r.HealthCheck; h != nil {
 		params.HealthCheckPort, params.HealthCheckPath = int4(&h.Port), optional(&h.Path)
@@ -219,14 +215,6 @@ func (w *componentDeployment) insertRevision(ctx context.Context, tx pgx.Tx) err
 			MountPermission: mount.Permission, Subpath: optional(mount.Subpath)})
 		if err != nil {
 			return fmt.Errorf("write a mount: %w", err)
-		}
-	}
-	for _, v := range r.PresetValues {
-		err := q.InsertComponentRevisionPresetValue(ctx, tx, sqlgen.InsertComponentRevisionPresetValueParams{
-			RevisionID: id, RuntimeVariantPresetID: v.RuntimeVariantPresetID, PresetTarget: v.PresetTarget,
-			Key: v.Key, Value: v.Value, ValueType: v.ValueType})
-		if err != nil {
-			return fmt.Errorf("write a preset value: %w", err)
 		}
 	}
 	return nil
