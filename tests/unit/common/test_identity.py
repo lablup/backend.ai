@@ -83,11 +83,13 @@ class IMDSRoutes:
     _routes: dict[str, IMDSMock | BaseException]
     _aws_token: IMDSMock | BaseException
     _aws_token_required: bool
+    aws_token_request_count: int
 
     def __init__(self) -> None:
         self._routes = {}
         self._aws_token = IMDSMock(status=404)
         self._aws_token_required = False
+        self.aws_token_request_count = 0
 
     def add(
         self,
@@ -126,6 +128,7 @@ class IMDSRoutes:
                 raise aiohttp.ClientConnectionError(url)
             if not 1 <= int(headers["X-aws-ec2-metadata-token-ttl-seconds"]) <= 21600:
                 return self._respond(IMDSMock(status=400))
+            self.aws_token_request_count += 1
             return self._respond(self._aws_token)
 
         session = Mock()
@@ -497,6 +500,34 @@ class TestIdentityFunctions:
         assert await ai.backend.common.identity.get_instance_ip(None) == "10.0.0.5"
         assert await ai.backend.common.identity.get_instance_type() == "g5.xlarge"
         assert await ai.backend.common.identity.get_instance_region() == "amazon/us-east-1"
+
+    @pytest.fixture
+    def mock_monotonic(self) -> Generator[Mock]:
+        mock_time = Mock()
+        mock_time.monotonic.return_value = 1000.0
+        with patch("ai.backend.common.identity.time", mock_time):
+            yield mock_time.monotonic
+
+    async def test_aws_token_is_reused_until_it_nears_expiry(
+        self, aws_metadata: IMDSRoutes, aws_provider: None, mock_monotonic: Mock
+    ) -> None:
+        aws_metadata.set_aws_token(IMDSMock("first"), required=True)
+        assert await ai.backend.common.identity.get_instance_type() == "g5.xlarge"
+        assert await ai.backend.common.identity.get_instance_region() == "amazon/us-east-1"
+        assert aws_metadata.aws_token_request_count == 1
+
+        aws_metadata.set_aws_token(IMDSMock("second"), required=True)
+        mock_monotonic.return_value += 60.0
+        assert await ai.backend.common.identity.get_instance_type() == "g5.xlarge"
+        assert aws_metadata.aws_token_request_count == 2
+
+    async def test_aws_token_is_requested_again_after_failure(
+        self, aws_metadata: IMDSRoutes, mock_hostname: None, aws_provider: None
+    ) -> None:
+        aws_metadata.set_aws_token(aiohttp.SocketTimeoutError(), required=True)
+        assert await ai.backend.common.identity.get_instance_id() == "i-testhost"
+        aws_metadata.set_aws_token(IMDSMock("token"), required=True)
+        assert await ai.backend.common.identity.get_instance_type() == "g5.xlarge"
 
     @pytest.mark.parametrize(
         "token_response",

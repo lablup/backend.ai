@@ -9,6 +9,7 @@ import json
 import logging
 import os
 import socket
+import time
 import uuid
 from collections.abc import Awaitable, Callable, Iterable
 from ipaddress import _BaseAddress as BaseIPAddress
@@ -82,12 +83,31 @@ async def _request_aws_token_headers(session: aiohttp.ClientSession) -> dict[str
     return {"X-aws-ec2-metadata-token": token}
 
 
-async def _get_aws_token_headers() -> dict[str, str]:
-    try:
-        async with aiohttp.ClientSession(timeout=_METADATA_TIMEOUT) as session:
-            return await _request_aws_token_headers(session)
-    except (TimeoutError, aiohttp.ClientError):
-        return {}
+class _AWSTokenHeaders:
+    """
+    Keeps the headers of an issued IMDSv2 session token and reuses them for later reads.
+    A failed token request is not kept, so the next read requests a token again.
+    """
+
+    _headers: dict[str, str]
+    _reusable_until: float
+
+    def __init__(self) -> None:
+        self._headers = {}
+        self._reusable_until = 0.0
+
+    async def get(self) -> dict[str, str]:
+        now = time.monotonic()
+        if self._headers and now < self._reusable_until:
+            return self._headers
+        try:
+            async with aiohttp.ClientSession(timeout=_METADATA_TIMEOUT) as session:
+                self._headers = await _request_aws_token_headers(session)
+        except (TimeoutError, aiohttp.ClientError):
+            self._headers = {}
+        # Stop reusing the token well before it expires, so a read does not carry an expired one.
+        self._reusable_until = now + _AWS_TOKEN_TTL_SECONDS / 2
+        return self._headers
 
 
 async def _detect_aws(session: aiohttp.ClientSession) -> CloudProvider:
@@ -268,33 +288,34 @@ def _define_functions() -> None:
             # ref: http://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-metadata.html
             _metadata_prefix = "http://169.254.169.254/latest/meta-data/"
             _dynamic_prefix = "http://169.254.169.254/latest/dynamic/"
+            _token_headers = _AWSTokenHeaders()
 
             async def _get_instance_id() -> str:
                 return await curl(
                     _metadata_prefix + "instance-id",
                     lambda: f"i-{socket.gethostname()}",
-                    headers=await _get_aws_token_headers(),
+                    headers=await _token_headers.get(),
                 )
 
             async def _get_instance_ip(_subnet_hint: BaseIPNetwork[Any] | None = None) -> str:
                 return await curl(
                     _metadata_prefix + "local-ipv4",
                     "127.0.0.1",
-                    headers=await _get_aws_token_headers(),
+                    headers=await _token_headers.get(),
                 )
 
             async def _get_instance_type() -> str:
                 return await curl(
                     _metadata_prefix + "instance-type",
                     "unknown",
-                    headers=await _get_aws_token_headers(),
+                    headers=await _token_headers.get(),
                 )
 
             async def _get_instance_region() -> str:
                 doc = await curl(
                     _dynamic_prefix + "instance-identity/document",
                     None,
-                    headers=await _get_aws_token_headers(),
+                    headers=await _token_headers.get(),
                 )
                 if not doc:
                     return "amazon/unknown"
