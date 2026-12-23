@@ -17,6 +17,7 @@ items:
       client_ip_masking_policy:         []
       container_registry_namespace:     [read]
       deployment:                       [read, update, create, soft_delete, hard_delete]
+      deployment_group:                 [read, update, create, soft_delete, hard_delete]
       deployment_preset:                [read, update, create, soft_delete, hard_delete]
       domain:                           [read, update]
       entity_share:                     [read, update, create, soft_delete, hard_delete]

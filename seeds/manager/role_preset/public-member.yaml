@@ -17,6 +17,7 @@ items:
       client_ip_masking_policy:         []
       container_registry_namespace:     []
       deployment:                       []
+      deployment_group:                 []
       deployment_preset:                [read]
       domain:                           []
       entity_share:                     []
