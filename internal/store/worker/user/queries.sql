@@ -64,6 +64,7 @@ WHERE u.desired_state = 'purged' AND u.state = 'purging'
     )
     AND NOT (
         EXISTS (SELECT 1 FROM deployments c WHERE c.owner_id = u.id)
+        OR EXISTS (SELECT 1 FROM deployment_groups c WHERE c.owner_id = u.id)
         OR EXISTS (SELECT 1 FROM sessions c WHERE c.user_id = u.id AND c.state NOT IN ('terminated', 'cancelled'))
         OR EXISTS (SELECT 1 FROM projects c WHERE c.creator_id = u.id AND c.type = 'personal')
         OR EXISTS (SELECT 1 FROM session_groups g JOIN replica_groups r ON r.session_group_id = g.id WHERE g.owner_user_id = u.id)
@@ -96,6 +97,7 @@ FROM users u
 WHERE u.id = ANY(@ids::uuid[])
     AND (
         EXISTS (SELECT 1 FROM deployments c WHERE c.owner_id = u.id)
+        OR EXISTS (SELECT 1 FROM deployment_groups c WHERE c.owner_id = u.id)
         OR EXISTS (SELECT 1 FROM sessions c WHERE c.user_id = u.id AND c.state NOT IN ('terminated', 'cancelled'))
         OR EXISTS (SELECT 1 FROM projects c WHERE c.creator_id = u.id AND c.type = 'personal')
         OR EXISTS (SELECT 1 FROM session_groups g JOIN replica_groups r ON r.session_group_id = g.id WHERE g.owner_user_id = u.id)

@@ -75,9 +75,14 @@ overrides:
       - {column: credentials.id, go_type: *credential_id}
       - {column: data_sources.config, go_type: {import: github.com/lablup/backend.ai/internal/domain/entityext, type: Settings}}
       - {column: data_sources.id, go_type: *data_source_id}
+      - {column: deployment_access_tokens.deployment_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup, type: DeploymentGroupID, package: deploymentgroup, pointer: true}}
       - {column: deployment_access_tokens.deployment_id, go_type: *deployment_id}
       - {column: deployment_auto_scaling_rules.deployment_id, go_type: *deployment_id}
       - {column: deployment_auto_scaling_rules.metric_preset_id, go_type: &metric_preset_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: MetricPresetID}}
+      - {column: deployment_group_components.deployment_group_id, go_type: &deployment_group_id {import: github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup, type: DeploymentGroupID, package: deploymentgroup}}
+      - {column: deployment_group_components.deployment_id, go_type: *deployment_id}
+      - {column: deployment_groups.creator_id, go_type: *user_id_ptr}
+      - {column: deployment_groups.id, go_type: *deployment_group_id}
       - {column: deployment_revision_mounts.vfolder_id, go_type: *v_folder_id_ptr}
       - {column: deployment_revision_preset_resource_slots.deployment_revision_preset_id, go_type: &deployment_preset_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: DeploymentPresetID}}
       - {column: deployment_revision_preset_resource_slots.resource_slot_type_id, go_type: &resource_slot_type_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceSlotTypeID}}
@@ -108,6 +113,8 @@ overrides:
       - {column: deployments.id, go_type: *deployment_id}
       - {column: deployments.owner_id, go_type: &user_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: UserID}}
       - {column: deployments.project_id, go_type: &project_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: ProjectID}}
+      - {column: deployment_groups.owner_id, go_type: *user_id}
+      - {column: deployment_groups.project_id, go_type: *project_id}
       - {column: deployments.resource_group_id, go_type: *resource_group_id}
       - {column: domain_container_registry_relations.domain_id, go_type: *domain_id}
       - {column: domain_container_registry_relations.namespace_id, go_type: *container_registry_namespace_id}

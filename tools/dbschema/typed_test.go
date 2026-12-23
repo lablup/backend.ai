@@ -31,6 +31,7 @@ func typedRoots() typedColumns {
 		"container_registry_namespaces.id": {Import: entityImport, Type: "ContainerRegistryNamespaceID"},
 		"credentials.id":                   {Import: entityImport, Type: "CredentialID"},
 		"data_sources.id":                  {Import: entityImport + "/datasource", Type: "DataSourceID"},
+		"deployment_groups.id":             {Import: entityImport + "/deploymentgroup", Type: "DeploymentGroupID"},
 		"deployment_revision_presets.id":   {Import: entityImport, Type: "DeploymentPresetID"},
 		"deployments.id":                   {Import: entityImport, Type: "DeploymentID"},
 		"domains.id":                       {Import: entityImport, Type: "DomainID"},
