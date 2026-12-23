@@ -60,21 +60,48 @@ Where documents go:
 - `go test -short ./...` runs only tests with no external dependency. A test that waits for a database, an external service or real time is skipped under `-short`.
 - Do not wait with `time.Sleep` in a `-short` test.
 - Put an integration test in `tests/integration/` and add `//go:build integration` at the top of every Go file. CI does not run it. `ci-gate` rejects a file without the tag.
-- In every Go file, a main package and a test file included, with or without a comment, do not use a blank import (`import _ "pkg"`), `func init()`, a package-level `var` or `//go:embed`. Exceptions: an `Err` sentinel made with `errors.New` or `fmt.Errorf`, and a `//go:embed` variable in the `migrations` package. `var _ I = ...` is not an exception. Generated files are out of scope. Build a regexp, a map or a table in a function or in `main` and pass it down. `go tool lint run` enforces it: golangci-lint `gochecknoinits` for `func init()`, `depguard` for an import of `embed` outside the `migrations` directory (a `//go:embed` needs it), and the `bai` analyzers `blankimport` and `packagevar` for the rest.
-- Release a resource only in a `defer`, directly or inside a deferred function literal: `Unlock`, `RUnlock`, `Close`, `Rollback`, `Release` and a cancel function from `context.WithCancel`, `WithTimeout`, `WithDeadline` or `WithCancelCause`. Follow `Lock` or `RLock` immediately with `defer` of the unlock on the same receiver, and a cancel function with `defer cancel()` (unless the function returns it or stores it in a field). Exceptions: a method named `Close` or `Stop` releases the fields of its own receiver without `defer`, and a function literal passed to `Cleanup` counts as deferred. When only a part of a function holds a resource, move that part into its own method or function. The `bai` analyzer `deferrelease` enforces it, and golangci-lint `bodyclose` and `rowserrcheck` cover HTTP bodies and `database/sql` rows.
-- Start a goroutine only through `internal/routine` (`g.Go(r)` with `r` a type that implements `routine.Routine` (`Name() string`, `Run(ctx context.Context) error`), then `g.Wait()`), never with `go`, `sync.WaitGroup.Go` or `errgroup`. Only binary assembly (`internal/manager/app`, `internal/worker/app`, `internal/storageproxy/app`), the reconcile and runtime base packages and `internal/worker/environment` and `internal/worker/kubernetesenv` (which run the watch of an environment under its lease) import it. The `bai` analyzer `goroutine` and `depguard` enforce it; test files may start goroutines.
+- Do not use a blank import (`import _ "pkg"`), `func init()`, a package-level `var` or `//go:embed`.
+  - This holds in every Go file, a main package and a test file included, with or without a comment. Generated files are out of scope.
+  - Exception: an `Err` sentinel made with `errors.New` or `fmt.Errorf`.
+  - Exception: a `//go:embed` variable in the `migrations` package.
+  - `var _ I = ...` is not an exception.
+  - Build a regexp, a map or a table in a function or in `main` and pass it down.
+  - `go tool lint run` enforces it: golangci-lint `gochecknoinits` for `func init()`, `depguard` for an import of `embed` outside the `migrations` directory (a `//go:embed` needs it), and the `bai` analyzers `blankimport` and `packagevar` for the rest.
+- Release a resource only in a `defer`, directly or inside a deferred function literal: `Unlock`, `RUnlock`, `Close`, `Rollback`, `Release` and a cancel function from `context.WithCancel`, `WithTimeout`, `WithDeadline` or `WithCancelCause`.
+  - Follow `Lock` or `RLock` immediately with `defer` of the unlock on the same receiver.
+  - Follow a cancel function immediately with `defer cancel()`, unless the function returns it or stores it in a field.
+  - Exception: a method named `Close` or `Stop` releases the fields of its own receiver without `defer`.
+  - Exception: a function literal passed to `Cleanup` counts as deferred.
+  - When only a part of a function holds a resource, move that part into its own method or function.
+  - The `bai` analyzer `deferrelease` enforces it, and golangci-lint `bodyclose` and `rowserrcheck` cover HTTP bodies and `database/sql` rows.
+- Start a goroutine only through `internal/routine`, never with `go`, `sync.WaitGroup.Go` or `errgroup`.
+  - Call `g.Go(r)`, then `g.Wait()`. `r` implements `routine.Routine` (`Name() string`, `Run(ctx context.Context) error`).
+  - Only these import it: binary assembly (`internal/manager/app`, `internal/worker/app`, `internal/storageproxy/app`), the reconcile and runtime base packages, and `internal/worker/environment` and `internal/worker/kubernetesenv` (which run the watch of an environment under its lease).
+  - The `bai` analyzer `goroutine` and `depguard` enforce it; test files may start goroutines.
 - A tunable value is an `Options` field, not a const.
 - A function returns at most two values, or three only as `(T, bool, error)`. The `bai` analyzer `resultcount` enforces it.
 - A function takes at most four parameters, `ctx` included; group more into a struct. golangci-lint `revive` `argument-limit` enforces it, and the gqlgen resolver packages are excluded by path.
-- Call `errors.Is`, `errors.As`, `errors.AsType` and `errcode.KindOf` only in the boundary packages (the store's `TranslateError`, the errcode mapping to a response and `api/middleware`, `internal/routine`, the `app` entry points, `tools/`) and in test files; other code wraps and returns. golangci-lint `forbidigo` enforces it, and the `exclusions.rules` with the text `error boundaries` in `.golangci.yml` list the boundaries.
-- Make a name type of `internal/domain/entity` or of a subpackage `internal/domain/entity/<entity>` (a type with `KeyName`, `DomainName`) from a string only with its `Parse<Name>` function, or from a constant (a string literal or a `const`). The `bai` analyzer `nameconversion` rejects any other conversion, a test file included.
-- Do not write `any` or `interface{}` (an interface with no method and no type set) in the non-test code of `internal/` and `cmd/`: field, parameter, result, variable, map, slice, type alias, type argument, type assertion and conversion. Exceptions: a generic constraint (`[T any]`), a method `Scan(any) error` (`sql.Scanner`) and the directories of `anyBoundaries` in `tools/lint/rules/anyuse.go`, which list where an external API requires `any` with the reason (the pgx arguments and scan targets, the gqlgen extensions and recover function, the validator input and the arguments of the oapi-codegen and gqlgen middleware). `internal/domain/**`, `store/api/<entity>`, `store/worker/<entity>` and the api package of an entity are never listed. Generated files are out of scope. The `bai` analyzer `anyuse` enforces it.
+- Call `errors.Is`, `errors.As`, `errors.AsType` and `errcode.KindOf` only in the boundary packages and in test files; other code wraps and returns.
+  - The boundary packages: the store's `TranslateError`, the errcode mapping to a response and `api/middleware`, `internal/routine`, the `app` entry points, `tools/`.
+  - golangci-lint `forbidigo` enforces it, and the `exclusions.rules` with the text `error boundaries` in `.golangci.yml` list the boundaries.
+- Make a name type of `internal/domain/entity` or of a subpackage `internal/domain/entity/<entity>` (a type with `KeyName`, `DomainName`) from a string only with its `Parse<Name>` function, or from a constant (a string literal or a `const`).
+  - The `bai` analyzer `nameconversion` rejects any other conversion, a test file included.
+- Do not write `any` or `interface{}` (an interface with no method and no type set) in the non-test code of `internal/` and `cmd/`.
+  - This covers a field, parameter, result, variable, map, slice, type alias, type argument, type assertion and conversion.
+  - Exception: a generic constraint (`[T any]`).
+  - Exception: a method `Scan(any) error` (`sql.Scanner`).
+  - Exception: the directories of `anyBoundaries` in `tools/lint/rules/anyuse.go`, which list where an external API requires `any` with the reason.
+    - They are the pgx arguments and scan targets, the gqlgen extensions and recover function, the validator input and the arguments of the oapi-codegen and gqlgen middleware.
+  - `internal/domain/**`, `store/api/<entity>`, `store/worker/<entity>` and the api package of an entity are never listed in `anyBoundaries`.
+  - Generated files are out of scope. The `bai` analyzer `anyuse` enforces it.
 - A new row's id comes from the database default `uuid_generate_v7()` via `RETURNING`. Go code that must create an id uses `uuid.NewV7()`. golangci-lint `forbidigo` rejects `uuid.New`, `uuid.NewRandom`, `uuid.NewString` and `uuid.NewRandomFromReader`.
 - Do not use `SELECT *`, an `INSERT` without a column list or `COPY` in SQL.
 - Do not add an alembic migration to main.
 - Do not bypass a hook with `--no-verify`.
 - A switch and a map literal over an enum type of this repository handle every value of the type; a `default` does not stand in for a missing value. golangci-lint `exhaustive` checks it (`schema.Table` and `rbac.Permission` are ignored, and so is `tools/`).
-- Fix a lint warning and a type error; do not suppress it. Do not use `//nolint`. The exception is a false report of a linter: write the linter name and the reason on the same line (`//nolint:<linter> // <why it is false>`). `nolintlint` checks the name and the reason; review decides whether the report is false.
+- Fix a lint warning and a type error; do not suppress it. Do not use `//nolint`.
+  - Exception: a false report of a linter. Write the linter name and the reason on the same line (`//nolint:<linter> // <why it is false>`).
+  - `nolintlint` checks the name and the reason; review decides whether the report is false.
 - Add a new code rule as a setting of an existing golangci-lint linter first (`forbidigo` for a function or a type, `depguard` for an import, and so on). Add an analyzer only when no linter expresses it (`tools/lint/AGENTS.md`). Do not create a separate check command or script.
 - Before you implement something yourself, check the standard library, the libraries in `go.mod` and the support the repository already has. Write in the PR description why you implemented it yourself.
 
