@@ -45,8 +45,10 @@ type Store struct {
 	spec     *search.Spec
 	searcher *search.Searcher[domain.Domain]
 	orders   search.OrderMap[domain.OrderField]
+	filters  search.FilterSpec[domain.Filter]
 
 	registrySearcher *search.Searcher[domain.RegistryRelation]
+	registryFilters  search.FilterSpec[domain.RegistryFilter]
 }
 
 // New returns the Store. It builds the sqlc queries and the searcher of the table.
@@ -87,6 +89,8 @@ func New(d Deps) (*Store, error) {
 	env := pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}
 	s := &Store{
 		registrySearcher: search.New(registrySpec, registryScanner{}),
+		registryFilters:  newRegistryFilters(),
+		filters:          newFilters(),
 		std:              standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup},
 		global:           d.Gate.GlobalID(),
 		graph:            d.Graph,

@@ -14,6 +14,11 @@ import (
 // SpecOf exposes the search Spec and the order map to the tests.
 func SpecOf(s *Store) (*search.Spec, search.OrderMap[domain.OrderField]) { return s.spec, s.orders }
 
+// NewFilters and NewRegistryFilters build the filter declarations, which need no database.
+func NewFilters() search.FilterSpec[domain.Filter] { return newFilters() }
+
+func NewRegistryFilters() search.FilterSpec[domain.RegistryFilter] { return newRegistryFilters() }
+
 // UpdateLifetime runs the update of the spec of op ("delete", "restore" or "purge") on the
 // domain in tx, without the guards, as the statement of a request does. found is false for
 // Missing.

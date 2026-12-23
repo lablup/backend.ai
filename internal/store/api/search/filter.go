@@ -100,6 +100,18 @@ func StringField[F any, T ~string](c schema.Col[T], get func(F) *query.StringFil
 	}
 }
 
+// NullableStringField is the field of a string filter on a column that may be NULL
+// (MatchNullable): a not operator matches the NULL rows too.
+func NullableStringField[F any, T ~string](c schema.Col[T], get func(F) *query.StringFilter) Field[F] {
+	return func(f F) Cond {
+		v := get(f)
+		if v == nil {
+			return Cond{}
+		}
+		return MatchNullable(c, *v)
+	}
+}
+
 // TimeField is the field of a time filter on a column that is never NULL (Time).
 func TimeField[F any](c schema.Col[time.Time], get func(F) *query.TimeFilter) Field[F] {
 	return func(f F) Cond {
