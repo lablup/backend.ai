@@ -25,8 +25,12 @@ const (
 	PhaseEndComponents       = "end_components"
 )
 
-// CodeComponentRejected is the failure code of a component whose deployment was not made.
-const CodeComponentRejected = "component_rejected"
+// The failure codes of a component whose deployment was not made: its values or targets were
+// refused, or the creation ended in an error.
+const (
+	CodeComponentRejected = "component_rejected"
+	CodeComponentError    = "component_error"
+)
 
 // ComponentFact is what the worker reads of a component.
 type ComponentFact struct {
@@ -82,7 +86,7 @@ func (g GroupFact) Due(phase string) bool {
 		return g.Desired == DesiredTerminated && g.State != DeploymentGroupTerminating && g.State != DeploymentGroupTerminated
 	case PhaseFinishGroupCreating:
 		return g.State == DeploymentGroupCreating && g.Desired == DesiredReady && !slices.ContainsFunc(g.Components, func(c ComponentFact) bool {
-			return c.wanted() && !c.Ready
+			return c.wanted() && !c.Ready && !c.settled()
 		})
 	case PhaseFinishTerminating:
 		return g.State == DeploymentGroupTerminating && !slices.ContainsFunc(g.Components, func(c ComponentFact) bool {
@@ -137,6 +141,10 @@ func (g GroupFact) Targets(phase string) []ComponentFact {
 func (c ComponentFact) wanted() bool {
 	return c.State != ComponentTerminating && c.State != ComponentTerminated
 }
+
+// settled reports a component that was made and was ready, whether or not it is now: the group
+// does not wait for it to become ready.
+func (c ComponentFact) settled() bool { return c.State == ComponentCreated && c.WasReady }
 
 // late reports a component that was never ready, is not ready after the timeout and is not
 // marked failed.

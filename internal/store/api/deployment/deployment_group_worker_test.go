@@ -532,27 +532,33 @@ func TestDeploymentGroupComponentDeploymentsEqualStandaloneOnes(t *testing.T) {
 	}
 }
 
-// A component that was ready does not fail its creating group when it stops being ready.
+// A component that was ready neither fails its creating group nor holds it back when it stops
+// being ready.
 func TestDeploymentGroupKeepsAComponentThatWasReady(t *testing.T) {
 	e := newEnv(t)
 	w := e.worker(t)
-	in := e.groupOf(t, "svc", e.plainComponent(t, "db", nil), e.plainComponent(t, "web", nil))
-	id := e.createGroup(t, in, nil).ID
-	w.pass(t)
-	w.serve(t, id, "db", "")
-	w.pass(t)
-	w.check(t, w.componentText(t, id, "db", "c.ready_at IS NOT NULL"), "true", "db was ready")
-	e.exec(t, `UPDATE deployments SET state = 'deploying' WHERE id = $1`, w.componentText(t, id, "db", "d.id"))
-	e.exec(t, `UPDATE deployment_group_components SET created_at = now() - interval '1 day' WHERE deployment_group_id = $1 AND name = 'db'`, id.UUID())
-	w.pass(t)
-	w.check(t, w.groupState(t, id), "creating", "group")
-	// The group is ready only while every component is.
+	// half creates two components, of which the first becomes ready, then stops being so
+	// past the dependency timeout.
+	half := func(name, lost, other string) deploymentgroup.DeploymentGroupID {
+		id := e.createGroup(t, e.groupOf(t, name, e.plainComponent(t, lost, nil), e.plainComponent(t, other, nil)), nil).ID
+		w.pass(t)
+		w.serve(t, id, lost, "")
+		w.pass(t)
+		w.check(t, w.componentText(t, id, lost, "c.ready_at IS NOT NULL"), "true", "was ready")
+		e.exec(t, `UPDATE deployments SET state = 'deploying' WHERE id = $1`, w.componentText(t, id, lost, "d.id"))
+		e.exec(t, `UPDATE deployment_group_components SET created_at = now() - interval '1 day' WHERE deployment_group_id = $1 AND name = $2`, id.UUID(), lost)
+		w.pass(t)
+		w.check(t, w.groupState(t, id), "creating", "group")
+		return id
+	}
+	id := half("svc", "db", "web")
 	w.serve(t, id, "web", "")
 	w.pass(t)
-	w.check(t, w.groupState(t, id), "creating", "group")
-	// One never ready still fails it.
-	e.exec(t, `UPDATE deployments SET state = 'deploying' WHERE id = $1`, w.componentText(t, id, "web", "d.id"))
-	e.exec(t, `UPDATE deployment_group_components SET ready_at = NULL, created_at = now() - interval '1 day' WHERE deployment_group_id = $1 AND name = 'web'`, id.UUID())
+	w.check(t, w.groupState(t, id), "ready", "group")
+
+	// One never ready still fails its group.
+	id = half("late", "x", "y")
+	e.exec(t, `UPDATE deployment_group_components SET created_at = now() - interval '1 day' WHERE deployment_group_id = $1 AND name = 'y'`, id.UUID())
 	w.pass(t)
 	w.check(t, w.groupState(t, id), "failed", "group")
 }
@@ -638,16 +644,37 @@ func TestDeploymentGroupRefusedComponentIsTriedAgain(t *testing.T) {
 		t.Fatalf("the success left a failure of %d attempts", n)
 	}
 
-	// The next refusal counts from 1.
-	later := e.plainComponent(t, "c", nil)
-	if _, err := e.store.AddDeploymentGroupComponent(e.admin, deployment.AddDeploymentGroupComponentInput{GroupID: id, Component: later}, deployment.ModelFile{}); err != nil {
-		t.Fatal(err)
-	}
-	e.exec(t, `UPDATE images SET state = 'deleted', deleted_at = now() WHERE id = $1`, later.Create.Revision.ImageID.UUID())
+	// After a success the next refusal counts from 1. A component is added to a ready group
+	// only.
+	w.serve(t, id, "a", "")
+	w.serve(t, id, "b", "")
 	w.pass(t)
-	if n := w.latestFailure(t, id); n != 1 {
-		t.Fatalf("attempts = %d, want 1", n)
+	w.check(t, w.groupState(t, id), "ready", "group")
+	add := func(name string) uuid.UUID {
+		in := e.plainComponent(t, name, nil)
+		if _, err := e.store.AddDeploymentGroupComponent(e.admin, deployment.AddDeploymentGroupComponentInput{GroupID: id, Component: in}, deployment.ModelFile{}); err != nil {
+			t.Fatal(err)
+		}
+		image := in.Create.Revision.ImageID.UUID()
+		e.exec(t, `UPDATE images SET state = 'deleted', deleted_at = now() WHERE id = $1`, image)
+		return image
 	}
+	refused := func(want int) {
+		t.Helper()
+		w.pass(t)
+		if n := w.latestFailure(t, id); n != want {
+			t.Fatalf("attempts = %d, want %d", n, want)
+		}
+	}
+	image = add("c")
+	refused(1)
+	w.expire(t, id)
+	refused(2)
+	e.exec(t, `UPDATE images SET state = 'ready', deleted_at = NULL WHERE id = $1`, image)
+	w.expire(t, id)
+	refused(0)
+	add("d")
+	refused(1)
 }
 
 // fail records a failure of the phase of the group, as the loop of the worker does.
@@ -725,30 +752,44 @@ func TestDeploymentGroupCandidatesLeaveOutIdleGroups(t *testing.T) {
 	}
 }
 
-// brokenDeployments ends every creation in an error, as a lost connection does.
-type brokenDeployments struct{}
-
-func (brokenDeployments) Create(context.Context, pgx.Tx, entity.DeploymentID, deployment.DeploymentGroupSpec) (string, error) {
-	return "", errors.New("connection reset")
+// brokenDeployments ends the creation of the deployment named name in an error, as a lost
+// connection does.
+type brokenDeployments struct {
+	*workerdeployment.ComponentDeployments
+	name string
 }
 
-func (brokenDeployments) Terminate(context.Context, pgx.Tx, entity.DeploymentID) error { return nil }
+func (b brokenDeployments) Create(ctx context.Context, tx pgx.Tx, id entity.DeploymentID, spec deployment.DeploymentGroupSpec) (string, error) {
+	if spec.Deployment.Name == b.name {
+		return "", errors.New("connection reset")
+	}
+	return b.ComponentDeployments.Create(ctx, tx, id, spec)
+}
 
-// An error of a creation is returned to the loop and is no refusal of the component.
+// An error of a creation is recorded apart from a refusal, and it does not make the loop apply
+// the other groups of the batch again.
 func TestDeploymentGroupCreationErrorIsNotARefusal(t *testing.T) {
 	e := newEnv(t)
 	w := e.worker(t)
-	store, err := workerdeploymentgroup.New(workerdeploymentgroup.Deps{Pool: e.pool, Wake: w.wake, Secrets: w.secrets, Deployments: brokenDeployments{}})
+	store, err := workerdeploymentgroup.New(workerdeploymentgroup.Deps{Pool: e.pool, Wake: w.wake, Secrets: w.secrets,
+		Deployments: brokenDeployments{ComponentDeployments: workerdeployment.NewComponentDeployments(), name: "lost"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	id := e.createGroup(t, e.groupOf(t, "svc", e.plainComponent(t, "a", nil)), nil).ID
-	created, err := store.CreateComponents(w.ctx, deployment.DeploymentGroupCreating, []deploymentgroup.DeploymentGroupID{id})
-	if err == nil || len(created.Failed) != 0 || len(created.Done) != 0 {
-		t.Fatalf("created = %+v, %v, want an error", created, err)
+	broken := e.plainComponent(t, "refused", nil)
+	refused := e.createGroup(t, e.groupOf(t, "one", broken), nil).ID
+	lost := e.createGroup(t, e.groupOf(t, "two", e.plainComponent(t, "lost", nil)), nil).ID
+	e.exec(t, `UPDATE images SET state = 'deleted', deleted_at = now() WHERE id = $1`, broken.Create.Revision.ImageID.UUID())
+
+	created, err := store.CreateComponents(w.ctx, deployment.DeploymentGroupCreating, []deploymentgroup.DeploymentGroupID{refused, lost})
+	if err != nil || len(created.Failed) != 2 || len(created.Done) != 0 {
+		t.Fatalf("created = %+v, %v", created, err)
 	}
-	if n := e.count(t, `SELECT count(*) FROM transition_history WHERE target_id = $1 AND result = 'failure'`, id.UUID()); n != 0 {
-		t.Fatalf("failures = %d", n)
+	for id, code := range map[deploymentgroup.DeploymentGroupID]string{refused: deployment.CodeComponentRejected, lost: deployment.CodeComponentError} {
+		n := e.count(t, `SELECT count(*) FROM transition_history WHERE target_id = $1 AND result = 'failure' AND attempts = 1 AND error_code = $2`, id.UUID(), code)
+		if n != 1 {
+			t.Fatalf("failures with %s = %d, want 1", code, n)
+		}
 	}
-	w.check(t, w.components(t, id), "a:waiting", "components")
+	w.check(t, w.components(t, lost), "lost:waiting", "components")
 }

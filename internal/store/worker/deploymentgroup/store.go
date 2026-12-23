@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"slices"
 
@@ -296,9 +297,10 @@ func (s *Store) end(ctx context.Context, tx pgx.Tx, group deploymentgroup.Deploy
 }
 
 // CreateComponents makes the deployments of the components of the groups of ids in from whose
-// dependencies are ready, each in its own transaction under the lock of the group. A refused
-// component writes a failure row of the group and does not stop the others. A component whose
-// creation ended in an error does not stop them either; the errors are returned.
+// dependencies are ready, each in its own transaction under the lock of the group. A component
+// that is refused or ends in an error writes a failure row of the group, with the code of
+// which it was, and does not stop the others. It returns an error only when it committed
+// nothing.
 func (s *Store) CreateComponents(ctx context.Context, from deployment.DeploymentGroupState, ids []deploymentgroup.DeploymentGroupID) (deployment.ComponentsCreated, error) {
 	var out deployment.ComponentsCreated
 	q := deployment.GroupQuery{Phase: deployment.PhaseCreateComponents, From: from}
@@ -310,32 +312,33 @@ func (s *Store) CreateComponents(ctx context.Context, from deployment.Deployment
 	woke := false
 	for _, g := range groups {
 		var reasons []string
-		made, failed := false, false
+		code, made := deployment.CodeComponentError, false
 		for _, c := range g.Targets(q.Phase) {
-			reason, err := s.createComponent(ctx, q, g.ID, c.ID)
+			reason, done, err := s.createComponent(ctx, q, g.ID, c.ID)
 			switch {
 			case err != nil:
 				errs = append(errs, fmt.Errorf("make the component %q of the deployment group %s: %w", c.Name, g.ID, err))
-				failed = true
+				reasons = append(reasons, c.Name+": its deployment could not be made")
 			case reason != "":
-				reasons = append(reasons, fmt.Sprintf("%s: %s", c.Name, reason))
-			default:
+				code = deployment.CodeComponentRejected
+				reasons = append(reasons, c.Name+": "+reason)
+			case done:
 				made = true
 			}
 		}
 		woke = woke || made
 		switch {
 		case len(reasons) > 0:
-			if err := s.recordRejection(ctx, g.ID, from, reasons); err != nil {
+			err := s.recordFailure(ctx, history.Failure{Target: g.ID.Runtime(), State: lifecycle.State(from),
+				Phase: q.Phase, ErrorCode: code, Message: fmt.Sprint(reasons)})
+			if err != nil {
 				errs = append(errs, err)
+				continue
 			}
 			out.Failed = append(out.Failed, g.ID)
 		case made:
-			if !failed {
-				err := pgx.BeginFunc(ctx, s.deps.Pool, func(tx pgx.Tx) error { return s.complete(ctx, tx, q, g.ID) })
-				if err != nil {
-					errs = append(errs, err)
-				}
+			if err := pgx.BeginFunc(ctx, s.deps.Pool, func(tx pgx.Tx) error { return s.complete(ctx, tx, q, g.ID) }); err != nil {
+				errs = append(errs, err)
 			}
 			out.Done = append(out.Done, g.ID)
 		}
@@ -343,7 +346,14 @@ func (s *Store) CreateComponents(ctx context.Context, from deployment.Deployment
 	if woke {
 		s.deps.Wake.Notify(deployment.Type())
 	}
-	return out, errors.Join(errs...)
+	// An error after a commit would make the loop apply the other groups again.
+	if len(out.Done)+len(out.Failed) == 0 {
+		return out, errors.Join(errs...)
+	}
+	if len(errs) > 0 {
+		slog.ErrorContext(ctx, "components not made", "error", errors.Join(errs...))
+	}
+	return out, nil
 }
 
 // complete writes the completion row of the phase of q when its last row is a failure, so the
@@ -360,19 +370,17 @@ func (s *Store) complete(ctx context.Context, tx pgx.Tx, q deployment.GroupQuery
 	return s.history.Record(ctx, tx, history.Changes{States: []history.StateChange{{Target: id.Runtime(), From: state, To: state, Phase: q.Phase}}})
 }
 
-func (s *Store) recordRejection(ctx context.Context, id deploymentgroup.DeploymentGroupID, state deployment.DeploymentGroupState, reasons []string) error {
+func (s *Store) recordFailure(ctx context.Context, f history.Failure) error {
 	return pgx.BeginFunc(ctx, s.deps.Pool, func(tx pgx.Tx) error {
-		return s.history.Record(ctx, tx, history.Changes{Failures: []history.Failure{{
-			Target: id.Runtime(), State: lifecycle.State(state), Phase: deployment.PhaseCreateComponents,
-			ErrorCode: deployment.CodeComponentRejected, Message: fmt.Sprint(reasons),
-		}}})
+		return s.history.Record(ctx, tx, history.Changes{Failures: []history.Failure{f}})
 	})
 }
 
 // createComponent makes one component when it is still due under the lock of its group. It
-// returns the reason of a refusal.
-func (s *Store) createComponent(ctx context.Context, q deployment.GroupQuery, group deploymentgroup.DeploymentGroupID, component uuid.UUID) (string, error) {
+// returns the reason of a refusal, and whether it made the component.
+func (s *Store) createComponent(ctx context.Context, q deployment.GroupQuery, group deploymentgroup.DeploymentGroupID, component uuid.UUID) (string, bool, error) {
 	var reason string
+	made := false
 	err := pgx.BeginFunc(ctx, s.deps.Pool, func(tx pgx.Tx) error {
 		groups, err := s.lockDue(ctx, tx, q, []deploymentgroup.DeploymentGroupID{group})
 		if err != nil || len(groups) == 0 {
@@ -399,9 +407,10 @@ func (s *Store) createComponent(ctx context.Context, q deployment.GroupQuery, gr
 		if err := s.issueTokens(ctx, tx, group, c.ID); err != nil {
 			return err
 		}
+		made = true
 		return s.setComponents(ctx, tx, []deployment.ComponentFact{c}, deployment.ComponentCreated)
 	})
-	return reason, err
+	return reason, made && err == nil, err
 }
 
 // issueTokens makes one access token for each dependency of the component, on the deployment
