@@ -2,7 +2,6 @@ package volume
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"io/fs"
@@ -29,7 +28,6 @@ const (
 	groupRX      = os.FileMode(0o050)
 	usersSuffix  = ".users"
 	partialInfix = ".partial-"
-	usageFile    = "usage.json"
 	pathParts    = 3
 	copyChunk    = 16 << 20
 	// defaultMaxDepth is the depth of directories a walk goes down when VFSOptions.MaxDepth is 0.
@@ -657,19 +655,19 @@ func (v *VFS) makeUserDirectory(in UserDirectory) error {
 	return nil
 }
 
-// RefreshUsage sums the size of the files of each quota scope directory and writes the usage
-// file `.bai/usage/usage.json`, replacing the one before. It walks with lstat and does not follow
+// RefreshUsage sums the size of the files of each quota scope directory. It walks with lstat and does not follow
 // a link. A directory that cannot be read counts for what could be read. It also makes the staging
 // directory of every quota scope that has none.
-func (v *VFS) RefreshUsage(ctx context.Context) error {
-	usage := Usage{Volume: v.name, UpdatedAt: v.now().UTC(), Scopes: map[string]int64{}}
+func (v *VFS) RefreshUsage(ctx context.Context) (storageproxy.Usage, error) {
+	usage := storageproxy.Usage{Volume: v.name, UpdatedAt: v.now().UTC(), Scopes: map[string]int64{}}
+	none := storageproxy.Usage{}
 	for _, kind := range []string{storageproxy.QuotaScopeUser, storageproxy.QuotaScopeProject} {
 		scopes, err := v.readDir(kind)
 		if err != nil {
 			if isNotExist(err) {
 				continue
 			}
-			return internalFailure("read "+kind, err)
+			return none, internalFailure("read "+kind, err)
 		}
 		for _, s := range scopes {
 			if s.IsDir() {
@@ -677,24 +675,25 @@ func (v *VFS) RefreshUsage(ctx context.Context) error {
 			}
 			size, err := v.scopeSize(ctx, kind+"/"+s.Name())
 			if err != nil {
-				return err
+				return none, err
 			}
 			usage.Scopes[kind+":"+s.Name()] = size
 		}
 	}
 	if err := v.refreshMainStaging(); err != nil {
-		return err
+		return none, err
 	}
-	data, err := json.Marshal(usage)
-	if err != nil {
-		return internalFailure("encode the usage", err)
-	}
-	dir, err := v.root.OpenRoot(ManagementDir + "/" + UsageDir)
+	return usage, nil
+}
+
+// WriteUsage writes the usage file of the volume at root, replacing the one before.
+func WriteUsage(root string, data []byte) error {
+	dir, err := OpenDir(root, UsageDir)
 	if err != nil {
 		return internalFailure("open the usage directory", err)
 	}
 	defer func() { _ = dir.Close() }()
-	if err := Replace(dir, usageFile, data); err != nil {
+	if err := Replace(dir, storageproxy.UsageFileName, data); err != nil {
 		return internalFailure("write the usage file", err)
 	}
 	return nil

@@ -12,7 +12,9 @@
 // serve is 404. The api never reads a state file to decide a request: a request whose state file
 // exists is not run by the worker (internal/storageproxy/executor).
 //
-// readFolderFile is the one request with no request file: the api opens the vfolder with
+// readFolderFile and readUsage have no request file. readUsage answers the bytes of the usage file
+// of a volume as the worker wrote it, at most storageproxy.MaxUsageSize: a volume with no file is
+// 404 and a larger file is 400. readFolderFile: the api opens the vfolder with
 // volume.OpenTree and answers the content of a regular file of at most Options.MaxReadFile bytes.
 // A larger file is not read (fileSizeDomain), and a folder that cannot be opened has its own domain
 // (folderDomain), so it is not taken for a missing file.

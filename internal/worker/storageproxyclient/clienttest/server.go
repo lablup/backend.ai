@@ -50,6 +50,14 @@ type Server struct {
 	claimed  map[string]bool
 	requests []storageproxy.Request
 	states   map[string][]byte
+	usage    []byte
+}
+
+// SetUsage sets the usage file of the Volume. Nil is no file.
+func (s *Server) SetUsage(data []byte) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.usage = data
 }
 
 // New starts the Server with the worker keys. The key of the highest version, which is last, signs
@@ -202,6 +210,10 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusUnauthorized, "storage-proxy-token_read_unauthorized")
 		return
 	}
+	if r.Method == http.MethodGet && r.URL.Path == "/v1/usage" {
+		s.readUsage(w, r.URL.Query().Get("volume"))
+		return
+	}
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
 		s.t.Error(err)
@@ -252,6 +264,18 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		Attempt     int                    `json:"attempt"`
 		Heartbeat   storageproxy.Heartbeat `json:"heartbeat"`
 	}{req.OperationID, req.Attempt, s.heartbeat()})
+}
+
+func (s *Server) readUsage(w http.ResponseWriter, volume string) {
+	switch {
+	case volume != Volume:
+		problem(w, http.StatusNotFound, "storage-proxy-volume_read_not-found")
+	case s.usage == nil:
+		problem(w, http.StatusNotFound, "storage-proxy-usage_read_not-found")
+	default:
+		w.Header().Set("Content-Type", "application/octet-stream")
+		_, _ = w.Write(s.usage)
+	}
 }
 
 func (s *Server) search(w http.ResponseWriter, body []byte) {

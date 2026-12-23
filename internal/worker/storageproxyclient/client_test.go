@@ -416,8 +416,8 @@ func TestATransientFailureIsFollowedByTheNextAttemptAfterTheBackoff(t *testing.T
 				t.Fatalf("requests = %+v, want no new attempt within the backoff", seen)
 			}
 			e.clock.advance(defaultRetryBase)
-			if listed := e.list(e.client, req.OperationID); len(listed) != 1 || !listed[0].Resend || listed[0].Status.State != "" {
-				t.Fatalf("ListOperations after the backoff = %+v, want a resend and no failed status", listed)
+			if listed := e.list(e.client, req.OperationID); len(listed) != 1 || !listed[0].Resend || listed[0].Status.Code != code || listed[0].Status.Message != "it failed: "+code {
+				t.Fatalf("ListOperations after the backoff = %+v, want a resend with the failed state", listed)
 			}
 			wantRunning(t, mustCreate(t, e.client, req), nil)
 			if seen := e.server.Seen(); len(seen) != 2 || seen[1].Attempt != 2 {

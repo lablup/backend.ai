@@ -30,6 +30,10 @@ FROM runtime_objects o
 WHERE o.target_type = @target_type AND o.target_id = @target_id
 ORDER BY o.id;
 
+-- name: DeleteRuntimeObject :exec
+DELETE FROM runtime_objects
+WHERE external_kind = @external_kind AND external_id = @external_id;
+
 -- name: DeleteRuntimeObjectsByTargets :execrows
 DELETE FROM runtime_objects o
 USING (SELECT unnest(@target_types::text[]) AS target_type, unnest(@target_ids::uuid[]) AS target_id) t

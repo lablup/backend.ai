@@ -2,7 +2,7 @@
 // Machine uses as its StorageProxy. The app builds it from the Storage Proxies of the worker config
 // and injects it; the Machine keeps the interface and the fake.
 //
-// Requests. CreateFolder, CloneFolder, PurgeFolder and CreateUserDirectory sign the request with
+// Requests. CreateFolder, CloneFolder, PurgeFolder, CreateUserDirectory and RefreshUsage sign the request with
 // the highest version of the worker keys of the Storage Proxy (`domain/storageproxy`) and send it
 // with the component token. A volume no configured Storage Proxy serves is an error. The api
 // answers 202 with the operation id, the attempt and the heartbeat of the Storage Proxy worker, and
@@ -15,6 +15,11 @@
 // Proxy that cannot be reached, refuses the token or does not serve the volume is the error; a
 // call that times out, a file that is missing, refused or too large, and any other failed answer,
 // is the state of the content.
+//
+// Usage. RefreshUsage requests the computation of the usage of a volume, as the other requests do,
+// and ReadUsage reads the usage file and verifies it with VerifyUsage (BEP-1100). LastAnswer says
+// whether the last call to the Storage Proxy of a volume got an answer, so a pass over many volumes
+// can leave the ones of a silent Storage Proxy.
 //
 // States. ListOperations reads the states through listOperations and verifies each with
 // VerifyState: the operation asked, this Storage Proxy and the volume of its query, signed with a
@@ -63,7 +68,8 @@
 // Proxy answers 409 on the file name, which is taken as the request existing: the attempt does not
 // advance. An attempt the Storage Proxy has not answered (a lost answer, a network error) is
 // Unconfirmed: the poll returns a Listing to Resend until it is answered. A Listing to Resend is
-// requested again by the Machine.
+// requested again by the Machine, and by the volume usage job for a usage computation; it carries
+// the failed state that caused it, when there is one.
 //
 // Keys. The worker keys are read again after KeyRefresh. A read that fails keeps the keys in use
 // and is not tried again before KeyRefresh, and a read never replaces keys read later than it
