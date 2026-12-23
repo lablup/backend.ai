@@ -42,6 +42,17 @@ func adminFilter(f gen.AdminDataSourceFilter) (datasource.Filter, error) {
 	return out, nil
 }
 
+func publicFilter(f gen.PublicDataSourceFilter) (datasource.PublicFilter, error) {
+	out := datasource.PublicFilter{
+		EntityID:  restfilter.UUID((*restfilter.UUIDInput)(f.Id)),
+		Name:      restfilter.String((*restfilter.StringInput)(f.Name)),
+		IsDefault: f.IsDefault,
+	}
+	var err error
+	out.Signal, err = signalFilter(f.Signal)
+	return out, err
+}
+
 func nested(list *[]gen.AdminDataSourceFilter) ([]datasource.Filter, error) {
 	if list == nil {
 		return nil, nil

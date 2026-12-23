@@ -7,6 +7,8 @@
 //     the data sources of the signal, so the signal has one default data source at most and is
 //     never without one during the move. The default data source and one that agents are linked
 //     to are not purged.
+//   - PublicSearch is the search of every signed-in user: the id, the name, the signal and whether
+//     a data source is the default, with no gate (pipeline.ReadSignedIn).
 //   - Link, Unlink and their partial bulk forms set the data source an agent sends a signal to.
 //     A link replaces the data source of the same signal. SearchAgents, ListAgents and
 //     ListByAgents read the links.

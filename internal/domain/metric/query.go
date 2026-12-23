@@ -3,6 +3,7 @@ package metric
 import (
 	"time"
 
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
 
@@ -56,4 +57,30 @@ func Failed(cause error) error {
 // NoStore is the error of a query with no usable metric data source (503).
 func NoStore(cause error) error {
 	return errcode.NewSystem(storeDomain, errcode.Read, errcode.Unavailable).WithMsg("there is no usable metric data source").Wrap(cause)
+}
+
+const field = "metric"
+
+// The errors of a query of the metrics of kind.
+
+// Invalid is the error of a query that cannot run (400).
+func Invalid(kind entity.Type, msg string) error {
+	return errcode.NewField(kind, field, errcode.Read, errcode.InvalidInput).WithMsg(msg)
+}
+
+// Busy is the error of a user that runs as many queries as it may at once (429).
+func Busy(kind entity.Type) error {
+	return errcode.NewField(kind, field, errcode.Read, errcode.TooManyRequests).
+		WithMsg("too many metric queries are running")
+}
+
+// Forbidden is the error of a scope the acting user may not query.
+func Forbidden(kind entity.Type) error {
+	return errcode.NewField(kind, field, errcode.Read, errcode.Forbidden)
+}
+
+// DataSourceNotFound is the error of a data source that does not exist.
+func DataSourceNotFound(kind entity.Type) error {
+	return errcode.NewField(kind, field, errcode.Read, errcode.NotFound).
+		WithMsg("the data source does not exist")
 }

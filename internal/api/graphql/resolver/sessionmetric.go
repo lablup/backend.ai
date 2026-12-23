@@ -1,6 +1,8 @@
 package resolver
 
 import (
+	"time"
+
 	"github.com/google/uuid"
 	"github.com/vikstrous/dataloadgen"
 
@@ -53,4 +55,15 @@ func sessionMetricResultNode(r metric.Result) *gen.SessionMetricResult {
 		out.Result[i] = series
 	}
 	return out
+}
+
+func metricValuesInput(start, end *time.Time, source *uuid.UUID) metric.ValuesInput {
+	return metric.ValuesInput{Start: start, End: end, DataSource: sessionMetricSource(source)}
+}
+
+func sessionMetricScope(s gen.SessionMetricScope) (sessionmetric.Scope, error) {
+	return sessionmetricapi.ScopeIDs{
+		Session: s.SessionID, Deployment: s.DeploymentID, User: s.UserID, Project: s.ProjectID,
+		Domain: s.DomainID, Agent: s.AgentID, ResourceGroup: s.ResourceGroupID,
+	}.Scope()
 }

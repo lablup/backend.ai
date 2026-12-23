@@ -47,6 +47,7 @@ type Store struct {
 	secret *secretcol.Column
 	kinds  datasource.Kinds
 	rows   sourceRows
+	public publicRows
 	links  linkRows
 }
 
@@ -75,6 +76,9 @@ func New(d Deps) (*Store, error) {
 	env := pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}
 	s := &Store{env: env, std: standard.Env{Pipeline: env, Graph: d.Graph}, q: sqlgen.New(), secret: col, kinds: d.Kinds}
 	if s.rows, err = newSourceRows(s); err != nil {
+		return nil, fmt.Errorf("data source store: %w", err)
+	}
+	if s.public, err = newPublicRows(); err != nil {
 		return nil, fmt.Errorf("data source store: %w", err)
 	}
 	if s.links, err = newLinkRows(s); err != nil {

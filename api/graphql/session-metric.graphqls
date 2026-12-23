@@ -132,6 +132,46 @@ type SessionMetricResult {
   result: [SessionMetricSeries!]!
 }
 
+"""
+Added in 27.01.0. The time and the data source of a list of the metric names of session metrics.
+"""
+input SessionMetricNamesInput {
+  """
+  Start of the time the series are read in. One hour before `end` when left out.
+  """
+  start: DateTime = null
+  """
+  End of the time the series are read in. Now when left out.
+  """
+  end: DateTime = null
+  """
+  The data source to query. The default one when left out. A session, deployment or agent scope takes only the one its nodes send to.
+  """
+  dataSourceId: UUID = null
+}
+
+"""
+Added in 27.01.0. A list of the values of one label of session metrics.
+"""
+input SessionMetricLabelValuesInput {
+  """
+  The label: `container_metric_name` or `value_type`.
+  """
+  label: String! @goTag(key: "validate", value: "min=1,max=64")
+  """
+  Start of the time the series are read in. One hour before `end` when left out.
+  """
+  start: DateTime = null
+  """
+  End of the time the series are read in. Now when left out.
+  """
+  end: DateTime = null
+  """
+  The data source to query. The default one when left out. A session, deployment or agent scope takes only the one its nodes send to.
+  """
+  dataSourceId: UUID = null
+}
+
 extend type Query {
   """
   Added in 27.01.0. Query session metrics with PromQL in one scope. The server adds the labels of the scope to every series selector. A session or a deployment needs its read permission. A user, project or domain reads the sessions of the scope the caller may read. A user, project or domain none of whose sessions the caller may read reads no series. An agent or a resource group is for a superadmin and a monitor.
@@ -141,4 +181,20 @@ extend type Query {
   Added in 27.01.0. Query session metrics with PromQL over the whole system (a superadmin or a monitor).
   """
   adminSessionMetric(input: SessionMetricQueryInput!): SessionMetricResult!
+  """
+  Added in 27.01.0. The metric names of the series of session metrics in one scope, at most 10000. The permission is that of `scopedSessionMetric`. Values over 10000 are left out with no mark; narrow the time range or the scope.
+  """
+  scopedSessionMetricNames(scope: SessionMetricScope!, input: SessionMetricNamesInput!): [String!]!
+  """
+  Added in 27.01.0. The metric names of the series of session metrics over the whole system (a superadmin or a monitor), at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
+  """
+  adminSessionMetricNames(input: SessionMetricNamesInput!): [String!]!
+  """
+  Added in 27.01.0. The values of one label of the series of session metrics in one scope, at most 10000. The permission is that of `scopedSessionMetric`. Values over 10000 are left out with no mark; narrow the time range or the scope.
+  """
+  scopedSessionMetricLabelValues(scope: SessionMetricScope!, input: SessionMetricLabelValuesInput!): [String!]!
+  """
+  Added in 27.01.0. The values of one label of the series of session metrics over the whole system (a superadmin or a monitor), at most 10000. Values over 10000 are left out with no mark; narrow the time range or the scope.
+  """
+  adminSessionMetricLabelValues(input: SessionMetricLabelValuesInput!): [String!]!
 }

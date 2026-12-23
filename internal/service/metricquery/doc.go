@@ -1,8 +1,10 @@
-// Package sessionmetricservice runs a PromQL query of session metrics (BEP-1097): it checks the
-// query and its cost, asks the store for the decision of the scope, adds the conditions of the
-// scope to every series selector and sends the printed query to the metric store of the data
-// source the store chose. It imports internal/domain and the PromQL parser, and reaches the
-// database only through the Store interface it defines.
+// Package metricqueryservice runs the PromQL queries of session metrics (Sessions) and of node
+// metrics (Agents) and lists their metric names and label values (BEP-1097). The Engine both
+// share checks the query and its cost, asks the store for the decision of the scope, adds the
+// conditions of the scope to every series selector and sends the printed query to the metric
+// store of the data source the store chose. A list of names or values sends the same conditions
+// as the `match[]` of the label values API. It imports internal/domain and the PromQL parser, and
+// reaches the database only through the SessionStore, AgentStore and Sources it defines.
 //
 // A query is refused (400) when it does not parse (experimental functions, aggregators and
 // syntax included), and when it could show a series under another scope or read outside its own:
@@ -22,7 +24,11 @@
 // answers the query as PromQL does over no series. A query that reads times outside the years 1
 // to 9999 is refused.
 //
-// The limits of Options hold for one query. The queries of a user that run at once are counted
-// in the process, so each Manager counts on its own. The query text is not logged and a read
-// records no audit entry; the errors hold no text of the metric store.
-package sessionmetricservice
+// A list of label values takes only a label of the Labels of its domain package, none of which
+// is a `backendai_` one. It reads one hour before its end when it names no start, and holds at
+// most Options.MaxValues values.
+//
+// The limits of Options hold for one query or list. Those of a user that run at once are counted
+// in the Engine, so both kinds count together and each Manager counts on its own. The query text
+// is not logged and a read records no audit entry; the errors hold no text of the metric store.
+package metricqueryservice

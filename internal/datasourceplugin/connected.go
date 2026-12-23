@@ -25,17 +25,35 @@ func NewMetrics(registry *Registry) (*Metrics, error) {
 
 // Query runs q on the data source of conn. One no plugin can query answers metric.NoStore.
 func (m *Metrics) Query(ctx context.Context, conn datasource.Connection, q metric.Query) (metric.Result, error) {
+	source, err := m.source(conn)
+	if err != nil {
+		return metric.Result{}, err
+	}
+	return source.Query(ctx, q)
+}
+
+// LabelValues lists the values of q on the data source of conn, as Query.
+func (m *Metrics) LabelValues(ctx context.Context, conn datasource.Connection, q metric.ValuesQuery) ([]string, error) {
+	source, err := m.source(conn)
+	if err != nil {
+		return nil, err
+	}
+	return source.LabelValues(ctx, q)
+}
+
+// source is the MetricSource of conn.
+func (m *Metrics) source(conn datasource.Connection) (MetricSource, error) {
 	ext, ok := m.registry.Get(entityext.Name(conn.Kind))
 	if !ok {
-		return metric.Result{}, metric.NoStore(fmt.Errorf("data source %s: the plugin %q is not registered", conn.Name, conn.Kind))
+		return nil, metric.NoStore(fmt.Errorf("data source %s: the plugin %q is not registered", conn.Name, conn.Kind))
 	}
 	src, err := ext.Spec.Provider.Configure(Config{Settings: conn.Config, Secret: conn.Secret})
 	if err != nil {
-		return metric.Result{}, metric.NoStore(fmt.Errorf("data source %s: %w", conn.Name, err))
+		return nil, metric.NoStore(fmt.Errorf("data source %s: %w", conn.Name, err))
 	}
 	metrics, ok := src.(MetricSource)
 	if !ok {
-		return metric.Result{}, metric.NoStore(fmt.Errorf("data source %s: the plugin %q queries no metrics", conn.Name, conn.Kind))
+		return nil, metric.NoStore(fmt.Errorf("data source %s: the plugin %q queries no metrics", conn.Name, conn.Kind))
 	}
-	return metrics.Query(ctx, q)
+	return metrics, nil
 }

@@ -1,6 +1,6 @@
 // Package sessionmetric holds the types and the pure rules of a PromQL query of session metrics
 // (BEP-1097): the scope, the input, what the permission decision grants and the conditions the
-// server adds to every series selector. It does not parse PromQL (internal/service/sessionmetric),
+// server adds to every series selector. It does not parse PromQL (internal/service/metricquery),
 // open a transaction or run SQL.
 //
 // The permission is the READ of sessions:
