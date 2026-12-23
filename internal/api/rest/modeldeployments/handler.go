@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/rest/modeldeployments/gen"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/api/validate"
+	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -77,6 +78,98 @@ func (h *Handler) SearchModelRevisionsOfModelDeployment(ctx context.Context, req
 		out.Items = append(out.Items, revisionResponse(v))
 	}
 	return gen.SearchModelRevisionsOfModelDeployment200JSONResponse(out), nil
+}
+
+// AddModelRevision makes a model revision and its deployment revision.
+func (h *Handler) AddModelRevision(ctx context.Context, req gen.AddModelRevisionRequestObject) (gen.AddModelRevisionResponseObject, error) {
+	in, err := addRevisionInput(*req.Body)
+	if err != nil {
+		return nil, err
+	}
+	in.ModelDeploymentID = modelDeploymentID(req.ModelDeploymentId)
+	v, err := h.ops.AddModelRevision(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.AddModelRevision201JSONResponse(revisionResponse(v)), nil
+}
+
+// ActivateModelRevision activates the deployment revision of a model revision.
+func (h *Handler) ActivateModelRevision(ctx context.Context, req gen.ActivateModelRevisionRequestObject) (gen.ActivateModelRevisionResponseObject, error) {
+	m, err := h.ops.ActivateModelRevision(ctx, deployment.ActivateModelInput{
+		ModelDeploymentID: modelDeploymentID(req.ModelDeploymentId),
+		RevisionID:        entity.NewFieldID[deployment.ModelRevisionKind](req.Body.RevisionId),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return gen.ActivateModelRevision200JSONResponse(response(m)), nil
+}
+
+// UpdateModelDeployment changes a model deployment.
+func (h *Handler) UpdateModelDeployment(ctx context.Context, req gen.UpdateModelDeploymentRequestObject) (gen.UpdateModelDeploymentResponseObject, error) {
+	in, err := updateInput(*req.Body)
+	if err != nil {
+		return nil, err
+	}
+	m, err := h.ops.UpdateModel(ctx, modelDeploymentID(req.ModelDeploymentId), in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.UpdateModelDeployment200JSONResponse(response(m)), nil
+}
+
+// PartialBulkUpdateModelDeployment changes several model deployments.
+func (h *Handler) PartialBulkUpdateModelDeployment(ctx context.Context, req gen.PartialBulkUpdateModelDeploymentRequestObject) (gen.PartialBulkUpdateModelDeploymentResponseObject, error) {
+	items := make([]deployment.ModelUpdateItem, len(req.Body.Items))
+	for i, it := range req.Body.Items {
+		in, err := updateInput(*it.Input)
+		if err != nil {
+			return nil, err
+		}
+		items[i] = deployment.ModelUpdateItem{ID: modelDeploymentID(it.Id), Input: in}
+	}
+	res, err := h.ops.PartialBulkUpdateModel(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return gen.PartialBulkUpdateModelDeployment200JSONResponse(bulkResponse(res)), nil
+}
+
+// TerminateModelDeployment requests the termination of the deployment of a model deployment.
+func (h *Handler) TerminateModelDeployment(ctx context.Context, req gen.TerminateModelDeploymentRequestObject) (gen.TerminateModelDeploymentResponseObject, error) {
+	var in deployment.TerminateInput
+	if req.Body != nil && req.Body.Force != nil {
+		in.Force = *req.Body.Force
+	}
+	m, err := h.ops.TerminateModel(ctx, modelDeploymentID(req.ModelDeploymentId), in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.TerminateModelDeployment202JSONResponse(response(m)), nil
+}
+
+// PartialBulkTerminateModelDeployment requests the termination of several model deployments.
+func (h *Handler) PartialBulkTerminateModelDeployment(ctx context.Context, req gen.PartialBulkTerminateModelDeploymentRequestObject) (gen.PartialBulkTerminateModelDeploymentResponseObject, error) {
+	in := deployment.BulkTerminateModelInput{IDs: make([]modeldeployment.ModelDeploymentID, len(req.Body.Ids))}
+	for i, id := range req.Body.Ids {
+		in.IDs[i] = modelDeploymentID(id)
+	}
+	in.Force = req.Body.Force != nil && *req.Body.Force
+	res, err := h.ops.PartialBulkTerminateModel(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.PartialBulkTerminateModelDeployment202JSONResponse(bulkResponse(res)), nil
+}
+
+// PurgeModelDeployment deletes a model deployment and its deployment.
+func (h *Handler) PurgeModelDeployment(ctx context.Context, req gen.PurgeModelDeploymentRequestObject) (gen.PurgeModelDeploymentResponseObject, error) {
+	m, err := h.ops.PurgeModel(ctx, modelDeploymentID(req.ModelDeploymentId))
+	if err != nil {
+		return nil, err
+	}
+	return gen.PurgeModelDeployment200JSONResponse(response(m)), nil
 }
 
 func modelDeploymentID(id openapi_types.UUID) modeldeployment.ModelDeploymentID {

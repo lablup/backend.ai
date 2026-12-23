@@ -101,7 +101,9 @@ func TestOwnedDeploymentIsDecidedByTheModelDeployment(t *testing.T) {
 	if got := e.searchNames(t, model); !slices.Equal(got, []string{"owned"}) {
 		t.Fatalf("names = %v", got)
 	}
-	if _, err := e.store.Update(model, s.owned, rename); err != nil {
+	_, err = e.store.Update(model, s.owned, rename)
+	wantKind(t, err, errcode.Conflict)
+	if _, err := e.store.Update(model, s.owned, deployment.UpdateInput{ReplicaCount: patch.Set(int32(2))}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.store.Terminate(model, s.owned, deployment.TerminateInput{}); err != nil {
@@ -109,7 +111,7 @@ func TestOwnedDeploymentIsDecidedByTheModelDeployment(t *testing.T) {
 	}
 
 	both := e.projectUser(t, deployment.Type(), modeldeployment.Kind{}.Type())
-	if got := e.searchNames(t, both); !slices.Equal(got, []string{"generic", "renamed"}) {
+	if got := e.searchNames(t, both); !slices.Equal(got, []string{"generic", "owned"}) {
 		t.Fatalf("names = %v", got)
 	}
 

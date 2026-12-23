@@ -1296,7 +1296,7 @@ extend type Mutation {
   """
   createDeployment(input: CreateDeploymentInput!): Deployment!
   """
-  Added in 27.01.0. Update a deployment. Only the fields sent are changed. A deployment whose termination is requested answers a conflict.
+  Added in 27.01.0. Update a deployment. Only the fields sent are changed. A deployment whose termination is requested answers a conflict. A deployment a model deployment owns answers a conflict to a change of its name, strategy, strategy settings, `revisionHistoryLimit` or `deployingTimeoutSeconds`: change them with the model deployment API.
   """
   updateDeployment(id: UUID!, input: UpdateDeploymentInput!): Deployment!
   """
@@ -1308,7 +1308,7 @@ extend type Mutation {
   """
   terminateDeployment(id: UUID!, input: TerminateDeploymentInput = null): Deployment!
   """
-  Added in 27.01.0. Update several deployments. Each item is answered for separately.
+  Added in 27.01.0. Update several deployments. Each item is answered for separately. A deployment a model deployment owns answers a conflict to a change of its name, strategy, strategy settings, `revisionHistoryLimit` or `deployingTimeoutSeconds`: change them with the model deployment API.
   """
   partialBulkUpdateDeployment(input: PartialBulkUpdateDeploymentInput!): PartialBulkDeploymentPayload!
   """

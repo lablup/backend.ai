@@ -5,9 +5,12 @@ import (
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
+	"github.com/lablup/backend.ai/internal/api/deploymentapi"
 	"github.com/lablup/backend.ai/internal/api/rest/modeldeployments/gen"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
+	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
 func response(m deployment.ModelDeployment) gen.ModelDeployment {
@@ -56,6 +59,20 @@ func revisionResponse(v deployment.ModelRevision) gen.ModelRevision {
 			Key: p.Key, PresetTarget: gen.PresetTarget(p.PresetTarget), Value: p.Value, ValueType: gen.PresetValueType(p.ValueType),
 			RuntimeVariantPresetId: idPtr(p.RuntimeVariantPresetID),
 		})
+	}
+	return out
+}
+
+func bulkResponse(res query.Partial[modeldeployment.ModelDeploymentID, deployment.ModelDeployment]) gen.PartialBulkModelDeploymentPayload {
+	out := gen.PartialBulkModelDeploymentPayload{
+		Successes: make([]gen.ModelDeployment, 0, len(res.Successes)),
+		Failed:    make([]gen.PartialBulkFailure, 0, len(res.Failed)),
+	}
+	for _, m := range res.Successes {
+		out.Successes = append(out.Successes, response(m))
+	}
+	for _, f := range res.Failed {
+		out.Failed = append(out.Failed, gen.PartialBulkFailure{Id: f.ID.UUID(), Message: deploymentapi.FailureMessage(f.Err)})
 	}
 	return out
 }
