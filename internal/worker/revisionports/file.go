@@ -161,14 +161,15 @@ func (j *Job) fillFromFile(ctx context.Context, p *filePass, r deployment.Portle
 	return nil
 }
 
-// readDefinition reads the first model definition file of the revision. ok is false when there is
-// none to fill it with now.
+// readDefinition reads the first model definition file of the revision. The definition is nil when
+// every file is missing or holds none. ok is false when a file may be there but was not read.
 func (j *Job) readDefinition(ctx context.Context, p *filePass, r deployment.PortlessRevision) (definition []byte, ok bool) {
 	folder := vfolder.Folder{
 		VolumeName: r.Folder.VolumeName, QuotaScopeID: r.Folder.QuotaScopeID,
 		VFolderID: r.Folder.VFolderID, RelativePath: r.Folder.RelativePath,
 	}
-	reason := "there is no model definition file"
+	// kept marks a file that is there and was not read; reason is why.
+	kept, reason := false, ""
 	for _, path := range r.Folder.Candidates() {
 		p.left--
 		content, err := j.files.ReadFile(ctx, folder, path)
@@ -189,7 +190,7 @@ func (j *Job) readDefinition(ctx context.Context, p *filePass, r deployment.Port
 			}
 		case vfolder.FileMissing:
 		case vfolder.FileRefused, vfolder.FileTooLarge:
-			reason = content.Reason
+			kept, reason = true, content.Reason
 		case vfolder.FileUnavailable:
 			p.unavailable++
 			// Put off, so the folders that are gone do not take every read of the passes.
@@ -209,8 +210,11 @@ func (j *Job) readDefinition(ctx context.Context, p *filePass, r deployment.Port
 			return nil, false
 		}
 	}
-	j.fail(ctx, p, r.ID, reason)
-	return nil, false
+	if kept {
+		j.fail(ctx, p, r.ID, reason)
+		return nil, false
+	}
+	return nil, true
 }
 
 // fail records a file that cannot fill the revision. A revision is counted in the report of the
