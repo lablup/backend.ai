@@ -180,11 +180,14 @@ async def query_reachable_vfolders(
 def _is_local_folder_of_project(vfolder: Mapping[str, Any], project_id: ProjectID) -> bool:
     """Whether ``vfolder`` is the project-owned ``.local`` folder of ``project_id``. It is mounted
     into every session of the project without an auto-mount: each user gets their own
-    ``<user uuid hex>`` directory of it at ``/home/work/.local``, for user-installed packages."""
+    ``<user uuid hex>`` directory of it at ``/home/work/.local``, for user-installed packages.
+
+    One that names an owner is that user's own folder, not shared in the project."""
     return bool(
         vfolder["name"] == ".local"
         and vfolder["ownership_type"] == VFolderOwnershipType.GROUP
         and vfolder["group"] == project_id
+        and vfolder["user"] is None
     )
 
 
@@ -272,6 +275,7 @@ async def prepare_vfolder_mounts(
         VFolderRow.name == ".local",
         VFolderRow.ownership_type == VFolderOwnershipType.GROUP,
         VFolderRow.group == project_id,
+        VFolderRow.user.is_(None),
     )
     # The vfolders this session may mount: the auto-mounted ones, the project's ``.local`` and
     # the requested ones, not deleted. ``query_reachable_vfolders`` narrows them to the ones

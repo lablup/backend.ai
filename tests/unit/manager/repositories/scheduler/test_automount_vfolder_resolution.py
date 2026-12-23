@@ -127,6 +127,8 @@ class _Folder:
     ownership_type: VFolderOwnershipType
     default_mount_permission: VFolderMountPolicy = VFolderMountPolicy.READ_WRITE
     vfolder_name: str | None = None
+    owned_by_the_user: bool = False
+    """The project-type folder names its owner, as a personal folder moved to the project does."""
 
 
 @dataclass(frozen=True)
@@ -326,6 +328,7 @@ class TestAutoMountVFolderResolution:
                         user=(
                             session_owner.user_id
                             if folder.ownership_type == VFolderOwnershipType.USER
+                            or folder.owned_by_the_user
                             else None
                         ),
                         group=project_id,
@@ -759,6 +762,11 @@ class TestAutoMountVFolderResolution:
                 name="session-project",
                 folders=[_Folder(".local", _Project.OF_THE_SESSION, VFolderOwnershipType.GROUP)],
             ),
+            _SessionMountsCase(
+                name="personal-project",
+                folders=[_Folder(".local", _Project.PERSONAL, VFolderOwnershipType.GROUP)],
+                session_project=_Project.PERSONAL,
+            ),
         ],
         ids=lambda case: case.name,
     )
@@ -774,6 +782,65 @@ class TestAutoMountVFolderResolution:
         (project_local_mount,) = mounts_by_role["main"]
         assert project_local_mount.kernel_path == PurePosixPath("/home/work/.local")
         assert project_local_mount.vfsubpath == PurePosixPath(resolving.owner_id.hex)
+
+    @pytest.mark.parametrize(
+        "case",
+        [
+            _SessionMountsCase(
+                name="auto-mounted",
+                folders=[
+                    _Folder(
+                        ".local",
+                        _Project.PERSONAL,
+                        VFolderOwnershipType.GROUP,
+                        owned_by_the_user=True,
+                    )
+                ],
+                auto_mounts=[
+                    _AutoMount(".local", VFolderAutoMountScopeType.USER, "/home/work/.local")
+                ],
+                expected_mounts=[_ResolvedMount(".local", "/home/work/.local")],
+                session_project=_Project.PERSONAL,
+            ),
+            _SessionMountsCase(
+                name="requested",
+                folders=[
+                    _Folder(
+                        ".local",
+                        _Project.PERSONAL,
+                        VFolderOwnershipType.GROUP,
+                        owned_by_the_user=True,
+                    )
+                ],
+                requested_mounts=[_RequestedMount(".local", "/home/work/.local")],
+                expected_mounts=[_ResolvedMount(".local", "/home/work/.local")],
+                session_project=_Project.PERSONAL,
+            ),
+            _SessionMountsCase(
+                name="neither",
+                folders=[
+                    _Folder(
+                        ".local",
+                        _Project.PERSONAL,
+                        VFolderOwnershipType.GROUP,
+                        owned_by_the_user=True,
+                    )
+                ],
+                session_project=_Project.PERSONAL,
+            ),
+        ],
+        ids=lambda case: case.name,
+    )
+    async def test_mounts_a_local_folder_with_an_owner_whole(
+        self, resolving_session_mounts: _ResolvingSessionMounts, case: _SessionMountsCase
+    ) -> None:
+        mounts_by_role = await resolving_session_mounts.repository._resolve_vfolder_mounts_by_role(
+            resolving_session_mounts.draft, None
+        )
+
+        assert [(str(mount.kernel_path), mount.vfsubpath) for mount in mounts_by_role["main"]] == [
+            (expected.kernel_path, PurePosixPath(".")) for expected in case.expected_mounts
+        ]
 
     @pytest.mark.parametrize(
         "case",
