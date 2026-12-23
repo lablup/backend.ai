@@ -3550,7 +3550,7 @@ paths:
             'application/problem+json':
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: 'The termination of the deployment is requested, a general deployment is given a revision with a model, or a deployment a model deployment owns is given one without. A revision of an owned deployment with ports, health_check or metrics_endpoint answers 400.'
+          description: 'The termination of the deployment is requested, a general deployment is given a revision with a model (one that is not migrated and already has a revision with a model is the exception), or a deployment a model deployment owns is given one without. A revision of an owned deployment with ports, health_check or metrics_endpoint answers 400.'
       summary: Add a revision to a deployment.
       tags:
       - deployments

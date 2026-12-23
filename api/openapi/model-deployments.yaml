@@ -39,7 +39,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The project or the resource group does not take new deployments.
-      summary: 'Create a model deployment and the deployment of the same UUID, with the first model revision and deployment revision, in one transaction. The model definition file of the model folder is not read yet.'
+      summary: 'Create a model deployment and the deployment of the same UUID, with the first model revision and deployment revision, in one transaction. The model definition file of the model folder is read with the Storage Proxy: 400 for a file that cannot be used, 503 when it cannot be read now.'
       tags:
       - model-deployments
   /v2/model-deployments/partial-bulk-terminate:
@@ -190,7 +190,7 @@ paths:
               $ref: '#/components/schemas/ActivateModelRevisionInput'
         required: true
       responses:
-        '200':
+        '202':
           content:
             'application/json':
               schema:
@@ -426,7 +426,7 @@ components:
           type: string
         model_definition:
           $ref: '#/components/schemas/JSON'
-          description: 'The model definition override. The model definition file of the model folder is not read yet, so the merged definition has to give a port without it.'
+          description: 'The model definition override. It goes over the model definition file of the model folder, and the merged definition has to give a port.'
         model_mount_config:
           $ref: '#/components/schemas/ModelMountConfigInput'
           description: 'The model folder and where it is mounted. The `model_path` of the model definition replaces `mount_destination`.'
@@ -566,7 +566,7 @@ components:
           type: string
         model_definition:
           $ref: '#/components/schemas/JSON'
-          description: 'The model definition override. The model definition file of the model folder is not read yet, so the merged definition has to give a port without it.'
+          description: 'The model definition override. It goes over the model definition file of the model folder, and the merged definition has to give a port.'
         model_mount_config:
           $ref: '#/components/schemas/ModelMountConfigInput'
           description: 'The model folder and where it is mounted. The `model_path` of the model definition replaces `mount_destination`.'

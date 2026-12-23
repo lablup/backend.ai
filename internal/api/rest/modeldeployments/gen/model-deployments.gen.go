@@ -581,7 +581,7 @@ type TerminateModelDeploymentJSONRequestBody = TerminateModelDeploymentInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// CreateModelDeployment Create a model deployment and the deployment of the same UUID, with the first model revision and deployment revision, in one transaction. The model definition file of the model folder is not read yet.
+	// CreateModelDeployment Create a model deployment and the deployment of the same UUID, with the first model revision and deployment revision, in one transaction. The model definition file of the model folder is read with the Storage Proxy: 400 for a file that cannot be used, 503 when it cannot be read now.
 	// (POST /v2/model-deployments)
 	CreateModelDeployment(w http.ResponseWriter, r *http.Request)
 	// PartialBulkTerminateModelDeployment Request the termination of several model deployments. Each item is answered for separately.
@@ -1268,16 +1268,16 @@ type ActivateModelRevisionResponseObject interface {
 	VisitActivateModelRevisionResponse(w http.ResponseWriter) error
 }
 
-type ActivateModelRevision200JSONResponse ModelDeployment
+type ActivateModelRevision202JSONResponse ModelDeployment
 
-func (response ActivateModelRevision200JSONResponse) VisitActivateModelRevisionResponse(w http.ResponseWriter) error {
+func (response ActivateModelRevision202JSONResponse) VisitActivateModelRevisionResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
+	w.WriteHeader(202)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1585,7 +1585,7 @@ func (response TerminateModelDeployment404ApplicationProblemPlusJSONResponse) Vi
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
-	// CreateModelDeployment Create a model deployment and the deployment of the same UUID, with the first model revision and deployment revision, in one transaction. The model definition file of the model folder is not read yet.
+	// CreateModelDeployment Create a model deployment and the deployment of the same UUID, with the first model revision and deployment revision, in one transaction. The model definition file of the model folder is read with the Storage Proxy: 400 for a file that cannot be used, 503 when it cannot be read now.
 	// (POST /v2/model-deployments)
 	CreateModelDeployment(ctx context.Context, request CreateModelDeploymentRequestObject) (CreateModelDeploymentResponseObject, error)
 	// PartialBulkTerminateModelDeployment Request the termination of several model deployments. Each item is answered for separately.

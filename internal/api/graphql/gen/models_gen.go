@@ -128,7 +128,7 @@ type AddModelRevisionInput struct {
 	PresetValues []*RuntimeVariantPresetValueInput `json:"presetValues,omitempty" validate:"omitnil,dive"`
 	// The model folder and where it is mounted. The `model_path` of the model definition replaces `mountDestination`.
 	ModelMountConfig *ModelMountConfigInput `json:"modelMountConfig" validate:"required"`
-	// The model definition override. The model definition file of the model folder is not read yet, so the merged definition has to give a port without it.
+	// The model definition override. It goes over the model definition file of the model folder, and the merged definition has to give a port.
 	ModelDefinition any `json:"modelDefinition,omitempty"`
 	// The extra folders to mount.
 	Mounts []*DeploymentRevisionMountInput `json:"mounts,omitempty" validate:"omitnil,dive"`
@@ -7443,7 +7443,7 @@ type InitialModelRevisionInput struct {
 	PresetValues []*RuntimeVariantPresetValueInput `json:"presetValues,omitempty" validate:"omitnil,dive"`
 	// The model folder and where it is mounted. The `model_path` of the model definition replaces `mountDestination`.
 	ModelMountConfig *ModelMountConfigInput `json:"modelMountConfig" validate:"required"`
-	// The model definition override. The model definition file of the model folder is not read yet, so the merged definition has to give a port without it.
+	// The model definition override. It goes over the model definition file of the model folder, and the merged definition has to give a port.
 	ModelDefinition any `json:"modelDefinition,omitempty"`
 	// The extra folders to mount.
 	Mounts []*DeploymentRevisionMountInput `json:"mounts,omitempty" validate:"omitnil,dive"`

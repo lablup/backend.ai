@@ -185,7 +185,7 @@ input InitialModelRevisionInput {
   """
   modelMountConfig: ModelMountConfigInput! @goTag(key: "validate", value: "required")
   """
-  The model definition override. The model definition file of the model folder is not read yet, so the merged definition has to give a port without it.
+  The model definition override. It goes over the model definition file of the model folder, and the merged definition has to give a port.
   """
   modelDefinition: JSON = null
   """
@@ -293,7 +293,7 @@ input AddModelRevisionInput {
   """
   modelMountConfig: ModelMountConfigInput! @goTag(key: "validate", value: "required")
   """
-  The model definition override. The model definition file of the model folder is not read yet, so the merged definition has to give a port without it.
+  The model definition override. It goes over the model definition file of the model folder, and the merged definition has to give a port.
   """
   modelDefinition: JSON = null
   """
