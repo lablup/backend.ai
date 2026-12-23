@@ -309,7 +309,7 @@ func (e *env) sameAsRows(t *testing.T, spec deployment.DeploymentGroupSpec, id u
 	for _, a := range d.AgentIDs {
 		agents = append(agents, columns{"agent_id": a})
 	}
-	same(t, "agents", agents, e.wholeRows(t, rowsOf{table: "deployment_agents", owner: "deployment_id", id: id}))
+	same(t, "agents", agents, e.wholeRows(t, rowsOf{table: "agent_deployment_relations", owner: "deployment_id", id: id}))
 
 	r := spec.Revision
 	want := revisionColumns(r)
@@ -705,6 +705,8 @@ func TestADependencyOnADeployedComponentTakesThePortsOfItsActiveRevisions(t *tes
 	dep := e.insert(t, fixture{name: "db"})
 	revision := e.revision(t, dep, 1)
 	e.exec(t, `UPDATE deployments SET target_revision_id = $2 WHERE id = $1`, dep.UUID(), revision)
+	// The helper writes a model revision.
+	e.exec(t, `UPDATE deployment_revisions SET runtime_variant_id = NULL WHERE id = $1`, revision)
 	e.deployComponent(t, group.ID, "db", dep)
 	add := func(name string) error {
 		in := deployment.AddDeploymentGroupComponentInput{GroupID: group.ID, Component: e.plainComponent(t, name, nil, "db")}
