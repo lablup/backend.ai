@@ -61,7 +61,8 @@ type Status struct {
 // Storage Proxy holds will not produce one (it failed in a way a new attempt can fix, or its request
 // is gone) and the operation is to be requested again, or Err when the answer for the operation
 // cannot be used (the Storage Proxy did not answer, or the state it returned does not verify). An
-// Err concerns only its operation.
+// Err concerns only its operation. With Resend, Status is the failed state that caused it, and is
+// zero when there is none (the request is gone or was never answered).
 type Listing struct {
 	ID     string
 	Status Status

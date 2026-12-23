@@ -112,6 +112,7 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	fs.DurationVar(&o.HistoryImport.Period, "history-import-period", 0, "how far back the old scheduling histories are copied (default 4320h)")
 	fs.DurationVar(&o.FairShareObserve.Interval, "fair-share-observe-interval", 0, "time between two passes of the fair share observation of the usage of the kernels (default 1m)")
 	fs.DurationVar(&o.FairShareCalculate.Interval, "fair-share-calculate-interval", 0, "time between two rounds of the fair share calculation (default 5m)")
+	fs.DurationVar(&o.VolumeUsage.Interval, "volume-usage-interval", 0, "time between two computations of the usage of a volume of a Storage Proxy (default 5m)")
 	fs.StringVar(&o.MetricStoreURL, "metric-store-url", getenv("BACKEND_AI_METRIC_STORE_URL"), "Prometheus query API address the default metric data source is created with when there is none (env BACKEND_AI_METRIC_STORE_URL)")
 	envOn, err := boolEnv(getenv, "BACKEND_AI_ENVIRONMENTS")
 	if err != nil {

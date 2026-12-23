@@ -8,6 +8,7 @@ package gen
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -429,6 +430,11 @@ type RefreshUsageRequestOperation string
 // RequesterUID The uid that owns the created directory. It is not zero.
 type RequesterUID = int64
 
+// ReadUsageParams defines parameters for ReadUsage.
+type ReadUsageParams struct {
+	Volume string `form:"volume" json:"volume"`
+}
+
 // CreateFolderJSONRequestBody defines body for CreateFolder for application/json ContentType.
 type CreateFolderJSONRequestBody = CreateFolderRequest
 
@@ -470,6 +476,9 @@ type ServerInterface interface {
 	// ListOperations Read the state of operations.
 	// (POST /v1/operations/search)
 	ListOperations(w http.ResponseWriter, r *http.Request)
+	// ReadUsage Read the usage of the quota scopes of a volume.
+	// (GET /v1/usage)
+	ReadUsage(w http.ResponseWriter, r *http.Request, params ReadUsageParams)
 	// RefreshUsage Request the computation of the usage of a volume.
 	// (POST /v1/usage/refresh)
 	RefreshUsage(w http.ResponseWriter, r *http.Request)
@@ -562,6 +571,39 @@ func (siw *ServerInterfaceWrapper) ListOperations(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListOperations(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReadUsage operation middleware
+func (siw *ServerInterfaceWrapper) ReadUsage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ReadUsageParams
+
+	// ------------- Required query parameter "volume" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "volume", r.URL.Query(), &params.Volume, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "volume"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "volume", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReadUsage(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -725,6 +767,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/folders/read-file", wrapper.ReadFolderFile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/heartbeat", wrapper.GetHeartbeat)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/operations/search", wrapper.ListOperations)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/usage", wrapper.ReadUsage)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/usage/refresh", wrapper.RefreshUsage)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/user-directories", wrapper.CreateUserDirectory)
 
@@ -1204,6 +1247,90 @@ func (response ListOperations403ApplicationProblemPlusJSONResponse) VisitListOpe
 	return err
 }
 
+type ReadUsageRequestObject struct {
+	Params ReadUsageParams
+}
+
+type ReadUsageResponseObject interface {
+	VisitReadUsageResponse(w http.ResponseWriter) error
+}
+
+type ReadUsage200ApplicationoctetStreamResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response ReadUsage200ApplicationoctetStreamResponse) VisitReadUsageResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/octet-stream")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ReadUsage400ApplicationProblemPlusJSONResponse Problem
+
+func (response ReadUsage400ApplicationProblemPlusJSONResponse) VisitReadUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReadUsage401ApplicationProblemPlusJSONResponse Problem
+
+func (response ReadUsage401ApplicationProblemPlusJSONResponse) VisitReadUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReadUsage403ApplicationProblemPlusJSONResponse Problem
+
+func (response ReadUsage403ApplicationProblemPlusJSONResponse) VisitReadUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReadUsage404ApplicationProblemPlusJSONResponse Problem
+
+func (response ReadUsage404ApplicationProblemPlusJSONResponse) VisitReadUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RefreshUsageRequestObject struct {
 	Body *RefreshUsageJSONRequestBody
 }
@@ -1408,6 +1535,9 @@ type StrictServerInterface interface {
 	// ListOperations Read the state of operations.
 	// (POST /v1/operations/search)
 	ListOperations(ctx context.Context, request ListOperationsRequestObject) (ListOperationsResponseObject, error)
+	// ReadUsage Read the usage of the quota scopes of a volume.
+	// (GET /v1/usage)
+	ReadUsage(ctx context.Context, request ReadUsageRequestObject) (ReadUsageResponseObject, error)
 	// RefreshUsage Request the computation of the usage of a volume.
 	// (POST /v1/usage/refresh)
 	RefreshUsage(ctx context.Context, request RefreshUsageRequestObject) (RefreshUsageResponseObject, error)
@@ -1630,6 +1760,32 @@ func (sh *strictHandler) ListOperations(w http.ResponseWriter, r *http.Request) 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListOperationsResponseObject); ok {
 		if err := validResponse.VisitListOperationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReadUsage operation middleware
+func (sh *strictHandler) ReadUsage(w http.ResponseWriter, r *http.Request, params ReadUsageParams) {
+	var request ReadUsageRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReadUsage(ctx, request.(ReadUsageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReadUsage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReadUsageResponseObject); ok {
+		if err := validResponse.VisitReadUsageResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

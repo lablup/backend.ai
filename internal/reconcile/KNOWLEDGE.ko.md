@@ -57,6 +57,7 @@ worker 의 Reconciler 는 lease 와 알림에 따라 실행되고, entity 마다
 | 다른 종류 깨우기 | 다른 entity 종류의 Machine 을 실행하게 하는 쓰기는 먼저 커밋하고, 그 후 `wakeup.Notifier.Notify(type)` 가 별도 트랜잭션으로 NOTIFY 를 보낸다. Machine 의 store 가 생성자에서 `*wakeup.Notifier` 를 받고, store 동작이 커밋 후 호출한다. `worker/app` 의 `New` 가 primary pool 로 Notifier 를 만들어 `machineDeps.wake` 로 slot(`worker/app/machine_<entity>.go`)의 `register` 에 전달하고, `wakeupSender` 가 worker group 에서 실행한다. Step 과 Machine 은 알지 못한다. worker 는 이미 그 channel 을 듣고 있어 그 종류의 scan 이 깨어난다. 같은 종류는 `Done`(Step)과 `Applied`(Action)로 깨운다 |
 | 요청이 없는 entity 의 Machine | 요청이 없는 entity(replica group, replica)의 Machine 은 `Desired` 가 비어 있고 Step 은 `lifecycle.NoRequest` 를 사용한다. 부모의 force 가 자식을 부모의 트랜잭션에서 끝내므로 이 Machine 에는 force Step 이 없다 |
 | routine | `Worker.RegisterRoutine(name, job)` 은 Machine 이 없는 일(주기 작업 등)을 lease `name` 으로 등록한다. lease 를 가진 서버 하나에서만 실행하고, 획득, 갱신, 놓기, 다시 시작은 Machine 과 같다. `name` 은 다른 routine 의 이름이나 Machine 의 entity 종류와 다르다. `Worker.Routines()` 는 그 이름들을 돌려주며, `Types()` 는 entity 종류를 돌려준다 |
+| type routine | `Worker.RegisterTypeRoutine(t, job)` 은 Machine 이 있는 entity 종류의 lease 아래에서 실행할 일을 추가한다(vfolder 의 사용량 계산). lease 를 얻으면 Machine 과 함께 시작하고 lease 를 잃으면 함께 끝난다. `Register` 다음, `Run` 전에 호출한다 |
 | leased set | `Worker.RegisterLeasedSet(LeasedSet)` 은 Worker 를 구성할 때 lease 이름을 알 수 없는 일(실행 환경마다 lease 하나)을 등록한다. `Interval` 마다 `Names` 를 호출해 이름마다 routine 처럼 lease 를 잡고, lease 를 가진 동안 얻은 lease 로 `Job` 이 만든 job 을 실행한다. job 은 `term` 을 알아 쓰기 조건에 사용한다. `Names` 에서 빠진 이름은 멈추고 lease 를 놓는다 |
 | 소유자 purge | `lifecycle.OwnedTransitions()` 는 소유자가 있는 entity 의 `Transitions()` 와 `begin_purge`(`ready`, `purged` → `purging`)다. `From` 이 달라 `deleted` 에서의 전이와 phase 가 같다. API 는 `deleted` 인 entity 의 purge 요청만 받으므로 `ready` 이고 `purged` 인 row 는 소유자가 purge 되는 하위다. entity 의 store 가 같은 update 에서 `deleted_at` 을 쓴다. 다른 state 의 하위(`failed` 인 vfolder)가 있는 entity 는 그 state 의 전이를 추가한다 |
 
@@ -130,4 +131,4 @@ Machine 에서 쓰는 방법:
 - 외부 작업을 요청하는 상태: `Actions()` 가 반환하는 `Action`. 동작 안에서 `runtimeobject.Writer.Register` 를 쓴다.
 - 소유자가 있는 entity: `lifecycle.OwnedTransitions()`.
 - soft delete 가 없고 `ready` row 에서 바로 purge 요청을 받는 entity (registry 서버, namespace): `lifecycle.ReadyPurgeTransitions()` (`begin_purge`: `ready`, `purged` → `purging`, `purge`: row 삭제). `deleted` 에서의 전이가 없다. `OwnedTransitions()` 는 `deleted` 에서의 `begin_purge` 를 포함하므로 쓰지 않는다.
-- Machine 이 없는 일: `Worker.RegisterRoutine`.
+- Machine 이 없는 일: `Worker.RegisterRoutine`. entity 종류의 lease 아래의 일: `Worker.RegisterTypeRoutine`.

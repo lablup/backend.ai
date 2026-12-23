@@ -16,6 +16,8 @@
 //     that expired between its verification and its claim is not run, and its state is replaced by
 //     `failed` with the code expired (storageproxy.CodeExpired), which the next attempt follows.
 //   - Init takes an exclusive lock on `.bai/worker.lock` of the volume, so one worker serves a volume.
+//     It then replaces every `running` state with `failed` and the code interrupted: it is of a
+//     worker that was killed, and without this it would stay `running` until the retention ends.
 //   - A request that is not run is reported or logged by how far it got. A request that is not valid
 //     JSON of the contract, or whose name is not its operation id and attempt, is logged once and
 //     left. A request with a key version the worker does not hold, a wrong HMAC, an expiry later than

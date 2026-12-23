@@ -37,6 +37,7 @@ import (
 	"github.com/lablup/backend.ai/internal/worker/routines/agentimagepurge"
 	"github.com/lablup/backend.ai/internal/worker/routines/agentlost"
 	"github.com/lablup/backend.ai/internal/worker/storageproxyclient"
+	volumeusagejob "github.com/lablup/backend.ai/internal/worker/volumeusage"
 )
 
 const (
@@ -110,6 +111,10 @@ type Options struct {
 	// ModelMigration tunes the migration of the model deployments (period, batch); a zero field
 	// takes the default of modelmigrationjob.
 	ModelMigration modelmigrationjob.Options
+	// VolumeUsage tunes the computation of the usage of the volumes of the Storage Proxies (the time
+	// between two requests of a volume and between two asks about one); a zero field takes the
+	// default of volumeusagejob.
+	VolumeUsage volumeusagejob.Options
 	// Notification tunes the notification sender; a zero field takes the default of notificationjob.
 	Notification notificationjob.Options
 	// IdentityRecheck tunes the recheck of the external identities (the time between two passes, the
@@ -164,6 +169,7 @@ type Completed struct {
 	retention       retentionjob.Options
 	revisionPorts   revisionportsjob.Options
 	modelMigration  modelmigrationjob.Options
+	volumeUsage     volumeusagejob.Options
 	notification    notificationjob.Options
 	identityRecheck identityrecheckjob.Options
 	fairShare       fairShareOptions
@@ -242,6 +248,10 @@ func (o Options) Complete() (Completed, error) {
 	if err != nil {
 		return Completed{}, err
 	}
+	volumeUsage, err := o.VolumeUsage.Complete()
+	if err != nil {
+		return Completed{}, fmt.Errorf("-volume-usage-interval: %w", err)
+	}
 	notification, err := o.Notification.Complete()
 	if err != nil {
 		return Completed{}, err
@@ -287,6 +297,7 @@ func (o Options) Complete() (Completed, error) {
 		retention:       retention,
 		revisionPorts:   revisionPorts,
 		modelMigration:  modelMigration,
+		volumeUsage:     volumeUsage,
 		notification:    notification,
 		identityRecheck: identityRecheck,
 		fairShare:       fairShareOptions{observe: fairShareObserve, calculate: fairShareCalculate},
@@ -403,8 +414,9 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 	}
 	// A nil client must stay a nil interface.
 	var modelFiles revisionportsjob.Files
+	var usageProxy volumeusagejob.Proxy
 	if proxies != nil {
-		deps.storageProxy, modelFiles = proxies, proxies
+		deps.storageProxy, modelFiles, usageProxy = proxies, proxies, proxies
 	}
 	runtimes := []routine.Routine{sources}
 	var envRegistry *environment.Registry
@@ -427,7 +439,7 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 	if err := registerAgentImagePurge(rec, pool, c.agentRuntime, c.agentImagePurge); err != nil {
 		return nil, err
 	}
-	if err := registerJobs(rec, jobDeps{pool: pool, secrets: c.secrets, retention: c.retention, revisionPorts: c.revisionPorts, modelMigration: c.modelMigration, modelFiles: modelFiles, notification: c.notification, identityRecheck: c.identityRecheck, fairShare: c.fairShare}); err != nil {
+	if err := registerJobs(rec, jobDeps{pool: pool, secrets: c.secrets, retention: c.retention, revisionPorts: c.revisionPorts, modelMigration: c.modelMigration, modelFiles: modelFiles, volumeUsage: c.volumeUsage, usageProxy: usageProxy, notification: c.notification, identityRecheck: c.identityRecheck, fairShare: c.fairShare}); err != nil {
 		return nil, err
 	}
 	imports, err := newHistoryImport(pool, c.historyImport)

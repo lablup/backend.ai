@@ -3,7 +3,6 @@ package volume_test
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -178,18 +177,12 @@ func TestUsageCountsAVFolderThatIsTooDeepUpToTheLimit(t *testing.T) {
 	write(t, filepath.Join(root, rel(2), "a", "b", "c", "d", "file"), "xxxxxxxx")
 	write(t, filepath.Join(root, rel(2), "top"), "12345")
 	write(t, filepath.Join(root, rel(3), "small"), "xyz")
+	var u storageproxy.Usage
 	for range 2 {
-		if err := v.RefreshUsage(context.Background()); err != nil {
+		var err error
+		if u, err = v.RefreshUsage(context.Background()); err != nil {
 			t.Fatalf("RefreshUsage() = %v, want the deep vfolder counted up to the limit", err)
 		}
-	}
-	data, err := os.ReadFile(filepath.Join(root, ".bai", "usage", "usage.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var u volume.Usage
-	if err := json.Unmarshal(data, &u); err != nil {
-		t.Fatal(err)
 	}
 	// The small vfolder is 3 bytes. The deep one adds what was counted before the walk reached the
 	// limit: at most the 5 bytes of its top file, never the 8 bytes below the limit.
@@ -264,7 +257,7 @@ func TestVFolderWithinTheDepthLimitIsServed(t *testing.T) {
 	if err := clone(v, 2, 3, 1); err != nil {
 		t.Fatal(err)
 	}
-	if err := v.RefreshUsage(context.Background()); err != nil {
+	if _, err := v.RefreshUsage(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if err := v.PurgeFolder(context.Background(), volume.Purge{VFolder: vf(3), Path: rel(3)}); err != nil {
