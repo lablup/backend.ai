@@ -420,7 +420,7 @@ func (s *Store) fillModelValues(ctx context.Context, tx pgx.Tx, items []deployme
 // are removed, the target revision and the revisions in use kept. file is what the read of
 // RevisionFileRequest gave.
 func (s *Store) AddRevision(ctx context.Context, in deployment.AddRevisionInput, file deployment.ModelFile) (deployment.Revision, error) {
-	if err := in.Revision.Validate(errcode.Update); err != nil {
+	if err := in.Validate(); err != nil {
 		return deployment.Revision{}, err
 	}
 	res, err := pipeline.Write(ctx, s.std.Pipeline, addRevisionWrite{s: s, in: in, file: file})

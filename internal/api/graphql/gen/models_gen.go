@@ -5726,7 +5726,7 @@ type DeploymentRevision struct {
 	Environ any `json:"environ"`
 	// The values of the runtime variant presets.
 	PresetValues []*DeploymentRevisionPresetValue `json:"presetValues"`
-	// The model folder. `null` for a revision that names no model. `mountDestination` is the requested one: the `model_path` of the model definition replaces it, and `mounts` holds the folder where it is mounted.
+	// The model folder. `null` for a revision that names no model. In a revision written from a model revision, `mountDestination` is the requested one: the `model_path` of the model definition replaces it, and `mounts` holds the folder where it is mounted. A revision written before its deployment was moved to a model deployment, and one of a deployment not moved yet, mounts the folder at `mountDestination`, and its `mounts` does not hold it.
 	ModelMountConfig *ModelMountConfig `json:"modelMountConfig,omitempty"`
 	// The model definition. A revision of a deployment a model deployment owns answers the definitions of the revision preset and of the request merged, from its creation on. A revision of a deployment not migrated yet answers the value it holds. `null` without one.
 	ModelDefinition any `json:"modelDefinition,omitempty"`

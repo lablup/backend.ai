@@ -69,7 +69,7 @@ func (w *Writer) AddModelRevision(ctx context.Context, in deployment.AddModelRev
 
 // AddRevision adds a revision to a deployment. A revision with no model reads no file.
 func (w *Writer) AddRevision(ctx context.Context, in deployment.AddRevisionInput) (deployment.Revision, error) {
-	if err := in.Revision.Validate(errcode.Update); err != nil {
+	if err := in.Validate(); err != nil {
 		return deployment.Revision{}, err
 	}
 	var file deployment.ModelFile

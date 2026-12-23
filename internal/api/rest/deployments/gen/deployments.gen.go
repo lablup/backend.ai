@@ -1373,7 +1373,7 @@ type DeploymentRevision struct {
 	// Deprecated: Use the ModelRevision of the model deployment.
 	ModelDefinition *JSON `json:"model_definition"`
 
-	// ModelMountConfig The model folder. `null` for a revision that names no model. `mount_destination` is the requested one: the `model_path` of the model definition replaces it, and `mounts` holds the folder where it is mounted.
+	// ModelMountConfig The model folder. `null` for a revision that names no model. In a revision written from a model revision, `mount_destination` is the requested one: the `model_path` of the model definition replaces it, and `mounts` holds the folder where it is mounted. A revision written before its deployment was moved to a model deployment, and one of a deployment not moved yet, mounts the folder at `mount_destination`, and its `mounts` does not hold it.
 	// Deprecated: Use the ModelRevision of the model deployment.
 	ModelMountConfig *ModelMountConfig `json:"model_mount_config"`
 
