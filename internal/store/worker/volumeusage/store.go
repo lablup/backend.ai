@@ -85,8 +85,11 @@ func (s *Store) end(ctx context.Context, tx pgx.Tx, p sqlgen.EndUsageOperationPa
 	return s.objects.Delete(ctx, tx, objectKey(p.OperationID))
 }
 
-// Save stores the usages computed by operationID and ends it.
-func (s *Store) Save(ctx context.Context, target storagevolume.UsageTarget, usages storagevolume.ScopeUsages) error {
+// Save stores the usages computed by the computation of target and ends it. It reports false, and
+// stores no usage, when the computation is not the recorded one or the usages are not newer than
+// the stored ones.
+func (s *Store) Save(ctx context.Context, target storagevolume.UsageTarget, usages storagevolume.ScopeUsages) (bool, error) {
+	written := false
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		stored, err := s.q.LockUsageOperation(ctx, tx, sqlgen.LockUsageOperationParams{ID: target.ID, OperationID: target.OperationID})
 		if err != nil || len(stored) == 0 {
@@ -96,13 +99,14 @@ func (s *Store) Save(ctx context.Context, target storagevolume.UsageTarget, usag
 			if err := s.write(ctx, tx, target.ID, usages); err != nil {
 				return err
 			}
+			written = true
 		}
 		return s.end(ctx, tx, sqlgen.EndUsageOperationParams{ID: target.ID, OperationID: target.OperationID})
 	})
 	if err != nil {
-		return fmt.Errorf("store the usages of the volume %s: %w", target.Name, err)
+		return false, fmt.Errorf("store the usages of the volume %s: %w", target.Name, err)
 	}
-	return nil
+	return written, nil
 }
 
 func (s *Store) write(ctx context.Context, tx pgx.Tx, volume entity.StorageVolumeID, usages storagevolume.ScopeUsages) error {

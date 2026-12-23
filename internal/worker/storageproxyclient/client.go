@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -303,6 +304,9 @@ type target struct {
 	mu  sync.Mutex
 	set keySet
 	at  time.Time
+
+	// unanswered is set while the last call to the Storage Proxy got no answer.
+	unanswered atomic.Bool
 }
 
 // cached returns the keys read last and when they were read.
@@ -358,6 +362,16 @@ func New(configs []Config, keys KeySource, opts Options) (*Client, error) {
 		}
 	}
 	return c, nil
+}
+
+// LastAnswer returns the name of the Storage Proxy that serves the volume, and false when the last
+// call to it got no answer. A volume no Storage Proxy serves has no name and is answered.
+func (c *Client) LastAnswer(volume string) (string, bool) {
+	t, ok := c.byVolume[volume]
+	if !ok {
+		return "", true
+	}
+	return t.cfg.Name, !t.unanswered.Load()
 }
 
 // Serves reports whether a Storage Proxy serves the volume.
@@ -755,7 +769,11 @@ func (c *Client) listChunk(ctx context.Context, t *target, set keySet, queries [
 			if now.Before(cur.NextAt) {
 				continue
 			}
-			out = append(out, vfolder.Listing{ID: q.ID, Resend: true})
+			l := vfolder.Listing{ID: q.ID, Resend: true}
+			if r.v != nil && r.v.status.State == vfolder.ObservedFailed {
+				l.Status = r.v.status
+			}
+			out = append(out, l)
 		case o.report:
 			out = append(out, vfolder.Listing{ID: q.ID, Status: o.status})
 		}
@@ -1062,6 +1080,7 @@ func (c *Client) call(ctx context.Context, t *target, path string, body []byte) 
 func (c *Client) send(t *target, req *http.Request) (response, error) {
 	req.Header.Set("Authorization", "Bearer "+t.cfg.Token)
 	resp, err := c.opts.HTTPClient.Do(req)
+	t.unanswered.Store(err != nil)
 	if err != nil {
 		// os.IsTimeout does not unwrap, so it is asked of the error as it comes.
 		return response{timedOut: os.IsTimeout(err)}, fmt.Errorf("the Storage Proxy %s did not answer: %w", t.cfg.Name, err)
@@ -1069,6 +1088,7 @@ func (c *Client) send(t *target, req *http.Request) (response, error) {
 	defer func() { _ = resp.Body.Close() }()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, c.opts.MaxResponseBytes+1))
 	if err != nil {
+		t.unanswered.Store(true)
 		return response{timedOut: os.IsTimeout(err)}, fmt.Errorf("read the answer of the Storage Proxy %s: %w", t.cfg.Name, err)
 	}
 	if int64(len(data)) > c.opts.MaxResponseBytes {

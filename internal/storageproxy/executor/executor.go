@@ -134,8 +134,10 @@ func New(o Options) (*Executor, error) {
 }
 
 // Init creates the management directory of the volume and takes the lock that keeps another worker
-// off the volume. It fails when another worker holds the lock. Close releases it.
-func (e *Executor) Init() error {
+// off the volume. It fails when another worker holds the lock. Close releases it. With the lock
+// held, a state that is still `running` is of a worker that was killed, and Init replaces it with
+// the failed state `interrupted`.
+func (e *Executor) Init() (err error) {
 	if err := volume.InitManagement(e.vol.Root, e.apiGID); err != nil {
 		return err
 	}
@@ -144,6 +146,55 @@ func (e *Executor) Init() error {
 		return err
 	}
 	e.lock = lock
+	ready := false
+	defer func() {
+		if !ready {
+			err = errors.Join(err, e.Close())
+		}
+	}()
+	if err := e.interruptAbandoned(); err != nil {
+		return err
+	}
+	ready = true
+	return nil
+}
+
+// interruptAbandoned replaces every `running` state of the volume with the failed state
+// `interrupted`. The lock of the volume is held and no request has been claimed yet, so no
+// `running` state is of a run in progress.
+func (e *Executor) interruptAbandoned() error {
+	state, err := volume.OpenDir(e.vol.Root, volume.StateDir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = state.Close() }()
+	entries, err := listEntries(state)
+	if err != nil {
+		return err
+	}
+	for _, en := range entries {
+		id, err := storageproxy.ParseFileName(en.Name())
+		if err != nil {
+			continue
+		}
+		file, err := volume.ReadFile(state, en.Name(), e.maxSize)
+		if err != nil {
+			e.log.Warn("storage proxy worker: state file not read", "state", en.Name(), "error", err)
+			continue
+		}
+		held, err := e.verifier.ParseState(file.Data)
+		if err != nil {
+			e.log.Warn("storage proxy worker: state file ignored", "state", en.Name(), "error", err)
+			continue
+		}
+		if held.State != storageproxy.StateRunning {
+			continue
+		}
+		e.log.Info("storage proxy worker: a request left running is interrupted", "request", en.Name())
+		if err := e.replaceFailed(state, id, storageproxy.CodeInterrupted, "the Storage Proxy worker stopped before the operation finished"); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
