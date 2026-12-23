@@ -47,6 +47,16 @@ func (s *Store) refuseOwned(ctx context.Context, tx pgx.Tx, target entity.Runtim
 	return nil
 }
 
+// lockDeployment keeps a deployment target from being migrated while an offer of it is written,
+// so the ownership read after it holds until the commit. Other targets take no lock.
+func (s *Store) lockDeployment(ctx context.Context, tx pgx.Tx, target entity.RuntimeID) error {
+	if target.Type != (entity.DeploymentKind{}).Type() {
+		return nil
+	}
+	_, err := s.q.LockSharedDeployment(ctx, tx, entity.NewID[entity.DeploymentKind](target.UUID))
+	return db.TranslateError(err, entityshare.Type(), errcode.Create)
+}
+
 // capOrFull is the mask the graph edge of a share takes: every operation when the share has no cap.
 func capOrFull(c *rbac.Permission) rbac.Permission {
 	if c == nil {
@@ -109,6 +119,10 @@ func (w createWrite) create(ctx context.Context, tx pgx.Tx) (entityshare.EntityS
 	actor, ok := requestctx.ActingUser(ctx)
 	if !ok {
 		return entityshare.EntityShare{}, errcode.NewEntity(entityshare.Type(), errcode.Create, errcode.Unauthorized).WithMsg("no acting user")
+	}
+	// Before the lock of a share, the order of a migration.
+	if err := s.lockDeployment(ctx, tx, in.Target); err != nil {
+		return entityshare.EntityShare{}, err
 	}
 	if err := s.refuseOwned(ctx, tx, in.Target, errcode.Create); err != nil {
 		return entityshare.EntityShare{}, err

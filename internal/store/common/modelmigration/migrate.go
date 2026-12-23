@@ -41,7 +41,8 @@ func (m *Migrator) Unmigrated(ctx context.Context, conn sqlgen.DBTX, after entit
 	return out, nil
 }
 
-// Migrate migrates the deployment of the model deployment model in the transaction. It reports
+// Migrate migrates the deployment of the model deployment model in the transaction, which is
+// READ COMMITTED. It locks the deployment and then its shares. It reports
 // whether it did: false for a deployment that does not exist, is migrated already or names no
 // model.
 func (m *Migrator) Migrate(ctx context.Context, tx pgx.Tx, model entity.RuntimeID) (bool, error) {
@@ -55,6 +56,11 @@ func (m *Migrator) Migrate(ctx context.Context, tx pgx.Tx, model entity.RuntimeI
 	// Read again after the lock: another transaction may have migrated it while this one waited.
 	if ok, err := m.unmigrated(ctx, tx, model.UUID); err != nil || !ok {
 		return false, err
+	}
+	// The graph is copied below, so no share may change it meanwhile. In READ COMMITTED a
+	// statement after the lock reads what the change before it committed.
+	if _, err := m.q.LockShares(ctx, tx, model.UUID); err != nil {
+		return false, failed(err, model)
 	}
 	if err := m.write(ctx, tx, model); err != nil {
 		return false, err

@@ -14,7 +14,8 @@
 //     override of the revision, or the complete definition a revision of main stores;
 //   - managed_by of the deployment, `model_deployment`;
 //   - every entity share of the deployment, whatever its status, addressed to the model
-//     deployment instead. A share keeps its id and what it gives in the graph moves with it.
+//     deployment instead. A share keeps its id and what it gives in the graph moves with it. The
+//     shares are locked after the deployment and before the graph is read.
 //
 // It reads the database only, not the model definition files. It changes no other column of the
 // deployment, its revisions, replicas, routes, rules or tokens, so the reconciler has nothing to

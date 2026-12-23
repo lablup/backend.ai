@@ -32,6 +32,14 @@ FROM deployments d
 WHERE d.id = @id::uuid
 FOR UPDATE;
 
+-- name: LockShares :many
+-- Taken after the lock of the deployment and before the graph is read: an answer or a withdrawal
+-- of a share that is under way commits first, and a later one reads the moved share.
+SELECT id FROM entity_shares
+WHERE target_entity_type = 'deployment' AND target_entity_id = @id::uuid
+ORDER BY id
+FOR UPDATE;
+
 -- name: InsertModelDeployment :exec
 INSERT INTO model_deployments (id, created_at)
 SELECT d.id, d.created_at FROM deployments d WHERE d.id = @id::uuid;

@@ -9,6 +9,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
 const insertModelDeployment = `-- name: InsertModelDeployment :exec
@@ -158,6 +159,35 @@ func (q *Queries) LockDeployment(ctx context.Context, db DBTX, id uuid.UUID) ([]
 	items := []uuid.UUID{}
 	for rows.Next() {
 		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockShares = `-- name: LockShares :many
+SELECT id FROM entity_shares
+WHERE target_entity_type = 'deployment' AND target_entity_id = $1::uuid
+ORDER BY id
+FOR UPDATE
+`
+
+// Taken after the lock of the deployment and before the graph is read: an answer or a withdrawal
+// of a share that is under way commits first, and a later one reads the moved share.
+func (q *Queries) LockShares(ctx context.Context, db DBTX, id uuid.UUID) ([]entity.EntityShareID, error) {
+	rows, err := db.Query(ctx, lockShares, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.EntityShareID{}
+	for rows.Next() {
+		var id entity.EntityShareID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
