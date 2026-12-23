@@ -44,7 +44,7 @@ func TestPublicSearchNeedsOnlyASignedInUser(t *testing.T) {
 		t.Fatalf("search = %+v, %v", got, err)
 	}
 	_, err = s.PublicSearch(t.Context(), datasource.PublicSearchInput{})
-	if _, ok := errcode.KindOf(err); !ok {
+	if kind, _ := errcode.KindOf(err); kind != errcode.Unauthorized {
 		t.Fatalf("no actor: err = %v", err)
 	}
 }

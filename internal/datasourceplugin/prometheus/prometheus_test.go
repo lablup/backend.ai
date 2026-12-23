@@ -302,3 +302,33 @@ func TestPrometheusLabelValuesSendsTheConditionsAsTheMatch(t *testing.T) {
 		t.Errorf("the message holds the text of the store: %v", err)
 	}
 }
+
+// The query of the address, where a store takes restrictions, stays on a GET and comes first.
+func TestPrometheusLabelValuesKeepsTheQueryOfTheAddress(t *testing.T) {
+	var seen http.Request
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = *r
+		_, _ = w.Write([]byte(`{"status":"success","data":["a"]}`))
+	}))
+	t.Cleanup(srv.Close)
+	at := time.Unix(100, 0)
+	ask := metric.ValuesQuery{
+		Label: "gpu", Start: at, End: at, Limit: 5, Timeout: time.Minute,
+		Conditions: []metric.Condition{{Label: metric.LabelAgent, Operator: metric.Equal, Value: "x"}},
+	}
+	src := configure(t, prometheus.Options{}, srv.URL+"/?extra_label=tenant%3Da&extra_filters%5B%5D=%7Bb%3D%22c%22%7D&timeout=1s")
+	if _, err := src.LabelValues(t.Context(), ask); err != nil {
+		t.Fatal(err)
+	}
+	got := seen.URL.Query()
+	if got.Get("extra_label") != "tenant=a" || got.Get("extra_filters[]") != `{b="c"}` || got.Get("timeout") != "1s" || !slices.Equal(got["match[]"], []string{`{backendai_agent_id="x"}`}) {
+		t.Errorf("query = %v", got)
+	}
+	seen = http.Request{}
+	widened := configure(t, prometheus.Options{}, srv.URL+"/?match%5B%5D=up")
+	_, err := widened.LabelValues(t.Context(), ask)
+	wantKind(t, err, errcode.BadGateway)
+	if seen.URL != nil {
+		t.Errorf("the store was asked: %v", seen.URL)
+	}
+}
