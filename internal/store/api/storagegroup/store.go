@@ -34,6 +34,7 @@ type Store struct {
 	global   entity.RuntimeID
 	q        *sqlgen.Queries
 	spec     *search.Spec
+	filters  search.FilterSpec[storagegroup.Filter]
 	searcher *search.Searcher[storagegroup.StorageGroup]
 	orders   search.OrderMap[storagegroup.OrderField]
 }
@@ -52,12 +53,7 @@ func New(d Deps) (*Store, error) {
 	case d.Positions == nil:
 		return nil, errors.New("storage group store: Positions is required")
 	}
-	spec, err := search.NewSpec(search.SpecOptions{
-		Table:     schema.StorageGroups,
-		Entity:    storagegroup.Type(),
-		ID:        schema.StorageGroupsID,
-		CreatedAt: schema.StorageGroupsCreatedAt,
-	})
+	spec, err := newSpec()
 	if err != nil {
 		return nil, err
 	}
@@ -67,6 +63,7 @@ func New(d Deps) (*Store, error) {
 		global:   d.Gate.GlobalID(),
 		q:        sqlgen.New(),
 		spec:     spec,
+		filters:  newFilters(),
 		searcher: search.New(spec, scanner{}),
 		orders: search.OrderMap[storagegroup.OrderField]{
 			storagegroup.OrderCreatedAt: search.Col(schema.StorageGroupsCreatedAt),
@@ -75,4 +72,14 @@ func New(d Deps) (*Store, error) {
 	}
 	s.rows = storageGroupRows{s: s}
 	return s, nil
+}
+
+// newSpec returns the search Spec of the table.
+func newSpec() (*search.Spec, error) {
+	return search.NewSpec(search.SpecOptions{
+		Table:     schema.StorageGroups,
+		Entity:    storagegroup.Type(),
+		ID:        schema.StorageGroupsID,
+		CreatedAt: schema.StorageGroupsCreatedAt,
+	})
 }

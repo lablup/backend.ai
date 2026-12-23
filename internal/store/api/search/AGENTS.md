@@ -23,6 +23,11 @@
 | `MaxLimit` | The page limit; zero is `DefaultMaxLimit`, 100 |
 | `MaxGroupBy` | The number of group fields of an aggregate |
 
+## FilterSpec
+
+- `FilterSpec[F]` names a column per filter field: `UUIDField`, `StringField`, `TimeField`, `LabelsField` or a hand-written `Field`. `Nested` reads And, Or, Not.
+- A store builds it once in its constructor; `Cond(f)` turns a filter into a `Cond`.
+
 ## Cond
 
 - A column is a `schema.Col[T]` and a value is a `T`, passed as a bind argument: `Eq(schema.DomainsID, id)` takes a `DomainID`, not a `UserID` or a `uuid.UUID`.
@@ -168,4 +173,5 @@
 ## Tests
 
 - Use `dbtest.New` with tables created in the test.
+- Call `searchtest.CheckFilterColumns` under `-short` for the `FilterSpec` of an entity store: every field of the filter needs a case, and an unset filter must give no condition.
 - Call `searchtest.CheckOrderIndexes(t, pool, spec, orderMap)` in the test of an entity store: it fails when the first page of an order by any field, in both directions, has a `Seq Scan` with sequential scans turned off.

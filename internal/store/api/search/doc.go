@@ -11,6 +11,9 @@
 // A relation filter (some, every, none and exists on a to-many, a two-step or a to-one relation)
 // is a Relation registered with its Links and turned into a Cond with Relation.Cond.
 //
+// A FilterSpec declares the column of each field of the filter type of an entity and turns a
+// filter, with its And, Or and Not, into a Cond. searchtest.CheckFilterColumns checks it.
+//
 // A Spec with Key describes a row that is not an entity: a key of one or more columns
 // replaces the id and created_at, and orders every search by it. GlobalCursor and ScopedCursor
 // read a keyset page of (created_at DESC, id DESC) after a Cursor and leave out the rows

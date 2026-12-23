@@ -88,29 +88,9 @@ func LabelFilter(f query.EntityLabelFilter) Cond {
 // uuidFilter turns a UUID filter on a uuid column that is never NULL into a condition. A
 // filter with no operator is invalid.
 func uuidFilter(col schema.Col[uuid.UUID], f query.UUIDFilter) Cond {
-	var cs []Cond
-	if f.Equals != nil {
-		cs = append(cs, Eq(col, *f.Equals))
-	}
-	if f.NotEquals != nil {
-		cs = append(cs, Not(Eq(col, *f.NotEquals)))
-	}
-	if f.In != nil {
-		cs = append(cs, Or(eqAll(col, f.In)...))
-	}
-	if f.NotIn != nil {
-		cs = append(cs, Not(Or(eqAll(col, f.NotIn)...)))
-	}
-	if len(cs) == 0 {
+	c := uuidOps(col, func(id uuid.UUID) uuid.UUID { return id }, f)
+	if c.IsZero() {
 		return Invalid("a UUID filter needs at least one operator")
 	}
-	return And(cs...)
-}
-
-func eqAll(col schema.Col[uuid.UUID], ids []uuid.UUID) []Cond {
-	out := make([]Cond, len(ids))
-	for i, id := range ids {
-		out[i] = Eq(col, id)
-	}
-	return out
+	return c
 }
