@@ -3,7 +3,6 @@ package metricpresetstore
 import (
 	"errors"
 
-	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/metricpreset"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/metricpreset/internal/sqlgen"
@@ -24,14 +23,20 @@ type Deps struct {
 	Audit     audit.Recorder
 	Graph     *graph.Writer
 	Positions *writepos.Recorder
+	// Queries checks a query template.
+	Queries QueryChecker
+}
+
+// QueryChecker refuses a text that is not PromQL.
+type QueryChecker interface {
+	CheckQuery(expr string) error
 }
 
 // Store runs the operations of the metric preset entity. Build it with New.
 type Store struct {
 	std      standard.Env
 	rows     metricPresetRows
-	graph    *graph.Writer
-	public   entity.RuntimeID
+	queries  QueryChecker
 	q        *sqlgen.Queries
 	spec     *search.Spec
 	searcher *search.Searcher[metricpreset.MetricPreset]
@@ -51,6 +56,8 @@ func New(d Deps) (*Store, error) {
 		return nil, errors.New("metric preset store: Graph is required")
 	case d.Positions == nil:
 		return nil, errors.New("metric preset store: Positions is required")
+	case d.Queries == nil:
+		return nil, errors.New("metric preset store: Queries is required")
 	}
 	spec, err := search.NewSpec(search.SpecOptions{
 		Table:     schema.MetricPresets,
@@ -63,8 +70,7 @@ func New(d Deps) (*Store, error) {
 	}
 	s := &Store{
 		std:      standard.Env{Pipeline: pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}, Graph: d.Graph},
-		graph:    d.Graph,
-		public:   d.Gate.PublicID(),
+		queries:  d.Queries,
 		q:        sqlgen.New(),
 		spec:     spec,
 		searcher: search.New(spec, scanner{}),

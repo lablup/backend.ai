@@ -31,8 +31,6 @@ items:
       notification_channel:             []
       notification_rule:                []
       project:                          [read]
-      metric_preset:                    []
-      metric_preset_category:           []
       resource_group:                   [read]
       resource_policy:                  [read]
       resource_preset:                  [read, update, create, soft_delete, hard_delete]

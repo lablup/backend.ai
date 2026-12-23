@@ -7,16 +7,45 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/metric"
 	"github.com/lablup/backend.ai/internal/domain/metricpreset"
 )
 
 // unreadableReason is the reason of a failure whose error is not an errcode.Error.
 const unreadableReason = "the metric of the rule could not be read"
+
+// MetricStore queries the metrics: the default metric data source. A call holds no database
+// connection.
+type MetricStore interface {
+	// Instant runs the query at one time.
+	Instant(ctx context.Context, expr string, at time.Time) (metric.Result, error)
+	// Range runs the query over a range.
+	Range(ctx context.Context, expr string, r metric.TimeRange) (metric.Result, error)
+}
+
+// Clock tells the time of a query at one time.
+type Clock interface {
+	Now() time.Time
+}
+
+type systemClock struct{}
+
+func (systemClock) Now() time.Time { return time.Now() }
+
+// Options are the settings of DeploymentMetrics.
+type Options struct {
+	// Clock tells the time of a query at one time. Nil means the system clock.
+	Clock Clock
+}
+
+// invalid is the error of a query that cannot run.
+func invalid(msg string) error { return metricpreset.QueryRefused(msg) }
 
 // DeploymentMetrics reads the value of a metric preset for one deployment, for the auto scaling
 // rules of the worker. It runs no decision of the acting user: the worker acts for the system.
@@ -24,7 +53,6 @@ const unreadableReason = "the metric of the rule could not be read"
 type DeploymentMetrics struct {
 	metrics MetricStore
 	clock   Clock
-	window  string
 }
 
 // NewDeploymentMetrics returns the DeploymentMetrics that queries metrics.
@@ -32,13 +60,10 @@ func NewDeploymentMetrics(metrics MetricStore, o Options) (*DeploymentMetrics, e
 	if metrics == nil {
 		return nil, errors.New("deployment metrics: the metric store is required")
 	}
-	if o.DefaultWindow == "" {
-		o.DefaultWindow = DefaultWindow
-	}
 	if o.Clock == nil {
 		o.Clock = systemClock{}
 	}
-	return &DeploymentMetrics{metrics: metrics, clock: o.Clock, window: o.DefaultWindow}, nil
+	return &DeploymentMetrics{metrics: metrics, clock: o.Clock}, nil
 }
 
 // Value runs the preset with the label of the deployment on every series selector and returns
@@ -89,16 +114,11 @@ func cutReason(s string) string {
 }
 
 func (d *DeploymentMetrics) read(ctx context.Context, preset metricpreset.MetricPreset, id entity.DeploymentID) (float64, bool, error) {
-	scope := metricpreset.Scope{Kind: metricpreset.ScopeDeployment, ID: id.UUID()}
-	access, err := preset.ScopedAccess(scope)
+	matchers, err := preset.DeploymentMatchers(id.UUID())
 	if err != nil {
 		return 0, false, err
 	}
-	pl, err := preset.PlanRun(access, metricpreset.ExecuteInput{}, d.window)
-	if err != nil {
-		return 0, false, err
-	}
-	expr, err := Restrict(pl.Expr, pl.Matchers)
+	expr, err := Restrict(preset.QueryTemplate, matchers)
 	if err != nil {
 		return 0, false, err
 	}

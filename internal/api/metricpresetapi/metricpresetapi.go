@@ -6,8 +6,6 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/lablup/backend.ai/internal/domain/metric"
-
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/domain/capability"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -24,21 +22,10 @@ type Ops interface {
 	capability.Updater[entity.MetricPresetID, metricpreset.UpdateInput, metricpreset.UpdateItem, metricpreset.MetricPreset]
 	capability.Purger[entity.MetricPresetID, metricpreset.MetricPreset]
 	capability.GlobalOffsetSearcher[metricpreset.SearchInput, metricpreset.MetricPreset]
-	// PublicSearch searches the metric presets for an account that may read in the public scope.
 	// ListByCategory reads one page of the presets under each category.
-	ListByCategory(ctx context.Context, in metricpreset.CategoryListInput) (metricpreset.CategoryLists, error)
+	ListByCategory(ctx context.Context, in metricpreset.CategoryListInput) ([]metricpreset.CategoryList, error)
+	// PublicSearch searches the metric presets for any signed-in user.
 	PublicSearch(ctx context.Context, in metricpreset.SearchInput) (query.Result[metricpreset.MetricPreset], error)
-}
-
-// Runner runs the metric presets: the three runs of the API. The service of the metric preset
-// implements it; each method documents its permission there.
-type Runner interface {
-	// ScopedExecute runs the preset for one scope the acting user may read.
-	ScopedExecute(ctx context.Context, id entity.MetricPresetID, scope metricpreset.Scope, in metricpreset.ExecuteInput) (metric.Result, error)
-	// AdminExecute runs the preset over the whole system.
-	AdminExecute(ctx context.Context, id entity.MetricPresetID, in metricpreset.ExecuteInput) (metric.Result, error)
-	// AdminPreview runs a template that is not stored over the whole system.
-	AdminPreview(ctx context.Context, in metricpreset.PreviewInput) (metric.Result, error)
 }
 
 // InvalidFilter is the error of a filter operator the search does not support.

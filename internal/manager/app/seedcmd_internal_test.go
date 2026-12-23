@@ -20,6 +20,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/rolepreset"
+	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	metricpresetstore "github.com/lablup/backend.ai/internal/store/api/metricpreset"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
@@ -197,34 +198,9 @@ func TestSeedCommandAppliesTheRolePresetsAndRunsAgainUnchanged(t *testing.T) {
 	if n := count(`SELECT count(*) FROM metric_presets WHERE category_id IS NULL`); n != 0 {
 		t.Fatalf("presets without a category = %d, want 0", n)
 	}
-	// Each preset and category has its node with the self rows and the public scope rows.
-	for _, q := range []struct {
-		name, sql string
-		want      int
-	}{
-		{"self memberships", `SELECT count(*) FROM entity_memberships m JOIN virtual_entities n ON n.id = m.virtual_entity_id
-			WHERE m.member_entity_id = m.virtual_entity_id AND n.entity_type IN ('metric_preset', 'metric_preset_category')`, len(mp.presets) + len(mp.categories)},
-		{"self scope bindings", `SELECT count(*) FROM scope_bindings b JOIN virtual_entities n ON n.id = b.virtual_entity_id
-			WHERE b.scope_entity_id = b.virtual_entity_id AND n.entity_type IN ('metric_preset', 'metric_preset_category')`, len(mp.presets) + len(mp.categories)},
-		{"public scope bindings", `SELECT count(*) FROM scope_bindings b JOIN virtual_entities n ON n.id = b.virtual_entity_id
-			JOIN virtual_entities scope ON scope.id = b.scope_entity_id AND scope.entity_type = 'global'
-			JOIN global_entities pub ON pub.id = scope.entity_id AND pub.name = 'public'
-			WHERE n.entity_type IN ('metric_preset', 'metric_preset_category')`, len(mp.presets) + len(mp.categories)},
-	} {
-		if n := count(q.sql); n != q.want {
-			t.Fatalf("%s = %d, want %d", q.name, n, q.want)
-		}
-	}
-	for _, kind := range []string{"metric_preset", "metric_preset_category"} {
-		q := `SELECT count(*) FROM virtual_entities node
-		JOIN entity_memberships m ON m.member_entity_id = node.id
-		JOIN virtual_entities scope ON scope.id = m.virtual_entity_id AND scope.entity_type = 'global'
-		JOIN global_entities pub ON pub.id = scope.entity_id AND pub.name = 'public'
-		WHERE node.entity_type = '` + kind + `'`
-		want := map[string]int{"metric_preset": len(mp.presets), "metric_preset_category": len(mp.categories)}[kind]
-		if n := count(q); n != want {
-			t.Fatalf("%s nodes in the public scope = %d, want %d", kind, n, want)
-		}
+	// A preset and a category are catalogs: they have no node.
+	if n := count(`SELECT count(*) FROM virtual_entities WHERE entity_type IN ('metric_preset', 'metric_preset_category')`); n != 0 {
+		t.Fatalf("metric preset nodes = %d, want 0", n)
 	}
 	if count(`SELECT count(*) FROM app_config_definitions`) != 3 || count(`SELECT count(*) FROM app_config_allow_list`) != 4 {
 		t.Fatal("want 3 definitions and 4 allow list items")
@@ -288,7 +264,7 @@ func TestSeedCommandAppliesTheRolePresetsAndRunsAgainUnchanged(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(dir, "metric_preset_category")); err != nil {
 		t.Fatal(err)
 	}
-	preset := "kind: metric_preset\nversion: 1\nitems:\n  - id: " + uuid.Must(uuid.NewV7()).String() + "\n    name: orphan\n    metric_name: m\n    query_template: m{${{labels}}}\n    category_id: " + other.String() + "\n"
+	preset := "kind: metric_preset\nversion: 1\nitems:\n  - id: " + uuid.Must(uuid.NewV7()).String() + "\n    name: orphan\n    metric_name: m\n    query_template: m\n    category_id: " + other.String() + "\n"
 	if err := os.WriteFile(filepath.Join(dir, "metric_preset", "a.yaml"), []byte(preset), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -384,11 +360,11 @@ func TestMetricPresetSeedFilesOfTheRepositoryAreValid(t *testing.T) {
 	}
 	const head = "kind: metric_preset\nversion: 1\nitems:\n  - id: ff5df9a1-e92d-4636-af73-eb491d5aeaca\n    name: a\n    metric_name: m\n"
 	for name, body := range map[string]string{
-		"unknown key":      head + "    query_template: m{${{labels}}}\n    rnak: 1\n",
+		"unknown key":      head + "    query_template: m\n    rnak: 1\n",
 		"bad template":     head + "    query_template: m{${{unknown}}}\n",
-		"bad target type":  head + "    query_template: m{${{labels}}}\n    target_type: node\n",
-		"bad id":           strings.Replace(head, "ff5df9a1-e92d-4636-af73-eb491d5aeaca", "x", 1) + "    query_template: m{${{labels}}}\n",
-		"other kind":       strings.Replace(head, "kind: metric_preset", "kind: role_preset", 1) + "    query_template: m{${{labels}}}\n",
+		"bad target type":  head + "    query_template: m\n    target_type: node\n",
+		"bad id":           strings.Replace(head, "ff5df9a1-e92d-4636-af73-eb491d5aeaca", "x", 1) + "    query_template: m\n",
+		"other kind":       strings.Replace(head, "kind: metric_preset", "kind: role_preset", 1) + "    query_template: m\n",
 		"jinja expression": head + "    query_template: m{${{labels}}}{% x %}\n",
 	} {
 		dir := t.TempDir()
@@ -438,6 +414,7 @@ func assertPublicMemberReadsButCannotUpdate(t *testing.T, pool *pgxpool.Pool, id
 	store, err := metricpresetstore.New(metricpresetstore.Deps{
 		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
 		Audit: audit.New(), Graph: graph.New(), Positions: writepos.New(),
+		Queries: metricpresetservice.Parser{},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -461,7 +438,7 @@ func TestMetricPresetSeedFilesRejectADuplicateId(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, "metric_preset"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	preset := "kind: metric_preset\nversion: 1\nitems:\n  - id: " + id + "\n    name: a\n    metric_name: m\n    query_template: m{${{labels}}}\n"
+	preset := "kind: metric_preset\nversion: 1\nitems:\n  - id: " + id + "\n    name: a\n    metric_name: m\n    query_template: m\n"
 	if err := os.WriteFile(filepath.Join(dir, "metric_preset", "a.yaml"), []byte(preset), 0o600); err != nil {
 		t.Fatal(err)
 	}

@@ -27,7 +27,7 @@ type MetricPresetCategory struct {
 	UpdatedAt   time.Time
 }
 
-// Type is the entity type of a metric preset category.
+// Type is the type name of a metric preset category.
 func Type() entity.Type { return entity.MetricPresetCategoryKind{}.Type() }
 
 // CreateInput is the input of a create.
@@ -110,9 +110,7 @@ type Filter struct {
 	CreatedAt *query.TimeFilter
 	UpdatedAt *query.TimeFilter
 
-	// Labels and Presets are the conditions on the labels and the metric presets of the
-	// category.
-	Labels  *query.EntityLabelRelationFilter
+	// Presets is the condition on the metric presets of the category.
 	Presets *query.Relation[PresetFilter]
 
 	And []Filter

@@ -784,7 +784,7 @@ type AdminLoginSessionFilter struct {
 	Not []*AdminLoginSessionFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
 }
 
-// Added in 27.01.0. Filter for the top-level search of a metric preset category: the fields of `MetricPresetCategoryFilter`, `presets`, `labels`, `AND`, `OR`, `NOT`.
+// Added in 27.01.0. Filter for the top-level search of a metric preset category: the fields of `MetricPresetCategoryFilter`, `presets`, `AND`, `OR`, `NOT`.
 type AdminMetricPresetCategoryFilter struct {
 	EntityID  *UUIDFilter     `json:"entityId,omitempty"`
 	Name      *StringFilter   `json:"name,omitempty"`
@@ -792,8 +792,6 @@ type AdminMetricPresetCategoryFilter struct {
 	UpdatedAt *DateTimeFilter `json:"updatedAt,omitempty"`
 	// The presets of the category. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
 	Presets *MetricPresetRelationFilter `json:"presets,omitempty"`
-	// The labels of the row. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
-	Labels *EntityLabelRelationFilter `json:"labels,omitempty"`
 	// All of these conditions apply. At least one condition.
 	And []*AdminMetricPresetCategoryFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
 	// At least one of these conditions applies. At least one condition.
@@ -802,7 +800,7 @@ type AdminMetricPresetCategoryFilter struct {
 	Not []*AdminMetricPresetCategoryFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
 }
 
-// Added in 27.01.0. Filter for the top-level search of a metric preset: the fields of `MetricPresetFilter`, `category`, `labels`, `AND`, `OR`, `NOT`.
+// Added in 27.01.0. Filter for the top-level search of a metric preset: the fields of `MetricPresetFilter`, `category`, `AND`, `OR`, `NOT`.
 type AdminMetricPresetFilter struct {
 	EntityID   *UUIDFilter     `json:"entityId,omitempty"`
 	Name       *StringFilter   `json:"name,omitempty"`
@@ -812,8 +810,6 @@ type AdminMetricPresetFilter struct {
 	UpdatedAt  *DateTimeFilter `json:"updatedAt,omitempty"`
 	// The category of the preset. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
 	Category *MetricPresetCategoryRelationFilter `json:"category,omitempty"`
-	// The labels of the row. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
-	Labels *EntityLabelRelationFilter `json:"labels,omitempty"`
 	// All of these conditions apply. At least one condition.
 	And []*AdminMetricPresetFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
 	// At least one of these conditions applies. At least one condition.
@@ -4202,17 +4198,17 @@ type CreateMetricPresetCategoryInput struct {
 	Description *string `json:"description,omitempty"`
 }
 
-// Added in 27.01.0. Input for creating a metric preset. The template is checked before it is stored.
+// Added in 27.01.0. Input for creating a metric preset. The query is checked before it is stored.
 type CreateMetricPresetInput struct {
 	// Name. 1 to 256 characters, not only spaces.
 	Name string `json:"name" validate:"min=1,max=256"`
 	// Name of the metric, at most 256 characters.
 	MetricName string `json:"metricName" validate:"min=1,max=256"`
-	// The PromQL template. It takes only `${{labels}}`, `${{window}}` and `${{group_by}}`.
+	// The PromQL that runs. It takes no `${{ }}` variable.
 	QueryTemplate string `json:"queryTemplate" validate:"min=1"`
-	// The labels a run may filter by. Empty means no limit.
+	// The labels of the series a user may filter by. Empty means no limit.
 	FilterLabels []string `json:"filterLabels"`
-	// The labels a run may group by. Empty means no limit.
+	// The labels of the series a user may group by. Empty means no limit.
 	GroupLabels []string `json:"groupLabels"`
 	// Description.
 	Description *string `json:"description,omitempty"`
@@ -4220,7 +4216,7 @@ type CreateMetricPresetInput struct {
 	Rank *int `json:"rank,omitempty" validate:"omitnil,min=0"`
 	// UUID of the category.
 	CategoryID *uuid.UUID `json:"categoryId,omitempty"`
-	// The default time window, at most 32 characters.
+	// The time window, at most 32 characters.
 	TimeWindow *string `json:"timeWindow,omitempty" validate:"omitnil,max=32"`
 	// What the preset reads.
 	TargetType *MetricPresetTargetType `json:"targetType,omitempty"`
@@ -6673,18 +6669,6 @@ type ExcludeSessionIdleChecksPayload struct {
 	Failed []*SessionIdleCheckTargetFailure `json:"failed"`
 }
 
-// Added in 27.01.0. Input for a run. With `timeRange` the run is a range query, and without it a query at one time. A label in `filterLabels` or `groupLabels` the preset does not allow is rejected by name, and an empty list in the preset means no limit. The time window is the one sent, the preset's, or the default of the server.
-type ExecuteMetricPresetInput struct {
-	// The time range.
-	TimeRange *MetricPresetTimeRangeInput `json:"timeRange,omitempty"`
-	// Labels to filter by.
-	FilterLabels []*MetricPresetLabelInput `json:"filterLabels,omitempty" validate:"omitnil,dive"`
-	// Label names to group by.
-	GroupLabels []string `json:"groupLabels,omitempty"`
-	// Time window, in the Prometheus duration format.
-	TimeWindow *string `json:"timeWindow,omitempty" validate:"omitnil,max=32"`
-}
-
 // Added in 27.01.0. An environment the worker runs sessions on: a registered Kubernetes cluster, or a fake runtime for tests and local runs. A superadmin manages it. The token of the cluster is held by the credential entity named by `credentialId` and is never returned.
 type ExecutionEnvironment struct {
 	// The Globally Unique ID of this object
@@ -8084,10 +8068,8 @@ type MetricChartTargetTypeEnumFilter struct {
 	NotIn     []MetricChartTargetType `json:"notIn,omitempty" validate:"omitnil,min=1"`
 }
 
-// Added in 27.01.0. A PromQL template an administrator stores. A user runs it for a scope the user may read.
+// Added in 27.01.0. A PromQL query a superadmin stores. Every signed-in user reads it.
 type MetricPreset struct {
-	// The Globally Unique ID of this object
-	ID string `json:"id"`
 	// UUID of the preset.
 	EntityID uuid.UUID `json:"entityId"`
 	// Name of the preset. Names may repeat.
@@ -8098,17 +8080,17 @@ type MetricPreset struct {
 	Rank int `json:"rank"`
 	// UUID of the category.
 	CategoryID *uuid.UUID `json:"categoryId,omitempty"`
-	// What the preset reads. `null` means the preset runs only as a whole-system query.
+	// What the preset reads. `null` means it is not set.
 	TargetType *MetricPresetTargetType `json:"targetType,omitempty"`
 	// Name of the metric.
 	MetricName string `json:"metricName"`
-	// The PromQL template.
+	// The PromQL that runs.
 	QueryTemplate string `json:"queryTemplate"`
-	// The default time window, in the Prometheus duration format, such as `5m`.
+	// The time window of the query, in the Prometheus duration format, such as `5m`.
 	TimeWindow *string `json:"timeWindow,omitempty"`
-	// The labels a run may filter by. Empty means no limit.
+	// The labels of the series a user may filter by. Empty means no limit.
 	FilterLabels []string `json:"filterLabels"`
-	// The labels a run may group by. Empty means no limit.
+	// The labels of the series a user may group by. Empty means no limit.
 	GroupLabels []string `json:"groupLabels"`
 	// Time the preset was created.
 	CreatedAt time.Time `json:"createdAt"`
@@ -8116,19 +8098,10 @@ type MetricPreset struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 	// The category.
 	Category *MetricPresetCategory `json:"category,omitempty"`
-	// The labels of the metric preset. With no `limit` the page has 10 labels.
-	EntityLabels *EntityLabelPage `json:"entityLabels"`
 }
 
-func (MetricPreset) IsNode() {}
-
-// The Globally Unique ID of this object
-func (this MetricPreset) GetID() string { return this.ID }
-
-// Added in 27.01.0. A group of metric presets.
+// Added in 27.01.0. A group of metric presets. Every signed-in user reads it.
 type MetricPresetCategory struct {
-	// The Globally Unique ID of this object
-	ID string `json:"id"`
 	// UUID of the category.
 	EntityID uuid.UUID `json:"entityId"`
 	// Name of the category, unique.
@@ -8141,14 +8114,7 @@ type MetricPresetCategory struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 	// The presets of the category. `filter` selects presets; with no `limit` the page has 10 presets. `orderBy` lists the order keys; leaving it out is `rank` ascending.
 	Presets *MetricPresetPage `json:"presets"`
-	// The labels of the metric preset category. With no `limit` the page has 10 labels.
-	EntityLabels *EntityLabelPage `json:"entityLabels"`
 }
-
-func (MetricPresetCategory) IsNode() {}
-
-// The Globally Unique ID of this object
-func (this MetricPresetCategory) GetID() string { return this.ID }
 
 // Added in 27.01.0. Filter on the fields of a metric preset category. The conditions that are set apply together.
 type MetricPresetCategoryFilter struct {
@@ -8194,22 +8160,6 @@ type MetricPresetFilter struct {
 	UpdatedAt  *DateTimeFilter `json:"updatedAt,omitempty"`
 }
 
-// Added in 27.01.0. A label of a series.
-type MetricPresetLabel struct {
-	// Name of the label.
-	Key string `json:"key"`
-	// Value of the label.
-	Value string `json:"value"`
-}
-
-// Added in 27.01.0. A label to filter a run by.
-type MetricPresetLabelInput struct {
-	// Name of the label.
-	Key string `json:"key" validate:"min=1,max=256"`
-	// Value of the label.
-	Value string `json:"value"`
-}
-
 // Added in 27.01.0. Order of the metric preset search. Set exactly one field. In a list of these, the list order is the priority.
 type MetricPresetOrderBy struct {
 	Name      *OrderDirection `json:"name,omitempty" validate:"required_without_all=Rank CreatedAt UpdatedAt,excluded_with=Rank CreatedAt UpdatedAt"`
@@ -8236,60 +8186,6 @@ type MetricPresetRelationFilter struct {
 	None *MetricPresetFilter `json:"none,omitempty"`
 	// `true` for a row with a preset, `false` for a row with none.
 	Exists *bool `json:"exists,omitempty"`
-}
-
-// Added in 27.01.0. The result of a run.
-type MetricPresetResult struct {
-	// Status of the query.
-	Status string `json:"status"`
-	// Type of the result.
-	ResultType string `json:"resultType"`
-	// The series.
-	Result []*MetricPresetSeries `json:"result"`
-}
-
-// Added in 27.01.0. The scope a run reads. Set exactly one field: the id of the session, deployment, user, project, domain, agent or resource group.
-type MetricPresetScope struct {
-	// UUID of a session. A kernel is a field of the session: filter by `backendai_kernel_id`.
-	SessionID *uuid.UUID `json:"sessionId,omitempty" validate:"required_without_all=DeploymentID UserID ProjectID DomainID AgentID ResourceGroupID,excluded_with=DeploymentID UserID ProjectID DomainID AgentID ResourceGroupID"`
-	// UUID of a deployment.
-	DeploymentID *uuid.UUID `json:"deploymentId,omitempty" validate:"required_without_all=SessionID UserID ProjectID DomainID AgentID ResourceGroupID,excluded_with=SessionID UserID ProjectID DomainID AgentID ResourceGroupID"`
-	// UUID of a user.
-	UserID *uuid.UUID `json:"userId,omitempty" validate:"required_without_all=SessionID DeploymentID ProjectID DomainID AgentID ResourceGroupID,excluded_with=SessionID DeploymentID ProjectID DomainID AgentID ResourceGroupID"`
-	// UUID of a project.
-	ProjectID *uuid.UUID `json:"projectId,omitempty" validate:"required_without_all=SessionID DeploymentID UserID DomainID AgentID ResourceGroupID,excluded_with=SessionID DeploymentID UserID DomainID AgentID ResourceGroupID"`
-	// UUID of a domain.
-	DomainID *uuid.UUID `json:"domainId,omitempty" validate:"required_without_all=SessionID DeploymentID UserID ProjectID AgentID ResourceGroupID,excluded_with=SessionID DeploymentID UserID ProjectID AgentID ResourceGroupID"`
-	// UUID of an agent.
-	AgentID *uuid.UUID `json:"agentId,omitempty" validate:"required_without_all=SessionID DeploymentID UserID ProjectID DomainID ResourceGroupID,excluded_with=SessionID DeploymentID UserID ProjectID DomainID ResourceGroupID"`
-	// UUID of a resource group.
-	ResourceGroupID *uuid.UUID `json:"resourceGroupId,omitempty" validate:"required_without_all=SessionID DeploymentID UserID ProjectID DomainID AgentID,excluded_with=SessionID DeploymentID UserID ProjectID DomainID AgentID"`
-}
-
-// Added in 27.01.0. One series of a result.
-type MetricPresetSeries struct {
-	// The labels of the series.
-	Metric []*MetricPresetLabel `json:"metric"`
-	// The points of the series.
-	Values []*MetricPresetValue `json:"values"`
-}
-
-// Added in 27.01.0. The time range of a run.
-type MetricPresetTimeRangeInput struct {
-	// Start of the range.
-	Start time.Time `json:"start"`
-	// End of the range.
-	End time.Time `json:"end"`
-	// Resolution of the query, in the Prometheus duration format, such as `60s`.
-	Step string `json:"step" validate:"min=1,max=32"`
-}
-
-// Added in 27.01.0. One point of a series.
-type MetricPresetValue struct {
-	// Unix time of the point.
-	Timestamp float64 `json:"timestamp"`
-	// The value, as text to keep the precision.
-	Value string `json:"value"`
 }
 
 // Added in 27.01.0. A model in a folder of a project: its description and the least resources it needs.
@@ -9507,7 +9403,7 @@ type PartialBulkMetricPresetCategoryPayload struct {
 
 // Added in 27.01.0. Result of a partial bulk operation on metric presets. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.
 type PartialBulkMetricPresetPayload struct {
-	// The presets processed, as they stand after the request. A preset whose template fails the check is in `failed`.
+	// The presets processed, as they stand after the request. A preset whose query fails the check is in `failed`.
 	Successes []*MetricPreset `json:"successes"`
 	// The items not processed, each with the reason.
 	Failed []*PartialBulkFailure `json:"failed"`
@@ -11043,20 +10939,6 @@ type PresetValueTypeEnumFilter struct {
 	NotEquals *PresetValueType  `json:"notEquals,omitempty"`
 	// At least one value.
 	NotIn []PresetValueType `json:"notIn,omitempty" validate:"omitnil,min=1"`
-}
-
-// Added in 27.01.0. Input for running a template that is not stored. The template is checked as when a preset is created.
-type PreviewMetricPresetInput struct {
-	// The PromQL template.
-	QueryTemplate string `json:"queryTemplate" validate:"min=1"`
-	// The time range.
-	TimeRange *MetricPresetTimeRangeInput `json:"timeRange,omitempty"`
-	// Labels to filter by.
-	FilterLabels []*MetricPresetLabelInput `json:"filterLabels,omitempty" validate:"omitnil,dive"`
-	// Label names to group by.
-	GroupLabels []string `json:"groupLabels,omitempty"`
-	// Time window, in the Prometheus duration format.
-	TimeWindow *string `json:"timeWindow,omitempty" validate:"omitnil,max=32"`
 }
 
 // Added in 27.01.0. A project, owned by a domain. A project is a scope too.
@@ -16873,11 +16755,11 @@ type UpdateMetricPresetInput struct {
 	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=256"`
 	// Name of the metric, at most 256 characters.
 	MetricName *string `json:"metricName,omitempty" validate:"omitnil,min=1,max=256"`
-	// The PromQL template.
+	// The PromQL that runs. It takes no `${{ }}` variable.
 	QueryTemplate *string `json:"queryTemplate,omitempty" validate:"omitnil,min=1"`
-	// The labels a run may filter by.
+	// The labels of the series a user may filter by.
 	FilterLabels []string `json:"filterLabels,omitempty"`
-	// The labels a run may group by.
+	// The labels of the series a user may group by.
 	GroupLabels []string `json:"groupLabels,omitempty"`
 	// Description.
 	Description graphql.Omittable[*string] `json:"description,omitempty"`
@@ -16885,7 +16767,7 @@ type UpdateMetricPresetInput struct {
 	Rank *int `json:"rank,omitempty" validate:"omitnil,min=0"`
 	// UUID of the category.
 	CategoryID graphql.Omittable[*uuid.UUID] `json:"categoryId,omitempty"`
-	// The default time window, at most 32 characters.
+	// The time window, at most 32 characters.
 	TimeWindow graphql.Omittable[*string] `json:"timeWindow,omitempty" validate:"omitnil,max=32"`
 	// What the preset reads.
 	TargetType *MetricPresetTargetType `json:"targetType,omitempty"`
@@ -21272,7 +21154,7 @@ func (e MetricChartTargetType) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Added in 27.01.0. What a metric preset reads: `SESSION` (the metrics of sessions, such as the use of a container or the metrics of a model service) or `AGENT` (the metrics of nodes). A preset with no target type runs only as a whole-system query.
+// Added in 27.01.0. What a metric preset reads: `SESSION` (the metrics of sessions, such as the use of a container or the metrics of a model service) or `AGENT` (the metrics of nodes).
 type MetricPresetTargetType string
 
 const (

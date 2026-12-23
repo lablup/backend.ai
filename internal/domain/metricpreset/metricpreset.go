@@ -245,48 +245,17 @@ func checkTimeWindow(op errcode.Operation, w string) error {
 	return nil
 }
 
-// The patterns of a Prometheus duration and of a `${{ }}` placeholder.
-const (
-	windowPattern      = `^([0-9]+(ms|s|m|h|d|w|y))+$`
-	placeholderPattern = `\$\{\{([^{}]*)\}\}`
-)
+// windowPattern is the pattern of a Prometheus duration.
+const windowPattern = `^([0-9]+(ms|s|m|h|d|w|y))+$`
 
-// The names a template may put in `${{ }}`.
-const (
-	placeholderLabels  = "labels"
-	placeholderWindow  = "window"
-	placeholderGroupBy = "group_by"
-)
-
-// CheckTemplate checks a PromQL template: the only placeholders are `${{labels}}`,
-// `${{window}}` and `${{group_by}}`, with white space allowed inside. Any other name, a
-// sentence or a comment in the braces, and the old forms `{labels}`, `{window}`, `{group_by}`
-// and `{{{` are refused, as are the blocks `{% %}` and `{# #}`.
+// CheckTemplate checks a query template: it is the PromQL that runs, so it is not empty and has no
+// `${{` of the template variables of earlier releases. Whether it parses is checked by the store.
 func CheckTemplate(op errcode.Operation, template string) error {
 	if strings.TrimSpace(template) == "" {
 		return invalid(op, "query template is empty")
 	}
-	placeholders := regexp.MustCompile(placeholderPattern)
-	for _, m := range placeholders.FindAllStringSubmatch(template, -1) {
-		switch strings.TrimSpace(m[1]) {
-		case placeholderLabels, placeholderWindow, placeholderGroupBy:
-		default:
-			return invalid(op, fmt.Sprintf("%q is not a placeholder: use ${{labels}}, ${{window}} or ${{group_by}}", m[0]))
-		}
-	}
-	rest := placeholders.ReplaceAllString(template, "")
-	for _, block := range []string{"{%", "{#"} {
-		if strings.Contains(template, block) {
-			return invalid(op, fmt.Sprintf("%q is a template block, which a query template does not take", block))
-		}
-	}
-	if strings.Contains(rest, "${{") {
-		return invalid(op, "a placeholder is not closed: use ${{labels}}, ${{window}} or ${{group_by}}")
-	}
-	for _, old := range []string{"{{{", "{labels}", "{window}", "{group_by}"} {
-		if strings.Contains(rest, old) {
-			return invalid(op, fmt.Sprintf("%q is the old placeholder form: use ${{labels}}, ${{window}} or ${{group_by}}", old))
-		}
+	if strings.Contains(template, "${{") {
+		return invalid(op, "a query template takes no variable such as ${{labels}}: write the PromQL that runs")
 	}
 	return nil
 }
@@ -320,9 +289,7 @@ type Filter struct {
 	CreatedAt  *query.TimeFilter
 	UpdatedAt  *query.TimeFilter
 
-	// Labels and Category are the conditions on the labels and the category of the metric
-	// preset.
-	Labels   *query.EntityLabelRelationFilter
+	// Category is the condition on the category of the metric preset.
 	Category *query.Relation[CategoryFilter]
 
 	And []Filter

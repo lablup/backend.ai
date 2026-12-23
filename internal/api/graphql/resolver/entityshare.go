@@ -227,8 +227,6 @@ func entityNodeTypes() map[entity.Type]string {
 		entity.IdleCheckerKind{}.Type():                idleCheckerTypeName,
 		entity.ImageKind{}.Type():                      imageTypeName,
 		entity.LoginClientTypeKind{}.Type():            loginClientTypeTypeName,
-		entity.MetricPresetCategoryKind{}.Type():       metricPresetCategoryTypeName,
-		entity.MetricPresetKind{}.Type():               metricPresetTypeName,
 		entity.ModelCardKind{}.Type():                  modelCardTypeName,
 		entity.NetworkKind{}.Type():                    networkTypeName,
 		entity.NotificationChannelKind{}.Type():        notificationChannelTypeName,
