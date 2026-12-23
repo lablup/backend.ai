@@ -11,7 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
-	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -26,71 +25,67 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/row"
 )
 
-// probeRows is a table with no state that borrows the domain entity type: the id column of
-// purge_probe is the id of a domain node.
-type probeRows struct{}
+// nameRows reads a widget as its name and ignores its state.
+type nameRows struct{}
 
-func (probeRows) Type() entity.Type { return domain.Type() }
+func (nameRows) Type() entity.Type { return widgetType }
 
-func (probeRows) Ops() standard.Ops {
-	op := func(p rbac.Permission, name string) rbac.Operation {
-		return rbac.Operation{EntityType: domain.Type(), Permission: p, ActionName: name, CodeOperation: errcode.Purge}
-	}
+func (nameRows) Ops() standard.Ops {
 	return standard.Ops{
-		Purge:            rbac.SingleOp{Operation: op(rbac.PermissionHardDelete, "purge_probe")},
-		PartialBulkPurge: rbac.BulkOp{Operation: op(rbac.PermissionHardDelete, "partial_bulk_purge_probes")},
+		Purge:            rbac.SingleOp{Operation: widgetOp(rbac.PermissionHardDelete, errcode.Purge, "purge_widget")},
+		PartialBulkPurge: rbac.BulkOp{Operation: widgetOp(rbac.PermissionHardDelete, errcode.Purge, "partial_bulk_purge_widgets")},
 	}
 }
 
-func (probeRows) ValidateIDs(errcode.Operation, []entity.DomainID) error { return nil }
+func (nameRows) ValidateIDs(errcode.Operation, []widgetID) error { return nil }
 
-func (probeRows) Read(ctx context.Context, tx pgx.Tx, id entity.DomainID, op errcode.Operation) (string, error) {
-	return probeResult(probeRow(ctx, tx, `SELECT name FROM purge_probe WHERE id = $1`, id), op)
+func (nameRows) Read(ctx context.Context, tx pgx.Tx, id widgetID, op errcode.Operation) (string, error) {
+	return nameResult(nameRow(ctx, tx, `SELECT name FROM widgets WHERE id = $1`, id), op)
 }
 
-func (probeRows) Lock(ctx context.Context, tx pgx.Tx, id entity.DomainID, op errcode.Operation) (string, error) {
-	return probeResult(probeRow(ctx, tx, `SELECT name FROM purge_probe WHERE id = $1 FOR UPDATE`, id), op)
+func (nameRows) Lock(ctx context.Context, tx pgx.Tx, id widgetID, op errcode.Operation) (string, error) {
+	return nameResult(nameRow(ctx, tx, `SELECT name FROM widgets WHERE id = $1 FOR UPDATE`, id), op)
 }
 
-type probeFound struct {
+type nameFound struct {
 	name string
 	err  error
 }
 
-func probeRow(ctx context.Context, tx pgx.Tx, sql string, id entity.DomainID) probeFound {
-	var f probeFound
+func nameRow(ctx context.Context, tx pgx.Tx, sql string, id widgetID) nameFound {
+	var f nameFound
 	f.err = tx.QueryRow(ctx, sql, id.UUID()).Scan(&f.name)
 	return f
 }
 
-func probeResult(f probeFound, op errcode.Operation) (string, error) {
+func nameResult(f nameFound, op errcode.Operation) (string, error) {
 	if errors.Is(f.err, pgx.ErrNoRows) {
-		return "", errcode.NewEntity(domain.Type(), op, errcode.NotFound)
+		return "", errcode.NewEntity(widgetType, op, errcode.NotFound)
 	}
 	return f.name, f.err
 }
 
-func (r probeRows) PurgeRow(id entity.DomainID) row.Purger {
-	return probePurge{id: id}
+func (r nameRows) PurgeRow(id widgetID) row.Purger {
+	return widgetPurge{id: id}
 }
 
-type probePurge struct {
-	id entity.DomainID
+type widgetPurge struct {
+	id widgetID
 }
 
-func (p probePurge) Purge(ctx context.Context, tx pgx.Tx) (bool, error) {
-	tag, err := tx.Exec(ctx, `DELETE FROM purge_probe WHERE id = $1`, p.id.UUID())
+func (p widgetPurge) Purge(ctx context.Context, tx pgx.Tx) (bool, error) {
+	tag, err := tx.Exec(ctx, `DELETE FROM widgets WHERE id = $1`, p.id.UUID())
 	if err != nil {
-		return false, db.TranslateError(err, domain.Type(), errcode.Purge)
+		return false, db.TranslateError(err, widgetType, errcode.Purge)
 	}
 	return tag.RowsAffected() > 0, nil
 }
 
-func (p probePurge) Target() entity.RuntimeID { return p.id.Runtime() }
+func (p widgetPurge) Target() entity.RuntimeID { return p.id.Runtime() }
 
-func (probePurge) Guards() []row.Guard { return nil }
+func (widgetPurge) Guards() []row.Guard { return nil }
 
-func (probePurge) Conflicts() []row.Conflict { return nil }
+func (widgetPurge) Conflicts() []row.Conflict { return nil }
 
 type discard struct{}
 
@@ -99,14 +94,14 @@ func (discard) Record(context.Context, pgx.Tx, audit.Entry) error { return nil }
 type env struct {
 	pool *pgxpool.Pool
 	std  standard.Env
-	rows probeRows
+	rows nameRows
 }
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	pool := dbtest.New(t)
-	if _, err := pool.Exec(t.Context(), `CREATE TABLE purge_probe (id uuid PRIMARY KEY, name text NOT NULL);
-		CREATE TABLE purge_probe_child (id uuid PRIMARY KEY, probe_id uuid NOT NULL REFERENCES purge_probe (id))`); err != nil {
+	createWidgets(t, pool)
+	if _, err := pool.Exec(t.Context(), `CREATE TABLE widget_children (id uuid PRIMARY KEY, widget_id uuid NOT NULL REFERENCES widgets (id))`); err != nil {
 		t.Fatal(err)
 	}
 	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
@@ -115,7 +110,7 @@ func newEnv(t *testing.T) *env {
 	}
 	return &env{
 		pool: pool,
-		rows: probeRows{},
+		rows: nameRows{},
 		std: standard.Env{
 			Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: discard{}, Positions: writepos.New()},
 			Graph:    graph.New(),
@@ -130,11 +125,11 @@ func actor(role rbac.SystemRole) context.Context {
 	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
 }
 
-// add inserts a probe row and its graph node.
-func (e *env) add(t *testing.T, name string) entity.DomainID {
+// add inserts a widget and its graph node.
+func (e *env) add(t *testing.T, name string) widgetID {
 	t.Helper()
-	id := entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7()))
-	if _, err := e.pool.Exec(t.Context(), `INSERT INTO purge_probe (id, name) VALUES ($1, $2)`, id.UUID(), name); err != nil {
+	id := newWidgetID()
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO widgets (id, name, state) VALUES ($1, $2, 'ready')`, id.UUID(), name); err != nil {
 		t.Fatal(err)
 	}
 	err := dbtest.InTx(t, e.pool, func(tx pgx.Tx) error { return e.std.Graph.ProvisionGlobal(t.Context(), tx, id.Runtime()) })
@@ -144,20 +139,20 @@ func (e *env) add(t *testing.T, name string) entity.DomainID {
 	return id
 }
 
-// busy makes a row of purge_probe_child name the probe row: the foreign key refuses its delete.
-func (e *env) busy(t *testing.T, id entity.DomainID) {
+// busy makes a row of widget_children name the widget: the foreign key refuses its delete.
+func (e *env) busy(t *testing.T, id widgetID) {
 	t.Helper()
-	if _, err := e.pool.Exec(t.Context(), `INSERT INTO purge_probe_child (id, probe_id) VALUES ($1, $2)`, uuid.Must(uuid.NewV7()), id.UUID()); err != nil {
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO widget_children (id, widget_id) VALUES ($1, $2)`, uuid.Must(uuid.NewV7()), id.UUID()); err != nil {
 		t.Fatal(err)
 	}
 }
 
-// present reports the rows of the probe table and of the graph node of id.
-func (e *env) present(t *testing.T, id entity.DomainID) (rowFound, nodeFound bool) {
+// present reports the row of the widgets table and the graph node of id.
+func (e *env) present(t *testing.T, id widgetID) (rowFound, nodeFound bool) {
 	t.Helper()
 	err := e.pool.QueryRow(t.Context(), `SELECT
-		EXISTS (SELECT 1 FROM purge_probe WHERE id = $1),
-		EXISTS (SELECT 1 FROM virtual_entities WHERE entity_type = 'domain' AND entity_id = $1)`, id.UUID()).Scan(&rowFound, &nodeFound)
+		EXISTS (SELECT 1 FROM widgets WHERE id = $1),
+		EXISTS (SELECT 1 FROM virtual_entities WHERE entity_type = 'widget' AND entity_id = $1)`, id.UUID()).Scan(&rowFound, &nodeFound)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +177,7 @@ func TestPurgeNowDeletesTheRowAndTheNodeAndReturnsTheRow(t *testing.T) {
 
 func TestPurgeNowOfAMissingRowIsNotFound(t *testing.T) {
 	e := newEnv(t)
-	missing := entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7()))
+	missing := newWidgetID()
 
 	_, err := standard.PurgeNow(actor(rbac.Superadmin), e.std, e.rows, missing)
 	if !errors.Is(err, errcode.NotFound) {
@@ -192,7 +187,7 @@ func TestPurgeNowOfAMissingRowIsNotFound(t *testing.T) {
 
 func TestPurgeNowWithoutPermissionOfAMissingRowIsForbidden(t *testing.T) {
 	e := newEnv(t)
-	missing := entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7()))
+	missing := newWidgetID()
 
 	_, err := standard.PurgeNow(actor(rbac.User), e.std, e.rows, missing)
 	if !errors.Is(err, errcode.Forbidden) {
@@ -208,7 +203,7 @@ func TestPurgeNowWithoutGraphIsAnInternalError(t *testing.T) {
 	if _, err := standard.PurgeNow(actor(rbac.Superadmin), e.std, e.rows, id); !errors.Is(err, errcode.Internal) {
 		t.Errorf("PurgeNow err = %v, want Internal", err)
 	}
-	if _, err := standard.PartialBulkPurgeNow(actor(rbac.Superadmin), e.std, e.rows, []entity.DomainID{id}); !errors.Is(err, errcode.Internal) {
+	if _, err := standard.PartialBulkPurgeNow(actor(rbac.Superadmin), e.std, e.rows, []widgetID{id}); !errors.Is(err, errcode.Internal) {
 		t.Errorf("PartialBulkPurgeNow err = %v, want Internal", err)
 	}
 	if r, _ := e.present(t, id); !r {
@@ -246,24 +241,24 @@ func TestPurgeNowConflictKeepsTheRowAndTheNode(t *testing.T) {
 func TestPartialBulkPurgeNowDeletesTheRowsThatSucceed(t *testing.T) {
 	e := newEnv(t)
 	a, b, busy := e.add(t, "a"), e.add(t, "b"), e.add(t, "busy")
-	missing := entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7()))
+	missing := newWidgetID()
 	e.busy(t, busy)
 
-	res, err := standard.PartialBulkPurgeNow(actor(rbac.Superadmin), e.std, e.rows, []entity.DomainID{a, missing, busy, b})
+	res, err := standard.PartialBulkPurgeNow(actor(rbac.Superadmin), e.std, e.rows, []widgetID{a, missing, busy, b})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(res.Successes) != 2 || res.Successes[0] != "a" || res.Successes[1] != "b" {
 		t.Errorf("successes = %v, want [a b]", res.Successes)
 	}
-	failed := map[entity.DomainID]error{}
+	failed := map[widgetID]error{}
 	for _, f := range res.Failed {
 		failed[f.ID] = f.Err
 	}
 	if len(failed) != 2 || !errors.Is(failed[missing], errcode.NotFound) || !errors.Is(failed[busy], errcode.Conflict) {
 		t.Errorf("failed = %v, want NotFound for the missing row and Conflict for the busy one", failed)
 	}
-	for _, id := range []entity.DomainID{a, b} {
+	for _, id := range []widgetID{a, b} {
 		if r, n := e.present(t, id); r || n {
 			t.Errorf("purged row %s: row=%v node=%v, want both gone", id, r, n)
 		}
@@ -277,7 +272,7 @@ func TestPartialBulkPurgeNowWithoutPermissionRefusesEachRow(t *testing.T) {
 	e := newEnv(t)
 	id := e.add(t, "kept")
 
-	res, err := standard.PartialBulkPurgeNow(actor(rbac.User), e.std, e.rows, []entity.DomainID{id})
+	res, err := standard.PartialBulkPurgeNow(actor(rbac.User), e.std, e.rows, []widgetID{id})
 	if err != nil || len(res.Successes) != 0 || len(res.Failed) != 1 || !errors.Is(res.Failed[0].Err, errcode.Forbidden) {
 		t.Fatalf("result = %+v, %v, want the row in Failed with Forbidden", res, err)
 	}

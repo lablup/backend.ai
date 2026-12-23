@@ -279,7 +279,7 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - 자식 table 이 있는 entity 의 `Searchable` 이 `Filler`(`Fill(ctx, tx, items)`)도 구현하면 `GlobalSearch` 가 빈 page 가 아닐 때 한 page 의 항목으로 한 번 호출합니다. `Fill` 은 자식 row 를 한 번 읽어 항목에 채우고 항목의 순서와 개수를 변경하지 않습니다. Get, BulkGet, ReadNested 의 `Rows.Read` 는 `Fill` 을 호출하지 않으므로 스스로 자식을 채웁니다. 테스트 함수 안의 지역 `var _ standard.Filler[T] = ...` 로 구현을 단언합니다(package 수준 var 는 lint 규칙이 금지합니다).
 - `Rows` 가 `BulkRows`(`ReadMany(ctx, tx, ids, op)`)도 구현하면 `standard.BulkGet` 은 요청의 id 를 한 번에 읽습니다. 돌려주지 않은 id 는 `Read` 로 읽어 단건과 같은 에러를 냅니다. 다른 `Rows` 는 id 마다 `Read` 합니다.
 - standard 는 `Change` 가 `Changed` 이면 전이 기록을 쓰고, purge 요청이면 커밋 후 깨우기를 보냅니다. `Missing` 은 NotFound 입니다.
-- standard 의 동작은 `store/api/standard` 에서 entity 패키지 없이 테스트용 table `widgets` 로 확인합니다(`widget_test.go`).
+- standard 의 동작은 `store/api/standard` 에서 entity 패키지 없이 테스트용 table `widgets` 로 확인합니다(`widget_test.go`). `standard`, `pipeline`, `search` 의 테스트 파일이 entity 패키지를 import 하면 depguard 가 실패합니다.
 - entity 별 구현체는 `store/api/<entity>` 와 `store/worker/<entity>` 에만 있습니다.
 - 행마다 함께 읽는 자식 table(`image_resource_limits`)이 있는 entity 의 전역 검색은 `Searchable` 과 `Filler` 로 구현해 standard 로 실행합니다. 전역이 아닌 검색(scope, public, 부모 아래 목록)은 standard 에 대응하는 함수가 없어 한 page 의 자식 행을 statement 하나로 더 채우는 `pipeline` read 타입입니다.
 - update 는 파생 값(labels 에서 `images.accelerators`)을 읽기 전에 행 잠금을 잡고, 제한 FK 때문에 `purging` 에 머물 요청(deployment revision preset 이 참조하는 image 의 purge 요청)은 같은 잠금 아래에서 conflict 로 거부합니다.

@@ -3,11 +3,10 @@ package standard_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/lablup/backend.ai/internal/domain/domain"
-	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search"
@@ -15,8 +14,25 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
+const widgetsTable schema.Table = "widgets"
+
+const (
+	widgetsID        schema.Col[widgetID]  = "widgets.id"
+	widgetsName      schema.Col[string]    = "widgets.name"
+	widgetsCreatedAt schema.Col[time.Time] = "widgets.created_at"
+)
+
+func widgetSearcher(t *testing.T) *search.Searcher[found] {
+	t.Helper()
+	spec, err := search.NewSpec(search.SpecOptions{Table: widgetsTable, Entity: widgetType, ID: widgetsID, CreatedAt: widgetsCreatedAt})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return search.New(spec, foundScanner{})
+}
+
 type found struct {
-	ID    entity.DomainID
+	ID    widgetID
 	Name  string
 	Child string
 }
@@ -33,19 +49,19 @@ type pageInput struct{ page query.Page }
 
 func (p pageInput) OffsetPage() query.Page { return p.page }
 
-// searchRows searches the domains table. A searchRows is a Searchable; filledRows adds Fill.
+// searchRows searches the widgets table. A searchRows is a Searchable; filledRows adds Fill.
 type searchRows struct {
 	searcher *search.Searcher[found]
 }
 
 func (searchRows) SearchOp() rbac.GlobalOp {
-	return rbac.GlobalOp{Operation: probeRows{}.Ops().Purge.Operation}
+	return rbac.GlobalOp{Operation: nameRows{}.Ops().Purge.Operation}
 }
 
 func (r searchRows) Searcher() *search.Searcher[found] { return r.searcher }
 
 func (r searchRows) SearchQuery(in pageInput) (search.Query, error) {
-	return search.Query{Page: in.page, Columns: []schema.AnyCol{schema.DomainsID, schema.DomainsName}}, nil
+	return search.Query{Page: in.page, Columns: []schema.AnyCol{widgetsID, widgetsName}}, nil
 }
 
 // filledRows is searchRows with the hook; it counts the calls and the items of each.
@@ -66,15 +82,11 @@ func TestGlobalSearchFillsTheItemsOfThePageOnceWhenRowsHaveAFiller(t *testing.T)
 	var _ standard.Filler[found] = (*filledRows)(nil)
 	e := newEnv(t)
 	for _, name := range []string{"a", "b", "c"} {
-		if _, err := e.pool.Exec(t.Context(), `INSERT INTO domains (name, state) VALUES ($1, 'ready')`, "fill-"+name); err != nil {
+		if _, err := e.pool.Exec(t.Context(), `INSERT INTO widgets (id, name, state) VALUES ($1, $2, 'ready')`, newWidgetID().UUID(), "fill-"+name); err != nil {
 			t.Fatal(err)
 		}
 	}
-	spec, err := search.NewSpec(search.SpecOptions{Table: schema.Domains, Entity: domain.Type(), ID: schema.DomainsID, CreatedAt: schema.DomainsCreatedAt})
-	if err != nil {
-		t.Fatal(err)
-	}
-	base := searchRows{searcher: search.New(spec, foundScanner{})}
+	base := searchRows{searcher: widgetSearcher(t)}
 	limit := 2
 	in := pageInput{page: query.Page{Limit: &limit}}
 
@@ -106,11 +118,7 @@ func TestGlobalSearchFillsTheItemsOfThePageOnceWhenRowsHaveAFiller(t *testing.T)
 
 func TestGlobalSearchDoesNotFillAnEmptyPage(t *testing.T) {
 	e := newEnv(t)
-	spec, err := search.NewSpec(search.SpecOptions{Table: schema.Domains, Entity: domain.Type(), ID: schema.DomainsID, CreatedAt: schema.DomainsCreatedAt})
-	if err != nil {
-		t.Fatal(err)
-	}
-	filled := &filledRows{searchRows: searchRows{searcher: search.New(spec, foundScanner{})}}
+	filled := &filledRows{searchRows: searchRows{searcher: widgetSearcher(t)}}
 	offset := 1000
 
 	res, err := standard.GlobalSearch(actor(rbac.Superadmin), e.std, filled, pageInput{page: query.Page{Offset: &offset}})

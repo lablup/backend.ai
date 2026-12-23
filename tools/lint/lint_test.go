@@ -100,6 +100,22 @@ func markLines(src string, lines ...int) string {
 	return strings.Join(parts, "\n")
 }
 
+// sharedTest is a test file of a package shared by the entity stores.
+func sharedTest() string {
+	return markDepguard(`package p
+
+import (
+	entitytype "github.com/lablup/backend.ai/internal/domain/widget"
+	"github.com/lablup/backend.ai/internal/store/api/audit"
+	entitystore "github.com/lablup/backend.ai/internal/store/api/thing"
+)
+
+const N = entitytype.N + audit.N
+
+func UseStore(entitystore.Store) {}
+`, 4, 6)
+}
+
 // fixtureFiles returns the files of the fixture module. A `// want <linter>` comment marks a line
 // with an issue of the linter (`// want-below <linter>` on the line above); a file without one has none.
 func fixtureFiles() map[string]string {
@@ -165,6 +181,14 @@ func fixtureFiles() map[string]string {
 		"internal/service/x/nolint_named.go": "package p\n\n// want-below nolintlint\nvar M = 1 //nolint:bai\n",
 		"internal/service/x/nolint_ok.go":    "package p\n\nvar Q = 1 //nolint:bai // the analyzer reports a variable of a fixture\n",
 		"migrations/sub/m.go":                "package sub\n\nimport \"embed\" // want depguard\n\nvar FS embed.FS // want bai\n",
+
+		// pipeline, search and standard import no entity package and no entity store, in test files too.
+		"internal/domain/widget/x.go":            "package widget\n\nconst N = 1\n",
+		"internal/store/api/audit/x.go":          "package audit\n\nconst N = 1\n",
+		"internal/store/api/pipeline/x_test.go":  sharedTest(),
+		"internal/store/api/search/x_test.go":    sharedTest(),
+		"internal/store/api/standard/x_test.go":  sharedTest(),
+		"internal/store/common/shared/x_test.go": "package p\n\nimport \"github.com/lablup/backend.ai/internal/domain/widget\"\n\nconst W = widget.N\n",
 	}
 }
 
