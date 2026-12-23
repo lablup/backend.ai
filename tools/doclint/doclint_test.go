@@ -470,6 +470,8 @@ func TestCheckKnowledgeSourcesChanged(t *testing.T) {
 	}{
 		{"source file", map[string]string{"src/a.go": "package a\n// x\n"}, nil, "src/a.go: changed without KNOWLEDGE.md\n"},
 		{"file below a source directory", map[string]string{"dir/deep/f.go": "package f\n// x\n"}, nil, "dir: changed without KNOWLEDGE.md\n"},
+		{"only a test file below a source directory", map[string]string{"dir/deep/f_test.go": "package f\n// x\n"}, nil, ""},
+		{"code and test files below a source directory", map[string]string{"dir/deep/f.go": "package f\n// x\n", "dir/deep/f_test.go": "package f\n// x\n"}, nil, "dir: changed without KNOWLEDGE.md\n"},
 		{"not a source", map[string]string{"src/b.go": "package b\n// x\n"}, nil, ""},
 		{"sibling of a directory name", map[string]string{"dir2/f.go": "package f\n// x\n"}, nil, ""},
 		{"document changed", map[string]string{"src/a.go": "package a\n// x\n", "KNOWLEDGE.md": doc + "\nMore.\n"}, nil, ""},
@@ -482,6 +484,7 @@ func TestCheckKnowledgeSourcesChanged(t *testing.T) {
 			writeFile(t, root, "src/a.go", "package a\n")
 			writeFile(t, root, "src/b.go", "package b\n")
 			writeFile(t, root, "dir/deep/f.go", "package f\n")
+			writeFile(t, root, "dir/deep/f_test.go", "package f\n")
 			writeFile(t, root, "dir2/f.go", "package f\n")
 			writeFile(t, root, "KNOWLEDGE.md", doc)
 			writeFile(t, root, "KNOWLEDGE.ko.md", "# 가\n")

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/lablup/backend.ai/tools/internal/kdoc"
@@ -58,7 +59,8 @@ func runFrontmatter(sc *scope, out *report) error {
 
 // checkSourcesChanged fails for a source of a knowledge document that changed while neither
 // the document nor its translation did. A source is a file, or a directory with the files
-// below it. --allow-one-side does not skip it: neither side of the pair changed.
+// below it. A changed test file (_test.go) does not count. --allow-one-side does not skip it:
+// neither side of the pair changed.
 func checkSourcesChanged(sc *scope, knowledge []string) ([]string, error) {
 	changed, err := gitLines(sc.root, "diff", "--name-only", sc.diffRange())
 	if err != nil {
@@ -68,6 +70,9 @@ func checkSourcesChanged(sc *scope, knowledge []string) ([]string, error) {
 	for _, path := range changed {
 		changedSet[path] = true
 	}
+	code := slices.DeleteFunc(slices.Clone(changed), func(path string) bool {
+		return strings.HasSuffix(path, "_test.go")
+	})
 	var problems []string
 	for _, rel := range knowledge {
 		translation := strings.TrimSuffix(rel, sc.spec.Documents.Extension) + sc.spec.Documents.TranslationSuffix
@@ -84,7 +89,7 @@ func checkSourcesChanged(sc *scope, knowledge []string) ([]string, error) {
 		}
 		document, _ := kdoc.Build(sc.spec.Knowledge, parsed.Raw)
 		for _, source := range document.Texts("sources") {
-			if sourceChanged(source, changed) {
+			if sourceChanged(source, code) {
 				problems = append(problems, fmt.Sprintf("%s: changed without %s", source, rel))
 			}
 		}
