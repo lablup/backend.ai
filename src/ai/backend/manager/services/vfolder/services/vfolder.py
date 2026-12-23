@@ -617,9 +617,11 @@ class VFolderService:
             usage_mode=action.usage_mode,
             mount_permission=action.mount_permission,
             creator_email=requester_email,
-            ownership_type=VFolderOwnershipType.USER,
+            ownership_type=VFolderOwnershipType.GROUP,
             owner_user_uuid=action.requester_user_uuid,
-            owner_group_uuid=None,
+            owner_group_uuid=await self._vfolder_repository.get_personal_project_id(
+                action.requester_user_uuid
+            ),
             cloneable=action.cloneable,
             bgtask_id=task_id,
         )

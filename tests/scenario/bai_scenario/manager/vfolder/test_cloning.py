@@ -110,7 +110,7 @@ class TheClonedFolder(Then[AFolderAndPeople, CloneVFolderPayload]):
             Same("vfolder.metadata.cloneable", node.metadata.cloneable, False),
             Same("vfolder.metadata.last_used", node.metadata.last_used, None),
             Same(
-                "vfolder.access_control.ownership_type", node.access_control.ownership_type, "user"
+                "vfolder.access_control.ownership_type", node.access_control.ownership_type, "group"
             ),
             Held(
                 "vfolder.ownership.user_id",
