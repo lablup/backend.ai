@@ -34,6 +34,56 @@ func (r modelFileRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) 
 	return r.create.base.s.modelFileOf(ctx, tx, r.create.base.in.Revision)
 }
 
+// ModelRevisionFileRequest is ModelFileRequest for AddModelRevision.
+func (s *Store) ModelRevisionFileRequest(ctx context.Context, in deployment.AddModelRevisionInput) (deployment.ModelFileRequest, error) {
+	return pipeline.Read(ctx, s.std.Pipeline, modelRevisionFileRead{add: addModelRevisionWrite{s: s, in: in}})
+}
+
+// modelRevisionFileRead is the read of ModelRevisionFileRequest.
+type modelRevisionFileRead struct {
+	add addModelRevisionWrite
+}
+
+func (r modelRevisionFileRead) Requirement() rbac.Requirement { return r.add.Requirement() }
+
+func (r modelRevisionFileRead) References() []rbac.Requirement { return r.add.References() }
+
+func (modelRevisionFileRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
+
+func (r modelRevisionFileRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (deployment.ModelFileRequest, error) {
+	return r.add.s.modelFileOf(ctx, tx, r.add.in.Revision)
+}
+
+// RevisionFileRequest is ModelFileRequest for AddRevision. Only a revision of a deployment a
+// model deployment owns reads a file: one that is not migrated behaves as before.
+func (s *Store) RevisionFileRequest(ctx context.Context, in deployment.AddRevisionInput) (deployment.ModelFileRequest, error) {
+	return pipeline.Read(ctx, s.std.Pipeline, revisionFileRead{add: addRevisionWrite{s: s, in: in}})
+}
+
+// revisionFileRead is the read of RevisionFileRequest.
+type revisionFileRead struct {
+	add addRevisionWrite
+}
+
+func (r revisionFileRead) Requirement() rbac.Requirement { return r.add.Requirement() }
+
+func (r revisionFileRead) References() []rbac.Requirement { return r.add.References() }
+
+func (revisionFileRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
+
+func (r revisionFileRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (deployment.ModelFileRequest, error) {
+	s, in := r.add.s, r.add.in
+	var none deployment.ModelFileRequest
+	cur, found, err := db.Optional(s.q.GetDeployment(ctx, tx, in.DeploymentID))
+	switch {
+	case err != nil:
+		return none, db.TranslateError(err, deployment.Type(), errcode.Update)
+	case !found || !cur.ManagedBy.Valid || in.Revision.ValidateModelRevision(errcode.Update) != nil:
+		return none, nil
+	}
+	return s.modelFileOf(ctx, tx, in.Revision)
+}
+
 // modelFileOf is the model definition file a revision of the request reads. A preset, a runtime
 // variant or a folder that cannot be used needs no file here: the write refuses the request.
 func (s *Store) modelFileOf(ctx context.Context, tx pgx.Tx, in deployment.RevisionInput) (deployment.ModelFileRequest, error) {

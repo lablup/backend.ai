@@ -1,6 +1,6 @@
 // Package modeldefinitionservice reads the model definition file of a model vfolder, the YAML or
-// TOML text a user writes, as the manager of `main` reads it, and creates a model deployment
-// with it.
+// TOML text a user writes, as the manager of `main` reads it, and writes the revisions of model
+// deployments with it.
 //
 // Parse takes the name of the file and its content. The name picks the format: `.toml` is TOML,
 // `.yaml` and `.yml` are YAML, and any other name is an error. It returns the JSON form that
@@ -13,6 +13,7 @@
 // `.inf` as null.
 //
 // Reader.Read reads the file of one model folder through Files, which the Storage Proxy client of
-// the app implements. Creator.CreateModel decides the permission through its Store, reads the file
-// with no transaction open and then writes through the Store.
+// the app implements. Writer creates a model deployment and adds model revisions, and revisions of
+// an owned deployment: it decides the permission through its Store, reads the file with no
+// transaction open and then writes through the Store.
 package modeldefinitionservice

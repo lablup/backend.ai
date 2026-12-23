@@ -25,16 +25,26 @@ type deploymentSlot struct {
 	ops   deploymentOps
 }
 
-// deploymentOps is the store of the deployment with the creation of a model deployment, which
-// reads the model definition file of the model folder.
+// deploymentOps is the store of the deployment with the writes of revisions that read the model
+// definition file of the model folder.
 type deploymentOps struct {
 	*deploymentstore.Store
-	creator *modeldefinitionservice.Creator
+	writer *modeldefinitionservice.Writer
 }
 
-// CreateModel runs the Creator, in place of the write of the store alone.
+// CreateModel runs the Writer, in place of the write of the store alone.
 func (o deploymentOps) CreateModel(ctx context.Context, in deployment.CreateInput) (deployment.ModelDeployment, error) {
-	return o.creator.CreateModel(ctx, in)
+	return o.writer.CreateModel(ctx, in)
+}
+
+// AddModelRevision runs the Writer, as CreateModel does.
+func (o deploymentOps) AddModelRevision(ctx context.Context, in deployment.AddModelRevisionInput) (deployment.ModelRevision, error) {
+	return o.writer.AddModelRevision(ctx, in)
+}
+
+// AddRevision runs the Writer, as CreateModel does.
+func (o deploymentOps) AddRevision(ctx context.Context, in deployment.AddRevisionInput) (deployment.Revision, error) {
+	return o.writer.AddRevision(ctx, in)
 }
 
 func (s *deploymentSlot) build(d storeDeps) error {
@@ -58,11 +68,11 @@ func (s *deploymentSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
-	creator, err := modeldefinitionservice.NewCreator(store, reader)
+	writer, err := modeldefinitionservice.NewWriter(store, reader)
 	if err != nil {
 		return err
 	}
-	s.store, s.ops = store, deploymentOps{Store: store, creator: creator}
+	s.store, s.ops = store, deploymentOps{Store: store, writer: writer}
 	return nil
 }
 

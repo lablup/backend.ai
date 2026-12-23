@@ -345,12 +345,13 @@ func (s *Store) fillRevisions(ctx context.Context, tx pgx.Tx, items []deployment
 // AddRevision adds a revision to a deployment. The gate is the UPDATE of the deployment with
 // the READ of the image and the folders. With Activate the revision becomes the target
 // revision, and the worker is woken after the commit. The revisions past revision_history_limit
-// are removed, the target revision and the revisions in use kept.
-func (s *Store) AddRevision(ctx context.Context, in deployment.AddRevisionInput) (deployment.Revision, error) {
+// are removed, the target revision and the revisions in use kept. file is what the read of
+// RevisionFileRequest gave.
+func (s *Store) AddRevision(ctx context.Context, in deployment.AddRevisionInput, file deployment.ModelFile) (deployment.Revision, error) {
 	if err := in.Revision.Validate(errcode.Update); err != nil {
 		return deployment.Revision{}, err
 	}
-	res, err := pipeline.Write(ctx, s.std.Pipeline, addRevisionWrite{s: s, in: in})
+	res, err := pipeline.Write(ctx, s.std.Pipeline, addRevisionWrite{s: s, in: in, file: file})
 	if err != nil {
 		return deployment.Revision{}, err
 	}
@@ -366,8 +367,9 @@ type addedRevision struct {
 }
 
 type addRevisionWrite struct {
-	s  *Store
-	in deployment.AddRevisionInput
+	s    *Store
+	in   deployment.AddRevisionInput
+	file deployment.ModelFile
 }
 
 func (w addRevisionWrite) Requirement() rbac.Requirement {
@@ -404,7 +406,7 @@ func (w addRevisionWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Grant
 			return addedRevision{}, deployment.Conflict(op, "a general deployment takes no model: create a model deployment")
 		}
 	}
-	added, err := s.writeRevision(ctx, tx, revisionWrite{cur: cur, in: w.in.Revision, model: owned})
+	added, err := s.writeRevision(ctx, tx, revisionWrite{cur: cur, in: w.in.Revision, model: owned, file: w.file})
 	if err != nil {
 		return addedRevision{}, err
 	}
@@ -435,6 +437,7 @@ type revisionWrite struct {
 	cur   sqlgen.LockDeploymentForRevisionRow
 	in    deployment.RevisionInput
 	model bool
+	file  deployment.ModelFile
 }
 
 // writtenRevision is the ids of what writeRevision wrote; modelRevision is zero without a
@@ -453,7 +456,7 @@ func (s *Store) writeRevision(ctx context.Context, tx pgx.Tx, w revisionWrite) (
 	if err != nil {
 		return out, err
 	}
-	next := newRevision{dep: cur.ID, name: cur.Name, group: cur.ResourceGroupID, in: w.in, v: rv}
+	next := newRevision{dep: cur.ID, name: cur.Name, group: cur.ResourceGroupID, in: w.in, v: rv, file: w.file}
 	if w.model {
 		if next, err = s.serveModel(ctx, tx, op, next); err != nil {
 			return out, err
