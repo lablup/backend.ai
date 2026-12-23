@@ -13,6 +13,7 @@
 
 - The action name of an operation is `rbac.Operation.ActionName` (`internal/domain/rbac/AGENTS.md`).
 - An entity store method of a standard operation (Get, BulkGet, Update, SoftDelete, Restore, Purge, their partial bulk forms, GlobalSearch) is one line that calls `standard` with the row interfaces of the entity.
+- The `bai` analyzer `standardop` fails a `*Store` method named as a standard operation that calls no `standard` function of it. Others are in `standardExceptions` (`tools/lint/rules/standardop_exceptions.go`) with the reason; an unneeded entry fails too.
 - Any other method passes one type that implements a `pipeline` interface to the matching `pipeline` function. It does not call `Gate` or `audit.Recorder`, and passes no function value.
 
 | `pipeline` interface | Function |
