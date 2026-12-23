@@ -254,6 +254,22 @@ func (s *Store) readRevision(ctx context.Context, tx pgx.Tx, id uuid.UUID, op er
 // revisionPorts reads the ports of the revisions of ids that are set, one entry for each
 // revision, for the route rules.
 func (s *Store) revisionPorts(ctx context.Context, tx pgx.Tx, op errcode.Operation, ids ...uuid.NullUUID) ([]deployment.RevisionPorts, error) {
+	byID, err := s.revisionPortsByID(ctx, tx, op, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]deployment.RevisionPorts, 0, len(byID))
+	for _, id := range ids {
+		if p, ok := byID[id.UUID]; ok && id.Valid {
+			out = append(out, p)
+			delete(byID, id.UUID)
+		}
+	}
+	return out, nil
+}
+
+// revisionPortsByID is revisionPorts by the id of the revision.
+func (s *Store) revisionPortsByID(ctx context.Context, tx pgx.Tx, op errcode.Operation, ids []uuid.NullUUID) (map[uuid.UUID]deployment.RevisionPorts, error) {
 	typ := deployment.Type()
 	list := make([]uuid.UUID, 0, len(ids))
 	for _, id := range ids {
@@ -269,14 +285,15 @@ func (s *Store) revisionPorts(ctx context.Context, tx pgx.Tx, op errcode.Operati
 	if err != nil {
 		return nil, db.TranslateError(err, typ, op)
 	}
-	out := make([]deployment.RevisionPorts, len(models))
-	for i, m := range models {
-		out[i].NamesModel = m.NamesModel
+	out := make(map[uuid.UUID]deployment.RevisionPorts, len(models))
+	for _, m := range models {
+		r := deployment.RevisionPorts{NamesModel: m.NamesModel}
 		for _, p := range ports {
 			if p.DeploymentRevisionID == m.ID {
-				out[i].Ports = append(out[i].Ports, deployment.Port{Port: p.Port, Protocol: deployment.PortProtocol(p.Protocol)})
+				r.Ports = append(r.Ports, deployment.Port{Port: p.Port, Protocol: deployment.PortProtocol(p.Protocol)})
 			}
 		}
+		out[m.ID] = r
 	}
 	return out, nil
 }
