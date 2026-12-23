@@ -38,7 +38,9 @@
 //   - CreateModel makes a deployment a model deployment owns (managed_by `model_deployment`),
 //     the model deployment of the same id with its own graph node, the first model revision and
 //     the deployment revision made from it, in one transaction. It makes the deployment with
-//     the checks and the writes of Create. The model revision keeps the inputs; the deployment
+//     the checks and the writes of Create. The model revision keeps the values after the
+//     revision preset filled them (the runtime variant, the preset values, the definition of the
+//     preset and the request); the deployment
 //     revision takes the ports, the health check, the command, the bootstrap script, the
 //     environment, the metrics endpoint and the model folder mount of the merged model
 //     definition (deployment.ServeModel) and keeps no model column. The model definition file

@@ -72,10 +72,11 @@ func (s *Store) initModelRevisions() error {
 
 // SearchModelRevisions reads a page of the model revisions of one model deployment, revision
 // number descending, with the READ of it.
-func (s *Store) SearchModelRevisions(ctx context.Context, id modeldeployment.ModelDeploymentID, page query.Page) (query.Result[deployment.ModelRevision], error) {
+func (s *Store) SearchModelRevisions(ctx context.Context, id modeldeployment.ModelDeploymentID, page query.Page, skip query.Skip) (query.Result[deployment.ModelRevision], error) {
 	q := search.Query{
 		Order:   []search.OrderBy{{Ref: search.Col(schema.ModelRevisionsRevisionNumber), Direction: query.Desc}},
 		Page:    page,
+		Skip:    skip,
 		Columns: modelRevisionColumns(),
 	}
 	run := s.modelRevisionSearch.scoped([]entity.RuntimeID{id.Runtime()}, q)

@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
+	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
 // Handler implements the generated strict server interface of the tag.
@@ -67,7 +68,7 @@ func (h *Handler) SearchModelRevisionsOfModelDeployment(ctx context.Context, req
 	if err != nil {
 		return nil, err
 	}
-	res, err := h.ops.SearchModelRevisions(ctx, modelDeploymentID(req.ModelDeploymentId), page)
+	res, err := h.ops.SearchModelRevisions(ctx, modelDeploymentID(req.ModelDeploymentId), page, query.Skip{})
 	if err != nil {
 		return nil, err
 	}

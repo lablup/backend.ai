@@ -8381,17 +8381,17 @@ type ModelRevision struct {
 	ResourceSlots []*ResourceSlotQuantity `json:"resourceSlots"`
 	// Environment variables of the revision preset and the request, without the values of the runtime variant presets.
 	Environ any `json:"environ"`
-	// UUID of the runtime variant of the request. `null` when the one of the revision preset was used.
+	// UUID of the runtime variant: the one of the request, else the one of the revision preset.
 	RuntimeVariantID *uuid.UUID `json:"runtimeVariantId,omitempty"`
-	// The values of the runtime variant presets the request set.
+	// The values of the runtime variant presets: those of the revision preset with those of the request over them.
 	PresetValues []*DeploymentRevisionPresetValue `json:"presetValues"`
 	// The model folder and where the request asked to mount it.
 	ModelMountConfig *ModelMountConfig `json:"modelMountConfig"`
 	// The extra folders.
 	Mounts []*DeploymentRevisionMount `json:"mounts"`
-	// The model definition of the request. `null` for none.
+	// The model definition of the revision preset with the one of the request over it, without the default of the runtime variant. `null` for none.
 	ModelDefinitionOverride any `json:"modelDefinitionOverride,omitempty"`
-	// UUID of the deployment revision preset the model revision started from.
+	// UUID of the deployment revision preset the model revision started from, its source only. `null` for none, or when the preset was purged.
 	RevisionPresetID *uuid.UUID `json:"revisionPresetId,omitempty"`
 	// Time the model revision was created.
 	CreatedAt time.Time `json:"createdAt"`

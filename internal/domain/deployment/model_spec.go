@@ -1,6 +1,7 @@
 package deployment
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -69,8 +70,15 @@ type ModelServing struct {
 	Destination string
 }
 
-// modelNameVariable tells a model server the name of its deployment.
-const modelNameVariable = "BACKEND_MODEL_NAME"
+// modelNameVariable and modelPathVariable tell a model server the name of its deployment and
+// the path of the model folder.
+const (
+	modelNameVariable = "BACKEND_MODEL_NAME"
+	modelPathVariable = "BACKEND_MODEL_PATH"
+)
+
+// templateOpening opens a template expression of a model definition, which is not supported.
+const templateOpening = "${{"
 
 // servedModel is the first model of a merged model definition. definition is the merged one.
 type servedModel struct {
@@ -86,7 +94,7 @@ type servedModel struct {
 // message names the field.
 func ServeModel(op errcode.Operation, src ModelSources) (ModelServing, error) {
 	var zero ModelServing
-	model, err := firstModel(op, src.Definitions)
+	model, err := firstModel(op, src.Definitions, nil)
 	if err != nil {
 		return zero, err
 	}
@@ -100,6 +108,10 @@ func ServeModel(op errcode.Operation, src ModelSources) (ModelServing, error) {
 		}
 		out.Destination = *p
 	}
+	// The path is known now, so a command written as a list takes it before it is quoted.
+	if model, err = firstModel(op, src.Definitions, &out.Destination); err != nil {
+		return zero, err
+	}
 	port, err := model.port(op, src.ReadsFiles)
 	if err != nil {
 		return zero, err
@@ -110,7 +122,7 @@ func ServeModel(op errcode.Operation, src ModelSources) (ModelServing, error) {
 	if out.HealthCheck, err = model.healthCheck(op, port); err != nil {
 		return zero, err
 	}
-	preset, err := presetArguments(src)
+	preset, err := presetArguments(src, out.Destination)
 	if err != nil {
 		return zero, invalid(op, "environ is a JSON object")
 	}
@@ -124,12 +136,27 @@ func ServeModel(op errcode.Operation, src ModelSources) (ModelServing, error) {
 	return out, nil
 }
 
+// StoredDefinition merges the definitions of a model revision, from the lowest priority to the
+// highest, as ServeModel merges them, and keeps each command in the form it was written, so
+// ServeModel gives the same result from it. It returns nil for none.
+func StoredDefinition(layers ...json.RawMessage) (json.RawMessage, error) {
+	normalized := make([][]byte, 0, len(layers))
+	for _, d := range layers {
+		layer, err := startCommandKey(d, nil)
+		if err != nil {
+			return nil, err
+		}
+		normalized = append(normalized, layer)
+	}
+	return MergeModelDefinitions(normalized...)
+}
+
 // firstModel merges the definitions and reads the first model; a definition with no model is an
-// empty one.
-func firstModel(op errcode.Operation, definitions []json.RawMessage) (servedModel, error) {
+// empty one. destination is as in startCommandKey.
+func firstModel(op errcode.Operation, definitions []json.RawMessage, destination *string) (servedModel, error) {
 	layers := make([][]byte, 0, len(definitions))
 	for _, d := range definitions {
-		layer, err := startCommandKey(d)
+		layer, err := startCommandKey(d, destination)
 		if err != nil {
 			return servedModel{}, invalid(op, "modelDefinition is an object whose models are a list of objects")
 		}
@@ -163,10 +190,11 @@ func firstModel(op errcode.Operation, definitions []json.RawMessage) (servedMode
 	return out, nil
 }
 
-// startCommandKey writes the start command of each model of a definition as `start_command`
-// text, so the layers merge it whatever key and form each names it with. `command` wins over
-// `start_command`, and a list of arguments is quoted into one line.
-func startCommandKey(definition json.RawMessage) ([]byte, error) {
+// startCommandKey writes the start command of each model of a definition as `start_command`, so
+// the layers merge it whatever key each names it with. `command` wins over `start_command`.
+// With destination, a list of arguments takes it as the model path and is quoted into one line;
+// without, the command stays as written.
+func startCommandKey(definition json.RawMessage, destination *string) ([]byte, error) {
 	tree, err := snakeKeys(definition)
 	if err != nil || tree == nil || !hasDefinition(tree["models"]) {
 		return definition, err
@@ -193,7 +221,10 @@ func startCommandKey(definition json.RawMessage) ([]byte, error) {
 		}
 		delete(service, "command")
 		var args []string
-		if raw := service["start_command"]; hasDefinition(raw) && json.Unmarshal(raw, &args) == nil {
+		if raw := service["start_command"]; destination != nil && hasDefinition(raw) && json.Unmarshal(raw, &args) == nil {
+			for j := range args {
+				args[j] = strings.ReplaceAll(args[j], modelPathPlaceholder, *destination)
+			}
 			if service["start_command"], err = json.Marshal(shellJoin(args)); err != nil {
 				return nil, err
 			}
@@ -268,9 +299,10 @@ type appliedPresets struct {
 }
 
 // presetArguments puts the environment values of the runtime variant presets on the
-// environment, with the name of the deployment as BACKEND_MODEL_NAME when nothing names it, and
-// returns the arguments of the others, in the order of the preset ids.
-func presetArguments(src ModelSources) (appliedPresets, error) {
+// environment, with the name of the deployment as BACKEND_MODEL_NAME and the path of the model
+// folder as BACKEND_MODEL_PATH when nothing names them, and returns the arguments of the
+// others, in the order of the preset ids.
+func presetArguments(src ModelSources, destination string) (appliedPresets, error) {
 	environ, values := src.Environ, src.Values
 	env := map[string]json.RawMessage{}
 	if hasDefinition(environ) {
@@ -297,12 +329,15 @@ func presetArguments(src ModelSources) (appliedPresets, error) {
 			}
 		}
 	}
-	if _, named := env[modelNameVariable]; !named {
-		b, err := json.Marshal(src.DeploymentName)
+	for name, value := range map[string]string{modelNameVariable: src.DeploymentName, modelPathVariable: destination} {
+		if _, named := env[name]; named {
+			continue
+		}
+		b, err := json.Marshal(value)
 		if err != nil {
 			return appliedPresets{}, err
 		}
-		env[modelNameVariable] = b
+		env[name] = b
 	}
 	out, err := json.Marshal(env)
 	return appliedPresets{environ: out, args: args}, err
@@ -323,7 +358,7 @@ type commandParts struct {
 
 // command is the start command: the one of the definition, else the one of the revision preset,
 // with the served model name and the arguments of the presets, wrapped in the shell of the
-// definition when it is not the default one.
+// definition when it is not the default one, and run in the model folder.
 func (m servedModel) command(op errcode.Operation, src ModelSources, parts commandParts) (*string, error) {
 	var command string
 	if raw := m.service["start_command"]; hasDefinition(raw) {
@@ -331,10 +366,17 @@ func (m servedModel) command(op errcode.Operation, src ModelSources, parts comma
 			return nil, invalid(op, "models[0].service.start_command is text or a list of text")
 		}
 	}
+	field := "models[0].service.start_command"
 	if command != "" {
+		if strings.Contains(command, modelPathPlaceholder) && shellQuote(parts.destination) != parts.destination {
+			return nil, invalid(op, field+" takes a model path with no character a shell reads; write the command as a list")
+		}
 		command = servedNameAppended(strings.ReplaceAll(command, modelPathPlaceholder, parts.destination), src.VariantName, src.ServedName)
 	} else if src.Startup != nil {
-		command = *src.Startup
+		field, command = "the startup command of the revision preset", *src.Startup
+	}
+	if strings.Contains(command, templateOpening) {
+		return nil, invalid(op, field+": "+templateOpening+" }} is not supported")
 	}
 	shell := defaultShell
 	if raw, ok := m.service["shell"]; ok {
@@ -354,10 +396,14 @@ func (m servedModel) command(op errcode.Operation, src ModelSources, parts comma
 		return nil, nil
 	}
 	if len(parts.args) > 0 {
-		command = strings.TrimRight(command, " \t\n") + " " + shellJoin(parts.args)
+		command = appendable(command) + " " + shellJoin(parts.args)
 	}
+	enter := "cd " + shellQuote(parts.destination) + " && "
 	if shell != "" && shell != defaultShell {
-		command = shellQuote(shell) + " -c " + shellQuote(command)
+		command = enter + shellQuote(shell) + " -c " + shellQuote(command)
+	} else {
+		// The group keeps a command of several lines or with `;` or `||` behind the cd.
+		command = enter + "{\n" + command + "\n}"
 	}
 	if strings.ContainsRune(command, 0) {
 		return nil, invalid(op, "the start command has a NUL character")
@@ -384,7 +430,18 @@ func servedNameAppended(command, variant, name string) string {
 	if regexp.MustCompile(`(?:^|\s)(?:` + strings.Join(quoted, "|") + `)(?:=|\s|$)`).MatchString(command) {
 		return command
 	}
-	return strings.TrimRight(command, " \t\n") + " " + flags[0] + " " + shellQuote(name)
+	return appendable(command) + " " + flags[0] + " " + shellQuote(name)
+}
+
+// appendable is command without what would end it before an appended argument: trailing blank
+// space and a `;` that terminates it.
+func appendable(command string) string {
+	const blank = " \t\r\n"
+	out := strings.TrimRight(command, blank)
+	if strings.HasSuffix(out, ";") && !strings.HasSuffix(out, `\;`) && !strings.HasSuffix(out, ";;") {
+		out = strings.TrimRight(strings.TrimSuffix(out, ";"), blank)
+	}
+	return out
 }
 
 // preStartAction is one pre-start action of a model definition.
@@ -395,7 +452,8 @@ type preStartAction struct {
 }
 
 // bootstrap is the bootstrap script of the revision preset followed by the pre-start actions of
-// the model as shell commands.
+// the model as shell commands. The preset script runs in a subshell, so its `exit` or `set -e`
+// does not stop the actions; its failure is not an error, as for every bootstrap script.
 func (m servedModel) bootstrap(op errcode.Operation, preset *string, destination string) (*string, error) {
 	var actions []preStartAction
 	if raw := m.service["pre_start_actions"]; hasDefinition(raw) {
@@ -405,7 +463,11 @@ func (m servedModel) bootstrap(op errcode.Operation, preset *string, destination
 	}
 	var lines []string
 	if preset != nil && *preset != "" {
-		lines = append(lines, *preset)
+		script := *preset
+		if len(actions) > 0 {
+			script = "(\n" + script + "\n)"
+		}
+		lines = append(lines, script)
 	}
 	for i, a := range actions {
 		line, err := a.shell(destination)
@@ -492,6 +554,11 @@ func (p preStartAction) shell(destination string) (string, error) {
 	if p.Ref != nil {
 		return "", fmt.Errorf("ref is not supported")
 	}
+	for name, raw := range p.Args {
+		if bytes.Contains(raw, []byte(templateOpening)) {
+			return "", fmt.Errorf("args.%s: %s }} is not supported", name, templateOpening)
+		}
+	}
 	a := &actionArgs{args: p.Args, destination: destination, used: map[string]bool{}}
 	var line string
 	switch p.Action {
@@ -558,7 +625,7 @@ func (a *actionArgs) writeFile() string {
 		}
 		line = "printf '%s\\n' " + strings.Join(quoted, " ") + " " + redirect + " " + name
 	}
-	return line + " && chmod " + shellQuote(mode) + " " + name
+	return line + " && chmod -- " + shellQuote(mode) + " " + name
 }
 
 // shellQuote quotes s as one word of a POSIX shell, as `shlex.quote` of Python does. The module

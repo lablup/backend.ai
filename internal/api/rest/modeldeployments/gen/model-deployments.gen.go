@@ -321,7 +321,7 @@ type ModelRevision struct {
 	// ImageId UUID of the image. `null` after the image is purged.
 	ImageId *openapi_types.UUID `json:"image_id"`
 
-	// ModelDefinitionOverride The model definition of the request. `null` for none.
+	// ModelDefinitionOverride The model definition of the revision preset with the one of the request over it, without the default of the runtime variant. `null` for none.
 	ModelDefinitionOverride *JSON `json:"model_definition_override"`
 
 	// ModelDeploymentId UUID of the model deployment.
@@ -333,7 +333,7 @@ type ModelRevision struct {
 	// Mounts The extra folders.
 	Mounts []DeploymentRevisionMount `json:"mounts"`
 
-	// PresetValues The values of the runtime variant presets the request set.
+	// PresetValues The values of the runtime variant presets: those of the revision preset with those of the request over them.
 	PresetValues []DeploymentRevisionPresetValue `json:"preset_values"`
 
 	// ResourceOpts Any JSON value.
@@ -345,10 +345,10 @@ type ModelRevision struct {
 	// RevisionNumber Number of the model revision in its model deployment, from 1.
 	RevisionNumber int `json:"revision_number"`
 
-	// RevisionPresetId UUID of the deployment revision preset the model revision started from.
+	// RevisionPresetId UUID of the deployment revision preset the model revision started from, its source only. Left out for none, or when the preset was purged.
 	RevisionPresetId *openapi_types.UUID `json:"revision_preset_id"`
 
-	// RuntimeVariantId UUID of the runtime variant of the request. `null` when the one of the revision preset was used.
+	// RuntimeVariantId UUID of the runtime variant: the one of the request, else the one of the revision preset.
 	RuntimeVariantId *openapi_types.UUID `json:"runtime_variant_id"`
 }
 

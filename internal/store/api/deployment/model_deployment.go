@@ -3,7 +3,6 @@ package deploymentstore
 import (
 	"context"
 	"encoding/json"
-	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -107,8 +106,9 @@ func (c modelSpec) CreatedIn(deployment.ModelDeployment) []entity.RuntimeID {
 
 func (modelSpec) Preconditions() []row.Precondition { return nil }
 
-// insertModelRevision writes the first model revision: the inputs of the request, with the
-// image, the cluster, the resources and the environment the preset filled.
+// insertModelRevision writes the first model revision: the values after the preset filled what
+// the request left out, so the revision is made again from it when the preset changes or is
+// purged. The default definition of the runtime variant is not in it.
 func (s *Store) insertModelRevision(ctx context.Context, tx pgx.Tx, c modelSpec) error {
 	typ, op := modeldeployment.Kind{}.Type(), errcode.Create
 	in, v, mount := c.in.Revision, c.owned.values, c.in.Revision.ModelMount
@@ -117,7 +117,7 @@ func (s *Store) insertModelRevision(ctx context.Context, tx pgx.Tx, c modelSpec)
 		ImageID: &v.image, ClusterMode: string(v.mode), ClusterSize: v.size, ResourceOpts: v.opts, Environ: v.environ,
 		ModelVfolderID: &mount.VFolderID, ModelMountDestination: deployment.DefaultModelMountDestination,
 		ModelMountSubpath: text(mount.Subpath), ModelMountPermission: deployment.MountReadOnly,
-		RuntimeVariantID: in.RuntimeVariantID, ModelDefinitionPath: text(mount.DefinitionPath), RevisionPresetID: v.preset,
+		RuntimeVariantID: v.variant, ModelDefinitionPath: text(mount.DefinitionPath), RevisionPresetID: v.preset,
 	}
 	if mount.Destination != nil {
 		params.ModelMountDestination = *mount.Destination
@@ -125,9 +125,11 @@ func (s *Store) insertModelRevision(ctx context.Context, tx pgx.Tx, c modelSpec)
 	if mount.Permission != nil {
 		params.ModelMountPermission = *mount.Permission
 	}
-	if in.HasModelDefinition() {
-		params.ModelDefinitionOverride = in.ModelDefinition
+	definition, err := deployment.StoredDefinition(v.definitions...)
+	if err != nil {
+		return errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg("modelDefinition is an object whose models are a list of objects")
 	}
+	params.ModelDefinitionOverride = definition
 	id, err := s.q.InsertModelRevision(ctx, tx, params)
 	if err != nil {
 		return db.TranslateError(err, typ, op)
@@ -153,13 +155,7 @@ func (s *Store) insertModelRevision(ctx context.Context, tx pgx.Tx, c modelSpec)
 			return db.TranslateError(err, typ, op)
 		}
 	}
-	// The values of the request only; the ones of the preset stay with the preset.
 	for _, pv := range v.presets {
-		if !slices.ContainsFunc(in.PresetValues, func(r deployment.PresetValueInput) bool {
-			return r.RuntimeVariantPresetID == *pv.RuntimeVariantPresetID
-		}) {
-			continue
-		}
 		if err := s.q.InsertModelRevisionPresetValue(ctx, tx, sqlgen.InsertModelRevisionPresetValueParams{
 			RevisionID: id, RuntimeVariantPresetID: pv.RuntimeVariantPresetID, PresetTarget: pv.PresetTarget,
 			ValueType: pv.ValueType, Key: pv.Key, Value: pv.Value,

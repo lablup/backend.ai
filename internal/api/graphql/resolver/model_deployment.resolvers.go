@@ -32,7 +32,7 @@ func (r *modelDeploymentResolver) Revisions(ctx context.Context, obj *gen.ModelD
 	if err != nil {
 		return nil, err
 	}
-	res, err := r.Deployments.SearchModelRevisions(ctx, modelDeploymentID(obj.EntityID), page)
+	res, err := r.Deployments.SearchModelRevisions(ctx, modelDeploymentID(obj.EntityID), page, pageSkip(ctx))
 	if err != nil {
 		return nil, err
 	}

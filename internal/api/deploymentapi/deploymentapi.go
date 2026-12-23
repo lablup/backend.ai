@@ -38,7 +38,7 @@ type Models interface {
 	CreateModel(ctx context.Context, in deployment.CreateInput) (deployment.ModelDeployment, error)
 	GetModel(ctx context.Context, id modeldeployment.ModelDeploymentID) (deployment.ModelDeployment, error)
 	BulkGetModel(ctx context.Context, ids []modeldeployment.ModelDeploymentID) (query.Partial[modeldeployment.ModelDeploymentID, deployment.ModelDeployment], error)
-	SearchModelRevisions(ctx context.Context, id modeldeployment.ModelDeploymentID, page query.Page) (query.Result[deployment.ModelRevision], error)
+	SearchModelRevisions(ctx context.Context, id modeldeployment.ModelDeploymentID, page query.Page, skip query.Skip) (query.Result[deployment.ModelRevision], error)
 	BulkGetModelRevision(ctx context.Context, ids []deployment.ModelRevisionID) (query.Partial[deployment.ModelRevisionID, deployment.ModelRevision], error)
 }
 

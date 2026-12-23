@@ -359,7 +359,7 @@ components:
         model_definition_override:
           allOf:
             - $ref: '#/components/schemas/JSON'
-          description: The model definition of the request. `null` for none.
+          description: The model definition of the revision preset with the one of the request over it, without the default of the runtime variant. `null` for none.
           nullable: true
         model_deployment_id:
           description: UUID of the model deployment.
@@ -374,7 +374,7 @@ components:
             $ref: '#/components/schemas/DeploymentRevisionMount'
           type: array
         preset_values:
-          description: The values of the runtime variant presets the request set.
+          description: 'The values of the runtime variant presets: those of the revision preset with those of the request over them.'
           items:
             $ref: '#/components/schemas/DeploymentRevisionPresetValue'
           type: array
@@ -390,12 +390,12 @@ components:
           description: Number of the model revision in its model deployment, from 1.
           type: integer
         revision_preset_id:
-          description: UUID of the deployment revision preset the model revision started from.
+          description: UUID of the deployment revision preset the model revision started from, its source only. Left out for none, or when the preset was purged.
           format: uuid
           nullable: true
           type: string
         runtime_variant_id:
-          description: UUID of the runtime variant of the request. `null` when the one of the revision preset was used.
+          description: 'UUID of the runtime variant: the one of the request, else the one of the revision preset.'
           format: uuid
           nullable: true
           type: string
@@ -572,7 +572,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: A field broke an input rule, or the model definition has no port or an invalid value.
+          description: A field broke an input rule, the model definition has no port or an invalid value, or there is no such project, resource group, revision preset or runtime variant.
         "403":
           content:
             application/problem+json:
@@ -584,7 +584,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: No such project, resource group, preset, runtime variant, image or folder.
+          description: No such image or folder.
         "409":
           content:
             application/problem+json:

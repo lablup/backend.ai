@@ -81,11 +81,11 @@ type ModelRevision implements Node {
   """
   environ: JSON!
   """
-  UUID of the runtime variant of the request. `null` when the one of the revision preset was used.
+  UUID of the runtime variant: the one of the request, else the one of the revision preset.
   """
   runtimeVariantId: UUID
   """
-  The values of the runtime variant presets the request set.
+  The values of the runtime variant presets: those of the revision preset with those of the request over them.
   """
   presetValues: [DeploymentRevisionPresetValue!]!
   """
@@ -97,11 +97,11 @@ type ModelRevision implements Node {
   """
   mounts: [DeploymentRevisionMount!]!
   """
-  The model definition of the request. `null` for none.
+  The model definition of the revision preset with the one of the request over it, without the default of the runtime variant. `null` for none.
   """
   modelDefinitionOverride: JSON
   """
-  UUID of the deployment revision preset the model revision started from.
+  UUID of the deployment revision preset the model revision started from, its source only. `null` for none, or when the preset was purged.
   """
   revisionPresetId: UUID
   """
