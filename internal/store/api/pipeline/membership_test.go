@@ -51,13 +51,27 @@ type membershipWorld struct {
 	project entity.ProjectID
 }
 
-func newMembershipWorld(t *testing.T) *membershipWorld {
+// membershipDB is a testDB whose role rows name a user that the users table does not hold.
+type membershipDB struct{ testDB }
+
+func newMembershipDB(t *testing.T) membershipDB {
 	t.Helper()
-	h := newHarness(t)
-	if _, err := h.pool.Exec(t.Context(), `ALTER TABLE role_user_relations DROP CONSTRAINT fk_role_user_relations_user_id_users`); err != nil {
+	d := newTestDB(t)
+	if _, err := d.pool.Exec(t.Context(), `ALTER TABLE role_user_relations DROP CONSTRAINT fk_role_user_relations_user_id_users`); err != nil {
 		t.Fatal(err)
 	}
-	w := &membershipWorld{harness: h}
+	return membershipDB{d}
+}
+
+// newMembershipWorld is a membershipWorld on a database no other world uses.
+func newMembershipWorld(t *testing.T) *membershipWorld {
+	t.Helper()
+	return newMembershipDB(t).world(t)
+}
+
+func (d membershipDB) world(t *testing.T) *membershipWorld {
+	t.Helper()
+	w := &membershipWorld{harness: d.harness(t)}
 	w.project = w.newProject(t)
 	return w
 }
@@ -222,8 +236,9 @@ func (w *membershipWorld) leave(ctx context.Context, members ...entity.UserID) (
 }
 
 func TestJoin(t *testing.T) {
+	tdb := newMembershipDB(t)
 	t.Run("shares the project to each member capped to READ and grants the active auto_assign roles", func(t *testing.T) {
-		w := newMembershipWorld(t)
+		w := tdb.world(t)
 		auto := w.newRole(t, role{project: w.project, autoAssign: true, status: "ready"})
 		w.newRole(t, role{project: w.project, autoAssign: false, status: "ready"})
 		w.newRole(t, role{project: w.project, autoAssign: true, status: "deleted"})
@@ -249,7 +264,7 @@ func TestJoin(t *testing.T) {
 		}
 	})
 	t.Run("a named role is granted beside the auto_assign roles", func(t *testing.T) {
-		w := newMembershipWorld(t)
+		w := tdb.world(t)
 		auto := w.newRole(t, role{project: w.project, autoAssign: true, status: "ready"})
 		named := w.newRole(t, role{project: w.project, autoAssign: false, status: "ready"})
 		u := w.newMember(t)
@@ -259,7 +274,7 @@ func TestJoin(t *testing.T) {
 		w.wantRoles(t, u, auto, named)
 	})
 	t.Run("a member the project already reaches is left as it stands", func(t *testing.T) {
-		w := newMembershipWorld(t)
+		w := tdb.world(t)
 		w.newRole(t, role{project: w.project, autoAssign: true, status: "ready"})
 		named := w.newRole(t, role{project: w.project, autoAssign: false, status: "ready"})
 		shared, owned, fresh := w.newMember(t), w.newMember(t), w.newMember(t)
@@ -276,7 +291,7 @@ func TestJoin(t *testing.T) {
 		w.wantRoles(t, owned)
 	})
 	t.Run("a project with no auto_assign role grants nothing", func(t *testing.T) {
-		w := newMembershipWorld(t)
+		w := tdb.world(t)
 		u := w.newMember(t)
 		if _, err := w.join(ctxOf(rbac.Superadmin), nil, u); err != nil {
 			t.Fatal(err)
@@ -285,7 +300,7 @@ func TestJoin(t *testing.T) {
 		w.wantRoles(t, u)
 	})
 	t.Run("only the admitted members join", func(t *testing.T) {
-		w := newMembershipWorld(t)
+		w := tdb.world(t)
 		in, out := w.newMember(t), w.newMember(t)
 		joined, err := pipeline.Join(ctxOf(rbac.Superadmin), w.env, testMembership{req: w.joinReq(nil, in, out), admit: []entity.UserID{in}})
 		if err != nil {
@@ -295,7 +310,7 @@ func TestJoin(t *testing.T) {
 		w.wantShares(t, in)
 	})
 	t.Run("a member named twice joins once", func(t *testing.T) {
-		w := newMembershipWorld(t)
+		w := tdb.world(t)
 		u := w.newMember(t)
 		joined, err := w.join(ctxOf(rbac.Superadmin), nil, u, u)
 		if err != nil {
@@ -305,7 +320,7 @@ func TestJoin(t *testing.T) {
 		wantLogCount(t, w.harness, 1)
 	})
 	t.Run("no member passes the gate and admits nothing", func(t *testing.T) {
-		w := newMembershipWorld(t)
+		w := tdb.world(t)
 		joined, err := pipeline.Join(ctxOf(rbac.Superadmin), w.env, testMembership{req: w.joinReq(nil), refuse: ErrBody})
 		if err != nil || joined != nil {
 			t.Fatalf("got %v, %v", joined, err)
@@ -319,7 +334,7 @@ func TestJoin(t *testing.T) {
 			"deleted":         {autoAssign: false, status: "deleted"},
 		} {
 			t.Run(name, func(t *testing.T) {
-				w := newMembershipWorld(t)
+				w := tdb.world(t)
 				if r.project.IsZero() {
 					r.project = w.project
 				} else {
@@ -336,7 +351,7 @@ func TestJoin(t *testing.T) {
 		}
 	})
 	t.Run("a project without the bit for users refuses before the store", func(t *testing.T) {
-		w := newMembershipWorld(t)
+		w := tdb.world(t)
 		w.grants.governed[w.project.Runtime()] = rbac.PermissionRead
 		_, err := pipeline.Join(ctxOf(rbac.User), w.env, testMembership{req: w.joinReq(nil, w.newMember(t)), refuse: ErrBody})
 		wantCode(t, err, "user_create_forbidden")
@@ -344,7 +359,7 @@ func TestJoin(t *testing.T) {
 		wantMembershipRow(t, wantLogCount(t, w.harness, 1)[0], "join_project", "denied")
 	})
 	t.Run("the project bit passes a user, a monitor needs it like a user", func(t *testing.T) {
-		w := newMembershipWorld(t)
+		w := tdb.world(t)
 		_, err := w.join(ctxOf(rbac.Monitor), nil, w.newMember(t))
 		wantCode(t, err, "user_create_forbidden")
 		w.grants.governed[w.project.Runtime()] = rbac.PermissionCreate
@@ -355,7 +370,7 @@ func TestJoin(t *testing.T) {
 		w.wantShares(t, u)
 	})
 	t.Run("the refusal of the store is a failure, and its writes go with the change", func(t *testing.T) {
-		w := newMembershipWorld(t)
+		w := tdb.world(t)
 		refused := errcode.NewEntity("project", errcode.Create, errcode.InvalidInput)
 		_, err := pipeline.Join(ctxOf(rbac.Superadmin), w.env, testMembership{req: w.joinReq(nil, w.newMember(t)), before: write("v", false), refuse: refused})
 		if !errors.Is(err, refused) {
@@ -366,14 +381,14 @@ func TestJoin(t *testing.T) {
 		wantMembershipRow(t, wantLogCount(t, w.harness, 1)[0], "join_project", "error")
 	})
 	t.Run("a failure after the store undoes the writes of the store", func(t *testing.T) {
-		w := newMembershipWorld(t)
+		w := tdb.world(t)
 		bad := w.newRole(t, role{project: w.project, autoAssign: false, status: "deleted"})
 		_, err := pipeline.Join(ctxOf(rbac.Superadmin), w.env, testMembership{req: w.joinReq(&bad, w.newMember(t)), before: write("v", false)})
 		wantCode(t, err, "role_create_not-found")
 		wantWrites(t, w.harness)
 	})
 	t.Run("a member without a node fails", func(t *testing.T) {
-		w := newMembershipWorld(t)
+		w := tdb.world(t)
 		_, err := w.join(ctxOf(rbac.Superadmin), nil, entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())))
 		if err == nil {
 			t.Fatal("want an error")
@@ -381,7 +396,7 @@ func TestJoin(t *testing.T) {
 		w.wantHeld(t)
 	})
 	t.Run("an operation on another entity type is an input error with no entry", func(t *testing.T) {
-		w := newMembershipWorld(t)
+		w := tdb.world(t)
 		req := w.joinReq(nil, w.newMember(t))
 		req.Op.EntityType = "project"
 		_, err := pipeline.Join(ctxOf(rbac.Superadmin), w.env, testMembership{req: req})
@@ -389,7 +404,7 @@ func TestJoin(t *testing.T) {
 		wantLogCount(t, w.harness, 0)
 	})
 	t.Run("a join records the permission position, a join of reached members does not", func(t *testing.T) {
-		w := newMembershipWorld(t)
+		w := tdb.world(t)
 		actor := w.newUser(t, "alice")
 		u := w.newMember(t)
 		_, before := w.positions(t, actor)
@@ -412,8 +427,9 @@ func TestJoin(t *testing.T) {
 func uuidProject() entity.ProjectID { return entity.NewID[entity.ProjectKind](uuid.Must(uuid.NewV7())) }
 
 func TestLeave(t *testing.T) {
+	tdb := newMembershipDB(t)
 	t.Run("the project stops holding each member and every role of the project is taken back", func(t *testing.T) {
-		w := newMembershipWorld(t)
+		w := tdb.world(t)
 		auto := w.newRole(t, role{project: w.project, autoAssign: true, status: "ready"})
 		inactive := w.newRole(t, role{project: w.project, autoAssign: false, status: "deleted"})
 		elsewhere := w.newRole(t, role{project: w.newProject(t), autoAssign: false, status: "ready"})
@@ -440,7 +456,7 @@ func TestLeave(t *testing.T) {
 		}
 	})
 	t.Run("a leave that only takes roles back records the permission position", func(t *testing.T) {
-		w := newMembershipWorld(t)
+		w := tdb.world(t)
 		actor := w.newUser(t, "bob")
 		r := w.newRole(t, role{project: w.project, autoAssign: true, status: "ready"})
 		u := w.newMember(t)
@@ -457,14 +473,14 @@ func TestLeave(t *testing.T) {
 		}
 	})
 	t.Run("the refusal of the store runs with no member", func(t *testing.T) {
-		w := newMembershipWorld(t)
+		w := tdb.world(t)
 		_, err := pipeline.Leave(ctxOf(rbac.Superadmin), w.env, testMembership{req: rbac.MembershipRequirement{Op: leaveOp(), Project: w.project}, refuse: ErrBody})
 		if !errors.Is(err, ErrBody) {
 			t.Fatalf("got %v, want the refusal", err)
 		}
 	})
 	t.Run("a project without the bit for users refuses", func(t *testing.T) {
-		w := newMembershipWorld(t)
+		w := tdb.world(t)
 		u := w.newMember(t)
 		w.share(t, u)
 		w.grants.governed[w.project.Runtime()] = rbac.PermissionCreate
@@ -474,7 +490,7 @@ func TestLeave(t *testing.T) {
 		wantMembershipRow(t, wantLogCount(t, w.harness, 1)[0], "leave_project", "denied")
 	})
 	t.Run("a role on a leave is an input error with no entry", func(t *testing.T) {
-		w := newMembershipWorld(t)
+		w := tdb.world(t)
 		r := w.newRole(t, role{project: w.project, autoAssign: false, status: "ready"})
 		_, err := pipeline.Leave(ctxOf(rbac.Superadmin), w.env, testMembership{
 			req: rbac.MembershipRequirement{Op: leaveOp(), Project: w.project, Members: []entity.UserID{w.newMember(t)}, Role: &r},

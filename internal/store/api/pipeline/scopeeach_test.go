@@ -89,6 +89,7 @@ func (h *harness) allow(typ entity.Type, scope entity.DomainID, bit rbac.Permiss
 }
 
 func TestReadScopeEach(t *testing.T) {
+	tdb := newTestDB(t)
 	type outcome struct {
 		lists []childList
 		seen  []entity.RuntimeID
@@ -115,7 +116,7 @@ func TestReadScopeEach(t *testing.T) {
 		a, b entity.DomainID
 	}
 	setup := func(t *testing.T) fixture {
-		f := fixture{h: newHarness(t), a: newID(), b: newID()}
+		f := fixture{h: tdb.harness(t), a: newID(), b: newID()}
 		f.h.child(t, f.a, "a1")
 		f.h.child(t, f.a, "a2")
 		f.h.child(t, f.b, "b1")
@@ -256,7 +257,7 @@ func TestReadScopeEach(t *testing.T) {
 		}
 	})
 	t.Run("a parent that is denied does not stop the others, as the ids are not ordered", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		parents := make([]entity.DomainID, 5)
 		for i := range parents {
 			parents[i] = entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7()))

@@ -66,17 +66,20 @@ func (g *grants) Governed(_ context.Context, _ pgx.Tx, _ requestctx.ActorUser, q
 }
 
 // recorder keeps the entries it is given and passes them to the audit store. failWith
-// makes it fail before the store.
+// makes it fail before the store. actionIDs holds the action id of every entry passed to
+// the store, the ones the store rejects too.
 type recorder struct {
-	inner    audit.Recorder
-	entries  []audit.Entry
-	failWith error
+	inner     audit.Recorder
+	entries   []audit.Entry
+	actionIDs []uuid.UUID
+	failWith  error
 }
 
 func (r *recorder) Record(ctx context.Context, tx pgx.Tx, e audit.Entry) error {
 	if r.failWith != nil {
 		return r.failWith
 	}
+	r.actionIDs = append(r.actionIDs, e.ActionID)
 	if err := r.inner.Record(ctx, tx, e); err != nil {
 		return err
 	}
@@ -84,8 +87,17 @@ func (r *recorder) Record(ctx context.Context, tx pgx.Tx, e audit.Entry) error {
 	return nil
 }
 
-// harness is the environment of a test: a migrated database with a table probe that the
+// testDB is the migrated database the subtests of one test share.
+type testDB struct{ pool *pgxpool.Pool }
+
+func newTestDB(t *testing.T) testDB {
+	t.Helper()
+	return testDB{pool: dbtest.New(t)}
+}
+
+// harness is the environment of a test: a schema of its own with a table probe that the
 // bodies write to, the audit store behind a recorder and a reader the test grants through.
+// The pool finds the tables of the test in that schema and the migrated ones in public.
 type harness struct {
 	pool   *pgxpool.Pool
 	rec    *recorder
@@ -94,9 +106,25 @@ type harness struct {
 	env    pipeline.Env
 }
 
+// newHarness is a harness on a database no other harness uses.
 func newHarness(t *testing.T) *harness {
 	t.Helper()
-	pool := dbtest.New(t)
+	return newTestDB(t).harness(t)
+}
+
+func (d testDB) harness(t *testing.T) *harness {
+	t.Helper()
+	schema := pgx.Identifier{"h_" + newV7String()}.Sanitize()
+	if _, err := d.pool.Exec(t.Context(), `CREATE SCHEMA `+schema); err != nil {
+		t.Fatal(err)
+	}
+	cfg := d.pool.Config()
+	cfg.ConnConfig.RuntimeParams["search_path"] = schema + ", public"
+	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
 	if _, err := pool.Exec(t.Context(), `CREATE TABLE probe (v text PRIMARY KEY)`); err != nil {
 		t.Fatal(err)
 	}

@@ -76,9 +76,10 @@ func writeShapes() []writeShape {
 }
 
 func TestWriteShapes(t *testing.T) {
+	tdb := newTestDB(t)
 	for _, shape := range writeShapes() {
 		t.Run(shape.name+"/success", func(t *testing.T) {
-			h, id := newHarness(t), newID()
+			h, id := tdb.harness(t), newID()
 			v := newV7String()
 			got, err := shape.run(h, ctxOf(rbac.Superadmin), write(v, false), id)
 			if err != nil || got != v {
@@ -90,7 +91,7 @@ func TestWriteShapes(t *testing.T) {
 			wantRow(t, wantLogCount(t, h, max(1, len(shape.targets(id, v))))[0], shape.kind, "success")
 		})
 		t.Run(shape.name+"/a user holding the bit", func(t *testing.T) {
-			h, id := newHarness(t), newID()
+			h, id := tdb.harness(t), newID()
 			shape.grant(h, id)
 			v := newV7String()
 			if _, err := shape.run(h, ctxOf(rbac.User), write(v, false), id); err != nil {
@@ -100,7 +101,7 @@ func TestWriteShapes(t *testing.T) {
 			wantResults(t, h, audit.Succeeded)
 		})
 		t.Run(shape.name+"/gate refused", func(t *testing.T) {
-			h, id := newHarness(t), newID()
+			h, id := tdb.harness(t), newID()
 			_, err := shape.run(h, ctxOf(rbac.User), write("x", false), id)
 			wantCode(t, err, "domain_update_forbidden")
 			wantWrites(t, h)
@@ -110,7 +111,7 @@ func TestWriteShapes(t *testing.T) {
 			wantDescription(t, rows[0], "domain_update_forbidden")
 		})
 		t.Run(shape.name+"/the decision fails", func(t *testing.T) {
-			h, id := newHarness(t), newID()
+			h, id := tdb.harness(t), newID()
 			h.grants.failWith = ErrBody
 			_, err := shape.run(h, ctxOf(rbac.User), write("x", false), id)
 			if !errors.Is(err, ErrBody) {
@@ -121,7 +122,7 @@ func TestWriteShapes(t *testing.T) {
 			wantRow(t, h.logs(t)[0], shape.kind, "error")
 		})
 		t.Run(shape.name+"/body fails", func(t *testing.T) {
-			h, id := newHarness(t), newID()
+			h, id := tdb.harness(t), newID()
 			_, err := shape.run(h, ctxOf(rbac.Superadmin), write("x", true), id)
 			if !errors.Is(err, ErrBody) {
 				t.Fatalf("got %v, want the body error", err)
@@ -133,7 +134,7 @@ func TestWriteShapes(t *testing.T) {
 			wantDescription(t, rows[0], "*errors.errorString")
 		})
 		t.Run(shape.name+"/no actor", func(t *testing.T) {
-			h, id := newHarness(t), newID()
+			h, id := tdb.harness(t), newID()
 			_, err := shape.run(h, requestOnly(), write("x", false), id)
 			wantCode(t, err, "domain_update_unauthorized")
 			wantWrites(t, h)
@@ -141,7 +142,7 @@ func TestWriteShapes(t *testing.T) {
 			wantLogCount(t, h, 0)
 		})
 		t.Run(shape.name+"/no request id", func(t *testing.T) {
-			h, id := newHarness(t), newID()
+			h, id := tdb.harness(t), newID()
 			ctx := withUser(context.Background(), requestctx.ActorUser{ID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), Role: rbac.Superadmin})
 			_, err := shape.run(h, ctx, write("x", false), id)
 			wantCode(t, err, "audit_create_internal")
@@ -149,7 +150,7 @@ func TestWriteShapes(t *testing.T) {
 			wantLogCount(t, h, 0)
 		})
 		t.Run(shape.name+"/audit write fails", func(t *testing.T) {
-			h, id := newHarness(t), newID()
+			h, id := tdb.harness(t), newID()
 			h.rec.failWith = ErrAudit
 			_, err := shape.run(h, ctxOf(rbac.Superadmin), write(newV7String(), false), id)
 			if !errors.Is(err, ErrAudit) {
@@ -169,6 +170,7 @@ func requestOnly() context.Context {
 
 // The detail of an AuditDetailer is in the description of a success, a refusal and a failure.
 func TestWriteAuditDetail(t *testing.T) {
+	tdb := newTestDB(t)
 	for name, tc := range map[string]struct {
 		role     rbac.SystemRole
 		failBody bool
@@ -179,7 +181,7 @@ func TestWriteAuditDetail(t *testing.T) {
 		"failed":  {role: rbac.Superadmin, failBody: true, prefix: "*errors.errorString (kind/name)"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			h := newHarness(t)
+			h := tdb.harness(t)
 			req := rbac.GlobalRequirement{Op: rbac.GlobalOp{Operation: op()}}
 			w := detailedWriter[string]{testWriter: testWriter[string]{req: req, body: write("x", tc.failBody)}, detail: "kind/name"}
 			_, _ = pipeline.Write(ctxOf(tc.role), h.env, w)

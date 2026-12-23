@@ -43,6 +43,7 @@ func (r readableReader) Read(_ context.Context, _ pgx.Tx, readable pipeline.Read
 }
 
 func TestReadReadable(t *testing.T) {
+	tdb := newTestDB(t)
 	type outcome struct {
 		n        int
 		asked    bool
@@ -58,7 +59,7 @@ func TestReadReadable(t *testing.T) {
 	all := []entity.RuntimeID{c.Runtime(), a.Runtime(), b.Runtime(), a.Runtime()}
 
 	t.Run("a user reads the candidates it holds the bit on", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		h.grants.owned[a.Runtime()] = rbac.PermissionRead
 		h.grants.owned[c.Runtime()] = rbac.PermissionRead | rbac.PermissionUpdate
 		o := run(h, ctxOf(rbac.User), all, nil)
@@ -71,7 +72,7 @@ func TestReadReadable(t *testing.T) {
 		wantLogCount(t, h, 0)
 	})
 	t.Run("a user that holds no bit gets an empty answer, not a refusal", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		h.grants.owned[a.Runtime()] = rbac.PermissionUpdate
 		o := run(h, ctxOf(rbac.User), all, nil)
 		if o.err != nil || o.n != 0 || o.readable.All || len(o.readable.IDs) != 0 {
@@ -79,7 +80,7 @@ func TestReadReadable(t *testing.T) {
 		}
 	})
 	t.Run("no candidate is an empty answer and decides nothing", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		o := run(h, ctxOf(rbac.User), nil, nil)
 		if o.err != nil || o.n != 0 || !o.asked {
 			t.Fatalf("got %+v", o)
@@ -87,7 +88,7 @@ func TestReadReadable(t *testing.T) {
 	})
 	for name, role := range map[string]rbac.SystemRole{"superadmin": rbac.Superadmin, "monitor": rbac.Monitor} {
 		t.Run(name+" reads every entity and lists no candidate", func(t *testing.T) {
-			h := newHarness(t)
+			h := tdb.harness(t)
 			o := run(h, ctxOf(role), all, nil)
 			if o.err != nil || !o.readable.All || o.asked {
 				t.Fatalf("got %+v", o)
@@ -95,14 +96,14 @@ func TestReadReadable(t *testing.T) {
 		})
 	}
 	t.Run("an error of the body is returned", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		o := run(h, ctxOf(rbac.Superadmin), nil, ErrBody)
 		if !errors.Is(o.err, ErrBody) {
 			t.Fatalf("got %v, want the body error", o.err)
 		}
 	})
 	t.Run("an error of the candidates is returned as it is and the body does not run", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		var o outcome
 		o.n, o.err = pipeline.ReadReadable(ctxOf(rbac.User), h.env, readableOp(), readableReader{candidatesErr: ErrBody, asked: &o.asked, got: &o.readable})
 		if !errors.Is(o.err, ErrBody) {
@@ -113,7 +114,7 @@ func TestReadReadable(t *testing.T) {
 		}
 	})
 	t.Run("a request with no acting user is unauthorized", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		o := run(h, requestOnly(), all, nil)
 		wantCode(t, o.err, "domain_search_unauthorized")
 		if o.asked {

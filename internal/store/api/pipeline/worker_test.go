@@ -26,8 +26,9 @@ func (w workerProbe) Write(ctx context.Context, tx pgx.Tx) (string, error) {
 }
 
 func TestWriteAsWorker(t *testing.T) {
+	tdb := newTestDB(t)
 	t.Run("the actor is the worker and no audit entry is recorded", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		var actor requestctx.Actor
 		v := newV7String()
 		got, err := pipeline.WriteAsWorker(t.Context(), h.env, workerProbe{v: v, actor: &actor})
@@ -44,7 +45,7 @@ func TestWriteAsWorker(t *testing.T) {
 		}
 	})
 	t.Run("an error rolls the write back", func(t *testing.T) {
-		h := newHarness(t)
+		h := tdb.harness(t)
 		var actor requestctx.Actor
 		_, err := pipeline.WriteAsWorker(t.Context(), h.env, workerProbe{v: newV7String(), fail: true, actor: &actor})
 		if !errors.Is(err, ErrBody) {
