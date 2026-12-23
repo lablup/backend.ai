@@ -234,7 +234,7 @@ func (c DeploymentGroupComponentInput) validate(op errcode.Operation, project en
 	if err != nil {
 		return err
 	}
-	return checkComponentEnviron(op, c.Create.Revision.Environ)
+	return CheckComponentEnviron(op, c.Create.Revision.Environ)
 }
 
 // validComponentName reports the names the database takes. They hold no '_', so no two
@@ -248,7 +248,9 @@ func validComponentName(name string) bool {
 	})
 }
 
-func checkComponentEnviron(op errcode.Operation, environ json.RawMessage) error {
+// CheckComponentEnviron refuses an environment that sets a name a group gives: the one of the
+// request, and the one the preset and the model definition filled.
+func CheckComponentEnviron(op errcode.Operation, environ json.RawMessage) error {
 	if len(environ) == 0 {
 		return nil
 	}
@@ -300,6 +302,16 @@ func checkAcyclic(op errcode.Operation, edges map[string][]string) error {
 func CheckDependencyPorts(op errcode.Operation, name string, ports []Port) error {
 	if len(ports) == 0 {
 		return invalidGroup(op, fmt.Sprintf("the component %q has no port, so no component can depend on it", name))
+	}
+	return nil
+}
+
+// CheckDependencyRevisions is CheckDependencyPorts for a component with a deployment: every
+// active revision has a route, as the route rules read it, so one whose ports are not filled yet
+// is taken.
+func CheckDependencyRevisions(op errcode.Operation, name string, serving []RevisionPorts) error {
+	if len(serving) == 0 || slices.ContainsFunc(serving, func(r RevisionPorts) bool { return !r.Routable() }) {
+		return CheckDependencyPorts(op, name, nil)
 	}
 	return nil
 }

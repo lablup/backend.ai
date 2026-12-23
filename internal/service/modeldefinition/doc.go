@@ -17,5 +17,7 @@
 // an owned deployment: it decides the permission through its Store, reads the file with no
 // transaction open and then writes through the Store. A failure of the first read is carried as the error of the file, so
 // the write judges the permission and a write that needs the file answers that error. GroupWriter
-// does the same for the model deployment components of a deployment group.
+// does the same for the model deployment components of a deployment group: it reads each folder and
+// path once, all within GroupOptions.ReadTimeout, and stops reading after one the Storage Proxy
+// cannot serve.
 package modeldefinitionservice

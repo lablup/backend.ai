@@ -50,6 +50,12 @@ func (g seenGroup) named(name string) (componentRef, bool) {
 	return g.components[i], true
 }
 
+// kindReference is the SOFT_DELETE of the kind of the component in the project, asked of a
+// component with no deployment.
+func (c componentRef) kindReference(project entity.ProjectID) rbac.Requirement {
+	return rbac.ScopeRequirement{Op: deployment.ComponentRemoveOperation(c.kind), Scopes: []entity.RuntimeID{project.Runtime()}}
+}
+
 // reference is the SOFT_DELETE of the deployment of the component.
 func (c componentRef) reference() rbac.Requirement {
 	id := c.deployment.Runtime()
@@ -112,7 +118,8 @@ type changedGroup struct {
 
 // TerminateDeploymentGroup requests the termination of a group: desired_state becomes
 // terminated, and the worker ends the components in order. The gate is the SOFT_DELETE of the
-// group and of each deployment of its components. A repeated request writes nothing.
+// group and of each component: of its deployment, or of its kind in the project while it has
+// none. A repeated request writes nothing.
 func (s *Store) TerminateDeploymentGroup(ctx context.Context, id deploymentgroup.DeploymentGroupID) (deployment.DeploymentGroup, error) {
 	t, err := s.terminateDeploymentGroup(ctx, id, deployment.TerminateDeploymentGroupOperation())
 	if err != nil {
@@ -166,9 +173,14 @@ func (w terminateGroupWrite) Requirement() rbac.Requirement {
 
 func (w terminateGroupWrite) References() []rbac.Requirement {
 	var refs []rbac.Requirement
+	var kinds []deployment.DeploymentGroupComponentKind
 	for _, c := range w.seen.components {
-		if c.deployed {
+		switch {
+		case c.deployed:
 			refs = append(refs, c.reference())
+		case !slices.Contains(kinds, c.kind):
+			kinds = append(kinds, c.kind)
+			refs = append(refs, c.kindReference(w.seen.project))
 		}
 	}
 	return refs
@@ -247,7 +259,7 @@ func (w removeComponentWrite) References() []rbac.Requirement {
 	case c.deployed:
 		return []rbac.Requirement{c.reference()}
 	}
-	return []rbac.Requirement{rbac.ScopeRequirement{Op: deployment.ComponentRemoveOperation(c.kind), Scopes: []entity.RuntimeID{w.seen.project.Runtime()}}}
+	return []rbac.Requirement{c.kindReference(w.seen.project)}
 }
 
 func (w removeComponentWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (changedGroup, error) {

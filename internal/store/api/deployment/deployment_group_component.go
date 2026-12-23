@@ -83,6 +83,7 @@ func (w addComponentWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Gran
 	if _, ok := byName[in.Name]; ok {
 		return none, deployment.InvalidDeploymentGroup(op, fmt.Sprintf("the component name %q is used more than once", in.Name))
 	}
+	var targets []sqlgen.ListDeploymentGroupComponentsRow
 	for _, on := range in.DependsOn {
 		target, ok := byName[on]
 		switch state := deployment.DeploymentGroupComponentState(target.State); {
@@ -91,8 +92,9 @@ func (w addComponentWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Gran
 		case state == deployment.ComponentTerminating, state == deployment.ComponentTerminated:
 			return none, deployment.DeploymentGroupConflict(op, fmt.Sprintf("the component %q is being removed", on))
 		}
+		targets = append(targets, target)
 	}
-	if err := s.checkDependencyPorts(ctx, tx, id, in.DependsOn); err != nil {
+	if err := s.checkDependencyPorts(ctx, tx, dependencyCheck{group: id, targets: targets}); err != nil {
 		return none, err
 	}
 	settled, err := s.settleComponent(ctx, tx, componentRequest{in: in, user: w.user, file: w.file})
@@ -112,13 +114,20 @@ func (w addComponentWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Gran
 	return s.touchedDeploymentGroup(ctx, tx, id)
 }
 
-// checkDependencyPorts refuses a dependency on a component of the group with no port.
-func (s *Store) checkDependencyPorts(ctx context.Context, tx pgx.Tx, id deploymentgroup.DeploymentGroupID, dependsOn []string) error {
+// dependencyCheck is the components of a group an added component depends on.
+type dependencyCheck struct {
+	group   deploymentgroup.DeploymentGroupID
+	targets []sqlgen.ListDeploymentGroupComponentsRow
+}
+
+// checkDependencyPorts refuses a dependency on a component with no port: of the active revisions
+// of its deployment, or of its stored values while it has none.
+func (s *Store) checkDependencyPorts(ctx context.Context, tx pgx.Tx, d dependencyCheck) error {
 	typ, op := deploymentgroup.Kind{}.Type(), errcode.Update
-	if len(dependsOn) == 0 {
+	if len(d.targets) == 0 {
 		return nil
 	}
-	rows, err := s.q.ListDeploymentGroupSpecs(ctx, tx, id)
+	rows, err := s.q.ListDeploymentGroupSpecs(ctx, tx, d.group)
 	if err != nil {
 		return db.TranslateError(err, typ, op)
 	}
@@ -126,12 +135,26 @@ func (s *Store) checkDependencyPorts(ctx context.Context, tx pgx.Tx, id deployme
 	for _, r := range rows {
 		specs[r.Name] = r.Spec
 	}
-	for _, on := range dependsOn {
+	for _, target := range d.targets {
+		if target.Deployed {
+			active, err := s.q.GetDeploymentActiveRevisions(ctx, tx, target.DeploymentID)
+			if err != nil {
+				return db.TranslateError(err, typ, op)
+			}
+			serving, err := s.revisionPorts(ctx, tx, op, active.CurrentRevisionID, active.TargetRevisionID)
+			if err != nil {
+				return err
+			}
+			if err := deployment.CheckDependencyRevisions(op, target.Name, serving); err != nil {
+				return err
+			}
+			continue
+		}
 		var spec deployment.DeploymentGroupSpec
-		if err := json.Unmarshal(specs[on], &spec); err != nil {
+		if err := json.Unmarshal(specs[target.Name], &spec); err != nil {
 			return errcode.NewEntity(typ, op, errcode.Internal).WithMsg("a stored component cannot be read")
 		}
-		if err := deployment.CheckDependencyPorts(op, on, spec.Revision.Ports); err != nil {
+		if err := deployment.CheckDependencyPorts(op, target.Name, spec.Revision.Ports); err != nil {
 			return err
 		}
 	}

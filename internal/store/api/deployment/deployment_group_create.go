@@ -195,6 +195,11 @@ func (s *Store) settleComponent(ctx context.Context, tx pgx.Tx, r componentReque
 	if err := s.checkFolders(ctx, tx, op, first.in); err != nil {
 		return none, err
 	}
+	for _, env := range []json.RawMessage{first.v.environ, st.values.environ} {
+		if err := deployment.CheckComponentEnviron(op, env); err != nil {
+			return none, err
+		}
+	}
 	for _, sl := range first.v.slots {
 		if _, err := slotNumeric(typ, op, sl.Quantity); err != nil {
 			return none, err

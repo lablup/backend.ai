@@ -104,6 +104,12 @@ FROM deployments d
 JOIN replica_groups rg ON rg.id = d.primary_replica_group_id
 WHERE d.id = ANY(@ids::uuid[]) AND rg.current_revision_id IS NOT NULL;
 
+-- name: GetDeploymentActiveRevisions :one
+SELECT rg.current_revision_id, d.target_revision_id
+FROM deployments d
+LEFT JOIN replica_groups rg ON rg.id = d.primary_replica_group_id
+WHERE d.id = @id;
+
 -- name: UpdateDeployment :one
 UPDATE deployments
 SET name = COALESCE(sqlc.narg(name)::varchar, name),
