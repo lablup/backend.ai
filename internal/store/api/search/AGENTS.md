@@ -27,6 +27,7 @@
 
 - `FilterSpec[F]` names a column per filter field: `UUIDField`, `StringField`, `NullableStringField` (a column that may be NULL), `TimeField`, `LabelsField` or a hand-written `Field`. `Nested` reads And, Or, Not.
 - A store builds it once in its constructor; `Cond(f)` turns a filter into a `Cond`.
+- Exception: a declaration with a limit that differs per request (the readable ids of a relation filter) is built per request.
 
 ## Cond
 

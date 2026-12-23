@@ -11,7 +11,8 @@ import (
 )
 
 // FilterSpec declares how the filter type F of an entity turns into a Cond. A store builds it
-// once in its constructor:
+// once in its constructor, except a declaration with a limit that differs per request (the
+// readable ids of a relation filter), which is built per request:
 //
 //	search.FilterSpec[storagegroup.Filter]{
 //		Fields: []search.Field[storagegroup.Filter]{
