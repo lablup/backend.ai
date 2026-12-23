@@ -99,7 +99,7 @@ def get_cgroup_mount_point(version: str, controller: CgroupController) -> Path:
 def get_cgroup_of_pid(controller: CgroupController, pid: PID) -> str:
     # cgroup v1: 4:cpu,cpuacct:/<cgroup>
     # cgroup v2: 0::/<cgroup>
-    # hybrid: has both, and the line that names the controller takes precedence
+    # hybrid: v1 and v2 lines together; the line that names the controller takes precedence
     unified_cgroup: str | None = None
     for line in Path(f"/proc/{pid}/cgroup").read_text().splitlines():
         hierarchy_id, controllers, cgroup = line.split(":", 2)
