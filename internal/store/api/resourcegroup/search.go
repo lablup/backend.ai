@@ -3,7 +3,6 @@ package resourcegroupstore
 import (
 	"context"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -43,104 +42,85 @@ func filterCond(f resourcegroup.Filter) search.Cond { return filterCondIn(f, rea
 // A row that is not readable is not a related row: it makes no `some` or
 // `exists` match and no `every` or `none` miss.
 func filterCondIn(f resourcegroup.Filter, related readableRelated) search.Cond {
-	var cs []search.Cond
-	if f.EntityID != nil {
-		cs = append(cs, uuidCond(schema.ResourceGroupsID, *f.EntityID))
+	return newFilters(related).Cond(f)
+}
+
+// newFilters declares the filter of the resource groups. related limits the rows the relation
+// filters see, so a request builds its own declaration.
+func newFilters(related readableRelated) search.FilterSpec[resourcegroup.Filter] {
+	type F = resourcegroup.Filter
+	return search.FilterSpec[F]{
+		Fields: []search.Field[F]{
+			search.UUIDField(schema.ResourceGroupsID, func(f F) *query.UUIDFilter { return f.EntityID }),
+			search.StringField(schema.ResourceGroupsName, func(f F) *query.StringFilter { return f.Name }),
+			search.NullableStringField(schema.ResourceGroupsDescription, func(f F) *query.StringFilter { return f.Description }),
+			boolField(schema.ResourceGroupsIsActive, func(f F) *bool { return f.IsActive }),
+			boolField(schema.ResourceGroupsIsPublic, func(f F) *bool { return f.IsPublic }),
+			boolField(schema.ResourceGroupsIsDefault, func(f F) *bool { return f.IsDefault }),
+			search.UUIDField(schema.ResourceGroupsSchedulingProfileID, func(f F) *query.UUIDFilter { return f.SchedulingProfileID }),
+			// The session profile may be NULL: a not operator keeps the NULL rows.
+			func(f F) search.Cond {
+				if f.SessionProfileID == nil {
+					return search.Cond{}
+				}
+				return sessionUUIDCond(schema.ResourceGroupsSessionProfileID, *f.SessionProfileID, true)
+			},
+			search.TimeField(schema.ResourceGroupsCreatedAt, func(f F) *query.TimeFilter { return f.CreatedAt }),
+			search.LabelsField(resourcegroup.Type(), func(f F) *query.EntityLabelRelationFilter { return f.Labels }),
+			func(f F) search.Cond {
+				if f.Domains == nil {
+					return search.Cond{}
+				}
+				return scopeRelationIn(domainRelationTable(), related.limited, related.domains).Cond(*f.Domains)
+			},
+			func(f F) search.Cond {
+				if f.Projects == nil {
+					return search.Cond{}
+				}
+				return scopeRelationIn(projectRelationTable(), related.limited, related.projects).Cond(*f.Projects)
+			},
+			func(f F) search.Cond {
+				if f.Users == nil {
+					return search.Cond{}
+				}
+				return scopeRelationIn(userRelationTable(), related.limited, related.users).Cond(*f.Users)
+			},
+			func(f F) search.Cond {
+				if f.Sessions == nil {
+					return search.Cond{}
+				}
+				link := search.Link{Child: schema.SessionsResourceGroupID, Parent: schema.ResourceGroupsID, ID: schema.SessionsID}
+				if related.limited {
+					link.Where = search.In(schema.SessionsID, related.sessions)
+				}
+				return search.NewRelation(sessionRelationCond, link).Cond(*f.Sessions)
+			},
+			func(f F) search.Cond {
+				if f.Deployments == nil {
+					return search.Cond{}
+				}
+				link := search.Link{Child: schema.DeploymentsResourceGroupID, Parent: schema.ResourceGroupsID, ID: schema.DeploymentsID}
+				if related.limited {
+					link.Where = search.In(schema.DeploymentsID, related.deployments)
+				}
+				return search.NewRelation(deploymentRelationCond, link).Cond(*f.Deployments)
+			},
+		},
+		Nested: func(f F) search.Nested[F] {
+			return search.Nested[F]{And: f.And, Or: f.Or, Not: f.Not}
+		},
 	}
-	if f.Name != nil {
-		cs = append(cs, search.Match(schema.ResourceGroupsName, *f.Name))
-	}
-	if f.Description != nil {
-		cs = append(cs, search.MatchNullable(schema.ResourceGroupsDescription, *f.Description))
-	}
-	if f.IsActive != nil {
-		cs = append(cs, search.Eq(schema.ResourceGroupsIsActive, *f.IsActive))
-	}
-	if f.IsPublic != nil {
-		cs = append(cs, search.Eq(schema.ResourceGroupsIsPublic, *f.IsPublic))
-	}
-	if f.IsDefault != nil {
-		cs = append(cs, search.Eq(schema.ResourceGroupsIsDefault, *f.IsDefault))
-	}
-	if f.SchedulingProfileID != nil {
-		cs = append(cs, uuidCond(schema.ResourceGroupsSchedulingProfileID, *f.SchedulingProfileID))
-	}
-	if f.SessionProfileID != nil {
-		cs = append(cs, sessionUUIDCond(schema.ResourceGroupsSessionProfileID, *f.SessionProfileID, true))
-	}
-	if f.CreatedAt != nil {
-		cs = append(cs, search.Time(schema.ResourceGroupsCreatedAt, *f.CreatedAt))
-	}
-	if f.Labels != nil {
-		cs = append(cs, search.Labels(resourcegroup.Type(), *f.Labels))
-	}
-	if f.Domains != nil {
-		cs = append(cs, scopeRelationIn(domainRelationTable(), related.limited, related.domains).Cond(*f.Domains))
-	}
-	if f.Projects != nil {
-		cs = append(cs, scopeRelationIn(projectRelationTable(), related.limited, related.projects).Cond(*f.Projects))
-	}
-	if f.Users != nil {
-		cs = append(cs, scopeRelationIn(userRelationTable(), related.limited, related.users).Cond(*f.Users))
-	}
-	if f.Sessions != nil {
-		link := search.Link{Child: schema.SessionsResourceGroupID, Parent: schema.ResourceGroupsID, ID: schema.SessionsID}
-		if related.limited {
-			link.Where = search.In(schema.SessionsID, related.sessions)
+}
+
+// boolField is the field of a bool filter.
+func boolField[F any](col schema.Col[bool], get func(F) *bool) search.Field[F] {
+	return func(f F) search.Cond {
+		v := get(f)
+		if v == nil {
+			return search.Cond{}
 		}
-		cs = append(cs, search.NewRelation(sessionRelationCond, link).Cond(*f.Sessions))
+		return search.Eq(col, *v)
 	}
-	if f.Deployments != nil {
-		link := search.Link{Child: schema.DeploymentsResourceGroupID, Parent: schema.ResourceGroupsID, ID: schema.DeploymentsID}
-		if related.limited {
-			link.Where = search.In(schema.DeploymentsID, related.deployments)
-		}
-		cs = append(cs, search.NewRelation(deploymentRelationCond, link).Cond(*f.Deployments))
-	}
-	if f.And != nil {
-		cs = append(cs, search.And(filterConds(f.And, related)...))
-	}
-	if f.Or != nil {
-		cs = append(cs, search.Or(filterConds(f.Or, related)...))
-	}
-	if f.Not != nil {
-		cs = append(cs, search.Not(search.Or(filterConds(f.Not, related)...)))
-	}
-	return search.And(cs...)
-}
-
-func filterConds(fs []resourcegroup.Filter, related readableRelated) []search.Cond {
-	out := make([]search.Cond, len(fs))
-	for i, f := range fs {
-		out[i] = filterCondIn(f, related)
-	}
-	return out
-}
-
-// uuidCond turns a UUID filter on the id column col into a condition.
-func uuidCond[K entity.Kind](col schema.Col[entity.ID[K]], f query.UUIDFilter) search.Cond {
-	var cs []search.Cond
-	if f.Equals != nil {
-		cs = append(cs, search.Eq(col, entity.NewID[K](*f.Equals)))
-	}
-	if f.NotEquals != nil {
-		cs = append(cs, search.Not(search.Eq(col, entity.NewID[K](*f.NotEquals))))
-	}
-	if f.In != nil {
-		cs = append(cs, search.Or(uuidConds(col, f.In)...))
-	}
-	if f.NotIn != nil {
-		cs = append(cs, search.Not(search.Or(uuidConds(col, f.NotIn)...)))
-	}
-	return search.And(cs...)
-}
-
-func uuidConds[K entity.Kind](col schema.Col[entity.ID[K]], ids []uuid.UUID) []search.Cond {
-	out := make([]search.Cond, len(ids))
-	for i, id := range ids {
-		out[i] = search.Eq(col, entity.NewID[K](id))
-	}
-	return out
 }
 
 // GlobalAggregate computes the values of the resource groups of the whole table, in total and

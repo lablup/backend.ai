@@ -127,30 +127,21 @@ func (r *RelationStore[K]) filterCond(f resourcegroup.RelationFilter[K]) search.
 // relationCond turns a filter on the relation table with the columns scope and group into a
 // condition: the conditions that are set apply together.
 func relationCond[K resourcegroup.ScopeKind](scope schema.Col[entity.ID[K]], group schema.Col[entity.ResourceGroupID], f resourcegroup.RelationFilter[K]) search.Cond {
-	var cs []search.Cond
-	if f.ScopeID != nil {
-		cs = append(cs, uuidCond(scope, *f.ScopeID))
+	return newRelationFilters(scope, group).Cond(f)
+}
+
+// newRelationFilters declares the filter of the relations of one scope kind.
+func newRelationFilters[K resourcegroup.ScopeKind](scope schema.Col[entity.ID[K]], group schema.Col[entity.ResourceGroupID]) search.FilterSpec[resourcegroup.RelationFilter[K]] {
+	type F = resourcegroup.RelationFilter[K]
+	return search.FilterSpec[F]{
+		Fields: []search.Field[F]{
+			search.UUIDField(scope, func(f F) *query.UUIDFilter { return f.ScopeID }),
+			search.UUIDField(group, func(f F) *query.UUIDFilter { return f.ResourceGroupID }),
+		},
+		Nested: func(f F) search.Nested[F] {
+			return search.Nested[F]{And: f.And, Or: f.Or, Not: f.Not}
+		},
 	}
-	if f.ResourceGroupID != nil {
-		cs = append(cs, uuidCond(group, *f.ResourceGroupID))
-	}
-	nested := func(fs []resourcegroup.RelationFilter[K]) []search.Cond {
-		out := make([]search.Cond, len(fs))
-		for i, n := range fs {
-			out[i] = relationCond(scope, group, n)
-		}
-		return out
-	}
-	if f.And != nil {
-		cs = append(cs, search.And(nested(f.And)...))
-	}
-	if f.Or != nil {
-		cs = append(cs, search.Or(nested(f.Or)...))
-	}
-	if f.Not != nil {
-		cs = append(cs, search.Not(search.Or(nested(f.Not)...)))
-	}
-	return search.And(cs...)
 }
 
 // scopeRelationIn registers the relation of a resource group to the scopes of the kind of t: the

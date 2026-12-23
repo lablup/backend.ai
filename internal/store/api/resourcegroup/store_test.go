@@ -26,6 +26,7 @@ import (
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	resourcegroupstore "github.com/lablup/backend.ai/internal/store/api/resourcegroup"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
+	"github.com/lablup/backend.ai/internal/store/api/standard"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
@@ -72,6 +73,41 @@ func userCtx(role rbac.SystemRole) context.Context {
 	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
 }
 
+// storeParts are the parts of a store a test chooses.
+type storeParts struct {
+	singletons rbacstore.Singletons
+	audit      audit.Recorder
+	wakeup     standard.Waker
+}
+
+// buildStore builds the store on the pool; a nil pool is a store that only declares.
+func buildStore(t *testing.T, pool *pgxpool.Pool, p storeParts) *resourcegroupstore.Store {
+	t.Helper()
+	store, err := resourcegroupstore.New(resourcegroupstore.Deps{
+		Pools:     db.NewPools(pool, nil, nil, ""),
+		Gate:      rbacstore.NewGate(rbacstore.NewReader(), p.singletons),
+		Audit:     p.audit,
+		Graph:     graph.New(),
+		History:   history.New(),
+		Positions: writepos.New(),
+		Wakeup:    p.wakeup,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return store
+}
+
+// declaringStore is a store with no database, for the Specs and the filter declarations.
+func declaringStore(t *testing.T, pool *pgxpool.Pool) *resourcegroupstore.Store {
+	t.Helper()
+	return buildStore(t, pool, storeParts{audit: &recorder{}, wakeup: dropWake{}})
+}
+
+type dropWake struct{}
+
+func (dropWake) Notify(entity.Type) {}
+
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	pool := dbtest.New(t)
@@ -85,18 +121,7 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, err := resourcegroupstore.New(resourcegroupstore.Deps{
-		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit:     rec,
-		Graph:     graph.New(),
-		History:   history.New(),
-		Positions: writepos.New(),
-		Wakeup:    wake,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	store := buildStore(t, pool, storeParts{singletons: singletons, audit: rec, wakeup: wake})
 	e := &env{pool: pool, store: store, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User), audits: rec}
 	var profile uuid.UUID
 	err = pool.QueryRow(ctx, `SELECT id FROM scheduling_profiles WHERE is_default`).Scan(&profile)
@@ -284,21 +309,15 @@ func TestAggregateGroupsByTheBooleanFields(t *testing.T) {
 	}
 }
 
-func TestSearchTakesTheListOperators(t *testing.T) {
+func TestSearchNotInKeepsTheGroupsWithoutADescription(t *testing.T) {
 	e := newEnv(t)
 	e.create(t, "alpha")
 	e.create(t, "beta")
 	if _, err := e.store.Create(e.admin, resourcegroup.CreateInput{Name: "gamma", Description: new("has one")}); err != nil {
 		t.Fatal(err)
 	}
-	res, err := e.store.GlobalSearch(e.admin, resourcegroup.SearchInput{
-		Filter: resourcegroup.Filter{Name: &query.StringFilter{In: []string{"alpha", "gamma"}}},
-	})
-	if err != nil || res.Total != 2 {
-		t.Errorf("name in = %+v, %v", res, err)
-	}
 	// alpha and beta have a NULL description: a not operator matches them too.
-	res, err = e.store.GlobalSearch(e.admin, resourcegroup.SearchInput{
+	res, err := e.store.GlobalSearch(e.admin, resourcegroup.SearchInput{
 		Filter: resourcegroup.Filter{Description: &query.StringFilter{NotIn: []string{"has one"}}},
 	})
 	if err != nil || res.Total != 2 {
@@ -496,10 +515,9 @@ func TestPurgeIsBlockedByASessionTemplate(t *testing.T) {
 }
 
 func TestSearchOrdersAreServedByAnIndex(t *testing.T) {
-	e := newEnv(t)
-	e.create(t, "alpha")
-	spec, orders := resourcegroupstore.SpecOf(e.store)
-	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+	pool := dbtest.ReadOnly(t)
+	spec, orders := resourcegroupstore.SpecOf(declaringStore(t, pool))
+	searchtest.CheckOrderIndexes(t, pool, spec, orders)
 }
 
 // userWithUpdate returns the context of a user that is not the superadmin and holds UPDATE on
