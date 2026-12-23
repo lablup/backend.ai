@@ -181,8 +181,7 @@ def _is_local_folder_of_project(vfolder: Mapping[str, Any], project_id: ProjectI
     """Whether ``vfolder`` is the project-owned ``.local`` folder of ``project_id``. It is mounted
     into every session of the project without an auto-mount: each user gets their own
     ``<user uuid hex>`` directory of it at ``/home/work/.local``, for user-installed packages.
-
-    One that names an owner is that user's own folder, not shared in the project."""
+    One with an owner is that user's own, so it is not split."""
     return bool(
         vfolder["name"] == ".local"
         and vfolder["ownership_type"] == VFolderOwnershipType.GROUP
