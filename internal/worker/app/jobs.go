@@ -8,6 +8,7 @@ import (
 	"github.com/lablup/backend.ai/internal/authplugin/oauth2"
 	"github.com/lablup/backend.ai/internal/authplugin/oidc"
 	"github.com/lablup/backend.ai/internal/authplugin/webhook"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/notificationdispatch"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/reconcile"
@@ -19,12 +20,14 @@ import (
 	workernotification "github.com/lablup/backend.ai/internal/store/worker/notification"
 	workerretention "github.com/lablup/backend.ai/internal/store/worker/retention"
 	workerrevisionports "github.com/lablup/backend.ai/internal/store/worker/revisionports"
+	workervolumeusage "github.com/lablup/backend.ai/internal/store/worker/volumeusage"
 	identityrecheckjob "github.com/lablup/backend.ai/internal/worker/identityrecheck"
 	fairsharemachine "github.com/lablup/backend.ai/internal/worker/machines/fairshare"
 	modelmigrationjob "github.com/lablup/backend.ai/internal/worker/modelmigration"
 	notificationjob "github.com/lablup/backend.ai/internal/worker/notification"
 	retentionjob "github.com/lablup/backend.ai/internal/worker/retention"
 	revisionportsjob "github.com/lablup/backend.ai/internal/worker/revisionports"
+	volumeusagejob "github.com/lablup/backend.ai/internal/worker/volumeusage"
 )
 
 // jobDeps are the shared objects and the options the periodic jobs are built from.
@@ -39,6 +42,10 @@ type jobDeps struct {
 	revisionPorts revisionportsjob.Options
 	// modelFiles reads the model definition files; nil when no Storage Proxy is configured.
 	modelFiles revisionportsjob.Files
+	// volumeUsage tunes the computation of the usage of the volumes.
+	volumeUsage volumeusagejob.Options
+	// usageProxy computes the usage of the volumes; nil when no Storage Proxy is configured.
+	usageProxy volumeusagejob.Proxy
 	// identityRecheck tunes the recheck of the external identities.
 	identityRecheck identityrecheckjob.Options
 	fairShare       fairShareOptions
@@ -83,6 +90,9 @@ func registerJobs(w *reconcile.Worker, d jobDeps) error {
 	if err := registerRevisionPorts(w, d, clock); err != nil {
 		return err
 	}
+	if err := registerVolumeUsage(w, d, clock); err != nil {
+		return err
+	}
 	if err := registerFairShare(w, d, clock); err != nil {
 		return err
 	}
@@ -113,6 +123,23 @@ func registerRevisionPorts(w *reconcile.Worker, d jobDeps, clock reconcile.Clock
 		return err
 	}
 	return w.RegisterRoutine(revisionportsjob.Name, job)
+}
+
+// registerVolumeUsage registers the computation of the usage of the volumes under the lease of the
+// vfolder, when a Storage Proxy is configured.
+func registerVolumeUsage(w *reconcile.Worker, d jobDeps, clock reconcile.Clock) error {
+	if d.usageProxy == nil {
+		return nil
+	}
+	store, err := workervolumeusage.New(d.pool)
+	if err != nil {
+		return err
+	}
+	job, err := volumeusagejob.New(store, d.usageProxy, d.volumeUsage, clock)
+	if err != nil {
+		return err
+	}
+	return w.RegisterTypeRoutine(entity.VFolderKind{}.Type(), job)
 }
 
 // registerFairShare registers the observation of the usage of the kernels and the calculation of

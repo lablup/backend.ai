@@ -627,6 +627,54 @@ paths:
       summary: Read the state of operations.
       tags:
       - storage-proxy
+  /v1/usage:
+    get:
+      description: A query, with no request file and no HMAC. It answers the usage file of the volume as it is, which the Storage Proxy worker signs with its worker key; the Storage Proxy api does not parse it.
+      operationId: readUsage
+      parameters:
+      - in: query
+        name: volume
+        required: true
+        schema:
+          maxLength: 64
+          minLength: 1
+          pattern: ^[A-Za-z0-9_-]+$
+          type: string
+      responses:
+        '200':
+          content:
+            application/octet-stream:
+              schema:
+                format: binary
+                type: string
+          description: The content of the usage file.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The volume parameter is missing, or the usage file is over the size limit (storage-proxy-usage-size_read_bad-request).
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No valid component token.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The component token may not read the usage.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The volume has no usage file yet (error_code storage-proxy-usage_read_not-found) or is not served (storage-proxy-volume_read_not-found).
+      summary: Read the usage of the quota scopes of a volume.
+      tags:
+      - storage-proxy
   /v1/usage/refresh:
     post:
       description: 'Authenticated with a component token. The Storage Proxy api checks the form of the body, with no HMAC check (it has no key), and writes the request file `.bai/requests/<operation_id>.<attempt>` with an exclusive create. The unit is the file name. The same bytes under a name that exists are accepted again (202), even when the operation has a state file, and the operation is not run again. Other bytes under that name are 409. A new attempt number is a new file and is accepted. A key version the Storage Proxy worker does not hold is not rejected here: the worker reports it as a failed state.'

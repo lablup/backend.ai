@@ -610,3 +610,31 @@ func TestANewRunAsksAgain(t *testing.T) {
 		t.Fatalf("requested = %v, want it empty so the memory does not grow", s.requested)
 	}
 }
+
+func TestATypeRoutineRunsUnderTheLeaseOfItsType(t *testing.T) {
+	c := newFakeClock()
+	leases := newScriptedLeases()
+	w := newJobWorker(t, "worker-1", leases, c)
+	job := newBlockingJob()
+	if err := w.RegisterTypeRoutine(thingType, job); err == nil {
+		t.Error("registered for a type with no Machine, want an error")
+	}
+	if err := Register(w, &fakeMachine{}, testOptions()); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.RegisterTypeRoutine(thingType, nil); err == nil {
+		t.Error("nil job registered, want an error")
+	}
+	if err := w.RegisterTypeRoutine(thingType, job); err != nil {
+		t.Fatal(err)
+	}
+	run := startRun(t, w)
+	recv(t, job.started)
+	if err := run.Stop(); err != nil {
+		t.Fatalf("run = %v, want nil", err)
+	}
+	recv(t, job.stopped)
+	if err := w.RegisterTypeRoutine(thingType, job); err == nil {
+		t.Error("registered after Run, want an error")
+	}
+}

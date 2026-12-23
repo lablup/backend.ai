@@ -2,7 +2,6 @@ package volume_test
 
 import (
 	"context"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -44,7 +43,8 @@ func TestWorkerMakesTheStagingDirectoryAndTheUsageCountsIt(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, staging, "part"), []byte("12345"), 0o664); err != nil {
 		t.Fatal(err)
 	}
-	if err := v.RefreshUsage(context.Background()); err != nil {
+	usage, err := v.RefreshUsage(context.Background())
+	if err != nil {
 		t.Fatal(err)
 	}
 	for _, d := range []string{staging, filepath.Join(old, volume.StagingDir), filepath.Join(mainScope, volume.StagingDir)} {
@@ -55,14 +55,6 @@ func TestWorkerMakesTheStagingDirectoryAndTheUsageCountsIt(t *testing.T) {
 		if _, gid := volume.Owner(info); info.Mode() != os.ModeDir|os.ModeSetgid|0o770 || int(gid) != os.Getgid() {
 			t.Errorf("%s: %v gid %d", d, info.Mode(), gid)
 		}
-	}
-	data, err := os.ReadFile(filepath.Join(root, ".bai", "usage", "usage.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var usage volume.Usage
-	if err := json.Unmarshal(data, &usage); err != nil {
-		t.Fatal(err)
 	}
 	if got := usage.Scopes["user:"+id(1).String()]; got != 5 {
 		t.Errorf("usage of the scope = %d, want the 5 bytes of the staging file", got)

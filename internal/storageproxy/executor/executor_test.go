@@ -589,12 +589,45 @@ func TestOnlyTheLatestUsageRefreshRuns(t *testing.T) {
 		t.Errorf("error code = %q, want %q", s.ErrorCode, storageproxy.CodeSuperseded)
 	}
 	e.mustState(latest, storageproxy.StateSucceeded)
-	f, err := volume.ReadFile(e.dir(volume.UsageDir), "usage.json", 1<<16)
+	usage := e.usage()
+	if got := usage.Scopes["project:"+id(9).String()]; got != 100 {
+		t.Errorf("usage of the scope = %d, want 100: %v", got, usage.Scopes)
+	}
+}
+
+// usage reads the usage file, verified as the Manager worker does.
+func (e *env) usage() storageproxy.Usage {
+	e.t.Helper()
+	f, err := volume.ReadFile(e.dir(volume.UsageDir), storageproxy.UsageFileName, storageproxy.MaxUsageSize)
 	if err != nil {
+		e.t.Fatal(err)
+	}
+	v, err := storageproxy.NewVerifier([]storageproxy.Key{e.key}, storageproxy.Options{})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	u, err := v.VerifyUsage(f.Data, storageproxy.ExpectedUsage{StorageProxyID: id(1), Volume: volumeName})
+	if err != nil {
+		e.t.Fatalf("usage file %s: %v", f.Data, err)
+	}
+	return u
+}
+
+func TestUsageLeavesOutADirectoryThatIsNotAQuotaScope(t *testing.T) {
+	e := newEnv(t)
+	create := e.submit(e.key, createReq(2, 1))
+	e.run()
+	e.mustState(create, storageproxy.StateSucceeded)
+	if err := os.MkdirAll(filepath.Join(e.root, "project", "lost+found"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Contains(f.Data, []byte(`"project:`+id(9).String()+`":100`)) {
-		t.Errorf("usage file = %s", f.Data)
+	refresh := e.submit(e.key, storageproxy.Request{
+		OperationID: "refresh_usage:" + volumeName + ":2027-01-15T08:00:00Z", Operation: storageproxy.OperationRefreshUsage, Attempt: 1,
+	})
+	e.run()
+	e.mustState(refresh, storageproxy.StateSucceeded)
+	if got := e.usage().Scopes; len(got) != 1 {
+		t.Errorf("scopes = %v, want the project scope alone", got)
 	}
 }
 
@@ -645,4 +678,52 @@ func TestHeartbeatIsWritten(t *testing.T) {
 	if err != nil || !hb.UpdatedAt.Equal(e.now) {
 		t.Errorf("heartbeat = %v (%v), want %v", hb.UpdatedAt, err, e.now)
 	}
+}
+
+func TestInitInterruptsWhatAKilledWorkerLeftRunning(t *testing.T) {
+	e := newEnv(t)
+	refresh := e.submit(e.key, storageproxy.Request{
+		OperationID: "refresh_usage:" + volumeName + ":2027-01-15T08:00:00Z", Operation: storageproxy.OperationRefreshUsage, Attempt: 1,
+	})
+	create := e.submit(e.key, createReq(2, 1))
+	// The state a worker leaves when it is killed during a run: claimed, with no result.
+	for _, name := range []string{refresh, create} {
+		fid, err := storageproxy.ParseFileName(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		signed, err := storageproxy.SignState(e.key, storageproxy.OperationState{
+			OperationID: fid.OperationID, Attempt: fid.Attempt, StorageProxyID: id(1), Volume: volumeName, State: storageproxy.StateRunning,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := signed.Encode()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := volume.PublishExclusive(e.dir(volume.StateDir), name, data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	release(t, e.exec)
+	if err := e.exec.Init(); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{refresh, create} {
+		st := e.state(name)
+		if st == nil || st.State != storageproxy.StateFailed || st.ErrorCode != storageproxy.CodeInterrupted {
+			t.Errorf("state of %s = %+v, want failed, interrupted", name, st)
+		}
+	}
+}
+
+// release releases the lock of the volume, as the end of the worker process does.
+func release(t *testing.T, x *executor.Executor) {
+	t.Helper()
+	defer func() {
+		if err := x.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
 }

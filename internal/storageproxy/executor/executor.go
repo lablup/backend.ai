@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"sort"
 	"strings"
@@ -133,8 +134,10 @@ func New(o Options) (*Executor, error) {
 }
 
 // Init creates the management directory of the volume and takes the lock that keeps another worker
-// off the volume. It fails when another worker holds the lock. Close releases it.
-func (e *Executor) Init() error {
+// off the volume. It fails when another worker holds the lock. Close releases it. With the lock
+// held, a state that is still `running` is of a worker that was killed, and Init replaces it with
+// the failed state `interrupted`.
+func (e *Executor) Init() (err error) {
 	if err := volume.InitManagement(e.vol.Root, e.apiGID); err != nil {
 		return err
 	}
@@ -143,6 +146,55 @@ func (e *Executor) Init() error {
 		return err
 	}
 	e.lock = lock
+	ready := false
+	defer func() {
+		if !ready {
+			err = errors.Join(err, e.Close())
+		}
+	}()
+	if err := e.interruptAbandoned(); err != nil {
+		return err
+	}
+	ready = true
+	return nil
+}
+
+// interruptAbandoned replaces every `running` state of the volume with the failed state
+// `interrupted`. The lock of the volume is held and no request has been claimed yet, so no
+// `running` state is of a run in progress.
+func (e *Executor) interruptAbandoned() error {
+	state, err := volume.OpenDir(e.vol.Root, volume.StateDir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = state.Close() }()
+	entries, err := listEntries(state)
+	if err != nil {
+		return err
+	}
+	for _, en := range entries {
+		id, err := storageproxy.ParseFileName(en.Name())
+		if err != nil {
+			continue
+		}
+		file, err := volume.ReadFile(state, en.Name(), e.maxSize)
+		if err != nil {
+			e.log.Warn("storage proxy worker: state file not read", "state", en.Name(), "error", err)
+			continue
+		}
+		held, err := e.verifier.ParseState(file.Data)
+		if err != nil {
+			e.log.Warn("storage proxy worker: state file ignored", "state", en.Name(), "error", err)
+			continue
+		}
+		if held.State != storageproxy.StateRunning {
+			continue
+		}
+		e.log.Info("storage proxy worker: a request left running is interrupted", "request", en.Name())
+		if err := e.replaceFailed(state, id, storageproxy.CodeInterrupted, "the Storage Proxy worker stopped before the operation finished"); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -527,7 +579,7 @@ func clean(s string) string {
 func (e *Executor) dispatch(ctx context.Context, req storageproxy.Request) (string, error) {
 	switch req.Operation {
 	case storageproxy.OperationRefreshUsage:
-		return "", e.backend.RefreshUsage(ctx)
+		return "", e.refreshUsage(ctx)
 	case storageproxy.OperationPurgeFolder:
 		return "", e.backend.PurgeFolder(ctx, volume.Purge{VFolder: req.VFolderID, Path: req.Path})
 	case storageproxy.OperationCreateFolder, storageproxy.OperationCloneFolder, storageproxy.OperationCreateUserDirectory:
@@ -554,6 +606,29 @@ func (e *Executor) dispatchScoped(ctx context.Context, req storageproxy.Request,
 	case storageproxy.OperationPurgeFolder, storageproxy.OperationRefreshUsage:
 	}
 	return "", fmt.Errorf("operation %q", req.Operation)
+}
+
+// refreshUsage computes the usage of the volume and writes the signed usage file. An entry of a
+// scope directory whose name is not a quota scope id is left out.
+func (e *Executor) refreshUsage(ctx context.Context) error {
+	usage, err := e.backend.RefreshUsage(ctx)
+	if err != nil {
+		return err
+	}
+	usage.Volume, usage.StorageProxyID = e.vol.Name, e.id
+	maps.DeleteFunc(usage.Scopes, func(scope string, _ int64) bool {
+		_, err := storageproxy.ParseQuotaScopeID(scope)
+		return err != nil
+	})
+	signed, err := storageproxy.SignUsage(e.signKey, usage)
+	if err != nil {
+		return volume.Fail(storageproxy.CodeInternal, "sign the usage", err)
+	}
+	data, err := signed.Encode()
+	if err != nil {
+		return volume.Fail(storageproxy.CodeInternal, "encode the usage", err)
+	}
+	return volume.WriteUsage(e.vol.Root, data)
 }
 
 // SweepUploads deletes the abandoned uploads of the volume and logs what it did: one line for the

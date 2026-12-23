@@ -118,6 +118,15 @@ func (w *Writer) ByTarget(ctx context.Context, tx Reader, target entity.RuntimeI
 	return out, nil
 }
 
+// Delete deletes the object of key and, with it, its observation history. A key with no object
+// is not an error.
+func (w *Writer) Delete(ctx context.Context, tx pgx.Tx, key ObjectKey) error {
+	if err := w.q.DeleteRuntimeObject(ctx, tx, sqlgen.DeleteRuntimeObjectParams{ExternalKind: key.Kind, ExternalID: key.ID}); err != nil {
+		return fmt.Errorf("delete the runtime object %s %s: %w", key.Kind, key.ID, err)
+	}
+	return nil
+}
+
 // PurgeTargets deletes the objects of targets and, with them, their observation history, in
 // the transaction that purges the targets. It returns the number of objects deleted.
 func (w *Writer) PurgeTargets(ctx context.Context, tx pgx.Tx, targets []entity.RuntimeID) (int64, error) {

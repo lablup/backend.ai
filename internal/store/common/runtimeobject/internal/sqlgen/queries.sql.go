@@ -12,6 +12,21 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const deleteRuntimeObject = `-- name: DeleteRuntimeObject :exec
+DELETE FROM runtime_objects
+WHERE external_kind = $1 AND external_id = $2
+`
+
+type DeleteRuntimeObjectParams struct {
+	ExternalKind string
+	ExternalID   string
+}
+
+func (q *Queries) DeleteRuntimeObject(ctx context.Context, db DBTX, arg DeleteRuntimeObjectParams) error {
+	_, err := db.Exec(ctx, deleteRuntimeObject, arg.ExternalKind, arg.ExternalID)
+	return err
+}
+
 const deleteRuntimeObjectsByTargets = `-- name: DeleteRuntimeObjectsByTargets :execrows
 DELETE FROM runtime_objects o
 USING (SELECT unnest($1::text[]) AS target_type, unnest($2::uuid[]) AS target_id) t
