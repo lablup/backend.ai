@@ -198,7 +198,7 @@ func (s *Store) serveModel(ctx context.Context, tx pgx.Tx, op errcode.Operation,
 		return r, errcode.NewEntity(deployment.Type(), op, errcode.InvalidInput).WithMsg("the runtime variant does not exist")
 	}
 	definitions := v.definitions
-	fileMissing := false
+	noFile := ""
 	if variant.ReadsVfolderConfigFiles {
 		switch {
 		case !r.file.Asked:
@@ -207,10 +207,13 @@ func (s *Store) serveModel(ctx context.Context, tx pgx.Tx, op errcode.Operation,
 		case r.file.Err != nil:
 			return r, r.file.Err
 		}
-		definitions, fileMissing = r.file.Between(definitions, r.in.HasModelDefinition()), r.file.Definition == nil
+		definitions = r.file.Between(definitions, r.in.HasModelDefinition())
+		if r.file.Definition == nil {
+			noFile = r.file.Absence()
+		}
 	}
 	src := deployment.ModelSources{
-		ServedName: r.dep.String(), DeploymentName: r.name, VariantName: variant.Name, FileMissing: fileMissing,
+		ServedName: r.dep.String(), DeploymentName: r.name, VariantName: variant.Name, NoFile: noFile,
 		Definitions: append([]json.RawMessage{variant.DefaultModelDefinition}, definitions...),
 		Startup:     v.startup, Bootstrap: v.bootstrap, Values: v.presets, Environ: v.environ, Destination: mount.Destination,
 	}

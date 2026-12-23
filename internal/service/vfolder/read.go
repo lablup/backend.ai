@@ -76,6 +76,8 @@ func NewReader(d ReaderDeps, o ReaderOptions) (*Reader, error) {
 // ReadFile reads the file at path, relative to the vfolder root, with a token that reads that path
 // only. The error is a Storage Proxy that cannot serve the request: none serves the volume, it
 // cannot be reached, it does not answer in time or it answers no file state. It holds no token.
+// The download-file storage policy is not checked: the file is not given to the user, and the same
+// READ lets the folder be mounted into a replica.
 func (r *Reader) ReadFile(ctx context.Context, folder vfolder.Folder, path string) (vfolder.FileContent, error) {
 	var none vfolder.FileContent
 	// The root would let the token read every file of the vfolder.

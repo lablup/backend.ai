@@ -15,5 +15,6 @@
 // Reader.Read reads the file of one model folder through Files, which the Storage Proxy client of
 // the app implements. Writer creates a model deployment and adds model revisions, and revisions of
 // an owned deployment: it decides the permission through its Store, reads the file with no
-// transaction open and then writes through the Store.
+// transaction open and then writes through the Store. A failure of the first read is carried as the error of the file, so
+// the write judges the permission and a write that needs the file answers that error.
 package modeldefinitionservice

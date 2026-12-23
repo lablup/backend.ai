@@ -8494,7 +8494,7 @@ type ModelMountConfigInput struct {
 	Subpath *string `json:"subpath,omitempty" validate:"omitnil,max=1024"`
 	// Permission of the mount: `READ_ONLY` or `READ_WRITE`. Without it the permission of the caller is used, and a value above the caller's is rejected.
 	Permission *VFolderMountPermission `json:"permission,omitempty" validate:"omitnil,oneof=READ_ONLY READ_WRITE"`
-	// Path of the model definition file in the folder, at most 128 characters.
+	// Path of the model definition file in the folder, at most 128 characters. A file of an unmanaged folder, of one that is not ready or of one on a deleted volume is not read.
 	DefinitionPath *string `json:"definitionPath,omitempty" validate:"omitnil,max=128"`
 }
 

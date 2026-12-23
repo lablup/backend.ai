@@ -13,9 +13,10 @@ import (
 
 // ModelFolder is where the model definition file of a revision is: the folder of its model
 // vfolder on a storage volume, and the path of the file the revision names. VolumeName is empty
-// for a revision whose model vfolder cannot be read now.
+// for a revision whose model vfolder cannot be read now, and Unreadable says why.
 type ModelFolder struct {
 	VolumeName   string
+	Unreadable   string
 	QuotaScopeID string
 	VFolderID    entity.VFolderID
 	RelativePath string
@@ -125,6 +126,8 @@ type ModelFile struct {
 	Asked bool
 	// Definition is the normalized definition of the file; nil for a folder with none.
 	Definition json.RawMessage
+	// Unreadable is why the folder was not looked into; empty for a folder that was.
+	Unreadable string
 	// Err is why the file could not be used. It answers a revision whose runtime variant reads
 	// the file.
 	Err error
@@ -141,4 +144,12 @@ func (f ModelFile) Between(definitions []json.RawMessage, requested bool) []json
 		at--
 	}
 	return slices.Insert(slices.Clone(definitions), at, f.Definition)
+}
+
+// Absence says why no file gave a definition.
+func (f ModelFile) Absence() string {
+	if f.Unreadable != "" {
+		return "the model definition file is not read: " + f.Unreadable
+	}
+	return "there is no " + strings.Join(ModelFolder{}.Candidates(), " or ") + " in the model folder"
 }

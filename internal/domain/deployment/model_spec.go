@@ -38,9 +38,9 @@ type ModelSources struct {
 	// DeploymentName is the value of BACKEND_MODEL_NAME when the environment names none.
 	DeploymentName string
 	VariantName    string
-	// FileMissing reports a runtime variant that reads the definition of the model folder and a
-	// folder with no file of the default names.
-	FileMissing bool
+	// NoFile is why a runtime variant that reads the definition of the model folder got none
+	// (ModelFile.Absence); empty otherwise.
+	NoFile string
 	// Definitions are the model definitions from the lowest priority to the highest: the
 	// default of the runtime variant, the one of the revision preset, the file of the model
 	// folder and the one of the request.
@@ -116,7 +116,7 @@ func ServeModel(op errcode.Operation, src ModelSources) (ModelServing, error) {
 	if model, err = firstModel(op, src.Definitions, &out.Destination); err != nil {
 		return zero, err
 	}
-	port, err := model.port(op, src.FileMissing)
+	port, err := model.port(op, src.NoFile)
 	if err != nil {
 		return zero, err
 	}
@@ -251,10 +251,10 @@ func startCommandKey(definition json.RawMessage, destination *string) ([]byte, e
 	return json.Marshal(tree)
 }
 
-func (m servedModel) port(op errcode.Operation, fileMissing bool) (int32, error) {
+func (m servedModel) port(op errcode.Operation, noFile string) (int32, error) {
 	msg := fmt.Sprintf("models[0].service.port is needed, a number from 1 to %d", maxPortNumber)
-	if fileMissing {
-		msg += "; there is no " + strings.Join(ModelFolder{}.Candidates(), " or ") + " in the model folder"
+	if noFile != "" {
+		msg += "; " + noFile
 	}
 	var port *int32
 	if raw := m.service["port"]; hasDefinition(raw) {

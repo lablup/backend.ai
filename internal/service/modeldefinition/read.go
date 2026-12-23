@@ -40,10 +40,14 @@ func (r *Reader) Read(ctx context.Context, op errcode.Operation, folder deployme
 	out := deployment.ModelFile{Asked: true}
 	fail := fileError{op: op}
 	named := folder.DefinitionPath != ""
-	// An unmanaged folder and one on a deleted volume have no file a Storage Proxy serves.
+	// A folder that cannot be read has no file a Storage Proxy serves.
 	if folder.VolumeName == "" {
+		out.Unreadable = folder.Unreadable
+		if out.Unreadable == "" {
+			out.Unreadable = "the model folder cannot be read"
+		}
 		if named {
-			out.Err = fail.invalid("the model definition file of the model folder cannot be read")
+			out.Err = fail.invalid(out.Absence())
 		}
 		return out
 	}

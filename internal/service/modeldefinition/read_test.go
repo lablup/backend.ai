@@ -76,8 +76,12 @@ func TestReadOfAFolderWithNoFileIsNoErrorUnlessThePathIsNamed(t *testing.T) {
 		}
 	}
 	f := &files{}
-	if got = readFile(t, f, deployment.ModelFolder{}); got.Err != nil || len(f.asked) != 0 {
-		t.Errorf("a folder on no volume: %v, asked %v", got.Err, f.asked)
+	const why = "the model folder is unmanaged"
+	if got = readFile(t, f, deployment.ModelFolder{Unreadable: why}); got.Err != nil || len(f.asked) != 0 || got.Unreadable != why {
+		t.Errorf("a folder on no volume: %+v, asked %v", got, f.asked)
+	}
+	if got = readFile(t, f, deployment.ModelFolder{Unreadable: why, DefinitionPath: "m.yaml"}); got.Err == nil || !strings.Contains(got.Err.Error(), why) {
+		t.Errorf("a named file of a folder that cannot be read: %v", got.Err)
 	}
 }
 
@@ -189,8 +193,8 @@ func TestCreateModelReadsBetweenTheRequestAndTheWrite(t *testing.T) {
 	}{
 		{"file needed", needed, nil, []string{"request", "read", "create"}},
 		{"file not needed", deployment.ModelFileRequest{}, nil, []string{"request", "create"}},
-		// A refused request reads nothing: the write refuses it and records it.
-		{"request refused", needed, errcode.Forbidden, []string{"request", "create"}},
+		// A request whose first read failed reads nothing, and the write gets the error.
+		{"request failed", needed, errcode.Unavailable, []string{"request", "create"}},
 	} {
 		f := &files{}
 		s := &creatorStore{request: c.request, err: c.err, files: f}
@@ -204,7 +208,7 @@ func TestCreateModelReadsBetweenTheRequestAndTheWrite(t *testing.T) {
 		}
 		in := deployment.CreateInput{Name: "m", Revision: deployment.RevisionInput{ModelMount: &deployment.ModelMountInput{}}}
 		_, err = writer.CreateModel(t.Context(), in)
-		if err != nil || !slices.Equal(s.calls, c.calls) || s.got.Asked != slices.Contains(c.calls, "read") {
+		if err != nil || !slices.Equal(s.calls, c.calls) || s.got.Asked != (c.request.Needed || c.err != nil) || !errors.Is(s.got.Err, c.err) {
 			t.Errorf("%s: calls = %v, file = %+v, %v", c.name, s.calls, s.got, err)
 		}
 	}

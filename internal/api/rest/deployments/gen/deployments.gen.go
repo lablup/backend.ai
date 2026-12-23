@@ -1783,7 +1783,7 @@ type ModelMountConfig struct {
 
 // ModelMountConfigInput The model folder of a revision and where it is mounted.
 type ModelMountConfigInput struct {
-	// DefinitionPath Path of the model definition file in the folder, at most 128 characters.
+	// DefinitionPath Path of the model definition file in the folder, at most 128 characters. A file of an unmanaged folder, of one that is not ready or of one on a deleted volume is not read.
 	DefinitionPath *string `json:"definition_path,omitempty" validate:"omitnil,max=128"`
 
 	// MountDestination Path the folder is mounted at, at most 1024 characters. Default `/models`.
@@ -5560,6 +5560,20 @@ func (response AddDeploymentRevision409ApplicationProblemPlusJSONResponse) Visit
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddDeploymentRevision503ApplicationProblemPlusJSONResponse Problem
+
+func (response AddDeploymentRevision503ApplicationProblemPlusJSONResponse) VisitAddDeploymentRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }

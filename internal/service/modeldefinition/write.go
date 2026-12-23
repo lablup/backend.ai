@@ -67,10 +67,14 @@ func (w *Writer) AddRevision(ctx context.Context, in deployment.AddRevisionInput
 	return w.store.AddRevision(ctx, in, file)
 }
 
-// read reads the file of the request. A request that cannot be read asks for no file: the write
-// decides again, answers why and records it.
+// read reads the file of the request. The error of the first read is carried as the one of the
+// file: the write decides the permission again and records a refusal, and a write that passes
+// answers the error when it needs the file.
 func (w *Writer) read(ctx context.Context, op errcode.Operation, req deployment.ModelFileRequest, err error) deployment.ModelFile {
-	if err != nil || !req.Needed {
+	switch {
+	case err != nil:
+		return deployment.ModelFile{Asked: true, Err: err}
+	case !req.Needed:
 		return deployment.ModelFile{}
 	}
 	return w.reader.Read(ctx, op, req.Folder)

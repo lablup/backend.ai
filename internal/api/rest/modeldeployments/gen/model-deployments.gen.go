@@ -332,7 +332,7 @@ type ModelMountConfig struct {
 
 // ModelMountConfigInput The model folder of a revision and where it is mounted.
 type ModelMountConfigInput struct {
-	// DefinitionPath Path of the model definition file in the folder, at most 128 characters.
+	// DefinitionPath Path of the model definition file in the folder, at most 128 characters. A file of an unmanaged folder, of one that is not ready or of one on a deleted volume is not read.
 	DefinitionPath *string `json:"definition_path,omitempty" validate:"omitnil,max=128"`
 
 	// MountDestination Path the folder is mounted at, at most 1024 characters. Default `/models`.
@@ -581,7 +581,7 @@ type TerminateModelDeploymentJSONRequestBody = TerminateModelDeploymentInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// CreateModelDeployment Create a model deployment and the deployment of the same UUID, with the first model revision and deployment revision, in one transaction. The model definition file of the model folder is read with the Storage Proxy: 400 for a file that cannot be used, 503 when it cannot be read now.
+	// CreateModelDeployment Create a model deployment and the deployment of the same UUID, with the first model revision and deployment revision, in one transaction. The model definition file of the model folder is read with the Storage Proxy.
 	// (POST /v2/model-deployments)
 	CreateModelDeployment(w http.ResponseWriter, r *http.Request)
 	// PartialBulkTerminateModelDeployment Request the termination of several model deployments. Each item is answered for separately.
@@ -1058,6 +1058,20 @@ func (response CreateModelDeployment409ApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type CreateModelDeployment503ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateModelDeployment503ApplicationProblemPlusJSONResponse) VisitCreateModelDeploymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PartialBulkTerminateModelDeploymentRequestObject struct {
 	Body *PartialBulkTerminateModelDeploymentJSONRequestBody
 }
@@ -1467,6 +1481,20 @@ func (response AddModelRevision409ApplicationProblemPlusJSONResponse) VisitAddMo
 	return err
 }
 
+type AddModelRevision503ApplicationProblemPlusJSONResponse Problem
+
+func (response AddModelRevision503ApplicationProblemPlusJSONResponse) VisitAddModelRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SearchModelRevisionsOfModelDeploymentRequestObject struct {
 	ModelDeploymentId openapi_types.UUID `json:"model_deployment_id"`
 	Body              *SearchModelRevisionsOfModelDeploymentJSONRequestBody
@@ -1585,7 +1613,7 @@ func (response TerminateModelDeployment404ApplicationProblemPlusJSONResponse) Vi
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
-	// CreateModelDeployment Create a model deployment and the deployment of the same UUID, with the first model revision and deployment revision, in one transaction. The model definition file of the model folder is read with the Storage Proxy: 400 for a file that cannot be used, 503 when it cannot be read now.
+	// CreateModelDeployment Create a model deployment and the deployment of the same UUID, with the first model revision and deployment revision, in one transaction. The model definition file of the model folder is read with the Storage Proxy.
 	// (POST /v2/model-deployments)
 	CreateModelDeployment(ctx context.Context, request CreateModelDeploymentRequestObject) (CreateModelDeploymentResponseObject, error)
 	// PartialBulkTerminateModelDeployment Request the termination of several model deployments. Each item is answered for separately.

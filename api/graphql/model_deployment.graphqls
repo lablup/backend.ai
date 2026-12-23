@@ -413,11 +413,11 @@ extend type Query {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Create a model deployment and the deployment of the same UUID. The caller needs the permission to create model deployments in the project, to read the image, each folder and each linked agent. A model definition without a port or with an invalid value is a bad request.
+  Added in 27.01.0. Create a model deployment and the deployment of the same UUID. The caller needs the permission to create model deployments in the project, to read the image, each folder and each linked agent. A model definition without a port or with an invalid value is a bad request, as is a model definition file of the model folder that cannot be used. A file that cannot be read now answers unavailable, and a runtime variant or revision preset that changes while the file is read a conflict.
   """
   createModelDeployment(input: CreateModelDeploymentInput!): ModelDeployment!
   """
-  Added in 27.01.0. Add a model revision and the deployment revision made from it. The caller needs the update permission of the model deployment and the read permission of the image and of each folder. With `activate` the deployment revision becomes the target revision in the same transaction. A deployment whose termination is requested answers a conflict. Deployment revisions past `revisionHistoryLimit` are removed, except the target revision and those in use.
+  Added in 27.01.0. Add a model revision and the deployment revision made from it. The caller needs the update permission of the model deployment and the read permission of the image and of each folder. With `activate` the deployment revision becomes the target revision in the same transaction. A deployment whose termination is requested answers a conflict. Deployment revisions past `revisionHistoryLimit` are removed, except the target revision and those in use. The model definition file of the model folder is read as in `createModelDeployment`, with the same errors.
   """
   addModelRevision(modelDeploymentId: UUID!, input: AddModelRevisionInput!): ModelRevision!
   """

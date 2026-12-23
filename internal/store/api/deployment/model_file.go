@@ -117,7 +117,15 @@ func (s *Store) modelFileOf(ctx context.Context, tx pgx.Tx, in deployment.Revisi
 	if err != nil {
 		return none, db.TranslateError(err, typ, op)
 	}
-	if found {
+	switch {
+	case !found:
+	case folder.Unmanaged:
+		out.Folder.Unreadable = "the model folder is unmanaged"
+	case !folder.Ready:
+		out.Folder.Unreadable = "the model folder is not ready"
+	case folder.VolumeName == "":
+		out.Folder.Unreadable = "the storage volume of the model folder is deleted"
+	default:
 		out.Folder.VolumeName, out.Folder.QuotaScopeID, out.Folder.RelativePath = folder.VolumeName, folder.QuotaScopeID, folder.RelativePath
 	}
 	return out, nil

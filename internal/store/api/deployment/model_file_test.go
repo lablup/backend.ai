@@ -84,7 +84,7 @@ func TestModelFileRequestNeedsThePermissionOfTheCreate(t *testing.T) {
 	in.Revision.ModelMount.DefinitionPath = &path
 
 	got, err := e.store.ModelFileRequest(e.admin, in)
-	if err != nil || !got.Needed || got.Folder.VFolderID != in.Revision.ModelMount.VFolderID || got.Folder.DefinitionPath != path || got.Folder.VolumeName != "" {
+	if err != nil || !got.Needed || got.Folder.VFolderID != in.Revision.ModelMount.VFolderID || got.Folder.DefinitionPath != path || got.Folder.VolumeName != "" || !strings.Contains(got.Folder.Unreadable, "unmanaged") {
 		t.Fatalf("an unmanaged folder is on no volume: %+v, %v", got, err)
 	}
 	group := e.scan(t, `INSERT INTO storage_groups (name) VALUES ('g-'||$1::text) RETURNING id`, suffix())
