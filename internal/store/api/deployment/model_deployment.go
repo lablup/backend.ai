@@ -92,7 +92,9 @@ func (c modelSpec) Insert(ctx context.Context, tx pgx.Tx) (deployment.ModelDeplo
 	if err != nil {
 		return deployment.ModelDeployment{}, db.TranslateError(err, typ, op)
 	}
-	if err := c.s.insertModelRevision(ctx, tx, c); err != nil {
+	if _, err := c.s.insertModelRevision(ctx, tx, modelRevisionRow{
+		op: op, id: c.id, number: 1, deploymentRevision: c.owned.deploymentRevision, in: c.in.Revision, values: c.owned.values,
+	}); err != nil {
 		return deployment.ModelDeployment{}, err
 	}
 	return deployment.ModelDeployment{ID: got.ID, CreatedAt: got.CreatedAt.Time}, nil
@@ -106,15 +108,25 @@ func (c modelSpec) CreatedIn(deployment.ModelDeployment) []entity.RuntimeID {
 
 func (modelSpec) Preconditions() []row.Precondition { return nil }
 
-// insertModelRevision writes the first model revision: the values after the preset filled what
+// modelRevisionRow is a model revision to write.
+type modelRevisionRow struct {
+	op                 errcode.Operation
+	id                 modeldeployment.ModelDeploymentID
+	number             int32
+	deploymentRevision uuid.UUID
+	in                 deployment.RevisionInput
+	values             revisionValues
+}
+
+// insertModelRevision writes a model revision: the values after the preset filled what
 // the request left out, so they stay when the preset changes or is purged. The default
 // definition of the runtime variant is not in it. The startup command and the bootstrap script
 // of the preset are not stored: model_revisions has no column for them.
-func (s *Store) insertModelRevision(ctx context.Context, tx pgx.Tx, c modelSpec) error {
-	typ, op := modeldeployment.Kind{}.Type(), errcode.Create
-	in, v, mount := c.in.Revision, c.owned.values, c.in.Revision.ModelMount
+func (s *Store) insertModelRevision(ctx context.Context, tx pgx.Tx, r modelRevisionRow) (uuid.UUID, error) {
+	typ, op := modeldeployment.Kind{}.Type(), r.op
+	in, v, mount := r.in, r.values, r.in.ModelMount
 	params := sqlgen.InsertModelRevisionParams{
-		ModelDeploymentID: c.id, RevisionNumber: 1, DeploymentRevisionID: uuid.NullUUID{UUID: c.owned.deploymentRevision, Valid: true},
+		ModelDeploymentID: r.id, RevisionNumber: r.number, DeploymentRevisionID: uuid.NullUUID{UUID: r.deploymentRevision, Valid: true},
 		ImageID: &v.image, ClusterMode: string(v.mode), ClusterSize: v.size, ResourceOpts: v.opts, Environ: v.environ,
 		ModelVfolderID: &mount.VFolderID, ModelMountDestination: deployment.DefaultModelMountDestination,
 		ModelMountSubpath: text(mount.Subpath), ModelMountPermission: deployment.MountReadOnly,
@@ -128,20 +140,20 @@ func (s *Store) insertModelRevision(ctx context.Context, tx pgx.Tx, c modelSpec)
 	}
 	definition, err := deployment.StoredDefinition(v.definitions...)
 	if err != nil {
-		return errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg("modelDefinition is an object whose models are a list of objects")
+		return uuid.Nil, errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg("modelDefinition is an object whose models are a list of objects")
 	}
 	params.ModelDefinitionOverride = definition
 	id, err := s.q.InsertModelRevision(ctx, tx, params)
 	if err != nil {
-		return db.TranslateError(err, typ, op)
+		return uuid.Nil, db.TranslateError(err, typ, op)
 	}
 	for _, sl := range v.slots {
 		var q pgtype.Numeric
 		if err := q.Scan(sl.Quantity); err != nil {
-			return errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg("a slot quantity is a number")
+			return uuid.Nil, errcode.NewEntity(typ, op, errcode.InvalidInput).WithMsg("a slot quantity is a number")
 		}
 		if err := s.q.InsertModelRevisionSlot(ctx, tx, sqlgen.InsertModelRevisionSlotParams{RevisionID: id, ResourceSlotTypeID: sl.TypeID, Quantity: q}); err != nil {
-			return db.TranslateError(err, typ, op)
+			return uuid.Nil, db.TranslateError(err, typ, op)
 		}
 	}
 	for _, m := range in.Mounts {
@@ -153,7 +165,7 @@ func (s *Store) insertModelRevision(ctx context.Context, tx pgx.Tx, c modelSpec)
 		if err := s.q.InsertModelRevisionMount(ctx, tx, sqlgen.InsertModelRevisionMountParams{
 			RevisionID: id, VfolderID: &folder, MountDestination: text(m.Destination), MountPermission: permission, Subpath: text(m.Subpath),
 		}); err != nil {
-			return db.TranslateError(err, typ, op)
+			return uuid.Nil, db.TranslateError(err, typ, op)
 		}
 	}
 	for _, pv := range v.presets {
@@ -161,10 +173,10 @@ func (s *Store) insertModelRevision(ctx context.Context, tx pgx.Tx, c modelSpec)
 			RevisionID: id, RuntimeVariantPresetID: pv.RuntimeVariantPresetID, PresetTarget: pv.PresetTarget,
 			ValueType: pv.ValueType, Key: pv.Key, Value: pv.Value,
 		}); err != nil {
-			return db.TranslateError(err, typ, op)
+			return uuid.Nil, db.TranslateError(err, typ, op)
 		}
 	}
-	return nil
+	return id, nil
 }
 
 // serveModel turns a revision of a request into the deployment revision of a model deployment:
@@ -201,13 +213,22 @@ func (s *Store) serveModel(ctx context.Context, tx pgx.Tx, op errcode.Operation,
 	return r, nil
 }
 
-// modelRows is the model_deployments table as the standard operations see it: standard.Rows.
-type modelRows struct{ s *Store }
+// modelRows is the model_deployments table as the standard operations see it: standard.Rows,
+// standard.Edit and standard.Immediate. woke is set by an update that changed a value the
+// worker reads.
+type modelRows struct {
+	s    *Store
+	woke *bool
+}
 
 func (modelRows) Type() entity.Type { return modeldeployment.Kind{}.Type() }
 
 func (modelRows) Ops() standard.Ops {
-	return standard.Ops{Get: deployment.GetModelOperation(), BulkGet: deployment.BulkGetModelOperation()}
+	return standard.Ops{
+		Get: deployment.GetModelOperation(), BulkGet: deployment.BulkGetModelOperation(),
+		Update: deployment.UpdateModelOperation(), PartialBulkUpdate: deployment.PartialBulkUpdateModelOperation(),
+		Purge: deployment.PurgeModelOperation(),
+	}
 }
 
 func (modelRows) ValidateIDs(op errcode.Operation, ids []modeldeployment.ModelDeploymentID) error {
@@ -222,7 +243,7 @@ func (r modelRows) Read(ctx context.Context, tx pgx.Tx, id modeldeployment.Model
 	if len(rows) == 0 {
 		return deployment.ModelDeployment{}, deployment.ModelNotFound(op)
 	}
-	out := deployment.ModelDeployment{ID: rows[0].ID, CreatedAt: rows[0].CreatedAt.Time}
+	out := deployment.ModelDeployment{ID: rows[0].ID, CreatedAt: rows[0].CreatedAt.Time, DesiredState: deployment.DesiredState(rows[0].DesiredState)}
 	if c := rows[0].CurrentRevisionID; c.Valid {
 		id := entity.NewFieldID[deployment.ModelRevisionKind](c.UUID)
 		out.CurrentRevisionID = &id

@@ -49,8 +49,13 @@ func (w activateWrite) Requirement() rbac.Requirement {
 }
 
 func (w activateWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (activated, error) {
-	typ, op, q := deployment.Type(), errcode.Update, w.s.q
-	cur, found, err := db.Optional(q.LockDeploymentForRevision(ctx, tx, w.in.DeploymentID))
+	return w.s.activate(ctx, tx, w.in)
+}
+
+// activate makes the revision the target revision in the transaction.
+func (s *Store) activate(ctx context.Context, tx pgx.Tx, in deployment.ActivateInput) (activated, error) {
+	typ, op, q := deployment.Type(), errcode.Update, s.q
+	cur, found, err := db.Optional(q.LockDeploymentForRevision(ctx, tx, in.DeploymentID))
 	switch {
 	case err != nil:
 		return activated{}, db.TranslateError(err, typ, op)
@@ -60,36 +65,36 @@ func (w activateWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted)
 	if err := deployment.CheckActivatable(op, deployment.DesiredState(cur.DesiredState)); err != nil {
 		return activated{}, err
 	}
-	belongs, err := q.RevisionBelongsTo(ctx, tx, sqlgen.RevisionBelongsToParams{ID: w.in.RevisionID.UUID(), DeploymentID: w.in.DeploymentID})
+	belongs, err := q.RevisionBelongsTo(ctx, tx, sqlgen.RevisionBelongsToParams{ID: in.RevisionID.UUID(), DeploymentID: in.DeploymentID})
 	switch {
 	case err != nil:
 		return activated{}, db.TranslateError(err, typ, op)
 	case !belongs:
 		return activated{}, deployment.NotFoundMsg(op, "the revision does not belong to the deployment")
 	}
-	active, err := q.ActiveReplicaGroupOf(ctx, tx, w.in.DeploymentID)
+	active, err := q.ActiveReplicaGroupOf(ctx, tx, in.DeploymentID)
 	if err != nil {
 		return activated{}, db.TranslateError(err, typ, op)
 	}
 	// A target revision other than the current one is a deployment under way too.
 	underway := active.TargetRevisionID != active.CurrentRevisionID || active.TargetReplicaGroupID.Valid || deployment.State(active.State) == deployment.StateDeploying || deployment.State(active.State) == deployment.StateRollingBack
-	if active.CurrentRevisionID.Valid && active.CurrentRevisionID.UUID == w.in.RevisionID.UUID() && !underway {
+	if active.CurrentRevisionID.Valid && active.CurrentRevisionID.UUID == in.RevisionID.UUID() && !underway {
 		return activated{}, deployment.Conflict(op, "the revision is already the current revision")
 	}
-	changed := !cur.TargetRevisionID.Valid || cur.TargetRevisionID.UUID != w.in.RevisionID.UUID()
+	changed := !cur.TargetRevisionID.Valid || cur.TargetRevisionID.UUID != in.RevisionID.UUID()
 	if changed {
-		if err := w.s.checkActivation(ctx, tx, activationOf{
+		if err := s.checkActivation(ctx, tx, activationOf{
 			route:    deployment.RouteSettings{OpenToPublic: cur.OpenToPublic, Port: int4Ptr(cur.RoutePort)},
 			serving:  []uuid.NullUUID{cur.CurrentRevisionID, cur.TargetRevisionID},
-			revision: w.in.RevisionID.UUID(),
+			revision: in.RevisionID.UUID(),
 		}); err != nil {
 			return activated{}, err
 		}
-		if err := w.s.setTarget(ctx, tx, w.in.DeploymentID, w.in.RevisionID.UUID()); err != nil {
+		if err := s.setTarget(ctx, tx, in.DeploymentID, in.RevisionID.UUID()); err != nil {
 			return activated{}, err
 		}
 	}
-	got, err := q.GetDeployment(ctx, tx, w.in.DeploymentID)
+	got, err := q.GetDeployment(ctx, tx, in.DeploymentID)
 	if err != nil {
 		return activated{}, db.TranslateError(err, typ, op)
 	}

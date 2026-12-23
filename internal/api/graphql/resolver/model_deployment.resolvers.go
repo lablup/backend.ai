@@ -11,6 +11,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/deployment"
+	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 )
 
 // Deployment is the resolver for the deployment field.
@@ -82,6 +84,96 @@ func (r *mutationResolver) CreateModelDeployment(ctx context.Context, input gen.
 		return nil, err
 	}
 	m, err := r.Deployments.CreateModel(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return modelDeploymentNode(m), nil
+}
+
+// AddModelRevision is the resolver for the addModelRevision field.
+func (r *mutationResolver) AddModelRevision(ctx context.Context, modelDeploymentID uuid.UUID, input gen.AddModelRevisionInput) (*gen.ModelRevision, error) {
+	in, err := addModelRevisionInput(modelDeploymentID, input)
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.Deployments.AddModelRevision(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return modelRevisionNode(v), nil
+}
+
+// ActivateModelRevision is the resolver for the activateModelRevision field.
+func (r *mutationResolver) ActivateModelRevision(ctx context.Context, modelDeploymentID uuid.UUID, input gen.ActivateModelRevisionInput) (*gen.ModelDeployment, error) {
+	m, err := r.Deployments.ActivateModelRevision(ctx, deployment.ActivateModelInput{
+		ModelDeploymentID: modelDeploymentIDOf(modelDeploymentID), RevisionID: modelRevisionID(input.RevisionID),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return modelDeploymentNode(m), nil
+}
+
+// UpdateModelDeployment is the resolver for the updateModelDeployment field.
+func (r *mutationResolver) UpdateModelDeployment(ctx context.Context, id uuid.UUID, input gen.UpdateModelDeploymentInput) (*gen.ModelDeployment, error) {
+	in, err := modelUpdateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	m, err := r.Deployments.UpdateModel(ctx, modelDeploymentIDOf(id), in)
+	if err != nil {
+		return nil, err
+	}
+	return modelDeploymentNode(m), nil
+}
+
+// PartialBulkUpdateModelDeployment is the resolver for the partialBulkUpdateModelDeployment field.
+func (r *mutationResolver) PartialBulkUpdateModelDeployment(ctx context.Context, input gen.PartialBulkUpdateModelDeploymentInput) (*gen.PartialBulkModelDeploymentPayload, error) {
+	items := make([]deployment.ModelUpdateItem, len(input.Items))
+	for i, it := range input.Items {
+		in, err := modelUpdateInput(*it.Input)
+		if err != nil {
+			return nil, err
+		}
+		items[i] = deployment.ModelUpdateItem{ID: modelDeploymentIDOf(it.ID), Input: in}
+	}
+	res, err := r.Deployments.PartialBulkUpdateModel(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	return modelDeploymentPayload(res), nil
+}
+
+// TerminateModelDeployment is the resolver for the terminateModelDeployment field.
+func (r *mutationResolver) TerminateModelDeployment(ctx context.Context, id uuid.UUID, input *gen.TerminateModelDeploymentInput) (*gen.ModelDeployment, error) {
+	var terminate deployment.TerminateInput
+	if input != nil && input.Force != nil {
+		terminate.Force = *input.Force
+	}
+	m, err := r.Deployments.TerminateModel(ctx, modelDeploymentIDOf(id), terminate)
+	if err != nil {
+		return nil, err
+	}
+	return modelDeploymentNode(m), nil
+}
+
+// PartialBulkTerminateModelDeployment is the resolver for the partialBulkTerminateModelDeployment field.
+func (r *mutationResolver) PartialBulkTerminateModelDeployment(ctx context.Context, input gen.PartialBulkTerminateModelDeploymentInput) (*gen.PartialBulkModelDeploymentPayload, error) {
+	in := deployment.BulkTerminateModelInput{IDs: make([]modeldeployment.ModelDeploymentID, len(input.Ids))}
+	for i, id := range input.Ids {
+		in.IDs[i] = modelDeploymentIDOf(id)
+	}
+	in.Force = input.Force != nil && *input.Force
+	res, err := r.Deployments.PartialBulkTerminateModel(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return modelDeploymentPayload(res), nil
+}
+
+// PurgeModelDeployment is the resolver for the purgeModelDeployment field.
+func (r *mutationResolver) PurgeModelDeployment(ctx context.Context, id uuid.UUID) (*gen.ModelDeployment, error) {
+	m, err := r.Deployments.PurgeModel(ctx, modelDeploymentIDOf(id))
 	if err != nil {
 		return nil, err
 	}
