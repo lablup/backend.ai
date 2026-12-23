@@ -307,3 +307,19 @@ func (r *Resolver) dataSourceAgentsUnder(ctx context.Context, parent uuid.UUID, 
 	}
 	return r.loadersOf(ctx).dataSources.agents.load(ctx, parent, name, in)
 }
+
+func dataSourcePublicFilter(f gen.PublicDataSourceFilter) datasource.PublicFilter {
+	out := datasource.PublicFilter{EntityID: uuidFilter(f.EntityID), Name: stringFilter(f.Name), IsDefault: f.IsDefault}
+	if f.Signal != nil {
+		out.Signal = enumFilter[gen.DataSourceSignal, datasource.Signal](f.Signal.Equals, f.Signal.NotEquals, f.Signal.In, f.Signal.NotIn)
+	}
+	return out
+}
+
+func publicDataSourcePage(res query.Result[datasource.PublicDataSource]) *gen.PublicDataSourcePage {
+	out := &gen.PublicDataSourcePage{Items: make([]*gen.PublicDataSource, len(res.Items)), TotalCount: res.Total}
+	for i, v := range res.Items {
+		out.Items[i] = &gen.PublicDataSource{EntityID: v.ID.UUID(), Name: v.Name, Signal: dataSourceSignalOut(v.Signal), IsDefault: v.IsDefault}
+	}
+	return out
+}

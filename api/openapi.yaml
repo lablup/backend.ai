@@ -23243,6 +23243,62 @@ components:
       required:
         - resource_group_ids
       type: object
+    PublicDataSource:
+      description: A data source as any signed-in user reads it, to choose the data source of a query.
+      properties:
+        id:
+          description: UUID of the data source.
+          format: uuid
+          type: string
+        is_default:
+          description: Whether it is the default data source of its signal.
+          type: boolean
+        name:
+          description: Name of the data source.
+          type: string
+        signal:
+          $ref: '#/components/schemas/DataSourceSignal'
+      required:
+        - id
+        - name
+        - signal
+        - is_default
+      type: object
+    PublicDataSourceFilter:
+      description: Filter of the data sources any signed-in user reads. The conditions that are set apply together.
+      properties:
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        is_default:
+          type: boolean
+        name:
+          $ref: '#/components/schemas/StringFilter'
+        signal:
+          $ref: '#/components/schemas/DataSourceSignalEnumFilter'
+      type: object
+    PublicDataSourcePage:
+      description: One page of the data sources any signed-in user reads.
+      properties:
+        items:
+          description: The rows of the page.
+          items:
+            $ref: '#/components/schemas/PublicDataSource'
+          type: array
+        total_count:
+          description: Number of rows that match the filter, not only those of the page.
+          type: integer
+      required:
+        - items
+        - total_count
+      type: object
+    PublicSearchDataSourcesInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/PublicDataSourceFilter'
+          type: object
+      description: The filter and the page of the data source search.
     PublicSearchDeploymentRevisionPresetsInput:
       allOf:
         - $ref: '#/components/schemas/PageInput'
@@ -43413,6 +43469,31 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: No such row.
       summary: Unlink an agent from a data source.
+      tags:
+        - data-sources
+  /v2/data-sources/public/search:
+    post:
+      operationId: publicSearchDataSources
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublicSearchDataSourcesInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicDataSourcePage'
+          description: A page of data sources.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Search the data sources (any signed-in user), the id, name, signal and default only. With no limit the page has 10 rows.
       tags:
         - data-sources
   /v2/data-sources/search:

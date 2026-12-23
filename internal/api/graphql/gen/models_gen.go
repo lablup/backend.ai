@@ -11490,6 +11490,34 @@ type ProjectUsageBucketScope struct {
 	ResourceGroupIds []uuid.UUID `json:"resourceGroupIds" validate:"min=1,max=100"`
 }
 
+// Added in 27.01.0. A data source as any signed-in user reads it, to choose the data source of a query.
+type PublicDataSource struct {
+	// UUID of the data source.
+	EntityID uuid.UUID `json:"entityId"`
+	// Name of the data source.
+	Name string `json:"name"`
+	// What the data source stores.
+	Signal DataSourceSignal `json:"signal"`
+	// Whether it is the default data source of its signal.
+	IsDefault bool `json:"isDefault"`
+}
+
+// Added in 27.01.0. Filter of the data sources any signed-in user reads. The conditions that are set apply together.
+type PublicDataSourceFilter struct {
+	EntityID  *UUIDFilter                 `json:"entityId,omitempty"`
+	Name      *StringFilter               `json:"name,omitempty"`
+	Signal    *DataSourceSignalEnumFilter `json:"signal,omitempty"`
+	IsDefault *bool                       `json:"isDefault,omitempty"`
+}
+
+// Added in 27.01.0. One page of the data sources any signed-in user reads.
+type PublicDataSourcePage struct {
+	// The data sources of the page.
+	Items []*PublicDataSource `json:"items"`
+	// Number of data sources that match the filter, not only those of the page.
+	TotalCount int `json:"totalCount"`
+}
+
 // Added in 27.01.0. Input for deleting images from the disk of an agent.
 type PurgeAgentImagesInput struct {
 	// UUIDs of the images to delete from the agent. At least one and at most 100, and an image at most once.

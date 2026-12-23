@@ -83,15 +83,20 @@ func (r searchRead[In, T]) Requirement() rbac.Requirement {
 func (searchRead[In, T]) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r searchRead[In, T]) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (query.Result[T], error) {
-	q, err := r.rows.SearchQuery(r.in)
+	return searchPage(ctx, tx, r.rows, r.in)
+}
+
+// searchPage reads one page of the whole table, and fills its items when rows implement Filler.
+func searchPage[In query.OffsetInput, T any](ctx context.Context, tx pgx.Tx, rows Searchable[In, T], in In) (query.Result[T], error) {
+	q, err := rows.SearchQuery(in)
 	if err != nil {
 		return query.Result[T]{}, err
 	}
-	res, err := r.rows.Searcher().Global(ctx, tx, q)
+	res, err := rows.Searcher().Global(ctx, tx, q)
 	if err != nil {
 		return query.Result[T]{}, err
 	}
-	if f, ok := r.rows.(Filler[T]); ok && len(res.Items) > 0 {
+	if f, ok := rows.(Filler[T]); ok && len(res.Items) > 0 {
 		if err := f.Fill(ctx, tx, res.Items); err != nil {
 			return query.Result[T]{}, err
 		}

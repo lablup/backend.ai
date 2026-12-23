@@ -101,6 +101,32 @@ func (h *Handler) AdminSearchDataSources(ctx context.Context, req gen.AdminSearc
 	return gen.AdminSearchDataSources200JSONResponse(out), nil
 }
 
+// PublicSearchDataSources reads one page of data sources for any signed-in user.
+func (h *Handler) PublicSearchDataSources(ctx context.Context, req gen.PublicSearchDataSourcesRequestObject) (gen.PublicSearchDataSourcesResponseObject, error) {
+	var in datasource.PublicSearchInput
+	if b := req.Body; b != nil {
+		page, err := pageinput.Args{Limit: b.Limit, Offset: b.Offset}.Page()
+		if err != nil {
+			return nil, err
+		}
+		in.Page = page
+		if b.Filter != nil {
+			if in.Filter, err = publicFilter(*b.Filter); err != nil {
+				return nil, err
+			}
+		}
+	}
+	res, err := h.ops.PublicSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	out := gen.PublicDataSourcePage{Items: make([]gen.PublicDataSource, len(res.Items)), TotalCount: res.Total}
+	for i, v := range res.Items {
+		out.Items[i] = gen.PublicDataSource{Id: v.ID.UUID(), Name: v.Name, Signal: gen.DataSourceSignal(v.Signal), IsDefault: v.IsDefault}
+	}
+	return gen.PublicSearchDataSources200JSONResponse(out), nil
+}
+
 // UpdateDataSource changes the fields sent.
 func (h *Handler) UpdateDataSource(ctx context.Context, req gen.UpdateDataSourceRequestObject) (gen.UpdateDataSourceResponseObject, error) {
 	in, err := updateInput(*req.Body)

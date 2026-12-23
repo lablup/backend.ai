@@ -3199,6 +3199,18 @@ type ComplexityRoot struct {
 		TotalCount func(childComplexity int) int
 	}
 
+	PublicDataSource struct {
+		EntityID  func(childComplexity int) int
+		IsDefault func(childComplexity int) int
+		Name      func(childComplexity int) int
+		Signal    func(childComplexity int) int
+	}
+
+	PublicDataSourcePage struct {
+		Items      func(childComplexity int) int
+		TotalCount func(childComplexity int) int
+	}
+
 	Query struct {
 		AdminAgentAggregate                      func(childComplexity int, filter *AdminAgentFilter, groupBy *AgentGroupBy, orderBy []*AgentAggregateOrderBy, limit *int) int
 		AdminAgentMetric                         func(childComplexity int, input AgentMetricQueryInput) int
@@ -3392,6 +3404,7 @@ type ComplexityRoot struct {
 		PermissionMatrix                         func(childComplexity int) int
 		Project                                  func(childComplexity int, id uuid.UUID) int
 		PublicAppConfigs                         func(childComplexity int, input GetAppConfigsInput) int
+		PublicDataSources                        func(childComplexity int, filter *PublicDataSourceFilter, limit *int, offset *int) int
 		PublicDeploymentRevisionPresets          func(childComplexity int, filter *DeploymentRevisionPresetFilter, orderBy []*DeploymentRevisionPresetOrderBy, limit *int, offset *int) int
 		PublicImages                             func(childComplexity int, filter *ImageFilter, orderBy []*ImageOrderBy, limit *int, offset *int) int
 		PublicLoginClientTypes                   func(childComplexity int, filter *LoginClientTypeFilter, orderBy []*LoginClientTypeOrderBy, limit *int, offset *int) int
@@ -19925,6 +19938,44 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.ProjectUsageBucketPage.TotalCount(childComplexity), true
 
+	case "PublicDataSource.entityId":
+		if e.ComplexityRoot.PublicDataSource.EntityID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicDataSource.EntityID(childComplexity), true
+	case "PublicDataSource.isDefault":
+		if e.ComplexityRoot.PublicDataSource.IsDefault == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicDataSource.IsDefault(childComplexity), true
+	case "PublicDataSource.name":
+		if e.ComplexityRoot.PublicDataSource.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicDataSource.Name(childComplexity), true
+	case "PublicDataSource.signal":
+		if e.ComplexityRoot.PublicDataSource.Signal == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicDataSource.Signal(childComplexity), true
+
+	case "PublicDataSourcePage.items":
+		if e.ComplexityRoot.PublicDataSourcePage.Items == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicDataSourcePage.Items(childComplexity), true
+	case "PublicDataSourcePage.totalCount":
+		if e.ComplexityRoot.PublicDataSourcePage.TotalCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicDataSourcePage.TotalCount(childComplexity), true
+
 	case "Query.adminAgentAggregate":
 		if e.ComplexityRoot.Query.AdminAgentAggregate == nil {
 			break
@@ -21963,6 +22014,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.PublicAppConfigs(childComplexity, args["input"].(GetAppConfigsInput)), true
+	case "Query.publicDataSources":
+		if e.ComplexityRoot.Query.PublicDataSources == nil {
+			break
+		}
+
+		args, err := ec.field_Query_publicDataSources_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.PublicDataSources(childComplexity, args["filter"].(*PublicDataSourceFilter), args["limit"].(*int), args["offset"].(*int)), true
 	case "Query.publicDeploymentRevisionPresets":
 		if e.ComplexityRoot.Query.PublicDeploymentRevisionPresets == nil {
 			break
@@ -29948,6 +30010,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("ProjectUsageBucketGroupBy", ec.unmarshalInputProjectUsageBucketGroupBy),
 			graphql.NewInputUnmarshaler("ProjectUsageBucketOrderBy", ec.unmarshalInputProjectUsageBucketOrderBy),
 			graphql.NewInputUnmarshaler("ProjectUsageBucketScope", ec.unmarshalInputProjectUsageBucketScope),
+			graphql.NewInputUnmarshaler("PublicDataSourceFilter", ec.unmarshalInputPublicDataSourceFilter),
 			graphql.NewInputUnmarshaler("PurgeAgentImagesInput", ec.unmarshalInputPurgeAgentImagesInput),
 			graphql.NewInputUnmarshaler("PurgeVFolderInput", ec.unmarshalInputPurgeVFolderInput),
 			graphql.NewInputUnmarshaler("ReplaceResourceGroupAssignmentsInput", ec.unmarshalInputReplaceResourceGroupAssignmentsInput),
@@ -37163,6 +37226,40 @@ input DataSourceFilter {
 }
 
 """
+Added in 27.01.0. A data source as any signed-in user reads it, to choose the data source of a query.
+"""
+type PublicDataSource {
+  """UUID of the data source."""
+  entityId: UUID!
+  """Name of the data source."""
+  name: String!
+  """What the data source stores."""
+  signal: DataSourceSignal!
+  """Whether it is the default data source of its signal."""
+  isDefault: Boolean!
+}
+
+"""
+Added in 27.01.0. One page of the data sources any signed-in user reads.
+"""
+type PublicDataSourcePage {
+  """The data sources of the page."""
+  items: [PublicDataSource!]!
+  """Number of data sources that match the filter, not only those of the page."""
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter of the data sources any signed-in user reads. The conditions that are set apply together.
+"""
+input PublicDataSourceFilter {
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  signal: DataSourceSignalEnumFilter = null
+  isDefault: Boolean = null
+}
+
+"""
 Added in 27.01.0. Filter for the top-level data source search: the fields of ` + "`" + `DataSourceFilter` + "`" + ` and ` + "`" + `AND` + "`" + `, ` + "`" + `OR` + "`" + `, ` + "`" + `NOT` + "`" + `.
 """
 input AdminDataSourceFilter {
@@ -37381,6 +37478,10 @@ extend type Query {
   Added in 27.01.0. Get a data source by its UUID (a superadmin or a monitor).
   """
   dataSource(id: UUID!): DataSource
+  """
+  Added in 27.01.0. Search the data sources (any signed-in user): the id, the name, the signal and whether it is the default. With no ` + "`" + `limit` + "`" + ` the page has 10 rows. The order is the newest first.
+  """
+  publicDataSources(filter: PublicDataSourceFilter = null, limit: Int = null, offset: Int = null): PublicDataSourcePage!
   """
   Added in 27.01.0. Search the data sources (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 rows. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; leaving it out is the default order.
   """
@@ -69986,6 +70087,30 @@ func (ec *executionContext) childFields_ProjectUsageBucketPage(ctx context.Conte
 		return ec.fieldContext_ProjectUsageBucketPage_totalCount(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type ProjectUsageBucketPage", field.Name)
+}
+
+func (ec *executionContext) childFields_PublicDataSource(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "entityId":
+		return ec.fieldContext_PublicDataSource_entityId(ctx, field)
+	case "name":
+		return ec.fieldContext_PublicDataSource_name(ctx, field)
+	case "signal":
+		return ec.fieldContext_PublicDataSource_signal(ctx, field)
+	case "isDefault":
+		return ec.fieldContext_PublicDataSource_isDefault(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PublicDataSource", field.Name)
+}
+
+func (ec *executionContext) childFields_PublicDataSourcePage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "items":
+		return ec.fieldContext_PublicDataSourcePage_items(ctx, field)
+	case "totalCount":
+		return ec.fieldContext_PublicDataSourcePage_totalCount(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PublicDataSourcePage", field.Name)
 }
 
 func (ec *executionContext) childFields_RemovedImageAlias(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

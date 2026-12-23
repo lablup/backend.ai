@@ -768,6 +768,153 @@ func (ec *executionContext) fieldContext_PartialBulkUnlinkDataSourceAgentPayload
 	return fc, nil
 }
 
+func (ec *executionContext) _PublicDataSource_entityId(ctx context.Context, field graphql.CollectedField, obj *PublicDataSource) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicDataSource_entityId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.EntityID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v uuid.UUID) graphql.Marshaler {
+			return ec.marshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicDataSource_entityId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicDataSource", field, false, false, "UUID")
+}
+
+func (ec *executionContext) _PublicDataSource_name(ctx context.Context, field graphql.CollectedField, obj *PublicDataSource) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicDataSource_name(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicDataSource_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicDataSource", field, false, false, "String")
+}
+
+func (ec *executionContext) _PublicDataSource_signal(ctx context.Context, field graphql.CollectedField, obj *PublicDataSource) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicDataSource_signal(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Signal, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v DataSourceSignal) graphql.Marshaler {
+			return ec.marshalNDataSourceSignal2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDataSourceSignal(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicDataSource_signal(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicDataSource", field, false, false, "DataSourceSignal")
+}
+
+func (ec *executionContext) _PublicDataSource_isDefault(ctx context.Context, field graphql.CollectedField, obj *PublicDataSource) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicDataSource_isDefault(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.IsDefault, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicDataSource_isDefault(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicDataSource", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _PublicDataSourcePage_items(ctx context.Context, field graphql.CollectedField, obj *PublicDataSourcePage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicDataSourcePage_items(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Items, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*PublicDataSource) graphql.Marshaler {
+			return ec.marshalNPublicDataSource2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPublicDataSourceᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicDataSourcePage_items(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "PublicDataSourcePage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PublicDataSource(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _PublicDataSourcePage_totalCount(ctx context.Context, field graphql.CollectedField, obj *PublicDataSourcePage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicDataSourcePage_totalCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TotalCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicDataSourcePage_totalCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicDataSourcePage", field, false, false, "Int")
+}
+
 func (ec *executionContext) _UnlinkedDataSourceAgent_dataSourceId(ctx context.Context, field graphql.CollectedField, obj *UnlinkedDataSourceAgent) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -1492,6 +1639,69 @@ func UnmarshalPartialBulkUnlinkDataSourceAgentInput(ctx context.Context, raw any
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputPublicDataSourceFilter(ctx context.Context, obj any) (PublicDataSourceFilter, error) {
+	var it PublicDataSourceFilter
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"entityId", "name", "signal", "isDefault"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "entityId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("entityId"))
+			data, err := ec.unmarshalOUUIDFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUUIDFilter(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.EntityID = data
+		case "name":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("name"))
+			data, err := ec.unmarshalOStringFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐStringFilter(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Name = data
+		case "signal":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("signal"))
+			data, err := ec.unmarshalODataSourceSignalEnumFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDataSourceSignalEnumFilter(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Signal = data
+		case "isDefault":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("isDefault"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IsDefault = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalPublicDataSourceFilter unmarshals raw into the PublicDataSourceFilter input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalPublicDataSourceFilter(ctx context.Context, raw any) (PublicDataSourceFilter, error) {
+	var out PublicDataSourceFilter
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "PublicDataSourceFilter", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputUpdateDataSourceInput(ctx context.Context, obj any) (UpdateDataSourceInput, error) {
 	var it UpdateDataSourceInput
 	if obj == nil {
@@ -1897,6 +2107,92 @@ func (ec *executionContext) _PartialBulkUnlinkDataSourceAgentPayload(ctx context
 	return out
 }
 
+var publicDataSourceImplementors = []string{"PublicDataSource"}
+
+func (ec *executionContext) _PublicDataSource(ctx context.Context, sel ast.SelectionSet, obj *PublicDataSource) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, publicDataSourceImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("PublicDataSource")
+		case "entityId":
+			out.Values[i] = ec._PublicDataSource_entityId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "name":
+			out.Values[i] = ec._PublicDataSource_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "signal":
+			out.Values[i] = ec._PublicDataSource_signal(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "isDefault":
+			out.Values[i] = ec._PublicDataSource_isDefault(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var publicDataSourcePageImplementors = []string{"PublicDataSourcePage"}
+
+func (ec *executionContext) _PublicDataSourcePage(ctx context.Context, sel ast.SelectionSet, obj *PublicDataSourcePage) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, publicDataSourcePageImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("PublicDataSourcePage")
+		case "items":
+			out.Values[i] = ec._PublicDataSourcePage_items(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "totalCount":
+			out.Values[i] = ec._PublicDataSourcePage_totalCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var unlinkedDataSourceAgentImplementors = []string{"UnlinkedDataSourceAgent"}
 
 func (ec *executionContext) _UnlinkedDataSourceAgent(ctx context.Context, sel ast.SelectionSet, obj *UnlinkedDataSourceAgent) graphql.Marshaler {
@@ -2112,6 +2408,38 @@ func (ec *executionContext) marshalNPartialBulkUnlinkDataSourceAgentPayload2ᚖg
 	return ec._PartialBulkUnlinkDataSourceAgentPayload(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNPublicDataSource2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPublicDataSourceᚄ(ctx context.Context, sel ast.SelectionSet, v []*PublicDataSource) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNPublicDataSource2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPublicDataSource(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNPublicDataSource2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPublicDataSource(ctx context.Context, sel ast.SelectionSet, v *PublicDataSource) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "PublicDataSource!")
+		return graphql.Null
+	}
+	return ec._PublicDataSource(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNPublicDataSourcePage2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPublicDataSourcePage(ctx context.Context, sel ast.SelectionSet, v *PublicDataSourcePage) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "PublicDataSourcePage!")
+		return graphql.Null
+	}
+	return ec._PublicDataSourcePage(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNUnlinkedDataSourceAgent2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUnlinkedDataSourceAgentᚄ(ctx context.Context, sel ast.SelectionSet, v []*UnlinkedDataSourceAgent) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -2272,6 +2600,14 @@ func (ec *executionContext) unmarshalODataSourceSignalEnumFilter2ᚖgithubᚗcom
 		return nil, nil
 	}
 	res, err := ec.unmarshalInputDataSourceSignalEnumFilter(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalOPublicDataSourceFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPublicDataSourceFilter(ctx context.Context, v any) (*PublicDataSourceFilter, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputPublicDataSourceFilter(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
