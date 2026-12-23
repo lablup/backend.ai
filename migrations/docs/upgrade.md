@@ -60,6 +60,8 @@ For `0079`, do one of these and run it again:
 
 | Migration | Change |
 |---|---|
+| `0025` | `object_storage` and `vfs_storage` become `artifact_storage` in the graph, the permissions and the presets. The audit log keeps the old names |
+| `0027` | The graph node of an artifact registry moves from the id of its kind row to the id of the artifact registry |
 | `0029` | READ permission rows on registries of the roles and presets of the public scope are deleted |
 | `0034` | `max_concurrent_sessions`, `max_concurrent_sftp_sessions`, `max_containers_per_session` and `max_pending_session_count` of 0 or less become no limit (NULL) |
 | `0034` | `max_network_count` below 0 becomes no limit (NULL) |
@@ -77,4 +79,5 @@ For `0079`, do one of these and run it again:
 | `0045`, `0046` | A fragment with no owner scope, a label with no entity node and a notification rule with no channel are deleted |
 | `0046` | `audit_logs.lookup_kind`, `lookup_key` and `error_logs.is_read` are dropped, and a `triggered_by` that is not a UUID becomes NULL |
 | `0047` to `0051` | A row the spec drops goes with its node, the roles scoped to it, its shares and its labels (`NOTICE`) |
+| `0053` | A filter label `agent_id` of an idle checker becomes `backendai_agent_id`, with the id of the agent as its value |
 | `0069` | The old `login_failures` rows are deleted. `failed_rejected_by_hook` in `login_history` becomes `failed_rejected_by_policy` |
