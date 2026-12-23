@@ -119,3 +119,29 @@ func TestParseLimits(t *testing.T) {
 		t.Errorf("dots and brackets in strings and comments: %v %v", ok, err)
 	}
 }
+
+// The keys and table headers of a TOML document are limited in all, over many small tables.
+func TestParseLimitsTheEntriesOfATOMLDocument(t *testing.T) {
+	document := func(tables, keys int) []byte {
+		var b strings.Builder
+		for i := range tables {
+			fmt.Fprintf(&b, "[t%d]\n", i)
+			for k := range keys {
+				fmt.Fprintf(&b, "k%d = 1\n", k)
+			}
+		}
+		return []byte(b.String())
+	}
+	if _, _, err := modeldefinitionservice.Parse("m.toml", document(100, 99)); err != nil {
+		t.Errorf("10,000 entries: %v", err)
+	}
+	for name, data := range map[string][]byte{
+		"tables with keys": document(100, 100),
+		"array headers":    []byte(strings.Repeat("[[a]]\n", 10_001)),
+		"inline tables":    []byte("a = [" + strings.Repeat("{b=1},", 10_000) + "]\n"),
+	} {
+		if _, _, err := modeldefinitionservice.Parse("m.toml", data); err == nil {
+			t.Errorf("%s: expected an error", name)
+		}
+	}
+}
