@@ -153,13 +153,18 @@ func parseAddress(address string) (*url.URL, error) {
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return nil, errors.New("metric store: the address is not an http or https address")
 	}
+	// A GET encodes the query again and would drop a pair that does not parse, a restriction with
+	// it. The error holds no part of the query, which may hold a token.
+	if _, err := url.ParseQuery(u.RawQuery); err != nil {
+		return nil, errors.New("metric store: the query string of the address does not parse")
+	}
 	return u, nil
 }
 
 func checkSettings(s Settings) entityext.FieldErrors {
 	u, err := parseAddress(s.QueryURL)
 	if err != nil || u.User != nil {
-		return entityext.FieldErrors{{Path: "query_url", Rule: "invalid", Msg: "must be an http or https address with no user information"}}
+		return entityext.FieldErrors{{Path: "query_url", Rule: "invalid", Msg: "must be an http or https address with no user information and a query string that parses"}}
 	}
 	return nil
 }
@@ -234,10 +239,10 @@ func (p *source) LabelValues(ctx context.Context, q metric.ValuesQuery) ([]strin
 	if q.Timeout > 0 {
 		form.Set("timeout", strconv.FormatInt(q.Timeout.Milliseconds(), 10)+"ms")
 	}
-	// The store answers the union of its match[] values, so one of the address beside the one of
-	// the conditions would widen both.
-	if form.Has("match[]") && p.base.Query().Has("match[]") {
-		return nil, metric.Failed(errors.New("the address of the data source holds match[]"))
+	// The store answers the union of its match[] and match values, so one of the address beside
+	// the one of the conditions would widen both.
+	if query := p.base.Query(); form.Has("match[]") && (query.Has("match[]") || query.Has("match")) {
+		return nil, metric.Failed(errors.New("the address of the data source holds match[] or match"))
 	}
 	limit := p.max
 	if q.MaxResponseBytes > 0 && q.MaxResponseBytes < limit {
