@@ -37,15 +37,17 @@ func fieldStandardExceptions() []standardException {
 func searchStandardExceptions() []standardException {
 	return []standardException{
 		{pkg: "artifactrevision", typ: "Store", methods: []string{"GlobalSearch"},
-			reason: "gated by the global search operation like standard.GlobalSearch, but implemented directly"},
+			reason: "same gate, read target and query as standard.GlobalSearch: nothing keeps it from moving there"},
 		{pkg: "auditlog", typ: "Store", methods: []string{"GlobalSearch", "GlobalExport"},
-			reason: "the gate and the condition come from the target of the search, and the addresses are masked"},
+			reason: "reads with ReadStandbyPermissionOnly, standard with ReadStandby"},
 		{pkg: "entityshare", typ: "Store", methods: []string{"Get"},
-			reason: "gated by the id of the row like standard.Get, but implemented directly: it reads from the standby"},
-		{pkg: "fairshare", typ: "ops", methods: []string{"GlobalSearch", "BulkGet"},
-			reason: "the three fair share stores read by target key, not by a row id, under the resource group"},
+			reason: "gated by the id of the row like standard.Get, but reads from the standby, standard.Get from the primary"},
+		{pkg: "fairshare", typ: "ops", methods: []string{"BulkGet"},
+			reason: "reads by target key, not a row id, under the READ of its resource group"},
+		{pkg: "fairshare", typ: "ops", methods: []string{"GlobalSearch"},
+			reason: "the searcher reads rows of the kind and the shares are built from them, unlike standard.Searchable"},
 		{pkg: "history", typ: "Store", methods: []string{"GlobalSearch"},
-			reason: "the gate comes from the targets of the search, and the page is that of the history rows"},
+			reason: "reads with ReadStandbyPermissionOnly, standard with ReadStandby, and merges the pages of two tables"},
 		{pkg: "loginhistory", typ: "Store", methods: []string{"GlobalSearch"},
 			reason: "one read serves the scoped search too, and it masks the addresses of the rows"},
 		{pkg: "loginsession", typ: "Store", methods: []string{"GlobalSearch"},
@@ -53,17 +55,20 @@ func searchStandardExceptions() []standardException {
 		{pkg: "permission", typ: "Store", methods: []string{"GlobalSearch"},
 			reason: "one read serves the scoped search too, and it attaches the fields of the permissions"},
 		{pkg: "usagebucket", typ: "Store", methods: []string{"GlobalSearch"},
-			reason: "one read serves the scoped search too, with a default order, and it attaches the slots"},
+			reason: "reads with ReadStandbyPermissionOnly, standard with ReadStandby"},
 		{pkg: "usertoken", typ: "Store", methods: []string{"GlobalSearch"},
 			reason: "a request that acts as another user is refused before the read"},
 	}
 }
 
-// updateStandardExceptions lists the updates standard.Update cannot declare.
+// updateStandardExceptions lists the updates standard.Update cannot declare, and the bulk updates
+// that run them.
 func updateStandardExceptions() []standardException {
 	return []standardException{
 		{pkg: "artifactregistry", typ: "Store", methods: []string{"Update"},
 			reason: "a new credential is a reference that needs its READ"},
+		{pkg: "artifactregistry", typ: "Store", methods: []string{"PartialBulkUpdate"},
+			reason: "an item that sets a credential runs as Update, the others as standard.PartialBulkUpdate"},
 		{pkg: "artifactstorage", typ: "Store", methods: []string{"Update"},
 			reason: "is_default is a reference that needs the global create"},
 		{pkg: "artifactstorage", typ: "Store", methods: []string{"PartialBulkUpdate"},
@@ -74,18 +79,26 @@ func updateStandardExceptions() []standardException {
 			reason: "every item runs as Update, because a bulk write has no references"},
 		{pkg: "modelcard", typ: "Store", methods: []string{"Update"},
 			reason: "a new virtual folder is a reference that needs its READ"},
+		{pkg: "modelcard", typ: "Store", methods: []string{"PartialBulkUpdate"},
+			reason: "an item that changes the virtual folder runs as Update, the others as standard.PartialBulkUpdate"},
 		{pkg: "resourcegroup", typ: "Store", methods: []string{"Update"},
 			reason: "the profile fields need the superadmin"},
+		{pkg: "resourcegroup", typ: "Store", methods: []string{"PartialBulkUpdate"},
+			reason: "an item that sets a profile field runs as Update, the others as standard.PartialBulkUpdate"},
 		{pkg: "resourcepolicy", typ: "Store", methods: []string{"Update"},
 			reason: "the default marks need the superadmin and move from the former holder"},
 		{pkg: "sessiontemplate", typ: "Store", methods: []string{"Update"},
 			reason: "the resource group, agents, images and virtual folders named are references that need their READ"},
+		{pkg: "sessiontemplate", typ: "Store", methods: []string{"PartialBulkUpdate"},
+			reason: "an item that names references runs as Update, the others as standard.PartialBulkUpdate"},
 		{pkg: "sshkey", typ: "Store", methods: []string{"Update"},
 			reason: "takes no input: it makes the key the default of its user, gated by the user"},
 		{pkg: "storagepolicy", typ: "Store", methods: []string{"Update"},
 			reason: "the default marks need the superadmin and move from the former holder"},
 		{pkg: "storagevolume", typ: "Store", methods: []string{"Update"},
 			reason: "the storage group needs the superadmin"},
+		{pkg: "storagevolume", typ: "Store", methods: []string{"PartialBulkUpdate"},
+			reason: "an item that sets the storage group runs as Update, the others as standard.PartialBulkUpdate"},
 	}
 }
 

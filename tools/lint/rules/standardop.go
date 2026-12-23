@@ -2,6 +2,7 @@ package rules
 
 import (
 	"go/ast"
+	"go/token"
 	"go/types"
 	"slices"
 	"strings"
@@ -13,6 +14,7 @@ import (
 const (
 	apiStoreDir = "internal/store/api"
 	standardPkg = modulePath + apiStoreDir + "/standard"
+	pipelinePkg = modulePath + apiStoreDir + "/pipeline"
 )
 
 // standardCalls maps each method name of a standard operation to the functions of
@@ -44,10 +46,11 @@ type standardException struct {
 }
 
 // StandardOperation reports a method of an entity store that has the name of a standard operation
-// and does not call a function of internal/store/api/standard for it, outside
-// standardExceptions. It checks the exported types of `internal/store/api/<entity>` whose name ends
-// in Store, and the methods an embedded type of the package gives them. It also reports an
-// exception that is no longer needed.
+// and does not call a function of internal/store/api/standard for it, or calls it beside an
+// operation of pipeline or another standard operation of the store, outside standardExceptions.
+// It checks the exported types of `internal/store/api/<entity>` whose name ends in Store, the
+// methods embedded types give them included. It also reports an entity store package with no such
+// type, such a method of a type of another package and an exception that is no longer needed.
 func StandardOperation() *analysis.Analyzer {
 	return standardOperation(standardExceptions())
 }
@@ -84,22 +87,44 @@ func checkStandard(pass *analysis.Pass, pkg string, exceptions []standardExcepti
 			}
 		}
 	}
+	sources := files(pass, true)
+	if len(sources) == 0 {
+		return
+	}
+	methods := storeMethods(pass.Pkg)
+	if len(methods.stores) == 0 {
+		pass.Reportf(sources[0].Name.Pos(), "entity store package with no exported *Store type")
+	}
 	decls := methodDecls(pass)
 	used := map[[2]string]bool{}
 	seen := map[*types.Func]bool{}
-	for _, fn := range storeMethods(pass.Pkg) {
-		decl := decls[fn]
-		allowed, standardName := standardCalls()[fn.Name()]
-		if seen[fn] || !standardName || decl == nil || callsStandard(pass, decl, allowed) {
+	for _, m := range methods.methods {
+		allowed, standardName := standardCalls()[m.fn.Name()]
+		if !standardName || seen[m.fn] {
 			continue
 		}
-		seen[fn] = true
-		key := [2]string{receiverName(fn), fn.Name()}
+		seen[m.fn] = true
+		key := [2]string{receiverName(m.fn), m.fn.Name()}
+		var pos token.Pos
+		var msg string
+		switch decl := decls[m.fn]; {
+		case m.fn.Pkg() != pass.Pkg:
+			key[0] = m.store.Name()
+			pos, msg = m.store.Pos(), "comes from a type of another package"
+		case decl == nil:
+			continue
+		case !callsStandard(pass, decl, allowed):
+			pos, msg = decl.Name.Pos(), "does not call standard."+strings.Join(allowed, " or standard.")
+		case callsOwnOperation(pass, decl, methods):
+			pos, msg = decl.Name.Pos(), "calls standard beside its own operation"
+		default:
+			continue
+		}
 		if excepted[key] {
 			used[key] = true
 			continue
 		}
-		pass.Reportf(decl.Name.Pos(), "%s.%s does not call standard.%s", key[0], key[1], strings.Join(allowed, " or standard."))
+		pass.Reportf(pos, "%s.%s %s", key[0], key[1], msg)
 	}
 	for _, e := range exceptions {
 		if e.pkg != pkg {
@@ -107,7 +132,7 @@ func checkStandard(pass *analysis.Pass, pkg string, exceptions []standardExcepti
 		}
 		for _, m := range e.methods {
 			if !used[[2]string{e.typ, m}] {
-				pass.Reportf(files(pass, true)[0].Name.Pos(), "exception %s.%s of standardExceptions is not needed", e.typ, m)
+				pass.Reportf(sources[0].Name.Pos(), "exception %s.%s of standardExceptions is not needed", e.typ, m)
 			}
 		}
 	}
@@ -130,19 +155,30 @@ func methodDecls(pass *analysis.Pass) map[*types.Func]*ast.FuncDecl {
 	return out
 }
 
-// storeMethods returns the methods of the exported types of pkg whose name ends in Store,
+type storeMethod struct {
+	store *types.TypeName
+	fn    *types.Func
+}
+
+type storeSet struct {
+	stores  []*types.TypeName
+	methods []storeMethod
+}
+
+// storeMethods returns the exported types of pkg whose name ends in Store and their methods,
 // those of embedded types included.
-func storeMethods(pkg *types.Package) []*types.Func {
-	var out []*types.Func
+func storeMethods(pkg *types.Package) storeSet {
+	var out storeSet
 	for _, name := range pkg.Scope().Names() {
 		obj, ok := pkg.Scope().Lookup(name).(*types.TypeName)
 		if !ok || !obj.Exported() || !strings.HasSuffix(name, "Store") {
 			continue
 		}
+		out.stores = append(out.stores, obj)
 		set := types.NewMethodSet(types.NewPointer(obj.Type()))
 		for i := range set.Len() {
 			if fn, isFunc := set.At(i).Obj().(*types.Func); isFunc {
-				out = append(out, fn.Origin())
+				out.methods = append(out.methods, storeMethod{store: obj, fn: fn.Origin()})
 			}
 		}
 	}
@@ -163,14 +199,39 @@ func receiverName(fn *types.Func) string {
 // callsStandard reports whether the body calls one of the allowed functions of the standard
 // package.
 func callsStandard(pass *analysis.Pass, decl *ast.FuncDecl, allowed []string) bool {
+	return calls(pass, decl, func(fn *types.Func) bool {
+		return fn.Pkg().Path() == standardPkg && slices.Contains(allowed, fn.Name())
+	})
+}
+
+// callsOwnOperation reports whether the body calls an operation of pipeline or another method of
+// a store that has the name of a standard operation.
+func callsOwnOperation(pass *analysis.Pass, decl *ast.FuncDecl, methods storeSet) bool {
+	return calls(pass, decl, func(fn *types.Func) bool {
+		if fn.Signature().Recv() == nil {
+			return fn.Pkg().Path() == pipelinePkg && isPipelineOperation(fn.Name())
+		}
+		_, standardName := standardCalls()[fn.Name()]
+		return standardName && fn.Origin() != pass.TypesInfo.Defs[decl.Name] &&
+			slices.ContainsFunc(methods.methods, func(m storeMethod) bool { return m.fn == fn.Origin() })
+	})
+}
+
+func isPipelineOperation(name string) bool {
+	return slices.ContainsFunc([]string{"Read", "Write", "Join", "Leave"}, func(prefix string) bool {
+		return strings.HasPrefix(name, prefix)
+	})
+}
+
+// calls reports whether the body calls a function that match accepts.
+func calls(pass *analysis.Pass, decl *ast.FuncDecl, match func(*types.Func) bool) bool {
 	found := false
 	ast.Inspect(decl, func(n ast.Node) bool {
 		call, ok := n.(*ast.CallExpr)
 		if !ok {
 			return true
 		}
-		if fn := typeutil.StaticCallee(pass.TypesInfo, call); fn != nil && fn.Pkg() != nil &&
-			fn.Pkg().Path() == standardPkg && slices.Contains(allowed, fn.Name()) {
+		if fn := typeutil.StaticCallee(pass.TypesInfo, call); fn != nil && fn.Pkg() != nil && match(fn) {
 			found = true
 		}
 		return !found

@@ -20,7 +20,7 @@ The layout and the design background are in `KNOWLEDGE.md`. This document lists 
 | Exception: test files and test support packages | review |
 | Exception: the singleton load at startup (`rbacstore.LoadSingletons`), the write position read of the middleware and the record after a commit (`writepos`), and the wakeup sender (`wakeup.Notifier`) | review |
 | Exception: the load of the entity extension states (`entityextstore.Store.Reload`) and its sender (a `wakeup.Notifier` of the channel `entity_extensions`), which run sqlc queries on the pool | review |
-| A public method of a BEP-1086 standard operation is one line that calls a function of `standard`. Only a non-standard operation calls `pipeline` directly | review |
+| A public method of a BEP-1086 standard operation calls a function of `standard`, in one line where no step is needed around the call. Only a non-standard operation calls `pipeline` directly | `bai` `standardop` (the call of an entity store), review |
 | `standard.SignedInGet`, `SignedInBulkGet` and `SignedInSearch` make no permission decision. Only a catalog open to everyone (no owner, no scope, no permission type: metric presets and their categories) uses them | review |
 | Exception to the row above: the search of data source names, which reads a separate type that holds the public columns only | review |
 | Public methods are provided in `domain/capability` bundles. An operation that names its target by id has its single and Partial forms together | the bundle embedding of `api/<entity>api` and the assignment in `manager/app` (compile) |
