@@ -300,29 +300,17 @@ func TestOwnedDeploymentThroughTheDeploymentAPI(t *testing.T) {
 	}
 }
 
-func TestAGeneralDeploymentTakesAModelOnlyWhileItIsNotMigrated(t *testing.T) {
+func TestAGeneralDeploymentTakesNoModel(t *testing.T) {
 	e := newEnv(t)
 	image, folder := e.image(t), e.modelFolder(t)
-	create := deployment.CreateInput{
+	general, err := e.store.Create(e.admin, deployment.CreateInput{
 		ProjectID: entity.NewID[entity.ProjectKind](e.project), ResourceGroupID: entity.NewID[entity.ResourceGroupKind](e.group), Name: "web",
 		Revision: deployment.RevisionInput{ImageID: &image},
-	}
-	general, err := e.store.Create(e.admin, create)
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, err = e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: general.ID, Revision: e.revisionInput(t, image, folder)}, noFile())
 	wantKind(t, err, errcode.Conflict)
-
-	create.Name, create.Revision = "model", e.revisionInput(t, image, folder)
-	legacy, err := e.store.Create(e.admin, create)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: legacy.ID, Revision: e.revisionInput(t, image, folder)}, noFile()); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.store.Update(e.admin, legacy.ID, deployment.UpdateInput{Name: patch.Set("renamed")}); err != nil {
-		t.Fatal(err)
-	}
+	e.wantMigrated(t, general.ID, false)
 }
