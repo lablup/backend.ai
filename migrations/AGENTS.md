@@ -83,7 +83,7 @@ CREATE INDEX ix_<table>_settings ON public.<table> USING gin (settings jsonb_pat
 - A migration test that needs the schema before a file starts from `dbtest.NewFrom` and applies through the file it checks.
 - With `dbtest.NewSeeded`, `through` is the migration before the area when the test applies the rest itself, and the last migration of the area when the test only reads the result.
 - A test that counts graph rows deletes every `virtual_entities` row the migrations insert first (the edges go by FK), or counts rows of other types.
-- The migrations insert the slot types `cpu` and `mem` and the app config definitions `userConfig`, `domainConfig`, `publicConfigByDomain` and `publicConfig`.
+- The migrations insert the slot types `cpu` and `mem` and the app config definitions `userConfig`, `domainConfig`, `publicConfigByDomain` and `publicConfig`, and the public allow list item (`app_config_allow_list`) of `publicConfig`.
 - A test that adds one of them uses `ON CONFLICT DO NOTHING` or reads the id.
 
 ## SQL
