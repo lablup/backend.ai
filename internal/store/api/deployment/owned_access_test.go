@@ -67,7 +67,6 @@ func TestShareOfTheModelDeploymentGrantsWithinItsCap(t *testing.T) {
 	s := e.ownedSetup(t)
 	userID := e.newUser(t)
 	own := entity.NewID[entity.UserKind](userID).Runtime()
-	e.provision(t, own)
 	grants := []roleGrant{}
 	for _, p := range []rbac.Permission{rbac.PermissionRead, rbac.PermissionUpdate} {
 		grants = append(grants, roleGrant{ScopeType: own.Type, ScopeID: userID, On: modeldeployment.Kind{}.Type(), Perm: p})

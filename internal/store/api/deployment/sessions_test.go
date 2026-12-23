@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -31,19 +32,12 @@ type roleGrant struct {
 // userWithRole returns the context of the user, who is not the superadmin, with the roles.
 func (e *env) userWithRole(t *testing.T, userID uuid.UUID, grants ...roleGrant) context.Context {
 	t.Helper()
-	ctx := t.Context()
 	for _, g := range grants {
-		var role uuid.UUID
-		if err := e.pool.QueryRow(ctx, `INSERT INTO roles (name, source, state, scope_type, scope_id) VALUES ($1, 'custom', 'ready', $2, $3) RETURNING id`,
-			"role-"+uuid.Must(uuid.NewV7()).String(), string(g.ScopeType), g.ScopeID).Scan(&role); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := e.pool.Exec(ctx, `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`, role, string(g.On), int16(g.Perm)); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := e.pool.Exec(ctx, `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, userID, role); err != nil {
-			t.Fatal(err)
-		}
+		seed.NewRole(t, e.pool, seed.Role{
+			Scope:  entity.RuntimeID{Type: g.ScopeType, UUID: g.ScopeID},
+			Grants: []seed.Grant{{On: g.On, Perm: g.Perm}},
+			Users:  []entity.UserID{entity.NewID[entity.UserKind](userID)},
+		})
 	}
 	c := requestctx.WithRequestID(context.Background(), "request-3")
 	c = requestctx.WithClientIP(c, netip.MustParseAddr("192.0.2.1"))
@@ -63,15 +57,10 @@ func (e *env) provisionIn(t *testing.T, id entity.RuntimeID, scopes ...entity.Ru
 	}
 }
 
-// addProject inserts a project of the domain and gives it its node in the permission graph.
+// addProject makes another project of the domain.
 func (e *env) addProject(t *testing.T) uuid.UUID {
 	t.Helper()
-	policy := "pp" + suffix()
-	e.exec(t, `INSERT INTO project_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_network_count) VALUES ($1, 0, 0, 0)`, policy)
-	id := e.scan(t, `INSERT INTO projects (name, total_resource_slots, allowed_vfolder_hosts, resource_policy, type, domain_id)
-		VALUES ($1, '{}', '{}', $2, 'general', $3) RETURNING id`, "p"+suffix(), policy, e.domain)
-	e.provision(t, entity.NewID[entity.ProjectKind](id).Runtime())
-	return id
+	return seed.NewProject(t, e.pool, seed.Project{Domain: entity.NewID[entity.DomainKind](e.domain)}).UUID()
 }
 
 // sessionSeed is a session to insert; user is nil for a session of no user.
@@ -106,7 +95,6 @@ func (e *env) sessionOfUser(t *testing.T, g sessionSeed, scopes ...entity.Runtim
 func TestListSessionsReadsThroughTheOwnerUserScope(t *testing.T) {
 	e := newEnv(t)
 	owner := e.newUser(t)
-	e.provision(t, entity.NewID[entity.UserKind](owner).Runtime())
 	project, user := entity.NewID[entity.ProjectKind](e.project).Runtime(), entity.NewID[entity.UserKind](owner).Runtime()
 	id := e.insert(t, fixture{name: "mine", owner: &owner})
 	e.provisionIn(t, id.Runtime(), project, user)

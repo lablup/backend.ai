@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -76,17 +77,10 @@ func (e *env) exec(t *testing.T, sql string, args ...any) {
 	}
 }
 
-// newUser inserts a user of the domain.
+// newUser makes a user of the domain.
 func (e *env) newUser(t *testing.T) uuid.UUID {
 	t.Helper()
-	name := "u" + suffix()
-	e.exec(t, `INSERT INTO user_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_session_count_per_model_session, max_customized_image_count)
-		VALUES ($1::text, 0, 0, 0, 0)`, name)
-	return e.scan(t, `WITH rp AS (INSERT INTO resource_policies (name, default_for_unspecified) VALUES (gen_random_uuid()::text, 'UNLIMITED') RETURNING id),
-		sp AS (INSERT INTO storage_policies (name) VALUES (gen_random_uuid()::text) RETURNING id)
-		INSERT INTO users (username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id, state, desired_state, deleted_at)
-		SELECT $1::text, $1::text||'@example.com', $2, 'user', $1::text, false, rp.id, sp.id, 'ready', NULL, NULL FROM rp, sp
-		RETURNING id`, name, e.domain)
+	return seed.NewUser(t, e.pool, seed.User{Domain: entity.NewID[entity.DomainKind](e.domain)}).UUID()
 }
 
 // provision gives an entity its node in the permission graph.
@@ -127,17 +121,13 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	e := &env{store: store, pool: pool, wake: wake}
-	e.domain = e.scan(t, `INSERT INTO domains (name, state) VALUES ($1, 'ready') RETURNING id`, "home-"+suffix())
+	domain := seed.NewDomain(t, pool, seed.Domain{})
+	e.domain = domain.UUID()
 	e.user = e.newUser(t)
-	policy := "pp" + suffix()
-	e.exec(t, `INSERT INTO project_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_network_count) VALUES ($1, 0, 0, 0)`, policy)
-	e.project = e.scan(t, `INSERT INTO projects (name, total_resource_slots, allowed_vfolder_hosts, resource_policy, type, domain_id)
-		VALUES ($1, '{}', '{}', $2, 'general', $3) RETURNING id`, "p"+suffix(), policy, e.domain)
+	e.project = seed.NewProject(t, pool, seed.Project{Domain: domain}).UUID()
 	profile := e.scan(t, `INSERT INTO scheduling_profiles (name, scheduler, handler_options) VALUES ($1, 'fifo', '{}') RETURNING id`, "sp"+suffix())
 	e.group = e.scan(t, `INSERT INTO resource_groups (name, scheduling_profile_id) VALUES ($1, $2) RETURNING id`, "rg"+suffix(), profile)
 	e.variant = e.scan(t, `INSERT INTO runtime_variants (name, default_model_definition) VALUES ($1, '{}') RETURNING id`, "rv"+suffix())
-	e.provision(t, entity.NewID[entity.ProjectKind](e.project).Runtime())
-	e.provision(t, entity.NewID[entity.UserKind](e.user).Runtime())
 	r := requestctx.WithRequestID(context.Background(), "request-1")
 	r = requestctx.WithClientIP(r, netip.MustParseAddr("192.0.2.1"))
 	u := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](e.user), Role: rbac.Superadmin}
