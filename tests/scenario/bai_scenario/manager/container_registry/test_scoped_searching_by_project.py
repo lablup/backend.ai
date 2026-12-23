@@ -19,6 +19,7 @@ from ai.backend.common.dto.manager.v2.rbac.types import UUIDScope
 from ai.backend.manager.api.adapters.container_registry.adapter import ContainerRegistryAdapter
 from ai.backend.manager.errors.permission import NotEnoughPermission
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
+from ai.backend.manager.placeholders import SECRET_KEY_PLACEHOLDER
 from ai.backend.testutils.scenario_steps import (
     Answered,
     Given,
@@ -31,7 +32,7 @@ from ai.backend.testutils.scenario_steps import (
 )
 from bai_scenario.components.answers import MissingResponse, TheCallIsRefused
 from bai_scenario.components.container_registry import (
-    EXTRA_WITHOUT_CREDENTIALS,
+    EXTRA_WITH_CREDENTIALS_MASKED,
     RegistriesOfAProjectAndACaller,
     RegistriesOfAProjectAndSomeone,
 )
@@ -76,10 +77,11 @@ class OnlyTheRelatedRegistriesAreLeft(Then[Laid, Searched]):
     @override
     def says(self) -> str:
         return Says(
-            "그 프로젝트와 relation이 있는 레지스트리만 남고, 레지스트리의 자격증명은 빠져 있습니다",
+            "그 프로젝트와 relation이 있는 레지스트리만 남고, 레지스트리의 자격증명은 "
+            f"{SECRET_KEY_PLACEHOLDER!r} 로 반환됩니다",
             english=(
-                "only the registries related to the project are left, without the registry "
-                "credentials"
+                "only the registries related to the project are left, with "
+                f"{SECRET_KEY_PLACEHOLDER!r} as the registry credentials"
             ),
         )
 
@@ -95,7 +97,7 @@ class OnlyTheRelatedRegistriesAreLeft(Then[Laid, Searched]):
                 sorted(one.registry_name for one in laid.related),
             ),
             *[
-                Same(f"items[{at}].extra", one.extra, EXTRA_WITHOUT_CREDENTIALS)
+                Same(f"items[{at}].extra", one.extra, EXTRA_WITH_CREDENTIALS_MASKED)
                 for at, one in enumerate(payload.items)
             ],
             Same("total_count", payload.total_count, len(laid.related)),

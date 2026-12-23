@@ -36,6 +36,7 @@ from ai.backend.manager.models.association_container_registries_groups.row impor
     AssociationContainerRegistriesGroupsRow,
 )
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
+from ai.backend.manager.placeholders import SECRET_KEY_PLACEHOLDER
 from ai.backend.testutils.scenario_steps import (
     Answered,
     Given,
@@ -73,8 +74,13 @@ EXTRA_WITH_CREDENTIALS = {
 }
 """자격증명과 비밀이 아닌 설정이 함께 든 extra."""
 
-EXTRA_WITHOUT_CREDENTIALS = {"region": "us-east-1"}
-"""superadmin 전용이 아닌 조회가 `EXTRA_WITH_CREDENTIALS` 에서 반환하는 부분."""
+EXTRA_WITH_CREDENTIALS_MASKED = {
+    "access_key": SECRET_KEY_PLACEHOLDER,
+    "secret_access_key": SECRET_KEY_PLACEHOLDER,
+    "webhook_auth_header": SECRET_KEY_PLACEHOLDER,
+    "region": "us-east-1",
+}
+"""superadmin 이 아닌 호출자가 `EXTRA_WITH_CREDENTIALS` 대신 받는 값."""
 
 
 @dataclass(frozen=True)

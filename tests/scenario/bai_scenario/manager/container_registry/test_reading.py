@@ -27,7 +27,7 @@ from ai.backend.testutils.scenario_steps import (
 )
 from bai_scenario.components.answers import MissingResponse
 from bai_scenario.components.container_registry import (
-    EXTRA_WITHOUT_CREDENTIALS,
+    EXTRA_WITH_CREDENTIALS,
     MISSING_ENTITY_ID,
     ManyRegistriesAndACaller,
     ManyRegistriesAndSomeone,
@@ -99,11 +99,11 @@ class TheOrderIsKept(Then[ManyRegistriesAndACaller, Loaded]):
     def says(self) -> str:
         return Says(
             "미리 저장한 컨테이너 레지스트리는 요청한 순서대로 반환되고, 존재하지 않는 id 의 "
-            "항목은 검사하지 않습니다. 레지스트리의 자격증명은 빠져 있습니다",
+            "항목은 검사하지 않습니다. 레지스트리의 자격증명은 저장된 값 그대로입니다",
             english=(
                 "the container registries seeded in advance come back in the requested order, "
                 "and the entry for the id that does not exist is not checked. The registry "
-                "credentials are left out"
+                "credentials are the stored values"
             ),
         )
 
@@ -117,7 +117,7 @@ class TheOrderIsKept(Then[ManyRegistriesAndACaller, Loaded]):
         return [
             Same("length", len(got), 3),
             Same("[0].registry_name", registry_name_of(got[0]), laid.registries[0].registry_name),
-            Same("[0].extra", extra_of(got[0]), EXTRA_WITHOUT_CREDENTIALS),
+            Same("[0].extra", extra_of(got[0]), EXTRA_WITH_CREDENTIALS),
             Skipped(
                 "[1]",
                 Says(

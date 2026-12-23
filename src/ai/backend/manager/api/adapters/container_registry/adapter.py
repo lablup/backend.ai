@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
-from typing import Final
+from typing import Any, Final
 
 from ai.backend.common.container_registry import AllowedGroupsModel
+from ai.backend.common.contexts.user import current_user
 from ai.backend.common.data.entity.container_registry import (
     ContainerRegistryID,
     ContainerRegistryName,
@@ -70,6 +71,7 @@ from ai.backend.manager.models.container_registry.searchable_fields import (
 from ai.backend.manager.models.container_registry.searchers import ContainerRegistrySearcher
 from ai.backend.manager.models.container_registry.updaters import ContainerRegistryUpdater
 from ai.backend.manager.models.specs.searcher import GlobalSearcher, ScopedSearcher
+from ai.backend.manager.placeholders import SECRET_KEY_PLACEHOLDER
 from ai.backend.manager.repositories.base.querier import BatchQuerier
 from ai.backend.manager.services.container_registry.actions.bulk_get import (
     BulkGetContainerRegistriesAction,
@@ -204,7 +206,7 @@ class ContainerRegistryAdapter(BaseAdapter):
             )
         )
         return ScopedSearchContainerRegistriesPayload(
-            items=[self._data_to_reader_dto(item) for item in action_result.items],
+            items=[self._data_to_dto(item) for item in action_result.items],
             total_count=action_result.total_count,
             has_next_page=action_result.has_next_page,
             has_previous_page=action_result.has_previous_page,
@@ -475,15 +477,16 @@ class ContainerRegistryAdapter(BaseAdapter):
             BulkGetContainerRegistriesAction(ids=list(ids))
         )
         return [
-            self._data_to_reader_dto(item.value)
+            self._data_to_dto(item.value)
             if item.value is not None
             else self.batch_load_failure(item.error)
             for item in result.items
         ]
 
-    @staticmethod
-    def _data_to_dto(data: ContainerRegistryData) -> ContainerRegistryNode:
-        """Convert data layer type to Pydantic DTO."""
+    @classmethod
+    def _data_to_dto(cls, data: ContainerRegistryData) -> ContainerRegistryNode:
+        """Convert data layer type to Pydantic DTO; only a superadmin gets `extra` as stored."""
+        user = current_user()
         return ContainerRegistryNode(
             id=data.id,
             entity_id=data.entity_id(),
@@ -494,20 +497,22 @@ class ContainerRegistryAdapter(BaseAdapter):
             username=data.username,
             ssl_verify=data.ssl_verify,
             is_global=data.is_global,
-            extra=data.extra,
+            extra=(
+                data.extra
+                if user is not None and user.is_superadmin
+                else cls._with_extra_values_masked(data.extra)
+            ),
         )
 
-    @classmethod
-    def _data_to_reader_dto(cls, data: ContainerRegistryData) -> ContainerRegistryNode:
-        """Convert for a call that READ permission opens, not the superadmin role.
-
-        `extra` also holds registry credentials, so only the keys known to be safe are returned.
-        """
-        node = cls._data_to_dto(data)
-        if data.extra is None:
-            return node
-        extra = {key: value for key, value in data.extra.items() if key in _NON_SECRET_EXTRA_KEYS}
-        return node.model_copy(update={"extra": extra})
+    @staticmethod
+    def _with_extra_values_masked(extra: dict[str, Any] | None) -> dict[str, Any] | None:
+        """Mask every value of `extra` except those of the keys known to hold no secret."""
+        if extra is None:
+            return None
+        return {
+            key: value if value is None or key in _NON_SECRET_EXTRA_KEYS else SECRET_KEY_PLACEHOLDER
+            for key, value in extra.items()
+        }
 
     async def lookup_by_name_and_registry_project(
         self,
