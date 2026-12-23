@@ -41,10 +41,7 @@ from ai.backend.manager.errors.storage import (
 from ai.backend.manager.models.project.row import groups as groups_table
 from ai.backend.manager.models.scopes import OperationScope
 from ai.backend.manager.models.specs.orders.condition import ConditionOrder
-from ai.backend.manager.models.user.queries import (
-    joined_project_ids_query,
-    personal_project_id_query,
-)
+from ai.backend.manager.models.user.queries import joined_project_ids_query
 from ai.backend.manager.models.vfolder.row import (
     VFolderRow,
     VFolderUserMountPolicyRow,
@@ -261,11 +258,6 @@ async def prepare_vfolder_mounts(
     )
     _ms_result = await conn.execute(_ms_query)
     model_store_project_ids: set[uuid.UUID] = {row.id for row in _ms_result.fetchall()}
-    # The folders of the session owner's personal project are the owner's own, so a session
-    # the owner starts in any project may mount them.
-    owner_personal_project_id = await conn.scalar(
-        sa.select(personal_project_id_query(UserID(user_scope.user_uuid)))
-    )
 
     project_id = ProjectID(user_scope.group_id)
     local_folder_of_project = sa.and_(
@@ -301,6 +293,20 @@ async def prepare_vfolder_mounts(
         if requested_vfolder_names or requested_vfolder_ids:
             raise VFolderNotFound("There is no accessible vfolders at all.")
         return []
+
+    # The folders the session's project or the session owner reaches, shares included. The rest
+    # are reached only through another project the owner joined.
+    session_vfolder_ids = set(
+        await conn.scalars(
+            sa.select(VFolderRow.id).where(
+                VFolderRow.id.in_([row["id"] for row in accessible_vfolders]),
+                sa.or_(
+                    ProjectVFolderTarget(project_id=project_id).to_condition()(),
+                    UserVFolderTarget(user_id=UserID(user_scope.user_uuid)).to_condition()(),
+                ),
+            )
+        )
+    )
 
     resolved_vfolder_ids: set[uuid.UUID] = set()
     vfolders_by_uuid_request: dict[str | uuid.UUID | int, dict[str, Any]] = {
@@ -434,16 +440,14 @@ async def prepare_vfolder_mounts(
         # A personal folder also carries a project — its owner's personal project — so
         # project ownership is read off the ownership type, never off the column.
         is_project_vfolder = vfolder["ownership_type"] == VFolderOwnershipType.GROUP
-        # A request may name any vfolder id, so a vfolder of a project other than the session's
-        # or the owner's personal project is left out below.
+        # A request may name any vfolder id, so a project vfolder that neither the session's
+        # project nor the owner reaches is left out below.
         # An auto-mount skips that check:
         # - The scope search returns only the auto-mounts of the session's project and owner,
         #   and registering one requires its vfolder to be in that project or in the owner's
         #   personal project.
         is_cross_project = (
-            is_project_vfolder
-            and vfolder["group"] not in (user_scope.group_id, owner_personal_project_id)
-            and not is_auto_mount
+            is_project_vfolder and vfolder["id"] not in session_vfolder_ids and not is_auto_mount
         )
         is_model_store_vfolder = is_project_vfolder and vfolder["group"] in model_store_project_ids
         if is_cross_project:
