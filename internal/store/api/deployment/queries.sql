@@ -632,3 +632,88 @@ DELETE FROM deployments WHERE id = @id;
 
 -- name: DeleteSessionGroups :exec
 DELETE FROM session_groups WHERE id = ANY(@ids::uuid[]);
+
+-- name: InsertDeploymentGroup :one
+INSERT INTO deployment_groups (project_id, owner_id, creator_id, name, state, dependency_timeout_seconds)
+VALUES (@project_id, @owner_id, @creator_id, @name, 'creating', @dependency_timeout_seconds)
+RETURNING id, desired_state, state;
+
+-- name: GetDeploymentGroups :many
+SELECT id, project_id, owner_id, creator_id, name, state, desired_state, dependency_timeout_seconds,
+    state_changed_at, created_at, updated_at, terminated_at
+FROM deployment_groups
+WHERE id = ANY(@ids::uuid[]);
+
+-- name: LockDeploymentGroup :one
+SELECT project_id, state, desired_state
+FROM deployment_groups
+WHERE id = @id
+FOR UPDATE;
+
+-- name: InsertDeploymentGroupComponent :one
+INSERT INTO deployment_group_components (deployment_group_id, name, kind, deployment_id, spec, state)
+VALUES (@deployment_group_id, @name, @kind, @deployment_id, @spec::jsonb, 'waiting')
+RETURNING id;
+
+-- name: InsertDeploymentGroupDependency :exec
+INSERT INTO deployment_group_dependencies (component_id, depends_on_component_id)
+VALUES (@component_id, @depends_on_component_id);
+
+-- name: ListDeploymentGroupComponents :many
+-- deployed is whether the deployment of the component exists.
+SELECT c.id, c.deployment_group_id, c.name, c.kind, c.state, c.deployment_id, c.created_at,
+    EXISTS (SELECT 1 FROM deployments d WHERE d.id = c.deployment_id) AS deployed
+FROM deployment_group_components c
+WHERE c.deployment_group_id = ANY(@ids::uuid[])
+ORDER BY c.deployment_group_id, c.id;
+
+-- name: ListDeploymentGroupDependencies :many
+SELECT d.component_id, t.name AS depends_on
+FROM deployment_group_components c
+JOIN deployment_group_dependencies d ON d.component_id = c.id
+JOIN deployment_group_components t ON t.id = d.depends_on_component_id
+WHERE c.deployment_group_id = ANY(@ids::uuid[])
+ORDER BY d.component_id, d.id;
+
+-- name: ListDeploymentGroupSpecs :many
+SELECT id, name, spec
+FROM deployment_group_components
+WHERE deployment_group_id = @deployment_group_id;
+
+-- name: TouchDeploymentGroup :exec
+UPDATE deployment_groups SET updated_at = now() WHERE id = @id;
+
+-- name: TerminateDeploymentGroup :execrows
+UPDATE deployment_groups
+SET desired_state = 'terminated', updated_at = now()
+WHERE id = @id AND desired_state <> 'terminated';
+
+-- name: DeleteDeploymentGroup :execrows
+-- The components, their dependencies and the access tokens the group issued go with the row.
+DELETE FROM deployment_groups WHERE id = @id;
+
+-- name: DeploymentGroupComponentHasDependents :one
+SELECT EXISTS (SELECT 1 FROM deployment_group_dependencies WHERE depends_on_component_id = @id) AS found;
+
+-- name: DeleteDeploymentGroupComponentTokens :exec
+-- The access tokens issued to a component for the ones it depends on.
+DELETE FROM deployment_access_tokens
+WHERE id IN (SELECT d.access_token_id FROM deployment_group_dependencies d WHERE d.component_id = @component_id);
+
+-- name: DeleteDeploymentGroupComponent :exec
+DELETE FROM deployment_group_components WHERE id = @id;
+
+-- name: TerminateDeploymentGroupComponent :exec
+UPDATE deployment_group_components SET state = 'terminating', state_changed_at = now() WHERE id = @id;
+
+-- name: DeploymentInDeploymentGroup :one
+-- Whether the deployment is the one of a component of a group that is not terminated.
+SELECT EXISTS (
+    SELECT 1
+    FROM deployment_group_components c
+    JOIN deployment_groups g ON g.id = c.deployment_group_id
+    WHERE c.deployment_id = @deployment_id AND g.state <> 'terminated'
+) AS found;
+
+-- name: AccessTokenIssuedByGroup :one
+SELECT EXISTS (SELECT 1 FROM deployment_access_tokens WHERE id = @id AND deployment_group_id IS NOT NULL) AS found;
